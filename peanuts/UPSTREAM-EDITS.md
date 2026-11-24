@@ -4677,3 +4677,31 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+### Smoother next start: what a game's runs used is made before the next start (2026-11-24, the Peanuts tab's contract `dev.peanuts.shaders.ShaderWatch`; off by default)
+
+The host already learns while a game runs: every pipeline it makes goes into the game's prewarm list (`vk_pipelines.keys`), and the next start makes the
+list ahead. On Qualcomm's driver before 512.800 (the AYN Thor's own, 512.676) that is off by default, because the driver keeps about 6 MB outside the process
+for each pipeline and the whole list made ahead ran games out of memory; every start there made its pipelines again while it played and skipped their draws
+meanwhile (2,300-2,700 draws in each of eight runs of Tomodachi Life: Living the Dream with the pipeline cache warm). The Peanuts tab's switch, Learn shaders
+while playing, turns on for one game (`PN_SHADERWATCH=1`, `dev.peanuts.shaders.HostWatch.env`): each run keeps the list's records it used, made while it
+played or made ahead and then used, in a file of the game and the driver beside the list (`<list>.<driver tag or system>.hot`, `dm/peanuts/peanuts_swhot.h`:
+hashes and the runs since each was used, at most 4,096 entries and 64 KB, an entry unused for 8 runs dropped). The next start makes those first and waits for
+them before the game starts, behind Preparing shaders; the rest of the list follows in the background where the driver prewarms it, and where it does not only
+those are made, by two threads that stop when less than `DM_VK_PREWARM_MEM_MB` is available. A record a game update or another shader library no longer has,
+or another driver's, matches nothing and ages out. Off, nothing of it is read or written, and an explicit `DM_VK_PREWARM=0` still turns every prewarm off. The
+tab's numbers come from the list (`vka_pso_watch`, `Bridge.shaderWatch`); turning the switch while the game runs takes effect at once for what this run keeps
+(`Bridge.shaderWatchLearn`). [Pipelines made again while playing at every start (Android)](../docs/reference/rendering.md#pipelines-made-again-while-playing-at-every-start-android).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_pso.c` | 1 block + 19 lines | the `sw_*` block (after `pw_mark_bad`) and `vka_pso_watch`; the include of `peanuts_swhot.h`; the declarations; `sw_path` and `sw_load` in `pc_open_once`, the list read flag after `pw_start`; `sw_save` in `save_now`; `g_sw_dirty` in `vka_pso_save`'s early return; `vka_pso_prepare_launch` enters the startup phase for learning on too (no seed needed; on Qualcomm's driver before 512.800 too) and waits for those records only (`sw_wait_hot`); `nxhost_prewarm_progress` counts them; `pw_note` notes the record this run made; `pw_main` counts the records done (`sw_step`; the start's progress only while the start waits for the threads, `g_pw_counting`, so `pp_prepare`'s count after it is its own), stops every thread below the memory floor where the driver does not prewarm before the old wait for memory (which it skips there: it waited for a thread that had stopped), and hands the record it makes to the entry (`t_sw_h`); `pw_start` orders every record before the cap (`sw_order`), two threads where the driver does not prewarm, joinable while the start waits; `gfx_obtain` and `cs_obtain` note a first use of an entry made ahead (`sw_used`, one field test) and keep the record in a new entry; `gval.swh` | `PEANUTS`; a `PEANUTS begin`/`PEANUTS end` block |
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 1 | `settingsEnv`: `HostWatch.env` after `Companion.env` | `// PEANUTS` |
+| `android/host/CMakeLists.txt` | 1 | `dm/peanuts/peanuts_shaderwatch.c` in the host | `# PEANUTS` |
+| `dm/host/tests/Makefile` | 1 | `peanuts-swhot` (in the Peanuts block) | inside `# PEANUTS begin` / `end` |
+| `docs/reference/rendering.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line | `<!-- PEANUTS: an entry of this fork. -->`; generated |
+| `dm/games/0100F43008C44000/README.md` | 1 | the Found on this game line | `PEANUTS` |
+
+Peanuts-owned: `dev.peanuts.shaders.HostWatch`, `HostCounts`, `dev.peanuts.Bridge.shaderWatch` / `shaderWatchLearn`, `dm/peanuts/peanuts_shaderwatch.c`,
+`dm/peanuts/peanuts_swhot.h`, the Found on line of `dm/games/010051F0207B2000/README.md`. Tests: `peanuts/tests/test_shader_watch.py` (with `HostCountsJvmTest`
+and `dm/host/tests/t_peanuts_swhot.c`).
