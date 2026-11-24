@@ -75,7 +75,7 @@ import java.util.function.Predicate;
  * filter exists only while something runs and holds the full cards: the build card (Ondevice's shape: status, a sentence, the bar, Stop/Retry and a disabled Play)
  * and upstream's progress card (Ondevice); everywhere else the building game is a cover with a progress strip and a "Building · N %" chip that opens that filter.
  * The games come from {@link LibraryScanner} (every NSP/XCI/.nup/dump in the game folder) merged with upstream's own list: a scanned game that is ready is put
- * into upstream's list so Play and Manage are Banana's. With no game folder set, the first-run card (emptyCard's shape with three Setting rows) is Home's one card.
+ * into upstream's list so Play and Manage are Banana's. Until a game folder is set and the setup ended, the first-run setup (SetupPage) is Home's whole page.
  */
 public final class Library {
     private static final int ALL = HomeFilters.ALL, BUILDING = HomeFilters.BUILDING, READY = HomeFilters.READY, BUILD = HomeFilters.BUILD, NO_PROFILE = HomeFilters.NO_PROFILE;
@@ -473,7 +473,7 @@ public final class Library {
         // The build queue (issue #348): read once a process, so what a killed process left shows at once and goes on; the game it builds has the card
         if (!queueWatched) { queueWatched = true; BuildPipeline.watch(queueChanged); }
         Pads.watch(a.getApplicationContext(), PADS);   // a controller came, went or is another kind: the key bar and its glyphs follow
-        HomePinch.watch(a, () -> { Library x = current; return x != null && x.a == a && x.box != null && x.box.isShown() && HomeViews.zooms(x.view) && x.filter != BUILDING; },
+        HomePinch.watch(a, () -> { Library x = current; return x != null && x.a == a && x.box != null && x.box.isShown() && HomeViews.zooms(x.view) && x.filter != BUILDING && !SetupPage.needed(a); },
                 d -> { Library x = current; return x != null && x.a == a && x.zoom(d); });   // two fingers: larger or smaller covers
         BuildPipeline.queue(a);
         BuildPipeline.resume(a);
@@ -1246,11 +1246,22 @@ public final class Library {
     private void render() {
         if (box == null) return;
         dev.peanuts.ctl.Ctl.screen();   // the control interface's status file follows the filter, Find and what builds
+        if (SetupPage.needed(a)) {   // the first-run setup: its own page in place of the library (SetupPage keeps it, and builds a step again only when what it shows changed)
+            Motion.clear();
+            if (lazy != null) { lazy.stop(); lazy = null; }
+            tiles.clear(); keyed.clear(); coverOf.clear(); gridPos.clear(); showNow = Collections.emptyList(); shown = null; lastCells = 0; hadNote = false;
+            paneBox = null; chosenCell = null; gridInto = null; shelf = null; shelfCovers = Collections.emptyList(); facts = null; stage = null; keyBar = null; firstCover = null;
+            stageBox(false);   // and what Home floats over its page: the name bar, the letter rail, the header's and the dock's buttons
+            HomeDock.nameBar(frame(), null, null, null);
+            LetterRail.show(frame(), null, 0, 0, null);
+            tools(Collections.emptyList(), false);
+            SetupPage.fill(a, box);
+            return;
+        }
+        SetupPage.leave(box);
         View pc = ondeviceCard;
-        boolean setup = PeanutsPrefs.gameDir(a) == null || !PeanutsPrefs.setupDone(a);
         List<Row> rows = rows();
-        boolean bare = setup && rows.isEmpty() && pc == null;   // the first-run card alone
-        if (setup || rows.isEmpty()) BottomScreen.idle(setup);   // bottom screen: logo
+        if (rows.isEmpty()) BottomScreen.idle(false);   // bottom screen: logo
 
         Build b = build;
         if (b != null && b.failed && b.step.equals("prepare")) pc = null;   // a build that stopped in Prepare: one card, this build's (its Retry builds again), not upstream's failed card beside it
@@ -1298,10 +1309,10 @@ public final class Library {
         for (int i = 0; i < show.size(); i++) gridPos.put(show.get(i).id(), i);
         showNow = filter == BUILDING ? Collections.emptyList() : new ArrayList<>(show);
         gridCols = Math.max(1, cols);
-        if (!setup && !rows.isEmpty() && filter != BUILDING) BottomScreen.only(gridPos.keySet());
+        if (!rows.isEmpty() && filter != BUILDING) BottomScreen.only(gridPos.keySet());
 
         // nothing visible changed: the views stay, with their focus, their scroll position and whatever is animating
-        String sig = setup ? null : signature(show, pc, b, buildCard, building, all, ready, toBuild, noProfile, hidden, cols) + queueSignature();   // the first-run card reads too much to list: always built
+        String sig = signature(show, pc, b, buildCard, building, all, ready, toBuild, noProfile, hidden, cols) + queueSignature();
         boolean user = animateNext;
         animateNext = false;
         if (sig != null && sig.equals(shown) && box.getChildCount() > 0) {
@@ -1330,11 +1341,9 @@ public final class Library {
         HomeDock.nameBar(frame(), null, null, null);
         if (ondeviceCard != null && ondeviceCard.getParent() instanceof ViewGroup) ((ViewGroup) ondeviceCard.getParent()).removeView(ondeviceCard);
         shown = sig;
-        if (setup) PUi.add(box, setupCard(), 0);
-        if (bare) { lastCells = 0; hadNote = false; return; }
 
         // the library's buttons (the header's, or the dock's on a phone upright) and the tabs
-        boolean any = !setup && !rows.isEmpty();
+        boolean any = !rows.isEmpty();
         tools(rows, any);
         LinearLayout chipRow = PUi.row(a);
         if (chipsOn[ALL]) chip(chipRow, "All " + all, ALL);
@@ -1360,7 +1369,7 @@ public final class Library {
             chipRow.addView(hideB, hlp);
         }
         if (chipRow.getChildCount() == 0) { HomeDock dk = HomeDock.of(frame()); if (dk != null) dk.pinTabs(null, null); }
-        Row last = filter == ALL && find.isEmpty() && !setup ? lastPlayed(rows) : null;   // Continue: the game played last
+        Row last = filter == ALL && find.isEmpty() ? lastPlayed(rows) : null;   // Continue: the game played last
         View goOn = last != null && !docked() ? continuePill(last) : null;
         if (goOn != null && chipRow.getChildCount() == 0) {   // no tabs: Continue alone, at the end of their line
             LinearLayout line = PUi.row(a);
@@ -1376,7 +1385,7 @@ public final class Library {
             chips.addView(chipRow, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams clp = PUi.fill();
             clp.leftMargin = -PUi.dp(a, 4);   // the first tab's words line up with the covers
-            if (goOn == null) PUi.add(box, chips, setup ? 16 : 0, clp);
+            if (goOn == null) PUi.add(box, chips, 0, clp);
             else {   // a wide screen: Continue at the end of the tabs' line, where it takes no room from the games
                 LinearLayout line = PUi.row(a);
                 line.setGravity(Gravity.CENTER_VERTICAL);
@@ -1384,7 +1393,7 @@ public final class Library {
                 LinearLayout.LayoutParams gl = PUi.wrap();
                 gl.leftMargin = PUi.dp(a, 12);
                 line.addView(goOn, gl);
-                PUi.add(box, line, setup ? 16 : 0, clp);
+                PUi.add(box, line, 0, clp);
             }
             HomeDock dk = HomeDock.of(frame());
             if (dk != null && dk.getVisibility() == View.VISIBLE) dk.pinTabs(chips, pinnedTabs(all, building, ready, toBuild, noProfile, chipsOn));   // a phone upright: the tabs stay at the top
@@ -1395,7 +1404,7 @@ public final class Library {
         if (scanning) {
             int n = PeanutsPrefs.roots(a).size();
             note = PUi.add(box, PUi.small(a, "Looking in " + n + (n == 1 ? " folder…" : " folders…")), 8);
-        } else if (rows.isEmpty() && pc == null && !setup) {
+        } else if (rows.isEmpty() && pc == null) {
             List<String> dirs = PeanutsPrefs.gameDirs(a);
             note = PUi.add(box, PUi.small(a, (dirs.size() == 1 ? "No games found in " + dirs.get(0) + ". Put NSP, NSZ, XCI, XCZ, .nup files or dump folders there"
                     : "No games found in your " + dirs.size() + " game folders. Put NSP, NSZ, XCI, XCZ, .nup files or dump folders in one of them") + ", then Rescan (Settings › Library)."), 8);
@@ -3600,62 +3609,5 @@ public final class Library {
         String why = startBuild(s);
         if (why != null) { Haptics.play(anchor(), Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Build").setMessage(why).setPositiveButton("OK", null).show(); }
         else if (building(t.titleId)) Haptics.play(anchor(), Haptics.Word.HEAVY);
-    }
-
-    // ---- First run ----
-
-    /** emptyCard's shape: the badge, a heading, the four steps (P5: Updates & DLC folded in as its own numbered row, no longer a quiet
-     *  footnote button), the four Setting rows, then the single "Show my games" action */
-    private View setupCard() {
-        LinearLayout c = PUi.card(a);
-        c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.setPadding(PUi.dp(a, 20), PUi.dp(a, 28), PUi.dp(a, 20), PUi.dp(a, 20));
-        ImageView im = new ImageView(a);
-        im.setImageResource(R.drawable.ic_banana_happy);
-        im.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        c.addView(im, new LinearLayout.LayoutParams(PUi.dp(a, 80), PUi.dp(a, 80)));
-        TextView h = PUi.heading(a, "Set up your games");
-        h.setGravity(Gravity.CENTER);
-        PUi.add(c, h, 12, PUi.wrap());
-        TextView t = PUi.small(a, "Keys, firmware and folders stay on this device. Nothing is uploaded.");
-        t.setGravity(Gravity.CENTER);
-        PUi.add(c, t, 6, PUi.wrap());
-        LinearLayout steps = PUi.row(a);
-        steps.setGravity(Gravity.CENTER);
-        String[] s = {"1  Keys", "2  Game folder", "3  Updates & DLC", "4  Firmware"};
-        for (int k = 0; k < s.length; k++) {
-            LinearLayout.LayoutParams lp = PUi.wrap();
-            if (k > 0) lp.leftMargin = PUi.dp(a, 6);
-            TextView chip = PUi.chip(a, s[k]);
-            chip.setSingleLine(true);
-            steps.addView(chip, lp);
-        }
-        PUi.add(c, steps, 16, PUi.wrap());
-        boolean keys = PeanutsPrefs.hasKeys(a);
-        List<String> games = PeanutsPrefs.gameDirs(a);
-        String game = games.isEmpty() ? null : games.size() == 1 ? games.get(0) : games.size() + " game folders";
-        // Keys and firmware fonts are a one-time setup requirement before Build, not per-build (owner, 2026-11-13): no longer worded "Optional" here, since
-        // Build itself is gated on both (GameSheet, Library.startBuild). Browsing this screen (Show my games, below) still needs only the game folder.
-        PUi.add(c, PUi.body(a, LibrarySettings.KEYS_FIRMWARE_GUIDANCE), 12);
-        PUi.add(c, new PUi.Setting(a, "🔑", "Keys", Haptics.on(Haptics.Word.TICK, v -> LibrarySettings.pickKeys(a)))
-                .value(keys ? "Added: prod.keys is in the app." : "Needed before building. Importing an NSP, NSZ, XCI or XCZ needs it; browsing your folders here does not.").chevron(a).view, 16);
-        PUi.add(c, new PUi.Setting(a, "📁", "Game folder", Haptics.on(Haptics.Word.TICK, v -> LibraryFolders.pick(a, dev.peanuts.folders.FolderKinds.GAMES, false)))
-                .value(game != null ? game : "Required. Every NSP, NSZ, XCI, XCZ, .nup and dump folder inside is shown on this screen.").chevron(a).view, 0);
-        // P5: folded in as its own numbered step, same Setting-row shape as the other three, instead of a quiet text button below the action row
-        List<String> addons = PeanutsPrefs.addonDirs(a);
-        CharSequence updDlcValue = addons.isEmpty() ? "Point at your update and DLC files if they're not inside the game folder already. Skip if everything's together."
-                : addons.size() == 1 ? addons.get(0) : addons.size() + " folders";
-        PUi.add(c, new PUi.Setting(a, "⬆️", "Updates & DLC", Haptics.on(Haptics.Word.TICK, v -> LibraryFolders.pick(a, dev.peanuts.folders.FolderKinds.ADDONS, false))).value(updDlcValue).chevron(a).view, 0);
-        PUi.add(c, new PUi.Setting(a, "🔤", "Firmware", Haptics.on(Haptics.Word.TICK, v -> LibrarySettings.pickFirmwareSource(a)))
-                .value(LibrarySettings.fontsValue(a, "Needed before building. A missing font can crash some games at boot.")).chevron(a).view, 0);
-        PUi.Action show = PUi.action(a, R.drawable.ic_add, "Show my games", PUi.Kind.PRIMARY, v -> {
-            if (PeanutsPrefs.gameDir(a) == null) { Haptics.play(v, Haptics.Word.REJECT); Toast.makeText(a, "Pick the game folder first", Toast.LENGTH_LONG).show(); return; }
-            Haptics.play(v, Haptics.Word.CLICK);
-            PeanutsPrefs.setupDone(a, true);
-            changed(a);
-        });
-        show.setEnabled(game != null);
-        PUi.add(c, show, 16, PUi.fill());
-        return c;
     }
 }
