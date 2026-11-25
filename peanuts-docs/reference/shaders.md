@@ -2364,6 +2364,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** `python dm/peanuts/profile/gen_runtime_profile.py check-all` and `c-regions --check` (the field, its define and the dumps generated from `SCALAR`/`LAYOUT`). A profile without the row keeps the old guess (`near = 0`), so a `depth_mode gl` game needs the row stated.
 
 <!-- PEANUTS begin -->
+### Saber Swarm SDC shader caches
+
+- **Symptom:** shader splitting misses NVN shaders packed in Saber Swarm caches.
+- **Cause:** the files index compressed blocks and shader records. Scanning for shader magic in the compressed data misses the records.
+- **Fix:** detect the index and zlib streams from the bytes, bound each record by its index, and read the NVN control and code spans. Probe loose files and nested archive members.
+- **Found on:** World War Z (`010099F013898000`).
+
 ### Scrambled ZIP shader archive (Data/Shaders/Shader.dat)
 
 <!-- PEANUTS: an entry of this fork. -->
