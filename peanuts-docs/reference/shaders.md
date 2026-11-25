@@ -2378,6 +2378,12 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Cause:** A zero-length member can point into alignment padding omitted from the end of the file.
 - **Fix:** Skip empty members pointing up to 256 bytes past the data. Keep empty members at EOF and reject out-of-range payloads.
 - **Found on:** Pikmin 3 Deluxe 1.2.0 during ARM32 bring-up (#3332). The regression fixture is `packer/tests/test_sarc_empty.py`.
+### Saber Swarm SDC shader caches
+
+- **Symptom:** shader splitting misses NVN shaders packed in Saber Swarm caches.
+- **Cause:** the files index compressed blocks and shader records. Scanning for shader magic in the compressed data misses the records.
+- **Fix:** detect the index and zlib streams from the bytes, bound each record by its index, and read the NVN control and code spans. Probe loose files and nested archive members.
+- **Found on:** World War Z (`010099F013898000`).
 
 ### Scrambled ZIP shader archive (Data/Shaders/Shader.dat)
 
