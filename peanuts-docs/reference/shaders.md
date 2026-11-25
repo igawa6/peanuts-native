@@ -2413,3 +2413,10 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** at a sticky restart after a native crash `PackService` reads the abort message from the crash's tombstone (`BuildWatch.abortMessage`, field 14 of `tombstone.proto`), lowers the workers when it says out of memory or no memory, and writes the message into the step log. `ended with exit code -9` is a kill (`ID_KILLED`), and a step that fails as `ID_MEMORY` or `ID_KILLED` raises the level before Retry. The level halves the workers at most three times (`BuildMemory.plan`, never under one), and a step Android ends more than `MAX_STARTS` times still fails, so another native crash still stops the build.
 - **Check:** `python3 -m unittest packer/tests/test_android_exitnotice.py packer/tests/test_android_preparetext.py tests/test_build_queue.py` (with a JDK).
 - **Found on:** Batman: Arkham Asylum (`0100E870163CA000`, GitHub issues #2563 and #2600), Retroid Pocket 6 with 12 GB and 8 GB.
+### Size queries on separate image descriptors
+
+- **Symptom:** `spirv-val` reports `OpLoad Result Type does not match Pointer type` for a texture size query.
+- **Cause:** a texture-size query inserted for gather-coordinate bias carries only the texture binding. The binding points to `OpTypeImage`, but the generator treats the absence of a sampler operand as a combined descriptor and loads `OpTypeSampledImage`.
+- **Fix:** `GenerateTextureQuerySize` uses the descriptor's declared type. A separate image is loaded directly for the size or level query. A combined descriptor is loaded as a sampled image and unpacked with `OpImage`.
+- **Check:** `test_txq_type.py` validates synthetic gather-bias, pooled TXQ and combined TXQ shaders against Vulkan 1.3. Pooled TXQ already validates with the sampled-image round trip. The regression checks that the query reads the image directly and still uses the requested LOD after the sampler index.
+- **Found on:** World War Z (`010099F013898000`).

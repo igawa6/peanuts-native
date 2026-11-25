@@ -1375,6 +1375,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 ## Cheats on a Switch
 
 - a cheat or mod file with only `{Name}` codes does nothing. The run log says `Cheats: no cheat file for build <build ID>`, although Mods & Cheats shows the file and "Always on: <Name>" (GitHub issue #2813). → [A cheat file that holds only master codes was not loaded (Android)](../reference/cheats.md#a-cheat-file-that-holds-only-master-codes-was-not-loaded-android)
+- `spirv-val` reports `OpLoad Result Type does not match Pointer type` for a texture size query. → [Size queries on separate image descriptors](../reference/shaders.md#size-queries-on-separate-image-descriptors)
 
 ## Game state
 
