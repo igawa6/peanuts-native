@@ -4356,3 +4356,19 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### Background pipelines: a small layered target waits for its pipeline (2026-11-26, GitHub issue #578)
+
+Every game with `DM_VK_PSO_ASYNC` on (the launcher's default). Round 10's rule (`vka_psosync.h` `vkps_why`) gets a missing pipeline on the frame path for a draw
+into a target of at most 64x64; a layered target (more than one layer: a cube map or an array) now counts as small up to 128x128 a layer. Crisis Core Reunion's
+first run drew its station white for the whole session: its capture cubes (two 128x128x6 RGBA16F, drawn once at the level load) were skipped while their
+pipelines were made and stayed undefined. 2D targets keep the 64 limit. Verified on the AYN Thor (Turnip R1 and R2, cold).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_psosync.h` | Peanuts-owned | `VKPS_LAYERED_PX`, `vkps_draw.layers`, the layered limit in `vkps_why`, the header comment | (Peanuts-owned file) |
+| `dm/gfx/vk_android/vka_draw.c` | 1 | `draw_body`: the pass's layers (`R.layers`) go into `vkps_draw`; the comment names the layered limit | inside Round 10's `// PEANUTS begin`/`end` |
+| `dm/host/tests/t_android_psosync.c` | Peanuts-owned | the layered cases and their edges | (Peanuts-owned file) |
+| `docs/reference/rendering.md`, `docs/agents/symptoms.md` | 1 entry, generated | "A capture cube map skipped for its pipeline stayed undefined: the scene white for the session (Android)"; Round 10's entry points to it | `PEANUTS` in the Symptom text (the index copies it) |
+
+Upstream candidate: yes, with Round 10.
