@@ -77,7 +77,7 @@ public final class SettingsSections {
             new Section("users", "Users", "user", "Who plays, and the Miis and amiibo games can use.",
                     new Group("Users", r("Users", "user")),
                     new Group("Miis", r("Miis", "user")),
-                    new Group("amiibo", r("amiibo", "game"))),
+                    new Group("amiibo", r("amiibo", "amiibo"), r("amiibo pictures", "amiibo"))),
             new Section("app", "App", "settings", "How the app looks and feels, its in-game panel, and its updates.",
                     new Group("Look", r("Home view", "library")),
                     new Group("Feel", r("Haptics", "controller"), r("Motion", "play"), r("Sounds", "sound")),
