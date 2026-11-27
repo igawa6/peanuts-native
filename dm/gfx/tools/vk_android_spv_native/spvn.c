@@ -1674,6 +1674,25 @@ static int64_t list_exts(M *m)   /* res per extension: its word count and words 
     return (int64_t)m->nexts;
 }
 static int64_t list_io(M *m, uint32_t sc) { IO *o; size_t n = io(m, sc, &o); res_clear(m); for (size_t i = 0; i < n; i++) { res_push(m, o[i].loc); res_push(m, o[i].var); res_push(m, o[i].type); } return (int64_t)n; }
+/* res: the number of array variables, then per location its location and element type: io(sc) with an array spread over one location per element, in the
+   dictionary's order (vk_android_spv.py io_locations) */
+static int64_t list_io_locations(M *m, uint32_t sc)
+{
+    IO *o; size_t n = io(m, sc, &o), k = 0, cap = 0; int64_t arrays = 0;
+    for (size_t i = 0; i < n; i++) { uint64_t c = 1; if (op_of(m, o[i].type) == OP_TYPE_ARRAY) strip_arrays(m, o[i].type, &c); if (c > 4096) FAIL(m); cap += c ? c : 1; }
+    uint32_t *loc = talloc(m, (cap + 1) * sizeof *loc), *el = talloc(m, (cap + 1) * sizeof *el);
+    for (size_t i = 0; i < n; i++) {
+        uint32_t t = o[i].type; uint64_t c = 1;
+        if (op_of(m, t) == OP_TYPE_ARRAY) { t = strip_arrays(m, t, &c); arrays++; }
+        for (uint64_t j = 0; j < (c ? c : 1); j++) {
+            uint32_t l = o[i].loc + (uint32_t)j; size_t q = 0; while (q < k && loc[q] != l) q++;
+            loc[q] = l; el[q] = t; if (q == k) k++;
+        }
+    }
+    res_clear(m); res_push(m, arrays);
+    for (size_t q = 0; q < k; q++) { res_push(m, loc[q]); res_push(m, el[q]); }
+    return (int64_t)k;
+}
 static int64_t int_type_of(M *m, uint32_t t) { uint32_t w, s; res_clear(m); if (!int_type(m, t, &w, &s)) return 0; res_push(m, w); res_push(m, s); return 1; }
 
 /* ================================================================================================ the interface */
@@ -1682,7 +1701,7 @@ enum {
     P_PROMOTE_LOCALS, P_LOOP_POOL_SEARCH, P_BUFFER_TEXTURES_SPLIT, P_NONUNIFORM_ARRAYS, P_RESOURCES, P_SET_BINDING, P_IMAGE_ATOMIC, P_IMAGE_WRITES, P_CACHE_RAW_LOADS,
     P_INIT_OUTPUTS, P_IO, P_PER_PRIMITIVE_INPUTS, P_GL_DEPTH, P_HAS_SPEC_ID, P_ALPHA_TEST, P_INT_OUTPUTS, P_CONST_WRITTEN_OUTPUTS, P_RETYPE_OUTPUTS, P_SHUFFLE_PRECHECK,
     P_INTEGER_ONLY_INPUTS, P_PRIVATE_VIEWPORT_MASK, P_CAPS, P_EXTS, P_INT_TYPE, P_SCALAR_OF, P_BLOCK_ROWS, P_FUNCTIONS_NAMED, P_SUBGROUP_USED, P_TESS_MODES_SET,
-    P_INS_WORDS, P_NINS,
+    P_INS_WORDS, P_NINS, P_IO_LOCATIONS,
 };
 
 EXPORT const char *spvn_source(void) { return SPVN_SOURCE; }
@@ -1760,6 +1779,7 @@ EXPORT int64_t spvn_call(M *m, int pass, const int64_t *a, size_t na)
         Ins *x = m->ins[a[0]]; res_clear(m); for (uint32_t i = 0; i < x->n; i++) res_push(m, x->w[i]); r = x->n; break;
     }
     case P_NINS: r = (int64_t)m->nins; break;
+    case P_IO_LOCATIONS: NEED(1); r = list_io_locations(m, U32(m, a[0])); break;
     default: FAIL(m);
     }
 #undef NEED

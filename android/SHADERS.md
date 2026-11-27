@@ -79,7 +79,8 @@ either module (`finish_with(S, …)`, `spv_of`).
   lowering (`hmma_lds`), the GlobalToStorage raw helpers' rewrites (any `OpConvertUToPtr` outside the entry point: `simplify_helpers`' CAS / inPool part,
   `loop_pool_search`, `cache_raw_loads`), the emulated passthrough's viewport mask, a non-constant sample offset (`lower_sample_offsets`), per-primitive mesh
   inputs, and every shape on which the Python raises (a missing type, a short instruction, …: the Python then gives its own `reflection failed` message). `dual_source`
-  and a `shuffle_lds` that applies run the Python on the fresh copy they get anyway (the library checks first whether `shuffle_lds` applies). The build's summary
+  and a `shuffle_lds` that applies run the Python on the fresh copy they get anyway (the library checks first whether `shuffle_lds` applies); so does
+  `split_input_arrays` for a vertex shader with an Input array (the library counts them: `list_io_locations`). The build's summary
   says how many shaders each made: `post-passes: native (libdmsh_spvn) N, redone in Python K; <step> n …; finish <s> of thread time`.
 - **Which library.** `DMSH_VK_SPVN`: unset, `libdmsh_spvn.so` on Android (the APK's `lib/`, built by `android/ondevice/build.sh <work dir> zbic`, as `libcra.so`;
   `build.gradle` refuses a stage whose library was not built from the tree's `spvn.c`), elsewhere a library compiled from `spvn.c` with `cc` (or `CC`) into

@@ -603,7 +603,7 @@ def facts_of(key, stage, m, job, res):
     fn = S.functions_named(m)   # PEANUTS: S
     if 'dmsh_hmma16816_f16' in fn: f |= VK['F_HMMA']
     if job.get('no_facts'): f |= VK['F_NO_FACTS']
-    vin = {loc: t for loc, (_, t) in m.io(spv.SC_INPUT).items()} if stage == 'vs' else {}
+    vin = {loc: t for loc, t in S.io_locations(m, spv.SC_INPUT).items() if loc < 32} if stage == 'vs' else {}   # PEANUTS(upstream-candidate): an input array binds every attribute it covers
     fout = {loc: t for loc, (_, t) in m.io(spv.SC_OUTPUT).items()} if stage == 'ps' else {}
     def ty(t):
         it = m.int_type(m.scalar_of(t))
@@ -714,6 +714,7 @@ def finish_with(S, key, w, job, c1, data):
             if rx.returncode or not os.path.exists(sp): return 'translation failed', ('integer-input retranslation: ' + rx.stderr.strip())[:160], None
             res = json.load(open(os.path.join(w, key + '.res.json'))); m = S.Module(open(sp, 'rb').read())
     vcull = stage == 'gs' and S.private_viewport_mask(m)   # before strip_unused_caps: the capability goes with the output
+    if stage == 'vs': S.split_input_arrays(m)   # PEANUTS(upstream-candidate): an input array as one input per attribute, which the replay can retype (vk_android_spv.py split_input_arrays)
     dropped = S.strip_unused_caps(m)
     added = S.formatless_storage_caps(m)
     added += S.extended_format_caps(m)   # PEANUTS: the capability of an image format outside the base set (vk_android_spv.py)
@@ -733,8 +734,8 @@ def finish_with(S, key, w, job, c1, data):
     pad = []
     if stage == 'vs':
         want_in = set().union(*[PS_INPUTS.get(p, set()) for p in PAIRS.get(key, ())]) if PAIRS.get(key) else set()
-        pad = S.init_outputs(m, want_in)   # PEANUTS: S
-    elif stage == 'ps': PS_INPUTS[key] = set(m.io(spv.SC_INPUT))
+        pad = S.init_outputs(m, want_in - set(S.io_locations(m, spv.SC_OUTPUT)))   # PEANUTS: S; PEANUTS(upstream-candidate): no pad over a location an output array already covers
+    elif stage == 'ps': PS_INPUTS[key] = set(S.io_locations(m, spv.SC_INPUT))   # PEANUTS(upstream-candidate): an input array reads every location it covers
     prim = S.per_primitive_inputs(m, MESH_PRIM[key]) if stage == 'ps' and key in MESH_PRIM else []   # PEANUTS: S
     gl = stage in ('vs', 'ds', 'gs') and S.gl_depth(m, VK['SPEC_GL_DEPTH'])
     if stage == 'ms':   # the translator adds the constant itself (job gl_depth_spec: a mesh program may not read its outputs back)
@@ -1472,7 +1473,7 @@ def translate_keys(ks, count=True):
                             if open_packs([k]): run_batch([k], False)
                             continue
                         _b = next(m for m in _r[1] if m[0] == VK['MOD_BASE'])   # pyright: ignore[reportOptionalSubscript]  # PEANUTS(upstream-candidate): a reused successful result includes its reflection and modules.
-                        PS_INPUTS[k] = set(spv.Module(delta.spirv(stored_bytes(_b[2]), _b[3], zstd)).io(spv.SC_INPUT))
+                        PS_INPUTS[k] = set(spv.io_locations(spv.Module(delta.spirv(stored_bytes(_b[2]), _b[3], zstd)), spv.SC_INPUT))   # PEANUTS(upstream-candidate): as io_locations
         batches = [_phase[i:i + BATCH] for i in range(0, len(_phase), BATCH)]
         if not batches: continue
         pool = pool_for(-(-len(ks) // BATCH))
