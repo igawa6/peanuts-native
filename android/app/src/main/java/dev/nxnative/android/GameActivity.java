@@ -1081,6 +1081,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // (hle_cheats.c reads a single flat folder by build ID); a "code" mod's exefs/exefs_patches never reach this process at all.
             String modOverlay = dev.peanuts.mods.ModRuntime.romfsOverlayEnv(this, game.isDirectory() ? game : game.getParentFile(), id, sceneOverlay, packDir);   // PEANUTS: mods beside the game; packDir: a code mod's files only with its build
             if (modOverlay != null) env.add(modOverlay);
+            env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(game.isDirectory() ? game : game.getParentFile(), id, packDir));   // PEANUTS: mods for the game's add-on content (#633)
             File fpsRomfs = fpsVariantAtStart == null ? null : pack.variantRomfs(fpsVariantAtStart);   // PEANUTS: the frame rate variant's game data (made by the pack step from the player's own files), first: its code needs it
             if (fpsRomfs != null) {
                 String chain = null;

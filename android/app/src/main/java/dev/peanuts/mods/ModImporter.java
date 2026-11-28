@@ -100,8 +100,9 @@ public final class ModImporter {
                 copyTree(layout.exefsPatches, new File(dest, "exefs_patches"), progress); anyCode = true;
             }
             if (layout.cheats != null && layout.cheats.isDirectory() && hasFiles(layout.cheats)) copyTree(layout.cheats, new File(dest, "cheats"), progress);
+            for (Map.Entry<Integer, File> e : layout.addOns.entrySet()) copyTree(e.getValue(), new File(dest, "aoc/" + e.getKey() + "/romfs"), progress);   // ModStore.Mod.addOnRomfs
             if (!new File(dest, "romfs").isDirectory() && !new File(dest, "exefs").isDirectory()
-                    && !new File(dest, "exefs_patches").isDirectory() && !new File(dest, "cheats").isDirectory()) {
+                    && !new File(dest, "exefs_patches").isDirectory() && !new File(dest, "cheats").isDirectory() && !new File(dest, "aoc").isDirectory()) {
                 deleteTree(dest);
                 return Result.fail("The mod's folders were all empty once copied; nothing was imported.");
             }
@@ -127,6 +128,23 @@ public final class ModImporter {
         File romfs, exefs, exefsPatches, cheats;
         String suggestedName;
         String mismatchedTitleId;   // set only for the Atmosphère case when contents/<TID> doesn't match the game
+        final java.util.TreeMap<Integer, File> addOns = new java.util.TreeMap<>();   // add-on index → the romfs folder made for that add-on (#633)
+    }
+
+    /** The index of the add-on of titleId that a folder name is the title ID of, or 0 when it is not one: an add-on's ID is the game's with 0x1000 added
+     *  to its last four hex digits' upper part and its index in the last three (Fire Emblem: Three Houses 010055D009F78000, its add-on 2 010055D009F79002) */
+    static int addOnIndex(String name, String titleId) {
+        if (!name.matches("[0-9A-Fa-f]{16}") || !titleId.matches("[0-9A-Fa-f]{16}")) return 0;
+        long v = Long.parseUnsignedLong(name, 16), base = Long.parseUnsignedLong(titleId, 16);
+        return (v & ~0xFFFL) == (base & ~0xFFFL) + 0x1000 ? (int) (v & 0xFFF) : 0;
+    }
+
+    /** The add-on folders among dirs, each with a romfs/ in it, into l.addOns */
+    private static void addOnFolders(File[] dirs, String titleId, Layout l) {
+        if (dirs != null) for (File d : dirs) {
+            int i = addOnIndex(d.getName(), titleId);
+            if (i > 0 && new File(d, "romfs").isDirectory()) l.addOns.put(i, new File(d, "romfs"));
+        }
     }
 
     private static Layout detect(File staging, String titleId) {
@@ -141,10 +159,13 @@ public final class ModImporter {
                     else if (firstOther == null) firstOther = t;
                 }
                 Layout l = new Layout();
-                if (match != null) {
-                    l.romfs = new File(match, "romfs");
-                    l.exefs = new File(match, "exefs");
-                    l.cheats = new File(match, "cheats");
+                addOnFolders(tids, titleId, l);   // contents/<an add-on's title ID>/romfs: files for that add-on, beside or without the game's own
+                if (match != null || !l.addOns.isEmpty()) {
+                    if (match != null) {
+                        l.romfs = new File(match, "romfs");
+                        l.exefs = new File(match, "exefs");
+                        l.cheats = new File(match, "cheats");
+                    }
                     l.exefsPatches = new File(atmosphere, "exefs_patches");
                     return l;   // no suggestedName: the Atmosphère layout has no embedded mod name, only a title ID folder
                 }
@@ -172,14 +193,15 @@ public final class ModImporter {
         if (kids != null) {
             File candidate = null;
             int nCandidates = 0;
+            Layout l = new Layout();
+            addOnFolders(kids, titleId, l);   // a folder named after one of the game's add-ons: its files, never the game's (#633)
             for (File k : kids) {
                 String n = k.getName();
-                if (n.equalsIgnoreCase("atmosphere") || n.startsWith(".") || n.equalsIgnoreCase("__MACOSX")) continue;
+                if (n.equalsIgnoreCase("atmosphere") || n.startsWith(".") || n.equalsIgnoreCase("__MACOSX") || addOnIndex(n, titleId) > 0) continue;
                 File r = new File(k, "romfs"), e = new File(k, "exefs"), ch = new File(k, "cheats");
                 if (r.isDirectory() || (e.isDirectory() && hasFiles(e)) || (ch.isDirectory() && hasFiles(ch)) || hasIps(new File(k, "exefs_patches"))) { candidate = k; nCandidates++; }
             }
             if (nCandidates == 1) {
-                Layout l = new Layout();
                 l.romfs = new File(candidate, "romfs");
                 l.exefs = new File(candidate, "exefs");
                 l.cheats = new File(candidate, "cheats");
@@ -187,6 +209,7 @@ public final class ModImporter {
                 l.suggestedName = candidate.getName();
                 return l;
             }
+            if (nCandidates == 0 && !l.addOns.isEmpty()) return l;   // add-on files alone: named after the picked zip or folder, not a title ID
         }
         return null;
     }

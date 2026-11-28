@@ -767,7 +767,16 @@ HLE_FORCE("_ZN2nn2fs17MountAddOnContentEPKciPvm", "fsp-srv; add-on content → D
         LOG("fs mount add-on content %s: index %d does not exist (DM_AOC_DIR=%s)", name, index, getenv("DM_AOC_DIR") ? getenv("DM_AOC_DIR") : "unset");
         return RES_TARGET_NOT_FOUND;
     }
-    return mount_ex(name, dir, 1, 0, 1);   // mount_ex logs it; files that no longer open answer "target not found" (soft), never a FATAL
+    Result r = mount_ex(name, dir, 1, 0, 1);   // mount_ex logs it; files that no longer open answer "target not found" (soft), never a FATAL
+    // PEANUTS begin: a mod's files for this add-on (DM_AOC_OVERLAY_<index>, dev.peanuts.mods.ModRuntime) are read first, as DM_ROMFS_OVERLAY's are for rom (#633).
+    // The cache size above leaves files a mod adds out: the host never uses the cache, and a size too large is what broke Mario Kart 8 Deluxe's add-on heap
+    char key[40]; snprintf(key, sizeof key, "DM_AOC_OVERLAY_%d", index); const char *ov = getenv(key);
+    if (r == RES_OK && ov && *ov) {
+        { PATH_LOCK(); for (int i = 0; i < g_nmnt; i++) if (!strcmp(g_mnt[i].name, name)) { strlcpy(g_mnt[i].overlay, ov, sizeof g_mnt[i].overlay); break; } }
+        LOG("fs mount %s: add-on content %d reads %s first", name, index, ov);
+    }
+    // PEANUTS end
+    return r;
 }
 // System data archives are firmware content, which the host does not have. The one a game has needed so far is 0100000000000802, MiiModel (Mario Kart 8 Deluxe mounts it as MiiResource: and
 // builds Mii heads from it at boot, for the title screen's demo race): the host writes a stand-in with every part empty (hle_mii.c dm_mii_standin) into <DM_TEMP>_sysdata/<id> and mounts it

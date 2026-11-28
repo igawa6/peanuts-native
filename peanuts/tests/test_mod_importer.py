@@ -116,6 +116,25 @@ public final class ModImporterTest {
         out = self.run_import()
         self.assertEqual(out, 'ok: My Mod files')
 
+    # ---- an add-on's files (#633): the add-on's title ID is the game's + 0x1000, its index in the last three digits ----
+    def test_a_folder_named_after_an_add_on_is_that_add_ons_files(self):
+        self.title = '010055D009F78000'
+        self.write('010055D009F79002/romfs/Data/outfit.bin')   # the "load" layout, wrapped in the add-on's title ID
+        out = self.run_import('Outfits')
+        self.assertEqual(out, 'ok: Outfits files')
+        self.assertTrue((self.mod_dir('Outfits') / 'aoc' / '2' / 'romfs' / 'Data' / 'outfit.bin').is_file())
+        self.assertFalse((self.mod_dir('Outfits') / 'romfs').exists())   # never over the game's own files
+
+    def test_atmosphere_game_and_add_on_folders_both_go_in(self):
+        self.title = '010055D009F78000'
+        self.write('atmosphere/contents/010055D009F78000/romfs/a.bin')
+        self.write('atmosphere/contents/010055d009f79001/romfs/b.bin')
+        self.write('atmosphere/contents/0100AAAA00001001/romfs/c.bin')   # another game's add-on: left out
+        self.assertEqual(self.run_import(), 'ok: My Mod files')
+        self.assertTrue((self.mod_dir('My Mod') / 'romfs' / 'a.bin').is_file())
+        self.assertTrue((self.mod_dir('My Mod') / 'aoc' / '1' / 'romfs' / 'b.bin').is_file())
+        self.assertEqual(sorted(p.name for p in (self.mod_dir('My Mod') / 'aoc').iterdir()), ['1'])
+
     # ---- nothing recognizable ----
     def test_nothing_recognizable_is_an_error_not_an_empty_mod(self):
         self.write('readme.txt', b'just docs')

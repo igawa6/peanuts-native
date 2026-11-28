@@ -385,6 +385,7 @@ public final class ModsSection {
     private static CharSequence what(ModStore.Mod m) {
         List<String> parts = new ArrayList<>();
         if (m.hasRomfs()) parts.add("Files");
+        for (int i : m.addOns()) parts.add("DLC " + i + " files");   // #633: they change that add-on's files, not the game's
         if (m.hasCheats()) parts.add("Cheats");
         if (m.hasCode()) parts.add("Code: needs a build with mods");
         return parts.isEmpty() ? "Empty" : dev.peanuts.ui.PUi.joined(parts.toArray(new CharSequence[0]));

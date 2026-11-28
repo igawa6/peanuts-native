@@ -78,6 +78,18 @@ public final class ModRuntime {
         return "DM_ROMFS_OVERLAY=" + b;
     }
 
+    /** The {@code DM_AOC_OVERLAY_<index>} lines for a start of packDir: each add-on's files from the mods of this start ({@link #forStart}), first mod first
+     *  (hle_fs.c MountAddOnContent reads them before the add-on's own, #633); empty when no mod has files for an add-on */
+    public static List<String> addOnOverlayEnv(File gameHome, String titleId, File packDir) {
+        List<String> out = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<Integer, List<File>> e : ModStore.enabledAddOnRomfsDirs(forStart(gameHome, titleId, packDir)).entrySet()) {
+            StringBuilder b = new StringBuilder();
+            for (File d : e.getValue()) { if (b.length() > 0) b.append(':'); b.append(d.getPath()); }
+            out.add("DM_AOC_OVERLAY_" + e.getKey() + "=" + b);
+        }
+        return out;
+    }
+
     /**
      * The {@code DM_CHEATS} line, staging the enabled mods' {@code cheats/*.txt} into {@code <files>/mods_stage/<titleId>/cheats} (first enabled
      * mod wins a same-named file); null when no enabled mod ships any cheats, leaving the host's own default ({@code <DM_ROOT>/cheats}) in force.

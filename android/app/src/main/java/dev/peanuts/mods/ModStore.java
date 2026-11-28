@@ -57,6 +57,18 @@ public final class ModStore {
         // patches, dm/tools/patch_ips.py) are independent: a mod may ship either, or both.
         public boolean hasExefs() { return nonEmpty(exefs()); }
         public boolean hasExefsPatches() { return nonEmpty(exefsPatches()); }
+
+        // PEANUTS: files for the game's add-on content (#633): aoc/<index>/romfs, one folder per add-on (its title ID's last three hex digits), read first by
+        // that add-on's mount (DM_AOC_OVERLAY_<index>, hle_fs.c MountAddOnContent), never by the game's own rom
+        public File addOnRomfs(int index) { return new File(new File(new File(dir, "aoc"), Integer.toString(index)), "romfs"); }
+        /** The add-on indexes this mod has files for, ascending (empty for none) */
+        public List<Integer> addOns() {
+            List<Integer> out = new ArrayList<>();
+            String[] names = new File(dir, "aoc").list();
+            if (names != null) for (String n : names) if (n.matches("[1-9][0-9]{0,3}") && nonEmpty(addOnRomfs(Integer.parseInt(n)))) out.add(Integer.parseInt(n));
+            out.sort(null);
+            return out;
+        }
     }
 
     /** A folder with something in it, in one listing (list() is null for what is not a folder): the Mods section asks this of every mod at every render */
@@ -201,6 +213,13 @@ public final class ModStore {
     public static List<File> enabledRomfsDirs(List<Mod> mods) {
         List<File> out = new ArrayList<>();
         for (Mod m : mods) if (m.enabled && m.hasRomfs()) out.add(m.romfs());
+        return out;
+    }
+
+    /** The enabled mods' files for each add-on, by its index, each list in priority order as {@link #enabledRomfsDirs}' (DM_AOC_OVERLAY_&lt;index&gt;) */
+    public static java.util.SortedMap<Integer, List<File>> enabledAddOnRomfsDirs(List<Mod> mods) {
+        java.util.SortedMap<Integer, List<File>> out = new java.util.TreeMap<>();
+        for (Mod m : mods) if (m.enabled) for (int i : m.addOns()) out.computeIfAbsent(i, k -> new ArrayList<>()).add(m.addOnRomfs(i));
         return out;
     }
 
