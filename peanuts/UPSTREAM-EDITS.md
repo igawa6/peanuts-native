@@ -3751,3 +3751,14 @@ Two profiles of the game that the OpenGL UI and no-colour draw sections above we
 | `dm/games/01005A20190A6000/shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv`, `shader_files.tsv`, and the same four in `dm/games/0100D2D0190A4000/` | new | the generated tables (the US ones copies of the EU ones) | allow-listed in `peanuts/upstream-unmarked.txt` |
 | `dm/games/README.md` | 2 | the two table rows | `<!-- PEANUTS: ... -->` in the row's last cell |
 | `docs/reference/rendering.md` | 3 | the Found on lines of the BGR5A1, no-colour draw and OpenGL UI entries link the EU profile | `<!-- PEANUTS -->` at the line's end |
+
+## PICROSS S, S2 to S9 and GENESIS & Master System edition: provisional profiles (2026-11-28)
+
+Ten PICROSS S games from Jupiter, all Unity 2019.4 IL2CPP on NVN. The profiles were first made with nx2android's experimental port (`porter port --experimental`: its survey, `dm/games/profile_guess.py` and `shader_split.py`) and the games run there until their first puzzle opened; then each was built on the phone with Peanuts Native and run on an AYN Thor MAX to its first puzzle. S4 to S9 also need the `pdm` overload below.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/<title ID>/game.tsv`, `README.md` for `0100BA0003EEA000`, `0100C9600A88E000`, `010079200D330000`, `0100C250115DC000`, `0100AC30133EC000`, `010025901432A000`, `01009B2016104000`, `01002CE017D26000`, `010021A0197BA000`, `010089701567A000` | new | the profiles and their notes | `PEANUTS` in the first lines |
+| the same ten folders' `shader_map.tsv`, `shader_map.tsv.conflicts.tsv`, `shader_facts.tsv`, `shader_pairs.tsv`, `pso_manifest.tsv`, `bf_want.tsv` | new | the generated tables | allow-listed in `peanuts/upstream-unmarked.txt` |
+| `dm/games/README.md` | 10 | the table rows | `<!-- PEANUTS: ... -->` in the row's last cell |
+| `dm/host/hle_offline.c` | 1 | `nn::pdm::QueryApplicationPlayStatistics` without a user (returns the number of entries): every game asked about was never played, as the overload with a user already answers | `PEANUTS` in its comment |
