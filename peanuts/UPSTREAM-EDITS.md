@@ -5378,3 +5378,11 @@ unchanged; the fence is one `vka_fence_queued()` took, so the `tl_queued` clamp 
 | `dm/gfx/vk_android/vka_mem.c` | 3 | stage each page once into `pg[512]` with a non-zero bitmap, copy only non-zero pages back to `dst`, and log sparse give-back stats | `// PEANUTS` / `// PEANUTS begin`/`end` |
 
 Upstream candidate: yes (general `unplace()` give-back speedup for every game).
+
+### ArbitrateLock's spin before its wait (2026-11-28, GitHub issue #392)
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/host/hle_thread.c` | 2 | `lock_spin` and `peanuts_lock_spin_ns` (weak, `PN_LOCK_SPIN`, off by default) before `svc_thread_impl`, and its call at the top of ArbitrateLock | `PEANUTS begin` / `end`, `PEANUTS` |
+| `dm/host/tests/t_lockspin.c`, `dm/host/tests/Makefile` | new file, 1 | the spin's test | `PEANUTS` |
+| `docs/reference/threads.md`, `dm/games/0100C49025D3E000/README.md`, `android/TESTING.md` | 1 each | the entry, FC 27's open stutter, the switch | `PEANUTS` |
