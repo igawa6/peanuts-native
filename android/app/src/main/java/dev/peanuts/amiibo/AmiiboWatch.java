@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import dev.peanuts.Bridge;
 import dev.peanuts.PeanutsPrefs;
@@ -28,7 +30,8 @@ import dev.peanuts.ui.AmiiboShow;
  * once per search, it acts as the player set it (PeanutsPrefs.amiiboWhen): Suggest shows the card over the game (AmiiboCard), Only light up the tab does
  * nothing more, Place my last one at once places the amiibo last placed in this game (the card when there is none). The quick menu never opens unasked: only
  * the card's Choose opens it. While the card or the show is up they take the keys (InGamePanel.menuKey and backKey ask {@link #key}); B closes the card and
- * the game goes on searching. A placed amiibo comes with the show (dev.peanuts.ui.AmiiboShow), and the game gets the tag at its crack.
+ * the game goes on searching. A placed amiibo comes with the show (dev.peanuts.ui.AmiiboShow), and the game gets the tag at its crack. With the pictures
+ * off there is no show: nothing would rise out of the peanut but the stand's icon, so the game gets the tag at once, as under reduced motion.
  */
 public final class AmiiboWatch {
     private AmiiboWatch() {}
@@ -47,6 +50,7 @@ public final class AmiiboWatch {
     static final long TICK_MS = 150, CARD_AFTER_MS = 400;
     static final int WAIT_MS = 30000;   // the waiting thread's longest sleep in the host: it looks again whether the game's screen is still there
     private static final Handler UI = new Handler(Looper.getMainLooper());
+    private static final ExecutorService SHOW_IO = Executors.newSingleThreadExecutor();   // the show's picture: never behind a page's queue of pictures (the tab asks for every one that fits)
     private static Activity act;
     private static FrameLayout root;
     private static Host host;
@@ -206,6 +210,7 @@ public final class AmiiboWatch {
     private static void showFor(AmiiboStore.Own o, Runnable atCrack, Bitmap known) {
         Activity a = act;
         if (a == null || root == null || o == null) { if (atCrack != null) atCrack.run(); return; }
+        if (!AmiiboSwitch.picturesOn(a)) { if (atCrack != null) atCrack.run(); return; }   // pictures off: no show, the tag at once (no picture to rise out of the peanut)
         String name = AmiiboStand.db(a).get(o.id).title();
         boolean[] started = {false};
         java.util.function.Consumer<Bitmap> start = b -> {
@@ -215,7 +220,14 @@ public final class AmiiboWatch {
             show = AmiiboShow.play(root, b, name, () -> { if (atCrack != null) atCrack.run(); }, () -> show = null);
         };
         if (known != null) { start.accept(known); return; }
-        AmiiboPictures.load(a, o.id, dev.peanuts.ingame.Look.dp(a, 380), start);
+        android.content.Context app = a.getApplicationContext();
+        int px = dev.peanuts.ingame.Look.dp(a, 380);
+        SHOW_IO.execute(() -> {   // on its own thread: the tab's pictures wait in AmiiboPictures' queue, and the show's would miss its half second behind them
+            Bitmap b = null;
+            try { b = AmiiboPictures.decode(AmiiboPictures.file(app, o.id), px); } catch (RuntimeException e) { Log.w(TAG, "amiibo picture " + o.id, e); }
+            Bitmap out = b;
+            UI.post(() -> start.accept(out));
+        });
         UI.postDelayed(() -> start.accept(null), 500);   // offline or slow: the show without the picture (Peanuts' own card)
     }
 

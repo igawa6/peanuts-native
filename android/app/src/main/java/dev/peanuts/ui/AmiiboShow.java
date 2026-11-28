@@ -20,8 +20,8 @@ import android.widget.FrameLayout;
 /**
  * The show of an amiibo placed from the card or the quick menu's tab (about 2.3 s). The game dims softly (eased in over DIM_IN, never at once) and a stand
  * fades in and its banana ring pulses once; the app's own peanut (PeanutArt, the one of About and the shader screen) drops straight onto it; it lands with one
- * firm tick through the in-game haptics (MenuFeel's setting), its seam runs down and the halves open; the amiibo's picture (Peanuts' own card while the
- * pictures are off or there is none) rises out of the kernel's light (the game gets the tag here: {@code atCrack}); then it stands on the ring with the line
+ * firm tick through the in-game haptics (MenuFeel's setting), its seam runs down and the halves open; the amiibo's picture (Peanuts' own card when there is
+ * none, offline for one; with the pictures off there is no show, AmiiboWatch places the tag at once) rises out of the kernel's light (the game gets the tag here: {@code atCrack}); then it stands on the ring with the line
  * ("On the stand") and the amiibo's name for a good second (RISE_END to END), its base on the ring's centre (the picture's own base found in it: AmiiboAPI's
  * pictures are not centred on the figure's base), and all fades. No title names the app beside amiibo, so nothing suggests an endorsement (igawa6's review of
  * #713). Calm motion: decelerating, no bounce, no wobble. At the end the figure and the words fade first and the dim lifts a little after them (eased,

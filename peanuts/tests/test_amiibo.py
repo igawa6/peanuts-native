@@ -239,6 +239,12 @@ class InGame(unittest.TestCase):
         self.assertIn('c.drawText("ON THE STAND",', show, 'the line says what happened')
         self.assertIn('c.drawText(name,', show, 'the amiibo\'s name')
         self.assertIn('public void skip()', show, 'any button skips it')
+        watch = (PKG / 'AmiiboWatch.java').read_text(encoding='utf-8')
+        body = watch.split('private static void showFor(AmiiboStore.Own o, Runnable atCrack, Bitmap known) {', 1)[1]
+        lines = [l.strip() for l in body.splitlines() if l.strip()]
+        self.assertTrue(lines[2].startswith('if (!AmiiboSwitch.picturesOn(a)) { if (atCrack != null) atCrack.run(); return; }'),
+                        'with the pictures off there is no show: the tag at once, before AmiiboShow.play')
+        self.assertIn('SHOW_IO.execute(', body, "the show's picture on its own thread, not behind the tab's queue in AmiiboPictures")
 
     def test_no_title_beside_amiibo(self):
         """igawa6's review of #713: no "Peanuts Native × amiibo", nothing that reads like a joint product"""

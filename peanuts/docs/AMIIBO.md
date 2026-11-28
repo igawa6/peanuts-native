@@ -76,8 +76,9 @@ starts. After the game has looked for 0.4 s,
 once per search, a card slides in over the game (Suggest, the default): one of the player's own that fits, or the last placed in this game, with A Place
 and B Not now; a short row of several; or Choose an amiibo, which opens the tab. B closes the card and the game goes on looking. "When a game looks for an
 amiibo" in the tab also offers Only light up this tab and Place my last one at once. A placed amiibo comes with a short show (about
-2.3 s: the peanut cracks on the stand and the amiibo's picture, or Peanuts' own card while the pictures are off, rises out of it, then stands with the line "On the stand" and its name for a good
-second; no title beside amiibo; any button skips it), and the game gets the tag when the peanut cracks. Placed from the tab
+2.3 s: the peanut cracks on the stand and the amiibo's picture, or Peanuts' own card offline, rises out of it, then stands with the line "On the stand" and its name for a good
+second; no title beside amiibo; any button skips it), and the game gets the tag when the peanut cracks. With the pictures off there is no show, and the game gets the
+tag at once. Placed from the tab
 while the game does not look, it is ready for the next search.
 
 ## Control

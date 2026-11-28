@@ -4746,8 +4746,8 @@ screen (`AmiiboCard`): one of the player's own (or the last placed in this game)
 first, left and right pick), or Choose an amiibo, which opens the quick menu on the amiibo tab. The quick menu never opens unasked. While the card shows it
 has the controller; B closes it and the game goes on looking. A placed amiibo comes with a short show (`dev.peanuts.ui.AmiiboShow`,
 about 2.3 s, any button skips it): the stand's ring pulses, the About peanut (PeanutArt) drops onto it, one firm haptic tick, the peanut cracks and
-the amiibo's picture (Peanuts' own card while the pictures are off, offline or for none) rises out of the kernel, then stands with the line "On the stand"
-and the amiibo's name; the game gets the tag at the crack. No title names the app beside amiibo (2026-11-26, igawa6's review of #713: it read like a joint
+the amiibo's picture (Peanuts' own card offline or for none) rises out of the kernel, then stands with the line "On the stand"
+and the amiibo's name; the game gets the tag at the crack. With the pictures off there is no show: the game gets the tag at once (no picture to rise out of the peanut). No title names the app beside amiibo (2026-11-26, igawa6's review of #713: it read like a joint
 product). One picked from the list becomes the player's own copy (with its data for each
 game). Placed from the tab while the game does not look, it is ready for the game's next search, and the show plays when the game takes it.
 
