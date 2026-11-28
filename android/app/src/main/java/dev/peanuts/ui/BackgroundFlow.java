@@ -40,9 +40,9 @@ public final class BackgroundFlow {
      */
     public static double[] drift(View v, float gridDeg, float speedX, float speedY) {
         Display t = top, b = bottom, d = v.getDisplay();
-        if (t == null || b == null || d == null || !t.isValid() || !b.isValid()) return null;
+        if (t == null || b == null || d == null || !t.isValid() || !b.isValid()) return clocked(v, speedX, speedY);
         boolean onTop = d.getDisplayId() == t.getDisplayId();
-        if (!onTop && d.getDisplayId() != b.getDisplayId()) return null;
+        if (!onTop && d.getDisplayId() != b.getDisplayId()) return clocked(v, speedX, speedY);
         if (t.getDisplayId() != topId || b.getDisplayId() != bottomId) measure(t, b);
         if (ValueAnimator.areAnimatorsEnabled()) phase = AnimationUtils.currentAnimationTimeMillis() / 1000.0;   // still while animations are off
         float density = v.getResources().getDisplayMetrics().density;
@@ -53,6 +53,21 @@ public final class BackgroundFlow {
         // the grid turns about the top screen's centre: shift it by the distance, in the grid's axes
         double dx = topW / 2f - cx, dy = topH / 2f - cy, a = Math.toRadians(gridDeg), cos = Math.cos(a), sin = Math.sin(a);
         return new double[] {(dx * cos + dy * sin + phase * speedX) * density, (-dx * sin + dy * cos + phase * speedY) * density};
+    }
+
+    private static final java.util.Set<View> CLOCK = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /**
+     * A background whose drift follows the clock on any screen, with or without a field (StartCover: Home's layer while a game starts from its cover, and the
+     * game's start screen), so the two windows' peanuts lie on each other when Android switches between them. It turns about its own centre, as upstream's
+     */
+    static void clock(View v) { CLOCK.add(v); }
+
+    private static double[] clocked(View v, float speedX, float speedY) {
+        if (!CLOCK.contains(v)) return null;
+        if (ValueAnimator.areAnimatorsEnabled()) phase = AnimationUtils.currentAnimationTimeMillis() / 1000.0;
+        float density = v.getResources().getDisplayMetrics().density;
+        return new double[] {phase * speedX * density, phase * speedY * density};
     }
 
     @SuppressWarnings("deprecation")   // getRealMetrics

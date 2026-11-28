@@ -1659,7 +1659,8 @@ public final class Library {
         if (dump != null) dev.peanuts.build.GameEnv.ensureBuildId(a, r.id(), dump);
         FontGate.check(a, r.id(), r.name(), () -> {
             played = r.id(); playedAt = android.os.SystemClock.uptimeMillis();   // Home's next resume puts the focus on this cover (watch)
-            BottomScreen.launching(r.id(), r.name(), icons.get(r.id()), startsCompanion(r));
+            LaunchLift.arm(a, tiles.get(r.id()), r.id(), r.name());   // the cover lifts into the start screen once the game really starts (Screens.startGame)
+            BottomScreen.launching(r.id(), r.name(), icons.get(r.id()), startsPage(r));
             if (Upstream.launch(a, r.game)) Motion.launched(a);
             else { BottomScreen.launchCancelled(); Haptics.play(anchor(), Haptics.Word.REJECT); manage.accept(r.game); }
         });
@@ -1718,6 +1719,14 @@ public final class Library {
     private static File companionRoot(Row r) {
         File pack = r.title == null && !r.entry.packDir.isEmpty() ? new File(r.entry.packDir) : null;
         return r.title != null ? r.title.companionRoot() : pack == null || pack.getParentFile() == null ? null : new File(pack.getParentFile(), "peanuts");
+    }
+
+    /**
+     * The game's process shows the start page on the bottom screen: for its companion, or while its start screen waits for the first frame when the game keeps
+     * its cover there (Settings › Screens › Games without a companion, GameScreen.apply)
+     */
+    private boolean startsPage(Row r) {
+        return startsCompanion(r) || PeanutsPrefs.bottomScreenInGames(a) && dev.peanuts.smooth.Smooth.hides(a, dev.peanuts.smooth.SmoothItems.START_LOG);
     }
 
     /** As the game's process decides (Companion.firstPage): a package beside the pack names this title, its second screen is not Off */

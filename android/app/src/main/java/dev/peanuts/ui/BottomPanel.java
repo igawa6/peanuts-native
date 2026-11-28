@@ -783,10 +783,11 @@ final class BottomPanel extends Presentation {
         int[] from = new int[2];
         cardTile.getLocationInWindow(from);
         float fromW = cardTile.getWidth();
+        long wait = LaunchLift.armed(titleId) ? Motion.FOCUS : 0;   // Home's cover lifts first (LaunchPose): both screens' covers land together
         View out = pages[page];
         page = LAUNCH;
         out.animate().cancel();
-        out.animate().alpha(0f).setDuration(Motion.EXIT).withLayer().withEndAction(() -> { if (page != CARD) { out.setVisibility(View.GONE); out.setAlpha(1f); } });
+        out.animate().alpha(0f).setStartDelay(wait).setDuration(Motion.EXIT).withLayer().withEndAction(() -> { if (page != CARD) { out.setVisibility(View.GONE); out.setAlpha(1f); } });
         start.animate().cancel();
         start.setAlpha(1f);
         start.setTranslationY(0f);
@@ -803,9 +804,9 @@ final class BottomPanel extends Presentation {
                 tile.setScaleX(sc); tile.setScaleY(sc);
                 tile.setTranslationX(from[0] - to[0]); tile.setTranslationY(from[1] - to[1]);
                 tile.setAlpha(1f);
-                tile.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(Motion.EMPHASIS).setInterpolator(Motion.OUT).withLayer();
+                tile.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setStartDelay(wait).setDuration(Motion.EMPHASIS).setInterpolator(Motion.OUT).withLayer();
                 info.setTranslationY(PUi.dp(getContext(), 10));
-                info.animate().alpha(1f).translationY(0f).setStartDelay(Motion.EXIT).setDuration(Motion.ENTER).setInterpolator(Motion.OUT);
+                info.animate().alpha(1f).translationY(0f).setStartDelay(Motion.EXIT + wait).setDuration(Motion.ENTER).setInterpolator(Motion.OUT);
                 start.setAnimating(active);
                 return true;
             }
@@ -820,7 +821,7 @@ final class BottomPanel extends Presentation {
         View out = page >= 0 ? pages[page] : null;
         if (page == LAUNCH && next != LAUNCH) start.setAnimating(false);
         page = next;
-        boolean fade = Motion.on() && stage.isShown();
+        boolean fade = (Motion.on() || next == LAUNCH && Motion.fades()) && stage.isShown();   // a game's start page fades in under reduced motion too
         in.animate().cancel();
         in.setVisibility(View.VISIBLE);
         if (out != null) {

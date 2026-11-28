@@ -81,7 +81,7 @@ public final class BottomScreen {
     private static final class Launch {
         String titleId, name;
         Bitmap icon;
-        boolean companion, lostFocus;   // companion: the start page shows
+        boolean page, lostFocus;   // page: the start page shows
         String said;                    // loading, playing, shown, free, none, stopped
     }
 
@@ -251,14 +251,14 @@ public final class BottomScreen {
 
     // ---- Play ----
 
-    /** Library.play, before the launch. With a companion the cover grows into the start page; without, the card stays */
-    static void launching(String titleId, String name, Bitmap icon, boolean companion) {
+    /** Library.play, before the launch. When the game shows its start page here (its companion, or its cover while its start screen waits) the cover grows into it; else the card stays */
+    static void launching(String titleId, String name, Bitmap icon, boolean page) {
         if (!showing() || !started) return;
         Launch l = new Launch();
-        l.titleId = titleId; l.name = name; l.icon = icon; l.companion = companion;
+        l.titleId = titleId; l.name = name; l.icon = icon; l.page = page;
         launch = l;
         if (pendingCard != null) { UI.removeCallbacks(pendingCard); pendingCard = null; }
-        if (companion) { panel.dim(false); panel.showLaunch(titleId, name, icon, "Starting the game"); }
+        if (page) { panel.dim(false); panel.showLaunch(titleId, name, icon, "Starting the game"); }
         UI.removeCallbacks(launchStuck);
         UI.postDelayed(launchStuck, LAUNCH_STUCK_MS);
     }
@@ -365,7 +365,7 @@ public final class BottomScreen {
         panel.setActive(on(d));
         BackgroundFlow.field(a.getDisplay(), d);
         Launch l = launch;
-        if (l != null && l.companion) panel.showLaunch(l.titleId, l.name, l.icon, "Starting the game");
+        if (l != null && l.page) panel.showLaunch(l.titleId, l.name, l.icon, "Starting the game");
         else if (started && building != null && card != null && card.kind == Card.K_BUILDING) panel.showBuild(building);
         else if (started && card != null && openSettings != null) panel.showCard(card);
         else if (started && explain != null && openSettings == null) panel.showExplain(explain);
