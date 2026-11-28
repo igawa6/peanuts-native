@@ -129,7 +129,7 @@ class Wiring(unittest.TestCase):
         """PadFocus.watch puts its frame on through FocusFrame.at (a one-line, centred button or tab scrolls far, and a foreground is drawn scrolled);
         FocusFrame draws it scrolled back and counts as the focus look, so no grey default highlight"""
         pad = (MAIN.parent / 'PadFocus.java').read_text(encoding='utf-8')
-        line = [l for l in pad.splitlines() if 'FocusFrame' in l]
+        line = [l for l in pad.splitlines() if 'FocusFrame.at' in l]
         self.assertEqual(len(line), 1)
         self.assertIn('now.setForeground(dev.peanuts.ui.FocusFrame.at(now, frame(now.getContext())));', line[0])
         self.assertIn('// PEANUTS', line[0])

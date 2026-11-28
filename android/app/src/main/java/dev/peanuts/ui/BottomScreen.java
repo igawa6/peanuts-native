@@ -361,7 +361,7 @@ public final class BottomScreen {
         if (panel == null) {
             try { panel = new BottomPanel(a, d); }
             catch (RuntimeException e) { Log.w(TAG, "bottom screen: no window on display " + d.getDisplayId() + ": " + e); panel = null; return; }
-            panel.dim(!ownerFocused && launch == null);
+            panel.dim(!ownerFocused && resumed && launch == null);   // dimmed for a dialog over Home, not for another page of the app (ThemePage)
             panel.setPad(Pads.connected(a));
             BackgroundFlow.stale();
             BottomPanel made = panel;
@@ -398,6 +398,13 @@ public final class BottomScreen {
     }
 
     private static boolean on(Display d) { return d.getState() != Display.STATE_OFF; }
+
+    /** Settings › App › Look › Theme (ThemePage): the panel made again, so its colours are the new theme's */
+    static void restyle() {
+        if (!showing()) return;
+        dismiss();
+        UI.post(BottomScreen::show);
+    }
 
     /** Settings › Screens › Bottom screen */
     static void settingChanged() {

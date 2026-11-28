@@ -29,6 +29,9 @@ import java.util.Random;
 public final class Backdrop {
     private Backdrop() {}
 
+    /** Horizon over two screens: the horizon a little above the top screen's lower edge, so its sun and first ridge show there whole, not cut by the edge */
+    private static final float HORIZON_ON_TOP = 0.85f;
+
     /** BananaBackgroundView.onDraw's first line: true when the theme drew the background (then the peanuts are not drawn) */
     public static boolean draw(View v, Canvas c) {
         String k = Themes.current(v.getContext());
@@ -38,7 +41,7 @@ public final class Backdrop {
         float d = v.getResources().getDisplayMetrics().density;
         float[] f = BackgroundFlow.place(v);
         float ox = 0, oy = 0, fw = w / d, fh = h / d, hz = fh * 0.56f;
-        if (f != null) { ox = f[0]; oy = f[1]; fw = f[2]; fh = f[3]; hz = f[4]; }
+        if (f != null) { ox = f[0]; oy = f[1]; fw = f[2]; fh = f[3]; hz = f[4] * HORIZON_ON_TOP; }
         paint(c, k, ox, oy, fw, fh, hz, w / d, h / d, d, AnimationUtils.currentAnimationTimeMillis() / 1000.0);
         return true;
     }
@@ -106,15 +109,20 @@ public final class Backdrop {
         c.drawRect(0, 0, fw, fh, FILL);
         FILL.setShader(null);
         Bitmap bands = made("aurora-bands", fw, fh, 0, () -> auroraBands(fw, fh));
+        BitmapShader tiles = made("aurora-tiles", fw, fh, 0, () -> new BitmapShader(bands, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP));
         float shift = (float) ((t / 60.0) % 1.0) * fw, sway = (float) (6 * Math.sin(t * 2 * Math.PI / 45));
-        RectF r = new RectF(-shift, sway, -shift + fw, fh + sway);
-        c.drawBitmap(bands, null, r, BITMAP);
-        r.offset(fw, 0);
-        c.drawBitmap(bands, null, r, BITMAP);
+        BANDS_AT.setScale(fw / bands.getWidth(), fh / bands.getHeight());
+        BANDS_AT.postTranslate(-shift, sway);
+        tiles.setLocalMatrix(BANDS_AT);   // repeated by the shader, so the filtering wraps too: no seam where the bands meet themselves
+        BITMAP.setShader(tiles);
+        c.drawRect(0, 0, fw, fh, BITMAP);
+        BITMAP.setShader(null);
         FILL.setColor(0xFFD8ECFF);
         for (float[] s : STARS) { FILL.setAlpha((int) (s[3] * 255)); c.drawCircle(s[0] * fw, s[1] * fh, s[2], FILL); }
         FILL.setAlpha(255);
     }
+
+    private static final Matrix BANDS_AT = new Matrix();
 
     /** The bands, blurred once at half a pixel per dp; seamless across the field's width, so they can wrap */
     private static Bitmap auroraBands(float fw, float fh) {
@@ -137,13 +145,12 @@ public final class Backdrop {
 
     private static void band(Canvas c, Paint p, float fw, float y, float amp, double phase, int color, float alpha, float width) {
         Path path = new Path();
-        for (int i = 0; i <= 64; i++) {
+        for (int i = -64; i <= 128; i++) {   // three widths: the blur at each edge sees the band that wraps in there
             float x = fw * i / 64f;
             double a = 2 * Math.PI * i / 64.0;
             float yy = y + (float) (amp * Math.sin(a + phase) + amp * 0.4 * Math.sin(2 * a + phase * 1.7));
-            if (i == 0) path.moveTo(x - 40, yy); else path.lineTo(x, yy);
+            if (i == -64) path.moveTo(x, yy); else path.lineTo(x, yy);
         }
-        path.rLineTo(40, 0);
         p.setColor(color);
         p.setAlpha(Math.round(alpha * 255));
         p.setStrokeWidth(width);

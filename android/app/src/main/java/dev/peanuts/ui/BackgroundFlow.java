@@ -57,7 +57,7 @@ public final class BackgroundFlow {
 
     /**
      * The themes' backgrounds (Backdrop): this view's top-left corner in the field and the field's size, all in dp ({x, y, width, height}), or null
-     * while there is no field for it (one screen: the view is the field). The horizon of Horizon is the field's first screen's bottom edge, at y = topH.
+     * while there is no field for it (one screen: the view is the field). The fifth value is the first screen's height, topH (Horizon puts its horizon a little above that edge, Backdrop).
      */
     static float[] place(View v) {
         Display t = top, b = bottom, d = v.getDisplay();

@@ -130,6 +130,7 @@ public final class ThemePage extends Activity {
     private void use(String k) {
         if (k.equals(Themes.current(this))) return;
         Themes.choose(this, k);
+        BottomScreen.restyle();
         Intent again = new Intent(getIntent()).putExtra(CHANGED, true).addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
         startActivity(again);
         finish();

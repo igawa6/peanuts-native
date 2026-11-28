@@ -129,5 +129,27 @@ class BackgroundHooks(unittest.TestCase):
             self.assertIn(call, joined)
 
 
+class AfterAChoice(unittest.TestCase):
+    """Choosing a theme makes Home again (Activity.recreate), and Android keeps its window: what hung on the old window must not stay twice"""
+    UI = APP / 'main/java/dev/peanuts/ui'
+
+    def test_one_focus_watcher_per_window(self):
+        pad = (APP / 'main/java/dev/nxnative/android/PadFocus.java').read_text(encoding='utf-8')
+        self.assertNotIn('addOnGlobalFocusChangeListener', pad)
+        hook = [l for l in pad.splitlines() if 'FocusFrame.watch(' in l]
+        self.assertEqual(len(hook), 1, hook)
+        self.assertIn('dev.peanuts.ui.FocusFrame.watch(w.getDecorView(), (was, now) -> {', hook[0])
+        self.assertIn('// PEANUTS', hook[0])
+        frame = (self.UI / 'FocusFrame.java').read_text(encoding='utf-8')
+        self.assertRegex(frame, r'was = WATCHERS\.put\(decor, new java\.lang\.ref\.WeakReference<>\(l\)\);\s*'
+                                r'[^\n]*before = was == null \? null : was\.get\(\);\s*'
+                                r'if \(before != null && o\.isAlive\(\)\) o\.removeOnGlobalFocusChangeListener\(before\);')
+
+    def test_the_bottom_screen_stays_with_the_theme_page(self):
+        self.assertIn('ThemePage.class.getName()', (self.UI / 'AppScreens.java').read_text(encoding='utf-8'))
+        page = (self.UI / 'ThemePage.java').read_text(encoding='utf-8')
+        self.assertRegex(page, r'Themes\.choose\(this, k\);\s*BottomScreen\.restyle\(\);')
+
+
 if __name__ == '__main__':
     unittest.main()
