@@ -18,7 +18,7 @@ public final class BackgroundFlow {
     private static double phase;              // seconds
     private static final int[] AT = new int[2];
     private static int topId = -1, bottomId = -1;
-    private static float topW, topH, bottomW;  // dp
+    private static float topW, topH, bottomW, bottomH;  // dp
 
     private BackgroundFlow() {}
 
@@ -55,13 +55,28 @@ public final class BackgroundFlow {
         return new double[] {(dx * cos + dy * sin + phase * speedX) * density, (-dx * sin + dy * cos + phase * speedY) * density};
     }
 
+    /**
+     * The themes' backgrounds (Backdrop): this view's top-left corner in the field and the field's size, all in dp ({x, y, width, height}), or null
+     * while there is no field for it (one screen: the view is the field). The horizon of Horizon is the field's first screen's bottom edge, at y = topH.
+     */
+    static float[] place(View v) {
+        Display t = top, b = bottom, d = v.getDisplay();
+        if (t == null || b == null || d == null || !t.isValid() || !b.isValid()) return null;
+        boolean onTop = d.getDisplayId() == t.getDisplayId();
+        if (!onTop && d.getDisplayId() != b.getDisplayId()) return null;
+        if (t.getDisplayId() != topId || b.getDisplayId() != bottomId) measure(t, b);
+        float density = v.getResources().getDisplayMetrics().density;
+        v.getLocationOnScreen(AT);
+        return new float[] {AT[0] / density + (onTop ? 0 : (topW - bottomW) / 2f), AT[1] / density + (onTop ? 0 : topH + GAP_DP), topW, topH + GAP_DP + bottomH, topH};
+    }
+
     @SuppressWarnings("deprecation")   // getRealMetrics
     private static void measure(Display t, Display b) {
         DisplayMetrics m = new DisplayMetrics();
         t.getRealMetrics(m);
         topW = m.widthPixels / m.density; topH = m.heightPixels / m.density;
         b.getRealMetrics(m);
-        bottomW = m.widthPixels / m.density;
+        bottomW = m.widthPixels / m.density; bottomH = m.heightPixels / m.density;
         topId = t.getDisplayId(); bottomId = b.getDisplayId();
     }
 }

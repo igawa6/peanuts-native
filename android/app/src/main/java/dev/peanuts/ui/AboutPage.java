@@ -88,7 +88,7 @@ final class AboutPage {
         LinearLayout info = new LinearLayout(a);
         info.setOrientation(LinearLayout.VERTICAL);
         LinearLayout top = PUi.row(a);
-        top.addView(PUi.badge(a, 68));
+        top.addView(Themes.badge(a, 68));
         LinearLayout names = new LinearLayout(a);
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(PUi.dp(a, 14), 0, 0, 0);

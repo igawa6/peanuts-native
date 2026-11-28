@@ -206,6 +206,10 @@ public final class PeanutsPrefs {
     public static boolean hapticsOff(Context c) { return of(c).getBoolean("haptics_off", false); }
     public static void hapticsOff(Context c, boolean off) { of(c).edit().putBoolean("haptics_off", off).apply(); }
     /** Settings > Library > Motion: false (default) = the launcher's animations follow the system's animator scale, true = fades and the progress fill only */
+    /** Settings › App › Look › Theme (dev.peanuts.ui.Themes): the theme's key, "classic" when none was chosen */
+    public static String theme(Context c) { return of(c).getString("theme", "classic"); }
+    public static void theme(Context c, String key) { of(c).edit().putString("theme", key).commit(); }
+
     public static boolean motionReduced(Context c) { return of(c).getBoolean("motion_reduced", false); }
     public static void motionReduced(Context c, boolean on) { of(c).edit().putBoolean("motion_reduced", on).apply(); }
     /** Settings > App > Extras > Smooth Experience (dev.peanuts.smooth.Smooth): the switch, off by default, and each of its items (SmoothItems), on by default.

@@ -442,6 +442,7 @@ public final class Library {
      */
     public static LinearLayout homeHeader(LinearLayout header) {
         plainText(header);
+        Themes.markIn(header);   // the app's mark in the chosen theme
         return header;
     }
 

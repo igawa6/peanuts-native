@@ -57,6 +57,11 @@ call `Haptics` themselves, and both would play.
   marked one-line hooks in upstream's `Ui`, `PadFocus`, `MainActivity` and `GameSettings` and from `dev.peanuts.settings`. The table: `dev/peanuts/settings/HOOKS.md`,
   section 4. `Haptics` and `Motion` themselves still take no upstream hook.
 - `LibraryScanner`, `Upstream`, `CompanionPort`, `ImporterPort` — as before (reflection into upstream and the sibling Peanuts packages).
+- `Themes`, `ThemeStart`, `Backdrop`, `ThemePage`, `ThemeRing` — Settings › App › Look › Theme. `Themes` holds the chosen theme and puts its
+  `PeanutsColors.*` style (src/peanuts/res/values/peanuts_themes.xml) on a theme; `ThemeStart` (a provider per process) does it for every activity
+  before its views, the Peanuts presentations call `Themes.apply` themselves. Banana's `bn_*` colours are theme colour lists in the overlay, so `Ui` and
+  `PUi` stay as they are. `Backdrop` draws the theme's background in `BananaBackgroundView` (three PEANUTS lines) as one field over both screens
+  (`BackgroundFlow.place`); `ThemePage` is the page of cards; `ThemeRing` the round ring of a starting game (StartView). `peanuts/tests/test_themes.py`.
 
 ## Launching a Ready game
 

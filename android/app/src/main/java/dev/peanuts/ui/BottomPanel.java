@@ -105,6 +105,7 @@ final class BottomPanel extends Presentation {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Themes.apply(getContext());   // the chosen theme: a presentation's context starts from the display's, not the activity's
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);   // the controller stays on top
         getWindow().setDecorFitsSystemWindows(false);                            // no black band for system bars
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(PUi.col(getContext(), R.color.bn_bg)));
@@ -263,7 +264,7 @@ final class BottomPanel extends Presentation {
         Context c = getContext();
         LinearLayout col = column(c);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.addView(PUi.badge(c, wide ? 128 : 96));
+        col.addView(Themes.badge(c, wide ? 128 : 96));   // the app's mark in the chosen theme
         TextView t = PUi.title(c, "Peanuts Native");
         t.setGravity(Gravity.CENTER);
         PUi.add(col, t, 16, PUi.wrap());

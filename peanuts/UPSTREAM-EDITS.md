@@ -4677,3 +4677,15 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+## Themes (2026-11-28)
+
+Settings › App › Look › Theme: Classic (the app's look, unchanged and the default), Black, Aurora, Contours, Horizon and Paper change the background and
+the colours of every screen outside a game, on both screens. The colours change underneath upstream's code: Banana's 15 `bn_*` colours are theme colour
+lists in the Peanuts overlay, so `Ui`, `PUi` and `MainActivity` read them as before (the PUi drift check is unaffected). The backgrounds come in through
+`BananaBackgroundView`, so all nine places that show the peanut field show the theme's.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` | 3 | `onDraw`'s first line `Backdrop.draw`, `running()`'s `&& Backdrop.moves(this)`, `popAt`'s first line `Backdrop.taps` | `// PEANUTS` at each line's end |
+| `android/app/src/main/AndroidManifest.xml` | 2 | the `ThemePage` activity line; one block of three `ThemeStart` providers (launcher, `:game`, `:readiness`) | `<!-- PEANUTS ... -->` |

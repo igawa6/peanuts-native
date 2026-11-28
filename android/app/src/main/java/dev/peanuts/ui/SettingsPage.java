@@ -1059,7 +1059,7 @@ public final class SettingsPage {
         panel.setPadding(PUi.dp(a, 12), PUi.dp(a, 18), PUi.dp(a, 12), PUi.dp(a, 18));
         LinearLayout h = PUi.row(a);
         h.setPadding(PUi.dp(a, 6), 0, 0, PUi.dp(a, 14));
-        h.addView(PUi.badge(a, 44));
+        h.addView(Themes.badge(a, 44));
         LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(PUi.dp(a, 12), 0, PUi.dp(a, 8), 0);
