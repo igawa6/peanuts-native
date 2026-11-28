@@ -4706,6 +4706,8 @@ otherwise nothing is downloaded and Peanuts' own card stands in. See `peanuts/do
 | `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 1 | `settingsEnv`: `AmiiboSwitch.env` after `Companion.env` | `// PEANUTS:` |
 | `android/app/src/main/java/dev/nxnative/android/GameSettings.java` | 1 | Game options: the game's amiibo switch after Time of day, above Mods & Cheats, for a game that uses amiibo (`AmiiboSwitch.offered`) | `// PEANUTS:` |
 | `android/NOTICE.md` | 1 | AmiiboAPI's table (MIT) and its pictures (once turned on) | `<!-- PEANUTS -->` |
+| `dm/tools/tests/test_wiki.py` | 1 | amiibo (the game's switch) in `UNDOCUMENTED`: Peanuts Native's row, described in `peanuts/docs/AMIIBO.md` | inside its `PEANUTS` span |
+| `docs/agents/game-patches.md` | 1 | generated again (`dm/tools/docs_patches.py`): two of `loader.c`'s line numbers move with the hook | generated, allow-listed |
 
 Peanuts-owned: `dm/peanuts/peanuts_amiibo.c`, `dev.peanuts.amiibo` (`AmiiboDb`, `AmiiboBin`, `AmiiboStore`, `AmiiboTag`, `AmiiboImport`, `AmiiboFiles`,
 `AmiiboStand`, `AmiiboSwitch`, `AmiiboPictures`), `Bridge.amiibo*`, AmiiboAPI's line in `AboutData`, Settings' amiibo row (`LibrarySettings`, `SettingsSections`,
