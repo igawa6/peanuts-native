@@ -1,0 +1,27 @@
+# PEANUTS: Dragon Quest Monsters: The Dark Prince, base 1.0.0. Source-only bring-up profile (depends on #1214).
+title_id	0100A77018EA0000
+program_id	0100A77018EA0000
+name	Dragon Quest Monsters: The Dark Prince
+ipa	DragonQuestMonstersTheDarkPrince.ipa
+app_category	public.app-category.games
+
+build	v0	1.0.0	main=221c19c45e821e7ce155f734e979a800	subsdk0=d0f13015e5badf2243d60a2bc9b978dd	sdk=3644a6760469451cabc99f00c540acc2
+package	v0
+shader_versions	v0
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+zip_store	.assets:.awb:.dat:.ress
+
+# Alias raised from the generated 4.375 GiB (0x118000000) default, where Unity Loading.PreloadManager crashed
+# at +4.26 GiB VA (NULL allocator return, main+0xed32b8). Measured across 29 min of gameplay with DM_REGIONS:
+# 327 regions, peak 6.52 GiB VA span (max_end 0x1a123f000), 2.04 GiB physical mapped within the 3.21 GiB app pool.
+# mem_reserve 0x440000000 (16 GiB alias + 256 MiB stack + overhead, matching 01000EA014150000).
+# The NPDM declares 16 MiB of system resource.
+mem_reserve	0x440000000
+mem_alias	0x400000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x1000000
+
+shader_groups	/Data/=data
+shader_note	0100A77018EA0000 shaders (provisional profile)
