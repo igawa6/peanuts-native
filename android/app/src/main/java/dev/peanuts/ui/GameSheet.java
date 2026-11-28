@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -314,8 +315,8 @@ public final class GameSheet {
 
     private void rows() {
         if (title == null) {
-            PUi.add(box, info("These game files are not in your game folders, so the app cannot list them here. Prepare again below makes the build again from "
-                    + "the game's dump."), 4);
+            PUi.add(box, info("These game files are not in your game folders, so the app cannot list them here. Add the folder they are in under "
+                    + "Settings › Library › Folders to build the game again from this page."), 4);   // a dump's Prepare again, when it has one, is upstream's row below
             return;
         }
         if (unknown()) {
@@ -728,9 +729,16 @@ public final class GameSheet {
         }
         if (mark != null) {
             TextView m = PUi.text(a, (String) mark[0], 12, (Integer) mark[1] != 0 ? (Integer) mark[1] : R.color.bn_text_2, 700);
-            if ((Integer) mark[1] == R.color.bn_leaf) {   // the app's ready mark: a check in a round circle
-                m.setCompoundDrawablesRelativeWithIntrinsicBounds(PUi.icon(a, R.drawable.pi_check, R.color.bn_leaf), null, null, null);
-                m.setCompoundDrawablePadding(PUi.dp(a, 4));
+            Drawable ok = (Integer) mark[1] == R.color.bn_leaf ? Icons.get(a, "check", Icons.Ink.NORMAL) : null;
+            if (ok != null) {   // the app's ready mark (Builds' too): a check in a round circle. Icons.get, not getDrawable: the icon's ink is a theme attribute
+                ok = ok.mutate();
+                ok.setTint(PUi.col(a, R.color.bn_on_leaf));
+                android.graphics.drawable.LayerDrawable dot = new android.graphics.drawable.LayerDrawable(new Drawable[] { PUi.round(PUi.col(a, R.color.bn_leaf), PUi.dp(a, 999), 0, 0), ok });
+                int s = PUi.dp(a, 16), in = PUi.dp(a, 3);
+                dot.setLayerInset(1, in, in, in, in);
+                dot.setBounds(0, 0, s, s);
+                m.setCompoundDrawablesRelative(dot, null, null, null);
+                m.setCompoundDrawablePadding(PUi.dp(a, 6));
             }
             m.setGravity(Gravity.CENTER_VERTICAL);
             PUi.add(lines, m, 4, PUi.wrap());
@@ -903,7 +911,7 @@ public final class GameSheet {
     private View quietWay(String label, String why, View.OnClickListener l, String icon) {
         LinearLayout r = new LinearLayout(a);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(PUi.dp(a, 4), PUi.dp(a, 6), PUi.dp(a, 4), PUi.dp(a, 6));
+        r.setPadding(PUi.dp(a, 12), PUi.dp(a, 8), PUi.dp(a, 12), PUi.dp(a, 8));   // the text where the cards' starts, clear of the focus ring
         r.setBackground(PUi.ripple(a, PUi.round(Color.TRANSPARENT, PUi.dp(a, 12), 0, 0)));
         r.setFocusable(true);
         r.setClickable(true);
