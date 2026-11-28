@@ -610,7 +610,9 @@ public final class BuildService extends Service {
         logId = r.titleId;
         logStart(r);
         if (!place.isEmpty()) log("queue: " + place);
-        percent = new BuildPercent(null, Upstream.shaderTotal(r.titleId), r.companionPackage != null && !r.companionPackage.isEmpty());
+        BuildHistory h = BuildPipeline.history(this);   // this device's own times (BuildTime.measured), the fallback's where it timed none
+        percent = new BuildPercent(BuildTime.measured(h == null ? null : h.list()), Upstream.shaderTotal(r.titleId), r.companionPackage != null && !r.companionPackage.isEmpty());
+        BuildPipeline.percent(percent);   // Builds › Now: each step's own percent
         try {
             if (r.buildDestination != null && !new File(r.buildDestination).isDirectory())
                 throw new IOException("The game's build folder cannot be reached. Connect its storage again, or pick another Build destination, then tap Retry.\n" + r.buildDestination);
@@ -813,7 +815,7 @@ public final class BuildService extends Service {
                 deleted = true;
                 log("import again: " + out + " deleted first (the player's choice)");
             }
-            String kept = !again ? "" : deleted ? " The old game file was deleted first, as you chose. Open the game's sheet and tap Build to make it again."
+            String kept = !again ? "" : deleted ? " The old game file was deleted first, as you chose. Open the game page and tap Build to make it again."
                     : " Nothing was replaced, the game is as it was.";
             final long[] last = {0};
             final String[] lastStep = {""};
@@ -1073,7 +1075,7 @@ public final class BuildService extends Service {
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title)
                 .setContentText(text).setOnlyAlertOnce(true).setOngoing(true);
         if (!sub.isEmpty()) b.setSubText(sub);
-        Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        Intent open = openBuilds("now");
         if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         return b;
     }
@@ -1090,7 +1092,7 @@ public final class BuildService extends Service {
         String text = (next == null ? "" : next.name() + (n > 1 ? " and " + (n - 1) + " more " + (n == 2 ? "game wait." : "games wait.") : " waits.")) + " Open the app and tap Resume to go on.";
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("The build queue is paused")
                 .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true);
-        Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        Intent open = openBuilds("now");
         if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         return b.build();
     }
@@ -1099,9 +1101,16 @@ public final class BuildService extends Service {
     private Notification done(boolean ok, String message, boolean stoppedByUser) {
         Notification.Builder b = new Notification.Builder(this, BuildPipeline.endChannel(nm, CHANNEL, stoppedByUser)).setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
                 .setContentTitle(ok ? name + " is ready to play" : "Building " + name + " stopped").setContentText(firstLine(message)).setStyle(new Notification.BigTextStyle().bigText(firstLine(message))).setAutoCancel(true);
-        Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        Intent open = openBuilds("history");
         if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         return b.build();
+    }
+
+    /** The app's launch intent, opening the Builds page at a tab ("now", "history"): a tap on a build's notification shows the builds (dev.peanuts.ui.BuildsPage) */
+    private Intent openBuilds(String tab) {
+        Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (open != null) open.putExtra(BuildPipeline.OPEN_BUILDS, tab);
+        return open;
     }
 
     /** A message's main text: its first line (the lines after it are the card's Details: paths, the tools' own words) */
@@ -1113,7 +1122,7 @@ public final class BuildService extends Service {
                 .setSmallIcon(allReady ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
                 .setContentTitle(allReady ? "Your games are ready to play" : stoppedByUser ? "The build queue was stopped" : "The build queue has finished")
                 .setContentText(summary).setStyle(new Notification.BigTextStyle().bigText(summary)).setAutoCancel(true);
-        Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        Intent open = openBuilds("history");
         if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         return b.build();
     }

@@ -123,7 +123,7 @@ public final class PrepareTextJvmTest {
         plain(f.text, "add-on content not imported");
         check(f.text.startsWith("12 of the 3,400 shaders this app knows for Some Game are missing, all of them from files that are not in your game files, for example "
                 + "Course › Extra_Town › course.ptcl. One possible reason is DLC that was not part of the import: if you have DLC for this game, set the DLC folder "
-                + "in Settings under Library, then tap Import again in the game's sheet"), "add-on content: " + f.text);
+                + "in Settings under Library, then tap Import again on the game page"), "add-on content: " + f.text);
         check(!f.text.contains("usually"), "add-on content is one possible reason, not the usual one: " + f.text);
         check(!f.text.contains("delete the game's .nup"), "no file to delete by hand: Import again replaces it");
         check(f.cause.equals(PrepareText.CAUSE_ADDON) && f.lacks == 12 && f.of == 3400, "add-on content: the cause and its counts, for the build to stop and ask");

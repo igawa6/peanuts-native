@@ -522,7 +522,7 @@ final class BottomPanel extends Presentation {
         buildStop = keyButton(c, "Y", "Stop build", v -> act(v, shownBuild == null ? null : shownBuild.stop, false));
         buildOff = keyButton(c, null, "Screens off", v -> act(v, shownBuild == null ? null : shownBuild.screensOff, false));
         PUi.add(card, PUi.pair(c, buildStop, buildOff), 14);
-        buildOpen = keyButton(c, "A", "Open the build card", v -> act(v, shownBuild == null ? null : shownBuild.open, false));
+        buildOpen = keyButton(c, "A", "Open Builds", v -> act(v, shownBuild == null ? null : shownBuild.open, false));
         PUi.add(card, buildOpen, 14);
         col.addView(card);
         return col;
@@ -684,10 +684,10 @@ final class BottomPanel extends Presentation {
         if (!b.indeterminate) Motion.progress(buildBar, b.percent, fresh);
         buildPct.setVisibility(b.failed || b.indeterminate ? View.GONE : View.VISIBLE);
         buildPct.setText(b.percent + " %");
-        // running: Stop and Screens off; stopped or not ours: Open the build card
+        // running: Stop and Screens off; stopped or not ours: Open Builds
         ((View) buildStop.getParent()).setVisibility(b.failed ? View.GONE : View.VISIBLE);
         buildStop.setVisibility(b.stop != null ? View.VISIBLE : View.GONE);
-        buildOpen.setVisibility((b.failed || b.stop == null) && b.open != null ? View.VISIBLE : View.GONE);
+        buildOpen.setVisibility(b.open != null ? View.VISIBLE : View.GONE);   // Builds: its steps and the time left while it runs, why it stopped after
     }
 
     /** Settings: what the focus is on. Another row or section crossfades in; the same one (its value changed) updates in place */

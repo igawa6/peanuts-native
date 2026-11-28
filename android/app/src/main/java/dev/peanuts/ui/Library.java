@@ -503,9 +503,18 @@ public final class Library {
     }
 
     /** The game sheet of a title (MainActivity's Manage › Build again, a cover's tap): the scanned title, else one made from upstream's list entry */
-    static void openSheet(Activity a, String titleId) {
-        if (current == null || current.a != a) return;
-        current.sheet(current.titleFor(titleId));
+    static void openSheet(Activity a, String titleId) { GameSheet.open(a, titleId); }
+
+    /** A game the scan found: its name and the file or folder its page stands for until a build lists it (the .nup, the dump folder, else the base's file);
+     *  null when the scan does not know it (dev.nxnative.android.GamePagePort.openBuild) */
+    public static String[] scannedGame(String titleId) {
+        for (LibraryScanner.Title t : lastTitles) {
+            if (!t.titleId.equalsIgnoreCase(titleId)) continue;
+            File f = t.launch != null ? t.launch : t.base != null ? t.base.file : t.home;
+            if (f == null) return null;
+            return new String[] {t.name.isEmpty() ? t.titleId : t.name, f.getPath()};
+        }
+        return null;
     }
 
     // ---- The covers kept from earlier runs ----
@@ -1069,6 +1078,15 @@ public final class Library {
      * left behind (its code or shaders are of other tools: Prepare would make that part again), checked off the main thread, then one question that names them,
      * then each into the build queue. Left out, and said so: a game whose file is gone or whose version this app does not list (its sheet asks first)
      */
+    /** Builds › Up next's Build all: the same question as Home's (the library of this activity) */
+    static void buildAll(Activity a) {
+        Library l = current;
+        if (l != null && l.a == a) l.buildAllAsk();
+    }
+
+    /** A game's cover as the library has it (its icon, once read), null before */
+    static Bitmap iconNow(String titleId) { return titleId == null ? null : icons.get(titleId.toUpperCase(Locale.ROOT)); }
+
     private void buildAllAsk() {
         if (!PeanutsPrefs.hasKeys(a) || !PeanutsPrefs.hasFonts(a)) {
             Haptics.play(anchor(), Haptics.Word.REJECT);
@@ -1096,7 +1114,7 @@ public final class Library {
 
     private void buildAllAnswer(List<LibraryScanner.Title> need, List<LibraryScanner.Title> stale, List<String> asks) {
         String left = asks.isEmpty() ? "" : "\n\n" + names(asks) + (asks.size() == 1 ? " is" : " are") + " left out: " + (asks.size() == 1 ? "its" : "their")
-                + " sheet asks first, for a file that is gone or an untested game version.";
+                + " page asks first, for a file that is gone or an untested game version.";
         if (need.isEmpty() && stale.isEmpty()) {
             new AlertDialog.Builder(a).setTitle("Build all").setMessage("Every game is built and up to date with this app version." + left).setPositiveButton("OK", null).show();
             return;
@@ -1409,15 +1427,26 @@ public final class Library {
         // the Building filter: the full cards, two per row
         if (filter == BUILDING) {
             List<View> full = new ArrayList<>();
-            // the queue's stopped games' cards are made first: a build card keeps its live parts in this library's fields, and the running build's must be the last made
-            List<View> stoppedCards = new ArrayList<>();
-            for (BuildQueue.Item i : stoppedQ) stoppedCards.add(stoppedCard(i));
             if (pc != null) full.add(pc);
             if (buildCard) full.add(buildCard(b));
-            if (!waiting.isEmpty()) full.add(queueCard(waiting));
-            full.addAll(stoppedCards);
-            grid(full, fullColumns(), PUi.GAP, PUi.GAP);
-            PUi.add(box, PUi.small(a, "When a build finishes, its game moves to Ready and this filter goes away."), 10);
+            if (!full.isEmpty()) grid(full, fullColumns(), PUi.GAP, PUi.GAP);
+            if (!buildCard) {   // upstream's own Prepare card stands for the build while it makes the shaders: Builds is a button of its own
+                LinearLayout open = PUi.row(a);
+                open.setGravity(Gravity.CENTER_VERTICAL);
+                Button ob = PUi.button(a, "Open Builds", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> BuildsPage.open(a, b != null ? b.titleId : null)));
+                ob.setOnKeyListener(shoulders);
+                track(ob, "open_builds", null);
+                open.addView(ob, PUi.wrap());
+                TextView ol = PUi.small(a, "Each step, the queue and what stopped.");
+                ol.setPadding(PUi.dp(a, 12), 0, 0, 0);
+                open.addView(ol, PUi.weight());
+                PUi.add(box, open, 12);
+            }
+            int bcols = HomeViews.columns(HomeViews.GRID, widthDp(), PeanutsPrefs.homeZoom(a, HomeViews.KEYS[HomeViews.GRID]));   // Grid's columns in every view: the others have none, or smaller covers without names
+            int bcell = (gridDp() - 40 - PUi.GAP * (bcols - 1)) / bcols;
+            List<View> bcells = new ArrayList<>();
+            for (Row r : bl) bcells.add(coverCell(r, bcell, true));   // the ones that wait and stopped too: a tap opens Builds on them
+            if (!bcells.isEmpty()) grid(bcells, bcols, 16, PUi.GAP);
             dockRoom(any);
             afterRender(chipRow, keep, page, scrollY, user, firstRow);
             return;
@@ -2032,7 +2061,7 @@ public final class Library {
         /** A, as the bottom screen's card says it; null when the game has none (listed, not supported: Game page is its Y) */
         String primaryLabel() {
             int st = r.status();
-            if (building) return "Build card";
+            if (building) return "Open Builds";
             if (st == READY) return askFound ? "Update…" : kitFix ? "Rebuild…" : r.game != null ? "Play" : "Open";
             if (st == BUILD) return "Build…";
             return r.game != null ? null : "Details";
@@ -2056,8 +2085,8 @@ public final class Library {
 
     /**
      * One game's cover at coverDp (padDp around it: a grid cell's room for the focus ring), with its mark (marks: Compact's small one has none, its row says
-     * it), the NO SUPPORT tape on a game without a profile, the companion badge; and its tap (plays a ready game, opens the Building filter for a building
-     * one, the sheet or Manage otherwise) and long press (Manage when listed, the sheet when scanned)
+     * it), the NO SUPPORT tape on a game without a profile, the companion badge; and its tap (plays a ready game, opens Builds for a building one, its
+     * page otherwise) and long press (Manage when listed, the sheet when scanned)
      */
     private Cover cover(Row r, int coverDp, int padDp, boolean marks) {
         Cover k = new Cover();
@@ -2127,7 +2156,7 @@ public final class Library {
 
         Runnable manageOrSheet = r.game != null ? () -> toPage(r, null) : () -> sheet(r.title);
         k.plays = !k.building && st == READY && r.game != null;
-        if (k.building) { k.tap = () -> { filter = BUILDING; focusGrid = true; animateNext = true; render(); }; k.hold = manageOrSheet; }   // a queued game's sheet says its place and has Remove from queue
+        if (k.building) { k.tap = () -> BuildsPage.open(a, r.id()); k.hold = manageOrSheet; }   // Builds shows it (its steps, its place, why it stopped); hold: its page's Build area says it too
         else if (st == READY) { UpdateFound.Found f = k.found; k.tap = k.askFound ? () -> askFound(r, f) : k.kitFix ? () -> askKitFix(r) : k.plays ? () -> play(r) : () -> sheet(r.title); k.hold = manageOrSheet; }
         else if (st == BUILD) { k.tap = () -> sheet(r.title); k.hold = k.tap; }
         else { k.tap = manageOrSheet; k.hold = manageOrSheet; }   // listed: Banana's Manage (the sentence, Remove from list); scanned: the sheet (Profile.missing's sentence)
@@ -3151,7 +3180,7 @@ public final class Library {
             k.kind = BottomScreen.Card.K_BUILD; k.queued = true;
             k.state = queuedWords(qi);
             k.found = "It builds when the games before it are done.";
-            k.primary = tap; k.primaryLabel = "Build card";   // A: the cover's tap
+            k.primary = tap; k.primaryLabel = "Open Builds";   // A: the cover's tap
             k.second = () -> removeAsk(qi); k.secondLabel = "Remove from queue";   // Y: as Stop is a building cover's Y
             BottomScreen.focus(k, null);
             return;
@@ -3189,11 +3218,11 @@ public final class Library {
     private BottomScreen.BuildInfo buildInfo(String titleId, String name) {
         BottomScreen.BuildInfo i = new BottomScreen.BuildInfo();
         i.titleId = titleId; i.name = name; i.icon = icons.get(titleId);
-        i.open = () -> { filter = BUILDING; focusGrid = true; animateNext = true; render(); };
+        i.open = () -> BuildsPage.open(a, titleId);
         i.screensOff = () -> ScreensOff.show(a);
         Build b = build;
         if (b == null || !titleId.equalsIgnoreCase(b.titleId)) {
-            i.step = PUi.joined("Building", "in progress"); i.body = "Its progress is on the game's card."; i.indeterminate = true;
+            i.step = PUi.joined("Building", "in progress"); i.body = "Builds shows how far it is."; i.indeterminate = true;
             return i;
         }
         return buildInfo(b, i);
@@ -3203,7 +3232,7 @@ public final class Library {
     private BottomScreen.BuildInfo buildInfo(Build b, String name) {
         BottomScreen.BuildInfo i = new BottomScreen.BuildInfo();
         i.titleId = b.titleId; i.name = name; i.icon = icons.get(b.titleId);
-        i.open = () -> { filter = BUILDING; focusGrid = true; animateNext = true; render(); };
+        i.open = () -> BuildsPage.open(a, b.titleId);
         i.screensOff = () -> ScreensOff.show(a);
         return buildInfo(b, i);
     }
@@ -3213,7 +3242,7 @@ public final class Library {
         i.percent = b.percent; i.failed = b.failed; i.step = stepWords(b);
         if (b.failed) {
             // details and fixes stay on the build card
-            i.body = BuildListener.CANCELLED.equals(b.code) ? "The build stopped. Tap Resume on the game's card to go on." : "The build stopped. The game's card says why and what to do.";
+            i.body = BuildListener.CANCELLED.equals(b.code) ? "The build stopped. Resume in Builds goes on from there." : "The build stopped. Builds says why and what helps.";
         } else {
             String d = b.detail.trim();
             i.body = (d.isEmpty() ? "Working" : d.endsWith(".") ? d.substring(0, d.length() - 1) : d) + ". It goes on with the screens off.";
@@ -3341,7 +3370,7 @@ public final class Library {
                         left = PUi.button(a, "Add a DLC folder", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> LibraryFolders.pick(a, dev.peanuts.folders.FolderKinds.ADDONS, false)));
                     else if (nup && GameSheet.dlcFound(t))
                         left = PUi.button(a, "Import again with DLC", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> GameSheet.importAgain(a, this, t, CompanionPort.forTitle(catalog, t.titleId), null)));
-                    else left = PUi.button(a, "Open the game's sheet", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> openSheet.run()));
+                    else left = PUi.button(a, "Open the game page", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> openSheet.run()));
                     right = PUi.button(a, "Try anyway", PUi.Kind.SOFT, v -> PUi.confirmDanger(a, "Try anyway?", "This builds " + name + " without the shaders that come with its DLC. "
                             + "The base game runs, and what the DLC adds is drawn without them. Import again with DLC makes them later. "
                             + "Your game files and saves do not change.", "Try anyway", () -> tryAnyway(t)));
@@ -3351,7 +3380,7 @@ public final class Library {
                 case BuildListener.FILE_DAMAGED:
                 case BuildListener.WRONG_VERSION:
                 case BuildListener.INVALID_DUMP:
-                    left = PUi.button(a, "Open the game's sheet", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> openSheet.run()));
+                    left = PUi.button(a, "Open the game page", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> openSheet.run()));
                     right = null;
                     break;
                 case BuildListener.OUT_OF_SPACE:
@@ -3380,10 +3409,8 @@ public final class Library {
                     right = null;
             }
         } else {
-            left = PUi.button(a, "Stop", PUi.Kind.TONAL, v -> stopAsk(name).run());
-            PUi.Action play = PUi.action(a, R.drawable.ic_play, "Play", PUi.Kind.PRIMARY, null);
-            play.setEnabled(false);
-            right = play;
+            left = PUi.button(a, "Open Builds", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> BuildsPage.open(a, b.titleId)));
+            right = PUi.button(a, "Stop", PUi.Kind.SOFT, v -> stopAsk(name).run());
         }
         PUi.add(c, PUi.pair(a, left, right), 14);
         // a heat pause Go on anyway lifts (#803): the card's own button, first under the bar; the body says why (Prepare.pausedLine)
@@ -3436,14 +3463,14 @@ public final class Library {
             String first = b.error.split("\n")[0].trim();
             LibraryScanner.Title bt = titleFor(b.titleId);
             boolean btNup = bt != null && bt.base != null && bt.base.isNup();
-            String action = b.reimport && b.step.equals("import") && !BuildListener.OUT_OF_SPACE.equals(b.code) ? " Open the game's sheet and tap Import again."
+            String action = b.reimport && b.step.equals("import") && !BuildListener.OUT_OF_SPACE.equals(b.code) ? " Open the game page and tap Import again."
                     : BuildListener.ADDON_MISSING.equals(b.code) ? (btNup && PeanutsPrefs.addonDirs(a).isEmpty() && !GameSheet.dlcFound(bt) ? " No update and DLC folder is set. Tap Add a DLC folder, then import the game again."
-                            : btNup && GameSheet.dlcFound(bt) ? " DLC for this game was found. Tap Import again with DLC to add it." : " Add the DLC on the DLC row of the game's sheet.")
+                            : btNup && GameSheet.dlcFound(bt) ? " DLC for this game was found. Tap Import again with DLC to add it." : " Add the DLC on the game page's DLC card.")
                     : BuildListener.FILE_DAMAGED.equals(b.code) || BuildListener.NO_KIT.equals(b.code) ? ""   // its message says what to do (Compressed.failure, Kits.fetch)
-                    : BuildListener.FILE_MISSING.equals(b.code) ? " Open the game's sheet to pick the file again."
-                    : BuildListener.WRONG_VERSION.equals(b.code) ? (first.contains("Build anyway") ? "" : " To try it anyway, open the game's sheet and tap Build anyway. Or pick the update the sheet recommends.")
+                    : BuildListener.FILE_MISSING.equals(b.code) ? " Open the game page to pick the file again."
+                    : BuildListener.WRONG_VERSION.equals(b.code) ? (first.contains("Build anyway") ? "" : " To try it anyway, open the game page and tap Build anyway. Or pick the update it recommends.")
                     : BuildListener.INVALID_DUMP.equals(b.code) ? (bt != null && bt.base != null && dev.peanuts.build.VersionFolder.is(bt.base.file) ? ""   // its message says where the files go (GitHub issue #370)
-                            : " Details says why. Open the game's sheet to check the files, or dump the game again.")
+                            : " Details says why. Open the game page to check the files, or dump the game again.")
                     : BuildListener.OUT_OF_SPACE.equals(b.code) ? (first.contains("Free up") || first.contains("Free some") ? "" : " Free up some space, then tap Retry.")   // the packer's own sentence says "Free some space" (PrepareText)
                     : BuildListener.STALLED.equals(b.code) || BuildListener.CANCELLED.equals(b.code) ? (first.contains("Resume") ? "" : " Tap Resume to go on from where it stopped.")
                     : BuildListener.TOOL_STOPPED.equals(b.code) || first.contains("Tap ") || first.contains(" tap ") ? "" : " Tap Retry to build again.";   // a first line that says what to tap gets no second instruction
@@ -3462,9 +3489,10 @@ public final class Library {
 
     // ---- The sheet and the build ----
 
+    /** The game's page at its Build area (it was the game's sheet, a dialog) */
     private void sheet(LibraryScanner.Title t) {
         if (t == null) return;
-        GameSheet.show(a, t, CompanionPort.forTitle(catalog, t.titleId), this);
+        GameSheet.open(a, t.titleId);
     }
 
     /** Whether this title is being built now */
@@ -3581,7 +3609,7 @@ public final class Library {
      * Rebuilds the same {@link GameSheet.State} the last build used, from the title and its persisted sheet choices (no open sheet needed — the job itself
      * was already saved by Prepare and picks up where it stopped, Prepare.java's job.json resume path), and hands it straight to {@link #startBuild}
      */
-    private void resumeBuild(LibraryScanner.Title t) {
+    void resumeBuild(LibraryScanner.Title t) {
         if (t == null) { Haptics.play(anchor(), Haptics.Word.REJECT); Toast.makeText(a, "Open the game from Home to resume it.", Toast.LENGTH_LONG).show(); return; }
         GameSheet.State s = GameSheet.resumeState(a, t, CompanionPort.forTitle(catalog, t.titleId));
         String why = startBuild(s);
@@ -3593,7 +3621,7 @@ public final class Library {
      * The build card's "Try anyway" after its question (ADDON_MISSING): the same build again with the player's consent, which Prepare gives the stopped job
      * (Prepare.run0: a failed job whose failure offers Try anyway). The control interface's job try_anyway comes the same way (CtlPort.build)
      */
-    private void tryAnyway(LibraryScanner.Title t) {
+    void tryAnyway(LibraryScanner.Title t) {
         if (t == null) { Haptics.play(anchor(), Haptics.Word.REJECT); Toast.makeText(a, "Open the game from Home to try it anyway.", Toast.LENGTH_LONG).show(); return; }
         GameSheet.State s = GameSheet.resumeState(a, t, CompanionPort.forTitle(catalog, t.titleId));
         s.buildAnyway = true;

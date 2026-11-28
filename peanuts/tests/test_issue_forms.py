@@ -30,7 +30,7 @@ PROBLEM_FORMS = ('1_game_problem.yml', '2_build_problem.yml', '3_setup_problem.y
 # Words of the app the forms send players to (buttons, rows, settings, card labels): each must still be in the app's text
 APP_WORDS = ('Newest build', 'Newest game run', 'Share log', 'Save to a folder', 'Readiness check', 'Copy report', 'Ready, with limits', 'Not ready', 'Back up saves',
              'GPU driver', 'Swap screens', 'RAM saver', 'Frame generation', 'Frame rate cap', 'Game owned', 'Hold 60 fps', 'Dynamic resolution',
-             'FSR sharpness', 'Upscaler', 'Use fast cores', 'Console mode', 'Advanced switches', 'Tester settings', 'Build again', 'Build anyway',
+             'FSR sharpness', 'Upscaler', 'Use fast cores', 'Console mode', 'Advanced switches', 'Tester settings', 'Rebuild', 'Build anyway',
              'Wrong version', 'File gone', 'Not Supported Yet', 'Firmware', 'Keys', 'Restore saves', 'Import save')
 
 

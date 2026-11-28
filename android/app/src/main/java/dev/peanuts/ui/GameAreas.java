@@ -18,7 +18,7 @@ public final class GameAreas {
     private GameAreas() {}
 
     public static final String GRAPHICS = "graphics", MODS = "mods", SAVES = "saves", OPTIONS = "options", CONTROLS = "controls", COMPANION = "companion",
-            FILES = "files", HELP = "help", ADVANCED = "advanced";
+            BUILD = "build", FILES = "files", HELP = "help", ADVANCED = "advanced";
     public static final String MORE = "More";
 
     /** One area: its key, its label on its tile and over its page, its Peanuts icon, and the line the bottom screen and a phone's page show under its name */
@@ -35,7 +35,8 @@ public final class GameAreas {
             new Area(OPTIONS, "Game options", "game", "The game's own switches and its language. Most apply from the next start."),
             new Area(CONTROLS, "Controls", "controller", "Rumble, buttons and motion for this game. What is not set here follows Settings."),
             new Area(COMPANION, "Companion", "companion", "The second screen's page made for this game, and what that screen shows while it runs."),
-            new Area(FILES, "Files", "storage", "The game's files, its build, its pack, its folders and its shortcut."),
+            new Area(BUILD, "Build", "build", "Makes the game from your files: the base, its update and DLC, where it goes and how long it takes."),
+            new Area(FILES, "Files", "storage", "The game's files, its pack, its folders and its shortcut."),
             new Area(HELP, "Help", "info", "Your play time, the newest log for a bug report, and the game's details."),
             new Area(ADVANCED, "Advanced", "settings", "For testing and troubleshooting. Each switch starts at Auto.")));
 
@@ -80,7 +81,7 @@ public final class GameAreas {
         group(COMPANION, "Companion", "Companion", "companion", "Second screen", "screens-cover");
         group(SAVES, "Saves", "Back up saves", "save-up", "Restore saves", "history", "Import save", "save-down", "Copy to another user", "users",
                 "Delete save data", "trash");
-        group(FILES, "Build", "Build again", "build", "Prepare again", "prism", "Preparing", "hourglass");
+        group(BUILD, "Prepare", "Prepare again", "prism", "Preparing", "hourglass");
         group(FILES, "Pack", "Export pack…", "pack-out", "Import pack…", "pack-in");
         group(FILES, "On this device", "Folders", "folder", "Add to home screen", "shortcut");
         group(HELP, "Help", "Played", "clock", "Share log…", "share", "Share log", "share", "Share build log", "log");

@@ -3852,6 +3852,29 @@ names ooz), `dm/third_party/ooz/` (`build.sh`, `unoodle.cpp`, `README.md`), `dm/
 command, no wait on the ooz path, the markers, the fallback and its memory, the PC path, the phone's wiring), `peanuts/tests/test_unoodle.py` (the library form
 through the same tests, the source digest), `peanuts/docs/INCREMENTAL-BUILD.md`. Upstream candidate: no (upstream has no ooz).
 
+### Round 71, a game is built from its page, and a Builds page follows every build (2026-11-28)
+
+The game's sheet, a dialog of up to ten rows, is gone. A game without a build opens its page at a new area, Build: the base, the update and the DLC as
+cards (with whether this app version knows the update), the destination, the space needed against the space free there, the companion and the time this
+device took for builds like it, and one yellow button where Play sits (Build, or Add to queue with its place). Build anyway, Import again and Import pack are
+quiet ways, each with its reason. A built game's page has the same area with Rebuild and an update found beside its .nup. The Builds page shows in Home's place:
+Now (the build that runs, its steps with their times, why the queue waits, Pause, Stop; the queue with Build next, Move up, Move down, Remove) and History
+(the builds that ended, why one stopped and what helps). Home's Building tab keeps the covers and a short build card that opens it; so do the bottom screen's
+A and the build notifications.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/MainActivity.java` | 3 | `build()`: the Builds page in Home's place while it is open; `fromIntent`: a build notification's extra opens it; `gameTab`: Peanuts' Build again row goes (the Build area is the place) | `// PEANUTS:` |
+| `android/app/src/main/java/dev/nxnative/android/PrepareText.java` | 1 | `addonNotImported`: "Import again on the game page" where it said the game's sheet | inside its `// PEANUTS begin`/`end` |
+| `android/app/src/jvmtest/java/dev/nxnative/android/PrepareTextJvmTest.java` | 1 | the same words | inside its `// PEANUTS begin`/`end` |
+
+Peanuts' own files: `dev.peanuts.ui` (`GameSheet` drawn into the page's Build area, `BuildsPage` and `BuildSteps` new, `GamePage` and `GameAreas` with the
+area, `Library`, `BottomPanel`, `BottomScreen`, `SettingsPage`, `CtlPort`, `GameHelp`, `Upstream`), `dev.peanuts.build` (`BuildHistory` and `BuildTime` new,
+`BuildPipeline` keeps the history and times the steps, `BuildQueue` reorders, `BuildService` opens the Builds page from its notifications, `ModBuildPipeline`,
+`Prepare` one line, `BuildRequest`), `dev.peanuts.ctl.Ctl` (the page in the status file, `nav to=builds`, `nav to=game` for a game without a build), `peanuts/docs/CONTROL.md`, the issue forms (Rebuild where they said Build again), `dev.nxnative.android.GamePagePort` (the page of a
+game without a build, Home and Settings for the Builds page), the JVM tests `BuildHistoryJvmTest` (new) and `BuildQueueJvmTest`, `peanuts/tests/test_builds_page.py`
+(new). Upstream candidate: no.
+
 ## Qualcomm driver before 512.800: auto-disable DM_VK_PUSH_DESC (2026-11-27)
 
 | File | Hunks | Change | Marker |

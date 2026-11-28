@@ -242,6 +242,7 @@ public final class Ctl {
             Map<String, Object> s = new LinkedHashMap<>();
             s.put("title_id", sheet);
             m.put("sheet", sheet == null ? null : s);
+            m.put("builds", CtlPort.buildsTab());   // the Builds page in Home's place: its tab (now, history), null when it does not show
         }
         m.put("screens_off", CtlPort.screensOff());
         return m;
@@ -453,12 +454,13 @@ public final class Ctl {
     }
 
     private static void home(Activity a) throws ReflectiveOperationException, Request.Bad {
+        CtlPort.closeBuilds(a);   // the Builds page shows in Home's place: Home itself
         if (!Up.pageOf(a).equals("home")) Up.page(a, false);
         if (!CtlPort.hasHome(a)) throw new Request.Bad("no_home", "Home could not be drawn.");
     }
 
     private static void nav(Activity a, Request r, Result res) throws Request.Bad, ReflectiveOperationException {
-        String to = r.word("to", java.util.Arrays.asList("home", "settings", "game"));
+        String to = r.word("to", java.util.Arrays.asList("home", "settings", "game", "builds"));
         if (to.equals("home")) {
             home(a);
             String filter = r.word("filter", Request.FILTERS), find = r.str("find"), homeView = r.word("view", Request.VIEWS);
@@ -466,6 +468,10 @@ public final class Ctl {
             String now = CtlPort.view(a, filter, find, homeView);
             if (filter != null && !filter.equals(now)) throw new Request.Bad("filter_unavailable", "Home has no " + filter + " filter now (it shows only while something builds). It shows " + now + ".");
             res.ok(null).put("page", "home").put("filter", now).put("view", CtlPort.homeView(a));
+        } else if (to.equals("builds")) {
+            String tab = r.word("tab", java.util.Arrays.asList("now", "history"));
+            CtlPort.openBuilds(a, tab);
+            res.ok(null).put("page", "builds").put("tab", CtlPort.buildsTab());
         } else if (to.equals("settings")) {
             Up.page(a, true);
             String section = r.str("section");
@@ -475,7 +481,12 @@ public final class Ctl {
         } else {
             String id = r.titleId(true), tab = r.word("tab", Request.TABS);
             Up.Game g = Up.game(a, id);
-            if (g == null) throw new Request.Bad("not_listed", id + " has no page: a game gets one when it is built (or added).");
+            if (g == null && dev.peanuts.ui.Library.scannedGame(id) != null) {   // a game without a build: its page at the Build area
+                dev.nxnative.android.GamePagePort.openBuild(a, id);
+                res.ok(null).put("page", "game").put("title_id", id).put("area", "build");
+                return;
+            }
+            if (g == null) throw new Request.Bad("not_listed", id + " has no page: the library does not list it and the scan did not find it.");
             if (tab != null && !Up.hasProfile(id) && (tab.equals("performance") || tab.equals("game")))
                 throw new Request.Bad("no_tab", "A game this app version does not include has only the Saves and Storage tabs.");
             Up.openGame(a, g.raw, tab);

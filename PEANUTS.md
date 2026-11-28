@@ -128,6 +128,10 @@ Banana Native ships several releases a day, so this fork is kept as a **thin ove
      `build`'s first line hands the page to `GamePagePort.build` on a window 600 dp wide or more; its `wide` and sections lines build the narrow column with every section while the port
      takes upstream's rows off its tabs (`GamePagePort.harvesting`); `stepTab` asks `GamePagePort.step` after Mods & Cheats' own line; `openOn` (Round 61's
      line) tells the port the tab, so Settings › Users opens the area Saves. `GamePagePort.java` is Peanuts' own file in upstream's package.
+   - `android/app/src/main/java/dev/nxnative/android/MainActivity.java` — (2026-11-28, Build and Builds) one line in `build()` before `buildHome`: while
+     `dev.peanuts.ui.BuildsPage` is open it lays the Builds page in Home's place (and drops Home's boxes, as Settings does); one line in `fromIntent` hands a
+     build notification's extra to it. The game page's Files › Build again row (Peanuts' line in `gameTab`) is gone: the page's Build area is the place, and
+     upstream's Prepare again and Preparing rows show there. `GamePagePort` opens a game's page at Build, also for a game the scan found without a build.
    - `android/app/src/main/java/dev/nxnative/android/SidePanel.java`, `GameActivity.java`, `SaveStore.java` — (2026-11-24, the in-game menus, `InGamePanel`,
      `dev.peanuts.ingame`) the one side panel becomes two menus. SidePanel is the quick menu: `TAB_CONTROLS` not final (Cheats and Mods come before it);
      its constructor hands its sheet to `InGamePanel.frame` (a rail of the tabs at the left, a header with Back and the tab's name); `tabBar`'s first line

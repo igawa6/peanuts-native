@@ -39,6 +39,15 @@ public final class CtlPort {
     /** The title whose game sheet is open, null when none is */
     public static String sheetTitle() { return GameSheet.openTitle(); }
 
+    /** The Builds page's tab while it shows ("now", "history"), null when it does not */
+    public static String buildsTab() { return BuildsPage.tabShown(); }
+
+    /** The Builds page at a tab (null: Now) */
+    public static void openBuilds(Activity a, String tab) { BuildsPage.openTab(a, tab); }
+
+    /** Home itself in place of the Builds page, when that shows */
+    public static void closeBuilds(Activity a) { BuildsPage.onBack(a); }
+
     public static boolean screensOff() { return ScreensOff.on(); }
 
     /** Whether this activity's Home was drawn (the library works on the activity that shows it) */
@@ -113,7 +122,7 @@ public final class CtlPort {
         if (!PeanutsPrefs.hasKeys(a)) return new String[] {"no_keys", "Add your keys first (Settings › Console), then build."};
         if (!PeanutsPrefs.hasFonts(a)) return new String[] {"no_firmware", "Add your firmware first (Settings › Console), then build."};
         if (!anyway && GameSheet.wouldAsk(a, t))
-            return new String[] {"wrong_version", "This version is not one of this app's versions of " + t.name + ": the sheet asks \"Build anyway?\" first. The job command's try_anyway with this title_id gives that answer."};
+            return new String[] {"wrong_version", "This version is not one of this app's versions of " + t.name + ": the game page asks \"Build anyway?\" first. The job command's try_anyway with this title_id gives that answer."};
         GameSheet.State s = GameSheet.resumeState(a, t, CompanionPort.forTitle(Library.catalogNow(), t.titleId));
         s.buildAnyway = anyway;
         String why = lib.startBuild(s);
@@ -173,7 +182,7 @@ public final class CtlPort {
         File source = new File(path);
         if (!source.isFile() && !source.isDirectory()) return new String[] {"no_file", path + " is neither a file nor a folder."};
         dev.peanuts.pack.FirstImport.Game g = PackImportUi.game(a, t, GameSheet.storedUpdate(a, t));
-        if (new File(g.target, "pack.tsv").isFile()) return new String[] {"pack_there", g.target + " holds a pack already, and this command replaces none. Import the pack on the game's sheet."};
+        if (new File(g.target, "pack.tsv").isFile()) return new String[] {"pack_there", g.target + " holds a pack already, and this command replaces none. Import the pack on the game page."};
         PackImportUi.start(a, g, source, answer::accept);
         return null;
     }

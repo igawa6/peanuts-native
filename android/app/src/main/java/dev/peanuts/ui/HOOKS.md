@@ -1,7 +1,7 @@
 # dev.peanuts.ui — the library inside Banana's Home
 
 Banana's Home (`dev.nxnative.android.MainActivity`) is the one home: its game box is filled by `Library.fill`, its Settings page starts with `LibrarySettings.add`,
-its pickers' results pass through `LibrarySettings.result`, its Manage sheet has one Peanuts row (`GameSheet.open`). The look comes from `PUi`, a verbatim copy of
+its pickers' results pass through `LibrarySettings.result`, a game's page has a Build area (`GameSheet`) and Home's place shows the Builds page while it is open (`BuildsPage`). The look comes from `PUi`, a verbatim copy of
 upstream's package-private `Ui` on the same `R.color`/`R.drawable` resources (`diff Ui.java PUi.java | grep -v '^[<>] *\(package\|import dev\|public\)'` is the
 drift check; re-copy when upstream changes `Ui.java`). The five `dev.peanuts.ui.Feel` lines of `Ui.java` (marked `PEANUTS`) are not copied: Peanuts' screens
 call `Haptics` themselves, and both would play.
@@ -14,7 +14,8 @@ call `Haptics` themselves, and both would play.
 | `MainActivity.buildSettings()` | `dev.peanuts.ui.LibrarySettings.add(this, content);` before the Updates section |
 | `MainActivity.buildSettings()` | `dev.peanuts.ui.SettingsPage.lay(this, content);` last: the rows into the ten sections (`SettingsSections`), a sidebar or a drawer of them |
 | `MainActivity.refresh()` | `dev.peanuts.ui.Library.fill(this, gameBox, games, Ondevice.cardView(), Ondevice::shows, this::gameCard, this::manage, this::refresh);` in place of the "Your games" block |
-| `MainActivity.manage()` | the `🔨 Build again` row → `dev.peanuts.ui.GameSheet.open(this, g.titleId)` |
+| `MainActivity.build()` | `else if (dev.peanuts.ui.BuildsPage.lay(this, content)) { ... }` before `buildHome`: the Builds page in Home's place while it is open |
+| `MainActivity.fromIntent()` | `dev.peanuts.ui.BuildsPage.fromIntent(this, i);` a build's notification opens the Builds page |
 | `MainActivity.onActivityResult()` | `if (dev.peanuts.ui.LibrarySettings.result(this, request, result, data)) return;` first (requests 60–66) |
 | `AndroidManifest.xml` | `CatalogActivity` under `@style/Theme.Banana`; no Peanuts launcher entry (MainActivity keeps LAUNCHER) |
 | `src/ondevice/AndroidManifest.xml` | the `BuildService` line (import → Prepare → companion) |
@@ -33,8 +34,15 @@ call `Haptics` themselves, and both would play.
   = previous/next filter. The Building filter holds the full cards (the build card, upstream's Ondevice card) two per row; in All the building game is a cover with
   a progress strip and a `Building · N %` chip that opens that filter. The first-run card when no game folder is set; the scan (`LibraryScanner`) and the catalog
   (`CompanionPort`) off the main thread; a scanned game that is ready goes into upstream's list (`Upstream.addToList`) so Play and Manage are Banana's own.
-- `GameSheet` — the game's dialog: Base / Update / DLC / Companion rows, Build or Rebuild, Import again… for a game whose base is a .nup (the .nup made anew from the dumps, `dev.peanuts.build.Reimport`), Add keys… when prod.keys are missing. Its Choose/Add pickers come back
-  through `LibrarySettings.result` (requests 65, 66).
+- `GameSheet` — a game's build: the Build area of its page (`GamePage`, `GameAreas.BUILD`): what happens now (its build with step, percent and time left;
+  its place in the queue; how its last build stopped and what helps), keys and firmware first, an update found and Rebuild for a built game, the game files as
+  cards (base, update with whether this app knows it, DLC), destination, space, companion and time, and the quiet ways with their reasons (Build anyway, Import
+  again…, Import pack…). The page's one yellow button of a game without a build (`primary`: Build, Add to queue with its place, or the setup step) sits where
+  Play does. Its Choose another / Add pickers come back through `LibrarySettings.result` (requests 65, 66). A game the scan found but that has no build gets a
+  page of its own (`dev.nxnative.android.GamePagePort.openBuild`): Build, Files and Help.
+- `BuildsPage` — everything about building in Home's place: Now (the build that runs with its steps, why the queue waits, Pause, Stop; Up next with Build next,
+  Move up, Move down, Remove), History (`dev.peanuts.build.BuildHistory`: what ended, why one stopped and what helps), Screens off and Settings in its header.
+  `BuildSteps` holds the step names, the live numbers and the causes in words for both.
 - `LibrarySettings` — Settings › Library: folders, keys, firmware, Rescan, Haptics (System / Off), Motion (System / Reduced), Companions; the pickers
   (also the first-run card's and the sheet's).
 - `SettingsPage`, `SettingsSections`, `Icons` — Settings in ten sections: the table of which row goes where (by title; a row it does not know goes to

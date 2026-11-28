@@ -33,7 +33,7 @@ public final class FolderKinds {
 
     public static final FolderKind BUILDS = new FolderKind("builds", "Build folder", "Builds", "build",
             "Where new builds go, one folder for each game",
-            "New builds go to the default folder. A game's sheet can pick another one.",
+            "New builds go to the default folder. A game page can pick another one.",
             "Pick a build folder", 68, 0, true,
             new FolderKind.Store() {
                 @Override public List<String> read(android.content.Context c) { return PeanutsPrefs.buildDirs(c); }

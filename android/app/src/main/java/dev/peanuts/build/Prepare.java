@@ -58,7 +58,7 @@ final class Prepare {
     /** Where a build with mods is started again (it has no card of its own) */
     private static final String MODS_AGAIN = "Try again from the game's Mods section: hold the cover, then open the Game tab.";
     /** A game version none of the app's list for the game names: the card's first line (the checker's own words go to Details) */
-    private static final String UNTESTED = "This game version is untested. To try it anyway, open the game's sheet and tap Build anyway.";
+    private static final String UNTESTED = "This game version is untested. To try it anyway, open the game page and tap Build anyway.";
     /** The pause reasons the watchdog keeps a job with (BuildWatch): it hung and its processes were ended; its process ended, or it stalled, and nothing runs it */
     static final String HUNG = "hung", ENDED = "ended";
     /** Where the packer's processes are looked up (BuildWatch.pids, cpuTicks), and the clock ticks of their CPU times */
@@ -352,6 +352,7 @@ final class Prepare {
                 throw new BuildListener.Failure(dev.nxnative.android.PrepareText.failureSummary(STEP_TEXT[si], err, detail),
                         BuildWatch.full(err, detail) ? BuildListener.OUT_OF_SPACE : BuildListener.TOOL_STOPPED);   // a full disk: the card's Free up space, then Retry
             }
+            BuildPipeline.prepareStage(si, done, total);   // the Builds page's steps, and their times for BuildHistory
             int pct = weigh(o, si, state);   // the build's percent by time (BuildPercent); a state from before this run holds it
             BuildPipeline.heatPaused(goOn(state, reason, o) ? logId : null);   // the card's Go on anyway (#803)
             if (state.equals("paused")) {
@@ -547,6 +548,7 @@ final class Prepare {
                 throw new BuildListener.Failure(dev.nxnative.android.PrepareText.failureSummary(STEP_TEXT[si], err, detail) + "\n" + MODS_AGAIN,
                         BuildWatch.full(err, detail) ? BuildListener.OUT_OF_SPACE : BuildListener.TOOL_STOPPED);   // a full disk, as a build's
             }
+            BuildPipeline.prepareStage(si, done, total);   // the Builds page's steps, and their times for BuildHistory
             int pct = weigh(o, si, state);   // the build's percent by time (BuildPercent); a state from before this run holds it
             BuildPipeline.heatPaused(goOn(state, reason, o) ? logId : null);   // the card's Go on anyway (#803)
             if (state.equals("paused")) {

@@ -154,7 +154,7 @@ public final class PrepareText {   // PEANUTS: Home and Prepare use the same fai
     static Failure addonNotImported(String name, long absent, long total, String file, boolean nup, String detail) {
         return new Failure(count(absent) + " of the " + count(total) + " shaders this app knows for " + name + " are missing, all of them from files that are not in your "
                 + "game files, for example " + shown(file) + ". One possible reason is DLC that was not part of the " + (nup ? "import" : "dump") + ": if you have DLC for "
-                + "this game, " + (nup ? "set the DLC folder in Settings under Library, then tap Import again in the game's sheet"
+                + "this game, " + (nup ? "set the DLC folder in Settings under Library, then tap Import again on the game page"
                 : "dump the game again with its DLC and tap Retry") + ". Try anyway builds without them, so what those files hold may be drawn without "
                 + "its materials.", detail, FIX_ANYWAY, CAUSE_ADDON, absent, total);
     }

@@ -4,13 +4,22 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import dev.nxnative.android.R;
 import dev.peanuts.PeanutsPrefs;
+import dev.peanuts.build.BuildHistory;
+import dev.peanuts.build.BuildPipeline;
+import dev.peanuts.build.BuildQueue;
+import dev.peanuts.build.BuildTime;
 import dev.peanuts.build.BuiltWith;
 import dev.peanuts.build.PackNote;
 import dev.peanuts.build.Reimport;
@@ -19,21 +28,32 @@ import dev.peanuts.build.UpdateFound;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * A game's sheet (SPEC.md): a Banana dialog (PUi.sheet, Close as the negative button) of Setting rows: its base, the update that goes in (the newest found;
- * Choose another… picks a file), its DLC (the ones matched by title ID; Add… picks more), its companion from the catalog ("Install after the build" toggle), then
- * Build (Rebuild for a ready game), which hands the sheet's {@link State} to the build pipeline through {@link Library#startBuild} and closes: progress lives on the
- * game's card. Keys and firmware fonts are a one-time setup requirement (owner, 2026-11-13): without either, Build is off here, with "Add keys…"/"Choose
- * firmware…" beside it (the sheet re-renders once they land); {@link Library#startBuild} checks the same two file-presence flags again as a last line of
- * defense, so nothing but a cheap check runs on every build once setup is done. A game this app has no profile for gets Profile.missing's sentence only.
+ * A game's build: the Build area of its page (GamePage, GameAreas.BUILD). It was a dialog of up to ten rows; now it is an area of the page, so every choice
+ * has room and the page's own Back, focus and second screen. What it shows, top to bottom:
+ * <ul>
+ * <li>what happens now: the build of this game with its step, percent and time left (Stop, Open Builds), its place in the queue (Remove from queue), or
+ *     how its last build stopped and what helps (BuildsPage.stopActions);</li>
+ * <li>what is needed first (keys and firmware: a one-time setup, owner 2026-11-13), and for a built game what changed since (an update found beside its
+ *     .nup, shaders of an earlier app version) with Rebuild;</li>
+ * <li>the game files as cards: the base, the update that goes in (the newest found; Choose another picks a file) with whether this app version knows it,
+ *     and the DLC (the ones matched by title ID; Add picks more, Remove takes one added here out again);</li>
+ * <li>where and how: the build destination, the space needed against the space free there, the companion and its switch, and the time this device took
+ *     for builds like it (BuildTime);</li>
+ * <li>the quiet ways, each with its reason: Build anyway (an untested version, asked first), Import again (a .nup made anew from the dumps), Import pack.</li>
+ * </ul>
+ * The page's one yellow button starts the build of a game without one (primary: Build, or Add to queue with its place; the panel's button where Play sits,
+ * a phone's bar at the bottom). Build hands the area's {@link State} to the pipeline through {@link Library#startBuild}. The second screen explains the card
+ * or row the focus is on ({@link #explain}). The statics are what a build without the page uses (Build all, Resume, Try anyway, the control interface).
  * <p>
  * A game whose base is a .nup also gets Import again ({@link #importAgain}): Build and Rebuild use the .nup that is there, so this is the one way to make it
  * anew from the dumps, with the update and DLC found now (dev.peanuts.build.Reimport says what it needs and asks first). A pack that was built without some
- * shaders because the DLC was not imported says so above it (dev.peanuts.build.PackNote).
+ * shaders because the DLC was not imported says so on the DLC card (dev.peanuts.build.PackNote).
  */
 public final class GameSheet {
     static final int REQ_UPDATE = LibrarySettings.REQ_SHEET_UPDATE, REQ_DLC = LibrarySettings.REQ_SHEET_DLC;
@@ -60,216 +80,926 @@ public final class GameSheet {
         public File replaceNup; public boolean deleteOldFirst;
     }
 
-    /** The open sheet (the activity forwards the file pickers' results to it: LibrarySettings.result) */
+    /** The Build area that shows (the file pickers' results go to it: LibrarySettings.result), null when none does */
     static GameSheet current;
 
     private final Activity a;
-    private final LibraryScanner.Title title;
+    final String titleId, name;
+    private final LibraryScanner.Title title;   // null: a listed game the scan does not know (a .nup picked from elsewhere)
     private final CompanionPort.Item companion;
-    private final Library lib;
-    private AlertDialog dialog;
-    private LinearLayout box;
     private LibraryScanner.Source chosenUpdate;
     private File probing;   // an update file picked outside the scanned folders, read off the main thread (picked); Build waits for it
     private final List<File> extraDlc = new ArrayList<>();
     private boolean installCompanion;
+    private LinearLayout box;          // the area's body while it shows
+    private Runnable again;            // the page again (GamePage's facts.again): a choice changed what the area and the panel show
+    private final Map<View, Runnable> explains = new HashMap<>();   // a card or row of the area, and its explanation on the second screen
+    private Runnable observer;
+    private String shownState;         // what happens now, as the area was drawn (a change draws the page again)
+    private TextView liveStep, livePct, liveLeft, liveOf;
+    private ProgressBar liveBar;
+    private View liveGoOn;
 
-    private GameSheet(Activity a, LibraryScanner.Title t, CompanionPort.Item companion, Library lib) {
-        this.a = a; this.title = t; this.companion = companion; this.lib = lib;
-        chosenUpdate = chosenOf(a, t);
-        for (String d : PeanutsPrefs.chosenDlc(a, t.titleId)) extraDlc.add(new File(d));
-        installCompanion = companion != null && PeanutsPrefs.installCompanion(a, t.titleId);
+    private GameSheet(Activity a, String titleId, String name) {
+        this.a = a;
+        this.titleId = titleId;
+        this.title = titleOf(titleId);
+        this.name = title != null && !title.name.isEmpty() ? title.name : name;
+        this.companion = CompanionPort.forTitle(Library.catalogNow(), titleId);
+        if (title != null) chosenUpdate = chosenOf(a, title);
+        for (String d : PeanutsPrefs.chosenDlc(a, titleId)) extraDlc.add(new File(d));
+        installCompanion = companion != null && PeanutsPrefs.installCompanion(a, titleId);
     }
 
-    /** MainActivity's Manage › Build again (the PEANUTS row): the sheet of that title */
-    public static void open(Activity a, String titleId) { Library.openSheet(a, titleId); }
+    /** The build of a game for its page (GamePagePort makes it once a page): its scanned files, and its choices as they were stored */
+    public static GameSheet forPage(Activity a, String titleId, String name) { return new GameSheet(a, titleId, name); }
 
-    static void show(Activity a, LibraryScanner.Title t, CompanionPort.Item companion, Library lib) {
-        GameSheet s = new GameSheet(a, t, companion, lib);
-        current = s;
-        s.open();
-        dev.peanuts.ctl.Ctl.screen();   // the control interface's status file names the open sheet
+    /** The game's page at its Build area (a cover's tap, Update shaders, a stopped build's Open the game page; MainActivity's and Ondevice's old sheet calls) */
+    public static void open(Activity a, String titleId) { dev.nxnative.android.GamePagePort.openBuild(a, titleId); }
+
+    /** The scan's title of a game, null when the scan does not know it */
+    static LibraryScanner.Title titleOf(String titleId) {
+        if (titleId == null) return null;
+        for (LibraryScanner.Title t : Library.titlesNow()) if (t.titleId.equalsIgnoreCase(titleId)) return t;
+        return null;
     }
 
-    private void open() {
-        box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+    /** Whether the scan knows the game (its page then has a Build area with its files) */
+    boolean scanned() { return title != null; }
+
+    /** The scan says this game is not supported (a page of the Build area's sentence only) */
+    boolean unknown() { return title != null && title.status == LibraryScanner.Status.NO_PROFILE; }
+
+    // ---- The tile and the page's one button ----
+
+    /** The Build tile's line: what happens now, else what was found or how it is built */
+    CharSequence tileLine() {
+        if (title == null) return "Rebuild, import again";
+        if (unknown()) return a.getString(R.string.not_supported_yet);
+        Library lib = Library.now();
+        if (lib != null && lib.building(titleId)) {
+            BuildSteps.Now n = BuildSteps.now(a);
+            return n != null && !n.mods ? "Building, " + n.percent + " %" : "Building";
+        }
+        BuildQueue.Item q = Library.queued(titleId);
+        if (q != null) return queuedWords(q);
+        BuildHistory.Record stop = lastStop();
+        if (stop != null) return BuildSteps.shortCause(stop.code);
+        if (title.status == LibraryScanner.Status.READY) {
+            UpdateFound.Found f = found();
+            return f != null ? UpdateFound.what(f, updateName(f)) : "Built";
+        }
+        return foundLine();
+    }
+
+    /** "Not built yet. Update 1.0.3 and 1 DLC found." */
+    private String foundLine() {
+        List<String> items = new ArrayList<>();
+        if (chosenUpdate != null) items.add("update " + versionWords(chosenUpdate.version));
+        int n = title.dlcs.size() + extraCount();
+        if (n > 0) items.add(n == 1 ? "1 DLC" : n + " DLC");
+        if (items.isEmpty()) return "Not built yet";
+        String s = String.join(" and ", items);
+        return "Not built yet. " + Character.toUpperCase(s.charAt(0)) + s.substring(1) + " found.";
+    }
+
+    private int extraCount() {
+        int n = 0;
+        for (File f : extraDlc) { boolean known = false; for (LibraryScanner.Source d : title.dlcs) if (d.file.equals(f)) known = true; if (!known) n++; }
+        return n;
+    }
+
+    /** The page's yellow button for a game without a build: what it says, the line under it, whether it is on, and what it does */
+    static final class Primary {
+        String label, line;
+        int icon = R.drawable.ic_build;
+        boolean enabled = true;
+        Runnable run;
+    }
+
+    /** The yellow button of a game without a build (null: the page has none, as for a built game, whose button is Play, or one that builds now) */
+    Primary primary() {
+        if (title == null || unknown() || title.status == LibraryScanner.Status.READY) return null;
+        Library lib = Library.now();
+        if (lib == null || lib.building(titleId)) return null;
+        Primary p = new Primary();
+        boolean needKeys = !PeanutsPrefs.hasKeys(a), needFonts = !PeanutsPrefs.hasFonts(a);
+        if (needKeys) { p.label = "Add keys"; p.line = needFonts ? "Then the firmware, then Build" : "Needed once, before the first build"; p.run = () -> LibrarySettings.pickKeys(a); return p; }
+        if (needFonts) { p.label = "Choose firmware"; p.line = "Needed once, before the first build"; p.run = () -> LibrarySettings.pickFirmwareSource(a); return p; }
+        BuildQueue.Item q = Library.queued(titleId);
+        boolean toQueue = q != null || BuildPipeline.queueing();
+        p.label = toQueue ? "Add to queue" : "Build";
+        p.run = this::startBuild;
+        String why = blocked();
+        if (why != null) { p.enabled = false; p.line = why; return p; }
+        if (q != null) {
+            String place = BuildPipeline.queueNow() == null ? "" : BuildPipeline.queueNow().placeText(q);
+            p.line = "Keeps its place" + (place.isEmpty() ? "" : ", " + place) + ", with the files chosen here";
+        } else p.line = toQueue ? queueLine() : estimate().words();
+        return p;
+    }
+
+    /** Why Build cannot start, in a few words, null when it can */
+    private String blocked() {
+        if (title.base == null) return "No base game found";
+        if (probing != null) return "Reading the update you picked";
+        if (fileGone()) return "Pick the file again first";
+        if (title.home == null) return "Add a game folder first in Settings › Library";
+        if (chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED) return "Untested game version";
+        return null;
+    }
+
+    private boolean fileGone() {
+        return title.base != null && !title.base.file.exists() || chosenUpdate != null && !chosenUpdate.file.exists();
+    }
+
+    /** "Builds 3rd, after Super Mario Odyssey and Tomodachi Life" */
+    private String queueLine() {
+        List<String> before = new ArrayList<>();
+        BuildQueue q = BuildPipeline.queueNow();
+        if (q != null) {
+            BuildQueue.Item r = q.running();
+            if (r != null) before.add(r.name());
+            for (BuildQueue.Item w : q.waiting()) before.add(w.name());
+        }
+        int place = before.size() + 1;
+        String after = before.isEmpty() ? "" : before.size() <= 2 ? ", after " + String.join(" and ", before) : ", after " + before.size() + " other games";
+        return "Builds " + ordinal(place) + after;
+    }
+
+    private static String ordinal(int n) {
+        int t = n % 100, o = n % 10;
+        return n + (t >= 11 && t <= 13 ? "th" : o == 1 ? "st" : o == 2 ? "nd" : o == 3 ? "rd" : "th");
+    }
+
+    private static String queuedWords(BuildQueue.Item i) {
+        BuildQueue q = BuildPipeline.queueNow();
+        String p = q == null ? "" : q.placeText(i);
+        return p.isEmpty() ? "Queued" : "Queued, " + p;
+    }
+
+    /** The game's last build, when it stopped (a build with mods is Mods &amp; Cheats'), null otherwise */
+    private BuildHistory.Record lastStop() {
+        BuildHistory h = BuildPipeline.history(a);
+        BuildHistory.Record r = h == null ? null : h.last(titleId);
+        return r != null && r.stopped() && !r.mods ? r : null;
+    }
+
+    /** How long this build takes here, by its files as they are chosen now */
+    private BuildTime.Estimate estimate() {
+        State s = state();
+        long bytes = 0;
+        if (s.needsImport) {
+            if (s.base != null) bytes += s.base.length();
+            if (s.update != null) bytes += s.update.length();
+            for (File d : s.dlcs) bytes += d.length();
+        }
+        return BuildSteps.estimate(a, titleId, bytes, s.installCompanion);
+    }
+
+    // ---- The area ----
+
+    /** The Build area into the page's body (GamePage.areaPage); again draws the page again after a choice */
+    void area(LinearLayout body, Runnable again) {
+        current = this;
+        box = body;
+        this.again = again;
         render();
-        dialog = PUi.sheet(a, title.name, box).setNegativeButton("Close", null).create();
-        dialog.setOnDismissListener(d -> { if (current == this) current = null; dev.peanuts.ctl.Ctl.screen(); });
-        Motion.sheet(dialog);
-        Haptics.quiet(200);   // the focus that lands inside the sheet is silent: the press that opened it was the feedback
-        dialog.show();
-        android.widget.Button close = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);   // Close is quiet (cancel is everywhere); the D-pad on it ticks like the rows
-        if (close != null) close.setOnKeyListener(Haptics.KEYS);
+        watch();
+        if (toTop) {   // a build that started: its progress at the top of the area
+            toTop = false;
+            body.post(() -> { for (android.view.ViewParent p = body.getParent(); p != null; p = p.getParent()) if (p instanceof android.widget.ScrollView) { ((android.widget.ScrollView) p).smoothScrollTo(0, 0); break; } });
+        }
     }
 
-    private PUi.Setting companionRow;   // the Companion row of this render: its switch changes its line in place (a rebuild would cut the switch's own animation)
+    private static boolean toTop;
 
-    /** The Companion row's line, as the sheet's choice and the disk are now */
-    private CharSequence companionLine() {
-        String installed = companion == null ? null : CompanionPort.installedVersion(title.companionRoot(), companion.packageName);
-        // a page made for this game on the second screen while it plays (map, stats, items); its package name stays out of the line
-        return companion == null ? "No dual-screen companion is available for this game"
-                : installed == null ? PUi.joined("Version " + companion.version, size(companion.size), installCompanion ? "Installs after the build" : "Not installed after the build")
-                : installed.equals(companion.version) ? PUi.joined("Version " + installed + " installed", "up to date")
-                : PUi.joined("Version " + installed + " installed", "version " + companion.version + " " + (installCompanion ? "after the build" : "available"));
+    /** The page again: the area, its tile and the panel's button follow a choice or a build that started, ended or moved */
+    private void refresh() {
+        if (again != null && box != null && box.isAttachedToWindow()) again.run();
+    }
+
+    /** What happens now, in a word: a change draws the page again (the live card's numbers change in place) */
+    private String stateNow() {
+        Library lib = Library.now();
+        if (lib != null && lib.building(titleId)) return "building";
+        BuildQueue.Item q = Library.queued(titleId);
+        if (q != null) return "queued " + queuedWords(q);
+        BuildHistory.Record r = lastStop();
+        if (r != null) return "stopped " + r.ended;
+        return title == null ? "" : String.valueOf(title.status);
+    }
+
+    private void watch() {
+        if (observer != null) BuildPipeline.unobserve(observer);
+        shownState = stateNow();
+        observer = new Runnable() {
+            @Override public void run() {
+                if (current != GameSheet.this || box == null || !box.isAttachedToWindow()) { BuildPipeline.unobserve(this); return; }
+                if (!stateNow().equals(shownState)) { BuildPipeline.unobserve(this); refresh(); return; }
+                updateLive();
+            }
+        };
+        BuildPipeline.observe(observer);
     }
 
     private void render() {
-        try { rows(); } finally { Haptics.watch(box); }   // the D-pad's focus haptic on every row, switch and button the sheet has now
+        box.removeAllViews();
+        explains.clear();
+        liveStep = livePct = liveLeft = liveOf = null;
+        liveBar = null;
+        liveGoOn = null;
+        try { rows(); } finally { Haptics.watch(box); }
     }
 
     private void rows() {
-        box.removeAllViews();
-        String missing = title.status == LibraryScanner.Status.NO_PROFILE ? Upstream.profileMissing(title.titleId, title.name) : null;
-        if (missing != null) { PUi.add(box, PUi.body(a, missing), 0); return; }
+        if (title == null) {
+            PUi.add(box, info("These game files are not in your game folders, so the app cannot list them here. Prepare again below makes the build again from "
+                    + "the game's dump."), 4);
+            return;
+        }
+        if (unknown()) {
+            PUi.add(box, info(Upstream.profileMissing(title.titleId, title.name)), 4);
+            return;
+        }
+        Library lib = Library.now();
+        boolean building = lib != null && lib.building(titleId);
+        BuildQueue.Item queued = building ? null : Library.queued(titleId);
         boolean ready = title.status == LibraryScanner.Status.READY;
-        boolean building = lib.building(title.titleId);
         boolean nupBase = title.base != null && title.base.isNup();
-        PUi.add(box, PUi.body(a, ready
-                ? "Rebuild makes again the parts of the game's build that no longer fit this app version, and updates the dual-screen companion. It is quick when little changed."
-                + (nupBase ? " It keeps the game's .nup file. Import again makes that file again from your game files, with the update and DLC found now." : "")
-                : "Build makes one .nup file from the files below, builds the game from it and installs the dual-screen companion. It takes about 25 minutes, in the background."), 0);
-        // A pack that Try anyway built without the shaders of add-on content that was not imported (PackNote, written when that build finished)
+        // what happens now
+        if (building) live();
+        else if (queued != null) queuedCard(queued);
+        else { BuildHistory.Record stop = lastStop(); if (stop != null) stopCard(stop); }
+        // what is needed first
+        boolean needKeys = !PeanutsPrefs.hasKeys(a), needFonts = !PeanutsPrefs.hasFonts(a);
+        if (!building && (needKeys || needFonts)) setup(needKeys, needFonts);
+        if (title.base == null) PUi.add(box, info("No base game found. Only an update or DLC is in the folder."), gap());
+        // a built game: what changed since
+        if (ready && !building) {
+            UpdateFound.Found f = found();
+            if (f != null) foundCard(f);
+            rebuild();
+        }
+        // the game files
         long[] without = nupBase ? PackNote.without(title.packDir) : null;
-        if (without != null) PUi.add(box, PUi.warnChip(a, "Built without DLC shaders", "Built without DLC shaders", String.format(Locale.getDefault(),
-                "Built without %,d of its %,d shaders. They come with DLC that was not imported. The base game runs, and what the DLC adds is "
-                + "drawn without them. Import again takes the DLC found now.", without[0], without[1])), 12);
-        if (ready) renderBuiltWith();
+        files(without, building);
+        // where and how
+        whereAndHow(building);
+        // the quiet ways
+        quiet(building, nupBase);
+    }
+
+    private int gap() { return box.getChildCount() == 0 ? 4 : 12; }
+
+    /** A line in a soft card: a sentence the area says */
+    private View info(CharSequence s) {
+        LinearLayout c = PUi.inner(a, R.color.bn_card);
+        c.setPadding(PUi.dp(a, 14), PUi.dp(a, 12), PUi.dp(a, 14), PUi.dp(a, 12));
+        c.addView(PUi.body(a, s));
+        return c;
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = PUi.card(a);
+        int p = PUi.dp(a, 14);
+        c.setPadding(p, p, p, p);
+        return c;
+    }
+
+    private void section(String label) { PUi.add(box, PUi.section(a, label), box.getChildCount() == 0 ? 4 : 18); }
+
+    // ---- What happens now ----
+
+    /** This game builds: its step, its percent, the time left, Stop and Open Builds; Go on anyway in a heat pause (#803) */
+    private void live() {
+        LinearLayout c = card();
+        LinearLayout top = PUi.row(a);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        liveStep = PUi.text(a, "Starting", 16, R.color.bn_text, 700);
+        top.addView(liveStep, PUi.weight());
+        livePct = PUi.text(a, "", 16, R.color.bn_accent, 700);
+        top.addView(livePct, PUi.wrap());
+        c.addView(top);
+        liveBar = Strip.card(a);
+        liveBar.setMax(100);
+        PUi.add(c, liveBar, 10);
+        LinearLayout under = PUi.row(a);
+        liveOf = PUi.small(a, "");
+        under.addView(liveOf, PUi.weight());
+        liveLeft = PUi.small(a, "");
+        under.addView(liveLeft, PUi.wrap());
+        PUi.add(c, under, 6);
+        PUi.add(c, PUi.small(a, "It goes on with the screens off and when you leave the app."), 6);
+        Button stop = PUi.button(a, "Stop", PUi.Kind.TONAL, v -> stopAsk());
+        Button open = PUi.button(a, "Open Builds", PUi.Kind.QUIET, Haptics.on(Haptics.Word.CLICK, v -> BuildsPage.open(a, titleId)));
+        LinearLayout buttons = PUi.row(a);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.addView(stop, PUi.wrap());
+        LinearLayout.LayoutParams ol = PUi.wrap();
+        ol.setMarginStart(PUi.dp(a, 12));
+        buttons.addView(open, ol);
+        PUi.add(c, buttons, 12);
+        Button goOn = PUi.button(a, "Go on anyway", PUi.Kind.TONAL, v -> { Haptics.play(v, Haptics.Word.HEAVY); BuildPipeline.goOnAnyway(a); v.setVisibility(View.GONE); });
+        goOn.setVisibility(View.GONE);
+        liveGoOn = goOn;
+        PUi.add(c, goOn, 10, PUi.wrap());
+        PUi.add(box, c, gap());
+        explain(c, () -> explainLive());
+        updateLive();
+    }
+
+    private void updateLive() {
+        if (liveStep == null) return;
+        BuildSteps.Now n = BuildSteps.now(a);
+        if (n == null || n.mods || !titleId.equalsIgnoreCase(n.titleId)) return;
+        String step = n.stage >= 0 ? BuildSteps.NAMES[n.stage] : "Starting";
+        String wait = BuildPipeline.goOnOffered(titleId) ? "Paused: the phone is too hot" : null;
+        liveStep.setText(wait != null ? wait : step);
+        livePct.setText(n.percent + " %");
+        Motion.progress(liveBar, Math.max(0, Math.min(100, n.percent)), false);
+        int total = 0, at = 0;
+        for (int s = 0; s < BuildHistory.STEPS; s++) if (BuildSteps.runs(n, s)) { total++; if (s <= n.stage) at = total; }
+        liveOf.setText(n.stage < 0 ? "" : "Step " + Math.max(1, at) + " of " + total);
+        liveLeft.setText(BuildTime.leftWords(n.left));
+        if (liveGoOn != null) liveGoOn.setVisibility(wait != null ? View.VISIBLE : View.GONE);
+    }
+
+    private void stopAsk() {
+        PUi.confirmDanger(a, "Stop the build?", "The build of " + name + " stops. What it made so far is kept, and the next build goes on from there.",
+                "Stop", () -> { Haptics.play(a.getWindow().getDecorView(), Haptics.Word.CLICK); BuildPipeline.cancel(a); });
+    }
+
+    /** This game waits in the queue: its place, the game before it, Remove from queue and Open Builds */
+    private void queuedCard(BuildQueue.Item queued) {
+        LinearLayout c = card();
+        c.addView(PUi.text(a, queuedWords(queued), 16, R.color.bn_text, 700));
+        String before = before(queued);
+        PUi.add(c, PUi.small(a, (before == null ? "It builds when the games before it are done." : "It builds after " + before + ".")
+                + " The files chosen here go into its build."), 4);
+        String w = BuildPipeline.waitReason();
+        if (w != null) PUi.add(c, PUi.small(a, BuildQueue.waitText(w)), 4);
+        LinearLayout buttons = PUi.row(a);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.addView(PUi.button(a, "Remove from queue", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> PUi.confirmDanger(a, "Remove from the queue?",
+                name + " leaves the build queue and is not built. Its files do not change, and Build adds it again.", "Remove", () -> {
+                    if (!BuildPipeline.remove(a, queued.id)) Toast.makeText(a, name + " is being built now.", Toast.LENGTH_LONG).show();
+                }))), PUi.wrap());
+        LinearLayout.LayoutParams ol = PUi.wrap();
+        ol.setMarginStart(PUi.dp(a, 12));
+        buttons.addView(PUi.button(a, "Open Builds", PUi.Kind.QUIET, Haptics.on(Haptics.Word.CLICK, v -> BuildsPage.open(a, titleId))), ol);
+        PUi.add(c, buttons, 12);
+        PUi.add(box, c, gap());
+        explain(c, () -> show(start("queue", "hourglass", queuedWords(queued), (before == null ? "It builds when the games before it are done." : "It builds after " + before + ".")
+                + " Remove from queue takes it out; its files do not change.", null), keys(new String[] {"A", "Remove from queue"}, new String[] {"B", "Back"})));
+    }
+
+    /** The game just before this one in the queue (the running one, else the waiting one before it), null when none */
+    private static String before(BuildQueue.Item it) {
+        BuildQueue q = BuildPipeline.queueNow();
+        if (q == null) return null;
+        String prev = null;
+        BuildQueue.Item r = q.running();
+        if (r != null) prev = r.name();
+        for (BuildQueue.Item w : q.waiting()) { if (w.id == it.id) return prev; prev = w.name(); }
+        return prev;
+    }
+
+    /** The game's last build stopped: why, in words, and what helps (the same buttons as Builds › History) */
+    private void stopCard(BuildHistory.Record r) {
+        LinearLayout c = card();
+        c.addView(PUi.text(a, r.companionOnly() ? "The companion did not install" : r.cancelled() ? "The last build was stopped" : "The last build stopped", 16, R.color.bn_text, 700));
+        PUi.add(c, PUi.body(a, BuildSteps.cause(r.code, r.message)), 6);
+        LinearLayout acts = new LinearLayout(a);
+        acts.setOrientation(LinearLayout.VERTICAL);
+        BuildsPage.stopActions(a, acts, r, title, true);
+        PUi.add(c, acts, 10);
+        PUi.add(box, c, gap());
+        explain(c, () -> show(start("stop", "warning", BuildSteps.shortCause(r.code), BuildSteps.cause(r.code, r.message), null), keys(new String[] {"A", "Choose"}, new String[] {"B", "Back"})));
+    }
+
+    // ---- What is needed first ----
+
+    /** Keys and firmware are a one-time setup (owner, 2026-11-13): without either, Build waits; the page's button is the missing step */
+    private void setup(boolean needKeys, boolean needFonts) {
+        String what = needKeys && needFonts ? "Keys and firmware are needed before building." : needKeys ? "Keys are needed before building." : "Firmware is needed before building.";
+        LinearLayout c = PUi.inner(a, R.color.bn_warn_tint);
+        c.setPadding(PUi.dp(a, 14), PUi.dp(a, 12), PUi.dp(a, 14), PUi.dp(a, 12));
+        c.addView(PUi.text(a, what, 15, R.color.bn_text, 700));
+        PUi.add(c, PUi.small(a, "They stay on this device. Nothing is uploaded."), 4);
+        LinearLayout buttons = PUi.row(a);
+        if (needKeys) buttons.addView(PUi.button(a, "Add keys…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.TICK, v -> LibrarySettings.pickKeys(a))), PUi.wrap());
+        if (needFonts) {
+            LinearLayout.LayoutParams lp = PUi.wrap();
+            if (needKeys) lp.setMarginStart(PUi.dp(a, 10));
+            buttons.addView(PUi.button(a, "Choose firmware…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.TICK, v -> LibrarySettings.pickFirmwareSource(a))), lp);
+        }
+        PUi.add(c, buttons, 10);
+        PUi.add(box, c, gap());
+        explain(c, () -> show(start("setup", "key", what, "Keys and firmware are added once for every game. A missing font can crash some games at boot.", null),
+                keys(new String[] {"A", needKeys ? "Add keys" : "Choose firmware"}, new String[] {"B", "Back"})));
+    }
+
+    // ---- A built game: what changed since ----
+
+    /** What an Import again would add to a built game whose base is a .nup (UpdateFound), from the last scan; null when nothing or not a .nup */
+    private UpdateFound.Found found() {
+        LibraryScanner.Title t = title;
+        if (t == null || t.base == null || !t.base.isNup()) return null;
+        List<UpdateFound.Part> parts = new ArrayList<>();
+        for (LibraryScanner.Source s : t.updates) parts.add(new UpdateFound.Part(UpdateFound.UPDATE, s.titleId, s.version, !s.needsImport()));
+        for (LibraryScanner.Source s : t.dlcs) parts.add(new UpdateFound.Part(UpdateFound.DLC, s.titleId, s.version, !s.needsImport()));
+        return UpdateFound.of(parts, t.profileBuilds.keySet());
+    }
+
+    private String updateName(UpdateFound.Found f) {
+        String n = title == null ? null : title.profileBuilds.get(f.update);
+        return n != null && !n.isEmpty() ? n : String.valueOf(f.update);
+    }
+
+    /** An update or DLC beside a built game's .nup (issue #120): Build with it, or Not now (the cover asks no more for these) */
+    private void foundCard(UpdateFound.Found f) {
+        LinearLayout c = card();
+        String what = UpdateFound.what(f, updateName(f));
+        c.addView(PUi.text(a, what, 16, R.color.bn_text, 700));
+        PUi.add(c, PUi.small(a, UpdateFound.ask(f, name)), 4);
+        boolean seen = f.key().equals(PeanutsPrefs.foundSeen(a, titleId));
+        LinearLayout buttons = PUi.row(a);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.addView(PUi.button(a, f.update > 0 ? "Build with update " + updateName(f) : "Build with it", PUi.Kind.TONAL,
+                Haptics.on(Haptics.Word.TICK, v -> importAgain(a, Library.now(), title, companion, this::refresh, f))), PUi.wrap());
+        if (!seen) {
+            LinearLayout.LayoutParams lp = PUi.wrap();
+            lp.setMarginStart(PUi.dp(a, 12));
+            buttons.addView(PUi.button(a, "Not now", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> { PeanutsPrefs.foundSeen(a, titleId, f.key()); refresh(); })), lp);
+        }
+        PUi.add(c, buttons, 12);
+        PUi.add(box, c, gap());
+        explain(c, () -> show(start("found", "update", what, UpdateFound.ask(f, name), null), keys(new String[] {"A", "Build with it"}, new String[] {"Y", "Play"}, new String[] {"B", "Back"})));
+    }
+
+    /**
+     * Rebuild: makes again what no longer fits this app version and updates the companion, keeping the .nup. Quick when little changed. "Built with 0.1.7"
+     * (BuiltWith) says which release made the shaders: a quiet line, or a warning that points here for older ones; read off the main thread once a page
+     */
+    private void rebuild() {
+        LinearLayout c = card();
+        c.addView(PUi.text(a, "Rebuild", 16, R.color.bn_text, 700));
+        TextView built = PUi.small(a, "");
+        built.setVisibility(View.GONE);
+        PUi.add(c, built, 4);
+        PUi.add(c, PUi.small(a, "Makes again what no longer fits this app version, and updates the dual-screen companion. It keeps the game's .nup and is quick "
+                + "when little changed."), 4);
+        Button b = PUi.button(a, BuildPipeline.queueing() ? "Add to queue" : "Rebuild", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> startBuild()));
+        b.setEnabled(blocked() == null && PeanutsPrefs.hasKeys(a) && PeanutsPrefs.hasFonts(a));
+        PUi.add(c, b, 12, PUi.wrap());
+        PUi.add(box, c, gap());
+        explain(c, () -> show(start("rebuild", "build", "Rebuild", "Makes again what no longer fits this app version, and updates the dual-screen companion. "
+                + "Play keeps working with the build it has until the new one is done.", null), keys(new String[] {"A", "Rebuild"}, new String[] {"Y", "Play"}, new String[] {"B", "Back"})));
+        if (title.packDir == null) return;
+        File pack = title.packDir;
+        String id = titleId;
+        new Thread(() -> {
+            BuiltWith.Result r = BuiltWith.of(pack, id, dev.nxnative.android.BuildConfig.NX_DMSH_VK_CHAIN, dev.nxnative.android.BuildConfig.NX_DMSH_CHAIN);
+            a.runOnUiThread(() -> {
+                if (!built.isAttachedToWindow()) return;
+                String label = BuiltWith.label(r), warning = BuiltWith.warning(r), note = BuiltWith.note(r);
+                if (warning != null) { built.setText(warning); built.setTextColor(PUi.col(a, R.color.bn_danger)); }
+                else if (label != null) built.setText(note != null ? label + ". " + note : label + ".");
+                built.setVisibility(built.getText().length() == 0 ? View.GONE : View.VISIBLE);
+            });
+        }, "peanuts-built-with").start();
+    }
+
+    // ---- The game files ----
+
+    private void files(long[] without, boolean building) {
+        section("Game files");
+        boolean wide = GamePage.wide(a);
+        LinearLayout row = null;
+        if (wide) {
+            row = PUi.row(a);
+            row.setBaselineAligned(false);
+            PUi.add(box, row, 6);
+        }
+        LinearLayout list = wide ? null : PUi.add(box, PUi.listCard(a), 6);
+        // whether this app version knows the version that goes in: the update's, else the base's (its card carries the mark)
+        LibraryScanner.VersionState vs = chosenVersionState();
+        int markColor = vs == LibraryScanner.VersionState.RECOMMENDED ? R.color.bn_leaf : vs == LibraryScanner.VersionState.SUPPORTED_OTHER ? R.color.bn_text_2
+                : vs == LibraryScanner.VersionState.UNSUPPORTED ? R.color.bn_danger : 0;
+        String mark = vs == LibraryScanner.VersionState.RECOMMENDED ? "Recommended" : vs == LibraryScanner.VersionState.SUPPORTED_OTHER ? "Supported, slower first build"
+                : vs == LibraryScanner.VersionState.UNSUPPORTED ? "Untested" : null;
+        Object[] baseMark = chosenUpdate == null && mark != null && probing == null ? new Object[] {mark, markColor} : null;   // probing: no mark until the picked update is read
+        Object[] upMark = chosenUpdate != null && mark != null && probing == null ? new Object[] {mark, markColor} : null;
         // Base
         LibraryScanner.Source b = title.base;
         boolean baseGone = b != null && !b.file.exists();
-        CharSequence baseLine = b == null ? "None found"
-                : baseGone ? b.file.getName() + ": this file is no longer where the app found it. Rescan, or pick the game folder again in Settings › Library."
-                : PUi.joined(b.file.getName(), b.version > 0 || !b.isDump() && !b.isNup() ? versionText(b.version) : null,
-                        b.isDump() ? "dump folder" : b.isNup() ? ".nup" : dev.peanuts.build.Compressed.kind(b.file).isEmpty() ? "import needed" : dev.peanuts.build.Compressed.kind(b.file) + ", import needed",
-                        !b.publisher.isEmpty() ? b.publisher : null);
-        PUi.add(box, new PUi.Setting(a, "📀", "Base", null).value(baseLine).view, 12);
+        String baseValue = b == null ? "None found" : b.isDump() ? "Dump folder" : b.isNup() ? ".nup" : versionText(b.version);
+        String kind = b == null ? "" : b.isDump() ? "Used as it is" : b.isNup() ? "Made from your game files before" : (dev.peanuts.build.Compressed.kind(b.file).isEmpty()
+                ? "NSP or XCI" : dev.peanuts.build.Compressed.kind(b.file)) + ", imported first";
+        String baseLine = b == null ? "" : baseGone ? "No longer where it was found" : kind;
+        View base = fileCard(wide, "game", b != null && (b.isDump() || b.isNup()) && b.version > 0 ? "Base " + versionText(b.version) : "Base", wide ? baseValue : (b == null ? "None found" : baseLine),
+                wide ? baseLine : null, baseGone ? R.color.bn_danger : 0, b == null ? null : b.file.getName(), baseMark, null);
+        place(row, list, base, 0);
+        explain(base, () -> show(start("base", "game", "Base", b == null ? "No base game found. Only an update or DLC is in the folder."
+                : baseGone ? b.file.getName() + " is no longer where the app found it. Rescan, or pick the game folder again in Settings › Library."
+                : (b.isDump() ? "A dump folder: the build uses it as it is." : b.isNup() ? "A .nup made from your game files: Build and Rebuild use it as it is. Import again makes it anew."
+                : "An NSP or XCI: the build imports it into one .nup file first.") , b == null ? null : b.file.getName()), keys(new String[] {"B", "Back"})));
         // Update
-        LibraryScanner.Source newest = title.updates.isEmpty() ? null : title.updates.get(0);
         boolean updateGone = chosenUpdate != null && !chosenUpdate.file.exists();
-        CharSequence up = probing != null ? PUi.joined(probing.getName(), "Reading the update…")
-                : updateGone ? chosenUpdate.file.getName() + ": this file is no longer where the app found it. Pick it again."
-                : chosenUpdate == null ? PUi.joined(title.updates.isEmpty() ? "None found" : "None", "Choose…")
-                : PUi.joined(chosenUpdate.file.getName(), versionText(chosenUpdate.version) + (chosenUpdate == newest ? ", the newest found" : ""), "Choose another…");
-        PUi.add(box, new PUi.Setting(a, "⬆️", "Update", v -> { if (!building) { Haptics.play(v, Haptics.Word.TICK); LibrarySettings.pickFile(a, REQ_UPDATE, "Pick the update (.nsp, .nsz, .xci or .xcz)"); } }).value(up).chevron(a).view, 0);
-        // Version (P1): the version the player has vs. what this build's profile supports, read before Build rather than discovered deep into a run
-        boolean fileGone = baseGone || updateGone;
-        if (!fileGone && probing == null) renderVersionRow();
+        LibraryScanner.Source newest = title.updates.isEmpty() ? null : title.updates.get(0);
+        String upValue = probing != null ? "Reading…" : chosenUpdate == null ? (title.updates.isEmpty() ? "None found" : "None") : versionWords(chosenUpdate.version);
+        String upLine = probing != null ? probing.getName() : updateGone ? "No longer where it was found" : chosenUpdate == null ? "" : chosenUpdate == newest ? "The newest found" : "Picked by you";
+        View.OnClickListener pick = building ? null : v -> { Haptics.play(v, Haptics.Word.TICK); LibrarySettings.pickFile(a, REQ_UPDATE, "Pick the update (.nsp, .nsz, .xci or .xcz)"); };
+        // a list's row: "Update 1.2.0" over its line, else "Update" over "None found" (as Base and DLC)
+        View up = fileCard(wide, "update", wide || chosenUpdate == null || probing != null ? "Update" : "Update " + upValue,
+                wide ? upValue : probing != null ? "Reading " + upLine : chosenUpdate == null ? upValue : upLine, wide ? upLine : null, updateGone && probing == null ? R.color.bn_danger : 0, null,
+                upMark, pick == null ? null : new Object[] {chosenUpdate == null ? "Choose" : "Choose another", pick});
+        place(row, list, up, 1);
+        explain(up, () -> {
+            if (probing != null) { show(start("update", "update", "Update", "Reading the update you picked: its version decides what the build makes, so Build waits "
+                    + "for it.", probing.getName()), keys(yKey(), new String[] {"B", "Back"})); return; }
+            String text = (chosenUpdate == null ? (title.updates.isEmpty() ? "No update was found for this game. The base builds on its own." : "No update goes in.")
+                    : updateGone ? chosenUpdate.file.getName() + " is no longer where the app found it. Pick it again."
+                    : (chosenUpdate == newest ? "The newest update found in your folders." : "The update you picked.")) + (title.supportedBuilds.isEmpty() ? ""
+                    : " This app version builds " + supportedShortText() + "." + (vs == LibraryScanner.VersionState.SUPPORTED_OTHER ? " Its first build is slower: it looks at every shader."
+                    : vs == LibraryScanner.VersionState.UNSUPPORTED ? " Choose another picks the recommended one, or Build anyway below tries this one." : ""));
+            show(start("update", "update", "Update " + upValue, text, chosenUpdate == null ? null : chosenUpdate.file.getName()), keys(building ? null : new String[] {"A", chosenUpdate == null ? "Choose" : "Choose another"},
+                    yKey(), new String[] {"B", "Back"}));
+        });
         // DLC
         List<String> names = new ArrayList<>();
         for (LibraryScanner.Source d : title.dlcs) names.add(d.name.isEmpty() ? d.file.getName() : d.name);
-        for (File f : extraDlc) { boolean known = false; for (LibraryScanner.Source d : title.dlcs) if (d.file.equals(f)) known = true; if (!known) names.add(f.getName()); }
-        CharSequence dl = PUi.joined(names.isEmpty() ? "None found" : names.size() + " found: " + String.join(", ", names), "Add…");
-        PUi.add(box, new PUi.Setting(a, "➕", "DLC", v -> { if (!building) { Haptics.play(v, Haptics.Word.TICK); LibrarySettings.pickFile(a, REQ_DLC, "Pick a DLC (.nsp, .nsz, .xci or .xcz)"); } }).value(dl).chevron(a).view, 0);
-        if (!extraDlc.isEmpty()) PUi.add(box, PUi.button(a, "Forget the DLC you added", PUi.Kind.QUIET, v -> { Haptics.play(v, Haptics.Word.CLICK); extraDlc.clear(); saveDlc(); render(); }), 0, PUi.wrap());
+        List<File> added = new ArrayList<>();
+        for (File f : extraDlc) { boolean known = false; for (LibraryScanner.Source d : title.dlcs) if (d.file.equals(f)) known = true; if (!known) { names.add(f.getName()); added.add(f); } }
+        String dlcValue = names.isEmpty() ? "None found" : names.size() == 1 ? "1 found" : names.size() + " found";
+        String dlcLine = names.isEmpty() ? "" : String.join(", ", names);
+        View.OnClickListener add = building ? null : v -> { Haptics.play(v, Haptics.Word.TICK); LibrarySettings.pickFile(a, REQ_DLC, "Pick a DLC (.nsp, .nsz, .xci or .xcz)"); };
+        String note = without == null ? null : String.format(Locale.getDefault(), "Built without %,d of its %,d shaders", without[0], without[1]);
+        View dlc = fileCard(wide, "dlc", wide ? "DLC" : "DLC", wide ? dlcValue : (names.isEmpty() ? "None found" : dlcLine), wide ? dlcLine : null, 0, null,
+                note == null ? null : new Object[] {note, R.color.bn_danger}, add == null ? null : new Object[] {"Add", add});
+        place(row, list, dlc, 2);
+        explain(dlc, () -> show(start("dlc", "dlc", "DLC", (names.isEmpty() ? "No DLC was found for this game." : "Found: " + String.join(", ", names) + ".")
+                + (note == null ? "" : " " + note + ". They come with DLC that was not imported: the base game runs, and what the DLC adds is drawn without them. "
+                + "Import again takes the DLC found now.") + " Add picks a DLC file yourself.", null), keys(building ? null : new String[] {"A", "Add"}, yKey(), new String[] {"B", "Back"})));
+        // the DLC added here: each can be taken out again
+        for (File f : added) {
+            LinearLayout r = PUi.row(a);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView n = PUi.small(a, "Added by you: " + f.getName());
+            n.setSingleLine(true);
+            n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            r.addView(n, PUi.weight());
+            Button rm = PUi.button(a, "Remove", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> { extraDlc.remove(f); saveDlc(); refresh(); }));
+            rm.setContentDescription("Remove " + f.getName());
+            rm.setEnabled(!building);
+            r.addView(rm, PUi.wrap());
+            PUi.add(box, r, 4);
+        }
+    }
+
+    /** A card into the wide row (three of the same width) or a row into the narrow list */
+    private void place(LinearLayout row, LinearLayout list, View v, int at) {
+        if (row != null) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            if (at > 0) lp.setMarginStart(PUi.dp(a, 8));
+            row.addView(v, lp);
+        } else list.addView(v);
+    }
+
+    /**
+     * A game file: on a wide page a card (icon and name, its value big, a line, the mark of whether this app knows it, its action at the bottom); on a phone a row
+     * of the list (icon, name over line and mark, its action at the end). mark: {words, colour}; action: {label, listener}; the whole card is its action's target
+     */
+    private View fileCard(boolean wide, String icon, String head, CharSequence value, CharSequence line, int lineColor, String file, Object[] mark, Object[] action) {
+        LinearLayout c = new LinearLayout(a);
+        c.setOrientation(wide ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        int p = PUi.dp(a, wide ? 12 : 10);
+        c.setPadding(p, PUi.dp(a, wide ? 12 : 8), p, PUi.dp(a, wide ? 10 : 8));
+        c.setMinimumHeight(PUi.dp(a, wide ? 128 : 60));
+        c.setBackground(PUi.ripple(a, PUi.round(wide ? PUi.col(a, R.color.bn_card) : Color.TRANSPARENT, PUi.dp(a, wide ? 16 : 14), wide ? PUi.col(a, R.color.bn_card_stroke) : 0, wide ? PUi.dp(a, 1) : 0)));
+        c.setFocusable(true);
+        TextView tile = PUi.text(a, "", 17, R.color.bn_text, 400);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(PUi.round(PUi.col(a, R.color.bn_tint), PUi.dp(a, 11), 0, 0));
+        tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        Icons.tile(tile, icon);
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView h = PUi.text(a, head, wide ? 14 : 15, R.color.bn_text, 600);
+        h.setSingleLine(true);
+        h.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (wide) {
+            LinearLayout top = PUi.row(a);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(tile, new LinearLayout.LayoutParams(PUi.dp(a, 30), PUi.dp(a, 30)));
+            LinearLayout.LayoutParams hl = PUi.weight();
+            hl.setMarginStart(PUi.dp(a, 8));
+            top.addView(h, hl);
+            c.addView(top);
+            TextView v = PUi.text(a, value == null ? "" : value, 16, R.color.bn_text, 700);
+            v.setSingleLine(true);
+            v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            PUi.add(c, v, 6);
+        } else {
+            c.setGravity(Gravity.CENTER_VERTICAL);
+            c.addView(tile, new LinearLayout.LayoutParams(PUi.dp(a, 36), PUi.dp(a, 36)));
+            col.setPadding(PUi.dp(a, 12), 0, PUi.dp(a, 8), 0);
+            col.addView(h);
+            if (value != null && value.length() > 0) {
+                TextView v = PUi.text(a, value, 13, lineColor != 0 ? lineColor : R.color.bn_text_2, 400);
+                v.setMaxLines(2);
+                v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                col.addView(v);
+            }
+        }
+        LinearLayout lines = wide ? c : col;
+        if (wide && line != null && line.length() > 0) {
+            TextView l = PUi.text(a, line, 12, lineColor != 0 ? lineColor : R.color.bn_text_2, 400);
+            l.setMaxLines(2);
+            l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            PUi.add(c, l, 2);
+        }
+        if (wide && file != null) {
+            TextView f = PUi.text(a, file, 12, R.color.bn_text_2, 400);
+            f.setSingleLine(true);
+            f.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            PUi.add(c, f, 2);
+        }
+        if (mark != null) {
+            TextView m = PUi.text(a, (String) mark[0], 12, (Integer) mark[1] != 0 ? (Integer) mark[1] : R.color.bn_text_2, 700);
+            if ((Integer) mark[1] == R.color.bn_leaf) {   // the app's ready mark: a check in a round circle
+                m.setCompoundDrawablesRelativeWithIntrinsicBounds(PUi.icon(a, R.drawable.pi_check, R.color.bn_leaf), null, null, null);
+                m.setCompoundDrawablePadding(PUi.dp(a, 4));
+            }
+            m.setGravity(Gravity.CENTER_VERTICAL);
+            PUi.add(lines, m, 4, PUi.wrap());
+        }
+        if (!wide) c.addView(col, PUi.weight());
+        if (action != null) {
+            TextView act = PUi.text(a, (String) action[0], 13, R.color.bn_accent, 700);
+            act.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (wide) {
+                c.addView(PUi.spacer(a), new LinearLayout.LayoutParams(1, 0, 1));
+                PUi.add(c, act, 6, PUi.wrap());
+            } else c.addView(act, PUi.wrap());
+            c.setClickable(true);
+            c.setOnClickListener((View.OnClickListener) action[1]);
+        }
+        c.setContentDescription(head + ". " + (value == null ? "" : value) + (line == null ? "" : ". " + line) + (mark == null ? "" : ". " + mark[0]) + (action == null ? "" : ". " + action[0]));
+        return c;
+    }
+
+    // ---- Where and how ----
+
+    private void whereAndHow(boolean building) {
+        section("Where and how");
+        LinearLayout list = PUi.add(box, PUi.listCard(a), 6);
+        // Destination
+        String chosenFolder = PeanutsPrefs.chosenBuildDir(a, titleId);
+        String defaultFolder = PeanutsPrefs.buildDir(a);
+        CharSequence dest = chosenFolder != null ? chosenFolder : defaultFolder != null ? "Default: " + defaultFolder : "Default location";
+        PUi.Setting destination = new PUi.Setting(a, "🗂️", "Destination", building ? null : Haptics.on(Haptics.Word.TICK, v -> pickBuildFolder())).value(dest);
+        if (!building) destination.chevron(a);
+        destination.view.setEnabled(!building);
+        tile(destination, "folder");
+        list.addView(destination.view);
+        explain(destination.view, () -> show(start("destination", "folder", "Destination", "Where the build goes: its .nup and its pack. The default is Settings › Library's first build "
+                + "folder; Add folder there adds another.", dest), keys(building ? null : new String[] {"A", "Change"}, yKey(), new String[] {"B", "Back"})));
+        View kitRow = KitsUi.sheetRow(a, titleId, title.name, title.packDir);   // the game's build kit and What's new (dev.peanuts.build.Kits)
+        if (kitRow != null) list.addView(kitRow);
+        // Space
+        PUi.Setting space = new PUi.Setting(a, "💾", "Space", null);
+        tile(space, "storage");
+        list.addView(space.view);
+        space(space);
         // Companion
         File root = title.companionRoot();
         String installed = companion == null ? null : CompanionPort.installedVersion(root, companion.packageName);
         boolean canInstall = companion != null && !companion.version.equals(installed);
-        PUi.Setting comp = new PUi.Setting(a, "🖥️", "Dual-screen companion", null).value(companionLine());
-        companionRow = comp;
-        // the switch: only the row's line depends on it (the build reads the choice when it starts), so the line is written in place and the rows stay
+        PUi.Setting comp = new PUi.Setting(a, "🖥️", companion == null ? "Companion" : "Install the companion", null).value(companionLine());
         if (canInstall) comp.toggle(a, installCompanion, (v, on) -> {
             Haptics.toggle(v, on);
             installCompanion = on;
-            PeanutsPrefs.installCompanion(a, title.titleId, on);
-            if (companionRow == comp) comp.value(companionLine());
+            PeanutsPrefs.installCompanion(a, titleId, on);
+            comp.value(companionLine());
         });
-        PUi.add(box, comp.view, 0);
-        // P2.5: "Versions…" opens the Companion Versions sheet (dev.peanuts.ui.CompanionVersions) when the catalog has this title at
-        // all. onClose: installedVersion (above) is read live from disk on every render, not cached in a field here, so re-rendering after a rollback/switch
-        // is the whole refresh — the review's "cached state goes stale" note, satisfied without a separate cache to invalidate
-        if (companion != null) PUi.add(box, PUi.button(a, "Versions…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> dev.peanuts.ui.CompanionVersions.open(a, title.titleId, this::render))), 2, PUi.wrap());
-        // Launcher support (owner request, LAUNCHERS.md): a pinned shortcut that starts this title through dev.nxnative.android.FrontendLaunch's own
-        // title_id path (FRONTENDS.md) — a ready game starts at once, a game not yet built opens Home with it instead. Shown whenever the launcher
-        // supports pinning (dev.peanuts.launch.GameShortcuts.supported), not only for a READY title, matching how Home's own Add-to-home-screen entry
-        // (upstream, FRONTENDS.md) is not restricted to ready games either
-        if (dev.peanuts.launch.GameShortcuts.supported(a))
-            PUi.add(box, PUi.button(a, "Add to home screen", PUi.Kind.QUIET, Haptics.on(Haptics.Word.CLICK, v -> addToHomeScreen())), 2, PUi.wrap());
-        PUi.add(box, PUi.divider(a), 12, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, PUi.dp(a, 1)));
-        // Build prerequisites (owner, 2026-11-13): keys and firmware fonts are a one-time setup requirement, checked cheaply (file presence only, never
-        // re-validated against the importer here) before any build starts — not just an NSP/XCI import. A missing firmware font can crash some games at
-        // boot (dm/games/01008CF01BAAC000/README.md). This chip and the two buttons below stop appearing anywhere once both are in the app.
-        boolean needKeys = !PeanutsPrefs.hasKeys(a);
-        boolean needFonts = !PeanutsPrefs.hasFonts(a);
-        boolean missingSetup = needKeys || needFonts;
-        if (missingSetup) {
-            String what = needKeys && needFonts ? "Keys and firmware are needed before building."
-                    : needKeys ? "Keys are needed before building."
-                    : "Firmware is needed before building.";
-            LinearLayout r = PUi.row(a);
-            r.addView(PUi.warnChip(a, "Setup needed", "Setup needed", what));
-            TextView t = PUi.small(a, what);
-            t.setPadding(PUi.dp(a, 10), 0, 0, 0);
-            r.addView(t, PUi.weight());
-            PUi.add(box, r, 14);
+        tile(comp, "companion");
+        list.addView(comp.view);
+        explain(comp.view, () -> show(start("companion", "companion", "Dual-screen companion", companion == null ? "No dual-screen companion is available for this game yet."
+                : "A page made for this game on the second screen while it plays (a map, stats, items). " + (canInstall ? "It installs after the build when this is on." : "It is installed."),
+                companionLine()), keys(canInstall ? new String[] {"A", installCompanion ? "Turn off" : "Turn on"} : null, yKey(), new String[] {"B", "Back"})));
+        // Time
+        BuildTime.Estimate e = estimate();
+        PUi.Setting time = new PUi.Setting(a, "⏱️", "Time", null).value(e.sentence());
+        tile(time, "clock");
+        list.addView(time.view);
+        explain(time.view, () -> show(start("time", "clock", "Time", "How long builds of this size took on this device, step by step. The shader step takes the most: a game's "
+                + "shaders are made for this phone. It goes on with the screens off.", e.sentence()), keys(yKey(), new String[] {"B", "Back"})));
+        if (companion != null) PUi.add(box, PUi.button(a, "Versions…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> dev.peanuts.ui.CompanionVersions.open(a, titleId, this::refresh))), 4, PUi.wrap());
+    }
+
+    private static void tile(PUi.Setting s, String icon) {
+        if (s.view.getChildAt(0) instanceof TextView) Icons.tile((TextView) s.view.getChildAt(0), icon);
+    }
+
+    /** The Companion row's line, as the choice and the disk are now */
+    private CharSequence companionLine() {
+        String installed = companion == null ? null : CompanionPort.installedVersion(title.companionRoot(), companion.packageName);
+        return companion == null ? "None for this game yet"
+                : installed == null ? "Version " + companion.version + ", " + size(companion.size) + (installCompanion ? ", after the build" : ", not installed")
+                : installed.equals(companion.version) ? "Version " + installed + " installed, up to date"
+                : "Version " + installed + " installed, version " + companion.version + " " + (installCompanion ? "after the build" : "available");
+    }
+
+    /**
+     * A dump-folder or .nup base's size on disk, cached across pages by title ID (Engage's dump folder alone is 206,874 files: the recursive walk is real I/O
+     * and never runs on the UI thread). Only an estimate, so a process-lifetime cache (never invalidated by a rescan) is a fair trade
+     */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> ON_DISK_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+    private boolean computingSpace;
+
+    /**
+     * The Space row (P4/SpaceEstimate §3.2): warn-only, never stops Build. The import against the game folder's volume, the pack against the build's volume;
+     * the need against what is free there as a bar under the words. A dump folder or .nup not yet measured says "Checking space…" and is measured on a thread
+     */
+    private void space(PUi.Setting row) {
+        boolean needsImport = title.base != null && title.base.needsImport();
+        long importBytes = 0, unpackBytes = 0;
+        if (needsImport) {
+            List<LibraryScanner.Source> in = new ArrayList<>();
+            in.add(title.base);
+            if (chosenUpdate != null && chosenUpdate.needsImport()) in.add(chosenUpdate);
+            for (LibraryScanner.Source d : title.dlcs) if (d.needsImport()) in.add(d);
+            for (LibraryScanner.Source s : in) { importBytes += s.importBytes(); unpackBytes += s.unpack; }
+            for (File f : extraDlc) importBytes += f.length();
         }
-        if (title.base == null) PUi.add(box, PUi.body(a, "No base game found. Only an update or DLC is in the folder."), 14);
-        if (fileGone) PUi.add(box, PUi.body(a, "Pick the file again above before building."), 14);
-        if (building) PUi.add(box, PUi.small(a, "Building now: the progress is on the game's card."), 14);
-        // the build queue (issue #348): a game that waits says its place; Build here gives it this sheet's choices, Remove from queue takes it out
-        dev.peanuts.build.BuildQueue.Item queued = building ? null : Library.queued(title.titleId);
-        if (queued != null) {
-            dev.peanuts.build.BuildQueue q = dev.peanuts.build.BuildPipeline.queueNow();
-            String p = q == null ? "" : q.placeText(queued);
-            PUi.add(box, PUi.small(a, (p.isEmpty() ? "In the build queue" : "In the build queue, " + p) + ": it builds when the games before it are done. "
-                    + "Add to queue keeps its place with the choices made here."), 14);
-            PUi.add(box, PUi.button(a, "Remove from queue", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> {
-                if (dev.peanuts.build.BuildPipeline.remove(a, queued.id)) dialog.dismiss();
-                else { Haptics.play(v, Haptics.Word.REJECT); rows(); }
-            })), 4, PUi.wrap());
+        Long cachedBasis = needsImport || title.base == null ? null : ON_DISK_CACHE.get(titleId);
+        if (!needsImport && title.base != null && cachedBasis == null) {
+            row.value("Checking space…");
+            if (!computingSpace) {
+                computingSpace = true;
+                File baseFile = title.base.file;
+                new Thread(() -> {
+                    long size = SpaceEstimate.onDiskBytes(baseFile);
+                    ON_DISK_CACHE.put(titleId, size);
+                    a.runOnUiThread(() -> { if (current == this && box != null && box.isAttachedToWindow()) render(); });
+                }, "peanuts-space").start();
+            }
+            return;
         }
-        String chosenFolder = PeanutsPrefs.chosenBuildDir(a, title.titleId);
-        String defaultFolder = PeanutsPrefs.buildDir(a);
-        PUi.Setting destination = new PUi.Setting(a, "🗂️", "Build destination",
-                Haptics.on(Haptics.Word.TICK, v -> pickBuildFolder())).value(chosenFolder != null ? chosenFolder
-                        : defaultFolder != null ? PUi.joined("Default", defaultFolder) : "Default location. Tap to choose a folder.").chevron(a);
-        destination.view.setEnabled(!building);
-        PUi.add(box, destination.view, 12);
-        View kitRow = KitsUi.sheetRow(a, title.titleId, title.name, title.packDir);   // the game's build kit and What's new (dev.peanuts.build.Kits)
-        if (kitRow != null) PUi.add(box, kitRow, 4);
-        // Space needed (P4/SpaceEstimate, warn-only — never disables Build, the multiplier is uncalibrated)
-        renderSpaceLine();
+        long packBasis = needsImport ? importBytes : (cachedBasis != null ? cachedBasis : 0L);
+        // a build folder (Settings › Library › Build folder), when set, is where this title's .nup and pack both go instead: its volume, not the game folder's
+        String root = PeanutsPrefs.chosenBuildDir(a, titleId);
+        File buildGameDir = root == null ? PeanutsPrefs.buildGameDir(a, titleId) : PeanutsPrefs.buildGameDir(root, titleId);
+        File importDest = buildGameDir != null ? buildGameDir : PeanutsPrefs.homeFor(a, title.base == null ? null : title.base.file);
+        File packVolume = buildGameDir != null ? new File(buildGameDir, "pack") : a.getExternalFilesDir(null);
+        String warn = SpaceEstimate.warning(importBytes + unpackBytes, packBasis, needsImport, importDest, packVolume);
+        long need = SpaceEstimate.totalNeeded(importBytes + unpackBytes, packBasis, needsImport);
+        long free = SpaceEstimate.freeBytes(packVolume);
+        boolean known = free > 0 && free != Long.MAX_VALUE;   // (MAX_VALUE: the volume is not known)
+        String words = "Needs about " + SpaceEstimate.words(need) + (known ? ". " + SpaceEstimate.words(free) + " are free there." : ", a rough estimate.");
+        row.value(warn != null ? warn + SpaceEstimate.unpackSentence(unpackBytes) + " Build still works, but it may run out of space part way." : words + SpaceEstimate.unpackSentence(unpackBytes));
+        if (warn != null) row.value.setTextColor(PUi.col(a, R.color.bn_danger));
+        if (known) {
+            ProgressBar bar = Strip.card(a);
+            bar.setMax(100);
+            bar.setProgress((int) Math.max(2, Math.min(100, need * 100 / free)));
+            if (warn != null) bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PUi.col(a, R.color.bn_danger)));
+            ViewGroup col = (ViewGroup) row.value.getParent();
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = PUi.dp(a, 6);
+            col.addView(bar, lp);
+        }
+        String said = row.value.getText().toString();
+        explain(row.view, () -> show(start("space", "storage", warn != null ? "Low disk space" : "Space", "What the build needs: the .nup it imports and the pack it makes, a rough "
+                + "estimate. A warning never stops Build: the build checks the space itself before it imports.", said), keys(yKey(), new String[] {"B", "Back"})));
+    }
+
+    // ---- The quiet ways, each with its reason ----
+
+    private void quiet(boolean building, boolean nupBase) {
         boolean unsupported = chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED;
-        LinearLayout actions = PUi.row(a);
-        // while another game builds or waits, Build puts this one into the build queue (issue #348), and says so
-        boolean toQueue = !building && dev.peanuts.build.BuildPipeline.queueing();
-        PUi.Action build = PUi.action(a, R.drawable.ic_build, toQueue ? "Add to queue" : ready ? "Rebuild" : unsupported ? "Build anyway" : "Build", PUi.Kind.PRIMARY, v -> startBuild());
-        build.setEnabled(!building && title.base != null && !missingSetup && title.home != null && !fileGone && probing == null);
-        actions.addView(build, PUi.weight());
-        if (needKeys) {
-            LinearLayout.LayoutParams lp = PUi.wrap();
-            lp.leftMargin = PUi.dp(a, 10);
-            actions.addView(PUi.button(a, "Add keys…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.TICK, v -> LibrarySettings.pickKeys(a))), lp);
-        }
-        if (needFonts) {
-            LinearLayout.LayoutParams lp = PUi.wrap();
-            lp.leftMargin = PUi.dp(a, 10);
-            actions.addView(PUi.button(a, "Choose firmware…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.TICK, v -> LibrarySettings.pickFirmwareSource(a))), lp);
-        }
-        PUi.add(box, actions, 14);
+        boolean any = unsupported && !building && probing == null || nupBase || PackImportUi.offered(title);
+        if (!any) return;
+        section("More ways");
+        if (unsupported && !building && probing == null && title.status != LibraryScanner.Status.READY) quietWay("Build anyway", "The game may not start, may crash or may draw parts wrongly. Asks "
+                + "first. Your game files and saves stay as they are.", v -> startBuild(), "build");
         if (nupBase) {
-            View again = PUi.button(a, "Import again…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> importAgain(a, lib, title, companion, () -> { if (dialog != null) dialog.dismiss(); })));
+            View again = quietWay("Import again…", "Makes the .nup again from your game files, with the update and DLC found now. Asks first, and says what it deletes and keeps.",
+                    v -> importAgain(a, Library.now(), title, companion, this::refresh), "pack-in");
             again.setEnabled(!building);
-            PUi.add(box, again, 4, PUi.wrap());
         }
         // Import pack… before the first build (GitHub issue #44): a pack made on a PC or exported from another phone goes where this Build would put its own
-        // (PackImportUi). A built game has it on its page's Storage tab (upstream's PackUi)
+        // (PackImportUi). A built game has it on its page's Files area (upstream's PackUi)
         if (PackImportUi.offered(title)) {
-            View imp = PUi.button(a, "Import pack…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> PackImportUi.offer(a, lib, title, chosenUpdate)));
+            View imp = quietWay("Import pack…", "A pack made on a computer or exported from another phone, instead of building here.",
+                    v -> PackImportUi.offer(a, Library.now(), title, chosenUpdate), "pack-in");
             imp.setEnabled(!building && probing == null);
-            PUi.add(box, imp, 4, PUi.wrap());
         }
+    }
+
+    /** A quiet button with its reason under it, as one focusable row */
+    private View quietWay(String label, String why, View.OnClickListener l, String icon) {
+        LinearLayout r = new LinearLayout(a);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(PUi.dp(a, 4), PUi.dp(a, 6), PUi.dp(a, 4), PUi.dp(a, 6));
+        r.setBackground(PUi.ripple(a, PUi.round(Color.TRANSPARENT, PUi.dp(a, 12), 0, 0)));
+        r.setFocusable(true);
+        r.setClickable(true);
+        r.setOnClickListener(Haptics.on(Haptics.Word.TICK, l));
+        TextView t = PUi.text(a, label, 15, R.color.bn_accent, 700);
+        r.addView(t);
+        TextView w = PUi.small(a, why);
+        PUi.add(r, w, 2);
+        r.setContentDescription(label + ". " + why);
+        PUi.add(box, r, 6);
+        // (a label with an ellipsis: a step that asks or picks first)
+        explain(r, () -> show(start("way:" + label, icon, label.replace("…", ""), why, null), keys(new String[] {"A", label.replace("…", "")}, yKey(), new String[] {"B", "Back"})));
+        return r;
+    }
+
+    // ---- The second screen ----
+
+    private void explain(View v, Runnable r) {
+        explains.put(v, r);
+        View.OnFocusChangeListener was = v.getOnFocusChangeListener();
+        v.setOnFocusChangeListener((x, f) -> { if (was != null) was.onFocusChange(x, f); if (f) r.run(); });
+        v.setOnTouchListener((x, ev) -> { if (ev.getActionMasked() == android.view.MotionEvent.ACTION_UP) r.run(); return false; });
+    }
+
+    /** GamePage: what the focus is on, when it is in the Build area: its card or row explained; false when it is none of them */
+    boolean explain(View now) {
+        for (View v = now; v != null && v != box; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
+            Runnable r = explains.get(v);
+            if (r != null) { r.run(); return true; }
+        }
+        return false;
+    }
+
+    /** The page's yellow button, explained: what Build makes from what, where and how long */
+    void explainPrimary() {
+        Primary p = primary();
+        if (p == null || title == null) return;
+        BottomScreen.Explain e = start("primary", "build", p.label, p.enabled ? (p.label.equals("Build") || p.label.equals("Add to queue")
+                ? "Makes one .nup file from these files, then the game. It goes on in the background and with the screens off." : p.line) : p.line, null);
+        e.rows = new ArrayList<>();
+        if (title.base != null) e.rows.add(new CharSequence[] {"Base", title.base.isDump() ? "Dump folder" : title.base.isNup() ? ".nup" : versionText(title.base.version)});
+        if (chosenUpdate != null) e.rows.add(new CharSequence[] {"Update", versionWords(chosenUpdate.version)});
+        int dlcs = title.dlcs.size() + extraCount();
+        if (dlcs > 0) e.rows.add(new CharSequence[] {"DLC", dlcs == 1 ? "1" : String.valueOf(dlcs)});
+        if (companion != null) e.rows.add(new CharSequence[] {"Companion", installCompanion ? "Installs after the build" : "Not installed"});
+        if (p.enabled) e.rows.add(new CharSequence[] {"Time", estimate().words()});
+        show(e, keys(p.enabled ? new String[] {"A", p.label} : null, new String[] {"B", "Back"}, new String[] {"L", ""}, new String[] {"R", "Areas"}));
+    }
+
+    private void explainLive() {
+        BuildSteps.Now n = BuildSteps.now(a);
+        String step = n == null || n.stage < 0 ? "Starting" : BuildSteps.NAMES[n.stage];
+        BottomScreen.Explain e = start("live", "build", "Building", step + ". It goes on with the screens off and when you leave the app. Stop keeps what it made so far.", null);
+        if (n != null) {
+            e.rows = new ArrayList<>();
+            e.rows.add(new CharSequence[] {"Done", n.percent + " %"});
+            String left = BuildTime.leftWords(n.left);
+            if (!left.isEmpty()) e.rows.add(new CharSequence[] {"Left", left.replace(" left", "")});
+        }
+        show(e, keys(new String[] {"A", "Stop"}, new String[] {"B", "Back"}));
+    }
+
+    private String[] yKey() {
+        if (title != null && title.status == LibraryScanner.Status.READY) return new String[] {"Y", "Play"};
+        Primary p = primary();
+        return p != null && p.enabled ? new String[] {"Y", p.label} : null;
+    }
+
+    private BottomScreen.Explain start(Object key, String icon, String head, String text, CharSequence value) {
+        BottomScreen.Explain e = new BottomScreen.Explain();
+        e.key = "build:" + titleId + ":" + key;
+        e.icon = icon;
+        e.title = head;
+        e.place = "Build, " + name;
+        e.text = text == null ? "" : text;
+        e.value = value;
+        return e;
+    }
+
+    private static List<String[]> keys(String[]... k) {
+        List<String[]> out = new ArrayList<>();
+        for (String[] x : k) if (x != null) out.add(x);
+        return out;
+    }
+
+    private void show(BottomScreen.Explain e, List<String[]> keys) {
+        e.keys = keys;
+        BottomScreen.explain(a, e);
     }
 
     // ---- Import again (dev.peanuts.build.Reimport) ----
 
     /**
      * What an import again of this title would do, from the last scan: the packages inside its .nup (the scan lists them under the title with the .nup as their
-     * file), the dumps found for it (the base's originals, the updates and DLC that are files of their own, the DLC added in the sheet), the update picked in
-     * the sheet, the folders the library reads and the free space where the .nup is. No file is read here
+     * file), the dumps found for it (the base's originals, the updates and DLC that are files of their own, the DLC added here), the update picked here, the
+     * folders the library reads and the free space where the .nup is. No file is read here
      */
     static Reimport.Plan plan(Activity a, LibraryScanner.Title t) {
         List<Reimport.Part> inside = new ArrayList<>(), found = new ArrayList<>();
@@ -294,7 +1024,7 @@ public final class GameSheet {
     }
 
     /**
-     * Import again, from the sheet's button or the build card's: says what is missing and does nothing; else asks (what is deleted, what is kept, what was
+     * Import again, from the Build area or a stopped build's button: says what is missing and does nothing; else asks (what is deleted, what is kept, what was
      * found), or, when the new file does not fit beside the old one, says how much is needed and offers deleting the old one first as a second question with
      * its risk. started runs when the build was accepted
      */
@@ -305,8 +1035,8 @@ public final class GameSheet {
      *  profile does not know, or the one picked on the game's page: found in review) */
     static void importAgain(Activity a, Library lib, LibraryScanner.Title t, CompanionPort.Item companion, Runnable started, UpdateFound.Found named) {
         View anchor = a.getWindow().getDecorView();
-        if (t == null || t.base == null || !t.base.isNup()) return;
-        if (lib.building(t.titleId)) { Haptics.play(anchor, Haptics.Word.REJECT); Toast.makeText(a, "Building now: the progress is on the game's card.", Toast.LENGTH_LONG).show(); return; }
+        if (t == null || t.base == null || !t.base.isNup() || lib == null) return;
+        if (lib.building(t.titleId)) { Haptics.play(anchor, Haptics.Word.REJECT); Toast.makeText(a, "Building now: Builds shows how far it is.", Toast.LENGTH_LONG).show(); return; }
         Reimport.Plan p = plan(a, t);
         if (p.missing != null) { Haptics.play(anchor, Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Import again").setMessage(p.missing).setPositiveButton("OK", null).show(); return; }
         if (p.lowSpace()) {
@@ -323,7 +1053,7 @@ public final class GameSheet {
         PUi.confirmDanger(a, "Import again?", Reimport.confirm(p, t.name), "Import again", () -> startImport(a, lib, t, companion, p, false, started));
     }
 
-    /** The plan to the pipeline, after the player said yes: the sheet's stored choices (the companion's switch), the plan's dumps, and the .nup to replace.
+    /** The plan to the pipeline, after the player said yes: the stored choices (the companion's switch), the plan's dumps, and the .nup to replace.
      *  Returns why it could not start, or null */
     static String reimport(Activity a, Library lib, LibraryScanner.Title t, CompanionPort.Item companion, Reimport.Plan p, boolean deleteOldFirst) {
         State s = resumeState(a, t, companion);
@@ -339,62 +1069,25 @@ public final class GameSheet {
         View anchor = a.getWindow().getDecorView();
         String why = reimport(a, lib, t, companion, p, deleteOldFirst);
         if (why != null) { Haptics.play(anchor, Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Import again").setMessage(why).setPositiveButton("OK", null).show(); return; }
-        if (lib.building(t.titleId)) { Haptics.play(anchor, Haptics.Word.HEAVY); if (started != null) started.run(); }   // accepted (a refusal by the pipeline says so in its own dialog)
+        if (lib.building(t.titleId) || Library.queued(t.titleId) != null) { Haptics.play(anchor, Haptics.Word.HEAVY); if (started != null) started.run(); }   // accepted (a refusal by the pipeline says so in its own dialog)
     }
 
     private static String size(long bytes) { return bytes >= 1 << 20 ? String.format(Locale.US, "%.1f MB", bytes / 1048576.0) : String.format(Locale.US, "%.0f KB", bytes / 1024.0); }
 
     /**
-     * The version state of whichever file is actually chosen right now (found in review): {@code title.versionState} (LibraryScanner) is
-     * computed from {@code title.version()}, the newest update found on disk — not the file the player picked with "Choose another…", which can be an
-     * older, or an unlisted, file. Recomputing this live on every render (instead of caching it) means {@link #picked} needs no extra step to stay current:
-     * calling {@code render()} after a pick is already enough. Returns UNKNOWN when there is no profile build data to compare against (never blocks or warns)
+     * The version state of whichever file is actually chosen right now (found in review): {@code title.versionState} (LibraryScanner) is computed from
+     * {@code title.version()}, the newest update found on disk, not the file the player picked with Choose another, which can be an older or an unlisted
+     * file. Computed live each time, so a pick needs no extra step to stay current. UNKNOWN when there is no profile build data to compare against (never
+     * blocks or warns)
      */
     private LibraryScanner.VersionState chosenVersionState() {
-        if (title.supportedBuilds.isEmpty()) return LibraryScanner.VersionState.UNKNOWN;
+        if (title == null || title.supportedBuilds.isEmpty()) return LibraryScanner.VersionState.UNKNOWN;
         long have = chosenUpdate != null ? chosenUpdate.version : (title.base != null ? title.base.version : 0);
         if (!title.supportedBuilds.containsKey(have)) return LibraryScanner.VersionState.UNSUPPORTED;
         return have == title.recommendedVersion ? LibraryScanner.VersionState.RECOMMENDED : LibraryScanner.VersionState.SUPPORTED_OTHER;
     }
 
-    /**
-     * The Version row (P1): "You have" is the chosen update's version (else the base's), "This build supports" lists the profile's builds with
-     * the recommended one marked. Nothing is shown for UNKNOWN (no profile builds data: never a reason to block or warn)
-     */
-    private void renderVersionRow() {
-        LibraryScanner.VersionState vs = chosenVersionState();
-        if (vs == LibraryScanner.VersionState.UNKNOWN || vs == LibraryScanner.VersionState.NOT_IN_APP) return;
-        long have = chosenUpdate != null ? chosenUpdate.version : (title.base != null ? title.base.version : 0);
-        String haveText = versionText(have) + (title.supportedBuilds.get(have) != null ? " (" + title.supportedBuilds.get(have) + ")" : "");
-        String supports = supportedShortText();
-        LinearLayout col = new LinearLayout(a);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(PUi.small(a, "You have: " + haveText));
-        col.addView(PUi.small(a, "This app version supports: " + supports));
-        int tint;
-        String note;
-        switch (vs) {
-            case RECOMMENDED: tint = R.color.bn_leaf; note = "Matches the app's list for this game."; break;
-            case SUPPORTED_OTHER: tint = R.color.bn_banana; note = "Supported, but its first build is slower because it looks at every shader. The app's list for this game is for " + recommendedText() + "."; break;
-            default: tint = R.color.bn_danger; note = "Untested game version. Build anyway may make a game that does not work. Choose another… picks the recommended update."; break;   // UNSUPPORTED
-        }
-        TextView n = PUi.text(a, note, 13, tint, 600);
-        n.setPadding(0, PUi.dp(a, 2), 0, 0);
-        col.addView(n);
-        LinearLayout row = new LinearLayout(a);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        TextView tile = PUi.text(a, "🧩", 18, R.color.bn_text, 400);   // puzzle piece, matches the mockup's Version row icon
-        tile.setGravity(android.view.Gravity.CENTER);
-        tile.setBackground(PUi.round(PUi.col(a, R.color.bn_tint), PUi.dp(a, 12), 0, 0));
-        tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(tile, new LinearLayout.LayoutParams(PUi.dp(a, 40), PUi.dp(a, 40)));
-        LinearLayout.LayoutParams clp = PUi.fill();
-        clp.setMargins(PUi.dp(a, 14), 0, PUi.dp(a, 8), 0);
-        row.addView(col, clp);
-        PUi.add(box, row, 10);
-    }
-
-    /** The profile's builds in words ("1.0.0, 1.0.1 or 1.2.1 (recommended)"), for the Version row and the "Build anyway" confirm dialog */
+    /** The profile's builds in words ("1.0.0, 1.0.1 or 1.2.1 (recommended)"), for the Update card and the "Build anyway" question */
     private String supportedShortText() {
         List<String> parts = new ArrayList<>();
         for (Map.Entry<Long, String> e : title.supportedBuilds.entrySet()) {
@@ -404,102 +1097,17 @@ public final class GameSheet {
         return parts.isEmpty() ? "nothing known" : String.join(", ", parts);
     }
 
-    /** The recommended build's display version, else its version number */
-    private String recommendedText() {
-        String d = title.supportedBuilds.get(title.recommendedVersion);
-        return d != null ? d : versionText(title.recommendedVersion);
+    /** "1.0.3" when the profile names the version, else "v5" */
+    private String versionWords(long v) {
+        String d = title == null ? null : title.profileBuilds.get(v);
+        if (d == null && title != null) d = title.supportedBuilds.get(v);
+        return d != null && !d.isEmpty() ? d : versionText(v);
     }
 
-    /**
-     * A dump-folder or .nup base's size on disk, cached across sheet opens by title ID (found in review: Engage's dump folder alone is 206,874
-     * files — one base, the game's exefs plus romfs, so the recursive {@code SpaceEstimate.onDiskBytes} walk is real filesystem I/O, not a quick stat, and
-     * must never run on the UI thread). A title's base rarely changes between sheet opens, and this is only ever a cosmetic estimate, so a process-lifetime
-     * cache (never invalidated by a rescan) is an acceptable trade for not re-walking a 200K-file dump every time its sheet opens
-     */
-    private static final java.util.concurrent.ConcurrentHashMap<String, Long> ON_DISK_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-    private boolean computingSpace;   // this sheet instance already started the background walk for its base — render() runs again once, not on every pass
-
-    /**
-     * The "Needs about X GB" line (P4/SpaceEstimate §3.2): warn-only, never disables Build. Compares
-     * the game folder's volume against only the import size, and the app's external storage volume (not internal — {@code getExternalFilesDir(null)},
-     * where AppStorage actually puts the pack) against only the pack size, whose basis is the merged .nup's size when importing, else the existing base's
-     * real size on disk. For a dump-folder/.nup base not yet in {@link #ON_DISK_CACHE}, this renders "Checking space…" and kicks off exactly one background
-     * walk for this sheet instance; the real line replaces it once the walk lands and a render fires again — never a synchronous walk on the UI thread
-     */
-    private void renderSpaceLine() {
-        boolean needsImport = title.base != null && title.base.needsImport();
-        // the .nup's size from the probe (a compressed file's length is not it), and what unpacking a solid .nsz needs beside it while it imports
-        long importBytes = 0, unpackBytes = 0;
-        if (needsImport) {
-            List<LibraryScanner.Source> in = new ArrayList<>();
-            in.add(title.base);
-            if (chosenUpdate != null && chosenUpdate.needsImport()) in.add(chosenUpdate);
-            for (LibraryScanner.Source d : title.dlcs) if (d.needsImport()) in.add(d);
-            for (LibraryScanner.Source s : in) { importBytes += s.importBytes(); unpackBytes += s.unpack; }
-            for (File f : extraDlc) importBytes += f.length();
-        }
-        Long cachedBasis = needsImport || title.base == null ? null : ON_DISK_CACHE.get(title.titleId);
-        if (!needsImport && title.base != null && cachedBasis == null) {
-            PUi.add(box, PUi.small(a, "Checking space…"), 14);
-            if (!computingSpace) {
-                computingSpace = true;
-                File baseFile = title.base.file;
-                String titleId = title.titleId;
-                new Thread(() -> {
-                    long size = SpaceEstimate.onDiskBytes(baseFile);
-                    ON_DISK_CACHE.put(titleId, size);
-                    a.runOnUiThread(() -> { if (current == this && dialog != null && dialog.isShowing()) render(); });
-                }, "peanuts-space").start();
-            }
-            return;
-        }
-        long packBasis = needsImport ? importBytes : (cachedBasis != null ? cachedBasis : 0L);
-        // A build folder (Settings - Library - Build folder), when set, is where this title's .nup and pack both go instead: measure its volume, not the
-        // game folder's / the app's own storage
-        String root = PeanutsPrefs.chosenBuildDir(a, title.titleId);
-        File buildGameDir = root == null ? PeanutsPrefs.buildGameDir(a, title.titleId) : PeanutsPrefs.buildGameDir(root, title.titleId);
-        File importDest = buildGameDir != null ? buildGameDir : PeanutsPrefs.homeFor(a, title.base == null ? null : title.base.file);   // the game folder that holds it
-        File packVolume = buildGameDir != null ? new File(buildGameDir, "pack") : a.getExternalFilesDir(null);
-        String warn = SpaceEstimate.warning(importBytes + unpackBytes, packBasis, needsImport, importDest, packVolume);
-        if (warn != null) PUi.add(box, PUi.warnChip(a, "Low disk space", "Low disk space", warn + SpaceEstimate.unpackSentence(unpackBytes) + " Build still works, but it may run out of space part way."), 14);
-        else {
-            long need = SpaceEstimate.totalNeeded(importBytes + unpackBytes, packBasis, needsImport);
-            PUi.add(box, PUi.small(a, "Needs about " + SpaceEstimate.words(need) + " free, a rough estimate." + SpaceEstimate.unpackSentence(unpackBytes)), 14);
-        }
-    }
-
-    private BuiltWith.Result builtWith;   // the release that made this game's shaders, once read for this sheet
-    private boolean readingBuiltWith;
-
-    /**
-     * "Built with 0.1.7" (BuiltWith): a quiet line for this app version's shaders or ones the upgrade takes at the next start, the same line with a plain note
-     * for ones made again once while they play (BuiltWith.note), a warning chip that points to Rebuild for older ones, nothing when the version is not known. The library headers are read once per sheet on a thread (a slow SD card must not hold the
-     * sheet, as the space line's walk); the sheet renders again when they say something
-     */
-    private void renderBuiltWith() {
-        if (builtWith == null) {
-            if (readingBuiltWith || title.packDir == null) return;
-            readingBuiltWith = true;
-            File pack = title.packDir;
-            String titleId = title.titleId;
-            new Thread(() -> {
-                BuiltWith.Result r = BuiltWith.of(pack, titleId, dev.nxnative.android.BuildConfig.NX_DMSH_VK_CHAIN, dev.nxnative.android.BuildConfig.NX_DMSH_CHAIN);
-                a.runOnUiThread(() -> {
-                    builtWith = r;
-                    if (r.kind != BuiltWith.Kind.UNKNOWN && current == this && dialog != null && dialog.isShowing()) render();
-                });
-            }, "peanuts-built-with").start();
-            return;
-        }
-        String label = BuiltWith.label(builtWith), warning = BuiltWith.warning(builtWith), note = BuiltWith.note(builtWith);
-        if (warning != null) PUi.add(box, PUi.warnChip(a, label, label, warning), 12);
-        else if (label != null) PUi.add(box, PUi.small(a, note != null ? label + ". " + note : label), 12);
-    }
-
-    /** The state the pipeline gets, from the sheet as it is now */
+    /** The state the pipeline gets, from the area's choices as they are now */
     State state() { return stateOf(title, chosenUpdate, extraDlc, companion, installCompanion); }
 
-    /** The state of a title with these choices: the sheet's (state) or the stored ones (resumeState) */
+    /** The state of a title with these choices: the area's (state) or the stored ones (resumeState) */
     private static State stateOf(LibraryScanner.Title t, LibraryScanner.Source chosenUpdate, Iterable<File> extraDlc, CompanionPort.Item companion, boolean installCompanion) {
         State s = new State();
         s.titleId = t.titleId; s.name = t.name;
@@ -524,9 +1132,8 @@ public final class GameSheet {
     }
 
     /**
-     * The same {@link State} {@link #state()} would build, rebuilt from a title and its persisted sheet choices (PeanutsPrefs) with no sheet open — for the
-     * build card's "Resume" (found in review): it must actually resume the job, not just reopen the sheet. The job itself resumes on its own
-     * (Prepare.java's existing job.json path); this only has to reconstruct the same request the sheet would have sent
+     * The same {@link State} {@link #state()} would build, rebuilt from a title and its stored choices (PeanutsPrefs) with no page open: Build all, a stopped
+     * build's Resume and Try anyway, the control interface. The job itself resumes on its own (Prepare's job.json path); this only has to make the same request
      */
     static State resumeState(Activity a, LibraryScanner.Title t, CompanionPort.Item companion) {
         List<File> dlc = new ArrayList<>();
@@ -538,12 +1145,13 @@ public final class GameSheet {
     }
 
     private void pickBuildFolder() {
-        if (lib.building(title.titleId)) return;
+        Library lib = Library.now();
+        if (lib != null && lib.building(titleId)) return;
         List<String> dirs = PeanutsPrefs.buildDirs(a);
         CharSequence[] labels = new CharSequence[dirs.size() + 1];
-        labels[0] = dirs.isEmpty() ? "Default location" : PUi.joined("Default", dirs.get(0));
+        labels[0] = dirs.isEmpty() ? "Default location" : "Default: " + dirs.get(0);
         for (int i = 0; i < dirs.size(); i++) labels[i + 1] = dirs.get(i);
-        String chosen = PeanutsPrefs.chosenBuildDir(a, title.titleId);
+        String chosen = PeanutsPrefs.chosenBuildDir(a, titleId);
         new AlertDialog.Builder(a).setTitle("Build destination").setSingleChoiceItems(labels, dirs.indexOf(chosen) + 1, (d, w) -> {
             d.dismiss();
             chooseBuildFolder(w == 0 ? null : dirs.get(w - 1));
@@ -551,16 +1159,16 @@ public final class GameSheet {
     }
 
     void chooseBuildFolder(String path) {
-        PeanutsPrefs.chosenBuildDir(a, title.titleId, path);
-        render();
+        PeanutsPrefs.chosenBuildDir(a, titleId, path);
+        refresh();
     }
 
     /**
-     * Build, or Build anyway: for an UNSUPPORTED version (P1) this always asks first — Prepare.java never relaxes the check on its
-     * own any more, so without this confirm the build would just stop and ask again from the failed card instead of going on
+     * Build, or Build anyway: for an UNSUPPORTED version (P1) this always asks first (Prepare never relaxes the check on its own any more, so without this
+     * question the build would just stop and ask again from its stopped card)
      */
     private void startBuild() {
-        if (probing != null) return;   // the picked update is still being read: its version decides the request
+        if (title == null || probing != null) return;   // probing: the picked update is still being read, and its version decides the request
         if (chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED) {
             PUi.confirmDanger(a, "Build anyway?", "Version " + versionText(chosenUpdate != null ? chosenUpdate.version : title.base != null ? title.base.version : 0)
                             + " is untested. This app version supports " + supportedShortText() + ". The build goes on without that check, so the game may not start, "
@@ -570,20 +1178,23 @@ public final class GameSheet {
     }
 
     private void doStartBuild(boolean anyway) {
+        View anchor = box != null ? box : a.getWindow().getDecorView();
+        Library lib = Library.now();
         State s = state();
         s.buildAnyway = anyway;
-        if (s.base == null) { Haptics.play(box, Haptics.Word.REJECT); Toast.makeText(a, "No base game found", Toast.LENGTH_SHORT).show(); return; }
-        if (s.home == null) { Haptics.play(box, Haptics.Word.REJECT); Toast.makeText(a, "Set the game folder first in Settings › Library", Toast.LENGTH_LONG).show(); return; }
+        if (lib == null) return;
+        if (s.base == null) { Haptics.play(anchor, Haptics.Word.REJECT); Toast.makeText(a, "No base game found", Toast.LENGTH_SHORT).show(); return; }
+        if (s.home == null) { Haptics.play(anchor, Haptics.Word.REJECT); Toast.makeText(a, "Set the game folder first in Settings › Library", Toast.LENGTH_LONG).show(); return; }
         String why = lib.startBuild(s);
-        if (why != null) { Haptics.play(box, Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Build").setMessage(why).setPositiveButton("OK", null).show(); return; }
-        if (lib.building(title.titleId) || Library.queued(title.titleId) != null) Haptics.play(box, Haptics.Word.HEAVY);   // the build was accepted or queued (a refusal by the pipeline says so in its own dialog)
-        dialog.dismiss();
+        if (why != null) { Haptics.play(anchor, Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Build").setMessage(why).setPositiveButton("OK", null).show(); return; }
+        if (lib.building(titleId) || Library.queued(titleId) != null) { Haptics.play(anchor, Haptics.Word.HEAVY); toTop = true; refresh(); }   // accepted or queued: the area shows its progress or its place
     }
 
-    /** A picked file (LibrarySettings.result) for the Update and DLC rows */
+    /** A picked file (LibrarySettings.result) for the Update and DLC cards */
     void picked(int request, File f) {
+        if (title == null) return;
         if (request == REQ_UPDATE) {
-            PeanutsPrefs.chosenUpdate(a, title.titleId, f.getPath());
+            PeanutsPrefs.chosenUpdate(a, titleId, f.getPath());
             LibraryScanner.Source hit = null;
             for (LibraryScanner.Source u : title.updates) if (u.file.equals(f)) hit = u;
             if (hit == null) {
@@ -592,7 +1203,7 @@ public final class GameSheet {
                 new Thread(() -> {
                     LibraryScanner.Source h = null;
                     for (LibraryScanner.Source s : new LibraryScanner(a).probe(f)) if (s.kind == LibraryScanner.UPDATE) h = s;
-                    LibraryScanner.Source found = h != null ? h : new LibraryScanner.Source(f, LibraryScanner.UPDATE, title.titleId, title.titleId, 0, "", "");
+                    LibraryScanner.Source found = h != null ? h : new LibraryScanner.Source(f, LibraryScanner.UPDATE, titleId, titleId, 0, "", "");
                     a.runOnUiThread(() -> {
                         LibraryScanner.Source known = null;   // the same file picked twice while it was read: one entry
                         for (LibraryScanner.Source u : title.updates) if (u.file.equals(f)) known = u;
@@ -600,7 +1211,7 @@ public final class GameSheet {
                         if (!f.equals(probing)) return;   // another file was picked meanwhile
                         probing = null;
                         chosenUpdate = known != null ? known : found;
-                        if (current == this && dialog != null && dialog.isShowing()) render();
+                        refresh();   // the area again, when it still shows
                     });
                 }, "peanuts-probe").start();
             } else {
@@ -615,52 +1226,80 @@ public final class GameSheet {
             if (!extraDlc.contains(f)) extraDlc.add(f);
             saveDlc();
         }
-        render();
+        refresh();
+    }
+
+    /** The game's files on a page of a game without a build (Files): Import pack and the home screen shortcut */
+    void filesArea(LinearLayout body) {
+        LinearLayout list = PUi.add(body, PUi.listCard(a), 4);
+        if (title != null && PackImportUi.offered(title)) {
+            PUi.Setting imp = new PUi.Setting(a, "📲", "Import pack…", Haptics.on(Haptics.Word.TICK, v -> PackImportUi.offer(a, Library.now(), title, chosenUpdate)))
+                    .value("A .zip or a pack folder made elsewhere").chevron(a);
+            tile(imp, "pack-in");
+            list.addView(imp.view);
+        }
+        // Launcher support (owner request, LAUNCHERS.md): a pinned shortcut that starts this title through FrontendLaunch's title_id path; a game not yet
+        // built opens Home with it instead
+        if (dev.peanuts.launch.GameShortcuts.supported(a)) {
+            PUi.Setting pin = new PUi.Setting(a, "🏠", "Add to home screen", Haptics.on(Haptics.Word.CLICK, v -> addToHomeScreen())).value("A shortcut that opens this game").chevron(a);
+            tile(pin, "shortcut");
+            list.addView(pin.view);
+        }
+        if (list.getChildCount() == 0) list.addView(PUi.small(a, "Its files show here once it is built."));
+        Haptics.watch(body);
+    }
+
+    /** Help on a page of a game without a build: the build log */
+    void helpArea(LinearLayout body) {
+        LinearLayout list = PUi.add(body, PUi.listCard(a), 4);
+        PUi.Setting log = new PUi.Setting(a, "📨", "Share build log", Haptics.on(Haptics.Word.TICK, v -> BuildLogUi.shareLog(a, titleId, name, null, null)))
+                .value("The newest build of this game, for a bug report").chevron(a);
+        tile(log, "log");
+        list.addView(log.view);
+        PUi.Setting id = new PUi.Setting(a, "ℹ️", "Title ID", null).value(titleId);
+        tile(id, "info");
+        list.addView(id.view);
+        Haptics.watch(body);
     }
 
     /**
-     * Add to home screen (owner request, LAUNCHERS.md): pins a shortcut for this exact title ID, with the library's own cover art as its icon. The
-     * icon file is read off the UI thread (it can be a disk read the same as {@link #renderSpaceLine}'s walk, and on a game whose cover has not been
-     * fetched yet {@link LibraryScanner#icon} itself may call out to the importer); {@link dev.peanuts.launch.GameShortcuts#pin} only ever receives
-     * this title's own titleId and name, never a path, so the shortcut it builds can only ever point back at a title the library itself scanned
+     * Add to home screen (owner request, LAUNCHERS.md): pins a shortcut for this exact title ID, with the library's own cover art as its icon. The icon file is
+     * read off the UI thread; GameShortcuts.pin only ever receives this title's own titleId and name, never a path
      */
     private void addToHomeScreen() {
-        String titleId = title.titleId, name = title.name;
+        if (title == null) return;
+        LibraryScanner.Title t = title;
         new Thread(() -> {
-            File f = LibraryScanner.icon(a, title);
+            File f = LibraryScanner.icon(a, t);
             Bitmap cover = f == null ? null : BitmapFactory.decodeFile(f.getPath());
-            a.runOnUiThread(() -> dev.peanuts.launch.GameShortcuts.pin(a, titleId, name, cover));
+            a.runOnUiThread(() -> dev.peanuts.launch.GameShortcuts.pin(a, t.titleId, t.name, cover));
         }, "peanuts-shortcut").start();
     }
 
-    /** Keys or firmware landed (LibrarySettings.keysLanded, fontsLanded): Build comes on once both are there */
-    void keysChanged() { render(); }
+    /** Keys or firmware landed (LibrarySettings.keysLanded, fontsLanded): the area and the page's button follow */
+    void keysChanged() { refresh(); }
 
     private void saveDlc() {
         List<String> l = new ArrayList<>();
         for (File f : extraDlc) l.add(f.getPath());
-        PeanutsPrefs.chosenDlc(a, title.titleId, l);
+        PeanutsPrefs.chosenDlc(a, titleId, l);
     }
 
-    /** Closes the open sheet when it is this title's (an imported pack made the game ready: Build is no longer its next step) */
+    /** An imported pack made the game ready: the area of its page shows it built (PackImportUi) */
     static void closeIfOpen(String titleId) {
         GameSheet s = current;
-        if (s == null || s.dialog == null || !s.title.titleId.equalsIgnoreCase(titleId)) return;
-        try { s.dialog.dismiss(); } catch (RuntimeException e) { /* its activity is gone */ }
+        if (s == null || !s.titleId.equalsIgnoreCase(titleId)) return;
+        try { s.refresh(); } catch (RuntimeException e) { /* its activity is gone */ }
     }
 
-    /** The title of the open sheet, null when none is open (dev.peanuts.ctl's status file) */
-    static String openTitle() { GameSheet s = current; return s == null ? null : s.title.titleId; }
+    /** The title of the Build area that shows, null when none does (dev.peanuts.ctl's status file) */
+    static String openTitle() { GameSheet s = current; return s == null || s.box == null || !s.box.isAttachedToWindow() ? null : s.titleId; }
 
-    /** The update a build without a sheet uses (as {@link #resumeState} picks it): the one chosen earlier, else the newest found; null when the title has none */
-    static LibraryScanner.Source storedUpdate(Activity a, LibraryScanner.Title t) {
-        String picked = PeanutsPrefs.chosenUpdate(a, t.titleId);
-        for (LibraryScanner.Source u : t.updates) if (picked != null && u.file.getPath().equals(picked)) return u;
-        return t.updates.isEmpty() ? null : t.updates.get(0);
-    }
+    /** The update a build without the page uses (as {@link #resumeState} picks it): the one chosen earlier, else the newest found; null when the title has none */
+    static LibraryScanner.Source storedUpdate(Activity a, LibraryScanner.Title t) { return chosenOf(a, t); }
 
     /**
-     * Whether Build would ask "Build anyway?" for this title with no sheet open: the version of {@link #storedUpdate} (else the base's) is not one of the
+     * Whether Build would ask "Build anyway?" for this title with no page open: the version of {@link #storedUpdate} (else the base's) is not one of the
      * profile's builds. The same rule as {@link #chosenVersionState}, from the stored choices.
      */
     static boolean wouldAsk(Activity a, LibraryScanner.Title t) {

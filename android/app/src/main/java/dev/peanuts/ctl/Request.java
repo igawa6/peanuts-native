@@ -119,10 +119,10 @@ public final class Request {
         switch (cmd) {
             case "nav": {
                 need("to");
-                String to = word("to", Arrays.asList("home", "settings", "game"));
+                String to = word("to", Arrays.asList("home", "settings", "game", "builds"));
                 word("filter", FILTERS);
                 word("view", VIEWS);
-                word("tab", TABS);
+                word("tab", to.equals("builds") ? Arrays.asList("now", "history") : TABS);   // the Builds page's tabs, a game page's
                 if (to.equals("game")) titleId(true);
                 break;
             }

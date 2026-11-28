@@ -20,7 +20,9 @@ import java.util.List;
  * <li>removing, Cancel all, the same game asked twice, a game that runs asked again;</li>
  * <li>the batch's places ("2 of 5") and a new batch once the queue ran empty;</li>
  * <li>a damaged file: what reads is kept, nothing throws;</li>
- * <li>Build all of 50 games: one write of the file, the same queue as 50 adds one by one, and the same file after a restart.</li>
+ * <li>Build all of 50 games: one write of the file, the same queue as 50 adds one by one, and the same file after a restart;</li>
+ * <li>Builds › Up next (PEANUTS: the Builds page): Move up, Move down and Build next change the order and the places, never the running game, and keep
+ *     after a restart.</li>
  * </ul>
  */
 public final class BuildQueueJvmTest {
@@ -64,6 +66,7 @@ public final class BuildQueueJvmTest {
         batches(root);
         damaged(root);
         buildAll(root);
+        order2(root);   // PEANUTS: Builds › Up next
         System.out.println("ok");
     }
 
@@ -348,5 +351,35 @@ public final class BuildQueueJvmTest {
         same(3, all.saves - before, "one write for the removal");
         before = all.saves;
         check(all.addAll(Arrays.asList(req(A, "Mario Kart", root)), Arrays.asList(false), now).get(0) == null && all.saves == before, "nothing added: nothing written");
+    }
+
+    /** Builds › Up next: Move up, Move down and Build next among the waiting games; the running one and the ends stay; the places follow; kept in the file */
+    private static void order2(File root) throws IOException {   // PEANUTS: Builds › Up next
+        File f = fresh(root, "order2");
+        BuildQueue q = new BuildQueue(f);
+        BuildQueue.Item a = q.add(req(A, "Mario Kart", root), false, now++), b = q.add(req(B, "Animal Crossing", root), false, now++),
+                c = q.add(req(C, "Kirby", root), false, now++), d = q.add(req(D, "Zelda", root), false, now++);
+        q.start(a.id, now++);
+        check(!q.move(a.id, -1) && !q.move(a.id, 1), "the running game does not move");
+        check(!q.move(b.id, -1), "the first waiting game has nobody before it");
+        check(!q.move(d.id, 1), "the last has nobody after it");
+        check(q.move(d.id, -1), "Zelda moves up");
+        same(Arrays.asList(B, D, C), ids(q.waiting()), "Zelda before Kirby");
+        same("3 of 4", q.placeText(q.get(d.id)), "its place follows");
+        same("4 of 4", q.placeText(q.get(c.id)), "and Kirby's");
+        check(q.move(b.id, 1), "Animal Crossing moves down");
+        same(Arrays.asList(D, B, C), ids(q.waiting()), "down one");
+        check(q.first(c.id), "Build next");
+        same(Arrays.asList(C, D, B), ids(q.waiting()), "Kirby builds next");
+        same(c.id, q.next().id, "it is next");
+        same("2 of 4", q.placeText(q.get(c.id)), "right after the running game");
+        check(!q.first(c.id), "next already");
+        same(a.id, q.running().id, "the running game stays");
+        BuildQueue again = new BuildQueue(f);
+        same(Arrays.asList(A, C, D, B), ids(again.items()), "the order is in the file (the running one comes back first)");
+        check(!again.damaged(), "read back cleanly");
+        q.finish(a.id, true, "", "ok", now++);
+        check(q.move(b.id, -1), "a game moves while nothing runs");
+        same(Arrays.asList(C, B, D), ids(q.waiting()), "up past Zelda");
     }
 }

@@ -406,7 +406,7 @@ body:
     id: extra
     attributes:
       label: "Anything else"
-      description: "The readiness report, what you tried (Resume, Build again, a restart), whether another game builds, a screenshot of the card."
+      description: "The readiness report, what you tried (Resume, Retry, Rebuild, a restart), whether another game builds, a screenshot of the card."
   - type: checkboxes
     id: checks
     attributes:

@@ -66,7 +66,7 @@ public final class BuildRequest {
     }
 
     /** Whether base needs the importer (an NSP/XCI); a .nup or a dump folder passes through */
-    boolean needsImport() {
+    public boolean needsImport() {
         if (base == null || base.isDirectory()) return false;
         String l = base.getName().toLowerCase(java.util.Locale.ROOT);
         return l.endsWith(".nsp") || l.endsWith(".xci") || l.endsWith(".nsz") || l.endsWith(".xcz");

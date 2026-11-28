@@ -93,7 +93,7 @@ public final class Reimport {
             if (roots != null) for (File r : roots) where.add(r.getPath());
             p.missing = "Import again makes the .nup from your game files, and not all of them were found. Missing: " + String.join("; ", gone) + ". Looked in "
                     + (where.isEmpty() ? "no folder (none is set in Settings › Library)" : String.join(", ", where))
-                    + ", two folders deep, and at the files added in the game's sheet. Put the files back, or set their folders in Settings › Library, then tap "
+                    + ", two folders deep, and at the files added on the game page. Put the files back, or set their folders in Settings › Library, then tap "
                     + "Import again. Nothing was changed.";
         }
         return p;

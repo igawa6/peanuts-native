@@ -55,6 +55,19 @@ final class Upstream {
 
     static boolean hasProfile(String titleId) { return titleId != null && profiles().containsKey(titleId.toUpperCase(Locale.ROOT)); }
 
+    /** The profile's shader count (Profile.shaderTotal: what a build makes), 0 when this app has no profile for the game or it does not say */
+    static int shaderTotal(String titleId) {
+        try {
+            Method m = Class.forName(P + "Profile").getDeclaredMethod("of", String.class);
+            m.setAccessible(true);
+            Object p = m.invoke(null, titleId);
+            if (p == null) return 0;
+            java.lang.reflect.Field f = p.getClass().getDeclaredField("shaderTotal");
+            f.setAccessible(true);
+            return Math.max(0, f.getInt(p));
+        } catch (Throwable t) { return 0; }
+    }
+
     /** A dump folder's or .nup's title ID (Pack.titleIdOf), null when it is neither */
     static String titleIdOf(File game) {
         try {

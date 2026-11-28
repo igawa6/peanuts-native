@@ -160,7 +160,7 @@ public final class BottomScreen {
     }
 
     /** Off Home (Settings, a game's page): the logo */
-    static void page(Activity a) {
+    public static void page(Activity a) {
         if (a != owner) return;
         openSettings = null;
         card = null; building = null; explain = null;

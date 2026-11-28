@@ -46,8 +46,9 @@ class Wiring(unittest.TestCase):
         s = read(BUILD / 'BuildService.java')
         self.assertNotIn('IMPORT_END', s, 'no fixed share for the import')
         self.assertNotIn('PREPARE_END', s, 'no fixed share for Prepare')
-        # one percent a game's run, planned with the game's shader count (no times of earlier builds kept here)
-        self.assertIn('percent = new BuildPercent(null, Upstream.shaderTotal(r.titleId), r.companionPackage != null && !r.companionPackage.isEmpty());', s)
+        # one percent a game's run, planned with the game's shader count and this device's own times (the build history's, BuildTime.measured)
+        self.assertIn('percent = new BuildPercent(BuildTime.measured(h == null ? null : h.list()), Upstream.shaderTotal(r.titleId), '
+                      'r.companionPackage != null && !r.companionPackage.isEmpty());', s)
         self.assertNotIn('build-times', s)
         # the import by its size and the importer's share, Prepare's steps by Prepare, the run-time shaders and the companion as parts of their own
         self.assertIn('percent.importSize(nupBytes + unpackBytes + checkBytes);', s)

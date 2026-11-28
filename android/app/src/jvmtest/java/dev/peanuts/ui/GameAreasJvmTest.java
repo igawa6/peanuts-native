@@ -29,7 +29,7 @@ public final class GameAreasJvmTest {
             yes(!ar.line.contains("·") && !ar.line.contains("—") && !ar.line.contains("–"), ar.key + "'s line has no separator glyph or dash");
             eq(ar, GameAreas.area(ar.key));
         }
-        eq("[Graphics, Mods & Cheats, Saves, Game options, Controls, Companion, Files, Help, Advanced]", labels);
+        eq("[Graphics, Mods & Cheats, Saves, Game options, Controls, Companion, Build, Files, Help, Advanced]", labels);   // PEANUTS: the Build area
         eq(null, GameAreas.area("nope"));
 
         // L1 / R1: round, among the areas the page has
@@ -53,8 +53,8 @@ public final class GameAreasJvmTest {
         eq("options/Game options/sun", GameAreas.place("Time of day", "Game options", "🕒"));
         eq("saves/Saves/save-up", GameAreas.place("Back up saves", null, "💾"));
         eq("saves/Saves/users", GameAreas.place("Copy to another user", null, ""));
-        eq("files/Build/build", GameAreas.place("Build again", "Pack", "🔨"));
-        eq("files/Build/prism", GameAreas.place("Prepare again", "Pack", "🔁"));
+        eq("build/Prepare/prism", GameAreas.place("Prepare again", "Pack", "🔁"));   // PEANUTS: upstream's Prepare rows in the Build area
+        eq("build/Prepare/hourglass", GameAreas.place("Preparing", "Pack", "⏳"));
         eq("files/Pack/pack-out", GameAreas.place("Export pack…", "Pack", "📦"));
         eq("files/On this device/shortcut", GameAreas.place("Add to home screen", "More", "🏠"));
         eq("help/Help/clock", GameAreas.place("Played", "More", "⏱️"));
@@ -78,7 +78,8 @@ public final class GameAreasJvmTest {
 
         // the groups of an area in their order, More last
         eq("[Driver, Picture, Speed, More]", GameAreas.groups(GameAreas.GRAPHICS));
-        eq("[Build, Pack, On this device, More]", GameAreas.groups(GameAreas.FILES));
+        eq("[Pack, On this device, More]", GameAreas.groups(GameAreas.FILES));
+        eq("[Prepare, More]", GameAreas.groups(GameAreas.BUILD));   // PEANUTS: upstream's Prepare rows, in the Build area
         eq("[More]", GameAreas.groups(GameAreas.MODS));
 
         // icons that follow the value

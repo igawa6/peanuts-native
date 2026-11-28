@@ -302,6 +302,33 @@ public final class BuildQueue {
         return n;
     }
 
+    /**
+     * A waiting item one place earlier (delta -1) or later (+1) among the waiting ones (Builds › Up next: Move up, Move down); its place in the batch
+     * ("3 of 5") follows. False when it does not wait or has no waiting neighbour that way
+     */
+    public synchronized boolean move(int id, int delta) {
+        Item it = get(id);
+        if (it == null || !it.waiting() || delta == 0) return false;
+        int at = items.indexOf(it);
+        int to = -1;
+        for (int k = at + Integer.signum(delta); k >= 0 && k < items.size(); k += Integer.signum(delta)) if (items.get(k).waiting()) { to = k; break; }
+        if (to < 0) return false;
+        items.set(at, items.get(to));
+        items.set(to, it);
+        save();
+        return true;
+    }
+
+    /** A waiting item before every other waiting one: it builds after the game that builds now (Build next). False when it does not wait or is first already */
+    public synchronized boolean first(int id) {
+        Item it = get(id);
+        if (it == null || !it.waiting() || next() == it) return false;
+        items.remove(it);
+        items.add(items.indexOf(next()), it);
+        save();
+        return true;
+    }
+
     /** Every waiting item leaves (Cancel all); returns how many */
     public synchronized int removeWaiting() {
         int before = items.size();
