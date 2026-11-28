@@ -2843,6 +2843,7 @@ stripped, the Python files have the same AST).
 | `dm/gfx/vk_android/vka_perf.c` | 2 | the frame cap's period for the GPU floor and the ADPF target (ts-miller, #220; one function, `vka_cap_period_clamp`, since 2a65603b) | `PEANUTS` |
 | `dm/tools/tests/test_vk_floor_period.py` | new file | the frame cap in the GPU clock floor (ts-miller, #220) | `PEANUTS` on its first line |
 | `dm/host/hle_movie.c` | 1 | SDK 1.3.1's `movie::Buffer` getters without const (eb7883ad) | `PEANUTS` |
+| `dm/host/hle_movie.c` | 1 | SDK 4's `Decoder::C2` (base-object constructor) take-over, found on Mario Tennis Aces (upstream candidate) | `PEANUTS(upstream-candidate)` |
 | `dm/gfx/tools/vk_android_upgrade.py`, `dm/tools/tests/test_vk_android_upgrade.py` | new files | the in-place shader upgrade of a 0.1.7 game's library (3163d5cc) | `PEANUTS` |
 | `dm/tools/tests/test_split_redengine.py` | new file | REDengine 3's shader caches (The Witcher 3) | `PEANUTS` |
 | `dm/tools/tests/test_sead_rate.py` | 1 | each profile's patches.py run with its `__file__` (ec1eb2d9) | `PEANUTS` |
