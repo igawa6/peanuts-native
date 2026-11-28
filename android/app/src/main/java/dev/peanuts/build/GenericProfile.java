@@ -2,7 +2,9 @@ package dev.peanuts.build;
 
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -15,9 +17,11 @@ import java.util.List;
 
 import dev.nxnative.android.BuildConfig;
 
-/** Makes the generic host's per-title APK assets available as ordinary files to the game and pack processes. */
+/** Makes the generic host's per-title APK assets, and the game's pairs from tools.zip, available as ordinary files to the game and pack processes. */
 public final class GenericProfile {
     private GenericProfile() {}
+
+    private static final String TOOLS = "pack/tools.zip";
 
     public static List<String> envLines(Context c, String titleId) throws IOException {
         return envLines(c, titleId, null);
@@ -46,7 +50,7 @@ public final class GenericProfile {
         }
         File seed = asset(c, new File(dir, titleId + ".seed"), installed, false);
         // The game's programs (vertex and pixel shader pairs): their shader parts are compiled before the game starts (vka_pso.c pp_prepare).
-        File pairs = asset(c, new File(dir, titleId + ".pairs"), installed, false);
+        File pairs = pairs(c, new File(dir, titleId + ".pairs"), installed, titleId);
         File programs = asset(c, new File(dir, titleId + ".programs"), installed, false);
         return java.util.Arrays.asList("DM_PROFILE_PATH=" + profile.getPath(),
                 "DM_PROFILE_SEED=" + (seed != null && seed.length() > 0 ? seed.getPath() : ""),
@@ -68,6 +72,26 @@ public final class GenericProfile {
         try (InputStream in = stream) {
             return install(in, dest, installed);
         }
+    }
+
+    /**
+     * The game's pairs, made from its profile's tables in the APK's tools.zip (ProfilePairs) once per installed APK, as an asset is copied;
+     * null in an APK without the packer's tools (-PnxPackEngine=fake). Empty when the profile has no pairs.
+     */
+    private static File pairs(Context c, File dest, long installed, String titleId) throws IOException {
+        if (installed > 0 && dest.isFile() && dest.lastModified() == installed) return dest;
+        byte[] bytes;
+        try (AssetFileDescriptor fd = c.getAssets().openFd(TOOLS); FileInputStream in = fd.createInputStream()) {
+            bytes = ProfilePairs.fromZip(in.getChannel(), fd.getStartOffset(), fd.getLength(), titleId);
+        } catch (FileNotFoundException notStored) {
+            // build.gradle stores the zips (noCompress), so this is an APK without tools.zip, or one that compressed it
+            try (InputStream in = c.getAssets().open(TOOLS)) {
+                bytes = ProfilePairs.fromStream(in, titleId);
+            } catch (FileNotFoundException none) {
+                return null;
+            }
+        }
+        return install(new ByteArrayInputStream(bytes), dest, installed);
     }
 
     private static File install(InputStream in, File dest, long installed) throws IOException {
