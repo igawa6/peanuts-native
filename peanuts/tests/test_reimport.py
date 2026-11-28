@@ -268,12 +268,12 @@ class Wiring(unittest.TestCase):
     def test_a_reimported_pack_is_not_already_prepared(self):
         src = (BUILD / 'Prepare.java').read_text(encoding='utf-8')
         run = src[src.index('private File run0('):src.index('File runModded(')]
-        read, drop, already = run.index('reimported = PackNote.stale(Upstream.jobPack(existing));'), run.index('if (reimported) existing = null;'), run.index('p.on(100, "Already built");')
+        read, drop, already = run.index('reimported = PackNote.stale(Upstream.jobPack(existing));'), run.index('if (reimported) existing = null;'), run.index('"Already built");')
         self.assertLess(read, drop)
         self.assertLess(drop, already, 'the old job is left before it can answer Already prepared')
         self.assertIn('boolean stale = reimported || PackNote.stale(packDir);', run)
         self.assertIn('sh = shaders != null || stale', run, 'the shaders are made again, so the pack is never taken as it is')
-        self.assertLess(run.index('sh = shaders != null || stale'), run.index('p.on(100, "The game\'s build is up to date, nothing to do");'))
+        self.assertLess(run.index('sh = shaders != null || stale'), run.index('"The game\'s build is up to date, nothing to do");'))
         self.assertIn('if (reimported) { anyBuild = false;', run, 'the old job\'s Try anyway is not carried to the new file')
         self.assertIn('if (!consent && !had) {', run, 'a version the player already agreed to build is not asked about again')
         self.assertIn('note(Upstream.jobPack(j), o);', run, 'a finished build clears the mark and records what it lacks')

@@ -71,6 +71,16 @@ final class Upstream {
         return (File) call(k("DumpCheck"), null, "workOf", new Class<?>[] {File.class, String.class}, dump, titleId);
     }
 
+    /** Profile.of(titleId).shaderTotal: the shaders Prepare translates for this app's profile of the game (the build's percent plans with it), 0 when unknown */
+    static int shaderTotal(String titleId) {
+        try {
+            Object p = call(k("Profile"), null, "of", new Class<?>[] {String.class}, titleId);
+            return p == null ? 0 : ((Number) get(p, "shaderTotal")).intValue();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 0;
+        }
+    }
+
     // ---- Pack / titles ----
 
     /** Pack.titleIdOf(game): a .nup's or a dump folder's base title id */
