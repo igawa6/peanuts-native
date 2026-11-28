@@ -851,7 +851,7 @@ The catalog is read from the internet each time. Offline:
 
 ### What kinds of mods work?
 
-Local mods only: `romfs` file replacements, cheats, `exefs` code and IPS patches (in `exefs_patches`, or beside the code in `exefs`). The app downloads nothing and has no mod catalog.
+Local mods only: `romfs` file replacements, cheats, `exefs` code and IPS patches (in `exefs_patches`, or beside the code in `exefs`). The emulators' `.pchtxt` text patches in `exefs` work as they are, without turning them into IPS first: the app applies their `@enabled` patches to the build their `@nsobid-` line names. The app downloads nothing and has no mod catalog.
 
 ### How do I add or remove a mod?
 

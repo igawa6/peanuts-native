@@ -536,11 +536,11 @@ public final class ModsSection {
         if (v.plan.refusal != null) { v.stopTitle = "Cannot build with these mods"; v.stopText = v.plan.refusal; return v; }
         v.warning = ModdedBuild.exlaunchWarning(profileModules, v.plan);
         v.id = ModStore.variantId(titleId, codeMods);
-        // No module and no patch file in them (an exefs/ with a .pchtxt or a main.npdm alone): the build's extra arguments would be empty, and a job without
+        // No module and no patch file in them (an exefs/ with a main.npdm alone): the build's extra arguments would be empty, and a job without
         // them is a build of the game itself, into the variant's folder and remembered as the game's own job (PackService)
         if (v.id == null || v.plan.source.isEmpty() && v.plan.patchSets.isEmpty()) {
             v.stopTitle = "Nothing to build";
-            v.stopText = "The code mods that are on have no module (main, subsdk…) and no IPS patch in them. A .pchtxt patch is not one the app can build. Turn them off, or install them again.";
+            v.stopText = "The code mods that are on have no module (main, subsdk…) and no patch (.ips, .ips32 or .pchtxt) in them. Turn them off, or install them again.";
             return v;
         }
         v.pack = dev.nxnative.android.AppStorage.pack(a, v.id);

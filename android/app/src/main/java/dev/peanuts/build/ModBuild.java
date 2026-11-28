@@ -101,10 +101,10 @@ public final class ModBuild {
         return new Plan(modules, source, patchSets, null);
     }
 
-    /** A patch file's name: .ips or .ips32, in either letter case (dm/tools/patch_ips.py find_patches looks for the two) */
+    /** A patch file's name: .ips or .ips32, in either letter case, or an emulator .pchtxt (dm/tools/patch_ips.py find_patches looks for the three) */
     static boolean isIpsName(String name) {
         String n = name.toLowerCase(java.util.Locale.ROOT);
-        return n.endsWith(".ips") || n.endsWith(".ips32");
+        return n.endsWith(".ips") || n.endsWith(".ips32") || n.endsWith(".pchtxt");
     }
 
     /** The order Horizon's loader maps a process's modules in (dm/tools/xmod.py CONSOLE_ORDER): each right after the one before it */

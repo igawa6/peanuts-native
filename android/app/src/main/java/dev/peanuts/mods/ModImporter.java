@@ -244,16 +244,29 @@ public final class ModImporter {
         if (names == null) return;
         for (String n : names) {
             if (!isIps(n)) continue;
-            String stem = n.substring(0, n.lastIndexOf('.'));
+            String stem = n.toLowerCase(Locale.ROOT).endsWith(".pchtxt") ? pchtxtBuildId(new File(dir, n)) : n.substring(0, n.lastIndexOf('.'));
             if (stem.matches("[0-9A-Fa-f]{8,}")) out.add(stem.toUpperCase(Locale.ROOT));   // any other name is not a build ID: nothing to tell from it
         }
     }
 
-    /** A patch file's name: .ips or .ips32 (Atmosphère's own format for a module past 16 MiB, which most games' main is), in either letter case; as
-     *  dev.peanuts.build.ModBuild.isIpsName and dm/tools/patch_ips.py find_patches. With .ips alone a mod of .ips32 files lost its patches at the install */
+    /** A patch file's name: .ips or .ips32 (Atmosphère's own format for a module past 16 MiB, which most games' main is), in either letter case, or an
+     *  emulator .pchtxt; as dev.peanuts.build.ModBuild.isIpsName and dm/tools/patch_ips.py find_patches. With .ips alone a mod of .ips32 files lost its patches at the install */
     private static boolean isIps(String name) {
         String n = name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".ips") || n.endsWith(".ips32");
+        return n.endsWith(".ips") || n.endsWith(".ips32") || n.endsWith(".pchtxt");
+    }
+
+    /** The build ID a .pchtxt names on its "@nsobid-" line (its file name is often the game version, dm/tools/ips.py pchtxt_build_id), "" when it has none */
+    private static String pchtxtBuildId(File f) {
+        if (f.length() > (1 << 20)) return "";   // a text patch is a few KB
+        try {
+            for (String line : Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.ISO_8859_1)) {
+                line = line.replace("\u00EF\u00BB\u00BF", "").trim();   // a UTF-8 byte order mark, read as Latin-1 (Notepad writes one)
+                if (line.startsWith("@nsobid-")) return line.substring(8).trim();
+                if (line.startsWith("@stop")) break;
+            }
+        } catch (IOException e) { /* unreadable: nothing to tell from it */ }
+        return "";
     }
 
     /** A build ID's first 32 hex digits in upper case, padded with zeros when shorter */
