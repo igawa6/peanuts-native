@@ -13,6 +13,10 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(ROOT, 'peanuts', 'scripts', 'upstream-update.sh')
+# Every git and sh call here gets this environment: no GIT_* variable, so an inherited GIT_DIR or GIT_WORK_TREE (a hook, a tool) cannot point
+# it at the real repository, and the test identity per call instead of `git config`, which would land in that repository's config.
+GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+GIT_ENV.update(GIT_AUTHOR_NAME='Tester', GIT_AUTHOR_EMAIL='tester@example.org', GIT_COMMITTER_NAME='Tester', GIT_COMMITTER_EMAIL='tester@example.org')
 
 UPSTREAM = ['upstream line %d;' % i for i in range(1, 61)]
 # (after this many upstream lines, the lines added there). Five unchanged lines between edits keep each in its own
@@ -41,8 +45,6 @@ class UpstreamCheck(unittest.TestCase):
         self.repo = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
         self.git('init', '-q')
-        self.git('config', 'user.name', 'Tester')
-        self.git('config', 'user.email', 'tester@example.org')
         os.makedirs(os.path.join(self.repo, 'peanuts', 'scripts'))
         shutil.copy(SCRIPT, os.path.join(self.repo, 'peanuts', 'scripts', 'upstream-update.sh'))
         self.write('marked.c', UPSTREAM)
@@ -52,7 +54,7 @@ class UpstreamCheck(unittest.TestCase):
         self.git('update-ref', 'refs/remotes/upstream/android', 'HEAD')
 
     def git(self, *a):
-        return subprocess.run(['git', *a], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
+        return subprocess.run(['git', *a], cwd=self.repo, env=GIT_ENV, check=True, capture_output=True, text=True).stdout.strip()
 
     def write(self, name, lines):
         with open(os.path.join(self.repo, name), 'w', encoding='utf-8') as f:
@@ -66,7 +68,7 @@ class UpstreamCheck(unittest.TestCase):
 
     def check(self):
         return subprocess.run(['sh', 'peanuts/scripts/upstream-update.sh', '--check', 'upstream/android'],
-                              cwd=self.repo, capture_output=True, text=True)
+                              cwd=self.repo, env=GIT_ENV, capture_output=True, text=True)
 
     def test_two_spans_pass(self):
         self.commit({'marked.c': edited(SPANS)})
@@ -98,16 +100,14 @@ class DroppedContent(unittest.TestCase):
         self.git(self.up, 'init', '-q', '-b', 'android')
         self.files(self.up, {'dm/games/0100000000000000/game.tsv': 'name\tswitch 1\n', 'dm/games/0400000000000000/game.tsv': 'name\tswitch 2\n',
                              'dm/host/android/s2_hook.c': 'int hook;\n', 'dm/host/main.c': 'int main;\n'}, 'upstream 1')
-        subprocess.run(['git', 'clone', '-q', '-o', 'upstream', self.up, self.repo], check=True, capture_output=True)
+        subprocess.run(['git', 'clone', '-q', '-o', 'upstream', self.up, self.repo], env=GIT_ENV, check=True, capture_output=True)
         self.git(self.repo, 'checkout', '-q', '-b', 'overlay')
         os.makedirs(os.path.join(self.repo, 'peanuts', 'scripts'))
         shutil.copy(SCRIPT, os.path.join(self.repo, 'peanuts', 'scripts', 'upstream-update.sh'))
         self.files(self.repo, {'peanuts/upstream-dropped.txt': DROPPED}, 'overlay: sync rules')
 
     def git(self, cwd, *a):
-        for k, v in (('user.name', 'Tester'), ('user.email', 'tester@example.org')):
-            subprocess.run(['git', 'config', k, v], cwd=cwd, check=False, capture_output=True)
-        return subprocess.run(['git', *a], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+        return subprocess.run(['git', *a], cwd=cwd, env=GIT_ENV, check=True, capture_output=True, text=True).stdout.strip()
 
     def files(self, cwd, files, msg):
         for name, text in files.items():
@@ -123,7 +123,7 @@ class DroppedContent(unittest.TestCase):
         self.git(self.repo, 'commit', '-q', '-m', 'overlay: drop Switch 2')
 
     def run_script(self, *a):
-        return subprocess.run(['sh', 'peanuts/scripts/upstream-update.sh', *a], cwd=self.repo, capture_output=True, text=True)
+        return subprocess.run(['sh', 'peanuts/scripts/upstream-update.sh', *a], cwd=self.repo, env=GIT_ENV, capture_output=True, text=True)
 
     def test_check_fails_while_dropped_content_is_tracked(self):
         r = self.run_script('--check', 'upstream/android')

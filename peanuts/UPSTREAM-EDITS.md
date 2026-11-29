@@ -4180,6 +4180,19 @@ only when the texture word has no texture field, the case dev drops; any other p
 
 Upstream candidate: yes (host only; a pair dev reads already is read the same).
 
+### Git tests leave the real repository alone under an inherited GIT_DIR (2026-11-29)
+
+A test that makes its own repository ran `git config user.name` in it. Under a GIT_DIR or GIT_WORK_TREE inherited from a hook or a tool, that wrote the
+test identity into the real repository's config. Every git call of the test now drops the GIT_* variables and takes the identity per call.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/tools/tests/test_pr_risk.py` | 3 | `import os` and `GIT_ENV`; `test_git_range_and_exit_codes` uses it, no `git config` | `# PEANUTS` |
+
+Peanuts' own files, no marker: `peanuts/tests/test_check_publish.py`, `peanuts/tests/test_upstream_check.py`, `peanuts/tests/test_git_env.py` (new).
+
+Upstream candidate: yes (the test is upstream's).
+
 ### A type-2 handle's texture from its c2 word alone (2026-11-29, #772, Eduard-Golub)
 
 For handle type 2 (SeparateSamplerId) the texture half of a binding is taken from the first word (in c2) alone; the second word, the sampler ID's word in the game's own
