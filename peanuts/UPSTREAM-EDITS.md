@@ -3762,3 +3762,12 @@ Two profiles of the game that the OpenGL UI and no-colour draw sections above we
 | `dm/games/01005A20190A6000/shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv`, `shader_files.tsv`, and the same four in `dm/games/0100D2D0190A4000/` | new | the generated tables (the US ones copies of the EU ones) | allow-listed in `peanuts/upstream-unmarked.txt` |
 | `dm/games/README.md` | 2 | the two table rows | `<!-- PEANUTS: ... -->` in the row's last cell |
 | `docs/reference/rendering.md` | 3 | the Found on lines of the BGR5A1, no-colour draw and OpenGL UI entries link the EU profile | `<!-- PEANUTS -->` at the line's end |
+
+## nn::pdm play statistics without a user (2026-11-28)
+
+PICROSS S4 to S9 (SDK 13.3.2, Unity 2019.4) ask at boot how much the earlier PICROSS S games were played, with the `QueryApplicationPlayStatistics` overload that takes no user. The host answered only the overload with a user, so the SDK's own code ran on a null pdm session and crashed (`QueryApplicationPlayStatistics+0xb4`, `sdk+0x387124` on S4 1.4.2). The new hook answers as the existing one does: every game asked about was never played. It returns the number of entries written, as that overload does.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/host/hle_offline.c` | 1 | `nn::pdm::QueryApplicationPlayStatistics(ApplicationPlayStatistics*, const ApplicationId*, int)`: zeroed entries for each id, returns their count | `PEANUTS` in its comment |
+| `docs/reference/services.md` | 1 | an Also line under Account, friends, play data and Nintendo Account calls: the overload, the PICROSS crash and the hook | `<!-- PEANUTS -->` at the line's end |

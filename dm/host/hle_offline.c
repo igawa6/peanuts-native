@@ -181,6 +181,13 @@ HLE_FORCE("_ZN2nn3pdm30QueryApplicationPlayStatisticsEPNS0_25ApplicationPlayStat
     (void)uid; for (int i = 0; out && ids && i < n; i++) { out[3 * i] = ids[i]; out[3 * i + 1] = 0; out[3 * i + 2] = 0; }
     return RES_OK;
 }
+// PEANUTS: the overload without a user, which returns how many entries it wrote. PICROSS S4 to S9 (SDK 13.3.2, Unity 2019.4) ask it at boot for the earlier PICROSS S
+// titles (a bonus for their saves) and crashed on the SDK's null pdm session (QueryApplicationPlayStatistics+0xb4, sdk+0x387124 on S4 1.4.2). Every one was never played, as above
+HLE_FORCE("_ZN2nn3pdm30QueryApplicationPlayStatisticsEPNS0_25ApplicationPlayStatisticsEPKNS_13ApplicationIdEi", "play statistics of other games, no user: never played",
+          int, h_pdm_QueryStatsAny, uint64_t *out, const uint64_t *ids, int n) {
+    int i = 0; for (; out && ids && i < n; i++) { out[3 * i] = ids[i]; out[3 * i + 1] = 0; out[3 * i + 2] = 0; }
+    return i;
+}
 
 // ---------- web: web page applet (online lobby). Unavailable ----------
 HLE_FORCE("_ZN2nn3web13ShowLobbyPageEPNS0_20LobbyPageReturnValueERKNS0_16ShowLobbyPageArgE", "online lobby web applet (cut)", Result, h_web_Lobby, void *rv, const void *arg) { (void)rv; (void)arg; LOG("web::ShowLobbyPage (cut)"); return RES_FAIL; }
