@@ -67,12 +67,17 @@ public final class KitsAhead extends JobService {
         if (Kits.remote() && !pruned) {
             pruned = true;
             Context app = c.getApplicationContext();
-            new Thread(() -> { int n = Kits.prune(app); if (n > 0) Log.i(TAG, "build kits: " + n + " of an earlier app version removed"); }, "kits-prune").start();
+            new Thread(() -> {
+                try { int n = Kits.prune(app); if (n > 0) Log.i(TAG, "build kits: " + n + " of an earlier app version removed"); }
+                catch (RuntimeException e) { Log.w(TAG, "build kits: prune: " + e); }
+            }, "kits-prune").start();
         }
         if (Kits.remote() && !fixesChecked && !packs.isEmpty()) {
             fixesChecked = true;
             Context app = c.getApplicationContext();
-            new Thread(() -> fixes(app, packs), "kits-fixes").start();
+            new Thread(() -> {
+                try { fixes(app, packs); } catch (RuntimeException e) { Log.w(TAG, "build kits: fixes not checked: " + e); }   // background work never ends the app
+            }, "kits-fixes").start();
         }
         library(c, titleIds);
     }
@@ -81,7 +86,9 @@ public final class KitsAhead extends JobService {
         Kits.Log log = s -> Log.i(TAG, s);
         Kits.refresh(c, log);
         android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
-        boolean mayDownload = PeanutsPrefs.kitsMobile(c) || cm == null || !cm.isActiveNetworkMetered();
+        boolean mayDownload;
+        try { mayDownload = PeanutsPrefs.kitsMobile(c) || cm == null || !cm.isActiveNetworkMetered(); }
+        catch (SecurityException e) { mayDownload = false; }   // no ACCESS_NETWORK_STATE (an APK without it): the daily check on Wi-Fi does it
         for (Map.Entry<String, File> e : packs.entrySet()) {
             String fix = Kits.fix(c, e.getKey(), e.getValue());
             if (fix == null) continue;
@@ -125,7 +132,8 @@ public final class KitsAhead extends JobService {
 
     @Override public boolean onStartJob(JobParameters p) {
         worker = new Thread(() -> {
-            Kits.ahead(this, wanted(this), s -> Log.i(TAG, s));
+            try { Kits.ahead(this, wanted(this), s -> Log.i(TAG, s)); }
+            catch (RuntimeException e) { Log.w(TAG, "build kits ahead: " + e); }
             jobFinished(p, false);
         }, "kits-ahead");
         worker.start();

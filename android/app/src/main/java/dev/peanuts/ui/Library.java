@@ -337,6 +337,7 @@ public final class Library {
         if (current == null || current.a != a) current = new Library(a);
         Library l = current;
         l.box = box; l.games = new ArrayList<>(games); l.ondeviceCard = ondeviceCard; gen++;
+        if (l.everScannedHere) l.kits();   // the app's own list changed (a game added or built): its games' kits too
         Consumer<Object> m = (Consumer<Object>) manage;
         l.shows = (Predicate<Object>) shows; l.card = (Function<Object, View>) card; l.refresh = refresh;
         l.manage = g -> { BottomScreen.page(a); m.accept(g); };   // bottom screen: logo
@@ -419,11 +420,6 @@ public final class Library {
         render();
         new Thread(() -> { try {
             List<LibraryScanner.Title> t = new LibraryScanner(a).scan();
-            // build kits: the built games' packs, and which have a newer kit for what a build reads (the cover asks; KitsAhead fetches the manifest once a start)
-            Map<String, File> packs = new HashMap<>();
-            for (LibraryScanner.Title x : t) if (x.status == LibraryScanner.Status.READY && x.packDir != null) packs.put(x.titleId, x.packDir);
-            Map<String, String> fixes = new HashMap<>();
-            for (Map.Entry<String, File> e : packs.entrySet()) if (dev.peanuts.build.Kits.FIX_BUILD.equals(dev.peanuts.build.Kits.fix(a, e.getKey(), e.getValue()))) fixes.put(e.getKey(), dev.peanuts.build.Kits.FIX_BUILD);
             // a scanned game that is ready and not in upstream's list goes into it: its card is then Banana's own
             List<Upstream.Entry> list = Upstream.games(a);
             staleGames(list, a);
@@ -436,13 +432,11 @@ public final class Library {
             // follows in its own post, and only its badges wait for it
             UI.post(() -> {
                 lastTitles = t; everScanned = true;
-                List<String> ids = new ArrayList<>();
-                for (LibraryScanner.Title x : t) ids.add(x.titleId);
-                dev.peanuts.build.KitsAhead.library(a, ids, packs);   // build kits ready ahead: a new game's kit comes now, the others on the daily check; fixes
-                kitFixes.clear(); kitFixes.putAll(fixes);
                 dev.peanuts.ctl.Ctl.libraryChanged();
                 if (current != this) return;
                 titles = t; gen++; scanning = false; companions.clear();
+                everScannedHere = true;
+                kits();
                 if (box != null && box.isAttachedToWindow()) refresh.run(); else render();   // upstream's list again too (Prepare and the add above put games into it)
                 PackImportUi.scanned(a);   // a pack picked while Android made the process anew (GitHub issue #44) goes on now that the game is known
             });
@@ -1578,6 +1572,7 @@ public final class Library {
             lp.setMargins(p8, p8, p8, p8);
             cover.addView(ok, lp);
             if (found != null) cover.addView(mark(askFound ? "Update" : "Update later", PUi.col(a, R.color.bn_banana), R.color.bn_on_banana, false, Gravity.TOP | Gravity.START));
+            else if (kitFix) cover.addView(mark("Fix ready", PUi.col(a, R.color.bn_banana), R.color.bn_on_banana, false, Gravity.TOP | Gravity.START));   // a newer build kit (askKitFix)
         } else if (st == BUILD) {
             String pill = fileGone ? "File gone" : wrongVersion ? "Wrong version" : "Build";
             int fill = fileGone || wrongVersion ? R.color.bn_danger_tint : R.color.bn_banana;
@@ -1657,6 +1652,37 @@ public final class Library {
     }
 
     /** Ask, then build: Build takes the finds in (Import again, whose build keeps what did not change), Play plays as it is, Not now asks no more for these */
+    /**
+     * Build kits for the games on Home (dev.peanuts.build.KitsAhead): every game's ID for the kits ready ahead, and the built ones' packs, whose newer kits
+     * (Kits.fix) are looked for off the UI thread; a fix of what a build reads shows on its cover
+     */
+    private boolean everScannedHere;   // kits() waits for this Library's first scan: before it, Home's rows lack the folders' games
+
+    private void kits() {
+        if (!dev.peanuts.build.Kits.remote()) return;
+        List<String> ids = new ArrayList<>();
+        Map<String, File> packs = new HashMap<>();
+        for (Row r : rows()) {
+            String id = r.id() == null ? "" : r.id().toUpperCase(java.util.Locale.ROOT);
+            if (id.isEmpty()) continue;
+            if (!ids.contains(id)) ids.add(id);
+            File pack = r.entry != null && r.entry.packDir != null && !r.entry.packDir.isEmpty() ? new File(r.entry.packDir)   // (Kits.fix: none without the pack's kit record)
+                    : r.title != null && r.title.status == LibraryScanner.Status.READY ? r.title.packDir : null;
+            if (pack != null) packs.put(id, pack);
+        }
+        dev.peanuts.build.KitsAhead.library(a, ids, packs);   // a new game's kit comes now, the others with the daily check; the manifest once a start
+        new Thread(() -> {
+            Map<String, String> fixes = new HashMap<>();
+            for (Map.Entry<String, File> e : packs.entrySet())
+                if (dev.peanuts.build.Kits.FIX_BUILD.equals(dev.peanuts.build.Kits.fix(a, e.getKey(), e.getValue()))) fixes.put(e.getKey(), dev.peanuts.build.Kits.FIX_BUILD);
+            UI.post(() -> {
+                if (fixes.equals(kitFixes)) return;
+                kitFixes.clear(); kitFixes.putAll(fixes);
+                if (current == this) render();
+            });
+        }, "kits-fixes-home").start();
+    }
+
     /** The cover's question about a newer build kit (Kits.fix): rebuild now (the build keeps what did not change), or play the game as it is built */
     private void askKitFix(Row r) {
         AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle("A fix for " + r.name() + " is ready")

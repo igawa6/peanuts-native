@@ -753,8 +753,8 @@ if (nxGenericHost) {
                 // two digests over the files' SHA-256: what a build reads (dm/games/) and what play reads (profiles/). A fix that changes only the second needs no rebuild
                 def digest = { String part -> sha(files.findAll { k, v -> k.startsWith(part) }.collect { k, v -> "$k\t${sha(v)}\n" }.join('').getBytes('UTF-8')) }
                 def build = digest('dm/games/'), play = digest('profiles/')
-                def head = ['format\t1', "title_id\t$g", "app\t$nxVersion", "commit\t${commit ?: 'unknown'}", "profile_schema\t${profile ? Arrays.copyOf(profile, 8).encodeHex() : ''}",
-                        "build\t$build", "play\t$play"]
+                // no app version or commit in it: a kit that did not change between two releases keeps its bytes, its name, and every phone's copy
+                def head = ['format\t1', "title_id\t$g", "profile_schema\t${profile ? Arrays.copyOf(profile, 8).encodeHex() : ''}", "build\t$build", "play\t$play"]
                 def kitTsv = (head + files.collect { k, v -> "file\t$k\t${sha(v)}" }).join('\n') + '\n'
                 def bytes = new ByteArrayOutputStream()
                 new java.util.zip.ZipOutputStream(bytes).withCloseable { z ->

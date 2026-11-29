@@ -20,7 +20,8 @@ A remote APK is about 59 MB smaller for 95 games, and a game added later costs a
 `./gradlew nxKits` (in `android/app`, with the release's `-PnxGames` and `-PnxVersion`) writes into `build/nxkits`:
 
 - `kit-<title ID>-<first 12 hex digits of its SHA-256>.zip`: the game's files at the paths a bundled APK has them, and `kit.tsv`
-  (format, title ID, app version, commit, the profile's schema, each file's SHA-256). Fixed entry times: the same tree makes the same bytes.
+  (format, title ID, the profile's schema, the build and play digests, each file's SHA-256). Fixed entry times and no app version or commit
+  in it: the same files make the same bytes, so a kit that did not change between two releases keeps its name and is not downloaded again.
 - `kits-<version>.tsv`, the manifest: a first line `# build kits`, `format 1`, `app <version>`, `commit <commit>`, then one row a game:
   title ID, rev, file, size, SHA-256. A remote APK carries it as `assets/kits/manifest.tsv`.
 

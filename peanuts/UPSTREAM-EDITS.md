@@ -4178,7 +4178,7 @@ releases when the game is built, checked by SHA-256 (`peanuts/docs/BUILD-KITS.md
 |---|---|---|---|
 | `android/app/build.gradle` | 4 | `nxKits` and its checks; `NX_KITS`; a remote `tools.zip` takes each game's `game.tsv` only; the `nxKits` task and the manifest a remote APK carries | `// PEANUTS:`, `// PEANUTS begin`/`end` |
 | `android/app/src/ondevice/java/dev/nxnative/android/PackService.java` | 1 | before the job's steps: `Kits.place` (remote only) | `// PEANUTS:` |
-| `android/app/src/main/AndroidManifest.xml` | 1 | the `KitsAhead` job service | `<!-- PEANUTS -->` |
+| `android/app/src/main/AndroidManifest.xml` | 2 | the `KitsAhead` job service; `ACCESS_NETWORK_STATE` (the job waits for Wi-Fi, a metered network asks first) | `<!-- PEANUTS -->` |
 
 Peanuts' own: `dev/peanuts/build/Kits.java`, `KitsAhead.java`, `dev/peanuts/ui/KitsUi.java`, `KitImportUi.java` (new); `BuildService` (the kit first,
 Build all's kits in one go, the kit's play files kept in the pack), `Prepare` and `RuntimeShaders` (`Kits.tables`; a newer kit makes a pack not current),
