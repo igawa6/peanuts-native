@@ -69,7 +69,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('public static void sounds(Context c, boolean on) { Sounds.on(c, on); }', self.menu)
 
     def test_rules(self):
-        self.assertIn('return prefs(c).getBoolean(KEY, true);', self.sounds, 'on by default')
+        self.assertIn('return prefs(c).getBoolean(KEY, false);', self.sounds, 'off until the player turns it on')
+        self.assertIn('private static boolean ready, on, systemOff, silent, reader;', self.sounds, 'nothing plays before the setting is read')
         self.assertIn('FILE = "peanuts_panel", KEY = "menu_sounds"', self.sounds, 'the in-game menu\'s own setting')
         self.assertIn('Context.MODE_MULTI_PROCESS', self.sounds, 'read again: the game\'s process writes it too')
         play = method(self.sounds, 'static void play(Context c, UiTones t) {')

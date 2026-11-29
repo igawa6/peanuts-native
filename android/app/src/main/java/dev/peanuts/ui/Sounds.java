@@ -17,7 +17,7 @@ import java.util.EnumMap;
  * {@link MenuFeel}. The tones are {@link UiTones}, made here once (no files) into a static AudioTrack each, as a sonification, so they follow the system's
  * volume for those.
  * <p>
- * One setting for all of them, Sounds (Settings › App › Feel, and the in-game menu's own Menu sounds row: the same switch), on by default. Nothing plays
+ * One setting for all of them, Sounds (Settings › App › Feel, and the in-game menu's own Menu sounds row: the same switch), off until the player turns it on. Nothing plays
  * when Android's Touch sounds are off or the phone is set to silent or vibrate, and no step or edge while a screen reader speaks. The setting lives in the
  * in-game panel's prefs file, which the game's process writes too: it is read again at every {@link #refresh} (Home and every resume, every menu opening).
  * Main thread only.
@@ -26,7 +26,7 @@ public final class Sounds {
     private Sounds() {}
 
     private static final String FILE = "peanuts_panel", KEY = "menu_sounds";
-    private static boolean ready, on = true, systemOff, silent, reader;
+    private static boolean ready, on, systemOff, silent, reader;
     private static final EnumMap<UiTones, AudioTrack> tracks = new EnumMap<>(UiTones.class);
 
     @SuppressWarnings("deprecation")
@@ -34,8 +34,8 @@ public final class Sounds {
         return c.getSharedPreferences(FILE, Context.MODE_MULTI_PROCESS);   // read again from the file: the game's process writes it too (the in-game menu's row)
     }
 
-    /** The setting: Sounds, on by default */
-    public static boolean on(Context c) { return prefs(c).getBoolean(KEY, true); }
+    /** The setting: Sounds, off until the player turns it on (the in-game menu's Menu sounds row was off by default too: a player who turned it on keeps it) */
+    public static boolean on(Context c) { return prefs(c).getBoolean(KEY, false); }
 
     public static void on(Context c, boolean value) {
         prefs(c).edit().putBoolean(KEY, value).apply();

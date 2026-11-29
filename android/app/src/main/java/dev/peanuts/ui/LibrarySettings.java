@@ -201,7 +201,7 @@ public final class LibrarySettings {
         if (motionRow != null) motionRow.value(PeanutsPrefs.motionReduced(a) ? "Reduced: fades and progress only. Tap to follow the system's animation setting again."
                 : "System: follows Android's animation setting. Tap for reduced motion (fades and progress only).");
         if (soundsRow != null) soundsRow.value(Sounds.on(a) ? "On: soft sounds for each step, choice and Play. Silent when Android's touch sounds are off or the phone is on silent."
-                : "Off. Tap for the app's sounds again.");
+                : "Off. Tap for soft sounds on each step, choice and Play, here and in the in-game menus.");
         if (smoothRow != null) {
             boolean on = dev.peanuts.smooth.Smooth.on(a);
             smoothRow.value(dev.peanuts.smooth.SmoothItems.rowLine(on, dev.peanuts.smooth.Smooth.picked(a)));
