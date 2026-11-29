@@ -71,6 +71,11 @@ PLAT_FN int plat_mem_write(uint64_t addr, const void *src, size_t len);
 PLAT_FN int plat_mem_region(uint64_t addr, uint64_t *start, uint64_t *size, int *prot);
 // A second mapping of [addr, addr + len) sharing its pages, read-write (cheat writes to code, the probe write watch); NULL when not possible
 PLAT_FN void *plat_mem_alias(void *addr, size_t len);
+// The same at a fixed address: [at, at + len) becomes a read-write view of [addr, addr + len), replacing what was mapped there (svcMapProcessMemory); 0 = mapped
+PLAT_FN int plat_mem_alias_at(void *at, void *addr, size_t len);
+// size bytes of inaccessible memory a second view can later be made of (Android: a memfd mapped PROT_NONE, the module arena of a run with a hook module,
+// android/PORTING.md step 8; Apple: anonymous memory, which mach_vm_remap aliases as it is); mprotect opens its pages. NULL when it cannot be had
+PLAT_FN void *plat_mem_reserve_shared(size_t size);
 PLAT_FN void plat_icache_invalidate(void *p, size_t len);
 PLAT_FN size_t plat_page_size(void);
 // The guest address block: size bytes of inaccessible address space, no memory (Apple: anywhere; Android: at 0x4000000000 when free, always below 1 << 39); NULL when it cannot be had

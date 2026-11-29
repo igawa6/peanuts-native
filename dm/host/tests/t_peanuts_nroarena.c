@@ -5,6 +5,8 @@
 //   3. an address in an NRO is a module's address (module_of: what the thread pause and the crash report ask);
 //   4. the pages after the last module are still handed out (dm_module_arena_tail: a companion's helper);
 //   5. DM_MODULE_ARENA=0: the same pack loads with every module mapped apart.
+//   6. a pack with an exlaunch-style hook module from a mod (pack.tsv mod_build, the marker in its bytes): the arena is shared memory, the stand-in rtld stands
+//      right before main; the plain pack has neither.
 // make GAME=<id> peanuts-nro (part of peanuts-host). No game files.
 #include "../loader.c"
 #include <assert.h>
@@ -28,6 +30,8 @@ void plat_icache_invalidate(void *p, size_t len) { (void)p; (void)len; }
 void plat_sha256_init(plat_sha256_t *c) { (void)c; }
 void plat_sha256_update(plat_sha256_t *c, const void *p, size_t n) { (void)c; (void)p; (void)n; }
 void plat_sha256_final(uint8_t out[32], plat_sha256_t *c) { (void)c; memset(out, 0, 32); }
+static int shared_asked;   // plat_mem_reserve_shared (a memfd on Android): here anonymous memory, counted
+void *plat_mem_reserve_shared(size_t size) { shared_asked++; void *p = mmap(NULL, size, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0); return p == MAP_FAILED ? NULL : p; }
 
 static int checks, failed;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failed++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } else { printf("ok   "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -78,6 +82,16 @@ int main(int argc, char **argv) {
     fprintf(f, "refused\t%064x\t%u\n", 9, 128u);
     fclose(f);
 
+    if (argc > 2 && !strcmp(argv[2], "hook")) {   // the child: the pack with a hook module
+        snprintf(p, sizeof p, "%s/pack.tsv", dir); assert((f = fopen(p, "w")));
+        fputs("modules\tmain sdk\nbuild\tmain=00\nmod_build\tsdk=00\n", f); fclose(f);
+        snprintf(p, sizeof p, "%s/sdk.patched.bin", dir); assert((f = fopen(p, "r+b")) && !fseek(f, 0x500, SEEK_SET) && fwrite("EXLaunch", 8, 1, f) == 1); fclose(f);
+        if (load(dir)) return 1;
+        CHECK(g_hook_pack && shared_asked == 1, "a module a mod supplied with exlaunch's marker makes a hook run, with a shared arena");
+        CHECK(g_rtld && g_rtld + 3 * RTLD_PAGE == g_arena && g_mod[0].base == g_arena, "the stand-in rtld's three pages stand right before main");
+        CHECK(!memcmp(g_rtld + 8, "MOD0", 4) && !memcmp(g_rtld + RTLD_PAGE + 8, "rtld", 4), "it has a MOD0 header and the module path rtld");
+        return failed != 0;
+    }
     if (argc > 2) {   // the child: the same pack without the arena
         setenv("DM_MODULE_ARENA", "0", 1);
         if (load(dir)) return 1;
@@ -86,6 +100,7 @@ int main(int argc, char **argv) {
     }
     if (load(dir)) return 1;
     CHECK(g_arena && in_arena(&g_mod[0]) && in_arena(&g_mod[1]), "main and sdk are in the arena");
+    CHECK(!g_hook_pack && !g_rtld && !shared_asked, "a pack without a hook module: no shared arena, no stand-in rtld");
     CHECK(g_mod[1].base == g_mod[0].base + g_mod[0].size, "sdk follows main with nothing between (%p, %p + %#zx)", (void *)g_mod[1].base, (void *)g_mod[0].base, g_mod[0].size);
     CHECK(g_arena_cur == g_arena_end, "the arena holds the two modules and nothing else");
     CHECK(nro_refused((const uint8_t[32]){[31] = 9}), "the refused row is kept");
@@ -95,6 +110,9 @@ int main(int argc, char **argv) {
     if (!c) { execl(argv[0], argv[0], argc > 1 ? argv[1] : "/tmp", "no-arena", (char *)NULL); _exit(127); }
     int st = 0; waitpid(c, &st, 0);
     CHECK(WIFEXITED(st) && !WEXITSTATUS(st), "the run without the arena passed (status %#x)", st);
+    if (!(c = fork())) { execl(argv[0], argv[0], argc > 1 ? argv[1] : "/tmp", "hook", (char *)NULL); _exit(127); }
+    waitpid(c, &st, 0);
+    CHECK(WIFEXITED(st) && !WEXITSTATUS(st), "the run with a hook module passed (status %#x)", st);
     snprintf(p, sizeof p, "rm -rf '%s' '%s'/../t_peanuts_nroarena.??????", dir, dir); if (system(p)) {}
     printf(failed ? "%d of %d checks FAILED\n" : "all %2$d checks passed\n", failed, checks);
     return failed != 0;

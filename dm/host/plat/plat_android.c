@@ -87,8 +87,29 @@ int plat_mem_region(uint64_t addr, uint64_t *start, uint64_t *size, int *prot) {
     }
     fclose(f); return r;
 }
-// A second view of the same pages needs them to be shared memory: the loader maps modules as private anonymous memory. memfd-backed modules make this a second mmap of the memfd
-void *plat_mem_alias(void *addr, size_t len) { (void)addr; (void)len; RED_ONCE("a writable alias of guest pages is not yet on Android (needs memfd-backed modules, android/PORTING.md)"); return NULL; }
+// A second view of the same pages needs them to be shared memory. The loader maps modules as private anonymous memory, except in a run with a hook module: there the module
+// arena is a memfd (plat_mem_reserve_shared), and a view is a second mmap of it. Page-aligned ranges inside the memfd only; anything else has no view
+static int g_shared_fd = -1; static uint8_t *g_shared; static size_t g_shared_len;
+void *plat_mem_reserve_shared(size_t size) {
+    int fd = memfd_create("nxnative modules", MFD_CLOEXEC);
+    if (fd < 0) { LOG("[RED] memfd_create errno %d: the modules have no writable view", errno); return NULL; }
+    void *p = ftruncate(fd, (off_t)size) ? MAP_FAILED : mmap(NULL, size, PROT_NONE, MAP_SHARED, fd, 0);
+    if (p == MAP_FAILED) { LOG("[RED] memfd of %#zx bytes not mapped (errno %d): the modules have no writable view", size, errno); close(fd); return NULL; }
+    g_shared_fd = fd; g_shared = p; g_shared_len = size;
+    return p;
+}
+static void *shared_view(void *at, void *addr, size_t len) {
+    uint64_t a = (uintptr_t)addr, b = (uintptr_t)g_shared, pg = plat_page_size();
+    if (g_shared_fd < 0 || !len || a < b || len > g_shared_len || a - b > g_shared_len - len || ((a | len | (uintptr_t)at) & (pg - 1))) return MAP_FAILED;
+    return mmap(at, len, PROT_READ | PROT_WRITE, MAP_SHARED | (at ? MAP_FIXED : 0), g_shared_fd, (off_t)(a - b));
+}
+void *plat_mem_alias(void *addr, size_t len) {
+    void *p = shared_view(NULL, addr, len);
+    if (p != MAP_FAILED) return p;
+    RED_ONCE("no writable alias of %p+%#zx: only a run with a hook module has memfd-backed modules (android/PORTING.md)", addr, len);
+    return NULL;
+}
+int plat_mem_alias_at(void *at, void *addr, size_t len) { return at && shared_view(at, addr, len) == at ? 0 : -1; }
 void plat_icache_invalidate(void *p, size_t len) { __builtin___clear_cache((char *)p, (char *)p + len); }
 size_t plat_page_size(void) { return (size_t)getpagesize(); }
 // The guest block goes where the Vulkan probe found free space and placed its maps (0x4000000000, 256 GiB into the 39-bit user space), so later placed Vulkan memory

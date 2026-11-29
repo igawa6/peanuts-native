@@ -175,7 +175,7 @@ public final class ModdedBuildTest {
     def test_exlaunch_warning_fires_for_an_added_subsdk9(self):
         out = self.run_cmd('exlaunch_added', 'Lumi', 'true', 'false')
         self.assertIn('exlaunch-style hook module', out)
-        self.assertIn('svcSetProcessMemoryPermission', out)
+        self.assertIn('svcMapProcessMemory', out)
 
     def test_exlaunch_warning_fires_for_a_marker_even_when_replacing(self):
         out = self.run_cmd('exlaunch_added', 'Lumi', 'false', 'true')

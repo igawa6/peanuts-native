@@ -64,6 +64,17 @@ static inline void *plat_mem_alias(void *addr, size_t len) {
     return (void *)(uintptr_t)dst;
 #endif
 }
+static inline int plat_mem_alias_at(void *at, void *addr, size_t len) {
+#if TARGET_OS_IPHONE
+    (void)at; (void)addr; (void)len; return -1;
+#else
+    mach_vm_address_t dst = (mach_vm_address_t)(uintptr_t)at; vm_prot_t cur = 0, mx = 0;
+    if (mach_vm_remap(mach_task_self(), &dst, len, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self(), (mach_vm_address_t)(uintptr_t)addr, FALSE, &cur, &mx, VM_INHERIT_SHARE))
+        return -1;
+    return mach_vm_protect(mach_task_self(), dst, len, 0, VM_PROT_READ | VM_PROT_WRITE) ? -1 : 0;
+#endif
+}
+static inline void *plat_mem_reserve_shared(size_t size) { void *p = mmap(NULL, size, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0); return p == MAP_FAILED ? NULL : p; }
 static inline void plat_icache_invalidate(void *p, size_t len) { sys_icache_invalidate(p, len); }
 static inline size_t plat_page_size(void) { return vm_page_size; }
 static inline void *plat_mem_reserve(size_t size) { void *p = mmap(NULL, size, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0); return p == MAP_FAILED ? NULL : p; }
