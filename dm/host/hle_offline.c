@@ -61,6 +61,9 @@ HLE_FORCE("_ZN2nn3ldn6RejectENS0_11Ipv4AddressE", "local wireless: the co-op mod
 HLE_FORCE("_ZN2nn3ldn16GetNetworkConfigEPNS0_13NetworkConfigE", "local wireless: the co-op module's, else cut", Result, h_ldn_NetCfg, void *o) { LDN_N; int64_t r_ = cn ? (int64_t)coop_ldn_network_config(cn, o) : (int64_t)(RES_FAIL); dm_coop_trace(__func__, r_); return r_; }
 
 // ---------- socket: offline. Initialization succeeds (the network library's global init depends on it), every later operation fails with errno = ENETDOWN ----------
+#ifdef __ANDROID__  // PEANUTS begin: profile-selected process-local sockets
+#include "../peanuts/local_udp/dispatch.h"
+#endif  // PEANUTS end
 enum { SK_ENETDOWN = 50, SK_EAI_FAIL = 4 };
 // With a co-op node GetLastErrno reads the shared BSD error. Offline keeps the
 // legacy thread-error behavior (including eventfds) exactly as before.
