@@ -31,6 +31,7 @@ final class KitsUi {
 
     /** The row's value: the choice, and where it downloads */
     private static String line(Activity a) {
+        if (!Kits.allowed(a)) return "Off, nothing is downloaded";
         String m = PeanutsPrefs.kitsAhead(a);
         if (m.equals("build")) return "Each game's kit when you build it";
         return LABELS[m.equals("all") ? 1 : 0] + (PeanutsPrefs.kitsMobile(a) ? ", on Wi-Fi or mobile data" : ", on Wi-Fi");
@@ -95,6 +96,11 @@ final class KitsUi {
         LinearLayout wrap = new LinearLayout(a);
         wrap.setOrientation(LinearLayout.VERTICAL);
         PUi.add(wrap, PUi.body(a, "A game's build kit holds its shader list and fixes. Kept on the phone, a build starts at once and works without internet."), 0);
+        android.widget.Switch allow = new android.widget.Switch(a);
+        allow.setText(PUi.joined("Download build kits", "From Peanuts Native's releases on GitHub. Off, nothing is downloaded, and a game builds only with a kit already here or a kit file"));
+        allow.setChecked(Kits.allowed(a));
+        allow.setMinHeight(PUi.dp(a, 48));
+        PUi.add(wrap, allow, 8);
         long[] every = Kits.status(a, Kits.all(a));
         String[] hints = {"The games in your library, kept up to date", "All " + every[1] + " games, " + BuildLogBundle.size(every[3]) + " once", "A game's kit downloads when you build it"};
         android.widget.RadioGroup g = new android.widget.RadioGroup(a);
@@ -116,15 +122,29 @@ final class KitsUi {
         PUi.add(wrap, mobile, 8);
         TextView state = PUi.body(a, "");
         PUi.add(wrap, state, 8);
+        PUi.Setting check = new PUi.Setting(a, "", "Check now", Haptics.on(Haptics.Word.TICK, v -> {
+            KitsAhead.now(a);
+            state.setText("Checking. Build kits download in the background" + (PeanutsPrefs.kitsMobile(a) ? "." : " on Wi-Fi."));
+            state.setVisibility(View.VISIBLE);
+        })).chevron(a);
         Runnable show = () -> {
+            boolean on = Kits.allowed(a);
             Collection<String> want = KitsAhead.wanted(a);
             long[] s = Kits.status(a, want);
-            state.setText(PeanutsPrefs.kitsAhead(a).equals("build") || s[1] == 0 ? "" : s[0] == 0 ? "None of these " + s[1] + " build kits is on this phone yet."
-                    : s[0] + " of " + s[1] + " build kits on this phone, " + BuildLogBundle.size(s[2]) + ".");
+            state.setText(!on ? "Nothing is downloaded until you turn on Download build kits." : PeanutsPrefs.kitsAhead(a).equals("build") || s[1] == 0 ? ""
+                    : s[0] == 0 ? "None of these " + s[1] + " build kits is on this phone yet." : s[0] + " of " + s[1] + " build kits on this phone, " + BuildLogBundle.size(s[2]) + ".");
             state.setVisibility(state.length() == 0 ? View.GONE : View.VISIBLE);
-            mobile.setEnabled(!PeanutsPrefs.kitsAhead(a).equals("build"));
+            for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setEnabled(on);
+            mobile.setEnabled(on && !PeanutsPrefs.kitsAhead(a).equals("build"));
+            check.view.setEnabled(on);
+            check.view.setAlpha(on ? 1f : 0.4f);
         };
         show.run();
+        allow.setOnCheckedChangeListener((x, on) -> {
+            Haptics.play(x, Haptics.Word.CLICK);
+            if (Kits.allow(a, on)) { KitsAhead.schedule(a); KitsAhead.now(a); } else KitsAhead.schedule(a);   // off: schedule cancels the checks
+            show.run(); changed.run();
+        });
         g.setOnCheckedChangeListener((x, id) -> {
             View v = g.findViewById(id);
             if (v == null) return;
@@ -141,11 +161,6 @@ final class KitsUi {
             KitsAhead.now(a);
             show.run(); changed.run();
         });
-        PUi.Setting check = new PUi.Setting(a, "", "Check now", Haptics.on(Haptics.Word.TICK, v -> {
-            KitsAhead.now(a);
-            state.setText("Checking. Build kits download in the background" + (PeanutsPrefs.kitsMobile(a) ? "." : " on Wi-Fi."));
-            state.setVisibility(View.VISIBLE);
-        })).chevron(a);
         Icons.tile((TextView) check.view.getChildAt(0), "download");
         PUi.add(wrap, check.view, 8);
         PUi.Setting file = new PUi.Setting(a, "", "Use a kit file…", Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pick(a, show)))

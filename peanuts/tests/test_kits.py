@@ -30,7 +30,7 @@ public class Context {
     }
 }''',
     'dev/nxnative/android/BuildConfig.java': '''package dev.nxnative.android;
-public final class BuildConfig { public static final String NX_KITS = "remote", VERSION_NAME = "0.1.10"; }''',
+public final class BuildConfig { public static final String NX_KITS = "remote", VERSION_NAME = "0.1.10", NX_KITS_KEY = ""; }''',
 }
 
 
@@ -63,6 +63,17 @@ class Wiring(unittest.TestCase):
         self.assertIn("include 'dm/games/*/patches.py'", g, 'and every patches.py: patch_nso.py loads them all')
         self.assertIn("tasks.register('nxKits')", g)
         self.assertIn("new File(baked, 'manifest.tsv').text = manifest", g, 'the manifest the remote APK carries')
+        self.assertIn("buildConfigField 'String', 'NX_KITS_KEY'", g, "a remote APK carries the releases' public key")
+        self.assertIn("-PnxKits=remote needs the releases' signing key", g, 'and is not built without it')
+        self.assertIn("|| rel.endsWith('.py') }", g, 'no code in a kit')
+
+    def test_nothing_before_the_player_allows_it(self):
+        a = read(BUILD / 'KitsAhead.java')
+        self.assertEqual(a.count('Kits.allowed(c)'), 3, 'the daily check, a check now and the check at the start wait for the yes')
+        self.assertIn('if (!allowed(c))', read(BUILD / 'Kits.java'))
+        lib = read(APP / 'src/main/java/dev/peanuts/ui/Library.java')
+        self.assertIn('"Allow downloads"', lib, 'the build card asks')
+        self.assertIn('Download build kits', read(APP / 'src/main/java/dev/peanuts/ui/KitsUi.java'), 'and Settings has the switch')
 
     def test_build_gets_the_kit_first(self):
         s = read(BUILD / 'BuildService.java')

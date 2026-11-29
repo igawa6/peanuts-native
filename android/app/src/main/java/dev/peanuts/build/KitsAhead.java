@@ -36,7 +36,7 @@ public final class KitsAhead extends JobService {
     public static void schedule(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js == null) return;
-        if (!Kits.remote() || PeanutsPrefs.kitsAhead(c).equals("build")) { js.cancel(DAILY); js.cancel(NOW); return; }
+        if (!Kits.allowed(c) || PeanutsPrefs.kitsAhead(c).equals("build")) { js.cancel(DAILY); js.cancel(NOW); return; }   // nothing before the player allows downloads
         JobInfo pending = js.getPendingJob(DAILY);
         int net = network(c);
         if (pending != null && pending.getNetworkType() == net) return;
@@ -46,7 +46,7 @@ public final class KitsAhead extends JobService {
     /** One check as soon as the network allows (a new game in the library, Check now) */
     public static void now(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
-        if (js == null || !Kits.remote() || PeanutsPrefs.kitsAhead(c).equals("build")) return;
+        if (js == null || !Kits.allowed(c) || PeanutsPrefs.kitsAhead(c).equals("build")) return;
         js.schedule(job(c, NOW).build());
     }
 
@@ -72,7 +72,7 @@ public final class KitsAhead extends JobService {
                 catch (RuntimeException e) { Log.w(TAG, "build kits: prune: " + e); }
             }, "kits-prune").start();
         }
-        if (Kits.remote() && !fixesChecked && !packs.isEmpty() && !PeanutsPrefs.kitsAhead(c).equals("build")) {   // Only when I build: no check at the start
+        if (Kits.allowed(c) && !fixesChecked && !packs.isEmpty() && !PeanutsPrefs.kitsAhead(c).equals("build")) {   // Only when I build: no check at the start
             fixesChecked = true;
             Context app = c.getApplicationContext();
             new Thread(() -> {

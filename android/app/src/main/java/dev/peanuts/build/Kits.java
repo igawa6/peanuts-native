@@ -19,8 +19,12 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.Signature;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -52,6 +56,22 @@ public final class Kits {
     private static final int CONNECT_MS = 8000, READ_MS = 20000, MANIFEST_MS = 4000;
 
     public static boolean remote() { return "remote".equals(BuildConfig.NX_KITS); }
+
+    static final String ALLOWED = "allowed";
+
+    /**
+     * Whether the player allowed downloads of build kits (the build card's Allow downloads, Settings › App › Build kits). Until then a remote app fetches
+     * nothing: no manifest, no kit, no check in the background. A kit already on the phone, or a kit file the player picks, needs neither.
+     */
+    public static boolean allowed(Context c) { return remote() && new File(dir(c), ALLOWED).isFile(); }
+
+    /** Allows or stops downloads of build kits; whether they are allowed now */
+    public static boolean allow(Context c, boolean on) {
+        File f = new File(dir(c), ALLOWED);
+        try { if (on) replace(f, new byte[0]); else Files.deleteIfExists(f.toPath()); }
+        catch (IOException e) { /* the answer below says what holds */ }
+        return allowed(c);
+    }
 
     /** A manifest row */
     static final class Kit {
@@ -268,13 +288,17 @@ public final class Kits {
         File f = cached(c, k);
         if (f.isFile() && matches(f, k.sha256)) { log.line("build kit: " + k.file + " (rev " + k.rev + ") in the cache, checked"); pin(c, k); return f; }
         if (f.isFile()) { log.line("build kit: " + k.file + " in the cache does not match its SHA-256: downloading it again"); f.delete(); }
-        if (!reached)   // no internet: say so now, not after a download's own timeout
-            throw new BuildListener.Failure("Building " + name + " needs its build kit (" + BuildLogBundle.size(k.size) + ") once. There is no internet now, so nothing was started. "
-                    + "Connect and tap Try again, or use a kit file.", BuildListener.NO_KIT);
         FELL_BACK.remove(titleId);
         Kit before = pinned(c, titleId);   // the kit the game's last build took: when a newer one (a fix) cannot be downloaded now, the build takes that one
         boolean beforeHere = before != null && !before.sha256.equals(k.sha256) && cached(c, before).isFile() && matches(cached(c, before), before.sha256);
-        if (!reached && beforeHere) return olderKit(c, before, log, "there is no internet");
+        if (!reached) {   // say so now, not after a download's own timeout
+            if (beforeHere) return olderKit(c, before, log, allowed(c) ? "there is no internet" : "downloads are not allowed");
+            if (!allowed(c))
+                throw new BuildListener.Failure("Building " + name + " needs its build kit (" + BuildLogBundle.size(k.size) + ") from Peanuts Native's releases on GitHub. "
+                        + "Nothing is downloaded until you allow it, so nothing was started.", BuildListener.NO_KIT);
+            throw new BuildListener.Failure("Building " + name + " needs its build kit (" + BuildLogBundle.size(k.size) + ") once. There is no internet now, so nothing was started. "
+                    + "Connect and tap Try again, or use a kit file.", BuildListener.NO_KIT);
+        }
         log.line("build kit: downloading " + k.file + ", " + k.size + " bytes");
         try {
             try { download(c, k, p); }
@@ -340,7 +364,7 @@ public final class Kits {
 
     /** Kits ready ahead (KitsAhead): this version's newest manifest, then each listed game's kit the cache lacks; one that fails waits for the next check */
     static void ahead(Context c, java.util.Collection<String> titleIds, Log log) {
-        if (!remote()) return;
+        if (!allowed(c)) return;
         if (!refresh(c, log)) { log.line("build kits ahead: no internet: the next check"); return; }
         Map<String, Kit> m = manifest(c);
         int got = 0, failed = 0;
@@ -375,54 +399,76 @@ public final class Kits {
     public static java.util.Set<String> all(Context c) { return manifest(c).keySet(); }
 
     /**
-     * Fetches this version's manifest from the releases (a fix replaces it there) and keeps it when it is well formed and for this app version, then the
-     * history and the index. False only when there is no internet (no address, no connection, a timeout): a download would fail too
+     * Fetches this version's manifest from the releases (a fix replaces it there), the history and the index, and keeps each one the releases' key signed
+     * (signed) that is well formed and for this app version; the one in hand otherwise. False when nothing could be reached: downloads are not allowed
+     * (allowed), or there is no internet (no address, no connection, a timeout), so a download would fail too
      */
     static boolean refresh(Context c, Log log) {
-        String url = BASE + "kits-" + BuildConfig.VERSION_NAME + ".tsv?t=" + System.currentTimeMillis();   // its own cache key each time: never an old copy from a cache on the way
+        if (!allowed(c)) { log.line("build kits: downloads are not allowed (Settings › App › Build kits): nothing fetched"); return false; }
         try {
-            HttpsURLConnection conn = open(url, MANIFEST_MS, MANIFEST_MS, true);
-            String text;
-            try (InputStream in = conn.getInputStream()) { text = text(limit(in, 1 << 20)); }
-            finally { conn.disconnect(); }
-            if (parse(text, BuildConfig.VERSION_NAME) == null) { log.line("build kits: the releases' manifest is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand"); return true; }
-            replace(new File(dir(c), FETCHED), text.getBytes(StandardCharsets.UTF_8));
+            byte[] b = fetchSigned("kits-" + BuildConfig.VERSION_NAME + ".tsv", 1 << 20);
+            if (parse(new String(b, StandardCharsets.UTF_8), BuildConfig.VERSION_NAME) == null) log.line("build kits: the releases' manifest is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand");
+            else replace(new File(dir(c), FETCHED), b);
         } catch (IOException e) {
             log.line("build kits: manifest not fetched (" + e.getMessage() + "): the one in hand");
-            return !offline(e);
+            if (offline(e)) return false;
         }
         // and the games' build kit history beside it (What's new): one file for every game, the same for everyone
         try {
-            HttpsURLConnection conn = open(BASE + "kits-history.tsv?t=" + System.currentTimeMillis(), MANIFEST_MS, MANIFEST_MS, true);
-            String text;
-            try (InputStream in = conn.getInputStream()) { text = text(limit(in, 4 << 20)); }
-            finally { conn.disconnect(); }
-            if (parseHistory(text) == null) { log.line("build kits: the releases' history is not one: kept the one in hand"); return true; }
-            replace(new File(dir(c), HISTORY), text.getBytes(StandardCharsets.UTF_8));
+            byte[] b = fetchSigned("kits-history.tsv", 4 << 20);
+            if (parseHistory(new String(b, StandardCharsets.UTF_8)) == null) log.line("build kits: the releases' history is not one: kept the one in hand");
+            else replace(new File(dir(c), HISTORY), b);
         } catch (IOException e) {
             log.line("build kits: history not fetched (" + e.getMessage() + ")");
         }
         // and this version's game index (a fix that adds a game version: Profile.all from the next start)
         try {
-            HttpsURLConnection conn = open(BASE + "kits-index-" + BuildConfig.VERSION_NAME + ".tsv?t=" + System.currentTimeMillis(), MANIFEST_MS, MANIFEST_MS, true);
-            String text;
-            try (InputStream in = conn.getInputStream()) { text = text(limit(in, 4 << 20)); }
-            finally { conn.disconnect(); }
-            if (!text.startsWith("# build kit index") || !text.split("\n")[0].contains("\tapp " + BuildConfig.VERSION_NAME)) {
+            byte[] b = fetchSigned("kits-index-" + BuildConfig.VERSION_NAME + ".tsv", 4 << 20);
+            String text = new String(b, StandardCharsets.UTF_8);
+            if (!text.startsWith("# build kit index") || !Arrays.asList(text.split("\n")[0].split("\t")).contains("app " + BuildConfig.VERSION_NAME))
                 log.line("build kits: the releases' index is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand");
-                return true;
-            }
-            replace(new File(dir(c), INDEX), text.getBytes(StandardCharsets.UTF_8));
+            else replace(new File(dir(c), INDEX), b);
         } catch (IOException e) {
             log.line("build kits: index not fetched (" + e.getMessage() + ")");
         }
         return true;
     }
 
+    /** A file of the kits release and its signature beside it (name.sig): its bytes when the releases' key signed them, an IOException otherwise */
+    private static byte[] fetchSigned(String name, int max) throws IOException {
+        byte[] b = get(name, max), sig = get(name + ".sig", 1 << 10);
+        if (!signed(b, sig, BuildConfig.NX_KITS_KEY)) throw new IOException(name + " is not signed with the releases' key");
+        return b;
+    }
+
+    private static byte[] get(String name, int max) throws IOException {
+        HttpsURLConnection conn = open(BASE + name + "?t=" + System.currentTimeMillis(), MANIFEST_MS, MANIFEST_MS, true);   // its own cache key each time: never an old copy from a cache on the way
+        try (InputStream in = conn.getInputStream()) {
+            byte[] b = readAll(in, max);
+            if (b == null) throw new IOException(name + " is larger than " + max + " bytes");
+            return b;
+        } finally { conn.disconnect(); }
+    }
+
+    /**
+     * Whether key signed text: the releases' public key (X.509, base64: BuildConfig.NX_KITS_KEY, from peanuts/kits/signing-key.pub), ECDSA P-256 over
+     * SHA-256, the signature in DER as openssl writes it (kits.py sign). No key, no signature: false
+     */
+    static boolean signed(byte[] text, byte[] sig, String key) {
+        if (text == null || sig == null || key == null || key.isEmpty()) return false;
+        try {
+            Signature s = Signature.getInstance("SHA256withECDSA");
+            s.initVerify(KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(java.util.Base64.getDecoder().decode(key))));
+            s.update(text);
+            return s.verify(sig);
+        } catch (GeneralSecurityException | IllegalArgumentException e) { return false; }
+    }
+
     private static final class Mismatch extends IOException { Mismatch(String m) { super(m); } }
     private static final class Busy extends IOException { Busy(String m) { super(m); } }
 
     private static void download(Context c, Kit k, Progress p) throws IOException {
+        if (!allowed(c)) throw new IOException("downloads of build kits are not allowed");
         File part = partOf(dir(c), k.sha256);   // its own: a build and the kits-ahead job may download the same kit at once
         HttpsURLConnection conn = open(BASE + k.file, CONNECT_MS, READ_MS, false);
         try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(part)) {
@@ -602,6 +648,7 @@ public final class Kits {
     /**
      * Places the game's kit for the packer (PackService, before the job's first tool): its dm/games/&lt;title ID&gt;/ over the unpacked tools' folder of the game,
      * which in a remote APK holds only its game.tsv (and patches.py), so every tool finds the profile where it looks today, and no build ID is claimed twice.
+     * Code comes only with the APK: a kit that holds any .py is refused, and the folder's own patches.py (the APK's tools.zip) stays.
      */
     public static void place(Context c, File repo, String titleId) throws IOException {
         if (!remote()) return;
@@ -615,6 +662,7 @@ public final class Kits {
             byte[] b = new byte[1 << 16];
             for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
                 if (e.isDirectory() || !e.getName().startsWith(prefix)) continue;
+                if (e.getName().endsWith(".py")) { deleteTree(tmp); throw new IOException("build kit: " + kit.getName() + " holds code (" + e.getName() + "), which only the app brings"); }
                 File f = new File(tmp, e.getName().substring(prefix.length()));
                 if (!f.getCanonicalPath().startsWith(top)) throw new IOException("build kit: an entry outside its folder: " + e.getName());
                 File parent = f.getParentFile();
@@ -623,6 +671,8 @@ public final class Kits {
             }
         }
         if (!new File(tmp, "game.tsv").isFile()) { deleteTree(tmp); throw new IOException("build kit: " + kit.getName() + " holds no game.tsv of " + titleId); }
+        File[] code = dest.listFiles((dir, n) -> n.endsWith(".py"));   // the APK's patches.py
+        if (code != null) for (File f : code) Files.copy(f.toPath(), new File(tmp, f.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
         deleteTree(dest);
         if (!tmp.renameTo(dest)) throw new IOException("cannot rename " + tmp + " to " + dest);
     }
@@ -735,13 +785,6 @@ public final class Kits {
         File[] l = f.listFiles();
         if (l != null) for (File x : l) deleteTree(x);
         f.delete();
-    }
-
-    private static InputStream limit(InputStream in, int max) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] b = new byte[1 << 14];
-        for (int k; (k = in.read(b)) > 0; ) { out.write(b, 0, k); if (out.size() > max) throw new IOException("the manifest is larger than " + max + " bytes"); }
-        return new java.io.ByteArrayInputStream(out.toByteArray());
     }
 
     private static String text(InputStream in) throws IOException {

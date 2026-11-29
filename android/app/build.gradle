@@ -69,6 +69,14 @@ if (!(nxPackEngine in ['fake', 'native'])) throw new GradleException("nxPackEngi
 def nxKits = providers.gradleProperty('nxKits').getOrElse('bundled')
 if (!(nxKits in ['bundled', 'remote'])) throw new GradleException("nxKits must be bundled or remote, not $nxKits")
 if (nxKits == 'remote' && !(nxGenericHost && nxPackEngine == 'native')) throw new GradleException('-PnxKits=remote needs the generic host and the native pack engine')
+// PEANUTS: the releases' signing key (BUILD-KITS.md, Signing): a remote app takes a fetched manifest, history or index only with its signature (Kits.signed).
+// peanuts/kits/signing-key.pub (kits.py keygen), or -PnxKitsKey=<file> for a test key
+def nxKitsKey = ''
+if (nxKits == 'remote') {
+    def keyFile = file(providers.gradleProperty('nxKitsKey').getOrElse('../../peanuts/kits/signing-key.pub'))
+    if (!keyFile.isFile()) throw new GradleException("-PnxKits=remote needs the releases' signing key, $keyFile (peanuts/docs/BUILD-KITS.md, Signing)")
+    nxKitsKey = keyFile.getText('US-ASCII').replaceAll(/-----[A-Z ]+-----/, '').replaceAll(/\s/, '')
+}
 // What the on-device job checks a dump against and stamps its outputs with: the profile's builds (game.tsv build rows: version, then module=NSO build ID) and the
 // shader chain versions (a job translated with other versions starts its translation over, ONDEVICE.md "Versions")
 def repo = file('../..')
@@ -380,6 +388,7 @@ android {
         buildConfigField 'String', 'NX_REWRITER', "\"$nxRewriter\""
         buildConfigField 'boolean', 'NX_GENERIC_HOST', "$nxGenericHost"   // PEANUTS: Native.java/PackService.java branch on this instead of the per-title libnxhost_<id>.so name
         buildConfigField 'String', 'NX_KITS', "\"$nxKits\""   // PEANUTS: bundled or remote (dev.peanuts.build.Kits)
+        buildConfigField 'String', 'NX_KITS_KEY', "\"$nxKitsKey\""   // PEANUTS: the releases' public key (Kits.signed), empty in a bundled APK
         externalNativeBuild {
             cmake {
                 // PEANUTS: -PnxGenericHost=true builds one libnxhost.so/libnxlaunch.so that loads any of nxGames' profiles at
@@ -756,7 +765,7 @@ if (nxGenericHost) {
                 }
             }
             def sha = { byte[] b -> java.security.MessageDigest.getInstance('SHA-256').digest(b).encodeHex().toString() }
-            def skip = { String rel -> rel in ['README.md', 'vk_prewarm.bin', 'vk_programs.bin'] || rel.split('/').any { it in ['__pycache__', '.DS_Store', 'bin', 'obj'] } }   // tools.zip's excludes
+            def skip = { String rel -> rel in ['README.md', 'vk_prewarm.bin', 'vk_programs.bin'] || rel.split('/').any { it in ['__pycache__', '.DS_Store', 'bin', 'obj'] } || rel.endsWith('.py') }   // tools.zip's excludes, and code: patches.py comes only with the APK's tools.zip (Kits.place keeps it)
             def time = new GregorianCalendar(1980, 1, 1).timeInMillis
             def rows = []
             nxGames.each { g ->

@@ -156,7 +156,7 @@ Later, add or remove folders in Settings › Library. **Rescan** reads them agai
 
 ### Does building a game use the internet?
 
-The first build of a game downloads its build kit, a small file with the game's shader list and fixes (usually under 1 MB), from the Peanuts Native releases on GitHub. By default the app keeps the kits of your games ready on Wi-Fi, so a build starts at once and works without internet; Settings › App › **Build kits** changes that. GitHub sees your IP address and which game's kit was downloaded, as it does for app updates. No files, keys or saves are sent. Playing never needs the internet. To build without it, download the kit on another device from the releases page and pick it with **Use a kit file…**.
+The first build of a game needs its build kit, a small file with the game's shader list and fixes (usually under 1 MB), from the Peanuts Native releases on GitHub. The app asks first: nothing is downloaded until you tap **Allow downloads** on the build card, or turn on **Download build kits** in Settings › App › **Build kits**. After that the app keeps the kits of your games ready on Wi-Fi, so a build starts at once and works without internet. A kit holds data only, never code, and the app takes the releases' list of kits only when it carries their signature. GitHub sees your IP address and which game's kit was downloaded, as it does for app updates. No files, keys or saves are sent. Playing never needs the internet. To build without it, download the kit on another device from the releases page and pick it with **Use a kit file…**.
 
 ### Where does the app look for my games?
 

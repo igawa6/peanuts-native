@@ -148,6 +148,13 @@ class Verify(unittest.TestCase):
         finally:
             kits.MAX_KIT = old
 
+    def test_code_in_a_kit(self):
+        self.t.profile(A, {**self.t.files[A], f'dm/games/{A}/patches.py': b'# cuts\n'})
+        self.assertEqual(self.problems(), [], 'the profile\'s patches.py is not in its kit, and need not be')
+        self.t.kit(A, files={**in_kit(A, self.t.files[A])})
+        self.t.manifest()
+        self.assertProblem(f'dm/games/{A}/patches.py is code, which only the APK brings')
+
     def test_kit_without_row_and_row_without_kit(self):
         self.t.manifest({B: self.t.rows[B]})
         self.assertProblem('a kit no manifest row names')
@@ -255,6 +262,16 @@ class Equivalence(unittest.TestCase):
             (t.root / f'dm/games/{A}/.gitignore').write_text('*.tmp\n')
             self.assertEqual(kits.equivalence(t.root, [A, B]), [f'{A}: dm/games/{A}/.gitignore: only in a remote one with the kit placed'])
 
+    def test_code_stays_with_the_apk(self):
+        """A profile's patches.py is in no kit: the remote tools.zip carries it, and placing the kit keeps it"""
+        with tempfile.TemporaryDirectory() as d:
+            t = Tree(d)
+            (t.root / f'dm/games/{A}/patches.py').write_text('# cuts\n')
+            r = kits.rules(t.root)
+            self.assertNotIn(f'dm/games/{A}/patches.py', kits.kit_files(t.root, A, r))
+            self.assertIn(f'dm/games/{A}/patches.py', kits.tools_files(t.root, A, 'remote', r))
+            self.assertEqual(kits.equivalence(t.root, [A, B]), [])
+
 
 class Gradle(unittest.TestCase):
     def test_index_and_history_in_the_remote_apk(self):
@@ -307,7 +324,6 @@ class History(unittest.TestCase):
         cases = [(None, old, game, game, 'first', 'First build kit.'),
                  (old, self.files(**{f'dm/games/{A}/shader_map.tsv': 'x'}), game, game, 'build', 'New shader list.'),
                  (old, self.files(**{f'dm/games/{A}/shader_pairs.tsv': 'x'}), game, game, 'build', 'New shader list.'),
-                 (old, self.files(**{f'dm/games/{A}/patches.py': 'x'}), game, game, 'build', "Fixes in the game's code."),
                  (old, self.files(**{f'dm/games/{A}/game.tsv': 'x', f'dm/games/{A}/shader_map.tsv': 'x'}), game, more, 'build', 'Builds version 1.1.0 now.'),
                  (old, self.files(**{f'dm/games/{A}/game.tsv': 'x'}), game, more + b'build\tv131072\t1.2.0\tmain=22\n', 'build', 'Builds versions 1.1.0 and 1.2.0 now.'),
                  (old, self.files(**{f'profiles/{A}.seed': 'x'}), game, game, 'play', 'Changes to how the game runs.'),
@@ -420,6 +436,28 @@ class HistoryCommand(unittest.TestCase):
         self.assertEqual(kits.merge(None, new, [A]), f'{head}\n{A}\tGame A\t3\tunknown\t1 @1.0.0 main=00;2 @1.1.0 main=11\n', 'none published: only the fixed games\' rows')
 
 
+@unittest.skipUnless(shutil.which('openssl'), 'no openssl')
+class Signing(unittest.TestCase):
+    def test_keygen_and_sign(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo, key = Path(d) / 'repo', Path(d) / 'kits.pem'
+            repo.mkdir()
+            with self.assertRaises(kits.Problem):
+                kits.keygen(repo, repo / 'inside.pem')
+            self.assertTrue(kits.keygen(repo, key).is_file() and key.is_file())
+            with self.assertRaises(kits.Problem):
+                kits.keygen(repo, key)
+            f = repo / 'kits-0.1.10.tsv'
+            f.write_bytes(b'# build kits\tformat 1\tapp 0.1.10\n')
+            self.assertEqual(kits.sign(repo, key, [f]), 1)
+            self.assertTrue(Path(f'{f}.sig').is_file())
+            other = Path(d) / 'other'
+            kits.keygen(other, Path(d) / 'other.pem')
+            with self.assertRaises(kits.Problem):
+                kits.sign(other, key, [f])   # another repository's public key: not the pair
+            self.assertFalse(Path(f'{f}.sig').exists(), 'a signature that does not check is not left')
+
+
 class Diff(unittest.TestCase):
     def test_classes_and_files(self):
         with tempfile.TemporaryDirectory() as d:
@@ -427,7 +465,7 @@ class Diff(unittest.TestCase):
             t.build()
             old = t.manifest(name='old.tsv')
             files = in_kit(A, t.files[A])
-            t.kit(A, rev=2, files={**files, f'dm/games/{A}/shader_map.tsv': b'k3\n', f'dm/games/{A}/patches.py': b'#\n'})
+            t.kit(A, rev=2, files={**files, f'dm/games/{A}/shader_map.tsv': b'k3\n', f'dm/games/{A}/extra.tsv': b'#\n'})
             t.kit(B, rev=2, files={**in_kit(B, t.files[B]), f'profiles/{B}.seed': b'T' * 16})
             del t.rows[C]
             t.kit('0100000000000D00', files=in_kit(A, t.files[A]))
@@ -437,7 +475,7 @@ class Diff(unittest.TestCase):
             self.assertIn('rev 1 to 2', out[0])
             self.assertEqual(out[-1], '1 play only, 1 build, 1 new, 1 gone')
             out = kits.diff(t.root, old, new, [t.d])
-            self.assertEqual(out[1:3], [f'    added    dm/games/{A}/patches.py', f'    changed  dm/games/{A}/shader_map.tsv'])
+            self.assertEqual(out[1:3], [f'    added    dm/games/{A}/extra.tsv', f'    changed  dm/games/{A}/shader_map.tsv'])
             self.assertEqual(out[4], f'    changed  profiles/{B}.seed')
 
 
@@ -529,9 +567,12 @@ class ReleaseDryRun(unittest.TestCase):
         for name, data in names.items():
             (self.gh / 'assets' / name).write_bytes(data if data is not None else (self.t.d / name).read_bytes())
 
-    def run_script(self, *args):
+    def run_script(self, *args, dry=True, key=None):
         env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ.get('PATH', ''), FAKE_GH=self.gh.as_posix(), PN_KITS_REPO='owner/kits')
-        r = subprocess.run(['sh', 'peanuts/scripts/release-kits.sh', V, '--dry-run', *args], cwd=self.t.root, env=env, capture_output=True, text=True)
+        env.pop('PN_KITS_KEY', None)
+        if key:
+            env['PN_KITS_KEY'] = str(key)
+        r = subprocess.run(['sh', 'peanuts/scripts/release-kits.sh', V, *(['--dry-run'] if dry else []), *args], cwd=self.t.root, env=env, capture_output=True, text=True)
         log = (self.gh / 'log').read_text() if (self.gh / 'log').is_file() else ''
         self.assertNotRegex(log, r'gh release (upload|create|delete-asset)', 'a dry run writes nothing to the release')
         return r
@@ -542,9 +583,9 @@ class ReleaseDryRun(unittest.TestCase):
         for g in (A, B):
             self.assertIn(f'would run: gh release upload kits android/app/build/nxkits/{self.t.rows[g]["file"]} --repo owner/kits', r.stdout)
         self.assertIn('would run: gh release create kits --repo owner/kits --prerelease', r.stdout)
-        self.assertRegex(r.stdout, rf'would run: gh release upload kits \S+/kits-{V}\.tsv --repo owner/kits --clobber')
-        self.assertRegex(r.stdout, rf'would run: gh release upload kits \S+/kits-index-{V}\.tsv --repo owner/kits --clobber')
-        self.assertRegex(r.stdout, r'would run: gh release upload kits \S+/kits-history\.tsv --repo owner/kits --clobber')
+        self.assertRegex(r.stdout, rf'would run: gh release upload kits \S+/kits-{V}\.tsv \S+/kits-{V}\.tsv\.sig --repo owner/kits --clobber')
+        self.assertRegex(r.stdout, rf'would run: gh release upload kits \S+/kits-index-{V}\.tsv \S+/kits-index-{V}\.tsv\.sig --repo owner/kits --clobber')
+        self.assertRegex(r.stdout, r'would run: gh release upload kits \S+/kits-history\.tsv \S+/kits-history\.tsv\.sig --repo owner/kits --clobber')
         self.assertIn('2 uploaded', r.stdout)
 
     def test_first_publish_of_a_kit_not_seeded(self):
@@ -603,6 +644,37 @@ class ReleaseDryRun(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn('dm/tools/tool.py', r.stderr)
         self.assertEqual(self.run_script('--allow').returncode, 0)
+
+    def test_a_publish_needs_the_key(self):
+        r = self.run_script(dry=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('PN_KITS_KEY', r.stderr)
+        self.assertIn('would sign with PN_KITS_KEY', self.run_script().stdout, 'a dry run without it says what it would sign')
+
+    @unittest.skipUnless(shutil.which('openssl'), 'no openssl')
+    def test_signed_with_the_key(self):
+        key = Path(self.tmp.name) / 'kits.pem'
+        kits.keygen(self.t.root, key)
+        r = self.run_script(key=key)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('signed 3 files', r.stdout)
+        self.assertRegex(r.stdout, rf'would run: gh release upload kits \S+/kits-{V}\.tsv \S+/kits-{V}\.tsv\.sig')
+        stranger = Path(self.tmp.name) / 'other'
+        kits.keygen(stranger, Path(self.tmp.name) / 'other.pem')   # another repository's key: not the pair of this tree's public key
+        r = self.run_script(key=Path(self.tmp.name) / 'other.pem')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('not its pair', r.stderr)
+        self.assertNotIn('would run: gh release upload', r.stdout, 'a key that is not the pair stops before anything is uploaded')
+
+    def test_fix_that_changes_code(self):
+        self.published()
+        (self.t.root / f'dm/games/{A}/patches.py').write_text('# a new cut\n')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'a cut')
+        r = self.run_script('--only', A)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(f'dm/games/{A}/patches.py', r.stderr)
+        self.assertIn('only an app release brings', r.stderr)
 
     def test_only(self):
         r = self.run_script('--only', A)

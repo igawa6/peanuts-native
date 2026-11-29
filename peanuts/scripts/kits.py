@@ -18,6 +18,11 @@ on a phone. Python 3 and its standard library only; every command exits non-zero
   kits.py history <version> --manifest <m> [--dir <d>] [--previous <d>...] [--only <title ID>...] [--need] [--first-publish] [--dry-run] [--date D]
   kits.py merge <published manifest or index, or -> <new manifest or index> --only <title ID>...
       both for release-kits.sh: the history rows of the changed kits, and a fix's manifest and game index.
+  kits.py keygen <private key file>
+      a new signing key: the private half to that file, outside the repository (whoever publishes the kits keeps it), the public half to
+      peanuts/kits/signing-key.pub, which every remote APK carries.
+  kits.py sign <private key file> <file>...
+      <file>.sig for each (release-kits.sh: the manifest, the index, the history), checked with peanuts/kits/signing-key.pub. Both need openssl.
 """
 import argparse
 import datetime
@@ -40,6 +45,7 @@ HISTORY = 'peanuts/kits/history.tsv'
 NOTES = 'peanuts/kits/notes'
 HISTORY_HEAD = '# build kit history\tformat 1'
 MANIFEST_COLUMNS = '# title ID\trev\tfile\tsize\tsha256\tbuild\tplay'
+SIGNING_KEY = 'peanuts/kits/signing-key.pub'   # the releases' public key a remote APK carries (build.gradle NX_KITS_KEY, Kits.signed)
 MAX_KIT = 64 << 20   # Kits.MAX_KIT: the app takes no manifest with a larger kit, so one would stop every game's kits
 TEST_APP = 'dev.nxnative.android.test.peanuts'   # never the Peanuts Native release (dev.nxnative.android.peanuts): players' data
 KIT_TIME = (1980, 2, 1, 0, 0, 0)   # nxKits' fixed entry time, new GregorianCalendar(1980, 1, 1) (months count from 0)
@@ -93,6 +99,8 @@ def rules(repo):
     m = re.search(r"def skip = \{ String rel -> rel in \[([^\]]*)\] \|\| rel\.split\('/'\)\.any \{ it in \[([^\]]*)\] \}", kits)
     if not excludes or not m:
         raise Problem("build.gradle: nxPackTools' excludes or nxKits' skip rule are not where kits.py reads them")
+    if "|| rel.endsWith('.py') }" not in kits:
+        raise Problem("build.gradle: nxKits no longer leaves code (.py) out of a kit: kit_files models that it does")
     names = lambda s: set(re.findall(r"'([^']+)'", s))
     return {'exclude': [ant(p) for p in excludes + list(DEFAULT_EXCLUDES)], 'skip_top': names(m[1]), 'skip_part': names(m[2])}
 
@@ -113,9 +121,9 @@ def tools_files(repo, g, mode, r, files=None):
 
 
 def kit_files(repo, g, r, files=None):
-    """What nxKits puts of dm/games/<g>/ into the game's kit"""
+    """What nxKits puts of dm/games/<g>/ into the game's kit: no code (patches.py comes with the APK's tools.zip)"""
     return {f'dm/games/{g}/{sub}': f for sub, f in (files if files is not None else walk(repo, g)).items()
-            if sub not in r['skip_top'] and not set(sub.split('/')) & r['skip_part']}
+            if sub not in r['skip_top'] and not set(sub.split('/')) & r['skip_part'] and not sub.endswith('.py')}
 
 
 def compare(a, b, an, bn):
@@ -284,8 +292,9 @@ def check_kit(repo, d, row, r, seeds, generated, allow_dev_seeds):
         out.append(f'{g}: the manifest\'s build or play digest is not the kit\'s (build {build}, play {play})')
     prefix, play_names = f'dm/games/{g}/', {f'profiles/{g}.{x}' for x in PLAY}
     out += [f'{g}: {n} is neither in the game\'s folder nor one of its play files' for n in sorted(files) if not n.startswith(prefix) and n not in play_names]
-    # the game's folder: exactly what a bundled tools.zip takes of it from this tree
-    bundled = {path: sha(f.read_bytes()) for path, f in tools_files(repo, g, 'bundled', r).items()}
+    out += [f'{g}: {n} is code, which only the APK brings' for n in sorted(files) if n.endswith('.py')]
+    # the game's folder: exactly what a bundled tools.zip takes of it from this tree, but its code
+    bundled = {path: sha(f.read_bytes()) for path, f in tools_files(repo, g, 'bundled', r).items() if not path.endswith('.py')}
     out += [f'{g}: {x}' for x in compare(bundled, {n: sha(b) for n, b in files.items() if n.startswith(prefix)}, 'the tree (tools.zip)', 'the kit')]
     # the play files: profile.bin and seed always, programs with a vk_programs.bin
     for x in ('profile.bin', 'seed'):
@@ -375,8 +384,9 @@ def twice(repo, games, version):
 # ----- equivalence
 
 def equivalence(repo, games):
-    """For each game, a remote tools.zip's files of it with its kit placed over them exactly as Kits.place does (delete dm/games/<id>/, write the kit's
-    dm/games/<id>/) against a bundled tools.zip's: every difference, [] when remote equals bundled. Both sides from the tree with build.gradle's rules"""
+    """For each game, a remote tools.zip's files of it with its kit placed over them exactly as Kits.place does (the kit's dm/games/<id>/ in place of the
+    folder, whose .py files stay) against a bundled tools.zip's: every difference, [] when remote equals bundled. Both sides from the tree with
+    build.gradle's rules"""
     r, out = rules(repo), []
     for g in games:
         files = walk(repo, g)
@@ -386,7 +396,7 @@ def equivalence(repo, games):
         hashes = {f'dm/games/{g}/{sub}': sha(f.read_bytes()) for sub, f in files.items()}
         prefix = f'dm/games/{g}/'
         bundled = {p: hashes[p] for p in tools_files(repo, g, 'bundled', r, files)}
-        placed = {p: hashes[p] for p in tools_files(repo, g, 'remote', r, files) if not p.startswith(prefix)}   # place deletes the game's folder first
+        placed = {p: hashes[p] for p in tools_files(repo, g, 'remote', r, files) if not p.startswith(prefix) or p.endswith('.py')}   # place keeps only the code
         placed.update({p: hashes[p] for p in kit_files(repo, g, r, files) if p.startswith(prefix)})
         out += [f'{g}: {x}' for x in compare(bundled, placed, 'a bundled tools.zip', 'a remote one with the kit placed')]
     return out
@@ -505,8 +515,6 @@ def change(old, new, old_game=b'', new_game=b''):
         return kind, f'Builds version{"s" if len(gained) > 1 else ""} {" and ".join(gained)} now.'
     if top & set(SHADER_TABLES):
         return kind, 'New shader list.'
-    if 'patches.py' in top:
-        return kind, 'Fixes in the game\'s code.'
     if kind == 'play':
         return kind, 'Changes to how the game runs.'
     return kind, 'Updated build files.'
@@ -605,6 +613,46 @@ def seed(repo, d, version, date=None):
     return len(release)
 
 
+# ----- signing
+
+def openssl(*args):
+    try:
+        r = subprocess.run(['openssl', *[str(a) for a in args]], capture_output=True, text=True)
+    except FileNotFoundError:
+        raise Problem('signing needs openssl, which is not installed')
+    if r.returncode:
+        raise Problem(f'openssl {args[0]}: {r.stderr.strip()}')
+
+
+def keygen(repo, private):
+    """A new signing key (ECDSA P-256): the private half to private, never inside the repository, the public half to peanuts/kits/signing-key.pub"""
+    private = Path(private).resolve()
+    if private.exists():
+        raise Problem(f'{private} exists: a key is never overwritten')
+    if Path(repo).resolve() in private.parents:
+        raise Problem('the private key must not be inside the repository: whoever publishes the kits keeps it')
+    (Path(repo) / SIGNING_KEY).parent.mkdir(parents=True, exist_ok=True)
+    openssl('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', private)
+    openssl('ec', '-in', private, '-pubout', '-out', Path(repo) / SIGNING_KEY)
+    return Path(repo) / SIGNING_KEY
+
+
+def sign(repo, private, files):
+    """<file>.sig for each file (ECDSA P-256 over SHA-256, as Kits.signed checks it), each checked with peanuts/kits/signing-key.pub: a private key that
+    is not its pair is refused, since no app would take the files"""
+    pub = Path(repo) / SIGNING_KEY
+    if not pub.is_file():
+        raise Problem(f'no {SIGNING_KEY}: the public key a remote APK carries (kits.py keygen)')
+    for f in files:
+        openssl('dgst', '-sha256', '-sign', private, '-out', f'{f}.sig', f)
+        try:
+            openssl('dgst', '-sha256', '-verify', pub, '-signature', f'{f}.sig', f)
+        except Problem:
+            Path(f'{f}.sig').unlink(missing_ok=True)
+            raise Problem(f'{f}: the signature does not check with {SIGNING_KEY}, so the private key is not its pair and no app would take the file')
+    return len(files)
+
+
 def merge(published, new, only):
     """A fix of these games: the published manifest's rows with theirs from the new one, under the new head. Likewise a game index; published None for an
     index when none is published: then only these games' rows (the app keeps its own row of every other game)"""
@@ -688,6 +736,8 @@ def main(argv=None):
     p.add_argument('--previous', action='append', default=[]); p.add_argument('--only', **only); p.add_argument('--need', action='store_true')
     p.add_argument('--first-publish', action='store_true'); p.add_argument('--dry-run', action='store_true'); p.add_argument('--date')
     p = sub.add_parser('merge'); p.add_argument('published'); p.add_argument('new'); p.add_argument('--only', action='append', required=True)
+    p = sub.add_parser('keygen'); p.add_argument('private')
+    p = sub.add_parser('sign'); p.add_argument('private'); p.add_argument('files', nargs='+')
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(newline='\n')   # release-kits.sh reads the output (a manifest, kit names): no CR LF on Windows
     repo = REPO
@@ -729,6 +779,10 @@ def main(argv=None):
             print('\n'.join(history(repo, a.version, a.manifest, a.dir or repo / DIR, a.previous, a.only, a.need, a.first_publish, a.dry_run, a.date)))
         elif a.cmd == 'merge':
             sys.stdout.write(merge(None if a.published == '-' else a.published, a.new, a.only))
+        elif a.cmd == 'keygen':
+            print(f'kits.py: the public key is in {keygen(repo, a.private)}: commit it. Keep {a.private} with whoever publishes the kits, never in git.')
+        elif a.cmd == 'sign':
+            print(f'signed {sign(repo, a.private, a.files)} files')
     except Problem as e:
         print(f'kits.py: {e}', file=sys.stderr)
         return 1

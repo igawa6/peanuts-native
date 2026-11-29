@@ -8,7 +8,7 @@
 # In this order, and nothing is uploaded before every check passed:
 # - kits.py verify: every kit and the manifest are right (with every release game's kit, or each --only game's);
 # - the profiles are committed (dm/games has no change, new or ignored file): a published kit must come back from the tagged tree byte for byte;
-# - a fix (this version's manifest is published already) changes nothing outside dm/games/<title ID>/ and peanuts/kits/ against the release's tag
+# - a fix (this version's manifest is published already) changes nothing outside dm/games/<title ID>/ and peanuts/kits/, and no patches.py, against the release's tag
 #   v<version>-1: the app version's own tools and host read the kit. --allow publishes anyway. The first publish of a version takes every game;
 #   --only <title ID> then publishes those games' kits into the published manifest and keeps every other row;
 # - peanuts/kits/history.tsv holds every row of the published kits-history.tsv;
@@ -22,6 +22,8 @@
 #
 # --dry-run checks everything and downloads what it compares with, but uploads, deletes and writes nothing: each such step is printed.
 # PN_KITS_REPO=<owner/name> publishes to another repository, for a test.
+# PN_KITS_KEY=<private key file> signs the manifest, the index and the history (kits.py sign): a remote app takes none of them unsigned, so a publish
+# without it is refused; a dry run without it says what it would sign.
 
 set -eu
 cd "$(git rev-parse --show-toplevel)"
@@ -37,6 +39,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -n "$version" ] || { echo "$usage" >&2; exit 2; }
+key=${PN_KITS_KEY:-}
+[ -n "$key" ] || [ -n "$dry" ] || { echo "PN_KITS_KEY=<the releases' private key file> is not set: the app takes no manifest, index or history unsigned" >&2; exit 1; }
 repo=${PN_KITS_REPO:-igawa6/peanuts-native}
 dir=android/app/build/nxkits
 manifest=$dir/kits-$version.tsv
@@ -77,14 +81,16 @@ fetch() { gh release download kits --repo "$repo" --pattern "$1" --dir "$2" >/de
 if grep -qx "kits-$version.tsv" "$tmp/there"; then
     tag=v$version-1
     if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-        outside=$(git diff --name-only "$tag" | grep -Ev '^(dm/games/[0-9A-F]{16}/|peanuts/kits/)' || true)
+        changed=$(git diff --name-only "$tag")
+        # code (a profile's patches.py) never comes with a kit: a change to it needs an app release, like a change to the tools
+        outside=$( { echo "$changed" | grep -Ev '^(dm/games/[0-9A-F]{16}/|peanuts/kits/)'; echo "$changed" | grep -E '^dm/games/[0-9A-F]{16}/.*\.py$'; } | grep . || true)
     else
         outside="(no tag $tag to compare with)"
     fi
     if [ -n "$outside" ]; then
-        echo "kits-$version.tsv is published, so this is a fix, and the tree differs from $tag outside dm/games/<title ID>/ and peanuts/kits/:" >&2
+        echo "kits-$version.tsv is published, so this is a fix, and the tree differs from $tag outside dm/games/<title ID>/ and peanuts/kits/, or in code:" >&2
         echo "$outside" | sed 's/^/  /' >&2
-        [ -n "$allow" ] || { echo "a fix must not change the tools (--allow publishes anyway)" >&2; exit 1; }
+        [ -n "$allow" ] || { echo "a fix must not change the tools or a patches.py, which only an app release brings (--allow publishes the kits without it)" >&2; exit 1; }
     fi
     if [ -n "$only" ]; then
         fetch "kits-$version.tsv" "$tmp/online"
@@ -125,6 +131,11 @@ need=$(kits history "$version" --manifest "$tmp/kits-$version.tsv" --dir "$dir" 
 for f in $need; do fetch "$f" "$tmp/prev"; done
 kits history "$version" --manifest "$tmp/kits-$version.tsv" --dir "$dir" --previous "$tmp/prev" $only_args $first ${dry:+--dry-run}
 
+# sign, before anything is uploaded: a key that is not the APK key's pair stops here
+if [ -f "$history" ]; then cp "$history" "$tmp/kits-history.tsv"; else : > "$tmp/kits-history.tsv"; fi   # no history only on a dry run's first publish
+signed="$tmp/kits-$version.tsv $tmp/kits-index-$version.tsv $tmp/kits-history.tsv"
+if [ -n "$key" ]; then kits sign "$key" $signed; else echo "would sign with PN_KITS_KEY: kits-$version.tsv, kits-index-$version.tsv, kits-history.tsv"; fi
+
 # publish
 [ -n "$release" ] || run gh release create kits --repo "$repo" --prerelease --title "Build kits" \
     --notes "Each game's build kit for the app's builds, one manifest per app version and the kits' history. The app downloads them itself; nothing to do here."
@@ -135,10 +146,7 @@ for f in $(awk -F'\t' '!/^#/ { print $3 }' "$tmp/kits-$version.tsv"); do
     run gh release upload kits "$dir/$f" --repo "$repo"
     new=$((new + 1)); bytes=$((bytes + $(wc -c < "$dir/$f")))
 done
-run gh release upload kits "$tmp/kits-$version.tsv" --repo "$repo" --clobber
-run gh release upload kits "$tmp/kits-index-$version.tsv" --repo "$repo" --clobber
-if [ -f "$history" ]; then cp "$history" "$tmp/kits-history.tsv"; else : > "$tmp/kits-history.tsv"; fi   # no history only on a dry run's first publish
-run gh release upload kits "$tmp/kits-history.tsv" --repo "$repo" --clobber
+for f in $signed; do run gh release upload kits "$f" "$f.sig" --repo "$repo" --clobber; done
 
 # prune: the kits no manifest of the last three versions names (nor this one's)
 cp "$tmp/kits-$version.tsv" "$tmp/keep-$version.tsv"

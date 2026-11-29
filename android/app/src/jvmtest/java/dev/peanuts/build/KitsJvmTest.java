@@ -66,7 +66,7 @@ public final class KitsJvmTest {
 
     interface IORunnable { void run() throws IOException; }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws Exception {
         byte[] kit = zip("kit.tsv", "format\t1\ntitle_id\t" + ID + "\n", "dm/games/" + ID + "/game.tsv", "name\tKit's game.tsv\n",
                 "dm/games/" + ID + "/shader_pairs.tsv", "00000000000000aa\t00000000000000bb\n", "dm/games/" + ID + "/sub/table.tsv", "x\n",
                 "profiles/" + ID + ".profile.bin", "PNRP");
@@ -84,6 +84,24 @@ public final class KitsJvmTest {
         check(Kits.parse("", "0.1.10") == null && Kits.parse(null, "0.1.10") == null, "no manifest");
         check(Kits.parse(good.replace("kit-" + ID, "kit-" + OTHER), "0.1.10") == null, "a row whose file is another game's kit");
         check(Kits.parse(good.replace("\t" + kit.length + "\t", "\t" + (Kits.MAX_KIT + 1) + "\t"), "0.1.10") == null, "a kit larger than any kit may be");
+
+        // the releases' signature: a fetched manifest, history or index counts only with it (ECDSA P-256 over SHA-256, the public key in the APK)
+        java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("EC");
+        kpg.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+        java.security.KeyPair pair = kpg.generateKeyPair(), stranger = kpg.generateKeyPair();
+        String pub = java.util.Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+        byte[] text = good.getBytes(StandardCharsets.UTF_8);
+        java.security.Signature signer = java.security.Signature.getInstance("SHA256withECDSA");
+        signer.initSign(pair.getPrivate());
+        signer.update(text);
+        byte[] sig = signer.sign();
+        check(Kits.signed(text, sig, pub), "signed with the releases' key");
+        byte[] changed = text.clone();
+        changed[changed.length - 2] ^= 1;
+        check(!Kits.signed(changed, sig, pub), "a file changed after it was signed");
+        check(!Kits.signed(text, sig, java.util.Base64.getEncoder().encodeToString(stranger.getPublic().getEncoded())), "another key");
+        check(!Kits.signed(text, null, pub) && !Kits.signed(text, sig, "") && !Kits.signed(text, "not a signature".getBytes(StandardCharsets.UTF_8), pub)
+                && !Kits.signed(text, sig, "not base64!"), "no signature, no key, or neither well formed");
 
         Context c = new Context();
         File root = Files.createTempDirectory("kits").toFile();
@@ -103,6 +121,14 @@ public final class KitsJvmTest {
         long[] s = Kits.status(c, Arrays.asList(ID, OTHER, "0100FFFFFFFFF000"));
         check(s[0] == 1 && s[1] == 2 && s[2] == kit.length && s[3] == kit.length + other.length, "status " + Arrays.toString(s));
 
+        // downloads only after the player allows them: before that nothing is fetched, a kit on the phone still builds, and a missing one asks
+        check(!Kits.allowed(c), "not allowed until the player says so");
+        check(Arrays.equals(Files.readAllBytes(Kits.fetch(c, ID, "Game", null, line -> {}).toPath()), kit), "a kit on the phone builds without asking");
+        check(new File(Kits.dir(c), "pin-" + ID + ".tsv").delete(), "the build pinned it (removed again for the cases below)");
+        check(refused(() -> Kits.fetch(c, OTHER, "Another", null, line -> {}), "Nothing is downloaded until you allow it"), "a missing kit asks first");
+        check(Kits.allow(c, true) && Kits.allowed(c), "allowed");
+        check(!Kits.allow(c, false) && !Kits.allowed(c), "stopped again");
+
         // a fetched manifest of this version comes before the APK's: the fix's kit is then the one asked for
         File d = Kits.dir(c);
         Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 2, fixed)).getBytes(StandardCharsets.UTF_8));
@@ -121,7 +147,8 @@ public final class KitsJvmTest {
         Files.write(new File(otherGame, "game.tsv").toPath(), "name\tAnother\n".getBytes(StandardCharsets.UTF_8));
         Kits.place(c, repo, ID);
         check(new String(Files.readAllBytes(new File(game, "game.tsv").toPath()), StandardCharsets.UTF_8).equals("name\tKit's game.tsv\n"), "the kit's game.tsv");
-        check(!new File(game, "patches.py").exists() && new File(game, "sub/table.tsv").isFile() && new File(game, "shader_pairs.tsv").isFile(), "only the kit's files");
+        check(new File(game, "sub/table.tsv").isFile() && new File(game, "shader_pairs.tsv").isFile(), "the kit's files");
+        check(new String(Files.readAllBytes(new File(game, "patches.py").toPath()), StandardCharsets.UTF_8).equals("# the APK's\n"), "the APK's patches.py stays: code comes only with the app");
         check(!new File(game, "profile.bin").exists() && !new File(repo, "profiles").exists(), "only the game's folder of the kit");
         check(new File(otherGame, "game.tsv").isFile() && !new File(repo, "dm/games/" + ID + ".kit").exists(), "the other games and no leftover");
 
@@ -136,6 +163,12 @@ public final class KitsJvmTest {
         Kits.importFile(c, new ByteArrayInputStream(empty));
         check(refused(() -> Kits.place(c, repo, ID), "holds no game.tsv"), "a kit without the game's game.tsv");
         check(new File(game, "game.tsv").isFile() && !new File(repo, "dm/games/" + ID + ".kit").exists(), "the game's folder as it was, no leftover");
+        byte[] code = zip("kit.tsv", "format\t1\ntitle_id\t" + ID + "\n", "dm/games/" + ID + "/game.tsv", "name\tKit's game.tsv\n", "dm/games/" + ID + "/patches.py", "import os\n");
+        Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 5, code)).getBytes(StandardCharsets.UTF_8));
+        Kits.importFile(c, new ByteArrayInputStream(code));
+        check(refused(() -> Kits.place(c, repo, ID), "holds code"), "a kit with code, even one a manifest names");
+        check(new String(Files.readAllBytes(new File(game, "patches.py").toPath()), StandardCharsets.UTF_8).equals("# the APK's\n") && !new File(repo, "dm/games/" + ID + ".kit").exists(),
+                "the game's folder as it was, no leftover");
         new File(d, Kits.FETCHED).delete();
 
         // what the build keeps in the pack: the pairs, the kit's play files, and which kit it was

@@ -2024,7 +2024,11 @@ public final class Library {
                     right = PUi.button(a, "Retry", PUi.Kind.SOFT, Haptics.on(Haptics.Word.CLICK, v -> openSheet.run()));
                     break;
                 case BuildListener.NO_KIT:   // the build kit was not there and not downloaded: nothing was started
-                    left = PUi.button(a, "Try again", PUi.Kind.TONAL, v -> resumeBuild(t));
+                    left = dev.peanuts.build.Kits.allowed(a) ? PUi.button(a, "Try again", PUi.Kind.TONAL, v -> resumeBuild(t))
+                            : PUi.button(a, "Allow downloads", PUi.Kind.TONAL, v -> {   // the player's yes to downloads of build kits (Kits.allowed): then the build goes on
+                                if (dev.peanuts.build.Kits.allow(a, true)) dev.peanuts.build.KitsAhead.schedule(a);
+                                resumeBuild(t);
+                            });
                     right = PUi.button(a, "Use a kit file…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.CLICK, v -> KitImportUi.pick(a, () -> resumeBuild(t))));
                     break;
                 case BuildListener.STALLED:
