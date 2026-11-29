@@ -23,16 +23,70 @@ A remote APK is about 59 MB smaller for 95 games, and a game added later costs a
   (format, title ID, the profile's schema, the build and play digests, each file's SHA-256). Fixed entry times and no app version or commit
   in it: the same files make the same bytes, so a kit that did not change between two releases keeps its name and is not downloaded again.
 - `kits-<version>.tsv`, the manifest: a first line `# build kits`, `format 1`, `app <version>`, `commit <commit>`, then one row a game:
-  title ID, rev, file, size, SHA-256. A remote APK carries it as `assets/kits/manifest.tsv`.
+  title ID, rev, file, size, SHA-256, the build digest and the play digest. A remote APK carries it as `assets/kits/manifest.tsv`.
+- A game's rev is its newest rev in `peanuts/kits/history.tsv` when that row names this kit, else one more, so the manifest in an APK and the
+  one published agree.
 
 The app uses a manifest only when it is well formed and for its own version. A fetched one (a fix) comes before the APK's.
 
+## The history
+
+`peanuts/kits/history.tsv` is each game's kit history, which the app shows as what changed. `release-kits.sh` writes it and uploads it as
+`kits-history.tsv` on the `kits` release. A first line `# build kit history`, `format 1`, then one row a change, tab-separated: title ID, rev
+(counted per game across app versions, 1 the first), date (`YYYY-MM-DD`), app version, the kit's SHA-256, kind (`first`, `build` or `play`)
+and one sentence for players.
+
+The script writes the sentence itself, from the new kit's `kit.tsv` against the game's previous kit (downloaded from the release when it is
+not at hand), the first rule that fits:
+
+| The change | The line |
+|---|---|
+| rev 1 | First build kit. |
+| `game.tsv` gained a build row | Builds version 1.4.1 now. (its version from the row) |
+| `shader_map.tsv`, `shader_pairs.tsv` or `pso_pairs.tsv` | New shader list. |
+| `patches.py` | Fixes in the game's code. |
+| only play files | Changes to how the game runs. |
+| anything else | Updated build files. |
+
+A new version comes before the shader list, which changes with it. A line of your own goes in `peanuts/kits/notes/<title ID>.txt`: one
+sentence, no dashes. The next change of that game takes it as a row of its own after the script's line, and the script empties the file.
+
 ## Publishing
 
-`peanuts/scripts/release-kits.sh <version>` puts the kits and the manifest on the `kits` pre-release of this repository. It uploads only
-kits that are not there yet and gives a changed kit the next rev. A fix of a game's tables is a new `nxKits` run from the release's tree
-with the fixed profile, then the script again: the new manifest replaces the old one, and phones use it at their next build. A fix must not
-change the tools, since the app version's own tools and host read the kit.
+`peanuts/scripts/release-kits.sh <version>` puts the kits, the manifest and the history on the `kits` pre-release of this repository. It
+uploads only kits that are not there yet. A fix of a game's tables is a new `kits.py build` from the release's tree with the fixed profile,
+then the script again: the new manifest replaces the old one, and phones use it at their next build. A fix must not change the tools, since
+the app version's own tools and host read the kit, and the script refuses one that does.
+
+## Making and checking kits
+
+`peanuts/scripts/kits.py` needs Python 3 and nothing else, and every command exits non-zero on any problem.
+
+| Command | What it does, and what it proves |
+|---|---|
+| `kits.py build [--only <title ID>...] [--version V]` | `./gradlew nxKits` for the release's games (`nxGames` in `android/app/gradle.properties`, as the release APK) or these, with the fake pack engine, so no stage is needed. `--version` defaults to `peanuts/VERSION`. For a release, set `PN_PREWARM_SEEDS` as for the APK (CONTRIBUTING.md): the games in `peanuts/prewarm-sha256.tsv` carry the release's seeds. |
+| `kits.py verify [<dir>] [--complete]` | Each kit in `<dir>` (`android/app/build/nxkits`) is a zip whose `kit.tsv` is format 1, of its game, lists every file with its SHA-256 and is what `nxKits` writes. Its `dm/games/<title ID>/` holds exactly what a bundled `tools.zip` takes of the game. Its play files are there, the APK's own when the build folder has them, and a seed in `peanuts/prewarm-sha256.tsv` is the release's. Each manifest row matches its file: the name's 12 hex digits, size, SHA-256, build and play digests. No kit without a row, no row without a kit. `--complete`: a kit for every release game. `--twice` runs `nxKits` twice first and wants the same bytes. `--allow-dev-seeds` takes generated seeds, for a phone test. |
+| `kits.py equivalence` | From the tree alone, for every release game: a remote `tools.zip` with the kit placed over it, as `Kits.place` does, holds what a bundled `tools.zip` holds. A remote APK builds exactly what a bundled one builds. Both rules come from `build.gradle` itself, and `test_kits_tools.py` runs this for every profile. |
+| `kits.py diff <old manifest> <new manifest> [--kits <dir>...]` | Each game: unchanged, play only, build, new or gone, with its revs. With the kits at hand, which files changed. |
+| `kits.py install --serial <serial> [--only <title ID>...]` | Below. |
+
+`release-kits.sh <version> [--only <title ID>]... [--allow] [--dry-run]` checks before it uploads anything: `kits.py verify` (every
+release game, or each `--only` game), `dm/games` as committed (a published kit must come back from the tag byte for byte), for a fix nothing
+changed outside `dm/games/<title ID>/` and `peanuts/kits/` against the tag `v<version>-1`, and the published history inside
+`peanuts/kits/history.tsv`. `--only` publishes those games' kits into the published manifest of the version; the first publish of a version
+takes every game. Afterwards it deletes the kits no manifest of the last three versions names. `--dry-run` checks and downloads, but uploads,
+deletes and writes nothing. Commit `peanuts/kits/` after a publish.
+
+### Kits on a phone without GitHub
+
+1. Build the test app as a remote APK (`-PnxKits=remote`, which needs a stage) with `-PnxVersion=<V>`.
+2. `kits.py build --version <V>`: the app takes a manifest of its own version only.
+3. `kits.py install --serial <serial>` puts each kit into `files/peanuts/kits/<SHA-256>.zip` of the test app,
+   `dev.nxnative.android.test.peanuts`, and the manifest into `files/peanuts/kits/manifest.tsv`, where the app keeps one it fetched. It goes
+   through `/data/local/tmp` and `run-as`, checks the test app's version first and each file's SHA-256 after. It never touches the Peanuts
+   Native app.
+4. The app builds with these kits and downloads none. It still asks the release for a newer manifest of its version, which would replace yours,
+   so use a version the `kits` release has none of.
 
 ## In the app (`dev.peanuts.build.Kits`)
 

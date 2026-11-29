@@ -2,55 +2,147 @@
 # Publishes the build kits of a release (peanuts/docs/BUILD-KITS.md) to the "kits" pre-release of the app's own repository, where a remote APK
 # (-PnxKits=remote, every -PnxRelease build) downloads them. Run it after the release APK is built, from the same tree:
 #
-#   cd android/app && ./gradlew nxKits -PnxApp=peanuts -PnxVersion=<version> -PnxGames=<the release's games>   (writes build/nxkits)
-#   peanuts/scripts/release-kits.sh <version> [--dry-run]
+#   PN_PREWARM_SEEDS=<the release seeds> python3 peanuts/scripts/kits.py build --version <version>   (writes android/app/build/nxkits)
+#   peanuts/scripts/release-kits.sh <version> [--only <title ID>]... [--allow] [--dry-run]
 #
-# - makes the "kits" release when it is not there (a pre-release, never Latest; the updater only offers releases with an .apk, so it ignores this one);
-# - uploads only the kits whose file is not there yet: a kit's name carries its SHA-256, so an unchanged kit is never uploaded twice, and a fixed one is a
-#   new file no cache can confuse with the old;
-# - counts each game's rev against the manifest of this version already published (a changed kit gets the next rev), then uploads the manifest
-#   kits-<version>.tsv over the old one. A fix of a game's tables is a new manifest of the same version: phones see it at their next build or check.
+# In this order, and nothing is uploaded before every check passed:
+# - kits.py verify: every kit and the manifest are right (with every release game's kit, or each --only game's);
+# - the profiles are committed (dm/games has no change, new or ignored file): a published kit must come back from the tagged tree byte for byte;
+# - a fix (this version's manifest is published already) changes nothing outside dm/games/<title ID>/ and peanuts/kits/ against the release's tag
+#   v<version>-1: the app version's own tools and host read the kit. --allow publishes anyway. The first publish of a version takes every game;
+#   --only <title ID> then publishes those games' kits into the published manifest and keeps every other row;
+# - peanuts/kits/history.tsv holds every row of the published kits-history.tsv;
+# - the history: a row for each kit that changed (kits.py history writes the line, comparing with the game's previous kit, downloaded when it is not
+#   here) and the game's own line from peanuts/kits/notes/<title ID>.txt, which is then emptied. nxKits gave the manifest the same revs.
+# Then it makes the "kits" release when it is not there (a pre-release, never Latest; the updater only offers releases with an .apk, so it ignores this
+# one), uploads the kits whose file is not there yet (a kit's name carries its SHA-256: an unchanged kit is never uploaded twice, a fixed one is a new file
+# no cache can confuse with the old), the manifest kits-<version>.tsv over the old one and the history as kits-history.tsv, and deletes the kits no
+# manifest of the last three versions names. Commit peanuts/kits/ afterwards.
 #
-# A fix must not change the tools: the app version's own tools and host read the kit. Kits are added, never deleted here.
-#
-# usage: release-kits.sh <version> [--dry-run]     (PN_KITS_REPO=<owner/name> publishes to another repository, for a test)
+# --dry-run checks everything and downloads what it compares with, but uploads, deletes and writes nothing: each such step is printed.
+# PN_KITS_REPO=<owner/name> publishes to another repository, for a test.
 
 set -eu
 cd "$(git rev-parse --show-toplevel)"
-version=${1:?usage: release-kits.sh <version> [--dry-run]}
-dry=${2:-}
+usage='usage: release-kits.sh <version> [--only <title ID>]... [--allow] [--dry-run]'
+version='' only='' allow='' dry=''
+while [ $# -gt 0 ]; do
+    case $1 in
+        --only) [ $# -ge 2 ] || { echo "$usage" >&2; exit 2; }; only="$only $2"; shift 2 ;;
+        --allow) allow=1; shift ;;
+        --dry-run) dry=1; shift ;;
+        -*) echo "$usage" >&2; exit 2 ;;
+        *) [ -z "$version" ] || { echo "$usage" >&2; exit 2; }; version=$1; shift ;;
+    esac
+done
+[ -n "$version" ] || { echo "$usage" >&2; exit 2; }
 repo=${PN_KITS_REPO:-igawa6/peanuts-native}
 dir=android/app/build/nxkits
 manifest=$dir/kits-$version.tsv
-[ -f "$manifest" ] || { echo "no $manifest: run ./gradlew nxKits -PnxVersion=$version in android/app first" >&2; exit 1; }
+history=peanuts/kits/history.tsv
+kits() { python3 peanuts/scripts/kits.py "$@"; }
+run() { if [ -n "$dry" ]; then echo "would run: $*"; else "$@"; fi; }
+only_args=''
+for id in $only; do only_args="$only_args --only $id"; done
+
+[ -f "$manifest" ] || { echo "no $manifest: run python3 peanuts/scripts/kits.py build --version $version first" >&2; exit 1; }
 head -1 "$manifest" | grep -q "	app $version	" || { echo "$manifest is not for $version" >&2; exit 1; }
-run() { if [ "$dry" = --dry-run ]; then echo "would run: $*"; else "$@"; fi; }
+
+# the kits are right
+if [ -n "$only" ]; then kits verify "$dir" $only_args; else kits verify "$dir" --complete; fi
+
+# the profiles are committed
+dirty=$(git status --porcelain --ignored --untracked-files=all -- dm/games)
+if [ -n "$dirty" ]; then
+    echo "dm/games is not as committed, so the kits could not be made again from the tag:" >&2
+    echo "$dirty" | sed 's/^/  /' >&2
+    [ -n "$allow" ] || { echo "(--allow publishes anyway)" >&2; exit 1; }
+fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-
-if ! gh release view kits --repo "$repo" >/dev/null 2>&1; then
-    run gh release create kits --repo "$repo" --prerelease --title "Build kits" \
-        --notes "Each game's build kit for the app's builds, and one manifest per app version. The app downloads them itself; nothing to do here."
-fi
-gh release view kits --repo "$repo" --json assets --jq '.assets[].name' > "$tmp/there" 2>/dev/null || : > "$tmp/there"
-
-# the published manifest of this version, for the revs
-if grep -qx "kits-$version.tsv" "$tmp/there"; then
-    gh release download kits --repo "$repo" --pattern "kits-$version.tsv" --dir "$tmp/online" >/dev/null
+mkdir -p "$tmp/online" "$tmp/prev"
+release=''
+if gh release view kits --repo "$repo" >/dev/null 2>&1; then
+    release=1
+    gh release view kits --repo "$repo" --json assets --jq '.assets[].name' > "$tmp/there"
 else
-    mkdir -p "$tmp/online"; : > "$tmp/online/kits-$version.tsv"
+    : > "$tmp/there"
 fi
-awk -F'\t' -v OFS='\t' 'NR == FNR { if ($0 !~ /^#/ && NF >= 5) { rev[$1] = $2; sha[$1] = $5 } next }
-    /^#/ { print; next }
-    { if ($1 in sha) $2 = (sha[$1] == $5 ? rev[$1] : rev[$1] + 1); print }' "$tmp/online/kits-$version.tsv" "$manifest" > "$tmp/kits-$version.tsv"
+fetch() { gh release download kits --repo "$repo" --pattern "$1" --dir "$2" >/dev/null; }
 
-new=0; kept=0; bytes=0
+# a fix changes only the profiles
+if grep -qx "kits-$version.tsv" "$tmp/there"; then
+    tag=v$version-1
+    if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+        outside=$(git diff --name-only "$tag" | grep -Ev '^(dm/games/[0-9A-F]{16}/|peanuts/kits/)' || true)
+    else
+        outside="(no tag $tag to compare with)"
+    fi
+    if [ -n "$outside" ]; then
+        echo "kits-$version.tsv is published, so this is a fix, and the tree differs from $tag outside dm/games/<title ID>/ and peanuts/kits/:" >&2
+        echo "$outside" | sed 's/^/  /' >&2
+        [ -n "$allow" ] || { echo "a fix must not change the tools (--allow publishes anyway)" >&2; exit 1; }
+    fi
+    if [ -n "$only" ]; then
+        fetch "kits-$version.tsv" "$tmp/online"
+        kits merge "$tmp/online/kits-$version.tsv" "$manifest" $only_args > "$tmp/kits-$version.tsv"
+    else
+        cp "$manifest" "$tmp/kits-$version.tsv"
+    fi
+elif [ -n "$only" ]; then
+    echo "kits-$version.tsv is not published yet: the first publish of a version takes every game (no --only)" >&2
+    exit 1
+else
+    cp "$manifest" "$tmp/kits-$version.tsv"
+fi
+
+# the history in the tree has every published row
+first=''
+if grep -qx kits-history.tsv "$tmp/there"; then
+    fetch kits-history.tsv "$tmp/online"
+    have=$history; [ -f "$have" ] || have=/dev/null
+    missing=$(grep -vxF -f "$have" "$tmp/online/kits-history.tsv" || true)
+    if [ -n "$missing" ]; then
+        echo "$history lacks rows the release has: bring the published history into the tree first:" >&2
+        echo "$missing" | sed 's/^/  /' >&2
+        exit 1
+    fi
+else
+    first=--first-publish
+fi
+
+# the history rows of the changed kits, with each game's previous kit at hand
+need=$(kits history "$version" --manifest "$tmp/kits-$version.tsv" --dir "$dir" --need $only_args $first)
+for f in $need; do fetch "$f" "$tmp/prev"; done
+kits history "$version" --manifest "$tmp/kits-$version.tsv" --dir "$dir" --previous "$tmp/prev" $only_args $first ${dry:+--dry-run}
+
+# publish
+[ -n "$release" ] || run gh release create kits --repo "$repo" --prerelease --title "Build kits" \
+    --notes "Each game's build kit for the app's builds, one manifest per app version and the kits' history. The app downloads them itself; nothing to do here."
+new=0 kept=0 bytes=0
 for f in $(awk -F'\t' '!/^#/ { print $3 }' "$tmp/kits-$version.tsv"); do
     if grep -qx "$f" "$tmp/there"; then kept=$((kept + 1)); continue; fi
+    [ -f "$dir/$f" ] || { echo "$f: the manifest names it, neither $dir nor the release has it" >&2; exit 1; }
     run gh release upload kits "$dir/$f" --repo "$repo"
     new=$((new + 1)); bytes=$((bytes + $(wc -c < "$dir/$f")))
 done
 run gh release upload kits "$tmp/kits-$version.tsv" --repo "$repo" --clobber
-changed=$(awk -F'\t' '!/^#/ && $2 > 1 { n++ } END { print n + 0 }' "$tmp/kits-$version.tsv")
-echo "build kits for $version on $repo: $new uploaded ($((bytes / 1024)) KB), $kept already there, $changed with a rev above 1"
+if [ -f "$history" ]; then cp "$history" "$tmp/kits-history.tsv"; else : > "$tmp/kits-history.tsv"; fi   # no history only on a dry run's first publish
+run gh release upload kits "$tmp/kits-history.tsv" --repo "$repo" --clobber
+
+# prune: the kits no manifest of the last three versions names (nor this one's)
+cp "$tmp/kits-$version.tsv" "$tmp/keep-$version.tsv"
+for v in $( { sed -n 's/^kits-\([0-9].*\)\.tsv$/\1/p' "$tmp/there"; echo "$version"; } | sort -u -t. -k1,1n -k2,2n -k3,3n | tail -3); do
+    [ -f "$tmp/keep-$v.tsv" ] || { fetch "kits-$v.tsv" "$tmp/online" && cp "$tmp/online/kits-$v.tsv" "$tmp/keep-$v.tsv"; }
+done
+awk -F'\t' '!/^#/ { print $3 }' "$tmp"/keep-*.tsv | sort -u > "$tmp/keep"
+gone=0
+for f in $(grep -x 'kit-[0-9A-F]*-[0-9a-f]*\.zip' "$tmp/there" || true); do
+    grep -qx "$f" "$tmp/keep" && continue
+    run gh release delete-asset kits "$f" --repo "$repo" -y
+    gone=$((gone + 1))
+done
+
+echo "build kits for $version on $repo: $new uploaded ($((bytes / 1024)) KB), $kept already there, $gone old ones deleted${dry:+ (dry run: nothing changed)}"
+if [ -z "$dry" ] && [ -n "$(git status --short -- peanuts/kits)" ]; then echo "commit peanuts/kits/ (the history rows, the emptied notes)"; fi
