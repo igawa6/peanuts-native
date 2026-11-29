@@ -4650,3 +4650,13 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+## shader_split: KTGL LINKDATA with its index inside (`.lnk`) (2026-11-29)
+
+The split's reader of KTGL LINKDATA archives that carry their index inside (`data_NN.lnk`), needed by DEAD OR ALIVE Xtreme 3 Scarlet's profile (#941). The shader reader is not a shader-cache input (`dmsh_chain.py` `FILES`), so no library version moves.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/tools/shader_split.py` | 3 | `lnk_entries`, `kt_lnk`, `linkdata_entries` and their use in `linkdata_jobs` / `linkdata_shaders`, plus a header line: LINKDATA archives that carry their index inside (`data_NN.lnk`), whose compressed entries are 0x10-aligned chunks of a `u32` (`0x8000 |` zlib length, or plain length) and its bytes. `linkdata_entries` tries the index beside the archive first (`linkdata_index`: Three Houses' `DATA0.bin`, Pokopia's `LI_*.IDX`; the same tuples as before) and reads the index inside a `.lnk` only when there is none; both callers take its entries. The game's split went from 23 shaders to 544. Checked on all 7,873 compressed entries of the game's update and add-on archives. Upstream candidate: yes | `PEANUTS(upstream-candidate)` |
+| `dm/tools/tests/test_split_linkdata.py` | new | synthetic `.lnk` (compressed and plain chunks, cut, broken zlib, size mismatch) and a `DATA0.bin` / `DATA1.bin` pair, through `linkdata_jobs` and `linkdata_shaders`; it passes on the reader before and after the change | `PEANUTS` |
+| `docs/reference/shaders.md`, `docs/agents/01-extract.md` | 1 each | the `.lnk` form under SPKG packages in KTGL LINKDATA, and beside Three Houses' LINKDATA | `PEANUTS` |
