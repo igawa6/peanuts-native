@@ -4355,3 +4355,14 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### UE 4.20 FMallocBinned3 layout and NVN empty-pool command-segment reuse (2026-11-30)
+
+Adds the Unreal Engine 4.20 `FMallocBinned3` vtable layout (`GetDescriptiveName` at slot 17, without `TryMalloc` / `TryRealloc`) in `hle_uemalloc.c` and `ue_malloc.py`, and reuses originless empty-pool NVN command segments (`!org_lo && !org_hi`) once they are more than 8 frames old in `hle_nvn.c` (`hostseg_take`).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/host/hle_uemalloc.c`, `dm/tools/ue_malloc.py` | 2, 1 | `UE4_20` vtable layout (slot 17) | `PEANUTS(upstream-candidate)` |
+| `dm/gfx/nvn/hle_nvn.c` | 1 | `hostseg_take` reuses originless segments older than 8 frames | `PEANUTS` |
+
+Upstream candidate: yes (general UE 4.20 allocator layout and NVN host-segment reuse).
