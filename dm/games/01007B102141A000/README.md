@@ -13,7 +13,7 @@ One session ran on an AYN Odin 2 on Turnip 27.0.0-R2 ([Tested on](#tested-on)). 
 - At the battle command menu, idle, about 32 s of SurfaceFlinger: 30.0 fps, median 33.3 ms, slowest 33.3 ms, no gap over 50 ms. The host digest of the whole session (26.2 min, mostly the opening's scenes): 14,388 frames on screen, 6 dropped, the slowest 305 ms at frame 3,535 (a scene load at 121.7 s). Memory 1.4 to 2.2 GiB, GPU memory 0.5 to 1.4 GiB.
 - No crash, no GPU hang. One `[RED]` line besides the usual stubs: `NVN unimplemented function called: nvnDeviceGenerateDebugDomainId`, once at start.
 
-The profile sets no frame rate keys, so the game paces itself; it ran at 30 fps with the app's cap at 60. Game speed was not measured (see [Open](#open)).
+Frame rate: the game holds itself to 30 fps (present interval 2) through a frame-rate target in its data, `[main+0x9fbea0]+0x34`. The profile writes it with FPSLocker Warehouse's config for 1.0.6 (`fpslocker`, `target_i32`), so the launcher offers 30 (the default, the game's own rate) and 60. On the AYN Thor (Turnip 27.0.0-R2) at 60 the game asked for interval 1 and ran 58.9 to 59.1 fps on the 59.5 Hz panel (log: `reviewed FPS memory writes applied at 60 fps`). The game steps by elapsed time: from the same autosave, a two-second walk ends at the same place at 30 and at 60 (screenshots of the end positions differ by a mean of 3.8 grey levels, the walk itself by 39).
 
 Fast Prepare, on a PC (dev `393a90a4` with the P3A reader, the `.nup` of base 1.0.0 and update 1.0.6 read in place): the full split took 32.8 s and the targeted split (`DM_SPLIT_TARGETED=1`, a separate output folder) 13.2 s. The targeted split read 1 of the 35 RomFS files, and its `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv` match the full split's byte for byte. The full split's tables and its `shader_files.tsv` are this profile's, byte for byte.
 
@@ -75,6 +75,6 @@ The profile gives the alias region 16 GiB without changing the heap capacity, po
 
 - The Qualcomm system driver was not run on this profile. On the same phone and runtime, Trails through Daybreak II (the same engine) lost the device on it before its title screen ([its Known limits](../0100F6701FED4000/README.md#known-limits)).
 - No pipeline keys files yet: fresh-cache runs per driver, with their logs, are still to be made.
-- Frame rate: game speed was not measured, and no cap was timed beyond the 30 fps at the battle menu. The profile offers no cap of its own.
+- Frame rate: only 30 and 60 are offered and timed (the walk at both). Battle and cutscene speed at 60 were not timed separately; 40 / 45 are not offered.
 - Not played: the rest of the first battle, save and load, play after the opening, and 10 minutes past the first scene. No memory peak at a heavy spot.
 - One phone: no run on the AYN Thor or another device on the current runtime.
