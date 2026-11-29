@@ -100,6 +100,10 @@ deletes and writes nothing. Commit `peanuts/kits/` after a publish.
   otherwise), then the game's kit when the cache lacks it, from
   `https://github.com/igawa6/peanuts-native/releases/download/kits/<file>`. The SHA-256 must match the manifest's, or the file is not used.
   A failure stops the build before anything is written (`BuildListener.NO_KIT`): the card offers **Try again** and **Use a kit file…**.
+- **The kit a build took stays pinned** (`pin-<title ID>.tsv` in the cache, a manifest of one row): the packer, the table readers and the pack's
+  record use it even when a background check brings a newer manifest during the build, and pruning keeps it. Without internet a build stops at
+  once, before any download timeout. When a newer kit (a fix) cannot be downloaded, a build of a game that was built before takes its previous kit
+  and says so on the card; its cover still offers the fix.
 - **The packer**: `Kits.place` puts the kit's `dm/games/<title ID>/` over the game's folder of the unpacked tools before the first step, so
   every tool finds the profile where it looks.
 - **The launcher's readers** (`RuntimeShaders`, `Prepare`) read `Kits.tables`: the kit, or `tools.zip` in a bundled APK.

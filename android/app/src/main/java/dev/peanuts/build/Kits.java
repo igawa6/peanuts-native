@@ -207,17 +207,40 @@ public final class Kits {
         }
     }
 
-    /** The game's kit in the cache, as the manifest names it; null when it is not there (or in a bundled APK) */
+    /**
+     * The game's kit in the cache: a kit file that is not checked, else the one its last build took (pinned), else the one the manifest names; null when it is
+     * not there (or in a bundled APK)
+     */
     public static File kit(Context c, String titleId) {
         if (!remote()) return null;
         File own = unchecked(c, titleId);
         if (own.isFile()) return own;
+        Kit p = pinned(c, titleId);
+        if (p != null && cached(c, p).isFile()) return cached(c, p);
         Kit k = manifest(c).get(titleId);
         File f = k == null ? null : cached(c, k);
         return f != null && f.isFile() ? f : null;
     }
 
     static File cached(Context c, Kit k) { return new File(dir(c), k.sha256 + ".zip"); }
+
+    /**
+     * The kit a game's build took (fetch), pinned in pin-&lt;title ID&gt;.tsv (a manifest of one row): the packer, the table readers and the pack's record use
+     * that kit, whatever manifest a background check brings meanwhile. A pin of another app version counts for nothing (parse).
+     */
+    static void pin(Context c, Kit k) throws IOException {
+        replace(new File(dir(c), "pin-" + k.titleId + ".tsv"), ("# build kits\tformat 1\tapp " + BuildConfig.VERSION_NAME + "\n" + k.titleId + "\t" + k.rev + "\t" + k.file
+                + "\t" + k.size + "\t" + k.sha256 + (k.build.isEmpty() ? "" : "\t" + k.build + "\t" + k.play) + "\n").getBytes(StandardCharsets.UTF_8));
+    }
+
+    static Kit pinned(Context c, String titleId) {
+        File f = new File(dir(c), "pin-" + titleId + ".tsv");
+        if (!f.isFile()) return null;
+        try {
+            Map<String, Kit> m = parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), BuildConfig.VERSION_NAME);
+            return m == null ? null : m.get(titleId);
+        } catch (IOException e) { return null; }
+    }
 
     /** The game's tables as a zip with dm/games/&lt;title ID&gt;/ paths: its cached kit, or the APK's tools.zip in a bundled APK */
     public static InputStream tables(Context c, String titleId) throws IOException {
@@ -235,35 +258,63 @@ public final class Kits {
     public static File fetch(Context c, String titleId, String name, Progress p, Log log) throws IOException {
         if (!remote()) return null;
         if (unchecked(c, titleId).isFile()) { log.line("build kit: a kit file that is not checked (no code, the app's own game.tsv), picked on this phone"); return unchecked(c, titleId); }
-        refresh(c, log);
+        boolean reached = refresh(c, log);
         Kit k = manifest(c).get(titleId);
         if (k == null) throw new BuildListener.Failure("This app version has no build kit for " + name + ". Update the app, then build it again.", BuildListener.OTHER);
         File f = cached(c, k);
-        if (f.isFile() && matches(f, k.sha256)) { log.line("build kit: " + k.file + " (rev " + k.rev + ") in the cache, checked"); return f; }
+        if (f.isFile() && matches(f, k.sha256)) { log.line("build kit: " + k.file + " (rev " + k.rev + ") in the cache, checked"); pin(c, k); return f; }
         if (f.isFile()) { log.line("build kit: " + k.file + " in the cache does not match its SHA-256: downloading it again"); f.delete(); }
+        if (!reached)   // no internet: say so now, not after a download's own timeout
+            throw new BuildListener.Failure("Building " + name + " needs its build kit (" + BuildLogBundle.size(k.size) + ") once. There is no internet now, so nothing was started. "
+                    + "Connect and tap Try again, or use a kit file.", BuildListener.NO_KIT);
+        FELL_BACK.remove(titleId);
+        Kit before = pinned(c, titleId);   // the kit the game's last build took: when a newer one (a fix) cannot be downloaded now, the build takes that one
+        boolean beforeHere = before != null && !before.sha256.equals(k.sha256) && cached(c, before).isFile() && matches(cached(c, before), before.sha256);
+        if (!reached && beforeHere) return olderKit(c, before, log, "there is no internet");
         log.line("build kit: downloading " + k.file + ", " + k.size + " bytes");
         try {
             try { download(c, k, p); }
             catch (Mismatch e) { log.line("build kit: " + e.getMessage() + ", downloading it once more"); download(c, k, p); }
         } catch (Mismatch e) {
             log.line("build kit: " + e.getMessage());
+            if (beforeHere) return olderKit(c, before, log, "it did not match its checksum");
             throw new BuildListener.Failure("The build kit for " + name + " did not match its checksum, so it was not used. Nothing was changed. Try again later.", BuildListener.NO_KIT);
         } catch (Busy e) {
             log.line("build kit: " + e.getMessage());
+            if (beforeHere) return olderKit(c, before, log, "GitHub is busy");
             throw new BuildListener.Failure("GitHub is busy, so the build kit was not downloaded. Nothing was changed. Try again in a few minutes.", BuildListener.NO_KIT);
         } catch (IOException e) {
             log.line("build kit: " + e);
+            if (beforeHere) return olderKit(c, before, log, offline(e) ? "there is no internet" : "it could not be downloaded");
             throw new BuildListener.Failure("Building " + name + " needs its build kit (" + BuildLogBundle.size(k.size) + ") once. "
                     + (offline(e) ? "There is no internet now" : "It could not be downloaded") + ", so nothing was started. Connect and tap Try again, or use a kit file.", BuildListener.NO_KIT);
         }
         log.line("build kit: " + k.file + " checked (SHA-256 " + k.sha256 + ")");
+        pin(c, k);
         return f;
     }
+
+    /** Games whose last fetch took the previous kit because the newer one could not be downloaded (fellBack: the build card says so) */
+    private static final java.util.Set<String> FELL_BACK = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static File olderKit(Context c, Kit before, Log log, String why) {
+        log.line("build kit: the newer kit was not downloaded (" + why + "): building with the previous one, " + before.file + " (rev " + before.rev + ")");
+        FELL_BACK.add(before.titleId);
+        return cached(c, before);   // stays pinned: the pack records the kit it was built with, so the cover still offers the newer one
+    }
+
+    /** Whether the game's last fetch took its previous kit (the newer one could not be downloaded) */
+    public static boolean fellBack(String titleId) { return FELL_BACK.contains(titleId); }
 
     /** After an app update: the kits no manifest of this version names go (packs keep what they play with, and a rebuild takes this version's kit) */
     static int prune(Context c) {
         java.util.Set<String> keep = new java.util.HashSet<>();
         for (Map<String, Kit> m : Arrays.asList(manifest(c), baked(c))) for (Kit k : m.values()) keep.add(k.sha256 + ".zip");
+        File[] pins = dir(c).listFiles((d, n) -> n.startsWith("pin-") && n.endsWith(".tsv"));
+        if (pins != null) for (File f : pins) {   // a build's kit stays while its pin is of this app version (pinned: another version's counts for nothing)
+            Kit p = pinned(c, f.getName().substring(4, f.getName().length() - 4));
+            if (p != null) keep.add(p.sha256 + ".zip"); else f.delete();
+        }
         File[] l = dir(c).listFiles((d, n) -> n.matches("[0-9a-f]{64}\\.zip") && !keep.contains(n));
         int n = 0;
         if (l != null) for (File f : l) if (f.delete()) n++;
@@ -279,13 +330,14 @@ public final class Kits {
         Kit k = manifest(c).get(titleId);
         if (k == null) return false;
         if (!cached(c, k).isFile()) { download(c, k, null); log.line("build kits: " + k.file + " downloaded"); }
+        pin(c, k);   // a fix of the play files: the pack's play files come from this kit now (keep)
         return true;
     }
 
     /** Kits ready ahead (KitsAhead): this version's newest manifest, then each listed game's kit the cache lacks; one that fails waits for the next check */
     static void ahead(Context c, java.util.Collection<String> titleIds, Log log) {
         if (!remote()) return;
-        refresh(c, log);
+        if (!refresh(c, log)) { log.line("build kits ahead: no internet: the next check"); return; }
         Map<String, Kit> m = manifest(c);
         int got = 0, failed = 0;
         for (String id : titleIds) {
@@ -293,7 +345,11 @@ public final class Kits {
             if (k == null || cached(c, k).isFile()) continue;
             if (Thread.currentThread().isInterrupted()) break;
             try { download(c, k, null); got++; }
-            catch (IOException e) { failed++; log.line("build kits ahead: " + k.file + ": " + e.getMessage()); }
+            catch (IOException e) {
+                failed++;
+                log.line("build kits ahead: " + k.file + ": " + e.getMessage());
+                if (offline(e)) break;   // the network went: the others wait for the next check, not a timeout each
+            }
         }
         log.line("build kits ahead: " + got + " downloaded" + (failed > 0 ? ", " + failed + " not now" : ""));
     }
@@ -314,19 +370,22 @@ public final class Kits {
     /** Every game of this version's manifest */
     public static java.util.Set<String> all(Context c) { return manifest(c).keySet(); }
 
-    /** Fetches this version's manifest from the releases (a fix replaces it there) and keeps it when it is well formed and for this app version */
-    static void refresh(Context c, Log log) {
+    /**
+     * Fetches this version's manifest from the releases (a fix replaces it there) and keeps it when it is well formed and for this app version, then the
+     * history and the index. False only when there is no internet (no address, no connection, a timeout): a download would fail too
+     */
+    static boolean refresh(Context c, Log log) {
         String url = BASE + "kits-" + BuildConfig.VERSION_NAME + ".tsv?t=" + System.currentTimeMillis();   // its own cache key each time: never an old copy from a cache on the way
         try {
             HttpsURLConnection conn = open(url, MANIFEST_MS, MANIFEST_MS, true);
             String text;
             try (InputStream in = conn.getInputStream()) { text = text(limit(in, 1 << 20)); }
             finally { conn.disconnect(); }
-            if (parse(text, BuildConfig.VERSION_NAME) == null) { log.line("build kits: the releases' manifest is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand"); return; }
+            if (parse(text, BuildConfig.VERSION_NAME) == null) { log.line("build kits: the releases' manifest is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand"); return true; }
             replace(new File(dir(c), FETCHED), text.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             log.line("build kits: manifest not fetched (" + e.getMessage() + "): the one in hand");
-            return;
+            return !offline(e);
         }
         // and the games' build kit history beside it (What's new): one file for every game, the same for everyone
         try {
@@ -334,7 +393,7 @@ public final class Kits {
             String text;
             try (InputStream in = conn.getInputStream()) { text = text(limit(in, 4 << 20)); }
             finally { conn.disconnect(); }
-            if (parseHistory(text) == null) { log.line("build kits: the releases' history is not one: kept the one in hand"); return; }
+            if (parseHistory(text) == null) { log.line("build kits: the releases' history is not one: kept the one in hand"); return true; }
             replace(new File(dir(c), HISTORY), text.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             log.line("build kits: history not fetched (" + e.getMessage() + ")");
@@ -347,12 +406,13 @@ public final class Kits {
             finally { conn.disconnect(); }
             if (!text.startsWith("# build kit index") || !text.split("\n")[0].contains("\tapp " + BuildConfig.VERSION_NAME)) {
                 log.line("build kits: the releases' index is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand");
-                return;
+                return true;
             }
             replace(new File(dir(c), INDEX), text.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             log.line("build kits: index not fetched (" + e.getMessage() + ")");
         }
+        return true;
     }
 
     private static final class Mismatch extends IOException { Mismatch(String m) { super(m); } }
@@ -557,7 +617,7 @@ public final class Kits {
     /** After a build, and after a fix of the play files: the game's kit's play files into the pack */
     public static void keep(Context c, String titleId, File pack) throws IOException {
         if (!remote() || pack == null) return;
-        Kit k = manifest(c).get(titleId);
+        Kit k = pinned(c, titleId) != null ? pinned(c, titleId) : manifest(c).get(titleId);   // the kit the build took, not a newer one a check brought
         File kit = kit(c, titleId);
         if (k == null || kit == null) return;
         boolean own = isUnchecked(c, titleId);

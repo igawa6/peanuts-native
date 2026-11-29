@@ -72,7 +72,7 @@ public final class KitsAhead extends JobService {
                 catch (RuntimeException e) { Log.w(TAG, "build kits: prune: " + e); }
             }, "kits-prune").start();
         }
-        if (Kits.remote() && !fixesChecked && !packs.isEmpty()) {
+        if (Kits.remote() && !fixesChecked && !packs.isEmpty() && !PeanutsPrefs.kitsAhead(c).equals("build")) {   // Only when I build: no check at the start
             fixesChecked = true;
             Context app = c.getApplicationContext();
             new Thread(() -> {

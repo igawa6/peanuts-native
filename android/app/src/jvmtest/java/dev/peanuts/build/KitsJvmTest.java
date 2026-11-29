@@ -219,6 +219,26 @@ public final class KitsJvmTest {
         Files.write(cut.toPath(), Arrays.copyOf(Files.readAllBytes(whole.toPath()), (int) whole.length() - 10));
         check(!Kits.matches(cut, sha(Files.readAllBytes(whole.toPath()))) && !Kits.matches(new File(root, "none.zip"), "0"), "a cut kit or no file does not");
 
+        // the kit a build took is pinned: a newer manifest meanwhile changes nothing for that build (the packer, the readers, the pack's record) or the cache
+        Context.baked = good.getBytes(StandardCharsets.UTF_8);
+        new File(Kits.dir(c), Kits.FETCHED).delete();
+        Kits.pin(c, Kits.manifest(c).get(ID));
+        Files.write(new File(Kits.dir(c), Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 7, fixed)).getBytes(StandardCharsets.UTF_8));
+        check(Kits.manifest(c).get(ID).rev == 7 && Arrays.equals(Files.readAllBytes(Kits.kit(c, ID).toPath()), kit), "the pinned kit, not the newer manifest's");
+        File pinPack = new File(root, "pinpack");
+        pinPack.mkdirs();
+        Kits.keep(c, ID, pinPack);
+        check(Kits.keptRev(pinPack) == 1, "the pack records the kit the build took");
+        Kits.prune(c);
+        check(Kits.kit(c, ID) != null && Kits.cached(c, Kits.pinned(c, ID)).isFile(), "the pinned kit survives pruning");
+        File oldPin = new File(Kits.dir(c), "pin-" + OTHER + ".tsv");
+        Files.write(oldPin.toPath(), manifest("0.1.9", row(OTHER, 1, other)).getBytes(StandardCharsets.UTF_8));
+        check(Kits.pinned(c, OTHER) == null, "another app version's pin counts for nothing");
+        Kits.prune(c);
+        check(!oldPin.exists(), "and goes at the next prune");
+        new File(Kits.dir(c), Kits.FETCHED).delete();
+        new File(Kits.dir(c), "pin-" + ID + ".tsv").delete();
+
         // after an app update: kits no manifest of this version names go, this version's stay
         File stray = new File(Kits.dir(c), "f".repeat(64) + ".zip");
         Files.write(stray.toPath(), fixed);
