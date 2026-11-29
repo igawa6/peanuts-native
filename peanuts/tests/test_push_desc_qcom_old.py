@@ -1,7 +1,7 @@
 """The profile key push_desc_qcom_old (dm/games/README.md): on Qualcomm's own driver before 512.800 (V.qcom_old), `off` makes the Android replay create draw and
-compute pipeline layouts without push descriptors, as the default of DM_VK_PUSH_DESC (dm/gfx/vk_android/vka_pso.c layout_slow). Untitled Goose Game and Sea of
-Stars set it (#888, #907); every other profile keeps push descriptors on every driver, as before the switch existed: off cost Breath of the Wild about 45 % more
-replay CPU on 512.676. The player's own DM_VK_PUSH_DESC line (env.txt, Extra environment) still wins both ways.
+compute pipeline layouts without push descriptors, as the default of DM_VK_PUSH_DESC (dm/gfx/vk_android/vka_pso.c layout_slow). Untitled Goose Game, Sea of
+Stars, Hollow Knight: Silksong and TRIANGLE STRATEGY set it (#888, #907, c3b1393e, #1153); every other profile keeps push descriptors on every driver, as
+before the switch existed: off cost Breath of the Wild about 45 % more replay CPU on 512.676. The player's own DM_VK_PUSH_DESC line (env.txt, Extra environment) still wins both ways.
 
 Checked here: game.py's values and macro, the macro for every real profile, the generic host's runtime profile field (gen_runtime_profile.py), the layout_slow
 expression cut from vka_pso.c and compiled against the expression before the switch (V.push_desc && ndesc <= V.max_push) over every driver state, and the
@@ -20,7 +20,7 @@ GAME = ROOT / 'dm/games/game.py'
 GEN = ROOT / 'dm/peanuts/profile/gen_runtime_profile.py'
 PSO = ROOT / 'dm/gfx/vk_android/vka_pso.c'
 AUTO = ROOT / 'dm/gfx/vk_android/vka_auto.h'
-SET = ('010082400BCC6000', '01008C0016544000', '010013C00E930000')   # Untitled Goose Game, Sea of Stars, Hollow Knight: Silksong
+SET = ('010082400BCC6000', '01008C0016544000', '010013C00E930000', '0100CC80140F8000')   # Untitled Goose Game, Sea of Stars, Hollow Knight: Silksong, TRIANGLE STRATEGY
 ID = '0100000000F0F000'
 TSV = ('title_id\t' + ID + '\nname\tTest\nprogram_id\t' + ID + '\nmodules\tmain\nromfs_marker\tromfs.img\n'
        'mem_reserve\t0x100000\nmem_alias\t0x100000\nmem_stack\t0x100000\napp_pool\t0x100000\n')
@@ -80,7 +80,7 @@ class RuntimeProfile(unittest.TestCase):   # the generic host's profile.bin carr
         with tempfile.TemporaryDirectory() as d:
             c = Path(d, 'read.c'); c.write_text(READ)
             subprocess.run(['cc', '-std=gnu11', '-Wall', '-Werror', '-I', str(GEN.parent), '-o', str(Path(d, 'read')), str(c)], check=True)
-            for title, want in ((SET[0], 1), (SET[1], 1), ('01007EF00011E000', 0)):   # (Breath of the Wild: no row)
+            for title, want in [(t, 1) for t in SET] + [('01007EF00011E000', 0)]:   # (Breath of the Wild: no row)
                 out = Path(d, title + '.bin')
                 subprocess.run([sys.executable, str(GEN), 'profile', title, str(out)], check=True, capture_output=True)
                 got = subprocess.run([str(Path(d, 'read')), str(out)], check=True, capture_output=True, text=True).stdout
