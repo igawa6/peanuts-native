@@ -3849,12 +3849,14 @@ Upstream candidate: yes (a launcher cap passed in `DM_FPS_TARGET` is lost the sa
 
 Kirby Star Allies' opening movie drew black while its sound played. The game's movie player reads `nv12-colorspace` from the decoder's output format and indexes
 its YUV to RGB matrices by it (1 BT.601 limited, 2 BT.601 full, 3 BT.709 limited, 4 BT.709 full); the host never set the key, `FindInt32` left 0 and the player took
-its default matrix, all zeros. `md_format` now sets the key from the colour space the decoder declares (libvpx's picture, Android's MediaCodec through `mavc_colour`),
-and from the host's own rule for its RGBA conversion when none is declared (BT.709 from 720 lines up, else BT.601, limited range).
+its default matrix, all zeros. `md_format` now sets the key as the SDK's own decoder chooses it: from the colour space the H.264 SPS's VUI declares (`movie_vui.h` through
+`mavc_colour`; libvpx's picture for VP9), BT.709 only when matrix, primaries and transfer all say so, BT.601 limited when the stream declares nothing, whatever its size.
 [Reference](../docs/reference/movies.md#nv12-colorspace-a-players-yuv-to-rgb-matrix). Upstream candidate: yes (general: only adds a key every player may read).
 
 | File | Hunks | Change | Marker |
 |---|---|---|---|
 | `dm/host/hle_movie.c` | 6 | `md_colorspace` and the `nv12-colorspace` key in `md_format`; the decoder's declared colour space kept from libvpx and the Android H.264 decoder, cleared at `Configure` | `PEANUTS(upstream-candidate)` / `PEANUTS` |
-| `dm/host/hle_movie_avc.h`, `dm/host/plat/movie_avc_android.c` | 1 each | `mavc_colour` (Android only; VideoToolbox's callers keep the default) | `PEANUTS(upstream-candidate)` |
+| `dm/host/hle_movie_avc.h`, `dm/host/hle_movie_avc.c`, `dm/host/plat/movie_avc_android.c` | 1 each | `mavc_colour`: the SPS's colour space (`movie_vui.h`) | `PEANUTS(upstream-candidate)` |
+| `dm/host/movie_vui.h`, `dm/host/tests/t_movie_vui.c` | new | the SPS VUI reader and its test | `PEANUTS(upstream-candidate)` |
+| `dm/host/tests/Makefile` | 1 | `t_movie_vui` | `PEANUTS(upstream-candidate)` |
 | `docs/reference/movies.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line | `PEANUTS begin(upstream-candidate)`/`end`, generated |
