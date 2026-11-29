@@ -115,6 +115,8 @@ public final class Kits {
     /** The game's kit in the cache, as the manifest names it; null when it is not there (or in a bundled APK) */
     public static File kit(Context c, String titleId) {
         if (!remote()) return null;
+        File own = unchecked(c, titleId);
+        if (own.isFile()) return own;
         Kit k = manifest(c).get(titleId);
         File f = k == null ? null : cached(c, k);
         return f != null && f.isFile() ? f : null;
@@ -137,6 +139,7 @@ public final class Kits {
      */
     public static File fetch(Context c, String titleId, String name, Progress p, Log log) throws IOException {
         if (!remote()) return null;
+        if (unchecked(c, titleId).isFile()) { log.line("build kit: a kit file that is not checked (no code, the app's own game.tsv), picked on this phone"); return unchecked(c, titleId); }
         refresh(c, log);
         Kit k = manifest(c).get(titleId);
         if (k == null) throw new BuildListener.Failure("This app version has no build kit for " + name + ". Update the app, then build it again.", BuildListener.OTHER);
@@ -159,6 +162,16 @@ public final class Kits {
         }
         log.line("build kit: " + k.file + " checked (SHA-256 " + k.sha256 + ")");
         return f;
+    }
+
+    /** After an app update: the kits no manifest of this version names go (packs keep what they play with, and a rebuild takes this version's kit) */
+    static int prune(Context c) {
+        java.util.Set<String> keep = new java.util.HashSet<>();
+        for (Map<String, Kit> m : Arrays.asList(manifest(c), baked(c))) for (Kit k : m.values()) keep.add(k.sha256 + ".zip");
+        File[] l = dir(c).listFiles((d, n) -> n.matches("[0-9a-f]{64}\\.zip") && !keep.contains(n));
+        int n = 0;
+        if (l != null) for (File f : l) if (f.delete()) n++;
+        return n;
     }
 
     /** The game's kit in the cache, downloaded when it is not (no build words: KitsAhead's fixes); false when the manifest has none for it */
@@ -278,11 +291,41 @@ public final class Kits {
         return h.toString();
     }
 
+    /** A kit file the player picked that no manifest names, taken because it holds no code (importFile): builds of the game use it until it is removed */
+    static File unchecked(Context c, String titleId) { return new File(dir(c), "unchecked-" + titleId + ".zip"); }
+
+    public static boolean isUnchecked(Context c, String titleId) { return remote() && unchecked(c, titleId).isFile(); }
+
+    public static int uncheckedCount(Context c) {
+        File[] l = dir(c).listFiles((d, n) -> n.startsWith("unchecked-") && n.endsWith(".zip"));
+        return l == null ? 0 : l.length;
+    }
+
+    /** Stops using every kit file that is not checked; the next builds take the releases' kits */
+    public static int removeUnchecked(Context c) {
+        File[] l = dir(c).listFiles((d, n) -> n.startsWith("unchecked-") && n.endsWith(".zip"));
+        int n = 0;
+        if (l != null) for (File f : l) if (f.delete()) n++;
+        return n;
+    }
+
+    /** What importFile took: the game, and whether a trusted manifest named the file */
+    public static final class Taken {
+        public final String titleId; public final boolean checked;
+        Taken(String titleId, boolean checked) { this.titleId = titleId; this.checked = checked; }
+    }
+
     /**
-     * Use a kit file: takes it when its SHA-256 is one the app trusts (the APK's manifest or the last one fetched over https), and returns its title ID; a kit
-     * carries patches.py, which the packer runs in the app's own process, so a file no manifest names is never used.
+     * Use a kit file: taken as checked when its SHA-256 is one the app trusts (the APK's manifest or the last one fetched over https). A file no manifest
+     * names is taken only when it holds no code and changes nothing but the game's tables (uncheckedProblem): a kit carries patches.py, which the packer
+     * runs in the app's own process, and game.tsv, whose rows become the game's environment.
      */
-    public static String importFile(Context c, InputStream in) throws IOException {
+    public static Taken importFile(Context c, InputStream in) throws IOException {
+        return importFile(c, in, null);
+    }
+
+    /** apkFiles: the APK's own game.tsv and profiles files of a game, by kit path (null: read them from the APK) */
+    static Taken importFile(Context c, InputStream in, java.util.function.Function<String, Map<String, byte[]>> apkFiles) throws IOException {
         File d = dir(c), part = new File(d, "import.part");
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
         String sha;
@@ -291,13 +334,69 @@ public final class Kits {
         Kit match = null;
         for (Map<String, Kit> m : Arrays.asList(manifest(c), baked(c)))
             for (Kit k : m.values()) if (k.sha256.equals(sha) && match == null) match = k;
-        if (match == null) {
-            part.delete();
-            throw new IOException("This file does not match a build kit this app knows, so it was not used. Download it from the Peanuts Native releases page, "
-                    + "or connect once so the app can check newer kits.");
+        if (match != null) {
+            Files.move(part.toPath(), cached(c, match).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            unchecked(c, match.titleId).delete();   // a checked kit of the game: the releases' kits again
+            return new Taken(match.titleId, true);
         }
-        Files.move(part.toPath(), cached(c, match).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        return match.titleId;
+        String[] id = new String[1];
+        String problem;
+        try { problem = uncheckedProblem(c, part, id, apkFiles); }
+        catch (IOException e) { problem = "it is not a build kit"; }
+        if (problem != null) {
+            part.delete();
+            throw new IOException("This file does not match a build kit this app knows, so it was not used: " + problem + ". Download the kit from the Peanuts Native "
+                    + "releases page, or connect once so the app can check newer kits.");
+        }
+        Files.move(part.toPath(), unchecked(c, id[0]).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        return new Taken(id[0], false);
+    }
+
+    /**
+     * Why a kit file no manifest names cannot be used, or null: it must be a kit of a game this app version has (kit.tsv's format 1 and title ID), hold
+     * only that game's folder and play files, no Python at all, and the app's own game.tsv and play files byte for byte; only the tables may differ
+     */
+    static String uncheckedProblem(Context c, File f, String[] titleId, java.util.function.Function<String, Map<String, byte[]>> apkFiles) throws IOException {
+        Map<String, byte[]> files = new HashMap<>();
+        try (ZipInputStream z = new ZipInputStream(new FileInputStream(f))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) if (!e.isDirectory()) files.put(e.getName(), readAll(z));
+        }
+        byte[] tsv = files.get("kit.tsv");
+        if (tsv == null) return "it is not a build kit";
+        Map<String, String> head = new HashMap<>();
+        for (String l : new String(tsv, StandardCharsets.UTF_8).split("\n")) { int t = l.indexOf('\t'); if (t > 0 && !l.startsWith("file\t")) head.put(l.substring(0, t), l.substring(t + 1)); }
+        String id = head.getOrDefault("title_id", "");
+        if (!"1".equals(head.get("format")) || !id.matches("[0-9A-F]{16}")) return "it is not a build kit of a format this app knows";
+        if (!manifest(c).containsKey(id) && !baked(c).containsKey(id)) return "this app version has no game " + id;
+        String dirPrefix = "dm/games/" + id + "/", playPrefix = "profiles/" + id + ".";
+        for (String n : files.keySet()) {
+            if (n.endsWith(".py")) return "it holds code (" + n + ")";
+            if (!n.equals("kit.tsv") && !n.startsWith(dirPrefix) && !n.startsWith(playPrefix)) return "it holds a file of another game (" + n + ")";
+            if (n.contains("..")) return "it holds a file outside its folder (" + n + ")";
+        }
+        Map<String, byte[]> own = apkFiles != null ? apkFiles.apply(id) : apkFiles(c, id);
+        for (Map.Entry<String, byte[]> e : own.entrySet()) {
+            boolean play = e.getKey().startsWith(playPrefix);   // a play file the kit leaves out: the APK's is played (keep)
+            if (!(play && !files.containsKey(e.getKey())) && !Arrays.equals(e.getValue(), files.get(e.getKey())))
+                return "its " + e.getKey().substring(e.getKey().lastIndexOf('/') + 1) + " is not the app's own";
+        }
+        for (String n : files.keySet()) if (n.startsWith(playPrefix) && !own.containsKey(n)) return "it adds " + n.substring(n.lastIndexOf('/') + 1);
+        titleId[0] = id;
+        return null;
+    }
+
+    /** The APK's own game.tsv (in tools.zip) and play files (assets/profiles) of a game, by the paths a kit has them */
+    static Map<String, byte[]> apkFiles(Context c, String id) throws IOException {
+        Map<String, byte[]> out = new HashMap<>();
+        try (ZipInputStream z = new ZipInputStream(c.getAssets().open("pack/tools.zip"))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) if (e.getName().equals("dm/games/" + id + "/game.tsv")) { out.put(e.getName(), readAll(z)); break; }
+        }
+        for (String x : new String[] {"profile.bin", "seed", "programs"}) {
+            try (InputStream in = c.getAssets().open("profiles/" + id + "." + x)) { out.put("profiles/" + id + "." + x, readAll(in)); }
+            catch (FileNotFoundException e) { /* the game has none */ }
+        }
+        if (!out.containsKey("dm/games/" + id + "/game.tsv")) throw new IOException("no game.tsv of " + id + " in this APK");
+        return out;
     }
 
     /**
@@ -338,8 +437,9 @@ public final class Kits {
     public static void keep(Context c, String titleId, File pack) throws IOException {
         if (!remote() || pack == null) return;
         Kit k = manifest(c).get(titleId);
-        File kit = k == null ? null : cached(c, k);
-        if (kit == null || !kit.isFile()) return;
+        File kit = kit(c, titleId);
+        if (k == null || kit == null) return;
+        boolean own = isUnchecked(c, titleId);
         File d = new File(pack, PACK_KIT);
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
         try (FileInputStream in = new FileInputStream(kit)) { write(new File(d, PAIRS), ProfilePairs.fromZip(in.getChannel(), 0, kit.length(), titleId)); }
@@ -353,8 +453,8 @@ public final class Kits {
             File f = new File(d, p[1]);
             if (got.containsKey(p[1])) write(f, got.get(p[1])); else f.delete();
         }
-        write(new File(d, RECORD), ("title_id\t" + titleId + "\nrev\t" + k.rev + "\nsha256\t" + k.sha256 + "\nbuild\t" + k.build + "\nplay\t" + k.play + "\n")
-                .getBytes(StandardCharsets.UTF_8));
+        write(new File(d, RECORD), ("title_id\t" + titleId + "\nrev\t" + (own ? 0 : k.rev) + "\nsha256\t" + (own ? "unchecked" : k.sha256)
+                + "\nbuild\t" + (own ? "" : k.build) + "\nplay\t" + (own ? "" : k.play) + "\n" + (own ? "unchecked\t1\n" : "")).getBytes(StandardCharsets.UTF_8));
     }
 
     /** A file the pack keeps, or null: the kit's own when this build kept it */
@@ -381,7 +481,7 @@ public final class Kits {
                 if (t > 0) was.put(l.substring(0, t), l.substring(t + 1));
             }
         } catch (IOException e) { return null; }
-        if (k.sha256.equals(was.get("sha256")) || k.rev <= parseInt(was.get("rev"))) return null;
+        if (isUnchecked(c, titleId) || k.sha256.equals(was.get("sha256")) || k.rev <= parseInt(was.get("rev")) && !was.containsKey("unchecked")) return null;
         return !k.build.isEmpty() && k.build.equals(was.get("build")) ? FIX_PLAY : FIX_BUILD;
     }
 

@@ -56,7 +56,7 @@ public final class KitsAhead extends JobService {
         return new JobInfo.Builder(id, new ComponentName(c, KitsAhead.class)).setRequiredNetworkType(network(c));
     }
 
-    private static boolean fixesChecked;   // once per process: the manifest at the app's start
+    private static boolean fixesChecked, pruned;   // once per process: the manifest at the app's start, the kits of an earlier version
 
     /**
      * The newest scan's games (Library): kept for the check, and a game not seen before asks for a check now. packs: the built games' pack folders. Once
@@ -64,6 +64,11 @@ public final class KitsAhead extends JobService {
      * kit downloaded when the network may be used, &lt;pack&gt;/kit/ replaced); a fix of what a build reads shows on the cover at the next scan (Library).
      */
     public static void library(Context c, List<String> titleIds, Map<String, File> packs) {
+        if (Kits.remote() && !pruned) {
+            pruned = true;
+            Context app = c.getApplicationContext();
+            new Thread(() -> { int n = Kits.prune(app); if (n > 0) Log.i(TAG, "build kits: " + n + " of an earlier app version removed"); }, "kits-prune").start();
+        }
         if (Kits.remote() && !fixesChecked && !packs.isEmpty()) {
             fixesChecked = true;
             Context app = c.getApplicationContext();

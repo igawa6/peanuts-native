@@ -38,17 +38,23 @@ public final class KitImportUi {
         Uri u = data.getData();
         new Thread(() -> {
             String error = null;
+            Kits.Taken taken = null;
             try (InputStream in = a.getContentResolver().openInputStream(u)) {
                 if (in == null) throw new IOException("This file could not be opened.");
-                Kits.importFile(a, in);
+                taken = Kits.importFile(a, in);
             } catch (IOException | SecurityException e) {
                 error = e.getMessage() == null ? "This file could not be read." : e.getMessage();
             }
             String why = error;
+            boolean checked = taken != null && taken.checked;
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 if (why != null) { Feel.refused(a); new AlertDialog.Builder(a).setTitle("Kit file not used").setMessage(why).setPositiveButton("OK", null).show(); return; }
-                Toast.makeText(a, "Build kit checked. Builds of this game use it.", Toast.LENGTH_LONG).show();
+                if (checked) Toast.makeText(a, "Build kit checked. Builds of this game use it.", Toast.LENGTH_LONG).show();
+                else new AlertDialog.Builder(a).setTitle("Not checked")
+                        .setMessage("No release names this build kit, so the app could not check where it comes from. It holds no code and only changes the game's "
+                                + "tables, so builds of the game use it, and their card and log say so. Settings › App › Build kits stops using it.")
+                        .setPositiveButton("OK", null).show();
                 if (then != null) then.run();
             });
         }, "kit-import").start();

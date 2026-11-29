@@ -80,7 +80,7 @@ public final class KitsJvmTest {
         // a kit file: taken only when a trusted manifest names it
         check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(fixed)), "does not match"), "a kit file no manifest names");
         check(!new File(Kits.dir(c), "import.part").exists(), "a refused file leaves nothing behind");
-        check(Kits.importFile(c, new ByteArrayInputStream(kit)).equals(ID), "the APK's manifest names it");
+        check(Kits.importFile(c, new ByteArrayInputStream(kit)).titleId.equals(ID), "the APK's manifest names it");
         File cached = Kits.kit(c, ID);
         check(cached != null && Arrays.equals(Files.readAllBytes(cached.toPath()), kit), "it is in the cache");
         try (InputStream in = Kits.tables(c, ID)) { check(Arrays.equals(in.readAllBytes(), kit), "the tables are the kit"); }
@@ -91,8 +91,8 @@ public final class KitsJvmTest {
         File d = Kits.dir(c);
         Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 2, fixed)).getBytes(StandardCharsets.UTF_8));
         check(Kits.manifest(c).get(ID).rev == 2 && Kits.kit(c, ID) == null, "the fix is asked for, not the old kit");
-        check(Kits.importFile(c, new ByteArrayInputStream(fixed)).equals(ID) && Kits.kit(c, ID) != null, "the fix as a kit file");
-        check(Kits.importFile(c, new ByteArrayInputStream(kit)).equals(ID), "the APK's own kit is still trusted");
+        check(Kits.importFile(c, new ByteArrayInputStream(fixed)).titleId.equals(ID) && Kits.kit(c, ID) != null, "the fix as a kit file");
+        check(Kits.importFile(c, new ByteArrayInputStream(kit)).titleId.equals(ID), "the APK's own kit is still trusted");
         Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.9", row(ID, 2, fixed)).getBytes(StandardCharsets.UTF_8));
         check(Kits.manifest(c).get(ID).rev == 1, "a fetched manifest of another version is not used");
 
@@ -112,7 +112,7 @@ public final class KitsJvmTest {
         // an entry outside the game's folder is refused and nothing is changed
         byte[] evil = zip("dm/games/" + ID + "/../../../escaped.txt", "x");
         Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 3, evil)).getBytes(StandardCharsets.UTF_8));
-        check(Kits.importFile(c, new ByteArrayInputStream(evil)).equals(ID), "the evil kit in the cache (as if a manifest named it)");
+        check(Kits.importFile(c, new ByteArrayInputStream(evil)).titleId.equals(ID), "the evil kit in the cache (as if a manifest named it)");
         check(refused(() -> Kits.place(c, repo, ID), "outside"), "an entry outside its folder");
         check(!new File(root, "escaped.txt").exists() && new File(game, "game.tsv").isFile(), "nothing written outside, the game's folder as it was");
         new File(d, Kits.FETCHED).delete();
@@ -143,6 +143,41 @@ public final class KitsJvmTest {
         check(Kits.fix(c, ID, pack) == null, "an older rev is never a fix");
         check(Kits.parse(manifest("0.1.10", row(ID, 1, kit) + "\tnothex\t" + p1), "0.1.10") == null, "a damaged digest makes the manifest unused");
         new File(d, Kits.FETCHED).delete();
+
+        // a kit file no manifest names: taken only without code, and with the app's own game.tsv and play files; only the tables may differ
+        Context.baked = good.getBytes(StandardCharsets.UTF_8);
+        java.util.function.Function<String, Map<String, byte[]>> apk = id -> {
+            Map<String, byte[]> m2 = new java.util.HashMap<>();
+            m2.put("dm/games/" + id + "/game.tsv", "name\tThe APK's\n".getBytes(StandardCharsets.UTF_8));
+            m2.put("profiles/" + id + ".profile.bin", "PNRP".getBytes(StandardCharsets.UTF_8));
+            return m2;
+        };
+        String head = "format\t1\ntitle_id\t" + ID + "\n";
+        byte[] own = zip("kit.tsv", head, "dm/games/" + ID + "/game.tsv", "name\tThe APK's\n", "dm/games/" + ID + "/shader_map.tsv", "a new table\n",
+                "profiles/" + ID + ".profile.bin", "PNRP");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(zip("kit.tsv", head, "dm/games/" + ID + "/game.tsv", "name\tThe APK's\n",
+                "dm/games/" + ID + "/patches.py", "import os\n")), apk), "holds code"), "a kit file with code");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(zip("kit.tsv", head, "dm/games/" + ID + "/game.tsv", "name\tChanged\n")), apk),
+                "game.tsv is not the app's own"), "a kit file that changes game.tsv");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(zip("kit.tsv", head, "dm/games/" + ID + "/game.tsv", "name\tThe APK's\n",
+                "profiles/" + ID + ".profile.bin", "PNRX")), apk), "profile.bin is not the app's own"), "a kit file that changes the play files");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(zip("kit.tsv", head, "dm/games/" + ID + "/game.tsv", "name\tThe APK's\n",
+                "profiles/" + ID + ".profile.bin", "PNRP", "dm/games/" + OTHER + "/game.tsv", "x")), apk), "another game"), "a kit file with another game's files");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(zip("kit.tsv", "format\t1\ntitle_id\t0100FFFFFFFFF000\n")), apk), "no game"), "a game this version has not");
+        Kits.Taken t = Kits.importFile(c, new ByteArrayInputStream(own), apk);
+        check(t.titleId.equals(ID) && !t.checked && Kits.isUnchecked(c, ID) && Kits.uncheckedCount(c) == 1, "taken, not checked");
+        check(Arrays.equals(Files.readAllBytes(Kits.kit(c, ID).toPath()), own), "builds of the game use it");
+        Kits.keep(c, ID, pack);
+        check(Kits.fix(c, ID, pack) == null && new String(Files.readAllBytes(Kits.kept(pack, Kits.RECORD).toPath()), StandardCharsets.UTF_8).contains("unchecked\t1"), "its record, no fix question");
+        check(Kits.removeUnchecked(c) == 1 && !Kits.isUnchecked(c, ID) && Arrays.equals(Files.readAllBytes(Kits.kit(c, ID).toPath()), kit), "stopped: the release's kit again");
+        check(Kits.FIX_BUILD.equals(Kits.fix(c, ID, pack)), "a pack built with it asks to rebuild with the release's kit");
+        Kits.importFile(c, new ByteArrayInputStream(own), apk);
+        check(Kits.importFile(c, new ByteArrayInputStream(kit)).checked && !Kits.isUnchecked(c, ID), "a checked kit file of the game ends the unchecked one");
+
+        // after an app update: kits no manifest of this version names go, this version's stay
+        File stray = new File(Kits.dir(c), "f".repeat(64) + ".zip");
+        Files.write(stray.toPath(), fixed);
+        check(Kits.prune(c) >= 1 && !stray.exists() && Kits.kit(c, ID) != null, "an earlier version's kit goes, this one's stays");
 
         // more bytes than the manifest's size are an error, not a kit
         check(refused(() -> Kits.copy(new ByteArrayInputStream(new byte[100]), new ByteArrayOutputStream(), 99, null), "more bytes"), "the size limit");

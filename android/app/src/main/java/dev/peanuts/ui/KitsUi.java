@@ -94,6 +94,12 @@ final class KitsUi {
         PUi.Setting file = new PUi.Setting(a, "", "Use a kit file…", Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pick(a, null)))
                 .value("A kit downloaded on another device, for building without internet").chevron(a);
         PUi.add(wrap, file.view, 4);
+        if (Kits.uncheckedCount(a) > 0) {
+            PUi.Setting stop = new PUi.Setting(a, "", "Stop using kit files that are not checked", null).chevron(a)
+                    .value(Kits.uncheckedCount(a) == 1 ? "1 game builds with one" : Kits.uncheckedCount(a) + " games build with one");
+            stop.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> { Kits.removeUnchecked(a); stop.view.setVisibility(View.GONE); show.run(); }));
+            PUi.add(wrap, stop.view, 4);
+        }
         PUi.sheet(a, "Build kits", wrap).setPositiveButton("Done", null).show();
     }
 }

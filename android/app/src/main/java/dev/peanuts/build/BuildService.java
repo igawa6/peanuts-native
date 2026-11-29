@@ -217,6 +217,7 @@ public final class BuildService extends Service {
         if (q.saveFailed != null) Log.w(TAG, "queue: its file could not be written (" + q.saveFailed + ")");
         BuildQueue.Item last = null;
         try {
+            prefetchKits(q);
             while (!cancelAll && !q.held()) {
                 BuildQueue.Item next = q.next();
                 if (next == null) break;
@@ -638,7 +639,7 @@ public final class BuildService extends Service {
             if (prepareFailed != null) throw prepareFailed;
             try { Kits.keep(this, r.titleId, pack); } catch (IOException e) { log("build kit: its play files were not kept in the pack (" + e.getMessage() + ")"); }   // play takes them from the APK then
             ok = true;
-            message = name + " is ready to play." + reused(r, dump) + shadersLeftOut(r, dump);
+            message = name + " is ready to play." + reused(r, dump) + shadersLeftOut(r, dump) + (Kits.isUnchecked(this, r.titleId) ? " Built with a build kit that is not checked." : "");
             progress("done", 100, message);
             dev.peanuts.ui.CrackedCount.never(() -> cracked(r, dump, startedAt), e -> Log.w(TAG, "peanuts cracked: the build is not counted: " + e));   // after done; a failure in it is logged, never the build's
             startCheck(r, dump);
@@ -938,6 +939,21 @@ public final class BuildService extends Service {
     }
 
     /** (c) the companion beside the pack: <title ID>-work/peanuts/<Name>/ */
+    /**
+     * Build all and the queue: the build kits of every queued game in one go, before the first build, so the queue does not stop at each game for the
+     * network. A kit that is not downloaded now is tried again by that game's own build (stepKit), which says why when it fails too
+     */
+    private void prefetchKits(BuildQueue q) {
+        if (!Kits.remote()) return;
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        for (BuildQueue.Item it : q.waiting()) ids.add(it.titleId());
+        if (ids.size() < 2) return;   // one game: its own build gets its kit
+        long[] s = Kits.status(this, ids);
+        if (s[0] == s[1]) return;
+        if (worker != null && !timedOut) nm.notify(NOTE, note(0, "Getting " + (s[1] - s[0]) + " build kits, " + BuildLogBundle.size(s[3] - s[2])));
+        Kits.ahead(this, ids, line -> Log.i(TAG, line));
+    }
+
     /** A remote APK carries no shader tables: the game's build kit comes first (Kits), so a missing one stops the build in seconds, before anything is imported */
     private void stepKit(BuildRequest r) throws IOException {
         if (!Kits.remote()) return;
