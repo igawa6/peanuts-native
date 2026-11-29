@@ -49,6 +49,8 @@ change the tools, since the app version's own tools and host read the kit.
 - **Use a kit file…**: a kit downloaded on another device. It is taken only when the APK's manifest or the last one fetched names its
   SHA-256: a kit carries `patches.py`, which the packer runs inside the app.
 - The cache is `files/peanuts/kits/<sha256>.zip`.
+- **A pack made on a computer** (`peanuts/scripts/peanuts_build.py`) gets `<pack>/kit/pairs.bin` from the checkout's tables, with the same rule, so
+  a remote app plays it with the whole preparing list and no kit.
 
 ## Privacy
 

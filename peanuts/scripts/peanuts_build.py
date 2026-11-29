@@ -534,6 +534,35 @@ def pack(target, extra, dry):
     return done
 
 
+PAIR_KEY = re.compile('[0-9a-fA-F]{16}')
+
+
+def pairs_bytes(game_dir):
+    """The game's programs for the preparing step, as the app makes them (dev.peanuts.build.ProfilePairs, build.gradle's rule before it): the rows of
+    shader_pairs.tsv then pso_pairs.tsv (lines end at \\n, \\r or \\r\\n), a line starting with '#' or without two 16-digit keys skipped, each pair once as
+    written, each row the two keys as 16 bytes. The host stamps how far it prepared a driver's cache with their hash, so they are exactly the app's"""
+    seen, out = set(), bytearray()
+    for t in ('shader_pairs.tsv', 'pso_pairs.tsv'):
+        f = Path(game_dir) / t
+        if not f.is_file(): continue
+        lines = re.split(r'\r\n|\r|\n', f.read_bytes().decode('utf-8'))
+        if lines and lines[-1] == '': lines.pop()
+        for line in lines:
+            if line.startswith('#'): continue
+            c = re.split(r'[ \t\n\x0b\f\r]+', line.strip(''.join(map(chr, range(33)))), 2)
+            if len(c) >= 2 and PAIR_KEY.fullmatch(c[0]) and PAIR_KEY.fullmatch(c[1]) and c[0] + c[1] not in seen:
+                seen.add(c[0] + c[1])
+                out += bytes.fromhex(c[0] + c[1])
+    return bytes(out)
+
+
+def keep_pairs(pack_dir, app):
+    """<pack>/kit/pairs.bin, as a build on the phone keeps it (Kits.keep): an app that downloads its build kits plays the pack without one"""
+    d = Path(pack_dir) / 'kit'
+    d.mkdir(exist_ok=True)
+    (d / 'pairs.bin').write_bytes(pairs_bytes(REPO / 'dm' / 'games' / app))
+
+
 BIG_CLUSTER = 256 * 1024   # an allocation unit at least this large makes the shader cache's one file per shader cost far more than its bytes
 
 
@@ -635,6 +664,7 @@ def main():
     else:
         pack_dir = Path(done) if done else fallback_pack(target, app, pack_extra)
         if pack_dir is None or not pack_dir.is_dir(): die(f'the pack folder was not found (pack_android.py printed no done: line; expected {pack_dir})')
+        keep_pairs(pack_dir, app)
 
     device = None
     if args.push:

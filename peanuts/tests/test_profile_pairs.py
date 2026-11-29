@@ -12,6 +12,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -31,7 +32,8 @@ TRIM = ''.join(map(chr, range(33)))   # String.trim
 
 def gradle_rule(game):
     """build.gradle nxGenericProfiles before the change: File.eachLine (lines end at \\n, \\r or \\r\\n), a line starting with '#' skipped,
-    l.trim().split(/\\s+/), both keys 16 hexadecimal digits, each pair once as written (seenPairs), (c[0] + c[1]).decodeHex()"""
+    l.trim().split(/\\s+/), both keys 16 hexadecimal digits, each pair once as written (seenPairs), (c[0] + c[1]).decodeHex(). The PC builder's own copy
+    (peanuts_build.pairs_bytes, for a pack made on a computer) is checked against it below"""
     seen, out = set(), bytearray()
     for t in TABLES:
         f = game / t
@@ -95,8 +97,11 @@ class PairsJvm(unittest.TestCase):
             r = subprocess.run(['java', '-cp', str(d / 'classes'), 'dev.peanuts.build.ProfilePairsJvmTest', str(apk), str(start), str(info.file_size), str(out)]
                                + [g.name for g in games], capture_output=True, text=True, timeout=300)
             self.assertEqual(r.returncode, 0, r.stderr)
+            sys.path.insert(0, str(REPO / 'peanuts' / 'scripts'))
+            import peanuts_build
             for g in games:
                 self.assertEqual((out / f'{g.name}.pairs').read_bytes(), gradle_rule(g), g.name)
+                self.assertEqual(peanuts_build.pairs_bytes(g), gradle_rule(g), 'peanuts_build.pairs_bytes ' + g.name)
 
 
 class Wiring(unittest.TestCase):
