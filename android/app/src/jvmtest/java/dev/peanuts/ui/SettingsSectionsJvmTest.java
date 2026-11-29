@@ -40,7 +40,7 @@ public final class SettingsSectionsJvmTest {
         String[] folderOrder = {"Game folder", "Update and DLC folder", "Build folder", "Add folder", "Folders", "Rescan"};
         for (int i = 1; i < folderOrder.length; i++)
             yes(SettingsSections.order(lib, "Folders", folderOrder[i - 1]) < SettingsSections.order(lib, "Folders", folderOrder[i]), folderOrder[i - 1] + " before " + folderOrder[i]);
-        eq("addons", SettingsSections.place("Update and DLC folder", "Library").icon);
+        eq("addons", SettingsSections.place("Update and DLC folder", "Library").icon);   // PEANUTS: its own folder icon (pi_addons)
         eq("add", SettingsSections.place("Add folder", "Library").icon);
         eq("library/Space", SettingsSections.place("Storage", "System"));
         eq("console/Keys and firmware", SettingsSections.place("Keys", "Library"));
