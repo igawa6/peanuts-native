@@ -5,7 +5,7 @@ Nihon Falcom's engine (the one of Trails through Daybreak II), rendering with NV
 
 ## Status
 
-**Plays on a test app, on Turnip, from the opening into the first battle. Not on the release list.** The shaders are in a PH3 archive (`asset_shader.p3a`) that the split reads only with the P3A reader (Depends on: #1000); without it the split finds the 18 shaders in `main` and nothing else.
+**Plays on a test app, on Turnip, from the opening through the first battle into the ruins' field. Not on the release list.** The shaders are in a PH3 archive (`asset_shader.p3a`) that the split reads only with the P3A reader (#1000, on `dev` as feeefe0d); without it the split finds the 18 shaders in `main` and nothing else.
 
 One session ran on an AYN Odin 2 on Turnip 27.0.0-R2 ([Tested on](#tested-on)). The test app imported the base and the update into one `.nup` and prepared the pack on the phone: 10,320 of 10,320 shaders translated, 27,588 modules, every one valid for spirv-val (Vulkan 1.3). A fresh English New Game on Normal played the opening with no skips (the Zeku Space Base rocket launch, Marduk, the ruins) into the Elder Wyvern Command Battle. Attack with Van hit for 545 (4,873 to 4,328), the SCLM help appeared and the next party member became active.
 
@@ -22,6 +22,8 @@ Fast Prepare, on a PC (dev `393a90a4` with the P3A reader, the `.nup` of base 1.
 | Phone | Chip, RAM | Android | Driver | App build | Played |
 |---|---|---|---|---|---|
 | AYN Odin 2 | Snapdragon 8 Gen 2 (Adreno 740), 16 GB (14.9 GiB reported) | 13 (SDK 33) | Turnip 27.0.0-R2 (Mesa 27.0.0-devel git-2648b2059f, driver ID 18) | `peanuts-native-0.1.8-dev`, commit `2f4a2121948e`: `main` 0.1.8 (`0766fc9c`) with the descriptor-pool fix (#785) and this profile with the P3A reader; pack made by the app | New Game on Normal, the opening, the first Command Battle (one Attack, one party turn change). 2026-11-26 |
+| AYN Thor | QCS8550 (Adreno 740), 12 GB | 13 | Turnip 27.0.0-R2 | test app of `dev` `d4b89232` with this profile (`dbeaf04a`), pack prepared on the phone | fresh pipeline cache; New Game on Normal through the opening, the Elder Wyvern Command Battle and the ruins' field to the autosave at 14:34 of play time, played by hand; 30.0 fps (median of 340 five-second windows, lowest 28.7), no graphical issue seen |
+| AYN Thor | as above | 13 | Qualcomm system driver (512.676, build 69e13475cb) | test app of `dev` `f738f616` with this profile (`b76c99dd`), pack prepared on the phone | fresh pipeline cache; the autosave loaded, about 7 minutes walking the ruins' field at the 60 cap (58.9 fps median); no device loss, but square dark shadows on the floor (see [Open](#open)) |
 
 The log reported `PN_BUILD_ID=11D7F970861DFA66722E6E5C4725F4F7...`, the 1.0.6 `main` below.
 
@@ -73,8 +75,6 @@ The profile gives the alias region 16 GiB without changing the heap capacity, po
 
 ## Open
 
-- The Qualcomm system driver was not run on this profile. On the same phone and runtime, Trails through Daybreak II (the same engine) lost the device on it before its title screen ([its Known limits](../0100F6701FED4000/README.md#known-limits)).
-- No pipeline keys files yet: fresh-cache runs per driver, with their logs, are still to be made.
+- The Qualcomm system driver (AYN Thor, 512.676) draws the floor's tree shadows as dark squares that move from frame to frame; Turnip draws them right. The shadow map (1024x1024 D16, depth-only passes) starts with the shadow-cache stitch (pixel `e356305a9fe7e4de`, the key of Trails in the Sky 1st Chapter's stitch). Splitting the pass after it on this driver did not help, nor did classic render passes; it looks like the driver's wrong pixel shader inputs for draws that write no colour (docs/reference/rendering.md, "Effects in 32x32 cells on Qualcomm's driver"), which `DM_VK_DEPTH_ONLY_BLEND` cannot reach without a colour target. Not fixed. On the same phone and runtime, Trails through Daybreak II (the same engine) lost the device on this driver before its title screen ([its Known limits](../0100F6701FED4000/README.md#known-limits)); this game does not.
 - Frame rate: only 30 and 60 are offered and timed (the walk at both). Battle and cutscene speed at 60 were not timed separately; 40 / 45 are not offered.
-- Not played: the rest of the first battle, save and load, play after the opening, and 10 minutes past the first scene. No memory peak at a heavy spot.
-- One phone: no run on the AYN Thor or another device on the current runtime.
+- Not played: save and load, play past the ruins, a fight on the Qualcomm driver, and 10 minutes on it. No memory peak at a heavy spot.
