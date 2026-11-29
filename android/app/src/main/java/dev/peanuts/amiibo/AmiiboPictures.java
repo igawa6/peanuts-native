@@ -14,6 +14,8 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -34,6 +36,7 @@ public final class AmiiboPictures {
     static final int MAX_BYTES = 4 * 1024 * 1024;
     private static final ExecutorService IO = Executors.newFixedThreadPool(3);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final Map<String, Object> LOCKS = new ConcurrentHashMap<>();
     private static final LruCache<String, Bitmap> MEM = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
@@ -58,31 +61,33 @@ public final class AmiiboPictures {
 
     /** The cached file, fetched first when it is not there; null when there is none */
     static File file(Context c, String id) {
-        File d = dir(c), f = new File(d, id + ".png"), missing = new File(d, id + ".none"), offline = new File(d, ".offline");
-        if (f.isFile() && f.length() > 0) return f;
-        if (missing.isFile() && System.currentTimeMillis() - missing.lastModified() < MISSING_MS) return null;
-        if (offline.isFile() && System.currentTimeMillis() - offline.lastModified() < OFFLINE_MS) return null;   // no answer a moment ago: no picture waits its own timeout
-        if (!d.isDirectory() && !d.mkdirs()) return null;
-        HttpURLConnection h = null;
-        int code = -1;
-        try {
-            h = (HttpURLConnection) new URL(String.format(URL, id.substring(0, 8), id.substring(8))).openConnection();
-            h.setConnectTimeout(8000); h.setReadTimeout(15000);
-            code = h.getResponseCode();
-            if (code == 404) { Files.write(missing.toPath(), new byte[0]); return null; }
-            if (code != 200) return null;
-            File tmp = new File(d, id + ".part");
-            try (InputStream in = h.getInputStream()) {
-                byte[] b = AmiiboImport.read(in, MAX_BYTES);
-                if (b == null) return null;
-                Files.write(tmp.toPath(), b);
+        synchronized (LOCKS.computeIfAbsent(id, k -> new Object())) {   // one download per amiibo: a second size asked meanwhile waits and reads its file
+            File d = dir(c), f = new File(d, id + ".png"), missing = new File(d, id + ".none"), offline = new File(d, ".offline");
+            if (f.isFile() && f.length() > 0) return f;
+            if (missing.isFile() && System.currentTimeMillis() - missing.lastModified() < MISSING_MS) return null;
+            if (offline.isFile() && System.currentTimeMillis() - offline.lastModified() < OFFLINE_MS) return null;   // no answer a moment ago: no picture waits its own timeout
+            if (!d.isDirectory() && !d.mkdirs()) return null;
+            HttpURLConnection h = null;
+            int code = -1;
+            try {
+                h = (HttpURLConnection) new URL(String.format(URL, id.substring(0, 8), id.substring(8))).openConnection();
+                h.setConnectTimeout(8000); h.setReadTimeout(15000);
+                code = h.getResponseCode();
+                if (code == 404) { Files.write(missing.toPath(), new byte[0]); return null; }
+                if (code != 200) return null;
+                File tmp = new File(d, id + ".part");
+                try (InputStream in = h.getInputStream()) {
+                    byte[] b = AmiiboImport.read(in, MAX_BYTES);
+                    if (b == null) return null;
+                    Files.write(tmp.toPath(), b);
+                }
+                return tmp.renameTo(f) ? f : null;
+            } catch (IOException e) {
+                if (code < 0) try { Files.write(offline.toPath(), new byte[0]); } catch (IOException ignored) {}   // no answer at all: every download pauses for OFFLINE_MS
+                return null;   // the card shows
+            } finally {
+                if (h != null) h.disconnect();
             }
-            return tmp.renameTo(f) ? f : null;
-        } catch (IOException e) {
-            if (code < 0) try { Files.write(offline.toPath(), new byte[0]); } catch (IOException ignored) {}   // no answer at all: every download pauses for OFFLINE_MS
-            return null;   // the card shows
-        } finally {
-            if (h != null) h.disconnect();
         }
     }
 

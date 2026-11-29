@@ -3,8 +3,11 @@ package dev.peanuts.amiibo;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
@@ -24,6 +27,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class AmiiboPicturesJvmTest {
     private static final List<String> OPENED = Collections.synchronizedList(new ArrayList<>());
+    private static volatile byte[] serve;   // null: every connection fails; else each answers 200 with these bytes, slowly
 
     public static void main(String[] args) {
         try {
@@ -40,7 +44,8 @@ public final class AmiiboPicturesJvmTest {
         URL.setURLStreamHandlerFactory(p -> !"http".equals(p) && !"https".equals(p) ? null : new URLStreamHandler() {
             @Override protected URLConnection openConnection(URL u) throws IOException {
                 OPENED.add(u.toString());
-                throw new IOException("no network in this test");
+                if (serve == null) throw new IOException("no network in this test");
+                return new Served(u);
             }
         });
         File cache = Files.createTempDirectory("amiibo-pictures").toFile();
@@ -69,6 +74,19 @@ public final class AmiiboPicturesJvmTest {
         AmiiboSwitch.game(c, acnh, false);
         AmiiboSwitch.all(c, true);
         fetched(c, "0000000100000002", "with the pictures on and amiibo on in Settings");
+
+        // two sizes of one amiibo at once (igawa6's review: they wrote the same .part): one download, the picture whole
+        check(new File(cache, "amiibo/.offline").delete(), "the pause lifted");
+        serve = new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+        OPENED.clear();
+        String id = "0000000200000002";
+        CountDownLatch both = new CountDownLatch(2);
+        AmiiboPictures.load(c, id, 100, b -> both.countDown());
+        AmiiboPictures.load(c, id, 380, b -> both.countDown());
+        check(both.await(20, TimeUnit.SECONDS), "both sizes answer");
+        check(OPENED.size() == 1, "one download for two sizes at once: " + OPENED);
+        check(new File(cache, "amiibo/" + id + ".png").length() == serve.length, "the picture whole");
+        check(!new File(cache, "amiibo/" + id + ".part").exists(), "no .part left");
     }
 
     /** load answers at once with none, and nothing was opened or made */
@@ -107,6 +125,20 @@ public final class AmiiboPicturesJvmTest {
 
     private static void check(boolean ok, String what) {
         if (!ok) throw new AssertionError(what);
+    }
+
+    /** AmiiboAPI answering 200 after 300 ms, so two loads of one amiibo overlap */
+    static final class Served extends HttpURLConnection {
+        Served(URL u) { super(u); }
+
+        @Override public void connect() {}
+        @Override public void disconnect() {}
+        @Override public boolean usingProxy() { return false; }
+        @Override public int getResponseCode() throws IOException {
+            try { Thread.sleep(300); } catch (InterruptedException e) { throw new IOException(e); }
+            return 200;
+        }
+        @Override public InputStream getInputStream() { return new ByteArrayInputStream(serve); }
     }
 
     /** A Context with one preferences file in memory and a cache folder */
