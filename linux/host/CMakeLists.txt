@@ -8,7 +8,7 @@
 # Run:
 #   NXHOST_VK_SELFTEST=600 ./build/linux/selftest_launcher
 cmake_minimum_required(VERSION 3.22)
-project(dmhost_linux C ASM)
+project(dmhost_linux C ASM CXX)
 
 if(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64"))
   message(WARNING "This build is for arm64 Linux; targeting ${CMAKE_SYSTEM_PROCESSOR}/${CMAKE_SYSTEM_NAME}")
@@ -45,7 +45,7 @@ list(APPEND HOST_C
   ${HOST}/plat/front_linux.c
   ${HOST}/android/input_android.c   # nxhost_input_* API; Android sensor/codec sections guarded by PLAT_ANDROID
   ${HOST}/android/input_map.c       # pure-C nxin_pad_* / nxin_touch_* helpers used by input_android.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/stubs/movie_avc_stub.c   # Stage 2: replace with movie_avc_linux.c (FFmpeg H.264)
+  ${CMAKE_CURRENT_SOURCE_DIR}/movie_avc_linux.c
   ${CMAKE_CURRENT_SOURCE_DIR}/stubs/movie_aac_stub.c   # Stage 2: replace with an FFmpeg/FAAD AAC decoder
   ${ROOT}/dm/peanuts/profile/profile_rt.c
 )
@@ -76,6 +76,34 @@ add_library(dav1d STATIC ${DAV1D_C} ${DAV1D_S})
 target_include_directories(dav1d PRIVATE ${ROOT}/android/host/dav1d_config ${TP}/dav1d ${TP}/dav1d/include ${TP}/dav1d/config)
 target_compile_options(dav1d PRIVATE -O2 -w -fvisibility=hidden)
 target_compile_definitions(dav1d PRIVATE _GNU_SOURCE)
+
+# openh264 (H.264 / AVC decoder; Cisco BSD-2)
+file(GLOB_RECURSE OH264_CPP CONFIGURE_DEPENDS
+  ${TP}/openh264/codec/common/src/*.cpp
+  ${TP}/openh264/codec/decoder/core/src/*.cpp
+  ${TP}/openh264/codec/decoder/plus/src/*.cpp
+)
+file(GLOB OH264_S CONFIGURE_DEPENDS
+  ${TP}/openh264/codec/common/arm64/*.S
+  ${TP}/openh264/codec/decoder/core/arm64/*.S
+)
+add_library(openh264 STATIC ${OH264_CPP} ${OH264_S})
+target_include_directories(openh264 PRIVATE
+  ${TP}/openh264/codec/api/wels
+  ${TP}/openh264/codec/common/inc
+  ${TP}/openh264/codec/decoder/core/inc
+  ${TP}/openh264/codec/decoder/plus/inc
+)
+target_compile_options(openh264 PRIVATE
+  -O2 -w -fvisibility=hidden
+  $<$<COMPILE_LANGUAGE:CXX>:-std=c++11>
+  $<$<COMPILE_LANGUAGE:ASM>:-I${TP}/openh264/codec/common/arm64>
+)
+target_compile_definitions(openh264 PRIVATE HAVE_NEON HAVE_NEON_AARCH64)
+
+# Give movie_avc_linux.c access to the openh264 public C API header
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/movie_avc_linux.c PROPERTIES
+  COMPILE_OPTIONS -I${TP}/openh264/codec/api/wels)
 
 # --- Game profile (generic stand-in for the selftest; Stage 2 replaces with a per-title profile) ---
 # Use the PEANUTS generic profile header if available; otherwise generate an empty stand-in
@@ -122,7 +150,7 @@ target_compile_options(dmhost PRIVATE -O1 -g -Wall -Wno-unused-function -Wno-for
 # Draw path at -O2 as in the Android build
 file(GLOB VKA_C ${GFX}/vk_android/*.c)
 set_source_files_properties(${VKA_C} PROPERTIES COMPILE_OPTIONS -O2)
-target_link_libraries(dmhost PUBLIC vpx dav1d zstddec m dl z)
+target_link_libraries(dmhost PUBLIC vpx dav1d openh264 zstddec m dl z)
 # Wayland client for the Vulkan surface extension (linked by callers that use it)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND REQUIRED wayland-client)
