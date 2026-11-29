@@ -83,11 +83,7 @@ file(GLOB_RECURSE OH264_CPP CONFIGURE_DEPENDS
   ${TP}/openh264/codec/decoder/core/src/*.cpp
   ${TP}/openh264/codec/decoder/plus/src/*.cpp
 )
-file(GLOB OH264_S CONFIGURE_DEPENDS
-  ${TP}/openh264/codec/common/arm64/*.S
-  ${TP}/openh264/codec/decoder/core/arm64/*.S
-)
-add_library(openh264 STATIC ${OH264_CPP} ${OH264_S})
+add_library(openh264 STATIC ${OH264_CPP})
 target_include_directories(openh264 PRIVATE
   ${TP}/openh264/codec/api/wels
   ${TP}/openh264/codec/common/inc
@@ -97,9 +93,9 @@ target_include_directories(openh264 PRIVATE
 target_compile_options(openh264 PRIVATE
   -O2 -w -fvisibility=hidden
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++11>
-  $<$<COMPILE_LANGUAGE:ASM>:-I${TP}/openh264/codec/common/arm64>
 )
-target_compile_definitions(openh264 PRIVATE HAVE_NEON HAVE_NEON_AARCH64)
+# HAVE_NEON deliberately omitted: our vendored subset lacks some decoder arm64 asm
+# files; the C++ fallback paths are used instead (acceptable for 1080p30 on this SoC)
 
 # Give movie_avc_linux.c access to the openh264 public C API header
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/movie_avc_linux.c PROPERTIES
