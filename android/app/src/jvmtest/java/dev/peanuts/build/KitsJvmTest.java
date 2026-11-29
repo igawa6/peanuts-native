@@ -194,6 +194,16 @@ public final class KitsJvmTest {
         Kits.keep(c, ID, pack);
         check(Kits.keptRev(pack) == Kits.rev(c, ID) && Kits.keptRev(new File(root, "nowhere")) == 0, "the rev the pack was built with");
 
+        // a fix release's game index: its rows of the APK's games in place of the APK's (a new version), in the APK's order, no game added, this version's only
+        String apkTable = ID + "\tSuper Mario Odyssey\t10\tabc\t1.0.0=main:aa\n" + OTHER + "\tBrilliant Diamond\t5\tdef\t1.0.0=main:bb";
+        String idx = "# build kit index\tformat 1\tapp 0.1.10\n" + ID + "\tSuper Mario Odyssey\t10\tabc\t1.0.0=main:aa,1.3.0=main:cc\n"
+                + "0100FFFFFFFFF000\tA game the APK has not\t1\tx\t1.0.0=main:dd\n" + OTHER + "\tbroken";
+        String merged = Kits.overlay(apkTable, idx, "0.1.10");
+        check(merged.split("\n").length == 2 && merged.split("\n")[0].endsWith("1.3.0=main:cc") && merged.split("\n")[1].equals(OTHER + "\tBrilliant Diamond\t5\tdef\t1.0.0=main:bb")
+                && !merged.contains("0100FFFFFFFFF000"), "the fixed row in place, a broken row and a new game left out: " + merged);
+        check(Kits.overlay(apkTable, idx.replace("app 0.1.10", "app 0.1.11"), "0.1.10").equals(apkTable), "another version's index changes nothing");
+        check(Kits.overlay(apkTable, "not an index", "0.1.10").equals(apkTable), "not an index");
+
         // after an app update: kits no manifest of this version names go, this version's stay
         File stray = new File(Kits.dir(c), "f".repeat(64) + ".zip");
         Files.write(stray.toPath(), fixed);

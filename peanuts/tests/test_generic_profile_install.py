@@ -35,6 +35,7 @@ public class Context {
     public String getPackageName() { return "test"; }
     public File getFilesDir() { return new File("private"); }
     public Context getAssets() { return this; }
+    public Context getApplicationContext() { return this; }
     public InputStream open(String path) throws IOException {
         opens++;
         if (path.equals("pack/tools.zip")) {

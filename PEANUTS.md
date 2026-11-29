@@ -290,6 +290,9 @@ The script fetches, rebases `peanuts` onto the target, then checks that every `P
    - `android/app/src/main/java/dev/nxnative/android/MainActivity.java` — (2026-11-21, the bottom screen's peanuts pop) one line in `onCreate` after
      `bananas.setOnPop(...)`: `dev.peanuts.ui.BottomScreen.onPop(this, ...)` counts a peanut popped on the second display as the top screen's
      (`Prefs.addBananaPopped`, Settings' line while it shows). `peanuts/UPSTREAM-EDITS.md` Round 43.
+   - `android/app/src/main/java/dev/nxnative/android/NxApp.java` — (2026-11-29, build kits) one line in `onCreate`: `dev.peanuts.build.Kits.attach(this)`, so every
+     process reads a fix release's game index. `Profile.java` — (2026-11-29, build kits) `all()` parses `kitIndex(BuildConfig.NX_PROFILES)`, which calls
+     `dev.peanuts.build.Kits.index` by name (Profile keeps compiling alone in its JVM tests): a fix release's rows of the APK's games, block-marked.
    - `android/app/src/main/java/dev/nxnative/android/NxApp.java` — (2026-11-17, the same) one line in `onCreate`: `dev.peanuts.ui.AppScreens.install(this)`
      lets the app's pages in other processes (Readiness check, Graphics self-test) tell the launcher they are in front, so the second display keeps
      its page. `peanuts/UPSTREAM-EDITS.md` Round 20.

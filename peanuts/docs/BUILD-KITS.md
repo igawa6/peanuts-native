@@ -49,6 +49,11 @@ change the tools, since the app version's own tools and host read the kit.
   Once a start, when a game is built, the app fetches this version's newest manifest (`KitsAhead`). A newer kit that changes only the
   play files is applied at once (`<pack>/kit/` replaced). One that changes what a build reads shows on the cover, "A fix is ready", and a tap
   asks: **Rebuild now** (Prepare redoes code and shaders, which keep what did not change) or **Play now**, which asks again the next day.
+- **More versions without an app update**: with the manifest the app fetches this version's game index (`kits-index-<version>.tsv`: the
+  `NX_PROFILES` rows). Its rows replace the APK's rows of the same games (`Kits.index`, read by `Profile.all` in every process from the next
+  start), so a fix that adds a build row to a game's `game.tsv` makes that game version buildable and playable at once. It never adds a game.
+- **What's new**: the app fetches `kits-history.tsv` too (the APK carries one), and the game sheet's Build kit row and the fix question
+  show a game's kits, newest first, with what each changed and the one its pack was built with.
 - **Build all** fetches the kits of every queued game in one go before the first build.
 - **Builds with mods** get the game's kit first too.
 - **Ready ahead** (`KitsAhead`, Settings › App › Build kits): **For my games** (the default) keeps the library's games' kits on the

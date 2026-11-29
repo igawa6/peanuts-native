@@ -689,9 +689,16 @@ final class Profile {
 
     /** The games this APK runs, in build.gradle's order (the first is the default) */
     static synchronized List<Profile> all() {
-        if (all == null) all = parse(BuildConfig.NX_PROFILES);
+        if (all == null) all = parse(kitIndex(BuildConfig.NX_PROFILES));   // PEANUTS: a remote APK's build kit index: a fix release's rows of this APK's games
         return all;
     }
+
+    // PEANUTS begin: the build kit index (dev.peanuts.build.Kits.index), called by name so Profile compiles without Peanuts' classes (its JVM tests)
+    private static String kitIndex(String table) {
+        try { return (String) Class.forName("dev.peanuts.build.Kits").getMethod("index", String.class).invoke(null, table); }
+        catch (ReflectiveOperationException | RuntimeException | LinkageError e) { return table; }
+    }
+    // PEANUTS end
 
     /** This APK's profile of a title ID, null when it has none */
     static Profile of(String titleId) {

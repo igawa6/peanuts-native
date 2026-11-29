@@ -22,6 +22,7 @@ public class Context {
     public File files;
     public File getFilesDir() { return files; }
     public Context getAssets() { return this; }
+    public Context getApplicationContext() { return this; }
     public InputStream open(String path) throws IOException {
         if (path.equals("kits/manifest.tsv") && baked != null) return new ByteArrayInputStream(baked);
         if (path.equals("kits/history.tsv") && bakedHistory != null) return new ByteArrayInputStream(bakedHistory);

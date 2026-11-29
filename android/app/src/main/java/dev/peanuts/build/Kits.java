@@ -102,7 +102,46 @@ public final class Kits {
         }
     }
 
-    static final String HISTORY = "history.tsv", BAKED_HISTORY = "kits/history.tsv";
+    static final String HISTORY = "history.tsv", BAKED_HISTORY = "kits/history.tsv", INDEX = "index.tsv";
+
+    /**
+     * The game index the launcher reads (Profile.all, BuildConfig.NX_PROFILES's rows), with the rows of the releases' kits-index-&lt;version&gt;.tsv of this app
+     * version in place of the APK's: a fix release can add a game version (a new build row in game.tsv) or change what Home and the sheet show of a game,
+     * with no app update. Only rows of games the APK has are taken (a game is never added this way), in the APK's order; read once a process (Profile caches
+     * it), so a newer index counts from the next start. A bundled APK, or no fetched index: the APK's table as it is.
+     */
+    public static String index(String apkTable) {
+        if (!remote() || app == null) return apkTable;
+        File f = new File(dir(app), INDEX);
+        if (!f.isFile()) return apkTable;
+        try { return overlay(apkTable, new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), BuildConfig.VERSION_NAME); }
+        catch (IOException e) { return apkTable; }
+    }
+
+    /** index(): the APK's table with the fetched rows of its games in place; the APK's table when fetched is not an index of this app version */
+    static String overlay(String apkTable, String fetched, String appVersion) {
+        String[] lines = fetched.split("\n");
+        List<String> head = Arrays.asList(lines[0].split("\t"));
+        if (!head.contains("# build kit index") || !head.contains("format 1") || !head.contains("app " + appVersion)) return apkTable;
+        Map<String, String> rows = new HashMap<>();
+        for (String l : lines) {
+            if (l.startsWith("#")) continue;
+            String[] c = l.split("\t", -1);
+            if (c.length >= 5 && c[0].matches("[0-9A-F]{16}")) rows.put(c[0], l);
+        }
+        StringBuilder out = new StringBuilder();
+        for (String l : apkTable.split("\n")) {
+            int t = l.indexOf('\t');
+            String id = t > 0 ? l.substring(0, t) : "";
+            out.append(out.length() > 0 ? "\n" : "").append(rows.getOrDefault(id, l));
+        }
+        return out.toString();
+    }
+
+    private static volatile Context app;   // the application, for index(): Profile has no Context
+
+    /** The application context index() reads the fetched index with (NxApp, first in every process of the app) */
+    public static void attach(Context c) { if (app == null && c != null) app = c.getApplicationContext(); }
 
     /**
      * A history file's rows, or null when text is not one ("# build kit history", "format 1" on its first line). A row: title ID, rev, date (YYYY-MM-DD), app
@@ -299,6 +338,22 @@ public final class Kits {
             Files.move(part.toPath(), new File(d, HISTORY).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             log.line("build kits: history not fetched (" + e.getMessage() + ")");
+        }
+        // and this version's game index (a fix that adds a game version: Profile.all from the next start)
+        try {
+            HttpsURLConnection conn = open(BASE + "kits-index-" + BuildConfig.VERSION_NAME + ".tsv?t=" + System.currentTimeMillis(), MANIFEST_MS, MANIFEST_MS, true);
+            String text;
+            try (InputStream in = conn.getInputStream()) { text = text(limit(in, 4 << 20)); }
+            finally { conn.disconnect(); }
+            if (!text.startsWith("# build kit index") || !text.split("\n")[0].contains("\tapp " + BuildConfig.VERSION_NAME)) {
+                log.line("build kits: the releases' index is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand");
+                return;
+            }
+            File d = dir(c), part = new File(d, INDEX + ".part");
+            Files.write(part.toPath(), text.getBytes(StandardCharsets.UTF_8));
+            Files.move(part.toPath(), new File(d, INDEX).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            log.line("build kits: index not fetched (" + e.getMessage() + ")");
         }
     }
 
