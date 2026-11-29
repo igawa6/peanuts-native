@@ -334,6 +334,12 @@ public final class Kits {
     /** Whether the game's last fetch took its previous kit (the newer one could not be downloaded) */
     public static boolean fellBack(String titleId) { return FELL_BACK.contains(titleId); }
 
+    /** What the build card adds about the kit a build took: a kit file that is not checked, or the previous kit because the newer one was not downloaded */
+    public static String builtWith(Context c, String titleId) {
+        return (isUnchecked(c, titleId) ? " Built with a build kit that is not checked." : "")
+                + (fellBack(titleId) ? " Built with the previous build kit. The newer one could not be downloaded." : "");
+    }
+
     /** After an app update: the kits no manifest of this version names go (packs keep what they play with, and a rebuild takes this version's kit) */
     static int prune(Context c) {
         java.util.Set<String> keep = new java.util.HashSet<>();

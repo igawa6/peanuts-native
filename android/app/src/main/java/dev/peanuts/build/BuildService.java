@@ -639,8 +639,7 @@ public final class BuildService extends Service {
             if (prepareFailed != null) throw prepareFailed;
             try { Kits.keep(this, r.titleId, pack); } catch (IOException e) { log("build kit: its play files were not kept in the pack (" + e.getMessage() + ")"); }   // play takes them from the APK then
             ok = true;
-            message = name + " is ready to play." + reused(r, dump) + shadersLeftOut(r, dump) + (Kits.isUnchecked(this, r.titleId) ? " Built with a build kit that is not checked." : "")
-                    + (Kits.fellBack(r.titleId) ? " Built with the previous build kit. The newer one could not be downloaded." : "");
+            message = name + " is ready to play." + reused(r, dump) + shadersLeftOut(r, dump) + Kits.builtWith(this, r.titleId);
             progress("done", 100, message);
             dev.peanuts.ui.CrackedCount.never(() -> cracked(r, dump, startedAt), e -> Log.w(TAG, "peanuts cracked: the build is not counted: " + e));   // after done; a failure in it is logged, never the build's
             startCheck(r, dump);
