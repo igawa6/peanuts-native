@@ -137,9 +137,13 @@ int nx_sec_verify(NxNca *n, int s, const char *what) {
         // the hashes of the stored data, which is shorter (Echoes of Wisdom's RomFS: level 5 has 958 blocks, the stored data needs the hashes in its first
         // 686; the other 272 are zeros, and level 4 holds zeros for them, not their hashes). The console's integrity storage checks a block only when a
         // read needs it, so nothing ever reads those; here too only the blocks that hold hashes the next level uses are checked.
+        // The slack can run more than one level deep (Hollow Knight: Silksong's base RomFS: the data's 147,164 blocks need 288 of level 5's 794, so level 5's
+        // hashes fill 1 of level 4's 2 blocks, and the second is zeros with a zero hash in level 3): what a level must hold is worked out from the data up.
+        uint64_t need[6]; need[5] = sz[5];
+        for (int i = 4; i >= 0; i--) { uint64_t u = (need[i + 1] + bs[i + 1] - 1) / bs[i + 1] * 32; need[i] = u < sz[i] ? u : sz[i]; }
         const uint8_t *hash = hi + 0xC0; uint64_t nh = 1;   // the master hash: level 1's one block
         for (int i = 0; i < 5; i++) {
-            uint64_t used = (sz[i + 1] + bs[i + 1] - 1) / bs[i + 1] * 32;   // the bytes of this level that hold the next level's hashes
+            uint64_t used = (need[i + 1] + bs[i + 1] - 1) / bs[i + 1] * 32;   // the bytes of this level that hold the hashes the next level's used blocks need
             uint64_t nb = ((used < sz[i] ? used : sz[i]) + bs[i] - 1) / bs[i];
             uint8_t *lv = level_read(n, s, v, off[i], sz[i], i + 1);
             if (!lv || level_check(v, lv, sz[i], nb, bs[i], 1, hash, nh, i + 1)) { free(lv); free(prev); v_free(&v->k); return -1; }

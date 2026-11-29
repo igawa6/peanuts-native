@@ -4,7 +4,8 @@
 // role named, no .nup written: a file cut short, a container entry shorter than its NCA, a byte flipped in the base's RomFS (read through the update, and
 // read for the base's own package), in the update's RomFS (its header and a file it carries), in its ExeFS, in a hash level, in an fs header, and in an LZ4
 // section's stored bytes. A byte the update no longer reads from the base does not stop the import. An LZ4 base whose hash levels are sized for more than
-// its stored data (the unused hashes zeros, as Echoes of Wisdom's) imports, and a byte of its data or its used hashes is still refused.
+// its stored data (the unused hashes zeros, as Echoes of Wisdom's) imports, and a byte of its data or its used hashes is still refused. So does a plain base whose unused hashes fill whole
+// blocks two levels up (Hollow Knight: Silksong's), and a byte of its used hashes is still refused.
 #define _GNU_SOURCE
 #include "nximport.h"
 #include "nsp_fixture.h"
@@ -18,7 +19,7 @@
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("  FAIL "); } else printf("  ok   "); printf(__VA_ARGS__); printf("\n"); fflush(stdout); } while (0)
 
-static const uint64_t TID = 0x0100CCCC0000C000ull, TID_LZ4 = 0x0100CCCC0000D000ull, TID_SLACK = 0x0100CCCC0000E000ull, TID_STUB = 0x0100CCCC0000F000ull;   // PEANUTS: TID_STUB
+static const uint64_t TID = 0x0100CCCC0000C000ull, TID_LZ4 = 0x0100CCCC0000D000ull, TID_SLACK = 0x0100CCCC0000E000ull, TID_STUB = 0x0100CCCC0000F000ull, TID_DEEP = 0x0100CCCC00010000ull;   // PEANUTS: TID_STUB, TID_DEEP
 static char dir[500];
 
 static uint8_t *slurp(const char *p, size_t *n) {
@@ -91,13 +92,14 @@ static int read_all(NxNode *d) {
 }
 
 int main(void) {
-    const char *td = getenv("TMPDIR"); char keys[600], p[700]; FxKeys k; FxGame g, gl, gs; FxAddon a;
+    const char *td = getenv("TMPDIR"); char keys[600], p[700]; FxKeys k; FxGame g, gl, gs, gd; FxAddon a;
     snprintf(dir, sizeof dir, "%s/verify_test-XXXXXX", td && *td ? td : "/tmp");
     if (!mkdtemp(dir)) { perror(dir); return 2; }
     snprintf(keys, sizeof keys, "%s/prod.keys", dir); fx_keys_make(&k, keys);
     if (nximport_keys(keys)) { printf("the fixture's keys do not load: %s\n", nximport_last_error()); return 2; }
     fx_game(&k, dir, "plain", TID, 0, 0, &g); fx_game(&k, dir, "lz4", TID_LZ4, 1, 0, &gl); fx_addon(&k, dir, "dlc", TID, 1, 0, 3, &a);
     fx_ivfc_slack = 3; fx_game(&k, dir, "slack", TID_SLACK, 1, 0, &gs); fx_ivfc_slack = 0;   // hash levels sized for the decompressed data (Echoes of Wisdom)
+    fx_ivfc_slack = 3; fx_ivfc_order = 6; fx_game(&k, dir, "deep", TID_DEEP, 0, 0, &gd); fx_ivfc_slack = fx_ivfc_order = 0;   // the slack two levels deep (Hollow Knight: Silksong's base RomFS)
 
     // ---- good dumps
     { const char *in[] = { g.base, g.upd, a.path }; good("a plain base, its update and an add-on", in, 3, TID); }
@@ -109,6 +111,13 @@ int main(void) {
       uint64_t used = ((s5 + (1ull << o5) - 1) >> o5) * 32; unlocate(&l);
       CHECK(s4 >= used + 2 * 512, "the slack fixture's level 5 has whole unused blocks (%llu bytes, %llu used)", (unsigned long long)s4, (unsigned long long)used); }
     { const char *in[] = { gs.base, gs.upd }; good("an LZ4 base and update with hash levels longer than their data needs", in, 2, TID_SLACK); }
+    // a plain base whose level 5 has so many unused blocks that a whole block of level 4 holds only their (zero) hashes, with a zero hash for it in level 3:
+    // what each level must hold is worked out from the data up. Before this the import called a good Hollow Knight: Silksong base damaged at level 4
+    { Loc l; locate(gd.base, &l); const uint8_t *r = l.n.hdr + 0x400 + 0x200 * 1 + 8 + 0x10; uint64_t s3, s5; uint32_t o3, o4, o5;
+      memcpy(&s3, r + 0x18 * 3 + 8, 8); memcpy(&o3, r + 0x18 * 3 + 16, 4); memcpy(&o4, r + 0x18 * 4 + 16, 4); memcpy(&s5, r + 0x18 * 5 + 8, 8); memcpy(&o5, r + 0x18 * 5 + 16, 4);
+      uint64_t used5 = ((s5 + (1ull << o5) - 1) >> o5) * 32, used4 = ((used5 + (1ull << o4) - 1) >> o4) * 32; unlocate(&l);
+      CHECK(s3 >= used4 + (1ull << o3), "the deep fixture's level 4 has a whole unused block (%llu bytes, %llu used)", (unsigned long long)s3, (unsigned long long)used4); }
+    { const char *in[] = { gd.base, gd.upd }; good("a plain base and update with hash levels unused two levels deep", in, 2, TID_DEEP); }
     nximport_set_keep_base(1);
     { const char *in[] = { g.base, g.upd }; good("the same with the base's own package kept", in, 2, TID); }
     { const char *in[] = { gl.base, gl.upd }; good("the LZ4 one with the base kept", in, 2, TID_LZ4); }
@@ -181,6 +190,11 @@ int main(void) {
       copy_file(gs.base, bp); flip(bp, at_sec(&l, 1, l5 + 7)); unlocate(&l);
       const char *e5[] = { what_base, "hash level 5 of its RomFS does not match its checksum", NULL };
       refused("a byte of the long-levels base's level 5", sin, 2, TID_SLACK, e5); nximport_set_keep_base(0); }
+    // the deep base: a byte of a level 4 block that holds hashes is still refused (only its block of zero hashes is left unchecked)
+    { Loc l; locate(gd.base, &l); uint64_t l4 = 0; memcpy(&l4, l.n.hdr + 0x400 + 0x200 + 8 + 0x10 + 0x18 * 3, 8);
+      const char *sin[] = { bp, up }; copy_file(gd.base, bp); copy_file(gd.upd, up); flip(bp, at_sec(&l, 1, l4 + 7)); unlocate(&l);
+      const char *e4[] = { what_base, "hash level 4 of its RomFS does not match its checksum", NULL };
+      nximport_set_keep_base(1); refused("a byte of the deep base's level 4", sin, 2, TID_DEEP, e4); nximport_set_keep_base(0); }
     // PEANUTS: a base with no RomFS section (a 7 MB stub base: ExeFS only) and an update whose patch carries the whole RomFS: the patch gets no base, every
     // block of its RomFS is checked against the update's own levels, and a byte of a file it carries is named as the update's
     { FxGame gn; fx_base_no_romfs = 1; fx_game(&k, dir, "stub", TID_STUB, 0, 0, &gn); fx_base_no_romfs = 0;
