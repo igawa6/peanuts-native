@@ -228,6 +228,8 @@ public final class GameSheet {
                         : defaultFolder != null ? PUi.joined("Default", defaultFolder) : "Default location. Tap to choose a folder.").chevron(a);
         destination.view.setEnabled(!building);
         PUi.add(box, destination.view, 12);
+        View kitRow = KitsUi.sheetRow(a, title.titleId, title.name, title.packDir);   // the game's build kit and What's new (dev.peanuts.build.Kits)
+        if (kitRow != null) PUi.add(box, kitRow, 4);
         // Space needed (P4/SpaceEstimate, warn-only — never disables Build, the multiplier is uncalibrated)
         renderSpaceLine();
         boolean unsupported = chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED;

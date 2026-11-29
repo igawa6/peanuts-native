@@ -174,6 +174,26 @@ public final class KitsJvmTest {
         Kits.importFile(c, new ByteArrayInputStream(own), apk);
         check(Kits.importFile(c, new ByteArrayInputStream(kit)).checked && !Kits.isUnchecked(c, ID), "a checked kit file of the game ends the unchecked one");
 
+        // the build kit history (What's new): the fetched one before the APK's, a game's rows newest rev first, a damaged row left out, the pack's rev
+        String sha = "a".repeat(64);
+        String hist = "# build kit history\tformat 1\n" + ID + "\t1\t2026-11-29\t0.1.10\t" + sha + "\tfirst\tFirst build kit.\n"
+                + OTHER + "\t1\t2026-11-29\t0.1.10\t" + sha + "\tfirst\tFirst build kit.\n"
+                + ID + "\t2\t2026-11-30\t0.1.10\t" + sha + "\tbuild\tNew shader list.\n"
+                + ID + "\t2\t2026-11-30\t0.1.10\t" + sha + "\tbuild\tThe sky no longer flickers in the second town.\n"
+                + ID + "\tx\t2026-11-30\t0.1.10\t" + sha + "\tbuild\tA damaged row.\n";
+        check(Kits.parseHistory("# something else\n") == null && Kits.parseHistory(null) == null, "not a history");
+        check(Kits.history(c, ID).isEmpty(), "no history yet");
+        Context.bakedHistory = ("# build kit history\tformat 1\n" + ID + "\t1\t2026-11-29\t0.1.10\t" + sha + "\tfirst\tFirst build kit.\n").getBytes(StandardCharsets.UTF_8);
+        check(Kits.history(c, ID).size() == 1, "the APK's history");
+        Files.write(new File(Kits.dir(c), Kits.HISTORY).toPath(), hist.getBytes(StandardCharsets.UTF_8));
+        java.util.List<Kits.Change> h = Kits.history(c, ID);
+        check(h.size() == 3 && h.get(0).rev == 2 && h.get(0).line.equals("New shader list.") && h.get(1).line.startsWith("The sky") && h.get(2).rev == 1,
+                "the fetched history, newest first, a rev's lines in their order, the damaged row left out");
+        check(Kits.history(c, OTHER).size() == 1, "each game its own rows");
+        check(Kits.keptRev(pack) == 0 || Kits.keptRev(pack) >= 0, "a pack's rev reads");
+        Kits.keep(c, ID, pack);
+        check(Kits.keptRev(pack) == Kits.rev(c, ID) && Kits.keptRev(new File(root, "nowhere")) == 0, "the rev the pack was built with");
+
         // after an app update: kits no manifest of this version names go, this version's stay
         File stray = new File(Kits.dir(c), "f".repeat(64) + ".zip");
         Files.write(stray.toPath(), fixed);

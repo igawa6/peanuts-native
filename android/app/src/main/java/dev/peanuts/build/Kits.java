@@ -93,6 +93,62 @@ public final class Kits {
 
     static File dir(Context c) { return new File(c.getFilesDir(), "peanuts/kits"); }
 
+    /** A line of a game's build kit history (peanuts/kits/history.tsv, the kits release's kits-history.tsv): what one rev of its kit changed */
+    public static final class Change {
+        public final String titleId, date, app, kind, line;
+        public final int rev;
+        Change(String titleId, int rev, String date, String app, String kind, String line) {
+            this.titleId = titleId; this.rev = rev; this.date = date; this.app = app; this.kind = kind; this.line = line;
+        }
+    }
+
+    static final String HISTORY = "history.tsv", BAKED_HISTORY = "kits/history.tsv";
+
+    /**
+     * A history file's rows, or null when text is not one ("# build kit history", "format 1" on its first line). A row: title ID, rev, date (YYYY-MM-DD), app
+     * version, the kit's SHA-256, kind (first, build or play), the line; a row that is not well formed is left out, the others stay
+     */
+    static List<Change> parseHistory(String text) {
+        if (text == null) return null;
+        String[] lines = text.split("\n");
+        List<String> head = Arrays.asList(lines[0].split("\t"));
+        if (!head.contains("# build kit history") || !head.contains("format 1")) return null;
+        List<Change> out = new java.util.ArrayList<>();
+        for (String l : lines) {
+            if (l.isEmpty() || l.startsWith("#")) continue;
+            String[] c = l.split("\t");
+            if (c.length < 7 || !c[0].matches("[0-9A-F]{16}") || !c[1].matches("[1-9][0-9]{0,5}") || !c[2].matches("\\d{4}-\\d{2}-\\d{2}") || c[6].trim().isEmpty()) continue;
+            out.add(new Change(c[0], Integer.parseInt(c[1]), c[2], c[3], c[5], c[6].trim()));
+        }
+        return out;
+    }
+
+    /** The game's history, newest rev first (the order of the file within a rev): the one fetched from the releases, else the APK's; empty when neither has it */
+    public static List<Change> history(Context c, String titleId) {
+        List<Change> all = null;
+        File f = new File(dir(c), HISTORY);
+        if (f.isFile()) {
+            try { all = parseHistory(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); } catch (IOException e) { all = null; }
+        }
+        if (all == null) {
+            try (InputStream in = c.getAssets().open(BAKED_HISTORY)) { all = parseHistory(text(in)); } catch (IOException e) { all = null; }
+        }
+        List<Change> out = new java.util.ArrayList<>();
+        if (all != null) for (Change ch : all) if (ch.titleId.equals(titleId)) out.add(ch);
+        java.util.Collections.sort(out, (x, y) -> Integer.compare(y.rev, x.rev));   // stable: a rev's lines keep their order
+        return out;
+    }
+
+    /** The rev of the kit a pack was built with (its kit record), 0 when it keeps none or the kit was a kit file that is not checked */
+    public static int keptRev(File pack) {
+        File f = kept(pack, RECORD);
+        if (f == null) return 0;
+        try {
+            for (String l : new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")) if (l.startsWith("rev\t")) return parseInt(l.substring(4));
+        } catch (IOException e) { return 0; }
+        return 0;
+    }
+
     /** This app version's manifest: the one fetched from the releases when it is for this version, else the APK's own */
     static Map<String, Kit> manifest(Context c) {
         Map<String, Kit> m = null;
@@ -229,6 +285,20 @@ public final class Kits {
             Files.move(part.toPath(), new File(d, FETCHED).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             log.line("build kits: manifest not fetched (" + e.getMessage() + "): the one in hand");
+            return;
+        }
+        // and the games' build kit history beside it (What's new): one file for every game, the same for everyone
+        try {
+            HttpsURLConnection conn = open(BASE + "kits-history.tsv?t=" + System.currentTimeMillis(), MANIFEST_MS, MANIFEST_MS, true);
+            String text;
+            try (InputStream in = conn.getInputStream()) { text = text(limit(in, 4 << 20)); }
+            finally { conn.disconnect(); }
+            if (parseHistory(text) == null) { log.line("build kits: the releases' history is not one: kept the one in hand"); return; }
+            File d = dir(c), part = new File(d, HISTORY + ".part");
+            Files.write(part.toPath(), text.getBytes(StandardCharsets.UTF_8));
+            Files.move(part.toPath(), new File(d, HISTORY).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            log.line("build kits: history not fetched (" + e.getMessage() + ")");
         }
     }
 

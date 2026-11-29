@@ -1690,6 +1690,8 @@ public final class Library {
                         + "Your game files and saves stay as they are.")
                 .setPositiveButton("Rebuild now", (x, w) -> resumeBuild(r.title))
                 .setNegativeButton("Play now", (x, w) -> { PeanutsPrefs.kitFixSeen(a, r.id(), today()); if (r.game != null) play(r); else render(); });
+        if (!dev.peanuts.build.Kits.history(a, r.id()).isEmpty())
+            d.setNeutralButton("What's new", (x, w) -> KitsUi.history(a, r.id(), r.name(), dev.peanuts.build.Kits.keptRev(r.title != null ? r.title.packDir : null)));
         d.show();
     }
 

@@ -36,6 +36,61 @@ final class KitsUi {
         return LABELS[m.equals("all") ? 1 : 0] + (PeanutsPrefs.kitsMobile(a) ? ", on Wi-Fi or mobile data" : ", on Wi-Fi");
     }
 
+    /**
+     * The game sheet's row (GameSheet): which build kit the game builds with and, when its pack was built with an older one, that a newer one is there;
+     * a tap shows What's new. null in a bundled APK and for a game with no kit
+     */
+    static View sheetRow(Activity a, String titleId, String name, java.io.File pack) {
+        if (!Kits.remote()) return null;
+        int now = Kits.rev(a, titleId);
+        if (now == 0) return null;
+        int built = Kits.keptRev(pack);
+        java.util.List<Kits.Change> h = Kits.history(a, titleId);
+        String date = h.isEmpty() ? null : day(h.get(0).date);
+        String value = built > 0 && built < now ? "Built with build kit " + built + ". Build kit " + now + " is ready, rebuild to use it."
+                : "Build kit " + now + (date == null ? "" : ", " + date) + (h.isEmpty() ? "" : ". What's new");
+        PUi.Setting r = new PUi.Setting(a, "", "Build kit", null).value(value);
+        if (!h.isEmpty()) { r.chevron(a); r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> history(a, titleId, name, built))); }
+        Icons.tile((TextView) r.view.getChildAt(0), "download");
+        return r.view;
+    }
+
+    /** What's new in the build kit: the game's kit history, newest first, the rev its pack was built with marked In use */
+    static void history(Activity a, String titleId, String name, int inUse) {
+        java.util.List<Kits.Change> h = Kits.history(a, titleId);
+        LinearLayout wrap = new LinearLayout(a);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        PUi.add(wrap, PUi.body(a, name), 0);
+        int shown = -1;
+        LinearLayout entry = null;
+        for (Kits.Change ch : h) {
+            if (ch.rev != shown) {
+                shown = ch.rev;
+                entry = new LinearLayout(a);
+                entry.setOrientation(LinearLayout.VERTICAL);
+                entry.setBackground(PUi.round(PUi.col(a, dev.nxnative.android.R.color.bn_tint), PUi.dp(a, 16), 0, 0));
+                entry.setPadding(PUi.dp(a, 16), PUi.dp(a, 12), PUi.dp(a, 16), PUi.dp(a, 12));
+                TextView t = PUi.text(a, "Build kit " + ch.rev + (ch.rev == inUse ? ", in use" : ""), 15, dev.nxnative.android.R.color.bn_text, 700);
+                entry.addView(t, PUi.wrap());
+                String d = day(ch.date);
+                if (d != null) entry.addView(PUi.small(a, d), PUi.wrap());
+                PUi.add(wrap, entry, 10);
+            }
+            PUi.add(entry, PUi.body(a, ch.line), 4);
+        }
+        if (h.isEmpty()) PUi.add(wrap, PUi.body(a, "No history for this game's build kit yet."), 10);
+        PUi.sheet(a, "What's new in the build kit", wrap).setPositiveButton("Close", null).show();
+    }
+
+    /** "2026-11-30" as "30 November" (this year) or "30 November 2025" */
+    static String day(String iso) {
+        try {
+            java.time.LocalDate d = java.time.LocalDate.parse(iso);
+            String f = d.getYear() == java.time.LocalDate.now().getYear() ? "d MMMM" : "d MMMM yyyy";
+            return d.format(java.time.format.DateTimeFormatter.ofPattern(f, java.util.Locale.ENGLISH));
+        } catch (RuntimeException e) { return null; }
+    }
+
     private static void sheet(Activity a, Runnable changed) {
         LinearLayout wrap = new LinearLayout(a);
         wrap.setOrientation(LinearLayout.VERTICAL);

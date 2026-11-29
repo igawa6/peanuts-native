@@ -957,8 +957,8 @@ public final class BuildService extends Service {
     /** A remote APK carries no shader tables: the game's build kit comes first (Kits), so a missing one stops the build in seconds, before anything is imported */
     private void stepKit(BuildRequest r) throws IOException {
         if (!Kits.remote()) return;
-        progress("import", 0, "Getting the build kit");
-        Kits.fetch(this, r.titleId, name, (done, total) -> progress("import", 0, "Getting the build kit, " + BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total)), this::log);
+        progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit");
+        Kits.fetch(this, r.titleId, name, (done, total) -> progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit, " + BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total)), this::log);
     }
 
     private void stepCompanion(BuildRequest r, File pack) throws IOException {

@@ -224,7 +224,7 @@ final class Prepare {
                 // ...and both when a newer build kit changed what a build reads (a fix of the game's tables or patches, Kits.fix): the job places the new kit,
                 // and the rewrite and the shaders keep what did not change (rewrite_reuse, shader_reuse)
                 boolean kitFix = Kits.FIX_BUILD.equals(Kits.fix(c, id, packDir));
-                boolean code = kitFix || blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)), sh = kitFix || shaders != null || stale || needsShaderRepair(packDir, id);
+                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitFix, sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitFix;
                 job = Upstream.jobAdopt(r, packDir, code, sh);
                 Upstream.jobSave(job);
                 Upstream.jobRemember(c, Upstream.jobFile(job));

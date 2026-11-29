@@ -18,12 +18,13 @@ STUBS = {
     'android/content/Context.java': '''package android.content;
 import java.io.*;
 public class Context {
-    public static byte[] baked;
+    public static byte[] baked, bakedHistory;
     public File files;
     public File getFilesDir() { return files; }
     public Context getAssets() { return this; }
     public InputStream open(String path) throws IOException {
         if (path.equals("kits/manifest.tsv") && baked != null) return new ByteArrayInputStream(baked);
+        if (path.equals("kits/history.tsv") && bakedHistory != null) return new ByteArrayInputStream(bakedHistory);
         throw new FileNotFoundException(path);
     }
 }''',
