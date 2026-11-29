@@ -4168,3 +4168,20 @@ variant's game data hides a mod's copy of the same file (Android)".
 
 Peanuts' own: `dev/peanuts/mods/VariantMerge.java` (new), `ModRuntime.romfsDirs`, `VariantMergeJvmTest.java`. Upstream candidate: the mechanism could be;
 it needs upstream's mod manager first.
+
+## Build kits: a release APK downloads each game's tables when it builds the game (2026-11-29)
+
+A release APK (`-PnxKits=remote`) carries no game's tables: each game's build kit, what a bundled APK carries for it at the same paths, comes from the app's own
+releases when the game is built, checked by SHA-256 (`peanuts/docs/BUILD-KITS.md`). Every other build stays `bundled`, as before.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/build.gradle` | 4 | `nxKits` and its checks; `NX_KITS`; a remote `tools.zip` takes each game's `game.tsv` only; the `nxKits` task and the manifest a remote APK carries | `// PEANUTS:`, `// PEANUTS begin`/`end` |
+| `android/app/src/ondevice/java/dev/nxnative/android/PackService.java` | 1 | before the job's steps: `Kits.place` (remote only) | `// PEANUTS:` |
+| `android/app/src/main/AndroidManifest.xml` | 1 | the `KitsAhead` job service | `<!-- PEANUTS -->` |
+
+Peanuts' own: `dev/peanuts/build/Kits.java`, `KitsAhead.java`, `dev/peanuts/ui/KitsUi.java`, `KitImportUi.java` (new); `BuildService` (the kit first,
+Build all's kits in one go, the kit's play files kept in the pack), `Prepare` and `RuntimeShaders` (`Kits.tables`; a newer kit makes a pack not current),
+`GenericProfile` (the pack's kit files), `ModBuildService`, `Library` (the card's Try again and Use a kit file, the cover's fix question), `LibrarySettings`,
+`SettingsSections`, `SettingsHelp`, `PeanutsPrefs`; `peanuts/scripts/release-kits.sh` (new), `peanuts_build.py` (`<pack>/kit/pairs.bin`); tests
+`peanuts/tests/test_kits.py`, `KitsJvmTest.java` (new). Upstream candidate: no (it depends on Peanuts' releases).

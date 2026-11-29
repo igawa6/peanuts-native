@@ -42,13 +42,22 @@ change the tools, since the app version's own tools and host read the kit.
 - **The packer**: `Kits.place` puts the kit's `dm/games/<title ID>/` over the game's folder of the unpacked tools before the first step, so
   every tool finds the profile where it looks.
 - **The launcher's readers** (`RuntimeShaders`, `Prepare`) read `Kits.tables`: the kit, or `tools.zip` in a bundled APK.
-- **Play** needs no kit: the build keeps the game's pairs in the pack (`pairs.bin`), and `profile.bin` and the seed stay in the APK.
+- **Play** needs no kit: the build keeps the game's pairs, the kit's `profile.bin`, seed and programs, and which kit it was (`kit.tsv`) in
+  `<pack>/kit/` (`Kits.keep`), and `GenericProfile` plays with them; a mod build's own `<pack>/profile.bin` still comes first.
+- **Fixes**: each manifest row has two digests, one over what a build reads (`dm/games/`) and one over what play reads (`profiles/`).
+  Once a start, when a game is built, the app fetches this version's newest manifest (`KitsAhead`). A newer kit that changes only the
+  play files is applied at once (`<pack>/kit/` replaced). One that changes what a build reads shows on the cover, "A fix is ready", and a tap
+  asks: **Rebuild now** (Prepare redoes code and shaders, which keep what did not change) or **Play now**, which asks again the next day.
+- **Build all** fetches the kits of every queued game in one go before the first build.
+- **Builds with mods** get the game's kit first too.
 - **Ready ahead** (`KitsAhead`, Settings › App › Build kits): **For my games** (the default) keeps the library's games' kits on the
   phone, **For all games** every game's, **Only when I build** none. A daily check on Wi-Fi, or on any network with **Use mobile data**,
   and one check when a scan finds a new game.
-- **Use a kit file…**: a kit downloaded on another device. It is taken only when the APK's manifest or the last one fetched names its
-  SHA-256: a kit carries `patches.py`, which the packer runs inside the app.
-- The cache is `files/peanuts/kits/<sha256>.zip`.
+- **Use a kit file…**: a kit downloaded on another device. It is checked when the APK's manifest or the last one fetched names its
+  SHA-256. A file no manifest names is taken only when it holds no Python at all and has the app's own `game.tsv` and play files byte for
+  byte, so only the tables differ: a kit's `patches.py` runs inside the app, and `game.tsv`'s rows become the game's environment. It is
+  "Not checked": builds of the game use it and say so, no fix is asked about meanwhile, and Settings › App › Build kits stops using it.
+- The cache is `files/peanuts/kits/<sha256>.zip`. After an app update, kits no manifest of the new version names are removed.
 - **A pack made on a computer** (`peanuts/scripts/peanuts_build.py`) gets `<pack>/kit/pairs.bin` from the checkout's tables, with the same rule, so
   a remote app plays it with the whole preparing list and no kit.
 
