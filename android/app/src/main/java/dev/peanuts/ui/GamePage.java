@@ -366,8 +366,9 @@ public final class GamePage {
             if (b != null) a.runOnUiThread(() -> { if (cover.getDrawable() == null) cover.setImageBitmap(b); });
         }, "peanuts-game-cover").start();
         if (f.meta == null) return;
+        boolean chosen = GamePictures.ownCover(a, f.titleId);   // the player's cover (Game options › Pictures) wins over the game's own, whichever is read first
         f.meta.accept((icon, v, p) -> a.runOnUiThread(() -> {
-            if (icon != null && cover.getDrawable() == null) cover.setImageBitmap(icon);
+            if (icon != null && !chosen && cover.getDrawable() == null) cover.setImageBitmap(icon);
             boolean any = false;
             if (v != null && !v.isEmpty()) { version.setText(v); version.setVisibility(View.VISIBLE); any = true; }
             if (p != null && !p.isEmpty()) { publisher.setText(p); publisher.setVisibility(View.VISIBLE); any = true; }

@@ -3865,6 +3865,16 @@ lists in the Peanuts overlay, so `Ui`, `PUi` and `MainActivity` read them as bef
 | `android/app/src/main/AndroidManifest.xml` | 2 | the `ThemePage` activity line; one block of three `ThemeStart` providers (launcher, `:game`, `:readiness`) | `<!-- PEANUTS ... -->` |
 | `android/app/src/main/java/dev/nxnative/android/PadFocus.java` | 1 | `watch()` adds its focus watcher through `dev.peanuts.ui.FocusFrame.watch`, which takes off the one an earlier activity left on the same window. Choosing a theme makes Home again (`Activity.recreate`) and Android keeps the window, so the decor held two watchers; each put back the foreground it found, the second found the first one's frame, and every view the focus passed kept a white frame (found on the Thor). Android's dark mode switch makes Home again too, likely the same way (not checked) | trailing `// PEANUTS: ...` |
 
+## Themes, part 2, and a game's own pictures (2026-11-29)
+
+Game art, Custom, Monochrome, Liquid frost and Iridescent beside the themes above, and Game options › Pictures (`dev.peanuts.ui.GamePictures`): a cover
+the player chooses takes the place of `files/icons/<title ID>.png`, which every place that shows a cover reads. One place also reads the game's own
+icon from its files and puts it over that file's picture when it arrives later; it keeps the player's.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/InGamePanel.java` | 1 | the game menu's cover from `GameMeta` only when the player chose none (`GamePictures.ownCover`) | trailing `// PEANUTS: ...` |
+
 ## Qualcomm driver before 512.800: auto-disable DM_VK_PUSH_DESC (2026-11-27)
 
 | File | Hunks | Change | Marker |

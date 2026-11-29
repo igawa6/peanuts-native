@@ -228,6 +228,15 @@ class GameArtAndPictures(unittest.TestCase):
         pics = (self.UI / 'GamePictures.java').read_text(encoding='utf-8')
         self.assertEqual(re.search(r'REQ_COVER = (\d+), REQ_BANNER = (\d+)', pics).groups(), ('88', '89'))   # after the Theme page's 87
 
+    def test_a_chosen_cover_stays_where_the_games_own_icon_comes_later(self):
+        panel = (APP / 'main/java/dev/nxnative/android/InGamePanel.java').read_text(encoding='utf-8')
+        hook = [l for l in panel.splitlines() if 'GamePictures.ownCover' in l]
+        self.assertEqual(len(hook), 1, hook)
+        self.assertIn('m.icon != null && !dev.peanuts.ui.GamePictures.ownCover(a, id)', hook[0])
+        self.assertTrue(hook[0].rstrip().endswith('// PEANUTS: a cover the player chose stays (dev.peanuts.ui.GamePictures)'))
+        page = (self.UI / 'GamePage.java').read_text(encoding='utf-8')
+        self.assertIn('icon != null && !chosen && cover.getDrawable() == null', page)
+
 
 if __name__ == '__main__':
     unittest.main()

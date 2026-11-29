@@ -33,7 +33,7 @@ import java.util.Locale;
  * kept beside it and comes back with "From the game". A banner is a wide picture Game art shows behind both screens instead of the blurred cover.
  * Everything stays in the app's storage, per game (files/peanuts-pictures/&lt;title ID&gt;/).
  */
-final class GamePictures {
+public final class GamePictures {
     private GamePictures() {}
 
     /** MainActivity's pickers (LibrarySettings.result) */
@@ -50,7 +50,7 @@ final class GamePictures {
 
     private static File shown(Context c, String id) { return new File(PeanutsPrefs.iconsDir(c), id.toUpperCase(Locale.ROOT) + ".png"); }
 
-    static boolean ownCover(Context c, String id) { return gameCover(c, id).isFile(); }
+    public static boolean ownCover(Context c, String id) { return gameCover(c, id).isFile(); }
 
     /** The group at the top of Game options (GamePage): Cover and Banner, each opening its choice */
     static void rows(Activity a, LinearLayout body, String id, Runnable again) {

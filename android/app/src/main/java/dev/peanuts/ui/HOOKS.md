@@ -68,7 +68,7 @@ call `Haptics` themselves, and both would play.
   picture or colour, ground, accent, dim and both-screens switch (its own preferences, `peanuts_custom`), and `Themes.colours` puts its ground and accent
   styles on (`PeanutsGround.*`, `PeanutsAccent.*`); `Shade` reads, blurs and measures the pictures (quiet text 4.5 : 1 on every part). `GamePictures` is
   Game options › Pictures (`GamePage`, Game options area): a chosen cover takes the place of `files/icons/<title ID>.png`, the game's own kept beside
-  it; its picker results come back through `LibrarySettings.result` (88, 89). No upstream line.
+  it; its picker results come back through `LibrarySettings.result` (88, 89). One upstream line: `InGamePanel` keeps a chosen cover over the game's own icon.
 
 ## Launching a Ready game
 
