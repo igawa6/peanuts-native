@@ -29,6 +29,9 @@ public final class BuildQueue {
     public static final int MAX_TRIES = 3;
     /** What the queue waits for before its next game (BuildService.waitTurn): it goes on by itself once that has passed */
     public static final String WAIT_HEAT = "heat", WAIT_BATTERY = "battery", WAIT_GAME = "game", WAIT_MODS = "mods", WAIT_PACK = "pack";
+    /** The player's own waits (Settings › Library › Builds): Only while charging, and Overnight (a new build starts from NIGHT_FROM to NIGHT_TO o'clock) */
+    public static final String WAIT_CHARGER = "charger", WAIT_NIGHT = "night";
+    public static final int NIGHT_FROM = 23, NIGHT_TO = 7;   // shortcut: fixed hours, no setting for them; a picker if players ask for other hours
     static final String FILE = "build-queue.tsv";
     private static final String MAGIC = "peanuts-build-queue";
     private static final int FORMAT = 1;
@@ -505,7 +508,26 @@ public final class BuildQueue {
         if (WAIT_GAME.equals(reason)) return "A game is running. The next build starts when you close it.";
         if (WAIT_MODS.equals(reason)) return "A build with mods is running. The next build starts when it has finished.";
         if (WAIT_PACK.equals(reason)) return "Import pack is working on the next game. Its build starts when the import has finished.";
+        if (WAIT_CHARGER.equals(reason)) return "Only while charging is on. The next build starts when the phone charges.";
+        if (WAIT_NIGHT.equals(reason)) return "Overnight is on. The next build starts at " + NIGHT_FROM + ":00.";
         return "";
+    }
+
+    /** "23:00 to 7:00": Overnight's hours */
+    public static String nightHours() { return NIGHT_FROM + ":00 to " + NIGHT_TO + ":00"; }
+
+    /** Whether Overnight lets a new build start at this hour of the day (0 to 23) */
+    public static boolean night(int hour) { return hour >= NIGHT_FROM || hour < NIGHT_TO; }
+
+    /** The ms from now until Overnight's hours begin, 0 within them (an alarm wakes the queue's wait then): now in the phone's own time zone */
+    public static long untilNight(java.util.Calendar now) {
+        if (night(now.get(java.util.Calendar.HOUR_OF_DAY))) return 0;
+        java.util.Calendar at = (java.util.Calendar) now.clone();
+        at.set(java.util.Calendar.HOUR_OF_DAY, NIGHT_FROM);
+        at.set(java.util.Calendar.MINUTE, 0);
+        at.set(java.util.Calendar.SECOND, 0);
+        at.set(java.util.Calendar.MILLISECOND, 0);
+        return Math.max(0, at.getTimeInMillis() - now.getTimeInMillis());   // before NIGHT_FROM on the same day: night() covers the hours after midnight
     }
 
     private static String firstLine(String m) { return m == null ? "" : m.split("\n")[0].trim(); }

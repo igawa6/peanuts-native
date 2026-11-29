@@ -76,6 +76,7 @@ public final class BuildService extends Service {
     // The game's percent by the time each part of its build takes (BuildPercent)
     private volatile BuildPercent percent = new BuildPercent(null, 0, false);
     private volatile boolean cancelled, cancelAll, timedOut, heatGoOn, pausing;
+    private volatile boolean parked;   // the worker ended for the night's wait with an exact alarm set: the service ends, the alarm starts it again (nightAlarm)
     private volatile int id;
     private volatile String name = "";
     private boolean buildAnyway;   // this run's explicit consent (the item's Build anyway), never inferred
@@ -154,7 +155,7 @@ public final class BuildService extends Service {
             }
             Thread w = worker;
             if (w != null) w.interrupt();
-            else stopSelf(startId);
+            else { unpark(this); stopSelf(startId); }   // Cancel all or Pause on a queue parked for the night
             return w != null ? START_STICKY : START_NOT_STICKY;
         }
         if (ACTION_GO_ON.equals(action)) {   // the wait's Go on anyway: the heat wait is lifted for this run of the queue (CRITICAL or worse still waits)
@@ -167,7 +168,9 @@ public final class BuildService extends Service {
         BuildQueue q = BuildPipeline.queue(this);
         try {
             BuildQueue.Item next = q.running() != null ? q.running() : q.next();
-            startForeground(NOTE, next == null ? note(0, "Starting") : worker == null ? note(next, 0, "Starting") : current(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            String parkedFor = BuildPipeline.waitReason();   // a queue parked for the night keeps its wait's notification while it looks again
+            startForeground(NOTE, next == null ? note(0, "Starting") : worker == null ? parkedFor != null ? waitNote(next, parkedFor) : note(next, 0, "Starting") : current(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } catch (RuntimeException e) {   // ForegroundServiceStartNotAllowedException, or the manifest lacks the service type
             Log.w(TAG, "startForeground refused: " + e);
             BuildQueue.Item next = q.next();
@@ -176,8 +179,9 @@ public final class BuildService extends Service {
             if (worker == null) stopSelf(startId);
             return worker == null ? START_NOT_STICKY : START_STICKY;
         }
-        if (worker != null) return START_STICKY;   // the worker takes the new game when its turn comes
+        if (worker != null) { wakeWait(); return START_STICKY; }   // the worker takes the new game when its turn comes; a wait looks again (a setting changed, the night's alarm)
         if (q.next() == null || q.held()) {   // nothing to do (a start from a stale queue, Cancel all came first, the queue is paused)
+            unpark(this);
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf(startId);
             return START_NOT_STICKY;
@@ -238,17 +242,24 @@ public final class BuildService extends Service {
     /** The worker's end, on the main thread: a game added after the worker looked runs on; else the end's notification, and the service stops */
     private void ended(BuildQueue q, BuildQueue.Item last) {
         worker = null;
-        waitReason = null;
-        BuildPipeline.waiting(null, 0);
+        // parked for the night: the wait, its alarm and its notification stay (Overnight turned off meanwhile: the queue runs on)
+        boolean park = parked && !cancelAll && !timedOut && !q.held() && q.next() != null && PeanutsPrefs.buildOvernight(this);
+        parked = false;
+        if (!park) {
+            waitReason = null;
+            nightAlarm(this, false);
+            BuildPipeline.waiting(null, 0);
+        }
         // a game added while the worker ended (Cancel all emptied the queue: one that waits now was added after it) runs on
-        if (!timedOut && !q.held() && q.next() != null) {
+        if (!park && !timedOut && !q.held() && q.next() != null) {
             cancelAll = false;
             pausing = false;
             worker = new Thread(this::loop, "peanuts-build");
             worker.start();
             return;
         }
-        if (q.held() && q.next() != null) nm.notify(NOTE + 1, pausedNote(q));
+        if (park) Log.i(TAG, "queue: parked until the night: the service ends, its alarm starts it again");
+        else if (q.held() && q.next() != null) nm.notify(NOTE + 1, pausedNote(q));
         else if (last != null && !timedOut) {
             int total = q.total();
             if (total <= 1) nm.notify(NOTE + 1, done(lastOk, lastMessage, !lastOk && cancelled));   // one game: its own end, as before the queue
@@ -257,6 +268,11 @@ public final class BuildService extends Service {
         BuildPipeline.changed();
         stopForeground(STOP_FOREGROUND_REMOVE);
         nm.cancel(NOTE);   // a progress line posted after the daily limit took the service out of the foreground is not removed with it
+        if (park) {   // the wait's notification without the service: the player may swipe it away
+            Notification n = waitNote(q.next(), BuildQueue.WAIT_NIGHT);
+            n.flags &= ~Notification.FLAG_ONGOING_EVENT;
+            nm.notify(NOTE, n);
+        }
         stopSelf();
     }
 
@@ -273,6 +289,7 @@ public final class BuildService extends Service {
             if (!BuildQueue.WAIT_HEAT.equals(was) || thermal >= android.os.PowerManager.THERMAL_STATUS_SEVERE) hotSince = android.os.SystemClock.uptimeMillis();
             String r = waitFor(was, next, android.os.SystemClock.uptimeMillis() - hotSince);
             if (r == null) {
+                if (BuildQueue.WAIT_NIGHT.equals(was)) nightAlarm(this, false);
                 if (was != null) {
                     BuildLogShare.line(this, next.titleId(), "queue: going on after the wait (" + was + "; " + readings() + ")");
                     Log.i(TAG, "queue: going on after the " + was + " wait: " + readings());
@@ -289,8 +306,11 @@ public final class BuildService extends Service {
                 BuildPipeline.waiting(r, next.id);
                 main.post(() -> { if (worker != null) nm.notify(NOTE, waitNote(next, r)); });
             }
+            // the night's wait parks the queue when its alarm is exact (Alarms & reminders allowed later: the next round parks it)
+            if (r.equals(BuildQueue.WAIT_NIGHT) && (!r.equals(was) || BuildPipeline.exactAlarms(this)) && nightAlarm(this, true)) { parked = true; return false; }
             was = r;
-            wakeHeld(!r.equals(BuildQueue.WAIT_BATTERY));   // a wait for the charger lets the phone sleep: plugging it in wakes the wait
+            // a wait for the charger or the night lets the phone sleep: plugging it in wakes the wait, the night's alarm too
+            wakeHeld(!r.equals(BuildQueue.WAIT_BATTERY) && !r.equals(BuildQueue.WAIT_CHARGER) && !r.equals(BuildQueue.WAIT_NIGHT));
             synchronized (waitLock) {
                 try { waitLock.wait(WAIT_MS); } catch (InterruptedException e) { /* Cancel all, or the daily limit: the loop looks */ }
             }
@@ -303,6 +323,9 @@ public final class BuildService extends Service {
         String r = policy(BuildQueue.WAIT_HEAT.equals(was) ? "thermal" : BuildQueue.WAIT_BATTERY.equals(was) ? "battery" : null, hotMs);
         if ("battery".equals(r)) return BuildQueue.WAIT_BATTERY;
         if ("thermal".equals(r)) return BuildQueue.WAIT_HEAT;
+        // the player's own waits (Settings › Library › Builds): night first, as plugging in does not end it
+        if (PeanutsPrefs.buildOvernight(this) && !BuildQueue.night(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))) return BuildQueue.WAIT_NIGHT;
+        if (PeanutsPrefs.buildOnlyCharging(this) && !charging) return BuildQueue.WAIT_CHARGER;
         if (ModBuildPipeline.running() != 0) return BuildQueue.WAIT_MODS;
         if (gameRunning()) return BuildQueue.WAIT_GAME;
         if (dev.peanuts.pack.PackImport.busy(next.titleId())) return BuildQueue.WAIT_PACK;   // the import writes the pack folder this build would use (the sheet's Build waits the same way)
@@ -362,6 +385,38 @@ public final class BuildService extends Service {
     }
 
     private void wakeWait() { synchronized (waitLock) { waitLock.notifyAll(); } }
+
+    /**
+     * The alarm at the start of Overnight's hours (BuildQueue.untilNight) while the queue waits for the night; true when it is exact. Exact (Alarms & reminders
+     * allowed: Android 12 and 13 by themselves, 14+ when the player allows it, LibrarySettings asks): the queue parks, the service ends and the alarm starts it
+     * again, so the day's wait does not count against Android 15+'s 6 hours a day of dataSync. Otherwise inexact, a few minutes late at most: the service waits
+     * with the phone asleep (no wake lock) until the alarm's start wakes it (onStartCommand). shortcut: a restart of the phone drops the alarm, the queue then
+     * goes on when the app is opened (as any queue after a restart); a boot receiver if players miss it
+     */
+    static boolean nightAlarm(Context c, boolean on) {
+        android.app.AlarmManager am = c.getSystemService(android.app.AlarmManager.class);
+        if (am == null) return false;
+        PendingIntent pi = PendingIntent.getForegroundService(c, NIGHT_ALARM, run(c), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        long at = System.currentTimeMillis() + BuildQueue.untilNight(java.util.Calendar.getInstance());
+        try {
+            if (!on) am.cancel(pi);
+            else if (am.canScheduleExactAlarms()) { am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi); return true; }
+            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi);
+        } catch (RuntimeException e) { Log.w(TAG, "queue: the night's alarm: " + e); }
+        return false;
+    }
+
+    /** A queue parked for the night with nothing left to wait (Cancel all, Pause, its last game removed): its alarm, its wait and its notification go */
+    static void unpark(Context c) {
+        BuildQueue q = BuildPipeline.queue(c);
+        if (q.next() != null && !q.held()) return;
+        nightAlarm(c, false);
+        BuildPipeline.waiting(null, 0);
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        if (n != null) n.cancel(NOTE);
+    }
+
+    private static final int NIGHT_ALARM = 20;   // its request code (openBuilds has 10 and 11, the actions 1 to 3)
 
     /** The packer's Pause for the job this game prepares (as its notification's Pause): its job is kept, the game's Resume goes on with it */
     private void pausePacker() {

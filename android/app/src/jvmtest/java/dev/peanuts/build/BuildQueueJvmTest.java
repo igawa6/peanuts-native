@@ -67,8 +67,27 @@ public final class BuildQueueJvmTest {
         damaged(root);
         buildAll(root);
         order2(root);   // PEANUTS: Builds › Up next
+        night();   // PEANUTS: Settings › Library › Builds, Overnight
         System.out.println("ok");
     }
+
+    // PEANUTS begin: Overnight's hours (Settings › Library › Builds) and the alarm at their start
+    private static void night() {
+        check(BuildQueue.night(23) && BuildQueue.night(0) && BuildQueue.night(6), "23:00 to 7:00 is night");
+        check(!BuildQueue.night(7) && !BuildQueue.night(12) && !BuildQueue.night(22), "the day is not");
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        c.clear();
+        c.set(2026, java.util.Calendar.NOVEMBER, 29, 14, 30, 0);
+        same(8L * 3_600_000 + 30 * 60_000, BuildQueue.untilNight(c), "at 14:30 the night starts in eight and a half hours");
+        c.set(java.util.Calendar.HOUR_OF_DAY, 2);
+        same(0L, BuildQueue.untilNight(c), "at night: now");
+        c.set(java.util.Calendar.HOUR_OF_DAY, 7);
+        c.set(java.util.Calendar.MINUTE, 0);
+        same(16L * 3_600_000, BuildQueue.untilNight(c), "at 7:00 the next night is sixteen hours away");
+        same("23:00 to 7:00", BuildQueue.nightHours(), "the setting's words");
+        check(BuildQueue.waitText(BuildQueue.WAIT_NIGHT).endsWith("starts at 23:00.") && !BuildQueue.waitText(BuildQueue.WAIT_CHARGER).isEmpty(), "both waits in words");
+    }
+    // PEANUTS end
 
     /** First in, first built; the next one only after the one before ended; each start saved */
     private static void order(File root) throws IOException {

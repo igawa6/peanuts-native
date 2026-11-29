@@ -369,6 +369,19 @@ public final class BuildPipeline {
         catch (ClassNotFoundException | RuntimeException e) { Log.w(TAG, "go on anyway: " + e); }
     }
 
+    /** A setting the queue's wait reads changed (Settings › Library › Builds): a service that waits looks again now, not at its next round; a queue parked for the night starts again */
+    public static void lookAgain(Context ctx) {
+        if (!BuildService.alive) { resume(ctx); return; }
+        try { ctx.startService(BuildService.run(ctx)); }
+        catch (RuntimeException e) { Log.w(TAG, "queue: look again: " + e); }
+    }
+
+    /** Whether Android lets the app set exact alarms (Alarms & reminders): Overnight's alarm then parks the queue until the night (BuildService.nightAlarm) */
+    public static boolean exactAlarms(Context ctx) {
+        android.app.AlarmManager am = ctx.getSystemService(android.app.AlarmManager.class);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
     /** The game the queue waits to start, 0 when it does not wait */
     public static int waitingFor() { return waitingFor; }
 
@@ -409,6 +422,7 @@ public final class BuildPipeline {
     public static boolean remove(Context ctx, int id) {
         boolean ok = queue(ctx).remove(id);
         if (ok) changed();
+        if (ok && !BuildService.alive) BuildService.unpark(ctx);   // the last game a queue parked for the night waited with
         return ok;
     }
 

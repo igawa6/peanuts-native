@@ -165,6 +165,13 @@ public final class PeanutsPrefs {
 
     private static final java.util.regex.Pattern VARIANT_ID = java.util.regex.Pattern.compile("([0-9A-Fa-f]{16})-mod-([0-9A-Fa-f]+)");
 
+    /** Settings › Library › Builds, both off by default: a new build of the queue starts only while the phone charges, or only at night (BuildQueue.night).
+     *  The game that builds goes on either way (BuildService.waitFor) */
+    public static boolean buildOnlyCharging(Context c) { return of(c).getBoolean("build_only_charging", false); }
+    public static void buildOnlyCharging(Context c, boolean on) { of(c).edit().putBoolean("build_only_charging", on).apply(); }
+    public static boolean buildOvernight(Context c) { return of(c).getBoolean("build_overnight", false); }
+    public static void buildOvernight(Context c, boolean on) { of(c).edit().putBoolean("build_overnight", on).apply(); }
+
     public static boolean setupDone(Context c) { return of(c).getBoolean("setup_done", false); }
     public static void setupDone(Context c, boolean on) { of(c).edit().putBoolean("setup_done", on).apply(); }
 

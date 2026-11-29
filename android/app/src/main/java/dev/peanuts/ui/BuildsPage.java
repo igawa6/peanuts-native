@@ -229,7 +229,7 @@ public final class BuildsPage {
             ol.setMarginEnd(PUi.dp(a, 12));
             h.addView(off, ol);
         }
-        View set = Library.headerAction(a, R.drawable.ic_settings, "Settings", "Settings: the build folder", null,
+        View set = Library.headerAction(a, R.drawable.ic_settings, "Settings", "Settings: the build folder, Only while charging, Overnight", null,
                 Haptics.on(Haptics.Word.CLICK, v -> dev.nxnative.android.GamePagePort.showSettings(a, "Folders")));
         h.addView(set, PUi.wrap());
         PUi.add(c, h, 0);
@@ -466,7 +466,8 @@ public final class BuildsPage {
         String w = BuildPipeline.waitReason();
         LinearLayout card = card(a);
         card.addView(PUi.text(a, BuildQueue.WAIT_HEAT.equals(w) ? "Waiting: the phone is hot" : BuildQueue.WAIT_BATTERY.equals(w) ? "Waiting: the battery is low"
-                : BuildQueue.WAIT_GAME.equals(w) ? "Waiting: a game is running" : "Waiting", 16, R.color.bn_text, 700));
+                : BuildQueue.WAIT_GAME.equals(w) ? "Waiting: a game is running" : BuildQueue.WAIT_CHARGER.equals(w) ? "Waiting for the charger"
+                : BuildQueue.WAIT_NIGHT.equals(w) ? "Waiting for the night" : "Waiting", 16, R.color.bn_text, 700));
         PUi.add(card, PUi.small(a, BuildQueue.waitText(w)), 4);
         PUi.add(card, PUi.small(a, next.name() + " builds next."), 4);
         View first;
@@ -475,6 +476,11 @@ public final class BuildsPage {
             PUi.add(card, go, 12, PUi.wrap());
             keyed.add(go);
             first = go;
+        } else if (BuildQueue.WAIT_CHARGER.equals(w) || BuildQueue.WAIT_NIGHT.equals(w)) {   // the player's own wait: where to turn it off
+            Button set = PUi.button(a, "Settings", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> dev.nxnative.android.GamePagePort.showSettings(a, "Builds")));
+            PUi.add(card, set, 12, PUi.wrap());
+            keyed.add(set);
+            first = set;
         } else {
             card.setFocusable(true);
             keyed.add(card);

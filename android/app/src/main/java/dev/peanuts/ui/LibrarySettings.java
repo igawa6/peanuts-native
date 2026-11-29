@@ -57,6 +57,15 @@ public final class LibrarySettings {
         PUi.add(card, PUi.body(a, KEYS_FIRMWARE_GUIDANCE), 12);
         card.addView(new PUi.Setting(a, "🔄", "Rescan", Haptics.on(Haptics.Word.CLICK, v -> { Library.rescan(a); Toast.makeText(a, "Looking in the folders again", Toast.LENGTH_SHORT).show(); }))
                 .value("Reads the folders again").chevron(a).view);
+        // Builds (SettingsSections): when a new build of the queue may start (BuildService.waitFor); the game that builds goes on either way
+        PUi.Setting charge = new PUi.Setting(a, "🔌", "Only while charging", null).value("A new build starts only while the phone charges")
+                .toggle(a, PeanutsPrefs.buildOnlyCharging(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.buildOnlyCharging(a, on); dev.peanuts.build.BuildPipeline.lookAgain(a); });
+        charge.view.setOnClickListener(v -> charge.toggle.toggle());
+        card.addView(charge.view);
+        PUi.Setting night = new PUi.Setting(a, "🌙", "Overnight", null).value("Builds start from " + dev.peanuts.build.BuildQueue.nightHours())
+                .toggle(a, PeanutsPrefs.buildOvernight(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.buildOvernight(a, on); dev.peanuts.build.BuildPipeline.lookAgain(a); if (on) askAlarms(a); });
+        night.view.setOnClickListener(v -> night.toggle.toggle());
+        card.addView(night.view);
         card.addView(new PUi.Setting(a, "🧹", "Free up space", Haptics.on(Haptics.Word.TICK, v -> freeUpSpace(a)))
                 .value("Delete original dumps of games already built").chevron(a).view);
         String played = dev.peanuts.launch.PlayTime.totalLine(a);   // the total play time of every game (dev.peanuts.launch.PlayTime), once one was played
@@ -365,6 +374,21 @@ public final class LibrarySettings {
         refreshRows();
         Library.changed(a);
         return true;
+    }
+
+    /**
+     * Overnight's alarm: Android 14+ does not allow the app exact alarms by itself (12 and 13 do). Without them the queue waits in the background all day, which
+     * Android 15+ may stop before the night (BuildService.nightAlarm)
+     */
+    static void askAlarms(Activity a) {
+        if (dev.peanuts.build.BuildPipeline.exactAlarms(a)) return;
+        new AlertDialog.Builder(a).setTitle("Allow alarms")
+                .setMessage("Overnight sets an alarm for " + dev.peanuts.build.BuildQueue.NIGHT_FROM + ":00 so the builds start on time. Allow Alarms & reminders for the app. "
+                        + "Without it the app waits in the background, and Android may stop that wait before the night.")
+                .setPositiveButton("Open settings", (d, w) -> {
+                    try { a.startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + a.getPackageName()))); }
+                    catch (RuntimeException e) { Toast.makeText(a, "Android has no Alarms & reminders page here", Toast.LENGTH_LONG).show(); }
+                }).setNegativeButton("Later", null).show();
     }
 
     /** "Allow file access": why, and the button to the app's All files access page */
