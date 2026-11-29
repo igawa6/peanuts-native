@@ -39,6 +39,10 @@ def built_rows():
     rows += ROW.findall(between(folders, 'static void rows(Activity a, LinearLayout card) {', '\n    }\n'))
     kinds = (APP / 'main/java/dev/peanuts/folders/FolderKinds.java').read_text(encoding='utf-8')
     rows += re.findall(r'new FolderKind\("\w+", "([^"]+)"', kinds)
+    # the pop-ups' rows (Popups.rows, called from add): each a switch or a choice
+    if 'Popups.rows(a, card);' in lib:
+        popups = (UI / 'Popups.java').read_text(encoding='utf-8')
+        rows += re.findall(r'(?:toggle|choice)\(a, card, "([^"]+)"', between(popups, 'public static void rows(Activity a, LinearLayout card) {', '\n    }\n'))
     return rows
 
 

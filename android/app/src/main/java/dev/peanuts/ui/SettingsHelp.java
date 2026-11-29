@@ -75,6 +75,12 @@ public final class SettingsHelp {
         put(m, "Haptics", "The app's touch feedback. System follows Android's setting, Off turns the app's own feedback off.", "System");
         put(m, "Motion", "The app's animations. System follows Android's setting, Reduced keeps fades and progress only.", "System");
         put(m, "Sounds", "Soft sounds for each step, choice and Play, in the app and in the in-game menus. Silent when Android's touch sounds are off or the phone is on silent.", "Off");
+        put(m, "Pop-ups", "Short messages over the game, like when the second screen hides or comes back. Off shows none.", "On");
+        put(m, "Pop-up place", "Where pop-ups show. At the top they come down from the top edge, at the bottom left and right they slide in from that side. More stack away from the edge, the newest nearest it.", "Top center");
+        put(m, "Pop-up time", "How long a pop-up stays before it goes. With TalkBack on, as long as Android's accessibility timeout asks.", "3 seconds");
+        put(m, "Pop-up size", "The size of a pop-up's text, and with it the pop-up.", "Normal");
+        put(m, "Pop-ups at once", "How many pop-ups show at the same time. The others wait their turn.", "Up to four");
+        put(m, "Pop-up sound", "The menus' soft open sound when a pop-up comes. Only while Sounds is on.", "On");
         put(m, "Mods tab", "The quick menu's Cheats and Mods tabs: the game's cheats and mods while it runs, each tab when the game has some. A game's own Mods & Cheats page can hide them for that game.", "On");
         put(m, "Check for updates", "Looks for a newer version of the app on GitHub.", null);
         put(m, "Build kits", "A game's build kit holds its shader list and fixes. The app downloads it from its releases on GitHub to build the game, and keeps it. Ready ahead, a build starts at once and works without internet.", "For my games");

@@ -77,9 +77,11 @@ public final class SettingsSections {
             new Section("users", "Users", "user", "Who plays, and the Miis games can use.",
                     new Group("Users", r("Users", "user")),
                     new Group("Miis", r("Miis", "user"))),
-            new Section("app", "App", "settings", "How the app looks and feels, its in-game panel, and its updates.",
+            new Section("app", "App", "settings", "How the app looks and feels, its pop-ups, its in-game panel, and its updates.",
                     new Group("Look", r("Home view", "library")),
                     new Group("Feel", r("Haptics", "controller"), r("Motion", "play"), r("Sounds", "sound")),
+                    new Group("Pop-ups", r("Pop-ups", "info"), r("Pop-up place", "aim"), r("Pop-up time", "clock"), r("Pop-up size", "scale"),
+                            r("Pop-ups at once", "layers"), r("Pop-up sound", "sound")),
                     new Group("In-game panel", r("Mods tab", "mods")),
                     new Group("Updates", r("Check for updates", "download"), r("Build kits", "download")),
                     new Group("Extras", r("Smooth Experience", "peanut"), r("Start screen", "play"), r("Preparing graphics notice", "hourglass"),
@@ -96,7 +98,7 @@ public final class SettingsSections {
             {"library", "Game, update and DLC folders, builds, space and play time"}, {"console", "Keys, firmware and the clock"},
             {"graphics", "GPU driver, picture and speed"}, {"controls", "Buttons, touch controls and the controller"},
             {"screens", "Both screens, a TV, rotation, keeping the screen on"}, {"users", "Users and Miis"},
-            {"app", "Home view, haptics, motion, sounds, the in-game panel, updates and Smooth Experience"},
+            {"app", "Home view, haptics, motion, sounds, pop-ups, the in-game panel, updates and Smooth Experience"},
             {"help", "Readiness check, self-test, log and answers"}, {"developer", "Advanced, tester settings, adb and Developer view"},
             {"about", "The app, its games, credits, licenses and Peanuts cracked"}};
 

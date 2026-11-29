@@ -88,6 +88,7 @@ public final class LibrarySettings {
             refreshRows();
         });
         card.addView(soundsRow.view);
+        Popups.rows(a, card);   // the pop-ups over the game (SettingsSections puts the rows under App › Pop-ups)
         // Swap screens: only where there is a second display to swap with (dev.peanuts.Screens)
         swapRow = null;
         if (dev.peanuts.Companion.hasSecondDisplay(a)) {
