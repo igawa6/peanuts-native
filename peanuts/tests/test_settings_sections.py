@@ -60,7 +60,7 @@ def by_value():
 class Jvm(unittest.TestCase):
     def test_jvm(self):
         with tempfile.TemporaryDirectory(prefix='settingssections_') as t:
-            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(TABLE),
+            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(TABLE), str(UI / 'DeviceScreens.java'),
                             str(APP / 'jvmtest/java/dev/peanuts/ui/SettingsSectionsJvmTest.java')], check=True)
             r = subprocess.run(['java', '-cp', t, 'dev.peanuts.ui.SettingsSectionsJvmTest'], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -80,7 +80,8 @@ class Mapping(unittest.TestCase):
     def test_icons_are_in_the_resources(self):
         sections, rows = table()
         self.assertEqual([s[1] for s in sections], ['Library', 'Console', 'Graphics', 'Controls', 'Screens', 'Users', 'App', 'Help', 'Developer', 'About'])
-        icons = {s[2] for s in sections} | {i for _, i in rows} | {'menu', 'close', 'screen-landscape'}   # Screens on a device with one screen
+        icons = {s[2] for s in sections} | {i for _, i in rows} | {'menu', 'close'}
+        icons |= set(re.findall(r'\("[^"]+", "([\w-]+)", "\w+"\)', (UI / 'DeviceScreens.java').read_text(encoding='utf-8')))   # Screens on each kind of device
         icons |= {i for r in by_value() for i in r[2::2]}
         res = APP / 'peanuts/res/drawable'
         for i in sorted(icons):

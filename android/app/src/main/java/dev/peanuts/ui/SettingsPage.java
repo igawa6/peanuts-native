@@ -48,7 +48,7 @@ public final class SettingsPage {
     private static Activity owner;
     private static LinearLayout pane;            // upstream's column: the right side (wide) or the whole page (phone)
     private static boolean wide;
-    private static boolean twoScreens;           // the device has a second screen: Screens' icon and tile say so (SettingsSections.icon, summary)
+    private static DeviceScreens.Kind kind = DeviceScreens.Kind.PHONE;   // two screens, a foldable, a handheld, a tablet or a phone: Screens' icon, tile and page say so
     private static final Map<View, String> rowIcons = new HashMap<>();   // the icon a row's tile shows now, for the rows whose icon follows their value
     private static boolean tablet;               // a tablet (its smaller side 600 dp or more): the sections as tiles (the hub), a section's page with Back
     private static boolean atHub = true;         // a tablet's Settings shows its tiles (again when Settings is opened from Home: homeBuilt)
@@ -74,7 +74,7 @@ public final class SettingsPage {
         pane = content;
         tablet = a.getResources().getConfiguration().smallestScreenWidthDp >= WIDE_DP;
         wide = !tablet && a.getResources().getConfiguration().screenWidthDp >= WIDE_DP;
-        twoScreens = dev.peanuts.Companion.hasSecondDisplay(a);
+        kind = ScreensCard.kind(a);
         rowIcons.clear();
         if (drawer != null) { drawer.dismiss(); drawer = null; }
         places.clear();
@@ -145,6 +145,7 @@ public final class SettingsPage {
         rowIcons.clear();
         places.clear();
         lastFocus.clear();
+        ScreensCard.forget(a);
     }
 
     /** About how wide a section's page is, in dp: the page's width (Ui.page's, at most PAGE_DP) less its gutters, less the sidebar where there is one */
@@ -260,13 +261,13 @@ public final class SettingsPage {
         t.addView(ic, new LinearLayout.LayoutParams(PUi.dp(a, 30), PUi.dp(a, 30)));
         TextView name = PUi.text(a, s.label, 17, R.color.bn_text, 700);
         PUi.add(t, name, 12);
-        TextView line = PUi.text(a, SettingsSections.summary(s, twoScreens), 14, R.color.bn_text_2, 400);
+        TextView line = PUi.text(a, SettingsSections.summary(s, kind), 14, R.color.bn_text_2, 400);
         line.setMaxLines(4);
         line.setEllipsize(android.text.TextUtils.TruncateAt.END);
         PUi.add(t, line, 4);
         t.setClickable(true);
         t.setFocusable(true);
-        t.setContentDescription(s.label + ". " + SettingsSections.summary(s, twoScreens));
+        t.setContentDescription(s.label + ". " + SettingsSections.summary(s, kind));
         t.setOnClickListener(v -> {
             Haptics.play(v, Haptics.Word.CLICK);
             show(s.key, true);
@@ -353,7 +354,7 @@ public final class SettingsPage {
     }
 
     /** A section's icon on this device (Screens: one screen or two) */
-    private static String icon(SettingsSections.Section s) { return SettingsSections.icon(s, twoScreens); }
+    private static String icon(SettingsSections.Section s) { return SettingsSections.icon(s, kind); }
 
     /** The icon of a row as it is set now (SettingsSections.icon: from its value line or its switch), the section's for a row the table does not know */
     private static String iconNow(View row) {
@@ -404,7 +405,9 @@ public final class SettingsPage {
         if (!wide) PUi.add(col, line(a, s.line, 13), 4);
         if (s.key.equals("about")) { AboutPage.fill(a, col, wide || tablet, buildTag, () -> press("Check for updates"), () -> press("Questions and answers")); return col; }   // a tablet: About in two columns, as on a wide screen
         if (s.key.equals("users")) { dev.peanuts.users.UsersPage.fill(a, col, wide || tablet); return col; }   // the users as cards, Who's playing? and the Miis (dev.peanuts.users); a tablet: four a row
-        boolean first = true;
+        boolean screens = s.key.equals("screens");   // Screens: this device and a TV first, as a picture (ScreensCard)
+        if (screens) PUi.add(col, ScreensCard.card(a, kind, paneDp(a) >= 520), 14);
+        boolean first = !screens;
         for (String label : SettingsSections.groupOrder(s)) {
             List<Item> items = groups.get(label);
             if (items == null || items.isEmpty()) continue;
@@ -418,6 +421,8 @@ public final class SettingsPage {
             first = false;
         }
         for (Item it : loose) PUi.add(col, it.view, first ? 14 : 18);
+        View missing = screens ? ScreensCard.missing(a, kind) : null;   // the second screen's rows a device without one leaves out, named
+        if (missing != null) PUi.add(col, missing, 18);
         return col;
     }
 
@@ -477,10 +482,10 @@ public final class SettingsPage {
         show(key, true);
     }
 
-    /** The group's label scrolled to the top of the pane (the control interface) */
-    private static void scrollToGroup(String group) {
+    /** The group's label scrolled to the top of the pane (the control interface); its card, null when the page has no such group */
+    private static View scrollToGroup(String group) {
         LinearLayout page = pages.get(current);
-        if (page == null || !(pane.getParent() instanceof ScrollView)) return;
+        if (page == null || pane == null || !(pane.getParent() instanceof ScrollView)) return null;
         ScrollView sv = (ScrollView) pane.getParent();
         for (int i = 0; i < page.getChildCount(); i++) {
             View v = page.getChildAt(i);
@@ -490,9 +495,18 @@ public final class SettingsPage {
                     sv.offsetDescendantRectToMyCoords(v, r);
                     sv.scrollTo(0, Math.max(0, r.top - PUi.dp(sv.getContext(), 8)));
                 });
-                return;
+                return i + 1 < page.getChildCount() ? page.getChildAt(i + 1) : null;
             }
         }
+        return null;
+    }
+
+    /** A screen of Screens' picture (ScreensCard): its group scrolled to, its card lit for a moment, and a controller's focus on its first row */
+    static void toGroup(String group) {
+        View card = scrollToGroup(group);
+        if (card == null) return;
+        flash(card);
+        if (!card.isInTouchMode()) card.post(() -> { View f = firstClickable(card); if (f != null) f.requestFocus(); });
     }
 
     // ---- The sections' entries ----

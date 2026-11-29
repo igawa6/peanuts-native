@@ -105,36 +105,40 @@ public final class LibrarySettings {
             refreshRows();
         });
         card.addView(tvRow.view);
-        // Bottom screen (BottomScreen)
-        bottomRow = new PUi.Setting(a, "📱", "Bottom screen", v -> {
-            PeanutsPrefs.bottomScreen(a, !PeanutsPrefs.bottomScreen(a));
-            BottomScreen.settingChanged();
-            Haptics.play(v, Haptics.Word.CLICK);
-            refreshRows();
-        });
-        card.addView(bottomRow.view);
-        gamesRow = new PUi.Setting(a, "🎮", "Games without a companion", v -> {
-            if (!PeanutsPrefs.bottomScreen(a)) { Haptics.play(v, Haptics.Word.REJECT); return; }
-            // Android, then Stats, then Cover, then Android again
-            boolean in = PeanutsPrefs.bottomScreenInGames(a);
-            boolean stats = PeanutsPrefs.bottomScreenGamesPage(a).equals(PeanutsPrefs.GAMES_STATS);
-            if (!in) { PeanutsPrefs.bottomScreenInGames(a, true); PeanutsPrefs.bottomScreenGamesPage(a, PeanutsPrefs.GAMES_STATS); }
-            else if (stats) PeanutsPrefs.bottomScreenGamesPage(a, PeanutsPrefs.GAMES_COVER);
-            else PeanutsPrefs.bottomScreenInGames(a, false);
-            Haptics.play(v, Haptics.Word.CLICK);
-            refreshRows();
-        });
-        card.addView(gamesRow.view);
-        // Companion on a TV (#1087): while a game plays on this device, a connected TV or monitor shows its companion (dev.peanuts.Companion.companionDisplay)
-        tvCompanionRow = new PUi.Setting(a, "", "Companion on a TV", null)   // no emoji: its tile is Peanuts' "tv" icon (SettingsSections)
-                .toggle(a, PeanutsPrefs.tvCompanion(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.tvCompanion(a, on); refreshRows(); });
+        // Bottom screen (BottomScreen) and Games without a companion: what a second screen shows, only where there is one (BottomScreen and the game's page
+        // use the device's own second screen only, dev.peanuts.Screens.deviceScreen); Settings › Screens names them in a line on any other device (ScreensCard)
+        bottomRow = gamesRow = null;
+        if (dev.peanuts.Companion.hasSecondDisplay(a)) {
+            bottomRow = new PUi.Setting(a, "📱", "Bottom screen", v -> {
+                PeanutsPrefs.bottomScreen(a, !PeanutsPrefs.bottomScreen(a));
+                BottomScreen.settingChanged();
+                Haptics.play(v, Haptics.Word.CLICK);
+                refreshRows();
+            });
+            card.addView(bottomRow.view);
+            gamesRow = new PUi.Setting(a, "🎮", "Games without a companion", v -> {
+                if (!PeanutsPrefs.bottomScreen(a)) { Haptics.play(v, Haptics.Word.REJECT); return; }
+                // Android, then Stats, then Cover, then Android again
+                boolean in = PeanutsPrefs.bottomScreenInGames(a);
+                boolean stats = PeanutsPrefs.bottomScreenGamesPage(a).equals(PeanutsPrefs.GAMES_STATS);
+                if (!in) { PeanutsPrefs.bottomScreenInGames(a, true); PeanutsPrefs.bottomScreenGamesPage(a, PeanutsPrefs.GAMES_STATS); }
+                else if (stats) PeanutsPrefs.bottomScreenGamesPage(a, PeanutsPrefs.GAMES_COVER);
+                else PeanutsPrefs.bottomScreenInGames(a, false);
+                Haptics.play(v, Haptics.Word.CLICK);
+                refreshRows();
+            });
+            card.addView(gamesRow.view);
+        }
+        // Companion on a TV (#1087): while a game plays on this device, a connected TV or monitor shows its companion (dev.peanuts.Companion.companionDisplay).
+        // No emoji: its tile is Peanuts' "tv-companion" icon, "tv" while it is off (SettingsSections)
+        tvCompanionRow = new PUi.Setting(a, "", "Companion on a TV", null).toggle(a, PeanutsPrefs.tvCompanion(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.tvCompanion(a, on); refreshRows(); });
         tvCompanionRow.view.setOnClickListener(v -> { if (tvCompanionRow.toggle.isEnabled()) tvCompanionRow.toggle.toggle(); });
         card.addView(tvCompanionRow.view);
-        // Companion beside the game (dev.peanuts.CompanionBeside): only on a device without a second screen, where it shares the one screen with the game
+        // Companion beside the game (dev.peanuts.CompanionBeside): only on a device without a second screen, where it shares the one screen with the game.
+        // No emoji: its tile is Peanuts' "beside" icon, "screen-landscape" while it is off (SettingsSections)
         besideRow = null;
         if (!dev.peanuts.Companion.hasSecondDisplay(a)) {
-            besideRow = new PUi.Setting(a, "", "Companion beside the game", null)   // no emoji: its tile is Peanuts' "companion" icon (SettingsSections)
-                    .toggle(a, PeanutsPrefs.beside(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.beside(a, on); refreshRows(); });
+            besideRow = new PUi.Setting(a, "", "Companion beside the game", null).toggle(a, PeanutsPrefs.beside(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.beside(a, on); refreshRows(); });
             besideRow.view.setOnClickListener(v -> besideRow.toggle.toggle());
             card.addView(besideRow.view);
         }
@@ -204,7 +208,9 @@ public final class LibrarySettings {
     }
 
     private static CharSequence companionsValue(Activity a) {
-        String base = "Pages made for one game that show on the second screen while you play, like its map or items. Install, update or remove them.";
+        String base = dev.peanuts.Companion.hasSecondDisplay(a)
+                ? "Pages made for one game that show on the second screen while you play, like its map or items. Install, update or remove them."
+                : "Pages made for one game that show beside it or from the in-game menu while you play, like its map or items. Install, update or remove them.";
         return PeanutsPrefs.developerReadout(a) ? PUi.joined(base, "developer readout on (long press to turn off)") : base;
     }
 
@@ -256,6 +262,7 @@ public final class LibrarySettings {
                     ? "Stats: frame rate, frame times, GPU, CPU, temperature, battery and the game's RAM while you play. A four-finger tap on the game hides or shows it. Tap for the game's cover instead."
                     : "The game's cover stays on the second screen while you play. A four-finger tap on the game hides or shows it. Tap to leave it to Android.");
         }
+        ScreensCard.refresh();   // Settings › Screens' picture of the device follows these rows
     }
 
     static CharSequence keysValue(Activity a) {

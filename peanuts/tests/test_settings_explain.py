@@ -29,7 +29,7 @@ def body(text, start):
 class Jvm(unittest.TestCase):
     def test_jvm(self):
         with tempfile.TemporaryDirectory(prefix='settingshelp_') as t:
-            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(UI / 'SettingsSections.java'), str(UI / 'SettingsHelp.java'),
+            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(UI / 'SettingsSections.java'), str(UI / 'DeviceScreens.java'), str(UI / 'SettingsHelp.java'),
                             str(APP / 'jvmtest/java/dev/peanuts/ui/SettingsHelpJvmTest.java')], check=True)
             r = subprocess.run(['java', '-cp', t, 'dev.peanuts.ui.SettingsHelpJvmTest'], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

@@ -131,6 +131,18 @@ ICONS = {
                       ("s", "M3.77 16.75A9.5 9.5 0 0 1 5.28 5.28M2.68 5.28H5.28V7.88"),
                       ("s", "M20.23 7.25A9.5 9.5 0 0 1 18.72 18.72M21.32 18.72H18.72V16.12")],
 
+    # Screens on each kind of device (Settings › Screens, DeviceScreens.Kind): the kernel is the companion where it goes on that device, beside the game
+    # sideways, below it upright and on a foldable
+    "phone": [("s", rrect(7, 2.5, 10, 19, 2.75)), ("s", "M7 11.5H17"), ("k", rrect(9.5, 13.75, 5, 5, 1.1))],
+    "tablet": [("s", rrect(2.5, 4.5, 19, 15, 2.75)), ("s", "M14.5 4.5v15"), ("k", rrect(16.25, 7.5, 3.25, 9, 1))],
+    "foldable": [("s", rrect(3, 3.5, 18, 17, 2.75)), ("s", "M3 12h18"), ("k", rrect(6, 14.25, 12, 3.75, 1))],
+    "handheld": [("s", rrect(1.5, 6.5, 21, 11, 4)), ("s", rrect(6.5, 8.75, 11, 6.5, 1.2)), ("k", rrect(13.25, 10.25, 2.75, 3.5, 0.6)),
+                 ("f", circle(4, 10.5, 0.9)), ("f", circle(20, 13.5, 0.9))],
+    # Settings › Screens › Companion beside the game (the game and its companion share one screen) and Companion on a TV (the companion on the TV)
+    "beside": [("s", rrect(2, 6.5, 20, 11, 2.5)), ("s", "M14.5 6.5v11"), ("k", rrect(16.25, 8.75, 3.5, 6.5, 1))],
+    "tv_companion": [("s", "M5 4H19A2.5 2.5 0 0 1 21.5 6.5V14A2.5 2.5 0 0 1 19 16.5H5A2.5 2.5 0 0 1 2.5 14V6.5A2.5 2.5 0 0 1 5 4Z"),
+                     ("s", "M8.5 20.5h7M12 16.5v4"), ("k", rrect(8, 7.25, 8, 6, 1.2))],
+
     # Status: the kernel takes the status colour instead of the accent
     "info": [("s", circle(12, 12, 8.5)), ("s", "M12 11v5.5"), ("k", circle(12, 7.9, 1.3))],
 

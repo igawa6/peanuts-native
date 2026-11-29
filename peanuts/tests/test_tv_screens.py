@@ -161,7 +161,7 @@ class CompanionsWithoutASecondScreen(unittest.TestCase):
         self.assertNotIn('tvCompanion', row)
         self.assertIn('new PUi.Setting(a, "", "Companion on a TV", null)', src)
         self.assertIn('.toggle(a, PeanutsPrefs.tvCompanion(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.tvCompanion(a, on); refreshRows(); });', src)
-        self.assertIn('r("Companion on a TV", "tv")', read('dev/peanuts/ui/SettingsSections.java'))
+        self.assertIn('r("Companion on a TV", "tv-companion")', read('dev/peanuts/ui/SettingsSections.java'))
         self.assertIn('put(m, "Companion on a TV",', read('dev/peanuts/ui/SettingsHelp.java'))
         self.assertIn('getBoolean("tv_companion", false)', read('dev/peanuts/PeanutsPrefs.java'))
 

@@ -112,6 +112,9 @@ public final class Screens {
         return null;
     }
 
+    /** Whether a TV or monitor is connected besides the activity's own display (Settings › Screens' picture of the device) */
+    public static boolean tvConnected(Activity a) { return tv(a, displayOf(a)) != null; }
+
     /** Whether the activity is on a TV or monitor (a game Play on the TV started there) */
     public static boolean onTv(Activity a) { return role(a, a.getDisplay()) == ScreenRole.TV; }
 

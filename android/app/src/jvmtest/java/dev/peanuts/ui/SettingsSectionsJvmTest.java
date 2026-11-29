@@ -23,9 +23,10 @@ public final class SettingsSectionsJvmTest {
             labels.add(s.label);
             yes(s.icon != null && !s.icon.isEmpty(), s.key + " has an icon");
             yes(s.line != null && !s.line.isEmpty(), s.key + " has a line under its title");
-            yes(!SettingsSections.summary(s, true).equals(s.line), s.key + " has a few words of what it holds (a tablet's tile)");
-            eq(s.key.equals("screens") ? "screen-landscape" : s.icon, SettingsSections.icon(s, false));   // one screen: only Screens changes its icon
-            eq(s.icon, SettingsSections.icon(s, true));
+            yes(!SettingsSections.summary(s, DeviceScreens.Kind.TWO_SCREENS).equals(s.line), s.key + " has a few words of what it holds (a tablet's tile)");
+            for (DeviceScreens.Kind k : DeviceScreens.Kind.values())   // only Screens shows the kind of device
+                eq(s.key.equals("screens") ? k.icon : s.icon, SettingsSections.icon(s, k));
+            eq(s.icon, SettingsSections.icon(s, DeviceScreens.Kind.TWO_SCREENS));
         }
         eq("[Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer, About]", labels);
         eq(labels, SettingsSections.names());
@@ -121,7 +122,17 @@ public final class SettingsSectionsJvmTest {
         eq("search", SettingsSections.icon(SettingsSections.place("Upscaler", null), "Upscaler", "FSR", null));   // a row that does not follow its value
         eq("null", String.valueOf(SettingsSections.icon(SettingsSections.place("Not in the table", null), "Not in the table", "On", null)));
         yes(SettingsSections.followsValue("Swap screens") && !SettingsSections.followsValue("Upscaler"), "followsValue");
-        yes(!SettingsSections.summary(SettingsSections.section("screens"), false).contains("Both"), "one screen: Screens' tile says nothing of two");
+        yes(!SettingsSections.summary(SettingsSections.section("screens"), DeviceScreens.Kind.PHONE).contains("Both"), "one screen: Screens' tile says nothing of two");
+        // Screens' groups: the second screen's rows, then where the companion goes, the TV, the display
+        eq("[Second screen, Companion, TV, Display, More]", SettingsSections.groupOrder(SettingsSections.section("screens")));
+        eq("screens/Companion", SettingsSections.place("Companion beside the game", null));
+        eq("screens/Companion", SettingsSections.place("Companion on a TV", null));
+        eq("screens/Companion", SettingsSections.place("Dual-screen companions", null));
+        eq("screens/TV", SettingsSections.place("TV and monitors", null));
+        eq("beside", SettingsSections.icon(SettingsSections.place("Companion beside the game", null), "Companion beside the game", "On", true));
+        eq("screen-landscape", SettingsSections.icon(SettingsSections.place("Companion beside the game", null), "Companion beside the game", "Off", false));
+        eq("tv-companion", SettingsSections.icon(SettingsSections.place("Companion on a TV", null), "Companion on a TV", "On", true));
+        eq("tv", SettingsSections.icon(SettingsSections.place("Companion on a TV", null), "Companion on a TV", "Off", false));
 
         System.out.println("ok " + n);
     }

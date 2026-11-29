@@ -69,10 +69,10 @@ public final class SettingsSections {
                     new Group("Buttons", r("Button mapping", "controller")),
                     new Group("Touch", r("On-screen controls", "game"), r("Show / hide button", "game")),
                     new Group("Controller", r("Controller: in-game panel", "controller"), r("Quick menu button", "controller"), r("Rumble", "controller"))),
-            new Section("screens", "Screens", "companion", "What each screen shows, and when the screen stays on.",
-                    new Group("Second screen", r("Bottom screen", "companion"), r("Games without a companion", "screens-cover"), r("Swap screens", "swap-off"),
-                            r("Companion on a TV", "tv"), r("Companion beside the game", "companion"),
-                            r("Dual-screen companions", "companion")),
+            // Screens: a device without a second screen builds no row of Second screen (LibrarySettings), so the group is not there (ScreensCard names its rows)
+            new Section("screens", "Screens", "companion", "What each screen shows, where the companion goes, and when the screen stays on.",
+                    new Group("Second screen", r("Bottom screen", "companion"), r("Games without a companion", "screens-cover"), r("Swap screens", "swap-off")),
+                    new Group("Companion", r("Companion beside the game", "beside"), r("Companion on a TV", "tv-companion"), r("Dual-screen companions", "companion")),
                     new Group("TV", r("TV and monitors", "tv")),
                     new Group("Display", r("Screen rotation", "screen-landscape"), r("Keep the screen on while preparing", "awake"))),
             new Section("users", "Users", "user", "Who plays, and the Miis games can use.",
@@ -96,21 +96,21 @@ public final class SettingsSections {
     private static final String[][] SUMMARY = {
             {"library", "Game, update and DLC folders, builds, space and play time"}, {"console", "Keys, firmware and the clock"},
             {"graphics", "GPU driver, picture and speed"}, {"controls", "Buttons, touch controls and the controller"},
-            {"screens", "Both screens, a TV, rotation, keeping the screen on"}, {"users", "Users and Miis"},
+            {"screens", "Both screens, the companion, a TV, rotation, keeping the screen on"}, {"users", "Users and Miis"},
             {"app", "Home view, haptics, motion, sounds, the in-game panel, updates and Smooth Experience"},
             {"help", "Readiness check, self-test, log and answers"}, {"developer", "Advanced, tester settings, adb and Developer view"},
             {"about", "The app, its games, credits, licenses and Peanuts cracked"}};
 
-    /** A section's few words of what it holds; its line when there are none. twoScreens: the device has a second screen (Screens says so) */
-    public static String summary(Section s, boolean twoScreens) {
-        if (s.key.equals("screens") && !twoScreens) return "Rotation, a TV, keeping the screen on, and a second screen";
+    /** A section's few words of what it holds; its line when there are none. Screens' on a device without a second screen speaks of one screen */
+    public static String summary(Section s, DeviceScreens.Kind kind) {
+        if (s.key.equals("screens") && kind != DeviceScreens.Kind.TWO_SCREENS) return "The companion beside the game, a TV, rotation, keeping the screen on";
         for (String[] x : SUMMARY) if (x[0].equals(s.key)) return x[1];
         return s.line;
     }
 
-    /** A section's icon on this device: Screens shows two screens on a device with a second one, one screen on any other */
-    public static String icon(Section s, boolean twoScreens) {
-        return s.key.equals("screens") && !twoScreens ? "screen-landscape" : s.icon;
+    /** A section's icon on this device: Screens shows this kind of device (two screens, a phone, a tablet, a foldable, a handheld) */
+    public static String icon(Section s, DeviceScreens.Kind kind) {
+        return s.key.equals("screens") ? kind.icon : s.icon;
     }
 
     /**
@@ -121,6 +121,8 @@ public final class SettingsSections {
             {"Bottom screen", "On", "companion", "Off", "screens-android"},
             {"Games without a companion", "The game's cover", "screens-cover", "Stats", "gauge", "Android's", "screens-android", "Needs", "screens-android"},
             {"Swap screens", "On", "swap-on", "Off", "swap-off"},
+            {"Companion beside the game", "on", "beside", "off", "screen-landscape"},
+            {"Companion on a TV", "on", "tv-companion", "off", "tv"},
             {"Screen rotation", "Automatic", "screen-rotate", "Landscape", "screen-landscape"},
             {"Keep the screen on while preparing", "on", "awake", "off", "sleep"},
             {"Console mode", "Docked", "docked", "Handheld", "console"}};
