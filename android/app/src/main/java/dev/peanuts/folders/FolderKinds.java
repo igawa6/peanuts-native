@@ -22,7 +22,7 @@ public final class FolderKinds {
                 @Override public void write(android.content.Context c, List<String> dirs) { PeanutsPrefs.gameDirs(c, dirs); }
             }, null);
 
-    public static final FolderKind ADDONS = new FolderKind("addons", "Update and DLC folder", "Updates and DLC", "update",
+    public static final FolderKind ADDONS = new FolderKind("addons", "Update and DLC folder", "Updates and DLC", "addons",
             "Matched to their games by title ID",
             "Updates and DLC inside are matched to their games by title ID.",
             "Pick a folder with updates or DLC", 62, 0, false,
