@@ -270,6 +270,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** `nvn_tex.c` `level_walk`: a level at least one tile wide, high and deep is laid out with its width padded to whole tiles, the levels from the first smaller one on form the mip tail (packed as usual), and the storage is whole tiles, 64 KB aligned.
 - **Found on:** [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md): laid out unpadded, the 1024×1024 ASTC 6×6 clothes of Hinoa and Minoto (43 GOBs wide instead of 48, level 1 at 0x81000 instead of 0x90000) read 2,183 all-zero blocks in level 0 and 3,043 in level 1, which ASTC decodes as its error colour: their trousers, sleeves and gloves were magenta, worst in Kamura Village.
 
+### Packaged textures laid out in 64 KB tiles without the SPARSE flag
+<!-- PEANUTS(upstream-candidate) -->
+
+- **Symptom:** black patches on faces and plain black legs or shoulders on an Adreno GPU (NaN texels in `DM_VK_TEX_STATS`), or magenta on Metal; every texture of one shape (1024×1024 ASTC 6×6) has the same all-zero blocks in `DM_VK_IMG_DUMP`, and its rows from the second GOB block row on look shifted sideways.
+- **Cause:** the texture is created without `SPARSE` but with a packaged layout whose byte 1 is non-zero: log2 of the 64 KB tile width in GOBs (128 >> block height). The texture is laid out as a sparse one's tiled levels (width padded to whole tiles, then the mip tail), and the game's files hold it that way; the host read only byte 0 and laid it out packed.
+- **Fix:** `hle_nvn.c` keeps packaged byte 1 in `nvn_texdesc.pkg_block_h` (bits 16-23), and `nvn_tex.c` `level_walk` pads the levels to that tile width as for a sparse texture (`pkg_tile_w`). The storage alignment and the sparse tile queries still follow the flag.
+- **Found on:** Bayonetta 3 (01004A4010FEA000): its 1024×1024 ASTC 6×6 character textures (flags `IMAGE`, packaged bytes `03 04`) read 2,183 all-zero blocks in level 0, block columns 0-19 of rows 64-127 and 19-39 of rows 128-170, and their lower levels from the wrong offsets; NaN on the Adreno 740 drew Viola's face and Bayonetta's legs and shoulders black. Every XT1 header in five of the game's archives (8,123 2D textures) agrees: byte 1 set gives the tiled size, byte 1 zero the packed one.
+
 ### Sparse textures take the block height of their 64 KB tile
 
 - **Symptom:** a CPU-filled texture shuffled into a patchwork of rectangles (OCTOPATH TRAVELER's world map on the traveler selection).
