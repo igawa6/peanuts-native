@@ -869,6 +869,8 @@ Local mods only: `romfs` file replacements, cheats, `exefs` code and IPS patches
 
 A mod for one of the game's DLC keeps its files in a folder named after the DLC's title ID (for Fire Emblem: Three Houses `010055D009F78000`, its second DLC is `010055D009F79002`). The app installs those files for that DLC, and the mod's row says **DLC 2 files**. They are read when the game opens that DLC, never in place of the game's own files. A mod installed before this change with such a folder was laid over the game's files: delete it and add it again.
 
+A mod whose zip has other folders beside `atmosphere/`, such as Cobalt's `engage/` for Fire Emblem Engage, keeps them as files of the game's SD card, and its row says **SD card files**. A zip with nothing but such folders installs the same way: Cobalt's mods, made to be extracted to the card's root (`engage/mods/<name>/`). The game sees these files only when its code opens the SD card, which mods with code do; what it writes there goes into the game's own SD card folder. A plugin among them (an `.nro` file) makes the mod one with code, prepared by the [build with mods](#what-is-a-build-with-mods).
+
 ### How do I add or remove a mod?
 
 Mods are in the game's page, not in the build sheet. The game must be built first: for a game that is not built the section reads **Build the game first**.

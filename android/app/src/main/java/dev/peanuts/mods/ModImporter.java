@@ -101,12 +101,14 @@ public final class ModImporter {
             }
             if (layout.cheats != null && layout.cheats.isDirectory() && hasFiles(layout.cheats)) copyTree(layout.cheats, new File(dest, "cheats"), progress);
             for (Map.Entry<Integer, File> e : layout.addOns.entrySet()) copyTree(e.getValue(), new File(dest, "aoc/" + e.getKey() + "/romfs"), progress);   // ModStore.Mod.addOnRomfs
-            if (!new File(dest, "romfs").isDirectory() && !new File(dest, "exefs").isDirectory()
-                    && !new File(dest, "exefs_patches").isDirectory() && !new File(dest, "cheats").isDirectory() && !new File(dest, "aoc").isDirectory()) {
+            for (File sd : layout.sdcard) copyTree(sd, new File(new File(dest, "sdcard"), sd.getName()), progress);   // PEANUTS: SD card files (ModStore.Mod.sdcard)
+            if (!new File(dest, "romfs").isDirectory() && !new File(dest, "exefs").isDirectory() && !new File(dest, "exefs_patches").isDirectory()
+                    && !new File(dest, "cheats").isDirectory() && !new File(dest, "aoc").isDirectory() && !new File(dest, "sdcard").isDirectory()) {
                 deleteTree(dest);
                 return Result.fail("The mod's folders were all empty once copied; nothing was imported.");
             }
             ModStore.Mod m = new ModStore.Mod(dest);
+            if (m.hasNros()) anyCode = true;   // PEANUTS: plugins its code loads at run time: they need the build with mods (ModStore.Mod.nros)
             m.name = name;
             m.version = "";
             m.enabled = true;   // installed on: it applies from the game's next start, and a code mod's build starts by itself (dev.peanuts.settings.ModsSection); a running game reads its mods at its start only
@@ -129,6 +131,20 @@ public final class ModImporter {
         String suggestedName;
         String mismatchedTitleId;   // set only for the Atmosphère case when contents/<TID> doesn't match the game
         final java.util.TreeMap<Integer, File> addOns = new java.util.TreeMap<>();   // add-on index → the romfs folder made for that add-on (#633)
+        List<File> sdcard = new ArrayList<>();   // PEANUTS: the folders of an SD card's root beside atmosphere/ (Cobalt's engage/): the mod's SD card files
+    }
+
+    /** PEANUTS: an SD card's root folders other than atmosphere/ (and a zip's own __MACOSX or dotfolders), each with something in it: what a mod's code reads from
+     *  the card, which a console's player extracts to the card's root with the rest (Cobalt for Fire Emblem Engage: its mods in engage/mods/) */
+    private static List<File> sdcardFolders(File root) {
+        List<File> out = new ArrayList<>();
+        File[] kids = root.listFiles(File::isDirectory);
+        if (kids != null) for (File k : kids) {
+            String n = k.getName();
+            if (!n.equalsIgnoreCase("atmosphere") && !n.startsWith(".") && !n.equalsIgnoreCase("__MACOSX") && hasFiles(k)) out.add(k);
+        }
+        out.sort(null);
+        return out;
     }
 
     /** The index of the add-on of titleId that a folder name is the title ID of, or 0 when it is not one: an add-on's ID is the game's with 0x1000 added
@@ -167,6 +183,7 @@ public final class ModImporter {
                         l.cheats = new File(match, "cheats");
                     }
                     l.exefsPatches = new File(atmosphere, "exefs_patches");
+                    l.sdcard = sdcardFolders(staging);   // PEANUTS: an SD card's root: its other folders are the mod's SD card files
                     return l;   // no suggestedName: the Atmosphère layout has no embedded mod name, only a title ID folder
                 }
                 if (firstOther != null) { l.mismatchedTitleId = firstOther.getName().toUpperCase(Locale.ROOT); return l; }
@@ -178,6 +195,7 @@ public final class ModImporter {
         if (hasIps(atmospherePatches)) {
             Layout l = new Layout();
             l.exefsPatches = atmospherePatches;
+            l.sdcard = sdcardFolders(staging);   // PEANUTS
             return l;
         }
         // Ryujinx layout: mods/contents/<title ID>/<mod name>/{romfs,exefs,cheats}, the shape most emulator builds of .pchtxt mods come in. One mod folder
@@ -238,6 +256,8 @@ public final class ModImporter {
                 return l;
             }
             if (nCandidates == 0 && !l.addOns.isEmpty()) return l;   // add-on files alone: named after the picked zip or folder, not a title ID
+            // PEANUTS: no game folder at all, only an SD card's root: a mod for a mod with code, which a console's player extracts to the card (Cobalt's mods: engage/mods/<name>/)
+            if (nCandidates == 0 && !(l.sdcard = sdcardFolders(staging)).isEmpty()) return l;
         }
         return null;
     }

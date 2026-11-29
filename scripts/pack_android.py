@@ -352,10 +352,30 @@ def collect_nros(exe, romfs, work, in_process=False):
     return got
 
 
-def place_nros(coll, out):   # the collection's nro.tsv into the pack (after the NROs' rewrite), or none for a game without NROs
+def place_nros(coll, out, extra=()):   # the collection's nro.tsv into the pack (after the NROs' rewrite), or none for a game without NROs; PEANUTS: extra, the mods' rows (mod_nros)
     t = Path(out) / 'nro.tsv'
-    if coll is None or not (Path(coll) / 'nro.tsv').is_file(): t.unlink(missing_ok=True); return
-    tmp = Path(out) / 'nro.tsv.partial'; shutil.copyfile(Path(coll) / 'nro.tsv', tmp); os.replace(tmp, t)
+    have = coll is not None and (Path(coll) / 'nro.tsv').is_file()
+    if not have and not extra: t.unlink(missing_ok=True); return
+    text = (Path(coll) / 'nro.tsv').read_text(encoding='utf-8') if have else '# name\tsha256\tsize\tnrr\twhere\n'
+    tmp = Path(out) / 'nro.tsv.partial'; write_lf(tmp, text + ''.join(r + '\n' for r in extra)); os.replace(tmp, t)
+
+
+# PEANUTS begin: NROs from mods (--mod-nro): code a mod's code loads at run time with nn::ro (Cobalt's plugins, sd:/engage/mods/<mod>/<name>.nro; Skyline's,
+# romfs/skyline/plugins/). The game's NRRs do not list them, so they are not collected from the RomFS: each is rewritten like the game's NROs and listed in the pack's
+# nro.tsv with its SHA-256, by which the host's LoadModule finds it (hle_ro.c). A file that is no NRO is left out with a line, as the console's loader refuses it
+def mod_nros(paths):
+    """({name: path}, [nro.tsv rows]) of the --mod-nro files: names mnro<i> in the order given (the mods' priority order), one per SHA-256"""
+    got, rows, seen = {}, [], set()
+    for p in map(Path, paths):
+        b = p.read_bytes() if p.is_file() else b''
+        if b[0x10:0x14] != b'NRO0': print(f'  [RED] {p}: not an NRO, left out'); continue
+        h = hashlib.sha256(b).hexdigest()
+        if h in seen: continue
+        seen.add(h); n = f'mnro{len(got)}'; got[n] = p
+        rows.append(f'{n}\t{h}\t{len(b)}\tmod\t{p}')
+    if got: print(f'  NROs: {len(got)} from mods ({", ".join(f"{n} {p.name}" for n, p in got.items())})', flush=True)
+    return got, rows
+# PEANUTS end
 
 
 def unfinished_nros(out):   # the pack's NROs whose rewrite did not finish: '<name> (<files> missing)'
@@ -1311,6 +1331,8 @@ def main():
                      help='a mod\'s exefs/NAME as that module\'s source, replacing the dump\'s own file or adding a module the dump does not have; repeatable')
     ap.add_argument('--mod-patches', action='append', default=[], metavar='NAME=DIR',
                      help='a mod\'s exefs_patches/NAME directory, applied (dm/tools/patch_ips.py) to NAME\'s image before the rewrite; repeatable')
+    ap.add_argument('--mod-nro', action='append', default=[], metavar='PATH',
+                     help="an NRO a mod's code loads at run time (a Cobalt or Skyline plugin): rewritten and listed in nro.tsv like the game's own; repeatable")
     # PEANUTS end
     a = ap.parse_args()
     if WINDOWS:
@@ -1422,17 +1444,19 @@ def main():
         else:
             work = folder.parent / f'{app:016X}-work'
             nros = collect_nros(exe, romfs, work, a.in_process)
+            modnros, modnro_rows = mod_nros(a.mod_nro)   # PEANUTS: NROs from mods
+            nros = nros | modnros
             try:
                 rewrite(sys.executable, srcs | nros, out, max(1, a.j), g, a.in_process, xmod_files)   # PEANUTS: xmod_files
                 for _m, _src in (srcs | nros).items():   # PEANUTS: what each module was made from, for the next build's rewrite_reuse.keep (issue #120)
                     if _m not in (xmod_files or {}): pn_reuse().record(_m, _src, out, g, REWRITER)
                 rewrite_variants(sys.executable, srcs, out, g, a.in_process, set(mod_exefs) | set(patched), xmod_files)   # game.tsv variant rows (a native 4:3 mod) into <pack>/<variant>/; PEANUTS: none of a mod's modules
             finally: shutil.rmtree(out / '.nup-src', ignore_errors=True)   # the module copies a NUP game's rewrite read (rewriter_src)
-            place_nros(work / 'android-nro' if nros else None, out)
+            place_nros(work / 'android-nro' if nros.keys() - modnros.keys() else None, out, modnro_rows)   # PEANUTS: modnro_rows
         if a.code_only: print(f'done: the modules in {out} (--code-only: pack.tsv and the shaders unchanged)'); return
         if a.keep_code:
             coll = collected_nros(folder.parent / f'{app:016X}-work')   # the collected NROs the keys were made from, when this machine collected them
-            upgrade_keys(srcs | {n: coll / f'{n}.nro' for n in pack_nros(out) if coll and (coll / f'{n}.nro').is_file()}, out, g, xmod_files)   # PEANUTS: xmod_files. Before the copy below replaces the game.tsv an earlier key was made with (a rewrite run did it in rewrite)
+            upgrade_keys(srcs | {n: coll / f'{n}.nro' for n in pack_nros(out) if coll and (coll / f'{n}.nro').is_file()} | mod_nros(a.mod_nro)[0], out, g, xmod_files)   # PEANUTS: | the mods' NROs   # PEANUTS: xmod_files. Before the copy below replaces the game.tsv an earlier key was made with (a rewrite run did it in rewrite)
         shutil.copyfile(g.dir / 'game.tsv', out / 'game.tsv')
         place_cheats(g, out)
         # PEANUTS(upstream-candidate): pass DLC RomFS directories for program 0 as well as program n > 0 (e.g. Snowdrop DLC .sdfdata shader slices)

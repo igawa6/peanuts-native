@@ -386,6 +386,7 @@ public final class ModsSection {
         List<String> parts = new ArrayList<>();
         if (m.hasRomfs()) parts.add("Files");
         for (int i : m.addOns()) parts.add("DLC " + i + " files");   // #633: they change that add-on's files, not the game's
+        if (m.hasSdcard()) parts.add("SD card files");   // read by the mod's code from the SD card (Cobalt's engage/mods)
         if (m.hasCheats()) parts.add("Cheats");
         if (m.hasCode()) parts.add("Code: needs a build with mods");
         return parts.isEmpty() ? "Empty" : dev.peanuts.ui.PUi.joined(parts.toArray(new CharSequence[0]));
@@ -539,7 +540,7 @@ public final class ModsSection {
         v.id = ModStore.variantId(titleId, codeMods);
         // No module and no patch file in them (an exefs/ with a main.npdm alone): the build's extra arguments would be empty, and a job without
         // them is a build of the game itself, into the variant's folder and remembered as the game's own job (PackService)
-        if (v.id == null || v.plan.source.isEmpty() && v.plan.patchSets.isEmpty()) {
+        if (v.id == null || v.plan.source.isEmpty() && v.plan.patchSets.isEmpty() && v.plan.nros.isEmpty()) {   // PEANUTS: nros, a mod's plugins
             v.stopTitle = "Nothing to build";
             v.stopText = "The code mods that are on have no module (main, subsdk…) and no patch (.ips, .ips32 or .pchtxt) in them. Turn them off, or install them again.";
             return v;

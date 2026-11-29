@@ -90,6 +90,18 @@ public final class ModRuntime {
         return out;
     }
 
+    /** The SD card's lines for a start of packDir: DM_SDCARD, the game's own {@code sdcard} folder beside its mods (the game's writes), and DM_SDCARD_OVERLAY, the SD card
+     *  files of the mods of this start ({@link #forStart}), first mod first, read before it (hle_fs.c MountSdCard). The folder is made when the game mounts the card */
+    public static List<String> sdcardEnv(File gameHome, String titleId, File packDir) {
+        List<String> out = new java.util.ArrayList<>();
+        if (gameHome == null) return out;
+        out.add("DM_SDCARD=" + new File(gameHome, "sdcard").getPath());
+        StringBuilder b = new StringBuilder();
+        for (File d : ModStore.enabledSdcardDirs(forStart(gameHome, titleId, packDir))) { if (b.length() > 0) b.append(':'); b.append(d.getPath()); }
+        if (b.length() > 0) out.add("DM_SDCARD_OVERLAY=" + b);
+        return out;
+    }
+
     /**
      * The {@code DM_CHEATS} line, staging the enabled mods' {@code cheats/*.txt} into {@code <files>/mods_stage/<titleId>/cheats} (first enabled
      * mod wins a same-named file); null when no enabled mod ships any cheats, leaving the host's own default ({@code <DM_ROOT>/cheats}) in force.

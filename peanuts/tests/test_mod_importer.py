@@ -170,6 +170,26 @@ public final class ModImporterTest {
         self.assertTrue((self.mod_dir('Costumes') / 'aoc' / '1' / 'romfs' / 'x.bin').is_file())
         self.assertFalse((self.mod_dir('Costumes') / 'romfs').exists())
 
+    # ---- an SD card's files (PEANUTS): what a mod's code reads from the card, beside atmosphere/ ----
+    def test_cobalt_release_keeps_its_sd_card_files(self):
+        self.title = '0100A6301214E000'
+        self.write('atmosphere/contents/0100A6301214E000/exefs/subsdk9', b'exlaunch')
+        self.write('engage/cobalt/cache.lut')
+        self.assertEqual(self.run_import('Cobalt'), 'ok: Cobalt code')
+        self.assertTrue((self.mod_dir('Cobalt') / 'exefs' / 'subsdk9').is_file())
+        self.assertTrue((self.mod_dir('Cobalt') / 'sdcard' / 'engage' / 'cobalt' / 'cache.lut').is_file())
+
+    def test_sd_card_files_alone_with_a_plugin_are_code(self):
+        self.write('engage/mods/Plug/plug.nro', bytes(16) + b'NRO0')
+        self.write('engage/mods/Plug/patches/xml/item.xml')
+        self.assertEqual(self.run_import('Plug'), 'ok: Plug code')   # its plugin needs the build with mods
+        self.assertTrue((self.mod_dir('Plug') / 'sdcard' / 'engage' / 'mods' / 'Plug' / 'plug.nro').is_file())
+
+    def test_sd_card_files_alone_without_code_are_files(self):
+        self.write('engage/mods/Outfits/patches/xml/item.xml')
+        self.assertEqual(self.run_import('Outfits'), 'ok: Outfits files')
+        self.assertTrue((self.mod_dir('Outfits') / 'sdcard' / 'engage' / 'mods' / 'Outfits' / 'patches' / 'xml' / 'item.xml').is_file())
+
     # ---- nothing recognizable ----
     def test_nothing_recognizable_is_an_error_not_an_empty_mod(self):
         self.write('readme.txt', b'just docs')

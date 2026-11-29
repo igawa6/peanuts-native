@@ -4368,6 +4368,20 @@ A mod made for an add-on (its files in a folder named after the add-on's title I
 
 Peanuts-owned, no marker needed: `dev.peanuts.mods.ModImporter`, `ModStore`, `ModRuntime`, `dev.peanuts.settings.ModsSection` (the row says "DLC 2 files"), `peanuts/tests/test_mod_importer.py`, `peanuts/docs/FAQ.md`. Not run: the host test (the host builds for Apple platforms and Android arm64 only) and a device run with a real add-on mod.
 
+## SD card files and plugins of mods with code (2026-11-29, #331)
+
+Cobalt for Fire Emblem Engage is one exlaunch module (its hooks: the hook modules' change, #1101) that reads its mods from `sd:/engage/mods`, writes `sd:/engage/config` and loads the plugins among those mods with `nn::ro`. The host had no SD card (`MountSdCardForDebug` was answered by the SDK's own code) and found only the NROs the game's NRRs list, rewritten at the build. A mod's folders beside `atmosphere/` are now its SD card files (`<mod>/sdcard/`), the card is the game's `sdcard` folder with the mods' files read first (`DM_SDCARD`, `DM_SDCARD_OVERLAY`), and the build with mods rewrites the `.nro` files among a mod's SD card files and in its `romfs/skyline/plugins` (`--mod-nro`), listed in the pack's `nro.tsv` by SHA-256, as the game's own.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/host/hle_fs.c` | 3 | `mount_rom_ex`: `rom` 2 is the SD card and takes `DM_SDCARD_OVERLAY`; `MountSdCard` and `MountSdCardForDebug` mount `DM_SDCARD`, with the mods' folders made in it | trailing `// PEANUTS: ...`, `// PEANUTS begin`/`end` |
+| `scripts/pack_android.py` | 5 | `--mod-nro`; `mod_nros`; `place_nros` appends the mods' rows; the rewrite step and `--keep-code` take the mods' NROs | `# PEANUTS begin`/`end`, trailing `# PEANUTS: ...` |
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 1 | `start()` adds `ModRuntime.sdcardEnv`'s lines after the add-on ones | trailing `// PEANUTS: ...` |
+| `docs/env_switches.tsv` | 1 | the `DM_SDCARD` and `DM_SDCARD_OVERLAY` rows | `[PEANUTS]` in the rows |
+| `docs/advanced_settings.tsv` | 1 | their internal rows | none (a table without a comment column) |
+
+Peanuts-owned, no marker needed: `dev.peanuts.mods.ModImporter` (the folders beside `atmosphere/`, or a zip of nothing else), `ModStore` (`sdcard()`, `nros()`), `ModRuntime.sdcardEnv`, `dev.peanuts.build.ModBuild` and `ModdedBuild` (`Plan.nros`, `--mod-nro`), `dev.peanuts.settings.ModsSection` (**SD card files**), `peanuts/tests/test_mod_importer.py`, `test_modded_build.py`, `test_mod_nros.py`, `peanuts/docs/FAQ.md`. Not run: Cobalt on a device (no Fire Emblem Engage dump here) and the host tests (the host builds for Apple platforms and Android arm64 only).
+
 ## Dead Cells on Android: the game note, Fast Prepare and zip_store (2026-11-28)
 
 The profile (`0100646009FBE000`, 1.25.0) from Banana Native, run on a Retroid Pocket Flip 2 (Turnip; its Qualcomm driver fails readiness) and an AYN Odin 2 (Qualcomm and Turnip). No `readiness.tsv` and no release-list rows: the maintainer adds those after their own device runs (`peanuts/docs/CONTRIBUTING.md`, "A new-game pull request").

@@ -69,6 +69,27 @@ public final class ModStore {
             out.sort(null);
             return out;
         }
+        // PEANUTS: a mod's SD card files (what its zip has beside atmosphere/: Cobalt's engage/...), seen by the game under the SD card's mount (DM_SDCARD_OVERLAY)
+        public File sdcard() { return new File(dir, "sdcard"); }
+        public boolean hasSdcard() { return nonEmpty(sdcard()); }
+        /** PEANUTS: the NRO modules a mod's code loads at run time with nn::ro, which the build with mods rewrites (pack_android.py --mod-nro): every .nro among its SD card
+         *  files (Cobalt's plugins: engage/mods/&lt;mod&gt;/&lt;name&gt;.nro) and in romfs/skyline/plugins (Skyline's), in name order */
+        public List<File> nros() {
+            List<File> out = new ArrayList<>();
+            addNros(sdcard(), out);
+            addNros(new File(new File(romfs(), "skyline"), "plugins"), out);
+            return out;
+        }
+        public boolean hasNros() { return !nros().isEmpty(); }
+        private static void addNros(File d, List<File> out) {
+            File[] kids = d.listFiles();
+            if (kids == null) return;
+            java.util.Arrays.sort(kids);
+            for (File k : kids) {
+                if (k.isDirectory()) addNros(k, out);
+                else if (k.getName().toLowerCase(Locale.ROOT).endsWith(".nro")) out.add(k);
+            }
+        }
     }
 
     /** A folder with something in it, in one listing (list() is null for what is not a folder): the Mods section asks this of every mod at every render */
@@ -223,6 +244,13 @@ public final class ModStore {
         return out;
     }
 
+    /** The enabled mods' SD card folders, in priority order as {@link #enabledRomfsDirs}' (DM_SDCARD_OVERLAY) */
+    public static List<File> enabledSdcardDirs(List<Mod> mods) {
+        List<File> out = new ArrayList<>();
+        for (Mod m : mods) if (m.enabled && m.hasSdcard()) out.add(m.sdcard());
+        return out;
+    }
+
     /** The enabled mods' cheats directories, in priority order (first wins when two mods both ship a same-named {@code <build id>.txt}) */
     public static List<File> enabledCheatsDirs(List<Mod> mods) {
         List<File> out = new ArrayList<>();
@@ -234,7 +262,7 @@ public final class ModStore {
      *  mod's exefs/exefs_patches apply over an earlier one's, same rule as the romfs overlay) */
     public static List<Mod> enabledCodeMods(List<Mod> mods) {
         List<Mod> out = new ArrayList<>();
-        for (Mod m : mods) if (m.enabled && m.hasCode() && (m.hasExefs() || m.hasExefsPatches())) out.add(m);
+        for (Mod m : mods) if (m.enabled && m.hasCode() && (m.hasExefs() || m.hasExefsPatches() || m.hasNros())) out.add(m);   // PEANUTS: || hasNros
         return out;
     }
 
@@ -275,7 +303,7 @@ public final class ModStore {
      */
     public static Set<String> reachableVariantIds(String titleId, List<Mod> mods) {
         List<Mod> code = new ArrayList<>();
-        for (Mod m : mods) if (m.hasCode() && (m.hasExefs() || m.hasExefsPatches())) code.add(m);
+        for (Mod m : mods) if (m.hasCode() && (m.hasExefs() || m.hasExefsPatches() || m.hasNros())) code.add(m);   // PEANUTS: || hasNros
         if (code.size() > REACHABLE_MAX) return null;
         Set<String> out = new HashSet<>();
         for (int set = 1; set < 1 << code.size(); set++) {

@@ -409,6 +409,8 @@ DM_SAVE_SYNC	internal	Game			text			both						Mac or iOS only
 DM_SAVE_WATCH	developer	Diagnostics			text			both						
 DM_SCHEME_NAME	developer	Game			text			both						
 DM_SCREEN_MATCH	internal	Game			text			both						Mac or iOS only
+DM_SDCARD	internal	Diagnostics			text			both						set by the app
+DM_SDCARD_OVERLAY	internal	Diagnostics			text			both						set by the app
 DM_SF_TRACE	developer	Diagnostics			text			both						
 DM_SHAKE_G	internal	Game			text			both						Mac or iOS only
 DM_SHARED_FONT	developer	Diagnostics			text			both						
