@@ -144,6 +144,15 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** hooked: `fs::DeleteDirectory` (an empty directory), `fs::CleanDirectoryRecursively`, `fs::RenameDirectory` (done as `RenameFile`); `fs::EnableGlobalFileDataCache`, `fs::DisableGlobalFileDataCache`, `fs::EnableIndividualFileDataCache` / `DisableIndividualFileDataCache`; `account::StoreSaveDataThumbnailImage` / `DeleteSaveDataThumbnailImage` (nothing kept) (`hle_fs.c`, `hle_account.c`).
 - **Found on:** [Metroid Dread](../../dm/games/010093801237C000/README.md) (SDK 11: `fs::DeleteDirectory` was missing); [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md) (SDK 11: `CleanDirectoryRecursively`, `EnableGlobalFileDataCache`); [DRAGON QUEST XI S](../../dm/games/01006C300E9F0000/README.md) (SDK 7.3.2: `DisableGlobalFileDataCache`); [The Great Ace Attorney Chronicles](../../dm/games/010036E00FB20000/README.md) (SDK 10.4.1: `RenameDirectory`, the thumbnail calls), [Big Brain Academy: Brain vs. Brain](../../dm/games/0100620012D6E000/README.md) (SDK 11.4.3: the individual file data cache).
 
+<!-- PEANUTS begin: the SD card for mods with code -->
+### A mod's code mounts the SD card
+
+- **Symptom:** a mod with code (an exlaunch module, a Skyline plugin) finds none of its own files and settings: Cobalt for Fire Emblem Engage reads its mods from `sd:/engage/mods` and writes `sd:/engage/config`, and its plugins (`.nro` files among those mods) fail to load.
+- **Cause:** `nn::fs::MountSdCardForDebug` and `MountSdCard` had no hook, so the SDK's own code answered them, and the host's `nn::ro::LoadModule` finds an NRO only among those rewritten at the build, which were the ones the game's NRRs list.
+- **Fix:** both mount `DM_SDCARD`, the game's own `sdcard` folder (the Android launcher: beside its mods), which takes the writes, with the SD card files of the mods that are on read first (`DM_SDCARD_OVERLAY`, `mount_rom_ex`'s `rom` 2, as `DM_ROMFS_OVERLAY`); their folders are made in `DM_SDCARD` at the mount, so the game can create files under them. A mod's folders beside `atmosphere/` are its SD card files (`dev.peanuts.mods.ModImporter`), and the build with mods rewrites the `.nro` files among them and in its `romfs/skyline/plugins` (`pack_android.py --mod-nro`), listed in the pack's `nro.tsv` after the game's own, so `LoadModule` finds them by the bytes the mod reads from the card.
+- **Found on:** [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md) with Cobalt 1.31.0, from its files (one exlaunch module, its loader reads `sd:/engage/mods/<mod>/*.nro`); not run on a device yet.
+<!-- PEANUTS end -->
+
 ### `fs::Commit` with a list of mounts
 
 - **Symptom:** the SDK's own code opened fsp-srv and aborted, leaving the save writes uncommitted.
