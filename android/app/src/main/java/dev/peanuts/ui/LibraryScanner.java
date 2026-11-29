@@ -488,7 +488,7 @@ final class LibraryScanner {
      */
     static void keep(Context c, Title t) {
         if (t.base == null || !t.base.isNup()) return;
-        try { if (NupIcon.keep(t.base.file, iconFile(c, t))) Log.i("peanuts", "icon: kept beside " + t.base.file.getName() + " (it carries none)"); }
+        try { if (NupIcon.keep(t.base.file, GamePictures.gameIcon(c, t.titleId))) Log.i("peanuts", "icon: kept beside " + t.base.file.getName() + " (it carries none)"); }
         catch (IOException | RuntimeException e) { Log.w("peanuts", "icon beside " + t.base.file.getName() + ": " + e); }
     }
 

@@ -147,6 +147,23 @@ adb shell am start -n dev.nxnative.android.peanuts/dev.peanuts.launch.LaunchActi
 (`--ez run true` only tells `am` the extra's type is boolean; `FrontendLaunch` itself does not read a
 `run` extra, since a known, ready title always starts at once by itself. It is harmless either way.)
 
+## The frontend's pictures
+
+Settings › Library › Add folder › Frontend pictures takes each game's cover and banner from what the frontend
+scraped (`dev.peanuts.folders.FrontendMedia`, read after each library scan by `dev.peanuts.ui.GamePictures.sync`).
+The app only reads the folder and copies the pictures into its own storage; nothing is downloaded.
+
+| Frontend | Folder to pick | Cover from | Banner from |
+|---|---|---|---|
+| ES-DE | `ES-DE` (or its `downloaded_media`) | `switch/covers` | `switch/fanart`, `titlescreens`, `screenshots` |
+| Cocoon | Cocoon's data folder (or its `downloaded_media`) | `switch/icon` | `switch/hero`, `screenshot_title`, `screenshot_gameplay` |
+
+A picture belongs to a game when its name holds the game's title ID (or its update's or a DLC's, as Cocoon's
+`Name [ID][v0].png` and `pinned_<package>_game-<ID>.png`), else when it is named as one of the game's files or
+folders without the extension (ES-DE's rule), else when its name without brackets is the game's title. A name
+with another game's ID never matches. Game options › Pictures says where each picture came from; a picture the
+player chooses there, "From the game" and "Remove" stay until "Fetch from the frontend again".
+
 ## What is Peanuts-specific here, and what is upstream's
 
 - `dev.peanuts.launch.GameShortcuts`, `dev.peanuts.launch.RecentGames`, the **Add to home screen** button

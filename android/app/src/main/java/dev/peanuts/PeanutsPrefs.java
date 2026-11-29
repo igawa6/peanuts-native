@@ -65,6 +65,10 @@ public final class PeanutsPrefs {
     }
     public static void addonDirs(Context c, List<String> dirs) { list(c, new String[] {"update_dir", "dlc_dir"}, "addon_dirs_extra", dirs); }
 
+    /** The folders with a frontend's scraped pictures (FolderKinds.MEDIA, GamePictures.sync), the first searched first */
+    public static List<String> mediaDirs(Context c) { return dev.peanuts.folders.FolderList.read(java.util.Collections.emptyList(), extra(c, "media_dirs")); }
+    public static void mediaDirs(Context c, List<String> dirs) { list(c, new String[0], "media_dirs", dirs); }
+
     /** A JSON list of paths in key ("[]" when none or unreadable) */
     private static List<String> extra(Context c, String key) {
         List<String> out = new ArrayList<>();

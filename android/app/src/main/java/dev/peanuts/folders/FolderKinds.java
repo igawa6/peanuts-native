@@ -40,7 +40,23 @@ public final class FolderKinds {
                 @Override public void write(android.content.Context c, List<String> dirs) { PeanutsPrefs.buildDirs(c, dirs); }
             }, null);
 
-    public static final List<FolderKind> ALL = Collections.unmodifiableList(Arrays.asList(GAMES, ADDONS, BUILDS));
+    /** A frontend's pictures (ES-DE, Cocoon: FrontendMedia): each game's cover and banner come from here, Game options › Pictures can still choose others */
+    public static final FolderKind MEDIA = new FolderKind("media", "Frontend pictures", "Frontend pictures", "picture",
+            "Covers and banners from ES-DE, Cocoon and the like",
+            "Each game takes its cover and banner from the pictures your frontend scraped into this folder. The app copies them and changes nothing here.",
+            "Pick your frontend's downloaded_media folder", 75, 0, false,
+            new FolderKind.Store() {
+                @Override public List<String> read(android.content.Context c) { return PeanutsPrefs.mediaDirs(c); }
+                @Override public void write(android.content.Context c, List<String> dirs) { PeanutsPrefs.mediaDirs(c, dirs); }
+            },
+            new FolderKind.Hooks() {
+                @Override public CharSequence state(android.content.Context c, String path) {
+                    String l = FrontendMedia.layout(FrontendMedia.systemDir(new java.io.File(path)));
+                    return l != null ? l : android.os.Environment.isExternalStorageManager() ? "No ES-DE or Cocoon pictures for the Switch in it" : null;
+                }
+            });
+
+    public static final List<FolderKind> ALL = Collections.unmodifiableList(Arrays.asList(GAMES, ADDONS, BUILDS, MEDIA));
 
     /** The kind of this key, else null */
     public static FolderKind of(String key) {

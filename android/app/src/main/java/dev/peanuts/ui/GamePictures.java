@@ -15,15 +15,21 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import dev.peanuts.PeanutsPrefs;
+import dev.peanuts.folders.FrontendMedia;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -32,6 +38,11 @@ import java.util.Locale;
  * the bottom screen's card, the start ring, the in-game menu and the home-screen shortcut all show it with no change of their own; the game's cover is
  * kept beside it and comes back with "From the game". A banner is a wide picture Game art shows behind both screens instead of the blurred cover.
  * Everything stays in the app's storage, per game (files/peanuts-pictures/&lt;title ID&gt;/).
+ * <p>
+ * With a Frontend pictures folder (Settings › Library, FolderKinds.MEDIA) the pictures a frontend such as ES-DE or Cocoon scraped come first: each scan
+ * ({@link #sync}) copies a game's cover and banner from there, and again when the frontend's file changes. A picture the player chose, or "From the game"
+ * and "Remove", stays until "Fetch from the frontend again". Where each picture came from is a small file beside it (cover.from, banner.from): no file is
+ * the player's own picture, or the game's when there is none.
  */
 public final class GamePictures {
     private GamePictures() {}
@@ -48,23 +59,49 @@ public final class GamePictures {
     /** The game's own cover while one of the player's stands in for it */
     private static File gameCover(Context c, String id) { return new File(dir(c, id), "game-cover.png"); }
 
+    /** The game's own cover wherever it is now: kept aside while a picture stands in, else in its place (LibraryScanner.keep puts it beside a .nup) */
+    static File gameIcon(Context c, String id) { return ownCover(c, id) ? gameCover(c, id) : shown(c, id); }
+
     private static File shown(Context c, String id) { return new File(PeanutsPrefs.iconsDir(c), id.toUpperCase(Locale.ROOT) + ".png"); }
 
+    /** Whether a picture stands in for the game's cover (the player's or the frontend's) */
     public static boolean ownCover(Context c, String id) { return gameCover(c, id).isFile(); }
+
+    /** Where a picture came from: "frontend\t&lt;ES-DE|Cocoon&gt;\t&lt;FrontendMedia.signature&gt;", "game" (the cover: the player chose the game's), "none" (the
+     *  banner: the player removed it); no file: the player's picture, or none yet */
+    private static File from(Context c, String id, String what) { return new File(dir(c, id), what + ".from"); }
+    private static final String FRONTEND = "frontend\t";
+
+    private static String mark(File f) {
+        try { return f.isFile() ? new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : null; } catch (IOException e) { return null; }
+    }
+
+    private static void mark(File f, String v) throws IOException {
+        if (v == null) { Files.deleteIfExists(f.toPath()); return; }
+        f.getParentFile().mkdirs();
+        Files.write(f.toPath(), v.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** "ES-DE" or "Cocoon" when the frontend's picture is the one shown, else null */
+    private static String frontendOf(String m) { return m != null && m.startsWith(FRONTEND) ? m.split("\t", 3)[1] : null; }
 
     /** The group at the top of Game options (GamePage): Cover and Banner, each opening its choice */
     static void rows(Activity a, LinearLayout body, String id, Runnable again) {
         PUi.add(body, PUi.section(a, "Pictures"), body.getChildCount() == 0 ? 6 : 18);
         LinearLayout card = PUi.add(body, PUi.listCard(a), 6);
+        String cf = frontendOf(mark(from(a, id, "cover"))), bf = frontendOf(mark(from(a, id, "banner")));
         PUi.Setting cover = new PUi.Setting(a, "", "Cover", Haptics.on(Haptics.Word.TICK, v -> coverChoice(a, id, again)))
-                .value(ownCover(a, id) ? "Your picture" : "From the game").chevron(a);
+                .value(cf != null ? "From " + cf : ownCover(a, id) ? "Your picture" : "From the game").chevron(a);
         look(cover.view, "picture");
         card.addView(cover.view);
+        String where = ", behind both screens in Game art";
         PUi.Setting banner = new PUi.Setting(a, "", "Banner", Haptics.on(Haptics.Word.TICK, v -> bannerChoice(a, id, again)))
-                .value(banner(a, id).isFile() ? "Your picture, behind both screens in Game art" : "None").chevron(a);
+                .value(!banner(a, id).isFile() ? "None" : (bf != null ? "From " + bf : "Your picture") + where).chevron(a);
         look(banner.view, "screen_landscape");
         card.addView(banner.view);
-        PUi.add(body, PUi.small(a, "Pictures from this device. They stay in the app and only change how the game is shown."), 6);
+        PUi.add(body, PUi.small(a, PeanutsPrefs.mediaDirs(a).isEmpty()
+                ? "Pictures from this device. They stay in the app and only change how the game is shown. Settings › Library › Add folder › Frontend pictures takes them from ES-DE or Cocoon."
+                : "Your frontend's pictures come first. A picture you choose here stays until you fetch from the frontend again."), 6);
     }
 
     /** A row in the game page's measures, with one of the app's icons (as CheatsPage's rows) */
@@ -84,22 +121,117 @@ public final class GamePictures {
         Icons.tile((android.widget.TextView) tile, icon);
     }
 
+    private static final String FETCH = "Fetch from the frontend again";
+
     private static void coverChoice(Activity a, String id, Runnable again) {
-        boolean own = ownCover(a, id);
-        String[] items = own ? new String[] {"Choose a picture…", "From the game"} : new String[] {"Choose a picture…"};
-        new AlertDialog.Builder(a).setTitle("Cover").setItems(items, (d, which) -> {
+        List<String> items = new ArrayList<>(Collections.singletonList("Choose a picture…"));
+        if (!PeanutsPrefs.mediaDirs(a).isEmpty()) items.add(FETCH);
+        if (ownCover(a, id)) items.add("From the game");
+        new AlertDialog.Builder(a).setTitle("Cover").setItems(items.toArray(new String[0]), (d, which) -> {
+            String w = items.get(which);
             if (which == 0) pick(a, id, REQ_COVER);
+            else if (w.equals(FETCH)) fetch(a, id, true, again);
             else work(a, again, () -> fromGame(a, id), null);
         }).show();
     }
 
     private static void bannerChoice(Activity a, String id, Runnable again) {
-        boolean has = banner(a, id).isFile();
-        String[] items = has ? new String[] {"Choose a picture…", "Remove"} : new String[] {"Choose a picture…"};
-        new AlertDialog.Builder(a).setTitle("Banner").setItems(items, (d, which) -> {
+        List<String> items = new ArrayList<>(Collections.singletonList("Choose a picture…"));
+        if (!PeanutsPrefs.mediaDirs(a).isEmpty()) items.add(FETCH);
+        if (banner(a, id).isFile()) items.add("Remove");
+        new AlertDialog.Builder(a).setTitle("Banner").setItems(items.toArray(new String[0]), (d, which) -> {
+            String w = items.get(which);
             if (which == 0) pick(a, id, REQ_BANNER);
-            else work(a, again, () -> { Files.deleteIfExists(banner(a, id).toPath()); GameArt.pictureChanged(id); }, null);
+            else if (w.equals(FETCH)) fetch(a, id, false, again);
+            else work(a, again, () -> { Files.deleteIfExists(banner(a, id).toPath()); mark(from(a, id, "banner"), "none"); GameArt.pictureChanged(id); }, null);
         }).show();
+    }
+
+    /** "Fetch from the frontend again": the frontend's picture now, whatever was chosen before; when it has none yet, a note and nothing changes */
+    private static void fetch(Activity a, String id, boolean cover, Runnable again) {
+        boolean[] found = {false};
+        work(a, () -> {
+            if (!found[0]) Toast.makeText(a, "No " + (cover ? "cover" : "banner") + " for this game in your frontend yet.", Toast.LENGTH_LONG).show();
+            if (again != null) again.run();
+        }, () -> {
+            LibraryScanner.Title game = null;
+            for (LibraryScanner.Title x : games(Library.titlesNow(), Upstream.games(a))) if (x.titleId.equalsIgnoreCase(id)) game = x;
+            found[0] = frontend(a, id, game == null ? "" : game.name, names(game), cover, null, roots(a, cover ? FrontendMedia.COVER : FrontendMedia.BANNER));
+        }, null);
+    }
+
+    /** Every game the library knows: the scan's, then the ones in upstream's game list it did not see (a game added there whose files are elsewhere) */
+    static List<LibraryScanner.Title> games(List<LibraryScanner.Title> titles, List<Upstream.Entry> list) {
+        List<LibraryScanner.Title> out = new ArrayList<>(titles);
+        for (Upstream.Entry e : list) {
+            boolean seen = e.titleId == null || e.titleId.isEmpty() || e.gameDir == null;
+            for (LibraryScanner.Title t : out) seen |= t.titleId.equalsIgnoreCase(e.titleId);
+            if (seen) continue;
+            LibraryScanner.Title t = new LibraryScanner.Title(e.titleId);
+            t.name = e.name;
+            t.home = new File(e.gameDir);
+            out.add(t);
+        }
+        return out;
+    }
+
+    /** The game's file and folder names without their extensions: how frontends name its pictures */
+    private static List<String> names(LibraryScanner.Title t) {
+        List<String> out = new ArrayList<>();
+        if (t == null) return out;
+        List<LibraryScanner.Source> all = new ArrayList<>(t.originals);
+        if (t.base != null) all.add(t.base);
+        all.addAll(t.updates);
+        for (LibraryScanner.Source s : all) out.add(FrontendMedia.stem(s.file.getName()));
+        if (t.home != null) { out.add(t.home.getName()); out.add(FrontendMedia.stem(t.home.getName())); }
+        return out;
+    }
+
+    /** Each Frontend pictures folder's index of these types, the first folder first (folders without ES-DE's or Cocoon's layout left out) */
+    private static List<FrontendMedia.Index> roots(Context c, List<String> types) {
+        List<FrontendMedia.Index> out = new ArrayList<>();
+        for (String p : PeanutsPrefs.mediaDirs(c)) {
+            File sys = FrontendMedia.systemDir(new File(p));
+            if (sys != null) out.add(new FrontendMedia.Index(sys, types));
+        }
+        return out;
+    }
+
+    /**
+     * The frontend's cover or banner of a game in its place, marked as the frontend's; true when the frontend has one. last: what the mark says now, and
+     * the same file again is not read twice (sync); null reads it whatever (Fetch)
+     */
+    private static boolean frontend(Context c, String id, String title, List<String> names, boolean cover, String last, List<FrontendMedia.Index> roots) throws IOException {
+        for (FrontendMedia.Index ix : roots) {
+            File f = FrontendMedia.find(ix, id, title, names);
+            if (f == null) continue;
+            String m = FRONTEND + ix.layout + "\t" + FrontendMedia.signature(f);
+            if (m.equals(last)) return true;
+            try (InputStream in = new FileInputStream(f)) { if (cover) setCover(c, id, in); else setBanner(c, id, in); }
+            mark(from(c, id, cover ? "cover" : "banner"), m);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * After each scan (Library.scan, its own thread): every game whose cover or banner follows the frontend (no picture of the player's, no "From the
+     * game" or "Remove") takes the frontend's, read again only when that file changed. A picture that fails to read is left out, the others go on
+     */
+    static void sync(Context c, List<LibraryScanner.Title> titles, List<Upstream.Entry> list) {
+        if (PeanutsPrefs.mediaDirs(c).isEmpty()) return;
+        List<FrontendMedia.Index> covers = roots(c, FrontendMedia.COVER), banners = roots(c, FrontendMedia.BANNER);
+        if (covers.isEmpty()) return;
+        for (LibraryScanner.Title t : games(titles, list)) {
+            String id = t.titleId.toUpperCase(Locale.ROOT);
+            List<String> names = names(t);
+            try {
+                String m = mark(from(c, id, "cover"));
+                if (m == null ? !gameCover(c, id).isFile() : m.startsWith(FRONTEND)) frontend(c, id, t.name, names, true, m, covers);
+                m = mark(from(c, id, "banner"));
+                if (m == null ? !banner(c, id).isFile() : m.startsWith(FRONTEND)) frontend(c, id, t.name, names, false, m, banners);
+            } catch (IOException | RuntimeException e) { Log.w(TAG, "frontend pictures of " + id + ": " + e); }
+        }
     }
 
     private static String pending;
@@ -126,6 +258,7 @@ public final class GamePictures {
             try (InputStream in = a.getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException("no stream");
                 if (request == REQ_COVER) setCover(a, id, in); else setBanner(a, id, in);
+                mark(from(a, id, request == REQ_COVER ? "cover" : "banner"), null);   // the player's own: the frontend's no longer replaces it
             }
         }, "That file is not a picture this phone can read.");
         return true;
@@ -163,6 +296,7 @@ public final class GamePictures {
     /** The game's own cover back in its place */
     static void fromGame(Context c, String id) throws IOException {
         File kept = gameCover(c, id), shown = shown(c, id);
+        mark(from(c, id, "cover"), "game");   // and it stays: the frontend's no longer replaces it
         if (!kept.isFile()) return;
         Files.move(kept.toPath(), shown.toPath(), StandardCopyOption.REPLACE_EXISTING);
         changed(c, id, BitmapFactory.decodeFile(shown.getPath()));
