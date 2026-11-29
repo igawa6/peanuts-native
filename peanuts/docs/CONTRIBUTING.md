@@ -303,6 +303,36 @@ Run both on the APK that is to be published, after it is built and signed:
 - `python3 peanuts/scripts/check-apk-holes.py <apk>` must print "no holes". Updating an APK in place can leave a replaced entry in the file as dead bytes.
   Peanuts release-type builds recreate the final archive on every invocation and reuse the build outputs that feed it.
 
+### Build kits
+
+A remote release APK (`-PnxKits=remote`) carries no game's tables: each game's build kit comes from this repository's `kits` release
+([BUILD-KITS.md](BUILD-KITS.md)). Every other build bundles the tables as before. A kit is data only: a profile's `patches.py` stays in the APK,
+so a change to it needs an app release.
+
+For developers, `peanuts/scripts/kits.py`:
+
+- `build` makes the release games' kits.
+- `verify` checks every kit, the manifest and the index; `--twice` checks that the same tree makes the same bytes.
+- `equivalence` proves for every game that a remote `tools.zip` with the kit placed over it is the bundled one.
+- `diff` compares two releases: per game unchanged, play only, build, new or gone.
+- `install` puts kits on a test phone without GitHub.
+- `history` and `merge` serve the release script.
+- `keygen` makes the signing key once, and `sign` signs the manifest, the index and the history. Both need `openssl`.
+
+Your side, per release, from the release's tree:
+
+```
+python3 peanuts/scripts/kits.py build --version <version>
+PN_KITS_KEY=<the releases' private key file> peanuts/scripts/release-kits.sh <version> [--dry-run]
+```
+
+then the release APK with `-PnxKits=remote`. Set `PN_PREWARM_SEEDS` for `kits.py build` as for the APK (above). The script checks everything
+and signs before it uploads anything, and a remote APK takes no manifest, index or history without the signature of the key in
+`peanuts/kits/signing-key.pub`. A fix of a game's tables is the same two commands from the release's tree with the fixed profile, the script with
+`--only <title ID>`; a fix that changes the tools or a `patches.py` needs an app release, and the script refuses it. Commit `peanuts/kits/` after
+a publish. The private key stays with whoever publishes the kits, never in the repository; a remote APK is not built without the public key
+(`-PnxKitsKey=<file>` takes a test key).
+
 ## Using AI agents
 
 You may use coding tools, AI ones included, to prepare a change — but you are its author, you answer for it, and
