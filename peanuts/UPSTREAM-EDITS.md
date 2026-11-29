@@ -4193,3 +4193,13 @@ uniform buffer, landed on a combined texture row whenever its byte offset was 0x
 | `docs/reference/shaders.md` | 1 | the type-2 entry's "Also" line | `PEANUTS(upstream-candidate)` |
 
 Upstream candidate: yes (the reflection is upstream's).
+
+## Dead Cells on Android: the game note, Fast Prepare and zip_store (2026-11-28)
+
+The profile (`0100646009FBE000`, 1.25.0) from Banana Native, run on a Retroid Pocket Flip 2 (Turnip; its Qualcomm driver fails readiness) and an AYN Odin 2 (Qualcomm and Turnip). No `readiness.tsv` and no release-list rows: the maintainer adds those after their own device runs (`peanuts/docs/CONTRIBUTING.md`, "A new-game pull request").
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/0100646009FBE000/README.md` | 1 | "Tested on Android" (with frame rate, memory and Fast Prepare); the Mac's unconfirmed kill marked resolved on Android; two Open items for Android | `PEANUTS begin`/`end`, `<!-- PEANUTS -->` |
+| `dm/games/0100646009FBE000/game.tsv` | 1 | `zip_store .pak` (was `.pak:.metallib`): Android reads no `.metallib` | `# PEANUTS:` on the line above |
+| `dm/games/0100646009FBE000/shader_files.tsv` | new | written by a full `shader_split.py` run with `DM_SPLIT_FILES`: `res1.pak` | `# PEANUTS:` on its second line (build and version) |
