@@ -1,0 +1,133 @@
+// PEANUTS: Kits on the JVM (peanuts/tests/test_kits.py compiles it with stand-ins for Context and BuildConfig): the manifest (well formed or not used at
+// all, this app version's only, the fetched one before the APK's), a kit file taken only when a trusted manifest names its SHA-256, the cache, the tables
+// stream, placing a kit over the game's folder of the unpacked tools (and refusing an entry outside it), the pairs kept in the pack, the size limit
+package dev.peanuts.build;
+
+import android.content.Context;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+public final class KitsJvmTest {
+    private static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
+
+    static final String ID = "0100000000010000", OTHER = "0100000011D90000";
+
+    static byte[] zip(String... nameThenText) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        try (ZipOutputStream z = new ZipOutputStream(b)) {
+            for (int i = 0; i < nameThenText.length; i += 2) {
+                z.putNextEntry(new ZipEntry(nameThenText[i]));
+                z.write(nameThenText[i + 1].getBytes(StandardCharsets.UTF_8));
+                z.closeEntry();
+            }
+        }
+        return b.toByteArray();
+    }
+
+    static String sha(byte[] b) throws IOException { return Kits.copy(new ByteArrayInputStream(b), new ByteArrayOutputStream(), b.length, null); }
+
+    static String manifest(String app, String... rows) {
+        return "# build kits\tformat 1\tapp " + app + "\tcommit abc\n# title ID\trev\tfile\tsize\tsha256\n" + String.join("\n", rows) + "\n";
+    }
+
+    static String row(String id, int rev, byte[] kit) throws IOException {
+        String h = sha(kit);
+        return id + "\t" + rev + "\tkit-" + id + "-" + h.substring(0, 12) + ".zip\t" + kit.length + "\t" + h;
+    }
+
+    static boolean refused(IORunnable r, String words) {
+        try { r.run(); return false; } catch (IOException e) { return words == null || String.valueOf(e.getMessage()).contains(words); }
+    }
+
+    interface IORunnable { void run() throws IOException; }
+
+    public static void main(String[] args) throws IOException {
+        byte[] kit = zip("kit.tsv", "format\t1\ntitle_id\t" + ID + "\n", "dm/games/" + ID + "/game.tsv", "name\tKit's game.tsv\n",
+                "dm/games/" + ID + "/shader_pairs.tsv", "00000000000000aa\t00000000000000bb\n", "dm/games/" + ID + "/sub/table.tsv", "x\n",
+                "profiles/" + ID + ".profile.bin", "PNRP");
+        byte[] fixed = zip("kit.tsv", "format\t1\ntitle_id\t" + ID + "\n", "dm/games/" + ID + "/game.tsv", "name\tA fix\n");
+        byte[] other = zip("kit.tsv", "format\t1\ntitle_id\t" + OTHER + "\n", "dm/games/" + OTHER + "/game.tsv", "name\tAnother\n");
+
+        // the manifest: well formed and this version's, or not used at all
+        String good = manifest("0.1.10", row(ID, 1, kit), row(OTHER, 2, other));
+        Map<String, Kits.Kit> m = Kits.parse(good, "0.1.10");
+        check(m != null && m.size() == 2 && m.get(OTHER).rev == 2 && m.get(ID).size == kit.length, "a good manifest");
+        check(Kits.parse(good, "0.1.11") == null, "another app version's manifest");
+        check(Kits.parse(good.replace("format 1", "format 2"), "0.1.10") == null, "a format this app does not know");
+        check(Kits.parse(good.replace(sha(kit), "nothex"), "0.1.10") == null, "a damaged row makes the whole manifest unused");
+        check(Kits.parse(good.replace(".zip", ".exe"), "0.1.10") == null, "a file name that is not a kit's");
+        check(Kits.parse("", "0.1.10") == null && Kits.parse(null, "0.1.10") == null, "no manifest");
+
+        Context c = new Context();
+        File root = Files.createTempDirectory("kits").toFile();
+        c.files = new File(root, "files");
+        Context.baked = good.getBytes(StandardCharsets.UTF_8);
+        check(Kits.manifest(c).get(ID).sha256.equals(sha(kit)), "the APK's manifest");
+        check(Kits.kit(c, ID) == null, "nothing in the cache yet");
+        check(refused(() -> Kits.tables(c, ID), "no build kit"), "no tables without the kit");
+
+        // a kit file: taken only when a trusted manifest names it
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(fixed)), "does not match"), "a kit file no manifest names");
+        check(!new File(Kits.dir(c), "import.part").exists(), "a refused file leaves nothing behind");
+        check(Kits.importFile(c, new ByteArrayInputStream(kit)).equals(ID), "the APK's manifest names it");
+        File cached = Kits.kit(c, ID);
+        check(cached != null && Arrays.equals(Files.readAllBytes(cached.toPath()), kit), "it is in the cache");
+        try (InputStream in = Kits.tables(c, ID)) { check(Arrays.equals(in.readAllBytes(), kit), "the tables are the kit"); }
+        long[] s = Kits.status(c, Arrays.asList(ID, OTHER, "0100FFFFFFFFF000"));
+        check(s[0] == 1 && s[1] == 2 && s[2] == kit.length && s[3] == kit.length + other.length, "status " + Arrays.toString(s));
+
+        // a fetched manifest of this version comes before the APK's: the fix's kit is then the one asked for
+        File d = Kits.dir(c);
+        Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 2, fixed)).getBytes(StandardCharsets.UTF_8));
+        check(Kits.manifest(c).get(ID).rev == 2 && Kits.kit(c, ID) == null, "the fix is asked for, not the old kit");
+        check(Kits.importFile(c, new ByteArrayInputStream(fixed)).equals(ID) && Kits.kit(c, ID) != null, "the fix as a kit file");
+        check(Kits.importFile(c, new ByteArrayInputStream(kit)).equals(ID), "the APK's own kit is still trusted");
+        Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.9", row(ID, 2, fixed)).getBytes(StandardCharsets.UTF_8));
+        check(Kits.manifest(c).get(ID).rev == 1, "a fetched manifest of another version is not used");
+
+        // placing the kit over the game's folder of the unpacked tools: the kit's files only, the other games as they were
+        File repo = new File(root, "repo");
+        File game = new File(repo, "dm/games/" + ID), otherGame = new File(repo, "dm/games/" + OTHER);
+        game.mkdirs(); otherGame.mkdirs();
+        Files.write(new File(game, "game.tsv").toPath(), "name\tThe APK's\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(game, "patches.py").toPath(), "# the APK's\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(otherGame, "game.tsv").toPath(), "name\tAnother\n".getBytes(StandardCharsets.UTF_8));
+        Kits.place(c, repo, ID);
+        check(new String(Files.readAllBytes(new File(game, "game.tsv").toPath()), StandardCharsets.UTF_8).equals("name\tKit's game.tsv\n"), "the kit's game.tsv");
+        check(!new File(game, "patches.py").exists() && new File(game, "sub/table.tsv").isFile() && new File(game, "shader_pairs.tsv").isFile(), "only the kit's files");
+        check(!new File(game, "profile.bin").exists() && !new File(repo, "profiles").exists(), "only the game's folder of the kit");
+        check(new File(otherGame, "game.tsv").isFile() && !new File(repo, "dm/games/" + ID + ".kit").exists(), "the other games and no leftover");
+
+        // an entry outside the game's folder is refused and nothing is changed
+        byte[] evil = zip("dm/games/" + ID + "/../../../escaped.txt", "x");
+        Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 3, evil)).getBytes(StandardCharsets.UTF_8));
+        check(Kits.importFile(c, new ByteArrayInputStream(evil)).equals(ID), "the evil kit in the cache (as if a manifest named it)");
+        check(refused(() -> Kits.place(c, repo, ID), "outside"), "an entry outside its folder");
+        check(!new File(root, "escaped.txt").exists() && new File(game, "game.tsv").isFile(), "nothing written outside, the game's folder as it was");
+        new File(d, Kits.FETCHED).delete();
+
+        // the pairs the build keeps in the pack
+        File pack = new File(root, "pack");
+        pack.mkdirs();
+        Kits.keepPairs(c, ID, pack);
+        byte[] kept = Files.readAllBytes(new File(pack, Kits.PACK_PAIRS).toPath());
+        byte[] want;
+        try (FileInputStream in = new FileInputStream(Kits.kit(c, ID))) { want = ProfilePairs.fromZip(in.getChannel(), 0, Kits.kit(c, ID).length(), ID); }
+        check(want.length == 16 && Arrays.equals(kept, want), "the pairs in the pack");
+
+        // more bytes than the manifest's size are an error, not a kit
+        check(refused(() -> Kits.copy(new ByteArrayInputStream(new byte[100]), new ByteArrayOutputStream(), 99, null), "more bytes"), "the size limit");
+        System.out.println("ok");
+    }
+}

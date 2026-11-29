@@ -1,0 +1,99 @@
+package dev.peanuts.ui;
+
+import android.app.Activity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.Collection;
+
+import dev.peanuts.PeanutsPrefs;
+import dev.peanuts.build.BuildLogBundle;
+import dev.peanuts.build.Kits;
+import dev.peanuts.build.KitsAhead;
+
+/**
+ * Settings › App › Updates › Build kits (peanuts/docs/BUILD-KITS.md): which kits the phone keeps ready ahead (KitsAhead), whether that may use mobile data,
+ * a check now, and Use a kit file… for a phone without internet. Only an APK that downloads kits (Kits.remote) has the row.
+ */
+final class KitsUi {
+    private KitsUi() {}
+
+    private static final String[] MODES = {"mine", "all", "build"};
+    private static final String[] LABELS = {"For my games", "For all games", "Only when I build"};
+
+    static View row(Activity a) {
+        PUi.Setting r = new PUi.Setting(a, "", "Build kits", null).chevron(a);
+        r.value(line(a));
+        r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> sheet(a, () -> r.value(line(a)))));
+        return r.view;
+    }
+
+    /** The row's value: the choice, and where it downloads */
+    private static String line(Activity a) {
+        String m = PeanutsPrefs.kitsAhead(a);
+        if (m.equals("build")) return "Each game's kit when you build it";
+        return LABELS[m.equals("all") ? 1 : 0] + (PeanutsPrefs.kitsMobile(a) ? ", on Wi-Fi or mobile data" : ", on Wi-Fi");
+    }
+
+    private static void sheet(Activity a, Runnable changed) {
+        LinearLayout wrap = new LinearLayout(a);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        PUi.add(wrap, PUi.body(a, "A game's build kit holds its shader list and fixes. Kept on the phone, a build starts at once and works without internet."), 0);
+        long[] every = Kits.status(a, Kits.all(a));
+        String[] hints = {"The games in your library, kept up to date", "All " + every[1] + " games, " + BuildLogBundle.size(every[3]) + " once", "A game's kit downloads when you build it"};
+        android.widget.RadioGroup g = new android.widget.RadioGroup(a);
+        String cur = PeanutsPrefs.kitsAhead(a);
+        for (int i = 0; i < MODES.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(a);
+            rb.setId(View.generateViewId());
+            rb.setText(PUi.joined(LABELS[i], hints[i]));
+            rb.setMinHeight(PUi.dp(a, 48));
+            rb.setTag(MODES[i]);
+            g.addView(rb);
+            if (MODES[i].equals(cur)) rb.setChecked(true);
+        }
+        PUi.add(wrap, g, 8);
+        android.widget.Switch mobile = new android.widget.Switch(a);
+        mobile.setText("Use mobile data");
+        mobile.setChecked(PeanutsPrefs.kitsMobile(a));
+        mobile.setMinHeight(PUi.dp(a, 48));
+        PUi.add(wrap, mobile, 8);
+        TextView state = PUi.body(a, "");
+        PUi.add(wrap, state, 8);
+        Runnable show = () -> {
+            Collection<String> want = KitsAhead.wanted(a);
+            long[] s = Kits.status(a, want);
+            state.setText(PeanutsPrefs.kitsAhead(a).equals("build") ? "" : s[0] + " of " + s[1] + " build kits on this phone, " + BuildLogBundle.size(s[2]) + ".");
+            state.setVisibility(state.length() == 0 ? View.GONE : View.VISIBLE);
+            mobile.setEnabled(!PeanutsPrefs.kitsAhead(a).equals("build"));
+        };
+        show.run();
+        g.setOnCheckedChangeListener((x, id) -> {
+            View v = g.findViewById(id);
+            if (v == null) return;
+            Haptics.play(v, Haptics.Word.CLICK);
+            PeanutsPrefs.kitsAhead(a, (String) v.getTag());
+            KitsAhead.schedule(a);
+            KitsAhead.now(a);
+            show.run(); changed.run();
+        });
+        mobile.setOnCheckedChangeListener((x, on) -> {
+            Haptics.play(x, Haptics.Word.CLICK);
+            PeanutsPrefs.kitsMobile(a, on);
+            KitsAhead.schedule(a);
+            KitsAhead.now(a);
+            show.run(); changed.run();
+        });
+        PUi.Setting check = new PUi.Setting(a, "", "Check now", Haptics.on(Haptics.Word.TICK, v -> {
+            KitsAhead.now(a);
+            state.setText("Checking. Build kits download in the background" + (PeanutsPrefs.kitsMobile(a) ? "." : " on Wi-Fi."));
+            state.setVisibility(View.VISIBLE);
+        })).chevron(a);
+        PUi.add(wrap, check.view, 8);
+        PUi.Setting file = new PUi.Setting(a, "", "Use a kit file…", Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pick(a, null)))
+                .value("A kit downloaded on another device, for building without internet").chevron(a);
+        PUi.add(wrap, file.view, 4);
+        PUi.sheet(a, "Build kits", wrap).setPositiveButton("Done", null).show();
+    }
+}

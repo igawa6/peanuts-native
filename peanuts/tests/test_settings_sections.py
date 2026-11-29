@@ -32,6 +32,8 @@ def built_rows():
             rows += ROW.findall(between(src, 'static Ui.Setting defaultRow(', '\n    }\n'))
     lib = (UI / 'LibrarySettings.java').read_text(encoding='utf-8')
     rows += ROW.findall(between(lib, 'public static void add(Activity a, LinearLayout content)', 'private static CharSequence companionsValue'))
+    if 'card.addView(KitsUi.row(a))' in lib:   # Build kits: the row is built in its own file (an APK that downloads kits only)
+        rows += ROW.findall(between((UI / 'KitsUi.java').read_text(encoding='utf-8'), 'static View row(Activity a) {', '\n    }\n'))
     # the folder rows (LibraryFolders.rows, called from add): Add folder, and one row of each folder titled by its kind (FolderKinds, issue #546)
     folders = (UI / 'LibraryFolders.java').read_text(encoding='utf-8')
     rows += ROW.findall(between(folders, 'static void rows(Activity a, LinearLayout card) {', '\n    }\n'))

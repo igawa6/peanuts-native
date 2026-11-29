@@ -103,12 +103,12 @@ class Wiring(unittest.TestCase):
     def test_no_second_copy_in_the_apk(self):
         gradle = (APP / 'build.gradle').read_text(encoding='utf-8')
         self.assertNotIn('.pairs").bytes', gradle, 'build.gradle writes no .pairs asset')
-        self.assertIn("nxGames.each { include \"dm/games/$it/**\" }", gradle, 'tools.zip carries each game\'s tables')
+        self.assertIn('"dm/games/$it/**" }', gradle, 'a bundled tools.zip carries each game\'s tables (a remote APK\'s build kits do: test_kits.py)')
         self.assertIn("android.androidResources.noCompress.add('zip')", gradle, 'tools.zip is stored, so the launcher reads it in place')
 
     def test_launcher_makes_them(self):
         src = (APP / 'src/main/java/dev/peanuts/build/GenericProfile.java').read_text(encoding='utf-8')
-        self.assertIn('File pairs = pairs(c, new File(dir, titleId + ".pairs"), installed, titleId);', src)
+        self.assertIn('File pairs = pairs(c, new File(dir, titleId + ".pairs"), installed, titleId, packDir);', src)
         self.assertIn('ProfilePairs.fromZip(in.getChannel(), fd.getStartOffset(), fd.getLength(), titleId)', src)
         self.assertIn('ProfilePairs.fromStream(in, titleId)', src)
         self.assertIn('"DM_PROFILE_PAIRS=" + (pairs != null && pairs.length() > 0 ? pairs.getPath() : "")', src)

@@ -156,6 +156,38 @@ public final class Kits {
         return f;
     }
 
+    /** Kits ready ahead (KitsAhead): this version's newest manifest, then each listed game's kit the cache lacks; one that fails waits for the next check */
+    static void ahead(Context c, java.util.Collection<String> titleIds, Log log) {
+        if (!remote()) return;
+        refresh(c, log);
+        Map<String, Kit> m = manifest(c);
+        int got = 0, failed = 0;
+        for (String id : titleIds) {
+            Kit k = m.get(id);
+            if (k == null || cached(c, k).isFile()) continue;
+            if (Thread.currentThread().isInterrupted()) break;
+            try { download(c, k, null); got++; }
+            catch (IOException e) { failed++; log.line("build kits ahead: " + k.file + ": " + e.getMessage()); }
+        }
+        log.line("build kits ahead: " + got + " downloaded" + (failed > 0 ? ", " + failed + " not now" : ""));
+    }
+
+    /** How many of these games' kits are on the phone, of how many the manifest has, and the bytes of each part: {have, of, haveBytes, ofBytes} */
+    public static long[] status(Context c, java.util.Collection<String> titleIds) {
+        Map<String, Kit> m = manifest(c);
+        long[] s = new long[4];
+        for (String id : titleIds) {
+            Kit k = m.get(id);
+            if (k == null) continue;
+            s[1]++; s[3] += k.size;
+            if (cached(c, k).isFile()) { s[0]++; s[2] += k.size; }
+        }
+        return s;
+    }
+
+    /** Every game of this version's manifest */
+    public static java.util.Set<String> all(Context c) { return manifest(c).keySet(); }
+
     /** Fetches this version's manifest from the releases (a fix replaces it there) and keeps it when it is well formed and for this app version */
     static void refresh(Context c, Log log) {
         String url = BASE + "kits-" + BuildConfig.VERSION_NAME + ".tsv?t=" + System.currentTimeMillis();   // its own cache key each time: never an old copy from a cache on the way

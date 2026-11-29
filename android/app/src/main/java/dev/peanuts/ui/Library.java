@@ -430,6 +430,9 @@ public final class Library {
             // follows in its own post, and only its badges wait for it
             UI.post(() -> {
                 lastTitles = t; everScanned = true;
+                List<String> ids = new ArrayList<>();
+                for (LibraryScanner.Title x : t) ids.add(x.titleId);
+                dev.peanuts.build.KitsAhead.library(a, ids);   // build kits ready ahead: a new game's kit comes now, the others on the daily check
                 dev.peanuts.ctl.Ctl.libraryChanged();
                 if (current != this) return;
                 titles = t; gen++; scanning = false; companions.clear();
@@ -1970,6 +1973,10 @@ public final class Library {
                     });
                     right = PUi.button(a, "Retry", PUi.Kind.SOFT, Haptics.on(Haptics.Word.CLICK, v -> openSheet.run()));
                     break;
+                case BuildListener.NO_KIT:   // the build kit was not there and not downloaded: nothing was started
+                    left = PUi.button(a, "Try again", PUi.Kind.TONAL, v -> resumeBuild(t));
+                    right = PUi.button(a, "Use a kit file…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.CLICK, v -> KitImportUi.pick(a, () -> resumeBuild(t))));
+                    break;
                 case BuildListener.STALLED:
                 case BuildListener.CANCELLED:
                     left = PUi.button(a, "Resume", PUi.Kind.TONAL, v -> resumeBuild(t));   // its haptic is resumeBuild's: the weighty word when it starts, the refusal when not
@@ -2032,7 +2039,7 @@ public final class Library {
             String action = b.reimport && b.step.equals("import") && !BuildListener.OUT_OF_SPACE.equals(b.code) ? " Open the game's sheet and tap Import again."
                     : BuildListener.ADDON_MISSING.equals(b.code) ? (btNup && PeanutsPrefs.addonDirs(a).isEmpty() && !GameSheet.dlcFound(bt) ? " No update and DLC folder is set. Tap Add a DLC folder, then import the game again."
                             : btNup && GameSheet.dlcFound(bt) ? " DLC for this game was found. Tap Import again with DLC to add it." : " Add the DLC on the DLC row of the game's sheet.")
-                    : BuildListener.FILE_DAMAGED.equals(b.code) ? ""   // its message says what to do (Compressed.failure)
+                    : BuildListener.FILE_DAMAGED.equals(b.code) || BuildListener.NO_KIT.equals(b.code) ? ""   // its message says what to do (Compressed.failure, Kits.fetch)
                     : BuildListener.FILE_MISSING.equals(b.code) ? " Open the game's sheet to pick the file again."
                     : BuildListener.WRONG_VERSION.equals(b.code) ? (first.contains("Build anyway") ? "" : " To try it anyway, open the game's sheet and tap Build anyway. Or pick the update the sheet recommends.")
                     : BuildListener.INVALID_DUMP.equals(b.code) ? (bt != null && bt.base != null && dev.peanuts.build.VersionFolder.is(bt.base.file) ? ""   // its message says where the files go (GitHub issue #370)

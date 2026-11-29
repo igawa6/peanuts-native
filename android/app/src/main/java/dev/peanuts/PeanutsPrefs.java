@@ -297,6 +297,14 @@ public final class PeanutsPrefs {
     public static boolean modsTab(Context c, String titleId) { return of(c).getBoolean(key(titleId, "mods_tab"), true); }
     public static void modsTab(Context c, String titleId, boolean on) { of(c).edit().putBoolean(key(titleId, "mods_tab"), on).apply(); }
 
+    /** Settings › App › Build kits (dev.peanuts.build.KitsAhead): "mine" keeps the kits of the library's games on the phone (the default), "all" every game's,
+     *  "build" downloads a game's kit only when it is built */
+    public static String kitsAhead(Context c) { String m = of(c).getString("kits_ahead", "mine"); return m.equals("all") || m.equals("build") ? m : "mine"; }
+    public static void kitsAhead(Context c, String mode) { of(c).edit().putString("kits_ahead", mode).apply(); }
+    /** Settings › App › Build kits › Use mobile data: ready ahead also without Wi-Fi; off by default */
+    public static boolean kitsMobile(Context c) { return of(c).getBoolean("kits_mobile", false); }
+    public static void kitsMobile(Context c, boolean on) { of(c).edit().putBoolean("kits_mobile", on).apply(); }
+
     /** Settings › App › Mods tab: the in-game panel's Mods tab for every game; on by default */
     public static boolean modsTabAll(Context c) { return of(c).getBoolean("mods_tab", true); }
     public static void modsTabAll(Context c, boolean on) { of(c).edit().putBoolean("mods_tab", on).apply(); }
