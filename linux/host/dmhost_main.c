@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include "../../dm/host/android/input_android.h"
 #include "../../dm/host/android/input_map.h"
+#include "../../dm/host/hle.h"
 
 // plat_win_t (vka_present.c / plat_win.h): kind=0 Wayland {display=wl_display*, surface=wl_surface*}, kind=1 X11 {display=Display*, xwindow=Window}
 typedef struct { int kind; void *display; void *surface; unsigned long xwindow; int width, height; } plat_win_t;
@@ -244,6 +245,12 @@ int main(int argc, char **argv) {
     SDL_GameControllerEventState(SDL_ENABLE);
     for (int i = 0; i < SDL_NumJoysticks(); i++) ctrl_added(i);
 
+    // Set focus to OutOfFocus before the host thread starts so that the first
+    // SDL FOCUS_GAINED event (fired by gamescope when the window is mapped) will
+    // trigger a 2→1 state change and push MSG_FOCUS 1 (InFocus) to the game.
+    // Without this, g_focus is already 1 at startup and dm_focus_set(1) is a no-op.
+    dm_focus_set(2);
+
     // Start the host on a background thread (it runs the entire game)
     g_host.argc = new_argc;
     g_host.argv = new_argv;
@@ -264,6 +271,13 @@ int main(int argc, char **argv) {
                 SDL_GetWindowSize(win, &pw.width, &pw.height);
                 // Re-notify the replay of the new size
                 nxhost_set_window(&pw);
+            } else if (ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+                       ev.window.event == SDL_WINDOWEVENT_RESTORED) {
+                dm_focus_set(1);
+            } else if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                dm_focus_set(2);
+            } else if (ev.window.event == SDL_WINDOWEVENT_MINIMIZED) {
+                dm_focus_set(3);
             }
             break;
 
