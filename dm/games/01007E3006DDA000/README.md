@@ -9,7 +9,7 @@ Update 4.0.0a (v393216) on base 1.0.0. SDK 4.4.1. HAL Laboratory's own engine on
 - Turnip 27.0.0-R2, 2026-11-29, 19 minutes, 17 of them in play after the opening movie, the 60 cap: median frame time 16.76 ms (the median of 207 windows of 300 frames), slowest frame 175.6 ms; 59.6 fps median over 15 s windows (lowest 46.3); game speed (game time against real time, 15 s windows) median 99.4 %, lowest 77.2 % in the window of 46.3 fps; memory peak 3.92 GB (the game process's VmHWM, 4,111,908 kB). No crash and no `[RED]` line from the game.
 - Qualcomm's driver (the system driver), 2026-11-29, from a fresh pipeline cache: World 1 stage 1 and its boss at 59.0 fps median over 15 s windows (lowest 38.4), median frame time 16.76 ms, slowest frame 119.8 ms, game speed median 98.4 % (lowest 65.6 %). The app crashed in Android's `libhwui.so` right after the boss (Open).
 
-Only the 60 cap (the default) was measured; 30 and 20 are experimental (Open). Not run on the Mac.
+All three caps were measured on Turnip 27.0.0-R2 (Frame rate). Not run on the Mac.
 
 ## Tested on
 
@@ -61,7 +61,7 @@ The `mem_*` and `app_pool` rows are the survey's guess, not measured against the
 
 The game paces itself in whole vsyncs: an interval index at `[main+0x54c5b0]+0` selects the vsyncs a frame from the table at `main+0x3b5ac8` (1, 2, 3, 4, 5, 6); `main+0x5a48` is its setter. Reviewed from the [FPSLocker Warehouse config for this build](https://github.com/masagrator/FPSLocker-Warehouse/blob/v4/SaltySD/plugins/FPSLocker/patches/01007E3006DDA000/D55608916FA56C18.yaml) (interval offsets found by Kirby567Fan): `fpslocker … vsync_index_u32` writes 60 / fps − 1 and `fpslocker_plan … m0x5a4c` makes the setter's store a `NOP`. The launcher offers Game owned (the default, 60), 60, 30 and 20 (`fps_modes 20,30,60`, `fps_limit_present 1`). Above 60 is not possible this way: no index gives half a vsync. The config's "remove double buffer" writes are not taken, as the host presents the frames itself.
 
-- **Measured:** 60 (the default) on Turnip 27.0.0-R2, above. **Experimental:** 30 and 20 (`fps_limit_present 1`): on Turnip 27.0.0-R3 (2026-11-24) the game kept its normal speed at 30 by eye, with no timed walk; 20 was not tried.
+- **Measured on Turnip 27.0.0-R2 (2026-11-29), in a World 1 stage:** 60 (the default), above. 30: 29.9 fps, median frame time 33.49 ms, slowest 56.7 ms, game speed 99.5 %. 20: 19.8 fps, median frame time 50.37 ms, slowest 73.5 ms, game speed 99.0 % (lowest 98.5 %). The 30 and 20 runs were short, about 45 s each; game speed is the game time the `vsync_index_u32` row hands the game against real time (igawa6/peanuts-native#1076). They keep `fps_limit_present 1`, so the launcher still marks them experimental. Not timed on Qualcomm's driver.
 - The in-game panel's live cap does not move this game's rate: the index is written from the launcher's pick at the start (`present cap 30 fps not applied` in the log when the panel sets it); pick the cap before starting the game.
 
 ## Found on this game
@@ -71,7 +71,7 @@ The game paces itself in whole vsyncs: an interval index at `[main+0x54c5b0]+0` 
 ## Open
 
 - **Current, open: fire, ice and freeze effects draw black patches on the ground** (pixel shaders `5d25056afde19d3a`, `5d14614a5b917f71`, `c499eb047397ba82`). The decals load the G-buffer texel through images declared `r32ui` / `rg32ui`, and the replay viewed them in the texture's own channels. igawa6/peanuts-native#1094 views them in the declared format: the marks draw right on Turnip 27.0.0-R2. On Qualcomm's driver it is off (without UBWC that driver draws the G-buffer in vertical strips, `DM_VK_UBWC=0` alone too), so the marks are not drawn there; the cause is open.
-- **Frame rate caps 30 and 20:** not timed (the median and slowest frame and 10 game seconds against 10 s); experimental until they are.
+- **Frame rate caps 30 and 20 on Qualcomm's driver:** not timed; on Turnip they hold normal speed (Frame rate).
 - **Current, open: a crash in Android's UI rendering on Qualcomm's driver** (2026-11-29, once): SIGSEGV in `libhwui.so` (the process's `RenderThread`, calling through an Adreno driver object) right after the World 1 boss, while the launcher showed and hid its "preparing graphics" notice; the same library crashed once on two other games on that driver (`01005A20190A6000`, `01004BC0166CC000`). Not from the game's code; the cause is being looked into.
 - **Qualcomm's driver ran the stage at 30 on 2026-11-28** (the GPU at about 15 ms a frame against 9 on Turnip); the 2026-11-29 run from a fresh cache held 59 fps with drops to 38. Not looked into.
 - **Memory rows:** the survey's guess; the measured peaks are above.
