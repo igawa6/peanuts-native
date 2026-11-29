@@ -50,7 +50,7 @@ public final class GenericProfile {
         }
         File seed = asset(c, new File(dir, titleId + ".seed"), installed, false);
         // The game's programs (vertex and pixel shader pairs): their shader parts are compiled before the game starts (vka_pso.c pp_prepare).
-        File pairs = pairs(c, new File(dir, titleId + ".pairs"), installed, titleId);
+        File pairs = pairs(c, new File(dir, titleId + ".pairs"), installed, titleId, packDir);
         File programs = asset(c, new File(dir, titleId + ".programs"), installed, false);
         return java.util.Arrays.asList("DM_PROFILE_PATH=" + profile.getPath(),
                 "DM_PROFILE_SEED=" + (seed != null && seed.length() > 0 ? seed.getPath() : ""),
@@ -78,7 +78,16 @@ public final class GenericProfile {
      * The game's pairs, made from its profile's tables in the APK's tools.zip (ProfilePairs) once per installed APK, as an asset is copied;
      * null in an APK without the packer's tools (-PnxPackEngine=fake). Empty when the profile has no pairs.
      */
-    private static File pairs(Context c, File dest, long installed, String titleId) throws IOException {
+    private static File pairs(Context c, File dest, long installed, String titleId, File packDir) throws IOException {
+        if (Kits.remote()) {   // a remote APK's tools.zip has no tables: the pairs its build kept in the pack, else the cached build kit's
+            File kept = packDir == null ? null : new File(packDir, Kits.PACK_PAIRS);
+            if (kept != null && kept.isFile()) return kept;
+            File kit = Kits.kit(c, titleId);
+            if (kit == null) return null;
+            try (FileInputStream in = new FileInputStream(kit)) {
+                return install(new ByteArrayInputStream(ProfilePairs.fromZip(in.getChannel(), 0, kit.length(), titleId)), dest, 0);
+            }
+        }
         if (installed > 0 && dest.isFile() && dest.lastModified() == installed) return dest;
         byte[] bytes;
         try (AssetFileDescriptor fd = c.getAssets().openFd(TOOLS); FileInputStream in = fd.createInputStream()) {

@@ -1,0 +1,319 @@
+package dev.peanuts.build;
+
+import android.content.Context;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import javax.net.ssl.HttpsURLConnection;
+
+import dev.nxnative.android.BuildConfig;
+
+/**
+ * Build kits (peanuts/docs/BUILD-KITS.md). A remote APK (-PnxKits=remote) carries no game's shader tables: each game's build kit, a zip with what a bundled APK
+ * carries for it (dm/games/&lt;title ID&gt;/ and its profiles/ files, at the same paths), is downloaded from the app's own releases when the game is built, checked
+ * against the manifest's SHA-256 and kept in files/peanuts/kits/&lt;sha256&gt;.zip. The manifest of this app version comes with the APK (assets/kits/manifest.tsv);
+ * a newer one from the releases (a fix) replaces it when it is for this app version. In a bundled APK every method here reads the APK's tools.zip, as before.
+ */
+public final class Kits {
+    private Kits() {}
+
+    /** The kits' release: fixed links on github.com, no API call (the releases API allows 60 calls an hour per address without a token) */
+    static final String BASE = "https://github.com/igawa6/peanuts-native/releases/download/kits/";
+    /** Where a download may come from: github.com redirects release assets to its object storage */
+    static final List<String> HOSTS = Arrays.asList("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com");
+    static final String BAKED = "kits/manifest.tsv", FETCHED = "manifest.tsv";
+    private static final long MAX_KIT = 64L << 20;
+    private static final int CONNECT_MS = 8000, READ_MS = 20000, MANIFEST_MS = 4000;
+
+    public static boolean remote() { return "remote".equals(BuildConfig.NX_KITS); }
+
+    /** A manifest row */
+    static final class Kit {
+        final String titleId, file, sha256;
+        final int rev;
+        final long size;
+        Kit(String titleId, int rev, String file, long size, String sha256) { this.titleId = titleId; this.rev = rev; this.file = file; this.size = size; this.sha256 = sha256; }
+    }
+
+    /** Progress of a download: bytes so far of total */
+    public interface Progress { void at(long done, long total); }
+
+    /** Lines for the build log */
+    public interface Log { void line(String s); }
+
+    /**
+     * A manifest's kits by title ID, or null when text is not a format 1 manifest of app (the first line: "# build kits", "format 1", "app &lt;version&gt;"; then one
+     * row a kit: title ID, rev, file, size, SHA-256). A row that is not well formed makes the whole manifest null: a damaged file is never half used.
+     */
+    static Map<String, Kit> parse(String text, String app) {
+        if (text == null) return null;
+        String[] lines = text.split("\n");
+        List<String> head = Arrays.asList(lines[0].split("\t"));
+        if (!head.contains("# build kits") || !head.contains("format 1") || !head.contains("app " + app)) return null;
+        Map<String, Kit> out = new HashMap<>();
+        for (String l : lines) {
+            if (l.isEmpty() || l.startsWith("#")) continue;
+            String[] c = l.split("\t");
+            if (c.length < 5 || !c[0].matches("[0-9A-F]{16}") || !c[1].matches("[1-9][0-9]{0,5}") || !c[2].matches("kit-[0-9A-F]{16}-[0-9a-f]{12}\\.zip")
+                    || !c[3].matches("[1-9][0-9]{0,9}") || !c[4].matches("[0-9a-f]{64}")) return null;
+            out.put(c[0], new Kit(c[0], Integer.parseInt(c[1]), c[2], Long.parseLong(c[3]), c[4]));
+        }
+        return out;
+    }
+
+    static File dir(Context c) { return new File(c.getFilesDir(), "peanuts/kits"); }
+
+    /** This app version's manifest: the one fetched from the releases when it is for this version, else the APK's own */
+    static Map<String, Kit> manifest(Context c) {
+        Map<String, Kit> m = null;
+        File f = new File(dir(c), FETCHED);
+        if (f.isFile()) {
+            try { m = parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), BuildConfig.VERSION_NAME); } catch (IOException e) { m = null; }
+        }
+        return m != null ? m : baked(c);
+    }
+
+    static Map<String, Kit> baked(Context c) {
+        try (InputStream in = c.getAssets().open(BAKED)) {
+            Map<String, Kit> m = parse(text(in), BuildConfig.VERSION_NAME);
+            return m != null ? m : new HashMap<>();
+        } catch (IOException e) {
+            return new HashMap<>();
+        }
+    }
+
+    /** The game's kit in the cache, as the manifest names it; null when it is not there (or in a bundled APK) */
+    public static File kit(Context c, String titleId) {
+        if (!remote()) return null;
+        Kit k = manifest(c).get(titleId);
+        File f = k == null ? null : cached(c, k);
+        return f != null && f.isFile() ? f : null;
+    }
+
+    static File cached(Context c, Kit k) { return new File(dir(c), k.sha256 + ".zip"); }
+
+    /** The game's tables as a zip with dm/games/&lt;title ID&gt;/ paths: its cached kit, or the APK's tools.zip in a bundled APK */
+    public static InputStream tables(Context c, String titleId) throws IOException {
+        if (!remote()) return c.getAssets().open("pack/tools.zip");
+        File f = kit(c, titleId);
+        if (f == null) throw new FileNotFoundException("no build kit for " + titleId + " on this phone");
+        return new FileInputStream(f);
+    }
+
+    /**
+     * Makes sure the game's kit is in the cache before a build (BuildService's first step): a newer manifest from the releases first (a fix; a short try, the
+     * one in hand otherwise), then the kit when the cache lacks it. A failure stops the build before anything is written, as a {@link BuildListener.Failure}
+     * with {@link BuildListener#NO_KIT} and words for the card.
+     */
+    public static File fetch(Context c, String titleId, String name, Progress p, Log log) throws IOException {
+        if (!remote()) return null;
+        refresh(c, log);
+        Kit k = manifest(c).get(titleId);
+        if (k == null) throw new BuildListener.Failure("This app version has no build kit for " + name + ". Update the app, then build it again.", BuildListener.OTHER);
+        File f = cached(c, k);
+        if (f.isFile()) { log.line("build kit: " + k.file + " (rev " + k.rev + ") in the cache"); return f; }
+        log.line("build kit: downloading " + k.file + ", " + k.size + " bytes");
+        try {
+            try { download(c, k, p); }
+            catch (Mismatch e) { log.line("build kit: " + e.getMessage() + ", downloading it once more"); download(c, k, p); }
+        } catch (Mismatch e) {
+            log.line("build kit: " + e.getMessage());
+            throw new BuildListener.Failure("The build kit for " + name + " did not match its checksum, so it was not used. Nothing was changed. Try again later.", BuildListener.NO_KIT);
+        } catch (Busy e) {
+            log.line("build kit: " + e.getMessage());
+            throw new BuildListener.Failure("GitHub is busy, so the build kit was not downloaded. Nothing was changed. Try again in a few minutes.", BuildListener.NO_KIT);
+        } catch (IOException e) {
+            log.line("build kit: " + e);
+            throw new BuildListener.Failure("Building " + name + " needs its build kit (" + BuildLogBundle.size(k.size) + ") once. "
+                    + (offline(e) ? "There is no internet now" : "It could not be downloaded") + ", so nothing was started. Connect and tap Try again, or use a kit file.", BuildListener.NO_KIT);
+        }
+        log.line("build kit: " + k.file + " checked (SHA-256 " + k.sha256 + ")");
+        return f;
+    }
+
+    /** Fetches this version's manifest from the releases (a fix replaces it there) and keeps it when it is well formed and for this app version */
+    static void refresh(Context c, Log log) {
+        String url = BASE + "kits-" + BuildConfig.VERSION_NAME + ".tsv?t=" + System.currentTimeMillis();   // its own cache key each time: never an old copy from a cache on the way
+        try {
+            HttpsURLConnection conn = open(url, MANIFEST_MS, MANIFEST_MS, true);
+            String text;
+            try (InputStream in = conn.getInputStream()) { text = text(limit(in, 1 << 20)); }
+            finally { conn.disconnect(); }
+            if (parse(text, BuildConfig.VERSION_NAME) == null) { log.line("build kits: the releases' manifest is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand"); return; }
+            File d = dir(c), part = new File(d, FETCHED + ".part");
+            if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
+            Files.write(part.toPath(), text.getBytes(StandardCharsets.UTF_8));
+            Files.move(part.toPath(), new File(d, FETCHED).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            log.line("build kits: manifest not fetched (" + e.getMessage() + "): the one in hand");
+        }
+    }
+
+    private static final class Mismatch extends IOException { Mismatch(String m) { super(m); } }
+    private static final class Busy extends IOException { Busy(String m) { super(m); } }
+
+    private static void download(Context c, Kit k, Progress p) throws IOException {
+        File d = dir(c), part = new File(d, k.sha256 + ".part");
+        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
+        HttpsURLConnection conn = open(BASE + k.file, CONNECT_MS, READ_MS, false);
+        try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(part)) {
+            String sha = copy(in, out, k.size, p);
+            if (!sha.equals(k.sha256)) throw new Mismatch(k.file + " has SHA-256 " + sha + ", the manifest says " + k.sha256);
+        } catch (IOException e) {
+            part.delete();
+            throw e;
+        } finally {
+            conn.disconnect();
+        }
+        Files.move(part.toPath(), cached(c, k).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /** An https GET on the kits' hosts only; 403 and 429 are GitHub's rate limits */
+    private static HttpsURLConnection open(String url, int connectMs, int readMs, boolean fresh) throws IOException {
+        HttpsURLConnection conn = (HttpsURLConnection) new URL(url).openConnection();
+        conn.setRequestProperty("User-Agent", "PeanutsNative-kits");
+        if (fresh) { conn.setRequestProperty("Cache-Control", "no-cache"); conn.setUseCaches(false); }
+        conn.setConnectTimeout(connectMs);
+        conn.setReadTimeout(readMs);
+        conn.setInstanceFollowRedirects(true);   // https to https only
+        int code = conn.getResponseCode();
+        String host = conn.getURL().getHost().toLowerCase(Locale.ROOT);
+        if (!HOSTS.contains(host)) { conn.disconnect(); throw new IOException("a download from " + host + ", not the releases"); }
+        if (code == 403 || code == 429) { conn.disconnect(); throw new Busy("GitHub answered HTTP " + code); }
+        if (code != 200) { conn.disconnect(); throw new IOException("GitHub answered HTTP " + code); }
+        return conn;
+    }
+
+    private static boolean offline(IOException e) {
+        for (Throwable t = e; t != null; t = t.getCause())
+            if (t instanceof UnknownHostException || t instanceof ConnectException || t instanceof SocketTimeoutException) return true;
+        return false;
+    }
+
+    /** Copies at most size bytes (more is an error) and returns their SHA-256 */
+    static String copy(InputStream in, OutputStream out, long size, Progress p) throws IOException {
+        MessageDigest md;
+        try { md = MessageDigest.getInstance("SHA-256"); } catch (NoSuchAlgorithmException e) { throw new IOException("no SHA-256", e); }
+        byte[] b = new byte[1 << 16];
+        long n = 0, shown = 0;
+        for (int k; (k = in.read(b)) > 0; ) {
+            if ((n += k) > size) throw new Mismatch("more bytes than the manifest's " + size);
+            out.write(b, 0, k);
+            md.update(b, 0, k);
+            if (p != null && n - shown >= (64 << 10)) { shown = n; p.at(n, size); }
+        }
+        if (p != null) p.at(n, size);
+        StringBuilder h = new StringBuilder();
+        for (byte x : md.digest()) h.append(String.format(Locale.ROOT, "%02x", x));
+        return h.toString();
+    }
+
+    /**
+     * Use a kit file: takes it when its SHA-256 is one the app trusts (the APK's manifest or the last one fetched over https), and returns its title ID; a kit
+     * carries patches.py, which the packer runs in the app's own process, so a file no manifest names is never used.
+     */
+    public static String importFile(Context c, InputStream in) throws IOException {
+        File d = dir(c), part = new File(d, "import.part");
+        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
+        String sha;
+        try (OutputStream out = new FileOutputStream(part)) { sha = copy(in, out, MAX_KIT, null); }
+        catch (IOException e) { part.delete(); throw new IOException("This file is not a build kit this app knows, so it was not used.", e); }
+        Kit match = null;
+        for (Map<String, Kit> m : Arrays.asList(manifest(c), baked(c)))
+            for (Kit k : m.values()) if (k.sha256.equals(sha) && match == null) match = k;
+        if (match == null) {
+            part.delete();
+            throw new IOException("This file does not match a build kit this app knows, so it was not used. Download it from the Peanuts Native releases page, "
+                    + "or connect once so the app can check newer kits.");
+        }
+        Files.move(part.toPath(), cached(c, match).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        return match.titleId;
+    }
+
+    /**
+     * Places the game's kit for the packer (PackService, before the job's first tool): its dm/games/&lt;title ID&gt;/ over the unpacked tools' folder of the game,
+     * which in a remote APK holds only its game.tsv (and patches.py), so every tool finds the profile where it looks today, and no build ID is claimed twice.
+     */
+    public static void place(Context c, File repo, String titleId) throws IOException {
+        if (!remote()) return;
+        File kit = kit(c, titleId);
+        if (kit == null) throw new IOException("The build kit for this game is not on this phone. Build the game again, so it is downloaded.");
+        String prefix = "dm/games/" + titleId + "/";
+        File dest = new File(repo, prefix), tmp = new File(repo, "dm/games/" + titleId + ".kit");
+        deleteTree(tmp);
+        String top = tmp.getCanonicalPath() + File.separator;
+        try (ZipInputStream z = new ZipInputStream(new FileInputStream(kit))) {
+            byte[] b = new byte[1 << 16];
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (e.isDirectory() || !e.getName().startsWith(prefix)) continue;
+                File f = new File(tmp, e.getName().substring(prefix.length()));
+                if (!f.getCanonicalPath().startsWith(top)) throw new IOException("build kit: an entry outside its folder: " + e.getName());
+                File parent = f.getParentFile();
+                if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("cannot make " + parent);
+                try (OutputStream out = new FileOutputStream(f)) { for (int k; (k = z.read(b)) > 0; ) out.write(b, 0, k); }
+            }
+        }
+        deleteTree(dest);
+        if (!tmp.renameTo(dest)) throw new IOException("cannot rename " + tmp + " to " + dest);
+    }
+
+    /** The pairs a remote build keeps in its pack (GenericProfile plays with them), so play needs no kit and no network */
+    public static final String PACK_PAIRS = "pairs.bin";
+
+    /** After a build: the game's pairs (ProfilePairs) from its kit into the pack */
+    public static void keepPairs(Context c, String titleId, File pack) throws IOException {
+        if (!remote() || pack == null) return;
+        File kit = kit(c, titleId);
+        if (kit == null) return;
+        byte[] bytes;
+        try (FileInputStream in = new FileInputStream(kit)) { bytes = ProfilePairs.fromZip(in.getChannel(), 0, kit.length(), titleId); }
+        File f = new File(pack, PACK_PAIRS), part = new File(pack, PACK_PAIRS + ".part");
+        Files.write(part.toPath(), bytes);
+        Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static void deleteTree(File f) {
+        File[] l = f.listFiles();
+        if (l != null) for (File x : l) deleteTree(x);
+        f.delete();
+    }
+
+    private static InputStream limit(InputStream in, int max) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] b = new byte[1 << 14];
+        for (int k; (k = in.read(b)) > 0; ) { out.write(b, 0, k); if (out.size() > max) throw new IOException("the manifest is larger than " + max + " bytes"); }
+        return new java.io.ByteArrayInputStream(out.toByteArray());
+    }
+
+    private static String text(InputStream in) throws IOException {
+        StringBuilder s = new StringBuilder();
+        BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+        for (String l; (l = r.readLine()) != null; ) s.append(l).append('\n');
+        return s.toString();
+    }
+}

@@ -63,6 +63,11 @@ def nxLsfg = providers.gradleProperty('nxLsfg').getOrElse('true') != 'false'
 // simulated engine instead (FakeEngine: the flow without the tools, for UI work; no stage needed, the pack it makes is a placeholder that is never started)
 def nxPackEngine = providers.gradleProperty('nxPackEngine').getOrElse('native')
 if (!(nxPackEngine in ['fake', 'native'])) throw new GradleException("nxPackEngine must be native or fake, not $nxPackEngine")
+// PEANUTS: build kits (peanuts/docs/BUILD-KITS.md). -PnxKits=bundled keeps every game's tables in tools.zip as before (the default, and every dev, test and CI
+// build); remote (the default with -PnxRelease) leaves them out of the APK, and the app downloads each game's build kit (./gradlew nxKits) when it builds the game
+def nxKits = providers.gradleProperty('nxKits').getOrElse(nxRelease ? 'remote' : 'bundled')
+if (!(nxKits in ['bundled', 'remote'])) throw new GradleException("nxKits must be bundled or remote, not $nxKits")
+if (nxKits == 'remote' && !(nxGenericHost && nxPackEngine == 'native')) throw new GradleException('-PnxKits=remote needs the generic host and the native pack engine')
 // What the on-device job checks a dump against and stamps its outputs with: the profile's builds (game.tsv build rows: version, then module=NSO build ID) and the
 // shader chain versions (a job translated with other versions starts its translation over, ONDEVICE.md "Versions")
 def repo = file('../..')
@@ -373,6 +378,7 @@ android {
         // The rewriter's files in pack_android.py's rewrite key (its REWRITER tuple): the launcher computes the key a pack's code must have (PackCheck)
         buildConfigField 'String', 'NX_REWRITER', "\"$nxRewriter\""
         buildConfigField 'boolean', 'NX_GENERIC_HOST', "$nxGenericHost"   // PEANUTS: Native.java/PackService.java branch on this instead of the per-title libnxhost_<id>.so name
+        buildConfigField 'String', 'NX_KITS', "\"$nxKits\""   // PEANUTS: bundled or remote (dev.peanuts.build.Kits)
         externalNativeBuild {
             cmake {
                 // PEANUTS: -PnxGenericHost=true builds one libnxhost.so/libnxlaunch.so that loads any of nxGames' profiles at
@@ -596,7 +602,7 @@ if (nxPackEngine == 'native') {
             include 'dm/peanuts/profile/gen_runtime_profile.py'   // PEANUTS: a build with a code mod that adds a module writes its own profile.bin with it (pack_android.py --modules); without the file every such build stopped at "Rewriting the game's code"
             include 'dm/peanuts/reuse/*.py'   // PEANUTS: the shaders step's wrapper that keeps the older library's unchanged shaders (shader_reuse.py, issue #120)
             include 'dm/tools/rewriter_equiv/*'   // earlier rewriter files of identical output: their pack keys still count (pack_android.py EQUIV, RewriteKey)
-            nxGames.each { include "dm/games/$it/**" }   // the profile of each game the APK runs
+            nxGames.each { include nxKits == 'remote' ? "dm/games/$it/game.tsv" : "dm/games/$it/**" }   // the profile of each game the APK runs // PEANUTS: remote: its game.tsv only (PackCheck), the rest comes with its build kit
             // PEANUTS: the phone packer needs neither the development notes nor the host's prewarm seeds (assets/profiles or compiled into the host).
             exclude 'dm/games/*/README.md', 'dm/games/*/vk_prewarm.bin', 'dm/games/*/vk_programs.bin'   // PEANUTS: vk_programs.bin (the .programs asset, below)
             include 'dm/games/*/patches.py'   // every profile's rewriter patches: patch_nso.py lists them all in build_src.sha256, as on the Mac
@@ -713,4 +719,61 @@ if (nxGenericHost) {
     }
     android.sourceSets.main.assets.srcDir(genRoot)
     tasks.named('preBuild') { dependsOn genProfiles }
+
+    // PEANUTS begin: build kits (peanuts/docs/BUILD-KITS.md). ./gradlew nxKits writes, into build/nxkits, for each of nxGames the kit the app downloads when it
+    // builds the game: kit-<title ID>-<first 12 hex digits of its SHA-256>.zip, holding what a bundled APK carries for the game at the same paths (its
+    // dm/games/<title ID>/ as tools.zip takes it, and assets/profiles' files) and kit.tsv; and kits-<version>.tsv, the manifest
+    // peanuts/scripts/release-kits.sh uploads. A remote APK carries the manifest as assets/kits/manifest.tsv. Fixed entry times: the same tree makes the same bytes
+    def kitsOut = layout.buildDirectory.dir('nxkits')
+    def kitsAssets = layout.buildDirectory.dir('generated/nxkits/assets')
+    def kits = tasks.register('nxKits') {
+        dependsOn genProfiles
+        inputs.files(nxGames.collect { new File(repo, "dm/games/$it") })
+        inputs.files(genProfiles)
+        inputs.property('version', nxVersion)
+        inputs.property('commit', commit ?: 'unknown')
+        outputs.dir(kitsOut)
+        outputs.dir(kitsAssets)
+        doLast {
+            def out = kitsOut.get().asFile
+            project.delete(out); out.mkdirs()
+            def sha = { byte[] b -> java.security.MessageDigest.getInstance('SHA-256').digest(b).encodeHex().toString() }
+            def skip = { String rel -> rel in ['README.md', 'vk_prewarm.bin', 'vk_programs.bin'] || rel.split('/').any { it in ['__pycache__', '.DS_Store', 'bin', 'obj'] } }   // tools.zip's excludes
+            def time = new GregorianCalendar(1980, 1, 1).timeInMillis
+            def rows = []
+            nxGames.each { g ->
+                def files = new TreeMap<String, byte[]>()
+                def dir = new File(repo, "dm/games/$g")
+                dir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                    def rel = dir.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+                    if (!skip(rel)) files["dm/games/$g/$rel".toString()] = f.bytes
+                }
+                ['profile.bin', 'seed', 'programs'].each { x -> def f = new File(genDir.get().asFile, "${g}.$x"); if (f.isFile()) files["profiles/${g}.$x".toString()] = f.bytes }
+                def profile = files["profiles/${g}.profile.bin".toString()]
+                def head = ['format\t1', "title_id\t$g", "app\t$nxVersion", "commit\t${commit ?: 'unknown'}", "profile_schema\t${profile ? Arrays.copyOf(profile, 8).encodeHex() : ''}"]
+                def kitTsv = (head + files.collect { k, v -> "file\t$k\t${sha(v)}" }).join('\n') + '\n'
+                def bytes = new ByteArrayOutputStream()
+                new java.util.zip.ZipOutputStream(bytes).withCloseable { z ->
+                    ([('kit.tsv'): kitTsv.getBytes('UTF-8')] + files).each { k, v ->
+                        def e = new java.util.zip.ZipEntry(k); e.time = time
+                        z.putNextEntry(e); z.write(v); z.closeEntry()
+                    }
+                }
+                def zip = bytes.toByteArray(), h = sha(zip), name = "kit-$g-${h.take(12)}.zip"
+                new File(out, name).bytes = zip
+                rows << [g, '1', name, zip.length, h].join('\t')
+            }
+            def manifest = (["# build kits\tformat 1\tapp $nxVersion\tcommit ${commit ?: 'unknown'}", '# title ID\trev\tfile\tsize\tsha256'] + rows).join('\n') + '\n'
+            new File(out, "kits-${nxVersion}.tsv").text = manifest
+            def baked = new File(kitsAssets.get().asFile, 'kits')
+            project.delete(baked); baked.mkdirs()
+            new File(baked, 'manifest.tsv').text = manifest
+            logger.lifecycle("build kits: ${rows.size()} in $out, ${String.format('%.1f', out.listFiles().findAll { it.name.endsWith('.zip') }.sum(0L) { it.length() } / 1048576d)} MB")
+        }
+    }
+    if (nxKits == 'remote') {
+        android.sourceSets.main.assets.srcDir(kitsAssets)
+        tasks.named('preBuild') { dependsOn kits }
+    }
+    // PEANUTS end
 }

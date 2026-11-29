@@ -598,6 +598,7 @@ public final class BuildService extends Service {
         try {
             if (r.buildDestination != null && !new File(r.buildDestination).isDirectory())
                 throw new IOException("The game's build folder cannot be reached. Connect its storage again, or pick another Build destination, then tap Retry.\n" + r.buildDestination);
+            stepKit(r);
             File dump = stepImport(r);
             log("game file: " + fileLine(dump));
             try {
@@ -635,6 +636,7 @@ public final class BuildService extends Service {
                 throw new IOException("Installing the dual-screen companion stopped. " + name + " is ready to play without it. Tap Retry to try the companion again.\n" + e.getMessage(), e);
             }
             if (prepareFailed != null) throw prepareFailed;
+            try { Kits.keepPairs(this, r.titleId, pack); } catch (IOException e) { log("build kit: the pairs were not kept in the pack (" + e.getMessage() + ")"); }   // play takes them from the kit then
             ok = true;
             message = name + " is ready to play." + reused(r, dump) + shadersLeftOut(r, dump);
             progress("done", 100, message);
@@ -936,6 +938,13 @@ public final class BuildService extends Service {
     }
 
     /** (c) the companion beside the pack: <title ID>-work/peanuts/<Name>/ */
+    /** A remote APK carries no shader tables: the game's build kit comes first (Kits), so a missing one stops the build in seconds, before anything is imported */
+    private void stepKit(BuildRequest r) throws IOException {
+        if (!Kits.remote()) return;
+        progress("import", 0, "Getting the build kit");
+        Kits.fetch(this, r.titleId, name, (done, total) -> progress("import", 0, "Getting the build kit, " + BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total)), this::log);
+    }
+
     private void stepCompanion(BuildRequest r, File pack) throws IOException {
         if (r.companionPackage == null || r.companionPackage.isEmpty()) { progress("companion", percent.skip(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), "No dual-screen companion chosen"); return; }
         File root = companionRoot(pack, dumpWork(r, pack));
