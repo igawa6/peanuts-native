@@ -636,7 +636,7 @@ public final class BuildService extends Service {
                 throw new IOException("Installing the dual-screen companion stopped. " + name + " is ready to play without it. Tap Retry to try the companion again.\n" + e.getMessage(), e);
             }
             if (prepareFailed != null) throw prepareFailed;
-            try { Kits.keepPairs(this, r.titleId, pack); } catch (IOException e) { log("build kit: the pairs were not kept in the pack (" + e.getMessage() + ")"); }   // play takes them from the kit then
+            try { Kits.keep(this, r.titleId, pack); } catch (IOException e) { log("build kit: its play files were not kept in the pack (" + e.getMessage() + ")"); }   // play takes them from the APK then
             ok = true;
             message = name + " is ready to play." + reused(r, dump) + shadersLeftOut(r, dump);
             progress("done", 100, message);

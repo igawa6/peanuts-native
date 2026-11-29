@@ -117,14 +117,32 @@ public final class KitsJvmTest {
         check(!new File(root, "escaped.txt").exists() && new File(game, "game.tsv").isFile(), "nothing written outside, the game's folder as it was");
         new File(d, Kits.FETCHED).delete();
 
-        // the pairs the build keeps in the pack
+        // what the build keeps in the pack: the pairs, the kit's play files, and which kit it was
         File pack = new File(root, "pack");
         pack.mkdirs();
-        Kits.keepPairs(c, ID, pack);
-        byte[] kept = Files.readAllBytes(new File(pack, Kits.PACK_PAIRS).toPath());
+        check(Kits.fix(c, ID, pack) == null, "a pack with no record (a bundled APK's, or built before kits) has no fix");
+        Kits.keep(c, ID, pack);
+        byte[] kept = Files.readAllBytes(Kits.kept(pack, Kits.PAIRS).toPath());
         byte[] want;
         try (FileInputStream in = new FileInputStream(Kits.kit(c, ID))) { want = ProfilePairs.fromZip(in.getChannel(), 0, Kits.kit(c, ID).length(), ID); }
         check(want.length == 16 && Arrays.equals(kept, want), "the pairs in the pack");
+        check(new String(Files.readAllBytes(Kits.kept(pack, Kits.PROFILE).toPath()), StandardCharsets.UTF_8).equals("PNRP"), "the kit's profile.bin");
+        check(Kits.kept(pack, Kits.SEED) == null && Kits.kept(pack, Kits.PROGRAMS) == null, "no seed or programs when the kit has none");
+        check(Kits.fix(c, ID, pack) == null, "built with the manifest's kit: no fix");
+
+        // a fix: the manifest's digests say whether it changed what a build reads or only what play reads
+        String b1 = "1".repeat(64), p1 = "2".repeat(64), b2 = "3".repeat(64), p2 = "4".repeat(64);
+        Context.baked = manifest("0.1.10", row(ID, 1, kit) + "\t" + b1 + "\t" + p1).getBytes(StandardCharsets.UTF_8);
+        Kits.keep(c, ID, pack);
+        check(Kits.fix(c, ID, pack) == null, "the record has the digests");
+        Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 2, fixed) + "\t" + b1 + "\t" + p2).getBytes(StandardCharsets.UTF_8));
+        check(Kits.FIX_PLAY.equals(Kits.fix(c, ID, pack)), "only the play files changed: no rebuild");
+        Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 2, fixed) + "\t" + b2 + "\t" + p1).getBytes(StandardCharsets.UTF_8));
+        check(Kits.FIX_BUILD.equals(Kits.fix(c, ID, pack)) && Kits.rev(c, ID) == 2, "what a build reads changed: the cover asks");
+        Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 1, fixed) + "\t" + b2 + "\t" + p1).getBytes(StandardCharsets.UTF_8));
+        check(Kits.fix(c, ID, pack) == null, "an older rev is never a fix");
+        check(Kits.parse(manifest("0.1.10", row(ID, 1, kit) + "\tnothex\t" + p1), "0.1.10") == null, "a damaged digest makes the manifest unused");
+        new File(d, Kits.FETCHED).delete();
 
         // more bytes than the manifest's size are an error, not a kit
         check(refused(() -> Kits.copy(new ByteArrayInputStream(new byte[100]), new ByteArrayOutputStream(), 99, null), "more bytes"), "the size limit");

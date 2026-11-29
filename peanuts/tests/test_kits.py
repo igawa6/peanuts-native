@@ -65,7 +65,7 @@ class Wiring(unittest.TestCase):
     def test_build_gets_the_kit_first(self):
         s = read(BUILD / 'BuildService.java')
         self.assertLess(s.index('stepKit(r);'), s.index('File dump = stepImport(r);'), 'the kit before the import: a missing one stops in seconds')
-        self.assertIn('Kits.keepPairs(this, r.titleId, pack)', s)
+        self.assertIn('Kits.keep(this, r.titleId, pack)', s)
         p = read(APP / 'src/ondevice/java/dev/nxnative/android/PackService.java')
         self.assertIn('if (dev.peanuts.build.Kits.remote()) dev.peanuts.build.Kits.place(this, PackNative.repo(), j.titleId());', p)
         for f in ('Prepare.java', 'RuntimeShaders.java'):

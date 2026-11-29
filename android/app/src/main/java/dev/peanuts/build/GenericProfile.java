@@ -45,13 +45,15 @@ public final class GenericProfile {
             try (InputStream in = new FileInputStream(override)) {
                 profile = install(in, new File(dir, titleId + ".mod.profile.bin"), 0);
             }
+        } else if (Kits.kept(packDir, Kits.PROFILE) != null) {   // a remote build's own, from its build kit (a fix of the play files replaces it)
+            profile = Kits.kept(packDir, Kits.PROFILE);
         } else {
             profile = asset(c, new File(dir, titleId + ".profile.bin"), installed, true);
         }
-        File seed = asset(c, new File(dir, titleId + ".seed"), installed, false);
+        File seed = Kits.kept(packDir, Kits.PROFILE) != null ? Kits.kept(packDir, Kits.SEED) : asset(c, new File(dir, titleId + ".seed"), installed, false);
         // The game's programs (vertex and pixel shader pairs): their shader parts are compiled before the game starts (vka_pso.c pp_prepare).
         File pairs = pairs(c, new File(dir, titleId + ".pairs"), installed, titleId, packDir);
-        File programs = asset(c, new File(dir, titleId + ".programs"), installed, false);
+        File programs = Kits.kept(packDir, Kits.PROFILE) != null ? Kits.kept(packDir, Kits.PROGRAMS) : asset(c, new File(dir, titleId + ".programs"), installed, false);
         return java.util.Arrays.asList("DM_PROFILE_PATH=" + profile.getPath(),
                 "DM_PROFILE_SEED=" + (seed != null && seed.length() > 0 ? seed.getPath() : ""),
                 "DM_PROFILE_PAIRS=" + (pairs != null && pairs.length() > 0 ? pairs.getPath() : ""),
@@ -80,8 +82,8 @@ public final class GenericProfile {
      */
     private static File pairs(Context c, File dest, long installed, String titleId, File packDir) throws IOException {
         if (Kits.remote()) {   // a remote APK's tools.zip has no tables: the pairs its build kept in the pack, else the cached build kit's
-            File kept = packDir == null ? null : new File(packDir, Kits.PACK_PAIRS);
-            if (kept != null && kept.isFile()) return kept;
+            File kept = Kits.kept(packDir, Kits.PAIRS);
+            if (kept != null) return kept;
             File kit = Kits.kit(c, titleId);
             if (kit == null) return null;
             try (FileInputStream in = new FileInputStream(kit)) {

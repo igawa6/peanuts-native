@@ -106,6 +106,7 @@ public final class Library {
     private static final Map<String, Long> missingSince = new java.util.concurrent.ConcurrentHashMap<>();
     private static Build build;   // the running (or stopped) build, kept across activity recreation (the service runs on)
     private static final Handler UI = new Handler(Looper.getMainLooper());
+    private static final Map<String, String> kitFixes = new java.util.concurrent.ConcurrentHashMap<>();   // title ID → Kits.FIX_BUILD: a newer build kit to rebuild with
     /**
      * Round 5: the stale-hide gate in {@link #staleGames} needs two scans at least 60 s apart, but a full {@link #scan()} only ever runs once per
      * process ({@code everScanned}) unless Settings › Library › Rescan or a folder change triggers another. Upstream's own {@code onResume} only
@@ -418,6 +419,11 @@ public final class Library {
         render();
         new Thread(() -> { try {
             List<LibraryScanner.Title> t = new LibraryScanner(a).scan();
+            // build kits: the built games' packs, and which have a newer kit for what a build reads (the cover asks; KitsAhead fetches the manifest once a start)
+            Map<String, File> packs = new HashMap<>();
+            for (LibraryScanner.Title x : t) if (x.status == LibraryScanner.Status.READY && x.packDir != null) packs.put(x.titleId, x.packDir);
+            Map<String, String> fixes = new HashMap<>();
+            for (Map.Entry<String, File> e : packs.entrySet()) if (dev.peanuts.build.Kits.FIX_BUILD.equals(dev.peanuts.build.Kits.fix(a, e.getKey(), e.getValue()))) fixes.put(e.getKey(), dev.peanuts.build.Kits.FIX_BUILD);
             // a scanned game that is ready and not in upstream's list goes into it: its card is then Banana's own
             List<Upstream.Entry> list = Upstream.games(a);
             staleGames(list, a);
@@ -432,7 +438,8 @@ public final class Library {
                 lastTitles = t; everScanned = true;
                 List<String> ids = new ArrayList<>();
                 for (LibraryScanner.Title x : t) ids.add(x.titleId);
-                dev.peanuts.build.KitsAhead.library(a, ids);   // build kits ready ahead: a new game's kit comes now, the others on the daily check
+                dev.peanuts.build.KitsAhead.library(a, ids, packs);   // build kits ready ahead: a new game's kit comes now, the others on the daily check; fixes
+                kitFixes.clear(); kitFixes.putAll(fixes);
                 dev.peanuts.ctl.Ctl.libraryChanged();
                 if (current != this) return;
                 titles = t; gen++; scanning = false; companions.clear();
@@ -1518,6 +1525,9 @@ public final class Library {
         UpdateFound.Found found = !building && st == READY ? found(r) : null;
         boolean askFound = found != null && !found.key().equals(PeanutsPrefs.foundSeen(a, r.id()));
         if (found != null) state = PUi.joined(state, UpdateFound.what(found, updateName(r, found)));
+        // a newer build kit changed what this game's build reads (a fix, dev.peanuts.build.Kits): the cover says so, and a tap asks (Play now asks again the next day)
+        boolean kitFix = !building && st == READY && kitFixes.containsKey(r.id()) && PeanutsPrefs.kitFixSeen(a, r.id()) != today();
+        if (kitFix) state = PUi.joined(state, "A fix is ready");
 
         LinearLayout cell = new LinearLayout(a);
         cell.setOrientation(LinearLayout.VERTICAL);
@@ -1601,7 +1611,7 @@ public final class Library {
         Runnable manageOrSheet = r.game != null ? () -> manage.accept(r.game) : () -> sheet(r.title);
         boolean plays = !building && st == READY && r.game != null;
         if (building) { tap = () -> { filter = BUILDING; focusGrid = true; animateNext = true; render(); }; hold = manageOrSheet; }   // a queued game's sheet says its place and has Remove from queue
-        else if (st == READY) { tap = askFound ? () -> askFound(r, found) : plays ? () -> play(r) : () -> sheet(r.title); hold = manageOrSheet; }
+        else if (st == READY) { tap = askFound ? () -> askFound(r, found) : kitFix ? () -> askKitFix(r) : plays ? () -> play(r) : () -> sheet(r.title); hold = manageOrSheet; }
         else if (st == BUILD) { tap = () -> sheet(r.title); hold = tap; }
         else { tap = manageOrSheet; hold = manageOrSheet; }   // listed: Banana's Manage (the sentence, Remove from list); scanned: the sheet (Profile.missing's sentence)
         // a tap or A: Play is the weighty word, at the press, whatever dialog may come first; the tile dips while the launch or the sheet goes on
@@ -1647,6 +1657,18 @@ public final class Library {
     }
 
     /** Ask, then build: Build takes the finds in (Import again, whose build keeps what did not change), Play plays as it is, Not now asks no more for these */
+    /** The cover's question about a newer build kit (Kits.fix): rebuild now (the build keeps what did not change), or play the game as it is built */
+    private void askKitFix(Row r) {
+        AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle("A fix for " + r.name() + " is ready")
+                .setMessage("Build kit " + dev.peanuts.build.Kits.rev(a, r.id()) + " changes how " + r.name() + " is built. Rebuild now keeps what did not change. "
+                        + "Your game files and saves stay as they are.")
+                .setPositiveButton("Rebuild now", (x, w) -> resumeBuild(r.title))
+                .setNegativeButton("Play now", (x, w) -> { PeanutsPrefs.kitFixSeen(a, r.id(), today()); if (r.game != null) play(r); else render(); });
+        d.show();
+    }
+
+    private static long today() { return System.currentTimeMillis() / 86_400_000L; }
+
     private void askFound(Row r, UpdateFound.Found f) {
         AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle(UpdateFound.what(f, updateName(r, f))).setMessage(UpdateFound.ask(f, r.name()))
                 .setPositiveButton("Build", (x, w) -> GameSheet.importAgain(a, this, r.title, CompanionPort.forTitle(catalog, r.id()), null, f))

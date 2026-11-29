@@ -301,6 +301,9 @@ public final class PeanutsPrefs {
      *  "build" downloads a game's kit only when it is built */
     public static String kitsAhead(Context c) { String m = of(c).getString("kits_ahead", "mine"); return m.equals("all") || m.equals("build") ? m : "mine"; }
     public static void kitsAhead(Context c, String mode) { of(c).edit().putString("kits_ahead", mode).apply(); }
+    /** The day (days since 1970) the player last tapped Play now on a game's cover question about a newer build kit: it asks again the next day */
+    public static long kitFixSeen(Context c, String titleId) { return of(c).getLong(key(titleId, "kit_fix_seen"), -1); }
+    public static void kitFixSeen(Context c, String titleId, long day) { of(c).edit().putLong(key(titleId, "kit_fix_seen"), day).apply(); }
     /** Settings › App › Build kits › Use mobile data: ready ahead also without Wi-Fi; off by default */
     public static boolean kitsMobile(Context c) { return of(c).getBoolean("kits_mobile", false); }
     public static void kitsMobile(Context c, boolean on) { of(c).edit().putBoolean("kits_mobile", on).apply(); }

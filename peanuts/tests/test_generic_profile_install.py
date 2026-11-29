@@ -114,6 +114,14 @@ public class Check {
         Files.write(override, new byte[]{5});
         GenericProfile.envLines(c, "title", pack.toFile());
         assert Files.readAllBytes(mod)[0] == 5;
+        // a pack a remote APK built keeps its build kit's play files (<pack>/kit/): those, not the APK's; a mod's own profile.bin still comes first
+        Path built = Files.createDirectories(Path.of("built/kit"));
+        Files.write(built.resolve("profile.bin"), new byte[]{8});
+        Files.write(built.resolve("pairs.bin"), new byte[16]);
+        List<String> kit = GenericProfile.envLines(c, "title", built.getParent().toFile());
+        assert file(kit.get(0)).equals(built.resolve("profile.bin")) && kit.get(1).equals("DM_PROFILE_SEED=") && kit.get(3).equals("DM_PROFILE_PROGRAMS=") : kit;
+        Files.write(built.getParent().resolve("profile.bin"), new byte[]{9});
+        assert Files.readAllBytes(file(GenericProfile.envLines(c, "title", built.getParent().toFile()).get(0)))[0] == 9;
         BuildConfig.NX_GENERIC_HOST = false;
         assert GenericProfile.envLines(c, "title", pack.toFile()).isEmpty();
     }

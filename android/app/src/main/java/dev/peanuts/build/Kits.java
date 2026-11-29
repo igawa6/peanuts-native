@@ -54,10 +54,12 @@ public final class Kits {
 
     /** A manifest row */
     static final class Kit {
-        final String titleId, file, sha256;
+        final String titleId, file, sha256, build, play;   // build, play: digests of what a build reads and of what play reads ("" when the manifest has none)
         final int rev;
         final long size;
-        Kit(String titleId, int rev, String file, long size, String sha256) { this.titleId = titleId; this.rev = rev; this.file = file; this.size = size; this.sha256 = sha256; }
+        Kit(String titleId, int rev, String file, long size, String sha256, String build, String play) {
+            this.titleId = titleId; this.rev = rev; this.file = file; this.size = size; this.sha256 = sha256; this.build = build; this.play = play;
+        }
     }
 
     /** Progress of a download: bytes so far of total */
@@ -68,7 +70,8 @@ public final class Kits {
 
     /**
      * A manifest's kits by title ID, or null when text is not a format 1 manifest of app (the first line: "# build kits", "format 1", "app &lt;version&gt;"; then one
-     * row a kit: title ID, rev, file, size, SHA-256). A row that is not well formed makes the whole manifest null: a damaged file is never half used.
+     * row a kit: title ID, rev, file, size, SHA-256, and the digests of its build files and of its play files). A row that is not well formed makes the whole
+     * manifest null: a damaged file is never half used.
      */
     static Map<String, Kit> parse(String text, String app) {
         if (text == null) return null;
@@ -81,7 +84,9 @@ public final class Kits {
             String[] c = l.split("\t");
             if (c.length < 5 || !c[0].matches("[0-9A-F]{16}") || !c[1].matches("[1-9][0-9]{0,5}") || !c[2].matches("kit-[0-9A-F]{16}-[0-9a-f]{12}\\.zip")
                     || !c[3].matches("[1-9][0-9]{0,9}") || !c[4].matches("[0-9a-f]{64}")) return null;
-            out.put(c[0], new Kit(c[0], Integer.parseInt(c[1]), c[2], Long.parseLong(c[3]), c[4]));
+            String build = c.length > 6 ? c[5] : "", play = c.length > 6 ? c[6] : "";
+            if (c.length > 6 && !(build.matches("[0-9a-f]{64}") && play.matches("[0-9a-f]{64}"))) return null;
+            out.put(c[0], new Kit(c[0], Integer.parseInt(c[1]), c[2], Long.parseLong(c[3]), c[4], build, play));
         }
         return out;
     }
@@ -154,6 +159,14 @@ public final class Kits {
         }
         log.line("build kit: " + k.file + " checked (SHA-256 " + k.sha256 + ")");
         return f;
+    }
+
+    /** The game's kit in the cache, downloaded when it is not (no build words: KitsAhead's fixes); false when the manifest has none for it */
+    static boolean ensure(Context c, String titleId, Log log) throws IOException {
+        Kit k = manifest(c).get(titleId);
+        if (k == null) return false;
+        if (!cached(c, k).isFile()) { download(c, k, null); log.line("build kits: " + k.file + " downloaded"); }
+        return true;
     }
 
     /** Kits ready ahead (KitsAhead): this version's newest manifest, then each listed game's kit the cache lacks; one that fails waits for the next check */
@@ -314,19 +327,82 @@ public final class Kits {
         if (!tmp.renameTo(dest)) throw new IOException("cannot rename " + tmp + " to " + dest);
     }
 
-    /** The pairs a remote build keeps in its pack (GenericProfile plays with them), so play needs no kit and no network */
-    public static final String PACK_PAIRS = "pairs.bin";
+    /**
+     * What a remote build keeps in its pack, &lt;pack&gt;/kit/ (GenericProfile plays with it, so play needs no kit and no network): the game's pairs
+     * (ProfilePairs), its profile.bin, seed and programs as the kit has them, and kit.tsv, which kit it was (title ID, rev, SHA-256, the build and play digests)
+     */
+    public static final String PACK_KIT = "kit";
+    public static final String PAIRS = "pairs.bin", PROFILE = "profile.bin", SEED = "seed.bin", PROGRAMS = "programs.bin", RECORD = "kit.tsv";
 
-    /** After a build: the game's pairs (ProfilePairs) from its kit into the pack */
-    public static void keepPairs(Context c, String titleId, File pack) throws IOException {
+    /** After a build, and after a fix of the play files: the game's kit's play files into the pack */
+    public static void keep(Context c, String titleId, File pack) throws IOException {
         if (!remote() || pack == null) return;
-        File kit = kit(c, titleId);
-        if (kit == null) return;
-        byte[] bytes;
-        try (FileInputStream in = new FileInputStream(kit)) { bytes = ProfilePairs.fromZip(in.getChannel(), 0, kit.length(), titleId); }
-        File f = new File(pack, PACK_PAIRS), part = new File(pack, PACK_PAIRS + ".part");
-        Files.write(part.toPath(), bytes);
+        Kit k = manifest(c).get(titleId);
+        File kit = k == null ? null : cached(c, k);
+        if (kit == null || !kit.isFile()) return;
+        File d = new File(pack, PACK_KIT);
+        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
+        try (FileInputStream in = new FileInputStream(kit)) { write(new File(d, PAIRS), ProfilePairs.fromZip(in.getChannel(), 0, kit.length(), titleId)); }
+        String[][] play = {{"profiles/" + titleId + ".profile.bin", PROFILE}, {"profiles/" + titleId + ".seed", SEED}, {"profiles/" + titleId + ".programs", PROGRAMS}};
+        Map<String, byte[]> got = new HashMap<>();
+        try (ZipInputStream z = new ZipInputStream(new FileInputStream(kit))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; )
+                for (String[] p : play) if (e.getName().equals(p[0])) got.put(p[1], readAll(z));
+        }
+        for (String[] p : play) {
+            File f = new File(d, p[1]);
+            if (got.containsKey(p[1])) write(f, got.get(p[1])); else f.delete();
+        }
+        write(new File(d, RECORD), ("title_id\t" + titleId + "\nrev\t" + k.rev + "\nsha256\t" + k.sha256 + "\nbuild\t" + k.build + "\nplay\t" + k.play + "\n")
+                .getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A file the pack keeps, or null: the kit's own when this build kept it */
+    public static File kept(File pack, String name) {
+        File f = pack == null ? null : new File(new File(pack, PACK_KIT), name);
+        return f != null && f.isFile() ? f : null;
+    }
+
+    public static final String FIX_PLAY = "play", FIX_BUILD = "build";
+
+    /**
+     * Whether the manifest in hand has a newer kit for the game than the one its pack was built with: {@link #FIX_BUILD} when what a build reads changed (the
+     * cover asks to rebuild), {@link #FIX_PLAY} when only the play files did (applied without a rebuild), null when none or the pack keeps no record
+     */
+    public static String fix(Context c, String titleId, File pack) {
+        if (!remote()) return null;
+        File f = kept(pack, RECORD);
+        Kit k = f == null ? null : manifest(c).get(titleId);
+        if (k == null) return null;
+        Map<String, String> was = new HashMap<>();
+        try {
+            for (String l : new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")) {
+                int t = l.indexOf('\t');
+                if (t > 0) was.put(l.substring(0, t), l.substring(t + 1));
+            }
+        } catch (IOException e) { return null; }
+        if (k.sha256.equals(was.get("sha256")) || k.rev <= parseInt(was.get("rev"))) return null;
+        return !k.build.isEmpty() && k.build.equals(was.get("build")) ? FIX_PLAY : FIX_BUILD;
+    }
+
+    /** The newer kit's rev and note line for the cover's question: "Build kit 4" */
+    public static int rev(Context c, String titleId) { Kit k = manifest(c).get(titleId); return k == null ? 0 : k.rev; }
+
+    private static int parseInt(String s) {
+        try { return s == null ? 0 : Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private static void write(File f, byte[] b) throws IOException {
+        File part = new File(f.getPath() + ".part");
+        Files.write(part.toPath(), b);
         Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] b = new byte[1 << 16];
+        for (int k; (k = in.read(b)) > 0; ) out.write(b, 0, k);
+        return out.toByteArray();
     }
 
     private static void deleteTree(File f) {

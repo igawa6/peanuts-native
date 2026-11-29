@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import dev.peanuts.PeanutsPrefs;
@@ -55,8 +56,39 @@ public final class KitsAhead extends JobService {
         return new JobInfo.Builder(id, new ComponentName(c, KitsAhead.class)).setRequiredNetworkType(network(c));
     }
 
-    /** The newest scan's games (Library): kept for the check, and a game not seen before asks for a check now */
-    public static void library(Context c, List<String> titleIds) {
+    private static boolean fixesChecked;   // once per process: the manifest at the app's start
+
+    /**
+     * The newest scan's games (Library): kept for the check, and a game not seen before asks for a check now. packs: the built games' pack folders. Once
+     * per process, when a game is built, this version's newest manifest is fetched (one small file): a fix of only the play files is applied at once (its
+     * kit downloaded when the network may be used, &lt;pack&gt;/kit/ replaced); a fix of what a build reads shows on the cover at the next scan (Library).
+     */
+    public static void library(Context c, List<String> titleIds, Map<String, File> packs) {
+        if (Kits.remote() && !fixesChecked && !packs.isEmpty()) {
+            fixesChecked = true;
+            Context app = c.getApplicationContext();
+            new Thread(() -> fixes(app, packs), "kits-fixes").start();
+        }
+        library(c, titleIds);
+    }
+
+    static void fixes(Context c, Map<String, File> packs) {
+        Kits.Log log = s -> Log.i(TAG, s);
+        Kits.refresh(c, log);
+        android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
+        boolean mayDownload = PeanutsPrefs.kitsMobile(c) || cm == null || !cm.isActiveNetworkMetered();
+        for (Map.Entry<String, File> e : packs.entrySet()) {
+            String fix = Kits.fix(c, e.getKey(), e.getValue());
+            if (fix == null) continue;
+            log.line("build kits: a fix for " + e.getKey() + " (" + fix + ")");
+            if (!Kits.FIX_PLAY.equals(fix) || !mayDownload) continue;
+            try {
+                if (Kits.ensure(c, e.getKey(), log)) Kits.keep(c, e.getKey(), e.getValue());
+            } catch (IOException x) { log.line("build kits: the fix for " + e.getKey() + " waits: " + x.getMessage()); }
+        }
+    }
+
+    static void library(Context c, List<String> titleIds) {
         if (!Kits.remote()) return;
         File f = new File(Kits.dir(c), "library.txt");
         Set<String> before = new LinkedHashSet<>(read(f));

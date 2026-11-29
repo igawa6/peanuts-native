@@ -750,7 +750,11 @@ if (nxGenericHost) {
                 }
                 ['profile.bin', 'seed', 'programs'].each { x -> def f = new File(genDir.get().asFile, "${g}.$x"); if (f.isFile()) files["profiles/${g}.$x".toString()] = f.bytes }
                 def profile = files["profiles/${g}.profile.bin".toString()]
-                def head = ['format\t1', "title_id\t$g", "app\t$nxVersion", "commit\t${commit ?: 'unknown'}", "profile_schema\t${profile ? Arrays.copyOf(profile, 8).encodeHex() : ''}"]
+                // two digests over the files' SHA-256: what a build reads (dm/games/) and what play reads (profiles/). A fix that changes only the second needs no rebuild
+                def digest = { String part -> sha(files.findAll { k, v -> k.startsWith(part) }.collect { k, v -> "$k\t${sha(v)}\n" }.join('').getBytes('UTF-8')) }
+                def build = digest('dm/games/'), play = digest('profiles/')
+                def head = ['format\t1', "title_id\t$g", "app\t$nxVersion", "commit\t${commit ?: 'unknown'}", "profile_schema\t${profile ? Arrays.copyOf(profile, 8).encodeHex() : ''}",
+                        "build\t$build", "play\t$play"]
                 def kitTsv = (head + files.collect { k, v -> "file\t$k\t${sha(v)}" }).join('\n') + '\n'
                 def bytes = new ByteArrayOutputStream()
                 new java.util.zip.ZipOutputStream(bytes).withCloseable { z ->
@@ -761,9 +765,9 @@ if (nxGenericHost) {
                 }
                 def zip = bytes.toByteArray(), h = sha(zip), name = "kit-$g-${h.take(12)}.zip"
                 new File(out, name).bytes = zip
-                rows << [g, '1', name, zip.length, h].join('\t')
+                rows << [g, '1', name, zip.length, h, build, play].join('\t')
             }
-            def manifest = (["# build kits\tformat 1\tapp $nxVersion\tcommit ${commit ?: 'unknown'}", '# title ID\trev\tfile\tsize\tsha256'] + rows).join('\n') + '\n'
+            def manifest = (["# build kits\tformat 1\tapp $nxVersion\tcommit ${commit ?: 'unknown'}", '# title ID\trev\tfile\tsize\tsha256\tbuild\tplay'] + rows).join('\n') + '\n'
             new File(out, "kits-${nxVersion}.tsv").text = manifest
             def baked = new File(kitsAssets.get().asFile, 'kits')
             project.delete(baked); baked.mkdirs()

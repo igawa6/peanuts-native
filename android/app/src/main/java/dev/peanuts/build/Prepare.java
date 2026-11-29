@@ -221,7 +221,10 @@ final class Prepare {
                 // ...and the shaders are made again when the game file was imported again since the pack was made (PackNote: the old job's pack, or this one),
                 // though the library in the pack is this APK's: it was made from the shaders the old file had
                 boolean stale = reimported || PackNote.stale(packDir);
-                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)), sh = shaders != null || stale || needsShaderRepair(packDir, id);
+                // ...and both when a newer build kit changed what a build reads (a fix of the game's tables or patches, Kits.fix): the job places the new kit,
+                // and the rewrite and the shaders keep what did not change (rewrite_reuse, shader_reuse)
+                boolean kitFix = Kits.FIX_BUILD.equals(Kits.fix(c, id, packDir));
+                boolean code = kitFix || blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)), sh = kitFix || shaders != null || stale || needsShaderRepair(packDir, id);
                 job = Upstream.jobAdopt(r, packDir, code, sh);
                 Upstream.jobSave(job);
                 Upstream.jobRemember(c, Upstream.jobFile(job));
@@ -231,7 +234,7 @@ final class Prepare {
                     return packDir;
                 }
                 log("prepare: redoing " + (code ? "code " : "") + (sh ? "shaders " : "") + "of " + packDir + (blocking != null ? " (" + blocking + ")" : "") + (shaders != null ? " (" + shaders + ")" : "")
-                        + (stale ? " (the game file was imported again)" : ""));
+                        + (stale ? " (the game file was imported again)" : "") + (kitFix ? " (a newer build kit)" : ""));
             }
         }
         if (job == null) {
@@ -422,7 +425,8 @@ final class Prepare {
     private boolean current(File packDir, File dump, String id) throws IOException {
         try {
             Object pack = Upstream.packRead(packDir);
-            return pack != null && Upstream.packBlocking(c, pack, dump) == null && !Boolean.FALSE.equals(Upstream.packCode(c, pack, dump)) && Upstream.packShaders(packDir, id) == null && !needsShaderRepair(packDir, id);
+            return pack != null && Upstream.packBlocking(c, pack, dump) == null && !Boolean.FALSE.equals(Upstream.packCode(c, pack, dump)) && Upstream.packShaders(packDir, id) == null && !needsShaderRepair(packDir, id)
+                    && !Kits.FIX_BUILD.equals(Kits.fix(c, id, packDir));   // a newer build kit for what a build reads: not current
         } catch (ReflectiveOperationException | RuntimeException e) { return true; }   // cannot judge: as before
     }
 
