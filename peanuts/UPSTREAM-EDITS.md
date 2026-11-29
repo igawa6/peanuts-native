@@ -4254,6 +4254,18 @@ Build all's kits in one go, the kit's play files kept in the pack), `Prepare` an
 `peanuts/tests/test_kits.py`, `KitsJvmTest.java` (new). Upstream candidate: no (it depends on Peanuts' releases).
 
 
+## CTGP Deluxe as a mod port, and mods for a 32-bit version (2026-11-29, #1135, davdxpx)
+
+A mod whose code is made for a 32-bit version of a game installed as a code mod and then failed at the build with mods. The importer now refuses it with that reason, unless the game's profile has a port for it (`dm/games/<title ID>/mod_ports/*.tsv`, `dev.peanuts.mods.ModPort`): rows that move, leave out and take the game's own files, and change texts and pictures in the game's own archives. Mario Kart 8 Deluxe's port installs CTGP Deluxe 1.1.1 (made for 3.0.3) on 4.0.1.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/GameFilesBridge.java` (new) | whole file | a file of the game's own RomFS (dump folder or .nup) for dev.peanuts.mods, as CheatsBridge | `PEANUTS:` in its class comment |
+| `dm/games/0100152000022000/mod_ports/ctgpdx.tsv` (new) | whole file | the CTGP Deluxe port: paths and text labels only | `# PEANUTS:` header |
+| `dm/games/0100152000022000/README.md` | 1 | the CTGP Deluxe section | `<!-- PEANUTS begin`/`end -->` |
+
+Peanuts-owned, no marker needed: `dev.peanuts.mods.ModPort`, `Sarc`, `Msbt`, `Bntx`, `ModImporter`, `ModImportUi`, `dev.peanuts.settings.ModsSection`, `peanuts/tests/test_mod_importer.py`, `test_mod_hardening.py`, `peanuts/docs/FAQ.md`.
+
 ## Mods for a game's add-on content (2026-11-28, #633)
 
 A mod made for an add-on (its files in a folder named after the add-on's title ID, as Fire Emblem: Three Houses' outfit mods for `010055D009F79002`) was installed as files of the game itself and laid over the game's RomFS, and the game crashed at its start. The importer now takes such a folder (the "load" layout's wrapper or `atmosphere/contents/<add-on ID>/`) as files for that add-on (`<mod>/aoc/<index>/romfs`), the launcher passes them as `DM_AOC_OVERLAY_<index>`, and the add-on's mount reads them first, as the game's `rom` reads `DM_ROMFS_OVERLAY`.

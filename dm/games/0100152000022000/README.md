@@ -64,6 +64,18 @@ The game builds Mii heads from the console's MiiModel system data, starting at b
 
 <!-- PEANUTS end -->
 
+<!-- PEANUTS begin: CTGP Deluxe -->
+## CTGP Deluxe (Android)
+
+CTGP Deluxe support in Peanuts Native: davdxpx.
+
+CTGP Deluxe 1.1.1 is made for 3.0.3, a 32-bit build, and its own code (a Skyline module and its plugin) is 32-bit too, so neither runs here. Its tracks do: the track files of 3.0.3 have 4.0.1's format, and a track races in another track's place without code. The player adds the download as it comes from ctgpdx.com in Mods & Cheats, and the mod port [`mod_ports/ctgpdx.tsv`](mod_ports/ctgpdx.tsv) (`dev.peanuts.mods.ModPort`) installs it as a files mod: CTGP's cups 1 to 12 in the 12 base cups, its cups 13 to 16 in the Booster Course Pass's first four cups, each track with its music, picture, minimap, names in the game's 15 languages and its cup's pictures. CTGP's menus and race layouts are 3.0.3's and stay out; the names and pictures go into the game's own `message.sarc` and `menu.sarc`. The dual-screen companion shows the tracks too: it reads the same files through the mods' overlay.
+
+- Checked on an AYN Thor (Turnip T30, 4.0.1 with the Booster Course Pass, 2026-11-29): the cup select screen with CTGP's 16 cups, GPDX Omatsuri Circuit for three laps at 60 fps, then SNES Vanilla Lake 1; the companion's loading card and map.
+- Open: Waluigi Pinball (`Cnsw_24`) has no music stream of its own; the game plays DS Wario Stadium's there, so CTGP's track in that place plays the music of the CTGP track in Wario Stadium's place. More cups than the game has, CTGP's race layouts (speedometer, music player) and its second music tracks need code in the game.
+
+<!-- PEANUTS end -->
+
 ## Mac routes
 
 - The work folder's `run/ctl.sh` drives a run started with `DM_CTL`.
