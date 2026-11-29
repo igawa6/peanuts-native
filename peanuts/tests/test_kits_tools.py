@@ -141,6 +141,13 @@ class Verify(unittest.TestCase):
         self.t.manifest({**self.t.rows, A: {**r, 'file': wrong}})
         self.assertProblem('is not named')
 
+    def test_larger_than_the_app_takes(self):
+        old, kits.MAX_KIT = kits.MAX_KIT, 16
+        try:
+            self.assertProblem('more than the app takes')
+        finally:
+            kits.MAX_KIT = old
+
     def test_kit_without_row_and_row_without_kit(self):
         self.t.manifest({B: self.t.rows[B]})
         self.assertProblem('a kit no manifest row names')

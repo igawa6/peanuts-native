@@ -4244,7 +4244,7 @@ releases when the game is built, checked by SHA-256 (`peanuts/docs/BUILD-KITS.md
 | `android/app/build.gradle` | 4 | `nxKits` and its checks; `NX_KITS`; a remote `tools.zip` takes each game's `game.tsv` only; the `nxKits` task and the manifest a remote APK carries | `// PEANUTS:`, `// PEANUTS begin`/`end` |
 | `android/app/src/ondevice/java/dev/nxnative/android/PackService.java` | 1 | before the job's steps: `Kits.place` (remote only) | `// PEANUTS:` |
 | `android/app/src/main/AndroidManifest.xml` | 2 | the `KitsAhead` job service; `ACCESS_NETWORK_STATE` (the job waits for Wi-Fi, a metered network asks first) | `<!-- PEANUTS -->` |
-| `android/app/src/main/java/dev/nxnative/android/Profile.java` | 2 | `all()` parses `kitIndex(...)`: a fix release's game index rows of the APK's games (`Kits.index`, by name) | `// PEANUTS:`, `// PEANUTS begin`/`end` |
+| `android/app/src/main/java/dev/nxnative/android/Profile.java` | 2 | `all()` parses `kitIndex(...)`: a fix release's game index rows of the APK's games (`Kits.index`, by name); a result `parse` cannot take falls back to the APK's table | `// PEANUTS:`, `// PEANUTS begin`/`end` |
 | `android/app/src/main/java/dev/nxnative/android/NxApp.java` | 1 | `Kits.attach(this)` in every process | `// PEANUTS:` |
 
 Peanuts' own: `dev/peanuts/build/Kits.java`, `KitsAhead.java`, `dev/peanuts/ui/KitsUi.java`, `KitImportUi.java` (new); `BuildService` (the kit first,

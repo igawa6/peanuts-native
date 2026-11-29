@@ -47,7 +47,8 @@ public final class Kits {
     /** Where a download may come from: github.com redirects release assets to its object storage */
     static final List<String> HOSTS = Arrays.asList("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com");
     static final String BAKED = "kits/manifest.tsv", FETCHED = "manifest.tsv";
-    private static final long MAX_KIT = 64L << 20;
+    // the largest kit is 3 MB and unpacks to 26 MB, its largest play file 0.8 MB (MAX_UNPACKED and MAX_HELD: a kit file no manifest names, uncheckedProblem)
+    static final long MAX_KIT = 64L << 20, MAX_UNPACKED = 256L << 20, MAX_HELD = 16L << 20;
     private static final int CONNECT_MS = 8000, READ_MS = 20000, MANIFEST_MS = 4000;
 
     public static boolean remote() { return "remote".equals(BuildConfig.NX_KITS); }
@@ -86,6 +87,7 @@ public final class Kits {
                     || !c[3].matches("[1-9][0-9]{0,9}") || !c[4].matches("[0-9a-f]{64}")) return null;
             String build = c.length > 6 ? c[5] : "", play = c.length > 6 ? c[6] : "";
             if (c.length > 6 && !(build.matches("[0-9a-f]{64}") && play.matches("[0-9a-f]{64}"))) return null;
+            if (!c[2].equals("kit-" + c[0] + "-" + c[4].substring(0, 12) + ".zip") || Long.parseLong(c[3]) > MAX_KIT) return null;   // another game's kit, or a download without end
             out.put(c[0], new Kit(c[0], Integer.parseInt(c[1]), c[2], Long.parseLong(c[3]), c[4], build, play));
         }
         return out;
@@ -133,7 +135,9 @@ public final class Kits {
         for (String l : apkTable.split("\n")) {
             int t = l.indexOf('\t');
             String id = t > 0 ? l.substring(0, t) : "";
-            out.append(out.length() > 0 ? "\n" : "").append(rows.getOrDefault(id, l));
+            String r = rows.get(id);
+            boolean same = r != null && r.split("\t", -1).length == l.split("\t", -1).length;
+            out.append(out.length() > 0 ? "\n" : "").append(same ? r : l);
         }
         return out.toString();
     }
@@ -540,7 +544,22 @@ public final class Kits {
     static String uncheckedProblem(Context c, File f, String[] titleId, java.util.function.Function<String, Map<String, byte[]>> apkFiles) throws IOException {
         Map<String, byte[]> files = new HashMap<>();
         try (ZipInputStream z = new ZipInputStream(new FileInputStream(f))) {
-            for (ZipEntry e; (e = z.getNextEntry()) != null; ) if (!e.isDirectory()) files.put(e.getName(), readAll(z));
+            // a kit file no manifest names may be a zip bomb: its unpacked bytes are counted, not trusted, and only the files compared below are held
+            long left = MAX_UNPACKED;
+            byte[] b = new byte[1 << 16];
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (e.isDirectory()) continue;
+                String n = e.getName();
+                if (n.equals("kit.tsv") || n.endsWith("/game.tsv") || n.startsWith("profiles/")) {
+                    byte[] data = readAll(z, Math.min(left, MAX_HELD));
+                    if (data == null) return "its " + n.substring(n.lastIndexOf('/') + 1) + " is too large";
+                    left -= data.length;
+                    files.put(n, data);
+                } else {   // a table: only its name counts here
+                    for (int k; (k = z.read(b)) > 0; ) if ((left -= k) < 0) return "it unpacks to more than " + (MAX_UNPACKED >> 20) + " MB";
+                    files.put(n, new byte[0]);
+                }
+            }
         }
         byte[] tsv = files.get("kit.tsv");
         if (tsv == null) return "it is not a build kit";
@@ -603,6 +622,7 @@ public final class Kits {
                 try (OutputStream out = new FileOutputStream(f)) { for (int k; (k = z.read(b)) > 0; ) out.write(b, 0, k); }
             }
         }
+        if (!new File(tmp, "game.tsv").isFile()) { deleteTree(tmp); throw new IOException("build kit: " + kit.getName() + " holds no game.tsv of " + titleId); }
         deleteTree(dest);
         if (!tmp.renameTo(dest)) throw new IOException("cannot rename " + tmp + " to " + dest);
     }
@@ -617,7 +637,7 @@ public final class Kits {
     /** After a build, and after a fix of the play files: the game's kit's play files into the pack */
     public static void keep(Context c, String titleId, File pack) throws IOException {
         if (!remote() || pack == null) return;
-        Kit k = pinned(c, titleId) != null ? pinned(c, titleId) : manifest(c).get(titleId);   // the kit the build took, not a newer one a check brought
+        Kit pin = pinned(c, titleId), k = pin != null && cached(c, pin).isFile() ? pin : manifest(c).get(titleId);   // the kit the build took (kit()), not a newer one a check brought
         File kit = kit(c, titleId);
         if (k == null || kit == null) return;
         boolean own = isUnchecked(c, titleId);
@@ -698,10 +718,16 @@ public final class Kits {
         catch (IOException e) { return false; }
     }
 
-    private static byte[] readAll(InputStream in) throws IOException {
+    private static byte[] readAll(InputStream in) throws IOException { return readAll(in, Long.MAX_VALUE); }
+
+    /** The stream's bytes, or null when there are more than max */
+    private static byte[] readAll(InputStream in, long max) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] b = new byte[1 << 16];
-        for (int k; (k = in.read(b)) > 0; ) out.write(b, 0, k);
+        for (int k; (k = in.read(b)) > 0; ) {
+            if (out.size() + (long) k > max) return null;
+            out.write(b, 0, k);
+        }
         return out.toByteArray();
     }
 

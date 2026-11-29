@@ -40,6 +40,7 @@ HISTORY = 'peanuts/kits/history.tsv'
 NOTES = 'peanuts/kits/notes'
 HISTORY_HEAD = '# build kit history\tformat 1'
 MANIFEST_COLUMNS = '# title ID\trev\tfile\tsize\tsha256\tbuild\tplay'
+MAX_KIT = 64 << 20   # Kits.MAX_KIT: the app takes no manifest with a larger kit, so one would stop every game's kits
 TEST_APP = 'dev.nxnative.android.test.peanuts'   # never the Peanuts Native release (dev.nxnative.android.peanuts): players' data
 KIT_TIME = (1980, 2, 1, 0, 0, 0)   # nxKits' fixed entry time, new GregorianCalendar(1980, 1, 1) (months count from 0)
 PLAY = ('profile.bin', 'seed', 'programs')
@@ -244,6 +245,8 @@ def check_kit(repo, d, row, r, seeds, generated, allow_dev_seeds):
         out.append(f'{g}: {p.name} has {len(data)} bytes, the manifest says {row["size"]}')
     if h != row['sha256']:
         out.append(f'{g}: {p.name} has SHA-256 {h}, the manifest says {row["sha256"]}')
+    if len(data) > MAX_KIT:
+        out.append(f'{g}: {p.name} has {len(data)} bytes, more than the app takes ({MAX_KIT >> 20} MB)')
     if p.name != f'kit-{g}-{h[:12]}.zip':
         out.append(f'{g}: {p.name} is not named kit-{g}-<first 12 of its SHA-256>.zip (kit-{g}-{h[:12]}.zip)')
     try:

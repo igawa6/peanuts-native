@@ -695,8 +695,11 @@ final class Profile {
 
     // PEANUTS begin: the build kit index (dev.peanuts.build.Kits.index), called by name so Profile compiles without Peanuts' classes (its JVM tests)
     private static String kitIndex(String table) {
-        try { return (String) Class.forName("dev.peanuts.build.Kits").getMethod("index", String.class).invoke(null, table); }
-        catch (ReflectiveOperationException | RuntimeException | LinkageError e) { return table; }
+        try {
+            String t = (String) Class.forName("dev.peanuts.build.Kits").getMethod("index", String.class).invoke(null, table);
+            parse(t);   // a fetched row this parser cannot take: the APK's own table, so a damaged index never stops the app's start
+            return t;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) { return table; }
     }
     // PEANUTS end
 

@@ -28,7 +28,11 @@ A remote APK is about 59 MB smaller for 95 games, and a game added later costs a
   one published agree.
 - `kits-index-<version>.tsv`, the game index: a first line `# build kit index`, `format 1`, `app <version>`, then each game's `NX_PROFILES`
   row as `Profile.parse` reads it, made from the same rows. A fix on the `kits` release can so change what the app knows of a game, a new
-  build row for one, without an app update. A fetched index replaces the rows of games the APK has and adds none.
+  build row for one, without an app update. A fetched index replaces the rows of games the APK has and adds none, and only a row with as
+  many columns as the APK's row of the game: a cut row never loses a game's keys. When `Profile.parse` cannot take the result, the app
+  starts with the APK's own rows.
+- The app uses a manifest only when every row is well formed: a row's file must be `kit-<its title ID>-<the first 12 of its SHA-256>.zip`
+  and its size at most 64 MB, so a row never points at another game's kit or a download without end.
 
 A remote APK carries the manifest, the index and the history as `assets/kits/manifest.tsv`, `index.tsv` and `history.tsv`. The history is
 the one at the APK's build; the rows `release-kits.sh` adds when it publishes come with the fetched `kits-history.tsv`.
@@ -127,6 +131,9 @@ deletes and writes nothing. Commit `peanuts/kits/` after a publish.
   SHA-256. A file no manifest names is taken only when it holds no Python at all and has the app's own `game.tsv` and play files byte for
   byte, so only the tables differ: a kit's `patches.py` runs inside the app, and `game.tsv`'s rows become the game's environment. It is
   "Not checked": builds of the game use it and say so, no fix is asked about meanwhile, and Settings › App › Build kits stops using it.
+  Such a file is read with limits (a zip bomb): at most 256 MB unpacked, and at most 16 MB for each file it compares (`kit.tsv`, `game.tsv`,
+  play files). The largest kit unpacks to 26 MB today.
+- Placing a kit replaces the game's folder of the unpacked tools only when the kit has the game's `game.tsv`.
 - The cache is `files/peanuts/kits/<sha256>.zip`. After an app update, kits no manifest of the new version names are removed.
 - **A pack made on a computer** (`peanuts/scripts/peanuts_build.py`) gets `<pack>/kit/pairs.bin` from the checkout's tables, with the same rule, so
   a remote app plays it with the whole preparing list and no kit.

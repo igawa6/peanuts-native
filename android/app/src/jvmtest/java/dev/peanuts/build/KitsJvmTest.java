@@ -35,6 +35,20 @@ public final class KitsJvmTest {
         return b.toByteArray();
     }
 
+    /** A kit file with one entry of n zero bytes: a few hundred KB packed */
+    static byte[] bomb(String kitTsv, String name, long n) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        try (ZipOutputStream z = new ZipOutputStream(b)) {
+            z.putNextEntry(new ZipEntry("kit.tsv"));
+            z.write(kitTsv.getBytes(StandardCharsets.UTF_8));
+            z.putNextEntry(new ZipEntry(name));
+            byte[] zero = new byte[1 << 20];
+            for (long left = n; left > 0; left -= zero.length) z.write(zero, 0, (int) Math.min(left, zero.length));
+            z.closeEntry();
+        }
+        return b.toByteArray();
+    }
+
     static String sha(byte[] b) throws IOException { return Kits.copy(new ByteArrayInputStream(b), new ByteArrayOutputStream(), b.length, null); }
 
     static String manifest(String app, String... rows) {
@@ -68,6 +82,8 @@ public final class KitsJvmTest {
         check(Kits.parse(good.replace(sha(kit), "nothex"), "0.1.10") == null, "a damaged row makes the whole manifest unused");
         check(Kits.parse(good.replace(".zip", ".exe"), "0.1.10") == null, "a file name that is not a kit's");
         check(Kits.parse("", "0.1.10") == null && Kits.parse(null, "0.1.10") == null, "no manifest");
+        check(Kits.parse(good.replace("kit-" + ID, "kit-" + OTHER), "0.1.10") == null, "a row whose file is another game's kit");
+        check(Kits.parse(good.replace("\t" + kit.length + "\t", "\t" + (Kits.MAX_KIT + 1) + "\t"), "0.1.10") == null, "a kit larger than any kit may be");
 
         Context c = new Context();
         File root = Files.createTempDirectory("kits").toFile();
@@ -115,6 +131,11 @@ public final class KitsJvmTest {
         check(Kits.importFile(c, new ByteArrayInputStream(evil)).titleId.equals(ID), "the evil kit in the cache (as if a manifest named it)");
         check(refused(() -> Kits.place(c, repo, ID), "outside"), "an entry outside its folder");
         check(!new File(root, "escaped.txt").exists() && new File(game, "game.tsv").isFile(), "nothing written outside, the game's folder as it was");
+        byte[] empty = zip("kit.tsv", "format\t1\ntitle_id\t" + ID + "\n", "dm/games/" + ID + "/shader_pairs.tsv", "x\n");
+        Files.write(new File(d, Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 4, empty)).getBytes(StandardCharsets.UTF_8));
+        Kits.importFile(c, new ByteArrayInputStream(empty));
+        check(refused(() -> Kits.place(c, repo, ID), "holds no game.tsv"), "a kit without the game's game.tsv");
+        check(new File(game, "game.tsv").isFile() && !new File(repo, "dm/games/" + ID + ".kit").exists(), "the game's folder as it was, no leftover");
         new File(d, Kits.FETCHED).delete();
 
         // what the build keeps in the pack: the pairs, the kit's play files, and which kit it was
@@ -164,6 +185,10 @@ public final class KitsJvmTest {
         check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(zip("kit.tsv", head, "dm/games/" + ID + "/game.tsv", "name\tThe APK's\n",
                 "profiles/" + ID + ".profile.bin", "PNRP", "dm/games/" + OTHER + "/game.tsv", "x")), apk), "another game"), "a kit file with another game's files");
         check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(zip("kit.tsv", "format\t1\ntitle_id\t0100FFFFFFFFF000\n")), apk), "no game"), "a game this version has not");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(bomb(head, "dm/games/" + ID + "/shader_pairs.tsv", Kits.MAX_UNPACKED + 1)), apk), "unpacks to more than"),
+                "a zip bomb in a table");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(bomb(head, "profiles/" + ID + ".seed", Kits.MAX_HELD + 1)), apk), "seed is too large"),
+                "a zip bomb in a play file");
         Kits.Taken t = Kits.importFile(c, new ByteArrayInputStream(own), apk);
         check(t.titleId.equals(ID) && !t.checked && Kits.isUnchecked(c, ID) && Kits.uncheckedCount(c) == 1, "taken, not checked");
         check(Arrays.equals(Files.readAllBytes(Kits.kit(c, ID).toPath()), own), "builds of the game use it");
@@ -203,6 +228,8 @@ public final class KitsJvmTest {
                 && !merged.contains("0100FFFFFFFFF000"), "the fixed row in place, a broken row and a new game left out: " + merged);
         check(Kits.overlay(apkTable, idx.replace("app 0.1.10", "app 0.1.11"), "0.1.10").equals(apkTable), "another version's index changes nothing");
         check(Kits.overlay(apkTable, "not an index", "0.1.10").equals(apkTable), "not an index");
+        check(Kits.overlay(apkTable, "# build kit index\tformat 1\tapp 0.1.10\n" + ID + "\tSuper Mario Odyssey\t10\tabc\t1.0.0=main:aa\textra", "0.1.10").equals(apkTable),
+                "a row of another shape (a cut or longer row) keeps the APK's");
 
         // two writers of the same file never share a part file, a replace leaves no part behind, and a cut kit in the cache does not pass its check
         File part1 = Kits.partOf(Kits.dir(c), "x"), part2 = Kits.partOf(Kits.dir(c), "x");
