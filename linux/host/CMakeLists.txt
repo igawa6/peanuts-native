@@ -42,7 +42,6 @@ list(REMOVE_ITEM HOST_C ${HOST}/hle_movie_avc.c ${HOST}/main.c)
 # Linux platform, front end, input, and movie stubs (AVC/AAC → black; AV1 goes through dav1d below)
 list(APPEND HOST_C
   ${HOST}/plat/plat_linux.c
-  ${HOST}/plat/front_linux.c
   ${HOST}/android/input_android.c   # nxhost_input_* API; Android sensor/codec sections guarded by PLAT_ANDROID
   ${HOST}/android/input_map.c       # pure-C nxin_pad_* / nxin_touch_* helpers used by input_android.c
   ${CMAKE_CURRENT_SOURCE_DIR}/stubs/movie_avc_stub.c   # Stage 2: replace with movie_avc_linux.c (FFmpeg H.264)
@@ -148,7 +147,7 @@ target_compile_options(selftest_launcher PRIVATE -O1 -g -Wall -Wno-unused-functi
 # dmhost_main.c: SDL2 window + input pump (defines main()).
 # dm/host/main.c: host init / game dispatch, compiled as dm_host_main_impl() so it
 # does not collide with dmhost_main.c's main(). front_linux.c's nxhost_main() calls it.
-add_executable(dmhost-linux dmhost_main.c ${HOST}/main.c)
+add_executable(dmhost-linux dmhost_main.c ${HOST}/plat/front_linux.c ${HOST}/main.c)
 set_source_files_properties(${HOST}/main.c PROPERTIES
   COMPILE_DEFINITIONS "main=dm_host_main_impl")
 target_include_directories(dmhost-linux PRIVATE ${SDL2_INCLUDE_DIRS} ${PROFILE_INC})
