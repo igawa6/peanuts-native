@@ -980,7 +980,7 @@ static void arena_reserve(module_t *mods, int n, const char *dir) {
     size_t total = 0; for (int i = 0; i < n; i++) total += module_span(&mods[i], dir);
     // PEANUTS: 1 MiB more after the last module, for a companion's helper code (dm_module_arena_tail): with the modules back to back and other mappings
     // on both sides of the arena, no other page within a branch's reach of main is free (Pokemon Sword: main first, three modules after it)
-    // A run with a hook module: the arena is a memfd, so code can get a second, writable view (svcMapProcessMemory), and the stand-in rtld comes first
+    // PEANUTS: a run with a hook module: the arena is a memfd, so code can get a second, writable view (svcMapProcessMemory), and the stand-in rtld comes first
     uint8_t *a = g_hook_pack ? plat_mem_reserve_shared(3 * RTLD_PAGE + total + ARENA_TAIL) : NULL;
     if (a) { g_arena_shared = 1; rtld_standin(a); a += 3 * RTLD_PAGE; }
     else a = mmap(NULL, total + ARENA_TAIL, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
