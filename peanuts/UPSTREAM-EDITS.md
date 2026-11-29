@@ -4356,3 +4356,13 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+## PICROSS S5: provisional profile for 1.3.2 (2026-11-28)
+
+Jupiter's PICROSS game on Unity 2019.4 IL2CPP and NVN. The profile was first made with nx2android's experimental port, its shader tables written again by this tree's `shader_split.py`, and the game run on an AYN Thor MAX through its first two puzzles with the `pdm` hook for the play statistics without a user.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/0100AC30133EC000/game.tsv`, `README.md` | new | the profile and its note | `PEANUTS` in the first lines |
+| `dm/games/0100AC30133EC000/shader_map.tsv`, `shader_map.tsv.conflicts.tsv`, `shader_facts.tsv`, `shader_pairs.tsv`, `pso_pairs.tsv`, `pso_manifest.tsv`, `bf_want.tsv`, `shader_files.tsv` | new | the generated tables | allow-listed in `peanuts/upstream-unmarked.txt` |
+| `dm/games/README.md` | 1 | the table row | `<!-- PEANUTS: ... -->` in the row's last cell |
