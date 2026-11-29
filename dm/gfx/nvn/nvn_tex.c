@@ -79,8 +79,9 @@ static int sparse_of(const nvn_texdesc *d) { return (d->flags & 0x20) && !(d->fl
 // tiled levels (level 0 48 GOBs wide instead of 43, level 1 at 0x90000 instead of 0x81000) and the game creates them with flags IMAGE only; read unpadded, every row of
 // GOB blocks after the first was shifted by the padding and level 0 read 2,183 all-zero blocks (block columns 0-19 of rows 64-127, 19-39 of rows 128-170), which the
 // Adreno 740 decodes as NaN (black faces and legs). Every XT1 header in five of its archives (8,123 2D textures) matches: byte 1 set = the tiled size, byte 1 0 = the packed
-// one. Only the levels' layout follows it; the storage alignment and the sparse tile queries stay the SPARSE flag's
-static unsigned pkg_tile_w(const nvn_texdesc *d) { unsigned b = ((unsigned)d->pkg_block_h >> 16) & 0xff; return d->pkg_block_h && b <= 7 && !(d->flags & 0x50) && d->target != 10 ? b : 0; }
+// one. Only the levels' layout follows it; the storage alignment and the sparse tile queries stay the SPARSE flag's. A SPARSE texture keeps its own tile width (128 >> block height
+// and depth, sparse_of), whatever byte 1 says: byte 1 is read only without the flag
+static unsigned pkg_tile_w(const nvn_texdesc *d) { unsigned b = ((unsigned)d->pkg_block_h >> 16) & 0xff; return d->pkg_block_h && b <= 7 && !(d->flags & 0x70) && d->target != 10 ? b : 0; }
 // PEANUTS(upstream-candidate) end
 // A sparse 2D texture without a packaged layout whose level 0 is at least one tile wide and high takes the block height of its 64 KB tile instead of the automatic one: the tile's shape in blocks is the standard one,
 // 256×256 / 256×128 / 128×128 / 128×64 / 64×64 blocks for 1 / 2 / 4 / 8 / 16 bytes per block, so its rows make a block height of 32 / 16 / 16 / 8 / 8 GOBs

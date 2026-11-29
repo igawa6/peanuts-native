@@ -367,6 +367,13 @@ int main(void) {
         }
         d.pkg_block_h = 4; nvn_tex_layout(&d, &L);   // byte 1 0: packed as before
         CHECK(nvn_tex_level_offset(&d, 1) == 0x81000 && nvn_tex_level_gobs(&d, 0) == 43, "P byte 1 0: level 1 %#llx, %u GOBs, expected 0x81000 / 43", (unsigned long long)nvn_tex_level_offset(&d, 1), nvn_tex_level_gobs(&d, 0));
+        // SPARSE with a packaged layout: byte 1 is not read, the tile width stays 128 >> (block height + depth). Byte 1 = 5 (32 GOBs) would put level 1 elsewhere if it were
+        nvn_texdesc sp = {1, 0x7D, 0x20, 0, 1024, 1024, 1, 4, 0, 4 | 5 << 16}, sp0 = sp; sp0.pkg_block_h = 4; nvn_texlayout Ls, Ls0; nvn_tex_layout(&sp, &Ls); nvn_tex_layout(&sp0, &Ls0);
+        for (unsigned l = 0; l <= 4; l++) CHECK(nvn_tex_level_offset(&sp, l) == nvn_tex_level_offset(&sp0, l) && nvn_tex_level_gobs(&sp, l) == nvn_tex_level_gobs(&sp0, l),
+                                               "P SPARSE byte 1 = 5: level %u at %#llx, %u GOBs; byte 1 = 0: %#llx, %u GOBs", l, (unsigned long long)nvn_tex_level_offset(&sp, l),
+                                               nvn_tex_level_gobs(&sp, l), (unsigned long long)nvn_tex_level_offset(&sp0, l), nvn_tex_level_gobs(&sp0, l));
+        CHECK(Ls.size == Ls0.size && Ls.align == Ls0.align && nvn_tex_level_offset(&sp, 1) == 0x90000, "P SPARSE byte 1 = 5: storage %#llx align %#x level 1 %#llx, expected byte 1 = 0's %#llx / %#x / 0x90000",
+              (unsigned long long)Ls.size, Ls.align, (unsigned long long)nvn_tex_level_offset(&sp, 1), (unsigned long long)Ls0.size, Ls0.align);
         printf("  P 1024x1024 ASTC 6x6, bytes 03 04: levels at the file's offsets (0x90000, 0xd0000, 0xdb000), every block read back %s; without byte 1, %d all-zero blocks in level 0\n", whole ? "whole" : "WRONG", zold);
         checks++; if (!whole) fails++;
         free(st); free(lin); free(ref);
