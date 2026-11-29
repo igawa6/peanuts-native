@@ -46,7 +46,7 @@ list(APPEND HOST_C
   ${HOST}/android/input_android.c   # nxhost_input_* API; Android sensor/codec sections guarded by PLAT_ANDROID
   ${HOST}/android/input_map.c       # pure-C nxin_pad_* / nxin_touch_* helpers used by input_android.c
   ${CMAKE_CURRENT_SOURCE_DIR}/movie_avc_linux.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/stubs/movie_aac_stub.c   # Stage 2: replace with an FFmpeg/FAAD AAC decoder
+  ${CMAKE_CURRENT_SOURCE_DIR}/movie_aac_linux.c
   ${ROOT}/dm/peanuts/profile/profile_rt.c
 )
 
@@ -156,6 +156,10 @@ target_link_libraries(dmhost PUBLIC ${WAYLAND_LIBRARIES})
 pkg_check_modules(PIPEWIRE REQUIRED libpipewire-0.3)
 target_include_directories(dmhost PUBLIC ${PIPEWIRE_INCLUDE_DIRS})
 target_link_libraries(dmhost PUBLIC ${PIPEWIRE_LIBRARIES})
+# libavcodec/libavutil for the AAC movie audio decoder (movie_aac_linux.c)
+pkg_check_modules(AVCODEC REQUIRED libavcodec libavutil)
+target_include_directories(dmhost PUBLIC ${AVCODEC_INCLUDE_DIRS})
+target_link_libraries(dmhost PUBLIC ${AVCODEC_LIBRARIES})
 
 # --- Stage 1 selftest launcher ---
 # Opens a Wayland window via SDL2, sets it on the replay, and runs NXHOST_VK_SELFTEST frames.

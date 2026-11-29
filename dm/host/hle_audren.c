@@ -19,7 +19,7 @@
 #include <stdatomic.h>
 #include <time.h>
 #include <unistd.h>
-#if PLAT_ANDROID
+#if PLAT_ANDROID || PLAT_LINUX
 #include <sys/resource.h>   // PEANUTS: setpriority for the render thread (render_main)
 #endif
 
@@ -164,7 +164,7 @@ static void render_main(void *arg) {
     // time per 5 ms frame grew well past its budget as a session went on (mean 0.3 → 1.3 ms, max to 15 ms) and catch-up renders kept accumulating as a result. Raise it to
     // Android's own audio thread priority (THREAD_PRIORITY_AUDIO, nice -16: the same class Android's native audio mixer threads run at) so the scheduler favors it the way a
     // real low-latency audio thread would be, instead of leaving it level with every other guest thread
-#if PLAT_ANDROID
+#if PLAT_ANDROID || PLAT_LINUX
     setpriority(PRIO_PROCESS, (id_t)gettid(), -16);
 #endif
     LOG("audren: render thread %d started (%d buffers in flight, paced by the clock, held back by the output)", ar_index(a), NBUF);   // PEANUTS: clock-paced (see enum NBUF above); the renderer's number
