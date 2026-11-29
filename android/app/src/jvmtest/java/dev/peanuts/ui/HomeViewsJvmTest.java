@@ -59,6 +59,27 @@ public final class HomeViewsJvmTest {
         check("a wide stage: the width's share", HomeViews.stageCover(900, 560, 252), 560);
         check("a cramped window: the least size, the page may scroll then", HomeViews.stageCover(120, 560, 252), 252);
 
+        // PEANUTS: split (a tablet, an unfolded phone): the covers left, the game's pane right
+        check("a tablet: split", HomeViews.split(GRID, false, false, 1280, 800), true);
+        check("Compact and Covers too", HomeViews.split(COMPACT, false, false, 1280, 800) + "," + HomeViews.split(COVERS, false, false, 900, 600), "true,true");
+        check("Row has its facts: no split", HomeViews.split(ROW, false, false, 1280, 800), false);
+        check("the Thor's top screen: no split", HomeViews.split(GRID, false, false, 731, 411), false);
+        check("a phone on its side: too low", HomeViews.split(GRID, false, false, 915, 412), false);
+        check("a second screen shows the card: no split", HomeViews.split(GRID, true, false, 1280, 800), false);
+        check("an unfolded phone", HomeViews.split(GRID, false, false, 841, 701), true);
+
+        // PEANUTS: a pinch's columns (HomePinch): Grid and Covers only, within their ends
+        check("no zoom: as before", HomeViews.columns(GRID, 731, 0), 4);
+        check("pinched open on the Thor: fewer, larger covers", HomeViews.columns(GRID, 731, -1), 3);
+        check("Grid never under 2", HomeViews.columns(GRID, 731, -9), 2);
+        check("Grid at most 7 on a wide screen", HomeViews.columns(GRID, 731, 9), 7);
+        check("a phone: at most 4", HomeViews.columns(GRID, 411, 9), 4);
+        check("Covers at most 10", HomeViews.columns(COVERS, 900, 9), 10);
+        check("Covers never under 3", HomeViews.columns(COVERS, 411, -9), 3);
+        check("Compact does not zoom", HomeViews.columns(COMPACT, 731, 3), 2);
+        check("Row does not zoom", HomeViews.columns(ROW, 731, 3), 1);
+        check("zooms", HomeViews.zooms(GRID) + "," + HomeViews.zooms(COVERS) + "," + HomeViews.zooms(ROW), "true,true,false");
+
         // the strip's places
         check("chosen: large", HomeViews.size(0, 200, 100), 200.0);
         check("half way", HomeViews.size(-0.5f, 200, 100), 150.0);

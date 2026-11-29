@@ -257,9 +257,13 @@ public final class GamePage {
         return b;
     }
 
+    /** The page's cover carries this tag: Home's cover flies into it when the page opens (FlipCovers.toPage) */
+    static final String COVER_TAG = "peanuts.gamecover";
+
     /** The cover's view: rounded, the tint until the icon is read */
     private static ImageView coverView(Context a) {
         ImageView cover = new ImageView(a);
+        cover.setTag(COVER_TAG);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         cover.setBackground(PUi.round(PUi.col(a, R.color.bn_tint), PUi.dp(a, 16), 0, 0));
         cover.setOutlineProvider(new ViewOutlineProvider() {

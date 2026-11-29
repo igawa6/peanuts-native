@@ -251,6 +251,7 @@ final class HomeShelf extends ViewGroup {
                 if (settle != null && settle.isRunning()) { settle.cancel(); dragging = true; getParent().requestDisallowInterceptTouchEvent(true); }
                 else dragging = false;
                 downPos = pos;
+                detent = Math.round(Math.max(0, Math.min(covers.size() - 1, pos)));
                 pressed = under(downX, downY) >= 0;
                 removeCallbacks(longPress);
                 if (pressed) postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
@@ -273,6 +274,7 @@ final class HomeShelf extends ViewGroup {
                     else if (p > last) p = last + (p - last) / 3f;
                     pos = p;
                     place();
+                    detent();   // a tick each time the finger carries the strip to the next game
                     return true;
                 }
                 return false;
@@ -306,10 +308,19 @@ final class HomeShelf extends ViewGroup {
         }
     }
 
+    private int detent = -1;   // the game a moving strip is nearest to: each new one is a TICK (a console's carousel clicks into place game by game)
+
+    /** A TICK when the strip, moved by a finger or a flick, comes nearest to another game (Haptics' gap keeps a fast flick from buzzing) */
+    private void detent() {
+        if (covers.isEmpty()) return;
+        int d = Math.round(Math.max(0, Math.min(covers.size() - 1, pos)));
+        if (detent >= 0 && d != detent) Haptics.play(this, Haptics.Word.TICK);
+        detent = d;
+    }
+
     private void finishDrag(int target) {
         dragging = false;
         if (tracker != null) { tracker.recycle(); tracker = null; }
-        if (target != sel) Haptics.play(this, Haptics.Word.TICK);
         boolean changed = target != sel;
         sel = target;
         if (settle != null) settle.cancel();
@@ -318,9 +329,9 @@ final class HomeShelf extends ViewGroup {
             settle = ValueAnimator.ofFloat(from, target);
             settle.setDuration(Math.min(320, 120 + Math.round(Math.abs(from - target) * 90)));
             settle.setInterpolator(Motion.OUT);
-            settle.addUpdateListener(x -> { pos = (float) x.getAnimatedValue(); place(); });
+            settle.addUpdateListener(x -> { pos = (float) x.getAnimatedValue(); place(); detent(); });   // a flick ticks past each game it passes
             settle.start();
-        } else { pos = target; place(); }
+        } else { pos = target; place(); detent(); }
         describe();
         if (changed) listener.chosen(target, true);
     }

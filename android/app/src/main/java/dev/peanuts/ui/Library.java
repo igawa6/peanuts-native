@@ -55,6 +55,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -150,6 +151,14 @@ public final class Library {
     private boolean scanning;
     private boolean staleChecking;   // one in flight at a time; staleTick skips a tick rather than piling up background threads
     private int filter = ALL;
+    // F3: a large screen with no second one (a tablet, an unfolded phone): the covers at the left, the chosen game's pane at the right
+    private boolean split;
+    private LinearLayout paneBox;    // that pane (null when Home is not split)
+    private LinearLayout gridInto;   // where grid() puts its rows: the box, or the split's left column
+    private View chosenCell;         // split, by touch: the cover the pane shows (its ring stays on)
+    private final Map<String, Cover> coverOf = new HashMap<>();   // the covers showing, by title ID
+    private static final int PANE = 320;
+    private List<Row> showNow = Collections.emptyList();   // the games the last render showed, in their order (the jump by letter)
     private int[] stateCounts = new int[3];   // the last render's Ready, Build needed and Not Supported Yet counts: which chips L/R step through
     private String find = "";
     private boolean showHidden;   // the "Hidden: N missing games · Show/Hide" toggle (found in review): off by default, so a hidden card needs an explicit tap to reveal
@@ -175,9 +184,10 @@ public final class Library {
     private List<Cover> shelfCovers = Collections.emptyList();
     private LinearLayout facts;          // the chosen game's facts at the large cover
     private LinearLayout stage;          // Row and Carousel: the strip and its facts, between the tabs and the key bar (stageBox)
+    private boolean stageLocked;         // the stage holds the page at its top (stageBox; let go when even the least cover does not fit, fit)
     private LinearLayout keyBar;         // Row and Carousel on a wide screen with a controller: what A and Y do, at the bottom as on a console's home
     private View tint;                   // Row and Carousel: the page tinted with the chosen cover's colour (in the page's frame, under the column)
-    private int tintColor;
+    private int tintColor, tintEnd;   // the tint's two colours now: the cover's top left and its bottom right, over the page's own
     // ---- What a rebuild keeps (the grid is torn down and built again by every render that changes something) ----
     private String shown;   // the signature of what the box shows now (see render); null: build it again whatever it would be
     private final Map<String, View> keyed = new HashMap<>();   // the library's own focusable views by a key that outlives a rebuild ("cover:<title ID>", "chip:<filter>", "find", "hidden")
@@ -187,6 +197,7 @@ public final class Library {
     private boolean animateNext;   // the next rebuild was caused by the user (a filter, Find): its rows enter (Motion.enterRows)
     private int lastCells = -1;   // how many cells the last rebuild showed (-1 before the first): the grid's first appearance after an empty one enters too
     private boolean hadNote;   // the last rebuild showed the scan's or the empty library's line (it fades in only when it is new)
+    private Cover crackFor; private View crackMark;   // the cover whose build just ended, and its check, while the peanut cracks on it
     private String popReady;   // the title whose build just ended well: its Ready check pops in at the rebuild that shows it
     private long popReadyAt;
     private static boolean watching;   // the activity lifecycle callbacks are registered (once per process)
@@ -353,7 +364,7 @@ public final class Library {
             findCaption.setMaxWidth(PUi.dp(a, 88));
             findCaption.setEllipsize(TextUtils.TruncateAt.END);
             viewIcon = (ImageView) ((ViewGroup) view).getChildAt(0);
-            viewIcon.setOnLongClickListener(v -> { chooseView(a, () -> act(a, l -> { l.animateNext = true; l.render(); })); return true; });   // all five at once
+            viewIcon.setOnLongClickListener(v -> { chooseView(a, () -> act(a, Library::glide)); return true; });   // all five at once
             for (View t : new View[] {find, sort, view, buildAll}) {
                 View b = ((ViewGroup) t).getChildAt(0);
                 b.setOnKeyListener((v, code, ev) -> { Library l = current; return l != null && l.a == a && l.shoulders.onKey(v, code, ev); });
@@ -434,6 +445,9 @@ public final class Library {
         }
         // The build queue (issue #348): read once a process, so what a killed process left shows at once and goes on; the game it builds has the card
         if (!queueWatched) { queueWatched = true; BuildPipeline.watch(queueChanged); }
+        Pads.watch(a.getApplicationContext(), PADS);   // a controller came, went or is another kind: the key bar and its glyphs follow
+        HomePinch.watch(a, () -> { Library x = current; return x != null && x.a == a && x.box != null && x.box.isShown() && HomeViews.zooms(x.view) && x.filter != BUILDING; },
+                d -> { Library x = current; return x != null && x.a == a && x.zoom(d); });   // two fingers: larger or smaller covers
         BuildPipeline.queue(a);
         BuildPipeline.resume(a);
         BuildPipeline.followPacker(a);
@@ -845,6 +859,7 @@ public final class Library {
         return n;
     }
 
+
     private List<Row> rows() {
         List<Row> out = new ArrayList<>();
         Set<LibraryScanner.Title> taken = new HashSet<>();
@@ -1204,9 +1219,11 @@ public final class Library {
         int hidden = hiddenGameCount();
         view = HomeViews.of(PeanutsPrefs.homeView(a));
         dual = BottomScreen.twoScreens(a);
-        int cols = HomeViews.shelf(view) ? Math.max(1, show.size()) : HomeViews.columns(view, widthDp());   // the bottom screen slides the way the D-pad went: a strip is one row
+        split = HomeViews.split(view, dual, docked(), widthDp(), heightDp()) && filter != BUILDING;
+        int cols = HomeViews.shelf(view) ? Math.max(1, show.size()) : HomeViews.columns(view, split ? gridDp() : widthDp(), PeanutsPrefs.homeZoom(a, HomeViews.KEYS[view]));   // a pinch's change kept per view   // the bottom screen slides the way the D-pad went: a strip is one row
         gridPos.clear();
         for (int i = 0; i < show.size(); i++) gridPos.put(show.get(i).id(), i);
+        showNow = filter == BUILDING ? Collections.emptyList() : new ArrayList<>(show);
         gridCols = Math.max(1, cols);
         if (!setup && !rows.isEmpty() && filter != BUILDING) BottomScreen.only(gridPos.keySet());
 
@@ -1230,7 +1247,7 @@ public final class Library {
 
         Motion.clear();
         box.removeAllViews();
-        tiles.clear(); keyed.clear();
+        tiles.clear(); keyed.clear(); coverOf.clear(); paneBox = null; chosenCell = null; gridInto = null;
         lostKey = null; restoreKey = null;   // the removal above is not a focus lost to restore at the next rebuild
         buildStatus = null; buildBody = null; buildPct = null; buildBar = null; buildGoOn = null; coverPill = null; coverMark = null; coverWords = null; factsBuild = null;
         firstCover = null;
@@ -1269,6 +1286,14 @@ public final class Library {
             chipRow.addView(hideB, hlp);
         }
         if (chipRow.getChildCount() == 0) { HomeDock dk = HomeDock.of(frame()); if (dk != null) dk.pinTabs(null, null); }
+        Row last = filter == ALL && find.isEmpty() && !setup ? lastPlayed(rows) : null;   // Continue: the game played last
+        View goOn = last != null && !docked() ? continuePill(last) : null;
+        if (goOn != null && chipRow.getChildCount() == 0) {   // no tabs: Continue alone, at the end of their line
+            LinearLayout line = PUi.row(a);
+            line.addView(PUi.spacer(a));
+            line.addView(goOn, PUi.wrap());
+            PUi.add(box, line, 0);
+        }
         if (chipRow.getChildCount() > 0) {   // no tabs when one state has every game: the games move up
             HorizontalScrollView chips = new HorizontalScrollView(a);
             chips.setHorizontalScrollBarEnabled(false);
@@ -1277,7 +1302,16 @@ public final class Library {
             chips.addView(chipRow, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams clp = PUi.fill();
             clp.leftMargin = -PUi.dp(a, 4);   // the first tab's words line up with the covers
-            PUi.add(box, chips, setup ? 16 : 0, clp);
+            if (goOn == null) PUi.add(box, chips, setup ? 16 : 0, clp);
+            else {   // a wide screen: Continue at the end of the tabs' line, where it takes no room from the games
+                LinearLayout line = PUi.row(a);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                line.addView(chips, PUi.weight());
+                LinearLayout.LayoutParams gl = PUi.wrap();
+                gl.leftMargin = PUi.dp(a, 12);
+                line.addView(goOn, gl);
+                PUi.add(box, line, setup ? 16 : 0, clp);
+            }
             HomeDock dk = HomeDock.of(frame());
             if (dk != null && dk.getVisibility() == View.VISIBLE) dk.pinTabs(chips, pinnedTabs(all, building, ready, toBuild, noProfile, chipsOn));   // a phone upright: the tabs stay at the top
             View on = keyed.get("chip:" + filter);
@@ -1294,8 +1328,9 @@ public final class Library {
         }
         if (note != null && !hadNote) Motion.fadeIn(note);
         hadNote = note != null;
+        if (last != null && docked() && !HomeViews.shelf(view) && filter != BUILDING) PUi.add(box, continueCard(last), 6);   // a phone upright: a card over the games
         int firstRow = box.getChildCount();   // the grid's first row in the box (Motion.enterRows)
-        if (filter == BUILDING || !HomeViews.shelf(view) || show.isEmpty()) untint();
+        if (filter == BUILDING || show.isEmpty()) untint();   // the other views keep the chosen game's colours (tint)
 
         // the Building filter: the full cards, two per row
         if (filter == BUILDING) {
@@ -1319,16 +1354,25 @@ public final class Library {
         else if (view == HomeViews.COMPACT) {
             List<View> cells = new ArrayList<>();
             for (Row r : show) cells.add(compactCell(r));
+            splitStart();
             grid(cells, cols, 10, PUi.GAP);
+            splitEnd(show);
         } else {
             boolean named = view != HomeViews.COVERS;   // Covers: many small covers without names (the bottom screen, a long press or the name bar names them)
             int gap = named ? PUi.GAP : 10;
-            int cell = (Math.min(widthDp(), 900) - 40 - gap * (cols - 1)) / cols;   // Banana's 20 dp gutters
+            int cell = (gridDp() - 40 - gap * (cols - 1)) / cols;   // Banana's 20 dp gutters
             List<View> cells = new ArrayList<>();
             for (Row r : show) cells.add(coverCell(r, cell, named));
+            splitStart();
             grid(cells, cols, named ? 16 : gap, gap);
+            splitEnd(show);
         }
         dockRoom(any);
+        // the letter rail: a long list sorted by name, in the views that scroll; ZL and ZR jump by letter with a controller in every view
+        boolean rail = !HomeViews.shelf(view) && LibrarySort.AZ.equals(sort) && show.size() >= RAIL_FROM && find.isEmpty();
+        FrameLayout fr = frame();
+        LinkedHashMap<String, Integer> letters = rail ? HomeOrder.letters(rowNames(show)) : null;
+        if (fr != null) fr.post(() -> LetterRail.show(fr, letters, PUi.dp(a, docked() ? 150 : 130), PUi.dp(a, docked() ? 110 : 24), (letter, i) -> goTo(i, false)));
         boolean first = lastCells == 0 && !show.isEmpty();   // the games show after an empty library (the first scan ended): they enter as after a filter change
         lastCells = show.size();
         afterRender(chipRow, keep, page, scrollY, user || first, firstRow);
@@ -1345,6 +1389,7 @@ public final class Library {
         s.append(gen).append('|').append(filter).append('|').append(find).append('|').append(showHidden).append('|').append(hidden).append('|').append(cols).append('|').append(widthDp())
                 .append('|').append(view).append(dual).append(docked()).append(a.getResources().getConfiguration().screenHeightDp)
                 .append('|').append(PeanutsPrefs.librarySort(a)).append(PeanutsPrefs.librarySortGrouped(a))
+                .append('|').append(Pads.connected(a)).append(Pads.style(a))
                 .append('|').append(all).append(',').append(ready).append(',').append(toBuild).append(',').append(noProfile).append(',').append(building)
                 .append('|').append(scanning ? PeanutsPrefs.roots(a).size() : -1).append('|').append(PeanutsPrefs.gameDirs(a))
                 .append('|').append(pc == null ? 0 : System.identityHashCode(pc)).append('|').append(buildCard);
@@ -1352,10 +1397,13 @@ public final class Library {
         for (Row r : show) {
             s.append('\n').append(r.id()).append('\t').append(r.name()).append('\t').append(r.status()).append('\t').append(isBuilding(r) ? 1 : 0)
                     .append(r.game != null && shows.test(r.game) ? 1 : 0).append(companionInstalled(r) ? 1 : 0)
-                    .append(r.title == null ? "-" : String.valueOf(r.title.versionState));
+                    .append(r.title == null ? "-" : String.valueOf(r.title.versionState)).append(isNew(r) ? 'N' : '-');
         }
         return s.toString();
     }
+
+    /** A controller came, went or changed: drawn again when the key bar or its glyphs differ (the signature holds them) */
+    private static final Runnable PADS = () -> { Library l = current; if (l != null && !l.a.isFinishing()) l.render(); };
 
     private static int gen;   // counts the lists a signature stands for: bumped by every fill (upstream's games) and every scan's result (the titles)
 
@@ -1451,6 +1499,90 @@ public final class Library {
         return hs;
     }
 
+
+    /** New: the library saw it less than two weeks ago and it was never started (HomeOrder.isNew); the cover says so until its first start */
+    private boolean isNew(Row r) { return !isBuilding(r) && r.status() != NO_PROFILE && HomeOrder.isNew(added(r), r.used(), System.currentTimeMillis()); }
+
+
+    /** The ready game played last (upstream's Game.used), null when none was played */
+    private Row lastPlayed(List<Row> rows) {
+        Row best = null;
+        for (Row r : rows) if (r.game != null && r.used() > 0 && r.status() == READY && !isBuilding(r) && (best == null || r.used() > best.used())) best = r;
+        return best;
+    }
+
+    /** Continue on a wide screen: a slim pill at the end of the tabs' line with the game's small cover and name; A or a tap plays it */
+    private View continuePill(Row r) {
+        LinearLayout p = PUi.row(a);
+        p.setGravity(Gravity.CENTER_VERTICAL);
+        int pad = PUi.dp(a, 6);
+        p.setPadding(pad, pad, PUi.dp(a, 14), pad);
+        TextView tile = PUi.tile(a, r.name(), 30);
+        Bitmap bm = icons.get(r.id());
+        if (bm != null) PUi.tileIcon(tile, bm);
+        p.addView(tile, new LinearLayout.LayoutParams(PUi.dp(a, 30), PUi.dp(a, 30)));
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(PUi.text(a, "Continue", 11, R.color.bn_accent, 800));
+        TextView n = PUi.text(a, r.name(), 14, R.color.bn_text, 700);
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        n.setMaxWidth(PUi.dp(a, 220));
+        words.addView(n);
+        LinearLayout.LayoutParams wl = PUi.wrap();
+        wl.leftMargin = PUi.dp(a, 10);
+        p.addView(words, wl);
+        p.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_tint), PUi.dp(a, 21), 0, 0)));
+        focusRing(p, PUi.col(a, R.color.bn_tint));
+        p.setFocusable(true);
+        p.setClickable(true);
+        p.setContentDescription("Continue " + r.name());
+        p.setOnClickListener(v -> { Haptics.play(v, Haptics.Word.HEAVY); Motion.press(tile); play(r); });
+        p.setOnKeyListener(shoulders);
+        track(p, "continue", null);
+        return p;
+    }
+
+    /** Continue on a phone held upright: a card over the games with the cover, the name, the play time, and Play */
+    private View continueCard(Row r) {
+        LinearLayout c = PUi.row(a);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        int pad = PUi.dp(a, 12);
+        c.setPadding(pad, pad, pad, pad);
+        c.setBackground(PUi.round(PUi.col(a, R.color.bn_tint), PUi.dp(a, 20), 0, 0));
+        TextView tile = PUi.tile(a, r.name(), 64);
+        Bitmap bm = icons.get(r.id());
+        if (bm != null) PUi.tileIcon(tile, bm);
+        c.addView(tile, new LinearLayout.LayoutParams(PUi.dp(a, 64), PUi.dp(a, 64)));
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(PUi.text(a, "Continue", 12, R.color.bn_accent, 800));
+        TextView n = PUi.text(a, r.name(), 17, R.color.bn_text, 800);
+        n.setMaxLines(2);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        words.addView(n);
+        dev.peanuts.launch.PlayLedger.Entry e = play(r.id());
+        if (e != null) words.addView(PUi.text(a, HomeViews.playLine(e.ms, e.lastRun)[0] + " played", 13, R.color.bn_text_2, 500));
+        LinearLayout.LayoutParams wl = PUi.weight();
+        wl.leftMargin = PUi.dp(a, 12);
+        wl.rightMargin = PUi.dp(a, 8);
+        c.addView(words, wl);
+        Button go = PUi.button(a, "Play", PUi.Kind.PRIMARY, v -> { Haptics.play(v, Haptics.Word.HEAVY); Motion.press(tile); play(r); });
+        go.setCompoundDrawablesRelativeWithIntrinsicBounds(PUi.icon(a, R.drawable.ic_play, R.color.bn_on_banana), null, null, null);
+        go.setCompoundDrawablePadding(PUi.dp(a, 6));
+        c.addView(go, PUi.wrap());
+        track(go, "continue", null);
+        return c;
+    }
+
+    /** A cover's words for TalkBack with its place in the list, as the strip says it: "…, Grid, 3 of 12" */
+    private String placed(Cover k) {
+        Integer at = gridPos.get(k.r.id());
+        return at == null || showNow.isEmpty() ? k.description() : k.description() + ", " + HomeViews.NAMES[view] + ", " + (at + 1) + " of " + showNow.size();
+    }
+
+
+
     /** A tab's look: its words (the accent and bold when chosen) over a short bar in the accent, as a game's page's tabs */
     private LinearLayout tab(CharSequence label, int which) {
         boolean on = filter == which;
@@ -1475,6 +1607,8 @@ public final class Library {
     }
 
     /** A tab: its words (the accent and bold when chosen) over a short bar in the accent, as a game's page's tabs; L and R step through them */
+
+
     private void chip(LinearLayout row, CharSequence label, int which) {
         LinearLayout tab = tab(label, which);
         tab.setFocusable(true);
@@ -1495,19 +1629,74 @@ public final class Library {
         focused.setLayerInset(1, w + gap, w + gap, w + gap, w + gap);   // layer insets, not an InsetDrawable: those would become the button's padding
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[] {android.R.attr.state_focused}, focused);
+        s.addState(new int[] {android.R.attr.state_activated}, focused);   // split: the pane's game (chips are never activated)
         s.addState(new int[0], v.getBackground());
         v.setBackground(s);
     }
 
     /** A key on any of the library's own focusable views (covers, chips, Find): the D-pad's focus haptic first (it never takes the key), then L/R
-     *  shoulder: the previous/next filter chip */
+     *  shoulder: the previous/next filter chip; ZL/ZR: the previous/next letter (sorted by name), else a screenful of games back or on */
     private final View.OnKeyListener shoulders = (v, code, ev) -> {
         Haptics.focusKey(v, ev);
-        if (ev.getAction() != KeyEvent.ACTION_DOWN || ev.getRepeatCount() != 0) return false;
+        if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
+        if (code == KeyEvent.KEYCODE_BUTTON_L2) { jumpLetter(v, -1, ev.getRepeatCount() > 0); return true; }   // held: on letter by letter
+        if (code == KeyEvent.KEYCODE_BUTTON_R2) { jumpLetter(v, 1, ev.getRepeatCount() > 0); return true; }
+        if (ev.getRepeatCount() != 0) return false;
         if (code == KeyEvent.KEYCODE_BUTTON_L1) { stepFilter(v, -1); return true; }
         if (code == KeyEvent.KEYCODE_BUTTON_R1) { stepFilter(v, 1); return true; }
         return false;
     };
+
+    /** The letter rail shows from this many games on (a shorter list is in sight with a swipe or two) */
+    private static final int RAIL_FROM = 24;
+
+    private static List<String> rowNames(List<Row> rows) {
+        List<String> out = new ArrayList<>(rows.size());
+        for (Row r : rows) out.add(r.name());
+        return out;
+    }
+
+    /**
+     * ZL/ZR: sorted by name, the first game of the previous/next letter (HomeOrder.jump), its letter shown large for a moment; in another order a screenful
+     * of games back or on. At the end of the list: the edge's haptic
+     */
+    private void jumpLetter(View v, int d, boolean held) {
+        List<Row> list = showNow;
+        if (list.isEmpty()) return;
+        Integer at = chosenId == null ? null : gridPos.get(chosenId);
+        int from = at == null ? 0 : at, n = list.size();
+        boolean az = LibrarySort.AZ.equals(PeanutsPrefs.librarySort(a));
+        int to;
+        if (at == null && d > 0) to = 0;
+        else if (az) to = HomeOrder.jump(rowNames(list), from, d);
+        else {
+            int page = HomeViews.shelf(view) ? 5 : Math.max(1, gridCols) * 3;
+            to = Math.max(0, Math.min(n - 1, from + d * page));
+            if (to == from) to = -1;
+        }
+        if (to < 0) { if (!held) Haptics.play(v, Haptics.Word.EDGE); return; }
+        Haptics.play(v, Haptics.Word.TICK);
+        if (az) LetterRail.bubble(frame(), HomeOrder.letter(list.get(to).name()));
+        goTo(to, true);
+    }
+
+    /** The game at index i of the list showing: the strip chooses it, a grid's cover takes the focus (a controller) or the page scrolls to it (touch) */
+    private void goTo(int i, boolean focus) {
+        if (i < 0 || i >= showNow.size()) return;
+        Row r = showNow.get(i);
+        chosenId = r.id();
+        if (shelf != null) { shelf.choose(i, true, true); return; }
+        View c = keyed.get("cover:" + r.id());
+        if (c == null) return;
+        if (focus && !box.isInTouchMode()) { Haptics.quiet(200); c.requestFocus(); return; }
+        android.widget.ScrollView pg = page();
+        if (pg == null || pg.getChildCount() == 0) return;
+        android.graphics.Rect rect = new android.graphics.Rect();
+        c.getDrawingRect(rect);
+        pg.offsetDescendantRectToMyCoords(c, rect);
+        int y = Math.max(0, rect.top + pg.getScrollY() - PUi.dp(a, docked() ? 150 : 120));
+        if (Motion.on()) pg.smoothScrollTo(0, y); else pg.scrollTo(0, y);
+    }
 
     /** L/R: the previous/next chip there is; with no other chip nothing happens, not even the click */
     private void stepFilter(View v, int d) {
@@ -1625,8 +1814,95 @@ public final class Library {
                 if (k > 0) lp.leftMargin = PUi.dp(a, colGap);
                 r.addView(v, lp);
             }
-            PUi.add(box, r, i == 0 ? 10 : rowGap);
+            PUi.add(gridInto != null ? gridInto : box, r, i == 0 ? 10 : rowGap);
         }
+    }
+
+    /** The width the grid has, in dp: Home's column, less the pane when Home is split */
+    private int gridDp() { return Math.min(widthDp(), 900) - (split ? PANE + 16 : 0); }
+
+    /** Split: a row in the box with the grid's column at the left and the pane at the right; grid() fills the column */
+    private void splitStart() {
+        if (!split) return;
+        LinearLayout row = PUi.row(a);
+        LinearLayout left = new LinearLayout(a);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setClipChildren(false);
+        row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        paneBox = new LinearLayout(a);
+        paneBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(PUi.dp(a, PANE), ViewGroup.LayoutParams.WRAP_CONTENT);
+        pl.leftMargin = PUi.dp(a, 16);
+        pl.topMargin = PUi.dp(a, 10);
+        row.addView(paneBox, pl);
+        PUi.add(box, row, 0);
+        gridInto = left;
+    }
+
+    /** Split: the pane shows the chosen game (else the first), and stays in sight while the covers scroll beside it */
+    private void splitEnd(List<Row> show) {
+        gridInto = null;
+        if (paneBox == null || show.isEmpty()) return;
+        Cover k = chosenId != null && coverOf.containsKey(chosenId) ? coverOf.get(chosenId) : coverOf.get(show.get(0).id());
+        fillPane(k, false);
+        android.widget.ScrollView pg = page();
+        LinearLayout pane = paneBox;
+        if (pg != null) pg.setOnScrollChangeListener((v, x, y, ox, oy) -> {   // the pane keeps to the top of the page while the left column scrolls on
+            if (pane.getParent() == null) return;
+            android.graphics.Rect r = new android.graphics.Rect();
+            ((View) pane.getParent()).getDrawingRect(r);
+            pg.offsetDescendantRectToMyCoords((View) pane.getParent(), r);
+            int top = r.top + pg.getScrollY(), room = ((View) pane.getParent()).getHeight() - pane.getHeight() - PUi.dp(a, 10);
+            pane.setTranslationY(Math.max(0, Math.min(Math.max(0, room), y - top + PUi.dp(a, 12))));
+        });
+    }
+
+    /** The pane: the chosen game's cover large, its name, its state and play time, and what A and Y do */
+    private void fillPane(Cover k, boolean fade) {
+        if (paneBox == null || k == null) return;
+        paneBox.removeAllViews();
+        TextView tile = PUi.tile(a, k.name, PANE);
+        Bitmap bm = icons.get(k.r.id());
+        if (bm != null) PUi.tileIcon(tile, bm);
+        tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        paneBox.addView(tile, new LinearLayout.LayoutParams(PUi.dp(a, PANE), PUi.dp(a, PANE)));
+        TextView n = PUi.text(a, k.name, 22, R.color.bn_text, 800);
+        n.setMaxLines(3);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        PUi.add(paneBox, n, 14);
+        PUi.add(paneBox, PUi.text(a, k.state, 15, k.stateColor, 600), 4);
+        dev.peanuts.launch.PlayLedger.Entry e = play(k.r.id());
+        if (e != null) PUi.add(paneBox, playText(e), 4);
+        String p = k.primaryLabel();
+        LinearLayout keys = PUi.row(a);
+        if (p != null) {
+            Button go = PUi.button(a, p, PUi.Kind.PRIMARY, v -> { Haptics.play(v, k.plays ? Haptics.Word.HEAVY : Haptics.Word.CLICK); k.tap.run(); });
+            go.setFocusable(false);   // the controller stays on the covers: A and Y are its keys
+            keys.addView(go, PUi.weight());
+        }
+        String q = k.secondLabel();
+        Runnable second = k.secondAction();
+        if (q != null && second != null) {
+            Button more = PUi.button(a, q, PUi.Kind.QUIET, v -> { Haptics.play(v, Haptics.Word.CLICK); second.run(); });
+            more.setFocusable(false);
+            LinearLayout.LayoutParams ml = PUi.weight();
+            if (keys.getChildCount() > 0) ml.leftMargin = PUi.dp(a, 10);
+            keys.addView(more, ml);
+        }
+        PUi.add(paneBox, keys, 16);
+        if (fade && Motion.on()) { paneBox.setAlpha(0.4f); paneBox.animate().alpha(1f).setDuration(160).start(); }
+    }
+
+    /** Split, by touch: a tap on another cover chooses it for the pane (a tap on the chosen one does its A) */
+    private void chooseCell(View v, Cover k) {
+        if (chosenCell != null && chosenCell != v) chosenCell.setActivated(false);
+        chosenCell = v;
+        v.setActivated(true);
+        chosenId = k.r.id();
+        Haptics.play(v, Haptics.Word.TICK);
+        fillPane(k, true);
+        tint(k.r);
+        bottom(k.r, k.tap, k.hold);
     }
 
     // ---- The covers ----
@@ -1664,11 +1940,12 @@ public final class Library {
         int stateColor;
         boolean plays, building, ownBuild, stopped, queued, queueStopped, companion, askFound, kitFix;
         boolean letter;   // no picture: the letter tile, banana yellow like the yellow marks
+        boolean fresh;    // New (HomeOrder.isNew): never started, seen less than two weeks ago
         UpdateFound.Found found;
         BuildQueue.Item qi;
         Runnable tap, hold;
 
-        String description() { return name + ", " + state + (companion ? ", companion installed" : ""); }
+        String description() { return name + ", " + state + (fresh ? ", new" : "") + (companion ? ", companion installed" : ""); }
 
         /** Y: Stop on a running build, Remove from queue on a waiting one, while the bottom screen offers them; else the long press */
         Runnable second() {
@@ -1757,8 +2034,22 @@ public final class Library {
             if (m != null) cover.addView(m);
         }
         if (k.companion && marks) cover.addView(companionBadge(false));
+        k.fresh = isNew(r);
+        if (k.fresh && marks) cover.addView(CoverMarks.newPill(a, CoverMarks.size(coverDp), k.letter));
+        if (crackFor == k && crackMark != null) {   // its build ended in front of the player: the peanut cracks open on the cover, then the check pops in
+            View check = crackMark;
+            crackFor = null; crackMark = null;
+            CrackingPeanut nut = new CrackingPeanut(a);
+            int s = PUi.dp(a, Math.max(40, coverDp * 0.46f));
+            cover.addView(nut, new FrameLayout.LayoutParams(s, s, Gravity.CENTER));
+            nut.postDelayed(() -> {
+                nut.animate().alpha(0f).setDuration(220).withEndAction(() -> { if (nut.getParent() instanceof ViewGroup) ((ViewGroup) nut.getParent()).removeView(nut); }).start();
+                check.setAlpha(1f);
+                Motion.popIn(check);
+            }, 1250);
+        }
 
-        Runnable manageOrSheet = r.game != null ? () -> manage.accept(r.game) : () -> sheet(r.title);
+        Runnable manageOrSheet = r.game != null ? () -> toPage(r, null) : () -> sheet(r.title);
         k.plays = !k.building && st == READY && r.game != null;
         if (k.building) { k.tap = () -> { filter = BUILDING; focusGrid = true; animateNext = true; render(); }; k.hold = manageOrSheet; }   // a queued game's sheet says its place and has Remove from queue
         else if (st == READY) { UpdateFound.Found f = k.found; k.tap = k.askFound ? () -> askFound(r, f) : k.kitFix ? () -> askKitFix(r) : k.plays ? () -> play(r) : () -> sheet(r.title); k.hold = manageOrSheet; }
@@ -1789,7 +2080,10 @@ public final class Library {
         else if (st == READY) {
             m = round(markDp, R.color.bn_leaf, 0, "check", R.color.bn_on_leaf);
             if (popReady != null && popReady.equalsIgnoreCase(k.r.id())) {   // its build ended a moment ago, in front of the user: the check is new
-                if (android.os.SystemClock.uptimeMillis() - popReadyAt < 60_000L) Motion.popIn(m);
+                if (android.os.SystemClock.uptimeMillis() - popReadyAt < 60_000L) {
+                    if (Motion.on()) { m.setAlpha(0f); crackFor = k; crackMark = m; }   // cover() cracks the peanut first
+                    else Motion.popIn(m);
+                }
                 popReady = null;
             }
         } else if (st == BUILD) {
@@ -1813,6 +2107,7 @@ public final class Library {
     private void bind(View v, Cover k, View tile) {
         // a tap or A: Play is the weighty word, at the press, whatever dialog may come first; the tile dips while the launch or the sheet goes on
         v.setOnClickListener(x -> {
+            if (split && paneBox != null && box.isInTouchMode() && !k.r.id().equals(chosenId)) { chooseCell(x, k); return; }   // first the pane, then A
             Haptics.play(x, k.plays ? Haptics.Word.HEAVY : Haptics.Word.CLICK);
             if (!k.building && tile != null) Motion.press(tile);
             k.tap.run();
@@ -1828,6 +2123,76 @@ public final class Library {
         });
     }
 
+
+
+    /** A game's page, at an area (null: its tiles): the cover flies from Home into the page's own (FlipCovers.toPage) */
+    private void toPage(Row r, String area) {
+        Bitmap bm = icons.get(r.id());
+        android.graphics.Rect from = FlipCovers.inWindow(tiles.get(r.id()));
+        if (area != null) GamePage.openAt(area);
+        manage.accept(r.game);
+        if (from != null && bm != null) {
+            ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+            decor.post(() -> FlipCovers.toPage(decor, from, bm, PUi.dp(a, 16)));
+        }
+    }
+
+    /**
+     * Where Home's parts are now, in the page frame's pixels (the control port's status, home.layout; peanuts/scripts/home_layout.py checks it on
+     * emulators: the header never cut, nothing scrolls in Row and Carousel, no cover under the tabs, everything inside the window, at any type size)
+     */
+    Map<String, Object> layout() {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        FrameLayout fr = frame();
+        android.widget.ScrollView pg = page();
+        if (fr == null || pg == null || box == null || pg.getChildCount() == 0) return m;
+        m.put("window", java.util.Arrays.asList(fr.getWidth(), fr.getHeight()));
+        m.put("density", a.getResources().getDisplayMetrics().density);
+        m.put("font_scale", a.getResources().getConfiguration().fontScale);
+        View content = pg.getChildAt(0);
+        m.put("scroll", java.util.Arrays.asList(pg.getScrollY(), Math.max(0, content.getHeight() + pg.getPaddingTop() + pg.getPaddingBottom() - pg.getHeight())));
+        m.put("box", box(fr, box));
+        View tab = null;
+        for (int f = 0; f < FILTER_NAMES.length && tab == null; f++) tab = keyed.get("chip:" + f);
+        if (tab != null && tab.getParent() instanceof View) {   // the tabs' line as it shows: its sideways scroll (large type scrolls the tabs), not the row inside
+            View line = (View) tab.getParent();
+            if (line.getParent() instanceof HorizontalScrollView) line = (View) line.getParent();
+            m.put("tabs", box(fr, line));
+        }
+        List<Object> covers = new ArrayList<>();
+        for (Map.Entry<String, TextView> e : tiles.entrySet()) {
+            List<Integer> r = box(fr, e.getValue());
+            if (r == null) continue;
+            Map<String, Object> c = new java.util.LinkedHashMap<>();
+            c.put("id", e.getKey());
+            c.put("rect", r);
+            covers.add(c);
+            if (covers.size() >= 60) break;
+        }
+        m.put("covers", covers);
+        if (shelf != null) m.put("strip", box(fr, shelf));
+        if (stage != null) m.put("stage", box(fr, stage));
+        if (keyBar != null) m.put("keybar", box(fr, keyBar));
+        if (paneBox != null) m.put("pane", box(fr, paneBox));
+        View go = keyed.get("continue");
+        if (go != null) m.put("continue", box(fr, go));
+        m.put("split", split);
+        m.put("locked", stageLocked);
+        m.put("docked", docked());
+        m.put("cols", gridCols);
+        return m;
+    }
+
+    /** A view's rectangle in the frame (left, top, right, bottom in px), null when it is not laid out */
+    private static List<Integer> box(FrameLayout fr, View v) {
+        if (v == null || !v.isAttachedToWindow() || v.getWidth() == 0) return null;
+        int[] f = new int[2], p = new int[2];
+        fr.getLocationInWindow(f);
+        v.getLocationInWindow(p);
+        int l = p[0] - f[0], t = p[1] - f[1];
+        return java.util.Arrays.asList(l, t, l + v.getWidth(), t + v.getHeight());
+    }
+
     /**
      * One cell of Grid (named) or Covers: the cover in a cell with room for the focus ring, the name under it in Grid. The cover is the focusable, clickable
      * thing; a 3 dp banana ring and a banana name show the focus, and the bottom screen shows the focused game's card (on one screen, Covers names it in a bar)
@@ -1840,10 +2205,11 @@ public final class Library {
         cover.setHapticFeedbackEnabled(Haptics.enabled());   // the system's own long-press haptic follows the app's setting too
         cover.setClickable(true);
         cover.setFocusable(true);
-        cover.setContentDescription(k.description());
+        cover.setContentDescription(placed(k));
         // the ripple under the cover (masked to its 16 dp corners) and the focus ring, 3 dp outside the cover's edge
         StateListDrawable ring = new StateListDrawable();
         ring.addState(new int[] {android.R.attr.state_focused}, PUi.round(Color.TRANSPARENT, PUi.dp(a, 20), PUi.col(a, R.color.bn_banana), PUi.dp(a, 3)));
+        ring.addState(new int[] {android.R.attr.state_activated}, PUi.round(Color.TRANSPARENT, PUi.dp(a, 20), PUi.col(a, R.color.bn_banana), PUi.dp(a, 3)));   // split: the pane's game
         ring.addState(new int[0], new ColorDrawable(Color.TRANSPARENT));
         RippleDrawable ripple = new RippleDrawable(ColorStateList.valueOf(0x336B4423), null, new InsetDrawable(PUi.round(Color.BLACK, PUi.dp(a, 16), 0, 0), p4));
         cover.setForeground(new LayerDrawable(new Drawable[] {ripple, ring}));
@@ -1864,11 +2230,13 @@ public final class Library {
             if (nameView != null) nameView.setTextColor(PUi.col(a, f ? R.color.bn_banana : nameColor));   // at once: a colour animation would redraw the text every frame
             noteFocus(key, f);
             Motion.focus(tile, f, restoring);
-            if (f) { chosenId = r.id(); bottom(r, k.tap, k.hold); }
+            if (f) { chosenId = r.id(); bottom(r, k.tap, k.hold); tint(r); if (split) fillPane(k, true); }
             nameBar(k, f);
         });
         track(cover, key, tile);
+        coverOf.put(r.id(), k);
         bind(cover, k, tile);
+        if (split && r.id().equals(chosenId)) { cover.setActivated(true); chosenCell = cover; }
 
         LinearLayout cell = new LinearLayout(a);
         cell.setOrientation(LinearLayout.VERTICAL);
@@ -1919,8 +2287,10 @@ public final class Library {
         row.setClickable(true);
         row.setFocusable(true);
         row.setHapticFeedbackEnabled(Haptics.enabled());
-        row.setContentDescription(k.description());
+        row.setContentDescription(placed(k));
         row.addView(k.frame, new LinearLayout.LayoutParams(PUi.dp(a, thumb), PUi.dp(a, thumb)));
+        coverOf.put(r.id(), k);
+        if (split && r.id().equals(chosenId)) { row.setActivated(true); chosenCell = row; }
 
         LinearLayout words = new LinearLayout(a);
         words.setOrientation(LinearLayout.VERTICAL);
@@ -1971,7 +2341,7 @@ public final class Library {
         String key = "cover:" + r.id();
         row.setOnFocusChangeListener((v, f) -> {
             noteFocus(key, f);
-            if (f) { chosenId = r.id(); bottom(r, k.tap, k.hold); }
+            if (f) { chosenId = r.id(); bottom(r, k.tap, k.hold); tint(r); if (split) fillPane(k, true); }
         });
         track(row, key, k.tile);
         bind(row, k, k.tile);
@@ -2023,7 +2393,7 @@ public final class Library {
                 k.tap.run();
             }
             @Override public void hold(int i) { if (i >= 0 && i < ks.size()) ks.get(i).hold.run(); }
-            @Override public CharSequence describe(int i) { return i >= 0 && i < ks.size() ? ks.get(i).description() : ""; }
+            @Override public CharSequence describe(int i) { return i >= 0 && i < ks.size() ? ks.get(i).description() + ", " + HomeViews.NAMES[view] : ""; }
         });
         made[0] = sh;
         shelf = sh;
@@ -2086,6 +2456,9 @@ public final class Library {
      * bar, the header's height and large type all differ), less what stands under it, up to widest; HomeViews guessed it first, and the strip is laid out
      * again only when the guess was off by more than a hair. Nothing stands out of the window, so the page has nothing to scroll and a focus moves nothing
      */
+    /** The least large cover on a stage, in dp: the Thor's 411 dp top screen with the facts and Play under a Carousel's cover still holds it */
+    private static final int LEAST = 80;
+
     private void fit(HomeShelf sh, int forView, boolean beside, int widest) {
         LinearLayout st = stage;
         android.view.ViewTreeObserver vto = sh.getViewTreeObserver();   // the window's, while the strip is attached: removed from it, not from a detached strip's own
@@ -2094,10 +2467,25 @@ public final class Library {
                 if (vto.isAlive()) vto.removeOnGlobalLayoutListener(this);
                 if (shelf != sh || stage != st || st == null || view != forView || facts == null || sh.count() == 0 || st.getHeight() == 0) return;
                 int under = beside ? (factsKeys == null || factsKeys.getChildCount() == 0 ? 0 : factsKeys.getHeight() + PUi.dp(a, 10)) : facts.getHeight() + PUi.dp(a, 12);
-                int room = st.getHeight() - under - PUi.dp(a, 12);   // a little air above and below the strip (its focus frame grows into it)
-                int big = HomeViews.stageCover(room, PUi.dp(a, widest), PUi.dp(a, 96));
                 android.widget.ScrollView pg = page();
                 if (pg != null && pg.getScrollY() != 0) pg.scrollTo(0, 0);   // a focus before this layout may have moved it
+                // the stage's room is what the window leaves under its top, not the stage's own height: the page measures its content unbounded, so a
+                // stage whose strip is too tall stands as tall as the strip, and the page would scroll by the difference
+                int stH = st.getHeight();
+                if (pg != null) {
+                    int[] p = new int[2], s = new int[2];
+                    pg.getLocationInWindow(p);
+                    st.getLocationInWindow(s);
+                    int keys = keyBar != null && keyBar.getParent() != null ? keyBar.getHeight() + PUi.dp(a, 8) : 0;
+                    int avail = pg.getHeight() - pg.getPaddingBottom() - keys - (s[1] - p[1]);
+                    if (avail > 0) stH = Math.min(stH, avail);
+                }
+                int room = stH - under - PUi.dp(a, 12);   // a little air above and below the strip (its focus frame grows into it)
+                int big = HomeViews.stageCover(room, PUi.dp(a, widest), PUi.dp(a, LEAST));
+                if (room < PUi.dp(a, LEAST) && pg != null && stageLocked) {   // large type in a low window: even the least cover leaves no room, so the page
+                    pg.setOnScrollChangeListener(null);                    // scrolls again and nothing is out of reach
+                    stageLocked = false;
+                }
                 if (Math.abs(big - sh.getHeight()) <= PUi.dp(a, 4)) return;
                 int small = smallFor(big, beside);
                 sh.resize(big, small);
@@ -2123,6 +2511,7 @@ public final class Library {
             if (on) { pg.setOnScrollChangeListener((v, x, y, ox, oy) -> { if (y != 0) v.scrollTo(0, 0); }); pg.scrollTo(0, 0); }
             else pg.setOnScrollChangeListener(null);
         }
+        stageLocked = on && pg != null && !docked();
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) box.getLayoutParams();
         int h = on ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
         float w = on ? 1f : 0f;
@@ -2327,37 +2716,46 @@ public final class Library {
 
     // ---- Carousel: the page tinted with the chosen cover ----
 
-    private final Map<String, Integer> coverColors = new HashMap<>();
+    private final Map<String, int[]> coverColors = new HashMap<>();
     private android.animation.ValueAnimator tintAnim;
 
-    /** The page's backdrop takes the chosen cover's colour (its average, mixed into the page's own colour so text reads), crossfading in 300 ms */
+    /**
+     * Home takes on the chosen game's colours, as a console's home does: the cover's top left and bottom right, softened into the page's own colour, as a
+     * gradient across the page. It crossfades from the last game's (320 ms; at once with Motion reduced or off). Row and Carousel follow the strip, Grid,
+     * Compact and Covers the cover a controller is on
+     */
     private void tint(Row r) {
         android.widget.ScrollView page = page();
         if (page == null) return;
         int bg = PUi.col(a, R.color.bn_bg);
+        int[] c = coverColors.get(r.id());
         Bitmap bm = icons.get(r.id());
-        Integer avg = coverColors.get(r.id());
-        if (avg == null && bm != null) {
-            Bitmap one = Bitmap.createScaledBitmap(bm, 1, 1, true);
-            avg = one.getPixel(0, 0);
-            coverColors.put(r.id(), avg);
+        if (c == null && bm != null) {
+            Bitmap two = Bitmap.createScaledBitmap(bm, 2, 2, true);
+            c = new int[] {two.getPixel(0, 0), two.getPixel(1, 1)};
+            coverColors.put(r.id(), c);
         }
-        int to = avg == null ? bg : mix(bg, avg, 0.3f);
-        if (tint != page) { tint = page; tintColor = bg; }
-        int from = tintColor;
-        tintColor = to;
-        if (!Motion.on() || from == to) { page.setBackground(backdrop(to, bg)); return; }
+        int top = c == null ? bg : mix(bg, c[0], 0.34f), end = c == null ? bg : mix(bg, c[1], 0.24f);
+        if (tint != page) { tint = page; tintColor = bg; tintEnd = bg; }
+        int fromTop = tintColor, fromEnd = tintEnd;
+        tintColor = top; tintEnd = end;
+        if (!Motion.on() || (fromTop == top && fromEnd == end)) { page.setBackground(backdrop(top, end, bg)); return; }
         if (tintAnim != null) tintAnim.cancel();   // the D-pad held: one crossfade at a time
-        android.animation.ValueAnimator x = android.animation.ValueAnimator.ofArgb(from, to);
+        android.animation.ValueAnimator x = android.animation.ValueAnimator.ofFloat(0f, 1f);
         tintAnim = x;
-        x.setDuration(300);
-        x.addUpdateListener(v -> { if (tint == page) page.setBackground(backdrop((int) v.getAnimatedValue(), bg)); });
+        x.setDuration(320);
+        x.addUpdateListener(v -> {
+            if (tint != page) return;
+            float f = (float) v.getAnimatedValue();
+            page.setBackground(backdrop(mix(fromTop, top, f), mix(fromEnd, end, f), bg));
+        });
         x.start();
     }
 
-    /** The tint at the top, the page's own colour at the bottom; a little see-through, so the drifting peanuts still show */
-    private static Drawable backdrop(int top, int bg) {
-        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {(top & 0x00FFFFFF) | 0xC8000000, (bg & 0x00FFFFFF) | 0x60000000});
+    /** The tint's first colour at the top left, its second through the middle, the page's own colour at the bottom right; a little see-through, so the
+     *  drifting peanuts still show */
+    private static Drawable backdrop(int top, int end, int bg) {
+        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {(top & 0x00FFFFFF) | 0xCC000000, (end & 0x00FFFFFF) | 0x9C000000, (bg & 0x00FFFFFF) | 0x60000000});
     }
 
     private void untint() {
@@ -2458,9 +2856,29 @@ public final class Library {
     private void nextView(View anchor) {
         int next = HomeViews.next(HomeViews.of(PeanutsPrefs.homeView(a)));
         PeanutsPrefs.homeView(a, HomeViews.KEYS[next]);
-        animateNext = true;
-        render();
+        glide();
         HomeDock.toast(frame(), anchor, HomeViews.NAMES[next]);
+    }
+
+    /** A pinch's step: one column more (d 1) or fewer (d -1) in this view, kept; the covers glide to their new size. False at the view's end */
+    private boolean zoom(int d) {
+        String key = HomeViews.KEYS[view];
+        int w = split ? gridDp() : widthDp();   // the width render() lays the grid out in (a split leaves the pane its room)
+        int z = PeanutsPrefs.homeZoom(a, key), base = HomeViews.columns(view, w);
+        int now = HomeViews.columns(view, w, z), want = HomeViews.columns(view, w, z + d);
+        if (want == now) { Haptics.play(box, Haptics.Word.EDGE); return false; }
+        PeanutsPrefs.homeZoom(a, key, want - base);
+        Haptics.play(box, Haptics.Word.CLICK);
+        glide();
+        return true;
+    }
+
+    /** Another view was chosen: Home is drawn in it, and the covers in sight glide from their old places to their new ones (FlipCovers) */
+    private void glide() {
+        Map<String, android.graphics.Rect> was = FlipCovers.capture(frame(), tiles);
+        animateNext = was.isEmpty();   // the glide is the change's motion; without it the rows enter as after a filter change
+        render();
+        FlipCovers.run(frame(), was, tiles, icons, PUi.dp(a, 16));
     }
 
     /**

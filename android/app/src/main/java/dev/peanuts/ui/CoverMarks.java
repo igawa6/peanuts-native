@@ -42,6 +42,31 @@ final class CoverMarks {
         return lp;
     }
 
+    /**
+     * "New" on a game the library saw less than two weeks ago and that was never started (HomeOrder.isNew): a small banana pill at the cover's top left, the
+     * state's mark keeping the top right. Its height is the mark's; an edge in the letter's colour on a letter cover, as the yellow marks have
+     */
+    static TextView newPill(Context c, int markDp, boolean edged) {
+        TextView t = new TextView(c);
+        t.setText("New");
+        t.setAllCaps(false);
+        t.setTextColor(PUi.col(c, R.color.bn_on_banana));
+        t.setTypeface(PUi.face(800));
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, Math.max(10f, markDp * 0.5f));
+        t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
+        int h = PUi.dp(c, markDp);
+        t.setPadding(PUi.dp(c, markDp * 0.4f), 0, PUi.dp(c, markDp * 0.4f), 0);
+        t.setBackground(PUi.round(PUi.col(c, R.color.bn_banana), h / 2f, edged ? PUi.col(c, R.color.bn_on_banana) : 0, edged ? PUi.dp(c, 1.5f) : 0));
+        t.setElevation(PUi.dp(c, 2));
+        t.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // the cover's description says it
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, h, Gravity.TOP | Gravity.START);
+        int m = PUi.dp(c, Math.max(6, Math.round(markDp / 3f)));
+        lp.setMargins(m, m, m, m);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
     /** An icon in one colour (a Peanuts icon tinted whole), null when this build has none */
     static Drawable icon(Context c, String name, int color) {
         Drawable d = Icons.get(c, name, Icons.Ink.NORMAL);

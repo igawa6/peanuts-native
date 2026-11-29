@@ -228,6 +228,10 @@ public final class PeanutsPrefs {
     public static String homeView(Context c) { return of(c).getString("home_view", "grid"); }
     public static void homeView(Context c, String key) { of(c).edit().putString("home_view", key).apply(); }
 
+    /** Columns a pinch added to (or took from) a view's grid, by view key (Grid, Covers) */
+    public static int homeZoom(Context c, String view) { return of(c).getInt("home_zoom_" + view, 0); }
+    public static void homeZoom(Context c, String view, int d) { of(c).edit().putInt("home_zoom_" + view, d).apply(); }
+
     /** Settings › TV and monitors (dev.peanuts.Screens, #358): true a game plays on a connected TV or monitor; false (the default) the system decides what the TV
      *  shows (Android mirrors the screen, a handheld's firmware may turn its own screens off), and Peanuts only keeps its pages off the TV */
     public static boolean tvPlay(Context c) { return of(c).getBoolean("tv_play", false); }

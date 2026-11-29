@@ -48,6 +48,30 @@ final class HomeViews {
         }
     }
 
+    /**
+     * Whether Home splits (a tablet, an unfolded phone): no second screen shows the game's card, nothing is docked, the view scrolls (Grid, Compact,
+     * Covers: Row and Carousel have the facts at their cover), and the window is at least 840 by 560 dp. The covers take the left, the chosen game's
+     * pane the right
+     */
+    static boolean split(int view, boolean dual, boolean docked, int widthDp, int heightDp) {
+        return !dual && !docked && !shelf(view) && widthDp >= 840 && heightDp >= 560;
+    }
+
+    /** Whether two fingers change this view's columns (HomePinch): Grid and Covers */
+    static boolean zooms(int view) { return clamp(view) == GRID || clamp(view) == COVERS; }
+
+    /**
+     * The columns with a pinch's change (zoom: columns added, less than 0 taken away), within what still reads: Grid at least 2 and at most 7 on a wide
+     * screen (5 on a narrow one, 4 on a phone), Covers at least 3 and at most 10 (7, 6); the other views as they are
+     */
+    static int columns(int view, int widthDp, int zoom) {
+        int base = columns(view, widthDp);
+        if (!zooms(view)) return base;
+        boolean covers = clamp(view) == COVERS;
+        int min = covers ? 3 : 2, max = covers ? (widthDp >= 700 ? 10 : widthDp >= 540 ? 7 : 6) : (widthDp >= 700 ? 7 : widthDp >= 540 ? 5 : 4);
+        return Math.max(min, Math.min(max, base + zoom));
+    }
+
     /** What a wide screen keeps above the strip, in dp (Configuration.screenHeightDp has no status bar): the header with its buttons' words, the tabs.
      *  A first guess: Library fits the cover to the room the page really leaves once it is laid out */
     static final int ABOVE = 148;
