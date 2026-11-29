@@ -241,6 +241,23 @@ public final class PeanutsPrefs {
     public static boolean tvCompanion(Context c) { return of(c).getBoolean("tv_companion", false); }
     public static void tvCompanion(Context c, boolean on) { of(c).edit().putBoolean("tv_companion", on).apply(); }
 
+    /** Settings › Screens › Companion beside the game (CompanionBeside, #1013): on a device with one screen, with a controller connected, the companion shows
+     *  beside the game. On by default */
+    public static boolean beside(Context c) { return of(c).getBoolean("companion_beside", true); }
+    public static void beside(Context c, boolean on) { of(c).edit().putBoolean("companion_beside", on).apply(); }
+
+    /** A game's own arrangement beside its companion for one screen shape (Arrange screens; BesideLayout.save), null: the automatic one. In a file of its own,
+     *  which only the game's process (:game) writes: kept in "peanuts", the launcher's copy of that file put its old contents back over it at its next write
+     *  (as Prefs.open explains for the launcher's file). Read again when it changed on disk, and written with commit(), so Stop cannot drop it */
+    public static String besideLayout(Context c, String titleId, String shape) { return besidePrefs(c).getString(key(titleId, shape), null); }
+    public static void besideLayout(Context c, String titleId, String shape, String layout) {
+        SharedPreferences.Editor e = besidePrefs(c).edit();
+        if (layout == null) e.remove(key(titleId, shape)); else e.putString(key(titleId, shape), layout);
+        e.commit();
+    }
+    @SuppressWarnings("deprecation")
+    private static SharedPreferences besidePrefs(Context c) { return c.getSharedPreferences("peanuts_beside", Context.MODE_MULTI_PROCESS); }
+
     /** The roots the library scans: the game folders first, then the update and DLC folders, then the build folders (walked the same two levels deep, so their
      *  {@code <title ID>/<name>.nup} entries are found); a folder in two lists once */
     public static List<File> roots(Context c) {

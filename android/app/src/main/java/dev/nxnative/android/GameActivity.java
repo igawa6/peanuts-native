@@ -125,6 +125,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // The on-screen controls take every touch and pass it to the host, which tells controls from touchscreen fingers
         controls = new TouchControls(this, Native.hasInput());
         root.addView(controls, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        dev.peanuts.CompanionBeside.attach(this, root, surface, controls);   // PEANUTS: the companion beside the game on one screen, with a controller (#1013)
         // The build tag: an overlay item, on by default (fpsTick follows the switches); bold, flush in the top-left corner
         tag = overlayText(Gravity.TOP | Gravity.START, 1f);
         tag.setText(Prefs.buildTag(this));
@@ -1867,10 +1868,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (padMotion != null) padMotion.detach(id);
         if (order != null) order.removed(id);
         if (pads.remove(id)) controls.setGamepad(!pads.isEmpty());
+        if (pads.isEmpty()) dev.peanuts.CompanionBeside.gamepad(this, false);   // PEANUTS: the last controller gone: the game full screen for the touch controls
     }
     private void padConnected(int id) {
         if (!pads.add(id)) return;
         controls.setGamepad(true);
+        dev.peanuts.CompanionBeside.gamepad(this, true);   // PEANUTS: a controller: the companion may share the screen
         if (rumble != null) rumble.route(id);
         if (padMotion != null) padMotion.attach(id);
     }

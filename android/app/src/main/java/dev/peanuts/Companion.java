@@ -121,6 +121,7 @@ public final class Companion {
     public static void away() {
         away = true;
         closeHere();   // back to the game when it is in front again
+        CompanionBeside.update();   // not beside a game in the background
         tell(decidingGame, "away");
         if (screenUp) { screenUp = false; CompanionScreen.close(); Log.i(TAG, "the game left the foreground: the companion's screen is closed until it is back"); }
         GameScreen.away();
@@ -161,6 +162,7 @@ public final class Companion {
         placeCompanion(game);
         cover(game);
         TvPicture.fit(game);   // a move between displays with the same configuration calls no onConfigurationChanged
+        CompanionBeside.update();   // beside the game when the companion shows nowhere else
     }
 
     private static void placeCompanion(Activity game) {
@@ -451,6 +453,7 @@ public final class Companion {
                     closeWindows();
                 }
                 if (allowed) show(game, gameName, dm); else if (!away) openPage(game);
+                CompanionBeside.update();   // a TV that took the companion: no longer beside the game
             }
             @Override public void onDisplayRemoved(int id) {
                 Log.i(TAG, "display " + id + " went away");
@@ -482,6 +485,7 @@ public final class Companion {
     public static void stop() {
         tell(held, "stopped");
         closeHere();
+        CompanionBeside.stop();
         stopped = true;
         wanted = -1;
         GameScreen.close();
@@ -519,6 +523,7 @@ public final class Companion {
                 (developerReadout ? "showing the developer readout instead" : "second display left to Android"));
         allowed = true;
         show(game, decidingGameName, dm);
+        CompanionBeside.update();   // no screen took it: beside the game, with a controller
     }
 
     private static void show(Activity game, String gameName, DisplayManager dm) {
@@ -586,6 +591,12 @@ public final class Companion {
 
     /** Whether the in-game menu has a Companion row for this game (InGamePanel): one is installed and loads (its Second screen is not Off), and the device has
      *  no second screen of its own to show it on */
+    /** Whether the companion may show beside the game (CompanionBeside): it has loaded, the game is in front on a device without a second screen of its own and
+     *  not on a TV, and no other screen shows the companion (a TV with Companion on a TV, the device's screen while the game is on a TV) */
+    static boolean besideFree(Activity game) {
+        return game == decidingGame && allowed && !stopped && !away && shown == null && !(screenUp && screenPage) && !Screens.onTv(game) && !hasSecondDisplay(game);
+    }
+
     public static boolean inMenu(Activity game) {
         String id = titleId(game);
         return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id);

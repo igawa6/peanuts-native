@@ -4695,3 +4695,22 @@ Peanuts' own: `dev.peanuts.Companion` (`companionDisplay`, `inMenu`, `notHere`, 
 default), `settings.CompanionSection` (the default and the row's text), `ui.LibrarySettings` (the switch), `ui.SettingsSections`,
 `ui.SettingsHelp`.
 Tests: `peanuts/tests/test_tv_screens.py`, `peanuts/tests/test_ingame_menus.py`. Upstream candidate: no (it is Peanuts' companion).
+
+## The companion beside the game on one screen, with a controller (2026-11-29, #1013)
+
+On a device without a second screen of its own, while a controller is connected, the game and its companion share the screen: the game's surface and its
+touch layer take the game's area, the companion's page the rest of the window in a SurfaceView of its own (so a new frame of the page does not make the
+game's window draw again). Side by side or stacked, whichever leaves both bigger (`BesideLayout.auto`); Arrange screens in the in-game menu moves and
+resizes the two and keeps the arrangement per game and screen shape. Without a controller the touch controls need the whole screen, so the game keeps it,
+as on #1134. Settings › Screens › Companion beside the game turns it off. The runtime's `@screen.mode` stays "physical": the page is drawn and its touches
+are mapped as on the second screen.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 3 | `onCreate` after the touch layer: `CompanionBeside.attach(this, root, surface, controls)`; `padConnected` and `onInputDeviceRemoved` beside `controls.setGamepad`: `CompanionBeside.gamepad(this, connected)` | trailing `// PEANUTS: ...` |
+| `android/app/src/main/java/dev/nxnative/android/InGamePanel.java` | 2 | `attach`: the Arrange screens row after Companion; its field and `reset` | `// PEANUTS` |
+
+Peanuts' own: `dev.peanuts.CompanionBeside`, `BesideLayout`, `ArrangeScreens` (new), `CompanionPage` (`PageSurface`, the page in the game's own window, the
+count of pages that show), `Companion` (`besideFree`, the calls that tell `CompanionBeside`), `PeanutsPrefs` (`beside`; `besideLayout` in a file of its own, `peanuts_beside`, which only the game process writes), `ui.LibrarySettings`,
+`ui.SettingsSections`, `ui.SettingsHelp`. Tests: `peanuts/tests/test_companion_beside.py` (`BesideLayoutJvmTest`), `peanuts/tests/test_ingame_menus.py`.
+Upstream candidate: no (it is Peanuts' companion).

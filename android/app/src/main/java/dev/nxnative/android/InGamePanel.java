@@ -53,7 +53,7 @@ public final class InGamePanel {
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static GameMenu menu;
     private static SidePanel panelOf;
-    private static GameMenu.Item backupRow, companionRow;   // PEANUTS: companionRow, the game's companion on one screen
+    private static GameMenu.Item backupRow, companionRow, arrangeRow;   // PEANUTS: companionRow and arrangeRow, the game's companion on one screen
     private static boolean fromGame;     // the quick menu was opened from the game menu: B goes back there
     private static boolean padOpened;    // ... with a controller
     private static final java.util.Map<SidePanel, Rail> rails = new java.util.WeakHashMap<>();
@@ -88,6 +88,16 @@ public final class InGamePanel {
                 menu.close(() -> dev.peanuts.Companion.openHere(a));
             });
             rows.add(companionRow);
+            // PEANUTS: Arrange screens, where the game and the companion sit while they share the screen (dev.peanuts.CompanionBeside, with a controller)
+            arrangeRow = new GameMenu.Item("panel", "Arrange screens", false, () -> {
+                String why = dev.peanuts.CompanionBeside.notArrangeable(a);
+                arrangeRow.value(why, false);
+                if (why != null) return;
+                SidePanel open = one();
+                if (open != null) open.close();
+                menu.close(() -> dev.peanuts.ArrangeScreens.open(a));
+            });
+            rows.add(arrangeRow);
         }
         quickRow = new GameMenu.Item("panel", "Quick menu", true, () -> quick(a, true, padOpened));
         rows.add(quickRow);
@@ -175,7 +185,7 @@ public final class InGamePanel {
         if (holdRun != null) UI.removeCallbacks(holdRun);
         if (backRun != null) UI.removeCallbacks(backRun);
         release();
-        menu = null; panelOf = null; backupRow = null; companionRow = null; quickRow = null; menuRows = null; menuStop = null;   // PEANUTS: companionRow
+        menu = null; panelOf = null; backupRow = null; companionRow = null; arrangeRow = null; quickRow = null; menuRows = null; menuStop = null;   // PEANUTS: companionRow, arrangeRow
         rightPanel = null; bottomPanel = null; bottomScreen = null; topDim = null; rightRows = null; gameRows = null; cover = null; version = null;
         fromGame = false; padOpened = false; homeHeld = false; bottomKeys = false; backDown = false; backHeld = false; shownTab = -1; quickKey = -1; layoutMode = -1;
         stickDir = PadPanel.NONE;

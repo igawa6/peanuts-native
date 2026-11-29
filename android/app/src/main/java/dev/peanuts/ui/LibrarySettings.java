@@ -37,7 +37,7 @@ public final class LibrarySettings {
     public static final int REQ_MOD_FOLDER = 69, REQ_MOD_ZIP = 70;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static String fontsState;   // "Reading the firmware…" and what came of it, while the rows show
-    private static PUi.Setting keysRow, fontsRow, companionsRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, bottomRow, gamesRow, smoothRow, devRow, homeViewRow;
+    private static PUi.Setting keysRow, fontsRow, companionsRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, besideRow, bottomRow, gamesRow, smoothRow, devRow, homeViewRow;
     private static Activity rowsOf;
 
     private LibrarySettings() {}
@@ -130,6 +130,14 @@ public final class LibrarySettings {
                 .toggle(a, PeanutsPrefs.tvCompanion(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.tvCompanion(a, on); refreshRows(); });
         tvCompanionRow.view.setOnClickListener(v -> { if (tvCompanionRow.toggle.isEnabled()) tvCompanionRow.toggle.toggle(); });
         card.addView(tvCompanionRow.view);
+        // Companion beside the game (dev.peanuts.CompanionBeside): only on a device without a second screen, where it shares the one screen with the game
+        besideRow = null;
+        if (!dev.peanuts.Companion.hasSecondDisplay(a)) {
+            besideRow = new PUi.Setting(a, "", "Companion beside the game", null)   // no emoji: its tile is Peanuts' "companion" icon (SettingsSections)
+                    .toggle(a, PeanutsPrefs.beside(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.beside(a, on); refreshRows(); });
+            besideRow.view.setOnClickListener(v -> besideRow.toggle.toggle());
+            card.addView(besideRow.view);
+        }
         companionsRow = new PUi.Setting(a, "🖥️", "Dual-screen companions", Haptics.on(Haptics.Word.TICK, v -> a.startActivity(new Intent().setClassName(a.getPackageName(), "dev.peanuts.CatalogActivity"))))
                 .chevron(a);
         card.addView(companionsRow.view);
@@ -228,6 +236,9 @@ public final class LibrarySettings {
                 : "System: a TV or monitor shows what Android sends it. Tap to start games on the TV instead.");
         if (bottomRow != null) bottomRow.value(PeanutsPrefs.bottomScreen(a) ? "On: a second screen shows the game you are on, with Play and its page. Tap to leave that screen to Android."
                 : "Off: a second screen shows Android's own launcher while you are here. Tap to turn it on.");
+        if (besideRow != null) besideRow.value(PeanutsPrefs.beside(a)
+                ? "On: with a controller connected, the game shares this screen with its companion. Arrange screens in the in-game menu moves them."
+                : "Off: the game keeps the whole screen; Companion in the in-game menu opens the companion over it.");
         if (tvCompanionRow != null) {   // Play on the TV has the game there, and the companion on this device
             boolean play = PeanutsPrefs.tvPlay(a);
             tvCompanionRow.view.setAlpha(play ? 0.5f : 1f);
