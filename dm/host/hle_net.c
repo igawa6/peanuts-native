@@ -2,6 +2,9 @@
 // Cuts: nifm reports no network; socket only hooks up Initialize (returns success, creates no session), the rest of socket/ssl/friends are hooked up as failures when they come into use.
 #include "hle.h"
 #include "hle_coop.h"
+#ifdef __ANDROID__  // PEANUTS begin: profile-selected process-local sockets
+#include "../peanuts/local_udp/dispatch.h"
+#endif  // PEANUTS end
 #include <stdatomic.h>
 #include <errno.h>
 #include <pthread.h>

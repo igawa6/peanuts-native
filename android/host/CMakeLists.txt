@@ -43,6 +43,8 @@ endforeach()
 
 # The host: every C file of dm/host but the Apple-only ones (the same wildcard as the Makefile, so a new hle_*.c needs no change here)
 file(GLOB HOST_C CONFIGURE_DEPENDS ${HOST}/*.c)
+include(${ROOT}/dm/peanuts/local_udp/profiles.cmake)   # PEANUTS: private sockets for approved profile/build pairs
+list(APPEND HOST_C ${ROOT}/dm/peanuts/local_udp/socket.c)   # PEANUTS: in-process UDP
 list(REMOVE_ITEM HOST_C ${HOST}/hle_movie_avc.c)   # VideoToolbox: dm/host/plat/movie_avc_android.c stands in
 list(APPEND HOST_C ${HOST}/plat/plat_android.c ${HOST}/plat/movie_avc_android.c ${HOST}/plat/front_android.c)
 # Local wireless (nn::ldn) over IP: pokopia-native's portable co-op module, wired by dm/host/hle_coop.c and inert unless DM_COOP is set. The module is a pinned
@@ -180,6 +182,12 @@ endfunction()
 
 if(NX_GENERIC_HOST)
   nxhost_add_generic(nxhost)
+  # PEANUTS begin: explicit device regression target, excluded from the application build
+  add_executable(pn_local_udp_test EXCLUDE_FROM_ALL ${ROOT}/dm/peanuts/local_udp/test.c ${ROOT}/dm/peanuts/local_udp/socket.c)
+  target_include_directories(pn_local_udp_test PRIVATE $<TARGET_PROPERTY:nxhost,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(pn_local_udp_test PRIVATE _GNU_SOURCE NX_COOP_VENDOR=0 PN_UDP_TEST_PROFILE=1)
+  target_compile_options(pn_local_udp_test PRIVATE -UNDEBUG)
+  # PEANUTS end
 elseif(NX_GAMES)
   foreach(g ${NX_GAME_LIST})
     if(NOT g MATCHES "^[0-9A-F]+$" OR NOT EXISTS ${ROOT}/dm/games/${g}/game.tsv)
