@@ -626,7 +626,13 @@ static uint32_t process_view(int num, uint64_t *regs) {
         int k = pmap_find(dst, size);
         if (!k || g_pmap[k - 1].dst != dst || g_pmap[k - 1].size != size || g_pmap[k - 1].src != src) r = 0xD401;
         else {
-            if (g_pmap[k - 1].before) dm_hook_guard(m, src - (uintptr_t)m->base, (uint8_t *)(uintptr_t)dst, g_pmap[k - 1].before, g_pmap[k - 1].blen);
+            if (g_pmap[k - 1].before) {
+                dm_hook_guard(m, src - (uintptr_t)m->base, (uint8_t *)(uintptr_t)dst, g_pmap[k - 1].before, g_pmap[k - 1].blen);
+                for (int j = 0; j < g_npmap; j++) if (j != k - 1 && g_pmap[j].before) {   // checked now: another view of the same text takes it as its base (no second report)
+                    uint64_t lo = src > g_pmap[j].src ? src : g_pmap[j].src, e0 = src + g_pmap[k - 1].blen, e1 = g_pmap[j].src + g_pmap[j].blen, hi = e0 < e1 ? e0 : e1;
+                    if (lo < hi) memcpy(g_pmap[j].before + (lo - g_pmap[j].src), (void *)(uintptr_t)lo, hi - lo);
+                }
+            }
             plat_icache_invalidate((void *)(uintptr_t)src, size);   // the game's fetches see what was written (exlaunch flushes too)
             (void)guest_release(dst, dst + size);
             free(g_pmap[k - 1].before); g_pmap[k - 1] = g_pmap[--g_npmap];
