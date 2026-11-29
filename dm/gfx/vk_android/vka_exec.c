@@ -836,6 +836,20 @@ static void buf_update(const void *data, uint64_t dst, uint64_t n) {   // inline
 
 // ---------- Clears ----------
 static float srgb_enc(float c) { c = c < 0 ? 0 : c > 1 ? 1 : c; return c <= 0.0031308f ? 12.92f * c : 1.055f * powf(c, 1 / 2.4f) - 0.055f; }
+// PEANUTS begin: the channels a colour format has as a clear mask so a mask that covers them all is a whole clear
+static uint32_t fmt_chan_mask(VkFormat v) {
+    switch (v) {
+    case VK_FORMAT_R8_UNORM: case VK_FORMAT_R8_SNORM: case VK_FORMAT_R8_UINT: case VK_FORMAT_R8_SINT: case VK_FORMAT_R8_SRGB:
+    case VK_FORMAT_R16_UNORM: case VK_FORMAT_R16_SNORM: case VK_FORMAT_R16_UINT: case VK_FORMAT_R16_SINT: case VK_FORMAT_R16_SFLOAT:
+    case VK_FORMAT_R32_UINT: case VK_FORMAT_R32_SINT: case VK_FORMAT_R32_SFLOAT: return 0x1;
+    case VK_FORMAT_R8G8_UNORM: case VK_FORMAT_R8G8_SNORM: case VK_FORMAT_R8G8_UINT: case VK_FORMAT_R8G8_SINT: case VK_FORMAT_R8G8_SRGB:
+    case VK_FORMAT_R16G16_UNORM: case VK_FORMAT_R16G16_SNORM: case VK_FORMAT_R16G16_UINT: case VK_FORMAT_R16G16_SINT: case VK_FORMAT_R16G16_SFLOAT:
+    case VK_FORMAT_R32G32_UINT: case VK_FORMAT_R32G32_SINT: case VK_FORMAT_R32G32_SFLOAT: return 0x3;
+    case VK_FORMAT_B10G11R11_UFLOAT_PACK32: case VK_FORMAT_R5G6B5_UNORM_PACK16: case VK_FORMAT_B5G6R5_UNORM_PACK16: return 0x7;
+    default: return 0xf;
+    }
+}
+// PEANUTS end
 static VkClearColorValue color_value(const vka_fmt *f, const float rgba[4]) {
     VkClearColorValue v;
     for (int i = 0; i < 4; i++) {
@@ -891,6 +905,19 @@ static int clear_in_pass(const vka_pclear *c) {
 }
 void vka_clear_outside(const vka_pclear *c) {
     vka_img *im = c->im; VkClearValue val = c->out;
+    // PEANUTS begin: a colour clear through a colour view of a D16 or D32F texture is a depth clear to the red value
+    if (c->ci >= 0 && im->f.kind == 3 && (im->f.vk == VK_FORMAT_D16_UNORM || im->f.vk == VK_FORMAT_D32_SFLOAT)) {
+        float d = c->out.color.float32[0]; VkClearValue z; memset(&z, 0, sizeof z); z.depthStencil.depth = d > 0 ? (d < 1 ? d : 1) : 0;
+        if (c->whole) { VkImageSubresourceRange rg = {VK_IMAGE_ASPECT_DEPTH_BIT, c->lv, 1, c->l0, c->nl}; vk.vkCmdClearDepthStencilImage(g_cb, im->img, VK_IMAGE_LAYOUT_GENERAL, &z.depthStencil, 1, &rg); }
+        else clear_rect(im, im->f.vk, VK_IMAGE_ASPECT_DEPTH_BIT, c->lv, c->l0, c->nl, c->rc, &z);
+        if (c->whole) vka_barrier_stages(g_cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+        else vka_barrier_stages(g_cb, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+        static _Atomic int nz; if (atomic_fetch_add(&nz, 1) < 4) VLOG("depth texture cleared through a colour view: serial %llu VkFormat %d %ux%u level %u layers %u+%u %s depth %g",
+            (unsigned long long)im->serial, im->f.vk, im->w, im->h, c->lv, c->l0, c->nl, c->whole ? "whole" : "part", z.depthStencil.depth);
+        return;
+    }
+    // PEANUTS end
     if (c->ci >= 0) {
         int is3d = im->d.target == NVN_TEXTURE_TARGET_3D, some = is3d && (c->l0 || c->nl < vka_img_slices(im, c->lv));   // some of a 3D texture's slices: through a 2D-array view of them
         if (c->whole && c->fmt == im->f.vk && !some) {
@@ -931,7 +958,8 @@ static void clear_color(const p_clear_color *c) {
     if (atomic_load_explicit(&vka_rb_track, memory_order_relaxed) && !im->is_video) vka_rb_color = (uint8_t)(1 + (f.srgb != 0));   // PEANUTS: texture readback: a colour clear counts as a use as a colour target, as a pass does (noted with the write on the next line: vka_readback.inc)
     vka_img_written(im); g_stat_ops++;
     // PEANUTS: a channel-masked clear is drawn outside the pass (color_masked)
-    if ((c->mask & 0xf) != 0xf) { vka_rp_end(); color_masked(im, f.vk, f.kind, lv, l0, nl, rc, c->mask, &pc.out.color); vka_barrier(g_cb); return; }
+    uint32_t has = fmt_chan_mask(f.view);   // PEANUTS: a mask that covers every channel of the format is a whole clear
+    if ((c->mask & has) != has) { vka_rp_end(); color_masked(im, f.vk, f.kind, lv, l0, nl, rc, c->mask, &pc.out.color); vka_barrier(g_cb); return; }
     int inpass = clear_in_pass(&pc); if (!inpass) vka_clear_outside(&pc);
     if (g_rcl > 0 && im->d.target == NVN_TEXTURE_TARGET_3D) { g_rcl--; VLOG("rc 3d clear: frame %llu serial %llu %ux%ux%u fmt %#x level %u slices %u+%u of %u, %s, %s, rgba %g %g %g %g", (unsigned long long)g_frame, (unsigned long long)im->serial,
         im->w, im->h, vka_img_slices(im, 0), t->d.format, lv, l0, nl, vka_img_slices(im, lv), part ? "scissored" : "whole", inpass ? "in the pass" : "outside", c->rgba[0], c->rgba[1], c->rgba[2], c->rgba[3]); }   // DM_VK_RC_LOG
@@ -1100,7 +1128,8 @@ static void clear_tex(const p_clear_tex *c) {
     VkClearValue val;
     if (c->is_uint) for (int i = 0; i < 4; i++) val.color.uint32[i] = c->c.u[i]; else val.color = color_value(&f, c->c.f);
     // PEANUTS begin: channel-masked ClearTexture
-    if ((c->mask & 0xf) != 0xf) {
+    uint32_t has = fmt_chan_mask(f.view);   // PEANUTS: a mask that covers every channel of the format is a whole clear
+    if ((c->mask & has) != has) {
         if (is3d) { VRED_ONCE("ClearTexture with channel mask %#x of a 3D texture is not on Vulkan yet: skipped", c->mask); return; }
         vka_rp_end();
         int32_t x0 = c->r.xoffset > 0 ? c->r.xoffset : 0, y0 = c->r.yoffset > 0 ? c->r.yoffset : 0;

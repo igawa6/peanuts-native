@@ -482,6 +482,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** such a pass draws into a colour shadow of the same pixel size, copied in before and back after the pass through a buffer, as a compressed render target is ([Compressed textures as render targets through an uncompressed shadow](#compressed-textures-as-render-targets-through-an-uncompressed-shadow); `shrt_block`; D16 and D32F, whose Metal pixel is the NVN pixel; not D24S8).
 - **Found on:** [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md).
 
+### A depth texture drawn through a colour view (Android)
+
+- **Symptom:** (Android, Turnip) a spot light's shadow comes and goes: Luigi's Mansion 3's window light in the hotel lobby shows on only 2-3 % of frames, two frames at a time, and the log has `image VkFormat 124 … asked for a view as VkFormat 70, which its format list does not have: viewed in its own format`. <!-- PEANUTS: issue #413 -->
+- **Cause:** the game draws into its D16 shadow maps through R16 views. Vulkan has no colour view of a depth image, so the replay attached a D16 view with the colour aspect, which Vulkan does not allow. Turnip drew those passes right only in tile memory: with `TU_DEBUG=gmem` the light shows on every frame, and `sysmem`, `nolrz`, `flushall`, `syncdraw` and `noubwc` change nothing.
+- **Fix:** general, every game. As on the Mac ([A depth texture drawn through a colour view](#a-depth-texture-drawn-through-a-colour-view)), a D16 or D32_SFLOAT texture drawn through a colour view of its texel size draws into a colour shadow, copied in before the pass and back after it through a staging buffer (`vka_draw.c` `zrt_attach`; a buffer copy takes the depth aspect on every device, an image copy between a depth and a colour format needs VK_KHR_maintenance8). A colour clear of such a texture outside a pass is a depth clear to the red value. A clear whose channel mask covers every channel of the format is a whole clear, as on the Mac ([A channel mask that covers every channel is a whole clear](#a-channel-mask-that-covers-every-channel-is-a-whole-clear)), and not the masked-clear draw (`vka_exec.c` `fmt_chan_mask`): the game clears these R16 views with mask 0x1, and the masked-clear draw skips them because a D16 image is not a colour attachment. The log says `depth texture drawn through a colour view …`.
+- **Measured:** AYN Thor (Adreno 740), Turnip 27.0.0-R2-Oneui (Mesa `2648b2059f`), the lobby with the camera still: the window light on every frame; GPU 11.6 → 12.9 ms a frame, 30 FPS held.
+- **Found on:** [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md).
+
 ### The same texture attached at two colour slots
 
 - **Symptom:** a G-buffer target holds only scattered squares (a different order for each 32×32 tile).

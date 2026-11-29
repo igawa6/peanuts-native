@@ -63,7 +63,7 @@ A deferred renderer: the scene draws into a G-buffer of two integer targets (R32
 - The Turnip v26.2.0 R5 seed contains 314 pipelines. A fresh cache prepared all 314 in 4.1 seconds before gameplay. The warm relaunch loaded the saved cache and prepared 317 keys in the background.
 - The PC targeted build for update 1.4.0 and both Multiplayer Packs took 69.45 seconds, compared with 165.32 seconds for a full build and 0.69 seconds for an incremental build. The resulting runtime pack payloads matched byte for byte.
 - **Resolved: coloured dashed lines along triangle edges in the flashlight's light on Turnip** <!-- PEANUTS: DM_VK_QUAD_SHFL --> (#283; every Turnip build, gone with the flashlight off). 28 pixel shaders take their own derivatives with warp shuffles inside a quad, and Turnip may end helper lanes before a plain shuffle reads them. **Current:** the replay makes those shuffles quad operations (`DM_VK_QUAD_SHFL`, on by default on Turnip): [Warp shuffles inside a quad read ended helper lanes on Turnip](../../../docs/reference/shaders.md#warp-shuffles-inside-a-quad-read-ended-helper-lanes-on-turnip). Checked on the AYN Thor with Turnip v26.2.0 R5 from the reporter's save; Qualcomm's driver not tried.
-- **Open:** reflections on lamp-lit lobby floors can flicker while Luigi is stationary or moving. An attachment-copy experiment changed no pixels in matched-driver replay. The same captured frame rendered different lighting on two Turnip versions.
+- **Resolved: the lobby's window light flickered on Turnip** (issue #413). <!-- PEANUTS: issue #413 --> The spot lights' D16 shadow maps are also drawn through R16 views, and Turnip drew those passes right only in tile memory, so the window light on the lobby walls showed on 2-3 % of frames. **Current:** such passes draw through a colour shadow: [A depth texture drawn through a colour view (Android)](../../../docs/reference/rendering.md#a-depth-texture-drawn-through-a-colour-view-android). AYN Thor, Turnip 27.0.0-R2-Oneui: the window light on every frame, GPU 11.6 → 12.9 ms a frame. The lamp-lit floor reflections were not measured on their own.
 
 ## Files and shaders
 
@@ -93,6 +93,7 @@ General host changes first needed here; each applies to every game:
 - **Live dynamic-resolution images backed by shared physical storage** (`image_texture`): [Live resolution variants share physical image storage](../../../docs/reference/rendering.md#live-resolution-variants-share-physical-image-storage).
 - **The engine's `.dict` / `.data` / `.patch` archives** (`nlg_shaders`, `nlg_patch_section`): [01, Compressed RomFS content](../../../docs/agents/01-extract.md#compressed-romfs-content).
 - **The frame limiter's milliseconds written in game memory** (`hle_fpslock.c`, `fps_target` with `present_interval display`): [the profile keys](../README.md#keys).
+- **Depth textures drawn through colour views on Android** (`zrt_attach`, `fmt_chan_mask`): [A depth texture drawn through a colour view (Android)](../../../docs/reference/rendering.md#a-depth-texture-drawn-through-a-colour-view-android). <!-- PEANUTS: issue #413 -->
 
 ## Open
 

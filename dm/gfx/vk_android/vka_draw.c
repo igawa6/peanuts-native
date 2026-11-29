@@ -211,7 +211,7 @@ static struct {
     int swrite;                                          // a draw of the pass wrote memory (storage buffers or images, raw global stores, a geometry shader's claim)
     int bar_pending;                                     // a game barrier came inside the pass and was taken there (vka_rp_game_barrier): the draws after it are checked (bar_hazard)
     int rt_cont, dread, dloop;                           // SET_RT continued the pass; a draw of the pass sampled its depth attachment; a draw of the pass entered a depth feedback loop (V.fb_loop)   // PEANUTS: dloop
-    struct { vka_img *im, *sh; uint32_t lv, l0, nl, bw, bh; } bc[8]; int nbc;   // block-compressed targets drawn through their shadows (bcrt_attach), copied back at the pass end
+    struct { vka_img *im, *sh; uint32_t lv, l0, nl, bw, bh; VkBuffer zb; VkDeviceSize zo; } bc[8]; int nbc;   // block-compressed targets drawn through their shadows (bcrt_attach), copied back at the pass end   // PEANUTS: zb is the staging buffer of a depth texture drawn through a colour view (zrt_attach)
     int rsc; float rsf;                                  // PEANUTS: its targets are scaled images (DM_RES_SCALE, vka_rp_rs), and the factor (1.0 when not): viewports and scissors are scaled by it
 } R;
 // Inline uniform updates (OP_UPDATE_UB) that came with a render pass open (DM_VK_UB_DEFER, default 1): Vulkan forbids vkCmdCopyBuffer inside a rendering pass, and ending the
@@ -503,9 +503,61 @@ static VkImageView bcrt_attach(const p_set_rt *rt, int i, vka_img *im, const vka
     *w = bw; *h = bh; *nlo = nl; *shp = sh;
     return v;
 }
+// PEANUTS begin: Vulkan has no colour view of a depth image so such a pass draws into a colour shadow that is copied in and back through a buffer (issue #413)
+static struct { int fmt; uint32_t w, h, nl, slot; tex_t t; vka_span buf; } g_zsh[16]; static int g_nzsh;   // a shadow for each colour slot and shape
+static uint64_t g_zrt_n;   // passes drawn through a shadow (logged at milestones)
+static VkImageView zrt_attach(const p_set_rt *rt, int i, vka_img *im, const vka_fmt *f, uint32_t *w, uint32_t *h, uint32_t *nlo, vka_img **shp) {
+    if (!(rt->has_cview[i] && rt->cview[i].set_format) || !(im->f.vk == VK_FORMAT_D16_UNORM || im->f.vk == VK_FORMAT_D32_SFLOAT) || f->kind >= 3 || bc_fmt(f) ||
+        f->bpb != im->f.bpb || im->samples != 1 || im->d.target == NVN_TEXTURE_TARGET_3D || R.nbc == 8) return VK_NULL_HANDLE;
+    uint32_t lv, l0, nl; rt_range(im, &rt->cview[i], rt->has_cview[i], &lv, &l0, &nl);
+    if (lv >= im->levels || !nl) return VK_NULL_HANDLE;
+    uint32_t mw = im->w >> lv ? im->w >> lv : 1, mh = im->h >> lv ? im->h >> lv : 1;
+    int fmt = rt->cview[i].format, k = 0;
+    while (k < g_nzsh && !(g_zsh[k].fmt == fmt && g_zsh[k].w == mw && g_zsh[k].h == mh && g_zsh[k].nl == nl && g_zsh[k].slot == (uint32_t)i)) k++;
+    if (k == g_nzsh) {
+        if (k == 16) { VRED_ONCE("depth textures through colour views: more than 16 shadow shapes so the rest keep the old view"); return VK_NULL_HANDLE; }
+        VkDeviceSize bytes = (VkDeviceSize)mw * mh * nl * im->f.bpb;
+        if (!vka_static(bytes, 256, &g_zsh[k].buf)) { VRED_ONCE("depth textures through colour views: no staging buffer of %llu bytes so the old view is used", (unsigned long long)bytes); return VK_NULL_HANDLE; }
+        tex_t *t = &g_zsh[k].t; memset(t, 0, sizeof *t);
+        t->d.target = nl > 1 ? NVN_TEXTURE_TARGET_2D_ARRAY : NVN_TEXTURE_TARGET_2D; t->d.format = (uint32_t)fmt; t->d.width = mw; t->d.height = mh; t->d.depth = nl; t->d.levels = 1;
+        nvn_tex_layout(&t->d, &t->L); t->serial = nvn_new_serial();
+        g_zsh[k].fmt = fmt; g_zsh[k].w = mw; g_zsh[k].h = mh; g_zsh[k].nl = nl; g_zsh[k].slot = (uint32_t)i; g_nzsh++;
+        VLOG("depth texture drawn through a colour view: a %ux%u x%u colour shadow in NVN format %#x for colour slot %d (serial %llu) with %llu staging bytes", mw, mh, nl,
+             (unsigned)fmt, i, (unsigned long long)t->serial, (unsigned long long)bytes);
+    }
+    vka_img *sh = vka_tex_get(&g_zsh[k].t, g_cb);   // looked up each time since the image may be made again
+    if (!sh || !(sh->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) || sh->f.vk != f->view || sh->f.bpb != im->f.bpb || sh->w != mw || sh->h != mh) {
+        VRED_ONCE("depth texture drawn through a colour view: no colour shadow in NVN format %#x (%ux%u) so the old view is used", (unsigned)fmt, mw, mh);
+        return VK_NULL_HANDLE;
+    }
+    vka_tex_own(im, g_cb); vka_tex_own(sh, g_cb);
+    VkImageView v = vka_view(sh, f->view, nl > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, nl, NULL);
+    if (!v) return VK_NULL_HANDLE;
+    const vka_span *b = &g_zsh[k].buf;   // copy the level in for a pass that loads it or draws only part of it
+    VkBufferImageCopy zc = {b->off, 0, 0, {VK_IMAGE_ASPECT_DEPTH_BIT, lv, l0, nl}, {0, 0, 0}, {mw, mh, 1}}, cc = {b->off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, nl}, {0, 0, 0}, {mw, mh, 1}};
+    vka_barrier(g_cb); vk.vkCmdCopyImageToBuffer(g_cb, im->img, VK_IMAGE_LAYOUT_GENERAL, b->buf, 1, &zc);
+    vka_barrier(g_cb); vk.vkCmdCopyBufferToImage(g_cb, b->buf, sh->img, VK_IMAGE_LAYOUT_GENERAL, 1, &cc); vka_barrier(g_cb);
+    R.bc[R.nbc].im = im; R.bc[R.nbc].sh = sh; R.bc[R.nbc].lv = lv; R.bc[R.nbc].l0 = l0; R.bc[R.nbc].nl = nl; R.bc[R.nbc].bw = mw; R.bc[R.nbc].bh = mh;
+    R.bc[R.nbc].zb = b->buf; R.bc[R.nbc++].zo = b->off;
+    uint64_t n = ++g_zrt_n; uint64_t vka_frame(void);
+    if (n <= 8 || n == 100 || n == 1000 || n == 10000 || n == 100000 || n == 1000000) VLOG("depth texture drawn through a colour view (pass %llu of them): frame %llu texture serial %llu (VkFormat %d %ux%u level %u layers %u+%u) "
+        "as colour slot %d through a %ux%u shadow (serial %llu VkFormat %d) copied in and back through %llu bytes", (unsigned long long)n, (unsigned long long)vka_frame(),
+        (unsigned long long)im->serial, im->f.vk, im->w, im->h, lv, l0, nl, i, mw, mh, (unsigned long long)sh->serial, sh->f.vk, (unsigned long long)((VkDeviceSize)mw * mh * nl * im->f.bpb));
+    *w = mw; *h = mh; *nlo = nl; *shp = sh;
+    return v;
+}
+// PEANUTS end
 static void bcrt_flush(void) {   // the shadows' blocks into their textures (after the pass's barrier)
     if (!R.nbc) return;
     for (int k = 0; k < R.nbc; k++) {
+        if (R.bc[k].zb) {   // PEANUTS: copy a depth texture's colour shadow back through its staging buffer (zrt_attach)
+            VkBufferImageCopy cc = {R.bc[k].zo, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, R.bc[k].nl}, {0, 0, 0}, {R.bc[k].bw, R.bc[k].bh, 1}};
+            VkBufferImageCopy zc = {R.bc[k].zo, 0, 0, {VK_IMAGE_ASPECT_DEPTH_BIT, R.bc[k].lv, R.bc[k].l0, R.bc[k].nl}, {0, 0, 0}, {R.bc[k].bw, R.bc[k].bh, 1}};
+            vk.vkCmdCopyImageToBuffer(g_cb, R.bc[k].sh->img, VK_IMAGE_LAYOUT_GENERAL, R.bc[k].zb, 1, &cc); vka_barrier(g_cb);
+            vk.vkCmdCopyBufferToImage(g_cb, R.bc[k].zb, R.bc[k].im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &zc); vka_barrier(g_cb);
+            vka_img_written(R.bc[k].im); R.bc[k].zb = VK_NULL_HANDLE;
+            continue;
+        }
         VkImageCopy rc = bcrt_region(R.bc[k].im, R.bc[k].lv, R.bc[k].l0, R.bc[k].nl, R.bc[k].bw, R.bc[k].bh, 1);
         vk.vkCmdCopyImage(g_cb, R.bc[k].sh->img, VK_IMAGE_LAYOUT_GENERAL, R.bc[k].im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &rc);
         vka_img_written(R.bc[k].im);
@@ -585,6 +637,16 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         const tex_t *t = rt->color[i]; if (!t) continue;
         vka_img *im = vka_tex_get(t, g_cb); vka_fmt f;
         if (!im || !vka_fmt_of(rt->has_cview[i] && rt->cview[i].set_format ? rt->cview[i].format : t->d.format, &f)) continue;
+        if (im->f.kind >= 3 && f.kind < 3) {   // PEANUTS: a depth texture drawn through a colour view uses its colour shadow (zrt_attach)
+            uint32_t zw, zh, znl; vka_img *zs = NULL; VkImageView zv = zrt_attach(rt, i, im, &f, &zw, &zh, &znl, &zs);
+            if (zv) {
+                ca[i].imageView = zv; R.cf[i] = f.view; R.ckind[i] = f.kind; samples = 1; fb_im[nfb] = zs; fb_lv[nfb++] = 0; s_im[i] = zs; s_lv[i] = 0; s_nl[i] = znl;
+                R.cnl[i] = znl; R.cext[i] = (VkExtent2D){zw, zh};
+                if (zw < w) w = zw; if (zh < h) h = zh; if (znl < layers) layers = znl;
+                rt_peek("depth through colour", i, t, im, R.bc[R.nbc - 1].lv, R.bc[R.nbc - 1].l0, znl);
+                continue;
+            }
+        }
         if (!(im->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) || f.kind >= 3) {
             uint32_t bw, bh, bnl; vka_img *sh = NULL; VkImageView bv = f.kind < 3 ? bcrt_attach(rt, i, im, &f, &bw, &bh, &bnl, &sh) : VK_NULL_HANDLE;
             if (bv) {   // a block-compressed texture drawn into through an uncompressed view: its shadow (bcrt_attach)
