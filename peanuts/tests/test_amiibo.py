@@ -256,7 +256,7 @@ class InGame(unittest.TestCase):
     def test_words(self):
         for f in (PKG / 'AmiiboCard.java', PKG / 'AmiiboTab.java', PKG / 'AmiiboWatch.java'):
             for s in literals(f):
-                for bad in ('·', '•', ' - ', '—', '–', '!', 'Loading', 'Oops'):
+                for bad in ('\u00b7', '\u2022', ' - ', '\u2014', '\u2013', '!', 'Loading', 'Oops'):   # escapes: a test holding the characters themselves is flagged too
                     self.assertNotIn(bad, s, f'{f.name}: "{s}"')
 
 
