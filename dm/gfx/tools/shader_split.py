@@ -3873,6 +3873,12 @@ def scan_file_in(args):
     if ext in ('.data', '.patch', '.debug', '.nxpc') and os.path.exists(stem + '.dict'): return rel, {}, set(), {}   # read through its Next Level Games index (nlg_shaders)
     with open(path, 'rb') as f: head = f.read(16)
     found = Shaders(); trees = {}
+    # PEANUTS begin: identify Larian containers by their footer before reading the index.
+    if ext.lower() == '.pak':
+        import lspk_shaders
+        if lspk_shaders.scan(path, rel, found, glslc_shaders):
+            return rel, uniq_keys(found), var_pairs(found), trees
+    # PEANUTS end
     if head[:12] == VFS3:   # PEANUTS: a Level-5 VFS3 archive (vfs3_members): its shader members, each checked against its extension
         with open(path, 'rb') as f:
             for name, data in vfs3_members(f, rel):
