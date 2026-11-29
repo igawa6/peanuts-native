@@ -16,8 +16,9 @@
 #   here) and the game's own line from peanuts/kits/notes/<title ID>.txt, which is then emptied. nxKits gave the manifest the same revs.
 # Then it makes the "kits" release when it is not there (a pre-release, never Latest; the updater only offers releases with an .apk, so it ignores this
 # one), uploads the kits whose file is not there yet (a kit's name carries its SHA-256: an unchanged kit is never uploaded twice, a fixed one is a new file
-# no cache can confuse with the old), the manifest kits-<version>.tsv over the old one and the history as kits-history.tsv, and deletes the kits no
-# manifest of the last three versions names. Commit peanuts/kits/ afterwards.
+# no cache can confuse with the old), the manifest kits-<version>.tsv and the game index kits-index-<version>.tsv over the old ones (a fix with --only
+# changes those games' rows only) and the history as kits-history.tsv, and deletes the kits no manifest of the last three versions names. Commit
+# peanuts/kits/ afterwards.
 #
 # --dry-run checks everything and downloads what it compares with, but uploads, deletes and writes nothing: each such step is printed.
 # PN_KITS_REPO=<owner/name> publishes to another repository, for a test.
@@ -39,6 +40,7 @@ done
 repo=${PN_KITS_REPO:-igawa6/peanuts-native}
 dir=android/app/build/nxkits
 manifest=$dir/kits-$version.tsv
+index=$dir/kits-index-$version.tsv
 history=peanuts/kits/history.tsv
 kits() { python3 peanuts/scripts/kits.py "$@"; }
 run() { if [ -n "$dry" ]; then echo "would run: $*"; else "$@"; fi; }
@@ -87,14 +89,20 @@ if grep -qx "kits-$version.tsv" "$tmp/there"; then
     if [ -n "$only" ]; then
         fetch "kits-$version.tsv" "$tmp/online"
         kits merge "$tmp/online/kits-$version.tsv" "$manifest" $only_args > "$tmp/kits-$version.tsv"
+        # the index likewise: the published one with these games' rows, or these rows alone (the app keeps its own row of every other game)
+        published=-
+        if grep -qx "kits-index-$version.tsv" "$tmp/there"; then fetch "kits-index-$version.tsv" "$tmp/online"; published=$tmp/online/kits-index-$version.tsv; fi
+        kits merge "$published" "$index" $only_args > "$tmp/kits-index-$version.tsv"
     else
         cp "$manifest" "$tmp/kits-$version.tsv"
+        cp "$index" "$tmp/kits-index-$version.tsv"
     fi
 elif [ -n "$only" ]; then
     echo "kits-$version.tsv is not published yet: the first publish of a version takes every game (no --only)" >&2
     exit 1
 else
     cp "$manifest" "$tmp/kits-$version.tsv"
+    cp "$index" "$tmp/kits-index-$version.tsv"
 fi
 
 # the history in the tree has every published row
@@ -128,6 +136,7 @@ for f in $(awk -F'\t' '!/^#/ { print $3 }' "$tmp/kits-$version.tsv"); do
     new=$((new + 1)); bytes=$((bytes + $(wc -c < "$dir/$f")))
 done
 run gh release upload kits "$tmp/kits-$version.tsv" --repo "$repo" --clobber
+run gh release upload kits "$tmp/kits-index-$version.tsv" --repo "$repo" --clobber
 if [ -f "$history" ]; then cp "$history" "$tmp/kits-history.tsv"; else : > "$tmp/kits-history.tsv"; fi   # no history only on a dry run's first publish
 run gh release upload kits "$tmp/kits-history.tsv" --repo "$repo" --clobber
 

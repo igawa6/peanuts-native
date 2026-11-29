@@ -5,8 +5,8 @@ on a phone. Python 3 and its standard library only; every command exits non-zero
   kits.py build [--only <title ID>...] [--version V]
       ./gradlew nxKits for the release's games (android/app/gradle.properties' nxGames, as the release APK) or these, with the fake pack engine (no stage).
   kits.py verify [<dir>] [--complete] [--only <title ID>...] [--twice [--version V]] [--allow-dev-seeds]
-      each kit and the manifest in <dir> (default android/app/build/nxkits) against the tree and build.gradle's own rules; --twice runs nxKits twice first
-      and wants the same bytes both times.
+      each kit, the manifest and the game index in <dir> (default android/app/build/nxkits) against the tree and build.gradle's own rules; --twice runs
+      nxKits twice first and wants the same bytes both times.
   kits.py equivalence [--only <title ID>...]
       from the tree alone: a remote tools.zip with each game's kit placed over it (Kits.place) holds what a bundled tools.zip holds of the game.
   kits.py diff <old manifest> <new manifest> [--kits <dir>...]
@@ -16,8 +16,8 @@ on a phone. Python 3 and its standard library only; every command exits non-zero
   kits.py seed [<dir>] [--version V] [--date YYYY-MM-DD]
       peanuts/kits/history.tsv's first rows, rev 1 for every release game, before anything is published.
   kits.py history <version> --manifest <m> [--dir <d>] [--previous <d>...] [--only <title ID>...] [--need] [--first-publish] [--dry-run] [--date D]
-  kits.py merge <published manifest> <new manifest> --only <title ID>...
-      both for release-kits.sh: the history rows of the changed kits, and a fix's manifest.
+  kits.py merge <published manifest or index, or -> <new manifest or index> --only <title ID>...
+      both for release-kits.sh: the history rows of the changed kits, and a fix's manifest and game index.
 """
 import argparse
 import datetime
@@ -35,6 +35,7 @@ REPO = Path(__file__).resolve().parents[2]
 DIR = 'android/app/build/nxkits'
 GENERATED = 'android/app/build/generated/nxgenericprofile/assets/profiles'   # nxGenericProfiles' play files, what the APK carries
 BAKED = 'android/app/build/generated/nxkits/assets/kits/manifest.tsv'   # the manifest a remote APK carries
+BAKED_INDEX = 'android/app/build/generated/nxkits/assets/kits/index.tsv'   # and its game index
 HISTORY = 'peanuts/kits/history.tsv'
 NOTES = 'peanuts/kits/notes'
 HISTORY_HEAD = '# build kit history\tformat 1'
@@ -175,10 +176,30 @@ def manifest_text(line, rows):
 
 
 def one_manifest(d):
-    ms = sorted(Path(d).glob('kits-*.tsv'))
+    ms = sorted(p for p in Path(d).glob('kits-*.tsv') if not p.name.startswith(('kits-index-', 'kits-history')))
     if len(ms) != 1:
         raise Problem(f'{d}: {len(ms)} manifests (kits-<version>.tsv), one expected: run kits.py build')
     return ms[0]
+
+
+def read_index(path):
+    """The game index (kits-index-<version>.tsv): its app version, its first line and each game's row by title ID, a row being the game's NX_PROFILES line
+    as Profile.parse reads it (title ID first, at least 5 columns). Problem when it is not well formed"""
+    path = Path(path)
+    text = path.read_text(encoding='utf-8')
+    lines = text.split('\n')
+    m = re.fullmatch(r'# build kit index\tformat 1\tapp (\S+)', lines[0])
+    if not m or not text.endswith('\n'):
+        raise Problem(f'{path}: not a format 1 game index ("# build kit index<TAB>format 1<TAB>app V", one row a line)')
+    rows = {}
+    for n, line in enumerate(lines[1:-1], 2):
+        c = line.split('\t')
+        if not ID.fullmatch(c[0]) or len(c) < 5:
+            raise Problem(f'{path}:{n}: not a game\'s row (title ID first, at least 5 columns)')
+        if c[0] in rows:
+            raise Problem(f'{path}:{n}: {c[0]} has a row already')
+        rows[c[0]] = line
+    return m[1], lines[0], rows
 
 
 def read_kit(path):
@@ -304,9 +325,20 @@ def verify(repo, d, complete=False, only=(), allow_dev_seeds=False):
         out += [f'{g}: a release game without a kit' for g in release if g not in rows]
         out += [f'{g}: a kit of a game the release does not have' for g in rows if g not in release]
     out += [f'{g}: no kit' for g in only if g not in rows]
-    baked = repo / BAKED
-    if default and baked.is_file() and baked.read_bytes() != m.read_bytes():
-        out.append(f'{BAKED} (the manifest a remote APK carries) is not {m.name}')
+    index = d / f'kits-index-{head["app"]}.tsv'
+    if not index.is_file():
+        out.append(f'no {index.name}, the game index nxKits writes')
+    else:
+        try:
+            app, _, games = read_index(index)
+            out += [f'{index.name} is of {app}'] if app != head['app'] else []
+            out += [f'{g}: no row in {index.name}' for g in rows if g not in games]
+            out += [f'{g}: a row in {index.name}, no kit' for g in games if g not in rows]
+        except Problem as e:
+            out.append(str(e))
+    for baked, made in ((repo / BAKED, m), (repo / BAKED_INDEX, index)):
+        if default and baked.is_file() and made.is_file() and baked.read_bytes() != made.read_bytes():
+            out.append(f'{baked.relative_to(repo).as_posix()} (what a remote APK carries) is not {made.name}')
     return out
 
 
@@ -571,7 +603,20 @@ def seed(repo, d, version, date=None):
 
 
 def merge(published, new, only):
-    """A fix of these games: the published manifest's rows with theirs from the new one, under the new head"""
+    """A fix of these games: the published manifest's rows with theirs from the new one, under the new head. Likewise a game index; published None for an
+    index when none is published: then only these games' rows (the app keeps its own row of every other game)"""
+    if Path(new).read_text(encoding='utf-8').startswith('# build kit index\t'):
+        an, line, rn = read_index(new)
+        ap, _, rp = read_index(published) if published else (an, line, {})
+        if ap != an:
+            raise Problem(f'{published} is of {ap}, {new} of {an}')
+        for g in only:
+            if g not in rn:
+                raise Problem(f'{g}: not in {new}')
+            rp[g] = rn[g]
+        return '\n'.join([line] + list(rp.values())) + '\n'
+    if not published:
+        raise Problem('a fix\'s manifest needs the published one')
     (hp, rp), (hn, rn) = read_manifest(published), read_manifest(new)
     if hp['app'] != hn['app']:
         raise Problem(f'{published} is of {hp["app"]}, {new} of {hn["app"]}')
@@ -680,7 +725,7 @@ def main(argv=None):
         elif a.cmd == 'history':
             print('\n'.join(history(repo, a.version, a.manifest, a.dir or repo / DIR, a.previous, a.only, a.need, a.first_publish, a.dry_run, a.date)))
         elif a.cmd == 'merge':
-            sys.stdout.write(merge(a.published, a.new, a.only))
+            sys.stdout.write(merge(None if a.published == '-' else a.published, a.new, a.only))
     except Problem as e:
         print(f'kits.py: {e}', file=sys.stderr)
         return 1

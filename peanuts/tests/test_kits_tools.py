@@ -93,9 +93,17 @@ class Tree:
         p.write_bytes(text.encode())
         return p
 
+    def index(self, rows=None, head=None):
+        """The game index: each game's NX_PROFILES row (title ID, name, shader count, inputs digest, builds, ...)"""
+        rows = [f'{g}\tGame {g[-3:]}\t2\tunknown\t1 @1.0.0 main={0:032x}\t\tplayable' for g in self.files] if rows is None else rows
+        p = self.d / f'kits-index-{self.version}.tsv'
+        p.write_bytes(('\n'.join([head or f'# build kit index\tformat 1\tapp {self.version}'] + rows) + '\n').encode())
+        return p
+
     def build(self):
         for g in self.files:
             self.kit(g)
+        self.index()
         return self.manifest()
 
 
@@ -194,6 +202,17 @@ class Verify(unittest.TestCase):
         self.assertProblem(f'{C}: no kit', only=[C])
         self.assertEqual(self.problems(only=[A]), [])
 
+    def test_index(self):
+        row = lambda g: f'{g}\tGame\t2\tunknown\t1 @1.0.0 main=00'
+        for kw, part in ((dict(rows=[row(A)]), f'{B}: no row in kits-index-{V}.tsv'), (dict(rows=[row(A), row(B), row(C)]), f'{C}: a row in kits-index-{V}.tsv, no kit'),
+                         (dict(rows=[row(A), f'{B}\tGame\t2']), 'at least 5 columns'), (dict(rows=[row(A), row(B), row(A)]), 'has a row already'),
+                         (dict(head=f'# build kit index\tformat 1\tapp 0.1.9'), 'is of 0.1.9'), (dict(head='# build kit index\tformat 2\tapp x'), 'not a format 1 game index')):
+            with self.subTest(part=part):
+                self.t.index(**kw)
+                self.assertProblem(part)
+        (self.t.d / f'kits-index-{V}.tsv').unlink()
+        self.assertProblem('the game index nxKits writes')
+
     def test_rev_follows_the_history(self):
         kits.seed(self.t.root, self.t.d, V, '2026-11-29')
         self.assertEqual(self.problems(), [])
@@ -228,6 +247,19 @@ class Equivalence(unittest.TestCase):
             self.assertEqual(kits.equivalence(t.root, [A, B]), [])
             (t.root / f'dm/games/{A}/.gitignore').write_text('*.tmp\n')
             self.assertEqual(kits.equivalence(t.root, [A, B]), [f'{A}: dm/games/{A}/.gitignore: only in a remote one with the kit placed'])
+
+
+class Gradle(unittest.TestCase):
+    def test_index_and_history_in_the_remote_apk(self):
+        """The game index is NX_PROFILES' own rows (nxProfiles, the string BuildConfig.NX_PROFILES is made of) with real tabs and line ends, and a remote
+        APK carries it, the manifest and the history in assets/kits/"""
+        g = (REPO / 'android/app/build.gradle').read_text(encoding='utf-8')
+        kits_part = kits.block(g, "tasks.register('nxKits')")
+        self.assertIn(r'''def kitIndex = "# build kit index\tformat 1\tapp $nxVersion\n" + nxProfiles.replace('\\t', '\t').replace('\\n', '\n')''', g)
+        self.assertIn(r"""buildConfigField 'String', 'NX_PROFILES', 'String.join("\\n", new String[] {' + nxProfiles.split(""", g)
+        for line in ('new File(out, "kits-index-${nxVersion}.tsv").setText(kitIndex, \'UTF-8\')', "new File(baked, 'index.tsv').setText(kitIndex, 'UTF-8')",
+                     "if (kitHistory.isFile()) new File(baked, 'history.tsv').bytes = kitHistory.bytes", "inputs.property('index', kitIndex)"):
+            self.assertIn(line, kits_part)
 
 
 class ReleaseProfiles(unittest.TestCase):
@@ -371,6 +403,15 @@ class HistoryCommand(unittest.TestCase):
         self.assertIn('\t'.join([A, '2', self.t.rows[A]['file']]), merged)
         self.assertIn('\t'.join([B, '1', self.old[B]['file']]), merged)
 
+    def test_merge_index(self):
+        published = self.t.index()
+        (self.t.d / 'published-index.tsv').write_bytes(published.read_bytes())
+        new = self.t.index(rows=[f'{A}\tGame A\t3\tunknown\t1 @1.0.0 main=00;2 @1.1.0 main=11', f'{B}\tGame B changed\t2\tunknown\t1 @1.0.0 main=00'])
+        head = f'# build kit index\tformat 1\tapp {V}'
+        self.assertEqual(kits.merge(self.t.d / 'published-index.tsv', new, [A]),
+                         f'{head}\n{A}\tGame A\t3\tunknown\t1 @1.0.0 main=00;2 @1.1.0 main=11\n{B}\tGame {B[-3:]}\t2\tunknown\t1 @1.0.0 main={0:032x}\t\tplayable\n')
+        self.assertEqual(kits.merge(None, new, [A]), f'{head}\n{A}\tGame A\t3\tunknown\t1 @1.0.0 main=00;2 @1.1.0 main=11\n', 'none published: only the fixed games\' rows')
+
 
 class Diff(unittest.TestCase):
     def test_classes_and_files(self):
@@ -495,6 +536,7 @@ class ReleaseDryRun(unittest.TestCase):
             self.assertIn(f'would run: gh release upload kits android/app/build/nxkits/{self.t.rows[g]["file"]} --repo owner/kits', r.stdout)
         self.assertIn('would run: gh release create kits --repo owner/kits --prerelease', r.stdout)
         self.assertRegex(r.stdout, rf'would run: gh release upload kits \S+/kits-{V}\.tsv --repo owner/kits --clobber')
+        self.assertRegex(r.stdout, rf'would run: gh release upload kits \S+/kits-index-{V}\.tsv --repo owner/kits --clobber')
         self.assertRegex(r.stdout, r'would run: gh release upload kits \S+/kits-history\.tsv --repo owner/kits --clobber')
         self.assertIn('2 uploaded', r.stdout)
 
@@ -563,6 +605,11 @@ class ReleaseDryRun(unittest.TestCase):
         r = self.run_script('--only', A)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('1 uploaded', r.stdout)
+        self.assertRegex(r.stdout, rf'would run: gh release upload kits \S+/kits-index-{V}\.tsv')
+        self.online({f'kits-index-{V}.tsv': (self.t.d / f'kits-index-{V}.tsv').read_bytes()})
+        r = self.run_script('--only', A)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f'--pattern kits-index-{V}.tsv', (self.gh / 'log').read_text(), 'a published index is the base of a fix\'s')
 
     def test_history_must_hold_the_published_rows(self):
         self.published()

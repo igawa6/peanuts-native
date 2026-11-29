@@ -729,6 +729,9 @@ if (nxGenericHost) {
     // each game's rev: its newest row in peanuts/kits/history.tsv when that row names this kit, else one more (release-kits.sh then writes that row), 1 for a game
     // the history lacks. So the manifest an APK carries and the one published name the same revs (peanuts/scripts/kits.py, BUILD-KITS.md "Making and checking kits")
     def kitHistory = new File(repo, 'peanuts/kits/history.tsv')
+    // the game index, kits-index-<version>.tsv: each game's NX_PROFILES row as Profile.parse reads it (the same rows, real tabs and line ends), so a fix on the kits
+    // release can change what the launcher knows of a game, a build row for one, without an app update. A remote APK carries it and the history as assets/kits/
+    def kitIndex = "# build kit index\tformat 1\tapp $nxVersion\n" + nxProfiles.replace('\\t', '\t').replace('\\n', '\n') + '\n'
     def kits = tasks.register('nxKits') {
         dependsOn genProfiles
         inputs.files(nxGames.collect { new File(repo, "dm/games/$it") })
@@ -736,6 +739,7 @@ if (nxGenericHost) {
         inputs.property('version', nxVersion)
         inputs.property('commit', commit ?: 'unknown')
         inputs.property('history', kitHistory.isFile() ? kitHistory.getText('UTF-8') : '')
+        inputs.property('index', kitIndex)
         outputs.dir(kitsOut)
         outputs.dir(kitsAssets)
         doLast {
@@ -783,9 +787,12 @@ if (nxGenericHost) {
             }
             def manifest = (["# build kits\tformat 1\tapp $nxVersion\tcommit ${commit ?: 'unknown'}", '# title ID\trev\tfile\tsize\tsha256\tbuild\tplay'] + rows).join('\n') + '\n'
             new File(out, "kits-${nxVersion}.tsv").text = manifest
+            new File(out, "kits-index-${nxVersion}.tsv").setText(kitIndex, 'UTF-8')
             def baked = new File(kitsAssets.get().asFile, 'kits')
             project.delete(baked); baked.mkdirs()
             new File(baked, 'manifest.tsv').text = manifest
+            new File(baked, 'index.tsv').setText(kitIndex, 'UTF-8')
+            if (kitHistory.isFile()) new File(baked, 'history.tsv').bytes = kitHistory.bytes
             logger.lifecycle("build kits: ${rows.size()} in $out, ${String.format('%.1f', out.listFiles().findAll { it.name.endsWith('.zip') }.sum(0L) { it.length() } / 1048576d)} MB")
         }
     }
