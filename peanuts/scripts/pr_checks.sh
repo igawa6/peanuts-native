@@ -50,7 +50,24 @@ else
     new=1; echo "NEW   hunk markers (upstream-update.sh --check):"; tail -n 20 "$out/m.head" | sed 's/^/  /'
 fi
 
-# 4. New-game rules (peanuts/docs/CONTRIBUTING.md, "A new-game pull request"): a vk_prewarm.bin the pull request adds fails it (we build seeds
+# 4. Publishing rules (check-publish.sh <merge-base>): no AI attribution in the commits this pull request adds, no private data in the files it
+#    changes. A private-data line its file already had at the merge-base (the sample e-mail in test_docs.py) is not held against it
+if (cd "$head" && sh peanuts/scripts/check-publish.sh "$base" > "$out/p.head" 2>&1); then
+    echo "ok    publishing rules (check-publish.sh): no AI attribution, no private data"
+else
+    while IFS= read -r l; do
+        rest=${l#*:}
+        case $rest in [0-9]*:*) git show "$base:${l%%:*}" 2>/dev/null | grep -qF -- "${rest#*:}" && continue ;; esac
+        echo "$l"
+    done < "$out/p.head" > "$out/p.new"
+    if grep -qv ':$' "$out/p.new"; then   # a finding, not only the headings above the dropped lines
+        new=1; echo "NEW   publishing rules (check-publish.sh, peanuts/docs/CONTRIBUTING.md \"Publishing rules\"):"; head -n 30 "$out/p.new" | sed 's/^/  /'
+    else
+        echo "base  publishing rules (check-publish.sh): only lines the files already had at the merge-base"
+    fi
+fi
+
+# 5. New-game rules (peanuts/docs/CONTRIBUTING.md, "A new-game pull request"): a vk_prewarm.bin the pull request adds fails it (we build seeds
 #    from the attached keys); a new profile without shader_files.tsv, or with frame-rate rows and no frame times in its note, is a warning
 for f in $(git diff --name-only --diff-filter=AM "$base" HEAD -- 'dm/games/*/vk_prewarm.bin'); do new=1; echo "NEW   $f: a prewarm seed in the pull request (attach the runs' .keys files instead)"; done
 for d in $(git diff --name-only --diff-filter=A "$base" HEAD -- 'dm/games/*/game.tsv' | sed 's,/game.tsv$,,'); do

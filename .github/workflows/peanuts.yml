@@ -59,7 +59,8 @@ jobs:
 
   # PEANUTS: what a pull request to dev or a dev-0.1.x line makes fail (peanuts/scripts/pr_checks.sh): the tool tests (dm/tools/tests, which
   # tests.yml runs only with UPSTREAM_CI), the catalog, issue-form, docs-index, switch-table and profile checks, and the hunk markers, each at the
-  # pull request's head and at its merge-base; only a failure the head adds fails the job (the base already fails some tool tests).
+  # pull request's head and at its merge-base; only a failure the head adds fails the job (the base already fails some tool tests). Then the publishing
+  # rules (PEANUTS: check-publish.sh: no AI attribution in its commits, no private data in the files it changes).
   pr-checks:
     name: What this pull request makes fail
     if: github.event_name == 'pull_request' && (github.base_ref == 'dev' || startsWith(github.base_ref, 'dev-0.1'))

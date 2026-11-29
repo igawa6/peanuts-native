@@ -321,4 +321,4 @@ applies to every change however it was produced. See `peanuts/docs/AGENTS.md` fo
 ## How changes get in
 
 CI runs on every pull request (`.github/workflows/peanuts.yml`): the Peanuts tests, the catalog and issue-form checks,
-the profile checks and the docs checks, reporting what your change makes fail. Still run the checks yourself and say in the PR description what ran, on what device and driver, and what was not checked.
+the profile checks, the docs checks and the publishing rules, reporting what your change makes fail. Still run the checks yourself and say in the PR description what ran, on what device and driver, and what was not checked.
