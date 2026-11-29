@@ -24,6 +24,8 @@ void nxhost_set_window(void *w);
 // Global definitions from dm/host/main.c (excluded from dmhost for the selftest build)
 struct dm_flags { int thr, svc, fs, dbg, imports, bootprof; } g_flag;
 uint64_t g_t0_ns;
+// front_linux.c references dm_host_main_impl (defined in main.c for dmhost-linux); stub it here so the selftest links
+int dm_host_main_impl(int argc, char **argv) { (void)argc; (void)argv; return 0; }
 
 static void usage(const char *argv0) {
     fprintf(stderr, "Usage: NXHOST_VK_SELFTEST=<frames> %s\n", argv0);
