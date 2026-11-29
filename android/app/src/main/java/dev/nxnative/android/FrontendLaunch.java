@@ -115,7 +115,7 @@ public final class FrontendLaunch extends Activity {
         try {
             p = Pack.read(packDir);
             if (!p.titleId.equalsIgnoreCase(id)) return null;
-            if (Nup.isNup(game) ? p.romfsPath(game) == null : p.romfs(game) == null) return null;
+            if (Nup.isNup(game) || DumpLayout.Direct.is(game) ? p.romfsPath(game) == null : p.romfs(game) == null) return null;   // PEANUTS: direct NSP/XCI has no romfs/ directory
         } catch (IOException e) {
             return null;
         }

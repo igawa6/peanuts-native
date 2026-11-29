@@ -95,6 +95,10 @@ public final class PeanutsPrefs {
         return dev.peanuts.folders.FolderList.home(gameDirs(c), gameFile == null ? null : gameFile.getAbsolutePath());
     }
 
+    /** Settings > Library > Load NSP / XCI directly: true (default) = build and play uncompressed NSP/XCI directly without creating a .nup copy; false = always import to .nup */
+    public static boolean directNsp(Context c) { return of(c).getBoolean("direct_nsp", true); }
+    public static void directNsp(Context c, boolean on) { of(c).edit().putBoolean("direct_nsp", on).apply(); }
+
     /** Settings › Library › Build folder: null (default) = beside the game, today's behaviour. A folder the user picked, on the phone or an SD card,
      *  to keep every build organized by title ID instead (one folder per game, nothing loose at its top level): {@code <build folder>/<title ID>/}. */
     public static String buildDir(Context c) { return of(c).getString("build_dir", null); }

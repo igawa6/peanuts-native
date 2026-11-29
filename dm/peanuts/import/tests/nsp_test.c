@@ -363,6 +363,12 @@ static void test_provider(const FxGame *g) {
     pn_nup *n = pn_nup_open_for(spec, g->tid, g->ubuild, why, sizeof why);
     CHECK(n != NULL, "it opens the dumps of the running game (%s)", n ? pn_nup_describe(n) : why);
     if (!n) return;
+    // Host mount + companion provider share the same open romfs_img when spec, keys, title_id and build match
+    extern int pn_nsp_shared_count(void);
+    int before = pn_nsp_shared_count();
+    pn_nup *n2 = pn_nup_open_for(spec, g->tid, g->ubuild, why, sizeof why);
+    CHECK(n2 != NULL && pn_nsp_shared_count() == before, "a second open of the same spec shares one live image (live shared: %d)", pn_nsp_shared_count());
+    if (n2) pn_nup_close(n2);
     int h = pn_nup_romfs_open(n, f->path, &size); size_t want = f->size > 1000 ? 1000 : (size_t)f->size, at = f->size > 1000 ? (size_t)f->size / 3 : 0;
     CHECK(h >= 0 && size == f->size, "a file opens with its size");
     CHECK(pn_nup_romfs_read(n, h, at, buf, want) == (int64_t)want && !memcmp(buf, f->data + at, want), "and reads the fixture's bytes");

@@ -688,10 +688,34 @@ public final class BuildService extends Service {
         return r.buildDestination == null ? PeanutsPrefs.buildGameDir(this, r.titleId) : PeanutsPrefs.buildGameDir(r.buildDestination, r.titleId);
     }
 
-    /** (a) the .nup from an NSP/XCI, or the base as it is */
+    /** (a) the .nup or direct NSP/XCI ExeFS folder from an NSP/XCI, or the base as it is */
     private File stepImport(BuildRequest r) throws IOException {
         if (r.base == null || !r.base.exists()) throw new BuildListener.Failure("The game's base file is missing." + (r.base == null ? "" : "\n" + r.base), BuildListener.FILE_MISSING);
         if (r.update != null && !r.update.exists()) throw new BuildListener.Failure("The game's update file is missing.\n" + r.update, BuildListener.FILE_MISSING);
+        if (NspDirect.isDirect(r.base)) {
+            NspDirect.Manifest cur = NspDirect.read(r.base);
+            if (!cur.base.isFile()) throw new BuildListener.Failure("The game's base NSP/XCI file is missing.\n" + cur.base, BuildListener.FILE_MISSING);
+            List<File> desired = new java.util.ArrayList<>();
+            desired.add(cur.base);
+            if (r.update != null) desired.add(r.update);
+            else if (cur.update != null && cur.update.isFile()) desired.add(cur.update);
+            if (!r.dlcs.isEmpty()) {
+                for (File d : r.dlcs) if (d != null && d.isFile() && !desired.contains(d)) desired.add(d);
+            } else {
+                for (NspDirect.Aoc a : cur.aoc.values()) if (a.file.isFile() && !desired.contains(a.file)) desired.add(a.file);
+            }
+            if (NspDirect.upToDate(r.base, desired)) {
+                log("import: direct NSP/XCI up to date: " + r.base);
+                progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready");
+                return r.base;
+            }
+            if (NspDirect.canDirect(desired)) {
+                return runDirectExtract(r, desired, r.base);
+            }
+            log("import: keeping existing direct NSP/XCI folder (requested inputs include compressed files): " + r.base);
+            progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready");
+            return r.base;
+        }
         if (!r.needsImport()) { log("import: not needed, the base is a .nup or a dump"); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready"); return r.base; }
         // PEANUTS: a build folder (Settings - Library - Build folder), when set, is where this title's .nup and pack both go (<build folder>/<title ID>/),
         // instead of beside the game and in the app's own storage; PeanutsPrefs.buildGameDir validates the title ID and returns null without one set
@@ -707,6 +731,16 @@ public final class BuildService extends Service {
         File packVolume = buildGameDir != null ? new File(buildGameDir, "pack") : getExternalFilesDir(null);
         File dir = again ? importDest : buildGameDir != null ? buildGameDir : new File(r.gameDir, r.fileName()), out = again ? replace : new File(dir, r.fileName() + ".nup");
         if (dir == null) throw new IOException("The app cannot tell where to save the imported game. " + Prepare.RETRY_SHARE + "\n" + out);
+        // Direct NSP/XCI mode (zero RomFS copy): extracts only ExeFS + control + nsp-direct.tsv into <dir>/direct/
+        if (!again && dev.peanuts.PeanutsPrefs.directNsp(this) && NspDirect.canDirect(inputs)) {
+            File directDir = new File(dir, "direct");
+            if (NspDirect.upToDate(directDir, inputs)) {
+                log("import: direct NSP/XCI already up to date: " + directDir);
+                progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready (direct)");
+                return directDir;
+            }
+            return runDirectExtract(r, inputs, directDir);
+        }
         long newest = 0;
         for (File f : inputs) newest = Math.max(newest, f.lastModified());
         if (!again && out.isFile() && out.length() > 0 && out.lastModified() >= newest) { log("import: imported already, the .nup is newer than every input: " + out); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files imported earlier"); return out; }
@@ -735,6 +769,65 @@ public final class BuildService extends Service {
             self.setName(selfName);
             iw.done();
             watch.interrupt();   // never left to stop a later import
+        }
+    }
+
+    /** Direct NSP/XCI ExeFS-only extraction under the import watchdog (zero RomFS bytes copied). */
+    private File runDirectExtract(BuildRequest r, List<File> inputs, File directDir) throws IOException {
+        if (!Importer.available()) throw new IOException("This app version cannot read NSP or XCI files directly. Build from a .nup or a dump folder instead.");
+        File keys = new File(new File(getFilesDir(), "keys"), "prod.keys");
+        if (!keys.isFile()) throw new IOException("Add your keys first in Settings › Console, then build.");
+        NspDirect.setKeysPath(keys.getPath());
+        progress("import", percent.hold(SystemClock.elapsedRealtime()), "Loading keys");
+        Importer.cancel(false);
+        final long hangMs = hangMs(this);
+        final BuildWatch.ImportWatch iw = new BuildWatch.ImportWatch(SystemClock::uptimeMillis, hangMs, Math.min(BuildWatch.GIVE_UP_MS, hangMs), () -> Importer.cancel(true),
+                () -> giveUpImport(r, hangMs));
+        Thread watch = new Thread(iw, "peanuts-import-watch");
+        watch.setDaemon(true);
+        watch.start();
+        Thread self = Thread.currentThread();
+        String selfName = self.getName();
+        self.setName(BuildWatch.IMPORT_THREAD);
+        try {
+            if (Importer.keys(keys) != 0) throw new IOException("The app could not read your keys. Add them again in Settings › Console, then tap Retry.\n" + Importer.lastError());
+            iw.heard();
+            boolean existed = NspDirect.isDirect(directDir);
+            if (!directDir.isDirectory() && !directDir.mkdirs()) throw new IOException("The app cannot make a folder for the game's code. Check that the folder can be written to, then tap Retry.\n" + directDir);
+            long t0 = System.currentTimeMillis();
+            log("import: direct NSP/XCI (" + inputs.size() + " input" + (inputs.size() == 1 ? "" : "s") + ") into " + directDir + " (ExeFS only, zero RomFS copy)");
+            if (cancelled) throw new BuildListener.Failure("Build cancelled.", BuildListener.CANCELLED);
+            final long[] last = {0};
+            int rc = Importer.extractExefs(directDir, inputs, r.titleId, (step, done, total) -> {
+                iw.heard();
+                long now = System.currentTimeMillis();
+                if (now - last[0] < 200 && done < total) return;
+                last[0] = now;
+                double frac = total > 0 ? Math.min(1.0, (double) done / total) : 0.0;
+                progress("import", percent.at(BuildPercent.IMPORT, frac, SystemClock.elapsedRealtime()), "Extracting game code (" + step + ")");
+            });
+            if (cancelled) throw new BuildListener.Failure("Build cancelled.", BuildListener.CANCELLED);
+            if (iw.hung() && rc != 0) {
+                log("import: direct extract made no progress for " + minutes(hangMs) + ": " + Importer.lastError());
+                throw new BuildListener.Failure("Extracting " + name + "'s code made no progress for " + minutes(hangMs) + ". " + Prepare.RETRY_SHARE, BuildListener.OTHER);
+            }
+            if (rc != 0) {
+                String why = Importer.lastError();
+                log("import: direct extract returned " + rc + ": " + why);
+                if (BuildWatch.full(why)) throw new BuildListener.Failure("Not enough free space to extract " + name + "'s code. Free up some space, then tap Retry.\n" + why, BuildListener.OUT_OF_SPACE);
+                throw new IOException("Direct NSP/XCI setup failed: " + why);
+            }
+            if (existed) markPacksStale(r, directDir);
+            long took = Math.max(1, System.currentTimeMillis() - t0);
+            log("import: direct NSP/XCI ready in " + String.format(Locale.ROOT, "%.2f", took / 1000.0) + " s (zero RomFS copied)");
+            progress("import", percent.finish(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game code extracted (direct)");
+            return directDir;
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("Direct NSP/XCI setup could not start because of a problem in the app. " + Prepare.RETRY_SHARE + "\n" + e.getMessage());
+        } finally {
+            self.setName(selfName);
+            iw.done();
+            watch.interrupt();
         }
     }
 

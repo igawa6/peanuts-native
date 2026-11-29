@@ -97,3 +97,36 @@ JNIEXPORT jstring JNICALL Java_dev_peanuts_importer_Native_lastError(JNIEnv *env
 JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_setThreads(JNIEnv *env, jclass cls, jint n) { nximport_set_threads((int)n); }
 // Stop (issue #149): any thread; writeNup then returns -1 within about a second ("the import was stopped"). on = false before an import starts
 JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_cancel(JNIEnv *env, jclass cls, jboolean on) { nximport_cancel(on ? 1 : 0); }
+
+JNIEXPORT jint JNICALL Java_dev_peanuts_importer_Native_extractExefs(JNIEnv *env, jclass cls, jstring outDir, jobjectArray inputs, jstring base, jobject cb) {
+    const char *o = cstr(env, outDir), *b = cstr(env, base); int n = inputs ? (*env)->GetArrayLength(env, inputs) : 0, rc = -1;
+    const char **in = calloc(n ? (size_t)n : 1, sizeof *in); jstring *js = calloc(n ? (size_t)n : 1, sizeof *js);
+    if (o && b && in && js) {
+        for (int i = 0; i < n; i++) { js[i] = (*env)->GetObjectArrayElement(env, inputs, i); in[i] = cstr(env, js[i]); }
+        Cb c = { env, cb, NULL };
+        if (cb) { jclass k = (*env)->GetObjectClass(env, cb); c.on = (*env)->GetMethodID(env, k, "on", "(Ljava/lang/String;JJ)V"); if (!c.on) { (*env)->ExceptionClear(env); c.cb = NULL; } }
+        rc = nximport_extract_exefs(o, in, n, b, c.cb ? jprogress : NULL, &c);
+        for (int i = 0; i < n; i++) { cfree(env, js[i], in[i]); if (js[i]) (*env)->DeleteLocalRef(env, js[i]); }
+    }
+    free(in); free(js); cfree(env, outDir, o); cfree(env, base, b); return rc;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_dev_peanuts_importer_Native_readRomfsFile(JNIEnv *env, jclass cls, jstring spec, jstring relPath, jint maxBytes) {
+    const char *s = cstr(env, spec), *p = cstr(env, relPath);
+    jbyteArray out = NULL;
+    if (s && p && maxBytes > 0) {
+        size_t cap = (size_t)maxBytes;
+        if (cap > (16u << 20)) cap = 16u << 20;
+        uint8_t *buf = malloc(cap);
+        if (buf) {
+            int64_t got = nximport_romfs_read_file(s, p, buf, cap);
+            if (got >= 0) {
+                out = (*env)->NewByteArray(env, (jsize)got);
+                if (out && got > 0) (*env)->SetByteArrayRegion(env, out, 0, (jsize)got, (const jbyte *)buf);
+            }
+            free(buf);
+        }
+    }
+    cfree(env, spec, s); cfree(env, relPath, p);
+    return out;
+}

@@ -52,7 +52,7 @@ class Wiring(unittest.TestCase):
         # the import by its size and the importer's share, Prepare's steps by Prepare, the run-time shaders and the companion as parts of their own
         self.assertIn('percent.importSize(nupBytes + unpackBytes + checkBytes);', s)
         self.assertIn('percent.at(BuildPercent.IMPORT, Compressed.percent(step, done, total, unpackBytes + checkBytes, nupBytes, 1001) / 1000.0', s)
-        self.assertEqual(s.count('percent.skip(BuildPercent.IMPORT, '), 2, 'a .nup or dump, and a game imported earlier')
+        self.assertEqual(s.count('percent.skip(BuildPercent.IMPORT, '), 5, 'a .nup or dump, a game imported earlier, and direct NSP/XCI skips')
         self.assertIn('new Prepare(this).weigh(percent);', s)
         self.assertIn('(pct, detail) -> progress("prepare", pct, detail)', s)
         self.assertIn('percent.at(BuildPercent.CAPTURE, pct / 100.0, ', s)

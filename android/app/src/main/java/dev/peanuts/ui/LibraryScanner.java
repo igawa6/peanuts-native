@@ -73,7 +73,9 @@ final class LibraryScanner {
         long size = -1, unpack, check;
         boolean isNup() { return file.getName().toLowerCase(Locale.ROOT).endsWith(".nup"); }
         boolean isDump() { return file.isDirectory(); }
-        /** An NSP, XCI, NSZ or XCZ: the importer makes the .nup from it */
+        /** Direct NSP/XCI ExeFS folder holding nsp-direct.tsv (zero RomFS copy) */
+        boolean isDirect() { return dev.peanuts.build.NspDirect.isDirect(file); }
+        /** An NSP, XCI, NSZ or XCZ: the importer makes the .nup or direct folder from it */
         boolean needsImport() { return !isNup() && !isDump(); }
         /** An .nsz or .xcz */
         boolean isCompressed() { return dev.peanuts.build.Compressed.is(file); }
@@ -142,7 +144,8 @@ final class LibraryScanner {
         List<Upstream.Entry> list = Upstream.games(ctx);
         for (Title t : titles.values()) {
             // the home folder and what to launch
-            if (t.base != null && t.base.isDump()) { t.home = t.base.file; t.launch = t.base.file; }
+            if (t.base != null && t.base.isDirect()) { t.home = t.base.file.getParentFile(); t.launch = t.base.file; }
+            else if (t.base != null && t.base.isDump()) { t.home = t.base.file; t.launch = t.base.file; }
             else if (t.base != null && t.base.isNup()) { t.home = t.base.file.getParentFile(); t.launch = t.base.file; }
             else {
                 String n = !t.base.name.isEmpty() ? t.base.name : catalogNames.getOrDefault(t.titleId, profiles.getOrDefault(t.titleId, t.titleId));
@@ -447,6 +450,18 @@ final class LibraryScanner {
             out.getParentFile().mkdirs();
             if (imp.icon(s.file.getPath(), s.titleId, out.getPath()) == 0 && out.isFile() && out.length() > 0) { keep(c, t); return out; }
             out.delete();
+        }
+        // Direct NSP/XCI base: extract icon from the original base/update NSP/XCI referenced in nsp-direct.tsv
+        if (t.base != null && t.base.isDirect()) {
+            try {
+                dev.peanuts.build.NspDirect.Manifest m = dev.peanuts.build.NspDirect.read(t.base.file);
+                for (File f : new File[] {m.base, m.update}) {
+                    if (f == null || !f.isFile()) continue;
+                    out.getParentFile().mkdirs();
+                    if (imp.icon(f.getPath(), t.titleId, out.getPath()) == 0 && out.isFile() && out.length() > 0) return out;
+                    out.delete();
+                }
+            } catch (IOException | RuntimeException e) { Log.w("peanuts", "icon direct " + t.base.file + ": " + e); }
         }
         return null;
     }

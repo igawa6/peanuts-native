@@ -37,7 +37,7 @@ public final class LibrarySettings {
     public static final int REQ_MOD_FOLDER = 69, REQ_MOD_ZIP = 70;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static String fontsState;   // "Reading the firmware…" and what came of it, while the rows show
-    private static PUi.Setting keysRow, fontsRow, companionsRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, bottomRow, gamesRow, smoothRow, devRow, homeViewRow;
+    private static PUi.Setting keysRow, fontsRow, directNspRow, companionsRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, bottomRow, gamesRow, smoothRow, devRow, homeViewRow;
     private static Activity rowsOf;
 
     private LibrarySettings() {}
@@ -57,6 +57,10 @@ public final class LibrarySettings {
         PUi.add(card, PUi.body(a, KEYS_FIRMWARE_GUIDANCE), 12);
         card.addView(new PUi.Setting(a, "🔄", "Rescan", Haptics.on(Haptics.Word.CLICK, v -> { Library.rescan(a); Toast.makeText(a, "Looking in the folders again", Toast.LENGTH_SHORT).show(); }))
                 .value("Reads the folders again").chevron(a).view);
+        directNspRow = new PUi.Setting(a, "", "Load NSP / XCI directly", null)
+                .toggle(a, PeanutsPrefs.directNsp(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.directNsp(a, on); refreshRows(); });
+        directNspRow.view.setOnClickListener(v -> directNspRow.toggle.toggle());
+        card.addView(directNspRow.view);
         card.addView(new PUi.Setting(a, "🧹", "Free up space", Haptics.on(Haptics.Word.TICK, v -> freeUpSpace(a)))
                 .value("Delete original dumps of games already built").chevron(a).view);
         String played = dev.peanuts.launch.PlayTime.totalLine(a);   // the total play time of every game (dev.peanuts.launch.PlayTime), once one was played
@@ -200,6 +204,9 @@ public final class LibrarySettings {
         if (a == null || keysRow == null) return;
         keysRow.value(keysValue(a));
         fontsRow.value(fontsValue(a, "Used by games and companions. Missing characters in Android's fonts can prevent a game from starting."));
+        if (directNspRow != null) directNspRow.value(PeanutsPrefs.directNsp(a)
+                ? "On: builds and plays uncompressed NSP and XCI files directly without making a .nup copy. NSZ and XCZ still import to .nup."
+                : "Off: imports every NSP and XCI into a .nup copy before building.");
         if (companionsRow != null) companionsRow.value(companionsValue(a));
         if (homeViewRow != null) homeViewRow.value(HomeViews.NAMES[HomeViews.of(PeanutsPrefs.homeView(a))]);
         if (hapticsRow != null) hapticsRow.value(PeanutsPrefs.hapticsOff(a) ? "Off. Tap to follow the system's touch feedback setting again."
@@ -544,10 +551,16 @@ public final class LibrarySettings {
      * original goes, the game's icon is made sure of with the .nup (LibraryScanner.icon: inside it, else the PNG beside it), as the original may be its last source.
      */
     static void freeUpSpace(Activity a) {
+        java.util.Set<String> protectedDirect = new java.util.HashSet<>();
+        for (LibraryScanner.Title t : Library.titlesNow()) {
+            if (t.base != null && t.base.isDirect()) protectedDirect.addAll(dev.peanuts.build.NspDirect.referencedFiles(t.base.file));
+        }
         java.util.List<LibraryScanner.Title> ready = new java.util.ArrayList<>();
         for (LibraryScanner.Title t : Library.titlesNow()) {
             if (t.status != LibraryScanner.Status.READY || t.base == null || !t.base.isNup() || !t.base.file.isFile() || t.base.file.length() == 0) continue;
-            for (LibraryScanner.Source s : t.originals) if (s.file.isFile()) { ready.add(t); break; }
+            for (LibraryScanner.Source s : t.originals) {
+                if (s.file.isFile() && !protectedDirect.contains(dev.peanuts.build.NspDirect.canon(s.file))) { ready.add(t); break; }
+            }
         }
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -557,7 +570,7 @@ public final class LibrarySettings {
         else PUi.add(box, PUi.small(a, "These games are built, so they play and rebuild without their original dump. Keep the original if you will add a later game update: an update can only be applied to the original."), 8);
         for (LibraryScanner.Title t : ready) {
             for (LibraryScanner.Source s : t.originals) {
-                if (!s.file.isFile()) continue;
+                if (!s.file.isFile() || protectedDirect.contains(dev.peanuts.build.NspDirect.canon(s.file))) continue;
                 File f = s.file;
                 String size = String.format(java.util.Locale.ROOT, "%.1f GB", f.length() / 1e9);
                 box.addView(new PUi.Setting(a, "🗑️", t.name.isEmpty() ? t.titleId : t.name, v -> PUi.confirmDanger(a, "Delete the original dump?",

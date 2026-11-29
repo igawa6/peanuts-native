@@ -957,6 +957,8 @@ public final class PackService extends Service {
     private String step(Job j, int i) throws IOException {
         String s = Job.STEPS[i];
         if (s.equals("identify")) {
+            File nxKeys = dev.peanuts.PeanutsPrefs.keysFile(this);   // PEANUTS: direct NSP RomfsCheck needs prod.keys path
+            if (nxKeys.isFile()) dev.peanuts.build.NspDirect.setKeysPath(nxKeys.getPath());   // PEANUTS
             DumpCheck.Result r = DumpCheck.check(j.dump(), false, j.tryAnyway());
             if (!r.ok()) {
                 failure = new PrepareText.Failure(r.error, r.detail, r.otherBuild ? PrepareText.FIX_ANYWAY : PrepareText.FIX_RETRY);
@@ -1008,6 +1010,15 @@ public final class PackService extends Service {
                 argv = new String[] {upRomfs, upMain, new File(split, "pkg").getPath(),
                         new File(split, "shader_map.tsv").getPath(), new File(split, "shader_facts.tsv").getPath(), new File(split, "shader_pairs.tsv").getPath(),
                         new File(split, "pso_pairs.tsv").getPath()};
+                // PEANUTS begin: direct NSP/XCI add-ons for shader_split.py (joined by LIST_SEP '\u001f' so commas in paths stay intact)
+                if (dev.peanuts.build.NspDirect.isDirect(dump)) {
+                    List<String> aocPaths = dev.peanuts.build.NspDirect.pythonAocPaths(dump);
+                    if (!aocPaths.isEmpty()) {
+                        argv = java.util.Arrays.copyOf(argv, argv.length + 1);
+                        argv[argv.length - 1] = String.join("\u001f", aocPaths);
+                    }
+                }
+                // PEANUTS end
                 break;
             case "shaders": {
                 // the split went (a finished job deletes it; an APK update then translates again), or it is not complete (no marker; also an older build's split/): split first
@@ -1172,6 +1183,12 @@ public final class PackService extends Service {
         // Empty without the library in the APK or without the worker; env.txt DM_OODLE_OOZ_LIB= (empty) forces the game's own decoder
         String ooz = pyLib == null ? null : ((dalvik.system.BaseDexClassLoader) getClassLoader()).findLibrary("unoodle");
         PackEngine.setenv("DM_OODLE_OOZ_LIB", ooz == null ? "" : "libunoodle.so");
+        // direct NSP/XCI RomFS (dm/peanuts/nsp_romfs.py via libnximport.so + prod.keys)
+        String nxImp = pyLib == null ? null : ((dalvik.system.BaseDexClassLoader) getClassLoader()).findLibrary("nximport");
+        PackEngine.setenv("DM_NXIMPORT_LIB", nxImp == null ? "" : "libnximport.so");
+        File nxKeys = dev.peanuts.PeanutsPrefs.keysFile(this);
+        PackEngine.setenv("DM_NX_KEYS", nxKeys.isFile() ? nxKeys.getPath() : "");
+        if (nxKeys.isFile()) dev.peanuts.build.NspDirect.setKeysPath(nxKeys.getPath());
         // PEANUTS end
         PackEngine.setenv("DM_SPLIT_DIRECT", "1");   // a targeted file whose map sources name their containers (#BNSH@ / #BAHS@ / #IDRK@ offsets) is read at those containers only, not whole // PEANUTS
         PackEngine.setenv("DM_PACKER_COMMIT", BuildConfig.NX_COMMIT);   // pack.tsv's packer: no repository on the phone to ask
@@ -1465,7 +1482,9 @@ public final class PackService extends Service {
             }
             File dump = j.dump();
             String[] dlc = new File(dump, "dlc").list();
-            l.addons = Nup.isNup(dump) ? Nup.open(dump).of(Nup.ADDON).size() : dlc == null ? 0 : dlc.length;
+            l.addons = Nup.isNup(dump) ? Nup.open(dump).of(Nup.ADDON).size()
+                    : dev.peanuts.build.NspDirect.isDirect(dump) ? dev.peanuts.build.NspDirect.read(dump).aoc.size()
+                    : dlc == null ? 0 : dlc.length;
             return l;
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
             Log.w(TAG, "split: what it lacks: " + e);
@@ -1477,11 +1496,13 @@ public final class PackService extends Service {
      *  longest part that exists decides: a file is there, a folder (or nothing) is not */
     private static boolean inRomfs(File dump, long version, String path) throws IOException {
         String romfs = DumpCheck.versionPath(dump, version, "romfs");
+        boolean direct = dev.peanuts.build.NspDirect.isDirect(dump);
         Nup n = Nup.isNup(dump) ? Nup.open(dump) : null;
         Nup.Pkg p = n == null ? null : n.find(Nup.parse(romfs).selector);
         if (n != null && p == null) throw new IOException(dump.getName() + " has no package for " + romfs);
         for (String s = path; !s.isEmpty(); s = s.substring(0, s.lastIndexOf('/'))) {
             if (n != null) { Nup.Node node = n.lookup(p, "romfs" + s); if (node != null) return !node.dir; }
+            else if (direct) { if (dev.peanuts.build.NspDirect.readRomfsFile(romfs, s, 1) != null) return true; }
             else { File f = new File(romfs + s); if (f.exists()) return f.isFile(); }
         }
         return false;

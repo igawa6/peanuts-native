@@ -127,10 +127,15 @@ public final class GameSheet {
         boolean ready = title.status == LibraryScanner.Status.READY;
         boolean building = lib.building(title.titleId);
         boolean nupBase = title.base != null && title.base.isNup();
+        boolean directBase = title.base != null && title.base.isDirect();
+        boolean directNew = isDirectBuild();
         PUi.add(box, PUi.body(a, ready
                 ? "Rebuild makes again the parts of the game's build that no longer fit this app version, and updates the dual-screen companion. It is quick when little changed."
-                + (nupBase ? " It keeps the game's .nup file. Import again makes that file again from your game files, with the update and DLC found now." : "")
-                : "Build makes one .nup file from the files below, builds the game from it and installs the dual-screen companion. It takes about 25 minutes, in the background."), 0);
+                + (nupBase ? " It keeps the game's .nup file. Import again makes that file again from your game files, with the update and DLC found now."
+                        : directBase ? " This game reads directly from your original NSP/XCI files without a .nup copy." : "")
+                : directNew
+                        ? "Build reads your NSP/XCI files directly without making a .nup copy, extracts the game's code, builds the game and installs the dual-screen companion. Keep the original files where they are to play."
+                        : "Build makes one .nup file from the files below, builds the game from it and installs the dual-screen companion. It takes about 25 minutes, in the background."), 0);
         // A pack that Try anyway built without the shaders of add-on content that was not imported (PackNote, written when that build finished)
         long[] without = nupBase ? PackNote.without(title.packDir) : null;
         if (without != null) PUi.add(box, PUi.warnChip(a, "Built without DLC shaders", "Built without DLC shaders", String.format(Locale.getDefault(),
@@ -143,7 +148,8 @@ public final class GameSheet {
         CharSequence baseLine = b == null ? "None found"
                 : baseGone ? b.file.getName() + ": this file is no longer where the app found it. Rescan, or pick the game folder again in Settings › Library."
                 : PUi.joined(b.file.getName(), b.version > 0 || !b.isDump() && !b.isNup() ? versionText(b.version) : null,
-                        b.isDump() ? "dump folder" : b.isNup() ? ".nup" : dev.peanuts.build.Compressed.kind(b.file).isEmpty() ? "import needed" : dev.peanuts.build.Compressed.kind(b.file) + ", import needed",
+                        b.isDirect() ? "direct NSP/XCI" : b.isDump() ? "dump folder" : b.isNup() ? ".nup"
+                                : directNew ? "direct" : dev.peanuts.build.Compressed.kind(b.file).isEmpty() ? "import needed" : dev.peanuts.build.Compressed.kind(b.file) + ", import needed",
                         !b.publisher.isEmpty() ? b.publisher : null);
         PUi.add(box, new PUi.Setting(a, "📀", "Base", null).value(baseLine).view, 12);
         // Update
@@ -426,11 +432,24 @@ public final class GameSheet {
      * real size on disk. For a dump-folder/.nup base not yet in {@link #ON_DISK_CACHE}, this renders "Checking space…" and kicks off exactly one background
      * walk for this sheet instance; the real line replaces it once the walk lands and a render fires again — never a synchronous walk on the UI thread
      */
+    /** True when Build will load this game's uncompressed NSP/XCI files directly without creating a .nup copy. */
+    private boolean isDirectBuild() {
+        if (!PeanutsPrefs.directNsp(a) || title.base == null || !title.base.needsImport()) return false;
+        List<File> inputs = new ArrayList<>();
+        inputs.add(title.base.file);
+        if (chosenUpdate != null && chosenUpdate.needsImport()) inputs.add(chosenUpdate.file);
+        for (LibraryScanner.Source d : title.dlcs) if (d.needsImport() && !inputs.contains(d.file)) inputs.add(d.file);
+        for (File f : extraDlc) if (f.isFile() && !inputs.contains(f)) inputs.add(f);
+        return dev.peanuts.build.NspDirect.canDirect(inputs);
+    }
+
     private void renderSpaceLine() {
-        boolean needsImport = title.base != null && title.base.needsImport();
+        boolean rawImport = title.base != null && title.base.needsImport();
+        boolean direct = isDirectBuild();
+        boolean needsImport = rawImport && !direct;
         // the .nup's size from the probe (a compressed file's length is not it), and what unpacking a solid .nsz needs beside it while it imports
         long importBytes = 0, unpackBytes = 0;
-        if (needsImport) {
+        if (rawImport) {
             List<LibraryScanner.Source> in = new ArrayList<>();
             in.add(title.base);
             if (chosenUpdate != null && chosenUpdate.needsImport()) in.add(chosenUpdate);
@@ -438,8 +457,14 @@ public final class GameSheet {
             for (LibraryScanner.Source s : in) { importBytes += s.importBytes(); unpackBytes += s.unpack; }
             for (File f : extraDlc) importBytes += f.length();
         }
-        Long cachedBasis = needsImport || title.base == null ? null : ON_DISK_CACHE.get(title.titleId);
-        if (!needsImport && title.base != null && cachedBasis == null) {
+        Long cachedBasis = rawImport || title.base == null ? null : ON_DISK_CACHE.get(title.titleId);
+        if (!rawImport && title.base != null && title.base.isDirect() && cachedBasis == null) {
+            try {
+                cachedBasis = dev.peanuts.build.NspDirect.read(title.base.file).referencedBytes();
+                ON_DISK_CACHE.put(title.titleId, cachedBasis);
+            } catch (java.io.IOException ignored) { /* fall through to background walk */ }
+        }
+        if (!rawImport && title.base != null && cachedBasis == null) {
             PUi.add(box, PUi.small(a, "Checking space…"), 14);
             if (!computingSpace) {
                 computingSpace = true;
@@ -453,18 +478,19 @@ public final class GameSheet {
             }
             return;
         }
-        long packBasis = needsImport ? importBytes : (cachedBasis != null ? cachedBasis : 0L);
+        long packBasis = rawImport ? importBytes : (cachedBasis != null ? cachedBasis : 0L);
+        long copyBytes = needsImport ? importBytes + unpackBytes : 0L;
         // A build folder (Settings - Library - Build folder), when set, is where this title's .nup and pack both go instead: measure its volume, not the
         // game folder's / the app's own storage
         String root = PeanutsPrefs.chosenBuildDir(a, title.titleId);
         File buildGameDir = root == null ? PeanutsPrefs.buildGameDir(a, title.titleId) : PeanutsPrefs.buildGameDir(root, title.titleId);
         File importDest = buildGameDir != null ? buildGameDir : PeanutsPrefs.homeFor(a, title.base == null ? null : title.base.file);   // the game folder that holds it
         File packVolume = buildGameDir != null ? new File(buildGameDir, "pack") : a.getExternalFilesDir(null);
-        String warn = SpaceEstimate.warning(importBytes + unpackBytes, packBasis, needsImport, importDest, packVolume);
-        if (warn != null) PUi.add(box, PUi.warnChip(a, "Low disk space", "Low disk space", warn + SpaceEstimate.unpackSentence(unpackBytes) + " Build still works, but it may run out of space part way."), 14);
+        String warn = SpaceEstimate.warning(copyBytes, packBasis, needsImport, importDest, packVolume);
+        if (warn != null) PUi.add(box, PUi.warnChip(a, "Low disk space", "Low disk space", warn + (needsImport ? SpaceEstimate.unpackSentence(unpackBytes) : "") + " Build still works, but it may run out of space part way."), 14);
         else {
-            long need = SpaceEstimate.totalNeeded(importBytes + unpackBytes, packBasis, needsImport);
-            PUi.add(box, PUi.small(a, "Needs about " + SpaceEstimate.words(need) + " free, a rough estimate." + SpaceEstimate.unpackSentence(unpackBytes)), 14);
+            long need = SpaceEstimate.totalNeeded(copyBytes, packBasis, needsImport);
+            PUi.add(box, PUi.small(a, "Needs about " + SpaceEstimate.words(need) + " free, a rough estimate." + (needsImport ? SpaceEstimate.unpackSentence(unpackBytes) : "")), 14);
         }
     }
 

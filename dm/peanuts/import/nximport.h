@@ -5,10 +5,20 @@
 #ifndef NXIMPORT_H
 #define NXIMPORT_H
 
+#include <stddef.h>
+#include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
+#if defined(_WIN32)
+#ifdef NXIMPORT_BUILDING_DLL
+#define NXIMPORT_API __declspec(dllexport)
+#else
+#define NXIMPORT_API
+#endif
+#else
 #define NXIMPORT_API __attribute__((visibility("default")))   // the library is built with -fvisibility=hidden: only these and the JNI are exported
+#endif
 
 typedef struct NxImportInfo {
     char title_id[17];      // 16 lower-case hex digits
@@ -60,6 +70,35 @@ NXIMPORT_API int nximport_firmware_fonts(const char *firmware_dir, const char *o
 NXIMPORT_API int nximport_verify_nup(const char *nup, int (*entry)(void *user, const char *path, unsigned long long size, unsigned long long offset, int codec), void *user);
 // Reads a raw (codec 0) file of a .nup by its path as nximport_verify_nup lists it → out_file.
 NXIMPORT_API int nximport_nup_extract(const char *nup, const char *path, const char *out_file);
+
+// ---- NSP Direct Stage 2: ExeFS-only extraction and direct encrypted RomFS reader ----
+// Extracts only ExeFS (and control.nacp when present) for base_title_id from uncompressed NSP/XCI inputs into out_dir,
+// validates that the RomFS and any add-ons can be read directly at run time (refusing NSZ/XCZ, personalized tickets,
+// AES-XTS, or missing base for a BKTR patch), and writes out_dir/nsp-direct.tsv. Zero RomFS bytes are copied.
+NXIMPORT_API int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_inputs, const char *base_title_id,
+                                        void (*progress)(void *user, const char *step, long long done, long long total), void *user);
+
+// Direct read-only handle over an encrypted NSP/XCI RomFS ("nsp:<file>[|<file>...]" or "nsp:<file>|aoc/<index>"),
+// used by Python tools (dm/peanuts/nsp_romfs.py via ctypes) and Java RomfsCheck without creating a .nup.
+typedef struct NxRomfs NxRomfs;
+typedef struct NxRomfsEnt {
+    uint64_t size;       // file size in bytes, or child count for a directory
+    uint64_t first;      // first child entry index for a directory (0 for a file)
+    uint32_t name_off;   // byte offset into nximport_romfs_names()
+    uint16_t name_len;
+    uint8_t is_dir;
+    uint8_t pad;
+} NxRomfsEnt;
+
+NXIMPORT_API NxRomfs *nximport_romfs_open(const char *spec);
+NXIMPORT_API void nximport_romfs_close(NxRomfs *r);
+NXIMPORT_API uint64_t nximport_romfs_count(const NxRomfs *r);
+NXIMPORT_API const NxRomfsEnt *nximport_romfs_entries(const NxRomfs *r);
+NXIMPORT_API const char *nximport_romfs_names(const NxRomfs *r, uint64_t *pool_size);
+NXIMPORT_API int64_t nximport_romfs_find(const NxRomfs *r, const char *rel_path);
+NXIMPORT_API int64_t nximport_romfs_read(const NxRomfs *r, uint64_t idx, uint64_t off, void *buf, size_t len);
+NXIMPORT_API int64_t nximport_romfs_read_file(const char *spec, const char *rel_path, void *buf, size_t max_len);
+
 NXIMPORT_API const char *nximport_last_error(void);
 
 #ifdef __cplusplus

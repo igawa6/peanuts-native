@@ -402,6 +402,13 @@ final class Pack {
      * no such package or it has no RomFS; IOException when the .nup cannot be read
      */
     String romfsPath(File game) throws IOException {
+        // PEANUTS begin: direct NSP/XCI dump folder -> nsp:<base>[|<update>] for host DM_ROMFS
+        if (DumpLayout.Direct.is(game)) {
+            List<File> missing = DumpLayout.Direct.missing(game);
+            if (!missing.isEmpty()) throw new IOException("missing NSP/XCI file for direct launch: " + missing.get(0));
+            return DumpLayout.Direct.read(game).romfsSpec();
+        }
+        // PEANUTS end
         String gv = gameVersion(game);
         if (program == 0 && !gv.equals(version)) {   // (a program pack's RomFS is its own program/<n> folder's, whatever program 0's versions are) the pack's build under another version of this dump: that version's RomFS (its own, else the base's), as Prepare would pack it
             long v = Long.parseLong(gv);
@@ -498,6 +505,20 @@ final class Pack {
 
     Map<String, String> aocLinks(File game, List<String> skipped) {
         Map<String, String> out = new LinkedHashMap<>();
+        // PEANUTS begin: direct NSP/XCI add-on links (<index>.nsp -> <dlc.nsp> in DM_AOC_DIR)
+        if (DumpLayout.Direct.is(game)) {
+            try {
+                DumpLayout.Direct.Manifest m = DumpLayout.Direct.read(game);
+                for (DumpLayout.Direct.Aoc a : m.aoc.values()) {
+                    if (a.file.isFile()) out.put(a.index + Nup.EXT_NSP, a.file.getAbsolutePath());
+                    else if (skipped != null) skipped.add("add-on " + a.index + ": missing file " + a.file + ": the game runs without it");
+                }
+            } catch (IOException e) {
+                if (skipped != null) skipped.add("direct NSP add-ons unreadable (" + e.getMessage() + "): the game runs without them");
+            }
+            return out;
+        }
+        // PEANUTS end
         boolean nup = Nup.isNup(game);
         for (Map.Entry<Integer, String> e : aoc.entrySet()) {
             if (!nup) {

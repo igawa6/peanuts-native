@@ -35,7 +35,7 @@ public final class ModRuntime {
     /** The game home its mods go in: the built game's folder (the .nup's, or a dump folder itself); before the first build, where the build will put
      *  it: the build folder's <title ID> when one is set, else the planned folder beside the dump (LibraryScanner.Title.home) */
     public static File home(Context c, String titleId, File builtGame, File plannedHome) {
-        if (builtGame != null && builtGame.exists()) return builtGame.isDirectory() ? builtGame : builtGame.getParentFile();
+        if (builtGame != null && builtGame.exists()) return dev.peanuts.build.NspDirect.gameHome(builtGame);
         File b = dev.peanuts.PeanutsPrefs.buildGameDir(c, titleId);
         return b != null ? b : plannedHome;
     }
