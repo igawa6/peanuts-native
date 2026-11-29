@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
@@ -73,9 +74,9 @@ public final class Backdrop {
             case Themes.HORIZON: horizon(c, fw, fh, hz, t); break;
             case Themes.PAPER: paper(c, ox, oy, vw, vh, d); break;
             case Themes.BLACK: FILL.setColor(0xFF000000); c.drawRect(ox, oy, ox + vw, oy + vh, FILL); break;
-            case Themes.MONO: mono(c, ox, oy, fh, vw, vh, d); break;
-            case Themes.FROST: frost(c, fw, fh, t); break;
-            case Themes.IRIDESCENT: iridescent(c, fw, fh, t); break;
+            case Themes.MONO: mono(c, ox, oy, fw, fh, vw, vh, d, t); break;
+            case Themes.FROST: frost(c, ox, oy, fw, fh, vw, vh, d, t); break;
+            case Themes.IRIDESCENT: iridescent(c, ox, oy, fw, fh, vw, vh, d, t); break;
             case Themes.GAMEART: GameArt.paint(c, ctx, fw, fh); break;
             case Themes.CUSTOM: CustomTheme.paint(c, ctx, ox, oy, fw, fh, vw, vh); break;
             default: break;
@@ -101,7 +102,7 @@ public final class Backdrop {
         Context c = v.getContext();
         String k = Themes.current(c);
         if (Themes.GAMEART.equals(k)) return GameArt.fading();
-        if (!(Themes.CLASSIC.equals(k) || Themes.AURORA.equals(k) || Themes.HORIZON.equals(k) || Themes.FROST.equals(k) || Themes.IRIDESCENT.equals(k))) return false;
+        if (!(Themes.CLASSIC.equals(k) || Themes.AURORA.equals(k) || Themes.HORIZON.equals(k) || Themes.MONO.equals(k) || Themes.FROST.equals(k) || Themes.IRIDESCENT.equals(k))) return false;
         return !reduced(c);
     }
 
@@ -283,73 +284,142 @@ public final class Backdrop {
         FILL.setShader(null);
     }
 
-    // ---- Monochrome: a grey that darkens toward the bottom of the field, and a fine still grain ----
+    // ---- Monochrome: charcoal silk. Soft folds of light drift very slowly across both screens, under a fine film grain and a soft vignette ----
 
-    private static void mono(Canvas c, float ox, float oy, float fh, float vw, float vh, float d) {
-        FILL.setShader(made("mono", fh, 0, 0, () -> new LinearGradient(0, 0, 0, fh, 0xFF1A1A1A, 0xFF0B0B0B, Shader.TileMode.CLAMP)));
+    private static final Matrix SILK_AT = new Matrix();
+
+    private static void mono(Canvas c, float ox, float oy, float fw, float fh, float vw, float vh, float d, double t) {
+        FILL.setShader(made("mono", fw, fh, 0, () -> new LinearGradient(0, 0, fw * 0.3f, fh, 0xFF1C1C1C, 0xFF0C0C0C, Shader.TileMode.CLAMP)));
         c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
-        FILL.setShader(made("grain", d, 0, 0, () -> {
-            int px = Math.max(1, Math.round(96 * d));
-            Bitmap tile = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
-            Random r = new Random(5);
-            int[] grain = new int[px * px];
-            for (int i = 0; i < grain.length; i++) grain[i] = (r.nextInt(14) << 24) | (r.nextBoolean() ? 0xFFFFFF : 0x000000);
-            tile.setPixels(grain, 0, px, 0, 0, px, px);
-            BitmapShader s = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
-            Matrix m = new Matrix();
-            m.setScale(1 / d, 1 / d);
-            s.setLocalMatrix(m);
-            return s;
-        }));
+        Bitmap silk = made("silk", fw, fh, 0, () -> silk(fw, fh));
+        // the cloth moves as if a slow air went under it: a sway, a little lift, a turn of a degree
+        float sx = (float) (fw * 0.04 * Math.sin(2 * Math.PI * t / 83)), sy = (float) (fh * 0.03 * Math.cos(2 * Math.PI * t / 67));
+        SILK_AT.setScale(fw * 1.2f / silk.getWidth(), fh * 1.2f / silk.getHeight());
+        SILK_AT.postTranslate(-fw * 0.1f + sx, -fh * 0.1f + sy);
+        SILK_AT.postRotate((float) (1.5 * Math.sin(2 * Math.PI * t / 97)), fw / 2, fh / 2);
+        c.drawBitmap(silk, SILK_AT, BITMAP);
+        FILL.setShader(made("mono-vignette", fw, fh, 0, () -> new RadialGradient(fw * 0.5f, fh * 0.45f, (float) Math.hypot(fw, fh) * 0.62f,
+                new int[] {0x00000000, 0x00000000, 0x8C050505}, new float[] {0, 0.55f, 1}, Shader.TileMode.CLAMP)));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(made("mono-grain", d, 0, 0, () -> grain(d, 5, 0xFFFFFF, 16)));
         c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
         FILL.setShader(null);
     }
 
-    // ---- Liquid frost: pale ice, and soft light shapes that flow slowly over the whole field ----
+    /** The folds, made once at a quarter pixel per dp: wide soft bands of grey light along slow curves, blurred, a highlight on each crest */
+    private static Bitmap silk(float fw, float fh) {
+        float q = 0.25f;
+        Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round(fw * q)), Math.max(1, Math.round(fh * q)), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(q, q);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        float s = fh / 822f;
+        float[][] folds = {   // y of the curve's start as a part of fh, its rise across the field, the bend, width dp, the light (0-255), the blur
+                {0.10f, 0.26f, 0.18f, 150, 34, 60}, {0.30f, 0.22f, -0.16f, 110, 46, 40}, {0.47f, 0.30f, 0.14f, 170, 30, 70},
+                {0.66f, 0.18f, -0.12f, 120, 40, 46}, {0.84f, 0.20f, 0.16f, 140, 28, 60}};
+        for (float[] f : folds) {
+            Path path = new Path();
+            float y0 = f[0] * fh, rise = f[1] * fh, bend = f[2] * fh;
+            path.moveTo(-0.1f * fw, y0 + rise);
+            path.cubicTo(0.3f * fw, y0 + rise - bend, 0.6f * fw, y0 + bend, 1.1f * fw, y0);
+            p.setMaskFilter(new BlurMaskFilter(f[5] * s, BlurMaskFilter.Blur.NORMAL));
+            p.setStrokeWidth(f[3] * s);
+            p.setColor(Color.argb((int) f[4], 200, 200, 200));
+            c.drawPath(path, p);
+            p.setMaskFilter(new BlurMaskFilter(f[5] * s * 0.35f, BlurMaskFilter.Blur.NORMAL));   // the crest, where the light catches
+            p.setStrokeWidth(f[3] * s * 0.18f);
+            p.setColor(Color.argb((int) (f[4] * 1.4f), 235, 235, 235));
+            c.drawPath(path, p);
+        }
+        return b;
+    }
 
-    /** Each shape: its colour at the middle, where it circles (centre x, y and reach x, y as parts of the field), its two periods in s, its radius as a part */
-    private static final float[][] FLOWS = {
-            {0.28f, 0.22f, 0.20f, 0.12f, 61, 47, 0.55f}, {0.74f, 0.38f, 0.18f, 0.16f, 53, 71, 0.48f}, {0.40f, 0.66f, 0.22f, 0.14f, 67, 43, 0.50f},
-            {0.78f, 0.80f, 0.16f, 0.10f, 49, 59, 0.42f}, {0.18f, 0.88f, 0.14f, 0.08f, 73, 37, 0.40f}};
-    private static final int[] FLOW_COLOURS = {0xCCFFFFFF, 0x99C2DDF2, 0x8CD9D3F2, 0x8CCDEDE5, 0xB3FFFFFF};
+    // ---- Liquid frost: frosted glass. Soft fields of icy colour flow slowly behind it, a fine frost grain, and a shine that passes over the glass ----
+
+    /** Each field: where it circles (centre x, y and reach x, y as parts of the field), its two periods in s, its size x, y as parts, its colour */
+    private static final float[][] ICE = {
+            {0.22f, 0.20f, 0.14f, 0.10f, 61, 47, 0.55f, 0.38f}, {0.78f, 0.30f, 0.12f, 0.14f, 53, 71, 0.48f, 0.42f}, {0.45f, 0.56f, 0.18f, 0.10f, 67, 43, 0.60f, 0.34f},
+            {0.80f, 0.78f, 0.12f, 0.10f, 49, 59, 0.44f, 0.40f}, {0.20f, 0.86f, 0.14f, 0.08f, 73, 37, 0.50f, 0.30f}};
+    private static final int[] ICE_COLOURS = {0xE6FFFFFF, 0xCC9CC7EA, 0xB8C9BFF2, 0xB8A9E3D6, 0xD9FFFFFF};
     private static final Matrix AT = new Matrix();
 
-    private static void frost(Canvas c, float fw, float fh, double t) {
-        FILL.setShader(made("frost", fw, fh, 0, () -> new LinearGradient(0, 0, fw * 0.4f, fh, new int[] {0xFFF0F5FA, 0xFFDCE7F0, 0xFFE3E1F1}, null, Shader.TileMode.CLAMP)));
-        c.drawRect(0, 0, fw, fh, FILL);
-        float side = Math.min(fw, fh);
-        for (int i = 0; i < FLOWS.length; i++) {
-            float[] f = FLOWS[i];
+    private static void frost(Canvas c, float ox, float oy, float fw, float fh, float vw, float vh, float d, double t) {
+        FILL.setShader(made("frost", fw, fh, 0, () -> new LinearGradient(0, 0, fw * 0.4f, fh, new int[] {0xFFE9F1F8, 0xFFD5E3EE, 0xFFE0DDF0}, null, Shader.TileMode.CLAMP)));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        ellipses(c, ICE, ICE_COLOURS, fw, fh, t, "ice");
+        // the glass: a slanted shine, white to clear, that passes slowly from one side to the other
+        LinearGradient shine = made("frost-shine", fw, fh, 0, () -> new LinearGradient(0, 0, fw * 0.5f, fh * 0.29f,
+                new int[] {0x00FFFFFF, 0x00FFFFFF, 0x59FFFFFF, 0x00FFFFFF, 0x00FFFFFF}, new float[] {0, 0.42f, 0.5f, 0.58f, 1}, Shader.TileMode.CLAMP));
+        float pass = (float) (((t / 23.0) % 1.0) * 3 - 1);   // -1 to 2 widths: off the field, across it, off again, then a rest
+        AT.setTranslate(pass * fw, pass * fh * 0.58f);
+        shine.setLocalMatrix(AT);
+        FILL.setShader(shine);
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(made("frost-grain", d, 0, 0, () -> grain(d, 7, 0xFFFFFF, 40)));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(null);
+    }
+
+    /** Soft elliptic fields of colour, each circling its place and turning slowly; a shared unit gradient per colour, placed by its matrix */
+    private static void ellipses(Canvas c, float[][] fields, int[] colours, float fw, float fh, double t, String name) {
+        for (int i = 0; i < fields.length; i++) {
+            float[] f = fields[i];
             float x = fw * (f[0] + f[2] * (float) Math.sin(2 * Math.PI * t / f[4] + i)), y = fh * (f[1] + f[3] * (float) Math.cos(2 * Math.PI * t / f[5] + 1.3 * i));
-            float r = side * f[6];
-            int col = FLOW_COLOURS[i];
-            RadialGradient g = made("flow" + i, 0, 0, 0, () -> new RadialGradient(0, 0, 1, new int[] {col, col & 0x66FFFFFF, col & 0x00FFFFFF}, new float[] {0, 0.55f, 1}, Shader.TileMode.CLAMP));
-            AT.setScale(r, r);
+            float rx = fw * f[6], ry = fh * f[7];
+            int col = colours[i];
+            RadialGradient g = made(name + i, 0, 0, 0, () -> new RadialGradient(0, 0, 1, new int[] {col, (col & 0x00FFFFFF) | ((col >>> 25) << 24), col & 0x00FFFFFF},
+                    new float[] {0, 0.45f, 1}, Shader.TileMode.CLAMP));
+            AT.setScale(rx, ry);
+            AT.postRotate((float) (t * 3 + i * 47), 0, 0);
             AT.postTranslate(x, y);
             g.setLocalMatrix(AT);
             FILL.setShader(g);
-            c.drawCircle(x, y, r, FILL);
+            float r = Math.max(rx, ry);
+            c.drawRect(x - r, y - r, x + r, y + r, FILL);
         }
         FILL.setShader(null);
     }
 
-    // ---- Iridescent: bands of a soap bubble's colours drifting across a night field, faint enough that quiet text stays readable on them ----
+    /** A tile of random specks of one colour (up to alpha max), drawn at 1 px per screen pixel */
+    private static BitmapShader grain(float d, long seed, int rgb, int max) {
+        int px = Math.max(1, Math.round(96 * d));
+        Bitmap tile = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Random r = new Random(seed);
+        int[] g = new int[px * px];
+        for (int i = 0; i < g.length; i++) g[i] = (r.nextInt(max) << 24) | rgb;
+        tile.setPixels(g, 0, px, 0, 0, px, px);
+        BitmapShader s = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        Matrix m = new Matrix();
+        m.setScale(1 / d, 1 / d);
+        s.setLocalMatrix(m);
+        return s;
+    }
 
+    // ---- Iridescent: a holographic mesh. Large soft fields of a soap film's colours flow into each other over night, a thin rainbow shine passes ----
+
+    private static final float[][] FILM_FIELDS = {
+            {0.20f, 0.22f, 0.12f, 0.10f, 59, 41, 0.62f, 0.40f}, {0.80f, 0.28f, 0.10f, 0.12f, 47, 67, 0.55f, 0.42f}, {0.50f, 0.52f, 0.16f, 0.12f, 71, 53, 0.66f, 0.36f},
+            {0.18f, 0.80f, 0.12f, 0.08f, 43, 61, 0.55f, 0.36f}, {0.82f, 0.82f, 0.10f, 0.10f, 65, 49, 0.58f, 0.38f}};
+    private static final int[] FILM_COLOURS = {0x3DF0A8E8, 0x38B9A4FF, 0x338FE3E0, 0x30C6F0A8, 0x30FFC9A0};
     private static final Matrix SHEEN_AT = new Matrix();
 
-    private static void iridescent(Canvas c, float fw, float fh, double t) {
+    private static void iridescent(Canvas c, float ox, float oy, float fw, float fh, float vw, float vh, float d, double t) {
         FILL.setColor(0xFF0E0B16);
-        c.drawRect(0, 0, fw, fh, FILL);
-        LinearGradient sheen = made("sheen", fw, fh, 0, () -> new LinearGradient(0, 0, fw * 0.9f, fh * 0.5f,
-                new int[] {0x00F0A8E8, 0x40F0A8E8, 0x40B9A4FF, 0x408FE3E0, 0x40C6F0A8, 0x00C6F0A8}, null, Shader.TileMode.MIRROR));
-        float along = (float) ((t / 70.0) % 2.0) * fw * 0.9f;
-        SHEEN_AT.setRotate((float) (6 * Math.sin(t * 2 * Math.PI / 90)), fw / 2, fh / 2);
-        SHEEN_AT.preTranslate(along, along * 0.55f);
-        sheen.setLocalMatrix(SHEEN_AT);
-        FILL.setShader(sheen);
-        c.drawRect(0, 0, fw, fh, FILL);
-        FILL.setShader(made("sheen-glow", fw, fh, 0, () -> new RadialGradient(fw * 0.5f, fh * 0.42f, Math.max(fw, fh) * 0.7f, 0x00000000, 0x660E0B16, Shader.TileMode.CLAMP)));
-        c.drawRect(0, 0, fw, fh, FILL);
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        ellipses(c, FILM_FIELDS, FILM_COLOURS, fw, fh, t, "film");
+        // the foil's shine: a thin band through the film's colours, slanted, passing slowly
+        LinearGradient shine = made("film-shine", fw, fh, 0, () -> new LinearGradient(0, 0, fw * 0.5f, fh * 0.3f,
+                new int[] {0x00F0A8E8, 0x00F0A8E8, 0x2EF0A8E8, 0x2EB9A4FF, 0x2E8FE3E0, 0x2EC6F0A8, 0x00C6F0A8, 0x00C6F0A8},
+                new float[] {0, 0.40f, 0.45f, 0.48f, 0.52f, 0.55f, 0.60f, 1}, Shader.TileMode.CLAMP));
+        float pass = (float) (((t / 29.0) % 1.0) * 3 - 1);
+        SHEEN_AT.setTranslate(pass * fw, pass * fh * 0.6f);
+        shine.setLocalMatrix(SHEEN_AT);
+        FILL.setShader(shine);
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(made("film-grain", d, 0, 0, () -> grain(d, 9, 0xFFFFFF, 12)));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
         FILL.setShader(null);
     }
 
