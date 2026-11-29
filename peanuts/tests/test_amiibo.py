@@ -151,7 +151,7 @@ class Page(unittest.TestCase):
         """UI-RULES.md: no separator glyphs, no dashes, no exclamation marks, no Loading text in the player's words"""
         for f in ('AmiiboPage.java', 'AmiiboImport.java'):
             for s in literals(PKG / f):
-                for bad in ('·', '•', ' - ', '—', '–', '!', 'Loading', 'Oops'):
+                for bad in ('\u00b7', '\u2022', ' - ', '\u2014', '\u2013', '!', 'Loading', 'Oops'):   # escapes: a test holding the characters themselves is flagged too
                     self.assertNotIn(bad, s, f'{f}: "{s}"')
 
     def test_switch_first(self):
