@@ -1613,6 +1613,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 - **Fix:** the present waits for `vka_fence_queued()`, the last value a `vkQueueSubmit` signals (kept under the queue lock), and `present_one` clamps to it under that lock. Hangs no longer escalate (`vka_dev.c`): a fence without progress for `DM_VK_HANG_S` (6 s) is a declared hang: a `[RED]` line with what the stuck submission held, nothing more submitted or presented, every fence done, pool memory the GPU may still use kept instead of freed, and `dm_host_shutdown` (`DM_VK_HANG_EXIT=0` runs on without the GPU). `DM_VK_TEST_HANG=1,<ticket>` / `2,<ticket>` makes one present wait for an unqueued / never-signalled value, to check both.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) on the Honor PNM-N49 (android-perf c1ff15fa, three hangs loading the first level).
 
+### Black bands with frame generation and host-signalled timelines (Android, Turnip)
+
+- **Symptom:** (Android) black bands flash across the picture while frame generation is on, when the game frame is still on the GPU at the present; `DM_VK_TL_HOST=0` removes them.
+- **Cause:** `present_main` queued each generated frame with fence 0, so `present_one` skipped the CPU pre-wait (`DM_VK_PRESENT_PREWAIT`) for it. With host-signalled timelines the driver holds the frame generation submission, and everything queued behind it, until the host signals the game frame's value, so Android could show the swapchain image before the generated picture was in it.
+- **Fix:** a generated frame carries the game frame's fence (`DM_LSFG_GEN_PREWAIT`, live, default 1; 0 is fence 0, as before).
+- **Found on:** [Animal Crossing: New Horizons](../../dm/games/01006F8002326000/README.md), [Super Mario Odyssey](../../dm/games/0100000000010000/README.md) and [Breath of the Wild](../../dm/games/01007EF00011E000/README.md) on the AYN Thor ([issue #758](https://github.com/igawa6/peanuts-native/issues/758)).
+
 ### Placed pool memory split by mprotect on the Adreno driver
 
 - **Symptom:** (Android) objects with black cores and white bloom (NaN in the float targets), magenta and wrong colours that change from run to run; `DM_VK_TEX_TRACK=0` makes them go away. `DM_VK_NANSCAN`'s storage watch logs texture storage that changes with its pages read-only and no CPU fault, and the CPU and a GPU copy of the same bytes disagree.
