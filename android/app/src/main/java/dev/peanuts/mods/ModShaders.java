@@ -55,7 +55,7 @@ public final class ModShaders {
     private static final Pattern LINE = Pattern.compile("(?m)^(?:== mod: (.+)|progress: (\\d+)/(\\d+)|progress (\\d+) (\\d+)\\b.*)$");
 
     /**
-     * The wait's text from the log: the mod in hand, then what the tool does with it and how far ("CTGP Deluxe: finding its shaders, 40 %.", "CTGP Deluxe:
+     * The wait's text from the log: the mod in hand, then what the tool does with it and how far ("Track Pack: finding its shaders, 40 %.", "Track Pack:
      * translating its new shaders, 1,170 of them, 37 %."); before the first line, "Getting ready."
      */
     public static String progressText(String log) {

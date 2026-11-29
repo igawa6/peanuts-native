@@ -47,11 +47,11 @@ public final class ModShadersJvmTest {
         check(ModShaders.envLine(offA, V).equals("DM_VK_SHLIB_MODS=" + ModShaders.lib(b, V).getPath()), "a mod switched off gives nothing");
 
         check(ModShaders.progressText(null).equals("Getting ready."), "before the log");
-        check(ModShaders.progressText("== mod: CTGP Deluxe\n").equals("CTGP Deluxe: finding its shaders."), "a mod begun");
-        String log = "== mod: CTGP Deluxe\nsplit: J=4\nprogress: 449/1123\n";
-        check(ModShaders.progressText(log).equals("CTGP Deluxe: finding its shaders, 39 %."), ModShaders.progressText(log));
+        check(ModShaders.progressText("== mod: Track Pack\n").equals("Track Pack: finding its shaders."), "a mod begun");
+        String log = "== mod: Track Pack\nsplit: J=4\nprogress: 449/1123\n";
+        check(ModShaders.progressText(log).equals("Track Pack: finding its shaders, 39 %."), ModShaders.progressText(log));
         log += "mod shaders: 11,997 shaders\nprogress 0 1190 translate\nprogress 440 1190 translate\n";
-        check(ModShaders.progressText(log).equals("CTGP Deluxe: translating its new shaders, 1,190 of them, 36 %."), ModShaders.progressText(log));
+        check(ModShaders.progressText(log).equals("Track Pack: translating its new shaders, 1,190 of them, 36 %."), ModShaders.progressText(log));
         log += "== mod: Skins\n";
         check(ModShaders.progressText(log).equals("Skins: finding its shaders."), "the next mod starts over");
         check(ModShaders.waitText(true).endsWith("Then the game starts.") && !ModShaders.waitText(false).contains("game starts"), "the line under it");
