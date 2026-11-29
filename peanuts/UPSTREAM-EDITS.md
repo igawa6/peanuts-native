@@ -183,6 +183,7 @@ not edited (see table above).
 | `dm/host/hle_audio.c` (`h_au_Flush`) | marked (`PEANUTS(upstream-candidate)`) | **yes** — `FlushAudioOutBuffers` HLE hook releasing queued buffers only when stopped (SDK 8.2.0, Devil May Cry 3 Special Edition) |
 | `dm/host/hle_sdk16.c` (`h_diag_Put`, `diag_flush_repeats`, `diag_abort`) + `dm/host/dm.h`, `crash.c` (`on_crash`, a weak no-op default), `hle_lifecycle.c` (`dm_host_shutdown`), `dm/host/tests/t_diag_dedup.c`, `dm/host/tests/Makefile` | marked (`PEANUTS begin` / `PEANUTS end`, `PEANUTS`) | **yes** — identical consecutive `nn::diag` log lines collapse into a repeat count, flushed at the next other line, every 10 s, and before the log ends (an `nn::diag` abort, a crash with a trylock, the graceful exit, `exit()`) (#976); log only |
 | `dm/gfx/vk_android/vka_tex.c` (the sampler table and its registration bounds 4096 * 4 -> 4096 * 8: `g_nsamp_slots`, `mtl_reg_samp`, `g_sver`, `g_sdflag`, `vka_samp_id_rec`, `vka_tex_img_samp_rec`, #1002) + the comments on the small pools' 16,384 limit in `dm/gfx/nvn/hle_nvn.c` (`g_spt`, unchanged) and `dm/gfx/nvn/nvn_dpool.h`, the `docs/reference/rendering.md` entry and the Dark Souls Remastered note | marked (`PEANUTS(upstream-candidate)` on each line; `PEANUTS(upstream-candidate) begin` / `end` around the rendering.md entry; `PEANUTS` on the note's bullet) | **yes** — any game whose sampler pools reach ID 16,384 (Dark Souls Remastered: 12 pools of 2,304 entries, to 27,647), still capped by the device's update-after-bind sampler limits; games below it get the same descriptors in a larger table |
+| `dm/gfx/vk_android/vka_draw.c` (depth feedback loops kept in the pass, #978: `R.dloop`, `depth_writes_d` / `depth_writes`, `dloop_keep_note`; under `V.fb_loop` a draw that samples and writes depth keeps the pass open and every later depth-writing draw of the pass keeps the depth aspect in `vkCmdSetAttachmentFeedbackLoopEnableEXT`; without `V.fb_loop`, or for a depth sampler that writes only stencil, the `R.dread` split as before) + the `docs/reference/rendering.md` entry | marked (`PEANUTS` / `PEANUTS begin` / `PEANUTS end`) | could be, after device runs (upstream has the same `R.dread` split) |
 | `dm/games/0100D1B006744000/` (new: `game.tsv`, `README.md`, and the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for Crash Bandicoot N. Sane Trilogy |
 
 ## Generic host runtime-profile sites
@@ -4168,6 +4169,19 @@ variant's game data hides a mod's copy of the same file (Android)".
 
 Peanuts' own: `dev/peanuts/mods/VariantMerge.java` (new), `ModRuntime.romfsDirs`, `VariantMergeJvmTest.java`. Upstream candidate: the mechanism could be;
 it needs upstream's mod manager first.
+
+## A texture handle split over two uniform words (2026-11-27, #950)
+
+A shader that reads a texture's handle as the OR of a texture word and a sampler word in two uniform buffers, with the words the other way round from the order the
+translator names them, read texture 0 and dropped the binding (FINAL FANTASY XII THE ZODIAC AGE: dark scenes, missing party health bars). `vka_walk` ORs the two words
+only when the texture word has no texture field, the case dev drops; any other pair, two full handles of the masked form included, is read as before (landing fix-up 2026-11-29).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_bind.c` (`vka_walk`), `dm/host/tests/t_android_shlib.c` | 1, 7 | a TEX_UBO texture with a SAMP_UBO sampler whose texture word has no texture field is the OR of both words; the test's reversed, standard, both-sampler-fields, two-full-handles, SAMP_RAW and NOSLOT cases; `test_walk_split_ubo_handle`, World War Z's words in both orders (from #663) | `// PEANUTS(upstream-candidate)` |
+| `docs/reference/shaders.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line | inside `<!-- PEANUTS begin -->` / generated |
+
+Upstream candidate: yes (host only; a pair dev reads already is read the same).
 
 ## Mods for a game's add-on content (2026-11-28, #633)
 
