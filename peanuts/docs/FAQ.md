@@ -154,6 +154,10 @@ Then tap a game's cover to open its sheet. Check the **Base**, **Update**, **DLC
 
 Later, add or remove folders in Settings › Library. **Rescan** reads them again.
 
+### Does building a game use the internet?
+
+The first build of a game downloads its build kit, a small file with the game's shader list and fixes (usually under 1 MB), from the Peanuts Native releases on GitHub. By default the app keeps the kits of your games ready on Wi-Fi, so a build starts at once and works without internet; Settings › App › **Build kits** changes that. GitHub sees your IP address and which game's kit was downloaded, as it does for app updates. No files, keys or saves are sent. Playing never needs the internet. To build without it, download the kit on another device from the releases page and pick it with **Use a kit file…**.
+
 ### Where does the app look for my games?
 
 In every folder listed in Settings › Library: each **Game folder**, **Update and DLC folder** and **Build folder**, each up to two folders deep. It finds `.nsp`, `.xci`, `.nsz`, `.xcz` and `.nup` files and dump folders: in the dump tools' layout (`base/`, `updates/<version>/`), in the console's layout as OunceCake serves it (`base/program/0/`), and one version's folder (`exefs` and `romfs` at its top). A dump folder's version is its `updates/<version>/`, else the version its `main` was built for, so a game updated on a PC shows as that update. Build prepares a dump from `base/` or `updates/<version>/`: for one version's folder, make a folder named `base` in it and move `exefs` and `romfs` there. Updates and DLC are matched to their game by title ID, wherever they are in those folders. A file deeper than two folders is not found: move it up, or point the folder setting at it. Mods for other emulators are skipped: folders named `mods`, `load` or `atmosphere`, and one version's folder whose `exefs` lacks the game's `main`, `main.npdm` or `sdk` (a mod may bring its own `main`, never `sdk`). To use a mod here, add it on the game's page, see [Mods](#mods).
