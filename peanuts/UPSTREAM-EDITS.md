@@ -3335,3 +3335,16 @@ view (Settings › Developer) shows the testers' toasts and the in-game menu's t
 | `android/app/src/main/java/dev/nxnative/android/MainActivity.java` | 1 | the ignored adb command's toast with Developer view only | `// PEANUTS:` |
 | `android/app/src/main/java/dev/nxnative/android/SidePanel.java` | 4 | the two "DM_CTL is off" notes, the cap line and the frame generation state (`DevView.panel`, `DevView.frameGen`) | `// PEANUTS:` |
 | `android/app/src/main/java/dev/nxnative/android/Lsfg.java` | 2 | "Not in this build" and the mode line through `DevView.panel` | `// PEANUTS:` / `/* PEANUTS */` |
+
+### `.nup` reads of 2 GiB or more on macOS (2026-11-29)
+
+macOS's `pread` refuses one read of 2 GiB or more (`EINVAL`), and Python's `os.pread` passes the size on as it is. A whole-file read of a `.nup` entry that
+large (`romfs.py`'s `readinto` asks for what is left of the entry) failed on a Mac: the shader split's scan of TRIANGLE STRATEGY's 6.3 GB pak gave
+`[RED] Newera/Content/Paks/Newera-Switch.pak: OSError: [Errno 22] Invalid argument (its shaders are left out)`. On macOS `nup.pread` now reads in pieces of
+1 GiB, as the Windows fallback beside it does; Linux and Android keep `os.pread` itself.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/tools/nup.py` | 1 | `pread` on macOS: `os.pread` in pieces of 1 GiB above 1 GiB | `# PEANUTS(upstream-candidate):` |
+
+Upstream candidate: yes.
