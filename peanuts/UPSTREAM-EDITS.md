@@ -183,6 +183,7 @@ not edited (see table above).
 | `dm/host/hle_audio.c` (`h_au_Flush`) | marked (`PEANUTS(upstream-candidate)`) | **yes** — `FlushAudioOutBuffers` HLE hook releasing queued buffers only when stopped (SDK 8.2.0, Devil May Cry 3 Special Edition) |
 | `dm/host/hle_sdk16.c` (`h_diag_Put`, `diag_flush_repeats`, `diag_abort`) + `dm/host/dm.h`, `crash.c` (`on_crash`, a weak no-op default), `hle_lifecycle.c` (`dm_host_shutdown`), `dm/host/tests/t_diag_dedup.c`, `dm/host/tests/Makefile` | marked (`PEANUTS begin` / `PEANUTS end`, `PEANUTS`) | **yes** — identical consecutive `nn::diag` log lines collapse into a repeat count, flushed at the next other line, every 10 s, and before the log ends (an `nn::diag` abort, a crash with a trylock, the graceful exit, `exit()`) (#976); log only |
 | `dm/gfx/vk_android/vka_tex.c` (the sampler table and its registration bounds 4096 * 4 -> 4096 * 8: `g_nsamp_slots`, `mtl_reg_samp`, `g_sver`, `g_sdflag`, `vka_samp_id_rec`, `vka_tex_img_samp_rec`, #1002) + the comments on the small pools' 16,384 limit in `dm/gfx/nvn/hle_nvn.c` (`g_spt`, unchanged) and `dm/gfx/nvn/nvn_dpool.h`, the `docs/reference/rendering.md` entry and the Dark Souls Remastered note | marked (`PEANUTS(upstream-candidate)` on each line; `PEANUTS(upstream-candidate) begin` / `end` around the rendering.md entry; `PEANUTS` on the note's bullet) | **yes** — any game whose sampler pools reach ID 16,384 (Dark Souls Remastered: 12 pools of 2,304 entries, to 27,647), still capped by the device's update-after-bind sampler limits; games below it get the same descriptors in a larger table |
+| `dm/gfx/vk_android/vka_draw.c` (depth feedback loops kept in the pass, #978: `R.dloop`, `depth_writes_d` / `depth_writes`, `dloop_keep_note`; under `V.fb_loop` a draw that samples and writes depth keeps the pass open and every later depth-writing draw of the pass keeps the depth aspect in `vkCmdSetAttachmentFeedbackLoopEnableEXT`; without `V.fb_loop`, or for a depth sampler that writes only stencil, the `R.dread` split as before) + the `docs/reference/rendering.md` entry | marked (`PEANUTS` / `PEANUTS begin` / `PEANUTS end`) | could be, after device runs (upstream has the same `R.dread` split) |
 | `dm/games/0100D1B006744000/` (new: `game.tsv`, `README.md`, and the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for Crash Bandicoot N. Sane Trilogy |
 
 ## Generic host runtime-profile sites
@@ -1614,7 +1615,6 @@ A texture in a shader-code pool placed its parts and queued a join like a buffer
 | `dm/host/tests/t_android_place.c` | 2 | the model of Kirby's pool: joined for textures a segment grows past 256 MiB, placed only it stays one part; the record's cases | `PEANUTS(upstream-candidate)` |
 | `docs/reference/memory.md`, `dm/games/01004D300C5AE000/README.md` | 1 each | the entry and the game's line | `PEANUTS(upstream-candidate)` |
 
-
 ### Android build retries and shader completion reports
 
 `Job.java` saves the PID of the running pack service. `PackService.java` and the game exit notice share
@@ -3022,7 +3022,6 @@ Qualcomm's driver 512.676.53 (Adreno 740) loses the depth / stencil dynamic stat
 Upstream candidate: yes, a general fix with no Peanuts dependency.
 
 
-
 ## Qualcomm driver before 512.800: auto-disable DM_VK_DYN_FILTER (2026-11-26)
 
 | File | Hunks | Change | Marker |
@@ -3843,7 +3842,6 @@ comes in a pull request of its own.
 | `dm/games/README.md` | 1 | the kind in the `fpslocker` key's text | `PEANUTS` |
 | `dm/tools/tests/test_fpslocker_rows.py` | 1 | the kind's values and refused parameters | `PEANUTS` |
 
-
 ## Recommend `pso_async` (Background pipelines) per game or driver (2026-11-28)
 
 | File | Hunks | Change | Marker |
@@ -4168,6 +4166,46 @@ variant's game data hides a mod's copy of the same file (Android)".
 
 Peanuts' own: `dev/peanuts/mods/VariantMerge.java` (new), `ModRuntime.romfsDirs`, `VariantMergeJvmTest.java`. Upstream candidate: the mechanism could be;
 it needs upstream's mod manager first.
+
+## A texture handle split over two uniform words (2026-11-27, #950)
+
+A shader that reads a texture's handle as the OR of a texture word and a sampler word in two uniform buffers, with the words the other way round from the order the
+translator names them, read texture 0 and dropped the binding (FINAL FANTASY XII THE ZODIAC AGE: dark scenes, missing party health bars). `vka_walk` ORs the two words
+only when the texture word has no texture field, the case dev drops; any other pair, two full handles of the masked form included, is read as before (landing fix-up 2026-11-29).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_bind.c` (`vka_walk`), `dm/host/tests/t_android_shlib.c` | 1, 7 | a TEX_UBO texture with a SAMP_UBO sampler whose texture word has no texture field is the OR of both words; the test's reversed, standard, both-sampler-fields, two-full-handles, SAMP_RAW and NOSLOT cases; `test_walk_split_ubo_handle`, World War Z's words in both orders (from #663) | `// PEANUTS(upstream-candidate)` |
+| `docs/reference/shaders.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line | inside `<!-- PEANUTS begin -->` / generated |
+
+Upstream candidate: yes (host only; a pair dev reads already is read the same).
+
+### A type-2 handle's texture from its c2 word alone (2026-11-29, #772, Eduard-Golub)
+
+For handle type 2 (SeparateSamplerId) the texture half of a binding is taken from the first word (in c2) alone; the second word, the sampler ID's word in the game's own
+uniform buffer, landed on a combined texture row whenever its byte offset was 0x20 + 8 r. A Vulkan chain change (`DMSH_VK_CHAIN` 64c452c06378, ABI unchanged).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/tools/vk_android_build.py` | 2 | `type2_texture`; `classify` takes it for type-2 bindings | `PEANUTS(upstream-candidate)` |
+| `dm/gfx/nvn/dmsh_chain_vk.h` | 1 | regenerated (`vk_android_build.py --header`) | allow-listed (`peanuts/upstream-unmarked.txt`) |
+| `dm/tools/tests/test_vk_android_type2_sampler.py` | 2 | `test_texture_half` | `PEANUTS(upstream-candidate)` |
+| `docs/reference/shaders.md` | 1 | the type-2 entry's "Also" line | `PEANUTS(upstream-candidate)` |
+
+Upstream candidate: yes (the reflection is upstream's).
+
+### Round 65, one Trinity file the decoder refuses costs that file, not its range (2026-11-28, GitHub issue #462)
+
+Pokémon Violet 4.0.0 on a phone stopped at "Finding the shaders" on one 284517 → 1729136 byte stream of `arc/data.trpfs`. `trinity_shaders` read a range of packs
+(up to thousands of files) and `oodle()` ended the whole range on the first refused stream. Now a stream the decoder refuses (answer 0, the host goes on) leaves
+out that file only, with a line naming its pack, file hash, place in the file and a hash of its bytes, and scan_file returns the `('unreadable', why, count)` tuple
+that `ue_packages` returns; a host that is gone still ends the range. The phone's comparison with the profile's map decides as before.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/tools/shader_split.py` | 2 | `trinity_shaders` per-file decode failure; `scan_file_in` returns its tuple | `# PEANUTS` / `PEANUTS begin/end` |
+
+Peanuts' own file, no marker: `peanuts/tests/test_trinity_decode_isolation.py` (new).
 
 ## Build kits: a release APK downloads each game's tables when it builds the game (2026-11-29)
 

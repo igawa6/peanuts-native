@@ -49,6 +49,8 @@ recommend	gpu.device=0x43050a01,driver.id=8,driver.version=0x802a4035	driver=18
 # PEANUTS begin: use the elapsed SDK tick for Trinity's per-frame nanosecond period.
 # The five-period table is copied to private writable storage. Its four fallback periods stay stock.
 # The first tick uses the selected cap. A long pause is bounded by the slowest stock period.
+# PEANUTS: experimental badge and note on the frame rate cap: the timing patch changes the game's frame period only, and frame-counted movement (ladders, dodge, dash) is reported wrong above 30 (GitHub issues #373, #588, #632, #634). The default stays 30.
+fps_limit_present	1
 present_interval	display
 fps_limit	30
 fps_limit_max	120

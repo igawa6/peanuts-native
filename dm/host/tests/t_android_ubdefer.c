@@ -156,6 +156,41 @@ int main(void) {
         }
     }
 
+    // PEANUTS: deferred uniform updates keep several shadows (vka_ub_defer.h)
+    // 6. Shadow memo: a slot stays current until an update touches its range or another write is recorded
+    vka_ub_reset(&q);
+    uint8_t w4[4] = {1, 2, 3, 4};
+    assert(vka_ub_defer(&q, BASE + 0, 4, w4, &ch) == 1 && ch == 1);
+    assert(vka_ub_memo_find(&q, BASE + 0, 64, 7) < 0);
+    int ma = vka_ub_memo_put(&q, BASE + 0, 64, 7);
+    assert(vka_ub_memo_find(&q, BASE + 0, 64, 7) == ma);
+    assert(vka_ub_memo_find(&q, BASE + 0, 32, 7) < 0);       // another size
+    assert(vka_ub_memo_find(&q, BASE + 0, 64, 8) < 0);       // a copy or fill came in between
+    assert(vka_ub_defer(&q, BASE + 200, 4, w4, &ch) == 1 && ch == 1);   // elsewhere: still current
+    assert(vka_ub_memo_find(&q, BASE + 0, 64, 7) == ma);
+    int mb = vka_ub_memo_put(&q, BASE + 128, 64, 7);
+    assert(mb != ma && vka_ub_memo_find(&q, BASE + 128, 64, 7) == mb);
+    w4[0] = 9;
+    assert(vka_ub_defer(&q, BASE + 60, 4, w4, &ch) == 1 && ch == 1);    // the last 4 bytes of A's range
+    assert(vka_ub_memo_find(&q, BASE + 0, 64, 7) < 0);
+    assert(vka_ub_memo_find(&q, BASE + 128, 64, 7) == mb);              // B untouched
+    assert(vka_ub_defer(&q, BASE + 60, 4, w4, &ch) == 1 && ch == 0);    // an identical repeat changes nothing
+    assert(vka_ub_memo_find(&q, BASE + 128, 64, 7) == mb);
+    assert(vka_ub_defer(&q, BASE + 127, 2, w4, &ch) == 1 && ch == 1);   // straddles B's start
+    assert(vka_ub_memo_find(&q, BASE + 128, 64, 7) < 0);
+    // more updates than the log holds: every slot is stale, never wrongly current
+    int mc = vka_ub_memo_put(&q, BASE + 0, 8, 7);
+    for (int i = 0; i < VKA_UBL_N + 5; i++) { w4[1] = (uint8_t)i; assert(vka_ub_defer(&q, BASE + 240, 4, w4, &ch) == 1); }
+    assert(vka_ub_memo_find(&q, BASE + 0, 8, 7) < 0 && mc >= 0);
+    // a reset (flush) drops the slots; the clock keeps going
+    mc = vka_ub_memo_put(&q, BASE + 0, 8, 7);
+    uint64_t seq0 = q.seq;
+    vka_ub_reset(&q);
+    assert(vka_ub_memo_find(&q, BASE + 0, 8, 7) < 0 && q.seq == seq0);
+    // slots are reused oldest first
+    for (int i = 0; i < VKA_UBM_N + 1; i++) vka_ub_memo_put(&q, BASE + (uint64_t)i * 16, 16, 7);
+    assert(vka_ub_memo_find(&q, BASE, 16, 7) < 0 && vka_ub_memo_find(&q, BASE + 16, 16, 7) >= 0);
+
     vka_ub_free(&q);
     puts("t_android_ubdefer: ok");
     return 0;

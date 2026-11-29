@@ -2737,6 +2737,7 @@ def oodle_supposed(comp, n):
 def trinity_shaders(path, rel, packs, out):
     """A range of Trinity packs (trpfs_jobs). Pack table: 0 file hashes [u64], 1 files [{1 compression i8 (3 = Oodle; stored otherwise), 2 level u8, 3 length u64, 4 data [u8]}]; each file is scanned like a loose one"""
     from romfs import mmap
+    first, lost = '', 0   # PEANUTS: a file the decoder refuses costs that file, not its whole range of packs (as ue_packages); → ('unreadable', the first reason, how many), or None
     with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
         for off, name in packs:
             pr = fb_root(d, off); hs = fb_vec(d, pr, 0)
@@ -2745,10 +2746,26 @@ def trinity_shaders(path, rel, packs, out):
                 comp, n = (fb_u('<b', d, c) if c is not None else 0), (fb_u('<Q', d, ln) if ln is not None else 0)   # PEANUTS: offsets checked (fb_u; FbOutside: the caller says the file is damaged)
                 st, sz = fb_vec(d, t, 4)
                 if not 0 <= st <= len(d) - sz: raise FbOutside(st, sz, len(d))   # PEANUTS: a slice past the end would come out short in silence
-                if comp == 3: data = oodle(d[st:st + sz], n)
+                label = f'/{rel}#{name}#{fb_u("<Q", d, hs[0] + 8 * k):016x}'   # PEANUTS: offsets checked (fb_u)
+                if comp == 3:
+                    # PEANUTS begin: the decoder answered 0 (it refused this stream, the host goes on): this file is left out and named with where it lies and a hash of its bytes, so a log
+                    # tells a damaged game file from a stream the decoder does not take (GitHub issue #462: Pokémon Violet 4.0.0, one 284517 → 1729136 byte stream). A host that is gone
+                    # (None) fails every file after it: that ends the range as before
+                    data, gone = oodle_ask(d[st:st + sz], n)
+                    if data is None:
+                        if gone: oodle_red(d[st:st + sz], n)
+                        import hashlib
+                        said = [l for l in oodle_said().splitlines() if 'OODLE ERROR' in l or 'DM_OODLE_SERVE: request' in l][-2:]
+                        why = (f'{label}: the game\'s own decoder (run by the app\'s host) failed on a {sz} → {n} byte stream at {st:#x} of the file (sha256 {hashlib.sha256(d[st:st + sz]).hexdigest()[:16]})'
+                               + ''.join('; ' + l.strip() for l in said))
+                        first = first or why; lost += 1
+                        if lost <= 8: print(f'[RED] {why} (its shaders are left out)', flush=True)
+                        continue
+                    # PEANUTS end
                 elif sz == n: data = d[st:st + sz]
                 else: red(f'/{rel}#{name}: file {k} has compression {comp} ({sz} → {n} bytes), which is not known')
-                scan_blob(data, f'/{rel}#{name}#{fb_u("<Q", d, hs[0] + 8 * k):016x}', out)   # PEANUTS: offsets checked (fb_u)
+                scan_blob(data, label, out)
+    return ('unreadable', first, lost) if lost else None
 
 UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), Unreal Engine 4 a negative legacy version (i32)
 def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000
@@ -3890,9 +3907,9 @@ def scan_file_in(args):
         idrk_shaders(path, '/' + rel, found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if len(args) > 2 and head[:8] == ONEPACK:   # a range of Trinity packs (trpfs_jobs)
-        try: trinity_shaders(path, rel, args[2], found)
+        try: lost = trinity_shaders(path, rel, args[2], found)
         except FbOutside as e: damaged('/' + rel, e)   # PEANUTS: a pack table that points outside the file (GitHub issue #561)
-        return rel, uniq_keys(found), var_pairs(found), trees
+        return rel, uniq_keys(found), var_pairs(found), lost or trees   # PEANUTS: lost: the files the decoder refused (GitHub issue #462)
     if len(args) > 2 and head[:4] == PDAT:   # a byte range of a phx archive (pdat_jobs)
         pdat_shaders(path, rel, args[2][1], args[2][2], found)
         return rel, uniq_keys(found), var_pairs(found), trees
