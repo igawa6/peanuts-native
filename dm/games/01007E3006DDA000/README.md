@@ -4,14 +4,20 @@
 
 Update 4.0.0a (v393216) on base 1.0.0. SDK 4.4.1. HAL Laboratory's own engine on NintendoWare (G3d, Font, Ui2d, Vfx, Atk) with NVN graphics: the same engine family as [Kirby's Return to Dream Land Deluxe](../01006B601380E000/README.md) and [Kirby and the Forgotten Land](../01004D300C5AE000/README.md), several SDK versions older. Modules `main`, `subsdk0` (NintendoSDK_movie, the MP4 movie module) and `sdk`.
 
-**Status (current): plays on Android, at 60 fps on Turnip.** On an AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Android 13), 2026-11-28, with the host changes this profile depends on (igawa6/peanuts-native#962, the movie; igawa6/peanuts-native#963, the frame rate row): the opening movie in colour, the file select, the main menu, World 1's first stage played through to its boss (Mr. Frosty) and the fight, with fire and ice abilities and three CPU friends; the ground under fire and ice effects draws black (Open). Turnip 27.0.0-R2: 60 fps in the stage and the boss fight (59.6 to 59.8 over 60-frame windows, 16.8 ms a frame), memory peak 3.93 GB (the game process's VmHWM). Qualcomm's driver (the system driver): the same stage at 30 fps (the GPU at about 15 ms a frame; 60 in the menus), memory peak 3.50 GB. No crash and no `[RED]` line from the game in either run. Only the 60 cap (the default) was measured; 30 and 20 are experimental (Open). Not run on the Mac.
+**Status (current): plays on Android, at 60 fps on Turnip.** On an AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Android 13), with the host changes this profile depends on (igawa6/peanuts-native#962, the movie; igawa6/peanuts-native#963, the frame rate row): the opening movie in colour, the file select, the main menu, World 1's first two stages, the first with its boss (Mr. Frosty), with fire and ice abilities and three CPU friends, and a save; the ground under fire and ice effects draws black (Open).
+
+- Turnip 27.0.0-R2, 2026-11-29, 19 minutes, 17 of them in play after the opening movie, the 60 cap: median frame time 16.76 ms (the median of 207 windows of 300 frames), slowest frame 175.6 ms; 59.6 fps median over 15 s windows (lowest 46.3); game speed (game time against real time, 15 s windows) median 99.4 %, lowest 77.2 % in the window of 46.3 fps; memory peak 3.92 GB (the game process's VmHWM, 4,111,908 kB). No crash and no `[RED]` line from the game.
+- Qualcomm's driver (the system driver), 2026-11-29, from a fresh pipeline cache: World 1 stage 1 and its boss at 59.0 fps median over 15 s windows (lowest 38.4), median frame time 16.76 ms, slowest frame 119.8 ms, game speed median 98.4 % (lowest 65.6 %). The app crashed in Android's `libhwui.so` right after the boss (Open).
+
+Only the 60 cap (the default) was measured; 30 and 20 are experimental (Open). Not run on the Mac.
 
 ## Tested on
 
 | Phone | Driver | What ran | Result |
 |---|---|---|---|
-| AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 16 GB, Android 13) | Turnip 27.0.0-R2 | movie, menus, World 1 stage 1 and its boss, about 10 minutes | 60 fps, 3.93 GB peak |
-| the same | Qualcomm's driver | World 1 stage 1, fire effects | 30 fps in the stage, 3.50 GB peak |
+| AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 16 GB, Android 13) | Turnip 27.0.0-R2 | 2026-11-29: movie, menus, World 1 stages 1 and 2 with the boss, a save, 19 minutes | 60 fps, game speed 99.4 %, 3.92 GB peak |
+| the same | Qualcomm's driver | 2026-11-29, fresh cache: movie, menus, World 1 stage 1 and its boss, 8.5 minutes | 59 fps, game speed 98.4 %; crashed in `libhwui.so` after the boss |
+| the same | Turnip 27.0.0-R2 and Qualcomm's driver (2026-11-28) | World 1 stage 1 and its boss | 60 fps (3.93 GB peak); Qualcomm's 30 fps in the stage (3.50 GB) |
 | the same | Turnip 27.0.0-R3 (2026-11-24) | movie and menus only | 60 fps; this build corrupts drawing on the Thor, so the run does not count |
 
 ## Builds
@@ -49,7 +55,7 @@ From the survey, before any rewrite:
 
 ## Memory
 
-The `mem_*` and `app_pool` rows are the survey's guess, not measured against the game's own needs. The peaks measured in play (the game process's VmHWM): 3.93 GB on Turnip 27.0.0-R2 and 3.50 GB on Qualcomm's driver, World 1 stage 1 and its boss.
+The `mem_*` and `app_pool` rows are the survey's guess, not measured against the game's own needs. The peaks measured in play (the game process's VmHWM): 3.92 GB on Turnip 27.0.0-R2 over two stages and 19 minutes (2026-11-29); 3.93 GB on Turnip and 3.50 GB on Qualcomm's driver in World 1 stage 1 and its boss (2026-11-28).
 
 ## Frame rate
 
@@ -66,8 +72,9 @@ The game paces itself in whole vsyncs: an interval index at `[main+0x54c5b0]+0` 
 
 - **Current, open: fire, ice and freeze effects draw black patches on the ground** (Turnip and Qualcomm's driver alike). The decals (`BurntMark`, `IceMark`, `FreezeMark`; pixel shaders `5d25056afde19d3a`, `5d14614a5b917f71`, `c499eb047397ba82`) load the G-buffer texel as `r32ui` / `rg32ui` words, blend and store it back; the replay views those images in the texture's own channels (RGBA8 as RGBA8_UINT), so three channels read 0 and the decal writes black. Viewing them in the declared word format fixes the picture on Turnip, but on Qualcomm's driver the images remade with R32_UINT / R32G32_UINT in their format list draw the whole frame as repeated vertical strips, so that change is not in yet.
 - **Frame rate caps 30 and 20:** not timed (the median and slowest frame and 10 game seconds against 10 s); experimental until they are.
-- **Qualcomm's driver runs the stage at 30:** the GPU takes about 15 ms a frame there against 9 on Turnip; not looked into.
+- **Current, open: a crash in Android's UI rendering on Qualcomm's driver** (2026-11-29, once): SIGSEGV in `libhwui.so` (the process's `RenderThread`, calling through an Adreno driver object) right after the World 1 boss, while the launcher showed and hid its "preparing graphics" notice; the same library crashed once on two other games on that driver (`01005A20190A6000`, `01004BC0166CC000`). Not from the game's code; the cause is being looked into.
+- **Qualcomm's driver ran the stage at 30 on 2026-11-28** (the GPU at about 15 ms a frame against 9 on Turnip); the 2026-11-29 run from a fresh cache held 59 fps with drops to 38. Not looked into.
 - **Memory rows:** the survey's guess; the measured peaks are above.
 - **Later worlds, the other modes (Guest Star, Chop Champs, Star Smash) and saves over several sessions:** not played.
 - **`[RED] vk: uniform buffer at … is not in placed guest RAM`** (once a run, then `is not readable: it reads zeros` once): nothing wrong was seen on screen; which draw reads it is not checked.
-- **Prewarm keys:** `vk_pipelines.keys` from fresh-cache runs on each driver are not attached yet.
+- **Prewarm keys:** `vk_pipelines.keys` from fresh-cache runs on Turnip 27.0.0-R2 and on Qualcomm's driver are attached to the pull request, not kept here.
