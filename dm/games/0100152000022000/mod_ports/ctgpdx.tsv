@@ -440,6 +440,8 @@ move	romfs/Audio/Resource/Stream/pBGM_CT_38_F.bfstm	romfs/Audio/Resource/Stream/
 move	romfs/UI/cmn/menu/ym_CoursePict_CT_38_00^u.bntx	romfs/UI/cmn/menu/ym_CoursePict_DLC09_00^u.bntx
 # CT_39: cup 15, place 2
 move	romfs/Course/CT_39/	romfs/Course/Cnsw_22/
+gamefile	Course/Gu_HorrorHouse/Course_Gu_HorrorHouse.barslist	romfs/Course/Cnsw_22/Course_Cnsw_22.barslist
+gamefile	Course/Gu_HorrorHouse/Course_Gu_HorrorHouse.bars	romfs/Course/Cnsw_22/Course_Gu_HorrorHouse.bars
 move	romfs/Audio/Resource/Stream/pBGM_CT_39_N.bfstm	romfs/Audio/Resource/Stream/pBGM_Cnsw_22_N.bfstm
 move	romfs/Audio/Resource/Stream/pBGM_CT_39_F.bfstm	romfs/Audio/Resource/Stream/pBGM_Cnsw_22_F.bfstm
 move	romfs/UI/cmn/menu/ym_CoursePict_CT_39_00^u.bntx	romfs/UI/cmn/menu/ym_CoursePict_DLC10_00^u.bntx
