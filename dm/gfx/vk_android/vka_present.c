@@ -736,8 +736,14 @@ static void window_take(void) {   // g_pmu held
         VkAndroidSurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, .window = w};
         VkResult r = vk.vkCreateAndroidSurfaceKHR(V.inst, &si, NULL, &g_surf);
 #elif defined(__linux__) && defined(__aarch64__)
-        VkWaylandSurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR, .display = w->display, .surface = w->surface};
-        VkResult r = vk.vkCreateWaylandSurfaceKHR(V.inst, &si, NULL, &g_surf);
+        VkResult r;
+        if (w->kind == 0) { // Wayland
+            VkWaylandSurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR, .display = w->display, .surface = w->surface};
+            r = vk.vkCreateWaylandSurfaceKHR(V.inst, &si, NULL, &g_surf);
+        } else { // X11
+            VkXlibSurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR, .dpy = w->display, .window = w->xwindow};
+            r = vk.vkCreateXlibSurfaceKHR(V.inst, &si, NULL, &g_surf);
+        }
 #else
         VkResult r = VK_ERROR_EXTENSION_NOT_PRESENT;
 #endif

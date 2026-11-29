@@ -11,10 +11,16 @@ static inline int plat_win_width(plat_win_t *w) { return ANativeWindow_getWidth(
 static inline int plat_win_height(plat_win_t *w) { return ANativeWindow_getHeight(w); }
 #elif defined(__linux__) && defined(__aarch64__)
 #include <wayland-client.h>
-// Passed by the Linux launcher (front_linux_main.c) after creating the Wayland window via SDL2.
-// The launcher fills width/height from the SDL window size and updates them on resize before the next nxhost_set_window call.
-typedef struct { struct wl_display *display; struct wl_surface *surface; int width, height; } plat_win_t;
-static inline void plat_win_retain(plat_win_t *w) { (void)w; }   // no reference counting; the launcher owns the struct
+// Passed by the Linux launcher after creating the window via SDL2.
+// kind=0: Wayland (display=wl_display*, surface=wl_surface*); kind=1: X11 (display=Display*, xwindow=Window).
+typedef struct {
+    int kind;              // 0=Wayland, 1=X11
+    void *display;         // wl_display* or Display*
+    void *surface;         // wl_surface* (Wayland only)
+    unsigned long xwindow; // X11 Window (X11 only)
+    int width, height;
+} plat_win_t;
+static inline void plat_win_retain(plat_win_t *w) { (void)w; }
 static inline void plat_win_release(plat_win_t *w) { (void)w; }
 static inline int plat_win_width(plat_win_t *w) { return w ? w->width : 0; }
 static inline int plat_win_height(plat_win_t *w) { return w ? w->height : 0; }

@@ -46,6 +46,7 @@ list(APPEND HOST_C
   ${HOST}/android/input_android.c   # nxhost_input_* API; Android sensor/codec sections guarded by PLAT_ANDROID
   ${HOST}/android/input_map.c       # pure-C nxin_pad_* / nxin_touch_* helpers used by input_android.c
   ${CMAKE_CURRENT_SOURCE_DIR}/stubs/movie_avc_stub.c   # Stage 2: replace with movie_avc_linux.c (FFmpeg H.264)
+  ${CMAKE_CURRENT_SOURCE_DIR}/stubs/movie_aac_stub.c   # Stage 2: replace with an FFmpeg/FAAD AAC decoder
   ${ROOT}/dm/peanuts/profile/profile_rt.c
 )
 
@@ -127,6 +128,10 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND REQUIRED wayland-client)
 target_include_directories(dmhost PUBLIC ${WAYLAND_INCLUDE_DIRS})
 target_link_libraries(dmhost PUBLIC ${WAYLAND_LIBRARIES})
+# PipeWire for Linux audio output
+pkg_check_modules(PIPEWIRE REQUIRED libpipewire-0.3)
+target_include_directories(dmhost PUBLIC ${PIPEWIRE_INCLUDE_DIRS})
+target_link_libraries(dmhost PUBLIC ${PIPEWIRE_LIBRARIES})
 
 # --- Stage 1 selftest launcher ---
 # Opens a Wayland window via SDL2, sets it on the replay, and runs NXHOST_VK_SELFTEST frames.
@@ -147,5 +152,5 @@ add_executable(dmhost-linux dmhost_main.c ${HOST}/main.c)
 set_source_files_properties(${HOST}/main.c PROPERTIES
   COMPILE_DEFINITIONS "main=dm_host_main_impl")
 target_include_directories(dmhost-linux PRIVATE ${SDL2_INCLUDE_DIRS} ${PROFILE_INC})
-target_link_libraries(dmhost-linux PRIVATE dmhost ${SDL2_LIBRARIES})
+target_link_libraries(dmhost-linux PRIVATE -Wl,--whole-archive dmhost -Wl,--no-whole-archive ${SDL2_LIBRARIES})
 target_compile_options(dmhost-linux PRIVATE -O1 -g -Wall -Wno-unused-function -Wno-format)

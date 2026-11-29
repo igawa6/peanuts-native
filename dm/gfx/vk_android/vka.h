@@ -12,7 +12,20 @@
 #define VKA_SURFACE_FN(X) X(vkCreateAndroidSurfaceKHR)
 #elif defined(__linux__) && defined(__aarch64__)
 #include <vulkan/vulkan_wayland.h>
-#define VKA_SURFACE_FN(X) X(vkCreateWaylandSurfaceKHR)
+// XLib surface types defined inline — avoids pulling in X11 headers.
+// VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR = 1000004000 (vulkan_xlib.h)
+#define VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR ((VkStructureType)1000004000)
+#define VK_KHR_XLIB_SURFACE_EXTENSION_NAME "VK_KHR_xlib_surface"
+typedef VkFlags VkXlibSurfaceCreateFlagsKHR;
+typedef struct VkXlibSurfaceCreateInfoKHR {
+    VkStructureType sType; const void *pNext;
+    VkXlibSurfaceCreateFlagsKHR flags;
+    void *dpy;             // Display* — opaque pointer avoids X11 headers
+    unsigned long window;  // Window (unsigned long on all platforms)
+} VkXlibSurfaceCreateInfoKHR;
+typedef VkResult (VKAPI_PTR *PFN_vkCreateXlibSurfaceKHR)(
+    VkInstance, const VkXlibSurfaceCreateInfoKHR *, const VkAllocationCallbacks *, VkSurfaceKHR *);
+#define VKA_SURFACE_FN(X) X(vkCreateWaylandSurfaceKHR) X(vkCreateXlibSurfaceKHR)
 #else
 #define VKA_SURFACE_FN(X)   // non-Vulkan-surface platform (Mac uses Metal, not this replay)
 #endif

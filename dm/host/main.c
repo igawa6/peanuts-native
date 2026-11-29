@@ -24,12 +24,34 @@ static void guest_main(void) {
     ((fn0)req("_init_libc0"))();
     LOG(">>> nnosInitialize"); ((fn2)req("nnosInitialize"))(hmain, 0);
     ((fn0)req("_init_libc1"))();
+    // On Linux the native nnosInitializeSdkModule (the first thing nninitInitializeSdkModule
+    // calls) hits sm via raw SVCs (ConnectToNamedPort + SendSyncRequest) in a way the host
+    // cannot relay: subsequent IPC on the sm handle goes through the C++ hipc wrapper which
+    // expects an sf-pool handle but gets the raw one, returning ResultInvalidHandle → svcBreak.
+    // All C++ sub-services nninitInitializeSdkModule calls (nndiag, nn::oe, nn::fs, nn::aoc,
+    // nn::pctl, nn::diag, nn::err) are already HLE_FORCE no-ops via the swforce PLT table, so
+    // skipping the native call loses nothing.
+#if !PLAT_LINUX
     LOG(">>> nninitInitializeSdkModule"); ((fn0)req("nninitInitializeSdkModule"))();
+#else
+    LOG(">>> nninitInitializeSdkModule (skipped on Linux — HLE covers all sub-services)");
+#endif
     // The game arguments are in place before nninitStartup, as on hardware (nn::os takes them from the process argument area in nnosInitialize): Unreal Engine's nninitStartup
     // (Octopath Traveler 0, main+0x12afc) reads -SwitchVirtualAddressSpaceSize= and its other memory options there
     ((fnp)req("_ZN2nn2os11SetHostArgcEi"))((void *)(uint64_t)g_argc);
     ((fnp)req("_ZN2nn2os11SetHostArgvEPPc"))(g_argv);
     LOG(">>> nninitStartup"); ((fn0)req("nninitStartup"))();
+#if PLAT_LINUX
+    // nninitInitializeSdkModule (skipped above) calls nn::os::InitializeVirtualAddressMemory
+    // internally to set up the VammManager before games call nn::os::AllocateAddressRegion.
+    // Without it, VammManager::AllocateAddressRegion reads a null manager and crashes (sig=11
+    // addr=0xc0 pc=sdk+0x1356d0 — confirmed with Wonder SDK 16.2.12 ldr [null+0x18, #0xa8]).
+    // Calling it here is safe: nnosInitialize + nninitStartup have already set up the nn::os
+    // singleton that InitializeVirtualAddressMemory reads. Games without VirtualAddressMemory
+    // (I_SysResTotal == 0) get an early-out inside the function and are unaffected.
+    LOG(">>> nn::os::InitializeVirtualAddressMemory (Linux)");
+    ((fn0)req("_ZN2nn2os30InitializeVirtualAddressMemoryEv"))();
+#endif
     ((fn0)req("_init_libc2"))();
     run_module_inits();   // rtld callback B: each module's DT_INIT (global constructors)
     { void dm_guest_spawn_selftest(void); dm_guest_spawn_selftest(); }   // DM_GUEST_SPAWN_TEST self-test of host-created guest threads (hle_guestthread.c)

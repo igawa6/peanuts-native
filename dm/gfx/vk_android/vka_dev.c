@@ -141,7 +141,17 @@ static int init_once(void) {
 #if defined(__ANDROID__)
     if (has_ext(ie, ne, VK_KHR_SURFACE_EXTENSION_NAME) && has_ext(ie, ne, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME)) { iext[niext++] = VK_KHR_SURFACE_EXTENSION_NAME; iext[niext++] = VK_KHR_ANDROID_SURFACE_EXTENSION_NAME; V.has_surface = 1; }
 #elif defined(__linux__) && defined(__aarch64__)
-    if (has_ext(ie, ne, VK_KHR_SURFACE_EXTENSION_NAME) && has_ext(ie, ne, VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME)) { iext[niext++] = VK_KHR_SURFACE_EXTENSION_NAME; iext[niext++] = VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME; V.has_surface = 1; }
+    // Enable all available window surface extensions; dmhost_main picks Wayland or X11 based on what SDL provides.
+    if (has_ext(ie, ne, VK_KHR_SURFACE_EXTENSION_NAME)) {
+        int hw = has_ext(ie, ne, VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME);
+        int hx = has_ext(ie, ne, VK_KHR_XLIB_SURFACE_EXTENSION_NAME);
+        if (hw || hx) {
+            iext[niext++] = VK_KHR_SURFACE_EXTENSION_NAME;
+            if (hw) iext[niext++] = VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME;
+            if (hx) iext[niext++] = VK_KHR_XLIB_SURFACE_EXTENSION_NAME;
+            V.has_surface = 1;
+        }
+    }
 #endif
     free(ie);
     const char *layer = "VK_LAYER_KHRONOS_validation"; uint32_t nlayer = 0;

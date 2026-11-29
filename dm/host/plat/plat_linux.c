@@ -32,7 +32,9 @@
 // ---- Object file conventions ----
 #define TABLE(n) extern const char __start_##n[] __attribute__((weak, visibility("hidden"))), __stop_##n[] __attribute__((weak, visibility("hidden")));
 TABLE(swhle) TABLE(swforce) TABLE(swnvn)
+extern void hle_fs_anchor(void);   // pulls hle_fs.c.o from libdmhost.a (all its entries are static)
 const void *plat_table(const char *name, unsigned long *size) {
+    hle_fs_anchor();
     const char *b = NULL, *e = NULL;
     if (!strcmp(name, "swhle")) { b = __start_swhle; e = __stop_swhle; }
     else if (!strcmp(name, "swforce")) { b = __start_swforce; e = __stop_swforce; }
