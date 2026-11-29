@@ -26,7 +26,7 @@ final class ThemeRing {
         String k = Themes.current(ring.getContext());
         if (Themes.CLASSIC.equals(k)) return;
         float d = ring.getResources().getDisplayMetrics().density;
-        ring.setBackground(new Ring(k, d));
+        ring.setBackground(new Ring(k, d, ring.getContext().getColor(dev.nxnative.android.R.color.bn_accent)));
         tile.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
         });
@@ -36,12 +36,14 @@ final class ThemeRing {
     private static final class Ring extends Drawable {
         private final String key;
         private final float d;
+        private final int accent;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int alpha = 255;
 
-        Ring(String key, float d) {
+        Ring(String key, float d, int accent) {
             this.key = key;
             this.d = d;
+            this.accent = accent;
             p.setStyle(Paint.Style.STROKE);
         }
 
@@ -79,7 +81,28 @@ final class ThemeRing {
                     p.setAlpha(alpha);
                     stroke(c, cx, cy, r, 2.5f);
                     break;
-                default:   // Black
+                case Themes.MONO:   // white, thin, and a grey one outside it
+                    p.setColor(0xFFF2F2F2);
+                    p.setAlpha(alpha);
+                    stroke(c, cx, cy, r, 2);
+                    p.setColor(0xFF6A6A6A);
+                    p.setAlpha(alpha);
+                    stroke(c, cx, cy, r + 6 * d, 1);
+                    break;
+                case Themes.FROST:   // ice: white at the top into ice blue
+                    p.setShader(new LinearGradient(0, cy - r, 0, cy + r, 0xFFFFFFFF, 0xFF2C6CAA, Shader.TileMode.CLAMP));
+                    stroke(c, cx, cy, r, 3.5f);
+                    break;
+                case Themes.IRIDESCENT:   // the sheen's colours around it
+                    p.setShader(new SweepGradient(cx, cy, new int[] {0xFFF0A8E8, 0xFFB9A4FF, 0xFF8FE3E0, 0xFFC6F0A8, 0xFFF0A8E8}, null));
+                    stroke(c, cx, cy, r, 3.5f);
+                    break;
+                case Themes.CUSTOM:   // the player's accent
+                    p.setColor(accent);
+                    p.setAlpha(alpha);
+                    stroke(c, cx, cy, r, 3);
+                    break;
+                default:   // Black and Game art
                     p.setColor(0xFFFFD43B);
                     p.setAlpha(alpha);
                     stroke(c, cx, cy, r, 2);

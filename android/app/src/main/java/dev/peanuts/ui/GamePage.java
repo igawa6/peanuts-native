@@ -76,6 +76,9 @@ public final class GamePage {
     private static boolean entering;   // another area (or the tiles) shows: it enters, and the focus starts at its top
     private static Activity owner;
     private static Facts facts;
+
+    /** The page's own "make it again", for a result that comes back after a picker (GamePictures); null while no game page shows */
+    static Runnable again() { Facts f = facts; return f == null ? null : f.again; }
     private static LinearLayout pane;  // the right side (the page's column)
     private static View play, paneLast, panelView, modsBody;
     private static Got got;
@@ -663,6 +666,9 @@ public final class GamePage {
                 break;
             case GameAreas.FILES:
                 for (View v : got.gameFiles) PUi.add(body, detach(v), body.getChildCount() == 0 ? 4 : 6);
+                break;
+            case GameAreas.OPTIONS:
+                GamePictures.rows(a, body, f.titleId, f.again);   // Cover and Banner, at the top
                 break;
             default:
                 break;

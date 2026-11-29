@@ -210,6 +210,7 @@ public final class BottomScreen {
 
     /** A cover got focus; while the D-pad is held, only the one it stops on is shown */
     static void focus(Card c, BuildInfo b) {
+        if (c != null) GameArt.focus(c.titleId);   // the Game art theme shows the game in focus, on one screen too
         if (c == null || owner == null || launch != null) return;
         if (pendingCard != null) UI.removeCallbacks(pendingCard);
         long now = SystemClock.uptimeMillis();

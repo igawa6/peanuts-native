@@ -62,7 +62,7 @@ class ThemeColours(unittest.TestCase):
         declared = set(re.findall(r'<attr name="(pn[A-Za-z0-9]+)" format="color" />', THEMES_XML.read_text(encoding='utf-8')))
         self.assertEqual(declared, attrs)
         s = styles()
-        self.assertEqual(sorted(s), sorted(['Classic', 'Black', 'Aurora', 'Contours', 'Horizon', 'Paper']))
+        self.assertEqual(sorted(s), sorted(['Classic', 'Black', 'Aurora', 'Contours', 'Horizon', 'Paper', 'Monochrome', 'Frost', 'Iridescent', 'GameArt']))
         for name, items in s.items():
             self.assertEqual(set(items), attrs, name)
 
@@ -89,7 +89,8 @@ class ThemeColours(unittest.TestCase):
     def test_java_knows_every_theme_and_its_mark(self):
         java = THEMES_JAVA.read_text(encoding='utf-8')
         keys = re.findall(r'(\w+) = "([a-z]+)"', java.split('ALL')[0])
-        names = {'classic': 'Classic', 'black': 'Black', 'aurora': 'Aurora', 'contours': 'Contours', 'horizon': 'Horizon', 'paper': 'Paper'}
+        names = {'classic': 'Classic', 'black': 'Black', 'aurora': 'Aurora', 'contours': 'Contours', 'horizon': 'Horizon', 'paper': 'Paper',
+                 'mono': 'Monochrome', 'frost': 'Liquid frost', 'iridescent': 'Iridescent', 'gameart': 'Game art', 'custom': 'Custom'}
         self.assertEqual(sorted(v for _, v in keys), sorted(names))
         for k, n in names.items():
             self.assertIn('return "%s";' % n, java) if k != 'classic' else None
@@ -149,6 +150,83 @@ class AfterAChoice(unittest.TestCase):
         self.assertIn('ThemePage.class.getName()', (self.UI / 'AppScreens.java').read_text(encoding='utf-8'))
         page = (self.UI / 'ThemePage.java').read_text(encoding='utf-8')
         self.assertRegex(page, r'Themes\.choose\(this, k\);\s*BottomScreen\.restyle\(\);')
+
+
+def layered(prefix):
+    """The styles PeanutsGround.* or PeanutsAccent.*: name -> {attr: colour}"""
+    text = THEMES_XML.read_text(encoding='utf-8')
+    return {n: dict(re.findall(r'<item name="(pn[A-Za-z0-9]+)">([^<]+)</item>', body))
+            for n, body in re.findall(r'<style name="%s\.([A-Za-z]+)" parent="">(.*?)</style>' % prefix, text, re.S)}
+
+
+def java_strings(java, name):
+    return re.findall(r'"([a-z]+)"', re.search(r'%s = \{([^}]*)\}' % name, java).group(1))
+
+
+def java_ints(java, name):
+    return ['#' + x.upper() for x in re.findall(r'0x([0-9A-Fa-f]{8})', re.search(r'%s = \{([^}]*)\}' % name, java).group(1))]
+
+
+class Custom(unittest.TestCase):
+    """Custom is a ground and an accent put on one after the other (Themes.colours): together they set every colour, every pair is readable, and
+    CustomTheme's lists are the overlay's styles"""
+    JAVA = (APP / 'main/java/dev/peanuts/ui/CustomTheme.java').read_text(encoding='utf-8')
+
+    def test_a_ground_and_an_accent_set_every_colour(self):
+        attrs = {attr_of(n) for n in upstream()}
+        grounds, accents = layered('PeanutsGround'), layered('PeanutsAccent')
+        g_attrs = {frozenset(v) for v in grounds.values()}
+        a_attrs = {frozenset(v) for v in accents.values()}
+        self.assertEqual(len(g_attrs), 1)
+        self.assertEqual(len(a_attrs), 1)
+        g, a = next(iter(g_attrs)), next(iter(a_attrs))
+        self.assertFalse(g & a)
+        self.assertEqual(set(g | a), attrs)
+
+    def test_the_lists_are_the_styles(self):
+        grounds, accents = layered('PeanutsGround'), layered('PeanutsAccent')
+        names = java_strings(self.JAVA, 'GROUNDS')
+        self.assertEqual(sorted(n.capitalize() for n in names), sorted(grounds))
+        self.assertEqual([grounds[n.capitalize()]['pnBg'] for n in names], java_ints(self.JAVA, 'GROUND_BG'))
+        self.assertEqual([grounds[n.capitalize()]['pnText2'] for n in names], java_ints(self.JAVA, 'GROUND_QUIET'))
+        acc = java_strings(self.JAVA, 'ACCENTS')
+        self.assertEqual(sorted(accents), sorted([a.capitalize() + v for a in acc for v in ('Dark', 'Light')]))
+        self.assertEqual([accents[a.capitalize() + 'Dark']['pnBanana'] for a in acc], java_ints(self.JAVA, 'ACCENT_COLOURS'))
+
+    def test_every_pair_is_readable(self):
+        back = {attr_of('bn_' + k): k for k in classic(False)}
+        for g, gi in layered('PeanutsGround').items():
+            for a, ai in layered('PeanutsAccent').items():
+                if (g == 'Light') != a.endswith('Light'):
+                    continue
+                Readable().check('Custom %s %s' % (g, a), {back[k]: v for k, v in {**gi, **ai}.items()})
+
+    def test_light_ground_takes_light_accents_and_bars(self):
+        themes = THEMES_JAVA.read_text(encoding='utf-8')
+        self.assertIn('(CustomTheme.light(c) ? "Light" : "Dark")', themes)
+        self.assertIn('CUSTOM.equals(k) && CustomTheme.light(c)', themes)
+
+
+class GameArtAndPictures(unittest.TestCase):
+    UI = APP / 'main/java/dev/peanuts/ui'
+
+    def test_game_art_colours_are_its_style(self):
+        java = (self.UI / 'GameArt.java').read_text(encoding='utf-8')
+        ga = styles()['GameArt']
+        self.assertIn('GROUND = 0x%s' % ga['pnBg'][1:], java)
+        self.assertIn('QUIET = 0x%s' % ga['pnText2'][1:], java)
+
+    def test_game_art_hears_the_focus(self):
+        bottom = (self.UI / 'BottomScreen.java').read_text(encoding='utf-8')
+        self.assertRegex(bottom, r'static void focus\(Card c, BuildInfo b\) \{\s*if \(c != null\) GameArt\.focus\(c\.titleId\);')
+
+    def test_pictures_come_back_to_game_options(self):
+        lib = (self.UI / 'LibrarySettings.java').read_text(encoding='utf-8')
+        self.assertIn('if (GamePictures.result(a, request, result, data)) return true;', lib)
+        page = (self.UI / 'GamePage.java').read_text(encoding='utf-8')
+        self.assertRegex(page, r'case GameAreas\.OPTIONS:\s*GamePictures\.rows\(a, body, f\.titleId, f\.again\);')
+        pics = (self.UI / 'GamePictures.java').read_text(encoding='utf-8')
+        self.assertEqual(re.search(r'REQ_COVER = (\d+), REQ_BANNER = (\d+)', pics).groups(), ('88', '89'))   # after the Theme page's 87
 
 
 if __name__ == '__main__':

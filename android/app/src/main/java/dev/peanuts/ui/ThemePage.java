@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
@@ -18,17 +19,26 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import dev.nxnative.android.BananaBackgroundView;
 import dev.nxnative.android.R;
 
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.List;
+
 /**
  * Settings › App › Look › Theme: one card per theme, each a small picture of the theme (its background and its colours). A tap or A uses the theme at
  * once and the page comes back in it; Back leaves. Settings is made again in the chosen theme when the page closes (LibrarySettings.result).
+ * With Custom in use its settings follow the cards: the background (a picture or a colour), how far it is dimmed, the accent (the picture's own first),
+ * the ground and whether one picture spans both screens; two small icons export Custom to a file and import one.
  */
 public final class ThemePage extends Activity {
     public static final int REQUEST = 87;
+    private static final int REQ_PICTURE = 90, REQ_IMPORT = 91, REQ_EXPORT = 92;
     private static final String TAG = "PeanutsThemes", CHANGED = "changed";
 
     public static void open(Activity a) { a.startActivityForResult(new Intent(a, ThemePage.class), REQUEST); }
@@ -45,14 +55,15 @@ public final class ThemePage extends Activity {
         setContentView(frame);
         LinearLayout content = PUi.page(this, frame, 900);
         ((View) content.getParent()).setFocusable(false);
-        content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Theme", "The background and the colours. Games never change.", null));
+        String now = Themes.current(this);
+        boolean custom = Themes.CUSTOM.equals(now);
+        content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Theme", "The background and the colours. Games never change.", custom ? files() : null));
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
         GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(wide ? 3 : 2);
-        String now = Themes.current(this);
+        grid.setColumnCount(wide ? 4 : 1);   // a phone held upright: one theme a row, its picture beside its words; more themes are more rows
         View first = null;
         for (String k : Themes.ALL) {
-            View card = card(k, k.equals(now));
+            View card = card(k, k.equals(now), !wide);
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
             lp.width = 0;
             int m = PUi.dp(this, 6);
@@ -61,6 +72,7 @@ public final class ThemePage extends Activity {
             if (k.equals(now)) first = card;
         }
         PUi.add(content, grid, 12);
+        if (custom) customSettings(content);
         TextView hint = PUi.small(this, "A tap uses the theme at once. Classic is the app's own look.");
         PUi.add(content, hint, 12);
         if (first != null) first.setFocusedByDefault(true);
@@ -71,11 +83,14 @@ public final class ThemePage extends Activity {
         } catch (ReflectiveOperationException | RuntimeException e) { Log.w(TAG, "focus frame: " + e); }
     }
 
-    /** A card: the theme's picture, its name, and the app's ready mark on the one in use */
-    private View card(String k, boolean inUse) {
+    /**
+     * A card: the theme's picture, its name, and the app's ready mark on the one in use. Across (a phone held upright): the picture takes 70 % of the
+     * row at the left, the name and its line the rest; else the picture above the words, four cards a row
+     */
+    private View card(String k, boolean inUse, boolean across) {
         Context c = this;
         LinearLayout card = new LinearLayout(c);
-        card.setOrientation(LinearLayout.VERTICAL);
+        card.setOrientation(across ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(PUi.dp(c, 16));
         bg.setColor(PUi.col(c, R.color.bn_card));
@@ -85,17 +100,33 @@ public final class ThemePage extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         card.setContentDescription(Themes.name(k) + (inUse ? ", in use" : ""));
-        card.addView(new Preview(c, k), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, PUi.dp(c, 104)));
+        Preview preview = new Preview(c, k);
+        preview.setMinimumHeight(PUi.dp(c, 112));   // across: as tall as the words, at least this
+        if (across) {   // the ready mark on the picture's corner, so the words keep their width
+            FrameLayout pic = new FrameLayout(c);
+            pic.addView(preview, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (inUse) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(PUi.dp(c, 22), PUi.dp(c, 22), Gravity.TOP | Gravity.END);
+                lp.setMargins(0, PUi.dp(c, 8), PUi.dp(c, 8), 0);
+                pic.addView(readyMark(c), lp);
+            }
+            card.addView(pic, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.65f));
+        } else card.addView(preview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, PUi.dp(c, 104)));
+        LinearLayout words = new LinearLayout(c);
+        words.setOrientation(LinearLayout.VERTICAL);
+        if (across) words.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout row = PUi.row(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(PUi.dp(c, 12), PUi.dp(c, 9), PUi.dp(c, 12), PUi.dp(c, 10));
+        row.setPadding(PUi.dp(c, 12), PUi.dp(c, across ? 0 : 9), PUi.dp(c, across ? 10 : 12), PUi.dp(c, across ? 4 : 10));
         TextView name = PUi.text(c, Themes.name(k), 15, R.color.bn_text, 700);
         row.addView(name, PUi.weight());
-        if (inUse) row.addView(readyMark(c), new LinearLayout.LayoutParams(PUi.dp(c, 20), PUi.dp(c, 20)));
-        card.addView(row);
+        if (inUse && !across) row.addView(readyMark(c), new LinearLayout.LayoutParams(PUi.dp(c, 20), PUi.dp(c, 20)));
+        words.addView(row);
         TextView line = PUi.text(c, Themes.line(k), 12.5f, R.color.bn_text_2, 400);
-        line.setPadding(PUi.dp(c, 12), 0, PUi.dp(c, 12), PUi.dp(c, 12));
-        card.addView(line);
+        line.setPadding(PUi.dp(c, 12), 0, PUi.dp(c, across ? 10 : 12), PUi.dp(c, across ? 0 : 12));
+        words.addView(line);
+        card.addView(words, across ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.35f)
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.setOnClickListener(Haptics.on(Haptics.Word.CLICK, v -> use(k)));
         return card;
     }
@@ -129,6 +160,11 @@ public final class ThemePage extends Activity {
     /** Uses a theme: chosen for the app, then this page again in it, with a fade (Settings learns of it through the result) */
     private void use(String k) {
         if (k.equals(Themes.current(this))) return;
+        again(k);
+    }
+
+    /** The theme put on again (a new one, or Custom's ground or accent changed) and this page made again in it */
+    private void again(String k) {
         Themes.choose(this, k);
         BottomScreen.restyle();
         Intent again = new Intent(getIntent()).putExtra(CHANGED, true).addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
@@ -136,6 +172,193 @@ public final class ThemePage extends Activity {
         finish();
         int in = Themes.id(this, "peanuts_fade_in", "anim"), out = Themes.id(this, "peanuts_fade_out", "anim");
         overridePendingTransition(in, out);
+    }
+
+    // ---- Custom ----
+
+    /** Export and import, two small icons without words at the header's end */
+    private View files() {
+        LinearLayout r = PUi.row(this);
+        int out = Themes.id(this, "pi_pack_out", "drawable"), in = Themes.id(this, "pi_pack_in", "drawable");
+        if (out == 0 || in == 0) return null;
+        r.addView(PUi.iconButton(this, out, "Export Custom to a file", PUi.Kind.QUIET, v -> {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
+                    .putExtra(Intent.EXTRA_TITLE, "Peanuts Custom theme.zip");
+            pick(i, REQ_EXPORT);
+        }));
+        r.addView(PUi.iconButton(this, in, "Import a Custom theme from a file", PUi.Kind.QUIET, v ->
+                pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/zip", "application/octet-stream"}), REQ_IMPORT)));
+        return r;
+    }
+
+    private void pick(Intent i, int request) {
+        try { startActivityForResult(i, request); }
+        catch (android.content.ActivityNotFoundException e) { Toast.makeText(this, "No app on this device can pick a file.", Toast.LENGTH_LONG).show(); }
+    }
+
+    /** Custom's settings under the cards (only while Custom is in use) */
+    private void customSettings(LinearLayout content) {
+        Context c = this;
+        boolean picture = CustomTheme.PICTURE.equals(CustomTheme.kind(c));
+        PUi.add(content, PUi.section(c, "Custom"), PUi.SECTION_GAP);
+
+        LinearLayout card = PUi.add(content, PUi.listCard(c), 6);
+        card.setPadding(PUi.dp(c, 14), PUi.dp(c, 12), PUi.dp(c, 14), PUi.dp(c, 14));
+        card.addView(label(c, "Background"));
+        PUi.Segmented[] kind = new PUi.Segmented[1];
+        kind[0] = PUi.add(card, new PUi.Segmented(c, new String[] {"Picture", "Colour"}, picture ? 0 : 1, i -> {
+            if (i == 0 && CustomTheme.picture(c) == null) {   // a picture taken makes it the background (CustomTheme.setPicture); until then Colour stays chosen
+                kind[0].select(1);
+                choosePicture();
+                return;
+            }
+            CustomTheme.kind(c, i == 0 ? CustomTheme.PICTURE : CustomTheme.COLOUR);
+            again(Themes.CUSTOM);
+        }), 8);
+        if (picture) {
+            String state = CustomTheme.picture(c) != null ? "Your picture. It stays on this device; the original may go."
+                    : CustomTheme.missing(c) ? "The picture is no longer here (the app's data was cleared, or a backup came back without it). Choose it again."
+                    : "No picture yet.";
+            PUi.add(card, PUi.small(c, state), 8);
+            PUi.add(card, PUi.button(c, CustomTheme.picture(c) != null ? "Choose another picture" : "Choose a picture", PUi.Kind.TONAL, v -> choosePicture()), 10, PUi.wrap());
+            if (CustomTheme.picture(c) != null) {
+                PUi.Setting both = new PUi.Setting(c, "", "Over both screens", null)
+                        .toggle(c, CustomTheme.both(c), (b, on) -> CustomTheme.both(c, on));
+                both.value(CustomTheme.both(c) ? "One picture, its top above and the rest below" : "The whole picture on each screen");
+                Icons.tile((TextView) both.view.getChildAt(0), "screens_cover");
+                PUi.add(card, both.view, 8);
+            }
+        } else {
+            PUi.add(card, swatches(c, CustomTheme.COLOURS, CustomTheme.COLOUR_NAMES, CustomTheme.colour(c), i -> {
+                CustomTheme.colour(c, CustomTheme.COLOURS[i]);
+                again(Themes.CUSTOM);
+            }), 10);
+        }
+
+        boolean light = CustomTheme.light(c);
+        card.addView(label(c, light ? "Lighten" : "Dim"), topGap(c, 16));
+        float least = CustomTheme.least(c);
+        PUi.add(card, PUi.small(c, light ? "At least as light as the quiet text needs. The slider only goes lighter."
+                : "At least as dark as the quiet text needs. The slider only goes darker."), 4);
+        SeekBar dim = new SeekBar(c);
+        int from = Math.round(least * 100);
+        dim.setMax(Math.max(1, 95 - from));
+        dim.setProgress(Math.round(CustomTheme.dim(c) * 100) - from);
+        dim.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) { if (user) CustomTheme.dim(c, (from + v) / 100f); }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {}
+        });
+        dim.setContentDescription(light ? "Lighten the background" : "Dim the background");
+        PUi.add(card, dim, 6);
+
+        card.addView(label(c, "Accent"), topGap(c, 16));
+        List<String> fromPicture = CustomTheme.suggested(c);
+        if (!fromPicture.isEmpty()) {
+            PUi.add(card, PUi.small(c, "From your picture"), 6);
+            int[] cols = new int[fromPicture.size()];
+            String[] names = new String[cols.length];
+            for (int i = 0; i < cols.length; i++) { cols[i] = accentColour(fromPicture.get(i)); names[i] = CustomTheme.style(fromPicture.get(i)) + " accent, from your picture"; }
+            PUi.add(card, swatches(c, cols, names, accentColour(CustomTheme.accent(c)), i -> pickAccent(fromPicture.get(i))), 6);
+            PUi.add(card, PUi.small(c, "All"), 10);
+        }
+        String[] accentNames = new String[CustomTheme.ACCENTS.length];
+        for (int i = 0; i < accentNames.length; i++) accentNames[i] = CustomTheme.style(CustomTheme.ACCENTS[i]) + " accent";
+        PUi.add(card, swatches(c, CustomTheme.ACCENT_COLOURS, accentNames, accentColour(CustomTheme.accent(c)), i -> pickAccent(CustomTheme.ACCENTS[i])), 6);
+
+        card.addView(label(c, "Ground"), topGap(c, 16));
+        String[] names = {"Charcoal", "Midnight", "Forest", "Light"};
+        int g = java.util.Arrays.asList(CustomTheme.GROUNDS).indexOf(CustomTheme.ground(c));
+        PUi.add(card, new PUi.Segmented(c, names, g, i -> { CustomTheme.ground(c, CustomTheme.GROUNDS[i]); again(Themes.CUSTOM); }), 8);
+    }
+
+    private void pickAccent(String a) {
+        if (a.equals(CustomTheme.accent(this))) return;
+        CustomTheme.accent(this, a);
+        again(Themes.CUSTOM);
+    }
+
+    private static int accentColour(String a) {
+        int i = java.util.Arrays.asList(CustomTheme.ACCENTS).indexOf(a);
+        return CustomTheme.ACCENT_COLOURS[Math.max(0, i)];
+    }
+
+    private static TextView label(Context c, String s) { return PUi.text(c, s, 15, R.color.bn_text, 700); }
+
+    private static LinearLayout.LayoutParams topGap(Context c, int dp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = PUi.dp(c, dp);
+        return lp;
+    }
+
+    /** A row of round colour swatches that wraps; the chosen one has a ring in the text colour. Each is a button with its colour's name for TalkBack */
+    private static View swatches(Context c, int[] colours, String[] names, int chosen, java.util.function.IntConsumer pick) {
+        GridLayout g = new GridLayout(c);
+        int size = PUi.dp(c, 34), gap = PUi.dp(c, 6);
+        g.setColumnCount(Math.max(1, Math.min(colours.length, c.getResources().getConfiguration().screenWidthDp >= 600 ? 12 : 6)));
+        for (int i = 0; i < colours.length; i++) {
+            int k = i;
+            boolean on = (colours[i] | 0xFF000000) == (chosen | 0xFF000000);
+            View s = new View(c);
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(colours[i]);
+            d.setStroke(on ? PUi.dp(c, 3) : PUi.dp(c, 1), on ? PUi.col(c, R.color.bn_text) : PUi.col(c, R.color.bn_card_stroke));
+            s.setBackground(d);
+            s.setFocusable(true);
+            s.setClickable(true);
+            s.setContentDescription(names[i] + (on ? ", chosen" : ""));
+            s.setOnClickListener(Haptics.on(Haptics.Word.CLICK, v -> pick.accept(k)));
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = size;
+            lp.height = size;
+            lp.setMargins(0, 0, gap, gap);
+            g.addView(s, lp);
+        }
+        return g;
+    }
+
+    private void choosePicture() {
+        pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), REQ_PICTURE);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQ_PICTURE && request != REQ_IMPORT && request != REQ_EXPORT) return;
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (uri == null) return;
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            String done;
+            boolean ok;
+            try {
+                if (request == REQ_EXPORT) {
+                    try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
+                        if (out == null) throw new java.io.IOException("no stream");
+                        CustomTheme.export(app, out);
+                    }
+                    ok = true;
+                    done = "Custom is in the file now.";
+                } else {
+                    try (InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) throw new java.io.IOException("no stream");
+                        ok = request == REQ_PICTURE ? CustomTheme.setPicture(app, in) : CustomTheme.importFrom(app, in);
+                    }
+                    done = ok ? null : request == REQ_PICTURE ? "That file is not a picture this phone can read." : "That file is not a Custom theme from Peanuts Native.";
+                }
+            } catch (java.io.IOException | SecurityException e) {
+                Log.w(TAG, "Custom " + request + ": " + e);
+                ok = false;
+                done = request == REQ_EXPORT ? "Custom could not be written there." : "That file could not be read.";
+            }
+            boolean changed = ok && request != REQ_EXPORT;
+            String say = done;
+            runOnUiThread(() -> {
+                if (say != null) Toast.makeText(app, say, Toast.LENGTH_LONG).show();
+                if (changed && !isFinishing()) again(Themes.CUSTOM);
+            });
+        }, "peanuts-custom").start();
     }
 
     /** A card's picture: the theme's field at the card's size, and a little of its Home (a title, three covers, a button) in its own colours */
@@ -150,8 +373,7 @@ public final class ThemePage extends Activity {
             key = k;
             Resources.Theme th = c.getResources().newTheme();
             th.setTo(c.getTheme());
-            int style = Themes.id(c, "PeanutsColors." + Themes.name(k), "style");
-            if (style != 0) th.applyStyle(style, true);
+            Themes.colours(c, th, k);
             Resources r = c.getResources();
             bg = r.getColor(R.color.bn_bg, th);
             tint = r.getColor(R.color.bn_tint, th);
@@ -160,6 +382,7 @@ public final class ThemePage extends Activity {
             banana = r.getColor(R.color.bn_banana, th);
             peanut = Themes.CLASSIC.equals(k) ? c.getDrawable(R.drawable.ic_banana) : null;
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            Backdrop.watch(this);   // Game art's picture arrives after the first draw
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -172,7 +395,7 @@ public final class ThemePage extends Activity {
                 for (int y = -s / 3, row = 0; y < h; y += s, row++)
                     for (int x = (row % 2) * s / 2 - s / 3; x < w; x += s) { peanut.setBounds(x, y, x + s, y + s); peanut.draw(c); }
                 c.restoreToCount(layer);
-            } else Backdrop.paint(c, key, 0, 0, vw, vh, vh * 0.62f, vw, vh, d, 0);
+            } else Backdrop.paint(c, getContext(), key, 0, 0, vw, vh, vh * 0.62f, vw, vh, d, 0);
             float u = d;
             p.setColor(text);
             p.setAlpha(220);

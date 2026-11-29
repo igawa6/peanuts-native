@@ -22,11 +22,14 @@ import dev.peanuts.PeanutsPrefs;
 public final class Themes {
     private Themes() {}
 
-    public static final String CLASSIC = "classic", BLACK = "black", AURORA = "aurora", CONTOURS = "contours", HORIZON = "horizon", PAPER = "paper";
+    public static final String CLASSIC = "classic", BLACK = "black", AURORA = "aurora", CONTOURS = "contours", HORIZON = "horizon", PAPER = "paper",
+            MONO = "mono", FROST = "frost", IRIDESCENT = "iridescent", GAMEART = "gameart", CUSTOM = "custom";
     /** In the order the Theme page shows them */
-    public static final String[] ALL = {CLASSIC, BLACK, AURORA, CONTOURS, HORIZON, PAPER};
+    public static final String[] ALL = {CLASSIC, BLACK, AURORA, CONTOURS, HORIZON, PAPER, MONO, FROST, IRIDESCENT, GAMEART, CUSTOM};
 
     private static volatile String key;
+    /** The application, from ThemeStart: Game art hears of a focused cover where no context is at hand (BottomScreen.focus) */
+    static volatile Context app;
 
     /** The chosen theme's key (one of {@link #ALL}; an unknown one reads as Classic) */
     public static String current(Context c) {
@@ -52,6 +55,11 @@ public final class Themes {
             case CONTOURS: return "Contours";
             case HORIZON: return "Horizon";
             case PAPER: return "Paper";
+            case MONO: return "Monochrome";
+            case FROST: return "Liquid frost";
+            case IRIDESCENT: return "Iridescent";
+            case GAMEART: return "Game art";
+            case CUSTOM: return "Custom";
             default: return "Classic";
         }
     }
@@ -64,6 +72,11 @@ public final class Themes {
             case CONTOURS: return "The lines of a map, standing still.";
             case HORIZON: return "Sky above, hills below. Small stars drift slowly.";
             case PAPER: return "Light and calm, the same day and night.";
+            case MONO: return "Only greys, from white to black. Nothing moves.";
+            case FROST: return "Frosted glass, with light shapes flowing slowly behind it.";
+            case IRIDESCENT: return "Colours that shift like a soap bubble, slowly.";
+            case GAMEART: return "The game you are on fills both screens, softly blurred.";
+            case CUSTOM: return "Your own picture or colour, with your accent.";
             default: return "Peanuts drifting across both screens. Follows Android’s dark mode.";
         }
     }
@@ -73,8 +86,17 @@ public final class Themes {
         return CLASSIC;
     }
 
-    /** Whether the theme's ground is light whatever Android's dark mode says (only Paper) */
-    public static boolean light(String k) { return PAPER.equals(k); }
+    /** Whether the theme's ground is light whatever Android's dark mode says: Paper, Liquid frost, and Custom on its Light ground */
+    public static boolean light(Context c, String k) { return PAPER.equals(k) || FROST.equals(k) || CUSTOM.equals(k) && CustomTheme.light(c); }
+
+    /** The theme's PeanutsColors style name (its name on screen, but for the two whose name has a space) */
+    static String style(String k) {
+        switch (known(k)) {
+            case GAMEART: return "GameArt";
+            case FROST: return "Frost";
+            default: return name(k);
+        }
+    }
 
     // ---- The app's mark ----
 
@@ -117,17 +139,35 @@ public final class Themes {
     private static void apply(Context c, Resources.Theme t, boolean bars) {
         if (t == null) return;
         String k = current(c);
-        int colors = id(c, "PeanutsColors." + name(k), "style");
-        if (colors == 0) return;   // a build without the Peanuts overlay
-        t.applyStyle(colors, true);
+        if (!colours(c, t, k)) return;   // a build without the Peanuts overlay
         if (bars && !CLASSIC.equals(k)) {
-            int b = id(c, light(k) ? "PeanutsBars.Light" : "PeanutsBars.Dark", "style");
+            int b = id(c, light(c, k) ? "PeanutsBars.Light" : "PeanutsBars.Dark", "style");
             if (b != 0) t.applyStyle(b, true);
         }
     }
 
+    /**
+     * A theme's colours put on t: its PeanutsColors style, or for Custom its ground and then its accent (two styles that set the 15 colours between them;
+     * the accent in its version for the ground). False when the styles are not there (a build without the Peanuts overlay). The Theme page's previews use it
+     */
+    static boolean colours(Context c, Resources.Theme t, String k) {
+        if (CUSTOM.equals(k)) {
+            int ground = id(c, "PeanutsGround." + CustomTheme.style(CustomTheme.ground(c)), "style");
+            int accent = id(c, "PeanutsAccent." + CustomTheme.style(CustomTheme.accent(c)) + (CustomTheme.light(c) ? "Light" : "Dark"), "style");
+            if (ground == 0 || accent == 0) return false;
+            t.applyStyle(ground, true);
+            t.applyStyle(accent, true);
+            return true;
+        }
+        int colors = id(c, "PeanutsColors." + style(k), "style");
+        if (colors == 0) return false;
+        t.applyStyle(colors, true);
+        return true;
+    }
+
     /** ThemeStart: the application's theme now, every activity's before its onCreate */
     static void start(Application app) {
+        Themes.app = app;
         apply(app, app.getTheme(), false);
         int banana = id(app, "Theme.Banana", "style");
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {

@@ -838,6 +838,17 @@ public final class Library {
     static final String[] FILTER_NAMES = {"all", "building", "ready", "build", "not_in_app"};   // by ALL, BUILDING, READY, BUILD, NO_PROFILE
 
     /** The library of this activity, null when its Home was never drawn */
+    /** Game options › Pictures (GamePictures): a game's cover was chosen again; Home's tile and the bottom screen's card take it at once. Any thread */
+    static void coverChanged(String titleId, Bitmap b) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (b == null) icons.remove(titleId); else icons.put(titleId, b);
+            BottomScreen.icon(titleId, b);
+            Library l = current;
+            TextView tile = l == null ? null : l.tiles.get(titleId);
+            if (tile != null && b != null) Motion.cover(tile, b);
+        });
+    }
+
     static Library of(Activity a) { return current != null && current.a == a ? current : null; }
     static Library now() { return current; }
 

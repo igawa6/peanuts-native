@@ -209,6 +209,9 @@ public final class PeanutsPrefs {
     /** Settings › App › Look › Theme (dev.peanuts.ui.Themes): the theme's key, "classic" when none was chosen */
     public static String theme(Context c) { return of(c).getString("theme", "classic"); }
     public static void theme(Context c, String key) { of(c).edit().putString("theme", key).commit(); }
+    /** Game options › Pictures (dev.peanuts.ui.GamePictures): the game a picture is being picked for, so a pick survives Android making the app anew */
+    public static String pictureFor(Context c) { return of(c).getString("picture_for", null); }
+    public static void pictureFor(Context c, String titleId) { of(c).edit().putString("picture_for", titleId).apply(); }
 
     public static boolean motionReduced(Context c) { return of(c).getBoolean("motion_reduced", false); }
     public static void motionReduced(Context c, boolean on) { of(c).edit().putBoolean("motion_reduced", on).apply(); }

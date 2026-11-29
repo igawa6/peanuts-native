@@ -25,6 +25,7 @@ import java.util.Random;
  * that shows the peanut field shows the theme's instead without being touched. Classic answers draw false and the peanuts draw as before.
  * One field over both screens: the view finds its place in BackgroundFlow's field (on one screen the view is the field). Everything is in dp of
  * that field. Still themes draw once per layout; Aurora and Horizon's stars move with the view's own frames, and stand still under reduced motion.
+ * Game art (GameArt) and Custom (CustomTheme) draw pictures and ask the views to draw again when the picture changes.
  */
 public final class Backdrop {
     private Backdrop() {}
@@ -32,22 +33,37 @@ public final class Backdrop {
     /** Horizon over two screens: the horizon a little above the top screen's lower edge, so its sun and first ridge show there whole, not cut by the edge */
     private static final float HORIZON_ON_TOP = 0.85f;
 
+    /** The views that drew a theme's background, drawn again when Game art's or Custom's picture changes ({@link #redraw}) */
+    private static final java.util.Set<View> SHOWN = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
     /** BananaBackgroundView.onDraw's first line: true when the theme drew the background (then the peanuts are not drawn) */
     public static boolean draw(View v, Canvas c) {
         String k = Themes.current(v.getContext());
         if (Themes.CLASSIC.equals(k)) return false;
+        SHOWN.add(v);
         int w = v.getWidth(), h = v.getHeight();
         if (w == 0 || h == 0) return true;
         float d = v.getResources().getDisplayMetrics().density;
         float[] f = BackgroundFlow.place(v);
         float ox = 0, oy = 0, fw = w / d, fh = h / d, hz = fh * 0.56f;
         if (f != null) { ox = f[0]; oy = f[1]; fw = f[2]; fh = f[3]; hz = f[4] * HORIZON_ON_TOP; }
-        paint(c, k, ox, oy, fw, fh, hz, w / d, h / d, d, AnimationUtils.currentAnimationTimeMillis() / 1000.0);
+        paint(c, v.getContext(), k, ox, oy, fw, fh, hz, w / d, h / d, d, AnimationUtils.currentAnimationTimeMillis() / 1000.0);
         return true;
     }
 
+    /** A view that draws a theme's field itself (the Theme page's previews): drawn again with the others ({@link #redraw}) */
+    static void watch(View v) { SHOWN.add(v); }
+
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Every view showing a theme's background draws again (Game art's picture or one of Custom's settings changed); from any thread */
+    static void redraw() {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { MAIN.post(Backdrop::redraw); return; }
+        for (View v : SHOWN) v.invalidate();
+    }
+
     /** One theme's field, its part at (ox, oy) of vw x vh dp, on a canvas in pixels of density d (the Theme page's previews draw it too) */
-    static void paint(Canvas c, String k, float ox, float oy, float fw, float fh, float hz, float vw, float vh, float d, double t) {
+    static void paint(Canvas c, Context ctx, String k, float ox, float oy, float fw, float fh, float hz, float vw, float vh, float d, double t) {
         c.save();
         c.scale(d, d);
         c.translate(-ox, -oy);
@@ -57,6 +73,11 @@ public final class Backdrop {
             case Themes.HORIZON: horizon(c, fw, fh, hz, t); break;
             case Themes.PAPER: paper(c, ox, oy, vw, vh, d); break;
             case Themes.BLACK: FILL.setColor(0xFF000000); c.drawRect(ox, oy, ox + vw, oy + vh, FILL); break;
+            case Themes.MONO: mono(c, ox, oy, fh, vw, vh, d); break;
+            case Themes.FROST: frost(c, fw, fh, t); break;
+            case Themes.IRIDESCENT: iridescent(c, fw, fh, t); break;
+            case Themes.GAMEART: GameArt.paint(c, ctx, fw, fh); break;
+            case Themes.CUSTOM: CustomTheme.paint(c, ctx, ox, oy, fw, fh, vw, vh); break;
             default: break;
         }
         c.restore();
@@ -79,7 +100,8 @@ public final class Backdrop {
     public static boolean moves(View v) {
         Context c = v.getContext();
         String k = Themes.current(c);
-        if (!(Themes.CLASSIC.equals(k) || Themes.AURORA.equals(k) || Themes.HORIZON.equals(k))) return false;
+        if (Themes.GAMEART.equals(k)) return GameArt.fading();
+        if (!(Themes.CLASSIC.equals(k) || Themes.AURORA.equals(k) || Themes.HORIZON.equals(k) || Themes.FROST.equals(k) || Themes.IRIDESCENT.equals(k))) return false;
         return !reduced(c);
     }
 
@@ -90,7 +112,7 @@ public final class Backdrop {
     private static boolean strained;
 
     /** The app's Motion: Reduced, battery saver, heat or a screen reader (asked at most every 2 s: running() asks on every frame) */
-    private static boolean reduced(Context c) {
+    static boolean reduced(Context c) {
         if (PeanutsPrefs.motionReduced(c)) return true;
         long now = SystemClock.uptimeMillis();
         if (now - strainedAt > 2000) { strained = Haptics.strained(c); strainedAt = now; }
@@ -258,6 +280,76 @@ public final class Backdrop {
             return dots;
         }));
         c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(null);
+    }
+
+    // ---- Monochrome: a grey that darkens toward the bottom of the field, and a fine still grain ----
+
+    private static void mono(Canvas c, float ox, float oy, float fh, float vw, float vh, float d) {
+        FILL.setShader(made("mono", fh, 0, 0, () -> new LinearGradient(0, 0, 0, fh, 0xFF1A1A1A, 0xFF0B0B0B, Shader.TileMode.CLAMP)));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(made("grain", d, 0, 0, () -> {
+            int px = Math.max(1, Math.round(96 * d));
+            Bitmap tile = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+            Random r = new Random(5);
+            int[] grain = new int[px * px];
+            for (int i = 0; i < grain.length; i++) grain[i] = (r.nextInt(14) << 24) | (r.nextBoolean() ? 0xFFFFFF : 0x000000);
+            tile.setPixels(grain, 0, px, 0, 0, px, px);
+            BitmapShader s = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            Matrix m = new Matrix();
+            m.setScale(1 / d, 1 / d);
+            s.setLocalMatrix(m);
+            return s;
+        }));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(null);
+    }
+
+    // ---- Liquid frost: pale ice, and soft light shapes that flow slowly over the whole field ----
+
+    /** Each shape: its colour at the middle, where it circles (centre x, y and reach x, y as parts of the field), its two periods in s, its radius as a part */
+    private static final float[][] FLOWS = {
+            {0.28f, 0.22f, 0.20f, 0.12f, 61, 47, 0.55f}, {0.74f, 0.38f, 0.18f, 0.16f, 53, 71, 0.48f}, {0.40f, 0.66f, 0.22f, 0.14f, 67, 43, 0.50f},
+            {0.78f, 0.80f, 0.16f, 0.10f, 49, 59, 0.42f}, {0.18f, 0.88f, 0.14f, 0.08f, 73, 37, 0.40f}};
+    private static final int[] FLOW_COLOURS = {0xCCFFFFFF, 0x99C2DDF2, 0x8CD9D3F2, 0x8CCDEDE5, 0xB3FFFFFF};
+    private static final Matrix AT = new Matrix();
+
+    private static void frost(Canvas c, float fw, float fh, double t) {
+        FILL.setShader(made("frost", fw, fh, 0, () -> new LinearGradient(0, 0, fw * 0.4f, fh, new int[] {0xFFF0F5FA, 0xFFDCE7F0, 0xFFE3E1F1}, null, Shader.TileMode.CLAMP)));
+        c.drawRect(0, 0, fw, fh, FILL);
+        float side = Math.min(fw, fh);
+        for (int i = 0; i < FLOWS.length; i++) {
+            float[] f = FLOWS[i];
+            float x = fw * (f[0] + f[2] * (float) Math.sin(2 * Math.PI * t / f[4] + i)), y = fh * (f[1] + f[3] * (float) Math.cos(2 * Math.PI * t / f[5] + 1.3 * i));
+            float r = side * f[6];
+            int col = FLOW_COLOURS[i];
+            RadialGradient g = made("flow" + i, 0, 0, 0, () -> new RadialGradient(0, 0, 1, new int[] {col, col & 0x66FFFFFF, col & 0x00FFFFFF}, new float[] {0, 0.55f, 1}, Shader.TileMode.CLAMP));
+            AT.setScale(r, r);
+            AT.postTranslate(x, y);
+            g.setLocalMatrix(AT);
+            FILL.setShader(g);
+            c.drawCircle(x, y, r, FILL);
+        }
+        FILL.setShader(null);
+    }
+
+    // ---- Iridescent: bands of a soap bubble's colours drifting across a night field, faint enough that quiet text stays readable on them ----
+
+    private static final Matrix SHEEN_AT = new Matrix();
+
+    private static void iridescent(Canvas c, float fw, float fh, double t) {
+        FILL.setColor(0xFF0E0B16);
+        c.drawRect(0, 0, fw, fh, FILL);
+        LinearGradient sheen = made("sheen", fw, fh, 0, () -> new LinearGradient(0, 0, fw * 0.9f, fh * 0.5f,
+                new int[] {0x00F0A8E8, 0x40F0A8E8, 0x40B9A4FF, 0x408FE3E0, 0x40C6F0A8, 0x00C6F0A8}, null, Shader.TileMode.MIRROR));
+        float along = (float) ((t / 70.0) % 2.0) * fw * 0.9f;
+        SHEEN_AT.setRotate((float) (6 * Math.sin(t * 2 * Math.PI / 90)), fw / 2, fh / 2);
+        SHEEN_AT.preTranslate(along, along * 0.55f);
+        sheen.setLocalMatrix(SHEEN_AT);
+        FILL.setShader(sheen);
+        c.drawRect(0, 0, fw, fh, FILL);
+        FILL.setShader(made("sheen-glow", fw, fh, 0, () -> new RadialGradient(fw * 0.5f, fh * 0.42f, Math.max(fw, fh) * 0.7f, 0x00000000, 0x660E0B16, Shader.TileMode.CLAMP)));
+        c.drawRect(0, 0, fw, fh, FILL);
         FILL.setShader(null);
     }
 
