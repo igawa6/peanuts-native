@@ -898,13 +898,16 @@ static void cw_drop(unsigned k, uint64_t t_fw) {
 //  - DM_VK_PRESENT_AHEAD_MS=<ms> (live, default 0; DM_VK_PACE_EVEN: 33): after a timed frame was presented and the queue lock dropped, the present thread returns no
 //    sooner than that long before the frame's grid point (never less than the compositor's lead + 2 ms; pace_hold). The frame itself goes to the compositor at once;
 //    the later return holds the game back through the present queue (gpb_present_wait, gpb_present_progress), so it runs closer to what the display shows
-//  - DM_VK_PACE_EVEN=1 (a profile option) gives both their defaults while the frame limit is VKPACE_EVEN_MIN_FPS or more (at 30 it only added latency: 75 -> 87 ms
+//  - DM_VK_PACE_EVEN=1 (a profile option) gives both, and the frame limiter's DM_FPS_LIMIT_DEPTH, their defaults while the frame limit is VKPACE_EVEN_MIN_FPS or more (at 30 it only added latency: 75 -> 87 ms
 //    on Ys X: Nordics); a sub-switch set on its own wins. Read live, here and by the frame limiter (vka_pace_depth below), through vka_pace_even_on
 static int g_fg_on;   // (defined with its comment below)
 static vkpace g_pace;   // present thread
 static _Atomic uint32_t g_nc_rechained; static _Atomic uint64_t g_pace_wait_ns, g_pace_wait_max;   // the statistics line
 static int pace_lim(void) { int nxhost_fps_limit_get(void) __attribute__((weak)); return &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0; }
 int vka_pace_even_on(int lim) { return VKA_ENV("DM_VK_PACE_EVEN", 0) > 0 && lim >= VKPACE_EVEN_MIN_FPS; }
+// DM_FPS_LIMIT_DEPTH=<n> (live; 0..8, default 0, 1 with DM_VK_PACE_EVEN): the frames the game may present ahead of the display, for the frame limiter (hle_fpslock.c
+// fps_limit_wait, a weak reference: lim is the limit it applies). 0 = no such wait
+int vka_pace_depth(int lim) { int d = VKA_ENV("DM_FPS_LIMIT_DEPTH", -1); if (d < 0) d = vka_pace_even_on(lim) ? 1 : 0; return d > 8 ? 0 : d; }
 static int pace_nocatch(int even) {
     int n = VKA_ENV("DM_VK_PRESENT_NOCATCHUP", -1); if (n < 0) n = even;
     if (n > 0) { static int told; if (!told) { told = 1; VLOG("present: DM_VK_PRESENT_NOCATCHUP=1: a frame whose copy misses its grid point's latch (DM_VK_PRESENT_LATCH_US=%.0f) moves the chain of present times a refresh on", VKA_ENVF("DM_VK_PRESENT_LATCH_US", 1000.0)); } }
