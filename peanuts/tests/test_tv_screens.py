@@ -150,27 +150,25 @@ class PlayOnTheTv(unittest.TestCase):
 
 
 class CompanionsWithoutASecondScreen(unittest.TestCase):
-    """#1013: the companion loads on every device; Companion on the TV (#1087); the in-game menu's Companion row on one screen"""
+    """#1013: the companion loads on every device; Settings › Screens › Companion on a TV (#1087); the in-game menu's Companion row on one screen"""
 
-    def test_tv_row_cycles_system_play_companion(self):
+    def test_tv_row_stays_system_or_play(self):
+        # TV and monitors is about the game: System or Play on the TV, a tap flips it. Where the companion goes is a switch of its own in Screens
         src = read('dev/peanuts/ui/LibrarySettings.java')
         row = src[src.index('tvRow = new PUi.Setting('):]
         row = row[:row.index('refreshRows();')]
-        play = re.search(r'PeanutsPrefs\.tvPlay\(a, ([^;]+)\);', row).group(1)
-        comp = re.search(r'PeanutsPrefs\.tvCompanion\(a, ([^;]+)\);', row).group(1)
-        py = lambda e: e.replace('!', ' not ').replace('&&', ' and ')
-        state = (False, False)
-        seen = []
-        for _ in range(3):
-            env = {'play': state[0], 'companion': state[1]}
-            state = (eval(py(play), {}, env), eval(py(comp), {}, env))
-            seen.append(state)
-        self.assertEqual(seen, [(True, False), (False, True), (False, False)], 'System, Play on the TV, Companion on the TV, System: never both')
+        self.assertIn('PeanutsPrefs.tvPlay(a, !PeanutsPrefs.tvPlay(a));', row)
+        self.assertNotIn('tvCompanion', row)
+        self.assertIn('new PUi.Setting(a, "", "Companion on a TV", null)', src)
+        self.assertIn('.toggle(a, PeanutsPrefs.tvCompanion(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.tvCompanion(a, on); refreshRows(); });', src)
+        self.assertIn('r("Companion on a TV", "tv")', read('dev/peanuts/ui/SettingsSections.java'))
+        self.assertIn('put(m, "Companion on a TV",', read('dev/peanuts/ui/SettingsHelp.java'))
         self.assertIn('getBoolean("tv_companion", false)', read('dev/peanuts/PeanutsPrefs.java'))
 
     def test_companion_goes_to_the_tv_only_while_the_game_is_on_the_device(self):
         src = read('dev/peanuts/Companion.java')
-        self.assertIn('Display tv = PeanutsPrefs.tvCompanion(game) && !Screens.onTv(game) ? Screens.tv(game, displayOf(game)) : null;', src)
+        self.assertIn('return PeanutsPrefs.tvCompanion(game) && !PeanutsPrefs.tvPlay(game);', src, 'Play on the TV comes first: the game takes the TV')
+        self.assertIn('Display tv = companionOnTv(game) && !Screens.onTv(game) ? Screens.tv(game, displayOf(game)) : null;', src)
         show = src[src.index('private static void show('):]
         self.assertIn('Display d = companionDisplay(game, dm);', show[:show.index('\n    }')])
         self.assertIn('public static Display second(Activity game, DisplayManager dm) { return secondDisplay(game, dm); }', src, "the bottom screen's menu stays on the device")

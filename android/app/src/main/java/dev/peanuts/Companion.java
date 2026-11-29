@@ -446,8 +446,8 @@ public final class Companion {
                 Screens.log(game, "display " + id + " came");
                 toTv(game, id);
                 Display d = dm.getDisplay(id);
-                if (allowed && shown != null && PeanutsPrefs.tvCompanion(game) && d != null && Screens.role(game, d) == ScreenRole.TV && !Screens.onTv(game)) {
-                    Log.i(TAG, "a TV or monitor came: the companion moves there (Companion on the TV)");
+                if (allowed && shown != null && companionOnTv(game) && d != null && Screens.role(game, d) == ScreenRole.TV && !Screens.onTv(game)) {
+                    Log.i(TAG, "a TV or monitor came: the companion moves there (Companion on a TV)");
                     closeWindows();
                 }
                 if (allowed) show(game, gameName, dm); else if (!away) openPage(game);
@@ -569,11 +569,14 @@ public final class Companion {
         return builtIn != null && builtIn.isValid() ? builtIn : null;
     }
 
-    /** Where the companion goes: with Companion on the TV (#1087) a TV or monitor while the game is on a screen of the device, else {@link #secondDisplay} */
+    /** Where the companion goes: with Companion on a TV (#1087) a TV or monitor while the game is on a screen of the device, else {@link #secondDisplay} */
     private static Display companionDisplay(Activity game, DisplayManager dm) {
-        Display tv = PeanutsPrefs.tvCompanion(game) && !Screens.onTv(game) ? Screens.tv(game, displayOf(game)) : null;
+        Display tv = companionOnTv(game) && !Screens.onTv(game) ? Screens.tv(game, displayOf(game)) : null;
         return tv != null ? tv : secondDisplay(game, dm);
     }
+
+    /** Settings › Screens › Companion on a TV, unless Play on the TV is on: then a TV takes the game, and the companion stays on the device */
+    private static boolean companionOnTv(Activity game) { return PeanutsPrefs.tvCompanion(game) && !PeanutsPrefs.tvPlay(game); }
 
     /** The second display for the game's in-game menu on the bottom screen (dev.nxnative.android.InGamePanel), as secondDisplay */
     public static Display second(Activity game, DisplayManager dm) { return secondDisplay(game, dm); }
@@ -591,7 +594,7 @@ public final class Companion {
     /** Why the in-game menu's Companion row cannot open the page now, for the row to show; null: it can ({@link #openHere}) */
     public static String notHere(Activity game) {
         if (game != decidingGame || stopped || away || game.isFinishing()) return "Not now";
-        if (shown != null) return "On the TV";   // Companion on the TV
+        if (shown != null) return "On the TV";   // Companion on a TV
         if (screenUp && screenPage) return "On the device's screen";   // the game is on the TV
         if (!allowed) return Bridge.rtStateSafe() == Bridge.RT_PENDING ? "Still loading" : "Did not load";
         return null;

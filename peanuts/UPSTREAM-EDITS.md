@@ -4682,8 +4682,8 @@ Upstream candidate: yes (the game profile).
 
 A game's companion only loaded on a device with a second screen of its own: elsewhere its Second screen was Off by default and the build did not even install it.
 Now it installs and loads on every device. A second screen shows it as before; while Play on the TV has the game on a TV, the device's own screen shows it instead
-of going black, as #774 asks (its AYN Odin 2 kept Home in front of the companion with Second screen On: not reproduced here); Settings › TV and monitors has a third choice, Companion on the TV, which keeps the game on the device and puts the companion on a TV or
-monitor (#1087); on a device with one screen the in-game menu has a Companion row that opens the page over the game until Back or B. The game runs on behind it:
+of going black, as #774 asks (its AYN Odin 2 kept Home in front of the companion with Second screen On: not reproduced here); Settings › Screens has a switch, Companion on a TV, which keeps the game on the device and puts the companion on a TV or monitor (#1087;
+Play on the TV comes first); on a device with one screen the in-game menu has a Companion row that opens the page over the game until Back or B. The game runs on behind it:
 the companion runtime only ticks while the game does (`dm/peanuts/peanuts.c` `rt_thread`), so a page over a paused game would stand still.
 
 | File | Hunks | Change | Marker |
@@ -4692,5 +4692,6 @@ the companion runtime only ticks while the game does (`dm/peanuts/peanuts.c` `rt
 | `android/app/src/main/java/dev/nxnative/android/InGamePanel.java` | 3 | `attach`: the Companion row after Pause when `Companion.inMenu`; its field; `reset` clears it | `// PEANUTS` |
 
 Peanuts' own: `dev.peanuts.Companion` (`companionDisplay`, `inMenu`, `notHere`, `openHere`), `CompanionDialog` (new), `PeanutsPrefs` (`tvCompanion`, `installCompanion`'s
-default), `settings.CompanionSection` (the default and the row's text), `ui.LibrarySettings`, `ui.SettingsHelp`.
+default), `settings.CompanionSection` (the default and the row's text), `ui.LibrarySettings` (the switch), `ui.SettingsSections`,
+`ui.SettingsHelp`.
 Tests: `peanuts/tests/test_tv_screens.py`, `peanuts/tests/test_ingame_menus.py`. Upstream candidate: no (it is Peanuts' companion).

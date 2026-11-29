@@ -37,7 +37,7 @@ public final class LibrarySettings {
     public static final int REQ_MOD_FOLDER = 69, REQ_MOD_ZIP = 70;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static String fontsState;   // "Reading the firmware…" and what came of it, while the rows show
-    private static PUi.Setting keysRow, fontsRow, companionsRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, bottomRow, gamesRow, smoothRow, devRow, homeViewRow;
+    private static PUi.Setting keysRow, fontsRow, companionsRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, bottomRow, gamesRow, smoothRow, devRow, homeViewRow;
     private static Activity rowsOf;
 
     private LibrarySettings() {}
@@ -98,12 +98,9 @@ public final class LibrarySettings {
             });
             card.addView(swapRow.view);
         }
-        // TV and monitors: the system decides what a TV shows (the default), a game plays on it (dev.peanuts.Screens, #358), or the companion does (#1087)
+        // TV and monitors: the system decides what a TV shows (the default), or a game plays on it (dev.peanuts.Screens, #358)
         tvRow = new PUi.Setting(a, "", "TV and monitors", v -> {   // no emoji: its tile is Peanuts' "tv" icon (SettingsSections, SettingsPage.rowIcon)
-            // System, then Play on the TV, then Companion on the TV, then System again
-            boolean play = PeanutsPrefs.tvPlay(a), companion = PeanutsPrefs.tvCompanion(a);
-            PeanutsPrefs.tvPlay(a, !play && !companion);
-            PeanutsPrefs.tvCompanion(a, play);
+            PeanutsPrefs.tvPlay(a, !PeanutsPrefs.tvPlay(a));
             Haptics.play(v, Haptics.Word.CLICK);
             refreshRows();
         });
@@ -128,6 +125,11 @@ public final class LibrarySettings {
             refreshRows();
         });
         card.addView(gamesRow.view);
+        // Companion on a TV (#1087): while a game plays on this device, a connected TV or monitor shows its companion (dev.peanuts.Companion.companionDisplay)
+        tvCompanionRow = new PUi.Setting(a, "", "Companion on a TV", null)   // no emoji: its tile is Peanuts' "tv" icon (SettingsSections)
+                .toggle(a, PeanutsPrefs.tvCompanion(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.tvCompanion(a, on); refreshRows(); });
+        tvCompanionRow.view.setOnClickListener(v -> { if (tvCompanionRow.toggle.isEnabled()) tvCompanionRow.toggle.toggle(); });
+        card.addView(tvCompanionRow.view);
         companionsRow = new PUi.Setting(a, "🖥️", "Dual-screen companions", Haptics.on(Haptics.Word.TICK, v -> a.startActivity(new Intent().setClassName(a.getPackageName(), "dev.peanuts.CatalogActivity"))))
                 .chevron(a);
         card.addView(companionsRow.view);
@@ -222,11 +224,18 @@ public final class LibrarySettings {
                 ? "On: games start on the other screen, the companion is on this one. Tap to swap back. Takes effect at the next game start."
                 : "Off: games start on this screen, the companion is on the other one. Tap to swap, for a clip-on top screen. Takes effect at the next game start.");
         if (tvRow != null) tvRow.value(PeanutsPrefs.tvPlay(a)
-                ? "Play on the TV: a game starts full screen on a TV or monitor, its companion on this device. Tap to show only the companion there."
-                : PeanutsPrefs.tvCompanion(a) ? "Companion on the TV: the game stays on this screen, its companion goes to a TV or monitor. Tap to follow the system."
+                ? "Play on the TV: a game starts full screen on a TV or monitor. Tap to follow the system."
                 : "System: a TV or monitor shows what Android sends it. Tap to start games on the TV instead.");
         if (bottomRow != null) bottomRow.value(PeanutsPrefs.bottomScreen(a) ? "On: a second screen shows the game you are on, with Play and its page. Tap to leave that screen to Android."
                 : "Off: a second screen shows Android's own launcher while you are here. Tap to turn it on.");
+        if (tvCompanionRow != null) {   // Play on the TV has the game there, and the companion on this device
+            boolean play = PeanutsPrefs.tvPlay(a);
+            tvCompanionRow.view.setAlpha(play ? 0.5f : 1f);
+            tvCompanionRow.toggle.setEnabled(!play);
+            tvCompanionRow.value(play ? "Play on the TV is on: the game goes to the TV, its companion stays on this device."
+                    : PeanutsPrefs.tvCompanion(a) ? "On: while you play on this device, a connected TV or monitor shows the companion."
+                    : "Off: the companion stays on this device.");
+        }
         if (gamesRow != null) {
             boolean on = PeanutsPrefs.bottomScreen(a);
             gamesRow.view.setAlpha(on ? 1f : 0.5f);
