@@ -4370,3 +4370,13 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+## Hollow Knight on Android: the game note, Fast Prepare and zip_store (2026-11-29)
+
+The profile (`0100633007D48000`, 1.5.12620) from Banana Native, run on a Retroid Pocket Flip 2 (Turnip) and an AYN Odin 2 (Qualcomm and Turnip). No `readiness.tsv` and no release-list rows: the maintainer adds those after their own device runs (`peanuts/docs/CONTRIBUTING.md`, "A new-game pull request").
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/0100633007D48000/README.md` | 2 | "Tested on Android" (with frame rate, memory and Fast Prepare); the Mac's sound and input item marked checked on Android; an Open item for Android | `PEANUTS begin`/`end`, `<!-- PEANUTS -->` |
+| `dm/games/0100633007D48000/game.tsv` | 1 | `zip_store .dat:.mp4:.resource:.ress` (was with `:.metallib`): Android reads no `.metallib` | `# PEANUTS:` on the line above |
+| `dm/games/0100633007D48000/shader_files.tsv` | new | written by a full `shader_split.py` run with `DM_SPLIT_FILES`: 12 RomFS files | `# PEANUTS:` on its second line (build and version) |

@@ -22,7 +22,8 @@ shader_versions	v589824
 # load order as on Horizon: main, subsdk*, sdk (subsdk0 = NintendoSDK_movie)
 modules	main subsdk0 sdk
 romfs_marker	Data/resources.assets.resS
-zip_store	.dat:.mp4:.resource:.ress:.metallib
+# PEANUTS: no .metallib: Android reads none (peanuts/docs/CONTRIBUTING.md, "The profile")
+zip_store	.dat:.mp4:.resource:.ress
 
 # ---- Memory ----
 # The NPDM declares 16 MB of system resource, so IsVirtualAddressMemoryEnabled is true. As with Silksong's Unity 6, main never sets a heap and the log shows no StandardAllocator: Unity maps its memory itself in the alias region.
