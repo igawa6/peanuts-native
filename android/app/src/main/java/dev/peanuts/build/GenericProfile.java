@@ -88,6 +88,8 @@ public final class GenericProfile {
             if (kit == null) return null;
             try (FileInputStream in = new FileInputStream(kit)) {
                 return install(new ByteArrayInputStream(ProfilePairs.fromZip(in.getChannel(), 0, kit.length(), titleId)), dest, 0);
+            } catch (IOException e) {
+                return null;   // a damaged kit in the cache: the game starts without the preparing list (its next build downloads the kit again)
             }
         }
         if (installed > 0 && dest.isFile() && dest.lastModified() == installed) return dest;

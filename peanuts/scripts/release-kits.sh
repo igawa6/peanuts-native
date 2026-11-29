@@ -1,6 +1,6 @@
 #!/bin/sh
 # Publishes the build kits of a release (peanuts/docs/BUILD-KITS.md) to the "kits" pre-release of the app's own repository, where a remote APK
-# (-PnxKits=remote, every -PnxRelease build) downloads them. Run it after the release APK is built, from the same tree:
+# (-PnxKits=remote: a release built after its kits are published) downloads them. Run it after the release APK is built, from the same tree:
 #
 #   PN_PREWARM_SEEDS=<the release seeds> python3 peanuts/scripts/kits.py build --version <version>   (writes android/app/build/nxkits)
 #   peanuts/scripts/release-kits.sh <version> [--only <title ID>]... [--allow] [--dry-run]

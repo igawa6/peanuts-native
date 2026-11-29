@@ -204,6 +204,21 @@ public final class KitsJvmTest {
         check(Kits.overlay(apkTable, idx.replace("app 0.1.10", "app 0.1.11"), "0.1.10").equals(apkTable), "another version's index changes nothing");
         check(Kits.overlay(apkTable, "not an index", "0.1.10").equals(apkTable), "not an index");
 
+        // two writers of the same file never share a part file, a replace leaves no part behind, and a cut kit in the cache does not pass its check
+        File part1 = Kits.partOf(Kits.dir(c), "x"), part2 = Kits.partOf(Kits.dir(c), "x");
+        check(!part1.equals(part2) && part1.isFile() && part2.isFile(), "each writer its own part file");
+        part1.delete(); part2.delete();
+        File target = new File(Kits.dir(c), "replaced.tsv");
+        Kits.replace(target, "one".getBytes(StandardCharsets.UTF_8));
+        Kits.replace(target, "two".getBytes(StandardCharsets.UTF_8));
+        String[] left = Kits.dir(c).list((dd, n) -> n.endsWith(".part"));
+        check(new String(Files.readAllBytes(target.toPath()), StandardCharsets.UTF_8).equals("two") && left != null && left.length == 0, "replaced, no part file left");
+        File whole = Kits.kit(c, ID);
+        check(Kits.matches(whole, sha(Files.readAllBytes(whole.toPath()))), "a whole kit passes");
+        File cut = new File(root, "cut.zip");
+        Files.write(cut.toPath(), Arrays.copyOf(Files.readAllBytes(whole.toPath()), (int) whole.length() - 10));
+        check(!Kits.matches(cut, sha(Files.readAllBytes(whole.toPath()))) && !Kits.matches(new File(root, "none.zip"), "0"), "a cut kit or no file does not");
+
         // after an app update: kits no manifest of this version names go, this version's stay
         File stray = new File(Kits.dir(c), "f".repeat(64) + ".zip");
         Files.write(stray.toPath(), fixed);

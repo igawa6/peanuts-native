@@ -239,7 +239,8 @@ public final class Kits {
         Kit k = manifest(c).get(titleId);
         if (k == null) throw new BuildListener.Failure("This app version has no build kit for " + name + ". Update the app, then build it again.", BuildListener.OTHER);
         File f = cached(c, k);
-        if (f.isFile()) { log.line("build kit: " + k.file + " (rev " + k.rev + ") in the cache"); return f; }
+        if (f.isFile() && matches(f, k.sha256)) { log.line("build kit: " + k.file + " (rev " + k.rev + ") in the cache, checked"); return f; }
+        if (f.isFile()) { log.line("build kit: " + k.file + " in the cache does not match its SHA-256: downloading it again"); f.delete(); }
         log.line("build kit: downloading " + k.file + ", " + k.size + " bytes");
         try {
             try { download(c, k, p); }
@@ -266,6 +267,10 @@ public final class Kits {
         File[] l = dir(c).listFiles((d, n) -> n.matches("[0-9a-f]{64}\\.zip") && !keep.contains(n));
         int n = 0;
         if (l != null) for (File f : l) if (f.delete()) n++;
+        // and part files a download or write left when its process ended mid-way (an hour old: never one that is being written)
+        long old = System.currentTimeMillis() - 3600_000L;
+        File[] parts = dir(c).listFiles((d, name) -> name.startsWith("part-") && name.endsWith(".part"));
+        if (parts != null) for (File f : parts) if (f.lastModified() < old) f.delete();
         return n;
     }
 
@@ -318,10 +323,7 @@ public final class Kits {
             try (InputStream in = conn.getInputStream()) { text = text(limit(in, 1 << 20)); }
             finally { conn.disconnect(); }
             if (parse(text, BuildConfig.VERSION_NAME) == null) { log.line("build kits: the releases' manifest is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand"); return; }
-            File d = dir(c), part = new File(d, FETCHED + ".part");
-            if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
-            Files.write(part.toPath(), text.getBytes(StandardCharsets.UTF_8));
-            Files.move(part.toPath(), new File(d, FETCHED).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            replace(new File(dir(c), FETCHED), text.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             log.line("build kits: manifest not fetched (" + e.getMessage() + "): the one in hand");
             return;
@@ -333,9 +335,7 @@ public final class Kits {
             try (InputStream in = conn.getInputStream()) { text = text(limit(in, 4 << 20)); }
             finally { conn.disconnect(); }
             if (parseHistory(text) == null) { log.line("build kits: the releases' history is not one: kept the one in hand"); return; }
-            File d = dir(c), part = new File(d, HISTORY + ".part");
-            Files.write(part.toPath(), text.getBytes(StandardCharsets.UTF_8));
-            Files.move(part.toPath(), new File(d, HISTORY).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            replace(new File(dir(c), HISTORY), text.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             log.line("build kits: history not fetched (" + e.getMessage() + ")");
         }
@@ -349,9 +349,7 @@ public final class Kits {
                 log.line("build kits: the releases' index is not one for " + BuildConfig.VERSION_NAME + ": kept the one in hand");
                 return;
             }
-            File d = dir(c), part = new File(d, INDEX + ".part");
-            Files.write(part.toPath(), text.getBytes(StandardCharsets.UTF_8));
-            Files.move(part.toPath(), new File(d, INDEX).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            replace(new File(dir(c), INDEX), text.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             log.line("build kits: index not fetched (" + e.getMessage() + ")");
         }
@@ -361,8 +359,7 @@ public final class Kits {
     private static final class Busy extends IOException { Busy(String m) { super(m); } }
 
     private static void download(Context c, Kit k, Progress p) throws IOException {
-        File d = dir(c), part = new File(d, k.sha256 + ".part");
-        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
+        File part = partOf(dir(c), k.sha256);   // its own: a build and the kits-ahead job may download the same kit at once
         HttpsURLConnection conn = open(BASE + k.file, CONNECT_MS, READ_MS, false);
         try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(part)) {
             String sha = copy(in, out, k.size, p);
@@ -451,8 +448,7 @@ public final class Kits {
 
     /** apkFiles: the APK's own game.tsv and profiles files of a game, by kit path (null: read them from the APK) */
     static Taken importFile(Context c, InputStream in, java.util.function.Function<String, Map<String, byte[]>> apkFiles) throws IOException {
-        File d = dir(c), part = new File(d, "import.part");
-        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d);
+        File part = partOf(dir(c), "import");
         String sha;
         try (OutputStream out = new FileOutputStream(part)) { sha = copy(in, out, MAX_KIT, null); }
         catch (IOException e) { part.delete(); throw new IOException("This file is not a build kit this app knows, so it was not used.", e); }
@@ -617,10 +613,29 @@ public final class Kits {
         try { return s == null ? 0 : Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return 0; }
     }
 
-    private static void write(File f, byte[] b) throws IOException {
-        File part = new File(f.getPath() + ".part");
-        Files.write(part.toPath(), b);
-        Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    private static void write(File f, byte[] b) throws IOException { replace(f, b); }
+
+    /** A part file of its own in d (made when missing): two writers of the same file never share one, so neither can cut the other's bytes */
+    static File partOf(File d, String what) throws IOException {
+        if (!d.isDirectory() && !d.mkdirs() && !d.isDirectory()) throw new IOException("cannot make " + d);
+        return File.createTempFile("part-" + what + ".", ".part", d);   // (its prefix needs three characters at least)
+    }
+
+    /** f's bytes replaced at once: written to a part file of its own beside it, then renamed over it (a reader sees the old file or the new one) */
+    static void replace(File f, byte[] b) throws IOException {
+        File part = partOf(f.getParentFile(), f.getName());
+        try {
+            Files.write(part.toPath(), b);
+            Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(part.toPath());
+        }
+    }
+
+    /** Whether a file's SHA-256 is sha (a kit in the cache before a build uses it: a cut or damaged file is downloaded again) */
+    static boolean matches(File f, String sha) {
+        try (InputStream in = new FileInputStream(f)) { return copy(in, new java.io.OutputStream() { @Override public void write(int x) {} @Override public void write(byte[] x, int o, int n) {} }, Long.MAX_VALUE, null).equals(sha); }
+        catch (IOException e) { return false; }
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

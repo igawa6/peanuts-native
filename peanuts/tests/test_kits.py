@@ -58,7 +58,7 @@ class KitsJvm(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_gradle(self):
         g = read(APP / 'build.gradle')
-        self.assertIn("def nxKits = providers.gradleProperty('nxKits').getOrElse(nxRelease ? 'remote' : 'bundled')", g, 'release builds download kits, every other build bundles them')
+        self.assertIn("def nxKits = providers.gradleProperty('nxKits').getOrElse('bundled')", g, 'every build bundles the tables unless it asks for remote: no APK ships before its kits are published')
         self.assertIn('''nxGames.each { include nxKits == 'remote' ? "dm/games/$it/game.tsv" : "dm/games/$it/**" }''', g, 'a remote tools.zip keeps game.tsv for PackCheck')
         self.assertIn("include 'dm/games/*/patches.py'", g, 'and every patches.py: patch_nso.py loads them all')
         self.assertIn("tasks.register('nxKits')", g)

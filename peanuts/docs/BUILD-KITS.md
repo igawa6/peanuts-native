@@ -8,7 +8,7 @@ Most of the APK used to be these tables, for every game, whether the player had 
 
 | | `-PnxKits=bundled` | `-PnxKits=remote` |
 |---|---|---|
-| Default for | every build but the release: dev, test, CI, `-PnxGames` bring-up apps, the fake engine | `-PnxRelease` |
+| When | the default, for every build: dev, test, CI, `-PnxGames` bring-up apps, the fake engine, and a release until its kits are published | `-PnxKits=remote`, for a release whose kits are on the kits release |
 | `tools.zip` | every game's `dm/games/<title ID>/` | each game's `game.tsv` only (`PackCheck`), and every `patches.py` (`patch_nso.py` loads them all) |
 | A build | reads the tables from `tools.zip` | gets the game's kit first, then reads it |
 | Settings › App | as before | **Build kits** under Updates |
