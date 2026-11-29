@@ -2727,8 +2727,10 @@ def oodle_said():   # what the host wrote so far
 
 def oodle_red(comp, n) -> NoReturn:
     import ooz_split
+    said = oodle_said()[-3000:]
+    oodle_close()   # PEANUTS(upstream-candidate): restart a dead worker (e.g. unoodle guard page) so later files in the same job are not poisoned
     who = f'the ooz worker ({ooz_split.name()}; not the game\'s own decoder)' if ooz_split.argv() else 'the game\'s own decoder (run by the app\'s host)'   # PEANUTS: the message names the decoder that failed; the host runs on a phone as on a Mac
-    red(f'{who} failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + oodle_said()[-3000:])   # PEANUTS: who
+    red(f'{who} failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + said)   # PEANUTS: who
 
 def oodle(comp, n):
     s, _ = oodle_ask(comp, n)
@@ -2739,7 +2741,12 @@ def oodle_supposed(comp, n):
     """A stream a blind scan only supposes (uepak.shader_map_entries): None when the decoder refuses it, or main has no decoder to refuse it (hle_oodle.c lzd_find: OCTOPATH TRAVELER's Unreal 4.18 links no
     Oodle). A host that is gone for any other reason is red, as it says nothing about the stream"""
     s, gone = oodle_ask(comp, n)
-    if gone and 'no streaming decoder to find' not in oodle_said(): oodle_red(comp, n)
+    if gone:
+        import ooz_split
+        said = oodle_said()
+        if ooz_split.argv() and 'the decoder left its buffers' in said:   # PEANUTS(upstream-candidate): a false-positive probe hit unoodle's guard page; restart cleanly and return None
+            oodle_close(); return None
+        if 'no streaming decoder to find' not in said: oodle_red(comp, n)
     return s
 
 def trinity_shaders(path, rel, packs, out):
@@ -2818,7 +2825,18 @@ def ue3_shaders(d, label):
     return out
 
 UE_LEGACY, UE_IO = 'UE legacy pak', 'UE IoStore'
-def ue_legacy_jobs(files, parts=64, mains=()):
+# PEANUTS(upstream-candidate): pure asset/audio/video/locale extensions inside legacy UE paks that never hold inline shaders.
+UE_LEGACY_SKIP_EXTS = {'.wem', '.bnk', '.ubulk', '.bk2', '.png', '.ttf', '.otf', '.ufont', '.res', '.locres', '.locmeta', '.ini', '.txt', '.json', '.csv', '.xml', '.pem', '.dict', '.brk', '.icu', '.nrm', '.cfu', '.cnv', '.ace', '.tps', '.uplugin', '.uproject', '.upluginmanifest', '.dat'}
+def ue_map_entries(files):
+    """PEANUTS(upstream-candidate): the targeted scan's UE legacy pak members (ue_legacy_jobs' names=): {rel of a .pak of files: {member labels}} from shader_map.tsv ('/<pak>#<member>#UE…')."""
+    paks = {r for _, r in files if r.lower().endswith('.pak')}
+    if not paks: return {}
+    out = {}
+    for s in map_sources():
+        r = source_file(s, paks)
+        if r and len(s) > len(r) + 1 and s[len(r)] == '#': out.setdefault(r, set()).add(s[len(r) + 1:].split('#', 1)[0])
+    return out
+def ue_legacy_jobs(files, parts=64, mains=(), names=None):   # PEANUTS(upstream-candidate): names= (the targeted scan's pak members, ue_map_entries)
     """Unreal paks whose shaders are inline in the cooked packages (uepak.inline_shaders): legacy paks (version 4, DRAGON QUEST XI S: pakchunk0-Switch.pak and pakchunk1-Switch.pak, 13.8 GB,
     and the update's *_0_P.pak) and version 11 paks without shader code archives (OCTOPATH TRAVELER II: Majesty-Switch.pak, 3.3 GB). The engine mounts them all as one view, and a patch pak
     (name ending in _P.pak) wins over the others for the same path. Only the newest copy of each path is scanned. With IoStore on (Mario & Luigi: Brothership) the cooked packages are the export bundles
@@ -2836,12 +2854,22 @@ def ue_legacy_jobs(files, parts=64, mains=()):
         except (OSError, ValueError, struct.error): return False
     paks = [(p, r) for p, r in files if p.endswith('.pak') and inline(p)]
     if not paks: return [], set()
-    view, keys = {}, {}
+    view, keys, mounts = {}, {}, {}   # PEANUTS(upstream-candidate): mounts for targeted member matching
     for p, r in sorted(paks, key=lambda x: (x[1].endswith('_P.pak'), x[1])):   # patch paks last, so they replace; one view per pak folder (one per version given)
         try:   # all of a pak's names or none: a patch pak read halfway would still replace the base pak's files
-            keys[p] = key_of(p); pk = uepak.Pak(p, keys[p])
-            view.update({(os.path.dirname(p), posixpath.normpath(pk.mount + name)): (p, r, name, pk.entry(name)['raw']) for name in pk.files})   # PEANUTS(upstream-candidate): posixpath, pak paths use '/' on every host
+            keys[p] = key_of(p); pk = uepak.Pak(p, keys[p]); mounts[p] = pk.mount
+            view.update({(os.path.dirname(p), posixpath.normpath(pk.mount + name)): (p, r, name, pk.entry(name)['raw']) for name in pk.files if os.path.splitext(name)[1].lower() not in UE_LEGACY_SKIP_EXTS})   # PEANUTS(upstream-candidate): posixpath, pak paths use '/' on every host; skip pure non-shader asset extensions
         except (OSError, ValueError) as e: print(f'[RED] /{r}: the pak cannot be read ({e}); its shaders are left out', flush=True)
+    if names:   # PEANUTS(upstream-candidate): targeted UE legacy pak scan: read only the members named by shader_map.tsv (profile_differs falls back to full scan if anything differs)
+        label_of = lambda p, name: re.sub(r"^(\.\./)+", "", posixpath.normpath(mounts[p] + name))
+        keep = {k: v for k, v in view.items() if (m := names.get(v[1])) and label_of(v[0], v[2]) in m}
+        found_m = {(v[1], label_of(v[0], v[2])) for v in keep.values()}
+        want_m = {(r, m) for r, ms in names.items() for m in ms}
+        if want_m and want_m <= found_m:
+            print(f'targeted UE pak: {len(keep):,} of {len(view):,} members hold the shaders of the profile\'s shader_map.tsv; only these are read', flush=True)
+            view = keep
+        elif want_m:
+            print(f'[RED] targeted UE pak: {len(want_m - found_m):,} of the map\'s pak members were not found; every member is read', flush=True)
     chunks, taken, folders = {}, {p for p, _ in paks}, {os.path.dirname(p) for p, _ in paks}
     for p, r in sorted(((p, r) for p, r in files if p.endswith('.utoc') and os.path.dirname(p) in folders), key=lambda x: uepak.mount_order(x[0])):
         try: t = uepak.Toc(p)
@@ -2939,7 +2967,8 @@ def ue_inline_shaders(d, label, out):
         if s is None or (n == raw and not (uepak.lslg(s) or uepak.sage_record(s))): return False
         first[at] = s
         return True
-    for at, n, raw, f in uepak.shader_map_entries(d, proved):
+    map_rows = uepak.shader_map_entries(d, proved)   # PEANUTS(upstream-candidate): skip UE 4.20 inline Oodle scan when a newer shader-map table already matched
+    for at, n, raw, f in map_rows:
         s = first.pop(at, None)
         if s is None: s = d[at:at + n] if n == raw else oodle(bytes(d[at:at + n]), raw)
         if s[:4] == b'LSLG':
@@ -2951,6 +2980,18 @@ def ue_inline_shaders(d, label, out):
         why = check(label, st, ctl, code) if st else 'no stage'
         if why: red(f'{label}: shader at {at:#x} ({st}): {why}')
         out.append((f'{label}#UE{at:x}', st, bytes(ctl), bytes(code)))
+    # PEANUTS(upstream-candidate): UE 4.20 inline Oodle-compressed LSLG shaders (Borderlands 3 update v196608: GlobalShaderCache-GLSL_SWITCH.bin and material .uexp):
+    # each shader is {u64 raw_size, u32 comp_size, Oodle stream → LSLG}. Guard against offsets already taken by shader_map_entries above and check the Oodle quantum size.
+    taken_at = {at for at, _, _, _ in map_rows}
+    for m in uepak.OODLE_BLOCK.finditer(d):
+        i = m.start()
+        if i < 12 or i in taken_at or i + 6 > len(d): continue
+        raw, comp = struct.unpack_from('<QI', d, i - 12)
+        if not (16 <= comp < raw <= (1 << 24) and raw >= 0x890 and i + comp <= len(d)): continue
+        qsz = ((d[i + 2] << 16) | (d[i + 3] << 8) | d[i + 4]) & 0x3ffff
+        if not ((raw <= 0x40000 and 5 <= comp - qsz <= 9) or (raw > 0x40000 and 0 < qsz < comp)): continue
+        s = oodle_supposed(bytes(d[i:i + comp]), raw)
+        if s is not None and s[:4] == b'LSLG' and uepak.lslg(s): take(s, i)
 
 # PEANUTS begin: nxnative ARH2 / mixed Maxwell-NVN2 HCPS reader for Xenoblade X DE.
 def arh_entries(d):
@@ -4844,7 +4885,7 @@ def scan_jobs(files, want=None, mains=(), nros=()):
     big = [j for p, r in files for j in (linkdata_jobs(p, r) or [])]   # Three Houses' 6.9 GB DATA1.bin: one job per range of entries, not one read of the whole file
     pak_jobs, paks = kpka_jobs(files)   # Monster Hunter Rise's PAKs: the newest copy of each path, in ranges of entries
     tr_jobs, trp = trpfs_jobs(files, targeted=want is not None)   # PEANUTS: Pokémon Legends: Z-A's Trinity packs (data.trpfs and its index data.trpfd), decoded by the game's own Oodle in the Mac host
-    ue_jobs, uep = ue_legacy_jobs(files, mains=mains)   # Unreal paks with inline shaders: DRAGON QUEST XI S's legacy ones (the game's own LZ5 in the Mac host), OCTOPATH TRAVELER II's (Zlib)
+    ue_jobs, uep = ue_legacy_jobs(files, mains=mains, names=ue_map_entries(files) if want is not None else None)   # Unreal paks with inline shaders: DRAGON QUEST XI S's legacy ones (the game's own LZ5 in the Mac host), OCTOPATH TRAVELER II's (Zlib); PEANUTS: targeted pak members only
     bd_jobs, bdts = bdt_jobs(files)   # Dark Souls Remastered's dvdbnd archives: the entries of each .bdt by its .bhd5 index, in ranges
     arc_jobs, arcs = smash_arc_jobs(files)   # Super Smash Bros. Ultimate's data.arc: its current files, in ranges
     pz_jobs, pkzs = pkz_jobs(files)   # Bayonetta 3's PKZ archives, Oodle Kraken decoded by the game's own decoder in the Mac host

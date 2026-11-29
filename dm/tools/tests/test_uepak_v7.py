@@ -60,6 +60,35 @@ class PakV7(unittest.TestCase):
                         finally:
                             pak.f.close()
 
+    def test_pak_v6_compact_entries(self):
+        """PEANUTS: PAK v6 compact 18-byte entry headers (no SHA-1, 64 KiB blocks) and inline_shaders check."""
+        for compressed in (False, True):
+            for fname, expect_inline in (('Engine/GlobalShaderCache-GLSL_SWITCH.bin', True), ('ShaderArchive-Global.ushaderbytecode', False)):
+                with self.subTest(compressed=compressed, fname=fname):
+                    raw = b'LSLG-v6-payload' * 64
+                    data = zlib.compress(raw) if compressed else raw
+                    off = 128
+                    head = 18 + (4 + 16 if compressed else 0)
+                    entry = struct.pack('<QIIB', off, len(data), len(raw), int(compressed))
+                    if compressed:
+                        entry += struct.pack('<IQQ', 1, head, head + len(data))
+                    entry += struct.pack('<B', 0)
+                    body = bytes(off) + entry + data
+                    index = fstr('../../../') + struct.pack('<i', 1) + fstr(fname) + entry
+                    footer = struct.pack('<BIIQQ', 0, uepak.PAK_MAGIC, 6, len(body), len(index)) + hashlib.sha1(index).digest()
+                    with tempfile.TemporaryDirectory() as tmp:
+                        p = Path(tmp) / 'test_v6.pak'
+                        p.write_bytes(body + index + footer)
+                        pak = uepak.Pak(str(p))
+                        try:
+                            self.assertEqual(pak.version, 6)
+                            self.assertEqual(pak.count, 1)
+                            self.assertEqual(pak.files[fname]['block_size'], 0x10000)
+                            self.assertEqual(pak.read(fname), raw)
+                            self.assertEqual(uepak.inline_shaders(str(p)), expect_inline)
+                        finally:
+                            pak.f.close()
+
 
 if __name__ == '__main__':
     unittest.main()

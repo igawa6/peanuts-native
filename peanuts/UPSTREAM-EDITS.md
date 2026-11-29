@@ -4355,3 +4355,15 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### Unreal PAK v6 compact entries, UE 4.20 inline Oodle LSLG shaders, and targeted pak member scan (2026-11-30)
+
+Adds PAK version 6 compact 18-byte entry parsing (no SHA-1, fixed 64 KiB Oodle blocks) and `.ushaderbytecode` index detection in `uepak.py`, plus UE 4.20 inline `{u64 raw_size, u32 comp_size, Oodle}` `LSLG` scanning, ooz guard-page worker recovery (`oodle_close`), non-shader extension filtering (`UE_LEGACY_SKIP_EXTS`), and targeted legacy pak member filtering (`ue_map_entries`) in `shader_split.py`.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/tools/uepak.py` | 3 | PAK v6 compact entry reader, serialized entry header size, `.ushaderbytecode` check in `inline_shaders` | `PEANUTS(upstream-candidate)` |
+| `dm/gfx/tools/shader_split.py` | 5 | `oodle_close` worker recovery, `UE_LEGACY_SKIP_EXTS`, `ue_map_entries`, `ue_inline_shaders`, targeted `ue_legacy_jobs` | `PEANUTS(upstream-candidate)` |
+| `dm/tools/tests/test_uepak_v7.py` | 1 | `test_pak_v6_compact_entries` | `PEANUTS` |
+
+Upstream candidate: yes (general UE 4.20 / PAK v6 shader split support).

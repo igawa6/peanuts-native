@@ -160,8 +160,8 @@ class R:
         if n < 0: return self.raw(-2 * n).decode('utf-16-le')[:-1]
         return self.raw(n)[:-1].decode('utf-8', 'replace') if n else ''
 
-# PEANUTS(upstream-candidate): PAK v7 uses the legacy index.
-LEGACY = (4, 7, 8)   # legacy pak versions read (the per-file index); 11 has the encoded one. Version 8 (DRAGON BALL Z: KAKAROT, UE 4.2x) keeps version 4's index with the FPakEntry
+# PEANUTS(upstream-candidate): PAK v6 (Borderlands 3, UE 4.20) and v7 use the legacy index.
+LEGACY = (4, 6, 7, 8)   # legacy pak versions read (the per-file index); 11 has the encoded one. Version 8 (DRAGON BALL Z: KAKAROT, UE 4.2x) keeps version 4's index with the FPakEntry
 #   compression method as an index (from 1) into the footer's method names, and version 11's footer: key GUID, encrypted flag, magic 0xcc from the end, five 32-byte names after the SHA-1
 LEGACY_METHODS = {1: 'Zlib', 2: 'Gzip', 3: 'LZ5', 4: 'Custom'}   # compression flags of a legacy pak (3: DRAGON QUEST XI S's engine, see the header)
 
@@ -181,9 +181,9 @@ def pak_version(f):
 def footer(f):
     """(encrypted index, index offset, index size, compression method names by number from 1, version); ValueError when the index does not lie inside the file"""
     back, ver = magic_back(f)
-    # PEANUTS(upstream-candidate): v7 uses the legacy footer.
-    if ver in (4, 7, 11) and (ver in (4, 7)) != (back == 0x2c) or ver == 8 and back == 0x2c: raise ValueError(f'a version {ver} pak footer with its magic {back:#x} bytes from the end, where that version has none')
-    if ver in (4, 7):
+    # PEANUTS(upstream-candidate): v6 and v7 use the legacy footer.
+    if ver in (4, 6, 7, 11) and (ver in (4, 6, 7)) != (back == 0x2c) or ver == 8 and back == 0x2c: raise ValueError(f'a version {ver} pak footer with its magic {back:#x} bytes from the end, where that version has none')
+    if ver in (4, 6, 7):
         f.seek(-0x2d, 2); ft = f.read(0x2d); ioff, isz = struct.unpack_from('<QQ', ft, 9)
         enc, methods = ft[0], [LEGACY_METHODS.get(i, f'flags {i}') for i in range(1, 8)]
     elif ver not in (8, 11): raise ValueError(f'pak version {ver}, only {", ".join(map(str, LEGACY))} and 11 are read')
@@ -265,6 +265,16 @@ class Pak:
         if enc and not key: raise ValueError(f'{path}: the index is encrypted and no key was given')
         r = R(self.read_at(ioff, isz, enc), what=f'{path}: the index')
         self.mount = r.fstr(); self.count = r.take('<i')
+        # PEANUTS(upstream-candidate): PAK v6 (Borderlands 3, UE 4.20) uses a compact entry without SHA-1 or per-entry block size (64 KiB constant, 18-byte header).
+        if self.version == 6:
+            self.files = {}
+            for _ in range(self.count):
+                name = r.fstr(); off = r.take('<Q'); size, raw = r.take('<II'); meth = r.take('<B')
+                blocks = [r.take('<QQ') for _ in range(r.take('<I'))] if meth else []
+                flags = r.take('<B'); blocks = [(s, t - s) for s, t in blocks]
+                head = 18 + (4 + 16 * len(blocks) if meth else 0)
+                self.files[name] = dict(off=off, raw=raw, size=size, method=LEGACY_METHODS.get(meth, f'flags {meth}') if meth else '', encrypted=flags & 1, block_size=0x10000, blocks=blocks or [(head, size)])
+            return
         if self.version in LEGACY:   # one FPakEntry per file, kept as parsed
             self.files = {}
             for _ in range(self.count):
@@ -308,7 +318,8 @@ class Pak:
         """A file's bytes, block by block (each block holds block_size raw bytes, the last one the rest). Zlib and LZ4 blocks are decoded here (OCTOPATH TRAVELER II: Zlib); any other
         method needs decode(block bytes, raw length) → bytes: the game's own decoder in the Mac host (shader_split.py oodle); Octopath Traveler 0's archives go through the Oodle job instead"""
         e = self.entry(path)
-        if not e['method']: return self.read_at(e['off'] + 53, e['size'], e['encrypted'])
+        head = e['blocks'][0][0] if e['blocks'] else 53   # PEANUTS(upstream-candidate): serialized entry size (PAK v6: 18 bytes, not 53)
+        if not e['method']: return self.read_at(e['off'] + head, e['size'], e['encrypted'])
         import zlib
         bad = (zlib.error,)   # a block its decoder refuses
         if e['method'] == 'Zlib': decode = zlib_block
@@ -569,7 +580,11 @@ def inline_shaders(path, key=None):
     # PEANUTS: Movie-only and empty paks can have no shader payload.
     with open(path, 'rb') as f:
         enc, ioff, isz, _, ver = footer(f)
-        if ver in LEGACY: return True
+        if ver in LEGACY:
+            # PEANUTS(upstream-candidate): legacy paks (e.g. PAK v6 base) can still carry .ushaderbytecode archives; check their index.
+            if enc and not key: return True
+            b = read_range(f, ioff, (isz + 15) & ~15 if enc else isz, path)
+            return False if b'.ushaderbytecode\0' in (aes_decrypt(key, b)[:isz] if enc else b) else True
         if enc and not key: return False
         def at(off, n):   # the index and the full directory index are encrypted alike (Pak.read_at)
             b = read_range(f, off, (n + 15) & ~15 if enc else n, path)
