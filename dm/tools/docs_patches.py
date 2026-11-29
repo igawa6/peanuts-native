@@ -156,6 +156,8 @@ SWITCH_BINDING = [
      'why': "the cause is a memory pool's GPU address, big-page aligned on hardware and the CPU address here: pool GPU addresses aligned as hardware does, or this alignment for every game"}),
     ('avc_low_latency', 'on', {'what': 'MediaCodec low latency for H.264 movies in decode order', 'now': 'game', 'goal': 'host', 'purpose': 'runtime',   # PEANUTS
      'why': "c2.qti.avc.decoder keeps the last pictures of such a stream until end of stream, which this game never sends: low latency for every game once it is checked on the other games' movies"}),
+    ('movie_nv12_colorspace', '', {'what': 'per-game nv12-colorspace override for movie decoders (1..5)', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',   # PEANUTS
+     'why': "for games whose movie shader expects a fixed nv12-colorspace (e.g. 2 for Devil May Cry 3 SE) even when the H.264 stream has no VUI"}),
     ('av1_decoder', '', {'what': 'frame-parallel dav1d for AV1 movies', 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',
      'why': "the default decoder drops frames of this game's movies on the phone; frame-parallel dav1d for every game once it is checked on the other games' movies"}),
     ('vconv_range', '', {'what': 'CPU vertex conversion over the vertices a draw reads', 'now': 'game', 'goal': 'host', 'purpose': 'power',

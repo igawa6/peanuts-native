@@ -900,8 +900,9 @@ static void md_format(mdec_t *d, void *md) {
     // (SDK 19 subsdk0+0x121f50) also sets it
     G.set_i32(md, "nv12-uv-stride", stride); G.set_i32(md, "nv12-width", w); G.set_i32(md, "nv12-height", h);
     if (!d->cs_known && d->avc) d->cs_known = mavc_colour(d->avc, &d->cs709, &d->csfull);   // PEANUTS(upstream-candidate): an SPS from Configure, before the first picture
-    int cs = md_colorspace(d); G.set_i32(md, "nv12-colorspace", cs);   // PEANUTS(upstream-candidate): md_colorspace
-    if (cs != d->cs_said) { d->cs_said = cs; LOG("[movie] nv12-colorspace %d (%s)", cs, d->cs_known ? "as the stream declares" : "the stream declares none: BT.601 limited"); }   // PEANUTS(upstream-candidate)
+    int ov = DM_GAME_MOVIE_NV12_COLORSPACE;   // PEANUTS: game.tsv movie_nv12_colorspace
+    int cs = ov ? ov : md_colorspace(d); G.set_i32(md, "nv12-colorspace", cs);   // PEANUTS(upstream-candidate): md_colorspace
+    if (cs != d->cs_said) { d->cs_said = cs; LOG("[movie] nv12-colorspace %d (%s)", cs, ov ? "from profile movie_nv12_colorspace" : d->cs_known ? "as the stream declares" : "the stream declares none: BT.601 limited"); }   // PEANUTS(upstream-candidate)
 }
 HLE_FORCE("_ZN5movie7Decoder15GetOutputFormatEPNS_9MediaDataE", "movie decoder: output format (NV12)", int, h_movie_OutFmt, void **self, void *md) {
     mdec_t *d = md_of(self); if (!d) return 0x1000;

@@ -85,6 +85,7 @@
 #define DM_GAME_PUSH_DESC_QCOM_OLD_OFF (g_profile.push_desc_qcom_old_off)
 #define DM_GAME_TEX_POOL_RANGE ((int)g_profile.tex_pool_range)   // PEANUTS
 #define DM_GAME_AVC_LOW_LATENCY (g_profile.avc_low_latency)   // PEANUTS
+#define DM_GAME_MOVIE_NV12_COLORSPACE ((int)g_profile.movie_nv12_colorspace)   // PEANUTS
 #define DM_GAME_SB_GW (g_profile.sb_gw)   // PEANUTS
 #define DM_GAME_RENDER_DEFAULT_OUT (g_profile.render_default_out)
 #define DM_GAME_NRENDER_CFG (g_profile.nrender_cfg)
