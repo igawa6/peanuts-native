@@ -1075,8 +1075,7 @@ public final class BuildService extends Service {
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title)
                 .setContentText(text).setOnlyAlertOnce(true).setOngoing(true);
         if (!sub.isEmpty()) b.setSubText(sub);
-        Intent open = openBuilds("now");
-        if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        b.setContentIntent(openBuilds("now"));
         return b;
     }
 
@@ -1092,8 +1091,7 @@ public final class BuildService extends Service {
         String text = (next == null ? "" : next.name() + (n > 1 ? " and " + (n - 1) + " more " + (n == 2 ? "game wait." : "games wait.") : " waits.")) + " Open the app and tap Resume to go on.";
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("The build queue is paused")
                 .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true);
-        Intent open = openBuilds("now");
-        if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        b.setContentIntent(openBuilds("now"));
         return b.build();
     }
 
@@ -1101,17 +1099,22 @@ public final class BuildService extends Service {
     private Notification done(boolean ok, String message, boolean stoppedByUser) {
         Notification.Builder b = new Notification.Builder(this, BuildPipeline.endChannel(nm, CHANNEL, stoppedByUser)).setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
                 .setContentTitle(ok ? name + " is ready to play" : "Building " + name + " stopped").setContentText(firstLine(message)).setStyle(new Notification.BigTextStyle().bigText(firstLine(message))).setAutoCancel(true);
-        Intent open = openBuilds("history");
-        if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        b.setContentIntent(openBuilds("history"));
         return b.build();
     }
 
-    /** The app's launch intent, opening the Builds page at a tab ("now", "history"): a tap on a build's notification shows the builds (dev.peanuts.ui.BuildsPage) */
-    private Intent openBuilds(String tab) {
+    /**
+     * The tap on a build's notification: the app's launch intent, opening the Builds page at a tab ("now", "history"; dev.peanuts.ui.BuildsPage). Each tab
+     * has its own request code: extras do not tell PendingIntents apart, so with one code (and ModBuildService's 0) the newest notification's tab opened from all
+     */
+    private PendingIntent openBuilds(String tab) {
         Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        if (open != null) open.putExtra(BuildPipeline.OPEN_BUILDS, tab);
-        return open;
+        if (open == null) return null;
+        open.putExtra(BuildPipeline.OPEN_BUILDS, tab);
+        return PendingIntent.getActivity(this, tab.equals("history") ? OPEN_HISTORY : OPEN_NOW, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
+
+    static final int OPEN_NOW = 10, OPEN_HISTORY = 11;   // the request codes of openBuilds
 
     /** A message's main text: its first line (the lines after it are the card's Details: paths, the tools' own words) */
     private static String firstLine(String m) { return m == null ? "" : m.split("\n")[0].trim(); }
@@ -1122,8 +1125,7 @@ public final class BuildService extends Service {
                 .setSmallIcon(allReady ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
                 .setContentTitle(allReady ? "Your games are ready to play" : stoppedByUser ? "The build queue was stopped" : "The build queue has finished")
                 .setContentText(summary).setStyle(new Notification.BigTextStyle().bigText(summary)).setAutoCancel(true);
-        Intent open = openBuilds("history");
-        if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        b.setContentIntent(openBuilds("history"));
         return b.build();
     }
 }

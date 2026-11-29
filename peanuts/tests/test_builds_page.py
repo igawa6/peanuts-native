@@ -96,7 +96,11 @@ class Wiring(unittest.TestCase):
         self.assertIn('i.open = () -> BuildsPage.open(a, titleId);', lib, "the bottom screen's A")
         self.assertIn('keyButton(c, "A", "Open Builds"', read(UI / 'BottomPanel.java'))
         svc = read(BUILD / 'BuildService.java')
-        self.assertEqual(svc.count('Intent open = openBuilds('), 4, "every build notification opens Builds")
+        self.assertEqual(svc.count('b.setContentIntent(openBuilds('), 4, "every build notification opens Builds")
+        # each tab its own PendingIntent: extras do not tell them apart, so one request code let the newest notification's tab win for all
+        self.assertIn('PendingIntent.getActivity(this, tab.equals("history") ? OPEN_HISTORY : OPEN_NOW, open,', svc)
+        self.assertIn('static final int OPEN_NOW = 10, OPEN_HISTORY = 11;', svc)
+        self.assertNotIn('PendingIntent.getActivity(this, 0, open', svc)
         self.assertIn('public static void openBuild(android.app.Activity act, String titleId)', read(UP / 'GamePagePort.java'))
         ctl = read(APP / 'main/java/dev/peanuts/ctl/Ctl.java')
         self.assertIn('dev.nxnative.android.GamePagePort.openBuild(a, id);', ctl, "nav to=game: a game without a build opens at its Build area")
