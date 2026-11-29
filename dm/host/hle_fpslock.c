@@ -187,14 +187,17 @@ static void fpslocker_store64(uint64_t a, uint64_t value) {
     dm_guest_write_prepare(p, sizeof *p); __atomic_store_n(p, value, __ATOMIC_RELEASE);
 }
 static int limit_raw(void);
-// PEANUTS: the game's own clock, for the overlay's game speed (vka_fps.c nxhost_fps): a pacing that knows the step a game takes each frame adds it here (FPSLocker rows
-// of fixed values: 1 / the cap; sead's controller: 1 / its rate; the frame step: the vsyncs handed, hle_nvn.c). A game none of them paces adds nothing and shows no speed
+// PEANUTS: the game's own clock, for the overlay's game speed (vka_fps.c nxhost_fps): a pacing that knows the step a game takes each frame adds it here (a vsync_index_u32
+// row: 1 / the cap, g_fpw_step; sead's controller: 1 / its rate; the frame step: the vsyncs handed, hle_nvn.c). A game none of them paces adds nothing and shows no speed
 static _Atomic uint64_t g_game_ns;
 void dm_game_time_add(double s) { if (s > 0) atomic_fetch_add_explicit(&g_game_ns, (uint64_t)(s * 1e9 + 0.5), memory_order_relaxed); }
 uint64_t dm_game_time_ns(void) { return atomic_load_explicit(&g_game_ns, memory_order_relaxed); }
 __attribute__((weak)) int dm_fpslocker_plan_active(void) { return 0; }
 static struct fpw_rows g_fpw; static uint8_t *g_fpw_main,*g_fpw_aux; static uint64_t g_fpw_last;
-static int g_fpw_pair, g_fpw_fixed; static struct fpw_step_filter g_fpw_filter;   // PEANUTS: g_fpw_fixed, rows of fixed values (game speed)
+static int g_fpw_pair, g_fpw_step; static struct fpw_step_filter g_fpw_filter;   // PEANUTS: g_fpw_step (game speed)
+// PEANUTS: g_fpw_step: a vsync_index_u32 row picks the vsyncs a frame from the game's own table, and the game steps its time by them (Kirby Star Allies:
+// normal speed at 60, 30 and 15, slower when frames are late), so its time is 1 / the cap a frame. Other rows say nothing about the game's step: Unreal's
+// t.MaxFPS and Unity's vsync count only limit a game that steps by measured time (FINAL FANTASY RESONANCE at 81 fps under a 120 cap read 67 % counted that way)
 static int fpslocker_effective(int fps) { return g_fpw_main ? fpw_effective_cap(&g_fpw,(uint64_t)(uintptr_t)g_fpw_main,(uint64_t)(uintptr_t)g_fpw_aux,fps,rd) : fps; }
 static int fpslocker_tick(void) {
     static int state,logged;
@@ -204,11 +207,8 @@ static int fpslocker_tick(void) {
         for (int i=0;i<g_nmod;i++) if (!strcmp(g_mod[i].name,"main")) {
             int n=fpw_parse(e,g_mod[i].build_id,&g_fpw);
             if (n>0) {
-                g_fpw_fixed=1;   // PEANUTS: unless a row takes measured time
-                for (unsigned r=0;r<g_fpw.n;r++) {
-                    int k=g_fpw.row[r].kind; if (k==13) g_fpw_pair=1;
-                    if (k==9 || k==13 || k==15 || (k==17 && g_fpw.row[r].ticks_max>1)) g_fpw_fixed=0;   // measured time: the game's step follows the frame's own
-                }
+                for (unsigned r=0;r<g_fpw.n;r++) if (g_fpw.row[r].kind==13) g_fpw_pair=1;
+                for (unsigned r=0;r<g_fpw.n;r++) if (g_fpw.row[r].kind==20) g_fpw_step=1;   // PEANUTS: game speed, see g_fpw_step
                 g_fpw_main=g_mod[i].base;
                 g_fpw_aux=g_mod[i].fpslocker_data_off?g_mod[i].base+g_mod[i].fpslocker_data_off:NULL;
                 state=1;LOG("main: reviewed FPS memory rows: %d reviewed memory rows for build %s",n,g_mod[i].build_id);
@@ -222,7 +222,7 @@ static int fpslocker_tick(void) {
     if (fpw_apply_context_storage(&g_fpw,(uint64_t)(uintptr_t)g_fpw_main,(uint64_t)(uintptr_t)g_fpw_aux,fps,elapsed,pair_elapsed,rd,fpslocker_store,fpslocker_store16,fpslocker_store64) && !logged) {
         logged=1;LOG("main: reviewed FPS memory writes applied at %d fps; presentation limiter controls the live cap",fps);
     }
-    if (g_fpw_fixed && fps>0 && fpw_rate_ok(&g_fpw,fps)) dm_game_time_add(1.0/fps);   // PEANUTS: game speed: the rows tell the game each frame is 1 / the cap
+    if (g_fpw_step && fps>0 && fpw_rate_ok(&g_fpw,fps)) dm_game_time_add(1.0/fps);   // PEANUTS: game speed: each frame is 1 / the cap to the game
     return 1;
 }
 

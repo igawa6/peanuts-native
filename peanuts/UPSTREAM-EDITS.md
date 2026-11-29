@@ -4220,6 +4220,6 @@ that `ue_packages` returns; a host that is gone still ends the range. The phone'
 
 Peanuts' own file, no marker: `peanuts/tests/test_trinity_decode_isolation.py` (new).
 
-Game speed in the overlay and the log (`hle_fpslock.c` dm_game_time_add / dm_game_time_ns, `hle_nvn.c` frame step, `vka_fps.c` nxhost_fps out[6], `nxlaunch.c`, `Native.java`, `Overlay.java`): the game time the frame pacing hands the game (FPSLocker rows of fixed values, sead's controller, the frame step) against real time; nothing shown for a game on its own clock.
+Game speed in the overlay and the log (`hle_fpslock.c` dm_game_time_add / dm_game_time_ns, `hle_nvn.c` frame step, `vka_fps.c` nxhost_fps out[6], `nxlaunch.c`, `Native.java`, `Overlay.java`): the game time the frame pacing hands the game (a `vsync_index_u32` FPSLocker row, sead's controller, the frame step) against real time; nothing shown for a game on its own clock (rows that only limit, such as Unreal's t.MaxFPS, are not counted).
 
 Upstream candidate: yes, general, no Peanuts dependency.
