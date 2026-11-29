@@ -843,6 +843,50 @@ static uint64_t g_pq_in, g_pq_read, g_pq_done, g_pq_fill;   // tickets: reserved
 static vkpanel g_panel; static vkgrid g_grid;
 static _Atomic uint64_t g_panel_ns, g_panel_seed;
 static _Atomic uint32_t g_grid_timed, g_grid_late, g_grid_presents;
+// copy watcher (DM_VK_PRESENT_TRACE=2, and even frame pacing's no-catch-up rule below). A thread polls each present's copy fence g_fr[k].fence every 0.2 ms
+// and keeps when it signalled, by present id (g_cw_done). Entries are queued just before vkQueuePresentKHR (cw_push) and taken in order. Before the present thread
+// resets a slot's fence it drops the slot's entries under g_cw_mu (cw_drop): every entry still queued for that slot, wherever it is in the queue, becomes a tombstone (k = CW_GONE) whose done time
+// the present thread stamps with the time its own wait for that fence ended (an upper bound, "bound=1" in the trace), so no entry reads a fence that now belongs to a
+// newer copy. A full queue (the watcher starved) drops the new entry and counts it; the prediction then takes the time it found the fence signalled (also an upper bound)
+enum { CW_N = 16 };
+#define CW_GONE (~0u)
+static pthread_mutex_t g_cw_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_cw_cv = PTHREAD_COND_INITIALIZER;
+static struct { uint32_t id; unsigned k; } g_cw[CW_N]; static unsigned g_cw_in, g_cw_out; static int g_cw_up;
+static _Atomic uint64_t g_cw_done[64]; static _Atomic uint32_t g_cw_done_id[64], g_cw_dropped;   // the copies' done times by present id (a ring)
+static void cw_stamp(uint32_t id, uint64_t t) { atomic_store_explicit(&g_cw_done[id & 63], t, memory_order_relaxed); atomic_store_explicit(&g_cw_done_id[id & 63], id, memory_order_release); }
+static void *cw_main(void *arg) {
+    (void)arg; pthread_setname_np(pthread_self(), "vk-copywatch");
+    pthread_mutex_lock(&g_cw_mu);
+    for (;;) {
+        while (g_cw_out == g_cw_in) pthread_cond_wait(&g_cw_cv, &g_cw_mu);
+        uint32_t id = g_cw[g_cw_out % CW_N].id; unsigned k = g_cw[g_cw_out % CW_N].k;
+        if (k == CW_GONE) { g_cw_out++; continue; }   // a tombstone: stamped by the present thread (cw_drop); g_fr[k] is not read
+        VkResult s = vk.vkGetFenceStatus(V.dev, g_fr[k].fence);   // under g_cw_mu: the fence is not reset before cw_drop has had the lock
+        if (s == VK_NOT_READY) { pthread_mutex_unlock(&g_cw_mu); struct timespec ts = {0, 200000}; nanosleep(&ts, NULL); pthread_mutex_lock(&g_cw_mu); continue; }
+        uint64_t t = now_ns(); g_cw_out++;
+        pthread_mutex_unlock(&g_cw_mu);
+        cw_stamp(id, t);
+        if (VKA_ENV("DM_VK_PRESENT_TRACE", 0) >= 2) VLOG("present trace copy id=%u done=%llu status=%d", id, (unsigned long long)t, s);
+        pthread_mutex_lock(&g_cw_mu);
+    }
+    return NULL;
+}
+static void cw_push(uint32_t id, unsigned k) {
+    pthread_mutex_lock(&g_cw_mu);
+    if (!g_cw_up) { pthread_t th; g_cw_up = pthread_create(&th, NULL, cw_main, NULL) ? -1 : 1; if (g_cw_up > 0) pthread_detach(th); }
+    if (g_cw_up > 0 && g_cw_in - g_cw_out < CW_N) { g_cw[g_cw_in % CW_N].id = id; g_cw[g_cw_in % CW_N].k = k; g_cw_in++; pthread_cond_signal(&g_cw_cv); }
+    else if (g_cw_up > 0) atomic_fetch_add_explicit(&g_cw_dropped, 1, memory_order_relaxed);
+    pthread_mutex_unlock(&g_cw_mu);
+}
+// Slot k's fence is about to be reset for a new copy (present thread): its queued entries become tombstones stamped with t_fw, the end of the wait for that fence
+static void cw_drop(unsigned k, uint64_t t_fw) {
+    uint32_t gone[CW_N]; unsigned ng = 0;
+    pthread_mutex_lock(&g_cw_mu);
+    for (unsigned i = g_cw_out; i != g_cw_in; i++)
+        if (g_cw[i % CW_N].k == k) { g_cw[i % CW_N].k = CW_GONE; cw_stamp(g_cw[i % CW_N].id, t_fw); gone[ng++] = g_cw[i % CW_N].id; }
+    pthread_mutex_unlock(&g_cw_mu);
+    if (ng && VKA_ENV("DM_VK_PRESENT_TRACE", 0) >= 2) for (unsigned i = 0; i < ng; i++) VLOG("present trace copy id=%u done=%llu bound=1", gone[i], (unsigned long long)t_fw);
+}
 static void pres_note(uint64_t n, double t) { if (!n) return; g_pres[n % PRING].n = n; g_pres[n % PRING].t = t; }
 static void timing_poll(void) {
     if (!V.display_timing || !g_swap || !vk.vkGetPastPresentationTimingGOOGLE) return;
@@ -943,6 +987,7 @@ static int present_one(const pq_item *it) {
     VkResult rb_fw = VK_SUCCESS;   // the wait's result is kept for the texture readback below (it was a variable of the loop)
     for (; g_fr[k].submitted && !vka_hung() && (rb_fw = vk.vkWaitForFences(V.dev, 1, &g_fr[k].fence, VK_TRUE, 100000000ull)) == VK_TIMEOUT;) {}
     if (vka_hung()) { VRED_ONCE("GPU hang: nothing more is presented"); vka_tex_drop(im); return 0; }
+    uint64_t t_fw = now_ns();   // copy watcher: the copy on this fence was done by now (cw_drop)
     // texture readback for the companion runtime (vka_readback.inc): rb is 0 unless a companion's request is queued or its copy in flight, and then this
     // present hands over the copies that rode on frame k's fence (just waited for: rb_fw says how that ended), records the queued ones below and notes their fence
     int rb = atomic_load_explicit(&vka_rb_on, memory_order_relaxed);
@@ -965,6 +1010,7 @@ static int present_one(const pq_item *it) {
     }
     if (r == VK_ERROR_DEVICE_LOST) vka_device_lost("vkAcquireNextImageKHR");
     if (r && r != VK_SUBOPTIMAL_KHR) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("vkAcquireNextImageKHR %d", r); vka_tex_drop(im); return 0; }
+    if (g_cw_up > 0) cw_drop(k, t_fw);   // copy watcher: this slot's queued entries become tombstones before the reset, so it reads the fence no more
     vk.vkResetFences(V.dev, 1, &g_fr[k].fence);
     VkCommandBuffer cb = g_fr[k].cb; vk.vkResetCommandBuffer(cb, 0);
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
@@ -1072,6 +1118,7 @@ static int present_one(const pq_item *it) {
         VkResult vka_tl_wait(VkSemaphore s, uint64_t v, uint64_t timeout_ns); vka_tl_wait(V.tl, it->fence, vka_hang_ns());   // a timeout: the submission below waits as before, and the hang handling sees it
         g_fg_gpu_ns += now_ns() - gt0;   // game's GPU wait (excludes present's copy fence)
     }
+    uint64_t pw_done = now_ns();   // DM_VK_PRESENT_TRACE: the frame's GPU work is done here when the prewait ran
     // No gate pending when the copy goes to the queue (vka_dev.c vka_gate_drain_until): on Turnip the driver would hold the copy back behind the gated work while Android
     // already shows the image. DM_VK_PRESENT_GATE_WAIT=<ms> (live; 30 on Turnip, 0 = off elsewhere): the longest wait, after which the present goes on as before
     uint64_t gw_ns = (uint64_t)(VKA_ENVF("DM_VK_PRESENT_GATE_WAIT", V.driver_id == VK_DRIVER_ID_MESA_TURNIP ? 30.0 : 0.0) * 1e6), gw_t0 = now_ns(); int gw_had = 0, gw_left = 0;
@@ -1136,10 +1183,12 @@ static int present_one(const pq_item *it) {
         VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .pNext = V.display_timing ? &ptv : NULL, .waitSemaphoreCount = 1, .pWaitSemaphores = &g_sdone[idx], .swapchainCount = 1, .pSwapchains = &g_swap, .pImageIndices = &idx};
         // trace the original target as well as the API timestamp; a midpoint request and a missed GPU deadline are different failures.
         int trace = VKA_ENV("DM_VK_PRESENT_TRACE", 0);
-        if (trace) VLOG("present trace queue id=%u at=%llu want=%llu grid=%llu panel=%llu period=%llu submit=%llu lead=%llu",
+        // DM_VK_PRESENT_TRACE=2 also gives when the frame's GPU work was done (pwdone) and when its copy was submitted (subat), and the copy watcher's lines
+        if (trace) VLOG("present trace queue id=%u at=%llu want=%llu grid=%llu panel=%llu period=%llu submit=%llu lead=%llu pwdone=%llu subat=%llu",
                         pt.presentID, (unsigned long long)now_ns(), (unsigned long long)want, (unsigned long long)grid,
                         (unsigned long long)g_panel.period, (unsigned long long)period, (unsigned long long)(th1 - th0),
-                        (unsigned long long)atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed));
+                        (unsigned long long)atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed), (unsigned long long)pw_done, (unsigned long long)th1);
+        if (trace >= 2 && pt.presentID) cw_push(pt.presentID, k);   // copy watcher
         pr = vk.vkQueuePresentKHR(V.q, &pi);
         { extern _Atomic uint64_t dm_present_ns; atomic_store_explicit(&dm_present_ns, now_ns(), memory_order_relaxed); }   // DM_HITCH_DUMP's clock (hle_thread.c)
         if (trace) VLOG("present trace return id=%u at=%llu result=%d", pt.presentID, (unsigned long long)now_ns(), pr);
