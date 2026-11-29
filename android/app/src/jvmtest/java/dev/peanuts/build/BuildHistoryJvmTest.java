@@ -161,7 +161,17 @@ public final class BuildHistoryJvmTest {
         same(0, guess.from, "no build here yet");
         check(guess.sentence().endsWith(", a first guess"), "said so: " + guess.sentence());
         same(Math.round(BuildTime.SHADER_MS * 10_000), guess.ms[BuildHistory.SHADERS], "the shader step's first guess");
-        check(guess.ms[BuildHistory.IMPORT] > BuildTime.IMPORT_FIXED_MS, "an import of 7 GB takes time");
+        same(Math.round(7.0 * (1L << 30) / 1e9 * BuildPercent.FALLBACK[BuildPercent.IMPORT] * 1000), guess.ms[BuildHistory.IMPORT], "the import's first guess a GB");
+        // one table of first guesses: before this device's first build the page's time is the bar's (BuildPercent's plan of the same build)
+        BuildPercent bar = new BuildPercent(null, p.shaders, true);
+        bar.importSize(p.importBytes);
+        check(Math.abs(guess.total / 1000.0 - bar.secondsLeft()) < 0.01, "the page's first guess is the bar's time left: " + guess.total + " ms, " + bar.secondsLeft() + " s");   // (the page's steps in whole ms)
+        near(guess.ms[BuildHistory.CODE] / 1000.0, bar.plan(BuildPercent.IDENTIFY) + bar.plan(BuildPercent.REWRITE), "the code step: identify and rewrite");
+        near(guess.ms[BuildHistory.SHADERS] / 1000.0, bar.plan(BuildPercent.SHADERS), "the shaders");
+        near(guess.ms[BuildHistory.FINISH] / 1000.0, bar.plan(BuildPercent.PACK), "finishing up is the pack");
+        BuildTime.Plan none = new BuildTime.Plan();
+        same(Math.round(new BuildPercent(null, 0, false).plan(BuildPercent.SHADERS) * 1000), BuildTime.of(new ArrayList<>(), none).ms[BuildHistory.SHADERS],
+                "no shader count: the same game of no count");
         long sum = 0;
         for (long m : guess.ms) if (m > 0) sum += m;
         same(sum, guess.total, "the whole is its steps");

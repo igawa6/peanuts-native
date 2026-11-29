@@ -7,16 +7,17 @@ import java.util.Locale;
 
 /**
  * How long a build will take on this device, step by step, from the builds that ran here before (BuildHistory): the median of each step, the shader step
- * by its time a shader and the import by its bytes a second. Without such builds yet, plain figures from the phones it was measured on (a first guess,
- * and said so). The Build area shows the whole; the Builds page the time left. No Android class here: BuildTimeJvmTest drives it.
+ * by its time a shader and the import by its bytes a second. Without such builds yet, BuildPercent's first guesses (a first guess, and said so): the
+ * page's time and the bar's time left start from the same figures. The Build area shows the whole; the Builds page the time left. No Android class
+ * here: BuildHistoryJvmTest drives it.
  */
 public final class BuildTime {
     private BuildTime() {}
 
-    // A first guess for a step this device has not timed yet (a Thor and an Odin, 0.1.8 to 0.1.10: an import of about 400 MB a second, the code a few
-    // minutes, the shaders 45 to 80 ms each)
-    static final long IMPORT_BYTES_PER_S = 350L << 20, IMPORT_FIXED_MS = 15_000, CODE_MS = 150_000, FIND_MS = 60_000, FINISH_MS = 30_000, COMPANION_MS = 10_000;
-    static final double SHADER_MS = 60;
+    // A first guess for a step this device has not timed yet, in ms: BuildPercent.FALLBACK, the one table (the code step is its identify and rewrite)
+    static final long CODE_MS = guessMs(BuildPercent.IDENTIFY) + guessMs(BuildPercent.REWRITE), FIND_MS = guessMs(BuildPercent.SPLIT),
+            FINISH_MS = guessMs(BuildPercent.PACK), COMPANION_MS = guessMs(BuildPercent.COMPANION);
+    static final double SHADER_MS = BuildPercent.FALLBACK[BuildPercent.SHADERS] * 1000, IMPORT_MS_PER_GB = BuildPercent.FALLBACK[BuildPercent.IMPORT] * 1000;
     /** Builds of a step it takes before this device's own figure stands for it */
     static final int ENOUGH = 1;
     /** A build's time a shader counts only from this many shaders on (a small game's shader step is mostly its fixed part) */
@@ -119,6 +120,8 @@ public final class BuildTime {
         return m;
     }
 
+    private static long guessMs(int part) { return Math.round(BuildPercent.FALLBACK[part] * 1000); }
+
     private static double seconds(List<BuildHistory.Record> h, int step) {
         long ms = median(h, step, -1);
         return ms > 0 ? ms / 1000.0 : Double.NaN;
@@ -130,7 +133,7 @@ public final class BuildTime {
         List<Double> perByte = new ArrayList<>();
         for (BuildHistory.Record r : h) if (!r.mods && r.importBytes > 0 && r.ms[BuildHistory.IMPORT] > 0) perByte.add(r.ms[BuildHistory.IMPORT] / (double) r.importBytes);
         if (perByte.size() >= ENOUGH) return Math.round(mid(perByte) * bytes);
-        return IMPORT_FIXED_MS + Math.round(bytes * 1000.0 / IMPORT_BYTES_PER_S);
+        return Math.round(bytes / 1e9 * IMPORT_MS_PER_GB);
     }
 
     private static long shadersMs(List<BuildHistory.Record> h, int shaders) {
@@ -143,7 +146,7 @@ public final class BuildTime {
         }
         if (shaders > 0) return Math.round((each.size() >= ENOUGH ? mid(each) : SHADER_MS) * shaders);
         if (whole.size() >= ENOUGH) return Math.round(mid(whole));
-        return Math.round(SHADER_MS * 10_000);   // no count and no build here: a game of about ten thousand shaders
+        return Math.round(SHADER_MS * BuildPercent.SOME_SHADERS);   // no count and no build here: BuildPercent's game of no count
     }
 
     private static long median(List<BuildHistory.Record> h, int step, long guess) {
