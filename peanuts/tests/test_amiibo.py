@@ -55,7 +55,7 @@ class Jvm(unittest.TestCase):
 
     def test_pictures_strictly_opt_in(self):
         """AmiiboPicturesJvmTest: no connection and no cache folder while the pictures or amiibo are off (every http and https connection is counted);
-        with both on, one try at AmiiboAPI's image on GitHub"""
+        with both on, one try at AmiiboAPI's image on GitHub, then no try for five minutes after it got no answer"""
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
             for rel, text in STUBS.items():

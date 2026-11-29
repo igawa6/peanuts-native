@@ -4697,7 +4697,8 @@ answers on now (upstream's open note: nfp and nfc agree). The amiibo settings ap
 of .bin files, folders and ZIP packs (ID and UID only, no keys), pictures loaded on demand, and the adb control's `game do=amiibo`. The pictures are
 downloaded from AmiiboAPI's images on GitHub only once the player turns them on, and only while amiibo is on in Settings or for a game
 (`AmiiboSwitch.picturesOn`; the pictures off by default, 2026-11-26 and 2026-11-28: igawa6's review of #711, strictly opt-in; Part B has the row);
-otherwise nothing is downloaded and Peanuts' own card stands in. See `peanuts/docs/AMIIBO.md`.
+otherwise nothing is downloaded and Peanuts' own card stands in. A download that gets no answer at all pauses every download for five minutes
+(igawa6's review of #711, 2026-11-29: a slow or captive network). See `peanuts/docs/AMIIBO.md`.
 
 | File | Hunks | Change | Marker |
 |---|---|---|---|

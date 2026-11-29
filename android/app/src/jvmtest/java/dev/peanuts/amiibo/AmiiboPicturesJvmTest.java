@@ -64,6 +64,8 @@ public final class AmiiboPicturesJvmTest {
 
         AmiiboSwitch.pictures(c, true);
         fetched(c, "0000000000000002", "with the pictures on and amiibo on for a game");
+        paused(c, "0000000100000002", "for five minutes after a download got no answer");
+        check(new File(cache, "amiibo/.offline").setLastModified(System.currentTimeMillis() - AmiiboPictures.OFFLINE_MS - 1000), "the pause over");
         AmiiboSwitch.game(c, acnh, false);
         AmiiboSwitch.all(c, true);
         fetched(c, "0000000100000002", "with the pictures on and amiibo on in Settings");
@@ -91,6 +93,16 @@ public final class AmiiboPicturesJvmTest {
         String u = OPENED.get(0);
         check(u.startsWith("https://raw.githubusercontent.com/N3evin/AmiiboAPI/") && u.endsWith(id.substring(0, 8) + "-" + id.substring(8) + ".png"),
                 "AmiiboAPI's image on GitHub " + when + ": " + u);
+    }
+
+    /** load answers with none and opens nothing: one connect failure pauses every download (igawa6's review: a slow or captive network) */
+    private static void paused(Ctx c, String id, String when) throws InterruptedException {
+        OPENED.clear();
+        CountDownLatch done = new CountDownLatch(1);
+        Object[] got = {"not answered"};
+        AmiiboPictures.load(c, id, 100, b -> { got[0] = b; done.countDown(); });
+        check(done.await(20, TimeUnit.SECONDS) && got[0] == null, "load answers with none " + when);
+        check(OPENED.isEmpty(), "no connection " + when + ": " + OPENED);
     }
 
     private static void check(boolean ok, String what) {

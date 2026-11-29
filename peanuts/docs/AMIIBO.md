@@ -52,7 +52,9 @@ game's data leaves the others'.
 
 - `cacheDir/amiibo/<ID>.png`: pictures, downloaded from AmiiboAPI's images on GitHub (raw.githubusercontent.com) only when a page shows the amiibo,
   and kept; only once the player has turned them on (Settings › Users › amiibo pictures, off by default) and while amiibo is on, in Settings or for a
-  game (`AmiiboSwitch.picturesOn`). Otherwise, or offline, each amiibo shows as Peanuts' own card and nothing is downloaded.
+  game (`AmiiboSwitch.picturesOn`). Otherwise, or offline, each amiibo shows as Peanuts' own card and nothing is downloaded. A download that gets no
+  answer at all (offline, a captive network) pauses every download for five minutes (`cacheDir/amiibo/.offline`), so a page's other pictures do not
+  each wait their own timeout.
 
 An imported `.bin` gives its ID (plain at 0x54) and its UID (the first pages). Everything else in a dump is encrypted and is not read: the game data a
 figure carries from a console stays on the figure, and Peanuts keeps its own. No keys of any kind are asked for, read or shipped.
