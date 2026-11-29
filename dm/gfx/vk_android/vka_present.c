@@ -91,7 +91,14 @@ static int rot_rotates(VkSurfaceTransformFlagBitsKHR t) { return t == VK_SURFACE
 static int rot_quarter(VkSurfaceTransformFlagBitsKHR t) { return t == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR || t == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR; }
 static int stretch_wanted(void) { return VKA_ENV("DM_VK_STRETCH", 0) != 0; }   // Game settings › Display: Stretch to screen
 static int picture_size(void) { return vka_fit_size(VKA_ENV("DM_VK_PICTURE_SIZE", 100)); }   // the in-game panel's Picture size, % of the fitted (or stretched) size
-static int rot_wanted(void) { return VKA_ENV("DM_VK_PRETRANSFORM", 1) != 0; }   // live: a change makes a new swapchain (present_one)
+#ifndef DM_GAME_FG_COMPOSITOR_ROTATE   // PEANUTS: a hand-written test profile; the profile's fg_compositor_rotate (game.py), off unless a game.tsv turns it on
+#define DM_GAME_FG_COMPOSITOR_ROTATE 0
+#endif
+static int g_fg_on;   // (below)
+// Live: a change makes a new swapchain (present_one). PEANUTS: game.tsv fg_compositor_rotate: unset, no pre-rotation while frame generation is on (Mario & Luigi: Brothership
+// at 30 fps x2 on an AYN Thor: drawn pre-rotated, a black bar flashed along the picture's left edge, the panel's first scanned rows, with a new image every refresh;
+// the frames themselves had none). DM_VK_PRETRANSFORM=0 / 1 overrides it both ways
+static int rot_wanted(void) { int e = VKA_ENV("DM_VK_PRETRANSFORM", -1); return e >= 0 ? e != 0 : !(g_fg_on && DM_GAME_FG_COMPOSITOR_ROTATE); }
 // rk's functions, loaded once for the rotated copy and the FSR passes: 1 = loaded
 static int rk_load(void) {
     static int ok = -1;
@@ -666,7 +673,9 @@ static void swap_destroy(int surface_too) {
     g_swap = VK_NULL_HANDLE;
     if (surface_too && g_surf) { vk.vkDestroySurfaceKHR(V.inst, g_surf, NULL); g_surf = VK_NULL_HANDLE; }
 }
+static int g_swap_rw = -1;   // PEANUTS: rot_wanted() when the swapchain was made (present_one makes a new one when it changes)
 static int swap_create(void) {
+    g_swap_rw = rot_wanted();
     VkSurfaceCapabilitiesKHR caps; VkResult r = vk.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(V.pd, g_surf, &caps);
     if (r) { VRED("surface capabilities %d", r); return 0; }
     uint32_t nf = 0; vk.vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, g_surf, &nf, NULL);
@@ -681,7 +690,7 @@ static int swap_create(void) {
     VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     // Pre-rotation: the surface's own rotation, when the swapchain can take it and the rotated copy is ready
     if (rot_rotates(caps.currentTransform) && (caps.supportedTransforms & caps.currentTransform) && (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
-        && rot_wanted() && rot_ready(pick.format)) pre = caps.currentTransform;
+        && g_swap_rw && rot_ready(pick.format)) pre = caps.currentTransform;
     // The extent: the window's own size (the picture as the user sees it), turned for a quarter-turn preTransform. currentExtent is in the panel's orientation on phones but
     // already in the window's on the emulator (gfxstream), so the window's size decides, and currentExtent is only the fallback
     int ww = ANativeWindow_getWidth(g_win), wh = ANativeWindow_getHeight(g_win);
@@ -739,8 +748,11 @@ static void window_take(void) {   // g_pmu held
     g_win_ack = gen; pthread_cond_broadcast(&g_pcv);
 }
 
+#ifndef DM_GAME_FG_GRID   // PEANUTS: a hand-written test profile; the profile's fg_grid (game.py), off unless a game.tsv turns it on
+#define DM_GAME_FG_GRID 0
+#endif
 // ---------- The present queue ----------
-typedef struct { tex_t t; double period; int crop[4], has_crop; uint64_t ticket, fence; vka_img *src; double hold; } pq_item;   // src, hold: a generated frame (vka_framegen.c)
+typedef struct { tex_t t; double period; int crop[4], has_crop; uint64_t ticket, fence; vka_img *src; double hold; int fg; } pq_item;   // src, hold: a generated frame (vka_framegen.c); fg: hold is frame generation's (a generated frame, or the game frame after them)
 static pq_item g_pq[PQ];
 static uint64_t g_pq_in, g_pq_read, g_pq_done, g_pq_fill;   // tickets: reserved, taken by the present thread, shown; filled (a ticket is reserved by the game's present, filled when the replay reaches it: vka_worker.c)
 
@@ -832,7 +844,9 @@ static VkFormat present_fmt(const pq_item *it, const vka_img *im) {
 }
 static int present_one(const pq_item *it) {
     if (!g_surf || vka_hung()) return 0;
-    { static int rw = -1; int w = rot_wanted(); if (rw >= 0 && w != rw) { VLOG("DM_VK_PRETRANSFORM=%d: new swapchain", w); g_recreate = 1; } rw = w; }
+    // PEANUTS: against the swapchain's own state, not the last present's: the swapchain is made when the window comes (window_take), before frame generation's first frame
+    // sets g_fg_on, so a change from the last present's value never saw fg_compositor_rotate's
+    { int w = rot_wanted(); if (g_swap && g_swap_rw >= 0 && w != g_swap_rw) { VLOG("pre-rotation %s (DM_VK_PRETRANSFORM, fg_compositor_rotate): new swapchain", w ? "on" : "off"); g_recreate = 1; } }
     if (!g_swap || g_recreate) { if (g_swap) { swap_destroy(0); } if (!swap_create()) return 0; }
     vka_img *im = it->src ? vka_tex_ref(it->src) : vka_tex_acquire(it->t.serial);
     g_pfmt = present_fmt(it, im); int ownfmt = im && g_pfmt != raw_unorm_twin(im->f.vk);   // a view in the window texture's format: sampled, never blitted (a blit reads the image's format)
@@ -1007,14 +1021,19 @@ static int present_one(const pq_item *it) {
         // as in vka_fg_frame: a game on the host's 120 Hz tick held to 60 fps declares 8.3 ms, went out untimed and landed 1 and 3 refreshes apart. The lines below
         // remain for frame generation, for periods that are no whole number of refreshes, and until the grid is measured
         uint64_t grid = 0;
-        if (!g_fg_on && it->ticket && g_panel.period && VKA_ENV("DM_VK_PRESENT_GRID", 1)) {
+        // PEANUTS: game.tsv fg_grid (DM_VK_FG_GRID, live, overrides the profile both ways): with frame generation the generated frames and the game frame after them take the same grid, one hold apart. On
+        // the chain of last-desired-plus-hold below, a game frame a little late started the chain again from "now", off the grid, and 4-7 % of game frames on a 60 Hz
+        // panel were on screen for 1 and 3 refreshes instead of 2 (DRAGON QUEST VII Reimagined, 30 fps x2 on an AYN Thor: a visible flicker in motion)
+        // Off unless the game's profile turns it on (Mario & Luigi: Brothership), so every other game's frame generation is paced as before
+        int fg_grid = g_fg_on && VKA_ENV("DM_VK_FG_GRID", (int)DM_GAME_FG_GRID);
+        if ((g_fg_on ? fg_grid && (it->ticket || it->src) : it->ticket != 0) && g_panel.period && VKA_ENV("DM_VK_PRESENT_GRID", 1)) {
             int nxhost_fps_limit_get(void) __attribute__((weak));
             int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0, late = 0; uint64_t per = period;
-            if (lim > 0 && per < 1000000000ull / (uint64_t)lim) per = 1000000000ull / (uint64_t)lim;
+            if (!it->fg && lim > 0 && per < 1000000000ull / (uint64_t)lim) per = 1000000000ull / (uint64_t)lim;   // (frame generation's hold is shorter than the limit's period by design)
             // PEANUTS(upstream-candidate): honor the compositor queue deadline, not merely a future desired-present timestamp.
             uint64_t lead = VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0;
             grid = vkgrid_next_deadline(&g_grid, g_panel.last, g_panel.period, per, now_ns(), lead, &late);
-            if (grid) { want = grid - g_panel.period / 2; g_last_desired = 0; atomic_fetch_add_explicit(&g_grid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_grid_late, 1, memory_order_relaxed); }
+            if (grid) { want = grid - g_panel.period / 2; g_last_desired = 0; if (it->ticket) { atomic_fetch_add_explicit(&g_grid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_grid_late, 1, memory_order_relaxed); } }
         } else g_grid.last = 0;
         if (it->ticket) atomic_fetch_add_explicit(&g_grid_presents, 1, memory_order_relaxed);
         if (grid) { }   // PEANUTS: timed above
@@ -1071,8 +1090,8 @@ static void *present_main(void *arg) {
         g_fg_on = out_period > 0;
         if (out_period > 0) it.period = out_period;
         g_fg_acq_ns = 0; g_fg_gpu_ns = 0;   // PEANUTS(upstream-candidate)
-        for (int g = 0; g < ng; g++) { pq_item gi = it; gi.src = gen[g]; gi.has_crop = 0; gi.ticket = 0; gi.fence = 0; gi.hold = hold; vka_fps_note(present_one(&gi), 1); }
-        it.hold = ng ? hold : game_period;
+        for (int g = 0; g < ng; g++) { pq_item gi = it; gi.src = gen[g]; gi.has_crop = 0; gi.ticket = 0; gi.fence = 0; gi.hold = hold; gi.fg = 1; vka_fps_note(present_one(&gi), 1); }
+        it.hold = ng ? hold : game_period; it.fg = ng > 0;
         int shown = present_one(&it);
         prev_acq_ns = g_fg_acq_ns; prev_gpu_ns = g_fg_gpu_ns;   // PEANUTS(upstream-candidate)
         if (shown) { dm_guest_frame_tick(); if (peanuts_tick) peanuts_tick(); }   // PEANUTS: the companion's per-frame tick (dm/peanuts)
@@ -1110,7 +1129,7 @@ void vka_present_fill(uint64_t tk, const tex_t *t, double period_s, const int cr
     // The last submission handed to the queue, not the last fence reserved: a submission another thread is still recording (its fence taken at the top of mtl_sub_commit) would
     // be queued after this copy, which then waits for it forever (a wait-before-signal on one queue). On the Adreno 840 phone that froze the queue while the first level loaded
     // (fence N+2 never reached at N, android-perf c1ff15fa, three runs), and the compositor waiting on the frame restarted the system server
-    it->ticket = tk; it->fence = vka_fence_queued(); it->src = NULL; it->hold = 0;
+    it->ticket = tk; it->fence = vka_fence_queued(); it->src = NULL; it->hold = 0; it->fg = 0;
     uint64_t res = vka_fence_last();
     if (res > it->fence && !vka_worker_on()) { static _Atomic uint64_t n; uint64_t k = atomic_fetch_add(&n, 1) + 1;
         if (k <= 3 || !(k & (k - 1))) VLOG("present ticket %llu came while fence %llu was still being recorded (%llu queued): the present waits for %llu (%llu such presents)",

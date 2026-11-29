@@ -537,6 +537,7 @@ DM_VK_FB_LOOP	developer	Diagnostics			text			both
 DM_VK_FB_PIN	developer	Diagnostics			text			both						
 DM_VK_FD_ALIAS	developer	Graphics			text			both						
 DM_VK_FG	developer	Graphics			text			both						
+DM_VK_FG_GRID	developer	Performance			text		Per profile: 1 (on) when the game profile sets fg_grid on, 0 (off) otherwise	both			fg_grid			
 DM_VK_FG_OWNFMT	developer	Diagnostics			text			both						
 DM_VK_FG_REFRESH_CAP	developer	Graphics			text			both						
 DM_VK_FOUT_COMPS	developer	Graphics			text			both						
@@ -684,7 +685,7 @@ DM_VK_PRESENT_NEAREST	developer	Performance			text			both
 DM_VK_PRESENT_OWNFMT	developer	Diagnostics			text			both						
 DM_VK_PRESENT_PREWAIT	developer	Diagnostics			text			both						
 DM_VK_PRESENT_TRACE	developer	Diagnostics			text			both						
-DM_VK_PRETRANSFORM	developer	Graphics			text			both						
+DM_VK_PRETRANSFORM	developer	Graphics			text		Per profile: 0 (off) while frame generation is on when the game profile sets fg_compositor_rotate on, 1 (on) otherwise	both			fg_compositor_rotate			
 DM_VK_PREWARM	developer	Graphics			text		4 threads; 0 (off) with Qualcomm's driver before 512.800	both						
 DM_VK_PREWARM_FILE	developer	Diagnostics			text			both						
 DM_VK_PREWARM_HEAVY_MS	developer	Graphics			text			both						

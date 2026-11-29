@@ -86,6 +86,8 @@
 #define DM_GAME_TEX_POOL_RANGE ((int)g_profile.tex_pool_range)   // PEANUTS
 #define DM_GAME_AVC_LOW_LATENCY (g_profile.avc_low_latency)   // PEANUTS
 #define DM_GAME_SB_GW (g_profile.sb_gw)   // PEANUTS
+#define DM_GAME_FG_GRID (g_profile.fg_grid)   // PEANUTS
+#define DM_GAME_FG_COMPOSITOR_ROTATE (g_profile.fg_compositor_rotate)   // PEANUTS
 #define DM_GAME_RENDER_DEFAULT_OUT (g_profile.render_default_out)
 #define DM_GAME_NRENDER_CFG (g_profile.nrender_cfg)
 #define DM_GAME_NRT_POOL (g_profile.nrt_pool)

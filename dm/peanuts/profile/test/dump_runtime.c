@@ -88,6 +88,8 @@ int main(int argc, char **argv) {
     printf("tex_pool_range=%d\n", (int)p->tex_pool_range);   // PEANUTS
     printf("avc_low_latency=%d\n", (int)p->avc_low_latency);   // PEANUTS
     printf("sb_gw=%d\n", (int)p->sb_gw);   // PEANUTS
+    printf("fg_grid=%d\n", (int)p->fg_grid);   // PEANUTS
+    printf("fg_compositor_rotate=%d\n", (int)p->fg_compositor_rotate);   // PEANUTS
     printf("render_quality=%d,%d,%d,%d\n", (int)p->render_quality[0], (int)p->render_quality[1], (int)p->render_quality[2], (int)p->render_quality[3]);
     printf("nrender_cfg=%d\n", (int)p->nrender_cfg);
     for (int i = 0; i < (int)p->nrender_cfg; i++) {

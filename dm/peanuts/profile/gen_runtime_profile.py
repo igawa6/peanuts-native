@@ -49,6 +49,8 @@ SCALAR = {
     'TEX_POOL_RANGE': ('tex_pool_range', 'int'),   # PEANUTS: hle_nvn.c texpool_range
     'AVC_LOW_LATENCY': ('avc_low_latency', 'int'),   # PEANUTS: movie_avc_android.c (game.tsv avc_low_latency)
     'SB_GW': ('sb_gw', 'int'),   # PEANUTS: vka_draw.c stage_writes (game.tsv sb_gw)
+    'FG_GRID': ('fg_grid', 'int'),   # PEANUTS: vka_present.c present_one (game.tsv fg_grid)
+    'FG_COMPOSITOR_ROTATE': ('fg_compositor_rotate', 'int'),   # PEANUTS: vka_present.c rot_wanted (game.tsv fg_compositor_rotate)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {'SHARED_FONT_TTF': 'shared_font_ttf', 'NVN_API_MAJOR': 'nvn_api_major', 'NVN_API_MINOR': 'nvn_api_minor'}
@@ -87,6 +89,8 @@ LAYOUT = [
     ('tex_pool_range', 'u64'),   # PEANUTS
     ('avc_low_latency', 'u32'),   # PEANUTS
     ('sb_gw', 'u32'),   # PEANUTS
+    ('fg_grid', 'u32'),   # PEANUTS
+    ('fg_compositor_rotate', 'u32'),   # PEANUTS
 ]
 
 
@@ -464,6 +468,8 @@ def build_profile_bytes(g, modules_override=None):
     p.u64(as_int(val('TEX_POOL_RANGE')))   # PEANUTS
     p.u32(as_int(val('AVC_LOW_LATENCY')))   # PEANUTS
     p.u32(as_int(val('SB_GW')))   # PEANUTS
+    p.u32(as_int(val('FG_GRID')))   # PEANUTS
+    p.u32(as_int(val('FG_COMPOSITOR_ROTATE')))   # PEANUTS
 
     out, _ = p.finish()
     return out
