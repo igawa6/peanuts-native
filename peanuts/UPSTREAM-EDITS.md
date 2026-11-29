@@ -213,7 +213,7 @@ next sync (found in review: upstream added 6 macros in the 73 commits since the 
 | `dm/host/loader.c` `dm_pf_rcfg_rows()` (new) | `RENDER_CFG` | builds `rcfg_row_t` rows (pointers into `g_profile.render_cfg[].build`) once, `pthread_once`; used by `render_cfg_row()`, `rt_pool_apply()` and hle_render.c |
 | `dm/host/loader.c` `render_cfg_row()`, `rt_pool_apply()` | `RENDER_CFG`/`NRENDER_CFG` | read `dm_pf_rcfg_rows()` instead of a `static const` array |
 | `dm/host/loader.c` `dm_pf_rtpool_rows()` (new), `rt_pool_apply()` | `RT_POOL`/`NRT_POOL` | builds `rtpool_row_t` rows over `g_profile.rt_pool[]` once, `pthread_once` |
-| (no site edit) | `EVENT_WAIT`, `OCCLUSION_SPLIT_PASS`, `LOW_RAM_PLACE_PART_MB`, `LOW_RAM_IMG_CACHE_MAX_MB`, `LOW_RAM_APP_POOL_MB` | scalars read at run time (vka_worker.c, vka_exec.c, vka_tex.c, hle_svc.c); `game_profile_generic.h` maps each to its `g_profile` field |
+| (no site edit) | `EVENT_WAIT`, `OCCLUSION_SPLIT_PASS`, `LOW_RAM_PLACE_PART_MB`, `LOW_RAM_IMG_CACHE_MAX_MB`, `LOW_RAM_APP_POOL_MB`, `IMAGE_RAW32` (Peanuts' own key) | scalars read at run time (vka_worker.c, vka_exec.c, vka_tex.c, hle_svc.c); `game_profile_generic.h` maps each to its `g_profile` field |
 | `dm/gfx/vk_android/vka_pso.c` | seed (`vk_prewarm_seed.h`) | not edited: `dm/peanuts/profile/vk_prewarm_seed_generic.h` defines the same `dm_vk_prewarm_seed`/`_len` symbols, set by `profile_rt_load_seed()` |
 | `dm/gfx/vk_android/vka_replay.c` `nxhost_replay()` top | - | calls `profile_rt_load()`/`profile_rt_load_seed()` too (nxreplay needs a profile for its `DM_GAME_ID` capture check) |
 
@@ -4193,3 +4193,19 @@ uniform buffer, landed on a combined texture row whenever its byte offset was 0x
 | `docs/reference/shaders.md` | 1 | the type-2 entry's "Also" line | `PEANUTS(upstream-candidate)` |
 
 Upstream candidate: yes (the reflection is upstream's).
+
+### Profile key `image_raw32`: raw R32 views for integer shader images over 4-byte textures (2026-11-29)
+
+With `image_raw32 on`, an integer-class storage image over a colour texture of 4-byte texels of another class is viewed as `R32_UINT` / `R32_SINT`, the texel's raw bits, as a raw surface access (`SULD.D` / `SUST.D .B32`) takes it on the Switch, instead of the same-size view of the shader's class (`class_twin`), which returns only the red byte. Off by default; FIFA 18 (#98) is the first game to set it. [Reference](../docs/reference/shaders.md#raw-32-bit-loads-of-integer-storage-images-over-4-byte-textures-of-another-class).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_raw32.h`, `dm/host/tests/t_android_raw32.c` | new | `raw32_class` and its test | `PEANUTS` |
+| `dm/gfx/vk_android/vka_tex.c` | 2 | the include; `id_view` takes `raw32_class` (`DM_VK_RAW32` overrides the profile) | `PEANUTS` |
+| `dm/gfx/vk_android/vka_draw.c` | 1 | `DM_VK_RT_LOG`'s vertex-word line leaves room for a whole vertex (it overflowed at a 48-byte stride) | `PEANUTS(upstream-candidate)` |
+| `dm/host/tests/Makefile` | 2 | the `t_android_raw32` rule and its `run` line | `PEANUTS` |
+| `dm/games/game.py`, `dm/peanuts/profile/` (`profile_rt.h`, `gen_runtime_profile.py`, `game_profile_generic.h`, `test/dump_const.c`, `test/dump_runtime.c`) | 2, 1 each | `DM_GAME_IMAGE_RAW32`; the runtime profile's `image_raw32` field (appended: the schema changes) | `PEANUTS` |
+| `dm/tools/docs_patches.py` | 1 | the key's binding | `PEANUTS` |
+| `dm/games/README.md`, `docs/reference/shaders.md`, `docs/agents/symptoms.md`, `docs/env_switches.tsv`, `docs/advanced_settings.tsv` | 1 each | the key's row, the entry and its symptom line, `DM_VK_RAW32` rows | `<!-- PEANUTS -->` / `[PEANUTS]` / generated |
+
+Upstream candidate: yes, off by default (the profile mechanism is Peanuts' runtime profile; the rule itself is host-only).
