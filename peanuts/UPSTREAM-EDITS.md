@@ -3852,6 +3852,19 @@ names ooz), `dm/third_party/ooz/` (`build.sh`, `unoodle.cpp`, `README.md`), `dm/
 command, no wait on the ooz path, the markers, the fallback and its memory, the PC path, the phone's wiring), `peanuts/tests/test_unoodle.py` (the library form
 through the same tests, the source digest), `peanuts/docs/INCREMENTAL-BUILD.md`. Upstream candidate: no (upstream has no ooz).
 
+## Themes (2026-11-28)
+
+Settings › App › Look › Theme: Classic (the app's look, unchanged and the default), Black, Aurora, Contours, Horizon and Paper change the background and
+the colours of every screen outside a game, on both screens. The colours change underneath upstream's code: Banana's 15 `bn_*` colours are theme colour
+lists in the Peanuts overlay, so `Ui`, `PUi` and `MainActivity` read them as before (the PUi drift check is unaffected). The backgrounds come in through
+`BananaBackgroundView`, so all nine places that show the peanut field show the theme's.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` | 3 | `onDraw`'s first line `Backdrop.draw`, `running()`'s `&& Backdrop.moves(this)`, `popAt`'s first line `Backdrop.taps` | `// PEANUTS` at each line's end |
+| `android/app/src/main/AndroidManifest.xml` | 2 | the `ThemePage` activity line; one block of three `ThemeStart` providers (launcher, `:game`, `:readiness`) | `<!-- PEANUTS ... -->` |
+| `android/app/src/main/java/dev/nxnative/android/PadFocus.java` | 1 | `watch()` adds its focus watcher through `dev.peanuts.ui.FocusFrame.watch`, which takes off the one an earlier activity left on the same window. Choosing a theme makes Home again (`Activity.recreate`) and Android keeps the window, so the decor held two watchers; each put back the foreground it found, the second found the first one's frame, and every view the focus passed kept a white frame (found on the Thor). Android's dark mode switch makes Home again too, likely the same way (not checked) | trailing `// PEANUTS: ...` |
+
 ## Qualcomm driver before 512.800: auto-disable DM_VK_PUSH_DESC (2026-11-27)
 
 | File | Hunks | Change | Marker |
@@ -4677,16 +4690,3 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
-
-## Themes (2026-11-28)
-
-Settings › App › Look › Theme: Classic (the app's look, unchanged and the default), Black, Aurora, Contours, Horizon and Paper change the background and
-the colours of every screen outside a game, on both screens. The colours change underneath upstream's code: Banana's 15 `bn_*` colours are theme colour
-lists in the Peanuts overlay, so `Ui`, `PUi` and `MainActivity` read them as before (the PUi drift check is unaffected). The backgrounds come in through
-`BananaBackgroundView`, so all nine places that show the peanut field show the theme's.
-
-| File | Hunks | Change | Marker |
-|---|---|---|---|
-| `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` | 3 | `onDraw`'s first line `Backdrop.draw`, `running()`'s `&& Backdrop.moves(this)`, `popAt`'s first line `Backdrop.taps` | `// PEANUTS` at each line's end |
-| `android/app/src/main/AndroidManifest.xml` | 2 | the `ThemePage` activity line; one block of three `ThemeStart` providers (launcher, `:game`, `:readiness`) | `<!-- PEANUTS ... -->` |
-| `android/app/src/main/java/dev/nxnative/android/PadFocus.java` | 1 | `watch()` adds its focus watcher through `dev.peanuts.ui.FocusFrame.watch`, which takes off the one an earlier activity left on the same window. Choosing a theme makes Home again (`Activity.recreate`) and Android keeps the window, so the decor held two watchers; each put back the foreground it found, the second found the first one's frame, and every view the focus passed kept a white frame (found on the Thor). Android's dark mode switch makes Home again too, likely the same way (not checked) | trailing `// PEANUTS: ...` |
