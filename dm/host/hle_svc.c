@@ -174,9 +174,9 @@ static void map_add(uint64_t b, uint64_t n, uint64_t src, uint32_t st) {   // ca
 }
 static void map_del(int i) { g_map[i] = g_map[--g_nmap]; }   // caller holds g_map_lock
 // Writable views of module code the process made of itself (svcMapProcessMemory in a run with a hook module, process_view below: exlaunch's hooks and JIT pools), under
-// g_map_lock. before: main's bytes when the view was made, for the hook guard at unmap; NULL for another module
+// g_map_lock. before: the bytes of main's text the view covers (blen of them) as they were, for the hook guard (svc_hook_views_check, unmap); NULL for another module
 #define MAX_PMAP 64
-static struct { uint64_t dst, size, src; uint8_t *before; } g_pmap[MAX_PMAP];
+static struct { uint64_t dst, size, src; uint8_t *before; size_t blen; } g_pmap[MAX_PMAP];
 static int g_npmap;
 static int pmap_find(uint64_t a, uint64_t n) {   // 1-based, 0 = no overlap; caller holds g_map_lock
     for (int i = 0; i < g_npmap; i++) if (a < g_pmap[i].dst + g_pmap[i].size && g_pmap[i].dst < a + n) return i + 1;
@@ -596,10 +596,11 @@ static void host_free_span(uint64_t addr, uint64_t *base, uint64_t *size, uint64
 // svcMapProcessMemory / svcUnmapProcessMemory on this process, in a run with a hook module (dm.h g_hook_pack). exlaunch's RwPages maps a writable view of module code at a
 // free address it picks in ASLR space (libnx virtmem: outside the heap and alias regions, so here before the alias region or in the stack region), writes hooks and
 // trampolines through it and unmaps it; its JIT pools keep theirs. The view shares the module's pages (plat_mem_alias_at: in such a run the module arena is a memfd,
-// loader.c), so the game's own mapping stays read + execute. A view of main is kept as it was before, and at unmap the hook guard compares (hle_hooks.c)
+// loader.c), so the game's own mapping stays read + execute. A view of main's text is kept as it was, and the hook guard compares (hle_hooks.c) at unmap and after each
+// module's init (svc_hook_views_check): an older exlaunch keeps one view of all of main's text for the whole run and writes every hook through it
 static uint32_t process_view(int num, uint64_t *regs) {
     uint64_t dst = regs[0], src = regs[2], size = regs[3], pg = (uint64_t)getpagesize();
-    if ((uint32_t)regs[1] != 0xFFFF8001) return 0xE401;   // InvalidHandle: the host is one process (GetInfo 65000 hands out the pseudo handle)
+    if ((uint32_t)regs[1] != 0xFFFF8001) return 0xE401;   // InvalidHandle: the host is one process (GetInfo 65001 hands out the pseudo handle)
     if ((dst | src) & 0xfff) return 0xCC01;
     if (!size || (size & 0xfff)) return 0xCA01;
     module_t *m = module_of((void *)(uintptr_t)src);
@@ -615,15 +616,17 @@ static uint32_t process_view(int num, uint64_t *regs) {
             r = 0xD401; snprintf(why, sizeof why, "no writable view of %s (errno %d; the module arena is not shared memory)", m->name, errno);
             (void)guest_release(dst, dst + size);
         } else {
-            uint8_t *before = strcmp(m->name, "main") ? NULL : malloc(size);
-            if (before) memcpy(before, (void *)(uintptr_t)src, size);
-            g_pmap[g_npmap++] = (typeof(g_pmap[0])){dst, size, src, before};
+            uint64_t off = src - (uintptr_t)m->base;
+            size_t blen = strcmp(m->name, "main") || off >= m->text_end ? 0 : (size_t)(m->text_end - off < size ? m->text_end - off : size);
+            uint8_t *before = blen ? malloc(blen) : NULL;
+            if (before) memcpy(before, (void *)(uintptr_t)src, blen);
+            g_pmap[g_npmap++] = (typeof(g_pmap[0])){dst, size, src, before, before ? blen : 0};
         }
     } else {
         int k = pmap_find(dst, size);
         if (!k || g_pmap[k - 1].dst != dst || g_pmap[k - 1].size != size || g_pmap[k - 1].src != src) r = 0xD401;
         else {
-            if (g_pmap[k - 1].before) dm_hook_guard(m, src - (uintptr_t)m->base, (uint8_t *)(uintptr_t)dst, g_pmap[k - 1].before, size);
+            if (g_pmap[k - 1].before) dm_hook_guard(m, src - (uintptr_t)m->base, (uint8_t *)(uintptr_t)dst, g_pmap[k - 1].before, g_pmap[k - 1].blen);
             plat_icache_invalidate((void *)(uintptr_t)src, size);   // the game's fetches see what was written (exlaunch flushes too)
             (void)guest_release(dst, dst + size);
             free(g_pmap[k - 1].before); g_pmap[k - 1] = g_pmap[--g_npmap];
@@ -636,6 +639,17 @@ static uint32_t process_view(int num, uint64_t *regs) {
     else { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 64) LOG("%s %#llx, %s+%#llx +%#llx", what, (unsigned long long)dst, m->name,
                                                                                          (unsigned long long)(src - (uintptr_t)m->base), (unsigned long long)size); }
     return r;
+}
+// The hook guard over every view of main's text that is still mapped, and what it accepted becomes the next comparison's base (loader.c, after each module's init)
+void svc_hook_views_check(void) {
+    pthread_mutex_lock(&g_map_lock);
+    for (int i = 0; i < g_npmap; i++) if (g_pmap[i].before) {
+        module_t *m = module_of((void *)(uintptr_t)g_pmap[i].src);
+        if (!m) continue;
+        dm_hook_guard(m, g_pmap[i].src - (uintptr_t)m->base, (uint8_t *)(uintptr_t)g_pmap[i].dst, g_pmap[i].before, g_pmap[i].blen);
+        memcpy(g_pmap[i].before, (void *)(uintptr_t)g_pmap[i].dst, g_pmap[i].blen);
+    }
+    pthread_mutex_unlock(&g_map_lock);
 }
 // svcSetProcessMemoryPermission on this process, in a run with a hook module: a mod's code memory made executable or back, only inside a module the loader mapped and never
 // writable and executable at once
@@ -948,9 +962,9 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         // nn::os::GetRemoteMemoryUsage returns types 31 and 32. The SDK's only user is the GPU driver's boot (nv::InitializeGraphics → nn::gs::sdk::BootGraphicsSystem →
         // BootWithRemoteMemory), which the host's own nv::InitializeGraphics replaces (dm/gfx/hle_nv.c), so the process has no remote region and no remote memory (Donkey Kong Bananza)
         case I_RemoteAddr: case I_RemoteSize: case I_RemoteUsage0: case I_RemoteUsage1: v = 0; break;
-        // Mesosphere's handle of the current process (InfoType_MesosphereCurrentProcess): the pseudo handle, as the host is one process. exlaunch passes it to
-        // svcMapProcessMemory; answered 0, it fell back to sending a handle to itself over IPC
-        case 65000: v = 0xFFFF8001; break;
+        // Mesosphere's handle of the current process (65001, InfoType_MesosphereCurrentProcess; 65000 is its meta info): the pseudo handle, as the host is one process.
+        // exlaunch passes it to svcMapProcessMemory; answered 0, every view it asked for was refused as an invalid handle
+        case 65001: v = 0xFFFF8001; break;
         default: { static uint8_t seen[64]; if (id < 64 && !seen[id]) { seen[id] = 1; LOG("[RED] svc GetInfo: unknown info type %llu (answered 0)", (unsigned long long)id); } v = 0; break; }
         }
         regs[0] = 0; regs[1] = v; return 0;

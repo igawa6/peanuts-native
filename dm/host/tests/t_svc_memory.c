@@ -508,7 +508,7 @@ static void guest_helper(void) {
 static void *init_worker(void *arg) { *(uint64_t *)arg = info(I_AliasAddr); return NULL; }
 
 // A run with an exlaunch-style hook module (hle_svc.c process_view, process_perm, host_free_span; hle_hooks.c; loader.c rtld_standin): exlaunch's walk of the address
-// space from 0 ends in a few calls and meets the stand-in rtld first, then main; GetInfo 65000 is the pseudo handle; a view of main is writable and shares its pages; at
+// space from 0 ends in a few calls and meets the stand-in rtld first, then main; GetInfo 65001 is the pseudo handle; a view of main is writable and shares its pages; at
 // unmap a one-word hook stays, on a word changed in place too, and a far hook over a rewritten word is written back
 #include "../hle_hooks.c"
 int g_hook_pack; uint8_t *g_rtld;
@@ -533,7 +533,7 @@ static void hook_tables(uint8_t *text) {   // main's rewriter tables: a site at 
 }
 static void hook_run(void) {
     enum { PG = 0x4000, H = 0xFFFF8001 };
-    assert(info(65000) == H);
+    assert(info(65001) == H && !info(65000));
     uintptr_t rw = (uintptr_t)g_as + 0x100000, some = 0x10000;   // free ASLR space before the alias region; a host address below every region
     g_hook_pack = 0;
     expect(some, some, P, 0, 0, 0);                              // without a hook module: a page at a time, as before
@@ -571,6 +571,8 @@ static void hook_run(void) {
     v[0x200 / 4] = 0x14001001;                                       // on a site: stays, its stub runs from the trampoline
     v[0x304 / 4] = 0x14001002;                                       // inside the moved sequence: stays (red line: it does not run)
     v[0x400 / 4] = 0x58000051; v[0x404 / 4] = 0xd61f0220; v[0x408 / 4] = 0x1000; v[0x40c / 4] = 0;   // a far hook over the site at 0x404: refused
+    svc_hook_views_check();                                          // after a module's init, the view still mapped: the far hook is written back now
+    assert(t[0x400 / 4] == 0xd503201f && t[0x404 / 4] == 0x14000300 && t[0x200 / 4] == 0x14001001);
     assert(call4(0x75, rw, H, (uintptr_t)b + PG, 2 * PG) == BAD);   // not the view as it was made
     assert(!call4(0x75, rw, H, (uintptr_t)b, 2 * PG) && !g_npmap);
     expect(rw, (uintptr_t)g_as, heap - (uintptr_t)g_as, 0, 0, 0);   // free again (nothing is mapped in the alias and stack regions now)

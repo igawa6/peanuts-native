@@ -1254,6 +1254,8 @@ void load_modules(const char *dir, const char **names, int n) {
                              tm / 1e6, tp / 1e6, tg / 1e6, tr / 1e6, (now_ns() - t0) / 1e6);
 }
 
+// PEANUTS: hle_svc.c's; units linked without it (host unit tests) take this one, which has no views to check
+__attribute__((weak)) void svc_hook_views_check(void) {}
 // Plays the role of rtld's InitModules (rtld+0x830): call each module's DT_INIT in forward order of the load list.
 // The timing is decided by nn::init::Start: after nninitStartup and _init_libc2, before nnMain (the 4th argument callback of Start).
 void run_module_inits(void) {
@@ -1274,5 +1276,6 @@ void run_module_inits(void) {
         if (!m->init || m->nro) continue;   // an NRO's init runs when the game loads it (hle_ro.c)
         LOG("%s: DT_INIT +%#llx (init_array %llu entries)", m->name, m->init, m->init_arraysz / 8);
         ((void (*)(void))(m->base + m->init))();
+        if (g_hook_pack) svc_hook_views_check();   // PEANUTS: a hook module writes its hooks in its init, through views it may keep (hle_svc.c)
     }
 }

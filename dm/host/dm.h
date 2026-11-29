@@ -114,6 +114,7 @@ extern uint8_t *g_rtld;   // the stand-in rtld's three pages before main (code, 
 #define RTLD_PAGE 0x4000
 // The hook guard: what a writable view changed in main's text [off, off + n), against the rewriter's tables; writes back the hooks it refuses and returns their words (hle_hooks.c)
 int dm_hook_guard(const module_t *m, uint64_t off, uint8_t *view, const uint8_t *before, size_t n);
+void svc_hook_views_check(void);   // the guard over the views of main still mapped (hle_svc.c), after each module's init
 // Gate dispatch: rewritten svc / timer reads come in through the common entry, ret_addr = the return point of that gate block, regs points to the saved x0..x30
 uint64_t gate_dispatch(uint64_t ret_addr, uint64_t *regs);
 // Observation gates (rewriter OBS tables in the profiles' patches.py, applied by patch_nso.py; numbering matches): read-only callbacks, called on a gate hit once attached
