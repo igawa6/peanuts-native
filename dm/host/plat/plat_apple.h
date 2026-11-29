@@ -64,6 +64,7 @@ static inline void *plat_mem_alias(void *addr, size_t len) {
     return (void *)(uintptr_t)dst;
 #endif
 }
+// PEANUTS: plat_mem_alias_at and plat_mem_reserve_shared (a run with a hook module, hle_svc.c process_view)
 static inline int plat_mem_alias_at(void *at, void *addr, size_t len) {
 #if TARGET_OS_IPHONE
     (void)at; (void)addr; (void)len; return -1;

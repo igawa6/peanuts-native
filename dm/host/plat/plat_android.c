@@ -87,7 +87,7 @@ int plat_mem_region(uint64_t addr, uint64_t *start, uint64_t *size, int *prot) {
     }
     fclose(f); return r;
 }
-// A second view of the same pages needs them to be shared memory. The loader maps modules as private anonymous memory, except in a run with a hook module: there the module
+// PEANUTS: a second view of the same pages needs them to be shared memory. The loader maps modules as private anonymous memory, except in a run with a hook module: there the module
 // arena is a memfd (plat_mem_reserve_shared), and a view is a second mmap of it. Page-aligned ranges inside the memfd only; anything else has no view
 static int g_shared_fd = -1; static uint8_t *g_shared; static size_t g_shared_len;
 void *plat_mem_reserve_shared(size_t size) {

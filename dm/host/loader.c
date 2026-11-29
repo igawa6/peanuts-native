@@ -995,7 +995,7 @@ static uint8_t *module_mmap(const char *name, size_t len, int nro) {   // the ne
     if (!g_arena || nro) return mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (g_arena_cur + len > g_arena_end) die("%s: %#zx bytes do not fit in the module arena (%#zx left)", name, len, (size_t)(g_arena_end - g_arena_cur));
     uint8_t *p = g_arena_shared ? (mprotect(g_arena_cur, len, PROT_READ | PROT_WRITE) ? MAP_FAILED : g_arena_cur)
-                                : mmap(g_arena_cur, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
+                                : mmap(g_arena_cur, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);   // PEANUTS: a hook pack's arena is opened, not mapped again
     if (p != MAP_FAILED) g_arena_cur += len;
     return p;
 }
