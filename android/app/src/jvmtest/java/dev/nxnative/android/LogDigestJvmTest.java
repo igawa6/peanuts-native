@@ -50,6 +50,7 @@ public final class LogDigestJvmTest {
             case "redact":
                 for (String l : file(a[1]).split("\n", -1)) System.out.println(LogDigest.redact(l));
                 break;
+            case "failed": System.out.println(LogDigest.runFailed(file(a[1])) ? 1 : 0); break;   // PEANUTS(upstream-candidate): GameActivity.tail's test of a log's tail
             default: throw new IllegalArgumentException(a[0]);
         }
     }
