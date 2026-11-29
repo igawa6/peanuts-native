@@ -4356,3 +4356,14 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### Shader images viewed in the format the shader declares (2026-11-29)
+
+Kirby Star Allies' fire, ice and freeze marks drew black: the decal shaders load the G-buffer through images declared `r32ui` / `rg32ui`, and the replay viewed them in the texture's own channels. `vka_imgdecl.h` reads each set-0 shader image's declared format; such a binding is viewed in it when the texel size matches. Off on Qualcomm's driver (`VK_DRIVER_ID_QUALCOMM_PROPRIETARY`, `DM_VK_IMG_DECL`): without UBWC its G-buffer draws in vertical strips (cause open, docs/reference/rendering.md).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_imgdecl.h` | new | the declared-format reader | `PEANUTS(upstream-candidate)` |
+| `dm/gfx/vk_android/vka.h`, `vka_draw.c`, `vka_shader.c`, `vka_tex.c` | several | the view in the declared format, the Qualcomm gate | `PEANUTS(upstream-candidate)` |
+
+Upstream candidate: yes.
