@@ -73,7 +73,7 @@ public final class ModImporter {
         try {
             Layout layout = detect(staging, titleId);
             if (layout == null) return Result.fail("No romfs, exefs or cheats folder found. Point to the mod's own folder (with romfs/exefs inside), "
-                    + "an Atmosphère-layout folder (atmosphere/contents/<title ID>/...), or its zip.");
+                    + "an Atmosphère-layout folder (atmosphere/contents/<title ID>/...), a Ryujinx-layout folder with one mod (mods/contents/<title ID>/<mod>/...), or its zip.");
             if (layout.mismatchedTitleId != null) return Result.fail("This mod is for title ID " + layout.mismatchedTitleId + ", not this game ("
                     + titleId.toUpperCase(Locale.ROOT) + "). Not imported.");
             String npdmId = layout.exefs == null ? null : npdmTitleId(new File(layout.exefs, "main.npdm"));
@@ -158,6 +158,26 @@ public final class ModImporter {
             Layout l = new Layout();
             l.exefsPatches = atmospherePatches;
             return l;
+        }
+        // Ryujinx layout: mods/contents/<title ID>/<mod name>/{romfs,exefs,cheats}, the shape most emulator builds of .pchtxt mods come in. One mod folder
+        // under the game's ID is the mod (named after it); several are a pack of mods, which is left to the player to pick one of
+        File ryujinx = new File(new File(staging, "mods"), "contents");
+        File[] ryuTids = ryujinx.listFiles(File::isDirectory);
+        if (ryuTids != null && ryuTids.length > 0) {
+            File match = null; String other = null;
+            for (File t : ryuTids) {
+                if (t.getName().equalsIgnoreCase(titleId)) match = t;
+                else if (other == null && t.getName().matches("[0-9A-Fa-f]{16}")) other = t.getName().toUpperCase(Locale.ROOT);
+            }
+            File[] named = match == null ? null : match.listFiles(File::isDirectory);
+            if (named != null && named.length == 1) {
+                Layout l = new Layout();
+                File m = named[0];
+                l.romfs = new File(m, "romfs"); l.exefs = new File(m, "exefs"); l.cheats = new File(m, "cheats"); l.exefsPatches = new File(m, "exefs_patches");
+                l.suggestedName = m.getName();
+                return l;
+            }
+            if (match == null && other != null) { Layout l = new Layout(); l.mismatchedTitleId = other; return l; }
         }
         // Bare: romfs/ and/or exefs/ directly at the staging root (or exefs_patches/ alone, as above)
         File romfs = new File(staging, "romfs"), exefs = new File(staging, "exefs"), cheats = new File(staging, "cheats");

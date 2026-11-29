@@ -116,6 +116,19 @@ public final class ModImporterTest {
         out = self.run_import()
         self.assertEqual(out, 'ok: My Mod files')
 
+    # ---- Ryujinx layout: mods/contents/<title ID>/<mod name>/ (how emulator builds of .pchtxt mods are zipped) ----
+    def test_ryujinx_layout_takes_the_mod_folder_and_its_name(self):
+        self.write(f'mods/contents/{self.title}/60 FPS/exefs/speedfix_main.pchtxt', b'@nsobid-00\n')
+        self.write(f'mods/contents/{self.title}/60 FPS/romfs/Pack/a.pack')
+        self.assertEqual(self.run_import('zip name'), 'ok: 60 FPS code')
+        self.assertTrue((self.mod_dir('60 FPS') / 'exefs' / 'speedfix_main.pchtxt').is_file())
+        self.assertTrue((self.mod_dir('60 FPS') / 'romfs' / 'Pack' / 'a.pack').is_file())
+
+    def test_ryujinx_layout_for_another_game_is_refused(self):
+        self.write('mods/contents/0100000000000099/Other/romfs/x.bin')
+        out = self.run_import()
+        self.assertTrue(out.startswith('error: ') and '0100000000000099' in out, out)
+
     # ---- nothing recognizable ----
     def test_nothing_recognizable_is_an_error_not_an_empty_mod(self):
         self.write('readme.txt', b'just docs')
