@@ -67,6 +67,8 @@ public final class PackService extends Service {
     static final int MSG_REGISTER = 1, MSG_UNREGISTER = 2, MSG_STATE = 3;
     /** PEANUTS: the in-place shader upgrade (upgrade below, dev.peanuts.build.ShaderUpgrade): asked by a bound client with replyTo, answered with MSG_UPGRADE_DONE */
     static final int MSG_UPGRADE = 4, MSG_UPGRADE_DONE = 5;
+    /** PEANUTS: the shaders of a game's files mods (modShaders below, dev.peanuts.mods.ModShaders): asked with replyTo, answered with MSG_MOD_SHADERS_DONE; MSG_MOD_SHADERS_STOP ends it */
+    static final int MSG_MOD_SHADERS = 6, MSG_MOD_SHADERS_DONE = 7, MSG_MOD_SHADERS_STOP = 8;
     private static final String TAG = "nxpack", CHANNEL = "pack";
     private static final int NOTE = 1;
     /** Starts of one step the process may not live through before the job fails (Job.start) */
@@ -915,6 +917,88 @@ public final class PackService extends Service {
     }
     // PEANUTS end
 
+    // PEANUTS begin: the shaders files mods bring (dev.peanuts.mods.ModShaders, android/SHADERS.md "Shaders a mod brings")
+    private static volatile boolean modShadersRunning;
+    /**
+     * MSG_MOD_SHADERS from a bound client (dev.peanuts.mods.ModShadersUi, before a game starts or after a mod's install): ModShaders.TOOL for each mod folder asked,
+     * in this process's Python as a job's tools run, on a thread of its own, with the shaders step's tools and workers: each mod gets the library of the shaders
+     * its files hold that the game's library lacks (the pack's of this version, else the one that plays meanwhile), or "none". One tool at a time, as the upgrade
+     * (its flag: a job that starts meanwhile waits for it); a build or a check running: BUSY. MSG_MOD_SHADERS_STOP interrupts it (STOPPED; the next start asks
+     * again). Answered with MSG_MOD_SHADERS_DONE (code: DONE, the first failing tool's code, BUSY, STOPPED; a line saying what happened); the tool's output goes to
+     * ModShaders.logFile, whose progress the client shows
+     */
+    private void modShaders(Message m) {
+        Messenger to = m.replyTo;
+        Bundle d = m.getData();
+        String title = d.getString(dev.peanuts.mods.ModShaders.KEY_TITLE, ""), pack = d.getString(dev.peanuts.mods.ModShaders.KEY_PACK, "");
+        ArrayList<String> mods = d.getStringArrayList(dev.peanuts.mods.ModShaders.KEY_MODS);
+        if (to == null) return;
+        String busy = mods == null || mods.isEmpty() || !title.matches("[0-9A-Fa-f]{16}") ? "nothing to translate"
+                : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : null;
+        if (busy != null || !upgrading.compareAndSet(false, true)) { modShadersDone(to, dev.peanuts.mods.ModShaders.BUSY, busy != null ? busy : "another tool runs"); return; }
+        File log = dev.peanuts.mods.ModShaders.logFile(getFilesDir(), title);
+        modShadersRunning = true;
+        Thread t = new Thread(() -> {
+            int code = dev.peanuts.mods.ModShaders.FAILED;
+            String line = "";
+            long t0 = SystemClock.elapsedRealtime();
+            try {
+                File dir = log.getParentFile();
+                if (dir != null) dir.mkdirs();
+                Files.write(log.toPath(), new byte[0]);
+                File own = new File(pack, "shaders/v-" + BuildConfig.NX_DMSH_VK_CHAIN + "/" + dev.peanuts.mods.ModShaders.LIB), lib = own.isFile() ? own : Pack.playableLibrary(new File(pack), title);
+                // the shaders step's tools and workers (step above), and nothing a job's step left: its .nup descriptor, its kept scan, its hold
+                String meminfo = BuildMemory.readMeminfo();
+                BuildMemory.Plan mem = BuildMemory.plan(BuildMemory.meminfoMb(meminfo, "MemTotal"), BuildMemory.meminfoMb(meminfo, "MemAvailable"), 0, CpuCores.shaderWorkers());
+                String pyLib = ((dalvik.system.BaseDexClassLoader) getClassLoader()).findLibrary("python3.14");
+                String w = pyLib == null ? "" : "/system/bin/linker64 " + new File(PackNative.repo().getParentFile(), "python/bin/nxpack_worker").getPath();
+                String workers = String.valueOf(pyLib == null ? 1 : mem.workers);
+                String[][] env = {{"DM_GAME", title}, {"J", workers}, {"DM_SPLIT_WORKER", w}, {"LD_LIBRARY_PATH", pyLib == null ? "" : new File(pyLib).getParent()},
+                        {"DM_NUP_FD", ""}, {"DM_SPLIT_RESUME", ""}, {"PN_HOLD_FILE", ""}, {"TMPDIR", getCacheDir().getPath()}, {"PN_MOD_SHADERS_WORK", new File(getCacheDir(), "mod_shaders").getPath()},
+                        {"XLATE", "libdmsh_xlate.so"}, {"SPIRV_VAL", "libSPIRV-Tools-shared.so"}, {"DMSH_VK_ZSTD_LEVEL", "3"}, {"DMSH_VK_XLATE_J", String.valueOf(Math.min(mem.xlate, 4))},
+                        {"DMSH_VK_PROCS", String.valueOf(mem.workers)}, {"DMSH_VK_WORKER", w}, {"DMSH_VK_WORKERS", workers}};
+                for (String[] kv : env) PackEngine.setenv(kv[0], kv[1]);
+                int ok = 0;
+                for (String md : mods) {
+                    File mod = new File(md);
+                    Files.write(log.toPath(), (dev.peanuts.mods.ModShaders.MOD_LINE + mod.getName() + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+                    code = engine.run(dev.peanuts.mods.ModShaders.TOOL, new String[] {new File(mod, "romfs").getPath(), lib == null ? "-" : lib.getPath(), new File(mod, "shaders").getPath()}, log.getPath());
+                    Log.i(TAG, "mod shaders: " + mod + ": exit " + code);
+                    if (code != 0) break;
+                    ok++;
+                }
+                line = code == 0 ? ok + " mod" + (ok == 1 ? "" : "s") + " done" : code == PackEngine.INTERRUPTED ? "stopped" : "the tool ended with code " + code;
+                if (code == PackEngine.INTERRUPTED) code = dev.peanuts.mods.ModShaders.STOPPED;
+            } catch (Throwable e) {   // the end below runs whatever happened: a flag left set would hold every later job's start
+                Log.e(TAG, "mod shaders", e);
+                line = String.valueOf(e);
+            } finally {
+                upgrading.set(false);
+                modShadersRunning = false;
+                Log.i(TAG, "mod shaders: " + title + ": code " + code + " after " + (SystemClock.elapsedRealtime() - t0) + " ms: " + line + " (log " + log + ")");
+                final int c = code;
+                final String l = line;
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    modShadersDone(to, c, l);
+                    List<Runnable> next = new ArrayList<>(afterUpgrade);
+                    afterUpgrade.clear();
+                    for (Runnable n : next) n.run();
+                });
+            }
+        }, "nxpack-mod-shaders");
+        t.start();
+    }
+
+    private static void modShadersDone(Messenger to, int code, String line) {
+        Message r = Message.obtain(null, MSG_MOD_SHADERS_DONE);
+        Bundle b = new Bundle();
+        b.putInt(dev.peanuts.mods.ModShaders.KEY_CODE, code);
+        b.putString(dev.peanuts.mods.ModShaders.KEY_LINE, line);
+        r.setData(b);
+        try { to.send(r); } catch (RemoteException e) { Log.w(TAG, "mod shaders: the launcher is gone: " + e); }
+    }
+    // PEANUTS end
+
     /** Waits while the policy pauses the job; false when the job is to stop */
     private boolean waitWhileAuto(Job j) throws InterruptedException {
         // PEANUTS: a step that could not be held ended while the job said paused (hold, #803), and the pause is over: the next step runs as running
@@ -1654,6 +1738,12 @@ public final class PackService extends Service {
                 return true;
             case MSG_UPGRADE:   // PEANUTS: the in-place shader upgrade
                 upgrade(m);
+                return true;
+            case MSG_MOD_SHADERS:   // PEANUTS: the shaders files mods bring
+                modShaders(m);
+                return true;
+            case MSG_MOD_SHADERS_STOP:   // PEANUTS: Play without them
+                if (modShadersRunning) engine.interrupt();
                 return true;
             default:
                 return false;

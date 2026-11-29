@@ -74,6 +74,7 @@ The game builds Mii heads from the console's MiiModel system data, starting at b
 ## Found on this game
 
 - [Version-specific pixel shaders in an Android build](../../../docs/reference/shaders.md#other-versions-pixel-shaders-return-during-android-translation). <!-- PEANUTS -->
+- A custom-track files mod's own effects drew without the shaders they bring (20 keys over the title demo and a race not in the library, all in the tracks' `course.ptcl`; its files hold 1,170 shaders the game's library lacks, of 11,997; with the mod's own library none was missing on an AYN Thor): [The models a files mod brings draw incompletely](../../../docs/reference/shaders.md#the-models-a-files-mod-brings-draw-incompletely-android). <!-- PEANUTS -->
 
 - **Android title-screen NULL texture registration:** `treg` cleared the entry and then dereferenced the NULL texture while updating its buffer flag (SIGSEGV read at `0x4`). The flag now clears without reading the texture; the production registration regression passes under UBSan. A 90-second Turnip run reaches the title and menus at about 60 fps, including a NULL registration, with no recorded crash; a race remains unchecked. See [Clearing a Vulkan texture registration](../../../docs/reference/rendering.md#clearing-a-vulkan-texture-registration).
 

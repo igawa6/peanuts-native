@@ -2081,6 +2081,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** `DM_VK_RT_LOG=<w>x<h>` lists a draw's texture bindings: before, the cube maps and the copy pass's depth texture were missing; after, they are present. `DM_VK_UB_PEEK=<key>` with `DM_VK_UB_PEEK_AT` shows the two words (low 20 bits of one, high bits of the other). On a replay of the capture the picture went from dark to lit and the three missing health bars appeared. The Metal host (`nvn_mtl.m`) has the same pattern; not checked.
 - **Found on:** [FINAL FANTASY XII THE ZODIAC AGE](../../dm/games/0100EB100AB42000/README.md) (0100EB100AB42000): the shaders `a4937ef7594b21e3` (cube maps of the lit materials) and `1f225c10a8c8c313` (the copy pass's depth texture; [GitHub issue #920](https://github.com/igawa6/peanuts-native/issues/920)).
 
+### The models a files mod brings draw incompletely (Android)
+
+- **Symptom:** with a files mod on (a mod of RomFS files, laid over the game's), parts of its own models are missing while the game's own draw; `[RED] vk: shader … (program stage N) is not in the shader library` for keys none of which are in the profile's `shader_map.tsv`, the same keys every run of the same place.
+- **Cause:** the game's library is made from the game's RomFS at Prepare. A mod's models and effects carry shaders of their own (BNSH in its `.bfres` / `.bfsha` and effect `.ptcl` files, inside Yaz0 `.szs`), which no split of the game's files finds.
+- **Fix:** each files mod gets a library of the shaders its files hold that the game's library lacks (`dm/peanuts/mods/mod_shaders.py`, made by the packer after the install and before a start), and the host searches it after the game's (`DM_VK_SHLIB_MODS`, `vka_shader.c` `lib_find`): [Shaders a mod brings](../../android/SHADERS.md#shaders-a-mod-brings).
+- **Check:** the start's log has `mod shader library … : <n> shaders, searched after the game's`, and no `is not in the shader library` line where the mod's models draw. The host logs at most 32 such lines a run, so a count from before the fix is a floor. The map of the mod's scan (`shader_split.py`'s source column) names the file of each missing key, and so the track or object it belongs to.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#found-on-this-game) 4.0.1 with a custom-track mod: 20 shaders missing over the title demo and one of its races, all in the tracks' particle effects (`course.ptcl`); its files hold 1,170 shaders the game's library lacks. With the mod's library, none missing on an AYN Thor (Android 13).
+
 <!-- PEANUTS end -->
 
 ## Optional page candidates for compute-mesh raw loads

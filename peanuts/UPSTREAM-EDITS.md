@@ -4677,3 +4677,24 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+## The shaders a files mod brings (2026-11-29)
+
+A files mod with models of its own brings shaders the game's library lacks, and the host left their draws out. Each mod with files now gets a library of those
+shaders beside its files (`dm/peanuts/mods/mod_shaders.py`: `shader_split.py`'s scan of the mod's files, the game's keys left out, `vk_android_build.py` on the
+rest), made by the packer after the install and before a start, and the host searches it after the game's. [Shaders a mod brings](../android/SHADERS.md#shaders-a-mod-brings).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_shader.c` | 6 | `mod_libs_load` / `lib_find` (one span) and its call in `lib_load`; `vka_shader_by_key`, `vka_shader_lib_has`, `vka_shaders_by_keys` and `vka_prog_shaders` look a key up through `lib_find` | `// PEANUTS begin`/`end`, `// PEANUTS:` |
+| `android/app/src/ondevice/java/dev/nxnative/android/PackService.java` | 3 | `MSG_MOD_SHADERS*`; their cases in `handle`; `modShaders` / `modShadersDone` (one span) | `/** PEANUTS: */`, `// PEANUTS:`, `// PEANUTS begin`/`end` |
+| `android/app/src/main/java/dev/nxnative/android/MainActivity.java` | 1 | `launch` goes on through `launchModShaders` (in the upgrade's span) | `PEANUTS begin`/`end` |
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 1 | the `DM_VK_SHLIB_MODS` line after the mods' `DM_ROMFS_OVERLAY` | `// PEANUTS:` |
+| `android/app/build.gradle` | 1 | `dm/peanuts/mods/*.py` into `tools.zip` | `// PEANUTS:` |
+| `android/SHADERS.md`, `docs/reference/shaders.md`, `docs/agents/symptoms.md`, `dm/games/0100152000022000/README.md` | 1 each | the section, the entry, its symptom line, the game note's line | `<!-- PEANUTS -->` spans / generated |
+| `docs/env_switches.tsv`, `docs/advanced_settings.tsv` | 1, 1 | the `DM_VK_SHLIB_MODS` row (internal: the launcher sets it) | `[PEANUTS]` / Peanuts' row |
+
+Peanuts' own files: `dm/peanuts/mods/mod_shaders.py`, `dev.peanuts.mods.ModShaders`, `dev.peanuts.build.ModShadersUi`, `ModRuntime.shadersTodo` / `shadersEnv`,
+the install's question in `ModsSection.importDone`, `peanuts/tests/test_mod_shaders.py`, `test_mod_shaders_java.py`, `ModShadersJvmTest`.
+
+Upstream candidate: no (Peanuts' mods).
