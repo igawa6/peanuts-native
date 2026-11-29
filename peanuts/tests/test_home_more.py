@@ -1,7 +1,8 @@
 """Home, part 2 (on top of the five views): the key glyphs follow the controller (dev.peanuts.ui.PadGlyphs, Pads), "New" and the jump by letter
 (HomeOrder; on the JVM with android/app/src/jvmtest's HomeOrderJvmTest and PadGlyphsJvmTest, skipped without a JDK), Home's colours from the
 chosen cover in every view, Continue, the strip's tick per game, the covers' glide and their flight into a game's page (FlipCovers), a pinch
-(HomePinch), the split for a tablet, and the layout report for peanuts/scripts/home_layout.py. Y and a long press open the game's page at once,
+(HomePinch), the split for a tablet, the layout report for peanuts/scripts/home_layout.py, and long lists (LazyGrid builds and draws only the
+rows near the screen). Y and a long press open the game's page at once,
 and the tabs are the states only. The checks below read the sources: what must stay wired."""
 import shutil
 import subprocess
@@ -69,6 +70,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (code == KeyEvent.KEYCODE_BUTTON_L2) { jumpLetter(v, -1, ev.getRepeatCount() > 0); return true; }', keys)
         self.assertIn('if (code == KeyEvent.KEYCODE_BUTTON_R2) { jumpLetter(v, 1, ev.getRepeatCount() > 0); return true; }', keys)
         self.assertIn('LetterRail.show(fr, letters,', self.render)
+        self.assertIn('&& (filter != ALL || !PeanutsPrefs.librarySortGrouped(a));', self.render, 'the rail only for a list that reads A to Z')
 
     def test_motion(self):
         self.assertIn('FlipCovers.run(frame(), was, tiles, icons, PUi.dp(a, 16));', method(self.lib, 'private void glide() {'))
@@ -85,6 +87,17 @@ class Wiring(unittest.TestCase):
         self.assertIn('split = HomeViews.split(view, dual, docked(), widthDp(), heightDp()) && filter != BUILDING;', self.render)
         self.assertIn('m.put("layout", l.layout());', (UI / 'CtlPort.java').read_text(encoding='utf-8'))
         self.assertTrue((REPO / 'peanuts/scripts/home_layout.py').exists())
+
+    def test_long_lists(self):
+        lazy = (UI / 'LazyGrid.java').read_text(encoding='utf-8')
+        self.assertIn('final class LazyGrid implements ViewTreeObserver.OnPreDrawListener {', lazy, 'rows are built before the frame that needs them')
+        self.assertIn('int vis = near || l.hasFocus() ? View.VISIBLE : View.INVISIBLE;', lazy, 'far rows are not drawn, the focused one always is')
+        self.assertIn('if (moved != 0) { page.scrollBy(0, moved); return false; }', lazy, 'a row built above the screen moves nothing on it')
+        self.assertIn('if (lazy != null) { lazy.stop(); lazy = null; }', self.render)
+        for at in ('private void goTo(int i, boolean focus) {', 'private void splitEnd(List<Row> show) {', 'private void afterRender('):
+            self.assertIn('showCover(', method(self.lib, at), 'a jump, the pane and the focus put back build their cover first')
+        tape = (UI / 'CoverMarks.java').read_text(encoding='utf-8')
+        self.assertIn('                paint(new Canvas(b), w, h);', tape, 'the tape is drawn once a size')
 
     def test_recent_games(self):
         recent = (REPO / 'android/app/src/main/java/dev/peanuts/launch/RecentGames.java').read_text(encoding='utf-8')

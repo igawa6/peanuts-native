@@ -281,9 +281,13 @@ final class CoverMarks {
     /**
      * Across the cover of a game this app has no profile for: a strip of banana-yellow tape at -14 degrees with torn ends, NO SUPPORT once in its middle (so
      * no word is ever cut), small peanuts on both sides that may run off the edge. The letters grow with the cover (HomeViews.tapeText, 9 to 12 dp); under
-     * 72 dp the tape has only peanuts. Drawn in the cover's rounded corners.
+     * 72 dp the tape has only peanuts. Drawn in the cover's rounded corners. Drawn once a cover size into a picture that every tape of that size shows:
+     * drawn anew, the band's soft shadow is blurred on the GPU and the rounded clip is a path, about 12 GPU steps a cover in every frame (Home redraws
+     * whole frames while the background drifts); the picture is one.
      */
     static final class Tape extends View {
+        private static final android.util.LruCache<String, android.graphics.Bitmap> DRAWN = new android.util.LruCache<>(6);   // by size and colours
+        private static final Paint PICTURE = new Paint(Paint.FILTER_BITMAP_FLAG);
         private static final String WORDS = "NO SUPPORT";
         private final Paint band = new Paint(Paint.ANTI_ALIAS_FLAG), letters = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Drawable peanut;
@@ -304,8 +308,19 @@ final class CoverMarks {
         }
 
         @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
+            int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
+            String key = w + "x" + h + "|" + radius + "|" + band.getColor() + "|" + letters.getColor();
+            android.graphics.Bitmap b = DRAWN.get(key);
+            if (b == null) {
+                b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                paint(new Canvas(b), w, h);
+                DRAWN.put(key, b);
+            }
+            c.drawBitmap(b, 0, 0, PICTURE);
+        }
+
+        private void paint(Canvas c, float w, float h) {
             float density = getResources().getDisplayMetrics().density, coverDp = Math.min(w, h) / density;
             r.set(0, 0, w, h);
             round.reset();

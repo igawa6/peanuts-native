@@ -155,6 +155,7 @@ public final class Library {
     private boolean split;
     private LinearLayout paneBox;    // that pane (null when Home is not split)
     private LinearLayout gridInto;   // where grid() puts its rows: the box, or the split's left column
+    private LazyGrid lazy;   // the games' grid of this render, which builds its rows as they come near the screen (null for a strip or the Building cards)
     private View chosenCell;         // split, by touch: the cover the pane shows (its ring stays on)
     private final Map<String, Cover> coverOf = new HashMap<>();   // the covers showing, by title ID
     private static final int PANE = 320;
@@ -282,6 +283,7 @@ public final class Library {
                 String id = played;
                 if (l == null || l.a != x || id == null) return;
                 played = null;
+                l.showCover(id);
                 View cover = l.keyed.get("cover:" + id);
                 TextView tile = l.tiles.get(id);
                 if (cover == null && l.shelf != null) {   // Row, Carousel: the strip chooses it
@@ -1248,6 +1250,7 @@ public final class Library {
         Motion.clear();
         box.removeAllViews();
         tiles.clear(); keyed.clear(); coverOf.clear(); paneBox = null; chosenCell = null; gridInto = null;
+        if (lazy != null) { lazy.stop(); lazy = null; }
         lostKey = null; restoreKey = null;   // the removal above is not a focus lost to restore at the next rebuild
         buildStatus = null; buildBody = null; buildPct = null; buildBar = null; buildGoOn = null; coverPill = null; coverMark = null; coverWords = null; factsBuild = null;
         firstCover = null;
@@ -1352,24 +1355,21 @@ public final class Library {
         if (show.isEmpty() && !find.isEmpty()) noHit();   // Find matched nothing: a sentence and Clear, not an empty page
         else if (HomeViews.shelf(view)) shelf(show);
         else if (view == HomeViews.COMPACT) {
-            List<View> cells = new ArrayList<>();
-            for (Row r : show) cells.add(compactCell(r));
             splitStart();
-            grid(cells, cols, 10, PUi.GAP);
+            lazyGrid(show.size(), cols, 10, PUi.GAP, 48, i -> compactCell(show.get(i)));
             splitEnd(show);
         } else {
             boolean named = view != HomeViews.COVERS;   // Covers: many small covers without names (the bottom screen, a long press or the name bar names them)
             int gap = named ? PUi.GAP : 10;
             int cell = (gridDp() - 40 - gap * (cols - 1)) / cols;   // Banana's 20 dp gutters
-            List<View> cells = new ArrayList<>();
-            for (Row r : show) cells.add(coverCell(r, cell, named));
             splitStart();
-            grid(cells, cols, named ? 16 : gap, gap);
+            lazyGrid(show.size(), cols, named ? 16 : gap, gap, cell, i -> coverCell(show.get(i), cell, named));
             splitEnd(show);
         }
         dockRoom(any);
         // the letter rail: a long list sorted by name, in the views that scroll; ZL and ZR jump by letter with a controller in every view
-        boolean rail = !HomeViews.shelf(view) && LibrarySort.AZ.equals(sort) && show.size() >= RAIL_FROM && find.isEmpty();
+        boolean rail = !HomeViews.shelf(view) && LibrarySort.AZ.equals(sort) && show.size() >= RAIL_FROM && find.isEmpty()
+                && (filter != ALL || !PeanutsPrefs.librarySortGrouped(a));   // All grouped by state is three A-Z runs: no rail can read in that order
         FrameLayout fr = frame();
         LinkedHashMap<String, Integer> letters = rail ? HomeOrder.letters(rowNames(show)) : null;
         if (fr != null) fr.post(() -> LetterRail.show(fr, letters, PUi.dp(a, docked() ? 150 : 130), PUi.dp(a, docked() ? 110 : 24), (letter, i) -> goTo(i, false)));
@@ -1413,6 +1413,7 @@ public final class Library {
      * view); and the first rows enter when the user caused the rebuild.
      */
     private void afterRender(LinearLayout chipRow, String keep, android.widget.ScrollView page, int scrollY, boolean enter, int firstRow) {
+        if (keep != null && keep.startsWith("cover:")) showCover(keep.substring(6));
         boolean placed = focusGrid;
         focusAfterRender(chipRow);
         View v = placed || keep == null ? null : keyed.get(keep);
@@ -1686,6 +1687,7 @@ public final class Library {
         Row r = showNow.get(i);
         chosenId = r.id();
         if (shelf != null) { shelf.choose(i, true, true); return; }
+        showCover(r.id());
         View c = keyed.get("cover:" + r.id());
         if (c == null) return;
         if (focus && !box.isInTouchMode()) { Haptics.quiet(200); c.requestFocus(); return; }
@@ -1801,21 +1803,23 @@ public final class Library {
         for (int i = 0; i < cards.size(); i += cols) {
             LinearLayout r = new LinearLayout(a);
             r.setOrientation(LinearLayout.HORIZONTAL);
-            for (int k = 0; k < cols; k++) {
-                // a filler measures 0 high by itself: a plain View asked to match a row of unknown height takes all the height it is offered, and the
-                // row with it (a last Compact row or build card stood as tall as the rest of the page). It still matches the row, so the row takes its
-                // height from the other cells
-                View v = i + k < cards.size() ? cards.get(i + k) : new View(a) {
-                    @Override protected void onMeasure(int w, int h) {
-                        setMeasuredDimension(getDefaultSize(0, w), MeasureSpec.getMode(h) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(h) : 0);
-                    }
-                };
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-                if (k > 0) lp.leftMargin = PUi.dp(a, colGap);
-                r.addView(v, lp);
-            }
+            for (int k = 0; k < cols; k++) r.addView(i + k < cards.size() ? cards.get(i + k) : LazyGrid.filler(a), LazyGrid.params(a, k, colGap));
             PUi.add(gridInto != null ? gridInto : box, r, i == 0 ? 10 : rowGap);
         }
+    }
+
+    /** The games' grid: count cells in rows of cols, cell(i) made only when its row comes near the screen (LazyGrid). rowDp: the least a row is high */
+    private void lazyGrid(int count, int cols, int rowGap, int colGap, int rowDp, java.util.function.IntFunction<View> cell) {
+        LinearLayout into = gridInto != null ? gridInto : box;
+        lazy = new LazyGrid(page(), into, count, cols, colGap, PUi.dp(a, rowDp + rowGap), cell);
+        List<? extends View> rs = lazy.rows();
+        for (int i = 0; i < rs.size(); i++) PUi.add(into, rs.get(i), i == 0 ? 10 : rowGap);
+    }
+
+    /** Game id's cover in the grid is built now (its row may not have come near the screen yet): a jump to it, the focus or the pane put back on it */
+    private void showCover(String id) {
+        Integer i = id == null ? null : gridPos.get(id);
+        if (lazy != null && i != null) lazy.show(i);
     }
 
     /** The width the grid has, in dp: Home's column, less the pane when Home is split */
@@ -1843,6 +1847,7 @@ public final class Library {
     private void splitEnd(List<Row> show) {
         gridInto = null;
         if (paneBox == null || show.isEmpty()) return;
+        showCover(chosenId);
         Cover k = chosenId != null && coverOf.containsKey(chosenId) ? coverOf.get(chosenId) : coverOf.get(show.get(0).id());
         fillPane(k, false);
         android.widget.ScrollView pg = page();

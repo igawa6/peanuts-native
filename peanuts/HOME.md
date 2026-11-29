@@ -70,7 +70,8 @@ checked by reading the sources (`peanuts/tests/test_home_views.py`, `test_home_f
 
 - The key bar (Row and Carousel on a wide screen with a controller) and every key glyph show the buttons of the pad in use: letters, or a
   PlayStation pad's cross, circle, square and triangle (`PadGlyphs`).
-- A long list sorted by name (24 games or more) has a letter rail at the right edge for touch (`LetterRail`).
+- A long list sorted by name (24 games or more) has a letter rail at the right edge for touch (`LetterRail`), when it reads A to Z: not in All
+  while the sort keeps the states apart (three A to Z runs).
 - Continue, the game played last: a pill at the end of the tabs on a wide screen, a card above the games on a phone held upright.
 - A long press on the app's icon offers the last four games played; a game can get its own icon on the phone's home screen (its sheet).
 
