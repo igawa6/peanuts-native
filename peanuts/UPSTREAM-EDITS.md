@@ -4704,3 +4704,13 @@ A new profile, `dm/games/010060A00B53C000/` (1.1.3167, v327680), made from the N
 | `dm/games/README.md` | 1 | the game's row | `<!-- PEANUTS -->` in its last cell |
 
 Upstream candidate: could be (Banana Native has no profile for Broforce; it was not run on the Mac).
+
+### DEAD OR ALIVE Xtreme 3 Scarlet (01009CC00C97C000) game profile (2026-11-30)
+
+Adds the Android game profile and generated shader tables for DEAD OR ALIVE Xtreme 3 Scarlet, the free-to-play edition (update 1.0.6, `v393216`), Koei Tecmo's KTGL engine on SDK 6.4.2. Its shader tables need the split's `.lnk` reader (#1244); 7 of its shaders are run-time GLSLC compiles captured on the phone (`DM_GLSLC_CAPTURE`).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/01009CC00C97C000/` (new: `game.tsv`, `README.md`, shader tables, `shader_files.tsv`) + its row in `dm/games/README.md` | 1 | Peanuts-only profile for DEAD OR ALIVE Xtreme 3 Scarlet (`1.0.6`) | marked (`game.tsv`, `README.md`, row); generated tables allow-listed in `peanuts/upstream-unmarked.txt` |
+
+Upstream candidate: yes (the game profile).
