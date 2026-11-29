@@ -267,6 +267,7 @@ int main(int argc, char **argv) {
             goto done;
 
         case SDL_WINDOWEVENT:
+            fprintf(stderr, "[dmhost] winevent %d\n", ev.window.event);
             if (ev.window.event == SDL_WINDOWEVENT_RESIZED) {
                 SDL_GetWindowSize(win, &pw.width, &pw.height);
                 // Re-notify the replay of the new size
@@ -291,6 +292,9 @@ int main(int argc, char **argv) {
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP: {
             int slot = ctrl_slot_for_jid(ev.cbutton.which);
+            fprintf(stderr, "[dmhost] btn jid=%d slot=%d btn=%d %s\n",
+                    (int)ev.cbutton.which, slot, ev.cbutton.button,
+                    ev.type == SDL_CONTROLLERBUTTONDOWN ? "down" : "up");
             if (slot < 0) break;
             int ak = sdl_button_to_ak((SDL_GameControllerButton)ev.cbutton.button);
             if (ak >= 0) nxhost_input_key(g_ctrl[slot].device, ak,
