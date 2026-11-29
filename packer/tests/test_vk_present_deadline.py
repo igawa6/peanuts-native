@@ -83,6 +83,7 @@ _Atomic uint64_t dm_present_ns;   // hle_thread.c: DM_HITCH_DUMP's clock
 static uint64_t test_now, queue_delay, wait_delay, deadline;
 static int submit_error, hung, submitted, presented, unlocked;
 static int pushes; // copy watcher entries queued (cw_push)
+static int untimed_ok; // a case whose period is no whole number of refreshes: the frame goes out untimed ("now" less half a refresh)
 static void cw_push(uint32_t id, unsigned k) { (void)id; (void)k; pushes++; }
 // even frame pacing (vka_present.c pace_predict): the switches as the test sets them; the frame limit is test_lim
 static vkpace g_pace;
@@ -106,7 +107,7 @@ static VkResult present(int q, const VkPresentInfoKHR *pi) {
     (void)q; assert(submitted && !unlocked && pi->pNext);
     const VkPresentTimeGOOGLE *pt = pi->pNext->pTimes;
     assert(pt->presentID == 7); deadline = pt->desiredPresentTime;
-    assert(deadline >= test_now); presented++; return 0;
+    assert(deadline >= test_now || untimed_ok); presented++; return 0; // untimed_ok
 }
 static struct { VkResult (*vkQueueSubmit)(int, int, const void *, int);
     VkResult (*vkQueuePresentKHR)(int, const VkPresentInfoKHR *); } vk = {submit, present};
@@ -125,7 +126,7 @@ static void reset(void) {
     g_grid_timed = g_grid_late = g_grid_presents = 0;
     test_now = anchor + 2000000; queue_delay = wait_delay = deadline = 0; dm_present_ns = 0;
     submit_error = hung = submitted = presented = unlocked = 0;
-    pushes = 0; // copy watcher
+    pushes = 0; untimed_ok = 0; // copy watcher
     g_pace = (vkpace){0}; g_nc_rechained = 0; test_even = 0; test_lim = 30; // even frame pacing off
 }
 // even frame pacing at a 60 fps limit (two refreshes a frame): the prediction made before the queue lock moves the chain under it, the frame and its hold are noted
@@ -145,6 +146,18 @@ static void even_pacing_cases(void) {
     exercise();
     assert(presented == 1 && unlocked == 1 && !g_nc_rechained && !pushes);
     assert(deadline == anchor + 4 * r - r / 2 && !g_pace.valid && !g_pace.hold_until && !g_pace.pred);
+    // b2) a 40 and a 45 fps limit (under VKPACE_EVEN_MIN_FPS): DM_VK_PACE_EVEN does nothing either, the deadline and the chain as without it
+    //     (45 fps is no whole number of refreshes: both runs go out untimed)
+    for (int lim = 40; lim <= 45; lim += 5) {
+        reset(); test_lim = lim; untimed_ok = lim == 45;
+        exercise();
+        const uint64_t off_deadline = deadline, off_last = g_grid.last;
+        reset(); test_even = 1; test_lim = lim; untimed_ok = lim == 45;
+        g_pace.valid = 1; g_pace.grid = g_grid.last; g_pace.pred = g_grid.last + r; g_pace.k = 1;
+        exercise();
+        assert(presented == 1 && unlocked == 1 && !g_nc_rechained && !pushes);
+        assert(deadline == off_deadline && g_grid.last == off_last && !g_pace.valid && !g_pace.hold_until && !g_pace.pred);
+    }
     // c) a stale prediction (made for a frame the chain no longer ends at): not applied
     reset(); test_even = 1; test_lim = 60;
     g_pace.valid = 1; g_pace.grid = g_grid.last - 2 * r; g_pace.pred = g_grid.last + r; g_pace.k = 1;
@@ -249,6 +262,46 @@ int main(void) {
             subprocess.run(['cc', '-std=c11', '-Wall', '-Werror', '-I', str(ROOT), '-I', str(ROOT / 'third_party/vulkan-headers/include'),
                             '-x', 'c', '-', '-o', str(exe)], input=code, encoding='utf-8', check=True)
             subprocess.run([str(exe)], check=True)
+
+    # even frame pacing's gate (vka_present.c vka_pace_even_on, vka_pace_depth): the frame limiter's DM_FPS_LIMIT_DEPTH default is 1 only at a 60 fps limit
+    @unittest.skipUnless(shutil.which('cc'), 'C compiler required')
+    def test_even_pacing_gate_and_depth_default(self):
+        source = (ROOT / 'engine/gfx/vk_android/vka_present.c').read_text()
+        lines = [next(l for l in source.splitlines() if l.startswith(sig)) for sig in ('int vka_pace_even_on(int lim) {', 'int vka_pace_depth(int lim) {')]
+        program = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#include "engine/gfx/vk_android/vka_panel.h"
+static int env_even = -1, env_depth = -1;   // -1 = not set
+static int test_env(const char *k, int fallback) {
+    int v = !strcmp(k, "DM_VK_PACE_EVEN") ? env_even : !strcmp(k, "DM_FPS_LIMIT_DEPTH") ? env_depth : -1;
+    return v < 0 ? fallback : v;
+}
+#define VKA_ENV(k, fallback) test_env(k, fallback)
+''' + '\n'.join(lines) + r'''
+int main(void) {
+    static const int caps[] = {20, 30, 40, 45, 59, 60, 120};
+    for (unsigned i = 0; i < sizeof caps / sizeof caps[0]; i++) {
+        int lim = caps[i], on = lim >= 60;
+        env_even = 1; env_depth = -1;
+        assert(vka_pace_even_on(lim) == on && vka_pace_depth(lim) == on);   // the default: 1 at 60 fps or more, 0 below
+        env_depth = 2; assert(vka_pace_depth(lim) == 2);                     // set on its own, it wins at any limit
+        env_depth = 9; assert(vka_pace_depth(lim) == 0);                     // out of range: off
+        env_even = 0; env_depth = -1;
+        assert(!vka_pace_even_on(lim) && !vka_pace_depth(lim));            // the option off
+        env_even = -1; assert(!vka_pace_even_on(lim) && !vka_pace_depth(lim));
+    }
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as td:
+            src, exe = Path(td) / 'gate.c', Path(td) / 'gate'
+            src.write_text(program)
+            compiled = subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT), str(src), '-o', str(exe)], capture_output=True, text=True)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            ran = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
 
 
     @unittest.skipUnless(shutil.which('cc'), 'C compiler required')

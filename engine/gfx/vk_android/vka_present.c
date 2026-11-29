@@ -898,8 +898,8 @@ static void cw_drop(unsigned k, uint64_t t_fw) {
 //  - DM_VK_PRESENT_AHEAD_MS=<ms> (live, default 0; DM_VK_PACE_EVEN: 33): after a timed frame was presented and the queue lock dropped, the present thread returns no
 //    sooner than that long before the frame's grid point (never less than the compositor's lead + 2 ms; pace_hold). The frame itself goes to the compositor at once;
 //    the later return holds the game back through the present queue (gpb_present_wait, gpb_present_progress), so it runs closer to what the display shows
-//  - DM_VK_PACE_EVEN=1 (a profile option) gives both, and the frame limiter's DM_FPS_LIMIT_DEPTH, their defaults while the frame limit is VKPACE_EVEN_MIN_FPS or more (at 30 it only added latency: 75 -> 87 ms
-//    on Ys X: Nordics); a sub-switch set on its own wins. Read live, here and by the frame limiter (vka_pace_depth below), through vka_pace_even_on
+//  - DM_VK_PACE_EVEN=1 (an environment switch, off by default) gives both, and the frame limiter's DM_FPS_LIMIT_DEPTH, their defaults while the frame limit is VKPACE_EVEN_MIN_FPS (60) or more (at 30 it only added latency: 75 -> 87 ms
+//    on Ys X: Nordics; at 40 it gave no gain); a sub-switch set on its own wins. Read live, here and by the frame limiter (vka_pace_depth below), through vka_pace_even_on
 static int g_fg_on;   // (defined with its comment below)
 static vkpace g_pace;   // present thread
 static _Atomic uint32_t g_nc_rechained; static _Atomic uint64_t g_pace_wait_ns, g_pace_wait_max;   // the statistics line

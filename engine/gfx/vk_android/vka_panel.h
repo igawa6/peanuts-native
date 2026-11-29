@@ -133,7 +133,7 @@ static inline uint64_t vkgrid_next(vkgrid *g, uint64_t anchor, uint64_t r, uint6
 // A frame whose copy into the swapchain image ends after the compositor's latch for its grid point is shown a refresh late, and the next frame, which keeps its own grid
 // point, is shown for a single refresh (8.3 ms on 120 Hz). The no-catch-up rule predicts where the previous frame is really shown and lets the chain go on from there.
 // The present thread owns the state; these parts are free of Vulkan so the unit test (t_android_panel.c) and the present test (test_vk_present_deadline.py) can drive them
-enum { VKPACE_EVEN_MIN_FPS = 40 };   // DM_VK_PACE_EVEN acts only at a frame limit of this many fps or more (at 30 it only added latency on Ys X: Nordics)
+enum { VKPACE_EVEN_MIN_FPS = 60 };   // DM_VK_PACE_EVEN acts only at a frame limit of this many fps or more (Ys X: Nordics: at 40 no gain, a 35 fps game had no catch-up frames; at 30 only latency)
 typedef struct {
     uint64_t grid;        // the grid point the last timed frame aimed at (0 = none)
     uint64_t pred;        // the grid point it is predicted to be shown at (0 = no prediction), made before the queue lock and applied under it (vkpace_rechain)

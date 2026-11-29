@@ -670,7 +670,7 @@ static void fps_limit_wait(void) {
     { uint64_t vka_panel_tick(uint64_t) __attribute__((weak)); if (!fixed && &vka_panel_tick) period = vka_panel_tick(period); }
     uint64_t wake = fps_pace_next(&next, now, period);   // fps_pace.h
     if (wake) plat_wait_until(wake);   // fps_pace.h (#887)
-    // DM_FPS_LIMIT_DEPTH=<n> (live; default 0 = off, 1 with DM_VK_PACE_EVEN at 40 fps or more): the next frame also waits until all but the last n frames the game
+    // DM_FPS_LIMIT_DEPTH=<n> (live; default 0 = off, 1 with DM_VK_PACE_EVEN at 60 fps or more): the next frame also waits until all but the last n frames the game
     // presented were handed to the display (gpb_present_progress), at most two periods, so the game runs behind the display instead of filling the present queue. The
     // Vulkan layer reads the switches live, as its own present does (vka_present.c vka_pace_depth); without it (the unit tests) there is no such wait. A wait of
     // half a period or more restarts the limiter's phase from its end (fps_pace_resume)
