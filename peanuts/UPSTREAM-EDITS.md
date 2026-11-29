@@ -4650,3 +4650,13 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+### Hogwarts Legacy (`0100F7E00C70E000`): set `tbuf_copy off` and note Hogsmeade 60 fps fix (2026-11-30)
+
+Sets `tbuf_copy off` for Hogwarts Legacy (`0100F7E00C70E000`, update `1.0.5` / `v327680`) and records the ROG Phone 9 FE Hogsmeade 60 fps before/after measurements. Depends on the `vka_*` / `tbuf_copy` PR.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/0100F7E00C70E000/game.tsv` | 1 | `tbuf_copy off` | `# PEANUTS:` |
+| `dm/games/0100F7E00C70E000/README.md` | 1 | Hogsmeade 60 fps performance fix and measurements | `<!-- PEANUTS -->` |
+
+Upstream candidate: yes (per-game profile opt-in).
