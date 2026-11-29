@@ -199,7 +199,9 @@ static void sead_rate_check(void) {
         double game = run(fps, 600, &lo, &hi), wall = 600 / fps;
         assert(fabs(game - wall) < 1.0 / 60 + 1e-9 && lo >= 10 && hi <= 60 && hi - lo <= 1);
     }
+    uint64_t g0 = dm_game_time_ns();
     double g = run(20, 400, &lo, &hi); assert(lo == 20 && hi == 20 && fabs(g - 20) < 1e-6);   // a 20 fps limit: 20 every frame
+    assert(fabs((double)(dm_game_time_ns() - g0) - 20e9) < 1e4);   // PEANUTS: the overlay's game clock got the same 20 s
     g = run(30, 300, &lo, &hi); assert(lo == 30 && hi == 30);
     g = run(5, 50, &lo, &hi); assert(lo == 10 && hi == 10 && fabs(g - 5) < 1e-6);   // below the floor: 10, the game at half speed (as on the Switch), no catching up
     g = run(120, 240, &lo, &hi); assert(lo == 60 && hi == 60);   // above the cap: 60

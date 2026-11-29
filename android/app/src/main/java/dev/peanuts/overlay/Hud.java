@@ -119,6 +119,7 @@ public final class Hud {
             Row r = new Row("FT", String.format(Locale.ROOT, "%.1f ms", rate[2]));
             if (!Float.isNaN(target) && !Float.isNaN(rate[2])) r.color = warn(FrameStats.level(rate[2], target));
             rows.add(r);
+            if (rate.length > 6 && rate[6] >= 0) rows.add(new Row("SPD", String.format(Locale.ROOT, "%.0f%%", rate[6] * 100f)));   // game speed
         }
         if (item(c, "gpu") && fresh && rate[5] >= 0) rows.add(new Row("GPU", String.format(Locale.ROOT, "%.1f ms", rate[5])));
         if (item(c, "cpu") && !Float.isNaN(cap)) {
@@ -294,6 +295,10 @@ public final class Hud {
             int col = fresh && !Float.isNaN(target) && !Float.isNaN(rate[2]) ? warn(FrameStats.level(rate[2], target)) : WHITE;
             put(s, v, col, FPS_SIZE, true);
             put(s, "fps", GREY, UNIT_SIZE, false);
+            if (fresh && rate.length > 6 && rate[6] >= 0) {   // game speed
+                put(s, "SPD", GREY, SECONDARY_SIZE, false);
+                put(s, String.format(Locale.ROOT, "%.0f%%", rate[6] * 100f), rate[6] < 0.95f ? LEVEL[1] : WHITE, SECONDARY_SIZE, false);
+            }
         }
         boolean bars = false;
         if (graph && n >= 10) {

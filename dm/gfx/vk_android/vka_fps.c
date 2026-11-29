@@ -10,6 +10,11 @@ static uint64_t g_win_t0, g_base_n, g_out_n, g_base_ns_sum, g_last_base, g_log_t
 static _Atomic uint32_t g_pub_base, g_pub_out, g_pub_ft;   // published: fps x 100, fps x 100, frame time in µs
 static _Atomic uint64_t g_pub_t;                          // when they were published (now_ns)
 static _Atomic int g_fg_state, g_fg_mult;                 // frame generation: 0 off, 1 generating, 2 on but not generating (warming up, paced out), -1 unavailable; frames per game frame
+// PEANUTS: game speed, the game's own time against real time over the same window (hle_fpslock.c dm_game_time_ns: what a pacing that knows the game's step handed it).
+// -1 when no pacing added any: the game runs on its own clock, whose time is real time
+__attribute__((weak)) uint64_t dm_game_time_ns(void);
+static uint64_t g_game0;
+static _Atomic int32_t g_pub_speed = -1;                  // published: game speed x 1000, -1 unknown
 
 void vka_fps_fg(int state, int mult) { atomic_store(&g_fg_state, state); atomic_store(&g_fg_mult, mult); }
 
@@ -28,11 +33,15 @@ void vka_fps_note(int shown, int generated) {
     atomic_store(&g_pub_base, (uint32_t)(g_base_n / s * 100 + 0.5));
     atomic_store(&g_pub_out, (uint32_t)(g_out_n / s * 100 + 0.5));
     atomic_store(&g_pub_ft, g_base_n ? (uint32_t)(g_base_ns_sum / g_base_n / 1000) : 0);
+    uint64_t gt = dm_game_time_ns ? dm_game_time_ns() : 0;   // PEANUTS: game speed over this window
+    int32_t speed = g_game0 && gt > g_game0 ? (int32_t)((gt - g_game0) * 1000.0 / dt + 0.5) : -1; g_game0 = gt;
+    atomic_store(&g_pub_speed, speed);
     atomic_store(&g_pub_t, t);
     if (t - g_log_t >= 15000000000ull) {
         g_log_t = t;
-        int st = atomic_load(&g_fg_state);
-        VLOG("fps: %.1f game frames a second (%.1f ms), %.1f presented%s", g_base_n / s, g_base_n ? g_base_ns_sum / g_base_n / 1e6 : 0.0, g_out_n / s,
+        int st = atomic_load(&g_fg_state); char sp[32] = "";   // PEANUTS: game speed in the log
+        if (speed >= 0) snprintf(sp, sizeof sp, ", game speed %.1f%%", speed / 10.0);
+        VLOG("fps: %.1f game frames a second (%.1f ms), %.1f presented%s%s", g_base_n / s, g_base_n ? g_base_ns_sum / g_base_n / 1e6 : 0.0, g_out_n / s, sp,
              st == 1 ? " (frame generation on)" : st == 2 ? " (frame generation on, not generating)" : st < 0 ? " (frame generation unavailable)" : "");
     }
     g_win_t0 = t; g_base_n = g_out_n = g_base_ns_sum = 0;
@@ -48,7 +57,7 @@ static float gpu_ms(void) {
 }
 
 int nxhost_fps(float *out, int n) {
-    float v[6];
+    float v[7];   // PEANUTS: [6] game speed
     uint64_t t = atomic_load(&g_pub_t);
     int fresh = t && now_ns() - t < 2500000000ull;   // no present for 2.5 s (a load, the app in the background): nothing to show
     v[0] = fresh ? atomic_load(&g_pub_base) / 100.0f : 0;
@@ -57,7 +66,8 @@ int nxhost_fps(float *out, int n) {
     v[3] = (float)atomic_load(&g_fg_state);
     v[4] = (float)atomic_load(&g_fg_mult);
     v[5] = fresh && n > 5 ? gpu_ms() : -1;
-    for (int i = 0; i < n && i < 6; i++) out[i] = v[i];
+    int32_t sp = atomic_load(&g_pub_speed); v[6] = fresh && sp >= 0 ? sp / 1000.0f : -1;   // PEANUTS: game speed (1 = normal), -1 unknown
+    for (int i = 0; i < n && i < 7; i++) out[i] = v[i];
     return fresh;
 }
 #endif
