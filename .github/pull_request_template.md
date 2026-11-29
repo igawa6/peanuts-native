@@ -4,6 +4,9 @@
 
 <!-- The symptom or the need, the cause, and the change. Link the issue (Fixes #...) and the reference entry or game note it adds. -->
 
+Fixes #<!-- the issue this closes, or delete the line --> <!-- PEANUTS: issue and dependency lines -->
+Depends on: #<!-- the open pull request this one needs first, or delete the line -->
+
 ## Checked
 
 <!-- Delete what does not apply. Say what was not checked too. How to check a change: docs/agents/06-dev-loop.md, "Checking a change for Android". -->
@@ -11,7 +14,7 @@
 - Python tests: <!-- e.g. python3 -m unittest discover -s dm/tools/tests (includes the launcher's JVM tests, test_android_*.py) -->
 - Phone runs on the test app: <!-- game, title ID and version; about 20 s of play past the level load; new [RED] lines, crashes, frame times -->
 - GPU drivers: <!-- the system driver and a Turnip driver (DM_VK_DRIVER), with versions -->
-- Phone, chip, RAM and Android version: <!-- e.g. Snapdragon 8 Elite Gen 5, 16 GB, Android 16 -->
+- Tested on: <!-- phone, chip, RAM and Android version, e.g. Snapdragon 8 Elite Gen 5, 16 GB, Android 16 --> <!-- PEANUTS: Tested on -->
 - Measurements before and after, where the change is about speed, memory, power or heat
 
 ## Docs
