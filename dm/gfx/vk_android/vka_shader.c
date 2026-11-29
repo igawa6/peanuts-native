@@ -853,6 +853,14 @@ vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
         if (m && V.memu && (e->stage == DMSH_VK_STAGE_TS || e->stage == DMSH_VK_STAGE_MS)) {}   // drawn through compute: its converted modules are made at its first draw (vka_memu.c)
         else if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module(L, e, m, key, &why, err, sizeof err, e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_FOUT_COMPS", 1) ? s->fcomp : NULL, DMSH_VK_MOD_BASE); // PEANUTS (PR #164)
         if (m && !why && vka_rs_on() && s->mods[DMSH_VK_MOD_BASE]) rs_scan(s, L, e, m);   // PEANUTS: DM_RES_SCALE: its use of the translator's scale code (above)
+        // PEANUTS: the formats its shader images declare (vka_imgdecl.h), when it has any. Not on Qualcomm's driver (512.676, Adreno 740): an R32_UINT / R32G32_UINT view
+        // puts that format in the image's format list, the driver then makes the image without UBWC, and Kirby Star Allies' G-buffer, drawn uncompressed, came out in five
+        // vertical strips (DM_VK_UBWC=0 gives the same strips with no such view); the declared format's views stay off there (docs/reference/rendering.md)
+        if (m && !why && VKA_ENV("DM_VK_IMG_DECL", V.driver_id != VK_DRIVER_ID_QUALCOMM_PROPRIETARY)) {
+            int img = 0; for (uint32_t k = 0; k < e->bind_count; k++) img |= s->b[k].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            size_t nb = 0; char e3[96]; uint32_t *w = img ? vka_shlib_spirv(L, m, &nb, e3, sizeof e3) : NULL;
+            if (w) { vkid_spv_scan(w, nb / 4, &s->idecl); free(w); }
+        }
         if (!why && e->stage == DMSH_VK_STAGE_GS && VKA_ENV("DM_VK_GS_CLAIM", 1)) {   // memory writes: made once per primitive (vka_spv_gs_claim)
             char e2[256] = ""; s->gs_fx = gs_words(s, NULL, NULL, e2, sizeof e2);
             if (s->gs_fx < 0) VRED("geometry shader %016llx: memory writes not put under a claim (%s): drawn as it is, its writes repeated by the device's runs of each primitive", (unsigned long long)key, e2);
