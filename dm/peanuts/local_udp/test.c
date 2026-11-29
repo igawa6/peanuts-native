@@ -4,6 +4,7 @@
 #include "hle_coop.h"
 #include "dispatch.h"
 #include <assert.h>
+#include <sys/time.h>
 
 __thread _Atomic int dm_host_work;
 dm_game_profile_t g_profile;
@@ -11,6 +12,12 @@ static module_t main_module;
 module_t *g_mod = &main_module;
 int g_nmod = 1;
 static int last_error;
+static int native_wait_depth, native_wait_calls;
+void dm_thread_native_wait(int entering) {
+    assert(entering ? native_wait_depth == 0 : native_wait_depth == 1);
+    native_wait_depth += entering ? 1 : -1;
+    native_wait_calls++;
+}
 void dm_sk_seterr(int error) { last_error = error; }
 int dm_sk_geterr(void) { return last_error; }
 
@@ -52,9 +59,15 @@ int main(void) {
     assert(pn_socket_sendto(node,server,"ready",5,0,sender,length) == 5);
     assert(pn_socket_recvfrom(node,client,buf,sizeof(buf),0,NULL,NULL) == 5);
     assert(!memcmp(buf,"ready",5));
+    assert(native_wait_calls == 0);
+    const struct timeval timeout = {0, 10000};
+    assert(pn_socket_setsockopt(node,server,0xffff,0x1006,&timeout,sizeof(timeout)) == 0);
+    assert(pn_socket_fcntl(node,server,4,0) == 0);
+    assert(pn_socket_recvfrom(node,server,buf,sizeof(buf),0,NULL,NULL) == -35);
+    assert(native_wait_calls == 2 && native_wait_depth == 0);
     address[4] = 192;
     assert(pn_socket_sendto(node,client,"x",1,0,address,length) < 0);
     assert(pn_socket_close(node,client) == 0 && !pn_socket_valid(client));
     assert(pn_socket_close(node,server) == 0 && !pn_socket_valid(server));
-    puts("Passed: matching title and build, two exclusions, local round-trip, poll, close");
+    puts("Passed: matching title and build, two exclusions, local round-trip, poll, blocking wait, close");
 }

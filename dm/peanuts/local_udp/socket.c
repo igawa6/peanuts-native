@@ -1,4 +1,4 @@
-#include "dm.h"
+#include "hle.h"
 #include "hle_coop.h"
 #include "socket.h"
 #include <errno.h>
@@ -207,7 +207,7 @@ long pn_udp_recv(int fd,void *buf,size_t n,int flags,void *a,unsigned *len) {
     if (a && !len) return -14;
     pthread_mutex_lock(&local_lock);
     struct local_endpoint *p=endpoint(fd);
-    int native=p ? dup(p->rx) : -1;
+    int native=p ? fcntl(p->rx,F_DUPFD_CLOEXEC,0) : -1;
     int options=(flags & 2 ? MSG_PEEK : 0) |
         ((flags & 0x80) || (p && (p->flags & (4|0x800))) ? MSG_DONTWAIT : 0);
     int error = p ? local_error() : -9;
@@ -216,7 +216,14 @@ long pn_udp_recv(int fd,void *buf,size_t n,int flags,void *a,unsigned *len) {
     uint16_t from=0;
     struct iovec parts[]={{&from,sizeof(from)},{buf,n}};
     struct msghdr msg={.msg_iov=parts,.msg_iovlen=2};
-    long result=recvmsg(native,&msg,options);
+    long result=recvmsg(native,&msg,options | MSG_DONTWAIT);
+    if (result < 0 && errno == EAGAIN && !(options & MSG_DONTWAIT)) {
+        dm_thread_native_wait(1);
+        result=recvmsg(native,&msg,options);
+        int recv_error=errno;
+        dm_thread_native_wait(0);
+        errno=recv_error;
+    }
     if (result < 0) result=local_error();
     else if (result >= (long)sizeof(from)) {
         result-=sizeof(from);
