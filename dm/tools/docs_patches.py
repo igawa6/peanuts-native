@@ -178,6 +178,8 @@ SWITCH_BINDING = [
      'why': "off cost Breath of the Wild about 45 % more replay CPU on 512.676 with no difference in its picture, so only games whose push updates of deferred uniform ranges break there take it; the driver bug's own trigger, found and avoided in the replay, would serve every game"}),
     ('sb_gw', 'on', {'what': "a sized storage buffer's stores counted as pending writes for buffer textures", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS: #936
      'why': "nearly every storage buffer bind has a size, so for every game it would keep the pending-write list busy and take the CPU's copy away from buffer textures inside such buffers: a default for every game after a Thor A/B of replay CPU and pictures on the games that read buffer textures"}),
+    ('tbuf_copy', 'off', {'what': 'aligned read-only texel buffers viewed in place instead of copied per submission', 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',   # PEANUTS
+     'why': 'Hogwarts Legacy binds over 1,600 static UE4 skinning texel buffers a frame; copying them every submission burns 4-5 ms of replay CPU and bloats scratch memory, while other titles still need per-submission copies for CPU-refilled particle buffers'}),
     ('tex_soft', '', {'what': 'large block-compressed textures kept without their finest level', 'now': 'game', 'goal': 'game', 'purpose': 'memory',
      'why': 'a loss of detail chosen for a game that does not fit a device otherwise'}),
     ('occlusion_split_pass', 'on', {'what': 'split Qualcomm depth passes after counted occlusion queries', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',

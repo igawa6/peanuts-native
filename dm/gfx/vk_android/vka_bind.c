@@ -166,9 +166,34 @@ int vka_tabpool_ids(const vka_bstate *s, int st, const dmsh_vk_entry *e, const d
         while (j < i && !((bs[j].flags & VKA_BF_TABPOOL) && bs[j].step == b->step && (bs[j].bytes & 0xffff) == (b->bytes & 0xffff))) j++;
         if (j < i) continue;   // (its table was read for an earlier record)
         if (!n && dim) *dim = b->dim;
-        for (unsigned k = 0, cnt = b->bytes >> 16; k < cnt && n < max; k++) {
-            int tid = ubo_tex_id(s, (uint32_t)ubo_word(s, st, b->step - 1, (b->bytes & 0xffff) + 8u * k, 4, rd, ctx));
-            if (tid) ids[n++] = tid;
+        // PEANUTS: read the handle table in chunks of up to 64 entries per rd() call instead of one rd() per handle
+        int reg = b->step - 1;
+        unsigned base = b->bytes & 0xffffu, cnt = b->bytes >> 16;
+        if (reg < 0 || reg >= 16 || !s->ubo[st][reg].addr || !rd || !cnt) continue;
+        uint64_t usz = s->ubo[st][reg].size;
+        if (usz) {
+            if (base + 4u > usz) continue;
+            uint64_t mc = (usz - base - 4u) / 8u + 1u;
+            if (cnt > mc) cnt = (unsigned)mc;
+        }
+        uint64_t uaddr = s->ubo[st][reg].addr;
+        uint8_t buf[64 * 8];
+        for (unsigned k0 = 0; k0 < cnt && n < max;) {
+            unsigned chunk = cnt - k0; if (chunk > 64u) chunk = 64u;
+            size_t span = (size_t)8u * (chunk - 1u) + 4u;
+            if (rd(ctx, uaddr + base + 8u * k0, buf, span)) {
+                for (unsigned m = 0; m < chunk && n < max; m++) {
+                    uint32_t h = 0; memcpy(&h, buf + 8u * m, 4);
+                    int tid = ubo_tex_id(s, h);
+                    if (tid) ids[n++] = tid;
+                }
+            } else {
+                for (unsigned m = 0; m < chunk && n < max; m++) {
+                    int tid = ubo_tex_id(s, (uint32_t)ubo_word(s, st, reg, base + 8u * (k0 + m), 4, rd, ctx));
+                    if (tid) ids[n++] = tid;
+                }
+            }
+            k0 += chunk;
         }
     }
     return n;

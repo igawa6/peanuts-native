@@ -396,8 +396,14 @@ void vka_tex_drop_pool(const void *pool);            // drop all images belongin
 // The GPU writes im (render target, clear, copy destination, storage image): its content is the GPU's from now on (no re-upload from storage), and a linear texture's level 0
 // is copied back into its storage when the submission ends (vka_tex_writeback), where the CPU reads it as it would on the Switch
 void vka_img_written_at(vka_img *im, int color_level, const char *file, int line);   // PEANUTS: color_level, the colour target mip written (-1: any other write)
+void vka_img_written_rect_at(vka_img *im, int color_level, uint32_t lv, uint32_t l0, uint32_t nl, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const char *file, int line);   // PEANUTS: dirty subregion for BC alias sync
+void vka_img_color_written_nobc_at(vka_img *im, int color_level, const char *file, int line);   // PEANUTS: render-target write whose BC alias sync rect is queued at vka_rp_end
+void vka_tex_bc_sync_queue_rect(vka_img *im, uint32_t lv, uint32_t l0, uint32_t nl, uint32_t x, uint32_t y, uint32_t w, uint32_t h);   // PEANUTS
+void vka_tex_bc_sync_queue_full(vka_img *im);   // PEANUTS
 #define vka_img_written(im) vka_img_written_at(im, -1, __FILE_NAME__, __LINE__)   // (the site is logged for a large image's first write, DM_VK_BIGIMG_MB)
+#define vka_img_written_rect(im, lv, l0, nl, x, y, w, h) vka_img_written_rect_at(im, -1, lv, l0, nl, x, y, w, h, __FILE_NAME__, __LINE__)   // PEANUTS
 #define vka_img_color_written(im, lv) vka_img_written_at(im, (int)(lv), __FILE_NAME__, __LINE__)
+#define vka_img_color_written_nobc(im, lv) vka_img_color_written_nobc_at(im, (int)(lv), __FILE_NAME__, __LINE__)   // PEANUTS
 // Before a write is recorded into im (an attachment, a clear, a copy destination, a storage image): a zero-shared image gets memory of its own, cleared (vka_tex.c img_own).
 // Call it before taking a view of im for the write. Any thread that records (takes the table lock); no render pass may be open in cb unless upload batches are on
 void vka_tex_own(vka_img *im, VkCommandBuffer cb);
@@ -501,8 +507,10 @@ VkImageView vka_tex_id_view_samp_rec(int id, int sid, VkCommandBuffer cb, uint8_
 VkFormat vka_tex_id_vkfmt(int id);   // the format texture ID id is viewed in, not its (possibly shared) image's (vka_tex.c)
 VkImageView vka_tex_id_view_bits(int id, VkCommandBuffer cb, VkImageLayout *layout);   // a storage view of its image as R32_UINT (4-byte texels), not written into the bindless table (vka_tex.c)
 int vka_tex_id_pending_rec(int id, uint8_t dim);
+int vka_tex_id_premake_rec(int id, VkCommandBuffer cb, uint8_t dim, int dry, uint64_t sub);   // PEANUTS: per-submission premake memo for table-pool handles (vka_tex.c)
 int vka_tex_id_storage_pending(int id);            // texture ID id's image exists without storage use and would be remade with it at its next storage binding (a draw ends its pass first)
 int vka_tex_id_tbuf(int id, int want, int storage, uint64_t *addr, uint64_t *bytes, VkFormat *fmt, uint32_t *texel);   // PEANUTS: a buffer texture's elements as a texel buffer: guest address, bytes, view format (vka_tex.c)
+int vka_tex_id_tbuf_rec(int id, int want, int storage, uint64_t *addr, uint64_t *bytes, VkFormat *fmt, uint32_t *texel);   // PEANUTS: recording-thread memo for vka_tex_id_tbuf (vka_tex.c)
 int vka_tex_id_class(int id);                       // the numeric class of texture ID id's view format: 1 uint, 2 sint, 0 other
 int vka_tex_id_class_rec(int id);                   // the same, memoized for the recording thread (by the ID's registration version)
 VkSampler vka_samp_id_rec(int id, VkFormat view_fmt);   // PEANUTS: direct combined sampler for this view; UNDEFINED = separate sampler; NULL = not registered
@@ -697,9 +705,11 @@ void vka_tex_gw_update(uint64_t dst, uint64_t n, const void *data);
 void vka_tex_gw_opaque(uint64_t dst, uint64_t n);   // bytes the host does not know at recording (shader stores, texture → buffer copies)
 void vka_tex_gw_tbuf(uint64_t dst, uint64_t n);   // PEANUTS: an opaque write made by stores through a storage texel buffer (vka_tbuf.h)
 uint64_t vka_tex_gw_other(void);   // PEANUTS: how many writes besides inline updates g_gw has taken (uniform buffer shadows are reused only while it holds)
+int vka_tex_gw_has(void);   // PEANUTS: lock-free check whether any pending GPU writes are tracked
 uint64_t vka_tex_gw_seq(void);   // PEANUTS: the newest GPU write's sequence number
 int vka_tex_gw_since(uint64_t addr, uint64_t n, uint64_t seq);   // PEANUTS: a GPU write recorded after seq overlaps the range
 int vka_tex_gw_tbuf_pending(uint64_t addr, uint64_t n);   // PEANUTS: 1 = such a write over [addr, addr + n) is not done yet: the CPU does not have its bytes
+int vka_tex_gw_overlay(uint64_t addr, uint64_t n, void *out);   // PEANUTS: apply pending gw_t writes over guest bytes already read into out (vka_tex.c)
 int vka_tex_gw_read(uint64_t addr, uint64_t n, void *out);   // [addr, addr + n) as the GPU sees it now (guest RAM + pending gw_t writes); out NULL = only whether known (no opaque write)
 int vka_tex_gml_take(VkDescriptorBufferInfo *bi);  // a raw global memory write log for one draw or dispatch, read when its submission is done (0 = none free)
 void vka_tex_gw_commit(uint64_t fence);

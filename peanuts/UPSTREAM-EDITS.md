@@ -4650,3 +4650,19 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+### Vulkan replay optimizations and profile key `tbuf_copy` (2026-11-30)
+
+Eliminates multi-second scratch-memory freezes and cuts CPU/GPU overhead in dense UE4 scenes on Android Vulkan (`vka_*`): expands texel-buffer caches (`g_tbc[1024]`, `g_tbv[2048]`) with `vka_tex_id_tbuf_rec`, adds opt-in profile key `tbuf_copy` (`on`/`off`, default `on`), adds lock-free GPU-write filtering (`gw_filt`), batched UBO handle-table reads (`vka_tabpool_ids`), per-submission premake memo (`vka_tex_id_premake_rec`), and subregion dirty-rect BC alias sync (`bc_rect` / `bc_ent`).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka.h` | 1 | declarations for `vka_tex_id_premake_rec`, `vka_tex_id_tbuf_rec`, `vka_tex_gw_has`, `vka_tex_gw_overlay`, `vka_img_written_rect*`, `vka_img_color_written_nobc*`, `vka_tex_bc_sync_queue_rect`/`full` | `// PEANUTS:` |
+| `dm/gfx/vk_android/vka_tex.c` | 12 | lock-free `g_gwseq_atom`/`g_ngw_atom` mirrors and 64 KiB chunk bloom filter (`gw_filt`) with wide-range overflow fallback; `vka_tex_id_premake_rec`; `vka_tex_id_tbuf_rec`; dirty-rect BC alias sync (`bc_rect` / `bc_ent`, up to 8 rects with full fallback) | `// PEANUTS:` / `// PEANUTS begin`/`end` |
+| `dm/gfx/vk_android/vka_bind.c` | 1 | batched 64-handle UBO reads in `vka_tabpool_ids()` with per-element `ubo_word` fallback | `// PEANUTS begin`/`end` |
+| `dm/gfx/vk_android/vka_draw.c` | 10 | `rd_cb` uses `vka_tex_gw_has` + single read + `vka_tex_gw_overlay`; open-addressed `g_tbc[1024]` and `g_tbv[2048]`; `tbuf_view` honors `tbuf_copy` (`DM_GAME_TBUF_COPY_OFF`) and `vka_tex_id_tbuf_rec`; `make_images` uses `vka_tex_id_premake_rec`; render-pass dirty write box (`R.bc_full`/`R.bc_x0..y1`) for BC alias sync | `// PEANUTS:` / `// PEANUTS begin`/`end` |
+| `dm/gfx/vk_android/vka_exec.c` | 1 | `copy_t2t` queues destination subrect via `vka_img_written_rect` | `// PEANUTS:` |
+| `dm/games/game.py`, `dm/peanuts/profile/` (`profile_rt.h`, `gen_runtime_profile.py`, `game_profile_generic.h`, `test/dump_const.c`, `test/dump_runtime.c`) | 2, 1 each | `tbuf_copy` (`on`/`off`, default `on`) -> `DM_GAME_TBUF_COPY_OFF`, `tbuf_copy_off` appended to `dm_game_profile_t` | `# PEANUTS` / `// PEANUTS` |
+| `dm/tools/docs_patches.py`, `dm/games/README.md`, `docs/reference/rendering.md`, `docs/agents/symptoms.md`, `docs/env_switches.tsv`, `docs/advanced_settings.tsv` | 1 each | `tbuf_copy` docs, rendering entry, symptom index, `DM_VK_TBUF_COPY` rows | `# PEANUTS` / `<!-- PEANUTS -->` / `[PEANUTS]` / generated |
+
+Upstream candidate: yes (all four Vulkan replay optimizations are general; `tbuf_copy` is opt-in per profile and defaults to `on`).

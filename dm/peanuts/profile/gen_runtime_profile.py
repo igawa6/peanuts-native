@@ -51,6 +51,7 @@ SCALAR = {
     'MOVIE_NV12_COLORSPACE': ('movie_nv12_colorspace', 'int'),   # PEANUTS: hle_movie.c (game.tsv movie_nv12_colorspace)
     'SB_GW': ('sb_gw', 'int'),   # PEANUTS: vka_draw.c stage_writes (game.tsv sb_gw)
     'IMAGE_RAW32': ('image_raw32', 'int'),   # PEANUTS: vka_tex.c id_view (game.tsv image_raw32)
+    'TBUF_COPY_OFF': ('tbuf_copy_off', 'int'),   # PEANUTS: vka_draw.c tbuf_view (game.tsv tbuf_copy)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {'SHARED_FONT_TTF': 'shared_font_ttf', 'NVN_API_MAJOR': 'nvn_api_major', 'NVN_API_MINOR': 'nvn_api_minor'}
@@ -91,6 +92,7 @@ LAYOUT = [
     ('movie_nv12_colorspace', 'u32'),   # PEANUTS
     ('sb_gw', 'u32'),   # PEANUTS
     ('image_raw32', 'u32'),   # PEANUTS
+    ('tbuf_copy_off', 'u32'),   # PEANUTS
 ]
 
 
@@ -470,6 +472,7 @@ def build_profile_bytes(g, modules_override=None):
     p.u32(as_int(val('MOVIE_NV12_COLORSPACE')))   # PEANUTS
     p.u32(as_int(val('SB_GW')))   # PEANUTS
     p.u32(as_int(val('IMAGE_RAW32')))   # PEANUTS
+    p.u32(as_int(val('TBUF_COPY_OFF')))   # PEANUTS
 
     out, _ = p.finish()
     return out

@@ -87,6 +87,7 @@ typedef struct {
     uint32_t movie_nv12_colorspace;   // PEANUTS: game.tsv movie_nv12_colorspace (hle_movie.c)
     uint32_t sb_gw;   // PEANUTS: game.tsv sb_gw on (vka_draw.c stage_writes)
     uint32_t image_raw32;   // PEANUTS: profile image_raw32 (vka_tex.c id_view)
+    uint32_t tbuf_copy_off;   // PEANUTS: game.tsv tbuf_copy off (vka_draw.c tbuf_view)
 } dm_game_profile_t;
 
 // A few checkpoints along the layout (found in review), so a field inserted or resized in the wrong place fails the build here, at the
