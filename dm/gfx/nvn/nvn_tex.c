@@ -74,6 +74,14 @@ static void samples_xy(int s, uint32_t *sx, uint32_t *sy) {
 // gave 0x30000), a 1350×270 BGRA8 one 88 GOBs × three 16-GOB block rows. UE sizes its upload buffer from the host's layout, and the larger level data overran it into the heap
 enum { SPARSE_TILE = 0x10000 };
 static int sparse_of(const nvn_texdesc *d) { return (d->flags & 0x20) && !(d->flags & 0x50) && d->target != 10; }
+// PEANUTS(upstream-candidate) begin: a texture packaged in 64 KB tiles without the SPARSE flag. Packaged byte 1 is log2 of the tile width in GOBs (128 >> block height and depth):
+// 4 for Bayonetta 3's 1024x1024 ASTC 6x6 character textures (block height 8 GOBs), 0 for a texture packed as usual. The game's files hold them laid out as a sparse texture's
+// tiled levels (level 0 48 GOBs wide instead of 43, level 1 at 0x90000 instead of 0x81000) and the game creates them with flags IMAGE only; read unpadded, every row of
+// GOB blocks after the first was shifted by the padding and level 0 read 2,183 all-zero blocks (block columns 0-19 of rows 64-127, 19-39 of rows 128-170), which the
+// Adreno 740 decodes as NaN (black faces and legs). Every XT1 header in five of its archives (8,123 2D textures) matches: byte 1 set = the tiled size, byte 1 0 = the packed
+// one. Only the levels' layout follows it; the storage alignment and the sparse tile queries stay the SPARSE flag's
+static unsigned pkg_tile_w(const nvn_texdesc *d) { unsigned b = ((unsigned)d->pkg_block_h >> 16) & 0xff; return d->pkg_block_h && b <= 7 && !(d->flags & 0x50) && d->target != 10 ? b : 0; }
+// PEANUTS(upstream-candidate) end
 // A sparse 2D texture without a packaged layout whose level 0 is at least one tile wide and high takes the block height of its 64 KB tile instead of the automatic one: the tile's shape in blocks is the standard one,
 // 256×256 / 256×128 / 128×128 / 128×64 / 64×64 blocks for 1 / 2 / 4 / 8 / 16 bytes per block, so its rows make a block height of 32 / 16 / 16 / 8 / 8 GOBs
 // (log2 5 / 4 / 4 / 3 / 3); -1 for other block sizes. OCTOPATH TRAVELER's world map (4096×2048 BC1, 512 block rows) is laid out in 8 GOBs where the automatic rule gives 16:
@@ -106,6 +114,7 @@ static uint64_t level_walk(const nvn_texdesc *d, unsigned level, unsigned dpl, u
     unsigned sh = tile_shape_h(d, dpl, t, tileH);
     uint32_t tw = 128u >> (sh + tileD); if (!tw) tw = 1;   // GOB columns of a 64 KB tile
     int tiled = sparse_of(d);   // still in a sparse texture's tiled levels
+    if (pkg_tile_w(d)) { tw = 1u << pkg_tile_w(d); tiled = 1; }   // PEANUTS(upstream-candidate): packaged in tiles (pkg_tile_w)
     uint64_t off = 0;
     for (unsigned i = 0;; i++) {
         uint32_t lw = blk(mip(w * sx, i), t.bw);

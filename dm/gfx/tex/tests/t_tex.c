@@ -339,6 +339,40 @@ int main(void) {
         printf("  S3 512x256x368 BC6H / DXT1 sparse: 64x64x16 / 128x64x16-texel tiles, one brick each\n");
     }
 
+    // PEANUTS(upstream-candidate) begin: P packaged in 64 KB tiles without the SPARSE flag: Bayonetta 3's 1024x1024 ASTC 6x6 textures (flags IMAGE, packaged bytes 03 04: block height
+    // 8 GOBs, tile width 2^4 GOBs) are laid out in its files as the sparse texture above. Each level's distinct non-zero blocks, written in that layout, must read back whole; read
+    // without byte 1 (the layout before), level 0 had the 2,183 all-zero blocks a device dump showed: block columns 0-19 of rows 64-127 and 19-39 of rows 128-170
+    printf("P packaged in tiles (packaged byte 1), no SPARSE flag\n");
+    {
+        nvn_texdesc g = {1, 0x7D, 0x20, 0, 1024, 1024, 1, 4, 0, 4}, d = {1, 0x7D, 0x4, 0, 1024, 1024, 1, 4, 0, 4 | 4 << 16}, old = d; old.pkg_block_h = 4;
+        nvn_texlayout Lg, L; nvn_tex_layout(&g, &Lg); nvn_tex_layout(&d, &L);
+        for (unsigned l = 0; l <= 4; l++) CHECK(nvn_tex_level_offset(&d, l) == nvn_tex_level_offset(&g, l), "P level %u at %#llx, the file's at %#llx", l, (unsigned long long)nvn_tex_level_offset(&d, l), (unsigned long long)nvn_tex_level_offset(&g, l));
+        CHECK(nvn_tex_level_gobs(&d, 0) == 48 && nvn_tex_level_gobs(&d, 1) == 32 && nvn_tex_level_gobs(&d, 2) == 11, "P GOB columns %u/%u/%u, expected 48/32/11", nvn_tex_level_gobs(&d, 0), nvn_tex_level_gobs(&d, 1), nvn_tex_level_gobs(&d, 2));
+        CHECK(L.size == 0xDE000 && L.align == 512, "P storage %#llx alignment %#x, expected 0xde000 / 512 (the alignment stays the flag's)", (unsigned long long)L.size, L.align);
+        uint8_t *st = calloc(1, Lg.size), *lin = malloc(171 * 171 * 16), *ref = malloc(171 * 171 * 16); int whole = 1, zold = -1;
+        for (unsigned l = 0; l < 4; l++) {
+            uint32_t bx = ((1024u >> l) + 5) / 6; size_t n = (size_t)bx * bx * 16;
+            for (size_t i = 0; i < n; i++) ref[i] = (uint8_t)(rnd() | (i % 16 == 0));   // no all-zero block
+            CHECK(!nvn_swizzle(&g, l, 0, ref, bx * 16, st), "P level %u write failed", l);
+            CHECK(!nvn_deswizzle(&d, l, 0, st, lin, bx * 16), "P level %u read failed", l);
+            if (memcmp(lin, ref, n)) { whole = 0; printf("  ✗ P level %u reads other blocks\n", l); }
+            if (l == 0) {
+                nvn_deswizzle(&old, 0, 0, st, lin, bx * 16); zold = 0; int hole = 1;
+                for (uint32_t y = 0; y < bx; y++) for (uint32_t x = 0; x < bx; x++) {
+                    int z = 1; for (int k = 0; k < 16; k++) z &= !lin[(y * bx + x) * 16 + k];
+                    zold += z; hole &= z == ((y >= 64 && y < 128 && x < 20) || (y >= 128 && x >= 19 && x < 40));
+                }
+                CHECK(zold == 2183 && hole, "P without byte 1: %d all-zero blocks (expected the dump's 2,183, at its places: %s)", zold, hole ? "yes" : "no");
+            }
+        }
+        d.pkg_block_h = 4; nvn_tex_layout(&d, &L);   // byte 1 0: packed as before
+        CHECK(nvn_tex_level_offset(&d, 1) == 0x81000 && nvn_tex_level_gobs(&d, 0) == 43, "P byte 1 0: level 1 %#llx, %u GOBs, expected 0x81000 / 43", (unsigned long long)nvn_tex_level_offset(&d, 1), nvn_tex_level_gobs(&d, 0));
+        printf("  P 1024x1024 ASTC 6x6, bytes 03 04: levels at the file's offsets (0x90000, 0xd0000, 0xdb000), every block read back %s; without byte 1, %d all-zero blocks in level 0\n", whole ? "whole" : "WRONG", zold);
+        checks++; if (!whole) fails++;
+        free(st); free(lin); free(ref);
+    }
+    // PEANUTS(upstream-candidate) end
+
     printf("%s: %d/%d checks passed\n", fails ? "RED" : "all passed", checks - fails, checks);
     return fails ? 1 : 0;
 }
