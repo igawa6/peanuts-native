@@ -120,6 +120,7 @@ public final class Companion {
     /** The game left the foreground (GameActivity.onStop): the companion's window is taken off the second display until {@link #back}. */
     public static void away() {
         away = true;
+        closeHere();   // back to the game when it is in front again
         tell(decidingGame, "away");
         if (screenUp) { screenUp = false; CompanionScreen.close(); Log.i(TAG, "the game left the foreground: the companion's screen is closed until it is back"); }
         GameScreen.away();
@@ -444,6 +445,11 @@ public final class Companion {
             @Override public void onDisplayAdded(int id) {
                 Screens.log(game, "display " + id + " came");
                 toTv(game, id);
+                Display d = dm.getDisplay(id);
+                if (allowed && shown != null && PeanutsPrefs.tvCompanion(game) && d != null && Screens.role(game, d) == ScreenRole.TV && !Screens.onTv(game)) {
+                    Log.i(TAG, "a TV or monitor came: the companion moves there (Companion on the TV)");
+                    closeWindows();
+                }
                 if (allowed) show(game, gameName, dm); else if (!away) openPage(game);
             }
             @Override public void onDisplayRemoved(int id) {
@@ -475,6 +481,7 @@ public final class Companion {
 
     public static void stop() {
         tell(held, "stopped");
+        closeHere();
         stopped = true;
         wanted = -1;
         GameScreen.close();
@@ -516,7 +523,7 @@ public final class Companion {
 
     private static void show(Activity game, String gameName, DisplayManager dm) {
         if (shown != null || screenUp && screenPage || away || hidden || game.isFinishing() || game.isDestroyed()) return;   // away: shown again by back(); hidden: by toggleScreen
-        Display d = secondDisplay(game, dm);
+        Display d = companionDisplay(game, dm);
         if (d == null) { Log.i(TAG, "no second display: companion not shown"); tell(game, "none"); return; }
         if (d.getDisplayId() == Display.DEFAULT_DISPLAY) {   // Swap screens or the TV: Android takes no Presentation there, the page gets an activity (CompanionScreen)
             try {
@@ -562,11 +569,51 @@ public final class Companion {
         return builtIn != null && builtIn.isValid() ? builtIn : null;
     }
 
+    /** Where the companion goes: with Companion on the TV (#1087) a TV or monitor while the game is on a screen of the device, else {@link #secondDisplay} */
+    private static Display companionDisplay(Activity game, DisplayManager dm) {
+        Display tv = PeanutsPrefs.tvCompanion(game) && !Screens.onTv(game) ? Screens.tv(game, displayOf(game)) : null;
+        return tv != null ? tv : secondDisplay(game, dm);
+    }
+
     /** The second display for the game's in-game menu on the bottom screen (dev.nxnative.android.InGamePanel), as secondDisplay */
     public static Display second(Activity game, DisplayManager dm) { return secondDisplay(game, dm); }
 
-    /** Whether the device has a second screen of its own now (dev.peanuts.Screens; a TV or a cast does not count): what a title's companion settings default to
-     * while the user has not chosen (CompanionSection.secondScreen, PeanutsPrefs.installCompanion). True when the displays cannot be read: the old default */
+    /** The companion's page over the game (CompanionDialog), from the in-game menu's Companion row; null while it is closed */
+    private static CompanionDialog here;
+
+    /** Whether the in-game menu has a Companion row for this game (InGamePanel): one is installed and loads (its Second screen is not Off), and the device has
+     *  no second screen of its own to show it on */
+    public static boolean inMenu(Activity game) {
+        String id = titleId(game);
+        return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id);
+    }
+
+    /** Why the in-game menu's Companion row cannot open the page now, for the row to show; null: it can ({@link #openHere}) */
+    public static String notHere(Activity game) {
+        if (game != decidingGame || stopped || away || game.isFinishing()) return "Not now";
+        if (shown != null) return "On the TV";   // Companion on the TV
+        if (screenUp && screenPage) return "On the device's screen";   // the game is on the TV
+        if (!allowed) return Bridge.rtStateSafe() == Bridge.RT_PENDING ? "Still loading" : "Did not load";
+        return null;
+    }
+
+    /** The in-game menu's Companion row, once its menu is closed: the page over the game until Back or B */
+    public static void openHere(Activity game) {
+        if (here != null || notHere(game) != null) return;
+        here = new CompanionDialog(game, decidingGameName);
+        here.setOnDismissListener(d -> here = null);
+        try { here.show(); } catch (RuntimeException e) { Log.w(TAG, "the companion's page did not open over the game: " + e); here = null; return; }
+        Log.i(TAG, "the companion's page is open over the game (in-game menu)");
+    }
+
+    private static void closeHere() {
+        if (here == null) return;
+        try { here.dismiss(); } catch (RuntimeException ignored) {}
+        here = null;
+    }
+
+    /** Whether the device has a second screen of its own now (dev.peanuts.Screens; a TV or a cast does not count): the in-game menu's Companion row is for a
+     * device without one (inMenu), and Settings show their second-screen rows only with one. True when the displays cannot be read: the old default */
     public static boolean hasSecondDisplay(android.content.Context c) {
         try {
             DisplayManager dm = (DisplayManager) c.getSystemService(android.content.Context.DISPLAY_SERVICE);
@@ -574,8 +621,7 @@ public final class Companion {
         } catch (RuntimeException e) { return true; }
     }
 
-    /** The game's launch environment: PN_COMPANION=off when the title's Second screen is Off (chosen, or the default on a device without a second display), so the
-     * host loads no companion at all (dm/peanuts/peanuts.c rt_start) instead of running one that has nowhere to show */
+    /** The game's launch environment: PN_COMPANION=off when the title's Second screen is Off, so the host loads no companion at all (dm/peanuts/peanuts.c rt_start) */
     public static void env(android.content.Context c, String titleId, java.util.List<String> env) {
         if (!CompanionSection.secondScreen(c, titleId).equals(CompanionSection.OFF)) return;
         for (String s : env) if (s.startsWith("PN_COMPANION=")) return;

@@ -149,5 +149,49 @@ class PlayOnTheTv(unittest.TestCase):
         self.assertIn('put(m, "TV and monitors",', read('dev/peanuts/ui/SettingsHelp.java'))
 
 
+class CompanionsWithoutASecondScreen(unittest.TestCase):
+    """#1013: the companion loads on every device; Companion on the TV (#1087); the in-game menu's Companion row on one screen"""
+
+    def test_tv_row_cycles_system_play_companion(self):
+        src = read('dev/peanuts/ui/LibrarySettings.java')
+        row = src[src.index('tvRow = new PUi.Setting('):]
+        row = row[:row.index('refreshRows();')]
+        play = re.search(r'PeanutsPrefs\.tvPlay\(a, ([^;]+)\);', row).group(1)
+        comp = re.search(r'PeanutsPrefs\.tvCompanion\(a, ([^;]+)\);', row).group(1)
+        py = lambda e: e.replace('!', ' not ').replace('&&', ' and ')
+        state = (False, False)
+        seen = []
+        for _ in range(3):
+            env = {'play': state[0], 'companion': state[1]}
+            state = (eval(py(play), {}, env), eval(py(comp), {}, env))
+            seen.append(state)
+        self.assertEqual(seen, [(True, False), (False, True), (False, False)], 'System, Play on the TV, Companion on the TV, System: never both')
+        self.assertIn('getBoolean("tv_companion", false)', read('dev/peanuts/PeanutsPrefs.java'))
+
+    def test_companion_goes_to_the_tv_only_while_the_game_is_on_the_device(self):
+        src = read('dev/peanuts/Companion.java')
+        self.assertIn('Display tv = PeanutsPrefs.tvCompanion(game) && !Screens.onTv(game) ? Screens.tv(game, displayOf(game)) : null;', src)
+        show = src[src.index('private static void show('):]
+        self.assertIn('Display d = companionDisplay(game, dm);', show[:show.index('\n    }')])
+        self.assertIn('public static Display second(Activity game, DisplayManager dm) { return secondDisplay(game, dm); }', src, "the bottom screen's menu stays on the device")
+
+    def test_companion_loads_and_installs_on_every_device(self):
+        self.assertIn('return v != null ? v : PHYSICAL;', read('dev/peanuts/settings/CompanionSection.java'))
+        self.assertIn('getBoolean(key(titleId, "install_companion"), true)', read('dev/peanuts/PeanutsPrefs.java'))
+        self.assertNotIn('scrplay', read('dev/peanuts/settings/CompanionSection.java'))
+
+    def test_page_over_the_game_keeps_the_game_running(self):
+        # the runtime does not tick while the game is suspended (rt_thread): over a paused game the page would stand still
+        dlg = read('dev/peanuts/CompanionDialog.java')
+        self.assertNotRegex(dlg, r'pause\(|lifecycle\(')
+        self.assertIn('clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)', dlg)
+        self.assertIn('KeyEvent.KEYCODE_BUTTON_B', dlg)
+        src = read('dev/peanuts/Companion.java')
+        for where in ('public static void away() {', 'public static void stop() {'):
+            body = src[src.index(where):]
+            self.assertIn('closeHere();', body[:body.index('\n    }')], where)
+        self.assertIn('return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id);', src)
+
+
 if __name__ == '__main__':
     unittest.main()

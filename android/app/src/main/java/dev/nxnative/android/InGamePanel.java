@@ -53,7 +53,7 @@ public final class InGamePanel {
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static GameMenu menu;
     private static SidePanel panelOf;
-    private static GameMenu.Item backupRow;
+    private static GameMenu.Item backupRow, companionRow;   // PEANUTS: companionRow, the game's companion on one screen
     private static boolean fromGame;     // the quick menu was opened from the game menu: B goes back there
     private static boolean padOpened;    // ... with a controller
     private static final java.util.Map<SidePanel, Rail> rails = new java.util.WeakHashMap<>();
@@ -77,6 +77,18 @@ public final class InGamePanel {
         List<GameMenu.Item> rows = new ArrayList<>();
         rows.add(new GameMenu.Item("play", "Back to the game", false, () -> menu.close(null)));
         rows.add(new GameMenu.Item("pause", "Pause the game", false, () -> menu.close(() -> { if (a instanceof GameActivity) ((GameActivity) a).pause(); })));
+        // PEANUTS: the game's companion over the game, on a device with one screen (dev.peanuts.Companion.inMenu, #1013). The row says why when it cannot open
+        if (dev.peanuts.Companion.inMenu(a)) {
+            companionRow = new GameMenu.Item("display", "Companion", false, () -> {
+                String why = dev.peanuts.Companion.notHere(a);
+                companionRow.value(why, "Did not load".equals(why));   // on the TV or still loading is no fault
+                if (why != null) return;
+                SidePanel open = one();
+                if (open != null) open.close();   // one menu at the right: Game's rows show this row as it is
+                menu.close(() -> dev.peanuts.Companion.openHere(a));
+            });
+            rows.add(companionRow);
+        }
         quickRow = new GameMenu.Item("panel", "Quick menu", true, () -> quick(a, true, padOpened));
         rows.add(quickRow);
         int qk = dev.peanuts.PeanutsPrefs.quickKey(a);
@@ -163,7 +175,7 @@ public final class InGamePanel {
         if (holdRun != null) UI.removeCallbacks(holdRun);
         if (backRun != null) UI.removeCallbacks(backRun);
         release();
-        menu = null; panelOf = null; backupRow = null; quickRow = null; menuRows = null; menuStop = null;
+        menu = null; panelOf = null; backupRow = null; companionRow = null; quickRow = null; menuRows = null; menuStop = null;   // PEANUTS: companionRow
         rightPanel = null; bottomPanel = null; bottomScreen = null; topDim = null; rightRows = null; gameRows = null; cover = null; version = null;
         fromGame = false; padOpened = false; homeHeld = false; bottomKeys = false; backDown = false; backHeld = false; shownTab = -1; quickKey = -1; layoutMode = -1;
         stickDir = PadPanel.NONE;

@@ -4677,3 +4677,20 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+## Companions without a second screen: a TV either way, and the in-game menu (2026-11-29, #1013)
+
+A game's companion only loaded on a device with a second screen of its own: elsewhere its Second screen was Off by default and the build did not even install it.
+Now it installs and loads on every device. A second screen shows it as before; while Play on the TV has the game on a TV, the device's own screen shows it instead
+of going black, as #774 asks (its AYN Odin 2 kept Home in front of the companion with Second screen On: not reproduced here); Settings › TV and monitors has a third choice, Companion on the TV, which keeps the game on the device and puts the companion on a TV or
+monitor (#1087); on a device with one screen the in-game menu has a Companion row that opens the page over the game until Back or B. The game runs on behind it:
+the companion runtime only ticks while the game does (`dm/peanuts/peanuts.c` `rt_thread`), so a page over a paused game would stand still.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 0 | the `Companion.env` hook's comment: Off is no longer the default without a second display | trailing `// PEANUTS: ...` |
+| `android/app/src/main/java/dev/nxnative/android/InGamePanel.java` | 3 | `attach`: the Companion row after Pause when `Companion.inMenu`; its field; `reset` clears it | `// PEANUTS` |
+
+Peanuts' own: `dev.peanuts.Companion` (`companionDisplay`, `inMenu`, `notHere`, `openHere`), `CompanionDialog` (new), `PeanutsPrefs` (`tvCompanion`, `installCompanion`'s
+default), `settings.CompanionSection` (the default and the row's text), `ui.LibrarySettings`, `ui.SettingsHelp`.
+Tests: `peanuts/tests/test_tv_screens.py`, `peanuts/tests/test_ingame_menus.py`. Upstream candidate: no (it is Peanuts' companion).

@@ -236,6 +236,10 @@ public final class PeanutsPrefs {
      *  shows (Android mirrors the screen, a handheld's firmware may turn its own screens off), and Peanuts only keeps its pages off the TV */
     public static boolean tvPlay(Context c) { return of(c).getBoolean("tv_play", false); }
     public static void tvPlay(Context c, boolean on) { of(c).edit().putBoolean("tv_play", on).apply(); }
+    /** Settings › TV and monitors, Companion on the TV (#1087): the game stays on the device and its companion goes to a connected TV or monitor. Never with
+     *  {@link #tvPlay}: the row's three choices set one of the two at most */
+    public static boolean tvCompanion(Context c) { return of(c).getBoolean("tv_companion", false); }
+    public static void tvCompanion(Context c, boolean on) { of(c).edit().putBoolean("tv_companion", on).apply(); }
 
     /** The roots the library scans: the game folders first, then the update and DLC folders, then the build folders (walked the same two levels deep, so their
      *  {@code <title ID>/<name>.nup} entries are found); a folder in two lists once */
@@ -287,11 +291,8 @@ public final class PeanutsPrefs {
     public static String companion(Context c, String titleId) { return of(c).getString(key(titleId, "companion"), null); }
     public static void companion(Context c, String titleId, String packageName) { put(c, key(titleId, "companion"), packageName); }
 
-    /** "Install the companion after the build" (the sheet's checkbox; on by default when the catalog has one and the device has a second display to show it on) */
-    public static boolean installCompanion(Context c, String titleId) {
-        String k = key(titleId, "install_companion");
-        return of(c).contains(k) ? of(c).getBoolean(k, true) : Companion.hasSecondDisplay(c);
-    }
+    /** "Install the companion after the build" (the sheet's checkbox; on by default when the catalog has one: a second screen, a TV or the in-game menu shows it) */
+    public static boolean installCompanion(Context c, String titleId) { return of(c).getBoolean(key(titleId, "install_companion"), true); }
     public static void installCompanion(Context c, String titleId, boolean on) { of(c).edit().putBoolean(key(titleId, "install_companion"), on).apply(); }
 
     /**
