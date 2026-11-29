@@ -887,6 +887,74 @@ static void cw_drop(unsigned k, uint64_t t_fw) {
     pthread_mutex_unlock(&g_cw_mu);
     if (ng && VKA_ENV("DM_VK_PRESENT_TRACE", 0) >= 2) for (unsigned i = 0; i < ng; i++) VLOG("present trace copy id=%u done=%llu bound=1", gone[i], (unsigned long long)t_fw);
 }
+// even frame pacing (found on Ys X: Nordics, 60 fps on a 120 Hz panel; vka_panel.h vkpace). The copy into the swapchain image runs on the one queue
+// behind the work the replay queued meanwhile, so on a heavy GPU frame it can end after the compositor's latch for its grid point: that frame is shown a refresh late
+// while the next keeps its own grid point and is shown for a single refresh (8.3 ms), a jump of the picture the player sees as 60 / 30 fps mixed.
+//  - DM_VK_PRESENT_NOCATCHUP=1 (live, default 0; DM_VK_PACE_EVEN's default): before this frame takes the queue lock, the previous timed frame's copy fence is read
+//    (pace_predict): a copy done later than its grid point minus DM_VK_PRESENT_LATCH_US (live, default 1000; the latch was measured at the grid point itself, within
+//    1 ms, on a Retroid Pocket Nova) is predicted to be shown at the first later grid point it made, and under the lock the chain of targets goes on from there
+//    (vkpace_rechain): the late frame is held a refresh longer, the next frame keeps its full hold. The wait for a copy still running (at most until three refreshes
+//    after its grid point) is taken without the queue lock and before this frame's copy is submitted, so nothing of the replay's is queued between a copy and its present
+//  - DM_VK_PRESENT_AHEAD_MS=<ms> (live, default 0; DM_VK_PACE_EVEN: 33): after a timed frame was presented and the queue lock dropped, the present thread returns no
+//    sooner than that long before the frame's grid point (never less than the compositor's lead + 2 ms; pace_hold). The frame itself goes to the compositor at once;
+//    the later return holds the game back through the present queue (gpb_present_wait, gpb_present_progress), so it runs closer to what the display shows
+//  - DM_VK_PACE_EVEN=1 (a profile option) gives both their defaults while the frame limit is VKPACE_EVEN_MIN_FPS or more (at 30 it only added latency: 75 -> 87 ms
+//    on Ys X: Nordics); a sub-switch set on its own wins. Read live, here and by the frame limiter (vka_pace_depth below), through vka_pace_even_on
+static int g_fg_on;   // (defined with its comment below)
+static vkpace g_pace;   // present thread
+static _Atomic uint32_t g_nc_rechained; static _Atomic uint64_t g_pace_wait_ns, g_pace_wait_max;   // the statistics line
+static int pace_lim(void) { int nxhost_fps_limit_get(void) __attribute__((weak)); return &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0; }
+int vka_pace_even_on(int lim) { return VKA_ENV("DM_VK_PACE_EVEN", 0) > 0 && lim >= VKPACE_EVEN_MIN_FPS; }
+static int pace_nocatch(int even) {
+    int n = VKA_ENV("DM_VK_PRESENT_NOCATCHUP", -1); if (n < 0) n = even;
+    if (n > 0) { static int told; if (!told) { told = 1; VLOG("present: DM_VK_PRESENT_NOCATCHUP=1: a frame whose copy misses its grid point's latch (DM_VK_PRESENT_LATCH_US=%.0f) moves the chain of present times a refresh on", VKA_ENVF("DM_VK_PRESENT_LATCH_US", 1000.0)); } }
+    return n > 0;
+}
+static uint64_t pace_ahead_ns(int even) {
+    double ah = VKA_ENVF("DM_VK_PRESENT_AHEAD_MS", -1.0); if (ah < 0) ah = even ? 33.0 : 0.0;
+    if (ah > 0) { static int told; if (!told) { told = 1; VLOG("present: DM_VK_PRESENT_AHEAD_MS=%.1f: after a timed frame's present the present thread returns at most that long (never less than the compositor's lead + 2 ms) before its grid point", ah); } }
+    return ah > 0 ? (uint64_t)(ah * 1e6) : 0;
+}
+// The watcher's done time of present id (it polls every 0.2 ms), waited for up to 1 ms; 0 = none
+static uint64_t cw_done(uint32_t id) {
+    for (int i = 0; i < 20; i++) {
+        if (atomic_load_explicit(&g_cw_done_id[id & 63], memory_order_acquire) == id) return atomic_load_explicit(&g_cw_done[id & 63], memory_order_relaxed);
+        struct timespec ts = {0, 50000}; nanosleep(&ts, NULL);
+    }
+    return 0;
+}
+// The grid point the previous timed frame is predicted to be shown at (g_pace.pred), before the queue lock. Three verdicts (vkpace_shown_at): its copy found done
+// with the time still before g - latch: on time (g); found done later: the watcher's done time, or the time it was found done (an upper bound: such a frame may count
+// late; a 25 ms frame costs less than an 8.3 ms one); still running: waited for until g + 3r - latch, then the time it ended, or three refreshes late on a timeout
+static void pace_predict(const pq_item *it, unsigned k) {
+    if (g_fg_on || !it->ticket || !g_pace.valid || !g_panel.period || g_pace.k == k || g_grid.last != g_pace.grid) return;   // (slot k's fence is this frame's, just reset)
+    if (!pace_nocatch(vka_pace_even_on(pace_lim()))) return;
+    uint64_t r = g_panel.period, x = (uint64_t)(VKA_ENVF("DM_VK_PRESENT_LATCH_US", 1000.0) * 1000.0), g = g_pace.grid, t0 = now_ns(), t;
+    VkFence f = g_fr[g_pace.k].fence;
+    VkResult s = vk.vkGetFenceStatus(V.dev, f);
+    if (s == VK_SUCCESS) {
+        if (t0 + x <= g) { g_pace.pred = g; return; }
+        t = cw_done(g_pace.id); if (!t) t = t0;
+    } else if (s == VK_NOT_READY) {
+        uint64_t end = vkpace_wait_until(g, x, r);
+        s = vk.vkWaitForFences(V.dev, 1, &f, VK_TRUE, end > t0 ? end - t0 : 0);
+        if (s == VK_TIMEOUT) t = 0;
+        else if (s != VK_SUCCESS) return;
+        else t = now_ns();
+    } else return;
+    g_pace.pred = vkpace_shown_at(g, t, x, r);
+    uint64_t w = now_ns() - t0; atomic_fetch_add_explicit(&g_pace_wait_ns, w, memory_order_relaxed);
+    if (w > atomic_load_explicit(&g_pace_wait_max, memory_order_relaxed)) atomic_store_explicit(&g_pace_wait_max, w, memory_order_relaxed);
+}
+// DM_VK_PRESENT_AHEAD_MS: after the present (the queue lock dropped), the present thread returns no sooner than g_pace.hold_until, at most two of the frame's periods
+static void pace_hold(const pq_item *it) {
+    uint64_t until = g_pace.hold_until, now = now_ns(), per = (uint64_t)((it->hold > 0 ? it->hold : it->period) * 1e9); int lim = pace_lim();
+    g_pace.hold_until = 0;
+    if (lim > 0 && per < 1000000000ull / (uint64_t)lim) per = 1000000000ull / (uint64_t)lim;
+    if (until <= now + 200000ull) return;
+    if (until - now > 2 * per) until = now + 2 * per;   // (a clock or grid that moved)
+    for (uint64_t n; (n = now_ns()) + 50000ull < until;) { uint64_t w = until - n; struct timespec ts = {(time_t)(w / 1000000000ull), (long)(w % 1000000000ull)}; nanosleep(&ts, NULL); }
+}
 static void pres_note(uint64_t n, double t) { if (!n) return; g_pres[n % PRING].n = n; g_pres[n % PRING].t = t; }
 static void timing_poll(void) {
     if (!V.display_timing || !g_swap || !vk.vkGetPastPresentationTimingGOOGLE) return;
@@ -1119,6 +1187,7 @@ static int present_one(const pq_item *it) {
         g_fg_gpu_ns += now_ns() - gt0;   // game's GPU wait (excludes present's copy fence)
     }
     uint64_t pw_done = now_ns();   // DM_VK_PRESENT_TRACE: the frame's GPU work is done here when the prewait ran
+    pace_predict(it, k);   // DM_VK_PRESENT_NOCATCHUP: the previous frame's copy read before the queue lock (above pace_predict)
     // No gate pending when the copy goes to the queue (vka_dev.c vka_gate_drain_until): on Turnip the driver would hold the copy back behind the gated work while Android
     // already shows the image. DM_VK_PRESENT_GATE_WAIT=<ms> (live; 30 on Turnip, 0 = off elsewhere): the longest wait, after which the present goes on as before
     uint64_t gw_ns = (uint64_t)(VKA_ENVF("DM_VK_PRESENT_GATE_WAIT", V.driver_id == VK_DRIVER_ID_MESA_TURNIP ? 30.0 : 0.0) * 1e6), gw_t0 = now_ns(); int gw_had = 0, gw_left = 0;
@@ -1167,9 +1236,16 @@ static int present_one(const pq_item *it) {
             if (lim > 0 && per < 1000000000ull / (uint64_t)lim) per = 1000000000ull / (uint64_t)lim;
             // honor the compositor queue deadline, not merely a future desired-present timestamp.
             uint64_t lead = VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0;
+            // even frame pacing (above pace_predict): the chain goes on from where the previous frame is predicted to be shown; this frame and its hold are noted
+            int even = vka_pace_even_on(lim), nc = pace_nocatch(even);
+            if (nc && vkpace_rechain(&g_pace, &g_grid)) {
+                atomic_fetch_add_explicit(&g_nc_rechained, 1, memory_order_relaxed);
+                if (VKA_ENV("DM_VK_PRESENT_TRACE", 0)) VLOG("present trace rechain id=%u grid=%llu predicted=%llu", g_pace.id, (unsigned long long)g_pace.grid, (unsigned long long)g_grid.last);
+            }
             grid = vkgrid_next_deadline(&g_grid, g_panel.last, g_panel.period, per, now_ns(), lead, &late);
+            vkpace_note(&g_pace, nc, grid, k, (uint32_t)it->ticket, grid ? pace_ahead_ns(even) : 0, atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed));
             if (grid) { want = grid - g_panel.period / 2; g_last_desired = 0; atomic_fetch_add_explicit(&g_grid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_grid_late, 1, memory_order_relaxed); }
-        } else g_grid.last = 0;
+        } else { g_grid.last = 0; vkpace_note(&g_pace, 0, 0, k, 0, 0, 0); }   // even frame pacing: no chain to go on from
         if (it->ticket) atomic_fetch_add_explicit(&g_grid_presents, 1, memory_order_relaxed);
         if (grid) { }   // timed above
         else
@@ -1188,11 +1264,12 @@ static int present_one(const pq_item *it) {
                         pt.presentID, (unsigned long long)now_ns(), (unsigned long long)want, (unsigned long long)grid,
                         (unsigned long long)g_panel.period, (unsigned long long)period, (unsigned long long)(th1 - th0),
                         (unsigned long long)atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed), (unsigned long long)pw_done, (unsigned long long)th1);
-        if (trace >= 2 && pt.presentID) cw_push(pt.presentID, k);   // copy watcher
+        if ((trace >= 2 || g_pace.valid) && pt.presentID) cw_push(pt.presentID, k);   // copy watcher (the trace; the no-catch-up prediction)
         pr = vk.vkQueuePresentKHR(V.q, &pi);
         { extern _Atomic uint64_t dm_present_ns; atomic_store_explicit(&dm_present_ns, now_ns(), memory_order_relaxed); }   // DM_HITCH_DUMP's clock (hle_thread.c)
         if (trace) VLOG("present trace return id=%u at=%llu result=%d", pt.presentID, (unsigned long long)now_ns(), pr);
     }
+    if (r) vkpace_note(&g_pace, 0, 0, k, 0, 0, 0);   // even frame pacing: a failed submission leaves no chain to go on from, and no hold
     vka_qhold_add(0, th1 - th0); vka_qhold_add(1, now_ns() - th1);
     pthread_mutex_unlock(&V.qmu);
     g_fr[k].held = im;
@@ -1213,6 +1290,7 @@ static int present_one(const pq_item *it) {
     if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_recreate = 1;
     else if (pr == VK_SUBOPTIMAL_KHR) suboptimal();
     else if (pr) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("vkQueuePresentKHR %d", pr); }
+    if (g_pace.hold_until && (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR)) pace_hold(it);   // DM_VK_PRESENT_AHEAD_MS (above pace_predict), after the present and the lock
     timing_poll();
     return 1;
 }
@@ -1341,11 +1419,15 @@ void vka_panel_line(unsigned long long frame, const double *iv_ms, unsigned n, u
     int rs = &nxhost_peanuts_rt_state ? nxhost_peanuts_rt_state() : -1; char comp[64];
     if (rs == 1) snprintf(comp, sizeof comp, "loaded, its page asked for %u times", &peanuts_frame_polls ? peanuts_frame_polls() : 0);
     else snprintf(comp, sizeof comp, "%s", rs < 0 ? "not in this build" : rs == 0 ? "pending" : rs == 2 ? "none" : "refused");
+    // even frame pacing: the time the present thread spent on the previous copy before the queue lock (pace_predict), and copy watcher entries dropped
+    char pace[96] = ""; uint64_t pw = atomic_exchange_explicit(&g_pace_wait_ns, 0, memory_order_relaxed), pm = atomic_exchange_explicit(&g_pace_wait_max, 0, memory_order_relaxed);
+    uint32_t cwd = atomic_exchange_explicit(&g_cw_dropped, 0, memory_order_relaxed);
+    if (pw || cwd) snprintf(pace, sizeof pace, " (pace wait %.2f ms, %.2f at most; %u copy watch entries dropped)", pw / 1e6, pm / 1e6, cwd);
     VLOG("panel up to frame %llu: refresh %.3f ms (%.2f Hz, %s); acquire pacer %.3f ms a frame (%s); on-screen for 1 / 2 / 3 / 4+ refreshes: %u / %u / %u / %u frames, no timing %u, discarded %u; "
-         "desired present times on the grid: %u of %u presents, %u started over late%s; companion %s",
+         "desired present times on the grid: %u of %u presents, %u started over late, %u re-chained%s%s; companion %s",
          frame, ref, 1000.0 / ref, p ? "measured" : seed ? "the driver's figure, not measured yet" : "not known, 60 Hz assumed", tick_ns / 1e6, src, h[1], h[2], h[3], h[4], none, gone,
          atomic_exchange_explicit(&g_grid_timed, 0, memory_order_relaxed), atomic_exchange_explicit(&g_grid_presents, 0, memory_order_relaxed), atomic_exchange_explicit(&g_grid_late, 0, memory_order_relaxed),
-         VKA_ENV("DM_VK_PRESENT_GRID", 1) ? "" : " (DM_VK_PRESENT_GRID=0)", comp);
+         atomic_exchange_explicit(&g_nc_rechained, 0, memory_order_relaxed), pace, VKA_ENV("DM_VK_PRESENT_GRID", 1) ? "" : " (DM_VK_PRESENT_GRID=0)", comp);
 }
 
 

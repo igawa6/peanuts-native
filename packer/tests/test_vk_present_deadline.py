@@ -84,6 +84,13 @@ static uint64_t test_now, queue_delay, wait_delay, deadline;
 static int submit_error, hung, submitted, presented, unlocked;
 static int pushes; // copy watcher entries queued (cw_push)
 static void cw_push(uint32_t id, unsigned k) { (void)id; (void)k; pushes++; }
+// even frame pacing (vka_present.c pace_predict): the switches as the test sets them; the frame limit is test_lim
+static vkpace g_pace;
+static _Atomic uint32_t g_nc_rechained;
+static int test_even, test_lim = 30;
+static int vka_pace_even_on(int lim) { return test_even && lim >= VKPACE_EVEN_MIN_FPS; }
+static int pace_nocatch(int even) { return even; }
+static uint64_t pace_ahead_ns(int even) { return even ? 33000000 : 0; }
 int nxhost_fps_limit_get(void);
 static uint64_t now_ns(void) { return test_now; }
 static int vka_hung(void) { return hung; }
@@ -110,7 +117,7 @@ static void exercise(void) {
 '''
         body = early + '\n    test_now += wait_delay;\n' + tail + '\n    (void)pr;\n}\n'
         cases = r'''
-int nxhost_fps_limit_get(void) { return 30; }
+int nxhost_fps_limit_get(void) { return test_lim; } // the frame limit a case sets (30 as before)
 static void reset(void) {
     const uint64_t anchor = 1000000000;
     g_panel.period = g_refresh_ns; g_panel.last = anchor;
@@ -119,6 +126,43 @@ static void reset(void) {
     test_now = anchor + 2000000; queue_delay = wait_delay = deadline = 0; dm_present_ns = 0;
     submit_error = hung = submitted = presented = unlocked = 0;
     pushes = 0; // copy watcher
+    g_pace = (vkpace){0}; g_nc_rechained = 0; test_even = 0; test_lim = 30; // even frame pacing off
+}
+// even frame pacing at a 60 fps limit (two refreshes a frame): the prediction made before the queue lock moves the chain under it, the frame and its hold are noted
+static void even_pacing_cases(void) {
+    const uint64_t anchor = 1000000000, r = g_refresh_ns;
+    // a) the previous frame predicted a refresh late: the chain goes on from there, the copy is watched, the hold is 33 ms before the grid point
+    reset(); test_even = 1; test_lim = 60;
+    g_pace.valid = 1; g_pace.grid = g_grid.last; g_pace.pred = g_grid.last + r; g_pace.k = 1;
+    exercise();
+    assert(submitted == 1 && presented == 1 && unlocked == 1 && g_nc_rechained == 1 && !g_grid_late);
+    assert(deadline == anchor + r + 2 * r - r / 2 && g_grid.last == anchor + 3 * r);
+    assert(g_pace.valid && g_pace.grid == g_grid.last && g_pace.id == 7 && g_pace.k == 0 && !g_pace.pred);
+    assert(g_pace.hold_until == g_pace.grid - 33000000 && pushes == 1);
+    // b) the same at a 30 fps limit: DM_VK_PACE_EVEN does nothing (no re-chain, no hold, no watcher), the deadline as without it
+    reset(); test_even = 1;
+    g_pace.valid = 1; g_pace.grid = g_grid.last; g_pace.pred = g_grid.last + r; g_pace.k = 1;
+    exercise();
+    assert(presented == 1 && unlocked == 1 && !g_nc_rechained && !pushes);
+    assert(deadline == anchor + 4 * r - r / 2 && !g_pace.valid && !g_pace.hold_until && !g_pace.pred);
+    // c) a stale prediction (made for a frame the chain no longer ends at): not applied
+    reset(); test_even = 1; test_lim = 60;
+    g_pace.valid = 1; g_pace.grid = g_grid.last - 2 * r; g_pace.pred = g_grid.last + r; g_pace.k = 1;
+    exercise();
+    assert(presented == 1 && !g_nc_rechained && deadline == anchor + 2 * r - r / 2 && g_pace.valid && pushes == 1);
+    // d) a 40 ms compositor lead: the frame takes the first grid point it can have, and the hold is never under the lead + 2 ms
+    reset(); test_even = 1; test_lim = 60; g_presentation_deadline = 40000000;
+    exercise();
+    assert(presented == 1 && g_grid_late == 1 && g_pace.valid && g_pace.hold_until == g_pace.grid - 42000000);
+    g_presentation_deadline = 0;
+    // e) a failed submission and a hang: nothing presented, the lock dropped once, no chain to go on from and no hold
+    for (int hang = 0; hang < 2; hang++) {
+        reset(); test_even = 1; test_lim = 60;
+        g_pace.valid = 1; g_pace.grid = g_grid.last; g_pace.pred = g_grid.last + r; g_pace.k = 1; g_pace.hold_until = 1;
+        if (hang) hung = 1; else submit_error = -1;
+        exercise();
+        assert(!presented && unlocked == 1 && !g_pace.valid && !g_pace.hold_until && !g_pace.pred && !g_nc_rechained && !pushes);
+    }
 }
 int main(void) {
     // The next four-refresh target is 33.75 ms after the anchor. A wait
@@ -144,6 +188,7 @@ int main(void) {
     assert(submitted == 1 && !presented && unlocked == 1 && !g_grid_presents && !dm_present_ns);
     reset(); hung = 1; exercise();
     assert(!submitted && !presented && unlocked == 1 && !g_grid_presents);
+    even_pacing_cases();
     return 0;
 }
 '''
