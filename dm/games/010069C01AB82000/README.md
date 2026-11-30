@@ -26,6 +26,8 @@ Status (2026-10-26): opening gameplay tested on the Mac with the capped memory l
 
 - **Memory on the Thor:** peak 5.23 GB PSS at the end of the 50-minute session (RSS 5.46 GB, graphics 2.21 GB; the host's own peak 4,576 MiB); 3.9 to 4.0 GB in the cap runs. <!-- PEANUTS -->
 - **First launch:** 7,966 programs prepared in 53.9 s, the first frame at 59 s; a warm start draws its first frame at 5 s. Scene loads hold single frames of 2 to 9 s. <!-- PEANUTS -->
+- **Tested on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13), Turnip T30 (`26.3.0-T30-1.4.359`):** the pack built on a Mac from a Ryujinx extraction of the 1.0.3 update (its ExeFS and RomFS; the base RomFS alone does not do, below): 19,746 shaders, tables identical to the profile's apart from the header comments, 34,457 modules all valid for `spirv-val`, pack 478.4 MiB. The game boots to the Difficulty Select screen, which draws correctly at 60 fps (frame time 16.6 ms); a run of about 50 s (2,400 frames) had no crash, no hang and no `[RED]` line beyond the `mtl_* not yet on Android` statistics. The tester reports it working. Gameplay beyond that screen was not read from the log here. <!-- PEANUTS -->
+- **The update's RomFS holds 246 of the 19,746 shaders:** a split over the base cartridge's RomFS alone finds 19,500 (compute 673, geometry 49, pixel 10,924, vertex 7,854) and no key the profile lacks; the other 246 come from the update's paks. A dump made without the update's RomFS therefore packs without them. <!-- PEANUTS -->
 - **Open:** a first-launch seed (the run's `vk_pipelines.keys` is kept for it), Qualcomm's own driver, later areas. <!-- PEANUTS -->
 
 ## What it needs

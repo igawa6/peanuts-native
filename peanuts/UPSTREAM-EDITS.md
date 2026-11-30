@@ -4650,3 +4650,13 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+### SHIN MEGAMI TENSEI V: Vengeance (010069C01AB82000): an Odin 2 Portal run and the update's 246 shaders (2026-11-30)
+
+The Android section of the game note gains two lines: a short run on an Odin 2 Portal with Turnip, and the count of shaders the update's RomFS holds (19,500 from the base cartridge's RomFS alone, 19,746 with the update's).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/010069C01AB82000/README.md` | 1 | two bullets in "Android (Peanuts Native)" | `<!-- PEANUTS -->` |
+
+Upstream candidate: no (Peanuts' Android status).
