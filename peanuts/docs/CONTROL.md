@@ -75,6 +75,8 @@ rest of the file.
 | | `-e cmd job -e do resume` (or `retry`) | Resume or Retry: a paused build queue goes on, a stopped build builds on; a Prepare job's own button is pressed |
 | | `-e cmd job -e do try_anyway -e title_id 0100F2C0115B6000` | The answer "yes" to "Build anyway?" or to the Prepare card's "Try anyway": the game may not start or may draw wrongly |
 | `play` | `-e cmd play -e title_id 0100F2C0115B6000` | Home's Play: the same checks, the build with mods when one is ready (while code mods are on and their build is not, Play's message that it is not ready is the refusal). A dialog Play would show is the refusal: its text comes back and the dialog is closed |
+| | `-e cmd play -e title_id 0100152000022000 -e local host` | Peanuts Local: starts the game as Play together › Host a room does (the same start lines, Wi-Fi lock and room beacon). Refused (`local_refused`, the sheet's sentence) where the sheet would refuse |
+| | `-e cmd play -e title_id 0100152000022000 -e local join -e room C008M` | Peanuts Local: as Play together › Join a room with that room code or `a.b.c.d[:port]`. A `play` without `local` clears a Local start armed before |
 | `game` | `-e cmd game -e do stop -e confirm true` | Ends the running game as its panel's Stop does. Unsaved progress is lost |
 | | `-e cmd game -e do ctl -e line "A~0.5"` | One line into the running game's live control file (the lines of `android/TESTING.md`, "Live control"). Its answer is in the run's log. `-e line` without `do` is the same |
 | | `-e cmd game -e do fps_cap -e value 30` | The running game's frame rate cap, as the stats page on the second screen sets it: a rate (`30`), `own` (Game owned) or `default`. See below |

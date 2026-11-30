@@ -589,6 +589,13 @@ public final class Ctl {
         if (CtlPort.building(a, id)) throw new Request.Bad("busy", g.name + " is being built now.");
         String fonts = CtlPort.fonts(a, id, g.name);
         if (fonts != null) throw new Request.Bad("fonts_needed", fonts);
+        String local = r.str("local");   // Peanuts Local: arm the start as Play together does (dev.peanuts.local.LocalStart); a plain play clears an armed one
+        if (local != null) {
+            String why = dev.peanuts.local.LocalStart.startForCtl(a, id, local, r.str("room"));
+            if (why != null) throw new Request.Bad("local_refused", why);
+        } else {
+            dev.peanuts.local.LocalStart.clear(a);
+        }
         launched = null;
         watch();
         String[] d;

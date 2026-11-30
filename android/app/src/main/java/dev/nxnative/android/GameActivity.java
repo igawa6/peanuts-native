@@ -1001,6 +1001,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String romfs = pack.romfsPath(game);   // a folder's RomFS folder, or <file>.nup:<selector>/romfs (NUP.md)
             if (romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
             if (readinessHold(id, pack)) return;   // after the pack's own checks (a missing pack says so first), before the save is locked or anything is written (PEANUTS: pack build)
+            if (dev.peanuts.local.LocalStart.hold(this, id, overlay, this::start)) return;   // PEANUTS: a Local start reads its mods' files first, off this thread; then start() again (LocalStart)
             // A .nup used where it is (PickedNup): the host gets a descriptor of it, fd:<n>/<name>, wherever it would get the file's path (DM_ROMFS, the add-on links);
             // it stays open for this process's life, and the host duplicates it for each image it opens (nup_image.h)
             int nupFd = PickedNup.is(this, game.getPath()) ? PickedNup.detachedFd(this, game) : -1;
@@ -1009,7 +1010,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             List<String> user = new ArrayList<>(guard(AdvancedSettings.lines(this, id, PROTECTED), "Advanced", false));   // Settings > Advanced and the game's Advanced switches: before env.txt, so its lines and the game's own win
             List<String> envTxt = guard(userEnv(new File(files, "env.txt")), "env.txt", false);
             user.addAll(envTxt);   // diagnostic switches (every game: never DM_SAVE) (DM_SVC=1, DM_FS=1, ...), as the iPhone's Documents/env.txt
-            user.addAll(guard(LinkPlay.env(this, id), "Link Play", false));   // Game settings › Link Play (before the typed lines, which win)
+            user.addAll(guard(dev.peanuts.local.LocalStart.lines(this, id, LinkPlay.env(this, id)), "Link Play", false));   // Game settings › Link Play (before the typed lines, which win)   // PEANUTS: a Local start's lines in place of Link Play's (dev.peanuts.local.LocalStart, Play together)
             List<String> extra = guard(envLines(Prefs.gameEnv(this, id)), "the game's settings", false);
             user.addAll(extra);   // the game's own lines (its Game settings): after env.txt, so they win for this game
             List<String[]> fromFiles = new ArrayList<>();   // for the log's [adv] lines
@@ -1107,6 +1108,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             skipStart();
             // DM_TEST_CRASH (a test crash, ExitWatch): the test app only
             if (!testApp() && user.removeIf(kv -> kv.startsWith("DM_TEST_CRASH="))) unknownNotes.add("[nxlaunch] DM_TEST_CRASH not taken: the test app only");
+            dev.peanuts.local.LocalStart.complete(this, env, user);   // PEANUTS: a Local start's mods value from what it runs, its Wi-Fi lock and room beacon (LocalStart)
             env.addAll(user);
             dev.peanuts.build.ShaderCapture.environment(this, env);   // PEANUTS: isolated silent capture, after user overrides
             for (String k : Readiness.unknownSwitches(user, KNOWN_SWITCHES)) unknownNotes.add(Readiness.unknownLine(k, switchFrom(k, files, id), KNOWN_SWITCHES));
@@ -1272,7 +1274,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int hostPaused = Native.paused();
         if (hostPaused < 0) Native.lifecycle(5);   // a host without nxhost_paused: its pause is not known, so it is continued and paused again by the setting alone
         // Pause-on-return only after a real trip to the background: a screen recreated while it showed (a wallpaper colour or theme change) does not pause the game
-        if (hostPaused == 1 || hostInBackground && Prefs.pauseOnReturn(this, titleId())) { paused = true; Native.lifecycle(4); pausedView.setVisibility(View.VISIBLE); }
+        if (hostPaused == 1 || hostInBackground && Prefs.pauseOnReturn(this, titleId()) && !dev.peanuts.local.LocalStart.active()) { paused = true; Native.lifecycle(4); pausedView.setVisibility(View.VISIBLE); }   // PEANUTS: not in a local room (LocalStart)
         ui.postDelayed(this::fpsTick, 500);
         pinStart();
         skipStart();
@@ -1772,7 +1774,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onStart();
         if (!started) return;
         // back from the background: stays suspended (4 before 2, so the host never lets it run in between) until the tap
-        if (stopped && !paused && Prefs.pauseOnReturn(this, titleId()) && !getIntent().getBooleanExtra("no_pause", false)) {
+        if (stopped && !paused && Prefs.pauseOnReturn(this, titleId()) && !getIntent().getBooleanExtra("no_pause", false) && !dev.peanuts.local.LocalStart.active()) {   // PEANUTS: not in a local room (LocalStart)
             paused = true; Native.lifecycle(4);
             if (!controls.editing()) pausedView.setVisibility(View.VISIBLE);   // the layout editor stays usable; its Done shows Paused (onEditEnd)
         }

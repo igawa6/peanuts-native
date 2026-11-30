@@ -126,7 +126,14 @@ public final class Request {
                 if (to.equals("game")) titleId(true);
                 break;
             }
-            case "build": case "prepare": case "play": case "share_build_log": titleId(true); break;
+            case "build": case "prepare": case "share_build_log": titleId(true); break;
+            case "play": {   // Peanuts Local: -e local host|join (-e room <code or address> for join) starts the way Play together does
+                titleId(true);
+                String local = word("local", Arrays.asList("host", "join"));
+                if ("join".equals(local)) need("room");
+                else if (str("room") != null) throw new Bad("bad_args", "room is for -e local join only");
+                break;
+            }
             case "reimport": titleId(true); flag("confirm"); flag("delete_first"); break;   // the question itself is answered where the plan is known (CtlPort.reimport: needs_confirm)
             case "import_pack": titleId(true); need("path"); break;
             case "job": action(); titleId(false); break;

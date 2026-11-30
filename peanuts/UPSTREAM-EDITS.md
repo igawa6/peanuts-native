@@ -4711,3 +4711,19 @@ Local wireless between devices on the same network through the co-op module upst
 | `android/NOTICE.md` | 1 | Peanuts Co-op's licence | `<!-- PEANUTS -->` |
 
 Upstream candidates: H6 (socket error numbers), H7 (error applet stack), H8 (play history key) and H2 (`DM_COOP_MODS`) are general fixes for Banana Native's host.
+
+## Peanuts Local: the start lines of Play together (2026-11-30)
+
+A start from Play together (`dev.peanuts.local`, CONTRACT C1 of the Peanuts Local design) passes the co-op module its lines in place of Link Play's:
+`DM_COOP=auto` or `join:<a.b.c.d>:<port>`, `DM_COOP_DISCOVERY=0`, `DM_UID` (the player ID), `DM_COOP_MODS` (the mods value), `DM_COOP_INTERNET=0`,
+`DM_COOP_ROOM=`. The launcher arms the start in a file in its own storage (`LocalStart.arm`); the game's process takes it before
+`start()` sets anything up, deletes it and reads the mods' files in the background (a RomFS mod may be gigabytes; on the UI thread Android says the app
+isn't responding). The mods value is known only once the start has installed its cheats and chosen its variant, so a second line puts it in just before the
+player's lines join the environment; the player's typed lines still win. A start that is not Local gets exactly the lines it got before.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 5 | `start()`: after the readiness check `LocalStart.hold` waits while a Local start's mods are read in the background; the Link Play line goes through `LocalStart.lines`; `LocalStart.complete` before `env.addAll(user)`; the two pause-on-return checks (`attach`, `onStart`): not in a local room (`LocalStart.active`), where waiting for a tap would cost the connection | trailing `// PEANUTS: ...` |
+
+`DM_COOP_MODS` is read by the host's `c_mods` (`hle_coop.c`, H2 above). Peanuts-owned, no marker needed: `dev.peanuts.local.LocalStart`, `ArmedStart`, `PlayerId`, `ModsFingerprint`, `RoomCode` (new),
+`dev.peanuts.ui.GamePage` (Play clears an armed start); tests `peanuts/tests/test_local_start.py`, `ArmedStartJvmTest.java` (new). Upstream candidate: no.
