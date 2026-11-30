@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import dev.peanuts.ui.StatsConfig;
+
 /**
  * Peanuts Native's own settings (SharedPreferences "peanuts", never upstream's "prefs"): the setup (keys, firmware, the library's folders) and what the user chose per
  * title in its game sheet (the update file, the DLC files, the companion package). Paths are /storage paths the host can open (PathUtil's form), the keys and the
@@ -193,10 +195,24 @@ public final class PeanutsPrefs {
     }
     public static void bottomScreenGamesPage(Context c, String page) { of(c).edit().putString("bottom_screen_games_page", page).apply(); }
     /** The stats page's items (dev.peanuts.ui.StatsConfig.format; null: never set, every item) and its burn-in guards (StatsConfig.GUARDS, all on by default), for every game */
-    public static String statsShown(Context c) { return of(c).getString("stats_shown", null); }
+    public static String statsShown(Context c) { statsMigrate(c); return of(c).getString("stats_shown", null); }
     public static void statsShown(Context c, String items) { of(c).edit().putString("stats_shown", items).apply(); }
-    public static boolean statsGuard(Context c, String guard) { return of(c).getBoolean("stats_guard_" + guard, true); }   // all on by default: the AMOLED page is black, a stored grey choice stays grey
+    public static boolean statsGuard(Context c, String guard) { statsMigrate(c); return of(c).getBoolean("stats_guard_" + guard, true); }   // all on by default: the AMOLED page is black, a stored grey choice stays grey
     public static void statsGuard(Context c, String guard, boolean on) { of(c).edit().putBoolean("stats_guard_" + guard, on).apply(); }
+    /** Once, for the stats page's choices from before "Fewer settings": a stored Normal or hand-picked set becomes Simple when it holds only Simple's items, Full otherwise;
+     *  Black after 30 min on keeps the idle dim (its replacement, on by default) */
+    private static void statsMigrate(Context c) {
+        SharedPreferences p = of(c);
+        if (p.getBoolean("stats_migrated", false)) return;
+        SharedPreferences.Editor e = p.edit().putBoolean("stats_migrated", true);
+        String s = p.getString("stats_shown", null);
+        if (s != null) {
+            boolean simple = StatsConfig.preset(StatsConfig.SIMPLE).containsAll(StatsConfig.parse(s));
+            e.putString("stats_shown", StatsConfig.format(StatsConfig.preset(simple ? StatsConfig.SIMPLE : StatsConfig.FULL)));
+        }
+        if (p.getBoolean("stats_guard_auto_off", false)) e.putBoolean("stats_guard_auto_dim", true);
+        e.apply();
+    }
     /** The stats page's graph opens live (true) or on the last 30 s (false, default); a tap on it still switches */
     public static boolean statsGraphLive(Context c) { return of(c).getBoolean("stats_graph_live", false); }
     public static void statsGraphLive(Context c, boolean on) { of(c).edit().putBoolean("stats_graph_live", on).apply(); }

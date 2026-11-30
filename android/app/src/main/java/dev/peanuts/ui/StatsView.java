@@ -72,7 +72,7 @@ import dev.peanuts.overlay.SocTemp;
  * <p>
  * Burn-in guard (the AYN Thor's bottom screen is AMOLED, and this page stays still for hours), each switchable in the sheet (PeanutsPrefs.statsGuard), all on by
  * default: a black page (its pixels are off), the pixel shifter (the page goes round a circle of 8 pixels, a pixel
- * every 30 s: GameStats.orbit), dimmer fixed labels, a dim after 10 minutes without a touch and black after 30 but for a small moving dot. A touch brings it back
+ * every 30 s: GameStats.orbit), a dim after 10 minutes without a touch. A touch brings it back
  * (and does nothing else). The build tag (GameScreen.buildTag) does not show on this page: it sat on the edge of Simple's cards.
  */
 public final class StatsView extends FrameLayout {
