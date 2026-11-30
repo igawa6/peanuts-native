@@ -8,6 +8,8 @@
 
 - Upstream candidate: an Android H.264 movie whose output order is its decode order (pic_order_cnt_type 2 or Baseline) is decoded by MediaCodec in low latency, and each packet waits for its picture, so the last picture reaches a player that sends no end of stream (`avc_sps_in_order`, `dm/host/plat/movie_avc_android.c`). Only for a profile with `avc_low_latency on` (Donkey Kong Country Returns HD), off for every other game until its movies are checked; the key is wired as `tex_pool_range` is (`dm/games/game.py`, `dm/peanuts/profile/`: `AVC_LOW_LATENCY` scalar, `avc_low_latency` u32 appended to the layout), with its `SWITCH_BINDING` entry in `dm/tools/docs_patches.py` and its row in `dm/games/README.md`.
 
+- Upstream candidate: H.264 movie pictures leave the decoder with no packet waiting (`md_pump`), and an Android profile key `avc_reorder` gives MediaCodec an SPS reorder bound when the stream has none (`avc_sps_with_reorder`): Metroid Prime Remastered's menu movie 24 → 58.6 new pictures a second. See the 2026-11-30 section.
+
 - Upstream candidate: Vulkan direct texture and sampler bindings resolve against the executing queue’s descriptor pools. The CPU registry retains sparse texture IDs beyond one full pool without enlarging GPU tables. Trails through Daybreak II rotates three such pools.
 
 - Scarlet and Violet 4.0.0 and Kakarot 1.70 add game profiles and generated shader tables. The PC splitter accepts build-specific regular variation pairs, and the packer loads optional shader keys once per split. The host adds elapsed integer timing rows and offline Bluetooth replies.
@@ -5378,3 +5380,31 @@ unchanged; the fence is one `vka_fence_queued()` took, so the `tl_queued` clamp 
 | `dm/gfx/vk_android/vka_mem.c` | 3 | stage each page once into `pg[512]` with a non-zero bitmap, copy only non-zero pages back to `dst`, and log sparse give-back stats | `// PEANUTS` / `// PEANUTS begin`/`end` |
 
 Upstream candidate: yes (general `unplace()` give-back speedup for every game).
+
+### H.264 movie pictures without a packet of their own, and the avc_reorder bound (2026-11-30)
+
+Metroid Prime Remastered's title menu movie (1600x900, 60 fps H.264, Main, level 4.2, one P then three B pictures, no VUI `bitstream_restriction`) juddered on
+Android: 24 new pictures a second by screen recording (Eden on the same phone 58). Two causes, each hiding the other. `md_pump` handed out at most one picture a
+packet, so the pictures MediaCodec gave late at a stream's start stayed queued behind its packets for the whole stream; and without a `bitstream_restriction`
+c2.qti.avc.decoder keeps the level's whole DPB (6 pictures, 100 ms) before its first output. The pump now takes, with no packet waiting, a picture the decoder
+already has for each free slot (general; VideoToolbox's take keeps its reorder depth, so Apple hands out nothing new). The bound is a profile key, `avc_reorder`
+(`0` off, to `16`), as `avc_low_latency` is: game.py emits `DM_GAME_AVC_REORDER`, the generic host's runtime profile carries it (a u32 appended after
+`sparse_plain_all`), and `open_codec` gives MediaCodec the SPS rewritten with that `max_num_reorder_frames` (`avc_sps_with_reorder`). Metroid sets 1 (its packets'
+times reorder by one picture). Thor, Turnip and the system driver: 58.6 new pictures a second, none out of order.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/host/hle_movie.c` | 1 | `md_pump`: with no packet waiting, a picture the decoder has for each free slot; the decoder's count of them in its destroyed line | `// PEANUTS begin (upstream-candidate)` / `// PEANUTS(upstream-candidate)` |
+| `dm/host/android/av_android.h` | 1 | `avc_sps_with_reorder` (with a bit writer) | `// PEANUTS(upstream-candidate)` |
+| `dm/host/plat/movie_avc_android.c` | 3 | `DM_GAME_AVC_REORDER` default, `reorder` field, the csd's SPS with the bound, its log line | `PEANUTS` / `PEANUTS(upstream-candidate)` |
+| `dm/host/tests/t_android_av.c` | 1 | synthetic SPS pairs, libx264 and HRD SPS left alone, the limits | `// PEANUTS(upstream-candidate)` |
+| `dm/host/tests/t_movie_avc.c` | 2 | `ahead`: pictures past the reorder depth leave with no packet waiting, none after end of stream (VideoToolbox; not yet run) | `// PEANUTS(upstream-candidate)` |
+| `dm/games/game.py` | 2 | `avc_reorder` (0 to 16) and `DM_GAME_AVC_REORDER` | `# PEANUTS` |
+| `dm/peanuts/profile/gen_runtime_profile.py`, `profile_rt.h`, `game_profile_generic.h` | 3, 1, 1 | `AVC_REORDER` scalar, `avc_reorder` u32 appended to the layout | `PEANUTS` |
+| `dm/peanuts/profile/test/dump_const.c`, `dump_runtime.c` | 1, 1 | `avc_reorder` | `PEANUTS` |
+| `dm/games/010012101468C000/game.tsv`, `README.md` | 1, 3 | `avc_reorder 1`; a Movies section, the Found-on bullet, the Open line | `PEANUTS` |
+| `dm/games/README.md` | 1 | the key's row | `PEANUTS:` in the row |
+| `docs/reference/movies.md` | 1 | the entry (symptom, cause, fix, check, found on) | `<!-- PEANUTS begin (upstream-candidate) -->` |
+| `dm/tools/docs_patches.py`, `docs/agents/game-patches.md`, `docs/agents/symptoms.md` | 1, generated, generated | the key's binding; regenerated | `# PEANUTS` / generated |
+
+Upstream candidate: yes (the pump change for every game; the SPS bound per profile until a host measures each stream's reordering).

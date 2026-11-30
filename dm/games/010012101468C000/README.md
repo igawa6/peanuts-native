@@ -30,6 +30,10 @@ No rendering key: what the game needed beyond the profile is general ([Found on 
 - **Resolved (Android): flat, opaque red / orange / white quads in the Frigate's interior** (the corridors of the escape, in place of the alarm holograms). Found live with `DM_VK_BISECT=1:<mask>:<value>` and screenshots scored by their share of saturated red pixels: pixel shader `5ae4aca83cf1f68e` (vertex shader `434f1dba99fe6cc1`); `DM_VK_SKIP_FS=5ae4aca83cf1f68e` removed every quad and nothing else. Dropping every geometry shader draw (`DM_VK_BISECT=2:0:0`) and listing 404 more keys in `dual_want.tsv` changed nothing. Its vertex shader reads the generic attributes at an index taken from a constant buffer (the material picks its UV set), so the translator declares them as one `vec4[16]` input at location 0, and the pixel shader its inputs likewise. The build's reflection counted such an array as location 0 alone: the library's `vin_mask` was `0x1`, the replay bound attribute 0 (the position) only, and attributes 1–15 read undefined values: constant UVs, one texel per quad, alpha = texel alpha². 3,858 of the game's 20,233 vertex shaders and 7,382 of its pixel shaders have such an array. The Android shader build now spreads an interface array over one location per element (`io_locations` in `vk_android_spv.py` and the native passes: `vin`, the pixel shaders' inputs for the vertex shaders' padding, no pad over a location an output array covers); 7,391 vertex shaders are padded for their pixel shaders. The holograms draw with their text, diagrams and glowing edges (AYN Thor, Turnip).
 <!-- PEANUTS end -->
 
+## Movies
+
+- **Resolved (PEANUTS; Android, AYN Thor, 2026-11-30): the title menu's camera rides judder** while the game holds 60 fps. They are a 1600x900 60 fps H.264 movie (Main profile, level 4.2, one P then three B pictures, no VUI `bitstream_restriction`), and its player got a new picture only every 2-4 refreshes (24 a second, by screen recording; Eden on the same phone 58). The host handed out one picture a packet, and c2.qti.avc.decoder kept the level's whole DPB, 6 pictures, before its first output. Both fixed: the pump hands out pictures with no packet waiting, and `avc_reorder 1` (the stream's packets reorder by one picture) gives the decoder that bound; 58.6 new pictures a second, none out of order. [movies.md](../../../docs/reference/movies.md#h264-pictures-held-back-one-picture-a-packet-and-a-decoder-keeping-the-whole-dpb-android)
+
 ## Current
 
 - `vertex attribute format 0x27 (8 / 16-bit integer) feeds a float input` (RGBA8UI): converted on the CPU at replay, as for [Need for Speed: Hot Pursuit Remastered](../010029B0118E8000/README.md); no visible effect.
@@ -61,6 +65,7 @@ General host and tool changes first needed here; each applies to every game:
 
 - **Little-endian RFRM forms, `TOCC` resource lists and GLSLC's extra control data** (`rfrm_order`, `rfrm_shaders`, `snvn_records`): [shaders.md](../../../docs/reference/shaders.md#snvn-program-records-in-retro-studios-rfrm-forms).
 - **The sample index (`PIXLD.MYINDEX`) and the pixel stage's sample position rows of `c0`** (translator, `SAMPLE_ROWS`, `c0_sample_rows`, `nvnProgramSetSampleShading`): [shaders.md](../../../docs/reference/shaders.md#pixel-c0--0x620-the-sample-index-and-glslcs-sample-position-table).
+- **H.264 pictures handed out with no packet waiting** (`md_pump`; PEANUTS): [movies.md](../../../docs/reference/movies.md#h264-pictures-held-back-one-picture-a-packet-and-a-decoder-keeping-the-whole-dpb-android).
 - **Image stores of vertex shaders drawn with rasterizer discard** (`vs_writes`): [rendering.md](../../../docs/reference/rendering.md#rasterizer-discard-preserves-vertex-storage-writes).
 <!-- PEANUTS begin: Android -->
 - **Interface arrays cover one location per element** (Android: `io_locations` in the shader build, and `vk_android_spv.py` `split_input_arrays` for vertex inputs the replay retypes; moves the library version): [Rendering](#rendering), [Android](#android-ayn-thor).
@@ -71,5 +76,5 @@ On the release list from 0.1.10 (`peanuts/release-titles.txt`, so in the default
 ## Open
 
 - The iPhone: no IPA built or tested yet, and the pipeline prewarm list `pso_manifest.tsv` is still empty.
-- Only the opening and the Frigate's landing deck have been played; the Frigate's interior, Tallon IV, the visors, the Morph Ball, bosses and the movies (`FMV0` resources, the SDK movie library in `subsdk0`) are untested.
+- Only the opening and the Frigate's landing deck have been played; the Frigate's interior, Tallon IV, the visors, the Morph Ball, bosses and the movies (`FMV0` resources, the SDK movie library in `subsdk0`) are untested; on Android only the title menu movie was checked ([Movies](#movies); PEANUTS).
 - Sample shading and the sample position table were met only on single-sample targets; the table's nibble order for several samples is the hardware's, not seen in a game.
