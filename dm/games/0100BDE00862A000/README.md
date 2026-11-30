@@ -5,7 +5,7 @@ Update 3.1.0 (`v786432`). SDK 4.5.0 (2018), Camelot's engine on NintendoWare (`A
 
 ## Status
 
-Boots to the title screen and plays the opening movie on a Retroid Pocket 6 (Snapdragon 8 Gen 2 / Adreno 740, system driver); crashes on the first gameplay frame (see Open). Profile and shader split complete.
+Playable: boots to the title screen, plays the opening movie, and runs gameplay (the Mushroom Cup was played through) on a Retroid Pocket 6 (Snapdragon 8 Gen 2 / Adreno 740, system driver). Profile and shader split complete.
 
 ## Builds
 
@@ -22,7 +22,7 @@ Boots to the title screen and plays the opening movie on a Retroid Pocket 6 (Sna
 
 ## Open
 
-- Crashes on the first gameplay frame: the game's frame-loop dispatcher (`main+0x79db10`) does a virtual call through a null function pointer (`[object+0xd0]` / `[object+0xd8]`) in the NVN/render path. Root cause not yet found.
+- Sparse virtual memory pools have no GPU side on Android (`[RED] virtual pool …: aliasing physical pool pages is not yet on Android`; `vpool_map`, `#if !PLAT_APPLE` in `dm/gfx/nvn/hle_nvn.c`): a separate rendering gap, not the earlier crash.
 - 64 vertex-shader draws are skipped: `NV-only geometry passthrough / viewport mask` (the shader library was built before the `gs_passthrough` answer).
 - SDK 4.5.0, not the SDK 16 the host was most recently tuned for: NVN object sizes, API version and service layouts may differ (`docs/reference/nvn-objects.md`); check each on first boot.
 - The base game (`v0`) build ID was not surveyed (the dump is the standalone update).
