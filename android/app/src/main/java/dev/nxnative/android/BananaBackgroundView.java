@@ -110,7 +110,7 @@ public final class BananaBackgroundView extends View implements Choreographer.Fr
      * @return true when a banana was popped
      */
     public boolean popAt(float x, float y) {
-        if (!dev.peanuts.ui.Backdrop.taps(this)) return false;   // PEANUTS: only Classic's peanuts crack (dev.peanuts.ui.Backdrop)
+        if (!dev.peanuts.ui.Backdrop.taps(this, x, y)) return false;   // PEANUTS: only Classic's peanuts crack, Winter's snow puffs (dev.peanuts.ui.Backdrop)
         double wx = phase * BananaGrid.SPEED_X_DP * density, wy = phase * BananaGrid.SPEED_Y_DP * density;
         double[] flow = dev.peanuts.ui.BackgroundFlow.drift(this, BananaGrid.GRID_DEG, BananaGrid.SPEED_X_DP, BananaGrid.SPEED_Y_DP); if (flow != null) { wx = flow[0]; wy = flow[1]; }   // PEANUTS: the tap finds the banana where the shared background drew it
         long k = BananaGrid.hit(x, y, getWidth(), getHeight(), wx, wy, density);

@@ -97,6 +97,9 @@ final class ThemeRing {
                     p.setShader(new SweepGradient(cx, cy, new int[] {0xFFF0A8E8, 0xFFB9A4FF, 0xFF8FE3E0, 0xFFC6F0A8, 0xFFF0A8E8}, null));
                     stroke(c, cx, cy, r, 3.5f);
                     break;
+                case Themes.WINTER:   // a wreath, with a bow at the bottom
+                    Winter.ring(c, p, cx, cy, r, d, alpha);
+                    break;
                 case Themes.CUSTOM:   // the player's accent
                     p.setColor(accent);
                     p.setAlpha(alpha);

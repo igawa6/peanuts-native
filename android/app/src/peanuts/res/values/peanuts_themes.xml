@@ -210,6 +210,25 @@
         <item name="pnWarnTint">#FF2B2311</item>
     </style>
 
+    <!-- Winter, the limited one (unlocked by a file, ThemeUnlock): a snowy night's navy, candlelight gold buttons, an icy focus, fir-green Ready -->
+    <style name="PeanutsColors.Winter" parent="">
+        <item name="pnBg">#FF0B1426</item>
+        <item name="pnCard">#FF13203A</item>
+        <item name="pnCardStroke">#FF26385A</item>
+        <item name="pnTint">#FF1B2B47</item>
+        <item name="pnBanana">#FFF4C866</item>
+        <item name="pnBananaDeep">#FFE3A93F</item>
+        <item name="pnOnBanana">#FF2B1B04</item>
+        <item name="pnText">#FFF2F6FC</item>
+        <item name="pnText2">#FFB7C4DA</item>
+        <item name="pnAccent">#FF8FCBFF</item>
+        <item name="pnLeaf">#FF86DDAA</item>
+        <item name="pnOnLeaf">#FF0B2416</item>
+        <item name="pnDanger">#FFFF8F8F</item>
+        <item name="pnDangerTint">#FF3C1C27</item>
+        <item name="pnWarnTint">#FF3A2F1A</item>
+    </style>
+
     <!-- Custom (dev.peanuts.ui.CustomTheme) is two styles put on one after the other: a ground (the page, the cards, the text, Ready and the warnings) and
          an accent (the buttons and the focus), each accent in a version for the dark grounds and one for Light. Every pair keeps the app's contrast
          (peanuts/tests/test_themes.py checks all of them) -->

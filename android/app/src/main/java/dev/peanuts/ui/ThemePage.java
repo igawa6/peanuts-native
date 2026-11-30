@@ -57,12 +57,12 @@ public final class ThemePage extends Activity {
         ((View) content.getParent()).setFocusable(false);
         String now = Themes.current(this);
         boolean custom = Themes.CUSTOM.equals(now);
-        content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Theme", "The background and the colours. Games never change.", custom ? files() : null));
+        content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Theme", "The background and the colours. Games never change.", files(custom)));
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(wide ? 4 : 1);   // a phone held upright: one theme a row, its picture beside its words; more themes are more rows
         View first = null;
-        for (String k : Themes.ALL) {
+        for (String k : Themes.shown(this)) {
             View card = card(k, k.equals(now), !wide);
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
             lp.width = 0;
@@ -176,17 +176,17 @@ public final class ThemePage extends Activity {
 
     // ---- Custom ----
 
-    /** Export and import, two small icons without words at the header's end */
-    private View files() {
+    /** Export (while Custom is in use) and import, small icons without words at the header's end. Import also takes a file that unlocks a limited theme */
+    private View files(boolean custom) {
         LinearLayout r = PUi.row(this);
         int out = Themes.id(this, "pi_pack_out", "drawable"), in = Themes.id(this, "pi_pack_in", "drawable");
         if (out == 0 || in == 0) return null;
-        r.addView(PUi.iconButton(this, out, "Export Custom to a file", PUi.Kind.QUIET, v -> {
+        if (custom) r.addView(PUi.iconButton(this, out, "Export Custom to a file", PUi.Kind.QUIET, v -> {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
                     .putExtra(Intent.EXTRA_TITLE, "Peanuts Custom theme.zip");
             pick(i, REQ_EXPORT);
         }));
-        r.addView(PUi.iconButton(this, in, "Import a Custom theme from a file", PUi.Kind.QUIET, v ->
+        r.addView(PUi.iconButton(this, in, "Import a theme from a file", PUi.Kind.QUIET, v ->
                 pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/zip", "application/octet-stream"}), REQ_IMPORT)));
         return r;
@@ -332,6 +332,7 @@ public final class ThemePage extends Activity {
         new Thread(() -> {
             String done;
             boolean ok;
+            String unlocked = null;
             try {
                 if (request == REQ_EXPORT) {
                     try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
@@ -343,9 +344,16 @@ public final class ThemePage extends Activity {
                 } else {
                     try (InputStream in = getContentResolver().openInputStream(uri)) {
                         if (in == null) throw new java.io.IOException("no stream");
-                        ok = request == REQ_PICTURE ? CustomTheme.setPicture(app, in) : CustomTheme.importFrom(app, in);
+                        if (request == REQ_PICTURE) ok = CustomTheme.setPicture(app, in);
+                        else {   // a file that unlocks a limited theme (ThemeUnlock), else a Custom theme
+                            byte[] file = CustomTheme.readCapped(in);
+                            unlocked = ThemeUnlock.themeOf(file, ThemeUnlock.KNOWN);
+                            if (unlocked != null) Themes.unlock(app, unlocked);
+                            ok = unlocked != null || CustomTheme.importFrom(app, new java.io.ByteArrayInputStream(file));
+                        }
                     }
-                    done = ok ? null : request == REQ_PICTURE ? "That file is not a picture this phone can read." : "That file is not a Custom theme from Peanuts Native.";
+                    done = unlocked != null ? Themes.name(unlocked) + " is unlocked. Happy holidays!"
+                            : ok ? null : request == REQ_PICTURE ? "That file is not a picture this phone can read." : "That file is not a theme from Peanuts Native.";
                 }
             } catch (java.io.IOException | SecurityException e) {
                 Log.w(TAG, "Custom " + request + ": " + e);
@@ -353,10 +361,10 @@ public final class ThemePage extends Activity {
                 done = request == REQ_EXPORT ? "Custom could not be written there." : "That file could not be read.";
             }
             boolean changed = ok && request != REQ_EXPORT;
-            String say = done;
+            String say = done, now = unlocked != null ? unlocked : Themes.CUSTOM;
             runOnUiThread(() -> {
                 if (say != null) Toast.makeText(app, say, Toast.LENGTH_LONG).show();
-                if (changed && !isFinishing()) again(Themes.CUSTOM);
+                if (changed && !isFinishing()) again(now);
             });
         }, "peanuts-custom").start();
     }

@@ -23,9 +23,26 @@ public final class Themes {
     private Themes() {}
 
     public static final String CLASSIC = "classic", BLACK = "black", AURORA = "aurora", CONTOURS = "contours", HORIZON = "horizon", PAPER = "paper",
-            MONO = "mono", FROST = "frost", IRIDESCENT = "iridescent", GAMEART = "gameart", CUSTOM = "custom";
+            MONO = "mono", FROST = "frost", IRIDESCENT = "iridescent", GAMEART = "gameart", CUSTOM = "custom", WINTER = "winter";
     /** In the order the Theme page shows them */
     public static final String[] ALL = {CLASSIC, BLACK, AURORA, CONTOURS, HORIZON, PAPER, MONO, FROST, IRIDESCENT, GAMEART, CUSTOM};
+    /** Limited themes: on the Theme page (first) only once a file unlocked them (ThemeUnlock, Winter) */
+    static final String[] LIMITED = {WINTER};
+
+    /** The themes the Theme page shows: the unlocked limited ones first, then ALL */
+    static java.util.List<String> shown(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String k : LIMITED) if (unlocked(c, k)) out.add(k);
+        out.addAll(java.util.Arrays.asList(ALL));
+        return out;
+    }
+
+    private static android.content.SharedPreferences unlocks(Context c) { return c.getSharedPreferences("peanuts_unlocks", Context.MODE_PRIVATE); }
+
+    static boolean unlocked(Context c, String k) { return unlocks(c).getBoolean(k, false); }
+
+    /** A file unlocked a limited theme: it stays on the Theme page from now on */
+    static void unlock(Context c, String k) { unlocks(c).edit().putBoolean(k, true).commit(); }
 
     private static volatile String key;
     /** The application, from ThemeStart: Game art hears of a focused cover where no context is at hand (BottomScreen.focus) */
@@ -34,7 +51,11 @@ public final class Themes {
     /** The chosen theme's key (one of {@link #ALL}; an unknown one reads as Classic) */
     public static String current(Context c) {
         String k = key;
-        if (k == null) key = k = known(PeanutsPrefs.theme(c));
+        if (k == null) {
+            k = known(PeanutsPrefs.theme(c));
+            if (WINTER.equals(k) && !unlocked(c, k)) k = CLASSIC;   // a limited theme's key without its unlock (a restored setting): Classic
+            key = k;
+        }
         return k;
     }
 
@@ -60,6 +81,7 @@ public final class Themes {
             case IRIDESCENT: return "Iridescent";
             case GAMEART: return "Game art";
             case CUSTOM: return "Custom";
+            case WINTER: return "Winter";
             default: return "Classic";
         }
     }
@@ -77,12 +99,16 @@ public final class Themes {
             case IRIDESCENT: return "Colours that shift like a soap bubble, slowly.";
             case GAMEART: return "The game you are on fills both screens, softly blurred.";
             case CUSTOM: return "Your own picture or colour, with your accent.";
+            case WINTER: return "Limited edition, winter 2026. Snow falls softly over both screens.";
             default: return "Peanuts drifting across both screens. Follows Android’s dark mode.";
         }
     }
 
     static String known(String k) {
-        if (k != null) for (String a : ALL) if (a.equals(k)) return a;
+        if (k != null) {
+            for (String a : ALL) if (a.equals(k)) return a;
+            for (String a : LIMITED) if (a.equals(k)) return a;
+        }
         return CLASSIC;
     }
 

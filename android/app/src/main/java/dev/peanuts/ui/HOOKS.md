@@ -69,6 +69,10 @@ call `Haptics` themselves, and both would play.
   styles on (`PeanutsGround.*`, `PeanutsAccent.*`); `Shade` reads, blurs and measures the pictures (quiet text 4.5 : 1 on every part). `GamePictures` is
   Game options › Pictures (`GamePage`, Game options area): a chosen cover takes the place of `files/icons/<title ID>.png`, the game's own kept beside
   it; its picker results come back through `LibrarySettings.result` (88, 89). One upstream line: `InGamePanel` keeps a chosen cover over the game's own icon.
+- `Winter`, `ThemeUnlock` — Winter, the limited theme. `ThemeUnlock` reads the file Theme › Import takes (a zip with `peanuts-unlock.txt`, made by
+  `peanuts/scripts/theme_unlock.py`) and checks its code against the SHA-256 in `KNOWN`; `Themes.unlock` keeps it (`peanuts_unlocks`) and `Themes.shown`
+  puts the unlocked theme first on the Theme page. `Winter` draws its snowy night for `Backdrop` (and a puff of snow at a tap, `Backdrop.taps`), its
+  wreath for `ThemeRing` and its candy-cane fill for `Strip`.
 
 ## Launching a Ready game
 

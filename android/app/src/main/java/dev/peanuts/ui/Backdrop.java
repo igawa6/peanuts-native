@@ -79,6 +79,7 @@ public final class Backdrop {
             case Themes.IRIDESCENT: iridescent(c, ox, oy, fw, fh, vw, vh, d, t); break;
             case Themes.GAMEART: GameArt.paint(c, ctx, fw, fh); break;
             case Themes.CUSTOM: CustomTheme.paint(c, ctx, ox, oy, fw, fh, vw, vh); break;
+            case Themes.WINTER: Winter.paint(c, ox, oy, fw, fh, hz, vw, vh, t); break;
             default: break;
         }
         c.restore();
@@ -102,12 +103,16 @@ public final class Backdrop {
         Context c = v.getContext();
         String k = Themes.current(c);
         if (Themes.GAMEART.equals(k)) return GameArt.fading();
-        if (!(Themes.CLASSIC.equals(k) || Themes.AURORA.equals(k) || Themes.HORIZON.equals(k) || Themes.MONO.equals(k) || Themes.FROST.equals(k) || Themes.IRIDESCENT.equals(k))) return false;
+        if (!(Themes.CLASSIC.equals(k) || Themes.AURORA.equals(k) || Themes.HORIZON.equals(k) || Themes.MONO.equals(k) || Themes.FROST.equals(k) || Themes.IRIDESCENT.equals(k) || Themes.WINTER.equals(k))) return false;
         return !reduced(c);
     }
 
-    /** BananaBackgroundView.popAt's first line: only Classic's peanuts crack on a tap (Peanuts cracked counts them) */
-    public static boolean taps(View v) { return Themes.CLASSIC.equals(Themes.current(v.getContext())); }
+    /** BananaBackgroundView.popAt's first line: only Classic's peanuts crack on a tap (Peanuts cracked counts them); in Winter a tap shakes a puff of snow loose */
+    public static boolean taps(View v, float x, float y) {
+        String k = Themes.current(v.getContext());
+        if (Themes.WINTER.equals(k) && moves(v) && android.animation.ValueAnimator.areAnimatorsEnabled()) Winter.puff(v, x, y);
+        return Themes.CLASSIC.equals(k);
+    }
 
     private static long strainedAt;
     private static boolean strained;

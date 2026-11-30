@@ -3861,7 +3861,7 @@ lists in the Peanuts overlay, so `Ui`, `PUi` and `MainActivity` read them as bef
 
 | File | Hunks | Change | Marker |
 |---|---|---|---|
-| `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` | 3 | `onDraw`'s first line `Backdrop.draw`, `running()`'s `&& Backdrop.moves(this)`, `popAt`'s first line `Backdrop.taps` | `// PEANUTS` at each line's end |
+| `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` | 3 | `onDraw`'s first line `Backdrop.draw`, `running()`'s `&& Backdrop.moves(this)`, `popAt`'s first line `Backdrop.taps` (since Winter `taps(this, x, y)`, the tap's place for its snow) | `// PEANUTS` at each line's end |
 | `android/app/src/main/AndroidManifest.xml` | 2 | the `ThemePage` activity line; one block of three `ThemeStart` providers (launcher, `:game`, `:readiness`) | `<!-- PEANUTS ... -->` |
 | `android/app/src/main/java/dev/nxnative/android/PadFocus.java` | 1 | `watch()` adds its focus watcher through `dev.peanuts.ui.FocusFrame.watch`, which takes off the one an earlier activity left on the same window. Choosing a theme makes Home again (`Activity.recreate`) and Android keeps the window, so the decor held two watchers; each put back the foreground it found, the second found the first one's frame, and every view the focus passed kept a white frame (found on the Thor). Android's dark mode switch makes Home again too, likely the same way (not checked) | trailing `// PEANUTS: ...` |
 
@@ -3874,6 +3874,10 @@ icon from its files and puts it over that file's picture when it arrives later; 
 | File | Hunks | Change | Marker |
 |---|---|---|---|
 | `android/app/src/main/java/dev/nxnative/android/InGamePanel.java` | 1 | the game menu's cover from `GameMeta` only when the player chose none (`GamePictures.ownCover`) | trailing `// PEANUTS: ...` |
+| `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` | 1 | `popAt`'s `Backdrop.taps(this)` becomes `Backdrop.taps(this, x, y)`: in Winter a tap shakes a puff of snow loose where it was | trailing `// PEANUTS: ...` |
+
+Winter, a limited theme: not on the Theme page until a file handed out on Discord unlocks it (Theme › Import, `dev.peanuts.ui.ThemeUnlock`, made by
+`peanuts/scripts/theme_unlock.py`; the app holds only the code's SHA-256). Its background, start ring, progress bar and mark are its own (`Winter`).
 
 ## Qualcomm driver before 512.800: auto-disable DM_VK_PUSH_DESC (2026-11-27)
 

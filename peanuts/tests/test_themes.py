@@ -2,6 +2,9 @@
 every theme sets every colour, Classic stays equal to upstream's two sets, text stays readable on every theme, and BananaBackgroundView keeps its
 three Backdrop lines."""
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -62,7 +65,7 @@ class ThemeColours(unittest.TestCase):
         declared = set(re.findall(r'<attr name="(pn[A-Za-z0-9]+)" format="color" />', THEMES_XML.read_text(encoding='utf-8')))
         self.assertEqual(declared, attrs)
         s = styles()
-        self.assertEqual(sorted(s), sorted(['Classic', 'Black', 'Aurora', 'Contours', 'Horizon', 'Paper', 'Monochrome', 'Frost', 'Iridescent', 'GameArt']))
+        self.assertEqual(sorted(s), sorted(['Classic', 'Black', 'Aurora', 'Contours', 'Horizon', 'Paper', 'Monochrome', 'Frost', 'Iridescent', 'GameArt', 'Winter']))
         for name, items in s.items():
             self.assertEqual(set(items), attrs, name)
 
@@ -90,7 +93,7 @@ class ThemeColours(unittest.TestCase):
         java = THEMES_JAVA.read_text(encoding='utf-8')
         keys = re.findall(r'(\w+) = "([a-z]+)"', java.split('ALL')[0])
         names = {'classic': 'Classic', 'black': 'Black', 'aurora': 'Aurora', 'contours': 'Contours', 'horizon': 'Horizon', 'paper': 'Paper',
-                 'mono': 'Monochrome', 'frost': 'Liquid frost', 'iridescent': 'Iridescent', 'gameart': 'Game art', 'custom': 'Custom'}
+                 'mono': 'Monochrome', 'frost': 'Liquid frost', 'iridescent': 'Iridescent', 'gameart': 'Game art', 'custom': 'Custom', 'winter': 'Winter'}
         self.assertEqual(sorted(v for _, v in keys), sorted(names))
         for k, n in names.items():
             self.assertIn('return "%s";' % n, java) if k != 'classic' else None
@@ -126,7 +129,7 @@ class BackgroundHooks(unittest.TestCase):
         for l in lines:
             self.assertIn('// PEANUTS', l)
         joined = '\n'.join(lines)
-        for call in ('Backdrop.draw(this, canvas)', 'Backdrop.moves(this)', 'Backdrop.taps(this)'):
+        for call in ('Backdrop.draw(this, canvas)', 'Backdrop.moves(this)', 'Backdrop.taps(this, x, y)'):
             self.assertIn(call, joined)
 
 
@@ -236,6 +239,63 @@ class GameArtAndPictures(unittest.TestCase):
         self.assertTrue(hook[0].rstrip().endswith('// PEANUTS: a cover the player chose stays (dev.peanuts.ui.GamePictures)'))
         page = (self.UI / 'GamePage.java').read_text(encoding='utf-8')
         self.assertIn('icon != null && !chosen && cover.getDrawable() == null', page)
+
+
+
+class Winter(unittest.TestCase):
+    """Winter, the limited theme: not on the Theme page until a file unlocks it (ThemeUnlock, on the JVM), the file peanuts/scripts/theme_unlock.py makes"""
+    UI = APP / 'main/java/dev/peanuts/ui'
+
+    def test_hidden_until_unlocked(self):
+        java = THEMES_JAVA.read_text(encoding='utf-8')
+        self.assertNotIn('WINTER', re.search(r'String\[\] ALL = \{([^}]*)\}', java).group(1))
+        self.assertIn('static final String[] LIMITED = {WINTER};', java)
+        self.assertIn('if (WINTER.equals(k) && !unlocked(c, k)) k = CLASSIC;', java)
+        page = (self.UI / 'ThemePage.java').read_text(encoding='utf-8')
+        self.assertIn('for (String k : Themes.shown(this))', page)
+        self.assertNotIn('Themes.ALL', page)
+
+    def test_import_tries_the_unlock_first(self):
+        page = (self.UI / 'ThemePage.java').read_text(encoding='utf-8')
+        i = page.index('ThemeUnlock.themeOf(file, ThemeUnlock.KNOWN)')
+        self.assertLess(i, page.index('CustomTheme.importFrom(app, new java.io.ByteArrayInputStream(file))'))
+        self.assertIn('files(custom)', page)   # Import shows whatever theme is in use
+
+    def test_the_app_has_only_the_hash(self):
+        src = (self.UI / 'ThemeUnlock.java').read_text(encoding='utf-8')
+        known = re.findall(r'\{"(\w+)", "([0-9a-f]+)"\}', src)
+        self.assertEqual([k for k, _ in known], ['winter'])
+        self.assertEqual(len(known[0][1]), 64)
+
+    def test_the_script_writes_what_the_app_reads(self):
+        import importlib.util
+        import io
+        import zipfile
+        spec = importlib.util.spec_from_file_location('theme_unlock', REPO / 'peanuts/scripts/theme_unlock.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        src = (self.UI / 'ThemeUnlock.java').read_text(encoding='utf-8')
+        self.assertIn('ENTRY = "%s"' % mod.ENTRY, src)
+        b = io.BytesIO()
+        mod.make('winter', 'TEST-CODE', b)
+        with zipfile.ZipFile(b) as z:
+            self.assertEqual(z.read(mod.ENTRY).decode(), 'theme=winter\ncode=TEST-CODE\n')
+        self.assertRegex(mod.new_code(), r'^([A-Z2-9]{5}-){4}[A-Z2-9]{5}$')
+
+    @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
+    def test_jvm(self):
+        with tempfile.TemporaryDirectory(prefix='themeunlock_') as t:
+            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(self.UI / 'ThemeUnlock.java'),
+                            str(APP / 'jvmtest/java/dev/peanuts/ui/ThemeUnlockJvmTest.java')], check=True)
+            r = subprocess.run(['java', '-cp', t, 'dev.peanuts.ui.ThemeUnlockJvmTest'], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertRegex(r.stdout, r'^ok \d+')
+
+    def test_every_part_follows_the_theme(self):
+        self.assertIn('case Themes.WINTER: Winter.paint(', (self.UI / 'Backdrop.java').read_text(encoding='utf-8'))
+        self.assertIn('Winter.ring(c, p, cx, cy, r, d, alpha);', (self.UI / 'ThemeRing.java').read_text(encoding='utf-8'))
+        self.assertIn('winter ? Winter.cane(c) : new ClipDrawable(', (self.UI / 'Strip.java').read_text(encoding='utf-8'))
+        self.assertTrue((RES / 'drawable/pn_icon_winter.xml').is_file())
 
 
 if __name__ == '__main__':

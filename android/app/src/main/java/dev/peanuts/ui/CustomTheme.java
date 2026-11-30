@@ -147,7 +147,7 @@ final class CustomTheme {
         return true;
     }
 
-    private static byte[] readCapped(InputStream in) throws IOException {
+    static byte[] readCapped(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[65536];
         int n;
