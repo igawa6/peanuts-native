@@ -64,6 +64,92 @@ public final class NspDirectJvmTest {
         return b;
     }
 
+    private static void putLe32(byte[] b, int o, int v) {
+        b[o] = (byte) v; b[o + 1] = (byte) (v >>> 8); b[o + 2] = (byte) (v >>> 16); b[o + 3] = (byte) (v >>> 24);
+    }
+
+    private static void putLe64(byte[] b, int o, long v) {
+        putLe32(b, o, (int) v); putLe32(b, o + 4, (int) (v >>> 32));
+    }
+
+    private static byte[] makePfs0(String... names) {
+        byte[][] nb = new byte[names.length][];
+        int strLen = 0;
+        for (int i = 0; i < names.length; i++) {
+            nb[i] = (names[i] + "\0").getBytes(StandardCharsets.UTF_8);
+            strLen += nb[i].length;
+        }
+        byte[] out = new byte[16 + names.length * 24 + strLen];
+        out[0] = 'P'; out[1] = 'F'; out[2] = 'S'; out[3] = '0';
+        putLe32(out, 4, names.length);
+        putLe32(out, 8, strLen);
+        int soff = 0;
+        for (int i = 0; i < names.length; i++) {
+            putLe32(out, 16 + i * 24 + 16, soff);
+            System.arraycopy(nb[i], 0, out, 16 + names.length * 24 + soff, nb[i].length);
+            soff += nb[i].length;
+        }
+        return out;
+    }
+
+    private static byte[] makeHfs0(String[] names, long[] offs) {
+        byte[][] nb = new byte[names.length][];
+        int strLen = 0;
+        for (int i = 0; i < names.length; i++) {
+            nb[i] = (names[i] + "\0").getBytes(StandardCharsets.UTF_8);
+            strLen += nb[i].length;
+        }
+        byte[] out = new byte[16 + names.length * 64 + strLen];
+        out[0] = 'H'; out[1] = 'F'; out[2] = 'S'; out[3] = '0';
+        putLe32(out, 4, names.length);
+        putLe32(out, 8, strLen);
+        int soff = 0;
+        for (int i = 0; i < names.length; i++) {
+            putLe64(out, 16 + i * 64, offs[i]);
+            putLe32(out, 16 + i * 64 + 16, soff);
+            System.arraycopy(nb[i], 0, out, 16 + names.length * 64 + soff, nb[i].length);
+            soff += nb[i].length;
+        }
+        return out;
+    }
+
+    private static byte[] makeXci(String... secureNames) {
+        byte[] sec = makeHfs0(secureNames, new long[secureNames.length]);
+        byte[] rootHfs = makeHfs0(new String[] {"secure"}, new long[] {0L});
+        int rootOff = 0x200;
+        byte[] out = new byte[rootOff + rootHfs.length + sec.length];
+        out[0x100] = 'H'; out[0x101] = 'E'; out[0x102] = 'A'; out[0x103] = 'D';
+        putLe64(out, 0x130, rootOff);
+        putLe64(out, 0x138, rootHfs.length);
+        System.arraycopy(rootHfs, 0, out, rootOff, rootHfs.length);
+        System.arraycopy(sec, 0, out, rootOff + rootHfs.length, sec.length);
+        return out;
+    }
+
+    private static void checkParity(File dir, String label) throws IOException {
+        NspDirect.Manifest a = NspDirect.read(dir);
+        DumpLayout.Direct.Manifest b = DumpLayout.Direct.read(dir);
+        check(a.version == b.version, "parity(" + label + ") version");
+        check(a.base.equals(b.base), "parity(" + label + ") base");
+        check((a.update == null) == (b.update == null) && (a.update == null || a.update.equals(b.update)), "parity(" + label + ") update");
+        check(a.romfsSpec().equals(b.romfsSpec()), "parity(" + label + ") romfsSpec");
+        check(a.aoc.size() == b.aoc.size(), "parity(" + label + ") aoc count");
+        for (Map.Entry<Integer, NspDirect.Aoc> e : a.aoc.entrySet()) {
+            DumpLayout.Direct.Aoc ba = b.aoc.get(e.getKey());
+            check(ba != null && ba.index == e.getValue().index && ba.titleId.equals(e.getValue().titleId) && ba.file.equals(e.getValue().file),
+                    "parity(" + label + ") aoc " + e.getKey());
+        }
+        check(NspDirect.filesExist(dir) == DumpLayout.Direct.filesExist(dir), "parity(" + label + ") filesExist");
+        check(NspDirect.missingFiles(dir).equals(DumpLayout.Direct.missing(dir)), "parity(" + label + ") missingFiles");
+    }
+
+    private static void checkBothReject(File dir, String label) {
+        boolean aThrew = false, bThrew = false;
+        try { NspDirect.read(dir); } catch (IOException e) { aThrew = true; }
+        try { DumpLayout.Direct.read(dir); } catch (IOException e) { bThrew = true; }
+        check(aThrew && bThrew, "parity(" + label + ") both reject with IOException (a=" + aThrew + ", b=" + bThrew + ")");
+    }
+
     public static void main(String[] args) throws Exception {
         File root = new File(args[0]);
         File home = new File(root, "GameHome");
@@ -175,11 +261,66 @@ public final class NspDirectJvmTest {
 
         check(updNsp.delete(), "delete updNsp");
         check(!DumpLayout.hasRomfs(direct, 131072L), "DumpLayout.hasRomfs false when update missing");
+        check(NspDirect.missingSummary(NspDirect.missingFiles(direct)).equals("game_upd.nsp"), "missingSummary lists missing update");
         DumpLayout.Found badFound = DumpLayout.find(direct);
         check(badFound.error != null && badFound.error.contains("NSP/XCI"), "DumpLayout.find reports missing NSP/XCI: " + badFound.error);
         boolean romfsThrew = false;
         try { pack.romfsPath(direct); } catch (IOException e) { romfsThrew = e.getMessage().contains("missing NSP/XCI"); }
         check(romfsThrew, "Pack.romfsPath throws clear IOException on missing update NSP");
+
+        // 6. Renamed-NSZ .nsp and renamed-XCZ .xci detection (fallback to .nup)
+        File plainPfs = new File(root, "plain_real.nsp");
+        File renamedNsz = new File(root, "renamed_nsz.nsp");
+        File plainXci = new File(root, "plain_real.xci");
+        File renamedXcz = new File(root, "renamed_xcz.xci");
+        Files.write(plainPfs.toPath(), makePfs0("0123456789abcdef0123456789abcdef.nca", "abcd.cnmt.nca"));
+        Files.write(renamedNsz.toPath(), makePfs0("0123456789abcdef0123456789abcdef.ncz", "abcd.cnmt.nca"));
+        Files.write(plainXci.toPath(), makeXci("0123456789abcdef0123456789abcdef.nca"));
+        Files.write(renamedXcz.toPath(), makeXci("0123456789abcdef0123456789abcdef.NCZ"));
+        check(!NspDirect.hasNczEntry(plainPfs) && NspDirect.canDirect(List.of(plainPfs)), "plain PFS0 .nsp allowed");
+        check(NspDirect.hasNczEntry(renamedNsz) && !NspDirect.canDirect(List.of(renamedNsz)), "renamed-NSZ .nsp rejected for direct");
+        check(!NspDirect.canDirect(Arrays.asList(plainPfs, renamedNsz)), "plain base + renamed-NSZ .nsp update rejected for direct");
+        check(!NspDirect.hasNczEntry(plainXci) && NspDirect.canDirect(List.of(plainXci)), "plain XCI allowed");
+        check(NspDirect.hasNczEntry(renamedXcz) && !NspDirect.canDirect(List.of(renamedXcz)), "renamed-XCZ .xci rejected for direct");
+        check(NspDirect.isCompressedError("foo.nsp is a compressed dump (NSZ / XCZ: it holds abc.ncz), import it to a .nup"), "isCompressedError matches");
+        check(!NspDirect.isCompressedError("keys not loaded"), "isCompressedError false on unrelated error");
+
+        // 7. NspDirect vs DumpLayout.Direct manifest parser parity (valid + malformed)
+        checkParity(direct, "missing-update");
+        File pBaseOnly = new File(root, "parity_base");
+        check(pBaseOnly.mkdirs(), "mkdirs parity_base");
+        Files.write(new File(pBaseOnly, NspDirect.MANIFEST).toPath(),
+                ("# comment\n\nformat\t1\ntitle_id\t0100aaaa0000b000\nversion\t0\nbase\t" + plainPfs.getAbsolutePath() + "\nunknown\tval\n")
+                        .getBytes(StandardCharsets.UTF_8));
+        checkParity(pBaseOnly, "base-only");
+
+        File pMulti = new File(root, "parity_multi");
+        check(pMulti.mkdirs(), "mkdirs parity_multi");
+        Files.write(new File(pMulti, NspDirect.MANIFEST).toPath(),
+                ("format\t1\ntitle_id\t0100AAAA0000B000\nversion\t196608\nbase\t" + plainPfs.getAbsolutePath()
+                        + "\nupdate\t" + plainXci.getAbsolutePath()
+                        + "\naoc\t1\t0100aaaa0000c001\t" + plainPfs.getAbsolutePath()
+                        + "\naoc\t1000\t0100AAAA0000C3E8\t" + plainXci.getAbsolutePath() + "\n")
+                        .getBytes(StandardCharsets.UTF_8));
+        checkParity(pMulti, "multi-aoc");
+
+        String[] badManifests = {
+            "format\t2\nbase\t" + plainPfs.getAbsolutePath() + "\n",
+            "format\t1\nversion\t0\n",
+            "format\t1\nversion\tnotanumber\nbase\t" + plainPfs.getAbsolutePath() + "\n",
+            "format\t1\nversion\t0\nbase\t" + plainPfs.getAbsolutePath() + "\naoc\tbad\t0100AAAA0000C001\t" + plainPfs.getAbsolutePath() + "\n",
+        };
+        for (int i = 0; i < badManifests.length; i++) {
+            File bd = new File(root, "parity_bad_" + i);
+            check(bd.mkdirs(), "mkdirs parity_bad_" + i);
+            Files.write(new File(bd, NspDirect.MANIFEST).toPath(), badManifests[i].getBytes(StandardCharsets.UTF_8));
+            checkBothReject(bd, "bad-" + i);
+        }
+
+        // 8. deleteDirectDir removes direct/ cleanly without touching referenced original NSPs
+        NspDirect.deleteDirectDir(direct);
+        check(!direct.exists(), "deleteDirectDir removed direct/");
+        check(baseNsp.isFile(), "deleteDirectDir preserved original base NSP");
 
         System.out.println("ok " + checks);
     }

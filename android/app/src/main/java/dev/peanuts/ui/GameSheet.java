@@ -144,9 +144,11 @@ public final class GameSheet {
         if (ready) renderBuiltWith();
         // Base
         LibraryScanner.Source b = title.base;
-        boolean baseGone = b != null && !b.file.exists();
+        List<File> directMissing = (b != null && b.isDirect()) ? dev.peanuts.build.NspDirect.missingFiles(b.file) : java.util.Collections.emptyList();
+        boolean baseGone = b != null && (!b.file.exists() || !directMissing.isEmpty());
         CharSequence baseLine = b == null ? "None found"
-                : baseGone ? b.file.getName() + ": this file is no longer where the app found it. Rescan, or pick the game folder again in Settings › Library."
+                : !b.file.exists() ? b.file.getName() + ": this file is no longer where the app found it. Rescan, or pick the game folder again in Settings › Library."
+                : !directMissing.isEmpty() ? dev.peanuts.build.NspDirect.missingSummary(directMissing) + ": this file is no longer where the app found it. Put it back, or rescan in Settings › Library."
                 : PUi.joined(b.file.getName(), b.version > 0 || !b.isDump() && !b.isNup() ? versionText(b.version) : null,
                         b.isDirect() ? "direct NSP/XCI" : b.isDump() ? "dump folder" : b.isNup() ? ".nup"
                                 : directNew ? "direct" : dev.peanuts.build.Compressed.kind(b.file).isEmpty() ? "import needed" : dev.peanuts.build.Compressed.kind(b.file) + ", import needed",
@@ -213,7 +215,9 @@ public final class GameSheet {
             PUi.add(box, r, 14);
         }
         if (title.base == null) PUi.add(box, PUi.body(a, "No base game found. Only an update or DLC is in the folder."), 14);
-        if (fileGone) PUi.add(box, PUi.body(a, "Pick the file again above before building."), 14);
+        if (fileGone) PUi.add(box, PUi.body(a, !directMissing.isEmpty()
+                ? "Put the missing original NSP/XCI file back before playing or rebuilding."
+                : "Pick the file again above before building."), 14);
         if (building) PUi.add(box, PUi.small(a, "Building now: the progress is on the game's card."), 14);
         // the build queue (issue #348): a game that waits says its place; Build here gives it this sheet's choices, Remove from queue takes it out
         dev.peanuts.build.BuildQueue.Item queued = building ? null : Library.queued(title.titleId);

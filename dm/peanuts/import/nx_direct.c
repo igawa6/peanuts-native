@@ -124,7 +124,12 @@ static int mkdirs_p(const char *path) {
 
 static void rm_tree_best_effort(const char *path) {
     struct stat st;
+#ifdef _WIN32
     if (stat(path, &st) != 0) return;
+#else
+    if (lstat(path, &st) != 0) return;
+    if (S_ISLNK(st.st_mode)) { unlink(path); return; }
+#endif
     if (!S_ISDIR(st.st_mode)) { unlink(path); return; }
     DIR *d = opendir(path);
     if (!d) return;
@@ -285,6 +290,10 @@ int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_input
             const NxTitle *t = &src[i].ts[k];
             if (t->kind == 0 && t->title_id == base_tid && !base) { base = t; base_path = src[i].path; }
             else if (t->kind == 1 && t->app_id == base_tid && (!upd || t->version > upd->version)) { upd = t; upd_path = src[i].path; }
+            else if (t->kind == 1 && t->app_id != base_tid) {
+                fprintf(stderr, "nximport: skipping update %s (v%u for %016llX, expected %s)\n",
+                        leaf_of(src[i].path), t->version, (unsigned long long)t->app_id, base_title_id);
+            }
         }
     }
     if (!base && !upd) NX_FAIL("no base or update of title %s found in the inputs", base_title_id);

@@ -32,7 +32,7 @@ public final class SettingsHelp {
         put(m, "Add folder", "Adds a folder with games, with updates and DLC, or for builds: it asks what is in it, then opens the folder picker. Add several in a row, on the phone and on an SD card.", null);
         put(m, "Folders", "One game's folders: where its game files, its pack and its saves are. With more than one game, it asks which game first.", null);
         put(m, "Rescan", "Reads the folders again, for games you added or removed while the app was open.", null);
-        put(m, "Load NSP / XCI directly", "Builds and plays uncompressed NSP and XCI files directly without creating a .nup copy. Saves gigabytes of storage; keep your original game files in place. NSZ and XCZ files still import to .nup.", "On");
+        put(m, "Load NSP / XCI directly", "Builds and plays uncompressed NSP and XCI files directly without creating a .nup copy. Saves gigabytes of storage, but the original files must stay where they are and your keys must stay in the app at every start. NSZ and XCZ files still import to .nup.", "Off");
         put(m, "Free up space", "Deletes the original dump of a game that is built already. The game keeps playing from its build. Keep the original while a later update may come: an update needs it.", null);
         put(m, "Storage", "Finds leftovers and old files the app no longer needs, and removes the ones you tick. Saves are never listed.", null);
         put(m, "Played", "The time you played every game in this app, counted only while a game runs. Each game's own time is on its page and on the second screen's card.", null);

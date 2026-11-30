@@ -2,9 +2,11 @@ package dev.peanuts.build;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -187,6 +189,14 @@ public final class NspDirect {
         }
     }
 
+    /** Short comma-separated display of missing dump filenames for UI messages. */
+    public static String missingSummary(List<File> missing) {
+        if (missing == null || missing.isEmpty()) return "";
+        List<String> names = new ArrayList<>();
+        for (File f : missing) names.add(f.getName());
+        return String.join(", ", names);
+    }
+
     /** All dump paths referenced by this direct folder (empty set if not direct or unreadable). */
     public static Set<String> referencedFiles(File dir) {
         if (!isDirect(dir)) return Collections.emptySet();
@@ -199,17 +209,139 @@ public final class NspDirect {
 
     /**
      * Whether these inputs can be built directly without converting to a .nup:
-     * non-empty, no compressed NSZ/XCZ files, and no path characters forbidden in {@code nsp-direct.tsv} or {@code DM_ROMFS}.
+     * non-empty, no compressed NSZ/XCZ files (by extension or by inspecting PFS0/XCI headers for .ncz entries),
+     * and no path characters forbidden in {@code nsp-direct.tsv} or {@code DM_ROMFS}.
      */
     public static boolean canDirect(List<File> inputs) {
         if (inputs == null || inputs.isEmpty()) return false;
         for (File f : inputs) {
             if (f == null) return false;
-            if (Compressed.is(f)) return false;
+            if (Compressed.is(f) || hasNczEntry(f)) return false;
             String p = f.getAbsolutePath();
             if (p.indexOf('|') >= 0 || p.indexOf('\t') >= 0 || p.indexOf('\n') >= 0 || p.indexOf('\r') >= 0) return false;
         }
         return true;
+    }
+
+    /** True when a native direct-extract error message reports compressed (.ncz) content that must fall back to .nup. */
+    public static boolean isCompressedError(String msg) {
+        if (msg == null) return false;
+        String low = msg.toLowerCase(Locale.ROOT);
+        return low.contains("compressed dump") || low.contains(".ncz");
+    }
+
+    /**
+     * Inspects a PFS0 (.nsp) or XCI (.xci) container header for any {@code .ncz} entry so an NSZ/XCZ
+     * renamed to {@code .nsp}/{@code .xci} is detected before choosing direct mode.
+     */
+    public static boolean hasNczEntry(File f) {
+        if (f == null || !f.isFile()) return false;
+        try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
+            long len = raf.length();
+            if (len < 16) return false;
+            byte[] head = new byte[16];
+            raf.readFully(head);
+            if (head[0] == 'P' && head[1] == 'F' && head[2] == 'S' && head[3] == '0') {
+                return tableHasNcz(raf, 0L, len, false);
+            }
+            if (len >= 0x140) {
+                raf.seek(0x100L);
+                byte[] xci = new byte[0x40];
+                raf.readFully(xci);
+                if (xci[0] == 'H' && xci[1] == 'E' && xci[2] == 'A' && xci[3] == 'D') {
+                    long rootOff = le64(xci, 0x30);
+                    if (rootOff >= 0 && rootOff + 16 <= len) {
+                        long secOff = findHfs0EntryOffset(raf, rootOff, len, "secure");
+                        if (secOff >= 0 && secOff + 16 <= len) return tableHasNcz(raf, secOff, len, true);
+                    }
+                }
+            }
+        } catch (IOException ignored) { /* unreadable or truncated: native importer will report clearly */ }
+        return false;
+    }
+
+    private static boolean tableHasNcz(RandomAccessFile raf, long off, long fileLen, boolean hfs0) throws IOException {
+        raf.seek(off);
+        byte[] hdr = new byte[16];
+        raf.readFully(hdr);
+        if (hfs0) {
+            if (hdr[0] != 'H' || hdr[1] != 'F' || hdr[2] != 'S' || hdr[3] != '0') return false;
+        } else {
+            if (hdr[0] != 'P' || hdr[1] != 'F' || hdr[2] != 'S' || hdr[3] != '0') return false;
+        }
+        int count = le32(hdr, 4), strSize = le32(hdr, 8);
+        int entSize = hfs0 ? 64 : 24;
+        if (count <= 0 || count > 8192 || strSize <= 0 || strSize > (1 << 20)) return false;
+        long strOff = off + 16L + (long) count * entSize;
+        if (strOff + strSize > fileLen) return false;
+        byte[] ents = new byte[count * entSize];
+        raf.readFully(ents);
+        byte[] strs = new byte[strSize];
+        raf.readFully(strs);
+        for (int i = 0; i < count; i++) {
+            int nameOff = le32(ents, i * entSize + 16);
+            String name = cstr(strs, nameOff);
+            if (name != null && name.toLowerCase(Locale.ROOT).endsWith(".ncz")) return true;
+        }
+        return false;
+    }
+
+    private static long findHfs0EntryOffset(RandomAccessFile raf, long off, long fileLen, String want) throws IOException {
+        raf.seek(off);
+        byte[] hdr = new byte[16];
+        raf.readFully(hdr);
+        if (hdr[0] != 'H' || hdr[1] != 'F' || hdr[2] != 'S' || hdr[3] != '0') return -1;
+        int count = le32(hdr, 4), strSize = le32(hdr, 8);
+        if (count <= 0 || count > 256 || strSize <= 0 || strSize > (1 << 16)) return -1;
+        long dataBase = off + 16L + (long) count * 64L + strSize;
+        if (dataBase > fileLen) return -1;
+        byte[] ents = new byte[count * 64];
+        raf.readFully(ents);
+        byte[] strs = new byte[strSize];
+        raf.readFully(strs);
+        for (int i = 0; i < count; i++) {
+            int nameOff = le32(ents, i * 64 + 16);
+            String name = cstr(strs, nameOff);
+            if (want.equalsIgnoreCase(name)) return dataBase + le64(ents, i * 64);
+        }
+        return -1;
+    }
+
+    private static String cstr(byte[] buf, int off) {
+        if (off < 0 || off >= buf.length) return null;
+        int end = off;
+        while (end < buf.length && buf[end] != 0) end++;
+        return new String(buf, off, end - off, StandardCharsets.UTF_8);
+    }
+
+    private static int le32(byte[] b, int o) {
+        return (b[o] & 0xff) | ((b[o + 1] & 0xff) << 8) | ((b[o + 2] & 0xff) << 16) | ((b[o + 3] & 0xff) << 24);
+    }
+
+    private static long le64(byte[] b, int o) {
+        return (le32(b, o) & 0xffffffffL) | ((long) le32(b, o + 4) << 32);
+    }
+
+    /**
+     * Safely removes a direct NSP/XCI ExeFS directory (never following symlinks and never touching referenced NSP/XCI dumps).
+     * Used after converting an existing direct build to a .nup (for example when a compressed update is added).
+     */
+    public static void deleteDirectDir(File directDir) {
+        if (!isDirect(directDir)) return;
+        deleteTreeNoFollow(directDir.toPath());
+    }
+
+    private static void deleteTreeNoFollow(Path p) {
+        if (p == null) return;
+        try {
+            if (!Files.exists(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+            if (!Files.isSymbolicLink(p) && Files.isDirectory(p)) {
+                try (java.util.stream.Stream<Path> s = Files.list(p)) {
+                    for (Path child : s.toArray(Path[]::new)) deleteTreeNoFollow(child);
+                }
+            }
+            Files.deleteIfExists(p);
+        } catch (IOException ignored) { /* best-effort cleanup */ }
     }
 
     /**

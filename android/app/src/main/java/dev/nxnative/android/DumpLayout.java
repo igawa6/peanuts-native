@@ -562,15 +562,21 @@ final class DumpLayout {
         static String pythonRomfsPath(File dir) { return new File(dir, MANIFEST).getPath() + ":romfs"; }
         static Manifest read(File dir) throws IOException {
             File f = new File(dir, MANIFEST);
+            if (!f.isFile()) throw new IOException(f + " does not exist");
             String fmt = null; long ver = 0; File base = null, upd = null; Map<Integer, Aoc> aoc = new LinkedHashMap<>();
             for (String raw : java.nio.file.Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
                 String line = raw.trim(); if (line.isEmpty() || line.startsWith("#")) continue;
                 String[] c = raw.split("\t", -1); if (c.length < 2) continue;
                 if ("format".equals(c[0])) fmt = c[1].trim();
-                else if ("version".equals(c[0])) ver = Long.parseLong(c[1].trim());
-                else if ("base".equals(c[0])) base = new File(c[1]);
+                else if ("version".equals(c[0])) {
+                    try { ver = Long.parseLong(c[1].trim()); } catch (NumberFormatException e) { throw new IOException(f + ": bad version " + c[1]); }
+                } else if ("base".equals(c[0])) base = new File(c[1]);
                 else if ("update".equals(c[0])) upd = new File(c[1]);
-                else if ("aoc".equals(c[0]) && c.length >= 4) aoc.put(Integer.parseInt(c[1].trim()), new Aoc(Integer.parseInt(c[1].trim()), c[2].trim().toUpperCase(Locale.ROOT), new File(c[3])));
+                else if ("aoc".equals(c[0]) && c.length >= 4) {
+                    int idx;
+                    try { idx = Integer.parseInt(c[1].trim()); } catch (NumberFormatException e) { throw new IOException(f + ": bad aoc index " + c[1]); }
+                    aoc.put(idx, new Aoc(idx, c[2].trim().toUpperCase(Locale.ROOT), new File(c[3])));
+                }
             }
             if (!"1".equals(fmt) || base == null) throw new IOException(f + ": invalid direct NSP manifest");
             return new Manifest(ver, base, upd, aoc);

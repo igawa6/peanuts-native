@@ -688,6 +688,11 @@ public final class BuildService extends Service {
         return r.buildDestination == null ? PeanutsPrefs.buildGameDir(this, r.titleId) : PeanutsPrefs.buildGameDir(r.buildDestination, r.titleId);
     }
 
+    /** Internal signal that native direct extract encountered compressed (.ncz) content and should fall back to .nup import. */
+    private static final class CompressedDumpFallback extends IOException {
+        CompressedDumpFallback(String msg) { super(msg); }
+    }
+
     /** (a) the .nup or direct NSP/XCI ExeFS folder from an NSP/XCI, or the base as it is */
     private File stepImport(BuildRequest r) throws IOException {
         if (r.base == null || !r.base.exists()) throw new BuildListener.Failure("The game's base file is missing." + (r.base == null ? "" : "\n" + r.base), BuildListener.FILE_MISSING);
@@ -710,11 +715,23 @@ public final class BuildService extends Service {
                 return r.base;
             }
             if (NspDirect.canDirect(desired)) {
-                return runDirectExtract(r, desired, r.base);
+                try {
+                    return runDirectExtract(r, desired, r.base);
+                } catch (CompressedDumpFallback e) {
+                    log("import: direct NSP/XCI found compressed content (" + e.getMessage() + "); converting to .nup");
+                }
+            } else {
+                log("import: direct NSP/XCI received compressed input; converting all files to .nup");
             }
-            log("import: keeping existing direct NSP/XCI folder (requested inputs include compressed files): " + r.base);
-            progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready");
-            return r.base;
+            // Convert existing direct build + new (compressed) update/DLC inputs into a .nup and remove direct/ once complete.
+            File buildGameDir = destination(r);
+            File dir = buildGameDir != null ? buildGameDir : r.base.getParentFile();
+            if (dir == null) throw new IOException("The app cannot tell where to save the imported game. " + Prepare.RETRY_SHARE);
+            File out = new File(dir, r.fileName() + ".nup");
+            File packVolume = buildGameDir != null ? new File(buildGameDir, "pack") : getExternalFilesDir(null);
+            File nup = runNupImport(r, desired, dir, out, false, dir, packVolume);
+            NspDirect.deleteDirectDir(r.base);
+            return nup;
         }
         if (!r.needsImport()) { log("import: not needed, the base is a .nup or a dump"); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready"); return r.base; }
         // PEANUTS: a build folder (Settings - Library - Build folder), when set, is where this title's .nup and pack both go (<build folder>/<title ID>/),
@@ -739,8 +756,17 @@ public final class BuildService extends Service {
                 progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready (direct)");
                 return directDir;
             }
-            return runDirectExtract(r, inputs, directDir);
+            try {
+                return runDirectExtract(r, inputs, directDir);
+            } catch (CompressedDumpFallback e) {
+                log("import: direct NSP/XCI found compressed content (" + e.getMessage() + "); falling back to .nup import");
+            }
         }
+        return runNupImport(r, inputs, dir, out, again, importDest, packVolume);
+    }
+
+    /** Runs the standard .nup import under the import watchdog. */
+    private File runNupImport(BuildRequest r, List<File> inputs, File dir, File out, boolean again, File importDest, File packVolume) throws IOException {
         long newest = 0;
         for (File f : inputs) newest = Math.max(newest, f.lastModified());
         if (!again && out.isFile() && out.length() > 0 && out.lastModified() >= newest) { log("import: imported already, the .nup is newer than every input: " + out); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files imported earlier"); return out; }
@@ -814,8 +840,18 @@ public final class BuildService extends Service {
             if (rc != 0) {
                 String why = Importer.lastError();
                 log("import: direct extract returned " + rc + ": " + why);
+                if (NspDirect.isCompressedError(why)) {
+                    if (!existed && directDir.isDirectory()) { String[] kids = directDir.list(); if (kids == null || kids.length == 0) directDir.delete(); }
+                    throw new CompressedDumpFallback(why);
+                }
                 if (BuildWatch.full(why)) throw new BuildListener.Failure("Not enough free space to extract " + name + "'s code. Free up some space, then tap Retry.\n" + why, BuildListener.OUT_OF_SPACE);
                 throw new IOException("Direct NSP/XCI setup failed: " + why);
+            }
+            if (r.update != null) {
+                try {
+                    NspDirect.Manifest m = NspDirect.read(directDir);
+                    if (m.update == null) log("import: update skipped (does not match title " + r.titleId + "): " + r.update);
+                } catch (IOException ignored) { /* manifest already verified */ }
             }
             if (existed) markPacksStale(r, directDir);
             long took = Math.max(1, System.currentTimeMillis() - t0);

@@ -205,8 +205,8 @@ public final class LibrarySettings {
         keysRow.value(keysValue(a));
         fontsRow.value(fontsValue(a, "Used by games and companions. Missing characters in Android's fonts can prevent a game from starting."));
         if (directNspRow != null) directNspRow.value(PeanutsPrefs.directNsp(a)
-                ? "On: builds and plays uncompressed NSP and XCI files directly without making a .nup copy. NSZ and XCZ still import to .nup."
-                : "Off: imports every NSP and XCI into a .nup copy before building.");
+                ? "On: no .nup copy for NSP and XCI"
+                : "Off: imports into a .nup copy");
         if (companionsRow != null) companionsRow.value(companionsValue(a));
         if (homeViewRow != null) homeViewRow.value(HomeViews.NAMES[HomeViews.of(PeanutsPrefs.homeView(a))]);
         if (hapticsRow != null) hapticsRow.value(PeanutsPrefs.hapticsOff(a) ? "Off. Tap to follow the system's touch feedback setting again."

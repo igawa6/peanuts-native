@@ -1043,7 +1043,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // PEANUTS begin: direct NSP/XCI runtime launch needs DM_NX_KEYS (prod.keys in app files)
             if (romfs.startsWith("nsp:") || dev.peanuts.build.NspDirect.isDirect(game)) {
                 File nxKeys = dev.peanuts.PeanutsPrefs.keysFile(this);
-                if (!nxKeys.isFile() || nxKeys.length() == 0) throw new IOException("prod.keys is missing: add your keys in Settings > Console before launching a direct NSP/XCI game.");
+                if (!nxKeys.isFile() || nxKeys.length() == 0) throw new IOException("prod.keys is missing: add your keys in Settings › Console before launching a direct NSP/XCI game.");
                 env.add("DM_NX_KEYS=" + nxKeys.getPath());
             }
             // PEANUTS end

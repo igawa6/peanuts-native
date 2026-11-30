@@ -163,7 +163,8 @@ final class LibraryScanner {
             if (!profiles.containsKey(t.titleId)) t.status = Status.NO_PROFILE;
             else {
                 t.packDir = packOf(t, list);
-                t.status = t.launch != null && t.packDir != null ? Status.READY : Status.BUILD;
+                boolean directMissing = t.base != null && t.base.isDirect() && !dev.peanuts.build.NspDirect.missingFiles(t.base.file).isEmpty();
+                t.status = t.launch != null && t.packDir != null && !directMissing ? Status.READY : Status.BUILD;
             }
             Collections.sort(t.updates, (a, b) -> Long.compare(b.version, a.version));
             // P1: the version state (not computed for READY: the pack already fits, and for NO_PROFILE the sheet's Profile.missing sentence is the whole story)
@@ -269,7 +270,9 @@ final class LibraryScanner {
         return v == vi.recommended ? VersionState.RECOMMENDED : VersionState.SUPPORTED_OTHER;
     }
 
-    private static boolean fileGone(Source s) { return s != null && !s.file.exists(); }
+    private static boolean fileGone(Source s) {
+        return s != null && (!s.file.exists() || (s.isDirect() && !dev.peanuts.build.NspDirect.missingFiles(s.file).isEmpty()));
+    }
 
     /** The profile's builds (game.tsv build rows) for a title, via upstream's Profile (reflection, Upstream.java's own pattern): version → display, and the
      *  highest version (the class doc's gap note: an approximation of game.tsv's "package" line, which Profile does not expose — checked at build time

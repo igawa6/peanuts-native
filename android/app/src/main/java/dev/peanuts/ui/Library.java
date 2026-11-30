@@ -823,10 +823,13 @@ public final class Library {
             File game = new File(e.gameDir);
             t.name = e.name.isEmpty() ? e.titleId : e.name;
             t.base = new LibraryScanner.Source(game, LibraryScanner.BASE, e.titleId, e.titleId, 0, "", "");
-            t.home = game.isDirectory() ? game : game.getParentFile();
+            t.home = dev.peanuts.build.NspDirect.gameHome(game);
             t.launch = game;
             t.packDir = e.packDir.isEmpty() ? null : new File(e.packDir);
-            t.status = Upstream.hasProfile(e.titleId) ? LibraryScanner.Status.READY : LibraryScanner.Status.NO_PROFILE;
+            boolean directMissing = t.base.isDirect() && !dev.peanuts.build.NspDirect.missingFiles(game).isEmpty();
+            t.status = !Upstream.hasProfile(e.titleId) ? LibraryScanner.Status.NO_PROFILE
+                    : directMissing ? LibraryScanner.Status.BUILD : LibraryScanner.Status.READY;
+            if (directMissing) t.versionState = LibraryScanner.VersionState.FILE_GONE;
             return t;
         }
         return null;
@@ -867,8 +870,22 @@ public final class Library {
         Row(Object game, Upstream.Entry entry, LibraryScanner.Title title) { this.game = game; this.entry = entry; this.title = title; }
         String id() { return title != null ? title.titleId : entry.titleId; }
         String name() { return title != null ? title.name : entry.name; }
+        boolean directMissing() {
+            if (title != null && title.base != null && title.base.isDirect())
+                return !dev.peanuts.build.NspDirect.missingFiles(title.base.file).isEmpty();
+            if (entry != null && entry.gameDir != null) {
+                File g = new File(entry.gameDir);
+                return dev.peanuts.build.NspDirect.isDirect(g) && !dev.peanuts.build.NspDirect.missingFiles(g).isEmpty();
+            }
+            return false;
+        }
         int status() {
-            if (game != null) return Upstream.hasProfile(entry.titleId) ? READY : NO_PROFILE;
+            if (game != null) {
+                if (!Upstream.hasProfile(entry.titleId)) return NO_PROFILE;
+                if (title != null && title.versionState == LibraryScanner.VersionState.FILE_GONE) return BUILD;
+                if (title == null && directMissing()) return BUILD;
+                return READY;
+            }
             return title.status == LibraryScanner.Status.READY ? READY : title.status == LibraryScanner.Status.BUILD ? BUILD : NO_PROFILE;
         }
         long used() { return entry != null ? entry.used : 0; }
@@ -2075,7 +2092,7 @@ public final class Library {
         k.companion = companionInstalled(r);
         // P1 (version truth): a "Build needed" cover splits into "File gone" and "Wrong version" when the scan knows enough (r.title set); a listed-only row
         // (r.title == null) keeps today's plain "Build needed" since LibraryScanner never looked at it
-        LibraryScanner.VersionState vs = r.title == null ? LibraryScanner.VersionState.UNKNOWN : r.title.versionState;
+        LibraryScanner.VersionState vs = r.title != null ? r.title.versionState : r.directMissing() ? LibraryScanner.VersionState.FILE_GONE : LibraryScanner.VersionState.UNKNOWN;
         boolean fileGone = vs == LibraryScanner.VersionState.FILE_GONE, wrongVersion = vs == LibraryScanner.VersionState.UNSUPPORTED;
         String buildWords = fileGone ? "File gone" : wrongVersion ? "Wrong version" : "Build needed";
         k.state = k.building ? (k.stopped || k.queueStopped ? "Build stopped" : k.queued ? queuedWords(k.qi) : PUi.joined("Building", k.ownBuild ? b.percent + " %" : "in progress"))
@@ -2129,7 +2146,7 @@ public final class Library {
         k.plays = !k.building && st == READY && r.game != null;
         if (k.building) { k.tap = () -> { filter = BUILDING; focusGrid = true; animateNext = true; render(); }; k.hold = manageOrSheet; }   // a queued game's sheet says its place and has Remove from queue
         else if (st == READY) { UpdateFound.Found f = k.found; k.tap = k.askFound ? () -> askFound(r, f) : k.kitFix ? () -> askKitFix(r) : k.plays ? () -> play(r) : () -> sheet(r.title); k.hold = manageOrSheet; }
-        else if (st == BUILD) { k.tap = () -> sheet(r.title); k.hold = k.tap; }
+        else if (st == BUILD) { k.tap = r.title != null ? () -> sheet(r.title) : () -> toPage(r, null); k.hold = k.tap; }
         else { k.tap = manageOrSheet; k.hold = manageOrSheet; }   // listed: Banana's Manage (the sentence, Remove from list); scanned: the sheet (Profile.missing's sentence)
         k.frame = cover;
         return k;
@@ -2163,7 +2180,7 @@ public final class Library {
                 popReady = null;
             }
         } else if (st == BUILD) {
-            LibraryScanner.VersionState vs = k.r.title == null ? LibraryScanner.VersionState.UNKNOWN : k.r.title.versionState;
+            LibraryScanner.VersionState vs = k.r.title != null ? k.r.title.versionState : k.r.directMissing() ? LibraryScanner.VersionState.FILE_GONE : LibraryScanner.VersionState.UNKNOWN;
             if (vs == LibraryScanner.VersionState.FILE_GONE) m = round(markDp, R.color.bn_danger_tint, R.color.bn_danger, "folder", R.color.bn_danger);
             else if (vs == LibraryScanner.VersionState.UNSUPPORTED) m = round(markDp, R.color.bn_danger_tint, R.color.bn_danger, "layers", R.color.bn_danger);
             else m = round(markDp, R.color.bn_banana, edge, "build", R.color.bn_on_banana);
@@ -3174,9 +3191,9 @@ public final class Library {
             } else if (kitFix(r)) { k.update = "A fix is ready"; k.primaryLabel = "Rebuild…"; k.primaryIcon = R.drawable.ic_build; }   // A asks, as on the cover
         } else if (st == BUILD) {
             k.kind = BottomScreen.Card.K_BUILD;
-            LibraryScanner.VersionState vs = r.title == null ? LibraryScanner.VersionState.UNKNOWN : r.title.versionState;
+            LibraryScanner.VersionState vs = r.title != null ? r.title.versionState : r.directMissing() ? LibraryScanner.VersionState.FILE_GONE : LibraryScanner.VersionState.UNKNOWN;
             k.state = vs == LibraryScanner.VersionState.FILE_GONE ? "File gone" : vs == LibraryScanner.VersionState.UNSUPPORTED ? "Wrong version" : "Build needed";
-            k.found = found(r.title);
+            k.found = vs == LibraryScanner.VersionState.FILE_GONE ? "Its file is no longer where it was found." : found(r.title);
             k.primary = tap; k.primaryLabel = "Build…"; k.primaryIcon = R.drawable.ic_build;   // the sheet, as the tap
         } else {
             k.kind = BottomScreen.Card.K_NO_PROFILE; k.state = a.getString(R.string.not_supported_yet);
