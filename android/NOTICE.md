@@ -28,6 +28,12 @@ build shader libraries is the same GPL combined work.
 [`dm/third_party/ooz`](../dm/third_party/ooz/README.md) ([COPYING](../dm/third_party/ooz/COPYING)). The packer loads it only in a worker process of the shader split,
 which talks to it over a pipe (`dm/gfx/tools/ooz_split.py`); its source is that folder at the APK's commit.
 
+Local wireless play between devices <!-- PEANUTS --> runs on pokopia-native's co-op module (`dm/peanuts/coop`, its `windows/src/coop` at
+commit 035bd9c, MIT: "Copyright (c) 2026 the pokopia-native contributors" with the MIT permission notice in
+[`LICENSE`](../dm/peanuts/coop/LICENSE)), as [Recompia](https://github.com/Dittobyte/Recompia) carries it at 75dae2f2. Recompia's relay UDP
+extension in it (marked "pokopia-recomp extension") comes from a GPL-3.0 repository, which the GPL-3.0-or-later APK already covers. What was left out and the
+local changes are in the module's [README](../dm/peanuts/coop/README.md). Thanks to them.
+
 File-backed memory pools (the launcher's per-game **RAM saver (uses storage)**, `DM_MEM_FILEBACK`) come from [Anka Native](https://github.com/EddizEge/AnkaNative)
 v0.2.2 by EddizEge (MIT, "Copyright (c) 2026 EddizEge" with the MIT permission notice in [LICENSE](../LICENSE)): `dm/gfx/vk_android/vka_fileback.h` and its test
 `dm/host/tests/t_android_fileback.c` as they were there, the "File-backed pools" part of `dm/gfx/vk_android/vka_mem.c` with its hook in `dm/gfx/nvn/hle_nvn.c`, and the

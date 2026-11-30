@@ -712,7 +712,8 @@ $(B)/t_android_ubdefer: t_android_ubdefer.c $(VKA)/vka_ub_defer.h | $(B)
 
 # Optional local-wireless host checks. COOP_DIR is the separately pinned module;
 # the default test run does not require it or open any network connection.
-COOP_DIR ?= ../../third_party/pokopia-coop
+# PEANUTS: Peanuts Co-op
+COOP_DIR ?= ../../peanuts/coop
 COOP_TEST_SRC = $(addprefix $(COOP_DIR)/coop_,ldn.c vnet.c mpnet.c plat.c auth.c disc.c)
 COOP_TEST_LIBS = $(if $(filter Darwin,$(shell uname -s)),-ldns_sd,)
 $(B)/t_net_eventfd: t_net_eventfd.c ../hle_net.c ../hle_coop.h ../hle.h ../dm.h $(GAME_H) | $(B)
@@ -735,7 +736,15 @@ net-coop: $(B)/t_net_coop
 run: net-eventfd
 ifneq ($(wildcard $(COOP_DIR)/coop.h),)
 run: net-coop
+run: coop-sec-hash   # PEANUTS: Peanuts Co-op's SecurityConfig hash (t_coop_sec_hash.c)
 endif
+# PEANUTS begin: Peanuts Co-op's own checks; plain C against the module, no host headers, so they also build off Android
+$(B)/t_coop_sec_hash: t_coop_sec_hash.c $(COOP_TEST_SRC) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-unused-function -D_GNU_SOURCE -I$(COOP_DIR) -o $@ t_coop_sec_hash.c $(filter-out %/coop_ldn.c,$(COOP_TEST_SRC)) -lpthread $(COOP_TEST_LIBS)
+.PHONY: coop-sec-hash
+coop-sec-hash: $(B)/t_coop_sec_hash
+	$(B)/t_coop_sec_hash
+# PEANUTS end
 
 # PEANUTS: the Switch 2 games' gate tests (t_mkw_wide, t_mtf_size, t_oot_wide, t_dkb_wide, t_pkp_aspect) are gone with their host files (peanuts/upstream-dropped.txt)
 

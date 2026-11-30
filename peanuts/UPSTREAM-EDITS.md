@@ -4677,3 +4677,16 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+## Peanuts Local, host side (2026-11-30)
+
+Local wireless between devices on the same network through the co-op module upstream's host is already wired for (`dm/host/hle_coop.c`, `android/host/CMakeLists.txt`).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/host/CMakeLists.txt`, `dm/host/tests/Makefile` | 1, 1 | the co-op module's default folder (CMake's `NX_COOP_VENDOR_DIR`, the host tests' `COOP_DIR`): `dm/peanuts/coop`, Peanuts Co-op (its README: the files, how the host and Peanuts Local use it, the protocol, the passphrase hash); a build tree configured with an earlier default takes it | `PEANUTS` |
+| `dm/host/tests/Makefile`, `dm/host/tests/t_coop_sec_hash.c` (new) | 2 | `coop-sec-hash` in `run` where the module is: same passphrase with other leftovers hashes the same, another passphrase, mode or length does not, zero leftovers and sizes over 64 as before | `PEANUTS`, `begin`/`end` |
+| `docs/env_switches.tsv`, `docs/advanced_settings.tsv` | 5, 5 | the switches Peanuts Co-op reads that the tables did not list (the scan covers `dm/peanuts`): `DM_COOP_JOIN`, `DM_COOP_RELAY` and `DM_COOP_TCP` (tier `developer`, as `DM_COOP_INTERNET`), `DM_COOP_DISCOVERY` and `DM_UID` (tier `internal`, "set by Play together") | `[PEANUTS]` in the env rows and in the reason of the internal rows |
+| `android/NOTICE.md` | 1 | Peanuts Co-op's licence | `<!-- PEANUTS -->` |
+
+Upstream candidates: H6 (socket error numbers), H7 (error applet stack), H8 (play history key) and H2 (`DM_COOP_MODS`) are general fixes for Banana Native's host.

@@ -49,8 +49,12 @@ DM_CHEATS_WINDOW	internal	Packing			text			both						Mac or iOS only
 DM_CODEC_STATS	developer	Diagnostics			text			both						
 DM_CODEC_THREAD	developer	Performance			text			both						
 DM_COOP	developer	Game			text			both						
+DM_COOP_DISCOVERY	internal	Game			text			both						set by Play together [PEANUTS]
 DM_COOP_INTERNET	developer	Game			text			both						
+DM_COOP_JOIN	developer	Game			text			both						
+DM_COOP_RELAY	developer	Game			text			both						
 DM_COOP_ROOM	developer	Game			text			both						
+DM_COOP_TCP	developer	Game			text			both						
 DM_COPY_GAME_RESOURCES	developer	Game			text			both						
 DM_COPY_ROMFS	developer	Packing			text			both						
 DM_CORE_LOCK	developer	Performance			text			both						
@@ -474,6 +478,7 @@ DM_UE_HOST_LIB	developer	Diagnostics			text			both
 DM_UE_MODULES	developer	Diagnostics			text			both						
 DM_UE_SHADERS	developer	Diagnostics			text			both						
 DM_UE_TEXTURE_POOL	internal	Memory			text			both						Mac or iOS only
+DM_UID	internal	Game			text			both						set by Play together [PEANUTS]
 DM_USER	developer	Game			text			both						
 DM_USERS	developer	Game			text			both						
 DM_USER_IMAGES	developer	Game			text			both						
