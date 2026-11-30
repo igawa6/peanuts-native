@@ -184,6 +184,8 @@ SWITCH_BINDING = [
      'why': "Hogwarts Legacy binds over 1,600 static UE4 skinning texel buffers a frame; copying them every submission burns 4-5 ms of replay CPU and bloats scratch memory, while other titles still need per-submission copies for CPU-refilled particle buffers. The replay now tells them apart for every game (DM_VK_TBUF_STATIC, a buffer left alone for 8 submissions viewed in place, default 1 since 0.1.11): an `off` row is no longer needed for static buffers and still views every aligned buffer in place"}),
     ('tex_soft', '', {'what': 'large block-compressed textures kept without their finest level', 'now': 'game', 'goal': 'game', 'purpose': 'memory',
      'why': 'a loss of detail chosen for a game that does not fit a device otherwise'}),
+    ('ikb_finished', 'off', {'what': "the inline keyboard's finished-keyboard callback not made after Disappear", 'now': 'game', 'goal': 'host', 'purpose': 'input',
+     'why': "GOD EATER 3 reads that callback with an idle keyboard as a cancel and drops the typed name, while Monster Hunter Rise was brought up with the callback made. Removed once the host makes the callback only in the cases the console does, which is not known yet"}),
     ('image_raw32', '', {'what': 'integer-class shader images over 4-byte textures viewed as raw R32', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS
      'why': f'what the translator declares for raw surface loads and what the Switch gives the shader; per game only until more games have run with it: {DEFAULT_SOON}'}),
     ('sparse_plain_all', '', {'what': 'uncompressed SPARSE textures in CPU-accessible plain pools tracked and 2D_ARRAY / SPARSE plain mip copies mirrored', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS

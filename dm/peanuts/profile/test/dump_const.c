@@ -73,6 +73,7 @@ int main(void) {
     printf("image_raw32=%d\n", (int)DM_GAME_IMAGE_RAW32);
     printf("tbuf_copy_off=%d\n", (int)DM_GAME_TBUF_COPY_OFF);
     printf("sparse_plain_all=%d\n", (int)DM_GAME_SPARSE_PLAIN_ALL);
+    printf("ikb_finished=%d\n", (int)DM_GAME_IKB_FINISHED);
     printf("avc_reorder=%d\n", (int)DM_GAME_AVC_REORDER);
     printf("baseline=%d\n", (int)DM_GAME_BASELINE);
     printf("address_space=%d\n", (int)DM_GAME_ADDRESS_SPACE);

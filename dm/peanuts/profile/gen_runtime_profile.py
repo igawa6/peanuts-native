@@ -58,6 +58,7 @@ SCALAR = {
     'IMAGE_RAW32': ('image_raw32', 'int'),   # PEANUTS: vka_tex.c id_view (game.tsv image_raw32)
     'TBUF_COPY_OFF': ('tbuf_copy_off', 'int'),   # PEANUTS: vka_draw.c tbuf_view (game.tsv tbuf_copy)
     'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # PEANUTS: vka_tex.c storage_mode / vka_tex_mirror_mip (game.tsv sparse_plain_all)
+    'IKB_FINISHED': ('ikb_finished', 'int'),   # hle_swkbd.c (game.tsv ikb_finished)
     'AVC_REORDER': ('avc_reorder', 'int'),   # PEANUTS: movie_avc_android.c open_codec (game.tsv avc_reorder)
     'BASELINE': ('baseline', 'int'),   # PEANUTS: vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
     'ADDRESS_SPACE': ('address_space', 'int'),   # hle_svc.c mem_init_once, guest_layout.h (game.tsv address_space, the NPDM's address space type)
@@ -107,6 +108,7 @@ LAYOUT = [
     ('avc_reorder', 'u32'),   # PEANUTS
     ('baseline', 'u32'),   # PEANUTS
     ('address_space', 'u32'),
+    ('ikb_finished', 'u32'),
 ]
 
 
