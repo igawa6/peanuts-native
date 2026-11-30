@@ -4356,3 +4356,15 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### Borderlands 3 Ultimate Edition (`01009970122E4000`) profile for update 1.0.3 (`v196608`) (2026-11-30)
+
+Adds the Peanuts-only profile, shader tables (`66,477` shaders, `22,572` pairs, targeted `shader_files.tsv`), and game note for Borderlands 3 Ultimate Edition (`01009970122E4000`, update `1.0.3` / `v196608`). Depends on the three prerequisite host/splitter/Vulkan PRs (UE 4.20 `FMallocBinned3` + `hostseg_take`, PAK v6 + inline `LSLG` shader split, and profile key `sparse_plain_all`).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/01009970122E4000/game.tsv`, `README.md` | new | profile and game note (`sparse_plain_all on`, `fps_target 30`, `pad_layout full`) | `# PEANUTS:`, `<!-- PEANUTS: -->` |
+| `dm/games/01009970122E4000/*.tsv` | new | generated shader tables (`66,477` shaders, `531` cs facts, `22,572` pairs, `shader_files.tsv`) | allow-listed in `peanuts/upstream-unmarked.txt` |
+| `dm/games/README.md` | 1 | Borderlands 3 Ultimate Edition row | `<!-- PEANUTS: Peanuts-only profile -->` |
+
+Upstream candidate: could be (Banana Native has no profile for Borderlands 3 Ultimate Edition).
