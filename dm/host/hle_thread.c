@@ -84,6 +84,7 @@ typedef struct thr {
     _Atomic int pause_req; int paused;
     int world;                 // PEANUTS: this pause_req was set by dm_guest_stop_all (the companion runtime's stop of every game thread), not by the game's SetThreadActivity; under G
     uint64_t nat_sp;           // PEANUTS: a stack address of this thread at its entry into the outermost native HLE wait (dm_thread_native_wait): dm_guest_stopped_in scans its stack from there; under G
+    int nat_ctx_ok; uint64_t nat_fp, nat_lr, nat_pc, nat_x18, nat_x19_28[10];   // PEANUTS(upstream-candidate): guest context captured at outermost native HLE wait entry for GetThreadContext3; under G
     uint64_t *_Atomic svc_regs; uint64_t svc_pc, svc_x18;   // svc_x18: the guest's x18 at SVC entry (its thread slot; the gate frame holds the Apple platform register)
     // SVC exit without G: bit 0 = inside an SVC, bit 1 = a pause was requested. The exit clears bit 0 with one compare-and-swap when bit 1 is clear, and takes G only otherwise;
     // the requester sets bit 1 and treats the thread as stopped only if bit 0 was set, so a thread it counts as stopped in an SVC cannot leave the SVC without G (svc_regs stays valid for GetThreadContext3)
@@ -202,15 +203,67 @@ void dm_thread_service_connect(void) {
 // too. The wait is bounded: the starter may itself wait for a peer that needs this thread, and it is no error for this thread to go first
 #define SERVICE_START_WAIT_NS 5000000
 #define SERVICE_ROUND_TRIP_NS 200000
+// PEANUTS(upstream-candidate) begin: native-wait pause context and enter/leave helpers.
+// A thread blocked in a native HLE wait counts as paused for SetThreadActivity (SVC 0x32) and dm_guest_stop_all.
+// On entry to the outermost native wait we capture the guest stack pointer, return address, x18 and callee-saved x19..x28
+// (from dm_bigstack_guest_ctx when switched onto the host big stack, else directly on the guest stack) so GetThreadContext3
+// hands IL2CPP's collector a valid guest context; on leaving the outermost wait we park on pcv until any active pause ends.
+__attribute__((weak)) int dm_bigstack_guest_ctx(uintptr_t cur_sp, uint64_t *sp_out, uint64_t *fp_out, uint64_t *lr_out, uint64_t x19_28[10]);
+typedef struct { uint64_t sp, fp, lr, pc, x18, x19_28[10]; } nat_ctx_t;
+static __attribute__((noinline)) void nat_ctx_capture(nat_ctx_t *c, void *caller_fp, void *caller_ra) {
+    memset(c, 0, sizeof *c);
+    c->x18 = (uint64_t)(uintptr_t)dm_slot_get(18);
+    uintptr_t cur_sp = (uintptr_t)caller_fp;
+    if (dm_bigstack_guest_ctx && dm_bigstack_guest_ctx(cur_sp, &c->sp, &c->fp, &c->lr, c->x19_28)) {
+        c->pc = c->lr;
+        return;
+    }
+    c->sp = (uint64_t)cur_sp;
+    c->fp = (uint64_t)cur_sp;
+    c->lr = (uint64_t)(uintptr_t)caller_ra;
+    c->pc = c->lr;
+#if defined(__aarch64__) && !defined(__x86_64__)
+    __asm__ volatile(
+        "stp x19, x20, [%0, #0]\n"
+        "stp x21, x22, [%0, #16]\n"
+        "stp x23, x24, [%0, #32]\n"
+        "stp x25, x26, [%0, #48]\n"
+        "stp x27, x28, [%0, #64]\n"
+        : : "r"(c->x19_28) : "memory");
+#endif
+}
+static void nat_wait_enter_locked(thr_t *t, const nat_ctx_t *c) {   // holding G
+    if (!t->native_wait++) {
+        t->gnat_t0 = now_ns();
+        t->nat_sp = c->sp; t->nat_fp = c->fp; t->nat_lr = c->lr; t->nat_pc = c->pc;
+        t->nat_x18 = c->x18; memcpy(t->nat_x19_28, c->x19_28, sizeof t->nat_x19_28);
+        t->nat_ctx_ok = 1;
+    }
+    hand_leave(t);
+    if (t->pause_req && !t->paused) { t->paused = 1; pthread_cond_broadcast(&t->pcv); }
+}
+static void nat_wait_leave_locked(thr_t *t) {   // holding G; caller holds no other host mutex when leaving the outermost wait
+    if (!t->native_wait) die("unbalanced native HLE wait");
+    if (t->native_wait == 1) {
+        while (t->pause_req) { t->paused = 1; pthread_cond_broadcast(&t->pcv); pthread_cond_wait(&t->pcv, &G); }
+        if (!t->ctx_ok && !(atomic_load(&t->svc_state) & 1)) t->paused = 0;
+        t->native_wait = 0;
+        t->nat_ctx_ok = 0;
+        t->gnat_ns += now_ns() - t->gnat_t0;
+    } else {
+        t->native_wait--;
+    }
+}
+// PEANUTS(upstream-candidate) end
 void dm_thread_service_request(void) {
     thr_t *me = pthread_getspecific(g_keythr);
     if (!me) return;
+    nat_ctx_t nc; nat_ctx_capture(&nc, __builtin_frame_address(0), __builtin_return_address(0));   // PEANUTS(upstream-candidate)
     pthread_mutex_lock(&G);
     if (!me->nhand) { pthread_mutex_unlock(&G); return; }
     thr_t *by = me->start_by; uint64_t epoch = me->start_epoch;
-    hand_leave(me);
+    nat_wait_enter_locked(me, &nc);   // PEANUTS(upstream-candidate): calls hand_leave(me), marks native_wait and acknowledges any pending pause
     me->start_by = by;   // thr_free clears it if the starter goes away during the wait
-    me->native_wait++;   // not runnable meanwhile: with core_preempt the starter waits for every runnable peer of its core, not only for this handoff
     uint64_t t0 = by ? now_ns() : 0; int back = 0;
     while (me->start_by && now_ns() - t0 < SERVICE_START_WAIT_NS) {
         if (atomic_load(&me->start_by->hand_epoch) != epoch) { back = 1; break; }
@@ -218,26 +271,31 @@ void dm_thread_service_request(void) {
         { struct timespec ts = {0, 50000}; nanosleep(&ts, 0); }
         pthread_mutex_lock(&G);
     }
-    me->start_by = NULL; me->native_wait--;
+    me->start_by = NULL; nat_wait_leave_locked(me);   // PEANUTS(upstream-candidate): waits out any pause before returning to guest code
     pthread_mutex_unlock(&G);
     if (back) { struct timespec ts = {0, SERVICE_ROUND_TRIP_NS}; nanosleep(&ts, 0); }
 }
 // A native HLE condition wait is a guest blocking boundary, like a kernel wait.
-// Called with the HLE's condition mutex held: the waiter cannot miss a signal
-// between publishing its blocked state and pthread_cond_wait releasing that
-// mutex. On return it is runnable before it goes back to guest code.
+// PEANUTS(upstream-candidate): enter with 1 before waiting and balance with 0 without holding the HLE's
+// condition mutex (a thread paused while waiting parks in dm_thread_native_wait(0)
+// until resumed). On return it is runnable before it goes back to guest code.
 void dm_thread_native_wait(int entering) {
     thr_t *t = pthread_getspecific(g_keythr);
     if (!t) return;
-    if (entering && dm_core_excl_held && dm_core_excl_release) dm_core_excl_release();   // PEANUTS: it blocks (dm_core_excl_held above); before G, which the release does not take
-    if (entering) core_lock_give(t);   // PEANUTS: DM_CORE_LOCK (taken again at the next SVC exit)
-    pthread_mutex_lock(&G);
-    // PEANUTS: where this thread's stack is while it waits (dm_guest_stopped_in), noted inside the entering branch. As a statement of its own between the two branches it
-    // took the else below for itself: a wait entered inside another counted down instead of up, and the outer wait's end died on "unbalanced native HLE wait"
-    if (entering) { if (!t->native_wait++) t->gnat_t0 = now_ns(); hand_leave(t);
-        if (t->native_wait == 1) t->nat_sp = (uint64_t)(uintptr_t)__builtin_frame_address(0); }
-    else { if (!t->native_wait) die("unbalanced native HLE wait"); if (!--t->native_wait) t->gnat_ns += now_ns() - t->gnat_t0; }
-    pthread_mutex_unlock(&G);
+    // PEANUTS(upstream-candidate) begin: capture guest context on entry, acknowledge pending pause, and wait out any active pause on outermost exit
+    if (entering) {
+        if (dm_core_excl_held && dm_core_excl_release) dm_core_excl_release();   // PEANUTS: it blocks (dm_core_excl_held above); before G, which the release does not take
+        core_lock_give(t);   // PEANUTS: DM_CORE_LOCK (taken again at the next SVC exit)
+        nat_ctx_t nc; nat_ctx_capture(&nc, __builtin_frame_address(0), __builtin_return_address(0));
+        pthread_mutex_lock(&G);
+        nat_wait_enter_locked(t, &nc);
+        pthread_mutex_unlock(&G);
+    } else {
+        pthread_mutex_lock(&G);
+        nat_wait_leave_locked(t);
+        pthread_mutex_unlock(&G);
+    }
+    // PEANUTS(upstream-candidate) end
 }
 
 // The peers a handoff waits for are the ones it made runnable, not every runnable higher-priority thread of the core. The host runs a
@@ -270,9 +328,24 @@ int dm_yield_to_core_peers(int all) {
 // which was itself waiting for that lock (hle_movie.c md_pump)
 void dm_host_lock(pthread_mutex_t *m) {
     if (!pthread_mutex_trylock(m)) return;
-    dm_thread_native_wait(1);
-    pthread_mutex_lock(m);
-    dm_thread_native_wait(0);
+    // PEANUTS(upstream-candidate) begin: if paused while waiting for m, drop m before parking for resume and re-acquire once resumed
+    for (;;) {
+        dm_thread_native_wait(1);
+        pthread_mutex_lock(m);
+        thr_t *t = pthread_getspecific(g_keythr);
+        if (!t) return;
+        pthread_mutex_lock(&G);
+        if (t->native_wait == 1 && t->pause_req) {
+            pthread_mutex_unlock(&G);
+            pthread_mutex_unlock(m);
+            dm_thread_native_wait(0);
+            continue;
+        }
+        nat_wait_leave_locked(t);
+        pthread_mutex_unlock(&G);
+        return;
+    }
+    // PEANUTS(upstream-candidate) end
 }
 
 // ---------- Wait primitives (called holding G) ----------
@@ -591,7 +664,7 @@ int dm_guest_stop_all(uint64_t timeout_ns) {
                 t->world = 1; atomic_store(&t->pause_req, 1);
                 // Inside an SVC: stopped as far as game code goes. Still in the signal handler of the stop before this one (resumed, not yet woken): it sees the new
                 // request and stays. Else not stopped yet, whatever an earlier pause left in the flag
-                t->paused = (atomic_fetch_or(&t->svc_state, 2) & 1) != 0 || t->ctx_ok;
+                t->paused = (atomic_fetch_or(&t->svc_state, 2) & 1) != 0 || t->ctx_ok || t->native_wait > 0;   // PEANUTS(upstream-candidate): native wait counts as stopped too
             }
             // Ours or the game's own pause under way (pause_req without world): either way not stopped until it says so
             if (!t->paused && !t->native_wait) { pending++; pthread_kill(t->pt, SIGUSR2); }   // holding G: a thread not yet exited under G is still there to signal
@@ -634,7 +707,7 @@ int dm_guest_stopped_in(uint64_t lo, uint64_t hi) {
         const uint64_t *r = atomic_load(&t->svc_regs); int hit = 0; uint64_t sp = 0;
         if (r) { hit = in_range(t->svc_pc, lo, hi); for (int i = 0; i < 31 && !hit; i++) hit = in_range(r[i], lo, hi); sp = r[99]; }
         else if (t->ctx_ok) { hit = in_range(t->ctx_pc, lo, hi) || in_range(t->ctx_lr, lo, hi) || in_range(t->ctx_fp, lo, hi); for (int i = 0; i < 29 && !hit; i++) hit = in_range(t->ctx_x[i], lo, hi); sp = t->ctx_sp; }
-        else if (t->native_wait && t->nat_sp) sp = t->nat_sp - 1024;
+        else if (t->native_wait && t->nat_sp) { if (t->nat_ctx_ok && (in_range(t->nat_pc, lo, hi) || in_range(t->nat_lr, lo, hi) || in_range(t->nat_fp, lo, hi))) hit = 1; sp = t->nat_sp - 1024; }   // PEANUTS(upstream-candidate)
         else hit = 1;
         if (!hit && sp) hit = stack_in_range(sp, t->stack_top, lo, hi);
         n += hit;
@@ -656,6 +729,10 @@ static void ctx_fill(const thr_t *t, hz_ctx_t *o) {   // holding G, t is stopped
     } else if (t->ctx_ok) {
         memcpy(o->r, t->ctx_x, sizeof o->r); o->fp = t->ctx_fp; o->lr = t->ctx_lr; o->sp = t->ctx_sp; o->pc = t->ctx_pc; o->pstate = t->ctx_pstate;
         memcpy(o->v, t->ctx_v, sizeof o->v); o->fpcr = t->ctx_fpcr; o->fpsr = t->ctx_fpsr;
+    } else if (t->nat_ctx_ok) {   // PEANUTS(upstream-candidate): stopped in a native HLE wait (dm_thread_native_wait)
+        o->r[18] = t->nat_x18;
+        for (int i = 0; i < 10; i++) o->r[19 + i] = t->nat_x19_28[i];
+        o->fp = t->nat_fp; o->lr = t->nat_lr; o->sp = t->nat_sp; o->pc = t->nat_pc;
     }
 }
 
@@ -1319,7 +1396,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
             // PEANUTS(upstream-candidate): the flag is set from what holds now, not left as an earlier pause had it. An SVC's exit clears it only on its slow path
             // (thr_svc_leave), so after "paused inside an SVC, resumed before the SVC ended" it stayed 1 and the next pause took a running thread for a stopped one.
             // ctx_ok: still held in the pause signal's handler (a stop of all threads that is ending, or one that just handed the thread over)
-            t->paused = !t->started || t->exited || (st & 1) || t->ctx_ok;
+            t->paused = !t->started || t->exited || (st & 1) || t->ctx_ok || t->native_wait > 0;   // PEANUTS(upstream-candidate): native wait counts as paused
             uint64_t t0 = now_ns(); int warned = 0;
             while (!t->paused && !t->exited) {
                 pthread_mutex_unlock(&G); pthread_kill(t->pt, SIGUSR2); pthread_mutex_lock(&G);
@@ -1328,7 +1405,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
                 pthread_cond_timedwait(&t->pcv, &G, &dl);
                 if (!warned && now_ns() - t0 > 1000000000ull) { warned = 1; LOG("[RED] thread %#x still not suspended after more than 1 second (stuck in host code?)", t->handle); }
             }
-        } else { atomic_store(&t->pause_req, 0); atomic_fetch_and(&t->svc_state, ~2); pthread_cond_broadcast(&t->pcv); }
+        } else { atomic_store(&t->pause_req, 0); atomic_fetch_and(&t->svc_state, ~2); if (!t->ctx_ok) t->paused = 0; pthread_cond_broadcast(&t->pcv); }   // PEANUTS(upstream-candidate): clear paused for SVC/native-wait threads on resume
         pthread_mutex_unlock(&G);
         { static int n; if (n++ < 4) LOG("SetThreadActivity %#x → %s (%s)", (uint32_t)regs[0], act ? "pause" : "resume", r ? "failed" : "ok"); }
         regs[0] = (uint64_t)r; return 1;

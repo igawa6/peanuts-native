@@ -836,4 +836,11 @@ peanuts-audren-svc: $(B)/t_peanuts_audren_svc
 peanuts-host: peanuts-audren-svc
 $(B)/t_peanuts_audren_svc: t_peanuts_audren_svc.c ../hle_audren_svc.c ../hle_sf.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-unused-function -fsanitize=address,undefined $(PN_ASIF) -D_GNU_SOURCE -I.. $(GINC) -o $@ t_peanuts_audren_svc.c -lpthread -lm
+# PEANUTS(upstream-candidate): SetThreadActivity / GetThreadContext3 against a guest thread blocked in a native wait (h_oe_PopMsg / dm_host_lock)
+.PHONY: pause-native-wait
+pause-native-wait: $(B)/t_pause_native_wait
+	$(B)/t_pause_native_wait
+peanuts-host: pause-native-wait
+$(B)/t_pause_native_wait: t_pause_native_wait.c ../hle_thread.c ../hle_oe.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_pause_native_wait.c -lpthread -lm
 # PEANUTS end

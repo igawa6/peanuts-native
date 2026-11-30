@@ -18,8 +18,9 @@ void *objmap_get(const void *guest);
 void objmap_put(const void *guest, void *host);
 void *objmap_del(const void *guest);
 uint64_t now_ns(void);
-// A blocking native HLE wait releases the guest core. With the condition mutex
-// held, enter with 1 before waiting and balance with 0 after reacquiring it.
+// A blocking native HLE wait releases the guest core. Enter with 1 before waiting
+// and balance with 0 without holding the condition mutex: a thread paused while
+// waiting parks inside dm_thread_native_wait(0) until resumed.   // PEANUTS(upstream-candidate)
 void dm_thread_native_wait(int entering);
 // PEANUTS begin: what a Horizon core keeps to one thread until it blocks, where the SDK takes no lock of its own (hle_fontll.c's font engines; hle_thread.c)
 extern __thread int dm_core_excl_held;        // the calling thread holds such a resource

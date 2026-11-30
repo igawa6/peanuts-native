@@ -53,6 +53,42 @@ __asm__(".text\n.p2align 2\n.globl " PLAT_ASM_SYM(call_on10) "\n" PLAT_ASM_SYM(c
 static int args_are(const uint64_t *a) { for (int i = 0; i < 10; i++) if (g_args[i] != a[i]) return 0; return 1; }
 // PEANUTS end
 
+// PEANUTS(upstream-candidate) begin: dm_bigstack_guest_ctx recovers guest sp, fp, lr and callee-saved x19..x28 across the host-stack switch
+int dm_bigstack_guest_ctx(uintptr_t cur_sp, uint64_t *sp_out, uint64_t *fp_out, uint64_t *lr_out, uint64_t x19_28[10]);
+static int g_ctx_ok;
+static uint64_t g_ctx_sp, g_ctx_fp, g_ctx_lr, g_ctx_x[10];
+HLE_FORCE_BIG("_ZN4test8probeCtxEv", "unit test", uint64_t, probe_ctx, void) {
+    // Clobber x19..x28 in this frame so only the copy saved by dm_bigstack_enter still holds the guest values
+    register uint64_t r19 __asm__("x19") = 1, r20 __asm__("x20") = 2, r21 __asm__("x21") = 3, r22 __asm__("x22") = 4;
+    register uint64_t r23 __asm__("x23") = 5, r24 __asm__("x24") = 6, r25 __asm__("x25") = 7, r26 __asm__("x26") = 8;
+    register uint64_t r27 __asm__("x27") = 9, r28 __asm__("x28") = 10;
+    __asm__ volatile("" : "+r"(r19), "+r"(r20), "+r"(r21), "+r"(r22), "+r"(r23), "+r"(r24), "+r"(r25), "+r"(r26), "+r"(r27), "+r"(r28));
+    g_ctx_ok = dm_bigstack_guest_ctx((uintptr_t)__builtin_frame_address(0), &g_ctx_sp, &g_ctx_fp, &g_ctx_lr, g_ctx_x);
+    return r19 + r20 + r21 + r22 + r23 + r24 + r25 + r26 + r27 + r28;
+}
+// call_ctx(x19_28_in, top, fn, out_sp, out_fp): loads x19..x28 from x19_28_in, switches sp to top, records sp/fp and calls fn
+uint64_t call_ctx(const uint64_t x19_28[10], uintptr_t top, const void *fn, uint64_t *out_sp, uint64_t *out_fp);
+extern const char call_ctx_site[];
+__asm__(".text\n.p2align 2\n.globl " PLAT_ASM_SYM(call_ctx) "\n" PLAT_ASM_SYM(call_ctx) ":\n"
+        "    stp x29, x30, [sp, #-96]!\n    mov x29, sp\n"
+        "    stp x19, x20, [sp, #16]\n    stp x21, x22, [sp, #32]\n"
+        "    stp x23, x24, [sp, #48]\n    stp x25, x26, [sp, #64]\n"
+        "    stp x27, x28, [sp, #80]\n"
+        "    mov x9, x0\n    mov x10, x1\n    mov x16, x2\n    mov x11, x3\n    mov x12, x4\n"
+        "    ldp x19, x20, [x9, #0]\n    ldp x21, x22, [x9, #16]\n"
+        "    ldp x23, x24, [x9, #32]\n    ldp x25, x26, [x9, #48]\n"
+        "    ldp x27, x28, [x9, #64]\n"
+        "    cbz x10, 1f\n    mov sp, x10\n"
+        "1:  mov x13, sp\n    str x13, [x11]\n    str x29, [x12]\n"
+        "    blr x16\n"
+        ".globl " PLAT_ASM_SYM(call_ctx_site) "\n" PLAT_ASM_SYM(call_ctx_site) ":\n"
+        "    mov sp, x29\n"
+        "    ldp x19, x20, [sp, #16]\n    ldp x21, x22, [sp, #32]\n"
+        "    ldp x23, x24, [sp, #48]\n    ldp x25, x26, [sp, #64]\n"
+        "    ldp x27, x28, [sp, #80]\n"
+        "    ldp x29, x30, [sp], #96\n    ret\n");
+// PEANUTS(upstream-candidate) end
+
 static int checks, fails;
 #define CHECK(c, msg) do { checks++; if (!(c)) { fails++; fprintf(stderr, "FAIL: %s\n", msg); } } while (0)
 
@@ -88,6 +124,23 @@ int main(void) {
     r = call_on10(a10, 0, probe10_bs);
     CHECK(r == 3 && args_are(a10), "a 9th and 10th integer argument on the direct path");
     // PEANUTS end
+
+    // PEANUTS(upstream-candidate) begin: guest context recovery across the big-stack switch
+    const uint64_t regs_in[10] = {
+        0x1900000019ull, 0x2000000020ull, 0x2100000021ull, 0x2200000022ull, 0x2300000023ull,
+        0x2400000024ull, 0x2500000025ull, 0x2600000026ull, 0x2700000027ull, 0x2800000028ull
+    };
+    uint64_t exp_sp = 0, exp_fp = 0;
+    g_ctx_ok = 0; memset(g_ctx_x, 0, sizeof g_ctx_x);
+    r = call_ctx(regs_in, g_hi, probe_ctx_bs, &exp_sp, &exp_fp);
+    int regs_match = 1;
+    for (int i = 0; i < 10; i++) if (g_ctx_x[i] != regs_in[i]) regs_match = 0;
+    CHECK(r == 55 && g_ctx_ok == 1 && g_ctx_sp == exp_sp && g_ctx_fp == exp_fp && g_ctx_lr == (uint64_t)(uintptr_t)call_ctx_site && regs_match,
+          "dm_bigstack_guest_ctx recovers guest sp, fp, lr and x19..x28 after a host-stack switch");
+    g_ctx_ok = -1;
+    r = call_ctx(regs_in, 0, probe_ctx_bs, &exp_sp, &exp_fp);
+    CHECK(r == 55 && g_ctx_ok == 0, "dm_bigstack_guest_ctx returns 0 on the direct path");
+    // PEANUTS(upstream-candidate) end
 
     printf("big-stack entry: %d/%d checks %s\n", checks - fails, checks, fails ? "✗" : "✓");
     return fails != 0;

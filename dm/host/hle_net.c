@@ -85,7 +85,11 @@ static int efd_wait(int64_t ms) {   // waits for a change of any counter, at mos
     ts.tv_sec += ns / 1000000000; ts.tv_nsec = ns % 1000000000;
     dm_thread_native_wait(1);   // PEANUTS(upstream-candidate): a native wait (sk_sleep_ns above)
     int r = pthread_cond_timedwait(&g_efd_cv, &g_efd_mu, &ts);
-    dm_thread_native_wait(0);   // PEANUTS(upstream-candidate)
+    // PEANUTS(upstream-candidate) begin: leave the native wait without holding g_efd_mu so a pause wait cannot block other eventfd callers
+    pthread_mutex_unlock(&g_efd_mu);
+    dm_thread_native_wait(0);
+    pthread_mutex_lock(&g_efd_mu);
+    // PEANUTS(upstream-candidate) end
     return r != ETIMEDOUT;
 }
 static int efd_close(int fd) {   // 1 when fd was an eventfd (now closed)
