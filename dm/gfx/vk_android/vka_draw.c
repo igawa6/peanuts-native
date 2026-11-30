@@ -1687,6 +1687,14 @@ static int rs_support(const vka_dstate *d, int st, const vka_shader *sh, VkDescr
 }
 // PEANUTS end
 static uint64_t g_bs_frame, g_bs_fence;   // PEANUTS: fetched once per bind_sets for vka_tex_img_samp_rec
+// PEANUTS begin: a declared-format view that cannot be made (another texel size, or a format the device takes no storage view of): the binding gets the view it had
+// before DM_VK_IMG_DECL (the texture's own format) rather than none; counted for ctl stats, the first few logged
+static _Atomic uint64_t g_idecl_fb;
+unsigned vka_draw_imgdecl_fallbacks(void) { return (unsigned)atomic_load(&g_idecl_fb); }
+static void idecl_fallback(const vka_shader *sh, uint32_t binding, int tid, VkFormat decl) {
+    if (atomic_fetch_add(&g_idecl_fb, 1) < 8) VRED("shader %016llx binding %u: texture ID %d has no view in the declared VkFormat %d: bound in its own format instead (DM_VK_IMG_DECL)", (unsigned long long)sh->key, binding, tid, (int)decl);
+}
+// PEANUTS end
 static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const vka_res *r, int n, int pool, c0_at *c0) {
     for (int i = 0; i < n; i++) {
         if (g_w.n == VKA_DESC_MAX) { VRED_ONCE("more than %d descriptors in one draw", (int)VKA_DESC_MAX); return 0; }   // PEANUTS: VKA_DESC_MAX
@@ -1758,7 +1766,8 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
                     VRED("shader %016llx binding %u: buffer texture ID %d bound as a storage image: its stores go into its image of rows, not into the texture's memory (a read of that memory, or through a texel buffer, does not see them)", (unsigned long long)sh->key, r[i].binding, tid); }
                 if (tid && !storage && vka_tex_id_is_buffer(tid) && tbuf_img_gpu(tid, r[i].dim) && vktb_memo_bind_gpu(&g_tig, tid, r[i].dim) && (v = vka_tbuf_image_view(tid, r[i].dim, &fmt))) tid = 0;   // PEANUTS: sampler chosen by the view format
                 // PEANUTS end
-                else if (tid && storage && vkid_find(&sh->idecl, r[i].binding)) v = vka_tex_id_view_decl(tid, g_cb, r[i].dim, wbf_view_of_binding(storage, r[i].flags, DMSH_VK_BF_RW), (VkFormat)vkid_find(&sh->idecl, r[i].binding), &fmt);   // PEANUTS: in the format the shader declares (vka_imgdecl.h)
+                else if (tid && storage && vkid_find(&sh->idecl, r[i].binding) && ((v = vka_tex_id_view_decl(tid, g_cb, r[i].dim, wbf_view_of_binding(storage, r[i].flags, DMSH_VK_BF_RW), (VkFormat)vkid_find(&sh->idecl, r[i].binding), &fmt))
+                         || (idecl_fallback(sh, r[i].binding, tid, (VkFormat)vkid_find(&sh->idecl, r[i].binding)), 0))) {}   // PEANUTS: in the format the shader declares (vka_imgdecl.h); no such view: the texture's own view below
                 else if (tid) v = vka_tex_id_view_samp_rec(tid, storage ? 0 : r[i].sid, g_cb, r[i].dim, wbf_view_of_binding(storage, r[i].flags, DMSH_VK_BF_RW), &fmt);   // (a shader image only read: not a GPU write)   // PEANUTS(upstream-candidate): with the binding's sampler (vka_tex.c fb_view_levels); PEANUTS: report the final view format
                 if (tid && v) class_note(sh, st, &r[i], tid, storage);
                 if (tid) tex_peek(sh->key, st, &r[i], v, storage);

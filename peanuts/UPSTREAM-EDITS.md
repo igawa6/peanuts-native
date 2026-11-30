@@ -4364,7 +4364,7 @@ Kirby Star Allies' fire, ice and freeze marks drew black: the decal shaders load
 | File | Hunks | Change | Marker |
 |---|---|---|---|
 | `dm/gfx/vk_android/vka_imgdecl.h` | new | the declared-format reader | `// PEANUTS:` |
-| `dm/gfx/vk_android/vka.h`, `vka_draw.c`, `vka_shader.c`, `vka_tex.c` | several | the view in the declared format, the Qualcomm gate, the log line with the count of shaders that declare a format | `// PEANUTS` |
+| `dm/gfx/vk_android/vka.h`, `vka_draw.c`, `vka_shader.c`, `vka_tex.c`, `vka_ctl.c` | several | the view in the declared format, the Qualcomm gate, the log line with the count of shaders that declare a format (file-scope counter and `vka_shader_imgdecl_count`), the `ctl stats` line with the exact total, the fallback to the texture's own view when the declared one cannot be made | `// PEANUTS` |
 | `dm/gfx/vk_android/vka_auto.h` | 1 | the `[auto]` rule: `DM_VK_IMG_DECL=0` on Qualcomm's driver | `(PEANUTS)` |
 | `dm/host/tests/t_android_auto.c`, `Makefile`; `t_android_imgdecl.c` (new) | 3 | the rule counts on Qualcomm's driver; the scan's test | `// PEANUTS` / `# PEANUTS` |
 | `docs/env_switches.tsv`, `docs/advanced_settings.tsv` | 1 each | the `DM_VK_IMG_DECL` rows | generated rows |

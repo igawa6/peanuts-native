@@ -834,6 +834,8 @@ static void rs_scan(vka_shader *s, const vka_shlib *L, const dmsh_vk_entry *e, c
              stage_name(e->stage), (unsigned long long)s->key);
 }
 // PEANUTS end
+static _Atomic uint64_t g_idecl;   // PEANUTS: the shaders that declare an image's format (vka_shader_make's log at 1, 2, 4, 8, ...; ctl stats: vka_shader_imgdecl_count)
+unsigned vka_shader_imgdecl_count(void) { return (unsigned)atomic_load(&g_idecl); }   // PEANUTS: the exact total, for the ctl stats line (vka_ctl.c)
 vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
     pthread_mutex_lock(&g_mu);
     shent *h = sh_find(key, L);
@@ -860,7 +862,7 @@ vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
             int img = 0; for (uint32_t k = 0; k < e->bind_count; k++) img |= s->b[k].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
             size_t nb = 0; char e3[96]; uint32_t *w = img ? vka_shlib_spirv(L, m, &nb, e3, sizeof e3) : NULL;
             if (w) { int nd = vkid_spv_scan(w, nb / 4, &s->idecl); free(w);
-                     if (nd) { static _Atomic uint64_t g_idecl; uint64_t k = atomic_fetch_add(&g_idecl, 1) + 1;   // which games it changes: the count at 1, 2, 4, 8, ...
+                     if (nd) { uint64_t k = atomic_fetch_add(&g_idecl, 1) + 1;   // PEANUTS: which games it changes: the count at 1, 2, 4, 8, ...
                                if (k == 1 || !(k & (k - 1))) VLOG("shader images in their declared format: %llu shaders declare one (this one %016llx, %d image%s; DM_VK_IMG_DECL=0 off)",
                                                                   (unsigned long long)k, (unsigned long long)key, nd, nd == 1 ? "" : "s"); } }
         }
