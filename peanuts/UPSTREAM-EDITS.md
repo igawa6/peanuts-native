@@ -4636,3 +4636,15 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+## BALL x PIT on Android: update 1.308, the game note, Fast Prepare, zip_store and pad_layout (2026-11-29)
+
+The profile (`010086A022444000`) from Banana Native, made on the Mac for 1.293; 1.308 (v524288) added, its tables remade, and run on an AYN Odin 2 (Turnip and Qualcomm). No `readiness.tsv` and no release-list rows: the maintainer adds those after their own device runs (`peanuts/docs/CONTRIBUTING.md`, "A new-game pull request").
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/010086A022444000/game.tsv` | 2 | a `build` row for 1.308 (only `main` changed), `package` and `shader_versions` v524288; `zip_store` without `:.metallib`; the 1.308 shader count; no `pad_layout` (Android reads neither) | `# PEANUTS:` on the line above each |
+| `dm/games/010086A022444000/README.md` | 2 | the header's 1.308 pointer; "Tested on Android" (1.308, the runs, the Qualcomm block artefacts, frame rate, memory and Fast Prepare); an Open section | `<!-- PEANUTS -->`, `PEANUTS begin`/`end` |
+| `dm/games/010086A022444000/shader_files.tsv` | new | written by a full `shader_split.py` run with `DM_SPLIT_FILES`: 20 RomFS files | `# PEANUTS:` on its second line (build and version) |
+| `dm/games/010086A022444000/shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` | whole | remade by `shader_split.py` from 1.308: 45,595 shaders (1.293: 38,099) | `peanuts/upstream-unmarked.txt` |
+| `dm/games/README.md` | 1 | BALL x PIT's version 1.293 → 1.308 | `<!-- PEANUTS -->` in the row's last cell |
