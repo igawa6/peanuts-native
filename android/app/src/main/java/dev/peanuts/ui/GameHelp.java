@@ -48,7 +48,8 @@ public final class GameHelp {
         m.put("Button mapping", "Which button of your controller presses which Switch button, for this game. Default follows Settings.");
         m.put("Motion sensitivity", "How far the phone's gyro turns the aim. From the next start.");
         // Companion
-        m.put("Companion", "The second screen's page made for this game: install it, update it or remove it.");
+        m.put("Dual-screen companion", "The second screen's page made for this game: install it, update it or remove it.");
+        m.put("Install from file", "Installs a companion for this game from a .dsmod.zip on this device.");
         m.put("Second screen", "Whether the companion shows on the second screen while the game runs.");
         // Saves
         m.put("Back up saves", "Copies the save into a backup you can bring back. The game and its save stay as they are.");
@@ -85,7 +86,7 @@ public final class GameHelp {
     /** Rows that do something (a backup, a build, a share), whose value line says what they do rather than how they are set: the second screen shows no "Now" for them */
     private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
             "Back up saves", "Restore saves", "Import save", "Copy to another user", "Delete save data", "Build again", "Prepare again", "Preparing",
-            "Export pack…", "Import pack…", "Folders", "Add to home screen", "Share log…", "Share log", "Share build log"));
+            "Export pack…", "Import pack…", "Install from file", "Folders", "Add to home screen", "Share log…", "Share log", "Share build log"));
 
     /** Whether the row does something rather than hold a setting */
     public static boolean action(String title) { return title != null && ACTIONS.contains(title.trim()); }

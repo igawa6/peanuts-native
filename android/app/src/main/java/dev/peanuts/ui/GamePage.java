@@ -900,8 +900,9 @@ public final class GamePage {
                 TextView val = value(v);
                 android.widget.Switch sw = toggle(v);
                 String icon = GameAreas.icon(p, t, val == null ? null : val.getText(), sw == null ? null : sw.isChecked());
+                if (icon == null && area.equals(GameAreas.COMPANION) && String.valueOf(tileText(v)).startsWith("⚠")) icon = "warning";   // the pack's notice: its title is a sentence
                 if (icon != null && ((LinearLayout) v).getChildAt(0) instanceof TextView) Icons.tile((TextView) ((LinearLayout) v).getChildAt(0), icon);
-                if (area.equals(GameAreas.COMPANION) && t.equals("Companion")) {   // the catalog read: the tile says it
+                if (area.equals(GameAreas.COMPANION) && t.equals("Dual-screen companion")) {   // the catalog read: the tile says it
                     values.put("Companion", val == null ? "" : String.valueOf(val.getText()));
                     TextView tl = tileLines.get(GameAreas.COMPANION);
                     if (tl != null) { CharSequence l = line(GameAreas.COMPANION); tl.setText(l); tl.setVisibility(l == null || l.length() == 0 ? View.GONE : View.VISIBLE); }

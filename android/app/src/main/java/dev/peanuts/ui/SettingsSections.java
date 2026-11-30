@@ -53,42 +53,42 @@ public final class SettingsSections {
 
     public static final List<Section> ALL = Collections.unmodifiableList(java.util.Arrays.asList(
             new Section("library", "Library", "library", "Where the app finds your games, the space they take and the time you played.",
-                    new Group("Folders", r("Game folder", "folder-games"), r("Update and DLC folder", "addons"), r("Build folder", "folder-build"), r("Add folder", "folder-add"),
-                            r("Folders", "folder"), r("Rescan", "folder-search")),
+                    new Group("Folders", r("Game folder", "folder-games"), r("Update and DLC folder", "addons"), r("Build folder", "folder-build"), r("Add folder", "add"),
+                            r("Folders", "folder"), r("Rescan", "search")),
                     new Group("Space", r("Free up space", "trash"), r("Storage", "storage")),
                     new Group("Play time", r("Played", "clock"))),
             new Section("console", "Console", "console", "What games find on a console of their own: its keys, its firmware and its clock.",
                     new Group("Keys and firmware", r("Keys", "key"), r("Firmware", "firmware")),
-                    new Group("Clock", r("Time of day", "sun"))),
-            new Section("graphics", "Graphics", "picture", DEFAULTS,
+                    new Group("Clock", r("Time of day", "clock"))),
+            new Section("graphics", "Graphics", "driver", DEFAULTS,
                     new Group("Driver", r("GPU driver", "driver")),
                     new Group("Picture", r("Console mode", "docked"), r("Resolution", "resolution"), r("Resolution scale", "scale"), r("Upscaler", "upscale"),
                             r("FSR sharpness", "contrast"), r("CRT filter", "crt"), r("Dynamic resolution", "dynamic")),
-                    new Group("Speed", r("Frame rate cap", "gauge"), r("Frame generation", "frame-gen"), r("Use fast cores", "cores"), r("Overlay", "overlay"))),
+                    new Group("Speed", r("Frame rate cap", "gauge"), r("Frame generation", "frame-gen"), r("Use fast cores", "cores"), r("Overlay", "list"))),
             new Section("controls", "Controls", "controller", DEFAULTS,
                     new Group("Buttons", r("Button mapping", "buttons")),
                     new Group("Touch", r("On-screen controls", "touch-controls"), r("Show / hide button", "eye")),
-                    new Group("Controller", r("Controller: in-game panel", "panel"), r("Quick menu button", "menu"), r("Rumble", "rumble"))),
+                    new Group("Controller", r("Controller: in-game panel", "controller"), r("Quick menu button", "menu"), r("Rumble", "rumble"))),
             new Section("screens", "Screens", "companion", "What each screen shows, and when the screen stays on.",
                     new Group("Second screen", r("Bottom screen", "companion"), r("Games without a companion", "screens-cover"), r("Swap screens", "swap-off"),
-                            r("Dual-screen companions", "companions")),
+                            r("Dual-screen companions", "companion")),
                     new Group("TV", r("TV and monitors", "tv")),
                     new Group("Display", r("Screen rotation", "screen-landscape"), r("Keep the screen on while preparing", "awake"))),
             new Section("users", "Users", "user", "Who plays, and the Miis games can use.",
-                    new Group("Users", r("Users", "users")),
+                    new Group("Users", r("Users", "user")),
                     new Group("Miis", r("Miis", "mii"))),
             new Section("app", "App", "settings", "How the app looks and feels, its in-game panel, and its updates.",
                     new Group("Look", r("Home view", "library")),
                     new Group("Feel", r("Haptics", "haptics"), r("Motion", "motion"), r("Sounds", "sound")),
                     new Group("In-game panel", r("Mods tab", "mods")),
                     new Group("Updates", r("Check for updates", "update"), r("Build kits", "kit")),
-                    new Group("Extras", r("Smooth Experience", "peanut"), r("Start screen", "game"), r("Preparing graphics notice", "hourglass"),
-                            r("Graphics driver notice", "bell"))),
+                    new Group("Extras", r("Smooth Experience", "peanut"), r("Start screen", "play"), r("Preparing graphics notice", "hourglass"),
+                            r("Graphics driver notice", "driver"))),
             new Section("help", "Help", "info", "Checks for this device, the log, and answers to common questions.",
                     new Group("Checks", r("Readiness check", "check"), r("Graphics self-test", "self-test")),
                     new Group("Questions and logs", r("Questions and answers", "question"), r("Share log", "share"))),
             new Section("developer", "Developer", "developer", "For testing and for adb. Leave these as they are unless you were asked to change one.",
-                    new Group("Testing", r("Advanced", "gear"), r("Tester settings", "flask"), r("ADB control (debug)", "usb"), r("Developer view", "terminal"))),
+                    new Group("Testing", r("Advanced", "settings"), r("Tester settings", "flask"), r("ADB control (debug)", "usb"), r("Developer view", "terminal"))),
             new Section("about", "About", "peanut", "The app, the games in it and the people who made it.")));
 
     /** What each section holds, in a few words: a tablet's tile of it (SettingsPage's hub) */
@@ -122,7 +122,8 @@ public final class SettingsSections {
             {"Swap screens", "On", "swap-on", "Off", "swap-off"},
             {"Screen rotation", "Automatic", "screen-rotate", "Landscape", "screen-landscape"},
             {"Keep the screen on while preparing", "on", "awake", "off", "sleep"},
-            {"Console mode", "Docked", "docked", "Handheld", "console"}};
+            {"Console mode", "Docked", "docked", "Handheld", "console"},
+            {"Show / hide button", "on", "eye", "off", "eye-off"}};
 
     /** Whether the row's icon follows its value (BY_VALUE) */
     public static boolean followsValue(String title) {

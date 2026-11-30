@@ -77,13 +77,13 @@ public final class GameAreas {
         group(OPTIONS, "Game options", "Switch 2 Edition", "cartridge", "Full vegetation", "leaf", "Hidden layers off", "layers", "Cheats", "mods",
                 "Cheat files", "folder", "Link Play", "link", "Game language", "language", "Time of day", "sun");
         group(CONTROLS, "Controls", "Rumble", "rumble", "Button mapping", "buttons", "Motion sensitivity", "aim");
-        group(COMPANION, "Companion", "Companion", "companion", "Second screen", "screens-cover");
+        group(COMPANION, "Companion", "Dual-screen companion", "companion", "Install from file", "pack-in", "Second screen", "screens-cover");
         group(SAVES, "Saves", "Back up saves", "save-up", "Restore saves", "history", "Import save", "save-down", "Copy to another user", "users",
                 "Delete save data", "trash");
         group(FILES, "Build", "Build again", "build", "Prepare again", "prism", "Preparing", "hourglass");
         group(FILES, "Pack", "Export pack…", "pack-out", "Import pack…", "pack-in");
         group(FILES, "On this device", "Folders", "folder", "Add to home screen", "shortcut");
-        group(HELP, "Help", "Played", "clock", "Share log…", "share", "Share log", "share", "Share build log", "log");
+        group(HELP, "Help", "Played", "clock", "Share log…", "share", "Share log", "share", "Share build log", "log-build");
         group(ADVANCED, "Advanced", "GPU timing", "timing", "Instanced draws", "copies", "Classic render passes", "passes", "Background pipelines", "pipeline",
                 "RAM saver", "memory", "Use fast cores", "cores", "Pause on return", "pause", "Advanced switches", "search", "Extra environment", "terminal");
     }

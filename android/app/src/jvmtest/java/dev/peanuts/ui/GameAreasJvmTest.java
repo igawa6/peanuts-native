@@ -61,6 +61,8 @@ public final class GameAreasJvmTest {
         eq("help/Help/share", GameAreas.place("Share log…", "More", "📨"));
         eq("advanced/Advanced/search", GameAreas.place("Advanced switches", "Advanced", "🛠️"));
         eq("advanced/Advanced/memory", GameAreas.place("RAM saver", "Advanced", "💾"));
+        eq("companion/Companion/companion", GameAreas.place("Dual-screen companion", null, "🖥️"));   // PEANUTS: the row's title
+        eq("companion/Companion/pack-in", GameAreas.place("Install from file", null, "📦"));
         eq("companion/Companion/screens-cover", GameAreas.place("Second screen", null, "📱"));
 
         // a profile's own switch: Game options, its icon by its emoji (GameSettings.optionIcon)
