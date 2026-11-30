@@ -62,6 +62,9 @@ def nxLsfg = providers.gradleProperty('nxLsfg').getOrElse('true') != 'false'
 // every APK (test and play). -PnxPackStage=<android/ondevice/build.sh work dir>/stage (or NX_PACK_STAGE) names the native side's stage; -PnxPackEngine=fake builds a
 // simulated engine instead (FakeEngine: the flow without the tools, for UI work; no stage needed, the pack it makes is a placeholder that is never started)
 def nxPackEngine = providers.gradleProperty('nxPackEngine').getOrElse('native')
+// PEANUTS: online play's Nextendo Network sign-in (dm/peanuts/net/README.md): the builder's own public application from nextendo.network/developers, -PnxNextendoClientId=nxc_...; none: no sign-in
+def nxNextendoClientId = providers.gradleProperty('nxNextendoClientId').getOrElse('')   // PEANUTS
+if (!(nxNextendoClientId ==~ /[A-Za-z0-9_-]*/)) throw new GradleException('nxNextendoClientId: letters, digits, _ and - only')   // PEANUTS
 if (!(nxPackEngine in ['fake', 'native'])) throw new GradleException("nxPackEngine must be native or fake, not $nxPackEngine")
 // PEANUTS: build kits (peanuts/docs/BUILD-KITS.md). -PnxKits=bundled keeps every game's tables in tools.zip as before (the default, for every build); remote
 // leaves them out of the APK, and the app downloads each game's build kit (./gradlew nxKits) when it builds the game. A release turns it on with -PnxKits=remote
@@ -357,6 +360,7 @@ android {
         buildConfigField 'String', 'NX_BRANCH', "\"${branch ?: 'unknown'}\""
         buildConfigField 'String', 'NX_DIRTY', "\"${commit ? dirty : ''}\""
         buildConfigField 'String', 'NX_PEANUTS_HANDHELD', "\"$handheldGames\""   // PEANUTS: see handheldGames above
+        buildConfigField 'String', 'NEXTENDO_CLIENT_ID', "\"$nxNextendoClientId\""   // PEANUTS: online play's sign-in (dev.peanuts.online.Nextendo)
         buildConfigField 'String', 'NX_PEANUTS_ID', "\"$nxPeanutsId\""   // PEANUTS: see nxPeanutsId above
         buildConfigField 'boolean', 'NX_LSFG', "$nxLsfg"
         // The play app and the release behave alike (saves/<id>, the user's build tag, no test switches); every other app is a test app
