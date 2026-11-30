@@ -35,6 +35,8 @@ fps_modes	20,30,60
 # vkUpdateDescriptorSets / vkCmdPushDescriptorSetKHR) in 5 of 5 runs, within 3 minutes or at the first scene; without them no crash in 11.5 minutes, at
 # 46-60 fps (README.md). Turnip and newer Qualcomm drivers keep push descriptors. DM_VK_PUSH_DESC still overrides it
 push_desc_qcom_old	off
+# PEANUTS: cold start with async pipelines skips draws whose result the game keeps (opening map drawn white on Turnip; Qualcomm <512.800 forces DM_VK_PREWARM=0 so a seed cannot help). README.md
+recommend	any	pso_async=off
 
 # ---- Memory ----
 # Unreal Engine 4.27: as OCTOPATH TRAVELER II (0100A3501946E000/game.tsv), nninitStartup needs virtual address memory and reserves a 62 GB region for the engine. The rewriter's engine-wide rules cut the
