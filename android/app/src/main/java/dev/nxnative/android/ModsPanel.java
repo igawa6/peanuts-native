@@ -24,6 +24,7 @@ import dev.peanuts.mods.ModsTab;
  * <li>open: {@link #opening} gives the tabs (Performance, Display, Controls, Mods, General; Mods only when the game has cheats or mods and neither Settings ›
  *     App › Mods tab nor the game's Show in the game hides it) and the tab to open on (the last one shown, by name, kept across runs);</li>   <!-- PEANUTS: #827 -->
  * <li>build: {@link #build} builds the Mods tab when it is the one shown, and keeps which tab shows;</li>
+ * <li>Peanuts Local: the Players tab (dev.peanuts.ingame.PlayersTab) while the run has a co-op node, after Mods and before Controls;</li>
  * <li>General: its cheat switches only when there is no Mods tab ({@link #shows});</li>
  * <li>padKey: Y and X on the Mods tab ({@link #padKey});</li>
  * <li>tabBar: with five tabs each as wide as its label, and the tab text fit after the bar's layout ({@link #afterLayout}).</li>
@@ -32,21 +33,22 @@ import dev.peanuts.mods.ModsTab;
 final class ModsPanel {
     private ModsPanel() {}
 
-    static final String MODS = "Mods", CHEATS = "Cheats";
+    static final String MODS = "Mods", CHEATS = "Cheats", PLAYERS = "Players";
     private static final String[] BASE = {"Performance", "Display", "Controls", "General"};
     private static boolean shows, opened;   // shows: the Cheats tab shows (General's cheat switches go there)
 
     /** SidePanel.open: the tabs (SidePanel.TAB_NAMES, TAB_GENERAL) and the tab to open on; tab: the one the panel has now */
     static int opening(SidePanel p, Activity a, String titleId, int tab) {
         String was = SidePanel.TAB_NAMES[Math.min(tab, SidePanel.TAB_NAMES.length - 1)];
-        // The quick menu's tabs (InGamePanel, dev.peanuts.ingame.Rail): Performance, Display, Cheats, Mods, Controls, General (the menu's own settings).
-        // Cheats and Mods each only when there is something to show (ModsTab.wanted, by half)
+        // The quick menu's tabs (InGamePanel, dev.peanuts.ingame.Rail): Performance, Display, Cheats, Mods, Players, Controls, General (the menu's own
+        // settings). Cheats and Mods each only when there is something to show (ModsTab.wanted, by half); Players only while the run has a co-op node
         String g = a.getIntent().getStringExtra("game"), pk = a.getIntent().getStringExtra("pack");
         shows = ModsTab.wanted(a, titleId, g, pk, ModsTab.CHEATS);
         boolean mods = ModsTab.wanted(a, titleId, g, pk, ModsTab.MODS);
         java.util.List<String> names = new java.util.ArrayList<>(java.util.Arrays.asList("Performance", "Display"));
         if (shows) names.add(CHEATS);
         if (mods) names.add(MODS);
+        if (dev.peanuts.Bridge.localRoomSafe().present) names.add(PLAYERS);   // Peanuts Local: who is in the room (dev.peanuts.ingame.PlayersTab)
         names.add("Controls");
         names.add("General");
         SidePanel.TAB_NAMES = names.toArray(new String[0]);
@@ -58,10 +60,11 @@ final class ModsPanel {
         return Math.min(tab, SidePanel.TAB_NAMES.length - 1);
     }
 
-    /** SidePanel.build: the Mods tab into box when it shows (true), and which tab shows (kept by name) */
+    /** SidePanel.build: the Mods tab or the Players tab into box when it shows (true), and which tab shows (kept by name) */
     static boolean build(SidePanel p, Activity a, LinearLayout box, int tab) {
         String name = SidePanel.TAB_NAMES[Math.min(tab, SidePanel.TAB_NAMES.length - 1)];
         ModsTab.lastTab(a, name);
+        if (PLAYERS.equals(name)) { ModsTab.left(); dev.peanuts.ingame.PlayersTab.fill(a, box, v -> style(a, v)); return true; }
         if (!MODS.equals(name) && !CHEATS.equals(name)) { ModsTab.left(); return false; }
         ModsTab.fill(a, box, new ModsTab.Host() {
             @Override public void close() { p.close(); }

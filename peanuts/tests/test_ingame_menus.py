@@ -15,7 +15,7 @@ LAUNCHER = APP / 'main/java/dev/nxnative/android'
 INGAME = APP / 'main/java/dev/peanuts/ingame'
 RES = APP / 'peanuts/res'
 UI_FILES = [LAUNCHER / 'InGamePanel.java', INGAME / 'GameMenu.java', INGAME / 'Rail.java', INGAME / 'Look.java', INGAME / 'GameRows.java', INGAME / 'BottomMenu.java', INGAME / 'BottomScreen.java', APP / 'main/java/dev/peanuts/ui/MenuFeel.java',
-            APP / 'main/java/dev/peanuts/ui/LayoutChoice.java', APP / 'main/java/dev/peanuts/ui/QuickButton.java']
+            APP / 'main/java/dev/peanuts/ui/LayoutChoice.java', APP / 'main/java/dev/peanuts/ui/QuickButton.java', INGAME / 'PlayersTab.java', INGAME / 'PlayersList.java']
 
 
 def marked(src, call):
@@ -91,9 +91,9 @@ class Menus(unittest.TestCase):
     def test_the_rail(self):
         mp = (LAUNCHER / 'ModsPanel.java').read_text(encoding='utf-8')
         order = re.findall(r'names\.add\((\w+|"\w+")\)', mp)
-        self.assertEqual(order, ['CHEATS', 'MODS', '"Controls"', '"General"'], 'Performance, Display, then Cheats, Mods, Controls, the settings at the bottom')
+        self.assertEqual(order, ['CHEATS', 'MODS', 'PLAYERS', '"Controls"', '"General"'], 'Performance, Display, then Cheats, Mods, Players, Controls, the settings at the bottom')
         rail = (INGAME / 'Rail.java').read_text(encoding='utf-8')
-        for tab, ic in (('Performance', 'bolt'), ('Display', 'display'), ('Cheats', 'cheats'), ('Mods', 'mods'), ('Controls', 'controller')):
+        for tab, ic in (('Performance', 'bolt'), ('Display', 'display'), ('Cheats', 'cheats'), ('Mods', 'mods'), ('Players', 'players'), ('Controls', 'controller')):
             self.assertIn(f'case "{tab}": return "{ic}";', rail, f'{tab} has the solid {ic}')
         self.assertIn('"General".equals(tab) ? "Menu settings"', rail, "General is the menu's own settings")
 
