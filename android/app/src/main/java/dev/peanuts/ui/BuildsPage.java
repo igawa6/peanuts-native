@@ -497,10 +497,11 @@ public final class BuildsPage {
         LinearLayout head = PUi.row(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(PUi.text(a, "Up next", 16, R.color.bn_text, 700), PUi.weight());
-        long total = n == null || n.left < 0 ? 0 : n.left;
+        long wait = BuildQueue.startsIn(BuildPipeline.waitReason(), java.util.Calendar.getInstance());   // a queue that waits for the night starts then, not now
+        long total = (n == null || n.left < 0 ? 0 : n.left) + Math.max(0, wait);
         List<Long> each = new ArrayList<>();
         for (BuildQueue.Item i : waiting) { long t = estimate(a, i).total; each.add(t); total += t; }
-        head.addView(PUi.small(a, "All done at about " + android.text.format.DateFormat.getTimeFormat(a).format(new java.util.Date(System.currentTimeMillis() + total))), PUi.wrap());
+        if (wait >= 0) head.addView(PUi.small(a, "All done at about " + android.text.format.DateFormat.getTimeFormat(a).format(new java.util.Date(System.currentTimeMillis() + total))), PUi.wrap());
         card.addView(head);
         for (int k = 0; k < waiting.size(); k++) {
             BuildQueue.Item i = waiting.get(k);

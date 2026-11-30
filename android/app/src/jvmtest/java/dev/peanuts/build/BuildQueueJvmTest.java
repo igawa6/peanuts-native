@@ -85,6 +85,11 @@ public final class BuildQueueJvmTest {
         c.set(java.util.Calendar.MINUTE, 0);
         same(16L * 3_600_000, BuildQueue.untilNight(c), "at 7:00 the next night is sixteen hours away");
         same("23:00 to 7:00", BuildQueue.nightHours(), "the setting's words");
+        c.set(java.util.Calendar.HOUR_OF_DAY, 22);
+        c.set(java.util.Calendar.MINUTE, 54);
+        same(6L * 60_000, BuildQueue.startsIn(BuildQueue.WAIT_NIGHT, c), "Up next's time: a queue waiting for the night starts at 23:00");
+        same(-1L, BuildQueue.startsIn(BuildQueue.WAIT_CHARGER, c), "waiting for the charger: no time");
+        same(0L, BuildQueue.startsIn(null, c), "no wait: now");
         check(BuildQueue.waitText(BuildQueue.WAIT_NIGHT).endsWith("starts at 23:00.") && !BuildQueue.waitText(BuildQueue.WAIT_CHARGER).isEmpty(), "both waits in words");
     }
     // PEANUTS end

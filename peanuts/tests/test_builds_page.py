@@ -120,6 +120,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('android.R.attr.progressBarStyleSmall', page, 'the step that runs turns (no hourglass)')
         self.assertIn('else if (s == n.stage) t.setText(n.stagePercent >= 0 ? n.stagePercent + " %" : "");', page, 'its own percent beside it')
         self.assertIn('GamePagePort.showSettings(a, "Folders")', page, 'the build folder stays in Settings › Library: one place')
+        self.assertIn('long wait = BuildQueue.startsIn(BuildPipeline.waitReason(), java.util.Calendar.getInstance());', page, "Up next's time counts the night's wait")
+        self.assertIn('if (wait >= 0) head.addView(PUi.small(a, "All done at about "', page, 'no time while the queue waits for the charger')
 
     def test_only_while_charging_and_overnight(self):
         """Settings › Library › Builds: two waits of the queue the player sets; a new build waits for them, the one that builds goes on"""
@@ -129,7 +131,10 @@ class Wiring(unittest.TestCase):
         self.assertLess(svc.index('return BuildQueue.WAIT_NIGHT;'), svc.index('return BuildQueue.WAIT_CHARGER;'), 'the night first: plugging in does not end it')
         self.assertLess(svc.index('return BuildQueue.WAIT_HEAT;'), svc.index('return BuildQueue.WAIT_NIGHT;'), "heat and the battery before the player's own waits")
         self.assertIn('wakeHeld(!r.equals(BuildQueue.WAIT_BATTERY) && !r.equals(BuildQueue.WAIT_CHARGER) && !r.equals(BuildQueue.WAIT_NIGHT));', svc, 'the phone sleeps while it waits')
-        self.assertIn('if (BuildQueue.WAIT_NIGHT.equals(was)) nightAlarm(this, false);', svc)
+        self.assertIn('if (BuildQueue.WAIT_NIGHT.equals(was) && !BuildQueue.WAIT_NIGHT.equals(r)) nightAlarm(this, false);', svc, 'out of the night wait (Overnight off too): no alarm left')
+        self.assertIn('nightAlarm(this, false);   // a parked queue runs again', svc, 'a new worker owns the alarm: it sets it anew if it parks again')
+        self.assertIn('stopForeground(park ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);\n        if (!park) nm.cancel(NOTE);', svc,
+                      "parked: the notification is replaced, not removed and posted again (the removal raced the new one, Thor run)")
         self.assertIn('if (worker != null) { wakeWait(); return START_STICKY; }', svc, "the alarm's start, or a changed setting, wakes the wait")
         self.assertIn('PendingIntent.getForegroundService(c, NIGHT_ALARM, run(c),', svc)
         # the night's wait parks the queue: the service ends and an exact alarm starts it again (Android 15+ counts a wait against 6 hours a day of dataSync)

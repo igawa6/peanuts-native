@@ -190,6 +190,7 @@ public final class BuildService extends Service {
         timedOut = false;
         heatGoOn = false;
         pausing = false;
+        nightAlarm(this, false);   // a parked queue runs again (Overnight off, the alarm itself): the worker sets the alarm anew if it parks again
         worker = new Thread(this::loop, "peanuts-build");
         worker.start();
         return START_STICKY;
@@ -266,8 +267,9 @@ public final class BuildService extends Service {
             else nm.notify(NOTE + 1, queueDone(q.readyCount() == total, q.summary(), cancelAll));
         }
         BuildPipeline.changed();
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        nm.cancel(NOTE);   // a progress line posted after the daily limit took the service out of the foreground is not removed with it
+        // parked: the notification stays and is replaced below. Removed and posted again, Android's removal sometimes came after the new one and took it
+        stopForeground(park ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
+        if (!park) nm.cancel(NOTE);   // a progress line posted after the daily limit took the service out of the foreground is not removed with it
         if (park) {   // the wait's notification without the service: the player may swipe it away
             Notification n = waitNote(q.next(), BuildQueue.WAIT_NIGHT);
             n.flags &= ~Notification.FLAG_ONGOING_EVENT;
@@ -288,8 +290,8 @@ public final class BuildService extends Service {
             if (next == null) return true;   // the loop finds nothing to run and ends
             if (!BuildQueue.WAIT_HEAT.equals(was) || thermal >= android.os.PowerManager.THERMAL_STATUS_SEVERE) hotSince = android.os.SystemClock.uptimeMillis();
             String r = waitFor(was, next, android.os.SystemClock.uptimeMillis() - hotSince);
+            if (BuildQueue.WAIT_NIGHT.equals(was) && !BuildQueue.WAIT_NIGHT.equals(r)) nightAlarm(this, false);   // the night's wait is over (the night began, Overnight off): its alarm goes
             if (r == null) {
-                if (BuildQueue.WAIT_NIGHT.equals(was)) nightAlarm(this, false);
                 if (was != null) {
                     BuildLogShare.line(this, next.titleId(), "queue: going on after the wait (" + was + "; " + readings() + ")");
                     Log.i(TAG, "queue: going on after the " + was + " wait: " + readings());

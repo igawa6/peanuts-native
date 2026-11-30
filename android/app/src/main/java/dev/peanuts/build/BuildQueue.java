@@ -530,6 +530,12 @@ public final class BuildQueue {
         return Math.max(0, at.getTimeInMillis() - now.getTimeInMillis());   // before NIGHT_FROM on the same day: night() covers the hours after midnight
     }
 
+    /** The ms until a queue that waits for this reason goes on, for Up next's "All done at about": the night's start; -1 while it waits for the charger (when is the player's); 0 for the short waits */
+    public static long startsIn(String reason, java.util.Calendar now) {
+        if (WAIT_CHARGER.equals(reason) || WAIT_BATTERY.equals(reason)) return -1;
+        return WAIT_NIGHT.equals(reason) ? untilNight(now) : 0;
+    }
+
     private static String firstLine(String m) { return m == null ? "" : m.split("\n")[0].trim(); }
 
     private static String withStop(String s) { return s.endsWith(".") || s.endsWith("?") ? s : s + "."; }
