@@ -1329,6 +1329,15 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 - **Fix:** `vk_shaders.py` builds a variant `vk_<key>_d` with that output at `[[color(0), index(1)]]`, which the host takes for pipelines whose blend reads source 1.
 - **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md).
 
+### A NaN kept in a target by ONE, ZERO blending (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** (Android, Qualcomm's driver) characters covered in staircase-shaped magenta or red blocks that come and go, steady for seconds, then grow or vanish; Turnip on the same phone draws them clean. A dump of the effect's target (`DM_VK_IMG_DUMP`) shows NaN texels in 4×4 and 8×8 tiles where the blocks are, and `DM_VK_NANSCAN` names a draw whose inputs hold no NaN (`DM_VK_NANSCAN=2`, `DM_VK_NANSCAN_FS`), and whose pixel shader samples no NaN (the module with a NaN sample painted green, `DM_VK_SPV_OVERRIDE`, draws no green).
+- **Cause:** the draw blends with ONE, ZERO and ADD for colour and alpha, which means "write the source". In IEEE arithmetic, as Adreno's blender computes it, ZERO times a NaN in the target is NaN, so once any NaN reaches the target it stays through every such copy over it. Ori and the Will of the Wisps draws its characters' effect as screen tiles (a vertex shader that builds 3,600 quads from `gl_VertexIndex` and keeps the ones a mask marks), copying an edge-filtered picture back into its R11G11B10F target (`784561565f487a43`) with that blending. A few NaN texels from other passes on Qualcomm's driver (none on Turnip) were kept and spread by the blur passes after it. Where those first NaN come from is open.
+- **Fix:** `vka_draw.c` (the pipeline key's colour state) gives an attachment that blends ONE, ZERO, ADD for colour and alpha the state of an unblended one: the target takes the source, and the pipelines are those of unblended draws. For every finite target value the result is the same. `DM_VK_BLEND_COPY=0` (live) blends as the game asks.
+- **Check (2026-11-30, Adreno 750, Qualcomm's driver 512.762):** Ori's opening and the Ku cutscene with the rule: no blocks in an 89 s recording; with `DM_VK_BLEND_COPY=0` the blocks were back from the first shot of the cutscene. Turnip PurpleVK 26.3.0: no change.
+- **Found on:** [Ori and the Will of the Wisps](../../dm/games/01008DD013200000/README.md).
+
 ### Scaled and three-component vertex formats
 
 - **Symptom:** Metal's validation aborts on a buffer layout no mapped attribute uses.
