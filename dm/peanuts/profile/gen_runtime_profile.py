@@ -53,6 +53,7 @@ SCALAR = {
     'IMAGE_RAW32': ('image_raw32', 'int'),   # PEANUTS: vka_tex.c id_view (game.tsv image_raw32)
     'TBUF_COPY_OFF': ('tbuf_copy_off', 'int'),   # PEANUTS: vka_draw.c tbuf_view (game.tsv tbuf_copy)
     'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # PEANUTS: vka_tex.c storage_mode / vka_tex_mirror_mip (game.tsv sparse_plain_all)
+    'IKB_FINISHED': ('ikb_finished', 'int'),   # hle_swkbd.c (game.tsv ikb_finished)
     'BASELINE': ('baseline', 'int'),   # PEANUTS: vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
     'ADDRESS_SPACE': ('address_space', 'int'),   # hle_svc.c mem_init_once, guest_layout.h (game.tsv address_space, the NPDM's address space type)
     'IKB_APPEAR_DELAY': ('ikb_appear_delay', 'int'),   # PEANUTS: hle_swkbd.c h_ikb_Appear (game.tsv ikb_appear_delay)
@@ -105,6 +106,7 @@ LAYOUT = [
     ('depth_mode', 'u32'),   # PEANUTS
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
+    ('ikb_finished', 'u32'),
 ]
 
 
