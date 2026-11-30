@@ -41,7 +41,7 @@ public final class SettingsSectionsJvmTest {
         for (int i = 1; i < folderOrder.length; i++)
             yes(SettingsSections.order(lib, "Folders", folderOrder[i - 1]) < SettingsSections.order(lib, "Folders", folderOrder[i]), folderOrder[i - 1] + " before " + folderOrder[i]);
         eq("addons", SettingsSections.place("Update and DLC folder", "Library").icon);   // PEANUTS: its own folder icon (pi_addons)
-        eq("add", SettingsSections.place("Add folder", "Library").icon);
+        eq("folder-add", SettingsSections.place("Add folder", "Library").icon);   // PEANUTS: a folder of its own
         eq("library/Space", SettingsSections.place("Storage", "System"));
         eq("console/Keys and firmware", SettingsSections.place("Keys", "Library"));
         eq("console/Keys and firmware", SettingsSections.place("Firmware", "Library"));
@@ -65,7 +65,7 @@ public final class SettingsSectionsJvmTest {
         eq("developer/Testing", SettingsSections.place("Advanced", "System"));
         eq("developer/Testing", SettingsSections.place("ADB control (debug)", "Help"));
         eq("graphics", SettingsSections.place("Upscaler", null).section.key);   // the title decides, whatever the heading
-        eq("search", SettingsSections.place("Upscaler", null).icon);
+        eq("upscale", SettingsSections.place("Upscaler", null).icon);   // PEANUTS: the game page's icon for it
 
         // a row the table does not know: the section of its heading, in More, no icon (its emoji stays)
         eq("screens/More", SettingsSections.place("A new display row", "Display"));
@@ -117,8 +117,8 @@ public final class SettingsSectionsJvmTest {
         SettingsSections.Place mode = SettingsSections.place("Console mode", null);
         eq("docked", SettingsSections.icon(mode, "Console mode", "Docked", null));
         eq("console", SettingsSections.icon(mode, "Console mode", "Handheld", null));
-        eq("game", SettingsSections.icon(mode, "Console mode", "Each game's own (most: Docked)", null));   // no word of its own: the table's
-        eq("search", SettingsSections.icon(SettingsSections.place("Upscaler", null), "Upscaler", "FSR", null));   // a row that does not follow its value
+        eq("docked", SettingsSections.icon(mode, "Console mode", "Each game's own (most: Docked)", null));   // PEANUTS: no word of its own: the table's
+        eq("upscale", SettingsSections.icon(SettingsSections.place("Upscaler", null), "Upscaler", "FSR", null));   // PEANUTS: a row that does not follow its value
         eq("null", String.valueOf(SettingsSections.icon(SettingsSections.place("Not in the table", null), "Not in the table", "On", null)));
         yes(SettingsSections.followsValue("Swap screens") && !SettingsSections.followsValue("Upscaler"), "followsValue");
         yes(!SettingsSections.summary(SettingsSections.section("screens"), false).contains("Both"), "one screen: Screens' tile says nothing of two");

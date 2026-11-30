@@ -89,7 +89,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('case BuildListener.NO_KIT:', lib)
         self.assertIn('"Use a kit file…"', lib)
         self.assertIn('if (KitImportUi.result(a, request, result, data)) return true;', read(APP / 'src/main/java/dev/peanuts/ui/LibrarySettings.java'))
-        self.assertIn('r("Build kits", "download")', read(APP / 'src/main/java/dev/peanuts/ui/SettingsSections.java'))
+        self.assertIn('r("Build kits", "kit")', read(APP / 'src/main/java/dev/peanuts/ui/SettingsSections.java'))
         self.assertIn('dev.peanuts.build.KitsAhead', read(APP / 'src/main/AndroidManifest.xml'))
         k = read(BUILD / 'Kits.java')
         self.assertIn('static final String BASE = "https://github.com/igawa6/peanuts-native/releases/download/kits/";', k, 'only the app\'s own releases')

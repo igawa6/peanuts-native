@@ -13,7 +13,7 @@ import java.util.List;
 public final class FolderKinds {
     private FolderKinds() {}
 
-    public static final FolderKind GAMES = new FolderKind("games", "Game folder", "Games", "folder",
+    public static final FolderKind GAMES = new FolderKind("games", "Game folder", "Games", "folder-games",
             "NSP, NSZ, XCI, XCZ, .nup files and dump folders",
             "The app shows every game inside on Home.",
             "Pick a folder with your games", 61, 0, false,
@@ -31,7 +31,7 @@ public final class FolderKinds {
                 @Override public void write(android.content.Context c, List<String> dirs) { PeanutsPrefs.addonDirs(c, dirs); }
             }, null);
 
-    public static final FolderKind BUILDS = new FolderKind("builds", "Build folder", "Builds", "build",
+    public static final FolderKind BUILDS = new FolderKind("builds", "Build folder", "Builds", "folder-build",
             "Where new builds go, one folder for each game",
             "New builds go to the default folder. A game's sheet can pick another one.",
             "Pick a build folder", 68, 0, true,

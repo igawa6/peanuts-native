@@ -52,7 +52,7 @@ final class KitsUi {
                 : "Build kit " + now + (date == null ? "" : ", " + date) + (h.isEmpty() ? "" : ". What's new");
         PUi.Setting r = new PUi.Setting(a, "", "Build kit", null).value(value);
         if (!h.isEmpty()) { r.chevron(a); r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> history(a, titleId, name, built))); }
-        Icons.tile((TextView) r.view.getChildAt(0), "download");
+        Icons.tile((TextView) r.view.getChildAt(0), "kit");
         return r.view;
     }
 
@@ -161,7 +161,7 @@ final class KitsUi {
             KitsAhead.now(a);
             show.run(); changed.run();
         });
-        Icons.tile((TextView) check.view.getChildAt(0), "download");
+        Icons.tile((TextView) check.view.getChildAt(0), "update");
         PUi.add(wrap, check.view, 8);
         PUi.Setting file = new PUi.Setting(a, "", "Use a kit file…", Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pick(a, show)))
                 .value("A kit downloaded on another device, for building without internet").chevron(a);
