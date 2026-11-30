@@ -14,7 +14,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 APP = REPO / 'android/app/src'
 BUILD = APP / 'main/java/dev/peanuts/build'
-SRC = [BUILD / n for n in ('BuildQueue.java', 'BuildRequest.java', 'BuildListener.java', 'BuildWatch.java')]
+SRC = [BUILD / n for n in ('BuildQueue.java', 'BuildRequest.java', 'FileChoice.java', 'Reimport.java', 'BuildListener.java', 'BuildWatch.java')]
 TEST = APP / 'jvmtest/java/dev/peanuts/build/BuildQueueJvmTest.java'
 WATCH_TEST = APP / 'jvmtest/java/dev/peanuts/build/BuildWatchJvmTest.java'
 

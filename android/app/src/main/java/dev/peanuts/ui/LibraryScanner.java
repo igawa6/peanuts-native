@@ -168,7 +168,7 @@ final class LibraryScanner {
             else {
                 VersionInfo vi = versionInfo(t.titleId);
                 t.profileBuilds = vi.builds;   // a READY title's too: the cover asks about an update the profile knows (issue #120; found in review: it never did)
-                if (t.status == Status.BUILD) t.versionState = versionState(t, vi);
+                if (t.status == Status.BUILD) { t.supportedBuilds = vi.builds; t.recommendedVersion = vi.recommended; t.versionState = versionState(ctx, t); }
             }
         }
         List<Title> out = new ArrayList<>(titles.values());
@@ -251,19 +251,47 @@ final class LibraryScanner {
 
     private static final String NXP = "dev.nxnative.android.";
 
-    /** A BUILD title's version state (class doc): FILE_GONE first (nothing else matters once the file is not where it was found), then whether the newest
-     *  version found on disk is in the profile's builds at all, and if so whether it is the one the shipped shader tables were made for. This is the
-     *  library-grid pill's state only — it is about the newest version this title has anywhere, not about any one file a sheet's "Choose another…" picked
-     *  (found in review: the sheet computes its own, from {@code chosenUpdate}, in {@code GameSheet.chosenVersionState}; this one must not be
-     *  read as "the version Build will actually use") */
-    private static VersionState versionState(Title t, VersionInfo vi) {
-        if (fileGone(t.base) || fileGone(t.updates.isEmpty() ? null : t.updates.get(0))) return VersionState.FILE_GONE;
-        t.supportedBuilds = vi.builds;
-        t.recommendedVersion = vi.recommended;
-        if (vi.builds.isEmpty()) return VersionState.UNKNOWN;   // no profile builds data (the reflective read failed, or game.tsv names none): never blocks Build
-        long v = t.version();
-        if (!vi.builds.containsKey(v)) return VersionState.UNSUPPORTED;
-        return v == vi.recommended ? VersionState.RECOMMENDED : VersionState.SUPPORTED_OTHER;
+    /** The update a build of this title takes: the player's choice on its page (its version, else the last entry with its file), else the newest found; null
+     *  when there is none, or none goes in (issue #867) */
+    static Source update(Context c, Title t) {
+        long take = takeUpdate(c, t);
+        if (take == dev.peanuts.build.FileChoice.NONE) return null;
+        String picked = PeanutsPrefs.chosenUpdate(c, t.titleId);
+        Source chosen = null, same = null;
+        for (Source u : t.updates) {
+            if (take > 0 && u.version != take) continue;
+            if (picked != null && u.file.getPath().equals(picked)) chosen = u;
+            if (take > 0 && same == null) same = u;   // the version picked, in another file now (or inside the .nup)
+        }
+        if (chosen == null) chosen = same;
+        return chosen != null ? chosen : t.updates.isEmpty() ? null : t.updates.get(0);   // sorted newest first
+    }
+
+    /** The player's choice of update (PeanutsPrefs.takeUpdate); a version that is not found any more is no choice */
+    static long takeUpdate(Context c, Title t) {
+        long take = PeanutsPrefs.takeUpdate(c, t.titleId);
+        if (take <= 0) return take;
+        for (Source u : t.updates) if (u.version == take) return take;
+        return dev.peanuts.build.FileChoice.ANY;
+    }
+
+    /** The version a build without an update makes: the base's. A .nup whose update carries the whole game has no base of its own: the file it was made from has */
+    static long baseVersion(Title t) {
+        if (t.base == null) return 0;
+        for (Source s : t.originals) if (t.base.isNup()) return s.version;
+        return t.base.version;
+    }
+
+    /** A BUILD title's version state (class doc): FILE_GONE first (nothing else matters once the file is not where it was found), then whether the version its
+     *  build takes ({@link #update}) is in the profile's builds at all, and if so whether it is the one the shipped shader tables were made for. The cover's
+     *  mark; {@code GameSheet.chosenVersionState} is the same of the page's own choice, which can be a file that is not scanned yet */
+    static VersionState versionState(Context c, Title t) {
+        Source up = update(c, t);
+        if (fileGone(t.base) || fileGone(up)) return VersionState.FILE_GONE;
+        if (t.supportedBuilds.isEmpty()) return VersionState.UNKNOWN;   // no profile builds data (the reflective read failed, or game.tsv names none): never blocks Build
+        long v = up != null ? up.version : baseVersion(t);
+        if (!t.supportedBuilds.containsKey(v)) return VersionState.UNSUPPORTED;
+        return v == t.recommendedVersion ? VersionState.RECOMMENDED : VersionState.SUPPORTED_OTHER;
     }
 
     private static boolean fileGone(Source s) { return s != null && !s.file.exists(); }

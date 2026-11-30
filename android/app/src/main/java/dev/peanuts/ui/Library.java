@@ -1040,9 +1040,9 @@ public final class Library {
         return offer;
     }
 
-    /** A game Build all leaves out: its sheet asks first (its file is gone, or this app does not list its version) */
+    /** A game Build all leaves out: its page asks first (its file is gone, this app does not list its version, or its .nup does not hold what was chosen there) */
     private boolean asksFirst(LibraryScanner.Title t) {
-        return t.home == null || t.versionState == LibraryScanner.VersionState.FILE_GONE || t.versionState == LibraryScanner.VersionState.UNSUPPORTED || GameSheet.wouldAsk(a, t);
+        return t.home == null || t.versionState == LibraryScanner.VersionState.FILE_GONE || t.versionState == LibraryScanner.VersionState.UNSUPPORTED || GameSheet.wouldAsk(a, t) || GameSheet.differs(a, t);
     }
 
     /** Whether these built games' packs fit this app (they are read: off the main thread), then the buttons again */
@@ -1114,7 +1114,7 @@ public final class Library {
 
     private void buildAllAnswer(List<LibraryScanner.Title> need, List<LibraryScanner.Title> stale, List<String> asks) {
         String left = asks.isEmpty() ? "" : "\n\n" + names(asks) + (asks.size() == 1 ? " is" : " are") + " left out: " + (asks.size() == 1 ? "its" : "their")
-                + " page asks first, for a file that is gone or an untested game version.";
+                + " page asks first, for a file that is gone, an untested game version or an import again.";
         if (need.isEmpty() && stale.isEmpty()) {
             new AlertDialog.Builder(a).setTitle("Build all").setMessage("Every game is built and up to date with this app version." + left).setPositiveButton("OK", null).show();
             return;
@@ -3026,15 +3026,8 @@ public final class Library {
         if (l != null && l.box != null && l.box.isAttachedToWindow()) l.render();
     }
 
-    /** What an Import again would add to a built game whose base is a .nup (UpdateFound), from the last scan; null when nothing or not a .nup */
-    private static UpdateFound.Found found(Row r) {
-        LibraryScanner.Title t = r.title;
-        if (t == null || t.base == null || !t.base.isNup()) return null;
-        List<UpdateFound.Part> parts = new ArrayList<>();
-        for (LibraryScanner.Source s : t.updates) parts.add(new UpdateFound.Part(UpdateFound.UPDATE, s.titleId, s.version, !s.needsImport()));
-        for (LibraryScanner.Source s : t.dlcs) parts.add(new UpdateFound.Part(UpdateFound.DLC, s.titleId, s.version, !s.needsImport()));
-        return UpdateFound.of(parts, t.profileBuilds.keySet());   // (not supportedBuilds: a BUILD title's only, empty for this READY one)
-    }
+    /** What an Import again would add to a built game (GameSheet.found) */
+    private UpdateFound.Found found(Row r) { return GameSheet.found(a, r.title); }
 
     /** The update's name as the game's page shows it (the profile's), else its number */
     private static String updateName(Row r, UpdateFound.Found f) {
@@ -3094,7 +3087,7 @@ public final class Library {
 
     private void askFound(Row r, UpdateFound.Found f) {
         AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle(UpdateFound.what(f, updateName(r, f))).setMessage(UpdateFound.ask(f, r.name()))
-                .setPositiveButton("Build", (x, w) -> GameSheet.importAgain(a, this, r.title, CompanionPort.forTitle(catalog, r.id()), null, f))
+                .setPositiveButton("Build", (x, w) -> GameSheet.importAgain(a, this, r.title, CompanionPort.forTitle(catalog, r.id()), null, f, false))
                 .setNegativeButton("Not now", (x, w) -> { PeanutsPrefs.foundSeen(a, r.id(), f.key()); render(); });
         if (r.game != null) d.setNeutralButton("Play", (x, w) -> play(r));
         d.show();
@@ -3259,16 +3252,19 @@ public final class Library {
     }
 
     /** "Found the game and update 1.4.1." */
-    private static String found(LibraryScanner.Title t) {
+    private String found(LibraryScanner.Title t) {
         if (t == null || t.base == null) return "";
         if (t.versionState == LibraryScanner.VersionState.FILE_GONE) return "Its file is no longer where it was found.";
-        long u = 0;
-        for (LibraryScanner.Source s : t.updates) u = Math.max(u, s.version);
+        LibraryScanner.Source up = LibraryScanner.update(a, t);   // the one that goes in (issue #867)
+        long u = up == null ? 0 : up.version;
         List<String> items = new ArrayList<>();
         // a dump folder carries its update inside
-        items.add(u == 0 && t.base.version > 0 ? "the game at " + versionWords(t, t.base.version) : "the game");
+        items.add(u == 0 && LibraryScanner.baseVersion(t) > 0 ? "the game at " + versionWords(t, LibraryScanner.baseVersion(t)) : "the game");
         if (u > 0) items.add("update " + versionWords(t, u));
-        int n = t.dlcs.size();
+        dev.peanuts.build.FileChoice c = GameSheet.choice(a, t);
+        java.util.Set<String> dlc = new HashSet<>();
+        for (LibraryScanner.Source d : t.dlcs) if (c.dlc(d.titleId)) dlc.add(d.titleId);
+        int n = dlc.size();
         if (n > 0) items.add(n == 1 ? "1 DLC" : n + " DLC");
         StringBuilder s = new StringBuilder("Found ");
         for (int i = 0; i < items.size(); i++) s.append(i == 0 ? "" : i == items.size() - 1 ? " and " : ", ").append(items.get(i));
@@ -3468,7 +3464,7 @@ public final class Library {
                             : btNup && GameSheet.dlcFound(bt) ? " DLC for this game was found. Tap Import again with DLC to add it." : " Add the DLC on the game page's DLC card.")
                     : BuildListener.FILE_DAMAGED.equals(b.code) || BuildListener.NO_KIT.equals(b.code) ? ""   // its message says what to do (Compressed.failure, Kits.fetch)
                     : BuildListener.FILE_MISSING.equals(b.code) ? " Open the game page to pick the file again."
-                    : BuildListener.WRONG_VERSION.equals(b.code) ? (first.contains("Build anyway") ? "" : " To try it anyway, open the game page and tap Build anyway. Or pick the update it recommends.")
+                    : BuildListener.WRONG_VERSION.equals(b.code) ? (first.contains("Build anyway") ? "" : " To try it anyway, open the game page and tap Build anyway. Or choose the version it recommends on its Update card.")
                     : BuildListener.INVALID_DUMP.equals(b.code) ? (bt != null && bt.base != null && dev.peanuts.build.VersionFolder.is(bt.base.file) ? ""   // its message says where the files go (GitHub issue #370)
                             : " Details says why. Open the game page to check the files, or dump the game again.")
                     : BuildListener.OUT_OF_SPACE.equals(b.code) ? (first.contains("Free up") || first.contains("Free some") ? "" : " Free up some space, then tap Retry.")   // the packer's own sentence says "Free some space" (PrepareText)
@@ -3567,6 +3563,7 @@ public final class Library {
         r.gameDir = PeanutsPrefs.homeFor(a, s.base);   // the game folder that holds the game's file, else the first (issue #546)
         r.buildDestination = PeanutsPrefs.chosenBuildDir(a, s.titleId);
         r.companionPackage = s.installCompanion ? s.companionPackage : null;
+        r.take = s.take;
         r.replaceNup = s.replaceNup; r.deleteOldFirst = s.deleteOldFirst;   // Import again (GameSheet.importAgain)
         return r;
     }
@@ -3611,6 +3608,7 @@ public final class Library {
      */
     void resumeBuild(LibraryScanner.Title t) {
         if (t == null) { Haptics.play(anchor(), Haptics.Word.REJECT); Toast.makeText(a, "Open the game from Home to resume it.", Toast.LENGTH_LONG).show(); return; }
+        if (GameSheet.differs(a, t)) { GameSheet.importAgain(a, this, t, CompanionPort.forTitle(catalog, t.titleId), null); return; }   // what goes in was changed since (issue #867)
         GameSheet.State s = GameSheet.resumeState(a, t, CompanionPort.forTitle(catalog, t.titleId));
         String why = startBuild(s);
         if (why != null) { Haptics.play(anchor(), Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Build").setMessage(why).setPositiveButton("OK", null).show(); }

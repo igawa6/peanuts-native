@@ -8,7 +8,7 @@ public final class Native {
     public static native int    keys(String prodKeysPath);
     public static native String probe(String file);                                  // JSON array: [{"title_id","app_id","kind","version","name","publisher","size","unpack","check"}], null on failure
     public static native int    icon(String file, String titleId, String outPng);     // titleId null = the first title with an icon
-    public static native int    writeNup(String out, String[] inputs, String baseTitleId, Progress cb);
+    public static native int    writeNup(String out, String[] inputs, String baseTitleId, long update, String[] without, Progress cb);   // update: -1 every one, 0 none, else only this version; without: add-ons left out (dev.peanuts.build.FileChoice)
     public static native int    firmwareFonts(String firmwareDir, String outDir);     // writes <outDir>/standard.ttf and nintendo_ext.ttf
     public static native String lastError();
     public static native void   setThreads(int n);                                   // worker threads for writeNup (0 = online CPUs capped at 6)

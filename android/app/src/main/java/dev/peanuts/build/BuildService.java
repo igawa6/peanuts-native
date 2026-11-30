@@ -577,6 +577,8 @@ public final class BuildService extends Service {
         log("base: " + fileLine(r.base) + holdsLine(r.base));
         log("update: " + fileLine(r.update) + holdsLine(r.update));
         for (File d : r.dlcs) log("dlc: " + fileLine(d) + holdsLine(d));
+        if (!r.take.all()) log("takes in: " + (r.take.update == FileChoice.ANY ? "every update" : r.take.update == FileChoice.NONE ? "no update" : "the update v" + r.take.update)
+                + (r.take.without.isEmpty() ? "" : ", without the DLC " + String.join(", ", r.take.without)));
         log("game folder: " + (r.gameDir == null ? "not set" : r.gameDir + ", " + freeLine(r.gameDir)));
         File b = destination(r);
         log("build folder: " + (b == null ? "not set" : b + ", " + freeLine(b)));
@@ -769,7 +771,7 @@ public final class BuildService extends Service {
         if (dir == null) throw new IOException("The app cannot tell where to save the imported game. " + Prepare.RETRY_SHARE + "\n" + out);
         long newest = 0;
         for (File f : inputs) newest = Math.max(newest, f.lastModified());
-        if (!again && out.isFile() && out.length() > 0 && out.lastModified() >= newest) { log("import: imported already, the .nup is newer than every input: " + out); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files imported earlier"); return out; }
+        if (!again && out.isFile() && out.length() > 0 && out.lastModified() >= newest && holds(out, r, inputs)) { log("import: imported already, the .nup is newer than every input: " + out); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files imported earlier"); return out; }
         if (!Importer.available()) throw new IOException("This app version cannot import NSP, NSZ, XCI or XCZ files. Build from a .nup or a dump folder instead.");
         File keys = new File(new File(getFilesDir(), "keys"), "prod.keys");
         if (!keys.isFile()) throw new IOException("Add your keys first in Settings › Console, then build.");
@@ -798,6 +800,14 @@ public final class BuildService extends Service {
         }
     }
 
+    /** Whether the .nup that is there has what this build takes in (a choice of the game page changed since, issue #867); true when the files cannot be read */
+    private boolean holds(File nup, BuildRequest r, List<File> inputs) {
+        if (!Importer.available() || !dev.peanuts.ui.ImporterPort.ensureKeys(this)) return true;
+        boolean same = r.take.holds(Upstream.nupParts(nup), Importer.parts(inputs, r.titleId));
+        if (!same) log("import: the .nup that is there does not hold what was chosen, so the game is imported again: " + nup);
+        return same;
+    }
+
     /**
      * An import that hangs and did not return when asked to stop (BuildWatch.ImportWatch, on its thread): a native call that never looks at the stop, or a
      * syscall that never returns, and nothing in the process can end it. What it wrote is deleted, the game is marked as stopped in the queue's file, and the
@@ -823,7 +833,7 @@ public final class BuildService extends Service {
             if (Importer.keys(keys) != 0) throw new IOException("The app could not read your keys. Add them again in Settings › Console, then tap Retry.\n" + Importer.lastError());
             log("import: keys loaded");
             iw.heard();
-            sized = Importer.sizes(inputs, r.titleId);
+            sized = Importer.sizes(inputs, r.titleId, r.take);
             iw.heard();
         } catch (ReflectiveOperationException e) {
             throw new IOException("The import could not start because of a problem in the app. " + Prepare.RETRY_SHARE + "\n" + e.getMessage());
@@ -878,7 +888,7 @@ public final class BuildService extends Service {
             final long[] last = {0};
             final String[] lastStep = {""};
             if (cancelled) throw new BuildListener.Failure("Build cancelled." + kept, BuildListener.CANCELLED);
-            int rc = Importer.writeNup(tmp, inputs, r.titleId, (step, done, total) -> {
+            int rc = Importer.writeNup(tmp, inputs, r.titleId, r.take, (step, done, total) -> {
                 iw.heard();
                 long now = System.currentTimeMillis();
                 boolean newStep = !step.equals(lastStep[0]) && (step.startsWith("unpack/") || step.startsWith("check/"));

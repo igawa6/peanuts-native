@@ -202,15 +202,15 @@ The usual causes and their fixes:
 |---|---|---|
 | No update file was found | **Update** reads **None found · Choose…**, **You have: v0** | Put the update from your own console in a game folder or an **Update and DLC folder**, then **Rescan**. Or tap the **Update** row and pick the file. |
 | The update is in a folder the app does not scan | The same | Add the folder in Settings › Library › **Add folder** › **Updates and DLC**, or tap the **Update** row and pick the file. |
-| Your update is newer or older than the supported ones | **You have** shows a version that is not in **This build supports** | Use the update the app lists, dumped from your own console. If you have it, tap the **Update** row (**Choose another…**) and pick it. |
+| Your update is newer or older than the supported ones | **You have** shows a version that is not in **This build supports** | Use the update the app lists, dumped from your own console. If you have it, tap **Update** on the game's Build page and pick it. Is the base game itself the supported version? Tap **Update** and pick **No update**. |
 | Keys are not added yet | Every version reads **v0** | Add **Keys**, then **Rescan**. |
 
 What you should see when it is fixed: a green line **Matches this build's shader tables.** and the button reads **Build**. A yellow line **Supported, but builds slower the first time** is also fine: the version is supported, the first build just takes longer.
 
 Two notes:
 
-- The file picker for **Choose another…** needs a file on the device's storage. A file from Recent or a cloud provider is refused.
-- The label on the cover looks at the newest update found in your folders. The sheet looks at the update you chose. If you keep a newer, unsupported update in the folder and choose the supported one in the sheet, the build is fine even though the cover still says **Wrong version** until it is built.
+- The file picker behind **Update** › **Pick a file…** needs a file on the device's storage. A file from Recent or a cloud provider is refused.
+- The label on the cover looks at the version the build would take: the newest update found in your folders, or what you chose under **Update**.
 
 ### How do I read the version numbers?
 
@@ -426,7 +426,9 @@ Yes. A game's pack is what Build makes: its code for this app and its shaders. *
 
 ### How do updates and DLC work?
 
-Put them in a game folder, or add the folders they are in with Settings › Library › **Add folder** › **Updates and DLC** (as many as you have). They are matched to their games by title ID. The sheet shows the update it will use, the newest one found unless you chose another (**Choose another…** picks a different file), and the DLC it found (**Add…** picks more).
+Put them in a game folder, or add the folders they are in with Settings › Library › **Add folder** › **Updates and DLC** (as many as you have). They are matched to their games by title ID. The game's Build page shows the update it will use, the newest one found unless you chose another, and the DLC it found.
+
+Tap **Update** to pick another update or **No update**, and **DLC** to leave some out. This works for one file that holds the game, its update and its DLC too: what you leave out of it does not go into the build, and the file stays as it is. **Pick a file…** and **Add a file…** take one from elsewhere. If the game's `.nup` was made with another choice, **Build** imports the game files again first. For a game that is built, use **Import again…** (it says what it leaves out and asks first).
 
 For a game that is built already, the cover says when it found a newer update the app knows for the game, or DLC its `.nup` does not hold yet: an **Update** mark, and "Update 3.0.4 found" or "An add-on found" in its state. A tap asks first: **Build** takes them in with Import again, **Play** plays the game as it is, **Not now** asks no more for these (the mark then reads **Update later**). Nothing is built without the tap. Such a build keeps what did not change since the last build of the game (its shaders, its code, the game files the shader search read) and makes only the rest, so it takes a fraction of a first build; its ready message says what came from earlier builds. Later, while the device is plugged in and no game runs, the app checks every shader it kept against a translation made from the start.
 

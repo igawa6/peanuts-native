@@ -270,16 +270,27 @@ public final class PeanutsPrefs {
     }
     public static String chosenUpdate(Context c, String titleId) { return of(c).getString(key(titleId, "update"), null); }
     public static void chosenUpdate(Context c, String titleId, String path) { put(c, key(titleId, "update"), path); }
+    /** The version of the update the user chose for a title (issue #867): dev.peanuts.build.FileChoice.ANY nothing chosen (the newest found), NONE no update */
+    public static long takeUpdate(Context c, String titleId) { return of(c).getLong(key(titleId, "update_version"), dev.peanuts.build.FileChoice.ANY); }
+    public static void takeUpdate(Context c, String titleId, long version) {
+        SharedPreferences.Editor e = of(c).edit();
+        if (version < 0) e.remove(key(titleId, "update_version")); else e.putLong(key(titleId, "update_version"), version);
+        e.apply();
+    }
+    /** The title IDs of the DLC the user left out of a title's build (issue #867) */
+    public static List<String> skipDlc(Context c, String titleId) { return strings(c, key(titleId, "dlc_out")); }
+    public static void skipDlc(Context c, String titleId, List<String> ids) { of(c).edit().putString(key(titleId, "dlc_out"), new JSONArray(ids).toString()).apply(); }
 
     /** The newer update and add-ons found beside a built game that the player answered "Not now" for (dev.peanuts.build.UpdateFound.Found.key): those ask no more */
     public static String foundSeen(Context c, String titleId) { return of(c).getString(key(titleId, "found_seen"), ""); }
     public static void foundSeen(Context c, String titleId, String found) { put(c, key(titleId, "found_seen"), found); }
 
     /** The DLC files the user added by hand for a title (beside the ones the scan matched) */
-    public static List<String> chosenDlc(Context c, String titleId) {
+    public static List<String> chosenDlc(Context c, String titleId) { return strings(c, key(titleId, "dlc")); }
+    private static List<String> strings(Context c, String key) {
         List<String> out = new ArrayList<>();
         try {
-            JSONArray a = new JSONArray(of(c).getString(key(titleId, "dlc"), "[]"));
+            JSONArray a = new JSONArray(of(c).getString(key, "[]"));
             for (int i = 0; i < a.length(); i++) out.add(a.getString(i));
         } catch (org.json.JSONException e) { /* an unreadable list is an empty one */ }
         return out;

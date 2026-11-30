@@ -134,7 +134,7 @@ class Wiring(unittest.TestCase):
         svc = self.read('build/BuildService.java')
         self.assertRegex(svc, r'cancelled = true;\s*Importer\.cancel\(true\);', 'Stop reaches the importer')
         self.assertIn('Importer.cancel(false);', svc)
-        self.assertIn('Importer.sizes(inputs, r.titleId)', svc)
+        self.assertIn('Importer.sizes(inputs, r.titleId, r.take)', svc)
         self.assertIn('Compressed.percent(step, done, total, unpackBytes + checkBytes, nupBytes, 1001)', svc)
         self.assertIn('BuildListener.FILE_DAMAGED', svc)
         self.assertIn('deleteUnpacked(tmp);', svc)

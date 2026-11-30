@@ -588,7 +588,20 @@ fail:
     free(toc); free(steps); free(stepnames); return rc;
 }
 
+// Whether an update or an add-on goes in (nximport.h NxTake)
+static int taken(const NxTake *k, const NxTitle *t) {
+    if (!k) return 1;
+    if (t->kind == 1) return k->update < 0 || (k->update > 0 && (long long)t->version == k->update);
+    for (int i = 0; t->kind == 2 && i < k->n_without; i++) { uint64_t id; if (k->without[i] && !parse_tid(k->without[i], &id) && id == t->title_id) return 0; }
+    return 1;
+}
+
 int nximport_write_nup(const char *out_nup, const char **inputs, int n_inputs, const char *base_title_id,
+                       void (*progress)(void *user, const char *step, long long done, long long total), void *user) {
+    return nximport_write_nup_take(out_nup, inputs, n_inputs, base_title_id, NULL, progress, user);
+}
+
+int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inputs, const char *base_title_id, const NxTake *take,
                        void (*progress)(void *user, const char *step, long long done, long long total), void *user) {
     Src *src = NULL; Job *j = NULL; int rc = -1; uint64_t base_tid;
     if (!nx_keys.loaded) { nx_err("keys not loaded (nximport_keys)"); return -1; }
@@ -616,7 +629,7 @@ int nximport_write_nup(const char *out_nup, const char **inputs, int n_inputs, c
       if (!bad && base && job_ncz_bytes(base, base->program, &sum)) bad = 1;
       for (int pass = 0; pass < 2 && !bad; pass++) for (int i = 0; i < n_inputs && !bad; i++) for (int k = 0; k < src[i].n && !bad; k++) {
           const NxTitle *t = &src[i].ts[k]; int dup = 0;
-          if (t->app_id != base_tid || t->kind != (pass ? 2 : 1)) continue;
+          if (t->app_id != base_tid || t->kind != (pass ? 2 : 1) || !taken(take, t)) continue;
           if (t->kind == 1) { for (int q = 0; q < nv; q++) dup |= vers[q] == t->version; if (dup || nv == j->cap) continue; vers[nv++] = t->version; if (job_ncz_bytes(t, t->program, &sum)) bad = 1; }
           else { for (int q = 0; q < na; q++) dup |= aoc[q] == t->title_id; if (dup || na == j->cap) continue; aoc[na++] = t->title_id; if (job_ncz_bytes(t, t->data, &sum)) bad = 1; }
       }
@@ -638,7 +651,7 @@ int nximport_write_nup(const char *out_nup, const char **inputs, int n_inputs, c
 
     for (int pass = 0; pass < 2; pass++) for (int i = 0; i < n_inputs; i++) for (int k = 0; k < src[i].n; k++) {
         const NxTitle *t = &src[i].ts[k];
-        if (t->app_id != base_tid || t->kind != (pass ? 2 : 1)) continue;
+        if (t->app_id != base_tid || t->kind != (pass ? 2 : 1) || !taken(take, t)) continue;
         if (t->kind == 1) {
             int dup = 0; for (int p = 0; p < j->npk; p++) if (j->pk[p].kind == 1 && j->pk[p].ver == t->version) dup = 1; if (dup) continue;
             if (!t->program[0]) NX_FAIL("update %016llx v%u has no program NCA", (unsigned long long)t->title_id, t->version);
@@ -671,6 +684,10 @@ int nximport_write_nup(const char *out_nup, const char **inputs, int n_inputs, c
             if (add_pkg(j, t, 2, t->title_id, t->version, NULL, romfs)) goto out;
         }
     }
+    { int ups = 0; for (int p = 0; p < j->npk; p++) ups += j->pk[p].kind == 1;
+      if (take && take->update > 0 && !ups) NX_FAIL("the update v%lld that was picked is not in the game's files", take->update);
+      // a sparse base (above) has no data of its own to start from
+      if (take && !take->update && base_prog && base_rom >= 0 && base_prog->sec[base_rom].sparse) NX_FAIL("the base game of %s holds only a part of its data: it needs its update", base_title_id); }
     if (!j->npk) NX_FAIL("nothing for %s in the inputs (no base, update or add-on with that application id)", base_title_id);
     // PEANUTS: leave the base package out when the newest update carries the whole game (nximport_set_keep_base). Its dump stays open: the update's
     // BKTR RomFS reads through it, and with no base package write_nup has no base files to share, so every update file is written from the patched image

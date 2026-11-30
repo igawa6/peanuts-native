@@ -43,6 +43,16 @@ final class Upstream {
         return f.get(null);
     }
 
+    /** The packages of a .nup (Nup.open(f).packages), empty when it cannot be read */
+    static List<Reimport.Part> nupParts(File nup) {
+        List<Reimport.Part> out = new java.util.ArrayList<>();
+        try {
+            for (Object p : (List<?>) get(call(k("Nup"), null, "open", new Class<?>[] {File.class}, nup), "packages"))
+                out.add(new Reimport.Part((Integer) get(p, "kind"), String.format(java.util.Locale.ROOT, "%016X", (Long) get(p, "titleId")), ((Number) get(p, "version")).longValue(), null));
+        } catch (ReflectiveOperationException | RuntimeException e) { android.util.Log.w("peanuts", "nup " + nup + ": " + e); out.clear(); }
+        return out;
+    }
+
     static Object get(Object self, String field) throws ReflectiveOperationException {
         Field f = self.getClass().getDeclaredField(field);
         f.setAccessible(true);

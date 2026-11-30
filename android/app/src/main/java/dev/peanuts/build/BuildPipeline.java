@@ -288,9 +288,7 @@ public final class BuildPipeline {
     /** The bytes a build imports (its files as they are on the storage: what BuildTime measures the import by) */
     public static long importBytes(BuildRequest r) {
         long n = 0;
-        if (r.base != null) n += r.base.length();
-        if (r.update != null) n += r.update.length();
-        if (r.dlcs != null) for (File d : r.dlcs) if (d != null) n += d.length();
+        for (File f : r.inputs()) n += f.length();
         return n;
     }
 

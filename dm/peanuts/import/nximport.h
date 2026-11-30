@@ -38,6 +38,12 @@ NXIMPORT_API int nximport_icon(const char *file, const char *title_id, const cha
 // The temporary files lie in NXIMPORT_TMPDIR when set, else in the hidden folder ".<out file name>.unpack" beside out_nup, and are gone when this returns.
 NXIMPORT_API int nximport_write_nup(const char *out_nup, const char **inputs, int n_inputs, const char *base_title_id,
                         void (*progress)(void *user, const char *step, long long done, long long total), void *user);
+// The same with the player's choice of what goes in (issue #867): an input can hold the base, updates and add-ons in one file, so leaving a file out of the
+// inputs does not leave them out. update < 0: every update the inputs hold; 0: none; else only the one of this version, which must be among them. without: the
+// title ids (16 hex digits) of the add-ons that stay out. take NULL: everything, as nximport_write_nup.
+typedef struct NxTake { long long update; const char *const *without; int n_without; } NxTake;
+NXIMPORT_API int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inputs, const char *base_title_id, const NxTake *take,
+                        void (*progress)(void *user, const char *step, long long done, long long total), void *user);
 // The writer's reader threads (decrypt + decompress run in parallel; the .nup is the same whatever the count): n <= 0 = automatic (the NXIMPORT_THREADS
 // environment variable if set, else the online CPUs capped at 6). Set before nximport_write_nup; about 256 MiB of buffers are in flight whatever n.
 NXIMPORT_API void nximport_set_threads(int n);

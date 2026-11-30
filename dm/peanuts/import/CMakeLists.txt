@@ -89,6 +89,12 @@ else()
     target_link_libraries(verify_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
     target_compile_options(verify_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
     add_test(NAME verify_test COMMAND verify_test)
+    # what goes into a .nup by the player's choice (nximport_write_nup_take, issue #867): tests/take_test.c, over the same dumps
+    add_executable(take_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/take_test.c ${NXIMPORT_SOURCES})
+    target_include_directories(take_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(take_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
+    target_compile_options(take_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
+    add_test(NAME take_test COMMAND take_test)
     # A game card's XCI with update, normal, secure and logo partitions (GitHub issue #280): the game is taken from secure only; no game data
     add_executable(xci_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/xci_test.c ${NXIMPORT_SOURCES})
     target_include_directories(xci_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

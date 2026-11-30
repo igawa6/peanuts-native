@@ -12,6 +12,8 @@ public final class BuildRequest {
     public String titleId, name;
     public File base, update;
     public List<File> dlcs = new ArrayList<>();
+    /** What goes in from these files (issue #867): which update, and which DLC stay out */
+    public FileChoice take = FileChoice.ALL;
     /** The library root (the game folder from setup); an imported .nup goes to &lt;gameDir&gt;/&lt;Name&gt;/&lt;Name&gt;.nup */
     public File gameDir;
     /** The game's explicit Build destination, or null to use the existing automatic placement. */
@@ -48,13 +50,13 @@ public final class BuildRequest {
         return null;
     }
 
-    /** base/update/dlcs as the importer takes them, base first */
-    List<File> inputs() {
-        List<File> l = new ArrayList<>();
+    /** base/update/dlcs as the importer takes them, base first, each file once (one can hold the game, its update and its DLC) */
+    public List<File> inputs() {
+        java.util.LinkedHashSet<File> l = new java.util.LinkedHashSet<>();
         if (base != null) l.add(base);
         if (update != null) l.add(update);
         for (File f : dlcs) if (f != null) l.add(f);
-        return l;
+        return new ArrayList<>(l);
     }
 
     /** The name as a file and folder name: <Name>.nup inside <Name>/ */
