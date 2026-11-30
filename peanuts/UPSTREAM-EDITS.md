@@ -4650,3 +4650,13 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+### vk_android: unplace() sparse copy-back and single-pass read (2026-11-30)
+
+`unplace()` in `dm/gfx/vk_android/vka_mem.c` previously scanned each placed-memory page word-by-word, re-read non-zero pages a second time into the temporary buffer, and then `memcpy`'d the entire `n`-byte range back into fresh anonymous memory, faulting in every zero page. Staging each 4 KiB page on the stack once while recording a non-zero page bitmap and copying only non-zero pages back skips zero-page anonymous faults (52-65% skipped on Sea of Stars, cutting pure give-back stall time by 40.9-55.9% and minor faults by 61.5-63.3% across Turnip T30 and Qualcomm 512.762.41).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_mem.c` | 3 | stage each page once into `pg[512]` with a non-zero bitmap, copy only non-zero pages back to `dst`, and log sparse give-back stats | `// PEANUTS` / `// PEANUTS begin`/`end` |
+
+Upstream candidate: yes (general `unplace()` give-back speedup for every game).
