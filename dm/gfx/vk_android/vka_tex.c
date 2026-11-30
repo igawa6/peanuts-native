@@ -30,6 +30,7 @@
 #include "vka_texcontent.h"   // PEANUTS: which first-sampled textures take their content from their storage, NVN2 and NVN1 (dm/host/tests/t_android_texcontent.c)
 #include "vka_wbfollow.h"
 #include "vka_raw32.h"   // PEANUTS: profile image_raw32 (id_view)
+#include "vka_sparse_plain.h"   // PEANUTS: profile sparse_plain_all (storage_mode, mirror_mip_storage, vka_tex_mirror_mip)
 #include "vka_block_linear_spv.h"   // PEANUTS: the block-linear write-back shader (block_linear.comp)
 #include "../nvn/nvn_tex.h"
 
@@ -803,12 +804,15 @@ static int storage_mode(const tex_t *t, const uint8_t *c, const vka_fmt *f, int 
     else if (is_vid) want = ST_TRACK;
     else if (comp && !(d->flags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_SPARSE))
              && (mem_any_mapped(c, t) || dirty_first)) want = ST_TRACK;   // PEANUTS: dirty_first, a block-compressed texture still empty at its first use
-    // PEANUTS: a SPARSE block-compressed texture outside a sparse pool (those returned above) is plain storage that the CPU fills: Unreal Engine 4 streams its levels into
-    // CPU_UNCACHED pools (flags 0xe2) and samples the texture before they arrive, in storage that held another object's bytes. Taken once (ST_FILL, or ST_ZERO's fill of a
-    // compressed texture), the image kept those bytes: DRAGON BALL Z: KAKAROT's 256x256 BC1 inputs read back as float data while their storage held the right blocks, and Raditz,
-    // Gohan and the foliage came out as noise or black (GitHub issue #298). So it is tracked from its first use, empty or not: a GPU write into the image (a copy, a clear, a
-    // bc_alias_match sync) sets gpu_owned, which ends tracking, and an image written at the same address first (gpu_image_over) keeps the old path. DM_VK_SPARSE_PLAIN_TRACK=0 turns it off
-    else if (comp && (d->flags & NVN_TEXTURE_FLAGS_SPARSE) && VKA_ENV("DM_VK_SPARSE_PLAIN_TRACK", 1) && !(d->flags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE)) && t->pool && (sampled || copy_src)
+    // PEANUTS: a SPARSE texture outside a sparse pool (those returned above) is plain storage that the CPU fills: Unreal Engine 4 streams its levels into
+    // CPU_UNCACHED pools (flags 0xe2) and samples the texture before they arrive, in storage that held another object's bytes or zeros. Taken once (ST_FILL, or ST_ZERO when empty),
+    // the image kept those bytes: DRAGON BALL Z: KAKAROT's 256x256 BC1 inputs read back as float data while their storage held the right blocks, and Raditz, Gohan and the foliage
+    // came out as noise or black (GitHub issue #298). By default (sparse_plain_all off) only block-compressed formats take this path; with profile sparse_plain_all on (DM_VK_SPARSE_PLAIN_ALL
+    // overrides), uncompressed non-IMAGE, non-COMPRESSIBLE SPARSE textures in plain pools are tracked as well (Borderlands 3's BGRA8 landscape heightmaps / weightmaps stayed zero/stale).
+    // A GPU write into the image (a copy, a clear, a bc_alias_match sync) sets gpu_owned, which ends tracking, and an image written at the same address first (gpu_image_over) keeps the old path.
+    // DM_VK_SPARSE_PLAIN_TRACK=0 turns tracking off for both compressed and uncompressed formats.
+    else if ((d->flags & NVN_TEXTURE_FLAGS_SPARSE) && sparse_plain_track_format(comp, VKA_ENV("DM_VK_SPARSE_PLAIN_TRACK", 1) != 0, VKA_ENV("DM_VK_SPARSE_PLAIN_ALL", DM_GAME_SPARSE_PLAIN_ALL) != 0)
+             && !(d->flags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE)) && t->pool && (sampled || copy_src)
              && !(pf & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_VIRTUAL)) && !gpu_image_over(t->mem)) {
         want = ST_TRACK;
         static _Atomic int nsp; if (atomic_fetch_add(&nsp, 1) < 4)
@@ -2982,41 +2986,53 @@ static int g_nreg_writes, g_reg_writes_cap;
 // Unreal grows a texture by copying the old mip chain into the new one, then writing the finer levels from the CPU. Giving the GPU ownership of the entire destination
 // on that first copy drops those CPU writes. Frame 492 of Yoshi 1.0.1: 53 BC images with mip 0 all zero on the GPU and texels in the pool (including the 4096-wide lightmaps).
 // PEANUTS(upstream-candidate): mirror the level in guest layout like Metal. NVN's SPARSE texture layout in a CPU-accessible physical pool is fine; a virtual pool is not.
-static int mirror_mip_storage(const tex_t *t, vka_img *im, unsigned lv, const NVNcopyRegion *r, int dst) {
+// PEANUTS(upstream-candidate) begin: with profile sparse_plain_all on (DM_VK_SPARSE_PLAIN_ALL overrides), also mirror NVN_TEXTURE_TARGET_2D_ARRAY layers and SPARSE plain-pool destinations
+// (UE4 RHIAsyncReallocateTexture2D landscape heightmaps/materials); off by default, keeping 2D-only and registered-destination mirroring unchanged for every other game.
+static int mirror_mip_storage(const tex_t *t, vka_img *im, unsigned lv, unsigned layer0, const NVNcopyRegion *r, int dst, int sp_all) {
     unsigned pf = 0;
     if (!t->mem || t->mem != im->mem || !t->pool || t->pool != im->pool || !im->pgen || im->pgen != nvn_pool_live(t->pool, &pf, NULL) ||
         (pf & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_VIRTUAL)) || im->gpu_owned || im->vpool || im->par || im->rsc ||
-        memcmp(&t->d, &im->d, sizeof t->d) || im->samples != 1 || im->layers != 1 || im->f.kind >= 3 ||
-        t->d.target != NVN_TEXTURE_TARGET_2D || lv >= t->d.levels || lv >= 32 ||
+        memcmp(&t->d, &im->d, sizeof t->d) || im->samples != 1 || (!sp_all && im->layers != 1) || im->f.kind >= 3 ||
+        !sparse_plain_mirror_target(t->d.target == NVN_TEXTURE_TARGET_2D, t->d.target == NVN_TEXTURE_TARGET_2D_ARRAY, sp_all) || lv >= t->d.levels || lv >= 32 ||
         (t->d.flags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET))) return 0;
     uint32_t w = t->d.width >> lv, h = t->d.height >> lv;
-    if (r->xoffset || r->yoffset || r->zoffset || (r->depth != 1 && r->depth != 0) ||
+    if (!sp_all && (r->zoffset || (r->depth != 1 && r->depth != 0))) return 0;
+    int nz = r->depth > 0 ? r->depth : 1;
+    if (r->xoffset || r->yoffset || r->zoffset < 0 ||
         r->width != (int)(w ? w : 1) || r->height != (int)(h ? h : 1)) return 0;
-    uint64_t off, len; sub_range(&t->d, &t->L, lv, 0, &off, &len);
-    if (!len || off > t->L.size || len > t->L.size - off) return 0;
-    uintptr_t lo = (uintptr_t)t->mem + off;
-    if (dm_guest_unmapped(lo, len)) return 0;
-    // WriteTexels of a different mip (often the fine one that just streamed in) need not land before this copy. A write into this level makes the CPU mirror ambiguous.
-    if (im->rw_pend) for (int i = 0; i < g_nreg_writes; i++) if (g_reg_writes[i].im == im && g_reg_writes[i].level == lv) return 0;
-    // A buffer write that prepare has not consumed can leave the image and storage with different bytes. An earlier buffer copy must not read our destination early.
-    for (int i = 0; i < g_ngw; i++) {
-        const gw_t *w = &g_gw[i];
-        if ((w->lo < lo + len && lo < w->hi) || (dst && w->kind == GW_COPY && w->src < lo + len && lo < w->src + (w->hi - w->lo))) return 0;
+    unsigned la0 = layer0 + (unsigned)r->zoffset;
+    if (la0 + (unsigned)nz > im->layers) return 0;
+    for (int z = 0; z < nz; z++) {
+        unsigned la = la0 + (unsigned)z;
+        uint64_t off, len; sub_range(&t->d, &t->L, lv, la, &off, &len);
+        if (!len || off > t->L.size || len > t->L.size - off) return 0;
+        uintptr_t lo = (uintptr_t)t->mem + off;
+        if (dm_guest_unmapped(lo, len)) return 0;
+        // WriteTexels of a different mip/layer (often the fine one that just streamed in) need not land before this copy. A write into this level+layer makes the CPU mirror ambiguous.
+        if (im->rw_pend) for (int i = 0; i < g_nreg_writes; i++) if (g_reg_writes[i].im == im && g_reg_writes[i].level == lv && g_reg_writes[i].layer == la) return 0;
+        // A buffer write that prepare has not consumed can leave the image and storage with different bytes. An earlier buffer copy must not read our destination early.
+        for (int i = 0; i < g_ngw; i++) {
+            const gw_t *w_ = &g_gw[i];
+            if ((w_->lo < lo + len && lo < w_->hi) || (dst && w_->kind == GW_COPY && w_->src < lo + len && lo < w_->src + (w_->hi - w_->lo))) return 0;
+        }
     }
     return 1;
 }
 int vka_tex_mirror_mip(const p_copy_t2t *c, vka_img *s, vka_img *d) {   // called only after recording a plain image copy
     unsigned sl = c->has_sv && c->sv.set_levels ? c->sv.base_level : 0, dl = c->has_dv && c->dv.set_levels ? c->dv.base_level : 0;
+    int sp_all = VKA_ENV("DM_VK_SPARSE_PLAIN_ALL", DM_GAME_SPARSE_PLAIN_ALL) != 0;
+    unsigned sz0 = sp_all && c->has_sv && c->sv.set_layers ? c->sv.min_layer : 0, dz0 = sp_all && c->has_dv && c->dv.set_layers ? c->dv.min_layer : 0;
     if ((c->src->d.levels <= 1 && c->dst->d.levels <= 1) || s == d || c->src->d.format != c->dst->d.format || (c->flags & DM_COPY_RESOLVE)) return 0;
-    // A new destination can still be entirely empty (ST_ZERO): its registration says to follow its first CPU write. Take the flush registry lock before, not under,
-    // the image table lock (hle_nvn.c ft_flush calls mtl_tex_cpu_written under the registry lock).
-    int registered = nvn_ft_tracked(c->dst->serial), ok = 0;
+    // A new destination can still be entirely empty (ST_ZERO): its registration (or SPARSE in a plain CPU-accessible pool when sparse_plain_all is on) says to follow its first
+    // CPU write. Take the flush registry lock before, not under, the image table lock (hle_nvn.c ft_flush calls mtl_tex_cpu_written under the registry lock).
+    int registered = nvn_ft_tracked(c->dst->serial), sparse_plain = sparse_plain_mirror_dst((c->dst->d.flags & NVN_TEXTURE_FLAGS_SPARSE) != 0, VKA_ENV("DM_VK_SPARSE_PLAIN_TRACK", 1) != 0, sp_all), ok = 0;
     nvn_pool_use(1); pthread_mutex_lock(&g_tmu);
     // A raw global store names its pages only after completion; until the log is consumed, no guest level is known not to overlap it.
     if (g_gml_init) for (int i = 0; i < GML_N; i++) if (g_gml[i].used) goto out;
-    if ((s->from_mem || s->track || s->wt) && (registered || d->from_mem || d->track || d->wt) &&
-        mirror_mip_storage(c->src, s, sl, &c->sr, 0) && mirror_mip_storage(c->dst, d, dl, &c->dr, 1) &&
-        !nvn_tex_mirror_t2t(c->src, sl, 0, &c->sr, c->dst, dl, 0, &c->dr)) {
+    if ((s->from_mem || s->track || s->wt) && (registered || sparse_plain || d->from_mem || d->track || d->wt) &&
+        mirror_mip_storage(c->src, s, sl, sz0, &c->sr, 0, sp_all) && mirror_mip_storage(c->dst, d, dl, dz0, &c->dr, 1, sp_all) &&
+        !nvn_tex_mirror_t2t(c->src, sl, sz0, &c->sr, c->dst, dl, dz0, &c->dr)) {
+// PEANUTS(upstream-candidate) end
         d->from_mem = 1;
         // Tracked images see the mirror's dirty pages; WriteTexels images already have the VkImage copy. A previously empty / fill-once image starts following storage.
         if (!d->track && !d->wt) redo_add_locked(d);

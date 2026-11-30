@@ -215,7 +215,7 @@ next sync (found in review: upstream added 6 macros in the 73 commits since the 
 | `dm/host/loader.c` `dm_pf_rcfg_rows()` (new) | `RENDER_CFG` | builds `rcfg_row_t` rows (pointers into `g_profile.render_cfg[].build`) once, `pthread_once`; used by `render_cfg_row()`, `rt_pool_apply()` and hle_render.c |
 | `dm/host/loader.c` `render_cfg_row()`, `rt_pool_apply()` | `RENDER_CFG`/`NRENDER_CFG` | read `dm_pf_rcfg_rows()` instead of a `static const` array |
 | `dm/host/loader.c` `dm_pf_rtpool_rows()` (new), `rt_pool_apply()` | `RT_POOL`/`NRT_POOL` | builds `rtpool_row_t` rows over `g_profile.rt_pool[]` once, `pthread_once` |
-| (no site edit) | `EVENT_WAIT`, `OCCLUSION_SPLIT_PASS`, `LOW_RAM_PLACE_PART_MB`, `LOW_RAM_IMG_CACHE_MAX_MB`, `LOW_RAM_APP_POOL_MB`, `IMAGE_RAW32` (Peanuts' own key) | scalars read at run time (vka_worker.c, vka_exec.c, vka_tex.c, hle_svc.c); `game_profile_generic.h` maps each to its `g_profile` field |
+| (no site edit) | `EVENT_WAIT`, `OCCLUSION_SPLIT_PASS`, `LOW_RAM_PLACE_PART_MB`, `LOW_RAM_IMG_CACHE_MAX_MB`, `LOW_RAM_APP_POOL_MB`, `IMAGE_RAW32`, `SPARSE_PLAIN_ALL` (Peanuts' own keys) | scalars read at run time (vka_worker.c, vka_exec.c, vka_tex.c, hle_svc.c); `game_profile_generic.h` maps each to its `g_profile` field |
 | `dm/gfx/vk_android/vka_pso.c` | seed (`vk_prewarm_seed.h`) | not edited: `dm/peanuts/profile/vk_prewarm_seed_generic.h` defines the same `dm_vk_prewarm_seed`/`_len` symbols, set by `profile_rt_load_seed()` |
 | `dm/gfx/vk_android/vka_replay.c` `nxhost_replay()` top | - | calls `profile_rt_load()`/`profile_rt_load_seed()` too (nxreplay needs a profile for its `DM_GAME_ID` capture check) |
 
@@ -4370,3 +4370,18 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### Profile key `sparse_plain_all`: track uncompressed SPARSE plain-pool textures and mirror 2D_ARRAY / SPARSE plain mip copies (2026-11-30)
+
+With `sparse_plain_all on` (off by default; `DM_VK_SPARSE_PLAIN_ALL` overrides), `vka_tex.c` extends `DM_VK_SPARSE_PLAIN_TRACK` to uncompressed non-`IMAGE`, non-`COMPRESSIBLE` `SPARSE` textures in CPU-accessible plain pools (`storage_mode`) and mirrors `NVN_TEXTURE_TARGET_2D_ARRAY` layers and `SPARSE` plain-pool destinations in `mirror_mip_storage` / `vka_tex_mirror_mip` without requiring `tex_flush_upload`. Off by default so every existing game keeps block-compressed-only tracking and 2D-only mip mirroring. Borderlands 3 Ultimate Edition (`01009970122E4000`, #1110) is the first profile to set it.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_sparse_plain.h`, `dm/host/tests/t_android_sparse_plain.c` | new | `sparse_plain_track_format`, `sparse_plain_mirror_target`, `sparse_plain_mirror_dst` and unit test | `PEANUTS` |
+| `dm/gfx/vk_android/vka_tex.c` | 3 | include `vka_sparse_plain.h`; gate uncompressed `SPARSE` tracking and `2D_ARRAY` / `SPARSE` plain mip mirroring behind `DM_VK_SPARSE_PLAIN_ALL` / `DM_GAME_SPARSE_PLAIN_ALL` | `PEANUTS` / `PEANUTS(upstream-candidate)` |
+| `dm/host/tests/Makefile` | 2 | `t_android_sparse_plain` rule and `run` entry | `PEANUTS` |
+| `dm/games/game.py`, `dm/peanuts/profile/` (`profile_rt.h`, `gen_runtime_profile.py`, `game_profile_generic.h`, `test/dump_const.c`, `test/dump_runtime.c`) | 2, 1 each | `DM_GAME_SPARSE_PLAIN_ALL`; `sparse_plain_all` appended to `dm_game_profile_t` (schema changes) | `PEANUTS` |
+| `dm/tools/docs_patches.py` | 1 | `sparse_plain_all` binding | `PEANUTS` |
+| `dm/games/README.md`, `docs/reference/rendering.md`, `docs/agents/symptoms.md`, `docs/env_switches.tsv`, `docs/advanced_settings.tsv` | 1 each | key row, rendering reference entry, symptom line, `DM_VK_SPARSE_PLAIN_ALL` rows | `<!-- PEANUTS -->` / `[PEANUTS]` / generated |
+
+Upstream candidate: yes, off by default (the profile mechanism is Peanuts' runtime profile; the rule itself is host-only).
