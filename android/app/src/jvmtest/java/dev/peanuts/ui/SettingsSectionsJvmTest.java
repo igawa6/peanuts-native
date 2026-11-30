@@ -24,7 +24,7 @@ public final class SettingsSectionsJvmTest {
             yes(s.icon != null && !s.icon.isEmpty(), s.key + " has an icon");
             yes(s.line != null && !s.line.isEmpty(), s.key + " has a line under its title");
             yes(!SettingsSections.summary(s, DeviceScreens.Kind.TWO_SCREENS).equals(s.line), s.key + " has a few words of what it holds (a tablet's tile)");
-            for (DeviceScreens.Kind k : DeviceScreens.Kind.values())   // only Screens shows the kind of device
+            for (DeviceScreens.Kind k : DeviceScreens.Kind.values())   // PEANUTS: only Screens shows the kind of device
                 eq(s.key.equals("screens") ? k.icon : s.icon, SettingsSections.icon(s, k));
             eq(s.icon, SettingsSections.icon(s, DeviceScreens.Kind.TWO_SCREENS));
         }
@@ -123,7 +123,7 @@ public final class SettingsSectionsJvmTest {
         eq("null", String.valueOf(SettingsSections.icon(SettingsSections.place("Not in the table", null), "Not in the table", "On", null)));
         yes(SettingsSections.followsValue("Swap screens") && !SettingsSections.followsValue("Upscaler"), "followsValue");
         yes(!SettingsSections.summary(SettingsSections.section("screens"), DeviceScreens.Kind.PHONE).contains("Both"), "one screen: Screens' tile says nothing of two");
-        // Screens' groups: the second screen's rows, then where the companion goes, the TV, the display
+        // PEANUTS: Screens' groups: the second screen's rows, then where the companion goes, the TV, the display
         eq("[Second screen, Companion, TV, Display, More]", SettingsSections.groupOrder(SettingsSections.section("screens")));
         eq("screens/Companion", SettingsSections.place("Companion beside the game", null));
         eq("screens/Companion", SettingsSections.place("Companion on a TV", null));
