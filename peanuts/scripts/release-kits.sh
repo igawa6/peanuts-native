@@ -24,6 +24,8 @@
 # PN_KITS_REPO=<owner/name> publishes to another repository, for a test.
 # PN_KITS_KEY=<private key file> signs the manifest, the index and the history (kits.py sign): a remote app takes none of them unsigned, so a publish
 # without it is refused; a dry run without it says what it would sign.
+#
+# Developed by @davdxpx.
 
 set -eu
 cd "$(git rev-parse --show-toplevel)"
@@ -138,7 +140,7 @@ if [ -n "$key" ]; then kits sign "$key" $signed; else echo "would sign with PN_K
 
 # publish
 [ -n "$release" ] || run gh release create kits --repo "$repo" --prerelease --title "Build kits" \
-    --notes "Each game's build kit for the app's builds, one manifest per app version and the kits' history. The app downloads them itself; nothing to do here."
+    --notes "Each game's build kit for the app's builds, one manifest per app version and the kits' history. The app downloads them itself; nothing to do here. Developed by @davdxpx."
 new=0 kept=0 bytes=0
 for f in $(awk -F'\t' '!/^#/ { print $3 }' "$tmp/kits-$version.tsv"); do
     if grep -qx "$f" "$tmp/there"; then kept=$((kept + 1)); continue; fi

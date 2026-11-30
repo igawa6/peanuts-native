@@ -309,7 +309,7 @@ Run both on the APK that is to be published, after it is built and signed:
 
 ### Build kits
 
-A remote release APK (`-PnxKits=remote`) carries no game's tables: each game's build kit comes from this repository's `kits` release
+Build kits are developed by [@davdxpx](https://github.com/davdxpx). A remote release APK (`-PnxKits=remote`) carries no game's tables: each game's build kit comes from this repository's `kits` release
 ([BUILD-KITS.md](BUILD-KITS.md)). Every other build bundles the tables as before. A kit is data only: a profile's `patches.py` stays in the APK,
 so a change to it needs an app release.
 

@@ -27,9 +27,9 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def kit_zip(g, files, tsv_edit=None, time=kits.KIT_TIME):
-    """A kit as nxKits writes it (kit.tsv first, then the files by name, the fixed time), written here without kits.py's code: the zip bytes, the build
-    digest and the play digest"""
+def kit_zip(g, files, tsv_edit=None, time=kits.KIT_TIME, comment=b'Developed by @davdxpx'):
+    """A kit as nxKits writes it (kit.tsv first, then the files by name, the fixed time, the developer's credit as the zip comment), written here without
+    kits.py's code: the zip bytes, the build digest and the play digest"""
     names = sorted(files)
     dig = lambda part: sha(''.join(f'{n}\t{sha(files[n])}\n' for n in names if n.startswith(part)).encode())
     profile = files.get(f'profiles/{g}.profile.bin', b'')
@@ -37,6 +37,7 @@ def kit_zip(g, files, tsv_edit=None, time=kits.KIT_TIME):
                     + [f'file\t{n}\t{sha(files[n])}' for n in names]) + '\n'
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.comment = comment
         for n, b in [('kit.tsv', (tsv_edit(tsv) if tsv_edit else tsv).encode())] + [(n, files[n]) for n in names]:
             z.writestr(zipfile.ZipInfo(n, time), b, zipfile.ZIP_DEFLATED)
     return buf.getvalue(), dig('dm/games/'), dig('profiles/')
@@ -186,6 +187,12 @@ class Verify(unittest.TestCase):
     def test_fixed_time(self):
         self.rekit(time=(2026, 11, 29, 12, 0, 0))
         self.assertProblem('fixed time')
+
+    def test_developer_credit(self):
+        for comment in (b'', b'Developed by someone else'):
+            with self.subTest(comment=comment):
+                self.rekit(comment=comment)
+                self.assertProblem("nxKits writes b'Developed by @davdxpx'")
 
     def test_folder_is_what_tools_zip_takes(self):
         files = in_kit(A, self.t.files[A])

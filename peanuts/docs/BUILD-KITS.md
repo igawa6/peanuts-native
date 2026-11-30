@@ -5,6 +5,8 @@ A game's build kit is what the app needs to build that one game: its profile's t
 used to be these tables, for every game, whether the player had the game or not. A kit is data only: code (a profile's `patches.py`) stays in
 the APK, and the app fetches nothing before the player allows it ([Trust](#trust)).
 
+Build kits are developed by [@davdxpx](https://github.com/davdxpx), and every kit says so in its zip comment.
+
 ## Two kinds of APK
 
 | | `-PnxKits=bundled` | `-PnxKits=remote` |
@@ -23,6 +25,7 @@ A remote APK is about 59 MB smaller for 95 games, and a game added later costs a
 - `kit-<title ID>-<first 12 hex digits of its SHA-256>.zip`: the game's files at the paths a bundled APK has them, but its `patches.py`, and `kit.tsv`
   (format, title ID, the profile's schema, the build and play digests, each file's SHA-256). Fixed entry times and no app version or commit
   in it: the same files make the same bytes, so a kit that did not change between two releases keeps its name and is not downloaded again.
+  Its zip comment is `Developed by @davdxpx`, which the app does not read.
 - `kits-<version>.tsv`, the manifest: a first line `# build kits`, `format 1`, `app <version>`, `commit <commit>`, then one row a game:
   title ID, rev, file, size, SHA-256, the build digest and the play digest. A remote APK carries it as `assets/kits/manifest.tsv`.
 - A game's rev is its newest rev in `peanuts/kits/history.tsv` when that row names this kit, else one more, so the manifest in an APK and the

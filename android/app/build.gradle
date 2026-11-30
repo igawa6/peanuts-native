@@ -785,6 +785,7 @@ if (nxGenericHost) {
                 def kitTsv = (head + files.collect { k, v -> "file\t$k\t${sha(v)}" }).join('\n') + '\n'
                 def bytes = new ByteArrayOutputStream()
                 new java.util.zip.ZipOutputStream(bytes).withCloseable { z ->
+                    z.comment = 'Developed by @davdxpx'   // the build kits' developer, in the zip's own comment: the app reads entries only (ZipInputStream), kit.tsv stays as it is
                     ([('kit.tsv'): kitTsv.getBytes('UTF-8')] + files).each { k, v ->
                         def e = new java.util.zip.ZipEntry(k); e.time = time
                         z.putNextEntry(e); z.write(v); z.closeEntry()

@@ -23,6 +23,8 @@ on a phone. Python 3 and its standard library only; every command exits non-zero
       peanuts/kits/signing-key.pub, which every remote APK carries.
   kits.py sign <private key file> <file>...
       <file>.sig for each (release-kits.sh: the manifest, the index, the history), checked with peanuts/kits/signing-key.pub. Both need openssl.
+
+Developed by @davdxpx.
 """
 import argparse
 import datetime
@@ -49,6 +51,7 @@ SIGNING_KEY = 'peanuts/kits/signing-key.pub'   # the releases' public key a remo
 MAX_KIT = 64 << 20   # Kits.MAX_KIT: the app takes no manifest with a larger kit, so one would stop every game's kits
 TEST_APP = 'dev.nxnative.android.test.peanuts'   # never the Peanuts Native release (dev.nxnative.android.peanuts): players' data
 KIT_TIME = (1980, 2, 1, 0, 0, 0)   # nxKits' fixed entry time, new GregorianCalendar(1980, 1, 1) (months count from 0)
+KIT_COMMENT = b'Developed by @davdxpx'   # every kit's zip comment, as nxKits writes it
 PLAY = ('profile.bin', 'seed', 'programs')
 KINDS = ('first', 'build', 'play')
 SHADER_TABLES = ('shader_map.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv')
@@ -268,6 +271,9 @@ def check_kit(repo, d, row, r, seeds, generated, allow_dev_seeds):
         out.append(f'{g}: kit.tsv is not its first entry')
     if any(i.is_dir() for i in infos) or any(i.date_time != KIT_TIME for i in infos):
         out.append(f'{g}: entries that nxKits does not write (a folder entry, or not the fixed time {KIT_TIME})')
+    with zipfile.ZipFile(p) as z:
+        if z.comment != KIT_COMMENT:
+            out.append(f'{g}: its zip comment is {z.comment!r}, nxKits writes {KIT_COMMENT!r}')
     tsv = files.pop('kit.tsv', None)
     if tsv is None:
         return out + [f'{g}: no kit.tsv']
@@ -722,7 +728,7 @@ def install(repo, d, serial, only=()):
 # ----- the command line
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='kits.py', description=__doc__.split('\n\n')[0])
+    ap = argparse.ArgumentParser(prog='kits.py', description=__doc__.split('\n\n')[0], epilog='Developed by @davdxpx.')
     sub = ap.add_subparsers(dest='cmd', required=True)
     only = dict(action='append', default=[], metavar='TITLE_ID')
     p = sub.add_parser('build'); p.add_argument('--only', **only); p.add_argument('--version')
