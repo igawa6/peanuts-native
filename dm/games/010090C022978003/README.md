@@ -7,21 +7,33 @@ The game draws with Vulkan, not NVN: `main` imports `vkCreateShaderModule` and `
 
 ## Status
 
-**Reached player control once, on a tree before 0.1.7; not run on `dev` yet.** The run was on commit `b2427d87` of the earlier combined pull request (#226), before this profile was split from the presentation path and rebased. On an AYN Thor with Qualcomm's system driver, the game reached its title screen and a new Standard game; the opening movie and the in-engine scenes drew. As Roxas the player walked through Twilight Town to the armor shop, talked to the accessory shopkeeper, locked on to the missing cat, chose the defensive Struggle weapon (Defense +1), and fought Seifer at the Sandlot: the "Defeat Seifer!" round took movement, lock-on and successive attacks, and hits landed. The game went on to the camera scene and gave control back in the woods, where Roxas walked. The run stopped normally. No manual save or reload was played.
+**Reaches player control on both drivers, on `dev` with the presentation path (#996).** On an AYN Thor (2026-11-30), a new Beginner game each time (Rumble On), from a fresh `files/temp/010090C022978003`: the title, the opening movie (skipped part way), Roxas's room and the Usual Spot scenes (skipped), then Twilight Town on day 1. As Roxas the player walked the market and the back alleys, climbed onto the rooftops, jumped, and talked to the shops and townspeople with the Talk reaction command (the investigation of the stolen things). No crash and no device loss on either driver.
 
-No frame times, game speed or memory peak were measured, and the run was not on Turnip. The profile has no frame rate rows: the game keeps its own pacing, which was not measured. The log of that run was not attached.
+| Driver | Recorded | Play | fps (15 s windows) | Frames over 34 ms | Memory peak |
+|---|---|---|---|---|---|
+| Turnip 27.0.0-R2 | 16.6 min | 12 min in the field (walking, jumps, talks) after the start | median 57.9; the windows under 50 are the opening movie (30) and the skip's load (19.6), two at 33 to 34 fall on gaps in the sampling | 0.04 % | 739,096 kB |
+| Qualcomm system | 35.7 min | about 15 min played, the rest in the field without input | median 59.4, lowest 29.3 (the movie) | 0.46 % | 780,392 kB |
 
-Packing, on the PC at the same commit: `python scripts/pack_android.py <dump> --program 3` wrote a full folder pack of 66.0 MiB without `--no-shaders`, placeholders or external shader files, and the rewritten bank matched the `guest_spirv` hash. `spirv-val --target-env vulkan1.0` accepted all 48 embedded modules (26 vertex, 22 fragment; 46 distinct).
+The game's own frame counter (`[vk] fps`, every 15 s) read 60.0 in the field on both drivers; its only lines under 55 are the movie's (29.9 to 30.0). The slowest frame was 483.6 ms on Turnip and 466.6 ms on Qualcomm's driver, at loads. The memory peak is the game process's VmHWM. GPU busy was up to 51 % on Turnip and up to 78 % on Qualcomm's driver. Game speed was not measured; there is no host line for it on this path. The profile has no frame rate rows: the game paces itself on the host's 60 Hz vsync event (Kingdom Hearts Final Mix, the same engine, runs at double speed with the event at 120 Hz, so 120 is not offered; not tried on this game).
+
+The game folder held program 0's `base/romfs` without `Switch/Mare/MOVIE` (the menu's movies, 13 GB), as for Kingdom Hearts Final Mix, which stops without program 0's RomFS; nothing asked for the movies. The library lists the folder under program 0's title ID, so the game was added with the launcher's `add_game` intent, after which its card read Kingdom Hearts II Final Mix and Ready.
+
+No `vk_pipelines.keys` was written on either driver, as expected: the guest's pipelines go to the driver directly (`vka_guest.c`), not through the NVN replay's pipeline cache (`vka_pso.c`).
+
+An earlier run, on commit `b2427d87` of the combined pull request (#226) before 0.1.7, on Qualcomm's driver, went further: the armor and accessory shops, the missing cat, the Struggle weapon choice, the Sandlot fight with Seifer, and the woods.
+
+Packing, on the PC at `b2427d87` and again from the test app's tree for the runs above: `python scripts/pack_android.py <dump> --program 3` wrote a full folder pack of 66.0 MiB without `--no-shaders`, placeholders or external shader files, and the rewritten bank matched the `guest_spirv` hash. `spirv-val --target-env vulkan1.0` accepted all 48 embedded modules (26 vertex, 22 fragment; 46 distinct).
 
 ## Tested on
 
 | | |
 |---|---|
-| Device | AYN Thor, Snapdragon QCS8550 / Adreno 740, Android 13 (RAM not recorded for this run) |
-| Driver | Qualcomm system driver (version not recorded for this run) |
-| App | test app built from `b2427d87` (before 0.1.7) |
-| Game | 1.0.0 (v0), program 3 |
-| Played | New Standard game: Twilight Town on foot, the shops, the Struggle weapon choice, the Sandlot fight with Seifer, the woods |
+| Device | AYN Thor, Snapdragon QCS8550 / Adreno 740, 12 GB, Android 13 |
+| Drivers | Turnip 27.0.0-R2 (Mesa 27.0.0-devel `2648b2059f`, Vulkan 1.4.367); Qualcomm system driver (Vulkan 1.3.128, build `69e13475cb`, 12/27/23) |
+| App | test app `peanuts-native-0.1.9-dev`, commit `af3519c2`: `dev` `1ad7039e` with #996 (as of 2026-11-30, with its `vka_init` fix) and this profile |
+| Pack | desktop folder pack from the same tree (`pack_android.py --program 3`, 66.0 MiB, bank verified) |
+| Game | 1.0.0 (v0), program 3, with program 0's RomFS |
+| Played | New game to Twilight Town day 1 on foot, on each driver |
 
 ## Builds
 
@@ -37,16 +49,15 @@ The IDs were read from the member's own v0 ExeFS. The SPIR-V bank in `main`'s de
 |---|---|---|
 | `0x41b79c` | `0x31e14` | `cf241a21f5a3f005976ac4ad6f08e65bac776adca22d0905802109b4bd7c5677` |
 
-The pack needs a dump folder with program 0 (`base/exefs`, `base/romfs`) and program 3 (`base/program/3/{exefs,romfs}`). The member's RomFS holds 26 files (11,020,290,317 bytes), `kh2_first.pkg` among them. A `.nup` of program 0 alone holds neither the member's code nor its RomFS. For the test app, add a folder that holds only this member beside program 0, so the first supported program is unambiguous.
+The pack needs a dump folder with program 0 (`base/exefs`, `base/romfs`) and program 3 (`base/program/3/{exefs,romfs}`). The member's RomFS holds 26 files (11,020,290,317 bytes), `kh2_first.pkg` among them. A `.nup` of program 0 alone holds neither the member's code nor its RomFS. On the phone, the runs above used one folder per member holding program 0's ExeFS and RomFS (without its movies), the member's ExeFS and RomFS and the pack; the library lists it under program 0's title ID, so it is added with `add_game` (see Status).
 
 `mem_used` is the rounded image charge of `main`, `subsdk1` and `sdk` (66 MiB). The other memory rows were not measured on a device.
 
 ## Open
 
-- A run on `dev` with the presentation path (#996): a pack from `dev`'s packer, a test app from the same tree, into gameplay, with the log attached.
-- A run on Turnip 27.0.0-R2, and the system driver run again on the current tree, each with its log.
-- `vk_pipelines.keys`: the guest's pipelines go to the driver directly (`vka_guest.c`), not through the NVN replay's pipeline cache (`vka_pso.c`), so the host is expected to write no keys file for this game. To check after the run.
-- Frame times and game speed, the memory peak, 10 minutes of play (the release list).
+- The campaign past day 1 on `dev`: the shops' errand, the Struggle weapon choice and the Sandlot fight were reached only on the earlier tree.
+- Game speed at 60 (no host line for it on this path), and the slowest frames outside loads.
+- The library: a member folder is listed under program 0's title ID until it is added by hand (`LibraryScanner` reads program 0's title ID).
 - Prepare in the app and import from a `.nup`: not supported. Only the desktop folder pack above was used.
 - A manual save and its reload.
 - No `shader_files.tsv`: the game's shaders are in `main`, not in RomFS files, so there is no file for a targeted split.
