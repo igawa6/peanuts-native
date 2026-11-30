@@ -51,14 +51,14 @@ public final class DeviceScreens {
         @Override public String toString() { return look + (word != null ? " " + word : "") + (group != null ? " > " + group : "") + " at " + Math.round(l * W) + "," + Math.round(t * H); }
     }
 
-    /** The settings the picture follows, and whether a TV or monitor is connected */
+    /** The settings the picture follows, whether a TV or monitor is connected, and whether the second screen is a clip-on one, above the built-in screen */
     public static final class State {
-        public boolean swap, tv, tvPlay, tvCompanion, beside, bottomScreen, inGames, stats;
+        public boolean swap, tv, tvPlay, tvCompanion, beside, clipOn;
     }
 
     // The picture is 200 x 100 units: the device on the left, the TV on the right. Each one-screen device: its body, then its screen
     private static final float W = 200, H = 100;
-    private static final float[] TOP = {14, 4, 104, 52}, BOTTOM = {36, 58, 82, 96}, TV_AT = {138, 22, 196, 55};
+    private static final float[] TOP = {14, 4, 104, 52}, BOTTOM = {36, 58, 82, 96}, CLIP_ON = {30, 4, 88, 42}, BELOW_IT = {14, 48, 104, 96}, TV_AT = {138, 22, 196, 55};
     private static final float[][] BODY = {
             null,                       // TWO_SCREENS: two screens, no body around them
             {10, 6, 116, 94},           // FOLDABLE: open like a book
@@ -76,21 +76,27 @@ public final class DeviceScreens {
     /** Companion on a TV takes a connected TV only while the game is not there (Companion.companionOnTv) */
     private static boolean companionOnTv(State s) { return s.tv && s.tvCompanion && !s.tvPlay; }
 
+    private static String builtInIs(State s) { return s.clipOn ? "Bottom" : "Top"; }
+
+    private static String secondIs(State s) { return s.clipOn ? "Top" : "Bottom"; }
+
     /** The boxes of the picture, back to front */
     public static List<Box> picture(Kind k, State s) {
         List<Box> out = new ArrayList<>();
         if (k == Kind.TWO_SCREENS) {
+            // the built-in screen on top and the second one below it (the Thor), or a clip-on screen on top of the built-in one
+            float[] builtIn = s.clipOn ? BELOW_IT : TOP, second = s.clipOn ? CLIP_ON : BOTTOM;
+            String builtInIs = builtInIs(s) + " screen", secondIs = secondIs(s) + " screen";
             if (gameOnTv(s)) {   // the game on the TV, the companion on the second screen, the built-in one black (Companion.cover)
-                out.add(box(TOP, Look.OFF, "Off", TV, "Top screen: off while the game is on the TV"));
-                out.add(box(BOTTOM, Look.COMPANION, "Companion", COMPANION, "Bottom screen: the companion"));
+                out.add(box(builtIn, Look.OFF, "Off", TV, builtInIs + ": off while the game is on the TV"));
+                out.add(box(second, Look.COMPANION, "Companion", COMPANION, secondIs + ": the companion"));
             } else {
-                float[] game = s.swap ? BOTTOM : TOP, other = s.swap ? TOP : BOTTOM;
-                String gameIs = s.swap ? "Bottom screen" : "Top screen", otherIs = s.swap ? "Top screen" : "Bottom screen";
+                float[] game = s.swap ? second : builtIn, other = s.swap ? builtIn : second;
+                String gameIs = s.swap ? secondIs : builtInIs, otherIs = s.swap ? builtInIs : secondIs;
                 out.add(box(game, Look.GAME, "Game", SECOND, gameIs + ": the game"));
-                if (companionOnTv(s)) {
-                    String w = !s.bottomScreen || !s.inGames ? "Android" : s.stats ? "Stats" : "Cover";
-                    out.add(box(other, Look.ANDROID, w, SECOND, otherIs + ": " + (w.equals("Android") ? "Android's own screen" : w.equals("Stats") ? "the game's stats" : "the game's cover")));
-                } else out.add(box(other, Look.COMPANION, "Companion", COMPANION, otherIs + ": the companion"));
+                // with the companion on a TV, Peanuts closes its page on the other screen (Companion.show): Android's own screen is there
+                if (companionOnTv(s)) out.add(box(other, Look.ANDROID, "Android", SECOND, otherIs + ": Android's own screen"));
+                else out.add(box(other, Look.COMPANION, "Companion", COMPANION, otherIs + ": the companion"));
             }
         } else {
             float[] body = BODY[k.ordinal()], screen = SCREEN[k.ordinal()];
@@ -121,8 +127,9 @@ public final class DeviceScreens {
     public static String line(Kind k, State s) {
         String here = "this " + k.noun;
         if (k == Kind.TWO_SCREENS) {
-            if (gameOnTv(s)) return "While you play, the game is on the TV and its companion on the bottom screen. The top screen is off.";
-            String game = s.swap ? "bottom" : "top", other = s.swap ? "top" : "bottom";
+            String builtIn = builtInIs(s).toLowerCase(java.util.Locale.ROOT), second = secondIs(s).toLowerCase(java.util.Locale.ROOT);
+            if (gameOnTv(s)) return "While you play, the game is on the TV and its companion on the " + second + " screen. The " + builtIn + " screen is off.";
+            String game = s.swap ? second : builtIn, other = s.swap ? builtIn : second;
             if (companionOnTv(s)) return "While you play, the game is on the " + game + " screen and its companion on the TV.";
             return "While you play, the game is on the " + game + " screen and its companion on the " + other + " one.";
         }

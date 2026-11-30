@@ -115,6 +115,12 @@ public final class Screens {
     /** Whether a TV or monitor is connected besides the activity's own display (Settings › Screens' picture of the device) */
     public static boolean tvConnected(Activity a) { return tv(a, displayOf(a)) != null; }
 
+    /** Whether the device's second screen is a clip-on one, above the built-in screen (#131): Android lists it as a display on a cable, the Thor's as built in */
+    public static boolean clipOn(Context c) {
+        Display d = otherScreen(c);
+        return d != null && type(d) == ScreenRole.EXTERNAL;
+    }
+
     /** Whether the activity is on a TV or monitor (a game Play on the TV started there) */
     public static boolean onTv(Activity a) { return role(a, a.getDisplay()) == ScreenRole.TV; }
 

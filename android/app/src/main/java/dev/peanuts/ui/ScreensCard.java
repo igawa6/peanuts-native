@@ -62,9 +62,7 @@ final class ScreensCard {
         s.tvPlay = PeanutsPrefs.tvPlay(a);
         s.tvCompanion = PeanutsPrefs.tvCompanion(a);
         s.beside = PeanutsPrefs.beside(a);
-        s.bottomScreen = PeanutsPrefs.bottomScreen(a);
-        s.inGames = PeanutsPrefs.bottomScreenInGames(a);
-        s.stats = PeanutsPrefs.bottomScreenGamesPage(a).equals(PeanutsPrefs.GAMES_STATS);
+        s.clipOn = dev.peanuts.Screens.clipOn(a);
         return s;
     }
 

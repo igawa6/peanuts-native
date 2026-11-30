@@ -23,8 +23,7 @@ public final class DeviceScreensJvmTest {
 
     private static DeviceScreens.State state() {
         DeviceScreens.State s = new DeviceScreens.State();
-        s.beside = true;   // the defaults: Companion beside the game on, Bottom screen on, no TV
-        s.bottomScreen = true;
+        s.beside = true;   // the defaults: Companion beside the game on, no TV
         return s;
     }
 
@@ -58,12 +57,23 @@ public final class DeviceScreensJvmTest {
         eq("Off > TV, Companion > Companion, Game > TV", screens(TWO, s));
         s.tvPlay = false;
         eq("Game > Second screen, Android > Second screen, Companion > Companion", screens(TWO, s));
-        s.inGames = true;
-        s.stats = true;
-        eq("Game > Second screen, Stats > Second screen, Companion > Companion", screens(TWO, s));
-        s.stats = false;
-        eq("Game > Second screen, Cover > Second screen, Companion > Companion", screens(TWO, s));
         yes(DeviceScreens.line(TWO, s).endsWith("its companion on the TV."), "the companion on the TV, the line");
+
+        // a clip-on screen sits above the built-in one: games start on the built-in screen below it, Swap screens puts them on the clip-on screen
+        s = state();
+        s.clipOn = true;
+        p = DeviceScreens.picture(TWO, s);
+        yes(p.get(0).look == DeviceScreens.Look.GAME && p.get(0).t > 0.4f && p.get(1).look == DeviceScreens.Look.COMPANION && p.get(1).t < 0.1f, "clip-on: the game below, the companion above");
+        eq("While you play, the game is on the bottom screen and its companion on the top one.", DeviceScreens.line(TWO, s));
+        s.swap = true;
+        p = DeviceScreens.picture(TWO, s);
+        yes(p.get(0).look == DeviceScreens.Look.GAME && p.get(0).t < 0.1f && p.get(0).says.startsWith("Top screen"), "clip-on, swapped: the game above");
+        eq("While you play, the game is on the top screen and its companion on the bottom one.", DeviceScreens.line(TWO, s));
+        s.tv = true;
+        s.tvPlay = true;   // the built-in screen goes black, wherever it sits
+        p = DeviceScreens.picture(TWO, s);
+        yes(p.get(0).look == DeviceScreens.Look.OFF && p.get(0).t > 0.4f && p.get(1).look == DeviceScreens.Look.COMPANION && p.get(1).t < 0.1f, "clip-on, Play on the TV");
+        eq("While you play, the game is on the TV and its companion on the top screen. The bottom screen is off.", DeviceScreens.line(TWO, s));
 
         // one screen: the game and the companion beside it (BesideLayout's side by side), or the game alone
         s = state();
@@ -94,8 +104,7 @@ public final class DeviceScreensJvmTest {
         // every box inside the picture, every screen with words to say and a group of Screens
         for (DeviceScreens.Kind k : DeviceScreens.Kind.values()) for (int bits = 0; bits < 64; bits++) {
             DeviceScreens.State x = new DeviceScreens.State();
-            x.swap = (bits & 1) != 0; x.tv = (bits & 2) != 0; x.tvPlay = (bits & 4) != 0; x.tvCompanion = (bits & 8) != 0; x.beside = (bits & 16) != 0; x.inGames = (bits & 32) != 0;
-            x.bottomScreen = true;
+            x.swap = (bits & 1) != 0; x.tv = (bits & 2) != 0; x.tvPlay = (bits & 4) != 0; x.tvCompanion = (bits & 8) != 0; x.beside = (bits & 16) != 0; x.clipOn = (bits & 32) != 0;
             int companions = 0;
             for (DeviceScreens.Box b : DeviceScreens.picture(k, x)) {
                 yes(b.l >= 0 && b.t >= 0 && b.r <= 1 && b.b <= 1 && b.l < b.r && b.t < b.b, k + " " + b + " inside the picture");
