@@ -483,6 +483,28 @@ def mshd_shaders(d, label):
     if len(out) % 2: red(f'{label} MSHD: {len(out)} stages, not in pairs')
     return out
 
+def truesky_shaders(d, label):   # PEANUTS
+    """trueSKY's precompiled shaders (Simul's sky and cloud plugin for Unreal: Engine/Plugins/TrueSkyPlugin/shaderbin/Switch/*.nvn, ACE COMBAT 7: SKIES UNKNOWN, 69 shaders in 63 files).
+    A file is a header (0x2d0 bytes with one shader, 0x360 with two) and then each shader as the game hands it to NVN: the control section (its length at +0x20, the code area's length
+    at +0x704) and right after it the code area (graphics header 0x12345678 or compute 0x12345679). The engine reads them at run time and the PC split missed them: the sky and the
+    clouds were not drawn. A control magic is taken only where a code area header follows it at the control section's length"""
+    out = []
+    for m in re.finditer(re.escape(CTL_MAGIC), d):
+        c = m.start()
+        if c % 8 or c + 0x708 > len(d): continue
+        nctl, ncode = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
+        g = c + nctl
+        if nctl < 0x880 or g + 0x34 > len(d) or d[g:g + 4] not in (GFX_MAGIC, CS_MAGIC): continue
+        code = span(d, g, ncode, f'{label} trueSKY shader @{c:#x} code area')
+        st = 'cs' if d[g:g + 4] == CS_MAGIC else sph_stage(code)
+        if st is None: red(f'{label} trueSKY shader @{c:#x}: no stage in its code area')
+        ctl = d[c:g]
+        why = check(label, st, ctl, code)
+        if why: red(f'{label} trueSKY shader @{c:#x} ({st}): {why}')
+        out.append((f'{label}#trueSKY{c:x}', st, ctl, code))
+    if not out: red(f'{label}: a trueSKY shader file with no NVN control section followed by its code area')
+    return out
+
 def nvn_dumps(d, label='/nvn_shdump'):
     """Shaders the host saved because the shader map did not have them (DM_NVN_SHDUMP=<dir>, nvn_mtl.m): <key>.ctl (the control section) + <key>.code (the code area), in folder d.
     For a shader whose parts no reader here pairs: a game may assemble one at run time (switch2mac, MIT, azmasm/switch2mac: Mario Kart World's 321 "run-time" shaders, which turned out to be
@@ -2781,6 +2803,7 @@ def ue_inline_shaders(d, label, out):
     entries of FShaderMapResourceCode: the code (i32 length, then an LZ4 block, the engine's shader compression since 4.26), the raw size (i32) and the frequency (u8). Found by the LZ4 block's
     first literals, which are the record's LSLG: the token (and its literal length bytes) right in front, the length before them, and a block that decodes to exactly the raw size after it.
     The engine combines vertex and pixel shaders per draw (separable_pairs)"""
+    if label.endswith('.nvn') and '/TrueSkyPlugin/' in label: out.extend(truesky_shaders(d, label)); return   # PEANUTS: trueSKY's precompiled NVN shaders (Ace Combat 7)
     import zlib, lz4.block
     def take(s, at):
         rec = uepak.lslg(s)

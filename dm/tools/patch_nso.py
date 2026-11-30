@@ -1156,6 +1156,9 @@ def jump_adr_offsets(insl, j):
             # A check of the full xN index bounds the same table (DRAGON QUEST I & II main+0x30ee50c: cmp x9,#4).
             m = re.fullmatch(r'([wx]\d+), #(0x[0-9a-f]+|\d+)', p.op_str) if p.mnemonic == 'cmp' else None
             if m and 'w' + m.group(1)[1:] in idx: cmp = p; break
+            # PEANUTS: the check of a register the index was copied from further back, in an earlier block (Ace Combat 7 main+0xdf8564: mov w10,w8 at main+0xdf8480, then a loop
+            # that checks cmp w8,#3; b.hi; adr x18; ldrsw x0,[x13,x10,lsl #2]; add x18,x18,x0; br x18 at main+0xdf8578)
+            if m and len(idx) == 1 and copied_before(insl, insl.index(p), next(iter(idx)), 'w' + m.group(1)[1:]): cmp = p; break
             # the index changes after the check; only general registers count: Mario Kart World main+0xea494 loads ldr s1,[x18,#0xc] between the check of w1 and the load, and s1 is not w1
             if any(p.reg_name(r)[0] in 'wx' and 'w' + p.reg_name(r)[1:] in idx for r in p.regs_access()[1]): return None
         if cmp is None: return None
@@ -1169,6 +1172,39 @@ def jump_adr_offsets(insl, j):
         ok = [tb for tb in table_cands(insl, tb_reg) if (t := targets(tb)) and all(fa <= x < fb and x % 4 == 0 for x in t)]
         return targets(ok[0]) if len(ok) == 1 else None
     return None
+def copied_before(insl, kc, ix, src):   # PEANUTS
+    """At the check insl[kc] (cmp src,#N), the index register ix holds a copy of src: walking back over contiguous code, the last writer of ix or src is mov ix,src, with no call
+    between (both are caller-saved). Branches may land between that mov and the check only from a loop around it: from after the check, within a contiguous range [mov, end] in which
+    nothing but the mov writes ix or src and nothing calls; no branch from outside that range lands after the mov. Anything not proven is rejected (the rewrite then stops at
+    `jump table`, as before)"""
+    def writes(p): return set() if p.mnemonic in ('cmp', 'cmn', 'tst') else {'w' + p.reg_name(r)[1:] for r in p.regs_access()[1] if p.reg_name(r)[0] in 'wx'}
+    def target(p):
+        if p.mnemonic in ('b', 'cbz', 'cbnz', 'tbz', 'tbnz') or p.mnemonic.startswith('b.'):
+            o = p.operands[-1] if p.operands else None
+            return o.imm if o is not None and o.type == ARM64_OP_IMM else None
+        return None
+    km = None
+    for q in range(kc - 1, -1, -1):
+        p = insl[q]
+        if p.address + 4 != insl[q + 1].address: return False
+        if p.mnemonic in ('bl', 'blr'): return False
+        if p.mnemonic == 'mov' and p.op_str == f'{ix}, {src}': km = q; break
+        if writes(p) & {ix, src}: return False
+    if km is None: return False
+    lo, hi = insl[km].address, insl[kc].address
+    back = [p.address for p in insl if p.address > hi and (t := target(p)) is not None and lo < t <= hi]
+    if any(p.address < lo and (t := target(p)) is not None and lo < t <= hi for p in insl): return False
+    end = max(back, default=hi)
+    ke = next(q for q, p in enumerate(insl) if p.address == end) if back else kc
+    for q in range(kc, ke + 1):   # the loop's part after the check: contiguous, no call, no writer of ix or src
+        p = insl[q]
+        if q > kc and p.address != insl[q - 1].address + 4: return False
+        if p.mnemonic in ('bl', 'blr') or writes(p) & {ix, src}: return False
+    for p in insl:   # nothing from outside [mov, end] lands after the mov
+        if lo <= p.address <= end: continue
+        t = target(p)
+        if t is not None and lo < t <= end: return False
+    return True
 def table_cands(insl, rb):
     """Every address an adrp rb + add rb,rb,#lo pair in the function builds, sorted"""
     cands = set()

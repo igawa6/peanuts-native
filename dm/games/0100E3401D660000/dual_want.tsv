@@ -1,0 +1,2 @@
+# Pixel shaders a pipeline blends with their output 1 as the second source (dual-source blending): dmsh_build.py gives each a dual-source entry point (fs_dual). Rows: shader key. PEANUTS: from the Android host's "dual_want" log lines (vka_draw.c), first mission take-off: 1a7fd8f4159fb47f is trueSKY's hdr_PS_Composite_Rect_Screen_Tile (Engine/Plugins/TrueSkyPlugin/shaderbin/Switch/hdr_PS_Composite_Rect_Screen_Tile_p.nvn), which composites the clouds
+1a7fd8f4159fb47f
