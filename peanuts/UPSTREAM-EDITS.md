@@ -4370,3 +4370,10 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### `DM_MEM_FILEBACK_RAM_GB` default threshold (9 GiB)
+
+| File | Hunks | Purpose | Marker |
+| :--- | :--- | :--- | :--- |
+| `dm/gfx/vk_android/vka_mem.c` | 1 | `fb_kinds()`: lower default `DM_MEM_FILEBACK_RAM_GB` threshold from `11` to `9` GiB so 12 GB Android phones (`MemTotal` ~10.95 GiB after OS/firmware reservations) do not auto-enable file-backed shader pools | `// PEANUTS` |
+| `docs/env_switches.tsv` | 2 | update `DM_MEM_FILEBACK` and `DM_MEM_FILEBACK_RAM_GB` rows from `11` to `9` GiB | `[PEANUTS]` (allow-listed) |
