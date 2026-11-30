@@ -4,8 +4,9 @@
 # and its plugin) is 32-bit too: it cannot run here. Its tracks can. The track files of version 3.0.3 are the same format, and a track runs in another
 # track's place without code. This port puts CTGP's cups 1 to 12 into the 12 cups of the base game and its cups 13 to 16 into the first four cups of
 # the Booster Course Pass (they show with the pass, whose tracks are in the game's own files), each track with its music, picture and name; the
-# cups are named and pictured as CTGP has them. CTGP's menus and screens (UI/cmn/common.sarc, menu.sarc, race.sarc, the title and loading screens) are
-# left out: they are version 3.0.3's layouts, and its menus stop this version's. The names and cup pictures go into the game's own archives instead.
+# cups are named and pictured as CTGP has them. CTGP's menus (UI/cmn/common.sarc, menu.sarc, race.sarc) are left out: they are version 3.0.3's
+# layouts, and its menus stop this version's. The names and cup pictures go into the game's own archives instead. Its title and loading screen pictures
+# (UI/cmn/menu_title/, UI/cmn/boot/) have 4.0.1's file names and stay where they are; the game's own title layout draws them.
 # Nothing of CTGP is in this file, only its paths: the port runs on the player's own download at the install (dev.peanuts.mods.ModPort).
 # Waluigi Pinball (Cnsw_24) has no music stream of its own in 4.0.1: the game plays DS Wario Stadium's there, so CTGP's track in that place plays
 # the music of the CTGP track in Wario Stadium's place.
@@ -20,8 +21,6 @@ drop	romfs/skyline/**
 drop	romfs/UI/cmn/common.sarc
 drop	romfs/UI/cmn/menu.sarc
 drop	romfs/UI/cmn/race.sarc
-drop	romfs/UI/cmn/menu_title/**
-drop	romfs/UI/cmn/boot/**
 drop	romfs/UI/*/message.sarc
 # what no slot takes (CTGP's files of version 3.0.3 that no place uses)
 drop	romfs/Course/CT_**
