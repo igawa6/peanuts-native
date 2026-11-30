@@ -205,11 +205,8 @@ public final class PeanutsPrefs {
         SharedPreferences p = of(c);
         if (p.getBoolean("stats_migrated", false)) return;
         SharedPreferences.Editor e = p.edit().putBoolean("stats_migrated", true);
-        String s = p.getString("stats_shown", null);
-        if (s != null) {
-            boolean simple = StatsConfig.preset(StatsConfig.SIMPLE).containsAll(StatsConfig.parse(s));
-            e.putString("stats_shown", StatsConfig.format(StatsConfig.preset(simple ? StatsConfig.SIMPLE : StatsConfig.FULL)));
-        }
+        String s = StatsConfig.migrateShown(p.getString("stats_shown", null));
+        if (s != null) e.putString("stats_shown", s);
         if (p.getBoolean("stats_guard_auto_off", false)) e.putBoolean("stats_guard_auto_dim", true);
         e.apply();
     }
