@@ -62,6 +62,7 @@ typedef struct thr {
     struct { struct thr *by; uint64_t epoch; } hand[4]; int nhand;   // the handoffs this thread was made runnable for (its waker's, then those the waker belonged to), until it blocks (note_runnable / hand_leave)
     _Atomic int *host_work;    // points at the thread's dm_host_work (registered when the thread starts)
     int native_wait;          // nesting depth of a blocking native HLE wait (G held)
+    uint64_t spin_skip;       // PEANUTS: the lock address whose last spin ended early: the next ArbitrateLock on it waits in the queue (lock_spin)
     _Atomic int preempt_req;   // PEANUTS: DM_CORE_LOCK: a higher-priority thread of its core waits (on_preempt_sig)
     int clk;                   // PEANUTS: DM_CORE_LOCK: the core whose lock this thread holds while it runs guest code (core_lock_take), -1 none
     int host_owned;            // a guest thread the host created itself (dm_guest_thread_spawn): it waits in host code and is not one of the game's threads
@@ -484,7 +485,7 @@ static void lock_acquire_for(thr_t *t, uint64_t addr, uint32_t tag) {
     { thr_t *self = pthread_getspecific(g_keythr); if (self) self->nmade++; }   // PEANUTS: a waiter moved to the mutex's queue counts for the signaller's SVC history too
 }
 
-// PEANUTS begin: ArbitrateLock's short spin (PN_LOCK_SPIN=<µs>, off by default, at most 1000; GitHub issue #392). On Horizon an unlock hands the lock to a waiter and
+// PEANUTS begin: ArbitrateLock's short spin (PN_LOCK_SPIN=<µs>, off by default, at most 200; GitHub issue #392). On Horizon an unlock hands the lock to a waiter and
 // the kernel switches to it at once; here the waiter sleeps on its condition variable, and every handoff costs a host wake-up. Threads that pass one lock back and
 // forth queue up behind that: EA SPORTS FC 27's Job threads make 1,500-2,500 ArbitrateLock calls a second in a match, about 90 % of them sleep, with stalls of
 // 200-340 ms. While the owner is on a core (in guest code or in a host call such as NVN), the caller watches the lock word; when it changes, the SVC returns 0
@@ -492,29 +493,46 @@ static void lock_acquire_for(thr_t *t, uint64_t addr, uint32_t tag) {
 // word holds the owner's thread ID from SDK 22 on (thread.c guest_thread_set_id) and its handle before. Returns 1 when the word changed during the spin
 __attribute__((weak)) uint64_t peanuts_lock_spin_ns(void) {   // (t_lockspin overrides it)
     static int us = -1;
-    if (us < 0) { const char *e = getenv("PN_LOCK_SPIN"); int v = e && *e ? atoi(e) : 0; us = v < 0 ? 0 : v > 1000 ? 1000 : v;
+    if (us < 0) { const char *e = getenv("PN_LOCK_SPIN"); int v = e && *e ? atoi(e) : 0; us = v < 0 ? 0 : v > 200 ? 200 : v;
                   if (us) LOG("ArbitrateLock spin: up to %d µs while the owner runs (PN_LOCK_SPIN)", us); }
     return (uint64_t)us * 1000;
 }
+static inline void cpu_relax(void) {   // the unit tests build this file on x86 with __aarch64__ defined (Makefile PN_ASIF)
+#if defined(__aarch64__) && !defined(__x86_64__)
+    __asm__ volatile("yield");
+#elif defined(__x86_64__)
+    __asm__ volatile("pause");
+#endif
+}
+// Holding G. The live thread that owns a lock word of this tag: by thread ID (SDK 22 on), else by handle; NULL if none
+static thr_t *lock_owner(uint32_t tag) {
+    for (thr_t *x = g_all; x; x = x->all) if (!x->exited && (uint32_t)x->id == tag) return x;
+    thr_t *o = h_peek(tag, O_THREAD);
+    return o && !o->exited ? o : NULL;
+}
+// Holding G. Whether o still owns the lock of this tag and is on a core. Not thr_runnable: a thread in host work (NVN) still runs, and FC 27's Job threads hold the lock there
+static int lock_owner_runs(thr_t *o, uint32_t tag) {
+    return lock_owner(tag) == o && !o->wkind && !o->sleeping && !o->native_wait && !(o->pause_req && !o->world);
+}
 static int lock_spin(thr_t *t, uint32_t tag, uint64_t addr) {
     uint64_t spin = peanuts_lock_spin_ns(); uint32_t want = tag | WAITERS_BIT;
+    if (t->spin_skip == addr) { t->spin_skip = 0; return 0; }   // the last spin on this lock took it out of turn: this time wait in the queue (FIFO, priority lending)
     if (!spin || ld32(addr) != want) return 0;
-    thr_t *o = NULL;
     pthread_mutex_lock(&G);
-    for (thr_t *x = g_all; x; x = x->all) if (!x->exited && (uint32_t)x->id == tag) { o = x; break; }
-    if (!o) o = h_peek(tag, O_THREAD);
+    thr_t *o = lock_owner(tag);
+    int runs = o && o != t && lock_owner_runs(o, tag);
     pthread_mutex_unlock(&G);
-    if (!o || o == t) return 0;
-    uint64_t t0 = now_ns(), now = t0;
-    for (unsigned i = 0; now - t0 < spin; i++) {
-        if (ld32(addr) != want) return 1;   // the word first: an owner that unlocked may exit (one that holds a lock has not; thr_free waits for exit and CloseHandle)
-        if (o->wkind || o->sleeping || o->native_wait || (o->pause_req && !o->world)) return 0;   // the owner blocked: wait as before
-#if defined(__aarch64__)
-        __asm__ volatile("yield");
-#endif
-        if ((i & 15) == 15) now = now_ns();
+    if (!runs) return 0;
+    // The owner's fields are read only under G (it may unlock, exit and be freed meanwhile); between those checks only the lock word, which is guest memory
+    for (uint64_t t0 = now_ns(), i = 1; ; i++) {
+        if (ld32(addr) != want) { t->spin_skip = addr; return 1; }
+        if (i % 32 == 0) {
+            if (now_ns() - t0 >= spin) return 0;
+            pthread_mutex_lock(&G); runs = lock_owner_runs(o, tag); pthread_mutex_unlock(&G);   // o is only compared until lock_owner finds it alive
+            if (!runs && ld32(addr) == want) return 0;   // the owner blocked, exited, or its handle now names another thread: wait as before (one that unlocked first is seen above next round)
+        }
+        cpu_relax();
     }
-    return 0;
 }
 // PEANUTS end
 

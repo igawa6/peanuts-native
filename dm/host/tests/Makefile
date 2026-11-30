@@ -848,6 +848,14 @@ peanuts-fontll: $(B)/t_peanuts_fontll
 peanuts-host: peanuts-fontll
 $(B)/t_peanuts_fontll: t_peanuts_fontll.c ../hle_thread.c ../hle_fontll.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_peanuts_fontll.c -lpthread -lm
+# PEANUTS: t_lockspin (ArbitrateLock's short spin, hle_thread.c lock_spin, GitHub issue #392) on a Linux PC: the test unit as on the Mac, hle_thread.c through
+# t_peanuts_lockspin_host.c (the x86 setup and stubs of t_peanuts_syncstress.c)
+.PHONY: peanuts-lockspin
+peanuts-lockspin: $(B)/t_peanuts_lockspin
+	$(B)/t_peanuts_lockspin
+peanuts-host: peanuts-lockspin
+$(B)/t_peanuts_lockspin: t_lockspin.c t_peanuts_lockspin_host.c ../hle_thread.c ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_HOOKS -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_lockspin.c t_peanuts_lockspin_host.c -lpthread -lm
 # t_cheats_android: t_cheats.c built as if for Android (its case "code cheats on Android": dm/peanuts/peanuts_cheats.inc, main's code written with the game's threads
 # stopped: compare before write, put back on off, a rewritten site refused, a key flip, threads that do not stop, a thread inside, reload), over t_peanuts_cheats_plat.c
 .PHONY: peanuts-cheats

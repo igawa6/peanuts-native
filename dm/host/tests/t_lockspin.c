@@ -1,5 +1,5 @@
 // PEANUTS: unit test of ArbitrateLock's short spin (PN_LOCK_SPIN in hle_thread.c, GitHub issue #392), judged only by behaviour: the SVC's return, the lock word and the timing.
-// Cases: a spin on, running owner; b spin off; c spin on, blocked owner; e owner in host work; f owner word is the thread ID (SDK 22); d 3-thread lock stress.
+// Cases: a spin on, running owner; b spin off; c spin on, blocked owner; e owner in host work; f owner word is the thread ID (SDK 22); g spin times out, owner still running; h owner unlocks and exits at once (200 rounds); i the wait after an early spin is queued; d 3-thread lock stress.
 // The guest threads are real CreateThread / StartThread SVCs whose entries are C functions run by dm_thread_enter below (the Makefile builds this with DM_TEST_THREAD_ENTER).
 // peanuts_lock_spin_ns() is strong here and overrides hle_thread.c's weak definition; this test links hle_thread.c and does not include it.
 #include "../dm.h"
@@ -48,42 +48,49 @@ static void verdict(char letter, const char *what, int ok, const char *detail) {
     if (!ok) g_fails++;
 }
 
-static _Atomic uint32_t g_lock;           // the lock word (cases a to c, e, f)
 static _Atomic int g_go, g_done, g_in;
-static uint64_t g_busy_ns, g_t_unlock;   // how long the owner runs before it unlocks; when it unlocked (its clock, before svc 0x1B)
-static int g_owner_hostwork, g_tag_is_id;
+static uint64_t g_busy_ns, g_t_unlock, g_t_enter;   // g_t_enter: when main entered svc 0x1A (case i)   // how long the owner runs before it unlocks; when it unlocked (its clock, before svc 0x1B)
+static int g_owner_hostwork, g_tag_is_id, g_close_owner;   // g_close_owner (case h): the owner's handle is closed as soon as the wait returns
 
-// Owner of cases a, b, e, f: holds the lock, runs (busy, so it stays runnable) for g_busy_ns, then unlocks through svc 0x1B
+// One lock word per case and per round, so a case never shares a word (and its spin_skip) with another
+static _Atomic uint32_t g_locks[256];
+static _Atomic uint32_t *g_lockp;        // the lock word of the current case
+static int g_nlock;
+static void new_lock(void) { if (g_nlock >= 256) abort(); g_lockp = &g_locks[g_nlock++]; atomic_store(g_lockp, 0); }
+
+// Owner of cases a, b, e to i: holds the lock (arg: its address), runs (busy, so it stays runnable) for g_busy_ns, then unlocks through svc 0x1B
 static void owner_fn(uint64_t arg) {
-    (void)arg;
     while (!atomic_load(&g_go)) sched_yield();
     if (g_owner_hostwork) dm_host_work++;
     uint64_t t0 = now_ns(); while (now_ns() - t0 < g_busy_ns) { }
     if (g_owner_hostwork) dm_host_work--;
     g_t_unlock = now_ns();
-    uint64_t r[32] = {P(&g_lock)}; svc_thread(0x1B, r);
+    uint64_t r[32] = {arg}; svc_thread(0x1B, r);
     atomic_store(&g_done, 1);
 }
 
 // The main thread waits for the owner's lock with ArbitrateLock. Returns the SVC result, the lock word right after it, and the time from the owner's unlock to the return
 static void owner_case(uint64_t spin, uint64_t busy, int64_t *ret, uint32_t *word, int64_t *lat) {
     g_spin_ns = spin; g_busy_ns = busy; atomic_store(&g_go, 0); atomic_store(&g_done, 0);
-    uint32_t owner = create_thread(owner_fn, 0, 1), tag = owner;
+    uint32_t owner = create_thread(owner_fn, P(g_lockp), 1), tag = owner;
     if (g_tag_is_id) { uint64_t q[32] = {0, owner}; svc_thread(0x25, q); tag = (uint32_t)q[1]; }   // GetThreadId: SDK 22 stores the ID
-    atomic_store(&g_lock, tag | WAITERS_BIT);   // held by the owner, with a waiter
+    atomic_store(g_lockp, tag | WAITERS_BIT);   // held by the owner, with a waiter
     start_thread(owner);
     atomic_store(&g_go, 1);
-    uint64_t r[32] = {tag, P(&g_lock), MAIN_TAG};
+    uint64_t r[32] = {tag, P(g_lockp), MAIN_TAG};
+    g_t_enter = now_ns();
     svc_thread(0x1A, r);
-    *word = atomic_load(&g_lock);
+    *word = atomic_load(g_lockp);
     uint64_t tr = now_ns();
     *ret = (int64_t)r[0]; *lat = (int64_t)(tr - g_t_unlock);
+    if (g_close_owner) { uint64_t c[32] = {owner}; svc_thread(0x16, c); }   // CloseHandle: case h
     while (!atomic_load(&g_done)) usleep(100);
 }
 
 // Cases a, e, f: spin on, the owner runs 200 us and unlocks. The spin ends with the change: the SVC returns 0 within 2 ms of the unlock and the word is 0 (no handoff)
 static void spin_case(char letter, const char *what, int hostwork, int tag_is_id) {
     int64_t ret, lat; uint32_t word; char d[160];
+    new_lock();
     g_owner_hostwork = hostwork; g_tag_is_id = tag_is_id;
     owner_case(2000000, 200000, &ret, &word, &lat);
     g_owner_hostwork = 0; g_tag_is_id = 0;
@@ -95,6 +102,7 @@ static void spin_case(char letter, const char *what, int hostwork, int tag_is_id
 // Case b: spin off, the same setup: the waiter sleeps and the owner's unlock hands it the lock (the word is MAIN_TAG)
 static void handoff_case_b(void) {
     int64_t ret, lat; uint32_t word; char d[160];
+    new_lock();
     owner_case(0, 1000000, &ret, &word, &lat);
     int ok = ret == 0 && lat >= 0 && word == MAIN_TAG;
     snprintf(d, sizeof d, "returned %lld, %lld us after the owner's unlock, word %#x (expected MAIN_TAG %#x)", (long long)ret, (long long)(lat / 1000), word, MAIN_TAG);
@@ -110,25 +118,25 @@ static void owner_block_fn(uint64_t arg) {
     svc_thread(0x1C, r);
     atomic_store(&g_done, 1);
 }
-static void helper_fn(uint64_t arg) {
-    (void)arg;
+static void helper_fn(uint64_t arg) {   // arg: the lock word's address
     uint64_t s[32] = {5000000}; svc_thread(0x0B, s);   // SleepThread 5 ms
-    uint64_t u[32] = {P(&g_lock)}; svc_thread(0x1B, u);
+    uint64_t u[32] = {arg}; svc_thread(0x1B, u);
 }
 static void blocked_case_c(void) {
+    new_lock();
     atomic_store(&g_in, 0); atomic_store(&g_done, 0); atomic_store(&g_lock2, 0); atomic_store(&g_key, 0); g_spin_ns = 2000000;
     uint32_t owner = create_thread(owner_block_fn, 0, 1);
     start_thread(owner);
     while (!atomic_load(&g_in)) sched_yield();
     usleep(5000);   // the owner is linked into its wait by now
-    atomic_store(&g_lock, owner | WAITERS_BIT);
-    uint32_t helper = create_thread(helper_fn, 0, 2);
+    atomic_store(g_lockp, owner | WAITERS_BIT);
+    uint32_t helper = create_thread(helper_fn, P(g_lockp), 2);
     start_thread(helper);
-    uint64_t r[32] = {owner, P(&g_lock), MAIN_TAG};
+    uint64_t r[32] = {owner, P(g_lockp), MAIN_TAG};
     uint64_t t0 = now_ns();
     svc_thread(0x1A, r);
     uint64_t dt = now_ns() - t0;
-    uint32_t word = atomic_load(&g_lock);
+    uint32_t word = atomic_load(g_lockp);
     uint64_t k[32] = {P(&g_key), 0}; svc_thread(0x1D, k);   // release the owner: wake all waiters on its key
     while (!atomic_load(&g_done)) usleep(100);
     int ok = r[0] == 0 && word == MAIN_TAG && dt >= 4000000;
@@ -174,6 +182,44 @@ static void stress_case(char letter, const char *what, uint64_t spin) {
     verdict(letter, what, ok, d);
 }
 
+// Case g: the spin times out while the owner keeps running (50 us of spin, the owner runs 20 ms): the waiter sleeps and the handoff gives it the lock, as in case b
+static void spin_timeout_case_g(void) {
+    new_lock();
+    int64_t ret, lat; uint32_t word; char d[160];
+    owner_case(50000, 20000000, &ret, &word, &lat);
+    int ok = ret == 0 && word == MAIN_TAG;
+    snprintf(d, sizeof d, "returned %lld, word %#x (expected MAIN_TAG %#x)", (long long)ret, word, MAIN_TAG);
+    verdict('g', "spin times out, owner still running, handoff", ok, d);
+}
+
+// Case h: the owner unlocks and returns at once (exits), and main closes the owner's handle right after its ArbitrateLock returns. 200 rounds, a fresh word each
+static void exit_case_h(void) {
+    int good = 0; int64_t ret, lat; uint32_t word;
+    g_close_owner = 1;
+    for (int i = 0; i < 200; i++) {
+        new_lock();
+        owner_case(2000000, 200000, &ret, &word, &lat);
+        if (ret == 0 && (word == 0 || word == MAIN_TAG)) good++;
+    }
+    g_close_owner = 0;
+    char d[160];
+    snprintf(d, sizeof d, "%d of 200 rounds returned 0 with the word 0 or MAIN_TAG (expected 200)", good);
+    verdict('h', "owner unlocks then exits at once", good == 200, d);
+}
+
+// Case i: one word. The first wait spins and ends early (word 0); the next wait skips the spin and gets the handoff (MAIN_TAG); the third spins again (word 0)
+static void skip_case_i(void) {
+    new_lock();
+    int64_t ret[3], lat[3]; uint32_t word[3];
+    // The first wait must end by the spin: retry while the owner unlocked before main reached the spin loop (then nothing was spun and nothing is skipped)
+    for (int n = 0; n < 20; n++) { owner_case(2000000, 200000, &ret[0], &word[0], &lat[0]); if (g_t_unlock > g_t_enter + 50000) break; }
+    for (int k = 1; k < 3; k++) owner_case(2000000, 200000, &ret[k], &word[k], &lat[k]);
+    int ok = ret[0] == 0 && word[0] == 0 && ret[1] == 0 && word[1] == MAIN_TAG && ret[2] == 0 && word[2] == 0;
+    char d[160];
+    snprintf(d, sizeof d, "words %#x, %#x, %#x (expected 0, MAIN_TAG %#x, 0)", word[0], word[1], word[2], MAIN_TAG);
+    verdict('i', "after an early spin the next wait is queued, the one after spins", ok, d);
+}
+
 static void on_alarm(int sig) {
     (void)sig;
     static const char m[] = "FAIL watchdog: a case did not finish within 30 s\n";
@@ -190,6 +236,9 @@ int main(void) {
     blocked_case_c();
     spin_case('e', "spin on, owner in host work", 1, 0);
     spin_case('f', "spin on, owner word is the thread ID (SDK 22)", 0, 1);
+    spin_timeout_case_g();
+    exit_case_h();
+    skip_case_i();
     stress_case('d', "3 threads, stress, spin 2 ms", 2000000);
     stress_case('d', "3 threads, stress, spin 2 us", 2000);
     stress_case('d', "3 threads, stress, no spin", 0);
