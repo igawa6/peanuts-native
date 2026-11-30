@@ -14,9 +14,11 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import dev.peanuts.build.BuildListener;
 import dev.peanuts.build.ModBuild;
@@ -27,10 +29,11 @@ import dev.peanuts.mods.ModImportUi;
 import dev.peanuts.mods.ModRuntime;
 import dev.peanuts.mods.ModStore;
 import dev.peanuts.ui.LibrarySettings;
+import dev.peanuts.ui.PUi;
 
 /**
  * The Mods section of a game's settings page (GameSettings.build, the Game tab, above Companion; HOOKS.md): one row per installed mod with what it carries
- * (files, cheats, code), a switch (on or off from the game's next start) and a bin (delete, after a question), then "Install mod…" (a folder or a zip:
+ * (files, cheats, code), a switch (on or off from the game's next start) and a bin (delete, after a question), "Change order" below two or more, then "Install mod…" (a folder or a zip:
  * dev.peanuts.mods.ModImportUi). A game that is not built has one row that says so: a mod is checked against the pack's build IDs when it is installed, and a
  * code mod is built from the pack. Local files only, never a catalog and never a download (DESIGN-MODS.md: a mod is someone else's edit of the game).
  * <p>
@@ -272,7 +275,7 @@ public final class ModsSection {
     /**
      * Starts the build with mods of the code mods that are on when it is due (ModdedBuild.autoBuild: buildable, not ready, not failed, not being built), as a tap
      * on the button would, or notes it as waiting when something else must end first; then renders the section on screen. Called where the answer can change:
-     * the page opens ({@link #view}), a mod was installed, a code mod's switch was flipped, a code mod was deleted, and for the waiting one when a build with
+     * the page opens ({@link #view}), a mod was installed, a code mod's switch was flipped, the code mods' order changed, a code mod was deleted, and for the waiting one when a build with
      * mods, an install or a delete ends and every five seconds while it waits ({@link #poll}: a normal build's end is not told to this class). One build waits at
      * a time: a second game's takes the place, and the first is started when its page is opened again. Main thread; reads the mods' manifests, as render does
      */
@@ -304,7 +307,7 @@ public final class ModsSection {
         else w.autoBuild();
     }
 
-    /** A game's failed builds with mods are forgotten when its code mods change (installed, switched, deleted): the next build is of other mods, or a new try */
+    /** A game's failed builds with mods are forgotten when its code mods change (installed, switched, reordered, deleted): the next build is of other mods, or a new try */
     private static void forget(String titleId) {
         String prefix = titleId.toUpperCase(java.util.Locale.ROOT) + "-mod-";
         FAILED.keySet().removeIf(id -> id.startsWith(prefix));
@@ -331,6 +334,11 @@ public final class ModsSection {
         for (ModStore.Mod m : mods) body.addView(modRow(m, !importing, !m.hasCode() ? "Next start" : built && m.enabled ? "Built" : "Needs a build"), SectionUi.lp(0, 0));
         if (titleId.equals(importTitle)) body.addView(ui.setting("📥", "Installing a mod", importText, null), SectionUi.lp(0, 0));
         if (deleting) body.addView(ui.setting("🗑", "Deleting " + deleteName, deleteText + " Install, the switches and Build with mods wait for it.", null), SectionUi.lp(0, 0));
+        if (mods.size() > 1) {
+            LinearLayout order = SectionUi.buttons(a);
+            SectionUi.add(order, ui.button("Change order", SectionUi.QUIET, v -> orderSheet()), importTitle == null && deleteTitle == null);
+            body.addView(order, SectionUi.lp(0, 0));
+        }
         if (ModStore.needsBuild(mods)) buildRows(mods);
         if (!ownInstall) return;
         LinearLayout buttons = SectionUi.buttons(a);
@@ -404,6 +412,67 @@ public final class ModsSection {
                 else renderCurrent();   // from disk: the switch shows what was saved
             });
         }, "peanuts-mod-toggle").start();
+    }
+
+    /** Change order: the mods with an up and a down button each. Saved when the sheet's Save is tapped, so several moves start one build with mods at most */
+    private void orderSheet() {
+        List<ModStore.Mod> mods = ModRuntime.mods(home, titleId);
+        List<String> was = folders(mods);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        PUi.add(box, PUi.body(a, "When two mods that are on have the same file, the one higher in the list wins."), 0);
+        LinearLayout card = PUi.add(box, PUi.listCard(a), 10);
+        orderRows(card, mods, -1, 0);
+        PUi.sheet(a, "Order of the mods", box).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", dev.peanuts.ui.Feel.confirm((d, w) -> { if (!folders(mods).equals(was)) setOrder(folders(mods)); })).show();
+    }
+
+    private static List<String> folders(List<ModStore.Mod> mods) {
+        List<String> out = new ArrayList<>();
+        for (ModStore.Mod m : mods) out.add(m.dir.getName());
+        return out;
+    }
+
+    /** The sheet's rows; moved: where the mod just moved by dir (-1 up, 1 down) is now, whose button a controller stays on (-1: none) */
+    private void orderRows(LinearLayout card, List<ModStore.Mod> mods, int moved, int dir) {
+        card.removeAllViews();
+        View focus = null;
+        for (int i = 0; i < mods.size(); i++) {
+            ModStore.Mod m = mods.get(i);
+            PUi.Setting s = new PUi.Setting(a, m.hasCode() ? "⚙️" : "🧩", m.name, null).value(m.enabled ? what(m) : "Off");
+            dev.peanuts.ui.Icons.tile((TextView) s.view.getChildAt(0), m.hasCode() ? "build" : "mods");
+            s.view.setClickable(false);
+            s.view.setFocusable(false);
+            for (int by = -1; by <= 1; by += 2) {
+                int from = i, to = i + by, step = by;
+                View b = PUi.iconButton(a, dev.nxnative.android.R.drawable.ic_chevron, (by < 0 ? "Move up " : "Move down ") + m.name, PUi.Kind.QUIET,
+                        dev.peanuts.ui.Feel.button(v -> { Collections.swap(mods, from, to); orderRows(card, mods, to, step); }));
+                b.setRotation(90 * by);   // the chevron points right
+                boolean can = to >= 0 && to < mods.size();
+                b.setEnabled(can);
+                b.setAlpha(can ? 1f : 0.4f);
+                s.view.addView(b);
+                if (i == moved && can && (focus == null || by == dir)) focus = b;   // at an end of the list: the other direction's
+            }
+            card.addView(s.view);
+        }
+        if (focus != null && !card.isInTouchMode()) focus.requestFocus();
+    }
+
+    private void setOrder(List<String> folders) {
+        new Thread(() -> {
+            String err = null, was = ModStore.variantId(titleId, ModStore.enabledCodeMods(ModRuntime.mods(home, titleId)));
+            try { ModStore.setOrder(ModRuntime.modsRoot(home), titleId, folders); } catch (IOException e) { err = e.getMessage(); }
+            boolean code = !Objects.equals(was, ModStore.variantId(titleId, ModStore.enabledCodeMods(ModRuntime.mods(home, titleId))));
+            final String ferr = err;
+            MAIN.post(() -> {
+                if (ferr != null) dev.peanuts.ui.Feel.refused(a);
+                if (ferr != null) Toast.makeText(a, "Could not save the order: " + ferr, Toast.LENGTH_LONG).show();
+                else if (!code) Toast.makeText(a, "The new order applies from the game's next start.", Toast.LENGTH_SHORT).show();   // code mods: the Build with mods row says what comes next
+                if (code) { forget(titleId); autoBuild(); }   // the code mods in another order are another variant: its build starts by itself when it has none (renders)
+                else renderCurrent();   // from disk: the list shows what was saved
+            });
+        }, "peanuts-mod-order").start();
     }
 
     private void confirmDelete(ModStore.Mod m) {

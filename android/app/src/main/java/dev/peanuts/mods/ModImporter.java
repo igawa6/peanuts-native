@@ -110,7 +110,9 @@ public final class ModImporter {
             m.name = name;
             m.version = "";
             m.enabled = true;   // installed on: it applies from the game's next start, and a code mod's build starts by itself (dev.peanuts.settings.ModsSection); a running game reads its mods at its start only
-            m.order = ModStore.list(modsRoot, titleId).size();
+            List<ModStore.Mod> before = ModStore.list(modsRoot, titleId);
+            ModStore.saveOrder(before);
+            m.order = before.size();   // last
             m.kind = anyCode ? ModStore.KIND_CODE : ModStore.KIND_FILES;
             Files.deleteIfExists(new File(dest, ModStore.INSTALLING).toPath());   // complete: the manifest below makes it a mod
             ModStore.save(m);

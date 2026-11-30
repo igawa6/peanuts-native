@@ -40,6 +40,7 @@ public final class ModStore {
         public boolean enabled;
         public int order;           // lower = applied/checked first = wins first (DM_ROMFS_OVERLAY's first-match-wins order)
         public String kind;         // KIND_FILES or KIND_CODE
+        int savedOrder;             // order as its mod.json has it
 
         Mod(File dir) { this.dir = dir; }
 
@@ -93,6 +94,7 @@ public final class ModStore {
             try { readJson(manifest, m); } catch (IOException e) { continue; }   // a manifest that fails to parse is skipped, not a crash
             if (m.name == null || m.name.isEmpty()) m.name = k.getName();
             if (m.kind == null) m.kind = KIND_FILES;
+            m.savedOrder = m.order;
             out.add(m);
         }
         out.sort(Comparator.comparingInt((Mod m) -> m.order).thenComparing(m -> m.dir.getName()));
@@ -107,11 +109,27 @@ public final class ModStore {
     public static void save(Mod m) throws IOException {
         File manifest = new File(m.dir, "mod.json");
         writeJson(manifest, m);
+        m.savedOrder = m.order;
+    }
+
+    /** Numbers the mods as this list has them and writes the manifests whose number changed. A delete leaves a gap in the saved numbers, and a manifest written
+     *  with its number in the list ({@link #normalizeOrder}) while the others keep theirs could share another's: the folder names then decided */
+    static void saveOrder(List<Mod> mods) throws IOException {
+        normalizeOrder(mods);
+        for (Mod m : mods) if (m.order != m.savedOrder) save(m);
+    }
+
+    /** Puts the game's mods in this order (folder names, the first wins) and saves it; a mod that is not named (installed meanwhile) stays after them */
+    public static void setOrder(File modsRoot, String titleId, List<String> folderNames) throws IOException {
+        List<Mod> mods = list(modsRoot, titleId);
+        mods.sort(Comparator.comparingInt((Mod m) -> folderNames.contains(m.dir.getName()) ? folderNames.indexOf(m.dir.getName()) : folderNames.size()));
+        saveOrder(mods);
     }
 
     /** Enables/disables a mod by folder name and persists it; does not reorder */
     public static void setEnabled(File modsRoot, String titleId, String modFolderName, boolean enabled) throws IOException {
-        for (Mod m : list(modsRoot, titleId)) if (m.dir.getName().equals(modFolderName)) { m.enabled = enabled; save(m); return; }
+        List<Mod> mods = list(modsRoot, titleId);
+        for (Mod m : mods) if (m.dir.getName().equals(modFolderName)) { m.enabled = enabled; save(m); saveOrder(mods); return; }
     }
 
     /** Deletes a mod's whole folder (the confirm dialog is the UI's job, not this method's) */
@@ -270,7 +288,7 @@ public final class ModStore {
     /**
      * Every variant id a choice of switches can give with the mods installed now (mods: {@link #list}): one per non-empty set of the code mods that have exefs
      * files or patches, on or off, in their order. A build with mods under any other id is of a mod that was deleted (or deleted and installed again: the same
-     * name, other files) and no start of the game takes it again: dev.peanuts.build.ModdedBuild.sweepVariants removes those. null with more than REACHABLE_MAX
+     * name, other files) or of another order, and no start of the game takes it as the mods are now: dev.peanuts.build.ModdedBuild.sweepVariants removes those. null with more than REACHABLE_MAX
      * code mods (nothing is told then, and nothing removed)
      */
     public static Set<String> reachableVariantIds(String titleId, List<Mod> mods) {

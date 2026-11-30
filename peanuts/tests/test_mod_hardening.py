@@ -49,6 +49,14 @@ public final class ModHardeningTest {
                 System.out.println(b);
                 break;
             }
+            case "setOrder": ModStore.setOrder(root, a[2], java.util.Arrays.asList(a).subList(3, a.length)); break;
+            case "setEnabled": ModStore.setEnabled(root, a[2], a[3], Boolean.parseBoolean(a[4])); break;
+            case "overlay": {
+                StringBuilder b = new StringBuilder();
+                for (File f : ModStore.enabledRomfsDirs(ModStore.list(root, a[2]))) b.append(f.getParentFile().getName()).append(';');
+                System.out.println(b);
+                break;
+            }
             case "sweepDeleted": ModStore.sweepDeleted(root, a[2]); break;
             case "remove": ModStore.remove(root, a[2], a[3]); break;
             case "freeName": System.out.println(ModStore.freeName(root, a[2], a[3])); break;
@@ -141,6 +149,50 @@ class ModHardeningTest(unittest.TestCase):
         self.make('B', 'code', order=0)
         self.make('A', 'code', order=1)
         self.assertNotEqual(self.run_cmd('variant', self.mods, TITLE), ab)
+
+    # ---- the order (#676) ----
+    def test_a_move_of_files_mods_is_saved_and_changes_the_overlay_only(self):
+        self.make('Lumi', 'code', order=0)
+        self.make('Textures', 'files', order=1)
+        self.make('Prompts', 'files', order=2)
+        id_ = self.run_cmd('variant', self.mods, TITLE)
+        self.assertEqual(self.run_cmd('overlay', self.mods, TITLE), 'Textures;Prompts;')
+        self.run_cmd('setOrder', self.mods, TITLE, 'Prompts', 'Lumi', 'Textures')
+        self.assertEqual(self.run_cmd('list', self.mods, TITLE), 'Prompts;Lumi;Textures;')
+        self.assertEqual(self.run_cmd('overlay', self.mods, TITLE), 'Prompts;Textures;')
+        self.assertEqual(self.run_cmd('variant', self.mods, TITLE), id_)   # no build with mods for it
+
+    def test_a_move_of_code_mods_is_another_variant_and_back_is_the_first(self):
+        self.make('A', 'code', order=0)
+        self.make('Off', 'code', enabled=False, order=1)
+        self.make('B', 'code', order=2)
+        ab = self.run_cmd('variant', self.mods, TITLE)
+        self.run_cmd('setOrder', self.mods, TITLE, 'Off', 'A', 'B')   # one that is off: the same build
+        self.assertEqual(self.run_cmd('variant', self.mods, TITLE), ab)
+        self.run_cmd('setOrder', self.mods, TITLE, 'B', 'A', 'Off')
+        ba = self.run_cmd('variant', self.mods, TITLE)
+        self.assertNotEqual(ba, ab)
+        self.assertIn(ba, self.run_cmd('reachable', self.mods, TITLE).split())
+        self.run_cmd('setOrder', self.mods, TITLE, 'A', 'B', 'Off')
+        self.assertEqual(self.run_cmd('variant', self.mods, TITLE), ab)
+
+    def test_a_mod_the_order_does_not_name_stays_last_and_a_deleted_one_is_nothing(self):
+        for i, n in enumerate(('A', 'B', 'C')): self.make(n, 'files', order=i)
+        self.run_cmd('setOrder', self.mods, TITLE, 'Gone', 'B', 'A')
+        self.assertEqual(self.run_cmd('list', self.mods, TITLE), 'B;A;C;')
+
+    def test_the_order_holds_through_a_switch_and_an_install_after_a_delete(self):
+        self.make('Y', 'files', order=0)   # 1 was deleted: the saved numbers have a gap
+        self.make('Z', 'files', order=2)
+        self.make('B', 'files', enabled=False, order=3)
+        self.run_cmd('setEnabled', self.mods, TITLE, 'B', 'true')
+        self.assertEqual(self.run_cmd('list', self.mods, TITLE), 'Y;Z;B;')
+        self.run_cmd('remove', self.mods, TITLE, 'Y')
+        staging = self.dir / 'staging'
+        (staging / 'romfs').mkdir(parents=True)
+        (staging / 'romfs/a.bin').write_bytes(b'a')
+        self.assertEqual(self.run_cmd('import', staging, self.mods, TITLE, 'A'), 'ok: A files')
+        self.assertEqual(self.run_cmd('list', self.mods, TITLE), 'Z;B;A;')
 
     def test_reachable_ids_are_every_set_of_the_code_mods_on_or_off(self):
         self.make('A', 'code', enabled=True, order=0)
