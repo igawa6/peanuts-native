@@ -1443,11 +1443,48 @@ def viper_zip_member(z, info):
     if zlib.crc32(out) & 0xFFFFFFFF != info.CRC: red(f'{info.filename}: CRC mismatch after the LZ4 chunks')
     return bytes(out)
 
+# PEANUTS(upstream-candidate) begin: accept equivalent local ZIP member names.
+def zip_local_name(z, info):
+    """Return the alternate local name only when separators are the sole discrepancy."""
+    name = info.orig_filename
+    if info.flag_bits or info.compress_type not in (0, 8) or not name.isascii():
+        return None
+    z.fp.seek(info.header_offset)
+    header = z.fp.read(30)
+    if len(header) != 30 or header[:4] != ZIP:
+        return None
+    flags, method, crc, packed, size, nlen, xlen = struct.unpack_from('<HH4xIIIHH', header, 6)
+    if (flags, method, crc, packed, size) != (info.flag_bits, info.compress_type, info.CRC, info.compress_size, info.file_size):
+        return None
+    if nlen != len(name) or info.header_offset + 30 + nlen + xlen + packed > z.start_dir:
+        return None
+    local = z.fp.read(nlen)
+    if b'\\' in local and local.replace(b'\\', b'/') == name.encode('ascii'):
+        return local.decode('ascii')
+    return None
+# PEANUTS end
+
+
 def zip_member(z, name):
     """A zip member's data: zipfile's, or viper_zip_member's for a member the directory calls stored at another size than its file size (Star Fox)"""
     info = z.getinfo(name)
     if info.compress_type == 0 and info.compress_size != info.file_size: return viper_zip_member(z, info)
-    return z.read(name)
+    # PEANUTS begin: retry with the verified local name; zipfile still checks overlap and CRC.
+    import zipfile
+    try:
+        return z.read(info)
+    except zipfile.BadZipFile:
+        local = zip_local_name(z, info)
+        if local is None:
+            raise
+    from copy import copy
+    local_info = copy(info)
+    local_info.orig_filename = local
+    data = z.read(local_info)
+    if len(data) != info.file_size:
+        raise zipfile.BadZipFile(f'{name}: ZIP member is shorter than its directory size')
+    return data
+    # PEANUTS end
 
 def viper_shader(d, label):
     """Star Fox's shader binaries (its engine's _vrender_shader_binary_t, one per data.zip member): the GLSLC output magic, u32 code length, u32 control length, u32 0, a 64-bit hash, then the

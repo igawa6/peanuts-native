@@ -658,6 +658,8 @@ Upstream candidate: no (upstream has no companion runtime).
 
 ### Round 10, the tools before the release (2026-11-16)
 
+- Upstream candidate: [ZIP member names with different path separators](../docs/reference/shaders.md#zip-member-names-with-different-path-separators). Synthetic coverage in `peanuts/tests/test_split_zip_names.py`.
+
 Three faults of the PC tools, found in review:
 
 1. A list argument of `shader_split.py` (RomFS, main, DLC) was parted at every `,`, so a game file or a folder named with a comma ("Yoru, Tomosu") became two

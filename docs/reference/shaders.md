@@ -151,6 +151,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `shader_split.py` reads zip archives member by member in parallel ranges (`zip_jobs` / `zip_shaders`; `zipfile`), each member scanned like a loose file, whole GLSLC outputs included. `profile_guess.py` `shader_sources` asks for the run-time GLSLC capture when an NRO the game loads imports `glslcCompile` and a subsdk defines it (`glslc_capture`). Portal's map: 242 keys from the `.nvsb` files and 13 from the capture, 229 vertex and pixel pairs.
 - **Found on:** [Portal](../../dm/games/01007BB017812000/README.md). No other profile's RomFS has a zip archive holding shaders.
 
+<!-- PEANUTS(upstream-candidate) -->
+### ZIP member names with different path separators
+
+- **Symptom:** the ZIP reader rejects a member because its local filename differs from its central-directory filename.
+- **Cause:** the central directory uses forward slashes, while the local header uses backslashes for the same path.
+- **Fix:** `zip_member` verifies that the metadata agrees and the names differ only in separator spelling, then retries the stored or Deflate read. The ZIP reader checks overlap and CRC, and the shader label uses the central-directory name.
+- **Check:** the ZIP member tests build synthetic archives for both compression methods and check that inconsistent names, metadata and CRCs are rejected.
+
 ### LZ4-chained zip members behind a VZIP preamble, and shader binaries of one stage
 
 - **Symptom:** a Switch 2 game's RomFS is one `data.zip` that does not start with a zip's local header, zipfile reads a member of it only to stop on `Bad CRC-32`, and the split finds no shader: every member is listed as stored, yet most are smaller on disk than their file size.
