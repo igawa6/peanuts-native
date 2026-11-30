@@ -88,6 +88,8 @@ A kit release must not become a second way to ship code to every player, outside
   stays with whoever publishes the kits, the public half to `peanuts/kits/signing-key.pub`, to commit. `release-kits.sh` signs with
   `PN_KITS_KEY=<private key file>` (`kits.py sign`) and checks each signature with the public key first, so a key that is not its pair stops
   the publish before anything is uploaded. A new key needs an app release: phones keep checking with the key their APK carries.
+- **Who changes it.** Only igawa6 and davdxpx change `signing-key.pub`. A pull request of any other account that touches it, or the check itself,
+  fails and is closed (`.github/workflows/kits-key.yml`; the closing starts once that file is on `main`).
 - **The player decides.** A remote APK fetches nothing, no manifest, no kit, no check in the background, until the player allows it: the build
   card's **Allow downloads** when a kit is missing, or **Download build kits** in Settings › App › Build kits. Kits on the phone and kit files
   the player picks need no network and no yes. The answer is `files/peanuts/kits/allowed` (`Kits.allowed`).

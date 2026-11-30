@@ -1,0 +1,4 @@
+# PEANUTS: only these two change the kits' signing key (.github/workflows/kits-key.yml closes any other account's pull request that does)
+/peanuts/kits/signing-key.pub @igawa6 @davdxpx
+/.github/workflows/kits-key.yml @igawa6 @davdxpx
+/.github/CODEOWNERS @igawa6 @davdxpx
