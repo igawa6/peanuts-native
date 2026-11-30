@@ -53,6 +53,7 @@ int main(int argc, char **argv) {
     printf("tex_dirty_upload=%d\n", (int)p->tex_dirty_upload);
     printf("tex_dyn_slots=%d\n", (int)p->tex_dyn_slots);
     printf("tex_soft=%d\n", (int)p->tex_soft);
+    printf("ikb_finished=%d\n", (int)p->ikb_finished);
     printf("gpu_ts_segment=%d\n", (int)p->gpu_ts_segment);
     printf("draw_barriers_game=%d\n", (int)p->draw_barriers_game);
     printf("vconv_range=%d\n", (int)p->vconv_range);
