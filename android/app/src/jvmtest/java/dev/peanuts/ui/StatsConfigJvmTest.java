@@ -23,6 +23,7 @@ public final class StatsConfigJvmTest {
         check(StatsConfig.format(new HashSet<>(Arrays.asList("run", "pills", "soc"))).equals("pills,soc,run"), "stored in the page's order");
         check(StatsConfig.parse(StatsConfig.format(StatsConfig.preset(StatsConfig.FULL))).equals(StatsConfig.preset(StatsConfig.FULL)), "round trip");
 
+        // PEANUTS: the one-time migration of stored choices (PeanutsPrefs.statsMigrate)
         check(StatsConfig.migrateShown(null) == null, "migrate: never set stays never set");
         String someSimple = StatsConfig.format(new HashSet<>(Arrays.asList(StatsConfig.SOC, StatsConfig.RAM)));
         check(StatsConfig.migrateShown(someSimple).equals(StatsConfig.format(StatsConfig.preset(StatsConfig.SIMPLE))), "migrate: some of simple's items become simple");

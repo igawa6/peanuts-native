@@ -27,7 +27,7 @@ class Wiring(unittest.TestCase):
         p = (REPO / 'android/app/src/main/java/dev/peanuts/PeanutsPrefs.java').read_text()
         self.assertIn('"bottom_screen_games_page", GAMES_STATS', p)
 
-    def test_stats_migrate_once(self):
+    def test_stats_migrate_once(self):   # PEANUTS: the stored choices migrate once
         p = (REPO / 'android/app/src/main/java/dev/peanuts/PeanutsPrefs.java').read_text()
         for k in ('getBoolean("stats_migrated", false)) return;', 'putBoolean("stats_migrated", true)', 'StatsConfig.migrateShown('):
             self.assertIn(k, p)
