@@ -370,7 +370,7 @@ public final class Library {
             for (View t : new View[] {find, sort, view, buildAll}) {
                 View b = ((ViewGroup) t).getChildAt(0);
                 b.setOnKeyListener((v, code, ev) -> { Library l = current; return l != null && l.a == a && l.shoulders.onKey(v, code, ev); });
-                if (!dock) {
+                if (!dock && t != buildAll) {   // the header's Build all stands apart, with Screens off (headerTools, spaceHeader)
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     if (row.getChildCount() > 0) lp.setMarginStart(PUi.dp(a, 10));
                     row.addView(t, lp);
@@ -378,8 +378,10 @@ public final class Library {
             }
         }
 
-        /** What the buttons say now: Find its words, View the view's icon, Build all only while something can be built */
-        void show(Activity a, String findText, int homeView, boolean canBuildAll) {
+        /** What the buttons say now: Find its words, View the view's icon; Find and Sort from two games on, Build all only while it would build something */
+        void show(Activity a, String findText, int homeView, boolean canBuildAll, boolean several) {
+            find.setVisibility(several || !findText.isEmpty() ? View.VISIBLE : View.GONE);   // one game: nothing to find or sort
+            sort.setVisibility(several ? View.VISIBLE : View.GONE);
             findCaption.setText(findText.isEmpty() ? "Find" : findText);
             ((ViewGroup) find).getChildAt(0).setContentDescription(findText.isEmpty() ? "Find a game" : "Find: " + findText);
             Drawable d = CoverMarks.icon(a, HomeViews.ICONS[homeView], PUi.col(a, R.color.bn_text));
@@ -390,6 +392,26 @@ public final class Library {
     }
 
     private static Tools headerTools;
+
+    /**
+     * The header's buttons in three groups, a wider gap between them: the library's (Find, Sort, View), the builds' (Build all, Screens off: each only while it
+     * has something to do), then the app's (FAQ, Settings). A hidden button takes no room, so no gap is left where it was
+     */
+    private static void spaceHeader() {
+        Tools t = headerTools;
+        if (t == null) return;
+        View prev = null;
+        for (View v : new View[] {t.row, t.buildAll, screensOffB}) {
+            if (v == null || v.getVisibility() != View.VISIBLE || !(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) continue;
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+            lp.setMarginStart(prev == null ? 0 : PUi.dp(v.getContext(), prev == t.row ? 22 : 10));
+            lp.setMarginEnd(0);
+            prev = v;
+        }
+        if (prev != null) ((ViewGroup.MarginLayoutParams) prev.getLayoutParams()).setMarginEnd(PUi.dp(prev.getContext(), 22));   // then FAQ and Settings
+        if (t.row.getParent() instanceof View) ((View) t.row.getParent()).requestLayout();
+        if (screensOffB != null) screensOffB.requestLayout();
+    }
 
     /** Runs on the library of this activity, when it has one */
     private static void act(Activity a, Consumer<Library> what) {
@@ -404,10 +426,13 @@ public final class Library {
     public static View headerTools(Activity a) {
         headerTools = new Tools(a, false);
         headerTools.row.setVisibility(View.GONE);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMarginEnd(PUi.dp(a, 22));
-        headerTools.row.setLayoutParams(lp);
-        return headerTools.row;
+        headerTools.buildAll.setVisibility(View.GONE);
+        LinearLayout bar = new LinearLayout(a);   // Find, Sort, View, then Build all apart (spaceHeader)
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.TOP);
+        bar.addView(headerTools.row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        bar.addView(headerTools.buildAll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return bar;
     }
 
     /**
@@ -980,10 +1005,55 @@ public final class Library {
 
     // ---- Build all that need it ----
 
-    /** Whether Home offers Build all: a game the scan found that this app can build (Ready or Build needed) and that does not build or wait already */
+    // Build all's built games: pack folder → whether it fits this app as it is (BuildPipeline.upToDate, read off the main thread once, again after a build)
+    private static final Map<String, Boolean> packFits = new HashMap<>();   // the main thread's only
+    private static final Set<String> packsBuilt = new HashSet<>();   // queued or built while a check read them: that answer is of the old pack
+    private static boolean checkingPacks;
+
+    /**
+     * Whether Home offers Build all: only when it would build something (buildAllAsk): a game that needs a build or whose build stopped and that does not
+     * wait already, or a built game whose pack an update of the app left behind (checked off the main thread; the button shows once that is known)
+     */
     private boolean offersBuildAll(List<Row> rows) {
-        for (Row r : rows) if (r.title != null && r.title.base != null && (r.status() == BUILD || r.status() == READY) && !isQueuedOrRunning(r)) return true;
-        return false;
+        boolean offer = false;
+        List<LibraryScanner.Title> unknown = new ArrayList<>();
+        for (Row r : rows) {
+            LibraryScanner.Title t = r.title;
+            if (t == null || t.base == null || r.status() == NO_PROFILE) continue;
+            if (isQueuedOrRunning(r)) { if (t.packDir != null) { packFits.remove(t.packDir.getPath()); packsBuilt.add(t.packDir.getPath()); } continue; }   // its build makes the pack anew: checked again after it
+            if (r.status() != READY) { if (!offer && !asksFirst(t)) offer = true; continue; }
+            if (t.launch == null || t.packDir == null) continue;
+            Boolean fits = packFits.get(t.packDir.getPath());
+            if (fits == null) unknown.add(t);
+            else offer |= !fits;
+        }
+        if (!unknown.isEmpty()) checkPacks(unknown);
+        return offer;
+    }
+
+    /** A game Build all leaves out: its sheet asks first (its file is gone, or this app does not list its version) */
+    private boolean asksFirst(LibraryScanner.Title t) {
+        return t.home == null || t.versionState == LibraryScanner.VersionState.FILE_GONE || t.versionState == LibraryScanner.VersionState.UNSUPPORTED || GameSheet.wouldAsk(a, t);
+    }
+
+    /** Whether these built games' packs fit this app (they are read: off the main thread), then the buttons again */
+    private void checkPacks(List<LibraryScanner.Title> ts) {
+        if (checkingPacks) return;
+        checkingPacks = true;
+        packsBuilt.clear();
+        Context app = a.getApplicationContext();
+        new Thread(() -> {
+            Map<String, Boolean> read = new HashMap<>();
+            try { for (LibraryScanner.Title t : ts) read.put(t.packDir.getPath(), BuildPipeline.upToDate(app, t.launch, t.titleId, t.packDir)); }
+            finally {
+                UI.post(() -> {
+                    checkingPacks = false;
+                    for (Map.Entry<String, Boolean> e : read.entrySet()) if (!packsBuilt.contains(e.getKey())) packFits.put(e.getKey(), e.getValue());
+                    Library l = current;   // Home may have been made anew meanwhile
+                    if (l != null && !l.a.isFinishing()) { List<Row> rows = l.rows(); l.tools(rows, PeanutsPrefs.gameDir(l.a) != null && PeanutsPrefs.setupDone(l.a) && !rows.isEmpty()); }
+                });
+            }
+        }, "peanuts-build-all-packs").start();
     }
 
     /** The game builds now or waits in the queue (a stopped one is not: Build all builds it again) */
@@ -1012,7 +1082,7 @@ public final class Library {
             LibraryScanner.Title t = r.title;
             if (t == null || t.base == null || isQueuedOrRunning(r) || r.status() == NO_PROFILE) continue;
             if (r.status() == READY) { if (t.launch != null && t.packDir != null) ready.add(t); continue; }
-            if (t.home == null || t.versionState == LibraryScanner.VersionState.FILE_GONE || t.versionState == LibraryScanner.VersionState.UNSUPPORTED || GameSheet.wouldAsk(a, t)) asks.add(t.name);
+            if (asksFirst(t)) asks.add(t.name);
             else need.add(t);
         }
         Haptics.play(anchor(), Haptics.Word.TICK);
@@ -1190,6 +1260,7 @@ public final class Library {
         if (building == 0 && filter == BUILDING) filter = ALL;   // the last job finished: the filter goes away
         if (building == 0) ScreensOff.hide();   // nothing builds any more: the screens come back by themselves
         if (screensOffB != null) screensOffB.setVisibility(building > 0 && !docked() ? View.VISIBLE : View.GONE);   // Home's header shows it only while something builds (a phone upright: on the build card)
+        spaceHeader();
         int all = rows.size(), ready = 0, toBuild = 0, noProfile = 0;
         List<Row> bl = new ArrayList<>(), rd = new ArrayList<>(), bd = new ArrayList<>(), np = new ArrayList<>();
         for (Row r : rows) {
@@ -1264,7 +1335,7 @@ public final class Library {
 
         // the library's buttons (the header's, or the dock's on a phone upright) and the tabs
         boolean any = !setup && !rows.isEmpty();
-        tools(any, any && offersBuildAll(rows));
+        tools(rows, any);
         LinearLayout chipRow = PUi.row(a);
         if (chipsOn[ALL]) chip(chipRow, "All " + all, ALL);
         if (building > 0) {
@@ -2797,11 +2868,12 @@ public final class Library {
     private HomeDock dockOwner;
 
     /** The header's buttons, or the dock's: what they say, and whether they show (a library with games; on a phone upright the dock, else the header) */
-    private void tools(boolean any, boolean canBuildAll) {
-        boolean docked = docked();
+    private void tools(List<Row> rows, boolean any) {
+        boolean docked = docked(), several = rows.size() > 1, canBuildAll = any && offersBuildAll(rows);
         if (headerTools != null) {
             headerTools.row.setVisibility(any && !docked ? View.VISIBLE : View.GONE);
-            headerTools.show(a, find, view, canBuildAll);
+            headerTools.show(a, find, view, canBuildAll && !docked, several);
+            spaceHeader();
         }
         FrameLayout f = frame();
         HomeDock d = docked && any && f != null ? HomeDock.in(f) : HomeDock.of(f);
@@ -2812,7 +2884,7 @@ public final class Library {
             d.buttons(dockTools.find, dockTools.sort, dockTools.view, dockTools.buildAll);
         }
         d.shown(docked && any);
-        if (docked && any) { dockTools.show(a, find, view, canBuildAll); d.follow(page()); }
+        if (docked && any) { dockTools.show(a, find, view, canBuildAll, several); d.follow(page()); }
     }
 
     /** A phone upright: room under the last row for the dock, so nothing stays under it */
@@ -2968,6 +3040,7 @@ public final class Library {
             UI.post(() -> {
                 if (fixes.equals(kitFixes)) return;
                 kitFixes.clear(); kitFixes.putAll(fixes);
+                packFits.clear();   // a newer kit can leave a built pack behind (Prepare.upToDate asks Kits.fix): Build all checks them again
                 if (current == this) render();
             });
         }, "kits-fixes-home").start();

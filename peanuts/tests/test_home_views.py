@@ -72,13 +72,40 @@ class Library(unittest.TestCase):
         self.assertIn('return shoulders.onKey(v, code, ev);', lib, 'L and R still switch the tabs')
 
     def test_buttons_and_dock(self):
-        tools = method(self.src, 'private void tools(boolean any, boolean canBuildAll) {')
+        tools = method(self.src, 'private void tools(List<Row> rows, boolean any) {')
         self.assertIn('headerTools.row.setVisibility(any && !docked ? View.VISIBLE : View.GONE);', tools, 'no buttons without games, the dock on a phone upright')
+        self.assertIn('canBuildAll = any && offersBuildAll(rows)', tools)
+        self.assertIn('headerTools.show(a, find, view, canBuildAll && !docked, several);', tools, "the header's Build all is not in the row: hidden with it on a phone upright")
+        self.assertIn('spaceHeader();', tools)
+        show = method(self.src, 'void show(Activity a, String findText, int homeView, boolean canBuildAll, boolean several) {')
+        self.assertIn('sort.setVisibility(several ? View.VISIBLE : View.GONE);', show, 'one game: no Sort')
+        self.assertIn('find.setVisibility(several || !findText.isEmpty() ? View.VISIBLE : View.GONE);', show, 'nor Find, unless it has words to clear')
+        space = method(self.src, 'private static void spaceHeader() {')
+        self.assertIn('for (View v : new View[] {t.row, t.buildAll, screensOffB}) {', space, 'the library, then the builds, then FAQ and Settings')
+        self.assertIn('prev == t.row ? 22 : 10', space, 'a wider gap between the groups')
+        self.assertIn('v.getVisibility() != View.VISIBLE', space, 'a hidden button leaves no gap')
         self.assertIn('d.shown(docked && any);', tools)
         main = (REPO / 'android/app/src/main/java/dev/nxnative/android/MainActivity.java').read_text(encoding='utf-8')
         self.assertIn('trailing.addView(dev.peanuts.ui.Library.headerTools(this));', main, 'the hook in buildHome')
         dock = (UI / 'HomeDock.java').read_text(encoding='utf-8')
         self.assertIn('WindowInsets.Type.ime()', dock, 'the search field stays above the keyboard')
+
+    def test_build_all_only_with_something_to_build(self):
+        # a library whose games were all built showed Build all, which then said "Every game is built": a ready game counts only when its pack is behind
+        offer = method(self.src, 'private boolean offersBuildAll(List<Row> rows) {')
+        self.assertNotIn('r.status() == READY) && !isQueuedOrRunning(r)) return true;', offer)
+        self.assertIn('if (r.status() != READY) { if (!offer && !asksFirst(t)) offer = true; continue; }', offer, 'a game whose sheet asks first is left out, as Build all leaves it out')
+        self.assertIn('if (fits == null) unknown.add(t);', offer)
+        self.assertIn('else offer |= !fits;', offer, 'a built game: only when an app update left its pack behind')
+        self.assertIn('if (!unknown.isEmpty()) checkPacks(unknown);', offer)
+        self.assertIn('packFits.remove(t.packDir.getPath())', offer, 'a game that builds is checked again after its build')
+        check = method(self.src, 'private void checkPacks(List<LibraryScanner.Title> ts) {')
+        self.assertIn('new Thread(', check, 'packs are read off the main thread')
+        self.assertIn('BuildPipeline.upToDate(app, t.launch, t.titleId, t.packDir)', check, 'the check Build all makes')
+        self.assertIn('if (!packsBuilt.contains(e.getKey())) packFits.put(e.getKey(), e.getValue());', check, 'a game queued while its pack was read: that answer is of the old pack')
+        ask = method(self.src, 'private void buildAllAsk() {')
+        self.assertIn('if (asksFirst(t)) asks.add(t.name);', ask, 'the same rule as the button')
+        self.assertIn('packFits.clear();', method(self.src, 'private void kits() {'), 'a newer kit: the packs are checked again')
 
     def test_settings(self):
         sec = (UI / 'SettingsSections.java').read_text(encoding='utf-8')

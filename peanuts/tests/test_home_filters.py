@@ -56,7 +56,7 @@ class Library(unittest.TestCase):
         tools = method(self.src, 'Tools(Activity a, boolean dock) {')
         for kept in ('"Build all"', 'R.drawable.ic_sort', '"Find"', '"View"'):
             self.assertIn(kept, tools, 'the buttons stay without a tab row (in the header, or the dock on a phone upright)')
-        self.assertIn('tools(any, any && offersBuildAll(rows));', r, 'render says what they show')
+        self.assertIn('tools(rows, any);', r, 'render says what they show')
 
     def test_shoulders(self):
         step = method(self.src, 'private void stepFilter(View v, int d) {')
