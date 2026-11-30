@@ -190,6 +190,7 @@ not edited (see table above).
 | `dm/gfx/vk_android/vka_draw.c` (depth feedback loops kept in the pass, #978: `R.dloop`, `depth_writes_d` / `depth_writes`, `dloop_keep_note`; under `V.fb_loop` a draw that samples and writes depth keeps the pass open and every later depth-writing draw of the pass keeps the depth aspect in `vkCmdSetAttachmentFeedbackLoopEnableEXT`; without `V.fb_loop`, or for a depth sampler that writes only stencil, the `R.dread` split as before) + the `docs/reference/rendering.md` entry | marked (`PEANUTS` / `PEANUTS begin` / `PEANUTS end`) | could be, after device runs (upstream has the same `R.dread` split) |
 | `dm/games/0100D1B006744000/` (new: `game.tsv`, `README.md`, and the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for Crash Bandicoot N. Sane Trilogy |
 | `dm/host/hle_movie.c`, `dm/games/game.py`, `dm/peanuts/profile/` (`movie_nv12_colorspace`) | marked `PEANUTS` | per-game `nv12-colorspace` override (`0` default from VUI, `1`–`5` override) so host code stays game-agnostic |
+| `dm/games/01007B600D5BC000/` (new: `game.tsv`, `README.md`, and the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for Devil May Cry 3 Special Edition |
 
 ## Generic host runtime-profile sites
 
