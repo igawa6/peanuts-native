@@ -61,6 +61,7 @@ public final class BuildService extends Service {
             ACTION_GO_ON = "dev.peanuts.build.GO_ON", ACTION_PAUSE = "dev.peanuts.build.PAUSE";
     private static final String TAG = Prepare.TAG, CHANNEL = "peanuts_build";
     private static final int NOTE = 7001;
+    private static final int PARKED = NOTE + 2;   // the night's wait without the service: its own id, as Android removes or posts NOTE late after stopForeground
     /** Below this much free space where the pack is made, Prepare is not started: no game's pack and its working files fit in less */
     static final long MIN_PACK_FREE = 512L * 1024 * 1024;
     /** How often a wait between two games looks again (the battery and thermal broadcasts wake it sooner) */
@@ -171,6 +172,7 @@ public final class BuildService extends Service {
             String parkedFor = BuildPipeline.waitReason();   // a queue parked for the night keeps its wait's notification while it looks again
             startForeground(NOTE, next == null ? note(0, "Starting") : worker == null ? parkedFor != null ? waitNote(next, parkedFor) : note(next, 0, "Starting") : current(),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            nm.cancel(PARKED);   // the service's own notification shows the wait now
         } catch (RuntimeException e) {   // ForegroundServiceStartNotAllowedException, or the manifest lacks the service type
             Log.w(TAG, "startForeground refused: " + e);
             BuildQueue.Item next = q.next();
@@ -267,13 +269,12 @@ public final class BuildService extends Service {
             else nm.notify(NOTE + 1, queueDone(q.readyCount() == total, q.summary(), cancelAll));
         }
         BuildPipeline.changed();
-        // parked: the notification stays and is replaced below. Removed and posted again, Android's removal sometimes came after the new one and took it
-        stopForeground(park ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
-        if (!park) nm.cancel(NOTE);   // a progress line posted after the daily limit took the service out of the foreground is not removed with it
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        nm.cancel(NOTE);   // a progress line posted after the daily limit took the service out of the foreground is not removed with it
         if (park) {   // the wait's notification without the service: the player may swipe it away
             Notification n = waitNote(q.next(), BuildQueue.WAIT_NIGHT);
             n.flags &= ~Notification.FLAG_ONGOING_EVENT;
-            nm.notify(NOTE, n);
+            nm.notify(PARKED, n);   // under NOTE it was sometimes gone or ongoing: Android's removal (REMOVE) or late post (DETACH) of NOTE came after it (Thor run)
         }
         stopSelf();
     }
@@ -415,7 +416,7 @@ public final class BuildService extends Service {
         nightAlarm(c, false);
         BuildPipeline.waiting(null, 0);
         NotificationManager n = c.getSystemService(NotificationManager.class);
-        if (n != null) n.cancel(NOTE);
+        if (n != null) { n.cancel(NOTE); n.cancel(PARKED); }
     }
 
     private static final int NIGHT_ALARM = 20;   // its request code (openBuilds has 10 and 11, the actions 1 to 3)
