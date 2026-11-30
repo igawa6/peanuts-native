@@ -1,0 +1,49 @@
+# PEANUTS: Game profile of GOD EATER 3 (Switch, update v720896; the display version is unknown, a dump folder has no control data).
+# Format: see dm/games/README.md. Bandai Namco's engine with CRIWARE on NVN (SDK 6.4.2). Plays on an Odin 2 Portal (Turnip): see README.md.
+
+# ---- Identity ----
+title_id	01001C700873E000
+program_id	01001C700873E000
+
+# ---- App ----
+name	GOD EATER 3
+ipa	GodEater3.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v720896	?	main=c0f144f5139f542ef1aedc8cdfe34251	subsdk0=16577266bb9797abf6029f85025f6d35	sdk=184751379007f9c50fc96ba4d26a5dca
+package	v720896
+shader_versions	v720896
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	resource/target/nx/pack/mount/retail/archive01.pk
+zip_store	.pk:.usm:.metallib
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB − 96 MB of bss (counted as used memory): a 3328 MB heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+# main sizes its heap as pool - used memory - 97 MB; its modules and bss are 190 MB (0xBE00000), so the default 64 MB of used memory made SetHeapSize fail (ResultLimitReached) and nninitStartup abort.
+# At least 0x5D00000 fits; 0x6000000 keeps 3 MB of margin
+mem_used	0x6000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/resource/=resource
+shader_note	GOD EATER 3 shaders: main (4,735) and the retail pack archives (812), read as BNSH from their zlib streams
+
+# ---- Frame rate ----
+# The game presents every frame with interval 2 (30 fps on the Switch). Its logic steps by the time between frames: on an Odin 2 Portal the host's one frame per display tick
+# (present_interval display) runs it at 60 fps at normal speed and stable (tester's report, 2026-11-29). fps_limit 60 lets the launcher offer the frame limits
+# 60 / 45 / 40 / 30, so 30 fps is a choice
+present_interval	display
+fps_limit	60
+
+# ---- Inline keyboard ----
+# The name-entry widget reads the finished-keyboard callback as a cancelled keyboard and drops an accepted name, so the host does not make it (docs/reference/services.md)
+ikb_finished	off

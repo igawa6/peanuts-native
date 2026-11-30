@@ -126,6 +126,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Fire Emblem: Three Houses](010055D009F78000/README.md) | `010055D009F78000` | 1.2.0 | 6.5.0 | Koei Tecmo's KTGL | NVN |
 | [Ghost Trick: Phantom Detective](010029B018432000/README.md) | `010029B018432000` | 1.0.0 (base) | 13.3.0 | Capcom's RE Engine, Wwise | NVN |
 | [GrimGrimoire OnceMore](0100189018E56000/README.md) | `0100189018E56000` | 1.0.0 | 13.3.0 | Vanillaware's own, CRIWARE | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [GOD EATER 3](01001C700873E000/README.md) | `01001C700873E000` | v720896 (update) | 6.4.2 | Bandai Namco's engine, CRIWARE | NVN <!-- PEANUTS: Peanuts-only profile; plays on an Odin 2 Portal (Turnip), shader tables from a local unpacker --> |
 | [Hades](0100535012974000/README.md) | `0100535012974000` | 1.0.38233 | 9.3.0 | Supergiant Games' engine (The Forge) | Vulkan |
 | [Hades II](0100A00019DE0000/README.md) | `0100A00019DE0000` | base game | 19.3.9 | Supergiant Games' engine | NVN |
 | [Hogwarts Legacy](0100F7E00C70E000/README.md) | `0100F7E00C70E000` | 1.0.5 | 17.5.4 | Unreal Engine 4.27.2, Wwise | NVN <!-- PEANUTS: Peanuts-only profile --> |
