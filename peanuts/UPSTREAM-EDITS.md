@@ -4636,3 +4636,16 @@ Adds the Android game profile and generated shader tables for The Binding of Isa
 Frame rate: `fps_limit_present 1`, `fps_modes 20,30,60`. With Repentance, 20, 30 and 60 kept game speed on the AYN Thor (Turnip 27.0.0-R2, 2026-11-30); 45 ran about 1.5 times fast.
 
 Upstream candidate: yes (the game profile).
+
+## Broforce on Android: a new profile (2026-11-30)
+
+A new profile, `dm/games/010060A00B53C000/` (1.1.3167, v327680), made from the NSP script's provisional one and run on an AYN Odin 2 (Qualcomm and Turnip). Banana Native and nxnative have no profile for it. No `readiness.tsv` and no release-list rows: the maintainer adds those after their own device runs (`peanuts/docs/CONTRIBUTING.md`, "A new-game pull request").
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/010060A00B53C000/game.tsv`, `README.md` | new | the profile (provisional, with `mem_used 0x5a00000`) and the note | `# PEANUTS:` in the header and above the line set by hand; `<!-- PEANUTS -->` first in the note |
+| `dm/games/010060A00B53C000/shader_files.tsv` | new | written by a full `shader_split.py` run with `DM_SPLIT_FILES`: 15 RomFS files | `# PEANUTS:` on its second line (build and version) |
+| `dm/games/010060A00B53C000/` generated tables (`shader_map.tsv`, `shader_map.tsv.conflicts.tsv`, `shader_facts.tsv`, `shader_pairs.tsv`, `pso_pairs.tsv`, `pso_manifest.tsv`, `bf_want.tsv`) | new | as the NSP script and `shader_split.py` wrote them | allow-listed in `peanuts/upstream-unmarked.txt` |
+| `dm/games/README.md` | 1 | the game's row | `<!-- PEANUTS -->` in its last cell |
+
+Upstream candidate: could be (Banana Native has no profile for Broforce; it was not run on the Mac).
