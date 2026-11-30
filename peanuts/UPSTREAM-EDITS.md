@@ -4370,3 +4370,29 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### Round 70, online play on Nextendo Network: the host (2026-11-30, for 0.2.0 Play together)
+
+`dm/peanuts/net` serves the network, ssl, account and friends calls while `PN_ONLINE=1` (`dm/peanuts/net/README.md`), from a hook table of its own
+(`pnforce`): upstream's `swforce` table cannot hold a second entry of a name, so the online hooks are asked first instead.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/host/loader.c` | 1 | `force_lookup` asks `pn_force_lookup` first, Android's host only (`#if PLAT_ANDROID`); it answers NULL unless `PN_ONLINE=1` | `// PEANUTS:` |
+| `android/host/CMakeLists.txt` | 1 | `dm/peanuts/net/*.c` and Mbed TLS (`dm/peanuts/third_party/mbedtls/library/*.c`, `-O2 -w`) in `HOST_C`, with their include folders and `MBEDTLS_USER_CONFIG_FILE` | `# PEANUTS:` on each line |
+| `android/app/src/main/cpp/nxlaunch.c` | 1 | the env log line prints `(hidden)` for `PN_NEXTENDO_PID` and `PN_NEXTENDO_TOKEN` | `// PEANUTS:` |
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 2 | `guard` refuses `PN_ONLINE*` and `PN_NEXTENDO_*` from every user or game line (`dev.peanuts.online.OnlineEnv`, Peanuts' own); the refused lines' log message names them | `// PEANUTS:` |
+
+Upstream candidate: no (Peanuts' online play).
+
+### Round 71, online play on Nextendo Network: the account (2026-11-30, for 0.2.0 Play together)
+
+`dev.peanuts.online.Nextendo` and `OnlineStatus` (Peanuts' own) are the account's side of online play, with no UI: the frontend shows `status()`, PlayMode
+takes `envLines()` (`dm/peanuts/net/README.md`, "The account").
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/build.gradle` | 2 | `-PnxNextendoClientId` (checked: letters, digits, `_`, `-`) into `BuildConfig.NEXTENDO_CLIENT_ID` | `// PEANUTS` on each line |
+
+`dev.peanuts.build.GameEnv.buildId` (Peanuts' own) reads the build ID the launcher records. Upstream candidate: no (Peanuts' online play).
+
