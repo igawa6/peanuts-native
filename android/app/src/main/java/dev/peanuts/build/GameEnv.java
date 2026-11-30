@@ -108,6 +108,17 @@ public final class GameEnv {
         }
     }
 
+    /** main's build ID as ensureBuildId last recorded it for the title (PN_BUILD_ID, 64 hex digits), or null (dev.peanuts.online.Nextendo.status) */
+    public static String buildId(Context c, String titleId) {
+        try {
+            String env = Upstream.gameEnv(c, titleId);
+            for (String l : (env == null ? "" : env).split("\n")) if (l.trim().startsWith("PN_BUILD_ID=")) return l.trim().substring("PN_BUILD_ID=".length()).trim();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.w(TAG, "env " + titleId + " build id: " + e);
+        }
+        return null;
+    }
+
     /** text without the line key=value (that exact value: another value is the player's own); text as it is when it has no such line */
     static String without(String text, String key, String value) {
         String t = text == null ? "" : text;
