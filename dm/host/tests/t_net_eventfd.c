@@ -28,7 +28,7 @@ int main(void) {
     int fd = h_sk_EventFd(5, 6);
     CHECK(h_sk_EventFdRead(fd, &v) == 0 && v == 5, "read takes the initial value");
     g_errno = 0;
-    CHECK(h_sk_EventFdRead(fd, &v) == -1 && t_skerr == SK_EAGAIN && g_errno == LIBC_EAGAIN, "an empty nonblocking read: EAGAIN (socket code 35, errno 11)");
+    CHECK(h_sk_EventFdRead(fd, &v) == -1 && t_skerr == SK_EAGAIN && g_errno == LIBC_EAGAIN, "an empty nonblocking read: EAGAIN (socket code and errno 11)");   // PEANUTS(upstream-candidate): Linux numbers both (hle_net.c SK_ENETDOWN)
     CHECK(h_sk_EventFdWrite(fd, 2) == 0 && h_sk_EventFdWrite(fd, 3) == 0, "writes add");
     CHECK(h_sk_EventFdRead(fd, &v) == 0 && v == 5, "read takes their sum and resets");
     CHECK(h_sk_EventFdWrite(fd, UINT64_MAX) == -1 && g_errno == LIBC_EINVAL, "writing 2^64-1: EINVAL");

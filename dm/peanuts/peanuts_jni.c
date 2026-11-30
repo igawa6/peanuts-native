@@ -86,3 +86,24 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_Bridge_haptic(JNIEnv *env, jclass cls) {
     if (kind < 0) kind = 0; if (kind > 15) kind = 15;
     return (kind << 25) | (respect ? (1 << 24) : 0) | (amp8 << 16) | ms;
 }
+
+// Peanuts Local (peanuts_local.h). The host's entry points are weak too: a host without them (an older libnxhost) has no room
+#include "peanuts_local.h"
+#pragma weak nxhost_peanuts_local_room
+#pragma weak nxhost_peanuts_local_kick
+
+// The room's "key=value" lines; "" without a co-op node or without the host's entry point. Made from UTF-16 (pn_local_utf16): the names can hold any character
+JNIEXPORT jstring JNICALL Java_dev_peanuts_Bridge_localRoom(JNIEnv *env, jclass cls) {
+    (void)cls;
+    char buf[2048] = "";
+    jchar u[sizeof buf];
+    if (nxhost_peanuts_local_room) nxhost_peanuts_local_room(buf, sizeof buf);
+    return (*env)->NewString(env, u, (jsize)pn_local_utf16(buf, u, sizeof u / sizeof *u));
+}
+
+// The host removes station node 1..7: 0 done; else the module's result (0xC0CB node 0, out of range or not connected; 0x40CB this device does not host an open
+// network; 0x2CCB no co-op node), or -1 when the host has no such entry point
+JNIEXPORT jint JNICALL Java_dev_peanuts_Bridge_localKick(JNIEnv *env, jclass cls, jint node) {
+    (void)env; (void)cls;
+    return nxhost_peanuts_local_kick ? nxhost_peanuts_local_kick(node) : -1;
+}

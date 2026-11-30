@@ -555,6 +555,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) (4.0.0 and 4.0.1; GitHub issue #550).
 - **Check:** `t_oe` and `t_hid` (`dm/host/tests`). On the Mac, from a save past the Mii pick: L+R at the title, Down, A (2P), A (Grand Prix), A (50cc). The log shows `oe library applet: controller support`, then `oe focus state → 2 (library applet open)` and `→ 1 (library applet closed)`, and the character select takes input. With one controller the applet logs `too few, closed as the player would (canceled)` once and the engine class menu comes back.
 
+<!-- PEANUTS(upstream-candidate): the error applet stand-ins on the big stack -->
+### Error applet stand-ins on a small guest stack
+
+- **Symptom:** SIGSEGV in the host's log line (`fprintf`) under `nn::err::ShowError`, when Mario Kart 8 Deluxe's local play shows an error.
+- **Cause:** the game shows its errors from a thread with a 4 KiB stack; the stand-in's log line and `DM_APPLET`'s own lines need more. On hardware the call only starts the applet.
+- **Fix:** every `nn::err` stand-in (`ShowError` with an `ErrorCode`, an `ErrorResultVariant` and a `Result`, the two version-mismatch errors, `ShowApplicationError`, `ShowNetworkServiceError`) runs on the big host stack (`HLE_FORCE_BIG`, `hle_offline.c`, `hle_misc.c`), as the [add-on content queries](#add-on-content-queries-on-a-small-guest-stack) do.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) 4.0.1, local play between two Android devices (2026-11-29).
+
 <!-- PEANUTS: the text check and the moved work buffer (issue 292) -->
 ### The software keyboard's text check and the argument layout of later SDKs
 
@@ -791,8 +799,17 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Settings:** `DM_COOP=auto[:<port>]`, `join:<IPv4>[:<port>]` or `host:<port>` selects the protocol role. The Android launcher exposes only joining on profiles that opt in. `DM_COOP_INTERNET=1` permits non-LAN endpoints, including Tailscale; a joining peer also needs `DM_COOP_ROOM`. The module authenticates with the room code but does not encrypt game traffic. See the [game instructions and verification limits](../../dm/games/0400A3A01EE4C000/README.md#link-play-on-android) before using a mode.
 - **Compatibility:** peers check the game build and gameplay-mod fingerprint during discovery and joining. Mismatched hosts are filtered and joins are refused; the [Pokopia instructions](../../dm/games/0400A3A01EE4C000/README.md#joining-a-pc-host) describe the vanilla PC settings needed by the Android adapter.
 - **Existing descriptors:** mixed `Poll` and `Select` serve both the virtual sockets (from descriptor `0x100`) and host eventfds; eventfd-only and empty waits retain their offline behavior. State-event bindings retain their event lifetime so a delayed co-op callback cannot signal an event object reused after destruction. Free-communication permission is granted only while a co-op node exists (`hle_misc.c`).
-- **Dependency:** Android host CMake takes `NX_COOP_VENDOR_DIR`; no `coop.h` builds with `NX_COOP_VENDOR=0`, while a header with a missing required source file fails configuration. The module is pinned and supplied separately; the [Pokopia note](../../dm/games/0400A3A01EE4C000/README.md#optional-module-and-provenance) records the tested source. Its diagnostic logs can expose addresses, room codes and node IDs; redact them before sharing.
+- **Dependency:** Android host CMake takes `NX_COOP_VENDOR_DIR`; no `coop.h` builds with `NX_COOP_VENDOR=0`, while a header with a missing required source file fails configuration. The module is Peanuts Co-op, `dm/peanuts/coop` (its README: the files, how the host uses it, the protocol). <!-- PEANUTS: Peanuts Co-op --> Its diagnostic logs can expose addresses, room codes and node IDs; redact them before sharing.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#link-play-on-android) (update 655360): earlier Android-to-PC joins over Wi-Fi and Tailscale; on `android` base `0bac816c` (2026-11-12), the Fold 7 on Turnip joined a Recompia 0.10.3 PC host over LAN with room authentication. Movement in both directions, normal visitor return home and subsequent host session shutdown were verified. Reconnection and current-source WAN/Tailscale traversal were not retested.
+
+<!-- PEANUTS(upstream-candidate): the play history key in local play -->
+### The play history key in local play
+
+- **Symptom:** Mario Kart 8 Deluxe as the local host creates its network, closes it four frames later and shows "data transmission error"; it sends nothing.
+- **Cause:** Pia's `CreateMeshJob` (`main+0x989cb0`) asks `nn::friends::GetPlayHistoryRegistrationKey` for each local player, and the host's friends stand-in failed it: `CreateMeshJob::CompleteFailure` reported 0x6c65 and the session destroyed the network. On a console the friends service makes the key from local data, with no network, and the peers register it with `AddPlayHistory`.
+- **Fix:** while a co-op node exists ([above](#opt-in-ldn-sessions-and-virtual-udp-sockets)), `hle_friends.c` makes a key in the console's layout (Ryujinx's `FriendService`, command 10700: type 0x101, the bool argument, the user's UUID at 0x10, then an HMAC that nothing here checks, left zero) and both `AddPlayHistory` overloads succeed (`hle_friends.c`, `hle_offline.c`); without a node they fail as before. The UUID is FNV-1a over the Uid and `DM_UID`, so it differs between devices whose first users share a Uid.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) 4.0.1, local play between two Android devices (2026-11-29).
+- **Check:** `t_net_coop` (`dm/host/tests`).
 
 <!-- PEANUTS(upstream-candidate): offline NSD application environment query. -->
 ### NSD application server environment query aborts during startup
@@ -818,6 +835,15 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Cause:** it calls `nn::socket::Poll(fds, 0, 33)`: no descriptors and a 33 ms timeout, which on hardware is a 33 ms sleep. The host failed every socket call at once, so the thread spun 11,000 times a second (88,000 hits of a probe in 8 s).
 - **Fix:** `Poll` and `Select` with nothing to wait on (no descriptors, or only negative ones, which POSIX ignores) now wait out their timeout and return 0, in every mangling the host takes over, including SDK 4's `Select(int, fd_set*, …, timeval*)`; an endless timeout returns 0 after 100 ms, since a thread inside a host hook pauses for IL2CPP's collector only once the hook returns (`hle_net.c`, `dm_guest_sleep_ns` in `hle_thread.c`).
 - **Found on:** [DARK SOULS: REMASTERED](../../dm/games/01004AB00A260000/README.md) (SDK 4.5.0; one boot). Guest CPU fell from 1,030 to 60 ms per second.
+
+<!-- PEANUTS(upstream-candidate): socket error numbers -->
+### Socket error numbers are Linux's
+
+- **Symptom:** Mario Kart 8 Deluxe's local play ends with error 2618-0006 right after its first datagram socket calls.
+- **Cause:** Horizon's bsd service numbers its errors as Linux does, though its stack is FreeBSD's (libnx's `convert_errno.c`: "Nintendo actually used the Linux errno definitions for their FreeBSD build"; yuzu's sockets `Errno` and Ryujinx's `LinuxError` agree). The host used FreeBSD's: `EAGAIN` 35 (Linux's `EDEADLK`) and `ENETDOWN` 50 (Linux's `ENOCSI`), and the co-op module's virtual sockets passed the module's FreeBSD values on. Pia calls `RecvFrom` without waiting, reads `nn::socket::GetLastErrno` and waits again only on 4, 11, 12 and 16 (its table at `main+0xf8b160`, used from `main+0xb4a404`); 35 was a failure.
+- **Fix:** the socket error code is Linux's in every path (`SK_ENETDOWN` 100 and `SK_EAGAIN` 11, `hle_net.c`, `hle_offline.c`); `dm_coop_ret` (`hle_coop.c`) maps the module's FreeBSD socket range 35..65 to Linux's, and a failed co-op socket call sets the game's C `errno` too, as the [eventfds](#eventfds-served-offline) do. Every game's offline socket failures now read `ENETDOWN` as 100.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) 4.0.1, local play between two Android devices (2026-11-29).
+- **Check:** `t_net_coop` and `t_net_eventfd` (`dm/host/tests`).
 
 ## Settings, languages and fonts
 

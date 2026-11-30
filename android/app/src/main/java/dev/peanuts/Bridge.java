@@ -44,6 +44,15 @@ public final class Bridge {
     /** opMode(), or -1 when the host does not have it (an older libnxhost), is not loaded, or the game has not shown a frame yet (asking earlier would fix the mode) */
     public static int opModeSafe() { try { return opMode(); } catch (UnsatisfiedLinkError e) { return -1; } }
 
+    /** Peanuts Local: the room as "key=value" lines (dm/peanuts/peanuts_local.c, dev.peanuts.local.RoomState reads them); "" when this run has no co-op node */
+    public static native String localRoom();
+    /** Peanuts Local: the host removes station node 1..7 (the module's KICK; the game sees "rejected"): 0 done, else the module's result */
+    public static native int localKick(int node);
+    /** localRoom() parsed; RoomState.NONE when there is no room or the host has no such entry point (an older libnxhost, not loaded yet) */
+    public static dev.peanuts.local.RoomState localRoomSafe() {
+        try { return dev.peanuts.local.RoomState.parse(localRoom()); } catch (UnsatisfiedLinkError e) { return dev.peanuts.local.RoomState.NONE; }
+    }
+
     public static final int RT_PENDING = 0, RT_LOADED = 1, RT_NONE = 2, RT_FAILED = 3;
 
     /** Core::Mods::HapticKind (dm/peanuts/peanuts.h): what raised a pulse. */

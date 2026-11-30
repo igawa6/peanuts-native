@@ -52,6 +52,7 @@ DM_COOP	developer	Game			text			both
 DM_COOP_DISCOVERY	internal	Game			text			both						set by Play together [PEANUTS]
 DM_COOP_INTERNET	developer	Game			text			both						
 DM_COOP_JOIN	developer	Game			text			both						
+DM_COOP_MODS	internal	Game			text			both						set by Play together [PEANUTS]
 DM_COOP_RELAY	developer	Game			text			both						
 DM_COOP_ROOM	developer	Game			text			both						
 DM_COOP_TCP	developer	Game			text			both						
