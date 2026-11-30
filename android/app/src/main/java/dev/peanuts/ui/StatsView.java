@@ -70,7 +70,7 @@ import dev.peanuts.overlay.SocTemp;
  * a new value (Num), GPU and CPU once a second, the rest every 2 s; nothing is read while the page is not shown.
  * <p>
  * Burn-in guard (the AYN Thor's bottom screen is AMOLED, and this page stays still for hours), each switchable in the sheet (PeanutsPrefs.statsGuard), all on by
- * default but the first: a black page (its pixels are off; off by default, the page in the top screen side panel rail's grey), the pixel shifter (the page goes round a circle of 8 pixels, a pixel
+ * default: a black page (its pixels are off), the pixel shifter (the page goes round a circle of 8 pixels, a pixel
  * every 30 s: GameStats.orbit), dimmer fixed labels, a dim after 10 minutes without a touch and black after 30 but for a small moving dot. A touch brings it back
  * (and does nothing else). The build tag always shows small at the bottom right (GameScreen.buildTag), whatever the overlay over the game shows.
  */
