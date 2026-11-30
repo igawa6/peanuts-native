@@ -74,6 +74,7 @@ The game builds Mii heads from the console's MiiModel system data, starting at b
 ## Found on this game
 
 - [Version-specific pixel shaders in an Android build](../../../docs/reference/shaders.md#other-versions-pixel-shaders-return-during-android-translation). <!-- PEANUTS -->
+- **Local wireless play between two devices (Peanuts Local, 2026-11-29):** Wireless Play's room needed [Socket error numbers are Linux's](../../../docs/reference/services.md#socket-error-numbers-are-linuxs), [Error applet stand-ins on a small guest stack](../../../docs/reference/services.md#error-applet-stand-ins-on-a-small-guest-stack) and [The play history key in local play](../../../docs/reference/services.md#the-play-history-key-in-local-play); with them a race runs between two Android devices, each as host once. <!-- PEANUTS -->
 
 - **Android title-screen NULL texture registration:** `treg` cleared the entry and then dereferenced the NULL texture while updating its buffer flag (SIGSEGV read at `0x4`). The flag now clears without reading the texture; the production registration regression passes under UBSan. A 90-second Turnip run reaches the title and menus at about 60 fps, including a NULL registration, with no recorded crash; a race remains unchecked. See [Clearing a Vulkan texture registration](../../../docs/reference/rendering.md#clearing-a-vulkan-texture-registration).
 
