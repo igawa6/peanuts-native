@@ -7,21 +7,31 @@ The game draws with Vulkan, not NVN: `main` imports `vkCreateShaderModule` and `
 
 ## Status
 
-**Reached player control once, on a tree before 0.1.7; not run on `dev` yet.** The run was on commit `b2427d87` of the earlier combined pull request (#226), before this profile was split from the presentation path and rebased. On an AYN Thor with Qualcomm's system driver, a new game (New Game, Final Mix, Camera Auto, Rumble On, a new save) reached Dive to the Heart. As Sora the player moved and jumped onto the pedestals, chose the Dream Sword, gave up the Dream Shield, and fought both opening groups of Shadows; the Attack command, hit response and prize tutorial drew. After the battle control returned on the next stained-glass platform, and Sora walked to the transparent door. The run stopped normally. No campaign save, reload or later area was played.
+**Reaches player control on both drivers, on `dev` with the presentation path (#996).** On an AYN Thor (2026-11-30), a new game each time (New Game, Beginner, Camera Auto, Rumble On), from a fresh `files/temp/010090C022978001`: the title, the opening movie (skipped part way), Dive to the Heart (Sora walked and jumped onto the pedestals, took the sword and gave up the staff), the Shadow fights with the Attack command, the hit and prize tutorials, and the next stained-glass platform. No crash and no device loss on either driver.
 
-No frame times, game speed or memory peak were measured, and the run was not on Turnip. The profile has no frame rate rows: the game keeps its own pacing, which was not measured. The log of that run was not attached.
+| Driver | Recorded | Play | fps (15 s windows) | Frames over 34 ms | Memory peak |
+|---|---|---|---|---|---|
+| Turnip 27.0.0-R2 | 22.9 min | about 16 min with control | median 58.7, lowest 29.7 (the opening movie, which is 30) | 0.06 % | 792,648 kB |
+| Qualcomm system | 18.0 min | 12 min of fighting, then the next platform | median 58.6, lowest 30.0 (the movie) | 1.31 % | 829,204 kB |
 
-Packing, on the PC at the same commit: `python scripts/pack_android.py <dump> --program 1` wrote a full folder pack of 70.5 MiB without `--no-shaders`, placeholders or external shader files, and the rewritten bank matched the `guest_spirv` hash. `spirv-val --target-env vulkan1.0` accepted all 48 embedded modules (26 vertex, 22 fragment; 46 distinct).
+The slowest frame on both drivers was 483.6 ms, at a load. The memory peak is the game process's VmHWM. GPU busy was 12 to 21 % on Turnip and 27 to 28 % on Qualcomm's driver. Game speed was not measured; there is no host line for it on this path. The profile has no frame rate rows: the game paces itself on the host's 60 Hz vsync event. With the event at 120 Hz (`DM_VSYNC_HZ=120`) the game drew 117.5 fps but ran at double speed (a one-second walk covered about four seconds of ground, the first pedestal scene ended in under 6 s instead of about 30 s), so the engine steps once per vsync and 120 is not offered.
+
+The game folder needs program 0's `base/romfs` beside the member: without it the game stopped at `rom:/SwitchSetting/Menu/WIN` (a guest crash in `sdk`). The run used program 0's RomFS without `Switch/Mare/MOVIE` (the menu's movies, 13 GB), and nothing asked for them. The library shows the folder as program 0 (an unsupported `010090C022978000` card, `LibraryScanner` reads program 0's title ID), so the game was added with the launcher's `add_game` intent, after which its card was Ready (still labelled `010090C022978000`).
+
+No `vk_pipelines.keys` was written on either driver, as expected: the guest's pipelines go to the driver directly (`vka_guest.c`), not through the NVN replay's pipeline cache (`vka_pso.c`).
+
+Packing, on the PC at `b2427d87` and again from the test app's tree for the runs above: `python scripts/pack_android.py <dump> --program 1` wrote a full folder pack of 70.5 MiB without `--no-shaders`, placeholders or external shader files, and the rewritten bank matched the `guest_spirv` hash. `spirv-val --target-env vulkan1.0` accepted all 48 embedded modules (26 vertex, 22 fragment; 46 distinct).
 
 ## Tested on
 
 | | |
 |---|---|
-| Device | AYN Thor, Snapdragon QCS8550 / Adreno 740, Android 13 (RAM not recorded for this run) |
-| Driver | Qualcomm system driver, Vulkan 1.3.128 |
-| App | test app built from `b2427d87` (before 0.1.7) |
-| Game | 1.0.0 (v0), program 1 |
-| Played | New game to Dive to the Heart: movement, jumps, the weapon choice, two Shadow fights, the next platform |
+| Device | AYN Thor, Snapdragon QCS8550 / Adreno 740, 12 GB, Android 13 |
+| Drivers | Turnip 27.0.0-R2 (Mesa 27.0.0-devel `2648b2059f`, Vulkan 1.4.367); Qualcomm system driver (Vulkan 1.3.128, build `69e13475cb`, 12/27/23) |
+| App | test app `peanuts-native-0.1.9-dev`, commit `af3519c2`: `dev` `1ad7039e` with #996 (as of 2026-11-30, with its `vka_init` fix) and this profile |
+| Pack | desktop folder pack from the same tree (`pack_android.py --program 1`, 70.5 MiB, bank verified) |
+| Game | 1.0.0 (v0), program 1, with program 0's RomFS |
+| Played | New game to the second stained-glass platform of Dive to the Heart, on each driver |
 
 ## Builds
 
@@ -37,16 +47,15 @@ The IDs were read from the member's own v0 ExeFS. The SPIR-V bank in `main`'s de
 |---|---|---|
 | `0x30c838` | `0x31ce8` | `8c7e503ad269efa6bd85b18eb19ed9d580fc9bdf8fd7e372df80f9150f52ebf4` |
 
-The pack needs a dump folder with program 0 (`base/exefs`, `base/romfs`) and program 1 (`base/program/1/{exefs,romfs}`). The member's RomFS holds 17 files (7,586,936,221 bytes), `kh1_first.pkg` among them. A `.nup` of program 0 alone holds neither the member's code nor its RomFS. For the test app, add a folder that holds only this member beside program 0, so the first supported program is unambiguous.
+The pack needs a dump folder with program 0 (`base/exefs`, `base/romfs`) and program 1 (`base/program/1/{exefs,romfs}`). The member's RomFS holds 17 files (7,586,936,221 bytes), `kh1_first.pkg` among them. A `.nup` of program 0 alone holds neither the member's code nor its RomFS. On the phone, the runs above used one folder per member holding program 0's ExeFS and RomFS (without its movies), the member's ExeFS and RomFS and the pack; the library still lists it under program 0's title ID, so it is added with `add_game` (see Status).
 
 `mem_used` is the rounded image charge of `main`, `subsdk1` and `sdk` (70 MiB). The other memory rows were not measured on a device.
 
 ## Open
 
-- A run on `dev` with the presentation path (#996): a pack from `dev`'s packer, a test app from the same tree, into gameplay, with the log attached.
-- A run on Turnip 27.0.0-R2, and the system driver run again on the current tree, each with its log.
-- `vk_pipelines.keys`: the guest's pipelines go to the driver directly (`vka_guest.c`), not through the NVN replay's pipeline cache (`vka_pso.c`), so the host is expected to write no keys file for this game. To check after the run.
-- Frame times and game speed, the memory peak, 10 minutes of play (the release list).
+- The campaign past Dive to the Heart: Destiny Islands and the first worlds.
+- Game speed at 60 (no host line for it on this path), and the slowest frames outside loads.
+- The library: a member folder shows as program 0, unsupported, until it is added by hand (`LibraryScanner` reads program 0's title ID).
 - Prepare in the app and import from a `.nup`: not supported. Only the desktop folder pack above was used.
 - A campaign save and its reload.
 - No `shader_files.tsv`: the game's shaders are in `main`, not in RomFS files, so there is no file for a targeted split.
