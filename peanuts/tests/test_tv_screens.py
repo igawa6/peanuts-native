@@ -54,6 +54,8 @@ class OnlyTheDevicesScreens(unittest.TestCase):
         role = src[src.index('static int role(Context c, Display d)'):src.index('private static Method getType')]
         self.assertIn('if (d.getDisplayId() == Display.DEFAULT_DISPLAY) return ScreenRole.DEVICE;', role)
         self.assertIn('Display.FLAG_PRIVATE', role)
+        # a copy of the default display (the AYN Odin 2's display 4, #774 and #1049) is left alone, before the role is read
+        self.assertLess(role.index('if (copyOfDefault(c, d, type)) return ScreenRole.NONE;'), role.index('return ScreenRole.of('))
 
     def test_screens_off_covers_only_device_screens(self):
         src = read('dev/peanuts/ui/ScreensOff.java')
