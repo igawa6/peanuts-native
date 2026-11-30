@@ -171,7 +171,7 @@ public final class LocalStart {
 
     // ---- The game's process: the start lines ----
 
-    /** What the room beacon will announce (CONTRACT C7) */
+    /** What the room beacon announces (CONTRACT C7, pl-rooms' RoomBeacon.start) */
     public static final class Host {
         public final String titleId, build, display, mods, nickname, playerId;   // build: main's, 16 lowercase hex; display: "4.0.1"; each null when unknown
         public Host(String titleId, String build, String display, String mods, String nickname, String playerId) {
@@ -271,8 +271,16 @@ public final class LocalStart {
         return "Player";
     }
 
-    // Rooms nearby (a later part) puts the room beacon here: a Local host start announces nothing until then
-    private static void beaconStart(Activity a, Host host) { }
+    /** The room beacon (CONTRACT C3, C7) while this device hosts: main's build and the display version from the library (RoomBrowser.local reads files, so
+     *  not on this thread), the exact mods value of this start, the user's nickname */
+    private static void beaconStart(Activity a, Host host) {
+        Context app = a.getApplicationContext();
+        new Thread(() -> {
+            RoomCompat.Local here = host.build != null && host.display != null ? null : RoomBrowser.local(app, host.titleId);
+            String build = host.build != null ? host.build : here.build, display = host.display != null ? host.display : here.display;
+            RoomBeacon.start(app, host.titleId, build, display, host.mods, host.nickname);
+        }, "pn-local-beacon").start();
+    }
 
     private static void wifiLock(Context c) {
         WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);

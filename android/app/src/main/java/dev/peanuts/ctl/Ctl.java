@@ -284,6 +284,14 @@ public final class Ctl {
                 }, "peanuts-ctl-build-log").start();
                 break;
             }
+            case "rooms": {   // Peanuts Local: Rooms nearby without the screen (dev.peanuts.local.RoomBrowser.snapshotForCtl); pending until the browse ends
+                String id = r.titleId(true), secs = r.str("secs");
+                dev.peanuts.local.RoomBrowser.snapshotForCtl(app, id, secs == null ? 5 : Integer.parseInt(secs), rooms -> {
+                    res.ok(rooms.size() + (rooms.size() == 1 ? " room." : " rooms.")).put("rooms", rooms);
+                    done(res);
+                });
+                break;
+            }
             default: throw new Request.Bad("unknown_command", r.cmd);
         }
     }

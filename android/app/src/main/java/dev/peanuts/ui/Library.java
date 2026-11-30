@@ -3165,7 +3165,7 @@ public final class Library {
             k.kind = BottomScreen.Card.K_READY; k.state = "Ready";
             k.companion = companionVersion(r); k.played = r.used(); k.play = play(r.id());
             k.primary = tap; k.primaryLabel = r.game != null ? "Play" : "Open"; k.primaryIcon = r.game != null ? R.drawable.ic_play : 0;
-            if (r.game != null) { k.second = hold; k.secondLabel = "Game page"; }
+            if (r.game != null) { k.second = hold; k.secondLabel = "Game page"; k.together = together(r, () -> bottom(r, tap, hold)); }
             UpdateFound.Found f = found(r);   // as on the cover: what was found, and A asks first while it is not "Not now"
             if (f != null) {
                 boolean ask = !f.key().equals(PeanutsPrefs.foundSeen(a, r.id()));
@@ -3183,6 +3183,17 @@ public final class Library {
             if (r.game != null) { k.second = hold; k.secondLabel = "Game page"; }
         }
         BottomScreen.focus(k, null);
+    }
+
+    /**
+     * Peanuts Local (T2): Play together for a ready game whose main imports nn::ldn, the game page's sheet with Home's own Play; null for any other game, or
+     * while its pack is read (then again: the card made anew, if its cover still has the focus)
+     */
+    private Runnable together(Row r, Runnable again) {
+        Upstream.Entry e = r.entry;
+        if (e == null || e.gameDir == null || e.gameDir.isEmpty() || e.packDir == null || e.packDir.isEmpty()) return null;
+        Boolean on = dev.peanuts.local.PlayTogether.offered(r.id(), e.packDir, () -> { if (BottomScreen.shows(r.id())) again.run(); });
+        return Boolean.TRUE.equals(on) ? () -> dev.peanuts.local.PlayTogether.open(a, r.id(), r.name(), e.gameDir, e.packDir, () -> play(r)) : null;
     }
 
     /** Build page; upstream's Prepare only points to its card */

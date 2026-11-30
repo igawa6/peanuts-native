@@ -10,13 +10,13 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Whether a controller is connected, by the game's own rule (GameActivity.gamepadLike), which glyphs its buttons wear, and calls when that changes */
-final class Pads {
+public final class Pads {
     private static InputManager.InputDeviceListener listener;
     private static final List<Runnable> onChange = new CopyOnWriteArrayList<>();
 
     private Pads() {}
 
-    static boolean connected(Context c) {
+    public static boolean connected(Context c) {
         if (c.getSystemService(InputManager.class) == null) return true;   // unknown: the face buttons, as before
         return pad(c) != null;
     }

@@ -19,7 +19,7 @@ public final class Request {
         public Bad(String code, String message) { super(message); this.code = code; }
     }
 
-    public static final List<String> COMMANDS = Arrays.asList("status", "list", "scan", "nav", "build", "reimport", "prepare", "job", "play", "game", "screens_off", "set", "companion", "share_build_log", "import_pack");
+    public static final List<String> COMMANDS = Arrays.asList("status", "list", "scan", "nav", "build", "reimport", "prepare", "job", "play", "game", "screens_off", "set", "companion", "share_build_log", "import_pack", "rooms");
     static final List<String> FILTERS = Arrays.asList("all", "building", "ready", "build", "not_in_app");
     /** Home's views (dev.peanuts.ui.HomeViews.KEYS) */
     static final List<String> VIEWS = Arrays.asList("grid", "row", "compact", "carousel", "covers");
@@ -132,6 +132,12 @@ public final class Request {
                 String local = word("local", Arrays.asList("host", "join"));
                 if ("join".equals(local)) need("room");
                 else if (str("room") != null) throw new Bad("bad_args", "room is for -e local join only");
+                break;
+            }
+            case "rooms": {   // Peanuts Local: what Rooms nearby lists for a game, browsed for -e secs (1 to 60, default 5)
+                titleId(true);
+                String secs = str("secs");
+                if (secs != null && !secs.matches("[0-9]{1,2}")) throw new Bad("bad_args", "secs is 1 to 60");
                 break;
             }
             case "reimport": titleId(true); flag("confirm"); flag("delete_first"); break;   // the question itself is answered where the plan is known (CtlPort.reimport: needs_confirm)

@@ -89,6 +89,18 @@ class Wiring(unittest.TestCase):
         self.assertIn('+ joined;', show, 'the tab is built again when a join time changes (once a minute)')
         self.assertIn('else if (joined != null) col.addView(text(c, joined, 12, Look.QUIET, false));', t, 'under the name, never on this device\'s own row')
 
+    def test_the_hosts_notification(self):
+        g = HOLD.read_text(encoding='utf-8')
+        self.assertIn('private static final long ROOM_MS = 1000;', g, 'P8: at most once a second')
+        room = body(g, 'private void room()')
+        self.assertIn('Bridge.localRoomSafe()', room)
+        self.assertIn('PlayersList.seen(r, SystemClock.elapsedRealtime());', room, 'join times known before the tab opens')
+        self.assertIn('PlayersList.hosting(r, r.host && r.inRoom() ? PlayersTab.roomCode(this, r) : null)', room)
+        self.assertIn('if (!Objects.equals(line, hosting))', room, 'the notification is posted again only when its text changed')
+        self.assertIn('ui.removeCallbacks(room);', body(g, 'public void onDestroy()'), 'no reads after the hold ends')
+        self.assertIn('"Hosting " + name', g)
+        self.assertIn('"Keep this screen on, or everyone leaves the room."', LIST.read_text(encoding='utf-8'), 'P8')
+
     def test_texts(self):
         lst = LIST.read_text(encoding='utf-8')
         self.assertIn('"Removed by the host."', lst, 'CONTRACT C8')

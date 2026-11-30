@@ -4712,6 +4712,21 @@ Local wireless between devices on the same network through the co-op module upst
 
 Upstream candidates: H6 (socket error numbers), H7 (error applet stack), H8 (play history key) and H2 (`DM_COOP_MODS`) are general fixes for Banana Native's host.
 
+### Peanuts Local: rooms nearby (2026-11-30)
+
+The room beacon (`dev.peanuts.local.RoomBeacon`, the host's `:game` process) and the rooms list (`RoomBrowser`, the launcher) find rooms through NsdManager.
+On Android 12, and on Android 13 before T extensions 7, apps must hold a Wi-Fi multicast lock themselves to receive mDNS (NsdManager reference, "Wi-Fi
+Multicast Lock"); both take one there while they run.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/AndroidManifest.xml` | 1 line | `CHANGE_WIFI_MULTICAST_STATE` (a normal permission, granted at install) | trailing `<!-- PEANUTS: ... -->` |
+
+Peanuts' own files, no marker: `android/app/src/main/java/dev/peanuts/local/` (`RoomTxt.java`, `RoomCompat.java`, `RoomBrowser.java`, `RoomBeacon.java`,
+`RoomsView.java`), their JVM tests in `android/app/src/jvmtest/java/dev/peanuts/local/`, `peanuts/tests/test_local_rooms.py`.
+
+Upstream candidate: no (Peanuts Local).
+
 ## Peanuts Local: the start lines of Play together (2026-11-30)
 
 A start from Play together (`dev.peanuts.local`, CONTRACT C1 of the Peanuts Local design) passes the co-op module its lines in place of Link Play's:

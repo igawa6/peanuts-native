@@ -538,14 +538,17 @@ public final class GamePage {
         int right = Math.min(a.getResources().getConfiguration().screenWidthDp, 1040) - 40 - (wide ? PANEL_DP + GAP_DP : 0);   // the page's right side, in dp
         int cols = right >= 700 ? 3 : 2;
         boolean upright = !wide;   // a phone: icon over name over two lines
+        List<View> tiles = new ArrayList<>();
+        for (String key : shown) if (!key.equals(GameAreas.ADVANCED)) tiles.add(tile(a, GameAreas.area(key), got.line(key), false, upright));
+        View local = localTile(a, f, upright);   // Peanuts Local: after the areas, for a game with local wireless
+        if (local != null) tiles.add(local);
         LinearLayout row = null;
         int n = 0;
-        for (String key : shown) {
-            if (key.equals(GameAreas.ADVANCED)) continue;
+        for (View t : tiles) {
             if (n % cols == 0) { row = PUi.row(a); row.setBaselineAligned(false); PUi.add(p, row, n == 0 ? (wide ? 4 : 16) : 8); }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
             if (n % cols > 0) lp.setMarginStart(PUi.dp(a, 8));
-            row.addView(tile(a, GameAreas.area(key), got.line(key), false, upright), lp);
+            row.addView(t, lp);
             n++;
         }
         for (int k = n % cols; row != null && k > 0 && k < cols; k++) {   // the last row's empty places keep the tiles' width
@@ -598,6 +601,38 @@ public final class GamePage {
         if (v.getTag() instanceof Tile && key.equals(((Tile) v.getTag()).key)) return v;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { View t = tileOf(((ViewGroup) v).getChildAt(i), key); if (t != null) return t; }
         return null;
+    }
+
+    // ---- Peanuts Local: the tile that opens Play together (dev.peanuts.local.PlayTogether) ----
+
+    private static final GameAreas.Area LOCAL = new GameAreas.Area("local", dev.peanuts.local.LocalText.TILE, "users", dev.peanuts.local.LocalText.TILE_TEXT);
+    private static View localTile;   // on the page now, null: none
+
+    /**
+     * Peanuts Local's tile for a game with local wireless (PlayTogether.offered): A or a tap opens Play together. Null without local wireless, without Play
+     * (a game not ready), or while its pack is read; the page lays again once the read says yes (Home's card usually read it before the page opened)
+     */
+    private static View localTile(Activity a, Facts f, boolean upright) {
+        localTile = null;
+        if (f.play == null || f.gameDir == null || f.packDir == null) return null;
+        Runnable again = f.again;
+        Boolean on = dev.peanuts.local.PlayTogether.offered(f.titleId, f.packDir, () -> {
+            if (facts == f && area == null && pane != null && pane.isAttachedToWindow() && again != null
+                    && Boolean.TRUE.equals(dev.peanuts.local.PlayTogether.offered(f.titleId, f.packDir, () -> { }))) again.run();
+        });
+        if (!Boolean.TRUE.equals(on)) return null;
+        View t = tile(a, LOCAL, dev.peanuts.local.LocalText.TILE_LINE, false, upright);
+        t.setOnClickListener(Feel.row(v -> dev.peanuts.local.PlayTogether.open(a, f.titleId, f.name, f.gameDir, f.packDir, f.play)));
+        localTile = t;
+        return t;
+    }
+
+    private static void explainLocal() {
+        Facts f = facts;
+        if (f == null) return;
+        BottomScreen.Explain e = start("local", LOCAL.icon, LOCAL.label, f.name, LOCAL.line);
+        e.keys = keys(new String[] {"A", "Open"}, playKeyIf(), new String[] {"B", "Home"});
+        show(e);
     }
 
     /** A tile of 36 dp with a Peanuts icon (as a settings row's) */
@@ -969,6 +1004,7 @@ public final class GamePage {
         }
         if (now == play) { explainPlay(); return true; }
         if (now == shaderView) { explainShader(); return true; }
+        if (localTile != null && isIn(now, localTile)) { explainLocal(); return true; }   // Peanuts Local
         for (View v = now; v != null && v != pane; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
             if (v.getTag() instanceof Tile) { explainArea(((Tile) v.getTag()).key); return true; }
             String[] place = g.placeOf.get(v);

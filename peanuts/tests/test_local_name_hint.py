@@ -25,6 +25,15 @@ class Wiring(unittest.TestCase):
         self.assertIn('PUi.add(box, PUi.small(a, NameHint.SEEN), 8);', p)
         self.assertIn('PUi.add(box, PUi.small(a, NameHint.LONG), 6);', p)
 
+    def test_no_name_question(self):
+        # the profile games start with plays under its own name (the root user's "Player" too); the host page's Change renames it
+        t = (APP / 'main/java/dev/peanuts/local/PlayTogether.java').read_text(encoding='utf-8')
+        self.assertIn('v -> { d[0].dismiss(); host(a, g); }', t)
+        self.assertIn('v -> { d[0].dismiss(); join(a, g); }', t)
+        self.assertNotIn('NAME_ASKED', t)
+        self.assertIn('UsersPage.nameDialog(a, LocalText.RENAME, me.name, ', t)
+
+
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
 class Jvm(unittest.TestCase):
     def test_name_hint(self):
