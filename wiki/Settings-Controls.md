@@ -42,6 +42,14 @@ Each connected gamepad is a player of its own. The quick menu's **Controllers > 
 - **What it does:** how far the phone's gyro turns the aim. Steps: 10, 20, 30, 40, 50, 60, 75, 100, 125, 150 %. 100 % is the real turn, as on a console. From the next start in Game settings; the quick menu's slider applies at each step. <!-- PEANUTS: in-game menus -->
 - **Default:** 50 %, because a held phone is heavier and less steady than a console.
 
+## Rebuild sideways motion
+<!-- PEANUTS: DM_MOTION_YAW_FILL -->
+- **What it does:** for a phone or handheld whose gyroscope does not report one of its three turns, the one about the screen's own axis (found on an AYN Thor). Motion aim then moves up and down but hardly to the side, less the flatter the handheld is held. On, the app works the missing turn out from the turn the gyroscope does report and from gravity, taking it as part of a level turn to the side.
+- **Where:** Settings > Advanced, or the game's Advanced section: **Rebuild sideways motion**. From the next start of the game.
+- **Limits:** hold the handheld tilted up, at least 20 degrees from flat: lying flat there is nothing to work the turn out from. A roll of the handheld (one side up) moves the aim to the side too.
+- **Default:** Off. A controller's own gyro is not changed.
+- **Is it your handheld?** Start a game with `DM_MOTION_LOG=1` (the developer rows), lay the handheld flat and spin it on the table: the log's `gyro` line shows three numbers, and the third stays at 0.000 when that turn is missing.
+
 ## Sources
 
 `MainActivity.java` (`buildSettings`), `GameSettings.java`, `TouchControls.java`, `PadPanel.java`, `PadMapUi.java`, `PadOrder.java`, `Prefs.java`, `android/README.md` (Controllers and players, In-game panel).
