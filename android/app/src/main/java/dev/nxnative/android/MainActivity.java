@@ -515,7 +515,7 @@ public final class MainActivity extends Activity {
         Ondevice.fromIntent(this, i);   // --es ondevice_dump <dump folder> [--ez ondevice_start true] (Ondevice)
         dev.peanuts.ui.BuildsPage.fromIntent(this, i);   // PEANUTS: a build's notification opens the Builds page (dev.peanuts.ui.BuildsPage)
         GpuDriver.fromIntent(this, i);   // --es gpu_driver_zip <zip> / --es gpu_driver <name | system>
-        if (!BuildConfig.NX_LIVE && i.getBooleanExtra("release_page_sample", false)) Updater.popup(this, ReleasePage.sample(this));   // test builds: --ez release_page_sample true shows the release page with a sample body
+        if (!BuildConfig.NX_LIVE && !BuildConfig.NX_RELEASE /* PEANUTS: nor in its release */ && i.getBooleanExtra("release_page_sample", false)) Updater.popup(this, ReleasePage.sample(this));   // test builds: --ez release_page_sample true shows the release page with a sample body
         PackUi.fromIntent(this, i);   // test app: --es pack_title <id> --es pack_export <folder> | --es pack_import <zip or folder>
         String fg = i.getStringExtra("frontend_game");   // FrontendLaunch: a game it could not start at once
         if (fg != null) { fromFrontend(new File(fg)); return; }

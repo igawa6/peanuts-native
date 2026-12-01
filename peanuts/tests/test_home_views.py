@@ -81,7 +81,7 @@ class Library(unittest.TestCase):
         self.assertIn('sort.setVisibility(several ? View.VISIBLE : View.GONE);', show, 'one game: no Sort')
         self.assertIn('find.setVisibility(several || !findText.isEmpty() ? View.VISIBLE : View.GONE);', show, 'nor Find, unless it has words to clear')
         space = method(self.src, 'private static void spaceHeader() {')
-        self.assertIn('for (View v : new View[] {t.row, t.buildAll, screensOffB}) {', space, 'the library, then the builds, then FAQ and Settings')
+        self.assertIn('for (View v : new View[] {t.row, t.buildAll, updateB, screensOffB}) {', space, 'the library, then the builds, then FAQ and Settings')
         self.assertIn('prev == t.row ? 22 : 10', space, 'a wider gap between the groups')
         self.assertIn('v.getVisibility() != View.VISIBLE', space, 'a hidden button leaves no gap')
         self.assertIn('d.shown(docked && any);', tools)

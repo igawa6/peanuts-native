@@ -184,6 +184,14 @@ public final class LibrarySettings {
         PUi.Setting quick = new PUi.Setting(a, "", "Quick menu button", null).chevron(a).value(QuickButton.label(a));
         quick.view.setOnClickListener(v -> QuickButton.row(a, () -> quick.value(QuickButton.label(a))));
         card.addView(quick.view);
+        // The app's own update (dev.peanuts.update.Updates; SettingsSections puts the rows under App › Updates): a newer version that is known, and what this one brought
+        if (dev.peanuts.update.Updates.offer() != null) {
+            PUi.Setting up = new PUi.Setting(a, "", "App update", Haptics.on(Haptics.Word.TICK, v -> UpdatePage.open(a))).chevron(a);
+            UpdateHint.follow(up.view, () -> up.value(UpdateHint.line()));
+            card.addView(up.view);
+        }
+        card.addView(new PUi.Setting(a, "", "Changelog", Haptics.on(Haptics.Word.TICK, v -> UpdatePage.openNotes(a))).chevron(a)
+                .value("What is new in " + dev.nxnative.android.BuildConfig.VERSION_NAME).view);
         // Build kits (dev.peanuts.build.Kits; SettingsSections puts the row under App › Updates): only an APK that downloads them has the row. An APK that brings
         // them and takes newer mod kits only has the row Mod kits in its place
         if (dev.peanuts.build.Kits.remote()) card.addView(KitsUi.row(a));

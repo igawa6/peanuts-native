@@ -5569,3 +5569,19 @@ Hades II (`0100A00019DE0000`) came from upstream with its base game v0 only. The
 | `docs/agents/game-patches.md` | generated | Hades II's frame rate rows in the index (`dm/tools/docs_patches.py`) | generated page |
 
 Upstream candidate: yes (a profile row and a data file).
+
+### The app's update: a download that goes on, its page, and the update from a bundled app (2026-12-01)
+
+An update was one attempt: a stopped download started over, nothing was checked before Android's installer but the size and the digest, a game or a build was closed
+without a question, the installer's question was lost when the app was in the background, and the notes were cut at 20,000 characters without tables or folded
+sections. The release also read `update.txt`, which names where updates come from and is meant for test apps. `dev.peanuts.update` and `dev.peanuts.ui.UpdatePage` do
+it now ([UPDATES.md](docs/UPDATES.md)); upstream's `Updater` keeps the check, its own page and download are not reached any more.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/Updater.java` | 8 | `override` is empty in the Peanuts release; `sources` takes `dir=` in a test build; `open` hands a refused list to `Updates.listAnswer`; `onStart`, `checkNow`, `popup` go to `UpdatePage`; the `offer` / `peanuts` block | `// PEANUTS`, `// PEANUTS begin` / `end` |
+| `android/app/src/main/java/dev/nxnative/android/MainActivity.java` | 1 | the sample page only in test builds | `/* PEANUTS */` |
+| `android/app/src/main/AndroidManifest.xml` | 1 | the `UpdatePage` activity, not exported | `<!-- PEANUTS -->` |
+| `android/README.md` | 1 | a line that names UPDATES.md | `<!--PEANUTS-->` |
+
+Upstream candidate: no (Peanuts' own updater).

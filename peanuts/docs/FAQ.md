@@ -158,6 +158,18 @@ Later, add or remove folders in Settings › Library. **Rescan** reads them agai
 
 The first build of a game needs its build kit, a small file with the game's shader list and fixes (usually under 1 MB), from the Peanuts Native releases on GitHub. The app asks first: nothing is downloaded until you tap **Allow downloads** on the build card, or turn on **Download build kits** in Settings › App › **Build kits**. After that the app keeps the kits of your games ready on Wi-Fi, so a build starts at once and works without internet. A kit holds data only, never code, and the app takes the releases' list of kits only when it carries their signature. GitHub sees your IP address and which game's kit was downloaded, as it does for app updates. No files, keys or saves are sent. Playing never needs the internet. To build without it, download the kit on another device from the releases page and pick it with **Use a kit file…**.
 
+### How do I update the app, and what happens to my games?
+
+The app asks GitHub at each start. A newer version opens its page once, and a button in Home's header and Settings › App › **App update** lead back to it. **Update** downloads it, checks it and hands it to Android, which asks before it installs. Games, builds, saves, mods and settings stay. Nothing is downloaded or installed on its own.
+
+- **The download stopped:** tap **Go on**. It continues where it stopped, also after the app or the device was closed. On mobile data the app asks first.
+- **A game or a build is running:** installing closes the app, so close the game or wait for the build first.
+- **Not enough space:** the update needs about twice its size for a moment. The message says how much is missing.
+- **Signed by someone else, or it does not fit the installed app:** the file is not from the same source as your app, and it was not installed. Get it from the project's releases page. Do not uninstall the app to get around it, that can delete your saves.
+- **GitHub limits downloads:** GitHub allows a number of requests an hour for each address, and some networks share one. The message says when to try again.
+
+Android does not install an older version over a newer one.
+
 ### Do my built games play after the app got smaller?
 
 Yes. From a version that carried the tables of all games to one that downloads build kits, games that are built keep playing without a kit and without internet. The app asks once whether to download the kits of your games; without a yes each build asks. Android does not install an older version over a newer one.

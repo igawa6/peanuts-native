@@ -190,6 +190,14 @@ public final class BottomScreen {
         if (rested) pendingExplain.run(); else UI.postDelayed(pendingExplain, 90);
     }
 
+    private static Explain pageExplain;   // what a page of the app over Home (UpdatePage) says here
+
+    /** A page of the app over Home (AppScreens): what its focus does, on this display; null: the logo again */
+    static void pageExplain(Explain e) {
+        pageExplain = e;
+        UI.post(BottomScreen::show);
+    }
+
     static boolean showing() { return panel != null && panel.isShowing(); }
 
     /**
@@ -403,6 +411,7 @@ public final class BottomScreen {
         BackgroundFlow.field(a.getDisplay(), d);
         Launch l = launch;
         if (l != null && l.page) panel.showLaunch(l.titleId, l.name, l.icon, "Starting the game");
+        else if (!started && pageExplain != null) panel.showExplain(pageExplain);
         else if (started && building != null && card != null && card.kind == Card.K_BUILDING) panel.showBuild(building);
         else if (started && card != null && openSettings != null) panel.showCard(card);
         else if (started && explain != null && (openSettings == null || setup)) panel.showExplain(explain);   // Settings' row, or the setup's step on Home

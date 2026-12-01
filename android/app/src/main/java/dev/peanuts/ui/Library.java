@@ -390,6 +390,7 @@ public final class Library {
     }
 
     private static Tools headerTools;
+    private static View updateB;
 
     /**
      * The header's buttons in three groups, a wider gap between them: the library's (Find, Sort, View), the builds' (Build all, Screens off: each only while it
@@ -399,7 +400,7 @@ public final class Library {
         Tools t = headerTools;
         if (t == null) return;
         View prev = null;
-        for (View v : new View[] {t.row, t.buildAll, screensOffB}) {
+        for (View v : new View[] {t.row, t.buildAll, updateB, screensOffB}) {
             if (v == null || v.getVisibility() != View.VISIBLE || !(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) continue;
             ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
             lp.setMarginStart(prev == null ? 0 : PUi.dp(v.getContext(), prev == t.row ? 22 : 10));
@@ -409,6 +410,7 @@ public final class Library {
         if (prev != null) ((ViewGroup.MarginLayoutParams) prev.getLayoutParams()).setMarginEnd(PUi.dp(prev.getContext(), 22));   // then FAQ and Settings
         if (t.row.getParent() instanceof View) ((View) t.row.getParent()).requestLayout();
         if (screensOffB != null) screensOffB.requestLayout();
+        if (updateB != null) updateB.setLayoutParams(updateB.getLayoutParams());   // it comes after the first layout: its start and end margins are read again
     }
 
     /** Runs on the library of this activity, when it has one */
@@ -430,6 +432,8 @@ public final class Library {
         bar.setGravity(Gravity.TOP);
         bar.addView(headerTools.row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         bar.addView(headerTools.buildAll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        updateB = UpdateHint.button(a, Library::spaceHeader);   // a newer version of the app, where its download is
+        bar.addView(updateB, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return bar;
     }
 
@@ -440,8 +444,22 @@ public final class Library {
      */
     public static LinearLayout homeHeader(LinearLayout header) {
         plainText(header);
+        oneLine(header);
         Themes.markIn(header);   // the app's mark in the chosen theme
         return header;
+    }
+
+    /** The app's name on one line, smaller when the header's buttons leave it less room (a phone held upright with the update's button) */
+    private static boolean oneLine(View v) {
+        if (v instanceof TextView && v.isAccessibilityHeading()) {
+            TextView t = (TextView) v;
+            int max = Math.round(t.getTextSize());
+            t.setMaxLines(1);
+            t.setAutoSizeTextTypeUniformWithConfiguration(Math.min(max - 1, PUi.dp(t.getContext(), 13)), max, 1, android.util.TypedValue.COMPLEX_UNIT_PX);
+            return true;
+        }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (oneLine(((ViewGroup) v).getChildAt(i))) return true;
+        return false;
     }
 
     private static void plainText(View v) {
