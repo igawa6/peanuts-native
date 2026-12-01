@@ -5531,3 +5531,15 @@ step failed on a missing `gen/dav1d/libdav1d.a`.
 | `scripts/build_ipa_from_nsp.py` | 1 | `gen/dav1d/libdav1d.a` in the first `make` | `# PEANUTS(upstream-candidate):` |
 
 Upstream candidate: yes.
+
+## `DM_VK_BIND_LOG`: the draw cap per shader pair, `DM_VK_BIND_LOG_N` (2026-11-30)
+
+`DM_VK_BIND_LOG` logged the first 12 draws in all. One frequent shader pair used all 12, so a rarer pair with the same vertex shader (for example a composite pass) never appeared in the log. The cap is now per (vertex, pixel) shader pair: `DM_VK_BIND_LOG_N` draws each (default 12), for at most 64 pairs, then the old shared cap of 12. Each logged draw has a head line (the pair, its draw count, colour target 0, whether a pass is open). The pixel stage's uniform buffers also log their first 8 words as floats. With `DM_VK_BIND_LOG` unset, nothing changes.
+
+| File | Hunks | Change | Marker |
+| :--- | :--- | :--- | :--- |
+| `dm/gfx/vk_android/vka_draw.c` | 1 | `draw_body`: the per-pair cap and the head line; the uniform buffer words | `// PEANUTS` comment on the added lines |
+| `docs/env_switches.tsv` | 1 | the `DM_VK_BIND_LOG_N` row (new); the `DM_VK_BIND_LOG` row text amended for the new cap | `[PEANUTS]` (allow-listed) |
+| `docs/advanced_settings.tsv` | 1 | the `DM_VK_BIND_LOG_N` row (new), `developer` / `Diagnostics` | none (generated list of switch names) |
+
+Upstream candidate: yes, a diagnostic switch only (Android).
