@@ -126,6 +126,12 @@ public final class GamePagePort {
             java.lang.reflect.Method build = MainActivity.class.getDeclaredMethod("build");
             build.setAccessible(true);
             build.invoke(act);
+            java.lang.reflect.Field resumed = MainActivity.class.getDeclaredField("resumed");
+            resumed.setAccessible(true);
+            if (!resumed.getBoolean(act)) return;   // its onResume does it
+            java.lang.reflect.Method views = MainActivity.class.getDeclaredMethod("onResumeViews");   // as after its own rebuilds: the file access card only when the access is missing
+            views.setAccessible(true);
+            views.invoke(act);
         } catch (ReflectiveOperationException | RuntimeException e) {
             android.util.Log.w("peanuts", "builds: Home's place was not drawn again: " + e);
         }

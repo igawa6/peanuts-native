@@ -49,6 +49,8 @@ class Wiring(unittest.TestCase):
         bind = body(p, 'private void bindCard(BottomScreen.Card k)')
         self.assertIn('PlayTogetherCard.line(dev.peanuts.local.LdnGames.tested(k.titleId))', bind)
         self.assertIn('CardRooms.line(k.titleId)', bind)
+        self.assertIn('PUi.pair(c, cardSecond, cardTogether)', p, 'beside Game page, so the card ends above the Settings hint')
+        self.assertIn('setHint(cardFits())', body(p, 'void showCard(BottomScreen.Card k)'), 'a card that still reaches it hides the hint, nothing covers its text')
 
     def test_browses_only_while_the_card_shows(self):
         bs = read(UI / 'BottomScreen.java')

@@ -102,6 +102,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('static final int OPEN_NOW = 10, OPEN_HISTORY = 11;', svc)
         self.assertNotIn('PendingIntent.getActivity(this, 0, open', svc)
         self.assertIn('public static void openBuild(android.app.Activity act, String titleId)', read(UP / 'GamePagePort.java'))
+        self.assertIn('getDeclaredMethod("onResumeViews")', read(UP / 'GamePagePort.java'), 'back on Home the file access card shows only without the access')
         ctl = read(APP / 'main/java/dev/peanuts/ctl/Ctl.java')
         self.assertIn('dev.nxnative.android.GamePagePort.openBuild(a, id);', ctl, "nav to=game: a game without a build opens at its Build area")
         self.assertIn('CtlPort.openBuilds(a, tab);', ctl, 'nav to=builds')

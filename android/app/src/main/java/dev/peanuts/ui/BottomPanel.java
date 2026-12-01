@@ -54,7 +54,8 @@ public final class BottomPanel extends Presentation {
     private Button settingsBtn;
     private int page = -1;
     private View[] pages;
-    private boolean wide, tall;
+    private boolean hintOn;
+    private boolean wide, tall, small;   // small: not wide, and no room for a card's second row of buttons
     private int coverDp;
     private final BackgroundTap tap = new BackgroundTap();
     private final int[] at = new int[2];
@@ -216,6 +217,7 @@ public final class BottomPanel extends Presentation {
         int w = cf.screenWidthDp, h = cf.screenHeightDp;
         wide = w >= 600 && w >= h * 1.25f;
         tall = h >= 340;
+        small = !wide && h < 480;
         coverDp = wide ? clamp(Math.round(h * 0.42f), 120, 280) : clamp(Math.round(h * 0.25f), 72, 120);
         stage.removeAllViews();
         start = new StartView(c);
@@ -224,8 +226,17 @@ public final class BottomPanel extends Presentation {
         if (hint != null) root.removeView(hint);
         hint = settingsBar(c);
         hint.setVisibility(View.GONE);
+        hintOn = false;
+        ((ScrollView) pages[CARD]).getChildAt(0).addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> { if (page == CARD) setHint(cardFits()); }));
         root.addView(hint, root.indexOfChild(stage) + 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         applyKeys();
+    }
+
+    /** Whether the card ends above the Settings hint (a long name, a companion and Play together can reach it on a small screen: then the hint goes) */
+    private boolean cardFits() {
+        ScrollView s = (ScrollView) pages[CARD];
+        View f = s.getChildAt(0);
+        return !s.isLaidOut() || f.getHeight() - f.getPaddingBottom() <= s.getHeight() - PUi.dp(getContext(), 56);
     }
 
     /** Centred column, capped width, scrolls on short screens; room for the Settings hint */
@@ -319,14 +330,13 @@ public final class BottomPanel extends Presentation {
             cardSecond.getLayoutParams().height = ViewGroup.LayoutParams.MATCH_PARENT;   // as tall as A
         } else {
             PUi.add(cardBox, cardPrimary, 16);
-            PUi.add(cardBox, cardSecond, 10);
         }
         // the bottom screen takes no key focus (FLAG_NOT_FOCUSABLE): a controller reaches Play together through Y, the game's page, which has it too
         cardTogether = keyButton(c, null, dev.peanuts.local.LocalText.PLAY_TOGETHER, v -> act(v, shownCard == null || slidingTo != null ? null : shownCard.together, false));
         cardTogetherLine = PUi.small(c, "");
         cardNearby = PUi.small(c, "");
         LinearLayout under = wide ? info : cardBox;
-        PUi.add(under, cardTogether, 10);
+        PUi.add(under, wide ? cardTogether : PUi.pair(c, cardSecond, cardTogether), 10);   // beside Game page: under it the card reached the Settings hint on a small screen
         PUi.add(under, cardTogetherLine, 8);
         PUi.add(under, cardNearby, 4);
         col.addView(cardBox);
@@ -600,7 +610,7 @@ public final class BottomPanel extends Presentation {
 
     /** Another game slides in from where the D-pad went; the same one updates in place */
     void showCard(BottomScreen.Card k) {
-        setHint(true);
+        setHint(cardFits());
         boolean other = shownCard != null && !shownCard.titleId.equals(k.titleId);
         if (page == CARD && (other || slidingTo != null) && Motion.on() && stage.isShown()) { slide(k); return; }
         bindCard(k);
@@ -662,6 +672,9 @@ public final class BottomPanel extends Presentation {
         if (k.second != null) cardSecond.setText(k.secondLabel);
         boolean together = k.together != null;
         cardTogether.setVisibility(together ? View.VISIBLE : View.GONE);
+        ViewGroup.LayoutParams tile = cardTile.getLayoutParams();
+        int side = PUi.dp(c, together && small ? 72 : coverDp);
+        if (tile.width != side) { tile.width = side; tile.height = side; cardTile.setLayoutParams(tile); }
         setLine(cardTogetherLine, cardTogetherLine, together ? PlayTogetherCard.line(dev.peanuts.local.LdnGames.tested(k.titleId)) : null);
         setLine(cardNearby, cardNearby, together ? CardRooms.line(k.titleId) : null);
         cardBox.setAlpha(1f);
@@ -853,7 +866,8 @@ public final class BottomPanel extends Presentation {
 
     private void setHint(boolean on) {
         boolean show = on && tall;
-        if (hint == null || (hint.getVisibility() == View.VISIBLE) == show) return;
+        if (hint == null || hintOn == show) return;   // not its visibility: it stays visible while it fades out
+        hintOn = show;
         hint.animate().cancel();
         if (show) {
             hint.setVisibility(View.VISIBLE);
