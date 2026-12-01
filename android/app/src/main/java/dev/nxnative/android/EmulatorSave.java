@@ -3,9 +3,12 @@ package dev.nxnative.android;
 // [nand/]user/save/0000000000000000/<user, 32 hex digits>/<title ID>/, and Import save… takes the picked folder as the save itself: a player who picked the
 // user's folder (or the tree above it) got a save folder full of other games' folders, and the game started with no save. find() looks in what was picked for
 // the folder named by this game's title ID, one for each user of the emulator that has one, and SaveUi restores from the one found (or the one the player picks).
+// A picked folder is read through the provider and copied into the app before it is restored from, so scan() first lists it where it is (Node: no file is
+// read) and says whether this game's folders alone need copying: an emulator's whole folder holds every game's save and may hold its firmware too.
 // No Android classes: peanuts/tests/test_emulator_save.py runs EmulatorSaveJvmTest on the JVM.
 
 import java.io.File;
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -44,6 +47,52 @@ final class EmulatorSave {
     private static boolean way(String n) {
         String l = n.toLowerCase(Locale.ROOT);
         return l.equals("nand") || l.equals("user") || l.equals("save") || l.equals("saves") || n.equals("0000000000000000") || user(n);
+    }
+
+    /** A folder or file of a tree that is listed where it is (the picked folder through the provider; a File in the JVM test) */
+    interface Node {
+        String name();
+        boolean dir();
+        List<? extends Node> children() throws IOException;
+    }
+
+    /** What a picked tree holds, from its listing alone. Each entry is the folders from below the picked one down to the folder meant */
+    static final class Scan {
+        /** The folders named by this game's title ID (empty ones too: look() leaves those out once they are copied) */
+        final List<List<Node>> found = new ArrayList<>();
+        /** The folders of other title IDs on the way */
+        final List<List<Node>> others = new ArrayList<>();
+        /** The folders that lead to the users' folders */
+        final List<List<Node>> ways = new ArrayList<>();
+        /** The picked folder holds a file of its own */
+        boolean files;
+
+        /**
+         * Whether this game's folders are all that has to be copied, with the other folders made empty so that look() and refuse() say of the copy what they
+         * would say of the whole tree: an emulator's tree with this game in it, or a folder of other games alone (which refuse() then refuses). False: the
+         * picked folder may be the save itself and is copied whole, as before
+         */
+        boolean narrow() { return !found.isEmpty() || !others.isEmpty() && !files; }
+    }
+
+    static Scan scan(Node root, String titleId) throws IOException {
+        Scan out = new Scan();
+        for (Node n : root.children()) if (!n.dir()) out.files = true;
+        scan(root, titleId, new ArrayList<>(), out);
+        return out;
+    }
+
+    private static void scan(Node d, String titleId, List<Node> path, Scan out) throws IOException {
+        if (path.size() >= DEPTH) return;
+        for (Node f : d.children()) {
+            if (!f.dir()) continue;
+            String n = f.name();
+            List<Node> p = new ArrayList<>(path);
+            p.add(f);
+            if (n.equalsIgnoreCase(titleId)) out.found.add(p);
+            else if (titleId(n)) out.others.add(p);
+            else if (way(n)) { out.ways.add(p); scan(f, titleId, p, out); }
+        }
     }
 
     static Look look(File from, String titleId) {
