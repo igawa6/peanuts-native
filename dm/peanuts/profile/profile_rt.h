@@ -90,6 +90,9 @@ typedef struct {
     uint32_t tbuf_copy_off;   // PEANUTS: game.tsv tbuf_copy off (vka_draw.c tbuf_view)
     uint32_t sparse_plain_all;   // PEANUTS: profile sparse_plain_all (vka_tex.c storage_mode / vka_tex_mirror_mip)
     uint32_t avc_reorder;   // PEANUTS: game.tsv avc_reorder (movie_avc_android.c open_codec)
+    // PEANUTS begin(upstream-candidate): the new runtime fields in one block (the order of LAYOUT in gen_runtime_profile.py)
+    uint32_t tbuf_store_copy;   // game.tsv tbuf_store_copy (vka_draw.c tbuf_store_view)
+    // PEANUTS end
 } dm_game_profile_t;
 
 // A few checkpoints along the layout (found in review), so a field inserted or resized in the wrong place fails the build here, at the

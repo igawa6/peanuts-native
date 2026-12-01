@@ -38,3 +38,5 @@ shader_note	Mario + Rabbids Kingdom Battle shaders
 depth_mode	zero
 # Movement and camera use both sticks.
 pad_layout	full
+# PEANUTS: the sky compute shaders 38c757aa0b2d5dea (binding 5, 208 B) and 6df283f716e87420 (binding 2, 32 B) store into storage texel buffers 32 bytes off the 64-byte offset alignment of the device: stored through an aligned scratch copy, so the sun colour is written and the lighting is not lost; DM_VK_TBUF_STORE_COPY=0/1 overrides
+tbuf_store_copy	on
