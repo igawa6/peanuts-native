@@ -19,14 +19,9 @@
 
 ## What it is
 
-Peanuts Native turns a dump of a Switch 1 game you own into an Android app on your phone. It is not an emulator. The
-game's own ARM64 code is rewritten to run directly on the phone's CPU, its graphics are replayed on Vulkan, and its
-shaders are translated on the device. Everything happens on the phone: you pick the game file, tap Build, and play.
-
-On a dual-screen handheld such as the AYN Thor, the game plays on the top screen and the bottom screen shows a
-companion for that game: a map, your party, items or quests, read live from the running game and touchable. Companions
-use the same package format as [Eden Duo](https://github.com/igawa6/eden-duo), so every Eden Duo companion works here
-too.
+Peanuts Native runs a Switch 1 game you own natively on arm64 hardware. It is not an emulator. The game's own ARM64
+code runs directly on the CPU, rewritten only where the host requires it, its graphics are replayed on Vulkan, and its
+shaders are translated ahead of time to SPIR-V. No Nintendo firmware is involved.
 
 ## Linux/arm64
 
@@ -138,68 +133,12 @@ Peanuts Native 0.1.9 includes 87 games. The Companion column shows whether a gam
 
 The 0.1.9 release candidate installed over 0.1.8 on an AYN Thor with Adreno 740 and Turnip 27.0.0-R2, and it kept every save and the whole library. Metroid Dread made its shaders again in about half a minute and then played at 60 fps. Super Mario Odyssey held 60 fps in the Wooded Kingdom, Hogwarts Legacy played at 60 fps, and Trails in the Sky 1st Chapter played at 60 fps at its full resolution. DRAGON BALL Z: KAKAROT drew clean textures at 30 fps, and Breath of the Wild kept its sound at normal speed with a 30 fps cap. <!-- PEANUTS: what this release was checked on -->
 
-## What you need
+## Android
 
-- A dual-screen Android handheld. Peanuts Native is developed and tested on the AYN Thor. On a single-screen phone the
-  game still runs, without the companion.
-- Android 13 or later, a Snapdragon GPU with Vulkan 1.3, and 12 GB of RAM or more. A Turnip Vulkan driver is
-  recommended; the app can download one.
-- Android 12 (experimental): the app installs and opens, and the library, settings, imports and saves work, but games
-  need Android 13. Starting a game says so. <!-- PEANUTS: Android 12 support (app only) -->
-- Free storage for the game and its build. Plan for the size of the game plus a few GB.
-- Your own `prod.keys`, your own firmware dump (a folder or a `.zip`) and your own game dump (NSP, XCI, either compressed
-  as NSZ or XCZ, or a dump folder), with its update. <!-- PEANUTS: .nsz and .xcz (issue #149) -->
-
-## Your keys and games
-
-Peanuts Native only runs games you dumped from your own console, with keys from that console. It contains no Nintendo
-code, firmware or keys, never downloads any, and does not link to places that offer them. Nobody from this project
-will ever ask you for money, keys or game files.
-
-## Getting started
-
-1. Install the APK and allow All files access when asked.
-2. On the first screen, add your **Keys** (`prod.keys`), pick your **Game folder**, and add your **Firmware**. Both
-   keys and firmware are needed before the first build. A build folder is optional (Settings, Library, **Build
-   folder**): pick one, on the phone or the microSD card, to keep every build there, organized by title ID.
-3. Open a game from the library and tap **Build**. The app imports the game, rewrites its code, translates its
-   shaders and installs its companion. Most games take 5 to 40 minutes on the Thor.
-4. Tap the game to play. The companion starts on the bottom screen.
-
-Hold a game's cover to open its own page: picture and speed settings, mods, the companion, saves and storage.
-After an app update, rebuilding every game is strongly recommended: hold the cover, open **Storage**, tap
-**Build again**, then **Rebuild**.
-
-## Settings worth knowing
-
-- **Console mode**: Docked or Handheld, for all games in Settings and per game on its page. It can also be changed
-  while the game runs, from the in-game panel.
-- **Resolution scale** (first version): 0.5x to 2x of the size the game draws at. Not every effect follows it.
-- **Mods & Cheats**: hold the cover, then **Mods & Cheats**. Cheats work for every game: add a cheat file, a zip or a
-  folder, and each cheat has a switch that works at once, also from the in-game panel's **Mods** tab. Install a mod
-  from a folder or a zip. It is on
-  from the game's next start, and each mod has a switch and a delete button. A mod that changes the game's code gets
-  a build with mods, which starts by itself (it waits while another build runs). Until that build is ready, **Play**
-  says when it will be, so the game never opens your modded save without its mod. After a failed build, tap **Build
-  with mods** to try again. <!-- PEANUTS: issue #514 -->
-- **Saves**: back up, restore, import and **Delete save data** on the game's **Saves** tab.
-
-A game can also be built on a computer and pushed to the device: see [BUILDER.md](peanuts/docs/BUILDER.md). The builder is tested
-on macOS and Linux. Windows is written but not tested yet. On Linux it also builds four games whose shaders are
-Oodle-compressed or in Unreal archives; for the Oodle ones it compiles a separate open-source decoder (ooz,
-GPL-3.0-or-later), which is used on the computer only and is not part of the app.
-
-## Companions
-
-Open Settings, then Screens, then Dual-screen companions, to see every companion and every release of it. You can install, update, remove or
-roll back to an earlier release, and each download is checked against its published checksum before it is used.
-Without the internet, **Install from file** there takes a companion's `.dsmod.zip` from the device, with the same checks. A
-game without a companion shows its live stats on the bottom screen, or its cover, or leaves the screen to Android
-(Settings, Screens, **Games without a companion**). Companion screens give haptic feedback when you
-tap them.
-
-The companions themselves are published in
-[eden-duo-companions](https://github.com/igawa6/eden-duo-companions), with screenshots and what each one shows.
+The Android launcher (dual-screen handhelds, Snapdragon GPU, Android 13+) is maintained upstream at
+[igawa6/peanuts-native](https://github.com/igawa6/peanuts-native). Refer there for the Android APK, its getting
+started guide, companions, and Android-specific settings. The game profiles and the core host in this fork stay in
+sync with upstream and work on Android too.
 
 ## FAQ
 
