@@ -5412,3 +5412,7 @@ again on the return after a permanent loss).
 Peanuts' own files, no marker: `android/app/src/main/java/dev/peanuts/PeanutsPrefs.java` (`mixAudio`), `ui/LibrarySettings.java` (the row),
 `ui/SettingsSections.java` (its place under Extras, the App section's line), `ui/SettingsHelp.java` (its explanation), `jvmtest/.../SettingsSectionsJvmTest.java`,
 `peanuts/scripts/icons.py` and `android/app/src/peanuts/res/drawable/pi_audio.xml` (its icon), `peanuts/tests/test_smooth_experience.py` (Extras' rows).
+
+### Mario + Rabbids Kingdom Battle 1.9.589692, Android section of its note (2026-12-01)
+
+`dm/games/010067300059A000/README.md` (Banana Native's note for the profile) gets a `PEANUTS begin`/`end` `## Android` section and a `PEANUTS` bullet under `## Open` recording AYN Odin2 Portal runs on both Turnip v30 (whitebelyash branch, ~23 min / 41,405 frames native plus an earlier ~5 min Lossless Scaling check) and Qualcomm's system driver (~12 min / 21,764 frames) with a macOS-built pack (`v589824` + DLCs 1–4): stable 30 fps, peak 2,666 MiB footprint / 986 MiB GPU on Turnip, clean on Turnip, minor hair/flag artifacts on the system driver. No `game.tsv` key, `patches.py` cut, shader table, seed or code changed. The release list and catalog row are not touched here. Upstream candidate: no.
