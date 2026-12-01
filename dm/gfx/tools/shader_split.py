@@ -3469,8 +3469,54 @@ def unsized(d, where):
         if dec is None: why = f'the frame needs zstd dictionary {did}, which Pack/ZsDic.pack.zs does not have'
         elif len(dec) == n: return dec
         else: why = f'the size prefix says {n} bytes, the frame holds {len(dec)}'
+    if (dec := chained(d)) is not None: return dec   # PEANUTS(upstream-candidate): Big Ant Studios' chunk chains (Tiebreak), tried only where HAL's reading fails, so other games read as before
     print(f'[RED] {where}: a size-prefixed frame that did not open ({why}): the file is read as it is', flush=True)   # a container that stays closed holds its shaders unread
     return d
+
+def chained(d):
+    """PEANUTS(upstream-candidate): Big Ant Studios' RomFS files (Tiebreak: Official Game of the ATP and WTA, 42,321 of its 54,867 files): a chain of chunks, each a 4-byte little-endian
+    length that counts itself, then a zstd frame of at most 256 KiB decoded, or the chunk's bytes stored as they are (105 files have such chunks); the first chunk is a frame and the chain ends
+    exactly at the file's end → the chunks decoded and joined, or None for any other bytes"""
+    o, chunks = 0, []
+    while o < len(d):
+        n = struct.unpack_from('<I', d, o)[0] if o + 8 <= len(d) else 0
+        if n < 8 or o + n > len(d) or not chunks and d[o + 4:o + 8] != ZSTD_MAGIC: return None
+        chunks.append(d[o + 4:o + n]); o += n
+    try: return b''.join(zstd_mod().decompress(c) if c[:4] == ZSTD_MAGIC else c for c in chunks)
+    except MemoryError: raise
+    except Exception: return None
+
+def bigant_shaders(d, label):
+    """PEANUTS(upstream-candidate): Big Ant Studios' shader blob (Tiebreak: one RomFS file, 76.8 MB decoded, 5,729 graphics and 154 compute shaders): control sections and a pool of code areas
+    (one after the other, each exactly its control's +0x704 long), paired by the blob's own records {u32 code area offset from the pool's start (its first code area), u32 control section offset
+    from the record's second word}. The graphics records are in the order of their control sections; the compute ones are not, so pairing goes by record, never by order or by length (one
+    compute length is shared by 30). A record is found by value: an aligned word whose value puts a code header at pool + value, followed by a word that points at a control magic; it is kept
+    only when the control's code length fits before the next code area. A control section with more than one such code area is reported and left out"""
+    ctls = {m.start() for m in re.finditer(re.escape(CTL_MAGIC), d) if not m.start() & 3}
+    codes = [m.start() for m in re.finditer(re.escape(GFX_MAGIC) + b'|' + re.escape(CS_MAGIC), d) if not m.start() & 3]
+    if not ctls or not codes: return []
+    pool = codes[0]; at = {a - pool: i for i, a in enumerate(codes)}
+    words = memoryview(d)[:len(d) // 4 * 4].cast('I')
+    if sys.byteorder != 'little': words = [int.from_bytes(d[o:o + 4], 'little') for o in range(0, len(d) // 4 * 4, 4)]
+    found = {}
+    for i in range(len(words) - 1):
+        k = at.get(words[i])
+        if k is None: continue
+        c = 4 * (i + 1) + words[i + 1]
+        if c not in ctls or c + 0x708 > len(d): continue
+        a, end = codes[k], codes[k + 1] if k + 1 < len(codes) else len(d)
+        if struct.unpack_from('<I', d, c + 0x704)[0] <= end - a: found.setdefault(c, set()).add(a)
+    out = []
+    for c in sorted(found):
+        if len(found[c]) > 1:
+            print(f'[RED] {label} control @{c:#x}: {len(found[c])} records give it different code areas: left out', flush=True); continue
+        ctl = d[c:c + ctl_len(d[c:c + 0x880])]; a = found[c].pop()
+        code = d[a:a + struct.unpack_from('<I', d, c + 0x704)[0]]
+        st = glslc_stage(ctl, code); why = check(label, st, ctl, code) if st else 'no stage'
+        if why: print(f'[RED] {label} control @{c:#x}: {why}: left out', flush=True)
+        else: out.append((f'{label}#BIGANT@{c:#x}', st, ctl, code))
+    if out and len(out) != len(ctls): print(f'[RED] {label}: {len(out)} of its {len(ctls)} control sections paired with a code area', flush=True)
+    return out
 
 def unity_program(code, where, stage=None):
     """Unity's Switch program code → [(stage, control, code)]; stage = the subprogram's stage from m_ParsedForm, which only the pre-2019.3 layout needs"""
@@ -3675,9 +3721,12 @@ def scan_blob(d, label, out, depth=0, left=None):
         if m.start() + 0x20 > len(d): continue   # too near the end for a BNSH header
         size = struct.unpack_from('<I', d, m.start() + 0x1c)[0]
         if m.start() + size <= len(d) and d[m.start() + 0x60:m.start() + 0x64] == b'grsc': out.extend(bnsh_shaders(d, m.start(), label))
+    had = len(out)   # PEANUTS(upstream-candidate): the shaders the readers above found in this blob
     if MGFX in d: out.extend(mgfx_shaders(d, label))
     if NEEDLE in d: out.extend(needle_shaders(d, label))
     if SUMO_NX in d or NVNSH in d: out.extend(sumo_shaders(d, label))
+    # PEANUTS(upstream-candidate): Big Ant Studios' shader blob (Tiebreak), read only where no other reader found a shader and the blob holds no BNSH file or GLSLC output, so other games' tables stay as they were
+    if len(out) == had and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))
 
 def group(label):
     """source group (second half of the package file name)"""
@@ -4395,7 +4444,7 @@ def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no ar
         try: pairs = unity_shaders(d, '/' + rel, found, trees if not TREES else dict(TREES))
         except unityfs.NoTree: return rel, {}, set(), 'defer'
         return rel, uniq_keys(found), var_pairs(found) | {(a, b, 'prog') for a, b in pairs}, trees
-    elif b'BNSH\0\0\0\0' not in d and b'BAHS' not in d and d[:4] != b'MSHD' and d[:4] != b'NDSR' and d[:4] != b'NARC' and d[:4] != b'NDVE' and not (d[:4] == b'SARC' and b'Yaz0' in d) and b'\x91\x68\x86\x19' not in d and MGFX not in d and NEEDLE not in d and d[:8] != PACX4 and d[:8] != SUMO_MUX and SUMO_NX not in d and NVNSH not in d: return rel, {}, set(), {}   # a SARC may hold Yaz0 members, a NARC packed ones (cra.undo)
+    elif b'BNSH\0\0\0\0' not in d and b'BAHS' not in d and d[:4] != b'MSHD' and d[:4] != b'NDSR' and d[:4] != b'NARC' and d[:4] != b'NDVE' and not (d[:4] == b'SARC' and b'Yaz0' in d) and b'\x91\x68\x86\x19' not in d and MGFX not in d and NEEDLE not in d and d[:8] != PACX4 and d[:8] != SUMO_MUX and SUMO_NX not in d and NVNSH not in d and not (CTL_MAGIC in d and GFX_MAGIC in d): return rel, {}, set(), {}   # a SARC may hold Yaz0 members, a NARC packed ones (cra.undo). PEANUTS(upstream-candidate): loose control sections with code areas (Big Ant's shader blob, bigant_shaders)
     else:
         scan_blob(d, '/' + rel, found)
         # whole GLSLC outputs in a file no other reader takes (FINAL FANTASY TACTICS - The Ivalice Chronicles: its engine's technique files, resources_nx/…/shader/*.tec, 261 outputs beside
