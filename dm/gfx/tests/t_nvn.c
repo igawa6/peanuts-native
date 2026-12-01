@@ -209,6 +209,20 @@ int main(void) {
         P(nvnBufferFinalize)(buffer); P(nvnMemoryPoolFinalize)(&private_pool);
     }
 
+    // PEANUTS(upstream-candidate): the public getter must write all four caller outputs, including unset and reset builders.
+    {
+        NVNtextureBuilder tb = {0}; NVNtextureSwizzle s[4];
+        const NVNtextureSwizzle expected[][4] = {{2, 3, 4, 5}, {0, 1, 5, 2}, {4, 3, 1, 0}, {2, 3, 4, 5}};
+        P(nvnTextureBuilderSetDefaults)(&tb);
+        for (unsigned i = 0; i < 4; i++) {
+            if (i == 3) P(nvnTextureBuilderSetDefaults)(&tb);
+            else if (i) P(nvnTextureBuilderSetSwizzle)(&tb, expected[i][0], expected[i][1], expected[i][2], expected[i][3]);
+            for (unsigned j = 0; j < 4; j++) s[j] = (NVNtextureSwizzle)-1;
+            P(nvnTextureBuilderGetSwizzle)(&tb, &s[0], &s[1], &s[2], &s[3]);
+            for (unsigned j = 0; j < 4; j++) EXPECT("builder swizzle default/set/reset", expected[i][j], s[j]);
+        }
+    }
+
     // 4. Texture storage size (block-linear: GOB = 64 B × 8 rows; block height from the GOB count of "height × 1.5": ≥16→16, ≥8→8 ...)
     //    256×256 RGBA8: 1024 B per row = 16 GOBs; height 256 rows = 32 GOB rows, block height 16 GOBs → 2 blocks; 16×2×(512×16) = 262144
     size_t al; EXPECT("256x256 RGBA8 size", 262144, tex_size(NVN_FORMAT_RGBA8, 256, 256, 0, &al));

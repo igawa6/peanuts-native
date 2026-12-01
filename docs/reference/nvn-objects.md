@@ -721,6 +721,15 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** implemented: `nvnTexturePoolGetSize` / `nvnSamplerPoolGetSize` and their memory pool / offset getters; `nvnCommandBufferFenceSync`, which Unreal's RHI records in its command buffers ([Fence syncs recorded in command buffers](#fence-syncs-recorded-in-command-buffers)); `nvnTextureGetTextureAddress` (pool address + offset, as `nvnMemoryPoolGetBufferAddress`); `nvnCommandBufferGetCommandMemorySize` (used + free, as in NVN; `GetCommandMemoryFree` is what is left in the current segment).
 - **Found on:** [Octopath Traveler 0](../../dm/games/01005270232F2000/README.md) (the pool getters and `nvnCommandBufferFenceSync`, new with Unreal); [DRAGON QUEST XI S](../../dm/games/01006C300E9F0000/README.md) (Unreal Engine 4.18: `nvnTextureGetTextureAddress`, `nvnCommandBufferGetCommandMemorySize`).
 
+<!-- PEANUTS(upstream-candidate) begin -->
+### Texture builder channel getter leaves outputs unset
+
+- **Symptom:** repeated `nvnTextureBuilderGetSwizzle` unimplemented-call warnings; the caller's four output values remain unset.
+- **Cause:** `TextureBuilderSetSwizzle` and `TextureGetSwizzle` existed, but the builder getter was still a void stub. Prime 4 copies the returned stack values into its texture descriptor at `main+0x1eaf3c` (build `8275fbe1ec5191c279f3a943ad8524f4`).
+- **Fix:** return the stored channel mapping, or R/G/B/A after `SetDefaults`, using the same packed values as the setter. Regression cases cover default, two explicit mappings and reset; the actual functions also pass a small C fixture on macOS and Android. The full `t_nvn` suite is blocked on this Mac by its SDK lacking Metal 4 declarations. A connection to the visor artifacts has not been established.
+- **Found on:** [Metroid Prime 4: Beyond](https://github.com/igawa6/peanuts-native/pull/1156).
+<!-- PEANUTS end -->
+
 ### Builder storage getters
 
 - **Symptom:** `[RED] NVN unimplemented function called: nvnTextureBuilderGetMemoryOffset`, then `nvnTextureBuilderGetRawStorageClass`.
