@@ -41,6 +41,8 @@ public final class Hud {
     /** Value colours: white is normal, yellow a warning, red a bad value (the dot's green stays in LEVEL) */
     private static final int WHITE = 0xFFFFFFFF, YELLOW = 0xFFFFC107, RED = 0xFFF44336;
     private static final int[] LEVEL = {0xFF4CAF50, YELLOW, RED};
+    /** Game speed below this is slow: the pill colours it, the overlay line and the HUD row appear only then (at full speed they would say nothing). */
+    public static final float SLOW_SPEED = 0.95f;
     /** LABEL: the widest label ("GAME") and the column every label is padded to; MIN_VALUE: the narrowest value column */
     private static final int BARS = 48, WINDOW = 512, LABEL = 4, MIN_VALUE = 10;
     private static final float GIB = 1024f * 1024f * 1024f;
@@ -119,7 +121,7 @@ public final class Hud {
             Row r = new Row("FT", String.format(Locale.ROOT, "%.1f ms", rate[2]));
             if (!Float.isNaN(target) && !Float.isNaN(rate[2])) r.color = warn(FrameStats.level(rate[2], target));
             rows.add(r);
-            if (rate.length > 6 && rate[6] >= 0) rows.add(new Row("SPD", String.format(Locale.ROOT, "%.0f%%", rate[6] * 100f)));   // game speed
+            if (rate.length > 6 && rate[6] >= 0 && rate[6] < SLOW_SPEED) rows.add(new Row("SPD", String.format(Locale.ROOT, "%.0f%%", rate[6] * 100f)));   // game speed
         }
         if (item(c, "gpu") && fresh && rate[5] >= 0) rows.add(new Row("GPU", String.format(Locale.ROOT, "%.1f ms", rate[5])));
         if (item(c, "cpu") && !Float.isNaN(cap)) {
@@ -297,7 +299,7 @@ public final class Hud {
             put(s, "fps", GREY, UNIT_SIZE, false);
             if (fresh && rate.length > 6 && rate[6] >= 0) {   // game speed
                 put(s, "SPD", GREY, SECONDARY_SIZE, false);
-                put(s, String.format(Locale.ROOT, "%.0f%%", rate[6] * 100f), rate[6] < 0.95f ? LEVEL[1] : WHITE, SECONDARY_SIZE, false);
+                put(s, String.format(Locale.ROOT, "%.0f%%", rate[6] * 100f), rate[6] < SLOW_SPEED ? LEVEL[1] : WHITE, SECONDARY_SIZE, false);
             }
         }
         boolean bars = false;

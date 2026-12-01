@@ -227,7 +227,7 @@ final class Overlay {
             else s.append(String.format(Locale.ROOT, "%.0f fps", rate[0]));
         }
         if (fps && fresh) line(s, String.format(Locale.ROOT, "%.1f ms", rate[2]));
-        if (fps && fresh && rate[6] >= 0) line(s, String.format(Locale.ROOT, "Speed %.0f%%", rate[6] * 100f));   // PEANUTS: game speed
+        if (fps && fresh && rate[6] >= 0 && rate[6] < dev.peanuts.overlay.Hud.SLOW_SPEED) line(s, String.format(Locale.ROOT, "Speed %.0f%%", rate[6] * 100f));   // PEANUTS: game speed
         if (fps && (rate[3] == 1 || rate[3] == 2)) line(s, "LSFG");
         if (fps && rate[3] < 0) line(s, "no LSFG");
         if (gpu && fresh && rate[5] >= 0) line(s, String.format(Locale.ROOT, "GPU %.1f ms", rate[5]));
