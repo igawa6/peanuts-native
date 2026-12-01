@@ -187,8 +187,6 @@ public final class Library {
     private LinearLayout stage;          // Row and Carousel: the strip and its facts, between the tabs and the key bar (stageBox)
     private boolean stageLocked;         // the stage holds the page at its top (stageBox; let go when even the least cover does not fit, fit)
     private LinearLayout keyBar;         // Row and Carousel on a wide screen with a controller: what A and Y do, at the bottom as on a console's home
-    private View tint;                   // Row and Carousel: the page tinted with the chosen cover's colour (in the page's frame, under the column)
-    private int tintColor, tintEnd;   // the tint's two colours now: the cover's top left and its bottom right, over the page's own
     // ---- What a rebuild keeps (the grid is torn down and built again by every render that changes something) ----
     private String shown;   // the signature of what the box shows now (see render); null: build it again whatever it would be
     private final Map<String, View> keyed = new HashMap<>();   // the library's own focusable views by a key that outlives a rebuild ("cover:<title ID>", "chip:<filter>", "find", "hidden")
@@ -1463,7 +1461,6 @@ public final class Library {
         hadNote = note != null;
         if (last != null && docked() && !HomeViews.shelf(view) && filter != BUILDING) PUi.add(box, continueCard(last), 6);   // a phone upright: a card over the games
         int firstRow = box.getChildCount();   // the grid's first row in the box (Motion.enterRows)
-        if (filter == BUILDING || show.isEmpty()) untint();   // the other views keep the chosen game's colours (tint)
 
         // the Building filter: the full cards, two per row
         if (filter == BUILDING) {
@@ -2047,7 +2044,6 @@ public final class Library {
         chosenId = k.r.id();
         Haptics.play(v, Haptics.Word.TICK);
         fillPane(k, true);
-        tint(k.r);
         bottom(k.r, k.tap, k.hold);
     }
 
@@ -2376,7 +2372,7 @@ public final class Library {
             if (nameView != null) nameView.setTextColor(PUi.col(a, f ? R.color.bn_banana : nameColor));   // at once: a colour animation would redraw the text every frame
             noteFocus(key, f);
             Motion.focus(tile, f, restoring);
-            if (f) { chosenId = r.id(); bottom(r, k.tap, k.hold); tint(r); if (split) fillPane(k, true); }
+            if (f) { chosenId = r.id(); bottom(r, k.tap, k.hold); if (split) fillPane(k, true); }
             nameBar(k, f);
         });
         track(cover, key, tile);
@@ -2487,7 +2483,7 @@ public final class Library {
         String key = "cover:" + r.id();
         row.setOnFocusChangeListener((v, f) -> {
             noteFocus(key, f);
-            if (f) { chosenId = r.id(); bottom(r, k.tap, k.hold); tint(r); if (split) fillPane(k, true); }
+            if (f) { chosenId = r.id(); bottom(r, k.tap, k.hold); if (split) fillPane(k, true); }
         });
         track(row, key, k.tile);
         bind(row, k, k.tile);
@@ -2530,7 +2526,6 @@ public final class Library {
                 chosenId = k.r.id();
                 fillFacts(k);
                 if (made[0].isFocused() || byUser) bottom(k.r, k.tap, k.hold);
-                tint(k.r);
             }
             @Override public void tap(int i) {
                 if (i < 0 || i >= ks.size()) return;
@@ -2593,7 +2588,6 @@ public final class Library {
         }
         unclip(sh);
         fillFacts(ks.get(at));
-        tint(show.get(at));
         fit(sh, view, beside, upright ? big : Math.round(content * (carousel ? 0.34f : 0.36f)));
     }
 
@@ -2858,62 +2852,6 @@ public final class Library {
         }
         b.setFocusable(false);   // the strip has the controller: A and Y are its keys
         return b;
-    }
-
-    // ---- Carousel: the page tinted with the chosen cover ----
-
-    private final Map<String, int[]> coverColors = new HashMap<>();
-    private android.animation.ValueAnimator tintAnim;
-
-    /**
-     * Home takes on the chosen game's colours, as a console's home does: the cover's top left and bottom right, softened into the page's own colour, as a
-     * gradient across the page. It crossfades from the last game's (320 ms; at once with Motion reduced or off). Row and Carousel follow the strip, Grid,
-     * Compact and Covers the cover a controller is on
-     */
-    private void tint(Row r) {
-        android.widget.ScrollView page = page();
-        if (page == null) return;
-        int bg = PUi.col(a, R.color.bn_bg);
-        int[] c = coverColors.get(r.id());
-        Bitmap bm = icons.get(r.id());
-        if (c == null && bm != null) {
-            Bitmap two = Bitmap.createScaledBitmap(bm, 2, 2, true);
-            c = new int[] {two.getPixel(0, 0), two.getPixel(1, 1)};
-            coverColors.put(r.id(), c);
-        }
-        int top = c == null ? bg : mix(bg, c[0], 0.34f), end = c == null ? bg : mix(bg, c[1], 0.24f);
-        if (tint != page) { tint = page; tintColor = bg; tintEnd = bg; }
-        int fromTop = tintColor, fromEnd = tintEnd;
-        tintColor = top; tintEnd = end;
-        if (!Motion.on() || (fromTop == top && fromEnd == end)) { page.setBackground(backdrop(top, end, bg)); return; }
-        if (tintAnim != null) tintAnim.cancel();   // the D-pad held: one crossfade at a time
-        android.animation.ValueAnimator x = android.animation.ValueAnimator.ofFloat(0f, 1f);
-        tintAnim = x;
-        x.setDuration(320);
-        x.addUpdateListener(v -> {
-            if (tint != page) return;
-            float f = (float) v.getAnimatedValue();
-            page.setBackground(backdrop(mix(fromTop, top, f), mix(fromEnd, end, f), bg));
-        });
-        x.start();
-    }
-
-    /** The tint's first colour at the top left, its second through the middle, the page's own colour at the bottom right; a little see-through, so the
-     *  drifting peanuts still show */
-    private static Drawable backdrop(int top, int end, int bg) {
-        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {(top & 0x00FFFFFF) | 0xCC000000, (end & 0x00FFFFFF) | 0x9C000000, (bg & 0x00FFFFFF) | 0x60000000});
-    }
-
-    private void untint() {
-        if (tint instanceof android.widget.ScrollView) tint.setBackground(null);
-        tint = null;
-    }
-
-    private static int mix(int x, int y, float t) {
-        int r = Math.round(((x >> 16) & 255) + (((y >> 16) & 255) - ((x >> 16) & 255)) * t);
-        int g = Math.round(((x >> 8) & 255) + (((y >> 8) & 255) - ((x >> 8) & 255)) * t);
-        int b = Math.round((x & 255) + ((y & 255) - (x & 255)) * t);
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     // ---- The view, the buttons, the dock ----

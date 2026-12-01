@@ -181,15 +181,25 @@ public final class ThemePage extends Activity {
         LinearLayout r = PUi.row(this);
         int out = Themes.id(this, "pi_pack_out", "drawable"), in = Themes.id(this, "pi_pack_in", "drawable");
         if (out == 0 || in == 0) return null;
-        if (custom) r.addView(PUi.iconButton(this, out, "Export Custom to a file", PUi.Kind.QUIET, v -> {
+        if (custom) r.addView(fileButton(out, "pack_out", "Export Custom to a file", v -> {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
                     .putExtra(Intent.EXTRA_TITLE, "Peanuts Custom theme.zip");
             pick(i, REQ_EXPORT);
         }));
-        r.addView(PUi.iconButton(this, in, "Import a theme from a file", PUi.Kind.QUIET, v ->
+        r.addView(fileButton(in, "pack_in", "Import a theme from a file", v ->
                 pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/zip", "application/octet-stream"}), REQ_IMPORT)));
         return r;
+    }
+
+    /** A button with a Peanuts icon: its colours are theme attributes only Icons sets, so the plain drawable shows nothing */
+    private View fileButton(int fallback, String icon, String description, View.OnClickListener l) {
+        android.widget.ImageView b = PUi.iconButton(this, fallback, description, PUi.Kind.TONAL, l);
+        Drawable d = Icons.get(this, icon, Icons.Ink.NORMAL);
+        if (d != null) b.setImageDrawable(d);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
+        lp.setMarginStart(PUi.dp(this, 8));
+        return b;
     }
 
     private void pick(Intent i, int request) {

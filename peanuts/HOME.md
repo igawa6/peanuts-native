@@ -57,9 +57,6 @@ checked by reading the sources (`peanuts/tests/test_home_views.py`, `test_home_f
 ## Colour
 
 - The `bn_*` colours only; banana for focus, marks and the accent; leaf for Ready; danger for what stopped.
-- Home takes on the chosen game's colours: its cover's top left and bottom right, mixed 34 % and 24 % into the page's colour, as a gradient across
-  the page, at 80 %, 61 % and 38 % so the drifting peanuts still show. It follows the strip (Row, Carousel) and the cover with the focus (Grid,
-  Compact, Covers).
 
 ## Keys and touch
 

@@ -77,7 +77,7 @@ public final class Backdrop {
             case Themes.MONO: mono(c, ox, oy, fw, fh, vw, vh, d, t); break;
             case Themes.FROST: frost(c, ox, oy, fw, fh, vw, vh, d, t); break;
             case Themes.IRIDESCENT: iridescent(c, ox, oy, fw, fh, vw, vh, d, t); break;
-            case Themes.GAMEART: GameArt.paint(c, ctx, fw, fh); break;
+            case Themes.GAMEART: GameArt.paint(c, ctx, ox, oy, vw, vh); break;
             case Themes.CUSTOM: CustomTheme.paint(c, ctx, ox, oy, fw, fh, vw, vh); break;
             case Themes.WINTER: Winter.paint(c, ox, oy, fw, fh, hz, vw, vh, t); break;
             default: break;

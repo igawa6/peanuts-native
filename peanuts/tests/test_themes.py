@@ -219,6 +219,20 @@ class GameArtAndPictures(unittest.TestCase):
         self.assertIn('GROUND = 0x%s' % ga['pnBg'][1:], java)
         self.assertIn('QUIET = 0x%s' % ga['pnText2'][1:], java)
 
+    def test_a_banner_is_shown_sharp_and_whole_on_each_screen(self):
+        java = (self.UI / 'GameArt.java').read_text(encoding='utf-8')
+        self.assertIn('wide ? src.copy(Bitmap.Config.ARGB_8888, true) : Shade.blurred(', java)
+        self.assertIn('new RectF(ox, oy, ox + vw, oy + vh)', java)
+        self.assertIn('GameArt.paint(c, ctx, ox, oy, vw, vh)', (self.UI / 'Backdrop.java').read_text(encoding='utf-8'))
+
+    def test_home_shows_the_theme_alone(self):
+        self.assertNotIn('page.setBackground(', (self.UI / 'Library.java').read_text(encoding='utf-8'))
+
+    def test_the_files_icons_have_their_colours(self):
+        page = (self.UI / 'ThemePage.java').read_text(encoding='utf-8')
+        self.assertEqual(page.count('r.addView(fileButton(') + page.count('if (custom) r.addView(fileButton('), 3)   # export counts twice
+        self.assertIn('Icons.get(this, icon, Icons.Ink.NORMAL)', page)
+
     def test_game_art_hears_the_focus(self):
         bottom = (self.UI / 'BottomScreen.java').read_text(encoding='utf-8')
         self.assertRegex(bottom, r'static void focus\(Card c, BuildInfo b\) \{\s*if \(c != null\) GameArt\.focus\(c\.titleId\);')

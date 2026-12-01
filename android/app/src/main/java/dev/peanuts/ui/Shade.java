@@ -10,7 +10,7 @@ import android.graphics.RectF;
 import java.io.File;
 
 /**
- * The pictures behind Game art and Custom: read small, blurred, and dimmed toward the theme's ground until its quiet text is readable on every part of
+ * The pictures behind Game art and Custom: read, softened where they are small, and dimmed toward the theme's ground until its quiet text is readable on every part of
  * them (4.5 : 1, measured on the picture itself), so no cover or photo makes the app's words hard to read.
  */
 final class Shade {

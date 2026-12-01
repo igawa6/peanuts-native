@@ -16,8 +16,8 @@ import dev.peanuts.launch.RecentGames;
 import java.io.File;
 
 /**
- * The Game art theme's background: the game in focus fills the field (both screens on a Thor), softly blurred and dimmed until quiet text reads on it.
- * Its banner (Game options › Pictures) when it has one, else its cover. Without a focus (a phone used by touch, a game's own process) it is the game played
+ * The Game art theme's background: the game in focus fills each screen, dimmed until quiet text reads on it. Its banner (Game options › Pictures) sharp,
+ * when it has one, else its cover, which is small and softened. Without a focus (a phone used by touch, a game's own process) it is the game played
  * last. A focus change fades the picture over in 320 ms, or swaps it at once under reduced motion. A game without a cover shows the calm ground.
  */
 final class GameArt {
@@ -29,7 +29,7 @@ final class GameArt {
 
     private static final class Art {
         final String id;
-        final Bitmap picture;   // blurred and dimmed already; null: the game has no picture
+        final Bitmap picture;   // dimmed already; null: the game has no picture
         Art(String id, Bitmap picture) { this.id = id; this.picture = picture; }
     }
 
@@ -59,12 +59,12 @@ final class GameArt {
     /** Backdrop.moves: whether a fade runs */
     static boolean fading() { return was != null && SystemClock.uptimeMillis() - fadeAt < FADE_MS; }
 
-    /** The field: the ground, then the picture (the one fading out under it while a fade runs) over the whole field */
-    static void paint(Canvas c, Context ctx, float fw, float fh) {
+    /** The view's part of the field (dp): the ground, then the whole picture over it (the one fading out under it while a fade runs), so both screens show the same */
+    static void paint(Canvas c, Context ctx, float ox, float oy, float vw, float vh) {
         c.drawColor(GROUND);
         Art a = now;
         if (a == null && loading == null) want(ctx.getApplicationContext(), focused);
-        RectF field = new RectF(0, 0, fw, fh);
+        RectF field = new RectF(ox, oy, ox + vw, oy + vh);
         long t = SystemClock.uptimeMillis() - fadeAt;
         Art w = was;
         if (w != null && t < FADE_MS && w.picture != null) {
@@ -100,16 +100,17 @@ final class GameArt {
         }, "peanuts-game-art").start();
     }
 
-    /** A game's picture as the field shows it: its banner, else its cover, blurred small and dimmed toward the ground; null without either */
+    /** A game's picture as a screen shows it: its banner sharp, else its cover softened, dimmed toward the ground; null without either */
     static Bitmap make(Context c, String titleId) {
         File banner = GamePictures.banner(c, titleId);
-        Bitmap src = Shade.read(banner.isFile() ? banner : new File(PeanutsPrefs.iconsDir(c), titleId + ".png"), 256);
+        boolean wide = banner.isFile();
+        Bitmap src = Shade.read(wide ? banner : new File(PeanutsPrefs.iconsDir(c), titleId + ".png"), wide ? 1920 : 256);
         if (src == null) return null;
-        Bitmap soft = Shade.blurred(src, 72, 5);
-        float dim = Shade.least(soft, GROUND, QUIET);
-        Canvas cv = new Canvas(soft);
-        cv.drawColor((Math.round(dim * 255) << 24) | (GROUND & 0xFFFFFF));
-        return soft;
+        Bitmap b = wide ? src.copy(Bitmap.Config.ARGB_8888, true) : Shade.blurred(src, 256, 2);
+        if (b == null) return null;
+        float dim = Shade.least(b, GROUND, QUIET);
+        new Canvas(b).drawColor((Math.round(dim * 255) << 24) | (GROUND & 0xFFFFFF));
+        return b;
     }
 
     /** Every view that shows the background draws again; a fade asks for frames until it is over */
