@@ -5442,3 +5442,11 @@ times reorder by one picture). Thor, Turnip and the system driver: 58.6 new pict
 | `dm/tools/docs_patches.py`, `docs/agents/game-patches.md`, `docs/agents/symptoms.md` | 1, generated, generated | the key's binding; regenerated | `# PEANUTS` / generated |
 
 Upstream candidate: yes (the pump change for every game; the SPS bound per profile until a host measures each stream's reordering).
+
+### Persona 4 Golden: Android results in its note (2026-12-01)
+
+Recorded Android test results for Persona 4 Golden (`010062B01525C000`, update 1.0.2 / `v131072`) on OnePlus 13R (`CPH2691`, Qualcomm `512.762.41` and Turnip Mr Purple T30 `PurpleVK 26.3.0-devel`); upstream `game.tsv` is unchanged.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/010062B01525C000/README.md` | 1 | Android test results section | `PEANUTS begin`/`end` |
