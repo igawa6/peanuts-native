@@ -87,6 +87,7 @@ int main(void) {
           printf("\n");
       } }
     printf("event_wait=%d\n", (int)DM_GAME_EVENT_WAIT); printf("occlusion_split_pass=%d\n", (int)DM_GAME_OCCLUSION_SPLIT_PASS);
+    printf("alias_sync=%d\n", (int)DM_GAME_ALIAS_SYNC);   // PEANUTS(upstream-candidate)
     printf("low_ram_place_part_mb=%d\n", (int)DM_GAME_LOW_RAM_PLACE_PART_MB); printf("low_ram_img_cache_max_mb=%d\n", (int)DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB);
     printf("low_ram_app_pool_mb=%d\n", (int)DM_GAME_LOW_RAM_APP_POOL_MB); printf("render_default_out=%s\n", DM_GAME_RENDER_DEFAULT_OUT);
     printf("place_join_mb=%d\n", (int)DM_GAME_PLACE_JOIN_MB);

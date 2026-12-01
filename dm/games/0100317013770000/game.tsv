@@ -37,3 +37,7 @@ shader_note	Mario + Rabbids® Sparks of Hope shaders (provisional profile)
 # ---- Input ----
 # Movement and camera use both sticks.
 pad_layout	full
+
+# ---- Rendering ----
+# PEANUTS: Android linear alias sync on by default. The ambient chain packs 4 R8 texels in one RGBA8 texel (640x360 R8 / 160x360 RGBA8 over one storage); without the copy the lit shaders' occlusion input reads 0 and shade draws near-black (Retroid Pocket Nova, Turnip T30: shade-band near-black 48-78 % off, 0.0-0.1 % on). DM_VK_ALIAS_SYNC=0 turns it off for an A/B.
+alias_sync	on

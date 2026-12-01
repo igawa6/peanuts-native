@@ -192,6 +192,10 @@ SWITCH_BINDING = [
      'why': f'what the translator declares for raw surface loads and what the Switch gives the shader; per game only until more games have run with it: {DEFAULT_SOON}'}),
     ('sparse_plain_all', '', {'what': 'uncompressed SPARSE textures in CPU-accessible plain pools tracked and 2D_ARRAY / SPARSE plain mip copies mirrored', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS
      'why': f'UE4 RHIAsyncReallocateTexture2D streams BGRA8 heightmaps and 2D_ARRAY materials into SPARSE plain-pool textures; per game until release games are verified with it: {DEFAULT_SOON}'}),
+    # PEANUTS begin(upstream-candidate): alias_sync
+    ('alias_sync', 'on', {'what': 'GPU writes into a linear texture copied into the textures of other shapes over the same storage', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
+     'why': 'on the Switch such textures are one memory; the copy costs scratch-memory transfers with full barriers, first measured on Sparks of Hope: a default for every game once its cost is measured on the other games'}),
+    # PEANUTS end
     ('tex_dyn_slots', '', {'what': "buffer-texture handles indexed through c2's tables", 'now': 'game', 'goal': 'host', 'purpose': 'shaders',
      'why': "right only where the handle comes from c2's tables: the translator could prove that per shader"}),
     ('feedback_snap', '', {'what': 'draws that sample their own colour attachment read a snapshot', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',

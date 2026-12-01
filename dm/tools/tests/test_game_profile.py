@@ -310,5 +310,23 @@ class OptionGroups(unittest.TestCase):   # PEANUTS: option_group rows and group=
                 self.assertIn(msg, out)
 
 
+class AliasSync(unittest.TestCase):   # PEANUTS(upstream-candidate): alias_sync (vka_tex.c as_on): on / off, off when the profile does not set it
+    def test_define(self):
+        for rows, want in (('', 0), ('alias_sync\toff\n', 0), ('alias_sync\ton\n', 1)):
+            with self.subTest(rows=rows):
+                with tempfile.TemporaryDirectory() as d:
+                    Path(d, ID).mkdir()
+                    (Path(d, ID) / 'game.tsv').write_text(TSV + rows)
+                    r = subprocess.run([sys.executable, str(GAME), 'header', ID, str(Path(d, ID) / 'game.h')],
+                                       env={**os.environ, 'DM_GAMES_DIR': d}, capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertIn(f'#define DM_GAME_ALIAS_SYNC {want}', (Path(d, ID) / 'game.h').read_text())
+
+    def test_bad_value(self):
+        rc, out = header('alias_sync\tmaybe\n')
+        self.assertNotEqual(rc, 0)
+        self.assertIn('alias_sync must be on or off', out)
+
+
 if __name__ == '__main__':
     unittest.main()

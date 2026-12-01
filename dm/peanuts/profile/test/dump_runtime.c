@@ -81,6 +81,7 @@ int main(int argc, char **argv) {
         printf("\n");
     }
     printf("event_wait=%d\n", (int)p->event_wait); printf("occlusion_split_pass=%d\n", (int)p->occlusion_split_pass);
+    printf("alias_sync=%d\n", (int)p->alias_sync);   // PEANUTS(upstream-candidate)
     printf("low_ram_place_part_mb=%d\n", (int)p->low_ram_place_part_mb); printf("low_ram_img_cache_max_mb=%d\n", (int)p->low_ram_img_cache_max_mb);
     printf("low_ram_app_pool_mb=%d\n", (int)p->low_ram_app_pool_mb); printf("render_default_out=%s\n", p->render_default_out);
     printf("place_join_mb=%d\n", (int)p->place_join_mb);

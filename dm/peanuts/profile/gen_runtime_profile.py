@@ -42,7 +42,7 @@ SCALAR = {
     'ROMFS_SUBST': ('romfs_subst', 'str'), 'NWINDOW_FN': ('nwindow_fn', 'int'), 'NSUBGROUP_ONE_LANE': ('nsubgroup_one_lane', 'int'),
     'NMESH_VEGETATION_CUT': ('nmesh_vegetation_cut', 'int'), 'NMESH_PREPASS_CUT': ('nmesh_prepass_cut', 'int'), 'NFPS_STEPS': ('nfps_steps', 'int'),
     'NDRS_CTL': ('ndrs_ctl', 'int'), 'NRES_LEVELS': ('nres_levels', 'int'),
-    'EVENT_WAIT': ('event_wait', 'int'), 'OCCLUSION_SPLIT_PASS': ('occlusion_split_pass', 'int'), 'LOW_RAM_PLACE_PART_MB': ('low_ram_place_part_mb', 'int'),
+    'EVENT_WAIT': ('event_wait', 'int'), 'ALIAS_SYNC': ('alias_sync', 'int'), 'OCCLUSION_SPLIT_PASS': ('occlusion_split_pass', 'int'), 'LOW_RAM_PLACE_PART_MB': ('low_ram_place_part_mb', 'int'),
     'LOW_RAM_IMG_CACHE_MAX_MB': ('low_ram_img_cache_max_mb', 'int'), 'LOW_RAM_APP_POOL_MB': ('low_ram_app_pool_mb', 'int'),
     'PLACE_JOIN_MB': ('place_join_mb', 'int'), 'PUSH_DESC_QCOM_OLD_OFF': ('push_desc_qcom_old_off', 'int'),
     'RENDER_DEFAULT_OUT': ('render_default_out', 'str'), 'NRENDER_CFG': ('nrender_cfg', 'int'), 'NRT_POOL': ('nrt_pool', 'int'),
@@ -97,6 +97,9 @@ LAYOUT = [
     ('tbuf_copy_off', 'u32'),   # PEANUTS
     ('sparse_plain_all', 'u32'),   # PEANUTS
     ('avc_reorder', 'u32'),   # PEANUTS
+    # PEANUTS begin(upstream-candidate): one block for the new runtime fields (a layout change makes a profile.bin of another layout refused): add new fields inside it, in the same order in profile_rt.h and build_profile_bytes
+    ('alias_sync', 'u32'),
+    # PEANUTS end
 ]
 
 
@@ -479,6 +482,9 @@ def build_profile_bytes(g, modules_override=None):
     p.u32(as_int(val('TBUF_COPY_OFF')))   # PEANUTS
     p.u32(as_int(val('SPARSE_PLAIN_ALL')))   # PEANUTS
     p.u32(as_int(val('AVC_REORDER')))   # PEANUTS
+    # PEANUTS begin(upstream-candidate): the new runtime fields, the order of the LAYOUT block
+    p.u32(as_int(val('ALIAS_SYNC')))
+    # PEANUTS end
 
     out, _ = p.finish()
     return out
