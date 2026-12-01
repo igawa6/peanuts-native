@@ -52,7 +52,8 @@ folder (the one named by its title ID), the `<user>` folder, or the emulator's w
 this game's folder in what you picked and imports that. When several of the emulator's users have a save of the game,
 it lists them, the newest first, each with its files, size and the time it was last saved, and you pick one. Only
 this game's folders are copied into the app, however much the picked folder holds. A folder
-that holds other games' saves and none of this game is refused, and nothing is changed. To import another user's save
+that holds other games' saves and none of this game, or only the emulator's device save of it (its all-zero user), is
+refused, and nothing is changed. To import another user's save
 as well, add a user in Settings › **Users**, pick that user on the game's Saves tab, and import again.
 
 ## A save folder that is gone

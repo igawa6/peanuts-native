@@ -85,7 +85,7 @@ public final class EmulatorSaveJvmTest {
         write(new File(user, "0100152000022000/userdata.dat"), "kart", 0);
         l = EmulatorSave.look(user, TOTK);
         check(l.found.size() == 1 && l.found.get(0).dir.equals(new File(user, TOTK)) && l.others == 2, "a user's folder: this game's folder, " + l.found.size() + " found, " + l.others + " others");
-        check(l.found.get(0).files == 2 && l.found.get(0).bytes == 13 && l.found.get(0).newest == 3_000_000_000L && l.found.get(0).user.equals(""), "its files, bytes and newest time");
+        check(l.found.get(0).files == 2 && l.found.get(0).bytes == 13 && l.found.get(0).newest == 3_000_000_000L && l.found.get(0).user.equals(A), "its files, bytes and newest time, and the picked user's folder is that user's");
         check(EmulatorSave.look(user, TOTK.toLowerCase(java.util.Locale.ROOT)).found.size() == 1, "the title ID in either case");
 
         // the emulator's whole tree, two users with this game: the newest first, each with its user; the device save (the all-zero user) is no user's save
@@ -133,6 +133,23 @@ public final class EmulatorSaveJvmTest {
         File no = narrow(user, new File(t, "narrow/" + A), "0100000000010000");
         l = EmulatorSave.look(no, "0100000000010000");
         check(files(no) == 0 && l.found.isEmpty() && EmulatorSave.refuse(no, l, "0100000000010000") != null, "other games only: no file copied, refused");
+        // only the device save of this game (the all-zero user's) and no other game: no user's save, refused (review of #1286), from the tree, from the
+        // all-zero user's folder picked itself, and from the narrow copy of the tree
+        File dev = new File(t, "devonly/user/save/0000000000000000/00000000000000000000000000000000");
+        write(new File(dev, BOTW + "/option.sav"), "d", 0);
+        for (File from : new File[] {new File(t, "devonly"), dev}) {
+            l = EmulatorSave.look(from, BOTW);
+            why = EmulatorSave.refuse(from, l, BOTW);
+            check(l.found.isEmpty() && l.unoffered == 1 && why != null && why.contains("device save") && why.contains(BOTW), "the device save alone is refused, from " + from.getName() + ": " + why);
+        }
+        sc = EmulatorSave.scan(new FileNode(new File(t, "devonly")), BOTW);
+        check(sc.narrow(), "the device save alone: the narrow copy");
+        File dc = narrow(new File(t, "devonly"), new File(t, "narrow/devonly"), BOTW);
+        l = EmulatorSave.look(dc, BOTW);
+        check(l.found.isEmpty() && EmulatorSave.refuse(dc, l, BOTW) != null, "and its copy is refused too");
+        // a user's save beside the device save and an empty folder of the game: the user's is offered, nothing refused
+        l = EmulatorSave.look(new File(t, "tree"), BOTW);
+        check(l.found.size() == 1 && l.unoffered == 1 && EmulatorSave.refuse(new File(t, "tree"), l, BOTW) == null, "a user's save beside an empty folder: offered");
         System.out.println("PASS " + n);
     }
 }
