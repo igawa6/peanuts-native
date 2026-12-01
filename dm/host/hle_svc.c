@@ -1,6 +1,11 @@
 // Horizon kernel system calls (triggered by the SDK runtime once the SDK is loaded). Only what the P1 boot chain needs is implemented: memory layout + heap + query + debug output + timing.
 // Register convention: inputs w1.. / outputs w0=Result, x1=value (GetInfo / SetHeapSize), consistent with the public Horizon ABI.
 #include "dm.h"
+// sf-pool helpers (hle_sf.c): sm session for ConnectToNamedPort, sf slot check, and raw SVC dispatch
+typedef uint32_t Result;
+extern uint32_t dm_sm_host_session(void);
+extern int sf_session_slot(uint32_t h);
+extern Result sf_raw_svc_send(uint32_t h);
 #include <sys/mman.h>
 #include "plat/plat_guestmap.h"
 #include <errno.h>
@@ -720,6 +725,26 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         }
         regs[0] = 0; regs[1] = 0; return 0;
     }
+    case 0x13: {  // MapSharedMemory(w0 shmem, x1 addr, x2 size, w3 perm): make the reserved PROT_NONE guest page accessible
+        uintptr_t addr = regs[1]; size_t size = regs[2];
+        if (!size || ((addr | size) & 0xfff)) { regs[0] = 0xD401; return 0; }
+        if (mprotect((void *)addr, size, PROT_READ | PROT_WRITE)) {
+            int err = errno;
+            if (mmap((void *)addr, size, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE | MAP_FIXED, -1, 0) == MAP_FAILED) {
+                LOG("[RED] MapSharedMemory mprotect/mmap %p+%#zx errno=%d", (void *)addr, size, err);
+                regs[0] = 0xD401; return 0;
+            }
+        }
+        { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 32) LOG("MapSharedMemory handle=%#x %p+%#zx", (uint32_t)regs[0], (void *)addr, size); }
+        regs[0] = 0; return 0;
+    }
+    case 0x14: {  // UnmapSharedMemory(w0 shmem, x1 addr, x2 size)
+        uintptr_t addr = regs[1]; size_t size = regs[2];
+        if (!size || ((addr | size) & 0xfff)) { regs[0] = 0xD401; return 0; }
+        mprotect((void *)addr, size, PROT_NONE);
+        { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 32) LOG("UnmapSharedMemory handle=%#x %p+%#zx", (uint32_t)regs[0], (void *)addr, size); }
+        regs[0] = 0; return 0;
+    }
     case 0x2C: case 0x2D: {  // MapPhysicalMemory / UnmapPhysicalMemory(addr, size): only allowed inside the alias region (used by the SDK's VammManager)
         uintptr_t a = regs[0]; size_t size = regs[1];
         if (!size || ((a | size) & 0xfff) || !memory_contains((uintptr_t)g_alias, g_alias_cap, a, size)) {
@@ -853,6 +878,28 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         default: { static uint8_t seen[64]; if (id < 64 && !seen[id]) { seen[id] = 1; LOG("[RED] svc GetInfo: unknown info type %llu (answered 0)", (unsigned long long)id); } v = 0; break; }
         }
         regs[0] = 0; regs[1] = v; return 0;
+    }
+    // ConnectToNamedPort(portName) → output x0=Result x1=Handle
+    // Games connect to "sm" via raw SVC to get a service-manager session. Return an sf-pool
+    // session so that subsequent h_sf_Send calls on this handle (GetService etc.) dispatch to
+    // the sm_serve handler in hle_sf.c, which allocates per-service sessions on demand.
+    case 0x1f: {
+        const char *pname = (const char *)(uintptr_t)regs[0];
+        char safe[16] = ""; for (int k = 0; k < 15 && pname[k] > 0x1f && pname[k] < 0x7f; k++) safe[k] = pname[k];
+        uint32_t h = dm_sm_host_session();
+        LOG("SVC 0x1f ConnectToNamedPort \"%s\" → sm sf session %#x", safe[0] ? safe : "sm", h);
+        regs[1] = h; regs[0] = 0; return 0;
+    }
+    // SendSyncRequest(handle) — IPC buffer at tpidr_el0+0x100.
+    // For sf-pool handles, dispatch via sf_raw_svc_send so the sm_serve handler writes the
+    // correct HIPC response (including move handles for GetService).
+    case 0x21: {
+        uint32_t h = (uint32_t)regs[0];
+        if (sf_session_slot(h) >= 0) {
+            regs[0] = sf_raw_svc_send(h); return 0;
+        }
+        if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }
+        regs[0] = 0; return 0;
     }
     default:
         if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }

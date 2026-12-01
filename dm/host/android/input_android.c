@@ -7,14 +7,16 @@
 #include "../pad_join.h"
 #include "input_android.h"
 #include "pad_motion.h"
+#if PLAT_ANDROID
 #include <android/looper.h>
+#include <android/sensor.h>
+#include <media/NdkMediaCodec.h>
+#endif
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <android/sensor.h>
-#include <media/NdkMediaCodec.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -397,15 +399,11 @@ void nxhost_ctrl_button(int what) {
     pthread_mutex_unlock(&g_mu);
 }
 
-// ---- Motion: ASensorManager on a looper thread of its own ----
-static pthread_mutex_t g_mo_mu = PTHREAD_MUTEX_INITIALIZER;   // start / stop
-static pthread_t g_mo_th; static _Atomic int g_mo_run; static ALooper *_Atomic g_mo_looper; static int g_mo_on;
-static _Atomic int g_rotation = 1;   // a phone held in landscape, its top to the left, until the launcher says
-void nxhost_motion_sens(float f) { dm_motion_sens(f); }
-void nxhost_motion_rotation(int r) { atomic_store(&g_rotation, r & 3); }
+// ---- Controller motion (platform-neutral): any launcher that feeds controller sensor events uses these ----
+// env_off is also used by the ASensorManager thread below, so it lives here (above the PLAT_ANDROID guard).
 static int env_off(const char *n) { const char *e = getenv(n); return e && !strcmp(e, "0"); }
 
-// ---- A controller's own motion sensors (the launcher's PadMotion.java reads them): the six-axis sensor of the player the device has ----
+// ---- A controller's own motion sensors (PadMotion.java on Android; SDL_CONTROLLERSENSORUPDATE on Linux): the six-axis sensor of the player the device has ----
 static int pad_motion_off(void) { static int off = -1; if (off < 0) off = env_off("DM_MOTION") || env_off("DM_PAD_MOTION"); return off; }
 bool nxhost_input_motion(int device, const float acc[3], const float gyro[3]) {
     if (pad_motion_off()) return false;
@@ -415,10 +413,31 @@ bool nxhost_input_motion(int device, const float acc[3], const float gyro[3]) {
         float a[3], w[3]; pad_motion_feed(&g_pm_cal[p], acc, gyro, now_ns(), a, w);
         if (!g_pm_log[p]) { g_pm_log[p] = 1; LOG("input: player %d: six-axis sensor from the controller's own gyroscope and accelerometer", p + 1); }
         dm_motion_set(p, a, w);   // GameController's path: DM_MOTION_AXES / DM_MOTION_ACC_SIGN apply, and the controller's motion outranks the phone's
+#if !PLAT_ANDROID
+        // Shake gesture from the controller's accelerometer (Android computes this on its own
+        // phone-sensor thread from the device IMU; on Linux the accel arrives here via SDL_CONTROLLERSENSORUPDATE).
+        // Works for the Odin's built-in IMU (DualShock/DualSense mode in Armada) and any external gyro pad.
+        {
+            static nxin_shake sh; static int sh_init;
+            if (!sh_init) { const char *e = getenv("DM_SHAKE_G");
+                            sh.thr = e && atof(e) > 0 ? (float)atof(e) : 1.5f; sh_init = 1; }
+            float g[3] = { -acc[0]/9.80665f, -acc[1]/9.80665f, -acc[2]/9.80665f };
+            uint64_t want = nxin_shake_feed(&sh, g, now_ns()) ? DM_BTN_SHAKE : 0;
+            if (want != g_shake_btn) { g_shake_btn = want; touch_once(); publish_touch_pad(); }
+        }
+#endif
     }
     pthread_mutex_unlock(&g_mu);
     return true;
 }
+
+// ---- Motion: ASensorManager on a looper thread of its own ----
+#if PLAT_ANDROID
+static pthread_mutex_t g_mo_mu = PTHREAD_MUTEX_INITIALIZER;   // start / stop
+static pthread_t g_mo_th; static _Atomic int g_mo_run; static ALooper *_Atomic g_mo_looper; static int g_mo_on;
+static _Atomic int g_rotation = 1;   // a phone held in landscape, its top to the left, until the launcher says
+void nxhost_motion_sens(float f) { dm_motion_sens(f); }
+void nxhost_motion_rotation(int r) { atomic_store(&g_rotation, r & 3); }
 static void *motion_thread(void *arg) {
     (void)arg; plat_thread_set_name("dm sensors");
     // PEANUTS: ALLOW_NON_CALLBACKS, not 0: the sensor queue below is added to this looper without a callback, which a looper prepared with 0 refuses ("Looper: Invalid attempt
@@ -498,6 +517,14 @@ void nxhost_motion_stop(void) {
     }
     pthread_mutex_unlock(&g_mo_mu);
 }
+#else   /* Linux: no phone/ASensorManager sensor thread */
+// Controller and built-in IMU motion (six-axis aiming + shake) are delivered through
+// nxhost_input_motion via SDL_CONTROLLERSENSORUPDATE — no sensor thread is needed.
+void nxhost_motion_sens(float f) { dm_motion_sens(f); }
+void nxhost_motion_rotation(int r) { (void)r; }
+bool nxhost_motion_start(void) { return false; }
+void nxhost_motion_stop(void) {}
+#endif  /* PLAT_ANDROID */
 
 // ---- Rumble: the host's snapshots (hle_haptics.h) go to a thread of their own, which calls the launcher ----
 static pthread_mutex_t g_rb_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_rb_cv = PTHREAD_COND_INITIALIZER;
@@ -627,6 +654,7 @@ int nxhost_paused(void) {
 }
 
 // Which decoders the phone has, for a bring-up log (input_android.h): created and deleted at once
+#if PLAT_ANDROID
 void nxhost_codecs_log(void) {
     static const char *types[] = {"video/avc", "video/hevc", "video/x-vnd.on2.vp8", "video/x-vnd.on2.vp9", "video/av01", "audio/mp4a-latm"};
     for (size_t i = 0; i < sizeof types / sizeof *types; i++) {
@@ -636,6 +664,9 @@ void nxhost_codecs_log(void) {
         if (c) { if (name) AMediaCodec_releaseName(c, name); AMediaCodec_delete(c); }
     }
 }
+#else
+void nxhost_codecs_log(void) {}
+#endif
 
 // ---- Frame rate cap ----
 void dm_fps_target_set(int t, const char *src); int dm_fps_target(void); int dm_fps_lock_rates(void); int nvn_game_fps(void); int nxhost_fps_limit_get(void);

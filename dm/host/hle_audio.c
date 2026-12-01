@@ -6,10 +6,15 @@
 #if PLAT_APPLE
 #include <AudioToolbox/AudioToolbox.h>
 typedef AudioUnit au_t; typedef OSStatus au_status_t;
-#else
+#elif PLAT_ANDROID
 #include <aaudio/AAudio.h>
 #include "android/av_android.h"
 typedef struct aa_out *au_t; typedef int32_t au_status_t;   // an AAudio stream per output (below), in the AudioUnit's place
+#elif defined(__linux__) && defined(__aarch64__)
+struct pw_out;
+typedef struct pw_out *au_t; typedef int au_status_t;
+#else
+typedef void *au_t; typedef int au_status_t;
 #endif
 #include <stdatomic.h>
 #include <unistd.h>
@@ -256,7 +261,12 @@ static OSStatus au_create(aout *a) {
 static au_status_t au_start(au_t au) { return AudioOutputUnitStart(au); }
 static void au_stop(au_t au) { AudioOutputUnitStop(au); }
 static void au_teardown(au_t au) { AudioUnitUninitialize(au); AudioComponentInstanceDispose(au); }   // after a media services reset: the listeners went with the old session
-#else
+#endif
+// Feeder ring constants: shared by AAudio (Android) and PipeWire (Linux) backends
+#if PLAT_ANDROID || (defined(__linux__) && defined(__aarch64__))
+enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 240, FEED_MAXCH = 8 };
+#endif
+#if PLAT_ANDROID
 // AAudio: one low-latency stream per output, PCM16 at 48 kHz with the output's device channels (a six-channel output is downmixed by pull_device, as on Apple), whose data callback
 // pulls exactly the frames it is asked for, as au_render does. The buffer is two bursts, at least 5 ms (the Mac's request; DM_DBG_AU_FRAMES=N asks N frames). A device that will
 // not open at 48 kHz gets a stream at its own rate and the linear resampler of av_android.h. A stream that is disconnected (headphones out, a Bluetooth route change) stops calling
@@ -266,7 +276,6 @@ static void au_teardown(au_t au) { AudioUnitUninitialize(au); AudioComponentInst
 // other, two-channel output (blocks of 21 ms) had none. A feeder thread takes the game's blocks at the pace the sound card plays them, 1.5 ms looks, into a ring of downmixed frames holding
 // one burst and 5 ms (aa_feeder); the callback plays from the ring, so it comes up short only when the game itself has nothing queued. A low-latency stream (a burst under 10 ms) is left
 // as it was, and DM_AUDIO_FEED=0 / 1 turns the ring off / on for any stream
-enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 240, FEED_MAXCH = 8 };
 struct aa_out { AAudioStream *s; aout *a; int rate, ch; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
                 int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; };   // the ring, in frames of 48 kHz at the device's channels
 static void *aa_feeder(void *p) {
@@ -420,6 +429,148 @@ static void au_stop(au_t o) {
 }
 static void au_dispose(au_t o) { if (o) { aa_close(o); free(o); } }
 static void au_teardown(au_t o) { au_dispose(o); }
+#elif defined(__linux__) && defined(__aarch64__)
+#include <pipewire/pipewire.h>
+#include <spa/param/audio/format-utils.h>
+
+// Feeder ring: a background thread pre-fills a ring from the game queue so the
+// PW callback never sees an empty queue due to game/callback rate mismatches.
+// Same approach as the AAudio feeder ring (aa_feeder / aa_take above).
+struct pw_out {
+    struct pw_thread_loop *loop; struct pw_context *ctx;
+    struct pw_core *core; struct pw_stream *stream; struct spa_hook listener;
+    aout *a; int ch;
+    int16_t *ring; uint32_t target;
+    _Atomic uint32_t r_head, r_tail;
+    _Atomic int frun; pthread_t ft;
+};
+
+static void *pw_feeder(void *p) {
+    struct pw_out *o = p; aout *a = o->a;
+    int16_t tmp[FEED_CHUNK * FEED_MAXCH];
+    while (atomic_load_explicit(&o->frun, memory_order_acquire)) {
+        uint32_t rh = atomic_load(&o->r_head), rt = atomic_load(&o->r_tail);
+        uint32_t fill = rt - rh;
+        if (fill >= o->target) { usleep(2000); continue; }
+        uint32_t n = o->target - fill; if (n > FEED_CHUNK) n = FEED_CHUNK;
+        pull_x(a, (uint8_t *)tmp, (uint64_t)n * 2 * o->ch, 0);
+        for (uint32_t i = 0; i < n; i++)
+            memcpy(o->ring + ((rt + i) & (FEED_RING - 1)) * o->ch, tmp + (size_t)i * o->ch, 2u * o->ch);
+        atomic_store(&o->r_tail, rt + n);
+    }
+    return NULL;
+}
+static void pw_take(struct pw_out *o, void *dst, uint32_t frames) {
+    uint32_t rh = atomic_load(&o->r_head);
+    uint32_t avail = atomic_load(&o->r_tail) - rh;
+    uint32_t n = avail < frames ? avail : frames;
+    for (uint32_t i = 0; i < n; i++)
+        memcpy((uint8_t *)dst + (size_t)i * 2 * o->ch, o->ring + ((rh + i) & (FEED_RING - 1)) * o->ch, 2u * o->ch);
+    if (n < frames) memset((uint8_t *)dst + (size_t)n * 2 * o->ch, 0, (frames - n) * 2 * o->ch);
+    atomic_store(&o->r_head, rh + n);
+}
+
+static void pw_on_state_changed(void *data, enum pw_stream_state old,
+                               enum pw_stream_state state, const char *err) {
+    (void)data; (void)old;
+    fprintf(stderr, "[pw] stream state: %s%s%s\n",
+            pw_stream_state_as_string(state), err ? " err=" : "", err ? err : "");
+}
+static void pw_on_process(void *data) {
+    struct pw_out *o = data; aout *a = o->a;
+    atomic_fetch_add_explicit(&g_render_calls, 1, memory_order_relaxed);
+    atomic_fetch_add_explicit(&a->cb_n, 1, memory_order_relaxed);
+    struct pw_buffer *pb = pw_stream_dequeue_buffer(o->stream);
+    if (!pb) return;
+    struct spa_buffer *buf = pb->buffer;
+    void *dst = buf->datas[0].data;
+    if (!dst) { pw_stream_queue_buffer(o->stream, pb); return; }
+    uint32_t stride = (uint32_t)sizeof(int16_t) * (uint32_t)o->ch;
+    uint32_t frames = buf->datas[0].maxsize / stride;
+    uint64_t req = pb->requested;
+    if (req && req < frames) frames = (uint32_t)req;
+    pw_take(o, dst, frames);
+    buf->datas[0].chunk->offset = 0;
+    buf->datas[0].chunk->stride = (int32_t)stride;
+    buf->datas[0].chunk->size = frames * stride;
+    pw_stream_queue_buffer(o->stream, pb);
+}
+static const struct pw_stream_events s_pw_events = {
+    PW_VERSION_STREAM_EVENTS,
+    .state_changed = pw_on_state_changed,
+    .process = pw_on_process,
+};
+
+typedef struct pw_out *au_t; typedef int au_status_t;
+
+static au_status_t au_create(aout *a) {
+    pw_init(NULL, NULL);
+    struct pw_out *o = calloc(1, sizeof *o); if (!o) { a->au = NULL; return -1; }
+    o->a = a; o->ch = device_channels(a);
+    if (!(o->loop = pw_thread_loop_new("dmhost-audio", NULL))) goto fail;
+    if (!(o->ctx = pw_context_new(pw_thread_loop_get_loop(o->loop), NULL, 0))) goto fail;
+    if (pw_thread_loop_start(o->loop) < 0) goto fail;
+    pw_thread_loop_lock(o->loop);
+    o->core = pw_context_connect(o->ctx, NULL, 0);
+    if (!o->core) { pw_thread_loop_unlock(o->loop); pw_thread_loop_stop(o->loop); goto fail; }
+    o->stream = pw_stream_new(o->core, "dmhost",
+        pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback",
+                          PW_KEY_MEDIA_ROLE, "Game", PW_KEY_NODE_LATENCY, "1024/48000", NULL));
+    if (!o->stream) { pw_thread_loop_unlock(o->loop); pw_thread_loop_stop(o->loop); goto fail; }
+    pw_stream_add_listener(o->stream, &o->listener, &s_pw_events, o);
+    pw_thread_loop_unlock(o->loop);
+    if (o->ch <= FEED_MAXCH) {
+        o->ring = malloc((size_t)FEED_RING * 2 * o->ch);
+        if (o->ring) o->target = 1024 + RATE / 200;  // 1 quantum + 5 ms headroom
+    }
+    a->au = o; return 0;
+fail:
+    if (o->stream) pw_stream_destroy(o->stream);
+    if (o->core) pw_core_disconnect(o->core);
+    if (o->ctx) pw_context_destroy(o->ctx);
+    if (o->loop) pw_thread_loop_destroy(o->loop);
+    free(o); a->au = NULL; return -1;
+}
+static au_status_t au_start(au_t o) {
+    if (!o || !o->stream) return -1;
+    uint8_t buf[1024]; struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buf, sizeof buf);
+    struct spa_audio_info_raw info = { .format = SPA_AUDIO_FORMAT_S16, .rate = RATE, .channels = (uint32_t)o->ch };
+    if (o->ch == 2) { info.position[0] = SPA_AUDIO_CHANNEL_FL; info.position[1] = SPA_AUDIO_CHANNEL_FR; }
+    const struct spa_pod *params[1] = { spa_format_audio_raw_build(&b, SPA_PARAM_EnumFormat, &info) };
+    pw_thread_loop_lock(o->loop);
+    int r = pw_stream_connect(o->stream, PW_DIRECTION_OUTPUT, PW_ID_ANY,
+        PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS, params, 1);
+    pw_thread_loop_unlock(o->loop);
+    if (!r && o->ring) {
+        atomic_store(&o->r_head, 0); atomic_store(&o->r_tail, 0);
+        atomic_store_explicit(&o->frun, 1, memory_order_release);
+        pthread_create(&o->ft, NULL, pw_feeder, o);
+    }
+    return r;
+}
+static void au_stop(au_t o) {
+    if (!o || !o->stream) return;
+    if (o->ring) { atomic_store_explicit(&o->frun, 0, memory_order_release); pthread_join(o->ft, NULL); }
+    pw_thread_loop_lock(o->loop); pw_stream_disconnect(o->stream); pw_thread_loop_unlock(o->loop);
+}
+static void au_dispose(au_t o) {
+    if (!o) return;
+    if (o->loop) pw_thread_loop_stop(o->loop);
+    if (o->stream) pw_stream_destroy(o->stream);
+    if (o->core) pw_core_disconnect(o->core);
+    if (o->ctx) pw_context_destroy(o->ctx);
+    if (o->loop) pw_thread_loop_destroy(o->loop);
+    free(o->ring); free(o);
+}
+static void au_teardown(au_t o) { au_dispose(o); }
+#else
+/* fallback: no audio device backend */
+typedef void *au_t; typedef int au_status_t;
+static au_status_t au_create(aout *a) { a->au = NULL; return 0; }
+static au_status_t au_start(au_t au) { (void)au; return -1; }
+static void au_stop(au_t au) { (void)au; }
+static void au_dispose(au_t au) { (void)au; }
+static void au_teardown(au_t au) { (void)au; }
 #endif
 // OpenAudioOut runs on the game's thread, and creating the AudioUnit takes about 24 KB of stack (measured on the Mac: component lookup, instance, Initialize), more than some game threads have
 // left (Super Mario 3D World's save thread has 8 KB in all; Pokémon: Let's Go overflowed here at startup, PR #36). So it runs on a host thread, once per AudioOut (it predates the big-stack entry, which Start / Stop / Close use)

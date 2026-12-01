@@ -143,7 +143,7 @@ static struct sigaction crash_prev[NSIG];   // the handlers before ours (crash_i
 #endif
 // Whether this CPU has pointer authentication (FEAT_PAuth). The emulation below and loader.c's return rewrite are only for CPUs without it: where it exists,
 // PACIBSP really signs the return address, so a plain RET would jump to a signed address, and a SIGILL at RETAB is a real authentication failure (FPAC)
-#if PLAT_ANDROID
+#if PLAT_ANDROID || PLAT_LINUX
 #include <sys/auxv.h>
 int dm_host_has_pac(void) { static int v = -1; if (v < 0) v = (getauxval(AT_HWCAP) & (1ul << 30)) != 0; return v; }   // HWCAP_PACA
 #else

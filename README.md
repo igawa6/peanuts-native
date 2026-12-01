@@ -1,13 +1,13 @@
 <h1 align="center">Peanuts Native</h1>
 
 <p align="center">
-  Nintendo Switch games running natively on Android dual-screen handhelds, with a live companion on the second screen.
+  Nintendo Switch games running natively on Android and Linux/arm64.
 </p>
 
 <p align="center">
   <img alt="status" src="https://img.shields.io/badge/release-0.1.9-brightgreen"> <!-- PEANUTS -->
   <img alt="license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue">
-  <img alt="platform" src="https://img.shields.io/badge/platform-Android%2013%2B-green">
+  <img alt="platform" src="https://img.shields.io/badge/platform-Android%2013%2B%20%7C%20Linux%2Farm64-green">
 </p>
 
 <div align="center">
@@ -27,6 +27,16 @@ On a dual-screen handheld such as the AYN Thor, the game plays on the top screen
 companion for that game: a map, your party, items or quests, read live from the running game and touchable. Companions
 use the same package format as [Eden Duo](https://github.com/igawa6/eden-duo), so every Eden Duo companion works here
 too.
+
+## Linux/arm64
+
+This fork adds a native **Linux/arm64** host alongside the Android one. The game runs
+directly on a Linux arm64 system (tested on the AYN Odin 3 running Armada OS) with a
+Wayland window, PipeWire audio, and SDL2 gamepad input — no Android layer involved.
+
+See **[linux/README.md](linux/README.md)** for build instructions, prerequisites, and
+what is currently supported. The porting guide for bringing up new games is in
+[linux/PORTING.md](linux/PORTING.md).
 
 ## Supported games
 

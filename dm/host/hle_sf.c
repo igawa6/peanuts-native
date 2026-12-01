@@ -17,10 +17,28 @@
 typedef Result (*sf_answer)(unsigned cmd, uint32_t *copy);
 static struct { char name[16]; int used, domain; uint64_t seen; sf_answer answer; sf_serve serve; unsigned next_obj; } g_sf[SF_MAX];   // PEANUTS: seen is a 64-bit set of the objects / commands logged; serve, next_obj: services that read their requests (hle.h sf_req)
 static pthread_mutex_t g_sf_mu = PTHREAD_MUTEX_INITIALIZER;
-static const char *const sf_served[] = {"olsc:u", "caps:su", "caps:u", "caps:a", "caps:c", "caps:sc", "caps:ss", "bt", "btm:u"};   // PEANUTS(upstream-candidate): offline Bluetooth
+static const char *const sf_served[] = {"olsc:u", "caps:su", "caps:u", "caps:a", "caps:c", "caps:sc", "caps:ss", "bt", "btm:u",
+    // Settings services: nn::settings reads language/region/timezone; zeroed data = system defaults (English, UTC).
+    // set:sys provides performance mode and other system params; set:cal calibration data.
+    "set", "set:sys", "set:cal",
+    // Account service: nn::account reads the user profile; zeroed response = one user, guest-mode fallback.
+    "acc:u0",
+    // Parental controls / NIM (network install manager): typically no-ops during the boot sequence.
+    "pctl:a", "nim",
+    // Time service: nn::time reads the POSIX clock natively via the host libc; the sm connection
+    // is for calibration metadata the game rarely uses. Zeroed = Unix epoch is fine.
+    "time:u", "time:s",
+    // Performance mode (APM): nn::apm::Initialize asks for the current performance profile.
+    // Zeroed = "normal / handheld" — a safe default.
+    "apm",
+    // Applet services: nn::oe connects to appletOE / appletAE; the host's nn::oe::Initialize
+    // HLE_FORCE no-op already bypasses the C++ path, but raw sm GetService calls still hit here.
+    "appletOE", "appletAE", "appletAED"};
 // PEANUTS: services that read their requests and answer with data (hle.h sf_req), each only when its condition holds (the audio renderer service: an SDK with no renderer of its own)
 Result dm_audren_serve(sf_req *r); int dm_audren_served(void);   // hle_audren_svc.c
 static struct { const char *name; sf_serve serve; int (*when)(void); } const sf_serving[] = {{"audren:u", dm_audren_serve, dm_audren_served}};
+// Forward declaration: applet service chain (appletOE/AE/AED → IAppletProxy → sub-interfaces)
+static Result applet_oe_serve(sf_req *rq);
 
 static int sf_slot(uint32_t h) {
     unsigned i = h - SF_H0;
@@ -100,13 +118,28 @@ HLE_FORCE("_ZN2nn6camera3sdk19CreateCameraContextEPNS_5gsdrv18UniqueNativeHandle
           uint32_t *out) {
     *out = sf_new("camera", 0, camera_answer); LOG("sf: camera context → host session %#x (no camera)", *out); return RES_OK;
 }
+// nn::pl::IsIlluminanceAvailable / GetCurrentIlluminance: the front-panel light sensor is a Switch
+// hardware feature not present on Linux devices. Returning "not available" skips the ISelfController
+// illuminance-accessor init chain (sdk+0x341200) that otherwise crashes on a null proxy singleton
+// (sdk+0x34332c: ldr x8, [x0] where x0=0, same pattern as the camera resource issue above).
+HLE_FORCE("_ZN2nn2pl22IsIlluminanceAvailableEv", "illuminance sensor: not present on this device", bool, h_pl_IsIllumAvail, void) { return false; }
+HLE_FORCE("_ZN2nn2pl21GetCurrentIlluminanceEPb", "illuminance: not available, returns 0 lux", float, h_pl_GetIllumB, bool *out_valid) { *out_valid = false; return 0.0f; }
+HLE_FORCE("_ZN2nn2pl21GetCurrentIlluminanceEv",  "illuminance: not available, returns 0 lux", float, h_pl_GetIllumV, void) { return 0.0f; }
 
+static Result fsp_srv_serve(sf_req *rq);  // forward decl; defined below near sm_serve
 HLE_FORCE("_ZN2nn2sf4hipc31InitializeHipcServiceResolutionEv", "service name resolution (connects to sm); the host resolves the names it serves itself", Result, h_sf_InitRes, void) { return RES_OK; }
 HLE_FORCE("_ZN2nn2sf4hipc29FinalizeHipcServiceResolutionEv", "service name resolution (sm)", void, h_sf_FinRes, void) {}
 HLE_FORCE_BIG("_ZN2nn2sf4hipc20ConnectToHipcServiceEPNS_3svc6HandleEPKc", "connect to a service through sm → a host session for the services the host serves", Result, h_sf_Connect,   // PEANUTS: big stack (LOG)
           uint32_t *out, const char *name) {
     for (size_t k = 0; k < sizeof sf_serving / sizeof *sf_serving; k++)   // PEANUTS: services that read their requests
         if (!strncmp(name, sf_serving[k].name, 8) && sf_serving[k].when()) { *out = sf_new_session(sf_serving[k].name, sf_serving[k].serve); LOG("sf: %s → host session %#x (served by the host)", sf_serving[k].name, *out); return RES_OK; }
+    // Applet services: OpenAppletProxy (cmd 0) must return a valid IAppletProxy handle or the
+    // SDK's proxy wrapper dereferences null. Route through a serve callback before the zeroed-
+    // response sf_served fallback catches them.
+    if (!strncmp(name, "appletOE", 8) || !strncmp(name, "appletAE", 8) || !strncmp(name, "appletAED", 9))
+        { *out = sf_new_session(name, applet_oe_serve); LOG("sf: %s → host session %#x", name, *out); return RES_OK; }
+    if (!strncmp(name, "fsp-srv", 7) || !strncmp(name, "fsp:lp", 6))
+        { *out = sf_new_session(name, fsp_srv_serve); LOG("sf: %s → host session %#x", name, *out); return RES_OK; }
     for (size_t k = 0; k < sizeof sf_served / sizeof *sf_served; k++)
         if (!strncmp(name, sf_served[k], 8)) { *out = sf_new(sf_served[k], 0, NULL); LOG("sf: %s → host session %#x", sf_served[k], *out); return RES_OK; }   // PEANUTS(upstream-candidate): Bluetooth has command-specific replies
     LOG("[RED] sf: the game connects to service %.8s itself, which the host does not serve", name);
@@ -216,5 +249,132 @@ HLE_FORCE_BIG("_ZN2nn2sf4hipc15SendSyncRequestENS_3svc6HandleEPvm", "send a requ
     if (child) { m[4] = 1; o[4 + after] = child; }
     if (value) o[4] = value;
     // PEANUTS end
+    return RES_OK;
+}
+
+// sm (service manager) session for the raw-SVC path in nnosInitializeSdkModule and game-level
+// service init. Command 0 (RegisterClient): silent success. Command 1 (GetService): allocates
+// a fresh sf session for the requested service and returns it as a move handle, so the caller
+// can use it with the C++ hipc wrapper (h_sf_Send).
+// fsp-srv (IFileSystemProxy): older SDKs (e.g. 6.4.0) connect to fsp-srv explicitly during early
+// init before any HLE'd nn::fs call fires. All actual file I/O is intercepted via HLE_FORCE on the
+// game's PLT entries (nn::fs::MountRom etc.); the IPC layer only needs to not crash.
+// IFileSystemProxy commands seen on ASTRAL CHAIN SDK 6.4.0:
+//   cmd 0: OpenFileSystemDeprecated2 → child IFileSystem object
+//   cmd 1: OpenFileSystemDeprecated  → child IFileSystem object
+//   cmd 7: OpenFileSystemWithPatch   → child IFileSystem object
+//   cmd 8: OpenFileSystemWithId      → child IFileSystem object
+//  cmd 1200: SetCurrentProcess       → success (registers the calling process PID)
+// IFileSystem child: all commands return success (file I/O bypassed at the C++ level).
+static Result fsp_fs_serve(sf_req *rq) { (void)rq; return RES_OK; }
+static Result fsp_srv_serve(sf_req *rq) {
+    switch (rq->cmd) {
+    case 0: case 1: case 7: case 8:  // OpenFileSystem* → IFileSystem child object
+        if (rq->domain) rq->child = sf_new_object(rq->slot);
+        else rq->move = sf_new_session("fspFS", fsp_fs_serve);
+        return RES_OK;
+    }
+    return RES_OK;  // SetCurrentProcess (1200) and all other cmds: zeroed success
+}
+static Result sm_serve(sf_req *rq) {
+    if (rq->cmd == 0) return RES_OK;
+    if (rq->cmd == 1 && rq->nin >= 8) {
+        char name[9]; memcpy(name, rq->in, 8); name[8] = 0;
+        if (!memcmp(name, "appletOE", 8) || !memcmp(name, "appletAE", 8) || !memcmp(name, "appletAED", 9))
+            rq->move = sf_new_session(name, applet_oe_serve);
+        else
+            rq->move = sf_new(name, 0, NULL);
+        LOG("sf: sm GetService \"%.8s\" → host session %#x", name, rq->move);
+        return RES_OK;
+    }
+    return RES_FAIL;
+}
+// Create an sf-pool sm session. Called from hle_svc.c for SVC 0x1f (ConnectToNamedPort).
+uint32_t dm_sm_host_session(void) {
+    uint32_t h = sf_new_session("sm", sm_serve);
+    LOG("sf: sm → sf session %#x (cmd 0=RegisterClient cmd 1=GetService)", h);
+    return h;
+}
+// Dispatch a raw svcSendSyncRequest (SVC 0x21) on an sf-pool handle.
+// Reads the HIPC request from and writes the response to tpidr_el0+0x100 (the Horizon TLS IPC
+// buffer). Called from hle_svc.c when the handle is an sf-pool session. Safe to call on the
+// main guest thread's 1 MB gate stack; small game threads should switch via dm_bigstack_enter.
+Result sf_raw_svc_send(uint32_t h) {
+    uint64_t tp; __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
+    return h_sf_Send(h, (uint32_t *)(uintptr_t)(tp + 0x100), 0x100);
+}
+
+// Applet service chain: appletOE/AE/AED → IAppletProxy → ICommonStateGetter / sub-interfaces.
+// OpenAppletProxy (cmd 0) must return a valid IAppletProxy handle or domain object; without it
+// the SDK's proxy wrapper dereferences null. ICommonStateGetter returns focus/operation/
+// performance state so the game sees itself as in-focus and docked.
+//
+// The game converts appletOE to a domain (h_sf_ToDomain → object 1 = base) then sends domain
+// requests. Domain sub-interfaces are returned as child object IDs (rq->child), not move handles.
+// Object IDs allocated by sf_new_object(slot) starting at next_obj=2:
+//   obj 1: IAppletProxyService base  → cmd 0 (OpenAppletProxy) → allocates obj 2
+//   obj 2: IAppletProxy              → cmd 0 (GetCommonStateGetter) → allocates obj 3
+//                                      cmds 1-4,10-11,20,21 → allocate additional objs
+//   obj 3+: sub-interfaces (ICommonStateGetter et al.)
+
+// ICommonStateGetter (domain obj 3): GetEventHandle, GetCurrentFocusState, etc.
+static Result applet_getter_serve(sf_req *rq) {
+    switch (rq->cmd) {
+    case 0:  rq->copy = hle_new_event(NULL); return RES_OK;  // GetEventHandle → readable event
+    case 5:  rq->out[0] = 1; rq->nout = 1; return RES_OK;  // GetCurrentFocusState → InFocus
+    case 9:  rq->out[0] = 1; rq->nout = 1; return RES_OK;  // GetCurrentOperationMode → Docked
+    case 10: rq->out[0] = 1; rq->nout = 1; return RES_OK;  // GetCurrentPerformanceMode → Boost
+    }
+    return RES_OK;  // other commands: zeroed success (notifications, queries, etc.)
+}
+
+// IAppletProxy (domain obj 2): sub-interface getters (cmds 0-4,10) allocate child domain objects.
+// cmds 11,20,21,1000 do NOT return interfaces — zeroed success only.
+static Result applet_proxy_serve(sf_req *rq) {
+    switch (rq->cmd) {
+    case 0: case 1: case 2: case 3: case 4: case 10:
+        // GetCommonStateGetter/GetSelfController/GetWindowController/GetAudioController/GetDisplayController
+        if (rq->domain) rq->child = sf_new_object(rq->slot);
+        else rq->move = sf_new("appletSub", 0, NULL);
+        return RES_OK;
+    }
+    return RES_OK;  // cmd 11,20,21,1000: SetXxxNotification / SetWarnFlags / etc. — no return interface
+}
+
+// ISelfController (domain obj 4): events for the commands that return handles.
+// cmd 40: GetLibraryAppletLaunchableEvent → readable event
+// cmd 91: in SDK 11.4.0 this also returns an event (possibly GetCurrentFocusStateChangedEvent
+//         or similar); HIPC client at sdk+0x34332c reads from a null pointer if no handle returned.
+static Result applet_self_ctrl_serve(sf_req *rq) {
+    switch (rq->cmd) {
+    case 40: case 91:
+        rq->copy = hle_new_event(NULL); return RES_OK;
+    }
+    return RES_OK;
+}
+
+// IAppletProxyService (appletOE/AE/AED) and all domain objects it owns.
+// Object allocation order after ConvertSessionToDomain + OpenAppletProxy:
+//   obj 1: base, cmd 0 → obj 2 (IAppletProxy)
+//   obj 2: proxy, cmds 0-4,10 → objs 3,4,5,6,7,... (sub-interfaces in call order)
+//   obj 3: ICommonStateGetter (from proxy cmd 0 — called first by Kirby)
+//   obj 4: ISelfController   (proxy cmd 1)
+//   obj 5: IWindowController (proxy cmd 2)
+//   obj 6+: IAudioController, IDisplayController, ...
+//   IWindowController cmd 0 (AcquireForegroundRights) → returns IFocusHandlingMode interface (child)
+static Result applet_oe_serve(sf_req *rq) {
+    if (rq->obj <= 1) {
+        if (rq->cmd == 0) {  // OpenAppletProxy / OpenSystemAppletProxy
+            if (rq->domain) rq->child = sf_new_object(rq->slot);
+            else rq->move = sf_new_session("IAppletProxy", applet_proxy_serve);
+        }
+        return RES_OK;
+    }
+    if (rq->obj == 2) return applet_proxy_serve(rq);
+    if (rq->obj == 3) return applet_getter_serve(rq);   // ICommonStateGetter
+    if (rq->obj == 4) return applet_self_ctrl_serve(rq); // ISelfController
+    // IWindowController (5), IAudioController (6), IDisplayController (7), and sub-objs (8+):
+    // IWindowController cmd 0 (AcquireForegroundRights) returns IFocusHandlingMode interface
+    if (rq->domain && rq->cmd == 0) { rq->child = sf_new_object(rq->slot); return RES_OK; }
     return RES_OK;
 }

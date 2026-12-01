@@ -8,7 +8,7 @@
 //   unset, empty, "system"  the system libvulkan.so, as before
 // DM_VK_HOOKDIR overrides where the hook libraries are (by default the folder libnxhost.so was loaded from, inside the APK). Restart only (vka_ctl.c g_restart).
 // A driver that fails to load falls back to the system one, with a [RED] line saying why.
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || (defined(__linux__) && defined(__aarch64__))
 #include "vka.h"
 #include <ctype.h>
 #include <dlfcn.h>
@@ -119,4 +119,9 @@ static void *driver_open(void) {
     VLOG("custom GPU driver: %s%s (hooks in %s), pipeline cache vk_pipelines-%s" VKA_PCACHE_GEN ".bin", dir, name, hook, g_tag);
     return lib;
 }
+#elif defined(__linux__) && defined(__aarch64__)
+// Linux: no libadrenotools; always use the system libvulkan.so. DM_VK_DRIVER is not supported (restart-only anyway; Turnip is the system driver on Armada).
+#include "vka.h"
+void *vka_driver_open(void) { return NULL; }
+const char *vka_driver_tag(void) { return NULL; }
 #endif
