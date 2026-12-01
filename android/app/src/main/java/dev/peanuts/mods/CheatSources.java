@@ -281,6 +281,26 @@ public final class CheatSources {
         return n;
     }
 
+    /**
+     * A source's files of every version it has as one .zip in Atmosphère's layout: atmosphere/contents/&lt;TID&gt;/cheats/&lt;BID&gt;.txt, each byte for byte as it is
+     * kept but for a "build" first line, which Atmosphère does not read (it would refuse the file). An import takes the zip back (CheatImport). Returns how many
+     * files went in
+     */
+    public static int exportSource(java.io.OutputStream os, String titleId, Source s) throws IOException {
+        int n = 0;
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(os)) {
+            for (Map.Entry<String, File> e : s.files().entrySet()) {
+                byte[] data = Files.readAllBytes(e.getValue().toPath());
+                String t = new String(data, StandardCharsets.UTF_8), body = body(t);
+                z.putNextEntry(new java.util.zip.ZipEntry("atmosphere/contents/" + titleId + "/cheats/" + e.getKey() + ".txt"));
+                z.write(body.equals(t.replace("\r\n", "\n").trim()) ? data : (body + "\n").getBytes(StandardCharsets.UTF_8));
+                z.closeEntry();
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** A file's text with "build &lt;ID&gt;" as its first line (an earlier build line, and empty lines before it, left out) */
     static String withBuild(String text, String build) {
         StringBuilder sb = new StringBuilder("build ").append(build).append('\n');

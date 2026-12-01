@@ -914,6 +914,8 @@ Once it reads **Ready**, every start of the game uses the mods that are on: the 
 
 Open the game's page › **Mods & Cheats**. Cheats that come with the app are listed there. **Add** takes a cheat file (`.txt`), a `.zip` or a folder, in the Atmosphère, Eden, Yuzu or Ryujinx layout. Each cheat has a switch; a switch works at once while the game runs and is kept for its next start. A file made for another game is refused, and one for another version of the game asks first.
 
+To take your cheats with you, tap the name they were added under and pick **Save as a ZIP**. It holds your files as you added them, in Atmosphère's folders (`atmosphere/contents/<title ID>/cheats/<build ID>.txt`), for your Switch or for **Add** on another device.
+
 While you play, the quick menu has **Cheats** and **Mods** tabs with the same switches, each with its state (**Running**, the buttons it waits for, **Not possible here** or **Next start**). A cheat that sets a number has a field to change it; the cheat file itself is never changed. Settings › App › **Mods tab** turns the tabs off.
 
 ## Troubleshooting

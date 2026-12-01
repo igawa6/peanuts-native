@@ -401,6 +401,22 @@ public final class CheatLoaderJvmTest {
         List<String> paths = new ArrayList<>();
         CheatImport.Found back = CheatImport.read(CheatImport.fromZip(new ByteArrayInputStream(ex.toByteArray()), paths), paths, TID, BUILDS, "export.zip");
         check(back.forGame.size() == 3 && back.otherVersion.isEmpty(), "the export reads back by its build lines (two sources with one text are one file): " + back.forGame);
+        // Save as a ZIP: one source's files of every version in Atmosphère's layout, byte for byte but for a build line; an import of it makes the same source again
+        String raw = "[Coins]\r\n04000000 00001000 D503201F\r\n\r\n", other = "[Y]\n04000000 00002000 D503201F\n";
+        CheatSources.Source own = CheatSources.add(folder, "To save", CheatSources.FROM_FILE, Map.of(B, "x", OTHER, "build " + OTHER + "\n" + other), 5000);
+        Files.write(own.files().get(B).toPath(), raw.getBytes(StandardCharsets.UTF_8));
+        ByteArrayOutputStream one = new ByteArrayOutputStream();
+        check(CheatSources.exportSource(one, TID, own) == 2, "both versions' files");
+        got.clear();
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(one.toByteArray()))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) got.put(e.getName(), new String(z.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        String at = "atmosphere/contents/" + TID + "/cheats/";
+        check(got.equals(Map.of(at + B + ".txt", raw, at + OTHER + ".txt", other)), "Atmosphère's layout, as added, no build line: " + got);
+        paths.clear();
+        CheatImport.Found saved = CheatImport.read(CheatImport.fromZip(new ByteArrayInputStream(one.toByteArray()), paths), paths, TID, BUILDS, "To save.zip");
+        check(saved.sources().equals(Map.of("To save", Map.of(B, raw, OTHER, other))), "an import takes it back: " + saved.sources());
+        check(CheatSources.remove(folder, own.id), "removed again");
         check(CheatSources.withBuild("\n\nbuild 0123456789abcdef\n[A]\n", B).equals("build " + B + "\n[A]\n"), "an earlier build line is replaced");
         // the export imported again (upstream's Import cheats…: imported/, then sources): what the game has already is not added twice
         int before = CheatSources.list(folder).size();

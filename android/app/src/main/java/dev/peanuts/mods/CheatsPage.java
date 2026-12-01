@@ -39,7 +39,7 @@ import dev.peanuts.ui.PUi;
  * <li>Cheats: "Show in the game" (the Mods tab of the in-game panel, Package C), then each source (the cheats that come with the app, each import, each enabled
  *     mod's cheat files) with its credit, its masters and the Restore Code line, and its cheats in their groups: a switch each, its kind and its hold buttons as
  *     chips. A switch keeps the toggle for the game's next start (CheatsBridge.on: the toggles the launcher writes into &lt;build&gt;.enabled) and acts at once in a
- *     running game through the in-game panel. A tap on a source opens its sheet: on or off as a whole, other versions, remove.</li>
+ *     running game through the in-game panel. A tap on a source opens its sheet: on or off as a whole, other versions, save, remove.</li>
  * <li>Mods: today's Mods section (dev.peanuts.settings.ModsSection), each mod with "Next start" or "Needs a build".</li>
  * <li>Add: a file (.zip, .txt) or a folder (CheatImportUi); a mod goes to the mod import.</li>
  * </ul>
@@ -548,7 +548,7 @@ public final class CheatsPage {
         d.show();
     }
 
-    /** A tap on a source: on or off as a whole, its other versions, remove (not the app's own, not a mod's: the Mods tab has those) */
+    /** A tap on a source: on or off as a whole, its other versions, Save as a ZIP, remove (not the app's own, not a mod's: the Mods tab has those) */
     private static void sourceSheet(Activity a, Model m, CheatSources.Block b, CheatSources.Source s, String name, Set<String> otherBuilds) {
         boolean app = s == null && b != null && b.id.equals(CheatSources.APP);
         if (s == null && !app) { tab = MODS; rebuild(); return; }   // a mod's cheats: the mod is switched on the Mods tab
@@ -569,6 +569,13 @@ public final class CheatsPage {
             }
             PUi.add(box, PUi.small(a, "They start to work when the game is that version."), 6);
         }
+        AlertDialog[] shown = new AlertDialog[1];
+        if (s != null && !s.files().isEmpty()) {
+            PUi.Setting save = new PUi.Setting(a, "", "Save as a ZIP", Feel.row(v -> { shown[0].dismiss(); CheatImportUi.saveZip(a, s); }))
+                    .value("Its files as you added them, in Atmosphère's folders").chevron(a);
+            Icons.tile((TextView) save.view.getChildAt(0), "folder");
+            PUi.add(box, save.view, 12);
+        }
         AlertDialog.Builder d = PUi.sheet(a, name, box).setNegativeButton("Close", null);
         d.setPositiveButton(on ? "Turn off" : "Turn on", Feel.confirm((x, w) -> {
             try {
@@ -581,7 +588,7 @@ public final class CheatsPage {
             rebuild();
         }));
         if (s != null) d.setNeutralButton("Remove", (x, w) -> confirmRemove(a, m, s, p == null ? 0 : p.switchable()));
-        AlertDialog ad = d.create();
+        AlertDialog ad = shown[0] = d.create();
         Feel.dialog(ad);
         ad.show();
     }
