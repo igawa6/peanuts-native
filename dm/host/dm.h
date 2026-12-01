@@ -33,6 +33,7 @@ static inline int dm_host_thread_join(pthread_t thread, void **result) {
 #define die(...) do { LOG("FATAL " __VA_ARGS__); abort(); } while (0)
 #include "plat/plat.h"   // the services whose system interface differs between Apple and Android (time, thread slots, thread suspension, memory copies, ...)
 
+#ifndef __ELF_H__   // skip when the system <elf.h> is already included (Linux glibc; crash.c pulls it in via <sys/auxv.h>)
 typedef struct { uint32_t st_name; uint8_t st_info, st_other; uint16_t st_shndx; uint64_t st_value, st_size; } Elf64_Sym;
 typedef struct { int64_t d_tag; union { uint64_t d_val, d_ptr; } d_un; } Elf64_Dyn;
 typedef struct { uint64_t r_offset, r_info; int64_t r_addend; } Elf64_Rela;
@@ -44,6 +45,7 @@ enum { R_AARCH64_ABS64 = 257, R_AARCH64_GLOB_DAT = 1025, R_AARCH64_JUMP_SLOT = 1
 #define ELF64_ST_BIND(i) ((i) >> 4)            // symbol binding: 0 = STB_LOCAL, 2 = STB_WEAK
 #define ELF64_ST_VISIBILITY(o) ((o) & 3)       // visibility: 0 = STV_DEFAULT
 enum { STB_LOCAL = 0, STB_WEAK = 2, STV_DEFAULT = 0 };
+#endif
 
 // Run-time state of one NSO module
 typedef struct {
