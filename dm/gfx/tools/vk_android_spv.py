@@ -1969,13 +1969,15 @@ def io_locations(m, sc):
 # PEANUTS end
 
 
-# PEANUTS(upstream-candidate) begin: a vertex shader's input array as separate inputs
-def split_input_arrays(m):
+# PEANUTS(upstream-candidate) begin: an input array as separate inputs
+def split_input_arrays(m, imap=None):
     """A vertex shader that reads its generic attributes at a computed index gets them from the translator as one Input array (vec4[16] at location 0). The replay can
     retype only a whole Input variable to the integer class of its attribute's format (vka_spvpatch.c vka_spv_vin_retype): an array element read as float from an integer
     format is undefined. Each such array becomes one Input vec4 per element at its location, and the array a Private variable that the entry function fills from them
-    before its body, so the computed index reads the same values. → the locations split"""
-    if m.model != 'vs': return []
+    before its body, so the computed index reads the same values. A pixel array also loses each location's interpolation mode: imap is the original SPH's 32 bytes
+    at +0x18 (two bits per component: unused, flat, perspective, screen-linear). Split it only when a used location needs another mode. → the locations split"""
+    if m.model not in ('vs', 'ps') or (m.model == 'ps' and imap is None): return []
+    if m.model == 'ps' and len(imap) != 32: raise ValueError('pixel input map must have 32 locations')
     done = []
     for var in [v for v in m.interface() if m.vars.get(v, (0, None))[1] == SC_INPUT and DEC_LOCATION in m.decos.get(v, {})]:
         ptr, _ = m.vars[var]; t = m.pointee(ptr)[1]
@@ -1983,6 +1985,14 @@ def split_input_arrays(m):
         el, n = m.types[t][2], m.consts.get(m.types[t][3], (0, [0]))[1][0]
         base = m.decos[var][DEC_LOCATION][0]
         if m.op(el) != OP_TYPE_VECTOR or not 0 < n <= 32 - base: continue
+        modes = []
+        if m.model == 'ps':
+            have = 1 if 14 in m.decos[var] else 3 if 13 in m.decos[var] else 2   # Flat / NoPerspective
+            for i in range(n):
+                used = {(imap[base + i] >> (2 * c)) & 3 for c in range(m.types[el][3])} - {0}
+                if len(used) > 1: raise ValueError(f'pixel input array location {base + i} has mixed component interpolation')
+                modes.append(next(iter(used), have))
+            if all(mode == have for mode in modes): continue
         chains, in_fn = [], False
         for x in m.ins:
             op = x[0] & 0xffff
@@ -2005,9 +2015,14 @@ def split_input_arrays(m):
                 _, k = string_at(x, 3)
                 x = x[:k] + [v for v in x[k:] if v != var or m.header[1] >= 0x10400] + ins; x[0] = len(x) << 16 | OP_ENTRY_POINT
             keep.append(x)
+        extra = [(d, a) for d, a in m.decos[var].items() if d not in (DEC_LOCATION, 13, 14)] if modes else []
         m.ins = keep
         at = next(k for k, y in enumerate(m.ins) if y[0] & 0xffff == OP_DECORATE)
-        m.ins[at:at] = [[4 << 16 | OP_DECORATE, v, DEC_LOCATION, base + i] for i, v in enumerate(ins)]
+        decos = [[4 << 16 | OP_DECORATE, v, DEC_LOCATION, base + i] for i, v in enumerate(ins)]
+        for i, v in enumerate(ins):
+            for d, a in extra: decos.append([(3 + len(a)) << 16 | OP_DECORATE, v, d, *a])
+            if modes and modes[i] in (1, 3): decos.append([3 << 16 | OP_DECORATE, v, 14 if modes[i] == 1 else 13])
+        m.ins[at:at] = decos
         m._insert_decl([4 << 16 | OP_VARIABLE, pptr, var, SC_PRIVATE])
         for v in ins: m._insert_decl([4 << 16 | OP_VARIABLE, pin, v, SC_INPUT])
         m.index()

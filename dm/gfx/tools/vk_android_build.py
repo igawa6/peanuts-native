@@ -715,6 +715,9 @@ def finish_with(S, key, w, job, c1, data):
             res = json.load(open(os.path.join(w, key + '.res.json'))); m = S.Module(open(sp, 'rb').read())
     vcull = stage == 'gs' and S.private_viewport_mask(m)   # before strip_unused_caps: the capability goes with the output
     if stage == 'vs': S.split_input_arrays(m)   # PEANUTS(upstream-candidate): an input array as one input per attribute, which the replay can retype (vk_android_spv.py split_input_arrays)
+    elif stage == 'ps':   # PEANUTS(upstream-candidate): an indexed fragment input retains each original location's interpolation mode
+        with open(job['code'], 'rb') as f: imap = f.read(0x38)[0x18:0x38]
+        S.split_input_arrays(m, imap)
     dropped = S.strip_unused_caps(m)
     added = S.formatless_storage_caps(m)
     added += S.extended_format_caps(m)   # PEANUTS: the capability of an image format outside the base set (vk_android_spv.py)

@@ -225,11 +225,11 @@ def io_locations(m, sc):
     return {r[1 + 2 * i]: r[2 + 2 * i] for i in range(n)}
 
 
-def split_input_arrays(m):
+def split_input_arrays(m, imap=None):   # PEANUTS(upstream-candidate): forward the fragment interpolation map
     """By vk_android_spv.py on a fresh copy, as dual_source, for a module with an Input array (the library counts them: list_io_locations)"""
     m.call(P_IO_LOCATIONS, spv.SC_INPUT)
     if not m.res()[0]: return []
-    py = spv.Module(m.data()); done = spv.split_input_arrays(py)
+    py = spv.Module(m.data()); done = spv.split_input_arrays(py, imap)
     if done: m._reload(py.data())
     return done
 

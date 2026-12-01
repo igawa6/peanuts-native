@@ -431,6 +431,37 @@ class Rewrites(unittest.TestCase):
             if py.model == 'vs': self.assertEqual(spvn.split_input_arrays(nat), spv.split_input_arrays(py))
             self.assertEqual(nat.data(), py.data())
 
+    def test_fragment_array_interpolation(self):   # PEANUTS(upstream-candidate)
+        text = VS_ARRAY.replace('OpCapability Shader', 'OpCapability Shader\nOpCapability SampleRateShading')
+        text = text.replace('OpEntryPoint Vertex %main "main" %in %pos %vid', 'OpEntryPoint Fragment %main "main" %in %pos %vid\nOpExecutionMode %main OriginUpperLeft')
+        text = text.replace('OpDecorate %pos BuiltIn Position', 'OpDecorate %pos Location 0')
+        text = text.replace('OpDecorate %vid BuiltIn VertexIndex', 'OpDecorate %vid BuiltIn SampleId\nOpDecorate %vid Flat')
+        imap = bytearray([0xaa] * 16 + [0] * 16)   # perspective; preserve integer bits at 6 and 8 and screen-linear values at 9
+        imap[6], imap[8], imap[9] = 0x55, 0x01, 0xff
+        for env in ('spv1.3', 'spv1.4'):
+            m = self.module(text, env)
+            before = m.data()
+            self.assertEqual(spv.split_input_arrays(m), [])   # no original header: do not invent interpolation
+            self.assertEqual(m.data(), before)
+            self.assertEqual(spv.split_input_arrays(m, imap), list(range(16)))
+            inputs = m.io(spv.SC_INPUT)
+            self.assertEqual(sorted(inputs), list(range(16)))
+            self.assertEqual([loc for loc, (var, _) in inputs.items() if 14 in m.decos[var]], [6, 8])
+            self.assertEqual([loc for loc, (var, _) in inputs.items() if 13 in m.decos[var]], [9])
+            self.valid(m)
+            self.assertEqual(spv.split_input_arrays(m, imap), [])
+        m = self.module(text)
+        before = m.data()
+        self.assertEqual(spv.split_input_arrays(m, bytes([0xaa] * 32)), [])   # already has the correct mode
+        self.assertEqual(m.data(), before)
+        m = self.module(text.replace('OpDecorate %in Location 0', 'OpDecorate %in Location 0\nOpDecorate %in Flat'))
+        self.assertEqual(len(spv.split_input_arrays(m, imap)), 16)
+        self.assertEqual([loc for loc, (var, _) in m.io(spv.SC_INPUT).items() if 14 in m.decos[var]], [6, 8])
+        self.valid(m)
+        with self.assertRaisesRegex(ValueError, '32 locations'): spv.split_input_arrays(self.module(text), b'')
+        imap[6] = 0x59   # mixed within a vector must not silently use the first component's mode
+        with self.assertRaisesRegex(ValueError, 'mixed component'): spv.split_input_arrays(self.module(text), imap)
+
     def test_per_primitive_inputs(self):
         # a pixel shader of a mesh program: input 0 per primitive; its storage buffer (Uniform + BufferBlock in SPIR-V 1.3) becomes StorageBuffer + Block in 1.4
         m = self.module(MESH_FS)

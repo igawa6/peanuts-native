@@ -3,6 +3,7 @@ modules (peanuts/tests/fixtures/spvn: Yoshi's Crafted World, Trails in the Sky 1
 rewrites that fire on them) go through finish()'s steps with both, and every step's result and the module's bytes after it must be equal; the steps the library
 does not make raise Fallback (finish() then makes the shader with the Python), and DMSH_VK_SPVN=0 turns the library off."""
 import os
+import shutil   # PEANUTS(upstream-candidate): optional SPIR-V tools for array interface fixtures
 import struct
 import subprocess
 import sys
@@ -24,6 +25,7 @@ def steps(S, data, stage):
     def rec(name, v): log.append((name, v, m.data()))
     if stage == 'vs': rec('integer_only_inputs', S.integer_only_inputs(m))
     rec('private_viewport_mask', stage == 'gs' and S.private_viewport_mask(m))
+    if stage in ('vs', 'ps'): rec('split_input_arrays', S.split_input_arrays(m))   # PEANUTS(upstream-candidate)
     rec('strip_unused_caps', S.strip_unused_caps(m))
     rec('formatless_storage_caps', S.formatless_storage_caps(m))
     rec('extended_format_caps', S.extended_format_caps(m))
@@ -75,6 +77,30 @@ def with_helper(op_in_helper, name='helper'):
 
 @unittest.skipUnless(spvn.available, f'no libdmsh_spvn: {spvn.WHY}')
 class NativeSameAsPython(unittest.TestCase):
+    # PEANUTS(upstream-candidate) begin: the native route uses the same array rewrite and reflection as the Python route
+    @unittest.skipUnless(shutil.which('spirv-as') and shutil.which('spirv-val'), 'SPIRV-Tools not installed')
+    def test_input_arrays(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import test_vk_android_abi as abi_test
+        check = abi_test.Rewrites()
+        fragment = abi_test.VS_ARRAY.replace('OpEntryPoint Vertex %main "main" %in %pos %vid',
+            'OpEntryPoint Fragment %main "main" %in %pos %vid\nOpExecutionMode %main OriginUpperLeft')
+        fragment = fragment.replace('OpDecorate %pos BuiltIn Position', 'OpDecorate %pos Location 0')
+        fragment = fragment.replace('OpDecorate %vid BuiltIn VertexIndex', 'OpDecorate %vid Location 16\nOpDecorate %vid Flat')
+        imap = bytearray([0xaa] * 32); imap[6], imap[8], imap[9] = 0x55, 0x01, 0xff
+        for env in ('spv1.3', 'spv1.4'):
+            for text, modes in ((abi_test.VS_ARRAY, None), (fragment, imap), (fragment, bytes([0xaa] * 32)), (fragment, None)):
+                with self.subTest(env=env, modes=modes):
+                    py = check.module(text, env); nat = spvn.Module(py.data())
+                    for sc in (spv.SC_INPUT, spv.SC_OUTPUT):
+                        self.assertEqual(spvn.io_locations(nat, sc), spv.io_locations(py, sc))
+                    self.assertEqual(spvn.split_input_arrays(nat, modes), spv.split_input_arrays(py, modes))
+                    self.assertEqual(nat.data(), py.data())
+                    self.assertEqual(nat.io(spv.SC_INPUT), py.io(spv.SC_INPUT))
+                    check.valid(py)
+                    self.assertEqual(spvn.split_input_arrays(nat, modes), [])
+    # PEANUTS end
+
     def test_fixtures_step_by_step(self):
         files = sorted(FIXTURES.glob('*.spv'))
         self.assertGreaterEqual(len(files), 10)

@@ -2116,6 +2116,16 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 <!-- PEANUTS end -->
 
+<!-- PEANUTS(upstream-candidate) begin: fragment input interpolation. -->
+### Indexed fragment inputs lose flat interpolation
+
+- **Symptom:** material lighting flickers while the camera is still or moving; the shader validates and the bindings are present.
+- **Cause:** fragment inputs indexed at run time become one Location-decorated array. An interpolation decoration on that array applies to every element, losing the original shader header's separate modes. Interpolating an input that carries a bit-cast record index can change which lighting record a pixel reads.
+- **Fix:** `vk_android_build.py` passes the original SPH interpolation map to `split_input_arrays`. When a used location needs a different mode, the existing array split creates a separate Input variable per location, preserves its decorations, applies Flat or NoPerspective as specified, and fills a Private array before the original body. Dynamic indexing and every effect remain. Matching arrays stay unchanged; mixed component modes are rejected instead of guessed. No game or shader keys select the fix.
+- **Check:** the synthetic fragment-array test covers the interpolation modes, a matching array, repeated application and mixed component rejection. Compiler samples and device results are in the game note. A corrected diagnostic copy of an existing library is distinct from a full compiler rebuild; it does not justify a `vk_android_same.tsv` row.
+- **Found on:** [Metroid Prime 4: Beyond](https://github.com/igawa6/peanuts-native/pull/1156), companion, foliage and rock materials on Android.
+<!-- PEANUTS end -->
+
 ## Optional page candidates for compute-mesh raw loads
 
 - **Symptom:** cached raw-load helpers still enter a full pool-table search on cold words whose pools cover no complete 2 MiB hint chunk.
