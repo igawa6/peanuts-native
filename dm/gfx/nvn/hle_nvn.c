@@ -3497,10 +3497,7 @@ int nvn_sparse_pool(const void *pool) { return pool && ((const pool_t *)pool)->v
 uint64_t nvn_sparse_gen(void) { return atomic_load(&g_vp_gen); }
 // PEANUTS begin: lock-free sparse pool check, contiguous physical range lookup, and clipped run enumeration for Vulkan gmem_map
 int nvn_sparse_has(void) { return atomic_load_explicit(&g_vp_count, memory_order_acquire) > 0; }
-uint64_t nvn_sparse_run(uint64_t a, uint64_t n, uint64_t *physical) {
-    if (!nvn_sparse_has() || !n) return 0;
-    pthread_mutex_lock(&g_vp_mu);
-    struct vpool *v = vpool_at(NULL, a);
+static uint64_t vpt_run(const struct vpool *v, uint64_t a, uint64_t n, uint64_t *physical) {   // PEANUTS(upstream-candidate): caller holds g_vp_mu
     uint64_t run = 0;
     if (v) {
         uint64_t offset = a - (uint64_t)(uintptr_t)v->base;
@@ -3518,8 +3515,33 @@ uint64_t nvn_sparse_run(uint64_t a, uint64_t n, uint64_t *physical) {
             run += bytes < n - run ? bytes : n - run;
         }
     }
-    pthread_mutex_unlock(&g_vp_mu);
     return run;
+}
+// PEANUTS(upstream-candidate): one page walk for single runs and whole-buffer snapshots.
+uint64_t nvn_sparse_run(uint64_t a, uint64_t n, uint64_t *physical) {
+    if (!nvn_sparse_has() || !n) return 0;
+    pthread_mutex_lock(&g_vp_mu);
+    uint64_t run = vpt_run(vpool_at(NULL, a), a, n, physical);
+    pthread_mutex_unlock(&g_vp_mu); return run;
+}
+// PEANUTS(upstream-candidate): keep a descriptor's mapped prefix under one page-table lock.
+uint64_t nvn_sparse_snapshot(uint64_t a, uint64_t n, nvn_sparse_part **parts, uint32_t *count, uint64_t *gen) {
+    *parts = NULL; *count = 0; uint32_t cap = 0; uint64_t size = 0;
+    pthread_mutex_lock(&g_vp_mu);
+    struct vpool *v = vpool_at(NULL, a);
+    while (size < n) {
+        uint64_t pa, run = vpt_run(v, a + size, n - size, &pa);
+        if (!run) break;
+        if (*count == cap) {
+            uint32_t nc = cap ? cap * 2 : 16;
+            nvn_sparse_part *p = realloc(*parts, (size_t)nc * sizeof *p);
+            if (!p) { free(*parts); *parts = NULL; *count = 0; size = 0; break; }
+            *parts = p; cap = nc;
+        }
+        (*parts)[(*count)++] = (nvn_sparse_part){pa, run}; size += run;
+    }
+    *gen = atomic_load(&g_vp_gen);
+    pthread_mutex_unlock(&g_vp_mu); return size;
 }
 int nvn_sparse_runs(uint64_t *vlo, uint64_t *vhi, uint64_t *plo, int max) {
     if (!nvn_sparse_has() || max <= 0) return 0;

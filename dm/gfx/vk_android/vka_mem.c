@@ -628,8 +628,10 @@ static void detach(int i, segvec *v) {   // caller holds g_pl, and g_rw for writ
 // Memory the GPU is not known to be done with (the wait ran into the hang time, or a GPU hang was declared) is never freed: it stays allocated (leaked) behind the anonymous pages,
 // since a free under work the GPU still runs faults the GPU (freed anyway after 2 s before, on the way to a system restart on the phone)
 _Atomic uint32_t vka_seg_gen;   // bumped whenever a segment's buffer is destroyed: views made over segment buffers (vka_tbuf.c) are made again
+static void virtual_forget(VkDeviceMemory mem, int waited);   // PEANUTS(upstream-candidate)
 static void seg_free(const seg_t *s, int waited, uint64_t fence) {
     atomic_fetch_add(&vka_seg_gen, 1);
+    virtual_forget(s->mem, waited);   // PEANUTS(upstream-candidate): no cached alias may keep naming a freed allocation
     if (waited) { if (s->fd_alias) vk.vkUnmapMemory(V.dev, s->mem); vk.vkDestroyBuffer(V.dev, s->buf, NULL); vk.vkFreeMemory(V.dev, s->mem, NULL); return; }
     static _Atomic int nk; if (atomic_fetch_add(&nk, 1) < 8) VRED("giving back pool memory %#lx+%#zx: the GPU is not known to be done with it (fence %llu%s): its Vulkan memory is kept, not freed",
                                                                (unsigned long)s->lo, (size_t)(s->hi - s->lo), (unsigned long long)fence, vka_hung() ? ", GPU hang" : " not reached in the hang time");
@@ -1010,6 +1012,161 @@ int vka_cpu_read_gpu(uint64_t addr, uint64_t n, void *out) {
     return 1;
 }
 // PEANUTS end
+
+// PEANUTS(upstream-candidate): one storage-buffer descriptor must cover every physical run of its NVN range.
+// Sparse Vulkan buffers alias the existing placed allocations: no copy, and writes remain visible through the
+// physical pools. Bindings are immutable; a remap gets a new alias, so recorded commands retain their old mapping.
+typedef struct virtual_buf {
+    struct virtual_buf *next;
+    uint64_t addr, ask, size, vg, mg, epoch, charge;
+    VkBuffer buf; vks_buf *sparse;
+    uint32_t count; VkSparseMemoryBind *binds;
+} virtual_buf;
+static virtual_buf *g_vbuf;
+static pthread_mutex_t g_vbuf_mu = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t g_vbuf_epoch;
+static const VkBufferUsageFlags virtual_usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+uint64_t nvn_sparse_gen(void);
+
+static void virtual_destroy(void *arg) {
+    virtual_buf *s = arg;
+    if (!vks_buffer_free(s->sparse)) return;   // a lost GPU keeps the resources, as seg_free does
+    vks_va_give(s->charge); free(s->binds); free(s);
+}
+static void virtual_forget(VkDeviceMemory mem, int waited) {
+    virtual_buf *drop = NULL;
+    pthread_mutex_lock(&g_vbuf_mu);
+    for (virtual_buf **p = &g_vbuf; *p;) {
+        virtual_buf *s = *p; uint32_t i = 0;
+        while (i < s->count && s->binds[i].memory != mem) i++;
+        if (i == s->count) { p = &s->next; continue; }
+        *p = s->next; s->next = drop; drop = s;
+    }
+    pthread_mutex_unlock(&g_vbuf_mu);
+    while (drop) { virtual_buf *s = drop; drop = s->next; if (waited) virtual_destroy(s); }   // otherwise leaked with the physical memory
+}
+void vka_gpu_buffer_collect(void) {
+    virtual_buf *drop = NULL;
+    pthread_mutex_lock(&g_vbuf_mu);
+    g_vbuf_epoch++;
+    for (virtual_buf **p = &g_vbuf; *p;) {
+        virtual_buf *s = *p;
+        if (g_vbuf_epoch - s->epoch <= 2) { p = &s->next; continue; }
+        *p = s->next; s->next = drop; drop = s;
+    }
+    pthread_mutex_unlock(&g_vbuf_mu);
+    uint64_t fence = vka_fence_last();
+    while (drop) { virtual_buf *s = drop; drop = s->next; vka_after(fence, virtual_destroy, s); }
+}
+static uint64_t virtual_align(void) {
+    static uint64_t align; static int tried;
+    if (tried || V.guest_type >= 32) return align;
+    tried = 1;
+    VkBuffer b; VkMemoryRequirements mr;
+    VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_ALIASED_BIT,
+                             .size = 65536, .usage = virtual_usage};
+    if (vk.vkCreateBuffer(V.dev, &ci, NULL, &b)) return 0;
+    vk.vkGetBufferMemoryRequirements(V.dev, b, &mr); vk.vkDestroyBuffer(V.dev, b, NULL);
+    if (mr.alignment && !(mr.alignment & (mr.alignment - 1)) && (mr.memoryTypeBits & (1u << V.guest_type))) align = mr.alignment;
+    VLOG("virtual buffer aliases: sparse alignment %llu, guest memory type %u %s", (unsigned long long)mr.alignment, V.guest_type, align ? "supported" : "unsupported");
+    return align;
+}
+uint64_t vka_gpu_buffer(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off) {
+    uint64_t first = vka_gpu_addr_run(addr, len, buf, off);
+    if (!first || first == len || !V.sparse_buf || !VKA_ENV("DM_VK_SPARSE_BUFFERS", 1)) return first;
+    VkBuffer physical_buf; VkDeviceSize physical_off;
+    if (vka_addr_run(addr, 1, &physical_buf, &physical_off)) return first;   // ordinary pools use the existing segment-join path
+    uint64_t al = virtual_align();
+    if (!al || len > UINT64_MAX - (al - 1) || addr > UINT64_MAX - len - (al - 1)) return first;
+    uint64_t a = addr & ~(al - 1), want = ((addr + len + al - 1) & ~(al - 1)) - a;
+    uint64_t vg = nvn_sparse_gen(), mg = vka_mem_gen();
+    pthread_mutex_lock(&g_vbuf_mu);
+    for (virtual_buf *s = g_vbuf; s; s = s->next) if (s->addr == a && s->ask == want && s->vg == vg && s->mg == mg) {
+        s->epoch = g_vbuf_epoch; *buf = s->buf; *off = addr - a;
+        uint64_t n = s->size - *off; pthread_mutex_unlock(&g_vbuf_mu); return n < len ? n : len;
+    }
+    pthread_mutex_unlock(&g_vbuf_mu);
+    // One page-table snapshot, before placing memory: unrelated mapping updates during placement must not
+    // discard it. A later remap gets a separate immutable alias on the next binding.
+    nvn_sparse_part *parts; uint32_t np = 0, cap = 0;
+    uint64_t size = nvn_sparse_snapshot(a, want, &parts, &np, &vg);
+    const char *why = "mapped prefix has no additional bytes";
+    if (size <= addr - a || size - (addr - a) <= first) goto fail_parts;
+    for (uint32_t i = 0; i < np; i++) {
+        why = "virtual mapping alignment";
+        if ((parts[i].addr | parts[i].size) & (al - 1)) goto fail_parts;
+        mtl_pool_need((const void *)(uintptr_t)parts[i].addr, parts[i].size, "a sparse virtual buffer alias");
+    }
+    mg = vka_mem_gen();
+    why = "alias allocation or memory requirements";
+    int placed_locked = 0;
+    virtual_buf *s = calloc(1, sizeof *s);
+    if (!s) goto fail_parts;
+    s->addr = a; s->ask = want; s->size = size; s->vg = vg; s->mg = mg;
+    VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_ALIASED_BIT,
+                             .size = size, .usage = virtual_usage};
+    if (vk.vkCreateBuffer(V.dev, &ci, NULL, &s->buf)) goto fail_alias;
+    VkMemoryRequirements mr; vk.vkGetBufferMemoryRequirements(V.dev, s->buf, &mr);
+    if (mr.alignment != al || !(mr.memoryTypeBits & (1u << V.guest_type)) || !vks_va_take(mr.size)) goto fail_alias;
+    s->charge = mr.size;
+    // Keep the physical table stable across all lookups, using its existing writer mutex. Placement was
+    // completed above; no NVN/page-table lock is held here. Unrelated placements cannot invalidate this snapshot.
+    pthread_mutex_lock(&g_pl); placed_locked = 1;
+    mg = vka_mem_gen(); s->mg = mg;
+    cap = 0; uint64_t at = 0;
+    for (uint32_t i = 0; i < np; i++) for (uint64_t used = 0; used < parts[i].size;) {
+        uint64_t pa = parts[i].addr + used;
+        why = "physical segment not placed";
+        seg_t tmp; const seg_t *g = lookup((uintptr_t)pa, &tmp);
+        if (!g) goto fail_alias;
+        uint64_t n = g->hi - pa; if (n > parts[i].size - used) n = parts[i].size - used;
+        uint64_t mo = pa - g->lo + g->boff;
+        why = "physical segment alignment";
+        if ((n | mo | at) & (al - 1)) goto fail_alias;
+        if (s->count == cap) { uint32_t nc = cap ? cap * 2 : 16; VkSparseMemoryBind *b = realloc(s->binds, (size_t)nc * sizeof *b); if (!b) goto fail_alias; s->binds = b; cap = nc; }
+        s->binds[s->count++] = (VkSparseMemoryBind){at, n, g->mem, mo, 0};
+        at += n; used += n;
+    }
+    // No segment can be detached while its memory is being bound. The cache mutex is taken after g_rw;
+    // seg_free drops g_rw before forgetting aliases. No NVN/page-table lock is taken under either lock.
+    pthread_rwlock_rdlock(&g_rw);
+    why = "physical segment table changed during snapshot";
+    if (vka_mem_gen() != mg) { pthread_rwlock_unlock(&g_rw); goto fail_alias; }
+    pthread_mutex_lock(&g_vbuf_mu);
+    for (virtual_buf *old = g_vbuf; old; old = old->next) {
+        if (old->addr != a || old->ask != want || old->size != size || old->count != s->count) continue;
+        uint32_t i = 0;
+        for (; i < s->count; i++) {
+            const VkSparseMemoryBind *p = &old->binds[i], *q = &s->binds[i];
+            if (p->resourceOffset != q->resourceOffset || p->size != q->size || p->memory != q->memory || p->memoryOffset != q->memoryOffset || p->flags != q->flags) break;
+        }
+        if (i != s->count) continue;
+        old->vg = vg; old->mg = mg; old->epoch = g_vbuf_epoch; *buf = old->buf; *off = addr - a;
+        pthread_mutex_unlock(&g_vbuf_mu); pthread_rwlock_unlock(&g_rw); pthread_mutex_unlock(&g_pl);
+        vk.vkDestroyBuffer(V.dev, s->buf, NULL); vks_va_give(s->charge); free(s->binds); free(s); free(parts);
+        return size - *off < len ? size - *off : len;
+    }
+    why = "Vulkan sparse bind failed";
+    s->sparse = vks_buffer_new(s->buf, s->binds, s->count);
+    if (!s->sparse) { pthread_mutex_unlock(&g_vbuf_mu); pthread_rwlock_unlock(&g_rw); goto fail_alias; }
+    s->epoch = g_vbuf_epoch; s->next = g_vbuf; g_vbuf = s;
+    *buf = s->buf; *off = addr - a; uint32_t count = s->count;
+    pthread_mutex_unlock(&g_vbuf_mu); pthread_rwlock_unlock(&g_rw); pthread_mutex_unlock(&g_pl);
+    static _Atomic int noted;
+    if (atomic_fetch_add(&noted, 1) < 8) VLOG("virtual buffer %#llx+%#llx: %u physical runs aliased in one descriptor (%llu bytes; no copy)",
+        (unsigned long long)a, (unsigned long long)size, count, (unsigned long long)(size - *off < len ? size - *off : len));
+    free(parts); return size - *off < len ? size - *off : len;
+fail_alias:
+    if (placed_locked) pthread_mutex_unlock(&g_pl);
+    if (s->buf) vk.vkDestroyBuffer(V.dev, s->buf, NULL);
+    if (s->charge) vks_va_give(s->charge);
+    free(s->binds); free(s);
+fail_parts:
+    free(parts); VRED_ONCE("virtual buffer at %#llx could not span its physical runs: %s (requested %#llx, mapped %#llx, first %#llx; NVN generation %llu -> %llu, memory %llu -> %llu)",
+        (unsigned long long)addr, why, (unsigned long long)len, (unsigned long long)size, (unsigned long long)first,
+        (unsigned long long)vg, (unsigned long long)nvn_sparse_gen(), (unsigned long long)mg, (unsigned long long)vka_mem_gen()); return first;
+}
+// PEANUTS end (upstream-candidate)
 
 // Raw global memory's sink (dmsh_abi.h DMSH_GMEM_MAP_*, entry 0's words 6 and 7; vk_android_spv.py gmem_sink): the device address of a buffer of its own that the library's
 // branchless helpers load from and store to when an address lies in no pool, so such an access touches no guest memory (the translator's helpers skipped it in a branch).
@@ -1430,7 +1587,7 @@ static int join(int k0, int k1, seglist *l) {
     // The old memory freed before the new is mapped over its range: the Adreno driver's vkFreeMemory takes the placed range down even after an unmap with
     // VK_MEMORY_UNMAP_RESERVE_BIT_EXT (unplace), so freed later it would take the new map down. The queue is idle: nothing on the GPU uses it
     atomic_fetch_add(&vka_seg_gen, 1);   // (views over the old buffers are made again, vka_tbuf.c)
-    for (int i = 0; i < cnt; i++) { unmap_placed(old[i].mem); vk.vkDestroyBuffer(V.dev, old[i].buf, NULL); vk.vkFreeMemory(V.dev, old[i].mem, NULL); }
+    for (int i = 0; i < cnt; i++) { virtual_forget(old[i].mem, 1); unmap_placed(old[i].mem); vk.vkDestroyBuffer(V.dev, old[i].buf, NULL); vk.vkFreeMemory(V.dev, old[i].mem, NULL); }   // PEANUTS(upstream-candidate): retire aliases before the allocation
     sw_hole_check(lo, n, 1, "joining pool memory");
     int ok = 0;
     for (int t = 0; t < 2 && !ok; t++) {

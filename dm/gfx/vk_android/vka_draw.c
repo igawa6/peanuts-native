@@ -1345,7 +1345,7 @@ static void rt_peek(const char *what, int i, const tex_t *t, const vka_img *im, 
 }
 static int ssbo_desc(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *bi) {
     VkBuffer b; VkDeviceSize o;
-    uint64_t run = vka_gpu_addr_run(addr, size ? size : V.sb_range, &b, &o);
+    uint64_t run = vka_gpu_buffer(addr, size ? size : V.sb_range, &b, &o);   // PEANUTS(upstream-candidate): the whole mapped range, not its first physical segment
     if (!run) { UNPLACED(UNP_STORAGE, addr); VRED_ONCE("storage buffer at %#llx is not in placed guest RAM: it is not bound", (unsigned long long)addr); return 0; }   // PEANUTS: counted
     if (run > V.sb_range) run = V.sb_range;
     *bi = (VkDescriptorBufferInfo){b, o, run}; return 1;

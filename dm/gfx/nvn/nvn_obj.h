@@ -269,6 +269,9 @@ void mtl_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
 int mtl_tex_gpu_owned(uint64_t serial);                                  // its host texture is a render target or shader-writable: GPU content, never re-uploaded from guest memory
 // hle_nvn.c: a texture tex_flush_upload / tex_dirty_upload registered and has not resolved yet; GPU copies written into the destination texture's storage as well (see there)
 int nvn_ft_tracked(uint64_t serial);
+// PEANUTS(upstream-candidate): one locked snapshot of a virtual buffer's mapped prefix; caller frees parts.
+typedef struct { uint64_t addr, size; } nvn_sparse_part;
+uint64_t nvn_sparse_snapshot(uint64_t addr, uint64_t len, nvn_sparse_part **parts, uint32_t *count, uint64_t *gen);
 int nvn_tex_mirror_b2t(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img);
 int nvn_tex_mirror_t2t(const tex_t *s, unsigned sl, unsigned ss, const NVNcopyRegion *sr, const tex_t *d, unsigned dl, unsigned ds, const NVNcopyRegion *dr);
 // A program's per-stage shader key (hle_nvn.c): the first 8 bytes of sha256(first 0x880 bytes of the control section (its own length when shorter) + code area). Computed at SetShaders (NVN lets the caller free the control section once it returns, and Unity does);
