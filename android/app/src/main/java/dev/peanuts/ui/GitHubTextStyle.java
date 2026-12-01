@@ -184,12 +184,16 @@ final class GitHubTextStyle {
     /** Space above the first line of the block it covers */
     private static final class Gap implements LineHeightSpan {
         private final int px;
+        private int ascent, top;   // the first line's, as made: the layout hands them on to the block's next lines, which must not have the gap
         Gap(int px) { this.px = px; }
 
         @Override public void chooseHeight(CharSequence text, int start, int end, int spanstartv, int v, Paint.FontMetricsInt fm) {
-            if (start != ((Spanned) text).getSpanStart(this)) return;
-            fm.ascent -= px;
-            fm.top -= px;
+            if (start != ((Spanned) text).getSpanStart(this)) {
+                if (fm.ascent == ascent && fm.top == top) { fm.ascent += px; fm.top += px; }
+                return;
+            }
+            ascent = fm.ascent -= px;
+            top = fm.top -= px;
         }
     }
 
