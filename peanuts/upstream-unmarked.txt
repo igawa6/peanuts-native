@@ -794,3 +794,10 @@ dm/games/010008301AA96000/pso_pairs.tsv	Tiebreak's generated table (shader_split
 dm/games/010008301AA96000/pso_manifest.tsv	Tiebreak's generated table (shader_split.py / dmsh_build.py), new in Peanuts Native (Banana Native has no profile for 010008301AA96000); a marker comment would change the profile's shader inputs digest and with it every built library's stamp
 dm/games/010008301AA96000/bf_want.tsv	Tiebreak's generated table (shader_split.py / dmsh_build.py), new in Peanuts Native (Banana Native has no profile for 010008301AA96000); a marker comment would change the profile's shader inputs digest and with it every built library's stamp
 dm/games/010008301AA96000/shader_files.tsv	Tiebreak's generated table (shader_split.py DM_SPLIT_FILES), new in Peanuts Native (Banana Native has no profile for 010008301AA96000); a marker comment would change the profile's shader inputs digest and with it every built library's stamp
+dm/games/0100BDE00862A000/shader_map.tsv	Generated shader key map; keep the input stamp reproducible.
+dm/games/0100BDE00862A000/shader_map.tsv.conflicts.tsv	Generated shader key conflict table.
+dm/games/0100BDE00862A000/shader_facts.tsv	Generated compute shader launch dimensions.
+dm/games/0100BDE00862A000/shader_pairs.tsv	Generated vertex and pixel key pairs.
+dm/games/0100BDE00862A000/pso_pairs.tsv	Generated supplemental pipeline key pairs.
+dm/games/0100BDE00862A000/pso_manifest.tsv	Generated pipeline seed list.
+dm/games/0100BDE00862A000/bf_want.tsv	Generated shader auxiliary table.
