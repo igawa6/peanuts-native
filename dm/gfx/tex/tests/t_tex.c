@@ -111,6 +111,54 @@ static void bands_shapes(void) {
     CHECK(nvn_deswizzle_bands(&d3, 0, &br, &bb) == -1, "N a 3D texture has bands");
     printf("  N %u bands: each read from its own bytes only\n", n);
 }
+// PEANUTS(upstream-candidate): a 3D slab reads only its own storage, matches the full decode and leaves other slices untouched.
+static void slabs_shapes(void) {
+    nvn_texdesc ds[] = {{2, 0x42, 0x20, 0, 192, 68, 49, 5, 0, 0}, {2, 0x50, 0x20, 0, 192, 68, 49, 5, 0, 0},
+                        {2, 0x25, 0, 0, 65, 35, 19, 4, 0, 0}, {2, 0x01, 0x20, 0, 131, 67, 33, 5, 0, 0},
+                        {2, 0x42, 0x20, 0, 256, 128, 49, 5, 0x41, 0}};
+    unsigned n = 0;
+    for (int sw = 0; sw < 2; sw++) { nvn_gob_switch2 = sw;
+        for (unsigned c = 0; c < sizeof ds / sizeof *ds; c++) for (unsigned lv = 0; lv < ds[c].levels; lv++) {
+            const nvn_texdesc *d = &ds[c]; nvn_texlayout L; nvn_tex_layout(d, &L);
+            uint32_t rb, rows, slices, bpb, br, sd; uint64_t base, sb; unsigned th, td;
+            CHECK(!nvn_deswizzle_geom(d, lv, 0, &rb, &rows, &slices, &base, &th, &td, &bpb) && !nvn_deswizzle_slabs(d, lv, &br, &sd, &sb), "S3 slab geometry");
+            size_t pitch = rb + 16, sl = pitch * rows, size = sl * slices;
+            uint8_t *st = malloc(L.size), *full = malloc(size), *part = malloc(size);
+            for (size_t p = 0; p < L.size; p++) st[p] = rnd();
+            memset(full, 0xCD, size); nvn_deswizzle(d, lv, 0, st, full, pitch);
+            for (uint32_t z = 0; z < slices; z += sd, n++) {
+                uint32_t ze = z + sd < slices ? z + sd : slices;
+                uint64_t off = base + (z / sd) * sb, len = sb < L.size - off ? sb : L.size - off;
+                uint8_t *only = malloc(len); memcpy(only, st + off, len); memset(part, 0xCD, size);
+                CHECK(!nvn_deswizzle_slices(d, lv, 0, (const uint8_t *)((uintptr_t)only - off), part, pitch, z, ze), "S3 partial decode");
+                CHECK(!memcmp(part + z * sl, full + z * sl, (ze - z) * sl), "S3 slab differs: format %#x mip %u z %u Switch %d", d->format, lv, z, sw + 1);
+                int untouched = 1;
+                for (size_t p = 0; p < z * sl; p++) untouched &= part[p] == 0xCD;
+                for (size_t p = ze * sl; p < size; p++) untouched &= part[p] == 0xCD;
+                CHECK(untouched, "S3 other slices overwritten"); free(only);
+                uint64_t bb = sb / ((rows + br - 1) / br);
+                for (uint32_t y = 0; y < rows; y += br) {
+                    uint32_t ye = y + br < rows ? y + br : rows;
+                    uint64_t bo = off + (y / br) * bb, bn = bb < L.size - bo ? bb : L.size - bo;
+                    only = malloc(bn); memcpy(only, st + bo, bn); memset(part, 0xCD, size);
+                    CHECK(!nvn_deswizzle_volume_rows(d, lv, 0, (const uint8_t *)((uintptr_t)only - bo), part, pitch, y, y + br, z, z + sd), "S3 compact band decode");
+                    int same = 1;
+                    for (uint32_t zz = z; zz < ze; zz++) for (uint32_t yy = y; yy < ye; yy++)
+                        same &= !memcmp(part + ((size_t)(zz - z) * (ye - y) + yy - y) * pitch, full + (size_t)zz * sl + yy * pitch, pitch);
+                    CHECK(same, "S3 band differs: format %#x mip %u y %u z %u Switch %d", d->format, lv, y, z, sw + 1);
+                    untouched = 1;
+                    for (size_t p = (size_t)(ze - z) * (ye - y) * pitch; p < size; p++) untouched &= part[p] == 0xCD;
+                    CHECK(untouched, "S3 compact band overwrote its end"); free(only);
+                }
+            }
+            free(st); free(full); free(part);
+        }
+    }
+    nvn_gob_switch2 = 0;
+    nvn_texdesc d = {1, 0x25, 0, 0, 64, 64, 1, 1, 0, 0}; uint32_t br, sd; uint64_t sb;
+    CHECK(nvn_deswizzle_slabs(&d, 0, &br, &sd, &sb) == -1, "S3 non-3D accepted");
+    printf("  S3 %u slabs: exact partial decode in both GOB orders\n", n);
+}
 // Tiles (the Vulkan replay's sparse residency images, vk_android/vka_sparse.c): in each tiled level of a sparse texture, 64 KB tile (tx, ty) of tw x th texels (nvn_tex_sparse_tiles)
 // is stored in bytes [(ty * tiles across + tx) * 64 KB, + 64 KB) from the level and layer's start, and a band is one row of tiles (the replay binds a tile per mapped page)
 static unsigned tiles_check(const nvn_texdesc *d, unsigned layer) {
@@ -168,6 +216,7 @@ int main(void) {
     differential_shapes();
     printf("N bands of a level (sparse uploads)\n");
     bands_shapes();
+    slabs_shapes();   // PEANUTS(upstream-candidate): partial volume decodes match whole levels
     printf("T tiles of sparse textures (sparse residency)\n");
     tiles_shapes();
     printf("L linear render targets without the separate LINEAR flag\n");

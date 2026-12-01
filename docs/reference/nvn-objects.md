@@ -593,6 +593,16 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** a sampled texture in a sparse pool (not a render target, image, linear or buffer texture) is now uploaded like a packaged one, through the pool's page table ([Textures read through a 4 KB page table of a sparse pool](#textures-read-through-a-4-kb-page-table-of-a-sparse-pool)).
 - **Found on:** [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md): the hunter's innerwear (ASTC 6x6) came out magenta and the face black.
 
+<!-- PEANUTS(upstream-candidate) begin -->
+### Sparse volume uploads stall area loading on Android
+
+- **Symptom:** entering an area pauses for about a second with hundreds of thousands of minor page faults on the replay thread. Six sparse textures upload over 1 GiB even though only a few MiB of their pages are mapped.
+- **Cause:** `upload_sparse_parts` split 2D uploads into changed bands but gathered and deswizzled each 3D mip level whole. A single changed mapping or dirty page made it stage the entire volume again.
+- **Fix** (`vka_tex.c`, `nvn_deswizzle.c`): 3D uploads use contiguous block rows within each block layer along depth, from the level's actual block geometry. Only changed bands are uploaded; newly unmapped bands are zeroed from the shared zero buffer. Decoding a band keeps the original storage offsets and packs only its rows and slices into staging. There is no game-specific switch or change to texture contents.
+- **Check:** `t_tex` compares partial slabs against whole decodes at different mip levels, odd dimensions, packaged layouts and both GOB orders. `test_vka_sparse_volume.py` runs the production uploader and deswizzler against a CPU copy sink: first uploads, no changes, CPU writes, mapping removal, the clipped last slab, fully mapped volumes and the existing 2D path. Sanitizer checks pass. A later route used wider 1664x448 volumes, where a changed depth slab still staged 39.8 / 79.6 MiB despite only 1.6 MiB being mapped; a door frame spent 177.5 ms on the replay CPU. The row-band refinement passes 6,377 texture checks and the production upload comparison, including independent changes and removals within one slab. A synthetic changed page at that width and height stages 0.8125 / 1.625 MiB instead of 5.6875 / 11.375 MiB for a full slab (DXT1 / BC6H); the player reports loading is mostly fixed with the refined Android build on T30. This was not a controlled same-route comparison. The player confirmed the earlier slab fix resolved the zone-loading stutter on the original route with Mr Purple T30. The subsequent live log shows 5.5–22.0 MiB DXT1 and 11.0–49.5 MiB BC6H changed-volume uploads in the sampled events, rather than 173.2 / 346.5 MiB whole volumes. This is not a claim about all loading stalls or the separate visor and visual issues.
+- **Found on:** Metroid Prime 4: Beyond, Switch 1 update 1.1.0 ([profile](https://github.com/seedds/nxnative/tree/main/dm/games/010019A01E2F2000)), Adreno 830 / Mr Purple T30. A bounded capture recorded 809.6 ms in the texture-refresh scan: five 173.2 MiB DXT1 volumes and one 346.5 MiB BC6H volume were uploaded again, while each had only 2.9–4.2 MiB mapped.
+<!-- PEANUTS end -->
+
 ### Dirty-page ranges of pools that share a host page
 
 - **Symptom:** some textures are re-uploaded every frame (several MB per frame).
