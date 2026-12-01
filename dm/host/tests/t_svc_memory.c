@@ -538,7 +538,11 @@ static void hook_run(void) {
     { uint64_t r[31] = {0xdead}; svc_dispatch(0x1E, r, 0); assert(!r[0] && r[1]); }   // GetSystemTick: x0 = Result 0, the tick in x1
     uintptr_t rw = (uintptr_t)g_as + 0x100000, some = 0x10000;   // free ASLR space before the alias region; a host address below every region
     g_hook_pack = 0;
-    expect(some, some, P, 0, 0, 0);                              // without a hook module: a page at a time, as before
+    // PEANUTS(upstream-candidate): without a hook module too, host memory is one free span from 0 up to the first region the guest knows (it was a page at a time)
+    { memory_info s = query(some); assert(s.base == 0 && s.size > P && s.size >= some + P && !s.state && !s.perm); }
+    { memory_info w = {0}; uint64_t prev, at = 0; int calls = 0;   // a walk of the whole address space from 0 ends: the last span runs to 2^64, so base + size wraps to 0
+      do { prev = at; w = query(w.base + w.size); at = w.base; calls++; } while (at >= prev && calls < 1000);
+      assert(calls < 1000); }
     assert(!call4(0x74, rw, H, 0, PG) && !g_npmap);                // and the placeholder answer
     uint8_t *raw = plat_mem_reserve_shared(3 * RTLD_PAGE + 0x1c000);   // (16 KiB-aligned inside: a 4 KiB phone runs the 16 KiB build too)
     uint8_t *a = (uint8_t *)(((uintptr_t)raw + 0x3fff) & ~(uintptr_t)0x3fff), *b = a + 3 * RTLD_PAGE;

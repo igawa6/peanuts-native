@@ -837,7 +837,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
             // PEANUTS(upstream-candidate): other host memory is free, no permissions, from the end of the known region below to the start of the next one above (host_free_span),
             // as Horizon answers a free region whole. It used to be the 4 KiB page around addr, and before that Code+RX (GetExceptionInfo walking back from main merged on through
             // host memory down to 0; a free answer of any size stops that walk). A walk of the whole address space from 0 answered a page at a time takes about 2^36 calls and the
-            // game never starts: exlaunch's FindModules in a run with a hook module, and Tiebreak (010008301AA96000) at boot (about 9 million QueryMemory a second, no first frame)
+            // game never starts: exlaunch's FindModules in a run with a hook module, and 010008301AA96000 at boot (about 9 million QueryMemory a second, no first frame)
             else { host_free_span(addr, &base, &size, top - ssz, ssz); state = 0; perm = 0; } }
         map_source_query(addr, &base, &size, &attr, &perm);
         pthread_mutex_unlock(&g_map_lock);

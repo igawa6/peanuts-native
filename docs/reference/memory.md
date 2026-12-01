@@ -358,6 +358,16 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Found on:** [Pokémon Scarlet](../../dm/games/0100A3D008C5C000/README.md) 4.0.0 with Pokémon Compass v2.1.1.1 (an older exlaunch: it asks GetInfo 65001 and keeps one view of all of main's text, 0x3440000 bytes, for the whole run). On an AYN Thor: its six hooks (main+0x3b420, +0x4c550, +0x1781ce8, +0x183b3e4, +0x108370c through the inline pool, +0x114e98c) are one word each on words the rewriter left alone, the game shows Compass's title, a new game and the first rooms at 30 fps; the same files without the module stay on a black screen. The host's unit tests (`t_svc_memory` with a real memfd on the phone, `t_peanuts_nroarena`).
 <!-- PEANUTS end -->
 
+<!-- PEANUTS(upstream-candidate) begin: QueryMemory over host memory -->
+### A walk of the address space by QueryMemory never ends
+
+- **Symptom:** no first frame; one guest thread keeps a core at 100 %, and `DM_HLECOUNT` counts millions of `SVC 0x6` (QueryMemory) calls a second (about 9 million on an AYN Thor).
+- **Cause:** the game walks `svcQueryMemory` up from address 0, each time from the end of the last answer. Outside the regions the guest knows, the host answered the 4 KiB page around the address, so the walk needed about 2^36 calls. Only a run with a hook module answered such memory as one span (exlaunch's `FindModules`, above).
+- **Fix:** every run answers host memory as free, no permissions, from the end of the known region below to the start of the next one above (`hle_svc.c` `host_free_span`). The last span runs to 2^64, so a walk that adds the size wraps to 0 and ends. A backward walk such as `GetExceptionInfo` still stops at the first free answer.
+- **Found on:** `010008301AA96000` (update v327680): a walk at boot, before the first frame. With the fix the title, menus and a match play on an AYN Thor (Turnip 27.0.0-R2).
+- **Check:** `dm/host/tests/t_svc_memory.c`: a host address below every region is one free span from 0, and a walk from 0 without a hook module ends in fewer than 1,000 calls.
+<!-- PEANUTS(upstream-candidate) end -->
+
 ### Unmapped guest memory stays resident
 
 - **Symptom:** after a large `UnmapPhysicalMemory` or heap shrink, RAM does not come back. `phys_footprint` may still fall, so it hides this: the `guest` class in `DM_MEMSTAT` shows the real figure.
