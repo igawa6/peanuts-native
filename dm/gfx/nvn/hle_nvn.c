@@ -1500,14 +1500,25 @@ NVN(nvnCommandBufferAddControlMemory, void, NVNcommandBuffer *c, void *m, size_t
     (void)m;
     CB(c)->ctl_size = n;   // The host's recordings contain no control-memory entries; the entire last block remains free.
 }
+// A game's memory callback can be its own dispatcher that reads a handler slot in its userData (the game's
+// command-buffer wrapper) at +0xd0 for the out-of-memory event and calls it. When that slot is null, invoking it
+// crashes (a call through a null pointer) instead of adding memory, so lend a host segment as if the callback were
+// disabled. The +0xd0 read is a heuristic: a game whose callback works without that slot has a non-null or unreadable
+// word there and is unaffected. PEANUTS(upstream-candidate): found on Mario Tennis Aces (NintendoSDK_movie 4.5.0).
+static int cb_dead(cmd_t *o) {
+    uint64_t h;
+    if (!o->cb_data || plat_mem_read((uint64_t)(uintptr_t)o->cb_data + 0xd0, &h, sizeof h)) return 0;
+    return !h;
+}
 // Get space for one record and keep `keep` bytes after it (OP_RESERVE, 0 for the END); if not enough, call back into the game per the NVN convention to add command memory
 static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
     size = (size + 7) & ~7u;
     for (int tries = 0; !o->cur || o->cur + size + keep > o->end; tries++) {
         // The game's callback cannot supply enough (newer-SDK games hand out small chunks sized for real-device commands, or disable the callback and manage memory themselves): continue recording in a host segment instead of aborting
-        if ((!o->cb || tries == 2) && size + keep <= HOSTSEG_SMALL && cmdarena_reopen(o)) break;   // PEANUTS: #807
-        if (!o->cb || tries == 2) {
-            static int once; if (!once++) LOG("[nvn] command memory: the game's callback did not add enough (cb=%p, need %u bytes), using a host-lent segment", (void *)o->cb, size + keep);
+        int dead = cb_dead(o);
+        if ((!o->cb || dead || tries == 2) && size + keep <= HOSTSEG_SMALL && cmdarena_reopen(o)) break;   // PEANUTS: #807
+        if (!o->cb || dead || tries == 2) {
+            static int once; if (!once++) LOG("[nvn] command memory: the game's callback cannot add memory (cb=%p, need %u bytes), using a host-lent segment", (void *)o->cb, size + keep);
             size_t sz = hostseg_size(o, 0, size + keep); cmd_new_segment(o, hostseg_take(o, sz), sz); break;
         }
         if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.cbs++; pthread_mutex_unlock(&g_cs_mu); }
