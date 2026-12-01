@@ -179,7 +179,39 @@ DLC is not yet wired into the Linux path.
 | `DM_VK_DRIVER=<ICD path>` | Override the Vulkan ICD (e.g. a custom Mesa/Turnip build) |
 | `SDL_VIDEODRIVER=x11` | Force X11 instead of Wayland |
 
+| `DM_FPS_TARGET=<n>` | Frame rate cap written into the game's own limiter (0/15/20/30/40/45/60). Correct speed. See below. |
+| `DM_FPS_LIMIT=<n>` | Generic sleep-limiter. ⚠️ Slow motion on frame-counting games — use `DM_FPS_TARGET` instead when possible. |
+
 The full list of host variables is in [docs/env_switches.tsv](../env_switches.tsv).
+
+---
+
+## Frame rate / battery
+
+Many games run uncapped (and hot) on the Odin 3 by default. For games with a known
+engine, `DM_FPS_TARGET` writes the game's **own** frame limiter so it natively targets
+the chosen rate **at the correct speed** — no slowdown, no frame-counting breakage.
+
+```bash
+# Lock Breath of the Wild or Tears of the Kingdom to 30 fps
+DM_FPS_TARGET=30 DM_SAVE=~/saves/botw ./build/linux/dmhost-linux /path/to/botw-pack
+```
+
+**Games that respond to `DM_FPS_TARGET=30`** (saves battery / reduces heat on the Odin 3):
+
+| Game | Notes |
+|---|---|
+| Breath of the Wild, Tears of the Kingdom | Native 30 fps target — correct speed, no physics issues |
+| Octopath Traveler I / II | 30 fps their native rate |
+| NieR:Automata, Monster Hunter Rise | Known engine rows |
+| Most Unreal Engine titles | Found automatically; Pokémon BD/SP, most JRPGs |
+| EA SPORTS FC 27 | Frostbite simulation rate also capped |
+| Mario Kart World, Persona 5 Royal | Known engine rows |
+
+For a game **not** in the table above, you can try `DM_FPS_LIMIT=30` as a sleep-based
+fallback. It works for games that step their logic by wall-clock time (most 2D action
+games, real-time RPGs) but causes **slow motion** on frame-counting games. Check the
+log for `present cap 30 fps` to confirm it applied.
 
 ---
 

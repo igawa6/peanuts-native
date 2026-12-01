@@ -635,7 +635,7 @@ static _Atomic int g_fps_limit = -1; static const char *g_fps_limit_src;
 void dm_fps_step_fold(void);
 __attribute__((visibility("default"))) void nxhost_fps_limit_set(int fps) { atomic_store(&g_fps_limit, fps > 0 ? fps : 0); g_fps_limit_src = "the launcher's in-game panel"; LOG("main: frame limit %d fps%s", fps, fps > 0 ? "" : " (none)"); dm_fps_step_fold(); }
 static int fps_limit_start(void) {
-    const char *e = getenv("DM_FPS_LIMIT"); int l = e ? atoi(e) : PLAT_ANDROID ? DM_GAME_FPS_LIMIT : 0;
+    const char *e = getenv("DM_FPS_LIMIT"); int l = e ? atoi(e) : (PLAT_ANDROID || PLAT_LINUX) ? DM_GAME_FPS_LIMIT : 0;
     if (l < 0) l = 0;
     int was = -1;
     if (atomic_compare_exchange_strong(&g_fps_limit, &was, l)) { g_fps_limit_src = e ? "DM_FPS_LIMIT" : "game profile fps_limit"; if (l) LOG("main: frame limit %d fps (%s)", l, g_fps_limit_src); }
@@ -712,7 +712,7 @@ int nxhost_fps_decoupled(void) {
     return PLAT_ANDROID && gate_obs_present(OBS_SEAD_RATE) && sead_rate_on();   // live: the in-game panel may turn it off
 }
 static void fps_limit_wait(void) {
-    if (!PLAT_ANDROID) return;   // only the Android launcher sets a frame limit
+    if (!PLAT_ANDROID && !PLAT_LINUX) return;   // Android and Linux: sleep-limit the game thread; Mac uses its own display-link pacing
     int lim = limit_raw();
     // PEANUTS: Preserve fixed-rate cinematics.
     int fixed = dm_fps_elapsed_step() && (__atomic_load_n((const uint32_t *)(dm_fps_state + 0x24), __ATOMIC_RELAXED) || dm_movie_playing());

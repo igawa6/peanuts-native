@@ -13,7 +13,11 @@ Ratings: **Worth** = player impact /10 · **Ease** = how easy /10 (higher = easi
 
 ## Phase 2 — unblock games & pacing
 - [x] **3. Software keyboard applet** — ✅ · *Applet.* `front_text_input` now forwards to the shared dispatcher `android_text_input` (reusing the input-hold + `nxhost_text_input_callback` machinery, same as Android). The launcher registers an SDL callback that marshals the request to the main thread and runs `SDL_StartTextInput` + `SDL_TEXTINPUT` — this pops the **Steam on-screen keyboard** under Steam and accepts a physical keyboard otherwise (Enter confirms once `min_chars` met, Esc cancels, Backspace deletes). `dm/host/plat/front_linux.c`, `linux/host/dmhost_main.c`. Backup OSK for no-Steam/no-keyboard sessions tracked as item 11.
-- [ ] **4. Frame limiter / FPS pin / hold60 / SEAD-rate** — ❌ · Worth 7 · Ease 5 · *Pacing.* All of `hle_fpslock.c`'s pacing is `PLAT_ANDROID`-only; Linux keeps the game's own pacing and `nxhost_fps_cap_set` is unwired. Big for Odin 3 battery/heat. Generic limiter ports cleanly; the phone-specific GPU-clock-trap can stay off. `dm/host/hle_fpslock.c:560,579,590,638,712-749`
+- [x] **4. Frame rate cap + generic sleep-limiter** — ✅ · *Pacing.*
+  - **Finding:** `dm_fps_lock_tick` (the engine-write cap, `DM_FPS_TARGET`) was never `PLAT_ANDROID`-gated — it already ran on Linux from day one. The cap writes the game's own frame limiter at correct speed; it covers BotW/TotK/Octopath/NieR/UE/Frostbite and other known engines.
+  - **Added:** `fps_limit_wait` / `fps_limit_start` now also run on Linux (`PLAT_LINUX` guard relaxation, `hle_fpslock.c:638,715`), enabling `DM_FPS_LIMIT` as an env-only generic sleep-limiter for games without a known engine row. ⚠️ Causes slow motion on frame-counting games — not advertised as a default, power-user env only.
+  - **Intentionally Android-only:** the sead GPU-clock-trap (patience/retry) `sead_ctl_tune`, the interval pin `sead_pin`, `sead_rate` decoupling, `dm_fps_hold60`, and `nxhost_fps_decoupled`. These are phone GPU-governor workarounds that do not apply on the Odin 3.
+  - `dm/host/hle_fpslock.c:638,715`; docs: `linux/README.md` Frame rate section, `docs/guides/linux-getting-started.md`.
 
 ## Phase 3 — robustness & correctness
 - [ ] **5. Module arena reservation** — ⚠️ · Worth 6 · Ease 5 · *Loader.* `arena_reserve` keeps inter-module branches within 128 MB; Android-only, so large multi-module games may branch out of range. Port the mmap reservation. `dm/host/loader.c:1196`

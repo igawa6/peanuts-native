@@ -22,7 +22,8 @@ Wayland (SDL2 window). No Android is involved.
 | Software keyboard applet (Steam OSK / physical keyboard) | ✅ |
 | Saves (atomic swap, crash recovery) | ✅ |
 | Cheats (data-write) | ✅ |
-| **Frame rate cap / FPS limiter** | ❌ not yet — the entire pacing path is Android-only; games run uncapped, which affects battery and heat on the Odin 3 |
+| **Frame rate cap** (`DM_FPS_TARGET`) | ✅ — engine-write cap at correct speed; covers BotW/TotK/Octopath/NieR/UE/Frostbite and other supported engines |
+| **Generic sleep-limiter** (`DM_FPS_LIMIT`) | ✅ — env-only; paces any real-time-stepped game; ⚠️ causes slow motion on frame-counting games |
 | **Touch input** | ❌ not yet — stub only; games that require touch won't work |
 | **On-screen keyboard without Steam or a physical keyboard** | ❌ not yet — `SDL_StartTextInput` has nothing to show in a bare Wayland session; needed for controller-only use |
 | **Code cheats** | ❌ not yet — `plat_mem_alias` is stubbed; only data-write cheats work |
@@ -103,9 +104,37 @@ Useful environment variables:
 | `DM_SAVE=<dir>` | Save folder |
 | `DM_TEMP=<dir>` | Temp folder |
 | `DM_PROFILE_PATH=<file>` | Runtime profile path (defaults to `./profile.bin`) |
+| `DM_FPS_TARGET=<n>` | Frame rate cap written into the game's own limiter (0 = game's own; 15/20/30/40/45/60). **Correct speed.** Only effective for games whose engine is known (see [Frame rate](#frame-rate)). |
+| `DM_FPS_LIMIT=<n>` | Generic sleep-limiter — caps the game thread to N fps regardless of engine. **⚠️ Causes slow motion on frame-counting games** (use `DM_FPS_TARGET` instead when available). |
 | `DM_SHAKE_G=<float>` | Shake gesture threshold in g (default 1.5) |
 | `DM_MOTION=0` | Disable motion input |
 | `DM_VK_DRIVER=<path>` | Override Vulkan ICD (e.g. a custom Turnip build) |
+
+## Frame rate
+
+Many games run uncapped (and hot) on Linux by default. For games whose engine is known,
+`DM_FPS_TARGET` writes the game's **own** frame limiter so it natively targets the
+chosen rate **at the correct speed** — no slowdown.
+
+```bash
+DM_FPS_TARGET=30 DM_SAVE=~/saves/botw ./build/linux/dmhost-linux /path/to/botw-pack
+```
+
+Games that benefit from `DM_FPS_TARGET=30`:
+
+- Breath of the Wild, Tears of the Kingdom, Octopath Traveler I / II
+- NieR:Automata, Monster Hunter Rise
+- Unreal Engine titles (most JRPGs, Pokémon Brilliant Diamond / Shining Pearl, etc.)
+- Frostbite games (EA SPORTS FC 27)
+- Mario Kart World, Persona 5 Royal
+
+For a game with no known engine row, `DM_FPS_LIMIT=30` imposes a sleep-based cap — but
+it will cause **slow motion** on frame-counting games, so only use it if you know the
+game steps by real time (e.g. most 2D action games). Check `[nvn] present cap` in the
+log to confirm the cap was applied.
+
+The phone-specific GPU clock-trap avoidance (DKB patience/retry, sead decouple) is
+Android-only and intentionally not ported; it is not needed on the Odin 3.
 
 ## Porting guide
 
