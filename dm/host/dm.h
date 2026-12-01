@@ -33,7 +33,9 @@ static inline int dm_host_thread_join(pthread_t thread, void **result) {
 #define die(...) do { LOG("FATAL " __VA_ARGS__); abort(); } while (0)
 #include "plat/plat.h"   // the services whose system interface differs between Apple and Android (time, thread slots, thread suspension, memory copies, ...)
 
-#ifndef _ELF_H   // skip when the system <elf.h> is already included (Linux glibc; crash.c pulls it in via <sys/auxv.h>)
+#ifdef __linux__
+#include <elf.h>   // use the system Elf64_Sym / Elf64_Dyn / Elf64_Rela and their DT_* / R_* constants
+#else
 typedef struct { uint32_t st_name; uint8_t st_info, st_other; uint16_t st_shndx; uint64_t st_value, st_size; } Elf64_Sym;
 typedef struct { int64_t d_tag; union { uint64_t d_val, d_ptr; } d_un; } Elf64_Dyn;
 typedef struct { uint64_t r_offset, r_info; int64_t r_addend; } Elf64_Rela;
