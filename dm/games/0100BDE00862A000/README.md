@@ -5,7 +5,7 @@ Update 3.1.0 (`v786432`). SDK 4.5.0 (2018), Camelot's engine on NintendoWare (`A
 
 ## Status
 
-Playable: boots to the title screen, plays the opening movie, and runs gameplay (the Mushroom Cup was played through) on a Retroid Pocket 6 (Snapdragon 8 Gen 2 / Adreno 740, system driver). Profile and shader split complete.
+Playable: boots to the title screen, plays the opening movie, and runs gameplay (the Mushroom Cup and the first two adventure-mode worlds were played through) on a Retroid Pocket 6 (QCS8550 / Adreno 740, Turnip 27.0.0-R2). Profile and shader split complete.
 
 ## Builds
 
@@ -22,6 +22,8 @@ Playable: boots to the title screen, plays the opening movie, and runs gameplay 
 
 ## Open
 
+- The stadium crowd in the first in-game scene flickers. The run shows `[RED] vk: a SRC1 blend factor with no dual-source module` and `[RED] vk: NVN format 0x97 has no Vulkan format on this device`, the likely causes.
+- Adventure-mode navigation drops to the game's native 30 fps (present interval 2) and lower (interval 4) in heavy scenes — the game's own pacing.
 - Sparse virtual memory pools have no GPU side on Android (`[RED] virtual pool …: aliasing physical pool pages is not yet on Android`; `vpool_map`, `#if !PLAT_APPLE` in `dm/gfx/nvn/hle_nvn.c`): a separate rendering gap, not the earlier crash.
 - 64 vertex-shader draws are skipped: `NV-only geometry passthrough / viewport mask` (the shader library was built before the `gs_passthrough` answer).
 - SDK 4.5.0, not the SDK 16 the host was most recently tuned for: NVN object sizes, API version and service layouts may differ (`docs/reference/nvn-objects.md`); check each on first boot.
