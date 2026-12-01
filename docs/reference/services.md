@@ -1207,3 +1207,12 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Cause:** `PlayReport::Send` returns a nontrivial `AsyncContext` in the caller's x8 storage that expects an initialized state and connects to `prepo:u` if unhandled.
 - **Fix:** in `dm/host/hle_offline.c`, `h_prepo_SendU` invokes the guest's `nn::prepo::AsyncContext::AsyncContext(Result)` constructor with `RES_OK` via x8, completing the asynchronous telemetry report offline without requiring a service session.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md).
+
+<!-- PEANUTS(upstream-candidate) begin -->
+### Older SDK ControllerSupportArg reads past buffer end in ctrl_arg_parse
+
+- **Symptom:** <!-- PEANUTS(upstream-candidate) -->heap/stack buffer-overflow or segfault in `ctrl_arg_parse` (`dm/host/pad_join.h`) when `nn::hid::ShowControllerSupport` passes an older SDK's shorter `ControllerSupportArg` struct.
+- **Cause:** `ctrl_arg_parse` unconditionally copied `a->color` (from `b + 7`) and `a->text[0..7]` (from `b + 0x28 + i * 0x81`) before checking `a->color_on` and `a->text_on`, reading up to `0x430` bytes even when both flags were `0` and the caller's struct ended earlier.
+- **Fix:** guard the `a->color` copy with `if (a->color_on)` and the `a->text` copy loop with `if (a->text_on)` (`dm/host/pad_join.h`, checked with an `mprotect(..., PROT_NONE)` guard-page test in `dm/host/tests/t_hid.c`).
+- **Found on:** DARK SOULS: REMASTERED (`01004AB00A260000`), AYN Thor.
+<!-- PEANUTS(upstream-candidate) end -->
