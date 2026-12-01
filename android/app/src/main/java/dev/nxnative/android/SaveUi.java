@@ -268,7 +268,7 @@ final class SaveUi {
         File base = new File(AppStorage.root(a), "save-import"), st = new File(base, stamp());
         run(a, g, "Reading the save…", () -> {
             SaveStore.deleteTree(base);   // an import left there when its question was cancelled
-            if (tree) copyTree(cr, doc, new File(st, name(cr, DocumentsContract.buildDocumentUriUsingTree(doc, DocumentsContract.getTreeDocumentId(doc)), "save")));
+            if (tree) emulatorCopy(cr, doc, new File(st, name(cr, DocumentsContract.buildDocumentUriUsingTree(doc, DocumentsContract.getTreeDocumentId(doc)), "save")), g.titleId);   // PEANUTS: of an emulator's tree, this game's folders alone (#375)
             else try (InputStream in = cr.openInputStream(doc)) {
                 if (in == null) throw new IOException("the zip cannot be opened");
                 SaveZip.unpack(in, st);
@@ -287,6 +287,48 @@ final class SaveUi {
     // PEANUTS begin: Import save… from a Switch emulator's save folder (issue #375, EmulatorSave). The picked folder (or zip) may be the emulator's tree of every
     // game and user, not one save: this game's folder inside it is what is restored from, the player picking the user when several have one. A folder of other
     // games alone is refused, where it was restored as it is and the game then found no save.
+    // The picked folder listed where it is (EmulatorSave.scan: no file is read), then copied: whole when it may be the save itself, as before; of an emulator's
+    // tree only this game's folders, the folders on the way and the other games' made empty, so the copy says what the tree would (EmulatorSave.look, refuse)
+    // without the other games' saves and the firmware being copied into the app.
+    private static final class DocNode implements EmulatorSave.Node {
+        final ContentResolver cr; final Uri tree; final String doc, name; final boolean dir;
+        DocNode(ContentResolver cr, Uri tree, String doc, String name, boolean dir) { this.cr = cr; this.tree = tree; this.doc = doc; this.name = name; this.dir = dir; }
+        @Override public String name() { return name; }
+        @Override public boolean dir() { return dir; }
+        @Override public List<DocNode> children() throws IOException {
+            List<DocNode> out = new ArrayList<>();
+            String[] cols = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE};
+            try (Cursor c = cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, doc), cols, null, null, null)) {
+                if (c == null) throw new IOException("cannot list " + name);
+                while (c.moveToNext()) out.add(new DocNode(cr, tree, c.getString(0), c.getString(1) == null ? "" : c.getString(1), DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2))));
+            } catch (RuntimeException e) {
+                throw new IOException("cannot list " + name + ": " + e);
+            }
+            return out;
+        }
+    }
+
+    private static void emulatorCopy(ContentResolver cr, Uri tree, File to, String titleId) throws IOException {
+        EmulatorSave.Scan s = EmulatorSave.scan(new DocNode(cr, tree, DocumentsContract.getTreeDocumentId(tree), to.getName(), true), titleId);
+        if (!s.narrow()) { copyTree(cr, tree, to); return; }
+        if (!to.isDirectory() && !to.mkdirs()) throw new IOException("cannot make " + to);
+        List<List<EmulatorSave.Node>> empty = new ArrayList<>(s.ways);
+        empty.addAll(s.others);
+        for (List<EmulatorSave.Node> p : empty) { File d = under(to, p); if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot make " + d); }
+        long[] left = {SaveZip.MAX_FILES, SaveZip.MAX_BYTES};
+        for (List<EmulatorSave.Node> p : s.found) copyTree(cr, tree, ((DocNode) p.get(p.size() - 1)).doc, under(to, p), left);
+    }
+
+    private static File under(File to, List<EmulatorSave.Node> path) throws IOException {
+        File f = to;
+        for (EmulatorSave.Node n : path) {
+            String safe = CopyPlan.safeName(n.name());
+            if (safe == null) throw new IOException("a folder in " + f.getName() + " has a name the app cannot use: " + n.name());
+            f = new File(f, safe);
+        }
+        return f;
+    }
+
     private static void emulator(MainActivity a, Game g, File from, String what, Runnable after) {
         EmulatorSave.Look look = EmulatorSave.look(from, g.titleId);
         String why = EmulatorSave.refuse(from, look, g.titleId);
