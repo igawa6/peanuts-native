@@ -22,7 +22,7 @@ shader_versions	v786432
 # every module main imports from
 modules	main subsdk0 sdk
 romfs_marker	movie/oplay.webm
-zip_store	.bfsar:.bfsha:.narc:.nptl:.webm:.metallib
+zip_store	.bfsar:.bfsha:.narc:.nptl:.webm
 
 # ---- Memory ----
 # main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
