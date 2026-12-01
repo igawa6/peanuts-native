@@ -22,9 +22,8 @@ All memory rows are survey estimates, not measured on a run: `mem_reserve 0x1000
 
 ## Open
 
-- The stadium crowd in the first in-game scene flickers. The run shows `[RED] vk: a SRC1 blend factor with no dual-source module` (fragment `5766e84526f28c6c`, the `bb_jugem` spectator model), `[RED] vk: NVN format 0x97 has no Vulkan format`, and 8 `texture ID … has no view of shape 0x1` lines (960x540) that come with it.
-- The adventure-mode navigation map is CPU-bound: 32.7 ms p50 / 35.4 ms p95 frames and game speed 0.50-0.78× while the GPU takes 0.7-4 ms and the main thread is the busiest. Not the game's own pacing; the cause is open.
+- The fresh pack (`v-67daf7a35f16`) cleared the earlier rendering gaps: the `[RED] NVN format 0x97` line, the 8 `texture ID … has no view of shape 0x1` (960x540) lines that came with it, and the 64 `NV-only geometry passthrough` skipped draws are all gone. The only remaining `[RED]` lines are `SRC1 blend` (fragment `5766e84526f28c6c`, the `bb_jugem` spectator model: a single colour output, so `dual_want.tsv` cannot supply a second source — not the crowd's cause) and `virtual pool`.
+- The adventure-mode navigation map is CPU-bound: 32.7-33.0 ms p50 / 35.2-35.4 ms p95 frames and game speed 0.49-0.99× while the GPU takes 0.7-4 ms and the main thread is the busiest. Not the game's own pacing; the cause is open.
 - Sparse virtual memory pools have no GPU side on Android (`[RED] virtual pool …: aliasing physical pool pages is not yet on Android`; `vpool_map`, `#if !PLAT_APPLE` in `dm/gfx/nvn/hle_nvn.c`): a separate rendering gap, not the earlier crash.
-- 64 vertex-shader draws are skipped: `NV-only geometry passthrough / viewport mask` (the shader library was built before the `gs_passthrough` answer).
 - SDK 4.5.0, not the SDK 16 the host was most recently tuned for: NVN object sizes, API version and service layouts may differ (`docs/reference/nvn-objects.md`); check each on first boot.
 - The base game (`v0`) build ID was not surveyed (the dump is the standalone update).
