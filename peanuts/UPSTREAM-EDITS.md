@@ -5506,3 +5506,16 @@ Adds opt-in `DM_VK_DLOOP_KEEP=1` (live, default `0`) so drivers lacking `VK_EXT_
 | `docs/reference/rendering.md` | 1 | `DM_VK_DLOOP_KEEP` fix + Odin 3 Qualcomm `nxreplay` A/B numbers | `<!-- PEANUTS -->` (under existing entry) |
 
 Upstream candidate: yes (every-game switch, off by default).
+
+## Hades II: the 1.0 update v655360 (2026-12-01)
+
+Hades II (`0100A00019DE0000`) came from upstream with its base game v0 only. The 1.0 update (v655360, 1.0.141667) keeps 55 of v0's 88 shaders and adds none, so the union tables are v0's as they are.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/0100A00019DE0000/game.tsv` | 2 | `build v655360 1.0.141667`, `package v655360`, `shader_versions v0 v655360`; time-based frame rate rows `present_interval display`, `fps_limit 60`, `fps_limit_max 120` | `# PEANUTS:` |
+| `dm/games/0100A00019DE0000/shader_optional.tsv` (new) | whole file | the 33 `0.0.126424 (v0) only` keys the update dropped | `# PEANUTS:` header |
+| `dm/games/0100A00019DE0000/README.md` | 1 | the builds table, the update's shaders, the Android run and the frame rate | `<!-- PEANUTS: -->` |
+| `docs/agents/game-patches.md` | generated | Hades II's frame rate rows in the index (`dm/tools/docs_patches.py`) | generated page |
+
+Upstream candidate: yes (a profile row and a data file).
