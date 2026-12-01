@@ -84,7 +84,14 @@ int main(int argc, char **argv) {
     c.site_import = 1;                 // site-packages (capstone, lz4)
     c.parse_argv = 1;                  // -I -c <code> <args> as python3 takes them: sys.argv = ['-c', <args>...]
     c.install_signal_handlers = 1;     // a process of its own: SIGINT and SIGPIPE as python3 has them
-    st = PyConfig_SetBytesString(&c, &c.home, home);
+    st = PyStatus_Ok();
+#if defined(__ANDROID__) && defined(WITH_MIMALLOC)
+    // PEANUTS(upstream-candidate): match the embedded packer; large shader sets must not become thousands
+    // of Scudo secondary mappings after a size class fills, exhausting the map limit despite free RAM.
+    PyPreConfig pre; PyPreConfig_InitIsolatedConfig(&pre); pre.allocator = PYMEM_ALLOCATOR_MIMALLOC;
+    st = Py_PreInitialize(&pre);
+#endif
+    if (!PyStatus_Exception(st)) st = PyConfig_SetBytesString(&c, &c.home, home);
     if (!PyStatus_Exception(st)) st = PyConfig_SetBytesArgv(&c, argc, argv);
     if (!PyStatus_Exception(st)) st = Py_InitializeFromConfig(&c);
     PyConfig_Clear(&c);

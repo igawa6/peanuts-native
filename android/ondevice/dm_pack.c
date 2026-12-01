@@ -90,7 +90,14 @@ int dm_pack_init(const char *home) {
     PyConfig_InitIsolatedConfig(&c);   // no PYTHON* variables, no user site, no current folder on sys.path
     c.install_signal_handlers = 0;     // the app's runtime owns the signals
     c.site_import = 1;                 // site-packages (capstone, lz4)
-    st = PyConfig_SetBytesString(&c, &c.home, home);
+    st = PyStatus_Ok();
+#if defined(__ANDROID__) && defined(WITH_MIMALLOC)
+    // PEANUTS(upstream-candidate): large shader result sets exhaust Scudo's size-class region, then its
+    // per-allocation maps hit Android's map limit with RAM still free. Use CPython's bundled pooled allocator.
+    PyPreConfig pre; PyPreConfig_InitIsolatedConfig(&pre); pre.allocator = PYMEM_ALLOCATOR_MIMALLOC;
+    st = Py_PreInitialize(&pre);
+#endif
+    if (!PyStatus_Exception(st)) st = PyConfig_SetBytesString(&c, &c.home, home);
     if (!PyStatus_Exception(st)) st = PyConfig_SetBytesString(&c, &c.program_name, "python3");
     if (!PyStatus_Exception(st)) st = Py_InitializeFromConfig(&c);
     PyConfig_Clear(&c);

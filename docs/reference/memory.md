@@ -380,6 +380,16 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 
 ## Running out of memory
 
+<!-- PEANUTS(upstream-candidate) begin -->
+### Shader-result allocations exhaust Android's memory maps with RAM free
+
+- **Symptom:** "Finding the shaders" stops while unpickling a worker result with `MemoryError`, or aborts in `PyBytes_FromStringAndSize` with `Scudo ERROR: internal map failure`, while several GiB of RAM remain available.
+- **Cause:** many live Python byte strings fill a Scudo primary size-class region. Further allocations use secondary mappings, exhausting Android's per-process `vm.max_map_count`; the size of any one byte string need not be large. The saved result was valid, and loaded alone, but retaining earlier results reproduced the mapping cliff.
+- **Fix:** the Android embedded packer and its worker select CPython's bundled mimalloc with `PyPreConfig` before Python initializes (`dm_pack.c`, `pack_worker.c`). Python object allocations then share pooled mappings. Builds without `WITH_MIMALLOC`, and non-Android hosts, keep their previous allocator. No shader algorithm, output, chain version or kernel limit changes.
+- **Check:** bounded replays of a saved result on a 16 GB Android device: the old allocator reached 60,197 mappings with about 8 GiB still available and was stopped before the 65,530 mapping limit. With mimalloc, both the worker and embedded runner loaded three retained copies (about 4.4 GiB resident) in 4–5 seconds with at most 206 mappings. The complete on-device build also finished successfully. This fixes mapping pressure, not an actual shortage of physical RAM.
+- **Found on:** [Metroid Prime 4: Beyond](https://github.com/seedds/nxnative/tree/main/dm/games/010019A01E2F2000), Switch 1 update 1.1.0, at 130/146 shader files.
+<!-- PEANUTS end -->
+
 ### Large compressed NUP files decompressed into memory (Android)
 
 - **Symptom:** on the phone, resident memory jumps by GBs at a game's start with a `.nup` package, most of it one `[anon:scudo:secondary]` mapping in `/proc/<pid>/smaps` the size of one of the game's files; the file thread is busy for seconds at a time while the game loads.
