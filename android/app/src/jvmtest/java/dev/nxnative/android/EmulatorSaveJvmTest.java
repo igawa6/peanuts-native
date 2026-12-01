@@ -5,6 +5,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class EmulatorSaveJvmTest {
     static int n;
@@ -19,6 +22,52 @@ public final class EmulatorSaveJvmTest {
         f.getParentFile().mkdirs();
         try (FileOutputStream o = new FileOutputStream(f)) { o.write(text.getBytes(StandardCharsets.UTF_8)); }
         if (time > 0) f.setLastModified(time);
+    }
+
+    /** A folder on disk as the picked folder is listed through the provider */
+    static final class FileNode implements EmulatorSave.Node {
+        final File f;
+        FileNode(File f) { this.f = f; }
+        @Override public String name() { return f.getName(); }
+        @Override public boolean dir() { return f.isDirectory(); }
+        @Override public List<FileNode> children() {
+            List<FileNode> out = new ArrayList<>();
+            File[] l = f.listFiles();
+            if (l != null) for (File x : l) out.add(new FileNode(x));
+            return out;
+        }
+    }
+
+    static File under(File to, List<EmulatorSave.Node> path) {
+        File f = to;
+        for (EmulatorSave.Node n : path) f = new File(f, n.name());
+        return f;
+    }
+
+    static void copy(File from, File to) throws IOException {
+        if (from.isDirectory()) {
+            to.mkdirs();
+            File[] l = from.listFiles();
+            if (l != null) for (File x : l) copy(x, new File(to, x.getName()));
+        } else { Files.copy(from.toPath(), to.toPath()); to.setLastModified(from.lastModified()); }
+    }
+
+    /** SaveUi.emulatorCopy's narrow copy, with files: this game's folders whole, the folders on the way and the other games' empty */
+    static File narrow(File from, File to, String titleId) throws IOException {
+        EmulatorSave.Scan s = EmulatorSave.scan(new FileNode(from), titleId);
+        check(s.narrow(), "narrow copy of " + from);
+        to.mkdirs();
+        for (List<EmulatorSave.Node> p : s.ways) under(to, p).mkdirs();
+        for (List<EmulatorSave.Node> p : s.others) under(to, p).mkdirs();
+        for (List<EmulatorSave.Node> p : s.found) copy(((FileNode) p.get(p.size() - 1)).f, under(to, p));
+        return to;
+    }
+
+    static int files(File d) {
+        int n = 0;
+        File[] l = d.listFiles();
+        if (l != null) for (File x : l) n += x.isDirectory() ? files(x) : 1;
+        return n;
     }
 
     public static void main(String[] args) throws IOException {
@@ -63,6 +112,27 @@ public final class EmulatorSaveJvmTest {
         write(new File(own, "0100152000022000/x"), "x", 0);
         l = EmulatorSave.look(own, TOTK);
         check(EmulatorSave.refuse(own, l, TOTK) == null, "a save with a folder that looks like a title ID, and files of its own, is still taken");
+        // scan(): the picked folder listed where it is, before anything is copied
+        EmulatorSave.Scan sc = EmulatorSave.scan(new FileNode(new File(t, "tree")), TOTK);
+        check(sc.found.size() == 3 && sc.narrow() && !sc.files, "the whole tree: this game's three folders (two users' and the device save's), narrow: " + sc.found.size());
+        check(sc.found.get(0).size() == 5 && sc.found.get(0).get(4).name().equals(TOTK), "a found folder with the folders down to it");
+        File own2 = new File(t, "own2/" + TOTK);
+        write(new File(own2, "option.sav"), "o", 0); write(new File(own2, "slot_00/progress.sav"), "p", 0);
+        sc = EmulatorSave.scan(new FileNode(own2), TOTK);
+        check(sc.found.isEmpty() && sc.others.isEmpty() && sc.files && !sc.narrow(), "the save itself: copied whole");
+        sc = EmulatorSave.scan(new FileNode(own), TOTK);
+        check(sc.others.size() == 1 && sc.files && !sc.narrow(), "a save with a folder that looks like a title ID, and files of its own: copied whole");
+        // the narrow copy says what the whole tree says, without the other games' files and the firmware
+        File nc = narrow(new File(t, "tree"), new File(t, "narrow/tree"), TOTK);
+        l = EmulatorSave.look(nc, TOTK);
+        EmulatorSave.Look whole = EmulatorSave.look(new File(t, "tree"), TOTK);
+        check(l.found.size() == 2 && l.found.get(0).user.equals(A) && l.found.get(1).user.equals(B) && l.others == whole.others, "the narrow copy: the same users, the newest first, as many other games");
+        check(l.found.get(0).files == whole.found.get(0).files && l.found.get(0).bytes == whole.found.get(0).bytes && l.found.get(0).newest == whole.found.get(0).newest, "and the same files, with their times");
+        check(files(nc) == 4 && files(new File(t, "tree")) == 7, "only this game's files are copied: " + files(nc) + " of " + files(new File(t, "tree")));
+        // a user's folder without this game: listed, nothing copied but empty folders, and refused as before
+        File no = narrow(user, new File(t, "narrow/" + A), "0100000000010000");
+        l = EmulatorSave.look(no, "0100000000010000");
+        check(files(no) == 0 && l.found.isEmpty() && EmulatorSave.refuse(no, l, "0100000000010000") != null, "other games only: no file copied, refused");
         System.out.println("PASS " + n);
     }
 }

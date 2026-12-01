@@ -1,7 +1,8 @@
 """Import save… from a Switch emulator's save folder (issue #375): the picked folder may be the emulator's tree of every game and user
 ([nand/]user/save/0000000000000000/<user>/<title ID>/), or one user's folder, not one save. On the JVM (EmulatorSaveJvmTest with SaveStore): this game's folder is
 found from each level of the tree, one for each user that has one, the newest first; the device save and an empty folder are not offered; a folder of other games
-alone is refused; the save itself is taken as before. From the sources: SaveUi's import goes through it, and a copied file keeps its time.
+alone is refused; the save itself is taken as before; the picked folder is listed before it is copied (scan), and of an emulator's tree only this game's folders
+are copied, the copy saying what the whole tree says. From the sources: SaveUi's import goes through it, and a copied file keeps its time.
 The JVM half is skipped without a JDK."""
 import shutil
 import subprocess
@@ -34,6 +35,14 @@ class ImportGoesThroughIt(unittest.TestCase):
         stage = self.src[self.src.index('private static void stage('):self.src.index('private static String name(')]
         self.assertIn('emulator(a, g, (File) r, tree ? "the picked folder" : "the picked zip", () -> SaveStore.deleteTree(st));', stage)
         self.assertNotIn('confirm(a, g, (File) r', stage)
+
+    def test_a_picked_folder_is_listed_before_it_is_copied(self):
+        stage = self.src[self.src.index('private static void stage('):self.src.index('private static String name(')]
+        self.assertIn('if (tree) emulatorCopy(cr, doc, ', stage)
+        self.assertNotIn('if (tree) copyTree(', stage)
+        copy = self.src[self.src.index('private static void emulatorCopy('):self.src.index('private static File under(')]
+        self.assertIn('if (!s.narrow()) { copyTree(cr, tree, to); return; }', copy)   # the save itself: copied whole, as before
+        self.assertIn('for (List<EmulatorSave.Node> p : s.found) copyTree(cr, tree, ', copy)
 
     def test_every_way_out_removes_the_staging_folder_once(self):
         body = self.src[self.src.index('private static void emulator('):self.src.index('// PEANUTS end', self.src.index('private static void emulator('))]
