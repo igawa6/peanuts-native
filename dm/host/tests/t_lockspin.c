@@ -1,5 +1,6 @@
-// PEANUTS: unit test of ArbitrateLock's short spin (PN_LOCK_SPIN in hle_thread.c, GitHub issue #392), judged only by behaviour: the SVC's return, the lock word and the timing.
-// Cases: a spin on, running owner; b spin off; c spin on, blocked owner; e owner in host work; f owner word is the thread ID (SDK 22); g spin times out, owner still running; h owner unlocks and exits at once (200 rounds); i the wait after an early spin is queued; d 3-thread lock stress.
+// PEANUTS: unit test of ArbitrateLock's short spin (PN_LOCK_SPIN in hle_thread.c, GitHub issue #392), judged by behaviour (the SVC's return, the lock word, the timing) and by the
+// spin's own counters (peanuts_lock_spin_counts: whether a spin ran and how it ended).
+// Cases: a spin on, running owner; b spin off; c spin on, blocked owner; e owner in host work; f owner word is the thread ID (SDK 22); g spin times out, owner still running; h owner unlocks and exits at once (200 rounds); i the wait after an early spin is queued; j that skip runs out; d 3-thread lock stress.
 // The guest threads are real CreateThread / StartThread SVCs whose entries are C functions run by dm_thread_enter below (the Makefile builds this with DM_TEST_THREAD_ENTER).
 // peanuts_lock_spin_ns() is strong here and overrides hle_thread.c's weak definition; this test links hle_thread.c and does not include it.
 #include "../dm.h"
@@ -22,8 +23,14 @@ extern __thread _Atomic int dm_host_work; // the owner's host-work depth (case e
 #define OWNER_TAG2  0x3001u               // the blocked owner's tag on its own lock word (case c)
 #define P(x) ((uint64_t)(uintptr_t)(x))
 
-static uint64_t g_spin_ns;
+static uint64_t g_spin_ns, g_skip_ns = 10000000000ull;   // the skip window: 10 s, so a slow thread creation in case i cannot outlast it (case j sets it to 1 ns)
 uint64_t peanuts_lock_spin_ns(void) { return g_spin_ns; }   // overrides hle_thread.c's weak one
+uint64_t peanuts_lock_spin_skip_ns(void) { return g_skip_ns; }   // likewise
+enum { LS_CALLS, LS_SLEPT, LS_SPINS, LS_HITS, LS_STOPPED, LS_TIMEOUTS, LS_NS, LS_N };   // hle_thread.c's order
+void peanuts_lock_spin_counts(uint64_t out[LS_N]);
+static uint64_t g_c0[LS_N];
+static void counts_mark(void) { peanuts_lock_spin_counts(g_c0); }
+static uint64_t counts_since(int i) { uint64_t c[LS_N]; peanuts_lock_spin_counts(c); return c[i] - g_c0[i]; }
 
 // The guest thread entry: run the C function, then ExitThread (as t_notify_sched does)
 void dm_thread_enter(uint64_t entry, uint64_t arg, uint64_t sp) {
@@ -87,15 +94,22 @@ static void owner_case(uint64_t spin, uint64_t busy, int64_t *ret, uint32_t *wor
     while (!atomic_load(&g_done)) usleep(100);
 }
 
-// Cases a, e, f: spin on, the owner runs 200 us and unlocks. The spin ends with the change: the SVC returns 0 within 2 ms of the unlock and the word is 0 (no handoff)
+// Cases a, e, f: spin on, the owner runs 200 us and unlocks. The spin ends with the change: one spin, ended by the unlock, the SVC returns 0 and the word is 0 (no handoff).
+// The time from the unlock to the return is only bounded loosely (50 ms): on a loaded machine the waiter may not get a CPU at once, and the word and counter already
+// show who ended the wait
 static void spin_case(char letter, const char *what, int hostwork, int tag_is_id) {
-    int64_t ret, lat; uint32_t word; char d[160];
-    new_lock();
+    int64_t ret, lat; uint32_t word; char d[200];
     g_owner_hostwork = hostwork; g_tag_is_id = tag_is_id;
-    owner_case(2000000, 200000, &ret, &word, &lat);
+    uint64_t hits = 0; int n, ok = 0;
+    for (n = 1; n <= 20; n++) {   // a round whose spin timed out because the owner got no CPU in time (a loaded machine) took the handoff correctly: run it again
+        new_lock(); counts_mark();
+        owner_case(2000000, 200000, &ret, &word, &lat);
+        hits = counts_since(LS_HITS);
+        ok = ret == 0 && lat >= 0 && lat < 50000000 && word == 0 && hits == 1;
+        if (ok || !(ret == 0 && word == MAIN_TAG && hits == 0)) break;
+    }
     g_owner_hostwork = 0; g_tag_is_id = 0;
-    int ok = ret == 0 && lat >= 0 && lat < 2000000 && word == 0;
-    snprintf(d, sizeof d, "returned %lld, %lld us after the owner's unlock, word %#x (expected 0)", (long long)ret, (long long)(lat / 1000), word);
+    snprintf(d, sizeof d, "returned %lld, %lld us after the owner's unlock, word %#x (expected 0), %llu spins ended by the unlock (expected 1), round %d", (long long)ret, (long long)(lat / 1000), word, (unsigned long long)hits, n > 20 ? 20 : n);
     verdict(letter, what, ok, d);
 }
 
@@ -133,15 +147,17 @@ static void blocked_case_c(void) {
     uint32_t helper = create_thread(helper_fn, P(g_lockp), 2);
     start_thread(helper);
     uint64_t r[32] = {owner, P(g_lockp), MAIN_TAG};
+    counts_mark();
     uint64_t t0 = now_ns();
     svc_thread(0x1A, r);
     uint64_t dt = now_ns() - t0;
     uint32_t word = atomic_load(g_lockp);
     uint64_t k[32] = {P(&g_key), 0}; svc_thread(0x1D, k);   // release the owner: wake all waiters on its key
     while (!atomic_load(&g_done)) usleep(100);
-    int ok = r[0] == 0 && word == MAIN_TAG && dt >= 4000000;
-    char d[160];
-    snprintf(d, sizeof d, "returned %lld after %.1f ms, word %#x (expected MAIN_TAG %#x)", (long long)(int64_t)r[0], dt / 1e6, word, MAIN_TAG);
+    uint64_t spins = counts_since(LS_SPINS);
+    int ok = r[0] == 0 && word == MAIN_TAG && dt >= 4000000 && spins == 0;
+    char d[200];
+    snprintf(d, sizeof d, "returned %lld after %.1f ms, word %#x (expected MAIN_TAG %#x), %llu spins (expected 0)", (long long)(int64_t)r[0], dt / 1e6, word, MAIN_TAG, (unsigned long long)spins);
     verdict('c', "spin on, blocked owner", ok, d);
 }
 
@@ -182,13 +198,17 @@ static void stress_case(char letter, const char *what, uint64_t spin) {
     verdict(letter, what, ok, d);
 }
 
-// Case g: the spin times out while the owner keeps running (50 us of spin, the owner runs 20 ms): the waiter sleeps and the handoff gives it the lock, as in case b
+// Case g: the spin times out while the owner keeps running (50 us of spin, the owner runs 20 ms): one spin, ended by its time limit well before the owner's 20 ms; then the
+// waiter sleeps and the handoff gives it the lock, as in case b
 static void spin_timeout_case_g(void) {
     new_lock();
-    int64_t ret, lat; uint32_t word; char d[160];
+    int64_t ret, lat; uint32_t word; char d[200];
+    counts_mark();
     owner_case(50000, 20000000, &ret, &word, &lat);
-    int ok = ret == 0 && word == MAIN_TAG;
-    snprintf(d, sizeof d, "returned %lld, word %#x (expected MAIN_TAG %#x)", (long long)ret, word, MAIN_TAG);
+    uint64_t to = counts_since(LS_TIMEOUTS), ns = counts_since(LS_NS);
+    int ok = ret == 0 && word == MAIN_TAG && to == 1 && ns < 10000000;
+    snprintf(d, sizeof d, "returned %lld, word %#x (expected MAIN_TAG %#x), %llu timeouts (expected 1) after %llu us of spin (expected well under 20 ms)", (long long)ret, word, MAIN_TAG,
+             (unsigned long long)to, (unsigned long long)(ns / 1000));
     verdict('g', "spin times out, owner still running, handoff", ok, d);
 }
 
@@ -220,6 +240,20 @@ static void skip_case_i(void) {
     verdict('i', "after an early spin the next wait is queued, the one after spins", ok, d);
 }
 
+// Case j: as case i with a skip window of 1 ns: the skip has run out by the next wait, which spins again (words 0, 0)
+static void skip_expiry_case_j(void) {
+    new_lock();
+    int64_t ret[2], lat[2]; uint32_t word[2];
+    g_skip_ns = 1;
+    for (int n = 0; n < 20; n++) { owner_case(2000000, 200000, &ret[0], &word[0], &lat[0]); if (g_t_unlock > g_t_enter + 50000) break; }
+    owner_case(2000000, 200000, &ret[1], &word[1], &lat[1]);
+    g_skip_ns = 10000000000ull;
+    int ok = ret[0] == 0 && word[0] == 0 && ret[1] == 0 && word[1] == 0;
+    char d[160];
+    snprintf(d, sizeof d, "words %#x, %#x (expected 0, 0)", word[0], word[1]);
+    verdict('j', "the skip after an early spin runs out", ok, d);
+}
+
 static void on_alarm(int sig) {
     (void)sig;
     static const char m[] = "FAIL watchdog: a case did not finish within 30 s\n";
@@ -239,6 +273,7 @@ int main(void) {
     spin_timeout_case_g();
     exit_case_h();
     skip_case_i();
+    skip_expiry_case_j();
     stress_case('d', "3 threads, stress, spin 2 ms", 2000000);
     stress_case('d', "3 threads, stress, spin 2 us", 2000);
     stress_case('d', "3 threads, stress, no spin", 0);

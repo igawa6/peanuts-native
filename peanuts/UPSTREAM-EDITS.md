@@ -5468,6 +5468,6 @@ Upstream candidate: yes (a reader in the split, used by Brotato's profile).
 
 | File | Hunks | Change | Marker |
 |---|---|---|---|
-| `dm/host/hle_thread.c` | 3 | `thr_t.spin_skip`; `lock_spin`, `lock_owner`, `lock_owner_runs`, `cpu_relax` and `peanuts_lock_spin_ns` (weak, `PN_LOCK_SPIN`, off by default, at most 200) before `svc_thread_impl`, and its call at the top of ArbitrateLock | `PEANUTS begin` / `end`, `PEANUTS` |
+| `dm/host/hle_thread.c` | 4 | `thr_t.spin_skip` and `spin_skip_ns`; `lock_spin`, `lock_owner`, `lock_owner_runs`, `cpu_relax`, the `[lockspin]` counters and `peanuts_lock_spin_ns` / `peanuts_lock_spin_skip_ns` (weak, `PN_LOCK_SPIN`, off by default, at most 200) before `svc_thread_impl`, its call at the top of ArbitrateLock and the sleep counter there | `PEANUTS begin` / `end`, `PEANUTS` |
 | `dm/host/tests/t_lockspin.c`, `dm/host/tests/t_peanuts_lockspin_host.c`, `dm/host/tests/Makefile` | new files, 2 | the spin's test, on the Mac and in `peanuts-host` | `PEANUTS` |
 | `docs/reference/threads.md`, `dm/games/0100C49025D3E000/README.md`, `android/TESTING.md` | 1 each | the entry, FC 27's open stutter, the switch | `PEANUTS` |
