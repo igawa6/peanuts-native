@@ -14,7 +14,11 @@ The game draws with Vulkan, not NVN: `main` imports `vkCreateShaderModule` and `
 | Turnip 27.0.0-R2 | 22.9 min | about 16 min with control | median 58.7, lowest 29.7 (the opening movie, which is 30) | 0.06 % | 792,648 kB |
 | Qualcomm system | 18.0 min | 12 min of fighting, then the next platform | median 58.6, lowest 30.0 (the movie) | 1.31 % | 829,204 kB |
 
-The slowest frame on both drivers was 483.6 ms, at a load. The memory peak is the game process's VmHWM. GPU busy was 12 to 21 % on Turnip and 27 to 28 % on Qualcomm's driver. Game speed was not measured; there is no host line for it on this path. The profile has no frame rate rows: the game paces itself on the host's 60 Hz vsync event. With the event at 120 Hz (`DM_VSYNC_HZ=120`) the game drew 117.5 fps but ran at double speed (a one-second walk covered about four seconds of ground, the first pedestal scene ended in under 6 s instead of about 30 s), so the engine steps once per vsync and 120 is not offered.
+The slowest frame on both drivers was 483.6 ms, at a load. The memory peak is the game process's VmHWM. GPU busy was 12 to 21 % on Turnip and 27 to 28 % on Qualcomm's driver. The profile has no frame rate rows: the game paces itself on the host's 60 Hz vsync event. With the event at 120 Hz (`DM_VSYNC_HZ=120`) the game drew 117.5 fps but ran at double speed (a one-second walk covered about four seconds of ground, the first pedestal scene ended in under 6 s instead of about 30 s), so the engine steps once per vsync and 120 is not offered.
+
+**Game speed is full at the launcher's default.** On the same Thor (2026-12-01), Turnip 27.0.0-R2, a test app from `dev` `e8240252` with this profile and #997's, a fresh pack and pipeline cache, a new Beginner game, about 28 minutes under control in Dive to the Heart (the pedestals, the Shadow fights, and the chest, the crate and the door on the next platform): Sora's idle loop, timed in a screen recording against a reference frame, took 2.00012 s (plus or minus 0.00007) over 27 loops in 54 s, 120 frames at 60, so 10 game seconds take 10.00 s. The host counted 60.0 fps (1,800 frames in 65 of 81 windows of 30 s; frame time median 16.62 ms, p95 20.62 ms, slowest 1,178 ms at a load). SurfaceFlinger showed 58.1 fps on the panel at 120 Hz, 0.01 % of frames over 34 ms, the slowest 50.9 ms. Memory peak 761,200 kB. No crash.
+
+The launcher's frame rate cap does not reach this game. At the start the host logs `present cap 60 fps not applied: this main has neither a frame step nor an engine frame limit the host writes that fixes the rate`, and after the first run the in-game panel shows Game owned with every cap greyed out ("This game picks its own frame rate"). A cap of 30 sent while the game ran was refused the same way, and the frame rate and the animation loop (2.00004 s) did not change. Before a game's first run the list still offers 60, 30, 20 and 15 (`FrameRateCaps.targetCaps`, no answer from the host yet; not seen on the device), and picking one has the same result: the game keeps its own pacing at every setting, so the profile offers no cap of its own.
 
 The game folder needs program 0's `base/romfs` beside the member: without it the game stopped at `rom:/SwitchSetting/Menu/WIN` (a guest crash in `sdk`). The run used program 0's RomFS without `Switch/Mare/MOVIE` (the menu's movies, 13 GB), and nothing asked for them. The library shows the folder as program 0 (an unsupported `010090C022978000` card, `LibraryScanner` reads program 0's title ID), so the game was added with the launcher's `add_game` intent, after which its card was Ready (still labelled `010090C022978000`).
 
@@ -32,6 +36,7 @@ Packing, on the PC at `b2427d87` and again from the test app's tree for the runs
 | Pack | desktop folder pack from the same tree (`pack_android.py --program 1`, 70.5 MiB, bank verified) |
 | Game | 1.0.0 (v0), program 1, with program 0's RomFS |
 | Played | New game to the second stained-glass platform of Dive to the Heart, on each driver |
+| Game speed run | 2026-12-01: test app from `dev` `e8240252` with this profile and #997's (`1d442c4f`), a fresh pack (70.5 MiB, bank verified), Turnip 27.0.0-R2 |
 
 ## Builds
 
@@ -54,7 +59,7 @@ The pack needs a dump folder with program 0 (`base/exefs`, `base/romfs`) and pro
 ## Open
 
 - The campaign past Dive to the Heart: Destiny Islands and the first worlds.
-- Game speed at 60 (no host line for it on this path), and the slowest frames outside loads.
+- Game speed on Qualcomm's driver (measured on Turnip only), and a stored cap at the start (only a cap changed while the game ran was tried).
 - The library: a member folder shows as program 0, unsupported, until it is added by hand (`LibraryScanner` reads program 0's title ID).
 - Prepare in the app and import from a `.nup`: not supported. Only the desktop folder pack above was used.
 - A campaign save and its reload.
