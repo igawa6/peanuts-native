@@ -1,5 +1,8 @@
 // Crash state: prints the faulting address, pc, lr (converted to module-relative offsets) and the registers; dispatches page fault hooks.
 // Only signal handling itself lives here: diagnostic features (probes / UI messages / sampling) are in diag.c, and this file does not depend on them (the graphics unit tests link only this file).
+#ifdef __linux__
+#include <elf.h>   // include before dm.h so its _ELF_H guard suppresses dm.h's private Elf64 typedefs (avoids conflict with <sys/auxv.h> below)
+#endif
 #include "dm.h"
 #include <signal.h>
 #include <dlfcn.h>
