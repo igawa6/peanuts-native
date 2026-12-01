@@ -5442,3 +5442,16 @@ times reorder by one picture). Thor, Turnip and the system driver: 58.6 new pict
 | `dm/tools/docs_patches.py`, `docs/agents/game-patches.md`, `docs/agents/symptoms.md` | 1, generated, generated | the key's binding; regenerated | `# PEANUTS` / generated |
 
 Upstream candidate: yes (the pump change for every game; the SPS bound per profile until a host measures each stream's reordering).
+
+## Shader packages in Blobfish's .hvp archives in the shader split (2026-11-30)
+
+`shader_split.py` reads a file that starts like an `.hvp` by its entry table (a file whose table does not fit goes on to the other readers). Stored and LZO1X entries are decoded and checked. The `{code length, control length, code area, control section}` records of the SERZ shader packages (`.zfx`) are taken, with vertex i paired with pixel i, and every other entry is scanned as a loose file. Brotato: 24 shaders from `boot.hvp`, which `main` does not have. [Reference](../docs/reference/shaders.md#shader-packages-in-blobfishs-hvp-archives).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/tools/hvp.py` | new | `.hvp` entry tables and directories, stored and LZO1X entries | Peanuts' own file (`# PEANUTS:` header) |
+| `dm/gfx/tools/shader_split.py` | 3 | the HVP source line in the header; `hvp_table` / `zfx_shaders` / `hvp_shaders`; the `.hvp` case in `scan_file_in` | `PEANUTS`, `PEANUTS begin`/`end` |
+| `dm/tools/tests/test_split_hvp.py` | new | the LZO1X decoder, the entry table, the `.zfx` records and pairs, and a file that only starts like an `.hvp`, on synthetic files | `PEANUTS` |
+| `docs/reference/shaders.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line (generated) | `<!-- PEANUTS -->` |
+
+Upstream candidate: yes (a reader in the split, used by Brotato's profile).
