@@ -1,0 +1,66 @@
+# Build check for the Linux/arm64 native host (linux/host/CMakeLists.txt).
+# Runs on GitHub's arm64 Ubuntu runner so the build is native — no cross-compilation.
+# The selftest binary is built but not executed (no Vulkan or display in CI).
+name: linux-arm64
+
+on:
+  pull_request:
+    paths:
+      - 'linux/**'
+      - 'dm/host/**'
+      - 'dm/gfx/**'
+      - 'dm/third_party/**'
+      - 'dm/peanuts/profile/**'
+      - 'dm/tools/patch_nso.py'
+      - 'dm/games/**'
+      - '.github/workflows/linux-arm64.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'linux/**'
+      - 'dm/host/**'
+      - 'dm/gfx/**'
+      - 'dm/third_party/**'
+      - 'dm/peanuts/profile/**'
+      - 'dm/tools/patch_nso.py'
+      - 'dm/games/**'
+      - '.github/workflows/linux-arm64.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-arm64-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build dmhost-linux (arm64)
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build python3 pkg-config \
+            libwayland-dev \
+            libpipewire-0.3-dev \
+            libavcodec-dev libavutil-dev \
+            libsdl2-dev
+
+      - name: Configure
+        run: cmake -S linux/host -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build selftest_launcher
+        run: cmake --build build/linux --target selftest_launcher
+
+      - name: Build dmhost-linux
+        run: cmake --build build/linux --target dmhost-linux
