@@ -2589,6 +2589,35 @@ A cheat that writes one plain number into the game's data (a Value cheat of `Che
 
 Peanuts-owned: `CheatValues`, `CheatSources.merge(blocks, values)`, `CheatFile.describe(cheat, value)`, `CheatStatus.line(..., number)`, the field in `ModsTab` (its `focusSearch` steps on SidePanel's left / right). Tests: `peanuts/tests/test_cheat_loader.py` (`CheatValues` in `CheatLoaderJvmTest`), `peanuts/tests/test_mod_cheats.py`.
 
+### Cheats after a game update: found again by the code around them, checked before they write (2026-11-24, rebuilt 2026-12-01 on dev)
+
+The player's cheat files stay as they are, as on 0.1.8 (`sources/<id>/<BID>.txt`), and on the build a file is for it runs word for word. Beside each
+file Peanuts keeps its own check data (`sources/<id>/check/<BID>.mncf`, never shown or exported): the file as Mistel's converter writes it with the
+game's own main of that build (`main.patched.bin` with `main.orig.bin` back at `main.changed.tsv`'s runs: `dev.peanuts.mods.MncfMain`,
+`MncfConvert`), so each patch names the code it was made for and finds its place by the code around it. It is recorded off the UI thread while Mods &
+Cheats is open on that build, never at a start. On a build the source has no file for, the page makes its newest check data ready for that build
+(`MncfBuild`: each pattern searched once in the new main, the code found there compared, a place the rewriter changed refused) and the cheats that pass
+go into the merged file as Atmosphère code at their new places, so the host's cheat engine (Parts A and B) runs them unchanged. The others are listed
+off with the reason in the player's words (`MncfWords`). A start reads only what the page made. A moved cheat is kept to its own version one by one
+(`CheatSources.ownOnly`), and back. Without check data, or with `check/` deleted, a source works as on 0.1.8.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/NOTICE.md` | 1 | Mistel's MIT library and where it is | `<!-- PEANUTS -->` |
+| `dm/third_party/README.md` | 1 row | `mistel/`: Mistel's library, its commit, what the launcher uses it for, its licence | `[PEANUTS]` in the row |
+| `android/app/build.gradle` | 1 | `java.srcDirs += '../../dm/third_party/mistel/java'`: the library is compiled with the app | `PEANUTS` |
+| `.gitattributes` | 1 | `dm/third_party/mistel/** linguist-generated=true`: GitHub folds the copy away in a diff | `# PEANUTS:` comment line |
+
+Peanuts-owned: Mistel's MIT library in `dm/third_party/mistel/`, shipped the way upstream ships other people's code (a folder with its `LICENSE` and a
+README, a row in `dm/third_party/README.md`, nothing downloaded): only the files of Mistel's `format/lib/java` the launcher needs, unmodified (48 of 66
+at Mistel `e550a7a`; `peanuts/scripts/mncf-vendor.sh` copies them and writes `MISTEL.sha256`, the README and the row's commit), `MncfBuild`,
+`MncfConvert`, `MncfMain`, `MncfWords`, and the check data's parts of `CheatSources`, `CheatsPage`, `CheatFile`, `CheatStatus`. The launcher's files
+(`CheatsBridge`, `ModCheats`, `GameActivity`) are dev's. `upstream-update.sh --check` counts `dm/third_party/mistel/` as Peanuts-owned. Tests:
+`peanuts/tests/test_cheat_loader.py` (`CheatLoaderJvmTest`: a pack's main, the check data recorded and the file unchanged, a game update with the code
+moved, a place not found, a place the rewriter changed, a cheat kept to its version, check data deleted), `peanuts/tests/test_mod_cheats.py`,
+`peanuts/tests/test_mncf_vendor.py` (the copy unchanged, its MIT notice, the README, the row, the gradle line; with `MISTEL` set to a Mistel checkout,
+every file compared with that commit).
+
 ### Round 60, saves for each user: the Saves tab works on the save of the user picked on it (2026-11-23, issue #422)
 
 Each user has a save of their own (`Users.saveDir`: the first user's is the game's save folder, another user's is `<save>_user_<uid>` beside it; the host's `dm_account_save_dir`), but Back up saves, Restore saves, Import save and Delete save data took `Folders.save`, the first user's folder, so an import meant for a second user replaced the first user's save (#422). With two or more users, or the save of a removed user, the Saves tab now shows a card for each above its rows, starting at the user playing now; the rows work on the picked user's save and their dialogs name the user. Copy to another user gives one user's save to another (theirs is backed up first). The device save (`<save>_device`) is the game's, every user's, as on the console: another user's save is their account save alone, a backup of it has no device part, a restore into it leaves the device save as it is, and the first user's save may take another user's and keep its device save (a plain folder without one is still refused, as before). Another user's backup or restore holds the game's own save lock, which a game start takes too, and a game start finishes a stopped restore into any user's save (one it cannot finish is left as it is and noted in the log: it stops no start). A backup's manifest gets a `user <uid> <name>` line, which older readers skip; Restore saves lists the picked user's backups first and says whose each is. With one user nothing changes.
