@@ -11,6 +11,7 @@ Wayland (SDL2 window). No Android is involved.
 | Vulkan rendering (NVN → Vulkan replay) | ✅ |
 | Wayland presentation (SDL2) | ✅ |
 | GameController input (SDL2) | ✅ |
+| Rumble / haptics | ✅ |
 | Motion / six-axis (SDL2 `SDL_CONTROLLERSENSORUPDATE`) | ✅ |
 | Controller shake gesture (`DM_SHAKE_G`) | ✅ |
 | PipeWire audio output | ✅ |
@@ -18,9 +19,18 @@ Wayland (SDL2 window). No Android is involved.
 | AAC movie audio decode (libavcodec) | ✅ |
 | VP8/VP9 decode (libvpx) | ✅ |
 | AV1 decode (dav1d) | ✅ |
-| Software keyboard applet (SDL2 text input / Steam OSK) | ✅ |
-| Touch input | stub (no-op) |
+| Software keyboard applet (Steam OSK / physical keyboard) | ✅ |
+| Saves (atomic swap, crash recovery) | ✅ |
+| Cheats (data-write) | ✅ |
+| **Frame rate cap / FPS limiter** | ❌ not yet — the entire pacing path is Android-only; games run uncapped, which affects battery and heat on the Odin 3 |
+| **Touch input** | ❌ not yet — stub only; games that require touch won't work |
+| **On-screen keyboard without Steam or a physical keyboard** | ❌ not yet — `SDL_StartTextInput` has nothing to show in a bare Wayland session; needed for controller-only use |
+| **Code cheats** | ❌ not yet — `plat_mem_alias` is stubbed; only data-write cheats work |
+| **DLC** | ❌ not yet wired into the Linux path |
+| Dynamic resolution (DRS) | ❌ not yet |
 | iOS/Metal path | not applicable |
+
+Detailed parity status and the work order are in [PARITY.md](PARITY.md).
 
 Tested on the AYN Odin 3 (Dimensity 8300 — Cortex-A720 / A520, arm64 Linux, Armada OS).
 
