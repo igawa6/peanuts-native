@@ -624,9 +624,10 @@ enum { POST_RING = 4096 };
 typedef struct { uint64_t fence; void *ops; int n; void (*run)(void *, int); } post_rec;
 static post_rec g_post[POST_RING];
 typedef struct after_rec { struct after_rec *next; uint64_t fence; void (*fn)(void *); void *arg; } after_rec;
-static after_rec *g_after;
+static after_rec *g_after, *g_ready;   // PEANUTS(upstream-candidate): retire resources on the completion thread, including after an early poll
 static uint64_t g_fence, g_submitted, g_done;
 static pthread_mutex_t g_fmu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_pmu = PTHREAD_MUTEX_INITIALIZER;   // PEANUTS(upstream-candidate): serialize CPU effects before publishing completion
 static pthread_cond_t g_fcv = PTHREAD_COND_INITIALIZER, g_scv = PTHREAD_COND_INITIALIZER;
 
 uint64_t vka_fence_last(void) { pthread_mutex_lock(&g_fmu); uint64_t f = g_fence; pthread_mutex_unlock(&g_fmu); return f; }
@@ -644,6 +645,7 @@ void vka_fence_post(uint64_t fence, void *ops, int n, void (*run)(void *, int)) 
     pthread_cond_broadcast(&g_scv); pthread_mutex_unlock(&g_fmu);
 }
 void vka_fence_cpu(uint64_t fence, void *ops, int n, void (*run)(void *, int)) {
+    pthread_mutex_lock(&g_pmu);   // PEANUTS(upstream-candidate): an early poll may also be applying effects
     if (run) run(ops, n); else free(ops);
     pthread_mutex_lock(&g_fmu);
     {   // (diagnostic) done jumps past fences whose GPU work and effects may still be pending: their effects then never run, or run beside these
@@ -654,9 +656,35 @@ void vka_fence_cpu(uint64_t fence, void *ops, int n, void (*run)(void *, int)) {
     if (fence > g_submitted) g_submitted = fence;
     if (fence > g_done) __atomic_store_n(&g_done, fence, __ATOMIC_RELEASE);
     pthread_cond_broadcast(&g_fcv); pthread_mutex_unlock(&g_fmu);
+    pthread_mutex_unlock(&g_pmu);   // PEANUTS(upstream-candidate)
 }
 uint64_t vka_done(void) { return __atomic_load_n(&g_done, __ATOMIC_ACQUIRE); }
+// PEANUTS(upstream-candidate): both feedback and SyncWait can observe a completed GPU fence. Its writes must land once, in order, before either publishes it.
+// A completed GPU fence must not look pending because another CPU thread owns its writes. Serialize those writes even for a zero-timeout GPU poll.
+// Resource destruction stays on the completion thread: a caller may hold a resource lock while polling its fence.
+static void post_complete(uint64_t fence) {
+    pthread_mutex_lock(&g_pmu);
+    pthread_mutex_lock(&g_fmu);
+    uint64_t done = g_done;
+    if (fence > g_submitted) fence = g_submitted;
+    pthread_mutex_unlock(&g_fmu);
+    for (uint64_t f = done + 1; f <= fence; f++) {
+        pthread_mutex_lock(&g_fmu); post_rec p = g_post[f % POST_RING]; pthread_mutex_unlock(&g_fmu);
+        if (p.fence == f) { if (p.run) p.run(p.ops, p.n); else free(p.ops); }
+    }
+    pthread_mutex_lock(&g_fmu);
+    for (uint64_t f = done + 1; f <= fence; f++) if (g_post[f % POST_RING].fence == f) g_post[f % POST_RING].fence = 0;
+    if (fence > g_done) __atomic_store_n(&g_done, fence, __ATOMIC_RELEASE);
+    after_rec **pp = &g_after;
+    while (*pp) { after_rec *a = *pp; if (a->fence <= g_done) { *pp = a->next; a->next = g_ready; g_ready = a; } else pp = &a->next; }
+    pthread_cond_broadcast(&g_fcv); pthread_cond_broadcast(&g_scv); pthread_mutex_unlock(&g_fmu);
+    pthread_mutex_unlock(&g_pmu);
+}
 int vka_wait_done(uint64_t fence, uint64_t timeout_ns) {
+    if (vka_done() >= fence) return 1;
+    // PEANUTS(upstream-candidate): a zero-timeout NVN poll must see GPU progress even when feedback has not been scheduled yet. Never publish before its CPU writes.
+    uint64_t gpu = 0;
+    if (!vk.vkGetSemaphoreCounterValue(V.dev, V.tl, &gpu) && gpu >= fence) post_complete(gpu);
     if (vka_done() >= fence) return 1;
     if (!timeout_ns) return 0;
     int cw = vka_worker_cpu_wait(fence);   // a queue the replay parked at a GPU wait (vka_qsched.h), or a gate, holding this fence back goes on once the worker is stuck
@@ -897,7 +925,14 @@ static void *completion_main(void *arg) {
     uint64_t stall_t0 = 0, stall_at = 0; int stall_logged = 0;
     for (;;) {
         pthread_mutex_lock(&g_fmu);
-        while (g_done >= g_submitted) pthread_cond_wait(&g_scv, &g_fmu);
+        // PEANUTS(upstream-candidate): an early poll can finish the last submission while leaving resource retirement to this thread.
+        while (g_done >= g_submitted && !g_ready) pthread_cond_wait(&g_scv, &g_fmu);
+        after_rec *run = g_ready; g_ready = NULL;
+        if (run) {
+            pthread_mutex_unlock(&g_fmu);
+            while (run) { after_rec *a = run; run = a->next; a->fn(a->arg); free(a); }
+            continue;
+        }
         // Wait for the next fence, not the last one handed to the queue: each fence is published (and its waiters woken) when the GPU reaches it. Waiting for the last one
         // held every earlier fence back until all work queued at that moment had run: Donkey Kong Bananza waits for its previous frame's last fence after queueing two
         // submissions of the next frame, so its wait ended only when those were done too. DM_VK_DONE_LAST=1 (live) waits for the last one, as before, for A/B runs
@@ -923,21 +958,7 @@ static void *completion_main(void *arg) {
         }
         if (vka_hung()) v = sub;   // every fence submitted so far is taken as done: its CPU-side effects run, the guest's waits return
         if (v > sub) v = sub;
-        for (uint64_t f = done + 1; f <= v; f++) {
-            post_rec *p = &g_post[f % POST_RING];
-            if (p->fence == f) {
-                // PEANUTS: post_run frees ops. The next submission may legitimately allocate the same address;
-                // comparing it with the previous, freed address cannot diagnose a repeated completion.
-                if (p->run) p->run(p->ops, p->n); else free(p->ops);
-            }
-        }
-        pthread_mutex_lock(&g_fmu);
-        for (uint64_t f = done + 1; f <= v; f++) if (g_post[f % POST_RING].fence == f) g_post[f % POST_RING].fence = 0;
-        if (v > g_done) __atomic_store_n(&g_done, v, __ATOMIC_RELEASE);
-        after_rec *run = NULL, **pp = &g_after;
-        while (*pp) { after_rec *a = *pp; if (a->fence <= g_done) { *pp = a->next; a->next = run; run = a; } else pp = &a->next; }
-        pthread_cond_broadcast(&g_fcv); pthread_mutex_unlock(&g_fmu);
-        while (run) { after_rec *a = run; run = a->next; a->fn(a->arg); free(a); }
+        post_complete(v);   // PEANUTS(upstream-candidate): shares ownership with early SyncWait polls
     }
     return NULL;
 }
