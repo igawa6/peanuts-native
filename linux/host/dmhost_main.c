@@ -38,38 +38,102 @@ static void *host_thread(void *arg) {
     return NULL;
 }
 
-// ---- Input config (read once from $HOME/.config/dmhost/input.conf) ----------
-// Supported keys: swap_ab 1, swap_xy 1
-// Useful on devices (e.g. AYN Odin) where Xbox-layout SDL buttons need to be
-// remapped to match the game's Nintendo-layout expectations.
-static struct { int swap_ab, swap_xy; } g_input_cfg;
-static void input_cfg_load(void) {
-    const char *home = getenv("HOME"); if (!home) home = "/var/home/armada";
-    char path[512]; snprintf(path, sizeof path, "%s/.config/dmhost/input.conf", home);
-    FILE *f = fopen(path, "r"); if (!f) return;
-    char key[64], val[64], line[256];
-    while (fgets(line, sizeof line, f)) {
-        if (line[0] == '#' || line[0] == '\n') continue;
-        if (sscanf(line, "%63s %63s", key, val) != 2) continue;
-        if (!strcmp(key, "swap_ab")) g_input_cfg.swap_ab = atoi(val);
-        else if (!strcmp(key, "swap_xy")) g_input_cfg.swap_xy = atoi(val);
+// ---- Software keyboard (swkbd applet): SDL text input on the main thread ----
+// The host's swkbd applet reaches here via front_text_input → android_text_input →
+// this callback, which runs on the *guest* thread. SDL_StartTextInput() (and the
+// Steam on-screen keyboard it triggers under Steam) must run on the *main* thread,
+// so the request is marshalled to the SDL event loop and the guest thread blocks
+// until the box is confirmed or cancelled. Mirrors Android's nxlaunch.c text_input.
+typedef struct {
+    const char *initial;
+    int max_chars, min_chars;
+    char *out; int out_cap;
+    int ok, done;
+    pthread_mutex_t mu; pthread_cond_t cv;
+} text_req;
+static Uint32 g_ev_textinput;   // SDL_RegisterEvents id: a keyboard request is pending (user.data1 = text_req *)
+
+// Count UTF-8 codepoints in the first n bytes (lead bytes: top two bits != 10).
+static int utf8_count(const char *s, int n) {
+    int c = 0; for (int i = 0; i < n; i++) if (((unsigned char)s[i] & 0xC0) != 0x80) c++; return c;
+}
+
+// Guest-thread entry registered with nxhost_text_input_callback.
+static int text_input_cb(void *ctx, const char *title, const char *sub, const char *guide,
+                         const char *initial, int max_chars, int min_chars, char *out, int out_cap) {
+    (void)ctx; (void)title; (void)sub; (void)guide;
+    text_req req = { initial ? initial : "", max_chars, min_chars, out, out_cap, 0, 0,
+                     PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER };
+    SDL_Event ev; SDL_memset(&ev, 0, sizeof ev); ev.type = g_ev_textinput; ev.user.data1 = &req;
+    SDL_PushEvent(&ev);   // thread-safe; wakes the main SDL_WaitEvent loop
+    pthread_mutex_lock(&req.mu);
+    while (!req.done) pthread_cond_wait(&req.cv, &req.mu);
+    pthread_mutex_unlock(&req.mu);
+    return req.ok;
+}
+
+// Main-thread text entry: pops the Steam OSK (or accepts a physical keyboard) and
+// collects the string, then releases the waiting guest thread.
+static void run_text_entry(text_req *req) {
+    int len = 0;
+    if (req->out_cap > 0) {
+        req->out[0] = 0;
+        if (req->initial && *req->initial) {               // seed with the initial text, bounded
+            len = (int)strlen(req->initial);
+            if (len > req->out_cap - 1) len = req->out_cap - 1;
+            memcpy(req->out, req->initial, len); req->out[len] = 0;
+        }
     }
-    fclose(f);
-    if (g_input_cfg.swap_ab || g_input_cfg.swap_xy)
-        fprintf(stderr, "[dmhost] input.conf: swap_ab=%d swap_xy=%d\n",
-                g_input_cfg.swap_ab, g_input_cfg.swap_xy);
+    SDL_StartTextInput();
+    int ok = 0, finished = 0;
+    SDL_Event ev;
+    while (!finished && SDL_WaitEvent(&ev)) {
+        switch (ev.type) {
+        case SDL_TEXTINPUT: {
+            int add = (int)strlen(ev.text.text);           // max_chars is a hint (hle_swkbd.c truncates); only bound the buffer
+            if (len + add > req->out_cap - 1) add = req->out_cap - 1 - len;
+            if (add > 0) { memcpy(req->out + len, ev.text.text, add); len += add; req->out[len] = 0; }
+            break;
+        }
+        case SDL_KEYDOWN:
+            switch (ev.key.keysym.sym) {
+            case SDLK_BACKSPACE:
+                if (len > 0) { int step = 1;               // drop one UTF-8 codepoint
+                    while (len - step > 0 && ((unsigned char)req->out[len - step] & 0xC0) == 0x80) step++;
+                    len -= step; req->out[len] = 0; }
+                break;
+            case SDLK_RETURN: case SDLK_KP_ENTER:
+                if (utf8_count(req->out, len) >= req->min_chars) { ok = 1; finished = 1; }  // OK gated by min length
+                break;
+            case SDLK_ESCAPE:
+                finished = 1;                              // cancel
+                break;
+            default: break;
+            }
+            break;
+        case SDL_QUIT:
+            finished = 1;                                  // cancel, then re-post so the outer loop exits
+            { SDL_Event q; q.type = SDL_QUIT; SDL_PushEvent(&q); }
+            break;
+        default: break;
+        }
+    }
+    SDL_StopTextInput();
+    pthread_mutex_lock(&req->mu);
+    req->ok = ok; req->done = 1; pthread_cond_signal(&req->cv);
+    pthread_mutex_unlock(&req->mu);
 }
 
 // ---- SDL2 → Android keycode / axis mapping ---------------------------------
 // SDL uses an Xbox-layout controller; Android's BUTTON_A/B/X/Y are also Xbox-
-// positioned, so the mapping is 1-to-1 for position-based pads.
-// swap_ab/swap_xy in input.conf remaps for Nintendo-layout devices.
+// positioned, so the mapping is 1-to-1. The labelled parameter passed to
+// nxhost_input_device_added handles Nintendo vs Xbox/PlayStation layout per-controller.
 static int sdl_button_to_ak(SDL_GameControllerButton b) {
     switch (b) {
-    case SDL_CONTROLLER_BUTTON_A: return g_input_cfg.swap_ab ? AK_BUTTON_B : AK_BUTTON_A;
-    case SDL_CONTROLLER_BUTTON_B: return g_input_cfg.swap_ab ? AK_BUTTON_A : AK_BUTTON_B;
-    case SDL_CONTROLLER_BUTTON_X: return g_input_cfg.swap_xy ? AK_BUTTON_Y : AK_BUTTON_X;
-    case SDL_CONTROLLER_BUTTON_Y: return g_input_cfg.swap_xy ? AK_BUTTON_X : AK_BUTTON_Y;
+    case SDL_CONTROLLER_BUTTON_A: return AK_BUTTON_A;
+    case SDL_CONTROLLER_BUTTON_B: return AK_BUTTON_B;
+    case SDL_CONTROLLER_BUTTON_X: return AK_BUTTON_X;
+    case SDL_CONTROLLER_BUTTON_Y: return AK_BUTTON_Y;
     case SDL_CONTROLLER_BUTTON_BACK:          return AK_BUTTON_SELECT;
     case SDL_CONTROLLER_BUTTON_GUIDE:         return AK_BUTTON_MODE;
     case SDL_CONTROLLER_BUTTON_START:         return AK_BUTTON_START;
@@ -103,7 +167,7 @@ static void sdl_axis_send(int device, SDL_GameControllerAxis a, int16_t raw) {
 
 // ---- Controller registry (SDL joystick id → host device id) ----------------
 #define MAX_CTRLS 8
-static struct { SDL_GameController *gc; SDL_JoystickID jid; int device; } g_ctrl[MAX_CTRLS];
+static struct { SDL_GameController *gc; SDL_JoystickID jid; int device; float acc[3]; int have_acc; } g_ctrl[MAX_CTRLS];
 
 static int ctrl_slot_for_jid(SDL_JoystickID jid) {
     for (int i = 0; i < MAX_CTRLS; i++)
@@ -121,11 +185,34 @@ static void ctrl_added(int idx) {
         if (!g_ctrl[i].gc) {
             g_ctrl[i].gc = gc;
             g_ctrl[i].jid = jid;
-            int player = nxhost_input_device_added(jid, SDL_GameControllerName(gc), 0);
+            g_ctrl[i].have_acc = 0;
+            // labelled=0: physical/positional (Nintendo layout, A=right B=bottom).
+            // labelled=1: label-based (Xbox/PlayStation bottom=confirm=Switch A).
+            // Check SDL type first; fall back to name matching because InputPlumber can
+            // mask the type (e.g. presenting a Switch Pro as Xbox) while keeping the name.
+            SDL_GameControllerType ct = SDL_GameControllerGetType(gc);
+            int is_nintendo = (ct == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO ||
+                               ct == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
+                               ct == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT ||
+                               ct == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR);
+            if (!is_nintendo) {
+                const char *nm = SDL_GameControllerName(gc);
+                if (nm && (strstr(nm, "Nintendo") || strstr(nm, "Switch Pro") || strstr(nm, "Joy-Con")))
+                    is_nintendo = 1;
+            }
+            int labelled = is_nintendo ? 0 : 1;
+            int player = nxhost_input_device_added(jid, SDL_GameControllerName(gc), labelled);
             g_ctrl[i].device = jid;
             if (player >= 0) nxhost_rumble_route(player, true);
-            fprintf(stderr, "[dmhost] controller %d connected: %s (host device %d)\n",
-                    i, SDL_GameControllerName(gc), (int)jid);
+            // Enable six-axis motion if the pad (or InputPlumber DualShock/DualSense target) exposes sensors
+            int has_gyro = SDL_GameControllerHasSensor(gc, SDL_SENSOR_GYRO);
+            if (SDL_GameControllerHasSensor(gc, SDL_SENSOR_ACCEL))
+                SDL_GameControllerSetSensorEnabled(gc, SDL_SENSOR_ACCEL, SDL_TRUE);
+            if (has_gyro)
+                SDL_GameControllerSetSensorEnabled(gc, SDL_SENSOR_GYRO, SDL_TRUE);
+            fprintf(stderr, "[dmhost] controller %d connected: %s (host device %d)%s\n",
+                    i, SDL_GameControllerName(gc), (int)jid,
+                    has_gyro ? " [six-axis]" : "");
             return;
         }
     }
@@ -165,7 +252,6 @@ static void rumble(void *ctx, int player, float intensity, float sharpness) {
 
 // ---- main ------------------------------------------------------------------
 int main(int argc, char **argv) {
-    input_cfg_load();
     if (argc < 2) {
         fprintf(stderr, "Usage: %s <pack-dir>\n"
                         "  DM_ROMFS=<romfs-dir>  (the game's RomFS)\n"
@@ -241,6 +327,11 @@ int main(int argc, char **argv) {
     // thread is live before any game vibration events fire.
     nxhost_rumble_callback(rumble, NULL);
 
+    // Register the swkbd text-input box (SDL text input / Steam OSK on the main thread).
+    g_ev_textinput = SDL_RegisterEvents(1);
+    if (g_ev_textinput != (Uint32)-1) nxhost_text_input_callback(text_input_cb, NULL);
+    else fprintf(stderr, "[dmhost] SDL_RegisterEvents failed: no software keyboard\n");
+
     // Enumerate already-connected controllers (also calls nxhost_rumble_route via ctrl_added)
     SDL_GameControllerEventState(SDL_ENABLE);
     for (int i = 0; i < SDL_NumJoysticks(); i++) ctrl_added(i);
@@ -262,6 +353,11 @@ int main(int argc, char **argv) {
     // SDL event loop — input pump for the host
     SDL_Event ev;
     while (SDL_WaitEvent(&ev)) {
+        // Software keyboard request (runtime event id, so not a switch case).
+        if (g_ev_textinput && ev.type == g_ev_textinput) {
+            run_text_entry((text_req *)ev.user.data1);
+            continue;
+        }
         switch (ev.type) {
         case SDL_QUIT:
             goto done;
@@ -303,6 +399,25 @@ int main(int argc, char **argv) {
             if (slot < 0) break;
             sdl_axis_send(g_ctrl[slot].device,
                           (SDL_GameControllerAxis)ev.caxis.axis, ev.caxis.value);
+            break;
+        }
+
+        case SDL_CONTROLLERSENSORUPDATE: {
+            // Forward controller gyro/accel to the host motion path.
+            // SDL delivers accel and gyro as separate events; buffer the latest accel and
+            // call nxhost_input_motion only when both are available (mirrors the Android have_a gate).
+            // Units: SDL_SENSOR_ACCEL → m/s², SDL_SENSOR_GYRO → rad/s (Android sensor frame) —
+            // exactly what nxhost_input_motion expects. Use DM_MOTION_AXES / DM_MOTION_ACC_SIGN
+            // at runtime if the Odin's axes need remapping; set DualShock mode in Armada to expose
+            // the built-in IMU to SDL (default Xbox target hides it).
+            int slot = ctrl_slot_for_jid(ev.csensor.which);
+            if (slot < 0) break;
+            if (ev.csensor.sensor == SDL_SENSOR_ACCEL) {
+                memcpy(g_ctrl[slot].acc, ev.csensor.data, sizeof g_ctrl[slot].acc);
+                g_ctrl[slot].have_acc = 1;
+            } else if (ev.csensor.sensor == SDL_SENSOR_GYRO && g_ctrl[slot].have_acc) {
+                nxhost_input_motion(g_ctrl[slot].device, g_ctrl[slot].acc, ev.csensor.data);
+            }
             break;
         }
 

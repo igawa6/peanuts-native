@@ -4,6 +4,7 @@
 #include "../dm.h"
 #include "../front.h"
 #include "../../gfx/vk_android/vk_android.h"   // PEANUTS: prepare cold pipelines before guest entry
+#include "../android/input_android.h"          // android_text_input (shared swkbd dispatcher)
 #include <stdatomic.h>
 void front_run(void (*guest)(void)) {
     vka_pso_prepare_launch();   // PEANUTS: startup waits for the cold pipeline build when a seed ships
@@ -15,10 +16,14 @@ int front_screen_max_fps(void) { return 0; }
 int front_screen_variable_refresh(void) { return 0; }
 void front_screen_match(int fps) { (void)fps; }
 void front_progress(const char *title, long done, long total) { (void)done; (void)total; if (title) { static _Atomic int once; if (!atomic_exchange(&once, 1)) LOG("[RED] front end: no progress screen on Linux yet (%s)", title); } }
-// Software keyboard: no native on-screen keyboard on bare Linux; return -1 (the caller's no-window path / cancel)
+// Software keyboard (swkbd applet): routed to the launcher's input box via the shared dispatcher
+// (android_text_input → nxhost_text_input_callback). On Linux the launcher uses SDL_StartTextInput,
+// which pops the Steam on-screen keyboard under Steam and accepts a physical keyboard otherwise.
+// -1 is returned when no callback is registered (e.g. the selftest launcher).
 extern int g_swkbd_min_chars;
 int front_text_input(const char *title, const char *sub, const char *guide, const char *initial, int max_chars, char *out, int out_cap) {
-    (void)title; (void)sub; (void)guide; (void)initial; (void)max_chars; (void)out; (void)out_cap; return -1;
+    return android_text_input(title, sub, guide, initial, max_chars,
+                              g_swkbd_min_chars > 0 ? g_swkbd_min_chars : 0, out, out_cap);
 }
 // User selector: no picker; return -2 (the host takes the preselected user)
 int front_user_select(const char *const *names, const int *offered, int n, int def) { (void)names; (void)offered; (void)n; (void)def; return -2; }
