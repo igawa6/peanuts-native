@@ -141,7 +141,7 @@ deletes and writes nothing. Commit `peanuts/kits/` after a publish.
   every tool finds the profile where it looks.
 - **The launcher's readers** (`RuntimeShaders`, `Prepare`) read `Kits.tables`: the kit, or `tools.zip` in a bundled APK.
 - **Play** needs no kit: the build keeps the game's pairs, the kit's `profile.bin`, seed and programs, and which kit it was (`kit.tsv`) in
-  `<pack>/kit/` (`Kits.keep`), and `GenericProfile` plays with them; a mod build's own `<pack>/profile.bin` still comes first.
+  `<pack>/kit/` (`Kits.keep`), and `GenericProfile` plays with them while their profile has the form this app's host reads; a mod build's own `<pack>/profile.bin` still comes first.
 - **Fixes**: each manifest row has two digests, one over what a build reads (`dm/games/`) and one over what play reads (`profiles/`).
   Once a start, when a game is built, the app fetches this version's newest manifest (`KitsAhead`). A newer kit that changes only the
   play files is applied at once (`<pack>/kit/` replaced). One that changes what a build reads shows on the cover, "A fix is ready", and a tap
@@ -166,6 +166,21 @@ deletes and writes nothing. Commit `peanuts/kits/` after a publish.
 - The cache is `files/peanuts/kits/<sha256>.zip`. After an app update, kits no manifest of the new version names are removed.
 - **A pack made on a computer** (`peanuts/scripts/peanuts_build.py`) gets `<pack>/kit/pairs.bin` from the checkout's tables, with the same rule, so
   a remote app plays it with the whole preparing list and no kit.
+
+## From a bundled app
+
+A remote APK installs over one that carried every game's tables, skipped versions included:
+
+- Games, builds, saves, mods and settings stay. A game that is built plays as before and needs no kit and no network: every APK carries each game's profile, seed and
+  programs, and the preparing list is the one the game made under the old app (`files/peanuts/profiles/<title ID>.pairs`). A game never started there has none until its
+  kit comes; it starts the same.
+- The first start asks once (`SmallerApp`), when there are built games and no answer yet: download the kits of the library's games, or ask at each build.
+- A build without its kit stops before anything is written. **Use a kit file…** names the file and opens the kits release.
+- A later release whose host reads another form of the profile plays a built game with its own profile until the pack has the newer kit's (`GenericProfile.plays`).
+- A later bundled release always plays with its own files, and a build there removes what a remote app kept (`<pack>/kit/`).
+- Android installs no older version over a newer one. The app says so and never offers to uninstall, which can delete saves.
+
+For a release: the kits of the exact version are published before the APK, or every build stops until they are.
 
 ## Privacy
 

@@ -3095,6 +3095,7 @@ public final class Library {
                     : r.title != null && r.title.status == LibraryScanner.Status.READY ? r.title.packDir : null;
             if (pack != null) packs.put(id, pack);
         }
+        SmallerApp.offer(a, ids, packs);   // the first start after an update from an app that carried the tables
         dev.peanuts.build.KitsAhead.library(a, ids, packs);   // a new game's kit comes now, the others with the daily check; the manifest once a start
         new Thread(() -> {
             Map<String, String> fixes = new HashMap<>();
@@ -3108,6 +3109,22 @@ public final class Library {
             });
         }, "kits-fixes-home").start();
     }
+
+    /** Use a kit file…: which file it is and where it comes from, then the file picker (a phone without internet, or a player who does not want downloads) */
+    private static void kitFile(Activity a, String titleId, Runnable taken) {
+        String name = dev.peanuts.build.Kits.fileName(a, titleId);
+        if (name == null) { KitImportUi.pick(a, taken); return; }
+        new AlertDialog.Builder(a).setTitle("Use a kit file")
+                .setMessage("Download " + name + " on another device, copy it to this one, then pick it here. It is in the release called kits on Peanuts Native's GitHub page.")
+                .setPositiveButton("Pick the file", (d, w) -> KitImportUi.pick(a, taken))
+                .setNeutralButton("Open that page", (d, w) -> {
+                    try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(KITS_PAGE))); }
+                    catch (RuntimeException e) { Toast.makeText(a, "This device has no browser.", Toast.LENGTH_LONG).show(); }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private static final String KITS_PAGE = "https://github.com/igawa6/peanuts-native/releases/tag/kits";
 
     /** The cover's question about a newer build kit (Kits.fix): rebuild now (the build keeps what did not change), or play the game as it is built */
     private void askKitFix(Row r) {
@@ -3454,7 +3471,7 @@ public final class Library {
                                 if (dev.peanuts.build.Kits.allow(a, true)) dev.peanuts.build.KitsAhead.schedule(a);
                                 resumeBuild(t);
                             });
-                    right = PUi.button(a, "Use a kit file…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.CLICK, v -> KitImportUi.pick(a, () -> resumeBuild(t))));
+                    right = PUi.button(a, "Use a kit file…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.CLICK, v -> kitFile(a, t.titleId, () -> resumeBuild(t))));
                     break;
                 case BuildListener.STALLED:
                 case BuildListener.CANCELLED:

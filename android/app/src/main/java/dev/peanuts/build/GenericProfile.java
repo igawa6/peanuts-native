@@ -40,24 +40,55 @@ public final class GenericProfile {
         }
 
         File override = packDir == null ? null : new File(packDir, "profile.bin");
+        boolean kept = plays(c, titleId, packDir);
         File profile;
         if (override != null && override.isFile()) {
             try (InputStream in = new FileInputStream(override)) {
                 profile = install(in, new File(dir, titleId + ".mod.profile.bin"), 0);
             }
-        } else if (Kits.kept(packDir, Kits.PROFILE) != null) {   // a remote build's own, from its build kit (a fix of the play files replaces it)
+        } else if (kept) {   // a remote build's own, from its build kit (a fix of the play files replaces it)
             profile = Kits.kept(packDir, Kits.PROFILE);
         } else {
             profile = asset(c, new File(dir, titleId + ".profile.bin"), installed, true);
         }
-        File seed = Kits.kept(packDir, Kits.PROFILE) != null ? Kits.kept(packDir, Kits.SEED) : asset(c, new File(dir, titleId + ".seed"), installed, false);
+        File seed = kept ? Kits.kept(packDir, Kits.SEED) : asset(c, new File(dir, titleId + ".seed"), installed, false);
         // The game's programs (vertex and pixel shader pairs): their shader parts are compiled before the game starts (vka_pso.c pp_prepare).
         File pairs = pairs(c, new File(dir, titleId + ".pairs"), installed, titleId, packDir);
-        File programs = Kits.kept(packDir, Kits.PROFILE) != null ? Kits.kept(packDir, Kits.PROGRAMS) : asset(c, new File(dir, titleId + ".programs"), installed, false);
+        File programs = kept ? Kits.kept(packDir, Kits.PROGRAMS) : asset(c, new File(dir, titleId + ".programs"), installed, false);
         return java.util.Arrays.asList("DM_PROFILE_PATH=" + profile.getPath(),
                 "DM_PROFILE_SEED=" + (seed != null && seed.length() > 0 ? seed.getPath() : ""),
                 "DM_PROFILE_PAIRS=" + (pairs != null && pairs.length() > 0 ? pairs.getPath() : ""),
                 "DM_PROFILE_PROGRAMS=" + (programs != null && programs.length() > 0 ? programs.getPath() : ""));
+    }
+
+    /**
+     * Whether the game plays with the files its build kept from its kit (&lt;pack&gt;/kit/). Not in a bundled app, whose own files are the newer ones whenever it
+     * comes after a remote one. In a remote app only while the kept profile has the form this app's host reads (profile_rt.h: magic and schema, its first eight
+     * bytes; the host refuses any other): a newer app plays with its own, which every APK carries, until the pack has the newer kit's.
+     */
+    private static boolean plays(Context c, String titleId, File packDir) throws IOException {
+        File f = Kits.kept(packDir, Kits.PROFILE);
+        if (f == null || !Kits.remote()) return false;
+        byte[] own;
+        try (InputStream in = c.getAssets().open("profiles/" + titleId + ".profile.bin")) { own = form(in); }
+        catch (FileNotFoundException e) { return true; }   // nothing else to play with
+        try (InputStream in = new FileInputStream(f)) { return java.util.Arrays.equals(own, form(in)); }
+    }
+
+    private static byte[] form(InputStream in) throws IOException {
+        byte[] b = new byte[8];
+        int n = 0;
+        for (int k; n < b.length && (k = in.read(b, n, b.length - n)) > 0; ) n += k;
+        return java.util.Arrays.copyOf(b, n);
+    }
+
+    /** A build in a bundled app: what an earlier remote app kept from a build kit (&lt;pack&gt;/kit/) is of the build it replaced */
+    static void forget(File pack) {
+        File d = pack == null ? null : new File(pack, Kits.PACK_KIT);
+        File[] l = d == null ? null : d.listFiles();
+        if (l == null) return;
+        for (File f : l) f.delete();
+        d.delete();
     }
 
     private static File asset(Context c, File dest, long installed, boolean required) throws IOException {
@@ -85,7 +116,7 @@ public final class GenericProfile {
             File kept = Kits.kept(packDir, Kits.PAIRS);
             if (kept != null) return kept;
             File kit = Kits.kit(c, titleId);
-            if (kit == null) return null;
+            if (kit == null) return dest.length() > 0 ? dest : null;   // built by an app that carried the tables: the list it made is still here
             try (FileInputStream in = new FileInputStream(kit)) {
                 return install(new ByteArrayInputStream(ProfilePairs.fromZip(in.getChannel(), 0, kit.length(), titleId)), dest, 0);
             } catch (IOException e) {

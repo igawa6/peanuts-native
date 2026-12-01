@@ -119,6 +119,7 @@ public final class ModBuildService extends Service {
                 prepare = null;
             }
             ok = true;
+            if (!Kits.remote()) GenericProfile.forget(pack);
             try { Kits.keep(this, r.titleId, pack); } catch (java.io.IOException e) { BuildLogShare.line(this, r.titleId, "build kit: its play files were not kept in the pack (" + e.getMessage() + ")"); }
             ModdedBuild.markVariant(pack, r.variantId);   // known as a variant wherever it lies: never taken for the game's own pack (ModdedBuild.isVariantPack)
             message = name + " is ready to play with mods.";

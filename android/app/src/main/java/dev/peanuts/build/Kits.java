@@ -745,6 +745,9 @@ public final class Kits {
     /** The newer kit's rev and note line for the cover's question: "Build kit 4" */
     public static int rev(Context c, String titleId) { Kit k = manifest(c).get(titleId); return k == null ? 0 : k.rev; }
 
+    /** The file of the game's kit on the releases page (the build card: which one to bring to a phone without internet), null when the manifest has none */
+    public static String fileName(Context c, String titleId) { Kit k = remote() ? manifest(c).get(titleId) : null; return k == null ? null : k.file; }
+
     private static int parseInt(String s) {
         try { return s == null ? 0 : Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return 0; }
     }
