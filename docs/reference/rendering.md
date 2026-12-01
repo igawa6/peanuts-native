@@ -1253,6 +1253,20 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** a single-sample source is drawn into the destination as a whole-level scaling copy with bilinear filtering, converting the format (`copy_t2t`, through `copy_t2t_draw`; [Copies a blit cannot do, drawn](#copies-a-blit-cannot-do-drawn)).
 - **Found on:** [Bayonetta 2](../../dm/games/01007960049A0000/README.md): its bloom from a 320x176 target into 80x48 and 48x32 textures, and its 1280x720 BGRA8 frame into an RGBA8 texture of the same size.
 
+<!-- PEANUTS(upstream-candidate) begin -->
+### Packed depth-stencil readback on Android
+
+**Symptom:** `[RED] vk: texture → buffer copy of a packed depth-stencil texture ... is not on Vulkan yet`; the destination keeps stale bytes. The initial implementation improved visor behavior only partly; it packed D24 and stencil in the opposite order from the game's reader.
+
+**Cause:** Vulkan transfers one depth/stencil aspect at a time, while NVN's buffer holds interleaved texels. `copy_aspect` rejected the combined format and `copy_bt` returned without writing the destination.
+
+**Fix:** Copy both aspects into scratch and pack them in queue order with a small compute shader before copying the result to guest RAM. DEPTH24_STENCIL8 uses depth bits 31:8 and stencil bits 7:0, unlike the low-24-bit depth returned by a Vulkan depth-aspect copy; a D32 fallback converts back to normalized D24. DEPTH32F_STENCIL8 keeps the depth float and a padded stencil word. Row and image strides, mip levels and slices are preserved; large transfers split by the device's storage-buffer and dispatch limits. The helper invalidates the game's cached descriptor state. Aspect planes use the driver's preferred buffer-copy alignment: T30 lost a one-pixel stencil transfer when its output shared that alignment unit with the depth output. The standalone fixture reproduces this without the alignment and passes with it. Buffer-to-texture combined-format uploads remain unsupported.
+
+**Checked:** `test_vka_depthpack.py` runs the actual helper and embedded shader without game data, checking every destination byte and row padding against known depth/stencil values. The Odin's system driver passes D24S8, D32S8 and the D32-to-D24 fallback, including 3D slices; T30 passes its supported 2D formats. MoltenVK passes supported 2D formats. The corrected byte-order fixture fails the initial implementation and passes the revision: 48 cases on the Odin system driver, 24 supported 2D cases on T30 and 16 supported 2D cases on MoltenVK. The player reports correct visor behavior in the areas tested with T30 after this revision and the separate builder-getter correction; broader gameplay is untested. The game shader chain is unchanged.
+
+**Found on:** [Metroid Prime 4: Beyond](https://github.com/igawa6/peanuts-native/pull/1156).
+<!-- PEANUTS end -->
+
 ### Depth-stencil copies carry the stencil
 
 - **Symptom:** no ambient occlusion (Mac); on a device the result depends on whatever that memory holds.
