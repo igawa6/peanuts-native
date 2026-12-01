@@ -5306,3 +5306,15 @@ drawing them wrong.
 | `dm/games/<title ID>/README.md` (ten) | 1 each | on the release list | `<!-- PEANUTS: ... -->` |
 | `dm/games/0100CC80140F8000/game.tsv`, `dm/games/0100C9302832C000/game.tsv` | 1 each | `recommend driver.id=8 driver=18` | `# PEANUTS:` |
 
+
+### Borderlands 3 Ultimate Edition (`01009970122E4000`) profile for update 1.0.3 (`v196608`) (2026-12-01)
+
+Adds the Peanuts-only profile, shader tables (`66,477` shaders, `22,572` pairs, targeted `shader_files.tsv`), and game note for Borderlands 3 Ultimate Edition (`01009970122E4000`, update `1.0.3` / `v196608`). Uses `sparse_plain_all on`, `ue_texture_pool 1000`, and `fps_target 30`.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/01009970122E4000/game.tsv`, `README.md` | new | profile and game note (`sparse_plain_all on`, `ue_texture_pool 1000`, `fps_target 30`) | `# PEANUTS:`, `<!-- PEANUTS: -->` |
+| `dm/games/01009970122E4000/*.tsv` | new | generated shader tables (`66,477` shaders, `531` cs facts, `22,572` pairs, `shader_files.tsv`) | allow-listed in `peanuts/upstream-unmarked.txt` |
+| `dm/games/README.md` | 1 | Borderlands 3 Ultimate Edition row | `<!-- PEANUTS: Peanuts-only profile -->` |
+
+Upstream candidate: could be (Banana Native has no profile for Borderlands 3 Ultimate Edition).
