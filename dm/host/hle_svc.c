@@ -577,7 +577,7 @@ static void span_edge(uint64_t addr, uint64_t *lo, uint64_t *hi, uint64_t b, uin
     if (b + n <= addr) { if (b + n > *lo) *lo = b + n; }
     else if (b > addr && (!*hi || b < *hi)) *hi = b;
 }
-// Host memory around addr in a run with a hook module, answered free: from the end of the region below to the start of the next one above, among the regions the guest
+// Host memory around addr, answered free: from the end of the region below to the start of the next one above, among the regions the guest   // PEANUTS(upstream-candidate): every run, not only one with a hook module (QueryMemory)
 // knows (the guest block, this thread's stack, the stand-in rtld, the modules and the loaded NROs). The last span runs to 2^64 (size 2^64 - base), so a walk that adds the
 // size wraps to 0 and ends. Caller holds g_map_lock
 static void host_free_span(uint64_t addr, uint64_t *base, uint64_t *size, uint64_t stack, uint64_t stack_size) {
@@ -834,11 +834,11 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
             // so the main thread stack was recorded as one page. Whether the sp at init and a later sp share a page depends on the absolute position of the host stack top, which moves with the total length of environment variables / launch arguments (a different environment occasionally aborts at startup).
             uint64_t top, ssz; plat_thread_stack(&top, &ssz);
             if (addr < top && addr >= top - ssz) { base = top - ssz; size = ssz; state = 0xB/*Stack*/; perm = 3; }
-            // PEANUTS: a run with a hook module: free from the end of the known region below to the start of the next one above (host_free_span). exlaunch's FindModules walks
-            // the whole address space from 0 this way; answered a page at a time, the walk took about 2^36 calls and the game never started
-            else if (g_hook_pack) { host_free_span(addr, &base, &size, top - ssz, ssz); state = 0; perm = 0; }
-            // Other host memory: report "free, no permissions" (the 4 KiB page around it) as Horizon does for unmapped addresses. It used to report Code+RX, and GetExceptionInfo walking back from main merged on through host memory down to 0
-            else { base=addr & ~0xFFFull; size=0x1000; state=0/*Free*/; perm=0; } }
+            // PEANUTS(upstream-candidate): other host memory is free, no permissions, from the end of the known region below to the start of the next one above (host_free_span),
+            // as Horizon answers a free region whole. It used to be the 4 KiB page around addr, and before that Code+RX (GetExceptionInfo walking back from main merged on through
+            // host memory down to 0; a free answer of any size stops that walk). A walk of the whole address space from 0 answered a page at a time takes about 2^36 calls and the
+            // game never starts: exlaunch's FindModules in a run with a hook module, and Tiebreak (010008301AA96000) at boot (about 9 million QueryMemory a second, no first frame)
+            else { host_free_span(addr, &base, &size, top - ssz, ssz); state = 0; perm = 0; } }
         map_source_query(addr, &base, &size, &attr, &perm);
         pthread_mutex_unlock(&g_map_lock);
         if (mi) {
