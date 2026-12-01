@@ -86,6 +86,13 @@ to verify Vulkan setup without a game pack:
 NXHOST_VK_SELFTEST=600 ./build/linux/selftest_launcher
 ```
 
+## Controller hotkeys
+
+| Combo | Action |
+|---|---|
+| L3 + R3 | Toggle docked / handheld mode (1080p ↔ 720p). A toast notification confirms the new mode. |
+| Select + Start | Quit (EmuDeck standard) |
+
 ## Running a game
 
 A game pack must be built first (see the patcher: `dm/tools/patch_nso.py --target linux`).

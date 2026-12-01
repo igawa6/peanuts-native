@@ -23,6 +23,7 @@ typedef struct { int kind; void *display; void *surface; unsigned long xwindow; 
 // nxhost API (vk_android.h, via dmhost)
 void nxhost_set_window(void *w);
 int  nxhost_main(int argc, char **argv);
+int  nxhost_overlay_set(int slot, const void *px, int w, int h, int stride);
 
 // Global definitions from dm/host/main.c (included in the dmhost-linux link)
 // g_flag and g_t0_ns are defined in main.c, which is linked alongside this file.
@@ -124,6 +125,95 @@ static void run_text_entry(text_req *req) {
     pthread_mutex_unlock(&req->mu);
 }
 
+// ---- In-game toast notification (overlay slot 2, top-center) ---------------
+// Renders text into an RGBA8 bitmap and pushes it to nxhost_overlay_set(2,...).
+// An SDL timer clears it after 2.5 s. Uses an embedded 8×8 pixel font.
+
+// 8×8 bitmaps, MSB=leftmost pixel, one byte per row top-to-bottom.
+static const uint8_t g_toast_font[][8] = {
+    /* ' ' */ {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+    /* '(' */ {0x0C,0x18,0x30,0x30,0x30,0x18,0x0C,0x00},
+    /* ')' */ {0x30,0x18,0x0C,0x0C,0x0C,0x18,0x30,0x00},
+    /* '0' */ {0x3C,0x66,0x66,0x66,0x66,0x66,0x3C,0x00},
+    /* '1' */ {0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00},
+    /* '2' */ {0x3C,0x66,0x06,0x0C,0x18,0x30,0x7E,0x00},
+    /* '7' */ {0x7E,0x66,0x06,0x0C,0x18,0x18,0x18,0x00},
+    /* '8' */ {0x3C,0x66,0x66,0x3C,0x66,0x66,0x3C,0x00},
+    /* 'D' */ {0x7C,0x66,0x66,0x66,0x66,0x66,0x7C,0x00},
+    /* 'H' */ {0x66,0x66,0x66,0x7E,0x66,0x66,0x66,0x00},
+    /* 'a' */ {0x00,0x00,0x3C,0x06,0x3E,0x66,0x3E,0x00},
+    /* 'c' */ {0x00,0x00,0x3C,0x66,0x60,0x66,0x3C,0x00},
+    /* 'd' */ {0x06,0x06,0x3E,0x66,0x66,0x66,0x3E,0x00},
+    /* 'e' */ {0x00,0x00,0x3C,0x66,0x7E,0x60,0x3C,0x00},
+    /* 'g' */ {0x00,0x00,0x3E,0x66,0x66,0x3E,0x06,0x3C},
+    /* 'h' */ {0x60,0x60,0x6C,0x76,0x66,0x66,0x66,0x00},
+    /* 'k' */ {0x60,0x60,0x66,0x6C,0x78,0x6C,0x66,0x00},
+    /* 'l' */ {0x38,0x18,0x18,0x18,0x18,0x18,0x0E,0x00},
+    /* 'n' */ {0x00,0x00,0x76,0x66,0x66,0x66,0x66,0x00},
+    /* 'o' */ {0x00,0x00,0x3C,0x66,0x66,0x66,0x3C,0x00},
+    /* 'p' */ {0x00,0x00,0x7C,0x66,0x66,0x7C,0x60,0x60},
+};
+// Map ASCII → index into g_toast_font; unrecognised chars → 0 (space).
+static const int8_t g_toast_map[128] = {
+    [' ']=0, ['(']=1, [')']=2,
+    ['0']=3, ['1']=4, ['2']=5, ['7']=6, ['8']=7,
+    ['D']=8, ['H']=9,
+    ['a']=10,['c']=11,['d']=12,['e']=13,['g']=14,
+    ['h']=15,['k']=16,['l']=17,['n']=18,['o']=19,['p']=20,
+};
+static const uint8_t *toast_glyph(unsigned char c) {
+    int idx = (c < 128) ? g_toast_map[c] : 0;
+    return g_toast_font[idx < 0 ? 0 : idx];
+}
+
+#define TOAST_SLOT  2
+#define TOAST_SCALE 4   // 4× scale → 32×32 px per glyph
+#define TOAST_PAD   16
+
+static SDL_TimerID   g_toast_timer;
+static Uint32        g_ev_toast_clear;
+
+static Uint32 toast_timer_cb(Uint32 interval, void *userdata) {
+    (void)interval; (void)userdata;
+    SDL_Event e; SDL_memset(&e, 0, sizeof e); e.type = g_ev_toast_clear;
+    SDL_PushEvent(&e);
+    return 0;
+}
+
+static void toast_show(const char *msg) {
+    int len = 0; for (const char *p = msg; *p; p++) len++;
+    int tw = len * 8 * TOAST_SCALE;
+    int bw = tw + 2 * TOAST_PAD;
+    int bh = 8 * TOAST_SCALE + 2 * TOAST_PAD;
+    uint8_t *buf = calloc((size_t)bw * bh, 4);
+    if (!buf) return;
+    // Dark semi-transparent background (premultiplied alpha).
+    for (int i = 0; i < bw * bh; i++) {
+        buf[i*4+0] = 0; buf[i*4+1] = 0; buf[i*4+2] = 0; buf[i*4+3] = 180;
+    }
+    // White text glyphs.
+    for (int g = 0; g < len; g++) {
+        const uint8_t *glyph = toast_glyph((unsigned char)msg[g]);
+        for (int gy = 0; gy < 8; gy++) {
+            uint8_t row = glyph[gy];
+            for (int gx = 0; gx < 8; gx++) {
+                if (!(row & (0x80u >> gx))) continue;
+                int px0 = TOAST_PAD + g * 8 * TOAST_SCALE + gx * TOAST_SCALE;
+                int py0 = TOAST_PAD + gy * TOAST_SCALE;
+                for (int sy = 0; sy < TOAST_SCALE; sy++)
+                    for (int sx = 0; sx < TOAST_SCALE; sx++) {
+                        int idx = ((py0 + sy) * bw + (px0 + sx)) * 4;
+                        buf[idx+0]=255; buf[idx+1]=255; buf[idx+2]=255; buf[idx+3]=255;
+                    }
+            }
+        }
+    }
+    nxhost_overlay_set(TOAST_SLOT, buf, bw, bh, bw * 4);
+    free(buf);
+    if (g_toast_timer) { SDL_RemoveTimer(g_toast_timer); g_toast_timer = 0; }
+    g_toast_timer = SDL_AddTimer(2500, toast_timer_cb, NULL);
+}
+
 // ---- SDL2 → Android keycode / axis mapping ---------------------------------
 // SDL uses an Xbox-layout controller; Android's BUTTON_A/B/X/Y are also Xbox-
 // positioned, so the mapping is 1-to-1. The labelled parameter passed to
@@ -168,6 +258,7 @@ static void sdl_axis_send(int device, SDL_GameControllerAxis a, int16_t raw) {
 // ---- Controller registry (SDL joystick id → host device id) ----------------
 #define MAX_CTRLS 8
 static struct { SDL_GameController *gc; SDL_JoystickID jid; int device; float acc[3]; int have_acc; } g_ctrl[MAX_CTRLS];
+static uint32_t g_hotkeys;   // bit N = SDL button N currently held on any controller
 
 static int ctrl_slot_for_jid(SDL_JoystickID jid) {
     for (int i = 0; i < MAX_CTRLS; i++)
@@ -328,9 +419,13 @@ int main(int argc, char **argv) {
     nxhost_rumble_callback(rumble, NULL);
 
     // Register the swkbd text-input box (SDL text input / Steam OSK on the main thread).
-    g_ev_textinput = SDL_RegisterEvents(1);
-    if (g_ev_textinput != (Uint32)-1) nxhost_text_input_callback(text_input_cb, NULL);
-    else fprintf(stderr, "[dmhost] SDL_RegisterEvents failed: no software keyboard\n");
+    g_ev_textinput = SDL_RegisterEvents(2);   // slot 0: textinput, slot 1: toast clear
+    if (g_ev_textinput != (Uint32)-1) {
+        nxhost_text_input_callback(text_input_cb, NULL);
+        g_ev_toast_clear = g_ev_textinput + 1;
+    } else {
+        fprintf(stderr, "[dmhost] SDL_RegisterEvents failed: no software keyboard\n");
+    }
 
     // Enumerate already-connected controllers (also calls nxhost_rumble_route via ctrl_added)
     SDL_GameControllerEventState(SDL_ENABLE);
@@ -353,9 +448,14 @@ int main(int argc, char **argv) {
     // SDL event loop — input pump for the host
     SDL_Event ev;
     while (SDL_WaitEvent(&ev)) {
-        // Software keyboard request (runtime event id, so not a switch case).
+        // Software keyboard request / toast clear (runtime event ids).
         if (g_ev_textinput && ev.type == g_ev_textinput) {
             run_text_entry((text_req *)ev.user.data1);
+            continue;
+        }
+        if (g_ev_toast_clear && ev.type == g_ev_toast_clear) {
+            g_toast_timer = 0;
+            nxhost_overlay_set(TOAST_SLOT, NULL, 0, 0, 0);
             continue;
         }
         switch (ev.type) {
@@ -388,9 +488,28 @@ int main(int argc, char **argv) {
         case SDL_CONTROLLERBUTTONUP: {
             int slot = ctrl_slot_for_jid(ev.cbutton.which);
             if (slot < 0) break;
-            int ak = sdl_button_to_ak((SDL_GameControllerButton)ev.cbutton.button);
-            if (ak >= 0) nxhost_input_key(g_ctrl[slot].device, ak,
-                                           ev.type == SDL_CONTROLLERBUTTONDOWN);
+            SDL_GameControllerButton btn = (SDL_GameControllerButton)ev.cbutton.button;
+            int down = (ev.type == SDL_CONTROLLERBUTTONDOWN);
+            if ((unsigned)btn < 32) {
+                if (down) g_hotkeys |= 1u << btn;
+                else      g_hotkeys &= ~(1u << btn);
+            }
+            if (down) {
+                // L3 + R3 → toggle dock/undock
+                if ((btn == SDL_CONTROLLER_BUTTON_LEFTSTICK  && (g_hotkeys >> SDL_CONTROLLER_BUTTON_RIGHTSTICK & 1u)) ||
+                    (btn == SDL_CONTROLLER_BUTTON_RIGHTSTICK && (g_hotkeys >> SDL_CONTROLLER_BUTTON_LEFTSTICK  & 1u))) {
+                    dm_set_opmode(1 - dm_opmode());
+                    toast_show(dm_opmode() ? "Docked (1080p)" : "Handheld (720p)");
+                    break;
+                }
+                // Select + Start → quit (EmuDeck standard)
+                if ((btn == SDL_CONTROLLER_BUTTON_BACK  && (g_hotkeys >> SDL_CONTROLLER_BUTTON_START & 1u)) ||
+                    (btn == SDL_CONTROLLER_BUTTON_START && (g_hotkeys >> SDL_CONTROLLER_BUTTON_BACK  & 1u))) {
+                    exit(0);
+                }
+            }
+            int ak = sdl_button_to_ak(btn);
+            if (ak >= 0) nxhost_input_key(g_ctrl[slot].device, ak, down);
             break;
         }
 
