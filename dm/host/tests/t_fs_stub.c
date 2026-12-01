@@ -17,3 +17,4 @@ int g_test_users = 1;
 int dm_account_users(void) { return g_test_users; }
 // the guest scheduler (hle_thread.c): no guest threads, so no handoff to leave
 void dm_thread_service_request(void) {}
+void dm_thread_save_request(void) {}   // PEANUTS
