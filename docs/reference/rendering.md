@@ -686,6 +686,16 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Check:** `t_queue_origin` alternates two queues created with different origins on one device. GPU readback checks CW/CCW triangles, both current device origins, every cull mode, `front_facing`, negative-Y swizzles and the full-coverage proof: 389 checks pass with direct and deferred Metal encoding; restoring the previous winding expression fails 48. The complete Metal suite passes. Mario Wonder's full smoke route passes with the fix.
 - **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md#rendering), with native SDK initialization evidence and the comparison with Mario Wonder recorded there.
 
+### The window presents by the origin it was initialized under (Android)
+
+<!-- PEANUTS: window_origin, first met on Brotato -->
+
+- **Symptom:** (Android) the whole picture is upside down: the developer logos, then the menus and play, while touch input lands where the picture would be the right way up.
+- **Cause:** NVN builds a window's present state when `nvnWindowInitialize` runs, from the device's origin at that moment, as it builds a queue's raster state at `nvnQueueInitialize` ([Queue initialization captures the raster origin](#queue-initialization-captures-the-raster-origin)). Brotato (Godot 3.6.1) initializes its window while the device still has the lower-left origin, then sets upper-left and renders by it. The Vulkan present flipped the image by the device's current origin (`vka_origin_ll`), so it presented upside down a frame the game had laid out to be flipped by the window's origin.
+- **Fix:** `win_t.origin_ll` captures the device origin in `nvnWindowInitialize`. `nvnQueuePresentTexture` hands it to the present (`mtl_set_present_origin_lower_left`), and the Android present, raw screenshots and the frame digest flip by it (`vka_present_origin_ll`, the device origin until a window presents). Viewports and winding keep the device and queue origins. When the two differ, the log says so once (`window origin: the window was initialized under the lower-left origin and presents by it, the device has upper-left since`).
+- **Check:** on the AYN Odin 2 (Turnip T30 and Qualcomm 512.676), the logos, menus and play were the right way up, in runs of up to 11.8 min. A run that flipped only the present had shown the same before the fix was made general.
+- **Found on:** Brotato (`01002EF01A316000`) 1.1.14.5a.
+
 ### The residency set committed before a present
 
 - **Symptom:** a pink window with every command buffer ignored while headless runs look right: the first presents fail on the display command buffer with `kIOGPUCommandBufferCallbackErrorPageFault`, and after a few of those macOS ignores every submission of the process ("Ignored (for causing prior/excessive GPU errors)").

@@ -739,6 +739,7 @@ int vka_is_ndve_key(uint64_t k);
 
 // ---------- Present (vka_present.c) ----------
 int vka_origin_ll(void);
+int vka_present_origin_ll(void);   // PEANUTS: the presented window's origin (vka_exec.c)
 int vka_queue_origin_ll(void);   // the submitting queue's raster origin (nvnQueueBuilder flags): the winding flips with it
 int vka_depth_zero(void);        // nvnDeviceSetDepthMode NEAR_IS_ZERO (else GL's near = -w)
 void vka_present_init(void);

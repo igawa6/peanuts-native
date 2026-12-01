@@ -5442,3 +5442,17 @@ times reorder by one picture). Thor, Turnip and the system driver: 58.6 new pict
 | `dm/tools/docs_patches.py`, `docs/agents/game-patches.md`, `docs/agents/symptoms.md` | 1, generated, generated | the key's binding; regenerated | `# PEANUTS` / generated |
 
 Upstream candidate: yes (the pump change for every game; the SPS bound per profile until a host measures each stream's reordering).
+
+## The window presents by the origin it was initialized under (2026-11-30)
+
+The window captures the device's origin in `nvnWindowInitialize`, and the Android present, raw screenshots and the frame digest flip by it instead of by the device's current origin. Brotato initializes its window under the lower-left origin, then sets upper-left, and presented upside down. [Reference](../docs/reference/rendering.md#the-window-presents-by-the-origin-it-was-initialized-under-android).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/nvn/nvn_obj.h` | 1 | `win_t.origin_ll` | `PEANUTS` |
+| `dm/gfx/nvn/hle_nvn.c` | 3 | captured in `nvnWindowInitialize`, handed to the present in `nvnQueuePresentTexture`; a weak `mtl_set_present_origin_lower_left` for hosts without one | `PEANUTS`, `PEANUTS begin`/`end` |
+| `dm/gfx/vk_android/vka_exec.c`, `vka.h` | 1 each | `mtl_set_present_origin_lower_left`, `vka_present_origin_ll` | `PEANUTS begin`/`end`, `PEANUTS` |
+| `dm/gfx/vk_android/vka_present.c`, `vka_ctl.c`, `vka_capture.c` | 4, 1, 1 | the present, raw screenshot and digest flips use `vka_present_origin_ll` | `PEANUTS` |
+| `docs/reference/rendering.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line (generated) | `<!-- PEANUTS -->` |
+
+Upstream candidate: yes (a host fix true for every game that initializes its window under one origin and presents under another).
