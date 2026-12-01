@@ -96,6 +96,7 @@
 #define DM_GAME_AVC_REORDER ((int)g_profile.avc_reorder)   // PEANUTS: game.tsv avc_reorder (movie_avc_android.c open_codec)
 #define DM_GAME_BASELINE (g_profile.baseline)   // PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
 #define DM_GAME_ADDRESS_SPACE (g_profile.address_space)   // game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)
+#define DM_GAME_NVN_CB_NULL_HANDLER (g_profile.nvn_cb_null_handler)   // PEANUTS: game.tsv nvn_cb_null_handler (hle_nvn.c cb_dead)
 // END GENERATED: scalar-defines
 
 // Presence macros: upstream's #ifdef/#if-defined call sites are themselves converted (hle_sdk16.c, hle_nvn.c) to read g_profile.has_x at run time under

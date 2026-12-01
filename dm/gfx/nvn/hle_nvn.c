@@ -1532,6 +1532,7 @@ NVN(nvnCommandBufferAddControlMemory, void, NVNcommandBuffer *c, void *m, size_t
 // disabled. The +0xd0 read is a heuristic: a game whose callback works without that slot has a non-null or unreadable
 // word there and is unaffected. PEANUTS(upstream-candidate): found on Mario Tennis Aces (NintendoSDK_movie 4.5.0).
 static int cb_dead(cmd_t *o) {
+    if (!DM_GAME_NVN_CB_NULL_HANDLER) return 0;   // PEANUTS: opt-in per profile; the +0xd0 slot is a game's own wrapper layout
     uint64_t h;
     if (!o->cb_data || plat_mem_read((uint64_t)(uintptr_t)o->cb_data + 0xd0, &h, sizeof h)) return 0;
     return !h;
