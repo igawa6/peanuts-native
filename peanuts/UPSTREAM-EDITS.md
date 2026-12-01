@@ -2900,6 +2900,7 @@ stripped, the Python files have the same AST).
 | `dm/gfx/nvn/hle_nvn.c` 3, `dm/gfx/tests/t_dirty_mpfail.c` 4, `dm/gfx/tests/t_dirty_race.c` 2, `dm/gfx/tests/t_nvn.c` 2, `dm/tools/tests/test_vka_write_region.py` (new) | as listed | bounded WriteTexels dirty prep and coalesced region writes (ts-miller, #403) | `PEANUTS` |
 | `dm/gfx/nvn/nvn_dirty.c` 3, `dm/gfx/tests/t_dirty_mpfail.c` 5, `dm/gfx/tests/t_dirty_race.c` 2 | as listed | #403's per-range count of protected pages and its two skips removed: LEGO MARVEL Super Heroes drew its streets as noise (#618) | `PEANUTS` |
 | `dm/gfx/nvn/hle_nvn.c` | 1 | `nvnCommandBufferSetScissor` / `SetDepthRange` over two lines each, in the texture storage round (540d0cd6) | `PEANUTS` |
+| `dm/gfx/nvn/hle_nvn.c` | 1 | the dead memory-callback guard (`cb_dead`): a callback whose userData's out-of-memory handler at `+0xd0` is null is skipped for a host-lent segment (Mario Tennis Aces) | `PEANUTS(upstream-candidate)` |
 | `dm/gfx/vk_android/vka_perf.c` | 2 | the frame cap's period for the GPU floor and the ADPF target (ts-miller, #220; one function, `vka_cap_period_clamp`, since 2a65603b) | `PEANUTS` |
 | `dm/tools/tests/test_vk_floor_period.py` | new file | the frame cap in the GPU clock floor (ts-miller, #220) | `PEANUTS` on its first line |
 | `dm/host/hle_movie.c` | 1 | SDK 1.3.1's `movie::Buffer` getters without const (eb7883ad) | `PEANUTS` |

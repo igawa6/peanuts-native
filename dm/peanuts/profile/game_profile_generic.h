@@ -88,6 +88,7 @@
 #define DM_GAME_AVC_REORDER ((int)g_profile.avc_reorder)   // PEANUTS
 #define DM_GAME_MOVIE_NV12_COLORSPACE ((int)g_profile.movie_nv12_colorspace)   // PEANUTS
 #define DM_GAME_SB_GW (g_profile.sb_gw)   // PEANUTS
+#define DM_GAME_NVN_CB_NULL_HANDLER (g_profile.nvn_cb_null_handler)   // PEANUTS: nvn_cb_null_handler (hle_nvn.c cb_dead)
 #define DM_GAME_TBUF_COPY_OFF (g_profile.tbuf_copy_off)   // PEANUTS
 #define DM_GAME_RENDER_DEFAULT_OUT (g_profile.render_default_out)
 #define DM_GAME_NRENDER_CFG (g_profile.nrender_cfg)
