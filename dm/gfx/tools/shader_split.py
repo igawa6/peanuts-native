@@ -51,6 +51,8 @@
 #       Mac host), each a VNVN record with one code area and control section (frostbite.py), see frostbite_jobs and frostbite_shaders
 #   · PDAT (the engine with the namespace phx, Kirby Air Riders): flatbuffer records tagged PMAP, zstd frames in the .dat archives, each holding a program's control sections and code areas, see pdat_jobs and pdat_shaders
 #   · Unreal Engine 3 (Batman: Arkham Knight): shader records in its global shader cache (BMSG) and in the packages (the combined shader cache), whose compressed chunks are Oodle blocks decoded by the game's own decoder in the Mac host, see ue3_body and ue3_shaders
+#   - HVP (Blobfish's Godot 3.6 builds, Brotato): {code length, control length, code area, control section} records in the SERZ shader packages (.zfx) of boot.hvp (LZO1X entries),
+#       vertex i paired with pixel i, see hvp.py and hvp_shaders   PEANUTS
 #   - YCD (Yacht Club Games, Mina the Hollower): {control length, code length, control section, code area} members of the .pak.yc member tables, paired by the shader.db member, see ycd.py and ycd_shaders   PEANUTS
 # Code area: 0x30 header + (graphics) 0x50 SPH + instructions; header magic 0x12345678 for graphics, 0x12345679 for compute. The control section starts with 0x98761234, +0x704 = code area length,
 #   +0x700 = start of the c1 constant segment within the code area; for compute +0x748 thread group xyz (u32 ×3), +0x754 shared memory bytes (checked one by one against PC reflection on D2R's 22 compute shaders).
@@ -3976,6 +3978,49 @@ def ycd_shaders(path, rel, found, entries):
     return pairs
 # PEANUTS end
 
+# PEANUTS begin: Blobfish's .hvp archives (hvp.py), Godot 3.6.1: Brotato compiles its 12 custom materials offline into SERZ shader packages, zoe/nx/<name>.zfx in boot.hvp
+# (one LZO1X stream each), and hands their sections to nvnProgramSetShadersExt at run time; none of it is in main, so before this reader 7 of the vertex shaders the game draws with
+# were missing and up to a fifth of the draws in a wave were skipped. A package holds its variants' stages as records {u32 code length, u32 control length, code area, control section},
+# every vertex shader first, then every pixel shader in the same order (custom_flash_shader_instancing.zfx: 8 and 8), and a keyword tree after them picks the variant;
+# variant i is (vertex i, pixel i), labelled <package>#ZFX#var<i> so that var_pairs pairs them. Every other member is scanned as a loose file would be. A file that only starts like an .hvp goes on to the other readers
+def hvp_table(path):
+    """(bytes, entries) of a RomFS file that really is an .hvp archive (hvp.entries), else None"""
+    import hvp
+    try:
+        with open(path, 'rb') as f: d = f.read()
+        return d, hvp.entries(d)
+    except (hvp.Error, OSError, struct.error): return None
+
+def zfx_shaders(d, label):
+    """The stage records of a SERZ shader package → [(where, stage, control, code)]; vertex i and pixel i share the label <package>#ZFX#var<i>, which var_pairs pairs"""
+    recs, p = [], 0
+    while (p := d.find(GFX_MAGIC, p)) >= 8:
+        ncode, nctl = struct.unpack_from('<II', d, p - 8)
+        if d[p + ncode:p + ncode + 4] != CTL_MAGIC or p + ncode + nctl > len(d): p += 4; continue
+        code, ctl = d[p:p + ncode], d[p + ncode:p + ncode + nctl]
+        st, where = glslc_stage(ctl, code), f'{label}#{len(recs)}'
+        why = 'not an NVN graphics shader' if st not in ('vs', 'ps') else check(where, st, ctl, code)
+        if why: print(f'[RED] {where}: {why}; left out', flush=True)
+        else: recs.append((where, st, ctl, code))
+        p += ncode + nctl
+    vs, ps = [r for r in recs if r[1] == 'vs'], [r for r in recs if r[1] == 'ps']
+    if len(vs) != len(ps):
+        print(f'[RED] {label}: {len(vs)} vertex and {len(ps)} pixel shaders, unpaired', flush=True)
+        return recs
+    return [(f'{label}#ZFX#var{i}', st, ctl, code) for stage in (vs, ps) for i, (_, st, ctl, code) in enumerate(stage)]
+
+def hvp_shaders(rel, found, table):
+    """The shaders of an .hvp archive (hvp_table) into found"""
+    import hvp
+    d, es = table
+    for e in es:
+        label = f'/{rel}#HVP/{e[0]}'
+        try: m = hvp.read(d, e)
+        except hvp.Error as x: print(f'[RED] {label}: {x}; left out', flush=True); continue
+        if m[:4] == b'\x12\0\0\0' and m[4:8] == b'SERZ': found += zfx_shaders(m, label)
+        else: scan_blob(m, label, found)
+# PEANUTS end
+
 UE_TAG ={'SV': 'vs', 'SH': 'hs', 'SD': 'ds', 'SG': 'gs', 'SP': 'ps', 'SC': 'cs'}
 def main_imports(img):   # the names main imports (its dynamic symbols)
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../tools')); import nso_syms
@@ -4279,6 +4324,9 @@ def scan_file_in(args):
     if head[:4] == b'YCD\0' and (yc_t := ycd_pak_table(path)) is not None:   # PEANUTS: a Yacht Club Games .pak.yc (ycd_shaders): its members, and the pairs its shader.db names
         pr = ycd_shaders(path, rel, found, yc_t)
         return rel, uniq_keys(found), var_pairs(found) | pr, trees
+    if head[:8] == b'\0\0\6\0\0\0\0\0' and (hv_t := hvp_table(path)) is not None:   # PEANUTS: a Blobfish .hvp archive (hvp_shaders): its members, the .zfx packages' variants as #ZFX#var labels
+        hvp_shaders(rel, found, hv_t)
+        return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == b'BIG4' and (ea_t := ea_big4_table(path)) is not None:   # PEANUTS: an EA BIG4 archive (ea_big_shaders): its table and the members that can hold shaders, not the whole file; a file that only starts with BIG4 goes on
         import eabig
         try: ea_big_shaders(path, rel, found, ea_t)
@@ -4806,6 +4854,11 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         # Unreal Engine shader code archives decoded on the Mac (uepak.py): <version dir>/ue_shaders, or DM_UE_SHADERS; needed when the RomFS has Unreal paks
         ued = os.environ.get('DM_UE_SHADERS') or os.path.join(os.path.dirname(os.path.abspath(romfs)), 'ue_shaders')
         names = sorted(f for f in os.listdir(ued) if f.endswith('.ushaderbytecode') and not f.startswith('._')) if os.path.isdir(ued) else []   # PEANUTS(upstream-candidate): AppleDouble metadata, not decoded shader archives
+        v1_names = []
+        if not names:   # PEANUTS: version 1 archives (UE 4.20, Spyro Reignited Trilogy), zlib-compressed: decoded here, on the PC and on the phone alike (uepak.v1_archives)
+            v1 = uepak.v1_archives(romfs, mains=[mainnso])
+            for nm, b in v1: found += ue_shaders(b, f'/ue_shaders/{nm}')
+            names = v1_names = [nm for nm, _ in v1]
         if not names:
             # PEANUTS: test for the archive itself. IoStore can hold a library beside a pak containing only other assets.
             try: needs_archives = uepak.unreal_paks(romfs, inline=False, mains=[mainnso]) or uepak.io_shader_tocs(romfs)
@@ -4816,7 +4869,8 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
                 names = sorted(f for f in os.listdir(ued) if f.endswith('.ushaderbytecode') and not f.startswith('._'))
             if needs_archives and not names:
                 red(f'the RomFS has Unreal shader archives, but there are no decoded shader code archives in {ued} (the NSP script writes them)')
-        for nm in names: found += ue_shaders(open(os.path.join(ued, nm), 'rb').read(), f'/ue_shaders/{nm}')
+        for nm in names:
+            if nm not in v1_names: found += ue_shaders(open(os.path.join(ued, nm), 'rb').read(), f'/ue_shaders/{nm}')   # PEANUTS: v1_names were taken above
         results.append(('main', last_entries(found), var_pairs(found), {}))
     for romfs in dlc_v:
         name = os.path.basename(os.path.normpath(romfs))
@@ -5149,7 +5203,8 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
             if not x * y * z: red(f'compute shader {key}: control +{at[0]:#x} thread group is 0 ({where})')
             facts[key] = {'local': [x, y, z], 'shared': (sh + 15) // 16 * 16}
         if st in ('ts', 'ms'): facts[key] = mesh_facts(key, st, ctl, code, keys, mesh_pairs)
-    kinds = ' / '.join(k for k, hit in (('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] for r in rows)),
+    kinds = ' / '.join(k for k, hit in (('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] and '#ZFX#' not in r[4] for r in rows)),   # PEANUTS: '#ZFX#' (zfx_shaders)
+                                        ('Blobfish ZFX', any('#ZFX#' in r[4] for r in rows)),   # PEANUTS: SERZ shader packages in .hvp archives (hvp_shaders)
                                         ('Retro Studios SNVN', any('#SNVN@' in r[4] for r in rows)),
                                         ('phx PMAP', any('#PMAP@' in r[4] for r in rows)), ('MSHD', any('#MSHD#' in r[4] for r in rows)), ('GLSLC', any('#GLSLC@' in r[4] for r in rows)), ('RE Engine SDF', any('#SDF#' in r[4] for r in rows)),
                                         ('MT Framework SPK', any('#MTSPK@' in r[4] for r in rows)), ('MonoGame MGFX', any('#MGFX@' in r[4] for r in rows)),

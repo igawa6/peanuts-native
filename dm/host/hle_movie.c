@@ -102,6 +102,7 @@ typedef struct {
     maac *aac;   // AMediaCodec (android/aac_android.c), opened at the first packet as on the Mac
 #endif
     uint64_t dec_n, dec_ns, dec_max;            // decode timing (on the host thread, per packet)
+    unsigned long avc_ahead;                     // PEANUTS(upstream-candidate): H.264 pictures handed out with no packet waiting (md_pump)
     unsigned long ncall[24];
 } mdec_t;
 
@@ -604,6 +605,25 @@ static void md_pump(mdec_t *d) {
             md_pump_ev(d, 1); // PEANUTS: nxnative 75c1a8cf (video decoder on its own thread)
             continue;
         }
+        // PEANUTS begin (upstream-candidate): H.264 pictures ready without a packet of their own. A packet took at most one picture, so pictures MediaCodec gave late
+        // (none for a stream's first packets, then several at once) stayed queued behind the packets for the rest of the stream: Metroid Prime Remastered's menu
+        // movie (1600x900, 60 fps, B-frames, c2.qti.avc.decoder) reached its player 7-10 pictures behind the newest packet, in bursts of 2-4 a player round, and the
+        // player showed one picture of each burst (24 new pictures a second). With no packet waiting, each free slot takes a picture the decoder already has, as the
+        // protocol's output event allows: nothing in it ties a picture to a packet. VideoToolbox's mavc_take still keeps its reorder depth back (a take without flush), so on Apple this
+        // only hands out what a packet's own take would have
+        if (!d->npend && d->type == MD_TYPE_AVC && d->avc && d->started && !d->in_eos) {
+            int s = -1; for (int k = 0; k < d->nout; k++) if (!d->out[k].used) { s = k; break; }
+            if (s < 0) { pthread_mutex_unlock(&d->mu); break; }
+            d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
+            d->jslot = s; d->jflush = 0; md_job(d, MDJ_TAKE); int got = d->jgot;
+            dm_host_mutex_lock(&d->mu);
+            if (got) { d->out[s].pic = 1; d->out[s].pts = d->jpts_out; d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; }
+            else d->out[s].used = 0;
+            pthread_mutex_unlock(&d->mu);
+            if (got) { md_pump_ev(d, 1); continue; }
+            break;
+        }
+        // PEANUTS end
         int slot = -1;
         if (d->npend) for (int k = 0; k < d->nout; k++) if (!d->out[k].used) { slot = k; break; }
         if (slot < 0) { pthread_mutex_unlock(&d->mu); break; }
@@ -695,6 +715,7 @@ static void md_free(void **self) {
     self[1] = NULL;
     LOG("[movie] decoder %p destroyed: %lu packets in, %lu frames out; decoded %llu packets, average %.2f ms per packet, longest %.2f ms", (void *)self, d->ncall[7], d->ncall[8],
         (unsigned long long)d->dec_n, d->dec_n ? d->dec_ns / 1e6 / d->dec_n : 0.0, d->dec_max / 1e6);
+    if (d->avc_ahead) LOG("[movie] decoder %p: %lu H.264 pictures handed out with no packet waiting", (void *)self, d->avc_ahead);   // PEANUTS(upstream-candidate)
     dm_host_lock(&d->dmu); md_job(d, MDJ_QUIT); pthread_mutex_unlock(&d->dmu);
     pthread_join(d->wk, NULL);
     for (int i = 0; i < MD_NIN; i++) free(d->in[i]);

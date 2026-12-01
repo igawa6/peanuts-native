@@ -93,6 +93,7 @@ int main(void) {
     printf("push_desc_qcom_old_off=%d\n", (int)DM_GAME_PUSH_DESC_QCOM_OLD_OFF);
     printf("tex_pool_range=%d\n", (int)DM_GAME_TEX_POOL_RANGE);   // PEANUTS
     printf("avc_low_latency=%d\n", (int)DM_GAME_AVC_LOW_LATENCY);   // PEANUTS
+    printf("avc_reorder=%d\n", (int)DM_GAME_AVC_REORDER);   // PEANUTS
     printf("movie_nv12_colorspace=%d\n", (int)DM_GAME_MOVIE_NV12_COLORSPACE);   // PEANUTS
     printf("sb_gw=%d\n", (int)DM_GAME_SB_GW);   // PEANUTS
     printf("tbuf_copy_off=%d\n", (int)DM_GAME_TBUF_COPY_OFF);   // PEANUTS

@@ -8,6 +8,8 @@
 
 - Upstream candidate: an Android H.264 movie whose output order is its decode order (pic_order_cnt_type 2 or Baseline) is decoded by MediaCodec in low latency, and each packet waits for its picture, so the last picture reaches a player that sends no end of stream (`avc_sps_in_order`, `dm/host/plat/movie_avc_android.c`). Only for a profile with `avc_low_latency on` (Donkey Kong Country Returns HD), off for every other game until its movies are checked; the key is wired as `tex_pool_range` is (`dm/games/game.py`, `dm/peanuts/profile/`: `AVC_LOW_LATENCY` scalar, `avc_low_latency` u32 appended to the layout), with its `SWITCH_BINDING` entry in `dm/tools/docs_patches.py` and its row in `dm/games/README.md`.
 
+- Upstream candidate: H.264 movie pictures leave the decoder with no packet waiting (`md_pump`), and an Android profile key `avc_reorder` gives MediaCodec an SPS reorder bound when the stream has none (`avc_sps_with_reorder`): Metroid Prime Remastered's menu movie 24 → 58.6 new pictures a second. See the 2026-11-30 section.
+
 - Upstream candidate: Vulkan direct texture and sampler bindings resolve against the executing queue’s descriptor pools. The CPU registry retains sparse texture IDs beyond one full pool without enlarging GPU tables. Trails through Daybreak II rotates three such pools.
 
 - Scarlet and Violet 4.0.0 and Kakarot 1.70 add game profiles and generated shader tables. The PC splitter accepts build-specific regular variation pairs, and the packer loads optional shader keys once per split. The host adds elapsed integer timing rows and offline Bluetooth replies.
@@ -5378,6 +5380,89 @@ unchanged; the fence is one `vka_fence_queued()` took, so the `tl_queued` clamp 
 | `dm/gfx/vk_android/vka_mem.c` | 3 | stage each page once into `pg[512]` with a non-zero bitmap, copy only non-zero pages back to `dst`, and log sparse give-back stats | `// PEANUTS` / `// PEANUTS begin`/`end` |
 
 Upstream candidate: yes (general `unplace()` give-back speedup for every game).
+## Touch screen states fill every entry asked for (2026-11-30)
+
+`GetTouchScreenStates` fills every entry the game asks for (at most 16) from the last 16 reads, newest first, instead of entry 0 only. Brotato read 16 entries whatever the count and spun on stale stack bytes after its logos. [Reference](../docs/reference/services.md#touch-screen-states-fill-every-entry-asked-for).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/host/hle_touch.c` | 1 | `touch_history`: the ring of the last 16 reads | `PEANUTS begin`/`end` |
+| `dm/host/hle_hid.c` | 2 | `touch_states` calls `touch_history`; the `GetTouchScreenStates` overloads call `touch_states` | `PEANUTS` |
+| `dm/host/tests/t_touch_hist.c`, `dm/host/tests/Makefile` | new, 2 | the unit test; its rule and a marked `run:` prerequisite line | `PEANUTS` |
+| `docs/reference/services.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line (generated) | `<!-- PEANUTS -->` |
+
+Upstream candidate: yes (a host fix true for every game).
+
+### Play with other apps' sound (2026-11-27, PR #819)
+
+With a game running, other apps' sound stopped: a video in picture-in-picture or music paused when the game started (its `AUDIOFOCUS_GAIN` request), and
+when that app played again it took the focus back and the game's focus listener silenced the game (`Native.audioInterrupt`). Settings › App › Extras ›
+**Play with other apps' sound** (`PeanutsPrefs.mixAudio`, off by default, read at the game's start) asks for no focus, so the game plays beside them; no
+focus loss reaches it for a phone call then either, so the audio mode stands in (`AudioManager.OnModeChangedListener`, API 31): ringing, in call, call
+screening and call redirect interrupt the sound, normal mode ends it, and the return to the game follows the mode as it is then. A voice chat
+(`MODE_IN_COMMUNICATION`) plays beside the game, as media does. Off, the focus request and its handling are upstream's, unchanged (the request asked for
+again on the return after a permanent loss).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 4 | the `audioMode` field; `onDestroy` removes the mode listener; `hostSetup`: the mode listener with the setting on, upstream's focus request in the `else`; `onStart`: the sound follows the mode on the return | `// PEANUTS:`, `PEANUTS begin`/`end` |
+| `android/app/src/main/java/dev/nxnative/android/AudioFocus.java` | 3 | the class comment's last lines; the `MODE_*` values; `interrupts(mode)` | `PEANUTS:`, `PEANUTS begin`/`end` |
+| `android/app/src/jvmtest/java/dev/nxnative/android/AudioFocusJvmTest.java` | 1 | which audio modes interrupt | `PEANUTS begin`/`end` |
+| `dm/tools/tests/test_android_audiofocus.py` | 3 | the setting's wiring both ways and its default; the `MODE_*` values against `android.jar` | `# PEANUTS`, `# PEANUTS begin`/`end` |
+| `android/README.md` | 1 | `nxhost_audio_interrupt` with the setting on | `<!-- PEANUTS: #819 -->` |
+
+Peanuts' own files, no marker: `android/app/src/main/java/dev/peanuts/PeanutsPrefs.java` (`mixAudio`), `ui/LibrarySettings.java` (the row),
+`ui/SettingsSections.java` (its place under Extras, the App section's line), `ui/SettingsHelp.java` (its explanation), `jvmtest/.../SettingsSectionsJvmTest.java`,
+`peanuts/scripts/icons.py` and `android/app/src/peanuts/res/drawable/pi_audio.xml` (its icon), `peanuts/tests/test_smooth_experience.py` (Extras' rows).
+
+### H.264 movie pictures without a packet of their own, and the avc_reorder bound (2026-11-30)
+
+Metroid Prime Remastered's title menu movie (1600x900, 60 fps H.264, Main, level 4.2, one P then three B pictures, no VUI `bitstream_restriction`) juddered on
+Android: 24 new pictures a second by screen recording (Eden on the same phone 58). Two causes, each hiding the other. `md_pump` handed out at most one picture a
+packet, so the pictures MediaCodec gave late at a stream's start stayed queued behind its packets for the whole stream; and without a `bitstream_restriction`
+c2.qti.avc.decoder keeps the level's whole DPB (6 pictures, 100 ms) before its first output. The pump now takes, with no packet waiting, a picture the decoder
+already has for each free slot (general; VideoToolbox's take keeps its reorder depth, so Apple hands out nothing new). The bound is a profile key, `avc_reorder`
+(`0` off, to `16`), as `avc_low_latency` is: game.py emits `DM_GAME_AVC_REORDER`, the generic host's runtime profile carries it (a u32 appended after
+`sparse_plain_all`), and `open_codec` gives MediaCodec the SPS rewritten with that `max_num_reorder_frames` (`avc_sps_with_reorder`). Metroid sets 1 (its packets'
+times reorder by one picture). Thor, Turnip and the system driver: 58.6 new pictures a second, none out of order.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/host/hle_movie.c` | 1 | `md_pump`: with no packet waiting, a picture the decoder has for each free slot; the decoder's count of them in its destroyed line | `// PEANUTS begin (upstream-candidate)` / `// PEANUTS(upstream-candidate)` |
+| `dm/host/android/av_android.h` | 1 | `avc_sps_with_reorder` (with a bit writer) | `// PEANUTS(upstream-candidate)` |
+| `dm/host/plat/movie_avc_android.c` | 3 | `DM_GAME_AVC_REORDER` default, `reorder` field, the csd's SPS with the bound, its log line | `PEANUTS` / `PEANUTS(upstream-candidate)` |
+| `dm/host/tests/t_android_av.c` | 1 | synthetic SPS pairs, libx264 and HRD SPS left alone, the limits | `// PEANUTS(upstream-candidate)` |
+| `dm/host/tests/t_movie_avc.c` | 2 | `ahead`: pictures past the reorder depth leave with no packet waiting, none after end of stream (VideoToolbox; not yet run) | `// PEANUTS(upstream-candidate)` |
+| `dm/games/game.py` | 2 | `avc_reorder` (0 to 16) and `DM_GAME_AVC_REORDER` | `# PEANUTS` |
+| `dm/peanuts/profile/gen_runtime_profile.py`, `profile_rt.h`, `game_profile_generic.h` | 3, 1, 1 | `AVC_REORDER` scalar, `avc_reorder` u32 appended to the layout | `PEANUTS` |
+| `dm/peanuts/profile/test/dump_const.c`, `dump_runtime.c` | 1, 1 | `avc_reorder` | `PEANUTS` |
+| `dm/games/010012101468C000/game.tsv`, `README.md` | 1, 3 | `avc_reorder 1`; a Movies section, the Found-on bullet, the Open line | `PEANUTS` |
+| `dm/games/README.md` | 1 | the key's row | `PEANUTS:` in the row |
+| `docs/reference/movies.md` | 1 | the entry (symptom, cause, fix, check, found on) | `<!-- PEANUTS begin (upstream-candidate) -->` |
+| `dm/tools/docs_patches.py`, `docs/agents/game-patches.md`, `docs/agents/symptoms.md` | 1, generated, generated | the key's binding; regenerated | `# PEANUTS` / generated |
+
+Upstream candidate: yes (the pump change for every game; the SPS bound per profile until a host measures each stream's reordering).
+
+### Persona 4 Golden: Android results in its note (2026-12-01)
+
+Recorded Android test results for Persona 4 Golden (`010062B01525C000`, update 1.0.2 / `v131072`) on OnePlus 13R (`CPH2691`, Qualcomm `512.762.41` and Turnip Mr Purple T30 `PurpleVK 26.3.0-devel`); upstream `game.tsv` is unchanged.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/010062B01525C000/README.md` | 1 | Android test results section | `PEANUTS begin`/`end` |
+
+## Shader packages in Blobfish's .hvp archives in the shader split (2026-11-30)
+
+`shader_split.py` reads a file that starts like an `.hvp` by its entry table (a file whose table does not fit goes on to the other readers). Stored and LZO1X entries are decoded and checked. The `{code length, control length, code area, control section}` records of the SERZ shader packages (`.zfx`) are taken, with vertex i paired with pixel i, and every other entry is scanned as a loose file. Brotato: 24 shaders from `boot.hvp`, which `main` does not have. [Reference](../docs/reference/shaders.md#shader-packages-in-blobfishs-hvp-archives).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/tools/hvp.py` | new | `.hvp` entry tables and directories, stored and LZO1X entries | Peanuts' own file (`# PEANUTS:` header) |
+| `dm/gfx/tools/shader_split.py` | 4 | the HVP source line in the header; `hvp_table` / `zfx_shaders` / `hvp_shaders`; the `.hvp` case in `scan_file_in`; `Blobfish ZFX` (`#ZFX#` labels) among the sources `shader_map.tsv`'s header names | `PEANUTS`, `PEANUTS begin`/`end` |
+| `dm/tools/tests/test_split_hvp.py` | new | the LZO1X decoder, the entry table, the `.zfx` records and their `#ZFX#var` labels and pairs, and a file that only starts like an `.hvp`, on synthetic files | `PEANUTS` |
+| `docs/reference/shaders.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line (generated) | `<!-- PEANUTS -->` |
+
+Upstream candidate: yes (a reader in the split, used by Brotato's profile).
 
 ### ArbitrateLock's spin before its wait (2026-11-28, GitHub issue #392)
 
