@@ -37,6 +37,8 @@ final class EmulatorSave {
         final List<Found> found = new ArrayList<>();
         /** Folders of other title IDs on the way (other games' saves) */
         int others;
+        /** This game's folders that are no user's save, so not offered: the device save (the all-zero user's) or an empty one */
+        int unoffered;
     }
 
     static boolean titleId(String n) { return n.matches("[0-9A-Fa-f]{16}") && !n.equals("0000000000000000"); }
@@ -97,7 +99,8 @@ final class EmulatorSave {
 
     static Look look(File from, String titleId) {
         Look out = new Look();
-        walk(from, titleId, "", 0, out);
+        String n = from.getName();
+        walk(from, titleId, user(n) ? n : "", 0, out);   // a user's folder picked itself: its game folder is that user's (the all-zero user's: the device save)
         out.found.sort((a, b) -> Long.compare(b.newest, a.newest));
         return out;
     }
@@ -112,6 +115,7 @@ final class EmulatorSave {
                 long[] s = new long[3];
                 measure(f, s);
                 if (s[0] > 0 && !user.matches("0{32}")) out.found.add(new Found(f, user, (int) s[0], s[1], s[2]));   // the all-zero user's folder is the device save
+                else out.unoffered++;
             } else if (titleId(n)) out.others++;
             else if (way(n)) walk(f, titleId, user(n) ? n : user, depth + 1, out);
         }
@@ -132,11 +136,12 @@ final class EmulatorSave {
      * folder of an emulator without this game, or another game's tree). null when the folder may be the save itself
      */
     static String refuse(File from, Look look, String titleId) {
-        if (!look.found.isEmpty() || look.others == 0) return null;
+        if (!look.found.isEmpty() || look.others == 0 && look.unoffered == 0) return null;
         File[] l = from.listFiles();
         if (l != null) for (File f : l) if (f.isFile()) return null;
-        return "the folder holds the saves of " + look.others + " other game" + (look.others == 1 ? "" : "s") + " and none of this game (" + titleId
-                + "): pick the folder named " + titleId + ", in the emulator's folder of the user who played it";
+        String pick = ": pick the folder named " + titleId + ", in the emulator's folder of the user who played it";
+        if (look.unoffered > 0) return "the folder holds this game's folder (" + titleId + ") only as the emulator's device save or empty, and no user's save of it" + pick;
+        return "the folder holds the saves of " + look.others + " other game" + (look.others == 1 ? "" : "s") + " and none of this game (" + titleId + ")" + pick;
     }
 
     /** A row of the list the player picks from */

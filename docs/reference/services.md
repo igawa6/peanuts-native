@@ -255,6 +255,16 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Check:** with two users and a picture for one, `DM_USERS`, `DM_USER` and `DM_USER_IMAGES` reach the host (Pokémon Legends: Z-A, AYN Thor, 2026-11-21). No game in the table has yet been seen calling `LoadProfileImage`, so the picture in a game is not yet confirmed.
 <!-- PEANUTS end -->
 
+<!-- PEANUTS begin: Import save from an emulator's save folder (#375) -->
+### A save imported from an emulator's folder: the game starts with no save
+
+- **Symptom:** (PEANUTS) after Import save… › A save folder with a Switch emulator's folder picked (Eden's), the import says it is done, but the game starts as a new game at every start.
+- **Cause:** the launcher took the picked folder as the save itself. An emulator keeps every game's save in one tree, `[nand/]user/save/0000000000000000/<user, 32 hex digits>/<title ID>/`, so a user's folder, or the tree above it, became the game's save folder with the other games' folders (or `user/`, `system/`) at its top, and the game found no file of its own there.
+- **Fix:** `EmulatorSave` (launcher) lists the picked folder where it is (`scan`, through the provider), copies of an emulator's tree only the folders named by the game's title ID (`SaveUi.emulatorCopy`), and restores from the one user's folder found, or the one the player picks when several users have one (newest first, with files, size and time). A tree with other games' folders alone, or with only this game's device save (the all-zero user's) or an empty folder of it, is refused with the folder to pick; anything else is taken as the save, as before.
+- **Check:** on an AYN Thor with Eden's whole save folder picked (434 files, 170 MB, two users with a save of Breath of the Wild): 120 files and 15 MB copied, both users listed, the restored save the same as the emulator's (md5 of each file). The refusals are checked on the JVM (`peanuts/tests/test_emulator_save.py`), not on a device.
+- **Found on:** [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) and Tears of the Kingdom, saves from Eden.
+<!-- PEANUTS end -->
+
 ### System data stand-in for the MiiModel archive
 
 - **Symptom:** abort in `fs::detail::GetFileSystemProxyServiceObject` under `fs::QueryMountSystemDataCacheSize` (`main+0x8f23bc`).

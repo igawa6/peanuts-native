@@ -1,7 +1,7 @@
 """Import save… from a Switch emulator's save folder (issue #375): the picked folder may be the emulator's tree of every game and user
 ([nand/]user/save/0000000000000000/<user>/<title ID>/), or one user's folder, not one save. On the JVM (EmulatorSaveJvmTest with SaveStore): this game's folder is
 found from each level of the tree, one for each user that has one, the newest first; the device save and an empty folder are not offered; a folder of other games
-alone is refused; the save itself is taken as before; the picked folder is listed before it is copied (scan), and of an emulator's tree only this game's folders
+alone, or with this game's device save alone, is refused; the save itself is taken as before; the picked folder is listed before it is copied (scan), and of an emulator's tree only this game's folders
 are copied, the copy saying what the whole tree says. From the sources: SaveUi's import goes through it, and a copied file keeps its time.
 The JVM half is skipped without a JDK."""
 import shutil
