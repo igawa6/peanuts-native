@@ -1,0 +1,40 @@
+# SD GUNDAM BATTLE ALLIANCE (Bandai Namco / Artdink; Unreal Engine 4, CRIWARE), SDK 13.3.5, NVN.
+# PEANUTS: started from the NSP script's provisional profile (dm/games/profile_guess.py) on update v65536 (1.0.1); name, display version, shader groups and android_builds set by hand.
+
+# ---- Identity ----
+title_id	01002BE016054000
+program_id	01002BE016054000
+
+# ---- App ----
+name	SD GUNDAM BATTLE ALLIANCE
+ipa	SdGundamBattleAlliance.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v65536	1.0.1	main=0b9f1b331a7d6e73bdacc80200e272e5	subsdk0=d0f13015e5badf2243d60a2bc9b978dd	sdk=3644a6760469451cabc99f00c540acc2
+package	v65536
+shader_versions	v65536
+# PEANUTS: the shader tables are of 1.0.1 only (its patch paks replace and delete files of the base game's)
+android_builds	v65536
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Gus/Content/Paks/pakchunk1-Switch.pak
+zip_store	.pak:.ttf
+
+# ---- Memory ----
+# Unreal: nninitStartup reserves a 62 GB address region and its FMallocBinned3 takes 37 GB of it. The rewriter cuts the allocator in any Unreal 4 / 5 main (dm/tools/ue_malloc.py)
+# and gives the region what the alias region has room for (dm/tools/ue_region.py). PEANUTS: the survey's layout, not measured (address space only on Android)
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 80 MB of system resource
+sys_resource	0x5000000
+
+# ---- Shader split ----
+# PEANUTS: Unreal 4 with its shaders inline in the cooked packages (no shader code archive in any pak), as OCTOPATH TRAVELER II: shader_split.py ue_legacy_jobs reads every
+# cooked package of the 100 paks; the engine's global shaders are in Engine/GlobalShaderCache-SF_GLSL_SWITCH.bin (pakchunk0)
+shader_groups	GlobalShaderCache=global #Engine/=engine #Gus/=game
+shader_note	SD GUNDAM BATTLE ALLIANCE shaders
