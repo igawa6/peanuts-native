@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The README's features and credits (README.md and peanuts/docs/README.github.md), written from:
+"""The README's features and credits (README.md and peanuts/docs/README.github.md) and the whole list in peanuts/docs/CONTRIBUTORS.md, written from:
 
 - peanuts/contributors.tsv: one row for each thing a contributor made (login, area, feature, text, pull requests), the people in the
   order they are listed in. A row with a feature is also a row of the features table. Pull requests only where they matter;
 - peanuts/games.json (peanuts/scripts/games_catalog.py): the games each contributor brought.
 
-    python3 peanuts/scripts/credits.py            # write the parts between the markers of both READMEs
-    python3 peanuts/scripts/credits.py --check    # exit 1 if a README differs from what this script writes
+    python3 peanuts/scripts/credits.py            # write the parts between the markers of both READMEs, and CONTRIBUTORS.md
+    python3 peanuts/scripts/credits.py --check    # exit 1 if one of them differs from what this script writes
 
 To add someone, or something: a row in peanuts/contributors.tsv, then run this. A game needs no row, its contributor is in peanuts/games.tsv.
 
@@ -19,6 +19,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = 'peanuts/contributors.tsv'
 READMES = ('README.md', 'peanuts/docs/README.github.md')
+LIST = 'peanuts/docs/CONTRIBUTORS.md'   # everyone and everything, nothing folded
 MAIN = ('intermission88', 'davdxpx', 'tapionallanaire', 'g0giberry')   # shown; everyone else is in the folded part
 FROM = 'written by peanuts/scripts/credits.py from peanuts/contributors.tsv. Edit that file, not this part -->'
 PARTS = {name: (f'<!-- PEANUTS begin: the {name}, {FROM}', f'<!-- PEANUTS end: the {name} -->') for name in ('features', 'contributors')}
@@ -57,7 +58,7 @@ def features(root=ROOT):
     return '\n'.join(lines)
 
 
-def contributors(root=ROOT):
+def contributors(root=ROOT, fold=True):
     brought, made = games(root), {}
     for login, area, feature, text, prs in rows(root):
         made.setdefault(login, []).append((area, feature, text, prs))
@@ -76,7 +77,9 @@ def contributors(root=ROOT):
 
     others = [p for p in made if p not in MAIN]
     parts = [block(p) for p in MAIN if p in made]
-    if others:
+    if not fold:
+        parts += map(block, others)
+    elif others:
         parts += [f'<details>\n<summary><b>Other contributors</b> ({len(others)})</summary>', *map(block, others), '</details>']
     return '\n\n'.join(parts)
 
@@ -91,12 +94,32 @@ def readme(text, root=ROOT):
     return text
 
 
+def document(root=ROOT):
+    """CONTRIBUTORS.md, whole"""
+    return f"""# Contributors
+
+<!-- Written by peanuts/scripts/credits.py from peanuts/contributors.tsv and the game catalog. To add someone, or something: a row in
+contributors.tsv, then run the script. A game needs no row, its contributor is in peanuts/games.tsv. -->
+
+Everyone who brought code, games and tools to Peanuts Native, with what they made. The README has the same list under
+[Credits](../../README.md#credits-and-license). What they made is also listed [by feature](#features).
+
+## People
+
+{contributors(root, fold=False).replace('#### ', '### ')}
+
+## Features
+
+{features(root)}
+"""
+
+
 def main(argv, root=ROOT):
     stale = []
-    for name in READMES:
+    for name in (*READMES, LIST):
         path = root / name
         now = path.read_text(encoding='utf-8')
-        want = readme(now, root)
+        want = document(root) if name == LIST else readme(now, root)
         if want != now:
             stale.append(name)
             if '--check' not in argv:

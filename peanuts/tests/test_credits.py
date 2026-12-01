@@ -1,4 +1,4 @@
-"""The README's features and credits (peanuts/scripts/credits.py): both READMEs are what the script writes, everyone who brought a game is named, and a row
+"""The README's features and credits (peanuts/scripts/credits.py): both READMEs and CONTRIBUTORS.md are what the script writes, everyone who brought a game is named, and a row
 that the script cannot use is refused."""
 import importlib.util
 import tempfile
@@ -16,6 +16,13 @@ class Credits(unittest.TestCase):
         for name in credits_mod.READMES:
             text = (REPO / name).read_text(encoding='utf-8')
             self.assertEqual(credits_mod.readme(text), text, f'{name}: run python3 peanuts/scripts/credits.py')
+
+    def test_contributors_md_is_whole(self):
+        text = (REPO / credits_mod.LIST).read_text(encoding='utf-8')
+        self.assertEqual(credits_mod.document(), text, 'run python3 peanuts/scripts/credits.py')
+        self.assertNotIn('<details', text)
+        for login in dict.fromkeys(r[0] for r in credits_mod.rows()):
+            self.assertIn(f'### [{login}](', text)
 
     def test_each_person_is_in_one_place(self):
         logins = [r[0] for r in credits_mod.rows()]

@@ -105,7 +105,6 @@ class About(unittest.TestCase):
         listed = {ln.split('\t')[0] for ln in (REPO / 'peanuts/contributors.tsv').read_text(encoding='utf-8').splitlines() if ln.strip() and not ln.startswith('#')}   # PEANUTS: the list is in contributors.tsv
         data = (UI / 'AboutData.java').read_text(encoding='utf-8')
         ours = re.findall(r'"([\w-]+)"', re.search(r'CONTRIBUTED = \{([^}]*)\}', data).group(1))
-        self.assertEqual(ours[0], 'davdxpx', 'davdxpx first')
         self.assertEqual(sorted(ours), sorted(listed), 'About lists contributors.tsv\'s contributors')
 
     def test_licenses_say_what_the_notices_say(self):

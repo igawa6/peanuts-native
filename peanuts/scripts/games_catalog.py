@@ -25,6 +25,7 @@ import os
 import re
 import sys
 import unicodedata
+import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -144,9 +145,16 @@ def upcoming(g, version):
     return bool(g.get('since')) and vkey(g['since']) > vkey(version)
 
 
+def badge(login):
+    """A contributor's GitHub badge (shields.io, as in the Eden Duo README): their name, linked to their GitHub page"""
+    label = urllib.parse.quote(login.replace('-', '--').replace('_', '__'), safe='')
+    return (f'<a href="https://github.com/{login}"><img src="https://img.shields.io/badge/{label}-181717?style=flat-square&logo=github&logoColor=white" '
+            f'style="vertical-align: middle;" alt="{login}"></a>')
+
+
 def contributor_cell(g):
-    """The Brought by cell: the game's contributors as links with their names as text; empty for a game with none listed"""
-    return ', '.join(f'[{c}](https://github.com/{c})' for c in g.get('contributors') or [])
+    """The Brought by cell: the badges of the game's contributors; empty for a game with none listed"""
+    return '<br>'.join(badge(c) for c in g.get('contributors') or [])
 
 
 def table(catalog):
