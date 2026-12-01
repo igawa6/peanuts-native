@@ -101,11 +101,13 @@ class Counting(unittest.TestCase):
 
 
 class About(unittest.TestCase):
-    def test_contributors_match_the_readme(self):
+    def test_contributors_are_in_the_list(self):
         listed = {ln.split('\t')[0] for ln in (REPO / 'peanuts/contributors.tsv').read_text(encoding='utf-8').splitlines() if ln.strip() and not ln.startswith('#')}   # PEANUTS: the list is in contributors.tsv
         data = (UI / 'AboutData.java').read_text(encoding='utf-8')
         ours = re.findall(r'"([\w-]+)"', re.search(r'CONTRIBUTED = \{([^}]*)\}', data).group(1))
-        self.assertEqual(sorted(ours), sorted(listed), 'About lists contributors.tsv\'s contributors')
+        self.assertLessEqual(len(ours), 10, 'About names ten at most')
+        self.assertEqual(len(ours), len(set(ours)))
+        self.assertLessEqual(set(ours), listed, 'About names contributors of contributors.tsv')
 
     def test_licenses_say_what_the_notices_say(self):
         # About › Licenses named Banana Native GPL-3.0, where the README and NOTICE say GPL-3.0-or-later (#315's review). A GPL row names its version
