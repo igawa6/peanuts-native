@@ -40,6 +40,9 @@ class Wiring(unittest.TestCase):
         self.assertIn('HttpWeb() { this("https"); }', read(UPDATE / 'HttpWeb.java'))
         self.assertIn('new HttpWeb(),', read(UPDATE / 'Updates.java'), 'the app asks over https')
 
+    def test_pictures_follow_github_only(self):
+        self.assertIn('allowedImageRedirect(hop == 0 ? null : url, cur, source)', read(APP / 'main/java/dev/nxnative/android/ReleaseImages.java'))
+
     def test_hooks(self):
         u = read(self.UPDATER)
         for call in ('UpdatePage.onStart(a, peanuts(a), checks(a))', 'UpdatePage.checkNow(a, peanuts(a))', 'UpdatePage.sample(a, offer(u), peanuts(a))', 'Updates.listAnswer(c)'):

@@ -5581,6 +5581,7 @@ it now ([UPDATES.md](docs/UPDATES.md)); upstream's `Updater` keeps the check, it
 |---|---|---|---|
 | `android/app/src/main/java/dev/nxnative/android/Updater.java` | 8 | `override` is empty in the Peanuts release; `sources` takes `dir=` in a test build; `open` hands a refused list to `Updates.listAnswer`; `onStart`, `checkNow`, `popup` go to `UpdatePage`; the `offer` / `peanuts` block | `// PEANUTS`, `// PEANUTS begin` / `end` |
 | `android/app/src/main/java/dev/nxnative/android/MainActivity.java` | 1 | the sample page only in test builds | `/* PEANUTS */` |
+| `android/app/src/main/java/dev/nxnative/android/UpdateCheck.java`, `ReleaseImages.java`, `android/app/src/jvmtest/java/dev/nxnative/android/UpdateCheckJvmTest.java` | 1 each | a GitHub attachment's redirect to GitHub's own storage is followed (`allowedImageRedirect`), and its tests | `// PEANUTS`, `// PEANUTS begin` / `end` |
 | `android/app/src/main/AndroidManifest.xml` | 1 | the `UpdatePage` activity, not exported | `<!-- PEANUTS -->` |
 | `android/README.md` | 1 | a line that names UPDATES.md | `<!--PEANUTS-->` |
 

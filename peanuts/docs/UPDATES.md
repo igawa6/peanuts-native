@@ -49,7 +49,9 @@ A release's body is untrusted text: no HTML is run, only https links open (in th
 and otherwise show their alternative text. Length, lines, blocks and nesting are bounded; a text that breaks the parser is shown as text. Read: headings, lists, tables,
 quotes and GitHub's notes, code, pictures and folded sections (`<details>`), up to GitHub's 125,000 characters.
 
-A picture attached to a release on github.com (`user-attachments`) redirects to a host outside that list, so the app shows its alternative text.
+A picture attached to a release on github.com (`github.com/user-attachments/assets/<id>`) redirects to GitHub's own attachment storage. The app follows that one redirect
+(`UpdateCheck.allowedImageRedirect`); the storage is never asked for directly. A picture that cannot be had leaves its alternative text, or nothing when the title under it
+says the same.
 
 ## For a release
 
