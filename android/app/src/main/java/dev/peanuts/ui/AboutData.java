@@ -18,8 +18,8 @@ final class AboutData {
             {"seedds", "nxnative", "https://github.com/seedds"},
     };
 
-    /** The contributors of peanuts/docs/CONTRIBUTORS.md, davdxpx first, then in its order */
-    static final String[] CONTRIBUTED = {"davdxpx", "intermission88", "elliott-groves", "tapionallanaire", "dnyan007", "skyhong2002", "ssv0225", "999sian", "ts-miller", "shamonj03", "fireworksordie", "nomnomab", "danielcamilo1", "g0giberry", "gerdguerrero", "thehobbit85", "zelkibuilds", "Tauburn42", "Alliance-Sky", "buinghia98", "bryan-era24", "marojiro", "codetz7", "aldotms89", "Sed-El", "ridhanwara", "darth0n3", "Filip722", "ddagent", "ArchOwlen", "rossmessing", "raptaml", "ydorb-design", "aaron4567891-prog", "delusional-png", "joonhyuk", "zeedif"};   // PEANUTS: peanuts/docs/CONTRIBUTORS.md, davdxpx first
+    /** The contributors of peanuts/contributors.tsv, davdxpx first, then in its order */
+    static final String[] CONTRIBUTED = {"davdxpx", "intermission88", "tapionallanaire", "g0giberry", "elliott-groves", "dnyan007", "skyhong2002", "ssv0225", "999sian", "ts-miller", "shamonj03", "fireworksordie", "nomnomab", "danielcamilo1", "gerdguerrero", "thehobbit85", "zelkibuilds", "Tauburn42", "Alliance-Sky", "buinghia98", "bryan-era24", "marojiro", "codetz7", "aldotms89", "Sed-El", "ridhanwara", "darth0n3", "Filip722", "ddagent", "ArchOwlen", "rossmessing", "raptaml", "ydorb-design", "aaron4567891-prog", "delusional-png", "joonhyuk", "zeedif", "andradereyes", "vhoxha08", "2435520275", "bombastompa", "catmona", "Eduard-Golub", "kenccc", "ltkien0105", "trefeon", "arlomonroe", "beep124214eaw", "darkwuta", "Ezequiel-CE", "frankzzz", "jhuerta27", "JoeGeC", "nckstwrt", "Shape6253", "SolberLight", "Unknown15u", "virizar"};   // PEANUTS: peanuts/contributors.tsv, davdxpx first
 
     /** Built on: name, what it is, its license, its page */
     static final String[][] BUILT_ON = {
