@@ -16,7 +16,14 @@ APP = REPO / 'android/app/src'
 MODS = APP / 'main/java/dev/peanuts/mods'
 LAUNCHER = APP / 'main/java/dev/nxnative/android'
 TEST = APP / 'jvmtest/java/dev/peanuts/mods/CheatLoaderJvmTest.java'
-CORE = [MODS / 'CheatFile.java', MODS / 'CheatImport.java', MODS / 'CheatSources.java', MODS / 'CheatStatus.java', MODS / 'CheatValues.java']
+CORE = [MODS / 'CheatFile.java', MODS / 'CheatImport.java', MODS / 'CheatSources.java', MODS / 'CheatStatus.java', MODS / 'CheatValues.java',
+        MODS / 'MncfBuild.java', MODS / 'MncfConvert.java', MODS / 'MncfMain.java', MODS / 'MncfWords.java']
+MISTEL = REPO / 'dm/third_party/mistel/java'   # Mistel's MIT library, shipped unchanged (test_mncf_vendor.py): the check data beside each file
+
+
+def compile_mistel(out):
+    """Mistel's library into out (its own code: its warnings are Mistel's to fix, so not -Werror here)"""
+    subprocess.run(['javac', '-nowarn', '-encoding', 'UTF-8', '-d', str(out), *map(str, sorted(MISTEL.rglob('*.java')))], check=True, capture_output=True, text=True)
 UI_FILES = [MODS / 'CheatPick.java', LAUNCHER / 'CheatsBridge.java', MODS / 'CheatsPage.java', MODS / 'CheatImportUi.java',
             MODS / 'ModsTab.java', LAUNCHER / 'ModsPanel.java']   # the words the player reads
 
@@ -26,8 +33,10 @@ class Jvm(unittest.TestCase):
     def test_cheat_loader(self):
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
-            subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', str(d / 'classes'), *map(str, CORE), str(TEST)],
-                           check=True, capture_output=True, text=True)
+            compile_mistel(d / 'classes')
+            r = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-cp', str(d / 'classes'), '-d', str(d / 'classes'), *map(str, CORE), str(TEST)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
             (d / 'work').mkdir()
             args = ['java', '-cp', str(d / 'classes'), 'dev.peanuts.mods.CheatLoaderJvmTest', str(d / 'work')]
             real = os.environ.get('PEANUTS_CHEATS_REAL')

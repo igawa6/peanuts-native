@@ -916,6 +916,12 @@ Open the game's page › **Mods & Cheats**. Cheats that come with the app are li
 
 While you play, the quick menu has **Cheats** and **Mods** tabs with the same switches, each with its state (**Running**, the buttons it waits for, **Not possible here** or **Next start**). A cheat that sets a number has a field to change it; the cheat file itself is never changed. Settings › App › **Mods tab** turns the tabs off.
 
+### What happens to my cheats after a game update?
+
+A cheat file is for one version of the game. While **Mods & Cheats** is open on that version, Peanuts notes the code around each cheat's place (**Getting ready for game updates.**). After an update, open **Mods & Cheats** once: Peanuts looks each place up in the new version, and a cheat runs there only where the code is the code it was made for. Such a cheat reads **Moved**. The others are listed, off, with the reason. To keep one cheat to the version it was made for, hold it (or press **Y** on it) and pick **Only for** that version.
+
+Your cheat files are never changed or deleted by this. A file for the new version is always used as it is.
+
 ## Troubleshooting
 
 ### The game crashes at start or shows a black screen. What should I check?
