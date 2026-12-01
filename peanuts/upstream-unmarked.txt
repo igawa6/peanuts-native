@@ -797,6 +797,7 @@ dm/games/010008301AA96000/shader_files.tsv	Tiebreak's generated table (shader_sp
 dm/games/0100BDE00862A000/shader_map.tsv	Generated shader key map; keep the input stamp reproducible.
 dm/games/0100BDE00862A000/shader_map.tsv.conflicts.tsv	Generated shader key conflict table.
 dm/games/0100BDE00862A000/shader_facts.tsv	Generated compute shader launch dimensions.
+dm/games/0100BDE00862A000/shader_files.tsv	Generated shader-bearing file inventory for the targeted split (shader_split.py with DM_SPLIT_FILES). Keep the inventory reproducible from the same input.
 dm/games/0100BDE00862A000/shader_pairs.tsv	Generated vertex and pixel key pairs.
 dm/games/0100BDE00862A000/pso_pairs.tsv	Generated supplemental pipeline key pairs.
 dm/games/0100BDE00862A000/pso_manifest.tsv	Generated pipeline seed list.
