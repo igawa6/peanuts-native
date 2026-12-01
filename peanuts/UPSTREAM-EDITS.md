@@ -5445,12 +5445,13 @@ Upstream candidate: yes (the pump change for every game; the SPS bound per profi
 
 ## The window presents by the origin it was initialized under (2026-11-30)
 
-The window captures the device's origin in `nvnWindowInitialize`, and the Android present, raw screenshots and the frame digest flip by it instead of by the device's current origin. Brotato initializes its window under the lower-left origin, then sets upper-left, and presented upside down. [Reference](../docs/reference/rendering.md#the-window-presents-by-the-origin-it-was-initialized-under-android).
+The window captures the device's origin in `nvnWindowInitialize`, and both hosts' presents flip by it instead of by the device's current origin: on Android the present, raw screenshots and the frame digest, on the Mac the present and raw screenshots. Brotato initializes its window under the lower-left origin, then sets upper-left, and presented upside down. [Reference](../docs/reference/rendering.md#the-window-presents-by-the-origin-it-was-initialized-under).
 
 | File | Hunks | Change | Marker |
 |---|---|---|---|
 | `dm/gfx/nvn/nvn_obj.h` | 1 | `win_t.origin_ll` | `PEANUTS` |
-| `dm/gfx/nvn/hle_nvn.c` | 3 | captured in `nvnWindowInitialize`, handed to the present in `nvnQueuePresentTexture`; a weak `mtl_set_present_origin_lower_left` for hosts without one | `PEANUTS`, `PEANUTS begin`/`end` |
+| `dm/gfx/nvn/hle_nvn.c` | 2 | captured in `nvnWindowInitialize`, handed to the present in `nvnQueuePresentTexture` | `PEANUTS` |
+| `dm/gfx/nvn/nvn_mtl.h`, `nvn_mtl.m` | 1, 4 | `mtl_set_present_origin_lower_left` declared for both hosts; on the Mac `present_origin_ll`, which the two present flips and the raw-screenshot flip use | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/gfx/vk_android/vka_exec.c`, `vka.h` | 1 each | `mtl_set_present_origin_lower_left`, `vka_present_origin_ll` | `PEANUTS begin`/`end`, `PEANUTS` |
 | `dm/gfx/vk_android/vka_present.c`, `vka_ctl.c`, `vka_capture.c` | 4, 1, 1 | the present, raw screenshot and digest flips use `vka_present_origin_ll` | `PEANUTS` |
 | `docs/reference/rendering.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line (generated) | `<!-- PEANUTS -->` |
