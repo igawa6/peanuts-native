@@ -42,6 +42,9 @@ class OnlyTheDevicesScreens(unittest.TestCase):
         bottom = read('dev/peanuts/ui/BottomScreen.java')
         second = bottom[bottom.index('static Display secondDisplay(Activity a)'):]
         self.assertIn('dev.peanuts.Screens.deviceScreen(a, m, own)', second[:second.index('\n    }')])
+        pages = read('dev/peanuts/users/Bottom.java')   # the second half of Users, the Mii editor, Picture and Who's playing
+        pages = pages[pages.index('private static Display second(Activity a, DisplayManager dm)'):]
+        self.assertIn('d.isValid() && dev.peanuts.Screens.ownScreen(a, d)) return d;', pages[:pages.index('\n    }')])
         comp = read('dev/peanuts/Companion.java')
         has = comp[comp.index('public static boolean hasSecondDisplay'):comp.index('public static void env(')]
         self.assertIn('Screens.deviceScreen(c, dm, Display.DEFAULT_DISPLAY) != null', has)
