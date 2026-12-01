@@ -96,15 +96,15 @@ class Archive(unittest.TestCase):
         pkg = zfx([shader('vs', 1), shader('vs', 2), shader('ps', 3), shader('ps', 4)])
         (_, keys, pairs, extra), _ = self.scan(archive({'zoe': {'nx': {'flash.zfx': pkg}, 'ps4': {'flash.zfx': b'\x12\0\0\0SERZnot nvn'}}, 'main.gd': b'extends Control'}))
         self.assertEqual(extra, {})
-        by = {v[0].rsplit('#', 1)[1]: k for k, v in keys.items()}
-        self.assertEqual(sorted(by), ['0', '1', '2', '3'])
-        self.assertTrue(all(v[0].startswith('/boot.hvp#HVP/zoe/nx/flash.zfx#') for v in keys.values()))
-        self.assertEqual([keys[by[i]][1] for i in '0123'], ['vs', 'vs', 'ps', 'ps'])
-        self.assertEqual(pairs, {(by['0'], by['2']), (by['1'], by['3'])})
+        by = {(v[0].rsplit('#', 1)[1], v[1]): k for k, v in keys.items()}   # (label, stage): vertex i and pixel i share the label var<i>, which var_pairs pairs
+        self.assertEqual(sorted(by), [('var0', 'ps'), ('var0', 'vs'), ('var1', 'ps'), ('var1', 'vs')])
+        self.assertTrue(all(v[0].startswith('/boot.hvp#HVP/zoe/nx/flash.zfx#ZFX#var') for v in keys.values()))
+        self.assertEqual(pairs, {(by['var0', 'vs'], by['var0', 'ps']), (by['var1', 'vs'], by['var1', 'ps'])})
 
     def test_a_package_with_unmatched_stages_gives_no_pairs(self):
         (_, keys, pairs, _), out = self.scan(archive({'a.zfx': zfx([shader('vs', 1), shader('ps', 2), shader('ps', 3)])}))
         self.assertEqual((len(keys), pairs), (3, set()))
+        self.assertFalse(any('#var' in v[0] for v in keys.values()))
         self.assertIn('1 vertex and 2 pixel shaders, unpaired', out)
 
     def test_a_file_that_only_starts_like_an_hvp_goes_on(self):

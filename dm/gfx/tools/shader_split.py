@@ -3982,7 +3982,7 @@ def ycd_shaders(path, rel, found, entries):
 # (one LZO1X stream each), and hands their sections to nvnProgramSetShadersExt at run time; none of it is in main, so before this reader 7 of the vertex shaders the game draws with
 # were missing and up to a fifth of the draws in a wave were skipped. A package holds its variants' stages as records {u32 code length, u32 control length, code area, control section},
 # every vertex shader first, then every pixel shader in the same order (custom_flash_shader_instancing.zfx: 8 and 8), and a keyword tree after them picks the variant;
-# variant i is (vertex i, pixel i). Every other member is scanned as a loose file would be. A file that only starts like an .hvp goes on to the other readers
+# variant i is (vertex i, pixel i), labelled <package>#ZFX#var<i> so that var_pairs pairs them. Every other member is scanned as a loose file would be. A file that only starts like an .hvp goes on to the other readers
 def hvp_table(path):
     """(bytes, entries) of a RomFS file that really is an .hvp archive (hvp.entries), else None"""
     import hvp
@@ -3992,7 +3992,7 @@ def hvp_table(path):
     except (hvp.Error, OSError, struct.error): return None
 
 def zfx_shaders(d, label):
-    """The stage records of a SERZ shader package → ([(where, stage, control, code)], {(vertex key, pixel key)})"""
+    """The stage records of a SERZ shader package → [(where, stage, control, code)]; vertex i and pixel i share the label <package>#ZFX#var<i>, which var_pairs pairs"""
     recs, p = [], 0
     while (p := d.find(GFX_MAGIC, p)) >= 8:
         ncode, nctl = struct.unpack_from('<II', d, p - 8)
@@ -4006,22 +4006,19 @@ def zfx_shaders(d, label):
     vs, ps = [r for r in recs if r[1] == 'vs'], [r for r in recs if r[1] == 'ps']
     if len(vs) != len(ps):
         print(f'[RED] {label}: {len(vs)} vertex and {len(ps)} pixel shaders, unpaired', flush=True)
-        return recs, set()
-    return recs, {(skey(v[2], v[3]), skey(q[2], q[3])) for v, q in zip(vs, ps)}
+        return recs
+    return [(f'{label}#ZFX#var{i}', st, ctl, code) for stage in (vs, ps) for i, (_, st, ctl, code) in enumerate(stage)]
 
 def hvp_shaders(rel, found, table):
-    """The shaders of an .hvp archive (hvp_table) → the pairs its .zfx packages give"""
+    """The shaders of an .hvp archive (hvp_table) into found"""
     import hvp
     d, es = table
-    pairs = set()
     for e in es:
         label = f'/{rel}#HVP/{e[0]}'
         try: m = hvp.read(d, e)
         except hvp.Error as x: print(f'[RED] {label}: {x}; left out', flush=True); continue
-        if m[:4] == b'\x12\0\0\0' and m[4:8] == b'SERZ':
-            recs, pr = zfx_shaders(m, label); found += recs; pairs |= pr
+        if m[:4] == b'\x12\0\0\0' and m[4:8] == b'SERZ': found += zfx_shaders(m, label)
         else: scan_blob(m, label, found)
-    return pairs
 # PEANUTS end
 
 UE_TAG ={'SV': 'vs', 'SH': 'hs', 'SD': 'ds', 'SG': 'gs', 'SP': 'ps', 'SC': 'cs'}
@@ -4327,9 +4324,9 @@ def scan_file_in(args):
     if head[:4] == b'YCD\0' and (yc_t := ycd_pak_table(path)) is not None:   # PEANUTS: a Yacht Club Games .pak.yc (ycd_shaders): its members, and the pairs its shader.db names
         pr = ycd_shaders(path, rel, found, yc_t)
         return rel, uniq_keys(found), var_pairs(found) | pr, trees
-    if head[:8] == b'\0\0\6\0\0\0\0\0' and (hv_t := hvp_table(path)) is not None:   # PEANUTS: a Blobfish .hvp archive (hvp_shaders): its members, and the pairs its .zfx packages give
-        pr = hvp_shaders(rel, found, hv_t)
-        return rel, uniq_keys(found), var_pairs(found) | pr, trees
+    if head[:8] == b'\0\0\6\0\0\0\0\0' and (hv_t := hvp_table(path)) is not None:   # PEANUTS: a Blobfish .hvp archive (hvp_shaders): its members, the .zfx packages' variants as #ZFX#var labels
+        hvp_shaders(rel, found, hv_t)
+        return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == b'BIG4' and (ea_t := ea_big4_table(path)) is not None:   # PEANUTS: an EA BIG4 archive (ea_big_shaders): its table and the members that can hold shaders, not the whole file; a file that only starts with BIG4 goes on
         import eabig
         try: ea_big_shaders(path, rel, found, ea_t)
@@ -5200,7 +5197,8 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
             if not x * y * z: red(f'compute shader {key}: control +{at[0]:#x} thread group is 0 ({where})')
             facts[key] = {'local': [x, y, z], 'shared': (sh + 15) // 16 * 16}
         if st in ('ts', 'ms'): facts[key] = mesh_facts(key, st, ctl, code, keys, mesh_pairs)
-    kinds = ' / '.join(k for k, hit in (('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] for r in rows)),
+    kinds = ' / '.join(k for k, hit in (('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] and '#ZFX#' not in r[4] for r in rows)),   # PEANUTS: '#ZFX#' (zfx_shaders)
+                                        ('Blobfish ZFX', any('#ZFX#' in r[4] for r in rows)),   # PEANUTS: SERZ shader packages in .hvp archives (hvp_shaders)
                                         ('Retro Studios SNVN', any('#SNVN@' in r[4] for r in rows)),
                                         ('phx PMAP', any('#PMAP@' in r[4] for r in rows)), ('MSHD', any('#MSHD#' in r[4] for r in rows)), ('GLSLC', any('#GLSLC@' in r[4] for r in rows)), ('RE Engine SDF', any('#SDF#' in r[4] for r in rows)),
                                         ('MT Framework SPK', any('#MTSPK@' in r[4] for r in rows)), ('MonoGame MGFX', any('#MGFX@' in r[4] for r in rows)),

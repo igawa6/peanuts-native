@@ -5450,8 +5450,8 @@ Upstream candidate: yes (the pump change for every game; the SPS bound per profi
 | File | Hunks | Change | Marker |
 |---|---|---|---|
 | `dm/gfx/tools/hvp.py` | new | `.hvp` entry tables and directories, stored and LZO1X entries | Peanuts' own file (`# PEANUTS:` header) |
-| `dm/gfx/tools/shader_split.py` | 3 | the HVP source line in the header; `hvp_table` / `zfx_shaders` / `hvp_shaders`; the `.hvp` case in `scan_file_in` | `PEANUTS`, `PEANUTS begin`/`end` |
-| `dm/tools/tests/test_split_hvp.py` | new | the LZO1X decoder, the entry table, the `.zfx` records and pairs, and a file that only starts like an `.hvp`, on synthetic files | `PEANUTS` |
+| `dm/gfx/tools/shader_split.py` | 4 | the HVP source line in the header; `hvp_table` / `zfx_shaders` / `hvp_shaders`; the `.hvp` case in `scan_file_in`; `Blobfish ZFX` (`#ZFX#` labels) among the sources `shader_map.tsv`'s header names | `PEANUTS`, `PEANUTS begin`/`end` |
+| `dm/tools/tests/test_split_hvp.py` | new | the LZO1X decoder, the entry table, the `.zfx` records and their `#ZFX#var` labels and pairs, and a file that only starts like an `.hvp`, on synthetic files | `PEANUTS` |
 | `docs/reference/shaders.md`, `docs/agents/symptoms.md` | 1 each | the entry and its symptom line (generated) | `<!-- PEANUTS -->` |
 
 Upstream candidate: yes (a reader in the split, used by Brotato's profile).
