@@ -82,9 +82,23 @@ def _menu_timing(ctx):
     emit(0xfc1d0fe8)                              # str d8,[sp,#-0x30]! (original)
     back(0x5d5b34)
 
+    # Adventure map cursor position interpolates from the previous tile to the
+    # target using elapsed ticks (+0x2c4) / duration (+0x2c8). The original
+    # update finishes on >= duration and resets both fields before drawing, so
+    # advancing by two cannot skip the end of an odd-duration move.
+    patch(0x2a0dd8, '08050011', 'Adventure map: advance tile cursor movement by two ticks at 30 fps')
+    cursor = here()
+    emit(ADRP(16, cursor, ctx.state))
+    emit(0xb9400210)                              # ldr w16,[x16]
+    emit(0x71007a1f)                              # cmp w16,#30
+    emit(0x11000508)                              # add w8,w8,#1 (original)
+    emit(BEQ(here(), cursor + 24) | 1)             # b.ne tail
+    emit(0x11000508)                              # add w8,w8,#1
+    back(0x2a0ddc)
+
 
 FRAME_STEP = {_MAIN: _menu_timing}
 BINDING = [
     {'what': 'Hyrule Warriors: Definitive Edition live 30 fps menu timing', 'now': 'build', 'goal': 'build',
-     'purpose': 'frame rate', 'why': 'the menu state machine, stack layout and animation routine are specific to the reviewed 1.0.1 executable'},
+     'purpose': 'frame rate', 'why': 'the menu state machine, stack layout, animation routine and cursor timer are specific to the reviewed 1.0.1 executable'},
 ]
