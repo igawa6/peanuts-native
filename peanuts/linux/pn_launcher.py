@@ -400,6 +400,15 @@ def install(g):
         return r
     Window.pack_done = pack_done
 
+    # Getting the pack tools counts as done only when they are there: kde-inhibit (Plasma 6) exits 0 whatever its command did, so a failed download
+    # (a 404, no network) went on to the import, which then stopped on a missing venv/bin/python
+    bn_tools_done = Window.tools_done
+    def tools_done(self, ok):
+        there = all(os.access(p, os.X_OK) for p in (os.path.join(self.src, 'linux/tools/linux-pack.sh'), os.path.join(PE, 'venv/bin/python'),
+                                                    os.path.join(PE, 'dotnet/dotnet')))
+        return bn_tools_done(self, ok and there)
+    Window.tools_done = tools_done
+
     bn_run_pack = Window.run_pack
     def run_pack(self):
         if not getattr(self, 'pn_files', None): return bn_run_pack(self)
