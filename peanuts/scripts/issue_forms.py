@@ -32,13 +32,14 @@ _spec.loader.exec_module(catalog)
 # ---- Inputs ----
 
 def game_versions(root=ROOT):
-    """One option per game and version this app plays, in name order, the newest version first"""
+    """One option per game and version this app plays, in name order, the newest version first. Builds of one game that show the same version
+    (byte-identical updates, such as two update numbers of one display version) are one option: a player could not tell two of them apart (#1380)"""
     out = []
     for g in catalog.build(root, warn=lambda m: None)['games']:
         for b in g['builds']:
             shown = b['display'] or f'update v{b["number"]}'
             out.append(f'{g["name"]} {shown} ({g["title_id"]})')
-    return out
+    return list(dict.fromkeys(out))
 
 
 def current(root=ROOT):
