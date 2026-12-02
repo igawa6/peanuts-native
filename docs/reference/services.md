@@ -131,6 +131,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Monster Train 2](../../dm/games/010051701FB46000/README.md) at 60 fps: two runs in three as the route map loads, never at 30 fps.
 - **Check:** four runs at 60 fps: one retry, no failed read.
 
+### ReadFile into guest memory given back from placed GPU memory (zone load freeze)
+
+- **Symptom:** the loading screen never ends when entering or leaving a zone (Breath of the Wild shrines): the logo stays half drawn and the save icon spins. The log ends with `[RED] fs ReadFile into … failed … (EFAULT): VM region … protection 1` and `fs pread fd failed errno=14`, between two `placed memory: N give-backs` lines, after tens of saves that all committed.
+- **Cause:** two faults together. (1) `unplace()` in `vka_mem.c` read the protections of a segment before `swap_begin`, made it read-only, and put the old protections back at the end, without holding the dirty tracker (`nvn_dirty_hold`) as `place()` does; a protection the tracker changed in between was undone, so pages could stay read-only for good (`protection 1`). (2) `h_fs_ReadFile` counted every `EFAULT` of a read against its eight retries, so a read of several MiB that met more than eight short give-back swaps, each of which made progress, failed.
+- **Fix:** `unplace()` waits for the GPU first (the replay thread protects pages while fences advance), copies the holes inside the segment, then holds the tracker from reading the runs to `swap_end`. `h_fs_ReadFile` resets its retry count whenever `pread` makes progress, so only eight failures in a row at one offset fail the read.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md): zone and shrine loads on a Thor, two logs ending in the read above. The code was in the first import of Banana Native (`11ae83f3`), and the freeze was also seen on 0.1.9 and earlier.
+- **Check:** `t_fs` reads 52 KiB through twelve `EFAULT`s that each made progress (reads in full), and fails after eight in a row without progress. On a device the fix build loaded shrines and zones without the freeze.
+
 ### File-not-found noise from optional paths
 
 - **Symptom:** `fs … not found` lines with `DM_FS=1`.
