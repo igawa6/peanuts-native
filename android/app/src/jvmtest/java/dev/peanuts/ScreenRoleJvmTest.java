@@ -73,6 +73,23 @@ public final class ScreenRoleJvmTest {
         size(ScreenRole.tvSurface(1280, 720, true), null, "a 720p TV");
         size(ScreenRole.tvSurface(3840, 2160, false), null, "a device screen: the window's size");
         size(ScreenRole.tvSurface(2161, 1081, true), new int[] {2160, 1080}, "even width");
+        // Aspect-preserving Full HD (within 1920x1080) surface capping for device screens and TVs
+        size(ScreenRole.cappedSurface(3840, 2160, true), new int[] {1920, 1080}, "capped 4K TV");
+        size(ScreenRole.cappedSurface(2560, 1440, true), new int[] {1920, 1080}, "capped 1440p 16:9");
+        size(ScreenRole.cappedSurface(3440, 1440, true), new int[] {1920, 804}, "capped ultrawide 21:9 monitor fits inside 1920");
+        size(ScreenRole.cappedSurface(3120, 1440, true), new int[] {1920, 886}, "capped QHD+ 19.5:9 phone landscape");
+        size(ScreenRole.cappedSurface(1440, 3120, true), new int[] {886, 1920}, "capped QHD+ 19.5:9 phone portrait");
+        size(ScreenRole.cappedSurface(3200, 1440, true), new int[] {1920, 864}, "capped QHD+ 20:9 phone landscape");
+        size(ScreenRole.cappedSurface(1440, 3200, true), new int[] {864, 1920}, "capped QHD+ 20:9 phone portrait");
+        size(ScreenRole.cappedSurface(3840, 1644, true), new int[] {1920, 822}, "capped 21:9 4K phone");
+        size(ScreenRole.cappedSurface(2560, 1600, true), new int[] {1728, 1080}, "capped 16:10 tablet");
+        size(ScreenRole.cappedSurface(2732, 2048, true), new int[] {1442, 1080}, "capped 4:3 tablet");
+        size(ScreenRole.cappedSurface(2352, 2172, true), new int[] {1170, 1080}, "capped foldable inner screen");
+        size(ScreenRole.cappedSurface(2400, 1080, true), new int[] {1920, 864}, "2400x1080 20:9 phone landscape fits inside 1920");
+        size(ScreenRole.cappedSurface(1080, 2400, true), new int[] {864, 1920}, "1080x2400 20:9 phone portrait fits inside 1920");
+        size(ScreenRole.cappedSurface(1920, 1080, true), null, "1920x1080 stays window size");
+        size(ScreenRole.cappedSurface(1280, 720, true), null, "720p stays window size");
+        size(ScreenRole.cappedSurface(3120, 1440, false), null, "cappedSurface disabled stays window size");
         System.out.println("ok");
     }
 }

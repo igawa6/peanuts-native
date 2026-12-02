@@ -87,6 +87,7 @@ public final class CompanionBeside {
         boolean was = shown != null;
         shown = l;
         place(surface, l, 0);
+        TvPicture.fit(game);
         place(controls, l, 0);   // the touch layer gives the host the picture's place for touches on the game (nxhost_touch_layout): the game's area, as the surface
         if (box == null) {
             root.setBackgroundColor(android.graphics.Color.BLACK);   // the free space around the two, as around a page
@@ -106,6 +107,7 @@ public final class CompanionBeside {
         if (shown == null) return;
         shown = null;
         if (surface != null) surface.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (game != null) TvPicture.fit(game);
         if (controls != null) controls.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         if (box != null) box.setVisibility(View.GONE);
         if (started) { started = false; page.stop(); }

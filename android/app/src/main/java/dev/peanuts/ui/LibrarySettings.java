@@ -37,7 +37,7 @@ public final class LibrarySettings {
     public static final int REQ_MOD_FOLDER = 69, REQ_MOD_ZIP = 70;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static String fontsState;   // "Reading the firmware…" and what came of it, while the rows show
-    private static PUi.Setting keysRow, fontsRow, directNspRow, companionsRow, themeRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, besideRow, bottomRow, gamesRow, smoothRow, mixAudioRow, devRow, homeViewRow, rescanRow;
+    private static PUi.Setting keysRow, fontsRow, directNspRow, companionsRow, themeRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, besideRow, bottomRow, gamesRow, fullHdRow, smoothRow, mixAudioRow, devRow, homeViewRow, rescanRow;
     private static Activity rowsOf;
     private static boolean rescanAsked;   // Rescan was tapped: its row says what the scan found
 
@@ -128,6 +128,11 @@ public final class LibrarySettings {
             refreshRows();
         });
         card.addView(tvRow.view);
+        // Full HD output (TvPicture, ScreenRole.cappedSurface): caps the game surface to 1080p in the screen's aspect ratio so display hardware scales it up
+        fullHdRow = new PUi.Setting(a, "", "Full HD output", null)
+                .toggle(a, PeanutsPrefs.fullHdOutput(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.fullHdOutput(a, on); refreshRows(); });
+        fullHdRow.view.setOnClickListener(v -> fullHdRow.toggle.toggle());
+        card.addView(fullHdRow.view);
         // Bottom screen (BottomScreen) and Games without a companion: what a second screen shows, only where there is one (BottomScreen and the game's page
         // use the device's own second screen only, dev.peanuts.Screens.deviceScreen); Settings › Screens names them in a line on any other device (ScreensCard)
         bottomRow = gamesRow = null;
@@ -313,6 +318,9 @@ public final class LibrarySettings {
         if (tvRow != null) tvRow.value(PeanutsPrefs.tvPlay(a)
                 ? "Play on the TV: a game starts full screen on a TV or monitor. Tap to follow the system."
                 : "System: a TV or monitor shows what Android sends it. Tap to start games on the TV instead.");
+        if (fullHdRow != null) fullHdRow.value(PeanutsPrefs.fullHdOutput(a)
+                ? "On: caps the game surface to 1080p in your screen's aspect ratio; the display scales it up."
+                : "Off: draws the game surface at your screen's full resolution.");
         if (bottomRow != null) bottomRow.value(PeanutsPrefs.bottomScreen(a) ? "On: a second screen shows the game you are on, with Play and its page. Tap to leave that screen to Android."
                 : "Off: a second screen shows Android's own launcher while you are here. Tap to turn it on.");
         if (besideRow != null) besideRow.value(PeanutsPrefs.beside(a)

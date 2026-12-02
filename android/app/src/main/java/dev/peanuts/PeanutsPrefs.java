@@ -336,6 +336,10 @@ public final class PeanutsPrefs {
     public static boolean beside(Context c) { return of(c).getBoolean("companion_beside", true); }
     public static void beside(Context c, boolean on) { of(c).edit().putBoolean("companion_beside", on).apply(); }
 
+    /** Settings › Screens › Display › Full HD output (TvPicture): caps the game surface within 1920x1080 in the screen's aspect ratio so display hardware scales it up. Off by default */
+    public static boolean fullHdOutput(Context c) { return of(c).getBoolean("fullhd_output", false); }
+    public static void fullHdOutput(Context c, boolean on) { of(c).edit().putBoolean("fullhd_output", on).commit(); }
+
     /** A game's own arrangement beside its companion for one screen shape (Arrange screens; BesideLayout.save), null: the automatic one. In a file of its own,
      *  which only the game's process (:game) writes: kept in "peanuts", the launcher's copy of that file put its old contents back over it at its next write
      *  (as Prefs.open explains for the launcher's file). Read again when it changed on disk, and written with commit(), so Stop cannot drop it */
