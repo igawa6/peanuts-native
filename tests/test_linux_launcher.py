@@ -171,5 +171,36 @@ class LinuxLauncher(unittest.TestCase):
         self.assertIn('QWidget#root > QLabel#detail', self.g['STYLE']); self.assertNotIn('QWidget#root QLabel', self.g['STYLE'])   # (a message box is the window's child: its label keeps the theme's colour)
 
 
+@unittest.skipIf(os.name == 'nt', 'AppRun is a shell script')
+class FpsLocker(unittest.TestCase):
+    """peanuts/linux/pn_fpslocker.sh as AppRun sources it: the pack's game.tsv FPSLocker rows go to the host as the Android app passes them"""
+    MAIN = '68edafd68c7bc1a1af50b82aac838018'
+
+    def run_with(self, rows, env='', main=MAIN):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'pack.tsv').write_text(f'title_id\t010035F022078000\nbuild\tmain={main}\nbuild\tsdk=2aef2cffb104ee7c9e212fd2f4c731e9\n')
+            Path(d, 'game.tsv').write_text('fps_target\t60\n' + ''.join('\t'.join(r) + '\n' for r in rows))
+            sh = (f'setdef() {{ eval "[ -n \\"\\${{$1+x}}\\" ]" || export "$1=$2"; }}; note() {{ :; }}; PACK={d}; {env} . {REPO}/peanuts/linux/pn_fpslocker.sh; '
+                  'env | grep ^DM_FPSLOCKER | sort; set | grep -c ^pn_ || true')
+            out = subprocess.run(['sh', '-c', sh], capture_output=True, text=True, check=True).stdout.split('\n')
+        self.assertEqual(out[-2], '0')   # its variables are unset again
+        return dict(l.split('=', 1) for l in out[:-2] if l)
+
+    def test_rows(self):
+        e = self.run_with([('fpslocker', self.MAIN, 'target_f32', '0x8dbfb40/0x0/0x9c8', '1', '0'), ('fpslocker', self.MAIN, 'vsync_u32', '0x99ab2e8', '2', '0')])
+        self.assertEqual(e, {'DM_FPSLOCKER': f'{self.MAIN},target_f32,0x8dbfb40/0x0/0x9c8,1,0;{self.MAIN},vsync_u32,0x99ab2e8,2,0', 'DM_FPSLOCKER_INTERVAL': '1'})
+        self.assertEqual(self.run_with([]), {})   # no rows: nothing
+
+    def test_plan(self):
+        plan = ('fpslocker_plan', self.MAIN, 'clock', '0x1234', '60')
+        self.assertEqual(self.run_with([plan]), {'DM_FPSLOCKER_PLAN': f'{self.MAIN},clock,0x1234,60', 'DM_FPSLOCKER_INTERVAL': '1'})
+        self.assertEqual(self.run_with([plan], main='0' * 32), {})   # a plan for another main build: the game's own rate (the host would refuse it)
+
+    def test_left_alone(self):
+        rows = [('fpslocker', self.MAIN, 'target_f32', '0x10', '1', '0')]
+        self.assertEqual(self.run_with(rows + [('fps_plan_120', self.MAIN, 'a', 'b', 'c')]), {})   # the Android app's 120 fps modes
+        self.assertEqual(self.run_with(rows, env='DM_FPSLOCKER=; export DM_FPSLOCKER;'), {'DM_FPSLOCKER': ''})   # a settings line wins over all of it
+
+
 if __name__ == '__main__':
     unittest.main()
