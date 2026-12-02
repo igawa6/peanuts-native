@@ -266,6 +266,7 @@ PC_DECODE = {
     '01003E601E324000': False,   # DRAGON QUEST III HD-2D Remake (Unreal pak, LZ4)
     '0100A7C01B792000': True,    # PEANUTS: Minecraft Dungeons II 1.1.3.0 (Unreal IoStore, Oodle Leviathan): an arm64 Mac build's split had all 15,826 of the profile's keys (2026-11-27)
     '0100739018020000': False,   # PEANUTS: LEGO 2K Drive 1.17 (Unreal pak, LZ4 shader archives): an arm64 Mac build's split had all 15,885 of the profile's keys (2026-11-27)
+    '0100B1A00D8CE000': True,    # DOOM Eternal 1.15 (IDCL v12 .resources renderProgResource, Oodle Kraken): 8,409 shaders, 12,256 SPIR-V modules valid for spirv-val
 }
 
 # The games whose shaders sit in Oodle-compressed archives this computer has no checked decoder for: refused before the import (check_device_steps) unless a decoder
