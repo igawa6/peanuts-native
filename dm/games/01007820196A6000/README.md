@@ -20,8 +20,10 @@ Not yet run on a device.
 
 - RomFS: 134 RAGE `RPF6` archives (`.rpf`), two Bink movies (`.bk2`) and the `.pkdswitch` / `.pkiswitch` pair. An `RPF6` archive's table of contents and name table are encrypted; its members are plain zstd frames.
 - Shaders are `rgxd` effect files: each program is a GLSLC output record `{0x19866891, code size, control size, code, control}`. `shaders.rpf` holds 131 effects with 3,413 programs (2,089 vertex, 1,324 pixel), all unique. `main` embeds 20 more effects with 168 programs (44 vertex, 124 pixel), which the existing `main` readers already take.
-- `shader_split.py` reads `RPF6` archives by their zstd members whose first bytes are `rgxd` (`rpf6_shaders`), so no key is needed. 3,581 shaders in all; no compute shaders.
-- Vertex / pixel pairs: the effects' technique tables are not parsed, so `shader_pairs.tsv` holds only the 44 single-stage covers the split adds for `main`'s vertex shaders.
+- `shader_split.py` reads `RPF6` archives by their zstd members whose first bytes are `rgxd` (`rpf6_shaders`), so no key is needed.
+- `d11extra/langselect.pkdswitch` is the language screen shown before the boot, the game's first frame. It is a pack of 165 zlib members (fonts, texts) with a 12-byte header; its `.pkiswitch` indexes the same offsets. Two members are whole GLSLC outputs, a vertex and a pixel shader built by another GLSLC version than `shaders.rpf` (control +0x790 = 0x14, not 0x1f). `main` loads them as they are (no patching before `nvnProgramSetShaders`). `shader_split.py` reads them with `pkd_shaders`. Without them the first screen stays black: two `not in the shader library` lines at frame 1.
+- 3,583 shaders in all (2,134 vertex, 1,449 pixel); no compute shaders.
+- Vertex / pixel pairs: the effects' technique tables are not parsed, so `shader_pairs.tsv` holds only the 45 single-stage covers the split adds for `main`'s and the language screen's vertex shaders.
 
 ## Open
 
