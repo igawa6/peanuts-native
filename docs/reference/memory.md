@@ -546,6 +546,13 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Fix:** general for every game: a write fault on a protected page releases the run of protected pages around it, up to `DM_DIRTY_FAULT_RUN_KB` (1024) each way, in one `mprotect`. A run is one protection call's stretch (one texture's pages), so releasing it splits nothing; the textures over it upload again at their next use, as the pages being overwritten would anyway. The crash report now prints the fault's code, the `/proc/self/maps` lines around the address, what the dirty tracker and the placed-memory table know about it (`fault dirty:`, `fault placed:`) and the last failed `mprotect`'s errno (`dm/host/crash.c` `crash_fault_where`, `dm_fault_explain_register`).
 - **Found on:** [Kirby and the Forgotten Land](../../dm/games/01004D300C5AE000/README.md#found-on-this-game) on an AYN Thor (Adreno 740, Turnip): five crashes, each while loading an area (the supermarket door in Point of Arrival); 6,560 → 67,424 write faults between two lines in the last.
 
+### A linear texture's write-back across placed parts (Android)
+
+- **Symptom:** a course's first load draws black or garbled textures for a moment; the log has `[RED] vk: linear texture serial … (format …) cannot be copied back into its storage` and the CPU keeps what the storage held.
+- **Cause:** `vka_tex_writeback` asked `vka_addr` for the whole range in one placed segment (`addr + len <= segment.hi`). A pool placed by parts, a part joined or given back inside the run, or any other split left the storage in several segments, so the whole-range ask failed and the copy-back was refused.
+- **Fix:** `vka_tex_writeback` copies per contiguous run of rows: `vka_addr_run` answers for the segment that holds the address and how much of the range it covers, one `VkBufferImageCopy` covers the run's rows, and each run is copied into its own buffer (one `vkCmdCopyImageToBuffer` per segment). Only a run that ends inside a row, or a row not in placed memory at all, is refused now, and the line names the segments around the storage (`vka_mem_describe`).
+- **Found on:** Mario Golf: Super Rush (`0100C9C00E25C000`, profile in a pull request of its own): a 1024x1024 R8G8B8A8_SNORM linear texture the game GPU-writes and reads back for the course's aerial view.
+
 ### Joins for textures grow one segment until a join is refused (Android)
 
 <!-- PEANUTS(upstream-candidate) begin: textures placed without a join -->
