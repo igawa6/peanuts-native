@@ -10,6 +10,7 @@
 #     linux/tools/linux-pack.sh and the Peanuts packer settings PackService sets on the phone (DM_SPLIT_DIRECT=1, DMSH_VK_ZSTD_LEVEL=6)
 #   - .nsp / .xci games with the player's own prod.keys, Switch 1 titles and Peanuts packs only (peanuts/linux/pn_launcher.py)
 #   - the generic host: every Switch 1 profile through one host (peanuts/linux/pn_appdir.sh)
+#   - the profile's FPSLocker rows go to the host when a game starts, as on Android (peanuts/linux/pn_fpslocker.sh)
 #   - the icon is the peanut (app/src/main/res/mipmap-xxxhdpi)
 #   - the CPU governor helper keeps Banana Native's name (/usr/local/sbin/banananative-governor): one helper serves both AppImages
 # Every edit of the staged copy is checked: when Banana Native's file changed so that one does not apply, this stops with a [RED] line.
@@ -42,11 +43,11 @@ sed -i -e "s|ROOT=\$(cd \"\$(dirname \"\$0\")/../..\" \&\& pwd); HERE=\"\$ROOT/l
        -e "s|^VER=.*|VER='$VER'|" \
        -e "s|\${NX_SOURCE_URL:-https://git.eden-emu.dev/moceure/PeanutsNative}|$URL|" \
        -e "s|rsvg-convert -w 256 -h 256 \"\$ROOT/app/images/logo.svg\" -o \"\$APPDIR/peanutsnative.png\"|cp \"\$ROOT/app/src/peanuts/res/mipmap-xxxhdpi/ic_launcher.png\" \"\$APPDIR/peanutsnative.png\"|" \
-       -e "s|cp \"\$HERE/launcher.py\" \"\$HERE/steam_shortcut.py\"|cp \"\$HERE/pn_launcher.py\" \"\$HERE/launcher.py\" \"\$HERE/steam_shortcut.py\"|" \
+       -e "s|cp \"\$HERE/launcher.py\" \"\$HERE/steam_shortcut.py\"|cp \"\$HERE/pn_launcher.py\" \"\$HERE/pn_fpslocker.sh\" \"\$HERE/launcher.py\" \"\$HERE/steam_shortcut.py\"|" \
        -e "s|^cp -L \"\$ROOT/linux/build/sdl3/out/lib/libSDL3.so.0\" \"\$APPDIR/usr/lib/sdl3/\"$|&\ncp \"\$ROOT/linux/build/nximport/nximport_cli\" \"\$APPDIR/usr/bin/\"   # Peanuts: the importer (.nsp/.xci)|" \
        -e 's|^cp "$HERE/AppRun" "$APPDIR/AppRun"; chmod +x "$APPDIR/AppRun"$|&\n. "$HERE/pn_appdir.sh"   # Peanuts: the generic host|' "$B"
 grep -q "ROOT=\"$ROOT\"; HERE=\"$ST/appimage\"" "$B" && grep -q "^VER='" "$B" && grep -q "$URL" "$B" && grep -q 'mipmap-xxxhdpi/ic_launcher.png' "$B" &&
-  grep -q 'pn_launcher.py" "$HERE/launcher.py"' "$B" &&
+  grep -q 'pn_launcher.py" "$HERE/pn_fpslocker.sh" "$HERE/launcher.py"' "$B" &&
   grep -q 'nximport/nximport_cli' "$B" && grep -q '^. "$HERE/pn_appdir.sh"' "$B" || red build-appimage.sh
 [ -f "$ROOT/app/src/peanuts/res/mipmap-xxxhdpi/ic_launcher.png" ] || { echo "[RED] no peanut icon at app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"; exit 1; }
 
@@ -60,8 +61,11 @@ grep -q "DM_SPLIT_DIRECT=1 DMSH_VK_ZSTD_LEVEL=6 NX_PACK_ENV" "$L" || red launche
 # in settings.env or <title ID>.env still wins (setdef). Also for games started from Steam, which run AppRun without the window
 sed -i 's|^\[ -d "$APPDIR/usr/share/peanutsnative/fonts" \] \&\& setdef DM_FONT_DIR|FW="${XDG_DATA_HOME:-$HOME/.local/share}/peanutsnative/fonts"; [ -f "$FW/standard.ttf" ] \&\& setdef DM_FONT_DIR "$FW"   # Peanuts: the fonts of your own firmware (the window'"'"'s Firmware…)\n&|' "$A"
 grep -q '^FW=.*peanutsnative/fonts' "$A" || red AppRun
+# AppRun: the profile's FPSLocker rows (peanuts/linux/pn_fpslocker.sh), after the frame rate options, as the Android app passes them; also from Steam
+sed -i 's|^\[ "${NX_HOLD60:-0}" = 1 \] \&\& gt fps_steps \&\& setdef DM_FPS_HOLD60 1$|&\n. "$APPDIR/usr/share/peanutsnative/pn_fpslocker.sh"   # Peanuts: the profile'"'"'s FPSLocker rows|' "$A"
+grep -q '^\. "$APPDIR/usr/share/peanutsnative/pn_fpslocker.sh"' "$A" || red AppRun
 # launcher.py: Peanuts' additions (peanuts/linux/pn_launcher.py), loaded by one line before its main block; the generic host's files (peanuts/linux/pn_appdir.sh)
-cp "$ROOT/peanuts/linux/pn_launcher.py" "$ROOT/peanuts/linux/pn_appdir.sh" "$ST/appimage/"
+cp "$ROOT/peanuts/linux/pn_launcher.py" "$ROOT/peanuts/linux/pn_appdir.sh" "$ROOT/peanuts/linux/pn_fpslocker.sh" "$ST/appimage/"
 sed -i "s|^if __name__ == '__main__':$|import pn_launcher; pn_launcher.install(globals())   # Peanuts Native (peanuts/linux/build-appimage.sh)\n\nif __name__ == '__main__':|" "$L"
 grep -q '^import pn_launcher' "$L" || red launcher.py
 
