@@ -3752,7 +3752,7 @@ def pixel_input_cover(shaders):
     return cover
 
 # PEANUTS: Diablo III records contain one stage each.
-SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#FXP@')   # PEANUTS: '#FXP@' (fxp_shaders). sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
@@ -4092,6 +4092,68 @@ def hvp_shaders(rel, found, table):
         else: scan_blob(m, label, found)
 # PEANUTS end
 
+# PEANUTS begin: Bethesda archives (The Elder Scrolls V: Skyrim)
+BSA, FXP = b'BSA\0', bytes.fromhex('44332211')
+
+def bsa_files(f, label):
+    """The files of a version 105 Bethesda archive (the layout Skyrim's Switch release keeps; 89 .bsa in Data) -> ([(path, offset, size, compressed)], names before data).
+    Header {'BSA\0', u32 version, u32 folder records offset, u32 flags, u32 folders, u32 files, u32 folder names length, u32 file names length, u32 file flags};
+    24-byte folder records {u64 hash, u32 files, u32 0, u64 its block's offset + file names length}; each block {u8 length, folder name with its NUL (flag 1),
+    16-byte file records {u64 hash, u32 size, u32 offset}}; then the file names, NUL-terminated, in record order (flag 2). Bit 30 of a size inverts the
+    archive's compression flag (4) for that file; flag 0x100 puts a u8-length path before each file's data, inside its size"""
+    f.seek(0); h = f.read(0x24)
+    if len(h) < 0x24: red(f'{label}: a BSA header cut short')
+    _, ver, at, flags, nfold, nfile, _, nnames, _ = struct.unpack('<4s8I', h)
+    if ver != 105 or not flags & 1 or not flags & 2: red(f'{label}: BSA version {ver} flags {flags:#x}: only version 105 with folder and file names is read')
+    f.seek(at); folds = [struct.unpack('<QIIQ', f.read(24)) for _ in range(nfold)]
+    recs = []
+    for _, n, _, off in folds:
+        f.seek(off - nnames); ln = f.read(1)[0]; d = f.read(ln).rstrip(b'\0').decode('latin-1').replace(chr(92), '/')
+        recs += [(d,) + struct.unpack('<QII', f.read(16))[1:] for _ in range(n)]
+    names = f.read(nnames).split(b'\0')
+    if len(recs) != nfile or len(names) < nfile: red(f'{label}: BSA lists {nfile} files, its folders hold {len(recs)} and its name table {len(names) - 1}')
+    return [(f'{d}/{nm.decode("latin-1")}', off, size & 0x3FFFFFFF, bool(flags & 4) != bool(size & 0x40000000)) for (d, size, off), nm in zip(recs, names)], bool(flags & 0x100)
+
+FXP_PARAMS = {'vs': 0x20, 'ps': 0x48, 'cs': 0x28}
+
+def fxp_shaders(d, label):
+    """A compiled effect file (Skyrim: shadersfx/shaders011.fxp in Data/Skyrim - Shaders.bsa, 23,082 shaders: 3,463 vertex, 19,600 pixel, 19 compute). Groups back to back to the end:
+    a graphics group {u32 vertex count, u32 pixel count, its vertex records, its pixel records} or a compute group {u32 count, its compute records} (shaders011.fxp: 117 graphics groups,
+    2 + 2 up to 610 + 3,233 and 278 + 13,872, then 19 compute groups of one). A record is {u32 0x11223344, u32 blob length, the stage's parameter block (FXP_PARAMS), the blob
+    {u32 0x10, u32 control length, u32 code offset (0x10 + control length), u32 code length, control section, code area}}; each shader's stage must be the one its place in the
+    group names. The technique tables that say which vertex and pixel shaders the engine combines are not read, so the shaders are paired as single-stage programs (separable_pairs)"""
+    p = 0
+    while p < len(d):
+        if p + 8 > len(d): red(f'{label} @{p:#x}: a group header cut short')
+        a, b = struct.unpack_from('<II', d, p)
+        if d[p + 4:p + 8] == FXP: stages, p = ['cs'] * a, p + 4
+        else: stages, p = ['vs'] * a + ['ps'] * b, p + 8
+        for want in stages:
+            if d[p:p + 4] != FXP: red(f'{label} @{p:#x}: no effect record (0x11223344) where its group says one is')
+            c = p + 8 + FXP_PARAMS[want] + 0x10
+            if c > len(d): red(f'{label} @{p:#x}: a record cut short')
+            size, hdr = struct.unpack_from('<I', d, p + 4)[0], struct.unpack_from('<4I', d, c - 0x10); nctl, ncode = hdr[1], hdr[3]
+            if hdr != (0x10, nctl, 0x10 + nctl, ncode) or size != 0x10 + nctl + ncode or c + nctl + ncode > len(d):
+                red(f'{label} @{p:#x}: blob header {hdr} does not match the record length {size:#x}')
+            ctl, code = d[c:c + nctl], d[c + nctl:c + nctl + ncode]
+            st = glslc_stage(ctl, code); why = check(label, st, ctl, code) if st == want else f'stage {st}, its group says {want}'
+            if why: red(f'{label} @{p:#x}: {why}')
+            yield f'{label}#FXP@{p:#x}', st, ctl, code
+            p = c + nctl + ncode
+
+def bsa_shaders(path, rel, found):
+    """The .fxp members of a Bethesda archive (bsa_files, fxp_shaders); the other members (meshes, textures, sounds: 12 GB in Skyrim) are not read"""
+    with open(path, 'rb') as f:
+        files, named = bsa_files(f, '/' + rel)
+        for nm, off, size, packed in files:
+            if not nm.lower().endswith('.fxp'): continue
+            label = f'/{rel}/{nm}'
+            if packed: print(f'[RED] {label}: a compressed effect file (LZ4), which no Skyrim archive holds; left out', flush=True); continue
+            f.seek(off); m = f.read(size)
+            if named: m = m[1 + m[0]:]
+            found.extend(fxp_shaders(m, label))
+# PEANUTS end
+
 UE_TAG ={'SV': 'vs', 'SH': 'hs', 'SD': 'ds', 'SG': 'gs', 'SP': 'ps', 'SC': 'cs'}
 def main_imports(img):   # the names main imports (its dynamic symbols)
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../tools')); import nso_syms
@@ -4417,6 +4479,9 @@ def scan_file_in(args):
             found += rdhs_shaders(path, '/' + rel)
             return rel, uniq_keys(found), var_pairs(found), trees
     # PEANUTS(upstream-candidate) end
+    if head[:4] == BSA:   # PEANUTS: a Bethesda archive (bsa_shaders): its effect files only
+        bsa_shaders(path, rel, found)
+        return rel, uniq_keys(found), var_pairs(found), trees
     # a file read whole: one of LARGE_FILE bytes or more is read by one worker at a time (LARGE_LOCK). Orbitals Deluxe Edition has a 6.4 GB IoStore container and
     # 0.1 to 0.9 GB videos; with every worker holding one, its full scan ran a 32 GB PC out of memory. Their shader markers occur in them by chance, so they are read
     large = head[:4] != ZSTD_MAGIC and LARGE_LOCK is not None and os.path.getsize(path) >= LARGE_FILE
