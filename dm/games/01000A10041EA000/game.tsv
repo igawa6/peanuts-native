@@ -1,0 +1,36 @@
+# Game profile of The Elder Scrolls V: Skyrim (Switch, update v393216 over the base game)
+# Format: see dm/games/README.md; bring-up and measurements in README.md beside this file
+# Bethesda's Creation Engine, SDK 14.3.0, NVN.
+
+# ---- Identity ----
+title_id	01000A10041EA000
+program_id	01000A10041EA000
+
+# ---- App ----
+name	The Elder Scrolls V: Skyrim
+ipa	Skyrim.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# v393216: SDK 14.3.0 (the base v0 is SDK 3.4.0, not packed); its sdk module is the same build as Batman: Arkham Knight's
+build	v393216	?	main=0c0cac3fcf0f0beb9dcf79cb68e30739	sdk=2aef2cffb104ee7c9e212fd2f4c731e9
+package	v393216
+shader_versions	v393216
+
+# ---- Files ----
+# every module main imports from
+modules	main sdk
+romfs_marker	Data/Skyrim.esm
+zip_store	.bik:.bsa:.esm:.esl
+
+# ---- Memory ----
+# the NPDM declares 8 MB of system resource (virtual address memory) and main never sets a heap: a 5 GB block with a 4.375 GB alias region, where the game maps its memory itself
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x800000
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	The Elder Scrolls V: Skyrim shaders (Creation Engine effect file shadersfx/shaders011.fxp in Data/Skyrim - Shaders.bsa, and main)
