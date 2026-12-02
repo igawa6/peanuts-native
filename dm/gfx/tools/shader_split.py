@@ -3955,6 +3955,21 @@ def rpf6_shaders(path, rel, found):
     from romfs import mmap   # mapped, not read: audio_switch.rpf is 6.2 GB
     with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
         for o, member in rpf6_members(d): found += rgxd_shaders(member, f'/{rel}#ZSTD@{o:#x}')
+
+# Double Eleven's packs (Red Dead Redemption's d11extra/langselect.pkdswitch, the language screen before the boot): u32 3, u32 0, u32 member count, then the members as zlib
+# streams back to back to the file's end (the .pkiswitch beside it indexes the same offsets). The screen's two shaders are whole GLSLC outputs among its fonts and texts.
+PKD = b'\x03\x00\x00\x00\x00\x00\x00\x00'
+
+def pkd_shaders(d, rel):
+    found, o, v = [], 12, memoryview(d)
+    for _ in range(struct.unpack_from('<I', d, 8)[0]):
+        z = zlib.decompressobj()
+        try: m = z.decompress(v[o:])
+        except zlib.error: red(f'{rel}: member at {o:#x} is not a zlib stream; the rest of the pack is not read'); break
+        if not z.eof: red(f'{rel}: member at {o:#x} ends early; the rest of the pack is not read'); break
+        if RGXD_REC in m: found += glslc_shaders(m, f'/{rel}#ZLIB@{o:#x}', need=False)
+        o = len(d) - len(z.unused_data)
+    return found
 # PEANUTS end
 
 # PEANUTS(upstream-candidate): PH3's archive layout: https://github.com/ph3at/p3a-format/blob/master/p3a.h
@@ -4399,6 +4414,9 @@ def scan_file_in(args):
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == RPF6:   # PEANUTS: a RAGE RPF6 archive (Red Dead Redemption): the programs of its rgxd effects, members found by their zstd frames (rpf6_shaders)
         rpf6_shaders(path, rel, found)
+        return rel, uniq_keys(found), var_pairs(found), trees
+    if head[:8] == PKD and rel.endswith('.pkdswitch'):   # PEANUTS: a Double Eleven pack (Red Dead Redemption's language screen): GLSLC outputs in its zlib members (pkd_shaders)
+        found += pkd_shaders(open(path, 'rb').read(), rel)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:3] == b'PAK':   # a Heaps PAK archive (Dead Cells): only its shader cache is read, not its 2 GB of other files (heaps_pak_files, heaps_shaders)
         with open(path, 'rb') as f:
