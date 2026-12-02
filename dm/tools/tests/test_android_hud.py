@@ -89,7 +89,7 @@ class Wiring(unittest.TestCase):
         s = (OV / 'HudSettings.java').read_text()
         self.assertIn('if (pill && !on) p.edit().remove("overlay_tag").commit();', s)
         self.assertIn('if ("tag".equals(l[0])) tagBox(p, b, want, pill); else b.setChecked(want);', s)
-        self.assertIn('v -> { p.edit().putString(Hud.STYLE, v).apply(); syncTag(c, p, box); }', s)
+        self.assertIn('v -> { p.edit().putString(Hud.STYLE, v).apply(); syncTag(c, p, box); sync[0].run(); }', s)
         self.assertNotIn('((CheckBox) v).setChecked(Hud.tagOn(c))', s)
 
     def test_pill(self):
@@ -123,7 +123,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('PILL_NORMAL = {"fps", "graph", "soc"}', s)
         self.assertIn('PILL_FULL = {"fps", "throttle", "graph", "low", "soc", "battery", "memory"}', s)
         self.assertIn('new String[] {"Pill", "Table", "Classic"}, new String[] {"pill", "table", "classic"}, () -> Hud.style(p)', s)
-        self.assertIn('new String[] {"tc", "tr", "tl", "bc", "br", "bl"}, () -> Hud.corner(p)', s)
+        self.assertIn('new String[] {"t", "b"}, () -> Hud.corner(p).substring(0, 1)', s)
+        self.assertIn('new String[] {"l", "c", "r"}, () -> Hud.corner(p).substring(1)', s)
         labels = set(re.findall(r'\{"(\w+)", "[^"]*"\}', s[s.index('LABELS = {'):s.index('};', s.index('LABELS = {'))]))
         for name in ('PILL_MINIMAL', 'PILL_NORMAL', 'PILL_FULL'):
             block = s[s.index(name + ' = {'):]
