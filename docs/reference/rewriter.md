@@ -61,8 +61,15 @@ To enroll a cut for any game's own module:
 
 - **Symptom:** `AssertionError: jump table 7a352c` in `patch_nso.py`.
 - **Cause:** the compiler scheduled independent instructions between the unsigned bounds check, the signed offset load and the indirect branch. The check fell outside the short search window.
-- **Fix:** the last resolver follows the reaching register and flag definitions back from `br x18`. A local 32-bit index definition or a full-width comparison proves the index fits the unsigned `cmp; …; b.hi` guard. The resolver follows an `adrp` plus immediate `add` to the read-only table, adds each signed 32-bit entry to the table base and checks that every destination decodes inside the unwind function. It checks the dispatch for intervening control flow and rejects direct branches or resolved tables that would bypass its setup. Older resolvers retain priority.
+- **Fix:** a late resolver follows the reaching register and flag definitions back from `br x18`. A local 32-bit index definition or a full-width comparison proves the index fits the unsigned `cmp; …; b.hi` guard. The resolver follows an `adrp` plus immediate `add` to the read-only table, adds each signed 32-bit entry to the table base and checks that every destination decodes inside the unwind function. It checks the dispatch for intervening control flow and rejects direct branches or resolved tables that would bypass its setup. Older resolvers retain priority.
 - **Found on:** Resident Evil 6 (provisional profile, v131072, SDK 6.5.0), `main+0x7a352c`.
+
+### Adr-relative jump tables with a distant guard on a copied index
+
+- **Symptom:** `AssertionError: jump table 91b24c` in `patch_nso.py` on `main`.
+- **Cause:** the adr-relative offset form with its index copied after the guard, and 23 instructions that set no flags scheduled between the `cmp` and the `b.hi`: `cmp w21, #3; …; b.hi; mov w16, w21; adrp x17 + add x17, x17, #lo; adr x18; ldrsw x0, [x17, x16, lsl #2]; add x18, x18, x0; br x18`. `jump_adr_offsets` looks 16 instructions back from the `br`. `jump_scheduled_offsets` looks 48 back, but without `adr` it reads only entries relative to the table, guarded on the index register itself.
+- **Fix:** `jump_scheduled_offsets(..., adr=True)`, tried after every other form so their sites come out the same, also reads entries relative to an `adr` (the target is the `adr`'s value plus the entry; the table base still comes from `adrp` + `add`). In that form the index may be copied with `mov wI, wS` after the `b.hi`, the guard then bounding `wS` or `xS` (the 32-bit copy zeroes the upper half). The `adr` joins the straight-line run the dispatch must be, and the rest of the proof is the existing one. Tests: `test_jump_copies.py` `ScheduledAdrOffsets` and `ScheduledOffsetsRewrite`.
+- **Found on:** Yakuza Kiwami 1.01 (`0100C9801FEE6000`) `main+0x91b24c`, four targets, the only such site in that `main`.
 
 ### Offset jump tables with the bounds check on another register
 
