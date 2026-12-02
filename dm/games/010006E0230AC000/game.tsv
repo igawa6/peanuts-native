@@ -13,7 +13,7 @@ ipa	TalesOfEterniaRemastered.ipa
 app_category	public.app-category.role-playing-games
 
 # ---- Versions ----
-build	v131072	?	main=b52625611ef77737706f69c3187a5df3	subsdk0=fc537f0b21c880e89d6f247d22a150ca	sdk=148394139d9d26ca8afd5c9ba5d30601
+build	v131072	2.1.0	main=b52625611ef77737706f69c3187a5df3	subsdk0=fc537f0b21c880e89d6f247d22a150ca	sdk=148394139d9d26ca8afd5c9ba5d30601
 package	v131072
 shader_versions	v131072
 
@@ -31,6 +31,9 @@ mem_reserve	0x140000000
 mem_alias	0x118000000
 mem_stack	0x10000000
 app_pool	0xCD500000
+
+# The game sets near = 0 at startup (device log on the Odin 2, both drivers: "[nvn] depth mode near=0"), so pipeline bases made before it runs take the main0_z entries
+depth_mode	zero
 
 # ---- Shader split (shader_split.py; Unity Shader objects, read by unityfs.py) ----
 shader_groups	/Data/=data
