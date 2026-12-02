@@ -55,6 +55,7 @@ SCALAR = {
     'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # PEANUTS: vka_tex.c storage_mode / vka_tex_mirror_mip (game.tsv sparse_plain_all)
     'BASELINE': ('baseline', 'int'),   # PEANUTS: vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
     'ADDRESS_SPACE': ('address_space', 'int'),   # hle_svc.c mem_init_once, guest_layout.h (game.tsv address_space, the NPDM's address space type)
+    'VK_ENC_QCOM_OLD_OFF': ('vk_enc_qcom_old_off', 'int'),   # PEANUTS: vka_enc.c vka_enc_start (game.tsv vk_enc_qcom_old)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {'NVN_API_MAJOR': 'nvn_api_major', 'NVN_API_MINOR': 'nvn_api_minor'}
@@ -93,6 +94,7 @@ LAYOUT = [
     ('sparse_plain_all', 'u32'),   # PEANUTS
     ('baseline', 'u32'),   # PEANUTS
     ('address_space', 'u32'),
+    ('vk_enc_qcom_old_off', 'u32'),   # PEANUTS
 ]
 
 
@@ -413,6 +415,7 @@ FIELD_NOTES = {
     'baseline': 'PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate\'s epoch the game keeps its old default)',
     'gpu_ts_segment': "game.tsv gpu_timestamps: 0 not set (the host's default, segment), 1 segment, 2 submission (dm/gfx/nvn/nvn_gpu_ts.h)",
     'address_space': "game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)",
+    'vk_enc_qcom_old_off': 'PEANUTS: game.tsv vk_enc_qcom_old off (vka_enc.c vka_enc_start)',
 }
 # Scalar macros whose call sites want an int (the field itself keeps its LAYOUT width): the #define casts, and the dump files print it as %d.
 INT_CAST = {'MOVIE_NV12_COLORSPACE'}

@@ -67,6 +67,7 @@ int main(int argc, char **argv) {
     printf("sparse_plain_all=%d\n", (int)p->sparse_plain_all);
     printf("baseline=%d\n", (int)p->baseline);
     printf("address_space=%d\n", (int)p->address_space);
+    printf("vk_enc_qcom_old_off=%d\n", (int)p->vk_enc_qcom_old_off);
 // END GENERATED: scalar-dump
     for (int i = 0; i < (int)p->nmod; i++) printf("modules[%d]=%s\n", i, p->modules[i]);
     for (int i = 0; i < (int)p->ndisplay_versions; i++) printf("display_versions[%d]=%s,%s\n", i, p->display_versions[i].build, p->display_versions[i].ver);
