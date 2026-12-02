@@ -52,6 +52,33 @@ class Image:
         self.bytes = bytes(d)
 
 
+class Image2021:
+    """An NRO with the code index_2021 looks for (the 2021 layout, Mario Golf: Super Rush 4.0.0) and its table of (prefix owner, prefix length, own text, size, offset,
+    checksum) records"""
+    TABLE = 0x10000
+
+    def __init__(self, rows):
+        n = len(rows); d = bytearray(0x20000)
+        d[0x10:0x14] = b'NRO0'
+        struct.pack_into('<I', d, 0x24, 0x1000)
+        reg = 10   # the register the code finds the table in, then reads a record's distance with
+        at = 0x100
+        words = adrp_add(at, reg, self.TABLE) + [0xb8a07800 | (9 << 16) | (reg << 5) | reg,
+                                                 mov_w(12, 0x2eca), 0x72a00000 | 0xce46 << 5 | 12]   # movz/movk w12, the size's mask
+        struct.pack_into(f'<{len(words)}I', d, at, *words)
+        o = self.TABLE + 4 * n
+        for i, (back, plen, text, size, off, checksum) in enumerate(rows):
+            struct.pack_into('<i', d, self.TABLE + 4 * i, self.TABLE - o)
+            rec = bytearray(0x11)
+            struct.pack_into('<HB', rec, 0, back, plen)
+            struct.pack_into('<I', rec, 4, size ^ cra.SIZE_2021)
+            struct.pack_into('<I', rec, 8, checksum)
+            rec[0xc:0x11] = ((off ^ cra.OFF_2021) & 0xffffffffff).to_bytes(5, 'little')
+            body = bytes(rec) + bytes(cra.REV8[ord(c) ^ ((i & 15) + 1)] for c in text) + b'\0'
+            d[o:o + len(body)] = body; o += len(body)
+        self.bytes = bytes(d)
+
+
 class Table(unittest.TestCase):
     def test_paths(self):
         rows = [(0, 0, '', -1, 0, 0), (0, 0, 'shader/font/$', 0, 0x20, 0x100), (1, 7, 'grass/$', -1, 0x10, 0x200)]
@@ -65,6 +92,15 @@ class Table(unittest.TestCase):
         d = bytearray(0x2000); d[0x10:0x14] = b'NRO0'; struct.pack_into('<I', d, 0x24, 0x1000)
         with self.assertRaises(cra.Error): cra.Index(bytes(d))
         with self.assertRaises(cra.Error): cra.Index(bytes(0x100))
+
+    def test_index_falls_back_to_the_2021_layout(self):
+        rows = [(0, 0, '', 0, 0, 0), (0, 0, 'shader/font.narc', 0x20, 0x100, 0x1234)]
+        img = Image2021(rows).bytes
+        with self.assertRaises(cra.Error): cra.Index(img)   # the 2021 reader's code does not locate today's table
+        idx = cra.index(img)
+        self.assertIsInstance(idx, cra.Index2021)
+        self.assertEqual([(e[1], e[2], e[3], e[4], e[5]) for e in idx.files()],
+                         [('shader/font.narc', 0x20, 0x100, 0x1234, cra.LAYOUT_2021)])
 
 
 class Scramble(unittest.TestCase):
