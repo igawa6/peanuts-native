@@ -33,6 +33,7 @@ class Window:   # the base window's methods pn_launcher.py wraps (each a stand-i
     def prepare(self, nup, *a, **k): self.prepared = nup
     def run_pack(self): pass
     def pack_done(self, ok): pass
+    def tools_done(self, ok): self.tools_ok = ok
     def add_nup(self): pass
     def choose_nup(self, i): pass
     def start(self, script, done): pass
@@ -96,7 +97,8 @@ class LinuxLauncher(unittest.TestCase):
         self.nups = {}   # the base window's own .nup finds, by title
         self.g = {'APPDIR': str(self.app), 'CONF': str(self.conf), 'GAMES': str(self.games), 'PE': str(self.tmp / 'share/packer'),
                   'PACKS': str(self.games / 'PeanutsNative/packs'), 'glob': Glob, 'QMessageBox': None, 'QFileDialog': None,
-                  'shq': lambda s: "'" + s + "'", 'SRC': {'chain': 'c', 'commit': 'x'}, 'Window': Window, 'hosts': lambda: {BASE, OTHER},
+                  'shq': lambda s: "'" + s + "'", 'SRC': {'chain': 'c', 'commit': 'x'}, 'Window': type('Window', (Window,), {}),   # (a class of its own: install() wraps its methods)
+                  'hosts': lambda: {BASE, OTHER},
                   'ID_RE': None, 'yes': None, 'pack_dirs': lambda: [], 'tsv': lambda p: {}, 'QProcess': None, 'STYLE': 'QWidget#root { }',
                   'games': lambda: {i: {'nup': n} for i, n in self.nups.items()}}
         self.m = load(); self.m.install(self.g)
@@ -154,6 +156,15 @@ class LinuxLauncher(unittest.TestCase):
         QProcess.made[0].finish()
         self.assertEqual(len(listed), 1); self.assertIn(BASE, listed[0]); self.assertNotIn('~reading', listed[0])
         n = self.runs(); self.g['games'](win); self.assertEqual(self.runs(), n, 'what was read in the background was read again')
+
+    def test_tools_done_checks_the_tools(self):   # kde-inhibit exits 0 even when the download failed
+        win = self.g['Window'].__new__(self.g['Window']); win.src = str(self.tmp / 'share/packer/src-x')
+        self.g['Window'].tools_done(win, True); self.assertFalse(win.tools_ok, 'no tools, yet getting them counted as done')
+        pe = self.tmp / 'share/packer'
+        for f in ('src-x/linux/tools/linux-pack.sh', 'venv/bin/python', 'dotnet/dotnet'):
+            p = pe / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(''); p.chmod(0o755)
+        self.g['Window'].tools_done(win, True); self.assertTrue(win.tools_ok)
+        self.g['Window'].tools_done(win, False); self.assertFalse(win.tools_ok)
 
     def test_style_gets_text_colours(self):
         self.assertIn('QPushButton { color:', self.g['STYLE'])
