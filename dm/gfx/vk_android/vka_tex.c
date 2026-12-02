@@ -3335,12 +3335,26 @@ void vka_tex_writeback(VkCommandBuffer cb) {
             continue;
         }
         uint32_t bpb = im->f.bpb, h = im->h; size_t row = im->d.stride ? im->d.stride : (size_t)im->w * bpb;
-        VkBuffer b; VkDeviceSize o;
-        if ((im->pgen && nvn_pool_live(im->pool, NULL, NULL) != im->pgen) || row % bpb || !vka_addr((uint64_t)(uintptr_t)im->mem, (uint64_t)row * (h - 1) + (uint64_t)im->w * bpb, &b, &o, NULL) || o % (bpb % 4 ? 4 * bpb : bpb)) {
-            VRED_ONCE("linear texture serial %llu (format %#x, row %zu) cannot be copied back into its storage: the CPU reads what it held", (unsigned long long)im->serial, im->d.format, row); unref_locked(im); continue; }
+        // The copy needs the storage in one buffer per region, and a row must not be split: a pool placed by parts, a part joined or given back, or any other split of the run leaves the
+        // storage in several segments. Ask per contiguous run of rows (vka_addr_run answers for the segment that holds the address) and copy each run into its own buffer: a run that
+        // ends inside a row, or a row not in placed memory at all, is the only case left to refuse.
+        size_t align = bpb % 4 ? 4 * (size_t)bpb : bpb;
+        VkBufferImageCopy cs[8]; VkBuffer cbuf[8]; int nrun = 0, bad = (im->pgen && nvn_pool_live(im->pool, NULL, NULL) != im->pgen) || row % bpb;
+        for (int r = 0; r < (int)h && !bad; ) {
+            VkBuffer b = VK_NULL_HANDLE; VkDeviceSize o = 0;
+            uint64_t got = vka_addr_run((uint64_t)(uintptr_t)im->mem + (uint64_t)r * row, (uint64_t)row * (h - (uint32_t)r), &b, &o);
+            uint64_t rows = got / row;
+            if (!got || !rows || !b || o % align) { bad = 1; break; }
+            if (rows > h - (uint32_t)r) rows = h - (uint32_t)r;
+            if (nrun == (int)(sizeof cs / sizeof *cs)) { bad = 1; break; }
+            cs[nrun] = (VkBufferImageCopy){o, (uint32_t)(row / bpb), (uint32_t)rows, {im->aspect, 0, 0, 1}, {0, (int32_t)r, 0}, {im->w, (uint32_t)rows, 1}};
+            cbuf[nrun++] = b; r += (int)rows;
+        }
+        if (bad) { char segs[160]; vka_mem_describe((uint64_t)(uintptr_t)im->mem, segs, sizeof segs);
+            VRED_ONCE("linear texture serial %llu (format %#x, row %zu): cannot be copied back into its storage (%s): the CPU reads what it held", (unsigned long long)im->serial, im->d.format, row, segs);
+            unref_locked(im); continue; }
         if (!any) { vka_barrier(cb); any = 1; }
-        VkBufferImageCopy c = {o, (uint32_t)(row / bpb), h, {im->aspect, 0, 0, 1}, {0, 0, 0}, {im->w, h, 1}};
-        vk.vkCmdCopyImageToBuffer(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, b, 1, &c);
+        for (int k = 0; k < nrun; k++) vk.vkCmdCopyImageToBuffer(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, cbuf[k], 1, &cs[k]);
         im->wb_fence = vka_fence_last();   // (the submission this copy is recorded in, as vka_img_written's last_fence: vka_wbfollow.h)
         static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOG("linear texture serial %llu %ux%u format %#x: the GPU's content copied back into its storage", (unsigned long long)im->serial, im->w, h, im->d.format);
         unref_locked(im);
