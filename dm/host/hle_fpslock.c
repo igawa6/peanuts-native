@@ -139,6 +139,11 @@ static const lock_t k_locks[] = {
     // for nso_fnmap.py): the setter main+0x5d75d90 is 1.8d.310c's and 1.8d.6523's (GameRenderSettings.Enable at +0x1f5, fmov v1.2d, #30.0; stur q1, [x9, #8] at main+0x5d75db8), and the tick
     // main+0x9a1ddc0 reads the rate as ldr d0, [x8, #8] from the same global
     { "464512b32a94dd3b6517a5b5d711d0d0", "FIFA frame regulator", 0xda5d0f8, 0x8, FPS_F64, 2, 0 },
+    // PEANUTS: Dragon's Dogma: Dark Arisen 1.0.1 (v65536): the game's frame cap, a float at +0x504C of the object behind the global [main+0x24924d8]. The place is from a tester's Atmosphere
+    // cheat set for this build (60 FPS and 30 FPS: it loads that 8-byte pointer, adds 0x504C and stores 60.0 or 30.0). Launched with that cheat the game crashed at start: the cheat stores
+    // from the first frame, while the global already points at something else, and its 4-byte store landed on the upper half of a pointer. This row writes only once the field holds a
+    // plausible rate (10 to 120), as every float row does, so it waits for the object. The game presents every frame at interval 1 and holds 30 fps in the world by itself
+    { "2cdb9b9d70010e887bc8eab8ce61b025", "MT Framework target frame rate", 0x24924d8, 0x504c, FPS_F32, 1, 0 },
 };
 #define NLOCKS ((int)(sizeof k_locks / sizeof k_locks[0]))
 // Fixed steps per frame, the profile's fps_steps rows (dm/games/game.py; one per main build): a framework at [main + global] then [that + each member], whose frame function picks

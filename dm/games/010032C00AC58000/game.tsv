@@ -37,3 +37,8 @@ sys_resource	0x0
 # ---- Shader split ----
 shader_groups	/nativeNX/=nativenx
 shader_note	Dragon's Dogma: Dark Arisen shaders: the SPK shader packages in the MT Framework archives (31,902)
+
+# ---- Frame rate ----
+# The game presents every frame at interval 1 and caps itself at 30 fps in the world. On 1.0.1 (v65536) the host writes the cap it holds in a float of the game's own (hle_fpslock.c, the row for
+# that build): the launcher's Game > Frame rate offers 30 fps or 60 fps, and 60 is the default. 1.0.0 has no row, so it keeps the game's own rate
+fps_target	60
