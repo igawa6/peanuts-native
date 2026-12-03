@@ -64,14 +64,31 @@ static VkResult fp_vkQueueWaitIdle(VkQueue q) {
     pthread_mutex_unlock(m); return r;
 }
 GUEST_BIGSTACK(fp_vkQueueWaitIdle)
-// vkCreateDevice also remembers the device's physical device: the swapchain wrapper checks the game's transform and alpha against the Android surface.
+// vkCreateDevice also remembers each device's physical device: the swapchain wrapper checks the game's transform and alpha against the Android surface.
+// Per device: a game may make a second instance and device and destroy them (Trails from Zero, DXVK), so the last physical device may be gone.
 static PFN_vkCreateDevice fpreal_vkCreateDevice;
-static VkPhysicalDevice last_physical; static VkDevice last_device;
+static struct { VkDevice d; VkPhysicalDevice p; } devices[16]; static unsigned devices_at;
+static pthread_mutex_t devices_mu = PTHREAD_MUTEX_INITIALIZER;
+static void physical_note(VkDevice d, VkPhysicalDevice p) {   // a device handle the driver reuses takes its old entry; past 16 devices the oldest goes
+    pthread_mutex_lock(&devices_mu);
+    unsigned i = 0;
+    while (i < 16 && devices[i].d != d) i++;
+    if (i == 16) i = devices_at++ % 16;
+    devices[i].d = d; devices[i].p = p;
+    pthread_mutex_unlock(&devices_mu);
+}
+static VkPhysicalDevice physical_of(VkDevice d) {
+    VkPhysicalDevice p = VK_NULL_HANDLE;
+    pthread_mutex_lock(&devices_mu);
+    for (unsigned i = 0; i < 16; i++) if (devices[i].d == d) p = devices[i].p;
+    pthread_mutex_unlock(&devices_mu);
+    return p;
+}
 static VkResult fp_vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *ci, const VkAllocationCallbacks *a, VkDevice *out) __attribute__((used));
 static VkResult fp_vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *ci, const VkAllocationCallbacks *a, VkDevice *out) {
     FP_IN; VkResult r = fpreal_vkCreateDevice(p, ci, NULL, out); FP_OUT;
     VLOG("guest vkCreateDevice: %d (%u queue families, %u extensions)", r, ci ? ci->queueCreateInfoCount : 0, ci ? ci->enabledExtensionCount : 0);
-    if (r == VK_SUCCESS) { last_physical = p; last_device = *out; }
+    if (r == VK_SUCCESS) physical_note(*out, p);
     return r;
 }
 GUEST_BIGSTACK(fp_vkCreateDevice)
@@ -224,9 +241,10 @@ static int swap_window(GSwap *s) {
     VkSwapchainCreateInfoKHR ci = s->ci;
     ci.surface = s->surf->real; ci.oldSwapchain = VK_NULL_HANDLE; ci.minImageCount = s->want_min;
     ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (last_physical) {   // Android lists IDENTITY / rotations and OPAQUE / INHERIT; a Switch game may ask for a transform or alpha the Android surface lacks
+    VkPhysicalDevice phys = physical_of(s->dev);
+    if (phys) {   // Android lists IDENTITY / rotations and OPAQUE / INHERIT; a Switch game may ask for a transform or alpha the Android surface lacks
         VkSurfaceCapabilitiesKHR caps;
-        if (real_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(last_physical, ci.surface, &caps) == VK_SUCCESS) {
+        if (real_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(phys, ci.surface, &caps) == VK_SUCCESS) {
             if (!(caps.supportedTransforms & ci.preTransform)) ci.preTransform = caps.currentTransform;
             if (!(caps.supportedCompositeAlpha & ci.compositeAlpha))
                 ci.compositeAlpha = caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
@@ -306,7 +324,8 @@ static VkResult guest_vkCreateSwapchainKHR(VkDevice d, const VkSwapchainCreateIn
         .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = ci->imageUsage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
     VkPhysicalDeviceMemoryProperties mp = {0};
-    if (last_physical) px_vkGetPhysicalDeviceMemoryProperties(last_physical, &mp);
+    VkPhysicalDevice phys = physical_of(d);
+    if (phys) px_vkGetPhysicalDeviceMemoryProperties(phys, &mp);
     VkFenceCreateInfo fci = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     VkResult r = VK_SUCCESS;
     for (uint32_t i = 0; r == VK_SUCCESS && i < s->n; i++) {
@@ -453,7 +472,7 @@ static VkResult copy_submit(GSwap *s, VkQueue q, uint32_t i, uint32_t j, const V
     if (!s->pool) {
         // The copy goes on a queue whose family runs transfer commands: the present's if it does, else one the game took of a graphics family
         VkQueueFamilyProperties fp[16]; uint32_t nf = 16;
-        px_vkGetPhysicalDeviceQueueFamilyProperties(last_physical, &nf, fp);
+        px_vkGetPhysicalDeviceQueueFamilyProperties(physical_of(s->dev), &nf, fp);
         uint32_t fam = UINT32_MAX; VkQueue cq = VK_NULL_HANDLE; unsigned nq = atomic_load(&nqueues);
         const VkQueueFlags runs = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT;
         for (unsigned k = 0; k < nq; k++) if (queues[k].q == q && queues[k].family < nf && (fp[queues[k].family].queueFlags & runs)) { cq = q; fam = queues[k].family; }
