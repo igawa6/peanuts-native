@@ -17,6 +17,7 @@ app_category	public.app-category.action-games
 pad_layout	full
 
 # ---- Versions ----
+version	16.0.1
 # merged 16.0.1 copy extracted from the user's update NSP ExeFS
 build	v2162688	16.0.1	main=55d50ca1805e9c5bba508d601add852f	subsdk0=507f19d1240d09d00992248e8a0fd77e	sdk=2d369d9999e3e10e665106f840ffff9b
 package	v2162688
