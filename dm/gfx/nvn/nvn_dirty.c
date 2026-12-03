@@ -227,7 +227,11 @@ void nvn_dirty_add_range(const void *mem, size_t size) {
           g_bwant = b > g_pg && !(b & (b - 1)) ? b - 1 : 0;
           e = getenv("DM_DIRTY_BLOCK_AT"); g_block_at = e ? strtoull(e, NULL, 0) : 8192;
           if (!g_block_at) g_bmask = g_bwant;
+#ifdef __ANDROID__
+          e = getenv("DM_DIRTY_FAULT_RUN_KB"); { size_t kb = e ? strtoul(e, NULL, 0) : 128; g_frun = (kb << 10) >> g_shift; } } dm_fault_hook_register(on_fault); dm_guest_write_prep_register(prep_write); }   // PEANUTS: 128 KiB each way (256 KiB span) avoids 2 MiB collateral re-upload storms in packed texture pools
+#else
           e = getenv("DM_DIRTY_FAULT_RUN_KB"); { size_t kb = e ? strtoul(e, NULL, 0) : 1024; g_frun = (kb << 10) >> g_shift; } } dm_fault_hook_register(on_fault); dm_guest_write_prep_register(prep_write); }
+#endif
     atomic_fetch_add(&g_adds_total, 1);
     pthread_mutex_lock(&g_slot_mu);
     int n = atomic_load(&g_nr);
@@ -357,6 +361,24 @@ size_t nvn_dirty_block_at_least(size_t bytes) {
     return cur;
 }
 size_t nvn_dirty_block_bytes(void) { uintptr_t m = atomic_load(&g_bmask); return m ? (size_t)m + 1 : 0; }
+void nvn_dirty_unprotect_unused(const void *addr, size_t len) {   // PEANUTS: release interior block-aligned pages of a destroyed tracked texture so allocator reuse does not fault or trip fault_run on live neighbors
+    if (!addr || !len || !g_pg) return;
+    pthread_mutex_lock(&g_slot_mu);
+    range_t *r = find_span((uintptr_t)addr, len);
+    if (r) {
+        uintptr_t blk = g_bmask ? g_bmask + 1 : g_pg;
+        uintptr_t a = ((uintptr_t)addr + blk - 1) & ~(blk - 1);
+        uintptr_t e = ((uintptr_t)addr + len) & ~(blk - 1);
+        if (a < r->base) a = r->base;
+        if (e > r->end) e = r->end;
+        if (e > a) {
+            uintptr_t p = (a - r->base) >> g_shift;
+            uintptr_t q = (e - 1 - r->base) >> g_shift;
+            release_pages(r, p, q, NULL);
+        }
+    }
+    pthread_mutex_unlock(&g_slot_mu);
+}
 void nvn_dirty_hold(const void *addr, size_t len) { pthread_mutex_lock(&g_slot_mu); if (g_pg) prep_write((void *)addr, len); }
 void nvn_dirty_unhold(void) { pthread_mutex_unlock(&g_slot_mu); }
 void nvn_dirty_release_all(void) {
