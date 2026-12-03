@@ -1,0 +1,40 @@
+# Game profile of GUNDAM BREAKER 4 (Switch, base game v0). Started from the draft scripts/build_ipa_from_nsp.py writes (survey with dm/games/profile_guess.py), then checked by running it: see README.md
+# 010025C0145D4000, SDK 12
+
+# ---- Identity ----
+title_id	010025C0145D4000
+program_id	010025C0145D4000
+
+# ---- App ----
+name	GUNDAM BREAKER 4
+ipa	GundamBreaker4.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	?	main=0ff5cf27929e07f9f7e2512241010081	subsdk0=dade22cfe6f24efe62d76409522c850b	sdk=5bcf525f24eb28658a8d67ac27800d9b
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	GB4/Content/Paks/pakchunk0-Switch.pak
+zip_store	.pak:.metallib
+
+# ---- Memory ----
+# Unreal: nninitStartup reserves a 62 GB address region and its FMallocBinned3 takes 37 GB of it, so a 64 GB alias region for the bring-up on the Mac. The rewriter cuts the allocator in any Unreal 4 / 5 main (dm/tools/ue_malloc.py) and gives the region what the alias region has room for (dm/tools/ue_region.py), so an iPhone takes a smaller guest block, as Octopath Traveler 0's profile (docs/reference/memory.md)
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 80 MB of system resource
+sys_resource	0x5000000
+
+# ---- Shader split ----
+# the decoded shader code archives: the engine's global shaders and the game's material shaders
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	GUNDAM BREAKER 4 shaders
+
+# ---- Frame rate ----
+# The game sets present interval 2 (30 fps). The host finds the Unreal console variables t.MaxFPS and rhi.SyncInterval in this build and, with fps_target 60, writes 60 and interval 1 (log: "Unreal rhi.SyncInterval 2 -> 1 vsyncs"); 30 stays a choice
+fps_target	60
