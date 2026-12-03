@@ -76,6 +76,11 @@ public final class PadPanelJvmTest {
         check(PadPanel.role(cb, PadPanel.KEY_BUTTON_B) == 1, "the right-hand button is the game's A: confirm");
         check(PadPanel.role(cb, PadPanel.KEY_BUTTON_A) == -1, "the bottom button is the game's B: back");
         check(PadPanel.role(cb, 99) == 0, "another key: none");
+        Object ok = new Object(), cancel = new Object(), field = new Object();
+        check(PadPanel.aConfirms(field, ok, cancel), "focus on the text field: the game's A confirms");
+        check(!PadPanel.aConfirms(cancel, ok, cancel), "focus on Cancel: A presses Cancel, it does not confirm");
+        check(!PadPanel.aConfirms(ok, ok, cancel), "focus on OK: A presses OK");
+        check(PadPanel.aConfirms(null, null, null), "no focus and no buttons yet: confirm");
         cb = PadPanel.confirmBack("BUTTON_A=A,BUTTON_B=B", 0);
         check(PadPanel.role(cb, PadPanel.KEY_BUTTON_A) == 1 && PadPanel.role(cb, PadPanel.KEY_BUTTON_B) == -1, "by label: A confirms, B is back");
         // The release of a press the dialog never saw (the button that opened it) answers nothing; a press seen then released answers once

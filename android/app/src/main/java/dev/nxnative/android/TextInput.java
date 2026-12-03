@@ -142,6 +142,7 @@ final class TextInput {
         d.setOnKeyListener((di, k, e) -> {
             int role = PadPanel.role(cb, k);
             if (role == 0) return false;
+            if (role > 0 && !PadPanel.aConfirms(d.getCurrentFocus(), d.getButton(AlertDialog.BUTTON_POSITIVE), d.getButton(AlertDialog.BUTTON_NEGATIVE))) return false;   // A presses the focused button
             if (role > 0 ? okUp.released(e.getAction()) : backUp.released(e.getAction())) { if (role > 0) confirm.run(); else di.cancel(); }
             return true;
         });
