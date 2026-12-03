@@ -54,7 +54,7 @@ class FrameStep(unittest.TestCase):
         self.puts = set()
         ctx = types.SimpleNamespace(here=lambda: self.cursor, emit=self.emit, site=lambda off, orig: None,
                                     put=self.put, state=self.state - self.base)
-        patch.frame_step(ctx)
+        patch.frame_step(ctx, patch._V130)
         self.u.mem_write(self.base + DEVICE_PTR, struct.pack('<Q', self.device))
         self.u.mem_write(self.base + NTSC, struct.pack('<f', 59.94))
         self.u.reg_write(arm.UC_ARM64_REG_SP, self.stack + 0x8000)
