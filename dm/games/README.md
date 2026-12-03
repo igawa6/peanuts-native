@@ -179,6 +179,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [DRAGON BALL: Sparking! ZERO](010035F022078000/README.md) | `010035F022078000` | 1.0.0 (base) | 14.3.0 | Unreal Engine 4.27 | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Kirby's Return to Dream Land Deluxe](01006B601380E000/README.md) | `01006B601380E000` | 1.0.0 (base) | 13.3.5 | HAL Laboratory's engine (NintendoWare) | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Romance of the Three Kingdoms XIV with Power Up Kit (KR)](01006C5012DCE000/README.md) | `01006C5012DCE000` | 1.0.8 | 10.4.1 | Koei Tecmo KTGL | NVN |
+| [Kynseed](0100783020A1A000/README.md) | `0100783020A1A000` | 1.0.0.55 | 19.3.14 | MonoGame | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [LEGO 2K Drive](0100739018020000/README.md) | `0100739018020000` | 1.17 | 14.3.0 | Unreal Engine 4.27.2, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [LEGO CITY UNDERCOVER](010085500130A000/README.md) | `010085500130A000` | 1.0.3 | 1.3.1 | TT Games' engine (Nu2) | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Mega Man Star Force Legacy Collection](0100C99024EDE000/README.md) | `0100C99024EDE000` | 1.0.1 | 20.5.15 | RE Engine (Capcom), Havok, Wwise | NVN <!-- PEANUTS: Peanuts-only profile --> |
