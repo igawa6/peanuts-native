@@ -26,6 +26,27 @@ and is not a heap pointer, so that state was overwritten inside the driver. It d
 Khronos validation layer, which reported no lifetime, in-use or threading error. With `DM_VK_PUSH_DESC=0` or the profile key it plays past the shot and on.
 Turnip runs the same shot with push descriptors. The key changes nothing on Turnip or on Qualcomm 512.800 and later (peanuts-docs/reference/rendering.md).
 
+## Frame rate
+
+The Switch release runs at 30 fps. Android offers Game owned, 30 and 60 (`fps_modes 30,60`), 60 by default (`fps_limit 60`).
+
+- **The game steps by measured time.** RAGE's `TIME::Update` (`main+0x1b4190`, the object at `main+0x4daa42b8`, vtable slot 3) takes the system tick delta since
+  the last frame (ticks × 1/19.2 MHz), times the time scale, clamped to 0.0001-0.1 s, into the frame's seconds (`main+0x4daa42c0`, 334 load sites), and adds
+  that to the game time (`main+0x4daa42f4`, 1,088 load sites). Its fixed-step branch (1/60 s) needs flags at `+0x6a` / `+0x6c` that only the constructor and the start-up clear; a
+  second fixed 1/60 s (`main+0xc1a3e0`) follows a command-line parameter that a retail start does not pass. Physics (`main+0x1402634`) splits the frame's seconds
+  into 2 substeps and picks its level 2-6 from the measured step (thresholds `main+0x189dd80`), so it follows the frame rate too.
+- **The cap is `rage::grcDevice::sm_FrameLock`** (`main+0x20dba20`). `main+0xbd9618` sets it at start: 2, or 0 with the `-novsync` parameter. The NVN device's
+  config takes it as the window's present interval (`main+0xbd9c88`, set by `main+0x38ea0`: the host logs `the game sets present interval 1 → 2`). The engine also
+  keeps its own 60 fps path on it, each reader telling 2 from the rest: dynamic resolution's GPU target (`main+0x1396454`: 15.71 ms instead of 31.42 ms), a frame-time
+  scale (`main+0xc1a23c`: 16.73 ms instead of 33.46 ms), Scaleform's UI sync (`main+0x4127e0`, "Flash/UI sync changed"), the scripts' `fs_GetIs30FPS`
+  (`main+0x44454c`), and two more (`main+0xaeec8c`, `main+0x12c9680`).
+- **The row** `fpslocker … vsync_u32 @0x20dba20` writes 60 / the cap there every frame (1 at 60, 2 at 30, the game's own value), after the game's one write at start;
+  `present_interval display` lets the host pace presents at the cap instead of the window's interval 2. From masagrator's FPSLocker Warehouse config for this
+  build (`patches/01007820196A6000/37531419DA7654EC.yaml`, "1.0.4-1.0.7", ALL_FPS). Its other part, a hook on the dynamic-resolution target
+  (`main+0x139647c`, 0.94248 × the frame time), is left out: at 30 and 60 it gives the targets the game computes itself.
+- 20 fps is not offered: `sm_FrameLock` 3 is not 2, so every reader would take its 60 fps path. Game owned writes nothing.
+- The time step was read from the code, not measured on the device; the device results are below.
+
 ## Builds
 
 | version | main build ID | sdk build ID |
