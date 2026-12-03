@@ -31,13 +31,23 @@ The game presents at 30 (present interval 2) with the GPU about half busy (p50 8
 
 ## Saves
 
-The game writes its saves under `save:/slot1/` (`game01`, `dlc01` to `dlc10`, `slotoptions1.save`, `slot1guid.throwaway`, `slot1.containerinfo`, and a `time` file the host side gives it) and `slot5/` (options). Each file has a header: u32 1, u32 0x8f12f25b, an 8 byte value, a u32 checksum (not a plain CRC32 over the payload; not found), the payload length; `game01`'s payload starts with 0x4dee7e53 and a version at +4.
+The game writes its saves under `save:/slot1/` (`game01`, `dlc01` to `dlc10`, `slotoptions1.save`, `slot1guid.throwaway`, `slot1.containerinfo`, and a `time` file the host side gives it) and `slot5/` (options). Every file but the small ones is a container:
 
-- **Open: a save made on PC does not load.** A PC save (the `SLOT1` folder, file names in capitals with a `.SAVEGAMEDATA` extension, October 2018) copied in under the Switch names (lower case, no extension) shows its progress on the slot (33%), but Continue starts the first mission, and the game's next autosave overwrites `game01` with a fresh save. Its header differs from this build's own saves: the version at payload +4 is 28 (this build writes 27), the payload is 20 bytes longer (147,939 against 147,919), and the 8 byte value differs. The version difference is the likely cause; it is not isolated, and the checksum could not be reproduced, so a converted file cannot be written yet. The symbols in `main` are present (`LegoSaveGame::Serialise`, `NuSaveCore_HighestSlotSaveVersion`, one `SaveVersion` per subsystem), which is where to look.
+| Offset | Field |
+|---|---|
+| 0x00 | u32 1, u32 0x8f12f25b |
+| 0x08 | 8 byte id: a u32 value and a hash of it (the same hash as the checksum's, over the value's 3 low bytes, then `eon` with its top byte); it differs per file type and per user |
+| 0x10 | u32 checksum |
+| 0x14 | u32 length of what follows the checksum field, from 0x18 |
+| 0x18 | 8 bytes, then the payload from 0x20 (`game01` starts with 0x4dee7e53, then a u32 save version) |
+
+The checksum is `~h` where `h` starts at 0xFFFFFFFF and, for each byte from 0x18 to the end of the length, is `h = (h * 0x01000193) ^ byte` (FNV-1 with that start). It is in `NuSaveCore::WriteSaveData` (0x1451818) and matches all ten files I compared, from the Switch build and from PC. It does not cover the id.
+
+- **Open: a save made on PC does not load.** I copied a PC save (the `SLOT1` folder, October 2018, file names in capitals with a `.SAVEGAMEDATA` extension) in under the Switch names (lower case, no extension). The slot menu shows its progress (33%) only while `game01` keeps its PC id, which it shares with `dlc02` and `dlc03`; with this build's id patched in, the slot shows the new game's 0.7% instead. But Continue starts the first mission and the file is left as it was, so the loader rejects it after the menu has read it. The PC save's version is 28 and this build writes 27; its body is 20 bytes longer, before the end marker 0x075BCD15 (the 3,792 bytes after the marker are the same size in both). Setting the version to 27 and recomputing the checksum was not enough, so the body's layout changed too. `LegoSaveGame::Serialise` (0xba5fdc) reads a section through `cLoadSaveManager::LoadSaveGame` (0xc6a0ec), which looks each record's handler up by id and skips an unknown one by its size, then the game-specific loader (virtual 0x198), then the marker. What is left is to find which handler reads more in version 28 (the character customiser's records are a candidate; the PC save has several characters). The symbols in `main` are present.
 
 ## Open
 
-- **Open: a PC save does not load** ([Saves](#saves)).
+- **Open: a PC save does not load** ([Saves](#saves)): the container and its checksum are solved, the version 28 body is not.
 - **Open: refused joins of the big pool.** A few `[RED] vk: memory pool …: … (a command naming an address in a shader-code pool) lies across 2 of its parts, …, which are not joined (more than DM_VK_PLACE_JOIN_MB)` lines per run (8 in a 4 minute run at the default cap), with ranges of 1.5 MB or less that lie across the end of a segment the earlier joins had already made. With `DM_VK_PLACE_JOIN_MB=512` there were 5, and the refused runs had grown to 640 and 832 MB, so a larger cap only delays them and makes each join longer; no `place_join_mb` key is set. The growth is the one described in [Joins for textures grow one segment until a join is refused](../../../docs/reference/memory.md#joins-for-textures-grow-one-segment-until-a-join-is-refused-android), here reached through commands and a buffer to texture copy's destination. No glitch was looked for on screen.
 - **Open: 60 fps in dense areas** dips to 54 to 55 fps (GPU p90 20 ms); the open world (the hub) has not been played, since no save reaches it yet.
 - **Open: the system driver** has not been run.
