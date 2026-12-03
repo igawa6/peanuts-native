@@ -22,9 +22,9 @@ Update `v720896`, SDK 6.4.2 (the display version is not known: a dump has no con
 
 ## Shaders
 
-- **Current:** 5,547 shaders (4 compute, 5,048 pixel, 495 vertex), all valid for `spirv-val`. **4,735 are in `main`.** The other 812 are `BNSH` shader archives inside the zlib streams of the `.pk` files (a `KPKy` container whose first member is a `BNSH`): 87,125 streams in the three archive sets, 503 holding a `BNSH` (111 in `archive_patch10`, 392 in `archive00`, none in `archive01`).
-- **How they were found:** the game never compiles shaders at run time (its GLSLC imports are weak and unbound) and `shader_split.py` has no reader for the `.pk` format. The first library was captured from the phone (`DM_NVN_SHDUMP`, 204 shaders over three play sessions); unpacking the archives then found all 204 and 673 more. The tables of the profile are the split's run over `main` and the unpacked streams.
-- **Open:** the unpacking is a script outside the repository (it scans each `.pk` for zlib streams and keeps those with a `BNSH`), so the `source` column of `shader_map.tsv` names its output folder (`pk_shaders/…`), not a RomFS file, and a clean checkout cannot rebuild these tables. A reader for the `.pk` / `.pkh` pair in `shader_split.py` is still to be written.
+- **Current:** 5,547 shaders (4 compute, 5,048 pixel, 495 vertex), all valid for `spirv-val`. **4,735 are in `main`.** The other 812 are `BNSH` shader archives inside the zlib streams of the `.pk` files (a `KPKy` container whose first member is a `BNSH`): 87,131 indexed streams in the three archive sets, 503 holding a `BNSH` (111 in `archive_patch10`, 392 in `archive00`, none in `archive01`).
+- **How they were found:** the game never compiles shaders at run time (its GLSLC imports are weak and unbound) and the shaders are in no file a reader knew. The first library was captured from the phone (`DM_NVN_SHDUMP`, 204 shaders over three play sessions); unpacking the archives then found all 204 and 673 more. `shader_split.py` now reads the `.pk` / `.pkh` pair itself (`pk_members`, [BNSH in zlib streams of a Bandai Namco `.pk` archive](../../../docs/reference/shaders.md#bnsh-in-zlib-streams-of-a-bandai-namco-pk-archive)), and the tables of the profile are its run over `main` and the archives. The run holds exactly the 5,547 shaders the earlier script found (the same stage and key in every row); only the `source` column changed, from the script's output folder to the archive and stream (`archive00.pk#<n>`). Rebuilt with the Mac's Python 3.14 environment (`lz4`, `capstone`) from a clean checkout.
+- **Resolved:** the tables come from the repository's reader (above), not from a script outside it, so a clean checkout can rebuild them. This profile depends on the reader's pull request.
 
 ## Memory
 
@@ -36,10 +36,10 @@ The game presents with interval 2 (30 fps on the Switch) and its logic steps by 
 
 ## Open
 
-- **Enemies and weapon parts:** with the 4,864-shader library of the second round the log showed 10 vertex shaders missing and the tester saw enemies and parts of the weapon invisible; the library was then rebuilt from the archives (5,547 shaders) and started, but its run was not read or reported on.
-- **The `.pk` reader** above, the display version, and the system driver.
+- **Enemies and weapon parts:** with the 4,864-shader library of the second round the log showed 10 vertex shaders missing and the tester saw enemies and parts of the weapon invisible; the library was then rebuilt from the archives (5,547 shaders) and started, but its run was not read or reported on. A run of 2026-12-03 on a fresh save (Odin 2 Portal, Turnip T30, driver ID 18; the pack's library, which holds the same 5,547 shaders) reached the first-run brightness screen and held 60.1 fps (min 44.3 while loading) with no missing-shader `[RED]` line, where the earlier library's run logged eight `texture ID ... has no view` lines. It did not reach a fight, so enemies and weapon parts are still not seen: marked open.
+- The display version, and the system driver.
 
 ## Found on this game
 
-- Shaders held as `BNSH` inside zlib streams of a proprietary pack format, found by capturing from the phone and then locating the captured bytes in the archives: [A file no reader reads](../../../docs/reference/shaders.md#a-file-no-reader-reads) (no entry for this mechanism yet).
+- Shaders held as `BNSH` inside zlib streams of a proprietary pack format, found by capturing from the phone and then locating the captured bytes in the archives, and now read from the archive index: [BNSH in zlib streams of a Bandai Namco `.pk` archive](../../../docs/reference/shaders.md#bnsh-in-zlib-streams-of-a-bandai-namco-pk-archive).
 - The first `SetHeapSize` failure with modules above the default used memory: `mem_used` in [dm/games/README.md](../README.md#keys).
