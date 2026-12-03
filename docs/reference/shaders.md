@@ -104,6 +104,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `bea_members` reads the entries in place when the array starts with `ASST`.
 - **Found on:** [Super Mario Party Jamboree](../../dm/games/0100965017338000/README.md) (Bezel Engine 2.9, 949 archives, 127,203 entries): 25,693 shaders, against 246 (those in `main`) before, most of them in the 13,839 `.fshb` (`_G3DSHA`) entries; the split takes about 10 minutes.
 
+### BNSH in zlib streams of a Bandai Namco `.pk` archive
+
+- **Symptom:** a game whose shaders are in no file the split reads: the map holds only the shaders in `main`, and a run draws without the enemies, weapon parts and effects whose shaders are missing (`[RED] vk: shader <key> ... not in the library`). The game never compiles shaders at run time, so a capture from the phone finds only the ones a play session reached.
+- **Cause:** the shaders are `BNSH` archives inside zlib streams of `resource/target/nx/pack/mount/retail/archive*.pk`, a header-less data file listed by a `.pkh` index beside it. `shader_split.py` had no reader for the pair, and a script outside the repository that scanned the `.pk` for zlib streams made the profile's tables, so a clean checkout could not rebuild them.
+- **Fix:** `pk_members` reads the index (big endian: a 16-byte header, then 24 bytes per stream: u64 offset, u32 length, u32 stored length, u32 hash, u32 0, in hash order) and inflates each stream, and `scan_file_in` scans every stream as a file of its own. The targeted scan leaves a `.pk` to the full scan. Checked on all three sets of GOD EATER 3's update: 87,131 indexed streams, each inflating to its stated length, the last ending where the file does, and 503 holding a `BNSH` (111, 392 and 0), the same streams the unindexed scan found. The gaps between streams hold zero padding and plain text. `dm/tools/tests/test_pk_members.py` builds synthetic archives.
+- **Found on:** GOD EATER 3 (`01001C700873E000`; its note comes with its own pull request).
+
 ### BNSH entries of GFPAK archives
 
 - **Symptom:** a provisional split finds only a fraction of the shaders (3,126 of Pokémon Sword's 41,516).
