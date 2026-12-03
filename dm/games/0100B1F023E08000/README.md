@@ -1,0 +1,49 @@
+# Is This Seat Taken? (`0100B1F023E08000`)
+
+Update 1.0.1 (v65536) over the base game, SDK 19.3.9, NVN. Unity 2022.3.58f1 (IL2CPP), with FMOD; modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`. A new profile: no profile for this game existed in Peanuts, Banana Native or nxnative. It was made from the survey with `dm/games/profile_guess.py`, with no Mac build. Only this update is registered; it holds the whole RomFS.
+
+Run on Android only from this profile ([Tested on Android](#tested-on-android)).
+
+## What it needs
+
+| Setting | Where | Why |
+|---|---|---|
+| `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the survey's guess: the NPDM declares virtual address memory and `main` sets a heap. It held for the runs below: the game's address region reached 4.26 GB of the 4.38 GB alias region (the Android log's `[mem] alias region mapped up to +4.26 GB`) |
+| `sys_resource 0x1000000` | `game.tsv` | the NPDM declares 16 MB of system resource |
+| `shader_groups /Data/=data` | `game.tsv` | every shader is a Unity Shader object in the UnityFS data under `Data/` |
+
+No `mem_used` row: the game reached play without one.
+
+## Files
+
+- RomFS: 111 files, 0.21 GB; the shaders are in 8 of them (`globalgamemanagers.assets`, `resources.assets`, four `sharedassets*.assets` and Unity's built-in resources).
+
+## Shaders
+
+- **Current:** 2,592 shaders (1,275 vertex, 1,279 pixel, 37 compute, 1 geometry): 2,581 from the UnityFS data, read by `unityfs.py` with no change, and 11 GLSLC outputs in `main` (Unity's player's own). On Android all 2,592 translate and pass `spirv-val` (Vulkan 1.3); the library is 10.0 MB.
+
+## Tested on Android
+
+The test app with this profile only (`-PnxGames=0100B1F023E08000`), the pack made on a Mac from the `.nup` of the base and the update; the build IDs are the `build` row's (`main` `a9510b25…`, `subsdk0` `e2970aa6…`, `sdk` `d83a56a5…`). Of what a readiness row could ask for, it needs shader draw parameters (1,275 vertex modules), geometry shaders (1 module) and storage image write without format (2 modules) (`dm/tools/library_caps.py` on the v65536 Android library, 2,592 modules); no module uses more than Vulkan's minimum shared memory.
+
+| Device | Driver | Readiness | Result |
+|---|---|---|---|
+| AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, 11.0 GiB, Android 13) | Qualcomm (Driver Build 1a285a84ae, I2991b7e11e, dated 06/04/23; compiler E031.41.03.36; driver version 0x802a4000, 512.676) | passes | a new save, a fresh pipeline cache: the start, about 20 s past the title. About 0.6 minutes, 60 fps median (frame time p50 16.78 ms, p95 window median 20.09 ms, worst 20.36 ms; slowest 94 ms at the first load), 3 of 2,088 frames dropped (0.14 %), footprint 643 MiB typical and 654 MiB peak, no crash |
+| AYN Odin 2 | Turnip T30 (PurpleVK 26.3.0-devel, git-62ac221a33; driver version 0x6802063) | passes | from that save on, a fresh pipeline cache: the first three levels in Barcelona. About 16 minutes, 60 fps median (frame time p50 16.69 ms, p95 window median 17.57 ms, worst 20.38 ms; slowest 117 ms, at a level load), 10 of 58,780 frames dropped (0.02 %), footprint 765 MiB typical and 795 MiB peak, no crash |
+
+Neither driver's runs have a `[RED]` line. The overlay is drawn by the present on both drivers. Input was the Odin 2's built-in controls; the touchscreen was not used.
+
+**Frame rate.** The game presents at interval 1 and held 60 fps on both drivers. The host's present cap does not apply (`present cap 60 fps not applied: this main has neither a frame step nor an engine frame limit`), so the profile offers no cap and the game keeps its own pacing.
+
+**Game speed.** Not measured. The game has no clock or countdown, and the host writes no game-speed lines for a game that paces itself. A 60 s screen recording of an untouched level on Turnip (60.5 s by the device's uptime) was checked for an idle loop of known length: the waiting passengers bob on loops of 1.65, 1.73, 1.77, 1.92 and 1.97 s, a different length for each, and the rest of the scene is still. None of these is a round period, so none can stand for a known length of game time.
+
+**Memory.** The peak footprint was 654 MiB (Qualcomm's driver, a short run) and 795 MiB (Turnip) on the 11.0 GiB Odin 2.
+
+**Fast Prepare.** [`shader_files.tsv`](shader_files.tsv) names the 8 of 111 RomFS files that hold shaders. On a Mac, a full split of 1.0.1 (with `DM_SPLIT_FILES`) took 1.7 s and a targeted one (`DM_SPLIT_TARGETED=1`) 1.1 s; both found the same 2,592 shaders and wrote the same `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv`, byte for byte, and they are the profile's.
+
+## Open
+
+- **Game speed:** not measured (see above).
+- **Address space:** the game's address region reached 4.26 GB of the 4.38 GB alias region in 16 minutes; whether a longer session or later levels go further was not checked.
+- **Android, not checked.** The game past the first three Barcelona levels; a long run on Qualcomm's driver; the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
+- Mac and iPhone: not built or run from this profile.

@@ -151,6 +151,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Hyrule Warriors: Age of Imprisonment](04003F40232DE000/README.md) | `04003F40232DE000` | v196608 (Switch 2) | 20.5.15 (Ounce) | Koei Tecmo's KTGL | NVN2 |
 | [Hyrule Warriors: Definitive Edition](0100AE00096EA000/README.md) | `0100AE00096EA000` | 1.0.1 | 3.5.1 | Koei Tecmo's KTGL | NVN |
 | [INSIDE](0100D2D009028000/README.md) | `0100D2D009028000` | 1.0.3 (and 1.0.0) | 3.5.2 | Unity IL2CPP | NVN |
+| [Is This Seat Taken?](0100B1F023E08000/README.md) | `0100B1F023E08000` | 1.0.1 | 19.3.9 | Unity 2022.3.58f1 IL2CPP | NVN |
 | [K-Pop Rising - Dream to Shine](0100C9302832C000/README.md) | `0100C9302832C000` | 1.0.6962 | 22.2.5 | Unity 6000.3.19f1 IL2CPP | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Katamari Damacy REROLL](0100D7000C2C6000/README.md) | `0100D7000C2C6000` | 1.2 | 5.4.0 | Unity 2018.1.2f1 IL2CPP | NVN |
 | [Kirby Air Riders](040077201BE50000/README.md) | `040077201BE50000` | v458752 (Switch 2) | 20.5.26 (Ounce) | Its own engine (`phx`, `Aurora`) | NVN2 |
