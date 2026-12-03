@@ -45,6 +45,11 @@ The Switch release runs at 30 fps. Android offers Game owned, 30 and 60 (`fps_mo
   build (`patches/01007820196A6000/37531419DA7654EC.yaml`, "1.0.4-1.0.7", ALL_FPS). Its other part, a hook on the dynamic-resolution target
   (`main+0x139647c`, 0.94248 × the frame time), is left out: at 30 and 60 it gives the targets the game computes itself.
 - 20 fps is not offered: `sm_FrameLock` 3 is not 2, so every reader would take its 60 fps path. Game owned writes nothing.
+- **What still counts frames.** Of the 130 readers of `TIME`'s frame counter (`+0x5c`, `main+0x4daa4314`), 108 store it or test it for equality
+  (once-per-frame guards, the same at any rate). 11 compare a frame difference with a constant, so they take half the time at 60: 1 to 6 frames (staleness
+  checks), 60 frames (`main+0x11c8e8c`), 301 frames (`main+0x1105f24`) and 107,999 frames (`main+0x10fee14`, a HUD challenge counter). Two fixed 1/30 s steps
+  remain: `rage::fragInst` turns a force into an impulse with 1/30 s (`main+0x370ac0`) for its breaking check (`main+0x3708f0`), and `rdr2::CutsAnimMgrEntity`
+  returns 1/30 s (`main+0xc90530`). `fs_GetIs30FPS` returns `sm_FrameLock == 2`, so the scripts see false at 60; what the scripts do with it was not read.
 - The time step was read from the code, not measured on the device; the device results are below.
 
 ## Builds
