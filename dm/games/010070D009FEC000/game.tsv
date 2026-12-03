@@ -38,5 +38,7 @@ sys_resource	0x0
 shader_groups	/=romfs
 shader_note	LEGO DC Super-Villains shaders
 
-# No frame rate keys yet: the siblings (LEGO CITY UNDERCOVER, LEGO MARVEL Super Heroes) offer the launcher's frame limit (fps_limit_present 1, fps_limit_max 120), which
-# puts a game in test_android_stats_cap.py's OWNED_BEFORE list once a run shows normal game speed at 60. Not run on this game yet.
+# ---- Frame rate ----
+# the game presents at 30 (present interval 2) with the GPU about half busy (GPU busy p50 8.5 ms on an Odin 2 Portal, Turnip); its engine is the siblings' (GameFramework in main), so the launcher's frame limit is offered as LEGO MARVEL Super Heroes and LEGO CITY UNDERCOVER offer it (experimental; Game owned until the player picks a rate, which needs fps_limit_max above 60: Profile.optInPresentRate)
+fps_limit_max	120
+fps_limit_present	1
