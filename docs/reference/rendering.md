@@ -1381,6 +1381,17 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 - **Fix:** Metal's integer vertex formats convert to the shader's float type; a buffer layout no mapped attribute uses is left out.
 - **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md).
 
+### Scaled vertex formats on Qualcomm's driver (Android)
+
+<!-- PEANUTS -->
+- **Symptom:** (Android, Qualcomm's own driver 512.676 on an Adreno 740) a game's 2D interface draws its text but none of its shapes or pictures: frames, borders, button glyphs, logos, a compass. Turnip on the same phone draws all of it. No `[RED]` line, no failed pipeline; `DM_VK_PUSH_DESC=0` changes nothing.
+- **Cause:** NVN's integers read as floats (`*_UI2F` / `*_I2F`, 0x51-0x68) became Vulkan's `USCALED` / `SSCALED` vertex formats (`vka_draw.c` `vin_format`). Eden and yuzu never give those formats to Qualcomm's driver (`vulkan_device.cpp`: `must_emulate_scaled_formats`, "Qualcomm drivers require scaled vertex format emulation"; Turnip takes them): they fetch the integer format and convert in the shader. Scaleform's tessellated shapes and bitmap fills carry their positions as 16-bit integers (`XY16i`), its glyphs do not, which fits text drawn and shapes lost.
+- **Fix:** `DM_VK_VIN_SCALED_CVT` (on with Qualcomm's driver, `[auto]` line; restart): such an attribute of 8 or 16 bits is fetched in its own integer format and the vertex module converts each load to float (`vka_spv_vin_retype` with the `VKA_VIN_CVT` bits of the retype masks: `OpConvertUToF` / `OpConvertSToF` where an integer-fed input gets `OpBitcast`). The log names each format once (`vertex attribute format 0x.. (integers read as floats) ... converted in the shader`) and, at device creation, how many scaled formats the driver lists without `VERTEX_BUFFER`. `=0` uses the scaled formats, as before.
+- **Check:** Skyrim's title menu, 5 elements (banner frame and arrows, two button glyphs, an arrow, the logo) on the Odin 2 (512.676): unset 5/5, `=0` 0/5, `=0` with `DM_VK_PUSH_DESC=0` 0/5, unset with `DM_VK_PUSH_DESC=0` 5/5. Turnip 27.0.0-R2: unset (off) 5/5, `=1` 5/5 and the menu pixel-identical. Skyrim's format is 0x5a (two 16-bit integers read as floats, `R16G16_SSCALED`, fetched as `R16G16_SINT`); the driver lists all 6 scaled formats without `VERTEX_BUFFER`.
+- **Open:** on the same driver, with the switch on or off, Skyrim still draws smoke as black blocks and misses a banner and a rug; checkerboard patterns on some alpha-tested surfaces were not compared with the switch off.
+- **Found on:** The Elder Scrolls V: Skyrim (`01000A10041EA000`; Scaleform menus and HUD; Odin 2 and Thor, Adreno 740, 512.676).
+<!-- PEANUTS end -->
+
 ### Viewport and scissor persist across render passes
 
 - **Symptom:** menus 1.5x too big in handheld mode (the file-creation dialog cut off at the right edge).
