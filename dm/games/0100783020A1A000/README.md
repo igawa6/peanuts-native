@@ -47,6 +47,7 @@ General mechanisms first needed here; each applies to every game:
 
 ## Open
 
-- Not run: frame rate caps (the median and slowest frame times and game speed per cap), the pipeline keys of each driver's run, a Turnip 27.0.0-R2 run (the Turnip run was a T30 Mr Purple build), memory at a heavy spot, fps from SurfaceFlinger. Memory values beyond `mem_used` are the survey's guess.
+- Frame rate: no `fps_*` or `present_interval` row, so the app offers no cap (Game owned only, `FPS-METHODS.md` method J) and the game runs at the 60 Hz panel's rate: 56-60 fps in every window read. Whether the game steps by elapsed time (a 3-second walk landing in the same place at caps of 30 and 60) was not tested, so no row (method A, display pacing) is claimed and no cap is offered. The 90 and 120 Hz rates were not checked.
+- Not run: longer pipeline-key runs (the two attached to the pull request, one per driver, cover about 2 minutes each), a Turnip 27.0.0-R2 run (the Turnip run was a T30 Mr Purple build), memory at a heavy spot, fps from SurfaceFlinger. Memory values beyond `mem_used` are the survey's guess.
 - SDK 19 differences are unmeasured.
 - No companion known for this title.
