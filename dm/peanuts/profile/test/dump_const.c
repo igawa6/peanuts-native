@@ -58,6 +58,7 @@ int main(void) {
     printf("draw_barriers_game=%d\n", (int)DM_GAME_DRAW_BARRIERS_GAME);
     printf("vconv_range=%d\n", (int)DM_GAME_VCONV_RANGE);
     printf("av1_dav1d=%d\n", (int)DM_GAME_AV1_DAV1D);
+    printf("audren_nowait=%d\n", (int)DM_GAME_AUDREN_NOWAIT);
     printf("romfs_subst=%s\n", DM_GAME_ROMFS_SUBST);
     printf("nwindow_fn=%d\n", (int)DM_GAME_NWINDOW_FN);
     { static const struct { const char *build; unsigned long long wfn, hfn; unsigned w, h; } wf[] = DM_GAME_WINDOW_FN;

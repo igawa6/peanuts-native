@@ -62,7 +62,7 @@ typedef struct {
     uint32_t present_snap, pso_mtl4, enc_thread;
     uint32_t pad_layout, opmode, perf_boost, tex_flush_upload;
     uint64_t shader_key_skip_off, shader_key_skip_len;
-    uint32_t render_cond, tex_dirty_upload, tex_dyn_slots, tex_soft, gpu_ts_segment, draw_barriers_game, vconv_range, av1_dav1d;
+    uint32_t render_cond, tex_dirty_upload, tex_dyn_slots, tex_soft, gpu_ts_segment, draw_barriers_game, vconv_range, av1_dav1d, audren_nowait;
 
     uint32_t has_shared_font_ttf, shared_font_ttf;   // presence macro: absent (has=0) -> the host decides by SDK version, as today (hle_sdk16.c)
     uint32_t has_nvn_api, nvn_api_major, nvn_api_minor;   // presence macro: absent (has=0) -> decided by SDK version (hle_nvn.c)

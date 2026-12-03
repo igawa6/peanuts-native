@@ -68,6 +68,7 @@
 #define DM_GAME_DRAW_BARRIERS_GAME (g_profile.draw_barriers_game)
 #define DM_GAME_VCONV_RANGE (g_profile.vconv_range)
 #define DM_GAME_AV1_DAV1D (g_profile.av1_dav1d)
+#define DM_GAME_AUDREN_NOWAIT (g_profile.audren_nowait)
 #define DM_GAME_ROMFS_SUBST (g_profile.romfs_subst)
 #define DM_GAME_NWINDOW_FN (g_profile.nwindow_fn)
 #define DM_GAME_NSUBGROUP_ONE_LANE (g_profile.nsubgroup_one_lane)
