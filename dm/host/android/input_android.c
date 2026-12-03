@@ -240,8 +240,16 @@ bool nxhost_input_axes(int device, const int *axes, const float *values, int n) 
     if (!nxin_pad_axes(&probe, axes, values, n)) return false;
     pthread_mutex_lock(&g_mu);
     if (g_held) { pthread_mutex_unlock(&g_mu); return true; }
-    // A known controller without a player (the game or the join screen let it go) connects again on a button press, as on a console, not on a stick
-    int p = pad_slot_of(&g_slots, owner(device)) < 0 && known_of(device) >= 0 ? -1 : take(device, NULL, 0);
+    // A known controller without a player (the game or the join screen let it go) connects again on a button press, as on a console, not on a stick.
+    // A D-pad reported as a hat (AXIS_HAT_X / Y: the Retroid Pocket's built-in controller) is buttons, so pressing it counts as a press: Taiko no Tatsujin
+    // disconnects every npad between its screens, and a D-pad that could not connect the controller again was dropped until A or B was pressed
+    int hat = 0;
+    for (int i = 0; i < n; i++) hat |= (axes[i] == AA_HAT_X || axes[i] == AA_HAT_Y) && (values[i] <= -0.5f || values[i] >= 0.5f);
+    int p = pad_slot_of(&g_slots, owner(device)) < 0 && known_of(device) >= 0 && !hat ? -1 : take(device, NULL, 0);
+    if (p >= 0 && hat) {   // as nxhost_input_key's press: on a player the game does not read, the controller takes a free one it reads
+        pad_slot_press(&g_slots, owner(device), now_ns());
+        if (!(dm_pad_usable() >> p & 1)) { fill(owner(device)); p = pad_slot_of(&g_slots, owner(device)); }
+    }
     if (p >= 0) { nxin_pad_axes(&g_pad[p], axes, values, n); publish_pad(p); }
     pthread_mutex_unlock(&g_mu);
     return true;
