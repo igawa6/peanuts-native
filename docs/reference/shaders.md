@@ -2196,3 +2196,11 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `GameSettings.shaderUpdateCard` shows the answer last read for the pack and asks again on a worker (`dev.peanuts.ui.OffMain`, now public). When the answer changed and the page still shows the game (`MainActivity.gameSettingsAgainFor`), the page is built once more. The same answer builds nothing, so the page does not loop.
 - **Check:** `peanuts/tests/test_shader_update_off_main.py` (no file read left in the card's main-thread part; rebuilt only on a changed answer, for the game still shown). Not run on a device.
 - **Found on:** [Hades](../../dm/games/0100535012974000/README.md) on 0.1.10 (a Discord build log, Xiaomi M2102J20SG, Android 13, the game on an SD card); a launcher mechanism, for every game with an older shader library.
+
+### Launch-1 shader parts prepared for near = 0 discarded by `depth_mode gl` games (Android)
+
+- **Symptom:** on the first launch of an unseeded game that uses NVN depth mode `near = -w` (GL), the pre-launch shader parts pass compiles thousands of programs (`preparing shaders: ...`), and then the first frame discards the entire cache when NVN switches to `near = -w`, forcing runtime shader compilation during play.
+- **Cause:** `pcl_open()` in `dm/gfx/vk_android/vka_pso.c` defaulted to `near = 0` (`DM_VK_PSO_PREP_DEPTH0=1`) whenever no prewarm list or seed existed, without consulting the profile's `depth_mode` key.
+- **Fix:** `dm/games/game.py` distinguishes an explicit `depth_mode` (`gl` = 1, `zero` = 2) from unset (0) as `DM_GAME_DEPTH_MODE` in the runtime profile (`profile_rt.h`, `gen_runtime_profile.py`), and `pcl_open()` uses `DM_GAME_DEPTH_MODE` when neither `DM_VK_PSO_PREP_DEPTH0`, a prewarm list, nor a seed overrides it.
+- **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md) (12,028/12,028 built in 26.9 s, 0 discarded), [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md) (10,681/10,681 in 29.7 s, 0 discarded), and [Xenoblade Chronicles 3](../../dm/games/010074F013262000/README.md) (17,648/17,648 in 154.3 s, 0 discarded) on AYN Thor and Odin 2 (Turnip 27.0.0-R2).
+- **Check:** `python dm/peanuts/profile/gen_runtime_profile.py check-all` validates the updated runtime profile schema across all 218 titles.

@@ -66,6 +66,7 @@ int main(int argc, char **argv) {
     printf("tbuf_copy_off=%d\n", (int)p->tbuf_copy_off);
     printf("sparse_plain_all=%d\n", (int)p->sparse_plain_all);
     printf("audio_clock_own=%d\n", (int)p->audio_clock_own);
+    printf("depth_mode=%d\n", (int)p->depth_mode);
     printf("baseline=%d\n", (int)p->baseline);
     printf("address_space=%d\n", (int)p->address_space);
 // END GENERATED: scalar-dump

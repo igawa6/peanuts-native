@@ -107,6 +107,7 @@ typedef struct {
     uint32_t baseline;   // PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
     uint32_t address_space;   // game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)
     uint32_t audio_clock_own;   // PEANUTS: game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)
+    uint32_t depth_mode;   // PEANUTS: game.tsv depth_mode (0 unset, 1 gl, 2 zero; vka_pso.c pcl_open)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 

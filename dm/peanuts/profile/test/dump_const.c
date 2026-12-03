@@ -62,6 +62,7 @@ int main(void) {
     printf("tbuf_copy_off=%d\n", (int)DM_GAME_TBUF_COPY_OFF);
     printf("sparse_plain_all=%d\n", (int)DM_GAME_SPARSE_PLAIN_ALL);
     printf("audio_clock_own=%d\n", (int)DM_GAME_AUDIO_CLOCK_OWN);
+    printf("depth_mode=%d\n", (int)DM_GAME_DEPTH_MODE);
     printf("baseline=%d\n", (int)DM_GAME_BASELINE);
     printf("address_space=%d\n", (int)DM_GAME_ADDRESS_SPACE);
 // END GENERATED: scalar-dump

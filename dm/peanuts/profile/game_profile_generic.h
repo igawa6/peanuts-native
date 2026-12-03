@@ -80,6 +80,7 @@
 #define DM_GAME_TBUF_COPY_OFF (g_profile.tbuf_copy_off)   // PEANUTS: game.tsv tbuf_copy off (vka_draw.c tbuf_view)
 #define DM_GAME_SPARSE_PLAIN_ALL (g_profile.sparse_plain_all)   // PEANUTS: profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_mirror_mip)
 #define DM_GAME_AUDIO_CLOCK_OWN (g_profile.audio_clock_own)   // PEANUTS: game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)
+#define DM_GAME_DEPTH_MODE (g_profile.depth_mode)   // PEANUTS: game.tsv depth_mode (0 unset, 1 gl, 2 zero; vka_pso.c pcl_open)
 #define DM_GAME_BASELINE (g_profile.baseline)   // PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
 #define DM_GAME_ADDRESS_SPACE (g_profile.address_space)   // game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)
 // END GENERATED: scalar-defines
