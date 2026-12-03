@@ -1343,11 +1343,27 @@ static void gmem_reach(uint64_t key, const sb_peek *p) {
     }
     #undef SEG
 }
+// DM_VK_PEEK_DUMP=<dir> (diagnostic, with DM_VK_SB_PEEK / DM_VK_UB_PEEK): the first time each distinct buffer (address and size) a peeked shader binds is seen, its bytes as the CPU sees
+// them are written to <dir>/<key>_st<stage>_b<binding>_<ub|sb>_<address>_<size>.bin (a storage buffer up to 64 MiB, read 1 MiB at a time; at most 64 files), to run the shader
+// on the host with its real inputs (dm/gfx/tools/spv_mesh_run.py). Monster Hunter Rise's pixel shaders e518cc4b / 59b720da walk a tree in a storage buffer and hang the GPU
+static void peek_dump(uint64_t key, int st, const vka_res *r, int ub) {
+    const char *dir = getenv("DM_VK_PEEK_DUMP"); if (!dir || !*dir || !r->size) return;
+    static struct { uint64_t addr, size; } seen[64]; static int ns;
+    for (int i = 0; i < ns; i++) if (seen[i].addr == r->addr && seen[i].size == r->size) return;
+    if (ns >= 64) return;
+    seen[ns].addr = r->addr; seen[ns].size = r->size; ns++;
+    char path[512]; snprintf(path, sizeof path, "%s/%016llx_st%d_b%u_%s_%llx_%llx.bin", dir, (unsigned long long)key, st, r->binding, ub ? "ub" : "sb", (unsigned long long)r->addr, (unsigned long long)r->size);
+    FILE *f = fopen(path, "wb"); if (!f) { VLOG("peek dump: cannot write %s", path); return; }
+    uint64_t n = r->size < (64ull << 20) ? r->size : (64ull << 20), done = 0; static uint8_t buf[1 << 20];
+    while (done < n) { size_t c = (size_t)(n - done < sizeof buf ? n - done : sizeof buf); if (!cpu_read(r->addr + done, buf, c)) break; fwrite(buf, 1, c, f); done += c; }
+    fclose(f); VLOG("peek dump: %s: %llu of %llu bytes", path, (unsigned long long)done, (unsigned long long)r->size);
+}
 static void sb_peek_note(uint64_t key, int st, const vka_res *r) {
     static uint64_t keys[64]; static int nk = -1;
     if (nk < 0) { nk = 0; for (const char *q = getenv("DM_VK_SB_PEEK"); q && *q && nk < 64;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; keys[nk++] = k; q = *e == ',' ? e + 1 : e; } }
     int hit = 0; for (int i = 0; i < nk && !hit; i++) hit = keys[i] == key;
     if (hit) sb_watch_add(key, r);
+    if (hit) peek_dump(key, st, r, 0);
     if (!hit || atomic_load(&g_peek_lines) >= VKA_LOG_LINES(200)) return;
     uint64_t vka_frame(void);
     if (vka_frame() < VKA_LOG_FROM()) return;   // not yet: the lines are kept for the frames asked for
@@ -1364,6 +1380,7 @@ static void ub_peek_note(uint64_t key, int st, const vka_res *r) {
     static uint64_t keys[64]; static int nk = -1;
     if (nk < 0) { nk = 0; for (const char *q = getenv("DM_VK_UB_PEEK"); q && *q && nk < 64;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; keys[nk++] = k; q = *e == ',' ? e + 1 : e; } }
     int hit = 0; for (int i = 0; i < nk && !hit; i++) hit = keys[i] == key;
+    if (hit) peek_dump(key, st, r, 1);
     uint64_t vka_frame(void);
     if (!hit || vka_frame() < VKA_LOG_FROM() || !peek_room()) return;
     int ats[8], na = peek_ats("DM_VK_UB_PEEK", ats);   // one line per window, each counted
@@ -1427,6 +1444,7 @@ static void rt_peek(const char *what, int i, const tex_t *t, const vka_img *im, 
 static int ssbo_desc(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *bi) {
     VkBuffer b; VkDeviceSize o;
     uint64_t run = vka_gpu_addr_run(addr, size ? size : V.sb_range, &b, &o);
+    if (size && run < size) { VkBuffer wb; VkDeviceSize wo; uint64_t wr = vka_vwin_run(addr, size, &wb, &wo); if (wr) { b = wb; o = wo; run = wr; } }   // PEANUTS: a range of a virtual pool across several runs of physical memory, as one sparse buffer
     if (!run) { UNPLACED(UNP_STORAGE, addr); VRED_ONCE("storage buffer at %#llx is not in placed guest RAM: it is not bound", (unsigned long long)addr); return 0; }   // PEANUTS: counted
     if (run > V.sb_range) run = V.sb_range;
     *bi = (VkDescriptorBufferInfo){b, o, run}; return 1;
@@ -1884,6 +1902,12 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             int storage = r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
             switch (r[i].what) {
             case VKA_R_BUF: ok = storage ? ssbo_desc(r[i].addr, r[i].size, bi) : ubo_desc(r[i].addr, r[i].size, bi);
+                // A storage buffer bound shorter than the game bound it (a range of a virtual pool cut at the first run of physical memory, ssbo_desc): the shader's reads past what is bound are undefined
+                if (ok && storage && r[i].size && bi->range < r[i].size) {
+                    static struct { uint64_t key, addr, size; unsigned binding; } seen[64]; static int ns; int dup = 0;   // (render thread only) each distinct shader, binding and buffer once
+                    for (int q = 0; q < ns; q++) dup |= seen[q].key == sh->key && seen[q].addr == r[i].addr && seen[q].size == r[i].size && seen[q].binding == r[i].binding;
+                    if (!dup && ns < 64) { seen[ns].key = sh->key; seen[ns].addr = r[i].addr; seen[ns].size = r[i].size; seen[ns].binding = r[i].binding; ns++;
+                    VRED("shader %016llx binding %u: storage buffer %#llx size %#llx is bound with %llu bytes only (the shader may read past them)", (unsigned long long)sh->key, r[i].binding, (unsigned long long)r[i].addr, (unsigned long long)r[i].size, (unsigned long long)bi->range); } }
                 if (ok && storage && (r[i].flags & DMSH_VK_BF_RW)) {   // the shader may store into it
                     // PEANUTS: a storage buffer bound with a size of its own is a real range: its stores are kept as a storage texel buffer's, so a buffer texture over
                     // it is not read through the CPU's bytes while the work that stores into it is not done (vka_tbuf.h vka_tbuf_sb_tb). On for every game: the bytes

@@ -147,6 +147,7 @@ typedef struct {
     uint32_t guest_type, local_type, upload_type;   // guest RAM (DEVICE_LOCAL|HOST_VISIBLE|HOST_COHERENT|HOST_CACHED, or the nearest), images, upload arenas
     VkSemaphore tl;                                 // the timeline: value n = submission n has completed
     pthread_mutex_t qmu;                            // the queue is shared by the submit and present threads
+    int sparse_buf;                                 // sparse buffers can be bound (vka_vwin_run): sparseBinding and sparseResidencyBuffer, binding on the replay's queue
     int sparse_res;                                 // sparse residency images can be made (vka_sparse.c): binding on the queue, 2D residency, standard block shape, strict non-resident reads
     uint64_t tl_queued;                             // the highest timeline value a vkQueueSubmit so far signals (under qmu): what a later submission on the queue may wait for
     int tl_host;                                    // the GPU signals no timeline: submissions get fences and the host signals their values (vka_dev.c "Host-signalled timelines")
@@ -247,6 +248,9 @@ uint64_t vka_tex_mem_nolock(int *n);
 
 // Sparse residency images (vka_sparse.c): memory only behind the 64 KB tiles a sparse pool's texture has mapped
 typedef struct vks_img vks_img;
+int vks_timeline(void);                             // the sparse timeline exists (made on the first call): 1 = yes
+int vks_buf_bind(VkBuffer buf, VkDeviceSize at, VkDeviceSize n, VkDeviceMemory mem, VkDeviceSize moff);   // queue a bind of n bytes of a sparse buffer at `at` to mem + moff (mem NULL: unbind); 1 = queued
+uint64_t vka_vwin_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off);   // vka_mem.c: a range of a virtual pool across several runs of physical memory as one buffer range (len), or 0
 int vks_on(void);                                   // the device can (V.sparse_res) and DM_VK_SPARSE_RES is not 0
 int vks_va_take(uint64_t bytes);                    // sparse address space for an image of that virtual size: 1 = taken
 void vks_va_give(uint64_t bytes);

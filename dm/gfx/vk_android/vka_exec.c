@@ -523,6 +523,20 @@ void vka_exec_hang_report(uint64_t fence) {
                            g_slot_parts[k] - 1, g_part_seen);
     vka_qtrace_dump();   // the scheduler's and the submissions' last events (vka_worker.c, DM_VK_QS_TRACE)
 }
+// A fence that has not been reached for 2 s (vka_dev.c, before the device is declared lost: its queries can still be read): how far the GPU got in each slot's last submission. The part
+// lines above only read the parts finished while the submission was still being recorded, a few ms in, which says how far the GPU had got then and not where it stopped (a hang in
+// Monster Hunter Rise read "7 of 20 finished" in one run and "4 of 12" in the next). Parts run in order, so the first part without a result is the one the GPU is stuck in (or the
+// last one it began); with DM_VK_PARTLOG its draws are in the part lines of that frame
+void vka_exec_stall_parts(void) {
+    if (!g_qp) return;
+    for (unsigned k = 0; k < NSLOT; k++) {
+        if (!g_slot_ts[k]) continue;
+        uint32_t np = g_slot_parts[k]; if (np > NCHUNK + 1) np = NCHUNK + 1;
+        uint32_t done = 0;
+        while (done < np) { uint64_t t[2]; if (qf.get(V.dev, g_qp, k * QPS + 2 * done, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT)) break; done++; }
+        if (done < np) VRED("GPU stall: slot %u (frame %llu): %u of %u parts have a result; the first without one is part %u", k, (unsigned long long)g_slot_frame[k], done, np, done + 1);
+    }
+}
 
 // Where a submission's recording time goes besides its draws, for the pace line (vka_exec_phases, cumulative ns): mtl_sub_begin (the slot's fence, the segment joins,
 // the command buffer's reset and begin, the texture re-uploads and descriptor table updates of vka_tex_prepare: the "prepare" part, timed apart) and the commit (the pass
