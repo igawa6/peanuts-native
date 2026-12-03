@@ -2,7 +2,7 @@
 // initialization. A renderer opened without effects passes every update straight to the SDK, with no wait and no catch-up frame; one with effects is held as before; DM_AUDREN_WAIT
 // set (1, 0 or empty) holds every renderer as before, and still chooses how a held update gets its frame. The effect count is read only from a parameter in a layout the host knows
 // (the revision at +0x34, or SDK 8's at +0x38); any other is held. Nothing renders here (there is no render thread), so a held update that finds no frame since the one before
-// renders a catch-up frame (after waiting 15 ms for the render thread's frame when none is queued, unless DM_AUDREN_WAIT is 0 or empty): the catch-up count tells a held renderer
+// renders a catch-up frame (after waiting 6 ms for the render thread's frame when none is queued, unless DM_AUDREN_WAIT is 0 or empty): the catch-up count tells a held renderer
 // from one that is not. Each case runs in a process of its own, since the switch is read once.
 #include "../hle.h"
 #include <assert.h>
@@ -126,7 +126,7 @@ static void case_default(void) {
     assert(!ar_holds(plain) && ar_holds(fx));
     uint64_t t0 = now_ns();
     for (int i = 0; i < 5; i++) { update(plain); update(fx); }
-    assert(now_ns() - t0 >= 15000000u);   // fx's first held update waited 15 ms for the render thread's frame (the later ones find a catch-up frame queued and render the next at once)
+    assert(now_ns() - t0 >= 6000000u);   // fx's first held update waited 6 ms for the render thread's frame (the later ones find a catch-up frame queued and render the next at once)
     assert(sys_updates(plain) == 5 && atomic_load(&plain->catchups) == 0 && atomic_load(&plain->renders) == 0);
     assert(sys_updates(fx) == 5 && atomic_load(&fx->catchups) == 4);
     for (int i = 0; i < 20; i++) update(plain);   // many updates in a row: none is held
@@ -142,7 +142,7 @@ static void case_wait_on(void) {   // DM_AUDREN_WAIT=1: every renderer held as b
     assert(ar_holds(plain) && ar_holds(fx));
     uint64_t t0 = now_ns();
     check(plain, 1);
-    assert(now_ns() - t0 >= 15000000u);
+    assert(now_ns() - t0 >= 6000000u);
     check(fx, 1);
     close_renderer(plain); close_renderer(fx);
 }
