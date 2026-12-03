@@ -2238,3 +2238,13 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Found on:** DARK SOULS: REMASTERED 1.0.3 (`01004AB00A260000`) on AYN Thor (`PurpleVK T30` and Qualcomm `512.676.53`: `[dm] [vk] depth resolve drawn (format 130): serial 24 level 0 -> serial 12 level 0, 1920x1080`, `0` depth-resolve REDs, restored depth occlusion).
 - **Check:** `make -C dm/host/tests GAME=0100000000010000 B=/tmp/b /tmp/b/t_android_depth_resolve` (validates embedded `vka_depthcopy_frag` / `vka_depthresolve_frag` SPIR-V headers and `vka_t2tpath.h`), `spirv-val --target-env vulkan1.1`, plus `nxreplay` on Turnip and Qualcomm (`0` depth-resolve REDs).
 <!-- PEANUTS(upstream-candidate) end -->
+
+<!-- PEANUTS begin -->
+### Command encoder thread crashes in `vulkan.adreno.so` on Qualcomm's driver before 512.800 (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** (Android, Qualcomm's own driver `driverID` 8 before `512.800`, e.g. `512.762.49` on Adreno 750) `SIGSEGV` inside `vulkan.adreno.so` during `vkCmdBindVertexBuffers2` (`E_vkCmdBindVertexBuffers2`) on the command encoder thread (`vk-enc`) when the encoder ring wraps at `RING - 0x58`. Setting `DM_VK_ENC=0` avoids the crash.
+- **Cause:** Qualcomm proprietary drivers before `512.800` crash on some high-draw-count workloads when Vulkan commands are recorded on the separate command encoder thread instead of the replay thread.
+- **Fix:** per game, in the profile: `vk_enc_qcom_old off` in `game.tsv` (default `on`) makes `vka_enc.c` (`vka_enc_start`) disable the command encoder thread (`DM_VK_ENC=0`) on Qualcomm drivers before `512.800` only (`V.qcom_old`), logging `[vk] [auto] DM_VK_ENC=0 because profile vk_enc_qcom_old off on Qualcomm driver before 512.800`. `DM_VK_ENC=0` / `1` overrides it either way. Games without the key, Turnip, Qualcomm `512.800` or later, and other drivers keep the command encoder thread on.
+- **Found on:** Monster Hunter Stories 2: Wings of Ruin (`0100E21011446000`, `1.5.2`, profile in #1429) on OnePlus 13R (Adreno 750, Android 17, Qualcomm `512.762.49`).
+<!-- PEANUTS end -->
