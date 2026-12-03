@@ -1,4 +1,4 @@
-# Game profile of Monster Hunter Rise (Switch, base game cartridge dump v0 + update 16.0.2 = v2228224, Sunbreak included)
+# Game profile of Monster Hunter Rise (Switch, base game cartridge dump v0 + update 16.0.1 = v2162688, Sunbreak included)
 # Format: see dm/games/README.md
 # Capcom's RE Engine on SDK 11.4.3 (the same sdk / subsdk0 builds as Metroid Dread and 13 Sentinels), NVN. Everything lives in RE Engine PAK archives (re_chunk_000.pak + 16 patches, 19.6 GB, KPKA v4,
 # zstd / deflate entries); the shaders are its SDF definitions inside them (shader_split.py kpka_jobs / sdf_shaders: 63,111 shaders, 102,345 vertex / pixel pairs). main is 314 MB (125 MB of text),
@@ -17,10 +17,10 @@ app_category	public.app-category.action-games
 pad_layout	full
 
 # ---- Versions ----
-# only the merged 16.0.2 copy is extracted
-build	v2228224	16.0.2	main=c9a3dd7702075ecd90101f4555389582	subsdk0=507f19d1240d09d00992248e8a0fd77e	sdk=2d369d9999e3e10e665106f840ffff9b
-package	v2228224
-shader_versions	v2228224
+# merged 16.0.1 copy extracted from the user's update NSP ExeFS
+build	v2162688	16.0.1	main=55d50ca1805e9c5bba508d601add852f	subsdk0=507f19d1240d09d00992248e8a0fd77e	sdk=2d369d9999e3e10e665106f840ffff9b
+package	v2162688
+shader_versions	v2162688
 
 # ---- Files ----
 # load order as on Horizon: main, subsdk*, sdk (subsdk0 = NintendoSDK_movie 11.4.3: the opening movies are H.264 into an NVN texture with AAC 5.1 sound)
