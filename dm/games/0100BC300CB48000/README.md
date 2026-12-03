@@ -48,6 +48,19 @@ Run the command printed by `scripts/build_ipa_from_nsp.py --platform mac`. Use `
 - Shared-code regression selection: Smash for the NRO path (static checks; it has no smoke route), Wonder and Odyssey for Nintendo's NVN paths, Kirby for another engine's NVN resource lifecycle, and Obra Dinn for Unity. Short smoke routes were chosen to limit gameplay; other builds on the same Mac make timing comparisons noisy.
 - Final quick regression: Smash (static only, no shader corpus or smoke route), Kirby and Odyssey are marked pass. Odyssey reaches the same scene at 59.9 fps in both runs. Obra Dinn is marked changed (28.6 → 59.9 fps); the baseline logged loss of window focus, so this is not a controlled performance improvement. Wonder is flagged for a screenshot mismatch: the baseline reached the Flower Kingdom dialogue, while the candidate was still confirming its character; both pictures render correctly, but the timed-input route does not compare the same scene. There are no new shader/interface failures or red diagnostics in the four boot routes. The overall report remains REGRESSION because of Wonder; it is retained in the NSP folder's `0100BC300CB48000-work/regress-final/`.
 
+### Android playtest
+
+2026-12-02: FFX 1.0.0 with both DLCs linked, on a Retroid Pocket 6 (QCS8550, Adreno 740, 8 GB RAM, Android 13). Peanuts test APK `0.1-bringup`, host commit `7fa6ddbf4ac6`. Both runs started from an empty pipeline cache and separate copies of the same save. No crash was recorded.
+
+| Driver | Last timed frame from launch | Median sampled FPS | Median of 300-frame p50s | Slowest frame | Peak logged footprint |
+|---|---:|---:|---:|---:|---:|
+| Qualcomm system `69e13475cb` (`0x802a4035`) | 16m 48s | 29.9 | 33.49 ms | 1,723 ms | 2,936 MiB |
+| Turnip 27.0.0-R2 (`2648b2059f`) | 14m 09s | 29.9 | 33.48 ms | 1,623 ms | 3,611 MiB |
+
+- **Qualcomm:** About 17 FPS loading the save, brief drops to about 5 FPS at some rendered cutscene transitions, and recovery to 30 FPS. Some graphical flicker. The X menu reached about 60 FPS. A new save was created.
+- **Turnip:** Loading still slowed down. No flicker was observed on the tested route.
+- This round tested Play from a prepared pack, not Prepare. X-2, reloading the new save, and game speed were not checked. The Retroid's 8 GB RAM is below the release-list requirement.
+
 ## Found on this game
 
 - [NRO tables and snapshots](../../../docs/reference/services.md#nro-tables-sized-from-the-manifest-and-snapshots-taken-on-demand).
