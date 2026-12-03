@@ -1,0 +1,36 @@
+# Game profile of A Short Hike (Switch, update 1.9.211 = v524288), Unity 2019.4.29f1 IL2CPP with FMOD, SDK 12.3.9, NVN.
+# PEANUTS: a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
+# Format: see dm/games/README.md
+
+# ---- Identity ----
+title_id	01004890117B2000
+program_id	01004890117B2000
+
+# ---- App ----
+name	A Short Hike
+ipa	AShortHike.ipa
+app_category	public.app-category.adventure-games
+
+# ---- Versions ----
+build	v524288	1.9.211	main=a09a7fe78f579b4ca7f97b8a8b9c27cf	subsdk0=be1ee79a9968a35a6b63fc8f1036a6d4	sdk=e8cdceb1e77a8465fe20f21928e8d296
+package	v524288
+shader_versions	v524288
+
+# ---- Files ----
+# every module main imports from; subsdk0 is NintendoSDK_movie
+modules	main subsdk0 sdk
+romfs_marker	Data/sharedassets2.assets
+zip_store	.assets:.bundle:.dat:.png:.resource:.ress
+
+# ---- Memory ----
+# survey guess (NPDM declares 16 MB system resource; virtual address memory enabled)
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x1000000
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	A Short Hike shaders
+depth_mode	zero
