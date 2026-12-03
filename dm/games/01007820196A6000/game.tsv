@@ -30,6 +30,12 @@ app_pool	0xCD500000
 # the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
 sys_resource	0x0
 
+# ---- Rendering ----
+# Qualcomm's driver before 512.800 (512.676, Adreno 740): with push descriptors a SIGSEGV in vkResetCommandBuffer (a freed pointer in the driver's own per-command-buffer
+# state is garbage) at the station clock of the opening, in 6 of 6 runs (also with DM_VK_PUSH_DELTA=0, DM_VK_ENC=0, DM_VK_CHUNK=0 or the validation layer, which reported
+# nothing about it); without them past it (README.md). Turnip and newer Qualcomm drivers keep push descriptors. DM_VK_PUSH_DESC still overrides it
+push_desc_qcom_old	off
+
 # ---- Shader split ----
 shader_groups	/shaders.rpf=effects main=main
 shader_note	Red Dead Redemption effect shaders (rgxd in shaders.rpf and main)
