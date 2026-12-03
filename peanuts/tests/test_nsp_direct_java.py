@@ -1,5 +1,5 @@
 """JVM unit tests for NSP Direct Stage 2 Java classes:
-dev.peanuts.build.NspDirect, dev.nxnative.android.DumpLayout, RomfsCheck, and Pack.
+dev.peanuts.build.NspDirect, dev.nxnative.android.DumpLayout, RomfsCheck, Pack, and GameFilesBridge (a mod port's reads of the game, #1552).
 
 Compiles with javac -Xlint:all -Werror and runs under java with no Android SDK dependency.
 """
@@ -253,6 +253,26 @@ public final class NspDirectJvmTest {
         check(skipped.isEmpty(), "Pack.aocLinks no skipped");
         check(dlcNsp.getAbsolutePath().equals(links.get("1.nsp")), "Pack.aocLinks maps 1.nsp -> dlcNsp");
 
+        // 4b. A mod port's reads of the game's own files (GameFilesBridge.romfsFile, #1552): through the direct reader, not as a .nup
+        byte[] sarc = "SARC message archive".getBytes(StandardCharsets.UTF_8);
+        int[] asked = {0};
+        NspDirect.setReaderForTest((spec, rel, max) -> {
+            asked[0] = max;
+            if (spec.equals(wantSpec) && "UI/USen/message.sarc".equals(rel)) return sarc;
+            if (spec.equals(wantSpec) && "UI/Big/message.sarc".equals(rel)) return new byte[max];   // as large as the read gives: maybe cut short
+            return null;
+        });
+        try {
+            check(Arrays.equals(GameFilesBridge.romfsFile(direct, packDir, "UI/USen/message.sarc"), sarc), "GameFilesBridge reads a direct game's RomFS file");
+            check(asked[0] == GameFilesBridge.DIRECT_MAX, "with the whole read the importer gives");
+            check(GameFilesBridge.romfsFile(direct, packDir, "UI/None/message.sarc") == null, "GameFilesBridge: null for a file the direct game does not have");
+            boolean bigThrew = false;
+            try { GameFilesBridge.romfsFile(direct, packDir, "UI/Big/message.sarc"); } catch (IOException e) { bigThrew = e.getMessage().contains("MB or more"); }
+            check(bigThrew, "GameFilesBridge refuses a file the read may have cut short");
+        } finally {
+            NspDirect.setReaderForTest(null);
+        }
+
         // 5. Missing source file behavior (DLC missing -> skipped; update missing -> DumpLayout.find & Pack.romfsPath fail clearly)
         check(dlcNsp.delete(), "delete dlcNsp");
         List<String> skipped2 = new ArrayList<>();
@@ -342,7 +362,7 @@ class NspDirectJavaTests(unittest.TestCase):
             srcs = [
                 BUILD / 'Compressed.java',
                 BUILD / 'NspDirect.java',
-                *(UP / f'{n}.java' for n in ('Nup', 'Nsp', 'Zstd', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Profile', 'ShaderLibs')),
+                *(UP / f'{n}.java' for n in ('Nup', 'Nsp', 'Zstd', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Profile', 'ShaderLibs', 'GameFilesBridge')),
                 stub,
                 runner,
             ]
