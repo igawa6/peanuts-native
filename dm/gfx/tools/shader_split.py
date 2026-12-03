@@ -3787,7 +3787,7 @@ def scan_blob(d, label, out, depth=0, left=None):
     # PEANUTS(upstream-candidate): Big Ant Studios' shader blob (Tiebreak), read only where no other reader found a shader and the blob holds no BNSH file or GLSLC output, so other games' tables stay as they were.
     # Never in main, which has its own readers after this one (raw_shaders, glslc_shaders): in Xenoblade Chronicles: Definitive Edition's main it paired one more control section
     # beside the six of its SLCT, the split's table then differed from the profile's and every phone build stopped (#1381)
-    if len(out) == had and not label.startswith('main') and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))
+    if len(out) == had and not label.startswith('main') and d[:4] != b'VPAK' and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))   # a VPAK archive is read by vpak_dumps: Big Ant's blob reader took a stretch of one for a shader whose code area held the control magic
 
 def group(label):
     """source group (second half of the package file name)"""

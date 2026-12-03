@@ -68,5 +68,23 @@ class VpakDumps(unittest.TestCase):
         self.assertIn('[RED]', said)
 
 
+class VpakAndTheBigAntFallback(unittest.TestCase):
+    """scan_blob offers a blob no reader took to Big Ant's blob reader (bigant_shaders). A VPAK archive is read by vpak_dumps, so it must not go there: on Metal Gear Solid 4's archive it took
+    a stretch of bytes for a shader whose code area held the control magic, and the split stopped on it."""
+    def calls(self, blob):
+        seen = []
+        real = ss.bigant_shaders
+        ss.bigant_shaders = lambda d, label: seen.append(label) or []
+        try: ss.scan_blob(blob, 'x', [])
+        finally: ss.bigant_shaders = real
+        return seen
+
+    def test_a_blob_with_the_control_magic_goes_to_the_big_ant_reader(self):
+        self.assertEqual(self.calls(bytes(64) + ss.CTL_MAGIC + bytes(64)), ['x'])
+
+    def test_a_vpak_archive_does_not(self):
+        self.assertEqual(self.calls(b'VPAK' + bytes(60) + ss.CTL_MAGIC + bytes(64)), [])
+
+
 if __name__ == '__main__':
     unittest.main()
