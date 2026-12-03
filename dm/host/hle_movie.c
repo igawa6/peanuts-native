@@ -103,8 +103,10 @@ typedef struct {
 #endif
     uint64_t dec_n, dec_ns, dec_max;            // decode timing (on the host thread, per packet)
     unsigned long avc_ahead;                     // PEANUTS(upstream-candidate): H.264 pictures handed out with no packet waiting (md_pump)
+    int64_t pic_pts; int pic_seen;               // PEANUTS: the time of the last video picture queued (md_out_pts); pic_seen: one was queued since the last reset
     unsigned long ncall[24];
 } mdec_t;
+static int64_t md_out_pts(mdec_t *d, int pic, int64_t pts);   // PEANUTS: below md_reset
 
 static struct {
     void (*signal)(void *ev);
@@ -599,7 +601,7 @@ static void md_pump(mdec_t *d) {
             d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
             d->jslot = s; d->jflush = 1; md_job(d, MDJ_TAKE); int got = d->jgot;
             dm_host_mutex_lock(&d->mu);
-            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : d->drain_pts; d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
+            d->out[s].pic = got; d->out[s].pts = md_out_pts(d, got, got ? d->jpts_out : d->drain_pts); d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;   // PEANUTS: md_out_pts
             if (!got) d->avc_drain = 0;
             pthread_mutex_unlock(&d->mu);
             md_pump_ev(d, 1); // PEANUTS: nxnative 75c1a8cf (video decoder on its own thread)
@@ -643,7 +645,7 @@ static void md_pump(mdec_t *d) {
         dm_host_mutex_lock(&d->mu);
         d->infree[d->ninfree++] = pk.in;
         int ready = got || eos;   // an end-of-stream packet without a picture still yields an output to carry the flag back
-        if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && avc ? d->jpts_out : pk.pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
+        if (ready) { d->out[slot].pic = got; d->out[slot].pts = md_out_pts(d, got, got && avc ? d->jpts_out : pk.pts); d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }   // PEANUTS: md_out_pts
         else d->out[slot].used = 0;
         if (more) { d->avc_drain = 1; d->drain_pts = pk.pts; }
         int ineos = d->in_eos;
@@ -775,6 +777,16 @@ HLE_FORCE("_ZN5movie7Decoder5StartEv", "movie decoder start: all inputs empty, n
     md_defer(d, 0);
     return 0;
 }
+// PEANUTS: the time of a video output, called with mu held. A picture's own time is kept as the last one. With the profile's movie_eos_last_time on, an end-of-stream output
+// without a picture takes the last picture's time when its packet's is not later, as an Android decoder carries the stream's last time on it. Spyro Reignited Trilogy sends its
+// end-of-stream packets with time 0, and its movie player (main+0x2e88930) keeps the difference between a video output's time and the one before it in a global and starts the
+// next movie's clock from it: an end of stream at time 0 after a picture at 3.28 s made the next movie's frames 3.28 s early, read unsigned as never due, so the title screen's
+// movie took 16 frames, showed none and stopped (a black screen). Audio outputs keep the packet's time, and so does every output of a game without the row
+static int64_t md_out_pts(mdec_t *d, int pic, int64_t pts) {
+    if (MD_AUDIO(d) || !DM_GAME_MOVIE_EOS_LAST_TIME) return pts;
+    if (pic) { d->pic_pts = pts; d->pic_seen = 1; return pts; }
+    return d->pic_seen && pts <= d->pic_pts ? d->pic_pts : pts;
+}
 // clear the queues and slots; with close, the libvpx decoder is closed too (rebuilt at the next packet)
 static void md_reset(mdec_t *d, int close) {
     dm_host_lock(&d->dmu);   // wait for the packet being decoded
@@ -785,7 +797,7 @@ static void md_reset(mdec_t *d, int close) {
     // control thread flushes to loop an activity preview, and sends them after the flush (SendInputBufferForDecode claims them back). Those are withheld for a while (h_movie_AcqIn)
     uint64_t now = now_ns();
     for (int i = 0; i < MD_NIN; i++) { d->infree[i] = i; d->instale[i] = d->inown[i] ? now : 0; d->inown[i] = 0; }
-    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0;
+    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0; d->pic_seen = 0;   // PEANUTS: md_out_pts
     // a flush keeps each slot's last picture: the same game reads an output it acquired before the flush right after it (a black frame in the loop otherwise)
     for (int i = 0; i < MD_NOUT; i++) { d->out[i].used = 0; d->out[i].cli = 0; d->out[i].rnd = 0; if (close) d->out[i].pic = 0; }
     pthread_mutex_unlock(&d->mu);

@@ -1,0 +1,45 @@
+# PEANUTS: Spyro Reignited Trilogy (Switch update 1.01, v65536, over the base game 1.0, v0), SDK 6.4.0, Unreal Engine 4.20 (version 7 paks, version 1 shader code archives).
+# PEANUTS: Provisional profile: the survey's values and the split's tables. On an AYN Thor (Turnip) it boots, plays its logo and title screen movies and plays past the title screen; frame rate and memory are not measured (README.md). The update's RomFS is a patch (BKTR) over the base's,
+# PEANUTS: so the game is imported from both NSPs (peanuts/docs/NEW-GAME.md step 1); the base game alone is not registered.
+
+# ---- Identity ----
+title_id	010077B00E046000
+program_id	010077B00E046000
+
+# ---- App ----
+name	Spyro Reignited Trilogy
+ipa	SpyroReignitedTrilogy.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v65536	1.01	main=d2775fafcf4835cbd8f3742fed923e8b	subsdk0=b2bfdeddd143de2d821031fe668d097b	sdk=e29be8ad6778527aa248310d0c71a8a5
+package	v65536
+shader_versions	v65536
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Falcon/Content/Paks/pakchunk1-Switch.pak
+zip_store	.mp4:.pak
+
+# ---- Memory ----
+# Unreal: nninitStartup reserves a 62 GB address region and its FMallocBinned3 takes 37 GB of it, so a 64 GB alias region for the bring-up on the Mac. The rewriter cuts the allocator in any Unreal 4 / 5 main (dm/tools/ue_malloc.py) and gives the region what the alias region has room for (dm/tools/ue_region.py), so an iPhone takes a smaller guest block, as Octopath Traveler 0's profile (docs/reference/memory.md)
+# PEANUTS: the survey's Unreal preset; main imports AllocateAddressRegion, IsVirtualAddressMemoryEnabled and SetMemoryHeapSize, as the other Unreal games with this preset
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 16 MB of system resource
+sys_resource	0x1000000
+
+# ---- Movies ----
+# PEANUTS: each movie ends with an end-of-stream packet at time 0, and the movie player (main+0x2e88930) starts the next movie's clock from the difference to the last picture: without the row
+# PEANUTS: the title screen's movie had every frame 3.28 s early and the screen stayed black (README.md, What it needs)
+movie_eos_last_time	on
+
+# ---- Shader split ----
+# the decoded shader code archives: the engine's global shaders and the game's material shaders
+# PEANUTS: ShaderArchive-Global-GLSL_SWITCH.ushaderbytecode (1,303 shaders) and ShaderArchive-Falcon-GLSL_SWITCH.ushaderbytecode (56,353) in pakchunk0-Switch.pak, version 1 archives whose
+# PEANUTS: shaders are zlib streams, decoded by the split itself (dm/gfx/tools/uepak.py v1_archives) on the PC and on the phone
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	Spyro Reignited Trilogy shaders (provisional profile)
