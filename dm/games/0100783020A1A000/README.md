@@ -4,7 +4,7 @@
 
 Update 1.0.0.55 (v327680); the update holds the whole game (exefs and romfs), so no base copy is extracted. SDK 19.3.14. MonoGame over NVN. Modules `main` and `sdk` only; no `subsdk`, no NRO files.
 
-**Status (current): runs on a Retroid Pocket 6 (Android 13, Adreno 740, Turnip) at 56–60 fps while walking (about 30 s read from the log); the owner's longer play held 60 fps with clean sound. The system driver (Qualcomm Adreno Vulkan, build 69e13475cb) ran about 70 s at 56.6-60.7 fps with no stall and no crash; Turnip was a T30 Mr Purple build, not the 27.0.0-R2 the guide names.** The first run aborted on the heap check (`mem_used`) and the next stalled to 1 fps in bursts (`audren_nowait`), both below. The profile is otherwise provisional: generated from the survey by `dm/games/profile_guess.py`, with the shader tables from `shader_split.py`.
+**Status (current): runs on a Retroid Pocket 6 (Android 13, Adreno 740, Turnip) at 56–60 fps while walking (about 30 s read from the log); the owner's longer play held 60 fps with clean sound. The system driver (Qualcomm Adreno Vulkan, build 69e13475cb) ran about 70 s at 56.6-60.7 fps with no stall and no crash; Turnip was a T30 Mr Purple build, not the 27.0.0-R2 the guide names.** The first run aborted on the heap check (`mem_used`) and the next stalled to 1 fps in bursts (`audren_nowait`), both below. The profile is otherwise provisional: generated from the survey by `dm/games/profile_guess.py`, with the shader tables from `shader_split.py`. `shader_files.tsv` (31 of the 3,576 RomFS files hold shaders) is from a full split (3 s); the targeted split (2 s) of the same build gives `shader_map.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv` byte for byte.
 
 ## Builds
 
@@ -47,5 +47,6 @@ General mechanisms first needed here; each applies to every game:
 
 ## Open
 
-- Memory layout beyond `mem_used`, frame rate and the SDK 19 differences are unmeasured.
+- Not run: frame rate caps (the median and slowest frame times and game speed per cap), the pipeline keys of each driver's run, a Turnip 27.0.0-R2 run (the Turnip run was a T30 Mr Purple build), memory at a heavy spot, fps from SurfaceFlinger. Memory values beyond `mem_used` are the survey's guess.
+- SDK 19 differences are unmeasured.
 - No companion known for this title.
