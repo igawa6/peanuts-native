@@ -42,6 +42,7 @@ The collection's launcher starts the game with `--region ww --lang en`, and the 
 
 ## Open
 
+- Possibly missing shaders: all 998 come from the game's own archives and `main`, and the tester saw none missing, but the game was not played through. A shader the library lacks would log `[RED] vk: shader ... not in the library` and skip those draws; none was seen so far, and we hope there are none.
 - The two `[RED]` lines above.
 - The NSP importer does not read program 2 (needs its own change).
 - The logic's speed at 60 in later scenes; other languages; the system GPU driver.
