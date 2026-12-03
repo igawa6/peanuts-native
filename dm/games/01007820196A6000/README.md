@@ -4,7 +4,7 @@ Update v458752, SDK 15.3.2 (`nnSdk-15_3_2`, `NintendoSDK_NVN-15_3_2`), NVN. Rock
 
 ## Status
 
-Boots, plays the opening and reaches player control on Turnip; crashes in the opening on Qualcomm's own driver (see [Open](#open)). Device results: see [Tested on](#tested-on).
+Boots, plays the opening and reaches player control on Turnip and on Qualcomm's own driver (with push descriptors off there, below). Device results: see [Tested on](#tested-on).
 
 ## Tested on
 
@@ -12,7 +12,19 @@ Boots, plays the opening and reaches player control on Turnip; crashes in the op
   - Turnip 27.0.0-R2 (Vulkan 1.4.367): language screen, EULA, title, new game, the opening cutscenes, then about 11 minutes of play in Armadillo (walking, running,
     vaulting, the first mission). 30.0 fps (the game's cap) walking and running, longest frame 42.4 ms (SurfaceFlinger); peak resident memory 1.65 GB, total PSS
     2.07 GB. Sound: no underruns in play (a few during the boot logos), the sound's lead stayed within -25 to -103 ms of the frames.
-  - Qualcomm's driver (build 69e13475cb): crashes about 3 minutes in, in the opening; no gameplay. See Open.
+  - Qualcomm's driver (512.676, build 69e13475cb), with `push_desc_qcom_old off`: the whole opening, then about 11 minutes of play in Armadillo (walking,
+    running, the saloon objective, mounting and riding the horse). 30.0 fps walking and running, longest frame 42.4 ms (SurfaceFlinger); peak resident memory
+    1.64 GB, total PSS 2.04 GB. Sound: no underruns in play, the sound's lead within -93 to +20 ms of the frames (mean -25 ms).
+    With push descriptors on, the opening crashed at the station clock in 6 of 6 starts.
+
+## Push descriptors on Qualcomm's driver before 512.800
+
+`push_desc_qcom_old off` (game.tsv): with push descriptors the driver's `vkResetCommandBuffer` faults (`SIGSEGV` at `0x02000000000000f0`, scudo `deallocate`) at the
+same shot of the opening (Armadillo station, the platform clock), about 3 minutes in. The pointer it frees comes from the driver's own per-command-buffer state
+and is not a heap pointer, so that state was overwritten inside the driver. It does not depend on the host's recording: it crashed the same way with
+`DM_VK_PUSH_DELTA=0` (whole pushes only), `DM_VK_ENC=0` (no encoder thread), `DM_VK_CHUNK=0 DM_VK_CHUNK_PASS=0` (one command buffer per submission), and under the
+Khronos validation layer, which reported no lifetime, in-use or threading error. With `DM_VK_PUSH_DESC=0` or the profile key it plays past the shot and on.
+Turnip runs the same shot with push descriptors. The key changes nothing on Turnip or on Qualcomm 512.800 and later (docs/reference/rendering.md).
 
 ## Builds
 
@@ -31,13 +43,9 @@ Boots, plays the opening and reaches player control on Turnip; crashes in the op
 
 ## Open
 
-- Qualcomm's driver (Adreno 740, build 69e13475cb): `SIGSEGV` at `0x02000000000000f0` in the driver's `vkResetCommandBuffer` (scudo `deallocate` under it) at the
-  same opening shot (Armadillo station, the platform clock) in four starts. It happens on the encoder thread or, with `DM_VK_ENC=0`, on the replay thread, and with
-  `DM_VK_CHUNK=0 DM_VK_CHUNK_PASS=0` at the slot's own command buffer instead of a part: so it is the reset of a command buffer recorded in that shot, not a thread
-  race or the part split. Not root-caused; Turnip runs the same shot.
 - The host's sound lead drifted to about -100 ms late in the Turnip run (the automatic mode only slows the sound, so a negative lead is not taken back).
   Crackle not judged.
 - `SetRenderEnableConditional` is not honoured (the host draws anyway): nothing wrong seen in what was played.
 
-- Memory keys are the survey's guess (`mem_reserve 0xb0000000`, `app_pool 0xCD500000`, `sys_resource 0x0`): `main` has 1,207 MB of bss. They held for the 11 minutes played.
+- Memory keys are the survey's guess (`mem_reserve 0xb0000000`, `app_pool 0xCD500000`, `sys_resource 0x0`): `main` has 1,207 MB of bss. They held for the 11 minutes played on each driver.
 - The display version string is not in the dump (no control data); the app shows 1.0.7.
