@@ -124,11 +124,13 @@ static uint64_t g_core_slice_ns = 0;   // (off by default: a 4 ms slice gave Xen
 static int core_lock_on(void) { if (g_core_lock < 0) { const char *e = getenv("DM_CORE_LOCK"); g_core_lock = e ? atoi(e) != 0 : DM_GAME_CORE_PREEMPT == 2; } return g_core_lock; }   // the profile's core_preempt lock, DM_CORE_LOCK overrides
 static void core_lock_take(struct thr *t);
 static void core_lock_give(struct thr *t);
-// PEANUTS: A departing peer can notify the main thread waiting on its same-core handoff.
+// PEANUTS: A departing peer can notify waiters in dm_yield_to_core_peers on its same-core handoff.
 static int g_main_handoff_notify;
 static pthread_cond_t g_main_handoff_cv;
-static thr_t *g_main_handoff_peer;   // Read and write only while holding G.
-static void main_handoff_wait(thr_t *peer);
+static thr_t *g_main_handoff_peer;          // Kept for main thread inspection (t_peanuts_syncstress); under G.
+static int g_handoff_waiters;               // Read and write only while holding G.
+static _Atomic int g_handoff_waiters_a;     // Lock-free fast-path hint for SleepThread / yield backoff.
+static void main_handoff_wait(thr_t *self, thr_t *peer);
 
 static pthread_mutex_t G = PTHREAD_MUTEX_INITIALIZER;
 #define MAX_H 4096
@@ -183,11 +185,16 @@ static int thr_in_handoff(const thr_t *t, const thr_t *self) {
     return 0;
 }
 // Holding G. t blocked (a guest wait, a timed sleep, YieldToAnyThread): it gave its core back, so it no longer holds the threads whose handoff made it runnable
-// PEANUTS: Notify the guest main thread under G as its peer leaves the handoff.
+// PEANUTS: Notify waiters in dm_yield_to_core_peers under G as a peer leaves the handoff or stops being runnable.
 static void main_handoff_notify(thr_t *t) {
-    if (g_main_handoff_peer != t) return;
-    g_main_handoff_peer = NULL;
-    pthread_cond_signal(&g_main_handoff_cv);
+    if (g_main_handoff_peer == t) g_main_handoff_peer = NULL;
+    if (g_handoff_waiters > 0) pthread_cond_broadcast(&g_main_handoff_cv);
+}
+static void handoff_notify_unlocked(thr_t *t) {
+    if (!g_main_handoff_notify || !atomic_load_explicit(&g_handoff_waiters_a, memory_order_acquire)) return;
+    pthread_mutex_lock(&G);
+    main_handoff_notify(t);
+    pthread_mutex_unlock(&G);
 }
 static void hand_leave(thr_t *t) {
     t->nhand = 0;
@@ -328,8 +335,8 @@ int dm_yield_to_core_peers(int all) {
             pthread_mutex_unlock(&G);
             return waited;
         }
-        if (g_main_handoff_notify && !all && self->handle == 0x1001) {
-            main_handoff_wait(peer);
+        if (g_main_handoff_notify && !all) {
+            main_handoff_wait(self, peer);
             pthread_mutex_unlock(&G);
         } else {
             pthread_mutex_unlock(&G);
@@ -410,7 +417,7 @@ static void wait_cv_init(pthread_cond_t *cv) { pthread_condattr_t a; pthread_con
 static void wait_cv_init(pthread_cond_t *cv) { pthread_cond_init(cv, NULL); }
 #endif
 // Hold G so a departing peer cannot signal between the predicate check and the wait.
-static void main_handoff_wait(thr_t *peer) {
+static void main_handoff_wait(thr_t *self, thr_t *peer) {
     struct timespec deadline;
     clock_gettime(WAIT_CLOCK, &deadline);
     // Recheck for runnable-state changes from affinity, pause or asynchronous host work.
@@ -419,9 +426,13 @@ static void main_handoff_wait(thr_t *peer) {
         deadline.tv_sec++;
         deadline.tv_nsec -= 1000000000;
     }
-    g_main_handoff_peer = peer;
+    if (self->handle == 0x1001) g_main_handoff_peer = peer;
+    g_handoff_waiters++;
+    atomic_store_explicit(&g_handoff_waiters_a, g_handoff_waiters, memory_order_release);
     pthread_cond_timedwait(&g_main_handoff_cv, &G, &deadline);
-    g_main_handoff_peer = NULL;
+    g_handoff_waiters--;
+    atomic_store_explicit(&g_handoff_waiters_a, g_handoff_waiters, memory_order_release);
+    if (self->handle == 0x1001 && g_main_handoff_peer == peer) g_main_handoff_peer = NULL;
 }
 // PEANUTS end
 // Suspend until woken or timed out (ns<0 infinite, 0 immediate timeout); returns wres or R_TIMEOUT
@@ -947,10 +958,14 @@ uint32_t svc_thread_main_init(void) {
     pthread_key_create(&g_keythr, NULL);
     qos_map_init();
     { const char *e = getenv("DM_PREEMPT"); g_core_preempt = e ? atoi(e) != 0 : DM_GAME_CORE_PREEMPT == 1; }   // PEANUTS: 2 (core_preempt lock) is DM_CORE_LOCK, not core_preempt
+#ifdef __ANDROID__
+    { const char *e = getenv("DM_MAIN_HANDOFF_NOTIFY"); g_main_handoff_notify = e ? atoi(e) != 0 : 1; }   // PEANUTS: default on Android (avoids 50 us nanosleep timer-slack stalls in dm_yield_to_core_peers)
+#else
     { const char *e = getenv("DM_MAIN_HANDOFF_NOTIFY"); g_main_handoff_notify = e && atoi(e); }   // PEANUTS
+#endif
     if (g_main_handoff_notify) {
         wait_cv_init(&g_main_handoff_cv);
-        LOG("main guest thread: notified same-core handoffs (DM_MAIN_HANDOFF_NOTIFY=1)");
+        LOG("guest threads: notified same-core handoffs (DM_MAIN_HANDOFF_NOTIFY=1)");
     }
     pause_install();
     hitch_init();
@@ -1291,7 +1306,7 @@ static uint64_t yield_backoff_ns(uint64_t run_ns) {
 // sched_yield, or a short sleep once the wait has lasted run_ns past the back-off's start
 static void yield_for(thr_t *me, uint64_t run_ns) {
     uint64_t bo = yield_backoff_ns(run_ns);
-    if (bo) { me->nbackoff++; me->sleeping = 1; struct timespec ts = {0, (long)bo}; nanosleep(&ts, 0); me->sleeping = 0; }
+    if (bo) { me->nbackoff++; me->sleeping = 1; handoff_notify_unlocked(me); struct timespec ts = {0, (long)bo}; nanosleep(&ts, 0); me->sleeping = 0; }
     else sched_yield();
 }
 // One yield SVC of the calling thread (me may be NULL); regs = the guest registers at the SVC.
@@ -1422,7 +1437,7 @@ void dm_guest_sleep_ns(int64_t ns) {
         while (guest_ns() < deadline) { struct timespec ts = {0, 1000000}; nanosleep(&ts, 0); }
         return;
     }
-    thr_t *me = pthread_getspecific(g_keythr); if (me) me->sleeping = 1;
+    thr_t *me = pthread_getspecific(g_keythr); if (me) { me->sleeping = 1; handoff_notify_unlocked(me); }
     sleep_precise(now_ns() + (uint64_t)ns);
     if (me) me->sleeping = 0;
 }
@@ -1526,6 +1541,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         else if (act == 1) {
             atomic_store(&t->pause_req, 1);
             t->world = 0;   // PEANUTS: the game's own pause takes the thread over from a stop of all threads under way (dm_guest_stop_all), whose end then leaves it paused
+            main_handoff_notify(t);   // PEANUTS: paused peer is no longer runnable for same-core handoff waiters
             int st = atomic_fetch_or(&t->svc_state, 2);
             // PEANUTS(upstream-candidate): the flag is set from what holds now, not left as an earlier pause had it. An SVC's exit clears it only on its slow path
             // (thr_svc_leave), so after "paused inside an SVC, resumed before the SVC ended" it stayed 1 and the next pause took a running thread for a stopped one.

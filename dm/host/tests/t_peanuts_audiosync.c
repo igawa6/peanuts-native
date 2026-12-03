@@ -92,6 +92,19 @@ int main(void) {
     start(1.0); play(500, 1.0); pn_as_resync(mono_ns()); play(100, 1.0); pn_as_resync(mono_ns()); play(100, 1.0);
     snprintf(what, sizeof what, "a game at its full pace: two resyncs are not taken as the game's (tempo %.3f, no finding kept)", pn_as_ratio());
     check(!atomic_load(&g_coupled) && access(mark, F_OK) != 0 && pn_as_ratio() >= P_LO && pn_as_ratio() <= 1.0, what);
+    // 30 fps capped stream reported at effective limit 30 stays near tempo 1.000 even under full following (vs 0.500 if reported as 60)
+    pn_as_reset(); setenv("PN_AUDIO_FOLLOW", "2", 1); g_t0 = mono_ns(); g_shown = 0;
+    for (int f = 0; f < 300; f++) {
+        uint64_t want = (uint64_t)((mono_ns() - g_t0) / 1e9 * 30.0);
+        if (want < g_shown) g_shown = want;
+        while (g_shown < want) { pn_as_frame(mono_ns(), 30); g_shown++; }
+        int16_t buf[2048] = {0};
+        pn_audio_follow(0, buf, 240, 1024);
+        struct timespec ts = {0, 5000000}; nanosleep(&ts, 0);
+    }
+    snprintf(what, sizeof what, "capped 30 fps stream with effective game_fps 30 stays near tempo 1.000 under full following (got %.3f)", pn_as_ratio());
+    check(pn_as_ratio() > 0.95 && pn_as_ratio() <= 1.05, what);
+    unsetenv("PN_AUDIO_FOLLOW");
     rmdir(dir);
 
     printf("%s\n", g_fail ? "FAILED" : "all passed");
