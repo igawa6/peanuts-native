@@ -4,11 +4,15 @@ Update v458752, SDK 15.3.2 (`nnSdk-15_3_2`, `NintendoSDK_NVN-15_3_2`), NVN. Rock
 
 ## Status
 
-Profile from the NSP script's survey plus the shader tables below. Device results: see [Tested on](#tested-on).
+Boots, plays the opening and reaches player control on Turnip; crashes in the opening on Qualcomm's own driver (see [Open](#open)). Device results: see [Tested on](#tested-on).
 
 ## Tested on
 
-Not yet run on a device.
+- AYN Thor (Adreno 740), game 1.0.7 (base v0 + update v458752, imported from NSZ and prepared in the app), Docked, 1x, SGSR 1, frame cap 60, 2026-12-03.
+  - Turnip 27.0.0-R2 (Vulkan 1.4.367): language screen, EULA, title, new game, the opening cutscenes, then about 11 minutes of play in Armadillo (walking, running,
+    vaulting, the first mission). 30.0 fps (the game's cap) walking and running, longest frame 42.4 ms (SurfaceFlinger); peak resident memory 1.65 GB, total PSS
+    2.07 GB. Sound: no underruns in play (a few during the boot logos), the sound's lead stayed within -25 to -103 ms of the frames.
+  - Qualcomm's driver (build 69e13475cb): crashes about 3 minutes in, in the opening; no gameplay. See Open.
 
 ## Builds
 
@@ -27,5 +31,13 @@ Not yet run on a device.
 
 ## Open
 
-- Memory keys are the survey's guess (`mem_reserve 0xb0000000`, `app_pool 0xCD500000`, `sys_resource 0x0`): `main` has 1,207 MB of bss.
-- The display version string is not in the dump (no control data); read it in game.
+- Qualcomm's driver (Adreno 740, build 69e13475cb): `SIGSEGV` at `0x02000000000000f0` in the driver's `vkResetCommandBuffer` (scudo `deallocate` under it) at the
+  same opening shot (Armadillo station, the platform clock) in four starts. It happens on the encoder thread or, with `DM_VK_ENC=0`, on the replay thread, and with
+  `DM_VK_CHUNK=0 DM_VK_CHUNK_PASS=0` at the slot's own command buffer instead of a part: so it is the reset of a command buffer recorded in that shot, not a thread
+  race or the part split. Not root-caused; Turnip runs the same shot.
+- The host's sound lead drifted to about -100 ms late in the Turnip run (the automatic mode only slows the sound, so a negative lead is not taken back).
+  Crackle not judged.
+- `SetRenderEnableConditional` is not honoured (the host draws anyway): nothing wrong seen in what was played.
+
+- Memory keys are the survey's guess (`mem_reserve 0xb0000000`, `app_pool 0xCD500000`, `sys_resource 0x0`): `main` has 1,207 MB of bss. They held for the 11 minutes played.
+- The display version string is not in the dump (no control data); the app shows 1.0.7.
