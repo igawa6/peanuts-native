@@ -36,9 +36,9 @@ app_pool	0xCD500000
 sys_resource	0x0
 
 # ---- Presentation ----
-# Keep the game's present intervals. The Android host can cap rendering without changing the game's timing code.
+# Keep the game's present intervals. See Android combat timing by cap in README.md.
 fps_limit	60
-fps_modes	30,60
+fps_modes	20,30,40,45,60
 
 # ---- Shader split ----
 shader_groups	/data/=data /movie/=movie /sound/=sound
