@@ -52,6 +52,8 @@ first fights, the road into Colony 9 and the Commercial District, day to evening
   the main thread waited for core 0); with the 20 s window, 9,026 of 9,026 frames at four refreshes
   over the same 5 min route.
 - **Open: save thumbnails are black.** `bfsgame00.tmb` (240x180 RGBA) holds 12 non-zero bytes.
+- **60 fps support (Odin 2, Turnip 27.0.0-R2, 2026-12-03):** `depth_mode gl`, `present_interval display`, `fps_limit 30`, `fps_limit_min 30`, `fps_limit_max 60`, `fps_modes 30,60`, and reviewed 1.1.2 `fpslocker` rows (`vsync_u32 @0x13bfda0`, `inverse_f32 0x14016d8/0x70`). Built on-device from base + 1.1.2 (`v196608`, 15,129 shaders, 0 unreadable). Launch-1 shader parts built `10,681/10,681` programs in `29.7 s` for `near=-w (gl)` with 0 discarded. Played New Game -> Sword Valley (including M82 boss at 60 fps) -> Colony 9 active gameplay for 10+ minutes: SurfaceFlinger 2-minute windows measured `59.88`, `59.81`, `59.22`, `59.76`, and `59.95 fps` (`med=16.67 ms`, `p99=16.67 ms`, 0 frames > 35 ms in 4 of 5 windows). Live cap toggle verified: `60 -> 30` (`31.05 fps`, `med=33.33 ms`) and `30 -> 60` (`59.94 fps`, `med=16.67 ms`, 0 frames > 35 ms). Audio: 0 underruns across 666,000 device callbacks, 0 `sound follows` drift events. Image VRAM stayed flat at `538 MiB` (`2,128` images, `2,576 MiB` total Vulkan) with >2,048 overwritten compressed streaming textures evicted.
+- **Open (Qualcomm system driver):** Tested on Odin 2 Adreno 740 proprietary driver (`Driver Build: 1a285a84ae`); lacks fast-linking GPL (`V.gpl=0`) and `< 512.800` disables `DM_VK_PREWARM`, so launch-1 shader parts are skipped and pipelines compile asynchronously during play.
 <!-- PEANUTS end -->
 
 ## Memory
