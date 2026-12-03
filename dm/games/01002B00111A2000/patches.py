@@ -180,10 +180,9 @@ def frame_step(ctx, A):
                  {0: (16, FS_STATE_OFF)}, A['ui'] + 4)
     fs_put(A['ui'], [B(A['ui'], start)], 'interface frame counter: the update\'s 1/60 s frames, not 2 a call (state +0x40 the fraction)')
 
-# Each build's sites and globals. 1.4.1 (v458752) from 1.3.0's by instruction patterns and disassembly (no 1.3.0 image here for nso_fnmap.py): the same original words at
-# each site and the same code around them (the KIDS task at main+0x166fff0, its two sites 0x1ac apart; the device config {1920, 1080, 3, 9, 5, interval 2, 9} before the
-# device init at main+0x17c5b60, which stores 59.94 / interval to device +0x32d0; the frame-rate block {30, 2, 30, 30.0} with its two writers at main+0x8a35e4 /
-# main+0xfc3c8c; the device pointer read beside +0x32d0 / +0x2aa4; the timeline's add / sub after its script call at main+0x857d20; the counter's +0x1b4 after v8 calls)
+# Each build's sites and globals. 1.4.1 (v458752) carried from 1.3.0's with nso_fnmap.py (2026-12-03): the KIDS task's two sites, the timeline's add / sub exact (same function), the
+# device config and the interface counter near (0.997, 0.998; the same words around each, by disassembly); the frame-rate block's four words and the device pointer by
+# every reference agreeing (1 to 154); 59.94 by hand: its one reference in each build is the device init's ldr s1 before fdiv (59.94 / interval), main+0x17c37dc / main+0x17c5e4c
 _V130 = {'task': 0x166dab4, 'step': 0x166dc60, 'cfg': 0x8d94b0, 'timeline': 0x857d7c, 'left': 0x857da0, 'ui': 0xf87894, 'block': 0x269e150, 'dev': 0x2bac798, '59.94': 0x1ef5f3c}
 _V141 = {'task': 0x1670124, 'step': 0x16702d0, 'cfg': 0x8d9ae0, 'timeline': 0x857d7c, 'left': 0x857da0, 'ui': 0xf89f04, 'block': 0x26a2280, 'dev': 0x2bb0798, '59.94': 0x1ef8ddc}
 FRAME_STEP = {'c3cf52bf2b05d7310884971b50bcccb8': lambda ctx: frame_step(ctx, _V130),

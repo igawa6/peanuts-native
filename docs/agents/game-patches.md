@@ -418,14 +418,14 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 
 - **`build` → `game`**, frame rate, blocked: frame-step stubs have no function-matched form yet, judgement: 60 fps frame step: the KIDS frame task and frame-rate block. The game's own frame code; only the host's frame-step state page is shared. Fire Emblem: Three Houses and Taiko Risshiden V DX run on KTGL too, with other frame code
 
-- **1.3.0 `main`** `c3cf52bf…` ([patches.py:189](../../dm/games/01002B00111A2000/patches.py#L189))
+- **1.3.0 `main`** `c3cf52bf…` ([patches.py:188](../../dm/games/01002B00111A2000/patches.py#L188))
   - frame step `+0x857d7c`: scene timeline frame advance: once a 1/30 s tick of game time (state +0x14; target 0 = every update)
   - frame step `+0x857da0`: scene timeline frames left: counted once a 1/30 s tick of game time (state +0x14; target 0 = every update)
   - frame step `+0x8d94b0`: KTGL device config present interval: 1 above a 30 fps cap, else the game's 2 (state page target fps)
   - frame step `+0xf87894`: interface frame counter: the update's 1/60 s frames, not 2 a call (state +0x40 the fraction)
   - frame step `+0x166dab4`: KIDS frame task: fps and the frame-rate block's ints = the cap, vsyncs per update marked; the block's float fps and the device frame rate follow the last update's measured vsyncs; the mud scripts step this update when a new 1/30 s tick began (state page target fps; 0 = the game's 30)
   - frame step `+0x166dc60`: KIDS frame task: the frame-rate object's steps × its fps × the vsyncs the update took (measured, at most 2) / 60 (state page target fps; 0 = as the game sets them)
-- **1.4.1 `main`** `e5f275b5…` ([patches.py:190](../../dm/games/01002B00111A2000/patches.py#L190))
+- **1.4.1 `main`** `e5f275b5…` ([patches.py:189](../../dm/games/01002B00111A2000/patches.py#L189))
   - frame step `+0x857d7c`: scene timeline frame advance: once a 1/30 s tick of game time (state +0x14; target 0 = every update)
   - frame step `+0x857da0`: scene timeline frames left: counted once a 1/30 s tick of game time (state +0x14; target 0 = every update)
   - frame step `+0x8d9ae0`: KTGL device config present interval: 1 above a 30 fps cap, else the game's 2 (state page target fps)
