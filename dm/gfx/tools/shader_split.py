@@ -34,6 +34,7 @@
 #   · CPK (CRI's file system, Bayonetta 2): BNSH files ('.vso' / '.pso') in the PlatinumGames DAT archives of the CPK entries (CRILAYLA entries, cpk.py), see cpk_jobs
 #       NieR:Automata's DAT members instead prefix length-delimited NVN code and control sections with a binding table (pg_sized_shader)
 #   · HNSHV002 (Needle, Persona 5 Royal): NVN section descriptors in the shader containers embedded in main and the GSC files of its CPK archives, see needle_shaders
+#   - PK / PKH (Bandai Namco, GOD EATER 3): BNSH in zlib streams of the .pk files, listed by the .pkh index beside each, see pk_members
 #   · GFPAK (Game Freak, Pokémon Sword, Pokémon Legends: Arceus): BNSH entries of the archives under bin/archive (Sword's LZ4; Arceus's Oodle Kraken, decoded by the game's own decoder in the Mac host), see gfpak_members
 #   · DRPF (New Pokémon Snap): the entries of its 1,034 .drp files, each decrypted in one XorShift stream under a seed the entry carries (drp.py), its Oodle payload decoded by the game's own
 #       decoder in the Mac host (or the ooz worker, DM_OODLE_OOZ) and checked against its seed, then scanned like a loose file (the shaders are GLSLC outputs in the SSBH shader databases of
@@ -1974,6 +1975,36 @@ def gfpak_members(d, label):
         else: red(f'{label}: entry {i} has compression {ct}, which this reader does not decode')
         if len(data) != usz: red(f'{label}#{i}: {len(data):#x} bytes, the entry says {usz:#x}')
         yield f'#{i}', data
+
+PKH = b'PKH\0'
+PK = 'Bandai Namco PK'   # job tag of one .pk with its index (pk_jobs)
+def is_pk(path):   # a '.pk' whose '.pkh' index is beside it (pk_members)
+    if not path.endswith('.pk') or not os.path.exists(path + 'h'): return False
+    with open(path + 'h', 'rb') as f: return f.read(4) == PKH
+def pk_jobs(files):
+    """One archive job per '.pk' with its '.pkh' index beside it → ([(path, rel, (PK,)), ...], the .pk paths)"""
+    jobs = [(p, r, (PK,)) for p, r in files if is_pk(p)]
+    return jobs, {j[0] for j in jobs}
+def pk_members(path, label):
+    """Bandai Namco's archive pair (GOD EATER 3: archive00, archive01 and archive_patch10 in resource/target/nx/pack/mount/retail, a '.pk' data file with a '.pkh' index beside it). The
+    data file has no header: zlib streams one after the other, each starting on a multiple of 16 bytes, with zero padding (and a few small plain files) between. The index is big-endian:
+    'PKH\\0', u32 and u32 (counts of things the reader does not need), u32 0, then 24 bytes per stream {u64 offset, u32 length, u32 stored length, u32 hash, u32 0}, in hash order, and a
+    16-byte trailer. A stored length of 0 is an empty entry. Checked on the update's three sets (87,131 streams in all): every stream inflates to its stated length, the last one ends
+    where the file does, and the streams that hold a BNSH (503: 111 in archive_patch10, 392 in archive00, none in archive01) are the ones an unindexed scan of the file finds; the gaps
+    hold zero padding, plain text and one stray zlib stream without a shader. → (#index, data) of each stream, in file order"""
+    with open(path + 'h', 'rb') as f: ix = f.read()
+    if ix[:4] != PKH: red(f'{label}: the index {os.path.basename(path)}h has magic {ix[:4].hex()}, not PKH')
+    size, n = os.path.getsize(path), (len(ix) - 16) // 24
+    ents = sorted(struct.unpack_from('>QIII', ix, 16 + 24 * i) + (i,) for i in range(n))
+    with open(path, 'rb') as f:
+        for off, raw, stored, _, i in ents:
+            if not stored: continue
+            if off + stored > size: red(f'{label}#{i}: the index puts a stream at {off:#x}+{stored:#x}, past the end of the file ({size:#x})')
+            f.seek(off)
+            try: data = __import__('zlib').decompress(f.read(stored))
+            except __import__('zlib').error as e: red(f'{label}#{i}: the stream at {off:#x} does not inflate: {e}')
+            if len(data) != raw: red(f'{label}#{i}: {len(data):#x} bytes, the index says {raw:#x}')
+            yield f'#{i}', data
 
 NLG_DICT = bytes.fromhex('5824f3a9')
 def nlg_dict(d, label):
@@ -4489,7 +4520,7 @@ def direct_file(args, targets, keys):
             found += [r for r in ue3_dnbc_direct(d, '/' + rel, sorted({o for _, _, o in targets})) if skey(r[2], r[3]) in want]
         else:
             if any(k in ('IDRK', 'UE3') for _, k, _ in targets): return None
-            if head[:4] in (BND2, SPKG, RFRM, b'BERG', MTARC, SCNE, b'BMSG', b'SRYK') or head[:3] == b'PAK' or head[:8] == GFPAK or ue3_package(head) or head[:4] == b'\0\0\1\0' and path.endswith('.gz'): return None
+            if is_pk(path) or head[:4] in (BND2, SPKG, RFRM, b'BERG', MTARC, SCNE, b'BMSG', b'SRYK') or head[:3] == b'PAK' or head[:8] == GFPAK or ue3_package(head) or head[:4] == b'\0\0\1\0' and path.endswith('.gz'): return None
             large = head[:4] != ZSTD_MAGIC and LARGE_LOCK is not None and os.path.getsize(path) >= LARGE_FILE   # PEANUTS (see large above)
             if large and LARGE_LOCK is not None: LARGE_LOCK.acquire()   # PEANUTS(upstream-candidate): large already implies the lock exists
             d, kind = plain_blob(path, rel, head)
@@ -5181,9 +5212,10 @@ def scan_jobs(files, want=None, mains=(), nros=()):
     pd_jobs, pdats = pdat_jobs(by_head)
     mv_jobs, mvgls = mvgl_jobs(by_head)   # PEANUTS: Digimon Story Time Stranger's 64-bit MVGL archives
     tt_jobs, tts = ttdat_jobs(by_head)   # PEANUTS: LEGO CITY UNDERCOVER's TT Games DAT archives
+    bn_jobs, pks = pk_jobs(files)   # GOD EATER 3's .pk archives with their .pkh index
     # PEANUTS: Schedule package ranges alongside other split jobs.
-    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs   # PEANUTS: + mv_jobs, + tt_jobs
-    files = [(p, r) for p, r in files if not linkdata_jobs(p, r) and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts]   # PEANUTS: and mvgls, and tts
+    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs + bn_jobs   # PEANUTS: + mv_jobs, + tt_jobs
+    files = [(p, r) for p, r in files if not linkdata_jobs(p, r) and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts and p not in pks]   # PEANUTS: and mvgls, and tts
     if want is not None: big, files = [j for j in big if j[1] in want], [f for f in files if f[1] in want]
     return big, files
 
