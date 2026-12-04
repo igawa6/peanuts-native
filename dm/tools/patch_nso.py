@@ -131,7 +131,7 @@ patch_paths = {}
 for path in PATCH_FILES: patch_paths.setdefault(os.path.realpath(path), path)   # repeated roots and symlinks name the same file, not competing build claims
 PATCH_FILES = list(patch_paths.values())
 def load_patches():
-    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}}, {}
+    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'STUBS': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}}, {}   # PEANUTS: STUBS
     for n, path in enumerate(PATCH_FILES):
         spec = importlib.util.spec_from_file_location(f'patches_{n}', path); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
         for kind, table in tables.items():
@@ -1895,6 +1895,21 @@ if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patches.py)
                                            counter=lambda reg, off: emit_registered_gate('cntpct', reg, off),
                                            build_id=MOD.build_id.hex(), oot_patches=0)
     FRAME_STEP[BUILD_ID](fs); RENDER_SCALE = fs.render_scale; OOT_PATCHES = fs.oot_patches
+# PEANUTS begin: build-keyed helper stubs in the rewriter patch area without FPS_STATE_OFF
+STUBS = PATCHES['STUBS']
+if BUILD_ID in STUBS:
+    def stub_site(off, orig):
+        ob = bytes.fromhex(orig)
+        assert IMG[off:off + len(ob)] == ob, f'stub original bytes mismatch {off:#x}: {bytes(IMG[off:off + len(ob)]).hex()}'
+        for o in range(off, off + len(ob), 4):
+            assert o not in kinds and not any(seg[0].address <= o < seg[-1].address + 4 for seg in windows), f'stub site is a rewrite site {o:#x}'
+    def stub_put(off, words, why):
+        old = bytes(IMG[off:off + 4 * len(words)])
+        for i, w in enumerate(words): struct.pack_into('<I', IMG, off + 4 * i, w)
+        cuts.append((off, old.hex(), bytes(IMG[off:off + 4 * len(words)]).hex(), why)); stat('stub')
+    use_area(0)
+    STUBS[BUILD_ID](types.SimpleNamespace(here=here, emit=emit, site=stub_site, put=stub_put, build_id=MOD.build_id.hex()))
+# PEANUTS end
 
 # ---- Spin waits (every module) ----
 # A guest loop that polls memory until another thread changes it fills only its own core on the Switch, where any higher-priority thread pinned there preempts it, so the

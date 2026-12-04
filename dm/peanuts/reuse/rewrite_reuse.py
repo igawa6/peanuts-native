@@ -33,7 +33,7 @@ import warnings
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-TABLES = ('CUTS', 'OBS', 'FRAME_STEP', 'CAPABILITIES')
+TABLES = ('CUTS', 'OBS', 'FRAME_STEP', 'STUBS', 'CAPABILITIES')
 FORMAT = 'pn-rewrite-part 1'
 RULES = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:32]   # this file, the keep rules, in every part: a record another file wrote is not trusted, as
 # split_reuse.py's key covers its own source (found in review: a later app with other rules would have kept by what the earlier rules wrote)
