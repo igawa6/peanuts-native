@@ -1,0 +1,15 @@
+# Provisional profile from supplied NSO modules; not confirmed playable.
+title_id	0100801011C3E000
+program_id	0100801011C3E000
+name	Persona 5 Strikers
+ipa	Persona5Strikers.ipa
+app_category	public.app-category.games
+build	v0	?	main=c4df04f647bdc727926348bd9a9918c8	subsdk0=721b196b95fde7248f270bdbcad7ac53	sdk=0444aea83c4abc8f12a7ac7ba5c0dd3a
+package	v0
+shader_versions	v0
+modules	main subsdk0 sdk
+romfs_marker	UNVERIFIED_ROMFS_MARKER
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000

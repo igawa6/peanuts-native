@@ -1,0 +1,15 @@
+# Provisional profile from supplied NSO modules; not confirmed playable.
+title_id	0100830004FB6000
+program_id	0100830004FB6000
+name	L.A. Noire
+ipa	L.A.Noire.ipa
+app_category	public.app-category.games
+build	v0	?	main=ea92897a5be7ae42838b00eeb7a63415	sdk=69eb4c1f08de11d8f4e9bbfb596b8472
+package	v0
+shader_versions	v0
+modules	main sdk
+romfs_marker	UNVERIFIED_ROMFS_MARKER
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
