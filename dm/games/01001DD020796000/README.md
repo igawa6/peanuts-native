@@ -13,13 +13,15 @@ Plays on Android. On Turnip and on the system driver, one run per driver from a 
 
 Both logs end without an exit line because the game was closed from the background, not because it stopped.
 
+A longer Turnip T30 run from a fresh cache (2026-12-04): 13.9 minutes (50,048 frames), into Episode 1 past the opening scene. Median 59.9 fps over 56 readings (highest 60.3; the lowest, 3, at startup); frame time p50 16.73 ms (16.59 to 17.07 ms per 300-frame window), p95 18.76 ms (17.83 to 34.15 ms); 29 frames dropped. Slowest frame 1,489 ms at frame 4 (startup, 2.5 s); 321 long frames by the log digest's count. Memory footprint peak 3,129 MiB, GPU memory peak 1,775 MiB; thermal status 0 throughout. No crash, no missing shader, no `[RED]` line beyond the `mtl_*` statistics; the `game-catchup-stall` rule fired once.
+
 ## Tested on
 
 - Lenovo Legion Y700 Gen 5 (TB323FU): Snapdragon 8 Elite Gen 5 (Adreno 840), 16 GB, Android 16.
 - Drivers: Turnip Adreno Driver T30 by Mr. Purple (PurpleVK 26.3.0-devel, git-62ac221a33, Vulkan 1.4.359, driver ID 18), and the system driver (Qualcomm Adreno Vulkan Driver 842.31, build 2c410f6f5c, Vulkan 1.4.295).
 - The Peanuts test app (`dev.nxnative.android.peanutstest`, host commit `abd711aff1ff`), pack built on an arm64 Mac.
 - Firmware 23.5.0's shared fonts in the app.
-- Played: boot, title, menus and the opening scenes of Episode 1.
+- Played: boot, title, menus and the opening scenes of Episode 1; on Turnip, 13.9 minutes into Episode 1.
 
 ## Builds
 
@@ -60,9 +62,9 @@ From the survey, before any rewrite:
 
 ## Open
 
-- Memory layout not measured (the survey's guess); the footprint peaks are from the two runs above.
+- Memory layout not measured (the survey's guess); the footprint peaks are from the runs above.
 - Game speed not measured; no frame-rate cap offered (the game keeps its own 60 fps pacing).
-- Each driver's run was about 2 minutes; no run is 10 minutes past the first scene.
+- The system driver's run was about 2 minutes; only the Turnip run is longer than 10 minutes past the first scene.
 - Episodes 2 to 5 and the bonus episode ARCHANGEL not played; whether the 9,930 shaders are every shader the game draws with beyond the opening is not checked.
 - `main` imports `nn::ssl`, `nn::ec`, `nn::friends` and `nn::web`; no network sign-in was asked for in the part played.
 - Not run on the Mac or an iPhone.
