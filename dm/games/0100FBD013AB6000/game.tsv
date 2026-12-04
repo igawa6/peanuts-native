@@ -33,6 +33,12 @@ app_pool	0xCD500000
 # the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
 sys_resource	0x0
 
+# ---- Rendering ----
+# The terrain's ambient scale reads the alpha of 1302x1302 and 1240x1240 BGRA8 textures that nothing in the replay writes (no draw, dispatch, clear or copy targets them),
+# so they stay zero and every shadow is black. White fixes it on the Retroid Pocket 6 (Balemuni Apex v2); the real content is not known.
+zero_white_lo	1240
+zero_white_hi	1302
+
 # ---- Shader split ----
 shader_groups	/Media/=media /paks/=paks
 shader_note	SnowRunner shaders

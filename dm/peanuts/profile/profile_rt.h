@@ -79,6 +79,7 @@ typedef struct {
 
     uint32_t event_wait, occlusion_split_pass, low_ram_place_part_mb, low_ram_img_cache_max_mb, low_ram_app_pool_mb, place_join_mb;
     uint32_t push_desc_qcom_old_off;   // game.tsv push_desc_qcom_old off (vka_pso.c layout_slow)
+    uint32_t zero_white_lo, zero_white_hi;   // game.tsv zero_white_lo / zero_white_hi (vka_tex.c img_first_use)
     char render_default_out[16]; uint32_t render_quality[4];
     uint32_t nrender_cfg; dm_pf_render_cfg_t render_cfg[DM_PROFILE_RENDER_CFG_CAP];
     uint32_t nrt_pool; dm_pf_rt_pool_t rt_pool[DM_PROFILE_RT_POOL_CAP];
