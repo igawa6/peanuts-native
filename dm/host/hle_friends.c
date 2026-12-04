@@ -51,6 +51,9 @@ HLE_FORCE("_ZN2nn7friends14AddPlayHistoryERKNS0_26PlayHistoryRegistrationKeyERKN
 HLE_FORCE("_ZN2nn7friends29GetPlayHistoryRegistrationKeyEPNS0_26PlayHistoryRegistrationKeyERKNS_7account3UidEb", "play history key: a local one while a co-op node exists, else cut",
           Result, h_fr_GetPHKey, void *k, const void *uid, int local) { return fr_play_history_key(k, uid, local); }
 // PEANUTS(upstream-candidate) end
+// The older overload with no Uid (SDK 12: Hotline Miami Collection calls it at start); unhooked, the SDK connects to friend:u itself and aborts (Result 0xe15)
+HLE_FORCE("_ZN2nn7friends29GetPlayHistoryRegistrationKeyEPNS0_26PlayHistoryRegistrationKeyEb", "play history key, overload with no Uid (cut)",
+          Result, h_fr_GetPHKey2, void *k, int local) { (void)k; (void)local; return RES_FAIL; }
 // Notification queue
 HLE_FORCE("_ZN2nn7friends17NotificationQueueC1Ev", "notification queue creates no session (cut)", void, h_fr_NqCtor, void *self) { (void)self; }
 HLE_FORCE("_ZN2nn7friends17NotificationQueueD1Ev", "notification queue has no session to close (cut)", void, h_fr_NqDtor, void *self) { (void)self; }
