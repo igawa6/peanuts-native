@@ -406,6 +406,13 @@
 - **Check:** `dm/tools/tests/test_pack_android_variants.py`: `VariantMergeJvm` (made-up SARC and BYML files: a value only the mod changes, one both change, a mod laid out differently, two mods, strings, same-size data, no originals, a file that does not parse) and `Overlays` (the originals). On the real files (3.0.3's `StaticParam.pack`, the variant's made from it by the rows, ACNH Combined's, none in the repository) the merge takes 66 ms on a PC's JVM: 5 values merged, none kept, none left out. They are the hop gap and 4 floats the mod's tool rounded (0.243165 to 0.24317), which the game gets at Game owned too. A merged pack of the same values made by hand hops the river at 60 fps on an AYN Thor.
 - **Found on:** [Animal Crossing: New Horizons](../../dm/games/01006F8002326000/README.md#60-fps).
 
+### A mod port does not install on a game played from its NSP or XCI files (Android)
+
+- **Symptom:** with Settings' "Load NSP / XCI directly" on, installing a mod that a profile's mod port lays out (CTGP Deluxe on Mario Kart 8 Deluxe) stops with `Could not import the mod: nsp:<base>.nsp|<update>.nsp is not a file`, every time. With the option off (the game built as a `.nup`) the same mod installs.
+- **Cause:** a port edits the game's own text archives, which `dev.nxnative.android.GameFilesBridge.romfsFile` reads from the RomFS the pack plays (`Pack.romfsPath`). For a game played directly that is the importer's spec `nsp:<base>[|<update>]`, which `Nup.parse` took for a `.nup` (it ends in `.nsp`), so `Nup.open` was given the whole spec as a file name.
+- **Fix:** a `nsp:` RomFS is read through the importer's direct reader (`NspDirect.readRomfsFile`, as `RomfsCheck` does); a file the game does not have is `null`, as before. That read gives at most 16 MB (`nximport_jni.c`), so a file that large is refused with its name rather than edited cut short. Check: `peanuts/tests/test_nsp_direct_java.py` (a direct game's file through the reader, a missing file, one the read may have cut short); on dev the check stops with the player's message.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#found-on-this-game): CTGP Deluxe on 4.0.1 with its DLC, from a microSD card, on 0.1.10 (issue #1552, AYN Thor). Applies to every game with a mod port.
+
 ## In-app updates (Android)
 
 ### The app says up to date though a newer release is on git.eden-emu.dev
