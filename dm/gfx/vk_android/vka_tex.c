@@ -4879,9 +4879,23 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
             // A GPU-written image's content is the GPU's, except a linear one's once its copy-back has run: then the CPU's later writes to the storage are uploaded (vka_wbfollow.h:
             // Mario Tennis Fever clears its 8192x2048 R8 glyph cache on the GPU and rasterizes glyphs into it on the CPU; skipped, every text box was blank). While the copy-back
             // is queued or on the GPU the image waits, and the scan runs again at the next prepare even if the CPU writes nothing more (g_wbf_wait)
+            int partial_only = 0;
             if (!wbf_follows(im->gpu_owned, img_wb_kind(im) && g_wbf_on, im->wb_pending, im->wb_fence, done)) {
-                if (g_wbf_on && im->gpu_owned && img_wb_kind(im) && (im->wb_pending || done < im->wb_fence)) { g_wbf_wait = 1; im->wbf_waiting = 1; g_wbf_waits++; }
-                continue;
+                if (g_wbf_on && im->gpu_owned && img_wb_kind(im) && (im->wb_pending || done < im->wb_fence)) { g_wbf_wait = 1; im->wbf_waiting = 1; g_wbf_waits++; continue; }
+                // PEANUTS: a GPU-written image whose storage the CPU has written *since its last upload*: those bytes are the CPU's and belong in the image, but only where
+                // they were written. A whole-image upload would put the storage's other bytes - what the GPU filled (a buffer copy into a mip the game never stores, or a level
+                // the game only copies) - back to whatever the storage holds, which for a texture whose storage the game wrote in place is stale or zero. So the writes are followed
+                // with the partial uploads below and never with upload_tracked. Diablo II: Resurrected needs it: the game writes its whole 710 MiB texture pool with CPU stores
+                // (the pool is declared CPU_NO_ACCESS, but this host's guest pages are plain memory), copies only mips 4 to 8 into the images, and every texture was therefore
+                // gpu_owned and never followed: its visible levels kept the zeros of their first upload and the game drew noise, a black character and a black cart.
+                uint64_t size0 = im->L.size;
+                if (!im->span) im->span = nvn_dirty_span(im->mem, size0);
+                if (!(im->track && im->mem && im->span && !im->is_video && nvn_dirty_since_span(im->span, im->mem, size0, im->stamp))) continue;
+                // ... but not one the GPU renders into: its mips hold what the last passes drew, and its storage is the older copy (a lightmap the GPU adds
+                // dynamic light to, or a shadow map). Uploading the CPU's copy there replaces the GPU's work with what the storage held, which reads as the
+                // lighting flickering or going out. tiled_wb_levels marks exactly those mips (vka_tex_writeback).
+                if (im->tiled_wb_levels) continue;
+                partial_only = 1;
             }
             int wbf = im->gpu_owned;   // (counted below once its pages were found written: DM_VK_WB_FOLLOW's line)
             uint64_t size = im->L.size;
@@ -4896,6 +4910,10 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
             int rows = VKA_ENV("DM_VK_ROWS", 1);
             if (rows && upload_rows_tracked(im, &t, cb, lo, hi)) continue;
             if (upload_bands_tracked(im, &t, cb, lo, hi, im->stamp)) { if (g_reup++ < 8) VLOG("texture serial %llu %ux%u format %#x: the bands of its storage that changed re-uploaded", (unsigned long long)im->serial, im->w, im->h, im->d.format); continue; }
+            // A partly written GPU-written image keeps the GPU's bytes elsewhere in the image, so no whole-image upload; one whose storage was written *throughout* owes
+            // nothing to the copy anymore and is uploaded whole (Diablo II: Resurrected rewrites each texture in full, and its block-linear storage is why the row and band
+            // uploaders decline it - they take a plain layout)
+            if (partial_only && !(lo == 0 && hi >= size)) continue;
             upload_tracked(im, &t, cb);
             if (g_reup++ < 8) VLOG("texture serial %llu %ux%u format %#x flags %#x target %d: its storage changed, re-uploaded", (unsigned long long)im->serial, im->w, im->h, im->d.format, im->d.flags, im->d.target);
         }
