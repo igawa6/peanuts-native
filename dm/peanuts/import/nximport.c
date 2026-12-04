@@ -49,7 +49,7 @@ static void fill_info(NxImportInfo *o, const NxTitle *t) {
     ncz_bytes(t, t->program, &o->unpack, &o->check); ncz_bytes(t, t->data, &o->unpack, &o->check);
     snprintf(o->title_id, sizeof o->title_id, "%016llx", (unsigned long long)t->title_id);
     snprintf(o->app_id, sizeof o->app_id, "%016llx", (unsigned long long)t->app_id);
-    o->kind = t->kind; o->version = t->version;
+    o->kind = t->kind; o->version = t->version; o->programs = t->programs;
     snprintf(o->name, sizeof o->name, "%s", t->name); snprintf(o->publisher, sizeof o->publisher, "%s", t->publisher);
 }
 
@@ -363,6 +363,7 @@ typedef struct Pipe {
 static int nx_threads_setting;   // nximport_set_threads
 void nximport_set_threads(int n) { nx_threads_setting = n; }
 static int nx_keep_base;   // nximport_set_keep_base
+void nximport_set_program(int n) { nx_program = n >= 0 && n < 256 ? n : 0; }
 void nximport_set_keep_base(int on) { nx_keep_base = on != 0; }
 static int thread_count(void) {
     int n = nx_threads_setting;
@@ -637,6 +638,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
       if (bad) goto out;
       j->prep_total = (long long)sum; }
     if (base) {
+        if (!base->program[0] && nx_program) NX_FAIL("the base %s has no program %d (its programs: mask 0x%x)", base_title_id, nx_program, base->programs);
         if (!base->program[0]) NX_FAIL("the base %s has no program NCA", base_title_id);
         if (!(base_prog = job_nca(j, base, base->program, base->program_sha, base->program_size))) goto out;
         int ex = nx_nca_find_section(base_prog, NX_FS_PFS0); base_rom = nx_nca_find_section(base_prog, NX_FS_ROMFS);
@@ -654,6 +656,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
         if (t->app_id != base_tid || t->kind != (pass ? 2 : 1) || !taken(take, t)) continue;
         if (t->kind == 1) {
             int dup = 0; for (int p = 0; p < j->npk; p++) if (j->pk[p].kind == 1 && j->pk[p].ver == t->version) dup = 1; if (dup) continue;
+            if (!t->program[0] && nx_program) NX_FAIL("update %016llx v%u has no program %d (its programs: mask 0x%x)", (unsigned long long)t->title_id, t->version, nx_program, t->programs);
             if (!t->program[0]) NX_FAIL("update %016llx v%u has no program NCA", (unsigned long long)t->title_id, t->version);
             NxNca *pn = job_nca(j, t, t->program, t->program_sha, t->program_size); if (!pn) goto out;
             int ex = nx_nca_find_section(pn, NX_FS_PFS0), ro = nx_nca_find_section(pn, NX_FS_ROMFS);
