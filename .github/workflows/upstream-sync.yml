@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       target_branch:
-        description: Branch to update with upstream changes
+        description: Branch to keep updated from Pinut
         required: true
         default: fix/peanutsnv-integration
         type: string
@@ -13,7 +13,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: upstream-sync-${{ github.event.inputs.target_branch || 'fix/peanutsnv-integration' }}
@@ -21,8 +20,9 @@ concurrency:
 
 jobs:
   sync:
-    name: Check and propose upstream updates
+    name: Sync upstream, verify build, and update PeanutsNV
     runs-on: ubuntu-24.04
+    timeout-minutes: 240
     steps:
       - name: Validate target branch
         shell: bash
@@ -35,13 +35,13 @@ jobs:
           fi
           echo "TARGET_BRANCH=$TARGET_BRANCH" >> "$GITHUB_ENV"
 
-      - name: Checkout target branch
+      - name: Checkout PeanutsNV branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.inputs.target_branch || 'fix/peanutsnv-integration' }}
           fetch-depth: 0
 
-      - name: Configure git and fetch upstream
+      - name: Fetch Pinut upstream
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
@@ -49,39 +49,84 @@ jobs:
           git remote add upstream https://github.com/igawa6/peanuts-native.git
           git fetch upstream main
 
-      - name: Merge upstream without overwriting local work
+      - name: Merge upstream changes
         id: merge
         shell: bash
         run: |
           if git merge-base --is-ancestor upstream/main HEAD; then
             echo "has_updates=false" >> "$GITHUB_OUTPUT"
-            echo "Upstream is already included in $TARGET_BRANCH." >> "$GITHUB_STEP_SUMMARY"
+            echo "PeanutsNV is already up to date with Pinut upstream." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          git switch -c "automation/upstream-sync-$GITHUB_RUN_ID"
-          if git merge --no-ff --no-edit upstream/main; then
+          if git merge --no-edit --no-ff upstream/main; then
             echo "has_updates=true" >> "$GITHUB_OUTPUT"
-            echo "Upstream changes merged cleanly. A review PR will be opened." >> "$GITHUB_STEP_SUMMARY"
+            echo "Upstream merged cleanly. Running Android build validation before pushing." >> "$GITHUB_STEP_SUMMARY"
           else
             git merge --abort || true
-            echo "::error::Upstream changes conflict with PeanutsNV. No branch was pushed; resolve the conflicts manually."
-            echo "## Upstream sync needs manual conflict resolution" >> "$GITHUB_STEP_SUMMARY"
-            echo "No changes were applied. Resolve conflicts on a separate branch, then rerun this workflow." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Upstream conflicts with PeanutsNV. Nothing was pushed; manual conflict resolution is required."
+            echo "## Sync paused: merge conflict" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
-      - name: Push sync branch and open review pull request
+      - name: Set up Java
         if: steps.merge.outputs.has_updates == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up .NET 10
+        if: steps.merge.outputs.has_updates == 'true'
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install native build tools
+        if: steps.merge.outputs.has_updates == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh cmake ninja-build build-essential clang lld pkg-config
+
+      - name: Install Python build dependencies
+        if: steps.merge.outputs.has_updates == 'true'
         shell: bash
         run: |
-          SYNC_BRANCH="automation/upstream-sync-$GITHUB_RUN_ID"
-          git push origin "HEAD:refs/heads/$SYNC_BRANCH"
-          gh pr create \
-            --repo "$GITHUB_REPOSITORY" \
-            --head "$SYNC_BRANCH" \
-            --base "$TARGET_BRANCH" \
-            --title "Sync upstream Pinut changes" \
-            --body "Automated upstream sync from igawa6/peanuts-native:main. Please review the diff and run the Android build before merging. This PR is intentionally not auto-merged."
+          python3 -m venv "$RUNNER_TEMP/peanuts-python"
+          "$RUNNER_TEMP/peanuts-python/bin/python" -m pip install --disable-pip-version-check "fonttools==4.67.0"
+          echo "$RUNNER_TEMP/peanuts-python/bin" >> "$GITHUB_PATH"
+
+      - name: Install Android SDK components
+        if: steps.merge.outputs.has_updates == 'true'
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager was not found"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Build native on-device stage
+        if: steps.merge.outputs.has_updates == 'true'
+        run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/peanuts-android"
+
+      - name: Build Android APK
+        if: steps.merge.outputs.has_updates == 'true'
+        working-directory: android/app
+        run: |
+          ./gradlew --no-daemon \
+            -PnxApp=peanuts \
+            -PnxGenericHost=true \
+            -PnxPackStage="$RUNNER_TEMP/peanuts-android/stage" \
+            apk
+
+      - name: Push verified upstream update
+        if: steps.merge.outputs.has_updates == 'true'
+        shell: bash
+        run: |
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          echo "## Upstream update applied" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pinut upstream changes were merged and the Android APK build passed before updating $TARGET_BRANCH." >> "$GITHUB_STEP_SUMMARY"
