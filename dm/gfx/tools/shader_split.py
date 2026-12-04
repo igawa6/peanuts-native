@@ -2924,33 +2924,126 @@ def trinity_shaders(path, rel, packs, out):
                 scan_blob(data, label, out)
     return ('unreadable', first, lost) if lost else None
 
-UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), Unreal Engine 4 a negative legacy version (i32)
-def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000
+UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), or a whole-file chunk block size (0x10000/0x20000/0x40000, BioShock Infinite Startup.xxx); Unreal Engine 4 has a negative legacy version (i32)
+def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 8 and (0 < struct.unpack_from('<H', head, 4)[0] < 0x8000 or struct.unpack_from('<I', head, 4)[0] in (0x10000, 0x20000, 0x40000))
+
+def _ue3_block_decode(blk, u):
+    """PEANUTS(upstream-candidate): decode one UE3 compressed chunk block (zlib, LZ4 block as in BioShock Infinite, else Oodle)."""
+    if blk[:1] == b'\x78':
+        try: return zlib.decompress(blk)
+        except zlib.error: pass
+    try:
+        import lz4.block as _lz4b
+        dec = _lz4b.decompress(blk, uncompressed_size=u)
+        if len(dec) == u: return dec
+    except Exception:
+        pass
+    return oodle(blk, u)
 
 def ue3_body(d, label):
     """An Unreal Engine 3 package with its compressed chunks decoded: the summary, then chunks, each {tag, u32 block size, u32 compressed and raw size of the chunk, then per block a u32
-    compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; a block stored whole has its two sizes equal). Zlib blocks are inflated here,
+    compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; BioShock Infinite: LZ4 blocks, including whole-file compressed packages
+    whose first chunk sits at offset 0 and 32 KB zero-padded tails; a block stored whole has its two sizes equal). Zlib and LZ4 blocks are decoded here,
     the others go to the game's own decoder (oodle). A package without chunks is returned as it is"""
-    i = d.find(UE3_TAG, 4)
+    whole = len(d) >= 16 and d[:4] == UE3_TAG and struct.unpack_from('<I', d, 4)[0] in (0x10000, 0x20000, 0x40000)
+    i = 0 if whole else d.find(UE3_TAG, 4)
     if i < 0: return d
-    out = [d[:i]]
+    out = [] if whole else [d[:i]]
     while i < len(d):
-        if d[i:i + 4] != UE3_TAG or i + 16 > len(d): red(f'{label}: no compressed chunk at {i:#x} (the chunks do not run to the end of the package)')
+        if d[i:i + 4] != UE3_TAG:
+            if not any(d[i:]): break   # PEANUTS: BioShock Infinite 32 KB zero padding after last chunk
+            red(f'{label}: no compressed chunk at {i:#x} (the chunks do not run to the end of the package)')
+        if i + 16 > len(d): red(f'{label}: truncated compressed chunk at {i:#x}')
         bs, cs, us = struct.unpack_from('<III', d, i + 4)
         if not bs: red(f'{label}: chunk at {i:#x} has block size 0')
         nb = (us + bs - 1) // bs; o = i + 16 + 8 * nb
         for k in range(nb):
             c, u = struct.unpack_from('<II', d, i + 16 + 8 * k)
             blk = span(d, o, c, f'{label} chunk at {i:#x} block {k}')
-            out.append(blk if c == u else zlib.decompress(blk) if blk[:1] == b'\x78' else oodle(blk, u)); o += c
+            out.append(blk if c == u else _ue3_block_decode(blk, u)); o += c
         i = o
     return b''.join(out)
 
+DNBC_MAGIC = b'DNBC'
+def _ue3_dnbc_extract(buf, label, base_off, out):
+    """PEANUTS(upstream-candidate): extract NVN shader records from uncompressed BioShock Infinite DNBC shader blobs."""
+    pos = 0
+    while True:
+        o = buf.find(DNBC_MAGIC, pos)
+        if o < 0 or o + 0x20 > len(buf): break
+        ver, csz, coff, ctlsz, ctloff, xsz, xoff = struct.unpack_from('<7I', buf, o + 4)
+        cs = o + 0x20 + coff; ts = o + 0x20 + ctloff
+        if (ver == 1 and csz >= 0x40 and 0x760 <= ctlsz <= 0x10000
+                and cs + csz <= len(buf) and ts + ctlsz <= len(buf)
+                and buf[cs:cs + 4] in (GFX_MAGIC, CS_MAGIC) and buf[ts:ts + 4] == CTL_MAGIC):
+            ctl, code = buf[ts:ts + ctlsz], buf[cs:cs + csz]
+            st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code)
+            why = check(label, st, ctl, code) if st else 'no stage in the code area header'
+            if why: red(f'{label}: DNBC shader record at {base_off:#x}+{o:#x} ({st}): {why}')
+            out.append((f'{label}#UE3@{base_off:x}+{o:x}', st, ctl, code))
+            pos = max(o + 4, o + 0x20 + xoff + xsz)
+        else:
+            pos = o + 4
+
+def ue3_dnbc_shaders(d, label):
+    """PEANUTS(upstream-candidate): BioShock Infinite (UE3) stores shaders in LZ4-compressed (or raw) DNBC blocks in GlobalShaderCache-NX.bin and .xxx packages."""
+    if DNBC_MAGIC not in d: return []
+    import lz4.block as _lz4b
+    out, pos, end_cov = [], 0, 0
+    while True:
+        o = d.find(DNBC_MAGIC, pos)
+        if o < 0: break
+        if o < end_cov: pos = end_cov; continue
+        handled = False
+        if o >= 9:
+            for back in (1, 2, 3):
+                if o - back < 8: continue
+                t0 = d[o - back]
+                if not ((back == 1 and 4 <= (t0 >> 4) < 15) or (back > 1 and (t0 >> 4) == 15)): continue
+                uncomp, comp = struct.unpack_from('<II', d, o - back - 8)
+                bs = o - back
+                if 0x100 <= uncomp <= 0x400000 and 0x20 <= comp <= uncomp + 0x1000 and bs + comp <= len(d):
+                    try:
+                        dec = _lz4b.decompress(d[bs:bs + comp], uncompressed_size=uncomp)
+                        if dec[:4] == DNBC_MAGIC:
+                            _ue3_dnbc_extract(dec, label, bs, out)
+                            end_cov = bs + comp; pos = end_cov; handled = True; break
+                    except Exception:
+                        pass
+        if not handled:
+            _ue3_dnbc_extract(d[o:min(len(d), o + 0x200000)], label, o, out)
+            pos = o + 4
+    return out
+
+def ue3_dnbc_direct(d, label, offsets):
+    """PEANUTS(upstream-candidate): direct-scan counterpart of ue3_dnbc_shaders: decode only the recorded DNBC offsets of a BioShock Infinite file."""
+    import lz4.block as _lz4b
+    out = []
+    for off in offsets:
+        handled = False
+        if off >= 8 and off < len(d):
+            uncomp, comp = struct.unpack_from('<II', d, off - 8)
+            if 0x100 <= uncomp <= 0x400000 and 0x20 <= comp <= uncomp + 0x1000 and off + comp <= len(d):
+                try:
+                    dec = _lz4b.decompress(d[off:off + comp], uncompressed_size=uncomp)
+                    if dec[:4] == DNBC_MAGIC:
+                        _ue3_dnbc_extract(dec, label, off, out)
+                        handled = True
+                except Exception:
+                    pass
+        if not handled and d[off:off + 4] == DNBC_MAGIC:
+            _ue3_dnbc_extract(d[off:min(len(d), off + 0x200000)], label, off, out)
+    return out
+
 def ue3_shaders(d, label):
     """Shader records of an Unreal Engine 3 game's shader caches (Batman: Arkham Knight: GlobalShaderCache-Switch.bin, 'BMSG', 1,847 shaders; CombinedShaderCache-Switch.xxx, a package holding
-    22,874 once its chunks are decoded, ue3_body; none of 68 other packages sampled holds any): u32 record length, u32 code area length, u32 control length (0x880), on the global cache one more u32,
+    22,874 once its chunks are decoded, ue3_body; none of 68 other packages sampled holds any; BioShock Infinite: LZ4-compressed DNBC blocks in GlobalShaderCache-NX.bin and .xxx packages):
+    u32 record length, u32 code area length, u32 control length (0x880), on the global cache one more u32,
     then the code area, right followed by its control section. Found by the control section's magic, its code area length (+0x704) back to the code area's magic, and the two lengths in front.
     The engine combines vertex and pixel shaders per draw, so they are paired as single-stage programs (separable_pairs)"""
+    if DNBC_MAGIC in d:
+        dnbc = ue3_dnbc_shaders(d, label)
+        if dnbc: return dnbc
     out = []
     for m in re.finditer(re.escape(CTL_MAGIC), d):
         c = m.start()
@@ -4485,7 +4578,7 @@ def plain_blob(path, rel, head):
 # scan, then the full one). A file with any other source form, no source (shader_files.tsv's), an archive reader's head, a member the archive lacks or a container not at its offset is
 # scanned whole, as today. The results (scan_file's tuple) are interchangeable with a scan job's: ScanCache keeps them in their own folder (<DM_SPLIT_RESUME>/direct)
 DIRECT = None   # {relative path: ([(member path, kind, offset)], (the map's keys of the file))} of the files the direct scan reads (direct_targets), given when the pool starts
-DIRECT_FORMS = re.compile(r'#BNSH@(0x[0-9a-f]+)#var[0-9]+$|#BAHS@(0x[0-9a-f]+)$|#IDRK@(0x[0-9a-f]+)#GLSLC@0x[0-9a-f]+(#var)?$')
+DIRECT_FORMS = re.compile(r'#BNSH@(0x[0-9a-f]+)#var[0-9]+$|#BAHS@(0x[0-9a-f]+)$|#IDRK@(0x[0-9a-f]+)#GLSLC@0x[0-9a-f]+(#var)?$|#UE3@([0-9a-f]+)\+[0-9a-f]+$')
 
 def source_file(s, rels):
     """The RomFS file of a map source (without its leading '/'): the shortest prefix ending at a '/', '#' or ':' or the end that is a file of the dump (rels), or None"""
@@ -4518,7 +4611,8 @@ def direct_targets(files):
         member = s[len(r):m.start()]
         if m.group(1): out[r].add((member, 'BNSH', int(m.group(1), 16)))
         elif m.group(2): out[r].add((member, 'BAHS', 0))
-        elif not member: out[r].add((member, 'IDRK', int(m.group(3), 16)))
+        elif m.group(3) and not member: out[r].add((member, 'IDRK', int(m.group(3), 16)))
+        elif m.group(5) and not member: out[r].add((member, 'UE3', int(m.group(5), 16)))
         else: plain.add(r); continue
         keys[r].add(k)
     return {r: (sorted(t), tuple(sorted(keys[r]))) for r, t in out.items() if r not in plain}
@@ -4538,8 +4632,14 @@ def direct_file(args, targets, keys):
         if head[:8] in (IDRK, PDRK):
             if any(k != 'IDRK' for _, k, _ in targets): return None
             idrk_shaders(path, '/' + rel, found, only={o for _, _, o in targets})
+        elif head[:4] == b'BMSG' or ue3_package(head):
+            if any(k != 'UE3' for _, k, _ in targets): return None
+            with open(path, 'rb') as f: raw = f.read()
+            d = ue3_body(raw, '/' + rel) if ue3_package(head) else raw
+            want = set(keys)
+            found += [r for r in ue3_dnbc_direct(d, '/' + rel, sorted({o for _, _, o in targets})) if skey(r[2], r[3]) in want]
         else:
-            if any(k == 'IDRK' for _, k, _ in targets): return None
+            if any(k in ('IDRK', 'UE3') for _, k, _ in targets): return None
             if head[:4] in (BND2, SPKG, RFRM, b'BERG', MTARC, SCNE, b'BMSG', b'SRYK') or head[:3] == b'PAK' or head[:8] == GFPAK or ue3_package(head) or head[:4] == b'\0\0\1\0' and path.endswith('.gz'): return None
             large = head[:4] != ZSTD_MAGIC and LARGE_LOCK is not None and os.path.getsize(path) >= LARGE_FILE   # PEANUTS (see large above)
             if large and LARGE_LOCK is not None: LARGE_LOCK.acquire()   # PEANUTS(upstream-candidate): large already implies the lock exists

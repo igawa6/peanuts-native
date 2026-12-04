@@ -72,6 +72,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Bayonetta 2](01007960049A0000/README.md) | `01007960049A0000` | 1.2 | 3.6.0 | PlatinumGames' engine (Wii U form) | NVN |
 | [Bayonetta 3](01004A4010FEA000/README.md) | `01004A4010FEA000` | 1.2.0 | 13.3.2 | PlatinumGames' engine | NVN |
 | [Big Brain Academy: Brain vs. Brain](0100620012D6E000/README.md) | `0100620012D6E000` | 1.2.0 | 11.4.3 | NintendoWare Bezel Engine 1.56 | NVN |
+| [BioShock Infinite: The Complete Edition](0100D560102C8000/README.md) | `0100D560102C8000` | 1.0.1 | 9.3.1 | Unreal Engine 3 (Irrational / Virtuos), Wwise, Bink 2 | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Blasphemous](0100698009C6E000/README.md) | `0100698009C6E000` | 1.0.8 | 8.3.1 | Unity 2017.4.28f1 IL2CPP, FMOD | NVN |
 | [Blasphemous 2](010040801A4C8000/README.md) | `010040801A4C8000` | 1.0.8 | 15.3.2 | Unity 2021.3.20f1 IL2CPP, FMOD | NVN |
 | [Bluey: The Videogame](01008C2019598000/README.md) | `01008C2019598000` | 1.0.13 | 19.3.14 | Unity 2022.3.62f2 IL2CPP, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
@@ -298,6 +299,8 @@ One row per profile; the notes are each profile's `README.md`.
 | Key | Meaning |
 |---|---|
 | `title_id`, `program_id` | Identity. `program_id` is what `svcGetInfo(ProgramId)` reports. The game's name is not stored: the NSP script reads it from the NSP's control data (NACP) |
+| `baseline` | Non-negative integer gate epoch this profile was tested at (default `0` when omitted). For every gated switch in `docs/env_switches.tsv` whose `epoch` is above `baseline`, the host keeps that gate's `old_default` and logs `[gate] KEY=OLD because baseline B < epoch E` unless live control, `env.txt`, a profile `option`, or a driver `[auto]` rule sets it. New provisional profiles start at the current epoch (`dm/tools/env_switches.py --current-epoch`). |
+| `hold <switch>` | Optional, repeatable (at most 32 per profile): keeps one gated switch at its `old_default` even after `baseline` is raised past that gate's `epoch`, logging `[gate] KEY=OLD because profile holds it (epoch E)`. Remove the `hold` once the game works with the new default so the gate can retire (`peanuts/scripts/pr_impact.py --gates`). |
 | `name` | The game's name, only a label for `game.py list`, error messages and the Mac window title. The iOS app's name is the game name in the base NSP's control data and its bundle ID is `org.nxnative.<title ID in lowercase>`; the NSP script's `APP_NAME` / `BUNDLE_ID` and `build_ipa.sh`'s `DM_DISPLAY_NAME` / `DM_BUNDLE_ID` override them |
 | `ipa`, `app_category` | iOS app: the default IPA file name and the App Store category |
 | `build <ver> <display version> <module>=<build ID>…` | One row per version the game was brought up on. The NSP script builds any version (the base game alone, any update): a registered one from the profile as it is, any other from a profile derived from it (`<id>_build/profile`: the same keys, that version's own shader tables; `derive_profile`), with a red line naming the modules whose build no row registers, which the per-build cuts and host fixes do not reach. The host reports the display version by `main`'s build ID |
