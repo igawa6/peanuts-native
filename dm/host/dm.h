@@ -129,7 +129,8 @@ enum { OBS_UE_MALLOC = 21,                                       // Unreal's FMa
        // their profiles and host files (Switch 1 only; peanuts/scripts/dropped.py). The numbers stay taken: a rewritten module may still name them
        OBS_MK8_CUPS = 35,                                              // PEANUTS: Mario Kart 8 Deluxe 4.0.1's extra cups: the site's kind and registers in its upper bits (its patches.py, hle_mk8_cups.c)
        OBS_MK8_HUD = 36,                                               // PEANUTS: Mario Kart 8 Deluxe 4.0.1's race HUD additions (CTGP Deluxe's speedometer): its patches.py, hle_mk8_hud.c
-       OBS_MAX = 37 };   // PEANUTS: 28-34 have no callback here (the Switch 2 games' gates, above)
+       OBS_DBFZ_RES = 37,                                              // DRAGON BALL FighterZ (main 1.33): Unreal's r.SetRes just parsed, the window size about to be compared (android/dbfz_aspect.c)
+       OBS_MAX = 38 };   // PEANUTS: 28-34 have no callback here (the Switch 2 games' gates, above)
 // A gate number's bits from 8 up are a parameter for its callback (OBS_REGION_GOT: the register that holds the address). Callbacks read the registers; a write to x0–x29 takes
 // effect when the gate returns (entry.S restores them from the frame), which OBS_STDALLOC_INIT and OBS_UE_REGION do
 void gate_obs_set(int id, void (*fn)(uint64_t *regs, int param));

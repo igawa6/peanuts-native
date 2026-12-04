@@ -65,6 +65,19 @@ DM_CRA_LIB	developer	Diagnostics			text			both
 DM_CTL	internal	Diagnostics			text			both						Mac or iOS only
 DM_DAV1D_FRAME_DELAY	developer	Diagnostics			text			both						
 DM_DAV1D_THREADS	developer	Diagnostics			text			both						
+DM_DBFZ_ASPECT	developer	Diagnostics			text			both						
+DM_DBFZ_AXIS	developer	Diagnostics			text			both						
+DM_DBFZ_CAM_LOG	developer	Diagnostics			text			both						
+DM_DBFZ_COVER	developer	Diagnostics			text			both						
+DM_DBFZ_CS_BACK	developer	Diagnostics			text			both						
+DM_DBFZ_CS_D1	developer	Diagnostics			text			both						
+DM_DBFZ_CS_D2	developer	Diagnostics			text			both						
+DM_DBFZ_CS_SHIFT	developer	Diagnostics			text			both						
+DM_DBFZ_HEIGHT	developer	Diagnostics			text			both						
+DM_DBFZ_UI	developer	Diagnostics			text			both						
+DM_DBFZ_UI_LOG	developer	Diagnostics			text			both						
+DM_DBFZ_UI_VS	developer	Diagnostics			text			both						
+DM_DBFZ_VSCAM	developer	Diagnostics			text			both						
 DM_DBG	developer	Diagnostics			text			both						
 DM_DBG_AU_FRAMES	internal	Diagnostics			text			both						Mac or iOS only
 DM_DETCLOCK	developer	Game			text			both						
@@ -576,6 +589,7 @@ DM_VK_FSR3_SHARP	developer	Graphics			text			both
 DM_VK_FSR3_WAVE	developer	Diagnostics			text		1 (quad shuffles) with Turnip, 0 with other drivers	both						
 DM_VK_FSR_SHARP	developer	Graphics			text			both						
 DM_VK_GATE_EVENT	developer	Graphics			text			both						
+DM_VK_GIVEBACK_ASYNC	developer	Graphics			text			both						
 DM_VK_GMEM_REACH	developer	Diagnostics			text			both						
 DM_VK_GPL	developer	Graphics			text			both						
 DM_VK_GPL_GIVEUP	developer	Graphics			text			both						

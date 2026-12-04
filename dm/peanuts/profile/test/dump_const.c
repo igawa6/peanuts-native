@@ -97,6 +97,8 @@ int main(void) {
     printf("movie_nv12_colorspace=%d\n", (int)DM_GAME_MOVIE_NV12_COLORSPACE);   // PEANUTS
     printf("sb_gw=%d\n", (int)DM_GAME_SB_GW);   // PEANUTS
     printf("tbuf_copy_off=%d\n", (int)DM_GAME_TBUF_COPY_OFF);   // PEANUTS
+    printf("mem_fileback=%d\n", (int)DM_GAME_MEM_FILEBACK);
+    printf("pool_giveback_async=%d\n", (int)DM_GAME_POOL_GIVEBACK_ASYNC);
     { static const int q[4] = DM_GAME_RENDER_QUALITY; printf("render_quality=%d,%d,%d,%d\n", q[0], q[1], q[2], q[3]); }
     printf("nrender_cfg=%d\n", (int)DM_GAME_NRENDER_CFG);
     { static const struct { const char *build; unsigned long long table; unsigned n, stride, out_off, ren_off, sz[8][4], ow, oh, mw, mh, min; } r[] = DM_GAME_RENDER_CFG;

@@ -1123,6 +1123,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 for (String n : merged.notes) if (!quietNotes.contains(n)) quietNotes.add(n);
                 env.add(SceneRes.ENV + "=" + (merged.root != null ? merged.root.getPath() + ":" : "") + fpsRomfs.getPath() + (chain != null && !chain.isEmpty() ? ":" + chain : ""));
             }
+            // The UI at the picture's shape (pack_android.py ui_overlay): the game's widgets re-anchored for a shape other than 16:9, a RomFS overlay made from the player's
+            // files. Its one file (a patch pak of its own name) is in no other root, so it goes after the line in force so far (the mods', the scene's, the variant's)
+            String uiOverlay = Pack.uiOverlay(pack, packDir, env);
+            if (uiOverlay != null) {
+                String chain = null;
+                for (String kv : env) if (kv.startsWith(SceneRes.ENV + "=")) chain = kv.substring(SceneRes.ENV.length() + 1);
+                env.add(SceneRes.ENV + "=" + (chain != null && !chain.isEmpty() ? chain + ":" : "") + uiOverlay);
+            }
             String modCheats = dev.peanuts.mods.ModRuntime.cheatsEnv(this, modHome, id, packDir);   // PEANUTS: mods beside the game; a code mod's cheats only with its build
             if (modCheats != null && !cheatsMerged) env.add(modCheats);   // PEANUTS: not beside upstream's own DM_CHEATS, which holds the mods' cheats then (cheatsEnv, ModCheats): the later line won, and the panel listed cheats the host did not run
             String resNote = resPresets.isEmpty() ? null   // the choice in force, for the log: which preset (or Advanced), and the window and scene it gave

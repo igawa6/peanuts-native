@@ -89,6 +89,8 @@
 #define DM_GAME_MOVIE_NV12_COLORSPACE ((int)g_profile.movie_nv12_colorspace)   // PEANUTS
 #define DM_GAME_SB_GW (g_profile.sb_gw)   // PEANUTS
 #define DM_GAME_TBUF_COPY_OFF (g_profile.tbuf_copy_off)   // PEANUTS
+#define DM_GAME_MEM_FILEBACK (g_profile.mem_fileback)
+#define DM_GAME_POOL_GIVEBACK_ASYNC (g_profile.pool_giveback_async)
 #define DM_GAME_RENDER_DEFAULT_OUT (g_profile.render_default_out)
 #define DM_GAME_NRENDER_CFG (g_profile.nrender_cfg)
 #define DM_GAME_NRT_POOL (g_profile.nrt_pool)

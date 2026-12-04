@@ -1379,6 +1379,40 @@ def table_cands(insl, rb):
         m = re.fullmatch(rf'{rb}, {rb}, #(0x[0-9a-f]+|\d+)', q.op_str) if q is not None and q.mnemonic == 'add' else None
         if m: cands.add(p.operands[1].imm + int(m.group(1), 0))
     return sorted(cands)
+def masked_table(insl, j, fa, fb):
+    """An offset table whose bound is checked on a masked copy of the index and whose index is masked again from the source (DRAGON BALL FighterZ main+0x252b78,
+    Unreal Engine 4 on SDK 4.5: and w18,w8,#0xffff; cmp w18,#0x10; b.hi L; and x18,x8,#0xffff; ldrsw x18,[x14,x18,lsl #2]; add x18,x18,x14; br x18). jump_solver
+    keeps the bound on w18 only, so the re-masked x18 reads as 65,536 entries. → the targets, or None: the same register and mask on both, the b.hi right after the
+    cmp, the table base an adrp + add in the 16 instructions before, every target an instruction of [fa, fb)"""
+    ctx = insl[max(0, j - 16):j]
+    if len(ctx) < 4: return None
+    ld, ad = ctx[-2], ctx[-1]
+    m = re.fullmatch(r'x18, \[(x\d+), x18, lsl #2\]', ld.op_str) if ld.mnemonic == 'ldrsw' else None
+    if not m or ad.mnemonic != 'add' or ad.op_str != f'x18, x18, {m[1]}': return None
+    tb_reg = m[1]
+    mk = next((p for p in reversed(ctx[:-2]) if p.mnemonic == 'and' and p.op_str.startswith('x18, x')), None)
+    mm = re.fullmatch(r'x18, x(\d+), #(0x[0-9a-f]+|\d+)', mk.op_str) if mk else None
+    if not mm: return None
+    src, mask = mm[1], int(mm[2], 0)
+    k = ctx.index(mk); n = None
+    for a, b, c in zip(ctx[:k], ctx[1:k], ctx[2:k]):
+        ma = re.fullmatch(r'(w\d+), w(\d+), #(0x[0-9a-f]+|\d+)', a.op_str) if a.mnemonic == 'and' else None
+        if not ma or ma[2] != src or int(ma[3], 0) != mask: continue
+        mc = re.fullmatch(rf'{ma[1]}, #(0x[0-9a-f]+|\d+)', b.op_str) if b.mnemonic == 'cmp' else None
+        if mc and c.mnemonic == 'b.hi': n = int(mc[1], 0) + 1
+    if not n or n > 4096: return None
+    page = lo = None
+    for p in reversed(ctx[:-2]):
+        if lo is None and p.mnemonic == 'add' and p.op_str.startswith(f'{tb_reg}, {tb_reg}, #'): lo = p.operands[2].imm
+        elif lo is not None and p.mnemonic == 'adrp' and p.op_str.startswith(f'{tb_reg}, '): page = p.operands[1].imm; break
+    if page is None: return None
+    tb = page + lo
+    if tb < 0 or tb + 4 * n > len(IMG): return None
+    tgt = [tb + struct.unpack_from('<i', IMG, tb + 4 * i)[0] for i in range(n)]
+    at = {p.address for p in insl}
+    if not all(fa <= t < fb and t in at for t in tgt): return None
+    print(f'jump table {insl[j].address:x}: {n} entries from a masked index (masked_table)')
+    return tgt
 def jump_masked_pred(insl, j):
     """The offset-table form whose bounds check is on a masked copy of the index made in the block itself, while the index register was masked in the one block that branches here
     (FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition 1.0.0 main+0x2d103cc: and x6,x17,#0x7ff; ubfx w18,w17,#0xb,#2; cbz w18,#0x2d103b8 at main+0x2d1024c, then at main+0x2d103b8
@@ -1690,6 +1724,7 @@ def analyse_fn(fa, fb):
                     if scheduled := jump_scheduled_offsets(insl, j, IMG, MOD.segments[1], bounds):
                         tgt, scheduled_dispatches[ins.address] = scheduled
                 if not tgt: tgt = jump_guarded_paths(insl, j)   # PEANUTS(upstream-candidate): the same bounds check on each path into the load, the index copied before them all
+                if not tgt: tgt = masked_table(insl, j, 0, len(IMG))   # DRAGON BALL FighterZ 1.33 main+0x252b78: the bound on a masked copy, the index masked again from the source
                 assert tgt, f'jump table {ins.address:x}'
                 tabjumps[ins.address] = tgt; continue
             jumps[ins.address] = (base, width)

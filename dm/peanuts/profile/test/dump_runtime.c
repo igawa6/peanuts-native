@@ -91,6 +91,8 @@ int main(int argc, char **argv) {
     printf("movie_nv12_colorspace=%d\n", (int)p->movie_nv12_colorspace);   // PEANUTS
     printf("sb_gw=%d\n", (int)p->sb_gw);   // PEANUTS
     printf("tbuf_copy_off=%d\n", (int)p->tbuf_copy_off);   // PEANUTS
+    printf("mem_fileback=%d\n", (int)p->mem_fileback);
+    printf("pool_giveback_async=%d\n", (int)p->pool_giveback_async);
     printf("render_quality=%d,%d,%d,%d\n", (int)p->render_quality[0], (int)p->render_quality[1], (int)p->render_quality[2], (int)p->render_quality[3]);
     printf("nrender_cfg=%d\n", (int)p->nrender_cfg);
     for (int i = 0; i < (int)p->nrender_cfg; i++) {

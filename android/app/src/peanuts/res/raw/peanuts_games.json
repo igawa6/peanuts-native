@@ -814,16 +814,21 @@
     {
       "title_id": "0100A250097F0000",
       "name": "DRAGON BALL FIGHTERZ",
-      "profile_name": "DRAGON BALL FIGHTERZ",
+      "profile_name": "DRAGON BALL FighterZ",
       "builds": [
+        {
+          "version": "v1703936",
+          "number": 1703936,
+          "display": "1.33"
+        },
         {
           "version": "v0",
           "number": 0,
           "display": "1.0.0"
         }
       ],
-      "readme_update": "1.0.0",
-      "package": "v0",
+      "readme_update": "1.0.0, 1.33",
+      "package": "v1703936",
       "companion": false,
       "since": "0.1.10",
       "contributors": [
