@@ -158,6 +158,8 @@ public final class InGamePanel {
             @Override public void lit(boolean on) { Rail.lit(on ? dev.peanuts.amiibo.AmiiboTab.NAME : null); }
         });
         // PEANUTS end
+        // Peanuts Online: its pop-ups over this screen, none while a menu is open (dev.peanuts.online.OnlineGame)
+        dev.peanuts.online.OnlineGame.screen(a, () -> { SidePanel p = panel(a); return one() != null || p != null && p.isOpen() || menu != null && menu.isOpen(); });
         root.addView(menu, root.indexOfChild(panel) + 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // The cover (the launcher's copy of the game's icon) and the version, read off the main thread
