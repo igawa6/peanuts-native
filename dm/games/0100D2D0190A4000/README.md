@@ -35,6 +35,8 @@ Not checked: the docked / handheld switch, long runs, Qualcomm's own driver (onl
 
 Nothing beyond the EU release: no host change was needed for this release.
 
+- [A whole DLC is called cut off: its meta NCA's entry runs past the file's end](../../../docs/reference/packing.md#a-whole-dlc-is-called-cut-off-its-meta-ncas-entry-runs-past-the-files-end-android): a player's DLC Pack 5 file, whose table lists its meta NCA as 10816 bytes longer than the file (issue #1408). Resolved in the importer.
+
 ## Open
 
 - Everything open in the [EU note](../01005A20190A6000/README.md#open).
