@@ -18,6 +18,7 @@ Status: on the Mac, the boot, the title (a VP9 movie behind the logo), the main 
 ## Frame rate
 
 - **Current:** 30 fps, as on the Switch. The game steps a fixed frame time (`bUseFixedFrameRate=True` in `DefaultEngine.ini`, Unreal's default `FixedFrameRate` of 30) and asks for present interval 2 (`rhi.SyncInterval=2` in `SwitchDeviceProfiles.ini`, `r.VSync=1`), so a faster present rate would speed the game up, not smooth it. No `fps_target`.
+- <!-- PEANUTS: --> **Android:** the fixed 30 held on the AYN Thor on Turnip: 19,295 frames in 637.95 s, whole frame 31.3 ms ([Peanuts Native on Android](#peanuts-native-on-android)).
 
 ## Memory
 
@@ -32,6 +33,7 @@ Status: on the Mac, the boot, the title (a VP9 movie behind the logo), the main 
 - IoStore containers `Carrot4/Content/Paks/Carrot4-Switch.utoc` / `.ucas` (7.5 GB, TOC version 2; `.ucas` is the profile's `romfs_marker`) hold the cooked packages; everything else is in `Carrot4-Switch.pak` (3.5 GB, version 11 with the magic 0xcc from the end as DRAGON QUEST VII Reimagined's, 10,046 files, Zlib, index not encrypted): the configs, 1,294 Wwise `.wem` files, the WebM movies (stored) and the two shader code archives (stored).
 - The update (v262144, 0.9 GB) is a delta over the base RomFS.
 - Shaders: 15,727 distinct (16,190 in the two archives), every one an LZ4 block (`uepak.py` `lz4_shaders`), as DRAGON QUEST VII Reimagined's; all build. Every vertex shader is made to link with any pixel shader (`shader_split.py` `separable_pairs`).
+- <!-- PEANUTS: --> The x86-64 Linux builder's split (`peanuts_build.py` `PC_DECODE`: LZ4, no Oodle decoder needed) reproduced all 15,727 keys and no other, its `shader_map.tsv`, `shader_facts.tsv` and `shader_pairs.tsv` data rows the profile's byte for byte (2026-12-03) — the same check the builder makes of a decode it did not run itself.
 
 ## Services
 
@@ -54,6 +56,17 @@ Status: on the Mac, the boot, the title (a VP9 movie behind the logo), the main 
 - The title is up about 25 s into a boot: A (main menu), A (Story), A (the save file), A (Load). From a fresh save, A (Story) shows the auto-save notice; then the number of players and the creature activity level start the opening.
 - `smoke.tsv` (for `scripts/regress.py`) starts from a save in the Olimar prologue, kept as `saves/prologue` in the NSP folder: A every 3 s goes through the cutscenes and their dialogue, and Olimar stands on Moss in play from about 130 s.
 
+## Peanuts Native on Android
+
+<!-- PEANUTS begin -->
+The x86-64 Linux builder can pack this game: `peanuts_build.py` admits it (`PC_DECODE`, its LZ4 shader archives need no Oodle decoder), the split decoded both Unreal shader archives with `uepak.py` and reproduced all 15,727 of the profile's keys and no other — the `shader_map.tsv`, `shader_facts.tsv` and `shader_pairs.tsv` data rows byte for byte — and the Vulkan library of 15,727 shaders built on the PC as the phone's tools would have ([readiness](readiness.tsv)).
+
+### AYN Thor, Peanuts Native 0.1.11
+
+- **Turnip (Adreno 740, Vulkan 1.4.359):** 10.6 minutes of play / 19,295 frames at the game's fixed 30 fps (whole frame 31.3 ms, GPU 23.1 ms busy, the replay worker busy 3.9 ms a frame and the game waiting 0.0 ms for it), ended by the tester's force-stop. The library at the first draw: 15,727 shaders, 17,192 modules, 283.9 MB. The only `[RED]` lines were the game's `mtl_*` debug-stat queries, each once.
+- **System driver (Qualcomm `0x802a4035`, Vulkan 1.3.128):** broken graphics from the first frames, and at ~55 s / frame 1,669 a SIGSEGV inside the driver's own `vkCmdPushDescriptorSetKHR` (`vulkan.adreno.so`, the `vk-enc` thread; the host's call was valid) — the push-descriptor path Qualcomm's driver before 512.800 mis-handles, [Push descriptors corrupt deferred UBO updates inside a render pass on Qualcomm's driver](../../../docs/reference/rendering.md#push-descriptors-corrupt-deferred-ubo-updates-inside-a-render-pass-on-qualcomms-driver-android). The profile recommends Turnip there and turns push descriptors off (`game.tsv` `recommend`, `push_desc_qcom_old`); the off path has not been run on this game's system driver.
+<!-- PEANUTS end -->
+
 ## Found on this game
 
 General host changes first needed here; each applies to every game:
@@ -65,3 +78,4 @@ General host changes first needed here; each applies to every game:
 ## Open
 
 - The engine region's gate (4.06 GB instead of the 4064 MB cut) has not been run on this game yet: check the boot into the Olimar prologue (`[mem] Unreal's engine region` in the log).
+- <!-- PEANUTS: --> The system Qualcomm driver with push descriptors off (`push_desc_qcom_old`) has not been run on this game: with them on, the AYN Thor's stock driver crashed inside its own `vkCmdPushDescriptorSetKHR` ([Peanuts Native on Android](#peanuts-native-on-android)). The Turnip recommendation stands either way.
