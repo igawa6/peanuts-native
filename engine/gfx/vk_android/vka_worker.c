@@ -435,7 +435,10 @@ void gpb_queue_wait_fence(uint64_t serial, uint64_t fence) {
 // nvnEventSignal wrote an event word on the CPU: a queue parked on it looks again
 // (a gate on the word opens now, from this thread)
 void gpb_event_cpu_signal(void) { if (g_up <= 0) return; vka_gate_poll(); pthread_mutex_lock(&g_mu); g_kick = 1; pthread_cond_broadcast(&g_cv); pthread_mutex_unlock(&g_mu); }
+// DM_HITCH_DUMP (hle_thread.c) watches this: when the last present was made, on the same clock as hle_thread.c's now_ns() (CLOCK_MONOTONIC, plat_android.c)
+extern _Atomic uint64_t dm_present_ns;
 uint64_t gpb_present(const tex_t *t, double period_s, const int crop[4]) {
+    atomic_store(&dm_present_ns, wns());
     if (!up()) { uint64_t f = vka_fp_host(NULL), r = vka_present_inline(t, period_s, crop); vka_fp_back(f); return r; }
     job_t j = {J_PRESENT}; j.ticket = vka_present_reserve(); j.t = *t; j.period = period_s; j.has_crop = crop != NULL; if (crop) memcpy(j.crop, crop, sizeof j.crop);
     j.pin = VKA_ENV("DM_VK_PRESENT_BY_STORAGE", 1) ? vka_tex_acquire_tex(t) : NULL;   // the window texture held from the game's present to its copy (a game that finalizes it right after presenting: AO Tennis 2)
