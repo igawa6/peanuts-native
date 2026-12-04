@@ -4662,7 +4662,8 @@ class ScanCache:
     EVERY = 2.0   # seconds between flushes: a kill loses the results finished since the last flush (about 2 s of scanning, plus the batches in progress); an interrupt flushes first
 
     def __init__(self, d, digest=''):
-        self.d, self.have, self.new, self.seq, self.last, self.checked = d, {}, {}, 0, time.monotonic(), False
+        self.d, self.have, self.on_disk, self.new, self.seq, self.last, self.checked = d, {}, {}, {}, 0, time.monotonic(), False
+        self._loaded = (None, None)
         if not d: return
         try: self._open(d, digest)
         except OSError as e: self._off(e)
@@ -4678,20 +4679,23 @@ class ScanCache:
             for f in os.listdir(d): _remove(os.path.join(d, f))
             self._write('digest', digest.encode())
             return
-        for f in os.listdir(d):
+        for f in sorted(os.listdir(d)):
             stem, ext = os.path.splitext(f)
             if ext != '.pkl' or not stem.isdigit():
                 if f != 'digest': _remove(os.path.join(d, f))   # a temporary file a stop left
                 continue
+            full = os.path.join(d, f)
             try:
-                with open(os.path.join(d, f), 'rb') as fh: part = ResultUnpickler(fh).load()
+                with open(full, 'rb') as fh: part = ResultUnpickler(fh).load()
                 if not isinstance(part, dict) or not all(isinstance(k, int) for k in part): raise ValueError('not {job index: result}')
             except Refused as e:   # a class the allow-list does not know: a planted file, or a result type ResultUnpickler must learn. Said, never silent
-                print(f'[RED] {os.path.join(d, f)}: {e}; the file is dropped and its files are scanned again', flush=True)
-                _remove(os.path.join(d, f)); continue
+                print(f'[RED] {full}: {e}; the file is dropped and its files are scanned again', flush=True)
+                _remove(full); continue
             except Exception:   # cut by a reboot: its jobs are scanned again
-                _remove(os.path.join(d, f)); continue
-            self.have.update(part); self.seq = max(self.seq, int(stem) + 1)
+                _remove(full); continue
+            for k in part: self.have[k] = None; self.on_disk[k] = full
+            del part
+            self.seq = max(self.seq, int(stem) + 1)
 
     def _off(self, e):
         print(f'[RED] the split cannot keep its results in {self.d} ({e}): it goes on, but a stop will start it over', flush=True)
@@ -4715,14 +4719,39 @@ class ScanCache:
                 try: ResultUnpickler(__import__('io').BytesIO(data)).load()
                 except Refused as e: self._off(f'{e}: ResultUnpickler.ALLOWED must take it'); return
                 self.checked = True
-            try: self._write(f'{self.seq}.pkl', data)
+            name = f'{self.seq}.pkl'
+            try: self._write(name, data)
             except OSError as e: self._off(e); return
-            self.have.update(self.new); self.new, self.seq = {}, self.seq + 1
+            full = os.path.join(self.d, name)
+            for k in self.new: self.have[k] = None; self.on_disk[k] = full
+            self.new, self.seq = {}, self.seq + 1
         self.last = time.monotonic()
 
+    def has_batch(self, first, n):
+        return all(first + i in self.have for i in range(n))
+
+    def _load_one(self, path):
+        if self._loaded[0] == path: return self._loaded[1]
+        with open(path, 'rb') as fh: part = ResultUnpickler(fh).load()
+        self._loaded = (path, part)
+        return part
+
+    def drop_loaded(self):
+        self._loaded = (None, None)
+
     def cached(self, first, n):   # the results of jobs first .. first + n - 1 when all of them are kept, else None
-        if not all(first + i in self.have for i in range(n)): return None
-        return [self.have[first + i] for i in range(n)]
+        if not self.has_batch(first, n): return None
+        out = []
+        for i in range(n):
+            k = first + i
+            v = self.have[k]
+            if v is None:
+                full = self.on_disk.get(k)
+                if not full: return None
+                try: v = self._load_one(full)[k]
+                except Exception: return None
+            out.append(v)
+        return out
 
 def _remove(p):   # a file, or a folder with what is in it
     if os.path.isdir(p) and not os.path.islink(p): __import__('shutil').rmtree(p)
@@ -4805,20 +4834,75 @@ def pn_split():   # PEANUTS: dm/peanuts/reuse/split_reuse.py (issue #120): the s
     import split_reuse
     return split_reuse
 
-def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None):   # PEANUTS: pn (split_reuse.Context)
+def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None):   # PEANUTS: pn (split_reuse.Context)
     """scan_file over jobs in the pool, the results in job order, with a 'progress: <done>/<total>' line at most twice a second (the NSP script shows it as
     the stage's count). The count is of the jobs finished in any order: counted in order it would stall behind one slow archive range while the others finish.
-    start is the index of the first job among all the split's jobs (the count's start and ScanCache's keys); batches the cache holds whole are not scanned again"""
+    start is the index of the first job among all the split's jobs (the count's start and ScanCache's keys); batches the cache holds whole are not scanned again.
+    When sink is given (and pn is None), each result is handed to sink(r) in job order as soon as its batch is ready instead of holding all results in memory"""
     cache = cache or ScanCache(None)
     if pn: pn.fill(cache, jobs, start, chunk)   # PEANUTS: kept results of unchanged files into the cache (split_reuse.py)
     batches = pn.batches(jobs, start, chunk, cache) if pn and not pn.off else [(start + i, jobs[i:i + chunk]) for i in range(0, len(jobs), chunk)]   # PEANUTS: pn: each kept job a batch of its own
+    stream = sink is not None and not pn
+    if stream:
+        is_cached = {first for first, b in batches if cache.has_batch(first, len(b))}
+        done, shown = start + sum(len(b) for first, b in batches if first in is_cached), 0.0
+        if is_cached: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+        todo = [(first, b) for first, b in batches if first not in is_cached]
+        ready, next_idx = {}, 0
+        def drain():
+            nonlocal next_idx
+            while next_idx < len(batches):
+                first, b = batches[next_idx]
+                if first in is_cached:
+                    r = cache.cached(first, len(b))
+                    if r is None: break
+                    is_cached.discard(first)
+                elif first in ready:
+                    r = ready.pop(first)
+                else:
+                    break
+                for item in r: sink(item)
+                next_idx += 1
+        try:
+            drain()
+            if isinstance(ex, InProcess):
+                global AT
+                for first, b in todo:
+                    AT = (done, total)
+                    r = scan_batch(b); cache.add(first, r); done += len(b)
+                    ready[first] = r; drain()
+                    if done == start + len(jobs) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+            else:
+                todo_iter = iter(todo)
+                limit = max(getattr(ex, '_max_workers', 4) * 2, 4)
+                futures = {}
+                def refill():
+                    while len(futures) < limit:
+                        nxt = next(todo_iter, None)
+                        if nxt is None: break
+                        first, b = nxt
+                        futures[ex.submit(scan_batch_spilled, b)] = first
+                refill()
+                while futures:   # a timed wait, not as_completed: the count is shown every half second even while one slow range is all that is left
+                    finished, _ = cf.wait(futures, timeout=0.5, return_when=cf.FIRST_COMPLETED)
+                    for f in finished:   # each result into the cache as it comes
+                        first = futures.pop(f)
+                        r = unspill(f.result()); cache.add(first, r); done += len(r)
+                        ready[first] = r
+                    drain(); refill()
+                    if not futures or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+            drain()
+        finally:
+            AT = None
+            cache.flush()   # also on an interrupt (KeyboardInterrupt): what finished is kept
+            cache.drop_loaded()
+        return []
     kept = {first: r for first, b in batches if (r := cache.cached(first, len(b))) is not None}
     done, shown = start + sum(len(r) for r in kept.values()), 0.0
     if kept: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
     todo = [(first, b) for first, b in batches if first not in kept]
     try:
         if isinstance(ex, InProcess):
-            global AT
             for first, b in todo:
                 AT = (done, total)
                 kept[first] = r = scan_batch(b); cache.add(first, r); done += len(b)
@@ -4834,6 +4918,7 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None):   # PEANUTS:
     finally:
         AT = None
         cache.flush()   # also on an interrupt (KeyboardInterrupt): what finished is kept
+        cache.drop_loaded()
     out = [r for first, _ in batches for r in kept[first]]   # PEANUTS: named, for pn below
     if pn: pn.store(jobs, out, start)   # PEANUTS: the new results kept; split_reuse.Stale when a file scanned to check differs from its kept result
     return out
@@ -5233,22 +5318,47 @@ def scan_jobs(files, want=None, mains=(), nros=()):
 def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=False, direct=None):   # PEANUTS: direct= on-device split support (see file header)
     """Scans the jobs (results: main's, which come first) → the split's outputs, the tables as text: {'keys', 'order', 'rows', 'map', 'facts', 'pairs', 'pso', 'files', 'npairs', 'bad', 'summary'}.
     targeted: Fallback when a Unity serialized file wants a type tree, which a bundle the scan left out may lend. direct: the files read at their recorded containers (direct_targets, DIRECT)"""
-    keys = {}
+    keys, trees, defer, bad = {}, {}, [], []
+    scanned = {r for _, r, *_ in big + files}
+    holding, holding_seen = [], set()
+    per_src = collections.Counter(); pairs = set()
+    def consume(item):
+        rel, uniq, pr, extra = item
+        if extra == 'defer':
+            defer.append(rel)
+            return
+        if isinstance(extra, dict): trees.update(extra)
+        elif isinstance(extra, tuple): bad.extend([extra[1]] * (extra[2] if len(extra) > 2 else 1))
+        if (uniq or pr) and rel in scanned and rel not in holding_seen:
+            holding_seen.add(rel); holding.append(rel)
+        pairs.update(pr)
+        for key, v in uniq.items():
+            if key in keys:
+                old = keys[key]
+                if old[4][0] != v[4][0]: red(f'key {key} is the same but the control section or code area differs ({v[0]} / {old[0]})')
+                if old[0].startswith('/aoc/') and not v[0].startswith('/aoc/'): per_src[group(old[0])] -= 1; keys[key] = v; per_src[group(v[0])] += 1
+                continue
+            keys[key] = v; per_src[group(v[0])] += 1
+    for item in results: consume(item)
+    del results
     # First pass: every file; Unity bundles carry type trees, and the Shader trees are collected on the way. Second pass: Unity serialized files without type trees are scanned again with the borrowed trees
     pnm = pn_split()   # PEANUTS: split_reuse.py (issue #120): the plain files' kept results
     pn = pnm.Context(common, zdicts, direct, KEEP, digest_sources(), ResultUnpickler) if pnm else None   # PEANUTS
     with pool(J, common, {}, zdicts, direct) as ex:   # PEANUTS: direct param above
         n = len(big) + len(files)
-        results += pooled(ex, big, n, cache=cache)   # PEANUTS begin: the files with pn; when a file scanned to check differs, all of them scanned again
-        try: results += pooled(ex, files, n, len(big), chunk=16, cache=cache, pn=pn)
-        except Exception as e:
-            if not (pnm and isinstance(e, pnm.Stale)): raise
-            pn.forget(cache); results += pooled(ex, files, n, len(big), chunk=16, cache=cache)   # PEANUTS end
+        pooled(ex, big, n, cache=cache, sink=consume)   # PEANUTS begin: the files with pn; when a file scanned to check differs, all of them scanned again
+        if pn and not pn.off:
+            try:
+                file_res = pooled(ex, files, n, len(big), chunk=16, cache=cache, pn=pn)
+            except Exception as e:
+                if not (pnm and isinstance(e, pnm.Stale)): raise
+                pn.forget(cache); pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume)
+            else:
+                for item in file_res: consume(item)
+                del file_res
+        else:
+            pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume)   # PEANUTS end
     stage('sorting the shaders found')
-    trees, defer = {}, []
-    for rel, uniq, pr, extra in results:
-        if extra == 'defer': defer.append(rel)
-        elif isinstance(extra, dict): trees.update(extra)
     # PEANUTS: targeted, the second pass is tried too (Fire Emblem Engage's unity default resources borrow a tree the targeted bundles or KNOWN_TREES hold: the targeted scan was
     # abandoned for all 206,874 files); only a file still without a tree falls back, and the tables are compared with the profile's afterwards as always (profile_differs)
     if defer:
@@ -5261,25 +5371,11 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
         for rel, uniq, pr, extra in again:
             if extra == 'defer' and targeted: raise Fallback(f'found Unity serialized files without type trees ({rel}), whose trees may come from files it left out')   # PEANUTS: targeted (above)
             if extra == 'defer': red(f'{rel}: Unity serialized file without type trees, and no bundle has a Shader type tree of the same hash to borrow')
-        results = [r for r in results if r[3] != 'defer'] + again
+            consume((rel, uniq, pr, extra))
+        del again
     if dumps:
-        have = {k for _, uniq, _, _ in results for k in uniq}
-        dumps = [d for d in dumps if skey(d[2], d[3]) not in have]
-        results.append(('nvn_shdump', last_entries(dumps), var_pairs(dumps), {}))
-    bad = [extra[1] for *_, extra in results if isinstance(extra, tuple) for _ in range(extra[2] if len(extra) > 2 else 1)]   # pyright: ignore[reportGeneralTypeIssues]  # PEANUTS: scan_file/ue_packages emit only ('unreadable', reason[, count]) tuples
-    scanned = {r for _, r, *_ in big + files}
-    holding = list(dict.fromkeys(rel for rel, uniq, pr, _ in results if (uniq or pr) and rel in scanned))   # the files any shader was found in (DM_SPLIT_FILES), in scan order
-    per_src = collections.Counter(); pairs = set()
-    for rel, uniq, pr, _ in results:
-        pairs |= pr
-        for key, v in uniq.items():
-            if key in keys:
-                old = keys[key]
-                if old[4][0] != v[4][0]: red(f'key {key} is the same but the control section or code area differs ({v[0]} / {old[0]})')
-                if old[0].startswith('/aoc/') and not v[0].startswith('/aoc/'): per_src[group(old[0])] -= 1; keys[key] = v; per_src[group(v[0])] += 1
-                continue
-            keys[key] = v; per_src[group(v[0])] += 1
-    del results
+        dumps = [d for d in dumps if skey(d[2], d[3]) not in keys]
+        consume(('nvn_shdump', last_entries(dumps), var_pairs(dumps), {}))
     mesh_pairs = {x for x in pairs if x[2:] in (('mesh',), ('task',))}; pairs -= mesh_pairs
     prog = {(a, b) for a, b, *t in pairs if t} - pairs; pairs = {x for x in pairs if len(x) == 2}
     sp, cover = separable_pairs(keys); pairs |= sp
