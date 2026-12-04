@@ -1,0 +1,87 @@
+name: Upstream Sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Branch to update with upstream changes
+        required: true
+        default: fix/peanutsnv-integration
+        type: string
+  schedule:
+    - cron: "30 23 * * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync-${{ github.event.inputs.target_branch || 'fix/peanutsnv-integration' }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Check and propose upstream updates
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate target branch
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ github.event.inputs.target_branch || 'fix/peanutsnv-integration' }}
+        run: |
+          if ! git check-ref-format --branch "$TARGET_BRANCH" >/dev/null; then
+            echo "::error::Invalid target branch"
+            exit 1
+          fi
+          echo "TARGET_BRANCH=$TARGET_BRANCH" >> "$GITHUB_ENV"
+
+      - name: Checkout target branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.target_branch || 'fix/peanutsnv-integration' }}
+          fetch-depth: 0
+
+      - name: Configure git and fetch upstream
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/igawa6/peanuts-native.git
+          git fetch upstream main
+
+      - name: Merge upstream without overwriting local work
+        id: merge
+        shell: bash
+        run: |
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "has_updates=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream is already included in $TARGET_BRANCH." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git switch -c "automation/upstream-sync-$GITHUB_RUN_ID"
+          if git merge --no-ff --no-edit upstream/main; then
+            echo "has_updates=true" >> "$GITHUB_OUTPUT"
+            echo "Upstream changes merged cleanly. A review PR will be opened." >> "$GITHUB_STEP_SUMMARY"
+          else
+            git merge --abort || true
+            echo "::error::Upstream changes conflict with PeanutsNV. No branch was pushed; resolve the conflicts manually."
+            echo "## Upstream sync needs manual conflict resolution" >> "$GITHUB_STEP_SUMMARY"
+            echo "No changes were applied. Resolve conflicts on a separate branch, then rerun this workflow." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Push sync branch and open review pull request
+        if: steps.merge.outputs.has_updates == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          SYNC_BRANCH="automation/upstream-sync-$GITHUB_RUN_ID"
+          git push origin "HEAD:refs/heads/$SYNC_BRANCH"
+          gh pr create \
+            --repo "$GITHUB_REPOSITORY" \
+            --head "$SYNC_BRANCH" \
+            --base "$TARGET_BRANCH" \
+            --title "Sync upstream Pinut changes" \
+            --body "Automated upstream sync from igawa6/peanuts-native:main. Please review the diff and run the Android build before merging. This PR is intentionally not auto-merged."
