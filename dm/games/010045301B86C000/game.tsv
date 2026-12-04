@@ -21,7 +21,7 @@ shader_versions	v196608
 # every module main imports from
 modules	main subsdk0 sdk
 romfs_marker	Game/Content/Paks/pakchunk1-Switch.ucas
-zip_store	.bk2:.pak:.ucas:.utoc:.metallib
+zip_store	.bk2:.pak:.ucas:.utoc
 
 # ---- Memory ----
 # Borrowed, not sized for this game (it held for a 10-minute Turnip run, README.md): the layout of DRAGON QUEST III HD-2D Remake (01003E601E324000/game.tsv), also Unreal Engine 4.27.2 and the same sdk and subsdk0 builds (the survey's
