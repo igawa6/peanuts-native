@@ -1256,6 +1256,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Open:** a stencil, depth-stencil or colour destination without `BLIT_DST` is not copied, with a `[RED]` line.
 - **Found on:** Mario Tennis Fever (`0400D4201C6EA000`, profile in pull request #268): its shadow map's level 0 to level 1, 3584x3584 D32, Odin 3 (Adreno 830), Qualcomm's driver, 2026-11-13. [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) takes the path once there (a 360x202 depth copy).
 
+### Plain texture copies clamped to subresource dimensions (Android)
+
+- **Symptom:** (Android, Vulkan) neon rainbow blocks, 16-row horizontal venetian-blind stripes in half-resolution/bloom targets, and scanline corruption in unrelated textures (such as an R8 font atlas) on Turnip; immediate GPU page fault / hang on Qualcomm's system driver on the first 3D frame.
+- **Cause:** `copy_t2t` (`dm/gfx/vk_android/vka_exec.c`) passed `c->sr.width` and `c->sr.height` straight into `vkCmdCopyImage` without clamping against the source and destination mip dimensions (`level_size`). NVN clips `CopyTextureToTexture` to the subresource extents, whereas passing an oversized region to `vkCmdCopyImage` is undefined in Vulkan and overflows out of the destination image on Adreno into neighboring images in the same `vka_imgmem` block (or triggers a GPU page fault on Qualcomm).
+- **Fix:** general, every game. `t2t_clamp_extent` (`dm/gfx/vk_android/vka_t2tpath.h`; test `t_android_t2tpath.c`) clamps the plain copy width and height to `min(sw - sx, dw - dx)` and `min(sh - sy, dh - dy)` (and `copy_t2t` clamps 3D depth as well), passing the clamped extent both to `vkCmdCopyImage` and to `vka_tex_mirror_mip`. Copies with no positive overlap are skipped with a once-logged red line.
+- **Found on:** BioShock Infinite: The Complete Edition (`0100D560102C8000`): resolves 960x540 and 480x270 targets via `CopyTextureToTexture` with a 1920x1080 copy rectangle; clamping eliminated all corruption on Turnip Gen8 V39 and unblocked the 3D Columbia title scene on Qualcomm's system driver (`0x802fa001`), Galaxy S24 Ultra, 2026-12-04.
+
 ### A resolution scale that left the scene at 1x (Android)
 
 - **Symptom:** (Android, Vulkan; PEANUTS, an entry of this fork; `DM_RES_SCALE`) at a Resolution scale above 1x the 3D picture is no sharper, or a little softer, than at 1x, while the HUD is sharp; the log's `res scale:` lines show the scene's targets scaled up and then `down (pass mix)` with `its pass has a target that cannot be scaled`, or `down (fetch mix)` with `a shader fetches from it by pixel beside unscaled textures`, and the statistics line ends with `passes per frame N scaled / M at 1x` where M is most of the frame.
