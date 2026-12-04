@@ -1,0 +1,2 @@
+APK build requested from ChatGPT on 2026-12-05.
+The android-apk.yml workflow runs on pushes to main.
