@@ -731,6 +731,14 @@ public final class InGamePanel {
         box.addView(snd, at + 1);
         ModsPanel.style(c, vib);
         ModsPanel.style(c, snd);
+        if (c instanceof Activity && RemotePlay.available()) {   // PEANUTS: Remote Play (experimental; a build with -PremotePlayAar), off by default and for this run of the game only
+            android.widget.CheckBox remote = new android.widget.CheckBox(c);
+            remote.setText("Remote Play (Moonlight)");
+            remote.setChecked(RemotePlay.on());
+            remote.setOnCheckedChangeListener((b, on) -> RemotePlay.set((Activity) c, on));
+            box.addView(remote, at + 2);
+            ModsPanel.style(c, remote);
+        }
     }
 
     private static TextView head(SidePanel p, String s) {
