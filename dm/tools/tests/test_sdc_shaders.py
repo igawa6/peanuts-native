@@ -41,9 +41,9 @@ def compiled_cache(body):
     return struct.pack('<3I', ss.SDC_CACHE_VERSION, len(packed), len(body)) + packed
 
 
-def prebuild_cache(body):
-    packed, index = zlib.compress(body, 1), bytes(24)
-    return struct.pack('<4I', 1, len(index), len(packed), 1) + index + packed
+def prebuild_cache(*bodies):
+    packed, index = b''.join(zlib.compress(b, 1) for b in bodies), bytes(24)
+    return struct.pack('<4I', len(bodies), len(index), len(packed), 1) + index + packed
 
 
 class SdcShaders(unittest.TestCase):
@@ -57,6 +57,9 @@ class SdcShaders(unittest.TestCase):
 
     def test_prebuild_file(self):
         self.assertEqual(self.stages(prebuild_cache(self.BODY)), ['vs', 'ps'])
+
+    def test_prebuild_file_holds_a_stream_per_effect(self):
+        self.assertEqual(self.stages(prebuild_cache(entry(SPH_VS, 1), entry(SPH_PS, 2))), ['vs', 'ps'])
 
     def test_control_section_keeps_the_headers_length(self):
         (_, _, ctl, code), = ss.sdc_shaders(compiled_cache(entry(SPH_VS)), 'x.sdc')

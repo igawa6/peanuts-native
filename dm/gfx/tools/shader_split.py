@@ -1603,19 +1603,24 @@ SDC_CACHE_VERSION = 20230112
 SDC_ENTRY_HEAD = 0x20
 
 def sdc_inflate(d):
-    """The inflated body of a Saber shader cache (SnowRunner's .sdc files in shader.pak), or None for another file. Two layouts, one zlib stream each: the compiled cache (shadercachenx.sdc) is
+    """The inflated body of a Saber shader cache (SnowRunner's .sdc files in shader.pak), or None for another file. Two layouts: the compiled cache (shadercachenx.sdc) is
     u32 20230112, u32 stream length, u32 inflated length, then the stream; a prebuild file (common_nx64_*.sdc) is u32 effect count, u32 index length, u32 stream length, u32 1, the index, and the
-    stream last, so it starts at the end minus its length"""
+    streams last (one per effect), so the first starts at the end minus the streams' total length"""
     if len(d) < 16: return None
     a, b, c, e = struct.unpack_from('<4I', d)
     if a == SDC_CACHE_VERSION and 12 + b == len(d): start, want = 12, c
     elif e == 1 and 0 < c <= len(d) - 16 - b: start, want = len(d) - c, None
     else: return None
-    if d[start:start + 2] != b'x\x01': return None
-    z = zlib.decompressobj()
-    try: x = z.decompress(d[start:])
-    except zlib.error: return None
-    return x if z.eof and (want is None or len(x) == want) else None
+    rest, out = d[start:], []
+    while rest:   # a prebuild file holds one stream per effect, back to back; the compiled cache holds one
+        if rest[:2] != b'x\x01': return None
+        z = zlib.decompressobj()
+        try: out.append(z.decompress(rest))
+        except zlib.error: return None
+        if not z.eof: return None
+        rest = z.unused_data
+    x = b''.join(out)
+    return x if want is None or len(x) == want else None
 
 def sdc_shaders(d, label):
     """The shaders of a Saber shader cache (sdc_inflate): each is one entry, a 0x20-byte header (u32 0x20, u32 0, u32 control length, u32 0, u32 code length, u32 0, u32 code offset = 0x20 + control
