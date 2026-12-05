@@ -1,0 +1,55 @@
+# Game profile of Diablo II Resurrected (Switch, update 1.0.33.0 = v2162688)
+# PROVISIONAL, LOCAL ONLY, NOT FOR A PULL REQUEST: the values below are the survey's guess
+# (dm/games/profile_guess.py) and none of them has been checked in a run yet. The game's files are
+# Blizzard's CASC build (data/*.data, archive_manifest.psv, base_manifest.psv), which no reader in
+# this repository reads: its 158 shader programs (22 compute, 91 pixel, 43 vertex, in
+# data/hd/shaders/*.bin) are not in shader_map.tsv yet.
+#
+# 0100726014352000, SDK 11_4_3, survey <dump folder>/0100726014352000_survey/survey.md
+
+# ---- Identity ----
+title_id	0100726014352000
+program_id	0100726014352000
+
+# ---- App ----
+name	Diablo II Resurrected
+ipa	DiabloIIResurrected.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v2162688	1.0.33.0	main=194361731c7b9f30b38425b244429e25	subsdk0=507f19d1240d09d00992248e8a0fd77e	sdk=2d369d9999e3e10e665106f840ffff9b
+package	v2162688
+shader_versions	v2162688
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	data/00-00000001.data
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+
+# ---- Textures ----
+# The camp's rocks drew magenta and the character black, with no shader missing and no format
+# warning: the signature dm/games/README.md gives for a texture the CPU fills in place and
+# publishes with nvnMemoryPoolFlushMappedRange, which Diablo III (the same engine family) needs
+# both keys for. Measured: with tex_dirty_upload off the run has 0 re-uploads on pool content
+# change where it has 11,960 with it on, and 9.6 % of the frame is wrong (character, cart, rocks);
+# tex_flush_upload cannot be off alone (gen_runtime_profile.py requires it with this one).
+tex_flush_upload	on
+tex_dirty_upload	on
+# sparse_plain_all and sb_gw were set before the host's follow fixes and are not needed any more:
+# with both off (live switches) the camp is indistinguishable from the all-on run (2.49 % of pixels
+# differ, the run-to-run floor is 2.35 %) and a walk into the Den of Evil and back has no flicker.
+# sb_gw was the light list read in the same submission, which the buffer-texture rows fix in the
+# host now handles properly (docs/reference/rendering.md).
+
+# ---- Shader split ----
+shader_groups	/data/=data
+shader_note	0100726014352000 shaders (provisional profile)

@@ -181,6 +181,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** the table is also started again once 7/8 full, each view destroyed after the submission that may use it, as at a new generation. Since buffer textures have a view of their own too (`vka_tbuf_view`, `vka_tbuf.c`), a binding `tbuf_view` gives no view takes that one, in the texture's own format and only where the device can view the memory in place, so a full table would no longer read as empty everywhere; the restart keeps `tbuf_view`'s own answer for every binding.
 - **Found on:** [Hogwarts Legacy](../../dm/games/0100F7E00C70E000/README.md): its forward lighting reads the light grid and light data through texel buffers in every lit draw (`fp_t_cb196610_105C006C`, `_105C0070`).
 
+### A buffer texture's rows read from storage the GPU wrote in the same submission (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** (Android) a game's lit surfaces lose their light for one or two frames at a time while sprites keep theirs - the ground goes black where the player's own light should be, again and again, only where that light is what lights it (a dungeon, not daylight) and only while the character moves.
+- **Cause:** a buffer texture (NVN target `0xa`) is sampled as an image whose rows `tbuf_rows_copy` (`vka_tex.c`) copies out of the texture's guest **storage on the CPU**. A game that clears such a buffer with a GPU copy and fills it later in the same submission has its lit draws sample the cleared rows: the CPU's copy cannot hold a write the GPU has not finished, and the frame's upload is recorded before the fill is.
+- **Fix:** when the pass that may sample a buffer texture opens, `vka_tex_gw_rows` (`vka_tex.c`, from `rp_begin` in `vka_draw.c`) refills its rows from guest memory with `vkCmdCopyBufferToImage`, for the rows a GPU write in the submission being recorded still covers (a `gw_t` whose fence has not signalled). A transfer cannot be recorded inside a pass, and the pass opens after the game's own copies, so the rows copied are the ones the draws are about to read.
+- **Found on:** Diablo II: Resurrected (0100726014352000): its light grid (serial 25, 65536x1, format `0x2e`, 1 MiB) emptied the player's light for a frame every time the game cleared it - 52 dips in a 100 s walk, none after.
+
 ### A texel buffer copied for every binding (Android)
 
 <!-- PEANUTS: an entry of this fork. -->
@@ -2130,6 +2138,13 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Fix:** with the profile key `sparse_plain_all on` (off by default; `DM_VK_SPARSE_PLAIN_ALL=0` / `1` overrides), `storage_mode` tracks any non-`IMAGE`, non-`COMPRESSIBLE` `SPARSE` texture in a CPU-accessible plain pool while `DM_VK_SPARSE_PLAIN_TRACK` is on, and `mirror_mip_storage` / `vka_tex_mirror_mip` mirrors `NVN_TEXTURE_TARGET_2D_ARRAY` per layer and accepts `SPARSE` plain-pool destinations without requiring `tex_flush_upload` (`dm/gfx/vk_android/vka_sparse_plain.h`, checked by `t_android_sparse_plain`).
 - **Found on:** Borderlands 3 Ultimate Edition (`01009970122E4000`, UE 4.20), AYN Odin 2, Turnip 27.0.0-R2.
 <!-- PEANUTS begin -->
+<!-- PEANUTS: the profile key tex_dirty_upload, vka_tex.c storage_mode and vka_tex_prepare -->
+### CPU writes into a pool a game declared CPU_NO_ACCESS are never followed (Android)
+
+- **Symptom:** (Android) a title's textures render as an animated field of coloured noise, or black meshes, or content that is right in one run and black in the next, with nothing in the log: no missing shader, no `[RED]` line, and the UI's own art correct beside it. Diablo II: Resurrected showed all three at once - the character-select screen was noise with a black Druid, and the camp's cart, tents and banner were black in some runs and textured in others.
+- **Cause:** NVN's `CPU_NO_ACCESS` says the CPU may not write a memory pool. This host's guest pages are ordinary read-write memory, so a game that writes such a pool anyway has its stores land - and the replay did the two things that cannot work for it. `storage_mode` picked `ST_FILL` (one upload, at the texture's first use, *before* those stores) and the same flag removed the texture from the dirty tracker, so the stores were never followed. Then, even with tracking, a buffer copy into a mip marks the image `gpu_owned`, and `wbf_follows` refuses every later CPU write to that image unless it is a linear one whose copy-back has run - so a copy into a tail mip closed the door on the CPU's writes to the levels that matter.
+- **Fix:** with the profile key `tex_dirty_upload on`, a `CPU_NO_ACCESS` pool no longer stops a texture from being tracked (`vka_tex.c` `storage_mode`), so its pages are write-protected after the first upload and a later store faults. A tracked `gpu_owned` image then follows those writes (`vka_tex_prepare`): with the row and band uploads when they can take the storage, and with a whole-image upload when the write spans all of it (a texture the game rewrites in full owes nothing to the copy). A partly written `gpu_owned` image never gets a whole-image upload. Without the key no other title changes behaviour.
+- **Found on:** [Diablo II: Resurrected](../../dm/games/0100726014352000/README.md) (`0100726014352000`, `1.0.33.0` / `v2162688`), Retroid Pocket 6, Turnip 27.0.0-R2 (the launcher's driver; the device's Qualcomm system driver has not been run), 30 fps: re-uploads on pool content change 0 -> 53 -> 99 -> 16,022 as the three parts went in, and the character-select screen and the camp both render correctly.
 ### Cross-format in-place compute storage image aliasing (Android)
 
 <!-- PEANUTS: an entry of this fork. -->

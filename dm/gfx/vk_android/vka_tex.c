@@ -265,12 +265,24 @@ static int cpuw_take(uint64_t s, int add) {   // add: insert; else: remove and s
     return vksm_del(&g_cpuw, s);
 }
 
+// PEANUTS: buffer textures read as images, whose storage the GPU wrote in the submission being recorded (vka_tex_gw_rows). A buffer texture's rows are copied out of its
+// storage (tbuf_rows_copy) by the CPU, which cannot see a write the GPU has not finished: a game that clears such a buffer with a GPU copy and fills it later in the same
+// submission had its lit draws sample the *cleared* rows - Diablo II: Resurrected's light grid (serial 25, 65536x1 RGBA32F) emptied the ground's light for one frame every
+// time the game cleared it (dm/games/0100726014352000). So a row image with a write still pending is refilled from guest memory by the GPU itself, before the draw pass that
+// samples it opens (a transfer cannot be recorded inside a pass). The list is small (light and instance lists) and kept under g_tmu, like the images it holds.
+static vka_img *g_bt[64]; static int g_nbt;
+static void bt_add(vka_img *im) { if (g_nbt < 64) g_bt[g_nbt++] = im; }
+static void bt_del(vka_img *im) { for (int i = 0; i < g_nbt; i++) if (g_bt[i] == im) { g_bt[i] = g_bt[--g_nbt]; return; } }
+static void bt_prune(void) {   // (an image freed without bt_del: drop the dead ones)
+    for (int i = 0; i < g_nbt; ) if (!g_bt[i] || !g_bt[i]->img) g_bt[i] = g_bt[--g_nbt]; else i++;
+}
 static void img_destroy(void *arg) {
     vka_img *im = arg;
     if (im->par) {   // a level child: its views only (the image and its memory are its parent's)
         for (view_ent *v = im->views, *n; v; v = n) { n = v->next; vk.vkDestroyImageView(V.dev, v->v, NULL); free(v); }
         free(im->snap); free(im); return; }
     if (im->zold) { img_destroy(im->zold); im->zold = NULL; }   // (the zero-shared image it left: no holder is left either)
+    bt_del(im);   // PEANUTS: it may be on the buffer textures' list (vka_tex_gw_rows)
     for (view_ent *v = im->views, *n; v; v = n) { n = v->next; vk.vkDestroyImageView(V.dev, v->v, NULL); free(v); }
     if (im->rs) { vks_free(im->rs); vks_va_give(im->va); }   // (its binds dropped or run first)
     if (im->img) vk.vkDestroyImage(V.dev, im->img, NULL);
@@ -705,6 +717,7 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
                      && mr.alignment && so % mr.alignment == 0; }
     if ((u & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) && im->w >= 1024 && im->levels == 1 && im->layers == 1) { static int n; if (n++ < 6)   // UBWC shows as room for its metadata
         VLOG("target %ux%u VkFormat %d%s: %llu bytes (%.2f a texel)", im->w, im->h, f->vk, nfl ? " (format list)" : fl ? " (mutable)" : "", (unsigned long long)mr.size, (double)mr.size / ((double)im->w * im->h)); }
+    if (tbuf) bt_add(im);   // a buffer texture read as an image: its rows may be refilled by the GPU (vka_tex_gw_rows)
     return im;
 }
 
@@ -829,9 +842,15 @@ static int storage_mode(const tex_t *t, const uint8_t *c, const vka_fmt *f, int 
     else if (!(d->flags & NVN_TEXTURE_FLAGS_COMPRESSIBLE) && t->pool && ((pf & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_CPU_UNCACHED)) || nvn_flushed(t->mem, t->L.size))
              && mem_any_mapped(c, t)) want = ST_FILL;
     else if (dirty_first) want = ST_TRACK;   // PEANUTS: tex_dirty_upload, tracked from its first use (above)
-    // No later CPU writes to follow: a pool the CPU cannot access, a virtual pool (its pages are not the storage's), storage outside every tracked pool, or tracking off
+    // No later CPU writes to follow: a virtual pool (its pages are not the storage's), storage outside every tracked pool, or tracking off.
+    // A CPU_NO_ACCESS pool stops tracking only without profile tex_dirty_upload: NVN's flag says the CPU may not write it, but this host's guest
+    // pages are ordinary write-what-you-like memory, and a game that writes a pool it declared CPU_NO_ACCESS (Diablo II: Resurrected fills its
+    // whole texture pool that way) would otherwise get one upload, taken before those writes, and never see them: its textures stayed zeros.
+    // The flag is unchanged for every game without the key, so what the exclusion bought (no page protection in a pool that should never be
+    // written) is kept where it applies.
     int trk = VKA_ENV("DM_VK_TEX_TRACK", 1) != 0;   // live: textures made from now on
-    if (want == ST_TRACK && !is_vid && (!trk || (pf & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_VIRTUAL)) || !nvn_dirty_span(t->mem, t->L.size))) want = ST_FILL;
+    unsigned nowrite = (pf & NVN_MEMORY_POOL_FLAGS_VIRTUAL) || ((pf & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) && !DM_GAME_TEX_DIRTY_UPLOAD);
+    if (want == ST_TRACK && !is_vid && (!trk || nowrite || !nvn_dirty_span(t->mem, t->L.size))) want = ST_FILL;
     // Diagnostic DM_VK_ZEROLOG=<n>: the first n textures made as zero images whose storage holds data (virtual pools left out: their range may be reserved, inaccessible memory) (what they are, and whether their first use was a sample)
     { int zl = VKA_ENV("DM_VK_ZEROLOG", 0); static _Atomic int nz;
       if (zl > 0 && want == ST_ZERO && !(pf & NVN_MEMORY_POOL_FLAGS_VIRTUAL) && atomic_load(&nz) < zl && mem_any_mapped(c, t) && atomic_fetch_add(&nz, 1) < zl)
@@ -4644,6 +4663,43 @@ VkSampler vka_samp_default(void) {
     return s;
 }
 
+// Before the pass that may sample them opens: refill the rows of buffer textures whose storage has a GPU write the CPU cannot read yet. Returns the number refilled.
+int vka_tex_gw_rows(VkCommandBuffer cb) {
+    bt_prune();
+    if (!cb || !g_nbt || !g_ngw) return 0;
+    uint64_t done = vka_done(); int n = 0;
+    for (int i = 0; i < g_nbt; i++) {
+        vka_img *im = g_bt[i];
+        if (!im || !im->img || !im->mem || !im->w || !im->h || !im->f.bpb) continue;
+        uint64_t a = (uint64_t)(uintptr_t)im->mem, b = a + im->L.size, seq = 0;
+        for (int k = 0; k < g_ngw; k++) {   // the newest write into its storage that this submission's GPU work has not reached yet
+            gw_t *w = &g_gw[k];
+            if (w->fence && w->fence <= done) continue;
+            if (w->lo >= b || w->hi <= a) continue;
+            if (w->seq > seq) seq = w->seq;
+        }
+        if (!seq || im->gw_seen >= seq) continue;
+        size_t pitch = (size_t)im->w * (size_t)im->f.bpb;
+        if (!pitch) continue;
+        VkBuffer gb[64]; VkDeviceSize go[64]; uint32_t nr = 0, y = 0;
+        for (; y < im->h && y < 64; y++) {   // every row, where the storage's own memory can be a copy source
+            uint64_t o = (uint64_t)y * pitch, p = o < im->L.size ? im->L.size - o : 0;
+            if (p < pitch) break;
+            if (vka_gpu_addr_run(a + o, pitch, &gb[nr], &go[nr]) < pitch) break;
+            nr++;
+        }
+        if (!nr) continue;
+        if (!n++) vka_barrier(cb);   // (the first one orders the writes the copies read; the last one, below, the draws that read them)
+        for (uint32_t r = 0; r < nr; r++) {
+            VkBufferImageCopy c = {go[r], im->w, 1, {im->aspect, 0, 0, 1}, {0, (int32_t)r, 0}, {im->w, 1, 1}};
+            vk.vkCmdCopyBufferToImage(cb, gb[r], im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        }
+        im->gw_seen = seq;
+    }
+    if (n) vka_barrier(cb);
+    return n;
+}
+
 void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image retirement covers the recording submission
     bindless_init();
     nvn_pool_use(1);   // the re-uploads below read guest storage: no pool is finalized (and unmapped) under them. Taken before g_tmu, as write_tex does
@@ -4823,9 +4879,23 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
             // A GPU-written image's content is the GPU's, except a linear one's once its copy-back has run: then the CPU's later writes to the storage are uploaded (vka_wbfollow.h:
             // Mario Tennis Fever clears its 8192x2048 R8 glyph cache on the GPU and rasterizes glyphs into it on the CPU; skipped, every text box was blank). While the copy-back
             // is queued or on the GPU the image waits, and the scan runs again at the next prepare even if the CPU writes nothing more (g_wbf_wait)
+            int partial_only = 0;
             if (!wbf_follows(im->gpu_owned, img_wb_kind(im) && g_wbf_on, im->wb_pending, im->wb_fence, done)) {
-                if (g_wbf_on && im->gpu_owned && img_wb_kind(im) && (im->wb_pending || done < im->wb_fence)) { g_wbf_wait = 1; im->wbf_waiting = 1; g_wbf_waits++; }
-                continue;
+                if (g_wbf_on && im->gpu_owned && img_wb_kind(im) && (im->wb_pending || done < im->wb_fence)) { g_wbf_wait = 1; im->wbf_waiting = 1; g_wbf_waits++; continue; }
+                // PEANUTS: a GPU-written image whose storage the CPU has written *since its last upload*: those bytes are the CPU's and belong in the image, but only where
+                // they were written. A whole-image upload would put the storage's other bytes - what the GPU filled (a buffer copy into a mip the game never stores, or a level
+                // the game only copies) - back to whatever the storage holds, which for a texture whose storage the game wrote in place is stale or zero. So the writes are followed
+                // with the partial uploads below and never with upload_tracked. Diablo II: Resurrected needs it: the game writes its whole 710 MiB texture pool with CPU stores
+                // (the pool is declared CPU_NO_ACCESS, but this host's guest pages are plain memory), copies only mips 4 to 8 into the images, and every texture was therefore
+                // gpu_owned and never followed: its visible levels kept the zeros of their first upload and the game drew noise, a black character and a black cart.
+                uint64_t size0 = im->L.size;
+                if (!im->span) im->span = nvn_dirty_span(im->mem, size0);
+                if (!(im->track && im->mem && im->span && !im->is_video && nvn_dirty_since_span(im->span, im->mem, size0, im->stamp))) continue;
+                // ... but not one the GPU renders into: its mips hold what the last passes drew, and its storage is the older copy (a lightmap the GPU adds
+                // dynamic light to, or a shadow map). Uploading the CPU's copy there replaces the GPU's work with what the storage held, which reads as the
+                // lighting flickering or going out. tiled_wb_levels marks exactly those mips (vka_tex_writeback).
+                if (im->tiled_wb_levels) continue;
+                partial_only = 1;
             }
             int wbf = im->gpu_owned;   // (counted below once its pages were found written: DM_VK_WB_FOLLOW's line)
             uint64_t size = im->L.size;
@@ -4840,6 +4910,10 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
             int rows = VKA_ENV("DM_VK_ROWS", 1);
             if (rows && upload_rows_tracked(im, &t, cb, lo, hi)) continue;
             if (upload_bands_tracked(im, &t, cb, lo, hi, im->stamp)) { if (g_reup++ < 8) VLOG("texture serial %llu %ux%u format %#x: the bands of its storage that changed re-uploaded", (unsigned long long)im->serial, im->w, im->h, im->d.format); continue; }
+            // A partly written GPU-written image keeps the GPU's bytes elsewhere in the image, so no whole-image upload; one whose storage was written *throughout* owes
+            // nothing to the copy anymore and is uploaded whole (Diablo II: Resurrected rewrites each texture in full, and its block-linear storage is why the row and band
+            // uploaders decline it - they take a plain layout)
+            if (partial_only && !(lo == 0 && hi >= size)) continue;
             upload_tracked(im, &t, cb);
             if (g_reup++ < 8) VLOG("texture serial %llu %ux%u format %#x flags %#x target %d: its storage changed, re-uploaded", (unsigned long long)im->serial, im->w, im->h, im->d.format, im->d.flags, im->d.target);
         }
