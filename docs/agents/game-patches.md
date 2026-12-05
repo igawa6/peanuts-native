@@ -124,7 +124,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Stray](#stray) | 1 | 0 | 0 | 0 | 0 | `build` → unreviewed |
 | [Subnautica](#subnautica) | 1 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Subnautica: Below Zero](#subnautica-below-zero) | 1 | 0 | 0 | 0 | 0 | `build` → `game` |
-| [Super Smash Bros. Ultimate](#super-smash-bros-ultimate) | 11 | 0 | 0 | 1 | 0 | `game` |
+| [Super Smash Bros. Ultimate](#super-smash-bros-ultimate) | 22 | 0 | 0 | 1 | 0 | `game` |
 | [Taiko Risshiden V DX](#taiko-risshiden-v-dx) | 1 | 0 | 0 | 2 | 0 | `game` |
 | [Tetris Effect: Connected](#tetris-effect-connected) | 4 | 0 | 0 | 0 | 0 | `build` → `engine` |
 | [The Legend of Zelda: Breath of the Wild](#the-legend-of-zelda-breath-of-the-wild) | 7 | 0 | 5 | 0 | 0 | `build` → `game` ×2 |
@@ -1336,6 +1336,18 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x37c9c50`: node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000
   - cut `+0x37ca3cc`: node pool bound: region end mov x8,#0xf80000000 → mov x8,#0x100000000
   - cut `+0x37caf68`: node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000
+- **13.0.4 `main`** `3eae0063…` ([patches.py:26](../../dm/games/01006A800016E000/patches.py#L26))
+  - cut `+0x37c94ac`: AllocateAddressRegion size mov x1,#0xf80000000 → mov x1,#0x100000000 (62 GB → 4 GB)
+  - cut `+0x37c94bc`: node pool top check, low part mov x9,#0xffffffff0 → mov x9,#0xfff0
+  - cut `+0x37c94c0`: node pool start mov x11,#0x7f200000 → mov x11,#0xff200000
+  - cut `+0x37c94c4`: node pool top check movk x9,#0x7f20,lsl #16 → movk x9,#0xff20,lsl #16 (0xff20fff0)
+  - cut `+0x37c94c8`: node pool start movk x11,#0xf,lsl #32 → movk x11,#0,lsl #32 (0xff200000 = 4 GB − 14 MB)
+  - cut `+0x37c94ec`: node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000
+  - cut `+0x37c95e8`: first free range in 64 KB units mov w1,#0x7f20 → mov w1,#0xff20
+  - cut `+0x37c95ec`: first free range movk w1,#0xf,lsl #16 → movk w1,#0,lsl #16 (0xff20 units = 4 GB − 14 MB)
+  - cut `+0x37c96a0`: node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000
+  - cut `+0x37c9e1c`: node pool bound: region end mov x8,#0xf80000000 → mov x8,#0x100000000
+  - cut `+0x37ca9b8`: node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000
 - **function-matched** (`main` of builds without CUTS): engine region 62 GB → 4 GB (11 instructions in four functions): 4 functions, 11 cuts
 
 ### Taiko Risshiden V DX
