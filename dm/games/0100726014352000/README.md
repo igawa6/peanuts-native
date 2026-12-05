@@ -576,8 +576,13 @@ What one part is, and what was read out of it by hand:
   launcher and picked there** - the log's `[nxlaunch] GPU driver: Turnip 27.0.0-R2 (Vulkan 1.4.367)
   (/data/user/0/<app>/files/gpu_drivers/Turnip_27.0.0-R2) (picked in the launcher)` - which is what
   the overlay's `DRV` line shows too. The device's **system** driver is Qualcomm's (`getprop
-  ro.hardware.vulkan` says `adreno`), and **has not been run** on this title: it needs the launcher's
-  driver setting put back to the system driver (no package, no `DM_VK_DRIVER`). The vendor driver
+  ro.hardware.vulkan` says `adreno`), and it **does not run this title yet**: a run on it (an empty
+  `DM_VK_DRIVER=` line in the game's env file overrides the launcher's choice - the log's `[vk]
+  driver: Qualcomm Technologies Inc. Adreno Vulkan Driver` says which ran) reaches the title screen
+  and the character select and then **hangs the GPU**: `[RED] vk: GPU hang: no progress; fence 1388
+  not reached in 6.1 s`, submission 1388 (frame 1384, 1,014 draws, 97 clears / copies, 0 skipped,
+  recorded in 23.28 ms), then `present submission -4`. The log is `driver-adreno-gpu-hang.log` in the
+  work folder; the cause is not investigated. Every working run is Turnip. The vendor driver
   (`/vendor/lib64/hw/vulkan.adreno.so`) cannot be passed as `DM_VK_DRIVER`: that path needs a driver
   package with a `meta.json`, and the bare `.so` returns to the launcher; the system driver needs a
   run without a driver choice (no `DM_VK_DRIVER`, no package in the app's `gpu_drivers`).
