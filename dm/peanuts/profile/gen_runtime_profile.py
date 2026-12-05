@@ -39,6 +39,7 @@ SCALAR = {
     'SHADER_KEY_SKIP_LEN': ('shader_key_skip_len', 'int'), 'RENDER_COND': ('render_cond', 'int'), 'TEX_DIRTY_UPLOAD': ('tex_dirty_upload', 'int'),
     'TEX_DYN_SLOTS': ('tex_dyn_slots', 'int'), 'TEX_SOFT': ('tex_soft', 'int'), 'GPU_TS_SEGMENT': ('gpu_ts_segment', 'int'),
     'DRAW_BARRIERS_GAME': ('draw_barriers_game', 'int'), 'VCONV_RANGE': ('vconv_range', 'int'), 'AV1_DAV1D': ('av1_dav1d', 'int'),
+    'UNORM_TIE_RTNE': ('unorm_tie_rtne', 'int'),   # PEANUTS: vka_shader.c unorm_tie_rtne (game.tsv unorm_tie_rtne)
     'ROMFS_SUBST': ('romfs_subst', 'str'), 'NWINDOW_FN': ('nwindow_fn', 'int'), 'NSUBGROUP_ONE_LANE': ('nsubgroup_one_lane', 'int'),
     'NMESH_VEGETATION_CUT': ('nmesh_vegetation_cut', 'int'), 'NMESH_PREPASS_CUT': ('nmesh_prepass_cut', 'int'), 'NFPS_STEPS': ('nfps_steps', 'int'),
     'NDRS_CTL': ('ndrs_ctl', 'int'), 'NRES_LEVELS': ('nres_levels', 'int'),
@@ -97,6 +98,7 @@ LAYOUT = [
     ('tbuf_copy_off', 'u32'),   # PEANUTS
     ('sparse_plain_all', 'u32'),   # PEANUTS
     ('avc_reorder', 'u32'),   # PEANUTS
+    ('unorm_tie_rtne', 'u32'),   # PEANUTS
 ]
 
 
@@ -479,6 +481,7 @@ def build_profile_bytes(g, modules_override=None):
     p.u32(as_int(val('TBUF_COPY_OFF')))   # PEANUTS
     p.u32(as_int(val('SPARSE_PLAIN_ALL')))   # PEANUTS
     p.u32(as_int(val('AVC_REORDER')))   # PEANUTS
+    p.u32(as_int(val('UNORM_TIE_RTNE')))   # PEANUTS
 
     out, _ = p.finish()
     return out

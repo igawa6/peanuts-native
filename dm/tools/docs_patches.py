@@ -160,6 +160,8 @@ SWITCH_BINDING = [
      'why': "an SPS without bitstream_restriction lets the decoder keep the level's whole DPB (6 pictures, 100 ms on c2.qti.avc.decoder) before its first picture, and the movie's player shows late pictures in bursts: the host could measure each stream's reordering from its packet times and give that bound for every game"}),
     ('movie_nv12_colorspace', '', {'what': 'per-game nv12-colorspace override for movie decoders (1..5)', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',   # PEANUTS
      'why': "for games whose movie shader expects a fixed nv12-colorspace (e.g. 2 for Devil May Cry 3 SE) even when the H.264 stream has no VUI"}),
+    ('unorm_tie_rtne', 'on', {'what': "pixel shader output constants of exactly (n + 0.5) / 255 rounded down to even, as the Switch writes 8-bit UNORM", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS
+     'why': "Adreno rounds a halfway 8-bit UNORM conversion up where the Switch rounds it to even: for every game once checked on their shaders"}),
     ('av1_decoder', '', {'what': 'frame-parallel dav1d for AV1 movies', 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',
      'why': "the default decoder drops frames of this game's movies on the phone; frame-parallel dav1d for every game once it is checked on the other games' movies"}),
     ('vconv_range', '', {'what': 'CPU vertex conversion over the vertices a draw reads', 'now': 'game', 'goal': 'host', 'purpose': 'power',
