@@ -76,6 +76,12 @@ public final class ControllersJvmTest {
         eq(PadKind.of(0x1234, 0x5678, "GameSir G8", true), PadKind.GENERIC, "unknown");
         eq(PadKind.of(0x045e, 0x028e, "Xbox Wireless Controller", false), PadKind.HANDHELD, "built in");
         eq(PadKind.of(0x2020, 0x0111, "Odin Controller", true), PadKind.HANDHELD, "the AYN Thor's own controls say they are external");
+        // AYN's key mapping service sends every controller on as 2020:0111 with its name (seen on the Thor, 2026-12-05)
+        eq(PadKind.of(0x2020, 0x0111, "Xbox Wireless Controller", true), PadKind.XBOX_ONE, "an Xbox controller sent on by AYN's service");
+        eq(PadKind.of(0x2020, 0x0111, "DualSense Wireless Controller", true), PadKind.PS5, "a DualSense sent on");
+        eq(PadKind.of(0x2020, 0x0111, "Nintendo Switch Pro Controller", true), PadKind.SWITCH_PRO, "a Pro Controller sent on");
+        eq(PadKind.of(0x2020, 0x0111, "Wireless Controller", true), PadKind.GENERIC, "a controller with a plain name sent on: a controller, not the handheld");
+        eq(PadKind.aynOwn("Odin Controller") && !PadKind.aynOwn("Xbox Wireless Controller") && !PadKind.aynOwn(null), true, "AYN's own by name");
         System.out.println("ok");
     }
 }

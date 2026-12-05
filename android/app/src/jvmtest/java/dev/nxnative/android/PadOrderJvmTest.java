@@ -36,12 +36,15 @@ public final class PadOrderJvmTest {
             XBOX = new PadOrder.Pad(30, "d-xbox", "Xbox Wireless Controller", true, true, 0x045e),
             BUILT_IN = new PadOrder.Pad(5, "d-builtin", "Handheld Controller", false, true, 0x2020),
             ODIN = new PadOrder.Pad(41, "d-odin", "Odin Controller", true, true, PadOrder.AYN),                          // the Thor's own: says external, a higher id here
+            XBOX_AYN = new PadOrder.Pad(31, "d-xbox-ayn", "Xbox Wireless Controller", true, true, PadOrder.AYN),          // an Xbox controller as AYN's mapping service sends it on
             KEYBOARD = new PadOrder.Pad(40, "d-kbd", "Bluetooth keyboard", true, false, 0x05ac);
 
     public static void main(String[] args) {
         check(PadOrder.rank(GAMESIR, "", false) == PadOrder.CONTROLLER && PadOrder.rank(XIAOMI, "", false) == PadOrder.OTHER && PadOrder.rank(XIAOMI_FULL, "", false) == PadOrder.OTHER, "ranks");
         check(PadOrder.rank(BUILT_IN, "", false) == PadOrder.OWN && PadOrder.rank(KEYBOARD, "", false) == PadOrder.EXTERNAL && PadOrder.rank(XIAOMI, "d-uinput", false) == PadOrder.CHOSEN, "ranks 2");
         check(PadOrder.own(ODIN) && PadOrder.own(BUILT_IN) && !PadOrder.own(GAMESIR) && !PadOrder.own(XIAOMI_FULL) && !PadOrder.own(KEYBOARD), "own: built in, or AYN's");
+        check(!PadOrder.own(XBOX_AYN) && PadOrder.rank(XBOX_AYN, "", false) == PadOrder.CONTROLLER && PadOrder.rank(XBOX_AYN, "", true) == PadOrder.CONTROLLER,
+                "a controller AYN's mapping service sends on under AYN's ID is a controller, in the hands and at a TV");
         check(PadOrder.rank(ODIN, "", false) == PadOrder.OWN && PadOrder.rank(ODIN, "", true) == PadOrder.BUILT_IN && PadOrder.rank(BUILT_IN, "", true) == PadOrder.BUILT_IN
                 && PadOrder.rank(ODIN, "d-odin", true) == PadOrder.CHOSEN && PadOrder.rank(GAMESIR, "", true) == PadOrder.CONTROLLER, "ranks in the hands and at a TV");
         check(PadOrder.atConnect(ODIN, "", false) && !PadOrder.atConnect(ODIN, "", true) && !PadOrder.atConnect(BUILT_IN, "", false) && PadOrder.atConnect(GAMESIR, "", true)
@@ -149,6 +152,16 @@ public final class PadOrderJvmTest {
         o.start(Arrays.asList(ODIN));
         o.connected(XBOX);
         check(h.player(41) == 0 && h.player(30) == 1 && h.releases == 0, "in the hands: the Thor stays player 1");
+        // ... the same with the controllers as the Thor really reports them: AYN's mapping service sends each on under AYN's vendor ID
+        h = new Slots(); o = new PadOrder(h, "", false, () -> t[0]);
+        o.start(Arrays.asList(XBOX_AYN, ODIN));
+        check(h.player(41) == 0 && h.player(31) == 1, "in the hands: the Thor player 1, the Xbox controller sent on by AYN player 2");
+        o.tv(true);
+        check(h.player(31) == 0 && h.player(41) == -1 && h.releases == 1, "docked: the Xbox controller sent on by AYN is player 1, the Thor lets its player go");
+        t[0] = 0; h = new Slots(); o = new PadOrder(h, "", true, () -> t[0]);
+        o.start(Arrays.asList(ODIN));
+        t[0] = 60_000; o.connected(XBOX_AYN);
+        check(h.player(31) == 0 && h.player(41) == -1 && h.releases == 1, "at a TV alone, then a controller sent on by AYN: it takes the Thor's player");
         // ... chosen as player 1 in the in-game panel: it stays at the TV too
         h = new Slots(); o = new PadOrder(h, "d-odin", false);
         o.start(Arrays.asList(XBOX, ODIN));

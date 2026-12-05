@@ -4,8 +4,9 @@ import java.util.Locale;
 
 /**
  * What kind of controller a device is, for its picture (res drawable pad_&lt;art&gt;): from what Android reports (InputDevice vendor and product ID, name,
- * isExternal). Plain Java, so ControllersJvmTest checks it on the JVM. A handheld's own controls: a device that is not external, or one from a handheld's
- * maker (the AYN Thor's "Odin Controller" is a USB device that says it is external). The on-screen controls have no device. Unknown ones are generic.
+ * isExternal). Plain Java, so ControllersJvmTest checks it on the JVM. A handheld's own controls: a device that is not external, or AYN's own (the AYN
+ * Thor's "Odin Controller" is a USB device that says it is external). AYN's key mapping service takes every other controller that connects and sends it on
+ * under AYN's vendor and product ID, keeping the controller's name: such a one is known by its name. The on-screen controls have no device. Unknown ones are generic.
  */
 public enum PadKind {
     XBOX_360("xbox360"), XBOX_ONE("xboxone"), XBOX_SERIES("xboxseries"), PS4("ps4"), PS5("ps5"), SWITCH_PRO("switch_pro"), JOYCON("joycon"),
@@ -18,8 +19,15 @@ public enum PadKind {
 
     static final int MICROSOFT = 0x045e, SONY = 0x054c, NINTENDO = 0x057e, VALVE = 0x28de, EIGHTBITDO = 0x2dc8, HORI = 0x0f0d, POWERA = 0x20d6, AYN = 0x2020;
 
+    /**
+     * Whether a device with AYN's vendor ID is AYN's own controls ("Odin Controller"). On the AYN Thor AYN's key mapping service (com.odin.mapping) takes
+     * every controller that connects, hides it, and sends its input on through a device of its own with AYN's vendor and product ID (2020:0111) and the
+     * controller's name, so a friend's Xbox controller arrives as "Xbox Wireless Controller" from AYN. Only the name tells them apart.
+     */
+    public static boolean aynOwn(String name) { return name != null && name.trim().toLowerCase(Locale.ROOT).startsWith("odin"); }
+
     public static PadKind of(int vendor, int product, String name, boolean external) {
-        if (!external || vendor == AYN) return HANDHELD;
+        if (!external || vendor == AYN && aynOwn(name)) return HANDHELD;
         switch (vendor) {
             case MICROSOFT:
                 if (in(product, 0x028e, 0x028f, 0x0291, 0x0719)) return XBOX_360;

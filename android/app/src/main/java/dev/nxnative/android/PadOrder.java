@@ -13,7 +13,9 @@ import java.util.function.LongSupplier;
 /**
  * Which gamepad is player 1 (GameActivity's input devices; pure Java, so PadOrderJvmTest checks it on the JVM). Android reports more than controllers as gamepads:
  * a phone's own input devices (Xiaomi and POCO phones have "uinput-xiaomi", which is neither virtual nor silent about gamepad sources) took player 1 by connecting
- * first, and a game that reads only player 1 ignored the real controller on player 2 (issues #42, #62). What Android reports decides, never the device's name:
+ * first, and a game that reads only player 1 ignored the real controller on player 2 (issues #42, #62). What Android reports decides, never the device's name,
+ * save one case: on the AYN Thor AYN's key mapping service sends every controller on under AYN's own vendor ID, and only the name tells the Thor's own
+ * controls from a friend's controller (PadKind.aynOwn):
  * <ul>
  * <li>A device's rank (rank()): the device chosen as player 1 (the in-game panel's Player 1, by its descriptor); in the hands, the handheld's own controls (own());
  *     then an external device (USB, Bluetooth: InputDevice.isExternal) with gamepad buttons and a stick; another external gamepad; at a TV or monitor, the handheld's
@@ -49,8 +51,8 @@ final class PadOrder {
     static final int CHOSEN = 0, OWN = 1, CONTROLLER = 2, EXTERNAL = 3, BUILT_IN = 4, OTHER = 5;
     static final int AYN = 0x2020;   // the AYN Thor's own "Odin Controller" is a USB device that says it is external
 
-    /** The handheld's own controls: a built-in gamepad with buttons, a stick and a vendor ID, or AYN's */
-    static boolean own(Pad p) { return p.full && p.vendor != 0 && (!p.external || p.vendor == AYN); }
+    /** The handheld's own controls: a built-in gamepad with buttons, a stick and a vendor ID, or AYN's own (not a controller AYN's mapping service sent on) */
+    static boolean own(Pad p) { return p.full && p.vendor != 0 && (!p.external || p.vendor == AYN && dev.peanuts.controllers.PadKind.aynOwn(p.name)); }
 
     /** tv: the game is on a TV or monitor, or one is connected */
     static int rank(Pad p, String chosen, boolean tv) {
