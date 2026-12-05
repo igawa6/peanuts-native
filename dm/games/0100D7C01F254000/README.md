@@ -53,6 +53,12 @@ In event dialogue, hold X to fast-forward; A advances and confirms the default a
 
 - [Partial vertex builds missing paired pixel sources](../../../docs/reference/shaders.md#partial-vertex-builds-missing-paired-pixel-sources): fifteen startup-cache vertices lacked the paired pixel inputs' default outputs. The general dependency and cache-publication fix rebuilds them before the Mac archive is packed.
 
+## Android validation
+
+- **AYANEO Pocket S2 (Snapdragon G3 Gen 3 / Adreno 750, 8 GB, Android 14), 2026-12-05:** a source-built Peanuts Native 0.1.11 Usagi test app completed an on-device build of update 1.0.2 (`v131072`) with Turnip T30 26.3.0.
+- The combined launcher entered the rendered Square Enix opening. The runtime recorded 3,300 frames at 60.0 displayed FPS, with 0 failed graphics or compute pipelines and a 2,165 MiB process footprint in the final 300-frame window.
+- The system GPU driver, the game selector, extended gameplay and save/load on Android remain unchecked.
+
 ## Open
 
 - Visual replay and memory measurement with the full libraries.
