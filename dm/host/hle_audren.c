@@ -143,16 +143,34 @@ static int ar_holds(const ar_t *a) {
 static void cq_popped(ar_t *a) { pthread_mutex_lock(&a->cq_mu); pthread_cond_broadcast(&a->cq_cv); pthread_mutex_unlock(&a->cq_mu); }
 // The renderer an AudioRenderSystem belongs to, for the SDK's calls that name only that. A system not seen yet belongs to the one open renderer whose system is not known: the render thread
 // names its system at its first render, right after the open, and a game's first updates can come before that (two updates 0.04 ms apart at start-up, below)
-static ar_t *ar_of_sys(uint8_t *sys) {
-    pthread_mutex_lock(&g_ar_mu);
-    ar_t *found = NULL, *unknown = NULL; int nunknown = 0;
+static ar_t *ar_of_sys_locked(uint8_t *sys, int *nunknown) {   // g_ar_mu held; *nunknown: the open renderers whose system is not known
+    ar_t *found = NULL, *unknown = NULL; *nunknown = 0;
     for (int i = 0; i < AR_MAX && !found; i++) {
         if (g_ar[i].sys == sys) found = &g_ar[i];
-        else if (g_ar[i].handle[0] && !g_ar[i].sys) { unknown = &g_ar[i]; nunknown++; }
+        else if (g_ar[i].handle[0] && !g_ar[i].sys) { unknown = &g_ar[i]; (*nunknown)++; }
     }
-    if (!found && nunknown == 1) { found = unknown; found->sys = sys; }
-    pthread_mutex_unlock(&g_ar_mu);
+    if (!found && *nunknown == 1) { found = unknown; found->sys = sys; }
     return found;
+}
+static ar_t *ar_of_sys(uint8_t *sys) { pthread_mutex_lock(&g_ar_mu); int n; ar_t *a = ar_of_sys_locked(sys, &n); pthread_mutex_unlock(&g_ar_mu); return a; }
+// An update's renderer while two or more open renderers have no system known yet, one of them held: it waits (at most 15 ms) for their render threads' first renders to name
+// theirs (ar_exec broadcasts g_ar_cv). It used to go to the SDK unheld, so a renderer with effects that took two updates before its first render lost an effect's initialization, the crash the
+// hold is there for (h_ars_Update). Still unknown after the wait: unheld, as before
+static pthread_cond_t g_ar_cv = PTHREAD_COND_INITIALIZER;   // broadcast when a renderer's system becomes known or a renderer closes
+static ar_t *ar_of_sys_wait(uint8_t *sys) {
+    pthread_mutex_lock(&g_ar_mu);
+    int n, held = 0; ar_t *a = ar_of_sys_locked(sys, &n);
+    for (int i = 0; i < AR_MAX && !a; i++) held |= g_ar[i].handle[0] && !g_ar[i].sys && ar_holds(&g_ar[i]);   // renderers without effects only: nothing to wait for
+    if (!a && n > 1 && held) {
+        struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_nsec += 15000000; if (dl.tv_nsec >= 1000000000) { dl.tv_sec++; dl.tv_nsec -= 1000000000; }
+        dm_host_work++;   // a wait for the render thread is not a thread running on its core (see render_lock)
+        while (!a && n > 1 && !pthread_cond_timedwait(&g_ar_cv, &g_ar_mu, &dl)) a = ar_of_sys_locked(sys, &n);
+        dm_host_work--;
+        if (!a) a = ar_of_sys_locked(sys, &n);
+        if (!a) { static int once; if (!once++) LOG("audren: an update of a renderer whose system is not known after 15 ms (%d renderers without one): not held", n); }
+    }
+    pthread_mutex_unlock(&g_ar_mu);
+    return a;
 }
 // PEANUTS(upstream-candidate): render lock widened to a recursive one guarding the whole catch-up/clock-pacing path above; general fix, not Peanuts-specific.
 // The render lock (recursive): the render thread holds it from its choice (a queued catch-up frame, or a render of its own) through the render, an update from its catch-up render
@@ -340,7 +358,7 @@ HLE_FORCE("_ZN2nn5audio18CloseAudioRendererENS0_19AudioRendererHandleE", "close 
     void *owned = objmap_del(obj), *sev = rev_find(obj);
     orig(obj, state);
     free(owned);
-    if (a) { pthread_mutex_lock(&g_ar_mu); a->handle[0] = NULL; a->sys = NULL; pthread_mutex_unlock(&g_ar_mu); }   // PEANUTS
+    if (a) { pthread_mutex_lock(&g_ar_mu); a->handle[0] = NULL; a->sys = NULL; pthread_cond_broadcast(&g_ar_cv); pthread_mutex_unlock(&g_ar_mu); }   // PEANUTS
     if (sev) {   // the SDK's Close does not touch the event (SDK 3 to 18); destroying it closes the renderer's ends, and the game's copied read end stays the game's
         static void (*destroy)(void *); if (!destroy) destroy = gsym("_ZN2nn2os18DestroySystemEventEPNS0_15SystemEventTypeE");
         destroy(sev); rev_set(sev, NULL);
@@ -607,7 +625,7 @@ static size_t impl_sys_off(void) {
 // PEANUTS: a render from the host's render thread names the thread's renderer and its system; a game that executes its own CPU renderer renders into that renderer's frame, which nothing plays, as before
 static Result ar_exec(uint8_t *sys) {
     ar_t *a = t_ar;
-    if (a && !a->sys) { pthread_mutex_lock(&g_ar_mu); a->sys = sys; pthread_mutex_unlock(&g_ar_mu); }
+    if (a && !a->sys) { pthread_mutex_lock(&g_ar_mu); a->sys = sys; pthread_cond_broadcast(&g_ar_cv); pthread_mutex_unlock(&g_ar_mu); }   // an update may wait for it (ar_of_sys_wait)
     if (!a) a = ar_of_sys(sys);
     if (!a) { LOG("[RED] audren: a render of a renderer the host did not open"); return RES_FAIL; }
     return render_once(a, sys, a->frame, &a->frame_n);
@@ -637,8 +655,8 @@ HLE_FORCE("_ZN2nn5audio6server17AudioRenderSystem6UpdateEPvmS3_mPKvm", "renderer
           Result, h_ars_Update, uint8_t *sys, void *o, size_t on, void *p, size_t pn, const void *in, size_t inn) {
     static Result (*orig)(void *, void *, size_t, void *, size_t, const void *, size_t); if (!orig) orig = gsym("_ZN2nn5audio6server17AudioRenderSystem6UpdateEPvmS3_mPKvm");
     // PEANUTS: the update's own renderer (nxnative 18b435ac38): its counts, queue and render thread, in every a-> below
-    ar_t *a = ar_of_sys(sys);
-    if (!a) return orig(sys, o, on, p, pn, in, inn);   // two renderers just opened, neither has rendered: at most one catch-up frame less
+    ar_t *a = ar_of_sys_wait(sys);
+    if (!a) return orig(sys, o, on, p, pn, in, inn);   // two renderers just opened, neither has rendered within 15 ms
     uint64_t u = atomic_fetch_add(&a->updates, 1) + 1, r = atomic_load(&a->renders);
     // PEANUTS: an update with nothing rendered since the one before first waits for the render thread's next frame (at most 15 ms; DM_AUDREN_WAIT=0: no wait, as before), and
     // renders a catch-up frame only when none came. The console's renderer runs by its own 5 ms timer whatever the game does, so a sound thread that wakes late and updates

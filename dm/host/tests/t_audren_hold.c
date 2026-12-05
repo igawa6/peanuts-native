@@ -79,14 +79,19 @@ static void param(uint8_t *p, int32_t effects, int layout) {
     if (layout == 9) *(uint32_t *)(p + 0x34) = 0x39564552;
     if (layout == 8) { *(uint32_t *)(p + 0x34) = 0; *(uint32_t *)(p + 0x38) = 0x38564552; }
 }
-static ar_t *open_renderer(int32_t effects, int layout) {
+static uint8_t *sys_of(const ar_t *a) { return &systems[(uint8_t *)a->handle[0] - objs]; }
+static ar_t *open_unnamed(int32_t effects, int layout) {   // its system not known yet, as before its render thread's first render
     uint8_t p[P_SIZE]; param(p, effects, layout);
     void *handle[2]; static uint8_t work[0x1000];
     assert(!h_ar_Open0(handle, p, work, sizeof work));
     ar_t *a = NULL;
     for (int i = 0; i < AR_MAX && !a; i++) if (g_ar[i].handle[0] == handle[0]) a = &g_ar[i];
-    assert(a && atomic_load(&a->open));
-    a->sys = &systems[(uint8_t *)handle[0] - objs];   // as the render thread names it at its first render
+    assert(a && atomic_load(&a->open) && !a->sys);
+    return a;
+}
+static ar_t *open_renderer(int32_t effects, int layout) {
+    ar_t *a = open_unnamed(effects, layout);
+    a->sys = sys_of(a);   // as the render thread names it at its first render
     return a;
 }
 static void close_renderer(ar_t *a) { h_ar_Close(a->handle[0], a->handle[1]); assert(!a->handle[0]); }
@@ -152,6 +157,50 @@ static void case_wait_empty(void) {   // DM_AUDREN_WAIT set to nothing: set all 
     close_renderer(plain);
 }
 
+// Two renderers opened and neither named yet: their render threads name them a little later, here a thread that renders each once through ar_exec as a render thread's first
+// render does. An update of either system used to go to the SDK unheld until then, so a renderer with effects that took two updates before its first render lost an effect's
+// initialization
+static ar_t *namer_ar[2]; static int namer_ms;
+static void *namer(void *arg) {
+    (void)arg;
+    usleep((useconds_t)namer_ms * 1000);
+    for (int i = 0; i < 2; i++) { t_ar = namer_ar[i]; assert(ar_exec(sys_of(namer_ar[i])) == RES_OK); }
+    return NULL;
+}
+static uint8_t *sys_known(ar_t *a) { pthread_mutex_lock(&g_ar_mu); uint8_t *s = a->sys; pthread_mutex_unlock(&g_ar_mu); return s; }   // the field the render thread writes under g_ar_mu
+static void update_sys(uint8_t *sys) { uint8_t out[16], perf[16], in[16] = {0}; assert(h_ars_Update(sys, out, sizeof out, perf, sizeof perf, in, sizeof in) == RES_OK); }
+static void case_unknown_systems(void) {   // with effects: the update waits for the naming (2 ms here), and the renderer is held from then on
+    ar_t *a = open_unnamed(3, 9), *b = open_unnamed(2, 8);
+    namer_ar[0] = a; namer_ar[1] = b; namer_ms = 2;
+    pthread_t th; assert(!pthread_create(&th, NULL, namer, NULL));
+    update_sys(sys_of(a));
+    assert(sys_known(a) == sys_of(a));   // it returned only once a's render thread had named it
+    pthread_join(th, NULL);
+    assert(sys_updates(a) == 1 && b->sys == sys_of(b));
+    uint64_t c = atomic_load(&a->catchups);
+    update_sys(sys_of(a)); update_sys(sys_of(a));   // nothing renders between these two: the second is held
+    assert(sys_updates(a) == 3 && atomic_load(&a->catchups) >= c + 1);
+    close_renderer(a); close_renderer(b);
+}
+static void case_unknown_plain(void) {   // without effects: nothing to wait for, the update goes to the SDK before the naming (12 ms here)
+    ar_t *a = open_unnamed(0, 9), *b = open_unnamed(0, 9);
+    namer_ar[0] = a; namer_ar[1] = b; namer_ms = 12;
+    pthread_t th; assert(!pthread_create(&th, NULL, namer, NULL));
+    update_sys(sys_of(a));
+    assert(!sys_known(a));
+    pthread_join(th, NULL);
+    assert(sys_updates(a) == 1 && atomic_load(&a->catchups) == 0);
+    close_renderer(a); close_renderer(b);
+}
+static void case_unknown_timeout(void) {   // with effects, never named (render threads that do not start): the update waits 15 ms, then goes to the SDK unheld, as before
+    ar_t *a = open_unnamed(3, 9), *b = open_unnamed(3, 9);
+    uint8_t *sa = sys_of(a);
+    uint64_t t0 = now_ns();
+    update_sys(sa);
+    assert(now_ns() - t0 >= 15000000u && sdk_updates[sa - systems] == 1 && atomic_load(&a->catchups) == 0 && !a->sys);
+    close_renderer(a); close_renderer(b);
+}
+
 static void run(void (*fn)(void), const char *wait) {
     pid_t pid = fork(); assert(pid >= 0);
     if (!pid) {
@@ -170,6 +219,9 @@ int main(void) {
     run(case_wait_on, "1");
     run(case_wait_off, "0");
     run(case_wait_empty, "");
-    puts("audren hold: effect count by layout (SDK 9+, SDK 8, unknown, out of range), renderers without effects not held, with effects held, two renderers of each kind at once, DM_AUDREN_WAIT=1/0/empty holding every renderer passed");
+    run(case_unknown_systems, NULL);
+    run(case_unknown_plain, NULL);
+    run(case_unknown_timeout, NULL);
+    puts("audren hold: effect count by layout (SDK 9+, SDK 8, unknown, out of range), renderers without effects not held, with effects held, two renderers of each kind at once, DM_AUDREN_WAIT=1/0/empty holding every renderer, updates before two renderers' systems are known passed");
     return 0;
 }
