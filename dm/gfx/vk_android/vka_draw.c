@@ -358,7 +358,7 @@ VkRenderPass vka_rp_compat(const VkFormat *cf, uint32_t n, VkFormat df, VkFormat
     if (n > 8) n = 8; memcpy(k.cf, cf, n * sizeof *cf); k.n = n; k.ds = df ? df : sf; k.d = df != 0; k.s = sf != 0; k.samples = samples ? samples : 1;
     return rp_obtain(&k);
 }
-typedef struct { VkImageCreateFlags fl; VkImageUsageFlags u; uint32_t w, h, nl, nvf; VkFormat vf[6]; } fbatt;
+typedef struct { VkImageCreateFlags fl; VkImageUsageFlags u; uint32_t w, h, nl, nvf; VkFormat vf[2 + VKFL_MAX]; } fbatt;
 typedef struct { VkRenderPass rp; uint32_t w, h, layers, na; fbatt a[9]; } fbkey;
 // Imageless framebuffers by shape, kept for the run (they name no image, so an image's end does not end them). An open-addressed table that doubles at half full: with
 // classic passes on, every pipeline is made against a VkRenderPass, so a pass that fell back to dynamic rendering for want of a framebuffer would draw with pipelines
@@ -3226,7 +3226,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
                 k.att[i].srca == VK_BLEND_FACTOR_ONE && k.att[i].dsta == VK_BLEND_FACTOR_ZERO && k.att[i].opa == VK_BLEND_OP_ADD) k.att[i] = (typeof(k.att[i])){.mask = (uint8_t)(m & fs->fcomp[i])};   // as an unblended target's state, so the pipelines are shared
         }
     }
-    if (src1_used) VRED_ONCE("a SRC1 blend factor with no dual-source module (MOD_DUAL; the profile's dual_want.tsv) or no dualSrcBlend: the second source reads as zero");
+    if (src1_used) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 16) VRED("fragment shader %016llx: a SRC1 blend factor with no dual-source module (MOD_DUAL; add its key to the profile's dual_want.tsv) or no dualSrcBlend: the second source reads as zero", (unsigned long long)fs->key); }   // PEANUTS: the shader named, as nvn_mtl.m does, for the profile's list
 
     PT(3);
     if (!mesh) vin_build_kept(d, sh[0], &k);
