@@ -579,6 +579,14 @@ final class SidePanel extends FrameLayout {
         panelRows();
         if (!ModsPanel.shows()) cheatRows();   // PEANUTS: the cheat switches are in the Mods tab when it shows
 
+        // PEANUTS(upstream-candidate): live Game volume slider (0..100%) in General tab
+        TextView volHead = head("Game volume: " + Prefs.AUDIO_VOL_NAMES[Prefs.audioVolumeStep(act)]);
+        box.addView(StepSlider.view(act, "Game volume", Prefs.AUDIO_VOL_NAMES, Prefs.audioVolumeStep(act), "Mute", "100%",
+                volHead::setText, i -> {
+                    if (act instanceof GameActivity) ((GameActivity) act).setAudioVolume(i * 10);
+                    else Prefs.audioVolume(act, i * 10);
+                }));
+
         Button pause = new Button(act);   // the game suspended (clock, graphics, threads, audio) until a tap on the screen, or A / Start: GameActivity.pause
         pause.setText("Pause the game");
         pause.setOnClickListener(v -> { close(); if (act instanceof GameActivity) ((GameActivity) act).pause(); });
