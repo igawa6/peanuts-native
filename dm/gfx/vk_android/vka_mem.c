@@ -37,6 +37,7 @@
 #include <time.h>
 #include <fcntl.h>
 #include "vka_mapbudget.h"
+#include "vka_protshadow.h"
 #include "vka_fd_alias.h"
 #include "vka_fileback.h"
 #include "vka_holes.h"   // PEANUTS: ranges given back inside a placed segment
@@ -163,12 +164,20 @@ static void fault_explain(void *addr) {
 // makes them through sw_* (the system calls, unmarked) and marks its range at its end only when the end state may differ from what a snapshot holds (swap_end_ok).
 // Hits (answers from a snapshot that was not read again for them) are checked against the text: the first 16, then every 64th; a difference turns the snapshot off for
 // the run ([RED], with the range and the first run that differs). DM_VK_MAPS_CACHE=0: the text each time
-typedef struct { uintptr_t lo, hi; int prot; } prun;
+typedef vkps_run prun;
 enum { MAXRUN = 64, MAXRUN_ = MAXRUN, PBLK_SHIFT = 18 };
 static _Atomic uint64_t g_pgen = 1;
 static _Atomic(_Atomic uint64_t *) g_pblk; static uintptr_t g_pg_lo, g_pg_hi;   // the guest block's generation per 256 KiB block (allocated at the first read)
 // Snapshot reads begun and ended (+1 each: odd while one runs)
 static _Atomic uint64_t g_snap_reads;
+// The protection shadow (DM_VK_PROT_SHADOW, default 1; vka_protshadow.h). One byte a 4 KiB page of the guest block: 0 not known, 1 unmapped, 2 + prot. This library's mmap, munmap
+// and mprotect (below) set the pages they change after their mark; prot_mark first sets its range back to not known (a swap's unmarked calls end with a mark when the range
+// may differ, swap_nomark_end, and so does mremap). A protections read answers from the shadow when every page of its range is known, and fills it from the snapshot or
+// the text otherwise, keeping only pages whose block did not change after the read began (a change that raced the read leaves them not known). The snapshot alone was
+// stale for nearly every placement while the game streamed: the dirty tracker's write protections mark the pools' blocks all the time, so each placement read the whole
+// text again, ~28,000 lines in Tears of the Kingdom (placed memory: 2,560 placements, protections read 6,891 ms; a placement of 2 small pools took 46 ms and the frame 57)
+static _Atomic(_Atomic uint8_t *) g_psh;
+static void psh_set(uintptr_t a, size_t n, uint8_t v) { vkps_set(atomic_load_explicit(&g_psh, memory_order_acquire), g_pg_lo, g_pg_hi, a, n, v); }   // async-signal-safe: atomics only
 static void prot_mark(uintptr_t a, size_t n) {   // async-signal-safe (the dirty tracker unprotects in its fault handler): atomics only
     uint64_t g = atomic_fetch_add_explicit(&g_pgen, 1, memory_order_acq_rel) + 1;
     _Atomic uint64_t *b = atomic_load_explicit(&g_pblk, memory_order_acquire);
@@ -178,6 +187,7 @@ static void prot_mark(uintptr_t a, size_t n) {   // async-signal-safe (the dirty
         _Atomic uint64_t *e = &b[(x - g_pg_lo) >> PBLK_SHIFT]; uint64_t o = atomic_load_explicit(e, memory_order_relaxed);
         while (o < g && !atomic_compare_exchange_weak_explicit(e, &o, g, memory_order_release, memory_order_relaxed)) {}
     }
+    psh_set(a, n, VKPS_UNKNOWN);   // not known until the caller sets what it made (the shadow, above)
 }
 // The swap's own memory calls (under g_swmu): the system calls without the mark. A failed one (a protection not put back, a range not mapped) sets g_sw_fail, and the swap
 // marks its range at its end
@@ -254,11 +264,11 @@ static void swap_nomark_end(uintptr_t lo, uintptr_t hi, int exact) {
 void *mmap(void *a, size_t n, int prot, int fl, int fd, off_t off) {
     long r = syscall(__NR_mmap, a, n, prot, fl, fd, off);
     if (r == -1) { if (fl & MAP_FIXED) prot_mark((uintptr_t)a, n); return MAP_FAILED; }
-    prot_mark((uintptr_t)r, n); return (void *)r;
+    prot_mark((uintptr_t)r, n); psh_set((uintptr_t)r, n, vkps_code(prot)); return (void *)r;   // the shadow
 }
 void *mmap64(void *a, size_t n, int prot, int fl, int fd, off64_t off) { return mmap(a, n, prot, fl, fd, (off_t)off); }
-int munmap(void *a, size_t n) { long r = syscall(__NR_munmap, a, n); prot_mark((uintptr_t)a, n); return (int)r; }
-int mprotect(void *a, size_t n, int prot) { long r = syscall(__NR_mprotect, a, n, prot); prot_mark((uintptr_t)a, n); return (int)r; }
+int munmap(void *a, size_t n) { long r = syscall(__NR_munmap, a, n); prot_mark((uintptr_t)a, n); if (!r) psh_set((uintptr_t)a, n, VKPS_UNMAPPED); return (int)r; }   // the shadow
+int mprotect(void *a, size_t n, int prot) { long r = syscall(__NR_mprotect, a, n, prot); prot_mark((uintptr_t)a, n); if (!r) psh_set((uintptr_t)a, n, vkps_code(prot)); return (int)r; }   // the shadow
 void *mremap(void *a, size_t n, size_t nn, int fl, ...) {
     void *to = NULL; if (fl & MREMAP_FIXED) { va_list ap; va_start(ap, fl); to = va_arg(ap, void *); va_end(ap); }
     long r = syscall(__NR_mremap, a, n, nn, fl, to); prot_mark((uintptr_t)a, n);
@@ -283,6 +293,7 @@ static int snap_read(void) {   // the guest block's runs from the text; caller h
         g_pg_lo = (uintptr_t)gb & ~(((uintptr_t)1 << PBLK_SHIFT) - 1); g_pg_hi = (uintptr_t)gb + gs;
         _Atomic uint64_t *b = calloc(((g_pg_hi - g_pg_lo) >> PBLK_SHIFT) + 1, sizeof *b); if (!b) return 0;
         atomic_store_explicit(&g_pblk, b, memory_order_release);
+        if (VKA_ENV("DM_VK_PROT_SHADOW", 1)) { _Atomic uint8_t *sh = calloc(((g_pg_hi - g_pg_lo) >> 12) + 1, 1); if (sh) atomic_store_explicit(&g_psh, sh, memory_order_release); }   // the shadow (all not known)
     }
     atomic_fetch_add(&g_snap_reads, 1);
     uint64_t g0 = atomic_load_explicit(&g_pgen, memory_order_acquire);
@@ -326,7 +337,47 @@ static int snap_runs(uintptr_t lo, uintptr_t hi, prun *out, int max) {   // [lo,
     if (at < hi) { if (n == max) return 0; out[n++] = (prun){at, hi, -1}; }
     return n;
 }
+static int psh_runs(uintptr_t lo, uintptr_t hi, prun *out, int max) { return vkps_runs(atomic_load_explicit(&g_psh, memory_order_acquire), g_pg_lo, g_pg_hi, lo, hi, out, max); }
+static void psh_fill(const prun *r, int n, uint64_t g0) {   // runs read after generation g0 (a snapshot's or the text's): into the shadow, but not the blocks changed since
+    vkps_fill(atomic_load_explicit(&g_psh, memory_order_acquire), g_pg_lo, g_pg_hi, r, n, atomic_load_explicit(&g_pblk, memory_order_acquire), PBLK_SHIFT, g0);
+}
+static int prot_runs_cached(uintptr_t lo, uintptr_t hi, prun *out, int max);
 static int prot_runs(uintptr_t lo, uintptr_t hi, prun *out, int max) {
+    static int off; static uint64_t nsh, nfill;
+    if (!off && atomic_load_explicit(&g_psh, memory_order_acquire)) {
+        int n = psh_runs(lo, hi, out, max);
+        if (n > 0) {
+            nsh++;
+            if (nsh <= 16 || !(nsh & 255)) {   // checked against the text: the first 16 answers, then every 256th; a difference that stays turns the shadow off
+                prun o2[MAXRUN_]; int n2 = 0, d = 0, differs = 0;
+                for (int pass = 0; pass < 4; pass++) {
+                    if (pass) { struct timespec ts = {0, 50000}; nanosleep(&ts, NULL); }
+                    n2 = prot_runs_text(lo, hi, o2, MAXRUN_);
+                    d = 0; while (d < n && d < n2 && out[d].lo == o2[d].lo && out[d].hi == o2[d].hi && out[d].prot == o2[d].prot) d++;
+                    differs = n2 && (d < n || d < n2);
+                    if (!differs) break;
+                    int n3 = psh_runs(lo, hi, out, max);   // changed meanwhile: look again
+                    if (n3 <= 0) { differs = 0; memcpy(out, o2, (size_t)n2 * sizeof *out); n = n2; break; }
+                    n = n3;
+                }
+                if (differs) {
+                    off = 1;
+                    VRED("placed memory: the protection shadow of %#lx-%#lx (%d runs) differs from /proc/self/maps (%d runs) from run %d on: shadow %#lx-%#lx prot %d, text %#lx-%#lx prot %d; the shadow is off from now on",
+                         (unsigned long)lo, (unsigned long)hi, n, n2, d, d < n ? (unsigned long)out[d].lo : 0ul, d < n ? (unsigned long)out[d].hi : 0ul, d < n ? out[d].prot : -2,
+                         d < n2 ? (unsigned long)o2[d].lo : 0ul, d < n2 ? (unsigned long)o2[d].hi : 0ul, d < n2 ? o2[d].prot : -2);
+                    memcpy(out, o2, (size_t)n2 * sizeof *out); return n2;
+                }
+            }
+            if (nsh == 64 || !(nsh & 4095)) VLOG("placed memory: protections from the shadow, %llu answers (%llu ranges filled from the snapshot or the text)", (unsigned long long)nsh, (unsigned long long)nfill);
+            return n;
+        }
+    }
+    uint64_t g0 = atomic_load_explicit(&g_pgen, memory_order_acquire);
+    int n = prot_runs_cached(lo, hi, out, max);
+    if (n > 0 && !off) { psh_fill(out, n, g0); nfill++; }
+    return n;
+}
+static int prot_runs_cached(uintptr_t lo, uintptr_t hi, prun *out, int max) {
     if (!VKA_ENV("DM_VK_MAPS_CACHE", 1)) return prot_runs_text(lo, hi, out, max);
     pthread_mutex_lock(&g_snapmu);
     static uint64_t nuse, nread, nhit; static int nfail;
