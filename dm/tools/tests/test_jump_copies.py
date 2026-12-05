@@ -175,9 +175,9 @@ class ForwardBase(unittest.TestCase):
 
 
 class LoadBaseCopiedBeforeAdd(unittest.TestCase):
-    """The table base is copied after the load; many register clears separate ADD from BR."""
+    """The table base is copied after the load; the old base is then cleared before ADD."""
     TABLE = 0x4040
-    TARGETS = [136 + i * 4 for i in range(10)]
+    TARGETS = [140 + i * 4 for i in range(10)]
 
     def setUp(self):
         tabjumps.clear(); jumps.clear()
@@ -185,10 +185,11 @@ class LoadBaseCopiedBeforeAdd(unittest.TestCase):
             struct.pack_into('<i', IMG, self.TABLE + 4 * i, target - self.TABLE)
 
     def words(self, **over):
-        # adrp/add x10; cmp w9,#9; b.hi; ldrsw x9,[x10,x9,lsl #2]; mov x12,x10; add x18,x9,x12; 26 instructions; br x18.
+        # The old table base is copied to x12; clearing w10 afterwards must not invalidate the loaded target.
         words = [ADRP(10, 0, self.TABLE), ADDI(10, 10, self.TABLE & 0xfff),
-                 0x7100001f | 9 << 10 | 9 << 5, bhi(12, 136),
-                 0xb8a07800 | 9 << 16 | 10 << 5 | 9, mov(12, 10), ADDR(18, 9, 12)] + [NOP] * 26 + [BR(18)] + [NOP] * 10
+                 0x7100001f | 9 << 10 | 9 << 5, bhi(12, 140),
+                 0xb8a07800 | 9 << 16 | 10 << 5 | 9, mov(12, 10), mov(10, 0, False),
+                 ADDR(18, 9, 12)] + [NOP] * 26 + [BR(18)] + [NOP] * 10
         for k, v in over.items(): words[int(k[1:])] = v
         return words
 
@@ -203,7 +204,7 @@ class LoadBaseCopiedBeforeAdd(unittest.TestCase):
         self.assertEqual(self.run_site(self.words()), self.TARGETS)
 
     def test_wrong_copy_and_intervening_writes_are_rejected(self):
-        for slot, word in ((5, mov(12, 11)), (5, mov(10, 11)), (5, mov(9, 0)), (5, 0x94000000)):
+        for slot, word in ((5, mov(12, 11)), (5, mov(10, 11)), (5, mov(9, 0)), (5, 0x94000000), (6, mov(12, 0))):
             with self.subTest(slot=slot, word=hex(word)):
                 self.assertIsNone(self.run_site(self.words(**{f'w{slot}': word})))
 
