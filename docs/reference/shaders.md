@@ -425,6 +425,8 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Pairing:** a pass names its vertex and pixel shader by index, 255 for none, and 10 of the 13 effects have no vertex shader: SpriteBatch binds its own and the effect's pass only replaces the pixel shader. Vertex and pixel shaders therefore combine across effects, and they are paired as single-stage programs.
 - **Found on:** [Celeste](../../dm/games/01002B30028F6000/README.md) (MonoGame for the Switch, its C# compiled to C++ by Sickhead's BRUTE): 26 shaders (20 pixel, 6 vertex), all with Mario's binding layout; every binding decodes. [Stardew Valley](../../dm/games/0100E65002BB8000/README.md) (compressed XNB).
 
+- **MGFX 10:** [TMNT: Shredder's Revenge](../../dm/games/0100FE701475A000/README.md) stores Switch effects in raw DEFLATE-wrapped `.zxnb` files. The reader inflates XNB effects and checks the NVN shader bytecode lengths, stage and declared shader count. Version 10 uses 32-bit buffer counts, parameter counts, parameter indices and shader counts.
+
 ### MGFX version 5 effects (MonoGame 3.0)
 
 - **Symptom:** the NSP script's split stops with `[RED] 24 file(s) could not be read`, each `an XNB effect without an MGFX version 8 effect of NVN shaders`.

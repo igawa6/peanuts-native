@@ -1,0 +1,19 @@
+# Initial Android bring-up for update v589824.
+title_id	0100FE701475A000
+program_id	0100FE701475A000
+name	Teenage Mutant Ninja Turtles: Shredder's Revenge
+build	v589824	v589824	main=24e483af4f3bed10685600eedff3d844	subsdk0=a8cb97803f7f442a3b6cce1c7cd4ee4a	sdk=357efc198e728cb5d55265aff304f03c
+package	v589824
+shader_versions	v589824
+# subsdk0 supplies movie APIs. subsdk1 is byte-identical to sdk in the dump.
+modules	main subsdk0 sdk
+romfs_marker	Content/manifest.json
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# Android maps 0x97d4000 bytes of modules outside the separately counted large BSS.
+mem_used	0x9a00000
+sys_resource	0x0
+shader_groups	/Content/=content
+shader_note	TMNT shaders
