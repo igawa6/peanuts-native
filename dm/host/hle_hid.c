@@ -277,7 +277,12 @@ static void ctl_start(void) {
     pthread_t th; if (!pthread_create(&th, NULL, ctl_main, strdup(e))) { pthread_detach(th); LOG("DM_CTL: reading key presses and screenshot requests from %s", e); }
 }
 
-static uint32_t connected_id(void) { return dm_opmode() == 0 ? NPAD_HANDHELD : NPAD_NO1; }
+// Player 1 in handheld mode is the console's own controls (Handheld). A join screen of two or more players that player 1 joined with a controller of its own (not the
+// on-screen controls) puts player 1 on No1 instead, as on a console, where Handheld is only the attached Joy-Con and a game's multiplayer reads player n on No n: Rhythm
+// Heaven Groove's two-player games asked No1 for its style, got none, and read no player 1 at all (player 2 on No2 played). It holds until a join screen ends otherwise,
+// across mode changes too, as a detached controller stays on No1 on a console (dm_hid_player1_own; a join screen in console mode sets it for a later switch to handheld)
+static _Atomic int g_p1_own;
+static uint32_t connected_id(void) { return dm_opmode() == 0 && !atomic_load(&g_p1_own) ? NPAD_HANDHELD : NPAD_NO1; }
 uint32_t hle_hid_connected_npad(void) { return connected_id(); }   // nfp's NFC device sits on player 1's controller (hle_sdk16.c)
 // Player n is on No n in handheld mode too, where No1 stays empty: games take Handheld and No1 both for player 1, so a second controller on No1 would act as player 1 again
 uint32_t dm_player_npad(int p) { return p <= 0 ? connected_id() : (uint32_t)p; }
@@ -331,6 +336,11 @@ static void style_changed(uint32_t id) { int k = style_ev_slot(id); void *ev = k
 static _Atomic uint64_t g_mode_change_ns; static _Atomic int g_mode_changed;
 #define MODE_APPLET_NS 5000000000ull
 // PEANUTS end
+void dm_hid_player1_own(int on) {
+    on = !!on; if (atomic_exchange(&g_p1_own, on) == on || dm_opmode() != 0) return;
+    LOG("hid: player 1's controller is on %s from now on (%s)", on ? "No1" : "Handheld", on ? "a multiplayer join screen with a controller of its own" : "back to the console's controls");
+    style_changed(NPAD_NO1); style_changed(NPAD_HANDHELD);
+}
 void dm_hid_opmode_changed(void) { atomic_store(&g_mode_change_ns, now_ns()); atomic_store(&g_mode_changed, 1); /* PEANUTS: for ctrl_support */ style_changed(NPAD_NO1); style_changed(NPAD_HANDHELD); }
 // PEANUTS: the controllers appear (styles_set above): the style events bound before fire, as on a connect. why: what lifted it, for the log
 static void styles_now(const char *why) {

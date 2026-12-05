@@ -24,6 +24,7 @@ uint64_t dm_cheats_keys(void);
 #define DM_PLAYERS 8   // npads No1..No8; player 1 is the Handheld npad in handheld mode (DM_OPMODE=0)
 void dm_pad_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);
 void dm_pad_set_player(int player, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);   // player 0..DM_PLAYERS-1 (player 1..8)
+void dm_hid_player1_own(int on);   // handheld mode: player 1 on No1 (1, a multiplayer join screen with a controller of its own) or on Handheld (0, the console's controls)
 void dm_pad_players(uint32_t mask);   // bit p: player p + 1 has a controller; player 1 always counts as connected (the keyboard, the touch gamepad, DM_KEYS)
 // PEANUTS begin: the companion runtime's side of the pad (hle_hid.c, dm/peanuts): player 1's state before the gate, and the gate fill applies to what the game reads
 void dm_pad_raw(uint32_t *npad, uint64_t *buttons, int32_t axes[4]);

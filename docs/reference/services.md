@@ -422,6 +422,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) on an AYN Thor.
 <!-- PEANUTS end -->
 
+### Player 1 not read in a multiplayer game in handheld mode
+
+- **Symptom:** (Android) in a game set to handheld mode, two controllers join the controller screen as players 1 and 2 (`hid controller applet: 2 to 2 players wanted: OK, 2 players`), and then in the game's two-player mode only player 2's controller does anything; in the menus before it both work.
+- **Cause:** in handheld mode player 1 is on the Handheld npad (0x20), the console's own controls, and No1 is left empty, so that a game that takes Handheld and No1 both for player 1 does not see player 1 twice. The game's two-player mode reads player n on No n: it asked No1 for its style, got none, and never read player 1. On a console a controller of its own is never on Handheld: that npad is only the Joy-Con attached to the console, so a player 1 that joined the controller screen with a separate controller is on No1.
+- **Fix:** general: when the join screen ends with two or more players and player 1 joined with a controller of its own (not the on-screen controls), `input_android.c` calls `dm_hid_player1_own(1)` and `hle_hid.c` reports player 1 on No1 (`connected_id`) in handheld mode too, with the style events of No1 and Handheld signalled, and the applet's selected id No1. It holds across a change of operation mode, as a detached controller stays on No1; a later join screen that ends with one player or with the on-screen controls as player 1 puts player 1 back on Handheld. One-player games and the default handheld assignment are unchanged.
+- **Check:** `t_hid`: player 1 on No1 with its own input and Handheld empty, the applet selecting No1, kept across docked and back, Handheld again after `dm_hid_player1_own(0)`. On the tablet: two-player mode with both controllers in handheld mode; removing a controller with L + R and joining it again; a switch of Console mode during it.
+- **Found on:** [Rhythm Heaven Groove](../../dm/games/0100D9F01D474000/README.md) (two 8BitDo Ultimate 2C controllers) on a Lenovo TB520FU (Snapdragon 8 Gen 3, 16 GB, Android 17); the profile's handheld mode, and console mode (`DM_OPMODE=1`, where player 1 is on No1 anyway) as the comparison that worked before the fix.
+
 ### The phone's motion in the picture's frame
 
 - **Symptom:** on iPhone Duo's inner display the phone's gyro is turned a quarter turn: tilting up and down moves the pointer left and right, and the other way round ([GitHub issue #569](https://github.com/seedds/nxnative/issues/569)); the outer display is right.

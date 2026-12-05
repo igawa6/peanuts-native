@@ -167,6 +167,17 @@ static void t_npads(void) {
     CHECK(buttons_of(NPAD_HANDHELD, STYLE_HANDHELD) == DM_BTN_Y && buttons_of(1, STYLE_FULLKEY) == DM_BTN_L, "handheld: each player its own input");
     h_hid_ShowCtrl(info, NULL);
     CHECK(info[0] == 2 && info[1] == NPAD_HANDHELD, "handheld: the applet selects the handheld controller");
+    // A multiplayer join screen that player 1 joined with a controller of its own: player 1 on No1, Handheld empty, as on a console (Rhythm Heaven Groove's two-player games
+    // read player 1 on No1), across a mode change too; a join screen that ends otherwise puts it back
+    dm_hid_player1_own(1);
+    CHECK(dm_player_npad(0) == 0 && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == 0, "own controller: player 1 on No1, Handheld empty");
+    CHECK(buttons_of(0, STYLE_FULLKEY) == DM_BTN_Y && buttons_of(1, STYLE_FULLKEY) == DM_BTN_L && buttons_of(NPAD_HANDHELD, STYLE_HANDHELD) == 0, "own controller: each player its own input");
+    h_hid_ShowCtrl(info, NULL);
+    CHECK(info[0] == 2 && info[1] == 0, "own controller: the applet selects No1");
+    g_mode = 1; dm_hid_opmode_changed(); g_mode = 0; dm_hid_opmode_changed();
+    CHECK(dm_player_npad(0) == 0, "docked and back: player 1's controller stays on No1");
+    dm_hid_player1_own(0);
+    CHECK(dm_player_npad(0) == NPAD_HANDHELD && h_hid_GetStyle(&(uint32_t){0}) == 0, "back to the console's controls");
 }
 
 // Controllers on players the game does not read move to free ones it reads (pad_slot_fill, dm_pad_usable and its callback; the Android front end's fill), in the order they press
