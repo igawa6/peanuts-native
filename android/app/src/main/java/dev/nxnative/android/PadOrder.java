@@ -2,11 +2,13 @@ package dev.nxnative.android;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
 /**
  * Which gamepad is player 1 (GameActivity's input devices; pure Java, so PadOrderJvmTest checks it on the JVM). Android reports more than controllers as gamepads:
@@ -22,8 +24,9 @@ import java.util.Set;
  *     while the game is on a TV or monitor and a controller is connected.</li>
  * <li>A device that gets a player takes player 1 when player 1 is free or held by a device of a worse rank (Host.first: they trade players); one that gets it by
  *     its input also when player 1's device is of the same rank and no controller (BUILT_IN, OTHER): the device the player uses wins over one that woke by itself.</li>
- * <li>A TV or monitor (tv()): at the TV the controllers are the players, and the handheld's own controls let their player go when a controller is connected; in the
- *     hands the handheld's own controls are player 1 (a friend's controller is player 2), from their first press after a TV.</li>
+ * <li>A TV or monitor (tv()): at the TV the controllers are the players, and the handheld's own controls let their player go when a controller is connected
+ *     (docking with one, or the first one connecting, unless they were just used: used()); in the hands the handheld's own controls are player 1 (a friend's
+ *     controller is player 2), from their first press after a TV.</li>
  * </ul>
  */
 final class PadOrder {
@@ -71,8 +74,15 @@ final class PadOrder {
     private final Set<Integer> playing = new LinkedHashSet<>();   // those that have a player
     private String chosen;
     private boolean tv;
+    private final LongSupplier clock;   // milliseconds, only going forward
+    private final Map<Integer, Long> used = new HashMap<>();   // each device's last press (clock)
+    static final long USED_MS = 30_000;   // "just used": a press in the last 30 s, as the Players window keeps player 1 (input_android.c KEEP_NS)
 
-    PadOrder(Host host, String chosen, boolean tv) { this.host = host; this.chosen = chosen == null ? "" : chosen; this.tv = tv; }
+    PadOrder(Host host, String chosen, boolean tv) { this(host, chosen, tv, () -> System.nanoTime() / 1_000_000); }
+    PadOrder(Host host, String chosen, boolean tv, LongSupplier clock) { this.host = host; this.chosen = chosen == null ? "" : chosen; this.tv = tv; this.clock = clock; }
+
+    /** A press of a device that plays (GameActivity's pad keys) */
+    void used(int id) { used.put(id, clock.getAsLong()); }
 
     /**
      * The game went to a TV or monitor (one was connected, docking), or back into the hands. At the TV the handheld's own controls let their player go when a
@@ -91,6 +101,15 @@ final class PadOrder {
     /** An external controller is connected (gamepad buttons and a stick) */
     private boolean controller() { for (Pad p : pads.values()) if (rank(p, chosen, tv) == CONTROLLER) return true; return false; }
 
+    /** The first controller at a TV: the handheld's own controls, which played for want of one, let their player go to it, unless someone just pressed them */
+    private void forFirstController() {
+        long now = clock.getAsLong();
+        for (Pad p : new ArrayList<>(pads.values())) {
+            Long at = used.get(p.id);
+            if (rank(p, chosen, true) == BUILT_IN && (at == null || now - at >= USED_MS) && playing.remove(p.id)) host.release(p.id);
+        }
+    }
+
     /** The devices connected at the start: best rank first, then by id */
     void start(List<Pad> list) {
         List<Pad> l = new ArrayList<>(list);
@@ -99,14 +118,16 @@ final class PadOrder {
     }
 
     /** A gamepad-like device connected; true when it has a player now. At a TV AYN's own controls, which say they are external, take one only with no controller
-     *  connected: there is nothing else to play with, and the on-screen controls stay hidden as before */
+     *  connected: there is nothing else to play with, and the on-screen controls stay hidden as before; the first controller then takes it (forFirstController) */
     boolean connected(Pad p) {
         if (pads.containsKey(p.id) && playing.contains(p.id)) return true;
+        boolean first = tv && rank(p, chosen, tv) == CONTROLLER && !controller();
         pads.put(p.id, p);
+        if (first) forFirstController();
         return (atConnect(p, chosen, tv) || p.external && rank(p, chosen, tv) == BUILT_IN && !controller()) && join(p, false);
     }
 
-    void removed(int id) { pads.remove(id); playing.remove(id); }
+    void removed(int id) { pads.remove(id); playing.remove(id); used.remove(id); }
 
     /** Whether the device's events go to the host: it has a player */
     boolean plays(int id) { return playing.contains(id); }

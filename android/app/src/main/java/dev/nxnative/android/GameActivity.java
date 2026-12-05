@@ -1985,7 +1985,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 && (order.plays(e.getDeviceId()) || e.getAction() == KeyEvent.ACTION_DOWN && padKey(e.getKeyCode()) && order.active(pad(e.getDevice())))
                 && (CtrlScreen.key(e) || Native.key(e.getDeviceId(), e.getKeyCode(), e.getAction() == KeyEvent.ACTION_DOWN))) {   // CtrlScreen: the Players window's own handling
             HashSet<Integer> held = gameKeys.computeIfAbsent(e.getDeviceId(), x -> new HashSet<>());
-            if (down) held.add(k); else held.remove(k);
+            if (down) { held.add(k); order.used(e.getDeviceId()); } else held.remove(k);   // used: at a TV the handheld's own controls just pressed keep their player
             padConnected(e.getDeviceId());
             return true;
         }

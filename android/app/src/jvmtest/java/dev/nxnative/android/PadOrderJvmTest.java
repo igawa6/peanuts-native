@@ -126,12 +126,29 @@ public final class PadOrderJvmTest {
         o.start(Arrays.asList(ODIN));
         o.tv(true);
         check(h.player(41) == 0 && h.releases == 0, "docked alone: the Thor keeps player 1");
-        // ... started at a TV with no controller: the Thor's controls play (nothing else to play with); a controller that connects is player 1
-        h = new Slots(); o = new PadOrder(h, "", true);
+        // ... started at a TV with no controller: the Thor's controls play (nothing else to play with); the first controller takes their player, the second is player 2
+        long[] t = {0};
+        h = new Slots(); o = new PadOrder(h, "", true, () -> t[0]);
         o.start(Arrays.asList(ODIN));
         check(h.player(41) == 0 && o.plays(41), "at a TV alone: the Thor is player 1");
+        t[0] = 60_000; o.connected(XBOX);
+        check(h.player(30) == 0 && h.player(41) == -1 && !o.plays(41) && h.releases == 1, "the first controller at the TV: player 1, the Thor lets its player go");
+        o.connected(GAMESIR);
+        check(h.player(22) == 1, "the second controller: player 2, so a game reading players 1 and 2 has both");
+        o.active(ODIN);
+        check(h.player(41) == 2, "the Thor pressed: the next player");
+        // ... the same, but the Thor was just pressed: it keeps its player, the controller is player 1 and the Thor player 2
+        t[0] = 0; h = new Slots(); o = new PadOrder(h, "", true, () -> t[0]);
+        o.start(Arrays.asList(ODIN));
+        o.used(41); t[0] = 10_000; o.connected(XBOX);
+        check(h.player(30) == 0 && h.player(41) == 1 && h.releases == 0, "the Thor just used: it keeps a player, after the controller");
+        o.connected(GAMESIR);
+        check(h.player(22) == 2 && h.releases == 0, "a second controller: player 3, the first one only frees the Thor's player");
+        // ... in the hands nothing is let go: a friend's controller is player 2
+        h = new Slots(); o = new PadOrder(h, "", false, () -> t[0]);
+        o.start(Arrays.asList(ODIN));
         o.connected(XBOX);
-        check(h.player(30) == 0 && h.player(41) == 1, "a controller connects at the TV: player 1, the Thor player 2");
+        check(h.player(41) == 0 && h.player(30) == 1 && h.releases == 0, "in the hands: the Thor stays player 1");
         // ... chosen as player 1 in the in-game panel: it stays at the TV too
         h = new Slots(); o = new PadOrder(h, "d-odin", false);
         o.start(Arrays.asList(XBOX, ODIN));

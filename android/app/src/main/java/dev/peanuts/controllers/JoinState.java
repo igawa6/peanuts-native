@@ -76,7 +76,7 @@ public final class JoinState {
 
     /** The line under the cards */
     public String how() {
-        return max == 1 ? "Press L and R together on the controller you want to play with." : "Each player presses L and R together. The first one is player 1.";
+        return max == 1 ? "Press L and R together on the controller you want to play with." : "Each player presses L and R together.";
     }
 
     public static String status(Slot s) { return s.joined() ? "Ready" : "Press L + R"; }
