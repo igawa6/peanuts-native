@@ -224,6 +224,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `shader_split.py` reads a file that starts with `PH3ARCV\0` by its index (`p3a_shaders`), decodes only the members whose name ends in `.nvn`, and takes their GLSLC outputs; the other members (models, textures, voices) are not read. The reader believes no size in the file: the index (at most 128 MiB) and each member (at most 64 MiB, after the index and the dictionary) must lie inside the file, the decoded size must be the declared one, and a zstd frame must end exactly. A named member that fails is an unreadable file, like any file no reader can read (`scan_file`). `dm/tools/tests/test_split_p3a.py` covers an LZ4 member and a truncated one with synthetic bytes.
 - **Found on:** Trails beyond the Horizon 1.0.6 (`01007B102141A000`): `asset_shader.p3a` is 456,902,689 bytes, 37,619 LZ4 members named `.nvn`; 18 → 10,320 shaders (8,796 pixel, 1,488 vertex, 36 compute), of which 10,302 come from the archive.
 
+### GLSLC outputs in UbiArt IPK archives
+
+- **Symptom:** an NVN game's split finds a handful of shaders (`shaders: 8 (pixel 5, vertex 3)`) and the screen stays black after boot, with `[RED] shader … is not in the shader map` (27 programs on the title screen); the RomFS holds `.ipk` files that start with `50 EC 12 BA`.
+- **Cause:** Ubisoft's UbiArt keeps its files in big-endian IPK archives (`50 EC 12 BA`, version, platform, data start at `+0xc`, file count at `+0x10`). Version 7 has a `0x38`-byte header and stores directory then name in each entry. Version 5 has a `0x30`-byte header and stores name then directory, followed by the path ID and cooked flags. Each entry starts with the offset count, size, compressed size (`0` when stored), timestamp, and offsets from the data start. The engine's `.fx.fxb` effect files hold whole GLSLC outputs. A raw scan misses them because they are zlib-compressed inside the archive.
+- **Fix:** `ipk_shaders` in `shader_split.py` uses the archive version to read the entry table and checks that each entry fits before reading its payload. It reads only `.fxb` entries outside `shaders_dev/`, inflates compressed entries, and scans them for GLSLC outputs. A malformed table or stream is reported in a red line. `dm/tools/tests/test_split_ipk.py` checks both versions on synthetic archives.
+- **Found on:** Version 7 in Rayman Legends: Definitive Edition ([PR #1540](https://github.com/seedds/nxnative/pull/1540)) and version 5 in [Just Dance 2022 and Just Dance 2019](https://github.com/seedds/nxnative/pull/2976#checked).
+
 ### NXSHADER effects in EA BIG4 archives behind EASF and chunkzip
 
 <!-- PEANUTS: the EA BIG4 reader (eabig.py), first met on FIFA 18 -->
