@@ -1,0 +1,41 @@
+# Hellblade: Senua's Sacrifice: Ninja Theory, Unreal Engine 4.15.1 (legacy version 3 pak), SDK 7.3.0, NVN, PhysX 3.4, Bink 2 (nn::movie).
+# Profile (2026-12-02): from the ExeFS survey; shader tables from an on-device split of the whole pak (19,289 shaders); title menu and opening area play on Android on the system driver and Turnip.
+# The dump surveyed is base 1.0.0 with update 1.1.0 merged into one ExeFS/RomFS; the update's title version is taken as 65536 until a dump folder confirms it.
+
+# ---- Identity ----
+title_id	010044500CF8E000
+program_id	010044500CF8E000
+
+# ---- App ----
+name	Hellblade: Senua's Sacrifice
+ipa	HellbladeSenuasSacrifice.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v65536	1.1.0	main=9b3ddf2fb9100e51feb11867410606ef	subsdk0=1bfa289d84f5608331f88deedf2005c1	sdk=6bfe1085ed54bdf0dcc5d0ea0262b7c3
+package	v65536
+shader_versions	v65536
+
+# ---- Files ----
+# subsdk0 is NintendoSDK_movie (main imports from it)
+modules	main subsdk0 sdk
+romfs_marker	HellbladeGame/Content/Paks/HellbladeGame-Switch.pak
+zip_store	.pak:.metallib
+
+# ---- Input ----
+# a 3D game: D-pad, right stick (camera) and L3 / R3 on the iPhone's virtual gamepad
+pad_layout	full
+
+# ---- Memory ----
+# Provisional, from the survey's profile guess (the NPDM declares 16 MB of system resource: virtual address memory), the same block DRAGON QUEST XI S (UE 4.18, SDK 7.3.2) uses;
+# the opening runs on it; unmeasured beyond that
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x1000000
+
+# ---- Shader split ----
+# Unreal Engine 4.15 keeps every shader inline in the cooked packages and Engine/GlobalShaderCache-*.bin, in one version 3 pak (uepak.py, shader_split.py ue_legacy_jobs)
+shader_groups	GlobalShaderCache=global #Engine/=engine #HellbladeGame/=game
+shader_note	Hellblade: Senua's Sacrifice shaders

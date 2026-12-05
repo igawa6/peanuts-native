@@ -636,6 +636,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Control section:** magic `0x98761234`; +0x700 = c1 offset in the code area, +0x704 = code size, +0x748 = compute thread-group size (u32 ×3), +0x754 = compute shared memory bytes.
 - **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md).
 
+### The control magic inside a code area (the split package's records)
+
+- **Symptom:** the split stops with `[RED] key <key>: the control magic appears in the code area, dmsh_build would split the record wrongly`, after scanning every file.
+- **Cause:** the split package's record header already holds the control and code lengths (+0x28, +0x2c), but `dmsh_build.py` cut the package at each `BTCDBTCD` separator and the record at the first control magic, so a code area holding either byte string could not be written; `record_problem` refused it instead. A shader's code area is arbitrary Maxwell code and can hold those bytes as immediates.
+- **Fix:** the readers cut by the header lengths (`dmsh_build.py` `record_index` and `job_for`, `dmsh_dryrun.py`; `vk_android_build.py` `record_key` already did), falling back to the separator cut for a package whose headers do not walk to its end. `record_problem` now refuses only lengths the header cannot hold. Records every earlier split accepted read back byte for byte as before, so no existing library changes.
+- **Found on:** [Hellblade: Senua's Sacrifice](../../dm/games/010044500CF8E000/README.md) (Unreal Engine 4.15.1), key `6c9f0eb4cc741366`, in its first on-device split.
+
 ### Control sections shorter than 0x880 bytes
 
 - **Cause:** the control section stores its own length at +0x20. Mario's, Engage's, Dread's and 13 Sentinels' are all at least 0x880 bytes; 3D World has 2,888 of 0x850 bytes (its ShaderData bfsha and six layouts) and 0x848 in BAHS version 9, each followed directly by other data.

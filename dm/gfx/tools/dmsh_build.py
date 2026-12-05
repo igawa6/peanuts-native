@@ -173,11 +173,23 @@ TEX_BASE, IMG_BASE, IMG_SLOTS, SEPTEX_BASE, SEPTEX_SLOT0, SAMP_BASE = abi.C2_TEX
 SSBO = {'vs': abi.C0_SSBO_VS, 'cs': abi.C0_SSBO_CS, 'gs': abi.C0_SSBO_GS, 'ps': abi.C0_SSBO_PS}
 
 def record_index(path):   # → (an open descriptor, the offsets of the package's records and its end): record k is bytes offsets[k]..offsets[k + 1]
-    # Scanned through a read-only mapping that is closed again, so no package stays in this process. Pokopia's ps_rdb.bin (4.25 GB) read and cut into its 105,118
-    # records left the process at 8.7 GB, and each fork (every spirv-cross and Metal compile) then took 75 ms instead of 3 with the GIL held: one shader worker at a time (GitHub issue #1036)
+    # Walked by the records' own header lengths (+0x28 control length, +0x2c code length, shader_split.py package_record): a code area or control section
+    # holding the 'BTCDBTCD' separator or the control magic is then read as it was written (Hellblade: Senua's Sacrifice's key 6c9f0eb4cc741366 has the
+    # control magic in its code area, and cutting at either magic split it wrongly). A package whose headers do not walk to its end (one written before
+    # the lengths, or damaged) is cut at the separators as before. Scanned through a read-only mapping that is closed again, so no package stays in
+    # this process. Pokopia's ps_rdb.bin (4.25 GB) read and cut into its 105,118 records left the process at 8.7 GB, and each fork (every spirv-cross
+    # and Metal compile) then took 75 ms instead of 3 with the GIL held: one shader worker at a time (GitHub issue #1036)
     fd = os.open(path, os.O_RDONLY); n = os.fstat(fd).st_size
     if not n: return fd, [0]
-    with mmap.mmap(fd, n, access=mmap.ACCESS_READ) as m: return fd, [x.start() for x in re.finditer(b'BTCDBTCD', m)] + [n]
+    with mmap.mmap(fd, n, access=mmap.ACCESS_READ) as m:
+        offs, o = [], 0
+        while o < n:
+            if o + 0x38 > n or m[o:o + 8] != b'BTCDBTCD': break
+            tl, cl = struct.unpack_from('<2I', m, o + 0x28)
+            if o + 0x38 + cl + tl > n: break
+            offs.append(o); o += 0x38 + cl + tl
+        if o == n and offs: return fd, offs + [n]
+        return fd, [x.start() for x in re.finditer(b'BTCDBTCD', m)] + [n]
 
 def clone(src, dst):   # APFS copy-on-write, else a plain copy; the clonefile call, not a cp: a fork of this large process costs about 6 ms
     os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -497,7 +509,12 @@ def early_fragment_tests(ctl, code):
     return len(ctl) > 0x718 and ctl[0x718] != 0 and len(code) >= 0x50 and not struct.unpack_from('<I', code, 19 * 4)[0] & 2
 
 def job_for(key, name, rec, w):
-    ci = rec.find(bytes.fromhex('34127698')); code = rec[0x38:ci]; stage = name[:2]
+    # The control section sits where the record header's code length (+0x2c) puts it, not at the first control magic: a code area can hold those
+    # bytes itself (Hellblade: Senua's Sacrifice's key 6c9f0eb4cc741366). A record whose header does not name a control section there (an older
+    # package) is cut at the magic as before
+    tl, cl = struct.unpack_from('<2I', rec, 0x28) if len(rec) >= 0x38 else (0, 0)
+    ci = 0x38 + cl if 0x38 + cl + tl <= len(rec) and rec[0x38 + cl:0x38 + cl + 4] == bytes.fromhex('34127698') else rec.find(bytes.fromhex('34127698'))
+    code = rec[0x38:ci]; stage = name[:2]
     extra = {}
     if dmsh_ampere.is_nvn2(rec[ci:]):
         # NVN2 (Switch 2): Ampere code (a 0x80-byte SPH for the graphics stages, then the instructions, control +0x38 long), which the translator's Ampere

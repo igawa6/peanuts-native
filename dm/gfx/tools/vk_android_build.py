@@ -199,6 +199,7 @@ def borrow(namespace: dict[str, Any]) -> dict[str, Any]:   # PEANUTS(upstream-ca
     fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
     missing = [n for n in BORROWED if n not in fns]
     if missing: sys.exit(f'[RED] {BUILD} no longer defines {", ".join(missing)}: vk_android_build.py takes them from there')
+    namespace.setdefault('struct', struct)   # record_index reads the record headers' lengths
     exec(compile(ast.Module(body=[fns[n] for n in BORROWED], type_ignores=[]), BUILD, 'exec'), namespace)
     return namespace
 

@@ -194,10 +194,11 @@ def package_record(ctl, code):
 EMPTY_RECORD = b'BTCDBTCD' + bytes(0x30)   # a shader whose code the package does not keep (DM_SPLIT_SELECTED): no code area, no control section; it keeps the map's numbering
 
 def record_problem(ctl, code):
-    """Why the shader's record would not read back as one record (dmsh_build.py cuts the package at each 'BTCDBTCD' and the record at the control magic), or None"""
-    rec = package_record(ctl, code)
-    if rec.find(CTL_MAGIC) != 0x38 + len(code): return 'the control magic appears in the code area, dmsh_build would split the record wrongly'
-    if rec.count(b'BTCDBTCD') != 1: return 'the record separator appears inside the record'
+    """Why the shader's record would not read back as one record, or None. The readers (dmsh_build.py record_index and job_for, vk_android_build.py
+    record_key) cut the package and the record by the header lengths package_record writes, so the control magic or the 'BTCDBTCD' separator inside
+    the code area or control section reads back as written (Hellblade: Senua's Sacrifice's key 6c9f0eb4cc741366 has the control magic in its code
+    area); only lengths the header cannot hold are unrepresentable"""
+    if len(ctl) > 0xffffffff or len(code) > 0xffffffff: return 'the control section or code area is longer than the record header holds'
     return None
 
 def keep_set():
@@ -3517,6 +3518,11 @@ def bigant_shaders(d, label):
         st = glslc_stage(ctl, code); why = check(label, st, ctl, code) if st else 'no stage'
         if why: print(f'[RED] {label} control @{c:#x}: {why}: left out', flush=True)
         else: out.append((f'{label}#BIGANT@{c:#x}', st, ctl, code))
+    # The blob's records name every shader it holds, so a blob pairs (nearly) all of its control sections. A handful of pairings among many is the
+    # record shape matching by chance in other data, not this format: Hellblade: Senua's Sacrifice's main holds 31 loose control sections (its
+    # offline shaders, raw_shaders pairs all 31 with the code area right before each), and 3 word pairs in it matched this shape with other code
+    # areas, which scan_blob took first and raw_shaders then left out as known. Such a blob is not read here at all
+    if len(out) * 2 < len(ctls): return []
     if out and len(out) != len(ctls): print(f'[RED] {label}: {len(out)} of its {len(ctls)} control sections paired with a code area', flush=True)
     return out
 

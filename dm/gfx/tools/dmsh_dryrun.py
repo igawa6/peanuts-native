@@ -9,6 +9,14 @@ os.makedirs(out, exist_ok=True)
 XC = ['--msl', '--msl-version', '20300', '--msl-argument-buffers', '--msl-texture-buffer-native']
 
 def records(d):
+    # By the records' header lengths, as dmsh_build.py record_index: the separator or the control magic inside a code area is not a cut
+    offs, o = [], 0
+    while o < len(d):
+        if o + 0x38 > len(d) or d[o:o + 8] != b'BTCDBTCD': break
+        tl, cl = struct.unpack_from('<2I', d, o + 0x28)
+        if o + 0x38 + cl + tl > len(d): break
+        offs.append(o); o += 0x38 + cl + tl
+    if o == len(d) and offs: return [d[offs[k]:offs[k + 1] if k + 1 < len(offs) else len(d)] for k in range(len(offs))]
     r = [m.start() for m in re.finditer(b'BTCDBTCD', d)]
     return [d[x:(r[k + 1] if k + 1 < len(r) else len(d))] for k, x in enumerate(r)]
 
@@ -34,7 +42,7 @@ jobs, seen = [], set()
 for name in sorted(os.listdir(dm_dir)):
     if not name.endswith('.bin'): continue
     for b in records(open(os.path.join(dm_dir, name), 'rb').read()):
-        ci = b.find(bytes.fromhex('34127698')); csz = struct.unpack_from('<I', b, 0x28)[0]
+        csz, cl = struct.unpack_from('<2I', b, 0x28); ci = 0x38 + cl if b[0x38 + cl:0x38 + cl + 4] == bytes.fromhex('34127698') else b.find(bytes.fromhex('34127698'))
         key = hashlib.sha256(b[ci:ci + csz]).hexdigest()[:16]
         if key in seen: continue
         seen.add(key); comp = name.startswith('cs_'); code = b[0x38:ci]
