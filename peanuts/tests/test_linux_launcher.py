@@ -1,0 +1,206 @@
+"""The aarch64 Linux AppImage's game window additions (peanuts/linux/pn_launcher.py), without Qt: install() over a stand-in of the base window's globals
+(linux/appimage/launcher.py), a stand-in nximport_cli that prints probe lines and counts its runs, and temporary folders for ~/Games and the settings.
+What is checked: which game files are found (.xci .nsp .xcz .nsz in any case, and files chosen with Add a game file); a file the importer could not read is
+not read again at the next refresh with the same keys file, and is with another one; a title with its base game file is prepared through the builder even
+when a .nup of it is there (an update or DLC added later goes in), one with only an update or DLC says that its base game is missing, and the files of a
+title whose .nup was made before but whose base file is gone are named as not included; the window's refresh reads new files in the background (a
+stand-in QProcess) and lists them when that is done; the style sheet gets text colours. Skipped on Windows (the stand-in importer is a shell script)."""
+import importlib.util
+import os
+import stat
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+SRC = REPO / 'peanuts/linux/pn_launcher.py'
+
+BASE, UPD, DLC, OTHER = '0100AAAA00000000', '0100AAAA00000800', '0100AAAA00001001', '0100BBBB00000000'
+
+
+def load():
+    spec = importlib.util.spec_from_file_location('pn_launcher_under_test', SRC)
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+class Window:   # the base window's methods pn_launcher.py wraps (each a stand-in)
+    def __init__(self): pass
+    def card(self, i, e, runnable, chain): return (i, e, runnable)
+    def refresh(self): pass
+    def prepare(self, nup, *a, **k): self.prepared = nup
+    def run_pack(self): pass
+    def pack_done(self, ok): pass
+    def tools_done(self, ok): self.tools_ok = ok
+    def add_nup(self): pass
+    def choose_nup(self, i): pass
+    def start(self, script, done): pass
+    def stop(self): pass
+    def stop_now(self): pass
+
+
+class Glob:   # the real glob, without the computer's removable media (/run/media, /media): only the test's folders are searched
+    @staticmethod
+    def glob(pattern):
+        import glob
+        return [] if pattern.startswith(('/run/media/', '/media/')) else glob.glob(pattern)
+
+
+class Signal:
+    def __init__(self): self.fns = []
+    def connect(self, fn): self.fns.append(fn)
+    def emit(self, *a): [fn(*a) for fn in self.fns]
+
+
+class QProcess:   # a stand-in: start() runs the command at once, finished is emitted when the test says so (as the event loop would, later)
+    class ProcessChannelMode: MergedChannels = 1
+    class ExitStatus: NormalExit, CrashExit = 0, 1
+    class ProcessError: FailedToStart = 0
+    made = []
+    def __init__(self, parent=None):
+        self.finished, self.errorOccurred, self.out = Signal(), Signal(), b''; QProcess.made.append(self)
+    def setProcessChannelMode(self, m): pass
+    def start(self, prog, args): self.out = subprocess.run([prog] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
+    def readAll(self): return self.out
+    def finish(self): self.finished.emit(0, QProcess.ExitStatus.NormalExit)
+
+
+@unittest.skipIf(os.name == 'nt', 'the stand-in importer is a shell script')
+class LinuxLauncher(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='pn-launcher-'))
+        self.games, self.conf, self.app = self.tmp / 'Games', self.tmp / 'conf', self.tmp / 'appdir'
+        for d in (self.games, self.conf, self.app / 'usr/bin'): d.mkdir(parents=True)
+        self.keys = self.tmp / 'prod.keys'; self.keys.write_text('k')
+        (self.conf / 'keys.path').write_text(str(self.keys) + '\n')
+        self.count = self.tmp / 'probe-count'
+        # the stand-in importer: `--keys K probe F...`: a file's titles from the word in its name; a name with "bad" is a file it cannot read
+        imp = self.app / 'usr/bin/nximport_cli'
+        imp.write_text(textwrap.dedent(f'''\
+            #!/bin/sh
+            echo x >> "{self.count}"
+            shift 3
+            for f in "$@"; do
+              case "$f" in *bad*) continue ;; esac
+              echo "$f  (1 title, 0.1s)"
+              case "$f" in
+                *base*) echo "  title {BASE}  app {BASE}  kind base  version 0  name \\"Game A\\"  publisher \\"P\\"" ;;
+                *upd*)  echo "  title {UPD}  app {BASE}  kind update  version 65536  name \\"Game A\\"  publisher \\"P\\"" ;;
+                *dlc*)  echo "  title {DLC}  app {BASE}  kind dlc  version 0  name \\"Game A\\"  publisher \\"P\\"" ;;
+                *other*) echo "  title {OTHER}  app {OTHER}  kind update  version 65536  name \\"Game B\\"  publisher \\"P\\"" ;;
+              esac
+            done
+            '''))
+        imp.chmod(imp.stat().st_mode | stat.S_IXUSR)
+        self.nups = {}   # the base window's own .nup finds, by title
+        self.g = {'APPDIR': str(self.app), 'CONF': str(self.conf), 'GAMES': str(self.games), 'PE': str(self.tmp / 'share/packer'),
+                  'PACKS': str(self.games / 'PeanutsNative/packs'), 'glob': Glob, 'QMessageBox': None, 'QFileDialog': None,
+                  'shq': lambda s: "'" + s + "'", 'SRC': {'chain': 'c', 'commit': 'x'}, 'Window': type('Window', (Window,), {}),   # (a class of its own: install() wraps its methods)
+                  'hosts': lambda: {BASE, OTHER},
+                  'ID_RE': None, 'yes': None, 'pack_dirs': lambda: [], 'tsv': lambda p: {}, 'QProcess': None, 'STYLE': 'QWidget#root { }',
+                  'games': lambda: {i: {'nup': n} for i, n in self.nups.items()}}
+        self.m = load(); self.m.install(self.g)
+
+    def tearDown(self):
+        import shutil; shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def runs(self): return len(self.count.read_text().splitlines()) if self.count.exists() else 0
+
+    def touch(self, name): p = self.games / name; p.write_bytes(b'x'); return str(p)
+
+    def test_file_kinds_and_case(self):
+        a, b, c = self.touch('A base.XCI'), self.touch('A upd.nsz'), self.touch('A dlc.Xcz')
+        self.touch('notes.txt')
+        e = self.g['games']()[BASE]
+        self.assertEqual(sorted(e['pn_files']), sorted([a, b, c]))
+
+    def test_chosen_file_outside_games(self):
+        far = self.tmp / 'elsewhere'; far.mkdir(); f = far / 'A base.nsp'; f.write_bytes(b'x')
+        (self.conf / 'game-files.txt').write_text(str(f) + '\n')
+        self.assertIn(str(f), self.g['games']()[BASE]['pn_files'])
+
+    def test_unreadable_file_is_not_read_again(self):
+        self.touch('A base.xci'); bad = self.touch('bad dump.xci')
+        gs = self.g['games'](); self.assertEqual(gs['~keys']['pn_keys'], [bad]); n = self.runs()
+        gs = self.g['games'](); self.assertEqual(gs['~keys']['pn_keys'], [bad])
+        self.assertEqual(self.runs(), n, 'a file already found unreadable with these keys was read again')
+        self.keys.write_text('other keys'); os.utime(self.keys, (1, 1))
+        self.g['games'](); self.assertEqual(self.runs(), n + 1, 'another keys file should read it again')
+
+    def test_base_goes_through_the_builder_even_with_a_nup(self):
+        base = self.touch('A base.xci'); self.touch('A upd.nsp')
+        self.nups[BASE] = str(self.games / 'PeanutsNative/Game A [0100AAAA00000000][v65536].nup')
+        e = self.g['games']()[BASE]
+        self.assertEqual(e['nup'], base); self.assertTrue(e['pn_import'])
+
+    def test_update_alone_says_base_missing(self):
+        self.touch('A upd.nsp')
+        e = self.g['games']()[BASE]
+        self.assertTrue(e.get('pn_nobase')); self.assertNotIn('pn_import', e); self.assertEqual(e['name'], 'Game A')
+
+    def test_update_alone_beside_an_old_nup(self):
+        upd = self.touch('A upd.nsp'); self.nups[BASE] = '/x/old.nup'
+        e = self.g['games']()[BASE]
+        self.assertEqual(e['nup'], '/x/old.nup'); self.assertEqual(e['pn_unused'], [upd]); self.assertNotIn('pn_nobase', e)
+
+    def test_window_refresh_reads_in_the_background(self):
+        self.touch('A base.xci')
+        QProcess.made.clear(); self.g['QProcess'] = QProcess
+        win = type('Win', (), {})(); listed = []   # (not Window(): its __init__, wrapped, makes Qt buttons)
+        win.refresh = lambda: listed.append(self.g['games'](win))   # the window's refresh when the read is done
+        gs = self.g['games'](win)
+        self.assertNotIn(BASE, gs); self.assertEqual(gs['~reading']['pn_reading'], [str(self.games / 'A base.xci')])
+        self.g['games'](win); self.assertEqual(len(QProcess.made), 1, 'a second refresh started another read')
+        QProcess.made[0].finish()
+        self.assertEqual(len(listed), 1); self.assertIn(BASE, listed[0]); self.assertNotIn('~reading', listed[0])
+        n = self.runs(); self.g['games'](win); self.assertEqual(self.runs(), n, 'what was read in the background was read again')
+
+    def test_tools_done_checks_the_tools(self):   # kde-inhibit exits 0 even when the download failed
+        win = self.g['Window'].__new__(self.g['Window']); win.src = str(self.tmp / 'share/packer/src-x')
+        self.g['Window'].tools_done(win, True); self.assertFalse(win.tools_ok, 'no tools, yet getting them counted as done')
+        pe = self.tmp / 'share/packer'
+        for f in ('src-x/linux/tools/linux-pack.sh', 'venv/bin/python', 'dotnet/dotnet'):
+            p = pe / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(''); p.chmod(0o755)
+        self.g['Window'].tools_done(win, True); self.assertTrue(win.tools_ok)
+        self.g['Window'].tools_done(win, False); self.assertFalse(win.tools_ok)
+
+    def test_style_gets_text_colours(self):
+        self.assertIn('QPushButton { color:', self.g['STYLE'])
+        self.assertIn('QWidget#root > QLabel#detail', self.g['STYLE']); self.assertNotIn('QWidget#root QLabel', self.g['STYLE'])   # (a message box is the window's child: its label keeps the theme's colour)
+
+
+@unittest.skipIf(os.name == 'nt', 'AppRun is a shell script')
+class FpsLocker(unittest.TestCase):
+    """peanuts/linux/pn_fpslocker.sh as AppRun sources it: the pack's game.tsv FPSLocker rows go to the host as the Android app passes them"""
+    MAIN = '68edafd68c7bc1a1af50b82aac838018'
+
+    def run_with(self, rows, env='', main=MAIN):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'pack.tsv').write_text(f'title_id\t010035F022078000\nbuild\tmain={main}\nbuild\tsdk=2aef2cffb104ee7c9e212fd2f4c731e9\n')
+            Path(d, 'game.tsv').write_text('fps_target\t60\n' + ''.join('\t'.join(r) + '\n' for r in rows))
+            sh = (f'setdef() {{ eval "[ -n \\"\\${{$1+x}}\\" ]" || export "$1=$2"; }}; note() {{ :; }}; PACK={d}; {env} . {REPO}/peanuts/linux/pn_fpslocker.sh; '
+                  'env | grep ^DM_FPSLOCKER | sort; set | grep -c ^pn_ || true')
+            out = subprocess.run(['sh', '-c', sh], capture_output=True, text=True, check=True).stdout.split('\n')
+        self.assertEqual(out[-2], '0')   # its variables are unset again
+        return dict(l.split('=', 1) for l in out[:-2] if l)
+
+    def test_rows(self):
+        e = self.run_with([('fpslocker', self.MAIN, 'target_f32', '0x8dbfb40/0x0/0x9c8', '1', '0'), ('fpslocker', self.MAIN, 'vsync_u32', '0x99ab2e8', '2', '0')])
+        self.assertEqual(e, {'DM_FPSLOCKER': f'{self.MAIN},target_f32,0x8dbfb40/0x0/0x9c8,1,0;{self.MAIN},vsync_u32,0x99ab2e8,2,0', 'DM_FPSLOCKER_INTERVAL': '1'})
+        self.assertEqual(self.run_with([]), {})   # no rows: nothing
+
+    def test_plan(self):
+        plan = ('fpslocker_plan', self.MAIN, 'clock', '0x1234', '60')
+        self.assertEqual(self.run_with([plan]), {'DM_FPSLOCKER_PLAN': f'{self.MAIN},clock,0x1234,60', 'DM_FPSLOCKER_INTERVAL': '1'})
+        self.assertEqual(self.run_with([plan], main='0' * 32), {})   # a plan for another main build: the game's own rate (the host would refuse it)
+
+    def test_left_alone(self):
+        rows = [('fpslocker', self.MAIN, 'target_f32', '0x10', '1', '0')]
+        self.assertEqual(self.run_with(rows + [('fps_plan_120', self.MAIN, 'a', 'b', 'c')]), {})   # the Android app's 120 fps modes
+        self.assertEqual(self.run_with(rows, env='DM_FPSLOCKER=; export DM_FPSLOCKER;'), {'DM_FPSLOCKER': ''})   # a settings line wins over all of it
+
+
+if __name__ == '__main__':
+    unittest.main()
