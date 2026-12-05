@@ -1009,6 +1009,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Check:** `t_android_memu` (`dm/host/tests`): hand-written task, triangle, points and per-primitive fixtures converted and passed by `spirv-val`; with `DM_VK_MEMU_LIB=<dmsh_vk.lib>` every task and mesh module of a library (OoT: 20 task and 500 mesh modules at both GL depth values, 15 pixel shaders, all valid). The compute forms were also run against the original modules in a SPIR-V interpreter (one workgroup, random inputs, mesh-only and task configurations): 490 of the 500 mesh modules (10 too large for the interpreter) and all 20 task modules give bit-identical outputs. Not yet on the phone.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on Turnip V39 (no mesh shading).
 
+### Mesh draws through compute looked ahead in games with no mesh draws (Android)
+
+- **Symptom:** (Android, Vulkan, mesh draws through compute on) the replay thread spends about 4 % of its time in the mesh look-ahead (`vka_exec.c` `memu_scan`, `memu_walk`) in a game that records no mesh draw at all: Tears of the Kingdom's replay thread profile.
+- **Cause:** `memu_before_draw` looked ahead at the first draw of every submission, whether or not the game had ever recorded a mesh draw; the walk found none and stopped at the next barrier not kept, dispatch or copy.
+- **Fix:** no look-ahead before the game has recorded a mesh draw (`hle_nvn.c` `nvn_mesh_recorded`, set by `rec_draw` for `NVN_PRIM_MESH`, direct and indirect; `vka_memu_ahead.h`): a mesh draw is recorded before its submission is replayed, so none can be ahead before then. `DM_VK_MESH_SCAN_ALWAYS=1` (live): look ahead anyway, as before.
+- **Found on:** [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) on a Lenovo TB520FU with Turnip.
+- **Check:** `t_android_memuahead` (no mesh draw recorded, one recorded, the switch, mesh draws through compute off). On the tablet (a build of `dev` 9a70c629 with this change and other open changes), Tears of the Kingdom in the open world at its 30 cap, mesh draws through compute on (no mesh shaders on Turnip there): a `simpleperf` profile of the replay thread (`vk-replay`) over 10 s with `DM_VK_MESH_SCAN_ALWAYS=1`, then 10 s with the default, has 835 samples of 19,723 (4.2 %) in `memu_walk`, `memu_scan` and `memu_before_draw` before and 14 of 19,587 after. The game holds 30 fps either way; the 5 s pace lines move with the scene (4,200 to 5,300 draws a window) more than by this.
+
 ### Mesh draws through compute: white streaks where a depth prepass and an EQUAL pass meet
 
 - **Symptom:** (Android, mesh draws through compute: a driver without `VK_EXT_mesh_shader`) white streaks, dashes and blocks on scenery drawn with mesh shaders, white specks on the grass; the same on Turnip T30 and Turnip Gen8 V39, unchanged with a larger arena (`DM_VK_MESH_EMU_MB`).
