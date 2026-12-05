@@ -90,6 +90,8 @@ typedef struct {
     uint32_t tbuf_copy_off;   // PEANUTS: game.tsv tbuf_copy off (vka_draw.c tbuf_view)
     uint32_t sparse_plain_all;   // PEANUTS: profile sparse_plain_all (vka_tex.c storage_mode / vka_tex_mirror_mip)
     uint32_t avc_reorder;   // PEANUTS: game.tsv avc_reorder (movie_avc_android.c open_codec)
+    uint32_t ikb_appear_delay;   // PEANUTS: game.tsv ikb_appear_delay (hle_swkbd.c h_ikb_Appear)
+    uint32_t ikb_word_guard;   // PEANUTS: game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)
 } dm_game_profile_t;
 
 // A few checkpoints along the layout (found in review), so a field inserted or resized in the wrong place fails the build here, at the

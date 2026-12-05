@@ -206,6 +206,10 @@ def header(g):
     if avl not in ('on', 'off'): sys.exit(f'{g.id}: avc_low_latency must be on or off: {avl}')   # PEANUTS
     avr = g.get('avc_reorder', '0')   # PEANUTS: Android: max_num_reorder_frames given to MediaCodec for an H.264 SPS without bitstream_restriction (movie_avc_android.c open_codec); 0 = the stream's own
     if not avr.isdigit() or int(avr) > 16: sys.exit(f'{g.id}: avc_reorder must be 0 (not set) to 16: {avr}')   # PEANUTS
+    ikbd = g.get('ikb_appear_delay', '0')   # PEANUTS: Calc ticks between InlineKeyboard::Appear and prompting (hle_swkbd.c h_ikb_Appear); 0 = default (1 tick)
+    if not ikbd.isdigit() or int(ikbd) > 120: sys.exit(f'{g.id}: ikb_appear_delay must be 0 (default 1 tick) to 120: {ikbd}')   # PEANUTS
+    ikbwg = g.get('ikb_word_guard', 'off')   # PEANUTS: on/off (default off): fire UnsetUserWordInfo released callback only when SetUserWordInfo registered words (hle_swkbd.c)
+    if ikbwg not in ('on', 'off'): sys.exit(f'{g.id}: ikb_word_guard must be on or off: {ikbwg}')   # PEANUTS
     mncs = g.get('movie_nv12_colorspace', '0')   # PEANUTS: override nv12-colorspace (1..5) in hle_movie.c md_format; 0 = from stream VUI
     if mncs not in ('0', '1', '2', '3', '4', '5'): sys.exit(f'{g.id}: movie_nv12_colorspace must be 0..5: {mncs}')   # PEANUTS
     av1 = g.get('av1_decoder', 'hardware')   # Android: AV1 movies on the phone's hardware decoder (MediaCodec, the default) or dav1d frame-parallel (hle_movie_av1.c mav1_send)
@@ -504,6 +508,8 @@ def header(g):
          f'#define DM_GAME_AV1_DAV1D {int(av1 == "dav1d")}',
          f'#define DM_GAME_AVC_LOW_LATENCY {int(avl == "on")}',   # PEANUTS
          f'#define DM_GAME_AVC_REORDER {int(avr)}',   # PEANUTS
+         f'#define DM_GAME_IKB_APPEAR_DELAY {int(ikbd)}',   # PEANUTS
+         f'#define DM_GAME_IKB_WORD_GUARD {1 if ikbwg == "on" else 0}',   # PEANUTS
          f'#define DM_GAME_IMAGE_RAW32 {int(ir32 == "on")}',   # PEANUTS
          f'#define DM_GAME_MOVIE_NV12_COLORSPACE {int(mncs)}',   # PEANUTS
          f'#define DM_GAME_SPARSE_PLAIN_ALL {int(spa == "on")}',   # PEANUTS
