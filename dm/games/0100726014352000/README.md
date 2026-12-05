@@ -586,6 +586,11 @@ What one part is, and what was read out of it by hand:
   (`/vendor/lib64/hw/vulkan.adreno.so`) cannot be passed as `DM_VK_DRIVER`: that path needs a driver
   package with a `meta.json`, and the bare `.so` returns to the launcher; the system driver needs a
   run without a driver choice (no `DM_VK_DRIVER`, no package in the app's `gpu_drivers`).
+- **34 shaders the game asks for during play are not in the library** (26 `[RED] vk: shader <key>
+  (program stage 0/1) is not in the shader library` lines in one play session; their draws are
+  skipped). The camp and the first areas never ask for them - they appear on deeper play, e.g. in the
+  Den of Evil - so the extraction from CASC and the `DM_NVN_SHDUMP` captures are incomplete for that
+  content. That is the next thing to fix for this title.
 - **The four profile keys, measured** (camp spawn, relaunch per run, screenshots compared against
   two identical runs as the noise floor): `tex_dirty_upload` off gives **0** re-uploads on pool
   content change where the run has 11,960, and **9.6 %** of the frame's pixels are wrong (the
