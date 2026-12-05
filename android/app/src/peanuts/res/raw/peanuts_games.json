@@ -155,6 +155,7 @@
     "0100F8D01A06E000",
     "0100A00019DE0000",
     "010008301AA96000",
+    "0100B04011742000",
     "0100801011C3E000",
     "010032C00AC58000",
     "0100830004FB6000",
@@ -1742,6 +1743,25 @@
       ],
       "profile": "dm/games/0100A7C01B792000/game.tsv",
       "note": "dm/games/0100A7C01B792000/README.md"
+    },
+    {
+      "title_id": "0100B04011742000",
+      "name": "Monster Hunter Rise",
+      "profile_name": "Monster Hunter Rise",
+      "builds": [
+        {
+          "version": "v2228224",
+          "number": 2228224,
+          "display": "16.0.2"
+        }
+      ],
+      "readme_update": "16.0.2",
+      "package": "v2228224",
+      "companion": false,
+      "since": "0.1.12",
+      "contributors": [],
+      "profile": "dm/games/0100B04011742000/game.tsv",
+      "note": "dm/games/0100B04011742000/README.md"
     },
     {
       "title_id": "0100A0F00DA68000",
