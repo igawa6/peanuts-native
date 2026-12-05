@@ -596,6 +596,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         }
         vka_rp_end();
     }   // different targets or image-only store-op boundary ends the pass at its draw
+    vka_tex_gw_rows(g_cb);   // a buffer texture's row image is refilled by the GPU when the game's own GPU writes into its storage are still pending (vka_tex_sync.c)
     if (PC.n && !rt_same(rt, has_rt, &PC.rt, 1)) pc_flush();                             // clears of other targets: done before
     // the targets at one scale before the pass is laid out over them (DM_RES_SCALE)
     int rs = vka_rs_on() ? vka_rp_rs(rt, has_rt) : 0;
