@@ -104,6 +104,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `bea_members` reads the entries in place when the array starts with `ASST`.
 - **Found on:** [Super Mario Party Jamboree](../../dm/games/0100965017338000/README.md) (Bezel Engine 2.9, 949 archives, 127,203 entries): 25,693 shaders, against 246 (those in `main`) before, most of them in the 13,839 `.fshb` (`_G3DSHA`) entries; the split takes about 10 minutes.
 
+### GLSLC shaders in the VPAK archives of Metal Gear Solid 4
+
+- **Symptom:** a library made from captures alone lacks whatever the player has not drawn yet (Snake's suit seen from another camera): the host logs `[RED] vk: shader <key> ... not in the library` and skips those draws. The game never compiles shaders at run time, so a capture reaches only what a play session did.
+- **Cause:** the game's shaders are in `common/shaders/vfp_Switch.<n>.pak`, 'VPAK' version 3 archives with named entries (`shaders/nx/r_sna01.nvnsl.vfp`). Inside, each shader is stored raw and repeated in every archive that needs it: a GLSLC code area (it starts with the graphics magic `0x12345678`, or the compute one) directly followed by its control section (control magic, its own length at `+0x20`, `0x880` in this game), the code area a whole number of 256 byte blocks. `shader_split.py` had no reader for them.
+- **Fix:** `vpak_shaders` finds each control section and takes as its code area the nearest code magic before it, after the previous control section, whose distance is a multiple of 256; `vpak_dumps` runs it over every file of the RomFS that starts with `VPAK`, checks each shader (`check`) and keeps each key once. The split reads them with the saved shaders (`nvn_dumps`), and a shader a file holds takes the file's copy. Checked on the game's two archives (152 MB and 421 MB): 983 shaders (797 pixel, 186 vertex), the same 983 as the profile's table. The generic scan's Big Ant fallback (`bigant_shaders`) skips a `VPAK` archive: on this game's first archive it took a stretch of bytes for a shader whose code area held the control magic, and the split stopped on that key. Marked open: the reader scans the archives byte for byte in Python and takes about 3 minutes for them.
+- **Found on:** Metal Gear Solid 4: Guns of the Patriots (`0100D0B01C4F4002`; its note comes with its own pull request).
+
 ### BNSH entries of GFPAK archives
 
 - **Symptom:** a provisional split finds only a fraction of the shaders (3,126 of Pokémon Sword's 41,516).
