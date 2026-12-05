@@ -95,7 +95,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import uepak
 GAME = _game.load()   # the current game profile (DM_GAME, required): source group rules and the table header note
 # shader_groups is optional: without it every source is in the group "other" (group()). A profile of a game that draws through the Vulkan or OpenGL layer has none
 # (Hades, Balatro, Super Mario Galaxy 1 and 2): the split stopped with a KeyError before reading a file, so those games did not build (issue #1388)
-GROUPS, NOTE = GAME.pairs('shader_groups', ''), GAME.get('shader_note')
+GROUPS, NOTE = GAME.pairs('shader_groups', ''), GAME.get('shader_note', f"{GAME.get('name', GAME.id)} shaders (profile note not supplied)")
 KEY_SKIP = tuple(int(x, 0) for x in GAME.get('shader_key_skip', '0+0').split('+'))   # control bytes the keys hash as zeros (key_ctl); dm/games/game.py checks the form
 # The sources are what the game files hold, with no profile switch: GLSLC outputs in main (glslc_shaders), the outputs the game compiles at run time when a capture is there (DM_GLSLC_CAPTURE,
 # hle_glslc.c), the shader code archives of Unreal paks once decoded on the Mac (uepak.py, DM_OODLE_JOB, hle_oodle.c), the NSP script deciding from the files which of these two to make; and shaders the
@@ -1714,7 +1714,13 @@ def mtarc_members(d, label):
         return rows
 
     def member(path, csz, usz, off):
-        return d[off:off + csz] if csz == usz else zlib.decompress(memoryview(d)[off:off + csz])
+        if csz == usz: return d[off:off + csz]
+        packed = memoryview(d)[off:off + csz]
+        try: return zlib.decompress(packed)   # zlib-wrapped DEFLATE
+        except zlib.error as wrapped:
+            # Some MT Framework ARC v7 archives store raw DEFLATE streams; verify the declared length below.
+            try: return zlib.decompress(packed, -zlib.MAX_WBITS)
+            except zlib.error: raise wrapped
 
     def wide_reads():
         """Whether every 0x90 entry decodes to its stated length (what failed with a struct, zlib or [RED] length error before the 0x50 layout was known)"""

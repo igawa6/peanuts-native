@@ -174,6 +174,40 @@ class ForwardBase(unittest.TestCase):
         self.assertIsNone(self.run_site(self.words(w8=ADRP(17, 32, 0x5000))))
 
 
+class LoadBaseCopiedBeforeAdd(unittest.TestCase):
+    """The table base is copied only after the signed entry is loaded (Persona 5 Strikers)."""
+    TABLE = 0x4040
+    TARGETS = [32 + i * 4 for i in range(10)]
+
+    def setUp(self):
+        tabjumps.clear(); jumps.clear()
+        for i, target in enumerate(self.TARGETS):
+            struct.pack_into('<i', IMG, self.TABLE + 4 * i, target - self.TABLE)
+
+    def words(self, **over):
+        # adrp/add x10; cmp w9,#9; b.hi; ldrsw x9,[x10,x9,lsl #2]; mov x12,x10; add x18,x9,x12; br x18.
+        words = [ADRP(10, 0, self.TABLE), ADDI(10, 10, self.TABLE & 0xfff),
+                 0x7100001f | 9 << 10 | 9 << 5, bhi(12, 32),
+                 0xb8a07800 | 9 << 16 | 10 << 5 | 9, mov(12, 10), ADDR(18, 9, 12), BR(18)] + [NOP] * 10
+        for k, v in over.items(): words[int(k[1:])] = v
+        return words
+
+    def run_site(self, words):
+        md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
+        ins = [p for i, word in enumerate(words) for p in md.disasm(struct.pack('<I', word), 4 * i)]
+        self.assertEqual(len(ins), len(words))
+        j = next(i for i, p in enumerate(ins) if p.mnemonic == 'br')
+        return scope['jump_offsets'](ins, j)
+
+    def test_load_base_copied_once_after_the_load(self):
+        self.assertEqual(self.run_site(self.words()), self.TARGETS)
+
+    def test_wrong_copy_and_intervening_writes_are_rejected(self):
+        for slot, word in ((5, mov(12, 11)), (5, mov(10, 11)), (5, mov(9, 0)), (5, 0x94000000)):
+            with self.subTest(slot=slot, word=hex(word)):
+                self.assertIsNone(self.run_site(self.words(**{f'w{slot}': word})))
+
+
 class IndexCopiedBeforeCheck(unittest.TestCase):
     def run_site(self, middle):
         table = 0x4040

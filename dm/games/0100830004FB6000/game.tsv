@@ -26,3 +26,4 @@ app_pool	0xCD500000
 
 # ---- Provisional status ----
 # No shader data or tested memory settings are claimed by this profile.
+shader_note	L.A. Noire shaders (provisional; shader source survey required)
