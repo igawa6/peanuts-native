@@ -578,10 +578,17 @@ What one part is, and what was read out of it by hand:
   (`/vendor/lib64/hw/vulkan.adreno.so`) cannot be passed as `DM_VK_DRIVER`: that path needs a driver
   package with a `meta.json`, and the bare `.so` returns to the launcher; the system driver needs a
   run without a driver choice (no `DM_VK_DRIVER`, no package in the app's `gpu_drivers`).
-- **The profile keys need one more pass**: `tex_flush_upload`, `tex_dirty_upload`, `sparse_plain_all`
-  and `sb_gw` were each a single-run observation, taken while the picture was still nondeterministic.
-  With the `CPU_NO_ACCESS` follow in, the camp repeats exactly, so each key can now be turned off on
-  its own in a run and its effect measured; until then the note calls them observations, not evidence.
+- **The four profile keys, measured** (camp spawn, relaunch per run, screenshots compared against
+  two identical runs as the noise floor): `tex_dirty_upload` off gives **0** re-uploads on pool
+  content change where the run has 11,960, and **9.6 %** of the frame's pixels are wrong (the
+  character, the cart and the rocks broken) - proven, and it is the key the follow needs.
+  `tex_flush_upload` cannot be turned off alone: `gen_runtime_profile.py` refuses
+  `tex_dirty_upload on` without it, so the pair stands together. `sparse_plain_all` off and `sb_gw`
+  off are **at or below the noise floor** (two identical runs differ by 2.35 % of their pixels;
+  2.31 % and 1.54 % with the keys off), so neither shows an effect at the camp spawn - and `sb_gw`
+  was measured *before* the follow fixes, on the same class of bug (a GPU-written light list read in
+  the same submission) that the buffer-texture rows fix now handles properly. Both are **drop
+  candidates**; the den and the field are the places to confirm it.
 - **The classic view** has never been seen on the device: the scripted combo triggered its shader
   requests but not the switch. Hold ZL + Minus by hand once and check the original 2D picture.
 - **Input around the name entry**: with the software keyboard up, the on-screen "press the D-pad
