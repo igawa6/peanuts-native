@@ -64,6 +64,7 @@
 #define DM_GAME_TEX_DIRTY_UPLOAD (g_profile.tex_dirty_upload)
 #define DM_GAME_TEX_DYN_SLOTS (g_profile.tex_dyn_slots)
 #define DM_GAME_TEX_SOFT (g_profile.tex_soft)
+#define DM_GAME_IKB_FINISHED (g_profile.ikb_finished)
 #define DM_GAME_GPU_TS_SEGMENT (g_profile.gpu_ts_segment)
 #define DM_GAME_DRAW_BARRIERS_GAME (g_profile.draw_barriers_game)
 #define DM_GAME_VCONV_RANGE (g_profile.vconv_range)

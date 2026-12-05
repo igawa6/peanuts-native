@@ -54,6 +54,7 @@ int main(void) {
     printf("tex_dirty_upload=%d\n", (int)DM_GAME_TEX_DIRTY_UPLOAD);
     printf("tex_dyn_slots=%d\n", (int)DM_GAME_TEX_DYN_SLOTS);
     printf("tex_soft=%d\n", (int)DM_GAME_TEX_SOFT);
+    printf("ikb_finished=%d\n", (int)DM_GAME_IKB_FINISHED);
     printf("gpu_ts_segment=%d\n", (int)DM_GAME_GPU_TS_SEGMENT);
     printf("draw_barriers_game=%d\n", (int)DM_GAME_DRAW_BARRIERS_GAME);
     printf("vconv_range=%d\n", (int)DM_GAME_VCONV_RANGE);
