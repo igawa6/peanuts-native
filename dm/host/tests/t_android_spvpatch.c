@@ -341,6 +341,50 @@ int main(void) {
             free(patched);
         }
     }
+    {   // PEANUTS: a flipbook offset read as whole cells (vka_spv_cell_floor; Pokémon Sword / Shield's crowd): a pixel shader reading component 0 of vec4 1 of the block at
+        // binding 262 (rewritten), component 1 of vec4 0 of the same block and component 0 of vec4 1 of another block at binding 258 (both left alone)
+        static const uint32_t shader[] = {
+            0x07230203, 0x00010000, 0x00070000, 0x0000001d, 0x00000000, 0x00020011, 0x00000001, 0x0006000b,
+            0x00000001, 0x4c534c47, 0x6474732e, 0x3035342e, 0x00000000, 0x0003000e, 0x00000000, 0x00000001,
+            0x0006000f, 0x00000004, 0x00000002, 0x6e69616d, 0x00000000, 0x00000003, 0x00030010, 0x00000002,
+            0x00000007, 0x00040047, 0x00000003, 0x0000001e, 0x00000000, 0x00040047, 0x00000004, 0x00000006,
+            0x00000010, 0x00050048, 0x00000005, 0x00000000, 0x00000023, 0x00000000, 0x00030047, 0x00000005,
+            0x00000002, 0x00040047, 0x00000006, 0x00000022, 0x00000000, 0x00040047, 0x00000006, 0x00000021,
+            0x00000106, 0x00040047, 0x00000007, 0x00000022, 0x00000000, 0x00040047, 0x00000007, 0x00000021,
+            0x00000102, 0x00020013, 0x00000008, 0x00030021, 0x00000009, 0x00000008, 0x00030016, 0x0000000a,
+            0x00000020, 0x00040015, 0x0000000b, 0x00000020, 0x00000001, 0x00040015, 0x0000000c, 0x00000020,
+            0x00000000, 0x00040017, 0x0000000d, 0x0000000a, 0x00000004, 0x0004002b, 0x0000000c, 0x0000000e,
+            0x00000004, 0x0004001c, 0x00000004, 0x0000000d, 0x0000000e, 0x0003001e, 0x00000005, 0x00000004,
+            0x00040020, 0x0000000f, 0x00000002, 0x00000005, 0x0004003b, 0x0000000f, 0x00000006, 0x00000002,
+            0x0004003b, 0x0000000f, 0x00000007, 0x00000002, 0x00040020, 0x00000010, 0x00000002, 0x0000000a,
+            0x00040020, 0x00000011, 0x00000003, 0x0000000a, 0x0004003b, 0x00000011, 0x00000003, 0x00000003,
+            0x0004002b, 0x0000000b, 0x00000012, 0x00000000, 0x0004002b, 0x0000000b, 0x00000013, 0x00000001,
+            0x00050036, 0x00000008, 0x00000002, 0x00000000, 0x00000009, 0x000200f8, 0x00000014, 0x00070041,
+            0x00000010, 0x00000015, 0x00000006, 0x00000012, 0x00000013, 0x00000012, 0x0004003d, 0x0000000a,
+            0x00000016, 0x00000015, 0x00070041, 0x00000010, 0x00000017, 0x00000006, 0x00000012, 0x00000012,
+            0x00000013, 0x0004003d, 0x0000000a, 0x00000018, 0x00000017, 0x00070041, 0x00000010, 0x00000019,
+            0x00000007, 0x00000012, 0x00000013, 0x00000012, 0x0004003d, 0x0000000a, 0x0000001a, 0x00000019,
+            0x00050081, 0x0000000a, 0x0000001b, 0x00000016, 0x00000018, 0x00050081, 0x0000000a, 0x0000001c,
+            0x0000001b, 0x0000001a, 0x0003003e, 0x00000003, 0x0000001c, 0x000100fd, 0x00010038,
+        };
+        size_t words = sizeof shader / sizeof *shader, cn = 0; int sites = 0;
+        uint32_t *c = vka_spv_cell_floor(shader, words, 262, 1, 0, 16, &cn, &sites, err, sizeof err);
+        CHECK(c && sites == 1, "one load given whole cells (%d, %s)", sites, err);
+        if (c) {
+            CHECK(cn == words + 12 + 21, "three constants and four instructions added (%zu words)", cn);
+            CHECK(c[3] == shader[3] + 7, "bound grows by 7 (%u)", c[3]);
+            CHECK(count_op(c, cn, 12) == count_op(shader, words, 12) + 1, "one GLSL.std.450 call more (Floor)");
+            if (val) CHECK(validate(c, cn, "cell floor"), "valid cell floor SPIR-V");
+            free(c);
+        }
+        c = vka_spv_cell_floor(shader, words, 263, 1, 0, 16, &cn, &sites, err, sizeof err);
+        CHECK(!c && !err[0] && !sites, "no block at the binding: nothing to do");
+        c = vka_spv_cell_floor(shader, words, 262, 2, 0, 16, &cn, &sites, err, sizeof err);
+        CHECK(!c && !err[0] && !sites, "no load of the component: nothing to do");
+        c = vka_spv_cell_floor(shader, words, 258, 1, 0, 16, &cn, &sites, err, sizeof err);
+        CHECK(c && sites == 1, "the other block's load given whole cells when asked");
+        free(c);
+    }
     uint32_t *o = vka_spv_vin_retype(SPV_TRI_VERT, n, 1, 2, &on, err, sizeof err);
     CHECK(o, "selftest vertex shader not rewritten: %s", err);
     if (o) {
