@@ -238,5 +238,51 @@ public final class UserSavesJvmTest {
         }
         SaveStore.Restored r = SaveStore.restore(anna, base, bk, "20261123-120200");
         check(r.now.files == 2 && read(new File(base, "game.dat")).equals("anna"), "with the lock given back, SaveStore takes it itself");
+        check(SaveStore.lockFile(base).isFile() && SaveStore.lockFile(base).getParentFile().equals(new File(new File(base.getAbsoluteFile().getParentFile(), ".peanuts"), "locks")),
+                "the lock files are in the hidden .peanuts/locks beside the saves: " + SaveStore.lockFile(base));
+        check(!SaveStore.legacyLockFile(base).exists(), "nothing beside the save");
+        tidy(new File(t, "tidy"));
+    }
+
+    /** PEANUTS: the leftovers a game's start leaves beside its saves (each part's .work, a .new no marker names, an earlier version's .lock) go once it no longer runs */
+    private static void tidy(File t) throws IOException {
+        File base = save(new File(t, "Switch Saves/Mario Kart 8 Deluxe [0100152000022000]"), "save");
+        File dev = SaveStore.device(base), anna = save(userDir(base, A), "anna");
+        write(new File(dev, "rp.dat"), "replay");
+        for (File p : new File[] {base, dev, anna}) write(new File(p.getPath() + ".work", "copy.dat"), "working copy");
+        write(new File(base.getPath() + ".work.pend1"), "");
+        write(new File(base.getPath() + ".new", "x"), "left over");
+        write(SaveStore.legacyLockFile(base), "");
+        File other = save(new File(t, "Switch Saves/Hollow Knight [0100633007D48000]"), "hk");
+        write(new File(other.getPath() + ".work", "shared.dat"), "hk copy");
+        check(UserSaveDirs.leftovers(base).size() == 6, "the leftovers of this game, no other's: " + UserSaveDirs.leftovers(base));
+        try (SaveStore.Lock l = SaveStore.lock(base)) {
+            List<String> moved = UserSaveDirs.tidy(base);
+            check(moved.size() == 6, "all moved: " + moved);
+        }
+        UserSaveDirs.emptyTrash(base);
+        String[] left = base.getParentFile().list();
+        Arrays.sort(left);
+        check(Arrays.asList(left).equals(Arrays.asList(".peanuts", "Hollow Knight [0100633007D48000]", "Hollow Knight [0100633007D48000].work", base.getName(),
+                base.getName() + "_device", base.getName() + "_user_" + A)), "only the saves (and the hidden folder) are left of this game: " + Arrays.toString(left));
+        check(read(new File(base, "game.dat")).equals("save") && read(new File(dev, "rp.dat")).equals("replay") && read(new File(anna, "game.dat")).equals("anna"),
+                "the saves themselves are untouched");
+        check(!UserSaveDirs.trash(base).exists() && UserSaveDirs.leftovers(base).isEmpty(), "the trash is emptied");
+
+        // an unfinished swap keeps its .new; a legacy lock file another holder has stays
+        write(new File(base.getPath() + ".new", "game.dat"), "new");
+        java.nio.file.Files.write(SaveStore.marker(base, 1).toPath(), new File(base.getPath() + ".new").getAbsolutePath().getBytes(StandardCharsets.UTF_8));
+        write(new File(base.getPath() + ".work", "copy.dat"), "working copy");
+        File legacy = SaveStore.legacyLockFile(anna);
+        write(legacy, "");
+        try (java.io.RandomAccessFile held = new java.io.RandomAccessFile(legacy, "rw"); java.nio.channels.FileLock hl = held.getChannel().lock();
+             SaveStore.Lock l = SaveStore.lock(base)) {
+            List<String> moved = UserSaveDirs.tidy(base);
+            check(moved.isEmpty(), "a part with an unfinished swap is left, and a held legacy lock: " + moved);
+        } catch (java.nio.channels.OverlappingFileLockException e) {
+            check(false, "the legacy lock check must not meet this process's own lock: " + e);
+        }
+        check(new File(base.getPath() + ".new").isDirectory() && legacy.isFile(), "both are still there");
+        check(SaveStore.recover(base) && read(new File(base, "game.dat")).equals("new"), "the swap is finished by its recovery, not lost");
     }
 }
