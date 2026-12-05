@@ -974,7 +974,7 @@ public final class GameSheet {
             TextView act = PUi.text(a, (String) action[0], 13, R.color.bn_accent, 700);
             act.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             if (wide) {
-                c.addView(PUi.spacer(a), new LinearLayout.LayoutParams(1, 0, 1));
+                c.addView(new android.widget.Space(a), new LinearLayout.LayoutParams(1, 0, 1));   // a Space asks for no height of its own (a View would take all a short page offers)
                 PUi.add(c, act, 6, PUi.wrap());
             } else c.addView(act, PUi.wrap());
             c.setClickable(true);
