@@ -57,6 +57,7 @@ int main(int argc, char **argv) {
     printf("draw_barriers_game=%d\n", (int)p->draw_barriers_game);
     printf("vconv_range=%d\n", (int)p->vconv_range);
     printf("av1_dav1d=%d\n", (int)p->av1_dav1d);
+    printf("audren_nowait=%d\n", (int)p->audren_nowait);
     printf("romfs_subst=%s\n", p->romfs_subst);
     printf("nwindow_fn=%d\n", (int)p->nwindow_fn);
     for (int i = 0; i < (int)p->nwindow_fn; i++) printf("window_fn[%d]=%s,%llu,%llu,%u,%u\n", i, p->window_fn[i].build, (unsigned long long)p->window_fn[i].wfn, (unsigned long long)p->window_fn[i].hfn, p->window_fn[i].w, p->window_fn[i].h);
