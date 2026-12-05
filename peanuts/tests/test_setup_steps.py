@@ -47,6 +47,7 @@ class Wiring(unittest.TestCase):
         needed = between(page, 'static boolean needed(Activity a) {', '\n    }\n')
         self.assertIn('SetupSteps.needed(PeanutsPrefs.gameDirs(a).size(), done, listedGames(a))', needed, 'not over games the app lists already (an update from 0.1.9)')
         self.assertIn('if (!done) PeanutsPrefs.setupDone(a, true);', needed, 'such an install counts as set up from then on')
+        self.assertIn('if (!done && (step == Step.GAMES || step == Step.DONE) && Library.addedGames(a) > 0) return true;', needed)
 
     def test_folders_are_the_lists(self):
         page = src(UI / 'SetupPage.java')

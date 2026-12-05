@@ -75,6 +75,9 @@ final class SetupPage {
     /** Whether Home shows the setup: no game folder yet, or the setup not ended, while the app lists no games yet (SetupSteps.needed) */
     static boolean needed(Activity a) {
         boolean done = PeanutsPrefs.setupDone(a);
+        // A game added from this setup can advance through Games and finish normally.
+        Step step = SetupSteps.of(PeanutsPrefs.setupStep(a));
+        if (!done && (step == Step.GAMES || step == Step.DONE) && Library.addedGames(a) > 0) return true;
         if (SetupSteps.needed(PeanutsPrefs.gameDirs(a).size(), done, listedGames(a))) return true;
         if (!done) PeanutsPrefs.setupDone(a, true);   // an install from before the setup that has games: set up, so what waits for the setup (the update page, the start questions) comes too
         return false;
@@ -94,6 +97,7 @@ final class SetupPage {
         st.keys = PeanutsPrefs.hasKeys(a) && !keysRejected;
         st.firmware = PeanutsPrefs.hasFonts(a);
         st.gameFolders = PeanutsPrefs.gameDirs(a).size();
+        st.addedGames = Library.addedGames(a);
         st.addonFolders = PeanutsPrefs.addonDirs(a).size();
         st.keysLater = PeanutsPrefs.setupMark(a, "keys_later");
         st.firmwareLater = PeanutsPrefs.setupMark(a, "firmware_later");
@@ -248,7 +252,7 @@ final class SetupPage {
         b.append('|').append(LibrarySettings.firmwareState()).append('|').append(PeanutsPrefs.firmwareDir(a));
         for (FolderKind k : new FolderKind[] {FolderKinds.GAMES, FolderKinds.ADDONS})
             for (String d : k.list(a)) b.append('|').append(k.key).append(':').append(d).append('=').append(holds(k, d));
-        b.append('|').append(gamesFound());
+        b.append('|').append(st.addedGames).append('|').append(gamesFound(a));
         Library lib = Library.now();
         if (s == Step.DONE) b.append('|').append(lib != null && lib.scanningNow());
         return b.toString();
@@ -438,7 +442,7 @@ final class SetupPage {
             case FIRMWARE: return "Add your firmware";
             case GAMES: return "Where are your games?";
             default: {
-                int n = gamesFound();
+                int n = gamesFound(a);
                 Library lib = Library.now();
                 return n > 0 ? count(n, "game") + " found" : lib != null && lib.scanningNow() ? "Looking for your games" : "Your games are set up";
             }
@@ -451,8 +455,11 @@ final class SetupPage {
             case ACCESS: return "The app reads your games and your firmware where you keep them, on this device or an SD card. Android asks for this once.";
             case KEYS: return "The prod.keys of your own console. The app opens NSP and XCI files with them; they never leave this device.";
             case FIRMWARE: return "Games take their fonts from it, Miis their parts. The same version as your keys.";
-            case GAMES: return "Every folder with NSP, NSZ, XCI, XCZ, .nup files or dump folders. Add each place you keep games.";
+            case GAMES: return dev.peanuts.build.LocalProfiles.available()
+                    ? "Add one game or choose the folders where you keep your games."
+                    : "Add each folder with NSP, NSZ, XCI, XCZ, .nup files or dump folders.";
             default:
+                if (st.gameFolders == 0) return "Your added games will appear on Home.";
                 return "In " + count(st.gameFolders, "game folder") + (st.addonFolders > 0 ? ", with " + count(st.addonFolders, "update and DLC folder") : "")
                         + ". Anything here can be changed later in Settings.";
         }
@@ -564,6 +571,11 @@ final class SetupPage {
         add.setTag("add:games");
         chips.addView(add);
         if (firstChoice == null) firstChoice = add;
+        if (dev.peanuts.build.LocalProfiles.available()) {
+            View single = chip(a, "game", "Add game", null, Chip.ADD, v -> LibrarySettings.addGame(a));
+            single.setTag("add:game");
+            chips.addView(single);
+        }
         if (Environment.isExternalStorageManager()) {   // #1384: Android's picker refuses the storage's top and Download, so these go in by path
             File root = Environment.getExternalStorageDirectory(), download = new File(root, Environment.DIRECTORY_DOWNLOADS), games = new File(root, "Games");
             List<String> dirs = FolderKinds.GAMES.list(a);
@@ -703,7 +715,7 @@ final class SetupPage {
                 e.text = "Add every folder you keep games in: the phone, an SD card, both. Open a folder's chip to remove it; its files stay.";
                 e.rows.add(new CharSequence[] {"Game folders", String.valueOf(st.gameFolders)});
                 if (st.addonFolders > 0) e.rows.add(new CharSequence[] {"Update and DLC folders", String.valueOf(st.addonFolders)});
-                e.rows.add(new CharSequence[] {"Games found", String.valueOf(gamesFound())});
+                e.rows.add(new CharSequence[] {"Games found", String.valueOf(gamesFound(a))});
                 break;
             default:
                 e.title = "All set"; e.place = "Set up";
@@ -711,7 +723,7 @@ final class SetupPage {
                 e.rows.add(new CharSequence[] {"Keys", st.keys ? "Added" : "Later"});
                 e.rows.add(new CharSequence[] {"Firmware", st.firmware ? "Added" : "Later"});
                 e.rows.add(new CharSequence[] {"Game folders", String.valueOf(st.gameFolders)});
-                e.rows.add(new CharSequence[] {"Games", String.valueOf(gamesFound())});
+                e.rows.add(new CharSequence[] {"Games", String.valueOf(gamesFound(a))});
         }
         if (s != Step.WELCOME && s != Step.DONE) { e.keys.add(new String[] {"A", "Choose"}); e.keys.add(new String[] {"B", "Back"}); }
         return e;
@@ -850,9 +862,9 @@ final class SetupPage {
         return p;
     }
 
-    private static int gamesFound() {
-        List<LibraryScanner.Title> t = Library.titlesNow();
-        return t == null ? 0 : t.size();
+    private static int gamesFound(Activity a) {
+        Library lib = Library.of(a);
+        return lib == null ? 0 : lib.gamesShown();
     }
 
     /** What the library found in a folder ("6 games", "4 updates, 2 DLC"), null before the scan has */
