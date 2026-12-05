@@ -91,6 +91,7 @@ Two save states, and only one of them is the normal case:
 | Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | second run: **title screen**, 30.0 fps, no missing shader, no crash |
 | Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | third run: title, opening cinematic, then the authentication dialog (7 more shaders missing) |
 | Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | fourth run, with the save's `User Last Online` set: calibration, cinematic, character screen, **Rogue Encampment at 29.9 fps**, no missing shader |
+| Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | fifth run: **legacy graphics** (ZL + Minus held by hand), played by the reporter: the original 2D picture and gameplay are fine; deeper play pending |
 | Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | diagnostic build (the uncommitted `DM_VK_CPU_FOLLOW_GPU` switch and `[fu]` trace): **Den of Evil**, 60 s with the new follow path on and 60 s off, 4.2 % of frames with the world black on each; no `[RED]` line of its own |
 
 ## Builds
@@ -166,8 +167,9 @@ What one part is, and what was read out of it by hand:
   originals), but one shader directory. Holding **ZL + Minus** (the Switch binding for the legacy
   view) in the camp asked for **7 programs the files do not give** (5 pixel, 2 vertex), and the
   host saved them. Merged, that is **6,150** (3,754 pixel, 2,365 vertex, 29 compute) and the next
-  run asked for nothing. The picture itself was not seen: the scripted `ZL+Minus` presses triggered
-  the shader requests but never switched the view, so the classic look has to be checked by hand.
+  run asked for nothing. The picture itself is **seen and correct**: held by hand, the legacy view
+  draws the original 2D game and plays without an issue (the reporter's own session); a deeper play
+  in that mode is still pending.
 - The camp's textures are **not the same from run to run**, confirmed by two runs with identical
   scripts and no input between them: one drew the cart, tents and rocks with their textures and the
   other drew them black or grey, with the same `first uploads` count within a percent, `re-uploads
@@ -622,8 +624,10 @@ What one part is, and what was read out of it by hand:
   GPU-written light list read in the same submission) that the buffer-texture rows fix now handles
   properly. **Both keys are removed**: the profile keeps `tex_flush_upload` and `tex_dirty_upload`,
   the two this title needs.
-- **The classic view** has never been seen on the device: the scripted combo triggered its shader
-  requests but not the switch. Hold ZL + Minus by hand once and check the original 2D picture.
+- **The legacy graphics work, on a hand-held check**: the reporter held ZL + Minus and played in
+  them - the original 2D picture is right and the game plays without an issue. What is still pending
+  is a longer play in that mode (it was a short session, and the 34 shaders above were not seen
+  asking in it).
 - **Input around the name entry**: with the software keyboard up, the on-screen "press the D-pad
   to accept" did nothing, and the pause button was the one thing that answered. Whether the
   prompt wants a different Npad button or the keyboard path swallows input is unmeasured.
