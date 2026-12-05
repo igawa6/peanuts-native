@@ -359,7 +359,7 @@ static int same_shape(const vka_img *a, const tex_t *t, const vka_fmt *f, int le
 // format and size takes the other format in its list (MUTABLE_FORMAT; that image loses UBWC). The pairs are kept in $DM_TEMP/vk_view_formats.txt, so the next run makes
 // the image right from its first use. Meanwhile the texture gets its own image (same_shape), and a view keeps the fallback to the image's own format ([RED]) for the life
 // of an image made before the pair was learned (its views are in use; replacing it would mean rebinding every view and descriptor); so it stays in a run without DM_TEMP,
-// once the table is full (64 pairs) or with 4 formats learned for that image format and size (VL_PER_IMAGE).
+// once the table is full (64 pairs) or with VL_PER_IMAGE formats learned for that image format and size.
 // A pair is taken (learned, or read from the file) only when both formats are uncompressed colour formats (kind 0) of one texel size: a format list may hold only formats
 // compatible with the image's, and a bad pair in the file (an older build's, a hand edit) would break that rule on every image of its format in every run. The file is
 // written whole (a temporary file renamed over it), so a run that ends while writing leaves the old one. DM_VK_VIEW_LEARN=0: nothing learned or read (views in the image's
@@ -420,7 +420,7 @@ static int vl_learn(VkFormat a, VkFormat b, uint32_t w, uint32_t h) {   // calle
     int same = 0;
     for (int i = 0; i < g_nvl; i++) { if (g_vl[i].a == a && g_vl[i].b == b && g_vl[i].w == w && g_vl[i].h == h) return 0; same += g_vl[i].a == a && g_vl[i].w == w && g_vl[i].h == h; }
     if (g_nvl == NVL || same >= VL_PER_IMAGE) {
-        static int nr; if (nr++ < 4) VRED("learned view formats: VkFormat %d as a view of VkFormat %d (%ux%u) not learned: %s", b, a, w, h, same >= VL_PER_IMAGE ? "that image format and size has 4 already" : "the table is full (64 pairs)");
+        static int nr; if (nr++ < 4) VRED("learned view formats: VkFormat %d as a view of VkFormat %d (%ux%u) not learned: %s", b, a, w, h, same >= VL_PER_IMAGE ? "that image format and size has its most already" : "the table is full (64 pairs)");
         return 0;
     }
     g_vl[g_nvl++] = (vlearn){a, b, w, h, (uint8_t)t_vl_run};   // PEANUTS: t_vl_run
