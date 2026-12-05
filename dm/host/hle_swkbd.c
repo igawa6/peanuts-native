@@ -271,7 +271,7 @@ HLE_FORCE("_ZN2nn5swkbd14InlineKeyboard4CalcEv", "inline keyboard per-frame upda
     pthread_mutex_unlock(&g_ikb_mu);
     if (init) init();   // guest code, called on the guest thread that called Calc (as on hardware)
     if (rel) rel();
-    if (fin) fin();
+    if (fin && DM_GAME_IKB_FINISHED) fin();   // PEANUTS(upstream-candidate): profile key ikb_finished (God Eater 3 reads that callback as a cancelled keyboard)
     if (!ask) return i >= 0 ? g_ikb[i].state : 0;
     char text[502 * 3 + 1]; int r = 0;
     if (enter) {   // as swkbd_show: DM_KBD answers without a box; the guest clock stands still while the box is up
