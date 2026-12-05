@@ -142,8 +142,13 @@ final class TextInput {
         d.setOnKeyListener((di, k, e) -> {
             int role = PadPanel.role(cb, k);
             if (role == 0) return false;
-            if (role > 0 && !PadPanel.aConfirms(d.getCurrentFocus(), d.getButton(AlertDialog.BUTTON_POSITIVE), d.getButton(AlertDialog.BUTTON_NEGATIVE))) return false;   // A presses the focused button
-            if (role > 0 ? okUp.released(e.getAction()) : backUp.released(e.getAction())) { if (role > 0) confirm.run(); else di.cancel(); }
+            boolean onButton = role > 0 && !PadPanel.aConfirms(d.getCurrentFocus(), d.getButton(AlertDialog.BUTTON_POSITIVE), d.getButton(AlertDialog.BUTTON_NEGATIVE));
+            if (role > 0 ? okUp.released(e.getAction()) : backUp.released(e.getAction())) {
+                // A on a focused OK or Cancel presses that button itself: handed to Android, the default layout's BUTTON_B would be read as Back and close the box as Cancel
+                if (role < 0) di.cancel();
+                else if (onButton) d.getCurrentFocus().performClick();
+                else confirm.run();
+            }
             return true;
         });
         // PEANUTS(upstream-candidate) end
