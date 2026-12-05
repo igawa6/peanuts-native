@@ -311,6 +311,13 @@ After an app update, rebuilding every game is strongly recommended: hold the cov
   has its own switch, also in the in-game panel's **Mods** tab. A mod that changes the game's code gets its own build,
   and **Play** waits for it, so a modded save never opens without its mod. <!-- PEANUTS: issue #514 -->
 - **Saves**: back up, restore, import and **Delete save data** on the game's **Saves** tab.
+- **Save folder**: Settings › Library › Add folder › **Saves** puts every game's save in one folder you pick, each in a
+  folder named after the game with its title ID at the end (`Name [0100…]`), so a sync app such as Syncthing can reach them. Your saves are copied there first
+  (nothing is deleted or overwritten), and **Turn off** copies them back. A game with its own save folder (its
+  **Folders**) keeps that one. Needs All files access. <!-- PEANUTS -->
+- **Saves in other apps**: every game's save shows in the system file picker under the app's name, so a save editor (or a file manager)
+  opens and saves it there after one grant, without All files access or a save folder. Its save while the game runs is refused; a save
+  is written to a copy first and swapped in once the other app closes it cleanly. <!-- PEANUTS: issue #1790 -->
 
 A game can also be built on a computer and pushed to the device: see [BUILDER.md](peanuts/docs/BUILDER.md). The builder is tested
 on macOS and Linux. <!-- PEANUTS: builder paragraph trimmed -->

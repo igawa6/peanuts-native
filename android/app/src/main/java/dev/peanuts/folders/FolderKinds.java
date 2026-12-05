@@ -46,6 +46,56 @@ public final class FolderKinds {
                 @Override public void write(android.content.Context c, List<String> dirs) { PeanutsPrefs.buildDirs(c, dirs); }
             }, null);
 
+    /** The save folder before the store's last write: what Pick another replaced (null: the app's storage), for the copy that follows (SAVES' added) */
+    private static String savesBefore;
+
+    /**
+     * The Save folder (PeanutsPrefs.saveDir, dev.nxnative.android.DefaultSaves): one folder, where each game's save goes in a folder named after its title ID, so
+     * a sync app such as Syncthing can reach them. Setting it, picking another or turning it off copies every game's save across first (never deleting or
+     * overwriting); a game that runs or a copy that fails leaves the setting as it was. A game with a save folder of its own (Folders) keeps that one.
+     */
+    public static final FolderKind SAVES = new FolderKind("saves", "Save folder", "Saves", "folder",
+            "Where every game's save goes, for a sync app such as Syncthing",
+            "Each game's save is in a folder named after the game here, its title ID in brackets at the end (its device save and other users' saves beside it). A game with its own save folder keeps that one.",
+            "Pick the folder for your saves", 76, 1, false,
+            new FolderKind.Store() {
+                @Override public List<String> read(Context c) {
+                    List<String> dirs = new ArrayList<>();
+                    String d = PeanutsPrefs.saveDir(c);
+                    if (d != null) dirs.add(d);
+                    return dirs;
+                }
+                @Override public void write(Context c, List<String> dirs) {
+                    savesBefore = PeanutsPrefs.saveDir(c);
+                    PeanutsPrefs.saveDir(c, dirs.isEmpty() ? null : dirs.get(0));
+                }
+            },
+            new FolderKind.Hooks() {
+                @Override public void added(Activity a, String path, Runnable done) {
+                    String before = savesBefore;
+                    String why = dev.nxnative.android.DefaultSaves.refuse(path);
+                    if (why != null) {
+                        PeanutsPrefs.saveDir(a, before);
+                        PUi.explain(a, "Not a save folder", why, path).setPositiveButton("OK", null).setOnDismissListener(x -> done.run()).show();
+                        return;
+                    }
+                    dev.nxnative.android.DefaultSaves.changed(a, before, path, ok -> { if (!ok) PeanutsPrefs.saveDir(a, before); done.run(); });
+                }
+                @Override public void removing(Activity a, String path, Runnable remove) {
+                    PUi.confirmDanger(a, "Turn off the save folder?", "Each game's save is copied back into the app's storage and plays from there. The saves in " + path
+                            + " stay as they are: nothing is deleted.", "Turn off",
+                            () -> dev.nxnative.android.DefaultSaves.changed(a, path, null, ok -> { if (ok) remove.run(); }));
+                }
+                @Override public CharSequence state(Context c, String path) {
+                    int n = dev.nxnative.android.DefaultSaves.count(path);
+                    return n == 0 ? "No saves in it yet" : n == 1 ? "Saves of 1 game" : "Saves of " + n + " games";
+                }
+                @Override public String removeLabel() { return "Turn off"; }
+                @Override public CharSequence removeNote() { return "Turn off copies each game's save back into the app's storage. The saves in this folder stay."; }
+                @Override public CharSequence sheetLine(Context c, String path) { return SAVES.about; }
+                @Override public CharSequence accessNeed(String path) { return "The app needs All files access to keep the saves in " + path + ". Allow it, then pick the folder again."; }
+            });
+
     /** A frontend's pictures (ES-DE, Cocoon: FrontendMedia): each game's cover and banner come from here, Game options › Pictures can still choose others */
     public static final FolderKind MEDIA = new FolderKind("media", "Frontend pictures", "Frontend pictures", "picture",
             "Covers and banners from ES-DE, Cocoon and the like",
@@ -95,7 +145,7 @@ public final class FolderKinds {
                 @Override public CharSequence accessNeed(String path) { return "The app needs All files access to write the games' files into " + path + ". Allow it, then come back."; }
             });
 
-    public static final List<FolderKind> ALL = Collections.unmodifiableList(Arrays.asList(GAMES, ADDONS, BUILDS, MEDIA, FRONTEND));
+    public static final List<FolderKind> ALL = Collections.unmodifiableList(Arrays.asList(GAMES, ADDONS, BUILDS, SAVES, MEDIA, FRONTEND));
 
     /** The kind of this key, else null */
     public static FolderKind of(String key) {
