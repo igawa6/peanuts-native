@@ -429,8 +429,24 @@ static void quad_shfl(uint64_t key, int stage, uint32_t **w, size_t *nb) {
     free(*w); *w = o; *nb = on * 4;
 }
 // PEANUTS end
+// PEANUTS begin: Pokémon Sword / Shield's stadium crowd at 60 fps (docs/reference/shaders.md "A stadium crowd that flickers at 60 fps"). The crowd is a sprite-sheet
+// flipbook of 16 cells drawn twice: an alpha-tested depth prepass (pixel shader 7da2d267f0f9c773, offset in the block at binding 258) and the colour pass (298507783118a6fb,
+// binding 262) with depth test EQUAL. The game samples its one-key-per-frame curve at half frames at 60 fps, so every fourth frame the offset falls between two cells, the
+// prepass cuts a silhouette from two crowd images and the colour pass leaves dark holes. Both read the offset (vec4 1, x) as whole cells (vka_spv_cell_floor); at 30 fps the
+// offsets are whole cells already, so nothing changes there. Only these two titles' two shaders; DM_VK_CROWD_CELLS=0 (restart) leaves them as built
+static void crowd_cells(const dmsh_vk_entry *e, uint32_t **w, size_t *nb) {
+    if (e->stage != DMSH_VK_STAGE_FS) return;
+    uint32_t binding = e->key == UINT64_C(0x298507783118a6fb) ? 262 : e->key == UINT64_C(0x7da2d267f0f9c773) ? 258 : 0;
+    if (!binding || (strcmp(DM_GAME_ID, "0100ABF008968000") && strcmp(DM_GAME_ID, "01008DB008C2C000")) || !VKA_ENV("DM_VK_CROWD_CELLS", 1)) return;
+    size_t on = 0; int sites = 0; char err[200] = ""; uint32_t *o = vka_spv_cell_floor(*w, *nb / 4, binding, 1, 0, 16, &on, &sites, err, sizeof err);
+    if (!o) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VRED("pixel shader %016llx: the crowd's flipbook offset not read as whole cells: %s", (unsigned long long)e->key, err[0] ? err : "no load of it"); return; }
+    static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOG("pixel shader %016llx: the crowd's flipbook offset read as whole cells (%d load%s; DM_VK_CROWD_CELLS)", (unsigned long long)e->key, sites, sites == 1 ? "" : "s");
+    free(*w); *w = o; *nb = on * 4;
+}
+// PEANUTS end
 // The library's words for a module, made ready for this device: subgroups of one lane where the stage has none (single_lane), a geometry shader's empty runs filled (gs_fill)
 static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_t *nb) {
+    crowd_cells(e, w, nb);   // PEANUTS: Pokémon Sword / Shield only (above)
     if (e->stage == DMSH_VK_STAGE_FS) {   // PEANUTS(upstream-candidate): apply depth precision to existing packs and every derived pixel module.
         size_t count = 0;
         uint32_t *precise = vka_spv_precise_depth(*w, *nb / sizeof **w, &count);
