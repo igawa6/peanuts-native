@@ -2308,3 +2308,80 @@ done:
     return o.w;
 }
 // PEANUTS end
+
+// PEANUTS begin: a flipbook offset read as whole cells (vka_spv_cell_floor; docs/reference/shaders.md "A stadium crowd that flickers at 60 fps"). Each load of float
+// component `comp` of vec4 `vec` in the uniform block at set 0 binding `binding` (an access chain of constant indices 0, vec, comp into the block's array of vec4) is
+// followed by floor(x * cells + 1/1024) / cells, which takes the place of the loaded value: the shader then reads the cell the offset is in, never a point between two
+uint32_t *vka_spv_cell_floor(const uint32_t *w, size_t nw, uint32_t binding, uint32_t vec, uint32_t comp, uint32_t cells, size_t *out_nw, int *sites, char *err, size_t errn) {
+    enum { ExtInstImport = 11, Constant = 43, FAdd = 129, FMul = 133, DecBinding = 33, DecSet = 34, SCUniform = 2, GLSLFloor = 8 };
+    *sites = 0; if (err && errn) err[0] = 0;
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] > 0x3fffff || !cells) { snprintf(err, errn, "not SPIR-V"); return NULL; }
+    uint32_t bound = w[3], glsl = 0, t_f32 = 0, var = 0;
+    uint32_t *info = calloc(bound, 4);   // per id: bit 0 Binding `binding`, bit 1 set 0 (bit 2 any DescriptorSet), bit 3 an int type, bit 4 a constant of an int type (value in cval), bit 5 a chain to the component, bit 6 the floats loaded through one
+    uint32_t *cval = calloc(bound, 4);
+    uint32_t *out = NULL; size_t first_fn = 0;
+    if (!info || !cval) { snprintf(err, errn, "out of memory"); goto done; }
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) { snprintf(err, errn, "bad instruction at word %zu", i); goto done; }
+        if (op == OpFunction) { first_fn = i; break; }
+        if (op == ExtInstImport && len >= 6 && !memcmp(w + i + 2, "GLSL.std.450", 13)) glsl = w[i+1];
+        else if (op == OpDecorate && len == 4 && w[i+1] < bound) {
+            if (w[i+2] == DecBinding && w[i+3] == binding) info[w[i+1]] |= 1;
+            if (w[i+2] == DecSet) info[w[i+1]] |= 4 | (w[i+3] == 0 ? 2 : 0);
+        }
+        else if (op == OpTypeFloat && len >= 3 && w[i+2] == 32 && !t_f32) t_f32 = w[i+1];
+        else if (op == OpTypeInt && len == 4 && w[i+1] < bound) info[w[i+1]] |= 8;
+        else if (op == Constant && len == 4 && w[i+1] < bound && w[i+2] < bound && (info[w[i+1]] & 8)) { info[w[i+2]] |= 16; cval[w[i+2]] = w[i+3]; }
+        else if (op == OpVariable && len >= 4 && w[i+3] == SCUniform && w[i+2] < bound) {
+            uint32_t f = info[w[i+2]];
+            if ((f & 1) && (!(f & 4) || (f & 2))) { if (var) { snprintf(err, errn, "two uniform blocks at binding %u", binding); goto done; } var = w[i+2]; }
+        }
+        i += len;
+    }
+    if (!first_fn || !var) goto done;   // nothing to do: no function, or no block at that binding
+    if (!glsl || !t_f32) { snprintf(err, errn, "no GLSL.std.450 import or 32-bit float type"); goto done; }
+    size_t n_sites = 0;
+    for (size_t i = first_fn; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) { snprintf(err, errn, "bad instruction at word %zu", i); goto done; }
+        if ((op == OpAccessChain || op == OpInBoundsAccessChain) && len == 7 && w[i+3] == var && w[i+2] < bound) {
+            uint32_t a = w[i+4], b = w[i+5], c = w[i+6];
+            if (a < bound && b < bound && c < bound && (info[a] & 16) && (info[b] & 16) && (info[c] & 16) && cval[a] == 0 && cval[b] == vec && cval[c] == comp) info[w[i+2]] |= 32;
+        }
+        if (op == OpLoad && len >= 4 && w[i+3] < bound && (info[w[i+3]] & 32)) {
+            if (w[i+1] != t_f32) { snprintf(err, errn, "the component is loaded as another type"); goto done; }
+            n_sites++;
+        }
+        i += len;
+    }
+    if (!n_sites) goto done;
+    size_t add = 3 * 4 + n_sites * 21;
+    if (nw > SIZE_MAX / 4 - add || (uint64_t)bound + 3 + 4 * n_sites > 0x3fffff) { snprintf(err, errn, "module too large"); goto done; }
+    out = malloc((nw + add) * 4);
+    if (!out) { snprintf(err, errn, "out of memory"); goto done; }
+    uint32_t nid = bound, c_cells = nid++, c_half = nid++, c_inv = nid++;
+    float fc = (float)cells, fh = 1.0f / 1024.0f, fi = 1.0f / (float)cells; uint32_t bc, bh, bi; memcpy(&bc, &fc, 4); memcpy(&bh, &fh, 4); memcpy(&bi, &fi, 4);
+    size_t o = 0;
+    memcpy(out, w, first_fn * 4); o = first_fn;
+    uint32_t cs[3][2] = {{c_cells, bc}, {c_half, bh}, {c_inv, bi}};
+    for (int k = 0; k < 3; k++) { out[o++] = (4u << 16) | Constant; out[o++] = t_f32; out[o++] = cs[k][0]; out[o++] = cs[k][1]; }
+    for (size_t i = first_fn; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        memcpy(out + o, w + i, len * 4);
+        if (op == OpLoad && w[i+3] < bound && (info[w[i+3]] & 32)) {
+            uint32_t res = w[i+2], ld = nid++, q1 = nid++, q2 = nid++, q3 = nid++;
+            out[o+2] = ld; o += len;
+            out[o++] = (5u << 16) | FMul; out[o++] = t_f32; out[o++] = q1; out[o++] = ld; out[o++] = c_cells;
+            out[o++] = (5u << 16) | FAdd; out[o++] = t_f32; out[o++] = q2; out[o++] = q1; out[o++] = c_half;
+            out[o++] = (6u << 16) | OpExtInst; out[o++] = t_f32; out[o++] = q3; out[o++] = glsl; out[o++] = GLSLFloor; out[o++] = q2;
+            out[o++] = (5u << 16) | FMul; out[o++] = t_f32; out[o++] = res; out[o++] = q3; out[o++] = c_inv;
+        } else o += len;
+        i += len;
+    }
+    out[3] = nid; *out_nw = o; *sites = (int)n_sites;
+done:
+    free(info); free(cval);
+    return out;
+}
+// PEANUTS end
