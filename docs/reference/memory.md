@@ -312,6 +312,14 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Found on:** [Tetris Effect: Connected](../../dm/games/0100DE501433A000/README.md) 2.0.2.2 on a OnePlus 13R (Snapdragon 8 Gen 3, Android 15), GitHub issue #455: `main+0x38bbc40` after an 8-byte request at `main+0x38bbc14`, refused at `main+0x3b17938`. The same pack ran for 10 minutes on an AYN Thor. Which allocator that phone's Android uses was not read from the device (open); the alignment check and the 8-byte size are in the game's code and the log.
 <!-- PEANUTS end -->
 
+### Wwise's spans 4 KB aligned by the host's Unreal heap (Android)
+
+- **Symptom:** a SIGSEGV about 1 s into the boot, before the first frame, in the game's sound engine: a load from an unmapped page while it sets a flag in a block header (LEGO Horizon Adventures: `main+0x515d3d0`).
+- **Cause:** Wwise's rpmalloc maps its spans through `FMemory::Malloc(size rounded up to 4 KB, 4096)` and finds a span's header by masking an address down to 64 KB. On the Switch, Unreal's large allocations come in 64 KB pages, so a 4 KB-aligned request of 64 KB or more is 64 KB aligned there; [the host allocator](#unreals-fmallocbinned3-replaced-by-the-host-allocator) honoured only the 4 KB asked for, and the mask landed below the block.
+- **Fix:** a request of 64 KB or more with an alignment from 4 KB up to 64 KB gets 64 KB (`align_of`, `hle_uemalloc.c`), in every allocator layout. Smaller blocks and other alignments are unchanged.
+- **Found on:** LEGO Horizon Adventures 1.4.0 (a local profile, no page in this repository) on a Lenovo TB520FU.
+- **Check:** `t_ue_heap_alignment` (4 KB and 16 KB requests of 64 KB and 4 MB get 64 KB with and without the UE 4.27 page layout; under 64 KB, below 4 KB and above 64 KB unchanged; it fails without the rule). On the tablet (a build of `dev` 9a70c629 with this change and other open changes), LEGO Horizon Adventures started at a 40 cap and switched to 45 in game, 2 minutes of play: past the boot and into play with no SIGSEGV.
+
 ### Unreal 5.6's page allocator never gives address space back
 
 - **Symptom:** `nn::diag` abort from `main+0x11bc`, no message, in the first battle, with about 1 GB mapped (FINAL FANTASY RESONANCE with DRAGON QUEST VII Reimagined's 2 GB region).
