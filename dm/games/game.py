@@ -228,6 +228,8 @@ def header(g):
     if not pjm.isdigit() or int(pjm) and not 64 <= int(pjm) <= 2048: sys.exit(f'{g.id}: place_join_mb must be 0 (not set) or 64 to 2048 MiB: {pjm}')   # PEANUTS
     pdq = g.get('push_desc_qcom_old', 'on')   # PEANUTS: Android, Qualcomm's driver before 512.800: draw / compute layouts with push descriptors (vka_pso.c layout_slow; DM_VK_PUSH_DESC overrides): on / off
     if pdq not in ('on', 'off'): sys.exit(f'{g.id}: push_desc_qcom_old must be on or off: {pdq}')   # PEANUTS
+    veq = g.get('vk_enc_qcom_old', 'on')   # PEANUTS: Android, Qualcomm's driver before 512.800: command encoder thread (vka_enc.c vka_enc_start; DM_VK_ENC overrides): on / off
+    if veq not in ('on', 'off'): sys.exit(f'{g.id}: vk_enc_qcom_old must be on or off: {veq}')   # PEANUTS
     sbg = g.get('sb_gw', 'off')   # PEANUTS: Android: a sized storage buffer's stores count as pending writes for buffer textures (vka_draw.c stage_writes, vka_tbuf.h vka_tbuf_sb_tb; DM_VK_SB_GW overrides): on / off
     if sbg not in ('on', 'off'): sys.exit(f'{g.id}: sb_gw must be on or off: {sbg}')   # PEANUTS
     tbc = g.get('tbuf_copy', 'on')   # PEANUTS: Android: copy read-only texel buffers <= 1 MiB into scratch per submission (vka_draw.c tbuf_view; DM_VK_TBUF_COPY overrides): on / off
@@ -510,6 +512,7 @@ def header(g):
          f'#define DM_GAME_LOW_RAM_PLACE_PART_MB {int(lpp)}', f'#define DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB {int(lic)}', f'#define DM_GAME_LOW_RAM_APP_POOL_MB {int(lap)}',
          f'#define DM_GAME_PLACE_JOIN_MB {int(pjm)}',   # PEANUTS: place_join_mb (0 = the host's 256)
          f'#define DM_GAME_PUSH_DESC_QCOM_OLD_OFF {int(pdq == "off")}',   # PEANUTS: push_desc_qcom_old (0 = push descriptors on, as on every other driver)
+         f'#define DM_GAME_VK_ENC_QCOM_OLD_OFF {int(veq == "off")}',   # PEANUTS: vk_enc_qcom_old (0 = command encoder on, as on every other driver)
          f'#define DM_GAME_SB_GW {int(sbg == "on")}',   # PEANUTS: sb_gw (0 = only storage texel buffer stores count, as before)
          f'#define DM_GAME_TBUF_COPY_OFF {int(tbc == "off")}',   # PEANUTS: tbuf_copy (0 = copy read-only texel buffers <= 1 MiB, as before; 1 = view in place where aligned)
          f'#define DM_GAME_ROMFS_SUBST {q(rsub)}',

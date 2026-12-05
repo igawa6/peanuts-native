@@ -2139,3 +2139,13 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
   - **Why a copy rather than SPIR-V `Aliased` + `Coherent`:** which storage bindings alias depends on runtime texture IDs, so marking them in SPIR-V would require either decorating every multi-storage compute shader in the offline chain (forcing a chain rebuild and losing non-aliasing optimizations everywhere) or compiling pipeline variants on first alias hit. Moreover, `Aliased` and `Coherent` only constrain compiler reordering and cache visibility rather than preventing cross-wave/cross-format read-vs-write hazards on shared Adreno tiles/UBWC blocks or scaled coordinates without an execution barrier across waves. Copying the read-only subresource upfront guarantees pre-dispatch snapshot semantics with no SPIR-V rewrite (`Aliased` + `Coherent` was not A/B-tested on Qualcomm's driver).
 - **Found on:** DOOM (2016), `0100416004C00000` (its note comes with the game's bring-up).
 <!-- PEANUTS end -->
+
+<!-- PEANUTS begin -->
+### Command encoder thread crashes in `vulkan.adreno.so` on Qualcomm's driver before 512.800 (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** (Android, Qualcomm's own driver `driverID` 8 before `512.800`, e.g. `512.762.49` on Adreno 750) `SIGSEGV` inside `vulkan.adreno.so` during `vkCmdBindVertexBuffers2` (`E_vkCmdBindVertexBuffers2`) on the command encoder thread (`vk-enc`) when the encoder ring wraps at `RING - 0x58`. Setting `DM_VK_ENC=0` avoids the crash.
+- **Cause:** Qualcomm proprietary drivers before `512.800` crash on some high-draw-count workloads when Vulkan commands are recorded on the separate command encoder thread instead of the replay thread.
+- **Fix:** per game, in the profile: `vk_enc_qcom_old off` in `game.tsv` (default `on`) makes `vka_enc.c` (`vka_enc_init`) disable the command encoder thread (`DM_VK_ENC=0`) on Qualcomm drivers before `512.800` only (`V.qcom_old`), logging `[vk] [auto] DM_VK_ENC=0 because profile vk_enc_qcom_old off on Qualcomm driver before 512.800`. `DM_VK_ENC=0` / `1` overrides it either way. Games without the key, Turnip, Qualcomm `512.800` or later, and other drivers keep the command encoder thread on.
+- **Found on:** Monster Hunter Stories 2: Wings of Ruin (`0100E21011446000`, `1.5.2`, profile in #1429) on OnePlus 13R (Adreno 750, Android 17, Qualcomm `512.762.49`).
+<!-- PEANUTS end -->

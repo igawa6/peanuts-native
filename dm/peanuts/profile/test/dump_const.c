@@ -91,6 +91,7 @@ int main(void) {
     printf("low_ram_app_pool_mb=%d\n", (int)DM_GAME_LOW_RAM_APP_POOL_MB); printf("render_default_out=%s\n", DM_GAME_RENDER_DEFAULT_OUT);
     printf("place_join_mb=%d\n", (int)DM_GAME_PLACE_JOIN_MB);
     printf("push_desc_qcom_old_off=%d\n", (int)DM_GAME_PUSH_DESC_QCOM_OLD_OFF);
+    printf("vk_enc_qcom_old_off=%d\n", (int)DM_GAME_VK_ENC_QCOM_OLD_OFF);   // PEANUTS
     printf("tex_pool_range=%d\n", (int)DM_GAME_TEX_POOL_RANGE);   // PEANUTS
     printf("avc_low_latency=%d\n", (int)DM_GAME_AVC_LOW_LATENCY);   // PEANUTS
     printf("avc_reorder=%d\n", (int)DM_GAME_AVC_REORDER);   // PEANUTS
