@@ -14,6 +14,7 @@
 #include "../nvn/nvn_mtl.h"
 #include "vka_present_rot.h"
 #include "vka_present_fsr.h"
+#include "vka_pace.h"
 #include "vka_present_crt.h"   // PEANUTS: the CRT look
 #include "vka_present_sgsr.h"  // PEANUTS: SGSR 1 as the present's scaling step
 #if __has_include("game_profile.h")
@@ -886,6 +887,15 @@ static void suboptimal(void) {
 // rate has held that long. Donkey Kong Bananza's controller switches its interval 1 <-> 2 every few seconds on the phone (60 <-> 30 fps); following each switch sent the
 // Honor panel (LTPO) to 30 Hz and back: 24-46 changes to 30 Hz in a 3-minute run (stutter-agent base1 / base2), and the first frames at 60 after each were shown at 30 Hz
 // until the panel came back up, a hitch at every switch. With the panel held at 60 Hz a 30 fps stretch is shown by display timing, each image for two refreshes
+// The rate the host holds the game to (vka_pace.h vkpace_host_cap): the frame limit, or a cap an engine limiter holds (dm_fps_target while dm_fps_lock_engine). LEGO
+// Horizon Adventures at a 45 cap (Unreal's t.MaxFPS, present interval 1) voted 60 for the window and placed frames on the 60 fps grid, so a 120 Hz panel showed them for 2
+// or 3 refreshes in turn (16.7 / 25 ms). DM_VK_CAP_VOTE=0 (live): the frame limit alone, as before
+static int host_cap_fps(void) {
+    int nxhost_fps_limit_get(void) __attribute__((weak)), dm_fps_target(void) __attribute__((weak)), dm_fps_lock_engine(void) __attribute__((weak));
+    int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0;
+    int on = &dm_fps_target && &dm_fps_lock_engine && VKA_ENV("DM_VK_CAP_VOTE", 1);
+    return vkpace_host_cap(lim, on ? dm_fps_target() : 0, on && dm_fps_lock_engine());
+}
 static void frame_rate(double period) {
     int fps = period > 0 ? (int)(1 / period + 0.5) : 0;
     if (fps < 10 || fps > 240 || !g_win) return;
@@ -1046,8 +1056,7 @@ static int present_one(const pq_item *it) {
     // PEANUTS begin (upstream-candidate): the content-rate hint follows the effective cap; frame generation keeps its output rate.
     double vote_period = it->period;
     if (!g_fg_on) {
-        int nxhost_fps_limit_get(void) __attribute__((weak));
-        int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0;
+        int lim = host_cap_fps();
         if (lim > 0 && vote_period < 1.0 / lim) vote_period = 1.0 / lim;
     }
     frame_rate(vote_period); refresh_poll();
@@ -1114,8 +1123,7 @@ static int present_one(const pq_item *it) {
         // remain for frame generation, for periods that are no whole number of refreshes, and until the grid is measured
         uint64_t grid = 0;
         if (!g_fg_on && it->ticket && g_panel.period && VKA_ENV("DM_VK_PRESENT_GRID", 1)) {
-            int nxhost_fps_limit_get(void) __attribute__((weak));
-            int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0, late = 0; uint64_t per = period;
+            int lim = host_cap_fps(), late = 0; uint64_t per = period;
             if (lim > 0 && per < 1000000000ull / (uint64_t)lim) per = 1000000000ull / (uint64_t)lim;
             // PEANUTS(upstream-candidate): honor the compositor queue deadline, not merely a future desired-present timestamp.
             uint64_t lead = VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0;

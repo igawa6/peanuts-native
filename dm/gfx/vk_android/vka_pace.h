@@ -18,6 +18,13 @@ typedef struct {
 } vkpace;
 
 // The present interval of a period in 60 Hz vsyncs (1 = 16.7 ms), 0 when it is none of 1..VKP_MAXITV
+// The rate the host holds the game to, for the window's frame-rate vote and the present grid (vka_present.c host_cap_fps): the frame limit (lim), or a cap an engine
+// limiter holds (target, counted only while engine: Unreal's t.MaxFPS at 40 or 45, which leaves the game's present interval at 1, so the period the game declares says
+// 60), the lower of the two. 0: none
+static inline int vkpace_host_cap(int lim, int target, int engine) {
+    if (target > 0 && !engine) target = 0;
+    return lim > 0 && (target <= 0 || lim < target) ? lim : target > 0 ? target : 0;
+}
 static inline int vkpace_interval(double period_s) {
     if (!(period_s > 0.004) || !(period_s < (VKP_MAXITV + 0.5) / 60.0)) return 0;   // (NaN, negative and huge periods stay out of the cast)
     long k = lround(period_s * 60.0);
