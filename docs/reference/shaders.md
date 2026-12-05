@@ -402,6 +402,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Cause:** the game builds such programs from NVN control sections embedded in `main` with their code area immediately before them, and no relocation slot points at them and no `adrp` + `add` pair in the code builds their addresses, the two kinds of evidence `raw_shaders` uses for a control section that is in no GLSLC output and no BNSH file. Half of them sit at offsets that are not 4-byte aligned (here `main` +`0xfca50d` with its code area at `0xfca30d`, and `+0xfd1699` with its code at `+0xfd1599`), which the aligned scan never looked at.
 - **Fix:** `raw_shaders` takes them on the neighbour rule: a control section with no built-address evidence keeps the neighbour that passes the stage and length checks, and only when exactly one of the two neighbours passes them. A control magic at an odd offset is very often just bytes, so one with no passing neighbour is left out in silence. Unaligned matches are collected with the same skip ranges (GLSLC outputs, BNSH files) and the same `known` filter as the aligned ones, lengths bounded to the module, and a match inside a program already taken is not taken a second time.
 
+### Code areas flush after their control section in main
+
+<!-- PEANUTS(upstream-candidate): the third neighbour of the neighbour rule (flush_code); first met on The Elder Scrolls V: Skyrim. -->
+
+- **Symptom:** `[RED] shader … is not in the shader map` for programs in `main` as a movie starts, or, when another reader paired them instead, programs that fail to translate (`IndexOutOfRangeException`) and a movie that stalls on a grey screen.
+- **Cause:** the game packs `{control section, code area}` records back to back in `main`, each code area starting exactly at its control section's end. When the control length is not a multiple of 16, the neighbour rule's code area after the control section (its end rounded up to 16 bytes) lies past the code's first bytes, and the one before it is the previous record's code, which ends 0x10 earlier. Neither passes the stage and length checks, so the control section was left out.
+- **Fix:** `raw_shaders` tries one more code area, the one starting exactly at the control section's end (`flush_code`), only for a control section with no built-address evidence and when neither neighbour passes the checks. A control section taken by the rule above keeps its code area.
+- **Found on:** The Elder Scrolls V: Skyrim (`01000A10041EA000`, update v393216, main `0c0cac3fcf0f0beb`): 37 of its movie player's 50 records (3 at `main+0x20e0cf0`, 48 at `main+0x21216c8`) were left out; the opening movie binds two of them.
+
 ### SNVN program records in Retro Studios' RFRM forms
 
 <!-- PEANUTS(upstream-candidate): nxnative Retro reader format notes, including the Prime 4 zstd and aligned-record fixes. -->
