@@ -1,0 +1,29 @@
+# Provisional profile for Persona 5 Strikers; built from the NSO modules supplied by the user.
+# NOT YET PLAYABLE: RomFS marker, memory layout, engine survey and shader tables require a complete game dump and device test.
+# Module build IDs are extracted from the supplied NSO headers; version display is unknown unless independently confirmed.
+
+# ---- Identity ----
+title_id	0100801011C3E000
+program_id	0100801011C3E000
+
+# ---- App ----
+name	Persona 5 Strikers
+ipa	Persona5Strikers.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	?	main=c4df04f647bdc727926348bd9a9918c8	subsdk0=721b196b95fde7248f270bdbcad7ac53	sdk=0444aea83c4abc8f12a7ac7ba5c0dd3a
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	UNVERIFIED_ROMFS_MARKER
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+
+# ---- Provisional status ----
+# No shader data or tested memory settings are claimed by this profile.
+shader_note	Persona 5 Strikers shaders (provisional; shader source survey required)

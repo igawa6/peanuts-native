@@ -22,9 +22,10 @@ def probe(game, games_dir=None):
 
 
 class ShaderGroupsOptional(unittest.TestCase):
-    def profile(self, d, tid, extra=''):
+    def profile(self, d, tid, extra='', note=True):
         p = Path(d) / tid; p.mkdir()
-        (p / 'game.tsv').write_text(f'title_id\t{tid}\nname\tFixture\nshader_note\tno NVN shaders: a fixture\nshader_versions\tv0\n{extra}', encoding='utf-8')
+        note_row = 'shader_note\tno NVN shaders: a fixture\n' if note else ''
+        (p / 'game.tsv').write_text(f'title_id\t{tid}\nname\tFixture\n{note_row}shader_versions\tv0\n{extra}', encoding='utf-8')
 
     def test_without_shader_groups(self):
         with tempfile.TemporaryDirectory() as d:
@@ -33,6 +34,13 @@ class ShaderGroupsOptional(unittest.TestCase):
             self.assertEqual(rc, 0, out)
             self.assertEqual(out['groups'], [])
             self.assertEqual((out['romfs'], out['main']), ('other', 'main'))
+
+    def test_without_shader_note_uses_a_safe_fallback(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.profile(d, '0100000000F1C000', note=False)
+            rc, out = probe('0100000000F1C000', d)
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(out['note'], 'Fixture shaders (profile note not supplied)')
 
     def test_with_shader_groups(self):   # as before: the first rule whose text is in the label names the group
         with tempfile.TemporaryDirectory() as d:

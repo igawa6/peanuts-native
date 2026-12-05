@@ -1,0 +1,29 @@
+# Provisional profile for L.A. Noire; built from the NSO modules supplied by the user.
+# NOT YET PLAYABLE: RomFS marker, memory layout, engine survey and shader tables require a complete game dump and device test.
+# Module build IDs are extracted from the supplied NSO headers; version display is unknown unless independently confirmed.
+
+# ---- Identity ----
+title_id	0100830004FB6000
+program_id	0100830004FB6000
+
+# ---- App ----
+name	L.A. Noire
+ipa	L.A.Noire.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	?	main=ea92897a5be7ae42838b00eeb7a63415	sdk=69eb4c1f08de11d8f4e9bbfb596b8472
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+modules	main sdk
+romfs_marker	UNVERIFIED_ROMFS_MARKER
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+
+# ---- Provisional status ----
+# No shader data or tested memory settings are claimed by this profile.
+shader_note	L.A. Noire shaders (provisional; shader source survey required)

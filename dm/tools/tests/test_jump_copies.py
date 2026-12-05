@@ -174,6 +174,8 @@ class ForwardBase(unittest.TestCase):
         self.assertIsNone(self.run_site(self.words(w8=ADRP(17, 32, 0x5000))))
 
 
+
+
 class IndexCopiedBeforeCheck(unittest.TestCase):
     def run_site(self, middle):
         table = 0x4040
@@ -572,11 +574,17 @@ class ScheduledOffsetsRewrite(unittest.TestCase):
         return [0x51000000 | 7 << 10 | 3 << 5 | 10, 0x7100001f | 2 << 10 | 10 << 5, NOP, NOP, bhi(f + 16, f + 96),   # sub w10,w3,#7; cmp w10,#2; …; b.hi
                 ADRP(7, f + 20, self.TABLE), ADDI(7, 7, self.TABLE & 0xfff), 0xb8a07800 | 10 << 16 | 7 << 5 | 18, ADDR(18, 18, 7)] + [NOP] * 14 + [BR(18), RET, RET, RET]
 
-    def rewrite(self, other, jobs):
+    def words_copied_base(self):
+        f = self.F
+        return [0x51000000 | 7 << 10 | 3 << 5 | 10, 0x7100001f | 2 << 10 | 10 << 5, NOP, NOP, bhi(f + 16, f + 104),
+                ADRP(7, f + 20, self.TABLE), ADDI(7, 7, self.TABLE & 0xfff), 0xb8a07800 | 10 << 16 | 7 << 5 | 18,
+                mov(12, 7), mov(7, 0, False), ADDR(18, 18, 12)] + [NOP] * 14 + [BR(18), RET, RET, RET]
+
+    def rewrite(self, other, jobs, words=None, target_base=96):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from test_nso_match import image
-        raw = image({self.F: self.words(), 0x400: other})
-        for i in range(3): struct.pack_into('<i', raw, self.TABLE + 4 * i, self.F + 96 + 4 * i - self.TABLE)
+        raw = image({self.F: self.words() if words is None else words, 0x400: other})
+        for i in range(3): struct.pack_into('<i', raw, self.TABLE + 4 * i, self.F + target_base + 4 * i - self.TABLE)
         # The NRO header of ZeroExtendedIndex's rewrite: text 0x0-0x1000, read-only 0x1000-0x3000.
         raw[0x1100:0x111c] = raw[0x20:0x3c]; struct.pack_into('<I', raw, 4, 0x1100)
         struct.pack_into('<ii', raw, 0x1110, 0x3000 - 0x1100, 0x3014 - 0x1100)
@@ -596,6 +604,23 @@ class ScheduledOffsetsRewrite(unittest.TestCase):
                 self.assertIn(f'scheduled offset jump tables: {self.F + 92:x}', run.stdout)
                 rows = [line.split('\t') for line in (tmp / 'nro0.sites.tsv').read_text().splitlines()]
                 self.assertEqual([[int(t, 0) for t in row[2].split()] for row in rows if row[1] == 'T'], [[self.F + 96, self.F + 100, self.F + 104]])
+
+    def test_the_rewriter_resolves_a_post_load_base_copy(self):
+        for jobs in (1, 2):
+            with self.subTest(jobs=jobs):
+                run, tmp = self.rewrite([0xb4000040, NOP, RET], jobs, words=self.words_copied_base(), target_base=104)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn(f'scheduled offset jump tables: {self.F + 100:x}', run.stdout)
+                rows = [line.split('\t') for line in (tmp / 'nro0.sites.tsv').read_text().splitlines()]
+                self.assertEqual([[int(t, 0) for t in row[2].split()] for row in rows if row[1] == 'T'],
+                                 [[self.F + 104, self.F + 108, self.F + 112]])
+
+    def test_external_branch_into_post_load_base_copy_is_rejected(self):
+        at = self.F + 36
+        other = [0xb4000000 | ((at - 0x400) >> 2 & 0x7ffff) << 5, RET]
+        run, _ = self.rewrite(other, 2, words=self.words_copied_base(), target_base=104)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn(f'branch 400 enters scheduled dispatch at {at:x}', run.stderr)
 
     def test_a_branch_of_another_function_into_the_dispatch_stops_the_rewrite(self):
         for at in (self.F + 4, self.F + 36, self.F + 92):   # after the guard's start: the cmp, the add of the table base, the br

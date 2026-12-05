@@ -1098,13 +1098,23 @@ def jump_scheduled_offsets(insl, j, image, ro, function):
     if not add: return None
     ent, base = add.groups()
     kl = writer(ent, ka)
-    load = re.fullmatch(rf'{ent}, \[{base}, (x\d+), lsl #2\]', ctx[kl].op_str) if kl >= 0 and ctx[kl].mnemonic == 'ldrsw' else None
+    load = re.fullmatch(rf'{ent}, \[(x\d+), (x\d+), lsl #2\]', ctx[kl].op_str) if kl >= 0 and ctx[kl].mnemonic == 'ldrsw' else None
     if not load: return None
-    idx = load.group(1)
+    load_base, idx = load.groups()
     kb = writer(base, ka)
-    if not 0 <= kb < kl: return None
-    low = re.fullmatch(rf'{base}, {base}, #(0x[0-9a-f]+|\d+)', ctx[kb].op_str) if ctx[kb].mnemonic == 'add' else None
-    kp = writer(base, kb)
+    if not 0 <= kb < ka: return None
+    if load_base == base:
+        if kb >= kl: return None
+        low = re.fullmatch(rf'{base}, {base}, #(0x[0-9a-f]+|\d+)', ctx[kb].op_str) if ctx[kb].mnemonic == 'add' else None
+        kp = writer(base, kb)
+    else:
+        # The entry is loaded using load_base; a single MOV copies that base to the register added to x18.
+        # The original base must remain intact from the load through that copy, but may be cleared afterwards.
+        if not kl < kb < ka or ctx[kb].mnemonic != 'mov' or ctx[kb].op_str != f'{base}, {load_base}': return None
+        kbase = writer(load_base, kl)
+        if kbase < 0 or writer(load_base, kb) != kbase: return None
+        low = re.fullmatch(rf'{load_base}, {load_base}, #(0x[0-9a-f]+|\d+)', ctx[kbase].op_str) if ctx[kbase].mnemonic == 'add' else None
+        kp = writer(load_base, kbase)
     if not low or kp < 0 or ctx[kp].mnemonic != 'adrp': return None
     kg = next((k for k in range(kl - 1, -1, -1) if ctx[k].mnemonic == 'b.hi'), -1)
     if kg < 0: return None
