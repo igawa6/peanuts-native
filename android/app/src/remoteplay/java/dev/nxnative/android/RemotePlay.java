@@ -49,6 +49,13 @@ final class RemotePlay {
 
     static boolean on() { return current != null || asking != null; }
 
+    /** The game menu's "Play Together Tether" switch: this device's own hotspot for the client (RemoteHotspot) */
+    static boolean hotspotOn() { return RemoteHotspot.on(); }
+    static void hotspot(Activity a, boolean on) { RemoteHotspot.set(a, on); }
+
+    /** GameActivity.onRequestPermissionsResult */
+    static boolean onPermissionResult(Activity a, int request, int[] results) { return RemoteHotspot.onPermissionResult(a, request, results); }
+
     /** The game menu's switch */
     static void set(Activity a, boolean on) {
         if (on == on()) return;
@@ -58,7 +65,7 @@ final class RemotePlay {
             a.startActivityForResult(a.getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), REQ_CAPTURE);
         } catch (RuntimeException e) {
             asking = null;
-            say(a, "Remote Play could not start: " + e.getMessage());
+            say(a, "Play Together could not start: " + e.getMessage());
         }
     }
 
@@ -67,14 +74,14 @@ final class RemotePlay {
         if (request != REQ_CAPTURE) return false;
         if (result != Activity.RESULT_OK || data == null) {
             asking = null;
-            say(a, "Remote Play needs the screen capture");
+            say(a, "Play Together needs the screen capture");
             return true;
         }
         try {
             RemotePlayService.start(a, result, data);   // projectionReady once it is in the foreground
         } catch (RuntimeException e) {
             asking = null;
-            say(a, "Remote Play could not start: " + e.getMessage());
+            say(a, "Play Together could not start: " + e.getMessage());
         }
         return true;
     }
@@ -96,7 +103,7 @@ final class RemotePlay {
             Log.e(TAG, "host start failed", e);
             rp.release();
             RemotePlayService.stop(service);
-            say(a, "Remote Play could not start: " + e.getMessage());
+            say(a, "Play Together could not start: " + e.getMessage());
             return;
         }
         if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -107,6 +114,7 @@ final class RemotePlay {
     /** Off: the switch, or the game's screen going away (GameActivity.onDestroy) */
     static void stop(Context c) {
         asking = null;
+        RemoteHotspot.stop();
         RemotePlay rp = current;
         current = null;
         if (rp != null) rp.release();
@@ -163,7 +171,7 @@ final class RemotePlay {
                 })
                 .build();
         host.start();
-        say(activity, "Remote Play on: open Moonlight on this network (" + host.getLocalAddress() + ")");
+        say(activity, "Play Together on: open Moonlight on this network (" + host.getLocalAddress() + ")");
     }
 
     /** The encoder's surface came (a client is watching) or goes (null): the screen mirror follows it. The library releases the old surface when this returns */

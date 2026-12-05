@@ -412,6 +412,7 @@ if (remotePlayAar) {
         implementation files(remotePlayAar)
         implementation 'org.bouncycastle:bcprov-jdk15on:1.68'   // the library's TLS server for client certificates of any key usage (Moonlight for iOS / Switch)
         implementation 'org.bouncycastle:bctls-jdk15on:1.68'
+        implementation 'com.google.zxing:core:3.5.3'   // the play-together Wi-Fi's QR code (RemoteHotspot; Apache-2.0)
     }
 }
 // PEANUTS end

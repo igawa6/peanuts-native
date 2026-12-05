@@ -1332,6 +1332,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (!RemotePlay.onActivityResult(this, request, result, data)) super.onActivityResult(request, result, data);
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {   // PEANUTS: Remote Play's own Wi-Fi
+        if (!RemotePlay.onPermissionResult(this, request, results)) super.onRequestPermissionsResult(request, permissions, results);
+    }
+
     /**
      * The screen goes (Stop, or Android recreating the activity while the game runs, which then attaches a new one): what hostSetup registered is let go, and the
      * overlay and log loops stop, so a screen created again does not double them (two deviceAdded per pad, two route resets per change) or keep this one alive.

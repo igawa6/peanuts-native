@@ -733,11 +733,17 @@ public final class InGamePanel {
         ModsPanel.style(c, snd);
         if (c instanceof Activity && RemotePlay.available()) {   // PEANUTS: Remote Play (experimental; a build with -PremotePlayAar), off by default and for this run of the game only
             android.widget.CheckBox remote = new android.widget.CheckBox(c);
-            remote.setText("Remote Play (Moonlight)");
+            remote.setText("Play Together (Moonlight)");
             remote.setChecked(RemotePlay.on());
             remote.setOnCheckedChangeListener((b, on) -> RemotePlay.set((Activity) c, on));
             box.addView(remote, at + 2);
             ModsPanel.style(c, remote);
+            android.widget.CheckBox wifi = new android.widget.CheckBox(c);   // its own Wi-Fi for the client: no router needed
+            wifi.setText("   └ Play Together Tether (no router)");
+            wifi.setChecked(RemotePlay.hotspotOn());
+            wifi.setOnCheckedChangeListener((b, on) -> RemotePlay.hotspot((Activity) c, on));
+            box.addView(wifi, at + 3);
+            ModsPanel.style(c, wifi);
         }
     }
 

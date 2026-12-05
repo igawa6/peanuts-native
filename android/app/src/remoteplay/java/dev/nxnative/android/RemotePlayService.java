@@ -33,10 +33,10 @@ public final class RemotePlayService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Remote Play", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Play Together", NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_share)
-                .setContentTitle("Remote Play")
+                .setContentTitle("Play Together")
                 .setContentText("Sending the game to Moonlight on this network")
                 .setOngoing(true)
                 .build();

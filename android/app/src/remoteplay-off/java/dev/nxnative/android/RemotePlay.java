@@ -14,4 +14,7 @@ final class RemotePlay {
     static void set(Activity a, boolean on) {}
     static boolean onActivityResult(Activity a, int request, int result, Intent data) { return false; }
     static void stop(Context c) {}
+    static boolean hotspotOn() { return false; }
+    static void hotspot(Activity a, boolean on) {}
+    static boolean onPermissionResult(Activity a, int request, int[] results) { return false; }
 }
