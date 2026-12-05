@@ -1,0 +1,52 @@
+# Game profile of SnowRunner (Switch, update 1.0.38 = v2228224; the update carries the whole game, the base game's files stay in the base)
+# Format: see dm/games/README.md
+# PEANUTS: a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
+# Saber Interactive's engine (Havok), SDK 10.4.1, NVN. Modules main and sdk only.
+# The shaders are in paks/shader.pak, in Saber's .sdc shader caches (shader_split.py sdc_shaders).
+# Status: provisional profile (dm/games/profile_guess.py from the survey); memory layout not measured, not booted
+# ---- Identity ----
+title_id	0100FBD013AB6000
+program_id	0100FBD013AB6000
+
+# ---- App ----
+name	SnowRunner
+ipa	SnowRunner.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v2228224	1.0.38	main=53531030a4199b74e82b9c30a808ad9c	sdk=d9add76fc264863d85fbbd1d70076c76
+package	v2228224
+shader_versions	v2228224
+
+# ---- Files ----
+# every module main imports from
+modules	main sdk
+romfs_marker	paks/Diff/shared.pak
+zip_store	.bfsar:.bin:.load_list:.opus:.pak:.ttc
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+
+# ---- Rendering ----
+# The terrain's ambient scale reads the alpha of 1302x1302 and 1240x1240 BGRA8 textures that nothing in the replay writes (no draw, dispatch, clear or copy targets them),
+# so they stay zero and every shadow is black. White fixes it on the Retroid Pocket 6 (Balemuni Apex v2); the real content is not known.
+zero_white_lo	1240
+zero_white_hi	1302
+
+# ---- Frame rate ----
+# The game asks for present interval 2 (30 fps). At render scale 1 on a Retroid Pocket 6 it can present every display tick at about 60 fps, but the device then runs hot,
+# so the default stays 30 and 60 is a choice. Its logic ran at normal speed in a short drive at the display rate (not measured beyond that), so the cap is marked experimental.
+present_interval	display
+fps_limit	30
+fps_limit_present	1
+fps_modes	30,60
+
+# ---- Shader split ----
+shader_groups	/Media/=media /paks/=paks
+shader_note	SnowRunner shaders
