@@ -217,4 +217,18 @@ class Resume(unittest.TestCase):
         self.assertEqual(got2, want)
         self.assertEqual(sf.call_count, 0)
 
+    def test_pooled_sink_rescans_unreadable_pkl(self):
+        want, _, _ = self.run_pooled(None)
+        c = self.cache('D'); c.EVERY = 0
+        self.run_pooled(c)
+        c2 = self.cache('D')
+        pkls = sorted(f for f in os.listdir(self.d) if f.endswith('.pkl'))
+        self.assertTrue(pkls)
+        Path(self.d, pkls[0]).write_bytes(b'not-a-pickle')
+        got = []
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(ss, 'scan_file', side_effect=fake_scan) as sf:
+            ss.pooled(ss.InProcess(lambda: None, ()), self.jobs, 100, 0, 16, c2, sink=got.append)
+        self.assertEqual(got, want)
+        self.assertGreater(sf.call_count, 0)
+
 if __name__ == '__main__': unittest.main()
