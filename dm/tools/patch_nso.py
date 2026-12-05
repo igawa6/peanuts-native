@@ -1077,8 +1077,12 @@ def jump_zero_extended(insl, j):
     addresses = {p.address for p in insl}
     return targets if all(t in addresses and not head < t <= end for t in targets) else None
 # PEANUTS(upstream-candidate): prove offset tables whose scheduled dispatch exceeds the short lookback.
-def jump_scheduled_offsets(insl, j, image, ro, function):
-    """Recognize a local unsigned guard and signed, table-relative word entries."""
+def jump_scheduled_offsets(insl, j, image, ro, function, adr=False):
+    """Recognize a local unsigned guard and signed, table-relative word entries.
+    adr: also entries relative to an adr (target = the adr's value + entry, the table base from adrp + add as before), whose index may be copied after the guard
+    (mov wI, wS between the b.hi and the load, the guard on wS or xS: the 32-bit copy zeroes xI's upper half). Yakuza Kiwami 1.01 main+0x91b24c: cmp w21,#3, 23 instructions
+    that set no flags, b.hi; mov w16,w21; adrp + add x17; adr x18; ldrsw x0,[x17,x16,lsl #2]; add x18,x18,x0; br x18. adr=True accepts every site adr=False accepts, with
+    the same result; only the last recognizer passes it, so every site an earlier recognizer resolves comes out the same"""
     if function is None: return None
     fa, fb = function
     ctx = insl[max(0, j - 48):j + 1]
@@ -1099,9 +1103,18 @@ def jump_scheduled_offsets(insl, j, image, ro, function):
     ent, base = add.groups()
     kl = writer(ent, ka)
     load = re.fullmatch(rf'{ent}, \[{base}, (x\d+), lsl #2\]', ctx[kl].op_str) if kl >= 0 and ctx[kl].mnemonic == 'ldrsw' else None
-    if not load: return None
-    idx = load.group(1)
-    kb = writer(base, ka)
+    kr = -1   # the adr the entries are relative to (via_adr)
+    if load: idx = load.group(1)
+    else:
+        def adr_form(e, a):   # ldrsw e,[base, index, lsl #2] and adr a, either order in the add; an adr that is the base or index is refused (conservative)
+            kle, kra = writer(e, ka), writer(a, ka)
+            m = re.fullmatch(rf'{e}, \[(x\d+), (x\d+), lsl #2\]', ctx[kle].op_str) if kle >= 0 and ctx[kle].mnemonic == 'ldrsw' else None
+            return (kle, kra, *m.groups()) if m and kra >= 0 and ctx[kra].mnemonic == 'adr' and a not in m.groups() else None
+        form = adr and (adr_form(*add.groups()) or adr_form(*add.groups()[::-1]))
+        if not form: return None
+        kl, kr, base, idx = form
+    via_adr = kr >= 0
+    kb = writer(base, kl if via_adr else ka)   # an adr-relative entry does not read the table base after the load
     if not 0 <= kb < kl: return None
     low = re.fullmatch(rf'{base}, {base}, #(0x[0-9a-f]+|\d+)', ctx[kb].op_str) if ctx[kb].mnemonic == 'add' else None
     kp = writer(base, kb)
@@ -1113,13 +1126,18 @@ def jump_scheduled_offsets(insl, j, image, ro, function):
         return p.mnemonic in ('msr', 'cfinv', 'rmif', 'setf8', 'setf16') or any(p.reg_name(r) == 'nzcv' for r in p.regs_access()[1])
 
     kc = next((k for k in range(kg - 1, -1, -1) if writes_flags(ctx[k])), -1)
-    bound = re.fullmatch(rf'([wx]){idx[1:]}, #(0x[0-9a-f]+|\d+)', ctx[kc].op_str) if kc >= 0 and ctx[kc].mnemonic == 'cmp' else None
     ki = writer(idx, kl)
+    copy = re.fullmatch(rf'w{idx[1:]}, (w\d+)', ctx[ki].op_str) if via_adr and kg < ki and ctx[ki].mnemonic == 'mov' else None
+    # The index's last write is a 32-bit copy after the b.hi: the guard must bound its source, and ki (now the source's last write) < kc below proves the source
+    # unwritten from the cmp to the copy.
+    if copy: idx, ki = 'x' + copy.group(1)[1:], writer('x' + copy.group(1)[1:], ki)
+    bound = re.fullmatch(rf'([wx]){idx[1:]}, #(0x[0-9a-f]+|\d+)', ctx[kc].op_str) if kc >= 0 and ctx[kc].mnemonic == 'cmp' else None
     if not bound or ki >= kc: return None
-    # A W comparison bounds an X index only if its upper half is known zero.
-    if bound.group(1) == 'w' and (ki < 0 or not any(ctx[ki].reg_name(r) == 'w' + idx[1:] for r in ctx[ki].regs_access()[1])):
+    # A W comparison bounds an X index only if its upper half is known zero (a 32-bit copy into it makes it so).
+    if bound.group(1) == 'w' and not copy and (ki < 0 or not any(ctx[ki].reg_name(r) == 'w' + idx[1:] for r in ctx[ki].regs_access()[1])):
         return None
-    start = min(kc, kp, ki) if bound.group(1) == 'w' else min(kc, kp)
+    start = min(kc, kp, ki) if bound.group(1) == 'w' and not copy else min(kc, kp)
+    if via_adr: start = min(start, kr)
     run = ctx[start:]
     head, end = run[0].address, ctx[-1].address
     if not fa <= head <= end < fb: return None
@@ -1135,7 +1153,8 @@ def jump_scheduled_offsets(insl, j, image, ro, function):
     count = int(bound.group(2), 0) + 1
     ro_start, ro_size = ro
     if not ro_start <= table <= table + 4 * count <= min(ro_start + ro_size, len(image)): return None
-    targets = [table + struct.unpack_from('<i', image, table + 4 * i)[0] for i in range(count)]
+    rel = ctx[kr].operands[1].imm if via_adr else table
+    targets = [rel + struct.unpack_from('<i', image, table + 4 * i)[0] for i in range(count)]
     addresses = {p.address for p in insl if fa <= p.address < fb}
     if not all(t in addresses and not head < t <= end for t in targets): return None
     return targets, head
@@ -1689,7 +1708,9 @@ def analyse_fn(fa, fb):
                     bounds = (fn_start, fn_end) if fn_end is not None else None
                     if scheduled := jump_scheduled_offsets(insl, j, IMG, MOD.segments[1], bounds):
                         tgt, scheduled_dispatches[ins.address] = scheduled
-                if not tgt: tgt = jump_guarded_paths(insl, j)   # PEANUTS(upstream-candidate): the same bounds check on each path into the load, the index copied before them all
+                    if not tgt: tgt = jump_guarded_paths(insl, j)   # PEANUTS(upstream-candidate): the same bounds check on each path into the load, the index copied before them all
+                    if not tgt and (scheduled := jump_scheduled_offsets(insl, j, IMG, MOD.segments[1], bounds, adr=True)):   # adr-relative entries, the index maybe copied after the guard
+                        tgt, scheduled_dispatches[ins.address] = scheduled
                 assert tgt, f'jump table {ins.address:x}'
                 tabjumps[ins.address] = tgt; continue
             jumps[ins.address] = (base, width)
