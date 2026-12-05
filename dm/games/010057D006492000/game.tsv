@@ -41,6 +41,9 @@ mem_used	0x8000000
 # they stay black or missing (the language notice's pictures, the title logo, the whole traveler selection), as for FINAL FANTASY TACTICS - The Ivalice Chronicles
 tex_flush_upload	on
 tex_dirty_upload	on
+# PEANUTS begin: track uncompressed BGRA8 SPARSE landscape heightmaps in plain CPU_UNCACHED pools (#1047)
+sparse_plain_all	on
+# PEANUTS end
 
 # ---- Shader split ----
 # The engine's global shaders (Engine/GlobalShaderCache-GLSL_SWITCH.bin), the engine's own materials and the game's. Unreal Engine 4 keeps every shader inline in the cooked packages,
