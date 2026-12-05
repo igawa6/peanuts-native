@@ -2139,3 +2139,13 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
   - **Why a copy rather than SPIR-V `Aliased` + `Coherent`:** which storage bindings alias depends on runtime texture IDs, so marking them in SPIR-V would require either decorating every multi-storage compute shader in the offline chain (forcing a chain rebuild and losing non-aliasing optimizations everywhere) or compiling pipeline variants on first alias hit. Moreover, `Aliased` and `Coherent` only constrain compiler reordering and cache visibility rather than preventing cross-wave/cross-format read-vs-write hazards on shared Adreno tiles/UBWC blocks or scaled coordinates without an execution barrier across waves. Copying the read-only subresource upfront guarantees pre-dispatch snapshot semantics with no SPIR-V rewrite (`Aliased` + `Coherent` was not A/B-tested on Qualcomm's driver).
 - **Found on:** DOOM (2016), `0100416004C00000` (its note comes with the game's bring-up).
 <!-- PEANUTS end -->
+
+<!-- PEANUTS(upstream-candidate) begin -->
+### Multisample depth resolves skipped on Vulkan (Android)
+
+- **Symptom:** (Android) `[RED] vk: depth resolve is not on Vulkan yet` once per run; 3D geometry occludes inconsistently or disappears behind backgrounds when a game resolves an MSAA depth buffer (`DM_COPY_RESOLVE` with `samples > 1` on a depth aspect). <!-- PEANUTS(upstream-candidate) -->
+- **Cause:** `copy_t2t` (`dm/gfx/vk_android/vka_exec.c`) handled `VK_IMAGE_ASPECT_COLOR_BIT` resolves with `vkCmdResolveImage` and logged `depth resolve is not on Vulkan yet` without resolving depth textures.
+- **Fix:** reuse `t2t_depth_draw` (`dcp_pipeline(VkFormat f, int ms)`) with a dedicated `sampler2DMS` sample-0 fragment shader (`vka_depthresolve_frag` in `dm/gfx/vk_android/vka_depthcopy_spv.h`) for `VK_IMAGE_ASPECT_DEPTH_BIT` resolves (`copy_t2t`), drawing a full-screen depth triangle instead of calling empty-pass `VkRenderingInfo` depth resolve attachments. Stencil-only resolves remain unimplemented (`stencil-only resolve is not on Vulkan yet`).
+- **Found on:** DARK SOULS: REMASTERED 1.0.3 (`01004AB00A260000`) on AYN Thor (`PurpleVK T30` and Qualcomm `512.676.53`: `[dm] [vk] depth resolve drawn (format 130): serial 24 level 0 -> serial 12 level 0, 1920x1080`, `0` depth-resolve REDs, restored depth occlusion).
+- **Check:** `make -C dm/host/tests GAME=0100000000010000 B=/tmp/b /tmp/b/t_android_depth_resolve` (validates embedded `vka_depthcopy_frag` / `vka_depthresolve_frag` SPIR-V headers and `vka_t2tpath.h`), `spirv-val --target-env vulkan1.1`, plus `nxreplay` on Turnip and Qualcomm (`0` depth-resolve REDs).
+<!-- PEANUTS(upstream-candidate) end -->
