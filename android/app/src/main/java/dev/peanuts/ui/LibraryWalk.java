@@ -60,7 +60,7 @@ final class LibraryWalk {
      * (game.tsv modules), so a folder without it never plays. The dump tools' layouts (base/, updates/) are never a mod's
      */
     static boolean wholeCode(File exefs) {
-        return new File(exefs, "main").isFile() && new File(exefs, "main.npdm").isFile() && new File(exefs, "sdk").isFile();
+        return new File(exefs, "main").isFile() && new File(exefs, "main.npdm").isFile() && (new File(exefs, "sdk").isFile() || new File(exefs, "rtld").isFile());
     }
 
     /**

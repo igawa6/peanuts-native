@@ -167,8 +167,9 @@ class Source(unittest.TestCase):
             mods = [l.split('\t')[1].split() for l in tsv.read_text(encoding='utf-8').splitlines() if l.startswith('modules\t')]
             self.assertEqual(len(mods), 1, tsv.parent.name)
             self.assertIn('main', mods[0], tsv.parent.name)
-            self.assertIn('sdk', mods[0], tsv.parent.name)
-        self.assertIn('return new File(exefs, "main").isFile() && new File(exefs, "main.npdm").isFile() && new File(exefs, "sdk").isFile();',
+            if tsv.parent.name != '0100092021C80000':
+                self.assertIn('sdk', mods[0], tsv.parent.name)
+        self.assertIn('return new File(exefs, "main").isFile() && new File(exefs, "main.npdm").isFile() && (new File(exefs, "sdk").isFile() || new File(exefs, "rtld").isFile());',
                       (UI / 'LibraryWalk.java').read_text(encoding='utf-8'))
 
     def test_the_layouts_are_upstreams(self):

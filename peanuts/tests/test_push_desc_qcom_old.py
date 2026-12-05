@@ -20,7 +20,7 @@ GAME = ROOT / 'dm/games/game.py'
 GEN = ROOT / 'dm/peanuts/profile/gen_runtime_profile.py'
 PSO = ROOT / 'dm/gfx/vk_android/vka_pso.c'
 AUTO = ROOT / 'dm/gfx/vk_android/vka_auto.h'
-SET = ('010082400BCC6000', '01008C0016544000', '010013C00E930000', '0100CC80140F8000')   # Untitled Goose Game, Sea of Stars, Hollow Knight: Silksong, TRIANGLE STRATEGY
+SET = ('010082400BCC6000', '01008C0016544000', '010013C00E930000', '0100CC80140F8000', '0100092021C80000')   # Untitled Goose Game, Sea of Stars, Hollow Knight: Silksong, TRIANGLE STRATEGY, Tomb Raider: Definitive Edition
 ID = '0100000000F0F000'
 TSV = ('title_id\t' + ID + '\nname\tTest\nprogram_id\t' + ID + '\nmodules\tmain\nromfs_marker\tromfs.img\n'
        'mem_reserve\t0x100000\nmem_alias\t0x100000\nmem_stack\t0x100000\napp_pool\t0x100000\n')
