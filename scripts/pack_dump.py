@@ -145,7 +145,9 @@ def nup_scan(path):
     code = [p for p in base + sorted((p for p in n.packages if p.kind == nup.UPDATE), key=lambda p: -p.version) if p.exefs != nup.NONE and (pkg(p) / 'exefs/main.npdm').is_file()]
     if not code: raise Error(f'{path}: no package with exefs/main.npdm (neither the base nor an update)')
     app = program_id(pkg(code[0]) / 'exefs/main.npdm')
-    if app & 0xFFF: raise Error(f'{path}: base program ID {app:016X} is not a base title ID')   # a NUP file holds program 0 only (no program index in its packages)
+    # a NUP file holds one program: the game (program 0), or one program of a multi-program application (nximport_cli nup --program n, Hotline Miami
+    # Collection's games), whose main.npdm carries the program ID (the application's with n in its low byte), as a dump folder's program n does
+    if app & 0xF00: raise Error(f'{path}: base program ID {app:016X} is not a base title ID')
     vers = {p.version: pkg(p) for p in n.packages if p.kind == nup.UPDATE}
     if not any(p.romfs != nup.NONE for p in n.packages if p.kind in (nup.BASE, nup.UPDATE)): raise Error(f'{path}: no RomFS in the base or an update')
     dlc = {}
@@ -153,7 +155,7 @@ def nup_scan(path):
         if p.kind != nup.ADDON: continue
         if not 0 < (index := dlc_index(p.title_id, app)) <= 2000: raise Error(f'{path}: add-on {p.title_id:016X} is not a DLC of {app:016X}')
         if p.romfs == nup.NONE: raise Error(f'{path}: add-on {p.title_id:016X} has no RomFS')
-        dlc[app + 0x1000 + index] = pkg(p, '/romfs')
+        dlc[(app & ~0xFF) + 0x1000 + index] = pkg(p, '/romfs')   # named in the application's range, as scan() names them
     if str(n.path).endswith('.nsp'):   # NSP Box writes each DLC, and each version of the game, as an NSP of its own: the ones beside the game's that are of it (found by their content, whatever they are called)
         for f in sorted(Path(n.path).parent.glob('*.nsp')):
             if str(f) == n.path: continue
@@ -161,7 +163,7 @@ def nup_scan(path):
             except (nup.Error, OSError): continue
             for p in m.packages:
                 if p.kind == nup.ADDON and 0 < (index := dlc_index(p.title_id, app)) <= 2000 and p.romfs != nup.NONE:
-                    dlc.setdefault(app + 0x1000 + index, romfs.Path(f'{m.path}:{p.selector}/romfs'))
+                    dlc.setdefault((app & ~0xFF) + 0x1000 + index, romfs.Path(f'{m.path}:{p.selector}/romfs'))
                 elif p.kind == nup.UPDATE and p.title_id == app and p.exefs != nup.NONE and p.romfs != nup.NONE:   # another version of the game, a snapshot of its own
                     vers.setdefault(p.version, romfs.Path(f'{m.path}:{p.selector}'))
     return app, vers, dlc

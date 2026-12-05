@@ -46,6 +46,8 @@ The second line writes the title's icon beside the `.nup`, under the same name w
 
 `peanuts_build.py <files> --dry-run` builds `nximport_cli` first if it is missing, then stops at the profile check.
 
+**A collection whose games are programs of their own.** `nximport_cli --keys <prod.keys> probe <base .nsp>` prints a `programs` line when the title has more than one program (Hotline Miami Collection: `0 1 2`, a picker and two games, which the picker starts with `nn::oe::ExecuteProgram`; the host runs one program). Make a `.nup` of each game with `nup --program <n>`, same arguments otherwise, and give each its own profile under its program ID (the application's ID with `n` in the low byte, as `main.npdm` says): each is then a game of its own in the library. [01, multi-program updates](../../docs/agents/01-extract.md).
+
 ## 2. A dump folder and the survey
 
 The survey and the shader split read a dump folder, not a `.nup`:
