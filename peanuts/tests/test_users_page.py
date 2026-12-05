@@ -36,7 +36,7 @@ class AlwaysSaysWhatItDoes(unittest.TestCase):
         self.assertIn('if (always) UsersPrefs.whoMode(this, WhoPlays.DONT_ASK);', play[:play.index('return;')])
 
     def test_the_switch_names_both_questions(self):
-        self.assertIn('.value("Skips this question and the one before games from shortcuts or frontends")', self.activity)
+        self.assertIn('"Skips this question and the one before games from shortcuts or frontends"', self.activity)
         self.assertNotIn('"Skips this question when the app opens"', self.activity)
 
     def test_the_setting_names_both_questions(self):
@@ -44,7 +44,7 @@ class AlwaysSaysWhatItDoes(unittest.TestCase):
         self.assertIn('{"Ask when the app opens and before games from shortcuts or frontends", "Don\'t ask"}', self.page)
 
     def test_the_question_for_one_game_keeps_its_own_line(self):
-        self.assertIn('.value("Skips this question for this game")', self.activity)
+        self.assertIn('"Skips this question for this game"', self.activity)
 
 
 YAZ0_TEST = REPO / 'android/app/src/jvmtest/java/dev/peanuts/users/Yaz0JvmTest.java'
@@ -98,6 +98,30 @@ class FirmwareReadOnce(unittest.TestCase):
         """Without the mark (a firmware read by an older app), the files decide: the pictures' folder missing reads it once more"""
         b = self.body('public static void addMissingFonts(Activity a)')
         self.assertIn('dev.peanuts.users.FirmwarePictures.dir(a).isDirectory()', b)
+
+
+
+class OneScreen(unittest.TestCase):
+    """On one screen no page puts the Thor's second half under or beside itself (the phone showed the user, the Mii and the picture twice); every action is on
+    the page, and only a second screen gets the big view"""
+    MII = REPO / 'android/app/src/main/java/dev/peanuts/mii'
+
+    def test_second_half_only_on_a_second_screen(self):
+        for page, builder in (('MiiActivity.java', 'this::actions'), ('../users/PictureActivity.java', 'this::panel'), ('../users/WhoPlaysActivity.java', 'this::panel')):
+            src = (self.MII / page).read_text(encoding='utf-8')
+            self.assertIn('bottom.set(Bottom.onSecondScreen(this) ? ' + builder + ' : null)', src, page)
+        users = (USERS / 'UsersPage.java').read_text(encoding='utf-8')
+        self.assertIn("if (!Bottom.onSecondScreen(a)) return;   // one screen: the chosen user's box is in the page already", users)
+
+    def test_the_box_is_on_the_page(self):
+        users = (USERS / 'UsersPage.java').read_text(encoding='utf-8')
+        self.assertIn('View focus = wide ? cardsAndBox() : list();', users)   # a wide screen: cards and the box under them; a phone: the list, the chosen one open
+        for button in ('"Change picture"', '"Rename"', '"Show saves"', '"Switch to " + u.name', '"Remove user"'):
+            self.assertIn(button, users[users.index('private View box(UsersPort.User u)'):users.index('private void buttons(')])
+        who = (USERS / 'WhoPlaysActivity.java').read_text(encoding='utf-8')
+        self.assertIn('col.addView(alwaysHolder, alp);', who)   # Always under the cards, on every screen
+        pic = (USERS / 'PictureActivity.java').read_text(encoding='utf-8')
+        self.assertIn('barHolder.addView(bar());', pic)   # the background and Use this picture on the page
 
 
 if __name__ == '__main__':
