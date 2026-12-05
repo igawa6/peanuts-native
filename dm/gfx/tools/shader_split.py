@@ -97,6 +97,7 @@ GAME = _game.load()   # the current game profile (DM_GAME, required): source gro
 # (Hades, Balatro, Super Mario Galaxy 1 and 2): the split stopped with a KeyError before reading a file, so those games did not build (issue #1388)
 GROUPS, NOTE = GAME.pairs('shader_groups', ''), GAME.get('shader_note')
 KEY_SKIP = tuple(int(x, 0) for x in GAME.get('shader_key_skip', '0+0').split('+'))   # control bytes the keys hash as zeros (key_ctl); dm/games/game.py checks the form
+SABER_PAK = GAME.get('saber_pak', 'off') == 'on'   # PEANUTS: Saber's paks (SnowRunner): stored members sized past their file size read whole, and .sdc shader caches are scanned. Off, the other games' archives are read as before
 # The sources are what the game files hold, with no profile switch: GLSLC outputs in main (glslc_shaders), the outputs the game compiles at run time when a capture is there (DM_GLSLC_CAPTURE,
 # hle_glslc.c), the shader code archives of Unreal paks once decoded on the Mac (uepak.py, DM_OODLE_JOB, hle_oodle.c), the NSP script deciding from the files which of these two to make; and shaders the
 # host saved when the map did not have them (DM_NVN_SHDUMP, read from <version dir>/nvn_shdump or DM_NVN_SHDUMP_DIR: nvn_dumps)
@@ -1564,6 +1565,7 @@ def zip_member(z, name):
     """A zip member's data: zipfile's, or viper_zip_member's for a member the directory calls stored at another size than its file size (Star Fox)"""
     info = z.getinfo(name)
     if info.compress_type == 0 and info.compress_size != info.file_size:
+        if not SABER_PAK: return viper_zip_member(z, info)
         # SnowRunner's paks keep the extra bytes after plain stored data: zipfile reads those members and its CRC check passes. Star Fox's chunk chains do not pass it, and fall back to viper_zip_member
         import zipfile
         try: return z.read(info)
@@ -1673,7 +1675,7 @@ def zip_shaders(path, rel, names, out):
         for nm in names:
             d = zip_member(z, nm); n = len(out)
             scan_blob(d, f'/{rel}/{nm}', out)
-            if len(out) == n and (sdc := sdc_shaders(d, f'/{rel}/{nm}')) is not None: out += sdc
+            if len(out) == n and SABER_PAK and (sdc := sdc_shaders(d, f'/{rel}/{nm}')) is not None: out += sdc
             elif len(out) == n and d[:4] != b'MSHD' and b'\x91\x68\x86\x19' in d: out += glslc_shaders(d, f'/{rel}/{nm}', need=False)
 
 def pgdat_members(d, label):

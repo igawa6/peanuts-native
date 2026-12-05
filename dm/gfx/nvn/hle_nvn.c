@@ -1528,8 +1528,9 @@ enum { CTL_MEMORY_MIN = 64 };   // minSize the event names: more than a handful 
 NVN(nvnCommandBufferBeginRecording, void, NVNcommandBuffer *c) {
     cmd_t *o = CB(c);
     // On hardware a command buffer given no control memory gets the out-of-control-memory event when it starts to record; the host records no control commands and never needs the
-    // memory, but a game's callback keeps its own bookkeeping there (SnowRunner pushes the block into a vector its next recording starts from, null read without it)
-    if (o->cb && !o->ctl_size && !o->ctl_asked) { o->ctl_asked = 1; o->cb(c, NVN_COMMAND_BUFFER_MEMORY_EVENT_OUT_OF_CONTROL_MEMORY, CTL_MEMORY_MIN, o->cb_data); }
+    // memory, but a game's callback keeps its own bookkeeping there (SnowRunner pushes the block into a vector its next recording starts from, null read without it).
+    // Only SnowRunner's profile sets nvn_ctl_event: another game's callback has not been checked against the event
+    if (DM_GAME_NVN_CTL_EVENT && o->cb && !o->ctl_size && !o->ctl_asked) { o->ctl_asked = 1; o->cb(c, NVN_COMMAND_BUFFER_MEMORY_EVENT_OUT_OF_CONTROL_MEMORY, CTL_MEMORY_MIN, o->cb_data); }
     if (o->recording) LOG("[RED] BeginRecording re-entered");
     o->recording = 2;   // 2: recording, no command yet (cmd_alloc sets begin)
 }

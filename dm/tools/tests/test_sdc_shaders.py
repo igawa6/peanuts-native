@@ -11,6 +11,7 @@ import unittest
 import zipfile
 import zlib
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
@@ -90,7 +91,8 @@ class ZipMember(unittest.TestCase):
         data = os.urandom(100)
         z = self.archive(data + bytes(8), data, data)
         z.getinfo('m').compress_size = 108
-        self.assertEqual(ss.zip_member(z, 'm'), data)
+        with mock.patch.object(ss, 'SABER_PAK', True):   # the gate: only a profile with saber_pak on reads these members whole
+            self.assertEqual(ss.zip_member(z, 'm'), data)
 
     def test_chunk_chain_still_goes_to_viper(self):
         data = os.urandom(100)

@@ -91,6 +91,7 @@ int main(void) {
     printf("low_ram_app_pool_mb=%d\n", (int)DM_GAME_LOW_RAM_APP_POOL_MB); printf("render_default_out=%s\n", DM_GAME_RENDER_DEFAULT_OUT);
     printf("place_join_mb=%d\n", (int)DM_GAME_PLACE_JOIN_MB);
     printf("push_desc_qcom_old_off=%d\n", (int)DM_GAME_PUSH_DESC_QCOM_OLD_OFF);
+    printf("nvn_ctl_event=%d\n", (int)DM_GAME_NVN_CTL_EVENT);
     printf("zero_white_lo=%d\n", (int)DM_GAME_ZERO_WHITE_LO);
     printf("zero_white_hi=%d\n", (int)DM_GAME_ZERO_WHITE_HI);
     printf("tex_pool_range=%d\n", (int)DM_GAME_TEX_POOL_RANGE);   // PEANUTS

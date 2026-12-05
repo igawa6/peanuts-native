@@ -85,6 +85,7 @@ int main(int argc, char **argv) {
     printf("low_ram_app_pool_mb=%d\n", (int)p->low_ram_app_pool_mb); printf("render_default_out=%s\n", p->render_default_out);
     printf("place_join_mb=%d\n", (int)p->place_join_mb);
     printf("push_desc_qcom_old_off=%d\n", (int)p->push_desc_qcom_old_off);
+    printf("nvn_ctl_event=%d\n", (int)p->nvn_ctl_event);
     printf("zero_white_lo=%d\n", (int)p->zero_white_lo);
     printf("zero_white_hi=%d\n", (int)p->zero_white_hi);
     printf("tex_pool_range=%d\n", (int)p->tex_pool_range);   // PEANUTS

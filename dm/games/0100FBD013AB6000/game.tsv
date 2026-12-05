@@ -38,6 +38,8 @@ sys_resource	0x0
 # so they stay zero and every shadow is black. White fixes it on the Retroid Pocket 6 (Balemuni Apex v2); the real content is not known.
 zero_white_lo	1240
 zero_white_hi	1302
+nvn_ctl_event	on
+saber_pak	on
 
 # ---- Frame rate ----
 # The game asks for present interval 2 (30 fps). At render scale 1 on a Retroid Pocket 6 it can present every display tick at about 60 fps, but the device then runs hot,
