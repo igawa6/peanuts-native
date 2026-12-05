@@ -44,6 +44,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zsh cmake ninja-build build-essential clang lld pkg-config
 
+      - name: Run targeted build regressions
+        run: |
+          python3 -m venv "$RUNNER_TEMP/test-venv"
+          "$RUNNER_TEMP/test-venv/bin/python" -m pip install --disable-pip-version-check capstone==5.0.7
+          "$RUNNER_TEMP/test-venv/bin/python" -m unittest -v \
+            dm.tools.tests.test_jump_copies \
+            dm.tools.tests.test_mtarc_members \
+            dm.tools.tests.test_split_profile_keys
+
       - name: Install Android SDK components
         shell: bash
         run: |
