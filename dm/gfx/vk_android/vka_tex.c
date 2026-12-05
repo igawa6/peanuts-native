@@ -2077,7 +2077,15 @@ static void img_first_use(vka_img *im, const tex_t *t, VkCommandBuffer cb, int m
     g_st_up[ST_ZERO]++;
     VkImageSubresourceRange rg = {im->aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
     if (im->f.kind >= 3) { VkClearDepthStencilValue z = {0, 0}; vk.vkCmdClearDepthStencilImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &rg); }
-    else if (!compressed(&im->f)) { VkClearColorValue z = {{0}}; vk.vkCmdClearColorImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &rg); }
+    else if (!compressed(&im->f)) {
+        VkClearColorValue z = {{0}};
+        // PEANUTS: a GPU-content colour texture whose nominal width is the profile's zero_white_lo..hi starts white, not zero (SnowRunner: terrain ambient scale `S` reads the alpha
+        // of 1302x1302 / 1240x1240 BGRA8 textures nothing in the replay writes, which left every shadow black). DM_VK_ZERO_WHITE=<lo>,<hi> overrides, 0,0 turns it off
+        unsigned lo = DM_GAME_ZERO_WHITE_LO, hi = DM_GAME_ZERO_WHITE_HI; const char *zw = getenv("DM_VK_ZERO_WHITE");
+        if (zw) { if (sscanf(zw, "%u,%u", &lo, &hi) != 2) lo = hi = 0; }
+        if (hi && t->d.width >= lo && t->d.width <= hi) z.float32[0] = z.float32[1] = z.float32[2] = z.float32[3] = 1.0f;
+        vk.vkCmdClearColorImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &rg);
+    }
     else if (t->mem) { im->from_mem = 1; upload_fill(im, t, cb); cb = vka_up_cur(cb); }   // a compressed texture with no data yet: its storage (zeros) is a valid block pattern; Vulkan cannot clear it
     if (cb) vka_barrier(cb);
 }
