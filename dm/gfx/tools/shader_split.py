@@ -97,6 +97,7 @@ GAME = _game.load()   # the current game profile (DM_GAME, required): source gro
 # (Hades, Balatro, Super Mario Galaxy 1 and 2): the split stopped with a KeyError before reading a file, so those games did not build (issue #1388)
 GROUPS, NOTE = GAME.pairs('shader_groups', ''), GAME.get('shader_note')
 KEY_SKIP = tuple(int(x, 0) for x in GAME.get('shader_key_skip', '0+0').split('+'))   # control bytes the keys hash as zeros (key_ctl); dm/games/game.py checks the form
+SABER_PAK = GAME.get('saber_pak', 'off') == 'on'   # PEANUTS: Saber's paks (SnowRunner): stored members sized past their file size read whole, and .sdc shader caches are scanned. Off, the other games' archives are read as before
 # The sources are what the game files hold, with no profile switch: GLSLC outputs in main (glslc_shaders), the outputs the game compiles at run time when a capture is there (DM_GLSLC_CAPTURE,
 # hle_glslc.c), the shader code archives of Unreal paks once decoded on the Mac (uepak.py, DM_OODLE_JOB, hle_oodle.c), the NSP script deciding from the files which of these two to make; and shaders the
 # host saved when the map did not have them (DM_NVN_SHDUMP, read from <version dir>/nvn_shdump or DM_NVN_SHDUMP_DIR: nvn_dumps)
@@ -1563,7 +1564,12 @@ def zip_local_name(z, info):
 def zip_member(z, name):
     """A zip member's data: zipfile's, or viper_zip_member's for a member the directory calls stored at another size than its file size (Star Fox)"""
     info = z.getinfo(name)
-    if info.compress_type == 0 and info.compress_size != info.file_size: return viper_zip_member(z, info)
+    if info.compress_type == 0 and info.compress_size != info.file_size:
+        if not SABER_PAK: return viper_zip_member(z, info)
+        # SnowRunner's paks keep the extra bytes after plain stored data: zipfile reads those members and its CRC check passes. Star Fox's chunk chains do not pass it, and fall back to viper_zip_member
+        import zipfile
+        try: return z.read(info)
+        except (zipfile.BadZipFile, EOFError): return viper_zip_member(z, info)
     # PEANUTS begin: retry with the verified local name; zipfile still checks overlap and CRC.
     import zipfile
     try:
@@ -1594,6 +1600,49 @@ def viper_shader(d, label):
     if not st: red(f'{label}: a shader binary of no known stage (control +0x56 {ctl[0x56] if len(ctl) > 0x56 else None}, code {code[:4].hex()})')
     if why := check(label, st, ctl, code): red(f'{label} ({st}): {why}')
     return [(f'{label}#VIPER', st, ctl, code)]
+
+SDC_CACHE_VERSION = 20230112
+SDC_ENTRY_HEAD = 0x20
+
+def sdc_inflate(d):
+    """The inflated body of a Saber shader cache (SnowRunner's .sdc files in shader.pak), or None for another file. Two layouts: the compiled cache (shadercachenx.sdc) is
+    u32 20230112, u32 stream length, u32 inflated length, then the stream; a prebuild file (common_nx64_*.sdc) is u32 effect count, u32 index length, u32 stream length, u32 1, the index, and the
+    streams last (one per effect), so the first starts at the end minus the streams' total length"""
+    if len(d) < 16: return None
+    a, b, c, e = struct.unpack_from('<4I', d)
+    if a == SDC_CACHE_VERSION and 12 + b == len(d): start, want = 12, c
+    elif e == 1 and 0 < c <= len(d) - 16 - b: start, want = len(d) - c, None
+    else: return None
+    rest, out = d[start:], []
+    while rest:   # a prebuild file holds one stream per effect, back to back; the compiled cache holds one
+        if rest[:2] != b'x\x01': return None
+        z = zlib.decompressobj()
+        try: out.append(z.decompress(rest))
+        except zlib.error: return None
+        if not z.eof: return None
+        rest = z.unused_data
+    x = b''.join(out)
+    return x if want is None or len(x) == want else None
+
+def sdc_shaders(d, label):
+    """The shaders of a Saber shader cache (sdc_inflate): each is one entry, a 0x20-byte header (u32 0x20, u32 0, u32 control length, u32 0, u32 code length, u32 0, u32 code offset = 0x20 + control
+    length, u32 0), the control section (magic 0x98761234) and the code area right after it. The control section runs 24 bytes past its own +0x20 length in most entries (2200 against 2176;
+    one has 2188), so its length is the header's. One stage each, paired at draw time (separable_pairs): 2,929 of 2,930 entries in SnowRunner's shadercachenx.sdc, 533 vertex and 2,396 pixel.
+    → [(key, stage, control, code)], or None when d is not a shader cache"""
+    x = sdc_inflate(d)
+    if x is None: return None
+    out = []
+    for m in re.finditer(re.escape(CTL_MAGIC), x):
+        c = m.start()
+        if c < SDC_ENTRY_HEAD: continue
+        hl, z0, nctl, z1, ncode, z2, coff, z3 = struct.unpack_from('<8I', x, c - SDC_ENTRY_HEAD)
+        if hl != SDC_ENTRY_HEAD or z0 | z1 | z2 | z3 or coff != hl + nctl or c + nctl + ncode > len(x): continue   # the magic inside another entry's code
+        ctl, code = x[c:c + nctl], x[c + nctl:c + nctl + ncode]
+        st = glslc_stage(ctl, code) if nctl >= 0x24 else None
+        if not st: red(f'{label}: the entry at {c:#x} has no known stage'); continue
+        if why := check(label, st, ctl, code): red(f'{label} ({st}): the entry at {c:#x}: {why}'); continue
+        out.append((f'{label}#SDC@{c:#x}', st, ctl, code))
+    return out
 
 def zip_jobs(files, parts=64):
     """Every member of every zip archive in ranges of about equal length (Portal: the whole game in game.zip, 41,416 members, 4.6 GB inflated, Deflate or stored; its GLSLC outputs are the
@@ -1626,7 +1675,8 @@ def zip_shaders(path, rel, names, out):
         for nm in names:
             d = zip_member(z, nm); n = len(out)
             scan_blob(d, f'/{rel}/{nm}', out)
-            if len(out) == n and d[:4] != b'MSHD' and b'\x91\x68\x86\x19' in d: out += glslc_shaders(d, f'/{rel}/{nm}', need=False)
+            if len(out) == n and SABER_PAK and (sdc := sdc_shaders(d, f'/{rel}/{nm}')) is not None: out += sdc
+            elif len(out) == n and d[:4] != b'MSHD' and b'\x91\x68\x86\x19' in d: out += glslc_shaders(d, f'/{rel}/{nm}', need=False)
 
 def pgdat_members(d, label):
     """A PlatinumGames DAT archive: 'DAT\\0', u32 file count, then the offsets of five tables: file offsets (u32 each), extensions (4 bytes each), names (u32 name length, then one name of that

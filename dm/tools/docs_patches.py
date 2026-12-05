@@ -176,6 +176,10 @@ SWITCH_BINDING = [
      'why': "the total the game's SDK sizes its cache of freed pages from, measured on the game; the pool and the map limit stay the profile's"}),
     ('place_join_mb', '', {'what': "a larger run of a pool's placed parts joined into one", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS: GitHub issues #394, #651
      'why': "a join holds the joined bytes twice for a moment, so the default stays 256 MiB; a larger default for every game once the transient is measured on the phones of 8 GB or less"}),
+    ('zero_white_lo', '', {'what': "a GPU-content colour texture of this width range starts white instead of zero", 'now': 'game', 'goal': 'game', 'purpose': 'rendering',   # PEANUTS
+     'why': "SnowRunner's terrain ambient scale reads textures nothing in the replay writes; the real content on hardware is not known, so this is a stand-in, set per title"}),
+    ('zero_white_hi', '', {'what': "the upper width of that range", 'now': 'game', 'goal': 'game', 'purpose': 'rendering',   # PEANUTS
+     'why': "as zero_white_lo"}),
     ('push_desc_qcom_old', 'off', {'what': "draw and compute layouts without push descriptors on Qualcomm's driver before 512.800", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS: #888, #907
      'why': "off cost Breath of the Wild about 45 % more replay CPU on 512.676 with no difference in its picture, so only games whose push updates of deferred uniform ranges break there take it; the driver bug's own trigger, found and avoided in the replay, would serve every game"}),
     ('sb_gw', 'on', {'what': "a sized storage buffer's stores counted as pending writes for buffer textures", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS: #936
