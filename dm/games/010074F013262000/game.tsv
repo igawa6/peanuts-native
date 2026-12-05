@@ -24,8 +24,9 @@ zip_store	.ard:.arh:.pck:.webm:.metallib
 
 # ---- Memory ----
 # the NPDM declares 32 MB of system resource (virtual address memory) and main never sets a heap: a 5 GB block with a 4.375 GB alias region, where the game maps its memory itself
-mem_reserve	0x140000000
-mem_alias	0x118000000
+# PEANUTS: a 64.125 GB alias region in a 64.75 GB block, so an Android pack, which keeps the game's 60 GB reservation (patches.py), boots without DM_ALIAS_SIZE; it was 0x140000000 / 0x118000000
+mem_reserve	0x1030000000
+mem_alias	0x1008000000
 mem_stack	0x10000000
 app_pool	0xCD500000
 # the NPDM declares 32 MB of system resource
