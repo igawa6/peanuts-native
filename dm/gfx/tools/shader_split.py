@@ -3847,6 +3847,55 @@ def heaps_shaders(d, label):
     if not found: red(f'{label}: no GLSLC output in //BIN= comments')
     return found
 
+# PEANUTS(upstream-candidate): id Tech 6 SER v5 .index/.resources container (DOOM 2016: base/gameresources.index + base/gameresources.resources)
+SER5 = bytes.fromhex('05534552')
+SER5_RP = bytes.fromhex('0a000000') + b'renderProg'
+
+def ser5_index_shaders(path, rel, found):
+    if not path.endswith('.index'): return
+    res_path = path[:-6] + '.resources'
+    if not os.path.isfile(res_path): return
+    with open(path, 'rb') as f:
+        data = f.read()
+    if len(data) < 0x24 or data[:4] != SER5: return
+    pos, entries = 0, []
+    while True:
+        m = data.find(SER5_RP, pos)
+        if m < 0: break
+        p = m + len(SER5_RP)
+        if p + 4 > len(data): break
+        nlen, = struct.unpack_from('<I', data, p); p += 4
+        if p + nlen + 4 > len(data): break
+        fname = data[p:p + nlen].decode('utf-8', 'replace'); p += nlen
+        plen, = struct.unpack_from('<I', data, p); p += 4
+        if p + plen + 16 > len(data): break
+        p += plen
+        off, usz, csz = struct.unpack_from('>QII', data, p)
+        entries.append((fname, off, usz, csz))
+        pos = p + 16
+    if not entries: return
+    res_rel = rel[:-6] + '.resources'
+    with open(res_path, 'rb') as rf:
+        for fname, off, usz, csz in entries:
+            rf.seek(off)
+            raw = rf.read(csz if csz else usz)
+            if csz == 0 or csz == usz:
+                dec = raw
+            else:
+                dec = None
+                for wbits in (-15, 15, 31):
+                    try:
+                        dec = zlib.decompressobj(wbits).decompress(raw)
+                        if len(dec) == usz: break
+                    except Exception:
+                        dec = None
+            if not dec or len(dec) != usz: continue
+            sh = glslc_shaders(dec, f'/{res_rel}#IDCL#{fname}', need=False)
+            sts = {st for _, st, _, _ in sh}
+            if sts == {'vs', 'ps'} and len(sh) == 2:
+                sh = [(f'/{res_rel}#IDCL#{fname}#var0', st, ctl, code) for _, st, ctl, code in sh]
+            found += sh
+
 # PEANUTS(upstream-candidate): Alchemy's igArchive (iga_entries, iga_member, iga_shaders), first met on Crash Team Racing Nitro-Fueled
 IGA = b'IGA\x1a'
 IGA_BLOCK = 0x8000
@@ -4349,6 +4398,9 @@ def scan_file_in(args):
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:8] == b'PH3ARCV\0':   # PEANUTS(upstream-candidate): read only indexed NVN shader members
         p3a_shaders(path, rel, found)
+        return rel, uniq_keys(found), var_pairs(found), trees
+    if head[:4] == SER5 and rel.endswith('.index'):   # PEANUTS(upstream-candidate): id Tech 6 SER v5 .index/.resources (ser5_index_shaders)
+        ser5_index_shaders(path, rel, found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == IGA:   # PEANUTS(upstream-candidate): an Alchemy igArchive (Crash Team Racing Nitro-Fueled's .pak files): GLSLC outputs in its LZMA files (iga_shaders)
         iga_shaders(path, rel, found)

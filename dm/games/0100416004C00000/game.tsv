@@ -1,0 +1,21 @@
+# DOOM (2016) (0100416004C00000), SDK 3
+title_id	0100416004C00000
+program_id	0100416004C00000
+name	DOOM
+ipa	DOOM.ipa
+app_category	public.app-category.games
+build	v0	1.0.0	main=33dc2f0c8185cb4d8a91cc78be4cff55	sdk=0ac561f7b400007b97516d024c903a14
+package	v0
+shader_versions	v0
+modules	main sdk
+romfs_marker	base/gameresources.resources
+zip_store	.bin:.bk2:.pack:.pages:.resources:.texdb
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+shader_groups	/base/=base /virtualtextures/=virtualtextures
+shader_note	DOOM (2016) shaders
+mem_used	0xb000000
+image_raw32	on
