@@ -147,6 +147,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Mega Man 11](0100B0C0086B0000/README.md) | `0100B0C0086B0000` | 1.0.1 | 4.5.0 | MT Framework (Capcom) | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [One Piece Pirate Warriors 4](01008FE00E2F6000/README.md) | `01008FE00E2F6000` | 1.0.0, 1.8.7 | 8.3.2 | Unknown | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [One Piece Odyssey Deluxe Edition](0100D9601A994000/README.md) | `0100D9601A994000` | 1.0.0 | 15.3.0 | Unreal Engine 4.25, CRIWARE | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [LEGO DC Super-Villains](010070D009FEC000/README.md) | `010070D009FEC000` | base game (version not read from the dump) | 4.4.0 | TT Games' engine (Nu2) | NVN |
 | [LEGO MARVEL Super Heroes](01006F600FFC8000/README.md) | `01006F600FFC8000` | 1.0.1 | 9.3.1 | TT Games' engine (Nu2), Havok | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Luigi's Mansion 3](0100DCA0064A6000/README.md) | `0100DCA0064A6000` | 1.4.0 | 7.3.2 | Next Level Games' engine | NVN |
 | [Mario Kart 8 Deluxe](0100152000022000/README.md) | `0100152000022000` | 4.0.0, 4.0.1 | 4.4.0 | Nintendo (sead / agl / gsys, NintendoWare, Pia) | NVN |
