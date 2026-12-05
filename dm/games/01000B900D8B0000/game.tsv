@@ -1,0 +1,38 @@
+# Game profile of Cadence of Hyrule: Crypt of the NecroDancer featuring The Legend of Zelda (Switch, base game v0 + update 1.5.0 = v458752). In bring-up
+# Format: see dm/games/README.md
+# Brace Yourself Games' engine (Crypt of the NecroDancer's) on NVN, FMOD audio, SDK 6.5.0 (as Fire Emblem: Three Houses); modules main + subsdk0 (NintendoSDK_movie) + subsdk1 (GLSLC, NVN's runtime shader compiler) + sdk.
+# RomFS: FMOD banks (sound_banks/, 40 .bank, 1.06 GB), mp4 movies (video/), map points of interest (pois/, .xml), BNTX textures, BFFRT fonts; the shaders are precompiled BNSH containers in shaders_bin/ (18) and 4 BNSH embedded in main, and no game file holds GLSL sources, so the split needs no captured GLSLC outputs.
+
+# ---- Identity ----
+title_id	01000B900D8B0000
+program_id	01000B900D8B0000
+
+# ---- App ----
+name	Cadence of Hyrule: Crypt of the NecroDancer featuring The Legend of Zelda
+ipa	CadenceOfHyrule.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v458752	1.5.0	main=095b8bf19189f1a0323fe41b49abb6ee	subsdk0=305ef5b2e6cd40196faf6e42e21b222d	subsdk1=8d073b25b9abda677e6967cef9ef6070	sdk=b2872a7bcc589969fb7afb8e372414e4
+package	v458752
+shader_versions	v458752
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	sound_banks/DLC_Music_Common.bank
+zip_store	.bank:.bffnt:.bin:.mp4
+
+# ---- Memory ----
+# the survey's guess, Fire Emblem: Three Houses' partition, not measured for this game: main sets a heap of at most the pool − 64 MB, and the NPDM declares 0 MB of system resource (IsVirtualAddressMemoryEnabled is false, as on Horizon)
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+# the rewritten modules take 0x5000000 (80 MB), more than the default 64 MB the host reports: SetHeapSize(pool − 64 MB) failed the pool check, the game ran on a 32 MB heap and died of std::bad_alloc in "Initializing text"
+mem_used	0x5400000
+
+# ---- Shader split ----
+shader_groups	/pois/=pois /sound_banks/=soundbanks /music/=music /video/=video /textures_bin/=texturesbin /shaders_bin/=shadersbin /fonts_bin/=fontsbin /luts_bin/=lutsbin
+shader_note	Cadence of Hyrule shaders
