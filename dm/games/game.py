@@ -394,6 +394,16 @@ def header(g):
         if len(r) != 1 or not re.fullmatch(r'[0-9a-f]{16}', r[0]): sys.exit(f'{g.id}: subgroup_one_lane takes one shader key of 16 lowercase hex digits: {r}')
         sol.append(f'0x{r[0]}ull')
     if len(sol) > 16: sys.exit(f'{g.id}: subgroup_one_lane: at most 16 keys')
+    # Uniform-block float reads floored to whole cells in SPIR-V (vka_shader.c spv_cell_floor_pass, vka_spv_cell_floor): <shader key> <binding> <vec4> <comp> <cells>
+    scf = []
+    for r in g.values('spv_cell_floor'):
+        if len(r) != 5 or not re.fullmatch(r'[0-9a-f]{16}', r[0]) or not all(re.fullmatch(r'[0-9]+', x) for x in r[1:]):
+            sys.exit(f'{g.id}: spv_cell_floor takes <16-hex shader key> <binding> <vec4> <comp> <cells>: {r}')
+        b_, v4, cp, nc = (int(x) for x in r[1:])
+        if not (0 <= cp <= 3 and nc >= 1):
+            sys.exit(f'{g.id}: spv_cell_floor expects comp in 0..3 and cells >= 1: {r}')
+        scf.append(f'{{0x{r[0]}ull, {b_}, {v4}, {cp}, {nc}}}')
+    if len(scf) > 16: sys.exit(f'{g.id}: spv_cell_floor: at most 16 rows')
     asp = g.get('address_space', '0')   # the NPDM's address space type (META +0xc bits 1-3: 1 = 36-bit, 3 = 39-bit): 39 gives the alias region the Switch's 64 GB (dm/host/guest_layout.h)
     if asp not in ('0', '36', '39'): sys.exit(f'{g.id}: address_space must be 36 or 39 (the NPDM\'s address space type): {asp}')
     if g.values('device_api'):   # retired: the NVN API version nvnDeviceGetInteger reports follows the game's SDK for every game (hle_nvn.c nvn_api)
@@ -471,6 +481,7 @@ def header(g):
          f'#define DM_GAME_ROMFS_SUBST {q(rsub)}',
          f'#define DM_GAME_WINDOW_FN {{{", ".join(wfn) or "{\"\", 0, 0, 0, 0}"}}}', f'#define DM_GAME_NWINDOW_FN {len(wfn)}',
          '#define DM_GAME_SUBGROUP_ONE_LANE {' + (', '.join(sol) or '0') + '}', f'#define DM_GAME_NSUBGROUP_ONE_LANE {len(sol)}',
+         '#define DM_GAME_SPV_CELL_FLOOR {' + (', '.join(scf) or '{0, 0, 0, 0, 0}') + '}', f'#define DM_GAME_NSPV_CELL_FLOOR {len(scf)}',
          '#define DM_GAME_MESH_VEGETATION_CUT {' + (', '.join(f'0x{k}ull' for k in vegetation) or '0') + '}',
          f'#define DM_GAME_NMESH_VEGETATION_CUT {len(vegetation)}',
          '#define DM_GAME_MESH_PREPASS_CUT {' + (', '.join(mpc) or '{0, 0, 0, 0}') + '}', f'#define DM_GAME_NMESH_PREPASS_CUT {len(mpc)}',

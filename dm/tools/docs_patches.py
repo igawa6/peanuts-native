@@ -241,6 +241,8 @@ SWITCH_BINDING = [
     ('needs_firmware_fonts', '', {'what': "the Android launcher asks for the firmware's fonts before Play", 'now': 'game', 'goal': 'game', 'purpose': 'runtime',
      'why': "a warning before the start, not what makes the game run: the game is known to stop at boot with Android's fallback font"}),
     ('op_mode', '', {'what': 'the operation mode at start', 'now': 'game', 'goal': 'game', 'purpose': 'runtime', 'why': "the game's controls (handheld: the touch screen instead of a gyro pointer)"}),
+    ('spv_cell_floor', '', {'what': 'uniform-block flipbook offset loads floored to whole cells in SPIR-V (vka_shader.c spv_cell_floor_pass)', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
+     'why': "a game's sprite-sheet flipbook shader samples its one-key-per-frame offset curve at half frames at 60 fps; which shader and binding use that flipbook layout is the game's own"}),
 ]
 
 
