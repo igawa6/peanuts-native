@@ -1,0 +1,41 @@
+# Game profile of Avatar Legends: The Fighting Game (Switch, update 1.0.5 = v327680; the update holds the full RomFS)
+# Format: see dm/games/README.md
+# Abare Engine (bgfx's NVN backend), FMOD sound, SDK 21.4.1, the SDK's movie player (subsdk1), Epic Online Services and four KITT NROs.
+# Status: started from the survey (dm/games/profile_guess.py, peanuts/docs/NEW-GAME.md); its values match nxnative's profile of the same build. The note (README.md) says what is still untested.
+
+# ---- Identity ----
+title_id	0100CBB027BA4000
+program_id	0100CBB027BA4000
+
+# ---- App ----
+name	Avatar Legends: The Fighting Game
+ipa	AvatarLegendsTheFightingGame.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v327680	1.0.5	main=111d0adc8f904c29add1110587c9a0d6	subsdk1=9ee8b5572cc59b036f2ff1c9a042da44	sdk=f6646eb5e62328fc384e53ff7cc7b30b
+package	v327680
+shader_versions	v327680
+
+# ---- Files ----
+# not loaded, main takes nothing from them the host does not supply: subsdk0 (NintendoSDK_OpenGL)
+modules	main subsdk1 sdk
+romfs_marker	data_packages/korra_nightmare.pak
+zip_store	.nro:.pak:.metallib
+
+# ---- Memory ----
+# the NPDM declares 64 MB of system resource (virtual address memory) and main never sets a heap: the game maps its memory itself in the alias region. SDK 21 keeps the
+# SDK's 1 GB node area, so the survey's 4.375 GB alias region aborted nninitStartup (sdk+0x141b9c); 32 GB, as Mina the Hollower's (docs/reference/memory.md)
+mem_reserve	0x828000000
+mem_alias	0x800000000
+mem_stack	0x10000000
+# the host caps StandardAllocator's 60 GB request to the alias region's room, which it reckons with a 62 MB node area; SDK 21's real 1 GB one left the capped
+# 31.69 GB no room (the same abort). 16 GB, Mina the Hollower's own request, leaves the rest of the 32 GB region to the game's later regions
+stdalloc_cap	0x400000000
+app_pool	0xCD500000
+# the NPDM declares 64 MB of system resource
+sys_resource	0x4000000
+
+# ---- Shader split ----
+shader_groups	/data_packages/=datapackages /nro/=nro /.nrr/=nrr /data/=data
+shader_note	Avatar Legends: The Fighting Game shaders

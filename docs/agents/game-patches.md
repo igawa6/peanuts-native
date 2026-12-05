@@ -94,6 +94,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 |---|---|---|---|---|---|---|
 | [Animal Crossing: New Horizons](#animal-crossing-new-horizons) | 0 | 0 | 0 | 0 | 0 | `build` |
 | [ASTRAL CHAIN](#astral-chain) | 0 | 0 | 112 | 0 | 1 | `build` → `game` ×2 |
+| [Avatar Legends: The Fighting Game](#avatar-legends-the-fighting-game) | 1 | 0 | 0 | 0 | 0 | `build` |
 | [Batman: Arkham Knight](#batman-arkham-knight) | 8 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [DARK SOULS: REMASTERED](#dark-souls-remastered) | 2 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Digimon Story Time Stranger](#digimon-story-time-stranger) | 1 | 0 | 0 | 0 | 0 | `build` |
@@ -269,6 +270,15 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   </details>
 
   - host [loader.c:324](../../dm/host/loader.c#L324): build check
+
+### Avatar Legends: The Fighting Game
+
+[Avatar Legends: The Fighting Game](../../dm/games/0100CBB027BA4000/README.md), `0100CBB027BA4000`, [patches.py](../../dm/games/0100CBB027BA4000/patches.py).
+
+- **`build`**, runtime, at goal, checked: 1.0.5: Main.nrr registers only EOS; the startup load loop excludes all four KITT modules: skip NRO registration and loading at startup (EOS only). The cut relies on the startup code of this main and on the NRO and NRR contents of this update
+
+- **1.0.5 `main`** `111d0adc…` ([patches.py:10](../../dm/games/0100CBB027BA4000/patches.py#L10))
+  - cut `+0x1e5780`: b.eq #0x1e59fc -> b #0x1e59fc: take the empty NRO list branch, so the EOS-only Main.nrr is never registered
 
 ### Batman: Arkham Knight
 
@@ -1523,6 +1533,7 @@ Profile keys (`game.tsv`) whose value changes what the host does, set away from 
 | `pso_mtl4 on` | [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) | `game` → `host`, gap | a setting the game was tested with on an iPhone: a default for every game after `regress.py check` on the games |
 | `shader_key_skip 0x770+0x78` | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | `game`, at goal | the engine shares one control section among shaders; leaving GLSLC's compile information out of every game's keys would change every shader key |
 | `shader_key_skip 0x7d0+0x18` | [EA SPORTS FC 27](../../dm/games/0100C49025D3E000/README.md) | `game`, at goal | the engine shares one control section among shaders; leaving GLSLC's compile information out of every game's keys would change every shader key |
+| `stdalloc_cap 0x400000000` | [Avatar Legends: The Fighting Game](../../dm/games/0100CBB027BA4000/README.md) | `game`, at goal | what the regions after it need, measured by the NSP script's region check; the host's cap is the default |
 | `stdalloc_cap 0xa0000000` | [Absolum](../../dm/games/0100A83022A22000/README.md) | `game`, at goal | what the regions after it need, measured by the NSP script's region check; the host's cap is the default |
 | `tbuf_copy off` | [Hogwarts Legacy](../../dm/games/0100F7E00C70E000/README.md) | `game` → `host`, gap | Hogwarts Legacy binds over 1,600 static UE4 skinning texel buffers a frame; copying them every submission burns 4-5 ms of replay CPU and bloats scratch memory, while other titles still need per-submission copies for CPU-refilled particle buffers |
 | `ue_fps_cvar Project.FrameRateLimit` | [SHIN MEGAMI TENSEI V: Vengeance](../../dm/games/010069C01AB82000/README.md) | `game`, at goal | the game's own variable, which its settings apply to t.MaxFPS; the rewriter finds it by name (ue_cvar.py) |
