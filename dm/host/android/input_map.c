@@ -247,6 +247,21 @@ void nxin_motion_to_switch(int rotation, const float a[3], const float w[3], flo
     int o = orient[rotation & 3];
     motion_phone_to_switch(o, g, acc); motion_phone_to_switch(o, w, rot);
 }
+// PEANUTS begin: the turn about the picture's z axis rebuilt for a gyroscope that does not report it (input_map.h)
+void nxin_motion_yaw_fill(nxin_yaw_fill *s, const float acc[3], float rot[3], float dt) {
+    if (!s->init) { memcpy(s->g, acc, sizeof s->g); s->init = 1; }
+    float k = dt > 0 ? dt / 0.25f : 0; if (k > 1) k = 1;
+    for (int i = 0; i < 3; i++) s->g[i] += (acc[i] - s->g[i]) * k;
+    float n = sqrtf(s->g[0] * s->g[0] + s->g[1] * s->g[1] + s->g[2] * s->g[2]);
+    if (!(n > 0.5f && n < 1.5f)) { rot[2] = 0; return; }   // no gravity to go by (a fall, a shake)
+    float uy = -s->g[1] / n, uz = -s->g[2] / n, t = fabsf(uy);
+    const float lo = 0.17365f, hi = 0.34202f;   // sin 10 and sin 20 degrees
+    float w = t <= lo ? 0 : t >= hi ? 1 : (t - lo) / (hi - lo);
+    float f = w > 0 ? uz / uy : 0;
+    if (f > NXIN_YAW_FILL_MAX) f = NXIN_YAW_FILL_MAX; else if (f < -NXIN_YAW_FILL_MAX) f = -NXIN_YAW_FILL_MAX;
+    rot[2] = rot[1] * f * w;
+}
+// PEANUTS end
 int nxin_shake_feed(nxin_shake *s, const float a[3], uint64_t t) {
     if (!s->init) { memcpy(s->g, a, sizeof s->g); s->init = 1; s->last_ns = t; }
     float dt = (float)((double)(t - s->last_ns) / 1e9); s->last_ns = t;
