@@ -4,9 +4,9 @@
 
 Update 1.0.38 (v2228224) over the base game. SDK 10.4.1. Saber Interactive's own engine with Havok, on NVN. Modules `main` and `sdk` only; no `subsdk`, no NRO files.
 
-**Status (current): boots to the title screen.** Retroid Pocket 6 (Adreno 740, system driver only, Turnip not tried), build `53531030a4199b74e82b9c30a808ad9c`: the title screen draws ("Press A"), about 30 fps (overlay), no crash across 1,800 frames (about 60 s, from the log). Two shaders the game binds are still missing from the library (`[RED] vk: shader … is not in the shader library`, two of them); gameplay not tried.
+**Status (current): boots to gameplay.** Retroid Pocket 6 (Adreno 740, Balemuni Apex v2 driver; the tester reports every driver they tried gives the same picture), build `53531030a4199b74e82b9c30a808ad9c`: title screen, menus and a drive in the first map draw, no crash across about 8,000 frames (about 350 s, from the log). Frame rate, from the log's pace lines (watched live, about a minute each): 30.0 to 30.4 fps at render scale 1 (GPU about 13 ms a frame) and 29.4 to 30.2 fps at 2x (GPU 16 to 18 ms); at 2x without the limiter 22.8 to 30.2 fps. Without the limiter and with `present_interval display` it ran about 60 fps at 1x and the device got dangerously hot, so the default is 30. Shadows were near-black until `zero_white_lo`/`zero_white_hi` (see Found on this game).
 
-**Tested on:** Retroid Pocket 6, system GPU driver, 2026-12-04. The profile is the survey's guess plus the shader split; memory keys are still unmeasured.
+**Tested on:** Retroid Pocket 6, Balemuni Apex v2, 2026-12-04 and 2026-12-05. The profile is the survey's guess plus the shader split; memory keys are still unmeasured.
 
 ## Builds
 
@@ -50,12 +50,14 @@ General mechanisms first needed here; each applies to every game:
 - **Stored zip members with trailing bytes.** A pak whose stored members have a larger packed size than file size is plain data, not a chunk chain; `zip_member` reads it with `zipfile` first and falls back to the chain reader only when the CRC fails.
 - **Saber `.sdc` shader caches**, read by `sdc_shaders` in `shader_split.py`. A prebuild file (`common_nx64_*.sdc`) holds one zlib stream per effect, back to back: reading only the first left 34 of the shaders the menu binds out of the library (a black screen).
 - **The out-of-control-memory callback event.** The game's memory callback (`main+0x1a42900`) keeps a vector of control blocks and pushes one on `OUT_OF_CONTROL_MEMORY`; its next recording starts from the first block. The host never sent that event, so the vector stayed empty and the reset after the first submit read null (`CRASH sig=11 addr=0 pc=main+0x1a77048`, identical on both drivers). `nvnCommandBufferBeginRecording` now sends the event once to a command buffer that has a callback and no control memory, as hardware does (`dm/gfx/tests/t_nvn.c` covers it).
+- **A colour texture nothing writes.** The terrain material scales its cube-map ambient by `S = clamp(vertex.z + tex.a)`, and reads the alpha of 1302x1302 and 1240x1240 BGRA8 textures (GPU content, `CPU_NO_ACCESS` pools) that no draw, dispatch, clear or copy in the replay targets (0 dispatches, 0 clears, 0 buffer-to-texture copies over about 1,000 gameplay frames), so they stayed zero and every shadow was black. The profile's `zero_white_lo 1240` / `zero_white_hi 1302` start them white; the real content on hardware is not known, so white is a stand-in. Needs the `zero_white` profile keys.
 
 ## Open
 
+- Known visual issues, not investigated (tester's report, Retroid Pocket 6): water does not appear to flow and the animated location indicator is not visible, so some animation is missing. Cause unknown; candidates are other GPU-written textures the replay never fills (like the two `zero_white` ones), a time constant that does not advance, or constant-buffer writes the replay misses. Not yet tested: two stationary screenshots of water a few seconds apart.
 - Two shaders still missing from the library at the title screen; not yet traced.
-- Gameplay, a measured frame rate, Turnip.
+- Turnip was not tried by me. The median and slowest frame times and the game speed at each cap were not measured: only the pace lines above. 45 and 60 were not measured for speed; 60 is marked experimental (`fps_limit_present 1`) and ran normally in a short drive.
 - Memory keys are the survey's guess; the heap check did not run.
-- Frame rate: no `fps_*` or `present_interval` row, so no cap is offered and the engine's own pacing applies (`FPS-METHODS.md` method J, unmeasured).
+- Frame rate: `present_interval display`, `fps_limit 30`, `fps_modes 30,60`, `fps_limit_present 1` (method: host limiter, `FPS-METHODS.md`). Whether the logic steps by elapsed time was not tested with the 3-second walk at 30 and 60.
 - Not surveyed: the base game's build (v0), the DLC (42 DLC stubs exist, not imported).
 - No companion known for this title.
