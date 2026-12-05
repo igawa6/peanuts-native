@@ -265,12 +265,24 @@ static int cpuw_take(uint64_t s, int add) {   // add: insert; else: remove and s
     return vksm_del(&g_cpuw, s);
 }
 
+// PEANUTS: buffer textures read as images, whose storage the GPU wrote in the submission being recorded (vka_tex_gw_rows). A buffer texture's rows are copied out of its
+// storage (tbuf_rows_copy) by the CPU, which cannot see a write the GPU has not finished: a game that clears such a buffer with a GPU copy and fills it later in the same
+// submission had its lit draws sample the *cleared* rows - Diablo II: Resurrected's light grid (serial 25, 65536x1 RGBA32F) emptied the ground's light for one frame every
+// time the game cleared it (dm/games/0100726014352000). So a row image with a write still pending is refilled from guest memory by the GPU itself, before the draw pass that
+// samples it opens (a transfer cannot be recorded inside a pass). The list is small (light and instance lists) and kept under g_tmu, like the images it holds.
+static vka_img *g_bt[64]; static int g_nbt;
+static void bt_add(vka_img *im) { if (g_nbt < 64) g_bt[g_nbt++] = im; }
+static void bt_del(vka_img *im) { for (int i = 0; i < g_nbt; i++) if (g_bt[i] == im) { g_bt[i] = g_bt[--g_nbt]; return; } }
+static void bt_prune(void) {   // (an image freed without bt_del: drop the dead ones)
+    for (int i = 0; i < g_nbt; ) if (!g_bt[i] || !g_bt[i]->img) g_bt[i] = g_bt[--g_nbt]; else i++;
+}
 static void img_destroy(void *arg) {
     vka_img *im = arg;
     if (im->par) {   // a level child: its views only (the image and its memory are its parent's)
         for (view_ent *v = im->views, *n; v; v = n) { n = v->next; vk.vkDestroyImageView(V.dev, v->v, NULL); free(v); }
         free(im->snap); free(im); return; }
     if (im->zold) { img_destroy(im->zold); im->zold = NULL; }   // (the zero-shared image it left: no holder is left either)
+    bt_del(im);   // PEANUTS: it may be on the buffer textures' list (vka_tex_gw_rows)
     for (view_ent *v = im->views, *n; v; v = n) { n = v->next; vk.vkDestroyImageView(V.dev, v->v, NULL); free(v); }
     if (im->rs) { vks_free(im->rs); vks_va_give(im->va); }   // (its binds dropped or run first)
     if (im->img) vk.vkDestroyImage(V.dev, im->img, NULL);
@@ -705,6 +717,7 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
                      && mr.alignment && so % mr.alignment == 0; }
     if ((u & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) && im->w >= 1024 && im->levels == 1 && im->layers == 1) { static int n; if (n++ < 6)   // UBWC shows as room for its metadata
         VLOG("target %ux%u VkFormat %d%s: %llu bytes (%.2f a texel)", im->w, im->h, f->vk, nfl ? " (format list)" : fl ? " (mutable)" : "", (unsigned long long)mr.size, (double)mr.size / ((double)im->w * im->h)); }
+    if (tbuf) bt_add(im);   // a buffer texture read as an image: its rows may be refilled by the GPU (vka_tex_gw_rows)
     return im;
 }
 
@@ -4642,6 +4655,43 @@ VkSampler vka_samp_default(void) {
                                          .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .maxLod = 0.25f};
               vk.vkCreateSampler(V.dev, &ci, NULL, &s); }
     return s;
+}
+
+// Before the pass that may sample them opens: refill the rows of buffer textures whose storage has a GPU write the CPU cannot read yet. Returns the number refilled.
+int vka_tex_gw_rows(VkCommandBuffer cb) {
+    bt_prune();
+    if (!cb || !g_nbt || !g_ngw) return 0;
+    uint64_t done = vka_done(); int n = 0;
+    for (int i = 0; i < g_nbt; i++) {
+        vka_img *im = g_bt[i];
+        if (!im || !im->img || !im->mem || !im->w || !im->h || !im->f.bpb) continue;
+        uint64_t a = (uint64_t)(uintptr_t)im->mem, b = a + im->L.size, seq = 0;
+        for (int k = 0; k < g_ngw; k++) {   // the newest write into its storage that this submission's GPU work has not reached yet
+            gw_t *w = &g_gw[k];
+            if (w->fence && w->fence <= done) continue;
+            if (w->lo >= b || w->hi <= a) continue;
+            if (w->seq > seq) seq = w->seq;
+        }
+        if (!seq || im->gw_seen >= seq) continue;
+        size_t pitch = (size_t)im->w * (size_t)im->f.bpb;
+        if (!pitch) continue;
+        VkBuffer gb[64]; VkDeviceSize go[64]; uint32_t nr = 0, y = 0;
+        for (; y < im->h && y < 64; y++) {   // every row, where the storage's own memory can be a copy source
+            uint64_t o = (uint64_t)y * pitch, p = o < im->L.size ? im->L.size - o : 0;
+            if (p < pitch) break;
+            if (vka_gpu_addr_run(a + o, pitch, &gb[nr], &go[nr]) < pitch) break;
+            nr++;
+        }
+        if (!nr) continue;
+        if (!n++) vka_barrier(cb);   // (the first one orders the writes the copies read; the last one, below, the draws that read them)
+        for (uint32_t r = 0; r < nr; r++) {
+            VkBufferImageCopy c = {go[r], im->w, 1, {im->aspect, 0, 0, 1}, {0, (int32_t)r, 0}, {im->w, 1, 1}};
+            vk.vkCmdCopyBufferToImage(cb, gb[r], im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        }
+        im->gw_seen = seq;
+    }
+    if (n) vka_barrier(cb);
+    return n;
 }
 
 void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image retirement covers the recording submission
