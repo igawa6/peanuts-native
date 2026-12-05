@@ -314,7 +314,7 @@ typedef struct vka_img {
     uint64_t serial; const uint8_t *mem; nvn_texdesc d; nvn_texlayout L;
     VkImage img; vka_imem m; vka_fmt f; VkImageUsageFlags usage; VkImageAspectFlags aspect;
     uint32_t w, h, depth, layers, levels, samples; uint64_t bytes;
-    VkImageCreateFlags cflags; uint32_t nvf; VkFormat vf[6];   // as created: flags and the view format list (none: nvf 0), for imageless framebuffers (DM_VK_CLASSIC_RP)
+    VkImageCreateFlags cflags; uint32_t nvf; VkFormat vf[2 + VKFL_MAX];   // as created: flags and the view format list (none: nvf 0), for imageless framebuffers (DM_VK_CLASSIC_RP)
     int refs, inited, gpu_owned, cpu_dirty;
     int is_video;
     uint8_t gl_ahb;          // PEANUTS: the image of a GL texture's AHardwareBuffer, imported (vka_tex.c img_create_gl, vka_gl.c): GL draws its content
@@ -383,7 +383,7 @@ typedef struct vka_img {
 } vka_img;
 // The image family and texel buffer switches (DM_VK_IMG_FAMILY, DM_VK_TBUF_STATIC) leave these as they were: the sizes and the offset below are
 // the ones before them on 64-bit Android (arm64-v8a). A change of either struct for another reason updates the numbers
-_Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 760 && __builtin_offsetof(vka_img, gl_ahb) == 252), "vka_imem / vka_img layout");
+_Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 792 && __builtin_offsetof(vka_img, gl_ahb) == 268), "vka_imem / vka_img layout");
 // PEANUTS begin: resolution scale (DM_RES_SCALE, restart only): vka_resscale.h the arithmetic, vka_resscale.inc (in vka_tex.c) the images and what the rest is for
 #include "vka_resscale.h"
 #include "vka_imgdecl.h"   // PEANUTS: the formats its shader images declare (vka_shader.c, vka_draw.c)
