@@ -73,6 +73,7 @@ Not run: the system driver; anything past the camp.
 | Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | second run: **title screen**, 30.0 fps, no missing shader, no crash |
 | Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | third run: title, opening cinematic, then the authentication dialog (7 more shaders missing) |
 | Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | fourth run, with the save's `User Last Online` set: calibration, cinematic, character screen, **Rogue Encampment at 29.9 fps**, no missing shader |
+| Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | diagnostic build (the uncommitted `DM_VK_CPU_FOLLOW_GPU` switch and `[fu]` trace): **Den of Evil**, 60 s with the new follow path on and 60 s off, 4.2 % of frames with the world black on each; no `[RED]` line of its own |
 
 ## Builds
 
@@ -426,25 +427,151 @@ What one part is, and what was read out of it by hand:
   following them. Fixed in the host on `fix/follow-writes-into-no-access-pools`; the three
   measurements that walked it down (re-uploads 0 -> 53 -> 99 -> 16,022) and the counter traces are
   in "Defects" above.
-- **A flicker while running in a dungeon, open**: in the Den of Evil, running makes the picture flicker
-  now and then - the characters' lighting seems to go out, sometimes a whole black frame, very
-  rarely some artifacting. It is not an area transition (the player's own report) and it is not the
-  3D renderer's absence: the game's Legacy graphics look fine, which only says the 2D path is
-  untouched. A per-frame luminance tap (`DM_VK_LUMA`, sampling the centre of the presented frame)
-  found ordinary camp walking steady at 45-78 with no dip, and caught only real transitions (one
-  full black frame at a save mount, then a fade to white over a level load), so the dungeon case is
-  a different one. **Prime suspect is the new follow path**: tracing it while walking in the camp
-  shows it re-uploading hundreds of GPU-owned BC3 textures (256x256 `0x48` 123, `0x44` 80, 128x128
-  `0x44` 75 in 300 traced uploads), and a `gpu_owned` image the CPU also writes - a lightmap-like
-  one - would be replaced by the CPU's copy, which is what "the lights go out" would look like. The
-  build on the device carries `DM_VK_CPU_FOLLOW_GPU=0` to switch that path off at launch for an A/B
-  in the den (the picture goes back to noisy, so it answers only "does the flicker stop").
-- **The guard that would fix it properly** (next session, not yet written): the follow must be
-  range-aware, not image-wide. The host already records each GPU write into guest memory with a
-  sequence (`gw_seen` / the write watch, `vka_tex.c` near the nanscan scan), so a CPU dirty range
-  that overlaps a range the GPU wrote since should leave those bytes to the GPU and upload only the
-  rest. That keeps streamed textures correct and stops a per-frame GPU-written image from being
-  overwritten.
+- **Resolved: the dungeon flicker** (a buffer texture's rows read from storage the GPU wrote in the
+  same submission; the host fix is `vka_tex_gw_rows` in `vka_tex.c`, called from `rp_begin`).
+  In short: the game's light grid (serial 25, 65536x1, format `0x2e`, 1 MiB) is cleared by a GPU copy
+  and filled later in the same submission, and the lit shader sampled the row image the host had
+  filled from the *cleared* storage - 0.3 % of the grid's texels non-zero on the black frame against
+  10.3 % on normal ones, the light pool at 0.0 against a rolling median of 42.3. After the fix the
+  same 100 s walk in Blood Moor has **no** dips (before: 52) and the Den of Evil is clean. What
+  follows is the record of how it was walked down, including the suspects it cleared.
+- **The flicker as it showed, and the new follow path cleared of it**: in the Den of Evil the
+  world loses its lighting now and then - the ground and walls go black for 1 to 13 frames (30 to
+  430 ms at 30 fps), the character, the monsters, the HUD and the automap stay drawn, and very
+  rarely a whole frame is black. It is not an area transition and not the 3D renderer's absence (the
+  game's Legacy graphics look fine, which only says the 2D path is untouched). It comes in
+  **episodes**: on for minutes while the character runs into ground the game is still streaming
+  (4.2 % of frames over the two 60 s measured), then gone by itself once the area settles (0 of
+  1,198 frames in each of two 40 s recordings, ten minutes later at the same spot with every switch
+  back on). Measured on the device with `screenrecord` (1280x720, 30 fps) and a per-frame band
+  luminance offline: a frame is called dark when the band around the character falls below 35 % of
+  its local median; the HUD and automap are unchanged in those frames, so no frame is lost.
+  **The new follow path is not the cause.** A diagnostic build (uncommitted, not for a pull
+  request) carries a live `DM_VK_CPU_FOLLOW_GPU` switch (`VKA_ENV`, an `env` line through `DM_CTL`)
+  and a `[fu]` trace of every upload that path makes. In the den it gave **75 dark frames of 1,793
+  (4.2 %) with the path on and 76 (4.2 %) with it off**, in two 60 s recordings a minute apart. The
+  trace says why: settled, the path uploads 4 to 12 images per 300 frames, all whole-image uploads
+  of small BC textures (serials 204-207, 64x64 `0x44` and 256x256 `0x48`/`0x44`; 5183-5196, 128x128
+  BC3, while the den loaded), which cannot black out the terrain.
+- **Why the den and not the camp or the field**: measured as the light pool around the character (a
+  box over 38-62 % of the width and 32-58 % of the height of the presented frame), the artifact is
+  that pool falling to **3 to 5 % of its normal brightness** for 1 to 13 frames, with the HUD, the
+  automap and the character sprite unchanged. The camp (60 s of walking, 1,798 frames) never falls
+  below **78 %** and Blood Moor (90 s, 2,697 frames) never below **81 %**, with no frame under half;
+  what those two show is the game's own light flicker - single-frame dips to about 80 %, clustered
+  some 0.3 s apart, beside a torch. So the artifact needs ground the player's own light is what
+  lights, which is a dungeon.
+- **Next suspect: the write-back follow** (`DM_VK_WB_FOLLOW`, live), the path that uploads the CPU's
+  writes into an image the GPU wrote once its copy-back has run. In this run it re-uploaded three
+  256x256 BC3 images tens of thousands of times (serial 9953 32,768 uploads, 5720 16,384, 1331,
+  `0x48`, 8,192, about 1.7 a frame), and it keeps doing that with `DM_VK_CPU_FOLLOW_GPU=0`, which
+  is why the A/B above could not see it. Two other paths re-upload as well: 16,384 images
+  "re-uploaded after a GPU write into their storage" (`gw_late`) and the pool-content re-uploads
+  (35,690 in the run, about 3 to 4 a second once the den had settled). Its own A/B has not been
+  measured: `DM_VK_WB_FOLLOW=0` was tried in this run only after the episode had stopped (0 dark
+  frames on both sides). Next: log those uploads by serial with the frame number (`fu_note`, the
+  `[fu]` trace's shape), run the character into new ground until the episode starts, and alternate
+  `DM_VK_WB_FOLLOW=1/0` **inside** the episode with the same recording.
+  **Measured the next day and cleared**: an episode in the den, 45 s with the write-back follow on
+  gave 9 blackouts (11 dark frames) and 45 s with it off gave 8 (9 frames), the same single-frame
+  losses to 3 % of the pool - so this path is not the cause either. What that run did show is the
+  artifact's **shape**: it is *periodic*, one frame every **~5.3 s** (159 frames at 30 fps): 5.84,
+  11.18, 16.25-16.48, 21.89, 27.19, 32.27 s and so on, the same period with both paths off. A
+  per-frame `capture` (112 frames a window, the command's cap: `NREC - 16`) over 7 windows shows the
+  frames' counters are otherwise flat (about 930 draws, 51 passes, 42 clears / copies, 83 barriers),
+  with rare **burst frames** - 1035 and 198 clears / copies, 1094 and 337 barriers, 43 dispatches in
+  one frame - about every 8 to 16 s: a streaming/upload burst the artifact does not line up with yet.
+  The two live A/Bs the switches allow (CPU follow, write-back follow) are both done and both negative.
+- **The cause, measured**: a per-frame luminance tap (`DM_VK_LUMA`: the light pool around the
+  character out of each presented frame, sampled one frame later, logged when it falls under half a
+  slow average) next to a by-serial trace of every re-upload with its frame number (`[ru]`, all four
+  paths, with the share of zero bytes in the uploaded range; `DM_VK_RU_ALL=1` logs every upload). In
+  the den, every near-total blackout (frames 7538, 7567, 7682, 7689, 7730, 7841, 7848, 7888, 8000,
+  8007, 8158, 8165; pool to 3-5 %) has a **`gw-late` re-upload of serial 25** on that frame, and the
+  two darkest ones have nothing else on them at all. Serial 25 is **16384x4, NVN format `0x2e` (16
+  bytes a texel: 1 MiB, the size of the GPU copy the log names, `copy …+0x100000`)** - the game's
+  light data, the texture the terrain's lighting is read from. The share of zero bytes in its
+  storage at that moment is **88-97 %**, and the upload happens on 942 frames of the run while only
+  12 of those frames are dark: what matters is the *content*, not the upload - the game's GPU copy
+  writes a cleared, mostly-zero 1 MiB into the guest storage, the host re-uploads the image from
+  exactly that storage, and the frame drawn next samples the cleared grid (3-5 % light). On the
+  Switch the draws read that memory itself, and the game's following write fills it before anything
+  samples it.
+- **The field does reproduce it, in a milder form, and the uploads are a symptom** (Blood Moor, the
+  player's own spot, 2026-12-05): 52 dips in one walk, each 1 or 2 frames with the light pool at
+  **49-66 % of its average** (the den's were 3-5 %), and each sits on a frame carrying a batch of
+  **11 whole-image uploads of 256x256 / 128x128 BC3 world tiles** on the CPU-follow path (serials
+  6782, 6784, 6785, 6787, 11776, 11778, 11786, 11791, 11913, 11935, 11938). But with
+  `DM_VK_CPU_FOLLOW_GPU=0` the dips continue (19-22 per 1,200 frames, and those dip frames have
+  **no uploads at all**), so the batch is the host reacting to the game rewriting those tiles, not
+  the cause; and `DM_VK_GW_LATE_DEFER=1` changed nothing (18-28 per 1,200 either way). So the
+  artifact is a per-frame loss of the ground's **light**, and neither follow path nor the
+  write-back sync accounts for it. The standing question for the next session: on a dip frame, what
+  does the host do with the light - the per-frame `capture` shows the dim frames carry ~35-77 more
+  clears / copies and ~40-80 more barriers than their neighbours, which is a per-frame burst of
+  work inside the frame, and the pass-level dump (`DM_NVN_PASSDUMP`, or a dip-triggered dump) is
+  the tool that has not been pointed at it yet.
+- **The shader-level probe is identified but does not resolve this game's inputs yet** (same day):
+  `DM_VK_SHADER_STATS=1` names the shader sets (46-47 in Blood Moor, ~23k draws/s); the world's is
+  **vs `90f80bfd53691ff1` / fs `49b520993f6a943d`**, ~220 draws a frame at ~1,140 vertices each, and
+  the per-frame `capture` shows those draws are still issued on dip frames (1,012-1,040 against
+  985-1,033), so the terrain is drawn and comes out black - its lighting input is zero, not its
+  geometry. `DM_VK_TEX_STATS=<fragment key>` is the tool for exactly that (it scans a fragment
+  shader's inputs before its first draw of each frame and logs `tex stats: frame N … above 1/1024
+  x …%; max x …`), but it produced **no lines** for `49b520993f6a943d`, with the fast-path encoder
+  on or off (`DM_VK_ENC=0` changes nothing): this game binds its textures through a **handle table
+  in a storage buffer**, so the direct-descriptor walk finds no texture IDs. `DM_VK_TEX_STATS_TABLE`
+  is the variant that resolves the table (vka_nanscan.c has the format: base word, bias word and
+  per-index offsets) and needs that table's layout for this game's shader before it can run.
+  **Armed at launch** (the launch-time form is `files/env-<title ID>.txt`, which the host lists as
+  `[nxlaunch] env …`; it is the only way, because `DM_VK_ENC=0` mid-run does not stop the encoder -
+  its switch is read when the encoder starts, and the encoder lines kept coming after it was set) the
+  probe still logged **nothing** (`tex stats: from frame 0, the inputs of 1 fragment shader(s) …`
+  then no value lines, in the camp with the world drawing), so the encoder was not the gate either:
+  the recorded descriptor set of this shader holds no texture IDs, i.e. the game's textures come
+  through the handle table. Its shader is known - `49b520993f6a943d` is **ps_other.bin index 1107**
+  (`shader_map.tsv`), its vertex pair `90f80bfd53691ff1` is vs_other.bin index 1346 - and the spec's
+  shape is documented in `vka_nanscan.c` (`<sb>,<base ub>:<word>,<bias ub>:<word>,<index ub>:<word>,
+  <offset…>`); the missing piece is that fragment shader's constant-buffer layout, which its raw SHAD
+  (in the dump folder's `/nvn_shdump`) can give offline. That is the next step, and it is the one
+  that would name the light texture that goes to zero.
+- **Measured, frame for frame: the light grid is empty on the black frame** (2026-12-05).
+  `DM_VK_TEX_STATS=0de8529e13ee3bcd` armed at launch names it: the world's *lit* fragment shader
+  samples **serial 25 - texture ID 701, binding 258, a 65536x1 texture in format `0x2e`** (the most
+  drawn shader, fs `49b520993f6a943d`, is trivial - no textures, no constant or storage buffers, 208
+  bytes - so probing it could never show anything). One `tex stats:` line a frame gives the grid's
+  non-zero share: **10.3 % on normal frames, 0.3 % on the black frame** the probe caught (frame 1423,
+  the light pool 0.0 against a rolling median of 42.3). So the frame is black exactly when that
+  texture is empty: the game's GPU copy writes a cleared 1 MiB into guest storage, the host uploads
+  that state at the next prepare, and the frame's draws sample it, while the game's fill of the same
+  range lands in the same submission *after* those draws - on the Switch the draws read the memory
+  itself and see the filled grid. That accounts for every negative above: skipping the upload leaves
+  the grid stale (sustained darkness), a one-frame deferral changes nothing (the fill and the sample
+  stay in the same submission), and none of the follow paths touch this texture.
+  **Fixed, and measured.** A buffer texture whose storage the GPU wrote in the submission being
+  recorded has its rows refilled **from guest memory by the GPU** (`vkCmdCopyBufferToImage`) when the
+  draw pass that may sample them opens: `vka_tex_gw_rows` in vka_tex.c, called from `rp_begin` in
+  vka_draw.c (branch `fix/buffer-texture-gpu-write`). A transfer cannot be recorded inside a pass, and
+  the pass opens after the game's own copies, so the rows copied are the ones the draws are about to
+  read; the rows taken are those a `gw_t` whose fence has not signalled covers, and the buffer-texture
+  images are kept in a small list under the texture lock. Before: **52 dips** in a 100 s walk in Blood
+  Moor, the light pool down to 20-66 % of a rolling median, the sampled grid 0.3 % non-zero against
+  10.3 % on normal frames. After: **none** in the same walk (the only dips in the recording are the
+  loading screen into the den), and clean in the Den of Evil as well.
+- **The first fix attempt is measured and it is not "stop the upload"** (same day, live switches,
+  40 s of walking each, `DM_VK_LUMA` counting dark frames): baseline **30 dark frames**, and with
+  `DM_VK_GW_LATE_SKIP=25` **121**, in runs of 3 % frames at 2-4 % of the pool instead of single
+  frames - skipping the sync leaves the image with the previous area's light grid, so the world is
+  dark for as long as the grid is never refreshed. The sync has to happen; only its **timing** is
+  wrong. So the next experiment is `DM_VK_GW_LATE_DEFER=1`: on a done write, mark the image and sync
+  it at the *next* prepare instead - the game's clear and its fill of that 1 MiB land one after the
+  other, so a one-frame deferral should hand the image the filled grid rather than the clear.
+- **The range-aware guard is still not written**, and it belongs to the streaming race rather than to
+  the flicker: the follow must be range-aware, not image-wide. The host already records each GPU
+  write into guest memory with a sequence (`gw_seen` / the write watch, `vka_tex.c` near the nanscan
+  scan), so a CPU dirty range that overlaps a range the GPU wrote since should leave those bytes to
+  the GPU and upload only the rest. That keeps streamed textures correct and stops a per-frame
+  GPU-written image from being overwritten - the shape the write-back path's per-frame uploads have.
 - **Driver coverage**: the device's system driver is Turnip 27.0.0-R2 and the launcher's own driver
   choice is the same, so the system and Turnip runs coincide here. The vendor Adreno driver
   (`/vendor/lib64/hw/vulkan.adreno.so`) cannot be used as `DM_VK_DRIVER`: that path needs a driver
