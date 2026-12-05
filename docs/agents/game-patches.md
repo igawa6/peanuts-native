@@ -61,6 +61,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | offline startup and avatar naming | runtime | gap | judgement | 1 | [FANTASY LIFE i: The Girl Who Steals Time](../../dm/games/0100755017EE0000/README.md) | the game assumes an EOS interface and a nonzero name dictionary version; neither is available on the offline host |
 | `build` → `game` | PhysX completion task release | race | gap | judgement | 1 | [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) | a lifetime race in the game's own completion task (its release slot serves this one vtable) |
 | `build` → `game` | render intervals, the forced-interval flag and the render-wait timeout | frame rate | gap | judgement | 1 | [Fire Emblem: Three Houses](../../dm/games/010055D009F78000/README.md) | the game's own tables, flag and timeout |
+| `build` → `game` | skip EOS platform setup and lobby updates offline | runtime | gap | judgement | 1 | [Teenage Mutant Ninja Turtles: Shredder's Revenge](../../dm/games/0100FE701475A000/README.md) | startup and character selection assume an EOS platform exists |
 | `build` → `game` | task ring push and pop barriers | race | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | a data race in the game's own task ring |
 | `build` → `game` | UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c) | address space | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | UE3 inlines the allocator's constructor into the GMalloc setup and has its own vtable layout (25 slots, 32-bit sizes), so the Unreal 4/5 discovery does not apply |
 | `build` → `game` | unused 272-byte slot pool: 4,194,304 → 65,536 slots | address space | gap | judgement | 1 | [Mario + Rabbids® Sparks of Hope](../../dm/games/0100317013770000/README.md) | Sparks of Hope's own init (Kingdom Battle has none) |
@@ -126,6 +127,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Subnautica: Below Zero](#subnautica-below-zero) | 1 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Super Smash Bros. Ultimate](#super-smash-bros-ultimate) | 11 | 0 | 0 | 1 | 0 | `game` |
 | [Taiko Risshiden V DX](#taiko-risshiden-v-dx) | 1 | 0 | 0 | 2 | 0 | `game` |
+| [Teenage Mutant Ninja Turtles: Shredder's Revenge](#teenage-mutant-ninja-turtles-shredders-revenge) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Tetris Effect: Connected](#tetris-effect-connected) | 4 | 0 | 0 | 0 | 0 | `build` → `engine` |
 | [The Legend of Zelda: Breath of the Wild](#the-legend-of-zelda-breath-of-the-wild) | 7 | 0 | 5 | 0 | 0 | `build` → `game` ×2 |
 | [The Legend of Zelda: Echoes of Wisdom](#the-legend-of-zelda-echoes-of-wisdom) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
@@ -1348,6 +1350,20 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x443fac`: frame limiter threshold: N × tick frequency / 60 (umulh by 1/60 → udiv by 60), then 0 when N = 1 (cmp w20, #1; csel x20, xzr, x8, eq): one vsync a frame is the present pacing's; N = 2 keeps the 2 ms rounds
 - **function-matched** (`main` of builds without CUTS): frame limiter threshold: 0 when N = 1: 1 function, 1 cut
 - **function-matched** (`main` of builds without CUTS): frame limiter threshold: 0 when N = 1: 1 function, 1 cut
+
+### Teenage Mutant Ninja Turtles: Shredder's Revenge
+
+[Teenage Mutant Ninja Turtles: Shredder's Revenge](../../dm/games/0100FE701475A000/README.md), `0100FE701475A000`, [patches.py](../../dm/games/0100FE701475A000/patches.py).
+
+- **`build` → `game`**, runtime, gap, judgement: skip EOS platform setup and lobby updates offline. Startup and character selection assume an EOS platform exists
+
+- **v589824 `main`** `24e483af…` ([patches.py:4](../../dm/games/0100FE701475A000/patches.py#L4))
+  - cut `+0x6d1b40`: offline: if the EOS wrapper is null, return the null handle
+  - cut `+0x6d1b44`: otherwise read the wrapped EOS handle at offset 0x10
+  - cut `+0x6d1b48`: return the EOS handle
+  - cut `+0xa2e5f0`: offline: skip the first EOS lobby update in character selection
+  - cut `+0xa2e890`: offline: skip the second EOS lobby update in character selection
+  - cut `+0x89a8c0`: offline: skip EOS platform setup, keep the rest of game startup
 
 ### Tetris Effect: Connected
 

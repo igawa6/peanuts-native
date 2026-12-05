@@ -2406,6 +2406,42 @@ class _Rd:   # a little-endian reader over bytes, with .NET's BinaryReader strin
             if b < 0x80: return s.raw(n)
 
 MGFX = b'MGFX'
+def mgfx10_shaders(d, p, label):
+    """Read NVN bytecode records from MGFX 10 (32-bit buffer and shader counts)."""
+    r = _Rd(d, p + 10)
+    try:
+        buffers = r.un('<I')
+        if buffers > 255: return []
+        for _ in range(buffers):
+            r.str()
+            r.raw(2)
+            params = r.un('<I')
+            if params > 255: return []
+            r.raw(6 * params)  # u32 parameter index, u16 offset
+        count = r.un('<I')
+    except (IndexError, struct.error):
+        return []
+    if not 0 < count <= 255 or d[r.p + 9:r.p + 13] != CTL_MAGIC: return []
+    out = []
+    cursor = r.p
+    for i in range(count):
+        ctl_at = d.find(CTL_MAGIC, cursor + 9)
+        if ctl_at < 0 or ctl_at + 4 > len(d): break
+        shader_at = ctl_at - 9
+        vs, size, ctl_size = struct.unpack_from('<BII', d, shader_at)
+        end = shader_at + 5 + size
+        code_size_at = ctl_at + ctl_size
+        if vs > 1 or code_size_at + 4 >= end or end > len(d): break
+        code_size, = struct.unpack_from('<I', d, code_size_at)
+        if code_size_at + 4 + code_size != end: break
+        ctl, code = d[ctl_at:code_size_at], d[code_size_at + 4:end]
+        stage = ('ps', 'vs')[vs]
+        if code[:4] != GFX_MAGIC or sph_stage(code) != stage or check(label, stage, ctl, code): break
+        out.append((f'{label}#MGFX@{p:#x}#{i}', stage, ctl, code))
+        cursor = end
+    return out if len(out) == count else []
+
+
 def mgfx_effect(d, p, label):
     """A MonoGame effect at d[p:] (Celeste: MonoGame for the Switch, its C# compiled to C++ by Sickhead's BRUTE; 13 in Content/Effects/*.xnb, whose XNB 'S' files are read by EffectReader,
     and SpriteBatch's in main): 'MGFX', u8 version 8, u8 profile, u32 effect key; the constant buffers {name, i16 size, u8 count, {u8 parameter, u16 offset} each}; the shaders {u8 vertex (1) or
@@ -2415,6 +2451,7 @@ def mgfx_effect(d, p, label):
     version 8's or its first shader is not an NVN one (four bytes 'MGFX' anywhere in a main).
     Version 5 (Bastion: MonoGame 3.0's EffectReader, 24 XNB files in Content/Effects and 7 .dx11.mgfxo files in Resources) has no effect key and no constant buffer names, each shader's
     bytecode is a whole GLSLC output of one stage, and its shaders are written in MonoGame's DirectX layout: no sampler names and no attribute list"""
+    if d[p + 4:p + 6] == b'\x0a\x28': return mgfx10_shaders(d, p, label)
     v5 = d[p + 4:p + 5] == b'\x05'
     if d[p + 4:p + 5] != b'\x08' and not v5: return None
     r = _Rd(d, p + (6 if v5 else 10))
@@ -2477,7 +2514,7 @@ def mgfx_effect(d, p, label):
 def mgfx_shaders(d, label):
     out = []
     for m in re.finditer(MGFX, d): out += mgfx_effect(d, m.start(), label) or []
-    if label.endswith('.xnb') and b'EffectReader' in d[:0x200] and not out: red(f'{label}: an XNB effect without an MGFX version 5 or 8 effect of NVN shaders')
+    if label.endswith(('.xnb', '.zxnb')) and b'EffectReader' in d[:0x200] and not out: red(f'{label}: an XNB effect without a supported MGFX effect of NVN shaders')
     return out
 
 def rel_targets(img):
@@ -4465,6 +4502,18 @@ def plain_blob(path, rel, head):
     if head[:4] == ZSTD_MAGIC: d = unzs(path)
     else:
         with open(path, 'rb') as f: d = f.read()
+    if path.endswith('.zxnb'):  # raw DEFLATE-wrapped XNB; only effects carry shader bytecode
+        decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+        try:
+            prefix = decoder.decompress(d, 512)
+            if not prefix.startswith(b'XNBS') or b'EffectReader' not in prefix: return b'', None
+            size, = struct.unpack_from('<I', prefix, 6)
+            if not len(prefix) <= size <= 64 * 1024 * 1024: red(f'/{rel}: invalid XNB size {size}')
+            d = prefix + decoder.decompress(decoder.unconsumed_tail, size - len(prefix) + 1)
+            if not decoder.eof or len(d) != size: red(f'/{rel}: incomplete XNB effect')
+        except (zlib.error, struct.error) as e:
+            red(f'/{rel}: invalid deflated XNB: {e}')
+        head = d[:16]
     if d[:4] == b'SHN!': return d, 'shn'   # PEANUTS: upstream's shader archive of its own reader (shn_shaders), asked before the gzip probe as upstream's scan_whole asked
     if d[:3] == b'\x1f\x8b\x08': d = ungzip(d, '/' + rel); head = d[:16]
     if head[4:5] == b'\x78' and path.endswith('.gz') and (z := gust_gz(d)) is not None: d = z
