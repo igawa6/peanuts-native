@@ -854,6 +854,7 @@ DM_VK_XP_SCISSOR	developer	Diagnostics			text			both
 DM_VK_XP_TS	developer	Diagnostics			text			both						
 DM_VK_XP_TS_SEL	developer	Diagnostics			text			both						
 DM_VK_ZEROLOG	developer	Diagnostics			text			both						
+DM_VK_ZERO_WHITE	developer	Diagnostics			text			both						
 DM_VK_ZLOG	developer	Diagnostics			text			both						
 DM_VK_ZLOG_LINES	developer	Diagnostics			text			both						
 DM_VK_ZLOG_MIN	developer	Diagnostics			text			both						
