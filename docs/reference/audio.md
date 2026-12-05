@@ -390,6 +390,14 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Fix:** the automatic mode keeps to the inaudible 1 % (the finding is logged once, `the sound keeps its speed`); an `audio_follow` file from 0.1.8 is ignored; full following is `PN_AUDIO_FOLLOW=2` only (`peanuts_audiosync.c`).
 - **Found on:** [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) and [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md), several phones.
 - **Check:** `t_peanuts_audiosync`: a game at 0.85 of its pace with two resyncs stays at the inaudible tempo, and an old finding does not turn full following on.
+
+### Audio render update wait blocking the game's audio mutex and audio pace drift under a cap
+
+- **Symptom:** frame stalls behind the game's audio mutex during `AudioRenderSystem::Update`, and `peanuts: the sound follows the game's pace: game 0.500 of real time ... sound +300 ms ahead` during 30 fps caps or FPSLocker cutscene drops.
+- **Cause:** `h_ars_Update` waited up to 15 ms for the audio render thread's next frame while holding the game's own audio mutex, even while the render thread was already blocked in `dm_pcmout_wait`. Meanwhile `peanuts_tick()` passed `nvn_game_fps()` (60) to `pn_as_frame()` even when `nxhost_fps_limit_get()` (e.g. a 30 fps cap or cutscene `flag_cap_u8`) paced the game at 30 fps, so audio pace treated 30 fps as half-speed slow-down.
+- **Fix:** `hle_audren.c` sets an atomic `out_wait` flag (and wakes any waiter) while `render_main` is blocked in `dm_pcmout_wait`, and caps the `DM_AUDREN_WAIT` wait at 6 ms. `peanuts.c` clamps `gfps` in `peanuts_tick()` against `nxhost_fps_limit_get()` before calling `pn_as_frame()`.
+- **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md) 2.1.0, [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md) 1.1.2, and [Xenoblade Chronicles 3](../../dm/games/010074F013262000/README.md) 2.2.1 on AYN Thor and Odin 2 (Turnip 27.0.0-R2).
+- **Check:** `t_peanuts_audiosync` checks that a 30 fps capped stream passed with `game_fps = 30` stays at tempo 1.000 without drift.
 <!-- PEANUTS end -->
 
 ### No virtual audio input devices (SDK 22)
