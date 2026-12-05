@@ -65,6 +65,24 @@ not a host defect to work around.
 
 Not run: the system driver; anything past the camp.
 
+## Offline
+
+Everything this profile was built and measured against is **offline**: single player, from the
+Rogue Encampment into Blood Moor and the Den of Evil. **No online path is tested** - no Battle.net
+login, no online characters, no ladder or seasonal content, nothing that talks to Blizzard's
+services. The game's own menus show them; the runs never entered them.
+
+Two save states, and only one of them is the normal case:
+
+- **A save carried from a Switch works as it is.** A real save carries `User Last Online`, and the
+  game's gate is satisfied by it; that is the save most people moving from a Switch already have, and
+  it needs nothing from the profile or the host.
+- **Starting from scratch needs the game's offline workaround.** With no save, the first start stops
+  at the authentication gate: a new save cannot carry `User Last Online`. The community's Diablo II
+  offline-play guide is the workaround for that, and the test save used for these measurements was
+  prepared by hand to stand in for it (it is scratch, not a save to keep). So: the profile is for
+  offline play, a save from a Switch needs nothing, and a fresh install needs that workaround once.
+
 ## Tested on
 
 | Device | Driver | Build | Result |
