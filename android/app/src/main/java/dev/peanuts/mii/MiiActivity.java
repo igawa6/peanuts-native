@@ -28,8 +28,8 @@ import dev.peanuts.users.UserPictures;
 
 /**
  * Settings › Users › Miis: the player's own Miis, which games list as the console's (MiiStore writes files/mii/database.bin, the host reads it as DM_MII_DB), shared
- * by every user. The top screen shows them as cards with their faces, drawn from the firmware's parts (New Mii and Import Miis first); the bottom screen acts on
- * the focused one: Edit (the Mii editor, MiiEditor), Duplicate and Delete. Import Miis takes the Miis of another Switch emulator (Eden, yuzu, Ryujinx: their
+ * by every user. The page shows them as cards with their faces, drawn from the firmware's parts (New Mii and Import Miis first); a tap or A opens the Mii editor
+ * (MiiEditor), whose menu saves a copy or deletes. A second screen shows the focused one big, with Edit, Duplicate and Delete for touch. Import Miis takes the Miis of another Switch emulator (Eden, yuzu, Ryujinx: their
  * MiiDatabase.dat, a zip of their exported user data, or a .charinfo file; MiiImport, GitHub issue #320). A game started after a change sees it.
  */
 public final class MiiActivity extends Activity {
@@ -78,7 +78,7 @@ public final class MiiActivity extends Activity {
         if (!MiiGl.available(this))
             PUi.add(content, PUi.card(this), 12).addView(PUi.body(this, "Your firmware's Mii parts are missing, so the Miis show as letters. Add your firmware under Console in Settings to see their faces."));
         GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(Bottom.columns(this, wide ? 136 : 100, 5, 380, 5));   // as many as fit beside the bottom half, when it is on this screen
+        grid.setColumnCount(Bottom.columns(this, wide ? 136 : 100, 5, 0, 8));   // as many as fit: nothing beside the grid on one screen any more
         if (miis.size() < MiiStore.MAX_MIIS) { grid.addView(newMii(), cell()); grid.addView(importCard(), cell()); }
         View focus = null;
         for (MiiStore.Mii m : miis) {
@@ -87,8 +87,8 @@ public final class MiiActivity extends Activity {
             if (MiiStore.hex(m.createId).equals(focused)) focus = c;
         }
         PUi.add(content, grid, 12);
-        if (focus != null) { View f = focus; f.post(f::requestFocus); }
-        bottom.set(this::actions);
+        if (focus != null) { View f = focus; f.setFocusedByDefault(true); f.post(f::requestFocus); }   // the first D-pad press lands on it, not on Back
+        bottom.set(Bottom.onSecondScreen(this) ? this::actions : null);   // one screen: a tap edits, the editor's menu copies and deletes; no second card
         Feel.page(content, 1);
     }
 
@@ -124,7 +124,7 @@ public final class MiiActivity extends Activity {
         c.addView(t);
         cards.put(id, c);
         c.setOnFocusChangeListener((v, has) -> { if (has) pick(id); });
-        c.setOnClickListener(Feel.row(v -> { pick(id); v.requestFocus(); }));
+        c.setOnClickListener(Feel.row(v -> { pick(id); MiiEditor.edit(this, EDIT, id); }));   // a tap or A edits
         return c;
     }
 
@@ -317,11 +317,16 @@ public final class MiiActivity extends Activity {
         PUi.confirmDanger(this, "Delete " + m.name + "?", "Games no longer list this Mii. A game that saved it keeps its own copy. A user whose picture it was keeps their background.", "Delete", () -> {
             miis.remove(m);
             if (!save()) return;
-            dev.peanuts.users.UserImages.miiGone(this, MiiStore.hex(m.createId));   // games no longer get it as a user's picture
-            try { UserPictures.forgetMii(getFilesDir(), MiiStore.hex(m.createId)); } catch (IOException ignored) { }
+            forget(this, MiiStore.hex(m.createId));
             focused = null;
             build();
         });
+    }
+
+    /** A deleted Mii (here or in the editor's menu): games no longer get it as a user's picture */
+    static void forget(Context c, String id) {
+        dev.peanuts.users.UserImages.miiGone(c, id);
+        try { UserPictures.forgetMii(c.getFilesDir(), id); } catch (IOException ignored) { }
     }
 
     private boolean save() {

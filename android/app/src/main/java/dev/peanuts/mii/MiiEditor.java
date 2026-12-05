@@ -218,6 +218,7 @@ public final class MiiEditor extends Activity {
         undoButton = headIcon("undo", "Undo", PUi.Kind.TONAL, Feel.button(v -> undo()));
         undoState();
         head.addView(undoButton, square(8));
+        if (index >= 0) head.addView(headIcon("more", "Save as a copy or delete", PUi.Kind.TONAL, Feel.button(v -> more())), square(8));   // a saved Mii: its copy and Delete, which the Miis list does not show any more
         head.addView(headIcon("check", "Done", PUi.Kind.PRIMARY, Feel.heavy(v -> done())), square(8));
         page.addView(head);
         LinearLayout body = new LinearLayout(this);
@@ -644,6 +645,38 @@ public final class MiiEditor extends Activity {
         if (index >= 0) dev.peanuts.users.UserImages.miiChanged(this, MiiStore.hex(m.createId));   // a user whose picture it is gets the new face, in games too
         setResult(RESULT_OK, new Intent().putExtra(EXTRA_MII, MiiStore.hex(m.createId)));
         finish();
+    }
+
+    /** The header's menu for a saved Mii: Save as a copy (the Mii as it is now, as a new Mii; this one stays as it was) and Delete */
+    private void more() {
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(m.name)
+                .setItems(new String[] {"Save as a copy", "Delete " + m.name}, (x, w) -> { Feel.picked(x); if (w == 0) saveCopy(); else delete(); })
+                .setNegativeButton("Cancel", null).create();
+        Feel.dialog(d);
+        d.show();
+        if (d.getWindow() != null) dev.nxnative.android.PadFocus.watch(d.getWindow());
+    }
+
+    private void saveCopy() {
+        if (all.size() >= MiiStore.MAX_MIIS) { Toast.makeText(this, "There are already " + MiiStore.MAX_MIIS + " Miis. Delete one first.", Toast.LENGTH_LONG).show(); return; }
+        MiiStore.Mii copy = m.copy(MiiStore.copyName(m.name));   // a create ID of its own: another Mii for games and pictures
+        all.add(copy);
+        try { MiiStore.save(getFilesDir(), all); }
+        catch (IOException e) { all.remove(copy); Toast.makeText(this, "The copy was not saved: the app could not write its files. Try again.", Toast.LENGTH_LONG).show(); return; }
+        Feel.done(this);
+        setResult(RESULT_OK, new Intent().putExtra(EXTRA_MII, MiiStore.hex(copy.createId)));
+        finish();
+    }
+
+    private void delete() {
+        PUi.confirmDanger(this, "Delete " + m.name + "?", "Games no longer list this Mii. A game that saved it keeps its own copy. A user whose picture it was keeps their background.", "Delete", () -> {
+            MiiStore.Mii gone = all.remove(index);
+            try { MiiStore.save(getFilesDir(), all); }
+            catch (IOException e) { all.add(index, gone); Toast.makeText(this, "The Mii was not deleted: the app could not write its files. Try again.", Toast.LENGTH_LONG).show(); return; }
+            MiiActivity.forget(this, MiiStore.hex(gone.createId));
+            setResult(RESULT_OK);   // no Mii to pick: result() gives null
+            finish();
+        });
     }
 
     private void leave() {
