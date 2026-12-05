@@ -4827,7 +4827,7 @@ def pn_split():   # PEANUTS: dm/peanuts/reuse/split_reuse.py (issue #120): the s
     import split_reuse
     return split_reuse
 
-def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None):   # PEANUTS: pn (split_reuse.Context)
+def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, workers=None):   # PEANUTS: pn (split_reuse.Context)
     """scan_file over jobs in the pool, the results in job order, with a 'progress: <done>/<total>' line at most twice a second (the NSP script shows it as
     the stage's count). The count is of the jobs finished in any order: counted in order it would stall behind one slow archive range while the others finish.
     start is the index of the first job among all the split's jobs (the count's start and ScanCache's keys); batches the cache holds whole are not scanned again.
@@ -4837,18 +4837,26 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None):  
     batches = pn.batches(jobs, start, chunk, cache) if pn and not pn.off else [(start + i, jobs[i:i + chunk]) for i in range(0, len(jobs), chunk)]   # PEANUTS: pn: each kept job a batch of its own
     stream = sink is not None and not pn
     if stream:
+        from collections import deque
         is_cached = {first for first, b in batches if cache.has_batch(first, len(b))}
         done, shown = start + sum(len(b) for first, b in batches if first in is_cached), 0.0
         if is_cached: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
-        todo = [(first, b) for first, b in batches if first not in is_cached]
+        todo = deque((first, b) for first, b in batches if first not in is_cached)
         ready, next_idx = {}, 0
         def drain():
-            nonlocal next_idx
+            nonlocal next_idx, done
             while next_idx < len(batches):
                 first, b = batches[next_idx]
                 if first in is_cached:
                     r = cache.cached(first, len(b))
-                    if r is None: break
+                    if r is None:
+                        is_cached.discard(first)
+                        done -= len(b)
+                        for i in range(len(b)):
+                            cache.have.pop(first + i, None)
+                            cache.on_disk.pop(first + i, None)
+                        todo.appendleft((first, b))
+                        break
                     is_cached.discard(first)
                 elif first in ready:
                     r = ready.pop(first)
@@ -4860,30 +4868,31 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None):  
             drain()
             if isinstance(ex, InProcess):
                 global AT
-                for first, b in todo:
+                while todo:
+                    first, b = todo.popleft()
                     AT = (done, total)
                     r = scan_batch(b); cache.add(first, r); done += len(b)
                     ready[first] = r; drain()
                     if done == start + len(jobs) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
             else:
-                todo_iter = iter(todo)
-                limit = max(getattr(ex, '_max_workers', 4) * 2, 4)
+                limit = max((workers or getattr(ex, '_max_workers', 4)) * 2, 4)
                 futures = {}
                 def refill():
-                    while len(futures) < limit:
-                        nxt = next(todo_iter, None)
-                        if nxt is None: break
-                        first, b = nxt
+                    while len(futures) < limit and todo:
+                        first, b = todo.popleft()
                         futures[ex.submit(scan_batch_spilled, b)] = first
                 refill()
-                while futures:   # a timed wait, not as_completed: the count is shown every half second even while one slow range is all that is left
+                while futures or todo:   # a timed wait, not as_completed: the count is shown every half second even while one slow range is all that is left
+                    if not futures:
+                        refill()
+                        continue
                     finished, _ = cf.wait(futures, timeout=0.5, return_when=cf.FIRST_COMPLETED)
                     for f in finished:   # each result into the cache as it comes
                         first = futures.pop(f)
                         r = unspill(f.result()); cache.add(first, r); done += len(r)
                         ready[first] = r
                     drain(); refill()
-                    if not futures or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+                    if not (futures or todo) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
             drain()
         finally:
             AT = None
@@ -5339,18 +5348,18 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
     pn = pnm.Context(common, zdicts, direct, KEEP, digest_sources(), ResultUnpickler) if pnm else None   # PEANUTS
     with pool(J, common, {}, zdicts, direct) as ex:   # PEANUTS: direct param above
         n = len(big) + len(files)
-        pooled(ex, big, n, cache=cache, sink=consume)   # PEANUTS begin: the files with pn; when a file scanned to check differs, all of them scanned again
+        pooled(ex, big, n, cache=cache, sink=consume, workers=J)   # PEANUTS begin: the files with pn; when a file scanned to check differs, all of them scanned again
         if pn and not pn.off:
             try:
-                file_res = pooled(ex, files, n, len(big), chunk=16, cache=cache, pn=pn)
+                file_res = pooled(ex, files, n, len(big), chunk=16, cache=cache, pn=pn, workers=J)
             except Exception as e:
                 if not (pnm and isinstance(e, pnm.Stale)): raise
-                pn.forget(cache); pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume)
+                pn.forget(cache); pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume, workers=J)
             else:
                 for item in file_res: consume(item)
                 del file_res
         else:
-            pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume)   # PEANUTS end
+            pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume, workers=J)   # PEANUTS end
     stage('sorting the shaders found')
     # PEANUTS: targeted, the second pass is tried too (Fire Emblem Engage's unity default resources borrow a tree the targeted bundles or KNOWN_TREES hold: the targeted scan was
     # abandoned for all 206,874 files); only a file still without a tree falls back, and the tables are compared with the profile's afterwards as always (profile_differs)
