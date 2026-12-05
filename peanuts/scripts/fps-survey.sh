@@ -18,6 +18,7 @@ for f in */game.tsv; do
     case "$rows" in *fpslocker*) m="$m D";; esac
     case "$rows" in *fps_limit_present*) m="$m B";; esac
     case "$rows" in *"present_interval display"*) case "$m" in "") m=" A";; esac;; esac
+    case "$rows" in *"present_interval game"*) [ -f "$t/patches.py" ] && grep -qE '^CUTS[[:space:]]*=' "$t/patches.py" && case "$m" in "") m=" K";; esac;; esac
     case "$rows" in *fps_target*) case "$m" in *F*) ;; *) m="$m C";; esac;; esac
     printf '%-4s %s  %s :: %s\n' "${m# }" "$t" "$name" "$rows"
 done | sort

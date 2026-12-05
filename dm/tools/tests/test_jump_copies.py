@@ -562,21 +562,87 @@ class ScheduledOffsets(unittest.TestCase):
                 self.assertIsNone(self.resolve())
 
 
+def adr_x18(imm): return 0x10000012 | (imm & 3) << 29 | (imm >> 2 & 0x7ffff) << 5
+def cmp_x(reg, imm): return 0xf100001f | imm << 10 | reg << 5
+LDRSW_X0_X17_X16 = 0xb8a07800 | 16 << 16 | 17 << 5   # ldrsw x0, [x17, x16, lsl #2]
+
+
+class ScheduledAdrOffsets(unittest.TestCase):
+    """jump_scheduled_offsets(adr=True) on the shape of Yakuza Kiwami 1.01 main+0x91b24c, entries relative to an adr and the index copied after the guard:
+    cmp w21,#2; …; b.hi; mov w16,w21; …; adrp + add x17; adr x18; ldrsw x0,[x17,x16,lsl #2]; add x18,x18,x0; br x18"""
+    ADR = 44   # the adr's value: adr x18, #+8 at 36
+
+    def setUp(self):
+        self.words = [
+            cmp_w(21, 2), NOP, NOP, NOP, bhi(16, 108),
+            mov(16, 21, False),
+            NOP,
+            ADRP(17, 28, 0x1000), ADDI(17, 17, 0x80),
+            adr_x18(8),
+            LDRSW_X0_X17_X16,
+            ADDR(18, 18, 0),
+        ] + [NOP] * 11 + [BR(18), RET, RET, RET, RET]
+        self.image = bytearray(0x1100)
+        struct.pack_into('<3i', self.image, 0x1080, *(t - self.ADR for t in (96, 100, 104)))
+
+    def resolve(self, slots=None, adr=True):
+        words = list(self.words)
+        for slot, word in (slots or {}).items(): words[slot] = word
+        md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
+        raw = struct.pack('<' + 'I' * len(words), *words)
+        ins = [p for pc in range(0, len(raw), 4) for p in md.disasm(raw[pc:pc + 4], pc)]
+        j = next(i for i, p in enumerate(ins) if p.address == 92)
+        return scope['jump_scheduled_offsets'](ins, j, self.image, (0x1000, 0x100), (0, 112), adr=adr)
+
+    def test_only_the_adr_pass_reads_it(self):
+        self.assertIsNone(self.resolve(adr=False))
+        self.assertEqual(self.resolve(), ([96, 100, 104], 0))
+
+    def test_accepted_variants(self):
+        self.assertEqual(self.resolve({11: ADDR(18, 0, 18)}), ([96, 100, 104], 0))   # add x18, x0, x18
+        self.assertEqual(self.resolve({0: cmp_x(21, 2)}), ([96, 100, 104], 0))       # a 64-bit guard on the copy's source
+        self.assertEqual(self.resolve({0: cmp_x(16, 2), 5: NOP}), ([96, 100, 104], 0))   # no copy, a 64-bit guard on the index
+
+    def test_refused(self):
+        for why, slots in (
+            ('the source changes after the check', {2: ADDI(21, 21, 1) & 0x7fffffff}),
+            ('the b.hi tests other flags', {2: 0xd51b4200}),                                 # msr nzcv, x0
+            ('the b.hi tests another compare', {2: cmp_w(4, 0)}),
+            ('the last write of the index is no copy', {6: ADDI(16, 16, 1) & 0x7fffffff}),
+            ('a 64-bit copy is not followed', {5: mov(16, 21)}),
+            ('another path skips the check', {25: B(100, 8)}),
+            ('the copy is made before the check, its source then changed', {0: mov(16, 21, False), 1: 0x52800015, 2: cmp_w(21, 2), 5: NOP}),   # mov w21, #0
+            ('a call between the adr and the check', {0: adr_x18(44), 1: BLR(5), 2: cmp_w(21, 2), 9: NOP}),
+            ('the adr register is written again before the add', {6: adr_x18(8), 9: mov(18, 1)}),
+        ):
+            with self.subTest(why):
+                self.assertIsNone(self.resolve(slots))
+
+    def test_only_the_adr_form_follows_a_copy(self):
+        struct.pack_into('<3i', self.image, 0x1080, *(t - 0x1080 for t in (96, 100, 104)))   # entries relative to the table, add x18, x0, x17
+        self.assertIsNone(self.resolve({9: NOP, 11: ADDR(18, 0, 17)}))
+        self.assertEqual(self.resolve({0: cmp_x(16, 2), 5: NOP, 9: NOP, 11: ADDR(18, 0, 17)}), ([96, 100, 104], 0))   # no copy: the form the first pass reads
+
+
 class ScheduledOffsetsRewrite(unittest.TestCase):
     """The scheduled resolver through the rewriter itself: analyse_fn's eighth result (its dispatches) merged from the workers, the summary line, and the
     check after the merge that no direct branch of another function enters a dispatch past its guard"""
     F, TABLE = 0x100, 0x2040
 
-    def words(self):
+    def words(self, adr=False):
         f = self.F
+        if adr:   # ScheduledAdrOffsets' form, read by the last pass: cmp w21,#2; …; b.hi; mov w16,w21; …; adrp + add x17; adr x18,#+8; ldrsw x0; add x18,x18,x0
+            return [cmp_w(21, 2), NOP, NOP, NOP, bhi(f + 16, f + 96), mov(16, 21, False), NOP, ADRP(17, f + 28, self.TABLE), ADDI(17, 17, self.TABLE & 0xfff),
+                    adr_x18(8), LDRSW_X0_X17_X16, ADDR(18, 18, 0)] + [NOP] * 11 + [BR(18), RET, RET, RET]
         return [0x51000000 | 7 << 10 | 3 << 5 | 10, 0x7100001f | 2 << 10 | 10 << 5, NOP, NOP, bhi(f + 16, f + 96),   # sub w10,w3,#7; cmp w10,#2; …; b.hi
                 ADRP(7, f + 20, self.TABLE), ADDI(7, 7, self.TABLE & 0xfff), 0xb8a07800 | 10 << 16 | 7 << 5 | 18, ADDR(18, 18, 7)] + [NOP] * 14 + [BR(18), RET, RET, RET]
 
-    def rewrite(self, other, jobs):
+    def rewrite(self, other, jobs, adr=False):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from test_nso_match import image
-        raw = image({self.F: self.words(), 0x400: other})
-        for i in range(3): struct.pack_into('<i', raw, self.TABLE + 4 * i, self.F + 96 + 4 * i - self.TABLE)
+        raw = image({self.F: self.words(adr), 0x400: other})
+        rel = self.F + 44 if adr else self.TABLE
+        for i in range(3): struct.pack_into('<i', raw, self.TABLE + 4 * i, self.F + 96 + 4 * i - rel)
         # The NRO header of ZeroExtendedIndex's rewrite: text 0x0-0x1000, read-only 0x1000-0x3000.
         raw[0x1100:0x111c] = raw[0x20:0x3c]; struct.pack_into('<I', raw, 4, 0x1100)
         struct.pack_into('<ii', raw, 0x1110, 0x3000 - 0x1100, 0x3014 - 0x1100)
@@ -589,9 +655,9 @@ class ScheduledOffsetsRewrite(unittest.TestCase):
         return run, Path(tmp)
 
     def test_the_rewriter_resolves_it_in_its_workers(self):
-        for jobs in (1, 2):
-            with self.subTest(jobs=jobs):
-                run, tmp = self.rewrite([0xb4000040, NOP, RET], jobs)   # cbz x0, +8: a branch of its own function only
+        for jobs, adr in ((1, False), (2, False), (1, True), (2, True)):
+            with self.subTest(jobs=jobs, adr=adr):
+                run, tmp = self.rewrite([0xb4000040, NOP, RET], jobs, adr)   # cbz x0, +8: a branch of its own function only
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 self.assertIn(f'scheduled offset jump tables: {self.F + 92:x}', run.stdout)
                 rows = [line.split('\t') for line in (tmp / 'nro0.sites.tsv').read_text().splitlines()]

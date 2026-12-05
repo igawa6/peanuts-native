@@ -31,9 +31,11 @@ A game can combine methods: Demon Slayer 2 uses an Unreal limiter by name plus W
 | G | **sead dynamic interval, decoupled** | Nintendo sead framework that steps by 60/interval; found by code shape in any build | `fps_decouple sead` | DK Bananza `040074A01BF12000`, Splatoon Raiders `0400380020056000` |
 | H | **Fixed steps per frame** | the framework runs N fixed steps per frame from a mode field | `fps_steps <build> <global> <members> <mode> <count>` | Mario Kart World `0400C3F00006E000` |
 | J | **Game owned only** | the timestep is baked in and nothing above works safely | no rows; record the evidence in the note | MK8D 4.0.1 (1/60 literal at 17 sites, no Warehouse entry) |
+| K | **The game's own interval, cut** | a time-based game picks its present interval in its own code: a build cut makes it ask for 1 but in the scenes that keep 30 (cutscenes), and frames follow the interval it sets | `patches.py` `CUTS` on the interval choice, `present_interval game`, no rate rows | Yakuza Kiwami `0100C9801FEE6000` |
 
 ## Traps already met
 
+- Display pacing presents cutscenes at the cap too. Yakuza Kiwami steps by elapsed time, but plays its in-engine cutscenes at interval 2: at 60 they judder and characters vanish until a camera cut (method K keeps them at 30). Watch a cutscene at each cap.
 - A frame limit on a frame-counting game without a frame step runs it **slow** (frame-rate.md, "A frame limit on a game with a frame step ran it slow").
 - A present cap does nothing without a frame step or an engine limit the host writes (frame-rate.md, "A present cap applies only…").
 - Movies hold 30 fps under a frame step. That is expected, not a bug.
