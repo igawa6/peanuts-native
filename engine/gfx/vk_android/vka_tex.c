@@ -152,6 +152,7 @@ void img_destroy(void *arg) {
         for (view_ent *v = im->views, *n; v; v = n) { n = v->next; vk.vkDestroyImageView(V.dev, v->v, NULL); free(v); }
         free(im->snap); free(im->sb_ph); free(im); return; }
     if (im->zold) { img_destroy(im->zold); im->zold = NULL; }   // (the zero-shared image it left: no holder is left either)
+    vka_tex_bt_del(im);   // it may be on the buffer textures' list (vka_tex_gw_rows)
     for (view_ent *v = im->views, *n; v; v = n) { n = v->next; vk.vkDestroyImageView(V.dev, v->v, NULL); free(v); }
     if (im->rs) { vks_free(im->rs); vks_va_give(im->va); }   // (its binds dropped or run first)
     if (im->img) vk.vkDestroyImage(V.dev, im->img, NULL);
@@ -532,6 +533,7 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
                      && mr.alignment && so % mr.alignment == 0; }
     if ((u & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) && im->w >= 1024 && im->levels == 1 && im->layers == 1) { static int n; if (n++ < 6)   // UBWC shows as room for its metadata
         VLOG("target %ux%u VkFormat %d%s: %llu bytes (%.2f a texel)", im->w, im->h, f->vk, nfl ? " (format list)" : fl ? " (mutable)" : "", (unsigned long long)mr.size, (double)mr.size / ((double)im->w * im->h)); }
+    if (tbuf) vka_tex_bt_add(im);   // a buffer texture read as an image: its rows may be refilled by the GPU (vka_tex_gw_rows)
     return im;
 }
 
