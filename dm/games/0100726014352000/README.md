@@ -585,10 +585,12 @@ What one part is, and what was read out of it by hand:
   `tex_flush_upload` cannot be turned off alone: `gen_runtime_profile.py` refuses
   `tex_dirty_upload on` without it, so the pair stands together. `sparse_plain_all` off and `sb_gw`
   off are **at or below the noise floor** (two identical runs differ by 2.35 % of their pixels;
-  2.31 % and 1.54 % with the keys off), so neither shows an effect at the camp spawn - and `sb_gw`
-  was measured *before* the follow fixes, on the same class of bug (a GPU-written light list read in
-  the same submission) that the buffer-texture rows fix now handles properly. Both are **drop
-  candidates**; the den and the field are the places to confirm it.
+  2.31 % and 1.54 % with the keys off), and with both off a walk into the Den of Evil and back has
+  **no flicker** (its only dips are the loading screen, the same four frames as the fix's own
+  verification). `sb_gw` was measured *before* the follow fixes, on the same class of bug (a
+  GPU-written light list read in the same submission) that the buffer-texture rows fix now handles
+  properly. **Both keys are removed**: the profile keeps `tex_flush_upload` and `tex_dirty_upload`,
+  the two this title needs.
 - **The classic view** has never been seen on the device: the scripted combo triggered its shader
   requests but not the switch. Hold ZL + Minus by hand once and check the original 2D picture.
 - **Input around the name entry**: with the software keyboard up, the on-screen "press the D-pad
