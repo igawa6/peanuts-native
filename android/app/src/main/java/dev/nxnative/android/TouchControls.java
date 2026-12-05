@@ -58,10 +58,12 @@ final class TouchControls extends View {
     private float picX, picY, picW = 1, picH = 1;   // the game's picture in the view, normalized
 
     // The user's layout, one per screen shape (prof: the view's size in steps of 40 units, so a foldable's two screens keep one each): each group (the left stick with L3,
-    // the D-pad, the face buttons, the right stick with R3, the left and the right shoulders with − / +) moved by (gdx, gdy) units and scaled by gsc around its centre,
-    // and where the picture sits in the free space (placeX, placeY: 0 left / top, 0.5 centred, 1 right / bottom; nxhost_picture_place)
-    private static final int GROUPS = 6;
-    private static final String[] GROUP_NAME = {"left stick", "D-pad", "A B X Y", "right stick", "ZL L −", "ZR R +"};
+    // the D-pad, the face buttons, the right stick with R3, the left and the right shoulders with − / +; L3 and R3 on their own with detach) moved by (gdx, gdy) units
+    // and scaled by gsc around its centre, and where the picture sits in the free space (placeX, placeY: 0 left / top, 0.5 centred, 1 right / bottom; nxhost_picture_place)
+    private static final int GROUPS = 8;
+    private static final String[] GROUP_NAME = {"left stick", "D-pad", "A B X Y", "right stick", "ZL L −", "ZR R +", "L3", "R3"};
+    private boolean detach;   // the panel's "L3 / R3 apart from the sticks": groups 6 and 7 instead of riding with groups 0 and 3 (kept for every game)
+    void setDetach(boolean on) { prefs().edit().putBoolean("detach", on).commit(); detach = on; relayout(); }
     private String prof;
     private final float[] gdx = new float[GROUPS], gdy = new float[GROUPS], gsc = new float[GROUPS];
     private float placeX = 0.5f, placeY = 0.5f;
@@ -258,8 +260,8 @@ final class TouchControls extends View {
         long b = buttons[i];
         if (kind[i] == STICK) return stick[i] == 0 ? 0 : 3;
         if (kind[i] == DPAD) return 1;
-        if (b == LS) return 0;
-        if (b == RS) return 3;
+        if (b == LS) return detach ? 6 : 0;
+        if (b == RS) return detach ? 7 : 3;
         if ((b & (A | B | X | Y)) != 0) return 2;
         if ((b & (ZL | L | MINUS)) != 0) return 4;
         return 5;
@@ -291,6 +293,7 @@ final class TouchControls extends View {
 
     private void load() {
         button = toggleButton(getContext());
+        detach = prefs().getBoolean("detach", false);
         for (int g = 0; g < GROUPS; g++) {
             String[] v = prefs().getString("group" + g + "@" + prof, "0 0 1").split(" ");
             try { gdx[g] = Float.parseFloat(v[0]); gdy[g] = Float.parseFloat(v[1]); gsc[g] = Float.parseFloat(v[2]); }
@@ -372,8 +375,8 @@ final class TouchControls extends View {
                 for (int k = 0; k < tool.length; k++) if (tool[k] != null && tool[k].contains(x, y)) { toolTap(k); return true; }
                 dragG = -1;
                 float pad = 10 * unit();
-                for (int g = 0; g < GROUPS; g++)
-                    if (gbox[g] != null && x >= gbox[g].left - pad && x <= gbox[g].right + pad && y >= gbox[g].top - pad && y <= gbox[g].bottom + pad) { dragG = g; break; }
+                for (int k = 0, g; k < GROUPS; k++)   // L3 / R3 (6, 7) first: detached, they sit inside their stick's frame
+                    if (gbox[g = (k + 6) % GROUPS] != null && x >= gbox[g].left - pad && x <= gbox[g].right + pad && y >= gbox[g].top - pad && y <= gbox[g].bottom + pad) { dragG = g; break; }
                 if (dragG < 0 && x >= picX * getWidth() && x <= (picX + picW) * getWidth() && y >= picY * getHeight() && y <= (picY + picH) * getHeight()) dragG = GROUPS;
                 dragId = id; lastX = x; lastY = y;
                 invalidate();
@@ -661,6 +664,11 @@ final class TouchControls extends View {
         android.widget.Button ed = new android.widget.Button(ctx);   // the layout editor (runs onEditStart); the picture's position is in the panel's Picture rows (positionRows)
         ed.setText("Edit the controls layout…");
         ed.setOnClickListener(v -> startEditLayout());
+        CheckBox db = new CheckBox(ctx);
+        db.setText("L3 / R3 apart from the sticks (move them on their own in the editor)");
+        db.setChecked(detach);
+        db.setOnCheckedChangeListener((b, v) -> setDetach(v));
+        box.addView(db);
         box.addView(ed);
     }
 

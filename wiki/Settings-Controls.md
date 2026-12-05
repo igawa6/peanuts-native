@@ -9,7 +9,7 @@ How you play: the on-screen controls, a controller, rumble, button mapping and m
 - **What it does:** the touch buttons over the game. **Auto** (default) draws nothing while a gamepad is connected, **On** always draws them, **Off** never. For every game.
 - **When to toggle:** Off if the controls get in the way and you play with a controller.
 - **Show / hide button** (a switch): the small button at the top centre that hides the on-screen controls. Default on. A long press on it opens the quick menu.
-- In the quick menu (Controls tab): **Opacity**, **Size** (60 to 150 %), **Vibrate on press**, **Show the log over the game**, **Show / hide button (top centre)**, **Reset the controls**, **Edit the controls layout…** (drag a group to move it; a second finger resizes it, 50 to 200 %; the layout is kept per screen shape, so a foldable keeps one layout per screen) and **Position (this screen)** for the picture: Top, Centre, Bottom. <!-- PEANUTS: in-game menus -->
+- In the quick menu (Controls tab): **Opacity**, **Size** (60 to 150 %), **Vibrate on press**, **Show the log over the game**, **Show / hide button (top centre)**, **Reset the controls**, **L3 / R3 apart from the sticks** (off by default: on, L3 and R3 are moved and resized on their own in the layout editor instead of with their sticks), **Edit the controls layout…** (drag a group to move it; a second finger resizes it, 50 to 200 %; the layout is kept per screen shape, so a foldable keeps one layout per screen) and **Position (this screen)** for the picture: Top, Centre, Bottom. <!-- PEANUTS: in-game menus -->
 
 ## Screen rotation
 - **What it does:** **Landscape** (default) or **Automatic**, for the game screen.
