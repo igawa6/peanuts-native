@@ -368,6 +368,12 @@ static int ue_rows(const module_t *m, lock_t *out, int *missing) {
 // The running main's engine limiters, found once: by the first present (dm_fps_lock_tick) or by the graphics layer's present cap, which may ask first (dm_fps_lock_engine, from the acquire)
 #define NROWS (NLOCKS + 4 + NSTEPS)
 static lock_t ue[3], target_lock, steps[NSTEPS > 0 ? NSTEPS : 1]; static const lock_t *rows[NROWS]; static int nrow, nier, ue_missing; static uint8_t *base; static uint32_t display;
+// Unreal's present interval at 40 and 45. A vsync row holds only rates that divide 60, but an Unreal main whose frame limit the rewriter found (ue_fps_cvar, FPS_F32) holds any
+// rate with the interval at 1 and the limit at the cap: so its SyncInterval rows take 40 and 45 too, as interval 1 (60 / 40 = 60 / 45 = 1). LEGO Horizon Adventures sets
+// rhi.SyncInterval 2 (30 fps) and leaves t.MaxFPS at 0: a 45 cap left the interval at 2 and ran at 30. Unreal steps its game time by the time a frame took
+static int ue_fps_row(void) { for (int k = 0; k < 3; k++) if (ue[k].kind == FPS_F32 && ue[k].what) return 1; return 0; }
+static int ue_row(const lock_t *L) { return L >= ue && L < ue + 3; }
+static int row_rate_ok(const lock_t *L, int t) { return rate_ok(L->kind, t) || (ue_row(L) && L->kind == VSYNCS_I32 && t > 30 && ue_fps_row()); }
 static pthread_once_t g_found = PTHREAD_ONCE_INIT;
 static void lock_find(void) {
     for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) {
@@ -434,7 +440,7 @@ static int floor_max(const lock_t *L) {
 }
 // Whether a row can hold cap t: its kind's rates (rate_ok), and for a floor no more vsyncs than the controller's own maximum (while that is unknown, the write waits for it)
 static int row_holds(const lock_t *L, int t) {
-    if (!rate_ok(L->kind, t)) return 0;
+    if (!row_rate_ok(L, t)) return 0;
     int mx = L->kind == MIN_VSYNCS_I32 ? floor_max(L) : L->kind == STEPS_I32 ? STEPS_MAX : 0;
     return !mx || 60 / t <= mx;
 }
@@ -810,7 +816,7 @@ void dm_fps_lock_tick(void) {
                 }
             }
         }
-        else for (int r = 0; r < nrow; r++) if (!rate_ok(rows[r]->kind, t) && rows[r]->kind != STEPS_I32) LOG("main: %s cannot hold %d fps (whole vsyncs only): left as the game sets it (%s)", rows[r]->what, t, src);
+        else for (int r = 0; r < nrow; r++) if (!row_rate_ok(rows[r], t) && rows[r]->kind != STEPS_I32) LOG("main: %s cannot hold %d fps (whole vsyncs only): left as the game sets it (%s)", rows[r]->what, t, src);
         target = t; start_cap = first && t;
         if (!first) for (int r = 0; r < NROWS; r++) nlog[r] = over[r] = 0;
     }
@@ -858,7 +864,7 @@ void dm_fps_lock_tick(void) {
     }
     if (fb.n) fb_tick(target, src);
     for (int r = 0; r < nrow; r++) {
-        const lock_t *L = rows[r]; if (!rate_ok(L->kind, target) || L->kind == STEPS_I32) continue;   // step counts: steps_tick
+        const lock_t *L = rows[r]; if (!row_rate_ok(L, target) || L->kind == STEPS_I32) continue;   // step counts: steps_tick
         uint64_t obj = row_obj(L); if (!obj) continue;   // not created yet
         if (L->kind == MIN_VSYNCS_I32) { sead_pin(obj + L->field, 0); sead_ctl_tune(obj + L->field, target, src); }
         if (L->kind == FPS_F64) {
@@ -886,7 +892,8 @@ void dm_fps_lock_tick(void) {
             if (!rd(a, &cur, sizeof cur)) break;
             if (L->kind == FPS_F32 || L->kind == MS_F32) {
                 int ms = L->kind == MS_F32; float f, w = ms ? ms_want(target) : (float)target; memcpy(&f, &cur, sizeof f); memcpy(&want, &w, sizeof want);
-                if (cur == want || !(ms ? f >= 8 && f <= 100 : f >= 10 && f <= 120)) continue;   // already set, or not set yet (RE Engine: 6000 at boot; Unreal: 0 = no limit until the config sets it)
+                int ue0 = ue_row(L) && !ms && f == 0 && target > 30 && 60 % target;   // Unreal's limit left at 0 (no limit) holds 40 / 45 only once set (row_rate_ok)
+                if (cur == want || (!ue0 && !(ms ? f >= 8 && f <= 100 : f >= 10 && f <= 120))) continue;   // already set, or not set yet (RE Engine: 6000 at boot; Unreal: 0 = no limit until the config sets it)
                 snprintf(was, sizeof was, ms ? "%.3f ms" : "%g", f);
             } else if (L->kind == SECS_F32) {
                 float f, w = 1.0f / (float)target; memcpy(&f, &cur, sizeof f); memcpy(&want, &w, sizeof want);
