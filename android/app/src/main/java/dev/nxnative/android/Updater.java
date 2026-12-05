@@ -88,7 +88,7 @@ final class Updater {
     /** The test app's override (update.txt): key → value; empty in the release app and without the file */
     private static java.util.Map<String, String> override(Context c) {
         java.util.Map<String, String> m = new java.util.HashMap<>();
-        if (BuildConfig.NX_LIVE || BuildConfig.NX_RELEASE) return m;   // PEANUTS: the Peanuts release reads no update.txt either: a file nobody checks would name where its updates come from
+        if (BuildConfig.NX_RELEASE) return m;   // PEANUTS: the Peanuts release reads no update.txt either: a file nobody checks would name where its updates come from
         File f = new File(c.getExternalFilesDir(null), "update.txt");
         try {
             if (!f.isFile()) return m;
@@ -109,7 +109,6 @@ final class Updater {
 
     /** The sources this app asks, in order: UpdateCheck.SOURCES in the release app, those update.txt names in a test app (none without it) */
     static List<UpdateCheck.Source> sources(Context c) {
-        if (BuildConfig.NX_LIVE) return UpdateCheck.SOURCES;
         java.util.Map<String, String> o = override(c);
         List<UpdateCheck.Source> l = new ArrayList<>();
         if (o.isEmpty() && !BuildConfig.NX_PEANUTS_ID.isEmpty() && BuildConfig.APPLICATION_ID.equals("dev.nxnative.android.peanuts")) { l.add(UpdateCheck.github(PEANUTS_REPO)); return l; }   // PEANUTS: official APKs update the standard package; side-by-side builds need update.txt
@@ -142,7 +141,7 @@ final class Updater {
         URL u = new URL(url);
         if (!"https".equals(u.getProtocol())) throw new Failure("not an https link: " + url);
         HttpsURLConnection c = (HttpsURLConnection) u.openConnection();
-        c.setRequestProperty("User-Agent", "BananaNative-updater");
+        c.setRequestProperty("User-Agent", "PeanutsNative-updater");
         c.setRequestProperty("Accept", accept);
         if (fresh) {
             c.setRequestProperty("Cache-Control", "no-cache");
@@ -451,7 +450,7 @@ final class Updater {
         if (size > MAX_APK) throw new Failure("the APK is larger than 1 GB");
         File d = dir(c);
         if (!d.isDirectory() && !d.mkdirs()) throw new Failure("cannot make " + d);
-        String name = "banana-native-" + u.tag().replaceAll("[^A-Za-z0-9._-]", "_");
+        String name = "peanuts-native-" + u.tag().replaceAll("[^A-Za-z0-9._-]", "_");
         File part = new File(d, name + ".part"), apk = new File(d, name + ".apk");
         part.delete(); apk.delete();
         MessageDigest md;
