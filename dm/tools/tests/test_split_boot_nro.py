@@ -11,7 +11,7 @@ sys.path.insert(0, here)
 os.environ.setdefault('DM_GAME', '01007EF00011E000')   # PEANUTS: any profile for shader_split's import (upstream: Mario Tennis Fever, a Switch 2 profile Peanuts does not carry)
 import boot_nro, shader_split
 from test_boot_nro import put
-from test_split_cra import Image
+from test_split_cra import Image, Image2021
 
 
 def nrr(hashes):   # a version 1 NRR (nro_collect.nrr_hashes)
@@ -82,6 +82,17 @@ class RuntimeNros(unittest.TestCase):
                 jobs, arcs = shader_split.cra_jobs([(arc, '42')], nros=[('main part 0', Image(rows).bytes)])
         self.assertEqual(arcs, {arc})
         self.assertEqual([e[1] for _, _, es in jobs for e in es], ['shader/font/font.narc'])
+
+    def test_cra_2021_table_from_the_given_nros(self):
+        # Mario Golf: Super Rush 4.0.0's archive: the same container, the 2021 layout's table and scramble (cra.Index2021)
+        rows = [(0, 0, '', 0, 0, 0), (0, 0, 'shader/font.narc', 0x20, 0x100, 0)]
+        with tempfile.TemporaryDirectory() as t:
+            arc = os.path.join(t, '42'); put(arc, shader_split.CRA + bytes(0x400))
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop('DM_NRO_DIR', None)
+                jobs, arcs = shader_split.cra_jobs([(arc, '42')], nros=[('nro0', Image2021(rows).bytes)])
+        self.assertEqual(arcs, {arc})
+        self.assertEqual([e[1] for _, _, es in jobs for e in es], ['shader/font.narc'])
 
     def test_scan_jobs_passes_the_nros(self):   # the split's main reaches cra_jobs through scan_jobs
         rows = [(0, 0, '', -1, 0, 0), (0, 0, 'shader/font/$', 0, 0x20, 0x100)]
