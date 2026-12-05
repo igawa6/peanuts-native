@@ -115,6 +115,7 @@ static void check(int which) {
     if (which == 23) setenv("DM_FPS_LOCK_ROWS", "94ceae325c205c4b9d6f7235552f28fd,fps_i32,@0x4afc868,1,0,x;94ceae325c205c4b9d6f7235552f28fd,fps_i32,@0x4afc86a,1,0,x", 1);   // one malformed row: none
     if (which == 24) { setenv("DM_FPSLOCKER", "94ceae325c205c4b9d6f7235552f28fd,target_i32,@0x4afc868,1,0", 1); setenv("DM_FPS_LIMIT", "45", 1); }   // reviewed FPSLocker rows for the build go first (one method at a time): they follow the frame limit
     int engine = which != 3 && which != 12 && which != 23 && (which < 17 || which >= 22);   // PEANUTS: 22 (FC 27 1.8d.f570)   // 17-19: a floor does not fix the rate, so presentation keeps the game's interval   // a limiter the host writes: any but another build's main (3) and a main the rewriter found no Unreal variable in (12)
+    if (which == 15) { dm_mods_ready = 0; assert(dm_fps_lock_rates() == 0 && !dm_fps_lock_engine()); dm_mods_ready = 1; }   // asked before the loader relocated the modules (the launcher's panel): not latched
     if (which & 1) assert(dm_fps_lock_engine() == engine);   // the graphics layer's present cap may ask before the first present (the acquire)
     dm_fps_lock_tick();
     assert(dm_fps_lock_engine() == engine);
