@@ -194,4 +194,41 @@ class Resume(unittest.TestCase):
         self.assertEqual(t1, t2)
 
 
+    def test_cache_keeps_entries_on_disk(self):
+        c = ss.ScanCache(self.d, 'D'); c.EVERY = 0
+        self.run_pooled(c)
+        self.assertEqual(len(c.have), 100)
+        self.assertTrue(all(v is None for v in c.have.values()))
+        c2 = self.cache('D')
+        self.assertEqual(len(c2.have), 100)
+        self.assertTrue(all(v is None for v in c2.have.values()))
+        self.assertEqual([r[0] for r in c2.cached(0, 16)], [f'f{i}' for i in range(16)])
+
+    def test_pooled_sink_streams_in_job_order(self):
+        want, _, _ = self.run_pooled(None)
+        got = []
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(ss, 'scan_file', side_effect=fake_scan):
+            ret = ss.pooled(ss.InProcess(lambda: None, ()), self.jobs, 100, 0, 16, self.cache('D'), sink=got.append)
+        self.assertEqual(ret, [])
+        self.assertEqual(got, want)
+        got2 = []
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(ss, 'scan_file', side_effect=fake_scan) as sf:
+            ss.pooled(ss.InProcess(lambda: None, ()), self.jobs, 100, 0, 16, self.cache('D'), sink=got2.append)
+        self.assertEqual(got2, want)
+        self.assertEqual(sf.call_count, 0)
+
+    def test_pooled_sink_rescans_unreadable_pkl(self):
+        want, _, _ = self.run_pooled(None)
+        c = self.cache('D'); c.EVERY = 0
+        self.run_pooled(c)
+        c2 = self.cache('D')
+        pkls = sorted(f for f in os.listdir(self.d) if f.endswith('.pkl'))
+        self.assertTrue(pkls)
+        Path(self.d, pkls[0]).write_bytes(b'not-a-pickle')
+        got = []
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(ss, 'scan_file', side_effect=fake_scan) as sf:
+            ss.pooled(ss.InProcess(lambda: None, ()), self.jobs, 100, 0, 16, c2, sink=got.append)
+        self.assertEqual(got, want)
+        self.assertGreater(sf.call_count, 0)
+
 if __name__ == '__main__': unittest.main()
