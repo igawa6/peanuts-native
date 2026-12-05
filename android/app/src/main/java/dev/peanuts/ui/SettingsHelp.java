@@ -61,6 +61,7 @@ public final class SettingsHelp {
         // Controls
         put(m, "Button mapping", "Which button of your controller presses which Switch button. A game can have its own.", null);
         put(m, "On-screen controls", "When the touch controls show over the game.", "Auto");
+        put(m, "Sticks", "The on-screen sticks. Fixed tilts from the stick's drawn centre. Floating puts the stick where your thumb lands near it. Hidden draws no sticks: put your thumb anywhere on the left or right half of the screen to move that stick.", "Fixed");
         put(m, "Show / hide button", "The small button at the top centre of the game that hides the on-screen controls.", "On");
         put(m, "Controller: in-game panel", "How a controller opens the in-game menus: pressed, the game menu; held, the quick menu. By touch, swipe in from the left edge for the game menu or from the right edge for the quick menu.", "Home, or hold − and +");
         put(m, "Quick menu button", "A button of your own that opens the quick menu in a game at once. Home (on the AYN Thor: Back) still opens the game menu, and held the quick menu.", "Not set");

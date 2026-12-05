@@ -351,6 +351,12 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Cancel", null).show());
         touch.value(touchLabel(TouchControls.mode(this)));
         ctl.addView(touch.view);
+        Ui.Setting sticks = new Ui.Setting(this, "🕹️", "Sticks", null).chevron(this);
+        sticks.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle("Sticks")
+                .setSingleChoiceItems(TouchControls.STICK_NAMES, TouchControls.stickMode(this), (d, w) -> { TouchControls.stickMode(this, w); sticks.value(TouchControls.STICK_NAMES[w]); d.dismiss(); })
+                .setNegativeButton("Cancel", null).show());
+        sticks.value(TouchControls.STICK_NAMES[TouchControls.stickMode(this)]);
+        ctl.addView(sticks.view);
         Ui.Setting rot = new Ui.Setting(this, "🔄", "Screen rotation", null).chevron(this);
         rot.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle("Screen rotation")
                 .setSingleChoiceItems(Prefs.ROTATION_NAMES, Prefs.rotationAuto(this) ? 1 : 0, (d, w) -> { Prefs.rotationAuto(this, w == 1); rot.value(rotationLabel(w == 1)); d.dismiss(); })

@@ -31,6 +31,9 @@ import java.util.Arrays;
  * The "On-screen controls" setting (Settings, the in-game panel; for every game): Auto (the default) draws nothing while a gamepad is connected, not even the show /
  * hide button or the panel's handle (Back or the gamepad's Home button opens the panel), and everything comes back when the last one goes; On keeps them with a gamepad
  * too; Off never draws them, and every touch is the game's touchscreen.
+ * The "Sticks" setting (Settings, the in-game panel; for every game): Fixed (the default) tilts a stick from its drawn centre; Floating takes a touch near a stick
+ * (StickFloat.ZONE) as the stick's centre, draws the stick there while it is held and back home after; Hidden draws no sticks, and a touch anywhere on a stick's half
+ * of the view that is on no other control becomes that stick's centre (L3 / R3 stay drawn). Hidden takes those touches from the game's touchscreen while the controls show.
  */
 final class TouchControls extends View {
     // DM_BTN_* (dm/host/dm_input.h, nn::hid::NpadButton order)
@@ -125,6 +128,22 @@ final class TouchControls extends View {
     /** The "On-screen controls" setting, kept for every game: Auto (hidden while a gamepad is connected), On or Off */
     static int mode(Context c) { int m = Prefs.open(c, "touch_controls").getInt("mode", MODE_AUTO); return m >= 0 && m < MODE_NAMES.length ? m : MODE_AUTO; }
     static void mode(Context c, int m) { Prefs.open(c, "touch_controls").edit().putInt("mode", m).commit(); }
+    static final int STICK_FIXED = 0, STICK_FLOATING = 1, STICK_HIDDEN = 2;
+    static final String[] STICK_NAMES = {"Fixed", "Floating", "Hidden"};
+    /** The "Sticks" setting, kept for every game: Fixed, Floating or Hidden (StickFloat) */
+    static int stickMode(Context c) { int m = Prefs.open(c, "touch_controls").getInt("sticks", STICK_FIXED); return m >= 0 && m < STICK_NAMES.length ? m : STICK_FIXED; }
+    static void stickMode(Context c, int m) { Prefs.open(c, "touch_controls").edit().putInt("sticks", m).commit(); }
+    private int stickMode = STICK_FIXED;
+    // Floating: the pointer on each stick (0 left, 1 right; -1 none) and what its touches are shifted by for the host (the stick's centre − where it came down)
+    private final int[] floatId = {-1, -1};
+    private final float[] floatDx = new float[2], floatDy = new float[2];
+    /** The panel's Sticks row: kept, and applied at once */
+    void setStickMode(int m) {
+        stickMode(getContext(), m);
+        stickMode = m;
+        Native.note("on-screen controls: sticks " + STICK_NAMES[m]);
+        relayout();
+    }
     /** Settings › Show / hide button: the small button at the top centre that shows or hides the controls (on by default), for every game */
     static boolean toggleButton(Context c) { return Prefs.open(c, "touch_controls").getBoolean("button", true); }
     static void toggleButton(Context c, boolean on) { Prefs.open(c, "touch_controls").edit().putBoolean("button", on).commit(); }
@@ -152,6 +171,7 @@ final class TouchControls extends View {
     private void apply() {
         if (input) Native.touchControlsEnable(active() && !editing);   // off: every touch in the picture is the game's touchscreen
         Arrays.fill(pressed, 0); Arrays.fill(prev, 0); Arrays.fill(sticks, 0);
+        if (!active() || editing) Arrays.fill(floatId, -1);   // disabled: the host let go of every pointer (it keeps them while it stays enabled)
         invalidate();
     }
 
@@ -244,6 +264,7 @@ final class TouchControls extends View {
             f[6 * i + 3] = cx[i] / w; f[6 * i + 4] = cy[i] / h; f[6 * i + 5] = r[i] / h;
         }
         int kept = input ? Native.touchControlsSet(f) : -1;
+        Arrays.fill(floatId, -1);   // a new layout: the host let go of every pointer
         boolean was = available;
         available = kept == n;
         if (!available && was != available) Native.note("on-screen controls: this host takes no layout (" + kept + "): not drawn");
@@ -291,6 +312,7 @@ final class TouchControls extends View {
 
     private void load() {
         button = toggleButton(getContext());
+        stickMode = stickMode(getContext());
         for (int g = 0; g < GROUPS; g++) {
             String[] v = prefs().getString("group" + g + "@" + prof, "0 0 1").split(" ");
             try { gdx[g] = Float.parseFloat(v[0]); gdy[g] = Float.parseFloat(v[1]); gsc[g] = Float.parseFloat(v[2]); }
@@ -435,7 +457,13 @@ final class TouchControls extends View {
     }
 
     // ---- Touches: the show / hide button is the launcher's; every other pointer goes to the host ----
-    private void send(int action, int id, float x, float y) { if (input) Native.touch(action, id, x / getWidth(), y / getHeight()); }
+    private void send(int action, int id, float x, float y) {
+        for (int s = 0; s < 2; s++) if (floatId[s] == id) {   // a floating stick's pointer: to the host as if it came down on the stick's centre
+            x += floatDx[s]; y += floatDy[s];
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) { floatId[s] = -1; invalidate(); }   // drawn back home
+        }
+        if (input) Native.touch(action, id, x / getWidth(), y / getHeight());
+    }
 
     private boolean onToggle(float x, float y) { float dx = x - tx, dy = y - ty, g = tr * 2.4f; return button && visible() && dx * dx + dy * dy <= g * g; }   // 24 units: a 48 dp target
 
@@ -452,6 +480,9 @@ final class TouchControls extends View {
                     if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     return true;
                 }
+                int fs = stickMode != STICK_FIXED && active()   // inactive: the touchscreen's; Hidden: each stick takes its half of the view
+                        ? StickFloat.pick(n, kind, stick, cx, cy, r, floatId, e.getX(i), e.getY(i), stickMode == STICK_HIDDEN ? getWidth() / 2f : 0) : -1;
+                if (fs >= 0) { int s = stick[fs]; floatId[s] = id; floatDx[s] = cx[fs] - e.getX(i); floatDy[s] = cy[fs] - e.getY(i); invalidate(); }
                 send(act, id, e.getX(i), e.getY(i));
                 break;
             }
@@ -473,6 +504,7 @@ final class TouchControls extends View {
             case MotionEvent.ACTION_CANCEL:
                 toggleId = -1;
                 removeCallbacks(longPress);
+                Arrays.fill(floatId, -1); invalidate();   // a floated stick goes back home, also at zero tilt
                 send(act, 0, 0, 0);
                 break;
             default:
@@ -526,7 +558,7 @@ final class TouchControls extends View {
             boolean held = pressed[i] != 0;
             fill.setColor(held ? Color.argb(alpha(0.55f), 255, 255, 255) : Color.argb(alpha(0.35f), 0, 0, 0));
             line.setColor(Color.argb(alpha(0.9f), 255, 255, 255));
-            if (kind[i] == STICK) drawStick(c, i);
+            if (kind[i] == STICK) { if (stickMode != STICK_HIDDEN || editing) drawStick(c, i); }   // Hidden: they work, undrawn (the editor still shows where they are)
             else if (kind[i] == DPAD) drawDpad(c, i);
             else {
                 if (shape[i] == SHAPE_SHOULDER) {
@@ -581,11 +613,12 @@ final class TouchControls extends View {
 
     private void drawStick(Canvas c, int i) {
         float sx = sticks[2 * stick[i]], sy = sticks[2 * stick[i] + 1];
-        boolean held = sx != 0 || sy != 0;
+        boolean held = sx != 0 || sy != 0, fl = floatId[stick[i]] >= 0;
+        float x = fl ? cx[i] - floatDx[stick[i]] : cx[i], y = fl ? cy[i] - floatDy[stick[i]] : cy[i];   // Floating: where the thumb came down while it is held
         fill.setColor(Color.argb(alpha(0.25f), 0, 0, 0));
-        c.drawCircle(cx[i], cy[i], r[i], fill);
-        c.drawCircle(cx[i], cy[i], r[i], line);
-        float k = r[i] * 0.55f, kx = cx[i] + sx * k, ky = cy[i] - sy * k;
+        c.drawCircle(x, y, r[i], fill);
+        c.drawCircle(x, y, r[i], line);
+        float k = r[i] * 0.55f, kx = x + sx * k, ky = y - sy * k;
         fill.setColor(held ? Color.argb(alpha(0.6f), 255, 255, 255) : Color.argb(alpha(0.4f), 90, 90, 90));
         c.drawCircle(kx, ky, r[i] * 0.45f, fill);
         c.drawCircle(kx, ky, r[i] * 0.45f, line);
@@ -618,7 +651,7 @@ final class TouchControls extends View {
     Runnable openSettings;
     private void settings() { if (openSettings != null) openSettings.run(); }
 
-    /** The on-screen controls' rows of the in-game panel: Auto / On / Off, opacity, size, the haptic tick, the log over the game, Reset and the layout editor; each applies at once (kept for every game) */
+    /** The on-screen controls' rows of the in-game panel: Auto / On / Off, the sticks, opacity, size, the haptic tick, the log over the game, Reset and the layout editor; each applies at once (kept for every game) */
     void controlRows(Context ctx, LinearLayout box) {
         RadioGroup mg = new RadioGroup(ctx);
         mg.setOrientation(RadioGroup.HORIZONTAL);
@@ -626,6 +659,14 @@ final class TouchControls extends View {
         mg.check(4000 + mode);
         mg.setOnCheckedChangeListener((g, id) -> { mode(ctx, id - 4000); setMode(id - 4000); });
         box.addView(mg);
+        TextView stl = new TextView(ctx);
+        stl.setText("Sticks");
+        RadioGroup sg = new RadioGroup(ctx);
+        sg.setOrientation(RadioGroup.HORIZONTAL);
+        for (int i = 0; i < STICK_NAMES.length; i++) { RadioButton b = new RadioButton(ctx); b.setId(4200 + i); b.setText(STICK_NAMES[i]); sg.addView(b); }
+        sg.check(4200 + stickMode);
+        sg.setOnCheckedChangeListener((g, id) -> setStickMode(id - 4200));
+        box.addView(stl); box.addView(sg);
         TextView ol = new TextView(ctx), sl = new TextView(ctx);
         SeekBar os = new SeekBar(ctx), ss = new SeekBar(ctx);
         CheckBox hb = new CheckBox(ctx), lb = new CheckBox(ctx), tb = new CheckBox(ctx);

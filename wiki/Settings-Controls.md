@@ -8,6 +8,7 @@ How you play: the on-screen controls, a controller, rumble, button mapping and m
 
 - **What it does:** the touch buttons over the game. **Auto** (default) draws nothing while a gamepad is connected, **On** always draws them, **Off** never. For every game.
 - **When to toggle:** Off if the controls get in the way and you play with a controller.
+- **Sticks**: **Fixed** (default) tilts a stick from its drawn centre. **Floating** puts the stick where your thumb lands near it (within 2.5 times its radius of where it is drawn; a touch on a button or the D-pad stays that button), and it goes back home when you let go. **Hidden** draws no sticks: a thumb anywhere on the left half of the screen moves the left stick from where it lands, anywhere on the right half the right stick (buttons, the D-pad and L3 / R3 still work and show). While the controls show, those halves are the sticks', not the game's touchscreen; the show / hide button gives the touchscreen back. For every game; also in the quick menu's Controls tab, where it applies at once.
 - **Show / hide button** (a switch): the small button at the top centre that hides the on-screen controls. Default on. A long press on it opens the quick menu.
 - In the quick menu (Controls tab): **Opacity**, **Size** (60 to 150 %), **Vibrate on press**, **Show the log over the game**, **Show / hide button (top centre)**, **Reset the controls**, **Edit the controls layout…** (drag a group to move it; a second finger resizes it, 50 to 200 %; the layout is kept per screen shape, so a foldable keeps one layout per screen) and **Position (this screen)** for the picture: Top, Centre, Bottom. <!-- PEANUTS: in-game menus -->
 
@@ -44,4 +45,4 @@ Each connected gamepad is a player of its own. The quick menu's **Controllers > 
 
 ## Sources
 
-`MainActivity.java` (`buildSettings`), `GameSettings.java`, `TouchControls.java`, `PadPanel.java`, `PadMapUi.java`, `PadOrder.java`, `Prefs.java`, `android/README.md` (Controllers and players, In-game panel).
+`MainActivity.java` (`buildSettings`), `GameSettings.java`, `TouchControls.java`, `StickFloat.java`, `PadPanel.java`, `PadMapUi.java`, `PadOrder.java`, `Prefs.java`, `android/README.md` (Controllers and players, In-game panel).
