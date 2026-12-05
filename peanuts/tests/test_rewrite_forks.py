@@ -4,6 +4,7 @@ with stand-ins for what it uses. The results must be in_serial's, in order; a ch
 behind. Skipped where os.fork is missing (Windows). No game files."""
 import ast
 import ctypes
+import difflib
 import importlib.util
 import os
 import shutil
@@ -17,6 +18,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = (REPO / 'dm/tools/patch_nso.py').read_text(encoding='utf-8')
+BEFORE_XOR = REPO / 'dm/tools/rewriter_equiv/patch_nso.py.6eb250120879'   # dev's patch_nso.py before masked_eor_guard (6eb25012)
 
 
 def borrowed(names, workers, os_=os):
@@ -279,8 +281,18 @@ class Wiring(unittest.TestCase):
 
     # the files before each later rewriter change of the same output, oldest first: #654 (scheduled offset jump tables through x18), #863 (the table base
     # between the check and the load in check_before_copy), #120's Round 65 (the spin wait search and the x18 scan decode each word once), Round 68 (the spin wait search
-    # in C through rwspin_native), #1310 (a br x18 table bounded by the same check on every path into it)
-    CHAIN = ('d98ba837b4c1', 'aa0f78aee5ab', '8e3599f57768', '5b7e6a2af704', '92ddfa4de33d')
+    # in C through rwspin_native), #1310 (a br x18 table bounded by the same check on every path into it), #1298 (masked_eor_guard: jump_masked_not's XOR guard)
+    CHAIN = ('d98ba837b4c1', 'aa0f78aee5ab', '8e3599f57768', '5b7e6a2af704', '92ddfa4de33d', '6eb250120879')
+
+    def test_the_file_before_the_xor_guard_differs_only_there(self):
+        # masked_eor_guard reads a jump only where every older recognizer gave up, so a module without that guard rewrites the same with the file before it.
+        # Every other change since that file is a rewriter change: the equivalent then follows it, as above
+        lines = SRC.split('\n')
+        b = next(i for i, l in enumerate(lines) if 'PEANUTS(upstream-candidate) begin' in l and 'XOR guard' in l)
+        e = next(i for i in range(b, len(lines)) if 'PEANUTS end' in lines[i])
+        ops = difflib.SequenceMatcher(None, BEFORE_XOR.read_text(encoding='utf-8').split('\n'), lines, autojunk=False).get_opcodes()
+        for tag, _, _, j1, j2 in ops:
+            if tag != 'equal': self.assertTrue(b <= j1 and j2 <= e + 1, f'patch_nso.py lines {j1 + 1}..{j2} changed outside the XOR guard: the rewriter changed')
 
     def test_the_pack_script_runs_it_in_the_worker(self):
         pack = (REPO / 'scripts/pack_android.py').read_text(encoding='utf-8')

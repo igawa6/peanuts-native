@@ -1296,9 +1296,30 @@ def copied_base(insl, k, rb):
         if lo is not None and p.mnemonic == 'adrp' and ops[0] == r: return p.operands[1].imm + lo
         return None
     return None
+# PEANUTS(upstream-candidate) begin: jump_masked_not's XOR guard (Bookbound Brigade); dm/tools/rewriter_equiv/patch_nso.py.6eb250120879 is the file before it
+def masked_eor_guard(ctx, km, s, n):
+    """The guard of jump_masked_not's XOR form, ending at ctx[km - 1]: eor wT,wS,#K; and wT,wT,#M; cbz wT,exit; eor wS,wS,#~K, other instructions allowed between the first
+    three when they write neither wS nor wT nor branch. (wS ^ ~K) & M is M - ((wS ^ K) & M), so as with tst and mvn, M entries. Bookbound Brigade 1.0.2 main+0xd8cfe4
+    (Unity 2018.4). Returns ctx from the first eor to the br, or None"""
+    invert, branch = ctx[km - 1], ctx[km - 2]
+    m = re.fullmatch(rf'w{s}, w{s}, #(0x[0-9a-f]+|\d+)', invert.op_str) if invert.mnemonic == 'eor' else None
+    t = re.fullmatch(r'(w\d+), #(0x[0-9a-f]+|\d+)', branch.op_str) if branch.mnemonic == 'cbz' else None
+    if not m or not t: return None
+    t = t.group(1); k = ~int(m.group(1), 0) & 0xffffffff
+    if t == f'w{s}': return None
+    masked = None
+    for i in range(km - 3, max(-1, km - 8), -1):
+        p = ctx[i]
+        if p.mnemonic in ('b', 'bl', 'br', 'blr', 'ret', 'cbz', 'cbnz', 'tbz', 'tbnz') or p.mnemonic.startswith('b.'): return None
+        if masked is None:
+            if p.mnemonic == 'and' and (a := re.fullmatch(rf'{t}, {t}, #(0x[0-9a-f]+|\d+)', p.op_str)) and int(a.group(1), 0) == n: masked = i; continue
+        elif p.mnemonic == 'eor' and (e := re.fullmatch(rf'{t}, w{s}, #(0x[0-9a-f]+|\d+)', p.op_str)) and int(e.group(1), 0) == k: return ctx[i:]
+        if any(p.reg_name(r) in (t, f'w{s}', f'x{s}', 'x' + t[1:]) for r in p.regs_access()[1]): return None
+    return None
 def jump_masked_not(insl, j):
     """A zero-guarded complemented index: tst wS,#M; b.eq exit; mvn wS,wS; and xI,xS,#M; ldrsw xE,[xB,xI,lsl #2]; add x18,xE,xB; br x18.
     Return of the Obra Dinn 1.0.1 main+0x6eea88 / +0x6eeac0 (Unity 2017.4) has seven entries, not eight: M is 7, the tst excludes zero, and the complement maps 1..7 to 6..0.
+    The same guard written with XOR, eor wT,wS,#K; and wT,wT,#M; cbz wT,exit; eor wS,wS,#~K, is masked_eor_guard's.
     Read exactly M entries for a contiguous low-bit mask, only after the older recognizers fail. Straight-line data flow and no entry past the guard are required."""
     ctx = insl[max(0, j - 16):j + 1]
     add = next((p for p in reversed(ctx[:-1]) if p.mnemonic == 'add' and re.fullmatch(r'x18, x\d+, x\d+', p.op_str)), None)
@@ -1315,12 +1336,14 @@ def jump_masked_not(insl, j):
     _, src, imm = mask.op_str.split(', '); n = int(imm[1:], 0)
     if not n or n & (n + 1) or n > 0xffffffff: return None
     test, branch, invert = ctx[km - 3:km]
-    if test.mnemonic != 'tst' or test.op_str != f'w{src[1:]}, {imm}' or branch.mnemonic != 'b.eq' or \
-       invert.mnemonic != 'mvn' or invert.op_str != f'w{src[1:]}, w{src[1:]}': return None
-    run = ctx[km - 3:]
+    if test.mnemonic == 'tst' and test.op_str == f'w{src[1:]}, {imm}' and branch.mnemonic == 'b.eq' and \
+       invert.mnemonic == 'mvn' and invert.op_str == f'w{src[1:]}, w{src[1:]}': run = ctx[km - 3:]
+    elif not (run := masked_eor_guard(ctx, km, src[1:], n)): return None
+    test, branch = run[0], next(p for p in run if p.mnemonic in ('b.eq', 'cbz'))
     if any(b.address != a.address + 4 for a, b in zip(run, run[1:])): return None
     head, end = test.address, insl[j].address
-    if head <= branch.operands[0].imm <= end: return None
+    if head <= branch.operands[-1].imm <= end: return None
+    # PEANUTS end
     def writes(p, reg):
         if p.mnemonic in ('cmp', 'cmn', 'tst'): return False
         if p.mnemonic in ('bl', 'blr') and int(reg[1:]) <= 18: return True

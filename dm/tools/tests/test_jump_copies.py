@@ -22,10 +22,10 @@ from nso_asm import ADRP, ADDI, ADDR, B, BEQ, BLR, BR, NOP
 # Compile its actual recognition functions without executing that driver.
 tree = ast.parse((TOOLS / 'patch_nso.py').read_text())
 IMG = bytearray(0x5000); tabjumps = {}; jumps = {}   # the globals the recognizers read: the module image and the jump tables resolved so far in the function
-# PEANUTS(upstream-candidate): load the scheduled resolver and its instruction groups.
+# PEANUTS(upstream-candidate): load the scheduled resolver, the XOR guard, and the instruction groups.
 scope = {'re': re, 'struct': struct, 'ARM64_OP_IMM': ARM64_OP_IMM, 'IMG': IMG, 'tabjumps': tabjumps, 'jumps': jumps,
          **{name: value for name, value in globals().items() if name.startswith('CS_GRP_')}}
-exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('num', 'copied_base', 'table_base', 'table_cands', 'forward_table_base', 'check_before_copy', 'jump_offsets', 'jump_adr_offsets', 'jump_zero_extended', 'jump_masked_pred', 'jump_masked_not', 'jump_scheduled_offsets', 'jump_guarded_paths')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)   # PEANUTS: jump_guarded_paths
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('num', 'copied_base', 'table_base', 'table_cands', 'forward_table_base', 'check_before_copy', 'jump_offsets', 'jump_adr_offsets', 'jump_zero_extended', 'jump_masked_pred', 'masked_eor_guard', 'jump_masked_not', 'jump_scheduled_offsets', 'jump_guarded_paths')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)   # PEANUTS: jump_guarded_paths
 
 
 def mov(dst, src, wide=True): return (0xaa0003e0 if wide else 0x2a0003e0) | src << 16 | dst
@@ -660,5 +660,49 @@ class GuardedPaths(unittest.TestCase):
         self.assertIsNone(self.run_site(self.words(w8=BR(3))))   # br x3 of no known table: it may lead anywhere
 
 # PEANUTS end
+
+
+# PEANUTS(upstream-candidate): masked_eor_guard's cases
+class MaskedComplementXor(MaskedComplement):
+    """Bookbound Brigade 1.0.2 main+0xd8cfc0..+0xd8cfe4, the guard and index written with XOR: entry and index share x17"""
+    TARGETS = [0x34 + i * 4 for i in range(7)]
+
+    def words(self, **over):
+        w = [ADRP(8, 0, self.TABLE), ADDI(8, 8, self.TABLE & 0xfff),
+             0x521f0232, 0x2a1f03e0, 0x12000a52, 0x34000000 | 7 << 5 | 18, 0x521e7a31, 0x92400a31,
+             0xb8b17911, 0x8b080232, 0x2a0d03f1, BR(18), RET] + [NOP] * 7
+        for k, v in over.items(): w[int(k[1:])] = v
+        return w
+
+    def test_reads_exactly_seven_entries(self):
+        self.assertEqual(self.run_site(self.words()), self.TARGETS)
+
+    def test_guard_source_mask_and_complement_must_agree(self):
+        for slot, word in ((2, 0x521e0232), (2, 0x521f0233), (4, 0x12000652), (5, 0x34000000 | 7 << 5), (6, 0x521e7a30), (6, 0x2a3103f1), (7, 0x92400631)):
+            with self.subTest(slot=slot, word=hex(word)):
+                self.assertIsNone(self.run_site(self.words(**{f'w{slot}': word})))
+
+    def test_intervening_writes_control_flow_and_undecodable_words(self):
+        for slot, word in ((3, 0x2a1f03f2), (3, 0x2a1f03f1), (3, B(12, 48)), (10, mov(18, 0))):
+            with self.subTest(slot=slot, word=hex(word)):
+                self.assertIsNone(self.run_site(self.words(**{f'w{slot}': word})))
+
+    def test_incoming_edges_cannot_bypass_the_guard(self):
+        for target in (12, 16, 20, 24, 28, 32, 36, 40, 44):
+            with self.subTest(target=target):
+                self.assertIsNone(self.run_site(self.words(w13=B(52, target))))
+        self.assertEqual(self.run_site(self.words(w13=B(52, 8))), self.TARGETS)
+
+    def test_base_and_targets_must_be_valid(self):
+        self.assertIsNone(self.run_site(self.words(w0=NOP)))
+        struct.pack_into('<i', IMG, self.TABLE + 24, 0x1000)
+        self.assertIsNone(self.run_site(self.words()))
+
+    def test_this_tables_targets_cannot_bypass_the_guard(self):
+        for target in (12, 24, 44):
+            with self.subTest(target=target):
+                struct.pack_into('<i', IMG, self.TABLE, target - self.TABLE)
+                self.assertIsNone(self.run_site(self.words()))
+
 
 if __name__ == '__main__': unittest.main()
