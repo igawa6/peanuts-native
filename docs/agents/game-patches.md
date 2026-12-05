@@ -40,6 +40,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | job pool wake-up | race | gap | judgement | 1 | [FINAL FANTASY TACTICS - The Ivalice Chronicles](../../dm/games/010038B015560000/README.md) | a lost wake-up in the game's own job pool, not a host or SDK difference |
 | `build` → `game` | PhysX completion task release | race | gap | judgement | 1 | [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) | a lifetime race in the game's own completion task (its release slot serves this one vtable) |
 | `build` → `game` | render intervals, the forced-interval flag and the render-wait timeout | frame rate | gap | judgement | 1 | [Fire Emblem: Three Houses](../../dm/games/010055D009F78000/README.md) | the game's own tables, flag and timeout |
+| `build` → `game` | render thread state set before its done event | race | gap | judgement | 1 | [DEAD OR ALIVE Xtreme 3 Scarlet](../../dm/games/01009CC00C97C000/README.md) | the game's own race: its render thread stores the state its frame request checks after the done event, not before |
 | `build` → `game` | task ring push and pop barriers | race | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | a data race in the game's own task ring |
 | `build` → `game` | UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c) | address space | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | UE3 inlines the allocator's constructor into the GMalloc setup and has its own vtable layout (25 slots, 32-bit sizes), so the Unreal 4/5 discovery does not apply |
 | `build` → `sdk` | rows the rules would add the alignment cuts to (2d369d99, 12f16103, 311deab1) | address space | blocked: the games that reach them (Pokémon Brilliant Diamond, Monster Hunter Rise, 13 Sentinels: Aegis Rim; Brain Memory Training Academy; Ace Attorney Investigations Collection) have no Mac build: run one per build with the alignment cuts | checked: the rules resolved on each build's sdk, 2026-10-29 and 2026-10-30 | 15 | [sdk_patches.tsv](../../dm/tools/sdk_patches.tsv) | the rules give these builds the same node area cut and the three alignment cuts more; each row keeps the alignment out |
@@ -70,6 +71,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [ASTRAL CHAIN](#astral-chain) | 0 | 0 | 112 | 0 | 0 | `build` → `game` |
 | [Batman: Arkham Knight](#batman-arkham-knight) | 8 | 0 | 0 | 0 | 0 | `build` → `game` ×2 |
 | [DARK SOULS: REMASTERED](#dark-souls-remastered) | 2 | 0 | 0 | 0 | 0 | `build` → `game` |
+| [DEAD OR ALIVE Xtreme 3 Scarlet](#dead-or-alive-xtreme-3-scarlet) | 1 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Digimon Story Time Stranger](#digimon-story-time-stranger) | 1 | 0 | 0 | 0 | 0 | `build` |
 | [DRAGON BALL: Sparking! ZERO](#dragon-ball-sparking-zero) | 11 | 0 | 0 | 0 | 0 | `build` → unreviewed |
 | [EA SPORTS FC 27](#ea-sports-fc-27) | 0 | 0 | 0 | 0 | 2 | `build` → `engine` |
@@ -259,6 +261,15 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **1.0.3 `main`** `df3766a2…` ([patches.tsv:10](../../dm/games/01004AB00A260000/patches.tsv#L10))
   - cut `+0x706fa4`: frame limiter target: mov w1,#30 → mov w1,#60 (main+0x707090 sleeps out 1000 / fps ms since the last frame)
   - cut `+0x667904`: frame update step: ldr s8,[x8,#0x6ec] (1/30) → ldr s8,[x8,#0x834] (1/60), passed to main+0x6a337c
+
+### DEAD OR ALIVE Xtreme 3 Scarlet
+
+[DEAD OR ALIVE Xtreme 3 Scarlet](../../dm/games/01009CC00C97C000/README.md), `01009CC00C97C000`, [patches.py](../../dm/games/01009CC00C97C000/patches.py).
+
+- **`build` → `game`**, race, gap, judgement: render thread state set before its done event. The game's own race: its render thread stores the state its frame request checks after the done event, not before
+
+- **1.0.6 `main`** `71102550…` ([patches.py:12](../../dm/games/01009CC00C97C000/patches.py#L12))
+  - cut `+0x2bec14`: render thread: str w22,[x21,#4] → str w23,[x21,#4] (state 3, not 2, before SignalEvent(B): a frame request never finds state 2)
 
 ### Digimon Story Time Stranger
 
