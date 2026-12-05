@@ -2158,3 +2158,11 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `GameSettings.shaderUpdateCard` shows the answer last read for the pack and asks again on a worker (`dev.peanuts.ui.OffMain`, now public). When the answer changed and the page still shows the game (`MainActivity.gameSettingsAgainFor`), the page is built once more. The same answer builds nothing, so the page does not loop.
 - **Check:** `peanuts/tests/test_shader_update_off_main.py` (no file read left in the card's main-thread part; rebuilt only on a changed answer, for the game still shown). Not run on a device.
 - **Found on:** [Hades](../../dm/games/0100535012974000/README.md) on 0.1.10 (a Discord build log, Xiaomi M2102J20SG, Android 13, the game on an SD card); a launcher mechanism, for every game with an older shader library.
+
+### Scrambled ZIP shader archive (Data/Shaders/Shader.dat)
+
+- **Symptom:** `shader_split.py` misses shaders stored in `Data/Shaders/Shader.dat` (44 shaders in Tactics Ogre: Reborn 1.0.7), leaving those draws without translations in the shader library.
+- **Cause:** `Data/Shaders/Shader.dat` wraps a single `ARC\0\0\1` member containing GLSLC outputs inside a ZIP that is scrambled with a 3-bit circular shift and two repeating XOR tables (15 and 17 words) stored consecutively in `main`.
+- **Fix:** `bl_shader_archive()` in `dm/gfx/tools/shader_split.py` undoes the 3-bit circular shift, locates the 32-word mask table in `main` from the ZIP local header magic (word 8 of the first table), unscrambles the archive, verifies the ZIP header, single member, CRC, and `ARC\0\0\1` prefix, and passes the inflated payload to `glslc_shaders()`. `split_once()` runs it only when `Data/Shaders/Shader.dat` exists in RomFS; non-BL files return `[]`.
+- **Check:** `python3 -m unittest -v dm/gfx/tests/test_bl_shader_archive.py` covers synthetic archives with relocated mask tables, CRC corruption reporting, and unrelated `Shader.dat` inputs.
+- **Found on:** Tactics Ogre: Reborn (`0100E12013C1A000`, 1.0.7 `v458752`), where 44 shaders come from `/Data/Shaders/Shader.dat#sh_tacos.pac` alongside 496 in `main`.
