@@ -1395,10 +1395,30 @@ static void copy_t2t(const p_copy_t2t *c) {
         // as nvn_mtl.m's copy_t2t draws it. The Legend of Zelda: Link's Awakening copies its B10G11R11 frame into the RGBA8 window every frame, the same size and 4 bytes a texel:
         // copied bit for bit, the packed float bits showed as rainbow bands over the whole picture (Thor, 2026-11-11); the blit below converts them
         static _Atomic int noted_; if (tsf.vk != tdf.vk && !atomic_exchange(&noted_, 1)) VLOG("texture copy between formats of one size, %#x → %#x (Vulkan %u → %u): copied as bits, not converted", c->src->d.format, c->dst->d.format, s->f.vk, d->f.vk);   // PEANUTS: tsf / tdf (above)
-        VkImageCopy r = {ss, {c->sr.xoffset, c->sr.yoffset, s3 ? c->sr.zoffset : 0}, ds, {c->dr.xoffset, c->dr.yoffset, d3 ? c->dr.zoffset : 0}, {(uint32_t)c->sr.width, (uint32_t)c->sr.height, s3 ? (uint32_t)nz : 1}};
+        // Clamp plain copy extents to both source and destination level dimensions. NVN clips CopyTextureToTexture to
+        // the subresource extents; passing an oversized region (e.g. BioShock Infinite resolving 960x540 and 480x270
+        // targets with a 1920x1080 region) to vkCmdCopyImage is undefined in Vulkan and overflows out of the
+        // destination image on Adreno.
+        uint32_t sw, sh, dw, dh; level_size(s, sl, &sw, &sh); level_size(d, dl, &dw, &dh);
+        uint32_t rw = 0, rh = 0;
+        if (!t2t_clamp_extent(c->sr.xoffset, c->sr.yoffset, c->dr.xoffset, c->dr.yoffset, c->sr.width, c->sr.height, sw, sh, dw, dh, &rw, &rh)) {
+            VRED_ONCE("texture copy with no region inside both textures: not done"); return;
+        }
+        uint32_t sd = s3 ? (s->depth >> sl ? s->depth >> sl : 1) : 1, dd = d3 ? (d->depth >> dl ? d->depth >> dl : 1) : 1;
+        int64_t rz = s3 || d3 ? (int64_t)nz : 1;
+        if (s3 && rz > (int64_t)sd - c->sr.zoffset) rz = (int64_t)sd - c->sr.zoffset;
+        if (d3 && rz > (int64_t)dd - c->dr.zoffset) rz = (int64_t)dd - c->dr.zoffset;
+        if (rz <= 0) { VRED_ONCE("texture copy with no depth region inside both textures: not done"); return; }
+        if ((int)rw != c->sr.width || (int)rh != c->sr.height) {
+            static _Atomic int clamped_; if (!atomic_exchange(&clamped_, 1))
+                VLOG("texture copy %dx%d clamped to %ux%u (src serial %llu %ux%u, dst serial %llu %ux%u)",
+                     c->sr.width, c->sr.height, rw, rh, (unsigned long long)s->serial, sw, sh, (unsigned long long)d->serial, dw, dh);
+        }
+        VkImageCopy r = {ss, {c->sr.xoffset, c->sr.yoffset, s3 ? c->sr.zoffset : 0}, ds, {c->dr.xoffset, c->dr.yoffset, d3 ? c->dr.zoffset : 0}, {rw, rh, (uint32_t)rz}};
         vk.vkCmdCopyImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+        p_copy_t2t c_cl = *c; c_cl.sr.width = c_cl.dr.width = (int)rw; c_cl.sr.height = c_cl.dr.height = (int)rh;
         // PEANUTS(upstream-candidate): a copy mirrored into storage is not a GPU-only write to the destination.
-        if (vka_tex_mirror_mip(c, s, d)) { g_stat_ops++; vka_barrier(g_cb); return; }
+        if (vka_tex_mirror_mip(&c_cl, s, d)) { g_stat_ops++; vka_barrier(g_cb); return; }
     } else {   // a scaled, mirrored or format-changing copy: a blit (filtered with LINEAR_FILTER), or a draw into a depth format that is no blit destination (vka_t2tpath.h)
         // PEANUTS: the format the blit writes, which is asked for BLIT_DST: the destination's image, or the scratch image of the destination texture's format the copy
         // goes through below (a texture whose image has another format, or an sRGB destination of a linear source: sconv_image, one layer of a 2D colour texture)
