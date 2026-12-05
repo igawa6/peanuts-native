@@ -572,11 +572,16 @@ What one part is, and what was read out of it by hand:
   scan), so a CPU dirty range that overlaps a range the GPU wrote since should leave those bytes to
   the GPU and upload only the rest. That keeps streamed textures correct and stops a per-frame
   GPU-written image from being overwritten - the shape the write-back path's per-frame uploads have.
-- **Driver coverage**: the device's system driver is Turnip 27.0.0-R2 and the launcher's own driver
-  choice is the same, so the system and Turnip runs coincide here. The vendor Adreno driver
-  (`/vendor/lib64/hw/vulkan.adreno.so`) cannot be used as `DM_VK_DRIVER`: that path needs a driver
-  package with a `meta.json`, and passing the bare `.so` returned to the launcher. A second driver
-  therefore needs a driver zip installed in the app's `gpu_drivers`.
+- **Driver coverage**: every run so far is on **Turnip 27.0.0-R2, the launcher's own driver** (the
+  overlay's `DRV` line). The device's **system** driver is Qualcomm's (`getprop ro.hardware.vulkan`
+  says `adreno`), and **has not been run** on this title. The vendor driver
+  (`/vendor/lib64/hw/vulkan.adreno.so`) cannot be passed as `DM_VK_DRIVER`: that path needs a driver
+  package with a `meta.json`, and the bare `.so` returns to the launcher; the system driver needs a
+  run without a driver choice (no `DM_VK_DRIVER`, no package in the app's `gpu_drivers`).
+- **The profile keys need one more pass**: `tex_flush_upload`, `tex_dirty_upload`, `sparse_plain_all`
+  and `sb_gw` were each a single-run observation, taken while the picture was still nondeterministic.
+  With the `CPU_NO_ACCESS` follow in, the camp repeats exactly, so each key can now be turned off on
+  its own in a run and its effect measured; until then the note calls them observations, not evidence.
 - **The classic view** has never been seen on the device: the scripted combo triggered its shader
   requests but not the switch. Hold ZL + Minus by hand once and check the original 2D picture.
 - **Input around the name entry**: with the software keyboard up, the on-screen "press the D-pad
