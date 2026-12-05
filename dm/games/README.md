@@ -162,6 +162,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Metroid Prime Remastered](010012101468C000/README.md) | `010012101468C000` | 1.0.0 (base) | 12.3.1 | Retro Studios' engine | NVN |
 | [Mighty Morphin Power Rangers: Rita's Rewind](0100CAC01C2E4000/README.md) | `0100CAC01C2E4000` | 1.0.7 (Android bring-up) | 17.5.4 | Digital Eclipse | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Mina the Hollower](0100DCD01F306000/README.md) | `0100DCD01F306000` | 1.0.0 | 21.4.3 | Yacht Club Games' engine (YCD containers) | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [Minecraft](0100D71004694000/README.md) | `0100D71004694000` | 1.26.62 | 20.5.14 | RenderDragon | Guest Vulkan <!-- PEANUTS: Android offline testing on Turnip and system drivers --> |
 | [Minecraft Dungeons II](0100A7C01B792000/README.md) | `0100A7C01B792000` | 1.1.3.0 | 20.5.15 | Unreal Engine 5.6.1 (IoStore), Wwise | NVN <!-- PEANUTS: Peanuts-only profile; runs on Turnip, system driver untested --> |
 | [Monster Hunter Rise](0100B04011742000/README.md) | `0100B04011742000` | 16.0.2 | 11.4.3 | Capcom's RE Engine | NVN |
 | [Monster Sanctuary](0100A0F00DA68000/README.md) | `0100A0F00DA68000` | 2.1.0 (provisional, packed on a PC, not run on a device) | 9.4.1 | Unity 2018.4.23f1 IL2CPP, FMOD | NVN <!-- PEANUTS: Peanuts-only profile, provisional --> |
@@ -410,6 +411,8 @@ One row per profile; the notes are each profile's `README.md`.
 | `recommend <match> <setting>=<value> …` | Android, read by the launcher: the recommended settings per phone, rows in order, a later matching row winning. Only for a fact measured and written down in the game's note or `docs/reference`, cited in a comment above the row. [Recommended settings](#recommended-settings). Fire Emblem Fortune's Weave (`04007EF01F8AE000`) |
 | `shader_groups`, `shader_note` | `shader_split.py` source groups and the map header note (Engage: `engine` for `data.unity3d` and `Resources/`, `assets` for the Addressables bundles). PEANUTS: the note of a game that draws through the Vulkan or OpenGL layer says "no NVN shaders" (Hades, Balatro), and `scripts/pack_android.py` reads those words: a split that finds no shader stops the pack unless the note has them or the profile has a `vk_capture.tsv` or `gl_capture.tsv` (`no_nvn_shaders`) |
 | `capture_keys` | PEANUTS: Android only. The buttons the build's run-time shader capture boot presses, in the host's `DM_KEYS` form (`8:A*45/3` = A every 3 s from 8 s on, 45 times). That boot starts on an empty save: a game that then waits for a button before it compiles its shaders gets none without it (Crash Team Racing Nitro-Fueled: Language Select). Button steps only; absent means no input. |
+| `guest_vulkan <main-build-id>` | Opt into the Android guest Vulkan path for the exact main build when its SPIR-V lives in RomFS. Prepare does not build an NVN shader library for that build. |
+
 
 ### Recommended settings
 
