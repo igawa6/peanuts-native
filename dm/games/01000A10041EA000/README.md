@@ -1,0 +1,41 @@
+# The Elder Scrolls V: Skyrim (`01000A10041EA000`)
+
+Update v393216 over the base game (base v0, SDK 3.4.0; the update replaces the whole RomFS, 195 files, 12.4 GB, and the code). SDK 14.3.0; its `sdk` module is the same build as Batman: Arkham Knight's (`2aef2cff…`). Bethesda's Creation Engine on NVN, Havok, Bink movies (`Data/Video`), Scaleform menus (`Data/Interface`). Modules `main sdk`.
+
+## Status
+
+Plays on Android with Turnip: New Game, the cart ride, character creation and Helgen's escape at a steady 30 fps, with sound. With the system driver the menus and HUD lose their shapes (see Open).
+
+## Tested on
+
+- AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740), Android build of this branch, base and v393216 dumps imported and prepared by the app. Version 1.1.404.0 (the System menu shows `1.1.404.0.8`).
+  - Turnip 27.0.0-R2: New Game through the cart ride and character creation to player control, then 11.5 minutes in Helgen (to the keep, up the tower, down to the inn, the burning streets) and a quicksave. SurfaceFlinger over 843 s: 30.00 fps, every frame interval 33.3 ms at the median, p90 and p99, one of 66.7 ms. Game process 3.2 GB PSS (1.3 GB graphics). Sound: no underruns in play (4 at the first logo); the sound kept within 120 ms behind the frame timeline and never ahead (`peanuts: the sound follows the game's pace`), game pace 1.002 of real time.
+  - System driver (Qualcomm 512.676.0): the quicksave loaded, then 10 minutes in Helgen's courtyard, the keep tower and the streets, at 30 fps: SurfaceFlinger over 783 s, 30.00 fps, every frame interval 33.3 ms. Game process 2.5 GB PSS. Sound: no underruns in play (4 at the first logo), within 35 ms of the frame timeline. The menus and HUD lose their shapes and smoke shows black blocks (Open).
+- Sound was checked in the logs only, not listened to.
+
+## Builds
+
+| Version | main | sdk |
+|---|---|---|
+| v393216 | `0c0cac3fcf0f0beb9dcf79cb68e30739` | `2aef2cffb104ee7c9e212fd2f4c731e9` |
+
+## Files and shaders
+
+- RomFS: 195 files, 12.37 GB, nearly all in 89 Bethesda archives (`Data/*.bsa`, version 105, the Special Edition layout) beside the plugins (`.esm`, `.esl`).
+- 23,132 shaders (3,468 vertex, 19,645 pixel, 19 compute). 23,080 come from one effect file, `shadersfx/shaders011.fxp` in `Data/Skyrim - Shaders.bsa`, stored uncompressed. It holds 23,082 records (two repeat a key) in groups `{u32 vertex count, u32 pixel count}` or `{u32 compute count}`. Each record is `{0x11223344, blob length, the stage's parameter block, {0x10, control length, code offset, code length, control section, code area}}`: `shader_split.py` `bsa_files` / `fxp_shaders`.
+- 52 more (6 vertex, 46 pixel) are the movie player's programs in main, packed `{control section, code area}` back to back with the code area starting exactly at the control section's end: 3 records 0x9e1 apart at `main+0x20e0cf0` (two at unaligned offsets) and 48 at `main+0x21216c8` (`raw_shaders` with `flush_code`). The opening movie binds two of the vertex shaders (`c654c9273c80debb`, `8f865c34471ac9d7`, dumped with `DM_NVN_SHDUMP`). Before that reader, the Big Ant reader paired 48 of them with a neighbour's code area: 32 failed to translate on the phone and the opening stalled on a grey screen. One compute control section, `main+0x20d0a60`, has three neighbours that all pass the checks and is left out.
+- The technique tables that combine vertex and pixel shaders are not read. The shaders are single-stage programs (`#FXP@` in `SINGLE_STAGE`): every vertex shader is paired with a cover of one pixel shader.
+
+## Memory
+
+The NPDM declares 8 MB of system resource and main never sets a heap: the game reserves its own address regions before `nnMain` (`main+0xacf43c` in `nninitStartup`). With a 64 GB alias region (`DM_ALIAS_SIZE`) they were two of 2 GB, 600 MB, 1 GB and many of 64 MB, reaching +6.9 GB at the first screen. The provisional 4.375 GB alias region failed the third reservation, and the game called `exit` from `malloc`'s first use (`nn::diag` abort after `ExitProcess`, `sdk+0x8da18`). The profile has a 16 GB alias region (`mem_alias 0x400000000`, `mem_reserve 0x428000000`).
+
+## Graphics
+
+- The renderer ends each frame by yielding until the counter word of each of its timestamp reports reads 0 (`main+0xbffe2c`), as it does on the GPU. Without `render_cond` the host writes the time there: the movie player's frame end yielded for good and the opening movie stopped on its third frame (Bink, movie thread `main+0xc81db0`), with the main thread waiting on the job list and the job list on the movie thread. With `render_cond on` the counter word is 0 and the opening plays through to the title screen.
+
+## Open
+
+- System driver (Qualcomm 512.676.0 on the Odin 2): the Scaleform menus and HUD draw their text but none of their shapes (frames, borders, button glyphs, the compass), and smoke and some particles show black rectangular blocks. Turnip draws both. No pipeline failed on either driver.
+- Not played past Helgen's keep.
+
