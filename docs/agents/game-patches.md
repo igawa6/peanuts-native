@@ -1071,7 +1071,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x9bf4d4`: dynamic resolution: optimal frame cost 32.01 -> 16.005 ms at 60 fps (second load)
   - cut `+0x9bf4f8`: dynamic resolution: good frame cost 30 -> 15 ms at 60 fps
   - launcher capabilities: DYNAMIC_RESOLUTION
-  - host [hle_fpslock.c:229](../../dm/host/hle_fpslock.c#L229): frame interval and dynamic-resolution floor
+  - host [hle_fpslock.c:235](../../dm/host/hle_fpslock.c#L235): frame interval and dynamic-resolution floor
 
 ### NieR:Automata The End of YoRHa Edition (0100B8E016F76000)
 
@@ -1090,7 +1090,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x9c08e8`: dynamic resolution lower bound follows the selected preset
   - cut `+0x9c08f4`: dynamic resolution lower bound follows the selected preset
   - launcher capabilities: DYNAMIC_RESOLUTION
-  - host [hle_fpslock.c:230](../../dm/host/hle_fpslock.c#L230): frame interval and dynamic-resolution floor
+  - host [hle_fpslock.c:236](../../dm/host/hle_fpslock.c#L236): frame interval and dynamic-resolution floor
 
 ### Paper Mario: The Thousand-Year Door
 
@@ -1498,6 +1498,9 @@ Dead code unless such a build is run; a candidate for removal, or for a build ro
 
 - `e25c90c1…`: [hle_fpslock.c:51](../../dm/host/hle_fpslock.c#L51): engine frame limit set to fps_target: sead frame-rate controller minimum interval (a build no profile registers)
 - `a48c0de3…`: [hle_fpslock.c:135](../../dm/host/hle_fpslock.c#L135): engine frame limit set to fps_target: FIFA frame regulator (a build no profile registers)
+- `e7d2cd19…`: [hle_fpslock.c:145](../../dm/host/hle_fpslock.c#L145): engine frame limit set to fps_target: VC FrameLock channels (a build no profile registers)
+- `e7d2cd19…`: [hle_fpslock.c:146](../../dm/host/hle_fpslock.c#L146): engine frame limit set to fps_target: VC FrameLock value (a build no profile registers)
+- `e7d2cd19…`: [hle_fpslock.c:147](../../dm/host/hle_fpslock.c#L147): engine frame limit set to fps_target: VCScreen present interval (a build no profile registers)
 
 ## Translator rules keyed by a shader's code
 
