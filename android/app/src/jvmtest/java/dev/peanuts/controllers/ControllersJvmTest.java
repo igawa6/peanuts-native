@@ -40,6 +40,8 @@ public final class ControllersJvmTest {
         // A phone: a controller taken over on player 1, the on-screen controls may still take it (Play with touch over it)
         s = JoinState.parse("open\t2\t4\t0\t0\t1\n1\t12\tXbox Wireless Controller\t-\t\n2\t-1\t\t-\t\n3\t-1\t\t-\t\n4\t-1\t\t-\t\n");
         eq(s.touchFree && s.slots.get(0).joined(), true, "touch over a taken-over controller");
+        eq(s.again, false, "an older host's header: not asked again");
+        eq(JoinState.parse("open\t2\t4\t0\t1\t0\t1\n1\t5\tAYN Thor\t-\t\n").again, true, "asked again in handheld mode");
 
         // How the last window ended (the host's closed line)
         eq(java.util.Arrays.toString(JoinState.ended("closed\t1\t2\t0\n")), "[1, 2, 0]", "OK with two");

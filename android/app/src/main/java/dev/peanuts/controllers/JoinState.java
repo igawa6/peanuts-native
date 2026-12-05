@@ -27,10 +27,11 @@ public final class JoinState {
 
     public final int min, max;
     public final boolean canEnd, touchFree;   // touchFree: player 1 is open or held by the taken-over players, and the on-screen controls may take it
+    public final boolean again;   // the game asked again in handheld mode right after two or more joined (the host's seventh field)
     public final List<Slot> slots;
 
-    private JoinState(int min, int max, boolean canEnd, boolean touchFree, List<Slot> slots) {
-        this.min = min; this.max = max; this.canEnd = canEnd; this.touchFree = touchFree; this.slots = Collections.unmodifiableList(slots);
+    private JoinState(int min, int max, boolean canEnd, boolean touchFree, boolean again, List<Slot> slots) {
+        this.min = min; this.max = max; this.canEnd = canEnd; this.touchFree = touchFree; this.again = again; this.slots = Collections.unmodifiableList(slots);
     }
 
     /** The host's text; null while the window is closed (or the text cannot be read) */
@@ -45,7 +46,7 @@ public final class JoinState {
             if (f.length < 5) continue;
             slots.add(new Slot(num(f[0], i), num(f[1], NOBODY), f[2], colour(f[3]), f[4].trim()));
         }
-        return new JoinState(num(h[1], 0), Math.max(1, num(h[2], 1)), num(h[4], 0) != 0, num(h[5], 0) != 0, slots);
+        return new JoinState(num(h[1], 0), Math.max(1, num(h[2], 1)), num(h[4], 0) != 0, num(h[5], 0) != 0, h.length > 6 && num(h[6], 0) != 0, slots);
     }
 
     /** How the last window ended, from the host's text once it closed ("closed\t<1 OK, -1 canceled, 0 none>\t<players>\t<1: the on-screen controls are player 1>"):

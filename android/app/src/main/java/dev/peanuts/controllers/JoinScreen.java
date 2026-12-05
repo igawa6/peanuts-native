@@ -253,7 +253,7 @@ public final class JoinScreen extends FrameLayout {
             card.addView(g);
         }
         card.setContentDescription("Player " + slot.player + ", " + (joined ? name + ", ready" : (tag == null ? "" : tag.toLowerCase(java.util.Locale.ROOT) + ", ")
-                + "open. Press L and R together on a controller to join") + (slot.text.isEmpty() ? "" : ", " + slot.text));
+                + "open. Press L and R together on a controller to join") + (touch ? ", or play with touch" : "") + (slot.text.isEmpty() ? "" : ", " + slot.text));
     }
 
     private LinearLayout.LayoutParams pictureParams(Context c) {

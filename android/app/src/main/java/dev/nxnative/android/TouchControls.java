@@ -110,6 +110,8 @@ final class TouchControls extends View {
 
 
     private boolean pads, touchPlays;
+    /** The controls can be drawn in this game (the host took their layout) */
+    boolean available() { return available; }
     /** A gamepad connected (the controls hide) or the last one gone (they come back, unless the user hid them) */
     void setGamepad(boolean connected) { pads = connected; gamepadNow(); }
     /** The Players window gave the controls player 1 beside controllers (CtrlScreen): they stay shown in Auto while it holds */

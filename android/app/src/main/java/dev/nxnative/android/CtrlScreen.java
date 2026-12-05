@@ -2,7 +2,6 @@ package dev.nxnative.android;
 
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -45,7 +44,7 @@ final class CtrlScreen {
     static boolean key(KeyEvent e) {
         if (!open || e.getDevice() == null) return false;
         if (e.getRepeatCount() > 0) return true;
-        if (e.getKeyCode() != KeyEvent.KEYCODE_BUTTON_A || e.getAction() != KeyEvent.ACTION_DOWN || joined(e.getDeviceId())) return false;
+        if (e.getKeyCode() != KeyEvent.KEYCODE_BUTTON_A || e.getAction() != KeyEvent.ACTION_DOWN || last == null || joined(e.getDeviceId())) return false;
         boolean[] lr = e.getDevice().hasKeys(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1);
         if (lr[0] && lr[1]) return false;
         int id = e.getDeviceId();
@@ -74,10 +73,7 @@ final class CtrlScreen {
     private static void hide() {
         if (view == null) return;
         int[] end = dev.peanuts.controllers.JoinState.ended(state());   // how it ended: OK with how many, the on-screen controls on player 1
-        if (end != null && end[0] == 1) {
-            okAt = SystemClock.uptimeMillis(); okPlayers = end[1];
-            if (screen != null) screen.touchPlays(end[2] == 1);
-        }
+        if (end != null && end[0] == 1 && screen != null) screen.touchPlays(end[2] == 1);
         UI.removeCallbacks(TICK);
         if (view.getParent() instanceof FrameLayout) ((FrameLayout) view.getParent()).removeView(view);
         view = null;
@@ -87,8 +83,7 @@ final class CtrlScreen {
 
     private static dev.peanuts.controllers.JoinScreen join;
     private static dev.peanuts.controllers.JoinState last;   // the state the window shows
-    private static long okAt = -1_000_000; private static int okPlayers;   // the last OK (uptime) and its players
-    private static final long AGAIN_MS = 5000;   // a game that refuses the players opens its screen again within a few frames (#533)
+    private static boolean againShown;   // the window shows Switch to Docked already
 
     private static void show(GameActivity a) {
         join = new dev.peanuts.controllers.JoinScreen(a, a.game().name, new dev.peanuts.controllers.JoinScreen.Actions() {
@@ -100,17 +95,22 @@ final class CtrlScreen {
         int at = root.indexOfChild(a.panelView());   // under the in-game panel, so Stop stays reachable
         root.addView(join, at < 0 ? root.getChildCount() : at, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         view = join;
-        // Asked again right after two or more joined, in handheld mode: the game takes one player only there (as Mario Kart 8 Deluxe did before #533); Docked in one tap
-        String id = a.game().titleId;
-        if (SystemClock.uptimeMillis() - okAt < AGAIN_MS && okPlayers >= 2 && ScreenMode.fixed(id) == null && ScreenMode.mode(a, id) == 1) {
-            Native.note("controller applet: asked again right after " + okPlayers + " players joined in handheld mode: the window offers Docked");
-            join.again(() -> {
-                ScreenMode.set(a, id, 0);
-                if (!Native.graphicsModeSet(-1, 1)) Native.note("Console mode: this host cannot change it while the game runs; it applies at the next start");
-                else Native.note("Console mode: Docked from the Players window");
-            });
-        }
+        againShown = false;
         TICK.run();
+    }
+
+    /** Asked again right after two or more joined, in handheld mode (the host's flag): the game takes one player only there, as Mario Kart 8 Deluxe did before #533.
+     *  Docked in one tap, for a game whose console mode the player may choose */
+    private static void again(GameActivity a, dev.peanuts.controllers.JoinState s) {
+        String id = a.game().titleId;
+        if (againShown || !s.again || ScreenMode.fixed(id) != null) return;
+        againShown = true;
+        Native.note("controller applet: asked again right after two or more players joined in handheld mode: the window offers Docked");
+        join.again(() -> {
+            ScreenMode.set(a, id, 0);
+            if (!Native.graphicsModeSet(-1, 1)) Native.note("Console mode: this host cannot change it while the game runs; it applies at the next start");
+            else Native.note("Console mode: Docked from the Players window");
+        });
     }
 
     private static final Runnable TICK = new Runnable() {
@@ -118,7 +118,11 @@ final class CtrlScreen {
             if (view == null) return;
             String raw = state();
             dev.peanuts.controllers.JoinState s = dev.peanuts.controllers.JoinState.parse(raw);
-            if (s != null && join != null) { last = s; join.update(s, raw, screen != null && screen.touchOffered()); }   // closed: the host's close follows
+            if (s != null && join != null) {   // closed: the host's close follows
+                last = s;
+                join.update(s, raw, screen != null && screen.touchOffered());
+                if (screen != null) again(screen, s);
+            }
             UI.postDelayed(this, 100);
         }
     };

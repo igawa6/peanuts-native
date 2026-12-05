@@ -2033,7 +2033,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     FrameLayout rootView() { return rootView; }
     View panelView() { return panel; }
     boolean touchOffered() {
-        if (TouchControls.mode(this) == TouchControls.MODE_OFF) return false;
+        if (TouchControls.mode(this) == TouchControls.MODE_OFF || !controls.available()) return false;
         for (PadOrder.Pad p : gamepads()) if (PadOrder.own(p)) return false;
         return true;
     }
