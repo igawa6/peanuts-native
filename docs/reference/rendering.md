@@ -2139,3 +2139,12 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
   - **Why a copy rather than SPIR-V `Aliased` + `Coherent`:** which storage bindings alias depends on runtime texture IDs, so marking them in SPIR-V would require either decorating every multi-storage compute shader in the offline chain (forcing a chain rebuild and losing non-aliasing optimizations everywhere) or compiling pipeline variants on first alias hit. Moreover, `Aliased` and `Coherent` only constrain compiler reordering and cache visibility rather than preventing cross-wave/cross-format read-vs-write hazards on shared Adreno tiles/UBWC blocks or scaled coordinates without an execution barrier across waves. Copying the read-only subresource upfront guarantees pre-dispatch snapshot semantics with no SPIR-V rewrite (`Aliased` + `Coherent` was not A/B-tested on Qualcomm's driver).
 - **Found on:** DOOM (2016), `0100416004C00000` (its note comes with the game's bring-up).
 <!-- PEANUTS end -->
+
+<!-- PEANUTS begin -->
+### Mid-submission VkImage replacement leaves Set 1 bindless pool descriptors stale until next submission (Android)
+
+- **Symptom:** (Android) Intermittent pitch-black crowd and arena probes (~50% of cold fast-skip launches) even with `DM_VK_EAGER_TEX=1`, while players and court remain lit.
+- **Cause:** when `img_storage_upgrade` or `img_own` replaces `im->img` mid-submission inside `id_view` or `vka_tex_own` (`dm/gfx/vk_android/vka_tex.c`), `redirty_ids(im)` only queues Descriptor Set 1 (`g_set`) updates for the next submission's `vka_tex_prepare`. A subsequent draw or dispatch in the same submission that reads `im` through Set 1 (`OpImageFetch` / sampled image) still reads the old zeroed `VkImage` and misses the writes just recorded to the new one.
+- **Fix:** return `2` from `img_storage_upgrade` and `img_own` when `im->img` is swapped, and call `rewrite_pool_slots_now(im)` in `dm/gfx/vk_android/vka_tex.c` to batch-update every registered Set 1 pool slot of `im` immediately via `vkUpdateDescriptorSets` before the next draw or dispatch in the submission runs.
+- **Found on:** NBA 2K26 (`0100CBF022E18000`, update 1.03): static 128x128x12 `B10G11R11_UFLOAT` arena probe cubemap upgraded on its first compute write and immediately sampled through Set 1 in the same submission to bake the crowd probe cubemap. Verified 6/6 consecutive fast-skip launches on AYN Odin 2 (Turnip 27.0.0-R2 and Qualcomm 676.0).
+<!-- PEANUTS end -->
