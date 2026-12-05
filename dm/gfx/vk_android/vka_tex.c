@@ -3748,7 +3748,10 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     if (img3d && vt != VK_IMAGE_VIEW_TYPE_3D) nl = 1;   // PEANUTS: a slice view of a 3D image is one level (Vulkan: levelCount 1 for a 2D/2D-array view of a 3D image)
     if (vt == VK_IMAGE_VIEW_TYPE_CUBE || vt == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY) {
         // PEANUTS(upstream-candidate): NVN cube views count cubes, while Vulkan counts faces.
-        if (VKA_ENV("DM_VK_CUBE_VIEW_FIX", 0) &&
+        // PEANUTS: Pokémon Sword (0100ABF008968000) and Shield (01008DB008C2C000) register their 6-layer environment cubemaps with
+        // layers 0+1; without this, all four cubemaps read as unbound and water/rivers and ambient reflections draw black.
+        int swsh = !strcmp(DM_GAME_ID, "0100ABF008968000") || !strcmp(DM_GAME_ID, "01008DB008C2C000");
+        if (VKA_ENV("DM_VK_CUBE_VIEW_FIX", swsh) &&
             !storage &&
             vt == VK_IMAGE_VIEW_TYPE_CUBE &&
             im->w == im->h &&
