@@ -12,7 +12,7 @@ On the Mac (2026-10-29): the accessibility settings, the EA SPORTS and FC 27 log
 | `sys_resource 0x600000` | `game.tsv` | the NPDM declares 6 MB of system resource: virtual address memory |
 | `shader_key_skip 0x7d0+0x18` | `game.tsv` | the renderer's control-block cache ([Shaders](#shaders)) |
 | `shader_groups /Data/=data /Patch/=patch` | `game.tsv` | the shaders are in the base data's and the update's cas files |
-| [`dual_want.tsv`](dual_want.tsv) | profile | the pixel shaders blended with their output 1 as the second source (dual-source blending): six of a match, noted with `DM_NVN_DUAL_WANT`, and the manager creation's 3D head (`b5aae7280a615617`, named by the Vulkan replay's red line) |
+| [`dual_want.tsv`](dual_want.tsv) | profile | the pixel shaders blended with their output 1 as the second source (dual-source blending): six of a match, noted with `DM_NVN_DUAL_WANT`, and, named by the Vulkan replay's red line, the manager creation's 3D head (`b5aae7280a615617`) and one of the title's stadium scene (`1029fc461a009a04`) |
 | `fps_target 60`, `present_interval display` | `game.tsv` | 60 fps: the host sets Frostbite's simulation rate and the game's frame regulator ([Frame rate](#frame-rate)); the game's present interval 2 is ignored |
 | the node-area cut on `sdk` `fed212d6…` | [`dm/tools/sdk_patches.py`](../../tools/sdk_patches.py) SDK-wide rules | SDK 22's AddressRegionManager takes 1 GB of the alias region as its node area ([The SDK's address-region node area](../../../docs/reference/memory.md#the-sdks-address-region-node-area)); the SDK-wide rule's implementation 6 gives this build the cut (its row was removed on 2026-10-30, as the rule gives the same cuts) |
 
