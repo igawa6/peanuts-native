@@ -54,6 +54,7 @@ General mechanisms first needed here; each applies to every game:
 
 ## Open
 
+- Known visual issues, not investigated (tester's report, Retroid Pocket 6): water does not appear to flow and the animated location indicator is not visible, so some animation is missing. Cause unknown; candidates are other GPU-written textures the replay never fills (like the two `zero_white` ones), a time constant that does not advance, or constant-buffer writes the replay misses. Not yet tested: two stationary screenshots of water a few seconds apart.
 - Two shaders still missing from the library at the title screen; not yet traced.
 - Turnip was not tried by me. The median and slowest frame times and the game speed at each cap were not measured: only the pace lines above. 45 and 60 were not measured for speed; 60 is marked experimental (`fps_limit_present 1`) and ran normally in a short drive.
 - Memory keys are the survey's guess; the heap check did not run.
