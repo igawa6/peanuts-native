@@ -525,6 +525,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Check:** `t_touch_hist` (in `dm/host/tests`, 10 checks) covers the order, the old entries, the count returned and the bounds, with hand-written values; it fails on the old behaviour. Brotato reached its menus and played on the Odin 2 with it.
 - **Found on:** Brotato (`01002EF01A316000`) 1.1.14.5a.
 
+### Touch screen sampling independent of game reads
+
+- **Symptom:** in handheld mode, touchscreen drawing produces dots instead of continuous brush strokes, although controller drawing works.
+- **Cause:** the current-state reads were missing from the history API, and game-driven sampling at 30 FPS produced one observation about every 33 ms. Sharing the ring alone corrected the history but did not correct drawing; independent sampling at about 4 ms did.
+- **Fix:** both interfaces read the same canonical 16-point states (`hle_touch.c` `touch_history`). With `DM_TOUCH_ASYNC=1`, the Android foreground input lifecycle runs a separate sampler at approximately 4 ms intervals, stopped on pause. Opt-in pending broader touch-game and power testing.
+- **Check:** `t_touch_hist` covers current/history interleaving, bounded per-state capacity, background samples between guest reads, and delayed readers. The working diagnostic run recorded 2,033 distinct one-point samples in 248 history requests (median interval 4.08 ms). See the game note for gameplay validation.
+- **Found on:** [Ōkami HD](../../dm/games/0100276009872000/README.md), [issue #1757](https://github.com/igawa6/peanuts-native/issues/1757).
+
 ### Mac pointer stays over the game
 
 - **Symptom:** on the Mac, the mouse pointer stays over the game picture while playing with a controller or the keyboard, in a window and in fullscreen ([issue #675](https://github.com/seedds/nxnative/issues/675)).

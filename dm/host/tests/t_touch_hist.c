@@ -4,12 +4,17 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
-int touch_history(void *s, int N, int n, void (*read)(void *, int));
+int touch_history(void *s, int N, int n, uint64_t now, int mode, void (*read)(void *, int));
 static int fails, cases, reads;
+static uint64_t clock_ns;
 static void fake_read(void *s, int N) {   // read k: sampling number k, k % 3 touch points, each point's finger_id = k
     uint8_t *p = s; int64_t samp = ++reads; int32_t cnt = reads % 3;
     memset(p, 0, 0x10 + 0x28 * (size_t)N); memcpy(p, &samp, 8); memcpy(p + 8, &cnt, 4);
     for (int i = 0; i < cnt && i < N; i++) memcpy(p + 0x10 + 0x28 * i + 0xc, &reads, 4);
+}
+static int next_read(void *s, int N, int n, void (*read)(void *, int)) {
+    clock_ns += 4000000;
+    return touch_history(s, N, n, clock_ns, 0, read);
 }
 static void check(const char *what, int ok) { cases++; if (!ok) fails++; printf("%s %s\n", ok ? "✓" : "✗", what); }
 static int64_t samp(const uint8_t *e) { int64_t v; memcpy(&v, e, 8); return v; }
@@ -20,26 +25,38 @@ int main(void) {
     static uint8_t out[17][SZ];
     // The first read: entry 0 is read 1 (1 touch point), entries 1..15 have sampling number 0 and no touch point
     memset(out, 0xee, sizeof out);
-    check("the first call returns the 16 entries asked for", touch_history(out, N, 16, fake_read) == 16);
+    check("the first call returns the 16 entries asked for", next_read(out, N, 16, fake_read) == 16);
     check("entry 0 is the read just made (sampling 1, 1 point, finger 1)", samp(out[0]) == 1 && count(out[0]) == 1 && fid0(out[0]) == 1);
     int older = 1;
     for (int i = 1; i < 16; i++) older &= samp(out[i]) == 0 && count(out[i]) == 0;
     check("entries before the first read: sampling 0, no touch point (not the caller's stale bytes)", older);
     check("nothing past entry 15 is written", out[16][0] == 0xee && out[16][SZ - 1] == 0xee);
     // 19 more reads, then 16 entries: reads 21..6, newest first, each with its own touch points
-    for (int k = 0; k < 19; k++) touch_history(out, N, 1, fake_read);
-    check("after 20 reads, 16 entries are returned", touch_history(out, N, 16, fake_read) == 16);
+    for (int k = 0; k < 19; k++) next_read(out, N, 1, fake_read);
+    check("after 20 reads, 16 entries are returned", next_read(out, N, 16, fake_read) == 16);
     int order = 1;
     for (int i = 0; i < 16; i++) order &= samp(out[i]) == 21 - i && count(out[i]) == (21 - i) % 3 && (count(out[i]) == 0 || fid0(out[i]) == 21 - i);
     check("entry i is the read i reads ago (21 down to 6), with its touch points", order);
     // The count asked for is capped at 16 and taken as given below it
     memset(out, 0xee, sizeof out);
-    check("4 asked for: 4 returned", touch_history(out, N, 4, fake_read) == 4 && samp(out[0]) == 22 && samp(out[3]) == 19 && out[4][0] == 0xee);
-    check("0 asked for: 0 returned, no read", touch_history(out, N, 0, fake_read) == 0 && reads == 22);
-    check("40 asked for: 16 returned", touch_history(out, N, 40, fake_read) == 16 && out[16][0] == 0xee);
+    check("4 asked for: 4 returned", next_read(out, N, 4, fake_read) == 4 && samp(out[0]) == 22 && samp(out[3]) == 19 && out[4][0] == 0xee);
+    check("0 asked for: 0 returned, no read", next_read(out, N, 0, fake_read) == 0 && reads == 22);
+    check("40 asked for: 16 returned", next_read(out, N, 40, fake_read) == 16 && out[16][0] == 0xee);
     // A smaller TouchScreenState<1>: entries are 0x38 bytes apart
     static uint8_t one[3][0x38]; memset(one, 0xee, sizeof one);
-    check("TouchScreenState<1>: 2 entries 0x38 bytes apart", touch_history(one, 1, 2, fake_read) == 2 && samp(one[0]) == 24 && samp(one[1]) == 23 && one[2][0] == 0xee);
+    check("TouchScreenState<1>: 2 entries 0x38 bytes apart", next_read(one, 1, 2, fake_read) == 2 && samp(one[0]) == 24 && samp(one[1]) == 23 && one[2][0] == 0xee);
+    check("smaller state clamps historical count", count(one[1]) == 1 && fid0(one[1]) == 23);
+    next_read(out, N, 1, fake_read);
+    int64_t current = samp(out[0]);
+    check("history immediately after current uses the same sample", touch_history(out, N, 16, clock_ns + 35000, 0, fake_read) == 16 && samp(out[0]) == current && reads == current);
+    check("history includes the intervening current-state samples", samp(out[1]) == current - 1 && samp(out[2]) == current - 2 && count(out[2]) == 2);
+    check("mode change discards old touch history", touch_history(out, N, 16, clock_ns + 36000, 1, fake_read) == 16 && count(out[1]) == 0 && count(out[2]) == 0);
+    next_read(out, N, 1, fake_read);
+    int before = reads;
+    // The foreground sampler writes while the game sleeps through a 30 FPS frame.
+    for (int i = 0; i < 7; i++) next_read(out, N, 1, fake_read);
+    check("game sees seven samples produced between its reads", touch_history(out, N, 16, clock_ns + 35000, 0, fake_read) == 16 && samp(out[0]) == before + 7 && samp(out[7]) == before && reads == before + 7);
+    check("a delayed reader cannot move the sample clock backwards", touch_history(out, N, 1, clock_ns - 1000, 0, fake_read) == 1 && samp(out[0]) == before + 7 && reads == before + 7);
     printf("%d/%d passed\n", cases - fails, cases);
     return fails != 0;
 }

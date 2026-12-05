@@ -471,6 +471,7 @@ DM_THR	diagnostic	`=1` logs each SVC (except `SleepThread`) with its first four 
 DM_THRCPU	diagnostic	`=<tsv path>[,<seconds>]` writes each thread's CPU time (100% = one core) and the total every interval (default 10 s); on iOS a relative path is under `Documents`
 DM_TIME	player	`=<YYYY-MM-DDTHH:MM[:SS]>` (Android, System › Time of day) the clock the next game start hands the game: the user clock starts there and advances with the run; `DM_FIXED_TIME` wins
 DM_TIME_OFFSET	player	`=<seconds>` (Android) the user clock runs that far off the host clock, for a game with a day/night cycle; `DM_TIME` and `DM_FIXED_TIME` win
+DM_TOUCH_ASYNC	switch	`=1` (Android, handheld mode) samples the touch screen independently of game reads at approximately 4 ms intervals, sharing the current state and 16-sample history; the sampler stops when the app pauses. Off by default.
 DM_TOUCH_HAPTICS	player	`0` turns off the light haptic tap when a touch control is pressed (on by default); launcher setting
 DM_TOUCH_LOG	diagnostic	`=1` logs each touch-screen read with touch points (sample, finger, position, attributes) and each gesture entry, up to 500 lines
 DM_TZ	switch	`=<zone>` (Android) the zone the user clock's fields are read in (`DM_TIME` is wall-clock time in it); `DM_FIXED_TIME` pins UTC

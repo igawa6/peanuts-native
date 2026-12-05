@@ -34,7 +34,8 @@ On the release list from 0.1.10 (`peanuts/release-titles.txt`, so in the default
 
 ## Found on this game
 
-- The system-driver geometry pipeline failure remains open; no shared host or shader-chain code was changed.
+- The system-driver geometry pipeline failure remains open.
+- Handheld Celestial Brush touchscreen drawing works with `DM_TOUCH_ASYNC=1` ([independent touch sampling](../../../docs/reference/services.md#touch-screen-sampling-independent-of-game-reads), issue #1757). Tested on AYN Thor Pro (Android 13, Adreno 740, Turnip T30) on 2026-12-05: gameplay through Inner Hana Valley, with multiple touchscreen brush techniques and diagnostic logging disabled. The final run recorded 429 five-second pacing windows (35 min 45 s), 100 graphics and 8 compute pipelines with zero failures by frame 65400, two initial audio underruns, and a user-requested stop. The game generally retains its native 30 FPS cadence. Other games and the system driver were not tested with this change.
 
 ## Open
 

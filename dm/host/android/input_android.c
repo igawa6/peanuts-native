@@ -419,6 +419,20 @@ void nxhost_ctrl_button(int what) {
 // ---- Motion: ASensorManager on a looper thread of its own ----
 static pthread_mutex_t g_mo_mu = PTHREAD_MUTEX_INITIALIZER;   // start / stop
 static pthread_t g_mo_th; static _Atomic int g_mo_run; static ALooper *_Atomic g_mo_looper; static int g_mo_on;
+// Opt-in independent touch sampling, stopped with the foreground input lifecycle.
+static pthread_t g_touch_th; static _Atomic int g_touch_run; static int g_touch_on;
+int touch_fill_n(void *out, int max, uint64_t now);
+int touch_history(void *s, int N, int n, uint64_t now, int mode, void (*read)(void *, int));
+static void touch_sample(void *s, int n) { touch_fill_n(s, n, now_ns()); }
+static void *touch_sampler(void *unused) {
+    (void)unused;
+    uint8_t state[0x10 + 0x28 * 16];
+    while (atomic_load(&g_touch_run)) {
+        if (dm_opmode() == 0) touch_history(state, 16, 1, now_ns(), 0, touch_sample);
+        usleep(4000);
+    }
+    return NULL;
+}
 static _Atomic int g_rotation = 1;   // a phone held in landscape, its top to the left, until the launcher says
 void nxhost_motion_sens(float f) { dm_motion_sens(f); }
 void nxhost_motion_rotation(int r) { atomic_store(&g_rotation, r & 3); }
@@ -499,6 +513,12 @@ static void *motion_thread(void *arg) {
 }
 bool nxhost_motion_start(void) {
     pthread_mutex_lock(&g_mo_mu);
+    const char *async_touch = getenv("DM_TOUCH_ASYNC");
+    if (!g_touch_on && async_touch && !strcmp(async_touch, "1")) {
+        atomic_store(&g_touch_run, 1);
+        g_touch_on = !pthread_create(&g_touch_th, NULL, touch_sampler, NULL);
+        LOG("touch async sampler: %s", g_touch_on ? "started (4 ms)" : "failed to start");
+    }
     if (!g_mo_on) {
         atomic_store(&g_mo_run, 1);
         g_mo_on = !pthread_create(&g_mo_th, NULL, motion_thread, NULL);
@@ -509,6 +529,7 @@ bool nxhost_motion_start(void) {
 }
 void nxhost_motion_stop(void) {
     pthread_mutex_lock(&g_mo_mu);
+    if (g_touch_on) { atomic_store(&g_touch_run, 0); pthread_join(g_touch_th, NULL); g_touch_on = 0; }
     if (g_mo_on) {
         atomic_store(&g_mo_run, 0);
         ALooper *lp = atomic_load(&g_mo_looper); if (lp) ALooper_wake(lp);
