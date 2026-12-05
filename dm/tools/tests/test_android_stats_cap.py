@@ -88,6 +88,7 @@ OWNED_BEFORE = {
     '01008FE00E2F6000',   # PEANUTS: One Piece Pirate Warriors 4 (#714): 30 and 60 fps both at normal game speed on the contributor's runs
     '010021C000B6A000',   # PEANUTS: The Binding of Isaac: Afterbirth+ (#1188): 20, 30 and 60 fps at normal game speed with Repentance on an AYN Thor; starts at 60
     '0100C9302832C000',   # PEANUTS: K-Pop Rising 1.0.6962: Game owned and 60 fps verified on Thor.
+    '010029200B6AA000',   # PEANUTS: The Walking Dead: The Complete First Season: 30, 60 and 120 fps verified at normal 1x speed on OnePlus Pad 2 and AYN Thor; starts at 60
 }
 
 

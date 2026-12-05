@@ -1378,6 +1378,79 @@ def ttdat_shaders(path, rel, ents, out):
             scan_blob(d, f'/{rel}/{e[0]}', out)
 
 # PEANUTS: Split Diablo III packages by byte range.
+
+# PEANUTS(upstream-candidate): Telltale .ttarch2 (NCTT/4ATT with ZCTT chunked Deflate .t3fxpack)
+TTARCH2 = b"TT2."
+def ttarch2_jobs(files, parts=64):
+    jobs, seen = [], set()
+    for path, r in files:
+        if not path.lower().endswith(".ttarch2"): continue
+        try:
+            with open(path, "rb") as f:
+                h = f.read(24)
+                if len(h) < 24 or h[:4] != b"NCTT" or h[12:16] != b"4ATT": continue
+                name_sz, fcnt = struct.unpack_from("<II", h, 16)
+                if fcnt == 0 or fcnt > 65536 or name_sz > 64 * 1024 * 1024: continue
+                zoff = 24 + fcnt * 28 + name_sz
+                f.seek(zoff)
+                zh = f.read(12)
+                if len(zh) < 12 or zh[:4] != b"ZCTT": continue
+                _, count = struct.unpack_from("<II", zh, 4)
+        except OSError:
+            continue
+        if count == 0: continue
+        step = max(count // parts, 64)
+        for a in range(0, count, step):
+            jobs.append((path, r, (TTARCH2, zoff, a, min(a + step, count))))
+        seen.add(path)
+    return jobs, seen
+
+def ttarch2_shaders(path, rel, zoff, start, end, out):
+    with open(path, "rb") as f:
+        f.seek(zoff)
+        _, chunk_sz, count = struct.unpack("<4sII", f.read(12))
+        offs = struct.unpack(f"<{count + 1}Q", f.read((count + 1) * 8))
+        lo, hi = max(0, start - 2), min(count, end + 2)
+        buf = bytearray()
+        win_start = win_end = 0
+        for i in range(lo, hi):
+            if i == start: win_start = len(buf)
+            f.seek(zoff + offs[i])
+            raw = f.read(offs[i + 1] - offs[i])
+            dec = b""
+            for wb in (-15, 15):
+                try: dec = zlib.decompress(raw, wb); break
+                except Exception: pass
+            buf.extend(dec)
+            if i + 1 == end: win_end = len(buf)
+    x = bytes(buf)
+    base_off = lo * chunk_sz
+    label = f"/{rel}"
+    for m in re.finditer(re.escape(CTL_MAGIC), x):
+        c = m.start()
+        if c < win_start or c >= win_end or c + 0x708 > len(x): continue
+        nctl, k = struct.unpack_from("<I", x, c + 0x20)[0], struct.unpack_from("<I", x, c + 0x704)[0]
+        if not 0x760 <= nctl <= 0x1000 or not 0x80 <= k <= 0x400000 or c + nctl > len(x): continue
+        ctl = x[c:c + nctl]
+        cands = [c - k - g for g in (4, 0, 8, 12, 16, 20, 24, 32)] + [c + nctl + g for g in (0, 4, 8, 12, 16)]
+        matched = False
+        for ko in cands:
+            if ko < 0 or ko + k > len(x): continue
+            code = x[ko:ko + k]
+            if code[:4] not in (GFX_MAGIC, CS_MAGIC): continue
+            st = glslc_stage(ctl, code)
+            if st and not check(label, st, ctl, code):
+                out.append((f"{label}#TT2@{base_off + c:#x}", st, ctl, code))
+                matched = True
+                break
+        if not matched and len(ctl) >= 0x754 and all(struct.unpack_from("<3I", ctl, 0x748)):  # headerless_cs
+            ko = c - k - 4
+            if ko >= 0 and ko + k <= len(x):
+                code = x[ko:ko + k]
+                st = glslc_stage(ctl, code)
+                if st and not check(label, st, ctl, code):
+                    out.append((f"{label}#TT2@{base_off + c:#x}", st, ctl, code))
+
 D3CPK = b'D3CPK'   # job tag of a Diablo III package's byte range (d3cpk_jobs)
 def d3cpk_jobs(files, parts=64):
     """Diablo III's console packages (d3cpk.py; .cpk like CRI's, another format) in byte ranges of about equal length: Diablo III: Eternal Collection 2.7.7 has 37, 16 GB.
@@ -4311,6 +4384,9 @@ def scan_file_in(args):
         cra_shaders(path, rel, args[2], found)
         return rel, uniq_keys(found), var_pairs(found), trees
     # PEANUTS: Scan only the assigned Diablo III package range.
+    if len(args) > 2 and args[2][0] == TTARCH2:   # PEANUTS(upstream-candidate)
+        ttarch2_shaders(path, rel, args[2][1], args[2][2], args[2][3], found)
+        return rel, uniq_keys(found), var_pairs(found), trees
     if len(args) > 2 and args[2][0] == D3CPK:   # a byte range of a Diablo III package (d3cpk_jobs)
         d3cpk_shaders(path, rel, args[2][1], args[2][2], found)
         return rel, uniq_keys(found), var_pairs(found), trees
@@ -5199,10 +5275,11 @@ def scan_jobs(files, want=None, mains=(), nros=()):
     fb_jobs, fbs = frostbite_jobs(files)   # EA SPORTS FC 27's Frostbite bundles, Oodle Leviathan decoded by the game's own decoder in the Mac host
     pd_jobs, pdats = pdat_jobs(by_head)
     mv_jobs, mvgls = mvgl_jobs(by_head)   # PEANUTS: Digimon Story Time Stranger's 64-bit MVGL archives
-    tt_jobs, tts = ttdat_jobs(by_head)   # PEANUTS: LEGO CITY UNDERCOVER's TT Games DAT archives
+    tt_jobs, tts = ttdat_jobs(by_head)
+    t2_jobs, t2s = ttarch2_jobs(by_head)   # PEANUTS(upstream-candidate)   # PEANUTS: LEGO CITY UNDERCOVER's TT Games DAT archives
     # PEANUTS: Schedule package ranges alongside other split jobs.
-    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs   # PEANUTS: + mv_jobs, + tt_jobs
-    files = [(p, r) for p, r in files if not linkdata_jobs(p, r) and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts]   # PEANUTS: and mvgls, and tts
+    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs + t2_jobs   # PEANUTS: + mv_jobs, + tt_jobs
+    files = [(p, r) for p, r in files if not linkdata_jobs(p, r) and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts and p not in t2s]   # PEANUTS: and mvgls, and tts
     if want is not None: big, files = [j for j in big if j[1] in want], [f for f in files if f[1] in want]
     return big, files
 
