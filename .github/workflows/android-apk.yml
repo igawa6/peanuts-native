@@ -74,6 +74,8 @@ jobs:
           ./gradlew --no-daemon \
             -PnxVersion=0.1.12-dev \
             -PnxApp=peanuts \
+            -PnxAppId=peanutstest \
+            -PnxLabel="Peanuts Native Test" \
             -PnxGenericHost=true \
             -PnxPackStage="$RUNNER_TEMP/peanuts-android/stage" \
             apk
