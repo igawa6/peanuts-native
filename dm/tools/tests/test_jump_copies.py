@@ -175,9 +175,9 @@ class ForwardBase(unittest.TestCase):
 
 
 class LoadBaseCopiedBeforeAdd(unittest.TestCase):
-    """The table base is copied only after the signed entry is loaded (Persona 5 Strikers)."""
+    """The table base is copied after the load; many register clears separate ADD from BR."""
     TABLE = 0x4040
-    TARGETS = [32 + i * 4 for i in range(10)]
+    TARGETS = [136 + i * 4 for i in range(10)]
 
     def setUp(self):
         tabjumps.clear(); jumps.clear()
@@ -185,10 +185,10 @@ class LoadBaseCopiedBeforeAdd(unittest.TestCase):
             struct.pack_into('<i', IMG, self.TABLE + 4 * i, target - self.TABLE)
 
     def words(self, **over):
-        # adrp/add x10; cmp w9,#9; b.hi; ldrsw x9,[x10,x9,lsl #2]; mov x12,x10; add x18,x9,x12; br x18.
+        # adrp/add x10; cmp w9,#9; b.hi; ldrsw x9,[x10,x9,lsl #2]; mov x12,x10; add x18,x9,x12; 26 instructions; br x18.
         words = [ADRP(10, 0, self.TABLE), ADDI(10, 10, self.TABLE & 0xfff),
-                 0x7100001f | 9 << 10 | 9 << 5, bhi(12, 32),
-                 0xb8a07800 | 9 << 16 | 10 << 5 | 9, mov(12, 10), ADDR(18, 9, 12), BR(18)] + [NOP] * 10
+                 0x7100001f | 9 << 10 | 9 << 5, bhi(12, 136),
+                 0xb8a07800 | 9 << 16 | 10 << 5 | 9, mov(12, 10), ADDR(18, 9, 12)] + [NOP] * 26 + [BR(18)] + [NOP] * 10
         for k, v in over.items(): words[int(k[1:])] = v
         return words
 

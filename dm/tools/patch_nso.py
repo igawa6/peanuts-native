@@ -973,7 +973,7 @@ def jump_offsets(insl, j, copy_first=False, far_base=False, forward_base=False):
     256 instructions was set further back, and its writer chain is followed to the function's start (table_base far), every target an instruction of the function: ASTRAL CHAIN main+0x6db498
     and +0x6db70c load bases set 441 and 549 instructions before, x24 in the function's first block and x3 after it, which the loop around their dispatches keeps. A function-wide search
     for the one adrp + add pair that fits (table_cands, as jump_adr_offsets does) finds two for x3 there, the other a table of its own further on. Returns all targets, or None if not recognized"""
-    ctx = insl[max(0, j - 16):j]
+    ctx = insl[max(0, j - 64):j]
     add = next((p for p in reversed(ctx) if p.mnemonic == 'add' and re.fullmatch(r'x18, x\d+, x\d+', p.op_str)), None)
     if not add: return None
     _, t, add_base = add.op_str.split(', ')   # t = the loaded entry, add_base = the base added to it
@@ -985,27 +985,40 @@ def jump_offsets(insl, j, copy_first=False, far_base=False, forward_base=False):
     lm = re.fullmatch(rf'{t}, \[(x\d+), x(\d+), lsl #2\]', ld.op_str)
     if not lm: return None
     rb, ix = lm.groups()   # rb = the address used by the load; ix = the checked table index
-    if rb != add_base:
-        # Accept only one straight-line, full-width copy from the load's base to the add's base.
-        # No call, control-flow edge, or write to either base, the loaded entry, or x18 may intervene.
-        k_load, k_add = insl.index(ld), insl.index(add)
-        if k_add <= k_load: return None
-        copies = 0
-        for p in insl[k_load + 1:k_add]:
-            if p.mnemonic in ('bl', 'blr', 'b', 'br', 'ret', 'cbz', 'cbnz', 'tbz', 'tbnz') or p.mnemonic.startswith('b.'):
-                return None
-            _, written = p.regs_access()
-            aliases = {'lr': 'x30', 'fp': 'x29'}
-            names = {aliases.get(p.reg_name(r), p.reg_name(r)) for r in written}
-            if t in names or rb in names or 'x18' in names: return None
+    k_load, k_add = insl.index(ld), insl.index(add)
+    if k_add <= k_load: return None
+    copied = rb == add_base
+    for p in insl[k_load + 1:k_add]:
+        if p.mnemonic in ('bl', 'blr', 'b', 'br', 'ret', 'cbz', 'cbnz', 'tbz', 'tbnz') or p.mnemonic.startswith('b.'):
+            return None
+        _, written = p.regs_access()
+        aliases = {'lr': 'x30', 'fp': 'x29'}
+        names = set()
+        for r in written:
+            name = aliases.get(p.reg_name(r), p.reg_name(r))
+            if name and name.startswith('w') and name[1:].isdigit(): name = 'x' + name[1:]
+            names.add(name)
+        if t in names or 'x18' in names: return None
+        if rb == add_base:
+            if rb in names: return None
+        else:
             if add_base in names:
-                if p.mnemonic != 'mov' or p.op_str != f'{add_base}, {rb}': return None
-                copies += 1
-        if copies != 1: return None
+                if copied or p.mnemonic != 'mov' or p.op_str != f'{add_base}, {rb}': return None
+                copied = True
+            if rb in names and not copied: return None
+    if not copied: return None
+    # x18 must keep the computed target until the indirect branch; reject any intervening control flow or clobber.
+    for p in insl[k_add + 1:j]:
+        if p.mnemonic in ('bl', 'blr', 'b', 'br', 'ret', 'cbz', 'cbnz', 'tbz', 'tbnz') or p.mnemonic.startswith('b.'):
+            return None
+        _, written = p.regs_access()
+        aliases = {'lr': 'x30', 'fp': 'x29'}
+        for r in written:
+            name = aliases.get(p.reg_name(r), p.reg_name(r))
+            if name and name.startswith('w') and name[1:].isdigit(): name = 'x' + name[1:]
+            if name == 'x18': return None
     # GLSLC subsdk0+0x2f403c checks a masked copy instead: and w16,w18,#0x3f; cmp w16,#0xe; b.hi; ...; and x18,x18,#0x3f; ldrsw x18,[x15,x18,lsl #2]
     idx = {'w' + ix}
-    # GLSLC subsdk0+0x2f403c checks a masked copy instead: and w16,w18,#0x3f; cmp w16,#0xe; b.hi; ...; and x18,x18,#0x3f; ldrsw x18,[x15,x18,lsl #2]
-    idx = {'w' + re.fullmatch(rf'{t}, \[{rb}, x(\d+), lsl #2\]', ld.op_str).group(1)}   # pyright: ignore[reportOptionalMemberAccess]  # ld was chosen by this match
     masked = None   # (source, mask, position) when the index is "source & mask"
     k0 = ctx.index(ld); cmp = None
     def wname(r): return 'w' + r[1:]
