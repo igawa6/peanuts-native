@@ -1521,11 +1521,15 @@ static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
     return p;
 }
 static uint8_t *cmd_alloc(cmd_t *o, uint32_t size) { return cmd_alloc_keep(o, size, OP_RESERVE); }
+enum { CTL_MEMORY_MIN = 64 };   // minSize the event names: more than a handful of control words, less than any block a game hands out
 // A recording starts with its first command, as in NVN: no BEGIN record, so an empty recording takes only its END. Games size command memory by GetCommandMemoryUsed
 // (nvn_obj.h draw_rec): Breath of the Wild sums one scratch recording per mesh and per shape and render pass into each model's prerecorded commands, and with an
 // 8-byte BEGIN on each of several hundred recordings a model came out a 4 KB page over its resource size table entry
 NVN(nvnCommandBufferBeginRecording, void, NVNcommandBuffer *c) {
     cmd_t *o = CB(c);
+    // On hardware a command buffer given no control memory gets the out-of-control-memory event when it starts to record; the host records no control commands and never needs the
+    // memory, but a game's callback keeps its own bookkeeping there (SnowRunner pushes the block into a vector its next recording starts from, null read without it)
+    if (o->cb && !o->ctl_size && !o->ctl_asked) { o->ctl_asked = 1; o->cb(c, NVN_COMMAND_BUFFER_MEMORY_EVENT_OUT_OF_CONTROL_MEMORY, CTL_MEMORY_MIN, o->cb_data); }
     if (o->recording) LOG("[RED] BeginRecording re-entered");
     o->recording = 2;   // 2: recording, no command yet (cmd_alloc sets begin)
 }
