@@ -65,8 +65,8 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c) | address space | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | UE3 inlines the allocator's constructor into the GMalloc setup and has its own vtable layout (25 slots, 32-bit sizes), so the Unreal 4/5 discovery does not apply |
 | `build` → `game` | unused 272-byte slot pool: 4,194,304 → 65,536 slots | address space | gap | judgement | 1 | [Mario + Rabbids® Sparks of Hope](../../dm/games/0100317013770000/README.md) | Sparks of Hope's own init (Kingdom Battle has none) |
 | `build` → `sdk` | rows the rules would add the alignment cuts to (2d369d99, 12f16103, 311deab1) | address space | blocked: the games that reach them (Pokémon Brilliant Diamond, Monster Hunter Rise, 13 Sentinels: Aegis Rim; Brain Memory Training Academy; Ace Attorney Investigations Collection) have no Mac build: run one per build with the alignment cuts | checked: the rules resolved on each build's sdk, 2026-10-29 and 2026-10-30 | 15 | [sdk_patches.py](../../dm/tools/sdk_patches.py) | the rules give these builds the same node area cut and the three alignment cuts more; each row keeps the alignment out |
+| `build` → `engine` | ThreadedStreamBuffer load-acquires | race | blocked: no game files of those games on the drive to compare | judgement | 3 | [FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition](../../dm/games/0100CE4010AAC000/README.md); [Ori and the Blind Forest: Definitive Edition](../../dm/games/010061D00DB74000/README.md); [Pokémon Mystery Dungeon: Rescue Team DX](../../dm/games/01003D200BAA2000/README.md) | the race is in Unity 2018.4's ThreadedStreamBuffer, engine code other Unity games of that era ship (Cuphead, AI: THE SOMNIUM FILES, Raging Loop): a function-matched rule per Unity version |
 | `build` → `sdk` | rows of builds not on the game drive (9c73fb73, e01950c5) | address space | blocked: no copy on the drive to compare | judgement | 2 | [sdk_patches.py](../../dm/tools/sdk_patches.py) | likely what the rules give (each names one of their implementations) |
-| `build` → `engine` | ThreadedStreamBuffer load-acquires | race | blocked: no game files of those games on the drive to compare | judgement | 2 | [FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition](../../dm/games/0100CE4010AAC000/README.md); [Pokémon Mystery Dungeon: Rescue Team DX](../../dm/games/01003D200BAA2000/README.md) | the race is in Unity 2018.4's ThreadedStreamBuffer, engine code other Unity games of that era ship (Cuphead, AI: THE SOMNIUM FILES, Raging Loop): a function-matched rule per Unity version |
 | `build` → `game` | Game Freak's frame time of present interval 2 at a fixed address (Pokémon Sword and Shield) | frame rate | blocked: one version of each game on hand | checked: Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both | 2 | [Pokémon Shield](../../dm/games/01008DB008C2C000/README.md); [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) | the game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build |
 | `build` → `game` | Unity BucketAllocator ALLOC_BUCKET: 255 blocks of 4 MB → 63 | address space | blocked: no extracted main of either Subnautica on the game drive to fingerprint | checked: the bucket allocator of five Unity 2021 and later mains (not Subnautica's), 2026-10-29 | 2 | [Subnautica](../../dm/games/0100429011144000/README.md); [Subnautica: Below Zero](../../dm/games/010014C011146000/README.md) | Unity 2019's constructor call takes the block count as a constant; Unity 2021 and later read the bucket sizes from boot.config with a default of one block (Cult of the Lamb, Monster Train 2, Blasphemous 2, BALL x PIT, Donkey Kong Country Returns HD; checked 2026-10-29) and need no cut, so no Unity rule. A function-matched rule could carry it over the game's updates |
 | `build` → `sdk` | VammManager node area and alignment, SDK 4.4.0 (9de92bad) | address space | blocked: one game ships it | judgement | 1 | [sdk_patches.py](../../dm/tools/sdk_patches.py) | an older implementation no rule covers (its large regions aligned to 32 MB, not the rules' 2 MB); a rule once a second game ships it |
@@ -114,6 +114,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Need For Speed™ Hot Pursuit Remastered](#need-for-speed-hot-pursuit-remastered) | 1 | 0 | 0 | 0 | 5 | `build` → `game`, `build` → `engine` |
 | [NieR:Automata The End of YoRHa Edition (010056B015FE8000)](#nierautomata-the-end-of-yorha-edition-010056b015fe8000) | 8 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [NieR:Automata The End of YoRHa Edition (0100B8E016F76000)](#nierautomata-the-end-of-yorha-edition-0100b8e016f76000) | 8 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
+| [Ori and the Blind Forest: Definitive Edition](#ori-and-the-blind-forest-definitive-edition) | 129 | 0 | 0 | 0 | 0 | `build` → `engine` |
 | [Paper Mario: The Thousand-Year Door](#paper-mario-the-thousand-year-door) | 1 | 0 | 1 | 0 | 0 | `build` → `game` |
 | [Persona 5 Royal](#persona-5-royal) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
 | [Pokémon Brilliant Diamond](#pokémon-brilliant-diamond) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
@@ -1091,6 +1092,143 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x9c08f4`: dynamic resolution lower bound follows the selected preset
   - launcher capabilities: DYNAMIC_RESOLUTION
   - host [hle_fpslock.c:230](../../dm/host/hle_fpslock.c#L230): frame interval and dynamic-resolution floor
+
+### Ori and the Blind Forest: Definitive Edition
+
+[Ori and the Blind Forest: Definitive Edition](../../dm/games/010061D00DB74000/README.md), `010061D00DB74000`, [patches.py](../../dm/games/010061D00DB74000/patches.py).
+
+- **`build` → `engine`**, race, blocked: a shape rule in the rewriter for every Unity 2018 build is a host change for its own pull request, judgement: ThreadedStreamBuffer load-acquires. The race is in Unity 2018's ThreadedStreamBuffer, engine code other Unity games of that era ship (Pokémon Mystery Dungeon: Rescue Team DX and FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition carry the same cuts): a rule matched by shape per Unity version would cover them; here the 129 sites of main 1.0.2 are listed
+
+- **1.0.2 `main`** `9c4f2a47…` ([patches.py:17](../../dm/games/010061D00DB74000/patches.py#L17))
+  - cut `+0x1fdcf74`: stream reader going to sleep: ldr w9,[x9] → ldar (write position after the store-release of "reader sleeping")
+  - cut `+0x1fddd8c`: stream writer going to sleep: ldr w10,[x10] → ldar (read position after the store-release of "writer sleeping")
+  - cut `+0x19d5b80`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d5f8c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d6668`: stream writer: ldr w9,[x9] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d6b04`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d6e14`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d70ac`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d82a4`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d8868`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d8c54`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d8eb0`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d8ff0`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d9104`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d9158`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d91b8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d9c74`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d9d74`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19d9f44`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19da044`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19da654`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19da8a8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19daa2c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19daca8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19daec4`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19db150`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19db364`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19db914`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dba34`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dbb84`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dbd88`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dc044`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dc310`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dc470`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dce84`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dd038`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dd1cc`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dd314`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dd454`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dd9b8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19ddb9c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19ddc6c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19ddef0`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19de3e4`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19de52c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dea08`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19deb44`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19df2c8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19df3e4`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dfaa8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dfbd8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dfd50`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19dff30`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e03b8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e0700`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e08e0`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e09a0`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e0fc0`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e1548`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e164c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e1dbc`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e29cc`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e2b1c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e350c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e3624`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e37e8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e413c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e44b0`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e4760`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e5b74`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e5d74`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e6010`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e61d8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e63fc`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e6648`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e6ab8`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e6cf4`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e6f34`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e70bc`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e7610`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e7a68`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e7bec`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e7dec`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e8150`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19f1198`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19f4af4`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19f4ca4`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19f4d8c`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x1fdd8f0`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x1fdd9d4`: stream writer: ldr w8,[x8] → ldar ("reader sleeping" after the store-release of the write position)
+  - cut `+0x19e9954`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19e99c0`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19e9a94`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19e9b4c`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ea3b8`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ea6a8`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ea7a0`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19eaa10`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ead40`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19eada4`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ebcb8`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ebfc8`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ec030`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ec218`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ec440`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ec518`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ec63c`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ec6ec`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ec91c`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ec9f8`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19eca9c`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ed16c`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ed224`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ed294`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ed4d8`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ed548`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19edcdc`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19edd50`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ee1d8`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ee208`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ee5bc`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19ee604`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19eeaac`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19f08fc`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19f0b10`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19f0c2c`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x19f0ca0`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x1fdd664`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
+  - cut `+0x1fdd768`: stream reader: ldr w8,[x8] → ldar ("writer sleeping" after the store-release of the read position)
 
 ### Paper Mario: The Thousand-Year Door
 
