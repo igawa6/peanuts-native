@@ -63,6 +63,7 @@ jobs:
         working-directory: android/app
         run: |
           ./gradlew --no-daemon \
+            -PnxVersion=0.1.12-dev \
             -PnxApp=peanuts \
             -PnxGenericHost=true \
             -PnxPackStage="$RUNNER_TEMP/peanuts-android/stage" \
