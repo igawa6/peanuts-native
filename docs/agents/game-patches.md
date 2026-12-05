@@ -61,6 +61,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | offline startup and avatar naming | runtime | gap | judgement | 1 | [FANTASY LIFE i: The Girl Who Steals Time](../../dm/games/0100755017EE0000/README.md) | the game assumes an EOS interface and a nonzero name dictionary version; neither is available on the offline host |
 | `build` → `game` | PhysX completion task release | race | gap | judgement | 1 | [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) | a lifetime race in the game's own completion task (its release slot serves this one vtable) |
 | `build` → `game` | render intervals, the forced-interval flag and the render-wait timeout | frame rate | gap | judgement | 1 | [Fire Emblem: Three Houses](../../dm/games/010055D009F78000/README.md) | the game's own tables, flag and timeout |
+| `game` → `engine` | SORA allocator reservation multiplier for the Android alias region | address space | gap | checked: Asian 1.0.6.1 main 6656ba1b... at main+0x5746f4 | 1 | [Trails in the Sky 1st Chapter (Asia)](../../dm/games/01001E9023920000/README.md) | the 11.27 GiB Switch reservation does not fit the Android address layout |
 | `build` → `game` | task ring push and pop barriers | race | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | a data race in the game's own task ring |
 | `build` → `game` | UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c) | address space | gap | judgement | 1 | [Batman: Arkham Knight](../../dm/games/0100ACD0163D0000/README.md) | UE3 inlines the allocator's constructor into the GMalloc setup and has its own vtable layout (25 slots, 32-bit sizes), so the Unreal 4/5 discovery does not apply |
 | `build` → `game` | unused 272-byte slot pool: 4,194,304 → 65,536 slots | address space | gap | judgement | 1 | [Mario + Rabbids® Sparks of Hope](../../dm/games/0100317013770000/README.md) | Sparks of Hope's own init (Kingdom Battle has none) |
@@ -131,6 +132,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [The Legend of Zelda: Echoes of Wisdom](#the-legend-of-zelda-echoes-of-wisdom) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
 | [The Legend of Zelda: Link's Awakening](#the-legend-of-zelda-links-awakening) | 1 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [The Legend of Zelda: Tears of the Kingdom](#the-legend-of-zelda-tears-of-the-kingdom) | 0 | 0 | 9 | 0 | 1 | `build` → `game` ×2 |
+| [Trails in the Sky 1st Chapter (Asia)](#trails-in-the-sky-1st-chapter-asia) | 1 | 0 | 0 | 0 | 0 | `game` → `engine` |
 | [Xenoblade Chronicles 3](#xenoblade-chronicles-3) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Xenoblade Chronicles X: Definitive Edition](#xenoblade-chronicles-x-definitive-edition) | 0 | 0 | 0 | 1 | 0 | `game` |
 
@@ -1422,6 +1424,15 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - frame step `+0xbe14a8`: swapchain argument 1 when on (FPSLocker)
   - render scale stub (the launcher offers DM_RENDER_SCALE)
   - host [loader.c:325](../../dm/host/loader.c#L325): build check
+
+### Trails in the Sky 1st Chapter (Asia)
+
+[Trails in the Sky 1st Chapter (Asia)](../../dm/games/01001E9023920000/README.md), `01001E9023920000`, [patches.py](../../dm/games/01001E9023920000/patches.py).
+
+- **`game` → `engine`**, address space, gap, checked: Asian 1.0.6.1 main 6656ba1b... at main+0x5746f4: SORA allocator reservation multiplier for the Android alias region. The 11.27 GiB Switch reservation does not fit the Android address layout
+
+- **1.0.6.1 `main`** `6656ba1b…` ([patches.py:8](../../dm/games/01001E9023920000/patches.py#L8))
+  - cut `+0x5746f4`: SORA allocator: fmov d0,#10.0 -> fmov d0,#2.75
 
 ### Xenoblade Chronicles 3
 
