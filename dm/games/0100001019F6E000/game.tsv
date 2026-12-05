@@ -1,0 +1,83 @@
+# Game profile of Horizon Chase 2 (Switch, update 1.6.9 = v524288; the update holds the full RomFS)
+# Format: see dm/games/README.md
+# Aquiris / Epic Games, Unreal Engine 4 (4.26 / 4.27 by its pak and config layout; no version string in main), SDK 14.3.1, NVN, FMOD sound, the SDK's movie player (subsdk0), Epic Online Services and KITT NROs.
+# Status: started from the survey (dm/games/profile_guess.py, peanuts/docs/NEW-GAME.md); the note (README.md) says what is still a guess
+
+# ---- Identity ----
+title_id	0100001019F6E000
+program_id	0100001019F6E000
+
+# ---- App ----
+name	Horizon Chase 2
+ipa	HorizonChase2.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v524288	1.6.9	main=e13f632fc2a66eebf39cb8e1a57fa417	subsdk0=75c83c09e25f9a4e60bd960815722e86	sdk=2587a39ac2547a780ec0e4b77e22afab
+package	v524288
+shader_versions	v524288
+
+# ---- Files ----
+# load order as on Horizon: main, subsdk*, sdk (subsdk0 = NintendoSDK_movie, which main imports from)
+modules	main subsdk0 sdk
+romfs_marker	HorizonChase2/Content/Paks/HorizonChase2-Switch.pak
+zip_store	.bank:.mp4:.pak
+
+# ---- Graphics ----
+# The game fills textures from the CPU in ordinary pools (the road, props and UI art): without both keys they stay magenta or black (seen in an earlier port of this game; not yet seen on this host)
+tex_flush_upload	on
+tex_dirty_upload	on
+# Unreal streams uncompressed SPARSE textures in plain pools; with block-compressed-only tracking the wheel spray (dust) of the first race (Florida, Saint Augustine) drew as black and cream noise.
+# Device A/B on the Nova, Turnip T30, same route and frame: off 7.08 mean neighbour contrast / 3.8 % dark pixels in the spray band, on 0.58 / 0 % (no-dust frame 0.33)
+sparse_plain_all	on
+# Full screen, an opt-in (Game settings > Game options > Full screen, off by default, restart; env name DM_HC2_WIDESCREEN kept from its first label so a stored setting carries over): the game sizes its window and views by nn::oe::GetDefaultDisplayResolution only.
+# patches.py moves the import stub up one word (its add x16 becomes a MOVZ of 1920 that nothing reads), so the stub calls the host as shipped; the option's three words make it
+# a constant answer of 1920x1080 (movz x8, #1920 / movk x8, #1080, lsl #32 / str x8, [x0] / ret), in both console modes. Expected words are the pack's rewritten main (main.patched.bin)
+option	DM_HC2_WIDESCREEN	Full screen	Use with Display > Fill to fill the screen.	restart
+option_patch	DM_HC2_WIDESCREEN	e13f632fc2a66eebf39cb8e1a57fa417	0x55010f4	503f0190	0887c0f2
+option_patch	DM_HC2_WIDESCREEN	e13f632fc2a66eebf39cb8e1a57fa417	0x55010f8	111244f9	080000f9
+option_patch	DM_HC2_WIDESCREEN	e13f632fc2a66eebf39cb8e1a57fa417	0x55010fc	20021fd6	c0035fd6
+# The screen's shape (Display > Fill): this row makes the MOVZ's width at main+0x55010f0 the screen's shape at height 1080 (4:3: 1440x1080). Its word is there with Full screen on
+# or off, so Fill never stops the start; with Full screen off nothing reads the width, the game keeps drawing 16:9 and the present fits that frame to the screen's shape (squeezed,
+# vka_present.c). Fill needs a pack prepared with this profile: an older pack fails the expected-word check and the start stops
+# Seen right with Full screen on, Fill, on the Retroid Pocket Nova's 4:3 screen (Turnip T30, 2026-12-03): title, menus, World Tour map, car select, race HUD, pause, Settings
+aspect_plan	e13f632fc2a66eebf39cb8e1a57fa417	width_movz	m0x55010f0	08f080d2
+
+# ---- Memory ----
+# Race stutter fix (Game settings > Game options, off by default, restart): DM_VK_PLACE_SHADER_POOLS=1 (hle_nvn.c "Shader-code pools") places the shader-code pools
+# for their address again, which also turns the file-backed pools' shader kind off (vka_mem.c fb_kinds; on by default only below 9 GiB of RAM). At 120 fps on the Retroid Pocket Nova
+# (8 GB, Turnip T30, 2026-12-03; Vermont > Sunset at the Lake, Full screen and Fill, 164 s of racing each) 98-100 % of the race's 20-50 ms frames came with a file-backed pool
+# placement or a burst of major page faults: with it off 3.7-5.8 stutter clusters a minute and 13.5-17.2 frames over 25 ms a minute (3 runs); with this option 0 and 0.0
+# (DM_MEM_FILEBACK=0: 0 and 1.1), 118.7 fps; two runs with it on, 0 stutter clusters a minute in both, no memory difference seen against it off (PSS peak 2.55 and 2.61 GB, off 2.56-2.62 GB). Measured on one 8 GB phone only; not
+# measured on a phone with 9 GB or more, where file-backed pools are off by default and no benefit is expected. Off by default until the default is decided (README.md, Open)
+option	DM_VK_PLACE_SHADER_POOLS	Race stutter fix	Stops the short hitches in races at 120 fps on phones with less than 9 GB of RAM.	restart
+
+# The survey's guess for Unreal 4 (as LEGO 2K Drive, 0100739018020000): nninitStartup reserves a 62 GB address region and its FMallocBinned3 takes 37 GB of it. The rewriter cuts the allocator
+# in any Unreal 4 / 5 main (dm/tools/ue_malloc.py) and gives the region what the alias region has room for (dm/tools/ue_region.py). Not checked by a heap run
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 80 MB of system resource
+sys_resource	0x5000000
+
+# ---- Frame rate ----
+# Unreal steps the game by elapsed time. The game's Switch device profiles ask t.MaxFPS 30, rhi.SyncInterval 1/2, rhi.SyncSlackMS 0 and r.GTSyncType 2, and its Blueprints set
+# t.MaxFPS 30 again at menu and race entry. Reviewed rows of our own for main 1.6.9 (the No More Heroes 3 / Europa / RAIN CODE method), each the +0x10 value slot (game thread, then render
+# thread copy) of a console variable found by ue_cvar.py's registration search on the original main; the default's register gives the type (float s0, int w2)
+fps_target	60
+present_interval	display
+fps_limit	60
+fps_limit_max	120
+# t.MaxFPS (float, object main+0x8b36a20) follows the cap
+fpslocker	e13f632fc2a66eebf39cb8e1a57fa417	target_f32	0x8b36a30	2	0
+# rhi.SyncInterval (int, object main+0x89f1f70): 1 at caps of 60 and above, 60 / cap below (30: 2, 20: 3)
+fpslocker	e13f632fc2a66eebf39cb8e1a57fa417	vsync_floor_u32	0x89f1f80	2	0
+# r.GTSyncType (int, object main+0x89fdf10) 1 in place of the profile's 2: the game thread syncs to the RHI thread, not to the frame-offset pacer (FRHIFrameOffsetThread).
+# rhi.SyncSlackMS stays at the game's 0: a fourth row for it (17 * cap / 60) changed no cap's frame rate or game speed on the Nova from 20 to 120 (Turnip, 2026-12-02)
+fpslocker	e13f632fc2a66eebf39cb8e1a57fa417	constant_i32	0x89fdf20	2	1:1
+
+# ---- Shader split ----
+# the shader code archives of HorizonChase2-Switch.pak (ShaderArchive-*.ushaderbytecode), each shader LZ4-compressed (uepak.py lz4_shaders): the engine's global shaders and the game's material shaders
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	Horizon Chase 2 shaders
