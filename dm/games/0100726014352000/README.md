@@ -1,0 +1,481 @@
+# Diablo II: Resurrected (`0100726014352000`)
+
+<!-- LOCAL BRING-UP NOTE. The profile beside it is provisional and is not in a pull request yet:
+the game's data is Blizzard's CASC build and its shaders were taken out of it by hand (below),
+which is not the shape a profile for the repository should have. This note records what the
+survey, the files and the first runs say. -->
+
+Update 1.0.33.0 (v2162688) over the base game, SDK 11_4_3, Blizzard's own engine on NVN, FMOD.
+Modules `main` (27.4 MB text), `sdk`, and `subsdk0` (NintendoSDK_movie: the cinematics). The update
+carries the whole game (8.4 GB of RomFS), so the base NSP adds nothing to the dump.
+
+## Status
+
+**In the game: the Rogue Encampment renders and the character is in the world**, at 29.9 fps
+(present interval 2, GPU busy p50 11.6 ms) on the Retroid Pocket 6 with Turnip 27.0.0-R2, with
+**no missing shader and no `[RED]` line**. On the way there it runs `>>> nnosInitialize`,
+`nninitInitializeSdkModule`, `nninitStartup`, `>>> nnMain`, the title, the first-run gamma and
+screen space calibration, and the Act I opening cinematic with its subtitles, then the character
+screen and the camp. Picture defects that remain, all texture or pass work rather than shaders.
+
+Three profile keys changed the picture, each measured rather than guessed: `tex_flush_upload on`
+and `tex_dirty_upload on` took the magenta off the rocks and the campfire (the signature
+`dm/games/README.md` gives for a texture the CPU fills in place is exactly "magenta"), and
+`sparse_plain_all on` turned a glowing white banner into its real texture. **Those black meshes and the noise were one cause, and it is fixed in the host**: the game writes
+its 710 MiB texture pool with plain CPU stores while declaring that pool `CPU_NO_ACCESS`, and the
+replay both uploaded those textures before the stores and, once they were tracked, refused to
+follow them because a small-mip buffer copy had marked their images `gpu_owned`. With that
+corrected ([rendering](../../../docs/reference/rendering.md), the entry on CPU writes into a
+`CPU_NO_ACCESS` pool) the character-select screen and the camp both render correctly: the Druid is
+fully textured (face, fur mantle, leather, sword, shield) and the camp shows its cart, tents,
+banners, fire, grass and rocks, 30 fps, GPU 16.2 ms, no `[RED]` line of its own.
+
+Two leads were checked and closed. The `buffer -> texture copy ... not mirrored into its
+storage` lines (BC4 and BC1, 64x64 to 256x256) are all the same reason, `pool flags 0x21` =
+`CPU_NO_ACCESS | GPU_CACHED`: the CPU cannot write those pools, so skipping the mirror is
+correct. And the upload counters say `first uploads 4649, re-uploads 0, CPU-written textures
+alive 0`, so the black meshes are not a missing upload either.
+
+What the picture suggests is lighting: parts of those black objects are coloured (the character's
+weapon, the cart wheel's rim) while the bodies are pure black, which is what a lit surface looks
+like with no light reaching it. The library has the game's light-binning and light-grid compute
+programs (`cs_light_bin_c`, `cs_light_grid_c`).
+
+`sb_gw on` was tried on that reading and measured: the camp's props and the banner then drew with
+their textures, but the cart, the tents, the fences, the stone blocks and the character still
+draw black. So the light list read in the same submission was part of it, not the whole of it.
+Next: the draw's own descriptor bindings (which resource the object shader reads for light), for
+which the frame capture and replayer are the tool.
+
+Battle.net authentication stands in front of all of that: with a fresh save the title returns to
+**"FAILED TO AUTHENTICATE. PLEASE TRY AGAIN."** (the game's backend logs
+`BackendResponseType: 1 BackendErrorResult: 3`, and its telemetry `HTTP status code 0` is the
+host reporting no network, correctly). D2R keeps the answer in its own save, in
+`Settings/Settings.json`: the `User Last Online` field is what tells it not to check. A save from
+a console that has signed in once carries it. A **fresh** save does not, and setting the field by
+hand is the community workaround, not something this project ships: the run described here was
+made with it set in the test app's throwaway save, only to find out whether the host gets past
+the gate (it does, with nothing else missing).
+
+**Nothing here bypasses that check and nothing should.** The requirement is the game's, the field
+is the game's own record of a real one, and a convenience that writes it for the player would be
+the offline crack wearing the launcher's clothes. A player whose save has signed in once needs
+nothing; a player whose save has not cannot play this title offline, which is the game's rule and
+not a host defect to work around.
+
+Not run: the system driver; anything past the camp.
+
+## Tested on
+
+| Device | Driver | Build | Result |
+|---|---|---|---|
+| Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 (Mesa 27.0.0-devel, driver ID 18) | v2162688 | first run: `nnMain`, 29.9 fps, black (16 shaders missing) |
+| Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | second run: **title screen**, 30.0 fps, no missing shader, no crash |
+| Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | third run: title, opening cinematic, then the authentication dialog (7 more shaders missing) |
+| Retroid Pocket 6 (QCS8550) | Turnip 27.0.0-R2 | v2162688 | fourth run, with the save's `User Last Online` set: calibration, cinematic, character screen, **Rogue Encampment at 29.9 fps**, no missing shader |
+
+## Builds
+
+| Version | Display | Main build ID | Modules |
+|---|---|---|---|
+| v2162688 | 1.0.33.0 | `194361731c7b9f30b38425b244429e25` | main `194361731c7b9f30b38425b244429e25`, subsdk0 `507f19d1240d09d00992248e8a0fd77e`, sdk `2d369d9999e3e10e665106f840ffff9b` |
+
+- The title screen's own build string is **"3.2.92736 TEST"**, and the RomFS `.build.config` says
+  `build-name 92736`, `build-comments 3.2.0 RC 3`: this dump is a test build, not the retail one.
+  That is the strongest reason yet not to take anything in this profile as the game's.
+- The dump this came from is a repack: the update NSP is named "incl Offline" and both its package
+  and the base's carry a plaintext `cnmt.xml`, which a console dump does not have. The build IDs
+  above are the ones in this repack's modules, so **a profile built on it has to be re-checked
+  against a dump of the stock 1.0.33.0 update** before it is anyone's profile: every `patches.py`
+  address and every `build` gate is keyed on the module a run actually loaded.
+- SDK 11_4_3 is what this build reports (`NintendoSDK_NVN-11_4_3`, `movie`, `libcurl`, `libz`).
+  The host's NVN object sizes were converted from D2R's SDK 12 to SDK 16, but nothing in this run
+  pointed at an object size: the game reached its frame loop on the survey's provisional memory
+  keys (`mem_reserve 0x100000000`, `app_pool 0xCD500000`) and stayed at 2.6 GB of a 5 GB block.
+- The repack's "offline" patch was not needed and not relied on: the game ran as it is, and the
+  host's offline services (ssl Initialize succeeding with no session, `nifm` reporting no network,
+  the `ec` accessors inert) were not reached in this run either. Nothing is known yet about a stock
+  build's Battle.net sign-in.
+
+## Files
+
+The RomFS is Blizzard's CASC build, not a console package: 46 `data/*.data` parts beside
+`archive_manifest.psv` (the parts), `base_manifest.psv` (127,895 named files), `build_key.txt` and
+`.build.config`, written by `ngdptool_casc2`. No reader in this repository reads any of it.
+
+What one part is, and what was read out of it by hand:
+
+- Each part is the concatenation of the encoded files of its (KeyLayout, Chunk, Archive), and the
+  part's name follows it (`<chunk>-<archive:08>.data`). The update's `archive_manifest.psv` lists
+  only the parts it changed ("Slim File" build), so the name cannot come from that file alone.
+  Offsets are stored nowhere: a file's position is found by walking the part, each encoded form
+  delimiting itself.
+- Three encodings: `z`, one zlib stream; `b:64K*=n`, a BLTE container; `n`, stored, with no length
+  in the bytes.
+- The BLTE container here is `BLTE`, u32be header length, u8 flag, u24be chunk count, then one
+  24-byte {u32be stored length, u32be decoded length, MD5 of the stored bytes, mode byte included}
+  per chunk, then the chunks, each stored length long and starting with a mode byte (`N` stored,
+  `Z` one zlib stream). The header length is 12 + 24 x chunks.
+- Walked that way, one part (`00-00000003.data`, 1.03 GB, 13,447 files) accounted for every one of
+  its bytes and every file hashed to its manifest `CKey`; one blob of 13,573,394 bytes near its end
+  is in no manifest row (an unlisted leftover, which the walk reports and skips).
+
+## Shaders
+
+- The manifest indexes **158 shader files** under `data/hd/shaders/` (22 compute, 91 pixel,
+  43 vertex), all in `00-00000003.data`, all `z`. Each is a "SHAD" container (magic twice, version
+  3) of sections (`TXT[`, `SYM[`, `SHMD`, `PRM[`, `BTCD`) and then one record per program:
+  `[code][control][56 bytes]`, repeated. A record's code area length differs from program to
+  program, so the records are walked from the BTCD chunk's end rather than read from its sizes.
+  The control section is 0x880 bytes for every program seen, and the code area's own length sits
+  at control +0x704, the same field the host reads (`nvn_ctl_lens`).
+- So taken out: **6,055 programs** (6,032 graphics, 23 compute). The split took **6,059**
+  (3,690 pixel, 2,344 vertex, 23 compute, plus 5 in `main`), built the Vulkan library
+  (6,059 shaders, 9,533 modules, 124.2 MB), and all 6,059 translated (`native (libdmsh_spvn)`).
+- The first run still wanted 16 programs the files did not give: the host saved them under
+  `DM_NVN_SHDUMP` (`.ctl` and `.code`, named by their key), all 16 hashed to the key the host
+  named them by, the split took them with the files' pairs (**6,075** shaders: 3,703 pixel,
+  2,344 vertex, 26 compute) and the second run had no missing shader at all. They are the
+  cinematics' composite (the log placed one between each movie output buffer and its decode), and
+  the first run's black picture was exactly that. Some of the 16 are compute, so the game builds
+  part of its video path as compute programs.
+- Two more capture rounds (7 programs, then 68 more as the character screen and the camp were
+  reached) took the library to **6,143** (3,749 pixel, 2,363 vertex, 29 compute), after which the
+  camp run reported no missing shader at all.
+- **The classic (original) renderer is a second path that needs its own programs.** The package
+  carries both asset sets (68,579 `data/hd` files and 21,739 `.dcc` + 1,554 `.dc6` + 2,276 `.ds1`
+  originals), but one shader directory. Holding **ZL + Minus** (the Switch binding for the legacy
+  view) in the camp asked for **7 programs the files do not give** (5 pixel, 2 vertex), and the
+  host saved them. Merged, that is **6,150** (3,754 pixel, 2,365 vertex, 29 compute) and the next
+  run asked for nothing. The picture itself was not seen: the scripted `ZL+Minus` presses triggered
+  the shader requests but never switched the view, so the classic look has to be checked by hand.
+- The camp's textures are **not the same from run to run**, confirmed by two runs with identical
+  scripts and no input between them: one drew the cart, tents and rocks with their textures and the
+  other drew them black or grey, with the same `first uploads` count within a percent, `re-uploads
+  0`, `write-protection faults 0` and no `[RED]` line.
+- **Its texture pool is `flags=0x21` (`CPU_NO_ACCESS | GPU_CACHED`), 712 MB** (`DM_NVN_VLOG=1`
+  lists every pool: `0x21` textures, `0x22` (`CPU_UNCACHED`) 400 MB and 40 MB data pools, `0xa1`
+  compressible). The CPU never writes that pool, so the game fills those textures with **GPU
+  copies** from the uncached pools, not with flushes of CPU-written ranges: `nvn_flushed` never
+  covers them, and the state machine's `ST_TRACK`/`ST_FILL` dirty-page reasoning does not apply to
+  them at all. The same pool is what the earlier `buffer -> texture copy ... not mirrored into its
+  storage: pool flags 0x21` lines named.
+- A fix was built and measured on that wrong premise (a texture filled before the game flushes its
+  range is uploaded again, `fill_follow`): it never fired, because no watched texture existed, and
+  it was withdrawn rather than kept. The copy path is where the picture differs.
+- **Magenta and black in the same frame are two different failures.** Magenta is Vulkan's
+  uninitialized image memory, so those images were never written at all; black is an image written
+  with zeros, which is what a clear or an upload of a `CPU_NO_ACCESS` pool's storage gives. One
+  camp frame shows both, so at least two paths lose content: an image made and sampled without its
+  first-use write, and an image whose filling copy did not land (or landed on another serial). The
+  state is permanent for the run - the same frame compared 25 s later differs by 0.6 %, which is
+  torch flicker - so it is decided when the texture is first used, not by a later stream.
+- Nothing to see in the log for any of it: no `[RED]` line, no device-lost or hang event, 0
+  write-protection faults, 0 re-uploads.
+- A diagnostic build (temporary, not kept) logged every large image's first use and every
+  buffer-to-texture copy into it, with the guest storage and image pointers. Two runs of the camp
+  differed on screen (38.8 % of the cart's area) while their copy histories were the same: 2,294
+  first uses and 13,890 copies in each, 41 images with no copy in both (all of them `ST_ZERO`
+  render targets and depth targets, legitimately cleared), the rest filled by 5 to 9 copies. 89
+  guest storages hold two images, and those are BC3 and BC3-sRGB twins of the same storage, each
+  filled with its own 5 copies - benign, the same texture read as linear and as sRGB. The premise
+  was re-checked by cropping both runs: the same cart in the same pose, black in one and textured
+  in the other.
+- So the content is lost **after** the copies: either the image the draw samples is not the image
+  the copies filled (a texture object re-initialized to a new serial between the two, or an image
+  evicted and remade without the content the copies had put there), or something re-uploads the
+  image afterwards over its correct content.
+- Checked and ruled out since: 57 guest storages hold two images of the *same* format (e.g. serials
+  590 and 4685 over one 256x256 BC3 storage), which is what a re-init without sharing, or an
+  eviction and remake, would leave behind - but the pair count alone cannot tell which, so it is a
+  suspect, not a cause. And the learned view formats (which make images of two formats share one
+  image, `vka_tex.c` "Learned view formats") do **not** persist here: they live in
+  `$DM_TEMP/vk_view_formats.txt` and `DM_TEMP` is `<files>/temp/<title ID>`, wiped before every run
+  of this test, so a run always starts unlearned. Cross-run state is therefore not the difference.
+- **The frame capture and its replay work for this title** (`DM_NVN_CAPTURE=@85:1:<path>` captured
+  the camp: 1.83 GB, 24 segments, 2,868 textures read back, 312 MB, `[RED]` lines none, and the
+  capture's `.live.png` holds the frame as presented). `nxreplay` (`dm/tools/android_replay.py`'s
+  CMake command built by hand against the local NDK, pushed to `/data/local/tmp/nxreplay`) replays
+  it deterministically: replays 2 and 3 are byte-identical to each other, 40 ms of GPU time and
+  68 draws for the frame after 3.9 s of applying the captured state. That is a half-minute loop
+  instead of a three-minute one, and it is how the rest of this should be chased.
+- The replay is close to, not equal to, the live frame, and it is **not yet a tool to bisect with**:
+  a second capture's replay differs from its live frame by 339,355 pixels, runs 68 draws and skips
+  1,011, and prints `[RED]` lines the live run never prints - a vertex stream "not in placed guest
+  RAM: it reads zeros", four index buffers "has no aligned, fully placed index range: skipped", and
+  six buffer copies whose source is not placed. The replayer places only part of the captured guest
+  RAM, so its own picture is missing pieces (the repository records "the first replay of a capture
+  differs from the live frame" as open). Its value here is a fast, deterministic *look* at a
+  captured frame, not a faithful reconstruction to reason from.
+- Four camp captures were taken and classified by eye: `camp-a` draws the cart and tents black,
+  `camp-b` draws them with their textures, `camp-c` draws the cart, the campfire and the ground
+  decals with theirs (the best frame seen), `camp-d` was not looked at. They are on the device
+  beside the game, about 1.8 GB each.
+- **The defects split in two, and that is the most useful thing this run of captures produced.**
+  The player character is a black silhouette in *every* frame, and the sign by the cart is a white
+  glowing rectangle in every frame - those two do not vary and are therefore a deterministic bug,
+  chaseable without the race. What varies between runs is the cart, the tents and the props, which
+  are drawn with their textures in `camp-c` and black in `camp-a`.
+- **The character is untextured, and that is settled**: on the character-select screen the mesh is
+  visible with no texture (seen by the player), and in the camp it stays uniformly black even walked
+  into a lit part beside coloured flowers and the glowing sign. So it is a deterministic defect of
+  the player model, not night shading, and it needs no luck to reproduce. The pause menu, by
+  contrast, renders correctly (tabs, inventory grid and the paper-doll's gear), so the 2D UI and
+  the character's own art are fine while the 3D model is not.
+- Reaching the character-select screen again needs an exit through the pause menu: a restart runs
+  the cinematic and re-enters the last character directly, so relaunching does not show it.
+- **The character-select screen is the repro to work from.** Reached through the pause menu's SAVE
+  AND EXIT, it shows the Druid (CORDAN, level 1) as a black mesh and, on a screen that should be a
+  scenic background, **an animated field of coloured noise over the whole picture** - the look of
+  texture memory that holds somebody else's bytes. It does not settle: two captures 15 s apart
+  differ over 30 % of the background. That screen needs no luck and no camp, and its UI (menus,
+  tabs, the skill tree) renders correctly beside it.
+- The mechanism that fits both the noise and the black meshes: these textures live in the
+  `CPU_NO_ACCESS` pool, so the CPU never writes them and their content arrives through GPU copies
+  into the image. Vulkan cannot clear a block-compressed image, so `img_first_use`'s `ST_ZERO`
+  branch uploads the *guest storage* for those formats (`upload_fill`) - and that storage does not
+  hold the texture: it holds whatever the pool held before, which is what the noise is. The 89
+  BC3/BC3-sRGB twin storages make this worse rather than better: compressed formats do not share an
+  image across formats (`same_shape`), so each twin does its own first-use upload of the same
+  foreign bytes, and whichever happens after the game's copy is the one on screen.
+- The character's black is the same class: a compressed texture whose image either uploaded foreign
+  bytes or was never filled, sampled by an opaque material so the result is black rather than
+  invisible.
+- **The noise is not a rare path: it is how this title's textures arrive.** A run's first-use
+  census over textures of 256x256 or more: 1,521 of 256x256 `0x48` (BC3 sRGB), 1,492 of 256x256
+  `0x44` (BC3), 90 `0x49` (BC4), 9 `0x4b` (BC5), and only a handful of anything larger (four
+  2048x2048 `0x1`, three 640x360, three 1280x720). So D2R draws its whole world from about three
+  thousand 256x256 BC3 images, and most of them reach the screen as noise on the select-screen
+  capture. Whatever is wrong is in the ordinary path for BC3 in this build, not in an exotic case.
+- That points at the **buffer-to-texture copy** rather than at an uninitialised image: `copy_bt`
+  (vka_exec.c) resolves the source with `vka_gpu_addr`, optionally bounces it through scratch to
+  satisfy Vulkan's alignment, and copies with `vkCmdCopyBufferToImage` and a row length derived
+  from the game's copy row stride. It does no block-linear deswizzle, so a source that holds the
+  level already swizzled (which is what a Switch texture's storage looks like when a layout is
+  declared) would be copied as linear rows and come out as noise; and the same is true of a row
+  stride the game set for a swizzled layout. `storage_mode` reports these textures as `ST_FILL`
+  (`mode=1`) with no packaged layout, so the host believes the source is plain linear texels.
+- A live `DM_VK_IMG_DUMP=256x256` at the select screen (a ctl `shot` triggers it) dumped 24 images:
+  **14 of them are entirely zero** - 256x256 BC6H (`vk137`), never written - and the rest carry
+  data (BC7 `vk139` entropy 7.8, BC4 `vk133` 4.6 to 6.3, `vk97` and `vk37` around 5.8 to 6.2). The
+  all-zero BC6H set is one black class of its own; the visible noise is not it.
+- **That filter finding was my own error, corrected by the one-line log.** In the Vulkan header
+  this build compiles against, `VK_FORMAT_BC3_UNORM_BLOCK` is **137** and `BC3_SRGB` is 138 (the
+  numbering shifted in a later Vulkan revision; 131 is no longer BC3). So a texture of NVN format
+  `0x44` logging `vk=137` is *correct*: it is BC3 UNORM, its image belongs to it (`img_ser` equals
+  `tex_ser`), and the "all-zero BC6H" reading of the earlier dump was wrong too - those were BC3.
+- What the one-line log did establish, which is real: every one of these textures has
+  **`layout=1`** (a declared packaged layout), lives in the `CPU_NO_ACCESS` pool (`pf=0x21`), and is
+  therefore demoted to **`ST_FILL`** by the pool-flag clause of the state machine - so it is
+  uploaded once, from storage, through `upload()`/`upload_mt()`, both of which **do** deswizzle
+  with `nvn_deswizzle` and would print `[RED] ... no CPU deswizzle` if they could not. No such line
+  appears, so the deswizzle ran and produced something: either a wrong result for this layout
+  (silently), a per-level problem, or the storage really does hold zeros for some of them (the
+  dump did show all-zero images of exactly this size and format).
+- **The storage-versus-deswizzle dump answered it, and the upload path is innocent.** For four of
+  these 256x256 BC3 textures, the storage's level 0 was dumped next to what the deswizzle made of
+  it: **both are entirely zeros** (entropy 0.00, every byte 0, and store == deswizzled). The host
+  is not corrupting anything; it is uploading emptiness, faithfully, once (ST_FILL).
+- The "copy went to a sibling object" reading was **refuted from the earlier pointer log**: of the
+  89 guest storages that hold more than one image, **none** has one object filled by copies while
+  another was first-used with none; and **2,253 of 2,294** serials have both their first use and
+  copies into their own image. So the copies reach the right image, and if the image still ends up
+  wrong the copies must be carrying the wrong bytes - the source buffer holding zeros (or another
+  object's data) at the moment the replay executes the copy.
+- Logging **every** copy's destination for 300 copies settled that question and closed it: each
+  `b2t` copy's texture format equals its image's (`tex_fmt == img_fmt`), and the view it carries
+  sets no format (`set_fmt=0`, `view_fmt=0`). So the copies do target the right textures in the
+  right formats; the earlier empty probe was a filtering artifact (the matching copies return
+  early from `copy_bt` before that point).
+- The stride question was answered and it does not matter: for a 256x256 BC3 copy the game sets
+  `copy_stride=256` bytes and `img_stride=0` (`layout=1`), and the copies themselves are **only mip
+  levels 4 to 8**, each a single row (16x1, 8x1, 4x1, 2x1, 1x1). Their stride is irrelevant with a
+  height of one row, and it is consistent with a 16-texel-wide level.
+- **That is the finding worth carrying: levels 0 to 3 - all the visible data - never arrive through
+  a buffer copy at all.** The 1,042 to 1,088 buffer copies per format are the decoration at the
+  tail of the chain. So the noise cannot come from the buffer copy path; it must come from how the
+  big levels are delivered - a texture-to-texture copy from a staging texture, packaged data at
+  Initialize, or a CPU write - and the staging texture is then the thing whose content is in
+  question.
+- **The full trace of writers is now in, and none of them fills levels 0 to 3:**
+  - `nvnTextureWriteTexels`: **no call** for any of these textures (a probe on `write_texels` logged
+    nothing in a full run to the select screen);
+  - `OP_COPY_T2T` into them: **no copy** (a probe logged nothing);
+  - buffer -> texture copies: only mips 4 to 8, one row each (the table above);
+  - packaged data at Initialize: excluded, because the storage was dumped at the first use and was
+    all zeros;
+  - a sibling object: excluded (2,253 of 2,294 serials got their own copies, none landed on
+    another object).
+
+  So the host currently has **no observed operation that puts the visible levels of these textures
+  anywhere**, yet the game draws the world from them and expects content. The two explanations left
+  are both about *where* the game writes rather than *what* it calls: (a) the game fills the same
+  physical memory through **another memory pool that aliases** the texture pool (the host places
+  each pool separately in Vulkan memory, but guest addresses are what uploads read, so aliasing
+  should work - unless one of the two pools is a *virtual* pool whose mapping the host cannot see
+  through), or (b) a write path the host does not implement or log (a copy into a pool whose
+  addresses the host resolves to a different placed buffer than the one the texture's storage maps).
+- **Pool aliasing is refuted too**: `DM_NVN_VLOG=1` lists seven pools that tile the guest heap
+  with no overlap at all (260 MiB `0xa1`, 10 MiB `0x64`, 400 MiB `0x22`, 1 MiB `0x14`, **710 MiB
+  `0x21`** - the texture pool - 2 MiB `0x12`, 40 MiB `0x22`), so no second pool covers the
+  texture pool's range and no write could be invisible through it.
+- One caveat on the level table above, for whoever picks this up: it came from a **camp** capture's
+  log, while the last probes (WriteTexels, T2T, strides) ran at the **select screen**. The select
+  screen may copy different levels, so the next probe is the copy's own level and region *there* -
+  one line in `copy_bt` (`[cs]` already logs the strides; add `lv` and the region) - before
+  concluding that levels 0 to 3 are never copied.
+- **That probe gave the split.** Copies into levels 0 to 3 do happen - 200 in the first moments -
+  but for textures with `layout=0` (e.g. serial 13, BC1 `0x42`, level 0, region 256x256, stride
+  512). The textures with **`layout=1`** receive copies only for levels 4 to 8 (16x16 down to 1x1),
+  never for 0 to 3. So the packaged textures' visible levels are still unwritten by every path the
+  host implements: no packaged data at Initialize, no `WriteTexels`, no copy, no sibling, no
+  aliasing pool.
+- The builder was logged instead of a breakpoint, and the host's arithmetic is right: a texture
+  like serial 203 is at `mem = 0x405ac00000 + 0x382d400` inside the 710 MiB pool, with
+  `has_layout=1`, `pkg=0`, 9 levels and layout bytes `0300000007000100`, and the pool's flags read
+  **`0x21`** (`CPU_NO_ACCESS | GPU_CACHED`). So nothing is mislocated: the game placed the texture
+  in that pool at that offset and the host reads exactly that range, which holds zeros.
+- The flag misparse theory is **refuted too**: the raw builder words for the 710 MiB pool are
+  `+0=dev +8=0x405ac00000 +16=0x2c600000 +24=0x21 +32=dev`, exactly what the host parsed. The game
+  really declares a `CPU_NO_ACCESS | GPU_CACHED` pool.
+- **The one explanation left, and it fits every observation: the game writes that pool with plain
+  CPU stores anyway.** On hardware a `CPU_NO_ACCESS` pool is enforced by the memory system, so a
+  game cannot do that; in this host the guest's pages are ordinary read-write memory, so the stores
+  simply land. The host then does exactly the wrong thing for that case, by design:
+  - `storage_mode` sees `CPU_NO_ACCESS` and picks `ST_FILL` - upload once, at the first use, which
+    is *before* those stores - so the image starts as zeros and is never re-uploaded;
+  - the same flag removes it from the dirty tracker (`track`), so the later stores are never
+    followed;
+  - and no NVN write API appears in the log, because the game never uses one.
+  That is why the storage was zeros at first use, why nothing writes levels 0 to 3 through an API,
+  why the picture varies between runs (the order of the stores against the first use), and why the
+  character, the cart and the noise all belong to one cause.
+- **The fix exists and is measured**: on branch `fix/follow-writes-into-no-access-pools`, with the
+  profile key `tex_dirty_upload` on, a `CPU_NO_ACCESS` pool no longer stops a texture from being
+  tracked (the key's own purpose). On the select screen the counters move from `re-uploads 0` to
+  **53 re-uploads, 89,554 write-protection faults, 0 missed, 0 mprotect failures**, and the picture
+  improves visibly: the sky is a correct orange sunset and much of the ground and vegetation is
+  textured where it was noise.
+- **It is not complete**: most of the screen is still noise and the character is still black, and
+  the ratio says why - 89,554 faults led to only 53 re-uploads, and the same counter reports only
+  **86 CPU-written textures alive** where the title has about three thousand. So most of the faults
+  are not reaching a tracked texture's re-upload. The next question is that gap: either the textures
+  are not tracked at all (`nvn_dirty_span` null for their range, or a clause still forcing
+  `ST_FILL`) or the re-upload's stamp/span bookkeeping does not see their writes.
+- That count is in, and it clears the decision completely: **5,981 textures tracked, 0 filled for
+  any reason** (0 tracking-off, 0 nowrite, 0 no-span), 118 zeros. So every texture takes `ST_TRACK`
+  and gets protected; the fix does what it says at the point where the choice is made.
+- **The gap is one step later, in the re-upload loop** (`vka_tex_prepare`, the `im->track` branch):
+  89,554 faults produced 53 re-uploads, so the loop's own conditions reject the rest. Its `continue`
+  points are `wbf_follows`, `!nvn_dirty_since_span`, `img_edges_clean`, `nvn_dirty_bounds_since`
+  and the two row/band uploaders; `img_edges_clean` is the one that looks like it could skip a
+  texture whose interior changed, and it is the first to instrument.
+- **The loop count found the last gate, and it is `gpu_owned`.** Every texture is declined at the
+  first condition (`wbf_follows`), 294,912 times, with every other counter at zero - and reading the
+  predicate shows why: `wbf_follows` returns 1 only for a *non*-GPU-owned image, and these images
+  are `gpu_owned` because the buffer copies of their small mips (levels 4 to 8) marked them so.
+  One GPU write to a tail mip therefore disables following the CPU's writes to levels 0 to 3, for
+  the whole run. That closes the chain:
+  1. the game writes its texture pool with CPU stores (pool flagged `CPU_NO_ACCESS`, host pages
+     writable), so the data exists only in guest memory;
+  2. the first upload happens before those stores - zeros;
+  3. without the fix, the pool flag stopped tracking entirely;
+  4. with the fix, tracking works and the faults are seen - but `gpu_owned`, set by the small-mip
+     copies, stops the re-upload for every one of these textures;
+  5. so the image keeps zeros for the levels that matter and the game draws noise, a black
+     character and a black cart.
+- That change is in (`013b0c0a`, on top of the pool fix): when `wbf_follows` declines but the image is
+  tracked and its storage was written since its last upload, the writes are followed with the
+  partial uploads (rows, then bands) and a whole-image upload is never used for such an image.
+  Measured at the select screen: re-uploads **53 -> 99**, faults 238,860, and the picture improves
+  further (the sky and much of the ground and vegetation are right). **Still not correct**: most of
+  the screen is noise and the character is black, and 99 re-uploads against ~6,400 first uploads
+  says the loop declines the rest at a gate further down.
+- **Fixed, and the screen is correct**: with the counters in place the next run showed what was
+  left - 310,451 of these writes reached the partial uploaders and were declined there, because the
+  textures' storage is block-linear and the row and band uploaders take a plain layout. A texture
+  the game rewrites *in full* owes nothing to the copy any more, so the last change lets a
+  whole-image upload through when the dirty bounds span the whole storage (and keeps every partly
+  written GPU-written image on the partial path). Measured at the select screen: re-uploads
+  **99 -> 16,022** (`013b0c0a` plus this change, `84a1a916`), and the screen renders correctly - the
+  Druid is fully textured (face, fur mantle, leather, sword, shield) and the camp behind him is a
+  proper night scene with ruins, trees, a tent, the fire, grass and rocks. No noise anywhere, 30 fps.
+- The three parts of the fix, now measured in order: track a texture in a pool the game declared
+  `CPU_NO_ACCESS` (re-uploads 0 -> 53), follow the CPU's writes into a `gpu_owned` image partially
+  (53 -> 99), and upload the whole image when the write covers all of it (99 -> 16,022 and a correct
+  picture). The profile's `tex_dirty_upload on` is what enables the first part.
+- The same comparison stands for the racy cart: the capture holds
+  each texture object and its image content (`vka_capture.c`, `cap_tex_read`), so the comparison is
+  a parse of the two files rather than another device run, and the chunked format is small enough
+  to read (`cap_put`, `cap_put_region`, `cap_tex_read`). Then the racy defect has a name, and the
+  question of whether the character is a defect at all can be settled against a working title's
+  rendering of the same shader family.
+- **That race confounds every picture claim above.** The cart drew correctly in one of the two
+  runs, so the "black mesh objects" are this race and not a separate lighting defect, and the four
+  keys' effects are single-run observations that have to be re-measured once it is fixed (the
+  `sb_gw` change in particular may be luck). Do not read the keys' comments as causality yet.
+- No PC shader pairing was supplied: only the compute answers come from the control sections, and
+  two vertex covers were paired. The translator used its defaults for everything else, and the
+  game made pipelines from the library (a vertex and a pixel pair linked on the frame path), so
+  the missing pairs did not stop the draws that did happen.
+
+## Open
+
+- **Resolved (was: the texture-content race and the nondeterministic camp textures)**: one cause, the
+  CPU's writes into a pool the game declares `CPU_NO_ACCESS` and the `gpu_owned` gate that stopped
+  following them. Fixed in the host on `fix/follow-writes-into-no-access-pools`; the three
+  measurements that walked it down (re-uploads 0 -> 53 -> 99 -> 16,022) and the counter traces are
+  in "Defects" above.
+- **A flicker while running in a dungeon, open**: in the Den of Evil, running makes the picture flicker
+  now and then - the characters' lighting seems to go out, sometimes a whole black frame, very
+  rarely some artifacting. It is not an area transition (the player's own report) and it is not the
+  3D renderer's absence: the game's Legacy graphics look fine, which only says the 2D path is
+  untouched. A per-frame luminance tap (`DM_VK_LUMA`, sampling the centre of the presented frame)
+  found ordinary camp walking steady at 45-78 with no dip, and caught only real transitions (one
+  full black frame at a save mount, then a fade to white over a level load), so the dungeon case is
+  a different one. **Prime suspect is the new follow path**: tracing it while walking in the camp
+  shows it re-uploading hundreds of GPU-owned BC3 textures (256x256 `0x48` 123, `0x44` 80, 128x128
+  `0x44` 75 in 300 traced uploads), and a `gpu_owned` image the CPU also writes - a lightmap-like
+  one - would be replaced by the CPU's copy, which is what "the lights go out" would look like. The
+  build on the device carries `DM_VK_CPU_FOLLOW_GPU=0` to switch that path off at launch for an A/B
+  in the den (the picture goes back to noisy, so it answers only "does the flicker stop").
+- **The guard that would fix it properly** (next session, not yet written): the follow must be
+  range-aware, not image-wide. The host already records each GPU write into guest memory with a
+  sequence (`gw_seen` / the write watch, `vka_tex.c` near the nanscan scan), so a CPU dirty range
+  that overlaps a range the GPU wrote since should leave those bytes to the GPU and upload only the
+  rest. That keeps streamed textures correct and stops a per-frame GPU-written image from being
+  overwritten.
+- **Driver coverage**: the device's system driver is Turnip 27.0.0-R2 and the launcher's own driver
+  choice is the same, so the system and Turnip runs coincide here. The vendor Adreno driver
+  (`/vendor/lib64/hw/vulkan.adreno.so`) cannot be used as `DM_VK_DRIVER`: that path needs a driver
+  package with a `meta.json`, and passing the bare `.so` returned to the launcher. A second driver
+  therefore needs a driver zip installed in the app's `gpu_drivers`.
+- **The classic view** has never been seen on the device: the scripted combo triggered its shader
+  requests but not the switch. Hold ZL + Minus by hand once and check the original 2D picture.
+- **Input around the name entry**: with the software keyboard up, the on-screen "press the D-pad
+  to accept" did nothing, and the pause button was the one thing that answered. Whether the
+  prompt wants a different Npad button or the keyboard path swallows input is unmeasured.
+- **The authentication gate** for a fresh save: a real save carries `User Last Online`; a new one
+  cannot. The test save used here has the field set by hand and must be treated as scratch.
+- The system driver has not been run, and nothing past the camp has been played.
+- Nothing past the title screen. The 16 captured programs came from the boot and the intro
+  movies only, so whatever the menus and the game itself ask for is still unknown.
+- Input: the guest's Npad was not exercised (adb key events do not reach it). Whether the
+  controller maps, and what the first menus need, is unmeasured.
+- The CPU sits at 100 % with the GPU at 2.1 to 2.6 ms. Not measured: whether that is the movie
+  decoder, the game waiting on something, or the host.
+- The system driver has not been run.
+- `present_interval` and the frame cap: the game asks for interval 2 and gets 29.9 fps, which
+  matches its own clock, but no cap was chosen and no measurement was made of play.
+- A pack made with `--no-shaders` cannot be started on this app build (0.1.11-dev): tapping the
+  card stops at "Shaders missing / this app needs shaders/v-<chain>/dmsh_vk.lib in it" with
+  Prepare, and `Pack.libraryProblem` is checked again in `GameActivity` at start, so
+  [NEW-GAME.md](../../../peanuts/docs/NEW-GAME.md) step 3's "provisional pack of the code alone"
+  no longer gets a game to a frame loop on the phone.
+- The online gate: `main` imports `nn::friends` (35), `nn::socket` (33), `nn::ssl` (26),
+  `nn::account` (21) and `nn::ec`. Nothing is known about what a stock build does without a
+  Battle.net sign-in, and whether the host's offline stand-ins are enough for it to fall back to
+  its offline mode. The repack's own patch is not something this project can depend on or carry.
+- The CASC reader above is a scratch script in the work folder, not a tool of this repository.
+  A profile that ships needs either a reader in `shader_split.py` or the `/nvn_shdump/` rows the
+  split writes, as Fire Emblem: Three Houses' profile does with `/glslc_capture/`.
