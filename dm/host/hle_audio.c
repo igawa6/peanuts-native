@@ -162,6 +162,28 @@ static void pull_device(aout *a, uint8_t *dst, uint64_t bytes) { pull_device_x(a
 
 static _Atomic uint64_t g_render_calls;   // Cumulative sound card callbacks (lifecycle verification: must keep growing after resume)
 uint64_t dm_audio_render_calls(void) { return atomic_load_explicit(&g_render_calls, memory_order_relaxed); }
+// PEANUTS(upstream-candidate) begin: master app output volume (DM_AUDIO_VOLUME=0..100, live via DM_CTL "volume <0..100>")
+static _Atomic int g_audio_vol = -1;
+void dm_audio_volume_set(int pct) {
+    if (pct < 0) pct = 0; else if (pct > 100) pct = 100;
+    atomic_store_explicit(&g_audio_vol, pct, memory_order_relaxed);
+}
+static void audio_apply_vol(void *data, size_t bytes) {
+    int v = atomic_load_explicit(&g_audio_vol, memory_order_relaxed);
+    if (v < 0) {
+        const char *e = getenv("DM_AUDIO_VOLUME");
+        v = (e && *e) ? atoi(e) : 100;
+        if (v < 0) v = 0; else if (v > 100) v = 100;
+        atomic_store_explicit(&g_audio_vol, v, memory_order_relaxed);
+    }
+    if (v == 0) { memset(data, 0, bytes); return; }
+    if (v < 100) {
+        int32_t scale = (v * 32768 + 50) / 100;
+        int16_t *s = (int16_t *)data;
+        for (size_t i = 0, n = bytes / 2; i < n; i++) s[i] = (int16_t)(((int32_t)s[i] * scale) >> 15);
+    }
+}
+// PEANUTS(upstream-candidate) end
 #if PLAT_APPLE
 static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioTimeStamp *ts, UInt32 bus, UInt32 frames, AudioBufferList *bl) {
     (void)f; (void)ts; (void)bus; (void)frames;
@@ -181,7 +203,8 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
         } }
     pull_device(a, bl->mBuffers[0].mData, bl->mBuffers[0].mDataByteSize);
     { static int mute = -1; if (mute < 0) { const char *e = getenv("DM_AUDIO_MUTE"); mute = e && atoi(e); }   // diagnostic: the whole real-output path (AudioUnit callback pacing, background take-over) but with the output silenced (lifecycle tests on the Mac without noise)
-      if (mute) memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize); }
+      if (mute) memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
+      else audio_apply_vol(bl->mBuffers[0].mData, bl->mBuffers[0].mDataByteSize); }   // PEANUTS(upstream-candidate)
     return noErr;
 }
 #if !TARGET_OS_IPHONE
@@ -336,7 +359,8 @@ static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void 
         }
     }
     { static int mute = -1; if (mute < 0) { const char *e = getenv("DM_AUDIO_MUTE"); mute = e && atoi(e); }
-      if (mute) memset(data, 0, (size_t)frames * fb); }
+      if (mute) memset(data, 0, (size_t)frames * fb);
+      else audio_apply_vol(data, (size_t)frames * fb); }   // PEANUTS(upstream-candidate)
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 static void aa_error(AAudioStream *s, void *ctx, aaudio_result_t err) {
