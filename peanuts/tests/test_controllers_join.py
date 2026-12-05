@@ -43,6 +43,24 @@ class Source(unittest.TestCase):
         self.assertIn('UI.postDelayed(this, 100)', src)
         self.assertIn('indexOfChild(a.panelView())', src, 'under the in-game panel, so Stop stays reachable')
 
+    def test_smart_players(self):
+        """TV or hands (PadOrder.tv through GameActivity), player 1 just used stays (pad_join_keep), touch over a taken-over controller, repeats dropped"""
+        act = (APP / 'main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
+        self.assertIn('order.tv(onTv())', act)
+        self.assertIn('rotationWatch.displaysChanged = ', act, 'docking or a TV connected while the game runs')
+        self.assertIn('public void release(int id) { Native.deviceRemoved(id);', act)
+        self.assertIn('(CtrlScreen.key(e) || Native.key(', act, 'the window sees the key before the host')
+        ctrl = CTRL.read_text(encoding='utf-8')
+        self.assertIn('if (e.getRepeatCount() > 0) return true;', ctrl, "a held key's repeats never reach the window")
+        self.assertIn('JoinState.ended(state())', ctrl)
+        self.assertIn('screen.touchPlays(end[2] == 1)', ctrl)
+        self.assertIn('join.again(', ctrl)
+        host = (REPO / 'dm/host/android/input_android.c').read_text(encoding='utf-8')
+        self.assertIn('pad_join_keep(&g_join, ', host)
+        self.assertIn('if (!held[0] && g_touch.enabled) held[0] = HANDHELD;', host, 'the on-screen controls taken over only while shown')
+        self.assertIn('!pad_join_first(&g_join, HANDHELD)', host)
+        self.assertIn('pad_join_first_free(&g_join, HANDHELD)', host)
+
     def test_texts(self):
         for f in (STATE, SCREEN):
             for s in re.findall(r'"((?:[^"\\]|\\.)*)"', f.read_text(encoding='utf-8')):

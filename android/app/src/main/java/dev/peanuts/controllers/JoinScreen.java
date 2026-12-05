@@ -25,8 +25,9 @@ import dev.peanuts.ingame.Look;
 
 /**
  * The Players window: what a game's controller applet shows (JoinState). A card per player the game asks for, in the in-game menus' look: a joined
- * card has its controller's picture (PadKind), name and Ready; an open one shows L and R, breathing, and whether the game needs it. Cancel and Continue
- * under the cards, with the Switch's B and A. The host takes every controller key while it shows, so nothing here takes the focus: the buttons are for
+ * card has its controller's picture (PadKind), name and Ready; an open one shows L and R, breathing, and whether the game needs it. On a device without
+ * controls of its own player 1's card offers Play with touch, also over a controller that holds it only as taken over. Cancel and Continue under the cards,
+ * with the Switch's B and A; above them, when a game in Handheld asked again, the one-tap switch to Docked (again()). The host takes every controller key while it shows, so nothing here takes the focus: the buttons are for
  * touch. dev.nxnative.android.CtrlScreen shows it and feeds it the host's state.
  */
 public final class JoinScreen extends FrameLayout {
@@ -37,9 +38,9 @@ public final class JoinScreen extends FrameLayout {
 
     private final String game;
     private final Actions actions;
-    private boolean touchOnly;
-    private final LinearLayout sheet, cards;
-    private final TextView sub, how, cont;
+    private boolean touchOffered;
+    private final LinearLayout sheet, cards, againRow;
+    private final TextView sub, how, cont, againText;
     private final List<View> breathing = new ArrayList<>();
     private ValueAnimator breathe;
     private String shown = "";
@@ -83,6 +84,16 @@ public final class JoinScreen extends FrameLayout {
         sp.topMargin = sp.bottomMargin = Look.dp(c, 10);
         sheet.addView(scroll, sp);
 
+        againRow = new LinearLayout(c);
+        againRow.setGravity(Gravity.CENTER_VERTICAL);
+        againRow.setVisibility(GONE);
+        againText = text(c, "Asked again: in Handheld this game may take only one player.", 12, Look.TEXT, false);
+        againText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        againRow.addView(againText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ap.bottomMargin = Look.dp(c, 10);
+        sheet.addView(againRow, ap);
+
         LinearLayout foot = new LinearLayout(c);
         foot.setGravity(Gravity.CENTER_VERTICAL);
         how = text(c, "", 12, Look.QUIET, false);
@@ -96,11 +107,23 @@ public final class JoinScreen extends FrameLayout {
         sheet.addView(foot);
     }
 
-    /** The host's state (raw: its text) and whether no controller is connected (the on-screen controls may then join player 1); nothing when neither changed */
-    public void update(JoinState s, String raw, boolean touchOnly) {
-        if (s == null || (raw + touchOnly).equals(shown)) return;
-        shown = raw + touchOnly;
-        this.touchOnly = touchOnly;
+    /** The game asked for players again right after two or more joined, in Handheld: the line above the buttons and Switch to Docked, which runs docked */
+    public void again(Runnable docked) {
+        Context c = getContext();
+        if (againRow.getChildCount() > 1) againRow.removeViewAt(1);
+        againRow.addView(pill(c, null, "Switch to Docked", true, v -> {
+            docked.run();
+            againText.setText("Docked now.");
+            againRow.removeView(v);
+        }));
+        againRow.setVisibility(VISIBLE);
+    }
+
+    /** The host's state (raw: its text) and whether the on-screen controls may take player 1 (the device has no controls of its own); nothing when neither changed */
+    public void update(JoinState s, String raw, boolean touchOffered) {
+        if (s == null || (raw + touchOffered).equals(shown)) return;
+        shown = raw + touchOffered;
+        this.touchOffered = touchOffered;
         Context c = getContext();
         sub.setText(s.wants(game));
         how.setText(s.how());
@@ -185,11 +208,12 @@ public final class JoinScreen extends FrameLayout {
         card.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         String name;
+        boolean touch = slot.player == 1 && s.touchFree && touchOffered;   // Play with touch: player 1 open, or held by a taken-over controller
         if (joined) {
             PadKind k = slot.onScreen() ? PadKind.TOUCH : kind(slot.device, slot.name);
             card.addView(picture(c, k.art, Look.TEXT), pictureParams(c));
             name = slot.onScreen() ? "On-screen controls" : k == PadKind.HANDHELD ? deviceName() : slot.name.isEmpty() ? "Controller" : slot.name;
-        } else if (slot.player == 1 && s.touchFree && touchOnly) {
+        } else if (touch) {
             card.addView(picture(c, PadKind.TOUCH.art, Look.QUIET), pictureParams(c));
             name = "On-screen controls";
         } else {
@@ -213,8 +237,9 @@ public final class JoinScreen extends FrameLayout {
             ready.setCompoundDrawablesRelative(check(c), null, null, null);
             ready.setCompoundDrawablePadding(Look.dp(c, 6));
             card.addView(ready);
-        } else if (slot.player == 1 && s.touchFree && touchOnly) {
-            TextView t = pill(c, null, "Play with touch", true, v -> actions.touch());
+        }
+        if (touch) {
+            TextView t = pill(c, null, "Play with touch", !joined, v -> actions.touch());
             t.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = Look.dp(c, 4);

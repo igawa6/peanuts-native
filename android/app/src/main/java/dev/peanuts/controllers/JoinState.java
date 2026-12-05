@@ -26,7 +26,7 @@ public final class JoinState {
     }
 
     public final int min, max;
-    public final boolean canEnd, touchFree;   // touchFree: player 1 is open and the on-screen controls may take it
+    public final boolean canEnd, touchFree;   // touchFree: player 1 is open or held by the taken-over players, and the on-screen controls may take it
     public final List<Slot> slots;
 
     private JoinState(int min, int max, boolean canEnd, boolean touchFree, List<Slot> slots) {
@@ -46,6 +46,14 @@ public final class JoinState {
             slots.add(new Slot(num(f[0], i), num(f[1], NOBODY), f[2], colour(f[3]), f[4].trim()));
         }
         return new JoinState(num(h[1], 0), Math.max(1, num(h[2], 1)), num(h[4], 0) != 0, num(h[5], 0) != 0, slots);
+    }
+
+    /** How the last window ended, from the host's text once it closed ("closed\t<1 OK, -1 canceled, 0 none>\t<players>\t<1: the on-screen controls are player 1>"):
+     *  {result, players, touch}; null while it is open or the text says nothing */
+    public static int[] ended(String s) {
+        if (s == null) return null;
+        String[] f = s.trim().split("\t", -1);
+        return f.length < 4 || !f[0].equals("closed") ? null : new int[] {num(f[1], 0), num(f[2], 0), num(f[3], 0)};
     }
 
     public int joined() { int n = 0; for (Slot s : slots) if (s.joined()) n++; return n; }

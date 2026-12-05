@@ -1559,7 +1559,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 return pl;
             }
             @Override public int player(int id) { return Native.devicePlayer(id); }
-        }, Prefs.padFirst(this));
+            @Override public void release(int id) { Native.deviceRemoved(id); Native.note("input: device " + id + " lets its player go: the game is on a TV or monitor with a controller"); }
+        }, Prefs.padFirst(this), onTv());
+        rotationWatch.displaysChanged = () -> { if (order != null) order.tv(onTv()); };   // docking, a TV or monitor connected or gone
         ui.postDelayed(padPlayers, 1000);
         java.util.List<PadOrder.Pad> now = new java.util.ArrayList<>();
         for (int id : inputManager.getInputDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (gamepadLike(d)) now.add(pad(d)); }
@@ -1981,7 +1983,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (input && gamepad(e.getSource()) && e.getDevice() != null && !e.getDevice().isVirtual()
                 && (e.getAction() == KeyEvent.ACTION_DOWN || e.getAction() == KeyEvent.ACTION_UP)
                 && (order.plays(e.getDeviceId()) || e.getAction() == KeyEvent.ACTION_DOWN && padKey(e.getKeyCode()) && order.active(pad(e.getDevice())))
-                && Native.key(e.getDeviceId(), e.getKeyCode(), e.getAction() == KeyEvent.ACTION_DOWN)) {
+                && (CtrlScreen.key(e) || Native.key(e.getDeviceId(), e.getKeyCode(), e.getAction() == KeyEvent.ACTION_DOWN))) {   // CtrlScreen: the Players window's own handling
             HashSet<Integer> held = gameKeys.computeIfAbsent(e.getDeviceId(), x -> new HashSet<>());
             if (down) held.add(k); else held.remove(k);
             padConnected(e.getDeviceId());
@@ -2026,8 +2028,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() { if (prewarmCover != null) return; /* PEANUTS: Preparing shaders has its own Close; the panel is under it */ if (dev.peanuts.build.ShaderCapture.active(this)) { dev.peanuts.build.ShaderCapture.cancel(this); return; } /* PEANUTS: Back cancels preparation */ if (panel != null && !panel.isOpen() && CtrlScreen.back()) return; if (panel != null) InGamePanel.back(this); /* PEANUTS: the game menu, or one step back in the quick menu (InGamePanel) */ else end(); }
 
-    // For CtrlScreen: the view tree it goes into (under the in-game panel), and whether a gamepad is connected (then the on-screen controls are hidden and cannot join)
+    // For CtrlScreen: the view tree it goes into (under the in-game panel); whether the on-screen controls may take player 1 (they are not Off, and the device has
+    // no controls of its own, as a phone); the on-screen controls kept shown beside controllers while they are player 1
     FrameLayout rootView() { return rootView; }
     View panelView() { return panel; }
-    boolean gamepadConnected() { return !pads.isEmpty(); }
+    boolean touchOffered() {
+        if (TouchControls.mode(this) == TouchControls.MODE_OFF) return false;
+        for (PadOrder.Pad p : gamepads()) if (PadOrder.own(p)) return false;
+        return true;
+    }
+    void touchPlays(boolean on) { controls.setTouchPlays(on); }
+    /** A TV or monitor: the game is on one, or one is connected (the controllers are the players there, PadOrder.tv) */
+    private boolean onTv() { return dev.peanuts.Screens.onTv(this) || dev.peanuts.Screens.tvConnected(this); }
 }

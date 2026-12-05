@@ -37,8 +37,21 @@ public final class ControllersJvmTest {
         eq(JoinState.parse("open\t0\t4\t0\t0\t0\n").wants("Wonder"), "Wonder wants up to 4 players", "up to");
         eq(JoinState.parse("open\t0\t4\t0\t0\t0\n").missing(), "1 more player needed", "at least one");
 
+        // A phone: a controller taken over on player 1, the on-screen controls may still take it (Play with touch over it)
+        s = JoinState.parse("open\t2\t4\t0\t0\t1\n1\t12\tXbox Wireless Controller\t-\t\n2\t-1\t\t-\t\n3\t-1\t\t-\t\n4\t-1\t\t-\t\n");
+        eq(s.touchFree && s.slots.get(0).joined(), true, "touch over a taken-over controller");
+
+        // How the last window ended (the host's closed line)
+        eq(java.util.Arrays.toString(JoinState.ended("closed\t1\t2\t0\n")), "[1, 2, 0]", "OK with two");
+        eq(java.util.Arrays.toString(JoinState.ended("closed\t1\t2\t1\n")), "[1, 2, 1]", "OK, the on-screen controls player 1");
+        eq(java.util.Arrays.toString(JoinState.ended("closed\t-1\t0\t0")), "[-1, 0, 0]", "canceled");
+        eq(JoinState.ended("closed\n"), null, "an old host's closed line");
+        eq(JoinState.ended("open\t2\t4\t0\t0\t0\n"), null, "open");
+        eq(JoinState.ended(null), null, "null");
+
         // Closed, broken
         eq(JoinState.parse("closed\n"), null, "closed");
+        eq(JoinState.parse("closed\t1\t2\t0\n"), null, "closed with its end");
         eq(JoinState.parse(null), null, "null");
         eq(JoinState.parse("open\t2\n"), null, "short header");
 
