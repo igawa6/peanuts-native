@@ -994,11 +994,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     List<Cheats.Entry> cheats() { return cheatList; }
 
     private void cheatsEnv(String id, Pack pack, File packDir, List<String> env) {
-        boolean has = Prefs.cheatsGame(id), on = Prefs.cheats(this, id);
+        // PEANUTS: an enabled mod's cheats count by themselves: with them alone (no cheat source) the host got the mods' folder without the player's toggles and the panel listed nothing.
+        // With no cheat source on, a mod whose cheats/ holds no file for this build is no reason to show a toast at every start: its notes go to the log only (quietNotes)
+        boolean sources = Prefs.cheats(this, id), mods = cheatMods != null && !cheatMods.isEmpty();
+        boolean has = Prefs.cheatsGame(id), on = sources || mods;
         if (!has || !on) return;
+        List<String> notes = sources ? unknownNotes : quietNotes;
         java.util.Set<String> builds = Cheats.builds16(String.join(" ", pack.builds));
         String build = builds.isEmpty() ? null : builds.iterator().next();
-        if (build == null) { unknownNotes.add("[nxlaunch] Cheats: the pack names no main build; this start runs without cheats"); return; }
+        if (build == null) { notes.add("[nxlaunch] Cheats: the pack names no main build; this start runs without cheats"); return; }
         File folder = CheatsUi.folder(this, id), shipped = Cheats.packFile(packDir, build);
         try {
             // PEANUTS begin: was Cheats.install(shipped, folder, build, Prefs.cheatsOn(this, id)): the enabled mods' cheat files are in the one list too (ModCheats),
@@ -1006,14 +1010,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             java.util.Set<String> con = Prefs.cheatsOn(this, id); int con0 = con.size(); List<String> cnotes = new ArrayList<>();
             List<Cheats.Entry> l = ModCheats.install(shipped, folder, build, con, cheatMods, cnotes);
             if (con.size() != con0) Prefs.cheatsOn(this, id, con);
-            for (String n : cnotes) unknownNotes.add("[nxlaunch] Cheats: " + n);
+            for (String n : cnotes) notes.add("[nxlaunch] Cheats: " + n);
             // PEANUTS end
-            if (l == null) { unknownNotes.add("[nxlaunch] Cheats: no cheat file for build " + build + (shipped == null ? " in the pack (Prepare again brings the game's own) and none imported" : "")); return; }
+            if (l == null) { notes.add("[nxlaunch] Cheats: no cheat file for build " + build + (shipped == null ? " in the pack (Prepare again brings the game's own) and none imported" : "")); return; }
             env.addAll(Cheats.env(true, true, folder));
             cheatsMerged = true;   // PEANUTS: the mods' cheats are in this folder: no second DM_CHEATS line (start)
             cheatList = Cheats.panel(true, true, l);
             cheatNote = "[nxlaunch] cheats: " + cheatList.size() + " cheats for build " + build + (shipped == null ? " (imported only: the pack has no profile cheat file)" : "") + ", " + Prefs.cheatsOn(this, id).size() + " on";
-        } catch (IOException e) { unknownNotes.add("[nxlaunch] Cheats: not set up (" + e.getMessage() + "); this start runs without cheats"); }
+        } catch (IOException e) { notes.add("[nxlaunch] Cheats: not set up (" + e.getMessage() + "); this start runs without cheats"); }
     }
 
     private Map<String, String> rFacts;

@@ -135,5 +135,25 @@ class ModCheats(unittest.TestCase):
         self.assertEqual(self.run_install(shipped, d / 'cheats', [], []), 'A|')
         self.assertEqual(self.run_install(None, d / 'none', [], [d / 'no such folder']), 'none')
 
+
+class CheatsEnvSource(unittest.TestCase):
+    """GameActivity.cheatsEnv (read, not run: the activity does not run on the JVM): an enabled mod's cheats count without a cheat source, and then
+    its notes go to the log only, so a mod with no cheat file for this build gives no toast at every start."""
+
+    def body(self):
+        g = (Path(__file__).resolve().parents[2] / 'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
+        i = g.index('private void cheatsEnv(')
+        return g[i:g.index('\n    }\n', i)]
+
+    def test_mods_alone_turn_cheats_on(self):
+        b = self.body()
+        self.assertIn('mods = cheatMods != null && !cheatMods.isEmpty()', b)
+        self.assertIn('on = sources || mods', b)
+
+    def test_without_a_source_the_notes_are_quiet(self):
+        b = self.body()
+        self.assertIn('List<String> notes = sources ? unknownNotes : quietNotes;', b)
+        self.assertNotIn('unknownNotes.add(', b, 'every note of cheatsEnv goes through notes')
+
 if __name__ == '__main__':
     unittest.main()
