@@ -6,7 +6,7 @@ The base game, SDK 12.3.7. Unity 2020.3.17f1 IL2CPP on NVN. The display version 
 
 ## Status
 
-- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13) on the Mesa Turnip driver (T30). I test it and everything works, also with my settings mods on.
+- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13) on the Mesa Turnip driver (T30). I test it: it runs at 60 fps and everything works, also with my settings mods on, which cost some speed.
 - **Not tested:** the system GPU driver; a long session; a Mac or iOS run.
 
 ## Builds
