@@ -1,0 +1,7 @@
+# Biomutant - Character Shadows, High: on, sharpest.
+# Characters cast their own shadows, which the Switch profile turns off (the game sets r.Shadow.PerObject=0). Shadows only: it does not change the fur or the models.
+# A settings mod: its values are merged into the game's own device profile at the start (they stack with the other settings mods; of two tiers of one category the higher wins).
+pak Biomutant/Content/Paks/Biomutant-Switch_99_P.pak
+file Biomutant/Config/Switch/SwitchDeviceProfiles.ini
+r.Shadow.PerObject=1
+r.Shadow.PreShadowResolutionFactor=1.0
