@@ -1,0 +1,41 @@
+# PEANUTS: Game profile of Eastward (Switch, base game v0; the display version is unknown, a dump folder has no control data).
+# Format: see dm/games/README.md
+# Pixpil's own engine (Lua scripts, FMOD) on OpenGL over NVN (SDK 12.3.1): shaders compiled at run time with the game's own GLSLC (subsdk1). Bring-up on an Odin 2 Portal: see README.md.
+
+# ---- Identity ----
+title_id	010071B00F63A000
+program_id	010071B00F63A000
+
+# ---- App ----
+name	Eastward
+ipa	Eastward.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	?	main=fde22f70f9f05a68f15ba5767bf6215d	subsdk0=d7699b3d69fb2e84ac8f36b1846cd122	subsdk1=3019c6c5a7da506e82ca2dee72b07651	sdk=2217a4a3c1f3c883278de72f8b008224
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# the game's OpenGL (subsdk0, NintendoSDK_OpenGL) and GLSLC (subsdk1) are guest code over NVN, as on the console: both load
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	game/gfx_main.g
+zip_store	.bank:.g:.lua:.json:.txt:.png:.metallib
+
+# ---- Memory ----
+# main sets a heap of at most the pool - 64 MB, and the NPDM declares no system resource (the survey's provisional values)
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+# main sizes its heap as the pool minus the used memory (64 MB by default) and its four modules are 76 MB (0x4c00000), so SetHeapSize failed at the first call and the game aborted at start
+mem_used	0x4c00000
+app_pool	0xCD500000
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/glslc_capture/=runtime
+shader_note	Eastward shaders (the game's own GLSLC outputs, captured at run time)
+
+# ---- Frame rate ----
+# The game presents every frame at interval 1: 60 fps on the phone as it is. fps_limit 60 lets the launcher offer the frame limits 60 / 45 / 40 / 30, so 30 fps is a choice
+fps_limit	60
