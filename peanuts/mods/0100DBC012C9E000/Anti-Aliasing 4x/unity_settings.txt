@@ -1,0 +1,6 @@
+# Beyond Blue: MSAA 4x
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+# A level that already has a better value keeps it.
+file Data/globalgamemanagers
+size 287284
+set 0x36ca0 i32 0 4
