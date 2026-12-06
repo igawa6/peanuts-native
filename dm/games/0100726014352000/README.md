@@ -611,8 +611,12 @@ What one part is, and what was read out of it by hand:
   61663): the GPU driver may not suit this game`, and the launcher then shows its notice ("skipped
   work: notice shown ... Turnip 27.0.0-R2"). The notice is a misdiagnosis: the same window reports
   **0 failed pipelines** - the skips are draws whose *program* is not in the shader library (the
-  `shader … is not in the shader library` lines), so a different driver changes nothing if the
-  library lacks the program. 39 distinct keys were asked for in that session.
+  `shader … is not in the shader library` lines), so a different driver changes nothing.
+  **30 distinct keys** were asked for and **none of them is in the profile's `shader_map.tsv`**: they
+  are capture gaps, not a build gap. The library and the map agree (6,150 programs, and the built
+  library's `index.json` holds every map key), so the fix is a `DM_NVN_SHDUMP` run through the scenes
+  that ask for them, then a re-split (the split reads `/nvn_shdump` or `DM_NVN_SHDUMP_DIR`) and a
+  library rebuild.
 - **The town portal draws with no texture (2026-12-06)**: cast in the Rogue Encampment, the portal's
   oval is drawn (with its "A" prompt and the area banner) but samples black - no swirl at all - and
   the same session showed a small black non-interactive object in the Den of Evil and a barrel whose
