@@ -41,12 +41,19 @@ final class Profile {
     String fpsModes = "";   // explicit supported numeric rates; Game owned is always available
     String fpsPlan120 = "";   // static timing plan, selected at launch only
     String fpsLocker = "";   // reviewed build-gated FPSLocker memory writes, serialized by build.gradle
+    String fpsLocks = "";   // PEANUTS: game.tsv fps_lock rows (build.gradle fpsLockOf): the engine frame-limit rows the host sets to the frame rate cap, passed as DM_FPS_LOCK_ROWS at every start (hle_fpslock.c)
     int fpsLimitMin = 20;   // checked lower bound for timing correction plans
     int fpsLimitMax = 60;   // launcher-only opt-in to higher caps; does not change the runtime profile ABI
     int fpsTarget;   // PEANUTS: game.tsv fps_target (build.gradle fpsTargetOf), 0 without one: the host's default target, which a game without a frame limit starts at until the player picks a cap (Prefs.fpsCap)
     boolean thermalCap;   // PEANUTS: game.tsv thermal_cap 1: the launcher passes DM_THERMAL_CAP=1 (rates above 30 hold 30 while the phone is hot; hle_nvn.c thermal_capped)
     private String threadTuning = "";   // PEANUTS: semicolon-separated model and main Build ID pairs from android_thread_tuning.
-    String fpsRates = "";   // PEANUTS: "40,45" when every Android build's main has an engine row of a rate kind (hle_fpslock.c k_locks, build.gradle fpsRatesOf): the fps_target list offers them too (FrameRateCaps.targetCaps)
+    String ueMalloc = "";   // PEANUTS: game.tsv ue_malloc rows (build.gradle ueMallocOf), passed as DM_UE_MALLOC: Unreal's allocator at fixed addresses of a main build (dm/host/ue_malloc_row.h)
+    // The Console mode row (ScreenMode) and the firmware-font check (dev.peanuts.ui.FontGate, by reflection), game facts from game.tsv (build.gradle, columns 50-53)
+    boolean screenModeFree;   // screen_mode_free 1: op_mode handheld for speed only, the player may choose the mode
+    String screenModeHandheld = "";   // screen_mode_handheld: "always", "low_ram" (a phone of 12 GB or less without a built-in gamepad) or "" (the profile's op_mode)
+    String screenModeNote = "";   // screen_mode_note: the sentence under the Console mode row, "" without one
+    boolean firmwareFonts;   // needs_firmware_fonts 1: the game stops at boot with Android's fallback font
+    String fpsRates = "";   // PEANUTS: "40,45" when every Android build's main has an engine row of a rate kind (game.tsv fps_lock, build.gradle fpsRatesOf): the fps_target list offers them too (FrameRateCaps.targetCaps)
     boolean drs;   // game.tsv has drs_ctl rows (build.gradle drsOf): the host can steer the game's dynamic resolution (Prefs.drsGame)
     String recommend = "";   // game.tsv recommend rows (build.gradle recommendOf): "<match>|<setting>=<value> …", ';' between them; the recommended settings per phone (Recommend, Prefs.recommended)
     String skipLayers = "";   // game.tsv skip_layers (build.gradle skipLayersOf): pixel shader keys whose draws the Speedhack setting drops (Prefs.skipLayersGame), "" = not offered
@@ -82,7 +89,7 @@ final class Profile {
     // PEANUTS: game.tsv aspect_plan rows (build.gradle aspectPlanOf): "<main build>,<kind>,m0x<offset>,<expected word>", ';' between them.
     // The host's loader makes the game's own 16:9 number the picture's shape (dm/host/aspect_plan.h); exact main build only.
     String aspectPlan = "";
-    boolean aspectUntested;   // game.tsv aspect_plan_untested 1: the rows are candidates from a scan of the game's code, not seen on a device; Fill says so
+    boolean aspectUntested;   // the profile has aspect_plan rows that peanuts/aspect-tested.tsv does not list: candidates from a scan of the game's code, not run on a device; Fill says so
     // PEANUTS: Display › Fill for a pack whose main build is mainBuild (null: not known): the host's camera patch (aspect rows) holds for every build, aspect_plan
     // rows only for the builds they name, as the game's start passes them (GameActivity). Rows for another build offered Fill that then kept 16:9 (issue #362)
     boolean fillable(String mainBuild) { return !cameraAspects.isEmpty() || (!aspectPlan.isEmpty() && aspectPlanMatches(mainBuild)); }
@@ -689,7 +696,7 @@ final class Profile {
             p.elapsedFrameStep = c.length > 37 && c[37].equals("1"); // PEANUTS: Optional trailing field for older profile tables.
             p.ownedByDefault = c.length > 38 && c[38].equals("1");   // PEANUTS: fps_owned_default
             p.aspectPlan = c.length > 39 ? c[39] : "";   // PEANUTS: aspect_plan
-            p.aspectUntested = c.length > 40 && c[40].equals("1");   // PEANUTS: aspect_plan_untested
+            p.aspectUntested = c.length > 40 && c[40].equals("1");   // PEANUTS: aspect_plan rows not in peanuts/aspect-tested.tsv
             try { p.fpsTarget = c.length > 41 && !c[41].isEmpty() ? Math.max(0, Integer.parseInt(c[41])) : 0; } catch (NumberFormatException e) { p.fpsTarget = 0; }   // PEANUTS: fps_target
             p.fpsRates = c.length > 42 ? c[42] : "";   // PEANUTS: the rates the engine rows hold beyond 60, 30, 20 and 15
             p.thermalCap = c.length > 43 && c[43].equals("1");   // PEANUTS: thermal_cap
@@ -698,6 +705,12 @@ final class Profile {
             p.threadTuning = c.length > 46 ? c[46] : "";   // PEANUTS: android_thread_tuning
             p.handheld = c.length > 47 && c[47].equals("handheld");   // PEANUTS: op_mode handheld
             p.code = c.length > 48 && c[48].equals("1");   // PEANUTS: the profile has code (patches.py)
+            p.ueMalloc = c.length > 49 ? c[49] : "";   // PEANUTS: ue_malloc
+            p.screenModeFree = c.length > 50 && c[50].equals("1");   // screen_mode_free
+            p.screenModeHandheld = c.length > 51 ? c[51] : "";   // screen_mode_handheld
+            p.screenModeNote = c.length > 52 ? c[52] : "";   // screen_mode_note
+            p.firmwareFonts = c.length > 53 && c[53].equals("1");   // needs_firmware_fonts
+            p.fpsLocks = c.length > 54 ? c[54] : "";   // PEANUTS: fps_lock
             out.add(p);
         }
         return Collections.unmodifiableList(out);
