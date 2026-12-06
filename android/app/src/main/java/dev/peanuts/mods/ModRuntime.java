@@ -87,7 +87,13 @@ public final class ModRuntime {
         catch (IOException | RuntimeException e) { notes.add("unity settings: the settings mods are not applied: " + e); return null; }
     }
 
-    /** As above, with the folder UnitySettingsMods made first (its copies carry every enabled settings mod's values: they go ahead of the mods' own files) */
+    /** The patch pak the enabled Unreal settings mods make for this start (UeCvarMods.stage): the folder to put first in the overlay, or null; otherwise as unitySettingsRoot */
+    public static File ueCvarsRoot(Context c, File gameHome, String titleId, File packDir, File romfsDir, List<String> notes) {
+        try { return UeCvarMods.stage(c.getFilesDir(), titleId, forStart(gameHome, titleId, packDir), romfsDir, notes); }
+        catch (IOException | RuntimeException e) { notes.add("ue cvars: the settings mods are not applied: " + e); return null; }
+    }
+
+    /** As above, with the folder UnitySettingsMods or UeCvarMods made first (it carries every enabled settings mod's values: they go ahead of the mods' own files) */
     public static String romfsOverlayEnv(Context c, File gameHome, String titleId, File sceneOverlayDirOrNull, File packDir, File generatedFirst) {
         List<File> dirs = new java.util.ArrayList<>(ModStore.enabledRomfsDirs(forStart(gameHome, titleId, packDir)));
         if (generatedFirst != null) dirs.add(0, generatedFirst);

@@ -13,6 +13,8 @@ SRCS = [
     REPO / 'android/app/src/main/java/dev/peanuts/mods/ModStore.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/ModImporter.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/UnitySettingsMods.java',   # ModImporter checks a settings mod's file with it
+    REPO / 'android/app/src/main/java/dev/peanuts/mods/UeCvarMods.java',
+    REPO / 'android/app/src/main/java/dev/peanuts/mods/UePak.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/ModPort.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/PortInstall.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/Sarc.java',
