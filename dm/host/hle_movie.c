@@ -76,7 +76,7 @@ typedef struct {
     int out_align;                               // SDK 3's GetOutputBufferSize puts an alignment in its second output where later SDKs put the mode; 0 = the mode (h_movie_Decoder3)
     void **evc;                                  // the client's DecoderEvents: {input, output, format, error} EventType*, read at signal time as the SDK does (md_event)
     void *ev[4];                                 // the entries that were events at registration: used when the client's entry no longer is one (by Metroid Dread's second movie its struct had been overwritten and Start crashed signalling)
-    int w, h, fmt_sent, started, in_eos;          // in_eos: an end-of-stream packet was sent; no input until Flush / Stop (h_movie_AcqIn)
+    int w, h, fmt_sent, started, in_eos, nsent; uint64_t last_in_ns; int64_t last_in_pts; _Atomic int idle_busy; int idle_said;          // in_eos: an end-of-stream packet was sent; no input until Flush / Stop (h_movie_AcqIn)
     uint8_t *in[MD_NIN]; int infree[MD_NIN], ninfree;                     // queue of free input indices
     int inown[MD_NIN]; uint64_t instale[MD_NIN];                          // inown: acquired by the client and not sent yet; instale: when a Flush / Stop found it held (the client may still send it), 0 if not
     struct { int used, pic, cli, rnd; int64_t pts; uint32_t flags; uint8_t *frm; size_t cap, bytes; } out[MD_NOUT];   // pic: frm holds a decoded picture (audio: bytes of PCM); cli: acquired by the client and not released; rnd: written into the client's texture, waiting for the client's release (md_rendered); cap: bytes in frm
@@ -173,6 +173,8 @@ void dm_host_lock(pthread_mutex_t *m);   // hle_thread.c
 static pthread_mutex_t g_dfmu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_dfcv = PTHREAD_COND_INITIALIZER;
 static struct { void *d; int ev; uint64_t due; } g_dfq[64]; static int g_ndfq, g_dfthr;
 static void md_defer_body(void *arg);
+static void md_pump(mdec_t *d);
+static void md_pump_async(mdec_t *d);
 static void md_defer_at(void *d, int ev, uint64_t due) {
     dm_host_lock(&g_dfmu);
     if (!g_dfthr) { g_dfthr = 1; dm_guest_thread_spawn(md_defer_body, NULL, 16, 64 << 10); }
@@ -187,6 +189,32 @@ static void md_defer_drop(void *d) {
     int n = 0; for (int i = 0; i < g_ndfq; i++) if (g_dfq[i].d != d) g_dfq[n++] = g_dfq[i];
     g_ndfq = n; pthread_mutex_unlock(&g_dfmu);
 }
+// STOPGAP, cause open (Sunseed Island, main build 77a479053932345d0316d09d8972b0cf; DM_MOVIE_IDLE_EOS=1 / 0 forces it on / off for any game): the game's movie player (NnCodecInputReceiver::
+// ReadInputDataAndSendToCodec, subsdk0+0x1207d4) sends the end-of-stream packet only when its extractor's read returns 0x1000 or 0x2000. At the end of this game's clips none is sent: every
+// packet reaches the decoders, then the player holds all its input buffers and sends nothing more, and the game waits at its opening movie for good. Why is not found (see the game's note).
+// Until it is, a decoder whose input has been quiet for MD_IDLE_NS, with nothing queued or being decoded, gets the end-of-stream packet the player would have sent: with no input buffer (the
+// player holds them all) and the time of the last packet.
+#define MD_EV_IDLE 99
+#define MD_IDLE_NS 1500000000ull
+static int md_idle_eos_on(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("DM_MOVIE_IDLE_EOS"); on = e && *e ? *e != '0' : !strncmp(dm_main_build(), "77a479053932345d0316d09d8972b0cf", 32); }
+    return on;
+}
+static void md_idle_eos(mdec_t *d) {   // on the deferred-event guest thread, no lock held
+    if (!d->started || d->in_eos) return;
+    uint64_t now = now_ns();
+    if (now - d->last_in_ns < MD_IDLE_NS) { md_defer_at(d, MD_EV_IDLE, d->last_in_ns + MD_IDLE_NS); return; }
+    dm_host_mutex_lock(&d->mu);
+    // Neither the outputs nor the input buffers the player holds count: at the end it holds every output it is offered and all its input buffers, taken ahead for packets that never come
+    int busy = d->npend || d->avc_drain || !d->nsent;
+    if (busy) { pthread_mutex_unlock(&d->mu); md_defer_at(d, MD_EV_IDLE, now + 500000000ull); return; }
+    // no input buffer (in -1): the packet has no data, and the pump neither reads nor frees one
+    d->pend[0].in = -1; d->pend[0].off = 0; d->pend[0].size = 0; d->pend[0].pts = d->last_in_pts; d->pend[0].flags = 4; d->npend = 1; d->in_eos = 1;
+    pthread_mutex_unlock(&d->mu);
+    if (d->idle_said++ < 8) LOG("[movie] STOPGAP: %s decoder %p: no input for %.1f s after %d packets, the end-of-stream packet is sent for the player (DM_MOVIE_IDLE_EOS)", MD_AUDIO(d) ? "audio" : "video", (void *)d, (now - d->last_in_ns) / 1e9, d->nsent);
+    if (MD_AUDIO(d)) md_pump(d); else md_pump_async(d);
+}
 // signal under the lock: the destructor first drops pending entries under it, so a signal never interleaves with destruction
 static void md_defer_body(void *arg) {
     (void)arg;
@@ -197,6 +225,7 @@ static void md_defer_body(void *arg) {
         if (k >= 0) {
             mdec_t *d = g_dfq[k].d; int e = g_dfq[k].ev;
             memmove(g_dfq + k, g_dfq + k + 1, (size_t)(--g_ndfq - k) * sizeof *g_dfq);
+            if (e == MD_EV_IDLE) { atomic_store(&d->idle_busy, 1); pthread_mutex_unlock(&g_dfmu); md_idle_eos(d); dm_host_lock(&g_dfmu); atomic_store(&d->idle_busy, 0); continue; }
             if (d->started) md_event(d, e);   // not after Stop: the game takes its events apart right after Stop (a Stop within 2 ms of a Flush let the deferred signal hit events being torn down)
             continue;
         }
@@ -638,10 +667,10 @@ static void md_pump(mdec_t *d) {
         // `depth` pictures, a black flash before the movie's last frames. No picture carries the flag: CRI Sofdec2 (Catherine: Full Body) drops a picture flagged end-of-stream and then
         // waits for it for good, so every picture leaves as a frame of the movie and an output without one ends it, as for VP9 and Baseline streams whose end-of-stream packet has no data
         if ((pk.size > 0 && (MD_VPX(d) || MD_AUDIO(d) || avc)) || (avc && eos)) {
-            d->jp = d->in[pk.in] + pk.off; d->jn = pk.size; d->jslot = slot; d->jpts = pk.pts; d->jflush = avc && eos; md_job(d, MDJ_DECODE); got = d->jgot; }
+            d->jp = d->in[pk.in < 0 ? 0 : pk.in] + pk.off; d->jn = pk.size; d->jslot = slot; d->jpts = pk.pts; d->jflush = avc && eos; md_job(d, MDJ_DECODE); got = d->jgot; }
         int more = avc && eos && got;   // a picture in this output: the queued ones follow it, then the end-of-stream output (the drain)
         dm_host_mutex_lock(&d->mu);
-        d->infree[d->ninfree++] = pk.in;
+        if (pk.in >= 0) d->infree[d->ninfree++] = pk.in;   // -1: the idle end-of-stream packet (md_idle_eos), which took none
         int ready = got || eos;   // an end-of-stream packet without a picture still yields an output to carry the flag back
         if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && avc ? d->jpts_out : pk.pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
         else d->out[slot].used = 0;
@@ -713,6 +742,8 @@ static void md_free(void **self) {
     // this decoder (md_defer_at), and one queued after the drop would reach the deferred thread after free(d)
     // PEANUTS: nxnative 75c1a8cf
     if (d->pk_on) { pthread_mutex_lock(&d->pkm); d->pk_quit = 1; pthread_cond_signal(&d->pkc); pthread_mutex_unlock(&d->pkm); pthread_join(d->pk, NULL); }
+    md_defer_drop(d);
+    while (atomic_load(&d->idle_busy)) usleep(1000);   // an idle end-of-stream (md_idle_eos) running outside the queue's lock
     md_defer_drop(d);
     if (!MD_AUDIO(d)) atomic_store_explicit(&g_movie_pic_ns, 0, memory_order_relaxed);
     self[1] = NULL;
@@ -878,6 +909,8 @@ HLE_FORCE("_ZN5movie7Decoder24SendInputBufferForDecodeEiiilj", "movie decoder: s
     if (d->type == MD_TYPE_VP9 && !d->w && size > 0 && vp9_size(d->in[i] + off, size, &d->w, &d->h)) LOG("[movie] VP9 key frame: %d×%d", d->w, d->h);
     if (d->type == MD_TYPE_VP8 && !d->w && size > 0 && vp8_size(d->in[i] + off, size, &d->w, &d->h)) LOG("[movie] VP8 key frame: %d×%d", d->w, d->h);
     if (!d->fmt_sent) { d->fmt_sent = 1; fmt_now = 1; if (!d->w && !MD_AUDIO(d)) { d->w = 1920; d->h = 1080; } }   // the size is fixed from here on (slots are allocated by it)
+    d->nsent++; d->last_in_ns = now_ns(); d->last_in_pts = pts;   // STOPGAP (md_idle_eos)
+    if (md_idle_eos_on()) md_defer_at(d, MD_EV_IDLE, d->last_in_ns + MD_IDLE_NS);
     d->pend[d->npend].in = i; d->pend[d->npend].off = off; d->pend[d->npend].size = size; d->pend[d->npend].pts = pts; d->pend[d->npend].flags = flags; d->npend++;
     if (flags & 4) d->in_eos = 1; // PEANUTS: nxnative 637f3fa7 (inputs kept after end of stream); commit only an accepted EOS: no more input until Flush / Stop
     int queued = d->npend;
