@@ -43,10 +43,11 @@ app_pool	0x80000000
 # ---- Frame rate ----
 # peanuts/docs/FPS-METHODS.md method A, display pacing for a game that steps by elapsed time. The game asks for present interval 1 itself (60 fps; the log's
 # "present interval set by the game 1"), so display pacing changes nothing at 60 and a limit of 30 halves the presents. Only the rates measured on the device
-# are offered. README.md, Frame rate
+# are offered: 30 and 60, and on the Thor's 120 Hz panel 90 and 120, both held. README.md, Frame rate
 present_interval	display
 fps_limit	60
-fps_modes	30,60
+fps_modes	30,60,90,120
+fps_limit_max	120
 
 # ---- Shader split (shader_split.py; Unity Shader objects, read by unityfs.py) ----
 # as shader_split.py ran with it: 4,231 shaders (2,085 vertex, 2,089 pixel, 56 compute, 1 geometry)
