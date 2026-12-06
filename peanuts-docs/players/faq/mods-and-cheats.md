@@ -125,6 +125,8 @@ A settings mod changes values a Unity game keeps in its own files, such as its q
 
 At each start the app copies each named file, applies the values of every mod that is on, and has the game read the copy. Your game files are not changed. When two mods that are on set the same place, the one higher in the list wins, so with Low, Medium and High versions of a setting, turn on one. This works for a game kept as a folder, not as one image file, and a settings mod's copy takes the place of a file mod's copy of the same file. A `unity_settings.txt` that cannot be read is refused when you add it; what the app skips at a start is in the run log (`unity settings:` lines).
 
+For an Unreal Engine game that keeps its quality settings in a config file inside its paks (Biomutant), the file is `ue_cvars.txt`: a patch pak name (`pak ...`), the config file in the paks (`file ...`) and the values (`r.Name=value`). At each start the app reads the game's own copy of that file, applies the values of every mod that is on and writes one small patch pak. Only a pak that is not encrypted can be read (`ue cvars:` lines in the run log).
+
 ### What is a build with mods?
 
 The build a mod with code needs. Mods of files and cheats apply to the game's normal build without one. A mod with code (an
