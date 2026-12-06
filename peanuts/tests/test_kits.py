@@ -109,7 +109,8 @@ class Wiring(unittest.TestCase):
         ui = APP / 'src/main/java/dev/peanuts/ui'
         k = read(ui / 'KitsUi.java')
         self.assertIn('"Allow unsigned build kits"', k)
-        for words in ('The project has not checked it', 'It can make that game build or play wrongly', 'It cannot change other games or the app'):
+        for words in ('The project has not checked it', 'It can make that game build or play wrongly', 'It cannot bring code or code patches',
+                      "where the app's own hooks sit in that game's code", 'for that game only'):
             self.assertIn(words, k, 'the warning says what it means')
         self.assertIn('Kits.allowUnsigned(a, true)', k[k.index('"Allow unsigned build kits?"'):], 'on asks once more')
         imp = read(ui / 'KitImportUi.java')

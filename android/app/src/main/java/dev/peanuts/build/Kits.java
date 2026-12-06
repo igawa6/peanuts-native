@@ -190,6 +190,14 @@ public final class Kits {
 
     /** The index column (Profile.parse, build.gradle codeOf) that says the game's profile has code: "1" with a patches.py. A patches.tsv is data, which the kit carries */
     static final int CODE_COLUMN = 48;
+    /**
+     * The index row's columns (Profile.parse, build.gradle nxProfiles) the host writes into the game's code: fpslocker_plan and fps_plan (DM_FPSLOCKER_PLAN),
+     * fps_plan_120, aspect_plan (DM_ASPECT_PLAN), ue_malloc (DM_UE_MALLOC) and drs_floor (DM_DRS_FLOOR_ROWS), by the game.tsv key; and the options column, whose
+     * seventh field of an option is its code words (option_patch, DM_OPTION_PATCHES). Only a signed index row may fill them (unsignedRowProblem)
+     */
+    static final int[] WRITES_COLUMNS = {33, 36, 39, 49, 55};
+    static final String[] WRITES_KEYS = {"fpslocker_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor"};
+    static final int OPTIONS_COLUMN = 20;
 
     /** index(): the APK's table with the fetched rows of its games in place, then the data-only games it adds; the APK's table when fetched is not an index of this app version */
     static String overlay(String apkTable, String fetched, String appVersion) { return overlay(apkTable, fetched, appVersion, null); }
@@ -237,6 +245,24 @@ public final class Kits {
             return "its build kit index row is of another app build (" + c.length + " columns, this app's rows have " + width + ")";
         if (!c[CODE_COLUMN].isEmpty())
             return "its profile has code (patches.py), which comes only with an app update, never with a build kit";
+        return null;
+    }
+
+    /**
+     * Why an unsigned kit's own index row cannot add its game, beyond addProblem, or null: only signed data writes into a game's code, so the row fills none of
+     * WRITES_COLUMNS and has no option with code words. The same rule as a patches.tsv (tablesProblem); a signed index row may have them
+     */
+    static String unsignedRowProblem(String row) {
+        String[] c = row.split("\t", -1);
+        for (int i = 0; i < WRITES_COLUMNS.length; i++)
+            if (c.length > WRITES_COLUMNS[i] && !c[WRITES_COLUMNS[i]].trim().isEmpty())
+                return "its index row has " + WRITES_KEYS[i] + " rows, which write into the game's code: only a signed kit may bring them";
+        if (c.length > OPTIONS_COLUMN)
+            for (String o : c[OPTIONS_COLUMN].split(";")) {
+                String[] f = o.split("\\|", -1);
+                if (f.length > 6 && !f[6].trim().isEmpty())
+                    return "its index row has an option with code words (option_patch " + f[0].trim() + "): only a signed kit may bring them";
+            }
         return null;
     }
 
@@ -906,7 +932,8 @@ public final class Kits {
      * What an unsigned kit is, or Refused with why it cannot be used: a format 1 kit.tsv of one game, that game's folder and play files only, no code at all,
      * a game.tsv that is UTF-8 with well formed keys and of this game, the app's own patches.tsv byte for byte or none when the app's profile has none
      * (tablesProblem: its rows are written into the game's code), each file at most MAX_HELD and the whole at most MAX_UNPACKED (a zip bomb). A game this app does not list needs the kit's own index row
-     * (kit.tsv "index", the NX_PROFILES row of the game) with the shape of the APK's rows and no code: the rule of a signed index (addProblem)
+     * (kit.tsv "index", the NX_PROFILES row of the game) with the shape of the APK's rows and no code: the rule of a signed index (addProblem), and none of
+     * the columns the host writes into the game's code (unsignedRowProblem)
      */
     static Unsigned unsignedInfo(Context c, File f, String sha, String apkTable) throws IOException {
         Map<String, byte[]> files = new HashMap<>();
@@ -963,6 +990,7 @@ public final class Kits {
             int width = 0;
             for (String l : apkTable.split("\n")) if (l.indexOf('\t') > 0) width = Math.max(width, l.split("\t", -1).length);
             String why = addProblem(row, width);
+            if (why == null) why = unsignedRowProblem(row);
             if (why != null) throw new Refused("it cannot add " + id + ": " + why);
             if (!rowParses(row)) throw new Refused("it cannot add " + id + ": this app cannot read its index row");
             if (name.isEmpty() && cols.length > 1) name = cols[1];

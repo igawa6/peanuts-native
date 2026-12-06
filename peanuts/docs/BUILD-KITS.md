@@ -237,7 +237,8 @@ Owner decision D4 (iii): a player may use a kit no release names, at their own r
 one kit file at a time, and data only.
 
 - **Off by default.** Settings › App › Build kits › **Allow unsigned build kits** (`Kits.allowUnsigned`, the file `files/peanuts/kits/unsigned-allowed`).
-  Its text says what it means: the project has not checked the kit; it can make that game build or play wrongly; it cannot change other games or the app.
+  Its text says what it means: the project has not checked the kit; it can make that game build or play wrongly; it cannot bring code or code patches, but
+  it can change where the app's own hooks sit in that game's code (its `profile.bin`), for that game only.
   Turning it on asks once more with the same words. Only a remote APK has it. While it is off nothing differs from before: **Use a kit file…** takes a
   file no manifest names only under the byte for byte rule ("Not checked"), and an unsigned kit on the phone is not used.
 - **Per kit.** With the switch on, **Use a kit file…** of a file no manifest names checks it (below), keeps it aside (`pending-<SHA-256>.zip`) and asks:
@@ -253,7 +254,9 @@ one kit file at a time, and data only.
   stops that game's build, and `Kits.place` only ever replaces that game's folder, so nothing else is touched. The APK's own `patches.py` stays.
 - **Adding a game.** A game the app does not list (neither manifest nor the game table with the signed index has it) needs the kit's own index row:
   `kit.tsv`'s `index` row is the game's `NX_PROFILES` row, as a signed index has it. It must be of that game, have the APK rows' shape and an empty code
-  column (`Kits.addProblem`, the signed index's rule), and parse with `Profile.parse`. `Kits.index` adds it after the APK's and the signed index's games,
+  column (`Kits.addProblem`, the signed index's rule), fill none of the columns the host writes into the game's code (`fpslocker_plan`, `fps_plan_120`,
+  `aspect_plan`, `ue_malloc`, `drs_floor`) and have no option with code words (`option_patch`; `Kits.unsignedRowProblem`, the rule of a `patches.tsv`), and parse
+  with `Profile.parse`. `Kits.index` adds it after the APK's and the signed index's games,
   from the next start, and checks it again there. For a game the app lists, the row is not used: an unsigned kit changes only the game's files. Should the
   merged table not parse, `Profile.all` takes the table without the unsigned rows, so one never costs the signed ones.
 - **Labelled.** A game that builds with an unsigned kit, or whose pack was built with one (`<pack>/kit/kit.tsv` has `unsigned 1` and the kit's SHA-256),

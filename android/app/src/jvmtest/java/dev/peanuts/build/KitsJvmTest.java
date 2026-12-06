@@ -563,6 +563,25 @@ public final class KitsJvmTest {
                 "another game"), "an index row of another game");
         check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(zip("kit.tsv", ahead + "index\t" + addRow + "\n", ag + "game.tsv", "name\tA\n", ag + "patches.tsv", tables)), apk, fullTable),
                 "patches.tsv is not the app's own"), "a new game brings no patch tables: the app has none of its own for it");
+        // nor rows the host writes into the game's code: the same rule (Kits.unsignedRowProblem), each column, and an option with code words
+        for (int w = 0; w < Kits.WRITES_COLUMNS.length; w++) {
+            String[] cols = addRow.split("\t", -1);
+            cols[Kits.WRITES_COLUMNS[w]] = "00112233445566778899aabbccddeeff,m0x10,00000000,11111111";
+            byte[] wk = zip("kit.tsv", ahead + "index\t" + String.join("\t", cols) + "\n", ag + "game.tsv", "name\tA\n");
+            check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(wk), apk, fullTable), "has " + Kits.WRITES_KEYS[w] + " rows, which write into the game's code"),
+                    "a new game's row with " + Kits.WRITES_KEYS[w] + " rows is refused");
+        }
+        java.util.function.Function<String, byte[]> withOptions = opts -> {
+            String[] cols = addRow.split("\t", -1);
+            cols[Kits.OPTIONS_COLUMN] = opts;
+            try { return zip("kit.tsv", ahead + "index\t" + String.join("\t", cols) + "\n", ag + "game.tsv", "name\tA\n"); } catch (IOException e) { throw new RuntimeException(e); }
+        };
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(withOptions.apply("DM_A|A|Plain|restart||||;DM_B|B|Patched|restart|||00112233445566778899aabbccddeeff,m0x10,00000000,11111111")),
+                apk, fullTable), "an option with code words (option_patch DM_B)"), "a new game's option with code words is refused, by its name");
+        byte[] plain = withOptions.apply("DM_A|A|Plain|restart|||");
+        Kits.Taken plainAsk = Kits.importFile(c, new ByteArrayInputStream(plain), apk, fullTable);
+        check(plainAsk.ask != null && plainAsk.ask.adds, "a new game's options without code words: asked as before");
+        Kits.declineUnsigned(c, sha(plain));
         byte[] adder = zip("kit.tsv", ahead + "index\t" + addRow + "\n", ag + "game.tsv", "title_id\t" + addId + "\n", ag + "shader_pairs.tsv", "00\t01\n", "profiles/" + addId + ".profile.bin", "PNRP");
         Kits.Taken addAsk = Kits.importFile(c, new ByteArrayInputStream(adder), apk, fullTable);
         check(addAsk.ask != null && addAsk.ask.adds && addAsk.ask.name.equals("A data-only game") && addAsk.ask.version.isEmpty(), "the question says it adds the game, named by its row");
