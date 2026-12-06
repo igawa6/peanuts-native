@@ -47,6 +47,7 @@ class PrReady(unittest.TestCase):
             tasks.register('nxPackTools', Zip) {{
                 nxGames.each {{ include nxKits == 'remote' ? "dm/games/$it/game.tsv" : "dm/games/$it/**" }}
                 include 'dm/games/*/patches.py'
+                if (nxKits != 'remote') include 'dm/games/*/patches.tsv'
                 exclude 'dm/games/*/mod_ports/**'
                 exclude '**/__pycache__/**'
             }}
@@ -263,6 +264,17 @@ class PrReady(unittest.TestCase):
         self.commit('filled display version')
         self.assertEqual(self.run_it()[0], 0)
 
+    def test_patch_table_format_row_is_its_header(self):
+        # patches.tsv starts with its format row (nso_match.py), not a "#" line: that is its header; another table still needs the "#" line
+        gid = 'dm/games/0100ACD0163D0000'
+        self.profile_at_base()
+        self.write(f'{gid}/patches.tsv', 'format\t1\n# cuts\ncut\tmain\t0123456789abcdef\t0x10\t1f2003d5\tidle\n')
+        self.commit('a patch table')
+        self.assertNotIn('patches.tsv: table has no', self.run_it()[2])
+        self.write(f'{gid}/patches.tsv', 'cut\tmain\t0123456789abcdef\t0x10\t1f2003d5\tidle\n')
+        self.commit('a patch table without its format row')
+        self.assertIn('patches.tsv: table has no "#" header line', self.run_it()[1])
+
     def test_empty_and_headerless_tables(self):
         gid = 'dm/games/0100ACD0163D0000'
         self.profile_at_base()
@@ -303,7 +315,7 @@ class PrReady(unittest.TestCase):
         gid = 'dm/games/0100ACD0163D0000'
         self.profile_at_base()
         self.write(f'{gid}/README.md', '# Test\n')
-        self.write(f'{gid}/game.tsv', 'pad_layout\tfull\npso_mtl4\ton\nzip_store\t.pak:.metallib\nshort_name\tfoo\naudio_follow\t0\n')
+        self.write(f'{gid}/game.tsv', 'pad_layout\tfull\npso_mtl4\ton\nzip_store\t.pak:.metallib\nshort_name\tfoo\naudio_follow\t0\naspect_plan_untested\t1\n')
         self.commit('bad keys')
         code, must, out = self.run_it()
         self.assertEqual(code, 1, out)
@@ -312,6 +324,7 @@ class PrReady(unittest.TestCase):
         self.assertIn('zip_store lists .metallib', must)
         self.assertIn("unknown game.tsv key 'short_name'", must)
         self.assertIn("unknown game.tsv key 'audio_follow'", must)
+        self.assertIn('aspect_plan_untested is a test result, not a profile key', must)   # peanuts/aspect-tested.tsv holds it
         self.write(f'{gid}/game.tsv', 'name\tTest\nzip_store\t.pak:.mp4\n')
         self.commit('android keys only')
         self.assertEqual(self.run_it()[0], 0)

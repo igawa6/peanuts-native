@@ -2,7 +2,7 @@
 """How deep each game reaches into shared code (peanuts/docs/ARCHITECTURE.md). Prints a summary; --tsv prints one row per game.
 
 Levels (the deepest one a game hits):
-  L0  data only: identity, memory, build data, enhancements
+  L0  data only: identity, memory, build data, enhancements, the rewriter's patch tables as data (dm/games/<id>/patches.tsv)
   L1  a core-gap key (docs_patches.py ledger: now 'game', goal 'host') or a DM_* option row
   L2  code in the profile (dm/games/<id>/patches.py)
   L3  named in shared decision code (peanuts/scripts/check_game_ids.py)
@@ -62,10 +62,11 @@ def levels(root=ROOT):
         tid = d.parent.name.upper()
         keys, options = profile(root, d.parent.name)
         gaps = sorted(keys & gap)
-        lvl = 3 if tid in named else 2 if (d.parent / 'patches.py').is_file() else 1 if gaps or options else 0
+        code, data = (d.parent / 'patches.py').is_file(), (d.parent / 'patches.tsv').is_file()   # profile code; the patch tables as data
+        lvl = 3 if tid in named else 2 if code else 1 if gaps or options else 0
         pc, oc = led['patches'].get(tid, []), led['options'].get(tid, [])
         rows.append({'tid': tid, 'release': tid in release, 'level': lvl, 'core_gap': gaps, 'options': options,
-                     'patches': (d.parent / 'patches.py').is_file(), 'repair_rows': pc.count('repair'), 'enhance_rows': pc.count('enhance'),
+                     'patches': code, 'patch_data': data, 'repair_rows': pc.count('repair'), 'enhance_rows': pc.count('enhance'),
                      'option_repairs': oc.count('repair'), 'option_choices': oc.count('choice'), 'unclassified': pc.count(None) + oc.count(None), 'named_in': sorted(named.get(tid, ()))})
     return rows, led['unclassified']
 
@@ -76,10 +77,10 @@ def main(argv):
     a = ap.parse_args(argv[1:])
     rows, unclassified = levels()
     if a.tsv:
-        print('title_id\trelease\tlevel\tcore_gap_keys\toptions\tpatches_py\trepair_rows\tnamed_in\toption_repairs')
+        print('title_id\trelease\tlevel\tcore_gap_keys\toptions\tpatches_py\tpatches_tsv\trepair_rows\tnamed_in\toption_repairs')
         for r in rows:
             print('\t'.join([r['tid'], 'yes' if r['release'] else '', f"L{r['level']}", ','.join(r['core_gap']), ','.join(r['options']),
-                             'yes' if r['patches'] else '', str(r['repair_rows']), ','.join(r['named_in']), str(r['option_repairs'])]))
+                             'yes' if r['patches'] else '', 'yes' if r['patch_data'] else '', str(r['repair_rows']), ','.join(r['named_in']), str(r['option_repairs'])]))
         return 1 if unclassified else 0
     for label, sel in (('release list', [r for r in rows if r['release']]), ('all profiles', rows)):
         c = Counter(r['level'] for r in sel)
@@ -87,8 +88,9 @@ def main(argv):
     used = Counter(k for r in rows for k in r['core_gap'])
     print(f'core-gap keys in use: {len(used)} ({", ".join(f"{k} {n}" for k, n in used.most_common())})')
     print(f'game IDs in shared code: {sum(1 for r in rows if r["named_in"])} games')
-    print(f'profile code: {sum(r["repair_rows"] for r in rows)} repair rows in {sum(1 for r in rows if r["repair_rows"])} games, '
-          f'{sum(r["enhance_rows"] for r in rows)} enhancement rows (repairs are to become rewriter or host work)')
+    for label, sel in (('profile code (patches.py)', [r for r in rows if r['patches']]), ('patch data only (patches.tsv)', [r for r in rows if r['patch_data'] and not r['patches']])):
+        print(f'{label}: {len(sel)} games ({sum(1 for r in sel if r["release"])} on the release list), {sum(r["repair_rows"] for r in sel)} repair rows in '
+              f'{sum(1 for r in sel if r["repair_rows"])} games, {sum(r["enhance_rows"] for r in sel)} enhancement rows (repairs are to become rewriter or host work)')
     print(f'option rows: {sum(r["option_repairs"] for r in rows)} repair rows in {sum(1 for r in rows if r["option_repairs"])} games, '
           f'{sum(r["option_choices"] for r in rows)} player choice rows (repairs are to become host or translator work)')
     print(f'repair rows in profiles: {sum(r["repair_rows"] + r["option_repairs"] for r in rows)} (target 0; counted, not enforced yet)')
