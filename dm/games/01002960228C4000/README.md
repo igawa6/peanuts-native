@@ -6,7 +6,7 @@ The base game, SDK 18.3.5. Unity 2022.3.35f1 IL2CPP on NVN. The display version 
 
 ## Status
 
-- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13) on the Mesa Turnip driver (T30), with the movie stopgap below. I test it and it works.
+- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13) on the Mesa Turnip driver (T30), with the movie stopgap below. I test it: it runs at 60 fps.
 - **Not tested:** the system GPU driver; a long session; a Mac or iOS run.
 
 ## Builds
