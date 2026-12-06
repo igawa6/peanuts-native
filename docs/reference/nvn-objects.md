@@ -759,7 +759,8 @@ Games read this count as a position in their own command memory and size their h
   - `nvnCommandBufferDiscardColor`: a discarded target is undefined, so keeping its content is correct.
   - `nvnWindowGetCrop`: read back every few frames; before any `SetCrop` it is the whole first window texture.
   - `nvnSamplerBuilderGetLodClamp`.
-- **Found on:** [The Great Ace Attorney Chronicles](../../dm/games/010036E00FB20000/README.md) (SDK 10.4.1: the first two), [Bayonetta 3](../../dm/games/01004A4010FEA000/README.md) (SDK 13.3.2: the two getters).
+  - `nvnQueueResetMemoryUsageCounts`: the host keeps no queue memory totals (it implements none of the `nvnQueueGetTotal*MemoryUsed` getters), so there is nothing to reset; the stub's red line came back every 256 calls. <!-- PEANUTS(upstream-candidate) -->
+- **Found on:** [The Great Ace Attorney Chronicles](../../dm/games/010036E00FB20000/README.md) (SDK 10.4.1: the first two), [Bayonetta 3](../../dm/games/01004A4010FEA000/README.md) (SDK 13.3.2: the two getters), Village in the Shade (0100254027E50000, SDK 20.5.15: the queue reset, every frame).
 
 ### `nvnDeviceRegisterFastClearDepth` is a hint
 
