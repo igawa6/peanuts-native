@@ -306,6 +306,9 @@ int main(void) {
     P(nvnCommandBufferSetMemoryCallback)(&cb, mem_cb); P(nvnCommandBufferSetMemoryCallbackData)(&cb, NULL);
     NVNeventBuilder eb; NVNevent ev; P(nvnEventBuilderSetDefaults)(&eb); P(nvnEventBuilderSetStorage)(&eb, &pool, 0x1000);
     P(nvnEventInitialize)(&ev, &eb);
+    // the event's storage, as the game reads it back (Assassin's Creed Revelations calls both at start; no prototype in nvn.h, so through proc)
+    EXPECT("event memory pool is the builder's", (long long)(uintptr_t)&pool, (long long)(uintptr_t)((const NVNmemoryPool *(*)(const NVNevent *))proc("nvnEventGetMemoryPool"))(&ev));
+    EXPECT("event memory offset is the builder's", 0x1000, ((int64_t (*)(const NVNevent *))proc("nvnEventGetMemoryOffset"))(&ev));
     uint8_t *ub = poolmem + 0x2000, *cnt = poolmem + 0x3000, *src = poolmem + 0x4000, *dst = poolmem + 0x5000;
     for (int i = 0; i < 64; i++) src[i] = (uint8_t)(i * 3 + 1);
     uint32_t data[16];
