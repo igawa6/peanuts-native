@@ -51,6 +51,9 @@ public final class ModStore {
 
         public boolean hasRomfs() { return nonEmpty(romfs()); }
         public boolean hasCheats() { return nonEmpty(cheats()); }
+        // PEANUTS: settings mods of a Unity game (UnitySettingsMods): edits of values in its serialized files, applied to copies at the start
+        public File unitySettings() { return new File(dir, "unity_settings.txt"); }   // (UnitySettingsMods.FILE: spelled out so ModStore still compiles alone)
+        public boolean hasUnitySettings() { return unitySettings().isFile(); }
         public boolean hasCode() { return KIND_CODE.equals(kind); }
 
         // PEANUTS: build-side helpers (dev.peanuts.build.ModBuild) added alongside the UI/play-time half above; additive only, nothing above this
