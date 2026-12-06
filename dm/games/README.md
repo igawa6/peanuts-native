@@ -113,6 +113,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Europa](0100C8E01DD16000/README.md) | `0100C8E01DD16000` | 1.4.0 | 17.5.3 | Unreal Engine 4.26 / 4.27 | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [FANTASIAN Neo Dimension](01001BB01E8E2000/README.md) | `01001BB01E8E2000` | 1.0.0, 1.0.2 | 17.5.8 | Unity 2022.3.30f1 IL2CPP, FMOD | NVN <!-- PEANUTS: experimental Android profile --> |
 | [FANTASY LIFE i: The Girl Who Steals Time](0100755017EE0000/README.md) | `0100755017EE0000` | 2.2.0 (and 1.5.0) | 18.3.7 | Unreal Engine 4 | NVN | <!-- PEANUTS -->
+| [FIFA 18](0100F7B002340000/README.md) | `0100F7B002340000` | 1.0.0 (base) | 3.4.0 | EA's FIFA engine for the Switch (RNA renderer) | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [FINAL FANTASY (Pixel Remaster)](01000EA014150000/README.md) | `01000EA014150000` | 1.2.0 | 19.2.2 | Unity 2022.3.30f1 | NVN <!-- PEANUTS: Peanuts-only profile, provisional --> |
 | [FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition](0100CE4010AAC000/README.md) | `0100CE4010AAC000` | 1.0.3 | 8.2.1 | Unity 2018.4.2f1 IL2CPP, FMOD | NVN |
 | [FINAL FANTASY RESONANCE](0100606026F12000/README.md) | `0100606026F12000` | 1.0.1 | 20.5.17 | Unreal Engine 5.6.1 | NVN |
