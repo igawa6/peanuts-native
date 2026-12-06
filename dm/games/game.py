@@ -217,6 +217,8 @@ def header(g):
     if avl not in ('on', 'off'): sys.exit(f'{g.id}: avc_low_latency must be on or off: {avl}')   # PEANUTS
     avr = g.get('avc_reorder', '0')   # PEANUTS: Android: max_num_reorder_frames given to MediaCodec for an H.264 SPS without bitstream_restriction (movie_avc_android.c open_codec); 0 = the stream's own
     if not avr.isdigit() or int(avr) > 16: sys.exit(f'{g.id}: avc_reorder must be 0 (not set) to 16: {avr}')   # PEANUTS
+    auc = g.get('audio_clock', 'frames')   # PEANUTS: frames = the audio follower reads the game's pace from its presented frames (peanuts_audiosync.c); own = the game steps by measured time, none counted
+    if auc not in ('frames', 'own'): sys.exit(f'{g.id}: audio_clock must be frames or own: {auc}')   # PEANUTS
     mncs = g.get('movie_nv12_colorspace', '0')   # PEANUTS: override nv12-colorspace (1..5) in hle_movie.c md_format; 0 = from stream VUI
     if mncs not in ('0', '1', '2', '3', '4', '5'): sys.exit(f'{g.id}: movie_nv12_colorspace must be 0..5: {mncs}')   # PEANUTS
     av1 = g.get('av1_decoder', 'hardware')   # Android: AV1 movies on the phone's hardware decoder (MediaCodec, the default) or dav1d frame-parallel (hle_movie_av1.c mav1_send)
@@ -525,6 +527,7 @@ def header(g):
          f'#define DM_GAME_AV1_DAV1D {int(av1 == "dav1d")}',
          f'#define DM_GAME_AVC_LOW_LATENCY {int(avl == "on")}',   # PEANUTS
          f'#define DM_GAME_AVC_REORDER {int(avr)}',   # PEANUTS
+         f'#define DM_GAME_AUDIO_CLOCK_OWN {int(auc == "own")}',   # PEANUTS
          f'#define DM_GAME_BASELINE {baseline}u',   # PEANUTS: the default-gate epoch (vka_ctl.c gate_default)
          f'#define DM_GAME_IMAGE_RAW32 {int(ir32 == "on")}',   # PEANUTS
          f'#define DM_GAME_MOVIE_NV12_COLORSPACE {int(mncs)}',   # PEANUTS

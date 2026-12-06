@@ -139,6 +139,7 @@ typedef struct {
     uint32_t sparse_plain_all;   // PEANUTS: profile sparse_plain_all (vka_tex.c storage_mode / vka_tex_mirror_mip)
     uint32_t avc_reorder;   // PEANUTS: game.tsv avc_reorder (movie_avc_android.c open_codec)
     uint32_t baseline;   // PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
+    uint32_t audio_clock_own;   // PEANUTS: game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 

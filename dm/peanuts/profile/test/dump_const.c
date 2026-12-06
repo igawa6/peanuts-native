@@ -74,6 +74,7 @@ int main(void) {
     printf("tbuf_copy_off=%d\n", (int)DM_GAME_TBUF_COPY_OFF);
     printf("sparse_plain_all=%d\n", (int)DM_GAME_SPARSE_PLAIN_ALL);
     printf("avc_reorder=%d\n", (int)DM_GAME_AVC_REORDER);
+    printf("audio_clock_own=%d\n", (int)DM_GAME_AUDIO_CLOCK_OWN);
     printf("baseline=%d\n", (int)DM_GAME_BASELINE);
 // END GENERATED: scalar-dump
     { static const char *mods[] = DM_GAME_MODULES; for (int i = 0; i < DM_GAME_NMOD; i++) printf("modules[%d]=%s\n", i, mods[i]); }

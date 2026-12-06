@@ -94,6 +94,7 @@
 #define DM_GAME_TBUF_COPY_OFF (g_profile.tbuf_copy_off)   // PEANUTS: game.tsv tbuf_copy off (vka_draw.c tbuf_view)
 #define DM_GAME_SPARSE_PLAIN_ALL (g_profile.sparse_plain_all)   // PEANUTS: profile sparse_plain_all (vka_tex.c storage_mode / vka_tex_mirror_mip)
 #define DM_GAME_AVC_REORDER ((int)g_profile.avc_reorder)   // PEANUTS: game.tsv avc_reorder (movie_avc_android.c open_codec)
+#define DM_GAME_AUDIO_CLOCK_OWN (g_profile.audio_clock_own)   // PEANUTS: game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)
 #define DM_GAME_BASELINE (g_profile.baseline)   // PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
 // END GENERATED: scalar-defines
 

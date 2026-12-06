@@ -390,6 +390,14 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Fix:** the automatic mode keeps to the inaudible 1 % (the finding is logged once, `the sound keeps its speed`); an `audio_follow` file from 0.1.8 is ignored; full following is `PN_AUDIO_FOLLOW=2` only (`peanuts_audiosync.c`).
 - **Found on:** [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) and [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md), several phones.
 - **Check:** `t_peanuts_audiosync`: a game at 0.85 of its pace with two resyncs stays at the inaudible tempo, and an old finding does not turn full following on.
+
+### Sound ahead of the picture in a game that steps by measured time
+
+- **Symptom:** a game that steps its world by the time that passed sounds up to 0.4 s ahead of the picture whenever the device presents fewer frames than the game's rate, with underruns each time the lead starts over; the log's `the sound follows the game's pace` lines show a pace well under 1 and a tempo at 0.99.
+- **Cause:** the follower counts each presented frame as 1 / `nvn_game_fps` of game time. That is the game's pace only for a game that steps by frames: one that steps by measured time keeps real time whatever it presents, so at 51 fps under a 60 limit it was read as a game at 0.86, and the automatic mode, which slows the sound by at most 1 %, let the lead grow to the 0.4 s reset.
+- **Fix:** the profile key `audio_clock own` (`peanuts.c` `audio_clock_own`; `DM_AUDIO_CLOCK=own` / `frames` overrides it): `peanuts.c` passes a frame rate of 0 and `pn_as_frame` counts nothing, so the sound keeps real time (tempo 1, no lead). Only for a game shown to step by measured time: a game that steps by frames (Fire Emblem: Three Houses steps each update by 1/60 s) runs slower than real time when frames are dropped, and the follower's frame count is the closer pace for it. Without the key every game is counted as before.
+- **Found on:** Red Dead Redemption (`01007820196A6000`, RAGE's `TIME::Update` adds the tick delta) with 60 fps rows on the AYN Thor: a lead of median 188 ms, up to 392 ms, and 28 underruns in 16 minutes counted by frames; tempo 1.000, its game clock at 0.994 of real time and no underruns in 18 minutes with its frames not counted.
+- **Check:** `t_peanuts_audiosync`: a game on its own clock presenting 0.86 of its rate keeps tempo 1 and no lead (0.990 and 250 ms when counted).
 <!-- PEANUTS end -->
 
 ### No virtual audio input devices (SDK 22)

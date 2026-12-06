@@ -78,6 +78,7 @@ int main(int argc, char **argv) {
     printf("tbuf_copy_off=%d\n", (int)p->tbuf_copy_off);
     printf("sparse_plain_all=%d\n", (int)p->sparse_plain_all);
     printf("avc_reorder=%d\n", (int)p->avc_reorder);
+    printf("audio_clock_own=%d\n", (int)p->audio_clock_own);
     printf("baseline=%d\n", (int)p->baseline);
 // END GENERATED: scalar-dump
     for (int i = 0; i < (int)p->nmod; i++) printf("modules[%d]=%s\n", i, p->modules[i]);
