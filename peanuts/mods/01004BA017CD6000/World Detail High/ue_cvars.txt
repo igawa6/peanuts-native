@@ -1,0 +1,10 @@
+# Biomutant - World Detail, High: view 1.0, foliage 100%.
+# Draw distance, foliage and mesh detail further out. The game uses half the view distance and 70% foliage.
+# A settings mod: its values are merged into the game's own device profile at the start (they stack with the other settings mods; of two tiers of one category the higher wins).
+pak Biomutant/Content/Paks/Biomutant-Switch_99_P.pak
+file Biomutant/Config/Switch/SwitchDeviceProfiles.ini
+r.ViewDistanceScale=1.0
+foliage.DensityScale=1.0
+foliage.MinimumScreenSize=0.01
+r.StaticMeshLODDistanceScale=0.7
+r.LightMaxDrawDistanceScale=1.0
