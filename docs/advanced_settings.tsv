@@ -530,7 +530,7 @@ DM_VK_CS_SHARED_OVER	developer	Diagnostics			text			both
 DM_VK_CS_WARM	developer	Performance			text		1 on Turnip, 0 elsewhere; DM_VK_CS_WARM=1 forces it on	both						
 DM_VK_CS_WARM_MAX	developer	Performance			text			both						
 DM_VK_CS_WARM_STOP_MS	developer	Performance			text			both						
-DM_VK_CUBE_VIEW_FIX	developer	Graphics			text			both						
+DM_VK_CUBE_VIEW_FIX	developer	Diagnostics			text			both						
 DM_VK_DEPTH_ONLY_BLEND	developer	Graphics			text		On with Qualcomm's driver before 512.800, off elsewhere	both						
 DM_VK_DEVICE_FAULT	developer	Graphics			text			both						
 DM_VK_DISPATCH_LOG	developer	Diagnostics			text			both						
@@ -886,6 +886,7 @@ DM_XCODE_DERIVED_DATA	developer	Diagnostics			text			both
 DM_XCODE_PROJECT_DIR	developer	Diagnostics			text			both						
 DM_XV_FILE	developer	Diagnostics			text			both						
 DM_YIELD_BACKOFF	developer	Game			text			both						
+DM_YIELD_PACE	developer	Diagnostics			text			both						
 DM_ZBIC_LIB	developer	Diagnostics			text			both						
 NXIMPORT_THREADS	developer	Performance			text			both						
 NX_DEBUG	developer	Diagnostics			text			both						
