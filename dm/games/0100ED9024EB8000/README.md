@@ -6,7 +6,7 @@ Merged update v589824 and DLC `0100ED9024EB9001`, SDK 20.5.29. Unity 6000.0.60f1
 
 ## Status
 
-- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13) on the Mesa Turnip driver (T30). I test it and it works perfectly, also with the settings mods on.
+- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13) on the Mesa Turnip driver (T30). I test it: it runs at 60 fps and works perfectly, also with the settings mods on.
 - On the first run some textures and effects appear late while pipelines are linked for the first time (59 links, none failed).
 - **Not tested:** the system GPU driver; a long session; a Mac or iOS run.
 
