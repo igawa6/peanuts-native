@@ -6,7 +6,7 @@ The base game, SDK 9.3.1. Unity 2019.2.15f1 IL2CPP on NVN. The display version i
 
 ## Status
 
-- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13) on the Mesa Turnip driver (T30). I test it and it is good.
+- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, Android 13) on the Mesa Turnip driver (T30). I test it: it runs at 60 fps and is good.
 - **Current:** the picture is drawn at 1024x600, so it is soft and has thin bars; the launcher's Display > Stretch removes the bars. The cause is open (below).
 - **Not tested:** the system GPU driver; a long session; a Mac or iOS run.
 
