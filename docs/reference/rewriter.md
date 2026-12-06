@@ -434,7 +434,7 @@ To enroll a cut for any game's own module:
 
 ### A tail call thunk that loads its target with ldp
 
-- **Symptom:** the rewriter stops at a `br x18` in a small thunk: it takes it for a jump table it cannot resolve.
+- **Symptom:** the rewriter stops with `AssertionError: jump table 443b18` (the address of a `br x18` in a small thunk, which it takes for a jump table it cannot resolve).
 - **Cause:** a Unity IL2CPP interface dispatch thunk loads the method pointer and its argument together (`ldp x18, x17, [x17, #0x138]`), moves stack arguments and jumps, and the unwind bounds include `udf #0` padding after the `br`. The terminal tail call rule took an `ldr` only, and wanted the `br` last.
 - **Fix:** `tail_call_at_end` in `dm/tools/patch_nso.py` also takes an `ldp` with x18 first, only where there is no frame to restore (the base is not the stack pointer, the second register is no frame register, nothing before the `br` writes sp, x29 or x30), and allows `udf` padding after the `br` for that form.
 - **Found on:** [Harvest Moon: The Winds of Anthos](../../dm/games/0100EAB0183F4000/README.md).
