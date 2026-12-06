@@ -1,0 +1,5 @@
+# Outbound: render scale 0.8
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+file Data/globalgamemanagers.assets
+size 2118792
+set 0x203cac f32 0.6 0.8

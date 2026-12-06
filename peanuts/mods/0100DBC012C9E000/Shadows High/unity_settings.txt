@@ -1,0 +1,9 @@
+# Beyond Blue: shadows on (the game has them off), map level 3, distance 150, 4 cascades
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+# A level that already has a better value keeps it.
+file Data/globalgamemanagers
+size 287284
+set 0x36c68 i32 0 2
+set 0x36c6c i32 1 3
+set 0x36c74 i32 1 4
+set 0x36c78 f32 36.0 150.0

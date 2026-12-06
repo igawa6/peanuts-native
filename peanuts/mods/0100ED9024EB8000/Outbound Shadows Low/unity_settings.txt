@@ -1,0 +1,8 @@
+# Outbound: main light shadows: map 1024, distance 30, 2 cascades
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+file Data/globalgamemanagers.assets
+size 2118792
+set 0x203cec i32 0 1
+set 0x203cf0 i32 256 1024
+set 0x203d18 f32 0.0 30.0
+set 0x203d1c i32 1 2

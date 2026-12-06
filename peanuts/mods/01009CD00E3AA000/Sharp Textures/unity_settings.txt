@@ -1,0 +1,8 @@
+# Ben 10: Power Trip: anisotropic filtering forced on
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+# A level that already has a better value keeps it.
+file Data/globalgamemanagers
+size 5777808
+set 0x1db50 i32 0 2
+set 0x1dbd4 i32 1 2
+set 0x1dc54 i32 1 2
