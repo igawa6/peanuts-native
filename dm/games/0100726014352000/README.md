@@ -606,6 +606,21 @@ What one part is, and what was read out of it by hand:
   (`/vendor/lib64/hw/vulkan.adreno.so`) cannot be passed as `DM_VK_DRIVER`: that path needs a driver
   package with a `meta.json`, and the bare `.so` returns to the launcher; the system driver needs a
   run without a driver choice (no `DM_VK_DRIVER`, no package in the app's `gpu_drivers`).
+- **12 % of draws skipped, and the launcher blames the driver (2026-12-06)**: after an hour of
+  play the log has `[RED] vk: 12 % of draws skipped over the last 300 frames (causes: shaders refused
+  61663): the GPU driver may not suit this game`, and the launcher then shows its notice ("skipped
+  work: notice shown ... Turnip 27.0.0-R2"). The notice is a misdiagnosis: the same window reports
+  **0 failed pipelines** - the skips are draws whose *program* is not in the shader library (the
+  `shader … is not in the shader library` lines), so a different driver changes nothing if the
+  library lacks the program. 39 distinct keys were asked for in that session.
+- **The town portal draws with no texture (2026-12-06)**: cast in the Rogue Encampment, the portal's
+  oval is drawn (with its "A" prompt and the area banner) but samples black - no swirl at all - and
+  the same session showed a small black non-interactive object in the Den of Evil and a barrel whose
+  explosion popped the launcher's notice. The portal draws, so this one is **not** a missing shader:
+  it is a texture-side defect (the swirl's texture is black when sampled). A live attempt with
+  `DM_VK_BISECT=1:0:0` (stage 1) dropped over 400,000 draws and the picture did not change, so that
+  lever is not useful here; the follow-up is a controlled run with `DM_VK_ENC=0` and
+  `DM_VK_TEX_STATS` on the shader that draws the portal.
 - **34 shaders the game asks for during play are not in the library** (26 `[RED] vk: shader <key>
   (program stage 0/1) is not in the shader library` lines in one play session; their draws are
   skipped). The camp and the first areas never ask for them - they appear on deeper play, e.g. in the
