@@ -128,6 +128,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [The Legend of Zelda: Tears of the Kingdom](#the-legend-of-zelda-tears-of-the-kingdom) | 0 | 0 | 9 | 0 | 0 | `build` → `game` |
 | [Xenoblade Chronicles 3](#xenoblade-chronicles-3) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Xenoblade Chronicles X: Definitive Edition](#xenoblade-chronicles-x-definitive-edition) | 0 | 0 | 0 | 1 | 0 | `game` |
+| [Yakuza Kiwami](#yakuza-kiwami) | 9 | 0 | 0 | 0 | 0 | `build` |
 
 ## Games
 
@@ -1425,6 +1426,23 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **`game`**, address space, at goal, checked: both complete functions and their callees in base 1.0.0 and update 1.0.1; forged-build rewrite byte-identical; 1.0.1 opening-field gameplay with the iPhone alias size, first arena 95 MB committed: malloc region 60 GB → 4 GB and its first arena. Monolith's allocator calls nn::os directly; its sizes span two functions matched atomically. The 512 MB first arena is sized for this game; an engine rule needs shared-layout proof and dynamic sizing
 
 - **function-matched** (`main` of builds without CUTS): Monolith malloc region and first arena: 2 functions, 6 cuts
+
+### Yakuza Kiwami
+
+[Yakuza Kiwami](../../dm/games/0100C9801FEE6000/README.md), `0100C9801FEE6000`, [patches.py](../../dm/games/0100C9801FEE6000/patches.py).
+
+- **`build`**, frame rate, at goal, checked: the stack read on the phone in streets, fights, a minigame and a story cutscene (DM_CTL peek): Yakuza Kiwami's interval hook: 1 but for the cutscenes' requests. The hook and the sequence manager's stack layout are this build's code; other RGG Studio games of this engine would need their own reading
+
+- **1.01 `main`** `ae90fd64…` ([patches.py:12](../../dm/games/0100C9801FEE6000/patches.py#L12))
+  - cut `+0x359304`: interval hook: the manager pointer in one load (ldr x8, [x8, #0x6f0])
+  - cut `+0x359308`: interval hook: a null manager returns 2 through main+0x350858 (mov w0, #2; ret)
+  - cut `+0x35930c`: interval hook: the top and its index (ldp w8, w9, [x8, #0xc])
+  - cut `+0x359310`: interval hook: a value of 2 or more (tst w8, #0x7ffffffe)
+  - cut `+0x359314`: interval hook: stacked above the base (ccmp w9, #1, #4, ne)
+  - cut `+0x359318`: interval hook: asked by the sequence system, bit 31 (ccmp w8, #0, #4, gt)
+  - cut `+0x35931c`: interval hook: the value (and w9, w8, #0x7fffffff)
+  - cut `+0x359320`: interval hook: the value for a cutscene, else 1 (csinc w0, w9, wzr, lt)
+  - cut `+0x359324`: interval hook: ret
 
 ## SDK cuts
 

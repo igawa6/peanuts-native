@@ -51,6 +51,7 @@
 #       Mac host), each a VNVN record with one code area and control section (frostbite.py), see frostbite_jobs and frostbite_shaders
 #   · PDAT (the engine with the namespace phx, Kirby Air Riders): flatbuffer records tagged PMAP, zstd frames in the .dat archives, each holding a program's control sections and code areas, see pdat_jobs and pdat_shaders
 #   · Unreal Engine 3 (Batman: Arkham Knight): shader records in its global shader cache (BMSG) and in the packages (the combined shader cache), whose compressed chunks are Oodle blocks decoded by the game's own decoder in the Mac host, see ue3_body and ue3_shaders
+#   - PARC (RGG Studio's archives, Yakuza Kiwami): whole GLSLC outputs in the shader entries (.fxo, .vso, .pso) of data/shader/*.par, SLLZ-compressed, and the engine's own in SLLZ streams in main, see parc_members, sllz, parc_shaders and sllz_streams
 #   - HVP (Blobfish's Godot 3.6 builds, Brotato): {code length, control length, code area, control section} records in the SERZ shader packages (.zfx) of boot.hvp (LZO1X entries),
 #       vertex i paired with pixel i, see hvp.py and hvp_shaders   PEANUTS
 #   - YCD (Yacht Club Games, Mina the Hollower): {control length, code length, control section, code area} members of the .pak.yc member tables, paired by the shader.db member, see ycd.py and ycd_shaders   PEANUTS
@@ -2584,7 +2585,7 @@ def phyre_shaders(d, label):
     return out
 
 
-def raw_shaders(d, label, known=()):
+def raw_shaders(d, label, known=(), claimed=()):
     """Control sections in main that are in no GLSLC output and no BNSH file: a shader compiled offline whose control section and code area the code hands to nvnShaderData itself (Advance Wars 1+2:
     Re-Boot Camp, Unity 2020.2 with Bink 2: the movie player's 32: 2 vertex, 22 pixel and 8 compute shaders; without them its movies drew white). Most are 0x20-byte records in data {code area
     pointer, control section pointer, u32 code length, u32 control length} (two tables, main+0x49eae50 and +0x49fb5c0), found as two relocated slots, the second pointing at the control section and
@@ -2598,12 +2599,14 @@ def raw_shaders(d, label, known=()):
     control magic at an odd offset being very often just bytes. Compute code areas have no header (SDK 10), so the stage is
     glslc_stage's, and a headerless one is checked by its length only, never
     across a control section. known: the control sections the other readers took from this main (Celeste's MonoGame effect in main holds some outside any GLSLC output or BNSH file), left out.
+    claimed: the (start, end) spans of main other readers decoded (sllz_streams), not searched.
     Of 25 mains on hand only that one has such control sections, so the tables of every other game stay as they were"""
     skip = []
     for m in re.finditer(b'\x91\x68\x86\x19', d):
         size, _, first, _ = glslc_layout(d, m.start())
         if (0 if first == 0xa8 else 0x760) < size <= len(d) - m.start(): skip.append((m.start(), m.start() + size))
     for m in re.finditer(b'BNSH\0\0\0\0', d): skip.append((m.start(), m.start() + struct.unpack_from('<I', d, m.start() + 0x1c)[0]))
+    skip += claimed
     nx = nxsh_in(d, label, skip)   # PEANUTS(upstream-candidate): Media.Vision's NX?S containers, read by their headers (Digimon Story Time Stranger: 202 in main)
     ctls = [c for m in re.finditer(re.escape(CTL_MAGIC), d) if not (c := m.start()) & 3 and not any(a <= c < b for a, b in skip) and d[c:c + struct.unpack_from('<I', d, c + 0x20)[0]] not in known]
     # PEANUTS(upstream-candidate): the rest of FINAL FANTASY XII THE ZODIAC AGE's offline programs sit at offsets that are not 4-byte aligned (control 0xfca50d with its code area at 0xfca30d,
@@ -4263,6 +4266,90 @@ def fzlc_shaders(path, label):
     return glslc_shaders(b''.join(parts), label, need=False)
 # PEANUTS(upstream-candidate) end
 
+PARC = b'PARC'
+PARC_SHADERS = ('.fxo', '.vso', '.pso')   # GSFX effects (a vertex and a pixel output each), GSVS and GSPS programs (one output each)
+
+def parc_members(d, label):
+    """A PARC archive's files: a 32-byte header {'PARC', u8 platform, u8 byte order (1: big endian), u16, u32 version, u32 data length, u32 folder count, u32 folder table offset,
+    u32 file count, u32 file table offset}, the 64-byte names of the folders then of the files from +0x20, 32-byte folders {u32 subfolder count, first subfolder, file count,
+    first file, attributes, padding} and 32-byte files {u32 flags (bit 31: SLLZ), decoded length, stored length, offset, attributes, offset bits 32..63, u64 time}.
+    Folder 0 ('.') is the root; every folder and file must be in one, each folder's files following the previous folder's → [(path, compressed, decoded length, stored length, offset)]"""
+    e = '>' if d[5] else '<'
+    nd, dt, nf, ft = field(d, e + '4I', 0x10, label)
+    if not nd or 0x20 + 64 * (nd + nf) > min(dt, ft) or max(dt + 32 * nd, ft + 32 * nf) > len(d): red(f'{label}: {nd} folders at {dt:#x}, {nf} files at {ft:#x}: not a PARC table')
+    name = lambda i: bytes(d[0x20 + 64 * i:0x60 + 64 * i]).split(b'\0', 1)[0].decode('utf-8', 'replace')
+    paths, out = {0: ''}, []
+    for i in range(nd):
+        if i not in paths: red(f'{label}: folder {i} is in no folder')
+        subs, sub0, files, file0 = struct.unpack_from(e + '4I', d, dt + 32 * i)
+        if sub0 + subs > nd or file0 + files > nf: red(f'{label}: folder {i} lists folders or files past the table')
+        if file0 != len(out): red(f'{label}: folder {i} lists files from {file0}, its folders before it {len(out)}')   # before the walk, which overlapping lists would make huge
+        for j in range(sub0, sub0 + subs): paths[j] = paths[i] + name(j) + '/'
+        for j in range(file0, file0 + files):
+            flags, n, stored, off, _, hi = struct.unpack_from(e + '6I', d, ft + 32 * j)
+            out.append((paths[i] + name(nd + j), bool(flags >> 31), n, stored, hi << 32 | off))
+    if len(out) != nf: red(f'{label}: its folders list {len(out)} of its {nf} files')
+    return out
+
+def sllz_head(d, h=0):
+    """The header of an SLLZ stream at h: {'SLLZ', u8 byte order (0: little endian), u8 version, u16 header length, u32 decoded length, u32 stored length (with the header)}
+    → (decoded length, stored length) of a version 1 stream with a 16-byte header and lengths its LZ77 can give (sllz: 8 literals take 9 bytes, 8 copies of 18 bytes take 17), else None"""
+    if len(d) < h + 16 or d[h:h + 4] != b'SLLZ' or d[h + 4] > 1 or d[h + 5] != 1: return None
+    hl, n, stored = struct.unpack_from('>HII' if d[h + 4] else '<HII', d, h + 6)
+    body = stored - 16
+    return (n, stored) if hl == 16 and body > 0 and body * 8 // 9 - 8 <= n <= body * 144 // 17 + 18 else None
+
+def sllz(d, label):
+    """An SLLZ stream (sllz_head) of exactly its stored length → the decoded bytes. Version 1 is LZ77: flag bytes read from their top bit, each bit a literal byte (0) or a u16 copy
+    (1: (v >> 4) + 1 bytes back, (v & 0xf) + 3 bytes long). The next flag byte comes as soon as a flag byte's last bit is taken, before that bit's literal or copy.
+    All 3,172 shader entries of Yakuza Kiwami and the 60 streams in its main are version 1"""
+    head = sllz_head(d)
+    if not head or head[1] != len(d): red(f'{label}: not a version 1 SLLZ stream of {len(d)} bytes (header {bytes(d[:16]).hex()})')
+    n = head[0]
+    out, i, flags, bits = bytearray(), 17, d[16], 8
+    try:
+        while len(out) < n:
+            copy, flags, bits = flags & 0x80, flags << 1 & 0xff, bits - 1
+            if not bits: flags, i, bits = d[i], i + 1, 8
+            if not copy: out.append(d[i]); i += 1; continue
+            v = d[i] | d[i + 1] << 8; i += 2
+            back, k = (v >> 4) + 1, (v & 0xf) + 3
+            if back > len(out): red(f'{label}: an SLLZ copy reaches {back} bytes back at {len(out)}')
+            s = len(out) - back
+            out += out[s:s + k] if back >= k else (out[s:] * (k // back + 1))[:k]   # repeated when it overlaps what it writes
+    except IndexError: red(f'{label}: the SLLZ stream ends at {len(out)} of {n} bytes')
+    if len(out) != n or i != len(d): red(f'{label}: the SLLZ stream decodes to {len(out)} bytes of {n}, ending at {i} of {len(d)}')
+    return bytes(out)
+
+def parc_shaders(path, rel, found):
+    """The GLSLC outputs of a PARC archive's shader entries (parc_members, PARC_SHADERS), each decoded (sllz) and holding at least one. Only those entries are decoded: of
+    Yakuza Kiwami's other 2,969 archives (20 GB of textures, models, sound and nested archives) only the tables are read. An entry whose stored bytes another entry of the archive
+    already had is not decoded again (a third of Yakuza Kiwami's). One entry that cannot be read leaves the archive out (scan_file)"""
+    from romfs import mmap
+    decoded = {}
+    with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
+        for name, comp, n, stored, off in parc_members(d, '/' + rel):
+            if not name.lower().endswith(PARC_SHADERS): continue
+            label = f'/{rel}/{name}'
+            m = span(d, off, stored, label)
+            if comp: m = decoded[m] if m in decoded else decoded.setdefault(m, sllz(m, label))
+            if len(m) != n: red(f'{label}: {len(m)} bytes, its entry says {n}')
+            found += glslc_shaders(m, label)
+
+def sllz_streams(d, label):
+    """The SLLZ streams linked into a module, found by their headers (sllz_head; Yakuza Kiwami's main: 60 streams, 59 of them the engine's own GSVS / GSPS / GSFX shader files)
+    → (their GLSLC outputs, the (start, end) of each stream that decoded). raw_shaders leaves those spans out: their literal runs hold pieces of control sections.
+    A stream that does not decode is named in a red line and left out; the module's other shaders are kept"""
+    out, spans = [], []
+    for m in re.finditer(b'SLLZ', d):
+        a = m.start()
+        if not (head := sllz_head(d, a)) or a + head[1] > len(d): continue
+        where = f'{label}@{a:#x}'
+        try: x = sllz(d[a:a + head[1]], where)
+        except SystemExit as e: print(e, flush=True); continue
+        out += glslc_shaders(x, where, need=False); spans.append((a, a + head[1]))
+    return out, spans
+
 def scan_file_in(args):
     path, rel = args[:2]
     stem, ext = os.path.splitext(path)
@@ -4383,6 +4470,9 @@ def scan_file_in(args):
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:8] == GFPAK:   # a Game Freak archive (gfpak_members): each entry scanned as a file of its own (the shaders are BNSH entries)
         for nm, m in gfpak_members(open(path, 'rb').read(), '/' + rel): scan_blob(m, f'/{rel}{nm}', found)
+        return rel, uniq_keys(found), var_pairs(found), trees
+    if head[:4] == PARC and os.path.splitext(rel)[1].lower().startswith('.par'):   # an RGG Studio PARC archive (.par, .par_c, …; parc_shaders): only its shader entries
+        parc_shaders(path, rel, found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == b'SRYK':
         import vbf
@@ -4939,7 +5029,9 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         found += glslc_shaders(img, 'main' + ('@' + tag if tag else ''), need=False)
         found += tfxo_streams(img, 'main' + ('@' + tag if tag else ''))   # YEBIS's effect file, a zlib stream in main (Pokémon Sword)
         found += retro_main_forms(img, 'main' + ('@' + tag if tag else ''))   # Retro's startup material archive, LZSS in main (Donkey Kong Country: Tropical Freeze)
-        found += raw_shaders(img, 'main' + ('@' + tag if tag else ''), {c[:struct.unpack_from('<I', c, 0x20)[0]] for _, _, c, _ in found})   # compared at their own length, as raw_shaders reads them
+        got, streams = sllz_streams(img, 'main' + ('@' + tag if tag else ''))   # RGG Studio's built-in shader files, SLLZ in main (Yakuza Kiwami)
+        found += got
+        found += raw_shaders(img, 'main' + ('@' + tag if tag else ''), {c[:struct.unpack_from('<I', c, 0x20)[0]] for _, _, c, _ in found}, streams)   # compared at their own length, as raw_shaders reads them
         # NROs the game decodes at run time (Mario Tennis Fever: main is a boot stub, and the real code's data holds 11 shaders the game draws its UI and sky with): scanned like main, as no RomFS file holds them
         if not i:
             nros = runtime_nros(romfs, mainnso)
