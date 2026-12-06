@@ -393,7 +393,9 @@ def kit_delta(repo, g, files):
         version = re.search(r'#define DMSH_VK_CHAIN "([0-9a-f]{12})"', header.read_text(encoding='utf-8'))
         r = subprocess.run([sys.executable, str(repo / 'dm/gfx/tools/dmsh_chain.py'), '--inputs'], env={**os.environ, 'DM_GAME': g}, capture_output=True, text=True)
         now = (version and version[1], r.stdout.strip())
-        if (m['version'], m['inputs']) != now:
+        if r.returncode:   # no inputs digest: say why, rather than call the manifest stale
+            print(f'kits.py: {g}: dmsh_chain.py --inputs failed, its {DELTA} is not compared: {(r.stderr.strip().splitlines() or ["exit " + str(r.returncode)])[-1]}', file=sys.stderr)
+        elif (m['version'], m['inputs']) != now:
             print(f'kits.py: {g}: its {DELTA} is of shader version {m["version"]} and inputs {m["inputs"]}, this tree makes {now[0]} and {now[1] or "?"}: phones '
                   'translate every shader of the game until a new one is published (BUILD-KITS.md, "Shader updates")', file=sys.stderr)
     return []
@@ -1329,7 +1331,7 @@ def mods(repo, a):
 
 def release_tag(version):
     """The kits release of an app version's line, as Kits.tag: kits for 0.1.x (and a version that is not X.Y...), kits-<major>.<minor> from 0.2.0 on"""
-    m = re.match(r'(\d+)\.(\d+)', version or '')
+    m = re.match(r'(\d{1,6})\.(\d{1,6})(?!\d)', version or '')   # Kits.tag's pattern: an overlong number is no line
     if not m:
         return 'kits'
     major, minor = int(m.group(1)), int(m.group(2))
