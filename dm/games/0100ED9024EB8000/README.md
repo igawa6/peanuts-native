@@ -28,7 +28,7 @@ The survey's guess: `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `app_poo
 
 ## Graphics settings
 
-The Switch URP asset renders at scale 0.6 (FSR upscaling), with main light shadows off; the quality level uses mip limit 1 and LOD bias 0.65. Nine settings mods (full textures; draw distance, resolution and shadows in three steps each) patch these values in place, default off. I test them and they pass. The mods are not part of the repository; the loader for them is a separate change.
+The Switch URP asset renders at scale 0.6 (FSR upscaling), with main light shadows off; the quality level uses mip limit 1 and LOD bias 0.65. Ten settings mods (full textures; draw distance, resolution and shadows in three steps each) patch these values in place, default off. I test them and they pass. The mods are not part of the repository; the loader and the mods are in #2007.
 
 ## Open
 
