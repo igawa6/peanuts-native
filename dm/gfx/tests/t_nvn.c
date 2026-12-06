@@ -40,6 +40,14 @@ static void mem_cb(NVNcommandBuffer *c, NVNcommandBufferMemoryEvent ev, size_t m
     P(nvnCommandBufferAddCommandMemory)(c, &g_cmdpool, (ptrdiff_t)g_cmdoff, n); g_cmdoff += n;
 }
 
+// Control memory callback: counts the out-of-control-memory events (a game keeps its own bookkeeping in its handler)
+static int g_ctl_events; static size_t g_ctl_minsz;
+static void ctl_cb(NVNcommandBuffer *c, NVNcommandBufferMemoryEvent ev, size_t minsz, void *data) {
+    (void)data;
+    if (ev == NVN_COMMAND_BUFFER_MEMORY_EVENT_OUT_OF_CONTROL_MEMORY) { g_ctl_events++; g_ctl_minsz = minsz; return; }
+    P(nvnCommandBufferAddCommandMemory)(c, &g_cmdpool, 0, 256);
+}
+
 // Suspend unit test: do the submit on another thread
 static _Atomic int g_sstarted, g_sdone; static pthread_mutex_t g_smu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_scv = PTHREAD_COND_INITIALIZER;
 static NVNqueue *g_sq; static NVNcommandHandle g_sh; static NVNT_nvnQueueSubmitCommands g_sub;
@@ -316,6 +324,18 @@ int main(void) {
     printf("(command memory callback called %d times, %zu B used)\n", g_cb_calls, g_cmdoff);
     EXPECT("command memory callback at least twice (multi-segment)", 1, g_cb_calls >= 2);
     EXPECT("event value still 0 before submit", 0, P(nvnEventGetValue)(&ev));
+
+    // Control memory event: sent once when a buffer with a callback and no control memory starts to record, not to a buffer the game gave control memory first
+    NVNcommandBuffer cb_ctl, cb_given; static uint8_t ctlmem[256];
+    P(nvnCommandBufferInitialize)(&cb_ctl, &dev); P(nvnCommandBufferSetMemoryCallback)(&cb_ctl, ctl_cb);
+    for (int k = 0; k < 2; k++) { P(nvnCommandBufferBeginRecording)(&cb_ctl); P(nvnCommandBufferEndRecording)(&cb_ctl); }
+    EXPECT("control memory event sent once over two recordings", 1, g_ctl_events);
+    EXPECT("control memory event names a minimum size", 1, g_ctl_minsz > 0);
+    g_ctl_events = 0;
+    P(nvnCommandBufferInitialize)(&cb_given, &dev); P(nvnCommandBufferSetMemoryCallback)(&cb_given, ctl_cb);
+    P(nvnCommandBufferAddControlMemory)(&cb_given, ctlmem, sizeof ctlmem);
+    P(nvnCommandBufferBeginRecording)(&cb_given); P(nvnCommandBufferEndRecording)(&cb_given);
+    EXPECT("no control memory event after the game gave control memory", 0, g_ctl_events);
 
     NVNqueueBuilder qb; NVNqueue q; static uint8_t qmem[1 << 19];
     P(nvnQueueBuilderSetDevice)(&qb, &dev); P(nvnQueueBuilderSetDefaults)(&qb);

@@ -83,6 +83,9 @@
 #define DM_GAME_LOW_RAM_APP_POOL_MB (g_profile.low_ram_app_pool_mb)
 #define DM_GAME_PLACE_JOIN_MB (g_profile.place_join_mb)
 #define DM_GAME_PUSH_DESC_QCOM_OLD_OFF (g_profile.push_desc_qcom_old_off)
+#define DM_GAME_NVN_CTL_EVENT (g_profile.nvn_ctl_event)
+#define DM_GAME_ZERO_WHITE_LO (g_profile.zero_white_lo)
+#define DM_GAME_ZERO_WHITE_HI (g_profile.zero_white_hi)
 #define DM_GAME_TEX_POOL_RANGE ((int)g_profile.tex_pool_range)   // PEANUTS
 #define DM_GAME_AVC_LOW_LATENCY (g_profile.avc_low_latency)   // PEANUTS
 #define DM_GAME_AVC_REORDER ((int)g_profile.avc_reorder)   // PEANUTS
