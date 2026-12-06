@@ -30,7 +30,7 @@ public class Context {
     }
 }''',
     'dev/nxnative/android/BuildConfig.java': '''package dev.nxnative.android;
-public final class BuildConfig { public static final String NX_KITS = "remote", VERSION_NAME = "0.1.10", NX_KITS_KEY = ""; public static final boolean NX_MOD_KITS = true; }''',
+public final class BuildConfig { public static final String NX_KITS = "remote", VERSION_NAME = "0.1.10", NX_KITS_KEY = "", NX_PROFILES = ""; public static final boolean NX_MOD_KITS = true; }''',
 }
 
 
@@ -62,6 +62,11 @@ class Wiring(unittest.TestCase):
         self.assertIn("def nxKits = providers.gradleProperty('nxKits').getOrElse('bundled')", g, 'every build bundles the tables unless it asks for remote: no APK ships before its kits are published')
         self.assertIn('''nxGames.each { include nxKits == 'remote' ? "dm/games/$it/game.tsv" : "dm/games/$it/**" }''', g, 'a remote tools.zip keeps game.tsv for PackCheck')
         self.assertIn("include 'dm/games/*/patches.py'", g, 'and every patches.py: patch_nso.py loads them all')
+        self.assertIn("if (nxKits != 'remote') include 'dm/games/*/patches.tsv'", g, 'a game\'s patch tables ride in its kit: a remote tools.zip has no copy that could differ')
+        self.assertNotIn("            include 'dm/games/*/patches.tsv'", g)
+        self.assertIn("new File(baked, 'patches-sha256.tsv')", g, 'a remote APK knows its patch tables by SHA-256 (a kit file no manifest names must have them)')
+        self.assertIn('BAKED_TABLES = "kits/patches-sha256.tsv"', read(BUILD / 'Kits.java'))
+        self.assertIn('RewriteKey.placed(t, gd, kit)', read(APP / 'src/main/java/dev/nxnative/android/PackCheck.java'), 'the launcher\'s key reads the kit the build placed')
         self.assertIn("tasks.register('nxKits')", g)
         self.assertIn("new File(baked, 'manifest.tsv').text = manifest", g, 'the manifest the remote APK carries')
         self.assertIn("buildConfigField 'String', 'NX_KITS_KEY'", g, "a remote APK carries the releases' public key")

@@ -61,6 +61,14 @@ public final class KitsJvmTest {
         return id + "\t1." + minor + ".0\tkit-" + id + "-" + h.substring(0, 12) + ".zip\t" + kit.length + "\t" + h;
     }
 
+    /** A game's NX_PROFILES row of this app's shape (56 columns: build.gradle nxProfiles), its op_mode (column 47) and code (column 48) as given */
+    static String wide(String id, String name, String code, String handheld) {
+        String[] c = new String[56];
+        Arrays.fill(c, "");
+        c[0] = id; c[1] = name; c[2] = "1"; c[3] = "unknown"; c[4] = "1 @1.0.0 main=00"; c[47] = handheld; c[Kits.CODE_COLUMN] = code;
+        return String.join("\t", c);
+    }
+
     static boolean refused(IORunnable r, String words) {
         try { r.run(); return false; } catch (IOException e) { return words == null || String.valueOf(e.getMessage()).contains(words); }
     }
@@ -233,6 +241,49 @@ public final class KitsJvmTest {
         Kits.importFile(c, new ByteArrayInputStream(own), apk);
         check(Kits.importFile(c, new ByteArrayInputStream(kit)).checked && !Kits.isUnchecked(c, ID), "a checked kit file of the game ends the unchecked one");
 
+        // patch tables (patches.tsv) are data a kit carries, but a kit file no manifest names must have the app's own: their rows are the bytes the rewriter
+        // writes into the game's code. A remote APK knows them by SHA-256 (Kits.tablesKey, assets/kits/patches-sha256.tsv), as its tools.zip has none
+        String tables = "format\t1\n# the release's cuts\n", tablesSha = sha(tables.getBytes(StandardCharsets.UTF_8));
+        java.util.function.Function<String, Map<String, byte[]>> apkTables = id -> {
+            Map<String, byte[]> m2 = apk.apply(id);
+            m2.put(Kits.tablesKey(id), tablesSha.getBytes(StandardCharsets.UTF_8));
+            return m2;
+        };
+        java.util.function.Function<String, byte[]> withTables = rows -> {
+            try { return zip("kit.tsv", head, "dm/games/" + ID + "/game.tsv", "name\tThe APK's\n", "dm/games/" + ID + "/patches.tsv", rows, "profiles/" + ID + ".profile.bin", "PNRP"); }
+            catch (IOException e) { throw new RuntimeException(e); }
+        };
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(withTables.apply(tables)), apk), "patches.tsv is not the app's own"),
+                "a kit file that adds patch tables the app's profile has not");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(withTables.apply("format\t1\n# other cuts\n")), apkTables), "patches.tsv is not the app's own"),
+                "a kit file that changes the patch tables");
+        check(refused(() -> Kits.importFile(c, new ByteArrayInputStream(own), apkTables), "lacks the app's patches.tsv"), "a kit file without the app's patch tables");
+        check(!Kits.importFile(c, new ByteArrayInputStream(withTables.apply(tables)), apkTables).checked && Kits.isUnchecked(c, ID), "the app's own patch tables: taken, not checked");
+        Map<String, byte[]> keyFiles = Kits.keyFiles(c, ID);
+        check(keyFiles.size() == 2 && new String(keyFiles.get("dm/games/" + ID + "/patches.tsv"), StandardCharsets.UTF_8).equals(tables)
+                && new String(keyFiles.get("dm/games/" + ID + "/game.tsv"), StandardCharsets.UTF_8).equals("name\tThe APK's\n"), "the key's files are the kit's on the phone (PackCheck)");
+        check(Kits.removeUnchecked(c) == 1, "removed again");
+        keyFiles = Kits.keyFiles(c, ID);
+        check(keyFiles.size() == 1 && keyFiles.containsKey("dm/games/" + ID + "/game.tsv"), "a kit without patch tables: game.tsv alone, so the key hashes none: " + keyFiles.keySet());
+        check(Kits.keyFiles(c, "0100FFFFFFFFF000") == null, "no kit on the phone: the key cannot be told");
+
+        // placing a kit with patch tables: the kit's patches.tsv in the folder, never a copy the unpacked tools had, and none when the kit has none
+        File tgame = new File(root, "trepo/dm/games/" + ID);
+        tgame.mkdirs();
+        Files.write(new File(tgame, "game.tsv").toPath(), "name\tThe APK's\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(tgame, "patches.py").toPath(), "# the APK's\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(tgame, "patches.tsv").toPath(), "format\t1\n# a stale copy\n".getBytes(StandardCharsets.UTF_8));
+        byte[] tkit = withTables.apply(tables);
+        Files.write(new File(Kits.dir(c), Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 8, tkit)).getBytes(StandardCharsets.UTF_8));
+        check(Kits.importFile(c, new ByteArrayInputStream(tkit)).checked, "a kit with patch tables a manifest names");
+        Kits.place(c, new File(root, "trepo"), ID);
+        check(new String(Files.readAllBytes(new File(tgame, "patches.tsv").toPath()), StandardCharsets.UTF_8).equals(tables)
+                && new String(Files.readAllBytes(new File(tgame, "patches.py").toPath()), StandardCharsets.UTF_8).equals("# the APK's\n"), "the kit's patch tables, the APK's code");
+        Files.write(new File(Kits.dir(c), Kits.FETCHED).toPath(), manifest("0.1.10", row(ID, 9, kit)).getBytes(StandardCharsets.UTF_8));
+        Kits.place(c, new File(root, "trepo"), ID);
+        check(!new File(tgame, "patches.tsv").exists() && new File(tgame, "patches.py").isFile(), "a kit without patch tables leaves none");
+        new File(Kits.dir(c), Kits.FETCHED).delete();
+
         // the build kit history (What's new): the fetched one before the APK's, a game's versions newest first, a damaged row left out, the pack's version
         String baked = "# build kit history\tformat 1\nversion\t" + ID + "\t-\t1.0.0\t2026-11-29\t0.1.10\nnote\t" + ID + "\t-\t1.0.0\tnew\tBuilds version 1.0.0.\tigawa6\n";
         String hist = baked + "version\t" + OTHER + "\t-\t1.0.0\t2026-11-29\t0.1.10\nnote\t" + OTHER + "\t-\t1.0.0\tnew\tBuilds version 1.0.0.\n"
@@ -261,11 +312,40 @@ public final class KitsJvmTest {
                 + "0100FFFFFFFFF000\tA game the APK has not\t1\tx\t1.0.0=main:dd\n" + OTHER + "\tbroken";
         String merged = Kits.overlay(apkTable, idx, "0.1.10");
         check(merged.split("\n").length == 2 && merged.split("\n")[0].endsWith("1.3.0=main:cc") && merged.split("\n")[1].equals(OTHER + "\tBrilliant Diamond\t5\tdef\t1.0.0=main:bb")
-                && !merged.contains("0100FFFFFFFFF000"), "the fixed row in place, a broken row and a new game left out: " + merged);
+                && !merged.contains("0100FFFFFFFFF000"), "the fixed row in place, a broken row and a row that cannot say it has no code left out: " + merged);
         check(Kits.overlay(apkTable, idx.replace("app 0.1.10", "app 0.1.11"), "0.1.10").equals(apkTable), "another version's index changes nothing");
         check(Kits.overlay(apkTable, "not an index", "0.1.10").equals(apkTable), "not an index");
         check(Kits.overlay(apkTable, "# build kit index\tformat 1\tapp 0.1.10\n" + ID + "\tSuper Mario Odyssey\t10\tabc\t1.0.0=main:aa\textra", "0.1.10").equals(apkTable),
                 "a row of another shape (a cut or longer row) keeps the APK's");
+
+        // C4: an index row of a game the APK lacks adds it, after the APK's own games, when it has the APK rows' shape and its profile no code (Kits.addProblem)
+        String full = wide(ID, "Super Mario Odyssey", "", "") + "\n" + wide(OTHER, "Brilliant Diamond", "", "handheld");
+        String ihead = "# build kit index\tformat 1\tapp 0.1.10\n";
+        check(Kits.overlay(full, ihead + full, "0.1.10").equals(full), "an index of the APK's own rows: the APK's table byte for byte");
+        check(Kits.overlay(full, ihead + wide(OTHER, "Brilliant Diamond", "", "handheld") + "\n" + wide(ID, "Super Mario Odyssey", "", ""), "0.1.10").equals(full), "in the APK's order");
+        check(Kits.overlay(full, ihead, "0.1.10").equals(full) && Kits.overlay(full, "", "0.1.10").equals(full), "an empty index, or none: the APK's table");
+        String fixedRow = wide(ID, "Super Mario Odyssey (fixed)", "", "");
+        check(Kits.overlay(full, ihead + fixedRow, "0.1.10").equals(fixedRow + "\n" + wide(OTHER, "Brilliant Diamond", "", "handheld")), "a fix of an APK game, as before");
+        String data = wide("0100AAAAAAAAA000", "A data-only game", "", "handheld"), withCode = wide("0100BBBBBBBBB000", "A game with patches.py", "1", "");
+        java.util.List<String> said = new java.util.ArrayList<>();
+        String added = Kits.overlay(full, ihead + data + "\n" + fixedRow + "\n" + withCode + "\n" + "0100CCCCCCCCC000\tA cut row\t1\tx\t1.0.0=main:ee", "0.1.10", (id, why) -> said.add(id + ": " + why));
+        check(added.equals(fixedRow + "\n" + wide(OTHER, "Brilliant Diamond", "", "handheld") + "\n" + data), "a data-only game added after the APK's, the fix in place: " + added);
+        check(said.size() == 2 && said.get(0).contains("0100BBBBBBBBB000") && said.get(0).contains("patches.py") && said.get(1).contains("0100CCCCCCCCC000") && said.get(1).contains("columns"),
+                "a game with code and a row of another shape are not added, each with its reason: " + said);
+        check(Kits.overlay(full, ihead.replace("app 0.1.10", "app 0.1.11") + data, "0.1.10").equals(full) && Kits.overlay(full, "# build kits\tformat 1\tapp 0.1.10\n" + data, "0.1.10").equals(full),
+                "another app version's index, or a file that is not an index, adds nothing");
+        check(Kits.addProblem(data, 56) == null && Kits.addProblem(withCode, 56).contains("patches.py") && Kits.addProblem(data + "\textra", 56).contains("columns")
+                && Kits.addProblem(data, 57).contains("columns"), "the rule: the APK rows' shape, and no code");
+        // index(): the index in the cache (Kits.refresh keeps a signed one), read once a process; the games it does not add say why (Profile.missing)
+        Kits.attach(c);
+        File indexFile = new File(Kits.dir(c), Kits.INDEX);
+        check(Kits.index(full).equals(full), "no index in the cache: the APK's table");
+        Files.write(indexFile.toPath(), (ihead + data + "\n" + withCode + "\n").getBytes(StandardCharsets.UTF_8));
+        check(Kits.index(full).equals(full + "\n" + data) && Kits.notAdded("0100BBBBBBBBB000").contains("patches.py") && Kits.notAdded("0100AAAAAAAAA000") == null
+                && Kits.notAdded(ID) == null, "the cached index adds the data-only game, and says why not the other: " + Kits.notAdded("0100BBBBBBBBB000"));
+        indexFile.delete();
+        // the signature check of the index is as it was: a fetched file counts only when the releases' key signed it (Kits.signed; no key in this APK: never)
+        check(!Kits.signed(data.getBytes(StandardCharsets.UTF_8), new byte[8], "") && !Kits.signed(data.getBytes(StandardCharsets.UTF_8), null, "a2V5"), "an index without the releases' signature is not taken");
 
         // two writers of the same file never share a part file, a replace leaves no part behind, and a cut kit in the cache does not pass its check
         File part1 = Kits.partOf(Kits.dir(c), "x"), part2 = Kits.partOf(Kits.dir(c), "x");

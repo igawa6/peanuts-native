@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / 'dm/tools'))   # nso_match: the tool reads a profile's patches.tsv with it, as patch_nso.py does
 BASE, STATE, STOP = 0x10000000, 0x40000000, 0x60000000
 REGS = dict(X0=1, X1=2, X22=3, SP=4, LR=5, PC=6)
 
@@ -112,9 +113,14 @@ class ThreadCuts(unittest.TestCase):
     def test_the_scenarios_are_the_profiles(self):
         self.assertEqual([t for t, _ in self.tool.scenarios()], ['010038B015560000', '01006BB00C6F0000'])
         for game, d in self.tool.scenarios():
-            ns = {}; exec(compile((d / 'patches.py').read_text(encoding='utf-8'), str(d / 'patches.py'), 'exec'), ns)
-            self.assertEqual(self.tool.registered_cuts(d), ns['CUTS'], game)   # read without running, the same table
-            for build in ns['CUTS']: self.assertEqual(self.tool.profile_for(build)[0], game)
+            if (d / 'patches.tsv').is_file():   # the patch table rows, as patch_nso.py reads them
+                from nso_match import read_patch_table
+                cuts = read_patch_table(str(d / 'patches.tsv')).get('CUTS', {})
+            else:
+                ns = {}; exec(compile((d / 'patches.py').read_text(encoding='utf-8'), str(d / 'patches.py'), 'exec'), ns); cuts = ns['CUTS']
+            self.assertTrue(cuts, game)
+            self.assertEqual(self.tool.registered_cuts(d), cuts, game)   # read without running, the same table
+            for build in cuts: self.assertEqual(self.tool.profile_for(build)[0], game)
         with self.assertRaises(ValueError): self.tool.profile_for('0' * 32)
 
     def test_default_negative_controls_fail_and_fixes_pass(self):
