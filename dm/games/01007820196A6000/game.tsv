@@ -44,6 +44,10 @@ push_desc_qcom_old	off
 present_interval	display
 fps_limit	60
 fps_modes	30,60
+# The sound keeps real time as the game does (#1945): RAGE steps by measured time, which the host cannot detect, so each presented frame counts the real time since
+# the one before (at most 1/15 s), as for an elapsed-time step or an Unreal main. Counted as 1/60 s a frame, a Thor at 46-55 fps under the 60 limit read the game at
+# 0.86 and the sound led by up to 0.4 s; the game time measured 0.994 of real time. DM_AUDIO_CLOCK=frames turns it off
+audio_clock	own
 fpslocker	37531419da7654ec3f5b586693f7f331	vsync_u32	@0x20dba20	1	0
 
 # ---- Shader split ----
