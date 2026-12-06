@@ -21,6 +21,8 @@ final class ScreenMode {
     static final String[] SHORT = {"Docked", "Handheld"};
     /** Title IDs whose profile says op_mode handheld (build.gradle handheldGames) */
     private static final Set<String> HANDHELD = new HashSet<>(Arrays.asList(BuildConfig.NX_PEANUTS_HANDHELD.split(" ")));
+    /** op_mode handheld: an APK game by HANDHELD, as before; a game a build kit added (not compiled into NX_PEANUTS_HANDHELD) by its index row (Profile.kitHandheld) */
+    static boolean handheld(String id) { return HANDHELD.contains(id) || Profile.kitHandheld(id); }
     // The rest of a game's row comes from its profile (game.tsv screen_mode_free, screen_mode_handheld, screen_mode_note; dm/games/README.md)
     /** Handheld in the profile for speed only, not because the game needs it: the player may choose (screen_mode_free 1) */
     private static boolean free(String id) { Profile p = Profile.of(id); return p != null && p.screenModeFree; }
@@ -40,16 +42,16 @@ final class ScreenMode {
     }
 
     /** The mode the host starts the game in without a line (its profile's op_mode) */
-    static int profile(String id) { return HANDHELD.contains(id) ? 1 : 0; }
+    static int profile(String id) { return handheld(id) ? 1 : 0; }
 
     /** The mode a game has when nothing is chosen for it */
-    static int own(String id) { return HANDHELD.contains(id) || preferHandheld(id, "always") ? 1 : 0; }
+    static int own(String id) { return handheld(id) || preferHandheld(id, "always") ? 1 : 0; }
 
     /** null: the player chooses; "": no row (the game's Resolution sets the mode); else the text of a row that cannot be changed */
     static String fixed(String id) {
         Profile p = Profile.of(id);
         if (p != null && (p.resolution.startsWith("scale:") || p.renderCfg())) return "";
-        if (HANDHELD.contains(id) && !free(id)) return "Handheld: this game needs it (touch or pointer)";
+        if (handheld(id) && !free(id)) return "Handheld: this game needs it (touch or pointer)";
         return null;
     }
 

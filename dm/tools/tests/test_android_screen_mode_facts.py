@@ -1,6 +1,6 @@
 """The launcher's Console mode row (ScreenMode.java) and firmware-font check (dev.peanuts.ui.FontGate) read game facts from the profile, not title IDs written in the
 app (peanuts/docs/ARCHITECTURE.md P5): game.tsv screen_mode_free, screen_mode_handheld, screen_mode_note and needs_firmware_fonts (dm/games/README.md), carried by
-build.gradle into Profile columns 47-50. The JVM part runs build.gradle's own closures (Groovy) over every profile, parses the rows with Profile.parse and checks
+build.gradle into Profile columns 50-53. The JVM part runs build.gradle's own closures (Groovy) over every profile, parses the rows with Profile.parse and checks
 that the sets the keys give are exactly the lists the Java held before (FREE, PREFER_HANDHELD, PREFER_HANDHELD_LOW_RAM, NOTES, NEED_FONTS)."""
 import glob
 import os
@@ -52,7 +52,7 @@ def titles():
 
 
 def columns(t):
-    """build.gradle's columns 47-50 in Python (screenModeFreeOf, screenModeHandheldOf, screenModeNoteOf, firmwareFontsOf)"""
+    """build.gradle's columns 50-53 in Python (screenModeFreeOf, screenModeHandheldOf, screenModeNoteOf, firmwareFontsOf)"""
     one = lambda k: rows(t, k)[0][1].strip() if rows(t, k) and len(rows(t, k)[0]) > 1 else ''
     note = rows(t, 'screen_mode_note')
     note = re.sub(r'[\t\n\\"]', ' ', ' '.join(x.strip() for x in note[0][1:] if x.strip())) if note else ''
@@ -66,7 +66,7 @@ def groovy_jar():
 
 
 def gradle_columns(ts):
-    """{title: [columns 47-50]} from build.gradle's own closures, run by Groovy"""
+    """{title: [columns 50-53]} from build.gradle's own closures, run by Groovy"""
     src = GRADLE.read_text(encoding='utf-8').splitlines()
     picked = []
     for n in ('tsvRows', 'screenModeFreeOf', 'screenModeHandheldOf', 'screenModeNoteOf', 'firmwareFontsOf'):
@@ -86,12 +86,12 @@ def gradle_columns(ts):
 
 
 def parse_with_profile(cols):
-    """{title: (free, handheld, note, fonts)} as Profile.parse reads rows whose columns 47-50 are cols[title] (the others empty)"""
+    """{title: (free, handheld, note, fonts)} as Profile.parse reads rows whose columns 50-53 are cols[title] (the others empty)"""
     table = []
     for t, c in cols.items():
-        row = ['' for _ in range(51)]
+        row = ['' for _ in range(54)]
         row[0], row[1], row[2], row[3], row[4] = t, t, '0', '', ''
-        row[47:51] = c
+        row[50:54] = c
         table.append('\t'.join(row))
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'BuildConfig.java').write_text(STUB)
@@ -116,10 +116,10 @@ class Wiring(unittest.TestCase):
 
     def test_columns_after_thread_tuning(self):
         g = GRADLE.read_text(encoding='utf-8')
-        self.assertIn('androidThreadTuningOf(g), screenModeFreeOf(g), screenModeHandheldOf(g), screenModeNoteOf(g), firmwareFontsOf(g)].join', g)
+        self.assertIn('ueMallocOf(g), screenModeFreeOf(g), screenModeHandheldOf(g), screenModeNoteOf(g), firmwareFontsOf(g)].join', g)
         p = (SRC / 'Profile.java').read_text(encoding='utf-8')
-        for line in ('p.screenModeFree = c.length > 47 && c[47].equals("1");', 'p.screenModeHandheld = c.length > 48 ? c[48] : "";',
-                     'p.screenModeNote = c.length > 49 ? c[49] : "";', 'p.firmwareFonts = c.length > 50 && c[50].equals("1");'):
+        for line in ('p.screenModeFree = c.length > 50 && c[50].equals("1");', 'p.screenModeHandheld = c.length > 51 ? c[51] : "";',
+                     'p.screenModeNote = c.length > 52 ? c[52] : "";', 'p.firmwareFonts = c.length > 53 && c[53].equals("1");'):
             self.assertIn(line, p)
         sm = (SRC / 'ScreenMode.java').read_text(encoding='utf-8')
         for use in ('p.screenModeFree', 'p.screenModeNote', 'p.screenModeHandheld.equals(when)', 'preferHandheld(id, "low_ram")', 'preferHandheld(id, "always")'):
