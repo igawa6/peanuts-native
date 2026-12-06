@@ -8,7 +8,7 @@
 // timed out in 40-50 % of the loads (0 in 12 with DM_VK_TBUF_COPY=0).
 // So a store through a storage texel buffer is kept as a GPU write of that range (vka_tex.c vka_tex_gw_tbuf: an opaque write, flagged), and while such a write is not
 // done (its submission has not completed: vka_tbuf_gw_pending) a read-only texel buffer over the range is not read through the CPU's copy (DM_VK_TBUF_GW, default 1):
-//   - viewed where it is, when the device can view it there (placed memory, the offset a multiple of minTexelBufferOffsetAlignment: 64 on Adreno);
+//   - viewed where it is, when the device can view it there (placed memory, the offset a multiple of vka_tbuf_align's alignment: one texel on Turnip, whose minTexelBufferOffsetAlignment is 64);
 //   - else, outside a draw pass (a dispatch), through a copy the GPU makes before the dispatch (vkCmdCopyBuffer into scratch memory, a full barrier before the first
 //     copy and one after the last), which sees what the work recorded before it wrote;
 //   - else (a draw: no copy can be recorded inside its pass) through the CPU's copy as before, noted.
