@@ -20,12 +20,28 @@ CUTS = {
     (0x37ca3cc, 'e81361b2', '2800c0d2', 'node pool bound: region end mov x8,#0xf80000000 → mov x8,#0x100000000'),
     (0x37caf68, 'e91361b2', '2900c0d2', 'node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000'),
   ],
+  # Super Smash Bros. Ultimate 13.0.4 (v1966080) main: the same allocator, its four functions identical to 13.0.5's (MATCH_CUTS below matches each once, by fingerprint and callees,
+  # at main+0x37c9470, +0x37c9650, +0x37c9bd0 and +0x37ca960), every cut 0x5b0 lower with the same original words (checked by disassembly: the constructor's
+  # AllocateAddressRegion(0xf80000000) at main+0x37c94ac, the node pool constants, the first free range and the four region-end bounds)
+  '3eae0063b12fd81e99fb5980ba562970': [
+    (0x37c94ac, 'e11361b2', '2100c0d2', 'AllocateAddressRegion size mov x1,#0xf80000000 → mov x1,#0x100000000 (62 GB → 4 GB)'),
+    (0x37c94bc, 'e97f7cb2', '09fe9fd2', 'node pool top check, low part mov x9,#0xffffffff0 → mov x9,#0xfff0'),
+    (0x37c94c0, '0be4afd2', '0be4bfd2', 'node pool start mov x11,#0x7f200000 → mov x11,#0xff200000'),
+    (0x37c94c4, '09e4aff2', '09e4bff2', 'node pool top check movk x9,#0x7f20,lsl #16 → movk x9,#0xff20,lsl #16 (0xff20fff0)'),
+    (0x37c94c8, 'eb01c0f2', '0b00c0f2', 'node pool start movk x11,#0xf,lsl #32 → movk x11,#0,lsl #32 (0xff200000 = 4 GB − 14 MB)'),
+    (0x37c94ec, 'e91361b2', '2900c0d2', 'node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000'),
+    (0x37c95e8, '01e48f52', '01e49f52', 'first free range in 64 KB units mov w1,#0x7f20 → mov w1,#0xff20'),
+    (0x37c95ec, 'e101a072', '0100a072', 'first free range movk w1,#0xf,lsl #16 → movk w1,#0,lsl #16 (0xff20 units = 4 GB − 14 MB)'),
+    (0x37c96a0, 'e91361b2', '2900c0d2', 'node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000'),
+    (0x37c9e1c, 'e81361b2', '2800c0d2', 'node pool bound: region end mov x8,#0xf80000000 → mov x8,#0x100000000'),
+    (0x37ca9b8, 'e91361b2', '2900c0d2', 'node pool bound: region end mov x9,#0xf80000000 → mov x9,#0x100000000'),
+  ],
 }
 # The same 11 cuts for builds without registered CUTS (dm/tools/nso_match.py), as one patch of the four functions they lie in, which applies whole or not at all: a region cut in
 # some of them and not the others would put the node pool outside the region or let the bound checks pass it. Each function is found by its fingerprint and its direct callees':
 # the constructor (main+0x37c9a20, 472 bytes: the size, the node pool's place and top check, the first bound and the first free range) and the three functions with a region-end
 # bound (main+0x37c9c00, 536 bytes; main+0x37ca180, 1,328 bytes; main+0x37caf10, 788 bytes). The base game 1.0.0 (v0, main fd471eb4…) has the same allocator, its 62 GB constant
-# at five of these sites (main+0x27f869c, +0x27f86d4, +0x27f8868, +0x27f9108, +0x27f9c80), but none of the four functions is the same code (GitHub issue #375: 13.0.1 not checked)
+# at five of these sites (main+0x27f869c, +0x27f86d4, +0x27f8868, +0x27f9108, +0x27f9c80), but none of the four functions is the same code (GitHub issue #375: 13.0.1 not checked). 13.0.4 (main 3eae0063…): all four match, 0x5b0 lower, giving exactly its registered cuts
 region = 'engine region 62 GB → 4 GB (11 instructions in four functions)'
 def _function(start, size, fingerprint):
     return {'size': size, 'fingerprints': [fingerprint], 'cuts': [(off - start, old, new, f'{why} (as 13.0.5 main+{off:#x})')
