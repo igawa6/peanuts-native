@@ -530,6 +530,13 @@ public final class KitsJvmTest {
         StringBuilder ulog = new StringBuilder();
         check(Kits.fetch(c, ID, "Game", null, l -> ulog.append(l).append('\n')).equals(Kits.unsigned(c, ID)) && ulog.toString().contains(Kits.UNSIGNED_LOG)
                 && ulog.toString().contains(sha(changedGame)) && ulog.toString().contains("2.0.0-test"), "the build log's mark: " + ulog);
+        // a kit said yes to under older rules (another patches.tsv) is checked again before a build: not used, nothing deleted, the card says why
+        byte[] olderRules = zip("kit.tsv", uhead, g + "game.tsv", "title_id\t" + ID + "\nname\tChanged by a player\n", g + "patches.tsv", "format\t1\n# the player's cuts\n");
+        Files.write(Kits.unsigned(c, ID).toPath(), olderRules);
+        StringBuilder olog = new StringBuilder();
+        check(refused(() -> Kits.fetch(c, ID, "Game", null, l -> olog.append(l).append('\n')), "cannot be used any more: its patches.tsv is not the app's own")
+                && olog.toString().contains("the unsigned kit of this game is not used") && Kits.unsigned(c, ID).isFile(), "a build refuses it and says why: " + olog);
+        Files.write(Kits.unsigned(c, ID).toPath(), changedGame);
         check(Kits.importFile(c, new ByteArrayInputStream(changedGame), apk, fullTable).unsigned, "the same file again: the yes is remembered by its SHA-256, not asked");
         byte[] changedAgain = zip("kit.tsv", uhead, g + "game.tsv", "title_id\t" + ID + "\nname\tChanged once more\n", g + "patches.tsv", tables);
         check(Kits.importFile(c, new ByteArrayInputStream(changedAgain), apk, fullTable).ask != null, "another file: asked again, the yes is not global");

@@ -255,12 +255,12 @@ public final class Kits {
     static String unsignedRowProblem(String row) {
         String[] c = row.split("\t", -1);
         for (int i = 0; i < WRITES_COLUMNS.length; i++)
-            if (c.length > WRITES_COLUMNS[i] && !c[WRITES_COLUMNS[i]].trim().isEmpty())
+            if (c.length > WRITES_COLUMNS[i] && !c[WRITES_COLUMNS[i]].isEmpty())   // not trimmed: the launcher passes even a space on (GameActivity)
                 return "its index row has " + WRITES_KEYS[i] + " rows, which write into the game's code: only a signed kit may bring them";
         if (c.length > OPTIONS_COLUMN)
             for (String o : c[OPTIONS_COLUMN].split(";")) {
                 String[] f = o.split("\\|", -1);
-                if (f.length > 6 && !f[6].trim().isEmpty())
+                if (f.length > 6 && !f[6].trim().isEmpty())   // trimmed, as Profile.parseOptions reads it
                     return "its index row has an option with code words (option_patch " + f[0].trim() + "): only a signed kit may bring them";
             }
         return null;
@@ -407,7 +407,17 @@ public final class Kits {
      */
     public static File fetch(Context c, String titleId, String name, Progress p, Log log) throws IOException {
         if (!remote()) return null;
-        if (isUnsigned(c, titleId)) { log.line(UNSIGNED_LOG + unsignedWhat(c, titleId)); return unsigned(c, titleId); }
+        if (isUnsigned(c, titleId)) {
+            // checked again before every build: a kit accepted under older rules (an app before its patches.tsv rule) is not used, and nothing is deleted
+            try { unsignedInfo(c, unsigned(c, titleId), "", BuildConfig.NX_PROFILES); }
+            catch (IOException | RuntimeException e) {
+                log.line("build kit: the unsigned kit of this game is not used: " + e.getMessage());
+                throw new BuildListener.Failure("The unsigned build kit of " + name + " cannot be used any more: " + e.getMessage() + ". Remove unsigned kits or turn "
+                        + "Allow unsigned build kits off in Settings › App › Build kits, then build it again.", BuildListener.OTHER);
+            }
+            log.line(UNSIGNED_LOG + unsignedWhat(c, titleId));
+            return unsigned(c, titleId);
+        }
         if (unsigned(c, titleId).isFile()) log.line("build kit: an unsigned kit file of this game is on this phone, but Allow unsigned build kits is off: not used");
         if (unchecked(c, titleId).isFile()) { log.line("build kit: a kit file that is not checked (no code, the app's own game.tsv), picked on this phone"); return unchecked(c, titleId); }
         boolean reached = refresh(c, log);
