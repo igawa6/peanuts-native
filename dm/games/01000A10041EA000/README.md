@@ -4,13 +4,16 @@ Update v393216 over the base game (base v0, SDK 3.4.0; the update replaces the w
 
 ## Status
 
-Plays on Android with Turnip: New Game, the cart ride, character creation and Helgen's escape at a steady 30 fps, with sound. With the system driver the menus and HUD lose their shapes (see Open).
+Plays on Android with Turnip: New Game, the cart ride, character creation and Helgen's escape at a steady 30 fps, with sound. With the system driver (Qualcomm 512.676) it draws right only with two driver switches that are not in `dev` yet, #1794 and #1939 (see Open).
 
 ## Tested on
 
 - AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740), Android build of this branch, base and v393216 dumps imported and prepared by the app. Version 1.1.404.0 (the System menu shows `1.1.404.0.8`).
   - Turnip 27.0.0-R2: New Game through the cart ride and character creation to player control, then 11.5 minutes in Helgen (to the keep, up the tower, down to the inn, the burning streets) and a quicksave. SurfaceFlinger over 843 s: 30.00 fps, every frame interval 33.3 ms at the median, p90 and p99, one of 66.7 ms. Game process 3.2 GB PSS (1.3 GB graphics). Sound: no underruns in play (4 at the first logo); the sound kept within 120 ms behind the frame timeline and never ahead (`peanuts: the sound follows the game's pace`), game pace 1.002 of real time.
   - System driver (Qualcomm 512.676.0): the quicksave loaded, then 10 minutes in Helgen's courtyard, the keep tower and the streets, at 30 fps: SurfaceFlinger over 783 s, 30.00 fps, every frame interval 33.3 ms. Game process 2.5 GB PSS. Sound: no underruns in play (4 at the first logo), within 35 ms of the frame timeline. The menus and HUD lose their shapes and smoke shows black blocks (Open).
+- AYN Thor (Snapdragon 8 Gen 2, Adreno 740), system driver Qualcomm 512.676.53, builds with the two driver switches of Open (and the 60 fps rows of a later change), base and update imported and prepared by the app:
+  - With `DM_VK_VIN_SCALED_CVT` (#1794): about 10 minutes of play in Helgen after the dragon (the keep tower, the inn, the courtyard, the alleys). Title, race menu, compass, prompts, journal and health bar drawn; 53.4 fps median (the replay's fps line), no failed pipeline, no crash.
+  - With it and `DM_VK_DEPTH_ONLY_SCRATCH` (#1939): about 11.5 minutes of play in Helgen (from a house by the keep tower, through the courtyard into the keep tower). Hair, thatch, planks, bushes and smoke whole. 50.7 fps median (p10 41.9; the replay's fps line), no failed pipeline, no crash. Sound: tempo 0.99, about 200 ms ahead at the median, no underruns in play.
 - Sound was checked in the logs only, not listened to.
 
 ## Builds
@@ -36,6 +39,7 @@ The NPDM declares 8 MB of system resource and main never sets a heap: the game r
 
 ## Open
 
-- System driver (Qualcomm 512.676.0 on the Odin 2): the Scaleform menus and HUD draw their text but none of their shapes (frames, borders, button glyphs, the compass), and smoke and some particles show black rectangular blocks. Turnip draws both. No pipeline failed on either driver.
+- System driver (Qualcomm 512.676 on the Odin 2 and the Thor): the Scaleform menus and HUD draw their text but none of their shapes (frames, borders, button glyphs, the compass), alpha-tested surfaces (hair, thatch, planks) show a checkerboard of blocks that changes every frame, bushes draw as white shards and smoke as black blocks. Turnip draws all of it. No pipeline failed on either driver. Two driver switches, both on by `[auto]` for that driver, fix it: `DM_VK_VIN_SCALED_CVT` (#1794) the menu and HUD shapes, `DM_VK_DEPTH_ONLY_SCRATCH` (#1939) the checkerboard, bushes and smoke (Tested on). Until they are in `dev`, the system driver draws it as described here.
+- One crash: a segmentation fault on the game's `LibAudioUpdate` thread at `main+0xabd5c8` (called from `main+0xac11bc`), reading through a garbage pointer, 6.5 minutes into a 30 fps run on the Odin 2 (a build with the 60 fps rows, set to Game owned) after two loads of the same quicksave in that session. On the Thor, one load of a save crashed once in a game job thread (a segmentation fault); the next loads of that save loaded. Not reproduced, not investigated.
 - Not played past Helgen's keep.
 
