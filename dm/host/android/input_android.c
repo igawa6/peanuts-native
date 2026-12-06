@@ -357,10 +357,10 @@ static void join_apply(void) {   // under g_mu
     dm_pad_players(pad_slot_mask(&g_slots));
 }
 #define KEEP_NS 30000000000ull   // "just used": a press of player 1's controller in the last 30 s before the screen opened (the mode menu is a few presses before it)
-// Asked again: the screen opens in handheld mode within 5 s of an OK with two or more players, as a game that takes one player only there does (Mario Kart 8 Deluxe
-// before #533 opened it again a few frames after each OK); the launcher then offers Docked. Under g_mu
+// Asked again: the same request opens the screen in handheld mode within 5 s of an OK with two or more players, as a game that takes one player only there does (Mario Kart 8 Deluxe
+// opens it again a few frames after each OK while player 1 is on the Handheld npad, GitHub issue #533); the launcher then offers Docked. Under g_mu
 #define AGAIN_NS 5000000000ull
-static uint64_t g_ok_ns; static int g_ok_players, g_again;
+static uint64_t g_ok_ns; static int g_ok_players, g_ok_min, g_ok_max, g_again;   // the last screen's end and request: asked again means the same request
 int android_controller_support(const void *arg, int *count) {
     nxhost_ctrl_fn fn = atomic_load(&g_ctrl_fn);
     if (!fn || !arg) return -2;
@@ -374,7 +374,7 @@ int android_controller_support(const void *arg, int *count) {
     // someone's hands, the controller of whoever sits at the TV), and so do the on-screen controls, a phone's own: a friend handed a controller joins as player 2 at once
     uint64_t t = now_ns(), at = g_slots.pressed[0];
     pad_join_keep(&g_join, held[0] == HANDHELD || (at && t - at < KEEP_NS) ? held[0] : NULL);
-    g_again = dm_opmode() == 0 && g_ok_players >= 2 && t - g_ok_ns < AGAIN_NS;
+    g_again = dm_opmode() == 0 && g_ok_players >= 2 && t - g_ok_ns < AGAIN_NS && g_join.min == g_ok_min && g_join.max == g_ok_max;
     LOG("controller applet: the join screen opens for %d to %d players%s, %d already joined%s", g_join.min, g_join.max, g_join.a.take_over ? "" : " (no take over)", pad_join_count(&g_join),
         g_join.keep ? ", player 1 stays (just used)" : "");
     pthread_mutex_unlock(&g_mu);
@@ -387,7 +387,7 @@ int android_controller_support(const void *arg, int *count) {
     pthread_mutex_lock(&g_mu);
     int ok = g_join.done == 1;
     if (ok) { join_apply(); if (count) *count = pad_join_count(&g_join); }
-    g_ok_ns = now_ns(); g_ok_players = ok ? pad_join_count(&g_join) : 0;
+    g_ok_ns = now_ns(); g_ok_players = ok ? pad_join_count(&g_join) : 0; g_ok_min = g_join.min; g_ok_max = g_join.max;
     g_joining = 0;
     pthread_mutex_unlock(&g_mu);
     fn(atomic_load(&g_ctrl_ctx), 0);

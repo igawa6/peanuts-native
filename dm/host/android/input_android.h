@@ -78,7 +78,7 @@ int android_user_select(const char *const *names, const int *offered, int n, int
 // screen with nxhost_ctrl_state and presses its buttons with nxhost_ctrl_button (Back and a closed screen cancel). Without a callback the applet answers at once
 typedef void (*nxhost_ctrl_fn)(void *ctx, int open);
 NXHOST_API void nxhost_ctrl_callback(nxhost_ctrl_fn fn, void *ctx);
-// The screen's state as text, one line each, fields by tabs: "open\t<min>\t<max>\t<single>\t<can end>\t<touch can join>\t<asked again: handheld mode, within 5 s of an OK with 2+ players>", then for each player up to max
+// The screen's state as text, one line each, fields by tabs: "open\t<min>\t<max>\t<single>\t<can end>\t<touch can join>\t<asked again: handheld mode, the same request within 5 s of an OK with 2+ players>", then for each player up to max
 // "<player>\t<device, -1 open, -2 the on-screen controls>\t<name>\t<colour RRGGBBAA or ->\t<the game's text>"; closed, how the last one ended:
 // "closed\t<1 OK, -1 canceled, 0 none yet>\t<players, with OK>\t<1: the on-screen controls are player 1>". Returns the length (cut to n - 1)
 NXHOST_API int nxhost_ctrl_state(char *buf, int n);

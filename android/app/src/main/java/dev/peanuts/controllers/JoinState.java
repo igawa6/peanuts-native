@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * The Players window's state (a game's controller applet, the host's nxhost_ctrl_state through Native.ctrlState) and its words. Plain Java, so
- * JoinStateJvmTest checks it on the JVM. The host's text: "open\tmin\tmax\tsingle\tcanEnd\ttouch", then one line per player the game asks for,
+ * ControllersJvmTest checks it on the JVM. The host's text: "open\tmin\tmax\tsingle\tcanEnd\ttouch\tagain", then one line per player the game asks for,
  * "player\tdevice\tname\tcolour\ttext" (device -1: nobody yet, -2: the on-screen controls; colour "-" or RRGGBBAA; text the game's own, may be empty).
  */
 public final class JoinState {

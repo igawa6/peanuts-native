@@ -27,7 +27,17 @@ final class CtrlScreen {
 
     /** From nxlaunch.c (a thread of its own), when the host's join screen opens (true) and ends (false); returns at once */
     @SuppressWarnings("unused")
-    static void changed(boolean on) { open = on; UI.post(CtrlScreen::sync); }
+    static void changed(boolean on) {
+        open = on;
+        String end = on ? null : state();   // how it ended, read now: a game that asks again opens the next one before the UI thread runs
+        UI.post(() -> { if (end != null) ended(end); sync(); });
+    }
+
+    /** A window ended: with OK, the on-screen controls stay shown beside the controllers while they are player 1 */
+    private static void ended(String state) {
+        int[] end = dev.peanuts.controllers.JoinState.ended(state);   // OK with how many, the on-screen controls on player 1
+        if (end != null && end[0] == 1 && screen != null) screen.touchPlays(end[2] == 1);
+    }
 
     static void screen(GameActivity a) { screen = a; open = state().startsWith("open"); sync(); }
 
@@ -72,8 +82,6 @@ final class CtrlScreen {
 
     private static void hide() {
         if (view == null) return;
-        int[] end = dev.peanuts.controllers.JoinState.ended(state());   // how it ended: OK with how many, the on-screen controls on player 1
-        if (end != null && end[0] == 1 && screen != null) screen.touchPlays(end[2] == 1);
         UI.removeCallbacks(TICK);
         if (view.getParent() instanceof FrameLayout) ((FrameLayout) view.getParent()).removeView(view);
         view = null;
@@ -99,7 +107,7 @@ final class CtrlScreen {
         TICK.run();
     }
 
-    /** Asked again right after two or more joined, in handheld mode (the host's flag): the game takes one player only there, as Mario Kart 8 Deluxe did before #533.
+    /** Asked again right after two or more joined, in handheld mode (the host's flag): the game takes one player only there, as Mario Kart 8 Deluxe does while player 1 stays on the Handheld npad (GitHub issue #533).
      *  Docked in one tap, for a game whose console mode the player may choose */
     private static void again(GameActivity a, dev.peanuts.controllers.JoinState s) {
         String id = a.game().titleId;
