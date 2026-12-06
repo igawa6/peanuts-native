@@ -14,14 +14,16 @@ are the same: a revision that changes no chain file reuses every result. Game fi
   --every N    every Nth shader of the game's set and the pixel shaders paired with them: a sample, faster; the counts are the sample's
   --publish    after a full build, dm/games/<title ID>/vk_delta.tsv of this checkout from <head>'s library (vk_android_build.py --publish-delta, which wants
                <head>'s tools to be this checkout's), with a from row for the merge base's: the run that counts the changes writes the manifest too
+Each revision's scripts/pack_android.py runs this file's build steps, so the merge base must have them (0.1.9 and later do).
 Needs what the shaders step needs: Python 3.14 (zstd) with lz4, the .NET 10 runtime, and spirv-val (or SPIRV_VAL naming SPIRV-Tools' shared library).
 """
 import argparse, collections, hashlib, json, os, re, subprocess, sys, tarfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-# what can change a game's library: the translator and the chain's tools (DMSH_CHAIN, DMSH_VK_CHAIN), the ABI headers, and the split that makes its package
-CHAIN = re.compile(r'^(dm/gfx/tools/(dmsh_|vk_android_|shader_split)|dm/gfx/nvn/dmsh_|dm/third_party/ryujinx/|dm/tools/(romfs|nup)\.py$)')
+# what can change a game's library: the translator and the chain's tools (DMSH_CHAIN, DMSH_VK_CHAIN: ios_metal.py is in its files, so it moves every library's
+# version), the ABI headers, and the split that makes its package. It holds every file pr_ready.py's chain guardrail counts (test_vk_impact checks it)
+CHAIN = re.compile(r'^(dm/gfx/tools/(dmsh_|vk_android_|shader_split)|dm/gfx/nvn/dmsh_|dm/third_party/ryujinx/|dm/tools/(romfs|nup)\.py$|dm/ios/tools/ios_metal\.py$)')
 TREE_PARTS = ('scripts', 'dm', 'peanuts/scripts')
 REPORT_HEAD = '# vk_impact.py: the Android shader library entries of the games built here, merge base against head (counts only)'
 
@@ -143,8 +145,8 @@ def impact_lines(work, base, head, paths, cwd=None):
     mb, h = revs(base, head, cwd)
     rp = report_path(work, mb, h) if work else None
     if not rp or not rp.is_file():
-        return [f'translator entries: not measured. For each game you have: peanuts/scripts/vk_impact.py {mb[:12]}..{h[:12]} --game <dump folder or .nup> --work <dir>, '
-                'then add --vk-work <dir> here (CONTRIBUTING.md, "The shader chain")']
+        return [f'translator entries: not measured. For each game you have: peanuts/scripts/vk_impact.py {mb[:12]}..{h[:12]} --game <dump folder or .nup> --work <dir> '
+                '--every 25 (a sample; without --every, the whole library), then add --vk-work <dir> here (CONTRIBUTING.md, "The shader chain")']
     vb, vh, rows = read_report(rp)
     show = lambda p: subprocess.run(['git', 'show', f'{h}:{p}'], cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     release = set(show('peanuts/release-titles.txt').stdout.split())
@@ -212,4 +214,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+    try: sys.exit(main(sys.argv[1:]))
+    except RuntimeError as e: sys.exit(f'[RED] vk_impact.py: {e}')   # git's own message (a revision without the game's profile, say), not a traceback
