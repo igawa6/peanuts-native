@@ -44,6 +44,17 @@ def register_form(at, name, obj, store=True, base_ctor=False):
     return w + [LDRX(8, 0), BLR(8), STRX(0, 19, 2), RET]
 
 
+BASE = 0xa100   # the static object a member form's variable lives in
+
+
+def member_form(at, name, off):
+    """UE 4.1x (Abzu): a callee-saved base (adrp + add x22) set before a call, the variable a member of it: the name into x1, blr (register), str x0, [x22, #off + 8] (the console variable),
+    add x19, x22, #off (the object), blr (the value pointer's getter), str x0, [x22, #off + 0x10]"""
+    w = [ADRP(22, at, BASE), ADDI(22, 22, BASE & 0xfff), 0, LDRX(8, 0), ADRP(1, at + 16, name), ADDI(1, 1, name & 0xfff), BLR(8)]
+    w[2] = bl(at + 8, CTOR)
+    return w + [STRX(0, 22, (off + 8) // 8), ADDI(19, 22, off), LDRX(8, 0), LDRX(8, 8, 9), BLR(8), STRX(0, 22, (off + 0x10) // 8), RET]
+
+
 def image(*seqs, z=2):
     img = bytearray(END)
     put_name(img, NAME, 't.MaxFPS', z); put_name(img, OTHER, 'r.Other', z)
@@ -70,6 +81,14 @@ class FindTest(unittest.TestCase):
         for base_ctor in (False, True):
             o, why = find(image(lambda a: register_form(a, NAME, 0, store=False), lambda a, base_ctor=base_ctor: register_form(a, NAME, OBJ, base_ctor=base_ctor)))
             self.assertEqual(o, OBJ, why)
+
+    def test_member_of_a_static_object(self):   # the object is the base plus the offset, the base set before a call
+        o, why = find(image(lambda a: member_form(a, NAME, 0x40), z=4))
+        self.assertEqual(o, BASE + 0x40, why)
+
+    def test_member_form_needs_the_object_address(self):   # a store of x0 to base + 0x30 with no object made there is no registration
+        o, why = find(image(lambda a: member_form(a, NAME, 0x40)[:-3] + [STRX(0, 22, 6), RET]))
+        self.assertIsNone(o)
 
     def test_utf32_name(self):
         o, why = find(image(lambda a: register_form(a, NAME, OBJ), z=4))
