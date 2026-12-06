@@ -16,6 +16,11 @@ Boots, plays the opening and reaches player control on Turnip and on Qualcomm's 
     running, the saloon objective, mounting and riding the horse). 30.0 fps walking and running, longest frame 42.4 ms (SurfaceFlinger); peak resident memory
     1.64 GB, total PSS 2.04 GB. Sound: no underruns in play, the sound's lead within -93 to +20 ms of the frames (mean -25 ms).
     With push descriptors on, the opening crashed at the station clock in 6 of 6 starts.
+- AYN Thor, the 60 fps rows ([Frame rate](#frame-rate)), with #1738 and the audio follower change this needs (#1945), Turnip 27.0.0-R2, imported from NSZ and prepared in the
+  app, a new game on Normal, 2026-12-05. At the 60 limit: 18.2 minutes on foot around Armadillo (the station, the saloon, the corrals), presented median 57.9 fps,
+  10th percentile 54.0, lowest 45.6 (the device at 91-97 C, CPU capped at 50-55 %). At the 30 limit (the panel): 12.3 minutes around the corrals and barns,
+  median 29.7 fps. Game time against real time (the `TIME` counter read twice, 30 s apart): 0.994 at 60, 1.004 at 30. Sound: tempo 1.000 throughout, no
+  underruns in play at either limit (58 over the load and the opening cutscene at 60).
 
 ## Push descriptors on Qualcomm's driver before 512.800
 
@@ -50,7 +55,9 @@ The Switch release runs at 30 fps. Android offers Game owned, 30 and 60 (`fps_mo
   checks), 60 frames (`main+0x11c8e8c`), 301 frames (`main+0x1105f24`) and 107,999 frames (`main+0x10fee14`, a HUD challenge counter). Two fixed 1/30 s steps
   remain: `rage::fragInst` turns a force into an impulse with 1/30 s (`main+0x370ac0`) for its breaking check (`main+0x3708f0`), and `rdr2::CutsAnimMgrEntity`
   returns 1/30 s (`main+0xc90530`). `fs_GetIs30FPS` returns `sm_FrameLock == 2`, so the scripts see false at 60; what the scripts do with it was not read.
-- The time step was read from the code, not measured on the device; the device results are below.
+- The time step was read from the code; on the Thor the game time kept real time at both limits ([Tested on](#tested-on)).
+- The audio follower takes a game's pace from its presented frames, so without #1945 a Thor that does not hold 60 reads the game as slow: before it, the same
+  60 fps rows on the Thor (46-55 fps) gave a sound lead of median 188 ms, up to 392 ms, and 28 underruns in 16 minutes.
 
 ## Builds
 
@@ -74,6 +81,8 @@ The Switch release runs at 30 fps. Android offers Game owned, 30 and 60 (`fps_mo
   The device runs in [Tested on](#tested-on) were made without it; with it (`dev` + #1738 + this profile, Thor, Turnip 27.0.0-R2 and Qualcomm 512.676) they are drawn.
 - The host's sound lead drifted to about -100 ms late in the Turnip run (the automatic mode only slows the sound, so a negative lead is not taken back).
   Crackle not judged.
+- 60 fps: not played on Qualcomm's driver; lip sync in cutscenes was recorded at 60 but not judged by ear; the scripts' `fs_GetIs30FPS` readers and the
+  frame-difference windows that halve at 60 ([Frame rate](#frame-rate)) showed nothing wrong in what was played.
 - The runs in Tested on predate conditional rendering becoming the default (`render_cond`, #1933): the host drew those draws anyway then, with nothing wrong seen. Not yet played with it on.
 - Memory keys are the survey's guess (`mem_reserve 0xb0000000`, `app_pool 0xCD500000`, `sys_resource 0x0`): `main` has 1,207 MB of bss. They held for the 11 minutes played on each driver.
 - The display version string is not in the dump (no control data); 1.0.7 in `game.tsv` is the one the app shows.
