@@ -1173,6 +1173,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** with the old line put back, `dotnet publish dmsh_xlate_android.csproj` stops at `Program.cs(282): error IL3050` (and IL2026). Pokémon Pokopia's selected library built on the Mac with the NativeAOT library form (`XLATE=libdmsh_xlate.dylib`, the phone's translator for macOS): before (`ee1892cd`), `shaders 8157: ok 4773, translation failed 3384` with the players' `NoMetadataForType, System.Int#` line, and a library written although `DMSH_VK_REQUIRE_ALL=1`; after, `shaders 8161: ok 8161` (the 8,157 and the four Pokédex keys, read from a `DM_SPLIT_SELECTED` package), every module valid for `spirv-val`.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#android) (GitHub issue #35).
 
+### IADD3.RS lost the carry of its first sum
+
+<!-- PEANUTS: an entry of this fork. -->
+
+- **Symptom:** some instances of an object drawn with the same mesh come out white or far too bright, the same ones every frame, on every driver; the textures and render targets they read are normal.
+- **Cause:** the game's compiler builds a 32×32 high multiply (IMUL.HI, here an integer divide by 5) from 16-bit XMADs and adds the two middle products with `IADD3.RS`: `((A + B) >> 16) + C`. The hardware shifts the 33-bit sum, so the carry out of A + B lands in bit 16. Ryujinx's `EmitIadd3` added in 32 bits and dropped it, so the high word is 65,536 short whenever the middle sum overflows: about 28 % of 32-bit inputs for a multiply by `0xCCCCCCCD`.
+- **Fix:** `EmitIadd3` in the vendored `InstEmitIntegerArithmetic.cs` (marked `PEANUTS:`) adds the carry of A + B in bit 16 after the right shift, when neither A nor B is negated; negated operands keep the old form. A chain change.
+- **Found on:** AO Tennis 2 ([GitHub PR #1581](https://github.com/igawa6/peanuts-native/pull/1581)): the crowd billboards' vertex shader `3d8febeb3b4d32ad` gives each spectator a brightness `0.8 + (hash mod 5) × c1.x`; the wrong quotient made the remainder up to 81,924 and those spectators white (Turnip and the system driver).
+
 ## Bindings and handles
 
 - **Note:** the layout of NVN's driver segments `c0` and `c2` (the handle tables, the storage and uniform buffer tables, the words the host fills) and the binding kinds of the reflection JSON have one definition, `dm/gfx/nvn/dmsh_abi.h`. The host includes it (`nvn_mtl.m`, `nvn_refl.m`, `nvn_obj.h`); `dmsh_build.py` reads it through `dm/gfx/tools/dmsh_abi.py`, which stops on any line it cannot read. Both files are part of the chain version. `dm/tools/tests/test_dmsh_abi.py` checks that the tables fit together, that the host converts every kind the build may write, that the translator's own copy of the `c2` layout (`Program.cs`) agrees, and that the values do not come back as literals in the host or the build. The entries below cite the offsets.
