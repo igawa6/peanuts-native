@@ -17,17 +17,23 @@ static int fails;
 static uint64_t req(uint32_t w, uint32_t h) { return (uint64_t)w * h * 8 + 4096; }
 typedef struct { uint64_t pool; int64_t off; uint32_t format; } key;
 
-// The replay's binding of one image (vka_imem_bind_fam's table use): the allocation's handle; *fresh when it was made
+// The replay's binding of one image (vka_imem_bind_fam's decision, vkif_bind_plan, then vkif_heap_add for a new allocation): the allocation's handle; *fresh when it
+// was made. bind_ok 0: the driver refused the bind after the plan (vkif_bind_fail gives the reference back), 0 returned
 static uint64_t g_next = 1;
-static uint64_t bind(vkif_heaps *t, const vkif_census *c, uint64_t pool, int64_t off, uint32_t fmt, uint32_t w, uint32_t h, int *fam, int *fresh) {
-    uint32_t lw, lh; *fresh = 0;
+static uint64_t bind_k(vkif_heaps *t, const vkif_census *c, uint64_t pool, int64_t off, uint32_t fmt, uint32_t w, uint32_t h, int *fam, int *fresh, int bind_ok, int *plan) {
+    uint32_t lw, lh; *fresh = 0; *plan = -1;
     *fam = vkif_family(c, pool, off, fmt, w, h, &lw, &lh);
     if (!*fam) return 0;   // its own memory
-    key k = {pool, off, fmt}; uint64_t need = req(w, h), cap = req(lw, lh) > need ? req(lw, lh) : need;
-    int i = vkif_heap_find(t, &k, sizeof k, need);
-    if (i >= 0) { t->e[i].refs++; return t->e[i].h; }
+    key k = {pool, off, fmt}; uint64_t need = req(w, h), size; int i;
+    *plan = vkif_bind_plan(t, &k, sizeof k, need, req(lw, lh), &i, &size);
+    if (*plan == VKIF_FULL) return 0;
+    if (*plan == VKIF_JOIN) { uint64_t a = t->e[i].h; if (!bind_ok) { vkif_bind_fail(t, a); return 0; } return a; }
+    if (!bind_ok) return 0;   // (a new allocation the bind refused: freed, never in the table)
     uint64_t h_ = g_next++; *fresh = 1;
-    return vkif_heap_add(t, &k, sizeof k, h_, cap) >= 0 ? h_ : 0;
+    return vkif_heap_add(t, &k, sizeof k, h_, size) >= 0 ? h_ : 0;
+}
+static uint64_t bind(vkif_heaps *t, const vkif_census *c, uint64_t pool, int64_t off, uint32_t fmt, uint32_t w, uint32_t h, int *fam, int *fresh) {
+    int plan; return bind_k(t, c, pool, off, fmt, w, h, fam, fresh, 1, &plan);
 }
 
 int main(void) {
@@ -81,7 +87,7 @@ int main(void) {
       CHECK(fam && fresh && b != a && t.n == 2, "larger than the allocation: a new one (%d allocations)", t.n);
       uint64_t s = bind(&t, &c, POOL, OFF, FMT_RGBA16F, 1280, 720, &fam, &fresh);
       CHECK(s == a && !fresh, "a small image takes the smallest allocation that holds it");
-      CHECK(vkif_heap_unref(&t, b) == 1 && t.n == 1, "the larger allocation's only image gone: freed"); }
+      CHECK(vkif_heap_unref(&t, b, NULL) == 1 && t.n == 1, "the larger allocation's only image gone: freed"); }
 
     // finalized texture objects and pools
     vkif_del(&c, 40);
@@ -91,14 +97,52 @@ int main(void) {
       vkif_drop_pool(&c, POOL);
       CHECK(c.n == 0, "the pool finalized: its descriptions gone (%d left)", c.n); }
     // the images go with their textures, the allocation with the last of them
-    { int r = 0, last = -1; for (int k = 0; k < 7; k++) { r = vkif_heap_unref(&t, a); if (r == 1) last = k; }
+    { int r = 0, last = -1; for (int k = 0; k < 7; k++) { r = vkif_heap_unref(&t, a, NULL); if (r == 1) last = k; }
       CHECK(last == 6 && t.n == 0 && t.bytes == 0, "freed with its seventh and last image (%d), nothing counted after", last);
-      CHECK(vkif_heap_unref(&t, a) == -1, "given back again: not in the table"); }
+      CHECK(vkif_heap_unref(&t, a, NULL) == -1, "given back again: not in the table"); }
     // a full table: the image keeps the allocation as its own
     { vkif_heaps f = {0}; key k = {1, 2, 3}; int ok = 1; for (int i = 0; i < VKIF_HEAPS; i++) ok &= vkif_heap_add(&f, &k, sizeof k, 100 + (uint64_t)i, 4096) == i;
-      CHECK(ok && vkif_heap_add(&f, &k, sizeof k, 9999, 4096) == -1, "a full table refuses a new allocation"); }
+      CHECK(ok && vkif_heap_add(&f, &k, sizeof k, 9999, 4096) == -1, "a full table refuses a new allocation");
+      // the plan says so before anything is allocated (the image is bound as before), and still joins an allocation of the key that holds it
+      int i; uint64_t size; key k2 = {1, 2, 4};
+      CHECK(vkif_bind_plan(&f, &k2, sizeof k2, 4096, 8192, &i, &size) == VKIF_FULL && i == -1, "a full table: the plan is the image's own memory");
+      CHECK(vkif_bind_plan(&f, &k, sizeof k, 1024, 8192, &i, &size) == VKIF_JOIN && i >= 0 && f.e[i].refs == 2, "a full table still joins an allocation that holds the image");
+      uint8_t big[VKIF_KEY + 1] = {0};
+      vkif_heaps e = {0}; CHECK(vkif_bind_plan(&e, big, sizeof big, 4096, 8192, &i, &size) == VKIF_FULL && !e.n, "a key longer than the table's: the image's own memory"); }
+
+    // the plan's reference counting (vkif_bind_plan takes the reference of a joined allocation, vkif_bind_fail gives it back when the driver refuses the bind)
+    { vkif_census c2 = {0}; vkif_heaps t2 = {0};
+      vkif_desc d1 = {50, POOL, 0x400000, FMT_RGBA16F, 1920, 1080}, d2 = {51, POOL, 0x400000, FMT_RGBA16F, 1280, 720}; vkif_add(&c2, &d1); vkif_add(&c2, &d2);
+      int fam, fresh, plan;
+      uint64_t a2 = bind_k(&t2, &c2, POOL, 0x400000, FMT_RGBA16F, 1280, 720, &fam, &fresh, 1, &plan);
+      CHECK(plan == VKIF_NEW && fresh && t2.n == 1 && t2.e[0].refs == 1 && t2.e[0].size == req(1920, 1080), "the first image: a new allocation for the largest (%d, size %llu)", plan, (unsigned long long)t2.e[0].size);
+      uint64_t b2 = bind_k(&t2, &c2, POOL, 0x400000, FMT_RGBA16F, 1920, 1080, &fam, &fresh, 1, &plan);
+      CHECK(plan == VKIF_JOIN && b2 == a2 && t2.e[0].refs == 2, "the second image joins: its reference taken by the plan (%d refs)", t2.e[0].refs);
+      uint64_t x = bind_k(&t2, &c2, POOL, 0x400000, FMT_RGBA16F, 1920, 1080, &fam, &fresh, 0, &plan);
+      CHECK(plan == VKIF_JOIN && !x && t2.e[0].refs == 2, "a refused bind gives its reference back (%d refs)", t2.e[0].refs);
+      // the two images that hold it go: freed with the second, not left with a reference nobody gives back
+      CHECK(vkif_heap_unref(&t2, a2, NULL) == 0, "the first of two images gone: kept");
+      CHECK(vkif_heap_unref(&t2, a2, NULL) == 1 && t2.n == 0 && t2.bytes == 0, "the second gone: freed (%d left)", t2.n);
+      free(c2.e); }
+
+    // the allocation's first use (vkif_heap_use): zeroed whole once, at the first use of any image, whichever made it; a later image keeps what the family drew
+    { vkif_heaps u = {0}; key k = {7, 8, 9};
+      vkif_heap_add(&u, &k, sizeof k, 77, req(1920, 1080)); u.e[0].refs = 3;
+      // a joined image drawn before the image that made the allocation is first used: the zeroing is the joined image's, and the maker's later use clears nothing
+      CHECK(vkif_heap_use(&u, 77, req(1280, 720), 1) == VKIF_USE_ALL && u.e[0].cleared == req(1920, 1080), "the first use of any image zeroes the whole allocation");
+      CHECK(vkif_heap_use(&u, 77, req(1920, 1080), 1) == VKIF_USE_KEEP, "the maker's use after a joined image drew: nothing cleared (it would wipe the drawing)");
+      CHECK(vkif_heap_use(&u, 77, req(1600, 900), 1) == VKIF_USE_KEEP, "a later image: the family's bytes");
+      CHECK(vkif_heap_use(&u, 78, req(1600, 900), 1) == VKIF_USE_OWN, "not in the table: cleared over its own extent as before");
+      // no buffer to zero the allocation through: an image reaching past the bytes cleared so far is cleared over its own extent, a smaller one is not
+      vkif_heap_add(&u, &k, sizeof k, 79, req(1920, 1080));
+      CHECK(vkif_heap_use(&u, 79, req(1280, 720), 0) == VKIF_USE_OWN && u.e[1].cleared == req(1280, 720), "without the buffer: the first image clears its own extent");
+      CHECK(vkif_heap_use(&u, 79, req(1088, 612), 0) == VKIF_USE_KEEP, "a smaller one reads cleared or drawn bytes: kept");
+      CHECK(vkif_heap_use(&u, 79, req(1920, 1080), 0) == VKIF_USE_OWN && u.e[1].cleared == req(1920, 1080), "a larger one reaches past them: cleared, and the bytes cleared grow");
+      CHECK(vkif_heap_use(&u, 79, req(1600, 900), 0) == VKIF_USE_KEEP, "then nothing below that is cleared again");
+      uint64_t zb = 1; u.e[0].zb = 0x55; u.e[0].refs = 1;
+      CHECK(vkif_heap_unref(&u, 77, &zb) == 1 && zb == 0x55, "the last image gone: the zeroing buffer is handed back with the allocation"); }
     free(c.e);
     if (fails) { printf("t_android_imgfam: %d FAILED\n", fails); return 1; }
-    printf("t_android_imgfam: ok (shape, census, one allocation for a resolution family, separation, a larger late description, lifetime)\n");
+    printf("t_android_imgfam: ok (shape, census, one allocation for a resolution family, separation, a larger late description, lifetime, the bind plan and its references, the first use)\n");
     return 0;
 }
