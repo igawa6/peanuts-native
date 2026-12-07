@@ -315,17 +315,21 @@ public final class RoomBrowser {
         return out;
     }
 
-    /** The library's games, title ID (upper case) to name. Reads the app's preferences: never on the main thread */
+    /** The library's games, title ID (upper case) to name: the app's own list, and the games Home's scan of the game folder found (Library.scannedNames),
+     *  which are in no other list (a game in the folder Home shows, never added through the app). Reads the app's preferences: never on the main thread */
     public static Map<String, String> library(Context c) {
         Map<String, String> out = new LinkedHashMap<>();
         for (Game g : games(c)) out.put(g.titleId.toUpperCase(Locale.ROOT), g.name);
+        for (Map.Entry<String, String> e : dev.peanuts.ui.Library.scannedNames().entrySet()) out.putIfAbsent(e.getKey(), e.getValue());
         return out;
     }
 
-    /** The library's built games (a pack with its pack.tsv: the game page's rule), title ID upper case. Reads files: never on the main thread */
+    /** The library's built games (a pack with its pack.tsv: the game page's rule), title ID upper case: the app's own list and Home's scan, as library.
+     *  Reads files: never on the main thread */
     static Set<String> built(Context c) {
         Set<String> out = new HashSet<>();
         for (Game g : games(c)) if (g.packDir != null && !g.packDir.isEmpty() && new File(g.packDir, "pack.tsv").isFile()) out.add(g.titleId.toUpperCase(Locale.ROOT));
+        out.addAll(dev.peanuts.ui.Library.scannedBuilt());
         return out;
     }
 

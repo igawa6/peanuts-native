@@ -84,9 +84,23 @@ public final class Library {
 
     /** The library of the activity that is showing (one MainActivity at a time; a recreated one gets a new instance that keeps the scan) */
     private static Library current;
-    private static List<LibraryScanner.Title> lastTitles = new ArrayList<>();
+    private static volatile List<LibraryScanner.Title> lastTitles = new ArrayList<>();   // swapped whole on the main thread, read by the rooms off it
     /** The newest scan's titles (Settings › Library › Free up space reads them) */
     static List<LibraryScanner.Title> titlesNow() { return lastTitles; }
+    /** The newest scan's games, title ID (upper case) to name, for pages outside Home that list the library (Peanuts Local's rooms, the online pages):
+     *  Home shows the games the scan finds, and many of them are in no other list. Empty until this process scanned once. Safe off the main thread: a
+     *  scan replaces the list as a whole, and this reads one of them */
+    public static java.util.Map<String, String> scannedNames() {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (LibraryScanner.Title t : lastTitles) out.put(t.titleId.toUpperCase(java.util.Locale.ROOT), t.name.isEmpty() ? t.titleId : t.name);
+        return out;
+    }
+    /** The newest scan's built games (a pack with its pack.tsv: the game page's rule), title ID upper case. Reads files: never on the main thread */
+    public static java.util.Set<String> scannedBuilt() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (LibraryScanner.Title t : lastTitles) if (t.packDir != null && new File(t.packDir, "pack.tsv").isFile()) out.add(t.titleId.toUpperCase(java.util.Locale.ROOT));
+        return out;
+    }
     private static List<CompanionPort.Item> catalog = new ArrayList<>();
     private static boolean catalogFetched, everScanned;
     /** Whether this process scanned the folders once: before that the library has no game that is not in upstream's list (PackImportUi waits for it) */

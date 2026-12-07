@@ -20,6 +20,30 @@ def src(name):
     return (LOCAL / name).read_text(encoding='utf-8')
 
 
+class Library(unittest.TestCase):
+    """The rooms' game names and built games come from the app's own list and from Home's scan of the game folder (Library.scannedNames / scannedBuilt):
+    a game Home shows from the folder is in no other list, and a room for it read as "None in the library" / the bare title ID"""
+
+    def test_rooms_read_homes_scan(self):
+        r = src('RoomBrowser.java')
+        lib = r[r.index('static Map<String, String> library(Context c) {'):]
+        lib = lib[:lib.index('\n    }\n')]
+        self.assertIn('dev.peanuts.ui.Library.scannedNames()', lib)
+        self.assertIn('putIfAbsent', lib)   # the app's own name wins where both know a game
+        built = r[r.index('static Set<String> built(Context c) {'):]
+        built = built[:built.index('\n    }\n')]
+        self.assertIn('dev.peanuts.ui.Library.scannedBuilt()', built)
+
+    def test_library_offers_its_scan(self):
+        t = (APP / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8')
+        for head in ('public static java.util.Map<String, String> scannedNames() {', 'public static java.util.Set<String> scannedBuilt() {'):
+            body = t[t.index(head):]
+            body = body[:body.index('\n    }\n')]
+            self.assertIn('for (LibraryScanner.Title t : lastTitles)', body)   # one scan's list, replaced as a whole by the next
+        self.assertIn('lastTitles = t;', t)
+        self.assertIn('private static volatile List<LibraryScanner.Title> lastTitles', t)   # written on the main thread, read by the rooms' thread
+
+
 class Wiring(unittest.TestCase):
     """What the JVM cannot run (NsdManager): the version paths, the multicast lock, every exit unregistering"""
 
