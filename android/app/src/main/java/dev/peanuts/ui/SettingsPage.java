@@ -926,7 +926,7 @@ public final class SettingsPage {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         android.widget.EditText q = new android.widget.EditText(a);
-        q.setHint("Search every setting");
+        q.setHint(VaultLocale.tr(a, "Search every setting"));
         q.setTextSize(15);
         q.setSingleLine(true);
         q.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -987,8 +987,8 @@ public final class SettingsPage {
                     if (x == null || r.getVisibility() != View.VISIBLE) continue;
                     TextView v = value(r);
                     rows.add(r);
-                    titles.add(x.title);
-                    texts.add(SettingsSearch.text(x.title, s.label, SettingsSections.MORE.equals(x.place.group) ? null : x.place.group, v == null ? null : v.getText()));
+                    titles.add(VaultLocale.tr(a, x.title).toString());
+                    texts.add(SettingsSearch.text(x.title, s.label, SettingsSections.MORE.equals(x.place.group) ? null : x.place.group, v == null ? null : v.getText()) + " " + VaultLocale.tr(a, x.title) + " " + VaultLocale.tr(a, s.label) + " " + VaultLocale.tr(a, x.place.group) + " " + VaultLocale.tr(a, v == null ? "" : v.getText()));
                 }
             }
         }

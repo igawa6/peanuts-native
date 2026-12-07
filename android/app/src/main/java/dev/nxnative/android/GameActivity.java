@@ -183,7 +183,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         InGamePanel.attach(this, root, panel);   // PEANUTS: the game menu at the left (dev.peanuts.ingame.GameMenu) and its swipe in from the left edge
         // Paused (pause(): the in-game panel's Pause, or the screen coming back with pause-on-return on): the game is suspended until a tap, or A / Start on a gamepad.
         // Under the panel and its handle, so Stop stays reachable
-        pausedView = new TextView(this);
+        pausedView = new TextView(this); dev.peanuts.ui.VaultLocale.localize(pausedView);
         pausedView.setText("Paused\n\nTap to continue  (A or Start on a gamepad)");
         pausedView.setTextColor(Color.WHITE);
         pausedView.setTextSize(22);
@@ -220,7 +220,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      *  shadow on a faint dark pill with tight padding, so it reads over any scene; touches pass through to the controls */
     static final int OVERLAY_SP = 8;
     private TextView overlayText(int gravity, float alpha) {
-        TextView t = new TextView(this);
+        TextView t = new TextView(this); dev.peanuts.ui.VaultLocale.localize(t);
         float dp = getResources().getDisplayMetrics().density;
         t.setTextColor(Color.WHITE);
         t.setShadowLayer(2, 0, 0, Color.BLACK);
@@ -410,7 +410,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         GpuDriver.Info drv = GpuDriver.selected(this, titleId());
         String st = Native.skipStatus();
         Native.note("skipped work: notice shown (" + pct + " % of draws; driver: " + (drv == null ? "system" : drv.label()) + ")");
-        TextView h = new TextView(this);
+        TextView h = new TextView(this); dev.peanuts.ui.VaultLocale.localize(h);
         h.setText(SkipNotice.noMesh(st) ? SkipNotice.textNoMesh(pct) : SkipNotice.text(pct, drv == null ? null : drv.label()));
         h.setTextColor(Color.WHITE);
         h.setTextSize(13);
@@ -929,14 +929,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void readinessDialog(String title, String msg, String details, String report, String go, boolean required) {
         String id = titleId();
         android.widget.CheckBox again = required ? null : new android.widget.CheckBox(this);
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setCancelable(false).setNeutralButton("Details", null);
+        AlertDialog.Builder b = new dev.peanuts.ui.VaultLocale.Builder(this).setTitle(title).setCancelable(false).setNeutralButton("Details", null);
         if (again == null) b.setMessage(msg);
         else {
             int p = Math.round(20 * getResources().getDisplayMetrics().density);
             android.widget.LinearLayout box = new android.widget.LinearLayout(this);
             box.setOrientation(android.widget.LinearLayout.VERTICAL);
             box.setPadding(p, p / 2, p, 0);
-            TextView t = new TextView(this);
+            TextView t = new TextView(this); dev.peanuts.ui.VaultLocale.localize(t);
             t.setText(msg + "\n\nDetails are also in Settings › Readiness check.");
             t.setTextSize(15);
             box.addView(t);
@@ -956,7 +956,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         AlertDialog d = b.create();
         // Details opens over the notice and keeps it open; Copy report there keeps Details open
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-            AlertDialog dd = new AlertDialog.Builder(this).setTitle("Readiness check").setMessage(details).setPositiveButton("Close", null).setNeutralButton("Copy report", null).create();
+            AlertDialog dd = new dev.peanuts.ui.VaultLocale.Builder(this).setTitle("Readiness check").setMessage(details).setPositiveButton("Close", null).setNeutralButton("Copy report", null).create();
             dd.setOnShowListener(y -> dd.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(u -> ReadinessActivity.copy(this, report)));
             dd.show();
         }));
@@ -1073,9 +1073,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 GameFonts.place(new File(getFilesDir(), "fonts"), GameFonts.EXT, Streams.readAll(fin));   // PEANUTS: Android 12 (Streams: the same call from API 33)
             } catch (java.io.FileNotFoundException e) {   // an APK built without fontTools: the host's [YELLOW] line says so
             } catch (IOException e) { unknownNotes.add("[nxlaunch] the button-icon font is not placed (" + e.getMessage() + "): button icons in game text draw as '?'"); }
+            File modHome = dev.peanuts.build.NspDirect.gameHome(game);   // PEANUTS: mods beside direct/, .nup, or inside folder dump
+            if (dev.peanuts.settings.ModsSection.vaultLanguage(id) && modHome != null) {
+                try {
+                    File langRoot = dev.peanuts.mods.ModRuntime.modsRoot(modHome);
+                    String result = dev.peanuts.mods.VaultTranslation.autoApply(langRoot, id, modHome,
+                        game.getParentFile(), android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                        getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS));
+                    Prefs.gameLang(this, id, "en-US");
+                    quietNotes.add("[vault-localization] " + result);
+                } catch (IOException | RuntimeException e) {
+                    quietNotes.add("[vault-localization] automatic install could not finish: " + e);
+                }
+            }
             String gpuNote = settingsEnv(id, pack, env);   // PEANUTS: pass the pack build for FPSLocker selection
             cheatsMerged = false;   // PEANUTS: decided anew at each start (this screen's object may start a game again)
-            File modHome = dev.peanuts.build.NspDirect.gameHome(game);   // PEANUTS: mods beside direct/, .nup, or inside folder dump
             cheatMods = dev.peanuts.mods.ModRuntime.cheatsDirs(modHome, id, packDir);   // PEANUTS: for cheatsEnv (ModCheats)
             cheatsEnv(id, pack, packDir, env);
             // The 3D scene (Game settings › Resolution, ResPresets; Advanced › 3D scene, SceneRes): the chosen RomFS overlay in the pack, made by the pack step from the player's files,
@@ -1178,6 +1190,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             Native.note("device " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + "), " + Build.SUPPORTED_ABIS[0]
                     + "; game " + game + "; pack " + packDir);
             if (envProblem != null) Native.note("[RED] env.txt: " + envProblem);
+            if (dev.peanuts.mods.VaultTranslation.TITLE.equalsIgnoreCase(id)) {
+                // Report the final environment (including manual overrides), not just the suggested mod list.
+                for (String key : new String[]{"DM_ROMFS_OVERLAY=", "DM_AOC_OVERLAY_1=", "DM_AOC_OVERLAY_2="}) {
+                    String actual = null;
+                    for (String kv : env) if (kv.startsWith(key)) actual = kv.substring(key.length());
+                    Native.note("[vault-localization] " + key + (actual == null || actual.isEmpty() ? "(none)" : actual));
+                }
+            }
             if (aocLine != null) Native.note(aocLine);
             for (String n : aocProblems) Native.note(n);
             for (String n : versionNotes(game, pack, id)) Native.note(n);   // PEANUTS: game versions, the pack's maker, each DLC's title ID and version (RunVersions)
@@ -1313,7 +1333,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private void fail(String why) {
         if (dev.peanuts.build.ShaderCapture.active(this)) { dev.peanuts.build.ShaderCapture.failure(this, why); end(); return; }   // PEANUTS: Build owns preparation errors
-        new AlertDialog.Builder(this).setTitle("Cannot start " + getIntent().getStringExtra("name")).setMessage(why)
+        new dev.peanuts.ui.VaultLocale.Builder(this).setTitle("Cannot start " + getIntent().getStringExtra("name")).setMessage(why)
                 .setPositiveButton("OK", (d, w) -> end()).setCancelable(false).show();
     }
 
@@ -1361,7 +1381,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onNewIntent(i);
         String want = i.getStringExtra("title_id"), have = getIntent().getStringExtra("title_id");
         if (want == null || want.equals(have)) return;
-        new AlertDialog.Builder(this).setTitle(getIntent().getStringExtra("name") + " is running")
+        new dev.peanuts.ui.VaultLocale.Builder(this).setTitle(getIntent().getStringExtra("name") + " is running")
                 .setMessage("Stop it first (the in-game panel › Stop the game), then start " + i.getStringExtra("name") + ". One game runs at a time.")
                 .setPositiveButton("OK", null).show();
     }
@@ -1714,7 +1734,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int how = Prefs.panelPad(this);
         String pad = how == PadPanel.OPEN_OFF ? "" : how == PadPanel.OPEN_HOME ? "\nController: press Home" : how == PadPanel.OPEN_MINUS_PLUS ? "\nController: hold − and +"
                 : "\nController: press Home, or hold − and +";
-        TextView h = new TextView(this);
+        TextView h = new TextView(this); dev.peanuts.ui.VaultLocale.localize(h);
         h.setText("Menu: swipe in from the right edge, or press Back" + pad);
         h.setTextColor(Color.WHITE);
         h.setTextSize(14);
@@ -1737,6 +1757,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * while the panel takes the controller (their releases go to the panel)
      */
     private void releaseGameInput() {
+        if (controls != null) controls.releaseTouches();
         if (!input) return;
         for (Map.Entry<Integer, HashSet<Integer>> d : gameKeys.entrySet()) for (int k : d.getValue()) Native.key(d.getKey(), k, false);
         gameKeys.clear();
@@ -1748,6 +1769,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     void pause() {
         if (!started || paused) return;
         paused = true;
+        if (controls != null) controls.releaseTouches();
         Native.lifecycle(4);
         Native.motionStop();
         if (padMotion != null) padMotion.pause();
@@ -1837,6 +1859,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
     private boolean resumedNow;
     @Override protected void onPause() {
+        if (controls != null) controls.releaseTouches();
         runningDisplayMode.clear(this);   // PEANUTS: a background activity keeps no display request
         resumedNow = false;
         rotationWatch.pause();   // PEANUTS: #811

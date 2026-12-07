@@ -173,7 +173,7 @@ public final class GamePage {
         Got got = new Got(a, f);
         GamePage.got = got;
         shown.clear();
-        for (GameAreas.Area ar : GameAreas.ALL) if (got.has(ar.key)) shown.add(ar.key);
+        for (GameAreas.Area ar : GameAreas.ALL) if (got.has(ar.key) || (VaultStyle.active() && GameAreas.COMPANION.equals(ar.key))) shown.add(ar.key);
         if (area != null && !shown.contains(area)) area = null;
         if (!GameAreas.MODS.equals(area)) dev.peanuts.mods.CheatsPage.leaveArea();
         content.removeAllViews();
@@ -672,7 +672,12 @@ public final class GamePage {
         t.setFocusable(true);
         t.setClickable(true);
         t.setContentDescription(ar.label + (line == null || line.length() == 0 ? "" : ". " + line));
-        t.setOnClickListener(Feel.row(v -> open(ar.key)));
+        if (VaultStyle.active() && GameAreas.COMPANION.equals(ar.key)) {
+            t.setAlpha(0.55f);
+            t.setEnabled(false);
+            t.setFocusable(false);
+            t.setClickable(false);
+        } else t.setOnClickListener(Feel.row(v -> open(ar.key)));
         return t;
     }
 
@@ -732,6 +737,7 @@ public final class GamePage {
     }
 
     private static void open(String key) {
+        if (VaultStyle.active() && GameAreas.COMPANION.equals(key)) return;
         Facts f = facts;
         if (f == null || key.equals(area)) return;
         leaveArea(key);
@@ -1073,7 +1079,7 @@ public final class GamePage {
                             map == null ? null : map.startsWith("As in Settings") ? "buttons as in Settings" : "own buttons");
                 }
                 case GameAreas.COMPANION:
-                    return sv("Companion");
+                    return VaultStyle.active() ? "Temporarily unavailable" : sv("Companion");
                 case GameAreas.BUILD:
                     return f.sheet != null ? f.sheet.tileLine() : f.built ? "Rebuild, import again" : "Not built yet";
                 case GameAreas.FILES:

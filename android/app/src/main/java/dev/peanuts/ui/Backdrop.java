@@ -40,7 +40,7 @@ public final class Backdrop {
     /** BananaBackgroundView.onDraw's first line: true when the theme drew the background (then the peanuts are not drawn) */
     public static boolean draw(View v, Canvas c) {
         String k = Themes.current(v.getContext());
-        if (Themes.CLASSIC.equals(k)) return false;
+        if (Themes.CLASSIC.equals(k) && !VaultStyle.active()) return false;
         SHOWN.add(v);
         int w = v.getWidth(), h = v.getHeight();
         if (w == 0 || h == 0) return true;
@@ -69,6 +69,7 @@ public final class Backdrop {
         c.scale(d, d);
         c.translate(-ox, -oy);
         switch (k) {
+            case Themes.CLASSIC: if (VaultStyle.active()) VaultStyle.backdrop(c, ox, oy, vw, vh); break;
             case Themes.AURORA: aurora(c, fw, fh, t); break;
             case Themes.CONTOURS: contours(c, fw, fh); break;
             case Themes.HORIZON: horizon(c, fw, fh, hz, t); break;
@@ -102,6 +103,7 @@ public final class Backdrop {
     public static boolean moves(View v) {
         Context c = v.getContext();
         String k = Themes.current(c);
+        if (Themes.CLASSIC.equals(k) && VaultStyle.active()) return false;
         if (Themes.GAMEART.equals(k)) return GameArt.fading();
         if (!(Themes.CLASSIC.equals(k) || Themes.AURORA.equals(k) || Themes.HORIZON.equals(k) || Themes.MONO.equals(k) || Themes.FROST.equals(k) || Themes.IRIDESCENT.equals(k) || Themes.WINTER.equals(k))) return false;
         return !reduced(c);
@@ -111,7 +113,7 @@ public final class Backdrop {
     public static boolean taps(View v, float x, float y) {
         String k = Themes.current(v.getContext());
         if (Themes.WINTER.equals(k) && moves(v) && android.animation.ValueAnimator.areAnimatorsEnabled()) Winter.puff(v, x, y);
-        return Themes.CLASSIC.equals(k);
+        return Themes.CLASSIC.equals(k) && !VaultStyle.active();
     }
 
     private static long strainedAt;

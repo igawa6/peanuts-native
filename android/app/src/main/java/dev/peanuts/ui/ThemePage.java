@@ -398,7 +398,7 @@ public final class ThemePage extends Activity {
             text = r.getColor(R.color.bn_text, th);
             accent = r.getColor(R.color.bn_accent, th);
             banana = r.getColor(R.color.bn_banana, th);
-            peanut = Themes.CLASSIC.equals(k) ? c.getDrawable(R.drawable.ic_banana) : null;
+            peanut = Themes.CLASSIC.equals(k) && !VaultStyle.active() ? c.getDrawable(R.drawable.ic_banana) : null;
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             Backdrop.watch(this);   // Game art's picture arrives after the first draw
         }

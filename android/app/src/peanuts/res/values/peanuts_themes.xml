@@ -39,6 +39,25 @@
         <item name="pnWarnTint">@color/pn_classic_warn_tint</item>
     </style>
 
+    <!-- Vault Native's Borderlands-inspired dark menu. -->
+    <style name="PeanutsColors.Vault" parent="">
+        <item name="pnBg">#FF171B22</item>
+        <item name="pnCard">#FF1E4F7A</item>
+        <item name="pnCardStroke">#FF47769A</item>
+        <item name="pnTint">#FF23466A</item>
+        <item name="pnBanana">#FFF2D13D</item>
+        <item name="pnBananaDeep">#FFE8C437</item>
+        <item name="pnOnBanana">#FF1B140D</item>
+        <item name="pnText">#FFF5F7FA</item>
+        <item name="pnText2">#FFD3E2F0</item>
+        <item name="pnAccent">#FFFFD43B</item>
+        <item name="pnLeaf">#FF83D2AF</item>
+        <item name="pnOnLeaf">#FF10241A</item>
+        <item name="pnDanger">#FFFFA086</item>
+        <item name="pnDangerTint">#FF492B29</item>
+        <item name="pnWarnTint">#FF473B20</item>
+    </style>
+
     <!-- True black, the cards only just above it -->
     <style name="PeanutsColors.Black" parent="">
         <item name="pnBg">#FF000000</item>

@@ -81,6 +81,7 @@ public final class LibrarySettings {
         // Theme: the Theme page (dev.peanuts.ui.ThemePage), the chosen theme's name as the value
         themeRow = new PUi.Setting(a, "🎨", "Theme", Haptics.on(Haptics.Word.TICK, v -> ThemePage.open(a))).chevron(a);
         card.addView(themeRow.view);
+        if (VaultStyle.active()) card.addView(new PUi.Setting(a, "🌐", "App language", v -> VaultLocale.choose(a)).value(VaultLocale.label(a)).chevron(a).view);
         // Haptics and Motion: each row is its own switch between two values, System (the default: what Android's settings say) and the quieter one
         hapticsRow = new PUi.Setting(a, "📳", "Haptics", v -> {
             boolean off = !PeanutsPrefs.hapticsOff(a);
@@ -176,6 +177,15 @@ public final class LibrarySettings {
             refreshRows();
             return true;
         });
+        if (VaultStyle.active()) {
+            companionsRow.view.setOnClickListener(null);
+            companionsRow.view.setOnLongClickListener(null);
+            companionsRow.view.setClickable(false);
+            companionsRow.view.setLongClickable(false);
+            companionsRow.view.setFocusable(false);
+            companionsRow.view.setEnabled(false);
+            companionsRow.view.setAlpha(0.55f);
+        }
         // The in-game panel's Mods tab for every game (dev.peanuts.mods.ModsTab; SettingsSections puts the row under App › In-game panel)
         PUi.Setting modsTab = new PUi.Setting(a, "", "Mods tab", null).value("Cheats and mods in the quick menu")
                 .toggle(a, PeanutsPrefs.modsTabAll(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.modsTabAll(a, on); });
@@ -277,7 +287,7 @@ public final class LibrarySettings {
         if (directNspRow != null) directNspRow.value(PeanutsPrefs.directNsp(a)
                 ? "On: no .nup copy for NSP and XCI"
                 : "Off: imports into a .nup copy");
-        if (companionsRow != null) companionsRow.value(companionsValue(a));
+        if (companionsRow != null) companionsRow.value(VaultStyle.active() ? "Temporarily unavailable" : companionsValue(a));
         if (homeViewRow != null) homeViewRow.value(HomeViews.NAMES[HomeViews.of(PeanutsPrefs.homeView(a))]);
         if (themeRow != null) themeRow.value(Themes.name(Themes.current(a)));
         if (hapticsRow != null) hapticsRow.value(PeanutsPrefs.hapticsOff(a) ? "Off. Tap to follow the system's touch feedback setting again."
@@ -323,6 +333,10 @@ public final class LibrarySettings {
                     : PeanutsPrefs.bottomScreenGamesPage(a).equals(PeanutsPrefs.GAMES_STATS)
                     ? "Stats: frame rate, frame times, GPU, CPU, temperature, battery and the game's RAM while you play. A four-finger tap on the game hides or shows it. Tap for the game's cover instead."
                     : "The game's cover stays on the second screen while you play. A four-finger tap on the game hides or shows it. Tap to leave it to Android.");
+        }
+        if (VaultStyle.active()) {
+            if (tvCompanionRow != null) { tvCompanionRow.view.setAlpha(0.55f); tvCompanionRow.toggle.setEnabled(false); tvCompanionRow.view.setClickable(false); tvCompanionRow.value("Temporarily unavailable"); }
+            if (besideRow != null) { besideRow.view.setAlpha(0.55f); besideRow.toggle.setEnabled(false); besideRow.view.setClickable(false); besideRow.value("Temporarily unavailable"); }
         }
         ScreensCard.refresh();   // Settings › Screens' picture of the device follows these rows
     }
@@ -487,7 +501,7 @@ public final class LibrarySettings {
      */
     static void askAlarms(Activity a) {
         if (dev.peanuts.build.BuildPipeline.exactAlarms(a)) return;
-        new AlertDialog.Builder(a).setTitle("Allow alarms")
+        new VaultLocale.Builder(a).setTitle("Allow alarms")
                 .setMessage("Overnight sets an alarm for " + dev.peanuts.build.BuildQueue.NIGHT_FROM + ":00 so the builds start on time. Allow Alarms & reminders for the app. "
                         + "Without it the app waits in the background, and Android may stop that wait before the night.")
                 .setPositiveButton("Open settings", (d, w) -> {
@@ -498,7 +512,7 @@ public final class LibrarySettings {
 
     /** "Allow file access": why, and the button to the app's All files access page */
     static void askAccess(Activity a, String why) {
-        new AlertDialog.Builder(a).setTitle("Allow file access").setMessage(why).setPositiveButton("Open settings", (d, w) -> openAccessSettings(a)).setNegativeButton("Later", null).show();
+        new VaultLocale.Builder(a).setTitle("Allow file access").setMessage(why).setPositiveButton("Open settings", (d, w) -> openAccessSettings(a)).setNegativeButton("Later", null).show();
     }
 
     /** As upstream's MainActivity.openAccessSettings: the app's own All files access page, else the list */
@@ -747,5 +761,5 @@ public final class LibrarySettings {
         d[0] = PUi.sheet(a, "Free up space", box).setPositiveButton("Done", null).show();
     }
 
-    static void error(Activity a, String msg) { if (a.isFinishing() || a.isDestroyed()) return; Haptics.play(a.getWindow().getDecorView(), Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Library").setMessage(msg).setPositiveButton("OK", null).show(); }
+    static void error(Activity a, String msg) { if (a.isFinishing() || a.isDestroyed()) return; Haptics.play(a.getWindow().getDecorView(), Haptics.Word.REJECT); new VaultLocale.Builder(a).setTitle("Library").setMessage(msg).setPositiveButton("OK", null).show(); }
 }

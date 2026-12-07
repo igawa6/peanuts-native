@@ -392,6 +392,34 @@ def timeOfDayOf = { String game -> tsvRows(game, 'time_of_day').any { it.size() 
 def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), tsvRows(g, 'aspect_plan_untested').isEmpty() ? '' : '1', fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), localPlayOf(g), androidThreadTuningOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then local_play (Profile.localPlay), then android_thread_tuning (Profile.threadTuning)
 def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
 
+ // Build the submitted artwork from its verified text-encoded source, only for Vault Native.
+def vaultBrand = nxAppId == 'peanutsbl2'
+def vaultRes = new File(buildDir, 'generated/vaultBrand/res')
+if (vaultBrand) {
+    def logo = java.util.Base64.decoder.decode(new File(repo, 'peanuts/art/vault-logo.jpg.b64').text.trim())
+    def digest = java.security.MessageDigest.getInstance('SHA-256').digest(logo).encodeHex().toString()
+    if (digest != '4c34c6091c65c8c315e4214e076d75ddf3190b100960d03b6e0ea65675745a6a') throw new GradleException('Vault artwork integrity check failed')
+    def dir = new File(vaultRes, 'drawable-nodpi'); dir.mkdirs()
+    new File(dir, 'vault_logo.jpg').bytes = logo
+    def adaptive = new File(vaultRes, 'mipmap-anydpi-v26'); adaptive.mkdirs()
+    new File(adaptive, 'vault_launcher.xml').text = '''<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/vault_icon_ground"/>
+    <foreground>
+        <inset android:drawable="@drawable/vault_logo" android:inset="6%"/>
+    </foreground>
+    <monochrome android:drawable="@drawable/vault_monochrome"/>
+</adaptive-icon>
+'''
+    def vectors = new File(vaultRes, 'drawable'); vectors.mkdirs()
+    new File(vectors, 'vault_monochrome.xml').text = '''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,24 A30,30 0,1 1,54 84 A30,30 0,1 1,54 24 M34,74 L54,31 L74,74" android:strokeWidth="6" android:strokeColor="#FFFFFFFF" android:fillColor="#00000000" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+</vector>
+'''
+    def values = new File(vaultRes, 'values'); values.mkdirs()
+    new File(values, 'vault_colors.xml').text = '<resources><color name="vault_icon_ground">#FFFF9600</color></resources>'
+}
 android {
     namespace 'dev.nxnative.android'
     compileSdk 36
@@ -400,6 +428,7 @@ android {
     defaultConfig {
         applicationId nxLive ? 'dev.bananative.android' : nxPlay ? 'dev.nxnative.android.play' : nxApp ? "dev.nxnative.android.$nxAppId" : 'dev.nxnative.android'   // PEANUTS: nxAppId
         resValue 'string', 'app_name', nxPlay || nxLive ? 'Banana Native' : nxApp ? nxLabel : 'Banana Native test'
+        manifestPlaceholders = [nxLauncherIcon: vaultBrand ? '@mipmap/vault_launcher' : '@mipmap/ic_launcher', nxLauncherRoundIcon: vaultBrand ? '@mipmap/vault_launcher' : '@mipmap/ic_launcher_round']
         minSdk nxMinSdk   // PEANUTS: 31 (see nxMinSdk above)
         targetSdk 35
         versionCode nxVersionCode
@@ -457,6 +486,7 @@ android {
     // The icon's variant badge: a "T" dot on the test app, none on the play app (res/drawable/ic_launcher_badge*.xml)
     sourceSets {
         main {
+            if (vaultBrand) res.srcDirs += vaultRes
             res.srcDirs += nxPlay || nxLive ? 'src/variant-play/res' : 'src/variant-test/res'
             java.srcDirs += 'src/ondevice/java'
             java.srcDirs += '../../dm/third_party/mistel/java'   // PEANUTS: Mistel's MIT library for .mncf cheat files, shipped unchanged (dm/third_party/mistel/README.md)

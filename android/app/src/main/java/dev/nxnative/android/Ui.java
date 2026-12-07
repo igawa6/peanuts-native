@@ -50,6 +50,7 @@ final class Ui {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
         g.setCornerRadius(radiusPx);
+        dev.peanuts.ui.VaultStyle.panel(g, fill, radiusPx);
         if (strokePx > 0) g.setStroke(strokePx, stroke);
         return g;
     }
@@ -76,6 +77,7 @@ final class Ui {
     static TextView text(Context c, CharSequence s, float sp, int colorRes, int weight) {
         TextView t = new TextView(c);
         t.setText(s);
+        dev.peanuts.ui.VaultLocale.localize(t);
         t.setTextSize(sp);
         t.setTextColor(col(c, colorRes));
         t.setTypeface(face(weight));
@@ -434,6 +436,7 @@ final class Ui {
         b.setTextColor(col(c, textColor(k)));
         style(c, b, k, 14);
         b.setOnClickListener(dev.peanuts.ui.Feel.button(l));   // PEANUTS: a button's tap clicks and dips (dev.peanuts.ui.Feel; null stays null)
+        dev.peanuts.ui.VaultLocale.localize(b);
         return b;
     }
 
@@ -517,6 +520,7 @@ final class Ui {
         g.setShape(GradientDrawable.OVAL);
         g.setColor(0xFF1E5B3A);
         v.setBackground(g);
+        dev.peanuts.ui.VaultStyle.badge(c, v);
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

@@ -75,6 +75,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Blasphemous](0100698009C6E000/README.md) | `0100698009C6E000` | 1.0.8 | 8.3.1 | Unity 2017.4.28f1 IL2CPP, FMOD | NVN |
 | [Blasphemous 2](010040801A4C8000/README.md) | `010040801A4C8000` | 1.0.8 | 15.3.2 | Unity 2021.3.20f1 IL2CPP, FMOD | NVN |
 | [Bluey: The Videogame](01008C2019598000/README.md) | `01008C2019598000` | 1.0.13 | 19.3.14 | Unity 2022.3.62f2 IL2CPP, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [Borderlands 2: Game of the Year Edition](010096F00FF22000/README.md) | `010096F00FF22000` | 1.0.2 | 9.3.0 | Unreal Engine 3, Wwise | NVN <!-- PEANUTS: experimental; Android and shader tables pending --> |
 | [Brain Memory Training Academy](0100F5D01DA3A000/README.md) | `0100F5D01DA3A000` | 1.0.0 (base) | 16.2.4 | Unity 2022.3.5f1 IL2CPP | NVN |
 | [Broforce](010060A00B53C000/README.md) | `010060A00B53C000` | 1.1.3167 | 5.4.0 | Unity 2017.4.7f1 IL2CPP, FMOD | NVN <!-- PEANUTS: a Peanuts profile, run on Android only --> |
 | [Captain Tsubasa 2: World Fighters](01009720213B0000/README.md) | `01009720213B0000` | 1.0.6 | 18.3.1 | Unreal, Wwise | NVN <!-- PEANUTS: Peanuts-only profile --> |

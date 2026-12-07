@@ -362,6 +362,113 @@ public final class ModsSection {
         body.addView(buttons, SectionUi.lp(0, 4));
     }
 
+    private String vaultText(String pt, String en) {
+        return dev.peanuts.ui.VaultLocale.portuguese(a) ? pt : en;
+    }
+
+    private String vaultTranslationLabel(ModStore.Mod m) {
+        boolean complete = dev.peanuts.mods.VaultTranslation.base(m) && dev.peanuts.mods.VaultTranslation.lilith(m);
+        return m.name + " — " + (complete ? vaultText("Jogo + Lilith", "Game + Lilith")
+                : vaultText("Localização parcial", "Partial localization"));
+    }
+
+    private Runnable vaultDone;
+    private boolean vaultPick;
+
+    public static boolean vaultLanguage(String titleId) {
+        return dev.peanuts.ui.VaultStyle.active() && dev.peanuts.mods.VaultTranslation.TITLE.equalsIgnoreCase(titleId);
+    }
+    public static String vaultLanguageLabel(Activity a, String titleId, String name, String game, String pack) {
+        ModsSection s = new ModsSection(a, new SectionUi(a), titleId, name, game, pack);
+        if (s.home == null) return s.vaultText("Prepare o jogo primeiro", "Build the game first");
+        List<ModStore.Mod> mods = ModRuntime.mods(s.home, titleId);
+        ModStore.Mod chosen = null; int active = 0;
+        for (ModStore.Mod m : mods) if (m.enabled && dev.peanuts.mods.VaultTranslation.legacy(m)) { chosen = m; active++; }
+        if (active == 1 && dev.peanuts.mods.VaultTranslation.candidate(chosen))
+            return s.vaultText("Português (Brasil)", "Portuguese (Brazil)") + " · " + chosen.name;
+        if (dev.peanuts.mods.VaultTranslation.automaticPending(ModRuntime.modsRoot(s.home)))
+            return s.vaultText("Português (Brasil) — aplicação automática ao iniciar", "Portuguese (Brazil) — automatic at next start");
+        if (active > 0) return s.vaultText("Tradução antiga ou conflitante — selecione Rev4", "Old or conflicting translation — select Rev4");
+        return s.vaultText("Inglês — original", "English — original");
+    }
+    public static void vaultGameLanguage(Activity a, String titleId, String name, String game, String pack, Runnable done) {
+        ModsSection s = new ModsSection(a, new SectionUi(a), titleId, name, game, pack);
+        if (s.home == null) { s.message(s.vaultText("Idioma do jogo", "Game language"), s.vaultText("Prepare o jogo primeiro.", "Build the game first.")); return; }
+        s.vaultDone = done;
+        s.vaultTranslationChoose();
+    }
+    private void importVaultLanguage(Activity owner, Uri doc) {
+        new Thread(() -> {
+            File tmp = null; String error = null;
+            try {
+                tmp = File.createTempFile("vault_lang_", ".zip", owner.getCacheDir());
+                try (java.io.InputStream in = owner.getContentResolver().openInputStream(doc); java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+                    if (in == null) throw new IOException("Cannot open ZIP");
+                    byte[] buf = new byte[65536]; long total = 0; int n;
+                    while ((n = in.read(buf)) != -1) {
+                        total += n; if (total > 32L*1024*1024) throw new IOException("ZIP too large");
+                        out.write(buf, 0, n);
+                    }
+                }
+                dev.peanuts.mods.VaultTranslation.importZip(tmp, ModRuntime.modsRoot(home), titleId);
+            } catch (IOException | RuntimeException e) { error = e.toString(); }
+            finally { if (tmp != null) tmp.delete(); }
+            final String problem = error;
+            MAIN.post(() -> {
+                importTitle = null; importText = null;
+                if (!owner.isFinishing() && !owner.isDestroyed()) {
+                    if (problem == null) {
+                        if (vaultDone != null) vaultDone.run();
+                        Toast.makeText(owner, vaultText("Tradução instalada. Reinicie o jogo.", "Translation installed. Restart the game."), Toast.LENGTH_LONG).show();
+                    } else message(vaultText("ZIP recusado", "ZIP rejected"), problem);
+                }
+                renderCurrent(); poll();
+                if (listChanged != null) listChanged.run();
+            });
+        }, "vault-language-import").start();
+    }
+
+    private void vaultTranslationChoose() {
+        if (importTitle != null || deleteTitle != null) return;
+        List<ModStore.Mod> langs = dev.peanuts.mods.VaultTranslation.candidates(ModRuntime.mods(home, titleId));
+        boolean pending = dev.peanuts.mods.VaultTranslation.automaticPending(ModRuntime.modsRoot(home));
+        String[] labels = new String[langs.size() + 2];
+        labels[labels.length - 1] = vaultText("Português (Brasil) — aplicar Rev4 automaticamente", "Portuguese (Brazil) — automatically apply Rev4");
+        labels[0] = vaultText("Inglês — original (desativar traduções)", "English — original (disable translations)");
+        int checked = 0, active = 0;
+        for (int i = 0; i < langs.size(); i++) {
+            ModStore.Mod m = langs.get(i);
+            labels[i + 1] = vaultText("Português / tradução: ", "Translation: ") + vaultTranslationLabel(m);
+            if (m.enabled) { checked = i + 1; active++; }
+        }
+        if (pending && active == 0) checked = labels.length - 1;
+        new AlertDialog.Builder(a)
+                .setTitle(vaultText("Idioma do jogo", "Game language"))
+                .setSingleChoiceItems(labels, active > 1 ? -1 : checked, (d, which) -> {
+                    d.dismiss();
+                    if (importTitle != null || deleteTitle != null) return;
+                    try {
+                        if (which == labels.length - 1) {
+                            dev.peanuts.mods.VaultTranslation.requestAutomatic(ModRuntime.modsRoot(home));
+                        } else {
+                            String folder = which == 0 ? null : langs.get(which - 1).dir.getName();
+                            dev.peanuts.mods.VaultTranslation.select(ModRuntime.modsRoot(home), titleId, folder);
+                        }
+                        if (vaultDone != null) vaultDone.run();
+                        Toast.makeText(a, vaultText("Reinicie o jogo para aplicar o idioma.", "Restart the game to apply the language."), Toast.LENGTH_SHORT).show();
+                    } catch (IOException e) {
+                        message(vaultText("Não foi possível alterar o idioma", "Could not change game language"), e.toString());
+                    }
+                    renderCurrent();
+                })
+                .setNeutralButton(vaultText("Importar tradução ZIP", "Import translation ZIP"), (d, w) -> {
+                    vaultPick = true;
+                    pickFor = this;
+                    ModImportUi.pickZip(a, LibrarySettings.REQ_MOD_ZIP);
+                })
+                .setNegativeButton(vaultText("Cancelar", "Cancel"), null).show();
+    }
+
     /** One mod: its name, what it carries, when it applies (a chip: Next start, Needs a build, Built), its switch, and the bin after the switch. The switch and the bin are off while a mod is being installed (its folder is being written) */
     private View modRow(ModStore.Mod m, boolean enabled, String when) {
         View row = ui.toggle(m.hasCode() ? "⚙️" : "🧩", m.name, when == null ? "Not made for this version of the game" : what(m), m.enabled, (b, on) -> setEnabled(m, on, b));
@@ -583,7 +690,8 @@ public final class ModsSection {
     /** The zip picker's result; displayName: the picked file's name, the mod's name when its layout has none */
     public static void pickedZip(Activity a, Uri doc, String displayName) {
         ModsSection s = startImport();
-        if (s != null) ModImportUi.importZip(a, doc, ModRuntime.modsRoot(s.home), s.titleId, displayName, ModdedBuild.buildIds(s.pack), s.gameFiles(), ModsSection::importProgress, (ok, message) -> importDone(a, s, ok, message));
+        if (s != null && s.vaultPick) { s.vaultPick = false; s.importVaultLanguage(a, doc); }
+        else if (s != null) ModImportUi.importZip(a, doc, ModRuntime.modsRoot(s.home), s.titleId, displayName, ModdedBuild.buildIds(s.pack), s.gameFiles(), ModsSection::importProgress, (ok, message) -> importDone(a, s, ok, message));
     }
 
     /** The section the pick was for, with its import marked as started; null when there is none (the app was started again while the picker showed) or another import runs */

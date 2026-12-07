@@ -176,6 +176,20 @@ final class Job {
     }
     // PEANUTS end
 
+    // BL2: a change in the UE3 reader must invalidate discovery, not only translation.
+    // Persist the revision on the job so ordinary Pause/Resume does not rescan.
+    synchronized boolean bl2DiscoveryNeedsReset() {
+        return "010096F00FF22000".equals(titleId()) && o.optInt("bl2_discovery_revision", 0) != 2;
+    }
+
+    synchronized void resetBl2Discovery() throws JSONException {
+        for (String s : new String[] {"split", "shaders", "pack"})
+            o.getJSONObject("steps").put(s, new JSONObject().put("state", "pending").put("done", 0).put("total", 0).put("stage", ""));
+        o.remove("shader_cache");
+        o.put("apk", apk());
+        o.put("bl2_discovery_revision", 2);
+    }
+
     /** Starts the chain's steps over with this APK's versions; the caller deletes their outputs */
     synchronized void resetChainSteps() throws JSONException {
         // the split is the dump's and stays valid, but a finished job deleted it: then it is made again too

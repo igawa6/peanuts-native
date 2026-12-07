@@ -66,7 +66,7 @@ final class PadFocus {
     }
 
     /** An AlertDialog builder whose dialogs work with a controller: B cancels, the focus frame shows, a choice list shows its selection */
-    static class Builder extends AlertDialog.Builder {
+    static class Builder extends dev.peanuts.ui.VaultLocale.Builder {
         Builder(Context c) { super(c); }
         Builder(Context c, int theme) { super(c, theme); }
 

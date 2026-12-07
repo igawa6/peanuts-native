@@ -54,6 +54,7 @@ public final class PUi {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
         g.setCornerRadius(radiusPx);
+        VaultStyle.panel(g, fill, radiusPx);
         if (strokePx > 0) g.setStroke(strokePx, stroke);
         return g;
     }
@@ -80,6 +81,7 @@ public final class PUi {
     public static TextView text(Context c, CharSequence s, float sp, int colorRes, int weight) {
         TextView t = new TextView(c);
         t.setText(s);
+        VaultLocale.localize(t);
         t.setTextSize(sp);
         t.setTextColor(col(c, colorRes));
         t.setTypeface(face(weight));
@@ -236,7 +238,7 @@ public final class PUi {
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setContentDescription(s + ": tap for details");
-        t.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle(title).setMessage(message).setPositiveButton("OK", null).show());
+        t.setOnClickListener(v -> new VaultLocale.Builder(a).setTitle(title).setMessage(message).setPositiveButton("OK", null).show());
         return t;
     }
 
@@ -442,6 +444,7 @@ public final class PUi {
         b.setTextColor(col(c, textColor(k)));
         style(c, b, k, 14);
         b.setOnClickListener(l);
+        VaultLocale.localize(b);
         return b;
     }
 
@@ -525,6 +528,7 @@ public final class PUi {
         g.setShape(GradientDrawable.OVAL);
         g.setColor(0xFF1E5B3A);
         v.setBackground(g);
+        VaultStyle.badge(c, v);
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -644,14 +648,14 @@ public final class PUi {
         int p = dp(a, 20);
         content.setPadding(p, dp(a, 4), p, dp(a, 8));
         sv.addView(content);
-        return new AlertDialog.Builder(a).setTitle(title).setView(sv);
+        return new VaultLocale.Builder(a).setTitle(title).setView(sv);
     }
 
     /**
      * Asks before something is deleted or forgotten: what goes and what stays, in the message; the yes button in the danger color, Cancel the default.
      */
     public static void confirmDanger(Activity a, String title, CharSequence message, String yes, Runnable r) {
-        AlertDialog d = new AlertDialog.Builder(a).setTitle(title).setMessage(message)
+        AlertDialog d = new VaultLocale.Builder(a).setTitle(title).setMessage(message)
                 .setPositiveButton(yes, (x, w) -> r.run()).setNegativeButton("Cancel", null).create();
         d.setOnShowListener(x -> {
             Button b = d.getButton(AlertDialog.BUTTON_POSITIVE);

@@ -1,0 +1,7 @@
+# Vault Native v0.1.16.1 — local PT-BR localization hotfix
+
+Game options → Game language → Import translation ZIP. Pick Vault_Native_BL2_PTBR_Rev4_DLC2.zip (SHA-256 4750d80871d81a52035b60fe1931e359b48373954ee68a1e28627f60589ed212). Only base INT and DLC 2 INT files are extracted into the local mod, not audit folders as SD data. The diagnostic is not selectable, and selecting a valid translation disables older translation-only mods. English disables recognized localization-only mods. Restart the game. Native language is set to en-US so the external INT files are read. Manual overrides or mixed gameplay mods can still affect localization. No translation/game data committed; the user supplies the ZIP. Preserve the original credits in Leia-me.txt (Tribo Gamer, M.I.L. Traduções, PINHATT). Same package/signing; no NUP, save, or shader changes. New selector and importer need device validation.
+
+## v0.1.16.2 — automatic local application
+
+On first start, reuse an installed corrected translation or verify the exact Rev4 ZIP by SHA-256 in the game home, game parent, public Downloads or app Downloads, then install and enable its base and DLC overlays. No network and no bundled translation data. If the ZIP is missing or inaccessible, auto installation remains pending; old localization-only diagnostic mods are disabled. Explicit English persists. Game options has an automatic retry choice. Android storage access is required for public Downloads. No NUP or save modifications.

@@ -662,6 +662,17 @@ public final class PackService extends Service {
                 return;
             }
             dropOtherSplitScans(j);
+            if (j.bl2DiscoveryNeedsReset()) {
+                stepLog(j, "BL2 discovery revision changed: discarding old discovery and translation outputs; keeping the NUP and rewritten modules");
+                Outputs.delete(new File(j.dir(), "split"));
+                Job.deleteTree(new File(j.dir(), "split.tmp"));
+                Job.deleteTree(j.splitScan(this));
+                Job.deleteTree(j.ueShaders(this));
+                j.deleteResults(this);
+                Job.deleteTree(new File(j.dir(), "lib"));
+                j.resetBl2Discovery();
+                save(j, true);
+            }
             if (j.apkChanged()) {
                 stepLog(j, "the job's shaders are from another app version: translating them again");
                 j.resetChainSteps();
@@ -1136,6 +1147,18 @@ public final class PackService extends Service {
                     }
                 }
                 // PEANUTS end
+                // BL2 experimental: scan both the merged game and the NUP's separate add-ons.
+                if ("010096F00FF22000".equals(j.titleId()) && Nup.isNup(dump)) {
+                    List<String> addons = new ArrayList<>();
+                    for (Nup.Pkg p : Nup.open(dump).of(Nup.ADDON)) {
+                        if (p.titleId == 0x010096F00FF23001L || p.titleId == 0x010096F00FF23002L)
+                            addons.add(Nup.spec(dump, p.selector(), "romfs"));
+                    }
+                    if (!addons.isEmpty()) {
+                        argv = java.util.Arrays.copyOf(argv, argv.length + 1);
+                        argv[argv.length - 1] = String.join("\u001f", addons);
+                    }
+                }
                 break;
             case "shaders": {
                 // the split went (a finished job deletes it; an APK update then translates again), or it is not complete (no marker; also an older build's split/): split first
@@ -1452,6 +1475,14 @@ public final class PackService extends Service {
         File have = new File(split, "shader_map.tsv");
         try {
             File want = new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv");
+            if ("010096F00FF22000".equals(j.titleId()) && !want.isFile()) {
+                String unread = splitUnread(j);
+                if (unread != null) return unread;
+                int count = ShaderLibs.mapKeys(have).size();
+                String why = "BL2 experimental: no reference shader map yet; extracted " + count + " shader keys. Tables: " + split.getAbsolutePath();
+                failure = new PrepareText.Failure("Borderlands 2 shader discovery finished. The experimental profile still needs its reference tables. Share the build log.", why, PrepareText.FIX_RETRY);
+                return why;
+            }
             if (tableRows(Files.readAllBytes(want.toPath())).equals(tableRows(Files.readAllBytes(have.toPath())))) return null;   // PEANUTS: without the comment lines (shader_split.py tables_data, upstream's since Banana Native v0.3.22; table_rows before: the header prose changed with the tool's wording on 2026-10-28, and 86 profiles carry the older prose)
             if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;   // a registered build that lacks only the profile's optional shaders (the shaders step leaves them out); PEANUTS: j.version(): or only what another listed version of the game has, checked before any message below
             if (dev.peanuts.build.RuntimeShaderMap.missingRuntime(want, have) != null) return null;   // PEANUTS: boot-generated shaders are completed by Build, not missing DLC

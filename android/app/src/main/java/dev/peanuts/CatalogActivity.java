@@ -33,6 +33,7 @@ public final class CatalogActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (dev.peanuts.ui.VaultStyle.active()) { finish(); return; }
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(PUi.col(this, dev.nxnative.android.R.color.bn_bg));
         setContentView(frame);

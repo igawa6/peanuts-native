@@ -1,0 +1,636 @@
+Settings	Configurações
+Language	Idioma
+App language	Idioma do aplicativo
+English	Inglês
+Portuguese (Brazil)	Português (Brasil)
+Library	Biblioteca
+Console	Console
+Graphics	Gráficos
+Controls	Controles
+Screens	Telas
+Users	Usuários
+App	Aplicativo
+Help	Ajuda
+Developer	Desenvolvedor
+About	Sobre
+Overview	Visão geral
+Games	Jogos
+Credits	Créditos
+Licenses	Licenças
+All	Todos
+Ready	Pronto
+Building	Preparando
+Not built	Não preparado
+Not built yet	Ainda não preparado
+Built	Preparado
+Build	Preparar
+Build…	Preparar…
+Builds	Preparações
+Open Builds	Ver preparações
+Build all	Preparar todos
+Build all…	Preparar todos…
+Now	Agora
+History	Histórico
+Play	Jogar
+Continue	Continuar
+Pause	Pausar
+Resume	Retomar
+Stop	Parar
+Stop all	Parar todos
+Stop the game	Encerrar o jogo
+Retry	Tentar novamente
+Try again	Tentar novamente
+Try anyway	Tentar mesmo assim
+Go on anyway	Continuar mesmo assim
+Dismiss	Dispensar
+Cancel	Cancelar
+Close	Fechar
+Back	Voltar
+Next	Avançar
+Done	Concluído
+Yes	Sim
+No	Não
+On	Ligado
+Off	Desligado
+Auto	Automático
+Automatic	Automático
+Default	Padrão
+Game default	Padrão do jogo
+Game owned	Controlado pelo jogo
+Custom	Personalizado
+Recommended	Recomendado
+System	Sistema
+None	Nenhum
+Never	Nunca
+Always	Sempre
+Enabled	Ativado
+Disabled	Desativado
+Unavailable	Indisponível
+Temporarily unavailable	Temporariamente indisponível
+Optional	Opcional
+Details	Detalhes
+Hide details	Ocultar detalhes
+Show details	Mostrar detalhes
+View	Visualização
+Show	Mostrar
+Hide	Ocultar
+Search	Buscar
+Search every setting	Buscar nas configurações
+Search games	Buscar jogos
+Clear	Limpar
+Apply	Aplicar
+Save	Salvar
+Reset	Redefinir
+Reset to defaults	Restaurar padrões
+Remove	Remover
+Delete	Excluir
+Install	Instalar
+Install again	Reinstalar
+Download	Baixar
+Downloading	Baixando
+Update	Atualizar
+Updates	Atualizações
+Check for updates	Buscar atualizações
+App update	Atualização do aplicativo
+Changelog	Histórico de alterações
+Beta updates	Atualizações beta
+New version	Nova versão
+No updates	Sem atualizações
+Questions and answers	Perguntas e respostas
+FAQ	Perguntas frequentes
+Share log	Compartilhar log
+Share log…	Compartilhar log…
+Share build log	Compartilhar log de preparação
+Copy report	Copiar relatório
+Copy	Copiar
+Copied	Copiado
+Report a bug	Relatar um problema
+Readiness check	Verificação de compatibilidade
+Graphics self-test	Autoteste gráfico
+Checks	Verificações
+Questions and logs	Perguntas e logs
+Logs	Logs
+Advanced	Avançado
+Advanced switches	Opções avançadas
+Tester settings	Configurações de teste
+ADB control (debug)	Controle ADB (depuração)
+Developer view	Visão de desenvolvedor
+Testing	Testes
+Mods & Cheats	Mods e trapaças
+Mods	Mods
+Cheats	Trapaças
+Cheat files	Arquivos de trapaças
+Saves	Dados salvos
+Save data	Dados salvos
+Game options	Opções do jogo
+Companion	Companion
+Files	Arquivos
+More	Mais
+Vault Local	Vault Local
+Peanuts Local	Vault Local
+Play together	Jogar juntos
+Play together on this Wi-Fi	Joguem juntos nesta rede Wi-Fi
+Graphics quality	Qualidade gráfica
+Upscaling quality	Qualidade da ampliação
+GPU driver	Driver de GPU
+Driver	Driver
+Picture	Imagem
+Speed	Desempenho
+Resolution	Resolução
+Resolution scale	Escala de resolução
+Window	Janela
+3D scene	Cena 3D
+Upscaler	Ampliação de imagem
+Motion clarity	Nitidez em movimento
+Sharpness	Nitidez
+Temporal sharpness	Nitidez temporal
+FSR sharpness	Nitidez do FSR
+Display	Exibição
+Aspect ratio	Proporção da tela
+Frame rate cap	Limite de FPS
+Frame generation	Geração de quadros
+Hold 60 fps	Manter 60 FPS
+Full game speed	Velocidade normal do jogo
+Dynamic resolution	Resolução dinâmica
+Console mode	Modo do console
+Docked	Modo TV
+Handheld	Portátil
+Overlay	Sobreposição
+Fit	Ajustar
+Fit (keep aspect)	Ajustar (manter proporção)
+Stretch	Esticar
+Fill	Preencher
+CRT filter	Filtro CRT
+CRT filter on the bottom screen	Filtro CRT na tela inferior
+Quality	Qualidade
+Performance	Desempenho
+Balanced	Equilibrado
+Ultra performance	Desempenho máximo
+Native	Nativo
+Low	Baixo
+Medium	Médio
+High	Alto
+Very high	Muito alto
+Fast	Rápido
+Normal	Normal
+Slow	Lento
+GPU timing	Tempos da GPU
+Instanced draws	Desenhos por instância
+Classic render passes	Passes de renderização clássicos
+Background pipelines	Pipelines em segundo plano
+RAM saver	Economia de RAM
+Use fast cores	Usar núcleos rápidos
+Pause on return	Pausar ao retornar
+Extra environment	Variáveis de ambiente extras
+Button mapping	Mapeamento dos botões
+Buttons	Botões
+Touch	Toque
+Controller	Controle
+Controller: in-game panel	Controle: painel durante o jogo
+On-screen controls	Controles na tela
+Show / hide button	Botão mostrar/ocultar
+Quick menu button	Botão do menu rápido
+Rumble	Vibração
+Motion sensitivity	Sensibilidade de movimento
+Rumble on	Vibração ligada
+Rumble off	Vibração desligada
+No rumble	Sem vibração
+buttons as in Settings	botões conforme as configurações
+own buttons	botões personalizados
+As in Settings	Conforme as configurações
+Game language	Idioma do jogo
+Phone's language	Idioma do celular
+Time of day	Horário do dia
+Back up saves	Fazer backup dos saves
+Restore saves	Restaurar saves
+Import save	Importar save
+Copy to another user	Copiar para outro usuário
+Delete save data	Excluir dados salvos
+Back up, restore and import	Fazer backup, restaurar e importar
+Pack, folders and shortcut	Pacote, pastas e atalho
+Game files	Arquivos do jogo
+Pack	Pacote
+Folders	Pastas
+Game folder	Pasta de jogos
+Update and DLC folder	Pasta de atualizações e DLCs
+Build folder	Pasta de preparação
+Frontend pictures	Imagens da biblioteca
+Frontend folder	Pasta de imagens
+Add folder	Adicionar pasta
+Rescan	Escanear novamente
+Space	Espaço
+Storage	Armazenamento
+Load NSP / XCI directly	Carregar NSP / XCI diretamente
+Free up space	Liberar espaço
+Delete original dumps of games already built	Excluir arquivos originais de jogos já preparados
+Play time	Tempo de jogo
+Played	Tempo jogado
+Keys and firmware	Chaves e firmware
+Keys	Chaves
+Firmware	Firmware
+Clock	Relógio
+Only while charging	Somente durante o carregamento
+Overnight	Durante a noite
+A new build starts only while the phone charges	Uma nova preparação só começa quando o celular está carregando
+Second screen	Segunda tela
+Bottom screen	Tela inferior
+Games without a companion	Jogos sem Companion
+Swap screens	Trocar telas
+Companion beside the game	Companion ao lado do jogo
+Companion on a TV	Companion na TV
+Dual-screen companions	Companions de duas telas
+Dual-screen companion	Companion de duas telas
+TV and monitors	TV e monitores
+Screen rotation	Rotação da tela
+Keep the screen on while preparing	Manter a tela ligada durante a preparação
+Landscape	Paisagem
+Portrait	Retrato
+Screens off	Desligar telas
+Home view	Visualização inicial
+Theme	Tema
+Look	Aparência
+Feel	Experiência
+Haptics	Resposta tátil
+Motion	Animações
+Sounds	Sons
+Pop-ups	Notificações flutuantes
+Pop-up place	Posição das notificações
+Pop-up time	Duração das notificações
+Pop-up size	Tamanho das notificações
+Pop-ups at once	Notificações simultâneas
+Pop-up sound	Som das notificações
+In-game panel	Painel durante o jogo
+Mods tab	Aba de mods
+Build kits	Kits de preparação
+Mod kits	Kits de mods
+Extras	Extras
+Smooth Experience	Experiência fluida
+Start screen	Tela inicial
+Preparing graphics notice	Aviso de preparação gráfica
+Graphics driver notice	Aviso de driver gráfico
+Play with other apps' sound	Jogar com som de outros aplicativos
+Menu sounds	Sons do menu
+Reduced	Reduzido
+Black	Preto
+Monochrome	Monocromático
+Game art	Arte do jogo
+Classic	Clássico
+Paper	Papel
+Contours	Contornos
+Horizon	Horizonte
+Liquid frost	Vidro fosco
+Iridescent	Iridescente
+Winter	Inverno
+Supported game	Jogo compatível
+Supported games	Jogos compatíveis
+Recognized downloadable content	Conteúdos adicionais reconhecidos
+Game of the Year add-on (DLC Unlocker)	Conteúdos da edição Game of the Year (desbloqueador de DLCs)
+Both add-on packages were recognized at launch. Full DLC campaign playthroughs have not yet been validated.	Os dois pacotes de DLC foram reconhecidos na inicialização. As campanhas completas ainda não foram validadas.
+An unofficial Android compatibility project for Borderlands 2.	Projeto não oficial de compatibilidade Android para Borderlands 2.
+The app, the games in it and the people who made it.	O aplicativo, seus jogos e as pessoas que o desenvolveram.
+The app, its games, credits, licenses and Peanuts cracked	O aplicativo, seus jogos, créditos e licenças
+Made by	Desenvolvido por
+Contributors	Colaboradores
+Everyone on GitHub	Todos no GitHub
+Thanks to everyone who tested a game on their device and wrote what they saw.	Obrigado a todos que testaram jogos em seus dispositivos e relataram os resultados.
+The list of games is not in this build.	A lista de jogos não está incluída nesta versão.
+How the game is drawn and how fast it runs. What is not set here follows Settings.	Como o jogo é renderizado e seu desempenho. Opções não definidas aqui seguem as configurações gerais.
+Cheats and mods you added from this device. A cheat works at once in the game, a mod from its next start.	Trapaças e mods adicionados neste dispositivo. Trapaças funcionam imediatamente; mods, na próxima inicialização.
+Add cheats or mods from this device	Adicionar trapaças ou mods deste dispositivo
+The game's saves: back one up, bring one back, or give it to another user.	Dados salvos: faça backup, restaure ou copie para outro usuário.
+The game's own switches and its language. Most apply from the next start.	Opções e idioma do jogo. A maioria vale a partir da próxima inicialização.
+Rumble, buttons and motion for this game. What is not set here follows Settings.	Vibração, botões e movimento. Opções não definidas aqui seguem as configurações gerais.
+The second screen's page made for this game, and what that screen shows while it runs.	Página da segunda tela e o que ela mostra durante o jogo.
+Makes the game from your files: the base, its update and DLC, where it goes and how long it takes.	Prepara o jogo com seus arquivos: base, atualização e DLCs, destino e duração.
+The game's files, its pack, its folders and its shortcut.	Arquivos, pacote, pastas e atalho do jogo.
+Your play time, the newest log for a bug report, and the game's details.	Tempo jogado, log mais recente para relatar problemas e detalhes do jogo.
+For testing and troubleshooting. Each switch starts at Auto.	Para testes e solução de problemas. Todas as opções começam no automático.
+For testing. Every switch at Auto	Para testes. Todas as opções no automático
+Share log, title ID and folders	Compartilhar log, ID do jogo e pastas
+Where the app finds your games, the space they take and the time you played.	Onde o aplicativo encontra os jogos, espaço ocupado e tempo jogado.
+What games find on a console of their own: its keys, its firmware and its clock.	Chaves, firmware e relógio do console.
+For every game. A game's own settings come first.	Para todos os jogos. As configurações específicas têm prioridade.
+What each screen shows, where the companion goes, and when the screen stays on.	O que cada tela mostra, onde fica o Companion e quando a tela permanece ligada.
+Who plays, and the Miis and amiibo games can use.	Quem joga e quais Miis e amiibo os jogos podem usar.
+How the app looks and feels, its pop-ups, its in-game panel, and its updates.	Aparência, animações, notificações, painel durante o jogo e atualizações.
+Checks for this device, the log, and answers to common questions.	Verificações do dispositivo, logs e respostas a perguntas frequentes.
+For testing and for adb. Leave these as they are unless you were asked to change one.	Para testes e ADB. Deixe estas opções como estão, a menos que seja necessário alterá-las.
+Game, update and DLC folders, builds, space and play time	Pastas de jogos, atualizações e DLCs, preparações, espaço e tempo jogado
+Keys, firmware and the clock	Chaves, firmware e relógio
+GPU driver, picture and speed	Driver de GPU, imagem e desempenho
+Buttons, touch controls and the controller	Botões, controles de toque e controle físico
+Readiness check, self-test, log and answers	Compatibilidade, autoteste, logs e respostas
+Advanced, tester settings, adb and Developer view	Opções avançadas, testes, ADB e visão de desenvolvedor
+Importing the game	Importando o jogo
+Converting the game's code	Convertendo o código do jogo
+Finding the shaders	Localizando shaders
+Making shaders for this phone	Preparando shaders para este celular
+Finishing up	Finalizando
+Installing the companion	Instalando o Companion
+Preparing	Preparando
+Prepare	Preparar
+Prepare again	Preparar novamente
+Rebuild	Recompilar
+Rebuild, import again	Recompilar, importar novamente
+Import	Importar
+Import again	Importar novamente
+Import again with DLC	Importar novamente com DLC
+Export	Exportar
+Export pack…	Exportar pacote…
+Import pack…	Importar pacote…
+On this device	Neste dispositivo
+Add to home screen	Adicionar à tela inicial
+Home screen shortcut	Atalho da tela inicial
+Import pack, home screen shortcut	Importar pacote, atalho da tela inicial
+Add your game	Adicionar seu jogo
+Add keys…	Adicionar chaves…
+Choose firmware…	Selecionar firmware…
+Add a DLC folder	Adicionar pasta de DLCs
+Add to queue	Adicionar à fila
+Remove from queue	Remover da fila
+Build stopped	Preparação interrompida
+Stopped	Interrompido
+Starting	Iniciando
+Queued	Na fila
+Waiting	Aguardando
+Paused	Pausado
+Nothing builds now	Nenhum jogo em preparação
+No builds yet	Nenhuma preparação ainda
+Up next	A seguir
+The build queue is paused	A fila de preparação está pausada
+Waiting: the phone is hot	Aguardando: celular quente
+Waiting: the battery is low	Aguardando: bateria baixa
+The last build was stopped	A última preparação foi interrompida
+The last build stopped	A última preparação parou
+The build stopped.	A preparação foi interrompida.
+Stopped by you	Interrompido por você
+Stopped by you. What it made so far is kept.	Interrompido por você. O progresso foi preservado.
+Stopped: not enough space	Interrompido: espaço insuficiente
+Stopped: its shaders need the DLC	Interrompido: os shaders precisam da DLC
+Stopped: a game file is gone	Interrompido: arquivo do jogo ausente
+Stopped: a game file is damaged	Interrompido: arquivo do jogo danificado
+Stopped: untested game version	Interrompido: versão do jogo não testada
+Stopped: the game files cannot be used	Interrompido: arquivos do jogo incompatíveis
+Stopped: it made no progress	Interrompido: sem progresso
+Not enough space. What it made so far is kept.	Espaço insuficiente. O progresso foi preservado.
+Its shaders need DLC that was not imported.	Os shaders precisam de DLCs que não foram importadas.
+A game file is no longer where it was found.	Um arquivo do jogo não está mais no local original.
+This game version is untested.	Esta versão do jogo não foi testada.
+Less than a minute	Menos de um minuto
+Under a minute	Menos de um minuto
+Today	Hoje
+Yesterday	Ontem
+Each step, the queue and what stopped.	Cada etapa, a fila e as interrupções.
+The build stops now. Resume goes on where it stopped.	A preparação foi pausada. Retomar continua de onde parou.
+It goes on with the screens off and when you leave the app.	Continua mesmo com as telas desligadas ou fora do aplicativo.
+They stay on this device. Nothing is uploaded.	Os arquivos ficam neste dispositivo. Nada é enviado.
+Game page	Página do jogo
+Open the game page	Abrir página do jogo
+Checking your built games.	Verificando seus jogos preparados.
+Allow file access	Permitir acesso aos arquivos
+Dump folders need it, .nup files do not.	Pastas de arquivos extraídos precisam dessa permissão; arquivos .nup, não.
+Allow	Permitir
+Remove from list	Remover da lista
+Reading the game files…	Lendo os arquivos do jogo…
+Not now	Agora não
+Later	Mais tarde
+Shader update	Atualização de shaders
+Shader update available	Atualização de shaders disponível
+Update shaders	Atualizar shaders
+DLC that goes in	DLCs incluídas
+Build with it	Preparar com este conteúdo
+No games found	Nenhum jogo encontrado
+No results	Nenhum resultado
+Blue industrial panels and a subtle Vault stencil.	Painéis industriais azuis e símbolos Vault discretos.
+The game's own settings (tap its tile) override these.	As configurações específicas de cada jogo têm prioridade sobre estas.
+The controller, or the phone without one	O controle ou o celular, se não houver controle
+How far the phone's gyro turns the aim; from the next start	Sensibilidade do giroscópio na mira; vale na próxima inicialização
+The game will follow global settings. Extra environment lines are kept.	O jogo seguirá as configurações gerais. Variáveis de ambiente extras serão mantidas.
+Cheats and mods in the quick menu	Trapaças e mods no menu rápido
+No dual-screen companion for this game	Sem Companion de duas telas para este jogo
+The builds that end on this device show here: how long each one took, and why one stopped and what helps.	As preparações concluídas aparecem aqui, com duração, causas de interrupção e possíveis soluções.
+A game's page builds it, and Build all builds every game that needs it, one after the other. History shows the builds that ended.	Prepare um jogo pela página dele ou use Preparar todos. O histórico mostra as preparações encerradas.
+Make your own Miis for games	Crie seus próprios Miis para os jogos
+Files and folders	Arquivos e pastas
+Notes	Notas
+Hide notes	Ocultar notas
+Show older releases	Mostrar versões anteriores
+System is the phone's own driver.	Sistema usa o driver original do celular.
+Restart	Reiniciar
+Restart game	Reiniciar jogo
+Exit	Sair
+Menu	Menu
+Quick menu	Menu rápido
+Pause game	Pausar jogo
+Resume game	Retomar jogo
+Screenshot	Captura de tela
+Take screenshot	Capturar tela
+Performance overlay	Sobreposição de desempenho
+Statistics	Estatísticas
+Stats	Estatísticas
+Temperature	Temperatura
+Battery	Bateria
+Memory	Memória
+Frame time	Tempo de quadro
+Audio	Áudio
+Volume	Volume
+Mute	Silenciar
+Full screen	Tela cheia
+Borderless	Sem bordas
+Use recommended	Usar recomendado
+Not set	Não definido
+No mods	Sem mods
+No cheats	Sem trapaças
+Add mod	Adicionar mod
+Add cheats	Adicionar trapaças
+Install from file	Instalar de arquivo
+Import from file	Importar de arquivo
+No saves	Sem saves
+Backup	Backup
+Restore	Restaurar
+Select	Selecionar
+Select all	Selecionar todos
+Deselect all	Desmarcar todos
+Browse	Procurar
+Choose file	Selecionar arquivo
+Choose folder	Selecionar pasta
+Open folder	Abrir pasta
+Name	Nome
+Version	Versão
+Size	Tamanho
+Date	Data
+Status	Estado
+Installed	Instalado
+Not installed	Não instalado
+Available	Disponível
+Error	Erro
+Warning	Aviso
+Success	Sucesso
+Failed	Falhou
+Information	Informações
+Unknown	Desconhecido
+Loading	Carregando
+Loading…	Carregando…
+Please wait	Aguarde
+Sort by	Ordenar por
+List	Lista
+Grid	Grade
+Cover	Capa
+Covers	Capas
+Recent	Recentes
+Favorites	Favoritos
+Add to favorites	Adicionar aos favoritos
+Remove from favorites	Remover dos favoritos
+Hidden	Ocultos
+Show hidden	Mostrar ocultos
+Unhide	Reexibir
+Default settings	Configurações padrão
+Global settings	Configurações gerais
+Game settings	Configurações do jogo
+Restart required	Reinicialização necessária
+Take effect at next start	Vale na próxima inicialização
+Allow build kit downloads	Permitir baixar kits de preparação
+Use a kit file…	Usar um arquivo de kit…
+The companion did not install	O Companion não foi instalado
+The game's own switches and its language.	As opções e o idioma do jogo.
+System driver	Driver do sistema
+Select driver	Selecionar driver
+Custom driver	Driver personalizado
+Graphics driver	Driver gráfico
+Driver installed	Driver instalado
+Unsupported	Não compatível
+Supported	Compatível
+Game not supported	Jogo não compatível
+General	Geral
+Find	Buscar
+New	Novos
+Working	Processando
+More options	Mais opções
+Game name	Nome do jogo
+Game update	Atualização do jogo
+Build needed	Preparação necessária
+Not supported yet	Ainda não compatível
+No game found	Nenhum jogo encontrado
+Use a kit file	Usar um arquivo de kit
+Settings:	Configurações:
+Preparing graphics	Preparando gráficos
+Preparation	Preparação
+Add your keys first in Settings › Console, then build.	Primeiro adicione suas chaves em Configurações › Console e depois prepare o jogo.
+Add your firmware first in Settings › Console, then build.	Primeiro adicione o firmware em Configurações › Console e depois prepare o jogo.
+Making shaders for this phone stopped. Tap Retry. If it stops again, share the build log with a bug report.	A preparação de shaders foi interrompida. Toque em Tentar novamente. Se parar de novo, compartilhe o log de preparação ao relatar o problema.
+Borderlands 2 shader discovery finished. The experimental profile still needs its reference tables. Share the build log.	A localização de shaders de Borderlands 2 terminou. O perfil experimental ainda precisa das tabelas de referência. Compartilhe o log de preparação.
+Try again?	Tentar novamente?
+Try anyway?	Tentar mesmo assim?
+Remove from the queue?	Remover da fila?
+Build 1 game?	Preparar 1 jogo?
+Stop the game?	Encerrar o jogo?
+The game ends; unsaved progress is lost. The log stays for Share log.	O jogo será encerrado; o progresso não salvo será perdido. O log continuará disponível para compartilhamento.
+Pause the game	Pausar o jogo
+Back to the game	Voltar ao jogo
+Pause when the game comes back from the background	Pausar quando voltar ao jogo
+Full game speed at low frame rates	Manter a velocidade normal do jogo com FPS baixo
+Hold 60 fps: never drop to 30, no frame holds	Manter 60 FPS: sem limitar a 30 ou repetir quadros
+Rumble (the game's vibration)	Vibração do jogo
+Custom setup	Configuração personalizada
+Restart the game to apply Fill.	Reinicie o jogo para aplicar o preenchimento.
+Restart the game to leave Fill.	Reinicie o jogo para desativar o preenchimento.
+Don't show this again	Não mostrar novamente
+Details are also in Settings › Readiness check.	Os detalhes também estão em Configurações › Verificação de compatibilidade.
+Menu: swipe in from the right edge, or press Back	Menu: deslize da borda direita ou pressione Voltar
+Tap to continue  (A or Start on a gamepad)	Toque para continuar (A ou Start no controle)
+The in-game panel changes the frame rate cap, Hold 60 fps and Full game speed while the game runs.	O painel durante o jogo permite alterar o limite de FPS, manter 60 FPS e controlar a velocidade do jogo.
+Your own values stay: change any setting below.	Suas preferências são mantidas. Altere qualquer opção abaixo.
+Recommended puts them back.	A opção Recomendado restaura os valores.
+Use recommended settings	Usar configurações recomendadas
+Advanced (for testers)	Avançado (para testadores)
+window and 3D scene set apart	Janela e cena 3D configuradas separadamente
+needs Prepare again	Requer nova preparação
+The settings you changed for this game that have a recommendation for this phone take it again. Your other settings stay.	As opções com recomendações para este celular serão restauradas. As demais configurações serão mantidas.
+The game will follow global settings.	O jogo seguirá as configurações gerais.
+What the game's GPU timestamps measure: per segment lets its dynamic resolution see the real GPU time	Define como os tempos da GPU são medidos. Por segmento permite à resolução dinâmica medir o tempo real da GPU.
+On this phone	Neste celular
+This device	Este dispositivo
+Driver downloads	Downloads de drivers
+Download drivers	Baixar drivers
+No drivers installed	Nenhum driver instalado
+Install driver	Instalar driver
+Remove driver	Remover driver
+System is the phone's own driver. A custom one can make a game run faster or look right, and another game worse.	Sistema usa o driver original do celular. Um driver personalizado pode melhorar o desempenho ou os gráficos de um jogo e piorar os de outro.
+This source has no driver zips in its releases.	Esta fonte não tem arquivos ZIP de drivers nas versões publicadas.
+Check the connection and try again.	Verifique a conexão e tente novamente.
+Choose a driver	Selecionar um driver
+GPU	GPU
+CPU	CPU
+RAM	RAM
+FPS	FPS
+Touch controls	Controles de toque
+Layout	Layout
+Edit layout	Editar layout
+Reset layout	Restaurar layout
+Opacity	Opacidade
+Scale	Escala
+Hide controls	Ocultar controles
+Show controls	Mostrar controles
+Controller connected	Controle conectado
+Controller disconnected	Controle desconectado
+Controller settings	Configurações do controle
+Dead zone	Zona morta
+Sensitivity	Sensibilidade
+Vibration	Vibração
+Gyroscope	Giroscópio
+Button	Botão
+Profile	Perfil
+Create profile	Criar perfil
+Edit profile	Editar perfil
+Delete profile	Excluir perfil
+New user	Novo usuário
+Add user	Adicionar usuário
+Remove user	Remover usuário
+Rename	Renomear
+Switch user	Trocar usuário
+Your saves	Seus dados salvos
+Import saves	Importar saves
+Export saves	Exportar saves
+Select save	Selecionar save
+Backup saves	Fazer backup dos saves
+Restore backup	Restaurar backup
+No backups	Nenhum backup
+Add mod from file	Adicionar mod de arquivo
+Build with mods	Preparar com mods
+Remove mod	Remover mod
+Enable all	Ativar todos
+Disable all	Desativar todos
+Installed mods	Mods instalados
+Available cheats	Trapaças disponíveis
+New folder	Nova pasta
+No folders	Nenhuma pasta
+File access	Acesso aos arquivos
+Permission required	Permissão necessária
+Open settings	Abrir configurações
+Not enough space	Espaço insuficiente
+Available space	Espaço disponível
+Used space	Espaço usado
+Total size	Tamanho total
+Unknown error	Erro desconhecido
+Something went wrong	Algo deu errado
+Save changes	Salvar alterações
+Discard changes	Descartar alterações
+Reset settings	Restaurar configurações
+All done	Tudo pronto
+All done at about	Conclusão prevista por volta de
+No games	Nenhum jogo
+No updates available	Nenhuma atualização disponível
+Build completed	Preparação concluída
+No game files or keys included.	Nenhum arquivo de jogo ou chave incluído.
+The releases did not load	Não foi possível carregar as versões
+System default	Padrão do sistema
+Use system driver	Usar driver do sistema
+Ported from Eden (GPL-3.0-or-later). Lossless.dll is yours; it is never part of the app.	Portado do Eden (GPL-3.0-ou-posterior). O arquivo Lossless.dll é fornecido pelo usuário; não faz parte do aplicativo.
+Swipe camera	Mira por deslize
+Camera sensitivity	Sensibilidade da câmera
+Drag the free right half to aim. Buttons and movement still work.	Deslize na área livre à direita para mirar. Os botões e o movimento continuam funcionando.
+Borderlands action icons	Ícones de ações do Borderlands
+Screen-touch test: tap the screen icon at the top to switch between direct game touch and the HUD. Game menu support is not guaranteed.	Teste de toque: toque no ícone de tela no topo para alternar entre toque direto e HUD. A compatibilidade dos menus não é garantida.
+FPS Mobile layout	Layout FPS Mobile
+Two-thumb layout with independent button editing. Turn off to return to Classic.	Layout para dois polegares com edição individual de botões. Desative para voltar ao clássico.
+Drag the free right half to aim. FPS Mobile uses Classic geometry if swipe camera is off or the screen is narrow.	Deslize na área livre à direita para mirar. O FPS Mobile usa o layout clássico se a mira por deslize estiver desligada ou a tela for estreita.

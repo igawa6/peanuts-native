@@ -38,6 +38,7 @@ public final class CompanionSection {
      * Reads a small file per folder: off the main thread, or once per render as the section does
      */
     public static String packageFor(File root, String titleId) {
+        if (dev.peanuts.ui.VaultStyle.active()) return null;
         long want;
         try { want = Long.parseUnsignedLong(titleId == null ? "" : titleId.trim(), 16); } catch (NumberFormatException e) { return null; }
         String[] names = root == null ? null : root.list();
@@ -72,6 +73,7 @@ public final class CompanionSection {
     }
 
     public static String secondScreen(Context c, String titleId) {
+        if (dev.peanuts.ui.VaultStyle.active()) return OFF;
         String v = prefs(c).getString(KEY_SECOND_SCREEN + titleId, null);
         return v != null ? v : PHYSICAL;   // not chosen: On, also without a second screen (a TV or the in-game menu shows it)
     }
@@ -88,7 +90,7 @@ public final class CompanionSection {
         box.setOrientation(LinearLayout.VERTICAL);
         SectionUi ui = new SectionUi(ctx);
         box.addView(ui.section("Companion"), SectionUi.lp(0, 12));
-        new Rows(ctx, ui, titleId, companionRoot, box).render();
+        if (!dev.peanuts.ui.VaultStyle.active()) new Rows(ctx, ui, titleId, companionRoot, box).render();
         return box;
     }
 

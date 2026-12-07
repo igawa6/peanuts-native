@@ -92,8 +92,8 @@ final class AboutPage {
         LinearLayout names = new LinearLayout(a);
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(PUi.dp(a, 14), 0, 0, 0);
-        names.addView(PUi.text(a, "Peanuts Native", 24, R.color.bn_text, 800));
-        String id = dev.nxnative.android.BuildConfig.NX_PEANUTS_ID;
+        names.addView(PUi.text(a, a.getString(R.string.app_name), 24, R.color.bn_text, 800));
+        String id = VaultStyle.buildName(dev.nxnative.android.BuildConfig.NX_PEANUTS_ID);
         if (!id.isEmpty()) PUi.add(names, PUi.text(a, id, 15, R.color.bn_text_2, 600), 2);
         top.addView(names, PUi.weight());
         info.addView(top);
@@ -102,7 +102,7 @@ final class AboutPage {
             tag.setTextIsSelectable(true);
             PUi.add(info, tag, 10, PUi.wrap());
         }
-        TextView what = PUi.body(a, "Plays your own Switch games natively on this device.");
+        TextView what = PUi.body(a, VaultStyle.active() ? "An unofficial Android compatibility project for Borderlands 2." : "Plays your own Switch games natively on this device.");
         what.setLineSpacing(0, 1.3f);
         PUi.add(info, what, 12);
         Flow buttons = new Flow(a, PUi.dp(a, 8));
@@ -110,6 +110,7 @@ final class AboutPage {
         buttons.addView(PUi.button(a, "GitHub", PUi.Kind.TONAL, v -> open(a, AboutData.REPO)));
         buttons.addView(PUi.button(a, "Questions and answers", PUi.Kind.TONAL, v -> faq.run()));
         PUi.add(info, buttons, 14);
+        if (VaultStyle.active()) { body.addView(info, PUi.fill()); return; }
         View cracked = crackedCard(a, wide);
         if (wide) {
             LinearLayout row = PUi.row(a);
@@ -160,7 +161,8 @@ final class AboutPage {
 
     /** A game of the catalog: its name, the newest version this app builds, whether it came in this version, whether it has a companion */
     private static final class Game {
-        String name = "", version = "";
+        String name = "", version = "", titleId = "";
+        JSONArray dlcs;
         boolean isNew, companion;
     }
 
@@ -178,10 +180,13 @@ final class AboutPage {
                 JSONObject g = games.getJSONObject(i);
                 Game x = new Game();
                 x.name = g.optString("name", g.optString("title_id"));
+                x.titleId = g.optString("title_id");
+                x.dlcs = g.optJSONArray("dlcs");
+                if (VaultStyle.active() && !"010096F00FF22000".equals(x.titleId)) continue;
                 JSONArray b = g.optJSONArray("builds");
                 if (b != null && b.length() > 0) x.version = b.getJSONObject(0).optString("display", b.getJSONObject(0).optString("version", ""));
                 x.isNew = !appVersion.isEmpty() && appVersion.equals(g.optString("since", ""));
-                x.companion = g.optBoolean("companion", false);
+                x.companion = !VaultStyle.active() && g.optBoolean("companion", false);
                 out.add(x);
             }
         } catch (Exception e) {
@@ -190,9 +195,35 @@ final class AboutPage {
         return out;
     }
 
+    /** One full-width compatibility card, with an explicit update and each recognized add-on. */
+    private static void vaultGames(Activity a, LinearLayout body, List<Game> all) {
+        PUi.add(body, PUi.text(a, "Supported game", 18, R.color.bn_text, 700), 4);
+        for (Game g : all) {
+            LinearLayout card = PUi.card(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            int pad = PUi.dp(a, 16);
+            card.setPadding(pad, pad, pad, pad);
+            TextView name = PUi.text(a, g.name, 20, R.color.bn_text, 800);
+            card.addView(name, PUi.fill());
+            PUi.add(card, PUi.text(a, "2K Games / Gearbox Software", 13, R.color.bn_text_2, 400), 4);
+            PUi.add(card, PUi.chip(a, "Supported update: " + g.version), 12, PUi.wrap());
+            PUi.add(card, PUi.small(a, "Title ID: " + g.titleId + "  •  Nintendo Switch"), 6);
+            PUi.add(card, PUi.text(a, "Recognized downloadable content", 16, R.color.bn_text, 700), 16);
+            if (g.dlcs != null) for (int i = 0; i < g.dlcs.length(); i++) {
+                JSONObject dlc = g.dlcs.optJSONObject(i);
+                if (dlc == null) continue;
+                PUi.add(card, PUi.text(a, dlc.optString("name"), 15, R.color.bn_text, 600), 10);
+                PUi.add(card, PUi.small(a, dlc.optString("title_id") + "  •  " + dlc.optString("version")), 3);
+            }
+            PUi.add(card, PUi.small(a, "Both add-on packages were recognized at launch. Full DLC campaign playthroughs have not yet been validated."), 14);
+            PUi.add(body, card, 12);
+        }
+    }
+
     private static void games(Activity a, LinearLayout body, boolean wide) {
         List<Game> all = catalog(a);
         if (all.isEmpty()) { body.addView(PUi.small(a, "The list of games is not in this build.")); return; }
+        if (VaultStyle.active()) { vaultGames(a, body, all); return; }
         List<Game> fresh = new ArrayList<>(), comp = new ArrayList<>();
         for (Game g : all) { if (g.isNew) fresh.add(g); if (g.companion) comp.add(g); }
         String[] labels = {"All", "New in " + appVersion, "With a dual-screen companion"};

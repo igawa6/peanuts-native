@@ -82,7 +82,7 @@ public final class Themes {
             case GAMEART: return "Game art";
             case CUSTOM: return "Custom";
             case WINTER: return "Winter";
-            default: return "Classic";
+            default: return VaultStyle.active() ? "Vault" : "Classic";
         }
     }
 
@@ -100,7 +100,7 @@ public final class Themes {
             case GAMEART: return "The game you are on fills both screens, softly blurred.";
             case CUSTOM: return "Your own picture or colour, with your accent.";
             case WINTER: return "Limited edition, winter 2026. Snow falls softly over both screens.";
-            default: return "Peanuts drifting across both screens. Follows Android’s dark mode.";
+            default: return VaultStyle.active() ? "Blue industrial panels and a subtle Vault stencil." : "Peanuts drifting across both screens. Follows Android’s dark mode.";
         }
     }
 
@@ -118,6 +118,7 @@ public final class Themes {
     /** The theme's PeanutsColors style name (its name on screen, but for the two whose name has a space) */
     static String style(String k) {
         switch (known(k)) {
+            case CLASSIC: return VaultStyle.active() ? "Vault" : "Classic";
             case GAMEART: return "GameArt";
             case FROST: return "Frost";
             default: return name(k);
@@ -140,6 +141,7 @@ public final class Themes {
 
     /** Home's header (Library.homeHeader): upstream's badge (an image on a leaf-green oval) shows the theme's mark instead */
     static void markIn(android.view.ViewGroup header) {
+        if (VaultStyle.active()) return;
         int id = markOf(header.getContext());
         if (id == 0) return;
         for (int i = 0; i < header.getChildCount(); i++) {
@@ -153,6 +155,7 @@ public final class Themes {
     }
 
     private static int markOf(Context c) {
+        if (VaultStyle.active()) return 0;
         String k = current(c);
         return CLASSIC.equals(k) ? 0 : id(c, "pn_icon_" + k, "drawable");
     }
@@ -166,7 +169,7 @@ public final class Themes {
         if (t == null) return;
         String k = current(c);
         if (!colours(c, t, k)) return;   // a build without the Peanuts overlay
-        if (bars && !CLASSIC.equals(k)) {
+        if (bars && (!CLASSIC.equals(k) || VaultStyle.active())) {
             int b = id(c, light(c, k) ? "PeanutsBars.Light" : "PeanutsBars.Dark", "style");
             if (b != 0) t.applyStyle(b, true);
         }
@@ -197,7 +200,7 @@ public final class Themes {
         apply(app, app.getTheme(), false);
         int banana = id(app, "Theme.Banana", "style");
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityPreCreated(Activity a, Bundle saved) { apply(a, a.getTheme(), banana != 0 && themeOf(a) == banana); }
+            @Override public void onActivityPreCreated(Activity a, Bundle saved) { VaultLocale.refresh(a); apply(a, a.getTheme(), banana != 0 && themeOf(a) == banana); }
             @Override public void onActivityCreated(Activity a, Bundle saved) {}
             @Override public void onActivityStarted(Activity a) {}
             @Override public void onActivityResumed(Activity a) {}
