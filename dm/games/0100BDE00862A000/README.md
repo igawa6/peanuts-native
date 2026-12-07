@@ -5,7 +5,13 @@ Update 3.1.0 (`v786432`). SDK 4.5.0 (2018), Camelot's engine on NintendoWare (`A
 
 ## Status
 
-Playable: boots to the title screen, plays the opening movie, and runs gameplay (the Mushroom Cup and the first two adventure-mode worlds were played through) on a Retroid Pocket 6 (QCS8550 / Adreno 740, Turnip 27.0.0-R2). 60 fps play holds a 16.70 ms p50 / 18.04 ms p95 frame time (59.9 fps median, game speed 0.994×); the adventure-mode navigation map is CPU-bound (32.7 ms p50 / 35.4 ms p95, game speed 0.50-0.78×, the GPU 0.7-4 ms). Profile and shader split complete.
+Playable: boots to the title screen, plays the opening movie, and runs gameplay (the Mushroom Cup and the first two adventure-mode worlds were played through). 60 fps play holds 16.70 ms p50 / 18.05 ms p95 across 180 of the run's 181 windows (59.9 fps median, game speed 0.992×; worst frame 545.29 ms, in the window ending frame 22,200). One 5 s window (frame 46,500) is 32.98 / 35.18 ms with the GPU at 5.75 / 10.28 ms. Profile and shader split complete.
+
+## Tested on
+
+- Retroid Pocket 6 (QCS8550 / Adreno 740, 12 GB, Android 13).
+- Turnip 27.0.0-R2 (Mesa 27.0.0-devel `git-2648b2059f`, driver ID 18), host build `94db67fc`, `PN_BUILD_ID` `32487E7E3D94954E6EB824ABE489B2FC`: the opening movie, the Mushroom Cup and the first two adventure-mode worlds, about 15 minutes.
+- Qualcomm system driver: not run.
 
 ## Builds
 
@@ -17,13 +23,14 @@ Playable: boots to the title screen, plays the opening movie, and runs gameplay 
 
 ## Memory
 
-- The NPDM declares 0 MB of system resource (`sys_resource 0x0`): `IsVirtualAddressMemoryEnabled` is false, as on Horizon.
-All memory rows are survey estimates, not measured on a run: `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000`.
+- Footprint 963 MiB at frame 300, 1,659 MiB peak at frame 51,300, then flat around 1,640 MiB. That is the process footprint, not the guest heap.
+- `app_pool 0xCD500000` (3,285 MiB) is the game's own heap request plus 64 MiB: the log reports `heap 3.14 GB (heap region 3.25 GB)`, so the request is 3,221 MiB and the region cap 3,328 MiB. `mem_reserve`, `mem_alias` and `mem_stack` remain survey estimates. The NPDM declares 0 MB of system resource (`sys_resource 0x0`): `IsVirtualAddressMemoryEnabled` is false, as on Horizon.
 
 ## Open
 
-- The fresh pack (`v-67daf7a35f16`) cleared the earlier rendering gaps: the `[RED] NVN format 0x97` line, the 8 `texture ID … has no view of shape 0x1` (960x540) lines that came with it, and the 64 `NV-only geometry passthrough` skipped draws are all gone. The only remaining `[RED]` lines are `SRC1 blend` (fragment `5766e84526f28c6c`, the `bb_jugem` spectator model: a single colour output, so `dual_want.tsv` cannot supply a second source — not the crowd's cause) and `virtual pool`.
-- The adventure-mode navigation map is CPU-bound: 32.7-33.0 ms p50 / 35.2-35.4 ms p95 frames and game speed 0.49-0.99× while the GPU takes 0.7-4 ms and the main thread is the busiest. Not the game's own pacing; the cause is open.
-- Sparse virtual memory pools have no GPU side on Android (`[RED] virtual pool …: aliasing physical pool pages is not yet on Android`; `vpool_map`, `#if !PLAT_APPLE` in `dm/gfx/nvn/hle_nvn.c`): a separate rendering gap, not the earlier crash.
-- SDK 4.5.0, not the SDK 16 the host was most recently tuned for: NVN object sizes, API version and service layouts may differ (`docs/reference/nvn-objects.md`); check each on first boot.
-- The base game (`v0`) build ID was not surveyed (the dump is the standalone update).
+- The cause of the one heavy window (frame 46,500) is open. The navigation map's own sustained rate was not measured separately.
+- Single-frame spikes up to 545 ms occur through the run; the cause is open.
+- The stadium crowd was not observed on this pack. The earlier `SRC1 blend` line is not its cause: fragment `5766e84526f28c6c` (`bb_jugem`, the spectator model) has one colour output, so `dual_want.tsv` cannot supply a second source.
+- The fresh pack (`v-67daf7a35f16`) cleared the `[RED]` `NVN format 0x97` line, the 8 `texture ID ... has no view of shape 0x1` (960x540) lines and the 64 `NV-only geometry passthrough` skipped draws. The remaining game-side `[RED]` lines are `SRC1 blend` and `virtual pool` (sparse pools have no GPU side on Android; `vpool_map`); the 13 `mtl_*` lines are the Mac renderer's statistics stubs, as on every Android profile.
+- Base game `v0` was not surveyed (the dump is the standalone update). An older update is not in `game.tsv`, so it takes the full shader scan; a player with no update is untested.
+- Qualcomm system driver not run; no 30-minute soak; audio was not listened to (the log has 4 underruns in the first 2,000 callbacks, 16 ms zero-padded, and none after).

@@ -25,7 +25,7 @@ romfs_marker	movie/oplay.webm
 zip_store	.bfsar:.bfsha:.narc:.nptl:.webm
 
 # ---- Memory ----
-# main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+# main requests a 3,221 MiB heap from the app pool (3,285 MiB − 64 MiB); the log's heap region cap is 3,328 MiB
 mem_reserve	0x100000000
 mem_alias	0x10000000
 mem_stack	0x10000000
