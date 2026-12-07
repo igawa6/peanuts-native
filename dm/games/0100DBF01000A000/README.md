@@ -10,7 +10,6 @@ With both met outside the repository (the bundle rewritten into the layout the r
 
 ## Tested on
 
-- 2026-12-06, x86-64 Linux (WSL2): import, survey, shader split, `main`, `subsdk0` and `sdk` rewritten for Android, the Vulkan library (376 shaders from the rewritten bundle, 387 modules, all valid for `spirv-val`), the pack and a test APK built.
 - 2026-12-06, Retroid Pocket G2 (Snapdragon G2 Gen 2, Adreno 735, Android 15, 8 GB), test app `dev.nxnative.android.peanutstest`, Turnip T30 (26.3.0-T30-1.4.359), build ID `74570fa2…` in the log. That APK also had replay performance changes that are not part of any pull request.
   - Without a user picture: the intro movie, then `Break` in `nn::image::JpegDecoder::Decode` (#2046).
   - With one: about 9 minutes, the menus, Paradise City and races, no crash and no shader missing; 60 fps throughout (the game's own pacing: it presents every frame, interval 1), GPU 4 to 11 ms and the replay's recording 5 to 8 ms a frame at 2,000 to 4,500 draws, footprint peak 2,695 MiB. The player confirmed picture, speed and sound.
