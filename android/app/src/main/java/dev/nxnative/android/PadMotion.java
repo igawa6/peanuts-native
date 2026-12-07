@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.view.InputDevice;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,11 +35,11 @@ final class PadMotion {
 
     /** One pad: its sensors, and the last accelerometer sample (the gyroscope sample is sent with it) */
     private final class Pad implements SensorEventListener {
-        final int id; final String name; final SensorManager sm; final Sensor acc, gyro;
+        final int id, sensorId; final String name; final SensorManager sm; final Sensor acc, gyro;
         final float s;   // PEANUTS: -1 turns X and Y half a turn about Z (halfTurn), else 1
         private final float[] a = new float[3]; private boolean haveA, dead;   // handler thread
         private volatile boolean registered;
-        Pad(int id, String name, SensorManager sm, Sensor acc, Sensor gyro, boolean halfTurn) { this.id = id; this.name = name; this.sm = sm; this.acc = acc; this.gyro = gyro; this.s = halfTurn ? -1f : 1f; }
+        Pad(int id, int sensorId, String name, SensorManager sm, Sensor acc, Sensor gyro, boolean halfTurn) { this.id = id; this.sensorId = sensorId; this.name = name; this.sm = sm; this.acc = acc; this.gyro = gyro; this.s = halfTurn ? -1f : 1f; }
         @Override public void onSensorChanged(SensorEvent e) {
             if (dead) return;
             if (e.sensor.getType() == Sensor.TYPE_ACCELEROMETER) { a[0] = s * e.values[0]; a[1] = s * e.values[1]; a[2] = e.values[2]; haveA = true; }   // PEANUTS: s
@@ -55,7 +56,8 @@ final class PadMotion {
         if (pads.containsKey(deviceId)) return;
         InputDevice d = InputDevice.getDevice(deviceId);
         if (d == null) return;
-        SensorManager sm = d.getSensorManager();
+        InputDevice source = motionDevice(d);
+        SensorManager sm = source.getSensorManager();
         Sensor acc = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), gyro = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         if (acc == null || gyro == null) {
             List<Sensor> all = sm == null ? null : sm.getSensorList(Sensor.TYPE_ALL);
@@ -63,12 +65,53 @@ final class PadMotion {
             pads.put(deviceId, null);   // asked once
             return;
         }
-        boolean turn = halfTurn(d.getVendorId());   // PEANUTS
-        Pad p = new Pad(deviceId, d.getName(), sm, acc, gyro, turn);
+        boolean turn = halfTurn(source.getVendorId());   // PEANUTS
+        Pad p = new Pad(deviceId, source.getId(), d.getName(), sm, acc, gyro, turn);
         pads.put(deviceId, p);
         Native.note("padmotion: " + p.name + ": gyroscope " + gyro.getName() + ", accelerometer " + acc.getName()
                 + (turn ? "; Nintendo controller: X and Y turned half a turn about Z (hid-nintendo's frame)" : ""));   // PEANUTS
+        if (source.getId() != deviceId) Native.note("padmotion: " + p.name + ": button device " + deviceId + " uses motion device " + source.getId());
         if (on) register(p);
+    }
+
+    private static boolean hasMotion(InputDevice d) {
+        SensorManager sm = d.getSensorManager();
+        return sm != null && sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+                && sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null;
+    }
+    private static boolean buttons(InputDevice d) {
+        int sources = d.getSources();
+        return (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+    }
+    /** Some handhelds expose a gamepad proxy without sensors and leave its physical IMU as a separate InputDevice. */
+    private static InputDevice motionDevice(InputDevice d) {
+        if (hasMotion(d)) return d;   // ordinary controllers keep their own sensors
+        List<PadMotionDevices.Device> devices = new ArrayList<>();
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice candidate = InputDevice.getDevice(id);
+            if (candidate == null) continue;
+            boolean keys = buttons(candidate);
+            boolean sensorOnly = (candidate.getSources() & InputDevice.SOURCE_SENSOR) == InputDevice.SOURCE_SENSOR && !keys;
+            devices.add(new PadMotionDevices.Device(id, candidate.getName(), keys, sensorOnly && hasMotion(candidate)));
+        }
+        int id = PadMotionDevices.sibling(d.getId(), d.getName(), devices);
+        InputDevice source = id < 0 ? null : InputDevice.getDevice(id);
+        return source == null ? d : source;
+    }
+    /** A sensor-only sibling can arrive after its gamepad, disappear first, or return with a new ID. */
+    void devicesChanged() {
+        for (int id : new ArrayList<>(pads.keySet())) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null) { detach(id); continue; }
+            Pad p = pads.get(id);
+            InputDevice source = motionDevice(d);
+            if (!hasMotion(source)) {
+                if (p != null) { detach(id); pads.put(id, null); }
+            } else if (p == null || p.sensorId != source.getId()) {
+                detach(id); attach(id);
+            }
+        }
     }
 
     /** A gamepad is gone (GameActivity.onInputDeviceRemoved) */
