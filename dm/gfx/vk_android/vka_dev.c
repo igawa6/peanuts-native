@@ -134,7 +134,13 @@ static int init_once(void) {
     VKA_GLOBAL_FNS(G)
 #undef G
     uint32_t api = VK_API_VERSION_1_0; if (vk.vkEnumerateInstanceVersion) vk.vkEnumerateInstanceVersion(&api);
-    if (api < VK_API_VERSION_1_3) { VRED("Vulkan instance %u.%u: the replay needs 1.3", VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api)); return 0; }
+    // PEANUTS: Android 12: the platform's loader (libvulkan.so, also the one adrenotools wraps around a custom driver) reports instance 1.1 even when the driver is 1.3.
+    // A 1.1 loader passes a 1.3 apiVersion on (VkApplicationInfo may name a higher version since 1.1), and the driver's own version is checked below; where the loader
+    // still caps the instance at 1.1, the 1.2 / 1.3 commands come from their extensions (loader11 below). Below 1.1 nothing can work
+    int loader11 = api < VK_API_VERSION_1_3;
+    if (api < VK_API_VERSION_1_1) { VRED("Vulkan instance %u.%u: the replay needs 1.3 (or a 1.1 loader with a 1.3 driver)", VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api)); return 0; }
+    if (loader11) VLOG("Vulkan instance %u.%u (Android 12's loader): 1.3 asked for; the driver's own version decides, 1.2 / 1.3 commands from their extensions where needed",
+                       VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api));
     uint32_t ne = 0; vk.vkEnumerateInstanceExtensionProperties(NULL, &ne, NULL);
     VkExtensionProperties *ie = calloc(ne ? ne : 1, sizeof *ie); vk.vkEnumerateInstanceExtensionProperties(NULL, &ne, ie);
     const char *iext[4]; uint32_t niext = 0;
@@ -178,7 +184,7 @@ static int init_once(void) {
 
     uint32_t nde = 0; vk.vkEnumerateDeviceExtensionProperties(V.pd, NULL, &nde, NULL);
     VkExtensionProperties *de = calloc(nde ? nde : 1, sizeof *de); vk.vkEnumerateDeviceExtensionProperties(V.pd, NULL, &nde, de);
-    const char *dext[28]; uint32_t ndext = 0;   // PEANUTS: 28 (the AHardwareBuffer import below)
+    const char *dext[40]; uint32_t ndext = 0;   // PEANUTS: 28 (the AHardwareBuffer import below); 40: Android 12's extensions (loader11)
     { char q[700]; size_t qn = 0; q[0] = 0;   // the vendor's own extensions (tile properties, render pass transforms ...): what a tiler-specific path could use
       for (uint32_t i = 0; i < nde && qn < sizeof q; i++) if (strstr(de[i].extensionName, "_QCOM_")) qn += (size_t)snprintf(q + qn, sizeof q - qn, " %s", de[i].extensionName + 3);
       if (qn) VLOG("device extensions of the vendor:%s", q); }
@@ -244,6 +250,16 @@ static int init_once(void) {
     const char *icc_env = getenv("DM_VK_UBWC_RAWVIEW");
     int x_icc = icc_env && atoi(icc_env) && has_ext(de, nde, VK_EXT_IMAGE_COMPRESSION_CONTROL_EXTENSION_NAME);
     if (x_icc) dext[ndext++] = VK_EXT_IMAGE_COMPRESSION_CONTROL_EXTENSION_NAME;
+    // PEANUTS: Android 12 (a 1.1 loader): the extensions the 1.2 / 1.3 commands the replay calls were promoted from, enabled so their KHR / EXT names resolve
+    // (vka_loader11_fns below) where the instance stays 1.1; enabling a promoted extension on a 1.3 device changes nothing else
+    if (loader11) {
+        static const char *const l11[] = {VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME, VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME,
+            VK_KHR_DRAW_INDIRECT_COUNT_EXTENSION_NAME, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME};
+        char got[256]; size_t gn = 0; got[0] = 0;
+        for (size_t i = 0; i < sizeof l11 / sizeof *l11; i++)
+            if (has_ext(de, nde, l11[i]) && ndext < sizeof dext / sizeof *dext - 4) { dext[ndext++] = l11[i]; gn += (size_t)snprintf(got + gn, gn < sizeof got ? sizeof got - gn : 0, " %s", l11[i] + 3); }
+        VLOG("Android 12 loader: enabled%s", gn ? got : " none (the driver lists none of them)");
+    }
     V.mem_budget = has_ext(de, nde, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);   // the image heap's budget, for the texture cache's limit (vka_tex.c img_limit_update)
     if (V.mem_budget) dext[ndext++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
     free(de);
@@ -304,6 +320,20 @@ static int init_once(void) {
 #define D(f) vk.f = (PFN_##f)vk.vkGetDeviceProcAddr(V.dev, #f);
     VKA_DEVICE_FNS(D)
 #undef D
+    if (loader11) {   // PEANUTS: Android 12: a 1.2 / 1.3 command the loader or driver gave no core entry for, by its extension's name
+        int fixed = 0, still = 0; char miss[512]; size_t mn = 0; miss[0] = 0;
+#define A(f, alt) if (!vk.f) { vk.f = (PFN_##f)vk.vkGetDeviceProcAddr(V.dev, #f alt); if (vk.f) fixed++; else { still++; mn += (size_t)snprintf(miss + mn, mn < sizeof miss ? sizeof miss - mn : 0, " %s", #f); } }
+        A(vkCmdBeginRendering, "KHR") A(vkCmdEndRendering, "KHR")
+        A(vkCmdBindVertexBuffers2, "EXT") A(vkCmdSetCullMode, "EXT") A(vkCmdSetFrontFace, "EXT") A(vkCmdSetPrimitiveTopology, "EXT")
+        A(vkCmdSetDepthTestEnable, "EXT") A(vkCmdSetDepthWriteEnable, "EXT") A(vkCmdSetDepthCompareOp, "EXT") A(vkCmdSetDepthBoundsTestEnable, "EXT")
+        A(vkCmdSetStencilTestEnable, "EXT") A(vkCmdSetStencilOp, "EXT") A(vkCmdSetDepthBiasEnable, "EXT")
+        A(vkCmdDrawIndirectCount, "KHR") A(vkGetBufferDeviceAddress, "KHR")
+        A(vkGetSemaphoreCounterValue, "KHR") A(vkWaitSemaphores, "KHR") A(vkSignalSemaphore, "KHR")
+#undef A
+        if (still) VRED("Android 12 loader: %d commands by their extension names, still missing:%s", fixed, miss);
+        else VLOG("Android 12 loader: every 1.2 / 1.3 command found (%d by their extension names)", fixed);
+        if (!vk.vkCmdBeginRendering || !vk.vkCmdEndRendering || !vk.vkWaitSemaphores || !vk.vkGetSemaphoreCounterValue) { VRED("Android 12 loader: no dynamic rendering or timeline semaphore commands"); return 0; }
+    }
     if (!fm5.maintenance5) vk.vkCmdBindIndexBuffer2KHR = NULL;   // PEANUTS: bounded draw ranges
     else if (core_m5) vk.vkCmdBindIndexBuffer2KHR = (PFN_vkCmdBindIndexBuffer2KHR)vk.vkGetDeviceProcAddr(V.dev, "vkCmdBindIndexBuffer2");
     VLOG("bounded index buffer bindings: %s", vk.vkCmdBindIndexBuffer2KHR ? (core_m5 ? "core 1.4" : "KHR_maintenance5") : "unavailable");
