@@ -43,6 +43,6 @@ The v393216 build (update 0.7 over the base game; base and update were combined 
 ## Open
 
 - Game speed was not measured numerically; the 3-second walk gave only a qualitative result. The 60 fps cap is not known to be safe and is not offered; the launcher starts at 60 fps by default, so until a timing method is found players should pick 30 fps or Game owned.
-- The doctor's-head graphics bug (Qualcomm, Act 2 after the hospital mission) is not diagnosed. It was not reproduced on Turnip; screenshots exist (Qualcomm with the bug, Turnip normal) for the pull request. The checkpoint is past, so it cannot be repeated from the current saves.
+- The doctor's-head graphics bug (Qualcomm, Act 2 after the hospital mission) is the known push-descriptor case: with `DM_VK_PUSH_DESC=0` (the `push_desc_qcom_old off` path) the head renders normally, and Turnip does not show it ([rendering.md](../../../docs/reference/rendering.md#push-descriptors-corrupt-deferred-ubo-updates-inside-a-render-pass-on-qualcomms-driver-android)). The checkpoint is past, so it cannot be repeated from the current saves without loading an earlier one.
 - The only device available has 8 GB RAM, below the README's 12 GB recommendation; the 12 GB / 10-minute release-list run was not done.
 - Other phones, other builds and companion state not checked.
