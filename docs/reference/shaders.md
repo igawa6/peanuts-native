@@ -555,6 +555,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `dm/third_party/ooz/build.sh` compiles with `-fno-strict-overflow` beside `-fwrapv` (gcc and clang: pointer arithmetic wraps too); no source change. `peanuts_build.py` rebuilds an older worker, as `build.sh` is one of its inputs. The ooz README records the check ([Leviathan on arm64](../../dm/third_party/ooz/README.md#leviathan-on-arm64-macos)).
 - **Found on:** [Minecraft Dungeons II](../../dm/games/0100A7C01B792000/README.md) 1.1.3.0 on arm64 macOS (Apple clang 21): all 2,126 Oodle streams Leviathan, 2,110 decoded wrongly; with the flag all 2,126 as at `-O0`, and the split has all 15,826 of the profile's keys. FINAL FANTASY RESONANCE's 5,919 Mermaid streams come out byte for byte as before.
 
+### The ooz worker dies on Oodle streams of more than 32 entropy arrays
+<!-- PEANUTS: an entry of this fork. -->
+
+- **Symptom:** the ooz worker (`DM_OODLE_OOZ`, `unoodle`, or the phone's `libunoodle.so`) ends on some Oodle Leviathan chunks with `*** stack smashing detected ***` or `unoodle: stream <n>: the decoder left its buffers (damaged or unsupported data)`; the split then goes to the game's own decoder, or stops on a computer that has none. Under AddressSanitizer: a `stack-buffer-overflow` in `Kraken_DecodeMultiArray`.
+- **Cause:** `Kraken_DecodeMultiArray` (`dm/third_party/ooz/kraken.cpp`, pinned upstream) reads the number of entropy arrays from 6 bits of the stream (1 to 63) but keeps them in two stack tables of 32 entries (`entropy_array_data[32]`, `entropy_array_size[32]`), and nothing compares the count with 32. A stream of 33 or more arrays writes past both tables. Such streams are valid: with larger tables they decode to their exact raw size and use their compressed bytes exactly.
+- **Fix:** `ooz-multiarrays.patch`, applied after `ooz-guards.patch` by `build.sh`, sizes both tables 64, every count the field can hold. A stream of 32 arrays or fewer decodes as before. A rejected count would keep the data undecodable. The ooz README records the check ([Checked](../../dm/third_party/ooz/README.md#checked)).
+- **Found on:** Assassin's Creed: The Ezio Collection (`0100670014482000`, 1.0.0; no profile on `dev` yet): 7 of the 400,979 Oodle chunks of Assassin's Creed II's 26 `.forge` archives (multi-arrays of 48 arrays) ended the worker, and all decode with the patch. A comment on issue #2013 reports the same for Batman: Arkham Asylum's Unreal Engine 3 packages (`0100E870163CA000`): 10 blocks failed, and all decode with tables of 64 (not checked here).
+
 ### A movie pak is mistaken for an Unreal shader archive
 <!-- PEANUTS: Unreal movie-only package detection. -->
 
