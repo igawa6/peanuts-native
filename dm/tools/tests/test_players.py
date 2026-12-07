@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-PLAYERS = REPO / 'peanuts-docs/players'
+PLAYERS = REPO / 'peanuts-docs/players'   # with its faq/ and troubleshooting/ folders
 JAVA = REPO / 'android/app/src/main/java/dev/nxnative/android'
 SETTING = re.compile(r'new Ui\.Setting\(\s*\w+\s*,\s*"[^"]*"\s*,\s*"([^"]+)"')
 # Titles of rows that are not settings a player changes (testers' knobs, dialogs, or shared with another row), or that no Peanuts game shows. Each
@@ -14,11 +14,11 @@ SETTING = re.compile(r'new Ui\.Setting\(\s*\w+\s*,\s*"[^"]*"\s*,\s*"([^"]+)"')
 UNDOCUMENTED = {
     'Extra environment': 'testers only (env lines)',
     'ADB control (debug)': 'a debug switch for developers and testers, off for players',
-    'Build again': 'the game sheet\'s build (FAQ.md)',
+    'Build again': 'the game sheet\'s build (faq/building.md)',
     'Delete save data': 'a row of the Saves tab',
-    'Copy to another user': 'a row of the Saves tab with two or more users (UserSaves; FAQ.md)',
+    'Copy to another user': 'a row of the Saves tab with two or more users (UserSaves; faq/saves-and-users.md)',
     'Resolution scale': 'DM_RES_SCALE (ResScale.java, PEANUTS.md)',
-    'Questions and answers': 'the row that opens FAQ.md',
+    'Questions and answers': 'the row that opens the FAQ folder (MainActivity.WIKI_URL)',
     'amiibo': 'the game\'s amiibo switch in its Game options (AMIIBO.md)',
     'Hidden layers off': 'shown only for a profile with skip_layers; no Peanuts profile has one (Switch 2 titles had)',
     'Link Play': 'Pokemon Pokopia\'s row, a Switch 2 title Peanuts does not carry',
@@ -27,7 +27,7 @@ UNDOCUMENTED = {
 
 
 def pages():
-    return sorted(PLAYERS.glob('*.md'))
+    return sorted(PLAYERS.rglob('*.md'))
 
 
 class PlayersTest(unittest.TestCase):
@@ -38,6 +38,14 @@ class PlayersTest(unittest.TestCase):
             for pat in ('/User' + 's/', 'internal' + '/', '100.1' + '20.207.64', 'AI' + 'HUB'):   # written in pieces: the public snapshot scan flags the plain strings
                 if pat in t: bad.append(f'{p.name}: contains {pat}')
         self.assertEqual(bad, [])
+
+    def test_the_faq_index_lists_every_question(self):   # faq/README.md lists each page's questions: a new question gets its line there too
+        index = (PLAYERS / 'faq/README.md').read_text(encoding='utf-8')
+        missing = []
+        for p in sorted((PLAYERS / 'faq').glob('*.md')):
+            if p.name == 'README.md': continue
+            missing += [f'{p.name}: {q}' for q in re.findall(r'^### (.+?)\s*$', p.read_text(encoding='utf-8'), re.M) if f'[{q}]({p.name}#' not in index]
+        self.assertEqual(missing, [], 'questions peanuts-docs/players/faq/README.md does not list: add a line for each')
 
     def test_every_setting_is_documented(self):
         text = '\n'.join(p.read_text(encoding='utf-8') for p in pages()).lower().replace('…', '...')

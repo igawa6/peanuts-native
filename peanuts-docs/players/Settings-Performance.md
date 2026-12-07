@@ -80,7 +80,7 @@ Not every game shows every row. A row appears only when the game's profile has t
 - **Default:** 40 % to 100 %.
 
 ### GPU driver
-- **What it does:** picks the Vulkan driver for this game: **System (the phone's own driver)**, or an installed one such as Turnip. First entry is **Default** (the one from Settings) or **Recommended (…)**. Applies at the next start. See [GPU drivers](FAQ.md#gpu-drivers).
+- **What it does:** picks the Vulkan driver for this game: **System (the phone's own driver)**, or an installed one such as Turnip. First entry is **Default** (the one from Settings) or **Recommended (…)**. Applies at the next start. See [GPU drivers](faq/gpu-drivers.md).
 
 ## Advanced (testing and troubleshooting)
 
@@ -110,11 +110,11 @@ Folded on a phone; tap **Show**. These are for testers; the defaults are the tes
 - **When to toggle:** leave it on while you tune; turn it off for recordings or if it distracts. The text is drawn by the game's own present step rather than by Android views, to keep its cost low (what it costs is not measured here).
 - **Default:** on, every item on.
 
-The dot is red when the system reports thermal status moderate or worse, or severe headroom, or the main CPU cluster is capped below 65 % of its top clock; yellow for light status or a cap below 85 %; green otherwise; grey when nothing could be read. More in [Heat and battery](FAQ.md#the-device-gets-hot-and-the-frame-rate-drops-what-now).
+The dot is red when the system reports thermal status moderate or worse, or severe headroom, or the main CPU cluster is capped below 65 % of its top clock; yellow for light status or a cap below 85 %; green otherwise; grey when nothing could be read. More in [Heat and battery](troubleshooting/performance-and-audio.md#the-phone-gets-hot-and-the-frame-rate-drops-after-a-while).
 
 ## Resolution and the 3D scene (profiles with presets)
 
-Games with Resolution presets can show **Advanced (for testers)** when Tester settings are on: **Window** and **3D scene** set apart. The 3D scene overlay is part of the game's files in the pack, so a pack made before the overlay existed shows **Needs Prepare again** on the row; see [Getting started](FAQ.md#how-do-i-go-from-a-fresh-install-to-a-running-game).
+Games with Resolution presets can show **Advanced (for testers)** when Tester settings are on: **Window** and **3D scene** set apart. The 3D scene overlay is part of the game's files in the pack, so a pack made before the overlay existed shows **Needs Prepare again** on the row; see [Getting started](faq/getting-started.md#how-do-i-go-from-a-fresh-install-to-a-running-game).
 
 ## Sources
 

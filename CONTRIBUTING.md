@@ -12,7 +12,7 @@ the Thor.
 Open an issue with the form that fits the problem: it asks for what a problem is traced with, the log of the run among
 it.
 
-- **The log.** Where the app shares it: [Where is the game log?](peanuts-docs/players/FAQ.md#where-is-the-game-log). With `adb`, the logs
+- **The log.** Where the app shares it: [Where is the game log?](peanuts-docs/players/troubleshooting/README.md#where-the-logs-are). With `adb`, the logs
   are in `/sdcard/Android/data/<app>/files/logs/`; for a crash, add `adb logcat -d -b crash`
   ([peanuts-docs/development/android/TESTING.md](peanuts-docs/development/android/TESTING.md#7-send-the-log-back)).
 - **A summary.** `python3 scripts/log_digest.py <log, folder of logs or zip>` prints about 50-80 lines: the device and

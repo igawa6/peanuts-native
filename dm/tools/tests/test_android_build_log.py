@@ -1,4 +1,4 @@
-"""PEANUTS: Share build log (android/app/src/main/java/dev/peanuts/build/BuildLog*.java, dev/peanuts/ui/BuildLogUi.java; peanuts-docs/players/FAQ.md "Share build
+"""PEANUTS: Share build log (android/app/src/main/java/dev/peanuts/build/BuildLog*.java, dev/peanuts/ui/BuildLogUi.java; peanuts-docs/players/troubleshooting/builds.md "Share build
 log"): the pure half on the JVM (BuildLogJvmTest: the build log, the bundle's names, cutting, the jobs it finds, what never goes in), and the marked lines
 that reach it from upstream's files. The JVM part is skipped without a JDK."""
 import re

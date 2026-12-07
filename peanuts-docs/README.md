@@ -23,7 +23,8 @@ shader chain's files. The docs are here now:
 
 | Old path | Now |
 |---|---|
-| `peanuts/docs/FAQ.md`, `AMIIBO.md`, `THEMES.md`, `LAUNCHERS.md` | `players/` |
+| `peanuts/docs/FAQ.md` | `players/faq/`, one page per topic, and `players/troubleshooting/` |
+| `peanuts/docs/AMIIBO.md`, `THEMES.md`, `LAUNCHERS.md` | `players/` |
 | `peanuts/docs/BUILD-KITS.md`, `BUILDER.md`, `CONTROL.md`, `FPS-METHODS.md`, `INCREMENTAL-BUILD.md`, `NEW-GAME.md`, `NSP-DIRECT.md`, `PACK-UPGRADE.md`, `UPDATES.md` | `development/` |
 | `peanuts/docs/ARCHITECTURE.md`, `CONTRIBUTORS.md`, `README.github.md`, `RELEASING.md` | `project/` |
 | `peanuts/docs/AGENTS.md`, `peanuts/docs/CONTRIBUTING.md` | the root `AGENTS.md` and `CONTRIBUTING.md` |
@@ -34,4 +35,4 @@ shader chain's files. The docs are here now:
 | `docs/banana-native-README.md`, `docs/banana-native-README.github.md` | `project/credits/` |
 | `android/TESTING.md`, `SHADERS.md`, `NUP.md`, `PORTING.md`, `FRONTENDS.md` | `development/android/` |
 | `peanuts/HOME.md`, `peanuts/DESIGN-library.md` | `development/` |
-| `wiki/`, `docs/guides/` | `players/`: the settings pages, the in-game menus and Troubleshooting; the other topics are answers in `players/FAQ.md` |
+| `wiki/`, `docs/guides/` | `players/`: the settings pages and the in-game menus; the other topics are in `players/faq/` and `players/troubleshooting/` |

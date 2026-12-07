@@ -47,7 +47,7 @@ class Wiring(unittest.TestCase):
 
     def test_documented(self):
         self.assertIn('KnownDrivers', read(REPO / 'android/README.md'))
-        self.assertIn('Turnip v27.0.0-R3', read(REPO / 'peanuts-docs/players/FAQ.md'))
+        self.assertIn('Turnip v27.0.0-R3', read(REPO / 'peanuts-docs/players/faq/gpu-drivers.md'))
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')

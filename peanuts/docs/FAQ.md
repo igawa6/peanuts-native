@@ -1,1 +1,1 @@
-This page moved to [peanuts-docs/players/FAQ.md](../../peanuts-docs/players/FAQ.md).
+This page moved to [peanuts-docs/players/faq](../../peanuts-docs/players/faq/README.md).

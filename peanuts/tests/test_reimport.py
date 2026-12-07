@@ -356,7 +356,7 @@ class Wiring(unittest.TestCase):
         for field in ('nup', 'old_bytes', 'base', 'update', 'update_version', 'dlc', 'need_bytes', 'free_bytes', 'delete_first'):
             self.assertIn(f'data.put("{field}"', port)
             self.assertIn(f'`{field}`', doc, field)
-        faq = (REPO / 'peanuts-docs/players/FAQ.md').read_text(encoding='utf-8')
+        faq = ''.join(p.read_text(encoding='utf-8') for p in sorted((REPO / 'peanuts-docs/players/faq').glob('*.md')))
         self.assertNotIn('Makes the `.nup` and the pack again', faq)
         self.assertNotIn('Delete the game\'s `.nup` file with a file manager', faq)
         self.assertIn('**Import again**', faq)

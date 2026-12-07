@@ -350,7 +350,7 @@ class ReviewFixes(unittest.TestCase):
         side = (REPO / 'peanuts-docs/players/Side-Panel-In-Game.md').read_text(encoding='utf-8')
         for s in ('# The in-game menus', '## The game menu', '### Cheats', '### Mods', '## Layout'):
             self.assertIn(s, side)
-        self.assertIn('the quick menu has **Cheats** and **Mods** tabs', (REPO / 'peanuts-docs/players/FAQ.md').read_text(encoding='utf-8'))
+        self.assertIn('the quick menu has **Cheats** and **Mods** tabs', (REPO / 'peanuts-docs/players/faq/mods-and-cheats.md').read_text(encoding='utf-8'))
         self.assertIn('## Quick menu button', (REPO / 'peanuts-docs/players/Settings-Controls.md').read_text(encoding='utf-8'))
         self.assertIn('an extra button on the back of the controller', (APP / 'main/java/dev/peanuts/ui/QuickButton.java').read_text(encoding='utf-8'))
 

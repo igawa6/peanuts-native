@@ -381,7 +381,7 @@ from a game, and point other players to their own dump instead.
 **Does the companion slow the game down?** Very little. The games above hold their frame rate with the companion
 running.
 
-More questions and troubleshooting: [FAQ.md](../players/FAQ.md).
+More questions and troubleshooting: [Questions and answers](../players/faq/README.md).
 
 ## Contributing
 

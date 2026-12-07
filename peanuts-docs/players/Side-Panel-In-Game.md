@@ -34,7 +34,7 @@ While Preparing shaders shows, during a shader preparation and while the game's 
 - **Back to the game** closes the menu.
 - **Pause the game**: freezes the game until you tap the screen (or press A or Start on a gamepad). While paused, the game's clock, graphics, threads and audio are suspended.
 - **Quick menu** opens the quick menu; B there comes back to this row.
-- **Back up the save**: copies the save the game runs on while it runs, to where **Back up saves** puts its copies ([Saves](FAQ.md#where-are-my-saves-and-can-i-import-one)). The row shows when the newest copy was made. If the game saves during the copy, the copy is tried again; the save itself is only read.
+- **Back up the save**: copies the save the game runs on while it runs, to where **Back up saves** puts its copies ([Saves](faq/saves-and-users.md#where-are-my-saves-and-can-i-import-one)). The row shows when the newest copy was made. If the game saves during the copy, the copy is tried again; the save itself is only read.
 - **Button mapping**: the game's mapping; it applies at the next start.
 - **Share log**: this run's log so far.
 - **Stop the game**: asks once in the menu, **Keep playing** first. Unsaved progress is lost, and the log stays for **Share log**. A game that has not saved keeps its progress only in memory, also while paused or in the background, so stopping it then loses it.
@@ -55,7 +55,7 @@ The live lines refresh once a second while the tab shows.
 ### Performance
 - **Frame rate cap**: the same choices as on the game page ([Settings: Performance](Settings-Performance.md#frame-rate-cap)), applied now. A game's frame limit list is 60, 45, 40, 30, 20 fps; other games: The game's own, 60, 30, 20, 15 fps.
 - **Full game speed at low frame rates** (games whose speed follows their frame rate) and **Hold 60 fps: never drop to 30, no frame holds**.
-- **Upscaler** (and **FSR sharpness**): for a game whose upscaler the app replaces; applies from the next frame. Hidden for a game with Resolution presets unless Settings > Help > Tester settings is on.
+- **Upscaler** (and **FSR sharpness**): for a game whose upscaler the app replaces; applies from the next frame. Hidden for a game with Resolution presets unless Settings > Developer > Tester settings is on.
 - **Dynamic resolution**: a slider from Off to 30 %.
 - **Frame generation**: the on switch, target, multiplier and motion estimation resolution ([Settings: Performance](Settings-Performance.md#frame-generation)).
 - The game's own **live** switches, if its profile has any.
@@ -68,7 +68,7 @@ The live lines on this tab (the frame rate now) refresh twice a second while it 
 - **Overlay**: the master switch and one switch per item.
 
 ### Cheats
-Only for a game with cheats and with Game settings > Cheats on: one switch per cheat, grouped by section, live. **X All off** in the tab's header turns them all off. See [Cheats](FAQ.md#how-do-i-use-cheats).
+Only for a game with cheats and with Game settings > Cheats on: one switch per cheat, grouped by section, live. **X All off** in the tab's header turns them all off. See [Cheats](faq/mods-and-cheats.md#how-do-i-use-cheats).
 
 ### Mods
 Only for a game with mods: the game's mods, as on its Mods & Cheats page.

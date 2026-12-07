@@ -244,7 +244,7 @@ BESIDE = {
     'dm/gfx/nvn_metal_mapping.md': "the Metal backend's notes, beside its code",
 }
 # The old paths installed apps open (peanuts-docs/STYLE.md, "Paths installed apps open"): each stays as one line linking the moved page
-STUBS = {'peanuts/docs/FAQ.md': 'peanuts-docs/players/FAQ.md'}
+STUBS = {'peanuts/docs/FAQ.md': 'peanuts-docs/players/faq/README.md'}
 
 
 def tracked(root=REPO, *paths):
@@ -303,6 +303,13 @@ class Layout(unittest.TestCase):
             targets = [Path(os.path.normpath((REPO / old).parent / t)) for _, t in links(REPO / old)]
             self.assertIn(REPO / new, targets, f'{old} must link {new}')
             self.assertTrue((REPO / new).is_file(), new)
+
+    def test_the_apps_faq_link_opens_a_page_here(self):   # MainActivity.WIKI_URL, the Questions and answers row and button, on main
+        src = (REPO / 'android/app/src/main/java/dev/nxnative/android/MainActivity.java').read_text(encoding='utf-8')
+        m = re.search(r'WIKI_URL = "https://github\.com/igawa6/peanuts-native/(?:blob|tree)/main/([^"]+)"', src)
+        assert m is not None, 'MainActivity.WIKI_URL is not a link to this repository on main'
+        url = m.group(1)
+        self.assertTrue((REPO / url).is_file() or (REPO / url / 'README.md').is_file(), f'MainActivity.WIKI_URL names {url}, which is not here')
 
 
 class Length(unittest.TestCase):
