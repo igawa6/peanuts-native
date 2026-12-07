@@ -40,7 +40,7 @@ The v393216 build (update 0.7 over the base game; base and update were combined 
 
 ## Open
 
-- Game speed was not measured numerically; the 3-second walk gave only a qualitative result. The 60 fps cap is not known to be safe and is not offered; an engine limiter or other timing method would need to be found before a cap can be offered.
+- Game speed was not measured numerically; the 3-second walk gave only a qualitative result. The 60 fps cap is not known to be safe and is not offered; the launcher starts at 60 fps by default, so until a timing method is found players should pick 30 fps or Game owned.
 - The doctor's-head graphics bug (Qualcomm, Act 2 after the hospital mission) has no screenshot and is not diagnosed. It was not reproduced on Turnip or in the fresh-save runs; the checkpoint is past, so it cannot be repeated from the current saves.
 - The only device available has 8 GB RAM, below the README's 12 GB recommendation; the 12 GB / 10-minute release-list run was not done.
 - Other phones, other builds and companion state not checked.
