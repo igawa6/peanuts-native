@@ -1,7 +1,9 @@
-# Fresh save: boot through the title and the menu into the first playable scene.
-# The title and menu presses are not known yet (no fresh-save run was made); fill keys after the first smoke run on the Mac.
-# reach: the observed runs presented about 2,500 frames by 55 s on the Qualcomm driver and about 1,750 by 36 s on Turnip, so 1,200 by 60 s is conservative.
+# Fresh save: title, menu and the opening into the first playable scene.
+# The presses are the buttons the player used on a fresh save (A interacts, B goes back or runs, Start skips a cutscene).
+# Frames are approximate; a Mac smoke run records them exactly.
+# reach: at 60 s both the Turnip 27.0.0-R2 run (frame 1,586) and the Qualcomm run (frame 1,622) had presented more, so 1,200 is conservative.
 save	new
+keys	f600:Start,f900:A,f1200:A,f1500:Start,f1800:A,f2100:Start,f2400:A,f2700:B,f3000:Start
 secs	90
 reach	1200@60
 window	45	15
