@@ -645,6 +645,18 @@ class PrReady(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn('README.md: no Tested on, Builds, Open section', out)   # a changed note: a warning, not a failure
 
+    def test_guessed_rows_left_in_a_profile(self):   # the NSP script's provisional profile marks the memory rows it sizes by rule
+        self.profile_at_base()
+        gid = 'dm/games/0100ACD0163D0000'
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# guess: main sets a heap\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x10000000\n# measured on a device\nmem_stack\t0x10000000\n')
+        self.commit('provisional memory rows')
+        code, must, out = self.run_it()
+        self.assertEqual(code, 0, out)   # a warning, not must fix
+        self.assertIn('game.tsv: mem_reserve, mem_alias still under a "# guess" line', out)
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# the heap check: 2.09 GB heap\nmem_reserve\t0x100000000\nmem_alias\t0x10000000\n')
+        self.commit('measured')
+        self.assertNotIn('# guess', self.run_it()[2])
+
     def test_kit_notes_of_a_release_game(self):
         gid, notes = '0100ACD0163D0000', 'peanuts/kits/games/0100ACD0163D0000.tsv'
         first = '# kit notes\tformat 1\nversion\t1.0.0\t2026-11-12\t0.1.0\nnew\tBuilds version 1.0.0.\tigawa6\n'
