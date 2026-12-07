@@ -803,9 +803,10 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 ### Single-stage programs paired with a cover
 
+- **Symptom:** (Android, Qualcomm's driver) `[RED] vk: graphics pipeline (vertex … fragment …, …): -13; its draws are skipped` with no geometry shader, where the pixel shader reads a location the vertex shader does not write (`spirv-dis` of both modules); Turnip makes the same pipeline. Vulkan requires every pixel input to be written by the stage before it.
 - **Cause:** a game that builds one NVN program per GLSLC output and combines vertex and pixel programs per draw with `BindProgram` stage bits has its real pairs only at draw time, so the offline build cannot know which pixel shaders a vertex shader must feed.
 - **Fix:** the composite-program path ([Programs bound per stage](rendering.md#programs-bound-per-stage)) does all the pairing at replay. When every pixel shader input is a plain `float4` at fixed locations, `shader_split.py` pairs every vertex shader with a *cover*: the fewest pixel shaders whose inputs together are every input any pixel shader reads. `vs_pad` then gives each vertex shader all of them, and any vertex / pixel combination links.
-- **Found on:** [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md): 838 `ProgramSetShaders` at startup; every pixel shader input is a plain `float4` at locations 1–9 (the SPH input map, words 6–13, matches the translated MSL inputs for all 375 pixel shaders), so the cover is one shader.
+- **Found on:** [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md): 838 `ProgramSetShaders` at startup; every pixel shader input is a plain `float4` at locations 1–9 (the SPH input map, words 6–13, matches the translated MSL inputs for all 375 pixel shaders), so the cover is one shader. <!-- PEANUTS: Big Ant's blob --> [AO Tennis 2](../../dm/games/010047000E9AA000/README.md#found-on-this-game): Big Ant's blob (`#BIGANT@`, 178 vertex and 1,815 pixel shaders, no pair table) was not in `SINGLE_STAGE`, so vertex `9b96d65862361aa4` (locations 0–5 and 7) failed with pixel `b162fe1b5c97951d` (reads location 6 too) on Qualcomm's driver, Adreno 740; with it the cover is one shader (`0dc5b886ee998aa6`), 177 vertex shaders are padded and the pipeline is made (2026-12-03).
 
 ### Unwritten components of a written output start as (0, 0, 0, 1)
 
