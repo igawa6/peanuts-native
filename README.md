@@ -399,11 +399,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for adding a game, fixing a bug and testi
 
 ## Credits and license
 
-Peanuts Native is a fork of [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) by moceure, built on
+Peanuts Native is based on [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) by moceure, built on
 [nxnative](https://github.com/seedds/nxnative) by seedds (MIT). The companion runtime and package format come from
 [Eden Duo](https://github.com/igawa6/eden-duo).
 
-Some fixes are adapted from [nx2android](https://github.com/shirai91/nx2android) (MIT). Miis are drawn with
+Some fixes are adapted from [nx2android](https://github.com/shirai91/nx2android) (MIT). Cheat files use the `.mncf` format
+library of [Mistel](https://github.com/davdxpx/mistel) by davdxpx and the Mistel contributors (MIT). Miis are drawn with
 [vee](https://github.com/j0lol/vee) and [bcdec](https://github.com/iOrange/bcdec) (both MIT). Animal Crossing: New
 Horizons' 60 fps choice uses [ACNH 60 FPS + SpeedFix](https://github.com/tmouh/acnh-60fps) v1.4.5 by tmouh
 (CC BY-NC 4.0). Frame generation is ported from Eden and lsfg-vk. <!-- PEANUTS: credits trimmed 2026-12-01 -->
