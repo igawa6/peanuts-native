@@ -8,7 +8,7 @@
 #   sub sp, sp, xN      → xN rounded up to 16 first (Apple's kernel faults on a misaligned sp, Horizon does not; site_sp_align)
 #   ldxr rt,[rn]; cbnz rt,<it>; stxr ws,rk,[rn]; cbnz ws,<it> with no dmb after it (a test-and-set lock acquire with no acquire ordering) → ldaxr (acquire_lock_sites; the games ran on the Switch's Cortex-A57 without the ordering, Apple cores need it)
 #   Unity 2018's ThreadedStreamBuffer, in every module with the Unity 2018 version string and UnityGfxDeviceWorker: the plain ldr of one side's partner word after its stlr → ldar
-#     (unity_tsb_sites, unity_tsb_on; any other module is left as it is; a profile's `rule unity_tsb` row only makes a module where nothing has the shape a [RED] line)
+#     (unity_tsb_sites, unity_tsb_on; any other module is left as it is; a profile's `rule unity_tsb` row only makes a module where nothing has the shape a [RED] line, or with a count one where fewer change)
 #   the completer of Trinity's per-frame rendezvous: dmb ish between its flag store and its load of the state word (trinity_completer_sites; exactly one such function in a module, or no change)
 #   spin wait loops     → a copy whose back-edges pass a spin gate (the host yields there; a busy poll costs nothing on the Switch, see "Spin waits")
 #   Registered cuts (CUTS of the patch files, restricted by NSO build ID, see "Registered patches"): before rewriting, the original bytes are asserted one by one and any mismatch aborts; results are listed in <name>.cuts.tsv
@@ -127,6 +127,7 @@ else:
 #     DM_PATCH_VARIANT names it. pack_android.py rewrites each module of a game.tsv `variant` row a second time with it into <pack>/<variant>/; the host loads
 #     those modules from there with DM_PATCH_VARIANT=<variant> (loader.c), the launcher's Game settings › Aspect ratio
 #   RULES = {rule name: reason}: the rewriter's rules the profile names, for every build of the game (patches.tsv `rule` rows; unity_tsb, Unity 2018's ThreadedStreamBuffer, runs on every Unity 2018 module anyway: the row asks for its [RED] check)
+#   RULE_COUNTS = {rule name: count}: of a `rule <name> <count> <reason>` row, the loads the rule must change in the module it reaches; fewer give a [RED] line naming the shortfall (unity_tsb_red)
 #   BINDING = [{what, now, goal, purpose, why[, blocked or kept][, checked]}]: not read here; each patch's binding now and the loosest it could have (dm/tools/docs_patches.py "Binding", docs/agents/game-patches.md)
 PATCH_FILES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sdk_patches.py')]
 # The selected profile: DM_GAME's folder name (pack_android.py, build_ipa_from_nsp.py and regress.py set it to the title ID). Without DM_GAME no game is selected and only
@@ -140,7 +141,7 @@ patch_paths = {}
 for path in PATCH_FILES: patch_paths.setdefault(os.path.realpath(path), path)   # repeated roots and symlinks name the same file, not competing build claims
 PATCH_FILES = list(patch_paths.values())
 def load_patches():
-    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}, 'RULES': {}}, {}
+    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}, 'RULES': {}, 'RULE_COUNTS': {}}, {}
     for n, path in enumerate(PATCH_FILES):
         if os.path.basename(path) == 'patches.tsv':   # data rows (nso_match.py read_patch_table: validated against the profile's game.tsv beside it)
             from nso_match import read_patch_table
@@ -161,7 +162,7 @@ def load_patches():
                     assert profile not in table, f'{kind} of profile {profile} in both {where[kind, profile]} and {path}'
                     table[profile], where[kind, profile] = m.MATCH_CUTS, path
                 continue
-            if kind == 'RULES':   # {rule name: reason} of the profile's `rule` rows (rewriter rules it opts in to, not keyed by build: unity_tsb); named in two files, still one rule
+            if kind in ('RULES', 'RULE_COUNTS'):   # {rule name: reason} / {rule name: count} of the profile's `rule` rows (rewriter rules it names, not keyed by build: unity_tsb); named in two files, still one rule
                 table.update(getattr(m, kind, {}))
                 continue
             if kind == 'VARIANT_CUTS':   # {variant: {build ID: cuts}}
@@ -845,7 +846,8 @@ for o in acquire_lock_sites(IMG, CODE_RANGES):
 # the reader's "sleeping" flag +0x118 and the write position +0x80, the writer's "sleeping" flag +0xd8 and the read position +0x40, each in both orders. A load-acquire (ldar) is
 # ordered after an earlier store-release, so the load becomes one; it reads the same word, so the code does nothing else differently. On for every module with the Unity 2018
 # fingerprint (unity_tsb_on), whatever the profile: the race is the engine's, and a load-acquire only adds ordering. A profile's `rule unity_tsb` row (PATCHES['RULES']) names the
-# rule for its game: a module where no load has the shape then gives a [RED] line instead of a count of 0
+# rule for its game: a module where no load has the shape then gives a [RED] line instead of a count of 0; with a count (`rule unity_tsb <count> <reason>`, RULE_COUNTS) a
+# module where the rule changes fewer loads than that gives one naming the shortfall (unity_tsb_red)
 UNITY_VERSION = re.compile(rb'20[0-9]{2}\.[0-9]+\.[0-9]+[abfp][0-9]+')
 def unity_2018_version(img):
     """The Unity version string ('2018.4.23f1') of a module that carries Unity 2018: the UnityGfxDeviceWorker thread name, and a 2018 version first among the version strings; else None"""
@@ -926,6 +928,13 @@ def unity_tsb_sites(img, ranges, ordered=None):
 def unity_tsb_on(version, rules):
     """(change the loads, a [RED] line when none has the shape) for a module of Unity version (None without the Unity 2018 fingerprint) and the profile's RULES"""
     return bool(version), bool(version) and 'unity_tsb' in rules
+def unity_tsb_red(changed, ordered, named, want=None):
+    """What a [RED] line says for a Unity 2018 module whose rule changed `changed` loads and found `ordered` already ldar, the profile naming the rule (named) and
+    the count its row asks for (want, None without one); None when nothing is wrong. Without a count only a module where no load has the shape is wrong"""
+    if not named: return None
+    if want is not None and changed < want: return f'the profile asks for {want} loads changed, {changed} changed: {want - changed} short'
+    if want is None and not changed and not ordered: return 'no ThreadedStreamBuffer handshake load has the shape it knows: none changed'
+    return None
 def ldar_word(w):
     """ldr wT,[xM] (no offset) → ldar wT,[xM]: the same registers (080140b9 → 08fddf88)"""
     return 0x88DFFC00 | (w & 0x3FF)
@@ -938,7 +947,8 @@ if UNITY_2018:
         for o in tsb:
             struct.pack_into('<I', IMG, o, ldar_word(struct.unpack_from('<I', IMG, o)[0]))
             stat('unity_tsb')
-    if tsb_named and not tsb and not tsb_ordered: print(f'[RED] {NAME}: Unity {UNITY_2018}: the profile names rule unity_tsb, but no ThreadedStreamBuffer handshake load has the shape it knows: none changed')
+    red = unity_tsb_red(len(tsb) if tsb_on else 0, len(tsb_ordered), tsb_named, PATCHES['RULE_COUNTS'].get('unity_tsb'))
+    if red: print(f'[RED] {NAME}: Unity {UNITY_2018}: rule unity_tsb: {red}')
     else: print(f'{NAME}: Unity {UNITY_2018} ThreadedStreamBuffer: {len(tsb)} plain loads after a store-release → ldar (rule unity_tsb), {len(tsb_ordered)} ldar already')
 def trinity_completer_sites(img, ranges):
     """Offsets of the completer of Trinity's per-frame rendezvous (Game Freak; Pokémon Scarlet 1.0.0 main+0x28f872c, 4.0.0 main+0x2d0010c):

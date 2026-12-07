@@ -15,12 +15,12 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 tree = ast.parse((TOOLS / 'patch_nso.py').read_text(encoding='utf-8'))   # the program loads and rewrites an image: compile only the rule
-NAMES = {'unity_tsb_sites', 'unity_2018_version', 'ldar_word', 'unity_tsb_on'}
+NAMES = {'unity_tsb_sites', 'unity_2018_version', 'ldar_word', 'unity_tsb_on', 'unity_tsb_red'}
 CONSTS = {'UNITY_VERSION', 'UNITY_TSB_PAIRS', 'STLR_W_B', 'BRANCH_B3'}
 ns: dict[str, Any] = {'struct': struct, 're': re}
 exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in NAMES
                          or isinstance(n, ast.Assign) and any(getattr(t, 'id', None) in CONSTS for t in n.targets)], []), 'patch_nso.py', 'exec'), ns)
-sites, version, ldar_word, tsb_on = ns['unity_tsb_sites'], ns['unity_2018_version'], ns['ldar_word'], ns['unity_tsb_on']
+sites, version, ldar_word, tsb_on, red = ns['unity_tsb_sites'], ns['unity_2018_version'], ns['ldar_word'], ns['unity_tsb_on'], ns['unity_tsb_red']
 
 NOP = 0xD503201F
 def add(d, n, imm): return 0x91000000 | imm << 10 | n << 5 | d   # add xd, xn, #imm
@@ -146,7 +146,18 @@ class EveryUnity2018Module(unittest.TestCase):
         self.assertEqual(tsb_on('2018.3.12f1', {'unity_tsb': 'named'}), (True, True))
         self.assertEqual(tsb_on(None, {'unity_tsb': 'named'}), (False, False))   # not Unity 2018: nothing to change or check
 
-    def test_rewrite_without_a_profile(self):   # patch_nso.py on a made-up Unity 2018 module, no DM_GAME: the handshake load becomes ldar
+    def test_red_check(self):   # (loads changed, ldar already, the profile names the rule, its row's count)
+        self.assertIsNone(red(0, 0, False, None))   # no row: nothing to check
+        self.assertIsNone(red(0, 0, False, 131))
+        self.assertIn('none changed', red(0, 0, True, None))   # a row without a count: only zero is wrong
+        self.assertIsNone(red(0, 2, True, None))
+        self.assertIsNone(red(5, 0, True, None))
+        self.assertIsNone(red(131, 2, True, 131))   # Pokémon Mystery Dungeon DX: rule unity_tsb 131
+        self.assertIsNone(red(140, 0, True, 131))   # more is not a shortfall
+        self.assertEqual(red(120, 2, True, 131), 'the profile asks for 131 loads changed, 120 changed: 11 short')
+        self.assertEqual(red(0, 8, True, 8), 'the profile asks for 8 loads changed, 0 changed: 8 short')   # ordered already (the profile's own cuts) is no change
+
+    def test_rewrite_without_a_profile(self):   # patch_nso.py on a made-up Unity 2018 module, no DM_GAME: the handshake load becomes ldar; then with a counted row
         try:
             import capstone, lz4  # noqa: F401
             if capstone.cs_version()[0] != 5: raise ImportError
@@ -157,13 +168,26 @@ class EveryUnity2018Module(unittest.TestCase):
         t = Path(tempfile.mkdtemp(prefix='unity_tsb_'))
         try:
             src = t / 'main.nso'; src.write_bytes(make_nso((raw[:0x1000], raw[0x1000:0x3000], raw[0x3000:])))
-            out = t / 'out'; out.mkdir()
-            r = subprocess.run([sys.executable, str(TOOLS / 'patch_nso.py'), str(src), str(out), 'main', '--target', 'android'],
-                               env=dict(os.environ, DM_GAME='', DM_REWRITE_J='1'), capture_output=True, text=True, timeout=300)
-            self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-600:])
-            self.assertIn('Unity 2018.4.23f1 ThreadedStreamBuffer: 1 plain loads after a store-release → ldar', r.stdout)
-            self.assertNotIn('[RED]', r.stdout)
+            def run(game='', rule=None):   # rule: a `rule` row of an external profile (DM_GAMES_DIR) named game
+                if rule:
+                    d = t / 'games' / game; d.mkdir(parents=True, exist_ok=True)
+                    (d / 'game.tsv').write_text('name\tMade up\nmodules\tmain\n', encoding='utf-8')
+                    (d / 'patches.tsv').write_text(f'format\t1\n{rule}\n', encoding='utf-8')
+                out = t / f'out_{game or "none"}'; shutil.rmtree(out, ignore_errors=True); out.mkdir()
+                r = subprocess.run([sys.executable, str(TOOLS / 'patch_nso.py'), str(src), str(out), 'main', '--target', 'android'],
+                                   env=dict(os.environ, DM_GAME=game, DM_GAMES_DIR=str(t / 'games'), DM_REWRITE_J='1'), capture_output=True, text=True, timeout=300)
+                self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-600:])
+                return r.stdout, out
+            got, out = run()
+            self.assertIn('Unity 2018.4.23f1 ThreadedStreamBuffer: 1 plain loads after a store-release → ldar', got)
+            self.assertNotIn('[RED]', got)
             self.assertEqual(struct.unpack_from('<I', (out / 'main.patched.bin').read_bytes(), at)[0], ldar(8, 8))
+            # a profile's count: the rule changes 1 load here, so a row asking for 1 is quiet and one asking for 3 names the shortfall
+            got, _ = run('0100000000000a01', 'rule\tunity_tsb\t1\tmade up: one load')
+            self.assertNotIn('[RED]', got)
+            got, out = run('0100000000000a03', 'rule\tunity_tsb\t3\tmade up: three loads')
+            self.assertIn('[RED] main: Unity 2018.4.23f1: rule unity_tsb: the profile asks for 3 loads changed, 1 changed: 2 short', got)
+            self.assertEqual(struct.unpack_from('<I', (out / 'main.patched.bin').read_bytes(), at)[0], ldar(8, 8))   # the check only reports
         finally: shutil.rmtree(t, ignore_errors=True)
 
 
