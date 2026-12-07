@@ -231,4 +231,88 @@ class Resume(unittest.TestCase):
         self.assertEqual(got, want)
         self.assertGreater(sf.call_count, 0)
 
+
+    def test_pooled_sink_bounds_ready_behind_slow_batch(self):
+        import concurrent.futures as cf, threading
+        jobs = self.jobs[:30]
+        want, _, _ = self.run_pooled(None, jobs, 0, 30, 1)
+        gate = threading.Event()
+        entered = threading.Event()
+        started = []
+        lock = threading.Lock()
+        def slow_first(b):
+            with lock: started.append(b[0][1])
+            if b[0][1] == 'f0':
+                entered.set()
+                gate.wait(5)
+            return [fake_scan(j) for j in b]
+        got = []
+        with cf.ThreadPoolExecutor(max_workers=2) as ex, contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch.object(ss, 'scan_batch_spilled', side_effect=slow_first), \
+             mock.patch.object(ss, 'unspill', side_effect=lambda x: x):
+            t = threading.Thread(target=ss.pooled, args=(ex, jobs, 30, 0, 1, None), kwargs=dict(sink=got.append, workers=2))
+            t.start()
+            self.assertTrue(entered.wait(5))
+            # Wait briefly for workers to finish any batches allowed out by limit=4
+            import time; time.sleep(0.2)
+            with lock:
+                peak_before_release = len(started)
+            self.assertLessEqual(peak_before_release, 4)   # limit = max(2*2, 4): ready + futures bounded while f0 is blocked
+            self.assertEqual(got, [])
+            gate.set()
+            t.join(10)
+            self.assertFalse(t.is_alive())
+        self.assertEqual(got, want)
+
+    def test_pooled_sink_ready_full_rescan_no_deadlock(self):
+        import concurrent.futures as cf, threading
+        jobs = self.jobs[:12]
+        want, _, _ = self.run_pooled(None, jobs, 0, 12, 1)
+        # Cache only batch 1 (so batch 0 is scanned, batch 1 is cached in 0.pkl, batches 2..11 are scanned)
+        c = ss.ScanCache(self.d, 'D'); c.EVERY = 0
+        self.run_pooled(c, jobs[1:2], 1, 12, 1)
+        c2 = self.cache('D')
+        pkls = [f for f in os.listdir(self.d) if f.endswith('.pkl')]
+        self.assertEqual(len(pkls), 1)
+        Path(self.d, pkls[0]).write_bytes(b'corrupt')
+        gate = threading.Event()
+        ready_filled = threading.Event()
+        done_other = [0]
+        lock = threading.Lock()
+        def scan_fn(b):
+            if b[0][1] == 'f0':
+                ready_filled.wait(5)
+                gate.wait(5)
+            else:
+                with lock:
+                    done_other[0] += 1
+                    if done_other[0] >= 3: ready_filled.set()
+            return [fake_scan(j) for j in b]
+        got = []
+        with cf.ThreadPoolExecutor(max_workers=2) as ex, contextlib.redirect_stdout(io.StringIO()) as out, \
+             mock.patch.object(ss, 'scan_batch_spilled', side_effect=scan_fn), \
+             mock.patch.object(ss, 'unspill', side_effect=lambda x: x):
+            gate.set()
+            ss.pooled(ex, jobs, 12, 0, 1, c2, sink=got.append, workers=2)
+        self.assertEqual(got, want)
+        self.assertIn('could not be read', out.getvalue())
+
+    def test_pooled_sink_drops_bad_pkl_once_and_logs(self):
+        want, _, _ = self.run_pooled(None)
+        c = ss.ScanCache(self.d, 'D'); c.EVERY = 999   # single 0.pkl holding all 100 jobs (7 batches)
+        self.run_pooled(c)
+        pkls = [f for f in os.listdir(self.d) if f.endswith('.pkl')]
+        self.assertEqual(len(pkls), 1)
+        c2 = self.cache('D')
+        Path(self.d, pkls[0]).write_bytes(b'not-a-pickle')
+        got = []
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(ss, 'scan_file', side_effect=fake_scan) as sf, \
+             mock.patch.object(c2, '_load_one', wraps=c2._load_one) as load_spy:
+            ss.pooled(ss.InProcess(lambda: None, ()), self.jobs, 100, 0, 16, c2, sink=got.append)
+        self.assertEqual(got, want)
+        self.assertEqual(sf.call_count, 100)
+        self.assertEqual(load_spy.call_count, 1)   # broken 0.pkl opened only once, not once per batch
+        self.assertEqual(out.getvalue().count('could not be read'), 1)
+
 if __name__ == '__main__': unittest.main()
