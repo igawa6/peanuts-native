@@ -1692,7 +1692,7 @@ static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, i
     }
     // PEANUTS begin: the choice (vka_tbuf.h): as before, except where a storage texel buffer's stores over the range are not done (gw): then in place, or for a dispatch
     // through a copy the GPU makes here, after everything recorded so far (a full barrier before the first copy of the dispatch, one after the last: tbuf_gcopy_end)
-    int copy_sw = VKA_ENV("DM_VK_TBUF_COPY", !DM_GAME_TBUF_COPY_OFF) != 0;   // PEANUTS: profile key tbuf_copy off (0100F7E00C70E000), overridden by DM_VK_TBUF_COPY
+    int copy_sw = VKA_ENV("DM_VK_TBUF_COPY", !DM_GAME_TBUF_COPY_OFF) != 0;   // PEANUTS: profile key tbuf_copy off forces in-place views; DM_VK_TBUF_COPY overrides
     int viewable = run >= bytes && !(o % al);
     int gw = !storage && bytes && bytes <= VKTB_COPY_MAX && (copy_sw || !viewable || g_tbuf_disp) && VKA_ENV("DM_VK_TBUF_GW", 1) && vka_tex_gw_tbuf_pending(addr, bytes);
     int path = vka_tbuf_path(storage, bytes, run >= bytes, !(o % al), copy_sw, gw, !g_tbuf_disp);
