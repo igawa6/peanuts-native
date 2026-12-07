@@ -371,8 +371,12 @@ def shader_inputs(g, files):
     for p in ('dm/games', 'dm/gfx/tools'):
         if str(REPO / p) not in sys.path:
             sys.path.insert(0, str(REPO / p))
-    import dmsh_chain
-    import game as profile
+    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True   # no dm/games/__pycache__: release-kits.sh wants dm/games as committed, ignored files too
+    try:
+        import dmsh_chain
+        import game as profile
+    finally:
+        sys.dont_write_bytecode = before
     with tempfile.TemporaryDirectory() as t:
         d = Path(t) / g
         d.mkdir()
