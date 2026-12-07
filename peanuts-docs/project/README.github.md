@@ -312,8 +312,9 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 
 ## What you need
 
-- A dual-screen Android handheld. Peanuts Native is developed and tested on the AYN Thor. On a single-screen phone the
-  game still runs, without the companion.
+- An Android phone or handheld. A dual-screen Android handheld is recommended: the companion runs on its second
+  screen. Peanuts Native is developed and tested on the AYN Thor. On a single-screen phone the game runs too, without
+  the companion.
 - Android 13 or later, a Snapdragon GPU with Vulkan 1.3, and 12 GB of RAM recommended (less is fine
   when the game runs fine on your phone). A Turnip Vulkan driver is
   recommended; the app can download one.
