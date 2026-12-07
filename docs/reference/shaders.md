@@ -2200,6 +2200,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 <!-- PEANUTS end -->
 
+### A compute shader's spin lock on a compare-and-swap hangs the GPU
+
+- **Symptom:** (Android) the device is lost (`[RED] vk: GPU hang: … -4 (the device is lost)`) at the same point of a game every time, whatever the frame rate; the stuck submission holds a compute dispatch, and skipping that one dispatch (`DM_VK_DISPATCH_SKIP_KEY=<key>`) ends the hang.
+- **Cause:** the Maxwell translator (`dm/third_party/ryujinx`, `Instructions/InstEmit.cs`) left `ATOM.CAS` (global memory) and `ATOMS.CAS` (shared memory) as stubs that only log `Shader instruction AtomCas is not implemented.`: the compare-and-swap was dropped from the SPIR-V. A shader that takes a lock with it (`while (atomicCompSwap(lock, 0, 1) != 0) {}`) then never gets the lock and loops until the GPU is reset.
+- **Fix:** both are translated to `OpAtomicCompareExchange`, as Mesa's gm107 emitter encodes them: comparator in Rb, new value in Rb+1 (RZ for both when Rb is RZ), the old value in Rd; global address Ra + the signed Imm20 at bit 28 (40-bit with `.E`, bit 48), shared address Ra + Imm22 (bit 30) * 4. Only the 32-bit size is taken (size 49..51 = 0 for `ATOM.CAS`, bit 52 clear for `ATOMS.CAS`); another size keeps a log line and emits nothing, as before. It changes the translator, so it moves the chain version.
+- **Check:** `dm/tools/tests/test_atom_cas.py` (synthetic shaders: one compare-exchange each, value then comparator; 64-bit left out); it fails on the translator before the change.
+- **Found on:** [Minecraft Dungeons II](../../dm/games/0100A7C01B792000/README.md#gpu-hang-at-the-cutscene-that-leaves-squid-coast) 1.1.3.0 (issue #1001): 4 of its 15,826 shaders change, among them the brightest-pixel pass that hung at the boat cutscene; a translator mechanism, for every game whose shaders use `ATOM.CAS` / `ATOMS.CAS`.
+
 ## Optional page candidates for compute-mesh raw loads
 
 - **Symptom:** cached raw-load helpers still enter a full pool-table search on cold words whose pools cover no complete 2 MiB hint chunk.
