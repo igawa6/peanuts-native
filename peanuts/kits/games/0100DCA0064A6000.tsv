@@ -1,6 +1,4 @@
 # kit notes	format 1
-version	1.1.6	2026-12-07	0.1.11
-changed	Fixed docked resolution is off by default again: the app now keeps the game's changing resolutions in one image, so it is no longer needed against the memory growth. Turn it on for a steady full size; not yet played on a phone with this kit.	igawa6
 version	1.1.5	2026-12-01	0.1.10	4e8ad25b218b524c888145631b1f1127a105c46f6d81f2b3d5649f04677e0aab
 about	Fixed docked resolution is theboy181's Disable Dynamic Resolution.
 changed	Fixed docked resolution is on by default on every driver, and the game no longer lowers its scale with it.	igawa6

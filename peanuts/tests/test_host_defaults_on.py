@@ -93,17 +93,8 @@ class Profiles(unittest.TestCase):   # the rows the four defaults replaced are g
     def test_no_profile_repeats_a_default(self):
         for tsv in sorted((ROOT / 'dm/games').glob('*/game.tsv')):
             for r in rows(tsv.parent.name):
-                self.assertNotIn((r[0], r[1].strip() if len(r) > 1 else ''), {('enc_thread', 'on'), ('vconv_range', 'on'), ('tbuf_copy', 'off')}, tsv.parent.name)
+                self.assertNotIn((r[0], r[1].strip() if len(r) > 1 else ''), {('enc_thread', 'on'), ('vconv_range', 'on')}, tsv.parent.name)
 
-    def test_lm3_fixed_resolution_is_a_choice(self):   # Luigi's Mansion 3: the option stays, its recommend row went with DM_VK_IMG_FAMILY
-        lm3 = rows('0100DCA0064A6000')
-        self.assertIn('DM_LM3_FIXED_RES', [r[1] for r in lm3 if r[0] == 'option'])
-        self.assertFalse([r for r in lm3 if r[0] == 'recommend' and any('DM_LM3_FIXED_RES' in c for c in r)])
-        sys.path.insert(0, str(ROOT / 'dm/tools'))
-        import docs_patches
-        e = next(e for t, w, e in docs_patches.OPTION_LEDGER if (t, w) == ('0100DCA0064A6000', 'DM_LM3_FIXED_RES'))
-        self.assertEqual(e['class'], 'choice')
-        self.assertNotIn('retire', e)
 
 
 if __name__ == '__main__':
