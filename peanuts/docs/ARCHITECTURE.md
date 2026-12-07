@@ -63,4 +63,6 @@ reclassified as game facts.
   `peanuts/scripts/vk_impact.py` measures the games the author has and `pr_ready.py --impact --vk-work` prints the table).
 - `rewriter`: an edit to a rewriter file without its `dm/tools/rewriter_equiv/` copy (whose output the author checks is the same on
   game modules, and `test_rewriter_equiv.py` on synthetic ones) and without a "Rewrite output: changes (<what>)" line in the body, which
-  would make every pack rewrite unannounced; an edit of only comments, docstrings or formatting always needs the copy.
+  would make every pack rewrite unannounced; an edit of only comments, docstrings or formatting always needs the copy. With that line, an
+  earlier copy of the changed file left in `dm/tools/rewriter_equiv/` is a warning too: a pack made with it would count as current and never
+  get the change.
