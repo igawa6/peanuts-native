@@ -72,4 +72,34 @@ static inline int vktb_memo_bind_gpu(const vktb_memo *m, int tid, uint8_t dim) {
 // submission's fence. sub: a count of the submissions recorded (vka_draw_sub_begin), not vka_fence_last() + 1, which stays the same over the submissions whose fences
 // the worker reserved ahead (Hogwarts Legacy: three a frame; a copy of the first was bound in the next two from memory handed out again: plants and ground black for single frames)
 static inline int vka_tbuf_copy_live(uint64_t made_sub, uint64_t cur_sub) { return made_sub == cur_sub; }
+// Static texel buffers (DM_VK_TBUF_STATIC, default 0; vka_draw.c tbuf_static): a read-only texel buffer the CPU no longer writes is viewed in place instead of copied
+// for every submission. The copy (DM_VK_TBUF_COPY) is there for buffers the game refills for its next frame while the GPU still reads this one (Octopath Traveler 0's
+// boost particles); Hogwarts Legacy binds over 1,600 static skinning buffers a frame, whose copies cost 4-5 ms of replay CPU (the profile key tbuf_copy off).
+// Each copied range is watched with the dirty tracker (nvn_dirty.c: its pages write-protected, a CPU write stamps them): a range with no CPU write over VKTS_QUIET
+// submissions in a row is static and viewed in place; a CPU write seen after that sends it back to copies for good (the worst case is that one write racing one frame
+// the GPU reads); a range written VKTS_WRITES times while watched is refilled, copied for good and no longer protected (no page faults for the game's refills)
+enum { VKTS_WATCH, VKTS_STATIC, VKTS_DYNAMIC };
+#define VKTS_QUIET 8
+#define VKTS_WRITES 4
+typedef struct { uint64_t addr, n, stamp, sub; uint16_t quiet; uint8_t writes, state; } vktb_static;
+// A range seen for the first time in submission sub: watched from now on. 1 = the caller stamps it and protects its pages
+static inline int vktb_static_start(vktb_static *e, uint64_t addr, uint64_t n, uint64_t sub) {
+    e->addr = addr; e->n = n; e->stamp = 0; e->sub = sub; e->quiet = 0; e->writes = 0; e->state = VKTS_WATCH;
+    return 1;
+}
+// The range bound again in submission sub; wrote: the CPU wrote it since its stamp (nvn_dirty_since; an untracked range counts as written). Looked at once a submission:
+// later bindings in the same submission take the same answer. 1 = view it in place. *protect = 1: the caller stamps it again and protects its pages
+static inline int vktb_static_step(vktb_static *e, uint64_t sub, int wrote, int *protect) {
+    *protect = 0;
+    if (e->sub == sub) return e->state == VKTS_STATIC;
+    e->sub = sub;
+    switch (e->state) {
+    case VKTS_STATIC: if (wrote) { e->state = VKTS_DYNAMIC; return 0; } return 1;
+    case VKTS_WATCH:
+        if (wrote) { e->quiet = 0; if (++e->writes >= VKTS_WRITES) { e->state = VKTS_DYNAMIC; return 0; } *protect = 1; return 0; }
+        if (++e->quiet >= VKTS_QUIET) { e->state = VKTS_STATIC; return 1; }
+        return 0;
+    default: return 0;
+    }
+}
 #endif
