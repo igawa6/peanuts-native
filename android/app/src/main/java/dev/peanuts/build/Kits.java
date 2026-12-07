@@ -1334,7 +1334,7 @@ public final class Kits {
         return f != null && f.isFile() ? f : null;
     }
 
-    public static final String FIX_PLAY = "play", FIX_BUILD = "build", FIX_CODE = "code", FIX_SHADERS = "shaders";
+    public static final String FIX_PLAY = "play", FIX_BUILD = "build", FIX_CODE = "code", FIX_SHADERS = "shaders", FIX_PENDING = "pending";
 
     /** Whether a fix asks for a step of a build (FIX_BUILD, FIX_CODE, FIX_SHADERS: the cover asks); FIX_PLAY is applied without asking (KitsAhead) */
     public static boolean asks(String fix) { return FIX_BUILD.equals(fix) || FIX_CODE.equals(fix) || FIX_SHADERS.equals(fix); }
@@ -1343,8 +1343,9 @@ public final class Kits {
      * Whether the manifest in hand has a newer kit for the game than the one its pack was built with, and what it needs: {@link #FIX_PLAY} when no step of a build
      * would come out different (only the play files changed, or files no step's key covers: applied without asking); {@link #FIX_CODE} when only the code's key
      * changed (the newer kit's codeKey against the one the pack's record names); {@link #FIX_SHADERS} when only the shader inputs did (its digest against the
-     * stamp of the pack's library); {@link #FIX_BUILD} when both did or either cannot be told (the newer kit not on the phone yet, no stamp, a record or kit from
-     * before these keys): both steps, as before. null when none or the pack keeps no record
+     * stamp of the pack's library); {@link #FIX_BUILD} when both did or either cannot be told (no stamp, a record or kit from before these keys): both steps, as
+     * before; {@link #FIX_PENDING} when only the newer kit is not on the phone yet and downloads are allowed (KitsAhead.judged brings it; the cover does not ask
+     * meanwhile), FIX_BUILD for that while they are not, so a fix is never hidden. null when none or the pack keeps no record
      */
     public static String fix(Context c, String titleId, File pack) {
         if (!remote()) return null;
@@ -1356,9 +1357,11 @@ public final class Kits {
         if (isUnsigned(c, titleId) || isUnchecked(c, titleId) || k.sha256.equals(was.get("sha256")) || KitNotes.compare(k.version, was.get("version")) <= 0 && !was.containsKey("unchecked")) return null;
         if (was.containsKey(UNSIGNED_ROW)) return FIX_BUILD;
         if (!k.build.isEmpty() && k.build.equals(was.get("build"))) return FIX_PLAY;
-        String[] now = stepKeys(cached(c, k).isFile() ? cached(c, k) : null, titleId);
         String lib = libraryInputs(pack);
-        if (now == null || now[0] == null || now[1] == null || was.get(CODE_ROW) == null || lib == null) return FIX_BUILD;
+        if (was.get(CODE_ROW) == null || lib == null) return FIX_BUILD;
+        if (!cached(c, k).isFile()) return allowed(c) ? FIX_PENDING : FIX_BUILD;
+        String[] now = stepKeys(cached(c, k), titleId);
+        if (now == null || now[0] == null || now[1] == null) return FIX_BUILD;
         boolean code = !now[0].equals(was.get(CODE_ROW)), shaders = !now[1].equals(lib);
         return code && shaders ? FIX_BUILD : code ? FIX_CODE : shaders ? FIX_SHADERS : FIX_PLAY;
     }

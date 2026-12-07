@@ -119,8 +119,16 @@ public final class KitsJvmTest {
         check(Kits.FIX_BUILD.equals(offer(c, d, pack, kitOf(game, tables + "cut\tmain\t200\n", "cccccccccccc"), true)), "both: both steps");
         check(Kits.asks(Kits.FIX_BUILD) && Kits.asks(Kits.FIX_CODE) && Kits.asks(Kits.FIX_SHADERS) && !Kits.asks(Kits.FIX_PLAY) && !Kits.asks(null), "the cover asks for a step only");
 
+        // the newer kit not on the phone yet: its steps are not known. It waits for the kit while downloads are allowed (KitsAhead.judged brings it), and asks
+        // for both steps as before while they are not, so a fix is never hidden
+        byte[] later = kitOf(game, tables, in, "dm/games/" + ID + "/smoke.tsv", "another route\n");
+        check(!Kits.allowed(c) && Kits.FIX_BUILD.equals(offer(c, d, pack, later, false)), "not downloaded, downloads not allowed: asks as before");
+        check(Kits.allow(c, true) && Kits.FIX_PENDING.equals(Kits.fix(c, ID, pack)) && !Kits.asks(Kits.FIX_PENDING), "not downloaded, downloads allowed: waits, the cover does not ask");
+        Kits.importFile(c, new ByteArrayInputStream(later));
+        check(Kits.FIX_PLAY.equals(Kits.fix(c, ID, pack)), "once it is on the phone: no step");
+        check(!Kits.allow(c, false), "downloads off again");
+
         // a key that cannot be told: both steps, as before the keys
-        check(Kits.FIX_BUILD.equals(offer(c, d, pack, kitOf(game, tables, "dddddddddddd"), false)), "the newer kit not on the phone yet");
         check(Kits.FIX_BUILD.equals(offer(c, d, pack, kitOf(game, tables, null), true)), "a newer kit without the shader inputs row");
         byte[] quiet = kitOf(game, tables, in, "dm/games/" + ID + "/usage.tsv", "x\n");
         check(stamp.delete() && Kits.FIX_BUILD.equals(offer(c, d, pack, quiet, true)), "a pack whose library has no stamp");

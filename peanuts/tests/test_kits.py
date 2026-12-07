@@ -81,6 +81,15 @@ class Wiring(unittest.TestCase):
         self.assertIn('"Allow build kit downloads"', lib, 'the build card asks')
         self.assertIn('Download build kits', read(APP / 'src/main/java/dev/peanuts/ui/KitsUi.java'), 'and Settings has the switch')
 
+    def test_a_pending_fix_waits_for_its_kit(self):
+        """The cover and the check at the start ask KitsAhead.judged, which brings the newer kit of a pending fix when a check may download, and asks as before
+        (FIX_BUILD) when the app brings no kit by itself (Only when I build); KitsJvmTest covers Kits.fix's own part"""
+        a = read(BUILD / 'KitsAhead.java')
+        self.assertIn('String fix = judged(c, e.getKey(), e.getValue(), log);', a)
+        self.assertIn('if (PeanutsPrefs.kitsAhead(c).equals("build")) return Kits.FIX_BUILD;', a)
+        self.assertLess(a.index('if (!mayDownload(c)) return fix;'), a.index('Kits.bring(c, titleId, log)'))
+        self.assertIn('dev.peanuts.build.KitsAhead.judged(a, e.getKey(), e.getValue()', read(APP / 'src/main/java/dev/peanuts/ui/Library.java'))
+
     def test_build_gets_the_kit_first(self):
         s = read(BUILD / 'BuildService.java')
         self.assertLess(s.index('stepKit(r);'), s.index('File dump = stepImport(r);'), 'the kit before the import: a missing one stops in seconds')

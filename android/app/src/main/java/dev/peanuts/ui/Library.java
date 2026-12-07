@@ -3193,7 +3193,7 @@ public final class Library {
         new Thread(() -> {
             Map<String, String> fixes = new HashMap<>();
             for (Map.Entry<String, File> e : packs.entrySet()) {
-                String fix = dev.peanuts.build.Kits.fix(a, e.getKey(), e.getValue());
+                String fix = dev.peanuts.build.KitsAhead.judged(a, e.getKey(), e.getValue(), s -> android.util.Log.i("PeanutsKits", s));   // a pending fix waits for its kit
                 if (dev.peanuts.build.Kits.asks(fix)) fixes.put(e.getKey(), fix);
             }
             UI.post(() -> {

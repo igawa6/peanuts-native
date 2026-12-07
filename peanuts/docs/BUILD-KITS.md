@@ -362,8 +362,10 @@ deletes and writes nothing.
   (`kit.tsv`'s `shader_inputs`) against the stamp of the pack's library (`inputs.tsv`). Neither changed (a route in `smoke.tsv`, a `game.tsv`
   row only the host reads): applied at once, like a play fix. One changed: the cover says "A fix is ready", and a tap asks for that step only
   (**Update shaders**, the code kept, or **Rebuild code**, the shaders kept) or **Play now**, which asks again the next day. Both, or either
-  not known (the kit not downloaded yet, a pack or kit from before these keys, a library without a stamp): **Rebuild now**, both steps, which
-  keep what did not change.
+  not known (a pack or kit from before these keys, a library without a stamp): **Rebuild now**, both steps, which keep what did not change.
+  While only the newer kit is missing (`KitsAhead.judged`), the fix waits and the cover does not ask: the app brings the kit when a check may
+  download (on Wi-Fi, or with mobile data allowed). With downloads not allowed, or with Only when I build, the app brings no kit by itself,
+  so such a fix asks for both steps as before and is never hidden.
 - **The library check**: a pack whose record names the kit's shader inputs (`Kits.keep`) checks its library against them, not the game
   index's: a kit fix with new shader tables counts from the build that takes it, and **Play now** plays the library the pack has.
 - **More versions without an app update**: with the manifest the app fetches this version's game index (`kits-index-<version>.tsv`: the

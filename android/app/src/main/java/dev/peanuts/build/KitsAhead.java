@@ -91,10 +91,7 @@ public final class KitsAhead extends JobService {
         Kits.refresh(c, log);
         boolean mayDownload = mayDownload(c);
         for (Map.Entry<String, File> e : packs.entrySet()) {
-            String fix = Kits.fix(c, e.getKey(), e.getValue());
-            try {   // which steps a fix needs is known once its kit is on the phone (Kits.fix): one that needs none is applied below, without asking
-                if (Kits.FIX_BUILD.equals(fix) && mayDownload && Kits.bring(c, e.getKey(), log)) fix = Kits.fix(c, e.getKey(), e.getValue());
-            } catch (IOException x) { log.line("build kits: the kit of the fix for " + e.getKey() + " waits: " + x.getMessage()); }
+            String fix = judged(c, e.getKey(), e.getValue(), log);   // one that needs no step is applied below, without asking
             if (fix == null) continue;
             log.line("build kits: a fix for " + e.getKey() + " (" + fix + ")");
             if (!Kits.FIX_PLAY.equals(fix) || !mayDownload) continue;
@@ -102,6 +99,21 @@ public final class KitsAhead extends JobService {
                 if (Kits.ensure(c, e.getKey(), log)) Kits.keep(c, e.getKey(), e.getValue());
             } catch (IOException x) { log.line("build kits: the fix for " + e.getKey() + " waits: " + x.getMessage()); }
         }
+    }
+
+    /**
+     * Kits.fix, with the newer kit brought when only it is missing to tell the steps (FIX_PENDING) and a check may download now (mayDownload); otherwise the
+     * fix waits, and the cover does not ask meanwhile. With Only when I build the app brings no kit by itself: such a fix asks as before (FIX_BUILD), so it is
+     * never hidden for good (Kits.fix: so too while downloads are not allowed)
+     */
+    public static String judged(Context c, String titleId, File pack, Kits.Log log) {
+        String fix = Kits.fix(c, titleId, pack);
+        if (!Kits.FIX_PENDING.equals(fix)) return fix;
+        if (PeanutsPrefs.kitsAhead(c).equals("build")) return Kits.FIX_BUILD;
+        if (!mayDownload(c)) return fix;
+        try { Kits.bring(c, titleId, log); }
+        catch (IOException x) { log.line("build kits: the kit of the fix for " + titleId + " waits: " + x.getMessage()); return fix; }
+        return Kits.fix(c, titleId, pack);
     }
 
     /** Whether a check the player did not ask for may download now: on Wi-Fi, or with Use mobile data */
