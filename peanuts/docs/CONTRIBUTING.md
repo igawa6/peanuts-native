@@ -99,8 +99,8 @@ Checks (paste the result lines)
 - `check-profiles.sh <title ID>`, `gen_runtime_profile.py check-all`. A new scalar profile key also needs `gen_runtime_profile.py c-regions --write` (the key in `game.py`, one `SCALAR` and one `LAYOUT` row in the generator first; see "Adding a key" under Keys in `dm/games/README.md`), then `sh peanuts/scripts/check-runtime-profile.sh`.
 
 Device evidence
-- To land as a profile: a named phone (model, chip, RAM, Android version), the driver and its exact version, a log attached (Settings > Share log), and what you played.
-- To be considered for the release list: an Adreno phone with 12 GB or more, and a run on a named Turnip build (not 27.0.0-R3). At least 10 minutes of play past the first scene, with its log. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. A run on Qualcomm's own driver as well, with its log, counts as a bonus. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
+- To land as a profile: a named phone (model, chip, RAM, Android version), a run on Turnip 27.0.0-R2 (Settings > GPU driver) with its log attached (Settings > Share log), and what you played. At least 30 minutes of play past the first scene.
+- To be considered for the release list: an Adreno phone with 12 GB or more, and the Turnip 27.0.0-R2 run above. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. Runs on other drivers (Qualcomm's own, other Turnip builds), each with its log, add data but do not replace the 27.0.0-R2 run; a bug seen on one driver only goes in Open with that driver named. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
 - Say what you did not check.
 
 ## The profile rules
@@ -146,6 +146,10 @@ shots	50,58
 frame, with their time. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
 screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
 without `save` or `reach`.
+
+No route of your own? Record the run on video (it shows each press) and attach it with that run's full log (it has the frame
+lines); the maintainers write `smoke.tsv` from them. Until then `pr_ready.py` lists the route as missing: say in the pull request that
+the video and log are attached for it.
 
 A phone starts a game later than a Mac, so a route can carry its own values for one: `android_save`, `android_keys`, `android_secs`,
 `android_reach`, `android_window`, `android_shots` and `android_hang` replace the row of the same name when the route runs on a phone, and
