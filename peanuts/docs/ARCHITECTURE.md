@@ -22,7 +22,8 @@ folder only. This page is the target; the Levels section shows how far the repos
   The rewriter key stays a byte hash: an edit that does not change the output adds a verified `dm/tools/rewriter_equiv/` copy in the
   same pull request; an edit that does says "Rewrite output: changes" in its body. A copy stays only while it completes the tools of
   one of the newest three releases or of a commit since (`dm/tools/tests/test_rewriter_equiv.py`, which also rewrites synthetic modules
-  with each such tool set and the current files and fails when they differ). Gate numbers between rewritten code and the host are only appended, never renumbered or reused
+  with each such tool set and the current files and fails when they differ; `sdk_patches.tsv.<commit>` is the data half of
+  `sdk_patches.py.<commit>`, one copy with it). Gate numbers between rewritten code and the host are only appended, never renumbered or reused
   (`peanuts/obs-gates.tsv`, checked by `peanuts/tests/test_obs_gates.py`).
 - **P5 Shared code never names a game.** No title ID, build ID or game-only branch in shared code. A game's difference is a key or a
   row in its profile. Code for one game's feature (a mod's cups and HUD, for example) is moving to a mod library loaded only for it.
