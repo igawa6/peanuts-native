@@ -35,6 +35,9 @@
 #include "vka_sparse_plain.h"   // PEANUTS: profile sparse_plain_all (storage_mode, mirror_mip_storage, vka_tex_mirror_mip)
 #include "vka_block_linear_spv.h"   // PEANUTS: the block-linear write-back shader (block_linear.comp)
 #include "../nvn/nvn_tex.h"
+#include "vka_imgfam.h"   // image families: live resolution variants share one allocation (DM_VK_IMG_FAMILY)
+_Static_assert(VKIF_NVN_TARGET_2D == NVN_TEXTURE_TARGET_2D && VKIF_NVN_FLAGS == (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE)
+               && VKIF_NVN_POOL_CPU_NO_ACCESS == NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS, "vka_imgfam.h's NVN values");
 
 __attribute__((weak)) int dm_codec_is_video_mem(const void *mem, uint64_t size, uint32_t *stride) { (void)mem; (void)size; (void)stride; return 0; }
 __attribute__((weak)) uint64_t dm_codec_video_gen(const void *mem) { (void)mem; return 0; }
@@ -457,6 +460,16 @@ uint64_t nvn_pool_live(const void *pool, unsigned *flags, int *sparse); void nvn
 uint64_t nvn_pool_fin(void);
 static int pool_sparse(const void *pool) { int sp = 0; return pool && nvn_pool_live(pool, NULL, &sp) && sp; }
 static unsigned pool_flags(const void *pool) { unsigned f = 0; nvn_pool_live(pool, &f, NULL); return f; }
+// Image families (vka_imgfam.h): DM_VK_IMG_FAMILY=1 (read once, restart; default 0) records the live descriptions of the family's shape (mtl_tex_init) and binds a
+// family's images to one allocation (img_create_). g_ifam: under g_tmu
+static vkif_census g_ifam;
+static int ifam_on(void) { static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_IMG_FAMILY", 0) != 0; return on; }
+static int ifam_shape(const tex_t *t) {
+    const nvn_texdesc *d = &t->d;
+    if (!t->pool || !vkif_shape(d->target, d->flags, d->depth, d->levels, d->samples, d->stride, t->has_layout, 1, 0xffffffffu, 0)) return 0;   // (the cheap checks first)
+    int sp = 0; unsigned fl = 0; if (!nvn_pool_live(t->pool, &fl, &sp)) return 0;
+    return vkif_shape(d->target, d->flags, d->depth, d->levels, d->samples, d->stride, t->has_layout, 1, fl, sp);
+}
 uint64_t nvn_sparse_gen(void); uint64_t nvn_sparse_copy(const void *pool, void *dst, uint64_t a, uint64_t n);   // hle_nvn.c: sparse virtual pools
 int nvn_sparse_since(const void *pool, uint64_t a, uint64_t n, uint64_t gen, uint64_t stamp); void nvn_sparse_protect(const void *pool, uint64_t a, uint64_t n);
 int nvn_sparse_any(const void *pool, uint64_t a, uint64_t n); int nvn_sparse_mapped(const void *pool, uint64_t a, uint64_t n);
@@ -702,12 +715,35 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
         if ((r = vka_imem_bind_zero(im->img, mt, &mr, &k, (uint32_t)sizeof k, &im->m, &fresh))) zs = 0;   // (refused: the image's own memory, as before)
         else if (!im->m.z) zs = 0;   // (the table had no room: the allocation is its own)
     } else zs = 0;
+    // Image families (vka_imgfam.h, DM_VK_IMG_FAMILY): an image of the shape whose (pool, offset, format) holds live descriptions of other sizes is bound to the family's
+    // allocation, made at its first image as large as the largest of them (an image of that size asked for its requirements, then destroyed)
+    int fam = 0, ffresh = 0;
+    if (!zs && !res && !g_rswant && !tbuf && !is_vid && mt != UINT32_MAX && ifam_on() && g_ifam.n && im->levels == 1 && im->layers == 1 && im->samples == 1 && !base && ifam_shape(t)) {
+        uint32_t lw, lh;
+        if (vkif_family(&g_ifam, (uint64_t)(uintptr_t)t->pool, t->off, d->format, im->w, im->h, &lw, &lh)) {
+            uint64_t cap = mr.size;
+            if (lw != im->w || lh != im->h) {
+                VkImageCreateInfo pci = ci; pci.extent.width = lw; pci.extent.height = lh; VkImage probe = VK_NULL_HANDLE;
+                if (!vk.vkCreateImage(V.dev, &pci, NULL, &probe)) { VkMemoryRequirements pr; vk.vkGetImageMemoryRequirements(V.dev, probe, &pr); vk.vkDestroyImage(V.dev, probe, NULL);
+                    if ((pr.memoryTypeBits >> mt & 1) && pr.size > cap) cap = pr.size; }
+            }
+            struct { uint64_t pool; int64_t off; uint32_t nf, vf, u, fl, mt, pad; } k;
+            memset(&k, 0, sizeof k); k.pool = (uint64_t)(uintptr_t)t->pool; k.off = t->off; k.nf = d->format; k.vf = (uint32_t)f->vk; k.u = u; k.fl = fl; k.mt = mt;
+            if (!vka_imem_bind_fam(im->img, mt, &mr, cap, &k, (uint32_t)sizeof k, &im->m, &ffresh) && im->m.fam) {
+                fam = 1; im->fam_join = (uint8_t)!ffresh;
+                static _Atomic int n; if (atomic_fetch_add(&n, 1) < 32)
+                    VLOG("image family: texture serial %llu %ux%u format %#x at pool %p + %#llx: %s (%.1f MiB; the family's largest description %ux%u) (DM_VK_IMG_FAMILY)", (unsigned long long)t->serial, im->w, im->h,
+                         d->format, (const void *)t->pool, (unsigned long long)t->off, ffresh ? "made the family's allocation" : "bound to the family's allocation", (ffresh ? cap : mr.size) / 1048576.0, lw, lh);
+            }
+        }
+    }
     if (!im->m.dm && (r = vka_imem_bind(im->img, mt, &mr, &im->m))) {   // a run of a shared block, or a dedicated allocation (vka_imgmem.c)
         VRED("texture serial %llu: %llu bytes of image memory not allocated (%d; %.0f MiB in %d images, %llu image allocations, at most %u allocations)", (unsigned long long)t->serial,
              (unsigned long long)mr.size, r, g_img_bytes / 1048576.0, g_nlive, (unsigned long long)vka_imem_allocations(), V.props.limits.maxMemoryAllocationCount);
         vk.vkDestroyImage(V.dev, im->img, NULL); free(im); return NULL;
     }
-    if (zs) {   // its bytes are the shared allocation's, counted once (vka_tex_mem)
+    if (fam) { im->bytes = 0; if (ffresh) vka_mem_grew(mr.size); }   // its bytes are the family allocation's, counted once (vka_imem_zbytes)
+    else if (zs) {   // its bytes are the shared allocation's, counted once (vka_tex_mem)
         im->bytes = 0; if (fresh) vka_mem_grew(mr.size);
         static _Atomic int n; if (atomic_fetch_add(&n, 1) < 32)
             VLOG("zero-shared image: texture serial %llu %ux%u layers %u levels %u format %#x flags %#x: %.1f MiB of zeroed memory %s (memory of its own at its first write)", (unsigned long long)t->serial,
@@ -2133,6 +2169,10 @@ static void img_first_use(vka_img *im, const tex_t *t, VkCommandBuffer cb, int m
     vka_img_barrier(cb, im->img, im->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     im->inited = 1;
     if (im->gl_ahb) return;   // PEANUTS: GL interop: GL draws its content (a linear buffer: the layout change keeps its bytes); nothing to clear or upload
+    // an image family's later image (vka_imgfam.h): the allocation holds what the family's images drew; on the console a new description over the storage clears nothing.
+    // A GPU-only pool's storage holds nothing the CPU wrote, so neither the clear nor the fill from storage is made (the layout change above leaves the bytes undefined
+    // for this image's layout, as reading another resolution's texels is on the console)
+    if (im->fam_join && (mode == ST_ZERO || mode == ST_FILL)) { im->mode = (uint8_t)mode; g_st_up[ST_ZERO]++; if (cb) vka_barrier(cb); return; }
     if (mode != ST_ZERO) im->from_mem = 1;
     im->mode = (uint8_t)mode;
     if (im->rs && mode == ST_ZERO && sparse_gpu(t, &im->f)) { im->vbind = 1; sparse_bind(im, cb, 1); }   // (a GPU-written sparse texture: its tiles bound before the clear below)
@@ -2625,6 +2665,7 @@ void vka_tex_drop_pool(const void *pool) {
             i++;
         }
     }
+    if (g_ifam.n) vkif_drop_pool(&g_ifam, (uint64_t)(uintptr_t)pool);   // image families: the pool's descriptions
     // PEANUTS: once per finalized pool, also when every image in it is held and nothing was evicted: a memo hit skips treg_dead, so a registration in the dead pool
     // would keep its cached view instead of the null view
     atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
@@ -2849,7 +2890,16 @@ static void linger_take(vka_img *im) {   // im taken over by a texture: the ling
     im->linger = 0;
 }
 // PEANUTS end
-void mtl_tex_init(const tex_t *t) { if (!t || !t->serial) return; pthread_mutex_lock(&g_tmu); vto_own(&g_tex_own, t->serial, t); pthread_mutex_unlock(&g_tmu); }
+void mtl_tex_init(const tex_t *t) {
+    if (!t || !t->serial) return;
+    int fam = ifam_on() && ifam_shape(t);   // (the pool looked up before the table lock)
+    pthread_mutex_lock(&g_tmu); vto_own(&g_tex_own, t->serial, t);
+    if (ifam_on()) {   // image families: the description recorded, or a texture initialized again out of the shape forgotten
+        if (fam) { vkif_desc dd = {t->serial, (uint64_t)(uintptr_t)t->pool, t->off, t->d.format, t->d.width ? t->d.width : 1, t->d.height ? t->d.height : 1}; vkif_add(&g_ifam, &dd); }
+        else vkif_del(&g_ifam, t->serial);
+    }
+    pthread_mutex_unlock(&g_tmu);
+}
 void mtl_tex_release(tex_t *t) {
     pthread_mutex_lock(&g_tmu);
     if (!vto_release(&g_tex_own, t->serial, t, tex_obj_holds)) {
@@ -2857,6 +2907,7 @@ void mtl_tex_release(tex_t *t) {
         if (k <= 4 || !(k & (k - 1))) VLOG("texture serial %llu: Finalize of a copy of its texture object, the original still holds it: its image stays (%llu so far)", (unsigned long long)t->serial, (unsigned long long)k);
         pthread_mutex_unlock(&g_tmu); return;
     }
+    if (g_ifam.n) vkif_del(&g_ifam, t->serial);   // image families: its description goes (its image keeps the allocation until it goes)
     smap_ent *e = map_get(t->serial); vka_img *im = e ? e->im : NULL;
     if (e) map_del(t->serial);
     cpuw_take(t->serial, 0); vksm_del(&g_tfcpuw, t->serial);
