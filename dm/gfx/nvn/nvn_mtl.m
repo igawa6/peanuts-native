@@ -636,13 +636,16 @@ static uint64_t g_rc_occ[4096];   // addresses ever written by a non-timestamp r
 static void rc_occ_add(uint64_t a) { for (uint32_t i = (uint32_t)(a >> 4) & 4095, k = 0; k < 4096; k++, i = (i + 1) & 4095) { if (g_rc_occ[i] == a) return; if (!g_rc_occ[i]) { g_rc_occ[i] = a; return; } } }
 static int rc_occ_has(uint64_t a) { for (uint32_t i = (uint32_t)(a >> 4) & 4095, k = 0; k < 4096; k++, i = (i + 1) & 4095) { if (g_rc_occ[i] == a) return 1; if (!g_rc_occ[i]) return 0; } return 0; }
 // Addresses ever written by a timestamp report (DM_NVN_RC_GPU, nvn_rcgpu.h nvn_rc_side: the CPU writes them when their submission completes, so such a counter stays a record-time
-// read); once full, every address counts as one (nothing more goes to the GPU)
-static uint64_t g_rc_ts[4096]; static int g_rc_ts_full;
-static void rc_ts_add(uint64_t a) { for (uint32_t i = (uint32_t)(a >> 4) & 4095, k = 0; k < 4096; k++, i = (i + 1) & 4095) { if (g_rc_ts[i] == a) return; if (!g_rc_ts[i]) { g_rc_ts[i] = a; return; } } g_rc_ts_full = 1; }
-static int rc_ts_has(uint64_t a) { if (g_rc_ts_full) return 1; for (uint32_t i = (uint32_t)(a >> 4) & 4095, k = 0; k < 4096; k++, i = (i + 1) & 4095) { if (g_rc_ts[i] == a) return 1; if (!g_rc_ts[i]) return 0; } return 0; }
+// read). Noted only with the switch on (the profile key render_cond notes reports for every game). Once full, an address not in it counts as one: its condition is decided at
+// record time, as without the switch (counted in g_rc_ts_miss, rcm_side)
+static int rcm_on(void);
+static uint64_t g_rc_ts[4096]; static int g_rc_ts_full; static uint64_t g_rc_ts_miss;
+static void rc_ts_add(uint64_t a) { for (uint32_t i = (uint32_t)(a >> 4) & 4095, k = 0; k < 4096; k++, i = (i + 1) & 4095) { if (g_rc_ts[i] == a) return; if (!g_rc_ts[i]) { g_rc_ts[i] = a; return; } }
+    g_rc_ts_full = 1; MLOG("render conditions on the GPU: the table of timestamp report addresses is full (4096): conditions on other addresses are decided at record time from now on"); }
+static int rc_ts_has(uint64_t a) { for (uint32_t i = (uint32_t)(a >> 4) & 4095, k = 0; k < 4096; k++, i = (i + 1) & 4095) { if (g_rc_ts[i] == a) return 1; if (!g_rc_ts[i]) return 0; } return 0; }
 static void rc_note(uint64_t a, int kind) {
     if (kind == 2) rc_occ_add(a);
-    if (kind == 1) rc_ts_add(a);
+    if (kind == 1 && rcm_on() && !g_rc_ts_full) rc_ts_add(a);
     for (int i = 0; i < g_rc_npend; i++) if (g_rc_pend[i].addr == a) { g_rc_pend[i].kind = kind; return; }
     if (g_rc_npend < RC_PEND) { g_rc_pend[g_rc_npend].addr = a; g_rc_pend[g_rc_npend++].kind = kind; }
 }
@@ -9579,7 +9582,10 @@ static vka_rcs rcm_side(uint64_t a, uint64_t *gpu) {   // as rc_value; *gpu: a m
     int counted = rc_occ_has(a), pend = 0; uint64_t m = 0; *gpu = 0;
     for (int i = g_rc_npend - 1; i >= 0 && !counted; i--) if (g_rc_pend[i].addr == a) { pend = g_rc_pend[i].kind; break; }
     if (!counted && !pend) m = *(const volatile uint64_t *)a;
-    vka_rcs r = nvn_rc_side(counted, pend, rc_ts_has(a), m);
+    int ts = rc_ts_has(a);
+    if (!ts && g_rc_ts_full && !counted && !pend) { ts = 1; g_rc_ts_miss++;   // the table is full: this side may be a timestamp report's, so it stays a record-time read
+        PD("M %llu render condition on the GPU: counter %#llx not in the full timestamp table, read at record time (%llu sides so far)", g_stat_pass, (unsigned long long)a, (unsigned long long)g_rc_ts_miss); }
+    vka_rcs r = nvn_rc_side(counted, pend, ts, m);
     void *b; uint64_t o, g;
     if (r.kind == VKA_RCS_MEM && !(a & 7) && mtl_gpu_addr(a, 8, &b, &o, &g)) *gpu = g;
     return r;
