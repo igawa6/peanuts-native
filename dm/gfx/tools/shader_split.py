@@ -4732,6 +4732,17 @@ class ScanCache:
     def drop_loaded(self):
         self._loaded = (None, None)
 
+    def drop_file(self, path, err=None):   # a kept .pkl that failed to load: drop every key pointing to it once so later batches do not re-open it
+        if self._loaded[0] == path: self._loaded = (None, None)
+        dropped = [k for k, p in self.on_disk.items() if p == path]
+        for k in dropped:
+            self.on_disk.pop(k, None)
+            if self.have.get(k) is None: self.have.pop(k, None)
+        if dropped:
+            why = f' ({err})' if err else ''
+            print(f'scan cache: {os.path.basename(path)} could not be read{why}; rescanning {len(dropped)} job(s)', flush=True)
+        return dropped
+
     def cached(self, first, n):   # the results of jobs first .. first + n - 1 when all of them are kept, else None
         if not self.has_batch(first, n): return None
         out = []
@@ -4742,7 +4753,9 @@ class ScanCache:
                 full = self.on_disk.get(k)
                 if not full: return None
                 try: v = self._load_one(full)[k]
-                except Exception: return None
+                except Exception as e:
+                    self.drop_file(full, e)
+                    return None
             out.append(v)
         return out
 
@@ -4850,12 +4863,17 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
                 if first in is_cached:
                     r = cache.cached(first, len(b))
                     if r is None:
-                        is_cached.discard(first)
-                        done -= len(b)
-                        for i in range(len(b)):
-                            cache.have.pop(first + i, None)
-                            cache.on_disk.pop(first + i, None)
-                        todo.appendleft((first, b))
+                        requeue = []
+                        for f_i, b_i in batches[next_idx:]:
+                            if f_i in is_cached and (f_i == first or not cache.has_batch(f_i, len(b_i))):
+                                is_cached.discard(f_i)
+                                done -= len(b_i)
+                                for i in range(len(b_i)):
+                                    cache.have.pop(f_i + i, None)
+                                    cache.on_disk.pop(f_i + i, None)
+                                requeue.append((f_i, b_i))
+                        for item_b in reversed(requeue):
+                            todo.appendleft(item_b)
                         break
                     is_cached.discard(first)
                 elif first in ready:
@@ -4878,7 +4896,10 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
                 limit = max((workers or getattr(ex, '_max_workers', 4)) * 2, 4)
                 futures = {}
                 def refill():
-                    while len(futures) < limit and todo:
+                    while todo:
+                        if len(futures) + len(ready) >= limit:
+                            if next_idx >= len(batches) or todo[0][0] != batches[next_idx][0]:
+                                break
                         first, b = todo.popleft()
                         futures[ex.submit(scan_batch_spilled, b)] = first
                 refill()
