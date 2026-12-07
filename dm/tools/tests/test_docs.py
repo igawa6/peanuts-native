@@ -228,6 +228,83 @@ class Gallery(unittest.TestCase):
                     docs_gallery.readme()
 
 
+DOCS = 'peanuts-docs'
+SECTIONS = {'players', 'multiplayer', 'development', 'reference', 'agents', 'project', 'images'}   # peanuts-docs/STYLE.md, "Where a page goes"
+DOCS_TOP = {'README.md', 'STYLE.md'}
+ROOT_DOCS = {'README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'CLAUDE.md', 'PEANUTS.md'}
+# Markdown outside peanuts-docs that stays beside the code it describes, each with its reason
+BESIDE = {
+    'android/NOTICE.md': 'the licence notices of the code the APK ships',
+    'android/app/src/peanuts/BRANDING.md': "the rebrand's plan, kept as it was",
+    'android/app/src/peanuts/HOOKS.md': "the rebrand's hooks, kept as they were",
+    'android/app/src/main/java/dev/peanuts/settings/HOOKS.md': 'notes on the code beside them',
+    'android/app/src/main/java/dev/peanuts/ui/HOOKS.md': 'notes on the code beside them',
+    'dm/peanuts/import/HOOKS.md': 'notes on the code beside them',
+    'dm/peanuts/rt/PORT.md': "the companion runtime port's notes, beside its code",
+    'dm/gfx/nvn_metal_mapping.md': "the Metal backend's notes, beside its code",
+}
+# The old paths installed apps open (peanuts-docs/STYLE.md, "Paths installed apps open"): each stays as one line linking the moved page
+STUBS = {'peanuts/docs/FAQ.md': 'peanuts-docs/players/FAQ.md'}
+
+
+def tracked(root=REPO, *paths):
+    return [p for p in git(root, 'ls-files', '-z', '--', *paths).stdout.decode('utf-8', 'surrogateescape').split('\0') if p]
+
+
+def doc_outside(rel):   # a Markdown file that may live outside peanuts-docs
+    name = rel.rsplit('/', 1)[-1]
+    return (rel in ROOT_DOCS or name == 'README.md' or re.match(r'(LICEN[CS]E|NOTICE|COPYING)\b', name)
+            or rel.startswith(('.github/', 'peanuts/tests/fixtures/', 'android/app/src/jvmtest/')) or rel in BESIDE or rel in STUBS)
+
+
+def reached(root=REPO):   # the pages of peanuts-docs that its README.md reaches through links, a folder's link counting as its README.md
+    docs, symlinks = root / DOCS, git_symlinks(root)
+    seen, todo = set(), [docs / 'README.md']
+    while todo:
+        p = todo.pop()
+        if p in seen or not p.is_file(): continue
+        seen.add(p)
+        for _, t in links(p, symlinks):
+            f = t.partition('#')[0]
+            if not f or re.match(r'[a-z][a-z0-9+.-]*:', t, re.I): continue
+            d = Path(os.path.normpath(p.parent / unquote(f)))
+            if d.is_dir(): d = d / 'README.md'
+            if d.suffix == '.md' and docs in d.parents: todo.append(d)
+    return seen
+
+
+class Layout(unittest.TestCase):
+    def test_peanuts_docs_holds_only_its_sections(self):
+        top = {p.split('/')[1] for p in tracked(REPO, DOCS)}
+        self.assertEqual(sorted(top - SECTIONS - DOCS_TOP), [], f'{DOCS}/ holds README.md, STYLE.md and the sections {sorted(SECTIONS)}: put the page'
+                                                              ' into one of them (peanuts-docs/STYLE.md, "Where a page goes")')
+        self.assertTrue(DOCS_TOP <= top and {'players', 'reference', 'agents'} <= top, top)
+
+    def test_every_page_is_reached_from_the_index(self):
+        seen = reached()
+        lost = sorted(p.relative_to(REPO).as_posix() for p in md_files() if (REPO / DOCS) in p.parents and Path(os.path.normpath(p)) not in seen)
+        self.assertEqual(lost, [], 'pages no index links: add each to its folder\'s README.md (peanuts-docs/STYLE.md, "Where a page goes")')
+
+    def test_no_docs_outside(self):
+        stray = sorted(p for p in tracked(REPO, '*.md') if not p.startswith(DOCS + '/') and not doc_outside(p)
+                       and 'third_party' not in p.split('/') and not re.match(r'dm/games/[0-9A-Fa-f]{16}/', p))
+        self.assertEqual(stray, [], 'docs outside peanuts-docs: move each into its section (peanuts-docs/STYLE.md), or, for notes that must stay beside'
+                                    ' their code, add it to BESIDE with the reason')
+
+    def test_the_rules_see_a_stray_page(self):
+        self.assertFalse(doc_outside('android/NEW-PAGE.md'))
+        self.assertFalse(doc_outside('dm/host/notes.md'))
+        self.assertTrue(doc_outside('dm/host/README.md') and doc_outside('android/NOTICE.md') and doc_outside('LICENSE.md'))
+
+    def test_old_paths_installed_apps_open_stay(self):
+        for old, new in STUBS.items():
+            text = (REPO / old).read_text(encoding='utf-8').strip()
+            self.assertEqual(len(text.splitlines()), 1, f'{old}: one line that links {new}')
+            targets = [Path(os.path.normpath((REPO / old).parent / t)) for _, t in links(REPO / old)]
+            self.assertIn(REPO / new, targets, f'{old} must link {new}')
+            self.assertTrue((REPO / new).is_file(), new)
+
+
 class Length(unittest.TestCase):
     def test_entry_points_stay_short(self):
         words = lambda p: len(p.read_text(encoding='utf-8').split())

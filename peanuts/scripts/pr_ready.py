@@ -42,7 +42,8 @@ Must fix (exit 1):
               Open, and its row in the games table, and it comes alone: no other game's files in the same pull request
   text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning; a library under dm/peanuts/third_party/
               keeps its upstream text); CRLF line endings added under dm/games/
-  docs        dm/tools/docs_patches.py --check fails (peanuts-docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD)
+  docs        dm/tools/docs_patches.py --check fails (peanuts-docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD); an em dash,
+              en dash or bullet added under peanuts-docs/ (peanuts/scripts/docs_style.py, peanuts-docs/STYLE.md)
   publish     peanuts/scripts/check-publish.sh fails (run when <head> is the checkout's HEAD)
   run         with --logs or --fetch: a new game with no run log of it, a run on Turnip 27.0.0-R3 (by the driver's name in the log)
 Warnings (exit 0): merge commits on the branch (a landing squashes them, and a maintainer may merge <base> in since force-pushes are not used),
@@ -739,6 +740,14 @@ def new_publish_lines(out, mb):
     return keep if any(not l.endswith(':') for l in keep) else []
 
 
+def docs_findings(mb, head):
+    """the docs style on what <head> adds over the merge-base (peanuts/scripts/docs_style.py, peanuts-docs/STYLE.md)"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import docs_style
+    try: return [('docs', f) for f in docs_style.faults(mb, head)]
+    except subprocess.CalledProcessError as e: raise RuntimeError(f'docs_style.py: git diff {mb}..{head} failed: {e.stderr.decode(errors="replace").strip()}') from None
+
+
 def script_findings(base, head, mb):
     """the repository's own gates, run on the checkout when <head> is its HEAD"""
     fix, warn = [], []
@@ -1180,9 +1189,10 @@ def main(argv):
         f2, warn, nfiles = diff_findings(base, head, index)
         w3 = author_findings(base, head)
         f4, w4 = script_findings(base, head, mb)
+        f6 = docs_findings(mb, head)
         impact = impact_lines(base, head, args.vk_work)
         w5 = guard_findings(base, head, body) + default_gate_findings(base, head)
-        fix += f2 + f4; warn = w1 + warn + w3 + w4 + w5
+        fix += f2 + f4 + f6; warn = w1 + warn + w3 + w4 + w5
         fix, warn, notes = migration({l.strip() for l in args.labels.split(',') if l.strip()}, body, fix, warn)
         runs = []
         if args.fetch and body is None: raise RuntimeError('--fetch reads the attachments the --body links to: name the body file')

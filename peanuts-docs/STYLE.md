@@ -1,8 +1,9 @@
 # How docs are written and changed
 
 Every doc of Peanuts Native lives in `peanuts-docs/`, in one of its sections. This page says where a page goes, how it
-is written, and what a pull request that changes docs needs. `dm/tools/tests/test_docs.py` checks the rules marked
-**(CI)** on every pull request; `peanuts/scripts/pr_ready.py` checks the same on a branch before it is opened.
+is written, and what a pull request that changes docs needs. CI checks the rules marked **(CI)** on every pull
+request: `dm/tools/tests/test_docs.py` the layout, the indexes and the links, and the scripts named at the other
+rules. `peanuts/scripts/pr_ready.py` runs the checks of a pull request's own lines before it is opened.
 
 ## Where a page goes
 
@@ -38,8 +39,8 @@ is written, and what a pull request that changes docs needs. `dm/tools/tests/tes
 - No pointers to design canvases or other pages a reader cannot open (`peanuts/tests/test_no_canvas_pointers.py`). **(CI)**
 - The words the app shows are in **bold**, as the app writes them. A path through menus uses ›: Settings › App ›
   **Theme**.
-- No em dash, en dash or bullet character on a line you add or change; use a colon, a comma or a new sentence. A
-  middle dot appears only inside a label the app shows. **(CI, on the pull request's lines)**
+- Add no em dash, en dash or bullet character; use a colon, a comma or a new sentence. A middle dot appears only
+  inside a label the app shows. **(CI, on what a pull request adds: `peanuts/scripts/docs_style.py`)**
 - Link to repository files with relative links, and to a heading by its GitHub anchor. Every relative link and anchor
   resolves. **(CI)**
 

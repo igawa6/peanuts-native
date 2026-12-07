@@ -43,6 +43,11 @@ check "runtime profile C regions (gen_runtime_profile.py c-regions --check)" pyt
 check "runtime profiles (gen_runtime_profile.py check-all)" python3 dm/peanuts/profile/gen_runtime_profile.py check-all
 check "profiles (check-profiles.sh)" sh peanuts/scripts/check-profiles.sh
 
+# 2b. The docs style on the lines this pull request adds (peanuts-docs/STYLE.md): at HEAD only, against the merge-base
+if python3 peanuts/scripts/docs_style.py "$base" > "$out/d" 2>&1; then echo "ok    docs style on added lines (docs_style.py)"
+else new=1; echo "NEW   docs style on added lines (docs_style.py, peanuts-docs/STYLE.md):"; head -n 30 "$out/d" | sed 's/^/  /'
+fi
+
 # 3. Publishing rules (check-publish.sh <merge-base>): no AI attribution in the commits this pull request adds, no private data in the files it
 #    changes. A private-data line its file already had at the merge-base is not held against it (pr_ready.py drops it the same way)
 if (cd "$head" && sh peanuts/scripts/check-publish.sh "$base" > "$out/p.head" 2>&1); then
