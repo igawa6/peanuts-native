@@ -152,6 +152,18 @@
 - **Fix:** `finish` sets the window's `animationBehavior` to `.none` before the order-out, and `dm_mac_launcher` calls `CATransaction.flush()` after `run()` returns, before it hands back to `launcher.c`. Neither alone was enough. Check: a copy of the window with a timed Play and a `CGWindowListCopyWindowInfo` probe while the thread then blocks; the window was still listed 2 and 4 s after Play before the fix, and gone 3 times in 3 after it. `test_launcher_storage.py` and `test_nsp_mac_app.py` pass.
 - **Found on:** the Mac app of [Breath of the Wild](../../dm/games/01007EF00011E000/README.md); applies to every Mac app.
 
+### The pack contract: a new fact about a pack would have needed a new pack format
+
+- **Symptom:** what made a pack's code and shaders (the rewrite key, the shader chain, the tools' commit) is spread over the pack's files (`<module>.android.key`, the `shaders/v-<chain>/` folder name, the `packer` row), and a tool that wants it in `pack.tsv` would have to change the file's format. The launcher (`Pack.FORMAT`) refuses any format but 1, so a raise makes every player's pack unusable until Prepare again.
+- **Cause:** nothing said which `pack.tsv` changes are safe.
+- **Fix (the contract):** `pack.tsv` stays `format 1`. A new fact is a new optional row, which every reader takes by name and skips when it does not know it: `Pack.read` (a row map) and `Pack.Contract`, the host's `pack_modules.h` and `loader.c` (`modules` and `mod_build` by name), and `peanuts/scripts` `pack_origfill.py`, `peanuts_build.py`, `push-pack.py` (by name). A pack made before a row reads as before, with the fact empty. `pack_android.py` `contract_rows` writes, after the `packer` row (the tools' commit, as before):
+  - `rewrite_key <module> <key>`, each module's key as its `<module>.android.key` holds it when `pack.tsv` is written. The launcher's code check (`PackCheck.code`, `RewriteKey`) still reads the key files, which `--code-only` runs and `upgrade_keys` update.
+  - `chain <DMSH_VK_CHAIN>`, the shader chain of the library in the pack, when it has one.
+
+  The launcher reads them into `Pack.contract` (`Pack.Contract`: `rewriteKeys`, `chain`, `packer`; a malformed `rewrite_key` row is skipped). A row's meaning never changes. A fact that would change one is a new row.
+- **Check:** `dm/tools/tests/test_android_pack_contract.py`: the format is 1 in the packer and the launcher; `contract_rows` writes a key row only for modules with a key file and the chain only with a library; on the JVM (`Pack.read`, `PackContractJvmTest`) a pack without the rows reads with empty facts, the new rows are parsed, an unknown row is skipped, what the packer writes reads back and another format is still refused; the Python readers take rows by name.
+- **Found on:** every pack; applies to every game.
+
 ## External drives
 
 ### A build folder on an exFAT drive fails to remove a folder

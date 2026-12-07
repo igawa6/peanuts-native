@@ -40,7 +40,7 @@ sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
 import dmsh_chain
 
 REWRITER = ('patch_nso.py', 'nso.py', 'nso_code.py', 'nso_asm.py', 'nso_match.py', 'sdk_patches.py', 'ue_cvar.py', 'ue_malloc.py', 'fps_target.py', 'ue_region.py', 'loader_census.py')
-FORMAT = 1   # pack.tsv format; the launcher refuses another
+FORMAT = 1   # pack.tsv format; the launcher refuses another. Never raised: a new fact is a new optional row, which every reader skips when it does not know it (contract_rows)
 
 
 class Error(Exception): pass
@@ -1355,6 +1355,14 @@ def commit():   # the packer's commit; DM_PACKER_COMMIT when the repository's to
     return r or os.environ.get('DM_PACKER_COMMIT') or 'unknown'
 
 
+def contract_rows(out, mods, shaders):
+    """pack.tsv's optional rows of the pack contract (docs/reference/packing.md, The pack contract), which a pack made before them lacks and every reader takes as absent:
+    rewrite_key <module> <key>, each module's key as its <module>.android.key holds it when pack.tsv is written (the launcher's code check still reads the key files), and
+    chain <DMSH_VK_CHAIN>, the shader chain of the library in the pack (shaders/v-<chain>/), when it has one. The tools' commit is the packer row, as before"""
+    rows = [('rewrite_key', f'{m}\t{(out / f"{m}.android.key").read_text().strip()}') for m in mods if (out / f'{m}.android.key').is_file()]
+    return rows + ([('chain', vk_chain())] if shaders else [])
+
+
 def place_cheats(g, out):
     """The profile's cheat files (game.tsv cheats rows, game.Game.cheats: Atmosphère-format, named <build>.txt) into <out>/cheats/, from where the launcher copies them into
     its own cheats folder for the game when Game settings › Cheats is on (Cheats.java). Not in the rewrite key: they change no code, only what the host writes while the game
@@ -1539,7 +1547,7 @@ def main():
                 *[('aoc', f'{pack_dump.dlc_index(tid, app)}\t{rel(p)}') for tid, p in sorted(dlc.items())],
                 # program n > 0: which program it is, the application (its save and add-ons), and each program index's RomFS (DM_ROMFS_PROGRAM_<i>: 0 is the game's, "conorig")
                 *([('program', str(a.program)), ('application', f'{app0:016X}'), ('romfs_program', f'0\t{rel(conorig)}'), ('romfs_program', f'{a.program}\t{rel(romfs)}')] if a.program else []),
-                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else [])]   # PEANUTS: variant rows
+                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else []), *contract_rows(out, mods, shaders)]   # PEANUTS: variant rows
         stage('listing the build\'s files')
         tmp = out / 'pack.tsv.partial'
         write_lf(tmp, ''.join(f'{k}\t{v}\n' for k, v in rows)); os.replace(tmp, out / 'pack.tsv')
