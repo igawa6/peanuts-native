@@ -140,6 +140,7 @@ typedef struct {
     uint32_t avc_reorder;   // PEANUTS: game.tsv avc_reorder (movie_avc_android.c open_codec)
     uint32_t baseline;   // PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
     uint32_t address_space;   // game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)
+    uint32_t movie_eos_last_time;   // PEANUTS: game.tsv movie_eos_last_time (hle_movie.c md_out_pts)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 
