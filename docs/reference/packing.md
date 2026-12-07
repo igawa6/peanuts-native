@@ -231,6 +231,15 @@
 - The desktop packer checks the package's `_absent.tsv`. The launcher computes the exclusions from the split map. Both pass their validated exclusions through [pixel shader pair expansion](shaders.md#other-versions-pixel-shaders-return-during-android-translation). <!-- PEANUTS -->
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md#builds).
 
+### No companion for a build with mods in the build folder (Android)
+
+<!-- PEANUTS -->
+- **Symptom:** a game with a dual-screen companion shows it without mods, and its build with code mods shows none: the second screen stays on the game's cover, and the start log says `no companion package beside …/<title ID>/mod-<hash>/pack`.
+- **Cause:** the companion is installed beside the game's own pack. A game first built in app storage keeps its pack, and the companion beside it, there (`packs/<title ID>`, `packs/peanuts`); with a build folder set later, `AppStorage.pack` sends a new build with mods to `<build folder>/<title ID>/mod-<hash>/pack`. From that pack the launcher's check (`Companion.companionInstalled`) and the host's search (`peanuts.c` `rt_find_package`) only reached `<build folder>/<title ID>/peanuts`, never `packs/peanuts`.
+- **Fix:** for a build with mods the launcher takes the folder the companion was installed in, the one the title's entry of its game list gives (`Games.Entry.companionRoot`, as `CatalogActivity` and `CompanionImport` install it), when the folder beside the pack has no package for the title (`Companion.companionRoot`), and passes it to the host as `PN_COMPANION_ROOT` (`GameActivity`), which `rt_find_package` searches first. The launcher's check and the host's search then look in the same place.
+- **Check:** `peanuts/tests/test_companion_root.py` (the launcher asks the game list's entry and passes `PN_COMPANION_ROOT`; the host's search, compiled from `peanuts.c`, finds a package only that folder holds, and searches it before the folders beside the pack).
+- **Found on:** [Pokémon Shining Pearl](../../dm/games/010018E011D92000/README.md#found-on-this-game) with Luminescent Platinum (AYN Thor, 0.1.9). Applies to every game with a companion and a build with code mods.
+
 ### The phone's shaders step fails on a shader that does not build on the Mac either
 
 - **Symptom:** the shaders step of Prepare stops with `[RED] 1 of 11604 shaders did not build: no library written (DMSH_VK_REQUIRE_ALL)` after a `[RED] translation failed: 1 shaders, e.g. <key>` line; Retry translates that shader again and stops the same way. A Mac build of the same version writes the library and logs `[RED] delta check: <key>: not in the library (translation failed: …), the manifest has -`.

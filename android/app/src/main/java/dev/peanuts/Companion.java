@@ -70,11 +70,31 @@ public final class Companion {
         return PeanutsPrefs.bottomScreenInGames(game) ? GameScreen.PLAYING : -1;
     }
 
-    /** As the runtime finds it: a package beside the pack whose manifest names this title */
+    /** As the runtime finds it (PN_COMPANION_ROOT, {@link #companionRoot}): a package whose manifest names this title */
     private static boolean companionInstalled(Activity game, String id) {
         String pack = game.getIntent().getStringExtra("pack");
-        java.io.File parent = pack == null ? null : new java.io.File(pack).getAbsoluteFile().getParentFile();
-        return parent != null && CompanionSection.packageFor(new java.io.File(parent, "peanuts"), id) != null;
+        return pack != null && companionRoot(game, new java.io.File(pack), id) != null;
+    }
+
+    /**
+     * The peanuts/ folder that holds this title's companion for a start of pack: beside the pack, or for a build with code mods the folder the companion was
+     * installed in, beside the game's own pack: the title's entry of the launcher's list ({@link Games.Entry#companionRoot}, as CatalogActivity and
+     * CompanionImport install it). A build with mods can lie elsewhere than the game's own pack (the game built in app storage, packs/&lt;title ID&gt;, and a
+     * build folder set later: the variant at &lt;build folder&gt;/&lt;title ID&gt;/mod-&lt;hash&gt;/pack), where neither this check nor the host's search
+     * (dm/peanuts/peanuts.c rt_find_package) reached the companion (docs/reference/packing.md, "No companion for a build with mods in the build folder").
+     * Null when neither has a package for the title. The game's environment carries the answer as PN_COMPANION_ROOT (GameActivity), which the host searches first
+     */
+    public static java.io.File companionRoot(android.content.Context c, java.io.File pack, String id) {
+        java.util.List<java.io.File> roots = new java.util.ArrayList<>();
+        java.io.File parent = pack.getAbsoluteFile().getParentFile();
+        if (parent != null) roots.add(new java.io.File(parent, "peanuts"));
+        if (id != null && dev.peanuts.build.ModdedBuild.isVariantPack(pack))
+            for (Games.Entry e : Games.load(c)) {
+                java.io.File r = id.equalsIgnoreCase(e.titleId) ? e.companionRoot() : null;
+                if (r != null) { roots.add(r); break; }
+            }
+        for (java.io.File r : roots) if (CompanionSection.packageFor(r, id) != null) return r;
+        return null;
     }
 
     /** No companion after all: the game's cover if Settings keep one, else the display goes back to Android */

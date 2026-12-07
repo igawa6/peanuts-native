@@ -32,6 +32,7 @@ Source: [Fl4sh9174 Switch emulator mods](https://github.com/Fl4sh9174/Switch-Emu
 ## Found on this game
 
 - [Reviewed community FPS timing plans on Android](../../../docs/reference/frame-rate.md#reviewed-community-fps-timing-plans-on-android): exact-build clock and activity corrections, including Game owned and supported target bounds.
+- [No companion for a build with mods in the build folder](../../../docs/reference/packing.md#no-companion-for-a-build-with-mods-in-the-build-folder-android): with Luminescent Platinum built into the build folder while the game's own pack and its companion were in app storage, the second screen stayed on the cover (AYN Thor, 0.1.9). <!-- PEANUTS -->
 
 <!-- PEANUTS begin: picture shapes -->
 ## Picture shapes (Android)
