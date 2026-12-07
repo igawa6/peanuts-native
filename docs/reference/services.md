@@ -1248,3 +1248,11 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** guard the `a->color` copy with `if (a->color_on)` and the `a->text` copy loop with `if (a->text_on)` (`dm/host/pad_join.h`, checked with an `mprotect(..., PROT_NONE)` guard-page test in `dm/host/tests/t_hid.c`).
 - **Found on:** DARK SOULS: REMASTERED (`01004AB00A260000`), AYN Thor.
 <!-- PEANUTS(upstream-candidate) end -->
+<!-- PEANUTS begin -->
+### Inline keyboard UTF-8 callbacks, user-word release guard, and `Appear` delay (`nn::swkbd::InlineKeyboard`)
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** A game using `nn::swkbd::InlineKeyboard` with UTF-8 callbacks (`SetDecidedEnterCallbackUtf8`, `SetChangedStringCallbackUtf8`, `SetMovedCursorCallbackUtf8`, `SetUtf8Mode`) cancels or never receives typed text; or calling `UnsetUserWordInfo` when no words were registered fires the released-user-words callback unexpectedly; or opening the host text dialog on the very first `Calc` tick after `Appear` collides with the game's screen transition.
+- **Cause:** `hle_swkbd.c` only hooked the UTF-16 `InlineKeyboard` callbacks, set `released_due = 1` unconditionally in `UnsetUserWordInfo`, and always prompted on the first `Calc` tick after `Appear` (`pending = 1`).
+- **Fix:** `hle_swkbd.c` now hooks the UTF-8 `InlineKeyboard` callbacks (`ikb_str_arg_u8`, converting the entered text to UTF-8) and `SetUtf8Mode`, tracks `has_words` in `SetUserWordInfo` / `UnsetUserWordInfo` behind the opt-in `game.tsv` key `ikb_word_guard` (`off` by default) so `released_due` only fires when words were actually registered for games that enable it, and supports an optional per-game `game.tsv` key `ikb_appear_delay` (`0` default = `1` tick, range `0..120`, overridden by `DM_SWKBD_INLINE_DELAY`) for games that need extra `Calc` ticks between `Appear` and the host input box.
+- **Found on:** Monster Hunter Stories 2: Wings of Ruin (`0100E21011446000`, `1.5.2`, profile in #1429).
+<!-- PEANUTS end -->
