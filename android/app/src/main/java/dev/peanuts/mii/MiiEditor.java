@@ -54,7 +54,7 @@ public final class MiiEditor extends Activity {
     /** Opens the editor on Mii id (its create ID, 32 hex digits), or on a new Mii when id is null; not for a new one while there are 100 already */
     public static void edit(Activity a, int request, String id) {
         if (id == null && MiiStore.load(a.getFilesDir()).size() >= MiiStore.MAX_MIIS) {   // Done could not save it: say so before the player makes one
-            Toast.makeText(a, "There are already " + MiiStore.MAX_MIIS + " Miis. Delete one first.", Toast.LENGTH_LONG).show();
+            dev.peanuts.ui.Toasts.makeText(a, "There are already " + MiiStore.MAX_MIIS + " Miis. Delete one first.", Toast.LENGTH_LONG).show();
             return;
         }
         a.startActivityForResult(new Intent(a, MiiEditor.class).putExtra(EXTRA_MII, id), request);
