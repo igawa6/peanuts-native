@@ -88,6 +88,20 @@ int main(void) {
     CHECK(vkpn_absdiff(p.last, t) <= 30000, "the phase is the newest reading");
     vkpanel_seed(&p, SIXTY + 20000);
     CHECK(p.period, "the driver's figure wandering under 1 %% keeps the estimate");
+    // PEANUTS: the driver's figure alternating between a mode's nominal refresh and the panel's measured one is the same mode (an AYN Thor at 120 Hz: 120.00 Hz and
+    // 117.92-118.40 Hz, 1.35-1.76 %): the estimate stays. With the old 1 % bound each alternation dropped it
+    { const uint64_t nominal = 8333333, panel = 8478000;   // 120.00 Hz, 117.95 Hz
+      vkpanel a = {0}; int l = 0; vkpanel_seed(&a, nominal);
+      uint64_t ta = run(&a, 1000000000ull, panel, 400, &l);
+      CHECK(a.period && vkpn_absdiff(a.period, panel) < 500 && !l, "120 Hz seed, 117.95 Hz panel measured: %llu, lost %d", (unsigned long long)a.period, l);
+      uint64_t was = a.period; uint32_t blocks = a.blocks;
+      for (int i = 0; i < 20; i++) { vkpanel_seed(&a, i & 1 ? nominal : panel); ta = run(&a, ta, panel, 30, &l); }
+      CHECK(a.period && vkpn_absdiff(a.period, was) < 500 && a.blocks >= blocks && !l && a.seed == nominal, "20 alternations 120.00 / 117.95 Hz keep the estimate: %llu, lost %d", (unsigned long long)a.period, l);
+      CHECK(vkpanel_same_mode(nominal, 8445946) && vkpanel_same_mode(nominal, 8480610) && vkpanel_same_mode(nominal, 8210181) && vkpanel_same_mode(8480610, nominal),
+            "118.40, 117.92 and 121.80 Hz are 120 Hz, both ways");
+      CHECK(!vkpanel_same_mode(nominal, 11111111) && !vkpanel_same_mode(11111111, nominal) && !vkpanel_same_mode(SIXTY, nominal) && !vkpanel_same_mode(nominal, 6944444)
+            && !vkpanel_same_mode(20000000, 20833333) && !vkpanel_same_mode(0, nominal), "90 / 120, 60 / 120, 120 / 144, 50 / 48 Hz are other modes; no earlier reading is none");
+      vkpanel_seed(&a, 11111111); CHECK(!a.period && a.seed == 11111111, "a change to 90 Hz still starts over"); }
 
     // readings off the grid (a few, not in a row long enough) and repeats are left out
     uint64_t was = p.period;
