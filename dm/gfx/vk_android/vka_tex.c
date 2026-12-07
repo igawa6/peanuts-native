@@ -2683,6 +2683,17 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
 vka_img *vka_tex_acquire(uint64_t serial) {
     pthread_mutex_lock(&g_tmu); smap_ent *e = map_get(serial); vka_img *im = e ? e->im : NULL; if (im) { im->refs++; im->holds++; im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); } pthread_mutex_unlock(&g_tmu); return im;
 }
+// PEANUTS(upstream-candidate) begin: the present's window texture: by its serial, else the live image over the same storage and shape that vka_tex_get would share. AO Tennis 2
+// draws each frame through a new texture object over the window texture's storage, so the window textures themselves never get an image of their own (the picture was black)
+vka_img *vka_tex_acquire_tex(const tex_t *t) {
+    vka_img *im = vka_tex_acquire(t->serial); vka_fmt f;
+    if (im || !t->mem || !vka_fmt_of(t->d.format, &f)) return im;
+    pthread_mutex_lock(&g_tmu);
+    int lk; for (vka_img *o = live_first(t->mem, &lk); o && !im; o = live_next(o, t->mem, &lk)) if (same_shape(o, t, &f, 0)) { im = o; im->refs++; im->holds++; im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); }
+    pthread_mutex_unlock(&g_tmu);
+    return im;
+}
+// PEANUTS(upstream-candidate) end
 // References to the live images (at most max), for the replayer's dumps; each dropped with vka_tex_drop. Returns how many were taken
 int vka_tex_live_refs(vka_img **out, int max) {
     pthread_mutex_lock(&g_tmu); int n = 0;
