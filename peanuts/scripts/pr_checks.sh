@@ -54,13 +54,13 @@ else
         echo "$l"
     done < "$out/p.head" > "$out/p.new"
     if grep -qv ':$' "$out/p.new"; then   # a finding, not only the headings above the dropped lines
-        new=1; echo "NEW   publishing rules (check-publish.sh, peanuts/docs/CONTRIBUTING.md \"Publishing rules\"):"; head -n 30 "$out/p.new" | sed 's/^/  /'
+        new=1; echo "NEW   publishing rules (check-publish.sh, CONTRIBUTING.md \"Publishing rules\"):"; head -n 30 "$out/p.new" | sed 's/^/  /'
     else
         echo "base  publishing rules (check-publish.sh): only lines the files already had at the merge-base"
     fi
 fi
 
-# 4. New-game rules (peanuts/docs/CONTRIBUTING.md, "A new-game pull request"): a vk_prewarm.bin the pull request adds fails it (we build seeds
+# 4. New-game rules (CONTRIBUTING.md, "A new-game pull request"): a vk_prewarm.bin the pull request adds fails it (we build seeds
 #    from the attached keys); a new profile without shader_files.tsv, or with frame-rate rows and no frame times in its note, is a warning
 for f in $(git diff --name-only --diff-filter=AM "$base" HEAD -- 'dm/games/*/vk_prewarm.bin'); do new=1; echo "NEW   $f: a prewarm seed in the pull request (attach the runs' .keys files instead)"; done
 for d in $(git diff --name-only --diff-filter=A "$base" HEAD -- 'dm/games/*/game.tsv' | sed 's,/game.tsv$,,'); do

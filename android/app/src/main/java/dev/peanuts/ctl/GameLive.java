@@ -8,7 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * game, do=fps_cap | console_mode | second_screen | controls | amiibo: the running game's live controls (peanuts/docs/CONTROL.md). The game runs in the ":game" process
+ * game, do=fps_cap | console_mode | second_screen | controls | amiibo: the running game's live controls (peanuts-docs/development/CONTROL.md). The game runs in the ":game" process
  * and the control commands in the launcher's, so {@link Ctl} sends the request as an ordered broadcast to this package only ({@link #ACTION}); GameLink's
  * receiver, registered by GameActivity while its screen is there, runs {@link #run} on the game's main thread against the game's own controls (the calls the
  * second screen's stats page makes, dev.peanuts.ui.GameControls) and hands the answer back as the broadcast's result ({@link #EXTRA_ANSWER}, JSON), which

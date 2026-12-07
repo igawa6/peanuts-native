@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The game catalog, peanuts/games.json, and the README's Supported games table (README.md and peanuts/docs/README.github.md): every game
+"""The game catalog, peanuts/games.json, and the README's Supported games table (README.md and peanuts-docs/project/README.github.md): every game
 this app version ships, from the sources the repository keeps:
 
 - peanuts/release-titles.txt: which games ship (the release's title IDs);
@@ -32,7 +32,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 APP_COPY = 'android/app/src/peanuts/res/raw/peanuts_games.json'
 GAMES = 'peanuts/games.tsv'
-READMES = ('README.md', 'peanuts/docs/README.github.md')
+READMES = ('README.md', 'peanuts-docs/project/README.github.md')
 TABLE_BEGIN = ('<!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, '
                'peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->')
 TABLE_END = '<!-- PEANUTS end: the Supported games table -->'

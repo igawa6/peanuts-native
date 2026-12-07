@@ -1,4 +1,4 @@
-"""Build kits (peanuts/docs/BUILD-KITS.md): a remote APK downloads each game's tables when it builds the game.
+"""Build kits (peanuts-docs/development/BUILD-KITS.md): a remote APK downloads each game's tables when it builds the game.
 
 The pure part runs on the JVM (android/app/src/jvmtest/java/dev/peanuts/build/KitsJvmTest.java, with stand-ins for Context and BuildConfig): the manifest,
 a kit file, the cache, placing a kit and the pairs kept in the pack. The source checks say that build.gradle, the build, the packer and the build card keep to

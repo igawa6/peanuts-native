@@ -12,9 +12,9 @@ the Thor.
 Open an issue with the form that fits the problem: it asks for what a problem is traced with, the log of the run among
 it.
 
-- **The log.** Where the app shares it: [Where is the game log?](FAQ.md#where-is-the-game-log). With `adb`, the logs
+- **The log.** Where the app shares it: [Where is the game log?](peanuts-docs/players/FAQ.md#where-is-the-game-log). With `adb`, the logs
   are in `/sdcard/Android/data/<app>/files/logs/`; for a crash, add `adb logcat -d -b crash`
-  ([android/TESTING.md](../../android/TESTING.md#7-send-the-log-back)).
+  ([android/TESTING.md](android/TESTING.md#7-send-the-log-back)).
 - **A summary.** `python3 scripts/log_digest.py <log, folder of logs or zip>` prints about 50-80 lines: the device and
   driver, the stage the run reached, the crash, the `[RED]` lines and the frame rate. It leaves out key-like lines.
 - Look at what you attach before you attach it.
@@ -155,7 +155,7 @@ meets every rule; a changed profile meets the rules of what the change touches.
 
 ### The smoke route
 
-`dm/games/<title ID>/smoke.tsv` is the game's boot smoke test, the route the regression harness runs ([docs/development.md](../../docs/development.md#the-regression-harness)).
+`dm/games/<title ID>/smoke.tsv` is the game's boot smoke test, the route the regression harness runs ([docs/development.md](docs/development.md#the-regression-harness)).
 It is `key <TAB> value` lines under a `#` comment that says where the route goes:
 
 ```
@@ -169,7 +169,7 @@ shots	50,58
 ```
 
 `save` is where the run starts (`new` for an empty save). `keys` are the presses from the start, as `DM_KEYS` steps
-([Scripted input](../../docs/agents/05-debugging.md#scripted-input-and-thread-scheduling)): `f<frame>:<button>` counts presented frames.
+([Scripted input](docs/agents/05-debugging.md#scripted-input-and-thread-scheduling)): `f<frame>:<button>` counts presented frames.
 `reach <frame>@<seconds>` is the frame the game must have presented by that second: the log's `[nvn] frame <n>` lines name every 300th
 frame, with their time. Both count the same frames, on a phone as on the Mac. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
 screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
@@ -196,7 +196,7 @@ phone with a build that has the fix, already counts the right frames.
 ### The standard set on a phone
 
 `peanuts/scripts/device_smoke.py` runs the routes on an Android device over adb with two APKs of the app, the base of a pull request and its
-head, so a change to shared runtime code gets the multi-game check ([ARCHITECTURE.md](ARCHITECTURE.md), the `regress` guardrail) on
+head, so a change to shared runtime code gets the multi-game check ([ARCHITECTURE.md](peanuts-docs/project/ARCHITECTURE.md), the `regress` guardrail) on
 a phone as well as on a Mac:
 
 ```
@@ -217,7 +217,7 @@ APK as base and head measures the device's own spread. The script's header lists
 A release game's build kit carries every file of `dm/games/<title ID>/` but its note (`README.md`), code (`.py`), `mod_ports/` and the
 prewarm binaries (`kits.py kit_files`, from the `build.gradle` rule of the branch checked). A
 pull request that changes one of them adds the kit's next version on top of `peanuts/kits/games/<title ID>.tsv`
-([BUILD-KITS.md, The versions](BUILD-KITS.md#the-versions)): commit the change, run `python3 peanuts/scripts/kits.py next --only <title ID>`,
+([BUILD-KITS.md, The versions](peanuts-docs/development/BUILD-KITS.md#the-versions)): commit the change, run `python3 peanuts/scripts/kits.py next --only <title ID>`,
 put its sentence in words for players, and name who made it (GitHub logins) and the pull request's number once it is open. One pull
 request is one version, with no digest: `kits.py stamp` writes that when the kit is published. A new game gets its first version when it
 joins the release. A game a signed kit index adds (`pr_ready.py --kit-index`), or any game whose kit notes have a version, counts as a kit
@@ -243,7 +243,7 @@ A pull request that changes one game's files and nothing else (its folder, its k
 
 ## Adding a supported game
 
-For a game that has no profile yet, in Peanuts or in Banana Native, [NEW-GAME.md](NEW-GAME.md) has the steps, commands and pitfalls end to end.
+For a game that has no profile yet, in Peanuts or in Banana Native, [NEW-GAME.md](peanuts-docs/development/NEW-GAME.md) has the steps, commands and pitfalls end to end.
 
 A "supported game" here means: this title boots and plays acceptably through Banana Native, and (usually) has a
 dual-screen companion installed and loading *for the specific pack build you're running* — a companion can support
@@ -314,7 +314,7 @@ that), the capture boot collects them, and the second pass builds the full libra
 2. **Log.** Pull the run's log (`/sdcard/Android/data/<app>/files/logs/`, or `adb logcat -d -b crash` for a crash).
    `[RED]` lines mark something unimplemented or wrong on purpose — read them before anything else. Banana Native's
    `scripts/log_digest.py` summarizes a long log to ~50-80 lines if you need the shape of a run fast. Search the
-   [symptom index](../../docs/agents/symptoms.md) for the text in the log: it leads to the reference entry and the games
+   [symptom index](docs/agents/symptoms.md) for the text in the log: it leads to the reference entry and the games
    it was found on.
 3. **Symbolicate a native crash** with `llvm-addr2line` against the unstripped library that actually crashed. Note
    that Peanuts' companion runtime and `dm/peanuts/` are linked **into the host**, not into `libnxlaunch.so` alone —
@@ -340,19 +340,19 @@ that), the capture boot collects them, and the second pass builds the full libra
 ## Testing
 
 CI runs the Peanuts checks on every pull request (`.github/workflows/peanuts.yml`); still run the checks yourself and
-say in the PR which ran ([Checking a change for Android](../../docs/agents/06-dev-loop.md#checking-a-change-for-android);
-by what the change touches: [Before you open a pull request](../../docs/agents/06-dev-loop.md#7-before-you-open-a-pull-request)).
+say in the PR which ran ([Checking a change for Android](docs/agents/06-dev-loop.md#checking-a-change-for-android);
+by what the change touches: [Before you open a pull request](docs/agents/06-dev-loop.md#7-before-you-open-a-pull-request)).
 
 1. **Unit tests**: `make -C dm/host/tests GAME=<id> run`, and `make -C dm/gfx/tests GAME=<id> run` when the change
    reaches graphics or the shader chain. No `-no-pie`, no AddressSanitizer leak detection, no Linux-only flags such as
    `MAP_FIXED_NOREPLACE`.
 2. **Python tests**: `DM_GAME=<id> python3 -m unittest discover -s dm/tools/tests`. They include the launcher's JVM
    tests (`test_android_*.py`) and the docs check (`test_docs.py`).
-3. **Device runs** with a test app ([android/TESTING.md](../../android/TESTING.md)): about 20 s of play past the level
+3. **Device runs** with a test app ([android/TESTING.md](android/TESTING.md)): about 20 s of play past the level
    load, on the system driver **and** on a Turnip driver
-   ([Custom GPU drivers](../../android/README.md#custom-gpu-drivers)). Name the games, their versions, the device and
+   ([Custom GPU drivers](android/README.md#custom-gpu-drivers)). Name the games, their versions, the device and
    both drivers, and the numbers before and after when the change is about speed, memory, power or heat. Use a copied
-   save, never your only one ([Saves](../../android/TESTING.md#saves)).
+   save, never your only one ([Saves](android/TESTING.md#saves)).
 
 Say what was not checked too.
 
@@ -396,17 +396,17 @@ Say what was not checked too.
 - **No binaries.** No `.so`, no APK, no GPU driver, no shader library, no prewarm seed, no pack. Everything is built
   from source.
 - **Nothing under `dm/third_party/`.** Vendored code is pinned at a version
-  ([dm/third_party/README.md](../../dm/third_party/README.md)); describe the change you need and the maintainer applies
+  ([dm/third_party/README.md](dm/third_party/README.md)); describe the change you need and the maintainer applies
   it as a documented version bump.
 - **Switches.** A new environment switch gets its row in `docs/env_switches.tsv`. A new default for a `DM_VK_*` switch
   that can change a game's look or timing ships as a default gate in that row, so every game keeps the default it was
   checked with until its profile's `baseline` takes the new one. A proven core fix of the replay, one that replaces the
   per-game rows that worked around it, with A/B runs on a phone across games, becomes the default for every game
-  without a gate ([docs/development.md, Default gates](../../docs/development.md#default-gates)).
+  without a gate ([docs/development.md, Default gates](docs/development.md#default-gates)).
 - **Where findings go.** A fact about one game goes in its note (`dm/games/<id>/README.md`). A general mechanism gets
   an entry in `docs/reference/<subsystem>.md` (Symptom, Cause, Fix, Found on), followed by
   `python3 dm/tools/docs_symptoms.py`. A new game takes its profile, its note and its row in the games table
-  ([dm/games/README.md](../../dm/games/README.md)).
+  ([dm/games/README.md](dm/games/README.md)).
 - **The PR text.** Fill in the template: what and why, what was checked (tests, games, device, drivers), and which
   docs changed.
 - **Say what you did not check.** If you only tested on the system driver, or only reached the title screen, say so.
@@ -414,7 +414,7 @@ Say what was not checked too.
   `--base <ref>` names another, `--body <file>` checks a stacked PR's description for `"Depends on: #<n>"`). It exits 1 on what gets a PR sent back:
   a base that is behind `dev` and conflicts with it, or is built on another PR's head without `"Depends on: #<n>"`, binaries and
   prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files (the games table and credits in `README.md`,
-  `peanuts/docs/README.github.md`, the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
+  `peanuts-docs/project/README.github.md`, the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
   `readiness.tsv`), a new switch or an every-game change together with a game profile, profile faults (`recommend` rows without a comment citing
   `README.md` or `docs/reference`, `build` rows with an empty or `?` display version, iOS-only or unknown `game.tsv` keys such as `pad_layout` and
   `zip_store .metallib`, 0-byte or headerless tables, a missing game note, or a note whose Status says it plays while Open still lists device checks),
@@ -456,7 +456,7 @@ during play when a seed is absent.
 
 ### Checks of a release APK
 
-Version numbers, tags, version codes, hotfix branches and the beta channel: [RELEASING.md](RELEASING.md).
+Version numbers, tags, version codes, hotfix branches and the beta channel: [RELEASING.md](peanuts-docs/project/RELEASING.md).
 
 Run both on the APK that is to be published, after it is built and signed:
 
@@ -472,7 +472,7 @@ Run both on the APK that is to be published, after it is built and signed:
 ### Build kits
 
 Build kits are developed by [@davdxpx](https://github.com/davdxpx). A remote release APK (`-PnxKits=remote`) carries no game's tables: each game's build kit comes from this repository's kits release of the app's line (`kits` for 0.1.x, `kits-<major>.<minor>` from 0.2.0 on)
-([BUILD-KITS.md](BUILD-KITS.md)). Every other build bundles the tables as before. A kit is data only: a profile's `patches.py` stays in the APK,
+([BUILD-KITS.md](peanuts-docs/development/BUILD-KITS.md)). Every other build bundles the tables as before. A kit is data only: a profile's `patches.py` stays in the APK,
 so a change to it needs an app release.
 
 For developers, `peanuts/scripts/kits.py`:
@@ -482,7 +482,7 @@ For developers, `peanuts/scripts/kits.py`:
 - `equivalence` proves for every game that a remote `tools.zip` with the kit placed over it is the bundled one.
 - `diff` compares two releases: per game unchanged, play only, build, new or gone.
 - `install` puts kits on a test phone without GitHub.
-- `next` drafts a new version of each game that changed, with its authors, and `stamp` ties it to its kit ([The versions](BUILD-KITS.md#the-versions)).
+- `next` drafts a new version of each game that changed, with its authors, and `stamp` ties it to its kit ([The versions](peanuts-docs/development/BUILD-KITS.md#the-versions)).
 - `history`, `published` and `merge` serve the release script.
 - `keygen` makes the signing key once, and `sign` signs the manifest, the index and the history. Both need `openssl`.
 
@@ -506,7 +506,7 @@ and signs before it uploads anything, and a remote APK takes no manifest, index 
 
 You may use coding tools, AI ones included, to prepare a change — but you are its author, you answer for it, and
 nothing in the repository or its history attributes it to a tool (see "Publishing rules" above). The checklist below
-applies to every change however it was produced. See `peanuts/docs/AGENTS.md` for the compact, machine-facing version.
+applies to every change however it was produced. See `AGENTS.md` for the compact, machine-facing version.
 
 - **Verify on a real device before reporting something done.** A build succeeding, or code compiling, is not
   evidence a title boots, a companion loads, or a fix works. Every claim in a status note or commit message should
@@ -515,7 +515,7 @@ applies to every change however it was produced. See `peanuts/docs/AGENTS.md` fo
   produced. Print key *names*, never values; describe a crash by address and symbol, never by pasting the game's own
   decompiled code or assets into a commit, issue, or chat log.
 - **No shader libraries, packs, or `.nup` files get published**, anywhere, by anyone, agent or human — they're
-  derived directly from someone's own game files (see the legal note in `peanuts/docs/README.github.md`).
+  derived directly from someone's own game files (see the legal note in `peanuts-docs/project/README.github.md`).
 - **Keep diffs small and reviewable.** A large, speculative, multi-concern change is hard to verify and hard to
   review. Prefer several small, verified commits to one large unverified one.
 - **Cite the evidence.** A log excerpt, a crash address with its symbolication, a frame-rate measurement, a
@@ -532,14 +532,14 @@ applies to every change however it was produced. See `peanuts/docs/AGENTS.md` fo
   `dev` can rarely be reviewed or merged, however well it was tested.
 - **One concern per PR.** A launcher feature, a host change and one game's fixes are separate PRs, each on the current
   `dev`.
-- **Supported devices** are the ones the [README](../../README.md) names. 12 GB of RAM is recommended, not required: a
+- **Supported devices** are the ones the [README](README.md) names. 12 GB of RAM is recommended, not required: a
   device with less is fine when the game runs fine on it, so name its RAM and give the memory peak. Supporting other
   GPUs is the maintainer's decision, so ask in an issue first: it adds code paths that every later change has to keep
   working and that few contributors can test.
 
 ## How changes get in
 
-The maintainer reviews every PR against [the review checklist](../../docs/agents/07-pr-review.md), builds and tests it
+The maintainer reviews every PR against [the review checklist](docs/agents/07-pr-review.md), builds and tests it
 on the current tree, runs it on a device, and merges it into `dev`, so the PR shows as merged and its author as a
 contributor. A merged pull request lands with the contributor as the commit author and the maintainer as the
 committer, with a `Co-authored-by` line for the maintainer. No AI tool is ever named as an author or co-author. The

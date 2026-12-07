@@ -15,12 +15,12 @@ UNDOCUMENTED = {
     'Extra environment': 'testers only (env lines)',
     'ADB control (debug)': 'a debug switch for developers and testers, off for players',
     # PEANUTS begin: this fork's own rows. The wiki is Banana Native's (published to its Forgejo wiki); Peanuts Native describes them in peanuts/docs
-    'Build again': 'Peanuts Native: the game sheet\'s build (peanuts/docs/FAQ.md)',
+    'Build again': 'Peanuts Native: the game sheet\'s build (peanuts-docs/players/FAQ.md)',
     'Delete save data': 'Peanuts Native: a row of its Saves tab',
-    'Copy to another user': 'Peanuts Native: a row of its Saves tab with two or more users (UserSaves; peanuts/docs/FAQ.md)',
+    'Copy to another user': 'Peanuts Native: a row of its Saves tab with two or more users (UserSaves; peanuts-docs/players/FAQ.md)',
     'Resolution scale': 'Peanuts Native: DM_RES_SCALE (ResScale.java, PEANUTS.md)',
-    'Questions and answers': 'Peanuts Native: the row that opens its own FAQ (peanuts/docs/FAQ.md) where upstream\'s opens this wiki',
-    'amiibo': 'Peanuts Native: the game\'s amiibo switch in its Game options (peanuts/docs/AMIIBO.md)',
+    'Questions and answers': 'Peanuts Native: the row that opens its own FAQ (peanuts-docs/players/FAQ.md) where upstream\'s opens this wiki',
+    'amiibo': 'Peanuts Native: the game\'s amiibo switch in its Game options (peanuts-docs/players/AMIIBO.md)',
     # PEANUTS end
 }
 BAD_CHARS = set('›⋯−✕')   # > as a single quote, midline ellipsis, minus sign, multiplication X: Forgejo flags them as ambiguous

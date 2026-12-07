@@ -93,7 +93,7 @@ All of it off or a plain fade under reduced motion (`Motion.on`).
 | a game's page | its cover flies from Home into the page, 300 ms |
 | a build that ended in front of the player | the peanut cracks on its cover (1.2 s), then the check pops in |
 
-The background on both screens stands still 15 s after the last input and moves on from there at the next one (`Ambient`, `peanuts/docs/THEMES.md`).
+The background on both screens stands still 15 s after the last input and moves on from there at the next one (`Ambient`, `peanuts-docs/players/THEMES.md`).
 
 ## Feel
 

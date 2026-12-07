@@ -25,7 +25,7 @@ Update 1.5.0 (v458752) has a new `main` (`1516af3d…`) and the same `sdk`. Its 
 
 ## Frame rate
 
-Game owned only (method J, [FPS-METHODS.md](../../../peanuts/docs/FPS-METHODS.md)): the game runs at 60 with present interval 1 and counts frames. On an AYN Thor (Turnip 27.0.0-R2), with display pacing tried as a test (`fps_limit_present 1`), the active unit's turn pointer at Orbonne bobbed every 0.87 s at a 60 cap (59.5 fps) and every 1.74 s at a 30 cap (29.9 fps): the game runs at half speed at 30. Caps above 60 did not raise the rate. No FPSLocker Warehouse entry exists for any build; a frame-step patch would be needed for other rates.
+Game owned only (method J, [FPS-METHODS.md](../../../peanuts-docs/development/FPS-METHODS.md)): the game runs at 60 with present interval 1 and counts frames. On an AYN Thor (Turnip 27.0.0-R2), with display pacing tried as a test (`fps_limit_present 1`), the active unit's turn pointer at Orbonne bobbed every 0.87 s at a 60 cap (59.5 fps) and every 1.74 s at a 30 cap (29.9 fps): the game runs at half speed at 30. Caps above 60 did not raise the rate. No FPSLocker Warehouse entry exists for any build; a frame-step patch would be needed for other rates.
 
 ## What it needs
 

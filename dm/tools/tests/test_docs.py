@@ -102,7 +102,7 @@ class Links(unittest.TestCase):
         self.assertEqual(bad, [], '\n'.join(bad))
 
     def test_a_symlinks_links_are_checked_from_its_own_folder(self):
-        # the root CLAUDE.md is a symlink to peanuts/docs/AGENTS.md: a link that is right from peanuts/docs points out of the repository from the root. Linux
+        # the root CLAUDE.md is a symlink to AGENTS.md: a link that is right from the symlink target's folder points out of the repository from the root. Linux
         # checks out the symlink, Git for Windows a text file with the target's path; both must report it
         for mode in ('false', 'true'):
             with self.subTest(**{'core.symlinks': mode}), tempfile.TemporaryDirectory() as folder:
@@ -231,12 +231,12 @@ class Gallery(unittest.TestCase):
 class Length(unittest.TestCase):
     def test_entry_points_stay_short(self):
         words = lambda p: len(p.read_text(encoding='utf-8').split())
-        self.assertLessEqual(words(REPO / 'peanuts/docs/AGENTS.md'), AGENTS_WORDS, 'AGENTS.md: put game facts in the game note, mechanisms in docs/reference')
+        self.assertLessEqual(words(REPO / 'AGENTS.md'), AGENTS_WORDS, 'AGENTS.md: put game facts in the game note, mechanisms in docs/reference')
         for p in sorted((REPO / 'docs/agents').glob('0*.md')):
             self.assertLessEqual(words(p), GUIDE_WORDS, f'{p.relative_to(REPO)}: put findings in docs/reference or the game notes')
 
     def test_agents_states_no_game_count(self):   # a count there was edited by most commits that touched the file, and conflicted between pull requests; the games table is the count
-        count = re.search(r'\b(\d+|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one hundred)(?:-\w+)?)\s+(?:\w+\s+)?games\b', (REPO / 'peanuts/docs/AGENTS.md').read_text(encoding='utf-8'), re.I)
+        count = re.search(r'\b(\d+|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one hundred)(?:-\w+)?)\s+(?:\w+\s+)?games\b', (REPO / 'AGENTS.md').read_text(encoding='utf-8'), re.I)
         self.assertIsNone(count, f'AGENTS.md: {count and count.group(0)!r}: say "the games in the games table" instead of a number')
 
 

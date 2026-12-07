@@ -1,4 +1,4 @@
-# PEANUTS: the games players see in the README's Supported games table (README.md and peanuts/docs/README.github.md), in the table's order.
+# PEANUTS: the games players see in the README's Supported games table (README.md and peanuts-docs/project/README.github.md), in the table's order.
 # peanuts/scripts/games_catalog.py reads it with peanuts/release-titles.txt (which games ship) and each dm/games/<title ID>/game.tsv (the builds
 # Android plays) and writes the two tables and peanuts/games.json; on main, .github/workflows/catalog.yml does that.
 # Columns, tab-separated:

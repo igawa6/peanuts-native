@@ -15,7 +15,7 @@ import dev.peanuts.build.KitsAhead;
 import dev.peanuts.build.ModKits;
 
 /**
- * Settings › App › Updates › Build kits (peanuts/docs/BUILD-KITS.md): which kits the phone keeps ready ahead (KitsAhead), whether that may use mobile data,
+ * Settings › App › Updates › Build kits (peanuts-docs/development/BUILD-KITS.md): which kits the phone keeps ready ahead (KitsAhead), whether that may use mobile data,
  * a check now, and Use a kit file… for a phone without internet. Only an APK that downloads kits (Kits.remote) has the row.
  */
 final class KitsUi {

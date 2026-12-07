@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Online play on Nextendo Network, the account side (peanuts/docs/PLAY-TOGETHER.md, contract 2): what the frontend asks ({@link #status}, {@link #signIn},
+ * Online play on Nextendo Network, the account side (peanuts-docs/multiplayer/PLAY-TOGETHER.md, contract 2): what the frontend asks ({@link #status}, {@link #signIn},
  * {@link #signOut}, {@link #CONSENT}) and what a start takes ({@link #prepare} in the launcher, {@link #envLines} for PlayMode). No UI here. Written from
  * Nextendo's public integration guide (wiki.nextendo.network/integration and /developers). The rules are plain Java and tested against a fake server
  * (NextendoAccount, NextendoApi, NextendoSignIn, NextendoCatalog); this class is their Android side: the records, the browser, the threads.

@@ -25,4 +25,4 @@ SPIR-V ahead of time.
 Banana Native is an Android port of [nxnative](https://github.com/seedds/nxnative) by seedds, which does the same on
 the Mac, iPhone and iPad with Metal ([nxnative's README](../nxnative.md)).
 
-Building it yourself: [android/README.md](../../android/README.md). Working on the code: [AGENTS.md](../../peanuts/docs/AGENTS.md).
+Building it yourself: [android/README.md](../../android/README.md). Working on the code: [AGENTS.md](../../AGENTS.md).

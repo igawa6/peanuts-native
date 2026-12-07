@@ -1,11 +1,11 @@
-"""Peanuts Local's docs (PR 5): its own README (peanuts/docs/multiplayer/local/README.md) with the credit line at its end, the wiki's Multiplayer
+"""Peanuts Local's docs (PR 5): its own README (peanuts-docs/multiplayer/local/README.md) with the credit line at its end, the wiki's Multiplayer
 section and Players tab pointing to it, and the README's labels being the app's own words (dev.peanuts.local.LocalText and the sheet)."""
 import re
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-README = REPO / 'peanuts/docs/multiplayer/local/README.md'
+README = REPO / 'peanuts-docs/multiplayer/local/README.md'
 LOCAL = REPO / 'android/app/src/main/java/dev/peanuts/local'
 
 
@@ -31,7 +31,7 @@ class Docs(unittest.TestCase):
 
     def test_wiki_points_to_it(self):
         m = read(REPO / 'wiki/Multiplayer.md')
-        self.assertIn('https://github.com/igawa6/peanuts-native/blob/main/peanuts/docs/multiplayer/local/README.md', m)
+        self.assertIn('https://github.com/igawa6/peanuts-native/blob/main/peanuts-docs/multiplayer/local/README.md', m)
         self.assertIn('### Players <!-- PEANUTS -->', read(REPO / 'wiki/Side-Panel-In-Game.md'))
 
 

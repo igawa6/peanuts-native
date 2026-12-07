@@ -1,4 +1,4 @@
-"""The developer side of build kits (peanuts/scripts/kits.py and release-kits.sh, peanuts/docs/BUILD-KITS.md "Making and checking kits").
+"""The developer side of build kits (peanuts/scripts/kits.py and release-kits.sh, peanuts-docs/development/BUILD-KITS.md "Making and checking kits").
 
 Runs without Android, a JDK or a phone: kits.py verify on small kits made here the way nxKits makes them, a right one and each broken case; equivalence for
 every profile in dm/games (a remote tools.zip with the kit placed holds what a bundled one does); diff's classes; the versions' rules, their notes in

@@ -231,7 +231,7 @@ final class Updater {
 
     /** Home's start (MainActivity.onCreate, once per process): old downloads go, then the check; a newer release opens the release page */
     static void onStart(Activity a) {
-        if (dev.peanuts.ui.UpdatePage.onStart(a, peanuts(a), checks(a))) return;   // PEANUTS: the app's update is dev.peanuts.update's (peanuts/docs/UPDATES.md)
+        if (dev.peanuts.ui.UpdatePage.onStart(a, peanuts(a), checks(a))) return;   // PEANUTS: the app's update is dev.peanuts.update's (peanuts-docs/development/UPDATES.md)
         if (checkedThisStart) return;
         checkedThisStart = true;
         Context app = a.getApplicationContext();

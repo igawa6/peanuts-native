@@ -18,7 +18,7 @@ Shadow Generations plays on an AYN Thor: title, game select, the opening, Space 
 
 ## Frame rate
 
-The game holds 30 fps on the Switch. FPSLocker Warehouse's 1.1.0 row (`C8CDBFD621A6B29B`: the game's own FPS target, a float at `[main+0x3eab7b8]+0x14`) is the profile's `fpslocker` `target_f32` row, with `present_interval display` and a default limit of 60 (method D, [FPS-METHODS.md](../../../peanuts/docs/FPS-METHODS.md)). The engine steps by elapsed time: on an AYN Thor (Turnip 27.0.0-R2) in Space Colony ARK the stage timer ran at wall speed at every cap, over about 13.6 s each:
+The game holds 30 fps on the Switch. FPSLocker Warehouse's 1.1.0 row (`C8CDBFD621A6B29B`: the game's own FPS target, a float at `[main+0x3eab7b8]+0x14`) is the profile's `fpslocker` `target_f32` row, with `present_interval display` and a default limit of 60 (method D, [FPS-METHODS.md](../../../peanuts-docs/development/FPS-METHODS.md)). The engine steps by elapsed time: on an AYN Thor (Turnip 27.0.0-R2) in Space Colony ARK the stage timer ran at wall speed at every cap, over about 13.6 s each:
 
 | Cap | Rendered fps | GPU p50 | Timer / wall |
 |---|---|---|---|

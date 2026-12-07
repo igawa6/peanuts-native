@@ -231,7 +231,7 @@ class Wiring(unittest.TestCase):
         ctl = (REPO / 'android/app/src/main/java/dev/peanuts/ctl/Ctl.java').read_text(encoding='utf-8')
         self.assertIn('dev.peanuts.ui.SettingsPage.go(a, section)', ctl)
         self.assertNotIn('private static boolean scrollTo(', ctl)
-        doc = (REPO / 'peanuts/docs/CONTROL.md').read_text(encoding='utf-8')
+        doc = (REPO / 'peanuts-docs/development/CONTROL.md').read_text(encoding='utf-8')
         sections, _ = table()
         for _, label, _ in sections:
             self.assertTrue(f'`{label}`' in doc, f'CONTROL.md names the section {label}')

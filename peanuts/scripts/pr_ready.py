@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Is a branch ready to open as a pull request on dev: the mechanical rules of peanuts/docs/CONTRIBUTING.md ("Before opening a pull request"), checked
+"""Is a branch ready to open as a pull request on dev: the mechanical rules of CONTRIBUTING.md ("Before opening a pull request"), checked
 before a reviewer has to send the PR back for them. Run it from a checkout of the branch:
 
     python3 peanuts/scripts/pr_ready.py
@@ -22,7 +22,7 @@ Must fix (exit 1):
               or stacked on another PR without "Depends on: #<n>" in the body
   binary      a binary file, or a .bin / .so / .apk / .dll / shader library / prewarm seed / pack added or changed; anything under dm/third_party/ but a .cs diff
   size        a file over about 10 MB or 200,000 rows that was under it at the merge-base (already over it there: a warning)
-  owned       a hand edit to a generated or maintainer-owned file: the games table and the credits in README.md, peanuts/docs/README.github.md, the game
+  owned       a hand edit to a generated or maintainer-owned file: the games table and the credits in README.md, peanuts-docs/project/README.github.md, the game
               catalog (peanuts/games.json, peanuts/games.tsv, peanuts_games.json), the release list, the version, .github/ISSUE_TEMPLATE/*, the shader chain
               lock and headers, a game added to nxGames or a profile's readiness.tsv (both put the game in the default APK); an issue form changed together
               with peanuts/scripts/issue_forms.py, which writes it, is a warning
@@ -67,7 +67,7 @@ import subprocess
 import sys
 
 BINARY = re.compile(r'\.(bin|so|a|apk|aab|dll|dylib|exe|lib|nup|seed|metallib|spv|zip|jar|keys|nsp|xci|nca)$', re.I)
-OWNED = re.compile(r'^(peanuts/docs/README\.github\.md|peanuts/games\.(json|tsv)|android/app/src/peanuts/res/raw/peanuts_games\.json|peanuts/release-titles\.txt|'
+OWNED = re.compile(r'^(peanuts-docs/project/README\.github\.md|peanuts/games\.(json|tsv)|android/app/src/peanuts/res/raw/peanuts_games\.json|peanuts/release-titles\.txt|'
                    r'peanuts/VERSION|\.github/ISSUE_TEMPLATE/.*|dm/gfx/tools/dmsh_chain\.lock|dm/gfx/nvn/dmsh_chain(_vk)?\.h|dm/games/[0-9A-Fa-f]{16}/readiness\.tsv)$')
 # host, hle_*, vka_*, the shader chain and translator, the rewriter (in every pack's rewrite key), the user's scripts, the launcher
 EVERY_GAME = re.compile(r'^(dm/(host|gfx|peanuts|third_party)/|android/host/|dm/tools/patch_nso\.py$|scripts/|android/app/.*\.(java|kt|gradle|kts)$)')
@@ -766,7 +766,7 @@ def script_findings(base, head, mb):
     return fix, warn
 
 
-# The modular guardrails (peanuts/docs/ARCHITECTURE.md, "Guardrails"): warnings for one release, then must-fix
+# The modular guardrails (peanuts-docs/project/ARCHITECTURE.md, "Guardrails"): warnings for one release, then must-fix
 CHAIN_FALLBACK = re.compile(r'^dm/gfx/tools/(dmsh_[^/]+(/.*)?|vk_android_(build|spv|delta|spvn)\.py|vk_android_spv_native/spvn\.c)$'
                             r'|^dm/gfx/nvn/dmsh_abi(_vk)?\.h$|^dm/third_party/ryujinx/src/Ryujinx\.Graphics\.Shader/')
 CHAIN_LISTS = (('dm/gfx/tools/dmsh_chain.py', 'FILES'), ('dm/gfx/tools/vk_android_build.py', 'VK_FILES'))

@@ -1,4 +1,4 @@
-"""peanuts/scripts/check_game_ids.py and game_levels.py on this tree: the scanner's rules, and every game gets exactly one level (peanuts/docs/ARCHITECTURE.md)."""
+"""peanuts/scripts/check_game_ids.py and game_levels.py on this tree: the scanner's rules, and every game gets exactly one level (peanuts-docs/project/ARCHITECTURE.md)."""
 import subprocess
 import sys
 import unittest

@@ -3,7 +3,7 @@
 Peanuts Native is built on [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) and adds a
 dual-screen companion (Eden Duo's package/runtime format) on the second display of a dual-screen Android handheld
 (developed on the AYN Thor). Full narrative status and the day-by-day log: `PEANUTS.md` at the repo root. Full
-contributor guide (prose): `peanuts/docs/CONTRIBUTING.md` beside this file.
+contributor guide (prose): `CONTRIBUTING.md` beside this file.
 
 Peanuts Native is no longer synced from Banana Native: it was detached on 2026-12-02. No `PEANUTS` markers or
 upstream edit rows are needed for new changes. Leave the `PEANUTS` comments already in the code as they are.
@@ -27,10 +27,10 @@ upstream edit rows are needed for new changes. Leave the `PEANUTS` comments alre
   as a per-title branch in shared code.
 - A profile change and an engine change never share a pull request: the engine change lands first, off by default or
   behind a switch, and the profile that takes it stacks on it. `peanuts/scripts/pr_ready.py` runs the profile rules
-  (`peanuts/docs/CONTRIBUTING.md`, "The profile rules"), the kit notes of a change among them.
+  (`CONTRIBUTING.md`, "The profile rules"), the kit notes of a change among them.
 - **The shader chain is one chain.** `dm/gfx/tools/dmsh_*.py` and `dm/gfx/tools/vk_android_*.py` are not
   independent of each other (`DMSH_VK_CHAIN` covers `DMSH_CHAIN`). Never touch any file in either without the full
-  regenerate-and-byte-compare procedure in `peanuts/docs/CONTRIBUTING.md` ("The shader chain is one thing, not two"), and never add a `vk_android_same.tsv`
+  regenerate-and-byte-compare procedure in `CONTRIBUTING.md` ("The shader chain is one thing, not two"), and never add a `vk_android_same.tsv`
   row without an evidence string that names an actual build and an actual byte comparison — "by inspection" does
   not count as evidence for this file.
 

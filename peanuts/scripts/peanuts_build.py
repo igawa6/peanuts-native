@@ -18,7 +18,7 @@
 # Oodle and Unreal games (dm/games/<title ID>/pc_build.tsv), on Linux and macOS (x86-64 or arm64): the Oodle decoding worker unoodle (dm/third_party/ooz, a GPL-3.0-or-later program
 # of its own, built into peanuts/.build/ooz with a C++ compiler and patch) and, for the Unreal ones on Linux, the _nxaes module (peanuts/.build/pymod, a C compiler
 # and Python's headers; macOS has CommonCrypto); the pack step then gets DM_OODLE_OOZ and DM_UE_DECODE. Every other game with such a step, and Windows, is refused
-# as before (peanuts/docs/BUILDER.md).
+# as before (peanuts-docs/development/BUILDER.md).
 # --any-version packs an update the game's profile (dm/games/<titleID>/game.tsv) has no build row for. --force-nup rebuilds a .nup that is already there.
 # The icon: for .nsp/.xci/.nsz/.xcz inputs the title's icon is written beside the .nup as "<the .nup's name without .nup>.png" (the app and push-pack.py use it; a failure only warns).
 # Output: the .nup (beside the first input unless --nup) and the pack (<titleID>-work/android-pack beside the .nup, as pack_android.py writes it).
@@ -250,7 +250,7 @@ STEP_MARKERS = (
 
 
 # What this computer does for a game's Oodle or Unreal shaders is the game's own fact: dm/games/<title ID>/pc_build.tsv, row "decode" (no game is listed by
-# title ID here, peanuts/docs/ARCHITECTURE.md). oodle: it has Oodle streams, which the unoodle worker decodes, each game checked on a PC against its profile's
+# title ID here, peanuts-docs/project/ARCHITECTURE.md). oodle: it has Oodle streams, which the unoodle worker decodes, each game checked on a PC against its profile's
 # shader keys (dm/third_party/ooz/README.md "Checked"); unreal: an Unreal game whose archives need no Oodle decoder; refuse: no checked decoder (the reason
 # follows), refused before the import (check_device_steps) unless a decoder is given (DM_OODLE_OOZ, or the game's own with DM_OODLE_HOST and DM_OODLE_MODULES).
 def pc_build(app):

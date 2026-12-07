@@ -5162,7 +5162,7 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         if not names:
             # PEANUTS: test for the archive itself. IoStore can hold a library beside a pak containing only other assets.
             try: needs_archives = uepak.unreal_paks(romfs, inline=False, mains=[mainnso]) or uepak.io_shader_tocs(romfs)
-            except ImportError as e: red(f'the RomFS has Unreal paks whose index is encrypted, and this Python has no AES to read it with ({e}): the Peanuts builder makes the module (peanuts-build, peanuts/docs/BUILDER.md); pack_android.py run by hand needs its folder in PYTHONPATH')
+            except ImportError as e: red(f'the RomFS has Unreal paks whose index is encrypted, and this Python has no AES to read it with ({e}): the Peanuts builder makes the module (peanuts-build, peanuts-docs/development/BUILDER.md); pack_android.py run by hand needs its folder in PYTHONPATH')
             if needs_archives and os.environ.get('DM_UE_DECODE'):
                 import ue_ondevice
                 ued = ue_ondevice.decode(romfs, mainnso, os.environ['DM_UE_DECODE'])

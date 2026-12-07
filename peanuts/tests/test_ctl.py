@@ -1,4 +1,4 @@
-"""The adb control interface's plain-Java parts (peanuts/docs/CONTROL.md; dev.peanuts.ctl's Request, Settings, Result, Json, ExitRecord): which commands and
+"""The adb control interface's plain-Java parts (peanuts-docs/development/CONTROL.md; dev.peanuts.ctl's Request, Settings, Result, Json, ExitRecord): which commands and
 arguments are taken, which setting values are stored, and that what goes into status.json is JSON a script can read. javac/java only, the pattern of
 test_mod_store.py."""
 import json
@@ -262,7 +262,7 @@ class CtlTest(unittest.TestCase):
         self.assertIn('CompanionImport.install(c, f, f.getName(), id, confirm, null)', cmd)   # the screen's own install, not a second one
         self.assertIn('new Request.Bad("no_file"', cmd)
         self.assertIn('new Request.Bad("needs_confirm", e.getMessage() + " Add -e confirm true to install it anyway.")', cmd)
-        doc = (REPO / 'peanuts/docs/CONTROL.md').read_text(encoding='utf-8')
+        doc = (REPO / 'peanuts-docs/development/CONTROL.md').read_text(encoding='utf-8')
         self.assertIn('-e cmd companion -e do install -e path ', doc)
         for code in ('no_file', 'not_companion', 'damaged', 'wrong_title', 'needs_newer_app'):   # CompanionFile.Refused's codes and the file's own
             self.assertIn(f'| `{code}` |', doc, code)
@@ -277,7 +277,7 @@ class CtlTest(unittest.TestCase):
         body = up[up.index('static String pageOf('):]; body = body[:body.index('\n    }')]
         pages = set(re.findall(r'"([a-z]+)"', body)) - {'settingsGame', 'settingsPage', 'advancedOpen'}
         self.assertEqual(pages, {'home', 'settings', 'game', 'advanced'})
-        row = next(l for l in (REPO / 'peanuts/docs/CONTROL.md').read_text(encoding='utf-8').splitlines() if l.startswith('| `screen`'))
+        row = next(l for l in (REPO / 'peanuts-docs/development/CONTROL.md').read_text(encoding='utf-8').splitlines() if l.startswith('| `screen`'))
         for p in pages: self.assertIn(f'`{p}`', row)
         main = (REPO / 'android/app/src/main/java/dev/nxnative/android/MainActivity.java').read_text(encoding='utf-8')
         for decl in ('private boolean advancedOpen;', 'private void closeAdvanced() {', 'private void page(boolean settings) {', 'private Game settingsGame;', 'private boolean resumed, settingsPage;'):
@@ -698,7 +698,7 @@ class CtlTest(unittest.TestCase):
         self.assertIn('Folders.save(c, titleId, gameDir).getPath()', port)   # the folder Folders shows and the next start uses
         folders = (REPO / 'android/app/src/main/java/dev/nxnative/android/Folders.java').read_text(encoding='utf-8')
         self.assertIn('static File save(Context a, Game g) { return g == null ? null : save(a, g.titleId, g.gameDir); }', folders)
-        doc = (REPO / 'peanuts/docs/CONTROL.md').read_text(encoding='utf-8')
+        doc = (REPO / 'peanuts-docs/development/CONTROL.md').read_text(encoding='utf-8')
         rows = {l.split('|')[1].strip(): l for l in doc.splitlines() if l.startswith('| `')}
         self.assertIn('`users` (each `id`, `name`', rows['`app`'])
         for f in ('`save`', '`picked`'): self.assertIn(f, rows['`library`'])

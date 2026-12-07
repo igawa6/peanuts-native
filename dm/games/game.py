@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 
 
 # Memory keys almost every profile repeats (mem_stack in 214 of 218, app_pool in 200 when this was written): a profile states them only when it
-# differs (peanuts/docs/ARCHITECTURE.md P2). A profile that has the row keeps it.
+# differs (peanuts-docs/project/ARCHITECTURE.md P2). A profile that has the row keeps it.
 KEY_DEFAULTS = {'mem_stack': '0x10000000', 'app_pool': '0xCD500000'}
 GPU_TS_VALUE = {'': 0, 'segment': 1, 'submission': 2}   # gpu_timestamps as DM_GAME_GPU_TS_SEGMENT (dm/gfx/nvn/nvn_gpu_ts.h)
 SPARSE_PLAIN_VALUE = {'': 0, 'on': 1, 'off': 2}   # PEANUTS: sparse_plain_all as DM_GAME_SPARSE_PLAIN_ALL (dm/gfx/vk_android/vka_sparse_plain.h sparse_plain_all_default)

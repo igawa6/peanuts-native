@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Whether one start of a game can go online on Nextendo Network as a user, and why not (peanuts/docs/PLAY-TOGETHER.md, contract 2). Nextendo.status gathers
+ * Whether one start of a game can go online on Nextendo Network as a user, and why not (peanuts-docs/multiplayer/PLAY-TOGETHER.md, contract 2). Nextendo.status gathers
  * the facts (the build's application, the user's stored account, the game's profile, Nextendo's signed game catalog, the installed version); the decision is
  * {@link #decide}, plain Java, so the JVM test checks every case. The order is the order a player fixes things in.
  */

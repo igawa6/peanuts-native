@@ -72,7 +72,7 @@ two server addresses: Nextendo's public data for its clients, not its code (none
 
 This folder began with elliott-groves' Nextendo pull requests (#56, #57 and #66) and was reworked here. Peanuts Online as a whole,
 from this host to the launcher's account, pages and quick menu, was designed and built by davdxpx; the players' guide is
-`peanuts/docs/multiplayer/online/README.md`.
+`peanuts-docs/multiplayer/online/README.md`.
 
 ## The account (sign-in)
 
@@ -96,7 +96,7 @@ and refuse any version but the one they serve the game at ([integration guide](h
 
 ## Settings
 
-`PN_ONLINE*` and `PN_NEXTENDO_*` are the launcher's alone (Play together, `peanuts/docs/PLAY-TOGETHER.md`, contract 3): a line that names one in `env.txt`,
+`PN_ONLINE*` and `PN_NEXTENDO_*` are the launcher's alone (Play together, `peanuts-docs/multiplayer/PLAY-TOGETHER.md`, contract 3): a line that names one in `env.txt`,
 `env-<id>.txt`, Settings › Advanced, Link Play or a game's own lines is refused at the start (`GameActivity.guard`, `dev.peanuts.online.OnlineEnv`), so no file a
 game or a pack brings can start networking or stand in for the account. `PN_NET_TRACE` is a diagnostic switch and may come from `env.txt`.
 

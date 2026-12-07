@@ -16,7 +16,7 @@ import dev.peanuts.build.Kits;
 import dev.peanuts.build.KitsAhead;
 
 /**
- * The first start after an update from an app that carried every game's tables to one that downloads them (peanuts/docs/BUILD-KITS.md, From a bundled app): games
+ * The first start after an update from an app that carried every game's tables to one that downloads them (peanuts-docs/development/BUILD-KITS.md, From a bundled app): games
  * that are built play as before, and a new build needs its build kit. Asked once, only when such games are there and the player has not answered yet; nothing is
  * downloaded before the yes, and without one each build asks (the build card).
  */

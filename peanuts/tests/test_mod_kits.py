@@ -1,4 +1,4 @@
-"""Mod kits (peanuts/docs/BUILD-KITS.md, "Mod kits"): the versioned conversion of a whole mod. kits.py mods (the same recipe makes the same bytes, a kit holds no code, a
+"""Mod kits (peanuts-docs/development/BUILD-KITS.md, "Mod kits"): the versioned conversion of a whole mod. kits.py mods (the same recipe makes the same bytes, a kit holds no code, a
 published version never changes), ModKits on the JVM (the list, a kit's bytes, levels, the key), PortInstall on the JVM (an installed mod changed to another
 version and back, stopped at every step). Skipped parts need a JDK."""
 import importlib.util

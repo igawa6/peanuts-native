@@ -463,7 +463,7 @@ def builder_problem():
         'description': 'Building a game on a computer (BUILDER.md) or another tool of the repository fails',
         'labels': ['bug'],
         'body': [
-            md(f'Building on the device? Use **Build problem**. The desktop builder is described in [BUILDER.md]({REPO}/blob/main/peanuts/docs/'
+            md(f'Building on the device? Use **Build problem**. The desktop builder is described in [BUILDER.md]({REPO}/blob/main/peanuts-docs/development/'
                'BUILDER.md). A problem with Peanuts Native Builder, the official app for Windows and Linux, goes to '
                '[its own issues](https://github.com/davdxpx/peanuts-native-builder/issues).\n'
                'Give paths only as far as they matter, and never attach game files, keys or anything the builder extracted from a game. '
@@ -530,7 +530,7 @@ def host_gap():
         'body': [
             md('A game profile makes a game better than on the console; it should never be what makes the game work. When a game needs a key '
                'or a DM_ switch to draw or run correctly, the cause is in the shared core, and this form asks for that fix so every game gets it '
-               '(peanuts/docs/ARCHITECTURE.md). You can keep the key in your profile pull request meanwhile: link this issue in it. The '
+               '(peanuts-docs/project/ARCHITECTURE.md). You can keep the key in your profile pull request meanwhile: link this issue in it. The '
                'maintainer reads these in the triage pass. '
                f'{LANGUAGE}\n'),
             line('game', 'Game', 'Its name, title ID and version, as its card or sheet shows them.', 'Super Mario Odyssey, 0100000000010000, 1.4.1',

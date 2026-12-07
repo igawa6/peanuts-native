@@ -16,7 +16,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **The overlay's pill:** And an overlay that hides while the stats page shows, the in-game menu's look, its settings on one row each, and the table in the same look. (#516, #538, #1201, #1419, #1658)
 - **Sort on Home:** By last played, name, recently added and play time. (#557)
 - **Graphics:** The CRT filter's Dot matrix and LCD3x looks, and the filter on the bottom screen's companion too. (#1543, #1548)
-- **Project:** The guide for adding a game (`peanuts/docs/NEW-GAME.md`). (#34)
+- **Project:** The guide for adding a game (`peanuts-docs/development/NEW-GAME.md`). (#34)
 - **Graphics:** Multisample resolves into a smaller texture, Resolution scale for integer targets, images viewed in the format the shader declares, and movie colours by the stream. (#629, #734, #962, #1094)
 - **Speed:** Kirby and the Forgotten Land's frame limits on its own clock, caps for games that pace by whole refreshes, and a lock that can spin before it sleeps. (#624, #963, #992)
 - **Games:** LEGO MARVEL Super Heroes' streets, EA SPORTS FC 27's second controller, names in STORY OF SEASONS: Grand Bazaar, small Unreal heap blocks, and the release notes popup on Android 13. (#35, #551, #729)

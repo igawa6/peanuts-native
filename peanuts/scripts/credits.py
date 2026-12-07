@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The README's features and credits (README.md and peanuts/docs/README.github.md) and the whole list in peanuts/docs/CONTRIBUTORS.md, written from:
+"""The README's features and credits (README.md and peanuts-docs/project/README.github.md) and the whole list in peanuts-docs/project/CONTRIBUTORS.md, written from:
 
 - peanuts/contributors.tsv: one row for each thing a contributor made (login, area, feature, text, pull requests), the people in the
   order they are listed in. A row with a feature is also a row of the features table. Pull requests only where they matter;
@@ -18,8 +18,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = 'peanuts/contributors.tsv'
-READMES = ('README.md', 'peanuts/docs/README.github.md')
-LIST = 'peanuts/docs/CONTRIBUTORS.md'   # everyone and everything, nothing folded
+READMES = ('README.md', 'peanuts-docs/project/README.github.md')
+LIST = 'peanuts-docs/project/CONTRIBUTORS.md'   # everyone and everything, nothing folded
 MAIN = ('intermission88', 'davdxpx', 'tapionallanaire', 'g0giberry')   # shown; everyone else is in the folded part
 OPEN = MAIN[:3]   # written out in the README, as on 2026-12-01; everyone else folded on their own
 FROM = 'written by peanuts/scripts/credits.py from peanuts/contributors.tsv. Edit that file, not this part -->'

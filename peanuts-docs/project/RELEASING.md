@@ -1,7 +1,7 @@
 # Releasing
 
 Version numbers, tags, version codes, hotfix branches and the beta channel of the Peanuts Native app. How the app finds and installs an update is
-[UPDATES.md](UPDATES.md); build kits are [BUILD-KITS.md](BUILD-KITS.md).
+[UPDATES.md](../development/UPDATES.md); build kits are [BUILD-KITS.md](../development/BUILD-KITS.md).
 
 ## Version numbers
 
@@ -67,5 +67,5 @@ hotfix counts as one of them.
 
 ## Without a new APK
 
-Game profiles, shader maps and build kits keep coming through the kits release of the version's line (`peanuts/scripts/release-kits.sh`, [BUILD-KITS.md](BUILD-KITS.md)).
+Game profiles, shader maps and build kits keep coming through the kits release of the version's line (`peanuts/scripts/release-kits.sh`, [BUILD-KITS.md](../development/BUILD-KITS.md)).
 A change to the app's code, its tools or a profile's `patches.py` needs an app release or a hotfix.

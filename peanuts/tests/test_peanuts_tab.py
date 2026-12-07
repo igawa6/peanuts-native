@@ -62,7 +62,7 @@ class Wiring(unittest.TestCase):
         rp = read(INGAME / 'ReportProvider.java')
         self.assertIn('throw new SecurityException("session reports are read-only")', rp)
         self.assertIn('!n.contains("/")', rp, 'only a file of the reports folder')
-        doc = read(REPO / 'peanuts/docs/SESSION-REPORT.md')
+        doc = read(REPO / 'peanuts-docs/development/SESSION-REPORT.md')
         for field in re.findall(r'\\"(\w+)\\":', read(INGAME / 'Session.java')):
             self.assertIn(f'`{field}`', doc, f'SESSION-REPORT.md names the JSON field {field}')
 

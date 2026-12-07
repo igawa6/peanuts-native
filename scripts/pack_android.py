@@ -731,7 +731,7 @@ def _run_in_process_once(script, args, env, log, progress, mode):   # PEANUTS: r
     return code, rerun   # PEANUTS
 
 
-# PEANUTS begin: the phone's rewrite on its fast cores (issue #120, peanuts/docs/INCREMENTAL-BUILD.md "The rewrite on the fast cores")
+# PEANUTS begin: the phone's rewrite on its fast cores (issue #120, peanuts-docs/development/INCREMENTAL-BUILD.md "The rewrite on the fast cores")
 REWRITE_RERUN = 75                 # the worker's exit when its tool asked to be run again: the variables are on its last line, after RERUN_LINE
 RERUN_LINE = 'pn-rewrite-rerun '   # (a tool's own exit 75, or such a line alone, is not a rerun)
 REWRITE_BOOT = ('import json, runpy, sys\n'

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build kits and mod kits for developers (peanuts/docs/BUILD-KITS.md, "Making and checking kits"): make each game's kit, prove it right, compare two releases and try kits
+"""Build kits and mod kits for developers (peanuts-docs/development/BUILD-KITS.md, "Making and checking kits"): make each game's kit, prove it right, compare two releases and try kits
 on a phone. Python 3 and its standard library only; every command exits non-zero on any problem.
 
   kits.py build [--only <title ID>...] [--add <title ID>...] [--version V]

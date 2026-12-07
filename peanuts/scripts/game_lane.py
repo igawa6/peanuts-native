@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The game lane (peanuts/docs/CONTRIBUTING.md, "The game lane"): a pull request that changes one game's files and nothing else is reviewed by the
+"""The game lane (CONTRIBUTING.md, "The game lane"): a pull request that changes one game's files and nothing else is reviewed by the
 game's named authors, checked per game (.github/workflows/game-lane.yml), landed with the day's other green ones and published as a kit fix.
 
   game_lane.py which <file>

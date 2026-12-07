@@ -132,8 +132,8 @@ A long session keeps working: Peanuts renews the game's online pass in the backg
 - Not tested yet: Peanuts Local and Online in one start on two devices, standby and quitting in the middle of an online race, and
   visiting another island in Animal Crossing: New Horizons.
 
-For how it works inside, see [dm/peanuts/net](../../../../dm/peanuts/net/README.md) (the online host) and
-[Play together](../../PLAY-TOGETHER.md) (how Peanuts Local and Peanuts Online share a start).
+For how it works inside, see [dm/peanuts/net](../../../dm/peanuts/net/README.md) (the online host) and
+[Play together](../PLAY-TOGETHER.md) (how Peanuts Local and Peanuts Online share a start).
 
 ---
 

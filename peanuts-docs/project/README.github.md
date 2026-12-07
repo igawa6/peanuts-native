@@ -351,7 +351,7 @@ After an app update, rebuilding every game is strongly recommended: hold the cov
   and **Play** waits for it, so a modded save never opens without its mod.
 - **Saves**: back up, restore, import and **Delete save data** on the game's **Saves** tab.
 
-A game can also be built on a computer and pushed to the device: see [BUILDER.md](BUILDER.md). The builder is tested
+A game can also be built on a computer and pushed to the device: see [BUILDER.md](../development/BUILDER.md). The builder is tested
 on macOS and Linux.
 
 ## Companions
@@ -380,11 +380,11 @@ from a game, and point other players to their own dump instead.
 **Does the companion slow the game down?** Very little. The games above hold their frame rate with the companion
 running.
 
-More questions and troubleshooting: [FAQ.md](FAQ.md).
+More questions and troubleshooting: [FAQ.md](../players/FAQ.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for adding a game, fixing a bug and testing on a device. Run
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for adding a game, fixing a bug and testing on a device. Run
 `sh peanuts/scripts/install-hooks.sh` once after cloning.
 
 ## Credits and license
@@ -412,7 +412,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **The overlay's pill:** And an overlay that hides while the stats page shows, the in-game menu's look, its settings on one row each, and the table in the same look. (#516, #538, #1201, #1419, #1658)
 - **Sort on Home:** By last played, name, recently added and play time. (#557)
 - **Graphics:** The CRT filter's Dot matrix and LCD3x looks, and the filter on the bottom screen's companion too. (#1543, #1548)
-- **Project:** The guide for adding a game (`peanuts/docs/NEW-GAME.md`). (#34)
+- **Project:** The guide for adding a game (`peanuts-docs/development/NEW-GAME.md`). (#34)
 - **Graphics:** Multisample resolves into a smaller texture, Resolution scale for integer targets, images viewed in the format the shader declares, and movie colours by the stream. (#629, #734, #962, #1094)
 - **Speed:** Kirby and the Forgotten Land's frame limits on its own clock, caps for games that pace by whole refreshes, and a lock that can spin before it sleeps. (#624, #963, #992)
 - **Games:** LEGO MARVEL Super Heroes' streets, EA SPORTS FC 27's second controller, names in STORY OF SEASONS: Grand Bazaar, small Unreal heap blocks, and the release notes popup on Android 13. (#35, #551, #729)

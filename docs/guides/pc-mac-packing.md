@@ -66,7 +66,7 @@ This changes the packer for everyone who packs on a computer: the shader library
 than at the former level 19 (the shaders in it are the same), and the split reads less of the RomFS when the profile records where each shader
 is (it falls back to the whole files by itself when its tables differ). `DMSH_VK_ZSTD_LEVEL=19` and `DM_SPLIT_DIRECT=0` give the former pack.
 
-One command from `.nsp` / `.xci` files to the phone: [peanuts/docs/BUILDER.md](../../peanuts/docs/BUILDER.md).
+One command from `.nsp` / `.xci` files to the phone: [peanuts-docs/development/BUILDER.md](../../peanuts-docs/development/BUILDER.md).
 
 Copy the pack to the device over adb with `peanuts/scripts/push-pack.py`:
 

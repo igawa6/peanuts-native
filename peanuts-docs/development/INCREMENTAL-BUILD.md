@@ -374,7 +374,7 @@ phone warm from builds just before it); the copies add no time that shows (the r
 
 ## Checking it on a phone
 
-`peanuts/scripts/incremental-check.py` runs the scenarios above on a phone through adb and the control interface (`peanuts/docs/CONTROL.md`) and compares the
+`peanuts/scripts/incremental-check.py` runs the scenarios above on a phone through adb and the control interface (`peanuts-docs/development/CONTROL.md`) and compares the
 outputs byte for byte: `full` (the reference), `again` (Import again), `new-folder` (a Build in another, empty Build folder with the app's build caches
 kept: the kept library copy), `dlc-later` (copies of the base and the update in the check's folder, a build from
 them, then the DLC added and Import again). It drives only a development build installed beside the player's app (`-PnxAppId`, debuggable, the real packer:

@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * What one start of a game plays (peanuts/docs/PLAY-TOGETHER.md, contract 1): Peanuts Local through {@link LocalStart} (Play together's Host or Join, or the
+ * What one start of a game plays (peanuts-docs/multiplayer/PLAY-TOGETHER.md, contract 1): Peanuts Local through {@link LocalStart} (Play together's Host or Join, or the
  * ready start that lets the game's own local play make and find rooms) and online play on Nextendo Network ({@link Nextendo}) on top, in the same start, with
  * nothing to choose before Play. The game decides by what it does: its local play reaches the co-op module, its online mode Nextendo (the online
  * host, dm/peanuts/net, shares the socket calls with the co-op module).
