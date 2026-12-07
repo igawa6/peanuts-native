@@ -59,6 +59,29 @@ def registered_at(word, text_end, j):
         else: val[d] = v
     return None
 
+def based_object(word, text_end, j):
+    """The fallback of registered_at for a variable that is a member of a larger static object (Abzu, UE 4.1x: the TAutoConsoleVariable at x22 + 0x5e0 of one function's static initialisers): its
+    object is no adrp + add of its own, but a callee-saved base register set once, long before (adrp xB + add xB, xB, #lo, the nearest definition of xB), and the registration's call is followed
+    by add xO, xB, #off (the object), str x0, [xB, #off + 8] (the console variable) and, after the call of the value pointer's getter, str x0, [xB, #off + 0x10]. The object is that address, or None"""
+    base = {}
+    for t in range(j - 4, max(0, j - 0x6000), -4):   # the nearest definition of each callee-saved register: an add xB, xB, #lo straight after its adrp
+        u = word(t)
+        a = add_imm(u)
+        if a and 19 <= a[0] <= 28 and a[0] == a[1] and a[0] not in base and t >= 4 and is_adrp(word(t - 4)) and word(t - 4) & 31 == a[0]:
+            base[a[0]] = adrp_page(word(t - 4), t - 4) + a[2]
+    made, registered = {}, False   # made: register → xB + off (add xO, xB, #off)
+    for t in range(j + 4, min(text_end, j + 192), 4):
+        u = word(t)
+        call = (u & 0xFC000000) == 0x94000000 or (u & 0xFFFFFC1F) == 0xD63F0000
+        if call: registered = True; continue
+        if (u & 0xFC000000) == 0x14000000 or u == RET: return None
+        if is_adrp(u) and u & 31 == 1 and registered: return None   # the next variable's name
+        if (a := add_imm(u)) and a[1] in base and 19 <= a[0] <= 28: made[a[0]] = base[a[1]] + a[2]
+        if registered and (u & 0xFFC0001F) == 0xF9000000 and (u >> 5) & 31 in base:   # str x0, [xB, #K]
+            k = ((u >> 10) & 0xFFF) * 8
+            if base[(u >> 5) & 31] + k - 0x10 in made.values() and k >= 0x10: return base[(u >> 5) & 31] + k - 0x10
+    return None
+
 def find(img, text_end, ro_off, data_off, name):
     """(main's offset of the TAutoConsoleVariable registered under name, reason), or (None, why not); why starts '[RED] ' when the name is registered at more than one object"""
     word = lambda a: struct.unpack_from('<I', img, a)[0]
@@ -79,6 +102,7 @@ def find(img, text_end, ro_off, data_off, name):
                     if not a or a[2] != lo: continue
                     if not any(is_adrp(word(i)) and word(i) & 31 == a[1] and adrp_page(word(i), i) == s & ~0xFFF for i in range(max(0, j - 20), j, 4)): continue
                     o = registered_at(word, text_end, j)
+                    if o is None: o = based_object(word, text_end, j)   # only when the usual shapes find nothing
                     if o is not None: objs.add(o)
             s = img.find(pat, s + z, data_off)
     if not objs: return None, f'{name}: not registered'
