@@ -9577,8 +9577,16 @@ static struct { nvn_rcm_chunk *cur; uint64_t cur_gpu; nvn_rcm_tok tok; int ok; }
 static uint64_t g_cb_gen;   // bumped with each new g_cb (a pass's records are read only in its command buffer)
 static int g_rcm_hold;      // a draw of the block decided at record time is being encoded (rcm_draw_rt): its calls go out as they are
 static uint64_t g_rcm_blocks, g_rcm_passes, g_rcm_splits, g_rcm_recs, g_rcm_rt;
+static uint64_t g_rcm_rt_fr, g_rcm_rt_frame, g_rcm_rt_sum, g_rc_ts_miss_sum;   // record-time fallbacks in frame g_rcm_rt_fr; the totals at the last summary
 static uint64_t g_rcm_own;   // 1 while a dispatch is encoded: its own write (the epochs it bumped first) comes after its record, so rcm_tok leaves it out
 static int rcm_block(void) { return g_rcm.on; }
+// A draw or dispatch of the block decided at record time while the switch is on: counted, with this frame's count in the pass dump
+static void rcm_rt_note(const char *what) {
+    uint64_t f = atomic_load(&g_cur_frame);
+    if (f != g_rcm_rt_fr) { g_rcm_rt_fr = f; g_rcm_rt_frame = 0; }
+    g_rcm_rt++; g_rcm_rt_frame++;
+    PD("M %llu render condition on the GPU: %s decided at record time (%llu this frame, %llu in all)", g_stat_pass, what, (unsigned long long)g_rcm_rt_frame, (unsigned long long)g_rcm_rt);
+}
 static nvn_rcm_tok rcm_tok(void) { return (nvn_rcm_tok){g_cb_gen, g_wr_epoch - g_rcm_own, g_mdx_epoch - g_rcm_own, g_vbuf_write_epoch, g_ixc_runs, g_mdx_runs}; }
 static int rcm_list(void) { return g_rcl.ok && g_rcl.tok.cb == g_cb_gen; }
 static int rcm_fresh(void) { nvn_rcm_tok t = rcm_tok(); return rcm_list() && nvn_rcm_tok_eq(&g_rcl.tok, &t); }
@@ -9627,8 +9635,12 @@ static int rcm_pass(int eval) {
     args_dirty_all();
     g_rcl.cur = c; g_rcl.cur_gpu = cb.gpuAddress + co; g_rcl.tok = rcm_tok(); g_rcl.ok = 1;
     if (!g_rcm_passes++) MLOG("render conditions on the GPU: first pass at frame %llu pass %llu", (unsigned long long)atomic_load(&g_cur_frame), g_stat_pass);
-    else if (g_rcm_passes % 3600 == 0) MLOG("render conditions on the GPU: %llu blocks, %llu passes, %llu records, render pass split %llu times, %llu draws or dispatches decided at record time",
-                                            (unsigned long long)g_rcm_blocks, (unsigned long long)g_rcm_passes, (unsigned long long)g_rcm_recs, (unsigned long long)g_rcm_splits, (unsigned long long)g_rcm_rt);
+    else if (g_rcm_passes % 3600 == 0) {
+        MLOG("render conditions on the GPU: %llu blocks, %llu passes, %llu records, render pass split %llu times, %llu draws or dispatches decided at record time (%llu since the last summary), "
+             "%llu counter sides read at record time with the timestamp table full (%llu since the last summary)",
+             (unsigned long long)g_rcm_blocks, (unsigned long long)g_rcm_passes, (unsigned long long)g_rcm_recs, (unsigned long long)g_rcm_splits, (unsigned long long)g_rcm_rt,
+             (unsigned long long)(g_rcm_rt - g_rcm_rt_sum), (unsigned long long)g_rc_ts_miss, (unsigned long long)(g_rc_ts_miss - g_rc_ts_miss_sum));
+        g_rcm_rt_sum = g_rcm_rt; g_rc_ts_miss_sum = g_rc_ts_miss; }
     return 1;
 }
 // The block's first GPU work (exec): its pass, where the condition stands in the queue
@@ -9643,7 +9655,7 @@ static uint64_t rcm_args(nvn_rcm_rec r, int copy, int *skip) {
     *skip = 0;
     if (!g_rcm.on || g_rcm_hold) return 0;
     int use = nvn_rcm_use(rcm_list(), copy, rcm_fresh(), g_rcm.skip);
-    if (use != NVN_RCM_GPU) { g_rcm_rt++; *skip = use == NVN_RCM_RT_SKIP;
+    if (use != NVN_RCM_GPU) { rcm_rt_note(copy ? "a draw or dispatch on GPU-written arguments with no pass after the last write" : "a draw or dispatch with no pass in its command buffer"); *skip = use == NVN_RCM_RT_SKIP;
         { static int once; if (!once++) MLOG("render conditions on the GPU: a %s with no pass ahead of it in its command buffer was decided at record time (first case pass %llu)", copy ? "draw or dispatch on GPU-written arguments" : "draw or dispatch", g_stat_pass); }
         return 0; }
     nvn_rcm_chunk *c = g_rcl.cur;
@@ -9894,7 +9906,7 @@ static uint32_t draw_color_writes(NvProg *pr) {
 }
 static void draw_(const p_draw *dw, const p_draw_idx *di);
 static void draw(const p_draw *dw, const p_draw_idx *di) { cp_stamp start = cp_begin();
-    if (g_rcm.on && !g_rcm_hold && rcm_draw_rt()) { if (!g_rcm.skip) { g_rcm_hold++; draw_(dw, di); g_rcm_hold--; } g_rcm_rt++; }   // DM_NVN_RC_GPU: kept at record time (rcm_draw_rt)
+    if (g_rcm.on && !g_rcm_hold && rcm_draw_rt()) { if (!g_rcm.skip) { g_rcm_hold++; draw_(dw, di); g_rcm_hold--; } rcm_rt_note("a draw through transform feedback or the geometry emulation"); }   // DM_NVN_RC_GPU: kept at record time (rcm_draw_rt)
     else draw_(dw, di);
     cp_end(5, start); }
 static void draw_(const p_draw *dw, const p_draw_idx *di) {
