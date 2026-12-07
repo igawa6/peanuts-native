@@ -203,7 +203,7 @@ older library plays meanwhile. Without a manifest, the phone translates every sh
 At a translator change:
 
 1. **The pull request that moves `DMSH_VK_CHAIN`** gives, for each game its author has, how many shaders change (its shader impact report,
-   [CONTRIBUTING.md](../../CONTRIBUTING.md), "The shader chain"), and names the games whose `vk_delta.tsv` it makes stale. It changes no profile, so it
+   [CONTRIBUTING.md](CONTRIBUTING.md), "The shader chain"), and names the games whose `vk_delta.tsv` it makes stale. It changes no profile, so it
    carries no manifest.
 2. **Once it is on `dev`, the maintainer or each game's owner** (one of the named authors in its kit notes who has the game) builds its library with `dev`'s tools on a
    computer (`scripts/pack_android.py`, or `peanuts/scripts/peanuts_build.py`). `vk_android_build.py --publish-delta <its v-<V> folder> [<an older v-<V>

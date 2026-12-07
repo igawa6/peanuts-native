@@ -1,6 +1,6 @@
 # 06 — The developer loop: which tool when, and before a pull request
 
-One page for people and agents: the tools this repository has for building, running, debugging, measuring and checking a change, when to use which, and what a pull request needs. It links to where each tool is described instead of repeating it. Game files, builds and runs stay outside the repository ([AGENTS.md](../../AGENTS.md)).
+One page for people and agents: the tools this repository has for building, running, debugging, measuring and checking a change, when to use which, and what a pull request needs. It links to where each tool is described instead of repeating it. Game files, builds and runs stay outside the repository ([AGENTS.md](../../peanuts/docs/AGENTS.md)).
 
 Banana Native's target is Android: a change is checked with the unit tests, the Python tests and short runs on a phone ([Checking a change for Android](#checking-a-change-for-android)). The Mac tools in sections 1-5 are nxnative's upstream toolchain, used for bring-up, shader builds and debugging; they are not a required check.
 
@@ -16,7 +16,7 @@ Banana Native's target is Android: a change is checked with the unit tests, the 
 | Step | Tool | Details |
 |---|---|---|
 | Pack a game for the Mac | `scripts/build_ipa_from_nsp.py <dump folder> --platform mac` | Extraction, rewriter, shader split and chain, the Mac host; prints the command that runs the game. [A Mac-only build](../development.md#a-mac-only-build-for-development) |
-| Rebuild only the shaders | `DM_GAME=<id> dm/gfx/tools/dmsh_build.py` (after a chain change: `dmsh_chain.py --header` first) | the chain procedure in [AGENTS.md](../../AGENTS.md); [04](04-graphics.md) |
+| Rebuild only the shaders | `DM_GAME=<id> dm/gfx/tools/dmsh_build.py` (after a chain change: `dmsh_chain.py --header` first) | the chain procedure in [AGENTS.md](../../peanuts/docs/AGENTS.md); [04](04-graphics.md) |
 | Run with scripted input | `DM_KEYS` (button presses at fixed seconds or frames), `DM_CTL` (presses, screenshots and dumps while it runs), `DM_REC` (records what the player does as `DM_KEYS` steps, to replay a bug report's path or make a route) | [05, Scripted input](05-debugging.md#scripted-input-and-thread-scheduling) |
 
 Start Mac runs with the Metal performance HUD (`DM_METAL_HUD=1`). A new title starts from the [checklist](README.md#checklist-for-a-new-title) and [03](03-bringup.md).
@@ -56,5 +56,5 @@ By what the change touches (the largest that applies):
 
 - **Docs only:** `python3 -m unittest dm/tools/tests/test_docs.py`; after a change to `docs/reference`, `python3 dm/tools/docs_symptoms.py`; after editing `docs/images/gallery.tsv`, `python3 dm/tools/docs_gallery.py` (also resolves conflicts inside the generated gallery of `docs/nxnative.md`).
 - **A Python tool or script** (`scripts/`, the tools under `dm/`): the ratchet `lint-python.yml` runs, ruff and pyright with no new finding: `<venv>/bin/python3 dm/tools/lint_python.py`, from a venv with `.github/requirements/lint.txt` installed, kept on the drive of the NSP folders, not in the home folder ([Continuous integration](../development.md#continuous-integration)). The system Python has neither tool, and the check stops at a `[RED]` line there: that is not a pass. A generated page (`docs_*.py`) is compared in CI on a clean checkout, so it must not read untracked or git-ignored files such as `dm/host/gen`.
-- **One game's profile or note** (`dm/games/<id>/`): the Python tool tests; a full shader build of that game (and its Android library) after a change to its shader inputs; the game on the phone ([Checking a change for Android](#checking-a-change-for-android)), with numbers when the change is about speed; the finding in the game's note ([AGENTS.md](../../AGENTS.md)).
+- **One game's profile or note** (`dm/games/<id>/`): the Python tool tests; a full shader build of that game (and its Android library) after a change to its shader inputs; the game on the phone ([Checking a change for Android](#checking-a-change-for-android)), with numbers when the change is about speed; the finding in the game's note ([AGENTS.md](../../peanuts/docs/AGENTS.md)).
 - **The host, the chain, the tools or the launcher** (`dm/host`, `dm/gfx`, `dm/tools`, `dm/gfx/tools`, `android`, `scripts`): everything above, the unit tests (`make -C dm/host/tests GAME=<id> run`, `make -C dm/gfx/tests GAME=<id> run`), `dmsh_chain.py --header` and `vk_android_build.py --header` after a chain change, and phone runs on the games the change most likely reaches, on the system driver and on Turnip ([Checking a change for Android](#checking-a-change-for-android)); name the games and why you chose them: the others are unchecked.

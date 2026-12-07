@@ -321,7 +321,7 @@ Under a game, "60 fps with 1.2.0" means it runs at 60 fps (30 on the Switch) wit
 
 ### For developers
 
-[How it works](../docs/development.md) · [Game notes](../dm/games/README.md#games) · [Bring-up and debugging](../docs/agents/README.md) · [Contributing](../CONTRIBUTING.md)
+[How it works](../docs/development.md) · [Game notes](../dm/games/README.md#games) · [Bring-up and debugging](../docs/agents/README.md) · [Contributing](../peanuts/docs/CONTRIBUTING.md)
 
 ### License
 
