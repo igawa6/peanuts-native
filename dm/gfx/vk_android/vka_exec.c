@@ -1615,6 +1615,7 @@ static int rc_known(uint64_t a, uint64_t *v) {   // a counter at a: 1 = known (*
 // (a timestamp report in flight reads 0, a finished report's record), an unknown side (the block draws), the block's clears (Vulkan's conditional rendering does not
 // cover image clears and pass load operations; they keep the record-time answer, rc_skip), and every condition when a submission has more than vka_rcg_per() of them.
 // The predicate lives in the submission's slot region; a queue parked at a GPU wait (qstate) and resumed in a later submission makes it again where it resumes
+_Static_assert((int)NSLOT == (int)VKA_RCG_SLOTS, "the predicate buffer has one region per command buffer slot");
 static int rcg_on(void) { static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_RC_GPU", 0) == 1 && vka_rcg_ready(); return on; }
 static vka_rcs rc_side(uint64_t a, uint64_t *bda) {   // as rc_known; *bda: a memory side's device address (0: the GPU cannot read it)
     vka_rcs r = {VKA_RCS_UNKNOWN, 0}; *bda = 0;
@@ -1626,7 +1627,7 @@ static vka_rcs rc_side(uint64_t a, uint64_t *bda) {   // as rc_known; *bda: a me
     VkDeviceAddress d = 0;
     if (!vka_addr(a, 8, NULL, NULL, &d)) return r;
     memcpy(&r.v, (const void *)(uintptr_t)a, 8);
-    r.kind = e ? VKA_RCS_KNOWN : VKA_RCS_MEM; *bda = (a & 7) ? 0 : d;   // a report's record: as memory holds it now; a counter nothing the replay writes: the GPU reads it
+    r.kind = e ? VKA_RCS_KNOWN : VKA_RCS_MEM; *bda = (d & 7) ? 0 : d;   // a report's record: as memory holds it now; a counter nothing the replay writes: the GPU reads it
     return r;
 }
 static void rcg_cond(const p_render_cond *rc) {   // OP_RENDER_COND (mode 0 / 1) with DM_VK_RC_GPU: S.rc_skip, and S.rcg when the GPU decides

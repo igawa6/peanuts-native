@@ -14,10 +14,17 @@ static struct {
     PFN_vkCmdBeginConditionalRenderingEXT begin; PFN_vkCmdEndConditionalRenderingEXT end;
 } G;
 
-int vka_rcg_ready(void) {
+static void rcg_free(void) {   // what a failed vka_rcg_ready made (G.st stays -1: nothing here runs)
+    if (G.pipe) vk.vkDestroyPipeline(V.dev, G.pipe, NULL);
+    if (G.lay) vk.vkDestroyPipelineLayout(V.dev, G.lay, NULL);
+    if (G.buf) vk.vkDestroyBuffer(V.dev, G.buf, NULL);
+    if (G.mem) vk.vkFreeMemory(V.dev, G.mem, NULL);
+    G.pipe = VK_NULL_HANDLE; G.lay = VK_NULL_HANDLE; G.buf = VK_NULL_HANDLE; G.mem = VK_NULL_HANDLE; G.bda = 0;
+}
+int vka_rcg_ready(void) {   // only called with DM_VK_RC_GPU=1 (vka_exec.c rcg_on)
     if (G.st) return G.st > 0;
     G.st = -1;
-    if (!V.cond_render) return 0;
+    if (!V.cond_render) { VRED("render conditions on the GPU (DM_VK_RC_GPU=1): the device has no VK_EXT_conditional_rendering (or its conditionalRendering feature); decided at record time"); return 0; }
     if (!V.bda) { VRED("render conditions on the GPU (DM_VK_RC_GPU=1): the device has no buffer device address; decided at record time"); return 0; }
     G.begin = (PFN_vkCmdBeginConditionalRenderingEXT)vk.vkGetDeviceProcAddr(V.dev, "vkCmdBeginConditionalRenderingEXT");
     G.end = (PFN_vkCmdEndConditionalRenderingEXT)vk.vkGetDeviceProcAddr(V.dev, "vkCmdEndConditionalRenderingEXT");
@@ -29,20 +36,20 @@ int vka_rcg_ready(void) {
     uint32_t t = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0); if (t == UINT32_MAX) t = vka_mem_type(mr.memoryTypeBits, 0, 0);
     VkMemoryAllocateFlagsInfo fi = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO, .flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT};
     VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &fi, .allocationSize = mr.size, .memoryTypeIndex = t};
-    if (t == UINT32_MAX || vk.vkAllocateMemory(V.dev, &ai, NULL, &G.mem) || vk.vkBindBufferMemory(V.dev, G.buf, G.mem, 0)) {
-        if (G.mem) vk.vkFreeMemory(V.dev, G.mem, NULL); vk.vkDestroyBuffer(V.dev, G.buf, NULL); G.buf = VK_NULL_HANDLE; G.mem = VK_NULL_HANDLE;
-        VRED("render conditions on the GPU: no predicate memory"); return 0; }
+    if (t != UINT32_MAX && vk.vkAllocateMemory(V.dev, &ai, NULL, &G.mem)) G.mem = VK_NULL_HANDLE;
+    if (!G.mem || vk.vkBindBufferMemory(V.dev, G.buf, G.mem, 0)) { rcg_free(); VRED("render conditions on the GPU: no predicate memory"); return 0; }
     VkBufferDeviceAddressInfo dai = {VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = G.buf};
     G.bda = vk.vkGetBufferDeviceAddress(V.dev, &dai);
     VkPushConstantRange pc = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 48};
     VkPipelineLayoutCreateInfo li = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &pc};
     VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof SPV_RCPRED_COMP, .pCode = SPV_RCPRED_COMP};
     VkShaderModule m = VK_NULL_HANDLE; VkResult r;
-    if (!G.bda || (r = vk.vkCreatePipelineLayout(V.dev, &li, NULL, &G.lay)) || (r = vk.vkCreateShaderModule(V.dev, &mi, NULL, &m))) { VRED("render conditions on the GPU: no predicate pass"); return 0; }
+    if (G.bda && vk.vkCreatePipelineLayout(V.dev, &li, NULL, &G.lay)) G.lay = VK_NULL_HANDLE;
+    if (!G.lay || vk.vkCreateShaderModule(V.dev, &mi, NULL, &m)) { rcg_free(); VRED("render conditions on the GPU: no predicate pass"); return 0; }
     VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = m, .pName = "main"}, .layout = G.lay};
     r = vk.vkCreateComputePipelines(V.dev, VK_NULL_HANDLE, 1, &ci, NULL, &G.pipe);
     vk.vkDestroyShaderModule(V.dev, m, NULL);
-    if (r) { VRED("render conditions on the GPU: predicate pipeline %d", r); return 0; }
+    if (r) { G.pipe = VK_NULL_HANDLE; rcg_free(); VRED("render conditions on the GPU: predicate pipeline %d", r); return 0; }
     VLOG("render conditions: the GPU decides those on counters no report of the replay writes (DM_VK_RC_GPU=1: VK_EXT_conditional_rendering, a predicate pass at each such condition)");
     G.st = 1; return 1;
 }
