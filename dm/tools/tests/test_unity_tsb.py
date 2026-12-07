@@ -130,6 +130,15 @@ class Fingerprint(unittest.TestCase):
         self.assertIsNone(version(b'UnityGfxDeviceWorker\0'))
 
 
+def unity_2018_module():
+    """(the raw image of a made-up Unity 2018 module, the offset of its one handshake load): the fingerprint strings and the writer's stlr then plain ldr.
+    Also in test_rewriter_equiv.py's corpus, so a kept copy of a patch_nso.py from before the rule ran on every Unity 2018 module fails its Proof"""
+    from test_nso_match import image
+    raw = image({0x100: [NOP, add(9, 19, 0x80), stlr(8, 9), add(8, 19, 0x118), ldr(8, 8), cbz(8, 2), NOP, 0xD65F03C0]})
+    strings = b'UnityGfxDeviceWorker\0' + b'2018.4.23f1\0'; raw[0x2800:0x2800 + len(strings)] = strings
+    return raw, 0x100 + 4 * 4   # NOP, add x9, x19, #0x80; stlr w8, [x9]; add x8, x19, #0x118; ldr w8, [x8]
+
+
 class EveryUnity2018Module(unittest.TestCase):
     """The rule runs on every module with the Unity 2018 fingerprint, with or without a profile's `rule unity_tsb` row (which asks only for the [RED] check)"""
     def test_decision(self):
@@ -144,10 +153,7 @@ class EveryUnity2018Module(unittest.TestCase):
         except ImportError: self.skipTest('the rewriter needs Capstone 5 and lz4')
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from test_nso import make_nso
-        from test_nso_match import image
-        at = 0x100 + 4 * 4   # NOP, add x9, x19, #0x80; stlr w8, [x9]; add x8, x19, #0x118; ldr w8, [x8]
-        raw = image({0x100: [NOP, add(9, 19, 0x80), stlr(8, 9), add(8, 19, 0x118), ldr(8, 8), cbz(8, 2), NOP, 0xD65F03C0]})
-        strings = b'UnityGfxDeviceWorker\0' + b'2018.4.23f1\0'; raw[0x2800:0x2800 + len(strings)] = strings
+        raw, at = unity_2018_module()
         t = Path(tempfile.mkdtemp(prefix='unity_tsb_'))
         try:
             src = t / 'main.nso'; src.write_bytes(make_nso((raw[:0x1000], raw[0x1000:0x3000], raw[0x3000:])))
