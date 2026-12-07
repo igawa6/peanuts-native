@@ -6,7 +6,6 @@
 #include "vka.h"
 #include "vka_rcgpu.h"
 #include "vka_selftest_spv.h"
-#include <string.h>
 
 enum { RCG_PER = 4096 };   // predicates per submission at most (16 KB a slot); a condition past them is decided at record time
 static struct {
@@ -53,14 +52,15 @@ int vka_rcg_ready(void) {
 int vka_rcg_pred(VkCommandBuffer cb, unsigned slot, uint32_t idx, uint32_t flags, uint64_t a, uint64_t b, uint64_t ka, uint64_t kb, uint32_t *off) {
     if (G.st <= 0 || !cb || slot >= VKA_RCG_SLOTS || idx >= RCG_PER) return 0;
     *off = (slot * RCG_PER + idx) * 4;
-    uint32_t pc[12]; uint64_t pred = G.bda + *off;
-    memcpy(pc + 0, &a, 8); memcpy(pc + 2, &b, 8); memcpy(pc + 4, &ka, 8); memcpy(pc + 6, &kb, 8); memcpy(pc + 8, &pred, 8); pc[10] = flags; pc[11] = 0;
+    uint32_t pc[12]; vka_rc_pc(pc, a, b, ka, kb, G.bda + *off, flags);
     vka_barrier(cb);   // earlier writes (copies, inline updates, fills, shader stores, earlier submissions) before the read
     vk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, G.pipe);
     vk.vkCmdPushConstants(cb, G.lay, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, pc);
     vk.vkCmdDispatch(cb, 1, 1, 1);
     vka_dyn_invalidate();   // (another pipeline layout's push constants: the draws' cached bindings are pushed again)
-    vka_barrier_stages(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_CONDITIONAL_RENDERING_BIT_EXT, VK_ACCESS_CONDITIONAL_RENDERING_READ_BIT_EXT);
+    // The predicate word to conditional rendering, and every later command after the pass's reads: the block's inline updates, copies and fills (vka_exec.c buf_update,
+    // buf_copy, buf_fill: no barrier of their own) and shader stores may rewrite the counters right after it (vka_rcgpu.h)
+    vka_barrier_stages(cb, VKA_RCG_POST_SRC_STAGE, VKA_RCG_POST_SRC_ACCESS, VKA_RCG_POST_DST_STAGE, VKA_RCG_POST_DST_ACCESS);
     return 1;
 }
 uint32_t vka_rcg_per(void) { return RCG_PER; }
