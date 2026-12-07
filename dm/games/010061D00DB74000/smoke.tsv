@@ -1,0 +1,7 @@
+# Fresh save: the title, Start Game, the first slot and Normal into the prologue's night storm ("We shall always remember the night").
+android_save	new
+android_keys	f4500:A,f5100:A,f5700:A,f6300:A
+android_secs	160
+android_reach	7200@150
+android_window	120	30
+android_shots	110,140
