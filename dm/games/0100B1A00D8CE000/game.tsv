@@ -27,13 +27,10 @@ zip_store	.resources:.streamdb:.bk2:.snd:.pck
 # id Tech 7 reserves a 4 GB virtual address range plus additional alias mappings via nn::os::AllocateMemoryPages: a 64 GB alias region inside a 64.625 GB reservation
 mem_reserve	0x1028000000
 mem_alias	0x1000000000
+# mem_stack and app_pool: the common values
 mem_stack	0x10000000
 app_pool	0xCD500000
 sys_resource	0x800000
-
-# ---- Rendering ----
-# id Tech 7 issues ~5,000 occlusion-query conditional draws per frame; enabling render_cond skips occluded geometry on the GPU.
-render_cond	on
 
 # ---- Frame rate ----
 # Reviewed dynamic-resolution and adaptive-tick rows for DOOM Eternal 1.15 (rs_force460, rs_raise/drop thresholds and ms, com_adaptiveTickMaxHz).
