@@ -309,6 +309,11 @@ final class Ui {
         scroll.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         frame.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         frame.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0));
+        // set fallback centered padding immediately and re-request insets on attach so recreate/theme switch never leaves zero margins
+        int w0 = a.getResources().getDisplayMetrics().widthPixels;
+        int gutter0 = dp(a, a.getResources().getConfiguration().screenWidthDp < 360 ? 16 : 20);
+        int side0 = Math.max(gutter0, (w0 - dp(a, maxWidthDp)) / 2);
+        scroll.setPadding(side0, dp(a, 8), side0, barBelow ? dp(a, 16) : dp(a, 24));
         scroll.setOnApplyWindowInsetsListener((v, in) -> {
             Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             int w = a.getResources().getDisplayMetrics().widthPixels;
@@ -319,7 +324,11 @@ final class Ui {
             scrim.requestLayout();
             return in;
         });
-        frame.requestApplyInsets();   // a page built after the first layout gets the insets again (else it starts under the status bar)
+        if (frame.isAttachedToWindow()) frame.requestApplyInsets();   // a page built after the first layout gets the insets again (else it starts under the status bar)
+        else frame.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { v.removeOnAttachStateChangeListener(this); v.requestApplyInsets(); }
+            @Override public void onViewDetachedFromWindow(View v) {}
+        });
         return content;
     }
 

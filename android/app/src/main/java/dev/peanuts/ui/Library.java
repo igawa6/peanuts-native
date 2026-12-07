@@ -2083,20 +2083,25 @@ public final class Library {
         if (lazy != null && i != null) lazy.show(i);
     }
 
+    /** Right-pane cover size in dp: caps below PANE on shorter landscape screens so the title and action buttons stay above the navigation bar */
+    private int paneDp() { return Math.max(160, Math.min(PANE, heightDp() - 420)); }
+    private int paneWidthDp() { return Math.max(240, paneDp()); }
+
     /** The width the grid has, in dp: Home's column, less the pane when Home is split */
-    private int gridDp() { return Math.min(widthDp(), 900) - (split ? PANE + 16 : 0); }
+    private int gridDp() { return Math.min(widthDp(), 900) - (split ? paneWidthDp() + 16 : 0); }
 
     /** Split: a row in the box with the grid's column at the left and the pane at the right; grid() fills the column */
     private void splitStart() {
         if (!split) return;
         LinearLayout row = PUi.row(a);
+        row.setGravity(Gravity.TOP);   // PUi.row() centers vertically, which pushes the right pane below the fold when the grid has multiple rows
         LinearLayout left = new LinearLayout(a);
         left.setOrientation(LinearLayout.VERTICAL);
         left.setClipChildren(false);
         row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         paneBox = new LinearLayout(a);
         paneBox.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(PUi.dp(a, PANE), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(PUi.dp(a, paneWidthDp()), ViewGroup.LayoutParams.WRAP_CONTENT);
         pl.leftMargin = PUi.dp(a, 16);
         pl.topMargin = PUi.dp(a, 10);
         row.addView(paneBox, pl);
@@ -2127,11 +2132,14 @@ public final class Library {
     private void fillPane(Cover k, boolean fade) {
         if (paneBox == null || k == null) return;
         paneBox.removeAllViews();
-        TextView tile = PUi.tile(a, k.name, PANE);
+        int cover = paneDp();
+        TextView tile = PUi.tile(a, k.name, cover);
         Bitmap bm = icons.get(k.r.id());
         if (bm != null) PUi.tileIcon(tile, bm);
         tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        paneBox.addView(tile, new LinearLayout.LayoutParams(PUi.dp(a, PANE), PUi.dp(a, PANE)));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(PUi.dp(a, cover), PUi.dp(a, cover));
+        tp.gravity = Gravity.CENTER_HORIZONTAL;
+        paneBox.addView(tile, tp);
         TextView n = PUi.text(a, k.name, 22, R.color.bn_text, 800);
         n.setMaxLines(3);
         n.setEllipsize(TextUtils.TruncateAt.END);
