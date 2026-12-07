@@ -21,6 +21,19 @@ public final class PadMotionDevicesJvmTest {
         check(PadMotionDevices.sibling(99, name, Arrays.asList(buttons, imu)) == -1, "button device must still exist");
         check(PadMotionDevices.sibling(14, "", Arrays.asList(buttons, imu)) == -1, "empty name is unsafe");
         check(PadMotionDevices.sibling(14, null, Arrays.asList(buttons, imu)) == -1, "null name is unsafe");
+        check(PadMotionAxes.frame(0x057e, true) == 2, "raw sensor frame selected from protocol and topology");
+        check(PadMotionAxes.frame(0x057e, false) == 1, "existing integrated sensor rotation retained");
+        check(PadMotionAxes.frame(0x1234, true) == 0, "other protocols unchanged");
+        check(PadMotionAxes.x(2, 0, -1) == 1 && PadMotionAxes.y(2, 0, -1) == 0, "physical pitch maps to X");
+        check(PadMotionAxes.x(2, 1, 0) == 0 && PadMotionAxes.y(2, 1, 0) == 1, "roll maps to Y with consistent handedness");
+        check(PadMotionAxes.x(1, 2, 3) == -2 && PadMotionAxes.y(1, 2, 3) == -3, "legacy half turn");
+        for (int frame = 0; frame <= 2; frame++) {
+            float x = PadMotionAxes.x(frame, 3, 4), y = PadMotionAxes.y(frame, 3, 4);
+            check(x*x + y*y == 25, "rotation preserves vector length");
+            float determinant = PadMotionAxes.x(frame, 1, 0)*PadMotionAxes.y(frame, 0, 1)
+                    - PadMotionAxes.x(frame, 0, 1)*PadMotionAxes.y(frame, 1, 0);
+            check(determinant == 1, "proper rotation preserves handedness and unchanged Z");
+        }
         System.out.println("ok");
     }
 }

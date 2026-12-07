@@ -12,7 +12,7 @@ TEST = REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/PadMotionDevice
 class PadMotionDevicesJvm(unittest.TestCase):
     def test_pairing(self):
         with tempfile.TemporaryDirectory() as directory:
-            result = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', directory, str(SRC), str(TEST)], capture_output=True, text=True)
+            result = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', directory, str(SRC), str(SRC.with_name('PadMotionAxes.java')), str(TEST)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             result = subprocess.run(['java', '-cp', directory, 'dev.nxnative.android.PadMotionDevicesJvmTest'], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
