@@ -9,7 +9,7 @@ Plays on Android, on Turnip and on Qualcomm's driver. A match on Melbourne's cen
 
 On `dev` with nothing set (2026-12-10, build commit `6e4f1ef413d6`, Turnip 27.0.0-R2, no `DM_VK_*` variables): the title screen at frame 1,492 about 31 s after the start, Play Now › Continue into a match on Melbourne's centre court, about 7 minutes and 24,283 frames in all at 59.5 to 59.8 fps (one 5 s window at 45.0 while the match loaded), 151 graphics and 158 compute pipelines, 0 failed, no hang, and no `[RED]` line but `nvnDeviceRegisterFastClearColorui`. The match dispatches compute (5 dispatches a frame). Total PSS (`dumpsys meminfo`): 3,821,453 kB in the match, 3,976,110 kB in a point's replay, the highest taken.
 
-On `dev` the picture and the crowd are right with no option: the present finds the window texture by its storage by default ([The window texture drawn through another texture object](../../../docs/reference/rendering.md#the-window-texture-drawn-through-another-texture-object-android)), `shader_split.py` reads the headerless compute and the `#BIGANT@` single-stage programs, and the `IADD3.RS` carry colours the whole crowd at a serve. The match draws right without `dual_want.tsv` (Tiebreak's white wash-out does not happen here).
+On `dev` the picture and the crowd are right with no option: the present finds the window texture by its storage by default ([The window texture drawn through another texture object](../../../peanuts-docs/reference/rendering.md#the-window-texture-drawn-through-another-texture-object-android)), `shader_split.py` reads the headerless compute and the `#BIGANT@` single-stage programs, and the `IADD3.RS` carry colours the whole crowd at a serve. The match draws right without `dual_want.tsv` (Tiebreak's white wash-out does not happen here).
 
 ## Tested on
 
@@ -36,8 +36,8 @@ The build ID from the log: `PN_BUILD_ID=01EB7A6DE827BFD9D12CC4E5DFCCA722…`. Th
 
 ## Found on this game
 
-- [Single-stage programs paired with a cover](../../../docs/reference/shaders.md#single-stage-programs-paired-with-a-cover) (Big Ant's blob)
-- [The window texture drawn through another texture object (Android)](../../../docs/reference/rendering.md#the-window-texture-drawn-through-another-texture-object-android)
+- [Single-stage programs paired with a cover](../../../peanuts-docs/reference/shaders.md#single-stage-programs-paired-with-a-cover) (Big Ant's blob)
+- [The window texture drawn through another texture object (Android)](../../../peanuts-docs/reference/rendering.md#the-window-texture-drawn-through-another-texture-object-android)
 
 ## Files and shaders
 

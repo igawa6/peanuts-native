@@ -27,12 +27,12 @@ Must fix (exit 1):
               lock and headers, a game added to nxGames or a profile's readiness.tsv (both put the game in the default APK); an issue form changed together
               with peanuts/scripts/issue_forms.py, which writes it, is a warning
   split       a new env switch or [auto] rule together with a game profile; any engine change together with a game profile (engine: every file that is
-              not a game's own, game_lane.py, not docs (.md, so the generated docs/agents/game-patches.md neither) and not a test; a shared per-game list
+              not a game's own, game_lane.py, not docs (.md, so the generated peanuts-docs/agents/game-patches.md neither) and not a test; a shared per-game list
               such as peanuts/game-ids-allowlist.tsv counts as the game's own when every changed row names only the pull request's games, and
               dm/tools/docs_patches.py when the change is only OPTION_LEDGER / PATCH_LEDGER entries, and constants only they read, for those games).
               Migration notes instead, with the label migration (above)
   profile     the rules a game profile is held to (CONTRIBUTING.md, "The profile rules"). A new profile meets all of them, a changed one those of what it
-              changes. A recommend row without a comment above it citing README.md or docs/reference, a build row with an empty or '?' display version,
+              changes. A recommend row without a comment above it citing README.md or peanuts-docs/reference, a build row with an empty or '?' display version,
               iOS-only or unknown game.tsv keys (pad_layout, pso_mtl4, pso_gpu, present_snap, enc_thread, zip_store .metallib), a package that is not the
               highest build, frame-rate rows with no frame times in the note, a 0-byte or headerless profile table, a missing game note (README.md), or a
               note whose Status says it plays while Open still lists device checks; a smoke route (smoke.tsv) that regress.py cannot read, or without save
@@ -42,7 +42,7 @@ Must fix (exit 1):
               Open, and its row in the games table, and it comes alone: no other game's files in the same pull request
   text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning; a library under dm/peanuts/third_party/
               keeps its upstream text); CRLF line endings added under dm/games/
-  docs        dm/tools/docs_patches.py --check fails (docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD)
+  docs        dm/tools/docs_patches.py --check fails (peanuts-docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD)
   publish     peanuts/scripts/check-publish.sh fails (run when <head> is the checkout's HEAD)
   run         with --logs or --fetch: a new game with no run log of it, a run on Turnip 27.0.0-R3 (by the driver's name in the log)
 Warnings (exit 0): merge commits on the branch (a landing squashes them, and a maintainer may merge <base> in since force-pushes are not used),
@@ -50,7 +50,7 @@ every-game scope (the title and body say so), size over about 1,000 lines, a gam
 mem_alias, mem_stack, app_pool; of an existing profile, one the pull request adds or changes) left under a "# guess" line (the NSP script's provisional profile marks the
 memory rows it sizes by rule), the same characters in data files, C logic without a test, a runtime change without a docs entry, a shader_split.py change beside a
 profile, a commit author or committer not on a users.noreply.github.com address (GitHub's web-flow committer, GitHub <noreply@github.com>, is fine), a switch row of
-docs/env_switches.tsv whose meaning or default changes without an epoch (a default gate, or a proven core fix: docs/development.md, "Default gates"), a changed game.tsv
+peanuts-docs/reference/env_switches.tsv whose meaning or default changes without an epoch (a default gate, or a proven core fix: peanuts-docs/development/development.md, "Default gates"), a changed game.tsv
 without a baseline row while a default gate has an epoch above 0 (the gate lag, target 0); with --logs, a run built from a commit other than the head (docs aside) or from
 an unnamed one, a game build not in the profile's build rows, and for a new game: no run on a Turnip build, or a longest Turnip run under 10 minutes in the frame loop
 (Tier B, the release list: CONTRIBUTING.md, Device evidence; menus and scenes count: the log cannot tell them from play), fewer .keys files than drivers run (the Qualcomm
@@ -84,8 +84,8 @@ PROFILE_GAME_TSV = re.compile(r'^dm/games/[0-9A-Fa-f]{16}/game\.tsv$')
 PATCHES_FORMAT = re.compile(rb'format\t[0-9]+\r?\n')   # patches.tsv's header is its first row, format<TAB><n> (nso_match.py read_patch_table); its bytes are in the rewrite key
 PROFILE_TABLE = re.compile(r'^dm/games/[0-9A-Fa-f]{16}/(?!game\.tsv$|readiness\.tsv$)[^/]+\.tsv$')
 PROFILE_NOTE = re.compile(r'^dm/games/[0-9A-Fa-f]{16}/README\.md$')
-NOTES = re.compile(r'^(docs/reference/[^/]+\.md|dm/games/[0-9A-Fa-f]{16}/README\.md)$')
-SWITCHES = 'docs/env_switches.tsv'
+NOTES = re.compile(r'^(peanuts-docs/reference/[^/]+\.md|dm/games/[0-9A-Fa-f]{16}/README\.md)$')
+SWITCHES = 'peanuts-docs/reference/env_switches.tsv'
 GAMES_TABLE = 'dm/games/README.md'
 NOTE_SECTIONS = ('Status', 'Tested on', 'Builds', 'Open')   # a new game's note (CONTRIBUTING.md, "The profile")
 NEW_GAME_KEYS = ('name', 'build', 'package', 'shader_note')
@@ -284,7 +284,7 @@ def route_problems(text):
         c = line.split('\t')
         k, v = c[0].strip(), '\t'.join(x.strip() for x in c[1:])
         if k not in ROUTE_KEYS:
-            out.append(f'line {n}: unknown key {k!r} (a route has {", ".join(ROUTE_KEYS)}; docs/development.md, "The regression harness")')
+            out.append(f'line {n}: unknown key {k!r} (a route has {", ".join(ROUTE_KEYS)}; peanuts-docs/development/development.md, "The regression harness")')
         elif len(c) < 2 or not re.fullmatch(ROUTE_KEYS[k][0], v):
             out.append(f'line {n}: {k} <TAB> {ROUTE_KEYS[k][1]}')
         seen.add(k)
@@ -604,8 +604,8 @@ def profile_findings(head, paths, files, profiles, mb, index=None):
                     j = i - 1
                     while j >= 0 and full[j].startswith('#'): j -= 1
                     block = ' '.join(full[j + 1:i])
-                    if not (above.startswith('#') and ('README.md' in block or 'docs/reference' in block)):
-                        fix.append(('profile', f'{p}:{i + 1}: recommend row without a comment above it citing README.md or docs/reference (test_android_recommend)'))
+                    if not (above.startswith('#') and ('README.md' in block or 'peanuts-docs/reference' in block)):
+                        fix.append(('profile', f'{p}:{i + 1}: recommend row without a comment above it citing README.md or peanuts-docs/reference (test_android_recommend)'))
             for n, t in files[p][1]:
                 s = t.rstrip('\r')
                 if not s.strip() or s.lstrip().startswith('#'): continue
@@ -669,8 +669,8 @@ def diff_findings(base, head, index=None):
     if (readers := [p for p in paths if SPLIT_READERS.match(p)]) and profiles:
         warn.append(('split', f'{", ".join(readers)} with the profile of {", ".join(profiles)}: fine beside it when the new reader runs only on its own file'
                               ' magic; a change to other games\' splits is its own PR first'))
-    old = {t.split('\t', 1)[0] for t in files.get('docs/env_switches.tsv', ([], [], []))[2]}
-    switches = [t.split('\t', 1)[0] for _, t in files.get('docs/env_switches.tsv', ([], [], []))[1] if t.split('\t', 1)[0] not in old]
+    old = {t.split('\t', 1)[0] for t in files.get('peanuts-docs/reference/env_switches.tsv', ([], [], []))[2]}
+    switches = [t.split('\t', 1)[0] for _, t in files.get('peanuts-docs/reference/env_switches.tsv', ([], [], []))[1] if t.split('\t', 1)[0] not in old]
     if AUTO_RULES in paths: switches.append('[auto] rules in ' + AUTO_RULES)
     if switches and profiles:
         fix.append(('split', f'new switch {", ".join(switches)} with the profile of {", ".join(profiles)}: the switch is its own PR (off by default, its docs rows'
@@ -699,7 +699,7 @@ def diff_findings(base, head, index=None):
     rt_paths = [p for p in paths if RUNTIME.match(p)]
     only_missing_profile_notes = profiles and rt_paths and all(PROFILE.match(p) for p in rt_paths) and all(gid in missing_notes for gid in profiles)
     if rt_paths and not any(NOTES.match(p) for p in paths) and not only_missing_profile_notes:
-        warn.append(('docs', 'docs entry missing: the game note (dm/games/<id>/README.md) or a docs/reference/*.md entry (Symptom, Cause, Fix, Found on),'
+        warn.append(('docs', 'docs entry missing: the game note (dm/games/<id>/README.md) or a peanuts-docs/reference/*.md entry (Symptom, Cause, Fix, Found on),'
                              ' then dm/tools/docs_symptoms.py'))
     return fix, warn, len(paths)
 
@@ -951,11 +951,11 @@ def impact_lines(base, head, vk_work=None):
     return pr_impact.impact_lines(base, head, vk_work)
 
 
-SWITCH_TABLE = 'docs/env_switches.tsv'
+SWITCH_TABLE = 'peanuts-docs/reference/env_switches.tsv'
 
 
 def switch_rows(text):
-    """{name: {column: value}} of docs/env_switches.tsv, its columns found by the header's names (name class meaning epoch old_default retire_by); a row that is no
+    """{name: {column: value}} of peanuts-docs/reference/env_switches.tsv, its columns found by the header's names (name class meaning epoch old_default retire_by); a row that is no
     default gate ends after its meaning"""
     lines = text.split('\n')
     head = lines[0].split('\t') if lines else []
@@ -968,7 +968,7 @@ def switch_rows(text):
 
 
 def default_gate_findings(base, head):
-    """Warnings for the default gates (docs/development.md, "Default gates"): a switch whose meaning or default text changes and that has no epoch, and a changed
+    """Warnings for the default gates (peanuts-docs/development/development.md, "Default gates"): a switch whose meaning or default text changes and that has no epoch, and a changed
     game.tsv without a baseline row while the newest epoch (dm/tools/env_switches.py window) is above 0"""
     warn = []
     status = dict(reversed(l.split('\t', 1)) for l in git('diff', '--no-renames', '--name-status', f'{base}...{head}').splitlines())
@@ -982,7 +982,7 @@ def default_gate_findings(base, head):
             texts = (o.get('meaning', ''), r.get('meaning', ''), o.get('old_default', ''), r.get('old_default', ''))
             if (texts[0] != texts[1] or texts[2] != texts[3]) and 'default' in ' '.join(texts).lower():
                 warn.append(('gate', f'{SWITCH_TABLE}: {n}: its meaning or default changes and it has no epoch: a default gate, or a proven core fix? Name the'
-                                     ' games and the A/B runs in the PR (docs/development.md, "Default gates")'))
+                                     ' games and the A/B runs in the PR (peanuts-docs/development/development.md, "Default gates")'))
     profiles = [p for p in paths if PROFILE_GAME_TSV.match(p)]
     if profiles:
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'dm', 'tools'))

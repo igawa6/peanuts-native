@@ -57,7 +57,7 @@ From the survey, before any rewrite:
 
 ## Found on this game
 
-- **Pause and race results screens at 9 to 17 fps.** MonoGame updates the audio renderer many times a frame on those screens, from its `SoundEffectStream` thread and the main thread, each update under one game lock (the main thread's backtrace is in `nn::audio::RequestUpdateAudioRenderer`). The host holds an update that comes before a new frame was rendered for up to 15 ms (`DM_AUDREN_WAIT`), so every update waited for the next 5 ms frame. The renderer has 0 effects and 0 splitters. The host change of #1917 passes the updates of a renderer without effects straight through: both screens at 60 fps on both drivers, 0 catch-up renders ([docs/reference/audio.md](../../../docs/reference/audio.md)).
+- **Pause and race results screens at 9 to 17 fps.** MonoGame updates the audio renderer many times a frame on those screens, from its `SoundEffectStream` thread and the main thread, each update under one game lock (the main thread's backtrace is in `nn::audio::RequestUpdateAudioRenderer`). The host holds an update that comes before a new frame was rendered for up to 15 ms (`DM_AUDREN_WAIT`), so every update waited for the next 5 ms frame. The renderer has 0 effects and 0 splitters. The host change of #1917 passes the updates of a renderer without effects straight through: both screens at 60 fps on both drivers, 0 catch-up renders ([peanuts-docs/reference/audio.md](../../../peanuts-docs/reference/audio.md)).
 
 ## Open
 

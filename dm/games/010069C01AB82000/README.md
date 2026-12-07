@@ -51,8 +51,8 @@ Status (2026-10-26): opening gameplay tested on the Mac with the capped memory l
 
 ## Memory
 
-- **Current:** `nninitStartup` is `main+0x1b88a10`. It parses `-SwitchVirtualAddressSpaceSize=` with a value up to 4095 interpreted as MB (`+0x1b88d58`), and always calls `AllocateAddressRegion` (`+0x1b89038`) after choosing the requested or default size; the rewriter's gate on the size's store before it (`+0x1b89034`) gives the region what the alias region has room for, 2.81 GB ([Unreal's engine address region and its options](../../../docs/reference/memory.md#unreals-engine-address-region-and-its-options)). It requests a 6 MB C-library heap at `+0x1b89060`.
-- **Resolved by the allocator replacement:** `GCreateMalloc` (`+0x1f2f610`) mallocs 0x1c38 bytes, keeps the object in x19, calls `FMallocBinned3`'s constructor (`+0x1578bc0`) and stores GMalloc at `+0x72c1b10`. The constructor stores vtable `+0x5a7f0a8` and reserves `0x940000000` bytes at `+0x15790b0`. A baseline maps up to +38.5 GB; limiting the region to 2 GB without the replacement crashes during static initialization in the error-report path (`+0x294eb98`, a read from `0x30c0`). The measured vtable has the UE4 layout: TryMalloc / TryRealloc call slots 3 / 5; slots 17 and 18 return 1, slot 19 returns `Binned3`, and there is no OnMallocInitialized slot. See [Unreal's FMallocBinned3 replaced by the host allocator](../../../docs/reference/memory.md#unreals-fmallocbinned3-replaced-by-the-host-allocator).
+- **Current:** `nninitStartup` is `main+0x1b88a10`. It parses `-SwitchVirtualAddressSpaceSize=` with a value up to 4095 interpreted as MB (`+0x1b88d58`), and always calls `AllocateAddressRegion` (`+0x1b89038`) after choosing the requested or default size; the rewriter's gate on the size's store before it (`+0x1b89034`) gives the region what the alias region has room for, 2.81 GB ([Unreal's engine address region and its options](../../../peanuts-docs/reference/memory.md#unreals-engine-address-region-and-its-options)). It requests a 6 MB C-library heap at `+0x1b89060`.
+- **Resolved by the allocator replacement:** `GCreateMalloc` (`+0x1f2f610`) mallocs 0x1c38 bytes, keeps the object in x19, calls `FMallocBinned3`'s constructor (`+0x1578bc0`) and stores GMalloc at `+0x72c1b10`. The constructor stores vtable `+0x5a7f0a8` and reserves `0x940000000` bytes at `+0x15790b0`. A baseline maps up to +38.5 GB; limiting the region to 2 GB without the replacement crashes during static initialization in the error-report path (`+0x294eb98`, a read from `0x30c0`). The measured vtable has the UE4 layout: TryMalloc / TryRealloc call slots 3 / 5; slots 17 and 18 return 1, slot 19 returns `Binned3`, and there is no OnMallocInitialized slot. See [Unreal's FMallocBinned3 replaced by the host allocator](../../../peanuts-docs/reference/memory.md#unreals-fmallocbinned3-replaced-by-the-host-allocator).
 
 ## Files and shaders
 
@@ -62,8 +62,8 @@ Status (2026-10-26): opening gameplay tested on the Mac with the capped memory l
 
 ## Rendering
 
-- **Resolved:** two global compute shaders (`2d2093c1f1d3a7e0`, `4fe56176fa5a5dc6`) dispatched at boot failed translation. They use `IGN` buffer-image atomics and consume the returned old value, which the Metal path previously rejected. The general translator now preserves that value, with a zero result and no memory access outside the image: [Bounds of image atomics](../../../docs/reference/shaders.md#bounds-of-image-atomics). Synthetic SPIR-V, Mac/iOS Metal and Mac GPU result/sentinel checks pass. All 19,746 shaders build for both Mac and iOS with chain `86c8282f6fb4`; one folded geometry stage needs no separate Metal library.
-- **Resolved:** the first dispatch then failed image admission because reflection classified `texture_buffer` as 2D. Preserving its actual Metal type binds the real four-byte counter storage: [Buffer image reflection keeps its texture type](../../../docs/reference/shaders.md#buffer-image-reflection-keeps-its-texture-type). The corrected Mac runs have no `[RED]` diagnostics through the tested opening.
+- **Resolved:** two global compute shaders (`2d2093c1f1d3a7e0`, `4fe56176fa5a5dc6`) dispatched at boot failed translation. They use `IGN` buffer-image atomics and consume the returned old value, which the Metal path previously rejected. The general translator now preserves that value, with a zero result and no memory access outside the image: [Bounds of image atomics](../../../peanuts-docs/reference/shaders.md#bounds-of-image-atomics). Synthetic SPIR-V, Mac/iOS Metal and Mac GPU result/sentinel checks pass. All 19,746 shaders build for both Mac and iOS with chain `86c8282f6fb4`; one folded geometry stage needs no separate Metal library.
+- **Resolved:** the first dispatch then failed image admission because reflection classified `texture_buffer` as 2D. Preserving its actual Metal type binds the real four-byte counter storage: [Buffer image reflection keeps its texture type](../../../peanuts-docs/reference/shaders.md#buffer-image-reflection-keeps-its-texture-type). The corrected Mac runs have no `[RED]` diagnostics through the tested opening.
 
 ## Mac runs
 
@@ -76,10 +76,10 @@ The NSP script's build directory is `<NSP folder>/010069C01AB82000_build`; analy
 
 ## Found on this game
 
-- **Provisional Unreal profiles leave room for the initial heap** (`profile_guess.py`): [Provisional Unreal layout leaves no heap](../../../docs/reference/memory.md#provisional-unreal-layout-leaves-no-heap).
-- **Returning `IGN` image atomics** (the offline translator, `t_atomic_return.m`): [Bounds of image atomics](../../../docs/reference/shaders.md#bounds-of-image-atomics).
-- **A game's own frame-limit variable written instead of `t.MaxFPS`** (profile key `ue_fps_cvar`, `hle_fpslock.c`): [Unreal's frame limit and present interval, found by name](../../../docs/reference/frame-rate.md#unreals-frame-limit-and-present-interval-found-by-name).
-- **Buffer-image reflection preserves its Metal texture type** (`nvn_refl.m`, `t_refl.m`): [Buffer image reflection keeps its texture type](../../../docs/reference/shaders.md#buffer-image-reflection-keeps-its-texture-type).
+- **Provisional Unreal profiles leave room for the initial heap** (`profile_guess.py`): [Provisional Unreal layout leaves no heap](../../../peanuts-docs/reference/memory.md#provisional-unreal-layout-leaves-no-heap).
+- **Returning `IGN` image atomics** (the offline translator, `t_atomic_return.m`): [Bounds of image atomics](../../../peanuts-docs/reference/shaders.md#bounds-of-image-atomics).
+- **A game's own frame-limit variable written instead of `t.MaxFPS`** (profile key `ue_fps_cvar`, `hle_fpslock.c`): [Unreal's frame limit and present interval, found by name](../../../peanuts-docs/reference/frame-rate.md#unreals-frame-limit-and-present-interval-found-by-name).
+- **Buffer-image reflection preserves its Metal texture type** (`nvn_refl.m`, `t_refl.m`): [Buffer image reflection keeps its texture type](../../../peanuts-docs/reference/shaders.md#buffer-image-reflection-keeps-its-texture-type).
 
 ## Open
 

@@ -270,7 +270,7 @@ final class ShaderLibs {
     /**
      * The shader keys the shaders step passes to vk_android_build.py for a profile with a selected set ({@link #SELECTED}): its keys that the profile's shader_map.tsv
      * has (column 4), sorted, each once; the tool adds the pixel shaders paired with them (dmsh_build.py build_keys). null when the profile has no selected set: the
-     * step then builds every shader of the map. The same keys the Mac's selected build takes (docs/development.md, Building selected Mac shaders), so the phone's
+     * step then builds every shader of the map. The same keys the Mac's selected build takes (peanuts-docs/development/development.md, Building selected Mac shaders), so the phone's
      * library is the Mac's.
      */
     static List<String> selection(File profile) throws IOException {
@@ -306,7 +306,7 @@ final class ShaderLibs {
 
     /**
      * The keys of the profile's shader_map.tsv that a split's map (splitMap) lacks, sorted, when the split is the profile's but for keys its {@link #OPTIONAL} names
-     * (a registered build of the game without a few of its shaders: Mario Kart World's 1.8.0 as an update, docs/reference/packing.md "A game with several registered
+     * (a registered build of the game without a few of its shaders: Mario Kart World's 1.8.0 as an update, peanuts-docs/reference/packing.md "A game with several registered
      * builds"); null when the split has a key the profile's map does not, lacks one that is not optional, or lacks none. The shaders step then builds the map's other keys.
      */
     static List<String> absentOptional(File profile, File splitMap) throws IOException { return absentOptional(profile, splitMap, -1); }   // PEANUTS: the form without a version

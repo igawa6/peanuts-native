@@ -102,7 +102,7 @@ static const nxin_map *pad_map(void) {   // under g_mu
         const char *e = getenv("DM_PAD_MAP"); char bad[64];
         g_map_on = e && *e && nxin_map_parse(&g_map, e, bad, sizeof bad) > 0;
         if (e && *e) LOG("input: DM_PAD_MAP %s: %d button(s) remapped", e, __builtin_popcount(g_map.set));
-        if (e && *e && *bad) LOG("[RED] input: DM_PAD_MAP: \"%s\" is not <Android button>=<Switch button> (names in docs/env_switches.tsv): left out", bad);
+        if (e && *e && *bad) LOG("[RED] input: DM_PAD_MAP: \"%s\" is not <Android button>=<Switch button> (names in peanuts-docs/reference/env_switches.tsv): left out", bad);
     }
     return g_map_on ? &g_map : NULL;
 }

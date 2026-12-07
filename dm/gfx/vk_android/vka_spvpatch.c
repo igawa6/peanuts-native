@@ -1947,7 +1947,7 @@ done:
     return out;
 }
 
-// PEANUTS begin: warp shuffles of a pixel shader inside a quad as quad operations (vka_spv_quad_shfl; docs/reference/shaders.md "Warp shuffles inside a quad read ended
+// PEANUTS begin: warp shuffles of a pixel shader inside a quad as quad operations (vka_spv_quad_shfl; peanuts-docs/reference/shaders.md "Warp shuffles inside a quad read ended
 // helper lanes on Turnip"). The translator calls a helper of its own for SHFL (HelperFunctionManager.GenerateShuffleXor / GenerateShuffle: 4 parameters, value / index /
 // mask / valid pointer, one OpGroupNonUniformShuffle of lane ^ index (BFLY) or of (index & ~segment) | (lane & segment) (IDX)). With a constant index and a constant mask
 // whose segment and clamp keep every lane's source inside its own quad (Maxwell's 0x1c03, a game's own derivatives), a BFLY of 1, 2 or 3 is exactly a quad swap

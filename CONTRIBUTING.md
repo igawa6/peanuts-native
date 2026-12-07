@@ -98,7 +98,7 @@ Never in the pull request
 The profile
 - `game.tsv`: `name`, a `build` row per version with its display version filled in, `package` equal to the highest build, `shader_note`. Only keys Android reads: no `pad_layout`, no `zip_store .metallib`.
 - Shader tables exactly as the current `shader_split.py` wrote them, with LF line endings.
-- A `recommend` row needs a comment above it naming the note section or `docs/reference` page where the fact was measured.
+- A `recommend` row needs a comment above it naming the note section or `peanuts-docs/reference` page where the fact was measured.
 - The note from the template: Status, Tested on, Builds, Open. Status says only what you ran, Open lists what you did not, and they must not disagree. Memory values you did not measure keep the `# guess` line the NSP script writes above them in `game.tsv` until you measure them (heap check or a device run); `pr_ready.py` warns while one is left.
 
 Frame rate
@@ -139,8 +139,8 @@ meets every rule; a changed profile meets the rules of what the change touches.
 
 | Rule | Held to |
 |---|---|
-| No engine change in the same pull request: every file that is not the game's own (`dm/games/<title ID>/`, `peanuts/kits/games/<title ID>.tsv`, rows of `peanuts/game-ids-allowlist.tsv` or `peanuts/aspect-tested.tsv` when every changed row names only this game, and the `OPTION_LEDGER` / `PATCH_LEDGER` entries in `dm/tools/docs_patches.py` for this game's option rows and `BINDING` entries, with constants only those entries read), not docs (`.md`, the generated `docs/agents/game-patches.md` too) and not a test goes in its own pull request first. Any other change to `docs_patches.py` is an engine change. A new shader split reader keyed on its own file magic (its own `dm/gfx/tools/ssr_<name>.py` and its line in `shader_readers.py`) may stay beside its profile, with a warning. A maintainer's migration has it as a note ([Migrations](#migrations)) | every profile change |
-| `game.tsv`: keys a tool reads and no iOS-only one, a display version on every `build` row, a `recommend` row under a comment naming its note section or `docs/reference` page | a new profile; the rows a change adds |
+| No engine change in the same pull request: every file that is not the game's own (`dm/games/<title ID>/`, `peanuts/kits/games/<title ID>.tsv`, rows of `peanuts/game-ids-allowlist.tsv` or `peanuts/aspect-tested.tsv` when every changed row names only this game, and the `OPTION_LEDGER` / `PATCH_LEDGER` entries in `dm/tools/docs_patches.py` for this game's option rows and `BINDING` entries, with constants only those entries read), not docs (`.md`, the generated `peanuts-docs/agents/game-patches.md` too) and not a test goes in its own pull request first. Any other change to `docs_patches.py` is an engine change. A new shader split reader keyed on its own file magic (its own `dm/gfx/tools/ssr_<name>.py` and its line in `shader_readers.py`) may stay beside its profile, with a warning. A maintainer's migration has it as a note ([Migrations](#migrations)) | every profile change |
+| `game.tsv`: keys a tool reads and no iOS-only one, a display version on every `build` row, a `recommend` row under a comment naming its note section or `peanuts-docs/reference` page | a new profile; the rows a change adds |
 | `package` is the highest `build` | a new profile; a change to `game.tsv` |
 | `name`, `build`, `package` and `shader_note` rows | a new profile |
 | Frame-rate rows (`fps_limit`, `fps_target`, `fps_modes`, `fps_limit_present`, `fps_steps`, `fpslocker`) come with measured frame times in the note | a new profile; a change that adds one |
@@ -155,7 +155,7 @@ meets every rule; a changed profile meets the rules of what the change touches.
 
 ### The smoke route
 
-`dm/games/<title ID>/smoke.tsv` is the game's boot smoke test, the route the regression harness runs ([docs/development.md](docs/development.md#the-regression-harness)).
+`dm/games/<title ID>/smoke.tsv` is the game's boot smoke test, the route the regression harness runs ([peanuts-docs/development/development.md](peanuts-docs/development/development.md#the-regression-harness)).
 It is `key <TAB> value` lines under a `#` comment that says where the route goes:
 
 ```
@@ -169,7 +169,7 @@ shots	50,58
 ```
 
 `save` is where the run starts (`new` for an empty save). `keys` are the presses from the start, as `DM_KEYS` steps
-([Scripted input](docs/agents/05-debugging.md#scripted-input-and-thread-scheduling)): `f<frame>:<button>` counts presented frames.
+([Scripted input](peanuts-docs/agents/05-debugging.md#scripted-input-and-thread-scheduling)): `f<frame>:<button>` counts presented frames.
 `reach <frame>@<seconds>` is the frame the game must have presented by that second: the log's `[nvn] frame <n>` lines name every 300th
 frame, with their time. Both count the same frames, on a phone as on the Mac. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
 screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
@@ -254,7 +254,7 @@ have to:
 ### 1. Get the game running through Banana Native
 
 This is the host's job, not the companion's. If the title doesn't boot, crashes, or renders wrong,
-fix it in the host code where the bug is (see `AGENTS.md` and `docs/agents/`). Do not patch around a host bug
+fix it in the host code where the bug is (see `AGENTS.md` and `peanuts-docs/agents/`). Do not patch around a host bug
 inside `dm/peanuts/`: that just creates a second place the same bug has to be fixed later.
 
 ### 2. Make the title's own profile correct
@@ -304,7 +304,7 @@ If you hit this symptom on a new title, look for it before assuming the pack is 
 A title whose shaders are *all* compiled at boot (The Binding of Isaac: Afterbirth+, 43) works the same way: the first
 pass packs an empty library (its game files hold no shader; only a map of nothing but `/glslc_capture/` rows allows
 that), the capture boot collects them, and the second pass builds the full library
-(`docs/reference/shaders.md`, "Built-in shaders compiled with the game's own GLSLC").
+(`peanuts-docs/reference/shaders.md`, "Built-in shaders compiled with the game's own GLSLC").
 
 ## Fixing a bug
 
@@ -314,7 +314,7 @@ that), the capture boot collects them, and the second pass builds the full libra
 2. **Log.** Pull the run's log (`/sdcard/Android/data/<app>/files/logs/`, or `adb logcat -d -b crash` for a crash).
    `[RED]` lines mark something unimplemented or wrong on purpose — read them before anything else. Banana Native's
    `scripts/log_digest.py` summarizes a long log to ~50-80 lines if you need the shape of a run fast. Search the
-   [symptom index](docs/agents/symptoms.md) for the text in the log: it leads to the reference entry and the games
+   [symptom index](peanuts-docs/agents/symptoms.md) for the text in the log: it leads to the reference entry and the games
    it was found on.
 3. **Symbolicate a native crash** with `llvm-addr2line` against the unstripped library that actually crashed. Note
    that Peanuts' companion runtime and `dm/peanuts/` are linked **into the host**, not into `libnxlaunch.so` alone —
@@ -340,8 +340,8 @@ that), the capture boot collects them, and the second pass builds the full libra
 ## Testing
 
 CI runs the Peanuts checks on every pull request (`.github/workflows/peanuts.yml`); still run the checks yourself and
-say in the PR which ran ([Checking a change for Android](docs/agents/06-dev-loop.md#checking-a-change-for-android);
-by what the change touches: [Before you open a pull request](docs/agents/06-dev-loop.md#7-before-you-open-a-pull-request)).
+say in the PR which ran ([Checking a change for Android](peanuts-docs/agents/06-dev-loop.md#checking-a-change-for-android);
+by what the change touches: [Before you open a pull request](peanuts-docs/agents/06-dev-loop.md#7-before-you-open-a-pull-request)).
 
 1. **Unit tests**: `make -C dm/host/tests GAME=<id> run`, and `make -C dm/gfx/tests GAME=<id> run` when the change
    reaches graphics or the shader chain. No `-no-pie`, no AddressSanitizer leak detection, no Linux-only flags such as
@@ -398,13 +398,13 @@ Say what was not checked too.
 - **Nothing under `dm/third_party/`.** Vendored code is pinned at a version
   ([dm/third_party/README.md](dm/third_party/README.md)); describe the change you need and the maintainer applies
   it as a documented version bump.
-- **Switches.** A new environment switch gets its row in `docs/env_switches.tsv`. A new default for a `DM_VK_*` switch
+- **Switches.** A new environment switch gets its row in `peanuts-docs/reference/env_switches.tsv`. A new default for a `DM_VK_*` switch
   that can change a game's look or timing ships as a default gate in that row, so every game keeps the default it was
   checked with until its profile's `baseline` takes the new one. A proven core fix of the replay, one that replaces the
   per-game rows that worked around it, with A/B runs on a phone across games, becomes the default for every game
-  without a gate ([docs/development.md, Default gates](docs/development.md#default-gates)).
+  without a gate ([peanuts-docs/development/development.md, Default gates](peanuts-docs/development/development.md#default-gates)).
 - **Where findings go.** A fact about one game goes in its note (`dm/games/<id>/README.md`). A general mechanism gets
-  an entry in `docs/reference/<subsystem>.md` (Symptom, Cause, Fix, Found on), followed by
+  an entry in `peanuts-docs/reference/<subsystem>.md` (Symptom, Cause, Fix, Found on), followed by
   `python3 dm/tools/docs_symptoms.py`. A new game takes its profile, its note and its row in the games table
   ([dm/games/README.md](dm/games/README.md)).
 - **The PR text.** Fill in the template: what and why, what was checked (tests, games, device, drivers), and which
@@ -416,7 +416,7 @@ Say what was not checked too.
   prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files (the games table and credits in `README.md`,
   `peanuts-docs/project/README.github.md`, the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
   `readiness.tsv`), a new switch or an every-game change together with a game profile, profile faults (`recommend` rows without a comment citing
-  `README.md` or `docs/reference`, `build` rows with an empty or `?` display version, iOS-only or unknown `game.tsv` keys such as `pad_layout` and
+  `README.md` or `peanuts-docs/reference`, `build` rows with an empty or `?` display version, iOS-only or unknown `game.tsv` keys such as `pad_layout` and
   `zip_store .metallib`, 0-byte or headerless tables, a missing game note, or a note whose Status says it plays while Open still lists device checks),
   em or en dashes, middle dots and bullets in code, and CRLF line endings in `dm/games/`. It also runs `check-publish.sh`
   and `dm/tools/docs_patches.py --check`, warns about merge commits (a landing squashes them), every-game scope, size, C logic without a test, a missing docs entry
@@ -539,7 +539,7 @@ applies to every change however it was produced. See `AGENTS.md` for the compact
 
 ## How changes get in
 
-The maintainer reviews every PR against [the review checklist](docs/agents/07-pr-review.md), builds and tests it
+The maintainer reviews every PR against [the review checklist](peanuts-docs/agents/07-pr-review.md), builds and tests it
 on the current tree, runs it on a device, and merges it into `dev`, so the PR shows as merged and its author as a
 contributor. A merged pull request lands with the contributor as the commit author and the maintainer as the
 committer, with a `Co-authored-by` line for the maintainer. No AI tool is ever named as an author or co-author. The

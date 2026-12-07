@@ -398,7 +398,7 @@ class _Zstd(io.RawIOBase):
     """A zstd file (codec 1: one frame of the whole file). Up to SMALL: decompressed into memory at the first read. Larger: streamed through the module's ZstdFile
     over the extent (a seek back starts the frame again). fileno() decompresses it into an unlinked temporary file ($DM_TEMP, else the system's) and reads from
     there from then on. A read that ends within PEEK of the start and before the end (a tool reading a file's magic: shader_split.py zip_jobs opens every RomFS
-    file for 4 bytes) decompresses only up to its end, not the whole file (docs/reference/packing.md, A magic read of a .nup file decompressed all of it)"""
+    file for 4 bytes) decompresses only up to its end, not the whole file (peanuts-docs/reference/packing.md, A magic read of a .nup file decompressed all of it)"""
     def __init__(self, path, start, stored, size, regions=None):
         self.path, self.start, self.stored, self.length, self.regions = path, start, stored, size, regions
         self.pos, self.data, self.stream, self.tmp, self.head = 0, None, None, None, None

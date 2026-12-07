@@ -19,7 +19,7 @@ folder only. This page is the target; the Levels section shows how far the repos
   are retired (`tex_flush_upload` / `tex_dirty_upload`: the replay's texture follow, on for every game on Android; `gpu_timestamps`: timestamp reports per segment, the host's default). Ask for the core fix with the
   "Core fix request" issue form instead of adding a new one. A few ledger `goal: host` keys may turn out to be game
   facts awaiting reclassification; those need no issue.
-- **P4 Versioned seams.** The pack format (`pack.tsv` `format 1`) is never bumped silently; new information goes in optional rows ([the pack contract](../../docs/reference/packing.md#the-pack-contract-a-new-fact-about-a-pack-would-have-needed-a-new-pack-format)).
+- **P4 Versioned seams.** The pack format (`pack.tsv` `format 1`) is never bumped silently; new information goes in optional rows ([the pack contract](../reference/packing.md#the-pack-contract-a-new-fact-about-a-pack-would-have-needed-a-new-pack-format)).
   The rewriter key stays a byte hash: an edit that does not change the output adds a verified `dm/tools/rewriter_equiv/` copy in the
   same pull request; an edit that does says "Rewrite output: changes" in its body. A copy stays only while it completes the tools of
   one of the newest three releases or of a commit since (`dm/tools/tests/test_rewriter_equiv.py`, which also rewrites synthetic modules,
@@ -41,7 +41,7 @@ folder only. This page is the target; the Levels section shows how far the repos
   is a hint, not the class (Mario Kart 8 Deluxe's extra cups say runtime and are an enhancement; Three Houses' yield-to-sleep says power and
   is a repair of the host's yield). The ledgers live there because `patches.py` and `patches.tsv` are hashed into the rewrite key.
   `game_levels.py` counts the repairs (target 0, not enforced yet) and the compat rows apart from them; a row without an entry fails
-  `peanuts/tests/test_game_ids.py` and `docs_patches.py --check`. The table is in `docs/agents/game-patches.md`, "Choice or repair".
+  `peanuts/tests/test_game_ids.py` and `docs_patches.py --check`. The table is in `peanuts-docs/agents/game-patches.md`, "Choice or repair".
 
 ## Levels
 

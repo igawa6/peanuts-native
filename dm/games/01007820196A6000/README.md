@@ -24,7 +24,7 @@ same shot of the opening (Armadillo station, the platform clock), about 3 minute
 and is not a heap pointer, so that state was overwritten inside the driver. It does not depend on the host's recording: it crashed the same way with
 `DM_VK_PUSH_DELTA=0` (whole pushes only), `DM_VK_ENC=0` (no encoder thread), `DM_VK_CHUNK=0 DM_VK_CHUNK_PASS=0` (one command buffer per submission), and under the
 Khronos validation layer, which reported no lifetime, in-use or threading error. With `DM_VK_PUSH_DESC=0` or the profile key it plays past the shot and on.
-Turnip runs the same shot with push descriptors. The key changes nothing on Turnip or on Qualcomm 512.800 and later (docs/reference/rendering.md).
+Turnip runs the same shot with push descriptors. The key changes nothing on Turnip or on Qualcomm 512.800 and later (peanuts-docs/reference/rendering.md).
 
 ## Builds
 

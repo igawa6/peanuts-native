@@ -1,4 +1,4 @@
-"""docs/advanced_settings.tsv keeps a player-facing row for every switch of docs/env_switches.tsv (dm/tools/advanced_switches.py): a new DM_ switch cannot ship without a
+"""peanuts-docs/reference/advanced_settings.tsv keeps a player-facing row for every switch of peanuts-docs/reference/env_switches.tsv (dm/tools/advanced_switches.py): a new DM_ switch cannot ship without a
 tier, and a friendly or advanced row cannot ship without a label and a "try this if" line."""
 from pathlib import Path
 import sys

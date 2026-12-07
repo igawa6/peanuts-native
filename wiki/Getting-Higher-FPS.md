@@ -52,7 +52,7 @@ The phone's own Qualcomm driver (**System**) or a custom driver such as **Turnip
 | Mario Tennis Fever (`0400D4201C6EA000`) | the GPU stalls for about a quarter of a second at times; dark patches in the player intros | the way to go: about 60 fps through a whole tournament (about 16 minutes, one phone) |
 | Splatoon Raiders (`0400380020056000`, experimental) | a white scene was seen | try Turnip if you see it |
 
-Source for the first three rows and the table's last rows: [Game guides](Games), `docs/guides/gpu-drivers.md`, `docs/guides/experimental-games.md`. If a driver's default does not hold, pick the other and say which you used when you report a problem ([Troubleshooting](Troubleshooting)).
+Source for the first three rows and the table's last rows: [Game guides](Games), `peanuts-docs/players/gpu-drivers.md`, `docs/guides/experimental-games.md`. If a driver's default does not hold, pick the other and say which you used when you report a problem ([Troubleshooting](Troubleshooting)).
 
 A note for Ocarina of Time: on an older Qualcomm driver (an AYN Thor with an Adreno 740) the system driver crashed during a burst of pipeline compiles, so the recommendation applies only from driver version 0x80320000; older drivers get no driver recommendation and Turnip worked there.
 
@@ -72,4 +72,4 @@ A game that is "GPU heavy" at 20 fps on one phone may simply be too much for it.
 
 ## Sources
 
-`dm/games/0400486024DEC000/README.md` (Recommended settings on Qualcomm phones), `dm/games/0400486024DEC000/game.tsv` (recommend rows), `docs/guides/gpu-drivers.md`, `docs/guides/experimental-games.md`, `dm/games/040074A01BF12000/README.md`, `android/README.md`, `GameSettings.java`, `Prefs.java`.
+`dm/games/0400486024DEC000/README.md` (Recommended settings on Qualcomm phones), `dm/games/0400486024DEC000/game.tsv` (recommend rows), `peanuts-docs/players/gpu-drivers.md`, `docs/guides/experimental-games.md`, `dm/games/040074A01BF12000/README.md`, `android/README.md`, `GameSettings.java`, `Prefs.java`.

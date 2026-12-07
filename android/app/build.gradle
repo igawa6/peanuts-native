@@ -489,9 +489,9 @@ android {
         // and the older ABIs its host also plays (dm/gfx/vk_android/vka_abi_compat.h DMSH_VK_ABI_COMPAT, space-separated), only while that table is for this ABI (VKA_ABI_COMPAT_FOR)
         buildConfigField 'String', 'NX_DMSH_VK_ABI_COMPAT', "\"${defineOf('dm/gfx/vk_android/vka_abi_compat.h', 'VKA_ABI_COMPAT_FOR') == defineOf('dm/gfx/nvn/dmsh_chain_vk.h', 'DMSH_VK_ABI') ? defineOf('dm/gfx/vk_android/vka_abi_compat.h', 'DMSH_VK_ABI_COMPAT') : ''}\""
         buildConfigField 'String', 'NX_PACK_ENGINE', "\"$nxPackEngine\""
-        // The DM_ switches some part of this build reads (docs/env_switches.tsv, which dm/tools/env_switches.py keeps current), space-separated: a user line naming
+        // The DM_ switches some part of this build reads (peanuts-docs/reference/env_switches.tsv, which dm/tools/env_switches.py keeps current), space-separated: a user line naming
         // another DM_ variable gets a [RED] line in the game's log (Readiness.unknownSwitches; GitHub #40 had DM_VK_PS0_ASYNC, a zero for the O)
-        buildConfigField 'String', 'NX_ENV_SWITCHES', "\"${new File(repo, 'docs/env_switches.tsv').readLines().drop(1).collect { it.split('\t')[0].trim() }.findAll { it ==~ /DM_[A-Z0-9_]+/ }.join(' ')}\""
+        buildConfigField 'String', 'NX_ENV_SWITCHES', "\"${new File(repo, 'peanuts-docs/reference/env_switches.tsv').readLines().drop(1).collect { it.split('\t')[0].trim() }.findAll { it ==~ /DM_[A-Z0-9_]+/ }.join(' ')}\""
         buildConfigField 'String', 'NX_XLATE_SOURCE', "\"${lockOf('xlate_source')}\""
         // The rewriter's files in pack_android.py's rewrite key (its REWRITER tuple): the launcher computes the key a pack's code must have (PackCheck)
         buildConfigField 'String', 'NX_REWRITER', "\"$nxRewriter\""
@@ -560,10 +560,10 @@ def nxDigest = tasks.register('nxDigestAssets', Sync) {
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxdigest/assets'))
 tasks.named('preBuild') { dependsOn nxDigest }
 
-// The Advanced pages' table (AdvancedTable.java): docs/advanced_settings.tsv (and env_switches.tsv, for the developer rows' meanings), copied at every build into the APK's assets/advanced/ (dm/tools/advanced_switches.py keeps it
-// in step with docs/env_switches.tsv)
+// The Advanced pages' table (AdvancedTable.java): peanuts-docs/reference/advanced_settings.tsv (and env_switches.tsv, for the developer rows' meanings), copied at every build into the APK's assets/advanced/ (dm/tools/advanced_switches.py keeps it
+// in step with peanuts-docs/reference/env_switches.tsv)
 def nxAdvanced = tasks.register('nxAdvancedAssets', Sync) {
-    from(new File(repo, 'docs')) { include 'advanced_settings.tsv', 'env_switches.tsv' }
+    from(new File(repo, 'peanuts-docs/reference')) { include 'advanced_settings.tsv', 'env_switches.tsv' }
     from(new File(repo, 'dm/tools')) { include 'advanced_fix.tsv' }   // the fix finder's table (FixFinder.java, dm/tools/advanced_fix.py)
     into layout.buildDirectory.dir('generated/nxadvanced/assets/advanced')
 }

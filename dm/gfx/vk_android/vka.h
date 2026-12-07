@@ -66,7 +66,7 @@ extern vka_fns vk;   // a missing optional entry point is NULL
 // VKA_ENV("DM_VK_<NAME>", def) is a DM_VK_* switch's value as a number (strtod; unset or empty = def), cached per call site: one relaxed load and a compare while nothing changed.
 // A live "env KEY=VALUE" control line (android/TESTING.md "Live control") bumps vka_env_gen at a frame boundary and every call site reads its switch again on its next call.
 // Read switches through it, not getenv: a switch that cannot change while running (it sizes a device object, a cache) goes into vka_ctl.c's restart-only table.
-// Unset, a switch with a default gate gives its old default to a game whose baseline is below the gate's epoch (vka_dgate.h, docs/development.md "Default gates")
+// Unset, a switch with a default gate gives its old default to a game whose baseline is below the gate's epoch (vka_dgate.h, peanuts-docs/development/development.md "Default gates")
 // A call site can run on two threads at once (the game's and the replay worker's): v is atomic (no torn read), and only one thread at a time refreshes a cache, and only to a
 // newer generation (vka_env_slow), so a thread that read the value before a change cannot store it over a newer one while gen says current
 typedef struct { _Atomic uint32_t gen; _Atomic double v; } vka_envc;
@@ -460,7 +460,7 @@ void vka_tex_writeback(VkCommandBuffer cb);   // mtl_sub_commit, after the last 
 int vka_tex_b2t_mirror(VkCommandBuffer cb, const vka_img *im, const tex_t *t, unsigned level, unsigned layer, const NVNcopyRegion *r, VkBuffer sbuf, VkDeviceSize soff, size_t row, size_t span);
 // Texture pool reads (vka_tex.c, DM_VK_POOL_FB): the texture IDs shaders read through the pool, reported by the GPU, so their images are made and kept while read
 // The bitmap, a storage buffer of 2^20 bits, in a set of its own after the pool's: on Qualcomm's driver a storage buffer in the pool's set, after its 2^20 sampled images,
-// is never written (docs/reference/rendering.md "Texture pool reads report nothing on Qualcomm's driver")
+// is never written (peanuts-docs/reference/rendering.md "Texture pool reads report nothing on Qualcomm's driver")
 #define VKA_POOL_FB_SET 2
 #define VKA_POOL_FB_BINDING 0
 VkDescriptorSetLayout vka_pfb_layout(void);   // the bitmap's set layout (set VKA_POOL_FB_SET of every pipeline layout), VK_NULL_HANDLE when pool reads are not reported

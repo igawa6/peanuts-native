@@ -1,7 +1,7 @@
-"""docs/env_switches.tsv lists every DM_* switch the code reads, each with a class and a meaning (dm/tools/env_switches.py writes it; class and meaning are kept by hand).
+"""peanuts-docs/reference/env_switches.tsv lists every DM_* switch the code reads, each with a class and a meaning (dm/tools/env_switches.py writes it; class and meaning are kept by hand).
 A switch the code reads that the table does not list, a row for a switch nothing reads any more, or a row without a meaning fails here; a profile option
 that only dm/tools/docs_patches.py OPTION_LEDGER names is no switch the code reads and needs no row. So does a default gate
-(docs/development.md "Default gates") that cannot hold, or a dm/gfx/vk_android/vka_dgates.h that is not the table's default gates."""
+(peanuts-docs/development/development.md "Default gates") that cannot hold, or a dm/gfx/vk_android/vka_dgates.h that is not the table's default gates."""
 from pathlib import Path
 import subprocess
 import sys
@@ -70,8 +70,8 @@ class Gates(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
             self.assertEqual(env_switches.window(d), (0, 0), 'no table')
-            (d / 'docs').mkdir()
-            table = d / 'docs/env_switches.tsv'
+            (d / 'peanuts-docs/reference').mkdir(parents=True)
+            table = d / 'peanuts-docs/reference/env_switches.tsv'
             table.write_text('name\tclass\tmeaning\nDM_VK_A\tswitch\tA.\n', encoding='utf-8')
             self.assertEqual(env_switches.window(d), (0, 0), 'a table without the gate columns')
             table.write_text(env_switches.HEAD + 'DM_VK_A\tswitch\tA.\t4\t1\t2027-01-04\nDM_VK_B\tswitch\tB.\nDM_VK_C\tswitch\tC.\t9\t\t2027-01-04\n', encoding='utf-8')

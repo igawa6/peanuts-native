@@ -284,7 +284,7 @@ static void alias_query(uint64_t addr, uint64_t *base, uint64_t *size, int *mapp
 // A memory pool's no-copy buffer over the range keeps the old pages for the GPU work still using it until the buffer goes. Returns 1 when the range now holds zero pages;
 // on failure the range is only inaccessible, with its old bytes
 // A memory call on guest memory failed with ENOMEM: on Linux that is also the answer when the change would take the process past vm.max_map_count, so the count goes to
-// the log before the caller stops (a diagnostic: docs/reference/memory.md, write tracking fills the process's memory maps)
+// the log before the caller stops (a diagnostic: peanuts-docs/reference/memory.md, write tracking fills the process's memory maps)
 static void maps_red(const char *what, uintptr_t a, size_t n, int err) {
     if (err != ENOMEM) return;
     int mx = 0, c = plat_maps_count(&mx);

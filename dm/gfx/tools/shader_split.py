@@ -282,7 +282,7 @@ NVN2_CTL_STAGE = {5: 'cs', 6: 'ts', 7: 'ms'}   # NVN2 control +0x56: 0 vertex, 1
 def nvn2_stage(ctl, code):
     """An NVN2 shader's stage: compute, task and mesh by the control section's stage byte (+0x56), else the SPH at the code area's start (no code header). A task or mesh
     code area carries an SPH that says vertex or domain (Mario Kart World 1.8.0: 7 task programs as vertex, 19 mesh programs as vertex or domain), so the SPH alone files
-    them under the wrong stage (docs/reference/shaders.md "NVN2 task and mesh programs filed under their SPH's stage")"""
+    them under the wrong stage (peanuts-docs/reference/shaders.md "NVN2 task and mesh programs filed under their SPH's stage")"""
     if len(ctl) > 0x56 and ctl[0x56] in NVN2_CTL_STAGE: return NVN2_CTL_STAGE[ctl[0x56]]
     return sph_stage(bytes(0x30) + code[:4]) if len(code) >= 4 else None
 

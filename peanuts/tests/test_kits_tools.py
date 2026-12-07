@@ -297,8 +297,8 @@ class Verify(unittest.TestCase):
 
     def test_baseline_floor(self):
         self.assertEqual(self.problems(), [], 'no default gates: every kit is at 0, the floor')
-        (self.t.root / 'docs').mkdir()
-        (self.t.root / 'docs/env_switches.tsv').write_text(env_switches.HEAD + 'DM_VK_A\tswitch\tA.\t2\t1\t2027-01-04\nDM_VK_B\tswitch\tB.\n', encoding='utf-8')
+        (self.t.root / 'peanuts-docs/reference').mkdir(parents=True)
+        (self.t.root / 'peanuts-docs/reference/env_switches.tsv').write_text(env_switches.HEAD + 'DM_VK_A\tswitch\tA.\t2\t1\t2027-01-04\nDM_VK_B\tswitch\tB.\n', encoding='utf-8')
         self.with_baseline(A, 2)
         self.assertEqual(self.problems(), [], 'below the newest epoch a game keeps old defaults the app still has')
         # a retired gate: B, at 0 without a baseline row, which game.py lets through, keeps a default the app no longer has

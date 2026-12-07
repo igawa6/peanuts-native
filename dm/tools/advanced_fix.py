@@ -64,7 +64,7 @@ def problems(head, rows, adv, log_rules, kinds):
             if k[len(EXIT):] not in EXIT_SEEN: no('no EXIT_SEEN text in dm/tools/advanced_fix.py')
         elif k not in log_rules: no('rule_id is no id of dm/tools/log_rules.tsv')
         a = adv.get(n)
-        if a is None: no('advanced_id is no row of docs/advanced_settings.tsv'); continue
+        if a is None: no('advanced_id is no row of peanuts-docs/reference/advanced_settings.tsv'); continue
         if a['tier'] not in ('friendly', 'advanced'): no(f'the row is {a["tier"]}, not friendly or advanced')
         if a['owner']: no(f'the row is owned by {a["owner"]}: the fix finder sets only rows the Advanced page edits')
         if not advanced_switches.accepts(a, r['value']): no(f'the row does not accept {r["value"]!r}')

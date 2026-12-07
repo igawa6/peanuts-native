@@ -1397,7 +1397,7 @@ def commit():   # the packer's commit; DM_PACKER_COMMIT when the repository's to
 
 
 def contract_rows(out, mods, shaders):
-    """pack.tsv's optional rows of the pack contract (docs/reference/packing.md, The pack contract), which a pack made before them lacks and every reader takes as absent:
+    """pack.tsv's optional rows of the pack contract (peanuts-docs/reference/packing.md, The pack contract), which a pack made before them lacks and every reader takes as absent:
     rewrite_key <module> <key>, each module's key as its <module>.android.key holds it when pack.tsv is written (the launcher's code check still reads the key files), and
     chain <DMSH_VK_CHAIN>, the shader chain of the library in the pack (shaders/v-<chain>/), when it has one. The tools' commit is the packer row, as before"""
     rows = [('rewrite_key', f'{m}\t{(out / f"{m}.android.key").read_text().strip()}') for m in mods if (out / f'{m}.android.key').is_file()]
@@ -1464,7 +1464,7 @@ def main():
         vdir = folder   # PEANUTS(upstream-candidate): both version branches replace this before use; keep the path's type explicit
         if a.program:   # program n > 0: its package program/<n> stands where a version folder would; program 0's newest RomFS is its "conorig"
             found = pack_dump.program_dir(folder, a.program)   # PEANUTS: a .nup's program/<n>/ packages too
-            if found is None: raise Error(f'{folder}: no program/{a.program}/exefs/main.npdm in updates/<version>/ or base/ (the console\'s layout, docs/agents/01-extract.md)'
+            if found is None: raise Error(f'{folder}: no program/{a.program}/exefs/main.npdm in updates/<version>/ or base/ (the console\'s layout, peanuts-docs/agents/01-extract.md)'
                                           + (' nor a program/<n>/ package of the .nup (import it again: nximport_cli brings every program)' if pack_dump.nup.is_nup(folder) else ''))
             ver, vdir = found
             conorig = pack_dump.version_part(folder, vers, max(vers, default=0), 'romfs')

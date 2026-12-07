@@ -14,7 +14,7 @@ on a phone. Python 3 and its standard library only; every command exits non-zero
       the unsigned kits into the phone's Download folder (shared storage, never an app's own files): pick one with Use a kit file… and answer the question.
   kits.py verify [<dir>] [--complete] [--only <title ID>...] [--twice [--version V]] [--allow-dev-seeds]
       each kit, the manifest and the game index in <dir> (default android/app/build/nxkits) against the tree and build.gradle's own rules, and no kit's
-      baseline below the newest retired default-gate epoch (docs/env_gates_retired.tsv), and from 0.2.0 on each kit's minimum app version (min-app);
+      baseline below the newest retired default-gate epoch (peanuts-docs/reference/env_gates_retired.tsv), and from 0.2.0 on each kit's minimum app version (min-app);
       --twice runs nxKits twice first and wants the same bytes both times.
   kits.py equivalence [--only <title ID>...]
       from the tree alone: a remote tools.zip with each game's kit placed over it (Kits.place) holds what a bundled tools.zip holds of the game.
@@ -1073,7 +1073,7 @@ def check_baselines(repo, d, app, rows):
     game without a baseline row (0) through, and a gate that retires later changes no game.tsv, so nxGenericProfiles does not run game.py again"""
     if str(REPO / 'dm/tools') not in sys.path:
         sys.path.insert(0, str(REPO / 'dm/tools'))   # here, not at the top: the subcommands that check no floor run without dm/tools
-    import env_switches  # the default gates' table and the window F to E (docs/development.md "Default gates")
+    import env_switches  # the default gates' table and the window F to E (peanuts-docs/development/development.md "Default gates")
     floor, out = env_switches.window(repo)[0], []
     for g, row in rows.items():
         b = row.get('baseline')

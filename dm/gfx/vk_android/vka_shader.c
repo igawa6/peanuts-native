@@ -791,7 +791,7 @@ VkShaderModule vka_shader_gs_module(vka_shader *s) {
 // lane built-in (vka_spv_spec_freeze: Qualcomm's driver reads the lane as 0 in a compute or mesh module with any specialization constant, and the translated mesh code takes
 // its vertex and primitive slots from the lane). Made once per value; VK_NULL_HANDLE: the module needs none, its pipelines take the base module and VkSpecializationInfo
 // Right lanes once made the plane stores of the translator's mesh code (a chain of per-component stores into the output
-// arrays at a lane-derived vertex) run Qualcomm's compiler out of memory; the translator now stores them into a workgroup copy written to the outputs once (docs/reference/shaders.md,
+// arrays at a lane-derived vertex) run Qualcomm's compiler out of memory; the translator now stores them into a workgroup copy written to the outputs once (peanuts-docs/reference/shaders.md,
 // "Mesh plane stores into outputs exhaust Qualcomm's compiler"), which needs a library of that chain
 VkShaderModule vka_shader_spec_module(vka_shader *s, int gl) {
     gl = gl != 0;
@@ -1037,7 +1037,7 @@ vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
         if (m && !why && vka_rs_on() && s->mods[DMSH_VK_MOD_BASE]) rs_scan(s, L, s->e, m);   // PEANUTS: DM_RES_SCALE: its use of the translator's scale code (above)
         // PEANUTS: the formats its shader images declare (vka_imgdecl.h), when it has any. Not on Qualcomm's driver (512.676, Adreno 740): an R32_UINT / R32G32_UINT view
         // puts that format in the image's format list, the driver then makes the image without UBWC, and Kirby Star Allies' G-buffer, drawn uncompressed, came out in five
-        // vertical strips (DM_VK_UBWC=0 gives the same strips with no such view); the declared format's views stay off there (docs/reference/rendering.md)
+        // vertical strips (DM_VK_UBWC=0 gives the same strips with no such view); the declared format's views stay off there (peanuts-docs/reference/rendering.md)
         // A compute shader's formats are read there too: img_retype (vka_draw.c) tells a raw access from a formatted one by them (vka_imgdecl.h vkid_float_rule)
         s->idecl_views = (uint8_t)(VKA_ENV("DM_VK_IMG_DECL", V.driver_id != VK_DRIVER_ID_QUALCOMM_PROPRIETARY) != 0);
         if (m && !why && (s->idecl_views || e->stage == DMSH_VK_STAGE_CS)) {

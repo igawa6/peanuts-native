@@ -38,7 +38,7 @@ public final class SmoothJvmTest {
         yes(!SmoothItems.hides(SmoothItems.ON_BY_DEFAULT, false), "a part turned off shows");
 
         // ---- The start's notes: a switch nothing reads is for testers, a player's own setting is not ----
-        yes(PlayerWords.forTesters("[RED] DM_VK_PACE_LOGG (env.txt) is not a switch of this build: nothing reads it; did you mean DM_VK_PACE_LOG? (docs/env_switches.tsv lists the switches)"), "an unknown switch");
+        yes(PlayerWords.forTesters("[RED] DM_VK_PACE_LOGG (env.txt) is not a switch of this build: nothing reads it; did you mean DM_VK_PACE_LOG? (peanuts-docs/reference/env_switches.tsv lists the switches)"), "an unknown switch");
         yes(PlayerWords.forTesters("[nxlaunch] DM_TEST_CRASH not taken: the test app only"), "DM_TEST_CRASH");
         yes(!PlayerWords.forTesters("[nxlaunch] Cheats: no cheat file for build 0123 and none imported"), "a cheat note is the player's");
         yes(!PlayerWords.forTesters("[nxlaunch] frame rate: the build has no complete 60 variant (pack.tsv variant row and 60/main.patched.bin): started Game owned"), "the cap they picked");

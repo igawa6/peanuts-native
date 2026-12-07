@@ -5,7 +5,7 @@
   not Local.
 - GuardHarness: GameActivity.guard's own body (cut out of GameActivity.java and compiled) keeps the line objects, so the placeholder LocalStart.lines
   writes reaches LocalStart.complete; and a start that is not Local gives exactly the lines it gave before the hook.
-- Every key of a Local start's lines is in docs/env_switches.tsv, so GameActivity's unknown-switch check (Readiness.unknownSwitches over the same names,
+- Every key of a Local start's lines is in peanuts-docs/reference/env_switches.tsv, so GameActivity's unknown-switch check (Readiness.unknownSwitches over the same names,
   BuildConfig.NX_ENV_SWITCHES) flags none of them.
 - The two hooks in GameActivity.start, each once and marked, and the hook list and inventory rows.
 The JVM parts are skipped without a JDK."""
@@ -21,7 +21,7 @@ APP = REPO / 'android/app/src'
 LOCAL = APP / 'main/java/dev/peanuts/local'
 TEST = APP / 'jvmtest/java/dev/peanuts/local/ArmedStartJvmTest.java'
 GAME = APP / 'main/java/dev/nxnative/android/GameActivity.java'
-SWITCHES = REPO / 'docs/env_switches.tsv'
+SWITCHES = REPO / 'peanuts-docs/reference/env_switches.tsv'
 
 HOOK_A = ('user.addAll(guard(dev.peanuts.play.PlayMode.lines(this, id, LinkPlay.env(this, id)), "Link Play", false));   '
           '// Game settings › Link Play (before the typed lines, which win)   // PEANUTS: ')

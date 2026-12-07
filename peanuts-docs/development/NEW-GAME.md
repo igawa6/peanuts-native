@@ -5,7 +5,7 @@
 Most of the work is automatic. Two things decide how long it takes:
 
 - **Does Banana Native already have a profile?** `ls dm/games/<title ID>`. If it does, skip to [Pack](#5-pack) and [Test](#7-test-on-the-device): the profile is tested upstream and only Peanuts' list is missing it.
-- **Does the game boot?** A provisional profile is a guess. A game that crashes or draws wrong needs a bring-up ([docs/agents](../../docs/agents/README.md), the [symptom index](../../docs/agents/symptoms.md)), which can take days.
+- **Does the game boot?** A provisional profile is a guess. A game that crashes or draws wrong needs a bring-up ([peanuts-docs/agents](../agents/README.md), the [symptom index](../agents/symptoms.md)), which can take days.
 
 Keep every game file and everything made from it outside the repository, beside the game (`<work dir>` below). Never commit or share them ([CONTRIBUTING.md](../../CONTRIBUTING.md#commit-and-pr-rules)).
 
@@ -46,7 +46,7 @@ The second line writes the title's icon beside the `.nup`, under the same name w
 
 `peanuts_build.py <files> --dry-run` builds `nximport_cli` first if it is missing, then stops at the profile check.
 
-**A collection whose games are programs of their own.** `nximport_cli --keys <prod.keys> probe <base .nsp>` prints a `programs` line when the title has more than one program (Hotline Miami Collection: `0 1 2`, a picker and two games, which the picker starts with `nn::oe::ExecuteProgram`; the host runs one program). Make a `.nup` of each game with `nup --program <n>`, same arguments otherwise, and give each its own profile under its program ID (the application's ID with `n` in the low byte, as `main.npdm` says): each is then a game of its own in the library. [01, multi-program updates](../../docs/agents/01-extract.md).
+**A collection whose games are programs of their own.** `nximport_cli --keys <prod.keys> probe <base .nsp>` prints a `programs` line when the title has more than one program (Hotline Miami Collection: `0 1 2`, a picker and two games, which the picker starts with `nn::oe::ExecuteProgram`; the host runs one program). Make a `.nup` of each game with `nup --program <n>`, same arguments otherwise, and give each its own profile under its program ID (the application's ID with `n` in the low byte, as `main.npdm` says): each is then a game of its own in the library. [01, multi-program updates](../../peanuts-docs/agents/01-extract.md).
 
 ## 2. A dump folder and the survey
 
@@ -87,7 +87,7 @@ python dm/gfx/tools/shader_split.py "<work dir>/dump/base/romfs" "<work dir>/dum
     "$P/shader_map.tsv" "$P/shader_facts.tsv" "$P/shader_pairs.tsv" "$P/pso_pairs.tsv"
 ```
 
-Its last line counts the shaders (`shaders: 47099 (compute 62, pixel 32861, vertex 14176); …`). Zero means the game keeps its shaders in a form `shader_split.py` does not read yet ([04-graphics.md](../../docs/agents/04-graphics.md)).
+Its last line counts the shaders (`shaders: 47099 (compute 62, pixel 32861, vertex 14176); …`). Zero means the game keeps its shaders in a form `shader_split.py` does not read yet ([04-graphics.md](../agents/04-graphics.md)).
 
 ### Games the PC split cannot read
 
@@ -103,7 +103,7 @@ What such a game needs, none of which was done for these three:
 
 1. A provisional pack of the code alone (`pack_android.py … --no-shaders`), and an app built with the provisional profile. The game has to boot far enough with no shader library to hand its shaders to NVN.
 2. A run on the device with the capture switch in the game's environment. `DM_NVN_SHDUMP=<folder>`: the host saves the control section and the code of every shader the game asks for that the library does not have (`dm/gfx/vk_android/vka_shader.c`, `<key>.ctl` and `<key>.code`), which is every shader, wherever the game keeps it. `DM_GLSLC_CAPTURE=<folder>`: the host saves each output of the game's own GLSLC (`dm/host/hle_glslc.c`), for a game that compiles at run time.
-3. The split again with those folders: it reads `nvn_shdump/` and `glslc_capture/` beside the RomFS (or `DM_NVN_SHDUMP_DIR` / `DM_GLSLC_CAPTURE`; `shader_split.py` `nvn_dumps`), and the map gets rows for them. A profile with `/glslc_capture/` rows is Fire Emblem: Three Houses' (`shader_groups … /glslc_capture/=runtime`): the PC builder refuses such a game unless the folder is given, and Build in the app runs the capture itself ([BUILDER.md](BUILDER.md#games-the-builder-refuses)). A dump holds only the shaders of the scenes that were played, so it is a start, not a full table; [04-graphics.md](../../docs/agents/04-graphics.md) uses it to find the container that was missed.
+3. The split again with those folders: it reads `nvn_shdump/` and `glslc_capture/` beside the RomFS (or `DM_NVN_SHDUMP_DIR` / `DM_GLSLC_CAPTURE`; `shader_split.py` `nvn_dumps`), and the map gets rows for them. A profile with `/glslc_capture/` rows is Fire Emblem: Three Houses' (`shader_groups … /glslc_capture/=runtime`): the PC builder refuses such a game unless the folder is given, and Build in the app runs the capture itself ([BUILDER.md](BUILDER.md#games-the-builder-refuses)). A dump holds only the shaders of the scenes that were played, so it is a start, not a full table; [04-graphics.md](../agents/04-graphics.md) uses it to find the container that was missed.
 
 A stop inside a reader is a fourth case, and the usual one for an engine the tools do read: the message names the file and the reason. Two were met on My Time at Sandrock (Unity 2021.3.26f1) and are fixed. `no bundle has a Shader type tree of the same hash to borrow`: a Unity release whose stripped files need a layout in `dm/gfx/tools/unityfs.py` `KNOWN_TREES`. Write it from that release's type tree (AssetRipper's TypeTreeDumps, `StructsDump/release/<version>.dump`), check it node for node, and check on the game that every Shader object reads to its exact end and that each blob's entries are all code or parameter entries. And a `[RED] <file>: error: … (its shaders are left out)` line: one object the reader could not take costs the whole file, so the count is too low rather than zero. Compare the count with what the engine's other games have.
 
@@ -157,7 +157,7 @@ In the test app:
 
 1. Settings › Library: **Keys** (your `prod.keys`), **Firmware** (your firmware folder or `.zip`), and the **game folder** (`/sdcard/Peanut Roms`).
 2. Install the companion, if there is one, from the catalog (eden-duo-companions), and check that its manifest's build IDs cover your build.
-3. Start the game from the library. Play about 20 seconds past the title, on the system driver, then on Turnip (Settings › GPU driver): that checks the bring-up, not the pull request. The pull request's runs are on its head build, at the evidence tier it asks for ([CONTRIBUTING.md](../../CONTRIBUTING.md#a-new-game-pull-request), Device evidence: Tier A a named phone and its log, Tier B 10 minutes of play on a named Turnip build for the release list), each with its full log and keys file ([08-new-game-pr.md](../../docs/agents/08-new-game-pr.md)).
+3. Start the game from the library. Play about 20 seconds past the title, on the system driver, then on Turnip (Settings › GPU driver): that checks the bring-up, not the pull request. The pull request's runs are on its head build, at the evidence tier it asks for ([CONTRIBUTING.md](../../CONTRIBUTING.md#a-new-game-pull-request), Device evidence: Tier A a named phone and its log, Tier B 10 minutes of play on a named Turnip build for the release list), each with its full log and keys file ([08-new-game-pr.md](../agents/08-new-game-pr.md)).
 4. Read the log: `/sdcard/Android/data/dev.nxnative.android.peanutstest/files/logs/<TITLE ID>-<time>.log` and its `.digest.txt` (or `python scripts/log_digest.py <log>`). Check the `[vk] driver:` line (Turnip is driver ID 18), `PN_BUILD_ID`, `shared font … firmware/fonts`, the `[nvn] frame` lines, `CRASH` and `[RED]`. The companion logs to logcat: `adb logcat -d | grep -E "mod_module|module_ready"` (want `module_ready=1 build_match=1`).
 5. Screenshots: `adb exec-out screencap -p > top.png`, and for the second screen `adb exec-out screencap -d <physical display id> -p > bottom.png` (the ids are in `adb shell dumpsys display | grep uniqueId`, as `local:<id>`).
 6. Collect the pipeline keys of each driver's run: `adb pull /sdcard/Android/data/dev.nxnative.android.peanutstest/files/temp/<TITLE ID>/vk_pipelines.keys keys-<driver>.keys` after each run (delete that folder before the first run, for a fresh cache). They go in the pull request as attachments ([CONTRIBUTING.md](../../CONTRIBUTING.md#a-new-game-pull-request), "Prewarm seed").

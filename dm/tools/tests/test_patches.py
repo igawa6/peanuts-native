@@ -77,7 +77,7 @@ class Registry(unittest.TestCase):
         # every patch file states its patches' binding: sdk_patches.py, and each profile in its patches.tsv or patches.py
         for where in {p.parent if p.name in GAME_FILES else p for p in MODS}:
             self.assertTrue(any(getattr(m, 'BINDING', None) for p, m in MODS.items() if p == where or p.parent == where and p.name in GAME_FILES),
-                            f'{where}: no BINDING (docs/agents/game-patches.md, "Binding")')
+                            f'{where}: no BINDING (peanuts-docs/agents/game-patches.md, "Binding")')
 
     def test_game_code_files_hold_only_code(self):
         # a game's tables are patches.tsv rows (data a build kit could carry, a variant's pinned rows file included); its patches.py keeps code only: FRAME_STEP functions

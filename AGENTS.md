@@ -19,7 +19,7 @@ upstream edit rows are needed for new changes. Leave the `PEANUTS` comments alre
 - A change to a file that came from Banana Native is fine where it belongs. Keep it to what the change needs; never
   reformat, restyle, or "fix" anything else in the file as part of an unrelated change.
 - A new default for a `DM_VK_*` switch that can change a game's look or timing ships as a default gate
-  (`docs/development.md`, Default gates): games keep the default they were checked with until their profile's
+  (`peanuts-docs/development/development.md`, Default gates): games keep the default they were checked with until their profile's
   `baseline` takes the new one. A proven core fix of the replay (it replaces the per-game rows that worked around
   it, with A/B runs on a phone across games) becomes the default for every game without a gate.
 - A fix that's true for every title belongs in the core (`dm/peanuts/`, or the shared host code). A fix true only
@@ -107,7 +107,7 @@ upstream edit rows are needed for new changes. Leave the `PEANUTS` comments alre
 
 - A fact about one title (why its profile needs a key, a measured frame rate, a known gap) → that title's own note
   (`dm/games/<id>/README.md` if Banana Native has the convention there).
-- A general mechanism (true for every title) → the relevant doc in Banana Native's own `docs/reference/` if it's a
+- A general mechanism (true for every title) → the relevant doc in Banana Native's own `peanuts-docs/reference/` if it's a
   Banana Native-level fact, or `PEANUTS.md`'s status log
   if it's Peanuts-specific and not yet stable enough for its own doc section.
 - Don't repeat a finding in two places — link to it.

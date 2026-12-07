@@ -147,7 +147,7 @@ void *plat_mem_reserve(size_t size) {
 }
 // Its name in /proc/self/maps (fails quietly where the kernel has no anonymous VMA names). The kernel merges two neighbouring anonymous mappings only when their names are
 // the same, so a fixed map inside the block (guest_release, the Vulkan replay's give-back) is named again: unnamed, every such map stayed a mapping of its own beside the
-// named rest, and the alias region's map and unmap churn left thousands of them (vm.max_map_count, docs/reference/memory.md). The flags must match as well (plat_guestmap.h)
+// named rest, and the alias region's map and unmap churn left thousands of them (vm.max_map_count, peanuts-docs/reference/memory.md). The flags must match as well (plat_guestmap.h)
 void plat_mem_name_guest(void *p, size_t n) { prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, p, n, "nxnative guest"); }
 // Lines of /proc/self/maps, counted in a stack buffer (no allocation: at the limit malloc may need a new mapping itself); vm.max_map_count read once
 int plat_maps_count(int *max) {

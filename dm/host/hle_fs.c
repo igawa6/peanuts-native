@@ -774,7 +774,7 @@ static int aoc_dir(char *dir, size_t n, int index) {
 }
 // Whether add-on content <index> can be mounted: its DM_AOC_DIR entry is there and, for a .nup or a RomFS image, opens as an image (a .nup: an addon package of that
 // index with a RomFS, nup_image.h "aoc/<index>"; an image: complete). hle_misc.c aoc_load reports only these as owned, so a DLC that cannot be read is one [RED] line and
-// the game runs as on hardware without it: a launcher link to a .nup without that add-on stopped the game with a FATAL at its mount (Forgejo #30, docs/reference/packing.md)
+// the game runs as on hardware without it: a launcher link to a .nup without that add-on stopped the game with a FATAL at its mount (Forgejo #30, peanuts-docs/reference/packing.md)
 int dm_aoc_usable(int index) {
     char dir[1024]; struct stat st; const char *base = getenv("DM_AOC_DIR");
     if (!aoc_dir(dir, sizeof dir, index)) {

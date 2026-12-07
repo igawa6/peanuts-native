@@ -68,7 +68,7 @@ class Wiring(unittest.TestCase):
 
     def test_smoother_next_start_has_its_switch(self):
         self.assertIn('ShaderWatch.on(a, tid, on)', read(TAB))
-        self.assertNotIn('until that tab is open', read(REPO / 'docs/env_switches.tsv'))
+        self.assertNotIn('until that tab is open', read(REPO / 'peanuts-docs/reference/env_switches.tsv'))
 
     def test_texts(self):
         for f in (TAB, INGAME / 'Power.java', LAUNCHER / 'InGamePeanuts.java'):

@@ -39,7 +39,7 @@ The base game alone (v0) is not listed: its build IDs were not surveyed.
 ## Shaders
 
 - `shaders: 2600 (compute 14, geometry 2, pixel 1253, vertex 1331); sources data 2596, main 4`. No `[RED]` line.
-- `shader_pairs.tsv` has 2 pairs and `pso_pairs.tsv` 1,333 rows: before Unity 2019.3 each blob entry holds one stage, so the pass pairs go to the supplemental table ([Legacy Unity stages lose their pass partners](../../../docs/reference/shaders.md#legacy-unity-stages-lose-their-pass-partners)), as in the other Unity 2017.4 profiles.
+- `shader_pairs.tsv` has 2 pairs and `pso_pairs.tsv` 1,333 rows: before Unity 2019.3 each blob entry holds one stage, so the pass pairs go to the supplemental table ([Legacy Unity stages lose their pass partners](../../../peanuts-docs/reference/shaders.md#legacy-unity-stages-lose-their-pass-partners)), as in the other Unity 2017.4 profiles.
 - **Targeted split** (`shader_files.tsv`, from a full split with `DM_SPLIT_FILES`): 27 of the 144 RomFS files (341 of 2,420 MiB). `DM_SPLIT_TARGETED=1` into a separate folder: `targeted split: its tables are the profile's, byte for byte`, and its four tables and package are the same as the full split's. On an M-series Mac: full 6.5 s, targeted 2.4 s.
 
 ## Smoke route

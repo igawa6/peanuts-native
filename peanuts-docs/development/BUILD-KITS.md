@@ -76,7 +76,7 @@ its kit carries them.
 ## Baselines
 
 A game's `baseline` in its `game.tsv` (0 without one) is the default-gate epoch it was checked at
-([docs/development.md, Default gates](../../docs/development.md#default-gates)). The runtime profile (`profile.bin`) carries it, so it travels in the kit,
+([peanuts-docs/development/development.md, Default gates](development.md#default-gates)). The runtime profile (`profile.bin`) carries it, so it travels in the kit,
 and from 0.2.0 on the manifest names it in its eighth column: the manifest is what an app reads before it downloads a kit, so it knows a kit's baseline
 without the download.
 
@@ -374,7 +374,7 @@ deletes and writes nothing.
 - **The library check**: a pack whose record names the kit's shader inputs (`Kits.keep`) checks its library against them, not the game
   index's: a kit fix with new shader tables counts from the build that takes it, and **Play now** plays the library the pack has.
 - **Which record does what**: a pack keeps two records of what made it, for two jobs.
-  - `pack.tsv`'s contract rows (`Pack.contract`; [The pack contract](../../docs/reference/packing.md)) say what the pack is: `rewrite_key <module> <key>`,
+  - `pack.tsv`'s contract rows (`Pack.contract`; [The pack contract](../reference/packing.md)) say what the pack is: `rewrite_key <module> <key>`,
     each module's whole key (its bytes, the rewriter, the app's `sdk_patches.tsv` rows and the kit's part), and `chain <id>`, its library's shader chain.
     Whether the pack is current for this app is decided there and by the key files (`PackCheck`, `RewriteKey`), never by a kit.
   - `<pack>/kit/kit.tsv` says which kit the pack was built with. Its `code` and `shader_inputs` rows hold only the kit's part of each step's key.

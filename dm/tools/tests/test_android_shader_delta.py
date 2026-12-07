@@ -409,7 +409,7 @@ class Abi(unittest.TestCase):
             assert match is not None
             return match.group(1)
         self.assertEqual(define('VKA_ABI_COMPAT_FOR'), delta.abi_digest(),
-                         'DMSH_VK_ABI moved: check vka_abi_compat.h\'s rows against the ABI headers\' diff, then raise VKA_ABI_COMPAT_FOR (docs/reference/shaders.md)')
+                         'DMSH_VK_ABI moved: check vka_abi_compat.h\'s rows against the ABI headers\' diff, then raise VKA_ABI_COMPAT_FOR (peanuts-docs/reference/shaders.md)')
         rows = re.findall(r'\{"([0-9a-f]{12})",', h)
         self.assertEqual(define('DMSH_VK_ABI_COMPAT').split(), rows, 'DMSH_VK_ABI_COMPAT (the launcher\'s list) is the table\'s ABIs in order')
         self.assertNotIn(delta.abi_digest(), rows)

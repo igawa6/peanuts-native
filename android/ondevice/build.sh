@@ -87,7 +87,7 @@ if [[ $WHAT == all || $WHAT == python || $WHAT == zbic ]]; then
   if grep -qaF "$HOME" $S/lib/libdmsh_spvn.so; then echo "[RED] $S/lib/libdmsh_spvn.so names this machine's home folder"; exit 1; fi
   # PEANUTS end
   # PEANUTS begin: libdmsh_rwspin.so (dm/tools/rwspin_native/rwspin.c): the rewriter's spin wait search in C, which patch_nso.py loads through ctypes by its bare
-  # name; without it the phone runs the same search in Python (docs/reference/rewriter.md, "The spin wait search in C")
+  # name; without it the phone runs the same search in Python (peanuts-docs/reference/rewriter.md, "The spin wait search in C")
   sh $HERE/../../dm/tools/rwspin_native/build.sh $S/lib/libdmsh_rwspin.so $=CC
   $BIN/llvm-strip --strip-debug $S/lib/libdmsh_rwspin.so
   if grep -qaF "$HOME" $S/lib/libdmsh_rwspin.so; then echo "[RED] $S/lib/libdmsh_rwspin.so names this machine's home folder"; exit 1; fi

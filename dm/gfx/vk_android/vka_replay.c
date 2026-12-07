@@ -98,7 +98,7 @@ static void apply_env(const char *head, size_t n) {
 }
 
 // A region goes at the live run's own address when that is free here (the guest block's range, 0x4000000000 and up, is free in the replayer's process): the game keeps GPU addresses
-// inside pool memory (pointers to buffers its shaders follow: docs/reference/shaders.md, global memory at an address loaded from memory), which a region moved elsewhere would leave
+// inside pool memory (pointers to buffers its shaders follow: peanuts-docs/reference/shaders.md, global memory at an address loaded from memory), which a region moved elsewhere would leave
 // pointing at nothing; at a fresh address those reads go astray (the first replays of DKB's tunnel drew NaN blobs and black walls). Otherwise a fresh mapping at the same offset
 // within 64 KiB as the live one
 static uint64_t rp_moved;
@@ -245,7 +245,7 @@ __attribute__((visibility("default"))) int nxhost_replay(int argc, char **argv) 
         return worst;
     }
     uint64_t tl0 = mono();
-    nvn_serial_floor(1ull << 61);   // the replay's own objects take serials above the capture's (docs/reference/nvn-objects.md)
+    nvn_serial_floor(1ull << 61);   // the replay's own objects take serials above the capture's (peanuts-docs/reference/nvn-objects.md)
     // The file is mapped (private: decoding writes into the chunks); chunks of up to 16 MB are copied out, aligned, the large ones (pool bytes, texture contents) are read in place
     int fd = open(path, O_RDONLY); if (fd < 0) RFAIL("%s: cannot read", path);
     struct stat sb; fstat(fd, &sb); size_t fn = (size_t)sb.st_size;

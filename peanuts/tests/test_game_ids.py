@@ -44,7 +44,7 @@ class GameIds(unittest.TestCase):
         self.assertTrue(check_game_ids.is_shared('dm/host/hle_fs.c'))
         self.assertTrue(check_game_ids.is_shared('android/app/src/main/java/dev/peanuts/X.java'))
         for p in ('dm/host/tests/t_x.c', 'dm/tools/docs_patches.py', 'dm/games/0100ABCD00010000/patches.py', 'dm/third_party/zstd/zstd.c', 'dm/gfx/nvn/nvn_mtl.m',
-                  'docs/reference/rendering.md', 'peanuts/tests/test_x.py'):
+                  'peanuts-docs/reference/rendering.md', 'peanuts/tests/test_x.py'):
             self.assertFalse(check_game_ids.is_shared(p), p)
 
 

@@ -31,7 +31,7 @@ Source: [Fl4sh9174 Switch emulator mods](https://github.com/Fl4sh9174/Switch-Emu
 
 ## Found on this game
 
-- [Reviewed community FPS timing plans on Android](../../../docs/reference/frame-rate.md#reviewed-community-fps-timing-plans-on-android): exact-build clock and activity corrections, including Game owned and supported target bounds.
+- [Reviewed community FPS timing plans on Android](../../../peanuts-docs/reference/frame-rate.md#reviewed-community-fps-timing-plans-on-android): exact-build clock and activity corrections, including Game owned and supported target bounds.
 
 <!-- PEANUTS begin: picture shapes -->
 ## Picture shapes (Android)

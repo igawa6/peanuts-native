@@ -43,7 +43,7 @@ No `patches.py` and no `shader_key_skip`: no shader was missing from the library
 
 - RomFS: 2,822 files, 6.80 GB: 2,674 cooked packages (`BmGame/CookedSwitch/*.xxx`, 3.98 GB), the texture cache (`Textures.tfc`), 42 Bink movies (`BmGame/Movies/*.bik`, 2.82 GB), the localised config files (`Coalesced_*.bin`) and the global shader cache (`GlobalShaderCache-Switch.bin`, `BMSG`).
 - The packages' chunks are Oodle Leviathan (`8c 0c`) in blocks of 0x20000 bytes; Batman: Arkham Knight's are Mermaid (`8c 0a`).
-- No `CombinedShaderCache-Switch.xxx`, unlike Batman: Arkham Knight: the materials' shaders are inside the cooked packages themselves. `shader_split.py` decodes every package and finds them with the same reader ([Unreal Engine 3 shader caches (Oodle packages)](../../../docs/reference/shaders.md#unreal-engine-3-shader-caches-oodle-packages)): 41,809 shaders (30,155 pixel, 11,654 vertex), the vertex shaders paired as single-stage programs with a cover of one pixel shader (`19ef1cd147c3eee9`; Batman: Arkham Knight's split picks two). The conflicts table is empty.
+- No `CombinedShaderCache-Switch.xxx`, unlike Batman: Arkham Knight: the materials' shaders are inside the cooked packages themselves. `shader_split.py` decodes every package and finds them with the same reader ([Unreal Engine 3 shader caches (Oodle packages)](../../../peanuts-docs/reference/shaders.md#unreal-engine-3-shader-caches-oodle-packages)): 41,809 shaders (30,155 pixel, 11,654 vertex), the vertex shaders paired as single-stage programs with a cover of one pixel shader (`19ef1cd147c3eee9`; Batman: Arkham Knight's split picks two). The conflicts table is empty.
 - `shader_files.tsv`: the 575 packages that hold shaders. Full split 17.7 s, targeted split 10.2 s (x86-64 Linux, WSL2); the four tables of the two are the same, byte for byte, and the profile's.
 
 ## Movies
@@ -69,7 +69,7 @@ No `patches.py` and no `shader_key_skip`: no shader was missing from the library
 ## Open
 
 - #2129 and #1773 landing; then the tables and the library from `dev`, and a smoke run on a build of this branch.
-- On Qualcomm's driver, once in the 30-minute soak, a bright star-shaped artifact in the middle of the screen for a few seconds, not seen on Turnip; nothing in the log. It looks like a value out of range spread by the bloom pass (the class of [A NaN kept in a target by ONE, ZERO blending (Android)](../../../docs/reference/rendering.md)); not tracked down yet.
+- On Qualcomm's driver, once in the 30-minute soak, a bright star-shaped artifact in the middle of the screen for a few seconds, not seen on Turnip; nothing in the log. It looks like a value out of range spread by the bloom pass (the class of [A NaN kept in a target by ONE, ZERO blending (Android)](../../../peanuts-docs/reference/rendering.md)); not tracked down yet.
 - The app's own import and Prepare of the NSP (the runs used a pack made on a PC from the same tree).
 - `pso_manifest.tsv` and a prewarm seed (the runs' pipeline keys).
 

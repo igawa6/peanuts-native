@@ -32,12 +32,12 @@ AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, 12 GB, Android 13); the test app's b
 
 ## Shaders
 
-The RomFS is two Blobfish `.hvp` archives, `boot.hvp` (2 MB, 747 files) and `data.hvp` (382 MB, 9,978 files), with stored and LZO1X entries (`dm/gfx/tools/hvp.py`). `main` holds 115 shaders: the engine's own, built in. The game's 12 custom materials are compiled offline into SERZ shader packages, `zoe/nx/*.zfx` in `boot.hvp`, which the game hands to `nvnProgramSetShadersExt` at run time: 24 shaders, 8 vertex and 8 pixel variants of them in `custom_flash_shader_instancing.zfx`, the rest one pair per package. Vertex variant i is paired with pixel variant i (`shader_split.py` `hvp_shaders`; [reference](../../../docs/reference/shaders.md#shader-packages-in-blobfishs-hvp-archives)). `data.hvp` holds no shader. `shader_files.tsv` names `boot.hvp`, so the targeted split reads it.
+The RomFS is two Blobfish `.hvp` archives, `boot.hvp` (2 MB, 747 files) and `data.hvp` (382 MB, 9,978 files), with stored and LZO1X entries (`dm/gfx/tools/hvp.py`). `main` holds 115 shaders: the engine's own, built in. The game's 12 custom materials are compiled offline into SERZ shader packages, `zoe/nx/*.zfx` in `boot.hvp`, which the game hands to `nvnProgramSetShadersExt` at run time: 24 shaders, 8 vertex and 8 pixel variants of them in `custom_flash_shader_instancing.zfx`, the rest one pair per package. Vertex variant i is paired with pixel variant i (`shader_split.py` `hvp_shaders`; [reference](../../../peanuts-docs/reference/shaders.md#shader-packages-in-blobfishs-hvp-archives)). `data.hvp` holds no shader. `shader_files.tsv` names `boot.hvp`, so the targeted split reads it.
 
 ## Host fixes this game needed
 
-- [Touch screen states fill every entry asked for](../../../docs/reference/services.md#touch-screen-states-fill-every-entry-asked-for) (the touch history).
-- [The window presents by the origin it was initialized under](../../../docs/reference/rendering.md#the-window-presents-by-the-origin-it-was-initialized-under).
+- [Touch screen states fill every entry asked for](../../../peanuts-docs/reference/services.md#touch-screen-states-fill-every-entry-asked-for) (the touch history).
+- [The window presents by the origin it was initialized under](../../../peanuts-docs/reference/rendering.md#the-window-presents-by-the-origin-it-was-initialized-under).
 
 ## Open
 

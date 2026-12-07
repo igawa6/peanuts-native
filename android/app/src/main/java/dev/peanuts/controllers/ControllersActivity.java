@@ -512,7 +512,7 @@ public final class ControllersActivity extends Activity implements InputManager.
         say(v != null ? "It rumbles now." : sentOnByAyn(d) ? "No rumble: the AYN Thor's mapping service passes this controller on without it." : "This controller cannot rumble.");
     }
 
-    /** Sent on by the AYN Thor's mapping service: AYN's IDs with the controller's own name. Its copy carries no rumble (docs/reference/services.md) */
+    /** Sent on by the AYN Thor's mapping service: AYN's IDs with the controller's own name. Its copy carries no rumble (peanuts-docs/reference/services.md) */
     private static boolean sentOnByAyn(InputDevice d) { return d.getVendorId() == PadKind.AYN && PadPrefs.kind(d) != PadKind.HANDHELD; }
 
     private void change() {

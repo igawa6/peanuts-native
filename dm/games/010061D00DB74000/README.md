@@ -26,10 +26,10 @@ Played at the game's own 60 fps (the log's `main` build `9c4f2a47916b6a5478548ad
 
 | Setting | Where | Why |
 |---|---|---|
-| ThreadedStreamBuffer load-acquires (129, `ldr` → `ldar`) | the rewriter's Unity 2018 rule (`dm/tools/patch_nso.py`, `unity_tsb_sites`), no profile row: on `main` 1.0.2 it changes exactly the 129 loads the profile listed as cut rows before the rule | without them the game stopped once in about 34 minutes of play: [Unity's stream buffer handshake loses a wake-up](../../../docs/reference/threads.md#unitys-stream-buffer-handshake-loses-a-wake-up-on-apple-cores) |
+| ThreadedStreamBuffer load-acquires (129, `ldr` → `ldar`) | the rewriter's Unity 2018 rule (`dm/tools/patch_nso.py`, `unity_tsb_sites`), no profile row: on `main` 1.0.2 it changes exactly the 129 loads the profile listed as cut rows before the rule | without them the game stopped once in about 34 minutes of play: [Unity's stream buffer handshake loses a wake-up](../../../peanuts-docs/reference/threads.md#unitys-stream-buffer-handshake-loses-a-wake-up-on-apple-cores) |
 | the profile's other keys | [`game.tsv`](game.tsv) | the provisional profile's guesses, unchanged |
 
-The stop (Turnip T30, about 6 minutes into play): the main thread waiting after posting to UnityGfxDeviceWorker and the worker asleep beside the reader's check at `main+0x1fdcf74`; the mechanism is in [threads.md](../../../docs/reference/threads.md#unitys-stream-buffer-handshake-loses-a-wake-up-on-apple-cores).
+The stop (Turnip T30, about 6 minutes into play): the main thread waiting after posting to UnityGfxDeviceWorker and the worker asleep beside the reader's check at `main+0x1fdcf74`; the mechanism is in [threads.md](../../../peanuts-docs/reference/threads.md#unitys-stream-buffer-handshake-loses-a-wake-up-on-apple-cores).
 
 ## Frame rate
 
@@ -41,7 +41,7 @@ The game runs at its own 60 fps (Game owned: the profile has no frame rate rows)
 |---|---|---|---|---|
 | `v131072` | `1.0.2` | `9c4f2a47916b6a5478548adc62a3a87c` | `8df876f80ce4ceee62360b31405c452f` | `3ae34e689d7a35f13cbf42bfd672af8b` |
 
-The base game (`v0`) is not listed: the update is the package build. The jump tables of `main` build `228b944fcb08ae56180369be66727558` in [the rewriter reference](../../../docs/reference/rewriter.md#loaded-method-pointer-tail-call-before-an-error-block) are from another build of this game; 1.0.2's `main` rewrote with the same rule and no stop.
+The base game (`v0`) is not listed: the update is the package build. The jump tables of `main` build `228b944fcb08ae56180369be66727558` in [the rewriter reference](../../../peanuts-docs/reference/rewriter.md#loaded-method-pointer-tail-call-before-an-error-block) are from another build of this game; 1.0.2's `main` rewrote with the same rule and no stop.
 
 ## Shaders
 

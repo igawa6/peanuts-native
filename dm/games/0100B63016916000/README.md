@@ -49,7 +49,7 @@ A bounded Turnip test of the 60 target reached roughly 59–60 fps after loading
 
 ## Found on this game
 
-- [Android optional high frame limits](../../../docs/reference/frame-rate.md#android-optional-high-frame-limits): profile opt-in and precedence over remembered own-rate detection.
+- [Android optional high frame limits](../../../peanuts-docs/reference/frame-rate.md#android-optional-high-frame-limits): profile opt-in and precedence over remembered own-rate detection.
 
 ## Files
 
