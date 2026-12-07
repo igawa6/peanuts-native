@@ -5,6 +5,13 @@
 // The vertex module w (nw words) with the vec4 float Input variables at the locations of umask retyped as uvec4 and those of smask as ivec4, every load of them bit-cast back
 // to float: the shader then sees the integer register bits Maxwell's fetch gives an integer format. A malloc'd copy (*out_nw words), or NULL with the reason in err
 uint32_t *vka_spv_vin_retype(const uint32_t *w, size_t nw, uint32_t umask, uint32_t smask, size_t *out_nw, char *err, size_t errn);
+// Vertex input arrays (vka_spvpatch.c). The locations the vertex entry point's Input variables at a Location occupy, an array of 32-bit scalars or vectors one location an
+// element (any other shape its first location only); *types the DMSH_VK_TYPE_* of each (2 bits a location). 0 when it has none
+uint32_t vka_spv_vin_locations(const uint32_t *w, size_t nw, uint64_t *types);
+// The vertex module with each Input array of vec4 float that covers a location of locs made one vec4 Input variable an element (Location the array's plus the element),
+// copied into a Private array of the same type at the start of the entry point's function, every access chain into the array or load of it reading that copy:
+// malloc'd (*out_nw words), NULL with the reason in err when no array covers locs or one is used otherwise
+uint32_t *vka_spv_vin_split(const uint32_t *w, size_t nw, uint32_t locs, size_t *out_nw, char *err, size_t errn);
 // Subgroup operations and built-ins rewritten as subgroups of one invocation, for a stage the device runs none in (vka_spvpatch.c). A malloc'd copy (*out_nw words,
 // *changed = 1), NULL with err empty when the module has none, NULL with the reason in err when it cannot be rewritten
 uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, int *changed, char *err, size_t errn);
@@ -68,3 +75,11 @@ uint32_t *vka_spv_precise_depth(const uint32_t *words, size_t count, size_t *out
 // the calls replaced); NULL with err empty when there is none, NULL with the reason in err when it cannot be rewritten
 uint32_t *vka_spv_quad_shfl(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);
 // PEANUTS end
+
+// Fragment input arrays (vka_spvpatch.c): when a fragment module declares a vec4 float Input array at a Location, the translator drops per-location Flat / NoPerspective
+// qualifiers from the Maxwell SPH interpolation map. vka_spv_fs_in_arrays returns the bitmask of locations covered by such Input arrays (0 when none); vka_spv_fs_imap splits
+// each array overlapping (flat_mask | nopersp_mask) into individual vec4 Input variables with those decorations (omitting Centroid / Sample on Flat elements), routing
+// constant-indexed element accesses directly to the element variables and dynamic accesses (or whole-array loads) through a Private copy filled at entry. NULL with err empty
+// when no array overlaps the masks; NULL with err on failure
+uint32_t vka_spv_fs_in_arrays(const uint32_t *w, size_t nw);
+uint32_t *vka_spv_fs_imap(const uint32_t *w, size_t nw, uint32_t flat_mask, uint32_t nopersp_mask, size_t *out_nw, char *err, size_t errn);

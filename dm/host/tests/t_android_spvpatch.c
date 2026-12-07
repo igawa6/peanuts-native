@@ -300,6 +300,37 @@ static int float_images(const uint32_t *w, size_t n) {   // OpTypeImage of a 32-
     return k;
 }
 // PEANUTS end
+// Vertex input arrays (assembled with spirv-as, valid for Vulkan 1.0). SPV_VIN_ARR: a vec4[4] at Location 0 (element 2 read by a constant, element sel's x by a
+// computed index), a vec4 at Location 4, a uint `sel` at Location 5; its Input pointer to vec4 declared after the array.
+// SPV_VIN_ARR_ONLY: a vec4[3] at Location 1, the module's only input (element 2's x by constants, all of it loaded), a function-scope variable before the body
+static const uint32_t SPV_VIN_ARR[166] = {
+    0x07230203, 0x00010000, 0x00070000, 0x0000001f, 0x00000000, 0x00020011, 0x00000001, 0x0003000e, 0x00000000, 0x00000001, 0x0009000f, 0x00000000,
+    0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00000004, 0x00000005, 0x00030005, 0x00000002, 0x00727261, 0x00040047, 0x00000002,
+    0x0000001e, 0x00000000, 0x00040047, 0x00000003, 0x0000001e, 0x00000004, 0x00040047, 0x00000004, 0x0000001e, 0x00000005, 0x00040047, 0x00000005,
+    0x0000000b, 0x00000000, 0x00020013, 0x00000006, 0x00030021, 0x00000007, 0x00000006, 0x00030016, 0x00000008, 0x00000020, 0x00040017, 0x00000009,
+    0x00000008, 0x00000004, 0x00040015, 0x0000000a, 0x00000020, 0x00000000, 0x00040015, 0x0000000b, 0x00000020, 0x00000001, 0x0004002b, 0x0000000a,
+    0x0000000c, 0x00000004, 0x0004002b, 0x0000000b, 0x0000000d, 0x00000000, 0x0004002b, 0x0000000b, 0x0000000e, 0x00000002, 0x0004001c, 0x0000000f,
+    0x00000009, 0x0000000c, 0x00040020, 0x00000010, 0x00000001, 0x0000000f, 0x0004003b, 0x00000010, 0x00000002, 0x00000001, 0x00040020, 0x00000011,
+    0x00000001, 0x00000009, 0x0004003b, 0x00000011, 0x00000003, 0x00000001, 0x00040020, 0x00000012, 0x00000001, 0x0000000a, 0x0004003b, 0x00000012,
+    0x00000004, 0x00000001, 0x00040020, 0x00000013, 0x00000001, 0x00000008, 0x00040020, 0x00000014, 0x00000003, 0x00000009, 0x0004003b, 0x00000014,
+    0x00000005, 0x00000003, 0x00050036, 0x00000006, 0x00000001, 0x00000000, 0x00000007, 0x000200f8, 0x00000015, 0x0004003d, 0x00000009, 0x00000016,
+    0x00000003, 0x00050041, 0x00000011, 0x00000017, 0x00000002, 0x0000000e, 0x0004003d, 0x00000009, 0x00000018, 0x00000017, 0x0004003d, 0x0000000a,
+    0x00000019, 0x00000004, 0x00060041, 0x00000013, 0x0000001a, 0x00000002, 0x00000019, 0x0000000d, 0x0004003d, 0x00000008, 0x0000001b, 0x0000001a,
+    0x00050081, 0x00000009, 0x0000001c, 0x00000016, 0x00000018, 0x00070050, 0x00000009, 0x0000001d, 0x0000001b, 0x0000001b, 0x0000001b, 0x0000001b,
+    0x00050081, 0x00000009, 0x0000001e, 0x0000001c, 0x0000001d, 0x0003003e, 0x00000005, 0x0000001e, 0x000100fd, 0x00010038};
+static const uint32_t SPV_VIN_ARR_ONLY[139] = {
+    0x07230203, 0x00010000, 0x00070000, 0x0000001b, 0x00000000, 0x00020011, 0x00000001, 0x0003000e, 0x00000000, 0x00000001, 0x0007000f, 0x00000000,
+    0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00040047, 0x00000002, 0x0000001e, 0x00000001, 0x00040047, 0x00000003, 0x0000000b,
+    0x00000000, 0x00020013, 0x00000004, 0x00030021, 0x00000005, 0x00000004, 0x00030016, 0x00000006, 0x00000020, 0x00040017, 0x00000007, 0x00000006,
+    0x00000004, 0x00040015, 0x00000008, 0x00000020, 0x00000001, 0x00040015, 0x00000009, 0x00000020, 0x00000000, 0x0004002b, 0x00000009, 0x0000000a,
+    0x00000003, 0x0004002b, 0x00000008, 0x0000000b, 0x00000000, 0x0004002b, 0x00000008, 0x0000000c, 0x00000002, 0x0004001c, 0x0000000d, 0x00000007,
+    0x0000000a, 0x00040020, 0x0000000e, 0x00000001, 0x0000000d, 0x0004003b, 0x0000000e, 0x00000002, 0x00000001, 0x00040020, 0x0000000f, 0x00000001,
+    0x00000006, 0x00040020, 0x00000010, 0x00000007, 0x00000007, 0x00040020, 0x00000011, 0x00000003, 0x00000007, 0x0004003b, 0x00000011, 0x00000003,
+    0x00000003, 0x00050036, 0x00000004, 0x00000001, 0x00000000, 0x00000005, 0x000200f8, 0x00000012, 0x0004003b, 0x00000010, 0x00000013, 0x00000007,
+    0x00060041, 0x0000000f, 0x00000014, 0x00000002, 0x0000000c, 0x0000000b, 0x0004003d, 0x00000006, 0x00000015, 0x00000014, 0x0004003d, 0x0000000d,
+    0x00000016, 0x00000002, 0x00050051, 0x00000007, 0x00000017, 0x00000016, 0x00000001, 0x0003003e, 0x00000013, 0x00000017, 0x0004003d, 0x00000007,
+    0x00000018, 0x00000013, 0x00070050, 0x00000007, 0x00000019, 0x00000015, 0x00000015, 0x00000015, 0x00000015, 0x00050081, 0x00000007, 0x0000001a,
+    0x00000018, 0x00000019, 0x0003003e, 0x00000003, 0x0000001a, 0x000100fd, 0x00010038};
 static int loc_of(const uint32_t *w, size_t n, uint32_t loc, uint32_t *var) {
     for (size_t i = 5; i < n && (w[i] >> 16); i += w[i] >> 16) if ((w[i] & 0xffff) == 71 && (w[i] >> 16) >= 4 && w[i + 2] == 30 && w[i + 3] == loc) { if (var) *var = w[i + 1]; return 1; }
     return 0;
@@ -307,6 +338,15 @@ static int loc_of(const uint32_t *w, size_t n, uint32_t loc, uint32_t *var) {
 static int storage_of(const uint32_t *w, size_t n, uint32_t var) {
     for (size_t i = 5; i < n && (w[i] >> 16); i += w[i] >> 16) if ((w[i] & 0xffff) == 59 && w[i + 2] == var) return (int)w[i + 3];
     return -1;
+}
+static int in_loc_of(const uint32_t *w, size_t n, uint32_t loc, uint32_t *var) {
+    for (size_t i = 5; i < n && (w[i] >> 16); i += w[i] >> 16)
+        if ((w[i] & 0xffff) == 71 && (w[i] >> 16) >= 4 && w[i + 2] == 30 && w[i + 3] == loc && storage_of(w, n, w[i + 1]) == 1) { if (var) *var = w[i + 1]; return 1; }
+    return 0;
+}
+static int has_dec(const uint32_t *w, size_t n, uint32_t var, uint32_t dec) {
+    for (size_t i = 5; i < n && (w[i] >> 16); i += w[i] >> 16) if ((w[i] & 0xffff) == 71 && (w[i] >> 16) >= 3 && w[i + 1] == var && w[i + 2] == dec) return 1;
+    return 0;
 }
 int main(void) {
     int val = have_val();
@@ -352,6 +392,39 @@ int main(void) {
     }
     CHECK(!vka_spv_vin_retype(SPV_TRI_VERT, n, 4, 0, &on, err, sizeof err), "a location the module does not read is refused");
     CHECK(!vka_spv_vin_retype(SPV_TRI_VERT, n, 1, 1, &on, err, sizeof err), "a location both uint and int is refused");
+    {   // Vertex input arrays: their locations (vka_spv_vin_locations), an array as single inputs beside a Private copy (vka_spv_vin_split),
+        // and its elements retyped through that split (vka_spv_vin_retype)
+        size_t an = sizeof SPV_VIN_ARR / 4, bn = sizeof SPV_VIN_ARR_ONLY / 4; uint64_t ty = 0; uint32_t var = 0;
+        CHECK(vka_spv_vin_locations(SPV_VIN_ARR, an, &ty) == 0x3f && ty == 2ull << 10, "vec4[4] at 0, vec4 at 4, uint at 5: locations 0x3f, 5 a uint (types %#llx)", (unsigned long long)ty);
+        CHECK(vka_spv_vin_locations(SPV_VIN_ARR_ONLY, bn, &ty) == 0xe && !ty, "vec4[3] at 1: locations 0xe");
+        CHECK(vka_spv_vin_locations(SPV_TRI_VERT, n, &ty) == 3, "the selftest vertex shader: locations 0 and 1");
+        uint32_t *s = vka_spv_vin_split(SPV_VIN_ARR, an, 0x2, &on, err, sizeof err);
+        CHECK(s, "array not split: %s", err);
+        if (s) {
+            CHECK(vka_spv_vin_locations(s, on, &ty) == 0x3f && ty == 2ull << 10, "split: the same locations and types");
+            for (uint32_t l = 0; l < 4; l++) CHECK(loc_of(s, on, l, &var) && storage_of(s, on, var) == 1, "split: element %u an Input variable at its location", l);
+            CHECK(count_op(s, on, 59) == count_op(SPV_VIN_ARR, an, 59) + 4, "split: the array's variable made four element variables and a Private copy");
+            CHECK(count_op(s, on, 80) == count_op(SPV_VIN_ARR, an, 80) + 1 && count_op(s, on, 62) == count_op(SPV_VIN_ARR, an, 62) + 1, "split: the copy built and stored once");
+            if (val) CHECK(validate(s, on, "split vertex array"), "valid split SPIR-V");
+            free(s);
+        }
+        uint32_t *r = vka_spv_vin_retype(SPV_VIN_ARR, an, 0x2, 0x8, &on, err, sizeof err);
+        CHECK(r, "array elements 1 / 3 not retyped: %s", err);
+        if (r) {
+            CHECK(count_op(r, on, 124) >= count_op(SPV_VIN_ARR, an, 124) + 2, "a bitcast after the loads of elements 1 and 3");
+            CHECK(loc_of(r, on, 1, &var) && storage_of(r, on, var) == 1, "element 1 an Input variable");
+            if (val) CHECK(validate(r, on, "retyped vertex array"), "valid retyped array SPIR-V");
+            free(r);
+        }
+        r = vka_spv_vin_retype(SPV_VIN_ARR_ONLY, bn, 0x4, 0, &on, err, sizeof err);
+        CHECK(r, "an element of the only input array not retyped: %s", err);
+        if (r) { if (val) CHECK(validate(r, on, "retyped only array"), "valid retyped only-array SPIR-V"); free(r); }
+        r = vka_spv_vin_retype(SPV_VIN_ARR, an, 0x10, 0, &on, err, sizeof err);
+        CHECK(r && count_op(r, on, 80) == count_op(SPV_VIN_ARR, an, 80), "the single input beside an array retyped without a split");
+        free(r);
+        CHECK(!vka_spv_vin_split(SPV_VIN_ARR, an, 0x10, &on, err, sizeof err) && err[0], "a location in no array: no split");
+        CHECK(!vka_spv_vin_retype(SPV_VIN_ARR, an, 0x40, 0, &on, err, sizeof err), "a location the module does not read is refused");
+    }
     {   // vka_spv_subgroup_rows: a module decorating BuiltIn SubgroupId (40) or NumSubgroups (38) addresses whole subgroups; SubgroupLocalInvocationId (41) alone does not
         uint32_t m[] = {0x07230203, 0x00010300, 0, 8, 0, 2u << 16 | 17, 1, 4u << 16 | 71, 5, 11, 41, 4u << 16 | 71, 6, 11, 40};   // OpCapability Shader; OpDecorate %5/%6 BuiltIn
         CHECK(vka_spv_subgroup_rows(m, sizeof m / 4), "SubgroupId found");
@@ -795,6 +868,88 @@ int main(void) {
             if (val) CHECK(validate(lg, ln, "gs link reuse input"), "gs link reused input valid");
             free(lg);
         }
+        // Fragment input array split for Maxwell SPH Flat / NoPerspective interpolation (vka_spv_fs_in_arrays, vka_spv_fs_imap)
+        static const uint32_t SPV_FS_IMAP_MIX[171] = {
+            0x07230203, 0x00010300, 0x00070000, 0x00000020, 0x00000000, 0x00020011, 0x00000001, 0x0003000e, 0x00000000, 0x00000001, 0x0008000f, 0x00000004,
+            0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00000004, 0x00030010, 0x00000001, 0x00000007, 0x00040047, 0x00000002, 0x0000001e,
+            0x00000000, 0x00040047, 0x00000003, 0x0000001e, 0x00000004, 0x00030047, 0x00000003, 0x0000000e, 0x00040047, 0x00000004, 0x0000001e, 0x00000000,
+            0x00020013, 0x00000005, 0x00030021, 0x00000006, 0x00000005, 0x00030016, 0x00000007, 0x00000020, 0x00040017, 0x00000008, 0x00000007, 0x00000004,
+            0x00040015, 0x00000009, 0x00000020, 0x00000000, 0x0004002b, 0x00000009, 0x0000000a, 0x00000004, 0x0004002b, 0x00000009, 0x0000000b, 0x00000000,
+            0x0004002b, 0x00000009, 0x0000000c, 0x00000001, 0x0004002b, 0x00000009, 0x0000000d, 0x00000002, 0x0004001c, 0x0000000e, 0x00000008, 0x0000000a,
+            0x00040020, 0x0000000f, 0x00000001, 0x0000000e, 0x0004003b, 0x0000000f, 0x00000002, 0x00000001, 0x00040020, 0x00000010, 0x00000001, 0x00000009,
+            0x0004003b, 0x00000010, 0x00000003, 0x00000001, 0x00040020, 0x00000011, 0x00000001, 0x00000008, 0x00040020, 0x00000012, 0x00000001, 0x00000007,
+            0x00040020, 0x00000013, 0x00000003, 0x00000008, 0x0004003b, 0x00000013, 0x00000004, 0x00000003, 0x00050036, 0x00000005, 0x00000001, 0x00000000,
+            0x00000006, 0x000200f8, 0x00000014, 0x00060041, 0x00000012, 0x00000015, 0x00000002, 0x0000000c, 0x0000000b, 0x0004003d, 0x00000007, 0x00000016,
+            0x00000015, 0x00060041, 0x00000012, 0x00000017, 0x00000002, 0x0000000d, 0x0000000c, 0x0004003d, 0x00000007, 0x00000018, 0x00000017, 0x0004003d,
+            0x00000009, 0x00000019, 0x00000003, 0x00060041, 0x00000012, 0x0000001a, 0x00000002, 0x00000019, 0x0000000d, 0x0004003d, 0x00000007, 0x0000001b,
+            0x0000001a, 0x00050041, 0x00000011, 0x0000001c, 0x00000002, 0x00000019, 0x00050041, 0x00000012, 0x0000001d, 0x0000001c, 0x0000000b, 0x0004003d,
+            0x00000007, 0x0000001e, 0x0000001d, 0x00070050, 0x00000008, 0x0000001f, 0x00000016, 0x00000018, 0x0000001b, 0x0000001e, 0x0003003e, 0x00000004,
+            0x0000001f, 0x000100fd, 0x00010038
+        };
+        static const uint32_t SPV_FS_IMAP_CONST[123] = {
+            0x07230203, 0x00010300, 0x00070000, 0x00000017, 0x00000000, 0x00020011, 0x00000001, 0x0003000e, 0x00000000, 0x00000001, 0x0007000f, 0x00000004,
+            0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00030010, 0x00000001, 0x00000007, 0x00040047, 0x00000002, 0x0000001e, 0x00000000,
+            0x00040047, 0x00000003, 0x0000001e, 0x00000000, 0x00020013, 0x00000004, 0x00030021, 0x00000005, 0x00000004, 0x00030016, 0x00000006, 0x00000020,
+            0x00040017, 0x00000007, 0x00000006, 0x00000004, 0x00040015, 0x00000008, 0x00000020, 0x00000000, 0x0004002b, 0x00000008, 0x00000009, 0x00000004,
+            0x0004002b, 0x00000008, 0x0000000a, 0x00000000, 0x0004002b, 0x00000008, 0x0000000b, 0x00000001, 0x0004002b, 0x00000008, 0x0000000c, 0x00000002,
+            0x0004001c, 0x0000000d, 0x00000007, 0x00000009, 0x00040020, 0x0000000e, 0x00000001, 0x0000000d, 0x0004003b, 0x0000000e, 0x00000002, 0x00000001,
+            0x00040020, 0x0000000f, 0x00000001, 0x00000006, 0x00040020, 0x00000010, 0x00000003, 0x00000007, 0x0004003b, 0x00000010, 0x00000003, 0x00000003,
+            0x00050036, 0x00000004, 0x00000001, 0x00000000, 0x00000005, 0x000200f8, 0x00000011, 0x00060041, 0x0000000f, 0x00000012, 0x00000002, 0x0000000a,
+            0x0000000a, 0x0004003d, 0x00000006, 0x00000013, 0x00000012, 0x00060041, 0x0000000f, 0x00000014, 0x00000002, 0x0000000c, 0x0000000b, 0x0004003d,
+            0x00000006, 0x00000015, 0x00000014, 0x00070050, 0x00000007, 0x00000016, 0x00000013, 0x00000015, 0x00000013, 0x00000015, 0x0003003e, 0x00000003,
+            0x00000016, 0x000100fd, 0x00010038
+        };
+        size_t mn = sizeof SPV_FS_IMAP_MIX / 4, cn = sizeof SPV_FS_IMAP_CONST / 4, fon = 0; char ferr[256] = ""; uint32_t fvar = 0;
+        CHECK(vka_spv_fs_in_arrays(SPV_FS_IMAP_MIX, mn) == 0xf, "fs array span 0..3");
+        CHECK(vka_spv_fs_in_arrays(SPV_FS_IMAP_CONST, cn) == 0xf, "const fs array span 0..3");
+        CHECK(vka_spv_fs_in_arrays(FS_LOC0, sizeof FS_LOC0 / 4) == 0, "non-array fs has no input arrays");
+        uint32_t *fm = vka_spv_fs_imap(SPV_FS_IMAP_MIX, mn, 1u << 1, 1u << 2, &fon, ferr, sizeof ferr);
+        CHECK(fm, "mixed fs input array not split: %s", ferr);
+        if (fm) {
+            CHECK(vka_spv_fs_in_arrays(fm, fon) == 0, "mixed split removes input array");
+            CHECK(count_op(fm, fon, 59) == count_op(SPV_FS_IMAP_MIX, mn, 59) + 4, "mixed split: 4 element inputs + Private copy");
+            CHECK(count_op(fm, fon, 80) == count_op(SPV_FS_IMAP_MIX, mn, 80) + 1 && count_op(fm, fon, 62) == count_op(SPV_FS_IMAP_MIX, mn, 62) + 1, "mixed split: Private copy filled once");
+            for (uint32_t l = 0; l < 4; l++) {
+                CHECK(in_loc_of(fm, fon, l, &fvar), "mixed split: Input variable at location %u", l);
+                CHECK(has_dec(fm, fon, fvar, 14) == (l == 1), "mixed split: Flat on location 1 only (loc %u)", l);
+                CHECK(has_dec(fm, fon, fvar, 13) == (l == 2), "mixed split: NoPerspective on location 2 only (loc %u)", l);
+            }
+            if (val) CHECK(validate(fm, fon, "fs imap mix"), "mixed fs imap valid SPIR-V");
+            free(fm);
+        }
+        uint32_t *fc = vka_spv_fs_imap(SPV_FS_IMAP_CONST, cn, 1u << 2, 0, &fon, ferr, sizeof ferr);
+        CHECK(fc, "const-only fs input array not split: %s", ferr);
+        if (fc) {
+            CHECK(vka_spv_fs_in_arrays(fc, fon) == 0, "const split removes input array");
+            CHECK(count_op(fc, fon, 59) == count_op(SPV_FS_IMAP_CONST, cn, 59) + 3, "const split: 4 element inputs, no Private copy");
+            CHECK(count_op(fc, fon, 80) == count_op(SPV_FS_IMAP_CONST, cn, 80) && count_op(fc, fon, 62) == count_op(SPV_FS_IMAP_CONST, cn, 62), "const split: no copy construct or store");
+            for (uint32_t l = 0; l < 4; l++) {
+                CHECK(in_loc_of(fc, fon, l, &fvar), "const split: Input variable at location %u", l);
+                CHECK(has_dec(fc, fon, fvar, 14) == (l == 2), "const split: Flat on location 2 only (loc %u)", l);
+            }
+            if (val) CHECK(validate(fc, fon, "fs imap const"), "const fs imap valid SPIR-V");
+            free(fc);
+        }
+        // Centroid on an Input array must be omitted on Flat elements (VUID-StandaloneSpirv-Flat-04744) while preserved on Smooth / NoPerspective elements
+        uint32_t spv_cent[126];
+        memcpy(spv_cent, SPV_FS_IMAP_CONST, 24 * 4);
+        spv_cent[24] = 3u << 16 | 71; spv_cent[25] = 2; spv_cent[26] = 16;   // OpDecorate %2 Centroid
+        memcpy(spv_cent + 27, SPV_FS_IMAP_CONST + 24, (cn - 24) * 4);
+        uint32_t *fcent = vka_spv_fs_imap(spv_cent, cn + 3, 1u << 2, 1u << 1, &fon, ferr, sizeof ferr);
+        CHECK(fcent, "centroid fs input array not split: %s", ferr);
+        if (fcent) {
+            for (uint32_t l = 0; l < 4; l++) {
+                CHECK(in_loc_of(fcent, fon, l, &fvar), "centroid split: Input variable at location %u", l);
+                CHECK(has_dec(fcent, fon, fvar, 14) == (l == 2), "centroid split: Flat on loc 2 only (loc %u)", l);
+                CHECK(has_dec(fcent, fon, fvar, 13) == (l == 1), "centroid split: NoPerspective on loc 1 only (loc %u)", l);
+                CHECK(has_dec(fcent, fon, fvar, 16) == (l != 2), "centroid split: Centroid stripped on Flat loc 2 only (loc %u)", l);
+            }
+            if (val) CHECK(validate(fcent, fon, "fs imap centroid"), "centroid fs imap valid SPIR-V");
+            free(fcent);
+        }
+        CHECK(!vka_spv_fs_imap(SPV_FS_IMAP_MIX, mn, 1u << 5, 0, &fon, ferr, sizeof ferr) && !ferr[0], "mask outside array is a no-op");
+        CHECK(!vka_spv_fs_imap(FS_LOC0, sizeof FS_LOC0 / 4, 1u, 0, &fon, ferr, sizeof ferr) && !ferr[0], "non-array fs is a no-op");
+        CHECK(!vka_spv_fs_imap(SPV_FS_IMAP_MIX, mn, 1u << 1, 1u << 1, &fon, ferr, sizeof ferr) && ferr[0], "overlapping flat and noperspective masks refused");
     }
     // PEANUTS end
     printf("t_android_spvpatch: %s%s\n", g_fail ? "FAILED" : "ok", val ? "" : " (no spirv-val: structure only)");

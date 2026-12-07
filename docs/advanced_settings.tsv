@@ -590,6 +590,8 @@ DM_VK_FSR3_RESET	developer	Diagnostics			text			both
 DM_VK_FSR3_SHARP	developer	Graphics			text			both						
 DM_VK_FSR3_WAVE	developer	Diagnostics			text		1 (quad shuffles) with Turnip, 0 with other drivers	both						
 DM_VK_FSR_SHARP	developer	Graphics			text			both						
+DM_VK_FS_IMAP	developer	Graphics			text			both						
+DM_VK_FS_IMAP_FILE	developer	Diagnostics			text			both						
 DM_VK_GATE_EVENT	developer	Graphics			text			both						
 DM_VK_GMEM_REACH	developer	Diagnostics			text			both						
 DM_VK_GPL	developer	Graphics			text			both						
@@ -869,6 +871,7 @@ DM_VK_VATTR_CLEAR	developer	Graphics			text			both
 DM_VK_VB_FILTER	developer	Graphics			text			both						
 DM_VK_VEGETATION	advanced	Graphics	Full vegetation		toggle			game		Game settings > Full vegetation				
 DM_VK_VIEW_LEARN	developer	Graphics			text			both						
+DM_VK_VIN_ARRAYS	developer	Graphics			text			both						
 DM_VK_VIN_DYN	developer	Graphics			text		On where the device has it; off with Qualcomm's driver before 512.800	both						
 DM_VK_VIN_SKIP	developer	Graphics			text			both						
 DM_VK_WB_FOLLOW	developer	Graphics			text			both						
