@@ -75,7 +75,59 @@ int main(void) {
       while (!bind(&t, &e, sub += 5)) k++;
       CHECK(k == VKTS_QUIET - 1, "quiet looks, not submissions (%d)", k); }
 
+    // a GPU write over a static range (a buffer copy, fill or inline update recorded, or an inline update deferred in an open pass): copied again at once, in the same
+    // submission, and for good; one while it is watched counts as a write
+    { trk t = {.tracked = 1}; vktb_static e; uint64_t sub = 1; int p;
+      if (vktb_static_start(&e, 0x70000, 4096, sub)) protect(&t, &e);
+      while (!bind(&t, &e, ++sub)) ;
+      CHECK(e.state == VKTS_STATIC && vktb_static_step2(&e, sub, 0, 0, &p), "static, viewed in place");
+      CHECK(!vktb_static_step2(&e, sub, 0, 1, &p) && e.state == VKTS_DYNAMIC, "a GPU write in the same submission: copied at once, for good");
+      CHECK(!bind(&t, &e, ++sub), "and in the next submission");
+      vktb_static w; vktb_static_start(&w, 0x80000, 4096, 1); int q = 0;
+      for (uint64_t s2 = 2; s2 < 2 + VKTS_QUIET + 2; s2++) q += vktb_static_step2(&w, s2, 0, s2 == 4, &p);
+      CHECK(!q && w.state == VKTS_WATCH && w.writes == 1, "a GPU write while watched counts as a write: the quiet run starts again (%d in place, %d writes)", q, w.writes);
+      vktb_static d; vktb_static_start(&d, 0x90000, 4096, 1);
+      for (int k = 0; k < VKTS_WRITES; k++) vktb_static_step2(&d, 2, 0, 1, &p);
+      CHECK(d.state == VKTS_DYNAMIC, "GPU writes at every binding of one submission (an inline update deferred over it): refilled, copied for good"); }
+
+    // the table: ranges found again by address and size, a full table rebuilt without stale and refilled ranges, at most once a submission
+    { enum { CAP = 64, MAX = 48 }; static vktb_static tab[CAP]; vktb_stable T = {tab, CAP, MAX, 0, 0, 0, 0, 0}; int fresh;
+      vktb_static *a = vktb_static_get(&T, 0x100000, 4096, 1, &fresh);
+      CHECK(a && fresh && T.n == 1, "a new range: watched");
+      CHECK(vktb_static_get(&T, 0x100000, 4096, 1, &fresh) == a && !fresh, "the same range again: the same entry");
+      CHECK(vktb_static_get(&T, 0x100000, 8192, 1, &fresh) != a && fresh && T.n == 2, "the same address with another size: another range");
+      // colliding hashes: every range gets its own entry and is found again
+      int ok = 1; vktb_static *got[40]; uint64_t ad[40]; uint32_t h0 = vktb_static_hash(0x200000, 256, CAP);
+      for (int k = 0; k < 40; k++) { uint64_t x = k ? ad[k - 1] + 256 : 0x200000; while (vktb_static_hash(x, 256, CAP) != h0) x += 256; ad[k] = x; }   // (40 ranges with the same hash)
+      for (int k = 0; k < 40; k++) { got[k] = vktb_static_get(&T, ad[k], 256, 1, &fresh); ok &= got[k] && fresh; }
+      for (int k = 0; k < 40; k++) ok &= vktb_static_get(&T, ad[k], 256, 1, &fresh) == got[k] && !fresh;
+      CHECK(ok && T.n == 42, "42 ranges, 40 of them with one hash, each found again (%u)", T.n);
+      // a ring buffer: a new address every submission. The table fills, and in the same submission a new range is not watched (counted full)
+      uint64_t sub = 1, ring = 0x10000000; int unwatched = 0;
+      for (; T.n < MAX; ring += 4096) vktb_static_get(&T, ring, 4096, sub, &fresh);
+      CHECK(!vktb_static_get(&T, ring, 4096, sub, &fresh) && T.full == 1 && T.rebuilds == 1 && !T.dropped, "full in the submission that filled it: rebuilt, nothing to drop, not watched (full %llu)", (unsigned long long)T.full);
+      // the hot range a stays: looked at every submission; the others go stale (an entry is looked up again after a rebuild: entries move)
+      a = vktb_static_get(&T, 0x100000, 4096, sub, &fresh); a->state = VKTS_STATIC;
+      vktb_static *dyn = vktb_static_get(&T, 0x100000, 8192, sub, &fresh); dyn->state = VKTS_DYNAMIC;
+      for (int k = 0; k < VKTS_STALE + 1; k++) { sub++; a = vktb_static_get(&T, 0x100000, 4096, sub, &fresh); a->sub = sub; }
+      sub++; a = vktb_static_get(&T, 0x100000, 4096, sub, &fresh); a->sub = sub;
+      vktb_static *r = vktb_static_get(&T, ring, 4096, sub, &fresh);
+      CHECK(r && fresh && T.rebuilds == 2, "a new range after the old ones went stale: the table rebuilt, the range watched (%llu rebuilds)", (unsigned long long)T.rebuilds);
+      vktb_static *a2 = vktb_static_get(&T, 0x100000, 4096, sub, &fresh);
+      CHECK(a2 && !fresh && a2->state == VKTS_STATIC, "the hot static range kept its state through the rebuild");
+      CHECK(T.n == 2 && T.dropped == MAX - 1, "the stale ranges and the refilled one dropped (%u left, %llu dropped)", T.n, (unsigned long long)T.dropped);
+      // a full table of ranges all looked at lately: nothing to drop, not watched, and not rebuilt again in the same submission
+      for (uint64_t x = 0x30000000; T.n < MAX; x += 4096) { vktb_static *e = vktb_static_get(&T, x, 64, sub, &fresh); e->sub = sub; }
+      uint64_t rb = T.rebuilds, fu = T.full;
+      unwatched += !vktb_static_get(&T, 0x40000000, 64, sub, &fresh);
+      unwatched += !vktb_static_get(&T, 0x40001000, 64, sub, &fresh);
+      CHECK(unwatched == 2 && T.rebuilds == rb && T.full == fu + 2, "rebuilt already in this submission: not rebuilt again, not watched (%llu rebuilds, full %llu)", (unsigned long long)T.rebuilds, (unsigned long long)T.full);
+      sub++;
+      unwatched += !vktb_static_get(&T, 0x40000000, 64, sub, &fresh);
+      unwatched += !vktb_static_get(&T, 0x40001000, 64, sub, &fresh);
+      CHECK(unwatched == 4 && T.rebuilds == rb + 1 && T.n == MAX, "the next submission: one rebuild, nothing stale to drop, still not watched (%llu rebuilds, %u ranges)", (unsigned long long)T.rebuilds, T.n); }
+
     if (fails) { printf("t_android_tbstatic: %d FAILED\n", fails); return 1; }
-    printf("t_android_tbstatic: ok (static, refilled, sent back, loading, one answer a submission, untracked)\n");
+    printf("t_android_tbstatic: ok (static, refilled, sent back, loading, one answer a submission, untracked, GPU writes, the table full and rebuilt)\n");
     return 0;
 }
