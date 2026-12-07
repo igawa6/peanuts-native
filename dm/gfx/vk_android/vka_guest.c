@@ -67,14 +67,22 @@ GUEST_BIGSTACK(fp_vkQueueWaitIdle)
 // vkCreateDevice also remembers each device's physical device: the swapchain wrapper checks the game's transform and alpha against the Android surface.
 // Per device: a game may make a second instance and device and destroy them (Trails from Zero, DXVK), so the last physical device may be gone.
 static PFN_vkCreateDevice fpreal_vkCreateDevice;
+// Live devices only: vkDestroyDevice drops a device's entry, so the 16 slots hold the devices alive at once (a game makes one or two). A 17th live
+// device would take the oldest one's slot, and a swapchain on that oldest device would then skip the transform and alpha check and the memory types.
 static struct { VkDevice d; VkPhysicalDevice p; } devices[16]; static unsigned devices_at;
 static pthread_mutex_t devices_mu = PTHREAD_MUTEX_INITIALIZER;
-static void physical_note(VkDevice d, VkPhysicalDevice p) {   // a device handle the driver reuses takes its old entry; past 16 devices the oldest goes
+static void physical_note(VkDevice d, VkPhysicalDevice p) {   // a free slot, or the handle's own if the driver reuses it; else the oldest
     pthread_mutex_lock(&devices_mu);
     unsigned i = 0;
     while (i < 16 && devices[i].d != d) i++;
+    if (i == 16) { i = 0; while (i < 16 && devices[i].d) i++; }
     if (i == 16) i = devices_at++ % 16;
     devices[i].d = d; devices[i].p = p;
+    pthread_mutex_unlock(&devices_mu);
+}
+static void physical_forget(VkDevice d) {
+    pthread_mutex_lock(&devices_mu);
+    for (unsigned i = 0; i < 16; i++) if (devices[i].d == d) { devices[i].d = VK_NULL_HANDLE; devices[i].p = VK_NULL_HANDLE; }
     pthread_mutex_unlock(&devices_mu);
 }
 static VkPhysicalDevice physical_of(VkDevice d) {
@@ -87,7 +95,8 @@ static VkPhysicalDevice physical_of(VkDevice d) {
 static VkResult fp_vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *ci, const VkAllocationCallbacks *a, VkDevice *out) __attribute__((used));
 static VkResult fp_vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *ci, const VkAllocationCallbacks *a, VkDevice *out) {
     FP_IN; VkResult r = fpreal_vkCreateDevice(p, ci, NULL, out); FP_OUT;
-    VLOG("guest vkCreateDevice: %d (%u queue families, %u extensions)", r, ci ? ci->queueCreateInfoCount : 0, ci ? ci->enabledExtensionCount : 0);
+    VLOG("guest vkCreateDevice: %d (device %p on physical device %p, %u queue families, %u extensions)", r, r == VK_SUCCESS ? (void *)*out : NULL, (void *)p,
+         ci ? ci->queueCreateInfoCount : 0, ci ? ci->enabledExtensionCount : 0);
     if (r == VK_SUCCESS) physical_note(*out, p);
     return r;
 }
@@ -144,7 +153,7 @@ static VkResult create(const VkInstanceCreateInfo *in, const VkAllocationCallbac
     ci.ppEnabledExtensionNames = names;
     FP_IN; VkResult r = create_instance(&ci, NULL, instance); FP_OUT;
     if (names != local) free(names);
-    VLOG("guest vkCreateInstance: %d", r);
+    VLOG("guest vkCreateInstance: %d (instance %p)", r, r == VK_SUCCESS ? (void *)*instance : NULL);
     return r;
 }
 
@@ -272,8 +281,8 @@ static int swap_window(GSwap *s) {
         if (!s->copied[i]) r = px_vkCreateSemaphore(s->dev, &sci, NULL, &s->copied[i]);
         if (r == VK_SUCCESS && !s->acq[i]) r = px_vkCreateSemaphore(s->dev, &sci, NULL, &s->acq[i]);
     }
-    VLOG("guest vkCreateSwapchainKHR: %d (%ux%u, format %d, %u images, transform 0x%x, present mode %d; Android swapchain under the guest's)", r, ci.imageExtent.width, ci.imageExtent.height,
-         ci.imageFormat, s->nreal, ci.preTransform, ci.presentMode);
+    VLOG("guest vkCreateSwapchainKHR: %d (device %p, physical device %p, %ux%u, format %d, %u images, transform 0x%x, present mode %d; Android swapchain under the guest's)", r,
+         (void *)s->dev, (void *)phys, ci.imageExtent.width, ci.imageExtent.height, ci.imageFormat, s->nreal, ci.preTransform, ci.presentMode);
     crop_applied = 0;  // WSI may reconfigure the producer, including on a failed replacement
     vka_guest_end_wsi();
     if (r != VK_SUCCESS) { if (s->real) swap_drop_real(s); s->real = VK_NULL_HANDLE; return 0; }
@@ -617,11 +626,13 @@ typedef void (*na_destroy_fn)(void *, uint64_t, const void *);
 typedef void (*na_self_fn)(void *, const void *);
 #define NA_C(f) static na_create_fn na_real_##f; static VkResult na_##f(void *d, const void *ci, const void *a, void *o) { (void)a; return na_real_##f(d, ci, NULL, o); }
 #define NA_D(f) static na_destroy_fn na_real_##f; static void na_##f(void *d, uint64_t h, const void *a) { (void)a; na_real_##f(d, h, NULL); }
-#define NA_S(f) static na_self_fn na_real_##f; static void na_##f(void *d, const void *a) { (void)a; na_real_##f(d, NULL); }
-NA_CREATE(NA_C) NA_DESTROY(NA_D) NA_DESTROY_SELF(NA_S)
+NA_CREATE(NA_C) NA_DESTROY(NA_D)
+// Destroying a device or an instance is logged: which device a swapchain is made on, and whether the game destroyed the device it made first.
+static na_self_fn na_real_vkDestroyDevice, na_real_vkDestroyInstance;
+static void na_vkDestroyDevice(void *d, const void *a) { (void)a; VLOG("guest vkDestroyDevice %p", d); physical_forget((VkDevice)d); na_real_vkDestroyDevice(d, NULL); }
+static void na_vkDestroyInstance(void *i, const void *a) { (void)a; VLOG("guest vkDestroyInstance %p", i); na_real_vkDestroyInstance(i, NULL); }
 #undef NA_C
 #undef NA_D
-#undef NA_S
 // PEANUTS (Hades): Hades' renderer passes a VkCommandBuffer to vkResetCommandPool (after its first frames; NVIDIA's driver ignores it, Turnip
 // dereferences it as a pool: SIGSEGV). Pools and command buffers are tracked; a command buffer given as a pool is reset on its own, an unknown handle is ignored.
 typedef struct { uint64_t key; int kind; } track_slot;   // kind 1 = pool, 2 = command buffer
