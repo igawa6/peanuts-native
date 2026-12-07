@@ -5,19 +5,22 @@ import ast
 import os
 from pathlib import Path
 import re
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 from typing import Any
 import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 tree = ast.parse((TOOLS / 'patch_nso.py').read_text(encoding='utf-8'))   # the program loads and rewrites an image: compile only the rule
-NAMES = {'unity_tsb_sites', 'unity_2018_version', 'ldar_word'}
+NAMES = {'unity_tsb_sites', 'unity_2018_version', 'ldar_word', 'unity_tsb_on'}
 CONSTS = {'UNITY_VERSION', 'UNITY_TSB_PAIRS', 'STLR_W_B', 'BRANCH_B3'}
 ns: dict[str, Any] = {'struct': struct, 're': re}
 exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in NAMES
                          or isinstance(n, ast.Assign) and any(getattr(t, 'id', None) in CONSTS for t in n.targets)], []), 'patch_nso.py', 'exec'), ns)
-sites, version, ldar_word = ns['unity_tsb_sites'], ns['unity_2018_version'], ns['ldar_word']
+sites, version, ldar_word, tsb_on = ns['unity_tsb_sites'], ns['unity_2018_version'], ns['ldar_word'], ns['unity_tsb_on']
 
 NOP = 0xD503201F
 def add(d, n, imm): return 0x91000000 | imm << 10 | n << 5 | d   # add xd, xn, #imm
@@ -125,6 +128,37 @@ class Fingerprint(unittest.TestCase):
         self.assertIsNone(version(b'UnityGfxDeviceWorker\0' + b'2021.3.26f1\0'))   # My Time at Sandrock
         self.assertIsNone(version(b'2018.4.2f1\0'))   # no Unity thread
         self.assertIsNone(version(b'UnityGfxDeviceWorker\0'))
+
+
+class EveryUnity2018Module(unittest.TestCase):
+    """The rule runs on every module with the Unity 2018 fingerprint, with or without a profile's `rule unity_tsb` row (which asks only for the [RED] check)"""
+    def test_decision(self):
+        self.assertEqual(tsb_on('2018.4.23f1', {}), (True, False))   # Monster Sanctuary, Ori: no row, changed all the same
+        self.assertEqual(tsb_on('2018.3.12f1', {'unity_tsb': 'named'}), (True, True))
+        self.assertEqual(tsb_on(None, {'unity_tsb': 'named'}), (False, False))   # not Unity 2018: nothing to change or check
+
+    def test_rewrite_without_a_profile(self):   # patch_nso.py on a made-up Unity 2018 module, no DM_GAME: the handshake load becomes ldar
+        try:
+            import capstone, lz4  # noqa: F401
+            if capstone.cs_version()[0] != 5: raise ImportError
+        except ImportError: self.skipTest('the rewriter needs Capstone 5 and lz4')
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_nso import make_nso
+        from test_nso_match import image
+        at = 0x100 + 4 * 4   # NOP, add x9, x19, #0x80; stlr w8, [x9]; add x8, x19, #0x118; ldr w8, [x8]
+        raw = image({0x100: [NOP, add(9, 19, 0x80), stlr(8, 9), add(8, 19, 0x118), ldr(8, 8), cbz(8, 2), NOP, 0xD65F03C0]})
+        strings = b'UnityGfxDeviceWorker\0' + b'2018.4.23f1\0'; raw[0x2800:0x2800 + len(strings)] = strings
+        t = Path(tempfile.mkdtemp(prefix='unity_tsb_'))
+        try:
+            src = t / 'main.nso'; src.write_bytes(make_nso((raw[:0x1000], raw[0x1000:0x3000], raw[0x3000:])))
+            out = t / 'out'; out.mkdir()
+            r = subprocess.run([sys.executable, str(TOOLS / 'patch_nso.py'), str(src), str(out), 'main', '--target', 'android'],
+                               env=dict(os.environ, DM_GAME='', DM_REWRITE_J='1'), capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-600:])
+            self.assertIn('Unity 2018.4.23f1 ThreadedStreamBuffer: 1 plain loads after a store-release → ldar', r.stdout)
+            self.assertNotIn('[RED]', r.stdout)
+            self.assertEqual(struct.unpack_from('<I', (out / 'main.patched.bin').read_bytes(), at)[0], ldar(8, 8))
+        finally: shutil.rmtree(t, ignore_errors=True)
 
 
 def game_main(var):
