@@ -10,11 +10,10 @@ Plays on Android with Turnip: New Game, the cart ride, character creation and He
 
 - AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740), Android build of this branch, base and v393216 dumps imported and prepared by the app. Version 1.1.404.0 (the System menu shows `1.1.404.0.8`).
   - Turnip 27.0.0-R2: New Game through the cart ride and character creation to player control, then 11.5 minutes in Helgen (to the keep, up the tower, down to the inn, the burning streets) and a quicksave. SurfaceFlinger over 843 s: 30.00 fps, every frame interval 33.3 ms at the median, p90 and p99, one of 66.7 ms. Game process 3.2 GB PSS (1.3 GB graphics). Sound: no underruns in play (4 at the first logo); the sound kept within 120 ms behind the frame timeline and never ahead (`peanuts: the sound follows the game's pace`), game pace 1.002 of real time.
-  - System driver (Qualcomm 512.676.0): the quicksave loaded, then 10 minutes in Helgen's courtyard, the keep tower and the streets, at 30 fps: SurfaceFlinger over 783 s, 30.00 fps, every frame interval 33.3 ms. Game process 2.5 GB PSS. Sound: no underruns in play (4 at the first logo), within 35 ms of the frame timeline. The menus and HUD lose their shapes and smoke shows black blocks (Open).
+  - System driver (Qualcomm 512.676.0): the quicksave loaded, then 10 minutes in Helgen's courtyard, the keep tower and the streets, at 30 fps: SurfaceFlinger over 783 s, 30.00 fps, every frame interval 33.3 ms. Game process 2.5 GB PSS. Sound: no underruns in play (4 at the first logo), within 35 ms of the frame timeline. Menus, HUD and smoke broken without #1794 / #1939 (Open).
 - AYN Thor (Snapdragon 8 Gen 2, Adreno 740), system driver Qualcomm 512.676.53, builds with the two driver switches of Open (and the 60 fps rows of a later change), base and update imported and prepared by the app:
-  - With `DM_VK_VIN_SCALED_CVT` (#1794): about 10 minutes of play in Helgen after the dragon (the keep tower, the inn, the courtyard, the alleys). Title, race menu, compass, prompts, journal and health bar drawn; 53.4 fps median (the replay's fps line), no failed pipeline, no crash.
-  - With it and `DM_VK_DEPTH_ONLY_SCRATCH` (#1939): about 11.5 minutes of play in Helgen (from a house by the keep tower, through the courtyard into the keep tower). Hair, thatch, planks, bushes and smoke whole. 50.7 fps median (p10 41.9; the replay's fps line), no failed pipeline, no crash. Sound: tempo 0.99, about 200 ms ahead at the median, no underruns in play.
-- Sound was checked in the logs only, not listened to.
+  - With `DM_VK_VIN_SCALED_CVT` (#1794): about 10 minutes of play in Helgen after the dragon (the keep tower, the inn, the courtyard, the alleys). Menus and HUD drawn; 53.4 fps median (the replay's fps line), no failed pipeline, no crash.
+  - With it and `DM_VK_DEPTH_ONLY_SCRATCH` (#1939): about 11.5 minutes of play in Helgen (from a house by the keep tower, through the courtyard into the keep tower). Alpha-tested surfaces, bushes and smoke whole. 50.7 fps median (p10 41.9; the replay's fps line), no failed pipeline, no crash. Sound: tempo 0.99, about 200 ms ahead at the median, no underruns in play.
 
 ## Builds
 
@@ -26,7 +25,7 @@ Plays on Android with Turnip: New Game, the cart ride, character creation and He
 
 - RomFS: 195 files, 12.37 GB, nearly all in 89 Bethesda archives (`Data/*.bsa`, version 105, the Special Edition layout) beside the plugins (`.esm`, `.esl`).
 - 23,132 shaders (3,468 vertex, 19,645 pixel, 19 compute). 23,080 come from one effect file, `shadersfx/shaders011.fxp` in `Data/Skyrim - Shaders.bsa`, stored uncompressed. It holds 23,082 records (two repeat a key) in groups `{u32 vertex count, u32 pixel count}` or `{u32 compute count}`. Each record is `{0x11223344, blob length, the stage's parameter block, {0x10, control length, code offset, code length, control section, code area}}`: `shader_split.py` `bsa_files` / `fxp_shaders`.
-- 52 more (6 vertex, 46 pixel) are the movie player's programs in main, packed `{control section, code area}` back to back with the code area starting exactly at the control section's end: 3 records 0x9e1 apart at `main+0x20e0cf0` (two at unaligned offsets) and 48 at `main+0x21216c8` (`raw_shaders` with `flush_code`). The opening movie binds two of the vertex shaders (`c654c9273c80debb`, `8f865c34471ac9d7`, dumped with `DM_NVN_SHDUMP`). Before that reader, the Big Ant reader paired 48 of them with a neighbour's code area: 32 failed to translate on the phone and the opening stalled on a grey screen. One compute control section, `main+0x20d0a60`, has three neighbours that all pass the checks and is left out.
+- 52 more (6 vertex, 46 pixel) are the movie player's programs in main, packed `{control section, code area}` back to back with the code area starting exactly at the control section's end: 3 records 0x9e1 apart at `main+0x20e0cf0` (two at unaligned offsets) and 48 at `main+0x21216c8` (`raw_shaders` with `flush_code`). The opening movie binds two of the vertex shaders (`c654c9273c80debb`, `8f865c34471ac9d7`, dumped with `DM_NVN_SHDUMP`). One compute control section, `main+0x20d0a60`, has three neighbours that all pass the checks and is left out.
 - The technique tables that combine vertex and pixel shaders are not read. The shaders are single-stage programs (`#FXP@` in `SINGLE_STAGE`): every vertex shader is paired with a cover of one pixel shader.
 
 ## Memory
@@ -35,7 +34,7 @@ The NPDM declares 8 MB of system resource and main never sets a heap: the game r
 
 ## Graphics
 
-- The renderer ends each frame by yielding until the counter word of each of its timestamp reports reads 0 (`main+0xbffe2c`), as it does on the GPU. Without `render_cond` the host writes the time there: the movie player's frame end yielded for good and the opening movie stopped on its third frame (Bink, movie thread `main+0xc81db0`), with the main thread waiting on the job list and the job list on the movie thread. With `render_cond on` the counter word is 0 and the opening plays through to the title screen.
+- The renderer ends each frame by yielding until the counter word of each of its timestamp reports reads 0 (`main+0xbffe2c`), as it does on the GPU. `render_cond` (on by default since #1933) writes 0 there, and the opening plays through to the title screen. With it off the host writes the time there: the movie player's frame end yielded for good and the opening movie stopped on its third frame (Bink, movie thread `main+0xc81db0`), with the main thread waiting on the job list and the job list on the movie thread.
 
 ## Open
 
