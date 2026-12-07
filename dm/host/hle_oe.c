@@ -284,6 +284,14 @@ HLE_FORCE("_ZN2nn2oe24IsInStoreDemoModeEnabledEv", "retail store demo mode (thro
 HLE_FORCE_BIG("_ZN2nn2oe27SetPerformanceConfigurationENS0_15PerformanceModeEi", "set the CPU/GPU clock config; the host does not scale clocks", void, h_oe_SetPerfCfg, int mode, int cfg) {   // PEANUTS: on the big host stack, as it logs (Resident Evil 4 crashed going to Home: the log line ran a game thread off its stack)
     LOG("oe::SetPerformanceConfiguration mode=%d cfg=%#x (ignored)", mode, cfg);
 }
+// The one-argument overload takes the config value directly (0x10001 / 0x20003 / 0x20004 / 0x20008) and forwards to
+// nn::apm::SetPerformanceConfiguration, which loads the apm manager from its singleton (0xcb51d0) and faults on a null
+// deref (sdk+0x1c4fac) when it is 0. It stays 0 because nn::oe::Initialize (HLE'd to a no-op in hle_sdkinit.c) never opens
+// the apm session. Same cause as the two-argument form; Tunic calls this one when it changes its operation mode from the
+// in-game panel. Big stack as it logs, like the form above.
+HLE_FORCE_BIG("_ZN2nn2oe27SetPerformanceConfigurationEi", "set the CPU/GPU clock config by value; the host does not scale clocks", void, h_oe_SetPerfCfg1, int cfg) {
+    LOG("oe::SetPerformanceConfiguration(cfg=%#x) ignored", cfg);
+}
 
 // Scripted state changes (verify lifecycle / overheat downgrade / a graphics scale change without a window): DM_OE_SCRIPT="focus=3@10,focus=1@20,opmode=0@30,gscale=2@40" (second N;
 // gscale=-1 follows the operation mode again); bg=1 / bg=0 run the whole background round trip (see script_bg); outh= / rscale= / quality= a render_cfg game's setting (hle_render.c)
