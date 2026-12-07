@@ -248,6 +248,7 @@ int vka_mem_release(uintptr_t lo, uintptr_t hi);    // the host gives [lo, hi) b
 uint64_t vka_addr_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off);   // bytes from addr (at most len) in the segment that holds addr, 0 = none
 // PEANUTS: GPU-only lookups also resolve NVN virtual pools; their virtual addresses are still inaccessible to the CPU.
 uint64_t vka_gpu_addr_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off);
+int vka_tex_gw_rows(VkCommandBuffer cb);   // PEANUTS: buffer textures the GPU wrote in this submission, refilled from guest memory (before a draw pass samples them)
 int vka_gpu_addr(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off);
 int vka_cpu_read_gpu(uint64_t addr, uint64_t n, void *out);   // PEANUTS: CPU read through placed guest RAM or NVN virtual-pool mappings
 // PEANUTS begin: pair generation (placed segments + NVN virtual-pool mappings) for gmem_map, vertex rebind cache, and instanced runs
