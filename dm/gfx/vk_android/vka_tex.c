@@ -311,12 +311,22 @@ static vka_img *g_lrz_prev;   // PEANUTS: the depth image of the last pass that 
 static vka_img *g_linger[32]; static int g_nlinger;   // PEANUTS: GPU-drawn images kept past their last texture object (linger_keep below), under g_tmu
 static void linger_prune_locked(void); static void linger_take(vka_img *im);   // PEANUTS
 static void redo_add_locked(vka_img *im), redo_forget_locked(vka_img *im);   // PEANUTS(upstream-candidate): (the re-read queue, "The CPU wrote the texture's storage")
+// Remakes of images with a view format their list lacks, pending until a draw outside a pass (img_relist, below). Under g_tmu
+static vkrl g_rl;
+static _Atomic int g_rl_npend;   // g_rl.npend, read without the lock (0: nothing pending, the common case costs one load)
+static int relist_waits(const vka_img *im, VkFormat v) {   // im waits to be remade with v in its list
+    const vkrl_ent *e = g_rl.npend ? vkrl_find(&g_rl, im, im->serial, (uint32_t)v) : NULL; return e && e->state == VKRL_PENDING;
+}
+static void relist_forget_locked(vka_img *im) {   // im is freed: its entries go with it (unref_locked)
+    vkrl_forget(&g_rl, im); atomic_store_explicit(&g_rl_npend, g_rl.npend, memory_order_relaxed);
+}
 static void unref_locked(vka_img *im) {
     if (--im->refs) return;
     atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);   // PEANUTS(upstream-candidate): dropping a reference to a live image does not retire its views
     if (g_lrz_prev == im) g_lrz_prev = NULL;   // PEANUTS: (vka_lrz_touch)
     if (im->linger) { for (int i = 0; i < g_nlinger; i++) if (g_linger[i] == im) { g_linger[i] = g_linger[--g_nlinger]; break; } im->linger = 0; }   // PEANUTS: (an evicted lingering image)
     map_del_im(im);
+    relist_forget_locked(im);   // (its pending remakes: vka_relist.h)
     uint64_t f = vto_retire_fence(im->last_fence, g_recorded_fence);   // PEANUTS: cover recorded uses not represented by the image's last draw
     if (im->tf_in) { vka_gwr_drop(&g_tfgw, im); im->tf_in = 0; }   // (texture follow: no longer GPU content over its storage)
     if (im->par) {   // a level child: destroyed after its last use, then its reference on the parent let go (the parent's image outlives the child's views' use)
@@ -2708,9 +2718,6 @@ void vka_tex_drop_pool(const void *pool) {
     }
 }
 
-// Remakes of images with a view format their list lacks, pending until a draw outside a pass (img_relist, below). Under g_tmu
-static vkrl g_rl;
-static _Atomic int g_rl_npend;   // g_rl.npend, read without the lock (0: nothing pending, the common case costs one load)
 // PEANUTS: report the format actually bound after format-list fallback; neither the registration nor the shader's requested class is sufficient to choose a sampler.
 static VkImageView image_view(vka_img *im, VkFormat fmt, VkImageViewType type, VkImageAspectFlags asp, uint32_t level, uint32_t nlevels, uint32_t layer, uint32_t nlayers, const VkComponentMapping *swz, int strict, VkFormat *actual) {
     VkComponentMapping id = {0}; if (!swz) swz = &id;
@@ -2723,7 +2730,7 @@ static VkImageView image_view(vka_img *im, VkFormat fmt, VkImageViewType type, V
             VLOG("image VkFormat %d (NVN %#x, %ux%u) asked for a view as VkFormat %d, which its format list does not have: viewed in its own format; learned (images of this format and size made from now on, and in the next runs, take it)", im->f.vk, im->d.format, im->w, im->h, fmt);
         else { static struct { VkFormat a, b; } seen[32]; static int ns; int k = 0;
             while (k < ns && !(seen[k].a == im->f.vk && seen[k].b == fmt)) k++;
-            if (k == ns && ns < 32 && !vkrl_pending(&g_rl, im, im->serial)) { seen[ns].a = im->f.vk; seen[ns++].b = fmt;   // (not while the image waits to be remade with it: img_relist)
+            if (k == ns && ns < 32 && !relist_waits(im, fmt)) { seen[ns].a = im->f.vk; seen[ns++].b = fmt;   // (not while the image waits to be remade with it: img_relist)
                 VRED("image VkFormat %d (NVN %#x, %ux%u) asked for a view as VkFormat %d, which its format list does not have: viewed in its own format%s", im->f.vk, im->d.format, im->w, im->h, fmt,
                      VKA_ENV("DM_VK_VIEW_LEARN", 1) ? " (an image made before the pair was learned, or the table is full)" : " (DM_VK_VIEW_LEARN=0)"); } }
         if (strict) { pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; }   // PEANUTS
@@ -4076,9 +4083,11 @@ static VkFormat img_view_learn(const treg_ent *e, vka_img *im) { return img_view
 // shader image), outside a pass: one asked inside a pass is pending (vka_relist.h) and the next draw's preparation ends the pass for it (vka_tex_id_pending).
 // DM_VK_VIEW_RELIST=0: unbound as before. Live. Under g_tmu
 static int relist_on(void) { return VKA_ENV("DM_VK_VIEW_RELIST", 1) && VKA_ENV("DM_VK_VIEW_LEARN", 1) && VKA_ENV("DM_VK_UBWC", 1); }
-// The image can be remade in place: not a level child or parent, not scaled, sparse, zero-shared, video or a GL texture's
+static int in_fb(const vka_img *im);
+// The image can be remade in place: not a level child or parent, not scaled, sparse, zero-shared, video or a GL texture's; not bound to an image family's allocation (the
+// remade image would get memory of its own and leave the family, whose other sizes keep aliasing the allocation: vka_imgfam.h); not a target of the open pass (in_fb)
 static int relist_able(const vka_img *im) {
-    return im->img && !im->par && !im->nkids && !im->rsc && !im->rs && !im->vpool && !im->vbind && !im->m.z && !im->is_video && !im->gl_ahb && im->f.kind <= 2 && !compressed(&im->f);
+    return im->img && !im->m.fam && !in_fb(im) && !im->par && !im->nkids && !im->rsc && !im->rs && !im->vpool && !im->vbind && !im->m.z && !im->is_video && !im->gl_ahb && im->f.kind <= 2 && !compressed(&im->f);
 }
 // The pair (im's format, v) learned for im's size, and an image remade now takes v in its list (img_create's vl_formats). Caller holds g_tmu
 static int relist_takes(const vka_img *im, VkFormat v) {
@@ -4098,6 +4107,7 @@ static int relist_cb_ok(VkCommandBuffer cb) { return cb && !(cb == vka_rp_cb() &
 static int img_relist(vka_img *im, VkCommandBuffer cb, VkFormat v, int *put_off) {
     *put_off = 0;
     if (img_lists(im, v)) return 1;
+    if (im->img && in_fb(im)) { *put_off = 1; return 0; }   // (a target of the open pass: after it)
     if (!relist_able(im)) return 0;
     if (!relist_cb_ok(cb) || im->holds - (int)im->rb_holds > 1) { *put_off = 1; return 0; }
     tex_t t = {0}; t.serial = im->serial; t.mem = im->mem; t.d = im->d; t.L = im->L;
@@ -4114,24 +4124,33 @@ static int img_relist(vka_img *im, VkCommandBuffer cb, VkFormat v, int *put_off)
              (unsigned long long)im->serial, im->w, im->h, im->depth, im->d.format, im->f.vk, v, named);
     return 1;
 }
-// id_view's step for a sampled view in format v (UNDEFINED: none asked) of im: remade now when possible, else noted pending; and a remake pending for im made now when cb
-// is outside a pass, whichever binding of im brought it here. Caller holds g_tmu
+// id_view's step for a sampled view in format v (UNDEFINED: none asked) of im: a remake pending for im made now when cb is outside a pass, whichever binding of im brought
+// it here; then v: remade now when possible, else noted pending. One try per image and format. Caller holds g_tmu
 static void relist_step(vka_img *im, VkCommandBuffer cb, VkFormat v) {
     if (!relist_on()) return;
-    uint32_t pend = atomic_load_explicit(&g_rl_npend, memory_order_relaxed) ? vkrl_pending(&g_rl, im, im->serial) : 0;
-    if (pend) {
-        if (!relist_cb_ok(cb)) return;
+    uint64_t now = vka_frame(); int changed = 0;
+    if (g_rl.npend) { vkrl_age(&g_rl, now); changed = 1; }
+    uint32_t pend = g_rl.npend ? vkrl_pending(&g_rl, im, im->serial) : 0;
+    if (pend && relist_cb_ok(cb)) {
         int off = 0, ok = img_relist(im, cb, (VkFormat)pend, &off);
-        vkrl_tried(&g_rl, im, im->serial, !ok && off);
-    } else if (v && !img_lists(im, v) && !vkrl_find(&g_rl, im, im->serial) &&   // (tried for this image already: not again)
-               vkrl_view_plan(&im->fl, im->f.vk, v, vl_pair_ok(im->f.vk, v), relist_able(im), relist_takes(im, v)) == VKRL_RELIST) {
+        vkrl_tried(&g_rl, im, im->serial, pend, !ok && off, now);
+    }
+    if (v && !img_lists(im, v) && !vkrl_find(&g_rl, im, im->serial, (uint32_t)v) &&   // (tried for this image and format already: not again)
+        vkrl_view_plan(&im->fl, im->f.vk, v, vl_pair_ok(im->f.vk, v), relist_able(im), relist_takes(im, v)) == VKRL_RELIST) {
         int off = 1;
-        if (relist_cb_ok(cb) && img_relist(im, cb, v, &off)) return;
-        if (!vkrl_note(&g_rl, im, im->serial, (uint32_t)v)) return;
-        if (off) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("texture serial %llu: a sampled view as VkFormat %d asked inside a pass: the image is remade with it before the next draw that binds it", (unsigned long long)im->serial, v); }
-        else vkrl_tried(&g_rl, im, im->serial, 0);   // (refused for good: the binding reads as before, and the image is not tried again)
-    } else return;
-    atomic_store_explicit(&g_rl_npend, g_rl.npend, memory_order_relaxed);
+        if (!(relist_cb_ok(cb) && img_relist(im, cb, v, &off)) && vkrl_note(&g_rl, im, im->serial, (uint32_t)v, now)) {
+            changed = 1;
+            if (off) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("texture serial %llu: a sampled view as VkFormat %d asked inside a pass: the image is remade with it before the next draw that binds it", (unsigned long long)im->serial, v); }
+            else vkrl_tried(&g_rl, im, im->serial, (uint32_t)v, 0, now);   // (refused for good: the binding reads as before, and the image is not tried again with v)
+        }
+    }
+    if (changed) atomic_store_explicit(&g_rl_npend, g_rl.npend, memory_order_relaxed);
+}
+// The image of a view the recording memo would keep waits to be remade (vka_tex_id_view_rec: not memoized then, so vka_tex_id_pending_rec still sees the remake)
+static int relist_im_pending(const vka_img *im) {
+    if (!im || !atomic_load_explicit(&g_rl_npend, memory_order_relaxed)) return 0;
+    pthread_mutex_lock(&g_tmu); int r = vkrl_pending(&g_rl, im, im->serial) != 0; pthread_mutex_unlock(&g_tmu);
+    return r;
 }
 // A remake pending for the image of texture ID id (vka_tex_id_pending: the draw ends its pass first). Caller holds g_tmu
 static int relist_pending_locked(int id) {
@@ -4276,7 +4295,7 @@ VkImageView vka_tex_id_view_rec(int id, VkCommandBuffer cb, uint8_t dim, int sto
     uint32_t gen = atomic_load_explicit(&g_tgen, memory_order_acquire), ver = g_tver ? atomic_load_explicit(&g_tver[id], memory_order_acquire) : 0;
     vksm_stamp stamp = {0}; VkFormat fmt = VK_FORMAT_UNDEFINED; vka_img *im = NULL; VkImageView v = id_view(id, cb, dim, 0, &im, VK_FORMAT_UNDEFINED, &fmt, &stamp);   // PEANUTS(upstream-candidate)
     if (im) { im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); }
-    if (v && im && g_tver && !in_fb(im)) *m = (vmemo){id, dim, ver, gen, im, v, fmt, stamp};   // PEANUTS
+    if (v && im && g_tver && !in_fb(im) && !relist_im_pending(im)) *m = (vmemo){id, dim, ver, gen, im, v, fmt, stamp};   // PEANUTS (not while its image waits to be remade: relist_im_pending)
     if (actual) *actual = fmt;   // PEANUTS
     return v;
 }
@@ -4694,10 +4713,10 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
     // Strict (unbound rather than the image's own format) for a class reinterpretation, and for a shader image in another format than the image's: the shader declares
     // its image format, and the image's own bits in another one are not what it reads or writes
     int strict = ovr != VK_FORMAT_UNDEFINED || (storage && vf.vk != im->f.vk);
-    if (!storage || atomic_load_explicit(&g_rl_npend, memory_order_relaxed)) {   // a sampled view in a format the image's list lacks: the image remade with it first (img_relist)
+    {   // a sampled view in a format the image's list lacks: the image remade with it first (img_relist); the lock only when such a view is asked or a remake waits
         VkFormat rv = storage ? VK_FORMAT_UNDEFINED : ovr ? ovr : e.img ? vf.vk : vf.view;
         if (rv == im->f.vk || rv == raw_unorm_twin(im->f.vk)) rv = VK_FORMAT_UNDEFINED;
-        pthread_mutex_lock(&g_tmu); relist_step(im, cb, rv); pthread_mutex_unlock(&g_tmu);
+        if ((rv != VK_FORMAT_UNDEFINED || atomic_load_explicit(&g_rl_npend, memory_order_relaxed)) && relist_on()) { pthread_mutex_lock(&g_tmu); relist_step(im, cb, rv); pthread_mutex_unlock(&g_tmu); }
     }
     VkImageView vw = view_of(&e, im, vt, storage, ovr, strict, actual);   // PEANUTS
     // The pool table's slot: the texture's own view ("What each slot of the pool tables holds"), written only when it changes
