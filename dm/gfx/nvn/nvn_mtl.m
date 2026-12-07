@@ -9577,8 +9577,9 @@ static struct { nvn_rcm_chunk *cur; uint64_t cur_gpu; nvn_rcm_tok tok; int ok; }
 static uint64_t g_cb_gen;   // bumped with each new g_cb (a pass's records are read only in its command buffer)
 static int g_rcm_hold;      // a draw of the block decided at record time is being encoded (rcm_draw_rt): its calls go out as they are
 static uint64_t g_rcm_blocks, g_rcm_passes, g_rcm_splits, g_rcm_recs, g_rcm_rt;
+static uint64_t g_rcm_own;   // 1 while a dispatch is encoded: its own write (the epochs it bumped first) comes after its record, so rcm_tok leaves it out
 static int rcm_block(void) { return g_rcm.on; }
-static nvn_rcm_tok rcm_tok(void) { return (nvn_rcm_tok){g_cb_gen, g_wr_epoch, g_mdx_epoch, g_vbuf_write_epoch, g_ixc_runs, g_mdx_runs}; }
+static nvn_rcm_tok rcm_tok(void) { return (nvn_rcm_tok){g_cb_gen, g_wr_epoch - g_rcm_own, g_mdx_epoch - g_rcm_own, g_vbuf_write_epoch, g_ixc_runs, g_mdx_runs}; }
 static int rcm_list(void) { return g_rcl.ok && g_rcl.tok.cb == g_cb_gen; }
 static int rcm_fresh(void) { nvn_rcm_tok t = rcm_tok(); return rcm_list() && nvn_rcm_tok_eq(&g_rcl.tok, &t); }
 static vka_rcs rcm_side(uint64_t a, uint64_t *gpu) {   // as rc_value; *gpu: a memory side's GPU address (0: the GPU cannot read it)
@@ -10313,9 +10314,11 @@ static id<MTL4ComputeCommandEncoder> dispatch_enc(void) {
     args_dirty_all();
     return e;
 }
-static void dispatch(const p_dispatch *dp) {
+static void dispatch_(const p_dispatch *dp);
+static void dispatch(const p_dispatch *dp) { dispatch_(dp); g_rcm_own = 0; }
+static void dispatch_(const p_dispatch *dp) {
     zskip_clear();
-    g_wr_epoch++; g_mdx_epoch++;
+    g_wr_epoch++; g_mdx_epoch++; g_rcm_own = 1;   // DM_NVN_RC_GPU: the block's pass taken before this bump stays fresh for this dispatch (an indirect one made a second pass)
     if (!S.cprog) { RED_ONCE(27, "no program bound before the dispatch"); return; }
     // DispatchComputeIndirect: the group counts {x, y, z} at ind (MTLDispatchThreadgroupsIndirectArguments) are usually written by the GPU earlier in the frame; Metal reads them when the dispatch runs
     void *ib = NULL; uint64_t io = 0, ig = 0;
