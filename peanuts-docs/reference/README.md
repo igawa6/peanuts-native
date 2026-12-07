@@ -19,3 +19,14 @@ How the host meets each part of a Switch game, and every failure met so far, one
 | [game-state.md](game-state.md) | Saves, scripted state, and game behaviour that looks like a host bug but is not |
 
 A new general finding goes into the file and section it belongs to, in the same form, with a line in the symptom index; a fact about one game goes into that game's note.
+
+Also in this folder:
+
+| File | What |
+|---|---|
+| `env_switches.tsv` | Every `DM_*` switch the code reads, with its class and meaning (`dm/tools/env_switches.py` keeps it current; the APK carries it) |
+| `advanced_settings.tsv` | The player-facing side of each switch, for the Advanced pages (`dm/tools/advanced_switches.py`; the APK carries it) |
+| `env_gates_retired.tsv` | The default gates whose old path is gone |
+| [settings.md](settings.md) | nxnative's settings screen before a game starts, setting by setting |
+| [nxnative.md](nxnative.md) | Upstream nxnative's README (Mac, iPhone, iPad), kept with its tools, credits and licence; with [playing.md](playing.md) |
+| [geometry-metal-research.md](geometry-metal-research.md) | Geometry shaders on Metal 4: the research and the compute path |
