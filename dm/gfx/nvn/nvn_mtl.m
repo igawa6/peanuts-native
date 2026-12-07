@@ -8601,7 +8601,9 @@ static int defer_pre(void) {
         if (!ok && !same) return 0; }
     return 1;
 }
+static int rcm_block(void);   // DM_NVN_RC_GPU: a block the GPU decides is open (below)
 static void defer_try(const p_draw *dw, const p_draw_idx *di) {
+    if (rcm_block()) return;   // its pass (rcm_pass) would end the merged pass in the middle of defer_replay
     if (!defer_on() || defer_has_in_p() || g_defer_replaying || g_fz.active || g_fz_checking || !g_exec_next || !R.rt.n) return;
     int slot = defer_slot_free(); if (slot < 0) return;
     g_defer_cur = &g_defer_slots[slot];
@@ -9575,6 +9577,7 @@ static struct { nvn_rcm_chunk *cur; uint64_t cur_gpu; nvn_rcm_tok tok; int ok; }
 static uint64_t g_cb_gen;   // bumped with each new g_cb (a pass's records are read only in its command buffer)
 static int g_rcm_hold;      // a draw of the block decided at record time is being encoded (rcm_draw_rt): its calls go out as they are
 static uint64_t g_rcm_blocks, g_rcm_passes, g_rcm_splits, g_rcm_recs, g_rcm_rt;
+static int rcm_block(void) { return g_rcm.on; }
 static nvn_rcm_tok rcm_tok(void) { return (nvn_rcm_tok){g_cb_gen, g_wr_epoch, g_mdx_epoch, g_vbuf_write_epoch, g_ixc_runs, g_mdx_runs}; }
 static int rcm_list(void) { return g_rcl.ok && g_rcl.tok.cb == g_cb_gen; }
 static int rcm_fresh(void) { nvn_rcm_tok t = rcm_tok(); return rcm_list() && nvn_rcm_tok_eq(&g_rcl.tok, &t); }
