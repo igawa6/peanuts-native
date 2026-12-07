@@ -40,8 +40,9 @@ Must fix (exit 1):
   text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning); CRLF line endings added under dm/games/
   docs        dm/tools/docs_patches.py --check fails (docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD)
   publish     peanuts/scripts/check-publish.sh fails (run when <head> is the checkout's HEAD)
-Warnings (exit 0): every-game scope (the title and body say so), size over about 1,000 lines, a game.tsv the pull request adds or changes with a row left
-under a "# guess" line (the NSP script's provisional profile marks the memory rows it sizes by rule), the same characters in data files, C logic without a test,
+Warnings (exit 0): every-game scope (the title and body say so), size over about 1,000 lines, a game.tsv the pull request adds or changes with a memory row
+(mem_reserve, mem_alias, mem_stack, app_pool; of an existing profile, one the pull request adds or changes) left under a "# guess" line (the NSP script's provisional
+profile marks the memory rows it sizes by rule), the same characters in data files, C logic without a test,
 a runtime change without a docs entry, a shader_split.py change beside a profile, a commit author or committer not on a users.noreply.github.com address
 (GitHub's web-flow committer, GitHub <noreply@github.com>, is fine). Then a list of what no script can check (device runs, drivers, gameplay), to say in
 the PR.
@@ -406,13 +407,19 @@ def kit_notes_findings(mb, head, gid, carried):
     return fix, warn
 
 
+GUESS_KEYS = ('mem_reserve', 'mem_alias', 'mem_stack', 'app_pool')   # scripts/build_ipa_from_nsp.py GUESSED
+
+
 def guessed_keys(tsv):
-    """The keys whose row a "# guess" comment line stands over (scripts/build_ipa_from_nsp.py GUESSED: the memory rows of its provisional profile)"""
+    """The memory keys (GUESS_KEYS) whose row a "# guess" comment line stands right over (scripts/build_ipa_from_nsp.py GUESSED: the memory rows of its
+    provisional profile). A blank line or a "# ----" section line ends the mark. What it cannot see: a deleted marker over an unchanged row of a new profile"""
     out, mark = [], False
     for l in tsv.splitlines():
-        if re.match(r'#\s*guess\b', l.strip()): mark = True
-        elif l.strip() and not l.lstrip().startswith('#'):
-            if mark: out.append(l.split('\t', 1)[0].strip())
+        t = l.strip()
+        if re.match(r'#\s*guess\b', t): mark = True
+        elif not t or t.startswith('# ----'): mark = False
+        elif not t.startswith('#'):
+            if mark and (k := l.split('\t', 1)[0].strip()) in GUESS_KEYS: out.append(k)
             mark = False
     return out
 
@@ -464,9 +471,13 @@ def game_findings(mb, head, gid, paths, files, release):
         if vers and pkg and pkg != top:
             fix.append(('profile', f'{d}/game.tsv: package v{pkg} is not the highest build v{top}: split the shader tables from v{top} and set package to it'
                                    ' (check-profiles.sh)'))
-        if (guessed := guessed_keys(tsv)):
-            warn.append(('profile', f'{d}/game.tsv: {", ".join(guessed)} still under a "# guess" line (a rule\'s value, not measured): measure it on a device'
-                                    ' and drop the marker, or say in the PR why the guess holds'))
+        guessed = guessed_keys(tsv)
+        if not new:   # an existing profile: only the rows this pull request adds or changes
+            added = {t.split('\t', 1)[0].strip() for _, t in files.get(f'{d}/game.tsv', ([], [], []))[1]}
+            guessed = [k for k in guessed if k in added]
+        if guessed:
+            warn.append(('profile', f'{d}/game.tsv: {", ".join(guessed)} still under a "# guess" line (a rule\'s value, not measured): measure it (heap check or'
+                                    ' a device run) and drop the marker, or say in the PR why the guess holds'))
     if (new or f'{d}/smoke.tsv' in own) and blob_exists(head, f'{d}/smoke.tsv'):
         fix += [('profile', f'{d}/smoke.tsv: {x}') for x in route_problems(show(f'{d}/smoke.tsv'))]
     if gid.upper() in release and not new:   # a new game gets its first version when it joins the release
