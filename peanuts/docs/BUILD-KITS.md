@@ -358,7 +358,7 @@ deletes and writes nothing.
   Once a start, when a game is built, the app fetches this version's newest manifest (`KitsAhead`). A newer kit that changes only the
   play files is applied at once (`<pack>/kit/` replaced). One that changes what a build reads is asked by the keys of a build's two steps
   (`Kits.fix`), with the newer kit on the phone (`KitsAhead` downloads it when it may): the code's key (the part a kit decides: `patches.tsv`
-  and `game.tsv`'s build, `fps_decouple` and variant rows) against the one the pack's record names, and the kit's shader inputs digest
+  and `game.tsv`'s `build`, `fps_decouple`, `variant` and `variant_romfs` rows) against the one the pack's record names, and the kit's shader inputs digest
   (`kit.tsv`'s `shader_inputs`) against the stamp of the pack's library (`inputs.tsv`). Neither changed (a route in `smoke.tsv`, a `game.tsv`
   row only the host reads): applied at once, like a play fix. One changed: the cover says "A fix is ready", and a tap asks for that step only
   (**Update shaders**, the code kept, or **Rebuild code**, the shaders kept) or **Play now**, which asks again the next day. Both, or either
@@ -368,6 +368,18 @@ deletes and writes nothing.
   so such a fix asks for both steps as before and is never hidden.
 - **The library check**: a pack whose record names the kit's shader inputs (`Kits.keep`) checks its library against them, not the game
   index's: a kit fix with new shader tables counts from the build that takes it, and **Play now** plays the library the pack has.
+- **Which record does what**: a pack keeps two records of what made it, for two jobs.
+  - `pack.tsv`'s contract rows (`Pack.contract`; [The pack contract](../../docs/reference/packing.md)) say what the pack is: `rewrite_key <module> <key>`,
+    each module's whole key (its bytes, the rewriter, the app's `sdk_patches.tsv` rows and the kit's part), and `chain <id>`, its library's shader chain.
+    Whether the pack is current for this app is decided there and by the key files (`PackCheck`, `RewriteKey`), never by a kit.
+  - `<pack>/kit/kit.tsv` says which kit the pack was built with. Its `code` and `shader_inputs` rows hold only the kit's part of each step's key.
+    `Kits.fix` reads these two to ask a newer kit which step it changes, which a whole key cannot do without the game's modules. The library check reads
+    `shader_inputs` too.
+
+  A kit fix makes no pack current: the step it asks for runs the full key check. The code's key names exactly the `game.tsv` rows the packer's code step
+  reads (`Kits.KEYED_ROWS`): `build` and `fps_decouple` (`build_rows`, which the rewrite key hashes) and `variant` and `variant_romfs` (`variants`,
+  `variant_overlays`), each cell stripped as `build_rows` strips it, so a row only the host reads asks for no step. `test_kits_tools.py` (`CodeKey`) holds
+  the list to the packer's.
 - **More versions without an app update**: with the manifest the app fetches this version's game index (`kits-index-<version>.tsv`: the
   `NX_PROFILES` rows). Its rows replace the APK's rows of the same games (`Kits.index`, read by `Profile.all` in every process from the next
   start), so a fix that adds a build row to a game's `game.tsv` makes that game version buildable and playable at once. A row of a game the APK

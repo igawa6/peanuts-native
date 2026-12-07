@@ -92,6 +92,32 @@ public final class KitsJvmTest {
         return Kits.fix(c, ID, pack);
     }
 
+    /** Kits.codeKey of a kit's game.tsv and patches.tsv (null: none) */
+    static String codeKeyOf(String gameTsv, String tables) {
+        String gd = "dm/games/" + ID + "/";
+        Map<String, byte[]> m = new java.util.HashMap<>();
+        m.put(gd + "game.tsv", gameTsv.getBytes(StandardCharsets.UTF_8));
+        if (tables != null) m.put(gd + "patches.tsv", tables.getBytes(StandardCharsets.UTF_8));
+        return Kits.codeKey(m, gd);
+    }
+
+    /** The code's key a kit decides changes with patches.tsv and the KEYED_ROWS only (test_kits_tools.py holds the list to the packer's), cells stripped as build_rows strips them */
+    static void codeRows() {
+        String[] rows = {"title_id\t" + ID, "name\tG", "build\tv0\t1.0.0\tmain=00", "fps_decouple\tsead", "variant\t60\tmain\t60 fps", "variant_romfs\t60\tSystem/a.bin\t1",
+                "scene_scale_palette\t1", "guest_vulkan\t00", "window\t1280x720"};
+        String tables = "format\t1\n", base = codeKeyOf(String.join("\n", rows) + "\n", tables);
+        for (int i = 0; i < rows.length; i++) {
+            String[] other = rows.clone();
+            other[i] += "1";
+            String key = rows[i].split("\t")[0];
+            check(!base.equals(codeKeyOf(String.join("\n", other) + "\n", tables)) == Kits.KEYED_ROWS.contains(key), "the code's key and a changed " + key + " row");
+        }
+        String[] spaced = rows.clone();
+        spaced[2] = " build \tv0\t1.0.0 \tmain=00\r";
+        check(base.equals(codeKeyOf(String.join("\n", spaced) + "\n", tables)), "spaces around a cell change no key, as build_rows strips them");
+        check(!base.equals(codeKeyOf(String.join("\n", rows) + "\n", tables + "cut\tmain\t1\n")) && !base.equals(codeKeyOf(String.join("\n", rows) + "\n", null)), "patches.tsv is in it");
+    }
+
     /**
      * A fix by the keys of a build's two steps (Kits.fix): the newer kit's against the code's key the pack's record names and its library's stamp. A kit that
      * changes neither is applied without asking; either key unknown asks for both steps, as before the keys
@@ -113,7 +139,9 @@ public final class KitsJvmTest {
         check(Kits.FIX_PLAY.equals(offer(c, d, pack, kitOf(game, tables, in, "dm/games/" + ID + "/smoke.tsv", "route\n"), true)), "a file no step's key covers (smoke.tsv): applied without asking");
         check(Kits.FIX_PLAY.equals(offer(c, d, pack, kitOf(game + "window\t1280x720\n", tables, in), true)), "a game.tsv row neither step's key reads");
         check(Kits.FIX_SHADERS.equals(offer(c, d, pack, kitOf(game, tables, "bbbbbbbbbbbb"), true)), "other shader inputs: the shader step only");
+        check(Kits.fixStep(Kits.fix(c, ID, pack))[0].equals("Update shaders") && Kits.fixStep(Kits.FIX_BUILD)[0].equals("Rebuild now"), "its button, and both steps'");
         check(Kits.FIX_CODE.equals(offer(c, d, pack, kitOf(game, tables + "cut\tmain\t100\n", in), true)), "other patch tables: the code step only");
+        check(Arrays.equals(Kits.fixStep(Kits.fix(c, ID, pack)), new String[] {"Rebuild code", "Rebuild code rewrites its code and keeps its shaders."}), "and the cover asks for Rebuild code");
         check(Kits.FIX_CODE.equals(offer(c, d, pack, kitOf(game + "build\tv1\t1.1.0\tmain=01\n", tables, in), true)), "a new build row: the code step only");
         check(Kits.FIX_CODE.equals(offer(c, d, pack, kitOf(game + "variant\t60\tmain\t60fps\n", tables, in), true)), "a new variant: the code step only");
         check(Kits.FIX_BUILD.equals(offer(c, d, pack, kitOf(game, tables + "cut\tmain\t200\n", "cccccccccccc"), true)), "both: both steps");
@@ -295,6 +323,7 @@ public final class KitsJvmTest {
         check(Kits.parse(manifest("0.1.10", row(ID, 1, kit) + "\tnothex\t" + p1), "0.1.10") == null, "a damaged digest makes the manifest unused");
         new File(d, Kits.FETCHED).delete();
         steps(c, d, new File(root, "pack-steps"));
+        codeRows();
 
         // a kit file no manifest names: taken only without code, and with the app's own game.tsv and play files; only the tables may differ
         Context.baked = good.getBytes(StandardCharsets.UTF_8);

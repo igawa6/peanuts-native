@@ -3239,18 +3239,16 @@ public final class Library {
      * change), or play the game as it is built
      */
     private void askKitFix(Row r) {
-        String now = dev.peanuts.build.Kits.version(a, r.id()), fix = kitFixes.get(r.id());
-        boolean shaders = dev.peanuts.build.Kits.FIX_SHADERS.equals(fix), code = dev.peanuts.build.Kits.FIX_CODE.equals(fix);
-        String step = shaders ? "Update shaders" : code ? "Rebuild code" : "Rebuild now";
-        String what = "Build kit " + now + " changes how " + r.name() + " is built. " + (shaders ? "Update shaders makes its shaders again and keeps its code."
-                : code ? "Rebuild code rewrites its code and keeps its shaders." : "Rebuild now keeps what did not change.") + " Your game files and saves stay as they are.";
+        String now = dev.peanuts.build.Kits.version(a, r.id());
+        String[] step = dev.peanuts.build.Kits.fixStep(kitFixes.get(r.id()));
+        String what = "Build kit " + now + " changes how " + r.name() + " is built. " + step[1] + " Your game files and saves stay as they are.";
         LinearLayout wrap = new LinearLayout(a);
         wrap.setOrientation(LinearLayout.VERTICAL);
         PUi.add(wrap, PUi.body(a, what), 0);
         java.util.List<dev.peanuts.build.KitNotes.Version> h = dev.peanuts.build.Kits.history(a, r.id());
         if (!h.isEmpty() && h.get(0).version.equals(now)) PUi.add(wrap, KitsUi.version(a, null, null, h.get(0).notes, false), 10);
         AlertDialog.Builder d = PUi.sheet(a, "A fix for " + r.name() + " is ready", wrap)
-                .setPositiveButton(step, (x, w) -> resumeBuild(r.title))
+                .setPositiveButton(step[0], (x, w) -> resumeBuild(r.title))
                 .setNegativeButton("Play now", (x, w) -> { PeanutsPrefs.kitFixSeen(a, r.id(), today()); if (r.game != null) play(r); else render(); });
         if (!h.isEmpty())
             d.setNeutralButton("What's new", (x, w) -> KitsUi.history(a, r.id(), r.name(), dev.peanuts.build.Kits.keptVersion(r.title != null ? r.title.packDir : null)));

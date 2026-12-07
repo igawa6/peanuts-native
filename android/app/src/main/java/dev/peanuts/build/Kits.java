@@ -1285,15 +1285,22 @@ public final class Kits {
     }
 
     /**
-     * The part of a module's rewrite key that a kit decides, SHA-256 hex (null when it cannot be made): its patches.tsv and game.tsv's build and fps_decouple rows
-     * (RewriteKey), and the variant rows, whose modules have keys of their own (PackCheck.codeNow). Rows count as they are, where the key strips each cell: a change
-     * only this sees costs a code step that keeps every module
+     * The game.tsv rows of the code's key a kit decides: those pack_android.py's code step reads, build and fps_decouple (rewrite_keys, build_rows) and variant and
+     * variant_romfs (rewrite_variants, variant_overlays). test_kits_tools.py holds this list to the packer's
+     */
+    static final List<String> KEYED_ROWS = Arrays.asList("build", "fps_decouple", "variant", "variant_romfs");
+
+    /**
+     * The part of a module's rewrite key that a kit decides, SHA-256 hex (null when it cannot be made): its patches.tsv and game.tsv's KEYED_ROWS, each cell
+     * stripped as build_rows strips it. The APK's parts (patches.py, sdk_patches.tsv) are not the kit's. The variant rows' modules have keys of their own
+     * (PackCheck.codeNow): a change only this sees costs a code step that keeps every module
      */
     static String codeKey(Map<String, byte[]> files, String gameDir) {
         StringBuilder keyed = new StringBuilder();
         for (String l : new String(files.get(gameDir + "game.tsv"), StandardCharsets.UTF_8).split("\n")) {
-            String key = l.split("\t", 2)[0].trim();
-            if (key.equals("build") || key.equals("fps_decouple") || key.startsWith("variant")) keyed.append(l).append('\n');
+            String[] c = l.split("\t", -1);
+            for (int i = 0; i < c.length; i++) c[i] = c[i].replaceAll("^[ \r\u000b\u000c]+|[ \r\u000b\u000c]+$", "");   // Python's bytes.strip(b' \r\x0b\x0c')
+            if (KEYED_ROWS.contains(c[0])) keyed.append(String.join("\t", c)).append('\n');
         }
         byte[] tables = files.get(gameDir + "patches.tsv");
         try { return sha256((keyed + "\0" + (tables == null ? "none" : sha256(tables))).getBytes(StandardCharsets.UTF_8)); }
@@ -1338,6 +1345,13 @@ public final class Kits {
 
     /** Whether a fix asks for a step of a build (FIX_BUILD, FIX_CODE, FIX_SHADERS: the cover asks); FIX_PLAY is applied without asking (KitsAhead) */
     public static boolean asks(String fix) { return FIX_BUILD.equals(fix) || FIX_CODE.equals(fix) || FIX_SHADERS.equals(fix); }
+
+    /** The fix question's button and its sentence (Library.askKitFix): the step the fix names, Rebuild now for both steps */
+    public static String[] fixStep(String fix) {
+        return FIX_SHADERS.equals(fix) ? new String[] {"Update shaders", "Update shaders makes its shaders again and keeps its code."}
+                : FIX_CODE.equals(fix) ? new String[] {"Rebuild code", "Rebuild code rewrites its code and keeps its shaders."}
+                : new String[] {"Rebuild now", "Rebuild now keeps what did not change."};
+    }
 
     /**
      * Whether the manifest in hand has a newer kit for the game than the one its pack was built with, and what it needs: {@link #FIX_PLAY} when no step of a build

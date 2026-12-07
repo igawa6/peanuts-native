@@ -199,6 +199,58 @@ class ShaderInputs(unittest.TestCase):
         self.assertEqual(kits.kit_digest(REPO, A, files), sha(tsv.replace(f'shader_inputs\t{chain_inputs(A, files)}\n', '').encode()))
 
 
+class CodeKey(unittest.TestCase):
+    """The code's key a kit decides (Kits.codeKey: patches.tsv and game.tsv's KEYED_ROWS; KitsJvmTest holds it to that list) covers exactly the profile part
+    the packer's code step keys: the rows whose change moves scripts/pack_android.py rewrite_keys, each row of a real profile changed in turn, and the rows its
+    variant functions read (a variant's modules are keyed '<key> variant=<name>'). The APK's parts (patches.py, sdk_patches.tsv rows) are no kit's. Animal
+    Crossing: New Horizons has a variant; no profile has an fps_decouple row today, so Super Mario Odyssey's gets one"""
+    GAMES = (('01006F8002326000', ''), ('0100000000010000', 'fps_decouple\tsead\n'))
+
+    def keyed(self, g, extra):
+        """The row names of the profile whose change moves the module's current key, and whether patches.tsv's does"""
+        import types
+        sys.path.insert(0, str(REPO / 'scripts'))
+        import pack_android
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t) / g
+            d.mkdir()
+            for n in ('game.tsv', 'patches.tsv'):
+                if (REPO / 'dm/games' / g / n).is_file(): shutil.copy(REPO / 'dm/games' / g / n, d / n)
+            mod = Path(t) / 'main'
+            mod.write_bytes(bytes(0x100))
+            key = lambda: pack_android.rewrite_keys(mod, types.SimpleNamespace(dir=d))[0]
+            lines = ((d / 'game.tsv').read_bytes().decode() + extra).split('\n')
+            write = lambda ls: (d / 'game.tsv').write_bytes('\n'.join(ls).encode())
+            write(lines)
+            base, rows = key(), set()
+            for i, line in enumerate(lines):
+                if line.strip() and not line.startswith('#'):
+                    write(lines[:i] + [line + '1'] + lines[i + 1:])
+                    if key() != base: rows.add(line.split('\t')[0].strip())
+            write(lines)
+            tables = d / 'patches.tsv'
+            tables.write_bytes((tables.read_bytes() if tables.is_file() else b'') + b'# changed\n')
+            return rows, key() != base
+
+    def test_same_rows(self):
+        import ast
+        tree = ast.parse((REPO / 'scripts/pack_android.py').read_text(encoding='utf-8'))
+        fns = {f.name: f for f in tree.body if isinstance(f, ast.FunctionDef)}
+        variant = {c.args[0].value for f in ('variants', 'rewrite_variants', 'variant_overlays') for c in ast.walk(fns[f])
+                   if isinstance(c, ast.Call) and getattr(c.func, 'attr', '') == 'values' and c.args and isinstance(c.args[0], ast.Constant)}
+        java = (REPO / 'android/app/src/main/java/dev/peanuts/build/Kits.java').read_text(encoding='utf-8')
+        kit = set(re.findall(r'"([a-z_0-9]+)"', re.search(r'KEYED_ROWS = Arrays\.asList\(([^)]*)\)', java).group(1)))
+        packer = set(variant)
+        for g, extra in self.GAMES:
+            with self.subTest(g=g):
+                rows, tables = self.keyed(g, extra)
+                self.assertTrue(tables, 'patches.tsv is in the key')
+                present = {line.split('\t')[0].strip() for line in ((REPO / 'dm/games' / g / 'game.tsv').read_text(encoding='utf-8') + extra).splitlines()}
+                self.assertEqual(rows | (variant & present), kit & present, f'{g}: the rows the packer keys and the ones the kit key covers')
+                packer |= rows
+        self.assertEqual(packer, kit, 'every row of KEYED_ROWS is one the packer keys, and no other')
+
+
 class Verify(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
