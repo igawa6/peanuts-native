@@ -4,7 +4,7 @@ Update 1.1.14 (v65536) over the base game, SDK 14.3.0 (the same `sdk` build as t
 
 ## Status
 
-Draft. With one tool fix built locally (the colour grading LUT, ISSUE_LUT) it boots and plays on both drivers with the picture as on the Switch: the intro, the title, a new expedition, the campfire and walking around the village, at 30, 40 and 60 fps. On current `dev` the intro, the title and every scene come out grey with dark rings on Turnip ([Rendering](#rendering)).
+Draft. With one tool fix built locally (the colour grading LUT, #2141) it boots and plays on both drivers with the picture as on the Switch: the intro, the title, a new expedition, the campfire and walking around the village, at 30, 40 and 60 fps. On current `dev` the intro, the title and every scene come out grey with dark rings on Turnip ([Rendering](#rendering)).
 
 ## Tested on
 
@@ -24,7 +24,7 @@ Draft. With one tool fix built locally (the colour grading LUT, ISSUE_LUT) it bo
 | `depth_mode zero` | `game.tsv` | the game calls `nvnDeviceSetDepthMode` with near = 0 (`[nvn] depth mode near=0`) |
 | `fps_lock` rows for `vSyncCount` and `fixedDeltaTime` | `game.tsv` | the game steps physics, the player and the camera 30 times a second ([Frame rate](#frame-rate)) |
 | `recommend any pso_async=off` | `game.tsv` | the LUT is drawn once; a skipped draw leaves it black for the session ([Rendering](#rendering)) |
-| The LUT generator's lost constants (ISSUE_LUT) | the shader tools | Turnip draws the scene grey with dark rings ([Rendering](#rendering)) |
+| The LUT generator's lost constants (#2141) | the shader tools | Turnip draws the scene grey with dark rings ([Rendering](#rendering)) |
 
 ## Files and shaders
 
@@ -38,7 +38,7 @@ Draft. With one tool fix built locally (the colour grading LUT, ISSUE_LUT) it bo
 
 ## Rendering
 
-- **Open: the scene grey with dark rings around bright stars (Turnip).** Unity Post Processing v1's `Hidden/Post FX/Lut Generator` (pixel shader `1336ea8a75a3b653`) builds the 1024 x 32 colour grading LUT. Its ACEScc conversion lost two half-precision subnormal constants (the threshold 2^-15 and 2^-16) when it was compiled for the Switch, so black takes `log2(0)`. Banana Native's translator restores the two constants for exactly this shader (its `unity_acescc_lut`, matched by the code's SHA-256 from the SPH); the code here is byte for byte that one. With that change built locally the intro is black with clean stars on Turnip. Not a profile matter: ISSUE_LUT. Making `log2(0)` return -inf in the translator instead did not change the picture.
+- **Open: the scene grey with dark rings around bright stars (Turnip).** Unity Post Processing v1's `Hidden/Post FX/Lut Generator` (pixel shader `1336ea8a75a3b653`) builds the 1024 x 32 colour grading LUT. Its ACEScc conversion lost two half-precision subnormal constants (the threshold 2^-15 and 2^-16) when it was compiled for the Switch, so black takes `log2(0)`. Banana Native's translator restores the two constants for exactly this shader (its `unity_acescc_lut`, matched by the code's SHA-256 from the SPH); the code here is byte for byte that one. With that change built locally the intro is black with clean stars on Turnip. Not a profile matter: #2141. Making `log2(0)` return -inf in the translator instead did not change the picture.
 - **Resolved by the profile: the whole picture black on Qualcomm's driver.** The LUT is drawn once at scene load; with background pipelines (`DM_VK_PSO_ASYNC`, the launcher's default) its draw was skipped while its pipeline was made on a cold cache, and the LUT stayed all zeros, alpha too (`DM_VK_IMG_DUMP=1024x32`, RGBA16F). With `DM_VK_PSO_ASYNC=0` the title draws right, so the profile recommends background pipelines off.
 
 ## Frame rate
@@ -49,5 +49,5 @@ Draft. With one tool fix built locally (the colour grading LUT, ISSUE_LUT) it bo
 
 ## Open
 
-- ISSUE_LUT; then the runs again on a build of `dev`.
+- #2141; then the runs again on a build of `dev`.
 - The runs the profile rules ask for: 10 minutes or more past the first scene on Turnip 27.0.0-R2 and on Qualcomm's driver, a 30-minute soak per driver with the memory sampled, frame times at 40.
