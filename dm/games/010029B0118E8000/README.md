@@ -2,7 +2,11 @@
 
 Update 1.0.3 (v196608) over the base game (v0), SDK 10.4.1. Criterion's engine (ported by Stellar Entertainment) on NVN, with Bink movies and Criterion's Bundle 2 (`.BNDL`) files. Modules `main`, `subsdk0` (GLSLC, NVN's runtime shader compiler; not loaded, nothing calls it), `subsdk1` (NintendoSDK_movie) and `sdk`.
 
-Status: plays on the Mac (Apple M4, 2026-10-28): boot, the Autolog connection screen (offline, it goes on by itself), the career map, car select and whole races (Grand Ocean Road, Mystic Lake Road, South Face Drive, First Offence with the gold medal), at 60 fps with sound, a Switch Pro Controller and saves. In two sessions of 7 and 11 minutes: no crash, no new red line; at 60 fps 81% of the 300-frame windows held 16.7 ms (the others, menus and loading screens, 18 ms), 0.37% of the frames dropped, GPU 6.3 ms a frame (p50), the main thread about 4 ms.
+## Status
+
+Plays on the Mac (Apple M4, 2026-10-28): boot, the Autolog connection screen (offline, it goes on by itself), the career map, car select and whole races (Grand Ocean Road, Mystic Lake Road, South Face Drive, First Offence with the gold medal), at 60 fps with sound, a Switch Pro Controller and saves. In two sessions of 7 and 11 minutes: no crash, no new red line; at 60 fps 81% of the 300-frame windows held 16.7 ms (the others, menus and loading screens, 18 ms), 0.37% of the frames dropped, GPU 6.3 ms a frame (p50), the main thread about 4 ms.
+
+Plays on Android too (Retroid Pocket G2, 2026-12-07): at 60 fps on Turnip 27.0.0-R2, Turnip T30 and Qualcomm's driver, a 33-minute session included ([Tested on](#tested-on)).
 
 ## Tested on
 
@@ -17,6 +21,14 @@ Android, 2026-12-07: Retroid Pocket G2 (Snapdragon G2 Gen 2, Adreno 735, 8 GB, A
 - **Turnip T30** (26.3.0-devel `62ac221a33`): 6 minutes, a race: all 69 readings at 58.2 fps or more (median 60.0), GPU busy p50 7.1 ms, footprint peak 3,119 MiB, 21 audio underruns in 168,000 callbacks.
 - **Qualcomm's driver** (system, build `ae801e1e7c`): 6 minutes, a race: median 59.7 fps, 65 of 75 readings at 58 or more (the lowest 53.9), GPU busy p50 14.1 ms (p90 up to 19.4 ms), footprint peak 2,586 MiB, thermal status 0, 51 audio underruns in 186,000 callbacks.
 - On all three the only `[RED]` lines are the two `nvnDeviceGetInteger` items (0x60, 0x61) noted above for the Mac and a view of a format 0x27 image in a format its list lacks, viewed in its own format (once or twice a run).
+
+## Builds
+
+| Version | Display | `main` build ID | `subsdk1` build ID | `sdk` build ID |
+|---|---|---|---|---|
+| v196608 (update) | 1.0.3 | `799d1061182c1302e08e706b84ce76e5` | `84e50460493a12f26100e5150fbff271` | `d9add76fc264863d85fbbd1d70076c76` |
+
+The profile is for 1.0.3 only (`package` and `shader_versions` v196608); the base game (v0) alone is not covered.
 
 ## What it needs
 
@@ -62,3 +74,8 @@ bss (`main+0xf0043c`, `mode_u32`) selects the engine's 60 fps mode, in which it 
 640,000 at 30 fps; `ticks_u32` scale 19200000) and `+0x28` a tenth of it (scale 1920000); the game's own step, at `[main+0xeffc60]` `+0x30` (2D) and `+0x50` (3D), is a float of seconds per
 frame (`secs_f32`). Its limiter, a spin on the system tick at `main+0x483588..+0x4835a4`, is cut by the rewriter (`patches.py`). From masagrator's FPSLocker config for this build
 (FPSLocker-Warehouse, `patches/010029B0118E8000/799D1061182C1302.yaml`; the frame-time instruction found by theboy181).
+
+## Open
+
+- `vertex attribute format 0x27` is converted on the CPU at replay ([Rendering](#rendering)); no visible effect.
+- A run on the release APK (the Android runs used a test app built from `dev`); the smoke route through `scripts/regress.py`.
