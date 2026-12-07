@@ -352,7 +352,9 @@ that), the capture boot collects them, and the second pass builds the full libra
   counts affected release and source-built profiles, suggests 1 game to regression-check, and asks you to post the regression findings in the PR after
   following through the changes; for a shader chain change, the per-game impact table of the games `peanuts/scripts/vk_impact.py` measured
   (`--vk-work <its --work folder>`), or the command that measures them. A PR stacked on another runs it with `--base` set to that PR's head (and
-  `--body` for its description).
+  `--body` for its description). `--logs <log, folder or zip>` (repeatable; `--fetch` with `--body` also reads the attachments the body links to) checks the
+  device runs against the evidence tiers (Device evidence, above): a new game's run log, no Turnip 27.0.0-R3, the build against the head, for Tier B a Turnip
+  run of 10 minutes, and a `.keys` per driver.
 
 ### Publishing rules (strict, checked before every push)
 
