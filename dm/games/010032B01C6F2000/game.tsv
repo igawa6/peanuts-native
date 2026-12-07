@@ -32,6 +32,6 @@ app_pool	0xCD500000
 sys_resource	0xc800000
 
 # ---- Shader split ----
-# the decoded shader code archives: the engine's global shaders and the game's material shaders
+# the shader code is inline in DreadOut2-Switch.pak: shader_groups matches nothing here
 shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
 shader_note	Dreadout 2 shaders
