@@ -81,7 +81,7 @@ if [[ $WHAT == all || $WHAT == python || $WHAT == zbic ]]; then
   $BIN/llvm-strip --strip-debug $S/lib/libcra.so
   if grep -qaF "$HOME" $S/lib/libcra.so; then echo "[RED] $S/lib/libcra.so names this machine's home folder"; exit 1; fi
   # PEANUTS begin: libdmsh_spvn.so (dm/gfx/tools/vk_android_spv_native/spvn.c): the shader build's SPIR-V post-passes in C, which vk_android_spvn.py loads through
-  # ctypes by its bare name; without it the phone runs the same passes in Python (android/SHADERS.md, Native post-passes)
+  # ctypes by its bare name; without it the phone runs the same passes in Python (peanuts-docs/development/android/SHADERS.md, Native post-passes)
   sh $HERE/../../dm/gfx/tools/vk_android_spv_native/build.sh $S/lib/libdmsh_spvn.so $=CC
   $BIN/llvm-strip --strip-debug $S/lib/libdmsh_spvn.so
   if grep -qaF "$HOME" $S/lib/libdmsh_spvn.so; then echo "[RED] $S/lib/libdmsh_spvn.so names this machine's home folder"; exit 1; fi

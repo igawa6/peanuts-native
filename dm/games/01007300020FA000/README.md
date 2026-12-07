@@ -73,4 +73,4 @@ Validation on the M4 Pro:
 
 <!-- PEANUTS end -->
 
-- <!-- PEANUTS --> The [targeted shader split](../../../android/SHADERS.md#targeted-split) uses [1 observed RomFS files](shader_files.tsv) out of 8,701 on 1.0.1. A full split took 14.0 s and the targeted one 0.5 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.
+- <!-- PEANUTS --> The [targeted shader split](../../../peanuts-docs/development/android/SHADERS.md#targeted-split) uses [1 observed RomFS files](shader_files.tsv) out of 8,701 on 1.0.1. A full split took 14.0 s and the targeted one 0.5 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.

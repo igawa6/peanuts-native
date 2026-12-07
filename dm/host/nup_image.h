@@ -1,4 +1,4 @@
-// A NUP container (github.com/a55uka/nup, SPEC.md 1.0-draft; android/NUP.md) as a RomFS image: one package's RomFS subtree is turned into the
+// A NUP container (github.com/a55uka/nup, SPEC.md 1.0-draft; peanuts-docs/development/android/NUP.md) as a RomFS image: one package's RomFS subtree is turned into the
 // in-memory index a DMROMFS1 image has (romfs_image.h), so hle_fs.c's lookups, listings and sizes are the same code for both.
 //
 // Naming: "<file>.nup", "<file>.nup:<selector>" or "<file>.nup:<selector>/romfs", the selector being base, update/<decimal version> or
@@ -94,7 +94,7 @@ static int nup_split(const char *spec, char *file, size_t fn, char *sel, size_t 
 static int nup_is_spec(const char *spec) { char file[1100], sel[128]; return spec && nup_split(spec, file, sizeof file, sel, sizeof sel); }
 
 // A .nup's file part may be "fd:<n>/<name>" in place of a path: descriptor n, which the launcher opened for a .nup picked with Android's file picker (an app may open
-// such a document only through its provider, by no path; android/NUP.md "A .nup used where it is"). <name> is only for messages. Each image opens its own duplicate
+// such a document only through its provider, by no path; peanuts-docs/development/android/NUP.md "A .nup used where it is"). <name> is only for messages. Each image opens its own duplicate
 // (reads are pread only, so the shared file position never matters) and closes it with the image; the launcher's descriptor stays open for the process's life.
 // 1 and *fd for that form, 0 for a path; -1 (errno EBADF) for the form with a descriptor that is not open
 static int nup_fd_spec(const char *file, int *fd) {
@@ -154,7 +154,7 @@ static romfs_img *nup_image_open(const char *spec, char *why, size_t wn) {
     // The package
     int64_t pick = -1; uint32_t best_ver = 0; int want_kind = -1; uint64_t want_tid = 0; uint32_t want_ver = 0; int aoc = -1, want_prog = 0;
     // PEANUTS: program/<n>/base and program/<n>/update/<version>: program n of a multi-program application, base and update packages of title ID + n
-    // (android/NUP.md, Programs); base and update/<version> are program 0's
+    // (peanuts-docs/development/android/NUP.md, Programs); base and update/<version> are program 0's
     if (!strncmp(sel, "program/", 8)) { char *e; long q = strtol(sel + 8, &e, 10); if (e == sel + 8 || *e != '/' || q < 1 || q > 15) NUP_BAD("bad program in selector \"%s\"", sel); want_prog = (int)q; memmove(sel, e + 1, strlen(e + 1) + 1);
                                        if (strcmp(sel, "base") && strncmp(sel, "update/", 7)) NUP_BAD("program selector \"%s\" names no base or update", sel); }
     if (!sel[0]) want_kind = -2;   // the highest-version update, else the base
@@ -353,7 +353,7 @@ static void nup_z_put(romfs_img *m, uint64_t zi) {
     nup_z_trim(a); pthread_mutex_unlock(&a->lock);
 }
 
-// A record of the meta block of the package spec names (android/NUP.md; SPEC §5: records {u16 type, u16 0, u32 size, the bytes}, sorted by type; a block with a type 0
+// A record of the meta block of the package spec names (peanuts-docs/development/android/NUP.md; SPEC §5: records {u16 type, u16 0, u32 size, the bytes}, sorted by type; a block with a type 0
 // record numbers the spec's types one lower, as a55uka/nup's packer writes them): the record of type type copied to out (at most cap bytes); its size, or -1 when the file,
 // the package, its block or the record is not there. The package is the one the selector names, or with none the newest update, else the base (as nup_image_open picks);
 // type 2 is the package's control.nacp as the importer stored it (nximport.c)

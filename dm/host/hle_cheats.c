@@ -1805,7 +1805,7 @@ static void load_all(void) {
     else if (g_main_mod && !g_alias) {
         alias_setup();
         if (g_alias) LOG("cheats: writable alias of main mapped");
-        else LOG("cheats: no writable alias of main on Android yet (plat_mem_alias, android/PORTING.md): cheats write data only");
+        else LOG("cheats: no writable alias of main on Android yet (plat_mem_alias, peanuts-docs/development/android/PORTING.md): cheats write data only");
     }
     if (g_alias || PN_CODE) changed_load();   // which text words a code write must leave alone (only where code can be written at all)   // PEANUTS: || PN_CODE, Android writes code too
     parse_file(g_path);

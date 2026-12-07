@@ -1,4 +1,4 @@
-// JNI bindings of input_android.h and nxhost_main for the launcher's Kotlin class (android/PORTING.md, "Launcher interface"). JNI_OnLoad registers them on
+// JNI bindings of input_android.h and nxhost_main for the launcher's Kotlin class (peanuts-docs/development/android/PORTING.md, "Launcher interface"). JNI_OnLoad registers them on
 // NXHOST_JNI_CLASS when the APK has that class; without it nothing is bound and the C functions stay callable from another JNI library
 #include "../dm.h"
 #include "input_android.h"

@@ -204,4 +204,4 @@ beside the original game. No compiler or chain changes are needed.
 
 <!-- PEANUTS end -->
 
-- <!-- PEANUTS --> The [targeted shader split](../../../android/SHADERS.md#targeted-split) uses [1 observed RomFS files](shader_files.tsv) out of 53 on 1.0.2. A full split took 30.4 s and the targeted one 21.3 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.
+- <!-- PEANUTS --> The [targeted shader split](../../../peanuts-docs/development/android/SHADERS.md#targeted-split) uses [1 observed RomFS files](shader_files.tsv) out of 53 on 1.0.2. A full split took 30.4 s and the targeted one 21.3 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.

@@ -14,7 +14,7 @@ it.
 
 - **The log.** Where the app shares it: [Where is the game log?](peanuts-docs/players/FAQ.md#where-is-the-game-log). With `adb`, the logs
   are in `/sdcard/Android/data/<app>/files/logs/`; for a crash, add `adb logcat -d -b crash`
-  ([android/TESTING.md](android/TESTING.md#7-send-the-log-back)).
+  ([peanuts-docs/development/android/TESTING.md](peanuts-docs/development/android/TESTING.md#7-send-the-log-back)).
 - **A summary.** `python3 scripts/log_digest.py <log, folder of logs or zip>` prints about 50-80 lines: the device and
   driver, the stage the run reached, the crash, the `[RED]` lines and the frame rate. It leaves out key-like lines.
 - Look at what you attach before you attach it.
@@ -113,7 +113,7 @@ Prewarm seed (first launch without stutter)
 - Do not commit `vk_prewarm.bin`. We build the seed from your keys when the game lands (`python3 dm/tools/vk_prewarm.py seed <title ID> <keys files>`; every file must come from the same host build), and check that a cold first launch draws right with it.
 
 Fast Prepare (targeted shader split)
-- So that a phone's Prepare reads only the game files that hold shaders, add `shader_files.tsv`: run one full split with `DM_SPLIT_FILES=dm/games/<title ID>/shader_files.tsv` (`android/SHADERS.md`). Then run a targeted split (`DM_SPLIT_TARGETED=1`) of the same build into a separate output folder, and check that its `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv` match the full split's. Give both times in the pull request.
+- So that a phone's Prepare reads only the game files that hold shaders, add `shader_files.tsv`: run one full split with `DM_SPLIT_FILES=dm/games/<title ID>/shader_files.tsv` (`peanuts-docs/development/android/SHADERS.md`). Then run a targeted split (`DM_SPLIT_TARGETED=1`) of the same build into a separate output folder, and check that its `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv` match the full split's. Give both times in the pull request.
 - If the shader map is far larger than what play reaches (tens of MB), open an issue first. A `shader_seen.tsv` of the keys real play uses may be the answer, and we decide that together.
 - A game with several builds lists the pairs a build may lack in `pso_pairs_optional.tsv`, so a targeted split of each build still matches.
 - A game whose shaders are all compiled at run time has no game file to target, so it needs no `shader_files.tsv`. Say so in the note, and give the run-time shader capture's count and, if its empty save waits on a screen, the `capture_keys` row it needs.
@@ -348,11 +348,11 @@ by what the change touches: [Before you open a pull request](peanuts-docs/agents
    `MAP_FIXED_NOREPLACE`.
 2. **Python tests**: `DM_GAME=<id> python3 -m unittest discover -s dm/tools/tests`. They include the launcher's JVM
    tests (`test_android_*.py`) and the docs check (`test_docs.py`).
-3. **Device runs** with a test app ([android/TESTING.md](android/TESTING.md)): about 20 s of play past the level
+3. **Device runs** with a test app ([peanuts-docs/development/android/TESTING.md](peanuts-docs/development/android/TESTING.md)): about 20 s of play past the level
    load, on the system driver **and** on a Turnip driver
    ([Custom GPU drivers](android/README.md#custom-gpu-drivers)). Name the games, their versions, the device and
    both drivers, and the numbers before and after when the change is about speed, memory, power or heat. Use a copied
-   save, never your only one ([Saves](android/TESTING.md#saves)).
+   save, never your only one ([Saves](peanuts-docs/development/android/TESTING.md#saves)).
 
 Say what was not checked too.
 

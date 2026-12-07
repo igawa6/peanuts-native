@@ -2,7 +2,7 @@
 
 How a Peanuts-built game starts from outside the app: a home screen shortcut, or an emulator frontend
 (ES-DE, Daijisho, Beacon, Pegasus, or anything that runs `am start`). Both paths reuse upstream's own
-emulator-frontend entry point (`android/FRONTENDS.md`, `dev.nxnative.android.FrontendLaunch`), so there is
+emulator-frontend entry point (`peanuts-docs/development/android/FRONTENDS.md`, `dev.nxnative.android.FrontendLaunch`), so there is
 one launch contract, not two: a title ID or a game file, resolved against the library, started if it is
 ready, or handed to Home if it is not.
 
@@ -77,10 +77,10 @@ use either:
 
 | Component | Name | Notes |
 |---|---|---|
-| Upstream's alias | `<applicationId>/<applicationId>.Launch` | documented in `android/FRONTENDS.md`; the alias name itself changes with the build (`-PnxApp=peanuts` gives `dev.nxnative.android.peanuts`, the release app gives `dev.bananative.android`) |
+| Upstream's alias | `<applicationId>/<applicationId>.Launch` | documented in `peanuts-docs/development/android/FRONTENDS.md`; the alias name itself changes with the build (`-PnxApp=peanuts` gives `dev.nxnative.android.peanuts`, the release app gives `dev.bananative.android`) |
 | Peanuts' alias | `<applicationId>/dev.peanuts.launch.LaunchActivity` | the alias name is fixed; only the package before the `/` changes between builds, so a frontend's player template needs no per-build text substitution beyond that package name |
 
-Both accept the same intent forms (`android/FRONTENDS.md` "What the app accepts" has the full list):
+Both accept the same intent forms (`peanuts-docs/development/android/FRONTENDS.md` "What the app accepts" has the full list):
 
 - `ACTION_VIEW` with a `file://`, SAF, or FileProvider URI of the game's `.nup`
 - the extra `game`, the file's path
@@ -92,11 +92,11 @@ one) send intents with no action at all. An alias with no filters at all takes e
 sends it, explicit-intent only, so nothing outside this app can reach it by an implicit `ACTION_VIEW`
 either.
 
-What happens next is exactly `FrontendLaunch`'s own contract (`android/FRONTENDS.md` "What happens"): a
+What happens next is exactly `FrontendLaunch`'s own contract (`peanuts-docs/development/android/FRONTENDS.md` "What happens"): a
 game whose card is ready to play starts at once and nothing of the launcher shows; a game that needs the
 user (no pack yet, Prepare, shaders to build, a missing key or firmware font, All files access) opens
 Home with that game instead of failing silently. A frontend never gets to choose the pack or save folder;
-only `adb` can (`android/TESTING.md`).
+only `adb` can (`peanuts-docs/development/android/TESTING.md`).
 
 For the test app, use `dev.nxnative.android` as the package before the `/`. For a `-PnxApp=peanuts` build,
 use `dev.nxnative.android.peanuts`.
@@ -216,7 +216,7 @@ player chooses there, "From the game" and "Remove" stay until "Fetch from the fr
   `FrontendEntry`, one marked line in `FrontendLaunch.onCreate`) are Peanuts additions.
 - `FrontendLaunch`, the resolution logic (`ready`, `byTitleId`, `pickedGame`, the URI/path handling), the
   `<applicationId>.Launch` and `<applicationId>.Open` aliases, and the whole "what happens" behaviour are
-  upstream's (`android/FRONTENDS.md`, `android/app/src/main/java/dev/nxnative/android/FrontendLaunch.java`,
+  upstream's (`peanuts-docs/development/android/FRONTENDS.md`, `android/app/src/main/java/dev/nxnative/android/FrontendLaunch.java`,
   `Shortcuts.java`). Peanuts' alias only gives frontends a second, build-stable name for the same code; it
   adds no new resolution logic and no new file-access path.
 - The library already registers every Peanuts-built game into upstream's own game list
@@ -235,7 +235,7 @@ Not yet run on a real phone or a real frontend; verify before relying on this:
 - [ ] `adb shell am start -n <applicationId>/dev.peanuts.launch.LaunchActivity -e title_id <ID>` starts a
       known, ready game the same way the existing `-n <applicationId>/<applicationId>.Launch` form does.
 - [ ] A frontend's import of the ES-DE or Daijisho snippet above actually resolves the component (watch
-      for "Unable to find explicit activity class", `android/FRONTENDS.md`'s note on Android 15's
+      for "Unable to find explicit activity class", `peanuts-docs/development/android/FRONTENDS.md`'s note on Android 15's
       explicit-intent filter matching) and starts a game.
 - [ ] The Thor's own launcher (`rip.moth.cocoonshell`) is a normal Android launcher: it should accept a
       pinned shortcut's `requestPinShortcut` call and show dynamic ("last played") shortcuts the same way

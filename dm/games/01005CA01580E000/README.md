@@ -68,4 +68,4 @@ The launcher defaults to 60 and offers Game owned as a separate choice. Switchin
 
 <!-- PEANUTS end -->
 
-- <!-- PEANUTS --> The [targeted shader split](../../../android/SHADERS.md#targeted-split) uses [1 observed RomFS files](shader_files.tsv) out of 4 on 1.0.2. A full split took 741.0 s and the targeted one 4.8 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.
+- <!-- PEANUTS --> The [targeted shader split](../../../peanuts-docs/development/android/SHADERS.md#targeted-split) uses [1 observed RomFS files](shader_files.tsv) out of 4 on 1.0.2. A full split took 741.0 s and the targeted one 4.8 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.

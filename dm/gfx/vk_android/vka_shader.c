@@ -1,7 +1,7 @@
-// Shaders of the Vulkan replay: the game's library (android/SHADERS.md), its entries as VkShaderModules, and NVN programs resolved to one shader per stage.
+// Shaders of the Vulkan replay: the game's library (peanuts-docs/development/android/SHADERS.md), its entries as VkShaderModules, and NVN programs resolved to one shader per stage.
 // The library is <pack folder>/shaders/v-<DMSH_VK_CHAIN>/dmsh_vk.lib beside its inputs.tsv (the pack folder is the one the modules came from, dm_module_dir), or the file
 // DM_VK_SHLIB names. One whose chain, Vulkan chain or game is not this host's is refused with a [RED] line: the game runs on with no draws. While this version's library is
-// not in the pack yet (the app's delta update makes it, android/SHADERS.md#delta-updates), another v-<V>/ of the pack whose header carries this host's DMSH_VK_ABI is played
+// not in the pack yet (the app's delta update makes it, peanuts-docs/development/android/SHADERS.md#delta-updates), another v-<V>/ of the pack whose header carries this host's DMSH_VK_ABI is played
 // instead (the newest): what the replay reads of it is the same; the new library is taken from the next start. Modules are made at a program's first draw (the submit
 // thread), not at nvnProgramSetShaders
 #if defined(__ANDROID__)
@@ -111,7 +111,7 @@ VkShaderModule vka_shader_cs_module(vka_shader *s) {
 const char *vka_shader_lib_path(void) { return g_lib_path; }
 unsigned vka_shader_lib_differs(void) { return g_lib_state > 0 ? g_lib.differs : 0; }
 
-// PEANUTS begin: the shaders files mods bring (android/SHADERS.md "Shaders a mod brings"). DM_VK_SHLIB_MODS names libraries of the shaders a mod's files hold that the
+// PEANUTS begin: the shaders files mods bring (peanuts-docs/development/android/SHADERS.md "Shaders a mod brings"). DM_VK_SHLIB_MODS names libraries of the shaders a mod's files hold that the
 // game's library lacks (dm/peanuts/mods/mod_shaders.py; the launcher passes those of the mods a start takes files from, first mod first, separated by ':'). They are
 // opened when the game's library is, checked as it is (versions or ABI, game), and taken only when the replay reads them as it reads the game's (the same translator
 // answers and ABI differences); a key the game's library lacks is looked up in them in their order (lib_find)
@@ -185,7 +185,7 @@ static int lib_load(void) {
     if (!have) { VRED("shader library %s refused: %s; nothing is drawn", path, access(path, R_OK) ? "missing" : err); return 0; }
     snprintf(g_lib_path, sizeof g_lib_path, "%s", path);
     // The translator's answers in the header against this device: modules built for 64-lane subgroups split ballots and shuffles into 32-lane halves, so they are right on
-    // 32 or 64 lanes; storage buffers are bound rounded down to ssbo_align, which the device's alignment must divide (android/SHADERS.md "Translator answers")
+    // 32 or 64 lanes; storage buffers are bound rounded down to ssbo_align, which the device's alignment must divide (peanuts-docs/development/android/SHADERS.md "Translator answers")
     unsigned sg = g_lib.h->subgroup_size ? g_lib.h->subgroup_size : 32, sa = g_lib.h->ssbo_align;
     sg_plan(sg); shuffle_plan();
     if (sa && (sa % V.sb_align)) { VRED("shader library %s refused: built for storage buffers at %u-byte boundaries, the device needs %llu; nothing is drawn", path, sa, (unsigned long long)V.sb_align); vka_shlib_close(&g_lib); return 0; }

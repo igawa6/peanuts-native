@@ -83,7 +83,7 @@ rest of the file.
 | | `-e cmd play -e title_id 0100152000022000 -e local join -e room C008M` | Peanuts Local: as Play together › Join a room with that room code or `a.b.c.d[:port]`. A `play` without `local` clears a Local start armed before; a game with local play then starts ready for it, as Home's Play (the game's own local play makes or finds rooms) |
 | `rooms` | `-e cmd rooms -e title_id 0100152000022000 -e secs 5` | Peanuts Local: what Rooms nearby lists for the game, browsed for `secs` (1 to 60, default 5) without the screen. `data.rooms`: one map a room with `name` (the host's), `host`, `port`, `count`, `max`, `compat`, `found_ms`, `resolve_ms`. Pending until the browse ends |
 | `game` | `-e cmd game -e do stop -e confirm true` | Ends the running game as its panel's Stop does: the game is asked to stop itself, and the answer comes when it has (`answered` true). When it does not answer within 4 s its process is ended from the launcher (`answered` false). Unsaved progress is lost |
-| | `-e cmd game -e do ctl -e line "A~0.5"` | One line into the running game's live control file (the lines of `android/TESTING.md`, "Live control"). Its answer is in the run's log. `-e line` without `do` is the same |
+| | `-e cmd game -e do ctl -e line "A~0.5"` | One line into the running game's live control file (the lines of `peanuts-docs/development/android/TESTING.md`, "Live control"). Its answer is in the run's log. `-e line` without `do` is the same |
 | | `-e cmd game -e do fps_cap -e value 30` | The running game's frame rate cap, as the stats page on the second screen sets it: a rate (`30`), `own` (Game owned) or `default`. See below |
 | | `-e cmd game -e do console_mode -e value handheld` | The running game's console mode, `docked` or `handheld`, as the stats page sets it |
 | | `-e cmd game -e do second_screen -e value off` | Hides or shows the second screen's companion or game page, as a four-finger tap on the game does: `toggle`, `on` or `off` |
@@ -381,5 +381,5 @@ than a day. The computer lists the ids it has taken in `pc.json` › `handled`. 
   choice, the rest of the in-game panel, pausing a game, answering a dialog. These come later.
 - Installing an app update and pinning a shortcut: Android asks the user itself.
 
-Upstream's own adb extras on the launcher (`android/TESTING.md`) are a separate, older door with its own
+Upstream's own adb extras on the launcher (`peanuts-docs/development/android/TESTING.md`) are a separate, older door with its own
 switch; this interface does not use them.

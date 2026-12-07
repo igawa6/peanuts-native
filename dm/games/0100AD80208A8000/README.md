@@ -41,4 +41,4 @@ On Thor with Turnip R5, the rooftop tutorial ran at about 20 and 59–60 rendere
 
 <!-- PEANUTS end -->
 
-- <!-- PEANUTS --> The [targeted shader split](../../../android/SHADERS.md#targeted-split) uses [3 observed RomFS files](shader_files.tsv) out of 43 on 1.80. A full split took 29.6 s and the targeted one 21.5 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.
+- <!-- PEANUTS --> The [targeted shader split](../../../peanuts-docs/development/android/SHADERS.md#targeted-split) uses [3 observed RomFS files](shader_files.tsv) out of 43 on 1.80. A full split took 29.6 s and the targeted one 21.5 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.

@@ -8,7 +8,7 @@ The input is a game log (files/logs/<title ID>-<time>.log), a folder (its newest
 folder of logs: text members are read in place, nothing is extracted). --logcat adds an `adb logcat` capture (only the game process's lines are used), --exit the launcher's
 last-exit.txt (ExitWatch; `dumpsys activity exit-info` output works too: its newest ":game" entry gives Android's exit reason).
 
-The digest: header (app, device, GPU and driver, game, build, switches), the furthest start-up stage (android/TESTING.md "What the log says at each stage"), one verdict (the
+The digest: header (app, device, GPU and driver, game, build, switches), the furthest start-up stage (peanuts-docs/development/android/TESTING.md "What the log says at each stage"), one verdict (the
 categories and sentences of the launcher's ExitNotice, so the tool and the "The game stopped unexpectedly" dialog agree), the crash block, the [RED] / FATAL lines grouped, the
 entries of peanuts-docs/agents/symptoms.md and dm/tools/log_rules.tsv the lines match, the performance lines summarised and the last lines. --json prints the same as one object.
 --filter prints the log itself without the routine lines of dm/tools/log_noise.tsv, each kept line with its line number (L<n>: ...), runs of the same line collapsed.
@@ -347,7 +347,7 @@ def parse_record(text):
     return m
 
 
-# ---------------------------------------------------------------- the stages (android/TESTING.md)
+# ---------------------------------------------------------------- the stages (peanuts-docs/development/android/TESTING.md)
 
 STAGES = [
     (1, 'launcher', re.compile(r'^\[nxlaunch\] (env |arg |hooks: )')),

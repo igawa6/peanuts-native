@@ -172,7 +172,7 @@ The pack has three steps that can run in parallel, each with its own setting. Pa
 | Shader library | `-J N`: shaders translated at once | 8 |
 
 The library's Python half holds one interpreter lock, so `-J` alone keeps it near one core. `DMSH_VK_PROCS=N` splits it over N worker interpreters
-([android/SHADERS.md](../../android/SHADERS.md), worker interpreters), which need the translator and the validator as libraries, named by `XLATE` and
+([peanuts-docs/development/android/SHADERS.md](android/SHADERS.md), worker interpreters), which need the translator and the validator as libraries, named by `XLATE` and
 `SPIRV_VAL`. On macOS:
 
 ```sh

@@ -248,7 +248,7 @@ static int dm_fs_test_fail(const char *pt) {
 static int in_txn_dir(const char *hp) { return save_txn_from_path(hp); }
 static int rm_tree(const char *p);
 // Reads and checks a RomFS image's header and index; NULL (and a red line) when it is not a complete image. A NUP container package
-// ("<file>.nup[:<selector>]", nup_image.h, android/NUP.md) opens as an image too
+// ("<file>.nup[:<selector>]", nup_image.h, peanuts-docs/development/android/NUP.md) opens as an image too
 static romfs_img *img_open(const char *path) {
     // PEANUTS begin: a dump spec (peanuts_nsp.h) opens as an image too. The dumps must be the running game's: its application ID and its main module's build ID
     // are checked there. Whatever cannot be read this way is one red line here and no mount (the callers fail as for a .nup that does not open)

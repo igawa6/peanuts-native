@@ -181,9 +181,9 @@ reads each kit's `patches.tsv` with the rewriter's own reader first. It signs th
 
 ## Shader updates
 
-An app version that changes the shader translator (`DMSH_VK_CHAIN`, [android/SHADERS.md](../../android/SHADERS.md)) makes every game built before it
+An app version that changes the shader translator (`DMSH_VK_CHAIN`, [peanuts-docs/development/android/SHADERS.md](android/SHADERS.md)) makes every game built before it
 prepare its shaders again. A game's kit may carry the game's shader delta manifest, `dm/games/<title ID>/vk_delta.tsv`: the hash of each shader's library
-entry for one translator version, hashes only, from a full build of the game on a computer ([Delta updates](../../android/SHADERS.md#delta-updates)). With
+entry for one translator version, hashes only, from a full build of the game on a computer ([Delta updates](android/SHADERS.md#delta-updates)). With
 a manifest of its own version, a phone keeps every shader of the game's older library whose entry is unchanged and translates only the others. Every entry
 of the library is then the full build's (the shaders step checks each against the manifest); a kept entry keeps the older library's compressed bytes. The
 older library plays meanwhile. Without a manifest, the phone translates every shader.

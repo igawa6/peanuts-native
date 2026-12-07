@@ -18,7 +18,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The shader libraries of a pack folder (shaders/v-&lt;V&gt;/dmsh_vk.lib) and their delta update (android/SHADERS.md#delta-updates), as the launcher decides them:
+ * The shader libraries of a pack folder (shaders/v-&lt;V&gt;/dmsh_vk.lib) and their delta update (peanuts-docs/development/android/SHADERS.md#delta-updates), as the launcher decides them:
  * <ul>
  * <li>{@link #playable}: a library of another version the host plays while this version's library is being made: its header names the game and carries this APK's
  * DMSH_VK_ABI, or else one of the older ABIs the host also plays (DMSH_VK_ABI_COMPAT, vka_abi_compat.h), the rule of the replay's own choice (vka_shader.c lib_load,
@@ -26,7 +26,7 @@ import java.util.TreeSet;
  * <li>{@link #toTranslate}: how many shaders the update translates from the older libraries the pack has, from the profile's delta manifest "from" rows (Profile.delta),
  * and {@link #minutes} the time that takes on the phone.</li>
  * <li>{@link #restamp}: an older library that is this version's byte for byte but for the header's version and abi (the manifest's "stamp" rows, Profile.stamp) becomes
- * this version's library by rewriting those fields: no update job at all (android/SHADERS.md#restamp).</li>
+ * this version's library by rewriting those fields: no update job at all (peanuts-docs/development/android/SHADERS.md#restamp).</li>
  * <li>{@link #selection}: the shaders Prepare builds for a profile with a selected set (shader_seen.tsv), not every shader of its map.</li>
  * </ul>
  * No Android classes: the JVM test (android/app/src/jvmtest ShaderLibsJvmTest, dm/tools/tests/test_android_shader_delta.py) runs it on the Mac.
@@ -264,7 +264,7 @@ final class ShaderLibs {
         return String.format(Locale.ROOT, "about %d-%d minutes", m[0] + 2, m[1] + 5);
     }
 
-    /** The profile's selected shader set: its file in dm/games/&lt;title ID&gt;/ (rows "key&lt;TAB&gt;stage"; android/SHADERS.md "Selected shaders") */
+    /** The profile's selected shader set: its file in dm/games/&lt;title ID&gt;/ (rows "key&lt;TAB&gt;stage"; peanuts-docs/development/android/SHADERS.md "Selected shaders") */
     static final String SELECTED = "shader_seen.tsv";
 
     /**
