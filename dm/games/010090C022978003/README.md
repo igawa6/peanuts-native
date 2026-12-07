@@ -1,9 +1,8 @@
-<!-- PEANUTS: new profile, collection member (program 3), depends on the guest Vulkan presentation path -->
 # Kingdom Hearts II Final Mix (`010090C022978003`)
 
 Program 3 of *Kingdom Hearts HD 1.5+2.5 ReMIX* (`010090C022978000`), base v0 (1.0.0). The member's `main.npdm` identifies `010090C022978003`. The collection menu is program 0 and has another `main` build. Kingdom Hearts Final Mix (`010090C022978001`) is program 1 and has a profile of its own. The SDK modules of the three programs match.
 
-The game draws with Vulkan, not NVN: `main` imports `vkCreateShaderModule` and `vkCreateViSurfaceNN`, and its shaders are SPIR-V modules embedded in `main`. The profile needs the guest Vulkan presentation path (#996): with it, `scripts/pack_android.py` verifies the `guest_spirv` row instead of translating NVN shaders, and the launcher routes the game's Vulkan imports to the Android loader. Without it the packer looks for NVN shaders and finds none.
+The game draws with Vulkan, not NVN: `main` imports `vkCreateShaderModule` and `vkCreateViSurfaceNN`, and its shaders are SPIR-V modules embedded in `main`. The profile uses the guest Vulkan presentation path (#996): `scripts/pack_android.py` verifies the `guest_spirv` row instead of translating NVN shaders, and the launcher routes the game's Vulkan imports to the Android loader.
 
 ## Status
 
@@ -54,7 +53,7 @@ The IDs were read from the member's own v0 ExeFS. The SPIR-V bank in `main`'s de
 |---|---|---|
 | `0x41b79c` | `0x31e14` | `cf241a21f5a3f005976ac4ad6f08e65bac776adca22d0905802109b4bd7c5677` |
 
-The pack needs a dump folder with program 0 (`base/exefs`, `base/romfs`) and program 3 (`base/program/3/{exefs,romfs}`). The member's RomFS holds 26 files (11,020,290,317 bytes), `kh2_first.pkg` among them. A `.nup` of program 0 alone holds neither the member's code nor its RomFS. On the phone, the runs above used one folder per member holding program 0's ExeFS and RomFS (without its movies), the member's ExeFS and RomFS and the pack; the library lists it under program 0's title ID, so it is added with `add_game` (see Status).
+The pack needs a dump folder with program 0 (`base/exefs`, `base/romfs`) and program 3 (`base/program/3/{exefs,romfs}`). The member's RomFS holds 26 files (11,020,290,317 bytes), `kh2_first.pkg` among them. A `.nup` of program 0 alone holds neither the member's code nor its RomFS. On the phone, the runs above used one folder per member holding program 0's ExeFS and RomFS (without its movies), the member's ExeFS and RomFS and the pack; the library lists it under program 0's title ID, so it is added with `add_game` (see Status). There is no `shader_files.tsv`: the shaders are in `main`, not in RomFS files, so there is no file for a targeted split.
 
 `mem_used` is the rounded image charge of `main`, `subsdk1` and `sdk` (66 MiB). The other memory rows were not measured on a device.
 
@@ -63,6 +62,6 @@ The pack needs a dump folder with program 0 (`base/exefs`, `base/romfs`) and pro
 - The campaign past day 1 on `dev`: the shops' errand, the Struggle weapon choice and the Sandlot fight were reached only on the earlier tree.
 - Game speed on Qualcomm's driver (measured on Turnip only), and a stored cap at the start (only a cap changed while the game ran was tried).
 - The library: a member folder is listed under program 0's title ID until it is added by hand (`LibraryScanner` reads program 0's title ID).
-- Prepare in the app and import from a `.nup`: not supported. Only the desktop folder pack above was used.
+- Prepare in the app: `dev` now Prepares a guest Vulkan game on the phone (it skips the split and the shaders, #1388); not yet tried with this game. Only the desktop folder pack above was used.
 - A manual save and its reload.
-- No `shader_files.tsv`: the game's shaders are in `main`, not in RomFS files, so there is no file for a targeted split.
+- No `smoke.tsv` yet: a `reach` needs the log's `[nvn] frame <n>` lines, and the guest Vulkan path logs none (checked in the 2026-11-30 and 2026-12-01 logs).
