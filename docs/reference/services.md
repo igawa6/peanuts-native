@@ -742,6 +742,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `oe::IsCpuOverclockEnabled` is hooked; for `SetCpuOverclockEnabled` the host keeps the flag and the query reports it (`hle_oe.c`); it does not scale clocks.
 - **Found on:** [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md) (SDK 11: `IsCpuOverclockEnabled`); [Taiko Risshiden V DX](../../dm/games/0100346017304000/README.md) (SDK 12.3.3: `SetCpuOverclockEnabled`).
 
+### Performance configuration calls without an apm session
+
+- **Symptom:** a null read in `nn::apm::SetPerformanceConfiguration` (`sdk+0x1c4fac` in build `2aef2cff…`) when the game changes its operation mode from the in-game panel; the faulting `ldr x8, [x21]` reads the null apm manager.
+- **Cause:** `oe::SetPerformanceConfiguration(oe::PerformanceMode, int)` and the one-argument `oe::SetPerformanceConfiguration(int)` forward to the apm manager singleton (`0xcb51d0`) that `oe::Initialize` (HLE'd to a no-op) never opens. The two-argument form was hooked; the one-argument form was not, so a game that calls only it runs the SDK's real code and faults on the null manager.
+- **Fix:** the one-argument overload is hooked too (`hle_oe.c`); the host does not scale clocks.
+- **Found on:** [TUNIC](../../dm/games/0100DA801624E000/README.md) (SDK 14.3.0, build `2aef2cff…`; the one-argument form, on an operation-mode change from the in-game panel).
+
 ### Focus handling mode decides whether focus changes are notified
 
 - **Symptom:** the game freezes after switching apps and back, picture still, sound on; the main loop waits in its pause handshake (`main+0x5d10d4` / `main+0x5cea68`). Mac repro `DM_OE_SCRIPT=bg=1@20,bg=0@25`.
