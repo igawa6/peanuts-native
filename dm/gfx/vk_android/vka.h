@@ -275,7 +275,7 @@ int vka_fmt_of(int nvn_format, vka_fmt *f);         // 0 = no Vulkan format (log
 // An image's memory (vka_imgmem.c): space in a shared block (blk, at off, units of 256 bytes) or a dedicated allocation (blk NULL, off 0); size = its memory requirements' size
 // z: zero-shared memory (vka_imem_bind_zero; dm is the shared allocation, freed with its last image)
 // fam: a family allocation (vka_imem_bind_fam; dm is shared by an image family, freed with its last image)
-typedef struct { VkDeviceMemory dm; uint64_t off, size; void *blk; uint32_t units; int z, fam; } vka_imem;
+typedef struct { VkDeviceMemory dm; uint64_t off, size; void *blk; uint32_t units; uint32_t z : 1, fam : 1; } vka_imem;   // (z and fam share the word z had: the struct keeps its size)
 VkResult vka_imem_bind(VkImage img, uint32_t type, const VkMemoryRequirements *mr, vka_imem *m);   // allocated and bound, or the error with nothing allocated
 VkResult vka_imem_bind_zero(VkImage img, uint32_t type, const VkMemoryRequirements *mr, const void *key, uint32_t klen, vka_imem *m, int *fresh);   // bound to the zeroed allocation of its key (vka_zshare.h)
 VkResult vka_imem_bind_fam(VkImage img, uint32_t type, const VkMemoryRequirements *mr, uint64_t cap, const void *key, uint32_t klen, vka_imem *m, int *fresh);   // bound to its image family's allocation (vka_imgfam.h)
@@ -291,8 +291,8 @@ typedef struct vka_img {
     VkImageCreateFlags cflags; uint32_t nvf; VkFormat vf[6];   // as created: flags and the view format list (none: nvf 0), for imageless framebuffers (DM_VK_CLASSIC_RP)
     int refs, inited, gpu_owned, cpu_dirty;
     int is_video;
-    uint8_t fam_join;        // bound to an image family's allocation another image made (vka_imgfam.h, DM_VK_IMG_FAMILY): its first use does not clear the family's bytes
     uint8_t gl_ahb;          // PEANUTS: the image of a GL texture's AHardwareBuffer, imported (vka_tex.c img_create_gl, vka_gl.c): GL draws its content
+    uint8_t fam_join;        // bound to an image family's allocation another image made (vka_imgfam.h, DM_VK_IMG_FAMILY): its first use does not clear the family's bytes (after gl_ahb, in the padding before last_frame: the struct keeps its layout)
     uint64_t last_frame;
     uint64_t linger;         // PEANUTS: the frame a GPU-drawn image's last texture object was finalized in, kept for one of the same storage and shape (vka_tex.c linger_*); 0 = not lingering
     uint64_t pool_frame;     // the last prune that found a live texture pool slot naming it (vka_tex_prune_locked): shaders may read it through the pool, so it is in use
@@ -356,6 +356,9 @@ typedef struct vka_img {
     uint64_t rb_gen, rb_fence, rb_pgen, rb_pfence, rb_frame; uint8_t rb_rt, rb_redrawn, rb_pok, rb_srgb; uint16_t rb_holds;
     uint32_t smap_n;   // PEANUTS: its entries in the serial map (vka_smap.h vksm_del_im), under g_tmu
 } vka_img;
+// The image family and texel buffer switches (DM_VK_IMG_FAMILY, DM_VK_TBUF_STATIC) are off by default and leave these as they were: the sizes and the offset below are
+// the ones before them on 64-bit Android (arm64-v8a). A change of either struct for another reason updates the numbers
+_Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 760 && __builtin_offsetof(vka_img, gl_ahb) == 252), "vka_imem / vka_img layout");
 // PEANUTS begin: resolution scale (DM_RES_SCALE, restart only): vka_resscale.h the arithmetic, vka_resscale.inc (in vka_tex.c) the images and what the rest is for
 #include "vka_resscale.h"
 #include "vka_imgdecl.h"   // PEANUTS: the formats its shader images declare (vka_shader.c, vka_draw.c)
