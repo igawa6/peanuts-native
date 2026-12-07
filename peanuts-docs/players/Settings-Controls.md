@@ -1,6 +1,6 @@
 # Settings: Controls
 
-How you play: the on-screen controls, a controller, rumble, button mapping and motion aim. Global defaults are on **Settings > Controls**; per-game values are on the game page's **Game** tab (Controls section) or in the quick menu's **Controls** tab ([The in-game menus](Side-Panel-In-Game)). <!-- PEANUTS: in-game menus -->
+How you play: the on-screen controls, a controller, rumble, button mapping and motion aim. Global defaults are on **Settings > Controls**; per-game values are on the game page's **Game** tab (Controls section) or in the quick menu's **Controls** tab ([The in-game menus](Side-Panel-In-Game.md)). <!-- PEANUTS: in-game menus -->
 
 <!-- TODO screenshot: Settings page, Controls card (On-screen controller, Rumble, Button mapping) -->
 
@@ -77,7 +77,7 @@ A label is white, or dark on a light colour such as yellow, so it stays readable
 - **What it does:** **Landscape** (default) or **Automatic**, for the game screen.
 
 ## Controller: in-game panel
-- **What it does:** how a controller opens the in-game menus: **Home, or hold - and + (half a second)** (default), **Home button only**, **Hold - and + only (half a second)**, or **Off**. Home pressed (or - and + held) opens the game menu, Home held the quick menu ([The in-game menus](Side-Panel-In-Game)). On the AYN Thor, whose Home goes to Android, the controller's Back does the same. In the menus the D-pad or left stick moves the focus, A presses, B goes back.
+- **What it does:** how a controller opens the in-game menus: **Home, or hold - and + (half a second)** (default), **Home button only**, **Hold - and + only (half a second)**, or **Off**. Home pressed (or - and + held) opens the game menu, Home held the quick menu ([The in-game menus](Side-Panel-In-Game.md)). On the AYN Thor, whose Home goes to Android, the controller's Back does the same. In the menus the D-pad or left stick moves the focus, A presses, B goes back.
 - **What to expect:** while a menu is open no controller input reaches the game, and every button the game holds is released when it opens. <!-- PEANUTS: in-game menus -->
 
 ## Quick menu button

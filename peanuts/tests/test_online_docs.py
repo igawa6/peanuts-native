@@ -1,5 +1,5 @@
-"""Peanuts Online's docs: its own README (peanuts-docs/multiplayer/online/README.md) with the credit line at its end, the wiki's Multiplayer
-section pointing to it, and the README's labels being the app's own words (dev.peanuts.online and the quick menu's Players tab)."""
+"""Peanuts Online's docs: its own README (peanuts-docs/multiplayer/online/README.md) with the credit line at its end, the players' index
+pointing to it, and the README's labels being the app's own words (dev.peanuts.online and the quick menu's Players tab)."""
 import re
 import unittest
 from pathlib import Path
@@ -30,8 +30,8 @@ class Docs(unittest.TestCase):
         for target in re.findall(r'\]\((?!https?://)([^)#]+)', read(README)):
             self.assertTrue((README.parent / target).resolve().exists(), f'{target} does not exist')
 
-    def test_wiki_points_to_it(self):
-        self.assertIn('https://github.com/igawa6/peanuts-native/blob/main/peanuts-docs/multiplayer/online/README.md', read(REPO / 'wiki/Multiplayer.md'))
+    def test_players_pages_point_to_it(self):
+        self.assertIn('(../multiplayer/online/README.md)', read(REPO / 'peanuts-docs/players/README.md'))
 
 
 if __name__ == '__main__':

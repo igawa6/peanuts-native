@@ -29,10 +29,11 @@ class Docs(unittest.TestCase):
     def test_no_address_written_out(self):
         self.assertIsNone(re.search(r'(^|[^0-9.])(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.\d+\.\d+', read(README)))
 
-    def test_wiki_points_to_it(self):
-        m = read(REPO / 'wiki/Multiplayer.md')
-        self.assertIn('https://github.com/igawa6/peanuts-native/blob/main/peanuts-docs/multiplayer/local/README.md', m)
-        self.assertIn('### Players <!-- PEANUTS -->', read(REPO / 'wiki/Side-Panel-In-Game.md'))
+    def test_players_pages_point_to_it(self):
+        self.assertIn('(../multiplayer/local/README.md)', read(REPO / 'peanuts-docs/players/README.md'))
+        side = read(REPO / 'peanuts-docs/players/Side-Panel-In-Game.md')
+        self.assertIn('### Players <!-- PEANUTS -->', side)
+        self.assertIn('(../multiplayer/local/README.md)', side)
 
 
 if __name__ == '__main__':

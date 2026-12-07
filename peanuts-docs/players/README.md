@@ -1,14 +1,28 @@
-# Guides
+# Players
 
-Step-by-step guides for players. Back to the [main page](../project/credits/banana-native-README.github.md). <!-- PEANUTS: upstream's .github/README.md and README.md are kept in docs/ (banana-native-README*.md) -->
+Using Peanuts Native: setting it up, playing, the settings, and what to do when something goes wrong.
 
-1. [Getting started on the phone](getting-started.md): install, file access, Add game, Prepare, Play.
-2. [Preparing a game on a PC or a Mac](pc-mac-packing.md): the packer on Windows and macOS, and getting the pack onto
-   the phone.
-3. [Storage access](storage-access.md): All files access or a copy of the game in the app, and what uninstalling
-   deletes.
-4. [Saves](saves.md): back up, restore, import, and move saves.
-5. [Packs and app updates](packs-and-updates.md): export and import a pack, and what happens to the shaders after an
-   app update.
-6. [GPU drivers](gpu-drivers.md): the system driver or Turnip, per game.
-7. [Troubleshooting](troubleshooting.md): Readiness check, Share log, opening an issue.
+## Start here
+
+- What a device needs: the README's [What you need](../../README.md#what-you-need), and for your keys and games,
+  [Your keys and games](../../README.md#your-keys-and-games).
+- Installing the app and building a first game: the README's [Getting started](../../README.md#getting-started), and
+  [How do I go from a fresh install to a running game?](FAQ.md#how-do-i-go-from-a-fresh-install-to-a-running-game)
+  in the FAQ.
+
+## Pages
+
+| Page | Covers |
+|---|---|
+| [FAQ.md](FAQ.md) | Questions and answers on everything the app does; the app's **Questions and answers** row opens it |
+| [Side-Panel-In-Game.md](Side-Panel-In-Game.md) | The in-game menus: the game menu and the quick menu |
+| [Settings-Performance.md](Settings-Performance.md) | Frame rate cap, resolution, upscaler, dynamic resolution, GPU driver, frame generation |
+| [Settings-Game.md](Settings-Game.md) | A game's own options: game language, time of day |
+| [Settings-Controls.md](Settings-Controls.md) | The on-screen controls, a controller, rumble, button mapping and motion aim |
+| [Settings-Advanced.md](Settings-Advanced.md) | The Advanced switches, each with when to try it |
+| [Troubleshooting.md](Troubleshooting.md) | The readiness check, sharing a log, common problems, the settings to try, opening an issue |
+| [AMIIBO.md](AMIIBO.md) | amiibo on Peanuts' virtual stand |
+| [THEMES.md](THEMES.md) | The app's themes |
+| [LAUNCHERS.md](LAUNCHERS.md) | Starting a game from a home screen shortcut or an emulator frontend |
+| [Peanuts Local](../multiplayer/local/README.md) | Playing a game's local wireless mode with other devices on the same Wi-Fi |
+| [Peanuts Online](../multiplayer/online/README.md) | Playing a game's own online mode on Nextendo Network |

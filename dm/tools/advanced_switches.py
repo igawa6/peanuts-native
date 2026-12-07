@@ -7,7 +7,7 @@ Advanced section read it from the APK's assets; build.gradle copies it).
 
 Columns (tab separated, '#' lines and empty lines skipped, the first other line is the header):
   name       the switch, as in env_switches.tsv
-  tier       friendly (main groups, named in wiki/Settings-Advanced.md) | advanced (shown, collapsed) | developer (raw name and env_switches.tsv's meaning, behind "Show developer
+  tier       friendly (main groups, named in peanuts-docs/players/Settings-Advanced.md) | advanced (shown, collapsed) | developer (raw name and env_switches.tsv's meaning, behind "Show developer
              options") | internal (never shown; `reason` says why)
   area       Graphics | Performance | Memory | Input | Audio | Packing | Game | Diagnostics
   label      the plain name (<= 32 chars, ASCII); required for friendly and advanced
@@ -173,7 +173,7 @@ def problems(rows, env, keys=None, ids=None, java=None, wiki=None):
         if r['games'] and ids is not None:
             for g in r['games'].split(','):
                 if g not in ids: no(f'games names {g}, which is no dm/games folder')
-        if t == 'friendly' and wiki is not None and r['label'].lower() not in wiki.lower(): no(f'friendly label {r["label"]!r} is not named in wiki/Settings-Advanced.md')
+        if t == 'friendly' and wiki is not None and r['label'].lower() not in wiki.lower(): no(f'friendly label {r["label"]!r} is not named in peanuts-docs/players/Settings-Advanced.md')
     return bad
 
 
@@ -182,7 +182,7 @@ if __name__ == '__main__':
     rows = merged()
     if sys.argv[1:] == ['--check']:
         keys, ids = profile_keys()
-        wp = REPO / 'wiki/Settings-Advanced.md'
+        wp = REPO / 'peanuts-docs/players/Settings-Advanced.md'
         bad = problems(load(), env, keys, ids, java_strings(), wp.read_text(encoding='utf-8') if wp.exists() else '')
         if not TABLE.exists() or TABLE.read_text(encoding='utf-8') != text(load()): bad.append('peanuts-docs/reference/advanced_settings.tsv is not in the canonical form (run dm/tools/advanced_switches.py)')
         print('\n'.join(bad))

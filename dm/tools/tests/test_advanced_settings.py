@@ -24,7 +24,7 @@ FRIENDLY = dict(tier='friendly', area='Graphics', label='A thing', try_if='the p
 class AdvancedSettings(unittest.TestCase):
     def test_real_table_is_complete_and_valid(self):
         keys, ids = A.profile_keys()
-        wp = REPO / 'wiki/Settings-Advanced.md'
+        wp = REPO / 'peanuts-docs/players/Settings-Advanced.md'
         bad = A.problems(A.load(), A.read_env(), keys, ids, A.java_strings(), wp.read_text(encoding='utf-8') if wp.exists() else '')
         self.assertEqual(bad, [])
         self.assertEqual((A.TABLE).read_text(encoding='utf-8'), A.text(A.load()), 'run dm/tools/advanced_switches.py')

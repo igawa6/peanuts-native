@@ -19,7 +19,7 @@ Rows you set are written into the log of the next run (`[adv]` lines), so a shar
 ## Rows you may want
 
 ### Graphics quality
-- **What it does:** the graphics quality of a game with a render configuration (Fire Emblem: Fortune's Weave): Performance or Quality.
+- **What it does:** the graphics quality of a game with a render configuration: Performance or Quality.
 - **When to toggle:** Quality when the game looks too plain, Performance when it is too slow.
 - **Default:** Auto, which is Performance.
 
@@ -46,7 +46,7 @@ These are in the Advanced group, collapsed. None is measured on every game.
 | **Frame generation floor** | generated frames look bad when the game runs slowly | 30 fps |
 | **Skipped-work notice** | the notice "Part of the picture is not drawn" appears and you want it off (0) or only for larger gaps | 5 % |
 
-Rows that a launcher control sets (**Frame rate cap**, **Instanced draws**, **Classic render passes**, **Background pipelines**, **RAM saver**, **Motion sensitivity**, **Full vegetation**, **Game language**, **GPU timing**, **GPU driver**, **Rumble**) are described on [Settings: Performance](Settings-Performance), [Settings: Game](Settings-Game) and [Settings: Controls](Settings-Controls).
+Rows that a launcher control sets (**Frame rate cap**, **Instanced draws**, **Classic render passes**, **Background pipelines**, **RAM saver**, **Motion sensitivity**, **Full vegetation**, **Game language**, **GPU timing**, **GPU driver**, **Rumble**) are described on [Settings: Performance](Settings-Performance.md), [Settings: Game](Settings-Game.md) and [Settings: Controls](Settings-Controls.md).
 
 ## Limits
 

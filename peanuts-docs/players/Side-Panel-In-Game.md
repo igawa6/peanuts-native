@@ -34,7 +34,7 @@ While Preparing shaders shows, during a shader preparation and while the game's 
 - **Back to the game** closes the menu.
 - **Pause the game**: freezes the game until you tap the screen (or press A or Start on a gamepad). While paused, the game's clock, graphics, threads and audio are suspended.
 - **Quick menu** opens the quick menu; B there comes back to this row.
-- **Back up the save**: copies the save the game runs on while it runs, to where **Back up saves** puts its copies ([Saves and storage](Saves-and-Storage)). The row shows when the newest copy was made. If the game saves during the copy, the copy is tried again; the save itself is only read.
+- **Back up the save**: copies the save the game runs on while it runs, to where **Back up saves** puts its copies ([Saves](FAQ.md#where-are-my-saves-and-can-i-import-one)). The row shows when the newest copy was made. If the game saves during the copy, the copy is tried again; the save itself is only read.
 - **Button mapping**: the game's mapping; it applies at the next start.
 - **Share log**: this run's log so far.
 - **Stop the game**: asks once in the menu, **Keep playing** first. Unsaved progress is lost, and the log stays for **Share log**. A game that has not saved keeps its progress only in memory, also while paused or in the background, so stopping it then loses it.
@@ -48,16 +48,16 @@ The peanut at the top of the rail: what only Peanuts does, for the running game.
 - **Bottom screen** (while the bottom screen shows Peanuts' own page): **Stats**, **Cover** or **Off** (black), for this game, at once.
 - **Save guard** (beta, off): a backup each time the game saves, beside your own backups, so **Restore saves** on the game's page brings one back. The newest 10 of its backups are kept; yours are never touched.
 - **Smoother next start** (experimental, off): learns the shaders the game uses, so its next start makes them before it begins and it stutters less. The line under it counts this session's stutters.
-- **Session report**: the frame rate over the session, the averages, the driver and the settings; **Export** (a file) and **Share** (text). Testers also get it with adb ([the session report](https://github.com/igawa6/peanuts-native/blob/main/peanuts/docs/SESSION-REPORT.md)).
+- **Session report**: the frame rate over the session, the averages, the driver and the settings; **Export** (a file) and **Share** (text). Testers also get it with adb ([the session report](../development/SESSION-REPORT.md)).
 
 The live lines refresh once a second while the tab shows.
 
 ### Performance
-- **Frame rate cap**: the same choices as on the game page ([Settings: Performance](Settings-Performance#frame-rate-cap)), applied now. A game's frame limit list is 60, 45, 40, 30, 20 fps; other games: The game's own, 60, 30, 20, 15 fps.
-- **Full game speed at low frame rates** (games whose speed follows their frame rate) and **Hold 60 fps: never drop to 30, no frame holds** (Mario Kart World).
+- **Frame rate cap**: the same choices as on the game page ([Settings: Performance](Settings-Performance.md#frame-rate-cap)), applied now. A game's frame limit list is 60, 45, 40, 30, 20 fps; other games: The game's own, 60, 30, 20, 15 fps.
+- **Full game speed at low frame rates** (games whose speed follows their frame rate) and **Hold 60 fps: never drop to 30, no frame holds**.
 - **Upscaler** (and **FSR sharpness**): for a game whose upscaler the app replaces; applies from the next frame. Hidden for a game with Resolution presets unless Settings > Help > Tester settings is on.
-- **Dynamic resolution**: a slider from Off to 30 % (Donkey Kong Bananza).
-- **Frame generation**: the on switch, target, multiplier and motion estimation resolution ([Settings: Performance](Settings-Performance#frame-generation)).
+- **Dynamic resolution**: a slider from Off to 30 %.
+- **Frame generation**: the on switch, target, multiplier and motion estimation resolution ([Settings: Performance](Settings-Performance.md#frame-generation)).
 - The game's own **live** switches, if its profile has any.
 
 The live lines on this tab (the frame rate now) refresh twice a second while it shows.
@@ -68,7 +68,7 @@ The live lines on this tab (the frame rate now) refresh twice a second while it 
 - **Overlay**: the master switch and one switch per item.
 
 ### Cheats
-Only for a game with cheats and with Game settings > Cheats on: one switch per cheat, grouped by section, live. **X All off** in the tab's header turns them all off. See [Cheats](Cheats).
+Only for a game with cheats and with Game settings > Cheats on: one switch per cheat, grouped by section, live. **X All off** in the tab's header turns them all off. See [Cheats](FAQ.md#how-do-i-use-cheats).
 
 ### Mods
 Only for a game with mods: the game's mods, as on its Mods & Cheats page.
@@ -76,7 +76,7 @@ Only for a game with mods: the game's mods, as on its Mods & Cheats page.
 Settings > App > **Mods tab** (and a game's own Mods & Cheats page) can hide the Cheats and Mods tabs.
 
 ### Players <!-- PEANUTS -->
-Only while the game runs in a [Peanuts Local](Multiplayer#peanuts-local-play-together-on-the-same-wi-fi) room: everyone in the room, the host first and marked **Host**, your own row marked **This device**. The host also sees the room code and **Remove** on every other row (it asks first; the player sees **Removed by the host.** and can join again).
+Only while the game runs in a [Peanuts Local](../multiplayer/local/README.md) room: everyone in the room, the host first and marked **Host**, your own row marked **This device**. The host also sees the room code and **Remove** on every other row (it asks first; the player sees **Removed by the host.** and can join again).
 
 ### Controls
 - **Controllers > Player 1** (while a gamepad is connected).
@@ -85,7 +85,7 @@ Only while the game runs in a [Peanuts Local](Multiplayer#peanuts-local-play-tog
 - **Motion sensitivity**: a slider, Slower to Faster.
 - **Next start**: the game's own switches that need a restart. Button mapping is in the game menu.
 
-See [Settings: Controls](Settings-Controls).
+See [Settings: Controls](Settings-Controls.md).
 
 ### Menu settings
 The gear at the bottom of the rail.
