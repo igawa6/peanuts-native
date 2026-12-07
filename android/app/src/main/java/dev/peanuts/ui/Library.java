@@ -628,7 +628,7 @@ public final class Library {
 
     /**
      * The lightweight half of {@link #scan()}, run on its own by {@link #staleTick} (round 5): only reads upstream's own Game list
-     * ({@link Upstream#games}, no filesystem walk of the whole library) and runs {@link #staleGames} on it, which itself stats only a handful of
+     * ({@link Upstream#list}: the list file alone, no Game.ready and no filesystem walk of the whole library) and runs {@link #staleGames} on it, which itself stats only a handful of
      * paths per entry whose file does not plainly {@code exists()}. Cheap enough to run on a timer; a full {@link #scan()} already does this too, so
      * this is skipped while one is running rather than duplicating the work
      */
@@ -636,13 +636,17 @@ public final class Library {
         if (scanning || staleChecking) return;
         staleChecking = true;
         new Thread(() -> {
+            boolean changed = false;
             try {
-                List<Upstream.Entry> list = Upstream.games(a);
-                staleGames(list, a);
+                // where each game is, not whether it starts (Upstream.list, no Game.ready): staleGames reads only gameDir. Game.ready opened and parsed every
+                // built game's .nup every 30 s (a phone with 68 built games: 73 % of a core idle on Home, 67 % of it this thread)
+                List<Upstream.Entry> list = Upstream.list(a);
+                changed = staleGames(list, a);
             } catch (RuntimeException e) { /* the flag below is reset either way */ }
+            boolean redraw = changed;
             UI.post(() -> {
                 staleChecking = false;
-                if (current == this && box != null && box.isAttachedToWindow()) render();
+                if (redraw && current == this && box != null && box.isAttachedToWindow()) render();   // only when a card was hidden or came back
             });
         }, "peanuts-stale").start();
     }
@@ -683,8 +687,8 @@ public final class Library {
      * The unmounted-volume branch is unchanged from round 3 (already correct per review), aside from fixing a path-prefix bug in
      * {@link #volumeMounted}: it hides immediately (no 60-second gate — a volume being absent is itself the positive proof) and never removes.
      */
-    private static void staleGames(List<Upstream.Entry> list, Activity act) {
-        if (act == null) return;   // nothing to ask the StorageManager/reflection with right now: leave every record exactly as it is, try again next scan
+    private static boolean staleGames(List<Upstream.Entry> list, Activity act) {
+        if (act == null) return false;   // nothing to ask the StorageManager/reflection with right now: leave every record exactly as it is, try again next scan
         Set<String> hiddenNow = new HashSet<>();
         Set<String> seenThisPass = new HashSet<>();
         int candidates = 0;
@@ -706,9 +710,14 @@ public final class Library {
             if (since != null && now - since >= 60_000L) { missingSince.remove(gameDir); removeEntry(act, gameDir); }   // confirmed absent on two scans at least 60 s apart: its list entry goes (owner's choice, 2026-11-13)
         }
         missingSince.keySet().retainAll(seenThisPass);   // an entry gone from upstream's list some other way (the user removed it themselves, etc.) drops its bookkeeping too
-        hiddenUnmounted.clear();
-        hiddenUnmounted.addAll(hiddenNow);
-        Log.i("peanuts", "[library] stale check: " + candidates + " candidates, " + hiddenNow.size() + " hidden (volume not mounted)");
+        boolean changed;
+        synchronized (hiddenUnmounted) {
+            changed = !hiddenUnmounted.equals(hiddenNow);
+            hiddenUnmounted.clear();
+            hiddenUnmounted.addAll(hiddenNow);
+        }
+        if (changed || candidates > 0) Log.i("peanuts", "[library] stale check: " + candidates + " candidates, " + hiddenNow.size() + " hidden (volume not mounted)");
+        return changed;   // a removed entry redraws on its own (removeEntry → rescan)
     }
 
     /**
