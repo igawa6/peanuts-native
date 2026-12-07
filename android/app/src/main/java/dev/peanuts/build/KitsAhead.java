@@ -63,8 +63,9 @@ public final class KitsAhead extends JobService {
 
     /**
      * The newest scan's games (Library): kept for the check, and a game not seen before asks for a check now. packs: the built games' pack folders. Once
-     * per process, when a game is built, this version's newest manifest is fetched (one small file): a fix of only the play files is applied at once (its
-     * kit downloaded when the network may be used, &lt;pack&gt;/kit/ replaced); a fix of what a build reads shows on the cover at the next scan (Library).
+     * per process, when a game is built, this version's newest manifest is fetched (one small file): a fix that changes no step of a build (Kits.fix: the play
+     * files, or files no step's key covers) is applied at once (its kit downloaded when the network may be used, &lt;pack&gt;/kit/ replaced); a fix that needs
+     * a step shows on the cover at the next scan (Library).
      */
     public static void library(Context c, List<String> titleIds, Map<String, File> packs) {
         if (Kits.remote() && !pruned) {
@@ -91,6 +92,9 @@ public final class KitsAhead extends JobService {
         boolean mayDownload = mayDownload(c);
         for (Map.Entry<String, File> e : packs.entrySet()) {
             String fix = Kits.fix(c, e.getKey(), e.getValue());
+            try {   // which steps a fix needs is known once its kit is on the phone (Kits.fix): one that needs none is applied below, without asking
+                if (Kits.FIX_BUILD.equals(fix) && mayDownload && Kits.bring(c, e.getKey(), log)) fix = Kits.fix(c, e.getKey(), e.getValue());
+            } catch (IOException x) { log.line("build kits: the kit of the fix for " + e.getKey() + " waits: " + x.getMessage()); }
             if (fix == null) continue;
             log.line("build kits: a fix for " + e.getKey() + " (" + fix + ")");
             if (!Kits.FIX_PLAY.equals(fix) || !mayDownload) continue;

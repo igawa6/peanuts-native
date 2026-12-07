@@ -510,8 +510,17 @@ public final class Kits {
     static boolean ensure(Context c, String titleId, Log log) throws IOException {
         Kit k = manifest(c).get(titleId);
         if (k == null) return false;
-        if (!cached(c, k).isFile()) { download(c, k, null); log.line("build kits: " + k.file + " downloaded"); }
+        bring(c, titleId, log);
         pin(c, k);   // a fix of the play files: the pack's play files come from this kit now (keep)
+        return true;
+    }
+
+    /** The manifest's kit of the game into the cache, not pinned (fix reads a newer kit's keys from it); false when it is there already or the manifest has none */
+    static boolean bring(Context c, String titleId, Log log) throws IOException {
+        Kit k = manifest(c).get(titleId);
+        if (k == null || cached(c, k).isFile()) return false;
+        download(c, k, null);
+        log.line("build kits: " + k.file + " downloaded");
         return true;
     }
 
@@ -1179,9 +1188,14 @@ public final class Kits {
     public static Map<String, byte[]> keyFiles(Context c, String titleId) {
         File f = remote() ? kit(c, titleId) : null;
         if (f == null) return null;
-        Map<String, byte[]> out = new HashMap<>();
         java.util.Set<String> want = new java.util.HashSet<>();
         for (String n : KEY_FILES) want.add("dm/games/" + titleId + "/" + n);
+        return entries(f, want);
+    }
+
+    /** These entries of a kit file by name (one it lacks is not in the map), each of at most MAX_HELD bytes; null when it cannot be read */
+    static Map<String, byte[]> entries(File f, java.util.Set<String> want) {
+        Map<String, byte[]> out = new HashMap<>();
         try (ZipInputStream z = new ZipInputStream(new FileInputStream(f))) {
             for (ZipEntry e; (e = z.getNextEntry()) != null; ) if (want.contains(e.getName())) {
                 byte[] b = readAll(z, MAX_HELD);
@@ -1252,8 +1266,55 @@ public final class Kits {
                     .getBytes(StandardCharsets.UTF_8));
             return;
         }
+        String[] keys = own ? null : stepKeys(kit, titleId);   // what the build's steps took from it (fix asks a newer kit against them)
         write(new File(d, RECORD), ("title_id\t" + titleId + "\nversion\t" + (own ? "" : k.version) + "\nsha256\t" + (own ? "unchecked" : k.sha256)
-                + "\nbuild\t" + (own ? "" : k.build) + "\nplay\t" + (own ? "" : k.play) + "\n" + (own ? "unchecked\t1\n" : "")).getBytes(StandardCharsets.UTF_8));
+                + "\nbuild\t" + (own ? "" : k.build) + "\nplay\t" + (own ? "" : k.play) + "\n" + (own ? "unchecked\t1\n" : "")
+                + (keys != null && keys[0] != null ? CODE_ROW + "\t" + keys[0] + "\n" : "") + (keys != null && keys[1] != null ? SHADER_INPUTS + "\t" + keys[1] + "\n" : ""))
+                .getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The rows of a kit's kit.tsv and of a pack's record (RECORD): the code's key a kit decides (codeKey), and the shader inputs digest (build.gradle nxKits) */
+    static final String CODE_ROW = "code", SHADER_INPUTS = "shader_inputs";
+
+    /** A kit's keys of a build's two steps, {codeKey, kit.tsv's shader inputs digest (null without the row)}; null when the kit cannot be read */
+    static String[] stepKeys(File kit, String titleId) {
+        String gd = "dm/games/" + titleId + "/";
+        Map<String, byte[]> m = kit == null ? null : entries(kit, new java.util.HashSet<>(Arrays.asList("kit.tsv", gd + "game.tsv", gd + "patches.tsv")));
+        if (m == null || !m.containsKey("kit.tsv") || !m.containsKey(gd + "game.tsv")) return null;
+        return new String[] {codeKey(m, gd), rows(m.get("kit.tsv")).get(SHADER_INPUTS)};
+    }
+
+    /**
+     * The part of a module's rewrite key that a kit decides, SHA-256 hex (null when it cannot be made): its patches.tsv and game.tsv's build and fps_decouple rows
+     * (RewriteKey), and the variant rows, whose modules have keys of their own (PackCheck.codeNow). Rows count as they are, where the key strips each cell: a change
+     * only this sees costs a code step that keeps every module
+     */
+    static String codeKey(Map<String, byte[]> files, String gameDir) {
+        StringBuilder keyed = new StringBuilder();
+        for (String l : new String(files.get(gameDir + "game.tsv"), StandardCharsets.UTF_8).split("\n")) {
+            String key = l.split("\t", 2)[0].trim();
+            if (key.equals("build") || key.equals("fps_decouple") || key.startsWith("variant")) keyed.append(l).append('\n');
+        }
+        byte[] tables = files.get(gameDir + "patches.tsv");
+        try { return sha256((keyed + "\0" + (tables == null ? "none" : sha256(tables))).getBytes(StandardCharsets.UTF_8)); }
+        catch (IOException e) { return null; }
+    }
+
+    /** A record's or kit.tsv's rows, key then value; empty when it has none */
+    static Map<String, String> rows(byte[] b) {
+        Map<String, String> out = new HashMap<>();
+        for (String l : new String(b, StandardCharsets.UTF_8).split("\n")) {
+            int t = l.indexOf('\t');
+            if (t > 0 && !l.startsWith("#")) out.putIfAbsent(l.substring(0, t), l.substring(t + 1).trim());
+        }
+        return out;
+    }
+
+    /** The shader inputs digest the pack's library was built from: its stamp, shaders/v-&lt;this app's chain&gt;/inputs.tsv (dmsh_chain.py write_stamp); null without one */
+    static String libraryInputs(File pack) {
+        File f = pack == null ? null : new File(pack, "shaders/v-" + dev.nxnative.android.BuildConfig.NX_DMSH_VK_CHAIN + "/inputs.tsv");
+        try { return f != null && f.isFile() ? rows(Files.readAllBytes(f.toPath())).get("inputs") : null; }
+        catch (IOException e) { return null; }
     }
 
     /** A kit's play files by the names a pack keeps them (PROFILE, SEED, PROGRAMS): those it holds (keep; GenericProfile for a game a kit added) */
@@ -1273,26 +1334,33 @@ public final class Kits {
         return f != null && f.isFile() ? f : null;
     }
 
-    public static final String FIX_PLAY = "play", FIX_BUILD = "build";
+    public static final String FIX_PLAY = "play", FIX_BUILD = "build", FIX_CODE = "code", FIX_SHADERS = "shaders";
+
+    /** Whether a fix asks for a step of a build (FIX_BUILD, FIX_CODE, FIX_SHADERS: the cover asks); FIX_PLAY is applied without asking (KitsAhead) */
+    public static boolean asks(String fix) { return FIX_BUILD.equals(fix) || FIX_CODE.equals(fix) || FIX_SHADERS.equals(fix); }
 
     /**
-     * Whether the manifest in hand has a newer kit for the game than the one its pack was built with: {@link #FIX_BUILD} when what a build reads changed (the
-     * cover asks to rebuild), {@link #FIX_PLAY} when only the play files did (applied without a rebuild), null when none or the pack keeps no record
+     * Whether the manifest in hand has a newer kit for the game than the one its pack was built with, and what it needs: {@link #FIX_PLAY} when no step of a build
+     * would come out different (only the play files changed, or files no step's key covers: applied without asking); {@link #FIX_CODE} when only the code's key
+     * changed (the newer kit's codeKey against the one the pack's record names); {@link #FIX_SHADERS} when only the shader inputs did (its digest against the
+     * stamp of the pack's library); {@link #FIX_BUILD} when both did or either cannot be told (the newer kit not on the phone yet, no stamp, a record or kit from
+     * before these keys): both steps, as before. null when none or the pack keeps no record
      */
     public static String fix(Context c, String titleId, File pack) {
         if (!remote()) return null;
         File f = kept(pack, RECORD);
         Kit k = f == null ? null : manifest(c).get(titleId);
         if (k == null) return null;
-        Map<String, String> was = new HashMap<>();
-        try {
-            for (String l : new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")) {
-                int t = l.indexOf('\t');
-                if (t > 0) was.put(l.substring(0, t), l.substring(t + 1));
-            }
-        } catch (IOException e) { return null; }
+        Map<String, String> was;
+        try { was = rows(Files.readAllBytes(f.toPath())); } catch (IOException e) { return null; }
         if (isUnsigned(c, titleId) || isUnchecked(c, titleId) || k.sha256.equals(was.get("sha256")) || KitNotes.compare(k.version, was.get("version")) <= 0 && !was.containsKey("unchecked")) return null;
-        return !k.build.isEmpty() && k.build.equals(was.get("build")) && !was.containsKey(UNSIGNED_ROW) ? FIX_PLAY : FIX_BUILD;
+        if (was.containsKey(UNSIGNED_ROW)) return FIX_BUILD;
+        if (!k.build.isEmpty() && k.build.equals(was.get("build"))) return FIX_PLAY;
+        String[] now = stepKeys(cached(c, k).isFile() ? cached(c, k) : null, titleId);
+        String lib = libraryInputs(pack);
+        if (now == null || now[0] == null || now[1] == null || was.get(CODE_ROW) == null || lib == null) return FIX_BUILD;
+        boolean code = !now[0].equals(was.get(CODE_ROW)), shaders = !now[1].equals(lib);
+        return code && shaders ? FIX_BUILD : code ? FIX_CODE : shaders ? FIX_SHADERS : FIX_PLAY;
     }
 
     /** The version of the game's kit in this app version's manifest, "" when it has none */
