@@ -4872,8 +4872,9 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
                                     cache.have.pop(f_i + i, None)
                                     cache.on_disk.pop(f_i + i, None)
                                 requeue.append((f_i, b_i))
-                        for item_b in reversed(requeue):
-                            todo.appendleft(item_b)
+                        merged = sorted([*requeue, *todo], key=lambda t: t[0])
+                        todo.clear()
+                        todo.extend(merged)
                         break
                     is_cached.discard(first)
                 elif first in ready:

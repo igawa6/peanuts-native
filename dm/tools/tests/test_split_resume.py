@@ -315,4 +315,26 @@ class Resume(unittest.TestCase):
         self.assertEqual(load_spy.call_count, 1)   # broken 0.pkl opened only once, not once per batch
         self.assertEqual(out.getvalue().count('could not be read'), 1)
 
+
+    def test_pooled_sink_interleaved_bad_pkl_no_spin(self):
+        import concurrent.futures as cf
+        jobs = [('file', f'f{i}') for i in range(12)]
+        want = [fake_scan(j) for j in jobs]
+        c = ss.ScanCache(self.d, 'D'); c.EVERY = 999
+        for i in range(0, 12, 2):
+            c.add(i, [fake_scan(jobs[i])])
+        c.flush()
+        pkls = [f for f in os.listdir(self.d) if f.endswith('.pkl')]
+        self.assertEqual(len(pkls), 1)
+        c2 = self.cache('D')
+        Path(self.d, pkls[0]).write_bytes(b'corrupt')
+        got = []
+        out = io.StringIO()
+        with cf.ThreadPoolExecutor(max_workers=2) as ex, contextlib.redirect_stdout(out), \
+             mock.patch.object(ss, 'scan_batch_spilled', side_effect=lambda b: [fake_scan(j) for j in b]), \
+             mock.patch.object(ss, 'unspill', side_effect=lambda x: x):
+            ss.pooled(ex, jobs, 12, 0, 1, c2, sink=got.append, workers=2)
+        self.assertEqual(got, want)
+        self.assertEqual(out.getvalue().count('could not be read'), 1)
+
 if __name__ == '__main__': unittest.main()
