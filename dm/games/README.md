@@ -77,6 +77,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [BALL x PIT](010086A022444000/README.md) | `010086A022444000` | 1.308 | 20.5.19 | Unity 6000.0.62f1 IL2CPP | NVN <!-- PEANUTS: 1.308 for Android (was 1.293) --> |
 | [Balatro](0100CD801CE5E000/README.md) | `0100CD801CE5E000` | 1.1.3 | 18.3.2 | LÖVE 11.4 (love-nx, LuaJIT, SDL) | OpenGL |
 | [Bastion](010038600B27E000/README.md) | `010038600B27E000` | 1.0.0 (base) | 5.4.0 | Supergiant Games' engine on MonoGame 3.0 | NVN |
+| [Batman: Arkham City](01003F00163CE000/README.md) | `01003F00163CE000` | 1.0.1 | 14.3.0 | Unreal Engine 3 (Rocksteady), Wwise | NVN |
 | [Batman: Arkham Knight](0100ACD0163D0000/README.md) | `0100ACD0163D0000` | 1.0.5 | 14.3.0 | Unreal Engine 3 (Rocksteady), Wwise | NVN |
 | [Battle Brothers](0100C5000F294000/README.md) | `0100C5000F294000` | 1.14.0 | 13.3.2 | Overhype Studios' engine (Squirrel 3, NoesisGUI) | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Bayonetta](010076F0049A2000/README.md) | `010076F0049A2000` | 1.1 | 3.6.0 | PlatinumGames' engine (Wii U form) | NVN |
