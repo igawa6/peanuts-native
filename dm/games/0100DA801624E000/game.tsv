@@ -28,10 +28,8 @@ zip_store	.assets:.bank:.dat:.png:.resource:.ress
 # (up to +3.02 GB of it from the title through the beach and the cliffs above it)
 mem_reserve	0x140000000
 mem_alias	0x118000000
-mem_stack	0x10000000
 # a 1 GB pool, so StandardAllocator's region leaves the game room for its own (the heap check: with the hardware pool the alias region was used up to +4.26 GB of 4.38 GB)
 # Switch hardware pool with a 1 GB StandardAllocator cap (docs/reference/memory.md, The heap check's 1 GB pool picked a game's low graphics)
-app_pool	0xCD500000
 stdalloc_cap	0x40000000
 sys_resource	0x1000000
 
