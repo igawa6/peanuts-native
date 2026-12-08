@@ -380,8 +380,20 @@ static int vl_learn(VkFormat a, VkFormat b, uint32_t w, uint32_t h);
 // list under every driver, and on Qualcomm's driver, which takes no such view, the images lost UBWC and drew in strips (the file is the game's, whichever driver runs it)
 static _Thread_local int t_vl_run;
 static pthread_mutex_t g_vlmu;
+static int target_cube_compat(const vka_img *a, const tex_t *t) {
+    if (a->d.target == t->d.target) return a->d.depth == t->d.depth;
+    // PEANUTS(upstream-candidate): 2D_ARRAY, CUBEMAP and CUBEMAP_ARRAY share one layered 2D block-linear layout (nvn_tex.c) and one
+    // VK_IMAGE_TYPE_2D image when CUBE_COMPATIBLE was set at creation (img_create_: square, layers a multiple of 6, 1 sample, non-sparse).
+    // MLB The Show 26 builds its HDR IBL cubemaps as 2D_ARRAY (target 4) and samples them as CUBEMAP (target 8) over the same storage.
+    int at = a->d.target, tt = t->d.target;
+    int ac = at == NVN_TEXTURE_TARGET_2D_ARRAY || at == NVN_TEXTURE_TARGET_CUBEMAP || at == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY;
+    int tc = tt == NVN_TEXTURE_TARGET_2D_ARRAY || tt == NVN_TEXTURE_TARGET_CUBEMAP || tt == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY;
+    if (!ac || !tc) return 0;
+    uint32_t tl = t->L.layers ? t->L.layers : 1;
+    return !a->base && a->layers == tl && (a->cflags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) != 0;
+}
 static int same_shape(const vka_img *a, const tex_t *t, const vka_fmt *f, int learn) {   // learn = 0: a diagnostic's question (vka_cap_shared), nothing learned or logged
-    if (a->mem != t->mem || a->d.target != t->d.target || a->d.width != t->d.width || a->d.height != t->d.height || a->d.depth != t->d.depth || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
+    if (a->mem != t->mem || !target_cube_compat(a, t) || a->d.width != t->d.width || a->d.height != t->d.height || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
     if (a->f.vk == f->vk) return 1;
     if (!(a->f.kind <= 2 && f->kind <= 2 && a->f.bpb == f->bpb && !compressed(&a->f) && !compressed(f))) return 0;
     int lv = img_lists(a, f->vk), lw = img_lists(a, f->view);
@@ -681,6 +693,18 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
     // that view (EXTENDED_USAGE); views in formats without it leave storage out (vka_view)
     if (!(u & VK_IMAGE_USAGE_STORAGE_BIT) && (d->flags & NVN_TEXTURE_FLAGS_IMAGE) && ubwc && f->kind <= 2)
         for (int k = 0; k < im->fl.nx; k++) if (feats((VkFormat)im->fl.x[k]) & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) { u |= VK_IMAGE_USAGE_STORAGE_BIT; fl |= VK_IMAGE_CREATE_EXTENDED_USAGE_BIT; break; }
+    // PEANUTS(upstream-candidate): when the image carries STORAGE_BIT and its format list includes a view format without storage support (e.g. an sRGB twin),
+    // Vulkan requires EXTENDED_USAGE_BIT (views drop STORAGE_BIT via VkImageViewUsageCreateInfo in image_view). On Turnip (Adreno 7xx), an image carrying
+    // STORAGE_BIT with an sRGB twin in VkImageFormatListCreateInfo keeps UBWC enabled and reads zeros through its sRGB view (MLB The Show 26's 256x512
+    // skin-tone LUT read by 67d5da22e65373bf); dropping the format list (bare MUTABLE_FORMAT, as DM_VK_UBWC=0) disables UBWC on that image alone.
+    if ((u & VK_IMAGE_USAGE_STORAGE_BIT) && nfl > 1) {
+        int no_stor = 0;
+        for (int k = 0; k < nfl; k++) if (!(feats((VkFormat)fls[k]) & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) { no_stor = 1; break; }
+        if (no_stor) {
+            fl |= VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
+            if (V.driver_id == VK_DRIVER_ID_MESA_TURNIP) { nfl = 0; im->fl.any = 1; }
+        }
+    }
     if (!res && !is3d && !is1d && im->w == im->h && im->layers >= 6 && im->layers % 6 == 0 && im->samples == 1) fl |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     uint32_t rtw = 0, rth = 0, rtd = 0; int ntl = res ? nvn_tex_sparse_tiles(d, &rtw, &rth, &rtd) : 0;
     if (res) {   // the format takes sparse residency at this shape, with the usage it would have (storage use dropped: sampled sparse textures have none)
@@ -2054,7 +2078,8 @@ void vka_tex_soft_copy(vka_img *im, int dst_level, VkCommandBuffer cb) {
 // PEANUTS begin: subregion dirty tracking for BC alias sync (avoids copying an entire multi-MiB atlas like UE4's RVT physical pool when only one tile was written)
 typedef struct { uint32_t lv, l0, nl, x, y, w, h; } bc_rect;
 typedef struct { vka_img *im; uint8_t full, nrect; bc_rect r[8]; } bc_ent;
-static bc_ent g_bc_sync[64];
+enum { BC_SYNC_MAX = 256 };   // PEANUTS: raised from 64 so a bulk roster/scene load frame does not overflow before flush
+static bc_ent g_bc_sync[BC_SYNC_MAX];
 static _Atomic int g_nbc_sync;   // PEANUTS: atomic: draws test it without g_tmu (vka_tex_bc_sync_any_pending)
 static int treg_dead(int id, const treg_ent *e);   // PEANUTS
 static void bc_cancel_locked(vka_img *im) {   // PEANUTS: caller holds g_tmu: the forced free in vka_tex_drop_pool drops the queue's reference
@@ -2063,7 +2088,9 @@ static void bc_cancel_locked(vka_img *im) {   // PEANUTS: caller holds g_tmu: th
 static int bc_alias_match(const vka_img *src, const vka_img *dst) {
     if (!src || !dst || src == dst || !src->mem || src->mem != dst->mem) return 0;
     if (compressed(&src->f) || !compressed(&dst->f) || src->f.bpb != dst->f.bpb) return 0;
-    if (src->levels != dst->levels || src->layers != dst->layers) return 0;
+    // PEANUTS(upstream-candidate): a full-mip-chain BC texture has 1-2 more mip levels than its (W/bw)x(H/bh) uncompressed
+    // block alias can have (4x2, 2x1 and 1x1 BC mips are all 1x1 blocks); copy all matching levels 0..min(src->levels, dst->levels)-1.
+    if (!src->levels || !dst->levels || src->layers != dst->layers || src->depth != 1 || dst->depth != 1 || src->samples != 1 || dst->samples != 1) return 0;
     uint32_t bw = (dst->w + dst->f.bw - 1) / dst->f.bw, bh = (dst->h + dst->f.bh - 1) / dst->f.bh;
     return src->w == bw && src->h == bh;
 }
@@ -2099,7 +2126,7 @@ static void bc_sync_queue_rect_locked(vka_img *src, const bc_rect *rc) {
         else g_bc_sync[i].full = 1;
         return;
     }
-    if (g_nbc_sync >= 64) { static _Atomic int full; if (!atomic_exchange(&full, 1)) VRED("bc alias sync: more than 64 images wait for a copy into their block-compressed alias; the rest are skipped until the queue drains"); return; }   // PEANUTS
+    if (g_nbc_sync >= BC_SYNC_MAX) { static _Atomic int full; if (!atomic_exchange(&full, 1)) VRED("bc alias sync: more than %d images wait for a copy into their block-compressed alias; the rest are skipped until the queue drains", BC_SYNC_MAX); return; }   // PEANUTS
     int has_dst = 0, lk;
     for (vka_img *o = live_first(src->mem, &lk); o; o = live_next(o, src->mem, &lk))
         if (bc_alias_match(src, o)) { has_dst = 1; break; }
@@ -2143,7 +2170,7 @@ static void bc_sync_flush_locked(VkCommandBuffer cb, const int *ids, int nids, v
                         };
                     }
                 } else {
-                    for (uint32_t l = 0; l < src->levels && nreg < 16; l++) {
+                    for (uint32_t l = 0; l < src->levels && l < dst->levels && nreg < 16; l++) {
                         uint32_t sw = src->w >> l ? src->w >> l : 1, sh = src->h >> l ? src->h >> l : 1;
                         uint32_t dw = dst->w >> l ? dst->w >> l : 1, dh = dst->h >> l ? dst->h >> l : 1;
                         if (sw != (dw + dst->f.bw - 1) / dst->f.bw || sh != (dh + dst->f.bh - 1) / dst->f.bh) break;
@@ -2703,6 +2730,24 @@ vka_img *vka_tex_acquire_tex(const tex_t *t) {
     return im;
 }
 // PEANUTS(upstream-candidate) end
+// PEANUTS(upstream-candidate): nvnTextureReadTexels may be called on a fresh NVNtexture over storage whose live image was written on the GPU through an earlier texture object
+// (same storage and shape, as vka_tex_get_ shares it). Match by serial first, then fall back to a live GPU-owned same-shape image over t->mem.
+static vka_img *tex_acquire_for(const tex_t *t) {
+    pthread_mutex_lock(&g_tmu);
+    smap_ent *e = map_get(t->serial);
+    vka_img *im = e ? e->im : NULL;
+    if (!im && t->mem) {
+        vka_fmt f;
+        if (vka_fmt_of(t->d.format, &f)) {
+            int lk;
+            for (vka_img *o = live_first(t->mem, &lk); o && !im; o = live_next(o, t->mem, &lk))
+                if (o->gpu_owned && !img_pool_dead(o) && same_shape(o, t, &f, 1)) im = o;
+        }
+    }
+    if (im) { im->refs++; im->holds++; im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); }
+    pthread_mutex_unlock(&g_tmu);
+    return im;
+}
 // References to the live images (at most max), for the replayer's dumps; each dropped with vka_tex_drop. Returns how many were taken
 int vka_tex_live_refs(vka_img **out, int max) {
     pthread_mutex_lock(&g_tmu); int n = 0;
@@ -3825,7 +3870,7 @@ static void bindless_init_once(void) {
     // the device's own reported limit through HEAD(MIN(...)) below (Fire Emblem: Three Houses: a 3,856-entry scene pool plus a 4,096-entry UI pool overflowed the old 4096 cap at ID 4352;
     // Dark Souls Remastered: 12 sampler pools of 2,304 entries, IDs to 27,647, overflowed the 16,384 cap at pool 8, and every sampler above it sampled through the default clamp sampler)
     g_nsamp_slots = MIN((uint32_t)VKA_ENV("DM_VK_SAMP_SLOTS", 4096 * 8), HEAD(MIN(p12.maxDescriptorSetUpdateAfterBindSamplers, p12.maxPerStageDescriptorUpdateAfterBindSamplers)));   // PEANUTS(upstream-candidate) (DM_VK_SAMP_SLOTS=4096: the one-pool table, 16384: the table before Dark Souls Remastered, for comparison)
-    g_nimg_slots = MIN(1u << 16, HEAD(MIN(p12.maxDescriptorSetUpdateAfterBindStorageImages, p12.maxPerStageDescriptorUpdateAfterBindStorageImages)));
+    g_nimg_slots = MIN(1u << 20, HEAD(MIN(p12.maxDescriptorSetUpdateAfterBindStorageImages, p12.maxPerStageDescriptorUpdateAfterBindStorageImages)));   // PEANUTS(upstream-candidate): match g_ntex_slots cap (still bounded by device limit); MLB The Show 26 registers storage images past ID 65536
 #undef HEAD
 #undef MIN
     VkDescriptorSetLayoutBinding b[4] = {{0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, g_ntex_slots, VK_SHADER_STAGE_ALL, NULL}, {1, VK_DESCRIPTOR_TYPE_SAMPLER, g_nsamp_slots, VK_SHADER_STAGE_ALL, NULL},
@@ -5466,7 +5511,7 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
     int nz = r->depth > 0 ? r->depth : 1, is3d = t->d.target == NVN_TEXTURE_TARGET_3D;
     if (!bpb || r->width <= 0) return;
     size_t wb = (size_t)((r->width + bw - 1) / bw) * bpb, hb = (size_t)((r->height > 0 ? r->height : 1) + bh - 1) / bh, x0 = (size_t)(r->xoffset / bw) * bpb, y0 = (size_t)r->yoffset / bh;
-    vka_img *im = vka_ok() ? vka_tex_acquire(t->serial) : NULL;
+    vka_img *im = vka_ok() ? tex_acquire_for(t) : NULL;
     int gpu = im && im->gpu_owned, done = 0; const char *how = "storage";
     if (gpu) { done = rt_gpu(im, level, layer0, r, dst, row, img, wb, hb, nz); how = done ? "image (GPU-written)" : "storage (the GPU-written image could not be copied back)"; }
     if (!done && t->mem) {   // from guest storage
