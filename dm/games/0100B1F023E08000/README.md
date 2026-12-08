@@ -1,8 +1,13 @@
 # Is This Seat Taken? (`0100B1F023E08000`)
 
-Update 1.0.1 (v65536) over the base game, SDK 19.3.9, NVN. Unity 2022.3.58f1 (IL2CPP), with FMOD; modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`. A new profile: no profile for this game existed in Peanuts, Banana Native or nxnative. It was made from the survey with `dm/games/profile_guess.py`, with no Mac build. Only this update is registered; it holds the whole RomFS.
+Update 1.0.1 (v65536) over the base game, SDK 19.3.9, NVN. Unity 2022.3.58f1 (IL2CPP), with FMOD; modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`. It was made from the survey with `dm/games/profile_guess.py`, with no Mac build. Only this update is registered; it holds the whole RomFS.
 
 Run on Android only from this profile ([Tested on Android](#tested-on-android)).
+
+## Status
+
+- **Android (AYN Odin 2, 2026-12-03):** plays at 60 fps on Turnip T30 through the first three levels in Barcelona: about 16 minutes, p50 16.69 ms, 0.02 % dropped, 795 MiB peak, no crash, no `[RED]` line. Qualcomm's driver 512.676 was run only about 20 s past the title (60 fps, no crash). Game speed not measured. Details in [Tested on Android](#tested-on-android).
+- **Smoke route** ([`smoke.tsv`](smoke.tsv)): an empty save, Play, then the Barcelona map into the first level, the taxi at its first stop. Run on the Odin 2 (Turnip T30) with `peanuts/scripts/device_smoke.py`: CHANGED on the p95 frame time only, within the device's own spread with the same APK on both sides; every run reached the level.
 
 ## What it needs
 
@@ -11,8 +16,6 @@ Run on Android only from this profile ([Tested on Android](#tested-on-android)).
 | `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the survey's guess: the NPDM declares virtual address memory and `main` sets a heap. It held for the runs below: the game's address region reached 4.26 GB of the 4.38 GB alias region (the Android log's `[mem] alias region mapped up to +4.26 GB`) |
 | `sys_resource 0x1000000` | `game.tsv` | the NPDM declares 16 MB of system resource |
 | `shader_groups /Data/=data` | `game.tsv` | every shader is a Unity Shader object in the UnityFS data under `Data/` |
-
-No `mem_used` row: the game reached play without one.
 
 ## Files
 
@@ -35,15 +38,21 @@ Neither driver's runs have a `[RED]` line. The overlay is drawn by the present o
 
 **Frame rate.** The game presents at interval 1 and held 60 fps on both drivers. The host's present cap does not apply (`present cap 60 fps not applied: this main has neither a frame step nor an engine frame limit`), so the profile offers no cap and the game keeps its own pacing.
 
-**Game speed.** Not measured. The game has no clock or countdown, and the host writes no game-speed lines for a game that paces itself. A 60 s screen recording of an untouched level on Turnip (60.5 s by the device's uptime) was checked for an idle loop of known length: the waiting passengers bob on loops of 1.65, 1.73, 1.77, 1.92 and 1.97 s, a different length for each, and the rest of the scene is still. None of these is a round period, so none can stand for a known length of game time.
-
-**Memory.** The peak footprint was 654 MiB (Qualcomm's driver, a short run) and 795 MiB (Turnip) on the 11.0 GiB Odin 2.
+**Game speed.** Not measured: the game has no clock or countdown, the host writes no game-speed lines for a game that paces itself, and the scene's idle loops (the passengers' bobbing) have no known length.
 
 **Fast Prepare.** [`shader_files.tsv`](shader_files.tsv) names the 8 of 111 RomFS files that hold shaders. On a Mac, a full split of 1.0.1 (with `DM_SPLIT_FILES`) took 1.7 s and a targeted one (`DM_SPLIT_TARGETED=1`) 1.1 s; both found the same 2,592 shaders and wrote the same `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv`, byte for byte, and they are the profile's.
 
+## Builds
+
+| Version | Display | `main` | `subsdk0` | `sdk` |
+|---|---|---|---|---|
+| `v65536` | `1.0.1` | `a9510b2544751edb00bbee2fe7c164b7` | `e2970aa61f198ea32fbb247932d90406` | `d83a56a5558798414c78ec722867a7da` |
+
+The base game (`v0`) is not listed: the update is the package build and holds the whole RomFS. Every Android run above used this build (the build IDs in the logs).
+
 ## Open
 
-- **Game speed:** not measured (see above).
+- **Game speed:** not measured (no idle loop of known length).
 - **Address space:** the game's address region reached 4.26 GB of the 4.38 GB alias region in 16 minutes; whether a longer session or later levels go further was not checked.
 - **Android, not checked.** The game past the first three Barcelona levels; a long run on Qualcomm's driver; the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
 - Mac and iPhone: not built or run from this profile.
