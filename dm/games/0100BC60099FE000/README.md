@@ -4,19 +4,10 @@ Update 1.15p (v65536) over the base game, SDK 5.3.0, NVN 53.209. Konjak's own en
 
 Run on Android only from this profile ([Tested on Android](#tested-on-android)).
 
-## What it needs
+## Status
 
-| Setting | Where | Why |
-|---|---|---|
-| 2.75 GB heap region: `mem_reserve 0xe0000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the Mac profile's layout. The loader counts `main`'s 582 MiB of bss as used memory, and the game sets a 2.58 GB heap in the 2.75 GB heap region (the Android log's `[mem] heap 2.58 GB (heap region 2.75 GB)`) |
-| `sys_resource 0x0` | `game.tsv` | the NPDM declares no system resource |
-| `shader_groups /Assets.dat=other` | `game.tsv` | every shader is a GLSLC vertex/pixel program inside the root `Assets.dat` |
-
-No `mem_used` row: the game reached play without one.
-
-## Files
-
-- RomFS: 653 files; the shaders are all in `Assets.dat`.
+- **Android (AYN Odin 2, 2026-12-03):** plays at 60 fps on Qualcomm's driver 512.676 and on Turnip T30, from a new save through the opening and Blockrock to getting the wrench. Turnip: 13.6 minutes of play, p50 16.66 ms, 0.01 % dropped, 976 MiB peak; Qualcomm: 1.8 minutes, to the first save point. No crash. Game speed 0.99 (0.98 to 1.00) from the game's play-time clock. Details in [Tested on Android](#tested-on-android).
+- **Smoke route** ([`smoke.tsv`](smoke.tsv)): an empty save, Down, A, A for New Game on Standard Mode, then the opening to Robin in her house, under the player's control from about 50 s. Run on the Odin 2 (Turnip T30) with `peanuts/scripts/device_smoke.py`: PASS.
 
 ## Shaders
 
@@ -39,7 +30,13 @@ Neither driver's runs have a `[RED]` line besides the Mac-only counters that are
 
 **Memory.** The peak footprint was 550 MiB (Qualcomm's driver, a short run) and 976 MiB (Turnip) on the 11.0 GiB Odin 2.
 
-**Fast Prepare.** [`shader_files.tsv`](shader_files.tsv) names the 1 of 653 RomFS files that holds shaders (`Assets.dat`). On a Mac, a full split of 1.15p (with `DM_SPLIT_FILES`) took 1.2 s and a targeted one (`DM_SPLIT_TARGETED=1`) 1.0 s; both found the same 182 shaders and wrote the same `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv`, byte for byte, and they are the profile's.
+## Builds
+
+| Version | Display | `main` | `sdk` |
+|---|---|---|---|
+| `v65536` | `1.15p` | `4e1c49938710354280116d9bf1ae36f4` | `2871b9db62524ed042cb2018f618c715` |
+
+The base game (`v0`) is not listed: the update is the package build. Every Android run above used this build (the build IDs in the logs).
 
 ## Open
 
