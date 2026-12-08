@@ -23,8 +23,6 @@ zip_store	.assets:.dat:.resource:.ress:.usm
 # ---- Memory ----
 mem_reserve	0x100000000
 mem_alias	0x10000000
-mem_stack	0x10000000
-app_pool	0xCD500000
 # The loaded modules take 98 MiB. A 104 MiB charge leaves the same accepted heap as the on-device budget probe.
 mem_used	0x6800000
 # the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
