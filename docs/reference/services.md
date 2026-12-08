@@ -306,6 +306,13 @@ Most service calls can be found before they crash, before the first boot or the 
 
 ## Input
 
+### No input at all when docked: the game takes no full-key controller
+
+- **Symptom:** the game runs but no button works when docked; the log has `hid supported controller styles 0x6` (Handheld and JoyDual).
+- **Cause:** the host reported every numbered npad as a full-key (Pro) controller, whatever the supported styles. The game reads only the states of the styles it takes.
+- **Fix:** a numbered npad is a Joy-Con pair when the supported styles have the pair and no full-key controller (`hle_hid.c` `numbered_style`). Test: `t_hid.c`.
+- **Found on:** Ben 10 (`01006E1004404000`, SDK 1.6.0).
+
 ### Controller disconnect between style and player lookup
 
 - **Symptom:** clang reports a negative shift in `fill` or `vib_targets` (`hle_hid.c`).
