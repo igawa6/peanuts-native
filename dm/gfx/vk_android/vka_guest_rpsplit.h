@@ -5,7 +5,7 @@
 // that needs the pass resumes it with a variant whose attachments are loaded. A render pass that has been suspended once begins from then on as a variant
 // that stores every attachment (its own store ops could drop a depth buffer the rest of the pass still tests against); until then its first suspension can
 // lose what its store ops drop. The recording thread's open pass is the command buffer's (a command buffer is recorded on one thread at a time).
-// Passes with one subpass and no input or resolve attachments only. DM_GUEST_VK_RP_SPLIT=0 leaves the commands where the game put them.
+// Passes with one subpass, no input or resolve attachments and at most 8 dependencies only; the variants keep the game's dependencies. DM_GUEST_VK_RP_SPLIT=0 leaves the commands where the game put them.
 #pragma once
 
 #define RS_FNS(X) X(vkCreateRenderPass) X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdPipelineBarrier) X(vkCmdCopyImage) X(vkCmdCopyBufferToImage) \
@@ -25,7 +25,7 @@ static void rs_load(void *lib, int on) {   // on: DM_GUEST_VK_RP_SPLIT is not 0 
 
 typedef struct {
     VkRenderPass rp, store, resume;   // the game's; every attachment stored; every attachment loaded (its initial layouts the store variant's final ones)
-    VkDevice dev; uint32_t natt; VkAttachmentDescription att[8]; VkRenderPassCreateInfo ci; VkSubpassDescription sub; VkAttachmentReference refs[9];
+    VkDevice dev; uint32_t natt; VkAttachmentDescription att[8]; VkRenderPassCreateInfo ci; VkSubpassDescription sub; VkAttachmentReference refs[9]; VkSubpassDependency dep[8];
     _Atomic int splits;
 } rs_pass;
 #define RS_N 1024
@@ -38,7 +38,7 @@ static rs_pass *rs_find(VkRenderPass rp) {
 }
 static VkResult rs_vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
     (void)a; VkResult r = rsr_vkCreateRenderPass(d, ci, NULL, out);
-    if (r != VK_SUCCESS || ci->attachmentCount > 8 || ci->subpassCount != 1) return r;
+    if (r != VK_SUCCESS || ci->attachmentCount > 8 || ci->subpassCount != 1 || ci->dependencyCount > 8) return r;
     const VkSubpassDescription *s = ci->pSubpasses;
     uint32_t nref = s->colorAttachmentCount + (s->pDepthStencilAttachment ? 1 : 0);
     if (s->inputAttachmentCount || s->pResolveAttachments || nref > 9) return r;
@@ -48,7 +48,8 @@ static VkResult rs_vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *
     memcpy(p->refs, s->pColorAttachments, s->colorAttachmentCount * sizeof *p->refs);
     if (s->pDepthStencilAttachment) p->refs[s->colorAttachmentCount] = *s->pDepthStencilAttachment;
     p->sub = *s; p->sub.pColorAttachments = p->refs; p->sub.pDepthStencilAttachment = s->pDepthStencilAttachment ? &p->refs[s->colorAttachmentCount] : NULL;
-    p->ci = *ci; p->ci.pNext = NULL; p->ci.pAttachments = p->att; p->ci.pSubpasses = &p->sub; p->ci.dependencyCount = 0; p->ci.pDependencies = NULL;
+    p->ci = *ci; p->ci.pNext = NULL; p->ci.pAttachments = p->att; p->ci.pSubpasses = &p->sub; p->ci.pDependencies = p->dep;
+    if (ci->dependencyCount) memcpy(p->dep, ci->pDependencies, ci->dependencyCount * sizeof *p->dep);   // its ordering against the work before and after it, which the variants replace it in
     pthread_mutex_lock(&rs_mu);
     for (unsigned i = rs_slot(*out), n = 0; n < RS_N; i = (i + 1) % RS_N, n++) {
         rs_pass *o = atomic_load(&rs_tab[i]);

@@ -1522,7 +1522,7 @@ A game that renders with Vulkan (a profile's `guest_vulkan` or `guest_spirv` row
 
 - **Symptom:** effects that copy the frame (Hagi's EFB copies) read what memory held before the render pass; `guest render pass suspended around a transfer or barrier` counts them.
 - **Cause:** the game records `vkCmdCopyImage` and pipeline barriers between `vkCmdBeginRenderPass` and `vkCmdEndRenderPass`, which Vulkan does not allow and NVIDIA's driver runs. On a tiler the pass's attachments are in tile memory until it ends. The Mac's Vulkan layer meets the same ([Copies inside a render pass](#copies-inside-a-render-pass)).
-- **Fix:** such a command suspends the pass (ends it, the attachments stored), runs as recorded, and the next command that needs the pass resumes it with a variant whose attachments are loaded (`vka_guest_rpsplit.h`). A pass that has been suspended once begins from then on as a variant that stores every attachment. Single-subpass passes without input or resolve attachments only. `DM_GUEST_VK_RP_SPLIT=0` turns it off.
+- **Fix:** such a command suspends the pass (ends it, the attachments stored), runs as recorded, and the next command that needs the pass resumes it with a variant whose attachments are loaded (`vka_guest_rpsplit.h`). A pass that has been suspended once begins from then on as a variant that stores every attachment. The variants keep the game's subpass dependencies, its ordering against the work before and after the pass. Single-subpass passes without input or resolve attachments and with at most 8 dependencies only. `DM_GUEST_VK_RP_SPLIT=0` turns it off.
 - **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md).
 
 ### Surface limits a Switch game checks (guest Vulkan)

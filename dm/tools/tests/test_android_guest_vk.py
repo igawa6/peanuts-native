@@ -138,6 +138,14 @@ int main(void) {
         self.assertIn('int held = s->held[i]; s->held[i] = 0;', present)
         self.assertIn('int same = held && s->real', present)
 
+    def test_render_pass_variants_keep_dependencies(self):
+        # The store and resume variants a suspended pass begins as keep the game's dependencies, its ordering against the work around it
+        src = (Path(__file__).resolve().parents[3] / 'dm/gfx/vk_android/vka_guest_rpsplit.h').read_text()
+        self.assertIn('p->ci.pDependencies = p->dep;', src)
+        self.assertIn('memcpy(p->dep, ci->pDependencies, ci->dependencyCount * sizeof *p->dep)', src)
+        self.assertIn('ci->dependencyCount > 8) return r;', src)
+        self.assertNotIn('dependencyCount = 0', src)
+
 
 if __name__ == '__main__':
     unittest.main()
