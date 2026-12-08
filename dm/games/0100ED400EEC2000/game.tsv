@@ -24,8 +24,6 @@ zip_store	.bfsar:.bfstm:.bin:.dds:.lzs
 # main sets a heap of at most the pool − 64 MB − 1612 MB of bss (counted as used memory): a 1792 MB heap region
 mem_reserve	0xa0000000
 mem_alias	0x10000000
-mem_stack	0x10000000
-app_pool	0xCD500000
 # the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
 sys_resource	0x0
 
