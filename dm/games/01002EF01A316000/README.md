@@ -6,14 +6,18 @@ Blobfish's *Brotato* (Godot 3.6.1 with its own NVN renderer, SDK `20.5.17`, NVN)
 
 ## Status
 
-Provisional (2026-11-30). Made for Android from the survey and `profile_guess.py`, PC-split and packed from update 1.1.14.5a (`v786432`): 139 shaders, 115 from `main` and 24 from `boot.hvp`. All played on the AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, 12 GB, Android 13).
+Provisional (2026-11-30). Made for Android from the survey and `profile_guess.py`, PC-split and packed from update 1.1.14.5a (`v786432`): 139 shaders, 115 from `main` and 24 from `boot.hvp`. On the AYN Odin 2 it plays at 60 fps on Turnip T30 and on Qualcomm's driver 512.676, with no crash, no missing shader and nothing seen wrong: Turnip 15.2 minutes to wave 8, Qualcomm 2.4 minutes, 3 waves. Host game speed 0.992 to 0.998. Qualcomm's lowest fps report, 43.0, is one 313 ms frame 16 s in, before the first wave, while the game wrote its settings and save files and two pipelines were made in the background. Details in [Tested on](#tested-on).
 
-- **Turnip T30** (PurpleVK 26.3.0-devel git-62ac221a33, driver version `0x6802063`):
-  - Before the `.hvp` reader: 11.8 min as the Mage, 7 or more waves, then a death. 60 fps median, 35 of 42,584 frames dropped (0.08 %), peak footprint 1,289 MiB, host game speed 0.996, no crash. Up to 20 % of the draws in a wave were skipped for 8 missing shaders; nothing looked missing.
-  - With it: 15.2 min (54,900 frames) as the Brawler, punching, to wave 8. 60 fps median (lowest report 52.4), 28 of 54,884 frames dropped (0.05 %), footprint median 1,270 MiB and peak 1,292 MiB, host game speed 0.998 (5th–95th percentile 0.975–1.022), no crash, no `[RED]` line besides "not yet on Android", no missing shader; 22 draws waited for a pipeline compiled in the background. Nothing looked wrong. An earlier 2.2-min run (Well Rounded, 3 waves with guns) matched it. On a pack and test APK rebuilt from this profile on `dev` with the three fixes landed (shader chain `67daf7a35f16`): one wave, 0.7 min, 60 fps median (lowest report 51.4), 14 of 2,386 frames dropped (0.59 %), peak footprint 1,226 MiB, host game speed 0.992, no crash, no missing shader.
-- **Qualcomm** (Driver Build 1a285a84ae, 06/04/23, 512.676): with the `.hvp` reader, 2.0 min (7,200 frames), 3 waves. 60 fps median, 12 of 7,186 frames dropped (0.17 %), peak footprint 1,127 MiB, host game speed 0.994 (5th–95th percentile 0.977–1.016), no crash, no `[RED]` line besides "not yet on Android", no missing shader. Nothing looked wrong. On the rebuilt pack and APK: 2.4 min, 3 waves, 60 fps median (lowest report 43.0), 14 of 8,682 frames dropped (0.16 %), peak footprint 1,121 MiB, host game speed 0.994, no crash, no missing shader. Before the window-origin fix, one menu run crashed in the present path; no run since has.
+- **Smoke route** ([`smoke.tsv`](smoke.tsv)): an empty save, Start, Well-Rounded and the SMG (fixed picks, not Random) into wave 1, which the SMG holds with no input until "Wave completed". Run on the Odin 2 (Turnip T30) with `peanuts/scripts/device_smoke.py`: PASS.
 
 The library needs shader draw parameters (`library_caps.py`: 54 vertex modules use `DrawParameters`).
+
+## Tested on
+
+AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, 12 GB, Android 13); the test app's build `peanuts-native-0.1.9-dev`, the logs' `PN_BUILD_ID` `AB30F88D…`, the `main` build ID of `v786432`.
+
+- **Turnip T30** (PurpleVK 26.3.0-devel git-62ac221a33, driver version `0x6802063`): 15.2 min (54,900 frames) as the Brawler, punching, to wave 8. 60 fps median (lowest report 52.4), 28 of 54,884 frames dropped (0.05 %), footprint median 1,270 MiB and peak 1,292 MiB, host game speed 0.998 (5th–95th percentile 0.975–1.022), no crash, no `[RED]` line besides "not yet on Android", no missing shader; 22 draws waited for a pipeline compiled in the background. Nothing looked wrong. An earlier 2.2-min run (Well Rounded, 3 waves with guns) matched it. On a pack and test APK rebuilt from this profile on `dev` with the three fixes landed (shader chain `67daf7a35f16`): one wave, 0.7 min, 60 fps median (lowest report 51.4), 14 of 2,386 frames dropped (0.59 %), peak footprint 1,226 MiB, host game speed 0.992, no crash, no missing shader.
+- **Qualcomm** (Driver Build 1a285a84ae, 06/04/23, 512.676): 2.0 min (7,200 frames), 3 waves. 60 fps median, 12 of 7,186 frames dropped (0.17 %), peak footprint 1,127 MiB, host game speed 0.994 (5th–95th percentile 0.977–1.016), no crash, no `[RED]` line besides "not yet on Android", no missing shader. Nothing looked wrong. On the rebuilt pack and APK: 2.4 min, 3 waves, 60 fps median (lowest report 43.0, at the first save write above), 14 of 8,682 frames dropped (0.16 %), peak footprint 1,121 MiB, host game speed 0.994, no crash, no missing shader.
 
 ## Builds
 
@@ -27,11 +31,14 @@ The RomFS is two Blobfish `.hvp` archives, `boot.hvp` (2 MB, 747 files) and `dat
 
 ## Host fixes this game needed
 
-- **Touch history:** the game (`main+0x1ed38`) reads all 16 entries of `GetTouchScreenStates` whatever count it returns, and walks the touch points of every entry newer than the last it handled. The host filled entry 0 only, so entries 1–15 were stale stack with touch counts in the hundreds of thousands, and the main thread spun for minutes after the logos (black screen, sound on). The host now fills every entry asked for from its last 16 reads, newest first (`dm/host/hle_touch.c` `touch_history`; [reference](../../../docs/reference/services.md#touch-screen-states-fill-every-entry-asked-for)).
-- **Window origin:** the game initializes its window while the device has the lower-left origin, then switches the device to upper-left. The window presents by the origin it was made under, so the logos and menus came out upside down until the host kept the window's own origin (`nvnWindowInitialize`, `dm/gfx/vk_android/vka_present.c`; [reference](../../../docs/reference/rendering.md#the-window-presents-by-the-origin-it-was-initialized-under)).
+- [Touch screen states fill every entry asked for](../../../docs/reference/services.md#touch-screen-states-fill-every-entry-asked-for) (the touch history).
+- [The window presents by the origin it was initialized under](../../../docs/reference/rendering.md#the-window-presents-by-the-origin-it-was-initialized-under).
 
 ## Open
 
-- Qualcomm's driver: no run of 10 minutes or more yet.
+- Qualcomm's driver: no run of 10 minutes or more yet; no run of 10 minutes or more on the rebuilt pack on either driver.
+- Turnip 27.0.0-R2: not run (the runs used T30).
+- Frame rate from SurfaceFlinger: not measured (only the host's own measure).
 - Game speed checked by the host's own measure only, not with an in-game timer and screenshots; frame-rate caps not tried.
 - Saves across a relaunch not checked.
+- A run killed by Android and resumed; the touchscreen in play; devices other than the Odin 2: not checked.
