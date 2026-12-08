@@ -1175,6 +1175,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** the swizzle is recorded (`OP_VP_SWIZZLE`) and applied at the draw as a viewport flipped about its centre, the same mapping. Facing is decided after the swizzle on the GPU as in Metal, so the winding stays. Other swizzles (axis exchanges, negated x / z / w) give a red line and are drawn unswizzled.
 - **Found on:** [Absolum](../../dm/games/0100A83022A22000/README.md) (FNA3D's NVN driver, `FNA3D_Driver_NVN.cpp`).
 
+### Qualcomm's driver reads past the command encoder's ring (Android)
+
+- **Symptom:** (Android, Qualcomm's system driver, `driverID` 8) the game ends a few minutes into play, the same place a different number of minutes in each run: `SIGSEGV` (`SEGV_ACCERR`, a read) in `vulkan.adreno.so` on the `vk-enc` thread, the log's crash line `pc=… (vulkan.adreno.so+…)`, `crash thread: not a guest thread`, and its fault maps an 8 MB `[anon:scudo:secondary]` mapping ending at the fault address. Turnip runs the same place.
+- **Cause:** the command encoder (`vka_enc.c`, `DM_VK_ENC`) copies each `vkCmd*` call of the replay thread, with its arrays, into an 8 MB ring and makes the call on its own thread with pointers into the ring. A record that ends at the ring's last bytes leaves its arrays there, and Qualcomm's driver reads past them: for `vkCmdBindVertexBuffers2` with one binding (`x1` first binding 2, `x2` count 1, `x3`/`x4`/`x5` the buffers, offsets and sizes 32, 24 and 16 bytes before the end, `x6` no strides) it read the first byte after the allocation. The ring was allocated at exactly its size, so the next page was the allocator's guard page.
+- **Fix:** `vka_enc.c` allocates `RING_ROOM` (4 KB, zeroed) past the ring that no record uses, so a read past a record at the ring's end stays in the allocation and reads zeros. The encoder stays on for every driver (#1454 proposes turning it off per game on Qualcomm's driver before 512.800 for the same crash).
+- **Found on:** Batman: Arkham City (`01003F00163CE000`, its profile in #2026), Retroid Pocket G2 (Adreno 735), Qualcomm's driver `ae801e1e7c`: the crash at 3 min 43 s and 5 min 41 s standing in the open world, 34 minutes without it with `DM_VK_ENC=0`; Monster Hunter Stories 2: Wings of Ruin in #1454 (`E_vkCmdBindVertexBuffers2`, the ring wrapping at `RING - 0x58`, Qualcomm's driver 512.762.49).
+
 ## Uniforms, copies and ordering
 
 ### Depth plane copies between depth formats
