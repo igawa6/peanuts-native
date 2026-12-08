@@ -84,7 +84,7 @@ TREE = [
     'One Version No Sdk/exefs/main.npdm',
     'One Version No Sdk/exefs/rtld',
     'One Version No Sdk/romfs/data.bin',
-    # mods loose in the game folder that bring a whole main of their own (igawa6's review of #249): no sdk, so no dump
+    # mods loose in the game folder that bring a whole main of their own (igawa6's review of #249): no sdk and no rtld, so no dump
     'Loose Code Mod/exefs/main',
     'Loose Code Mod/exefs/main.npdm',
     'Loose Code Mod/exefs/subsdk9',
