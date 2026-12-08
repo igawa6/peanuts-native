@@ -8,6 +8,7 @@ import android.view.MotionEvent;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
@@ -24,21 +25,24 @@ final class PadMapUi {
                 spec -> { Prefs.padMapDefault(a, spec); done.run(); }, "Reset to default", () -> { Prefs.padMapReset(a); done.run(); });   // PEANUTS: padMapReset (was padMapDefault(a, ""))
     }
 
-    /** Game settings › Button mapping: this game's own; Reset follows Settings again */
+    /** Game settings › Button mapping: this game's own. Reset restores the default. */
     static void forGame(Activity a, Game g, Runnable done) {
         String id = g.titleId;
-        edit(a, "Button mapping · " + g.name, "For " + g.name + " only, from its next start. Reset: back to Settings' mapping.", Prefs.padMap(a, id),
+        edit(a, "Button mapping \u00b7 " + g.name, "For " + g.name + " only, from its next start.", Prefs.padMap(a, id),
                 0 /* PEANUTS: Xbox button label swap removed */, spec -> { Prefs.padMap(a, id, spec); done.run(); }, "Reset to default", () -> { Prefs.padMap(a, id, null); done.run(); });
     }
 
     /** The value a settings row shows */
     static String label(Activity a, String titleId) {
         if (titleId == null) return PadMap.summary(Prefs.padMap(a));
-        return PadMap.gameLabel(Prefs.ownPadMap(a, titleId), Prefs.padMap(a, titleId));
+        boolean own = Prefs.ownPadMap(a, titleId);
+        if (!own && !Prefs.profilePadMap(a, titleId).isEmpty()) return "Game default";
+        return PadMap.gameLabel(own, Prefs.padMap(a, titleId));
     }
 
     private static void edit(Activity a, String title, String note, String spec, int labelled, Consumer<String> save, String resetName, Runnable reset) {
         PadMap m = PadMap.parse(spec, labelled);
+        int[] original = m.target.clone();
         dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
         box.text(note + " Tap a Switch button, then press the controller button for it.");
         Ui.Setting[] rows = new Ui.Setting[PadMap.SWITCH.length];
@@ -48,8 +52,13 @@ final class PadMapUi {
             box.row(rows[sw].view);
         }
         refresh.run();
-        Ui.sheet(a, title, box).setPositiveButton("Save", (x, w) -> save.accept(m.edited() ? m.spec() : ""))
+        Ui.sheet(a, title, box).setPositiveButton("Save", (x, w) -> saveChanges(original, m, save))
                 .setNeutralButton(resetName, (x, w) -> reset.run()).setNegativeButton("Cancel", null).show();
+    }
+
+    static void saveChanges(int[] original, PadMap edited, Consumer<String> save) {
+        // The editor expands partial specs, even when the effective assignments stay the same.
+        if (!Arrays.equals(original, edited.target)) save.accept(edited.spec());
     }
 
     /** Waits for one controller button (a key, an analog trigger past half way, or the hat) and hands its source on; Back or Cancel ends it */

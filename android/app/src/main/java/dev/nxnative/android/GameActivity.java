@@ -2091,7 +2091,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         if (gamepad(e.getSource()) && panelKeys.contains(k)) { if (up) panelKeys.remove(k); return true; }
         if (paused && gamepad(e.getSource())) {   // paused: A or Start continues; no pad key reaches the game
-            if (e.getAction() == KeyEvent.ACTION_UP && (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_START)) unpause();
+            if (up && (k == InGamePanel.keys(this, e.getDeviceId())[0] || k == KeyEvent.KEYCODE_BUTTON_START)) unpause();   // the controller's own A, as the panel confirms (padKeysOf)
             return true;
         }
         // Back from the phone and keyboard keys stay with the launcher: the host takes only pad buttons
