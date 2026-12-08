@@ -1,18 +1,21 @@
 # Inscryption (`010027F017B12000`)
 
-Update 1.41.2 (v196608) over the base game, SDK 14.3.0, NVN. Unity 2019.4.39f1 (IL2CPP), with FMOD; modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`. A new profile: no profile for this game existed in Peanuts, Banana Native or nxnative. It was made from the survey with `dm/games/profile_guess.py`, with no Mac build. Only this update is registered. `subsdk0` and `sdk` are the same builds as PICROSS S9's ([`010021A0197BA000`](../010021A0197BA000/README.md)), another Unity 2019.4 game on SDK 14.3.0.
+Update 1.41.2 (v196608) over the base game, SDK 14.3.0, NVN. Unity 2019.4.39f1 (IL2CPP), with FMOD; modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`. It was made from the survey with `dm/games/profile_guess.py`, with no Mac build. Only this update is registered. `subsdk0` and `sdk` are the same builds as PICROSS S9's ([`010021A0197BA000`](../010021A0197BA000/README.md)), another Unity 2019.4 game on SDK 14.3.0.
 
 Run on Android only from this profile ([Tested on Android](#tested-on-android)).
+
+## Status
+
+- **Android (AYN Odin 2, 2026-12-03):** plays at 30 fps (the game's own interval 2) on Qualcomm's driver 512.676 and on Turnip T30, from a new save through the opening, the first card battles and across the map. Qualcomm: about 22 minutes, p50 33.33 ms, 0.01 % dropped, 1,948 MiB peak; Turnip: about 20 minutes, p50 33.33 ms, 0.01 % dropped, 2,503 MiB peak. No crash, no `[RED]` line. Game speed 1.00. Details in [Tested on Android](#tested-on-android).
+- **Smoke route** ([`smoke.tsv`](smoke.tsv)): an empty save, "press any button", Continue (a first start has New Game locked) and Leshy's first lines into the first card battle. Run on the Odin 2 (Turnip T30) with `peanuts/scripts/device_smoke.py`: PASS.
 
 ## What it needs
 
 | Setting | Where | Why |
 |---|---|---|
-| `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the survey's guess: the NPDM declares virtual address memory and `main` sets a heap. It held: the game's address region reached 3.51 GB of the 4.38 GB alias region (the Android log's `[mem] alias region mapped up to +3.51 GB`). PICROSS S9 needed 8 GB more alias region than its guess; this game did not |
+| `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the survey's guess: the NPDM declares virtual address memory and `main` sets a heap. The guess held: the address region reached 3.51 GB of the 4.38 GB alias region (the Android log's `[mem] alias region mapped up to +3.51 GB`) |
 | `sys_resource 0x1000000` | `game.tsv` | the NPDM declares 16 MB of system resource |
 | `shader_groups /Data/=data` | `game.tsv` | every shader is a Unity Shader object in the UnityFS data under `Data/` |
-
-No `mem_used` row: the game reached play without one.
 
 ## Files
 
@@ -35,11 +38,17 @@ Neither driver's runs have a `[RED]` line. The overlay is drawn by the present o
 
 **Frame rate.** The game sets its present interval from 1 to 2 itself soon after boot (`the game sets present interval 1 → 2`), so it runs at 30 fps on the 60 Hz panel, and it held 30 fps on both drivers. The host's present cap does not apply (`this main has neither a frame step nor an engine frame limit`), so the profile offers no cap and the game keeps its own pacing.
 
-**Game speed.** Measured on Turnip with an idle loop. The game was left untouched on a card battle and the screen recorded for 60 s (`screenrecord`; 60.3 s by the device's uptime). The eyes in the dark behind the table repeat a sequence every 300 frames: its cycle starts at 0.090, 10.089, 20.088, 30.087, 40.086 and 50.085 s of the recording, a period of 10.000 s. Read as a 10-second loop in game time, game speed is 1.00. The one assumption is that the loop is meant to last 10 s; a game running off speed would not land on a round period this exactly. The game has no clock to check it against.
-
-**Memory.** The peak footprint was 1,948 MiB (Qualcomm's driver) and 2,503 MiB (Turnip) on the 11.0 GiB Odin 2.
+**Game speed.** 1.00, from a 10 s idle animation loop (the eyes in the dark behind the table, 300 frames a cycle) timed over 60 s on Turnip. It assumes the loop is meant to last 10 s; the game has no clock to check it against.
 
 **Fast Prepare.** [`shader_files.tsv`](shader_files.tsv) names the 6 of 111 RomFS files that hold shaders. On a Mac, a full split of 1.41.2 (with `DM_SPLIT_FILES`) took 20.0 s and a targeted one (`DM_SPLIT_TARGETED=1`) 7.8 s; both found the same 74,397 shaders and wrote the same `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv`, byte for byte, and they are the profile's.
+
+## Builds
+
+| Version | Display | `main` | `subsdk0` | `sdk` |
+|---|---|---|---|---|
+| `v196608` | `1.41.2` | `036a768cdcdcd742818c6d959ed77a0a` | `c781dd63daf0ddcdb9975da50a198f93` | `2aef2cffb104ee7c9e212fd2f4c731e9` |
+
+The base game (`v0`) is not listed: the update is the package build. Every Android run above used this build (the build IDs in the logs).
 
 ## Open
 
