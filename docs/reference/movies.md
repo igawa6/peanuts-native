@@ -12,6 +12,13 @@ The SDK's movie library (`movie::Decoder`, `movie::Extractor`), which the host t
 - **Fix:** `msym2` takes the `const` name, else the older one.
 - **Found on:** [LEGO CITY UNDERCOVER](../../dm/games/010085500130A000/README.md#resolved) (SDK 1.3.1, H.264 movies in MP4): its opening movie plays.
 
+### The movie player constructs its first message at address 0
+
+- **Symptom:** `CRASH sig=11 addr=0 pc=subsdk2+0x73b80` a few seconds after boot, when the first movie starts; the caller is the SDK's own media framework (`android::AMessage`, `NuCachedSource2`).
+- **Cause:** that framework runs natively and takes its objects from the driver's NvOs heap (`android::HeapObject::operator new` calls `NvOsAlloc`), which is set up by `nv::SetGraphicsAllocator`. The host took that call over and only recorded the allocator, so `NvOsAlloc` returned null.
+- **Fix:** in a process where a module defines `movie::SetAllocator`, the SDK's own `nv::SetGraphicsAllocator` runs too, once (`hle_nv.c` `nv_native_allocator`). Test: `t_nv.c`.
+- **Found on:** Ben 10 (`01006E1004404000`, SDK 1.6.0).
+
 ### The SDK's hardware decoder opens nvdrv
 
 - **Symptom:** abort in NVIDIA's video path (`NvRmChannelOpen` → `NvOsDrvOpen`).
