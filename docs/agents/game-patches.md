@@ -1285,7 +1285,7 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [TRIANGLE STRATEGY](../../dm/games/0100CC80140F8000/README.md) | `pso_async=off` | choice | Background pipelines off by default for this game (DM_VK_PSO_ASYNC=0): a pipeline the cache lacks is made on the frame | Background pipelines trade first-run stalls for draws skipped while their pipelines are made (vka_draw.c g_skip_warm); this game keeps what such draws would have made, so with them on its first run draws wrong until the pipeline cache is warm: the opening map drawn white; the player may still turn them on | — |
 | [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md) | `DM_LM3_FIXED_RES` | choice | option_patch words that pin the game's render scale and its docked cap to 1.0 (theboy181's Disable Dynamic Resolution, and the live scale pinned, #398) | a player choice since 0.1.11 (a steady full size for more GPU time): the profile no longer turns it on for every player. Image families (DM_VK_IMG_FAMILY) cover the memory growth, the late view-format remake (DM_VK_VIEW_RELIST) the unbound 3D texture at dynamic resolution, and a lift and room change showed no doubled picture (owner check 2026-12-08) | — |
 
-### Profile code: 21 enhance, 2 repair
+### Profile code: 22 enhance, 2 repair
 
 | Game | Patch | Class | Why | Retired by |
 |---|---|---|---|---|
