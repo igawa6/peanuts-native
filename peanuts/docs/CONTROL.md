@@ -262,14 +262,15 @@ sentence of "Pack not imported". Both dialogs stay on the screen, as after the B
 | `fast_cores` | `on`, `off`, `default` | yes. Every game: Use fast cores on the main screen (`default` is `off`). One game: its own choice (`default` follows every game's) |
 | `hold60` | `on`, `off`, `default` | only for one game, and only for a game whose settings show Hold 60 fps |
 | `bottom_screen_games` | `android`, `stats`, `cover` | no. Settings › Library › Games without a companion: Android's own screen, the stats page or the game's cover |
+| `menu_layout` | `two`, `right`, `bottom` | no. How the in-game menus look, the launcher's question at its start (Two menus, One menu at the right, Bottom screen): once set, the question is not asked. `bottom` without a second screen shows the menu at the right, and `message` says so. A question already showing stays until it is closed |
 | `display` | `fit`, `stretch`, `fill`, `default` (Fit) | only for one game. `fill` only for a game whose Display offers Fill. When Fill is untested on the game, `message` says so |
 
 A value outside the list is `bad_value`, another key `unknown_key` (but `unsigned_kits`, `allow_unsigned_kits`, `unsigned_build_kits`,
 `unsigned_kit` and `accept_unsigned_kit` are `refused` by name: see below), a row the game does not have
 `not_for_this_game`. `data.effective` says `now` or `next_start`. For `gpu_driver`, `fast_cores`, `hold60`,
-`bottom_screen_games` and `display`, `data.resolved` says what the game (or every game, without `title_id`)
+`bottom_screen_games`, `menu_layout` and `display`, `data.resolved` says what the game (or every game, without `title_id`)
 starts with after the change, the default worked out as the app does: a driver's folder name or `system`,
-`on` or `off`, `android`, `stats` or `cover`, `fit`, `stretch` or `fill`. `display` also gives
+`on` or `off`, `android`, `stats` or `cover`, `two`, `right` or `bottom`, `fit`, `stretch` or `fill`. `display` also gives
 `data.label`, the row's text in Game settings. Full lines:
 
 ```

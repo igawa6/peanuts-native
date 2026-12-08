@@ -328,7 +328,7 @@ public final class Ctl {
         boolean fill = ch.key.equals("display") && Integer.valueOf(2).equals(ch.value);
         if (fill && !Up.fillable(app, id)) throw new Request.Bad("not_for_this_game", "This game has no Fill. Display offers Fit and Stretch.");
         Up.apply(app, ch, id);
-        res.ok(null).put("key", ch.key).put("stored", ch.value == null ? "default" : ch.key.equals("display") ? Settings.DISPLAYS.get((Integer) ch.value) : ch.value).put("effective", ch.effective);
+        res.ok(null).put("key", ch.key).put("stored", ch.value == null ? "default" : ch.key.equals("display") ? Settings.DISPLAYS.get((Integer) ch.value) : ch.key.equals("menu_layout") ? Settings.MENU_LAYOUTS.get((Integer) ch.value) : ch.value).put("effective", ch.effective);
         if (own) res.put("title_id", id);
         Object now = Up.resolved(app, ch.key, id);
         if (now != null) res.put("resolved", now);   // what the game (every game, without title_id) starts with, the default worked out
@@ -336,6 +336,8 @@ public final class Ctl {
             res.put("label", Up.displayLabel(app, id));
             if (fill && Up.fillUntested(id)) res.ok("Fill is untested on this game. It may look wrong or not start. Set display to fit to go back.").put("untested", true);
         }
+        if (ch.key.equals("menu_layout") && Integer.valueOf(PeanutsPrefs.LAYOUT_BOTTOM).equals(ch.value) && !dev.peanuts.Companion.hasSecondDisplay(app))
+            res.ok("Stored, but this device has no second screen now, so the in-game menu shows at the right until it has one.");
         if (ch.key.equals("bottom_screen_games") && !PeanutsPrefs.bottomScreen(app)) res.ok("Stored, but the bottom screen is off in Settings › Library, so games do not use it until it is on.");
     }
 
