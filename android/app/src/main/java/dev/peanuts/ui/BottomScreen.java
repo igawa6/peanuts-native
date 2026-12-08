@@ -124,7 +124,7 @@ public final class BottomScreen {
 
     /** MainActivity.buildHome (PEANUTS hook) */
     public static void home(Activity a, Runnable settings) {
-        SettingsPage.homeBuilt();   // a tablet's Settings opens on its tiles again
+        SettingsPage.homeBuilt();   // Settings on a tablet or an upright phone opens on its sections again
         dev.peanuts.mods.CheatsPage.left();   // Home shows: a game's Mods & Cheats is closed
         GamePage.left();   // and a game's page opens on its tiles again
         watch(a);

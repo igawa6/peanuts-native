@@ -141,6 +141,27 @@ public final class SettingsSectionsJvmTest {
         eq("tv-companion", SettingsSections.icon(SettingsSections.place("Companion on a TV", null), "Companion on a TV", "On", true));
         eq("tv", SettingsSections.icon(SettingsSections.place("Companion on a TV", null), "Companion on a TV", "Off", false));
 
+        // a phone's cards (SettingsPage's overview): the values a section is set to, short ones only; else its few words
+        java.util.Map<String, String> now = new java.util.HashMap<>();
+        now.put("GPU driver", "System");
+        now.put("Frame rate cap", "60 fps");
+        now.put("Theme", "Classic");
+        now.put("Home view", "Grid");
+        now.put("Button mapping", "Default");
+        now.put("Played", "Needed to build a game (Build asks for them). Tap to pick it.");   // a sentence about the row, not a value
+        List<String> shown = new ArrayList<>();
+        for (String[] f : SettingsSections.glance(SettingsSections.section("graphics"), now::get)) shown.add(f[0] + ": " + f[1]);
+        eq("[Driver: System, Frame rate: 60 fps]", shown);
+        shown.clear();
+        for (String[] f : SettingsSections.glance(SettingsSections.section("app"), now::get)) shown.add(f[0] + ": " + f[1]);
+        eq("[Theme: Classic, Home: Grid]", shown);
+        eq(0, SettingsSections.glance(lib, now::get).size());   // too long: Library says its few words
+        eq(0, SettingsSections.glance(SettingsSections.section("screens"), now::get).size());   // no Bottom screen row (one screen)
+        for (SettingsSections.Section s : SettingsSections.ALL) {
+            String b = SettingsSections.brief(s);
+            yes(!b.equals(s.line) && b.length() <= SettingsSections.GLANCE_LONGEST + 4, s.key + " has its fewest words for a phone's card: " + b);
+        }
+
         System.out.println("ok " + n);
     }
 }

@@ -27,7 +27,7 @@ public final class SettingsSections {
         Group(String label, Row... rows) { this.label = label; this.rows = Collections.unmodifiableList(java.util.Arrays.asList(rows)); }
     }
 
-    /** A section: a page of its own, an entry of the sidebar or the drawer */
+    /** A section: a page of its own, an entry of the sidebar, a tablet's tile or a phone's card of it */
     public static final class Section {
         public final String key, label, icon, line;
         public final List<Group> groups;
@@ -117,6 +117,42 @@ public final class SettingsSections {
     /** A section's icon on this device: Screens shows this kind of device (two screens, a phone, a tablet, a foldable, a handheld) */
     public static String icon(Section s, DeviceScreens.Kind kind) {
         return s.key.equals("screens") ? kind.icon : s.icon;
+    }
+
+    /** The rows whose values a phone's card of a section shows (SettingsPage's overview), each as its row's title then the word it is shown under */
+    private static final String[][] GLANCE = {
+            {"library", "Played", "Played"}, {"graphics", "GPU driver", "Driver", "Frame rate cap", "Frame rate"}, {"controls", "Button mapping", "Buttons"},
+            {"screens", "Bottom screen", "Bottom screen"}, {"app", "Theme", "Theme", "Home view", "Home"}};
+
+    /** A longer value is a sentence about its row (what it does, what to pick), not what it is set to */
+    static final int GLANCE_LONGEST = 26;
+
+    /**
+     * What a phone's card of the section says it is set to: [word, value] for each of its GLANCE rows whose value (by the row's title, null for a row that
+     * shows none) is short enough to read at a glance. Empty: the card says brief(s)
+     */
+    public static List<String[]> glance(Section s, java.util.function.Function<String, CharSequence> value) {
+        List<String[]> out = new ArrayList<>();
+        for (String[] g : GLANCE) {
+            if (!g[0].equals(s.key)) continue;
+            for (int i = 1; i + 1 < g.length; i += 2) {
+                CharSequence v = value.apply(g[i]);
+                if (v != null && v.length() > 0 && v.length() <= GLANCE_LONGEST) out.add(new String[] {g[i + 1], v.toString()});
+            }
+        }
+        return out;
+    }
+
+    /** What each section holds in the fewest words: a phone's card of it when it has no value to show */
+    private static final String[][] BRIEF = {
+            {"library", "Folders, builds and space"}, {"console", "Keys, firmware and the clock"}, {"graphics", "Driver, picture and speed"},
+            {"controls", "Buttons, touch and controller"}, {"screens", "Companion, TV and rotation"}, {"users", "Users, Miis and amiibo"},
+            {"app", "Look, feel and updates"}, {"help", "Checks, log and answers"}, {"developer", "Advanced and testing"},
+            {"about", "The app, credits and licenses"}};
+
+    public static String brief(Section s) {
+        for (String[] x : BRIEF) if (x[0].equals(s.key)) return x[1];
+        return s.line;
     }
 
     /**
