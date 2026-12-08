@@ -126,6 +126,45 @@ static void fp_wrap_compiles(void) {
     if ((g_ccp = vk.vkCreateComputePipelines)) vk.vkCreateComputePipelines = fp_ccp;
 }
 // PEANUTS end
+
+// PEANUTS begin: DM_VK_DESC_LOCK, descriptor writes one thread at a time on Qualcomm's driver before 512.800 (#888, #907, docs/reference/rendering.md)
+// The encoder thread (vka_enc.c) makes the replay's vkCmdPushDescriptorSetKHR calls while the replay thread goes on with its own vkUpdateDescriptorSets (texture
+// pool, sets of layouts past maxPushDescriptors, the presenter's). Vulkan allows that: the two calls name different objects. 512.676.53 (AYN Thor) crashed in one
+// place shared by both calls (vulkan.adreno.so+0x1ed124, a read at 0xa8: once from vkCmdPushDescriptorSetKHR on vk-enc, four times from vkUpdateDescriptorSets on
+// vk-replay, TRIANGLE STRATEGY), and never with the encoder off (DM_VK_ENC=0) or with descriptor sets in place of pushes (DM_VK_PUSH_DESC=0), the two ways that
+// leave one thread writing descriptors. The games that drew wrong with push descriptors on those drivers (flicker, whiteout, lighting) did so in the same state.
+// So on those drivers every vkUpdateDescriptorSets and vkCmdPushDescriptorSetKHR of the vk table takes one mutex: the driver never writes descriptors on two
+// threads at once, and push descriptors stay (descriptor sets cost Breath of the Wild about 45 % more replay CPU on 512.676). Unset: on with Qualcomm's own driver
+// before 512.800 (V.qcom_old, vka_auto.h), off elsewhere; DM_VK_DESC_LOCK=0 / 1 (restart) turns it off or on with any driver
+static pthread_mutex_t g_desc_mu = PTHREAD_MUTEX_INITIALIZER;
+static PFN_vkUpdateDescriptorSets g_desc_upd; static PFN_vkCmdPushDescriptorSetKHR g_desc_push;
+_Atomic uint64_t vka_desc_lock_calls, vka_desc_lock_waits;   // calls through the lock, and those that found it held (vka_draw.c's descriptors line)
+static inline void desc_lock(void) {
+    atomic_fetch_add_explicit(&vka_desc_lock_calls, 1, memory_order_relaxed);
+    if (pthread_mutex_trylock(&g_desc_mu)) { atomic_fetch_add_explicit(&vka_desc_lock_waits, 1, memory_order_relaxed); pthread_mutex_lock(&g_desc_mu); }
+}
+static void VKAPI_CALL desc_upd(VkDevice d, uint32_t nw, const VkWriteDescriptorSet *w, uint32_t nc, const VkCopyDescriptorSet *c) {
+    desc_lock(); g_desc_upd(d, nw, w, nc, c); pthread_mutex_unlock(&g_desc_mu);
+}
+static void VKAPI_CALL desc_push(VkCommandBuffer cb, VkPipelineBindPoint bp, VkPipelineLayout l, uint32_t set, uint32_t n, const VkWriteDescriptorSet *w) {
+    desc_lock(); g_desc_push(cb, bp, l, set, n, w); pthread_mutex_unlock(&g_desc_mu);
+}
+int vka_desc_lock_on;
+// Before vka_enc_install, so the encoder's own entry for the push (R.vkCmdPushDescriptorSetKHR) is the locked one
+static void desc_lock_install(const char *driver_name) {
+    char ver[32]; vka_qcom_version(V.props.driverVersion, ver, sizeof ver);
+    char e[8]; int set = vka_env_str("DM_VK_DESC_LOCK", e, sizeof e);
+    vka_desc_lock_on = VKA_ENV("DM_VK_DESC_LOCK", V.qcom_old) != 0;
+    if (vka_desc_lock_on && vk.vkUpdateDescriptorSets && !g_desc_upd) {
+        g_desc_upd = vk.vkUpdateDescriptorSets; vk.vkUpdateDescriptorSets = desc_upd;
+        if (vk.vkCmdPushDescriptorSetKHR) { g_desc_push = vk.vkCmdPushDescriptorSetKHR; vk.vkCmdPushDescriptorSetKHR = desc_push; }
+    }
+    if (V.qcom_old || set)
+        VLOG("descriptor writes: %s (%s; driver %s, driver ID %d, version %s%s)", vka_desc_lock_on ? "one thread at a time" : "not serialized",
+             set ? (vka_desc_lock_on ? "DM_VK_DESC_LOCK=1" : "DM_VK_DESC_LOCK=0") : "Qualcomm's driver before 512.800", driver_name && *driver_name ? driver_name : "?", V.driver_id,
+             V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY ? ver : "n/a", V.qcom_old ? ", before 512.800" : "");
+}
+// PEANUTS end
 static int init_once(void) {
     void *lib = vka_driver_open();   // DM_VK_DRIVER: a custom driver through libadrenotools (vka_driver.c); NULL = the system's
     if (!lib) lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
@@ -243,6 +282,10 @@ static int init_once(void) {
     // On for every game (found on Xenoblade Chronicles: Definitive Edition's roads); DM_VK_UBWC_RAWVIEW=0: the device is made as before
     int x_icc = VKA_ENV("DM_VK_UBWC_RAWVIEW", 1) && has_ext(de, nde, VK_EXT_IMAGE_COMPRESSION_CONTROL_EXTENSION_NAME);
     if (x_icc) dext[ndext++] = VK_EXT_IMAGE_COMPRESSION_CONTROL_EXTENSION_NAME;
+    // PEANUTS: VK_EXT_conditional_rendering for render conditions the GPU decides (vka_exec.c "Render conditions", vka_rcgpu.h): only with DM_VK_RC_GPU=1 (restart), so by
+    // default the device is made as before and conditions are decided at record time
+    int x_cr = VKA_ENV("DM_VK_RC_GPU", 0) == 1 && has_ext(de, nde, VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME);
+    if (x_cr) dext[ndext++] = VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME;
     V.mem_budget = has_ext(de, nde, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);   // the image heap's budget, for the texture cache's limit (vka_tex.c img_limit_update)
     if (V.mem_budget) dext[ndext++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
     free(de);
@@ -261,6 +304,7 @@ static int init_once(void) {
     VkPhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT ffbl = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_FEATURES_EXT};   // PEANUTS: feedback loops
     VkPhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT ffbd = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_FEATURES_EXT};
     VkPhysicalDeviceImageCompressionControlFeaturesEXT ficc = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_COMPRESSION_CONTROL_FEATURES_EXT};   // PEANUTS: raw views without UBWC
+    VkPhysicalDeviceConditionalRenderingFeaturesEXT fcr = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CONDITIONAL_RENDERING_FEATURES_EXT};   // PEANUTS: DM_VK_RC_GPU (vka_exec.c)
     void *chain = placed ? &fmp : NULL;
 #define LINK(on, st) if (on) { (st).pNext = chain; chain = &(st); }
     struct { VkStructureType sType; void *pNext; VkBool32 queuePerfHint; } fph = {(VkStructureType)1000302001};   // VkPhysicalDeviceQueuePerfHintFeaturesQCOM (not in the NDK's headers yet)
@@ -269,6 +313,7 @@ static int init_once(void) {
     LINK(x_xfb, fxfb)   // PEANUTS: transform feedback (vka_tf.c)
     LINK(x_fbl, ffbl) LINK(x_fbl, ffbd)   // PEANUTS: feedback loops (vka_draw.c)
     LINK(x_icc, ficc)   // PEANUTS: raw views without UBWC (vka_tex.c)
+    LINK(x_cr, fcr)   // PEANUTS: DM_VK_RC_GPU (vka_exec.c)
 #undef LINK
     VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES, .pNext = chain};
     VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &f13};
@@ -290,6 +335,7 @@ static int init_once(void) {
     fxfb.geometryStreams = VK_FALSE; V.xfb = x_xfb && fxfb.transformFeedback;   // PEANUTS: transform feedback (vka_tf.c): captures of stream 0 only
     V.fb_loop = x_fbl && ffbl.attachmentFeedbackLoopLayout && ffbd.attachmentFeedbackLoopDynamicState;   // PEANUTS: feedback loops (vka_draw.c)
     V.comp_ctl = x_icc && ficc.imageCompressionControl;   // PEANUTS: raw views without UBWC (vka_tex.c)
+    fcr.inheritedConditionalRendering = VK_FALSE; V.cond_render = x_cr && fcr.conditionalRendering;   // PEANUTS: DM_VK_RC_GPU (vka_exec.c; no secondary command buffers)
     V.imageless = f12.imagelessFramebuffer;   // (enabled with the rest of f12)
     V.draw_count = f12.drawIndirectCount;
     V.minmax = f12.samplerFilterMinmax;   // (enabled with the rest of f12)
@@ -383,7 +429,7 @@ static int init_once(void) {
     if (!vk.vkCmdPushDescriptorSetKHR) vk.vkCmdPushDescriptorSetKHR = (PFN_vkCmdPushDescriptorSetKHR)vk.vkGetDeviceProcAddr(V.dev, "vkCmdPushDescriptorSet");   // core in 1.4
     if (!vk.vkCmdPushDescriptorSetKHR) V.push_desc = 0, V.max_push = 0;
     if (!vk.vkCmdSetVertexInputEXT) V.vin_dyn = 0;
-    { uint32_t dv = V.props.driverVersion; V.qcom_old = V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && (dv >> 22) == 512 && (dv >> 12 & 0x3ff) < 800; }
+    V.qcom_old = vka_qcom_old(V.driver_id, V.props.driverVersion);   // PEANUTS: vka_auto.h (tested in t_android_auto)
     // VK_EXT_vertex_input_dynamic_state on Qualcomm's own driver before 512.800: the Adreno 740's 512.676.53 (AYN Thor) draws Fire Emblem Fortune's Weave's skinned
     // characters as long spikes with the vertex input set per draw (vkCmdSetVertexInputEXT); 512.800 (Adreno 830), 512.863 and Turnip draw them correctly, and so
     // does 512.676 with the vertex input in the pipeline (the path of a device without the extension), which it gets here. DM_VK_VIN_DYN (restart only): 0 off, 1 on
@@ -397,6 +443,7 @@ static int init_once(void) {
     auto_log(&(vka_auto_in){.driver_id = V.driver_id, .qcom_old = V.qcom_old, .mesh_ext = mesh_ext, .memu = V.memu, .vin_dyn_ext = vin_dyn_ext,
                             .prof_one_lane = DM_GAME_NSUBGROUP_ONE_LANE, .prof_prepass_cut = DM_GAME_NMESH_PREPASS_CUT,
                             .prof_push_desc_off = DM_GAME_PUSH_DESC_QCOM_OLD_OFF}, pdr.driverName);   // PEANUTS: push_desc_qcom_old
+    desc_lock_install(pdr.driverName);   // PEANUTS: DM_VK_DESC_LOCK, before the encoder takes the push entry
     vka_enc_install();
     vka_gbar_install();   // on top of the encoder: sees every work command the replay records (vka_gbar.c)
     const VkPhysicalDeviceLimits *lim = &V.props.limits;

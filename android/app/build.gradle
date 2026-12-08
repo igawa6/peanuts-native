@@ -176,8 +176,8 @@ def renderOf = { String game ->
 def resolutionOf = { String game -> !renderOf(game).isEmpty() ? renderOf(game) : !tsvRows(game, 'window_fn').isEmpty() || !tsvRows(game, 'res_levels').isEmpty() ? 'window' : tsvRows(game, 'graphics_scale').with { rs -> rs.isEmpty() ? '' : 'scale:' + rs.collect { c -> "${c[1].trim()}=${c[2].trim()}/${c[3].trim()}" }.join(',') } }
 // The RomFS checks (game.tsv romfs_check rows, as "<path>|<line>|<expected or main>", ';' between them: Profile.romfsChecks, RomfsCheck.java)
 def romfsChecksOf = { String game -> tsvRows(game, 'romfs_check').findAll { it.size() >= 4 }.collect { c -> [c[1].trim(), c[2].trim(), c[3].trim().replaceAll(/[\\"]/, ' ')].join('|') }.join(';') }
-// The profile's GPU timestamp mode (game.tsv gpu_timestamps: segment or submission, the host's default when it has no row): Game settings › GPU timing names it as "Game default"
-def gpuTsOf = { String game -> tsvRows(game, 'gpu_timestamps').with { rs -> rs.isEmpty() || rs[0].size() < 2 ? 'submission' : rs[0][1].trim() } }
+// The profile's GPU timestamp mode (game.tsv gpu_timestamps: segment or submission; without a row the host's default, segment, dm/gfx/nvn/nvn_gpu_ts.h): Game settings › GPU timing names it as "Game default"
+def gpuTsOf = { String game -> tsvRows(game, 'gpu_timestamps').with { rs -> rs.isEmpty() || rs[0].size() < 2 ? 'segment' : rs[0][1].trim() } }
 // The profile's default Game resolution (game.tsv android_window: one of Prefs.WINDOWS; empty without the key: the main screen's default)
 def windowOf = { String game -> tsvRows(game, 'android_window').with { rs -> rs.isEmpty() || rs[0].size() < 2 ? '' : rs[0][1].trim() } }
 // Whether the game's speed follows its measured frame rate (game.tsv fps_decouple rows): "1", or empty. The launcher then offers a frame limit instead of 60 / 30 / 20 (Prefs.paced)
@@ -723,6 +723,7 @@ if (nxPackEngine == 'native') {
             include 'dm/peanuts/reuse/*.py'   // PEANUTS: the shaders step's wrapper that keeps the older library's unchanged shaders (shader_reuse.py, issue #120)
             include 'dm/peanuts/mods/*.py'   // PEANUTS: the shaders a files mod brings (mod_shaders.py, dev.peanuts.mods.ModShaders)
             include 'dm/tools/rewriter_equiv/*'   // earlier rewriter files of identical output: their pack keys still count (pack_android.py EQUIV, RewriteKey)
+            include 'dm/tools/sdk_patches.tsv'   // the SDK cuts as data, which sdk_patches.py reads; the rewrite key hashes the module's rows of it (RewriteKey.sdkRows)
             nxGames.each { include nxKits == 'remote' ? "dm/games/$it/game.tsv" : "dm/games/$it/**" }   // the profile of each game the APK runs // PEANUTS: remote: its game.tsv only (PackCheck), the rest comes with its build kit
             // PEANUTS: the phone packer needs neither the development notes nor the host's prewarm seeds (assets/profiles or compiled into the host).
             exclude 'dm/games/*/README.md', 'dm/games/*/vk_prewarm.bin', 'dm/games/*/vk_programs.bin', 'dm/games/*/pc_build.tsv'   // PEANUTS: vk_programs.bin (the .programs asset, below)
@@ -886,7 +887,7 @@ if (nxGenericHost) {
         inputs.files(genProfiles)
         inputs.property('version', nxVersion)
         inputs.property('commit', commit ?: 'unknown')
-        inputs.files(fileTree(kitNotes), new File(repo, 'peanuts/scripts/kits.py'))
+        inputs.files(fileTree(kitNotes), new File(repo, 'peanuts/scripts/kits.py'), new File(repo, 'peanuts/kits/first-versions.tsv'))
         inputs.property('index', kitIndex)
         outputs.dir(kitsOut)
         outputs.dir(kitsAssets)
@@ -934,7 +935,16 @@ if (nxGenericHost) {
                 def baseline = row == null ? '0' : row.drop(1).collect { it.trim() }.join('\t')
                 rows << ([g, version, name, zip.length, h, build, play] + (kitBaselines ? [baseline] : [])).join('\t')
             }
-            def manifest = (["# build kits\tformat 1\tapp $nxVersion\tcommit ${commit ?: 'unknown'}", '# title ID\tversion\tfile\tsize\tsha256\tbuild\tplay' + (kitBaselines ? '\tbaseline' : '')] + rows).join('\n') + '\n'
+            // from 0.2.0 on each kit's minimum app version (kits.py min-app: the highest of the line's X.Y.0 and the first app versions, peanuts/kits/first-versions.tsv,
+            // of what it holds), so an older app of the line keeps the kit it has rather than take one it cannot read (Kits.parse)
+            if (kitBaselines) {
+                def ask = new ProcessBuilder(['python3', new File(repo, 'peanuts/scripts/kits.py').path, 'min-app', nxVersion, out.path]).redirectErrorStream(true).start()
+                def said = ask.inputStream.text
+                if (ask.waitFor() != 0) throw new GradleException("build kits' minimum app versions: $said")
+                def mins = said.readLines().findAll { it ==~ /[0-9A-F]{16}\t\d+\.\d+\.\d+(\.\d+)?/ }.collectEntries { it.split('\t') as List }
+                rows = rows.collect { r -> def g = r.split('\t')[0]; if (!mins[g]) throw new GradleException("build kits: no minimum app version of $g"); "$r\t${mins[g]}" }
+            }
+            def manifest = (["# build kits\tformat 1\tapp $nxVersion\tcommit ${commit ?: 'unknown'}", '# title ID\tversion\tfile\tsize\tsha256\tbuild\tplay' + (kitBaselines ? '\tbaseline\tmin_app' : '')] + rows).join('\n') + '\n'
             new File(out, "kits-${nxVersion}.tsv").text = manifest
             new File(out, "kits-index-${nxVersion}.tsv").setText(kitIndex, 'UTF-8')
             def baked = new File(kitsAssets.get().asFile, 'kits')

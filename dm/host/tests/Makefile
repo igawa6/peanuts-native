@@ -42,8 +42,10 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(MAKE) -C ../../mods/ctgp/tests B="$(abspath $(B))/mod_ctgp" SAN="$(SAN)" run   # the CTGP mod library's own tests (they moved with it)
 	$(B)/t_uecvar # PEANUTS: t_oot_wide, t_dkb_wide, t_mkw_wide, t_mtf_size and t_pkp_aspect (Switch 2 games' gates) removed: Switch 1 only
 	$(B)/t_ue_heap_alignment # PEANUTS: #236
+	$(B)/t_sa_align
 	$(B)/t_audren_work
 	$(B)/t_audren_layout
+	$(B)/t_audren_hold
 	$(B)/t_swkbd
 	$(B)/t_altstack
 	$(B)/t_bigstack
@@ -78,10 +80,13 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	TMPDIR="$(abspath $(B))" $(B)/t_cheats $(QUIET)
 	$(B)/t_guest_layout
 	$(B)/t_nro
+	$(B)/t_eos_standin
 	$(B)/t_pack_modules
 	$(B)/t_game_args
 	$(B)/t_symbols
 	$(B)/t_android_av
+	$(B)/t_android_mavc $(QUIET)
+	$(B)/t_android_mavc_prof $(QUIET)
 	$(B)/t_android_input
 	$(B)/t_android_shlib
 	$(B)/t_android_imgmem
@@ -93,6 +98,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_texown
 # PEANUTS(upstream-candidate): the NVN1 first-sample storage test joins the run
 	$(B)/t_android_texcontent
+	$(B)/t_android_texfollow
 	$(B)/t_android_mapbudget
 	$(B)/t_android_psogate
 # PEANUTS: the preparing step guard (vka_psoguard.h)
@@ -102,6 +108,9 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_auto
 	$(B)/t_android_gate
 	$(B)/t_android_imgdecl   # PEANUTS: the declared-format scan (vka_imgdecl.h)
+	$(B)/t_android_dynsrc
+	$(B)/t_android_tbstatic   # static texel buffers (vka_tbuf.h vktb_static_step)
+	$(B)/t_android_imgfam   # image families (vka_imgfam.h)
 	$(B)/t_nvn_dpool
 # PEANUTS: #807, empty-pool command memory grants
 	$(B)/t_nvn_cmdarena
@@ -117,12 +126,20 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_pckeep
 	$(B)/t_android_pwlist
 	$(B)/t_android_fmtlist
+	$(B)/t_android_relist
 # PEANUTS: cross-format compute storage aliasing
 	$(B)/t_android_csalias
 # PEANUTS(upstream-candidate): cube views' layers, NVN cubes as Vulkan faces
 	$(B)/t_android_cubeview
 # PEANUTS: depth feedback loop keep-pass without fb_loop
 	$(B)/t_android_dloop
+# PEANUTS: occlusion queries out of tile memory (DM_VK_OQ_SYSMEM)
+	$(B)/t_android_oqsys
+# PEANUTS: render conditions the GPU decides (DM_VK_RC_GPU)
+	$(B)/t_android_rcgpu
+# render conditions the GPU decides on the Metal host (DM_NVN_RC_GPU): the plan and records, and the kernel built as C++
+	$(B)/t_nvn_rcgpu
+	$(B)/t_nvn_rcgpu_msl
 # PEANUTS: sampler chosen by the view format
 	$(B)/t_android_sampfilter
 # PEANUTS: bounded draw ranges
@@ -173,11 +190,25 @@ audio-feed: $(B)/t_audio_feed
 .PHONY: audren-layout
 audren-layout: $(B)/t_audren_layout
 	$(B)/t_audren_layout
+run: $(B)/t_audren_hold
+# On Linux built as if for Android (PN_ASIF, as the peanuts-host tests): the host's files build only for Apple platforms and Android
+$(B)/t_audren_hold: t_audren_hold.c ../hle_audren.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(if $(filter Linux,$(shell uname -s)),$(PN_ASIF) -D_GNU_SOURCE) -I.. $(GINC) -o $@ t_audren_hold.c -lpthread -lm
+.PHONY: audren-hold
+audren-hold: $(B)/t_audren_hold
+	$(B)/t_audren_hold
 $(B)/t_system_event: t_system_event.c ../hle_thread.c ../hle_sdk16.c ../hle_misc.c ../hle_bigstack.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -Wno-frame-address -I.. $(GINC) -o $@ t_system_event.c ../hle_misc.c ../hle_bigstack.c
 .PHONY: system-event
 system-event: $(B)/t_system_event
 	$(B)/t_system_event
+# the offline EOS stand-in's answers (eos_standin.h alone: no host, no game profile)
+run: $(B)/t_eos_standin
+$(B)/t_eos_standin: t_eos_standin.c ../eos_standin.h ../eos_exports.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -o $@ t_eos_standin.c
+.PHONY: eos-standin
+eos-standin: $(B)/t_eos_standin
+	$(B)/t_eos_standin
 $(B)/t_nro: t_nro.c ../loader.c ../hle_ro.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-unused-function -Wno-deprecated-declarations -I.. $(GINC) -o $@ t_nro.c
 .PHONY: nro
@@ -276,6 +307,9 @@ $(B)/t_mod: t_mod.c ../hle_mod.c ../dm_mod.h ../dm_input.h | $(B)
 $(B)/libpn_mod_ctgp.so: $(wildcard ../../mods/ctgp/*.c ../../mods/ctgp/*.h) ../dm_mod.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Wextra -Wno-unused-function -D_GNU_SOURCE -shared -fPIC -fvisibility=hidden -I.. -o $@ $(wildcard ../../mods/ctgp/*.c)
 # PEANUTS: the Unreal 4.27 page alignment (#236)
+run: $(B)/t_sa_align
+$(B)/t_sa_align: t_sa_align.c ../sa_align.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ t_sa_align.c
 run: $(B)/t_ue_heap_alignment
 $(B)/t_ue_heap_alignment: t_ue_heap_alignment.c ../hle_uemalloc.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function -Wl,-dead_strip $(GINC) -o $@ t_ue_heap_alignment.c
@@ -420,6 +454,10 @@ $(B)/t_svc_memory: $(MEM_DEPS) | $(B)
 	$(CLANG) $(MEM_FLAGS) -fsanitize=undefined -o $@ t_svc_memory.c
 $(B)/t_svc_memory_unlimited: $(MEM_DEPS) | $(B)
 	$(CLANG) $(MEM_FLAGS) -fsanitize=undefined -DDM_GAME_MEM_MAP_LIMIT=0 -o $@ t_svc_memory.c
+$(B)/t_svc_memory_switchpool: $(MEM_DEPS) ../map_limit.h | $(B)
+	$(CLANG) $(MEM_FLAGS) -fsanitize=undefined -DDM_SWITCH_APP_POOL=0x01800000 -o $@ t_svc_memory.c
+$(B)/t_map_limit: t_map_limit.c ../map_limit.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_map_limit.c
 $(B)/t_svc_memory_16k: $(MEM_DEPS) | $(B)
 	$(CLANG) $(MEM_FLAGS) -fsanitize=address,undefined -DTEST_PAGE_16K -o $@ t_svc_memory.c
 $(B)/t_svc_memory_tsan: $(MEM_DEPS) | $(B)
@@ -427,10 +465,12 @@ $(B)/t_svc_memory_tsan: $(MEM_DEPS) | $(B)
 $(B)/t_svc_memory_dirty: $(MEM_DEPS) ../../gfx/nvn/nvn_dirty.c ../../gfx/nvn/nvn_dirty.h | $(B)
 	$(CLANG) $(MEM_FLAGS) -DTEST_REAL_DIRTY -o $@ t_svc_memory.c ../../gfx/nvn/nvn_dirty.c
 .PHONY: memory memory-tsan memory-dirty memory-profile
-memory: $(B)/t_svc_memory $(B)/t_svc_memory_unlimited $(B)/t_svc_memory_16k
+memory: $(B)/t_svc_memory $(B)/t_svc_memory_unlimited $(B)/t_svc_memory_16k $(B)/t_svc_memory_switchpool $(B)/t_map_limit
 	$(B)/t_svc_memory
 	$(B)/t_svc_memory_unlimited
 	$(B)/t_svc_memory_16k
+	$(B)/t_svc_memory_switchpool
+	$(B)/t_map_limit
 memory-tsan: $(B)/t_svc_memory_tsan
 	$(B)/t_svc_memory_tsan
 memory-dirty: $(B)/t_svc_memory_dirty
@@ -492,9 +532,20 @@ coverage:
 	@$(call cov_export,$(B)/cov)
 # PEANUTS(upstream-candidate): t_android_texcontent joins the list below
 # The Android host's pure parts (dm/host/android): resampler, channel map, SPS size, MediaCodec picture layouts; gamepad / touch / sensor mapping
-run: $(B)/t_android_av $(B)/t_android_input $(B)/t_android_shlib $(B)/t_android_spvpatch $(B)/t_android_imgmem $(B)/t_android_zshare $(B)/t_android_texlimit $(B)/t_android_lowram $(B)/t_android_livemap $(B)/t_android_smap $(B)/t_android_mapbudget $(B)/t_android_psogate $(B)/t_android_psoguard $(B)/t_android_ppcover $(B)/t_android_wbfollow $(B)/t_android_pckeep $(B)/t_android_pwlist $(B)/t_android_fmtlist $(B)/t_android_place $(B)/t_android_ovl $(B)/t_android_pace $(B)/t_android_skipwarn $(B)/t_android_gmem $(B)/t_android_fpenv $(B)/t_android_soft $(B)/t_android_qsched $(B)/t_android_poolslot $(B)/t_android_prepass $(B)/t_android_tlsig $(B)/t_android_texown $(B)/t_android_texcontent $(B)/t_android_gbar $(B)/t_android_memu $(B)/t_android_auto $(B)/t_android_gate $(B)/t_android_glattr $(B)/t_android_imgdecl   # PEANUTS: t_android_glattr, t_android_imgdecl
+run: $(B)/t_android_av $(B)/t_android_input $(B)/t_android_shlib $(B)/t_android_spvpatch $(B)/t_android_imgmem $(B)/t_android_zshare $(B)/t_android_texlimit $(B)/t_android_lowram $(B)/t_android_livemap $(B)/t_android_smap $(B)/t_android_mapbudget $(B)/t_android_psogate $(B)/t_android_psoguard $(B)/t_android_ppcover $(B)/t_android_wbfollow $(B)/t_android_pckeep $(B)/t_android_pwlist $(B)/t_android_fmtlist $(B)/t_android_place $(B)/t_android_ovl $(B)/t_android_pace $(B)/t_android_skipwarn $(B)/t_android_gmem $(B)/t_android_fpenv $(B)/t_android_soft $(B)/t_android_qsched $(B)/t_android_poolslot $(B)/t_android_prepass $(B)/t_android_tlsig $(B)/t_android_texown $(B)/t_android_texcontent $(B)/t_android_gbar $(B)/t_android_memu $(B)/t_android_auto $(B)/t_android_gate $(B)/t_android_glattr $(B)/t_android_imgdecl $(B)/t_android_dynsrc   # PEANUTS: t_android_glattr, t_android_imgdecl
 $(B)/t_android_av: t_android_av.c ../android/av_android.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. $(WEAK_HOST) -o $@ t_android_av.c
+# plat/movie_avc_android.c on Linux against a stand-in MediaCodec (stub_media/): the measured H.264 reorder bound; _prof with a profile's avc_reorder 1
+run: $(B)/t_android_mavc $(B)/t_android_mavc_prof
+MAVC_DEPS = t_android_mavc.c ../plat/movie_avc_android.c ../android/av_android.h ../hle_movie_avc.h ../movie_vui.h stub_media/media/NdkMediaCodec.h stub_media/media/NdkMediaFormat.h stub_media/game_profile.h
+$(B)/t_android_mavc: $(MAVC_DEPS) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -D__ANDROID__ -D__aarch64__ -Istub_media -Istub_aaudio -I.. -o $@ t_android_mavc.c
+$(B)/t_android_mavc_prof: $(MAVC_DEPS) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -D__ANDROID__ -D__aarch64__ -DDM_GAME_AVC_REORDER=1 -Istub_media -Istub_aaudio -I.. -o $@ t_android_mavc.c
+.PHONY: android-mavc
+android-mavc: $(B)/t_android_mavc $(B)/t_android_mavc_prof
+	$(B)/t_android_mavc $(QUIET)
+	$(B)/t_android_mavc_prof $(QUIET)
 $(B)/t_android_input: t_android_input.c ../android/input_map.c ../android/input_map.h ../../gfx/vk_android/vka_present_fit.h ../motion_fusion.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_input.c
 # The Android Vulkan replay's shader library reader and binding walker (dm/gfx/vk_android/vka_shlib.c, vka_bind.c) with the vendored zstd decoder, the older ABIs it plays (vka_abi_compat.h) and the write log's formats (vka_gml.h); DM_VK_SHLIB=<dmsh_vk.lib> adds the real library
@@ -527,6 +578,10 @@ $(B)/t_android_texown: t_android_texown.c $(VKA)/vka_texown.h ../../gfx/nvn/nvn_
 # PEANUTS(upstream-candidate): which texture first used as a sample takes its content from its storage (vka_texcontent.h; vka_tex.c storage_sampled_content)
 $(B)/t_android_texcontent: t_android_texcontent.c $(VKA)/vka_texcontent.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_texcontent.c
+# Texture follow: the modes, the first-use shape, the GPU-written range set and the re-upload decision (vka_texfollow.h; vka_tex.c)
+$(B)/t_android_texfollow: t_android_texfollow.c $(VKA)/vka_texfollow.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_texfollow.c
+run: $(B)/t_android_texfollow
 # The memory maps budget: the dirty tracker's block size by share of vm.max_map_count, compaction's picks, the lines of /proc/self/maps (vka_mapbudget.h; vka_mem.c maps_tick)
 $(B)/t_android_mapbudget: t_android_mapbudget.c $(VKA)/vka_mapbudget.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_mapbudget.c
@@ -581,6 +636,9 @@ $(B)/t_android_gate: t_android_gate.c $(VKA)/vka_gate.h $(VKA)/vka_gates.h | $(B
 # PEANUTS: the storage image formats a module declares, by set 0 binding (vka_imgdecl.h vkid_spv_scan)
 $(B)/t_android_imgdecl: t_android_imgdecl.c $(VKA)/vka_imgdecl.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_imgdecl.c
+# Where a shader's dynamic texture handles come from (vka_dynsrc.h vkds_prove): the replay loads Ryujinx's fallback arrays only for handles from c2's tables
+$(B)/t_android_dynsrc: t_android_dynsrc.c $(VKA)/vka_dynsrc.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_dynsrc.c
 # PEANUTS: the colour targets a draw that writes no colour is given on Qualcomm's driver (vka_zonly.h; vka_pso.c DM_VK_DEPTH_ONLY_BLEND)
 $(B)/t_android_zonly: t_android_zonly.c $(VKA)/vka_zonly.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_zonly.c
@@ -594,6 +652,10 @@ $(B)/t_android_pwlist: t_android_pwlist.c $(VKA)/vka_pwlist.h $(VKA)/vka_gkey.h 
 # An image's format list (vka_fmtlist.h; vka_tex.c img_create, img_lists, img_storage_upgrade)
 $(B)/t_android_fmtlist: t_android_fmtlist.c $(VKA)/vka_fmtlist.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fmtlist.c
+# A sampled view in a format the image's list lacks: the image remade with it, once per format; freed and untried entries let go (vka_relist.h; vka_tex.c img_relist, relist_step, unref_locked)
+run: $(B)/t_android_relist
+$(B)/t_android_relist: t_android_relist.c $(VKA)/vka_relist.h $(VKA)/vka_fmtlist.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_relist.c
 # PEANUTS: cross-format compute storage aliasing (vka_csalias.h; vka_draw.c cs_img_alias_prep)
 run: $(B)/t_android_csalias
 $(B)/t_android_csalias: t_android_csalias.c $(VKA)/vka_csalias.h | $(B)
@@ -602,10 +664,30 @@ $(B)/t_android_csalias: t_android_csalias.c $(VKA)/vka_csalias.h | $(B)
 run: $(B)/t_android_cubeview
 $(B)/t_android_cubeview: t_android_cubeview.c $(VKA)/vka_cubeview.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_cubeview.c
-# PEANUTS: depth feedback loop keep-pass without fb_loop (vka_dloop.h; vka_draw.c draw_body)
+# PEANUTS: depth feedback loop keep-pass without fb_loop, and depth feedback splits (vka_dloop.h; vka_draw.c draw_body)
 run: $(B)/t_android_dloop
 $(B)/t_android_dloop: t_android_dloop.c $(VKA)/vka_dloop.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ $<
+# PEANUTS: occlusion queries out of tile memory on Turnip (vka_oqsys.h; vka_draw.c draw_body, DM_VK_OQ_SYSMEM)
+run: $(B)/t_android_oqsys
+$(B)/t_android_oqsys: t_android_oqsys.c $(VKA)/vka_oqsys.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ $<
+# PEANUTS: render conditions the GPU decides (DM_VK_RC_GPU, vka_rcgpu.h); android-rcgpu-vk also runs the predicate pass on a desktop Vulkan device (skipped without one)
+run: $(B)/t_android_rcgpu
+$(B)/t_android_rcgpu: t_android_rcgpu.c $(VKA)/vka_rcgpu.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ $<
+$(B)/t_android_rcgpu_vk: t_android_rcgpu_vk.c $(VKA)/vka_rcgpu.h $(VKA)/vka_selftest_spv.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -I.. -I../../third_party/vulkan-headers/include -o $@ $< -ldl
+.PHONY: android-rcgpu-vk
+android-rcgpu-vk: $(B)/t_android_rcgpu_vk
+	$(B)/t_android_rcgpu_vk
+# Render conditions the GPU decides on the Metal host (DM_NVN_RC_GPU, nvn_rcgpu.h, which takes vka_rcgpu.h's plan); t_nvn_rcgpu_msl builds dm/gfx/msl/rcm.metal as C++
+# (msl_cpp/metal_stdlib stands in for Metal's header) and runs its kernel on the CPU, so it runs without a Mac
+run: $(B)/t_nvn_rcgpu $(B)/t_nvn_rcgpu_msl
+$(B)/t_nvn_rcgpu: t_nvn_rcgpu.c ../../gfx/nvn/nvn_rcgpu.h $(VKA)/vka_rcgpu.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ $<
+$(B)/t_nvn_rcgpu_msl: t_nvn_rcgpu_msl.cpp ../../gfx/msl/rcm.metal msl_cpp/metal_stdlib ../../gfx/nvn/nvn_rcgpu.h $(VKA)/vka_rcgpu.h | $(B)
+	$(CLANG) -x c++ -std=c++17 -O1 -g -Wall -Werror -Wno-unknown-attributes -Wno-unused-function -fsanitize=address,undefined -fno-sanitize=vptr -Imsl_cpp -Ddevice= -Dconstant=const -Dkernel=static -I.. -o $@ $<
 # PEANUTS: a direct sampler must fit the sampled image view's filter features
 run: $(B)/t_android_sampfilter
 $(B)/t_android_sampfilter: t_android_sampfilter.c $(VKA)/vka_sampfilter.h ../../gfx/nvn/nvn_obj.h ../../gfx/nvn/include/nvn.h | $(B)
@@ -629,6 +711,14 @@ $(B)/t_android_holes: t_android_holes.c $(VKA)/vka_holes.h | $(B)
 .PHONY: android-holes
 android-holes: $(B)/t_android_holes
 	$(B)/t_android_holes
+# A pool's give-back and the host giving the same range back on two threads (#1334; vka_pend.h, vka_mem.c vka_mem_release): the release waits for the give-back.
+# Built with run; android-pend-race builds and runs it
+run: $(B)/t_android_pend_race
+$(B)/t_android_pend_race: t_android_pend_race.c $(VKA)/vka_pend.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=undefined -pthread -o $@ t_android_pend_race.c
+.PHONY: android-pend-race
+android-pend-race: $(B)/t_android_pend_race
+	$(B)/t_android_pend_race
 # PEANUTS end
 # PEANUTS begin: the resolution scale's arithmetic (vka_resscale.h; vka_tex.c vka_resscale.inc, DM_RES_SCALE): the factor, image sizes, rectangles, the table of
 # shapes kept at 1x and the scan of a module for the translator's scale code. Built with run; android-resscale builds and runs it
@@ -674,6 +764,22 @@ $(B)/t_android_tbuf: t_android_tbuf.c $(VKA)/vka_tbuf.h | $(B)
 android-tbuf: $(B)/t_android_tbuf
 	$(B)/t_android_tbuf
 # PEANUTS end
+# Static texel buffers (vka_tbuf.h vktb_static_step; vka_draw.c tbuf_static, DM_VK_TBUF_STATIC): which read-only texel buffers are viewed in place instead of copied,
+# over a model of the dirty tracker. Built with run; android-tbstatic builds and runs it
+run: $(B)/t_android_tbstatic
+$(B)/t_android_tbstatic: t_android_tbstatic.c $(VKA)/vka_tbuf.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_tbstatic.c
+.PHONY: android-tbstatic
+android-tbstatic: $(B)/t_android_tbstatic
+	$(B)/t_android_tbstatic
+# Image families (vka_imgfam.h; vka_tex.c img_create_, DM_VK_IMG_FAMILY): live resolution variants share one allocation, sized by the largest live description.
+# Built with run; android-imgfam builds and runs it
+run: $(B)/t_android_imgfam
+$(B)/t_android_imgfam: t_android_imgfam.c $(VKA)/vka_imgfam.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_imgfam.c
+.PHONY: android-imgfam
+android-imgfam: $(B)/t_android_imgfam
+	$(B)/t_android_imgfam
 # PEANUTS begin: which draws are not skipped while their pipeline is made in the background (vka_psosync.h vkps_why; vka_draw.c draw_body): small
 # targets and draws that write memory, the size limit's edges, other draws left skipped. Built with run; android-psosync builds and runs it
 run: $(B)/t_android_psosync
@@ -866,6 +972,13 @@ peanuts-host: peanuts-sync
 peanuts-nro: $(B)/t_peanuts_nroarena
 	$(B)/t_peanuts_nroarena "$(abspath $(B))" 2> $(B)/t_peanuts_nroarena.log
 peanuts-host: peanuts-nro
+# t_peanuts_eoswire: the offline EOS stand-in in the host (hle.c's stubs, loader.c, hle_ro.c, hle_eos.c): asked at the call, DM_EOS_STANDIN=0 and =1, a reused lookup name, an unknown name
+.PHONY: peanuts-eoswire
+peanuts-eoswire: $(B)/t_peanuts_eoswire
+	$(B)/t_peanuts_eoswire 2> $(B)/t_peanuts_eoswire.log
+peanuts-host: peanuts-eoswire
+$(B)/t_peanuts_eoswire: t_peanuts_eoswire.c ../hle.c ../loader.c ../hle_ro.c ../hle_eos.c ../eos_standin.h ../eos_exports.h ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -Istub_android -I.. $(GINC) -o $@ t_peanuts_eoswire.c ../hle_eos.c -lpthread -lm
 # PEANUTS: t_peanuts_time: hle_time.c's steady and user clocks on a phone that sleeps and restarts (GitHub issue #329): no user clock change from sleep or a restart, spans of
 # the real time that passed, a custom time as the one user change, the old monotonic steady clock's time points as another clock
 .PHONY: peanuts-time

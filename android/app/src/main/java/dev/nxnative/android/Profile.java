@@ -25,7 +25,7 @@ final class Profile {
     String delta = "";   // the shader delta manifest's "from" rows: "version=shaders to translate", ',' between them (ShaderLibs.toTranslate)
     String stamp = "";   // its "stamp" rows: "version:old SHA-256:new SHA-256", ';' between them (ShaderLibs.restamp)
     String resolution = "";   // what Game resolution sets (build.gradle resolutionOf): "window", "scale:<choice>=<scale>/<console|handheld>,…" or "" (nothing: not offered)
-    String gpuTs = "submission";   // game.tsv gpu_timestamps (build.gradle gpuTsOf): "segment" or "submission", what the host does without DM_NVN_GPU_TS (Game settings › GPU timing)
+    String gpuTs = "segment";   // game.tsv gpu_timestamps (build.gradle gpuTsOf; without a row the host's default, segment): "segment" or "submission", what the host does without DM_NVN_GPU_TS (Game settings › GPU timing)
     String window = "";   // game.tsv android_window (build.gradle windowOf): the default Game resolution when the player chose none (Prefs.gameWindow), "" for the main screen's
     boolean vegetationDetail;
     List<Option> options = Collections.emptyList();
@@ -103,6 +103,11 @@ final class Profile {
         for (String row : aspectPlan.split(";"))
             if (row.startsWith(mainBuild + ",")) return true;
         return false;
+    }
+    /** Display's one line where Fill is not offered (issue #362), null where it is: no shape rows at all, or aspect_plan rows only for other builds than the pack's */
+    static String noFill(Profile p, String mainBuild) {
+        if (p != null && p.fillable(mainBuild)) return null;
+        return p != null && !p.aspectPlan.isEmpty() ? "Fill: not available for this version of the game yet" : "Fill: not available for this game yet";
     }
     // PEANUTS begin: tuning is opt-in for an exact device model and pack build.
     boolean threadTuningMatches(String model, String mainBuild) {

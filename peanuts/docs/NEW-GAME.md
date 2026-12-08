@@ -93,7 +93,7 @@ Three kinds were met, and each shows within minutes, before any long step. Such 
 
 | Kind | How it shows | Seen on |
 |---|---|---|
-| The shaders are in an archive format that has no reader | The split ends with `shaders: 0`, or with only the handful in `main` (`sources main 12`), and the survey's RomFS table is a few very large files of one extension with no known header magic. Look at the first bytes of the largest one: `head -c 16 <file> \| xxd` on the `--heads` folder is enough | Diablo III: 23 `.cpk` files of Blizzard's own format (magic `d4 c3 b2 a1`, not CRI's `CPK `). Crash Team Racing Nitro-Fueled was one: 401 `.pak` files of the Alchemy engine (magic `IGA\x1a`), until `shader_split.py` got a reader for them (`iga_shaders`: 1,933 shaders in `shaders_nx.pak`). Farming Simulator before them |
+| The shaders are in an archive format that has no reader | The split ends with `shaders: 0`, or with only the handful in `main` (`sources main 12`), and the survey's RomFS table is a few very large files of one extension with no known header magic. Look at the first bytes of the largest one: `head -c 16 <file> \| xxd` on the `--heads` folder is enough | Diablo III: 23 `.cpk` files of Blizzard's own format (magic `d4 c3 b2 a1`, not CRI's `CPK `). Crash Team Racing Nitro-Fueled was one: 401 `.pak` files of the Alchemy engine (magic `IGA\x1a`), until `shader_split.py` got a reader for them (`iga_shaders`: 1,933 shaders in `shaders_nx.pak`). A new reader is a file of its own, `dm/gfx/tools/ssr_<name>.py`, with the magics it claims and its scan, listed in `shader_readers.py` (its header has the contract). Farming Simulator before them |
 | The game compiles its shaders while it runs | The survey lists a `GLSLC` module (`subsdk0`), `main` imports `glslcCompile`, and the split prints `[RED] main holds GLSL sources and imports glslcCompile, but there are no captured GLSLC outputs in …/glslc_capture` | Crash Team Racing Nitro-Fueled (5 GLSL sources in `main`). The Binding of Isaac: Afterbirth+ is the same with no warning line: its GLSL is in two NRO files and in `.vs` / `.fs` RomFS files, which the survey's rule does not count, so only the zero says so |
 | No shader anywhere in the files | `shaders: 0 ()`, no `[RED]` line, and the pack step refuses: `[RED] the profile … has no shader in its shader_map.tsv, and does not say that the game has none` | The Binding of Isaac: Afterbirth+. Before taking a zero for this kind, rule out the two above |
 
@@ -118,8 +118,9 @@ Then:
 - Write its smoke route, `dm/games/<TITLE ID>/smoke.tsv`, from your run in [step 7](#7-test-on-the-device): the save it starts from, the presses that reach play, and the frame the game has presented by a given second ([CONTRIBUTING.md, The smoke route](CONTRIBUTING.md#the-smoke-route)).
 - Check: `python dm/tools/tests/test_docs.py` (every profile has a note and a row) and `bash peanuts/scripts/check-profiles.sh`. Once the profile is committed, `python peanuts/scripts/pr_ready.py` checks every rule a new profile meets ([CONTRIBUTING.md, The profile rules](CONTRIBUTING.md#the-profile-rules)) and says how to fix what it finds.
 - A key that makes the game work rather than better is a core problem. The ledger in `dm/tools/docs_patches.py` marks most of them
-  `goal: host` (for example `tex_flush_upload`; a few host keys such as `gpu_timestamps` are game facts). Keep the key in your profile
-  for now, and open a "Core fix request" issue if none exists for it yet (ARCHITECTURE.md).
+  `goal: host` (for example `core_preempt`). `gpu_timestamps segment` is the host's default, so a new profile needs no row for it. Keep the key in your profile
+  for now, and open a "Core fix request" issue if none exists for it yet (ARCHITECTURE.md). `tex_flush_upload` and `tex_dirty_upload` are not
+  needed on Android: the replay's texture follow takes the textures they took for every game (`DM_VK_TEX_FOLLOW`); a profile may still set them.
 
 ## 5. Pack
 
@@ -159,7 +160,8 @@ In the test app:
 5. Screenshots: `adb exec-out screencap -p > top.png`, and for the second screen `adb exec-out screencap -d <physical display id> -p > bottom.png` (the ids are in `adb shell dumpsys display | grep uniqueId`, as `local:<id>`).
 6. Collect the pipeline keys of each driver's run: `adb pull /sdcard/Android/data/dev.nxnative.android.peanutstest/files/temp/<TITLE ID>/vk_pipelines.keys keys-<driver>.keys` after each run (delete that folder before the first run, for a fresh cache). They go in the pull request as attachments ([CONTRIBUTING.md](CONTRIBUTING.md#a-new-game-pull-request), "Prewarm seed").
 7. Measure each frame rate cap the profile offers: the median and slowest frame times and the game speed ([FPS-METHODS.md](FPS-METHODS.md)).
-8. Force-stop the test app afterwards (`adb shell am force-stop dev.nxnative.android.peanutstest`). Never delete or overwrite a save folder.
+8. The session report: after a few minutes of play, `adb pull /sdcard/Android/data/dev.nxnative.android.peanutstest/files/reports/latest.txt` (or the quick menu's Peanuts tab › Session report › Export). It says how long and how smoothly the game ran, on which driver and with which settings; put it in the pull request's device evidence ([SESSION-REPORT.md](SESSION-REPORT.md)).
+9. Force-stop the test app afterwards (`adb shell am force-stop dev.nxnative.android.peanutstest`). Never delete or overwrite a save folder.
 
 ## 8. The pull request
 

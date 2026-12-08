@@ -54,7 +54,7 @@ The procedure once the chain has moved, in order:
 
 A new-game pull request adds one game's profile and nothing else. Read NEW-GAME.md for the steps, and ARCHITECTURE.md for what a
 profile may hold: if your game only works with a key that hides a core problem (most ledger `goal: host` keys, such as
-`tex_flush_upload`), keep it for now, open a "Core fix request" issue if none exists yet, and link it in the pull request.
+`core_preempt`), keep it for now, open a "Core fix request" issue if none exists yet, and link it in the pull request.
 
 Before you open it
 - Base it on the `dev` branch, never on `main`. Rebase on it; do not merge it in.
@@ -72,7 +72,7 @@ The profile
 - `game.tsv`: `name`, a `build` row per version with its display version filled in, `package` equal to the highest build, `shader_note`. Only keys Android reads: no `pad_layout`, no `zip_store .metallib`.
 - Shader tables exactly as the current `shader_split.py` wrote them, with LF line endings.
 - A `recommend` row needs a comment above it naming the note section or `docs/reference` page where the fact was measured.
-- The note from the template: Status, Tested on, Builds, Open. Status says only what you ran, Open lists what you did not, and they must not disagree. Memory values you did not measure are marked as the survey's guess.
+- The note from the template: Status, Tested on, Builds, Open. Status says only what you ran, Open lists what you did not, and they must not disagree. Memory values you did not measure keep the `# guess` line the NSP script writes above them in `game.tsv` until you measure them (heap check or a device run); `pr_ready.py` warns while one is left.
 
 Frame rate
 - Give the game the frame rates it can hold, with the method that fits its engine. The methods, cheapest first, with their profile rows and an example game each, are in `FPS-METHODS.md` (`sh peanuts/scripts/fps-survey.sh` lists every profile's rows by method). In short: test whether the game steps by elapsed time (at caps of 30 and 60, a 3-second walk lands in the same place). If it does, display pacing is enough. If movement halves at 30, it counts frames, and you need an engine limiter found by name, an FPSLocker Warehouse row for the exact build, a community timing plan, or a frame step. If nothing works safely, leave the game's own pacing (Game owned) and say why in the note.
@@ -111,7 +111,7 @@ meets every rule; a changed profile meets the rules of what the change touches.
 
 | Rule | Held to |
 |---|---|
-| No engine change in the same pull request: every file that is not the game's own (`dm/games/<title ID>/`, `peanuts/kits/games/<title ID>.tsv`, rows of `peanuts/game-ids-allowlist.tsv` or `peanuts/aspect-tested.tsv` when every changed row names only this game, and the `OPTION_LEDGER` / `PATCH_LEDGER` entries in `dm/tools/docs_patches.py` for this game's option rows and `BINDING` entries, with constants only those entries read), not docs (`.md`, the generated `docs/agents/game-patches.md` too) and not a test goes in its own pull request first. Any other change to `docs_patches.py` is an engine change. A new `shader_split.py` reader keyed on its own file magic may stay beside its profile, with a warning. A maintainer's migration has it as a note ([Migrations](#migrations)) | every profile change |
+| No engine change in the same pull request: every file that is not the game's own (`dm/games/<title ID>/`, `peanuts/kits/games/<title ID>.tsv`, rows of `peanuts/game-ids-allowlist.tsv` or `peanuts/aspect-tested.tsv` when every changed row names only this game, and the `OPTION_LEDGER` / `PATCH_LEDGER` entries in `dm/tools/docs_patches.py` for this game's option rows and `BINDING` entries, with constants only those entries read), not docs (`.md`, the generated `docs/agents/game-patches.md` too) and not a test goes in its own pull request first. Any other change to `docs_patches.py` is an engine change. A new shader split reader keyed on its own file magic (its own `dm/gfx/tools/ssr_<name>.py` and its line in `shader_readers.py`) may stay beside its profile, with a warning. A maintainer's migration has it as a note ([Migrations](#migrations)) | every profile change |
 | `game.tsv`: keys a tool reads and no iOS-only one, a display version on every `build` row, a `recommend` row under a comment naming its note section or `docs/reference` page | a new profile; the rows a change adds |
 | `package` is the highest `build` | a new profile; a change to `game.tsv` |
 | `name`, `build`, `package` and `shader_note` rows | a new profile |
@@ -146,6 +146,31 @@ shots	50,58
 frame, with their time. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
 screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
 without `save` or `reach`.
+
+A phone starts a game later than a Mac, so a route can carry its own values for one: `android_save`, `android_keys`, `android_secs`,
+`android_reach`, `android_window`, `android_shots` and `android_hang` replace the row of the same name when the route runs on a phone, and
+the Mac harness skips them. `android_save` names the save folder a phone run copies (a Mac route's `save run` has no meaning there).
+A route of only `android_*` rows is a phone's alone: it needs `android_save` and `android_reach`, and the Mac harness skips the game as
+if it had no `smoke.tsv`, so adding one changes nothing on a Mac.
+
+### The standard set on a phone
+
+`peanuts/scripts/device_smoke.py` runs the routes on an Android device over adb with two APKs of the app, the base of a pull request and its
+head, so a change to shared runtime code gets the multi-game check ([ARCHITECTURE.md](ARCHITECTURE.md), the `regress` guardrail) on
+a phone as well as on a Mac:
+
+```
+python3 peanuts/scripts/device_smoke.py run --package <test app id> --baseline base.apk --candidate head.apk \
+    --games 0100152000022000 --build-dir <device folder with <title ID>/<the .nup>> --saves <folder with <title ID>/<save name>/>
+```
+
+It needs a debuggable test build of the app already set up on the device (keys, firmware), and never touches the game's own saves: each
+run plays a copy of the route's save, named in `env-<title ID>.txt`, and stops at once if the app did not take it. It runs the APKs in the
+order `ABBA` (A the base) so the device's heat falls on both, prepares the game when the app asks for it, turns the game's mods off, and
+checks each run for the frame the route must reach, a crash, a hang, the frame rate and frame times over the window, new `[RED]` kinds,
+`[gate]` lines and shaders missing from the shader library. Afterwards it puts the app back as found (the APK, its preferences, the env
+file, `ctl.txt`, the mods' switches). `report.md` starts with a `Tested on:` block, the table to paste into the pull request; the same
+APK as base and head measures the device's own spread. The script's header lists every option and the verdicts.
 
 ### The kit notes of a change
 
