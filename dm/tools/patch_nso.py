@@ -177,6 +177,9 @@ def load_patches():
     return tables, where
 PATCHES, PATCH_WHERE = load_patches()
 BUILD_ID = MOD.build_id[:0x10].hex()
+if not globals().get('FAR', True) and NAME == 'main' and BUILD_ID in PATCHES['FRAME_STEP'] and KEY_PAGE_OFF + 0x8000 > PATCH_OFF:
+    # PEANUTS(upstream-candidate): reserve the frame-step state page when KEY_PAGE_OFF lands 16K before a 64K boundary
+    PATCH_OFF = (KEY_PAGE_OFF + 0x8000 + 0xFFFF) & ~0xFFFF
 cuts = list(PATCHES['CUTS'].get(BUILD_ID, []))
 VARIANT = os.environ.get('DM_PATCH_VARIANT', '')
 if VARIANT:   # a game variant's cuts on top of the build's own (VARIANT_CUTS); a build without that variant is rewritten as it is
