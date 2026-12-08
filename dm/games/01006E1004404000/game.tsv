@@ -1,0 +1,40 @@
+# PEANUTS: Game profile of Ben 10 (Switch, version 1.0.0; my dump is the base game with update v131072 applied).
+# Format: see dm/games/README.md
+# Unity 5.5.0p1 (IL2CPP, FMOD) on NVN (SDK 1.6.0). Bring-up on an Odin 2 Portal: see README.md.
+
+# ---- Identity ----
+title_id	01006E1004404000
+program_id	01006E1004404000
+
+# ---- App ----
+name	Ben 10
+ipa	Ben10.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	1.0.0	main=312a6760655ac64a8e768e25a310dac8	subsdk0=7759402990738748f119e6b038c8c4d0	subsdk1=ea61d2f28b8d78ebd911134a2a6ff45a	subsdk2=dfd767c4e5e8e681b329a71b0d80712c	subsdk3=c0eb98ae81e293d258ad171a246ddabe	subsdk4=0966d164d8fe502943fb44a0163ba8f5	sdk=96f688a953f4f50d9eb17bb0cd5976aa
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 subsdk1 subsdk2 subsdk3 subsdk4 sdk
+romfs_marker	Data/globalgamemanagers
+zip_store	.assets:.dat:.mp4:.resource
+
+# ---- Memory ----
+# main sets a heap of the pool less the used memory, 3.14 GB, in the 3.25 GB heap region this leaves (the log's [mem] heap line); the NPDM declares no system resource
+mem_reserve	0x100000000
+mem_alias	0x10000000
+sys_resource	0x0
+# the loaded modules are 68 MB, more than the default 64 MB of used memory: the game sizes its heap as total - used and aborted in nninitStartup
+mem_used	0x4400000
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Ben 10 shaders
+
+# ---- Frame rate ----
+# One frame per display tick, capped by the launcher's frame limit: 60, or 30 as a choice
+present_interval	display
+fps_limit	60
