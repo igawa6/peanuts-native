@@ -6,7 +6,7 @@ Update 1.0.0.55 (v327680); the update holds the whole game (exefs and romfs), so
 
 ## Status
 
-Plays at 56–60 fps while walking on the system driver and on Turnip (T30 build).
+Plays at 55–60 fps from a new game through 32 minutes of play on Turnip T30, and through the opening scene on Turnip 27.0.0-R2 and the system driver.
 
 ## Tested on
 
@@ -14,7 +14,8 @@ Retroid Pocket 6, Android 13, Adreno 740.
 
 - System driver (Qualcomm Adreno Vulkan, build 69e13475cb), an earlier host build with a since-dropped `audren_nowait` key: about 70 s at 56.6–60.7 fps, no stall, no crash.
 - Walking the town for about 90 s on the system driver with no audio-renderer key: 18 five-second windows at 55.0–60.0 fps (mean 59.5), p99 frame interval 18.4 ms, no stall, no crash. The game's renderer opens with 0 effects, so the host does not hold its updates and the per-update waits that stalled an earlier host never run (`audren: renderer 0: 0 effects, its updates are not held`; catch-up renders 0).
-- Turnip, a T30 Mr Purple build (not the 27.0.0-R2 the guide names): 56–60 fps while walking, about 30 s read from the log. The owner's longer play held 60 fps with clean sound.
+- Turnip T30 (Mr Purple, 26.3.0-T30-1.4.359, Mesa git `62ac221a33`), the soak: 32 minutes of continuous play (115,019 frames), 383 five-second windows at 56.1–60.0 fps (mean 59.95), none under 55. No crash and no Vulkan or device-lost line. Audio: 4 underruns in the first 2,000 callbacks, none in the rest; the renderer's render time was 0.18 ms mean and 3.76 ms at most against its 5 ms budget, with no catch-up renders. Save and load work (owner).
+- Turnip 27.0.0-R2 (StevenMXZ release v39, Mesa git `2648b2059f`): the smoke route, 2.5 minutes from an empty save to the opening scene: 30 windows, mean 59.75 fps, lowest 53.9 in the first (title load), p99 frame interval about 21 ms. No crash and no Vulkan or device-lost line; the renderer's render time peaked at 5.5 ms against its 5 ms budget, with no catch-up renders.
 
 The profile is generated from the survey by `dm/games/profile_guess.py`, with the shader tables from `shader_split.py`. `shader_files.tsv` (31 of the 3,576 RomFS files hold shaders) is from a full split (3 s); the targeted split (2 s) of the same build gives `shader_map.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv` byte for byte.
 
@@ -45,6 +46,6 @@ The profile is generated from the survey by `dm/games/profile_guess.py`, with th
 ## Open
 
 - Frame rate: no `fps_*` or `present_interval` row, so the app offers no cap (Game owned only, `FPS-METHODS.md` method J) and the game runs at the 60 Hz panel's rate: 56-60 fps in every window read. Whether the game steps by elapsed time (a 3-second walk landing in the same place at caps of 30 and 60) was not tested, so no row (method A, display pacing) is claimed and no cap is offered. The 90 and 120 Hz rates were not checked.
-- Not run: longer pipeline-key runs (the two attached to the pull request, one per driver, cover about 2 minutes each), a Turnip 27.0.0-R2 run (the Turnip run was a T30 Mr Purple build), memory at a heavy spot, fps from SurfaceFlinger. Memory values beyond `mem_used` are the survey's guess.
+- Not run: a long soak on Turnip 27.0.0-R2 or on the system driver (the system driver has about 90 s of play, R2 the 2.5-minute route; T30 stands for the long run), memory (PSS) at a heavy spot, fps from SurfaceFlinger (the figures above are the host's own windows). Memory values beyond `mem_used` are the survey's guess.
 - SDK 19 differences are unmeasured.
 - No companion known for this title.
