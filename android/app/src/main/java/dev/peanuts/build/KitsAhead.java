@@ -6,6 +6,8 @@ import android.app.job.JobScheduler;
 import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import java.io.File;
@@ -19,6 +21,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dev.peanuts.PeanutsPrefs;
 
@@ -30,7 +34,6 @@ import dev.peanuts.PeanutsPrefs;
 public final class KitsAhead extends JobService {
     private static final String TAG = "PeanutsKits";
     static final int DAILY = 0x6b697401, NOW = 0x6b697402;
-    private volatile Thread worker;
 
     /** The daily check as the setting says (an app start, a scan, a change of the setting); a pending daily check keeps its time */
     public static void schedule(Context c) {
@@ -60,8 +63,9 @@ public final class KitsAhead extends JobService {
 
     /**
      * The newest scan's games (Library): kept for the check, and a game not seen before asks for a check now. packs: the built games' pack folders. Once
-     * per process, when a game is built, this version's newest manifest is fetched (one small file): a fix of only the play files is applied at once (its
-     * kit downloaded when the network may be used, &lt;pack&gt;/kit/ replaced); a fix of what a build reads shows on the cover at the next scan (Library).
+     * per process, when a game is built, this version's newest manifest is fetched (one small file): a fix that changes no step of a build (Kits.fix: the play
+     * files, or files no step's key covers) is applied at once (its kit downloaded when the network may be used, &lt;pack&gt;/kit/ replaced); a fix that needs
+     * a step shows on the cover at the next scan (Library).
      */
     public static void library(Context c, List<String> titleIds, Map<String, File> packs) {
         if (Kits.remote() && !pruned) {
@@ -87,7 +91,7 @@ public final class KitsAhead extends JobService {
         Kits.refresh(c, log);
         boolean mayDownload = mayDownload(c);
         for (Map.Entry<String, File> e : packs.entrySet()) {
-            String fix = Kits.fix(c, e.getKey(), e.getValue());
+            String fix = judged(c, e.getKey(), e.getValue(), log);   // one that needs no step is applied below, without asking
             if (fix == null) continue;
             log.line("build kits: a fix for " + e.getKey() + " (" + fix + ")");
             if (!Kits.FIX_PLAY.equals(fix) || !mayDownload) continue;
@@ -95,6 +99,21 @@ public final class KitsAhead extends JobService {
                 if (Kits.ensure(c, e.getKey(), log)) Kits.keep(c, e.getKey(), e.getValue());
             } catch (IOException x) { log.line("build kits: the fix for " + e.getKey() + " waits: " + x.getMessage()); }
         }
+    }
+
+    /**
+     * Kits.fix, with the newer kit brought when only it is missing to tell the steps (FIX_PENDING) and a check may download now (mayDownload); otherwise the
+     * fix waits, and the cover does not ask meanwhile. With Only when I build the app brings no kit by itself: such a fix asks as before (FIX_BUILD), so it is
+     * never hidden for good (Kits.fix: so too while downloads are not allowed)
+     */
+    public static String judged(Context c, String titleId, File pack, Kits.Log log) {
+        String fix = Kits.fix(c, titleId, pack);
+        if (!Kits.FIX_PENDING.equals(fix)) return fix;
+        if (PeanutsPrefs.kitsAhead(c).equals("build")) return Kits.FIX_BUILD;
+        if (!mayDownload(c)) return fix;
+        try { Kits.bring(c, titleId, log); }
+        catch (IOException x) { log.line("build kits: the kit of the fix for " + titleId + " waits: " + x.getMessage()); return fix; }
+        return Kits.fix(c, titleId, pack);
     }
 
     /** Whether a check the player did not ask for may download now: on Wi-Fi, or with Use mobile data */
@@ -134,19 +153,71 @@ public final class KitsAhead extends JobService {
         catch (IOException e) { return new ArrayList<>(); }
     }
 
-    @Override public boolean onStartJob(JobParameters p) {
+    // The one run of Kits.ahead in this process, a job's or the player's (Settings' Build kits dialog shows it): never two at once
+    private static final Handler UI = new Handler(Looper.getMainLooper());
+    private static final CopyOnWriteArrayList<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
+    private static final AtomicBoolean posted = new AtomicBoolean();
+    private static volatile Kits.Tally run;   // the run going on, or the last one of this process; null: none yet
+    private static Thread worker;             // while it runs (KitsAhead.class)
+    private static int by;                    // the job that started it; 0: the player
+    private static final List<Runnable> ended = new ArrayList<>();   // jobs that came while it ran: they end with it
+
+    /** The run going on, or the last one since the app started; null: none */
+    public static Kits.Tally run() { return run; }
+
+    public static synchronized boolean running() { return worker != null; }
+
+    /** r runs on the main thread after a change of the run (at most one waiting: a fast download does not flood it) */
+    public static void listen(Runnable r) { LISTENERS.addIfAbsent(r); }
+    public static void unlisten(Runnable r) { LISTENERS.remove(r); }
+
+    private static void changed() {
+        if (posted.compareAndSet(false, true)) UI.post(() -> { posted.set(false); for (Runnable r : LISTENERS) r.run(); });
+    }
+
+    /** The player's download (Settings › App › Build kits): now, in this process, or the run going on. mobile: Use mobile data this time */
+    public static Kits.Tally start(Context c, boolean mobile) { return go(c, 0, mobile, null); }
+
+    /** Cancel: the kit downloading now is dropped and the run ends; a check now that waits for the network goes too (the daily one stays) */
+    public static void stop(Context c) {
+        Kits.Tally t = run;
+        if (t != null) t.stop = true;
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js != null) js.cancel(NOW);
+    }
+
+    private static synchronized Kits.Tally go(Context c, int job, boolean mobile, Runnable end) {
+        if (end != null) ended.add(end);
+        if (worker != null) return run;
+        Context app = c.getApplicationContext();
+        Kits.Tally t = new Kits.Tally() {
+            @Override protected void changed() { KitsAhead.changed(); }
+            @Override protected boolean network() { return mobile || mayDownload(app); }   // the Wi-Fi rule, also when the network changes mid-way
+        };
+        run = t;
+        by = job;
         worker = new Thread(() -> {
-            try { ModKits.refresh(this, s -> Log.i(TAG, s)); Kits.ahead(this, wanted(this), s -> Log.i(TAG, s)); }
-            catch (RuntimeException e) { Log.w(TAG, "build kits ahead: " + e); }
-            jobFinished(p, false);
+            Kits.Log log = s -> Log.i(TAG, s);
+            try {
+                if (!t.network()) t.end(Kits.Tally.End.METERED);
+                else { ModKits.refresh(app, log); Kits.ahead(app, wanted(app), log, t); }
+            } catch (RuntimeException e) { Log.w(TAG, "build kits ahead: " + e); }   // background work never ends the app
+            if (t.end == null) t.end(Kits.Tally.End.FAILED);
+            List<Runnable> l;
+            synchronized (KitsAhead.class) { worker = null; l = new ArrayList<>(ended); ended.clear(); }
+            for (Runnable r : l) r.run();
         }, "kits-ahead");
         worker.start();
+        return t;
+    }
+
+    @Override public boolean onStartJob(JobParameters p) {
+        go(this, p.getJobId(), false, () -> jobFinished(p, false));   // the player's run going on does the job's work: the job keeps the app up until it ends
         return true;
     }
 
     @Override public boolean onStopJob(JobParameters p) {
-        Thread t = worker;
-        if (t != null) t.interrupt();
+        synchronized (KitsAhead.class) { if (worker != null && by == p.getJobId()) run.stop = true; }   // the player's own run goes on
         return true;   // the network went or Android needs the time: again later
     }
 }

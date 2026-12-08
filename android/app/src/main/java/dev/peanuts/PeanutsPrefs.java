@@ -239,6 +239,14 @@ public final class PeanutsPrefs {
         return GAMES_COVER.equals(p.getString("bottom_screen_games_page", GAMES_STATS)) ? GAMES_COVER : GAMES_STATS;
     }
     public static void bottomScreenGamesPage(Context c, String page) { of(c).edit().putString("bottom_screen_games_page", page).apply(); }
+    /** A black bottom screen while the game runs (the quick menu's Peanuts tab only: one game's own choice, never the default above) */
+    public static final String GAMES_OFF = "off";
+    /** The page the running game shows there: its own (the quick menu's Peanuts tab, in the game's prefs file, which its process writes), else the default above */
+    public static String gamePage(Context c, String titleId) {
+        String p = c.getSharedPreferences("peanuts_panel", Context.MODE_PRIVATE).getString("page_" + titleId, null);
+        return GAMES_STATS.equals(p) || GAMES_COVER.equals(p) || GAMES_OFF.equals(p) ? p : bottomScreenGamesPage(c);
+    }
+    public static void gamePage(Context c, String titleId, String page) { c.getSharedPreferences("peanuts_panel", Context.MODE_PRIVATE).edit().putString("page_" + titleId, page).apply(); }
     /** The stats page's items (dev.peanuts.ui.StatsConfig.format; null: never set, every item) and its burn-in guards (StatsConfig.GUARDS, all on by default), for every game */
     public static String statsShown(Context c) { statsMigrate(c); return of(c).getString("stats_shown", null); }
     public static void statsShown(Context c, String items) { of(c).edit().putString("stats_shown", items).apply(); }
@@ -274,6 +282,11 @@ public final class PeanutsPrefs {
     public static void pictureFor(Context c, String titleId) { of(c).edit().putString("picture_for", titleId).apply(); }
 
     public static boolean motionReduced(Context c) { return of(c).getBoolean("motion_reduced", false); }
+    /** Settings › App › Look › Theme › Glass (dev.peanuts.ui.ThemeParts): the panels of every theme with a background as clear glass. Off by default */
+    public static boolean glassPanels(Context c) { return of(c).getBoolean("glass_panels", false); }
+    /** Whether the player set Glass themselves (choosing Lens turns it on until then) */
+    public static boolean glassPanelsSet(Context c) { return of(c).contains("glass_panels"); }
+    public static void glassPanels(Context c, boolean on) { of(c).edit().putBoolean("glass_panels", on).commit(); }
     public static void motionReduced(Context c, boolean on) { of(c).edit().putBoolean("motion_reduced", on).apply(); }
     /** Settings > App > Extras > Smooth Experience (dev.peanuts.smooth.Smooth): the switch, off by default, and each of its items (SmoothItems), on by default.
      *  commit, not apply: the game's process reads them at its start, which may come right after the change */
@@ -418,6 +431,10 @@ public final class PeanutsPrefs {
     /** Settings › App › Build kits › Use mobile data: ready ahead also without Wi-Fi; off by default */
     public static boolean kitsMobile(Context c) { return of(c).getBoolean("kits_mobile", false); }
     public static void kitsMobile(Context c, boolean on) { of(c).edit().putBoolean("kits_mobile", on).apply(); }
+
+    /** Settings › App › Beta updates: the update check offers pre-releases too (dev.nxnative.android.UpdateCheck.pick); off by default */
+    public static boolean betaUpdates(Context c) { return of(c).getBoolean("beta_updates", false); }
+    public static void betaUpdates(Context c, boolean on) { of(c).edit().putBoolean("beta_updates", on).apply(); }
 
     /** Settings › App › Mods tab: the in-game panel's Mods tab for every game; on by default */
     public static boolean modsTabAll(Context c) { return of(c).getBoolean("mods_tab", true); }

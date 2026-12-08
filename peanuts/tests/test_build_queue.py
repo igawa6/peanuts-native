@@ -180,6 +180,51 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('BuildPipeline.start(', many)
         self.assertEqual(many.count('render();'), 1, 'at most one redraw, and only when the caller does not draw')
 
+    def test_build_all_checks_once(self):
+        # Build all read every built game's pack with nothing on screen, and a second tap meanwhile gave a second question over the first
+        lib = read(APP / 'main/java/dev/peanuts/ui/Library.java')
+        ask = lib[lib.index('private void buildAllAsk() {'):lib.index('private void buildAllAnswer(')]
+        self.assertTrue(ask.split('\n', 2)[1].strip().startswith('if (buildAllRun != null) return;'), 'a second tap starts nothing while one checks')
+        # the sheet came 400 ms after the tap and said nothing of how far it was: the button seemed to hang while every game was read
+        self.assertIn('UI.postDelayed(show, BUILD_ALL_SHEET_MS);', ask)
+        self.assertIn('static final long BUILD_ALL_SHEET_MS = 100;', lib, 'at once (only a check over within 100 ms shows none)')
+        self.assertIn('bar.setProgress(done)', ask)
+        self.assertIn('String line = checkingText(n, total, t.name);', ask, 'the sheet names how far it is and the game it reads')
+        self.assertIn('"Checking your built games: " + (done + 1) + " of " + total', lib)
+        # nothing that reads files before the sheet: asksFirst (settings, the update choice) and the packs run in the thread
+        head = ask[:ask.index('new Thread(')]
+        self.assertNotIn('asksFirst(', head, 'asksFirst runs off the main thread')
+        self.assertNotIn('BuildPipeline.', head)
+        body = ask[ask.index('new Thread('):]
+        self.assertIn('if (asksFirst(t)) asks.add(t.name);', body)
+        # a pack known from Home's check or an earlier start (PackFits) is not read again; only the unknown ones are, and counted
+        self.assertIn('Boolean f = packFits.get(t.packDir.getPath());', head)
+        self.assertIn('if (f == null) f = BuildPipeline.fitsKnown(app, t.launch, t.titleId, t.packDir);', body)
+        self.assertIn('int n = 0, total = unknown.size();', body)
+        self.assertIn('boolean fits = BuildPipeline.upToDateKept(app, t.launch, t.titleId, t.packDir);', body)
+        self.assertNotIn('BuildPipeline.upToDate(', body)
+        self.assertIn('.setNegativeButton("Cancel", (d, w) -> stop.run())', ask)
+        self.assertIn('wait.setOnCancelListener(d -> stop.run());', ask, 'Back cancels as Cancel does')
+        self.assertIn('if (buildAllRun != run) return;   // cancelled: nothing is asked', ask, 'Cancel stops the reading')
+        self.assertIn('if (buildAllRun != run) return;   // cancelled (a check', ask, "an old check's end never answers or frees a newer one")
+        self.assertIn('else buildAllAnswer(need, stale, asks);', ask)
+        self.assertIn('private volatile Object buildAllRun;', lib, "Home's own, not static: a Home made anew never waits for a dialog that went with the old one")
+        answer = lib[lib.index('private void buildAllAnswer('):lib.index('/** "A", "A and B", "A, B and C" */')]
+        self.assertEqual(answer.count('.setOnDismissListener(d -> buildAllRun = null)'), 2, 'each question frees the next Build all when it closes')
+
+    def test_written_after_a_stop(self):
+        # Stop interrupts the worker, which then writes the queue and the history: ART's Files.write threw ClosedByInterruptException there, the stopped
+        # game stayed "running" and built again after a restart, and "Stopped by you" never reached the history. The desktop JDK's Files.write does not
+        # throw, so the JVM tests' interrupted() pass either way: this pins the write that does not care
+        for name in ('BuildQueue.java', 'BuildHistory.java'):
+            src = read(APP / 'main/java/dev/peanuts/build' / name)
+            save = src[src.index('    private void save() {'):]
+            save = save[:save.index(chr(10) + '    }' + chr(10)) + 6]
+            self.assertIn('try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(s.toString().getBytes(StandardCharsets.UTF_8)); }', save, name)
+            self.assertNotIn('Files.write(', save, name)
+        self.assertIn('interrupted(root);', read(APP / 'jvmtest/java/dev/peanuts/build/BuildQueueJvmTest.java'))
+        self.assertIn('interrupted(root);', read(APP / 'jvmtest/java/dev/peanuts/build/BuildHistoryJvmTest.java'))
+
     def test_new_text_rules(self):
         # UI-RULES: no separator glyphs and no dashes in the queue's own words
         for f in (BUILD / 'BuildQueue.java', BUILD / 'BuildService.java'):

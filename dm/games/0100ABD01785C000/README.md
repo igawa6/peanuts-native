@@ -13,12 +13,10 @@ Update 1.0.3 (`v196608`) over the base game, SDK 13.3.0. Valve's Source engine a
 | `pad_layout full` | `game.tsv` | first-person: move with the left stick, look with the right |
 | `shader_groups /game.zip/=game` | `game.tsv` | the shipped programs come from `game.zip`; the run-time captures go to `other` |
 
-No `render_cond`: see [Rendering](#rendering).
-
 ## Rendering
 
 - **Current, harmless:** `[RED] SetRenderEnableConditional: the host draws anyway for now` once a map loads. It is NVIDIA's occlusion culling in the D3D9 layer: `IDirect3DDevice9::SetOcclusionShape` (`materialsystem.nro+0xc1130`) puts each mesh whose bounding shape has a query under `SetRenderEnableConditional(RENDER_IF_NOT_EQUAL, pair)`, else `SetRenderEnable(true)` (cvars `nvn_occlusion_mindist`, `nvn_occlusion_prezdist`). Culling only skips hidden meshes, so drawing them all is the right picture at some GPU cost.
-- **Open:** a host built with `render_cond on` evaluated those conditions as 0 / 0 (no report in the submission wrote the pairs; a memory dump later held `0xffff` / 0) and dropped the vault's desk, microwave, fridge, lamp, TV, plant and blinds ([Conditional rendering evaluated at replay](../../../docs/reference/rendering.md#conditional-rendering-evaluated-at-replay)). Who writes the pairs, and when, is not traced.
+- **Open:** a host built with `render_cond on` evaluated those conditions as 0 / 0 (no report in the submission wrote the pairs; a memory dump later held `0xffff` / 0) and dropped the vault's desk, microwave, fridge, lamp, TV, plant and blinds ([Conditional rendering evaluated at replay](../../../docs/reference/rendering.md#conditional-rendering-evaluated-at-replay)). Who writes the pairs, and when, is not traced. If GPU work queued ahead of the condition writes them, the Vulkan replay's `DM_VK_RC_GPU=1` decides them as NVN does ([Render conditions on counters GPU work writes](../../../docs/reference/rendering.md#render-conditions-on-counters-gpu-work-writes-vulkan-replay-dm_vk_rc_gpu)); the check: a run on the Vulkan replay with `render_cond off` removed and the switch on, the vault's desk, microwave, fridge, lamp, TV, plant and blinds drawn, `DM_VK_RC_LOG` showing the pairs' conditions as `GPU`.
 - About 1,100 NVN calls a frame in the vault.
 
 ## Shaders
@@ -48,5 +46,5 @@ No `render_cond`: see [Rendering](#rendering).
 ## Open
 
 - The test chambers (portals, the portal gun from `sp_a1_intro3`, lasers in Chapter 2) are untested: reach them through the departure elevator.
-- The `render_cond` evaluation above.
+- The `render_cond` row was retired on 2026-12-08: the Mac host, where this game plays, is not supported. If the iPhone build shows the vault's furniture vanishing, set `DM_NVN_RC_GPU=1` (the GPU decides those conditions, #2159) or put `render_cond off` back in `game.tsv`.
 - An iPhone build and test.

@@ -54,6 +54,7 @@
 #   - HVP (Blobfish's Godot 3.6 builds, Brotato): {code length, control length, code area, control section} records in the SERZ shader packages (.zfx) of boot.hvp (LZO1X entries),
 #       vertex i paired with pixel i, see hvp.py and hvp_shaders   PEANUTS
 #   - YCD (Yacht Club Games, Mina the Hollower): {control length, code length, control section, code area} members of the .pak.yc member tables, paired by the shader.db member, see ycd.py and ycd_shaders   PEANUTS
+# The readers of a whole file by its magic (archives and containers, most of the list above) are shader_readers.py's, one ssr_<name>.py each: a new one is a file of its own
 # Code area: 0x30 header + (graphics) 0x50 SPH + instructions; header magic 0x12345678 for graphics, 0x12345679 for compute. The control section starts with 0x98761234, +0x704 = code area length,
 #   +0x700 = start of the c1 constant segment within the code area; for compute +0x748 thread group xyz (u32 ×3), +0x754 shared memory bytes (checked one by one against PC reflection on D2R's 22 compute shaders).
 # Stage: BNSH uses the stage slot; BAHS uses bits 10..13 of SPH word 0 (1 vertex 2 hull 3 domain 4 geometry 5 pixel), and a compute header means compute.
@@ -92,8 +93,11 @@ import nup
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../games')); import game as _game
 from profile_guess import glsl_sources
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import uepak
+import shader_readers   # the archive and container readers scan_file_in tries by magic (ssr_<name>.py beside this file)
 GAME = _game.load()   # the current game profile (DM_GAME, required): source group rules and the table header note
-GROUPS, NOTE = GAME.pairs('shader_groups'), GAME.get('shader_note')
+# shader_groups is optional: without it every source is in the group "other" (group()). A profile of a game that draws through the Vulkan or OpenGL layer has none
+# (Hades, Balatro, Super Mario Galaxy 1 and 2): the split stopped with a KeyError before reading a file, so those games did not build (issue #1388)
+GROUPS, NOTE = GAME.pairs('shader_groups', ''), GAME.get('shader_note')
 KEY_SKIP = tuple(int(x, 0) for x in GAME.get('shader_key_skip', '0+0').split('+'))   # control bytes the keys hash as zeros (key_ctl); dm/games/game.py checks the form
 # The sources are what the game files hold, with no profile switch: GLSLC outputs in main (glslc_shaders), the outputs the game compiles at run time when a capture is there (DM_GLSLC_CAPTURE,
 # hle_glslc.c), the shader code archives of Unreal paks once decoded on the Mac (uepak.py, DM_OODLE_JOB, hle_oodle.c), the NSP script deciding from the files which of these two to make; and shaders the
@@ -2922,33 +2926,111 @@ def trinity_shaders(path, rel, packs, out):
                 scan_blob(data, label, out)
     return ('unreadable', first, lost) if lost else None
 
-UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), Unreal Engine 4 a negative legacy version (i32)
-def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000
+UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), or a whole-file chunk block size (0x10000/0x20000/0x40000, BioShock Infinite Startup.xxx); Unreal Engine 4 has a negative legacy version (i32)
+def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 8 and (0 < struct.unpack_from('<H', head, 4)[0] < 0x8000 or struct.unpack_from('<I', head, 4)[0] in (0x10000, 0x20000, 0x40000))
+
+def _ue3_block_decode(blk, u):
+    """Decode one UE3 compressed chunk block (zlib, LZ4 block as in BioShock Infinite, else Oodle)."""
+    if blk[:1] == b'\x78':
+        try: return zlib.decompress(blk)
+        except zlib.error: pass
+    try:
+        import lz4.block as _lz4b
+        dec = _lz4b.decompress(blk, uncompressed_size=u)
+        if len(dec) == u: return dec
+    except Exception:
+        pass
+    return oodle(blk, u)
 
 def ue3_body(d, label):
     """An Unreal Engine 3 package with its compressed chunks decoded: the summary, then chunks, each {tag, u32 block size, u32 compressed and raw size of the chunk, then per block a u32
-    compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; a block stored whole has its two sizes equal). Zlib blocks are inflated here,
+    compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; BioShock Infinite: LZ4 blocks, including whole-file compressed packages
+    whose first chunk sits at offset 0 and 32 KB zero-padded tails; a block stored whole has its two sizes equal). Zlib and LZ4 blocks are decoded here,
     the others go to the game's own decoder (oodle). A package without chunks is returned as it is"""
-    i = d.find(UE3_TAG, 4)
+    whole = len(d) >= 16 and d[:4] == UE3_TAG and struct.unpack_from('<I', d, 4)[0] in (0x10000, 0x20000, 0x40000)
+    i = 0 if whole else d.find(UE3_TAG, 4)
     if i < 0: return d
-    out = [d[:i]]
+    out = [] if whole else [d[:i]]
     while i < len(d):
-        if d[i:i + 4] != UE3_TAG or i + 16 > len(d): red(f'{label}: no compressed chunk at {i:#x} (the chunks do not run to the end of the package)')
+        if d[i:i + 4] != UE3_TAG:
+            if not any(d[i:]): break   # BioShock Infinite: 32 KB zero padding after the last chunk
+            red(f'{label}: no compressed chunk at {i:#x} (the chunks do not run to the end of the package)')
+        if i + 16 > len(d): red(f'{label}: truncated compressed chunk at {i:#x}')
         bs, cs, us = struct.unpack_from('<III', d, i + 4)
         if not bs: red(f'{label}: chunk at {i:#x} has block size 0')
         nb = (us + bs - 1) // bs; o = i + 16 + 8 * nb
         for k in range(nb):
             c, u = struct.unpack_from('<II', d, i + 16 + 8 * k)
             blk = span(d, o, c, f'{label} chunk at {i:#x} block {k}')
-            out.append(blk if c == u else zlib.decompress(blk) if blk[:1] == b'\x78' else oodle(blk, u)); o += c
+            out.append(blk if c == u else _ue3_block_decode(blk, u)); o += c
         i = o
     return b''.join(out)
 
+DNBC_MAGIC = b'DNBC'
+def _ue3_dnbc_extract(buf, label, base_off, out):
+    """Extract NVN shader records from uncompressed BioShock Infinite DNBC shader blobs."""
+    pos = 0
+    while True:
+        o = buf.find(DNBC_MAGIC, pos)
+        if o < 0 or o + 0x20 > len(buf): break
+        ver, csz, coff, ctlsz, ctloff, xsz, xoff = struct.unpack_from('<7I', buf, o + 4)
+        cs = o + 0x20 + coff; ts = o + 0x20 + ctloff
+        if (ver == 1 and csz >= 0x40 and 0x760 <= ctlsz <= 0x10000
+                and cs + csz <= len(buf) and ts + ctlsz <= len(buf)
+                and buf[cs:cs + 4] in (GFX_MAGIC, CS_MAGIC) and buf[ts:ts + 4] == CTL_MAGIC):
+            ctl, code = buf[ts:ts + ctlsz], buf[cs:cs + csz]
+            st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code)
+            why = check(label, st, ctl, code) if st else 'no stage in the code area header'
+            if why: red(f'{label}: DNBC shader record at {base_off:#x}+{o:#x} ({st}): {why}')
+            out.append((f'{label}#UE3@{base_off:x}+{o:x}', st, ctl, code))
+            pos = max(o + 4, o + 0x20 + xoff + xsz)
+        else:
+            pos = o + 4
+
+def _dnbc_at(d, bs, label, out):
+    """An LZ4 block of DNBC records at bs, its u32 raw and stored sizes in the 8 bytes before it, decoded and read (_ue3_dnbc_extract) → the block's end, or 0 when there is none"""
+    if not 8 <= bs < len(d): return 0
+    uncomp, comp = struct.unpack_from('<II', d, bs - 8)
+    if not (0x100 <= uncomp <= 0x400000 and 0x20 <= comp <= uncomp + 0x1000 and bs + comp <= len(d)): return 0
+    import lz4.block
+    try: dec = lz4.block.decompress(d[bs:bs + comp], uncompressed_size=uncomp)
+    except Exception: return 0
+    if dec[:4] != DNBC_MAGIC: return 0
+    _ue3_dnbc_extract(dec, label, bs, out)
+    return bs + comp
+
+def ue3_dnbc_shaders(d, label):
+    """BioShock Infinite (UE3) stores shaders in LZ4-compressed (or raw) DNBC blocks in GlobalShaderCache-NX.bin and .xxx packages. A compressed block's DNBC magic is its
+    first literal, 1 to 3 bytes after the block's start (the LZ4 token, and up to two literal length bytes)"""
+    if DNBC_MAGIC not in d: return []
+    out, pos, end_cov = [], 0, 0
+    while (o := d.find(DNBC_MAGIC, pos)) >= 0:
+        if o < end_cov: pos = end_cov; continue
+        end = 0
+        if o >= 9:
+            for back in (1, 2, 3):
+                t0 = d[o - back]
+                if ((back == 1 and 4 <= (t0 >> 4) < 15) or (back > 1 and (t0 >> 4) == 15)) and (end := _dnbc_at(d, o - back, label, out)): break
+        if end: end_cov = pos = end
+        else: _ue3_dnbc_extract(d[o:min(len(d), o + 0x200000)], label, o, out); pos = o + 4
+    return out
+
+def ue3_dnbc_direct(d, label, offsets):
+    """Direct-scan counterpart of ue3_dnbc_shaders: decode only the recorded DNBC offsets of a BioShock Infinite file."""
+    out = []
+    for off in offsets:
+        if not _dnbc_at(d, off, label, out) and d[off:off + 4] == DNBC_MAGIC: _ue3_dnbc_extract(d[off:min(len(d), off + 0x200000)], label, off, out)
+    return out
+
 def ue3_shaders(d, label):
     """Shader records of an Unreal Engine 3 game's shader caches (Batman: Arkham Knight: GlobalShaderCache-Switch.bin, 'BMSG', 1,847 shaders; CombinedShaderCache-Switch.xxx, a package holding
-    22,874 once its chunks are decoded, ue3_body; none of 68 other packages sampled holds any): u32 record length, u32 code area length, u32 control length (0x880), on the global cache one more u32,
+    22,874 once its chunks are decoded, ue3_body; none of 68 other packages sampled holds any; BioShock Infinite: LZ4-compressed DNBC blocks in GlobalShaderCache-NX.bin and .xxx packages):
+    u32 record length, u32 code area length, u32 control length (0x880), on the global cache one more u32,
     then the code area, right followed by its control section. Found by the control section's magic, its code area length (+0x704) back to the code area's magic, and the two lengths in front.
     The engine combines vertex and pixel shaders per draw, so they are paired as single-stage programs (separable_pairs)"""
+    if DNBC_MAGIC in d:
+        dnbc = ue3_dnbc_shaders(d, label)
+        if dnbc: return dnbc
     out = []
     for m in re.finditer(re.escape(CTL_MAGIC), d):
         c = m.start()
@@ -3668,6 +3750,7 @@ NEST = 16   # archives in archives scan_blob opens (SARC, PlatinumGames' DAT): r
             # that expands 9 times, which then added up to 18 times the file)
 def scan_blob(d, label, out, depth=0, left=None):
     if depth > NEST: red(f'{label}: archives nested more than {NEST} deep')
+    had = len(out)   # the shaders found before this blob: bigant_shaders reads it only when no reader below found one in it (the standalone SLCT scan included)
     if d[:8] == b'NNDXDHSC': out.append(nndx_shader(d, label)); return   # PEANUTS(upstream-candidate): a Level-5 single-stage object
     if d[:4] == b'SHN!': out.extend(shn_shaders(d, label)); return
     if d[:8] == SUMO_MUX:
@@ -3721,12 +3804,13 @@ def scan_blob(d, label, out, depth=0, left=None):
         if m.start() + 0x20 > len(d): continue   # too near the end for a BNSH header
         size = struct.unpack_from('<I', d, m.start() + 0x1c)[0]
         if m.start() + size <= len(d) and d[m.start() + 0x60:m.start() + 0x64] == b'grsc': out.extend(bnsh_shaders(d, m.start(), label))
-    had = len(out)   # PEANUTS(upstream-candidate): the shaders the readers above found in this blob
     if MGFX in d: out.extend(mgfx_shaders(d, label))
     if NEEDLE in d: out.extend(needle_shaders(d, label))
     if SUMO_NX in d or NVNSH in d: out.extend(sumo_shaders(d, label))
-    # PEANUTS(upstream-candidate): Big Ant Studios' shader blob (Tiebreak), read only where no other reader found a shader and the blob holds no BNSH file or GLSLC output, so other games' tables stay as they were
-    if len(out) == had and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))
+    # PEANUTS(upstream-candidate): Big Ant Studios' shader blob (Tiebreak), read only where no other reader found a shader and the blob holds no BNSH file or GLSLC output, so other games' tables stay as they were.
+    # Never in main, which has its own readers after this one (raw_shaders, glslc_shaders): in Xenoblade Chronicles: Definitive Edition's main it paired one more control section
+    # beside the six of its SLCT, the split's table then differed from the profile's and every phone build stopped (#1381)
+    if len(out) == had and not label.startswith('main') and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))
 
 def group(label):
     """source group (second half of the package file name)"""
@@ -4259,160 +4343,22 @@ def fzlc_shaders(path, label):
     return glslc_shaders(b''.join(parts), label, need=False)
 # PEANUTS(upstream-candidate) end
 
+class _Split:
+    """This module's names for the readers of shader_readers.py, looked up when a reader asks: the pool sets some after the import (LARGE_LOCK, TREES ...), a test
+    replaces some (oodle), and under split_pool.py's workers this module is not in sys.modules under its own name"""
+    def __getattr__(self, name):
+        try: return globals()[name]
+        except KeyError: raise AttributeError(name) from None
+_SS = _Split()
+
 def scan_file_in(args):
     path, rel = args[:2]
     stem, ext = os.path.splitext(path)
     if ext in ('.data', '.patch', '.debug', '.nxpc') and os.path.exists(stem + '.dict'): return rel, {}, set(), {}   # read through its Next Level Games index (nlg_shaders)
     with open(path, 'rb') as f: head = f.read(16)
     found = Shaders(); trees = {}
-    if head[:12] == VFS3:   # PEANUTS: a Level-5 VFS3 archive (vfs3_members): its shader members, each checked against its extension
-        with open(path, 'rb') as f:
-            for name, data in vfs3_members(f, rel):
-                label = f'/{rel}/{name}'; shaders = glslc_shaders(data, label)
-                if len(shaders) != 1 or shaders[0][1] != VFS3_STAGES[os.path.splitext(name)[1].lower()]: red(f'{label}: VFS3 shader stage mismatch')
-                found.extend(shaders)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and args[2][0] == b'ARH':   # PEANUTS: ARH1 and ARH2 share archive jobs
-        arh_shaders(path, rel, args[2][1], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == NLG_DICT:
-        nlg_shaders(path, '/' + rel, found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:8] in (IDRK, PDRK):
-        idrk_shaders(path, '/' + rel, found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:8] == ONEPACK:   # a range of Trinity packs (trpfs_jobs)
-        try: lost = trinity_shaders(path, rel, args[2], found)
-        except FbOutside as e: damaged('/' + rel, e)   # PEANUTS: a pack table that points outside the file (GitHub issue #561)
-        return rel, uniq_keys(found), var_pairs(found), lost or trees   # PEANUTS: lost: the files the decoder refused (GitHub issue #462)
-    if len(args) > 2 and head[:4] == PDAT:   # a byte range of a phx archive (pdat_jobs)
-        pdat_shaders(path, rel, args[2][1], args[2][2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:4] in (ZIP, VZIP) and args[2][0] == ZIP:   # members of a zip archive (zip_jobs)
-        zip_shaders(path, rel, args[2][1], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and args[2][0] == UE_LEGACY:   # files of a legacy Unreal pak (ue_legacy_jobs)
-        lost = ue_legacy_shaders(path, rel, args[2][1], found, *args[2][2:])
-        return rel, uniq_keys(found), var_pairs(found), lost or trees
-    if len(args) > 2 and args[2][0] == UE_IO:   # export bundles of an IoStore container beside such a pak (ue_legacy_jobs)
-        lost = ue_io_shaders(path, rel, args[2][1], found, *args[2][2:])
-        return rel, uniq_keys(found), var_pairs(found), lost or trees
-    if len(args) > 2 and args[2][0] == FB_CAS:   # CompiledBytecode resources of a Frostbite cas file (frostbite_jobs)
-        frostbite_shaders(path, rel, args[2][1], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:4] == PKZL:   # entries of a PlatinumGames PKZ (pkz_jobs)
-        pkz_shaders(path, rel, args[2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:4] == CRA:   # files of Camelot's archive (cra_jobs)
-        cra_shaders(path, rel, args[2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    # PEANUTS: Scan only the assigned Diablo III package range.
-    if len(args) > 2 and args[2][0] == D3CPK:   # a byte range of a Diablo III package (d3cpk_jobs)
-        d3cpk_shaders(path, rel, args[2][1], args[2][2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and args[2][0] == TTDAT:   # PEANUTS: files of a TT Games DAT archive (ttdat_jobs)
-        ttdat_shaders(path, rel, args[2][1], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:4] == CPK:   # entries of a CRI CPK (cpk_jobs)
-        cpk_shaders(path, rel, args[2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:4] == MVGL and args[2][0] == MVGL:   # PEANUTS: 'shad' entries of a 64-bit MVGL archive (mvgl_jobs)
-        mvgl_shaders(path, rel, args[2][1], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:4] == KPKA:   # entries of an RE Engine PAK (kpka_jobs)
-        kpka_shaders(path, rel, args[2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:8] == SMASH_ARC:   # files of Super Smash Bros. Ultimate's data.arc (smash_arc_jobs)
-        smash_arc_shaders(path, rel, args[2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == DRP:   # a DRPF archive (New Pokémon Snap, drp.py): each entry decrypted and decoded, then scanned as a file of its own (the shaders are GLSLC outputs in its SSBH shader databases)   PEANUTS(upstream-candidate)
-        from romfs import mmap
-        import drp
-        with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
-            for nm, m in drp.entries(d, '/' + rel, oodle):
-                n = len(found)
-                scan_blob(m, f'/{rel}#{nm}', found)
-                if len(found) == n and b'\x91\x68\x86\x19' in m: found += glslc_shaders(m, f'/{rel}#{nm}', need=False)   # a nushdb holds GLSLC outputs, as Smash's data.arc's do
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2 and head[:4] == b'BDF3':   # entries of a FromSoftware dvdbnd archive (bdt_jobs)
-        bdt_shaders(path, rel, args[2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if len(args) > 2:   # a range of LINKDATA entries (linkdata_jobs)
-        linkdata_shaders(path, rel, args[2], found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == BND2:   # a Criterion Bundle 2 (Need for Speed: Hot Pursuit Remastered's SHADERS.BNDL): GLSLC outputs in its zlib resources (bnd2_shaders)
-        found += bnd2_shaders(open(path, 'rb').read(), '/' + rel)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:8] == b'PH3ARCV\0':   # PEANUTS(upstream-candidate): read only indexed NVN shader members
-        p3a_shaders(path, rel, found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == IGA:   # PEANUTS(upstream-candidate): an Alchemy igArchive (Crash Team Racing Nitro-Fueled's .pak files): GLSLC outputs in its LZMA files (iga_shaders)
-        iga_shaders(path, rel, found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:3] == b'PAK':   # a Heaps PAK archive (Dead Cells): only its shader cache is read, not its 2 GB of other files (heaps_pak_files, heaps_shaders)
-        with open(path, 'rb') as f:
-            members = heaps_pak_files(f)
-            if members is not None:
-                for nm, off, n in members:
-                    if nm.endswith('/' + HEAPS_CACHE):
-                        f.seek(off); found += heaps_shaders(f.read(n), f'/{rel}{nm}')
-                return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == SPKG or head[:4] == b'\0\0\1\0' and path.endswith('.gz'):   # Three Houses' loose shader packages and chunked zlib files (kt_shaders)
-        kt_shaders(open(path, 'rb').read(), '/' + rel, found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == b'BMSG' or ue3_package(head):   # an Unreal Engine 3 global shader cache or package (ue3_body, ue3_shaders)
-        with open(path, 'rb') as f: d = f.read()
-        found += ue3_shaders(ue3_body(d, '/' + rel) if d[:4] == UE3_TAG else d, '/' + rel)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == RFRM:   # a Retro Studios form or pack (rfrm_shaders)
-        from romfs import mmap   # mapped, not read: Metroid Prime 4's packs reach 3.9 GB and only their MTRL resources are looked at
-        with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d: found += rfrm_shaders(d, '/' + rel)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == b'BERG':   # Snowdrop's SDF data slices: shader objects in individual compressed records
-        with open(path, 'rb') as f: found += snowdrop_shaders(f.read(), '/' + rel)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == MTARC:   # an MT Framework archive (mtarc_members): its shader package
-        mtarc_shaders(open(path, 'rb').read(), '/' + rel, found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == SCNE:   # a Bezel Engine archive (bea_members): each entry scanned as a file of its own (the shaders are BNSH in its .bfsha entries)
-        for nm, m in bea_members(open(path, 'rb').read(), '/' + rel): scan_blob(m, f'/{rel}/{nm}', found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:8] == GFPAK:   # a Game Freak archive (gfpak_members): each entry scanned as a file of its own (the shaders are BNSH entries)
-        for nm, m in gfpak_members(open(path, 'rb').read(), '/' + rel): scan_blob(m, f'/{rel}{nm}', found)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == b'SRYK':
-        import vbf
-        with open(path, 'rb') as f:
-            for entry in vbf.entries(path):
-                # Compiled effects and loose GPU programs; texture and sound members carry no shader programs.
-                if '.fx' in entry[0] or '/shaders/' in entry[0] or entry[0].endswith(('.vs.bin', '.ps.bin', '.fs.bin')):
-                    found += phyre_shaders(vbf.read(f, entry), f'/{rel}/{entry[0]}')
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == b'YCD\0' and (yc_t := ycd_pak_table(path)) is not None:   # PEANUTS: a Yacht Club Games .pak.yc (ycd_shaders): its members, and the pairs its shader.db names
-        pr = ycd_shaders(path, rel, found, yc_t)
-        return rel, uniq_keys(found), var_pairs(found) | pr, trees
-    if head[:8] == b'\0\0\6\0\0\0\0\0' and (hv_t := hvp_table(path)) is not None:   # PEANUTS: a Blobfish .hvp archive (hvp_shaders): its members, the .zfx packages' variants as #ZFX#var labels
-        hvp_shaders(rel, found, hv_t)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[:4] == b'BIG4' and (ea_t := ea_big4_table(path)) is not None:   # PEANUTS: an EA BIG4 archive (ea_big_shaders): its table and the members that can hold shaders, not the whole file; a file that only starts with BIG4 goes on
-        import eabig
-        try: ea_big_shaders(path, rel, found, ea_t)
-        except (eabig.Error, ImportError, zlib.error, struct.error) as e:   # one unreadable archive (or no zstd module) must not stop the split of the other files
-            print(f'[RED] /{rel}: the EA BIG4 archive cannot be read ({e}); the rest of its shaders are left out', flush=True)   # what it gave before the error stays
-        else: return rel, uniq_keys(found), var_pairs(found), trees
-    # PEANUTS(upstream-candidate) begin: REDengine 3 caches (nxnative a4c82979)
-    if head[:4] == FZLC:   # REDengine 3's static shader cache (fzlc_shaders)
-        found += fzlc_shaders(path, '/' + rel)
-        return rel, uniq_keys(found), var_pairs(found), trees
-    if head[8:9] == b'\x01' or os.path.basename(rel) == 'shadernx.cache':   # require the footer even under the engine's filename, which also lets us diagnose a damaged first flag
-        with open(path, 'rb') as f:
-            size = f.seek(0, 2)
-            if size >= 16: f.seek(size - 8)
-            tail = f.read(4) if size >= 16 else b''
-        if tail == RDHS:
-            found += rdhs_shaders(path, '/' + rel)
-            return rel, uniq_keys(found), var_pairs(found), trees
-    # PEANUTS(upstream-candidate) end
+    # the archive and container readers, by their magics: shader_readers.py (one ssr_<name>.py each), in the order they had here
+    if (res := shader_readers.scan(_SS, path, rel, head, args, found, trees)) is not None: return res
     # a file read whole: one of LARGE_FILE bytes or more is read by one worker at a time (LARGE_LOCK). Orbitals Deluxe Edition has a 6.4 GB IoStore container and
     # 0.1 to 0.9 GB videos; with every worker holding one, its full scan ran a 32 GB PC out of memory. Their shader markers occur in them by chance, so they are read
     large = head[:4] != ZSTD_MAGIC and LARGE_LOCK is not None and os.path.getsize(path) >= LARGE_FILE
@@ -4481,7 +4427,7 @@ def plain_blob(path, rel, head):
 # scan, then the full one). A file with any other source form, no source (shader_files.tsv's), an archive reader's head, a member the archive lacks or a container not at its offset is
 # scanned whole, as today. The results (scan_file's tuple) are interchangeable with a scan job's: ScanCache keeps them in their own folder (<DM_SPLIT_RESUME>/direct)
 DIRECT = None   # {relative path: ([(member path, kind, offset)], (the map's keys of the file))} of the files the direct scan reads (direct_targets), given when the pool starts
-DIRECT_FORMS = re.compile(r'#BNSH@(0x[0-9a-f]+)#var[0-9]+$|#BAHS@(0x[0-9a-f]+)$|#IDRK@(0x[0-9a-f]+)#GLSLC@0x[0-9a-f]+(#var)?$')
+DIRECT_FORMS = re.compile(r'#BNSH@(0x[0-9a-f]+)#var[0-9]+$|#BAHS@(0x[0-9a-f]+)$|#IDRK@(0x[0-9a-f]+)#GLSLC@0x[0-9a-f]+(#var)?$|#UE3@([0-9a-f]+)\+[0-9a-f]+$')
 
 def source_file(s, rels):
     """The RomFS file of a map source (without its leading '/'): the shortest prefix ending at a '/', '#' or ':' or the end that is a file of the dump (rels), or None"""
@@ -4514,7 +4460,8 @@ def direct_targets(files):
         member = s[len(r):m.start()]
         if m.group(1): out[r].add((member, 'BNSH', int(m.group(1), 16)))
         elif m.group(2): out[r].add((member, 'BAHS', 0))
-        elif not member: out[r].add((member, 'IDRK', int(m.group(3), 16)))
+        elif m.group(3) and not member: out[r].add((member, 'IDRK', int(m.group(3), 16)))
+        elif m.group(5) and not member: out[r].add((member, 'UE3', int(m.group(5), 16)))
         else: plain.add(r); continue
         keys[r].add(k)
     return {r: (sorted(t), tuple(sorted(keys[r]))) for r, t in out.items() if r not in plain}
@@ -4534,8 +4481,14 @@ def direct_file(args, targets, keys):
         if head[:8] in (IDRK, PDRK):
             if any(k != 'IDRK' for _, k, _ in targets): return None
             idrk_shaders(path, '/' + rel, found, only={o for _, _, o in targets})
+        elif head[:4] == b'BMSG' or ue3_package(head):
+            if any(k != 'UE3' for _, k, _ in targets): return None
+            with open(path, 'rb') as f: raw = f.read()
+            d = ue3_body(raw, '/' + rel) if ue3_package(head) else raw
+            want = set(keys)
+            found += [r for r in ue3_dnbc_direct(d, '/' + rel, sorted({o for _, _, o in targets})) if skey(r[2], r[3]) in want]
         else:
-            if any(k == 'IDRK' for _, k, _ in targets): return None
+            if any(k in ('IDRK', 'UE3') for _, k, _ in targets): return None
             if head[:4] in (BND2, SPKG, RFRM, b'BERG', MTARC, SCNE, b'BMSG', b'SRYK') or head[:3] == b'PAK' or head[:8] == GFPAK or ue3_package(head) or head[:4] == b'\0\0\1\0' and path.endswith('.gz'): return None
             large = head[:4] != ZSTD_MAGIC and LARGE_LOCK is not None and os.path.getsize(path) >= LARGE_FILE   # PEANUTS (see large above)
             if large and LARGE_LOCK is not None: LARGE_LOCK.acquire()   # PEANUTS(upstream-candidate): large already implies the lock exists
@@ -4745,15 +4698,47 @@ class ResultUnpickler(pickle.Unpickler):
         if (module, name) not in self.ALLOWED: raise Refused(f'{module}.{name} is not a type a scan result holds')
         return getattr(__import__(module), name)
 
+_CLOSURE = {}
+def import_closure(start, folders):
+    """The Python files of folders that start imports, directly or through each other: every import statement (inside functions too) and __import__ with a
+    literal name, resolved by file name in each folder (every match, so a name in two folders counts both). A module loaded by path or by a name built at
+    run time is not followed (none is in the split today; peanuts/tests/test_split_digest_closure.py fails on a new one). A file that cannot be read or
+    parsed makes it every module of the folders, the wider digest of before"""
+    import ast
+    key = (start, tuple(folders))
+    if key in _CLOSURE: return _CLOSURE[key]
+    seen, todo = set(), [start]
+    while todo:
+        f = todo.pop()
+        if f in seen: continue
+        seen.add(f)
+        try:
+            with open(f, encoding='utf-8', errors='replace') as fh: tree = ast.parse(fh.read())
+        except (OSError, SyntaxError, ValueError, RecursionError):   # never a smaller digest by accident: every module of the folders, as before
+            _CLOSURE[key] = sorted({os.path.join(d, x) for d in folders if os.path.isdir(d) for x in os.listdir(d) if x.endswith('.py')} | {start},
+                                   key=lambda x: (os.path.basename(x), x))
+            return _CLOSURE[key]
+        for n in ast.walk(tree):
+            names = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module] if isinstance(n, ast.ImportFrom) and n.module and not n.level else []
+            if isinstance(n, ast.Call) and getattr(n.func, 'id', None) == '__import__' and n.args and isinstance(n.args[0], ast.Constant) \
+                    and isinstance(n.args[0].value, str):
+                names.append(n.args[0].value)
+            for m in names:
+                for d in folders:
+                    g = os.path.join(d, m.split('.')[0] + '.py')
+                    if os.path.isfile(g): todo.append(g)
+    _CLOSURE[key] = sorted(seen, key=lambda x: (os.path.basename(x), x))
+    return _CLOSURE[key]
+
 def digest_sources():
-    """The files a scan's results depend on besides the inputs: the Python of this folder, dm/tools and dm/games (shader_split.py and every module it can import:
-    romfs, unityfs, uepak, cpk, frostbite, smash_arc, profile_guess, game, nso, ...) and what the scan reads of the game's profile: game.tsv (the shader_* keys:
+    """The files a scan's results depend on besides the inputs: shader_split.py and every module of this folder, dm/tools and dm/games it imports (import_closure:
+    romfs, unityfs, uepak, cpk, frostbite, smash_arc, profile_guess, game, nso, ...; a tool the split never imports, such as docs_patches.py, does not start
+    the scan over) and what the scan reads of the game's profile: game.tsv (the shader_* keys:
     source groups, key skip; modules) and the profile's Python. Not its other tables: the split writes those (shader_map.tsv ...) or never reads them (README,
     c1_full.tsv, cb_extent.tsv, the shader build's tables); shader_facts_manual.tsv is merged into the outputs after the scan"""
-    here = os.path.dirname(os.path.abspath(__file__))
-    out = []
-    for d in (here, os.path.join(here, '../../tools'), os.path.join(here, '../../games')):
-        if os.path.isdir(d): out += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith('.py')]
+    here = os.path.abspath(os.path.dirname(os.path.abspath(__file__)))
+    folders = [here] + [os.path.normpath(os.path.join(here, x)) for x in ('../../tools', '../../games', '../../peanuts')]   # dm/peanuts: nsp_romfs.py (romfs.py)
+    out = list(import_closure(os.path.abspath(__file__), folders))
     prof = str(GAME.dir)
     out += [os.path.join(prof, f) for f in sorted(os.listdir(prof)) if f == 'game.tsv' or f.endswith('.py')]
     return out
@@ -5076,10 +5061,11 @@ def profile_files(files, main_v, version=None):
     # PEANUTS begin: resolve the active version's paths without treating a missing required shader as optional.
     other_versions = versions - {version} if version else set()
     optional = optional_in_other_versions(other_versions)
-    required_sources = {}
+    required_sources, named = {}, False   # named: the map has a shader row at all, wherever its source is
     with open(m, encoding='utf-8') as f:
         for ln in f:
             c = ln.rstrip('\n').split('\t')
+            named = named or (len(c) > 4 and c[0].endswith('.bin'))
             if len(c) > 4 and c[0].endswith('.bin') and c[4].startswith('/') and not c[4].startswith(NOT_ROMFS):
                 required_sources[c[4]] = required_sources.get(c[4], False) or c[3] not in optional
     rels, want = {r for _, r in files}, set()
@@ -5100,7 +5086,7 @@ def profile_files(files, main_v, version=None):
     fl = GAME.table('shader_files.tsv')
     if os.path.isfile(fl):
         with open(fl, encoding='utf-8') as f: want |= {r for ln in f if not ln.startswith('#') and (r := source_for_version('/' + ln.rstrip('\n'), version)[1:]) in rels}   # PEANUTS: the full split's file list uses the map's version prefixes
-    if not want:   # PEANUTS: a provisional profile's empty map takes the full scan
+    if not want and not named:   # PEANUTS: a provisional profile's empty map takes the full scan; a map whose every source is no RomFS file (/ue_shaders/, a GLSLC capture, main) reads 0 files
         return None, 'the profile\'s shader_map.tsv names no shaders (a provisional profile: the full scan finds them)'
     return want, None
 

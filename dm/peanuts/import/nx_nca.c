@@ -101,10 +101,32 @@ static void keys_publish(NxKeys *nk) {
     pthread_mutex_unlock(&g_keys_mu);
 }
 
+// The sources a key set derives its key area keys and title keks from, as prod.keys names them: the three key areas in NxKeys.kaek's order, then the rest
+static const char *const src_name[6] = { "key_area_key_application_source", "key_area_key_ocean_source", "key_area_key_system_source",
+                                         "aes_kek_generation_source", "aes_key_generation_source", "titlekek_source" };
+// A prod.keys that has master_key_<g> but not the keys derived from it (issue #1427: a DLC's meta NCA of generation 0c, "prod.keys has no
+// key_area_key_application_0c") gets them derived as Eden and hactool do; a key the file has is kept as it is
+static void derive_keys(NxKeys *nk, uint8_t mk[32][16], const uint8_t has_mk[32], uint8_t src[6][16], const uint8_t has_src[6]) {
+    for (int g = 0; g < 32; g++) {
+        if (!has_mk[g]) continue;
+        NxAes m; nx_aes_init(&m, mk[g]);
+        if (!nk->has_titlekek[g] && has_src[5]) { nx_aes_decrypt_block(&m, src[5], nk->titlekek[g]); nk->has_titlekek[g] = 1; }
+        if (!has_src[3] || !has_src[4]) continue;
+        uint8_t kek[16]; nx_aes_decrypt_block(&m, src[3], kek);
+        NxAes ka; nx_aes_init(&ka, kek);
+        for (int i = 0; i < 3; i++) {
+            if (nk->has_kaek[i][g] || !has_src[i]) continue;
+            uint8_t sk[16]; nx_aes_decrypt_block(&ka, src[i], sk);
+            NxAes ks; nx_aes_init(&ks, sk); nx_aes_decrypt_block(&ks, src[4], nk->kaek[i][g]); nk->has_kaek[i][g] = 1;
+        }
+    }
+}
+
 int nximport_keys(const char *prod_keys_path) {
     FILE *f = fopen(prod_keys_path, "r");
     if (!f) { nx_err("cannot open %s: %s", prod_keys_path, strerror(errno)); return -1; }
     NxKeys nk; memset(&nk, 0, sizeof nk);
+    uint8_t mk[32][16], has_mk[32] = {0}, src[6][16], has_src[6] = {0};
     char line[1024];
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '='); if (!eq) continue; *eq = 0; char *k = line, *v = eq + 1; trim(k); trim(v);
@@ -115,8 +137,11 @@ int nximport_keys(const char *prod_keys_path) {
             if (!strncmp(k, pre[i], pl) && strlen(k) == pl + 2) { int g = (int)strtol(k + pl, NULL, 16); if (g >= 0 && g < 32 && !nx_hex(v, nk.kaek[i][g], 16)) { nk.has_kaek[i][g] = 1; } }
         }
         if (!strncmp(k, "titlekek_", 9) && strlen(k) == 11) { int g = (int)strtol(k + 9, NULL, 16); if (g >= 0 && g < 32 && !nx_hex(v, nk.titlekek[g], 16)) { nk.has_titlekek[g] = 1; } }
+        if (!strncmp(k, "master_key_", 11) && strlen(k) == 13) { int g = (int)strtol(k + 11, NULL, 16); if (g >= 0 && g < 32 && !nx_hex(v, mk[g], 16)) { has_mk[g] = 1; } }
+        for (int i = 0; i < 6; i++) if (!strcmp(k, src_name[i]) && !nx_hex(v, src[i], 16)) has_src[i] = 1;
     }
     fclose(f);
+    derive_keys(&nk, mk, has_mk, src, has_src);
     if (!nk.has_header_key) { nx_err("%s has no header_key", prod_keys_path); keys_publish(&nk); return -1; }
     if (!nk.has_kaek[0][0]) { nx_err("%s has no key_area_key_application_00", prod_keys_path); keys_publish(&nk); return -1; }
     // title.keys beside it
@@ -680,6 +705,12 @@ static int find_titlekey(const NxContainer *c, const uint8_t rights[16], uint8_t
     return found;
 }
 
+// A path's file name: the importer's messages about a file start with it, which the app's card names to the player (dev.peanuts.build.Compressed.failure)
+static const char *leaf_name(const char *path) {
+    const char *s = strrchr(path, '/'), *b = strrchr(path, '\\'); if (b && (!s || b > s)) s = b;
+    return s ? s + 1 : path;
+}
+
 int nx_nca_open(NxNca *n, const NxContainer *c, const NxEntry *e) { return nx_nca_open_store(n, c, e, NULL); }
 int nx_nca_open_store(NxNca *n, const NxContainer *c, const NxEntry *e, NxStore *store) {
     memset(n, 0, sizeof *n); n->fd = c->fd; n->base_off = e->off; n->size = store ? store->size : e->size; n->store = store;
@@ -689,8 +720,7 @@ int nx_nca_open_store(NxNca *n, const NxContainer *c, const NxEntry *e, NxStore 
     // A container shorter than the NCAs its table lists was cut off when it was copied (issues #488, #674): the message starts with the container's file name,
     // which the app's card names to the player (dev.peanuts.build.Compressed.failure)
     if (!store) { struct stat st; if (!fstat(n->fd, &st) && ((uint64_t)st.st_size < e->off || e->size > (uint64_t)st.st_size - e->off)) {
-        const char *leaf = c->path, *s = strrchr(leaf, '/'), *b = strrchr(leaf, '\\'); if (b && (!s || b > s)) s = b; if (s) leaf = s + 1;
-        nx_err("%s: %s lies outside its file (%llu + %llu > %llu bytes): the file is cut off", leaf, n->id, (unsigned long long)e->off, (unsigned long long)e->size, (unsigned long long)st.st_size); return -1; } }
+        nx_err("%s: %s lies outside its file (%llu + %llu > %llu bytes): the file is cut off", leaf_name(c->path), n->id, (unsigned long long)e->off, (unsigned long long)e->size, (unsigned long long)st.st_size); return -1; } }
     if (nca_read(n, n->hdr, 0xC00, 0)) return -1;
     NxAes a1, a2; nx_aes_init(&a1, nx_keys.header_key); nx_aes_init(&a2, nx_keys.header_key + 16);
     nx_aes_xts_decrypt(&a1, &a2, 0, 0x200, n->hdr, n->hdr, 0x400);
@@ -880,15 +910,51 @@ int nx_title_control(const NxTitle *t, NxNca *ctl) {
     return nx_nca_open(ctl, t->c, e);
 }
 
+// PEANUTS (#1697, #1745, #1750): 1 when the first 0x400 bytes of the NCA at e decrypt to an NCA's header with prod.keys' header_key, as nx_nca_open_store
+// reads them; 0 when they do not; -1 when they cannot be read. Quiet: a read that fails leaves the error the caller had
+static int header_reads(const NxContainer *c, const NxEntry *e) {
+    uint8_t h[0x400]; NxAes a1, a2;
+    if (e->size < 0xC00 || pread(c->fd, h, sizeof h, (off_t)e->off) != (ssize_t)sizeof h) return -1;
+    nx_aes_init(&a1, nx_keys.header_key); nx_aes_init(&a2, nx_keys.header_key + 16);
+    nx_aes_xts_decrypt(&a1, &a2, 0, 0x200, h, h, 0x400);
+    return !memcmp(h + 0x200, "NCA3", 4) || !memcmp(h + 0x200, "NCA2", 4);
+}
+
+// PEANUTS (#1697, #1745, #1750): a title's meta NCA whose header does not decrypt to an NCA's said only "<nca>: not an NCA (wrong header key?)", and the app's
+// card "Tap Retry", which can never help. Three players saw it on a base game while the probe of their update file, with the same keys, read its meta NCA:
+// their keys were right. The rest of the file tells the cases apart, and the message says which, starting with the file's name, which the card names
+// (dev.peanuts.build.Compressed): a header in the clear (a tool decrypted the NCA); one damaged NCA in a file whose other NCAs read with the same keys; or a
+// file none of whose NCAs read with them (the header_key is not a console's, or the file is not a dump). Any other failure keeps the message it had, a
+// cut-off file's too (an entry past the file's end: nx_nca_open_store says so)
+static void meta_not_nca(const NxContainer *c, const NxEntry *e) {
+    struct stat st; if (fstat(c->fd, &st) || e->off > (uint64_t)st.st_size || e->size > (uint64_t)st.st_size - e->off) return;
+    if (header_reads(c, e) != 0) return;
+    uint8_t raw[0x204];
+    if (pread(c->fd, raw, sizeof raw, (off_t)e->off) == (ssize_t)sizeof raw && (!memcmp(raw + 0x200, "NCA3", 4) || !memcmp(raw + 0x200, "NCA2", 4))) {
+        nx_err("%s: %s does not read as an NCA: its header is not encrypted, as a tool that decrypts NCAs leaves it", leaf_name(c->path), e->name); return;
+    }
+    int others = 0;
+    for (int i = 0; i < c->n; i++) {
+        const NxEntry *f = &c->e[i]; size_t l = strlen(f->name);
+        if (f == e || l < 4 || (strcmp(f->name + l - 4, ".nca") && strcmp(f->name + l - 4, ".ncz"))) continue;
+        int r = header_reads(c, f); if (r < 0) continue;
+        if (r) { nx_err("%s: %s does not read as an NCA, while the file's other NCAs read with the same keys: the file is damaged", leaf_name(c->path), e->name); return; }
+        others++;
+    }
+    nx_err("%s: %s does not read as an NCA, nor %s (wrong header key, or not a dump?)", leaf_name(c->path), e->name,
+           others == 0 ? "is there another NCA in the file to try" : others == 1 ? "does the file's other NCA" : "do any of the file's other NCAs");
+}
+
 int nx_container_titles(NxContainer *c, NxTitle **out, int *count) {
     NxTitle *ts = NULL; int n = 0;
     for (int i = 0; i < c->n; i++) {
         const NxEntry *e = &c->e[i]; size_t l = strlen(e->name);
         int is_meta = (l > 9 && !strcmp(e->name + l - 9, ".cnmt.nca")) || c->kind == 2;
         if (!is_meta) continue;
-        NxNca m; if (nx_nca_open(&m, c, e)) { if (c->kind == 2) continue; goto fail; }
+        NxNca m; if (nx_nca_open(&m, c, e)) { if (c->kind == 2) continue; meta_not_nca(c, e); goto fail; }
         if (m.content_type != 1) { nx_nca_close(&m); continue; }
         int s = nx_nca_find_section(&m, NX_FS_PFS0); NxNode *root = s >= 0 ? nx_pfs0_tree(&m, s) : NULL; if (s < 0) nx_err("%s: the meta NCA %s has no PFS0 section", c->path, e->name);
+        if (!root && s >= 0 && !m.key_ok) nx_err("%s: %s: %s", leaf_name(c->path), e->name, m.key_why);   // names the file, as a cut-off one is (#1427)
         if (!root) { nx_nca_close(&m); goto fail; }
         NxNode *cf = NULL; for (int k = 0; k < root->nkids; k++) { size_t kl = strlen(root->kids[k]->name); if (kl > 5 && !strcmp(root->kids[k]->name + kl - 5, ".cnmt")) { cf = root->kids[k]; break; } }
         uint8_t *b = NULL;

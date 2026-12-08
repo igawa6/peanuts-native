@@ -189,7 +189,7 @@ public final class CompanionSection {
         }
 
         void install(Companions.Item item) {
-            if (root == null) { dev.peanuts.ui.Feel.refused(c); Toast.makeText(c, "Build the game first. Its companion is installed next to the build.", Toast.LENGTH_LONG).show(); return; }
+            if (root == null) { dev.peanuts.ui.Feel.refused(c); dev.peanuts.ui.Toasts.makeText(c, "Build the game first. Its companion is installed next to the build.", Toast.LENGTH_LONG).show(); return; }
             busy = true; busyText = "Downloading version " + item.version + "…";
             render();
             new Thread(() -> {
@@ -202,7 +202,7 @@ public final class CompanionSection {
                     busy = false;
                     installedKnown = false;   // Found in review: the one point this cache is invalidated - an install actually finished, not merely ticked
                     if (ferr == null) dev.peanuts.ui.Feel.accepted(c); else dev.peanuts.ui.Feel.refused(c);   // the install ended: done, or refused
-                    Toast.makeText(c, ferr == null ? "Installed version " + item.version + ". It shows on the second screen the next time the game starts." : "Not installed: " + ferr, Toast.LENGTH_LONG).show();
+                    dev.peanuts.ui.Toasts.makeText(c, ferr == null ? "Installed version " + item.version + ". It shows on the second screen the next time the game starts." : "Not installed: " + ferr, Toast.LENGTH_LONG).show();
                     render();
                 });
             }, "peanuts-install").start();
@@ -225,15 +225,19 @@ public final class CompanionSection {
         void remove(String pkg) {
             new AlertDialog.Builder(c).setTitle("Remove the companion?").setMessage("The dual-screen companion is deleted from this device. The catalog can install it again.")
                     .setPositiveButton("Remove", dev.peanuts.ui.Feel.confirm((d, w) -> {
-                        // off the UI thread: the delete walks shared storage and waits for the package's lock (an install of it may be downloading)
+                        // off the UI thread: the delete walks shared storage and waits for the package's lock (an install of it may be downloading).
+                        // Meanwhile the row says so and its buttons rest, as for an install (it showed nothing, and Remove could be tapped again)
+                        busy = true; busyText = "Removing the companion…";
+                        render();
                         Handler mainUi = new Handler(Looper.getMainLooper());
                         new Thread(() -> {
                             String err = null;
                             try { Companions.remove(root, pkg, c); } catch (IOException | RuntimeException e) { err = e.getMessage() == null ? e.toString() : e.getMessage(); }
                             final String ferr = err;
                             mainUi.post(() -> {
+                                busy = false;
                                 if (ferr != null) dev.peanuts.ui.Feel.refused(c);
-                                Toast.makeText(c, ferr == null ? "Removed" : "Remove failed: " + ferr, ferr == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                                dev.peanuts.ui.Toasts.makeText(c, ferr == null ? "Removed" : "Remove failed: " + ferr, ferr == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
                                 installedKnown = false;
                                 render();
                             });

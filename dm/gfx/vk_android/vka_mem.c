@@ -40,6 +40,7 @@
 #include "vka_fd_alias.h"
 #include "vka_fileback.h"
 #include "vka_holes.h"   // PEANUTS: ranges given back inside a placed segment
+#include "vka_pend.h"
 #include "../../host/plat/plat_guestmap.h"
 
 static void fb_placed(uintptr_t lo, uintptr_t hi);           // File-backed pools (below): a placement took [lo, hi) from the file
@@ -392,8 +393,8 @@ static void prot_readonly(const prun *r, int n) { for (int i = 0; i < n; i++) if
 // undone (a page it unprotected made read-only again: state NONE, read-only, a writer spins; one it protected made writable: its writes missed). Placing, the tracker is
 // held over the range (nvn_dirty_hold: its protected pages released, none protected until the swap ends), since a pool is placed when the GPU first gets an address in it
 // (mtl_pool_need), and its textures may be tracked by then. Unplace swaps only segments no pool references, and hle_nvn.c removes a pool's tracked range before
-// mtl_pool_del (unplace waits for fences, so it may not hold the tracker: the replay thread protects pages). Open (narrow): vka_mem_release over a live pool (a game
-// error, [RED] there) and the guest's permission SVCs on pool memory
+// mtl_pool_del (unplace waits for fences, so it may not hold the tracker: the replay thread protects pages). Open (narrow): the guest's permission SVCs on pool memory
+// (vka_mem_release over a live pool no longer unplaces: the segment stays as a hole, and the release waits for a give-back already running over its range)
 static int prot_known(prun *r, int *n, uintptr_t lo, uintptr_t hi) {   // 1 = the runs were read and all are mapped; with none read, [lo, hi) read-write is assumed (0)
     if (!*n) { r[0] = (prun){lo, hi, PROT_READ | PROT_WRITE}; *n = 1; return 0; }
     for (int i = 0; i < *n; i++) if (r[i].prot < 0) return 0;
@@ -584,37 +585,28 @@ static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
 
 // Segments taken out of the table, to be given back once the lock is dropped
 typedef struct { seg_t *s; int n, cap; } segvec;
-// Ranges detached and not yet given back (unplace_all runs without g_pl). A placement over one of them (a pool sharing an alignment granule with a finalized one, the
+// Ranges detached and not yet given back (unplace_all runs without g_pl; the list is vka_pend.h). A placement over one of them (a pool sharing an alignment granule with a finalized one, the
 // grow path) would put new memory there that the pending give-back then copies from, unmaps and frees (the free takes the new placed range down). cover waits until the
 // give-backs over its range end (pend_wait). It drops g_pl while it waits (a give-back waits for fences: other placements must not stall behind it) and cover looks at
-// the table again afterwards. Lock order g_pl, g_rw, g_pendmu
-static struct { uintptr_t lo, hi; } *g_pend; static int g_npend, g_pendcap;
-static pthread_mutex_t g_pendmu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_pendcv = PTHREAD_COND_INITIALIZER;
-static int pend_overlaps(uintptr_t lo, uintptr_t hi) { for (int i = 0; i < g_npend; i++) if (g_pend[i].lo < hi && lo < g_pend[i].hi) return 1; return 0; }   // under g_pendmu
-// Caller holds g_pl (and g_rw for writing under DM_VK_MEM_LOCK_WHOLE); 1 = it waited, with both dropped meanwhile and taken again: the table may have changed
-static int pend_wait(uintptr_t lo, uintptr_t hi) {
-    pthread_mutex_lock(&g_pendmu); int busy = pend_overlaps(lo, hi); pthread_mutex_unlock(&g_pendmu);
-    if (!busy) return 0;
+// the table again afterwards. vka_mem_release waits the same way (#1334). Lock order g_pl, g_rw, g_pend.mu
+static vkpd_tab g_pend = VKPD_INIT;
+// Caller holds g_pl (and g_rw for writing when rw_held); 1 = it waited, with both dropped meanwhile and taken again: the table may have changed
+static int pend_wait_as(uintptr_t lo, uintptr_t hi, int rw_held, const char *what) {
+    if (!vkpd_busy(&g_pend, lo, hi)) return 0;
     uint64_t t0 = mono_ns();
-    if (lock_whole()) pthread_rwlock_unlock(&g_rw);
+    if (rw_held) pthread_rwlock_unlock(&g_rw);
     pthread_mutex_unlock(&g_pl);
-    pthread_mutex_lock(&g_pendmu); while (pend_overlaps(lo, hi)) pthread_cond_wait(&g_pendcv, &g_pendmu); pthread_mutex_unlock(&g_pendmu);
+    vkpd_wait(&g_pend, lo, hi);
     pthread_mutex_lock(&g_pl);
-    if (lock_whole()) pthread_rwlock_wrlock(&g_rw);
+    if (rw_held) pthread_rwlock_wrlock(&g_rw);
     uint64_t dt = mono_ns() - t0; t_pend_ns += dt;
-    static int nl; if (nl++ < 8) VLOG("pool memory %#lx+%#lx: waited %.1f ms for the give-back of an overlapping segment before placing", (unsigned long)lo, (unsigned long)(hi - lo), dt / 1e6);
+    static _Atomic int nl; if (atomic_fetch_add(&nl, 1) < 8) VLOG("pool memory %#lx+%#lx: waited %.1f ms for the give-back of an overlapping segment %s", (unsigned long)lo, (unsigned long)(hi - lo), dt / 1e6, what);
     return 1;
 }
-static void pend_done(uintptr_t lo, uintptr_t hi) {
-    pthread_mutex_lock(&g_pendmu);
-    for (int i = 0; i < g_npend; i++) if (g_pend[i].lo == lo && g_pend[i].hi == hi) { g_pend[i] = g_pend[--g_npend]; break; }
-    pthread_cond_broadcast(&g_pendcv); pthread_mutex_unlock(&g_pendmu);
-}
+static int pend_wait(uintptr_t lo, uintptr_t hi) { return pend_wait_as(lo, hi, lock_whole(), "before placing"); }
+static void pend_done(uintptr_t lo, uintptr_t hi) { vkpd_done(&g_pend, lo, hi); }
 static void detach(int i, segvec *v) {   // caller holds g_pl, and g_rw for writing
-    pthread_mutex_lock(&g_pendmu);
-    if (g_npend == g_pendcap) { g_pendcap = g_pendcap ? 2 * g_pendcap : 16; g_pend = realloc(g_pend, (size_t)g_pendcap * sizeof *g_pend); }
-    g_pend[g_npend].lo = g_sg[i].lo; g_pend[g_npend++].hi = g_sg[i].hi;
-    pthread_mutex_unlock(&g_pendmu);
+    if (!vkpd_add(&g_pend, g_sg[i].lo, g_sg[i].hi)) VRED_ONCE("pool memory %#lx+%#lx: no memory to note its give-back: a placement or a release over it does not wait for it", (unsigned long)g_sg[i].lo, (unsigned long)(g_sg[i].hi - g_sg[i].lo));
     if (v->n == v->cap) { v->cap = v->cap ? v->cap * 2 : 8; v->s = realloc(v->s, (size_t)v->cap * sizeof *v->s); }
     v->s[v->n++] = g_sg[i]; g_placed_bytes -= g_sg[i].hi - g_sg[i].lo;
     atomic_fetch_add(&g_sg_gen, 1);
@@ -650,7 +642,8 @@ static void seg_free(const seg_t *s, int waited, uint64_t fence) {
 //   where it was not mapped, which is what the host promises for pages it gave back) when the GPU is given an address in it (cover, from mtl_pool_need: a new pool at
 //   that address), when the host maps the range again under a pool that is still live (dm_gfx_guest_open), or when the maps thread compacts the segment;
 // - a join over it (join copies the CPU's bytes into the new memory) and the segment's own give-back (unplace copies the readable pages) end it too.
-// A segment whose every byte was given back goes as before, and so does one the range covers whole. DM_VK_RELEASE_PART=0: every segment the range touches, as before.
+// A segment whose every byte was given back, or one the range covers whole, stays too, all holes, until the pools that reference it are finalized (vka_mem_release,
+// below). DM_VK_RELEASE_PART=0: every segment the range touches goes, as before.
 // Not done: the Vulkan memory under a hole is not freed (a 16 MiB hole keeps 16 MiB of driver memory until its segment goes or is joined again), and a segment of an
 // exported alias (V.fd_alias; never joined) cannot map its hole again: the hole stays unplaced there ([RED] when the GPU is given an address in it).
 // g_hole is changed under g_pl and g_rw for writing, read under either; g_nhole is its count for the checks without a lock
@@ -862,41 +855,58 @@ void *vka_mem_mapped(size_t n) {
     return p;
 }
 
-// The host gives [lo, hi) back (heap shrink, UnmapPhysicalMemory). Pools live there are a game error: their segments are given back first (logged), then the host's own release runs
-// PEANUTS: a segment the range covers only part of stays, with that part noted as a hole ("Ranges given back inside placed memory", above)
+// The host gives [lo, hi) back (heap shrink, UnmapPhysicalMemory). A segment there stays, with what the range covers of it noted as a hole ("Ranges given back inside
+// placed memory", above), also when the range covers all of it: a segment in the table is referenced by a pool that is live or being finalized, and it goes at that
+// pool's finalize (mtl_pool_del), through the pool's own references. Xenoblade Chronicles X makes small pools (0x2000-0x5000) in a block it maps with
+// MapPhysicalMemory, then its main thread unmaps the block while another thread finalizes the pools, in either order. Giving such a segment back here (as before)
+// left the pools' references naming a segment that had gone: the finalize then dropped a reference on whatever segment sat at that address. Kept, the segment's Vulkan
+// memory (a few pages there) stays allocated until the finalize; lookups answer "not placed" for all of it meanwhile.
+// Before it looks, the release waits for give-backs over the range that another thread has started (mtl_pool_del: the segment left the table, unplace runs without
+// g_pl): returning at once let the host map inaccessible pages over a range that unplace was still reading and mapping read-write again (#1334: SIGSEGV in unplace,
+// a read of a page given back). The wait drops g_pl and g_rw. Lock order: the host holds its map lock (hle_svc.c g_map_lock) here, then g_pl, then g_pend.mu; a
+// give-back takes g_rw, g_swmu, g_pl (holes_gone) and g_pend.mu, never the host's map lock, and its fence wait needs only the replay thread, which never takes the
+// host's map lock either (hle_svc.c dm_guest_read_mapped). DM_VK_RELEASE_PART=0: every segment the range touches is taken from the GPU, as before holes
 static void lazy_release_note(uintptr_t lo, uintptr_t hi);
 static int pool_over(uintptr_t lo, uintptr_t hi, uintptr_t *mem, uint64_t *size);   // PEANUTS: a live pool over [lo, hi) (Pools, below)
+static _Atomic uint64_t g_rel_live, g_rel_whole;   // give-backs under a live pool's segment kept as holes, and of those, the ones over a whole segment
 int vka_mem_release(uintptr_t lo, uintptr_t hi) {
     if (!vka_ok() || hi <= lo) return 0;
     segvec v = {0};
-    struct { uintptr_t lo, hi, slo, shi; } part[4]; int npart = 0, nholes = 0; uint64_t hbytes = 0;   // PEANUTS: the holes this call made (the first 4, for its lines)
-    pthread_mutex_lock(&g_pl); pthread_rwlock_wrlock(&g_rw);
+    struct { uintptr_t lo, hi, slo, shi; int whole; } part[4]; int npart = 0, nholes = 0; uint64_t hbytes = 0;   // PEANUTS: the holes this call made (the first 4, for its lines)
+    pthread_mutex_lock(&g_pl);
+    while (pend_wait_as(lo, hi, 0, "before the host gives the range back")) {}   // (detach runs under g_pl: none starts over the range after this but ours)
+    pthread_rwlock_wrlock(&g_rw);
     int k = sg_find(lo); if (k < 0 || g_sg[k].hi <= lo) k++;
     while (k < g_nsg && g_sg[k].lo < hi) {
-        // PEANUTS begin: part of the segment: a hole, unless every byte of the segment has been given back by now (then it goes, as one the range covers whole)
-        uint64_t clo, chi;
-        if (vkh_release(g_sg[k].lo, g_sg[k].hi, lo, hi, &clo, &chi) == 2 && release_part() && vkh_add(&g_hole, clo, chi) && !vkh_covers(&g_hole, g_sg[k].lo, g_sg[k].hi)) {
-            if (npart < 4) part[npart++] = (typeof(part[0])){(uintptr_t)clo, (uintptr_t)chi, g_sg[k].lo, g_sg[k].hi};
+        uint64_t clo, chi; int plan = vkh_release_plan(&g_hole, g_sg[k].lo, g_sg[k].hi, lo, hi, release_part(), &clo, &chi);
+        if (plan == VKH_NONE) { k++; continue; }
+        if (plan == VKH_HOLE) {
+            if (npart < 4) part[npart++] = (typeof(part[0])){(uintptr_t)clo, (uintptr_t)chi, g_sg[k].lo, g_sg[k].hi, vkh_covers(&g_hole, g_sg[k].lo, g_sg[k].hi)};
             atomic_fetch_add(&g_sg_gen, 1);   // (the lookup caches hold the segment, or its parts between the holes it had)
             k++; continue;
         }
-        // PEANUTS end
-        static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 8) VRED("guest memory %#lx+%#lx is given back under live pool memory %#lx+%#lx: that memory leaves the GPU", (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)g_sg[k].lo, (unsigned long)(g_sg[k].hi - g_sg[k].lo));
+        static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 8) VRED("guest memory %#lx+%#lx is given back under pool memory %#lx+%#lx (%s): that memory leaves the GPU, and a later finalize of its pool finds the segment gone",
+                                                                          (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)g_sg[k].lo, (unsigned long)(g_sg[k].hi - g_sg[k].lo), release_part() ? "no memory to note it as a range given back" : "DM_VK_RELEASE_PART=0");
         detach(k, &v);
     }
     atomic_store(&g_nhole, g_hole.n); nholes = g_hole.n; hbytes = vkh_bytes(&g_hole);   // PEANUTS
     pthread_rwlock_unlock(&g_rw); pthread_mutex_unlock(&g_pl);
     unplace_all(&v);
-    // PEANUTS begin: the lines of the holes made (outside the table's lock). Under a pool that is still live it is the game's error, as before; with no pool there
-    // it is the range of a finalized pool that a joined segment still held
+    // PEANUTS begin: the lines of the holes made (outside the table's lock). Under a pool that is still live the game gave back memory its pool still names: the
+    // segment stays until the pool is finalized (counted); with no live pool there it is the range of a finalized pool that a joined segment still held, or of a pool
+    // being finalized right now
     for (int i = 0; i < npart; i++) {
         uintptr_t pm = 0; uint64_t psz = 0;
-        static _Atomic int nred, nlog; int c;
-        if (pool_over(part[i].lo, part[i].hi, &pm, &psz)) { if (atomic_fetch_add(&nred, 1) < 8) VRED("guest memory %#lx+%#lx is given back under live pool memory %#lx+%#llx: %#lx+%#lx leaves the GPU until it is mapped again, the rest of placed memory %#lx+%#lx stays",
-                       (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)pm, (unsigned long long)psz, (unsigned long)part[i].lo, (unsigned long)(part[i].hi - part[i].lo), (unsigned long)part[i].slo, (unsigned long)(part[i].shi - part[i].slo)); }
-        else if ((c = atomic_fetch_add(&nlog, 1)) < 8 || !(c & 63))
-            VLOG("guest memory %#lx+%#lx is given back inside placed memory %#lx+%#lx (no live pool there): %#lx+%#lx is no longer placed, the rest stays (%d ranges given back inside placed memory now, %.1f MiB)",
-                 (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)part[i].slo, (unsigned long)(part[i].shi - part[i].slo), (unsigned long)part[i].lo, (unsigned long)(part[i].hi - part[i].lo), nholes, hbytes / 1048576.0);
+        static _Atomic int nlog; int c;
+        if (part[i].whole ? pool_over(part[i].slo, part[i].shi, &pm, &psz) : pool_over(part[i].lo, part[i].hi, &pm, &psz)) {
+            uint64_t n = atomic_fetch_add(&g_rel_live, 1) + 1, w = atomic_load(&g_rel_whole) + (part[i].whole ? 1 : 0); if (part[i].whole) atomic_fetch_add(&g_rel_whole, 1);
+            if (n <= 8 || !(n & 63)) VLOG("guest memory %#lx+%#lx is given back under live pool memory %#lx+%#llx: %#lx+%#lx of placed memory %#lx+%#lx is not placed until it is mapped again%s (%llu such give-backs, %llu over a whole segment)",
+                                          (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)pm, (unsigned long long)psz, (unsigned long)part[i].lo, (unsigned long)(part[i].hi - part[i].lo), (unsigned long)part[i].slo, (unsigned long)(part[i].shi - part[i].slo),
+                                          part[i].whole ? "; the segment is kept until its pools are finalized" : ", the rest stays", (unsigned long long)n, (unsigned long long)w);
+        } else if ((c = atomic_fetch_add(&nlog, 1)) < 8 || !(c & 63))
+            VLOG("guest memory %#lx+%#lx is given back inside placed memory %#lx+%#lx (no live pool there): %#lx+%#lx is no longer placed, %s (%d ranges given back inside placed memory now, %.1f MiB)",
+                 (unsigned long)lo, (unsigned long)(hi - lo), (unsigned long)part[i].slo, (unsigned long)(part[i].shi - part[i].slo), (unsigned long)part[i].lo, (unsigned long)(part[i].hi - part[i].lo),
+                 part[i].whole ? "the segment goes when the pool being finalized drops it" : "the rest stays", nholes, hbytes / 1048576.0);
     }
     // PEANUTS end
     lazy_release_note(lo, hi);   // pools not placed yet (DM_VK_PLACE_LAZY) over the range: their storage leaves the guest too
@@ -1218,14 +1228,56 @@ static void parts_mark(pool_ent *p, uintptr_t lo, uintptr_t hi) {   // caller ho
 // parts bound granule by granule) needs sparseResidencyBuffer and queue binds ordered with the replay, which the drivers in use do not all have; copying the range into
 // scratch for each draw would need render passes broken for the copy and still leave storage buffers written across the parts.
 // Cost: a wait for the queue once per submission that has joins to make (they are rare: the parts are 16 MiB granules and most buffers are small), and for a moment the
-// joined bytes twice (the new allocation before the old ones are freed): at most DM_VK_PLACE_JOIN_MB (256, or the profile's place_join_mb: PEANUTS) a join; a larger run stays in parts ([RED], as before;
+// joined bytes twice (the new allocation before the old ones are freed): at most the join cap a join (half of MemAvailable past the texture cache's reserve, 256 to 2048 MiB, 256 under memory pressure, or a fixed DM_VK_PLACE_JOIN_MB / profile place_join_mb); a larger run stays in parts ([RED], as before;
 // 0 = no joins). Only segments the pool alone holds are joined (a segment shared with another pool keeps its own memory). Pools placed whole after parts are not
 // joined either (a whole-pool ask: every range across the parts' ends; their bytes would be the whole pool twice)
 enum { NJOIN = 32 };
 static struct { uint64_t id; uintptr_t a, e; const char *why; } g_join[NJOIN];   // the asks across parts, by pool (under g_pmu)
 static int g_njoin; static _Atomic int g_join_n;   // (g_join_n: the count, read without the lock by vka_mem_join_due)
-// PEANUTS: a profile's place_join_mb (dm/games/README.md; NieR:Automata 512, GitHub issues #394, #651) replaces the default 256; DM_VK_PLACE_JOIN_MB still wins
-static uint64_t join_cap(void) { static int64_t v = -1; if (v < 0) { v = (int64_t)VKA_ENV("DM_VK_PLACE_JOIN_MB", DM_GAME_PLACE_JOIN_MB ? DM_GAME_PLACE_JOIN_MB : 256) << 20; if (v < 0) v = 0; if (!v) VLOG("DM_VK_PLACE_JOIN_MB=0: parts of a pool that a range given to the GPU lies across are not joined"); } return (uint64_t)v; }   // PEANUTS: the profile's default
+// The cap is measured (vka_place.h vkp_join_cap_auto): half of what MemAvailable holds past the texture cache's reserve when the join is decided, 256 to 2048 MiB, and
+// 256 MiB while memory is under pressure as the texture cache reads it (vka_tex.c vka_tex_join_mem), read again at most every 500 ms (joins are rare).
+// A profile's place_join_mb (dm/games/README.md) or DM_VK_PLACE_JOIN_MB (read once) fixes it instead; DM_VK_PLACE_JOIN_MB=-1 asks for the measured cap over a profile row
+static pthread_once_t g_join_once = PTHREAD_ONCE_INIT;
+static int64_t g_join_fixed;   // set once under g_join_once: -1 measured, else the fixed cap in bytes (0 = joins off)
+typedef struct { uint64_t avail, reserve, cap, ns; int pressed; } join_mem_t;   // one reading of the measured cap's inputs and the cap they give
+static pthread_mutex_t g_join_mu = PTHREAD_MUTEX_INITIALIZER;   // (a leaf lock: taken under g_pmu or g_pl, takes nothing)
+static join_mem_t g_join_mem;
+static join_mem_t join_mem(void) {   // the measured cap and its inputs, at most 500 ms old
+    pthread_mutex_lock(&g_join_mu);
+    uint64_t now = mono_ns();
+    if (!g_join_mem.ns || now - g_join_mem.ns >= 500000000ull) {
+        join_mem_t m = {.ns = now};
+        vka_tex_join_mem(&m.avail, &m.reserve, &m.pressed);
+        m.cap = vkp_join_cap_auto(m.avail, m.reserve, m.pressed);
+        g_join_mem = m;
+    }
+    join_mem_t r = g_join_mem;
+    pthread_mutex_unlock(&g_join_mu);
+    return r;
+}
+static void join_cap_init(void) {
+    char e[32]; int set = vka_env_str("DM_VK_PLACE_JOIN_MB", e, sizeof e) && e[0];
+    int64_t m = vkp_join_mode(set, set ? strtod(e, NULL) : 0, DM_GAME_PLACE_JOIN_MB);   // (at most VKP_JOIN_MAX_MB: the shift stays in range)
+    g_join_fixed = m < 0 ? -1 : m << 20;
+    if (!g_join_fixed) VLOG("DM_VK_PLACE_JOIN_MB=0: parts of a pool that a range given to the GPU lies across are not joined");
+    else if (g_join_fixed < 0) { join_mem_t j = join_mem();
+        VLOG("memory pool joins: up to half the memory available past the texture cache's reserve when a join is decided, 256 MiB under memory pressure (256 to 2048 MiB, now %llu MiB: %llu MiB available, reserve %llu MiB%s%s; DM_VK_PLACE_JOIN_MB=<MiB> fixes it)",
+             (unsigned long long)(j.cap >> 20), (unsigned long long)(j.avail >> 20), (unsigned long long)(j.reserve >> 20), j.pressed ? ", under pressure" : "",
+             DM_GAME_PLACE_JOIN_MB ? ", the profile's place_join_mb ignored" : ""); }
+    else VLOG("memory pool joins: up to %lld MiB (%s)", (long long)(g_join_fixed >> 20), set ? "DM_VK_PLACE_JOIN_MB" : "the profile's place_join_mb");
+}
+static int join_measured(void) { pthread_once(&g_join_once, join_cap_init); return g_join_fixed < 0; }
+// The cap in bytes; m (may be NULL): the reading a measured cap came from, so a decision and the reason it logs are the same reading
+static uint64_t join_cap_m(join_mem_t *m) {
+    if (!join_measured()) { if (m) *m = (join_mem_t){.cap = (uint64_t)g_join_fixed}; return (uint64_t)g_join_fixed; }
+    join_mem_t j = join_mem(); if (m) *m = j;
+    return j.cap;
+}
+static uint64_t join_cap(void) { return join_cap_m(NULL); }
+static const char *join_cap_why(const join_mem_t *m) {
+    return !join_measured() ? "more than DM_VK_PLACE_JOIN_MB" : m->pressed ? "more than 256 MiB while memory is under pressure (DM_VK_PLACE_JOIN_MB)"
+         : "more than half the memory available past the texture cache's reserve (DM_VK_PLACE_JOIN_MB)";
+}
 static int join_queue(uint64_t id, uintptr_t a, uintptr_t e, const char *why) {   // caller holds g_pmu; 0 = not queued
     for (int j = 0; j < g_njoin; j++) if (g_join[j].id == id && g_join[j].a == a && g_join[j].e == e) return 1;   // (queued already)
     if (!join_cap() || g_njoin == NJOIN) return 0;
@@ -1237,15 +1289,15 @@ enum { NRJOIN_NEG = 64 };
 static struct { uintptr_t a, e; const char *why; } g_rjoin[NJOIN];
 static int g_nrjoin; static _Atomic int g_rjoin_n;
 static vkp_rjoin_neg_t g_rjoin_neg[NRJOIN_NEG]; static int g_rjoin_neg_w;
-static const char *rjoin_reason(int plan) {
+static const char *rjoin_reason(int plan, const join_mem_t *m) {   // m: the reading the plan's cap came from (join_cap_m)
     return plan == -1 ? "placed and exported-alias parts mixed"
-         : plan == -2 ? "more than DM_VK_PLACE_JOIN_MB"
+         : plan == -2 ? join_cap_why(m)
          : plan == -3 ? "more than one allocation can be"
          : plan == -4 ? "parts are not end to end"
          : "the join failed";
 }
 static void rjoin_queue(uintptr_t a, uintptr_t e, const char *why) {
-    uint64_t cap = join_cap();
+    join_mem_t jm; uint64_t cap = join_cap_m(&jm);
     if (!cap || e <= a || e - a > cap || (V.max_alloc && e - a > V.max_alloc)) return;
     uint64_t gen = atomic_load_explicit(&g_sg_gen, memory_order_acquire);
     pthread_mutex_lock(&g_pmu);
@@ -1264,7 +1316,7 @@ static void rjoin_queue(uintptr_t a, uintptr_t e, const char *why) {
         pthread_mutex_unlock(&g_pmu);
         static _Atomic int nref;
         if (atomic_fetch_add(&nref, 1) < 8)
-            VRED("virtual pool range %#lx+%#lx (%s): cross-pool join refused (%s)", (unsigned long)a, (unsigned long)(e - a), why, rjoin_reason(plan));
+            VRED("virtual pool range %#lx+%#lx (%s): cross-pool join refused (%s)", (unsigned long)a, (unsigned long)(e - a), why, rjoin_reason(plan, &jm));
         return;
     }
     pthread_mutex_lock(&g_pmu);
@@ -1579,6 +1631,7 @@ void vka_mem_join_due(void) {
         pool_ent pe = g_pool[pi]; g_pool[pi].lazy = 2;   // (as a placement: mtl_pool_need and mtl_pool_del wait for it)
         pthread_mutex_unlock(&g_pmu);
         seglist l = pe.segs; uintptr_t jlo = 0, jhi = 0; int k0 = 0, k1 = 0, c, done = 0, shared = 0, across = 0, alias = 0; uint64_t tj = mono_ns();
+        join_mem_t jm; uint64_t cap = join_cap_m(&jm);   // read once: the decision and the [RED] reason below are the same reading
         pthread_mutex_lock(&g_pl);
         _Static_assert(sizeof(uintptr_t) == 8 && offsetof(seg_t, lo) == 0 && offsetof(seg_t, hi) == 8, "vkp_join reads a segment's bounds as two uint64_t");
         c = vkp_join(g_sg, sizeof *g_sg, g_nsg, q.a, q.e, &k0, &k1);
@@ -1586,7 +1639,11 @@ void vka_mem_join_due(void) {
             jlo = g_sg[k0].lo; jhi = g_sg[k1].hi;
             int nalias = 0; for (int k = k0; k <= k1; k++) { nalias += g_sg[k].fd_alias; if (g_sg[k].refs != 1 || !sl_has(&l, g_sg[k].lo)) shared = 1; }
             alias = nalias && nalias != c;   // (placed and exported-alias parts mixed: not joined)
-            int fits = jhi - jlo <= join_cap() && (!V.max_alloc || jhi - jlo <= V.max_alloc);
+            int fits = jhi - jlo <= cap && (!V.max_alloc || jhi - jlo <= V.max_alloc);
+            if (fits && join_measured() && jhi - jlo > ((uint64_t)VKP_JOIN_MIN_MB << 20)) {   // a join the old fixed 256 MiB refused ([RED] … which are not joined)
+                static _Atomic int nbig; if (atomic_fetch_add(&nbig, 1) < 8) VLOG("memory pool %#lx+%#llx: a join of %llu MiB, past the old 256 MiB cap, taken: %llu MiB available, the texture cache's reserve %llu MiB",
+                                                                                  (unsigned long)pe.mem, (unsigned long long)pe.size, (unsigned long long)((jhi - jlo) >> 20),
+                                                                                  (unsigned long long)(jm.avail >> 20), (unsigned long long)(jm.reserve >> 20)); }
             // A part shared with another pool is joined as the contiguous joins do (join with no list: every pool that references the parts takes the new segment),
             // since the range is one the GPU is given now. These were left to the contiguous joins at each submission's start, which ran whatever the memory-map count
             // and are now kept for map pressure (DM_VK_COALESCE_PCT): without this, Kirby and the Forgotten Land's textures in a shader-code pool that lie across a
@@ -1604,7 +1661,7 @@ void vka_mem_join_due(void) {
         else if (c > 1 && atomic_fetch_add(&nred, 1) < 8)
             VRED("memory pool %#lx+%#llx: %#lx+%#lx (%s) lies across %d of its parts, %#lx+%#lx, which are not joined (%s): lookups over the whole range fail (draws that need it in one piece are skipped)",
                  (unsigned long)pe.mem, (unsigned long long)pe.size, (unsigned long)q.a, (unsigned long)(q.e - q.a), q.why, c, (unsigned long)jlo, (unsigned long)(jhi - jlo),
-                 alias ? "placed and exported-alias parts mixed" : jhi - jlo > join_cap() ? "more than DM_VK_PLACE_JOIN_MB" : (V.max_alloc && jhi - jlo > V.max_alloc) ? "more than one allocation can be" : "the join failed");
+                 alias ? "placed and exported-alias parts mixed" : jhi - jlo > cap ? join_cap_why(&jm) : (V.max_alloc && jhi - jlo > V.max_alloc) ? "more than one allocation can be" : "the join failed");
     }
     // PEANUTS begin: process targeted cross-pool joins queued for virtual-pool buffers (placed or exported-alias; record refusals by segment gen)
     if (has_rjoin) {
@@ -1616,7 +1673,8 @@ void vka_mem_join_due(void) {
             pthread_mutex_lock(&g_pl);
             int k0 = 0, k1 = 0, done = 0, cnt = 0;
             uintptr_t clo = 0, chi = 0;
-            int plan = vkp_rjoin_plan(g_sg, sizeof *g_sg, offsetof(seg_t, fd_alias), g_nsg, rq.a, rq.e, join_cap(), V.max_alloc, &k0, &k1);
+            join_mem_t jm; uint64_t cap = join_cap_m(&jm);
+            int plan = vkp_rjoin_plan(g_sg, sizeof *g_sg, offsetof(seg_t, fd_alias), g_nsg, rq.a, rq.e, cap, V.max_alloc, &k0, &k1);
             if (plan > 0) {
                 cnt = k1 - k0 + 1; clo = g_sg[k0].lo; chi = g_sg[k1].hi;
                 done = plan == 2 ? join_alias(k0, k1, NULL) : join(k0, k1, NULL);
@@ -1635,7 +1693,7 @@ void vka_mem_join_due(void) {
                 static _Atomic int nred;
                 if (atomic_fetch_add(&nred, 1) < 8)
                     VRED("virtual pool range %#lx+%#lx (%s): cross-pool join refused (%s)",
-                         (unsigned long)rq.a, (unsigned long)(rq.e - rq.a), rq.why, rjoin_reason(plan));
+                         (unsigned long)rq.a, (unsigned long)(rq.e - rq.a), rq.why, rjoin_reason(plan, &jm));
             }
         }
     }
@@ -1885,6 +1943,8 @@ void dm_gfx_guest_open(void *lo, size_t n) {
     pthread_rwlock_rdlock(&g_rw); int over = vkh_over(&g_hole, a, e); pthread_rwlock_unlock(&g_rw);
     if (!over) return;   // (the usual map, somewhere else: it does not wait behind a placement for g_pl)
     pthread_mutex_lock(&g_pl);
+    // A segment with holes being given back keeps them until unplace ends (holes_gone): the host must not map pages there that unplace then replaces (as vka_mem_release)
+    while (pend_wait_as(a, e, 0, "before the host maps the range again")) {}
     for (uintptr_t at = a; at < e;) {
         int i = vkh_find(&g_hole, at); uint64_t hl, he;
         if (!vkh_next_hole(&g_hole, at, e, &i, &hl, &he)) break;
