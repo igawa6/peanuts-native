@@ -220,6 +220,8 @@ def header(g):
     if tdu not in ('on', 'off') or (tdu == 'on' and tfu != 'on'): sys.exit(f'{g.id}: tex_dirty_upload must be on or off, and needs tex_flush_upload on: {tdu}')
     tds = g.get('tex_dyn_slots', 'off')   # shaders whose texture handle the translator could not trace to one slot: slot indices in c2, the bound slots in the fallback arrays: on / off. Read by the Metal host only (nvn_mtl.m); the Vulkan replay decides per shader (vka_dynsrc.h)
     if tds not in ('on', 'off'): sys.exit(f'{g.id}: tex_dyn_slots must be on or off: {tds}')
+    ikf = g.get('ikb_finished', 'on')   # PEANUTS(upstream-candidate): whether the inline keyboard makes the game's finished-keyboard callback on the Calc after Disappear (hle_swkbd.c): on (the default) / off
+    if ikf not in ('on', 'off'): sys.exit(f'{g.id}: ikb_finished must be on or off: {ikf}')
     tsf = g.get('tex_soft', 'off')   # large block-compressed packaged textures kept without their finest level (Android: vka_tex.c "Soft textures", vka_soft.h; from plumber-racer-2's nvn_mtl.m tex_soft): on / off
     if tsf not in ('on', 'off'): sys.exit(f'{g.id}: tex_soft must be on or off: {tsf}')
     tpr = g.get('tex_pool_range', '0')   # PEANUTS: IDs of the host texture table each texture pool takes at most (hle_nvn.c texpool_range; DM_NVN_TEXPOOL_RANGE overrides): 0 = the pool's size
@@ -532,6 +534,7 @@ def header(g):
          f'#define DM_GAME_TEX_DIRTY_UPLOAD {int(tdu == "on")}',
          f'#define DM_GAME_TEX_DYN_SLOTS {int(tds == "on")}',
          f'#define DM_GAME_TEX_SOFT {int(tsf == "on")}',
+         f'#define DM_GAME_IKB_FINISHED {int(ikf == "on")}',   # PEANUTS(upstream-candidate)
          f'#define DM_GAME_TEX_POOL_RANGE {int(tpr)}',   # PEANUTS
          f'#define DM_GAME_GPU_TS_SEGMENT {GPU_TS_VALUE[gts]}',   # nvn_gpu_ts.h: 0 not set (the host's default, segment), 1 segment, 2 submission
          f'#define DM_GAME_DRAW_BARRIERS_GAME {int(dbr == "game")}',

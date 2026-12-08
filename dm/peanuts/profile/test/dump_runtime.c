@@ -77,6 +77,7 @@ int main(int argc, char **argv) {
     printf("image_raw32=%d\n", (int)p->image_raw32);
     printf("tbuf_copy_off=%d\n", (int)p->tbuf_copy_off);
     printf("sparse_plain_all=%d\n", (int)p->sparse_plain_all);
+    printf("ikb_finished=%d\n", (int)p->ikb_finished);
     printf("avc_reorder=%d\n", (int)p->avc_reorder);
     printf("baseline=%d\n", (int)p->baseline);
     printf("address_space=%d\n", (int)p->address_space);

@@ -629,6 +629,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** the text arrives through the enter callback, whose argument is the text inline (`char16_t[502]`, the length at +0x3EC; the changed-string argument adds three cursor positions at +0x3F0..+0x3F8: `ikb_str_arg`, read off the game's callbacks at `main+0x6fb3910` / `main+0x6fb3afc`). `Calc` now returns 0 until initialization finishes, 3 while shown and 1 otherwise. `SetFinishedKeyboardCallback` is called on the `Calc` after `Disappear`. AppearArg's `textMaxLength` (+0x20) limits the text.
 - **Found on:** [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md).
 
+### An accepted name dropped by the inline keyboard's finished callback
+<!-- PEANUTS: found on a Peanuts Native profile -->
+
+- **Symptom:** the character's name and codename fields stay on their defaults ("Protagonist", "PW-01408") after the player typed a name in the front end's input box and confirmed it; the host logs `swkbd: inline keyboard … → OK '<text>'` and the text is in the game's own text buffer (read from the live process).
+- **Cause:** the host makes the game's finished-keyboard callback on the `Calc` after `Disappear`. GOD EATER 3's callback (`SetFinishedKeyboardCallback`) sets the keyboard object's finished flag and resets its state to 0, and the name-entry widget that polls the object each frame commits the text only when the keyboard is idle with that flag clear: finished with state 0 is its cancelled branch, which clears the widget's result and the text. The game's own cancel path sets the same flag, so on this game "finished" means cancelled. On hardware the applet must not make that callback in the accepted flow, or the game could not take a name.
+- **Fix:** the profile key `ikb_finished` (`on` by default: the callback is made, as Monster Hunter Rise was brought up) is `off` for GOD EATER 3, and `hle_swkbd.c` skips the callback then. Whether the callback is needed at all, and when the applet makes it, is open: the key keeps the games brought up with it unchanged.
+- **Found on:** GOD EATER 3 (`01001C700873E000`, update v720896; its profile is not in the repository yet).
+
 ### `nn::ngc::ProfanityFilter` vtable and by-name overloads
 
 - **Symptom:** `CRASH sig=10` at a heap address, called from `main+0x6bca160` right after the name was entered (Monster Hunter Rise); crash in `lmem::AllocateFromExpHeap` under `ngc::ProfanityFilter::MaskProfanityWordsInText` right after the character name is entered (DARK SOULS: REMASTERED); filter methods among the undefined imports with no hook, found from the import list before they were met (The Great Ace Attorney Chronicles).
