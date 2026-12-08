@@ -28,8 +28,6 @@ zip_store	.dat:.resource:.ress
 # region and wrote at NULL + 0xffffe0 (main+0x20807c, ALLOC_DEFAULT_MAIN in x19)
 mem_reserve	0x200000000
 mem_alias	0x1d8000000
-mem_stack	0x10000000
-app_pool	0xCD500000
 # the NPDM declares 16 MB of system resource
 sys_resource	0x1000000
 
