@@ -34,9 +34,11 @@ static struct {
     // API 36: a session made from a creation config, marked as part of the graphics pipeline (the frame's work, CPU and GPU, rather than any thread's); the feature query
     void *(*cfg_create)(void); void (*cfg_release)(void *); void (*cfg_tids)(void *, const int32_t *, size_t); void (*cfg_target)(void *, int64_t); void (*cfg_pipeline)(void *, _Bool);
     int (*create_cfg)(APerformanceHintManager *, void *, APerformanceHintSession **); _Bool (*feature)(int);
+    int (*max_pipe)(APerformanceHintManager *);
 } H;
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static APerformanceHintSession *g_s; static int g_state;   // 0 not tried, 1 usable, -1 not available / off
+static int g_pipe_sess, g_pipe_nt, g_pipe_max = 5;
 enum { MAXT = 16 };
 static int32_t g_tid[MAXT]; static int g_nt, g_dirty;
 static int64_t g_target = 16666667;
@@ -56,6 +58,12 @@ static int avail(void) {
     H.cfg_create = dlsym(h, "ASessionCreationConfig_create"); H.cfg_release = dlsym(h, "ASessionCreationConfig_release"); H.cfg_tids = dlsym(h, "ASessionCreationConfig_setTids");
     H.cfg_target = dlsym(h, "ASessionCreationConfig_setTargetWorkDurationNanos"); H.cfg_pipeline = dlsym(h, "ASessionCreationConfig_setGraphicsPipeline");
     H.create_cfg = dlsym(h, "APerformanceHint_createSessionUsingConfig"); H.feature = dlsym(h, "APerformanceHint_isFeatureSupported");
+    H.max_pipe = dlsym(h, "APerformanceHint_getMaxGraphicsPipelineThreadsCount");
+    if (H.max_pipe && H.get()) {
+        int m = H.max_pipe(H.get());
+        if (m > 0) g_pipe_max = m;
+        VLOG("ADPF max graphics pipeline threads: %d", g_pipe_max);
+    }
     if (H.feature) {   // APerformanceHintFeature in the NDK's order: sessions, power efficiency, surface binding, graphics pipeline, auto CPU, auto GPU
         static const char *const nm[] = {"sessions", "power efficiency", "surface binding", "graphics pipeline", "auto CPU", "auto GPU"};
         char b[160]; size_t o = 0; for (int i = 0; i < 6 && o < sizeof b; i++) o += (size_t)snprintf(b + o, sizeof b - o, "%s%s %d", i ? "," : "", nm[i], (int)H.feature(i));
@@ -64,24 +72,35 @@ static int avail(void) {
     g_state = 1;
     return 1;
 }
+// API 36 graphics-pipeline thread limit is per UID and shared with HWUI/RenderThread; reserve 2 slots and cap at 3 by default so setThreads/createSession does not hit EBUSY (16)
+static int adpf_pipe_cap(void) {
+    int def = g_pipe_max > 2 ? g_pipe_max - 2 : 1;
+    if (def > 3) def = 3;
+    int cap = VKA_ENV("DM_VK_ADPF_MAX_PIPE_TIDS", def);
+    return cap > 0 ? cap : 1;
+}
 static void session_update(void) {   // g_mu held
     if (!g_dirty || !g_nt) return;
     g_dirty = 0;
-    if (g_s && H.threads && !H.threads(g_s, g_tid, (size_t)g_nt)) return;
+    int pcap = adpf_pipe_cap();
+    int use_n = (g_s && g_pipe_sess && g_nt > pcap) ? pcap : g_nt;
+    if (g_s && g_pipe_sess && g_pipe_nt == use_n) return;
+    if (g_s && H.threads && !H.threads(g_s, g_tid, (size_t)use_n)) { if (g_pipe_sess) g_pipe_nt = use_n; return; }
     if (g_s && H.close) H.close(g_s);
-    g_s = NULL; int pipe = 0;
+    g_s = NULL; g_pipe_sess = 0; g_pipe_nt = 0; int pipe = 0;
     // DM_VK_ADPF_PIPELINE=0 (restart with the session; default 1): a plain session. With 1 (API 36) the session is made as part of the graphics pipeline, whose reported
-    // GPU time is the platform's input for the GPU's clock as well; a session the platform refuses as one (it limits graphics pipeline threads) is made plainly
+    // GPU time is the platform's input for the GPU's clock as well; clamp TIDs to adpf_pipe_cap() so HWUI shares the per-UID budget without EBUSY (16)
+    int pipe_n = g_nt > pcap ? pcap : g_nt;
     if (H.cfg_create && H.cfg_tids && H.cfg_target && H.cfg_pipeline && H.create_cfg && VKA_ENV("DM_VK_ADPF_PIPELINE", 1)) {
         void *c = H.cfg_create();
-        if (c) { H.cfg_tids(c, g_tid, (size_t)g_nt); H.cfg_target(c, g_target); H.cfg_pipeline(c, 1);
+        if (c) { H.cfg_tids(c, g_tid, (size_t)pipe_n); H.cfg_target(c, g_target); H.cfg_pipeline(c, 1);
                  // PEANUTS(upstream-candidate): plain ADPF fallback is expected when the platform refuses the graphics-pipeline flag; real session creation failure still logs VRED below
-                 int r = H.create_cfg(H.get(), c, &g_s); if (r || !g_s) { static int n; if (n++ < 2) VLOG("ADPF graphics pipeline session of %d threads not made (%d): a plain one", g_nt, r); g_s = NULL; } else pipe = 1;
+                 int r = H.create_cfg(H.get(), c, &g_s); if (r || !g_s) { static int n; if (n++ < 2) VLOG("ADPF graphics pipeline session of %d/%d threads not made (%d): a plain one", pipe_n, g_nt, r); g_s = NULL; } else pipe = 1;
                  if (H.cfg_release) H.cfg_release(c); }
     }
     if (!g_s) g_s = H.create(H.get(), g_tid, (size_t)g_nt, g_target);
     if (!g_s) { static int n; if (n++ < 2) VRED("ADPF session of %d threads not made", g_nt); }
-    else VLOG("ADPF session%s: %d threads, target %.2f ms", pipe ? " (graphics pipeline)" : "", g_nt, g_target / 1e6);
+    else { g_pipe_sess = pipe; g_pipe_nt = pipe ? pipe_n : 0; VLOG("ADPF session%s: %d threads (total %d), target %.2f ms", pipe ? " (graphics pipeline)" : "", pipe ? pipe_n : g_nt, g_nt, g_target / 1e6); }
 }
 // The calling thread takes part in frames: into the session (once)
 void vka_perf_thread(int nice) {
