@@ -30,6 +30,10 @@ Draft. Boots through the title and the main menu into the open world on a Retroi
   | Turnip 27.0.0-R2 | smoke route, the APK without and with the ring change (ABBA) | 2,400 reached in 4 of 4 runs, 30.0 fps in the window | 33.34–33.42 / 34.73–35.67 ms | no `[RED]`, 0 shaders not in the library |
   | Turnip 27.0.0-R2, cap 40, 1920×1080 | play: gliding, fights, the streets | 12,129 / 5.2 min | 25.00 / 25.12 ms (worst window 32.20) | no error; 45 of 61 windows at 39.5 fps or more, the others 36.6 to 39.3; GPU busy p90 at most 17.6 ms |
   | Turnip 27.0.0-R2, cap 60, 1280×720 (SGSR 1 to the panel) | play: gliding, fights, the streets | 16,866 / 5.0 min | 16.67 / 17.01 ms (worst window 26.12) | no error; 32 of 61 windows at 59.5 fps or more, about 10 at 57 to 59.4 and about 16 at 50 to 56; GPU busy p90 at most 9.8 ms |
+  | Turnip 27.0.0-R2, cap 30, 1920×1080 | **play soak** from an empty pipeline cache: the campaign's first missions, gliding over the open world, fights, interiors | 56,238 / 30.3 min at 30 | 33.33 / 33.39 ms (worst window 41.66) | no crash, no shader missing, no device-lost line; 348 of 366 windows at 29.5 fps or more; 99 to 1,433 draws a frame, 61 pipelines made, 640 MB read in the loads; PSS 2.71 → 2.93 GB while new areas came in, then flat (2.92 GB at the end, back in places already seen) |
+  | Qualcomm `ae801e1e7c`, with #2259, cap 30, 1920×1080 | **play soak** from an empty pipeline cache: further missions, a Catwoman segment, the open world, interiors | 56,028 / 31.3 min | 33.33 / 33.40 ms (worst window 38.95) | no crash, no shader missing, no device-lost line; 348 of 373 windows at 29.5 fps or more; 4 to 1,451 draws a frame, 64 pipelines made, 1.4 GB read in the loads; PSS 1.85 → 2.32 GB, the log's footprint 1,581 MiB at most and 1,428 MiB at the end |
+
+  The game opens two audio outputs: the 6-channel one it plays through had 0 underruns in both soaks; the second, stereo one it opens and never feeds (0 blocks queued at every callback), so every callback of that one counts as an underrun, in every run.
 
 ## Builds
 
