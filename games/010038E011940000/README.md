@@ -10,11 +10,15 @@ On Apple silicon, the full split took 1.59 s and the targeted split took 0.47 s.
 
 The 1.3.2 pack also builds with the base and update alone. The no-DLC split produced the same shader keys and tables, and the two Vulkan libraries matched byte for byte. The with-DLC run reported one add-on and the no-DLC run reported zero. On Turnip, the no-DLC pack reached Tetris Marathon and played for at least 20 seconds on the match timer, near 60 fps.
 
+At the default 60 fps cap, offline Tetris Marathon on Turnip 27.0.0-R2 with one add-on ran for at least 10:22.94 across two rounds (7:39.88 and 2:43.06). Across 10:09.13 of sampled in-match play, Android SurfaceFlinger reported 59.95 fps, with a 16.68 ms median and 16.69 ms slowest display interval. The match clock ran at 99.8% of wall time, excluding the gap between rounds. The log sampled a peak process footprint of 1100 MiB.
+
 ## Tested on
 
 Static analysis on macOS. On AYN Thor (Android 13, Adreno 740) with the system Qualcomm Vulkan driver 512.676.53, update 1.3.2 reached offline Tetris Marathon and played through at least 22 seconds on the match timer. Over frames 1501 through 2700, all four 300-frame windows had a 16.68 ms median frame time and the slowest frame was 21.28 ms. The collected log reaches frame 5700 and reports a peak footprint of 1106 MiB. No crash or missing shader was reported in that interval.
 
 On the same Thor, Turnip T30 (PurpleVK 26.3.0-devel, git-62ac221a33, driver ID 18, Vulkan 1.4.359) rendered the title demo, menus and at least 43 seconds of Tetris Marathon with Arle at level 1. The sampled Marathon frames ran near 60 fps. The collected run reported no crash or missing shader. No dark marks like those seen on the system driver were visible in the sampled Marathon screenshots.
+
+The longer run used the same AYN Thor (Snapdragon 8 Gen 2, 16 GB RAM) with Turnip 27.0.0-R2 (Mesa 27.0.0-devel, git-2648b2059f, driver ID 18, Vulkan 1.4.367). The first round reached level 13 with 121 cleared lines. The session log reported no crash, missing shader or Vulkan device loss.
 
 A scripted smoke run on Turnip used a separate empty save. It accepted the test input at frame 900, reached the attract demo and passed 2400 presented frames within 55 seconds.
 
@@ -28,6 +32,5 @@ A scripted smoke run on Turnip used a separate empty save. It accepted the test 
 ## Open
 
 - Intermittent dark square and triangular marks were visible inside some yellow and cyan blocks during Tetris Marathon on the system driver. The captured frame and its log do not identify the cause. Those marks were not observed in the short Turnip run. Their cause and reproducibility are open.
-- Longer sessions on Android.
-- Audio, gameplay speed and shader coverage outside the tested route.
+- Audio by ear and shader coverage outside the tested route.
 - Base 1.0.0 and the Skill Battle Booster Pack's behavior.
