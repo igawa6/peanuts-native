@@ -289,6 +289,22 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Fix:** it answers from the host queue: appended and not yet played to the end (`hle_audio.c`).
 - **Found on:** [Pokémon Legends: Z-A](../../dm/games/0100F43008C44000/README.md) (19.3.11; one boot).
 
+### Clock-paced AAudio feeder ring and startup hold-off (Android)
+
+- **Symptom:** hang at the splash screen with the game's audio pump thread (`NCA::PumpThread`) blocked forever on `WaitSystemEvent` right after opening and starting `AudioOut` with a queue of startup buffers (8 × 256 frames = 42.67 ms).
+- **Cause:** on non-low-latency Android AAudio streams (`burst >= 480`), `aa_feed_start` and `aa_feeder` pulled from the guest queue unpaced to fill the ring and feed AAudio's initial pre-fill burst (~2,886 frames in ~1.5 ms). Games that queue startup buffers and start `AudioOut` before activating their DSP output node saw all initial buffers drained before the pump started refilling, deadlocking `WaitSystemEvent`.
+- **Fix:** `aa_feeder` in `dm/host/hle_audio.c` paces pulls at ~1.05× real time (`120` frames / `2.38 ms`, with catch-up capped at two steps and reset across suspend/idle), `aa_feed_start` returns immediately without pre-draining, and `aa_take` outputs silence during AAudio's initial pre-fill until one burst has arrived in real time (or 30 ms for short clips).
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11, Sony SCREAM/NCA; AYN Thor with Turnip T30; profile follows in a separate PR).
+- **Check:** `t_audio_feed` (`make -C dm/host/tests GAME=<id> build/t_audio_feed`): startup pacing test with 8 × 256 queued frames, a 3 × 960 pre-fill burst, and a 15 ms wait.
+
+### AudioOut getters on an unopened output and `ContainsAudioOutBuffer`
+
+- **Symptom:** abort in `GetAudioOutSampleRate` / `GetAudioOutChannelCount` / `GetAudioOutSampleFormat` when a second thread queries an `AudioOut` before `OpenAudioOut` finishes registering it, or `CRASH sig=11` at `sdk+0x1e7e24` inside `nn::audio::ContainsAudioOutBuffer` in an FMV player polling buffers after `GetReleasedAudioOutBuffer`.
+- **Cause:** the real SDK's sample rate, channel count, and sample format getters are single loads from the front of the guest `AudioOut` struct (`+0`/`+4`/`+8`) and do not require an open session, whereas `ao(g)` aborted on an unregistered handle. `ContainsAudioOutBuffer` was unhooked and dereferenced the null audout session pointer.
+- **Fix:** `h_au_Rate`, `h_au_Ch`, and `h_au_Fmt` in `dm/host/hle_audio.c` fall back to reading the guest struct's `+0`/`+4`/`+8` words when `objmap_get(g)` is null. `h_au_Contains` implements `nn::audio::ContainsAudioOutBuffer`, scanning pending `a->q` then unreleased `a->rel` under `a->m` (linearizable with `pull_x`'s `rel_tail`-before-`q_head` handoff).
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11, intro FMV player; AYN Thor with Turnip T30; profile follows in a separate PR).
+- **Check:** `t_audio_feed`: unopened getter fallback and `ContainsAudioOutBuffer` checks.
+
 ### Audio device output volume and names
 
 - **Symptom:** an abort in `sm::Initialize` under `audio::GetAudioDeviceOutputVolume` (the game thread, `main+0xee8edc`).

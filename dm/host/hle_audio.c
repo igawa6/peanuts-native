@@ -166,32 +166,35 @@ uint64_t dm_audio_render_calls(void) { return atomic_load_explicit(&g_render_cal
 // other, two-channel output (blocks of 21 ms) had none. A feeder thread takes the game's blocks at the pace the sound card plays them, 1.5 ms looks, into a ring of downmixed frames holding
 // one burst and 5 ms (aa_feeder); the callback plays from the ring, so it comes up short only when the game itself has nothing queued. A low-latency stream (a burst under 10 ms) is left
 // as it was, and DM_AUDIO_FEED=0 / 1 turns the ring off / on for any stream
-enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 240, FEED_MAXCH = 8 };
+enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 120, FEED_STEP_NS = 2380000, FEED_MAXCH = 8 };   // PEANUTS: clock-paced at ~1.05x real time (120 frames / 2.38 ms) so startup buffers drain at real-time pace instead of all at once
 struct aa_out { AAudioStream *s; aout *a; int rate, ch; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
-                int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; };   // the ring, in frames of 48 kHz at the device's channels
+                int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; uint64_t t0; int primed; };   // PEANUTS: the ring, in frames of 48 kHz at the device's channels
 static void *aa_feeder(void *p) {
     struct aa_out *o = p; aout *a = o->a; int16_t tmp[FEED_CHUNK * FEED_MAXCH];
     dm_host_helper_qos(PLAT_QOS_USER_INTERACTIVE);
+    uint64_t next = now_ns();
     while (atomic_load_explicit(&o->frun, memory_order_acquire)) {
+        if (dm_guest_suspended()) { usleep(100000); next = now_ns(); continue; }   // PEANUTS: do not burst-drain after suspend
         uint32_t rt = atomic_load_explicit(&o->rt, memory_order_relaxed), rh = atomic_load_explicit(&o->rh, memory_order_acquire), fill = rt - rh;
-        if (fill < o->target) {
-            uint32_t n = o->target - fill; if (n > FEED_CHUNK) n = FEED_CHUNK;
-            n = (uint32_t)(pull_device_x(a, (uint8_t *)tmp, (uint64_t)n * 2 * o->ch, 0) / (2u * o->ch));   // what the game has queued, no silence
-            if (!n) { usleep(1500); continue; }
-            for (uint32_t i = 0; i < n; i++) memcpy(o->ring + (size_t)((rt + i) & (FEED_RING - 1)) * o->ch, tmp + (size_t)i * o->ch, 2u * o->ch);
-            atomic_store_explicit(&o->rt, rt + n, memory_order_release);
-            if (fill + n < o->target) { usleep(500); continue; }   // the queue gave less than asked: look again soon
-        }
-        usleep(1500);
+        if (fill >= o->target) { usleep(2000); next = now_ns(); continue; }
+        uint64_t now = now_ns();
+        if (next > now) { usleep((useconds_t)((next - now) / 1000)); continue; }
+        if (now - next > 2ull * FEED_STEP_NS) next = now;   // cap catch-up credit to two steps (5 ms)
+        uint32_t n = o->target - fill; if (n > FEED_CHUNK) n = FEED_CHUNK;
+        n = (uint32_t)(pull_device_x(a, (uint8_t *)tmp, (uint64_t)n * 2 * o->ch, 0) / (2u * o->ch));   // what the game has queued, no silence
+        if (!n) { usleep(1500); next = now_ns(); continue; }
+        for (uint32_t i = 0; i < n; i++) memcpy(o->ring + (size_t)((rt + i) & (FEED_RING - 1)) * o->ch, tmp + (size_t)i * o->ch, 2u * o->ch);
+        atomic_store_explicit(&o->rt, rt + n, memory_order_release);
+        next += (uint64_t)FEED_STEP_NS * n / FEED_CHUNK;
     }
     return NULL;
 }
 static void aa_feed_start(struct aa_out *o) {
     if (!o->ring || o->fon) return;
     atomic_store(&o->rh, 0); atomic_store(&o->rt, 0); atomic_store(&o->frun, 1);
+    o->t0 = now_ns(); o->primed = 0;   // PEANUTS: return at once without pre-draining the guest queue; aa_take waits until the first burst is filled in real time
     if (pthread_create(&o->ft, NULL, aa_feeder, o)) { atomic_store(&o->frun, 0); return; }
     o->fon = 1;
-    for (int i = 0; i < 30 && atomic_load(&o->rt) < o->target; i++) usleep(1000);   // the ring is full, or the game has nothing queued, when the stream starts
 }
 static void aa_feed_stop(struct aa_out *o) {
     if (!o->fon) return;
@@ -202,6 +205,11 @@ static void aa_take(struct aa_out *o, uint8_t *dst, uint64_t frames) {
     aout *a = o->a;
     if (!o->fon) { pull_device(a, dst, frames * 2 * o->ch); return; }
     uint32_t rh = atomic_load_explicit(&o->rh, memory_order_relaxed), rt = atomic_load_explicit(&o->rt, memory_order_acquire), n = rt - rh;
+    if (!o->primed) {   // PEANUTS: hold off during AAudio's initial pre-fill burst until one burst has arrived in real time (or 30 ms for a short clip)
+        uint32_t want = o->target > RATE / 200 ? o->target - RATE / 200 : o->target;
+        if (n >= want || (n > 0 && now_ns() - o->t0 >= 30000000ull)) o->primed = 1;
+        else { memset(dst, 0, (size_t)frames * 2 * o->ch); return; }
+    }
     if (n > frames) n = (uint32_t)frames;
     for (uint32_t i = 0; i < n; i++) memcpy(dst + (size_t)i * 2 * o->ch, o->ring + (size_t)((rh + i) & (FEED_RING - 1)) * o->ch, 2u * o->ch);
     atomic_store_explicit(&o->rh, rh + n, memory_order_release);
@@ -556,10 +564,18 @@ HLE_FORCE("_ZN2nn5audio22GetAudioOutBufferCountEPKNS0_8AudioOutE", "buffers appe
     aout *a = ao(g);
     return atomic_load_explicit(&a->q_tail, memory_order_acquire) - atomic_load_explicit(&a->q_head, memory_order_acquire);
 }
-HLE_FORCE("_ZN2nn5audio21GetAudioOutSampleRateEPKNS0_8AudioOutE", "sample rate", int, h_au_Rate, const void *g) { (void)ao(g); return RATE; }
-HLE_FORCE("_ZN2nn5audio23GetAudioOutChannelCountEPKNS0_8AudioOutE", "channel count", int, h_au_Ch, const void *g) { return ao(g)->ch; }
+// PEANUTS(upstream-candidate): the SDK's sample rate / channel count / sample format getters are single loads from the front of the guest AudioOut (+0/+4/+8) and do not require an open session;
+// MLB The Show 26's FMV player queries them on one thread while another is still opening the output, so fall back to the guest struct instead of aborting
+HLE_FORCE("_ZN2nn5audio21GetAudioOutSampleRateEPKNS0_8AudioOutE", "sample rate", int, h_au_Rate, const void *g) {
+    aout *a = objmap_get(g); return a ? RATE : g ? (int)((const uint32_t *)g)[0] : 0;   // PEANUTS(upstream-candidate)
+}
+HLE_FORCE("_ZN2nn5audio23GetAudioOutChannelCountEPKNS0_8AudioOutE", "channel count", int, h_au_Ch, const void *g) {
+    aout *a = objmap_get(g); return a ? a->ch : g ? (int)((const uint32_t *)g)[1] : 0;   // PEANUTS(upstream-candidate)
+}
 HLE_FORCE("_ZN2nn5audio15GetAudioOutNameEPKNS0_8AudioOutE", "device name; the host has only the default device", const char *, h_au_Name, const void *g) { (void)g; return "DeviceOut"; }
-HLE_FORCE("_ZN2nn5audio23GetAudioOutSampleFormatEPKNS0_8AudioOutE", "sample format; PCM16 only", int, h_au_Fmt, const void *g) { (void)ao(g); return FMT_PCM16; }
+HLE_FORCE("_ZN2nn5audio23GetAudioOutSampleFormatEPKNS0_8AudioOutE", "sample format; PCM16 only", int, h_au_Fmt, const void *g) {
+    aout *a = objmap_get(g); return a ? FMT_PCM16 : g ? (int)((const uint32_t *)g)[2] : 0;   // PEANUTS(upstream-candidate)
+}
 // STEINS;GATE RE:BOOT (SDK 20) sets its movie sound's output volume right after opening it; the SDK's versions call the audout session the host never made (a null read at sdk+0x1f2314)
 HLE_FORCE("_ZN2nn5audio17SetAudioOutVolumeEPNS0_8AudioOutEf", "output volume; a gain on the samples the host plays", void, h_au_SetVol, void *g, float v) {
     if (!(v >= 0.f)) v = 0.f; uint32_t b; memcpy(&b, &v, 4); atomic_store_explicit(&ao(g)->vol, b, memory_order_relaxed);
@@ -606,6 +622,21 @@ HLE_FORCE("_ZN2nn5audio20FlushAudioOutBuffersEPNS0_8AudioOutE", "flush appended 
     if (!playing) au_release_pending(a);
     pthread_mutex_unlock(&g_aos_lock);
     return !playing;
+}
+// PEANUTS(upstream-candidate): nn::audio::ContainsAudioOutBuffer (MLB The Show 26 FMV player polls it after draining GetReleasedAudioOutBuffer);
+// a buffer stays contained from AppendAudioOutBuffer until GetReleasedAudioOutBuffer pops it. Scan pending before released so a concurrent pull_x handoff (rel_tail before q_head) is never missed
+HLE_FORCE("_ZN2nn5audio22ContainsAudioOutBufferEPKNS0_8AudioOutEPKNS0_14AudioOutBufferE", "whether a buffer is appended and not yet reclaimed", unsigned, h_au_Contains, const void *g, const gbuf *b) {
+    aout *a = objmap_get(g); if (!a || !b) return 0;
+    int found = 0;
+    pthread_mutex_lock(&a->m);
+    uint32_t qh = atomic_load_explicit(&a->q_head, memory_order_acquire), qt = atomic_load_explicit(&a->q_tail, memory_order_relaxed);
+    for (uint32_t i = qh; i != qt; i++) if (a->q[i & (QMAX - 1)] == b) { found = 1; break; }
+    if (!found) {
+        uint32_t rr = atomic_load_explicit(&a->rel_head, memory_order_relaxed), rw = atomic_load_explicit(&a->rel_tail, memory_order_acquire);
+        for (uint32_t i = rr; i != rw; i++) if (a->rel[i & (RELMAX - 1)] == b) { found = 1; break; }
+    }
+    pthread_mutex_unlock(&a->m);
+    return (unsigned)found;
 }
 
 // Audio input (a microphone): the host has none. SDL3's Switch audio driver lists the input devices when its audio starts (Absolum); the SDK's versions reach the audin service.

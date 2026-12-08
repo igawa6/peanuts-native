@@ -106,7 +106,32 @@ int main(void) {
     int bad; unsigned plain = run(0, &bad), fed = run(1, &bad);
     printf("audio feed: burst of %d frames, %d-frame blocks queued x%d: %u underruns without the ring, %u with it (%d wrong samples)\n", BURST, BF, NB, plain, fed, bad);
     fflush(stdout); assert(plain >= 20);   // a callback comes up short each time: the shallow queue, as in the report
-    assert(fed <= 1 && bad == 0);   // the ring is primed before the stream starts; every sample is the downmix
-    puts("audio feed: six-channel blocks through the stereo path, ring, and underrun accounting passed");
+    assert(fed <= 1 && bad == 0);   // the ring is primed in real time; every sample after the first burst is the downmix
+    // PEANUTS: startup pacing: 8x256 frames queued before the game's pump starts re-appending, plus a 3x960 AAudio pre-fill burst at t=0.
+    // The clock-paced feeder must not drain the whole initial queue in <15 ms (MLB The Show 26 SCREAM audio init deadlock).
+    {
+        static int16_t pcm8[8][BF * 6]; static gbuf blk8[8];
+        memset(&A, 0, sizeof A); memset(&O, 0, sizeof O);
+        A.ch = 6; atomic_init(&A.state, STATE_STARTED); atomic_init(&A.vol, 0x3f800000u);
+        for (int i = 0; i < 8; i++) { blk8[i] = (gbuf){pcm8[i], sizeof pcm8[i], sizeof pcm8[i]}; A.q[i] = &blk8[i]; }
+        atomic_init(&A.q_tail, 8);
+        O.a = &A; O.ch = 2; O.rate = RATE; atomic_init(&O.lost, 0);
+        O.ring = malloc((size_t)FEED_RING * 4); O.target = BURST + RATE / 200;
+        aa_feed_start(&O);
+        for (int c = 0; c < 3; c++) aa_render(NULL, &O, out, BURST);   // AAudio's initial 2880-frame pre-fill burst
+        usleep(15000);
+        uint32_t left = atomic_load(&A.q_tail) - atomic_load(&A.q_head);
+        aa_feed_stop(&O); free(O.ring);
+        printf("audio feed: startup pacing after 3x%d pre-fill + 15 ms: %u of 8 blocks still queued\n", BURST, left);
+        assert(left >= 3 && left <= 6);
+    }
+    // PEANUTS(upstream-candidate): unopened AudioOut getters fall back to the guest struct (matching the SDK's single load) instead of aborting;
+    // ContainsAudioOutBuffer returns 0 for an unopened output and tracks pending + unreleased buffers when open
+    {
+        uint32_t unopen[4] = {0, 0, 0, 1};
+        assert(h_au_Rate(unopen) == 0 && h_au_Ch(unopen) == 0 && h_au_Fmt(unopen) == 0);
+        assert(h_au_Contains(unopen, &blk[0]) == 0);
+    }
+    puts("audio feed: six-channel blocks through the stereo path, ring, startup pacing, and underrun accounting passed");
     return 0;
 }
