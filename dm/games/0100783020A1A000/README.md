@@ -2,7 +2,7 @@
 
 <!-- PEANUTS: a Peanuts Native profile and note (Banana Native has none for this title). -->
 
-Update 1.0.0.55 (v327680); the update holds the whole game (exefs and romfs), so no base copy is extracted. SDK 19.3.14. MonoGame over NVN. Modules `main` and `sdk` only; no `subsdk`, no NRO files.
+Update 1.0.0.55 (v327680). Import needs the base game and the update together: the update's RomFS patches the base's, and the importer refuses the update alone. The resulting `.nup` carries the update's own full exefs and RomFS, so no base copy is kept. The base alone imports as version 0, whose `main` build ID (`320655591c0bd60b...`) is not the profile's, so it is not supported. SDK 19.3.14. MonoGame over NVN. Modules `main` and `sdk` only; no `subsdk`, no NRO files.
 
 ## Status
 
