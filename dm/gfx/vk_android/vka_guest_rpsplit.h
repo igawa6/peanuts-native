@@ -5,7 +5,7 @@
 // that needs the pass resumes it with a variant whose attachments are loaded. A render pass that has been suspended once begins from then on as a variant
 // that stores every attachment (its own store ops could drop a depth buffer the rest of the pass still tests against); until then its first suspension can
 // lose what its store ops drop. The recording thread's open pass is the command buffer's (a command buffer is recorded on one thread at a time).
-// Passes with one subpass, no input or resolve attachments and at most 8 dependencies only; the variants keep the game's dependencies. DM_GUEST_VK_RP_SPLIT=0 leaves the commands where the game put them.
+// Passes with one subpass, no input or resolve attachments and at most 8 dependencies only; the variants keep the game's dependencies. DM_VK_GUEST_RP_SPLIT=0 leaves the commands where the game put them.
 #pragma once
 
 #define RS_FNS(X) X(vkCreateRenderPass) X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdPipelineBarrier) X(vkCmdCopyImage) X(vkCmdCopyBufferToImage) \
@@ -16,7 +16,7 @@
 RS_FNS(RS_DECL)
 #undef RS_DECL
 static int rs_on;
-static void rs_load(void *lib, int on) {   // on: DM_GUEST_VK_RP_SPLIT is not 0 (vka_guest.c)
+static void rs_load(void *lib, int on) {   // on: DM_VK_GUEST_RP_SPLIT is not 0 (vka_guest.c)
     rs_on = on;
 #define RS_LOAD(f) rsr_##f = (PFN_##f)dlsym(lib, #f); if (!rsr_##f) rs_on = 0;
     RS_FNS(RS_LOAD)

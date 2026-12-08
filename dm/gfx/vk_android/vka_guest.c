@@ -41,7 +41,6 @@ GUEST_BIGSTACK(fp_vkCreateGraphicsPipelines)
     X(vkEnumeratePhysicalDevices, VkResult, (VkInstance i, uint32_t *n, VkPhysicalDevice *out), (i, n, out)) \
     X(vkCreatePipelineCache, VkResult, (VkDevice d, const VkPipelineCacheCreateInfo *ci, const VkAllocationCallbacks *a, VkPipelineCache *out), (d, ci, NULL, out))
 #define UNPAREN(...) __VA_ARGS__
-static int env_off(const char *v) { return v && !strcmp(v, "0"); }   // a switch set to 0
 #define FP_WRAP(f, ret, params, args) static PFN_##f fpreal_##f;                                     \
     static ret fp_##f params __attribute__((used));                                                   \
     static ret fp_##f params { FP_IN; ret r = fpreal_##f args; FP_OUT; return r; }                   \
@@ -79,7 +78,7 @@ static VkResult fp_vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *
     VkPhysicalDeviceDescriptorIndexingFeatures want = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES};
     for (const VkBaseInStructure *b = ci->pNext; b; b = b->pNext)
         if (b->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES || b->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES) own = 1;
-    if (!own && features2 && ci->enabledExtensionCount < 63 && !env_off(getenv("DM_GUEST_VK_NONUNIFORM"))) {
+    if (!own && features2 && ci->enabledExtensionCount < 63 && VKA_ENV("DM_VK_GUEST_NONUNIFORM", 1)) {
         VkPhysicalDeviceDescriptorIndexingFeatures have = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES};
         VkPhysicalDeviceFeatures2 f2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &have};
         features2(p, &f2);
@@ -147,7 +146,7 @@ static void open_loader(void) {
     LOADFP(vkCreateShaderModule, , , )
 #undef LOADFP
     features2 = (PFN_vkGetPhysicalDeviceFeatures2)dlsym(loader, "vkGetPhysicalDeviceFeatures2");
-    rs_load(loader, !env_off(getenv("DM_GUEST_VK_RP_SPLIT")));
+    rs_load(loader, VKA_ENV("DM_VK_GUEST_RP_SPLIT", 1));   // default gates: off for a game whose baseline is below their epoch (docs/env_switches.tsv)
 #define LOAD(f) real_##f = (PFN_##f)dlsym(loader, #f); if (!real_##f) die("[RED] guest Vulkan: selected loader lacks " #f);
     GUEST_WSI(LOAD)
 #undef LOAD
