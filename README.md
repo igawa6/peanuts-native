@@ -162,8 +162,8 @@ Peanuts Native 0.1.11 includes 153 games. The Companion column shows whether a g
 | STORY OF SEASONS: Grand Bazaar | `0100DAE01E4C8000` | v655360 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Stray | `010075101EF84000` | 1.0.0 | No | <a href="https://github.com/dnyan007"><img src="https://img.shields.io/badge/dnyan007-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="dnyan007"></a> |
 | Super Mario 3D World + Bowser's Fury | `010028600EBDA000` | 1.2.2 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
-| Super Mario Bros. Wonder | `010015100B514000` | 1.2.1 | Yes |  |
-| Super Mario Odyssey | `0100000000010000` | 1.4.1 | Yes |  |
+| Super Mario Bros. Wonder | `010015100B514000` | 1.2.0, 1.2.1 | Yes |  |
+| Super Mario Odyssey | `0100000000010000` | 1.3.0, 1.4.1 | Yes |  |
 | Super Mario RPG | `0100BC0018138000` | 1.0.1 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Super Smash Bros. Ultimate | `01006A800016E000` | 13.0.5 | No | <a href="https://github.com/bryan-era24"><img src="https://img.shields.io/badge/bryan--era24-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="bryan-era24"></a> |
 | Tetris Effect: Connected | `0100DE501433A000` | 2.0.2.2 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
@@ -312,8 +312,11 @@ After an app update, rebuilding every game is strongly recommended: hold the cov
   and **Play** waits for it, so a modded save never opens without its mod. <!-- PEANUTS: issue #514 -->
 - **Saves**: back up, restore, import and **Delete save data** on the game's **Saves** tab.
 
-A game can also be built on a computer and pushed to the device: see [BUILDER.md](peanuts/docs/BUILDER.md). The builder is tested
-on macOS and Linux. <!-- PEANUTS: builder paragraph trimmed -->
+A game can also be built on a computer and copied to the device. On Windows and Linux,
+[Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), the official Peanuts Native Builder, does it
+in one window: drop the game on it, and it builds the game and copies it to the device over USB. Get it from its
+[latest release](https://github.com/davdxpx/peanuts-native-builder/releases/latest). On macOS a script does the
+same: see [BUILDER.md](peanuts/docs/BUILDER.md). <!-- PEANUTS: builder paragraph trimmed -->
 
 ## Companions
 

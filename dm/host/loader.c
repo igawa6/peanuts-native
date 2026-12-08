@@ -252,6 +252,7 @@ static void read_layout(module_t *m, const char *dir) {
         else if (!strcmp(key, "RO_OFF")) m->ro_off = v;
         else if (!strcmp(key, "DATA_OFF")) m->data_off = v;
         else if (!strcmp(key, "FPS_STATE_OFF")) m->fps_state_off = v;
+        else if (!strcmp(key, "FPS_LIMIT_STATE_OFF")) m->fps_limit_state_off = v;
         else if (!strcmp(key, "OOT_PATCHES")) m->oot_patches = v == 1;
         else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
         else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
@@ -285,6 +286,7 @@ static void read_layout(module_t *m, const char *dir) {
 // target, 0 = the game's own interval logic. The profile's fps_target, overridden by DM_FPS_TARGET (0, 30 or 60); the graphics layer decides the steps and paces presents
 // (hle_nvn.c fstep_tick)
 uint8_t *dm_fps_state;
+uint32_t *dm_fps_limit_state;   // selected host cap, separate from dm_fps_state
 static const char *g_fps_mod;   // the module holding the state page (for the log)
 static unsigned g_oot_patches;
 static void install_fps_state(module_t *m) {
@@ -316,13 +318,17 @@ __attribute__((weak)) void dm_fps_step_fold(void) {}   // hle_fpslock.c; tests t
 static int fpslocker_clock_selected(void);   // PEANUTS: defined below for every platform (the Mac host had a second definition here)
 void dm_fps_state_apply(void) {
     oot_patches_apply();
-    if (!dm_fps_state) return;
+    if (!dm_fps_state) {
+        if (dm_fps_limit_state) dm_fps_step_fold();
+        return;
+    }
     const char *e = getenv("DM_FPS_TARGET"); int t = e ? atoi(e) : DM_GAME_FPS_TARGET;
     if (t != 0 && t != 30 && t != 60) { LOG("[RED] DM_FPS_TARGET=%s: must be 0, 30 or 60; using the game's own frame step", e); t = 0; }
     float f = (float)t; memcpy(dm_fps_state, &f, sizeof f);
-    // PEANUTS: These exact builds have reviewed elapsed-time clocks on Android.
-    if (PLAT_ANDROID && t && (!strcmp(dm_main_build(), "4b159f0f7a360669738390ee8657b4f0") ||
-                             !strcmp(dm_main_build(), "277178b7dba1b6d4949a84778d4abc58"))) {
+    // PEANUTS: the elapsed-time frame step on Android: DM_FPS_ELAPSED_STEP=1, which the launcher passes for a profile with fps_step_elapsed 1 (a game whose rewritten
+    // clock counts elapsed time). The state page exists only for the main build its frame step names (the profile's patches.tsv step_* rows), so the step stays gated by that build
+    const char *es = getenv("DM_FPS_ELAPSED_STEP");
+    if (PLAT_ANDROID && t && es && !strcmp(es, "1")) {
         __atomic_store_n((uint32_t *)(dm_fps_state + 0x3c), 1, __ATOMIC_RELAXED);
     }
     // Render scale of the 3D views (the stubs at Tears of the Kingdom's main+0xd5cc0, Breath of the Wild's main+0x1266880): 1.0 keeps the game's own size and dynamic resolution;
@@ -351,6 +357,14 @@ static void install_key_page(module_t *m) {
     for (int k = 0; k < KEY_N; k++) for (int j = 0; j < k; j++) if (page[m->key_idx[k]] == page[m->key_idx[j]]) die("%s: key page entries %d and %d are both %#llx", m->name, j, k, (unsigned long long)page[m->key_idx[k]]);
     if (mprotect(m->base + m->key_page_off, m->key_page_size, PROT_READ)) die("%s key page mprotect", m->name);
     if (m->fps_state_off) install_fps_state(m);
+    if (!strcmp(m->name, "main")) {
+        uint64_t off = m->fps_limit_state_off;
+        uint64_t end = m->patch_off > 0 ? (uint64_t)m->patch_off : m->back_off ? m->back_off : m->image_size;
+        if (off && (m->fps_state_off || off % 0x4000 || off != m->key_page_off + m->key_page_size ||
+                    off >= end || end - off < sizeof(uint32_t) || off >= m->size || m->size - off < sizeof(uint32_t)))
+            die("%s: frame limit state word out of range", m->name);
+        dm_fps_limit_state = off ? (uint32_t *)(m->base + off) : NULL;
+    }
 }
 
 static void register_gates(module_t *m, const char *dir) {
@@ -451,7 +465,14 @@ static void relocate(module_t *m) {
 // imports are stubs until then. Only data is written, so the same works with code embedded in the iOS executable. An unload binds every relocation that pointed into the NRO again
 static void map_image(module_t *m, const char *dir);
 static uint8_t g_refused[16][32]; static int g_nrefused;   // NROs the pack refused (online SDKs, nro.tsv rows named "refused")
-int nro_refused(const uint8_t sha256[32]) {
+static int g_eos_sdk;   // the game's modules include the Epic Online Services SDK (eos_sdk_in_modules), known once preload_nros has read nro.tsv
+// The game's modules include the EOS SDK: nro.tsv has a refused row that names it ("(Epic Online Services SDK)", nro_collect.py ONLINE_SDKS; a refused row of another online SDK
+// does not count) or an NRO that exports EOS_Platform_Create (an older nro.tsv, written before the refusal). The offline EOS stand-in is on for such a game (hle_eos.c)
+int eos_sdk_in_modules(void) { return g_eos_sdk; }
+static int g_no_nro_tsv;   // the pack has no nro.tsv (preload_nros): 1 until the ro service first asks, then 2 (one line)
+int nro_refused(const uint8_t sha256[32]) {   // asked by ro::RegisterModuleInfo and ro::LoadModule (hle_ro.c)
+    if (g_no_nro_tsv == 1 && __atomic_exchange_n(&g_no_nro_tsv, 2, __ATOMIC_RELAXED) == 1)
+        LOG("[RED] NRO: the game uses the ro service (an NRR or NRO) but the pack has no nro.tsv: no NRO loads and no online SDK is known as refused; prepare the game again");
     for (int i = 0; i < g_nrefused && i < 16; i++) if (!memcmp(g_refused[i], sha256, 32)) return 1;
     return 0;
 }
@@ -480,13 +501,15 @@ static void allocate_modules(int n, FILE *nros) {
 }
 static void preload_nros(const char *dir, FILE *f) {
     char path[1024], line[512]; snprintf(path, sizeof path, "%s/nro.tsv", dir);
-    if (!f) return;
+    const char *off = getenv("DM_NRO");
+    if (!f) { if (!(off && !atoi(off))) g_no_nro_tsv = 1; return; }   // logged once if the game turns out to use nn::ro (nro_refused)
     int n0 = g_nmod; size_t data = 0;
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#' || line[0] == '\n') continue;
         char name[16], hex[65]; unsigned size;
         if (sscanf(line, "%15s %64s %u", name, hex, &size) != 3 || strlen(hex) != 64) die("%s: bad row %s", path, line);
         if (!strcmp(name, "refused")) {   // an online SDK the pack left out (dm/tools/nro_collect.py ONLINE_SDKS): LoadModule refuses its hash
+            if (strstr(line, "(Epic Online Services SDK)")) g_eos_sdk = 1;   // the row's last column names the SDK (nro_collect.py ONLINE_SDKS)
             if (g_nrefused < (int)(sizeof g_refused / sizeof *g_refused)) for (int k = 0; k < 32; k++) sscanf(hex + 2 * k, "%2hhx", &g_refused[g_nrefused][k]);
             g_nrefused++; continue;
         }
@@ -502,6 +525,9 @@ static void preload_nros(const char *dir, FILE *f) {
         g_nmod++;
     }
     fclose(f);
+    int by_row = g_eos_sdk;
+    for (int i = n0; i < g_nmod && !g_eos_sdk; i++) g_eos_sdk = module_sym(&g_mod[i], "EOS_Platform_Create") != NULL;
+    if (g_eos_sdk) LOG("NRO: the modules include the Epic Online Services SDK (%s): the offline EOS stand-in answers it unless DM_EOS_STANDIN=0", by_row ? "a refused row of it" : "an NRO exporting EOS_Platform_Create");
     LOG("NRO: %d modules mapped (%s), loaded when the game asks; initialized data %.1f MB, snapshotted on first load", g_nmod - n0, path, data / 1048576.0);
 }
 
@@ -545,6 +571,15 @@ void nro_load(module_t *m) {
     for (int i = 0; i < g_nmod; i++) if (g_mod[i].loaded && &g_mod[i] != m) n += rebind(&g_mod[i], m, 1);
     pthread_rwlock_unlock(&g_modules_mu);
     LOG("NRO %s loaded (load %u, base %p): %u imports of the modules loaded before bound to it", m->name, m->loads, m->base, n);
+}
+
+// The address an import of `name` binds to when no module defines it (an HLE function or a named stub), for an nn::ro lookup made while guest threads run: the stub table
+// grows under the module write lock, as at an NRO load (hle_ro.c, the offline EOS stand-in's LookupModuleSymbol)
+void *nro_import_stub(const char *name) {
+    pthread_rwlock_wrlock(&g_modules_mu);
+    uint64_t v = resolve_import(NULL, name);
+    pthread_rwlock_unlock(&g_modules_mu);
+    return (void *)(uintptr_t)v;
 }
 
 void nro_unload(module_t *m) {
