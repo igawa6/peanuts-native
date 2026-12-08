@@ -272,7 +272,7 @@ public final class Ctl {
             case "job": pause(r, res); break;
             case "game": {
                 String a = r.action();
-                if (a.equals("stop")) stopGame(res); else if (a.equals("ctl")) gameCtl(r, res); else gameLive(r, res);   // gameLive: pending until the game answers
+                if (a.equals("stop")) stopGame(res); else if (a.equals("ctl")) gameCtl(r, res); else gameLive(r, res);   // stopGame, gameLive: pending until the game answers
                 break;
             }
             case "companion": {   // pending until its thread has the answer; a change is in the library rows of the write that follows
@@ -369,9 +369,12 @@ public final class Ctl {
     }
 
     /**
-     * game, do=stop: what the in-game panel's Stop does to the process, from outside it: the run's record gets the player's "stopped" line (so the launcher
-     * shows no "stopped unexpectedly" notice), then the process named by that record is ended. Only that process: a game process the record does not name
-     * is left alone.
+     * game, do=stop: the in-game panel's Stop, from outside the game. The game is asked to do it itself (GameLink.stop: marked as stopped by the player, the
+     * play time written, its screen finished, then its process ended), and the result stays pending until it answers. Ending the process from here instead
+     * left its screen in the task, and on some phones Android restarted the game for it at once (the Odin 2: every Stop). When the game does not answer in
+     * GameLive.ANSWER_MS (its screen is starting, or it hangs) the process named by the run's record is ended from here, as before: the record gets the
+     * player's "stopped" line first (so the launcher shows no "stopped unexpectedly" notice). Only that process: a game process the record does not name is
+     * left alone.
      */
     private static void stopGame(Result res) throws Request.Bad {
         int pid = gamePid();
@@ -379,13 +382,36 @@ public final class Ctl {
             if (GameReturn.processAlive(app, ":game", -1)) throw new Request.Bad("no_record", "A game process runs but its run record does not name it, so it is not ended from here. Stop it in the game's own panel.");
             throw new Request.Bad("not_running", "No game runs.");
         }
+        Intent i = new Intent(GameLive.ACTION).setPackage(app.getPackageName()).addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("do", GameLive.STOP);
+        boolean[] over = {false};
+        Runnable late = () -> {
+            if (over[0]) return;
+            over[0] = true;
+            try { killGame(pid, res); } catch (Request.Bad e) { res.fail(e.code, e.getMessage()); }
+            done(res);
+        };
+        app.sendOrderedBroadcast(i, null, new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent x) {
+                if (over[0]) return;   // answered after the wait ended: the process was ended from here already
+                over[0] = true;
+                UI.removeCallbacks(late);
+                if (getResultCode() == Activity.RESULT_OK) res.ok("The game was stopped as its panel's Stop does: marked as stopped by the player, its play time written, then its screen and process ended. Unsaved progress is lost.").put("pid", pid).put("answered", true);
+                else try { killGame(pid, res); } catch (Request.Bad e) { res.fail(e.code, e.getMessage()); }   // no receiver: the game's screen is not there
+                done(res);
+            }
+        }, UI, Activity.RESULT_CANCELED, null, null);
+        UI.postDelayed(late, GameLive.ANSWER_MS);
+    }
+
+    /** The game's process ended from the launcher's: the stop without the game's answer */
+    private static void killGame(int pid, Result res) throws Request.Bad {
         try {
             Files.write(new File(app.getFilesDir(), "last-exit.txt").toPath(), "state=stopped\n".getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
         } catch (IOException e) {
-            throw new Request.Bad("unwritable", "The run's record could not be marked as stopped, so the game is left running: " + e.getMessage());
+            throw new Request.Bad("unwritable", "The game did not answer, and the run's record could not be marked as stopped, so the game is left running: " + e.getMessage());
         }
         android.os.Process.killProcess(pid);
-        res.ok("The game was stopped as its panel's Stop does: marked as stopped by the player, then its process ended. Unsaved progress is lost.").put("pid", pid);
+        res.ok("The game did not answer, so its process was ended from the launcher (marked as stopped by the player first). Unsaved progress is lost.").put("pid", pid).put("answered", false);
     }
 
     /**
