@@ -49,12 +49,28 @@ int main(void) {
     expect("multiple fingers in ascending id order (1:(640,540) 5:(320,360))", T0 + 166666670, 11, 2, (want_pt[]){{16666667, 1, 1, 640, 540}, {16666667, 1, 5, 320, 360}});
     dm_touch_set(NULL, 0); touch_fill((uint8_t[0x290]){0}, T0 + 183333337);                 // sample 12: two End
     touch_fill((uint8_t[0x290]){0}, T0 + 200000004);                                         // sample 13: empty
-    // 7 Same id pressed again before End is reported: id 3 down (Start) -> lifted -> immediately down again at (0.5, 0.5) -> this read reports End (old position), the next reports a new Start
+    // 7 Same id pressed again before End is reported: finish the old contact, then leave the id absent before reporting a new Start.
     dm_touch e = {3, 0.25f, 0.25f}; dm_touch_set(&e, 1);
     expect("before the re-press: Start (320, 180)", T0 + 216666671, 14, 1, (want_pt[]){{16666667, 1, 3, 320, 180}});
     dm_touch_set(NULL, 0); e.x = 0.5f; e.y = 0.5f; dm_touch_set(&e, 1);
     expect("re-press: the old End first (320, 180)", T0 + 233333338, 15, 1, (want_pt[]){{16666667, 2, 3, 320, 180}});
-    expect("re-press: then the new Start (640, 360)", T0 + 250000005, 16, 1, (want_pt[]){{16666667, 1, 3, 640, 360}});
+    expect("re-press: no finger after the old End", T0 + 250000005, 16, 0, NULL);
+    expect("re-press: then the new Start (640, 360)", T0 + 266666672, 17, 1, (want_pt[]){{16666667, 1, 3, 640, 360}});
+    dm_touch_set(NULL, 0);
+    touch_fill((uint8_t[0x290]){0}, T0 + 283333339);
+
+    // Android gives two successive contacts the same free finger slot.
+    dm_touch first = {0, 0.25f, 0.25f}, second = {0, 0.75f, 0.5f};
+    dm_touch_set(&first, 1);
+    dm_touch_set(NULL, 0);
+    dm_touch_set(&second, 1);
+    dm_touch_set(NULL, 0);
+    expect("two short taps: first Start (320, 180)", T0 + 300000006, 19, 1, (want_pt[]){{16666667, 1, 0, 320, 180}});
+    expect("two short taps: first End (320, 180)", T0 + 316666673, 20, 1, (want_pt[]){{16666667, 2, 0, 320, 180}});
+    expect("two short taps: no finger between contacts", T0 + 333333340, 21, 0, NULL);
+    expect("two short taps: second Start (960, 360)", T0 + 350000007, 22, 1, (want_pt[]){{16666667, 1, 0, 960, 360}});
+    expect("two short taps: second End (960, 360)", T0 + 366666674, 23, 1, (want_pt[]){{16666667, 2, 0, 960, 360}});
+    expect("empty after both short taps", T0 + 383333341, 24, 0, NULL);
     printf("== %d checks, %d failed ==\n", cases, fails);
     return fails != 0;
 }
