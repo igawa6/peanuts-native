@@ -102,6 +102,20 @@ int main(void) {
       CHECK(!vkpanel_same_mode(nominal, 11111111) && !vkpanel_same_mode(11111111, nominal) && !vkpanel_same_mode(SIXTY, nominal) && !vkpanel_same_mode(nominal, 6944444)
             && !vkpanel_same_mode(20000000, 20833333) && !vkpanel_same_mode(0, nominal), "90 / 120, 60 / 120, 120 / 144, 50 / 48 Hz are other modes; no earlier reading is none");
       vkpanel_seed(&a, 11111111); CHECK(!a.period && a.seed == 11111111, "a change to 90 Hz still starts over"); }
+    // PEANUTS: a nominal first seed (120.00 Hz) on a 117.95 Hz panel, frames held four refreshes (30 fps at 120 Hz), the driver alternating nominal / measured:
+    // without an estimate a same-mode reading replaces the seed, so the measured one gives a grid the four-refresh intervals fall on and the estimate forms
+    { const uint64_t nominal = 8333333, panel = 8478000;
+      vkpanel h = {0}; vkpanel_seed(&h, nominal); uint64_t th = 3000000000ull; int formed = 0;
+      for (int i = 0; i < 3000; i++) {
+          if (i % 240 == 0) vkpanel_seed(&h, (i / 240) & 1 ? nominal : panel);
+          th += 4 * panel; (void)vkpanel_sample(&h, (uint64_t)((int64_t)th + jitter(30000)));
+          formed += h.period != 0;
+      }
+      CHECK(formed > 2400 && vkpn_absdiff(h.period, panel) < 500, "hold 4 on a nominal seed: estimate on %d of 3000 frames, period %llu", formed, (unsigned long long)h.period);
+      vkpanel k = {0}; vkpanel_seed(&k, nominal); vkpanel_seed(&k, panel);
+      CHECK(k.seed == panel && !k.period, "no estimate yet: the newer same-mode reading is the seed");
+      uint64_t tk = run(&k, 5000000000ull, panel, 400, NULL); (void)tk; uint64_t per = k.period;
+      vkpanel_seed(&k, nominal); CHECK(k.seed == panel && k.period == per, "with an estimate a same-mode reading keeps seed and estimate"); }
 
     // readings off the grid (a few, not in a row long enough) and repeats are left out
     uint64_t was = p.period;

@@ -38,7 +38,10 @@ static inline int vkpanel_same_mode(uint64_t was_ns, uint64_t now_ns) { return w
 // another starts over
 static inline void vkpanel_seed(vkpanel *p, uint64_t refresh_ns) {
     if (refresh_ns < VKPN_MIN_NS || refresh_ns > VKPN_MAX_NS) { if (p->seed) { p->seed = 0; vkpanel_reset(p, 0); } return; }
-    if (vkpanel_same_mode(p->seed, refresh_ns)) return;
+    // PEANUTS: same mode and no estimate yet: take the newer reading as the seed (its grid until measured). A first reading of the nominal 8.333 ms on a panel that
+    // runs 117.95 Hz is 1.7 % off: kept, a frame held four refreshes (30 fps at 120 Hz) lands 0.58 ms off a seed grid that allows ref/16 (0.52 ms), every reading was
+    // off the grid and the estimate never formed; the measured reading of the alternation is its rescue. With an estimate the estimate is kept
+    if (vkpanel_same_mode(p->seed, refresh_ns)) { if (!p->period) p->seed = refresh_ns; return; }
     p->seed = refresh_ns; vkpanel_reset(p, 0);
 }
 // One actual present time, in the order the display reports them. Intervals between presents are whole numbers of refreshes (a game frame held for two, a refresh
