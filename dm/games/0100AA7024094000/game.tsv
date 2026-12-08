@@ -1,0 +1,39 @@
+# Game profile of MLB The Show 26 (Switch, update 1.0.17 = v1114112)
+# Format: see dm/games/README.md
+# San Diego Studio's proprietary engine on SDK 19.3.11, NVN. Shaders are raw GLSLC outputs inside NSW/SHADERS/*.fxbnvn.
+# See README.md for device testing status (Turnip T30 playable; Qualcomm system driver hangs entering 3D).
+
+# ---- Identity ----
+title_id	0100AA7024094000
+program_id	0100AA7024094000
+
+# ---- App ----
+name	MLB The Show 26
+ipa	MLBTheShow26.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v1114112	1.0.17	main=71e86c764751f768e61acbaf7a20919e	sdk=df7a3960c74c3a4803f826c587153252
+package	v1114112
+shader_versions	v1114112
+
+# ---- Files ----
+# every module main imports from
+modules	main sdk
+romfs_marker	NSW/AUDIO/PXP.SKX
+zip_store	.bik:.bk2:.bmp:.ctl:.dat:.dll:.dsd:.g4b:.key:.mex:.oeb:.skx:.spf:.tga:.xbn:.xvag
+
+# ---- Memory ----
+# Survey estimate (dm/games/profile_guess.py; not runtime-measured): main sets a heap of at most the pool - 64 MB
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# Measured on device: rewritten modules (main 0x4c04000 + sdk 0xd1c000 = 0x5a00000 = 90 MiB) exceed the 64 MiB default; without mem_used nninitStartup asks SetHeapSize(0xc9400000) and aborts with Result 0x1003 at main+0x5b1b60
+mem_used	0x5e00000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/NSW/=nsw /AND/=and /CROSS/=cross /PS4/=ps4 /FLUX/=flux /FRONTEND/=frontend /PS5/=ps5 /BOOT/=boot
+shader_note	MLB The Show 26 shaders
