@@ -276,6 +276,13 @@ To enroll a cut for any game's own module:
 - **Fix:** for a front patch area, reserve a zero-filled 16 KB state page immediately after the key page by extending `IMAGE_SIZE`. The existing Mac and iOS loaders map it with the BSS; no padding is added to the game binary. Ordinary modules retain their existing layout.
 - **Found on:** [ASTRAL CHAIN](../../dm/games/01007300020FA000/README.md#frame-rate).
 
+### Code-only main stubs
+
+- **Symptom:** A build-specific code rewrite advertises frame-step state in its fixups even when the stub only changes guest code.
+- **Cause:** Registering a `FRAME_STEP` function coupled stub emission to frame-state allocation.
+- **Fix:** A code-only function sets `uses_state = False`. The rewriter still emits its stubs and passes `ctx.state = 0`. Existing frame-step functions keep their state page and the `FPS_LIMIT_STATE_OFF` fixup when they request `limit_only`.
+- **Found on:** Tape to Tape 1.0.0, whose first-object rewrite uses code-only stubs.
+
 ### Code written for other addresses, moved into the patch area
 
 - **Symptom:** a community frame-rate mod's helpers live in the game's own code caves (padding, empty functions) and its hooks branch there; copying them there overwrites game code, and a profile that moved them with its own `patches.py` could not come as a build kit (kits carry no code).

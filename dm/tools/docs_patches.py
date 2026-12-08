@@ -425,10 +425,11 @@ def build_rows(gs):   # {build ID: [(game, display version, module)]}
 
 
 def frame_step_sites(fn):   # (offset, reason) of each site a FRAME_STEP function writes, and whether it marks a render-scale stub
+    state = 0x9000000 if getattr(fn, 'uses_state', True) else 0
     pos, puts = [0x8000000], []
     def emit(w): pos[0] += 4
     ctx = types.SimpleNamespace(here=lambda: pos[0], emit=emit, site=lambda off, orig: None, put=lambda off, words, why: puts.append((off, why)),
-                                state=0x9000000, render_scale=0, build_id=None, counter=lambda reg, off: None)
+                                state=state, render_scale=0, build_id=None, counter=lambda reg, off: None)
     fn(ctx)
     return sorted(puts), ctx.render_scale
 
@@ -555,8 +556,9 @@ def page():
             if bid in fs:
                 sites, scale = frame_step_sites(fs[bid]); n_fs += len(sites)
                 fold = len(sites) > 12   # a long list (ASTRAL CHAIN's) folds
-                if fold: lines += [f'  <details><summary>{len(sites)} frame-step sites</summary>', '']
-                for off, why in sites: lines.append(f'  - frame step `+{off:#x}`: {why}')
+                kind = 'frame step' if getattr(fs[bid], 'uses_state', True) else 'main stub'
+                if fold: lines += [f'  <details><summary>{len(sites)} {kind.replace(" ", "-")} sites</summary>', '']
+                for off, why in sites: lines.append(f'  - {kind} `+{off:#x}`: {why}')
                 if fold: lines += ['', '  </details>', '']
                 if scale: lines.append('  - render scale stub (the launcher offers DM_RENDER_SCALE)')
             if caps.get(bid): lines.append(f'  - launcher capabilities: {", ".join(caps[bid])}')

@@ -267,6 +267,47 @@ class Tools(unittest.TestCase):
                         self.assertEqual(tuple(offsets), slots)
                         self.assertIn('x16, [x17]', [i.op_str for i in body if i.mnemonic == 'str'])
 
+    def test_main_stub_state_metadata(self):
+        build_id = bytes(range(16)).hex()
+        code = struct.pack('<4I', 0xD503201F, 0x1000, 0xD503201F, 0xD65F03C0)
+        ro = struct.pack('<4s6i', b'MOD0', 0x1000, 0, 0, 0, 0, 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / 'main'
+            for mode, bss in (('frame', 0x5000), ('limit', 0x5000), ('code', 0x5000), ('code', 0x8000000)):
+                with self.subTest(mode=mode, bss=hex(bss)):
+                    profile = root / mode / '0100000000000000'
+                    profile.mkdir(parents=True, exist_ok=True)
+                    env = dict(os.environ, DM_GAME=profile.name, DM_GAMES_DIR=str(profile.parent), DM_REWRITE_J='1')
+                    (profile / 'patches.py').write_text(
+                        'def stub(ctx):\n'
+                        '    ctx.site(8, "1f2003d5")\n'  # nop
+                        '    ctx.put(8, [0xD503205F], "synthetic stub")\n'  # wfe
+                        + ('    ctx.limit_only = 1\n' if mode == 'limit' else '')
+                        + ('stub.uses_state = False\n' if mode == 'code' else '')
+                        + f'FRAME_STEP = {{{build_id!r}: stub}}\n',
+                        encoding='utf-8',
+                    )
+                    src.write_bytes(make_nso((code, ro, bytes(16)), compress=(0, 0, 0), bss=bss))
+                    out = root / f'{mode}-{bss:x}'
+                    command = [sys.executable, 'dm/tools/patch_nso.py', src, out, 'main', '--target', 'android']
+                    result = subprocess.run(command, cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+                    image = (out / 'main.patched.bin').read_bytes()
+                    self.assertEqual(struct.unpack_from('<I', image, 8)[0], 0xD503205F)
+                    fixups = (out / 'main.fixups.tsv').read_text(encoding='utf-8')
+                    metadata = dict(line[2:].split('\t', 1) for line in fixups.splitlines()
+                                    if line.startswith('# ') and '\t' in line)
+                    state_keys = {'FPS_STATE_OFF', 'FPS_LIMIT_STATE_OFF'}
+                    expected = {'frame': {'FPS_STATE_OFF'}, 'limit': {'FPS_LIMIT_STATE_OFF'}, 'code': set()}[mode]
+                    self.assertEqual(metadata.keys() & state_keys, expected)
+                    key_end = int(metadata['KEY_PAGE_OFF'], 0) + 0x4000
+                    for key in expected:
+                        self.assertEqual(int(metadata[key], 0), key_end)
+                    if bss == 0x8000000:
+                        self.assertLess(int(metadata['PATCH_OFF'], 0), 0)
+                        self.assertEqual(int(metadata['IMAGE_SIZE'], 0), key_end)
+
     def test_image_with_sparse_bss(self):   # nso.py's output file: the whole memory image, bss as a zero tail it never allocates
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp) / 'main', Path(tmp) / 'main.bin'; src.write_bytes(make_nso())
