@@ -6,11 +6,11 @@
 set -u
 cd "$(git rev-parse --show-toplevel)"
 base=$(git merge-base HEAD "${1:?usage: pr_checks.sh <base ref>}") || { echo "no merge-base with $1"; exit 2; }
-out=${RUNNER_TEMP:-${TMPDIR:-/tmp}}/pr-checks.$$
-mkdir -p "$out"
-git worktree add -q --detach "$out/base" "$base" || exit 2
+# a folder of this run's own (mktemp): another run at the same time, in this clone or another, never shares it, and only this run's folder is removed
+out=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/pr-checks.XXXXXX") || exit 2
 trap 'git worktree remove --force "$out/base" >/dev/null 2>&1; rm -rf "$out"' EXIT
 trap 'exit 130' INT TERM   # stop here (the EXIT trap cleans up) rather than run the rest against a removed worktree
+git worktree add -q --detach "$out/base" "$base" || exit 2
 head=$(pwd)
 new=0
 echo "pull request checks: HEAD $(git rev-parse --short HEAD) against the merge-base $(git rev-parse --short "$base")"
@@ -39,15 +39,25 @@ check "game patches index (docs_patches.py --check)" python3 dm/tools/docs_patch
 check "symptom index (docs_symptoms.py --check)" python3 dm/tools/docs_symptoms.py --check
 check "environment switches (env_switches.py --check)" python3 dm/tools/env_switches.py --check
 check "advanced settings (advanced_switches.py --check)" python3 dm/tools/advanced_switches.py --check
+check "runtime profile C regions (gen_runtime_profile.py c-regions --check)" python3 dm/peanuts/profile/gen_runtime_profile.py c-regions --check
 check "runtime profiles (gen_runtime_profile.py check-all)" python3 dm/peanuts/profile/gen_runtime_profile.py check-all
 check "profiles (check-profiles.sh)" sh peanuts/scripts/check-profiles.sh
 
-# 3. Hunk markers in upstream files (upstream-update.sh --check <merge-base>): the hunks this pull request adds to upstream files without a
-#    PEANUTS marker (the check reads only base..HEAD, so what the base already carries is not counted)
-if (cd "$head" && sh peanuts/scripts/upstream-update.sh --check "$base" > "$out/m.head" 2>&1); then
-    echo "ok    hunk markers (upstream-update.sh --check): every upstream hunk this pull request adds is marked"
+# 3. Publishing rules (check-publish.sh <merge-base>): no AI attribution in the commits this pull request adds, no private data in the files it
+#    changes. A private-data line its file already had at the merge-base is not held against it (pr_ready.py drops it the same way)
+if (cd "$head" && sh peanuts/scripts/check-publish.sh "$base" > "$out/p.head" 2>&1); then
+    echo "ok    publishing rules (check-publish.sh): no AI attribution, no private data"
 else
-    new=1; echo "NEW   hunk markers (upstream-update.sh --check):"; tail -n 20 "$out/m.head" | sed 's/^/  /'
+    while IFS= read -r l; do
+        rest=${l#*:}
+        case $rest in [0-9]*:*) git show "$base:${l%%:*}" 2>/dev/null | grep -qF -- "${rest#*:}" && continue ;; esac
+        echo "$l"
+    done < "$out/p.head" > "$out/p.new"
+    if grep -qv ':$' "$out/p.new"; then   # a finding, not only the headings above the dropped lines
+        new=1; echo "NEW   publishing rules (check-publish.sh, peanuts/docs/CONTRIBUTING.md \"Publishing rules\"):"; head -n 30 "$out/p.new" | sed 's/^/  /'
+    else
+        echo "base  publishing rules (check-publish.sh): only lines the files already had at the merge-base"
+    fi
 fi
 
 # 4. New-game rules (peanuts/docs/CONTRIBUTING.md, "A new-game pull request"): a vk_prewarm.bin the pull request adds fails it (we build seeds

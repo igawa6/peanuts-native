@@ -1,4 +1,4 @@
-"""Back keeps your place: Settings, Advanced and a game's page come back where they were (UPSTREAM-EDITS Round 41).
+"""Back keeps your place: Settings, Advanced and a game's page come back where they were.
 
 MainActivity builds a page anew for every change, in a new ScrollView without a view id, so nothing kept where the page was: Back from Advanced, a rotation
 or a window resize, and the activity made again (dark mode, a fold, Android ending the process) showed Settings at the top, and a controller's focus on its
@@ -44,6 +44,18 @@ class Hooks(unittest.TestCase):
         close = method(self.src, 'private void closeAdvanced(')
         self.assertLess(close.index('build();'), close.index('PagePlace.uncover(pageScroll())'), 'and put back once the page is built again')
 
+    def test_back_from_game_returns_to_library_place(self):
+        game = method(self.src, 'void gameSettings(Game g)')
+        self.assertLess(game.index('if (gameBox.isInTouchMode()) libraryPlace ='), game.index('build();'))
+        self.assertLess(game.index('\n            libraryCover = g.titleId;'), game.index('build();'))
+        page = method(self.src, 'private void page(boolean settings)')
+        self.assertLess(page.index('!settings && settingsGame != null'), page.index('settingsGame = null;'))
+        self.assertLess(page.index('Library.restoreCover(this, libraryCover)'), page.index('build();'))
+        self.assertLess(page.index('build();'), page.index('isInTouchMode()) libraryPlace.restore(pageScroll())'))
+        self.assertLess(page.index('libraryPlace.restore(pageScroll())'), page.index('libraryPlace = null;'))
+        conf = method(self.src, 'public void onConfigurationChanged(')
+        self.assertLess(conf.index('libraryPlace = null;'), conf.index('build();'))
+
     def test_rotation_keeps_every_page(self):
         conf = method(self.src, 'public void onConfigurationChanged(')
         self.assertLess(conf.index('PagePlace.of(pageScroll())'), conf.index('build();'))
@@ -57,8 +69,8 @@ class Hooks(unittest.TestCase):
         self.assertLess(create.index('build();'), create.index('PagePlace.restore(saved, pageScroll())'))
 
     def test_hooks_marked(self):
-        lines = [l for l in self.src.splitlines() if 'PagePlace' in l or 'place.restore(' in l]
-        self.assertEqual(len(lines), 6, lines)
+        lines = [l for l in self.src.splitlines() if 'PagePlace' in l or 'place.restore(' in l or 'libraryPlace.restore(' in l]
+        self.assertEqual(len(lines), 9, lines)
         for l in lines:
             self.assertIn('// PEANUTS', l, l)
 

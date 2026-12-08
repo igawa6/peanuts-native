@@ -16,7 +16,7 @@ END = '<!-- end of gallery -->'
 PER_ROW = 3
 
 
-def _dropped(tid):   # PEANUTS: a profile Peanuts Native does not carry (peanuts/upstream-dropped.txt: the Switch 2 profiles)
+def _dropped(tid):   # PEANUTS: a profile Peanuts Native does not carry (peanuts/scripts/dropped.py: the Switch 2 profiles)
     sys.path.insert(0, str(REPO / 'peanuts/scripts'))
     import dropped
     return dropped.dropped_title(tid)
@@ -73,4 +73,4 @@ if __name__ == '__main__':
     if '--check' in sys.argv[1:]:
         if OUT.read_text(encoding='utf-8') != text: sys.exit(f'{OUT.name}: the gallery is out of date: run dm/tools/docs_gallery.py')
     else:
-        OUT.write_text(text, encoding='utf-8')
+        OUT.write_text(text, encoding='utf-8', newline='\n')   # LF on Windows too: the file is kept byte for byte (.gitattributes: -text)

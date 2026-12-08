@@ -43,6 +43,12 @@ public final class RecentGames {
         }, "peanuts-recent").start();
     }
 
+    /** The title ID of the game started last, or null (Game art without a focused game: dev.peanuts.ui.GameArt). Does its own I/O */
+    public static String latest(Context c) {
+        List<Entry> list = load(c);
+        return list.isEmpty() ? null : list.get(0).titleId;
+    }
+
     /** Re-publishes the current top 3 (e.g. after a rename is noticed elsewhere); normally {@link #touch} does this on its own */
     public static void refresh(Context c) { publish(c, load(c)); }
 

@@ -85,7 +85,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('soundsRow = new PUi.Setting(a, "", "Sounds", v -> {', lib)
         self.assertIn('Sounds.on(a, !Sounds.on(a));', lib)
         sections = (UI / 'SettingsSections.java').read_text(encoding='utf-8')
-        self.assertIn('new Group("Feel", r("Haptics", "controller"), r("Motion", "play"), r("Sounds", "sound")),', sections)
+        self.assertIn('new Group("Feel", r("Haptics", "haptics"), r("Motion", "motion"), r("Sounds", "sound")),', sections)
         self.assertIn('put(m, "Sounds", ', (UI / 'SettingsHelp.java').read_text(encoding='utf-8'))
         self.assertIn('"sound":', (REPO / 'peanuts/scripts/icons.py').read_text(encoding='utf-8'))
 

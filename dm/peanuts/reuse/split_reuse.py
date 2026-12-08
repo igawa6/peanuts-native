@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# PEANUTS (issue #120, peanuts/UPSTREAM-EDITS.md Round 26): the shader split keeps, across builds, the scan result of every game file whose content did not change,
+# PEANUTS (issue #120): the shader split keeps, across builds, the scan result of every game file whose content did not change,
 # and scans only the others. dm/gfx/tools/shader_split.py's pooled() asks it before a scan (fill) and gives it the results after (store); see
 # peanuts/docs/INCREMENTAL-BUILD.md, "The split".
 #

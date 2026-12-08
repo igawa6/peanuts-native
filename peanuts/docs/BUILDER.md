@@ -1,6 +1,20 @@
-# Building a game for Peanuts Native in one command
+# Building a game for Peanuts Native on a computer
 
-`peanuts_build.py` takes a game from its files to the phone:
+A computer builds a game much faster than the phone. There are two ways to do it.
+
+## Peanuts Native Builder
+
+[Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder) is the official Peanuts Native Builder, a desktop app for Windows 10 and 11 (64-bit) and for Linux on 64-bit x86 (glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36 and newer, with X11 or Wayland). Drop a game's `.nsp`, `.xci`, `.nsz`, `.xcz` or `.nup` files, or its dump folder, on its window: it shows the game's version and DLC and whether that version is supported, builds the game's pack, and copies the game and its pack to the device over adb, by USB cable or Wi-Fi. It can also bring every device up to date, back up their saves, and set up a new device with Peanuts Native.
+
+- Get it from its [latest release](https://github.com/davdxpx/peanuts-native-builder/releases/latest). On Windows take the setup, which installs for your user only, or the portable zip. On Linux take the AppImage: make it executable (its Properties, or `chmod +x`) and start it, with nothing to install and no root. Each updates itself. Its [README](https://github.com/davdxpx/peanuts-native-builder#readme) shows each step.
+- On Linux, a device plugged in by USB needs the udev rules for Android (`android-sdk-platform-tools-common` on Debian and Ubuntu, `android-udev` on Arch).
+- Bring your own `prod.keys` and game files. The builder contains no keys, firmware or game files and never downloads any.
+- It talks to the device through the adb server and the app's control interface ([CONTROL.md](CONTROL.md)).
+- A problem with the builder itself goes to [its own issues](https://github.com/davdxpx/peanuts-native-builder/issues).
+
+## One command: `peanuts_build.py`
+
+On macOS, and for work on this repository, `peanuts_build.py` takes a game from its files to the phone. In the rest of this page, "the builder" means this script:
 
 1. **Import**: `.nsp`, `.xci`, `.nsz` or `.xcz` files become a `.nup` (`nximport_cli`, built from `dm/peanuts/import` with cmake the first time).
 2. **Pack**: `scripts/pack_android.py` makes the pack from the `.nup` (or from a dump folder, which skips step 1).
@@ -102,7 +116,7 @@ A game whose profile (`dm/games/<titleID>/shader_map.tsv`) has `/glslc_capture/`
 
 ## Oodle and Unreal games a PC builds itself
 
-On Linux and macOS (x86-64 or arm64) the builder does that step itself for the games below. Each game's shader keys were checked on a PC against its profile; on arm64 macOS that was FINAL FANTASY RESONANCE so far, and the key check below holds there for the others too.
+On Linux and macOS (x86-64 or arm64) the builder does that step itself for the games below. Which games those are is each game's own fact: a `pc_build.tsv` in its profile folder with a `decode` row (`oodle`, `unreal`, or `refuse` and the reason). To add a game, check its keys on a PC as below and add that file; it is not part of the game's kit. Each game's shader keys were checked on a PC against its profile; on arm64 macOS that was FINAL FANTASY RESONANCE, Minecraft Dungeons II and LEGO 2K Drive so far, and the key check below holds there for the others too.
 
 | Game | What the PC does | Checked |
 |---|---|---|
@@ -114,10 +128,12 @@ On Linux and macOS (x86-64 or arm64) the builder does that step itself for the g
 | OCTOPATH TRAVELER 0 (`01005270232F2000`) | the same | its 10,596 streams and 10,324 keys; a build from its game files was not run on a PC yet |
 | SHIN MEGAMI TENSEI V: Vengeance (`010069C01AB82000`) | reads inline Unreal pak shaders with `unoodle` | 19,746 of 19,746 keys on 1.0.3 (x86-64 Linux, 2026-11-30) |
 | DRAGON QUEST III HD-2D Remake (`01003E601E324000`) | reads its Unreal shader archives (LZ4, no Oodle) | 47,298 of 47,298 keys |
+| Minecraft Dungeons II (`0100A7C01B792000`) | decodes its IoStore shader libraries (Oodle Leviathan) with `unoodle` | 15,826 of 15,826 keys on 1.1.3.0, arm64 macOS; needs the worker built with `-fno-strict-overflow` ([Leviathan on arm64](../../dm/third_party/ooz/README.md#leviathan-on-arm64-macos)) |
+| LEGO 2K Drive (`0100739018020000`) | reads its Unreal shader archives (LZ4, no Oodle) | 15,885 of 15,885 keys on 1.17 with 14 DLC, arm64 macOS |
 
 - **`unoodle`** is a small worker built from the open-source ooz decoder in [`dm/third_party/ooz`](../../dm/third_party/ooz/README.md). It is GPL-3.0-or-later and a program of its own: the builder's tools start it and talk to it over a pipe (`DM_OODLE_OOZ`). It is for the PC builder only: it is not in the APK, not in the on-device build and not in any release file. Its licence as that folder's README records it: the decoder's source file carries a GPL-3.0-or-later notice, but the ooz project has no licence file, and its files without a notice that hold decoder code are left out. The builder compiles it into `peanuts/.build/ooz` the first time such a game is built. It needs x86-64 or arm64 (on arm64 the decoder's SSE2 intrinsics come from `ooz_neon.h`, in NEON), g++ or clang++, and the `patch` program.
 - On Linux the builder compiles the `_nxaes` module for Unreal games so it can read encrypted pak indexes. It needs gcc or clang and Python's headers (`python3-dev` or `python3-devel`). macOS needs none: the pak reader uses the system's CommonCrypto. The split decodes the archives into `<TITLE ID>-work/android-shaders/ue_shaders` and reuses them while the game's paks are the same.
-- **ooz is not the game's own decoder**, and an Oodle stream has no checksum. So the pack is made only if the shader keys that come out of the split are exactly the ones in the game's profile; each key is a hash of its shader's bytes. With one key missing or one key more the build stops with a `[RED]` message that names the ooz decoder, and nothing it decoded is used. The usual cause is game files of another version than the profile's; build on the device then.
+- **ooz is not the game's own decoder**, and an Oodle stream has no checksum. So the pack is made only if the shader keys that come out of the split are exactly the ones in the game's profile; each key is a hash of its shader's bytes. With one key missing or one key more the build stops with a `[RED]` message that names the ooz decoder, and nothing it decoded is used. The usual cause is game files of another version than the profile's; build on the device then. A worker built before `-fno-strict-overflow` was in `build.sh` decodes Oodle Leviathan wrongly on arm64 macOS, with no error of its own (the split then stops at `neither an LSLG record nor an NVN2 one`); the builder rebuilds it when `build.sh` is newer.
 - Where the worker cannot be built (another processor, no compiler), the Unreal games are refused as above and Arceus and Z-A stop before the import with the reason. On Windows nothing changes: these games are refused as before. Other games with Oodle-compressed files (for example Bayonetta 3) are not on the list, because their decode was not checked on a PC; they still stop at the shader split.
 - `DM_OODLE_OOZ` set by you (a worker you built with `dm/third_party/ooz/build.sh`) is used for any game, with the same key check.
 - Double Dragon Revive (`01006AE02236C000`): set `DM_OODLE_OOZ` to that worker to decode its IoStore libraries, or supply the decoded `DM_UE_SHADERS` folder for the version being packed. Its [two-build split](../../dm/games/01006AE02236C000/README.md#shaders) contains 18,510 keys, including 13 read directly from NROs.
@@ -183,8 +199,8 @@ with the defaults, the same `dmsh_vk.lib` byte for byte; FINAL FANTASY RESONANCE
 | Platform | State |
 |---|---|
 | macOS | Tested end to end: Link's Awakening 1.1.0 from its `.nsp` files to an AYN Thor in 4 min 17 s (import 14 s, pack 3 min 37 s, push 26 s); the pack is the phone's byte for byte |
-| Linux | Tested end to end: Breath of the Wild 1.9.0 with both DLC from its `.nsp` files to an AYN Thor. Import (28.9 GiB, 87,848 files, `verify` ok) 31 min, rewrite and shader translation (19,592 shaders, all valid) and pack 45 min, push to the Thor's microSD 78 min, and the game boots from the pushed pack. Run on the distribution's Python 3.14 with a venv for `zbic`, gcc, cmake and .NET 10. The pack was not compared byte for byte with a phone-built one |
-| Windows | Written, not yet tested |
+| Linux | Tested end to end: Breath of the Wild 1.9.0 with both DLC from its `.nsp` files to an AYN Thor. Import (28.9 GiB, 87,848 files, `verify` ok) 31 min, rewrite and shader translation (19,592 shaders, all valid) and pack 45 min, push to the Thor's microSD 78 min, and the game boots from the pushed pack. Run on the distribution's Python 3.14 with a venv for `zbic`, gcc, cmake and .NET 10. The pack was not compared byte for byte with a phone-built one. On Linux, [Peanuts Native Builder](#peanuts-native-builder) also builds games and copies them to the device |
+| Windows | Written, not yet tested. On Windows, [Peanuts Native Builder](#peanuts-native-builder) builds games and copies them to the device |
 
 A tester on Windows should run and report:
 

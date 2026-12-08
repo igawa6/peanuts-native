@@ -135,7 +135,7 @@ public final class BuildLogUi {
         a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SAVE, zip.getPath()).apply();   // the picker may outlive this process
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, zip.getName());
         try { a.startActivityForResult(i, REQ_SAVE, onThisDisplay(a)); }
-        catch (ActivityNotFoundException e) { Toast.makeText(a, "This phone has no file picker to save with.", Toast.LENGTH_LONG).show(); }
+        catch (ActivityNotFoundException e) { Toasts.makeText(a, "This phone has no file picker to save with.", Toast.LENGTH_LONG).show(); }
     }
 
     /** The file picker's answer (LibrarySettings.result asks here first); true when it was Save to a folder's */
@@ -160,7 +160,7 @@ public final class BuildLogUi {
                 msg = "The build log was not saved: " + sentence(e.getMessage());
             }
             String fm = msg;
-            MAIN.post(() -> Toast.makeText(app, fm, Toast.LENGTH_LONG).show());
+            MAIN.post(() -> Toasts.makeText(app, fm, Toast.LENGTH_LONG).show());
         }, "peanuts-build-log-save").start();
         return true;
     }
@@ -262,7 +262,7 @@ public final class BuildLogUi {
     /** The worker could not read what Share log needs (no access to a folder, an unreadable file): said, nothing shared */
     private static void notRead(Activity a, Exception e) {
         Log.w(TAG, "share log: " + e);
-        Toast.makeText(a, "The logs could not be read: " + sentence(e.getMessage()), Toast.LENGTH_LONG).show();
+        Toasts.makeText(a, "The logs could not be read: " + sentence(e.getMessage()), Toast.LENGTH_LONG).show();
     }
 
     /** The choice: two rows, the game run and the build, each with its line */
@@ -270,8 +270,12 @@ public final class BuildLogUi {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         AlertDialog[] d = new AlertDialog[1];
-        box.addView(new PUi.Setting(a, "🎮", "Newest game run", v -> { d[0].dismiss(); shareRun.run(); }).value(run).chevron(a).view);
-        box.addView(new PUi.Setting(a, "🧾", "Newest build", v -> { d[0].dismiss(); shareBuild.run(); }).value(build).chevron(a).view);
+        PUi.Setting r = new PUi.Setting(a, "", "Newest game run", v -> { d[0].dismiss(); shareRun.run(); }).value(run).chevron(a);
+        Icons.tile((TextView) r.view.getChildAt(0), "log-run");
+        box.addView(r.view);
+        PUi.Setting b = new PUi.Setting(a, "", "Newest build", v -> { d[0].dismiss(); shareBuild.run(); }).value(build).chevron(a);
+        Icons.tile((TextView) b.view.getChildAt(0), "log-build");
+        box.addView(b.view);
         d[0] = PUi.sheet(a, title, box).setNegativeButton("Cancel", null).show();
     }
 
@@ -330,7 +334,7 @@ public final class BuildLogUi {
             m.invoke(a, log, digest);
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.w(TAG, "share log: " + e);
-            Toast.makeText(a, "The log could not be shared from here. Settings › Share log sends it.", Toast.LENGTH_LONG).show();
+            Toasts.makeText(a, "The log could not be shared from here. Settings › Share log sends it.", Toast.LENGTH_LONG).show();
         }
     }
 

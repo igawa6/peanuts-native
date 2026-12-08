@@ -18,8 +18,8 @@ import dev.peanuts.build.Companions;
 
 /**
  * The Companion section of a game's page (its Game tab, GameSettings.build; a PEANUTS hook, HOOKS.md): the installed companion and the catalog's version, Install /
- * Update / Remove, and where the companion shows ("Second screen": Physical / Off, Off by default on a device without a second display, kept in the "peanuts" prefs as second_screen_&lt;title ID&gt; for dev.peanuts.Companion
- * to read). Rows are upstream's Ui.Setting and Ui.button, reached through SectionUi.
+ * Update / Remove, and whether the companion loads ("Second screen": Physical / Off, On by default on every device, kept in the "peanuts" prefs as second_screen_&lt;title ID&gt; for
+ * dev.peanuts.Companion to read: a second screen shows it, else a TV or the in-game menu's Companion row). Rows are upstream's Ui.Setting and Ui.button, reached through SectionUi.
  */
 public final class CompanionSection {
     public static final String PREFS = "peanuts", KEY_SECOND_SCREEN = "second_screen_", PHYSICAL = "physical", OFF = "off";
@@ -73,11 +73,8 @@ public final class CompanionSection {
 
     public static String secondScreen(Context c, String titleId) {
         String v = prefs(c).getString(KEY_SECOND_SCREEN + titleId, null);
-        return v != null ? v : dev.peanuts.Companion.hasSecondDisplay(c) ? PHYSICAL : OFF;   // not chosen: Off on a device without a second display
+        return v != null ? v : PHYSICAL;   // not chosen: On, also without a second screen (a TV or the in-game menu shows it)
     }
-
-    /** Whether the user chose the title's Second screen (else {@link #secondScreen} is the device's default) */
-    public static boolean secondScreenChosen(Context c, String titleId) { return prefs(c).contains(KEY_SECOND_SCREEN + titleId); }
 
     public static void secondScreen(Context c, String titleId, String v) {
         prefs(c).edit().putString(KEY_SECOND_SCREEN + titleId, v).apply();
@@ -182,7 +179,7 @@ public final class CompanionSection {
             // A pack built before the app kept the game's original code, which the last start could not add: the companion works with less, and only this row says so
             if (have != null && packNotice != null) body.addView(ui.setting("⚠️", packNotice[0], packNotice[1], null), SectionUi.lp(0, 0));
             String ss = secondScreen(c, titleId);
-            body.addView(ui.setting("📱", "Second screen", ss.equals(OFF) ? (secondScreenChosen(c, titleId) ? "Off: the companion does not load" : "Off: no second screen found, so the companion does not load") : "On: the companion shows on the second scrplay",
+            body.addView(ui.setting("📱", "Second screen", ss.equals(OFF) ? "Off: the companion does not load" : dev.peanuts.Companion.hasSecondDisplay(c) ? "On: the companion shows on the second screen" : "On: Companion in the in-game menu opens it",
                     v -> new AlertDialog.Builder(c).setTitle("Second screen").setSingleChoiceItems(new String[] {"On", "Off"}, ss.equals(OFF) ? 1 : 0, (d, w) -> {
                         dev.peanuts.ui.Feel.picked(d);
                         secondScreen(c, titleId, w == 1 ? OFF : PHYSICAL);
@@ -192,7 +189,7 @@ public final class CompanionSection {
         }
 
         void install(Companions.Item item) {
-            if (root == null) { dev.peanuts.ui.Feel.refused(c); Toast.makeText(c, "Build the game first. Its companion is installed next to the build.", Toast.LENGTH_LONG).show(); return; }
+            if (root == null) { dev.peanuts.ui.Feel.refused(c); dev.peanuts.ui.Toasts.makeText(c, "Build the game first. Its companion is installed next to the build.", Toast.LENGTH_LONG).show(); return; }
             busy = true; busyText = "Downloading version " + item.version + "…";
             render();
             new Thread(() -> {
@@ -205,7 +202,7 @@ public final class CompanionSection {
                     busy = false;
                     installedKnown = false;   // Found in review: the one point this cache is invalidated - an install actually finished, not merely ticked
                     if (ferr == null) dev.peanuts.ui.Feel.accepted(c); else dev.peanuts.ui.Feel.refused(c);   // the install ended: done, or refused
-                    Toast.makeText(c, ferr == null ? "Installed version " + item.version + ". It shows on the second screen the next time the game starts." : "Not installed: " + ferr, Toast.LENGTH_LONG).show();
+                    dev.peanuts.ui.Toasts.makeText(c, ferr == null ? "Installed version " + item.version + ". It shows on the second screen the next time the game starts." : "Not installed: " + ferr, Toast.LENGTH_LONG).show();
                     render();
                 });
             }, "peanuts-install").start();
@@ -228,15 +225,19 @@ public final class CompanionSection {
         void remove(String pkg) {
             new AlertDialog.Builder(c).setTitle("Remove the companion?").setMessage("The dual-screen companion is deleted from this device. The catalog can install it again.")
                     .setPositiveButton("Remove", dev.peanuts.ui.Feel.confirm((d, w) -> {
-                        // off the UI thread: the delete walks shared storage and waits for the package's lock (an install of it may be downloading)
+                        // off the UI thread: the delete walks shared storage and waits for the package's lock (an install of it may be downloading).
+                        // Meanwhile the row says so and its buttons rest, as for an install (it showed nothing, and Remove could be tapped again)
+                        busy = true; busyText = "Removing the companion…";
+                        render();
                         Handler mainUi = new Handler(Looper.getMainLooper());
                         new Thread(() -> {
                             String err = null;
                             try { Companions.remove(root, pkg, c); } catch (IOException | RuntimeException e) { err = e.getMessage() == null ? e.toString() : e.getMessage(); }
                             final String ferr = err;
                             mainUi.post(() -> {
+                                busy = false;
                                 if (ferr != null) dev.peanuts.ui.Feel.refused(c);
-                                Toast.makeText(c, ferr == null ? "Removed" : "Remove failed: " + ferr, ferr == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                                dev.peanuts.ui.Toasts.makeText(c, ferr == null ? "Removed" : "Remove failed: " + ferr, ferr == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
                                 installedKnown = false;
                                 render();
                             });

@@ -46,7 +46,7 @@ General host changes first needed here; each applies to every game:
 - **Oodle's streaming decoder in the Mac host's tool mode** (`hle_oodle.c`, `OodleLZDecoder_*`, `oodle_packs`) and the **PKZ / DAT readers**: [01, Compressed RomFS content](../../../docs/agents/01-extract.md#compressed-romfs-content).
 - **PlatinumGames shader objects** (`pg_shader`): [PlatinumGames' shader objects](../../../docs/reference/shaders.md#platinumgames-shader-objects).
 
-<!-- PEANUTS begin: Android results (#846, codetz7) -->
+<!-- PEANUTS begin: Android results (#846) -->
 ## Android (POCO Pad X1, 2026-11-27)
 
 On the release list from 0.1.10 (`peanuts/release-titles.txt`, so in the default APK), with no readiness row. It is still little tested on Android: the run below is one phone, and the 60 fps mode is experimental.

@@ -15,7 +15,7 @@ LAUNCHER = APP / 'main/java/dev/nxnative/android'
 INGAME = APP / 'main/java/dev/peanuts/ingame'
 RES = APP / 'peanuts/res'
 UI_FILES = [LAUNCHER / 'InGamePanel.java', INGAME / 'GameMenu.java', INGAME / 'Rail.java', INGAME / 'Look.java', INGAME / 'GameRows.java', INGAME / 'BottomMenu.java', INGAME / 'BottomScreen.java', APP / 'main/java/dev/peanuts/ui/MenuFeel.java',
-            APP / 'main/java/dev/peanuts/ui/LayoutChoice.java', APP / 'main/java/dev/peanuts/ui/QuickButton.java']
+            APP / 'main/java/dev/peanuts/ui/LayoutChoice.java', APP / 'main/java/dev/peanuts/ui/QuickButton.java', INGAME / 'PlayersTab.java', INGAME / 'PlayersList.java']
 
 
 def marked(src, call):
@@ -29,7 +29,7 @@ class Hooks(unittest.TestCase):
         for call in ('InGamePanel.frame(this, sh, tabs, scroll)', 'InGamePanel.rail(this, tab, this::showTab)', 'InGamePanel.railFocused()',
                      'InGamePanel.slideIn(this, sheet)', 'InGamePanel.slideOut(this, sheet,', 'InGamePanel.panelBack(this)', 'InGamePanel.laid(this, box, tab)'):
             self.assertTrue(marked(p, call), f'SidePanel: the marked hook {call}')
-        self.assertRegex(p, r'static int TAB_CONTROLS = 2, TAB_GENERAL = 3;\s+// PEANUTS', 'Controls moves behind Cheats and Mods')
+        self.assertRegex(p, r'static int TAB_PERF = 0, TAB_DISPLAY = 1, TAB_CONTROLS = 2, TAB_GENERAL = 3;\s+// PEANUTS', 'Peanuts comes first, Controls behind Cheats and Mods')
         self.assertNotIn('setDuration(180)', p, "upstream's open animation is the quick menu's (InGamePanel.slideIn)")
 
     def test_game_activity(self):
@@ -91,16 +91,19 @@ class Menus(unittest.TestCase):
     def test_the_rail(self):
         mp = (LAUNCHER / 'ModsPanel.java').read_text(encoding='utf-8')
         order = re.findall(r'names\.add\((\w+|"\w+")\)', mp)
-        self.assertEqual(order, ['CHEATS', 'MODS', '"Controls"', '"General"'], 'Performance, Display, then Cheats, Mods, Controls, the settings at the bottom')
+        self.assertIn('asList(InGamePeanuts.TAB, "Performance", "Display")', mp, 'Peanuts first, then Performance and Display')
+        self.assertEqual(order, ['CHEATS', 'MODS', 'PLAYERS', '"Controls"', '"General"'], 'then Cheats, Mods, Players, Controls, the settings at the bottom')
         rail = (INGAME / 'Rail.java').read_text(encoding='utf-8')
-        for tab, ic in (('Performance', 'bolt'), ('Display', 'display'), ('Cheats', 'cheats'), ('Mods', 'mods'), ('Controls', 'controller')):
+        for tab, ic in (('Peanuts', 'peanut'), ('Performance', 'bolt'), ('Display', 'display'), ('Cheats', 'cheats'), ('Mods', 'mods'), ('Players', 'players'), ('Controls', 'controller')):
             self.assertIn(f'case "{tab}": return "{ic}";', rail, f'{tab} has the solid {ic}')
         self.assertIn('"General".equals(tab) ? "Menu settings"', rail, "General is the menu's own settings")
 
     def test_the_game_menu(self):
         b = (LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8')
         rows = re.findall(r'new GameMenu\.Item\("([\w-]+)", "([^"]+)"', b)
-        self.assertEqual([t for _, t in rows], ['Back to the game', 'Pause the game', 'Quick menu', 'Back up the save', 'Button mapping', 'Share log', 'Stop the game'])
+        # Companion only on a device without a second screen of its own, for a game with one (#1013)
+        self.assertEqual([t for _, t in rows], ['Back to the game', 'Pause the game', 'Companion', 'Arrange screens', 'Quick menu', 'Back up the save', 'Button mapping', 'Share log', 'Stop the game'])
+        self.assertIn('if (dev.peanuts.Companion.inMenu(a)) {', b)
         for icon, _ in rows:
             self.assertTrue((RES / 'drawable' / f'pis_{icon.replace("-", "_")}.xml').is_file(), f'the solid icon {icon}')
         gm = (INGAME / 'GameMenu.java').read_text(encoding='utf-8')
@@ -203,6 +206,7 @@ class Bottom(unittest.TestCase):
         self.assertIn('PeanutsPrefs.menuLayoutAsked(a, PeanutsPrefs.menuLayoutAsked(a) + 1);', q, 'each time it shows')
         self.assertIn('if (!PeanutsPrefs.setupDone(a)) { setupRun = true; return; }', offer, "not in the run of the first start's setup: one question a start")
         self.assertIn('setupRun ||', offer)
+        self.assertIn('if (SmallerApp.asking()) return;', offer, 'the build kits question asked first: not two dialogs over each other')
         self.assertIn('View first = made[second ? count - 1 : 0];', q, 'two screens: the focus starts on the bottom screen\'s')
         self.assertIn('cards.setBaselineAligned(false);', q)
         self.assertIn('new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)', q, 'side by side, the cards are one size')
@@ -221,7 +225,7 @@ class Bottom(unittest.TestCase):
         self.assertIn('dimTop((Activity) p.getContext(), false);', b, 'out with it')
         self.assertIn('topDim.setBackgroundColor(0x66000000);', b, "SidePanel's scrim")
         screen = (APP / 'main/java/dev/peanuts/ui/GameScreen.java').read_text(encoding='utf-8')
-        self.assertIn('grip.setVisibility(!loading && !live ?', screen, 'the grip on the Now playing page too')
+        self.assertIn('grip.setVisibility(!loading && !live && !off ?', screen, 'the grip on the Now playing page too (not on the black Off page of the Peanuts tab)')
 
     def test_one_menu_at_the_right(self):
         p = (LAUNCHER / 'SidePanel.java').read_text(encoding='utf-8')
@@ -363,7 +367,7 @@ class QuickMenuButton(unittest.TestCase):
         self.assertNotIn('QuickButton', (APP / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8'), "Home's list asks nothing about it")
         prefs = (APP / 'main/java/dev/peanuts/PeanutsPrefs.java').read_text(encoding='utf-8')
         self.assertIn('getInt("quick_key", 0)', prefs, 'none by default')
-        self.assertIn('r("Quick menu button", "controller")', (APP / 'main/java/dev/peanuts/ui/SettingsSections.java').read_text(encoding='utf-8'))
+        self.assertIn('r("Quick menu button", "menu")', (APP / 'main/java/dev/peanuts/ui/SettingsSections.java').read_text(encoding='utf-8'))
         self.assertIn('"Quick menu button"', (APP / 'main/java/dev/peanuts/ui/SettingsHelp.java').read_text(encoding='utf-8'))
 
     def test_it_opens_the_quick_menu(self):

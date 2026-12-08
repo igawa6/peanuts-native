@@ -2,6 +2,25 @@
 
 Base game 1.0.0 (v0), SDK 21.4.0, the newest SDK so far. Nintendo's own 2D engine on NVN; audio is the SDK's AudioRenderer (`sound/sm/**/*.cwv`). Modules `main` and `sdk`. Plays on the iPhone, handheld with Boost.
 
+## Status
+
+Android: plays on AYN Odin3 Portal (Android 15) in the Peanuts test app, handheld with Boost, from a PC-built pack of the v0 build (host tools `663e598b`). Turnip Adreno Driver T30 (@Mr_Purple_666) 26.3.0-T30-1.4.359, fresh cache: 47,400 presented frames, about 13.2 min at 60 fps, no crash. Played Hoop Trundling, Brolly Good Show, Disc Dog, Feeding The Beast, Remix 1, and Ribbit Rocket; inputs felt on-beat and no visual glitches were observed. Frame time p50 median 16.62 ms, p95 median 16.67 ms, slowest window max 33.77 ms; frame-interval p99 median 16.76 ms. Game speed felt correct in play; the host sound-follow median was game 1.006 of real time (no separate stopwatch timing). Memory: log on-screen footprint peak 954 MiB; guest heap 3.14 GB (heap region 3.25 GB).
+
+Qualcomm system driver bonus run: 24,900 presented frames, about 6.9 min, no crash, reached Brolly Good Show selection with Medals 1. Frame-interval p99 median 16.76 ms, max window p99 20.53 ms.
+
+One Turnip log line at about frame 42,900: `[RED] vk: NVN format 0x101 has no Vulkan format on this device (VkFormat 0)`. It occurs once, with no crash and no frame-time spike in that window, and no visual glitch was observed in play.
+
+## Tested on
+
+- AYN Odin3 Portal, Android 15 (SDK 35), Adreno 830, 12 GB class RAM (host reports 10.9 GiB RAM).
+- Turnip Adreno Driver T30 (@Mr_Purple_666) 26.3.0-T30-1.4.359 (PurpleVK 26.3.0-devel git-62ac221a33): fresh-cache long run, 47,400 frames.
+- Qualcomm system Adreno Vulkan driver (Vulkan 1.3.284, driver `0x80320048`): bonus run, 24,900 frames.
+- AYN Thor Pro companion catalog checked 2026-12-06: no companion for this build.
+
+## Builds
+
+- v0 / 1.0.0: main `03ff4a3bec96bde3a2e37ce3aa4caa0c`, sdk `cff2680fe74cb7d8d13b525730d1a7fd`. Pack `pack.tsv` and device log `PN_BUILD_ID` match this build.
+
 ## What it needs
 
 | Setting | Where | Why |
@@ -48,4 +67,8 @@ General host changes first needed here; each applies to every game:
 
 ## Open
 
-- `game.tsv` still describes the game as "In bring-up" (on the Mac it plays from boot through the setup and its TV latency calibration into the first rhythm game, Hoop Trundling, with sound), while AGENTS.md lists it as playable on the iPhone.
+- No dual-screen companion exists for this build in the Thor catalog check of 2026-12-06; the bottom screen behavior is the no-companion path.
+- Update and DLC builds were not tested; v0 base only.
+- The profile offers no `fps_*` cap rows; game-owned 60 fps pacing was measured. No 30 fps cap was measured or is offered.
+- Game speed was judged in play with the host sound-follow median above; a stopwatch timing of 10 game seconds was not done.
+- The Qualcomm run is bonus evidence at about 6.9 min; the release-length run is the Turnip run above.

@@ -27,7 +27,7 @@ import java.util.Locale;
  * Every folder the app uses, in one place (issue #546): Settings › Library lists each folder as a row of its own, its kind's name over its path, and an Add
  * folder row after them. Add folder asks what is in the folder (FolderKinds.ALL), opens the system's folder picker, and comes back to the same sheet with what
  * was added, so several folders go in one after another. A folder's row opens what it is with Remove, which takes it off the list and never touches its files,
- * and for builds Make default. The first-run card and a build that misses its DLC open the picker of one kind directly ({@link #pick}).
+ * and for builds Make default. The first-run setup and a build that misses its DLC open the picker of one kind directly ({@link #pick}).
  */
 final class LibraryFolders {
     private LibraryFolders() {}
@@ -193,11 +193,11 @@ final class LibraryFolders {
         if (f != null && !box.isInTouchMode()) box.post(f::requestFocus);
     }
 
-    /** The system's folder picker for a kind (the Add sheet's choice, the first-run card's rows, a build's "Add a DLC folder"); sheet: its answer opens the Add sheet again */
+    /** The system's folder picker for a kind (the Add sheet's choice, the first-run setup's steps, a build's "Add a DLC folder"); sheet: its answer opens the Add sheet again */
     static void pick(Activity a, FolderKind k, boolean sheet) {
         sheetOpen = sheet;
         lastKind = k;
-        Toast.makeText(a, k.pick, Toast.LENGTH_LONG).show();
+        Toasts.makeText(a, k.pick, Toast.LENGTH_LONG).show();
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3A"));
         a.startActivityForResult(i, k.request);
@@ -224,7 +224,7 @@ final class LibraryFolders {
         FolderList.Added r = FolderList.add(now, path, k.max, next);
         if (r == FolderList.Added.ALREADY) {
             Haptics.play(a.getWindow().getDecorView(), Haptics.Word.REJECT);
-            Toast.makeText(a, FolderList.clean(path) + " is already in the list", Toast.LENGTH_LONG).show();
+            Toasts.makeText(a, FolderList.clean(path) + " is already in the list", Toast.LENGTH_LONG).show();
             if (sheet) reopen(a);
             return;
         }
@@ -234,7 +234,7 @@ final class LibraryFolders {
         k.hooks.added(a, FolderList.clean(path), () -> {
             changed(a);
             if (sheet) reopen(a);
-            else if (!Environment.isExternalStorageManager()) LibrarySettings.askAccess(a, "The app needs All files access to read " + path + ". Allow it, then come back.");
+            else if (!Environment.isExternalStorageManager()) LibrarySettings.askAccess(a, k.hooks.accessNeed(FolderList.clean(path)).toString());
         });
     }
 

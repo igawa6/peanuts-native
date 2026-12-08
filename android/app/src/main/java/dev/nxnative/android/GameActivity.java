@@ -85,6 +85,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private AudioFocusRequest focus;
     private final AudioFocus focusState = new AudioFocus();
     private boolean requestFocus() { boolean g = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED; focusState.requested(g); return g; }
+    private AudioManager.OnModeChangedListener audioMode;   // PEANUTS: Play with other apps' sound: no focus, a phone call interrupts the sound through the audio mode (AudioFocus.interrupts)
     private volatile AudioDeviceCallback route;
     private boolean routeReady;
 
@@ -125,6 +126,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // The on-screen controls take every touch and pass it to the host, which tells controls from touchscreen fingers
         controls = new TouchControls(this, Native.hasInput());
         root.addView(controls, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        dev.peanuts.CompanionBeside.attach(this, root, surface, controls);   // PEANUTS: the companion beside the game on one screen, with a controller (#1013)
         // The build tag: an overlay item, on by default (fpsTick follows the switches); bold, flush in the top-left corner
         tag = overlayText(Gravity.TOP | Gravity.START, 1f);
         tag.setText(Prefs.buildTag(this));
@@ -305,11 +307,17 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // PEANUTS: static, process-wide as hostInBackground: a screen recreated while the game runs (attach: a fold, a turn) knows the old screen's placement is in
     // force, and its pinStart undoes it in top-app (an instance field started false there, and the threads stayed on the fast cores)
     private static boolean pinnedAway;
+    // PEANUTS: keep the launched pack's tuning when a new Activity attaches to the same host.
+    private static boolean tuneMainThread, pinnedSeparateMain;
     private void pinTick() {
         boolean asked = Prefs.pinThreads(this, titleId());
         // PEANUTS: stopped (Home, another app full screen) the game is suspended and Android has the process in background: no placement each second for it
         // (a /proc scan of every thread on this thread); onStart starts the loop again, which undoes a placement made before the stop once the game is the top app
         if (!asked && stopped) return;
+        // PEANUTS: undo the opt-in placement when the player turns off Use fast cores.
+        boolean separateMain = asked && tuneMainThread;
+        if (pinnedSeparateMain && !separateMain) Native.unpinThreads();
+        pinnedSeparateMain = separateMain;
         String group = asked ? null : cpuGroup();
         boolean demoted = group != null && !group.equals("top-app");
         if (!asked && demoted != pinnedAway) {
@@ -318,13 +326,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             android.util.Log.i("peanuts", demoted ? "not Android's top app (cpu group " + group + "): the game's threads go to the fast cores while it lasts" : "Android's top app again: thread placement ends");
         }
         if (!asked && !demoted && topResumed) return;   // the top app, and Android placed the threads back itself: the loop ends (losing the top activity starts it again)
-        if ((asked || demoted) && Native.pinThreads() < 0) return;
+        if ((asked || demoted) && Native.pinThreads(separateMain) < 0) return;   // PEANUTS
         ui.postDelayed(pinRun, asked ? 5000 : 1000);   // not the top activity: looked at each second (the group follows a moment after)
     }
     /** At the start and when a recreated screen attaches to the running game (attach: the old screen's loops were stopped); one loop, never two */
     private void pinStart() {
         ui.removeCallbacks(pinRun);
-        if (Prefs.pinThreads(this, titleId()) || !topResumed || pinnedAway) ui.postDelayed(pinRun, 2000);   // PEANUTS: || pinnedAway, the placement is undone in top-app
+        if (Prefs.pinThreads(this, titleId()) || !topResumed || pinnedAway || pinnedSeparateMain) ui.postDelayed(pinRun, 2000);   // PEANUTS: restore placement in top-app
     }
     /** This process's cgroup for the CPU ("top-app", "foreground", "background", ...) from /proc/self/cgroup; null when it cannot be read */
     static String cpuGroup() {
@@ -373,7 +381,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Boolean shown = dev.peanuts.Companion.toggleScreen(this);
         if (shown == null) return;
         if (rootView != null) rootView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
-        Toast.makeText(this, shown ? "Second screen back. Four-finger tap to hide it." : "Second screen hidden. Four-finger tap to show it.", Toast.LENGTH_SHORT).show();
+        dev.peanuts.ui.Popups.info(this, shown ? "Second screen back. Four-finger tap to hide it." : "Second screen hidden. Four-finger tap to show it.", "second-screen");   // PEANUTS: a pop-up over the game, not a toast
     }
 
     /**
@@ -555,11 +563,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             case COPIED:
                 Prefs.migratedFrom(this, id, old.getPath());
                 saveNote = "copied once from " + old + " (" + r.copied.files + " files, " + SaveStore.size(r.copied.bytes) + ", checked); that folder is kept as it was";
-                Toast.makeText(this, "Your save was copied into the app's storage (" + app + "). The old folder " + old + " is kept as it was.", Toast.LENGTH_LONG).show();
+                dev.peanuts.ui.Toasts.makeText(this, "Your save was copied into the app's storage (" + app + "). The old folder " + old + " is kept as it was.", Toast.LENGTH_LONG).show();
                 return app;
             case FAILED:
                 saveNote = "not copied into the app's storage (" + r.message + "): this start plays the save in " + old + "; the next start tries again";
-                Toast.makeText(this, "Your save could not be copied into the app's storage (" + r.message + "). This start plays it where it is, " + old + ".", Toast.LENGTH_LONG).show();
+                dev.peanuts.ui.Toasts.makeText(this, "Your save could not be copied into the app's storage (" + r.message + "). This start plays it where it is, " + old + ".", Toast.LENGTH_LONG).show();
                 return old;
             default:   // the app has a save already, or there is none to copy
                 return app;
@@ -591,7 +599,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 throw new IOException("Your save could not be backed up (" + why + "), so the game does not start without its code mods: it could write over the save you made with them. "
                         + "Back up saves on the game's Saves tab, or wait for the build with mods.");
             note = "not backed up before the first start after an update or a pack change (" + why + ")";
-            Toast.makeText(this, "Your save could not be backed up before the first start after an update or a pack change: " + why, Toast.LENGTH_LONG).show();
+            dev.peanuts.ui.Toasts.makeText(this, "Your save could not be backed up before the first start after an update or a pack change: " + why, Toast.LENGTH_LONG).show();
         }
         saveNote = saveNote == null ? note : saveNote + "; " + note;
     }
@@ -674,7 +682,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Profile prof = Profile.of(id);
         ScreenMode.env(this, id, env);   // PEANUTS: Console mode (DM_OPMODE) for a game whose Resolution does not set it
         ResScale.env(this, id, env);   // PEANUTS: Resolution scale (DM_RES_SCALE) when it is not 1x
-        dev.peanuts.Companion.env(this, id, env);   // PEANUTS: companions off (PN_COMPANION=off) when the title's Second screen is Off, the default without a second display
+        dev.peanuts.Companion.env(this, id, env);   // PEANUTS: companions off (PN_COMPANION=off) when the title's Second screen is Off
+        dev.peanuts.amiibo.AmiiboSwitch.env(this, id, env);   // PEANUTS: amiibo (PN_AMIIBO=1) only for a game the player turned it on for (#582); any other keeps hle_sdk16.c's nfc and nfp
+        dev.peanuts.shaders.HostWatch.env(this, id, env);   // PEANUTS: Smoother next start: the Peanuts tab's backend (ShaderWatch) in the game's process
         if (prof != null) env.addAll(prof.resolutionEnv(Prefs.startWindow(this, id)));   // a Resolution preset's window, else Game resolution's (Prefs.startWindow, ResPresets)
         // Resolution, Upscaling quality and Graphics quality (a render_cfg row: Profile.renderCfg), kept as the setting this run starts with: the loader sizes the render target
         // pool for it, and the in-game panel compares a pick with it (Profile.renderRestartNote)
@@ -710,11 +720,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         // PEANUTS end
         // PEANUTS: a supported update may lack this game's reviewed FPSLocker plan.
-        boolean hasFpsPlan = prof == null || prof.fpsLockerPlanMatches(BuildCheck.builds(pack).get("main"));
+        String mainBuild = BuildCheck.builds(pack).get("main");   // PEANUTS
+        boolean hasFpsPlan = prof == null || prof.fpsLockerPlanMatches(mainBuild);   // PEANUTS
         gameOwnedAtStart = !hasFpsPlan || Prefs.limited(id) && fpsModeAtStart == FrameRateCaps.GAME_OWNED;
+        if (!gameOwnedAtStart && prof != null && prof.threadTuningMatches(Build.MODEL, mainBuild)) env.add("DM_MAIN_HANDOFF_NOTIFY=1");   // PEANUTS
+        if (prof != null && !prof.ueMalloc.isEmpty()) env.add("DM_UE_MALLOC=" + prof.ueMalloc);   // PEANUTS: the profile's ue_malloc rows; the host matches the main build (hle_uemalloc.c)
         if (prof != null && prof.fpsPlan120.isEmpty() && (!prof.fpsLocker.isEmpty() || !prof.fpsLockerPlan.isEmpty()) && !gameOwnedAtStart) env.add("DM_FPSLOCKER_INTERVAL=1");
         if (prof != null && hasFpsPlan && !prof.fpsLockerPlan.isEmpty()) env.add("DM_FPSLOCKER_PLAN=" + prof.fpsLockerPlan);   // PEANUTS: only pass a plan the loader can apply
         if (prof != null && prof.fpsPlan120.isEmpty() && !prof.fpsLocker.isEmpty() && !gameOwnedAtStart) env.add("DM_FPSLOCKER=" + prof.fpsLocker);
+        if (prof != null && !prof.fpsLocks.isEmpty()) env.add("DM_FPS_LOCK_ROWS=" + prof.fpsLocks);   // PEANUTS: the engine frame-limit rows, whatever the start (the host applies them only at a cap: DM_FPS_TARGET)
+        if (prof != null && !prof.drsFloors.isEmpty()) env.add("DM_DRS_FLOOR_ROWS=" + prof.drsFloors);   // the dynamic-resolution floor rows, whatever the start (the host applies the floor only with DM_DYNAMIC_RESOLUTION=1)
         int cap = Prefs.fpsCap(this, id);   // the game's own frame rate cap (its in-game panel, its Game settings), else the main screen's (unset: the profile's fps_target)
         if (gameOwnedAtStart) {
             env.add("DM_FPSLOCKER="); env.add("DM_FPSLOCKER_OWNED=1"); env.add("DM_FPSLOCKER_INTERVAL=0"); env.add("DM_FPS_TARGET=0"); env.add("DM_FPS_LIMIT=0");
@@ -739,6 +754,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (Prefs.chosenFpsCap(this, id) || FrameRateCaps.ownedBefore(prof)) { int pace = Prefs.paceCap(this, id); env.add("DM_FPS_LIMIT=" + limitRate(pace)); }   // PEANUTS: limitRate, at most the display's highest rate
         } else if (cap >= 0) env.add("DM_FPS_TARGET=" + cap);
         if (prof != null && prof.thermalCap) env.add("DM_THERMAL_CAP=1");   // PEANUTS: thermal_cap: rates above 30 hold 30 while the phone is hot (opt-in; an env.txt DM_THERMAL_CAP=0 comes later and wins)
+        if (prof != null && prof.elapsedFrameStep) env.add("DM_FPS_ELAPSED_STEP=1");   // fps_step_elapsed: the host steps the game clock by elapsed time at a cap (loader.c dm_fps_state_apply; an env.txt line comes later and wins)
         if (Prefs.steps(id) && Prefs.hold60(this, id)) env.add("DM_FPS_HOLD60=1");   // Hold 60 fps: one step a frame at the cap of 60 (the in-game panel changes it live)
         String gpuNote = GpuDriver.env(this, id, env);   // the game's GPU driver, else the main screen's (DM_VK_DRIVER)
         dev.peanuts.overlay.Hud.driver(GpuDriver.selected(this, id) != null ? GpuDriver.selected(this, id).label() : Readiness.driverWord(Prefs.facts(this, Recommend.SYSTEM)));   // PEANUTS: the overlay's DRV row
@@ -1001,6 +1017,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String romfs = pack.romfsPath(game);   // a folder's RomFS folder, or <file>.nup:<selector>/romfs (NUP.md)
             if (romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
             if (readinessHold(id, pack)) return;   // after the pack's own checks (a missing pack says so first), before the save is locked or anything is written (PEANUTS: pack build)
+            if (dev.peanuts.local.LocalStart.hold(this, id, overlay, this::start)) return;   // PEANUTS: a Local start reads its mods' files first, off this thread; then start() again (LocalStart)
             // A .nup used where it is (PickedNup): the host gets a descriptor of it, fd:<n>/<name>, wherever it would get the file's path (DM_ROMFS, the add-on links);
             // it stays open for this process's life, and the host duplicates it for each image it opens (nup_image.h)
             int nupFd = PickedNup.is(this, game.getPath()) ? PickedNup.detachedFd(this, game) : -1;
@@ -1009,7 +1026,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             List<String> user = new ArrayList<>(guard(AdvancedSettings.lines(this, id, PROTECTED), "Advanced", false));   // Settings > Advanced and the game's Advanced switches: before env.txt, so its lines and the game's own win
             List<String> envTxt = guard(userEnv(new File(files, "env.txt")), "env.txt", false);
             user.addAll(envTxt);   // diagnostic switches (every game: never DM_SAVE) (DM_SVC=1, DM_FS=1, ...), as the iPhone's Documents/env.txt
-            user.addAll(guard(LinkPlay.env(this, id), "Link Play", false));   // Game settings › Link Play (before the typed lines, which win)
+            user.addAll(guard(dev.peanuts.local.LocalStart.lines(this, id, LinkPlay.env(this, id)), "Link Play", false));   // Game settings › Link Play (before the typed lines, which win)   // PEANUTS: a Local start's lines in place of Link Play's (dev.peanuts.local.LocalStart, Play together)
             List<String> extra = guard(envLines(Prefs.gameEnv(this, id)), "the game's settings", false);
             user.addAll(extra);   // the game's own lines (its Game settings): after env.txt, so they win for this game
             List<String[]> fromFiles = new ArrayList<>();   // for the log's [adv] lines
@@ -1022,6 +1039,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String saveId = pack.application.isEmpty() ? id : pack.application;
             File save = dev.peanuts.build.ShaderCapture.save(this);   // PEANUTS: a preparation boot never opens the player's save
             if (save == null) { save = saveDir(files, game, saveId); beforeNewBuild(save, game, id, saveId, packDir); }   // PEANUTS: beforeNewBuild (#514)
+            SaveGuard.start(this);   // the quick menu's Save guard watches the save from its lock on (the Peanuts tab; none for a preparation boot)
             File temp = mkdirs(new File(files, "temp/" + id)), root = mkdirs(new File(files, "root"));   // PEANUTS: save is chosen above
             // The DLC links live in internal app storage: the external files folder is shared storage (FUSE), which refuses symbolic links (errno not yet confirmed on a phone; a refused link is now a [RED] line), so
             // every link failed there and no game saw its DLC (docs/reference/packing.md "DLC links in shared storage"). Their targets stay where they are
@@ -1040,6 +1058,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (why != null) throw new IOException(why);
                 env.add("DM_GUEST_VULKAN=" + id);
             }
+            // PEANUTS begin: direct NSP/XCI runtime launch needs DM_NX_KEYS (prod.keys in app files)
+            if (romfs.startsWith("nsp:") || dev.peanuts.build.NspDirect.isDirect(game)) {
+                File nxKeys = dev.peanuts.PeanutsPrefs.keysFile(this);
+                if (!nxKeys.isFile() || nxKeys.length() == 0) throw new IOException("prod.keys is missing: add your keys in Settings › Console before launching a direct NSP/XCI game.");
+                env.add("DM_NX_KEYS=" + nxKeys.getPath());
+            }
+            // PEANUTS end
             env.add(0, "NX_BUILD_TAG=" + Prefs.buildTag(this) + " \u00b7 signer " + Prefs.signerId(this));   // nxlaunch.c writes it as the log's first line; the signer says which key signed the APK (Signer)
             // a program pack (a Switch 2 Edition's program 1): each program index's RomFS for the indexed MountRom (hle_fs.c DM_ROMFS_PROGRAM_<i>; 0 is the game's, "conorig")
             for (Map.Entry<Integer, String> e : pack.romfsProgramPaths(game).entrySet())
@@ -1055,11 +1080,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             } catch (IOException e) { unknownNotes.add("[nxlaunch] the button-icon font is not placed (" + e.getMessage() + "): button icons in game text draw as '?'"); }
             String gpuNote = settingsEnv(id, pack, env);   // PEANUTS: pass the pack build for FPSLocker selection
             cheatsMerged = false;   // PEANUTS: decided anew at each start (this screen's object may start a game again)
-            cheatMods = dev.peanuts.mods.ModRuntime.cheatsDirs(game.isDirectory() ? game : game.getParentFile(), id, packDir);   // PEANUTS: for cheatsEnv (ModCheats)
+            File modHome = dev.peanuts.build.NspDirect.gameHome(game);   // PEANUTS: mods beside direct/, .nup, or inside folder dump
+            cheatMods = dev.peanuts.mods.ModRuntime.cheatsDirs(modHome, id, packDir);   // PEANUTS: for cheatsEnv (ModCheats)
             cheatsEnv(id, pack, packDir, env);
             // The 3D scene (Game settings › Resolution, ResPresets; Advanced › 3D scene, SceneRes): the chosen RomFS overlay in the pack, made by the pack step from the player's files,
             // or the chosen game arguments (scene_arg); a DM_ROMFS_OVERLAY or DM_GAME_ARGS_ADD line of the user's comes later and wins
             Profile sceneProf = Profile.of(id);
+            tuneMainThread = sceneProf != null && sceneProf.threadTuningMatches(Build.MODEL, BuildCheck.builds(pack).get("main"));   // PEANUTS
             List<SceneRes.Preset> scenes = SceneRes.presets(sceneProf);
             List<ResPresets.Preset> resPresets = ResPresets.presets(sceneProf);
             String sceneNote = null;
@@ -1084,21 +1111,24 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // only when a mod actually has a romfs (env is applied setenv-overwrite style, so the last DM_ROMFS_OVERLAY line here wins \u2014 same rule
             // the scene comment above already relies on for the user's own env.txt). DM_CHEATS stages the enabled mods' cheats into one folder
             // (hle_cheats.c reads a single flat folder by build ID); a "code" mod's exefs/exefs_patches never reach this process at all.
-            String modOverlay = dev.peanuts.mods.ModRuntime.romfsOverlayEnv(this, game.isDirectory() ? game : game.getParentFile(), id, sceneOverlay, packDir);   // PEANUTS: mods beside the game; packDir: a code mod's files only with its build
+            String modOverlay = dev.peanuts.mods.ModRuntime.romfsOverlayEnv(this, modHome, id, sceneOverlay, packDir);   // PEANUTS: mods beside the game; packDir: a code mod's files only with its build
             if (modOverlay != null) env.add(modOverlay);
-            env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(game.isDirectory() ? game : game.getParentFile(), id, packDir));   // PEANUTS: mods for the game's add-on content (#633)
+            String modShaders = dev.peanuts.mods.ModRuntime.shadersEnv(modHome, id, packDir, BuildConfig.NX_DMSH_VK_CHAIN);   // PEANUTS: the same mods' own shaders (vka_shader.c)
+            if (modShaders != null) env.add(modShaders);
+            env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(modHome, id, packDir));   // PEANUTS: mods for the game's add-on content (#633)
+            env.addAll(dev.peanuts.mods.ModRuntime.sdcardEnv(modHome, id, packDir));   // PEANUTS: the SD card, with the mods' SD card files first (Cobalt)
             File fpsRomfs = fpsVariantAtStart == null ? null : pack.variantRomfs(fpsVariantAtStart);   // PEANUTS: the frame rate variant's game data (made by the pack step from the player's own files), first: its code needs it
             if (fpsRomfs != null) {
                 String chain = null;
                 for (String kv : env) if (kv.startsWith(SceneRes.ENV + "=")) chain = kv.substring(SceneRes.ENV.length() + 1);   // the line in force so far (the mods' or the scene's): kept after it
                 // PEANUTS: the enabled mods' copies of the variant's files, merged into the variant's (VariantMerge), ahead of it: else the variant's copy hid the mod's whole file
                 dev.peanuts.mods.VariantMerge.Result merged = dev.peanuts.mods.VariantMerge.merge(fpsRomfs, pack.variantOriginals(fpsVariantAtStart),
-                        dev.peanuts.mods.ModRuntime.romfsDirs(game.isDirectory() ? game : game.getParentFile(), id, packDir),
+                        dev.peanuts.mods.ModRuntime.romfsDirs(modHome, id, packDir),   // PEANUTS: direct NSP/XCI mod home
                         new File(getFilesDir(), "mods_stage/" + id.toUpperCase(java.util.Locale.ROOT) + "/variant-romfs"), fpsVariantAtStart);
                 for (String n : merged.notes) if (!quietNotes.contains(n)) quietNotes.add(n);
                 env.add(SceneRes.ENV + "=" + (merged.root != null ? merged.root.getPath() + ":" : "") + fpsRomfs.getPath() + (chain != null && !chain.isEmpty() ? ":" + chain : ""));
             }
-            String modCheats = dev.peanuts.mods.ModRuntime.cheatsEnv(this, game.isDirectory() ? game : game.getParentFile(), id, packDir);   // PEANUTS: mods beside the game; a code mod's cheats only with its build
+            String modCheats = dev.peanuts.mods.ModRuntime.cheatsEnv(this, modHome, id, packDir);   // PEANUTS: mods beside the game; a code mod's cheats only with its build
             if (modCheats != null && !cheatsMerged) env.add(modCheats);   // PEANUTS: not beside upstream's own DM_CHEATS, which holds the mods' cheats then (cheatsEnv, ModCheats): the later line won, and the panel listed cheats the host did not run
             String resNote = resPresets.isEmpty() ? null   // the choice in force, for the log: which preset (or Advanced), and the window and scene it gave
                     : "[nxlaunch] resolution " + Prefs.resolutionChoice(this, id) + (Prefs.resPreset(this, id).isEmpty() ? " (nothing chosen: the earlier settings' match or the default)" : "")
@@ -1107,6 +1137,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             skipStart();
             // DM_TEST_CRASH (a test crash, ExitWatch): the test app only
             if (!testApp() && user.removeIf(kv -> kv.startsWith("DM_TEST_CRASH="))) unknownNotes.add("[nxlaunch] DM_TEST_CRASH not taken: the test app only");
+            dev.peanuts.local.LocalStart.complete(this, env, user);   // PEANUTS: a Local start's mods value from what it runs, its Wi-Fi lock and room beacon (LocalStart)
             env.addAll(user);
             dev.peanuts.build.ShaderCapture.environment(this, env);   // PEANUTS: isolated silent capture, after user overrides
             for (String k : Readiness.unknownSwitches(user, KNOWN_SWITCHES)) unknownNotes.add(Readiness.unknownLine(k, switchFrom(k, files, id), KNOWN_SWITCHES));
@@ -1143,7 +1174,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if ("java".equals(testCrash)) { Native.note("[RED] DM_TEST_CRASH=java: an exception on the main thread in 10 s"); ExitWatch.testCrash(ui); }   // =native: nxlaunch.c
             if (readinessLine != null) Native.note(readinessLine + (triedAnyway ? "; the player chose Try anyway" : ""));   // the readiness check (readinessHold)
             if (badDriverLine != null) Native.note(badDriverLine);   // PEANUTS: a known bad driver build (KnownDrivers)
-            Native.note("[nxlaunch] game: " + game + (nupFd >= 0 ? " (.nup used where it is, descriptor " + nupFd + ")" : Nup.isNup(game) ? " (.nup)" : " (folder)") + ", DM_ROMFS " + romfs
+            Native.note("[nxlaunch] game: " + game + (nupFd >= 0 ? " (.nup used where it is, descriptor " + nupFd + ")" : Nup.isNup(game) ? " (.nup)" : dev.peanuts.build.NspDirect.isDirect(game) ? " (direct NSP/XCI)" : " (folder)") + ", DM_ROMFS " + romfs   // PEANUTS: direct NSP/XCI label
                     + ", pack " + packDir);
             Native.note("[nxlaunch] save: " + save + " (" + saveHow + ")" + (saveNote != null ? "; " + saveNote : ""));
             if (cheatNote != null) Native.note(cheatNote);
@@ -1155,6 +1186,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (aocLine != null) Native.note(aocLine);
             for (String n : aocProblems) Native.note(n);
             for (String n : versionNotes(game, pack, id)) Native.note(n);   // PEANUTS: game versions, the pack's maker, each DLC's title ID and version (RunVersions)
+            String unsignedKit = dev.peanuts.build.Kits.runNote(this, id, packDir);   // PEANUTS: a pack built with an unsigned build kit says so in the run log's start lines
+            if (unsignedKit != null) Native.note(unsignedKit);
             if (readinessEnv > 0) Native.note("[nxlaunch] readiness check: ran with the game's " + readinessEnv + " environment lines (all but the paths), set before the GPU driver's first device");
             for (String n : unknownNotes) Native.note(n);
             for (String n : quietNotes) Native.note(n);   // PEANUTS
@@ -1272,7 +1305,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int hostPaused = Native.paused();
         if (hostPaused < 0) Native.lifecycle(5);   // a host without nxhost_paused: its pause is not known, so it is continued and paused again by the setting alone
         // Pause-on-return only after a real trip to the background: a screen recreated while it showed (a wallpaper colour or theme change) does not pause the game
-        if (hostPaused == 1 || hostInBackground && Prefs.pauseOnReturn(this, titleId())) { paused = true; Native.lifecycle(4); pausedView.setVisibility(View.VISIBLE); }
+        if (hostPaused == 1 || hostInBackground && Prefs.pauseOnReturn(this, titleId()) && !dev.peanuts.local.LocalStart.active()) { paused = true; Native.lifecycle(4); pausedView.setVisibility(View.VISIBLE); }   // PEANUTS: not in a local room (LocalStart)
         ui.postDelayed(this::fpsTick, 500);
         pinStart();
         skipStart();
@@ -1324,6 +1357,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (inputManager != null) inputManager.unregisterInputDeviceListener(this);
         if (audio != null) {
             if (focus != null) audio.abandonAudioFocusRequest(focus);
+            if (audioMode != null) { audio.removeOnModeChangedListener(audioMode); audioMode = null; }   // PEANUTS: Play with other apps' sound
             if (route != null) { audio.unregisterAudioDeviceCallback(route); route = null; }
         }
         super.onDestroy();
@@ -1531,16 +1565,27 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         java.util.List<PadOrder.Pad> now = new java.util.ArrayList<>();
         for (int id : inputManager.getInputDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (gamepadLike(d)) now.add(pad(d)); }
         order.start(now);   // best first: an external controller is player 1 before a phone's own gamepad-like device (PadOrder)
-        if (resumedNow) rotationWatch.resume(); else rotationWatch.now();   // PEANUTS: resumed before the start, onResume did not follow the turns (#811)
+        if (resumedNow) { Native.lifecycle(3); rotationWatch.resume(); } else rotationWatch.now();   // PEANUTS: resumed before the start, onResume did not follow the turns (#811) or set host g_resumed
         if (resumedNow && !paused) { Native.motionStart(); padMotion.resume(); }   // the screen was resumed before the game started (onResume then did nothing): the sensors start here
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_UNKNOWN).build())
-                .setOnAudioFocusChangeListener(f -> Native.audioInterrupt(focusState.changed(f)), ui)
-                .build();
-        // Granted at once calls no listener: an interruption the screen that went saw (a call while in the background) is over for this one
-        if (requestFocus()) Native.audioInterrupt(false);
-        else Native.note("audio focus not granted at start");
+        // PEANUTS begin: Settings › App › Extras › Play with other apps' sound (PeanutsPrefs.mixAudio, off by default; #819). On: no audio focus, so the game plays
+        // beside a video in picture-in-picture or music, and only a phone call interrupts it, through the audio mode (AudioFocus.interrupts), which also ends an
+        // interruption the screen that went saw once the call is over. Off: the focus request below, as before
+        if (dev.peanuts.PeanutsPrefs.mixAudio(this)) {
+            audioMode = m -> Native.audioInterrupt(AudioFocus.interrupts(m));
+            audio.addOnModeChangedListener(getMainExecutor(), audioMode);
+            Native.audioInterrupt(AudioFocus.interrupts(audio.getMode()));
+            Native.note("audio: playing with other apps' sound, no audio focus (Settings › App › Extras)");
+        } else {
+            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_UNKNOWN).build())
+                    .setOnAudioFocusChangeListener(f -> Native.audioInterrupt(focusState.changed(f)), ui)
+                    .build();
+            // Granted at once calls no listener: an interruption the screen that went saw (a call while in the background) is over for this one
+            if (requestFocus()) Native.audioInterrupt(false);
+            else Native.note("audio focus not granted at start");
+        }
+        // PEANUTS end
         // The callback first reports the devices already there: only later changes reopen the streams
         route = new AudioDeviceCallback() {
             @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { if (routeReady) Native.audioRouteChanged(); }
@@ -1629,6 +1674,17 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 return Math.max(v, 0);
             }
             @Override public boolean heldForHeat() { return GameActivity.heldForHeat(); }   // PEANUTS
+            @Override public String frameGen() {   // PEANUTS: the stats page's frame generation pill and pop-up, the in-game panel's settings (Lsfg)
+                if (!BuildConfig.NX_LSFG || !Lsfg.privateCopy(act).isFile()) return null;
+                return !Lsfg.on(act) ? "FG off" : Lsfg.target(act) > 0 ? "FG " + Lsfg.target(act) : "FG " + Lsfg.multiplier(act) + "\u00D7";
+            }
+            @Override public float frameGenShown() { float[] r = new float[6]; return Native.fps(r) && r[3] == 1 ? r[1] : Float.NaN; }
+            @Override public Runnable frameGenRows(LinearLayout box) {
+                TextView st = Lsfg.rows(act, box, frameGenNow(), () -> Lsfg.push(act));
+                return st == null ? null : () -> st.setText(frameGenNow());
+            }
+            @Override public int paused() { return started ? (paused ? 1 : 0) : -1; }   // PEANUTS: the stats page's pause button
+            @Override public void paused(boolean p) { if (p) pause(); else unpause(); }
             @Override public String capNote() {
                 if (heldForHeat()) return Prefs.HEAT_TEXT;   // PEANUTS: the thermal cap holds the rate, whatever was picked
                 if (!Prefs.limited(titleId())) return null;
@@ -1642,6 +1698,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 return restart + (runs != null ? runs + " " : why != null ? why + " " : "") + high + "Switching to or from Game owned applies on the next start.";
             }
         };
+    }
+
+    /** PEANUTS: frame generation's "Now:" line, as SidePanel.refresh writes it */
+    private String frameGenNow() {
+        String st = Native.frameGenStatus();
+        int sp = st.indexOf(' ');
+        return dev.peanuts.smooth.DevView.frameGen(this, st, "Now: " + (sp > 0 ? st.substring(sp + 1) : st));
     }
 
     /**
@@ -1772,7 +1835,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onStart();
         if (!started) return;
         // back from the background: stays suspended (4 before 2, so the host never lets it run in between) until the tap
-        if (stopped && !paused && Prefs.pauseOnReturn(this, titleId()) && !getIntent().getBooleanExtra("no_pause", false)) {
+        if (stopped && !paused && Prefs.pauseOnReturn(this, titleId()) && !getIntent().getBooleanExtra("no_pause", false) && !dev.peanuts.local.LocalStart.active()) {   // PEANUTS: not in a local room (LocalStart)
             paused = true; Native.lifecycle(4);
             if (!controls.editing()) pausedView.setVisibility(View.VISIBLE);   // the layout editor stays usable; its Done shows Paused (onEditEnd)
         }
@@ -1785,6 +1848,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (requestFocus()) { Native.note("audio focus asked for again on the return: granted"); Native.audioInterrupt(false); }
             else Native.note("audio focus asked for again on the return: refused");
         }
+        // PEANUTS: Play with other apps' sound (no focus): the sound on the return follows the audio mode as it is now, only a call still going on keeps it interrupted
+        if (audio != null && audioMode != null) Native.audioInterrupt(AudioFocus.interrupts(audio.getMode()));
         Native.lifecycle(2);
     }
     @Override protected void onResume() {
@@ -1866,11 +1931,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Native.deviceRemoved(id); deviceAxes.remove(id);
         if (padMotion != null) padMotion.detach(id);
         if (order != null) order.removed(id);
-        if (pads.remove(id)) controls.setGamepad(!pads.isEmpty());
+        if (pads.remove(id)) {   // PEANUTS(upstream-candidate): reroute rumble when a gamepad disconnects
+            controls.setGamepad(!pads.isEmpty());
+            if (rumble != null) rumble.reroute(pads);
+        }
+        if (pads.isEmpty()) dev.peanuts.CompanionBeside.gamepad(this, false);   // PEANUTS: the last controller gone: the game full screen for the touch controls
     }
     private void padConnected(int id) {
         if (!pads.add(id)) return;
         controls.setGamepad(true);
+        dev.peanuts.CompanionBeside.gamepad(this, true);   // PEANUTS: a controller: the companion may share the screen
         if (rumble != null) rumble.route(id);
         if (padMotion != null) padMotion.attach(id);
     }

@@ -30,7 +30,8 @@ final class BuildPercent {
      * What a part takes when its caller passes in no time of its own, in seconds: the import per GB (an AYN Thor imported 6.3 GB in 9 s; slower storage
      * and compressed files take longer), the shaders per shader with the library (a Thor made Tomodachi Life's 14,469 in 68 s and saved them in 6 s, about
      * 5 ms a shader; 20 ms leaves room for a slower phone, so the bar starts low rather than high until the packer has measured its own rate; ShaderLibs'
-     * 45 to 80 ms are of Switch 2 shaders), each other part per build (Animal Crossing on a Thor: the rewrite 2 to 3.5 min, the split under a minute, the pack 6 s)
+     * 45 to 80 ms are of Switch 2 shaders), each other part per build (Animal Crossing on a Thor: the rewrite 2 to 3.5 min, the split under a minute, the pack 6 s).
+     * BuildTime's first guess, the time the Build area shows before this phone's first build, reads them too
      */
     static final double[] FALLBACK = {5, 5, 150, 60, 0.020, 10, 60, 10};
     /** The library's share of the shaders step; the translation's count is the rest */

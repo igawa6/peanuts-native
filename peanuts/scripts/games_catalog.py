@@ -5,8 +5,9 @@ this app version ships, from the sources the repository keeps:
 - peanuts/release-titles.txt: which games ship (the release's title IDs);
 - dm/games/<title ID>/game.tsv: the profile's name, its builds (build rows: the update's version number and display version), the builds
   Android plays (android_builds; all build rows without it) and the package's version;
-- peanuts/games.tsv: the table's order, the name players know, the Game update cell where a profile has no display version ("?"),
-  whether a companion exists, and the GitHub accounts of the game's contributors (the Contributor column's badges).
+- peanuts/games.tsv: the catalog's order, the name players know, the Game update cell where a profile has no display version ("?"),
+  whether a companion exists, the GitHub accounts of the game's contributors (the Brought by column), and the other names players find it
+  by (the app's game search: dev.peanuts.ui.GameSearch).
 
     python3 peanuts/scripts/games_catalog.py            # write peanuts/games.json and the two tables
     python3 peanuts/scripts/games_catalog.py --refresh  # first: add a row to games.tsv for a game that ships without one, and set the
@@ -24,6 +25,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.parse
 import urllib.request
 
@@ -44,17 +46,18 @@ def titles(root=ROOT):
 
 
 def game_rows(root=ROOT):
-    """peanuts/games.tsv as {title ID: {'name', 'update', 'companion' True/False/None}}, in the file's order"""
+    """peanuts/games.tsv as {title ID: {'name', 'update', 'companion' True/False/None, 'since', 'contributors', 'aka'}}, in the file's order"""
     rows = {}
     for ln in (root / GAMES).read_text(encoding='utf-8').splitlines():
         if not ln.strip() or ln.startswith('#'):
             continue
-        cells = (ln.split('\t') + [''] * 5)[:6]
+        cells = (ln.split('\t') + [''] * 6)[:7]
         comp = cells[3].strip().casefold()
         rows[cells[0].strip()] = {'name': cells[1].strip(), 'update': cells[2].strip(),
                                   'companion': True if comp == 'yes' else False if comp == 'no' else None,
                                   'since': cells[4].strip(),   # the release a game first ships in; empty: an earlier one
-                                  'contributors': [c.strip() for c in cells[5].split(',') if c.strip()]}   # GitHub accounts
+                                  'contributors': [c.strip() for c in cells[5].split(',') if c.strip()],   # GitHub accounts
+                                  'aka': [c.strip() for c in cells[6].split(',') if c.strip()]}   # other names the app's search finds it by
     return rows
 
 
@@ -117,6 +120,7 @@ def build(root=ROOT, warn=print):
             'companion': row['companion'] if row else None,
             'since': row['since'] or None if row else None,
             'contributors': row['contributors'] if row else [],
+            'aka': row['aka'] if row else [],
             'profile': f'dm/games/{t}/game.tsv',
             'note': f'dm/games/{t}/README.md' if note.is_file() else None,
         })
@@ -152,13 +156,12 @@ def badge(login):
 
 
 def contributor_cell(g):
-    """The Contributor cell: a star over the badges of the game's contributors; empty for a game with none listed"""
-    people = g.get('contributors') or []
-    return '⭐<br>' + '<br>'.join(badge(c) for c in people) if people else ''
+    """The Brought by cell: the badges of the game's contributors; empty for a game with none listed"""
+    return '<br>'.join(badge(c) for c in g.get('contributors') or [])
 
 
 def table(catalog):
-    """The text between the README's markers: the count sentence and the table, in games.tsv's order. A game whose since column names a
+    """The text between the README's markers: the count sentence and the table, by name. A game whose since column names a
     later release than peanuts/VERSION is not counted in this version and is marked with the release it comes in"""
     by_id = {g['title_id']: g for g in catalog['games']}
     ver = catalog['app_version']
@@ -168,10 +171,10 @@ def table(catalog):
         nxt = sorted({g['since'] for g in later}, key=vkey)
         head += f', and {len(later)} more {"are" if len(later) > 1 else "is"} coming in {" and ".join(nxt)} (marked in the table)'
     lines = [head + '. The Companion column shows whether a game appears in the '
-             'Eden Duo Companions catalog, and the Contributor column the community members who brought a game to Peanuts Native. '
+             'Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. '
              'Updates are shown as version numbers or numeric update IDs.', '',
-             '| Game | Title ID | Game update | Companion | Contributor |', '|---|---|---|---|---|']
-    for t in catalog['readme_order']:
+             '| Game | Title ID | Game update | Companion | Brought by |', '|---|---|---|---|---|']
+    for t in sorted(catalog['readme_order'], key=lambda t: unicodedata.normalize('NFKD', by_id[t]['name']).encode('ascii', 'ignore').decode().casefold()):
         g = by_id[t]
         name = f'{g["name"]} (coming in {g["since"]})' if upcoming(g, ver) else g['name']
         lines.append(f'| {name} | `{t}` | {g["readme_update"]} | {"Yes" if g["companion"] else "No"} | {contributor_cell(g)} |')
@@ -218,7 +221,7 @@ def refresh(root=ROOT, warn=print, fetch=companions):
     out, seen = [], set()
     for ln in text.splitlines():
         if ln.strip() and not ln.startswith('#'):
-            cells = (ln.split('\t') + [''] * 5)[:6]
+            cells = (ln.split('\t') + [''] * 6)[:7]
             seen.add(cells[0].strip())
             if live is not None:
                 cells[3] = 'yes' if cells[0].strip() in live else 'no'

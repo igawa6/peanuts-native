@@ -37,7 +37,7 @@ class Logic(unittest.TestCase):
             'javac', '-Xlint:all', '-Werror',
             '-encoding', 'UTF-8',
             '-d', str(cls.root),
-            str(JAVA / 'build/BuildRequest.java'),
+            *(str(JAVA / 'build' / n) for n in ('BuildRequest.java', 'FileChoice.java', 'Reimport.java')),
             str(runner)
         ], check=True)
 

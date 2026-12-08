@@ -127,7 +127,7 @@ int nx_ncz_open(NxNcz **out, const NxContainer *c, const NxEntry *e) {
         if (ver != 2 || type != 1) ZFAIL("%s: %s uses block layout %u.%u, which cannot be read here: compress the game again with nsz", z->src, z->name, ver, type);
         if (bexp < NCZ_BEXP_MIN || bexp > NCZ_BEXP_MAX) ZFAIL("%s: %s uses %s blocks, more than this importer reads (16 MiB): compress the game again with a smaller block size", z->src, z->name, bexp > 30 ? "very large" : bexp > 20 ? "large" : "small");
         z->bexp = bexp; z->bsize = 1ull << bexp; z->nblk = nblk;
-        if (body != z->nca - NCZ_HEAD || nblk != (body + z->bsize - 1) / z->bsize) ZFAIL("%s: %s: its block table does not match its range table: the file is damaged", z->src, z->name);
+        if (body != z->nca - NCZ_HEAD || nblk != body / z->bsize + (body % z->bsize != 0)) ZFAIL("%s: %s: its block table does not match its range table: the file is damaged", z->src, z->name);   // rounded up without body + bsize - 1, which wraps for a body near 2^64 and let a table of 0 blocks through
         uint64_t t0 = p + 0x18;
         if (t0 + 4ull * nblk > e->size) ZFAIL("%s: %s: its block table is cut off", z->src, z->name);
         if (!(z->bst = malloc(4ull * nblk + 4)) || !(z->boff = malloc(8ull * nblk + 8))) ZFAIL("out of memory");

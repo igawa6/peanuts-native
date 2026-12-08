@@ -1,6 +1,6 @@
 {
   "about": "Written by peanuts/scripts/games_catalog.py from peanuts/release-titles.txt, dm/games/<title ID>/game.tsv and peanuts/games.tsv. Do not edit by hand.",
-  "app_version": "0.1.9",
+  "app_version": "0.1.11",
   "readme_order": [
     "01006BB00C6F0000",
     "01008CF01BAAC000",
@@ -127,7 +127,34 @@
     "010021C000B6A000",
     "0100713016CCC000",
     "01006C300E9F0000",
-    "0100535012974000"
+    "0100535012974000",
+    "010012101468C000",
+    "0100189018E56000",
+    "010060A00B53C000",
+    "01006D0017F7A000",
+    "010086A022444000",
+    "01008BA02525A000",
+    "01009D901BC56000",
+    "0100B8A026F14000",
+    "0100B98019068000",
+    "0100CAC01C2E4000",
+    "0100ECD018EBE000",
+    "0100CC80140F8000",
+    "01009CC00C97C000",
+    "0100C9302832C000",
+    "0100C9600A88E000",
+    "0100AC30133EC000",
+    "01002CE017D26000",
+    "0100BA0003EEA000",
+    "0100C250115DC000",
+    "010025901432A000",
+    "010079200D330000",
+    "01009B2016104000",
+    "010021A0197BA000",
+    "010089701567A000",
+    "0100F8D01A06E000",
+    "0100A00019DE0000",
+    "010008301AA96000"
   ],
   "games": [
     {
@@ -148,6 +175,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/01003FC01670C000/game.tsv",
       "note": "dm/games/01003FC01670C000/README.md"
     },
@@ -169,6 +197,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100300012F2A000/game.tsv",
       "note": "dm/games/0100300012F2A000/README.md"
     },
@@ -188,6 +217,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100713016CCC000/game.tsv",
       "note": "dm/games/0100713016CCC000/README.md"
     },
@@ -207,8 +237,31 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01006F8002326000/game.tsv",
       "note": "dm/games/01006F8002326000/README.md"
+    },
+    {
+      "title_id": "0100F8D01A06E000",
+      "name": "ASTLIBRA Revision",
+      "profile_name": "ASTLIBRA Revision",
+      "builds": [
+        {
+          "version": "v393216",
+          "number": 393216,
+          "display": "1.1.0"
+        }
+      ],
+      "readme_update": "1.1.0",
+      "package": "v393216",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "ydorb-design"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100F8D01A06E000/game.tsv",
+      "note": "dm/games/0100F8D01A06E000/README.md"
     },
     {
       "title_id": "01007300020FA000",
@@ -226,8 +279,36 @@
       "companion": false,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01007300020FA000/game.tsv",
       "note": "dm/games/01007300020FA000/README.md"
+    },
+    {
+      "title_id": "010086A022444000",
+      "name": "BALL x PIT",
+      "profile_name": "BALL x PIT",
+      "builds": [
+        {
+          "version": "v524288",
+          "number": 524288,
+          "display": "1.308"
+        },
+        {
+          "version": "v393216",
+          "number": 393216,
+          "display": "1.293"
+        }
+      ],
+      "readme_update": "1.293, 1.308",
+      "package": "v524288",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "rossmessing"
+      ],
+      "aka": [],
+      "profile": "dm/games/010086A022444000/game.tsv",
+      "note": "dm/games/010086A022444000/README.md"
     },
     {
       "title_id": "0100ACD0163D0000",
@@ -247,6 +328,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/0100ACD0163D0000/game.tsv",
       "note": "dm/games/0100ACD0163D0000/README.md"
     },
@@ -268,6 +350,7 @@
       "contributors": [
         "marojiro"
       ],
+      "aka": [],
       "profile": "dm/games/0100C5000F294000/game.tsv",
       "note": "dm/games/0100C5000F294000/README.md"
     },
@@ -286,9 +369,8 @@
       "package": "v65536",
       "companion": false,
       "since": "0.1.10",
-      "contributors": [
-        "codetz7"
-      ],
+      "contributors": [],
+      "aka": [],
       "profile": "dm/games/010076F0049A2000/game.tsv",
       "note": "dm/games/010076F0049A2000/README.md"
     },
@@ -307,9 +389,8 @@
       "package": "v131072",
       "companion": false,
       "since": "0.1.10",
-      "contributors": [
-        "codetz7"
-      ],
+      "contributors": [],
+      "aka": [],
       "profile": "dm/games/01007960049A0000/game.tsv",
       "note": "dm/games/01007960049A0000/README.md"
     },
@@ -328,9 +409,8 @@
       "package": "v131072",
       "companion": false,
       "since": "0.1.10",
-      "contributors": [
-        "codetz7"
-      ],
+      "contributors": [],
+      "aka": [],
       "profile": "dm/games/01004A4010FEA000/game.tsv",
       "note": "dm/games/01004A4010FEA000/README.md"
     },
@@ -352,8 +432,31 @@
       "contributors": [
         "Filip722"
       ],
+      "aka": [],
       "profile": "dm/games/01008C2019598000/game.tsv",
       "note": "dm/games/01008C2019598000/README.md"
+    },
+    {
+      "title_id": "010060A00B53C000",
+      "name": "Broforce",
+      "profile_name": "Broforce",
+      "builds": [
+        {
+          "version": "v327680",
+          "number": 327680,
+          "display": "1.1.3167"
+        }
+      ],
+      "readme_update": "1.1.3167",
+      "package": "v327680",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "rossmessing"
+      ],
+      "aka": [],
+      "profile": "dm/games/010060A00B53C000/game.tsv",
+      "note": "dm/games/010060A00B53C000/README.md"
     },
     {
       "title_id": "01009BF0072D4000",
@@ -373,6 +476,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/01009BF0072D4000/game.tsv",
       "note": "dm/games/01009BF0072D4000/README.md"
     },
@@ -392,6 +496,7 @@
       "companion": false,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01009720213B0000/game.tsv",
       "note": "dm/games/01009720213B0000/README.md"
     },
@@ -411,6 +516,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100EAE010560000/game.tsv",
       "note": "dm/games/0100EAE010560000/README.md"
     },
@@ -430,6 +536,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100BA4026E94000/game.tsv",
       "note": "dm/games/0100BA4026E94000/README.md"
     },
@@ -449,6 +556,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100C510166F0000/game.tsv",
       "note": "dm/games/0100C510166F0000/README.md"
     },
@@ -470,6 +578,7 @@
       "contributors": [
         "Sed-El"
       ],
+      "aka": [],
       "profile": "dm/games/0100D1B006744000/game.tsv",
       "note": "dm/games/0100D1B006744000/README.md"
     },
@@ -489,6 +598,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100F9F00C696000/game.tsv",
       "note": "dm/games/0100F9F00C696000/README.md"
     },
@@ -510,6 +620,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/01004BC0166CC000/game.tsv",
       "note": "dm/games/01004BC0166CC000/README.md"
     },
@@ -526,11 +637,12 @@
       ],
       "readme_update": "1.5.28",
       "package": "v1966080",
-      "companion": false,
+      "companion": true,
       "since": "0.1.10",
       "contributors": [
         "bryan-era24"
       ],
+      "aka": [],
       "profile": "dm/games/01002E7016C46000/game.tsv",
       "note": "dm/games/01002E7016C46000/README.md"
     },
@@ -550,6 +662,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010097F018538000/game.tsv",
       "note": "dm/games/010097F018538000/README.md"
     },
@@ -571,8 +684,31 @@
       "contributors": [
         "rossmessing"
       ],
+      "aka": [],
       "profile": "dm/games/0100646009FBE000/game.tsv",
       "note": "dm/games/0100646009FBE000/README.md"
+    },
+    {
+      "title_id": "01009CC00C97C000",
+      "name": "DEAD OR ALIVE Xtreme 3 Scarlet",
+      "profile_name": "DEAD OR ALIVE Xtreme 3 Scarlet",
+      "builds": [
+        {
+          "version": "v393216",
+          "number": 393216,
+          "display": "1.0.6"
+        }
+      ],
+      "readme_update": "1.0.6",
+      "package": "v393216",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "marojiro"
+      ],
+      "aka": [],
+      "profile": "dm/games/01009CC00C97C000/game.tsv",
+      "note": "dm/games/01009CC00C97C000/README.md"
     },
     {
       "title_id": "0100AD80208A8000",
@@ -590,6 +726,7 @@
       "companion": false,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100AD80208A8000/game.tsv",
       "note": "dm/games/0100AD80208A8000/README.md"
     },
@@ -609,6 +746,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01001B300B9BE000/game.tsv",
       "note": "dm/games/01001B300B9BE000/README.md"
     },
@@ -630,8 +768,53 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/010062E01FE0C000/game.tsv",
       "note": "dm/games/010062E01FE0C000/README.md"
+    },
+    {
+      "title_id": "01008BA02525A000",
+      "name": "Dispatch",
+      "profile_name": "Dispatch",
+      "builds": [
+        {
+          "version": "v720896",
+          "number": 720896,
+          "display": "1.0.19657"
+        }
+      ],
+      "readme_update": "1.0.19657",
+      "package": "v720896",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "delusional-png"
+      ],
+      "aka": [],
+      "profile": "dm/games/01008BA02525A000/game.tsv",
+      "note": "dm/games/01008BA02525A000/README.md"
+    },
+    {
+      "title_id": "01009D901BC56000",
+      "name": "Donkey Kong Country Returns HD",
+      "profile_name": "Donkey Kong Country Returns HD",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.1.0"
+        }
+      ],
+      "readme_update": "1.1.0",
+      "package": "v65536",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "aaron4567891-prog"
+      ],
+      "aka": [],
+      "profile": "dm/games/01009D901BC56000/game.tsv",
+      "note": "dm/games/01009D901BC56000/README.md"
     },
     {
       "title_id": "01006AE02236C000",
@@ -656,6 +839,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/01006AE02236C000/game.tsv",
       "note": "dm/games/01006AE02236C000/README.md"
     },
@@ -677,6 +861,7 @@
       "contributors": [
         "dnyan007"
       ],
+      "aka": [],
       "profile": "dm/games/0100A250097F0000/game.tsv",
       "note": "dm/games/0100A250097F0000/README.md"
     },
@@ -696,6 +881,7 @@
       "companion": false,
       "since": "0.1.6",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010051C0134F8000/game.tsv",
       "note": "dm/games/010051C0134F8000/README.md"
     },
@@ -722,6 +908,7 @@
       "contributors": [
         "dnyan007"
       ],
+      "aka": [],
       "profile": "dm/games/010035F022078000/game.tsv",
       "note": "dm/games/010035F022078000/README.md"
     },
@@ -741,6 +928,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01003E601E324000/game.tsv",
       "note": "dm/games/01003E601E324000/README.md"
     },
@@ -772,6 +960,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/0100A9D01C446000/game.tsv",
       "note": "dm/games/0100A9D01C446000/README.md"
     },
@@ -791,6 +980,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01006C300E9F0000/game.tsv",
       "note": "dm/games/01006C300E9F0000/README.md"
     },
@@ -817,6 +1007,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100C49025D3E000/game.tsv",
       "note": "dm/games/0100C49025D3E000/README.md"
     },
@@ -836,6 +1027,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100C8E01DD16000/game.tsv",
       "note": "dm/games/0100C8E01DD16000/README.md"
     },
@@ -862,6 +1054,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/01001BB01E8E2000/game.tsv",
       "note": "dm/games/01001BB01E8E2000/README.md"
     },
@@ -888,6 +1081,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/0100755017EE0000/game.tsv",
       "note": "dm/games/0100755017EE0000/README.md"
     },
@@ -909,6 +1103,7 @@
       "contributors": [
         "shamonj03"
       ],
+      "aka": [],
       "profile": "dm/games/01000EA014150000/game.tsv",
       "note": "dm/games/01000EA014150000/README.md"
     },
@@ -928,8 +1123,31 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100606026F12000/game.tsv",
       "note": "dm/games/0100606026F12000/README.md"
+    },
+    {
+      "title_id": "0100B8A026F14000",
+      "name": "FINAL FANTASY RESONANCE (Asian release)",
+      "profile_name": "FINAL FANTASY RESONANCE (Asian release)",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.0.1"
+        }
+      ],
+      "readme_update": "1.0.1",
+      "package": "v65536",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "joonhyuk"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100B8A026F14000/game.tsv",
+      "note": "dm/games/0100B8A026F14000/README.md"
     },
     {
       "title_id": "0100EB100AB42000",
@@ -949,6 +1167,7 @@
       "contributors": [
         "shamonj03"
       ],
+      "aka": [],
       "profile": "dm/games/0100EB100AB42000/game.tsv",
       "note": "dm/games/0100EB100AB42000/README.md"
     },
@@ -968,6 +1187,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100A6301214E000/game.tsv",
       "note": "dm/games/0100A6301214E000/README.md"
     },
@@ -987,8 +1207,33 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [
+        "FE3H"
+      ],
       "profile": "dm/games/010055D009F78000/game.tsv",
       "note": "dm/games/010055D009F78000/README.md"
+    },
+    {
+      "title_id": "0100189018E56000",
+      "name": "GrimGrimoire OnceMore",
+      "profile_name": "GrimGrimoire OnceMore",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "ydorb-design"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100189018E56000/game.tsv",
+      "note": "dm/games/0100189018E56000/README.md"
     },
     {
       "title_id": "0100535012974000",
@@ -1006,8 +1251,34 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100535012974000/game.tsv",
       "note": "dm/games/0100535012974000/README.md"
+    },
+    {
+      "title_id": "0100A00019DE0000",
+      "name": "Hades II",
+      "profile_name": "Hades II",
+      "builds": [
+        {
+          "version": "v655360",
+          "number": 655360,
+          "display": "1.0.141667"
+        },
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "0.0.126424"
+        }
+      ],
+      "readme_update": "0.0.126424, 1.0.141667",
+      "package": "v655360",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [],
+      "aka": [],
+      "profile": "dm/games/0100A00019DE0000/game.tsv",
+      "note": "dm/games/0100A00019DE0000/README.md"
     },
     {
       "title_id": "0100F7E00C70E000",
@@ -1027,6 +1298,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/0100F7E00C70E000/game.tsv",
       "note": "dm/games/0100F7E00C70E000/README.md"
     },
@@ -1048,6 +1320,7 @@
       "contributors": [
         "rossmessing"
       ],
+      "aka": [],
       "profile": "dm/games/0100633007D48000/game.tsv",
       "note": "dm/games/0100633007D48000/README.md"
     },
@@ -1069,6 +1342,7 @@
       "contributors": [
         "rossmessing"
       ],
+      "aka": [],
       "profile": "dm/games/010013C00E930000/game.tsv",
       "note": "dm/games/010013C00E930000/README.md"
     },
@@ -1088,8 +1362,31 @@
       "companion": false,
       "since": "0.1.6",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01002B00111A2000/game.tsv",
       "note": "dm/games/01002B00111A2000/README.md"
+    },
+    {
+      "title_id": "0100C9302832C000",
+      "name": "K-Pop Rising - Dream to Shine",
+      "profile_name": "K-Pop Rising - Dream to Shine",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.0.6962"
+        }
+      ],
+      "readme_update": "1.0.6962",
+      "package": "v65536",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100C9302832C000/game.tsv",
+      "note": "dm/games/0100C9302832C000/README.md"
     },
     {
       "title_id": "01004D300C5AE000",
@@ -1109,6 +1406,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/01004D300C5AE000/game.tsv",
       "note": "dm/games/01004D300C5AE000/README.md"
     },
@@ -1130,6 +1428,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/01007E3006DDA000/game.tsv",
       "note": "dm/games/01007E3006DDA000/README.md"
     },
@@ -1151,6 +1450,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/01006B601380E000/game.tsv",
       "note": "dm/games/01006B601380E000/README.md"
     },
@@ -1172,6 +1472,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100739018020000/game.tsv",
       "note": "dm/games/0100739018020000/README.md"
     },
@@ -1193,6 +1494,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/010085500130A000/game.tsv",
       "note": "dm/games/010085500130A000/README.md"
     },
@@ -1214,6 +1516,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/01006F600FFC8000/game.tsv",
       "note": "dm/games/01006F600FFC8000/README.md"
     },
@@ -1233,8 +1536,31 @@
       "companion": false,
       "since": "0.1.6",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100DCA0064A6000/game.tsv",
       "note": "dm/games/0100DCA0064A6000/README.md"
+    },
+    {
+      "title_id": "01006D0017F7A000",
+      "name": "Mario & Luigi: Brothership",
+      "profile_name": "Mario & Luigi: Brothership",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.0.1"
+        }
+      ],
+      "readme_update": "1.0.1",
+      "package": "v65536",
+      "companion": true,
+      "since": "0.1.10",
+      "contributors": [
+        "aaron4567891-prog"
+      ],
+      "aka": [],
+      "profile": "dm/games/01006D0017F7A000/game.tsv",
+      "note": "dm/games/01006D0017F7A000/README.md"
     },
     {
       "title_id": "0100152000022000",
@@ -1259,6 +1585,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100152000022000/game.tsv",
       "note": "dm/games/0100152000022000/README.md"
     },
@@ -1278,6 +1605,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100149019460000/game.tsv",
       "note": "dm/games/0100149019460000/README.md"
     },
@@ -1297,6 +1625,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100B0C0086B0000/game.tsv",
       "note": "dm/games/0100B0C0086B0000/README.md"
     },
@@ -1318,6 +1647,7 @@
       "contributors": [
         "ddagent"
       ],
+      "aka": [],
       "profile": "dm/games/0100C99024EDE000/game.tsv",
       "note": "dm/games/0100C99024EDE000/README.md"
     },
@@ -1337,8 +1667,53 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010093801237C000/game.tsv",
       "note": "dm/games/010093801237C000/README.md"
+    },
+    {
+      "title_id": "010012101468C000",
+      "name": "Metroid Prime Remastered",
+      "profile_name": "Metroid Prime Remastered",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": true,
+      "since": "0.1.10",
+      "contributors": [
+        "raptaml"
+      ],
+      "aka": [],
+      "profile": "dm/games/010012101468C000/game.tsv",
+      "note": "dm/games/010012101468C000/README.md"
+    },
+    {
+      "title_id": "0100CAC01C2E4000",
+      "name": "Mighty Morphin Power Rangers: Rita's Rewind",
+      "profile_name": "Mighty Morphin Power Rangers: Rita's Rewind",
+      "builds": [
+        {
+          "version": "v458752",
+          "number": 458752,
+          "display": "1.0.7"
+        }
+      ],
+      "readme_update": "1.0.7",
+      "package": "v458752",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100CAC01C2E4000/game.tsv",
+      "note": "dm/games/0100CAC01C2E4000/README.md"
     },
     {
       "title_id": "0100DCD01F306000",
@@ -1356,6 +1731,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100DCD01F306000/game.tsv",
       "note": "dm/games/0100DCD01F306000/README.md"
     },
@@ -1377,6 +1753,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100A7C01B792000/game.tsv",
       "note": "dm/games/0100A7C01B792000/README.md"
     },
@@ -1396,6 +1773,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100A0F00DA68000/game.tsv",
       "note": "dm/games/0100A0F00DA68000/README.md"
     },
@@ -1417,6 +1795,7 @@
       "contributors": [
         "ridhanwara"
       ],
+      "aka": [],
       "profile": "dm/games/01006C7021024000/game.tsv",
       "note": "dm/games/01006C7021024000/README.md"
     },
@@ -1436,6 +1815,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100B63016916000/game.tsv",
       "note": "dm/games/0100B63016916000/README.md"
     },
@@ -1457,6 +1837,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/01005A20190A6000/game.tsv",
       "note": "dm/games/01005A20190A6000/README.md"
     },
@@ -1478,6 +1859,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/0100D2D0190A4000/game.tsv",
       "note": "dm/games/0100D2D0190A4000/README.md"
     },
@@ -1499,6 +1881,7 @@
       "contributors": [
         "ssv0225"
       ],
+      "aka": [],
       "profile": "dm/games/0100F4300BF2C000/game.tsv",
       "note": "dm/games/0100F4300BF2C000/README.md"
     },
@@ -1518,6 +1901,7 @@
       "companion": false,
       "since": "0.1.6",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100B8E016F76000/game.tsv",
       "note": "dm/games/0100B8E016F76000/README.md"
     },
@@ -1537,6 +1921,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01007C600EB42000/game.tsv",
       "note": "dm/games/01007C600EB42000/README.md"
     },
@@ -1558,6 +1943,7 @@
       "contributors": [
         "Alliance-Sky"
       ],
+      "aka": [],
       "profile": "dm/games/010057D006492000/game.tsv",
       "note": "dm/games/010057D006492000/README.md"
     },
@@ -1577,6 +1963,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01005270232F2000/game.tsv",
       "note": "dm/games/01005270232F2000/README.md"
     },
@@ -1598,6 +1985,7 @@
       "contributors": [
         "zelkibuilds"
       ],
+      "aka": [],
       "profile": "dm/games/0100A3501946E000/game.tsv",
       "note": "dm/games/0100A3501946E000/README.md"
     },
@@ -1617,6 +2005,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100D9601A994000/game.tsv",
       "note": "dm/games/0100D9601A994000/README.md"
     },
@@ -1640,9 +2029,8 @@
       "package": "v1179648",
       "companion": false,
       "since": "0.1.9",
-      "contributors": [
-        "codetz7"
-      ],
+      "contributors": [],
+      "aka": [],
       "profile": "dm/games/01008FE00E2F6000/game.tsv",
       "note": "dm/games/01008FE00E2F6000/README.md"
     },
@@ -1662,8 +2050,53 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01008DD013200000/game.tsv",
       "note": "dm/games/01008DD013200000/README.md"
+    },
+    {
+      "title_id": "0100ECD018EBE000",
+      "name": "Paper Mario: The Thousand-Year Door",
+      "profile_name": "Paper Mario: The Thousand-Year Door",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.0.1"
+        }
+      ],
+      "readme_update": "1.0.1",
+      "package": "v65536",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100ECD018EBE000/game.tsv",
+      "note": "dm/games/0100ECD018EBE000/README.md"
+    },
+    {
+      "title_id": "0100B98019068000",
+      "name": "Pepper Grinder",
+      "profile_name": "Pepper Grinder",
+      "builds": [
+        {
+          "version": "v262144",
+          "number": 262144,
+          "display": "1.0.4"
+        }
+      ],
+      "readme_update": "1.0.4",
+      "package": "v262144",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "rossmessing"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100B98019068000/game.tsv",
+      "note": "dm/games/0100B98019068000/README.md"
     },
     {
       "title_id": "01005CA01580E000",
@@ -1681,8 +2114,229 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01005CA01580E000/game.tsv",
       "note": "dm/games/01005CA01580E000/README.md"
+    },
+    {
+      "title_id": "0100BA0003EEA000",
+      "name": "PICROSS S",
+      "profile_name": "Picross S",
+      "builds": [
+        {
+          "version": "v589824",
+          "number": 589824,
+          "display": "1.6.2"
+        }
+      ],
+      "readme_update": "1.6.2",
+      "package": "v589824",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100BA0003EEA000/game.tsv",
+      "note": "dm/games/0100BA0003EEA000/README.md"
+    },
+    {
+      "title_id": "010089701567A000",
+      "name": "PICROSS S GENESIS & Master System edition",
+      "profile_name": "Picross S GENESIS & Master System edition",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.1.0"
+        }
+      ],
+      "readme_update": "1.1.0",
+      "package": "v65536",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/010089701567A000/game.tsv",
+      "note": "dm/games/010089701567A000/README.md"
+    },
+    {
+      "title_id": "0100C9600A88E000",
+      "name": "PICROSS S2",
+      "profile_name": "Picross S2",
+      "builds": [
+        {
+          "version": "v524288",
+          "number": 524288,
+          "display": "1.5.3"
+        }
+      ],
+      "readme_update": "1.5.3",
+      "package": "v524288",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100C9600A88E000/game.tsv",
+      "note": "dm/games/0100C9600A88E000/README.md"
+    },
+    {
+      "title_id": "010079200D330000",
+      "name": "PICROSS S3",
+      "profile_name": "Picross S3",
+      "builds": [
+        {
+          "version": "v720896",
+          "number": 720896,
+          "display": "1.5.3"
+        }
+      ],
+      "readme_update": "1.5.3",
+      "package": "v720896",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/010079200D330000/game.tsv",
+      "note": "dm/games/010079200D330000/README.md"
+    },
+    {
+      "title_id": "0100C250115DC000",
+      "name": "PICROSS S4",
+      "profile_name": "Picross S4",
+      "builds": [
+        {
+          "version": "v655360",
+          "number": 655360,
+          "display": "1.4.2"
+        }
+      ],
+      "readme_update": "1.4.2",
+      "package": "v655360",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100C250115DC000/game.tsv",
+      "note": "dm/games/0100C250115DC000/README.md"
+    },
+    {
+      "title_id": "0100AC30133EC000",
+      "name": "PICROSS S5",
+      "profile_name": "Picross S5",
+      "builds": [
+        {
+          "version": "v589824",
+          "number": 589824,
+          "display": "1.3.2"
+        }
+      ],
+      "readme_update": "1.3.2",
+      "package": "v589824",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100AC30133EC000/game.tsv",
+      "note": "dm/games/0100AC30133EC000/README.md"
+    },
+    {
+      "title_id": "010025901432A000",
+      "name": "PICROSS S6",
+      "profile_name": "Picross S6",
+      "builds": [
+        {
+          "version": "v327680",
+          "number": 327680,
+          "display": "1.3.0"
+        }
+      ],
+      "readme_update": "1.3.0",
+      "package": "v327680",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/010025901432A000/game.tsv",
+      "note": "dm/games/010025901432A000/README.md"
+    },
+    {
+      "title_id": "01009B2016104000",
+      "name": "PICROSS S7",
+      "profile_name": "Picross S7",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.2.0"
+        }
+      ],
+      "readme_update": "1.2.0",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/01009B2016104000/game.tsv",
+      "note": "dm/games/01009B2016104000/README.md"
+    },
+    {
+      "title_id": "01002CE017D26000",
+      "name": "PICROSS S8",
+      "profile_name": "Picross S8",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/01002CE017D26000/game.tsv",
+      "note": "dm/games/01002CE017D26000/README.md"
+    },
+    {
+      "title_id": "010021A0197BA000",
+      "name": "PICROSS S9",
+      "profile_name": "Picross S9",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zeedif"
+      ],
+      "aka": [],
+      "profile": "dm/games/010021A0197BA000/game.tsv",
+      "note": "dm/games/010021A0197BA000/README.md"
     },
     {
       "title_id": "0100000011D90000",
@@ -1700,6 +2354,9 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [
+        "BDSP"
+      ],
       "profile": "dm/games/0100000011D90000/game.tsv",
       "note": "dm/games/0100000011D90000/README.md"
     },
@@ -1716,9 +2373,10 @@
       ],
       "readme_update": "1.1.1",
       "package": "v262144",
-      "companion": false,
+      "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01001F5010DFA000/game.tsv",
       "note": "dm/games/01001F5010DFA000/README.md"
     },
@@ -1738,6 +2396,7 @@
       "companion": true,
       "since": "0.1.6",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100F43008C44000/game.tsv",
       "note": "dm/games/0100F43008C44000/README.md"
     },
@@ -1754,11 +2413,12 @@
       ],
       "readme_update": "1.0.0",
       "package": "v0",
-      "companion": false,
+      "companion": true,
       "since": "0.1.8",
       "contributors": [
         "shamonj03"
       ],
+      "aka": [],
       "profile": "dm/games/01003D200BAA2000/game.tsv",
       "note": "dm/games/01003D200BAA2000/README.md"
     },
@@ -1778,6 +2438,9 @@
       "companion": false,
       "since": "0.1.6",
       "contributors": [],
+      "aka": [
+        "SV"
+      ],
       "profile": "dm/games/0100A3D008C5C000/game.tsv",
       "note": "dm/games/0100A3D008C5C000/README.md"
     },
@@ -1797,6 +2460,9 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [
+        "SwSh"
+      ],
       "profile": "dm/games/01008DB008C2C000/game.tsv",
       "note": "dm/games/01008DB008C2C000/README.md"
     },
@@ -1816,6 +2482,9 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [
+        "BDSP"
+      ],
       "profile": "dm/games/010018E011D92000/game.tsv",
       "note": "dm/games/010018E011D92000/README.md"
     },
@@ -1835,6 +2504,9 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [
+        "SwSh"
+      ],
       "profile": "dm/games/0100ABF008968000/game.tsv",
       "note": "dm/games/0100ABF008968000/README.md"
     },
@@ -1854,6 +2526,9 @@
       "companion": false,
       "since": "0.1.6",
       "contributors": [],
+      "aka": [
+        "SV"
+      ],
       "profile": "dm/games/01008F6008C5E000/game.tsv",
       "note": "dm/games/01008F6008C5E000/README.md"
     },
@@ -1874,6 +2549,9 @@
       "since": "0.1.8",
       "contributors": [
         "fireworksordie"
+      ],
+      "aka": [
+        "LGPE"
       ],
       "profile": "dm/games/0100187003A36000/game.tsv",
       "note": "dm/games/0100187003A36000/README.md"
@@ -1896,6 +2574,9 @@
       "contributors": [
         "fireworksordie"
       ],
+      "aka": [
+        "LGPE"
+      ],
       "profile": "dm/games/010003F003A34000/game.tsv",
       "note": "dm/games/010003F003A34000/README.md"
     },
@@ -1915,6 +2596,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010099A00BC1E000/game.tsv",
       "note": "dm/games/010099A00BC1E000/README.md"
     },
@@ -1936,6 +2618,7 @@
       "contributors": [
         "aldotms89"
       ],
+      "aka": [],
       "profile": "dm/games/01002A000CD48000/game.tsv",
       "note": "dm/games/01002A000CD48000/README.md"
     },
@@ -1967,6 +2650,7 @@
       "contributors": [
         "Alliance-Sky"
       ],
+      "aka": [],
       "profile": "dm/games/01008C0016544000/game.tsv",
       "note": "dm/games/01008C0016544000/README.md"
     },
@@ -1986,6 +2670,7 @@
       "companion": false,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010069C01AB82000/game.tsv",
       "note": "dm/games/010069C01AB82000/README.md"
     },
@@ -2007,6 +2692,9 @@
       "contributors": [
         "nomnomab"
       ],
+      "aka": [
+        "SPY x ANYA"
+      ],
       "profile": "dm/games/010089B01AB44000/game.tsv",
       "note": "dm/games/010089B01AB44000/README.md"
     },
@@ -2026,6 +2714,7 @@
       "companion": true,
       "since": "0.1.7",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010065301A2E0000/game.tsv",
       "note": "dm/games/010065301A2E0000/README.md"
     },
@@ -2052,6 +2741,7 @@
       "contributors": [
         "skyhong2002"
       ],
+      "aka": [],
       "profile": "dm/games/01008BC024FDE000/game.tsv",
       "note": "dm/games/01008BC024FDE000/README.md"
     },
@@ -2073,6 +2763,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100DAE01E4C8000/game.tsv",
       "note": "dm/games/0100DAE01E4C8000/README.md"
     },
@@ -2094,6 +2785,7 @@
       "contributors": [
         "dnyan007"
       ],
+      "aka": [],
       "profile": "dm/games/010075101EF84000/game.tsv",
       "note": "dm/games/010075101EF84000/README.md"
     },
@@ -2115,6 +2807,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/010028600EBDA000/game.tsv",
       "note": "dm/games/010028600EBDA000/README.md"
     },
@@ -2127,13 +2820,19 @@
           "version": "v327680",
           "number": 327680,
           "display": "1.2.1"
+        },
+        {
+          "version": "v262144",
+          "number": 262144,
+          "display": "1.2.0"
         }
       ],
-      "readme_update": "1.2.1",
+      "readme_update": "1.2.0, 1.2.1",
       "package": "v327680",
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010015100B514000/game.tsv",
       "note": "dm/games/010015100B514000/README.md"
     },
@@ -2146,13 +2845,19 @@
           "version": "v393216",
           "number": 393216,
           "display": "1.4.1"
+        },
+        {
+          "version": "v262144",
+          "number": 262144,
+          "display": "1.3.0"
         }
       ],
-      "readme_update": "1.4.1",
+      "readme_update": "1.3.0, 1.4.1",
       "package": "v393216",
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100000000010000/game.tsv",
       "note": "dm/games/0100000000010000/README.md"
     },
@@ -2174,6 +2879,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100BC0018138000/game.tsv",
       "note": "dm/games/0100BC0018138000/README.md"
     },
@@ -2195,6 +2901,7 @@
       "contributors": [
         "bryan-era24"
       ],
+      "aka": [],
       "profile": "dm/games/01006A800016E000/game.tsv",
       "note": "dm/games/01006A800016E000/README.md"
     },
@@ -2216,6 +2923,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100DE501433A000/game.tsv",
       "note": "dm/games/0100DE501433A000/README.md"
     },
@@ -2232,9 +2940,10 @@
       ],
       "readme_update": "1.7.9b",
       "package": "v524288",
-      "companion": false,
+      "companion": true,
       "since": "0.1.10",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010021C000B6A000/game.tsv",
       "note": "dm/games/010021C000B6A000/README.md"
     },
@@ -2261,6 +2970,7 @@
       "contributors": [
         "Sed-El"
       ],
+      "aka": [],
       "profile": "dm/games/01007A3024D10000/game.tsv",
       "note": "dm/games/01007A3024D10000/README.md"
     },
@@ -2287,6 +2997,7 @@
       "contributors": [
         "Sed-El"
       ],
+      "aka": [],
       "profile": "dm/games/010088401495E000/game.tsv",
       "note": "dm/games/010088401495E000/README.md"
     },
@@ -2308,6 +3019,7 @@
       "contributors": [
         "buinghia98"
       ],
+      "aka": [],
       "profile": "dm/games/010093C0215B4000/game.tsv",
       "note": "dm/games/010093C0215B4000/README.md"
     },
@@ -2328,6 +3040,9 @@
       "since": "0.1.10",
       "contributors": [
         "tapionallanaire"
+      ],
+      "aka": [
+        "Kuro no Kiseki II"
       ],
       "profile": "dm/games/0100F6701FED4000/game.tsv",
       "note": "dm/games/0100F6701FED4000/README.md"
@@ -2353,6 +3068,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01007EF00011E000/game.tsv",
       "note": "dm/games/01007EF00011E000/README.md"
     },
@@ -2372,6 +3088,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01008CF01BAAC000/game.tsv",
       "note": "dm/games/01008CF01BAAC000/README.md"
     },
@@ -2391,6 +3108,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01006BB00C6F0000/game.tsv",
       "note": "dm/games/01006BB00C6F0000/README.md"
     },
@@ -2410,6 +3128,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01002DA013484000/game.tsv",
       "note": "dm/games/01002DA013484000/README.md"
     },
@@ -2429,6 +3148,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100F2C0115B6000/game.tsv",
       "note": "dm/games/0100F2C0115B6000/README.md"
     },
@@ -2448,8 +3168,29 @@
       "companion": false,
       "since": "0.1.8",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/01003D100E9C6000/game.tsv",
       "note": "dm/games/01003D100E9C6000/README.md"
+    },
+    {
+      "title_id": "010008301AA96000",
+      "name": "Tiebreak: Official Game of the ATP and WTA",
+      "profile_name": "Tiebreak: Official Game of the ATP and WTA",
+      "builds": [
+        {
+          "version": "v327680",
+          "number": 327680,
+          "display": "1.5.0"
+        }
+      ],
+      "readme_update": "1.5.0",
+      "package": "v327680",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [],
+      "aka": [],
+      "profile": "dm/games/010008301AA96000/game.tsv",
+      "note": "dm/games/010008301AA96000/README.md"
     },
     {
       "title_id": "010051F0207B2000",
@@ -2470,6 +3211,7 @@
         "intermission88",
         "davdxpx"
       ],
+      "aka": [],
       "profile": "dm/games/010051F0207B2000/game.tsv",
       "note": "dm/games/010051F0207B2000/README.md"
     },
@@ -2496,6 +3238,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/01002C9022770000/game.tsv",
       "note": "dm/games/01002C9022770000/README.md"
     },
@@ -2517,8 +3260,31 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/01007A2027548000/game.tsv",
       "note": "dm/games/01007A2027548000/README.md"
+    },
+    {
+      "title_id": "0100CC80140F8000",
+      "name": "TRIANGLE STRATEGY",
+      "profile_name": "TRIANGLE STRATEGY",
+      "builds": [
+        {
+          "version": "v262144",
+          "number": 262144,
+          "display": "1.1.1"
+        }
+      ],
+      "readme_update": "1.1.1",
+      "package": "v262144",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [
+        "zelkibuilds"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100CC80140F8000/game.tsv",
+      "note": "dm/games/0100CC80140F8000/README.md"
     },
     {
       "title_id": "010069401ADB8000",
@@ -2536,6 +3302,7 @@
       "companion": false,
       "since": "0.1.6",
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/010069401ADB8000/game.tsv",
       "note": "dm/games/010069401ADB8000/README.md"
     },
@@ -2557,6 +3324,7 @@
       "contributors": [
         "Alliance-Sky"
       ],
+      "aka": [],
       "profile": "dm/games/010082400BCC6000/game.tsv",
       "note": "dm/games/010082400BCC6000/README.md"
     },
@@ -2578,6 +3346,7 @@
       "contributors": [
         "dnyan007"
       ],
+      "aka": [],
       "profile": "dm/games/0100F9D023176000/game.tsv",
       "note": "dm/games/0100F9D023176000/README.md"
     },
@@ -2599,6 +3368,7 @@
       "contributors": [
         "intermission88"
       ],
+      "aka": [],
       "profile": "dm/games/0100563010E0C000/game.tsv",
       "note": "dm/games/0100563010E0C000/README.md"
     },
@@ -2620,6 +3390,7 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/0100E95004038000/game.tsv",
       "note": "dm/games/0100E95004038000/README.md"
     },
@@ -2636,11 +3407,12 @@
       ],
       "readme_update": "2.2.1",
       "package": "v720896",
-      "companion": false,
+      "companion": true,
       "since": "0.1.10",
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [],
       "profile": "dm/games/010074F013262000/game.tsv",
       "note": "dm/games/010074F013262000/README.md"
     },
@@ -2657,9 +3429,10 @@
       ],
       "readme_update": "1.0.2",
       "package": "v131072",
-      "companion": false,
+      "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100453019AA8000/game.tsv",
       "note": "dm/games/0100453019AA8000/README.md"
     },
@@ -2681,6 +3454,9 @@
       "contributors": [
         "tapionallanaire"
       ],
+      "aka": [
+        "XC1"
+      ],
       "profile": "dm/games/0100FF500E34A000/game.tsv",
       "note": "dm/games/0100FF500E34A000/README.md"
     },
@@ -2700,6 +3476,7 @@
       "companion": true,
       "since": null,
       "contributors": [],
+      "aka": [],
       "profile": "dm/games/0100C2901153C000/game.tsv",
       "note": "dm/games/0100C2901153C000/README.md"
     },
@@ -2721,6 +3498,7 @@
       "contributors": [
         "999sian"
       ],
+      "aka": [],
       "profile": "dm/games/01006000040C2000/game.tsv",
       "note": "dm/games/01006000040C2000/README.md"
     },
@@ -2742,6 +3520,7 @@
       "contributors": [
         "darth0n3"
       ],
+      "aka": [],
       "profile": "dm/games/0100276009872000/game.tsv",
       "note": "dm/games/0100276009872000/README.md"
     }

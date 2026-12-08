@@ -347,6 +347,7 @@ static int img_path_ref(const char *p, int *mi, int64_t *k, int *si, uint16_t *g
 // soft: game files that cannot be opened answer "target not found" with a [RED] line instead of stopping the host (add-on content: the game runs without that DLC)
 // PEANUTS: the RomFS overlay is attached inside the RomFS mount
 // rom: the game's own RomFS (nn::fs::MountRom, under whatever name the game gives it: "rom", Trinity's "data", ...): the mods' folders (DM_ROMFS_OVERLAY) attach to it
+// PEANUTS: rom 2 is the SD card (h_fs_MountSdCard): the mods' SD card folders (DM_SDCARD_OVERLAY) attach to it the same way
 static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, int soft, int rom) {
     pthread_once(&g_txn_lock_once, txn_locks_init);
     PATH_LOCK(); pthread_mutex_lock(&g_lock);
@@ -384,8 +385,9 @@ static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, i
     g_mnt[s].img_slot = -1; g_mnt[s].mount_refs = txn ? 0 : 1;   // PEANUTS: non-save mount refcount and detached image slot
     atomic_store(&g_mnt[s].poison, 0);
     atomic_store(&g_mnt[s].first_write_ns, 0);
-    if ((rom || !strcmp(name, "rom")) && getenv("DM_ROMFS_OVERLAY"))   // PEANUTS: set before the mount is logged, so "(overlay first)" shows for every name the RomFS is mounted under
-        strlcpy(g_mnt[s].overlay, getenv("DM_ROMFS_OVERLAY"), sizeof g_mnt[0].overlay);
+    const char *ovl = getenv(rom == 2 ? "DM_SDCARD_OVERLAY" : "DM_ROMFS_OVERLAY");   // PEANUTS: rom 2, the SD card, takes the mods' SD card folders
+    if ((rom || !strcmp(name, "rom")) && ovl)   // PEANUTS: set before the mount is logged, so "(overlay first)" shows for every name the RomFS is mounted under
+        strlcpy(g_mnt[s].overlay, ovl, sizeof g_mnt[0].overlay);
     // The transaction directory cannot be set up (leftovers cannot be cleared / clone failed, which really happens on a full disk): do not exit; mount the committed directory read-only -- saves still read, every write fails, commits are no-ops, the committed version is untouched, and the front end is told
     // (each of these three failures used to call die: with the phone's storage full the game exited as soon as it mounted its saves)
     int txn_err = 0, k = 0;
@@ -569,6 +571,16 @@ static int rom_overlay_path(const mount_t *m, const char *rest, char *out, size_
     char *roots = strdup(m->overlay);
     if (!roots) die("rom overlay path allocation failed");
     char *save = NULL;
+    const char *alt = dm_mod_rom_redirect(rest);   // PEANUTS: a mod library's other file (hle_mod.c), served only when an overlay folder has it, else the path as asked
+    if (alt) {   // PEANUTS begin
+        char *alt_roots = strdup(m->overlay), *alt_save = NULL;
+        if (!alt_roots) die("rom overlay path allocation failed");
+        for (char *root = strtok_r(alt_roots, ":", &alt_save); root; root = strtok_r(NULL, ":", &alt_save)) {
+            char candidate[1024];
+            if (root_path(root, alt, candidate, sizeof candidate) && !access(candidate, F_OK)) { strlcpy(out, candidate, n); free(alt_roots); free(roots); return 1; }
+        }
+        free(alt_roots);
+    }   // PEANUTS end
     for (char *root = strtok_r(roots, ":", &save); root; root = strtok_r(NULL, ":", &save)) {
         char candidate[1024];
         if (root_path(root, rest, candidate, sizeof candidate) && !access(candidate, F_OK)) {
@@ -846,6 +858,38 @@ HLE_FORCE("_ZN2nn2fs21GetUtf16PathLengthMaxEPbPmPKc", "fsp-srv; host mounts have
 HLE_FORCE("_ZN2nn2fs26GetUtf16EntryNameLengthMaxEPbPmPKc", "fsp-srv; host mounts have no UTF-16 entry name limit", Result, h_fs_GetUtf16EntryNameLengthMax, uint8_t *limited, uint64_t *out, const char *path) {
     (void)path; *limited = 0; *out = 0x300; return RES_OK;
 }
+// PEANUTS begin: the SD card. Mods with code use it: Cobalt (Fire Emblem Engage, an exlaunch module) reads its mods from sd:/engage/mods and writes sd:/engage/config,
+// Skyline mounts it for its log. DM_SDCARD is the game's own folder for it and takes the writes; the enabled mods' SD card files are read first (DM_SDCARD_OVERLAY,
+// ':'-separated, first folder with the file wins, as the RomFS overlay). A write to a file a mod has changes the mod's copy, as on a console's card
+// The mods' folders are made in the card's own folder too (folders only): a path the game creates is looked up there, and its parent folder may be a mod's
+// (Cobalt writes sd:/engage/config/..., where sd:/engage comes from Cobalt's own SD card files)
+static void sd_mirror_dirs(const char *from, const char *to) {
+    DIR *d = opendir(from); if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char a[1024], b[1024]; struct stat st;
+        if (snprintf(a, sizeof a, "%s/%s", from, e->d_name) >= (int)sizeof a || snprintf(b, sizeof b, "%s/%s", to, e->d_name) >= (int)sizeof b) continue;
+        if (stat(a, &st) || !S_ISDIR(st.st_mode)) continue;
+        mkdir(b, 0755); sd_mirror_dirs(a, b);
+    }
+    closedir(d);
+}
+static Result mount_sd(const char *name) {
+    char b[1024]; const char *d = envdir("DM_SDCARD", "run/platform/sdcard", b, sizeof b), *ov = getenv("DM_SDCARD_OVERLAY");
+    mkdir(d, 0755);
+    char *roots = ov ? strdup(ov) : NULL, *save = NULL;
+    for (char *r = roots ? strtok_r(roots, ":", &save) : NULL; r; r = strtok_r(NULL, ":", &save)) sd_mirror_dirs(r, d);
+    free(roots);
+    return mount_rom_ex(name, d, 0, 0, 0, 2);
+}
+HLE_FORCE("_ZN2nn2fs19MountSdCardForDebugEPKc", "fsp-srv; the SD card → host directory DM_SDCARD, the mods' SD card files first", Result, h_fs_MountSdDebug, const char *name) {
+    dm_thread_service_request(); return mount_sd(name);
+}
+HLE_FORCE("_ZN2nn2fs11MountSdCardEPKc", "fsp-srv; the SD card → host directory DM_SDCARD, the mods' SD card files first", Result, h_fs_MountSd, const char *name) {
+    dm_thread_service_request(); return mount_sd(name);
+}
+// PEANUTS end
 HLE_FORCE("_ZN2nn2fs21MountTemporaryStorageEPKc", "fsp-srv; temporary storage → host directory", Result, h_fs_MountTemp, const char *name) {
     char b[1024]; return mount(name, envdir("DM_TEMP", "run/platform/temp", b, sizeof b), 0);
 }
@@ -1058,6 +1102,7 @@ HLE_FORCE("_ZN2nn2fs6CommitEPKc", "fsp-srv; transactional save: the whole work d
     PATH_LOCK(); pthread_mutex_lock(&g_lock);
     int i = 0; while (i < g_nmnt && strcmp(g_mnt[i].name, name)) i++;
     if (i == g_nmnt || !g_mnt[i].commit[0]) { pthread_mutex_unlock(&g_lock); return RES_OK; }   // non-transactional mount: nothing to commit
+    dm_mod_save_commit_extra(name, g_mnt[i].dir);   // PEANUTS: a mod library's own file joins this commit (hle_mod.c)
     int notify_error = 0; Result r = commit_mount_locked(i, &notify_error);
     pthread_mutex_unlock(&g_lock);
     if (notify_error) front_save_failed(notify_error);
@@ -1322,6 +1367,7 @@ HLE_FORCE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", "fsp-srv → pread(2)", 
             return err_res("pread", "fd"); }
         if (r == 0) break;
         got += r;
+        reprep = 0;   // PEANUTS: cap consecutive zero-progress EFAULTs per offset, not total retries across a large read during unplace bursts (#1444)
     }
     *out = got;
     fs_stat_note(1, fst0, got);
@@ -1766,7 +1812,7 @@ HLE_FORCE("_ZN2nn2fs13ReadDirectoryEPlPNS0_14DirectoryEntryENS0_15DirectoryHandl
     if (h->snap) { while (n < max && h->psnap < h->nsnap) { DirectoryEntry *src = &h->snap[h->psnap++]; if (!(h->mode & (src->type == ENT_DIR ? DIRMODE_DIR : DIRMODE_FILE))) continue; ents[n++] = *src; } *count = n; return RES_OK; }
     int dfd = dirfd(h->d);
     while (n < max && (e = readdir(h->d))) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || dm_mod_save_hidden(e->d_name)) continue;   // PEANUTS: a mod library's own file (hle_mod.c)
         // a directory's type comes from d_type without stat; files need a size, taken with fstatat relative to the directory fd (following links, like the old stat)
         struct stat st; int isdir;
         if (e->d_type == DT_DIR) isdir = 1;
@@ -1810,7 +1856,7 @@ HLE_FORCE("_ZN2nn2fs22GetDirectoryEntryCountEPlNS0_15DirectoryHandleE", "fsp-srv
     DIR *d = opendir(h->path); if (!d) return err_res("opendir", h->path);
     struct dirent *e;
     while ((e = readdir(d))) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || dm_mod_save_hidden(e->d_name)) continue;   // PEANUTS: a mod library's own file (hle_mod.c)
         char c[1280]; snprintf(c, sizeof c, "%s/%s", h->path, e->d_name);
         struct stat st; if (stat(c, &st)) continue;
         if (h->mode & (S_ISDIR(st.st_mode) ? DIRMODE_DIR : DIRMODE_FILE)) n++;

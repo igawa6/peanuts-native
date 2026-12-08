@@ -40,7 +40,7 @@ sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
 import dmsh_chain
 
 REWRITER = ('patch_nso.py', 'nso.py', 'nso_code.py', 'nso_asm.py', 'nso_match.py', 'sdk_patches.py', 'ue_cvar.py', 'ue_malloc.py', 'fps_target.py', 'ue_region.py', 'loader_census.py')
-FORMAT = 1   # pack.tsv format; the launcher refuses another
+FORMAT = 1   # pack.tsv format; the launcher refuses another. Never raised: a new fact is a new optional row, which every reader skips when it does not know it (contract_rows)
 
 
 class Error(Exception): pass
@@ -191,12 +191,15 @@ def windows_job():
         return None
 
 
-# The rewrite key, <module>.android.key: SHA-256 over name\0bytes of the REWRITER files, the module, the profile's patches.py (when there is one) and the part of the
+# The rewrite key, <module>.android.key: SHA-256 over name\0bytes of the REWRITER files, the module, the profile's patches.py and patches.tsv (each when there is one), the rows of
+# dm/tools/sdk_patches.tsv the module's rewrite reads (SDK_ROWS, below) and the part of the
 # profile's game.tsv the rewriter reads: its build rows (patch_nso.py reads them for a module whose build has no CUTS) and its fps_decouple rows (whether main's sead
 # frame-rate controller is gated: a profile without one keeps the key it had), normalized by build_rows and hashed under the name ROWS. The rest of game.tsv is the host's (GPU timing, window size, ...): a change there must not make every pack's code stale.
 # Packs made before (the v1 key) hash the whole game.tsv; one counts as current with this APK's game.tsv, or with the copy the pack keeps (<pack>/game.tsv,
 # written after the rewrite) when the copy's build rows are the profile's: the key proves the copy is the file it was made with, the rows that the rewrite read
 # the same. upgrade_keys rewrites such a key as the current one, before the pack's copy of game.tsv is replaced.
+# On a phone with a remote APK, g.dir is the game's folder as Kits.place left it: the kit's game.tsv and patches.tsv, the APK's patches.py; the launcher
+# (PackCheck, RewriteKey.placed) hashes the same kit's files, so the two keys agree when a kit's patches.tsv is not the one the APK was built with.
 ROWS = 'game.tsv build rows'
 
 
@@ -224,40 +227,102 @@ def rewrite_key(src, g):
 # with it then counts as up to date (rewrite_keys, the launcher's PackCheck.rewriteKeys), so a change that only saves memory or time does not redo every pack.
 EQUIV = REPO / 'dm/tools/rewriter_equiv'
 
+# The SDK cuts are data (dm/tools/sdk_patches.tsv, which sdk_patches.py reads): the key hashes sdk_patches.py (code) as a REWRITER file and, after the module, the profile's
+# patches.py and patches.tsv, only the rows of SDK_DATA that the module's rewrite can read (sdk_rows: its own build's, and those of the builds of that module the game.tsv
+# build rows name), under the name SDK_ROWS. A row for a new SDK build moves no other module's key. A key made when the rows were still in sdk_patches.py (one file, no
+# SDK_ROWS) counts while the module's rows are the ones it was made with: rewriter_equiv/sdk_patches.py.<commit> is that commit's whole file, and
+# rewriter_equiv/sdk_patches.tsv.<commit> the same file's rows as data, which the module's rows now must equal, and in its `with` rows the tool sets it was current
+# with (the other REWRITER files' bytes by SHA-256), the only ones such a key was made with (rewrite_keys; upgrade_keys then writes the current key).
+SDK_CODE, SDK_DATA, SDK_ROWS = 'sdk_patches.py', 'sdk_patches.tsv', 'sdk_patches.tsv rows'
+
+
+def module_build_id(b):
+    """A module's build ID as patch_nso.py keys it (its first 16 bytes, hex; NSO and NRO keep it at 0x40), None for other bytes"""
+    return b[0x40:0x50].hex() if len(b) >= 0x50 and (b[:4] == b'NSO0' or b[0x10:0x14] == b'NRO0') else None
+
+
+def sdk_builds(name, bid, gt):
+    """The build IDs whose SDK rows the rewrite of module name (build bid) reads: its own, and each build of that module game.tsv's build rows name (patch_nso.py
+    `known`, the <module>.match.tsv of a build without rows)"""
+    out = {bid} if bid else set()
+    for row in build_rows(gt).split(b'\n'):
+        c = row.split(b'\t')
+        if c[0] == b'build': out.update(v.decode('latin-1') for k, _, v in (x.partition(b'=') for x in c[3:]) if k == name.encode() and v)
+    return out
+
+
+def sdk_rows(tsv, builds):
+    """The cut and keep rows of an SDK_DATA file's bytes (b'' without one) whose build is one of builds, one a line as they are, in the file's order"""
+    out = []
+    for row in tsv.split(b'\n'):
+        c = row.split(b'\t')
+        if c[0] in (b'cut', b'keep') and len(c) > 1 and c[1].decode('latin-1') in builds: out.append(row + b'\n')
+    return b''.join(out)
+
 
 def equiv_files():
-    """{REWRITER file: [earlier bytes, ...]} from EQUIV"""
+    """{REWRITER file: [earlier bytes, ...]} from EQUIV; an sdk_patches.py of the time its rows were in it (one with an SDK_DATA copy of the same commit) is not
+    one of them (sdk_legacy)"""
     out = {}
     for p in sorted(EQUIV.glob('*.*')) if EQUIV.is_dir() else []:
         name = p.name.rsplit('.', 1)[0]
+        if name == SDK_CODE and (EQUIV / f'{SDK_DATA}.{p.name.rsplit(".", 1)[1]}').is_file(): continue
         if name in REWRITER: out.setdefault(name, []).append(p.read_bytes())
+    return out
+
+
+def sdk_legacy():
+    """[(the whole sdk_patches.py, its rows as SDK_DATA, [{REWRITER file: SHA-256}, one a tool set it was current with])] of the commits whose sdk_patches.py
+    still held the rows (EQUIV)"""
+    out = []
+    for p in sorted(EQUIV.glob(f'{SDK_CODE}.*')) if EQUIV.is_dir() and SDK_CODE in REWRITER else []:
+        d = EQUIV / f'{SDK_DATA}.{p.name.rsplit(".", 1)[1]}'
+        if not d.is_file(): continue
+        b, sets = d.read_bytes(), []
+        for row in b.split(b'\n'):
+            c = row.split(b'\t')
+            if c[0] == b'with': sets.append(dict(x.decode('latin-1').partition('=')[::2] for x in c[1:]))
+        out.append((p.read_bytes(), b, sets))
     return out
 
 
 def rewrite_keys(src, g, pack=None):
     """Every key that counts as the current rewriter's, rewrite_key's first: for the current REWRITER files and each with earlier equivalent bytes (EQUIV) in
     their place, the current key (ROWS), then the v1 key with the profile's game.tsv, then the v1 key with pack/game.tsv when pack names a pack folder that has
-    one whose build rows are the profile's (the same rule as the launcher's RewriteKey.keys)"""
-    eq = equiv_files()
-    variants = [[]]
+    one whose build rows are the profile's (the same rule as the launcher's RewriteKey.keys). Also each with an sdk_patches.py of the time its rows were in it, and
+    no SDK_ROWS, while the module's rows are that copy's (sdk_legacy)"""
+    eq, legacy = equiv_files(), sdk_legacy()
+    files = {f: [(REPO / 'dm/tools' / f).read_bytes()] + eq.get(f, []) for f in REWRITER}
+    variants = [([], None)]   # (files, the legacy sdk_patches.py's index in legacy, None for none: such a key has no SDK_ROWS)
     for f in REWRITER:
-        cur = (REPO / 'dm/tools' / f).read_bytes()
-        variants = [v + [(f, b)] for v in variants for b in [cur] + eq.get(f, [])]
+        variants = [(v + [(f, b)], None) for v, _ in variants for b in files[f]]
+    shas = {f: {hashlib.sha256(b).hexdigest(): b for b in files[f]} for f in REWRITER} if legacy else {}
+    for i, (lb, _, sets) in enumerate(legacy):   # each with a tool set it was current with, when every file of the set is still here
+        for s in sets:
+            v = [(f, lb if f == SDK_CODE else shas[f].get(s.get(f, ''))) for f in REWRITER]
+            if all(b is not None for _, b in v): variants.append((v, i))
+    mod, gt = src.read_bytes(), (g.dir / 'game.tsv').read_bytes()
+    if SDK_CODE in REWRITER:
+        builds = sdk_builds(src.name, module_build_id(mod[:0x60]), gt)
+        data = REPO / 'dm/tools' / SDK_DATA
+        rows = sdk_rows(data.read_bytes() if data.is_file() else b'', builds)
+        variants = [(v, old) for v, old in variants if old is None or sdk_rows(legacy[old][1], builds) == rows]   # a legacy key while the module's rows are the same
     hs = []
-    for v in variants:
+    for v, old in variants:
         h = hashlib.sha256()
         for name, b in v: part(h, name, b)
-        hs.append(h)
-    for p in [src] + [p for p in (g.dir / 'patches.py',) if p.is_file()]:
-        b = p.read_bytes()
-        for h in hs: part(h, p.name, b)
-    gt = (g.dir / 'game.tsv').read_bytes()
+        hs.append((h, old))
+    for name, b in [(src.name, mod)] + [(p.name, p.read_bytes()) for p in (g.dir / 'patches.py', g.dir / 'patches.tsv') if p.is_file()]:
+        for h, _ in hs: part(h, name, b)
+    if SDK_CODE in REWRITER:
+        for h, old in hs:
+            if old is None: part(h, SDK_ROWS, rows)
     tails = [(ROWS, build_rows(gt)), ('game.tsv', gt)]
     pg = pack / 'game.tsv' if pack is not None else None
     if pg is not None and pg.is_file() and (pb := pg.read_bytes()) != gt and build_rows(pb) == build_rows(gt): tails.append(('game.tsv', pb))
     out = []
     for name, b in tails:
-        for h in hs:
+        for h, _ in hs:
             t = h.copy(); part(t, name, b); out.append(t.hexdigest() + ' target=android')
     return out
 
@@ -323,6 +388,12 @@ def pack_nros(d):   # the NROs d/nro.tsv lists with files (a 'refused' row, an o
     return [l.split('\t')[0] for l in t.read_text(encoding='utf-8').splitlines() if l and not l.startswith('#') and not l.startswith('refused\t')]
 
 
+def refused_nros(d):   # the rows of d/nro.tsv named 'refused' (an online SDK, Epic Online Services: no files, the host refuses its hash; loader.c preload_nros)
+    t = Path(d) / 'nro.tsv' if d is not None else None
+    if t is None or not t.is_file(): return []
+    return [l for l in t.read_text(encoding='utf-8').splitlines() if l.startswith('refused\t')]
+
+
 def collect_nros(exe, romfs, work, in_process=False):
     """The NROs the game registers: {name: collected .nro} in <work>/android-nro/ (dm/tools/nro_collect.py, with the version's own ExeFS for a boot stub's NRO),
     {} without NRRs. Reused while nro_key is unchanged (Super Smash Bros. Ultimate's scan takes minutes). in_process: in this Python, without a pool (the phone).
@@ -352,10 +423,38 @@ def collect_nros(exe, romfs, work, in_process=False):
     return got
 
 
-def place_nros(coll, out):   # the collection's nro.tsv into the pack (after the NROs' rewrite), or none for a game without NROs
+def nro_manifest(work, nros):
+    """The collection whose nro.tsv place_nros puts into the pack: work's when it lists an NRO collected (nros, collect_nros) or refused, else None. A game whose only NRO
+    is a refused online SDK (Hades, Hades II, Tetris Effect: Epic Online Services) has no NRO files but its refused row: the host reads it (loader.c preload_nros) to refuse
+    that SDK's NRR and load"""
+    coll = collected_nros(work)
+    return coll if coll is not None and (nros or refused_nros(coll)) else None
+
+
+def place_nros(coll, out, extra=()):   # the collection's nro.tsv into the pack (after the NROs' rewrite), or none for a game without NROs; PEANUTS: extra, the mods' rows (mod_nros)
     t = Path(out) / 'nro.tsv'
-    if coll is None or not (Path(coll) / 'nro.tsv').is_file(): t.unlink(missing_ok=True); return
-    tmp = Path(out) / 'nro.tsv.partial'; shutil.copyfile(Path(coll) / 'nro.tsv', tmp); os.replace(tmp, t)
+    have = coll is not None and (Path(coll) / 'nro.tsv').is_file()
+    if not have and not extra: t.unlink(missing_ok=True); return
+    text = (Path(coll) / 'nro.tsv').read_text(encoding='utf-8') if have else '# name\tsha256\tsize\tnrr\twhere\n'
+    tmp = Path(out) / 'nro.tsv.partial'; write_lf(tmp, text + ''.join(r + '\n' for r in extra)); os.replace(tmp, t)
+
+
+# PEANUTS begin: NROs from mods (--mod-nro): code a mod's code loads at run time with nn::ro (Cobalt's plugins, sd:/engage/mods/<mod>/<name>.nro; Skyline's,
+# romfs/skyline/plugins/). The game's NRRs do not list them, so they are not collected from the RomFS: each is rewritten like the game's NROs and listed in the pack's
+# nro.tsv with its SHA-256, by which the host's LoadModule finds it (hle_ro.c). A file that is no NRO is left out with a line, as the console's loader refuses it
+def mod_nros(paths):
+    """({name: path}, [nro.tsv rows]) of the --mod-nro files: names mnro<i> in the order given (the mods' priority order), one per SHA-256"""
+    got, rows, seen = {}, [], set()
+    for p in map(Path, paths):
+        b = p.read_bytes() if p.is_file() else b''
+        if b[0x10:0x14] != b'NRO0': print(f'  [RED] {p}: not an NRO, left out'); continue
+        h = hashlib.sha256(b).hexdigest()
+        if h in seen: continue
+        seen.add(h); n = f'mnro{len(got)}'; got[n] = p
+        rows.append(f'{n}\t{h}\t{len(b)}\tmod\t{p}')
+    if got: print(f'  NROs: {len(got)} from mods ({", ".join(f"{n} {p.name}" for n, p in got.items())})', flush=True)
+    return got, rows
+# PEANUTS end
 
 
 def unfinished_nros(out):   # the pack's NROs whose rewrite did not finish: '<name> (<files> missing)'
@@ -1217,12 +1316,13 @@ def scene_overlays(g, romfs, out):
 
 # PEANUTS begin: a variant's own game data and the pack.tsv rows of complete variants (Animal Crossing: New Horizons' 60 fps speed fix, dm/games/01006F8002326000/speedfix60)
 def variant_cut_builds(g):
-    """{(variant, build ID)} of the profile's patches.py VARIANT_CUTS (the builds each variant has cuts for: patch_nso.py rewrites any other build without them)"""
-    pp = g.dir / 'patches.py'
-    if not pp.is_file(): return set()
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(f'patches_{g.id}', pp); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)   # pyright: ignore[reportOptionalMemberAccess]
-    return {(v, b) for v, builds in getattr(m, 'VARIANT_CUTS', {}).items() for b in builds}
+    """{(variant, build ID)} of the profile's VARIANT_CUTS, patches.tsv's and patches.py's (the builds each variant has cuts for: patch_nso.py rewrites any other build without them)"""
+    if str(REPO / 'dm/tools') not in sys.path: sys.path.insert(0, str(REPO / 'dm/tools'))
+    import nso_match
+    out = set()
+    for pp in (g.dir / 'patches.tsv', g.dir / 'patches.py'):
+        if pp.is_file(): out |= {(v, b) for v, builds in nso_match.load_patch_file(str(pp)).get('VARIANT_CUTS', {}).items() for b in builds}
+    return out
 
 
 def variant_overlays(g, romfs, out, ids):
@@ -1269,6 +1369,14 @@ def commit():   # the packer's commit; DM_PACKER_COMMIT when the repository's to
     return r or os.environ.get('DM_PACKER_COMMIT') or 'unknown'
 
 
+def contract_rows(out, mods, shaders):
+    """pack.tsv's optional rows of the pack contract (docs/reference/packing.md, The pack contract), which a pack made before them lacks and every reader takes as absent:
+    rewrite_key <module> <key>, each module's key as its <module>.android.key holds it when pack.tsv is written (the launcher's code check still reads the key files), and
+    chain <DMSH_VK_CHAIN>, the shader chain of the library in the pack (shaders/v-<chain>/), when it has one. The tools' commit is the packer row, as before"""
+    rows = [('rewrite_key', f'{m}\t{(out / f"{m}.android.key").read_text().strip()}') for m in mods if (out / f'{m}.android.key').is_file()]
+    return rows + ([('chain', vk_chain())] if shaders else [])
+
+
 def place_cheats(g, out):
     """The profile's cheat files (game.tsv cheats rows, game.Game.cheats: Atmosphère-format, named <build>.txt) into <out>/cheats/, from where the launcher copies them into
     its own cheats folder for the game when Game settings › Cheats is on (Cheats.java). Not in the rewrite key: they change no code, only what the host writes while the game
@@ -1311,6 +1419,8 @@ def main():
                      help='a mod\'s exefs/NAME as that module\'s source, replacing the dump\'s own file or adding a module the dump does not have; repeatable')
     ap.add_argument('--mod-patches', action='append', default=[], metavar='NAME=DIR',
                      help='a mod\'s exefs_patches/NAME directory, applied (dm/tools/patch_ips.py) to NAME\'s image before the rewrite; repeatable')
+    ap.add_argument('--mod-nro', action='append', default=[], metavar='PATH',
+                     help="an NRO a mod's code loads at run time (a Cobalt or Skyline plugin): rewritten and listed in nro.tsv like the game's own; repeatable")
     # PEANUTS end
     a = ap.parse_args()
     if WINDOWS:
@@ -1421,18 +1531,20 @@ def main():
             print('  modules kept as they are (--keep-code)')
         else:
             work = folder.parent / f'{app:016X}-work'
-            nros = collect_nros(exe, romfs, work, a.in_process)
+            game_nros = collect_nros(exe, romfs, work, a.in_process)
+            modnros, modnro_rows = mod_nros(a.mod_nro)   # PEANUTS: NROs from mods
+            nros = game_nros | modnros
             try:
                 rewrite(sys.executable, srcs | nros, out, max(1, a.j), g, a.in_process, xmod_files)   # PEANUTS: xmod_files
                 for _m, _src in (srcs | nros).items():   # PEANUTS: what each module was made from, for the next build's rewrite_reuse.keep (issue #120)
                     if _m not in (xmod_files or {}): pn_reuse().record(_m, _src, out, g, REWRITER)
                 rewrite_variants(sys.executable, srcs, out, g, a.in_process, set(mod_exefs) | set(patched), xmod_files)   # game.tsv variant rows (a native 4:3 mod) into <pack>/<variant>/; PEANUTS: none of a mod's modules
             finally: shutil.rmtree(out / '.nup-src', ignore_errors=True)   # the module copies a NUP game's rewrite read (rewriter_src)
-            place_nros(work / 'android-nro' if nros else None, out)
+            place_nros(nro_manifest(work, game_nros), out, modnro_rows)   # PEANUTS: modnro_rows. A refused-only collection too (nro_manifest)
         if a.code_only: print(f'done: the modules in {out} (--code-only: pack.tsv and the shaders unchanged)'); return
         if a.keep_code:
             coll = collected_nros(folder.parent / f'{app:016X}-work')   # the collected NROs the keys were made from, when this machine collected them
-            upgrade_keys(srcs | {n: coll / f'{n}.nro' for n in pack_nros(out) if coll and (coll / f'{n}.nro').is_file()}, out, g, xmod_files)   # PEANUTS: xmod_files. Before the copy below replaces the game.tsv an earlier key was made with (a rewrite run did it in rewrite)
+            upgrade_keys(srcs | {n: coll / f'{n}.nro' for n in pack_nros(out) if coll and (coll / f'{n}.nro').is_file()} | mod_nros(a.mod_nro)[0], out, g, xmod_files)   # PEANUTS: | the mods' NROs   # PEANUTS: xmod_files. Before the copy below replaces the game.tsv an earlier key was made with (a rewrite run did it in rewrite)
         shutil.copyfile(g.dir / 'game.tsv', out / 'game.tsv')
         place_cheats(g, out)
         # PEANUTS(upstream-candidate): pass DLC RomFS directories for program 0 as well as program n > 0 (e.g. Snowdrop DLC .sdfdata shader slices)
@@ -1449,7 +1561,7 @@ def main():
                 *[('aoc', f'{pack_dump.dlc_index(tid, app)}\t{rel(p)}') for tid, p in sorted(dlc.items())],
                 # program n > 0: which program it is, the application (its save and add-ons), and each program index's RomFS (DM_ROMFS_PROGRAM_<i>: 0 is the game's, "conorig")
                 *([('program', str(a.program)), ('application', f'{app0:016X}'), ('romfs_program', f'0\t{rel(conorig)}'), ('romfs_program', f'{a.program}\t{rel(romfs)}')] if a.program else []),
-                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else [])]   # PEANUTS: variant rows
+                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else []), *contract_rows(out, mods, shaders)]   # PEANUTS: variant rows
         stage('listing the build\'s files')
         tmp = out / 'pack.tsv.partial'
         write_lf(tmp, ''.join(f'{k}\t{v}\n' for k, v in rows)); os.replace(tmp, out / 'pack.tsv')

@@ -33,6 +33,10 @@ static module_t g_main; module_t *g_mod = &g_main; int g_nmod = 1;
 int dm_main_imports(const char *prefix) { (void)prefix; return 0; }
 int dm_game_imports(const char *prefix) { (void)prefix; return 0; }   // (hle_fs.c asks this one since Banana Native v0.3.22)
 int dm_mii_standin(const char *dir) { (void)dir; return 0; }
+// the mod library hooks (dm/host/hle_mod.c): no library is open, so each passes through, as in a game without one
+const char *dm_mod_rom_redirect(const char *rest) { (void)rest; return NULL; }
+void dm_mod_save_commit_extra(const char *name, const char *work_dir) { (void)name; (void)work_dir; }
+int dm_mod_save_hidden(const char *file) { (void)file; return 0; }
 void dm_thread_service_request(void) {}
 uint64_t plat_clock_ns(clockid_t c) { struct timespec t; clock_gettime(c, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
 int plat_mem_region(uint64_t addr, uint64_t *start, uint64_t *size, int *prot) { (void)addr; (void)start; (void)size; (void)prot; return -1; }
@@ -363,6 +367,12 @@ static void test_provider(const FxGame *g) {
     pn_nup *n = pn_nup_open_for(spec, g->tid, g->ubuild, why, sizeof why);
     CHECK(n != NULL, "it opens the dumps of the running game (%s)", n ? pn_nup_describe(n) : why);
     if (!n) return;
+    // Host mount + companion provider share the same open romfs_img when spec, keys, title_id and build match
+    extern int pn_nsp_shared_count(void);
+    int before = pn_nsp_shared_count();
+    pn_nup *n2 = pn_nup_open_for(spec, g->tid, g->ubuild, why, sizeof why);
+    CHECK(n2 != NULL && pn_nsp_shared_count() == before, "a second open of the same spec shares one live image (live shared: %d)", pn_nsp_shared_count());
+    if (n2) pn_nup_close(n2);
     int h = pn_nup_romfs_open(n, f->path, &size); size_t want = f->size > 1000 ? 1000 : (size_t)f->size, at = f->size > 1000 ? (size_t)f->size / 3 : 0;
     CHECK(h >= 0 && size == f->size, "a file opens with its size");
     CHECK(pn_nup_romfs_read(n, h, at, buf, want) == (int64_t)want && !memcmp(buf, f->data + at, want), "and reads the fixture's bytes");

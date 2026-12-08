@@ -8,8 +8,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,10 +32,12 @@ public final class CheatImportUi {
     private CheatImportUi() {}
 
     public static final int REQ_FILE = CheatsBridge.REQ_FILE, REQ_FOLDER = CheatsBridge.REQ_FOLDER;   // the cheat rows' codes: this page replaces those rows
+    private static final int REQ_SAVE = 93;
     private static boolean waiting;   // a pick of this page is open (the rows' sheet uses the same codes)
+    private static String saving;     // the source whose zip the open picker is for
 
     /** Add: a file or a folder */
-    static void add(Activity a, String titleId) {
+    public static void add(Activity a, String titleId) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         AlertDialog[] d = new AlertDialog[1];
@@ -54,16 +58,55 @@ public final class CheatImportUi {
                 .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/zip", "application/x-zip-compressed", "text/plain", "application/octet-stream"});
         i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3A"));
         try { waiting = true; a.startActivityForResult(i, folder ? REQ_FOLDER : REQ_FILE); }
-        catch (android.content.ActivityNotFoundException e) { Toast.makeText(a, "This device has no file picker.", Toast.LENGTH_LONG).show(); }
+        catch (android.content.ActivityNotFoundException e) { dev.peanuts.ui.Toasts.makeText(a, "This device has no file picker.", Toast.LENGTH_LONG).show(); }
     }
 
-    /** LibrarySettings.result (PEANUTS: Mods & Cheats' pickers, asked before CheatsBridge's): true when the request was Add's, the one this page started */
+    /** A source's sheet › Save as a ZIP: the system's file picker makes the file, named as the source so an import names it the same ({@link #save}) */
+    static void saveZip(Activity a, CheatSources.Source s) {
+        saving = s.id;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
+                .putExtra(Intent.EXTRA_TITLE, s.name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "-") + ".zip");
+        try { a.startActivityForResult(i, REQ_SAVE); }
+        catch (android.content.ActivityNotFoundException e) { dev.peanuts.ui.Toasts.makeText(a, "This device has no file picker.", Toast.LENGTH_LONG).show(); }
+    }
+
+    /** The zip is made whole before the picked file is opened, so a source that cannot be read leaves no half zip */
+    private static void save(Activity a, Uri to) {
+        CheatsPage.Game g = CheatsPage.shown();
+        CheatSources.Source s = g == null || saving == null ? null : CheatSources.find(CheatsBridge.folder(a, g.titleId), saving);
+        saving = null;
+        if (s == null) { dev.peanuts.ui.Toasts.makeText(a, "Not saved. Open the game's Mods & Cheats again and save once more.", Toast.LENGTH_LONG).show(); return; }
+        android.content.Context app = a.getApplicationContext();
+        new Thread(() -> {
+            String msg;
+            ByteArrayOutputStream zip = new ByteArrayOutputStream();
+            try {
+                int n = CheatSources.exportSource(zip, g.titleId, s);
+                try (OutputStream os = app.getContentResolver().openOutputStream(to, "wt")) {
+                    if (os == null) throw new IOException("the folder took no file");
+                    zip.writeTo(os);
+                }
+                msg = "Saved " + CheatsPage.count(n, "file") + " of " + s.name + ".";
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.w("peanuts", "cheats: save a source: " + e);
+                msg = "Not saved: the file could not be written. " + s.name + " is as it was.";
+            }
+            String fm = msg;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> dev.peanuts.ui.Toasts.makeText(app, fm, Toast.LENGTH_LONG).show());
+        }, "peanuts-cheats-save").start();
+    }
+
+    /** LibrarySettings.result (PEANUTS: Mods & Cheats' pickers, asked before CheatsBridge's): true when the request was Add's or Save's, the ones this page started */
     public static boolean result(Activity a, int request, int result, Intent data) {
+        if (request == REQ_SAVE) {
+            if (result == Activity.RESULT_OK && data != null && data.getData() != null) save(a, data.getData());
+            return true;
+        }
         if (request != REQ_FILE && request != REQ_FOLDER || !waiting) return false;
         waiting = false;
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return true;
         CheatsPage.Game g = CheatsPage.shown();
-        if (g == null) { Toast.makeText(a, "Open the game's Mods & Cheats again to add them.", Toast.LENGTH_LONG).show(); return true; }
+        if (g == null) { dev.peanuts.ui.Toasts.makeText(a, "Open the game's Mods & Cheats again to add them.", Toast.LENGTH_LONG).show(); return true; }
         Uri u = data.getData();
         boolean folder = request == REQ_FOLDER;
         CheatPick.read(a, u, folder, g.titleId, CheatsBridge.builds(g.titleId, g.packDir), "Add cheats or mods", r -> {
@@ -80,7 +123,7 @@ public final class CheatImportUi {
         String yours = version != null ? version : "your version";
         String kind = folder ? "folder" : CheatSources.FROM_ZIP.equals(from) ? "zip" : "file";
         if (f.mod) {   // romfs or exefs: the mod import, which takes a mod's cheats along
-            if (!CheatsPage.showMods() || !dev.peanuts.settings.ModsSection.installPicked(a, u, display, folder)) Toast.makeText(a, "Open the game's Mods & Cheats again to install the mod.", Toast.LENGTH_LONG).show();
+            if (!CheatsPage.showMods() || !dev.peanuts.settings.ModsSection.installPicked(a, u, display, folder)) dev.peanuts.ui.Toasts.makeText(a, "Open the game's Mods & Cheats again to install the mod.", Toast.LENGTH_LONG).show();
             return;
         }
         if (build == null) { message(a, "Build the game first", "Cheats are made for one build of the game, and this game's build is not known yet. Prepare the game, then add them."); return; }
@@ -146,7 +189,7 @@ public final class CheatImportUi {
             return;
         }
         Feel.accepted(a);
-        Toast.makeText(a, n > 0 ? "Added " + CheatsPage.count(n, "cheat") + ". Turn on the ones you want." : "Kept for another version.", Toast.LENGTH_LONG).show();
+        dev.peanuts.ui.Toasts.makeText(a, n > 0 ? "Added " + CheatsPage.count(n, "cheat") + ". Turn on the ones you want." : "Kept for another version.", Toast.LENGTH_LONG).show();
         CheatsPage.rebuild();
     }
 

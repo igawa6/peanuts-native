@@ -35,13 +35,22 @@ public final class ModRuntime {
     /** The game home its mods go in: the built game's folder (the .nup's, or a dump folder itself); before the first build, where the build will put
      *  it: the build folder's <title ID> when one is set, else the planned folder beside the dump (LibraryScanner.Title.home) */
     public static File home(Context c, String titleId, File builtGame, File plannedHome) {
-        if (builtGame != null && builtGame.exists()) return builtGame.isDirectory() ? builtGame : builtGame.getParentFile();
+        if (builtGame != null && builtGame.exists()) return dev.peanuts.build.NspDirect.gameHome(builtGame);
         File b = dev.peanuts.PeanutsPrefs.buildGameDir(c, titleId);
         return b != null ? b : plannedHome;
     }
 
-    /** The mods currently installed for this title, highest priority (wins first) first */
-    public static List<ModStore.Mod> mods(File gameHome, String titleId) { return gameHome == null ? new java.util.ArrayList<>() : ModStore.list(modsRoot(gameHome), titleId); }
+    /** The mods currently installed for this title, highest priority (wins first) first. A port between two versions of its mod kit is finished before anything reads
+     *  it, and is no mod while it cannot be ({@link PortInstall#settle}) */
+    public static List<ModStore.Mod> mods(File gameHome, String titleId) {
+        if (gameHome == null) return new java.util.ArrayList<>();
+        List<ModStore.Mod> l = ModStore.list(modsRoot(gameHome), titleId);
+        boolean changed = false;
+        for (ModStore.Mod m : l) changed |= PortInstall.settle(m.dir);
+        if (changed) l = ModStore.list(modsRoot(gameHome), titleId);
+        l.removeIf(m -> PortInstall.pending(m.dir));
+        return l;
+    }
 
     /**
      * The {@code DM_ROMFS_OVERLAY} line to add to the launch env, or null when there is nothing for this method to add (no enabled mod ships a romfs
@@ -78,6 +87,12 @@ public final class ModRuntime {
         return "DM_ROMFS_OVERLAY=" + b;
     }
 
+    /** The mods a start of packDir takes files from whose own shaders are not translated for this shader version yet (ModShaders.todo), first mod first */
+    public static List<ModStore.Mod> shadersTodo(File gameHome, String titleId, File packDir, String chain) { return ModShaders.todo(forStart(gameHome, titleId, packDir), chain); }
+
+    /** The {@code DM_VK_SHLIB_MODS} line for a start of packDir: the own shaders of the mods it takes files from (ModShaders.envLine); null when none has any */
+    public static String shadersEnv(File gameHome, String titleId, File packDir, String chain) { return ModShaders.envLine(forStart(gameHome, titleId, packDir), chain); }
+
     /** The {@code DM_AOC_OVERLAY_<index>} lines for a start of packDir: each add-on's files from the mods of this start ({@link #forStart}), first mod first
      *  (hle_fs.c MountAddOnContent reads them before the add-on's own, #633); empty when no mod has files for an add-on */
     public static List<String> addOnOverlayEnv(File gameHome, String titleId, File packDir) {
@@ -87,6 +102,18 @@ public final class ModRuntime {
             for (File d : e.getValue()) { if (b.length() > 0) b.append(':'); b.append(d.getPath()); }
             out.add("DM_AOC_OVERLAY_" + e.getKey() + "=" + b);
         }
+        return out;
+    }
+
+    /** The SD card's lines for a start of packDir: DM_SDCARD, the game's own {@code sdcard} folder beside its mods (the game's writes), and DM_SDCARD_OVERLAY, the SD card
+     *  files of the mods of this start ({@link #forStart}), first mod first, read before it (hle_fs.c MountSdCard). The folder is made when the game mounts the card */
+    public static List<String> sdcardEnv(File gameHome, String titleId, File packDir) {
+        List<String> out = new java.util.ArrayList<>();
+        if (gameHome == null) return out;
+        out.add("DM_SDCARD=" + new File(gameHome, "sdcard").getPath());
+        StringBuilder b = new StringBuilder();
+        for (File d : ModStore.enabledSdcardDirs(forStart(gameHome, titleId, packDir))) { if (b.length() > 0) b.append(':'); b.append(d.getPath()); }
+        if (b.length() > 0) out.add("DM_SDCARD_OVERLAY=" + b);
         return out;
     }
 

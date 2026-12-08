@@ -81,7 +81,7 @@ available = LIB is not None
  P_PROMOTE_LOCALS, P_LOOP_POOL_SEARCH, P_BUFFER_TEXTURES_SPLIT, P_NONUNIFORM_ARRAYS, P_RESOURCES, P_SET_BINDING, P_IMAGE_ATOMIC, P_IMAGE_WRITES, P_CACHE_RAW_LOADS,
  P_INIT_OUTPUTS, P_IO, P_PER_PRIMITIVE_INPUTS, P_GL_DEPTH, P_HAS_SPEC_ID, P_ALPHA_TEST, P_INT_OUTPUTS, P_CONST_WRITTEN_OUTPUTS, P_RETYPE_OUTPUTS, P_SHUFFLE_PRECHECK,
  P_INTEGER_ONLY_INPUTS, P_PRIVATE_VIEWPORT_MASK, P_CAPS, P_EXTS, P_INT_TYPE, P_SCALAR_OF, P_BLOCK_ROWS, P_FUNCTIONS_NAMED, P_SUBGROUP_USED, P_TESS_MODES_SET,
- P_INS_WORDS, P_NINS) = range(1, 39)
+ P_INS_WORDS, P_NINS, P_IO_LOCATIONS) = range(1, 40)
 NONE = 0xFFFFFFFF
 
 
@@ -219,6 +219,19 @@ def shuffle_lds(m, shared_max):
     if n: m._reload(py.data())
     return n
 
+
+def io_locations(m, sc):
+    n = m.call(P_IO_LOCATIONS, sc); r = m.res()
+    return {r[1 + 2 * i]: r[2 + 2 * i] for i in range(n)}
+
+
+def split_input_arrays(m):
+    """By vk_android_spv.py on a fresh copy, as dual_source, for a module with an Input array (the library counts them: list_io_locations)"""
+    m.call(P_IO_LOCATIONS, spv.SC_INPUT)
+    if not m.res()[0]: return []
+    py = spv.Module(m.data()); done = spv.split_input_arrays(py)
+    if done: m._reload(py.data())
+    return done
 
 def dual_source(m):
     """On a fresh copy (ps_variants'), by vk_android_spv.py"""

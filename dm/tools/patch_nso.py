@@ -7,6 +7,8 @@
 #   svc #n, mrs cntpct_el0 → host gate (gate address taken from thread slot KGATE; once in C, gates.tsv is looked up by return point)
 #   sub sp, sp, xN      → xN rounded up to 16 first (Apple's kernel faults on a misaligned sp, Horizon does not; site_sp_align)
 #   ldxr rt,[rn]; cbnz rt,<it>; stxr ws,rk,[rn]; cbnz ws,<it> with no dmb after it (a test-and-set lock acquire with no acquire ordering) → ldaxr (acquire_lock_sites; the games ran on the Switch's Cortex-A57 without the ordering, Apple cores need it)
+#   Unity 2018's ThreadedStreamBuffer, in every module with the Unity 2018 version string and UnityGfxDeviceWorker: the plain ldr of one side's partner word after its stlr → ldar
+#     (unity_tsb_sites, unity_tsb_on; any other module is left as it is; a profile's `rule unity_tsb` row only makes a module where nothing has the shape a [RED] line, or with a count one where fewer change)
 #   the completer of Trinity's per-frame rendezvous: dmb ish between its flag store and its load of the state word (trinity_completer_sites; exactly one such function in a module, or no change)
 #   spin wait loops     → a copy whose back-edges pass a spin gate (the host yields there; a busy poll costs nothing on the Switch, see "Spin waits")
 #   Registered cuts (CUTS of the patch files, restricted by NSO build ID, see "Registered patches"): before rewriting, the original bytes are asserted one by one and any mismatch aborts; results are listed in <name>.cuts.tsv
@@ -104,9 +106,11 @@ else:
     PATCH_OFF = (len(IMG) + 0xFFFF) & ~0xFFFF
     IMAGE_SIZE = BACK_OFF = 0   # only the layout with the patch area before the base has them
 
-# ---- Registered patches of particular builds, keyed by NSO build ID: dm/tools/sdk_patches.py (Nintendo SDK module builds, which several games can ship) and dm/games/<id>/patches.py
-# (a game's own modules: its profile's builds). Every file is loaded, whatever the game, so a module gets the patches of its build wherever it comes from; a build ID claimed twice stops the rewrite.
-# A file may define:
+# ---- Registered patches of particular builds, keyed by NSO build ID: dm/tools/sdk_patches.py (Nintendo SDK module builds, which several games can ship) and, for a game's own
+# modules (its profile's builds), dm/games/<id>/patches.tsv (the tables as data rows, nso_match.py read_patch_table; dm/games/README.md) and dm/games/<id>/patches.py (code:
+# a FRAME_STEP the step rows cannot express). The rewrite loads sdk_patches.py and the selected profile's (DM_GAME) own two files only, so a mistake in one game's file cannot change another game's rewrite
+# (the rewrite key, scripts/pack_android.py rewrite_key, hashes the same files); a build ID claimed twice (in two files, for the same table) stops the rewrite.
+# A file may define (patches.tsv: every table, with the same types; FRAME_STEP from its step_* rows):
 #   CUTS = {build ID: [(offset, original bytes, new bytes, reason)]}: before rewriting, the original bytes are asserted one by one and any mismatch aborts (listed in <name>.cuts.tsv)
 #   OBS = {build ID: [(offset, number, original instruction word, reason)]}: observation gates. Numbers match OBS_* in the host's hle.h; the original instruction must be position
 #     independent (no PC-relative / branch / anything involving x18 or tpidr), asserted offline; when the host has no callback attached the gate block goes in and out once and returns
@@ -122,18 +126,28 @@ else:
 #   VARIANT_CUTS = {variant: {build ID: [cuts as in CUTS]}}: an optional variant of the game (a native 4:3 mod: variant '43'), added to the build's CUTS only when
 #     DM_PATCH_VARIANT names it. pack_android.py rewrites each module of a game.tsv `variant` row a second time with it into <pack>/<variant>/; the host loads
 #     those modules from there with DM_PATCH_VARIANT=<variant> (loader.c), the launcher's Game settings › Aspect ratio
+#   RULES = {rule name: reason}: the rewriter's rules the profile names, for every build of the game (patches.tsv `rule` rows; unity_tsb, Unity 2018's ThreadedStreamBuffer, runs on every Unity 2018 module anyway: the row asks for its [RED] check)
+#   RULE_COUNTS = {rule name: count}: of a `rule <name> <count> <reason>` row, the loads the rule must change in the module it reaches; fewer give a [RED] line naming the shortfall (unity_tsb_red)
 #   BINDING = [{what, now, goal, purpose, why[, blocked or kept][, checked]}]: not read here; each patch's binding now and the loosest it could have (dm/tools/docs_patches.py "Binding", docs/agents/game-patches.md)
-PATCH_FILES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sdk_patches.py')] + sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../games/*/patches.py')))
-# Profiles outside the repository (DM_GAMES_DIR, folders separated by os.pathsep, which is ':' as in dm/games/game.py: the NSP script's provisional profile of a game being brought up) may have a
-# patches.py of their own builds too; they are loaded after the repository's, under the same rule (a build ID claimed twice stops the rewrite)
-PATCH_FILES += [p for d in os.environ.get('DM_GAMES_DIR', '').split(os.pathsep) if d for p in sorted(glob.glob(os.path.join(glob.escape(d), '*', 'patches.py')))]
+PATCH_FILES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sdk_patches.py')]
+# The selected profile: DM_GAME's folder name (pack_android.py, build_ipa_from_nsp.py and regress.py set it to the title ID). Without DM_GAME no game is selected and only
+# sdk_patches.py is loaded (every caller that rewrites a game sets it; the rewriter's unit tests on made-up modules do not)
+PATCH_GAME = os.path.basename(os.environ.get('DM_GAME', '').rstrip('/'))
+PATCH_FILES += [p for f in ('patches.tsv', 'patches.py') for p in [os.path.join(os.path.dirname(os.path.abspath(__file__)), '../games', PATCH_GAME, f)] if PATCH_GAME and os.path.isfile(p)]
+# Profiles outside the repository (DM_GAMES_DIR, folders separated by os.pathsep, which is ':' as in dm/games/game.py: the NSP script's provisional or derived profile of a game) may have
+# a patches.tsv and patches.py of the selected profile too; they are loaded after the repository's, under the same rule (a build ID claimed twice stops the rewrite)
+PATCH_FILES += [p for d in os.environ.get('DM_GAMES_DIR', '').split(os.pathsep) if d and PATCH_GAME for f in ('patches.tsv', 'patches.py') for p in [os.path.join(d, PATCH_GAME, f)] if os.path.isfile(p)]
 patch_paths = {}
 for path in PATCH_FILES: patch_paths.setdefault(os.path.realpath(path), path)   # repeated roots and symlinks name the same file, not competing build claims
 PATCH_FILES = list(patch_paths.values())
 def load_patches():
-    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}}, {}
+    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}, 'RULES': {}, 'RULE_COUNTS': {}}, {}
     for n, path in enumerate(PATCH_FILES):
-        spec = importlib.util.spec_from_file_location(f'patches_{n}', path); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        if os.path.basename(path) == 'patches.tsv':   # data rows (nso_match.py read_patch_table: validated against the profile's game.tsv beside it)
+            from nso_match import read_patch_table
+            m = type('patch_table', (), read_patch_table(path))
+        else:
+            spec = importlib.util.spec_from_file_location(f'patches_{n}', path); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
         for kind, table in tables.items():
             if kind == 'SDK_MATCH_CUTS': continue
             if kind == 'MATCH_CUTS' and os.path.basename(path) == 'sdk_patches.py':   # SDK-wide
@@ -144,7 +158,12 @@ def load_patches():
                 roots = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '../games')] + [d for d in os.environ.get('DM_GAMES_DIR', '').split(os.pathsep) if d]
                 profile_dir = next((os.path.join(root, profile) for root in roots if os.path.isdir(os.path.join(root, profile))), None)
                 if profile_dir and os.path.realpath(os.path.dirname(path)) != os.path.realpath(profile_dir): continue
-                if getattr(m, kind, {}): table[profile] = m.MATCH_CUTS   # repository rules win for derived profiles; otherwise use the first external root
+                if getattr(m, kind, {}):   # repository rules win for derived profiles; otherwise use the first external root
+                    assert profile not in table, f'{kind} of profile {profile} in both {where[kind, profile]} and {path}'
+                    table[profile], where[kind, profile] = m.MATCH_CUTS, path
+                continue
+            if kind in ('RULES', 'RULE_COUNTS'):   # {rule name: reason} / {rule name: count} of the profile's `rule` rows (rewriter rules it names, not keyed by build: unity_tsb); named in two files, still one rule
+                table.update(getattr(m, kind, {}))
                 continue
             if kind == 'VARIANT_CUTS':   # {variant: {build ID: cuts}}
                 for var, builds in getattr(m, kind, {}).items():
@@ -158,6 +177,9 @@ def load_patches():
     return tables, where
 PATCHES, PATCH_WHERE = load_patches()
 BUILD_ID = MOD.build_id[:0x10].hex()
+if not globals().get('FAR', True) and NAME == 'main' and BUILD_ID in PATCHES['FRAME_STEP'] and KEY_PAGE_OFF + 0x8000 > PATCH_OFF:
+    # PEANUTS(upstream-candidate): reserve the frame-step state page when KEY_PAGE_OFF lands 16K before a 64K boundary
+    PATCH_OFF = (KEY_PAGE_OFF + 0x8000 + 0xFFFF) & ~0xFFFF
 cuts = list(PATCHES['CUTS'].get(BUILD_ID, []))
 VARIANT = os.environ.get('DM_PATCH_VARIANT', '')
 if VARIANT:   # a game variant's cuts on top of the build's own (VARIANT_CUTS); a build without that variant is rewritten as it is
@@ -754,8 +776,21 @@ def in_parallel(fn, jobs, phase=None):
     try: import _multiprocessing   # noqa: F401
     except ImportError: return in_forks(fn, jobs, phase)
     # PEANUTS end
-    with multiprocessing.get_context('fork').Pool(min(WORKERS, len(jobs))) as pool:
+    with fork_pool(min(WORKERS, len(jobs))) as pool:
         return pool.starmap(fn, jobs)
+
+def fork_pool(n):
+    """in_parallel's pool of n forked workers. A SIGTERM while the workers start waits until each has its own (pool_worker)"""
+    mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    try: return multiprocessing.get_context('fork').Pool(n, pool_worker)
+    finally: signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+
+def pool_worker():
+    """A pool worker takes the system's SIGTERM, which ends it, instead of the script's handler. The pool's terminate() at the end of every `with`
+    sends each worker SIGTERM while it waits for its next task: with the handler, a worker raised SystemExit at that point, could wait for ever on a
+    lock it held, and the rewrite never ended."""
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
 
 def in_spawned(fn, jobs, phase=None):
     """PEANUTS(upstream-candidate): in_parallel where there is no fork (Windows). A spawned worker cannot import this script, whose top level is the rewrite
@@ -807,6 +842,117 @@ def acquire_lock_sites(img, ranges):
 for o in acquire_lock_sites(IMG, CODE_RANGES):
     struct.pack_into('<I', IMG, o, struct.unpack_from('<I', IMG, o)[0] | 0x8000)   # ldxr → ldaxr
     stat('acquire_lock')
+# Unity 2018's ThreadedStreamBuffer, the ring buffer every Unity worker thread is fed through (UnityGfxDeviceWorker, BatchDeleteObjects, ...), wakes a sleeping side with a
+# Dekker handshake on two words: one side stores its word with a store-release (stlr) and then loads the other side's with a plain ldr. AArch64 lets that plain load complete
+# before the store is visible, so both sides can read the old value and neither wakes the other (Pokémon Mystery Dungeon DX on the AYN Thor, FINAL FANTASY CRYSTAL CHRONICLES
+# Remastered on Apple cores: the game stops with no frame and no crash; their patches.tsv rows and docs/reference/threads.md). The four word pairs (the store's field, the load's):
+# the reader's "sleeping" flag +0x118 and the write position +0x80, the writer's "sleeping" flag +0xd8 and the read position +0x40, each in both orders. A load-acquire (ldar) is
+# ordered after an earlier store-release, so the load becomes one; it reads the same word, so the code does nothing else differently. On for every module with the Unity 2018
+# fingerprint (unity_tsb_on), whatever the profile: the race is the engine's, and a load-acquire only adds ordering. A profile's `rule unity_tsb` row (PATCHES['RULES']) names the
+# rule for its game: a module where no load has the shape then gives a [RED] line instead of a count of 0; with a count (`rule unity_tsb <count> <reason>`, RULE_COUNTS) a
+# module where the rule changes fewer loads than that gives one naming the shortfall (unity_tsb_red)
+UNITY_VERSION = re.compile(rb'20[0-9]{2}\.[0-9]+\.[0-9]+[abfp][0-9]+')
+def unity_2018_version(img):
+    """The Unity version string ('2018.4.23f1') of a module that carries Unity 2018: the UnityGfxDeviceWorker thread name, and a 2018 version first among the version strings; else None"""
+    if img.find(b'UnityGfxDeviceWorker') < 0: return None
+    m = UNITY_VERSION.search(img)
+    return m.group().decode() if m and m.group().startswith(b'2018.') else None
+UNITY_TSB_PAIRS = {0x118: 0x80, 0x80: 0x118, 0xD8: 0x40, 0x40: 0xD8}   # the field a side stores (stlr), the partner field it loads after it
+STLR_W_B = (bytes(int(x & 0xFC == 0xFC) for x in range(256)), bytes(int(x == 0x9F) for x in range(256)), bytes(int(x == 0x88) for x in range(256)))   # bytes 1-3 of an stlr w
+BRANCH_B3 = bytes(int(0x14 <= x <= 0x17 or x in (0x54, 0x34, 0x35, 0xB4, 0xB5, 0x36, 0x37, 0xB6, 0xB7)) for x in range(256))   # byte 3 of b, b.cond, cbz / cbnz, tbz / tbnz
+def unity_tsb_sites(img, ranges, ordered=None):
+    """Offsets of the plain loads of Unity 2018's ThreadedStreamBuffer handshake (UNITY_TSB_PAIRS):
+      add xN, xB, #F1 (one to three words before); stlr wS, [xN]; ... add xM, xB, #F2; ... ldr wT, [xM]
+    (F1, F2) one of the four pairs. Forward from the stlr at most 16 words, through a conditional branch (its fall-through), never past another branch, a call or a return, a write to
+    xB, or a word some direct branch (b, b.cond, cbz / cbnz, tbz / tbnz) jumps to; between the add and the ldr nothing else touches xM. An ldar there instead (Monster Sanctuary's
+    Unity 2018.4.23 has its two "going to sleep" loads as ldar already) goes to ordered when given. Pokémon Mystery Dungeon DX main 1.0.0: 080140b9 ldr w8,[x8] after
+    add x8, x19, #0x118 (the rows' original words)"""
+    from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM, CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT
+    cs = Cs(CS_ARCH_ARM64, CS_MODE_ARM); cs.detail = True
+    word = lambda o: struct.unpack_from('<I', img, o)[0]
+    add = lambda w: w & 0xFFC00000 == 0x91000000   # add xd, xn, #imm12 (no shift)
+    def look(o):
+        """(conditional branch, other control flow, registers read, registers written) of the word at o; an undecodable word stops like control flow"""
+        i = next(cs.disasm(bytes(img[o:o + 4]), o), None)
+        if i is None: return False, True, set(), set()
+        nums = lambda rs: {int(n[1:]) for n in (i.reg_name(r) for r in rs) if n and n[0] in 'xw' and n[1:].isdigit()}
+        try: rd, wr = i.regs_access()
+        except Exception: return False, True, set(), set()
+        flow = any(i.group(g) for g in (CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT))
+        cond = flow and (i.mnemonic.startswith('b.') or i.mnemonic in ('cbz', 'cbnz', 'tbz', 'tbnz'))
+        return cond, flow and not cond, nums(rd), nums(wr)
+    hits = []   # (stlr offset, load offset, already ldar)
+    for s, e in ranges:
+        n = max(0, (e - s) // 4); t = bytes(img[s:s + 4 * n])
+        f = lambda k, tab: int.from_bytes(t[k::4].translate(tab), 'little')
+        m = f(1, STLR_W_B[0]) & f(2, STLR_W_B[1]) & f(3, STLR_W_B[2])
+        for o in (s + 4 * k.start() for k in re.finditer(b'\x01', m.to_bytes(n, 'little'))):
+            w = word(o); rn = w >> 5 & 31
+            if w & 0xFFFFFC00 != 0x889FFC00 or rn == 31: continue
+            at = None
+            for p in range(o - 4, max(s, o - 12) - 4, -4):   # the add that made xN, one to three words back
+                q = word(p)
+                if add(q) and q & 31 == rn: at = p; break
+                if rn in look(p)[3]: break
+            if at is None: continue
+            q = word(at); base, f1 = q >> 5 & 31, q >> 10 & 0xFFF
+            if f1 not in UNITY_TSB_PAIRS or base in (rn, 31) or any(base in look(p)[3] for p in range(at + 4, o, 4)): continue
+            f2, xm = UNITY_TSB_PAIRS[f1], None
+            for a in range(o + 4, min(o + 68, e), 4):
+                q = word(a)
+                if xm is not None and q & 0xFFFFFFE0 in (0xB9400000 | xm << 5, 0x88DFFC00 | xm << 5):   # ldr wT,[xM] (no offset) or ldar wT,[xM]
+                    hits.append((o, a, q & 0xFFFFFFE0 == 0x88DFFC00 | xm << 5)); break
+                if xm is None and add(q) and q >> 5 & 31 == base and q >> 10 & 0xFFF == f2 and q & 31 not in (base, 31):
+                    xm = q & 31; continue
+                cond, flow, rd, wr = look(a)
+                if flow or base in wr or (xm is not None and xm in rd | wr): break
+    if hits:   # a word between the stlr and the load that a branch jumps to: a path that did not store reaches the load
+        inside = {a for o, l, _ in hits for a in range(o + 4, l + 4, 4)}
+        near = []   # within 1 MB of a window every direct branch can reach it (b.cond, cbz / cbnz: ±1 MB, tbz / tbnz: ±32 KB); further away only a b (±128 MB)
+        for a in sorted(inside):
+            if near and a - 0x100000 <= near[-1][1]: near[-1][1] = a + 0x100000
+            else: near.append([a - 0x100000, a + 0x100000])
+        targets = set()
+        for s, e in ranges:
+            n = max(0, (e - s) // 4); t3 = bytes(img[s + 3:s + 4 * n:4])
+            ks = {k.start() for k in re.finditer(rb'[\x14-\x17]', t3)}   # every b
+            for lo, hi in near:
+                lo, hi = max(lo, s) - s >> 2, min(hi, s + 4 * n) - s >> 2
+                if lo < hi: ks.update(lo + k.start() for k in re.finditer(b'\x01', t3[lo:hi].translate(BRANCH_B3)))
+            for k in ks:
+                o = s + 4 * k; w = word(o); b3 = w >> 24
+                if 0x14 <= b3 <= 0x17: d = w & 0x3FFFFFF; d -= (d >> 25) << 26
+                elif b3 & 0x7E == 0x36: d = w >> 5 & 0x3FFF; d -= (d >> 13) << 14
+                else: d = w >> 5 & 0x7FFFF; d -= (d >> 18) << 19
+                if o + 4 * d in inside: targets.add(o + 4 * d)
+        hits = [h for h in hits if not any(a in targets for a in range(h[0] + 4, h[1] + 4, 4))]
+    if ordered is not None: ordered.extend(sorted({l for _, l, done in hits if done}))
+    return sorted({l for _, l, done in hits if not done})
+def unity_tsb_on(version, rules):
+    """(change the loads, a [RED] line when none has the shape) for a module of Unity version (None without the Unity 2018 fingerprint) and the profile's RULES"""
+    return bool(version), bool(version) and 'unity_tsb' in rules
+def unity_tsb_red(changed, ordered, named, want=None):
+    """What a [RED] line says for a Unity 2018 module whose rule changed `changed` loads and found `ordered` already ldar, the profile naming the rule (named) and
+    the count its row asks for (want, None without one); None when nothing is wrong. Without a count only a module where no load has the shape is wrong"""
+    if not named: return None
+    if want is not None and changed < want: return f'the profile asks for {want} loads changed, {changed} changed: {want - changed} short'
+    if want is None and not changed and not ordered: return 'no ThreadedStreamBuffer handshake load has the shape it knows: none changed'
+    return None
+def ldar_word(w):
+    """ldr wT,[xM] (no offset) → ldar wT,[xM]: the same registers (080140b9 → 08fddf88)"""
+    return 0x88DFFC00 | (w & 0x3FF)
+UNITY_2018 = unity_2018_version(IMG)
+if UNITY_2018:
+    tsb_ordered = []
+    tsb = unity_tsb_sites(IMG, CODE_RANGES, tsb_ordered)
+    tsb_on, tsb_named = unity_tsb_on(UNITY_2018, PATCHES['RULES'])
+    if tsb_on:
+        for o in tsb:
+            struct.pack_into('<I', IMG, o, ldar_word(struct.unpack_from('<I', IMG, o)[0]))
+            stat('unity_tsb')
+    red = unity_tsb_red(len(tsb) if tsb_on else 0, len(tsb_ordered), tsb_named, PATCHES['RULE_COUNTS'].get('unity_tsb'))
+    if red: print(f'[RED] {NAME}: Unity {UNITY_2018}: rule unity_tsb: {red}')
+    else: print(f'{NAME}: Unity {UNITY_2018} ThreadedStreamBuffer: {len(tsb)} plain loads after a store-release → ldar (rule unity_tsb), {len(tsb_ordered)} ldar already')
 def trinity_completer_sites(img, ranges):
     """Offsets of the completer of Trinity's per-frame rendezvous (Game Freak; Pokémon Scarlet 1.0.0 main+0x28f872c, 4.0.0 main+0x2d0010c):
       stp x29,x30,[sp,#-0x20]!; stp x20,x19,[sp,#0x10]; mov x29,sp; ldr x8,[x0,#imm]; mov w9,#1; strb w9,[x8,#A]; ldrb w9,[x8,#A+1]; cbz w9,..;
@@ -1141,6 +1287,100 @@ def jump_scheduled_offsets(insl, j, image, ro, function):
     return targets, head
 
 
+def jump_guarded_paths(insl, j):   # PEANUTS(upstream-candidate): Spyro Reignited Trilogy 1.01 main+0x22eb86c
+    """ldrsw xE,[xB,xI,lsl #2]; add x18,xE,xB; br x18, with the bounds check on each path into the load: Spyro Reignited Trilogy 1.01 (Unreal Engine 4.20) main+0x22eb864 is
+    reached by two b.ls after cmp w18,#4 and by the fall-through of a third cmp w18,#4; b.hi, and its index was copied far before (mov w0,w18 at +0x22eb7a0, ahead of another
+    switch on x0). The address-order walk of check_before_copy stops at a block in between that writes x18 and leaves the function's switch (+0x22eb844). Accepted when every edge
+    into the load is such a guard of one register against one bound, and every path back from each guard (direct branches, fall-through, and the function's other switches, each of which
+    must be a table of known targets) meets mov wI,wS before a write of either register, a call or the function's start. Tried after every older recognizer, so their sites come out the same"""
+    if j < 3: return None
+    ld, add = insl[j - 2], insl[j - 1]
+    if ld.address + 4 != add.address or add.address + 4 != insl[j].address: return None
+    m = re.fullmatch(r'x18, (x\d+), (x\d+)', add.op_str) if add.mnemonic == 'add' else None
+    if not m: return None
+    ent, rb = m.groups()
+    mm = re.fullmatch(rf'{ent}, \[{rb}, x(\d+), lsl #2\]', ld.op_str) if ld.mnemonic == 'ldrsw' else None
+    if not mm or rb == ent: return None
+    ix, k, L = int(mm.group(1)), j - 2, ld.address
+    def branch(p): return p.mnemonic in ('b', 'cbz', 'cbnz', 'tbz', 'tbnz') or p.mnemonic.startswith('b.')
+    preds = {}
+    for i, p in enumerate(insl):
+        if branch(p): preds.setdefault(p.operands[-1].imm, []).append(i)
+    def regs_written(p):   # general register numbers p writes, -1 for one capstone cannot name (a compare only sets the flags; capstone names x29 / x30 fp / lr)
+        if p.mnemonic in ('cmp', 'cmn', 'tst'): return set()
+        out = set()
+        for r in p.regs_access()[1]:
+            name = {'fp': 'x29', 'lr': 'x30'}.get(p.reg_name(r), p.reg_name(r))
+            if not name: out.add(-1)
+            elif name[0] in 'wx' and name[1:].isdigit(): out.add(int(name[1:]))   # the flags (nzcv of ands at +0x22eb808), sp, vector registers: not the index
+        return out
+    def plain_table(i):
+        """Targets of the function's other indirect branch at insl[i] in the plain form, a contiguous [mov wI,wS;] cmp wS,#N; b.hi; ldrsw xE,[xB,xI,lsl #2]; add xD,xE,xB; br xD
+        with nothing entering past its check (the switch on x0 at +0x22eb7b4, on x18 at +0x22eb720), or a br x18 already resolved; None when not proven"""
+        if insl[i].op_str == 'x18' and insl[i].address in tabjumps: return set(tabjumps[insl[i].address])
+        if insl[i].op_str == 'x18' and insl[i].address in jumps: base, width = jumps[insl[i].address]; return {base + 4 * z for z in range(width)}   # adr x18; add x18,x18,xI,lsl #2
+        if i < 4 or any(b.address != a.address + 4 for a, b in zip(insl[i - 4:i], insl[i - 3:i + 1])): return None
+        cm, bh, l2, a2 = insl[i - 4:i]
+        ma = re.fullmatch(r'(x\d+), (x\d+), (x\d+)', a2.op_str) if a2.mnemonic == 'add' else None
+        if not ma or ma.group(1) != insl[i].op_str or ma.group(2) == ma.group(3): return None
+        ml = re.fullmatch(rf'{ma.group(2)}, \[{ma.group(3)}, x(\d+), lsl #2\]', l2.op_str) if l2.mnemonic == 'ldrsw' else None
+        mc = re.fullmatch(r'w(\d+), #(0x[0-9a-f]+|\d+)', cm.op_str) if cm.mnemonic == 'cmp' else None
+        if not ml or not mc or bh.mnemonic != 'b.hi': return None
+        first = cm.address
+        if int(ml.group(1)) != int(mc.group(1)):
+            mv = insl[i - 5] if i >= 5 and insl[i - 5].address + 4 == cm.address else None
+            if mv is None or mv.mnemonic != 'mov' or mv.op_str != f'w{ml.group(1)}, w{mc.group(1)}': return None
+            first = mv.address
+        if any(first < t <= insl[i].address for t in preds): return None   # an entry that passes by the copy or the check
+        tb = table_base(insl, i - 2, ma.group(3), far=True)
+        if tb is None: tb = copied_base(insl, i - 2, ma.group(3))
+        n2 = int(mc.group(2), 0) + 1
+        if tb is None or tb < 0 or tb + 4 * n2 > len(IMG): return None
+        return {tb + struct.unpack_from('<i', IMG, tb + 4 * z)[0] for z in range(n2)}
+    # every other indirect branch of the function must be a table whose targets are known: each is a predecessor of its targets (and of nothing else)
+    tables = []
+    for i, p in enumerate(insl):
+        if p.mnemonic == 'br' and i != j:
+            t = plain_table(i)
+            if t is None: return None
+            tables.append((i, t))
+    for i, t in tables:
+        for x in t: preds.setdefault(x, []).append(i)
+    if any(t in (add.address, insl[j].address) for t in preds): return None   # nothing enters between the load and the br
+    guards = []   # the cmp of each edge into the load
+    for i in preds.get(L, []):
+        if insl[i].mnemonic != 'b.ls' or i == 0 or insl[i - 1].mnemonic != 'cmp' or insl[i - 1].address + 4 != insl[i].address: return None
+        guards.append(i - 1)
+    prev = insl[k - 1] if k > 0 and insl[k - 1].address + 4 == L else None
+    if prev is not None and prev.mnemonic not in ('b', 'br', 'ret'):   # the load is also reached by falling through
+        if prev.mnemonic != 'b.hi' or k < 2 or insl[k - 2].mnemonic != 'cmp' or insl[k - 2].address + 4 != prev.address: return None
+        guards.append(k - 2)
+    if len(guards) < 2 or len({insl[g].op_str for g in guards}) != 1: return None   # a single guard is the older recognizers' form
+    gm = re.fullmatch(r'w(\d+), #(0x[0-9a-f]+|\d+)', insl[guards[0]].op_str)
+    if not gm: return None
+    src, n = int(gm.group(1)), int(gm.group(2), 0) + 1
+    if any(L in t for t in tabjumps.values()): return None
+    if src != ix:
+        copy = re.compile(rf'w{ix}, w{src}')
+        seen, work = set(), list(guards)   # from each guard itself: its own predecessors, not the word before it in address order
+        while work:
+            i = work.pop()
+            if i < 0: return None   # the function's start
+            if i in seen: continue
+            seen.add(i); p = insl[i]
+            if p.mnemonic == 'mov' and copy.fullmatch(p.op_str): continue   # this path copies the checked register into the index
+            if p.mnemonic in ('bl', 'blr', 'svc', 'hvc', 'smc'): return None
+            if regs_written(p) & {ix, src, -1}: return None
+            back = list(preds.get(p.address, []))
+            if i > 0 and insl[i - 1].address + 4 == p.address and insl[i - 1].mnemonic not in ('b', 'br', 'ret', 'brk'): back.append(i - 1)
+            if not back: return None   # reached by nothing known: the function's start, or code after a gap
+            work.extend(back)
+    tb = table_base(insl, k, rb, far=True)
+    if tb is None: tb = copied_base(insl, k, rb)
+    if tb is None or tb < 0 or tb + 4 * n > len(IMG): return None
+    targets = [tb + struct.unpack_from('<i', IMG, tb + 4 * z)[0] for z in range(n)]
+    addresses = {p.address for p in insl}
+    return targets if all(t in addresses and t not in (add.address, insl[j].address) for t in targets) else None
 def forward_table_base(insl, k, rb, n):
     """A loop's base initialized after its dispatch in address order (Blasphemous 1.0.8 main+0xae95f8: x17 is set at +0xae96dc, then the block branches backward).
     Used only after every older recognizer failed. Require exactly two writers of the full base in the function, an adjacent adrp + add after the load, no call that can clobber it,
@@ -1595,6 +1835,7 @@ def analyse_fn(fa, fb):
                     bounds = (fn_start, fn_end) if fn_end is not None else None
                     if scheduled := jump_scheduled_offsets(insl, j, IMG, MOD.segments[1], bounds):
                         tgt, scheduled_dispatches[ins.address] = scheduled
+                if not tgt: tgt = jump_guarded_paths(insl, j)   # PEANUTS(upstream-candidate): the same bounds check on each path into the load, the index copied before them all
                 assert tgt, f'jump table {ins.address:x}'
                 tabjumps[ins.address] = tgt; continue
             jumps[ins.address] = (base, width)
@@ -1767,18 +2008,19 @@ obs += region_obs
 # The games step their game time by a whole number of vsyncs (1/60 s) per frame that their own interval logic picks. With the stubs the host picks it (hle_nvn.c fstep_tick,
 # nvn_fstep.h): the step is the number of vsyncs the host keeps the frame on screen (1 = 60 fps, 2 = 30 when 60 does not hold), plus one while the game is behind real time after
 # a late frame, so motion is even and game time = real time. The steps stay values the games' own logic uses (1 to 3). Age of Calamity's updates are not held by the presents:
-# its stubs run them at the cap, and the host only paces its presents (its patches.py).
+# its stubs run them at the cap, and the host only paces its presents (its patches.tsv).
 # State page = the page after the key page (zero in the file, read-write in both loaders): +0 float target fps written by the loader (fps_target, DM_FPS_TARGET; 0 = every stub
 # runs the original instructions), +4 30 fps movie/cinematic flag, +8 double lead (TOTK), +0x10 float render scale (TOTK, BotW), +0x18 double game seconds (TOTK),
 # +0x20 u32 step in vsyncs (host; 0 = not decided yet), +0x24 u32 a step the game fixes itself (BotW's VFR override; 0 = none), +0x28 u32 AoC's vsyncs per update, marked by
 # its first stub (0 = off), +0x30 u64 vsyncs stepped (the stubs; logged by the host to check the game's speed). Ocarina's opt-in patches use +0x38 for flags
 # and +0x40 for the previous guest tick. Stub bodies assembled with clang
-# A build's stubs are FRAME_STEP[build ID](ctx) in its patches.py: ctx.here() / ctx.emit(word) assemble into the patch area, ctx.site(offset, original bytes) asserts a site and that it is
+# A build's stubs are FRAME_STEP[build ID](ctx), from its patches.tsv step rows or its patches.py: ctx.here() / ctx.emit(word) assemble into the patch area, ctx.site(offset, original bytes) asserts a site and that it is
 # no rewrite site, ctx.put(offset, words, reason) writes it (listed with the cuts), ctx.state is the state page's offset, and ctx.render_scale = 1 marks a render-scale stub
 FRAME_STEP = PATCHES['FRAME_STEP']
 FS_STATE_OFF = 0
 RENDER_SCALE = 0   # 1 = the build has a render-scale stub (state +0x10): the fixups table says so (RENDER_SCALE), and the iOS launcher offers the setting (dm/games/settings.tsv)
 OOT_PATCHES = 0
+LIMIT_STATE = 0    # expose the selected host limit without enabling whole-vsync pacing
 if BUILD_ID in FRAME_STEP and NAME == 'main':
     FS_STATE_OFF = KEY_PAGE_OFF + 0x4000
     if FAR:
@@ -1795,11 +2037,11 @@ if BUILD_ID in FRAME_STEP and NAME == 'main':
         old = bytes(IMG[off:off + 4 * len(words)])
         for i, w in enumerate(words): struct.pack_into('<I', IMG, off + 4 * i, w)
         cuts.append((off, old.hex(), bytes(IMG[off:off + 4 * len(words)]).hex(), why)); stat('frame_step')
-if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patches.py)
+if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patch file)
     use_area(0); fs = types.SimpleNamespace(here=here, emit=emit, site=fs_site, put=fs_put, state=FS_STATE_OFF, render_scale=0,
                                            counter=lambda reg, off: emit_registered_gate('cntpct', reg, off),
-                                           build_id=MOD.build_id.hex(), oot_patches=0)
-    FRAME_STEP[BUILD_ID](fs); RENDER_SCALE = fs.render_scale; OOT_PATCHES = fs.oot_patches
+                                           build_id=MOD.build_id.hex(), oot_patches=0, limit_only=0)
+    FRAME_STEP[BUILD_ID](fs); RENDER_SCALE = fs.render_scale; OOT_PATCHES = fs.oot_patches; LIMIT_STATE = fs.limit_only
 
 # ---- Spin waits (every module) ----
 # A guest loop that polls memory until another thread changes it fills only its own core on the Switch, where any higher-priority thread pinned there preempts it, so the
@@ -2368,7 +2610,9 @@ with open(P('fixups.tsv'), 'w', encoding='utf-8', newline='\n') as f:
     if TWO: f.write(f'# BACK_OFF\t{BACK_OFF:#x}\n# BACK_LEN\t{BACK_LEN:#x}\n')   # the back patch area (TWO): its offset in the image, and its length, the last bytes of the file
     for k in KEY_INDEX: f.write(f'# KEY_{k}_IDX\t{KEY_INDEX[k]}\n')
     if TARGET == 'android': f.write('# TARGET_ANDROID\t1\n')   # the slot base of Targets above: an Apple host refuses this module, an Android host every other
-    if FS_STATE_OFF: f.write(f'# FPS_STATE_OFF\t{FS_STATE_OFF:#x}\n')   # frame step state page (FRAME_STEP): the loader writes the target fps there
+    if FS_STATE_OFF:
+        key = 'FPS_LIMIT_STATE_OFF' if LIMIT_STATE else 'FPS_STATE_OFF'
+        f.write(f'# {key}\t{FS_STATE_OFF:#x}\n')
     if OOT_PATCHES: f.write('# OOT_PATCHES\t1\n')
     if UE_CALLS: f.write(f'# UE_MALLOC_VT\t{UE_VT:#x}\n# UE_MALLOC_SLOT\t{UE_SLOT:#x}\n')   # PEANUTS: UE_CALLS. Unreal's FMallocBinned3 (ue_malloc.py): its vtable and the slot of its name getter, which names the slot layout
     if FPS_TARGET_PTR is not None: f.write(f'# FPS_TARGET_PTR\t{FPS_TARGET_PTR:#x}\n# FPS_TARGET_FIELD\t{FPS_TARGET_FIELD:#x}\n')   # a target frame rate the game steps by (fps_target.py)

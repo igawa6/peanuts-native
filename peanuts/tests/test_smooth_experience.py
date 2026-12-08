@@ -52,7 +52,7 @@ class Names(unittest.TestCase):
         titles = re.findall(r'new Item\((?:START_LOG|WARM|SKIP), "([^"]+)"', read(SMOOTH / 'SmoothItems.java'))
         self.assertEqual(titles, ['Start screen', 'Preparing graphics notice', 'Graphics driver notice'])
         extras = re.search(r'new Group\("Extras", (.*?)\)\)\),', table, re.S).group(1)
-        self.assertEqual(re.findall(r'r\("([^"]+)"', extras), ['Smooth Experience'] + titles)
+        self.assertEqual(re.findall(r'r\("([^"]+)"', extras), ['Smooth Experience'] + titles + ["Play with other apps' sound"])   # #819's row after the parts
         for t in titles:
             self.assertIn(f'put(m, "{t}", "Part of Smooth Experience: ', help_)
             self.assertIn(f'smoothPart(a, smoothBox, new PUi.Setting(a, "", "{t}", null)', lib)
@@ -87,7 +87,7 @@ class Defaults(unittest.TestCase):
 
 
 class Hooks(unittest.TestCase):
-    """Each hook in an upstream file is one marked line (upstream-update.sh --check holds the hunks to it; this holds the calls)"""
+    """Each hook in a Banana Native file is one marked line"""
     SITES = {
         UP / 'GameActivity.java': ['dev.peanuts.ui.StartCover.add(this, rootView, rootView.indexOfChild(pausedView), overlay, this::end);',
                                    'dev.peanuts.ui.StartCover.tail(this, overlay, drawing, failed, TouchControls.showLog(this));',
@@ -96,7 +96,7 @@ class Hooks(unittest.TestCase):
                                    'dev.peanuts.smooth.Smooth.hides(this, dev.peanuts.smooth.SmoothItems.SKIP)',
                                    '{ String t = dev.peanuts.smooth.DevView.startToast(this, unknownNotes); if (t != null) android.widget.Toast.makeText(',
                                    'if (!dev.peanuts.smooth.DevView.plain(this)) android.widget.Toast.makeText(this, "Environment lines "'],
-        UP / 'MainActivity.java': ['if (!dev.peanuts.smooth.DevView.plain(this)) Toast.makeText(this, "A command from another app'],
+        UP / 'MainActivity.java': ['if (!dev.peanuts.smooth.DevView.plain(this)) dev.peanuts.ui.Toasts.makeText(this, "A command from another app'],
         UP / 'SidePanel.java': ['fpsNow.setText(dev.peanuts.smooth.DevView.panel(act, s));',
                                 'lsfgNow.setText(dev.peanuts.smooth.DevView.frameGen(act, st, '],
         UP / 'Lsfg.java': ['t.setText(dev.peanuts.smooth.DevView.panel(c, "Not in this build (built with -PnxLsfg=false)."));',
@@ -140,7 +140,7 @@ class Hooks(unittest.TestCase):
         self.assertIn('" is not a switch of this build: nothing reads it"', read(SMOOTH / 'PlayerWords.java'))
         self.assertIn(') is not a switch of this build: nothing reads it"', read(UP / 'Readiness.java'))
         self.assertIn('"[nxlaunch] DM_TEST_CRASH not taken: the test app only"', read(UP / 'GameActivity.java'))
-        self.assertIn('            Toast.makeText(this, ShaderLibs.LEGACY_WARNING, Toast.LENGTH_LONG).show();\n', read(UP / 'MainActivity.java'))
+        self.assertIn('            dev.peanuts.ui.Toasts.makeText(this, ShaderLibs.LEGACY_WARNING, Toast.LENGTH_LONG).show();\n', read(UP / 'MainActivity.java'))
 
     def test_listed_as_hook_sites(self):
         peanuts = read(REPO / 'PEANUTS.md')

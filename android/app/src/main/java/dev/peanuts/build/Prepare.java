@@ -58,7 +58,7 @@ final class Prepare {
     /** Where a build with mods is started again (it has no card of its own) */
     private static final String MODS_AGAIN = "Try again from the game's Mods section: hold the cover, then open the Game tab.";
     /** A game version none of the app's list for the game names: the card's first line (the checker's own words go to Details) */
-    private static final String UNTESTED = "This game version is untested. To try it anyway, open the game's sheet and tap Build anyway.";
+    private static final String UNTESTED = "This game version is untested. To try it anyway, open the game page and tap Build anyway.";
     /** The pause reasons the watchdog keeps a job with (BuildWatch): it hung and its processes were ended; its process ended, or it stalled, and nothing runs it */
     static final String HUNG = "hung", ENDED = "ended";
     /** Where the packer's processes are looked up (BuildWatch.pids, cpuTicks), and the clock ticks of their CPU times */
@@ -221,10 +221,11 @@ final class Prepare {
                 // ...and the shaders are made again when the game file was imported again since the pack was made (PackNote: the old job's pack, or this one),
                 // though the library in the pack is this APK's: it was made from the shaders the old file had
                 boolean stale = reimported || PackNote.stale(packDir);
-                // ...and both when a newer build kit changed what a build reads (a fix of the game's tables or patches, Kits.fix): the job places the new kit,
-                // and the rewrite and the shaders keep what did not change (rewrite_reuse, shader_reuse)
-                boolean kitFix = Kits.FIX_BUILD.equals(Kits.fix(c, id, packDir));
-                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitFix, sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitFix;
+                // ...and the step a newer build kit changed (Kits.fix: its code's key, its shader inputs, or both when either cannot be told): the job places
+                // the new kit, and the step keeps what did not change (rewrite_reuse, shader_reuse); a kit that changes neither is only kept with the pack
+                String fix = Kits.fix(c, id, packDir);
+                boolean kitFix = Kits.asks(fix), kitCode = Kits.FIX_BUILD.equals(fix) || Kits.FIX_CODE.equals(fix), kitShaders = Kits.FIX_BUILD.equals(fix) || Kits.FIX_SHADERS.equals(fix);
+                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitCode, sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitShaders;
                 job = Upstream.jobAdopt(r, packDir, code, sh);
                 Upstream.jobSave(job);
                 Upstream.jobRemember(c, Upstream.jobFile(job));
@@ -234,7 +235,7 @@ final class Prepare {
                     return packDir;
                 }
                 log("prepare: redoing " + (code ? "code " : "") + (sh ? "shaders " : "") + "of " + packDir + (blocking != null ? " (" + blocking + ")" : "") + (shaders != null ? " (" + shaders + ")" : "")
-                        + (stale ? " (the game file was imported again)" : "") + (kitFix ? " (a newer build kit)" : ""));
+                        + (stale ? " (the game file was imported again)" : "") + (kitFix ? " (a newer build kit: " + fix + ")" : ""));
             }
         }
         if (job == null) {
@@ -352,6 +353,7 @@ final class Prepare {
                 throw new BuildListener.Failure(dev.nxnative.android.PrepareText.failureSummary(STEP_TEXT[si], err, detail),
                         BuildWatch.full(err, detail) ? BuildListener.OUT_OF_SPACE : BuildListener.TOOL_STOPPED);   // a full disk: the card's Free up space, then Retry
             }
+            BuildPipeline.prepareStage(si, done, total);   // the Builds page's steps, and their times for BuildHistory
             int pct = weigh(o, si, state);   // the build's percent by time (BuildPercent); a state from before this run holds it
             BuildPipeline.heatPaused(goOn(state, reason, o) ? logId : null);   // the card's Go on anyway (#803)
             if (state.equals("paused")) {
@@ -426,7 +428,7 @@ final class Prepare {
         try {
             Object pack = Upstream.packRead(packDir);
             return pack != null && Upstream.packBlocking(c, pack, dump) == null && !Boolean.FALSE.equals(Upstream.packCode(c, pack, dump)) && Upstream.packShaders(packDir, id) == null && !needsShaderRepair(packDir, id)
-                    && !Kits.FIX_BUILD.equals(Kits.fix(c, id, packDir));   // a newer build kit for what a build reads: not current
+                    && !Kits.asks(Kits.fix(c, id, packDir));   // a newer build kit that changes a step: not current
         } catch (ReflectiveOperationException | RuntimeException e) { return true; }   // cannot judge: as before
     }
 
@@ -547,6 +549,7 @@ final class Prepare {
                 throw new BuildListener.Failure(dev.nxnative.android.PrepareText.failureSummary(STEP_TEXT[si], err, detail) + "\n" + MODS_AGAIN,
                         BuildWatch.full(err, detail) ? BuildListener.OUT_OF_SPACE : BuildListener.TOOL_STOPPED);   // a full disk, as a build's
             }
+            BuildPipeline.prepareStage(si, done, total);   // the Builds page's steps, and their times for BuildHistory
             int pct = weigh(o, si, state);   // the build's percent by time (BuildPercent); a state from before this run holds it
             BuildPipeline.heatPaused(goOn(state, reason, o) ? logId : null);   // the card's Go on anyway (#803)
             if (state.equals("paused")) {

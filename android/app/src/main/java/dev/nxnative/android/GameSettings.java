@@ -48,12 +48,28 @@ final class GameSettings {
 
     static void openOn(MainActivity a, Game g, String t) { tab = t; GamePagePort.at(t); a.gameSettings(g); }   // PEANUTS: at a tab: a user's save in Settings › Users opens its game's Saves tab (UserSaves.open); the page in areas opens at Saves
 
+    private static final java.util.Map<String, Boolean> UPDATE = new java.util.concurrent.ConcurrentHashMap<>();   // pack folder: the last answer of the check below
+    private static final dev.peanuts.ui.OffMain UPDATE_CHECK = new dev.peanuts.ui.OffMain(
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "peanuts-shader-update")), new android.os.Handler(android.os.Looper.getMainLooper())::post);
+
     /**
      * An optional shader update (Pack.shaderUpdateAvailable): this app version makes its games' shaders in a newer way; the game plays with the ones it has until the player
-     * updates them. Shown on every tab of the game's page, under the tabs, with the button and no time promised (a game's whole shader set is made again on the phone)
+     * updates them. Shown on every tab of the game's page, under the tabs, with the button and no time promised (a game's whole shader set is made again on the phone).
+     * Whether to offer it reads the header of every older library of the pack (ShaderLibs.playable): on an SD card a build was writing to, that held the main thread
+     * past Android's 5 s (an ANR on 0.1.10). The page shows the answer last read for the pack and asks again off the main thread (OffMain); an answer that changed
+     * builds the page once more, while it still shows the game
      */
     private static void shaderUpdateCard(MainActivity a, LinearLayout content, Game g) {
-        if (Profile.of(g.titleId) == null || !new File(g.gameDir).exists() || !Pack.shaderUpdateAvailable(new File(g.packDir), g.titleId)) return;
+        if (Profile.of(g.titleId) == null) return;
+        String key = g.packDir, id = g.titleId;
+        File game = new File(g.gameDir), pack = new File(g.packDir);
+        Boolean shown = UPDATE.get(key);
+        // shortcut: a check of another game still running starts none for this one (OffMain); its card comes with the page's next build, upgrade to a queue if that shows
+        UPDATE_CHECK.run(() -> game.exists() && Pack.shaderUpdateAvailable(pack, id), () -> !a.isFinishing(), now -> {
+            Boolean was = UPDATE.put(key, now);
+            if (now != (was != null && was)) a.gameSettingsAgainFor(id);
+        }, e -> android.util.Log.w("GameSettings", "shader update check: " + e));   // no card: the game plays as it is
+        if (shown == null || !shown) return;
         LinearLayout card = Ui.add(content, Ui.card(a), 12);
         card.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
         card.addView(Ui.text(a, "Shader update available", 15, R.color.bn_text, 700));
@@ -197,7 +213,7 @@ final class GameSettings {
             if (GameUpscaler.mode(a, id) == GameUpscaler.MODE_FSR)   // only with FSR 1 chosen
                 picture.add(new Ui.Setting(a, "✨", "FSR sharpness", v -> sharpness(a, g, again)).value(dflt(GameUpscaler.ownSharp(a, id), GameUpscaler.sharpName(a, id))).chevron(a).sub());
         }
-        picture.add(new Ui.Setting(a, "📺", "Display", v -> display(a, g, again)).value(displayLabel(a, id)).chevron(a));   // PEANUTS: displayLabel (Fill)
+        picture.add(new Ui.Setting(a, "📺", "Display", v -> display(a, g, again)).value(displayLabel(a, g)).chevron(a));   // PEANUTS: displayLabel (Fill; the opened card's, #701 review)
         picture.add(new Ui.Setting(a, "📼", "CRT filter", v -> crt(a, g, again)).value(CrtFilter.label(CrtFilter.mode(a, id))).chevron(a));   // PEANUTS: CrtFilter
         if (!aspects(prof).isEmpty())   // a profile with a native aspect mod (game.tsv variant rows labelled w:h)
             picture.add(new Ui.Setting(a, "🔳", "Aspect ratio", v -> aspect(a, g, again)).value(aspectLabel(a, id)).chevron(a));
@@ -292,6 +308,7 @@ final class GameSettings {
         options.add(new Ui.Setting(a, "🌐", "Game language", v -> language(a, g, again)).value(GameLanguage.label(Prefs.gameLang(a, id), phoneTag())).chevron(a));   // not a tester's knob: with the game's options, never folded
         if (prof != null && prof.timeOfDay)   // the one global setting (Prefs.timeOverride → DM_TIME), here for a game whose day/night cycle follows the user clock
             options.add(new Ui.Setting(a, "🕒", "Time of day", v -> TimeOfDay.dialog(a, again)).value(TimeOfDay.label(a)).chevron(a));
+        if (dev.peanuts.amiibo.AmiiboSwitch.offered(a, id)) options.add(new Ui.Setting(a, "🏷️", "amiibo", null).toggle(a, dev.peanuts.amiibo.AmiiboSwitch.on(a, id), (b, on) -> dev.peanuts.amiibo.AmiiboSwitch.game(a, id, on)).says(dev.peanuts.amiibo.AmiiboSwitch.ON, dev.peanuts.amiibo.AmiiboSwitch.OFF));   // PEANUTS: amiibo for this game (#582), with its options above Mods & Cheats: off unless turned on here or for every game in Settings › Users
 
         // ---- Controls ----
         controls.add(new Ui.Setting(a, "📳", "Rumble", null).toggle(a, Prefs.rumble(a, id), (b, on) -> Prefs.rumble(a, id, on)).says("The controller, or the phone without one", "No rumble"));
@@ -551,7 +568,7 @@ final class GameSettings {
     static String gpuTsLabel(MainActivity a, String id) {
         String m = Prefs.gpuTs(a, id);
         Profile p = Profile.of(id);
-        return m != null ? gpuTsName(m) : "Game default · " + gpuTsName(p == null ? "submission" : p.gpuTs);
+        return m != null ? gpuTsName(m) : "Game default · " + gpuTsName(p == null ? "segment" : p.gpuTs);
     }
 
     /**
@@ -561,7 +578,7 @@ final class GameSettings {
      */
     private static void gpuTiming(MainActivity a, Game g, Runnable done) {
         Profile p = Profile.of(g.titleId);
-        String[] labels = {"Game default (" + gpuTsName(p == null ? "submission" : p.gpuTs) + ")", "Per segment", "Per submission"};
+        String[] labels = {"Game default (" + gpuTsName(p == null ? "segment" : p.gpuTs) + ")", "Per segment", "Per submission"};
         String m = Prefs.gpuTs(a, g.titleId);
         int checked = m == null ? 0 : 1 + Math.max(0, Arrays.asList(GPU_TS).indexOf(m));
         LinearLayout box = new LinearLayout(a);
@@ -748,7 +765,11 @@ final class GameSettings {
     // 1.6.0's) offered it, and the game then started at 16:9
     static boolean fillable(Profile p, String mainBuild) { return p != null && p.fillable(mainBuild); }
     static boolean fillable(android.content.Context a, String id) { return fillable(Profile.of(id), mainBuild(a, id)); }
-    static boolean filling(android.content.Context a, String id) { return fillable(a, id) && ScreenShape.CHOICE.equals(Prefs.aspect(a, id)); }
+    static String noFill(android.content.Context a, String id) { return Profile.noFill(Profile.of(id), mainBuild(a, id)); }   // Display's line where Fill is not offered, else null
+    static boolean filling(android.content.Context a, String id) { Profile p = Profile.of(id); return p != null && p.filling(mainBuild(a, id), ScreenShape.CHOICE.equals(Prefs.aspect(a, id))); }
+    // The opened card's own build (#701 review): two cards of one title on different builds (a 1.6.0 folder and a 1.9.0 .nup) took the card played last here,
+    // so the dialog could offer Fill while its checked item and the row's value came from the other card
+    static boolean filling(android.content.Context a, Game g) { Profile p = Profile.of(g.titleId); return p != null && p.filling(mainBuild(g), ScreenShape.CHOICE.equals(Prefs.aspect(a, g.titleId))); }
     /** The main build of the title's pack (BuildCheck.builds; its list entry played last), null when there is none or it cannot be read */
     static String mainBuild(android.content.Context a, String id) {
         Game hit = null;
@@ -764,19 +785,25 @@ final class GameSettings {
         }
     }
     static String displayLabel(android.content.Context a, String id) { return filling(a, id) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, id) ? 1 : 0]; }
+    static String displayLabel(android.content.Context a, Game g) { return filling(a, g) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, g.titleId) ? 1 : 0]; }
     /** Display's choice w: 0 Fit, 1 Stretch, 2 Fill (a fillable game only). The dialog below and the adb control's set display (dev.peanuts.ctl.Up) both store it here */
-    static void setDisplay(android.content.Context a, String id, int w) {
+    static void setDisplay(android.content.Context a, String id, int w) { storeDisplay(a, id, w, filling(a, id)); }
+    static void setDisplay(android.content.Context a, Game g, int w) { storeDisplay(a, g.titleId, w, filling(a, g)); }   // the dialog's: Fill as the opened card has it (#701 review)
+    private static void storeDisplay(android.content.Context a, String id, int w, boolean wasFilling) {
         Prefs.stretch(a, id, w == 1);
         if (w == 2) Prefs.aspect(a, id, ScreenShape.CHOICE);   // Fill
-        else if (filling(a, id)) Prefs.aspect(a, id, null);   // Fit or Stretch after Fill: the game as shipped again
+        else if (wasFilling) Prefs.aspect(a, id, null);   // Fit or Stretch after Fill: the game as shipped again
     }
     // PEANUTS end
     private static void display(MainActivity a, Game g, Runnable done) {
-        boolean fill = fillable(Profile.of(g.titleId), mainBuild(g));   // PEANUTS: a third choice for a game that can fill (this pack's build, #362)
-        boolean guess = fill && Profile.of(g.titleId).aspectUntested;   // PEANUTS: rows nobody has seen on a device (game.tsv aspect_plan_untested)
-        String[] names = fill ? new String[] {Prefs.DISPLAY_NAMES[0], Prefs.DISPLAY_NAMES[1], FILL_NAME + (guess ? ". Untested on this game: it may look wrong or not start; pick Fit to go back" : "")} : Prefs.DISPLAY_NAMES;   // PEANUTS
-        new PadFocus.Builder(a).setTitle("Display · " + g.name).setSingleChoiceItems(names, filling(a, g.titleId) ? 2 : Prefs.stretch(a, g.titleId) ? 1 : 0, (x, w) -> {   // PEANUTS: names, Fill
-            setDisplay(a, g.titleId, w);   // PEANUTS: setDisplay (Fill)
+        String why = Profile.noFill(Profile.of(g.titleId), mainBuild(g));   // null for a game that can fill, else the line that says why Fill is not offered
+        boolean fill = why == null;   // PEANUTS: a third choice for a game that can fill (this pack's build, #362)
+        boolean guess = fill && Profile.of(g.titleId).aspectUntested;   // PEANUTS: rows nobody has run on a device (not in peanuts/aspect-tested.tsv)
+        String[] labels = {Prefs.DISPLAY_NAMES[0], Prefs.DISPLAY_NAMES[1], fill ? FILL_NAME + (guess ? ". Untested on this game: it may look wrong or not start; pick Fit to go back" : "") : why};   // PEANUTS
+        // where Fill is not offered, its line is greyed and can be neither picked nor focused (capItems, as Frame rate cap's)
+        android.widget.ListAdapter names = capItems(a, labels, new boolean[] {true, true, fill});
+        new PadFocus.Builder(a).setTitle("Display: " + g.name).setSingleChoiceItems(names, filling(a, g) ? 2 : Prefs.stretch(a, g.titleId) ? 1 : 0, (x, w) -> {   // PEANUTS: names, Fill (the opened card's, #701 review)
+            setDisplay(a, g, w);   // PEANUTS: setDisplay (Fill)
             x.dismiss();
             done.run();
         }).setNegativeButton("Cancel", null).show();

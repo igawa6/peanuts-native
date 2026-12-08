@@ -96,8 +96,6 @@ first-run gameplay are not claimed.
 
 - Switch update v131072 (1.2).
 - Main build: `f19b2e01e1794f933a9720c1404bb6f6`.
-- Android validation build: codetz7/peanuts-native,
-  Actions run 46156452921.
 
 ### Fast Prepare
 

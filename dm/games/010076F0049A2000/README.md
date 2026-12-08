@@ -47,10 +47,10 @@ On the release list from 0.1.10 (`peanuts/release-titles.txt`, so in the default
 - Bayonetta 1.1 runs on Android through the opening and
   Prologue combat tutorial.
 - The black character rendering issue is resolved by the
-  experimental Vulkan cube view recovery (PR #970).
-- Character rendering fix is exposed as a per-game option
-  and requires a restart. The option was verified through
-  the Android game settings.
+  Vulkan cube view recovery (PR #970), on for every game since
+  (`DM_VK_CUBE_VIEW_FIX=0` turns it off for one run); it was
+  this game's own option before, verified through the Android
+  game settings.
 - The game retains its original pacing. No game code or
   FPSLocker patches are added.
 
@@ -93,7 +93,6 @@ DM_VK_CUBE_VIEW_FIX=1 through Extra Environment.
 - Main build: 1f4a4708615f76f7cad4f12b5c417806
 - Android host: 4ba6f3840b6f
 - Validation APK: peanuts-native-0.1.9-dev
-- CI run: codetz7/peanuts-native/actions/runs/46103601357
 - Depends on Vulkan renderer PR #970.
 
 ### Open

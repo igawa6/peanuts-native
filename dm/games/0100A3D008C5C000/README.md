@@ -37,6 +37,13 @@ and `subsdk0` builds and the same shader tables, with a `main` of its own.
   A 90-frame sample in the lighter bedroom on the 120 Hz panel reached 59.83 FPS
   with a 16.74 ms 90th-percentile frame time. A 20 FPS sample on the same panel
   reached 19.75 FPS. Higher caps are selectable and depend on the scene.
+- The timing plan redirects only the frame period readers: the frame controller's (`main+0x2b7b308`,
+  `main+0x2b7b334`) and a timer's (`main+0x92dd20`). Three other readers (`main+0xb83d1c`, `main+0xd96428`,
+  `main+0x27b49b8`) divide a frame's elapsed time by a table entry, a time base: they keep the game's own
+  table. Redirected, entry 0 held the cap's period: at the 30 cap the starter cutscene stopped and caught up,
+  and at 60 characters shook (the measured elapsed time over itself, always 1). Checked on AYN Thor on
+  2026-11-29 with probes at the six readers: Game owned, the 30 cap and the 60 cap give the same time per
+  second (the timer 33.3 ms × 30 or 16.7 ms × 60, `main+0xd96428` 33.3 ms at both caps).
 - The captured 270-key seed finished in 5.5 s before guest entry. The next
   launch reused 6.6 MB of driver cache and skipped blocking preparation.
 <!-- PEANUTS end -->

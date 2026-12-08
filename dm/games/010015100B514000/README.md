@@ -10,12 +10,12 @@ Base game v0 (1.0.0, SDK 16.2.0), update 1.0.1 (v65536, SDK 16.2.0; short Mac cr
 | `shader_versions v0 v327680` | `game.tsv` | the shader tables are the union of both versions, so packing either needs both NSPs (the iPhone path) |
 | 6,908 keys in [`shader_optional.tsv`](shader_optional.tsv) | profile | the Android packer splits one version: 3,451 keys only v0 has, 3,457 only 1.2.1 has ([A game with several registered builds](../../../docs/reference/packing.md#a-game-with-several-registered-builds-android)) |
 
-No game-specific executable cuts. `dm/tools/sdk_patches.py`'s SDK-wide rules cut its `sdk` builds (`3053b229…` v0, Sea of Stars' build; `e4bd58ca…` 1.2.1): the node area and 2 MB alignment of large regions. No `render_cond`: a minute's boot counted 65,536 or more clears under render conditions, and the game needs none. No `pad_layout`: the virtual gamepad starts in the 2D layout.
+No game-specific executable cuts. `dm/tools/sdk_patches.py`'s SDK-wide rules cut its `sdk` builds (`3053b229…` v0, Sea of Stars' build; `e4bd58ca…` 1.2.1): the node area and 2 MB alignment of large regions. `render_cond` (the default for every game): a minute's boot counted 65,536 or more clears under render conditions; drawn unconditionally the game looked right, and the default's Thor A/B on this game is pending. No `pad_layout`: the virtual gamepad starts in the 2D layout.
 
 ## Versions
 
-- On Android the app builds and plays 1.2.1 only (`android_builds v327680` in `game.tsv`): the launcher reads 1.0.0 and 1.0.1 as versions it does not have, and its sheet asks before building one anyway.
-- v0 (1.0.0), 1.0.1 (v65536) and 1.2.1 (v327680). With 1.2.1 layered over v0, unchanged files become APFS clones, so the merged RomFS adds only about 114 MB to the 3.5 GB base.
+- On Android the app builds and plays 1.2.0 and 1.2.1 (`android_builds v262144 v327680` in `game.tsv`): the launcher reads 1.0.0 and 1.0.1 as versions it does not have, and its sheet asks before building one anyway.
+- v0 (1.0.0), 1.0.1 (v65536), 1.2.0 (v262144) and 1.2.1 (v327680). Update 1.2.0 shares the exact `main` (`ff773e90972d544eb79406eaa65396d5`) and `sdk` (`e4bd58cac28cf13a08fb417aa013cdcb`) build IDs and all 12,817 shaders with 1.2.1 (the direct targeted split on Android matches `v327680`'s tables byte for byte in 11 s), so the 1.2.1 real-time FPS plan and companion apply to 1.2.0 as well. With 1.2.1 layered over v0, unchanged files become APFS clones, so the merged RomFS adds only about 114 MB to the 3.5 GB base.
 - 1.2.1 imports 28 SDK functions v0 did not, which the host answers: `nn::nfp` (amiibo, initialized at boot) finds none, `pl::IsRunningOnOunce` (is this a Switch 2) is false, `ec::ShowShopApplicationInformationForUpgrade` is a no-op, `account::PopOpenUsers` returns none and `aoc::CountAddOnContent` none. Mario only reads the count from `PopOpenUsers` and falls back to `TryOpenPreselectedUser` on 0, and counts add-on content only on a Switch 2 (`hle_sdk16.c`, `hle_account.c`, `hle_misc.c`).
 - 1.2.1 compresses the NACP's title area (a u16 size, then raw deflate inflating to 32 entries of 0x300 bytes), which `dm/tools/nacp.py` decodes.
 
@@ -106,7 +106,7 @@ Game-specific findings; the general host changes they led to are listed under [F
 <!-- PEANUTS begin: picture shapes -->
 ## Picture shapes (Android)
 
-**Untested.** Game settings › Display offers **Fill the screen** on 1.2.1 through 1 `aspect_plan` row that nobody has seen on a device (`aspect_plan_untested 1`, and the Fill choice says so). They are every place this build's main has the packed 1920x1080 sizes in code and the 16/9 float words, from a scan of the code on 2026-11-21 with each expected word read on the pack; no community patch stands behind them. With Fill the 3D view may follow the screen, the HUD and menus may not, or the game may draw wrongly or not start. Fit and Stretch are unchanged. Open: every screen, at any shape.
+**Untested.** Game settings › Display offers **Fill the screen** on 1.2.1 through 1 `aspect_plan` row that nobody has seen on a device (the game is not in `peanuts/aspect-tested.tsv`, and the Fill choice says so). They are every place this build's main has the packed 1920x1080 sizes in code and the 16/9 float words, from a scan of the code on 2026-11-21 with each expected word read on the pack; no community patch stands behind them. With Fill the 3D view may follow the screen, the HUD and menus may not, or the game may draw wrongly or not start. Fit and Stretch are unchanged. Open: every screen, at any shape.
 
 <!-- PEANUTS end -->
 

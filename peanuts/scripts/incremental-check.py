@@ -361,6 +361,7 @@ def main():
     ap.add_argument('--scenarios', default='full,again,new-folder,dlc-later'); ap.add_argument('--out'); ap.add_argument('--keep', action='store_true')
     ap.add_argument('--backup', help='where the app\'s settings are kept on this computer while the check runs (default: a folder in the temp folder)')
     a = ap.parse_args()
+    if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+', a.package): sys.exit(f'{a.package!r} is not an Android application id')   # it goes into adb shell lines
     if a.package in NOT_THESE: sys.exit(f'{a.package} is a player\'s app: give the development build\'s id (-PnxAppId)')
     if not re.fullmatch(r'[0-9A-Fa-f]{16}', a.title): sys.exit(f'{a.title} is no title ID')
     scenarios = [s for s in a.scenarios.split(',') if s]

@@ -6,6 +6,7 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -13,7 +14,7 @@ import java.util.Map;
 
 /** A pack folder made by scripts/pack_android.py (its pack.tsv) and what it says about a game folder. */
 final class Pack {
-    static final int FORMAT = 1;
+    static final int FORMAT = 1;   // never raised (a raise makes every pack stale): a new fact is a new optional row, which this reader skips when it does not know it (Contract)
 
     final File dir;
     final String titleId, name, version;
@@ -24,6 +25,7 @@ final class Pack {
     final String[] modules;   // the profile's modules, rewritten in the pack
     final List<String> builds;   // "main=<build ID>" rows: the NSO builds the code was rewritten from (PackCheck.build)
     final String packer;   // the commit of the tools that made it ("" when not recorded)
+    final Contract contract;   // its optional contract rows (rewrite_key, chain, packer): empty for a pack from before them
     final String madeBy;   // its made_by row: "app <version>" when this app's pack step made it, "" for a pack from other tools (or from before the row)
     final Map<String, String> scenes = new LinkedHashMap<>();   // its scene_res rows: Scene resolution preset → its RomFS overlay folder in the pack (SceneRes; none from older packs)
     // PEANUTS begin: its variant rows (pack_android.py variant_overlays): a variant whose code had its cuts for this main build and whose RomFS rows, if any, applied to the
@@ -74,6 +76,7 @@ final class Pack {
         builds = rows.getOrDefault("build", List.of());
         List<String> pk = rows.get("packer");
         packer = pk == null || pk.isEmpty() ? "" : pk.get(0);
+        contract = Contract.of(rows);
         List<String> mb = rows.get("made_by");
         madeBy = mb == null || mb.isEmpty() ? "" : mb.get(0);
         for (String v : rows.getOrDefault("scene_res", List.of())) {
@@ -224,11 +227,23 @@ final class Pack {
         return out;
     }
 
+    /**
+     * PEANUTS: the shader inputs digest of the build kit the pack was built with, as its record names it (&lt;pack&gt;/kit/kit.tsv, Kits.keep), null without one.
+     * A kit fix with new shader tables then counts from the build that takes it, and the library stays current for the kit it was made from until then
+     */
+    static String keptInputs(File dir) {
+        try {
+            for (String l : Files.readAllLines(new File(dir, "kit/kit.tsv").toPath(), StandardCharsets.UTF_8))
+                if (l.startsWith("shader_inputs\t") && l.length() > 14) return l.substring(14).trim();
+        } catch (IOException e) { /* no record: a bundled APK's pack, or one built before kits */ }
+        return null;
+    }
+
     /** Why the game (titleId) would draw nothing with this pack folder, in one sentence; null when it has this APK's shader library built from that game's profile */
     static String libraryProblem(File dir, String titleId) {
         Profile prof = Profile.of(titleId);
         if (guestVulkan(titleId)) return embeddedShaders(dir, prof);  // PEANUTS: do not accept an unrelated shader library.
-        String inputs = prof == null ? "unknown" : prof.shaderInputs;
+        String kit = keptInputs(dir), inputs = kit != null ? kit : prof == null ? "unknown" : prof.shaderInputs;   // PEANUTS: those of the build kit the pack was built with
         File lib = libraryOf(dir);
         if (lib != null) {
             // Current only with the stamp of this APK's profile inputs, as pack_android.py's library_current asks: a library built from other shader tables
@@ -251,13 +266,45 @@ final class Pack {
                 }
             }
             if (inputs.equals(st.get("inputs"))) return null;
-            return "The pack's shader library was built from other shader tables (inputs " + st.get("inputs") + ") than this app's (" + inputs
-                    + "): its shaders need making again.";
+            return "The pack's shader library was built from other shader tables (inputs " + st.get("inputs") + ") than " + (kit != null ? "its build kit's" : "this app's")
+                    + " (" + inputs + "): its shaders need making again.";
         }
         List<String> have = libraryVersions(dir);
         String need = BuildConfig.NX_DMSH_VK_CHAIN;
         if (have.isEmpty()) return "The pack folder " + dir + " has no shader library: this app needs shaders/v-" + need + "/dmsh_vk.lib in it.";
         return "The pack folder " + dir + " has the shader library version " + String.join(", ", have) + ", but this app needs version " + need + " (shaders/v-" + need + "/dmsh_vk.lib).";
+    }
+
+    /**
+     * pack.tsv's optional rows of the pack contract (scripts/pack_android.py contract_rows; docs/reference/packing.md, The pack contract), read tolerantly: a pack made
+     * before a row has none of it, and the row is then empty here, never an error. The format stays 1 (FORMAT): a new fact is a new optional row (PackContractJvmTest).
+     */
+    static final class Contract {
+        /** Each module's rewrite key as its &lt;module&gt;.android.key held it when pack.tsv was written (rewrite_key rows); the code check still reads the key files */
+        final Map<String, String> rewriteKeys;
+        /** The shader chain (DMSH_VK_CHAIN) of the library in the pack (its chain row), "" for none or a pack from before the row */
+        final String chain;
+        /** The commit of the tools that made the pack (its packer row), "" when not recorded */
+        final String packer;
+
+        private Contract(Map<String, String> rewriteKeys, String chain, String packer) {
+            this.rewriteKeys = Collections.unmodifiableMap(rewriteKeys); this.chain = chain; this.packer = packer;
+        }
+
+        /** The contract rows of pack.tsv's rows (row name → its values, as Pack.read collects them); a malformed rewrite_key row is skipped */
+        static Contract of(Map<String, List<String>> rows) {
+            Map<String, String> keys = new LinkedHashMap<>();
+            for (String v : rows.getOrDefault("rewrite_key", List.of())) {
+                int t = v.indexOf('\t');
+                if (t > 0 && t + 1 < v.length() && !keys.containsKey(v.substring(0, t))) keys.put(v.substring(0, t), v.substring(t + 1).trim());
+            }
+            return new Contract(keys, first(rows, "chain"), first(rows, "packer"));
+        }
+
+        private static String first(Map<String, List<String>> rows, String key) {
+            List<String> v = rows.get(key);
+            return v == null || v.isEmpty() ? "" : v.get(0).trim();
+        }
     }
 
     private static String one(Map<String, List<String>> rows, String key) throws IOException {
@@ -402,6 +449,13 @@ final class Pack {
      * no such package or it has no RomFS; IOException when the .nup cannot be read
      */
     String romfsPath(File game) throws IOException {
+        // PEANUTS begin: direct NSP/XCI dump folder -> nsp:<base>[|<update>] for host DM_ROMFS
+        if (DumpLayout.Direct.is(game)) {
+            List<File> missing = DumpLayout.Direct.missing(game);
+            if (!missing.isEmpty()) throw new IOException("missing NSP/XCI file for direct launch: " + missing.get(0));
+            return DumpLayout.Direct.read(game).romfsSpec();
+        }
+        // PEANUTS end
         String gv = gameVersion(game);
         if (program == 0 && !gv.equals(version)) {   // (a program pack's RomFS is its own program/<n> folder's, whatever program 0's versions are) the pack's build under another version of this dump: that version's RomFS (its own, else the base's), as Prepare would pack it
             long v = Long.parseLong(gv);
@@ -498,6 +552,20 @@ final class Pack {
 
     Map<String, String> aocLinks(File game, List<String> skipped) {
         Map<String, String> out = new LinkedHashMap<>();
+        // PEANUTS begin: direct NSP/XCI add-on links (<index>.nsp -> <dlc.nsp> in DM_AOC_DIR)
+        if (DumpLayout.Direct.is(game)) {
+            try {
+                DumpLayout.Direct.Manifest m = DumpLayout.Direct.read(game);
+                for (DumpLayout.Direct.Aoc a : m.aoc.values()) {
+                    if (a.file.isFile()) out.put(a.index + Nup.EXT_NSP, a.file.getAbsolutePath());
+                    else if (skipped != null) skipped.add("add-on " + a.index + ": missing file " + a.file + ": the game runs without it");
+                }
+            } catch (IOException e) {
+                if (skipped != null) skipped.add("direct NSP add-ons unreadable (" + e.getMessage() + "): the game runs without them");
+            }
+            return out;
+        }
+        // PEANUTS end
         boolean nup = Nup.isNup(game);
         for (Map.Entry<Integer, String> e : aoc.entrySet()) {
             if (!nup) {

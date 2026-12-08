@@ -25,7 +25,7 @@ IMG = bytearray(0x5000); tabjumps = {}; jumps = {}   # the globals the recognize
 # PEANUTS(upstream-candidate): load the scheduled resolver and its instruction groups.
 scope = {'re': re, 'struct': struct, 'ARM64_OP_IMM': ARM64_OP_IMM, 'IMG': IMG, 'tabjumps': tabjumps, 'jumps': jumps,
          **{name: value for name, value in globals().items() if name.startswith('CS_GRP_')}}
-exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('num', 'copied_base', 'table_base', 'table_cands', 'forward_table_base', 'check_before_copy', 'jump_offsets', 'jump_adr_offsets', 'jump_zero_extended', 'jump_masked_pred', 'jump_masked_not', 'jump_scheduled_offsets')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('num', 'copied_base', 'table_base', 'table_cands', 'forward_table_base', 'check_before_copy', 'jump_offsets', 'jump_adr_offsets', 'jump_zero_extended', 'jump_masked_pred', 'jump_masked_not', 'jump_scheduled_offsets', 'jump_guarded_paths')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)   # PEANUTS: jump_guarded_paths
 
 
 def mov(dst, src, wide=True): return (0xaa0003e0 if wide else 0x2a0003e0) | src << 16 | dst
@@ -584,8 +584,9 @@ class ScheduledOffsetsRewrite(unittest.TestCase):
         struct.pack_into('<6I', raw, 0x20, 0, 0x1000, 0x1000, 0x2000, 0x3000, 0x1000); struct.pack_into('<I', raw, 0x38, 0)
         tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, tmp)
         src = Path(tmp) / 'input.nro'; src.write_bytes(raw)
+        # a time limit: a rewrite that hangs (a pool worker that never ends: test_rewrite_parallel.py) fails here, not at the job's limit
         run = subprocess.run([sys.executable, str(TOOLS / 'patch_nso.py'), str(src), tmp, 'nro0'],
-                             env=os.environ | {'DM_GAME': '010015100B514000', 'DM_REWRITE_J': str(jobs)}, capture_output=True, text=True)
+                             env=os.environ | {'DM_GAME': '010015100B514000', 'DM_REWRITE_J': str(jobs)}, capture_output=True, text=True, timeout=300)
         return run, Path(tmp)
 
     def test_the_rewriter_resolves_it_in_its_workers(self):
@@ -606,5 +607,59 @@ class ScheduledOffsetsRewrite(unittest.TestCase):
         run, _ = self.rewrite([0xb4000000 | ((self.F - 0x400) >> 2 & 0x7ffff) << 5, RET], 2)   # the dispatch's first instruction: its setup runs whole
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+# PEANUTS begin: jump_guarded_paths (Spyro Reignited Trilogy 1.01 main+0x22eb86c)
+def bls(frm, to): return 0x54000009 | (((to - frm) >> 2) & 0x7ffff) << 5
+def cmp_w(reg, imm): return 0x7100001f | imm << 10 | reg << 5
+
+
+class GuardedPaths(unittest.TestCase):
+    """Spyro Reignited Trilogy 1.01 main+0x22eb86c: the index copied first (mov w0,w18), then cmp w18,#4 on each of three paths into the load, and a block between them in
+    address order that writes x18 on its way out (the reason the address-order walk of check_before_copy refuses it)"""
+    TABLE = 0x4040
+    TARGETS = [64, 68, 72, 76, 80]
+
+    def setUp(self):
+        tabjumps.clear(); jumps.clear()
+        for i, target in enumerate(self.TARGETS): struct.pack_into('<i', IMG, self.TABLE + 4 * i, target - self.TABLE)
+
+    def words(self, **over):
+        # 0 adrp/1 add x11 (the table); 2 mov w0,w18; 3 cmp; 4 b.ls L; 5 slot; 6 b G2; 7 X: add x18,x18,#0x48; 8 b OUT; 9 G2: cmp; 10 b.ls L; 11 cmp; 12 b.hi X;
+        # 13 L: ldrsw x18,[x11,x0,lsl #2]; 14 add x18,x18,x11; 15 br x18; 16-20 the targets; 21 OUT: ret
+        w = [ADRP(11, 0, self.TABLE), ADDI(11, 11, self.TABLE & 0xfff), mov(0, 18, False), cmp_w(18, 4), bls(16, 52), NOP, B(24, 36),
+             ADDI(18, 18, 0x48), B(32, 84), cmp_w(18, 4), bls(40, 52), cmp_w(18, 4), bhi(48, 28),
+             0xb8a07800 | 0 << 16 | 11 << 5 | 18, ADDR(18, 18, 11), BR(18)] + [NOP] * 5 + [RET]
+        for k, v in over.items(): w[int(k[1:])] = v
+        return w
+
+    def run_site(self, words, fn='jump_guarded_paths', **kw):
+        md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
+        ins = [p for i, word in enumerate(words) for p in md.disasm(struct.pack('<I', word), 4 * i)]
+        return scope[fn](ins, next(i for i, p in enumerate(ins) if p.mnemonic == 'br'), **kw)
+
+    def test_recognized_where_the_address_order_walk_is_not(self):
+        self.assertEqual(self.run_site(self.words()), self.TARGETS)
+        self.assertIsNone(self.run_site(self.words(), 'jump_offsets', copy_first=True, far_base=True))
+        self.assertEqual(self.run_site(self.words(w5=0x72000a03)), self.TARGETS)   # ands w3,w16,#7 on a path: the flags and another register (+0x22eb808)
+
+    def test_writes_of_the_index_or_the_checked_register_and_calls_on_a_path(self):
+        for word in (mov(0, 5, False), mov(18, 5, False), 0x94000000, BLR(1)):
+            with self.subTest(word=hex(word)):
+                self.assertIsNone(self.run_site(self.words(w5=word)))
+
+    def test_every_guard_the_same_register_and_bound(self):
+        self.assertIsNone(self.run_site(self.words(w9=cmp_w(18, 5))))
+        self.assertIsNone(self.run_site(self.words(w9=cmp_w(17, 4))))
+
+    def test_an_edge_must_be_bounded(self):
+        self.assertIsNone(self.run_site(self.words(w10=bhi(40, 52))))   # taken when above the bound
+        self.assertIsNone(self.run_site(self.words(w4=B(16, 52))))      # no check on that edge
+
+    def test_no_copy_on_a_path(self):
+        self.assertIsNone(self.run_site(self.words(w2=NOP)))
+
+    def test_other_switches_must_have_known_targets(self):
+        self.assertIsNone(self.run_site(self.words(w8=BR(3))))   # br x3 of no known table: it may lead anywhere
+
+# PEANUTS end
 
 if __name__ == '__main__': unittest.main()

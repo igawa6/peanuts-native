@@ -154,7 +154,9 @@ int vka_walk(const vka_bstate *s, int st, const dmsh_vk_entry *e, const dmsh_vk_
 // PEANUTS begin: a table of handles read through the pool keeps its place in its sampler's record (vka_bind.h)
 void vka_tabpool_record(dmsh_vk_bind *x) {
     x->step = (uint16_t)(x->reg + 1); x->bytes = (uint32_t)x->off | (uint32_t)x->count << 16;
-    x->kind = x->skind; x->reg = x->sreg; x->off = x->soff == 0xFFFF ? 0 : x->soff; x->skind = 0; x->count = 1;
+    // A combined handle supplies its sampler through the pool too. The old binding is unused: keep a harmless default sampler, not the table's first word.
+    int combined = x->skind == DMSH_VK_KIND_SAMP_UBO;
+    x->kind = combined ? DMSH_VK_KIND_SAMP_ID : x->skind; x->reg = combined ? 0 : x->sreg; x->off = combined || x->soff == 0xFFFF ? 0 : x->soff; x->skind = 0; x->count = 1;
     x->desc = 0 /* VK_DESCRIPTOR_TYPE_SAMPLER */; x->flags |= VKA_BF_TABPOOL;
 }
 int vka_tabpool_ids(const vka_bstate *s, int st, const dmsh_vk_entry *e, const dmsh_vk_bind *bs, vka_read_fn rd, void *ctx, int *ids, int max, uint8_t *dim) {
@@ -166,9 +168,34 @@ int vka_tabpool_ids(const vka_bstate *s, int st, const dmsh_vk_entry *e, const d
         while (j < i && !((bs[j].flags & VKA_BF_TABPOOL) && bs[j].step == b->step && (bs[j].bytes & 0xffff) == (b->bytes & 0xffff))) j++;
         if (j < i) continue;   // (its table was read for an earlier record)
         if (!n && dim) *dim = b->dim;
-        for (unsigned k = 0, cnt = b->bytes >> 16; k < cnt && n < max; k++) {
-            int tid = ubo_tex_id(s, (uint32_t)ubo_word(s, st, b->step - 1, (b->bytes & 0xffff) + 8u * k, 4, rd, ctx));
-            if (tid) ids[n++] = tid;
+        // PEANUTS: read the handle table in chunks of up to 64 entries per rd() call instead of one rd() per handle
+        int reg = b->step - 1;
+        unsigned base = b->bytes & 0xffffu, cnt = b->bytes >> 16;
+        if (reg < 0 || reg >= 16 || !s->ubo[st][reg].addr || !rd || !cnt) continue;
+        uint64_t usz = s->ubo[st][reg].size;
+        if (usz) {
+            if (base + 4u > usz) continue;
+            uint64_t mc = (usz - base - 4u) / 8u + 1u;
+            if (cnt > mc) cnt = (unsigned)mc;
+        }
+        uint64_t uaddr = s->ubo[st][reg].addr;
+        uint8_t buf[64 * 8];
+        for (unsigned k0 = 0; k0 < cnt && n < max;) {
+            unsigned chunk = cnt - k0; if (chunk > 64u) chunk = 64u;
+            size_t span = (size_t)8u * (chunk - 1u) + 4u;
+            if (rd(ctx, uaddr + base + 8u * k0, buf, span)) {
+                for (unsigned m = 0; m < chunk && n < max; m++) {
+                    uint32_t h = 0; memcpy(&h, buf + 8u * m, 4);
+                    int tid = ubo_tex_id(s, h);
+                    if (tid) ids[n++] = tid;
+                }
+            } else {
+                for (unsigned m = 0; m < chunk && n < max; m++) {
+                    int tid = ubo_tex_id(s, (uint32_t)ubo_word(s, st, reg, base + 8u * (k0 + m), 4, rd, ctx));
+                    if (tid) ids[n++] = tid;
+                }
+            }
+            k0 += chunk;
         }
     }
     return n;

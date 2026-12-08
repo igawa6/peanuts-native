@@ -40,7 +40,9 @@ public final class CatalogActivity extends Activity {
         content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Dual-screen companions", PUi.button(this, "Refresh", PUi.Kind.TONAL, v -> load())));
         // Install from file: a .dsmod.zip on the device, for when the catalog cannot be reached (it shows with the catalog or without it)
         LinearLayout fileCard = PUi.add(content, PUi.listCard(this), 12);
-        fileCard.addView(new PUi.Setting(this, "📦", "Install from file", v -> pickFile()).value("A .dsmod.zip on this device. No internet needed.").chevron(this).view);
+        PUi.Setting file = new PUi.Setting(this, "", "Install from file", v -> pickFile()).value("A .dsmod.zip on this device. No internet needed.").chevron(this);
+        dev.peanuts.ui.Icons.tile((TextView) file.view.getChildAt(0), "pack-in");
+        fileCard.addView(file.view);
         status = PUi.small(this, "");
         PUi.add(content, status, 12);
         list = new LinearLayout(this);
@@ -66,7 +68,7 @@ public final class CatalogActivity extends Activity {
         android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE)
                 .setType("*/*").putExtra(android.content.Intent.EXTRA_MIME_TYPES, ZIP_TYPES);
         try { startActivityForResult(i, REQ_FILE); }
-        catch (android.content.ActivityNotFoundException e) { Toast.makeText(this, "This device has no file picker.", Toast.LENGTH_LONG).show(); if (forTitle != null) finish(); }
+        catch (android.content.ActivityNotFoundException e) { dev.peanuts.ui.Toasts.makeText(this, "This device has no file picker.", Toast.LENGTH_LONG).show(); if (forTitle != null) finish(); }
     }
 
     @Override protected void onActivityResult(int request, int code, android.content.Intent data) {
@@ -166,7 +168,8 @@ public final class CatalogActivity extends Activity {
                     : installed == null ? PUi.joined(item.version, String.format(Locale.US, "%.0f KB", item.size / 1024.0), first)
                     : installed.equals(item.version) ? PUi.joined("installed " + installed, "up to date", first) : PUi.joined("installed " + installed, "update " + item.version, first);
         boolean hasVersions = item != null && root != null;
-        PUi.Setting s = new PUi.Setting(this, "🖥️", name, !hasVersions ? null : v -> dev.peanuts.ui.CompanionVersions.open(this, item.titleId, this::render)).value(line);
+        PUi.Setting s = new PUi.Setting(this, "", name, !hasVersions ? null : v -> dev.peanuts.ui.CompanionVersions.open(this, item.titleId, this::render)).value(line);
+        dev.peanuts.ui.Icons.tile((TextView) s.view.getChildAt(0), "companion");
         if (hasVersions) s.chevron(this);
         if (item != null && root != null) {
             Button b = PUi.button(this, installed == null ? "Install" : installed.equals(item.version) ? "Remove" : "Update", installed != null && installed.equals(item.version) ? PUi.Kind.DANGER : PUi.Kind.TONAL, null);
@@ -181,7 +184,7 @@ public final class CatalogActivity extends Activity {
                             final String ferr = err;
                             ui.post(() -> {
                                 if (isFinishing() || isDestroyed()) return;
-                                Toast.makeText(this, ferr == null ? "Removed" : "Remove failed: " + ferr, ferr == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                                dev.peanuts.ui.Toasts.makeText(this, ferr == null ? "Removed" : "Remove failed: " + ferr, ferr == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
                                 render();
                             });
                         }, "peanuts-companion-remove").start();
@@ -207,7 +210,7 @@ public final class CatalogActivity extends Activity {
             final String ferr = err;
             ui.post(() -> {
                 if (isFinishing() || isDestroyed()) return;   // the screen closed during the download: no dialog on a gone window
-                if (ferr == null) { status.setText("Installed " + item.packageName + " " + item.version + " into " + root); Toast.makeText(this, "Start the game to use it", Toast.LENGTH_LONG).show(); }
+                if (ferr == null) { status.setText("Installed " + item.packageName + " " + item.version + " into " + root); dev.peanuts.ui.Toasts.makeText(this, "Start the game to use it", Toast.LENGTH_LONG).show(); }
                 else new AlertDialog.Builder(this).setTitle("Install failed").setMessage(ferr).setPositiveButton("OK", null).show();
                 render();
             });

@@ -14,6 +14,7 @@ Exit 1 when a rule fails, with the view, the type size and what failed. The type
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -90,6 +91,10 @@ def main(argv):
     ap.add_argument('--views', default=','.join(VIEWS))
     ap.add_argument('--fonts', default='1.0,2.0')
     a = ap.parse_args(argv[1:])
+    # every one of these goes into an adb shell line: an application id, the views Home has and type sizes, nothing else
+    if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+', a.app): ap.error(f'--app {a.app!r} is not an Android application id')
+    if any(v not in VIEWS for v in a.views.split(',')): ap.error(f'--views takes {",".join(VIEWS)}')
+    if not all(re.fullmatch(r'\d+(\.\d+)?', f) for f in a.fonts.split(',')): ap.error('--fonts takes type sizes such as 1.0,2.0')
     was = adb(a.serial, 'shell', 'settings', 'get', 'system', 'font_scale').strip()
     failed = 0
     try:

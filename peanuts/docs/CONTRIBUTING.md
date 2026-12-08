@@ -1,53 +1,25 @@
 # Contributing to Peanuts Native
 
-Peanuts Native is an overlay on top of [Banana Native](https://git.eden-emu.dev/moceure/BananaNative), adding a
-second-screen companion for dual-screen Android handhelds. Banana Native ships several releases a day, and every
-rule below exists so that `peanuts/scripts/upstream-update.sh` keeps rebasing cleanly onto it. Read `PEANUTS.md` at
-the repository root first — it has the exact rules, the current hook sites, and a day-by-day status log of what's
-been built and verified on the Thor. Read `peanuts/UPSTREAM-EDITS.md` before touching any upstream file — it is the
-current, exact inventory of every upstream file this project has touched, and which edits are marked, queued for a
-Banana Native PR, or still need attention.
+Peanuts Native is built on [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) and adds a second-screen
+companion for dual-screen Android handhelds. It is no longer synced from Banana Native: it was detached on 2026-12-02
+and is developed on its own from there, so no `PEANUTS` markers or upstream edit rows are needed. The `PEANUTS`
+comments already in the code stay; leave them as they are. Read `PEANUTS.md` at the repository root first: it lists
+where Peanuts code lives and is called from, and has a day-by-day status log of what's been built and verified on
+the Thor.
 
 ## Where code goes
 
-New code goes in Peanuts-only places, which upstream never touches and which therefore never conflict on a rebase:
+New code goes in Peanuts-only places where that fits:
 
 - `android/app/src/main/java/dev/peanuts/` — launcher side: the `Presentation` on the second display, its view, the
   JNI bridge, the library/build UI, the companion catalog.
-- `android/app/src/peanuts/` — the Peanuts flavor source set (icons, strings, manifest fragment); does not exist
-  upstream at all.
+- `android/app/src/peanuts/` — the Peanuts flavor source set (icons, strings, manifest fragment).
 - `dm/peanuts/` — host side, plain C: the companion package loader, guest readers, the per-frame tick, input
   injection, the on-device NSP/XCI importer, the `.nup` RomFS provider, the companion runtime port (`dm/peanuts/rt/`).
 - `peanuts/` — companion packages, docs, tests, build/dev scripts.
 
-**A touch to an upstream file is not "always one line."** It is honest, in one of these categories, and every one of
-them is marked:
-
-- **A hook**: a small, marked call-out into Peanuts code — the common case, still kept as close to one line as the
-  site allows. The current allowed hook sites are listed in `PEANUTS.md`; if your change needs a new one, add it
-  there in the same commit and say why nowhere else would do.
-- **A Peanuts feature that has to live inside an upstream file** (rare — e.g. logic that can't be factored out
-  without upstream's own cooperation): mark the whole block, `PEANUTS begin` / `PEANUTS end`, and say in the commit
-  why it isn't a hook.
-- **An upstream-candidate fix**: something that would be correct for Banana Native regardless of Peanuts, found
-  while working on Peanuts. Mark it `PEANUTS(upstream-candidate)`, add it to `peanuts/UPSTREAM-EDITS.md`'s queue, and
-  send it to Banana Native as its own PR — it arrives back here by the next rebase either way, so don't let it carry
-  as a permanent local diff.
-- **A game tweak**: a single-key change to one title's `game.tsv` (`mem_map_limit`, `fps_target`, a vsync pin — the
-  three that exist today). Until the `dm/games/<id>/peanuts.tsv` overlay file lands (a loader change, tracked in
-  `peanuts/docs/UPSTREAM.md` §4 as not-yet-done), these are marked, single-line, in-place edits to the upstream
-  `game.tsv`; once the overlay file exists, new tweaks go there instead and leave `game.tsv` untouched.
-
-Never reformat or "fix" anything else in an upstream file while you're in there for an unrelated reason — a general
-fix belongs in its own upstream-candidate commit, as above, not folded into whatever else you were doing.
-`peanuts/scripts/upstream-update.sh` checks, **at the level of each individual diff hunk** (not "does this file
-contain the word PEANUTS somewhere"), that every hunk it finds in a non-Peanuts-owned, non-allow-listed file still
-carries a marker, or sits inside a `PEANUTS begin`/`PEANUTS end` span — a file with one marked hook and one
-unrelated, unmarked hunk fails this check. Run `peanuts/scripts/upstream-update.sh --check` to run just this check,
-read-only, before you rebase or commit — don't wait for a rebase to find out a hunk needs a marker. A file that
-genuinely cannot be marked line-by-line without forcing an unwanted side effect (today: the two shader-digest files,
-see `peanuts/docs/UPSTREAM.md` §3.3) goes on the explicit allow-list, `peanuts/upstream-unmarked.txt`, with a reason
-— not silently exempted in code.
+A change to a file that came from Banana Native is fine when that is where it belongs. Keep it to what the change
+needs: don't reformat or restyle code you didn't otherwise need to touch.
 
 Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, rows in `settings.tsv`, lines
 over `DM_CTL`. Don't add a new settings UI inside an upstream class.
@@ -58,20 +30,35 @@ over `DM_CTL`. Don't add a new settings UI inside an upstream class.
 are not independent: `DMSH_VK_CHAIN` covers `DMSH_CHAIN`, so a change to *either* moves `DMSH_VK_CHAIN` and forces
 re-translation on every device. **Never change `vk_android_build.py`, `vk_android_spv.py`, `vk_android_delta.py`,
 `vk_android_win.py`, `dmsh_abi_vk.h`, or any `dmsh_*` file without following the full procedure in
-`peanuts/docs/UPSTREAM.md` §3.3**: regenerate the chain header with the tools' own commands (never hand-edit the
+the procedure below**: regenerate the chain header with the tools' own commands (never hand-edit the
 `#define`s), then a full build against a known game, byte-compared against the previous library version. A
 `vk_android_same.tsv` row needs an evidence string naming the actual build and the actual byte comparison performed
 — "by inspection of the one changed line" is not evidence. If you can't do the byte comparison yet (no device
 available, say), leave the row out; an under-justified row is worse than a missing one, because the next person
 trusts it without re-checking.
 
+The procedure once the chain has moved, in order:
+
+1. `python3 dm/gfx/tools/tool_lock.py --update-lock` regenerates `dmsh_chain.lock` if an Apple-chain input moved.
+2. `python3 dm/gfx/tools/dmsh_chain.py --header` regenerates `DMSH_CHAIN` from the lock file.
+3. `python3 dm/gfx/tools/vk_android_build.py --header` regenerates `dm/gfx/nvn/dmsh_chain_vk.h` (`DMSH_VK_CHAIN`,
+   `DMSH_VK_ABI`).
+4. Check whether `DMSH_VK_ABI` also moved. With the same ABI, an installed device's old library keeps playing while
+   its `ShaderLibs` runs the delta translate in the background. A moved ABI means old libraries do not play at all
+   and every device needs a full rebuild.
+5. Build a known game with the new tools and byte-compare its `dmsh_vk.lib` against the previous version's library
+   for the same game. Byte-identical: add a `vk_android_same.tsv` row with the evidence above. Different: no row.
+6. `python3 dm/gfx/tools/vk_android_build.py --check <rebuilt dmsh_vk.lib>` as a sanity gate.
+
 ## A new-game pull request
 
-A new-game pull request adds one game's profile and nothing else. Read NEW-GAME.md for the steps.
+A new-game pull request adds one game's profile and nothing else. Read NEW-GAME.md for the steps, and ARCHITECTURE.md for what a
+profile may hold: if your game only works with a key that hides a core problem (most ledger `goal: host` keys, such as
+`core_preempt`), keep it for now, open a "Core fix request" issue if none exists yet, and link it in the pull request.
 
 Before you open it
 - Base it on the `dev` branch, never on `main`. Rebase on it; do not merge it in.
-- One game per pull request. A host, renderer, rewriter, shader-tool or launcher change goes in its own pull request first. If your profile needs it, write "Depends on: #<n>" and keep the profile a draft until that one lands.
+- One game per pull request. Any engine change (a host, renderer, rewriter, shader-tool, launcher, tool or table change: every file that is not the game's own, docs or a test) goes in its own pull request first. If your profile needs it, write "Depends on: #<n>" and keep the profile a draft until that one lands.
 - Touch only `dm/games/<title ID>/` and the game's row in `dm/games/README.md`.
 - Switch 1 games only. A game that needs a network sign-in to reach play cannot be supported, since Peanuts is always offline.
 
@@ -82,10 +69,10 @@ Never in the pull request
 - Game files, keys, or anything extracted from a game.
 
 The profile
-- `game.tsv`: `name`, a `build` row per version with its display version filled in, `package` equal to the highest build, `shader_note`, `# PEANUTS:` on the lines you add. Only keys Android reads: no `pad_layout`, no `zip_store .metallib`.
+- `game.tsv`: `name`, a `build` row per version with its display version filled in, `package` equal to the highest build, `shader_note`. Only keys Android reads: no `pad_layout`, no `zip_store .metallib`.
 - Shader tables exactly as the current `shader_split.py` wrote them, with LF line endings.
 - A `recommend` row needs a comment above it naming the note section or `docs/reference` page where the fact was measured.
-- The note from the template: Status, Tested on, Builds, Open. Status says only what you ran, Open lists what you did not, and they must not disagree. Memory values you did not measure are marked as the survey's guess.
+- The note from the template: Status, Tested on, Builds, Open. Status says only what you ran, Open lists what you did not, and they must not disagree. Memory values you did not measure keep the `# guess` line the NSP script writes above them in `game.tsv` until you measure them (heap check or a device run); `pr_ready.py` warns while one is left.
 
 Frame rate
 - Give the game the frame rates it can hold, with the method that fits its engine. The methods, cheapest first, with their profile rows and an example game each, are in `FPS-METHODS.md` (`sh peanuts/scripts/fps-survey.sh` lists every profile's rows by method). In short: test whether the game steps by elapsed time (at caps of 30 and 60, a 3-second walk lands in the same place). If it does, display pacing is enough. If movement halves at 30, it counts frames, and you need an engine limiter found by name, an FPSLocker Warehouse row for the exact build, a community timing plan, or a frame step. If nothing works safely, leave the game's own pacing (Game owned) and say why in the note.
@@ -105,15 +92,114 @@ Fast Prepare (targeted shader split)
 - A game whose shaders are all compiled at run time has no game file to target, so it needs no `shader_files.tsv`. Say so in the note, and give the run-time shader capture's count and, if its empty save waits on a screen, the `capture_keys` row it needs.
 
 Checks (paste the result lines)
+- `python3 peanuts/scripts/pr_ready.py`: nothing to fix ([The profile rules](#the-profile-rules)).
 - `python3 dm/tools/docs_patches.py`, and commit its output.
 - For a profile with `shader_files.tsv`: the full and targeted split times, and that their tables match.
 - `python3 -m unittest discover -s dm/tools/tests`: give the failure count at your head and at its merge-base. A pull request adds none.
-- `check-profiles.sh <title ID>`, `gen_runtime_profile.py check-all`.
+- `check-profiles.sh <title ID>`, `gen_runtime_profile.py check-all`. A new scalar profile key also needs `gen_runtime_profile.py c-regions --write` (the key in `game.py`, one `SCALAR` and one `LAYOUT` row in the generator first; see "Adding a key" under Keys in `dm/games/README.md`), then `sh peanuts/scripts/check-runtime-profile.sh`.
 
 Device evidence
 - To land as a profile: a named phone (model, chip, RAM, Android version), the driver and its exact version, a log attached (Settings > Share log), and what you played.
 - To be considered for the release list: an Adreno phone with 12 GB or more, and a run on a named Turnip build (not 27.0.0-R3). At least 10 minutes of play past the first scene, with its log. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. A run on Qualcomm's own driver as well, with its log, counts as a bonus. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
 - Say what you did not check.
+
+## The profile rules
+
+`python3 peanuts/scripts/pr_ready.py` checks each rule below and says how to fix what it finds. The Game rules check
+(`.github/workflows/game-lane.yml`) runs it on every pull request that touches a game. A new profile (no `game.tsv` at the merge-base)
+meets every rule; a changed profile meets the rules of what the change touches.
+
+| Rule | Held to |
+|---|---|
+| No engine change in the same pull request: every file that is not the game's own (`dm/games/<title ID>/`, `peanuts/kits/games/<title ID>.tsv`, rows of `peanuts/game-ids-allowlist.tsv` or `peanuts/aspect-tested.tsv` when every changed row names only this game, and the `OPTION_LEDGER` / `PATCH_LEDGER` entries in `dm/tools/docs_patches.py` for this game's option rows and `BINDING` entries, with constants only those entries read), not docs (`.md`, the generated `docs/agents/game-patches.md` too) and not a test goes in its own pull request first. Any other change to `docs_patches.py` is an engine change. A new shader split reader keyed on its own file magic (its own `dm/gfx/tools/ssr_<name>.py` and its line in `shader_readers.py`) may stay beside its profile, with a warning. A maintainer's migration has it as a note ([Migrations](#migrations)) | every profile change |
+| `game.tsv`: keys a tool reads and no iOS-only one, a display version on every `build` row, a `recommend` row under a comment naming its note section or `docs/reference` page | a new profile; the rows a change adds |
+| `package` is the highest `build` | a new profile; a change to `game.tsv` |
+| `name`, `build`, `package` and `shader_note` rows | a new profile |
+| Frame-rate rows (`fps_limit`, `fps_target`, `fps_modes`, `fps_limit_present`, `fps_steps`, `fpslocker`) come with measured frame times in the note | a new profile; a change that adds one |
+| Tables as the tools wrote them: a `#` header line, never empty, LF line endings | every table a change touches |
+| `shader_files.tsv` (Fast Prepare above), unless every shader is captured at run time | a new profile |
+| A smoke route, `smoke.tsv` ([below](#the-smoke-route)) | a new profile; a changed route |
+| The note: Status, Tested on, Builds and Open, each saying what was run, and Status agreeing with Open | a new profile; a changed note (a missing section is a warning there) |
+| Its row in the games table of `dm/games/README.md` | a new profile |
+| A Switch 1 title ID, and no other game's files in the same pull request | a new profile |
+| A change to what a release game's build kit carries comes with the kit's next version ([below](#the-kit-notes-of-a-change)) | a change to a release game |
+| No `vk_prewarm.bin` or other binary | every change |
+
+### The smoke route
+
+`dm/games/<title ID>/smoke.tsv` is the game's boot smoke test, the route the regression harness runs ([docs/development.md](../../docs/development.md#the-regression-harness)).
+It is `key <TAB> value` lines under a `#` comment that says where the route goes:
+
+```
+# Fresh save through the title and the file select into the first course.
+save	new
+keys	f600:A,f900:A
+secs	90
+reach	2400@60
+window	45	15
+shots	50,58
+```
+
+`save` is where the run starts (`new` for an empty save). `keys` are the presses from the start, as `DM_KEYS` steps
+([Scripted input](../../docs/agents/05-debugging.md#scripted-input-and-thread-scheduling)): `f<frame>:<button>` counts presented frames.
+`reach <frame>@<seconds>` is the frame the game must have presented by that second: the log's `[nvn] frame <n>` lines name every 300th
+frame, with their time. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
+screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
+without `save` or `reach`.
+
+A phone starts a game later than a Mac, so a route can carry its own values for one: `android_save`, `android_keys`, `android_secs`,
+`android_reach`, `android_window`, `android_shots` and `android_hang` replace the row of the same name when the route runs on a phone, and
+the Mac harness skips them. `android_save` names the save folder a phone run copies (a Mac route's `save run` has no meaning there).
+A route of only `android_*` rows is a phone's alone: it needs `android_save` and `android_reach`, and the Mac harness skips the game as
+if it had no `smoke.tsv`, so adding one changes nothing on a Mac.
+
+### The standard set on a phone
+
+`peanuts/scripts/device_smoke.py` runs the routes on an Android device over adb with two APKs of the app, the base of a pull request and its
+head, so a change to shared runtime code gets the multi-game check ([ARCHITECTURE.md](ARCHITECTURE.md), the `regress` guardrail) on
+a phone as well as on a Mac:
+
+```
+python3 peanuts/scripts/device_smoke.py run --package <test app id> --baseline base.apk --candidate head.apk \
+    --games 0100152000022000 --build-dir <device folder with <title ID>/<the .nup>> --saves <folder with <title ID>/<save name>/>
+```
+
+It needs a debuggable test build of the app already set up on the device (keys, firmware), and never touches the game's own saves: each
+run plays a copy of the route's save, named in `env-<title ID>.txt`, and stops at once if the app did not take it. It runs the APKs in the
+order `ABBA` (A the base) so the device's heat falls on both, prepares the game when the app asks for it, turns the game's mods off, and
+checks each run for the frame the route must reach, a crash, a hang, the frame rate and frame times over the window, new `[RED]` kinds,
+`[gate]` lines and shaders missing from the shader library. Afterwards it puts the app back as found (the APK, its preferences, the env
+file, `ctl.txt`, the mods' switches). `report.md` starts with a `Tested on:` block, the table to paste into the pull request; the same
+APK as base and head measures the device's own spread. The script's header lists every option and the verdicts.
+
+### The kit notes of a change
+
+A release game's build kit carries every file of `dm/games/<title ID>/` but its note (`README.md`), code (`.py`), `mod_ports/` and the
+prewarm binaries (`kits.py kit_files`, from the `build.gradle` rule of the branch checked). A
+pull request that changes one of them adds the kit's next version on top of `peanuts/kits/games/<title ID>.tsv`
+([BUILD-KITS.md, The versions](BUILD-KITS.md#the-versions)): commit the change, run `python3 peanuts/scripts/kits.py next --only <title ID>`,
+put its sentence in words for players, and name who made it (GitHub logins) and the pull request's number once it is open. One pull
+request is one version, with no digest: `kits.py stamp` writes that when the kit is published. A new game gets its first version when it
+joins the release. A game a signed kit index adds (`pr_ready.py --kit-index`), or any game whose kit notes have a version, counts as a kit
+game too.
+
+### Migrations
+
+A maintainer's migration is the one exception. A migration moves a game's special case out of shared code into its profile in one change, so the engine side and the profile side cannot land apart, and it needs proof that the output is identical. With the label `migration` (only a maintainer can add a label) and an `Identical output:` line in the body saying how the output was compared, `pr_ready.py` (`--labels migration --body <file>` on your machine; the Game rules check passes both) reports the split rule and the kit notes' next version as notes, not as must fix. The release then writes one combined kit version per game (`kits.py next`). Without the label nothing changes, and a contributor's game pull request stays profile-only.
+
+## The game lane
+
+A pull request that changes one game's files and nothing else (its folder, its kit notes, its row in the games table, and the patches index
+`docs_patches.py` writes) is in the game lane, `peanuts/scripts/game_lane.py`:
+
+- It gets the label `game-lane`, and a comment asks the GitHub accounts named in the game's kit notes to review it. Open it with the game form:
+  add `?template=game.md` to the compare page's address. It asks for what no script checks, as what was run: device, OS, drivers, the build
+  ID from the log, what was played, frame times and memory.
+- The Game rules check runs [the profile rules](#the-profile-rules), then for the game `check-profiles.sh`, `kits.py equivalence` and the docs test.
+- Once a day the maintainer runs `python3 peanuts/scripts/game_lane.py batch`. It lists the open game-lane pull requests, which are green
+  (checks passed, no conflict, not a draft, no change requested) and what the others wait for, and prints the commands that land the
+  green ones one after another and publish their kits as kit fixes (`release-kits.sh --only`, [Build kits](#build-kits)). It merges nothing.
+  A change to a `patches.py` lands the same way and reaches players with the next app release, since no kit carries code.
 
 ## Adding a supported game
 
@@ -127,10 +213,9 @@ have to:
 
 ### 1. Get the game running through Banana Native
 
-This is upstream's job, not Peanuts'. If the title doesn't boot, crashes, or renders wrong under plain Banana Native,
-fix it there (see Banana Native's own `AGENTS.md` and `docs/agents/`) and bring the fix back by the next
-`upstream-update.sh` rebase. Do not patch around a Banana Native bug inside `dm/peanuts/` — that just creates a
-second place the same bug has to be fixed later.
+This is the host's job, not the companion's. If the title doesn't boot, crashes, or renders wrong,
+fix it in the host code where the bug is (see `AGENTS.md` and `docs/agents/`). Do not patch around a host bug
+inside `dm/peanuts/`: that just creates a second place the same bug has to be fixed later.
 
 ### 2. Make the title's own profile correct
 
@@ -202,10 +287,9 @@ that), the capture boot collects them, and the second pass builds the full libra
    fix it there. A stub, a skipped call, a clamp, a retry, or a longer timeout is a workaround, not a fix, and gets
    flagged as one in the comment and the commit message if you use it anyway because the real cause is out of reach
    (the game's own code, or a platform/driver limit).
-5. **Decide where the fix goes.** A fix that holds for every title belongs in the core (`dm/peanuts/`, or upstream in
-   Banana Native if it's not Peanuts-specific at all). A fix that's genuinely true of only one title's own code goes
-   in that title's profile (`patches.py`, gated by build ID) — `patches.py` is an upstream Banana Native file, so
-   this still needs a `PEANUTS` marker on the edit, same as any other upstream touch. Never a per-title `if` branch
+5. **Decide where the fix goes.** A fix that holds for every title belongs in the core (`dm/peanuts/`, or the shared host
+   code if it's not Peanuts-specific at all). A fix that's genuinely true of only one title's own code goes
+   in that title's profile (`patches.tsv` rows, or `patches.py` for code, gated by build ID). Never a per-title `if` branch
    inside shared code.
 6. **Verify on a real device.** Not "it builds" — actually boot the title on the Thor (or another dual-screen
    handheld), confirm the companion still loads and its pages still read correctly, and say what you checked and on
@@ -223,20 +307,13 @@ that), the capture boot collects them, and the second pass builds the full libra
   `dm/peanuts/import/CMakeLists.txt` today — add it yourself for the check
   (`cmake -S dm/peanuts/import -B build-asan -DCMAKE_C_FLAGS="-fsanitize=address -fno-omit-frame-pointer"`, then
   build and run `comp_test`/`nximport_cli` against a representative NSP/XCI). If you add a real ASan build target,
-  that's a small, marked (if it touches the file at all — it's Peanuts-owned, so it doesn't need marking) addition
-  worth keeping.
+  that's a small addition worth keeping.
 - **Companion runtime test**: `dm/peanuts/rt/test/rt_test.cpp` — a Linux-host test that loads a real package against
   fake guest memory and renders PNGs; build with `PEANUTS_RT_TEST` on (see `dm/peanuts/rt/CMakeLists.txt`).
 
 ## Coding conventions
 
-- **`PEANUTS` markers on every hunk that touches an upstream file**, not just somewhere in the file — see "Where
-  code goes" above for the categories and their exact marker forms. `peanuts/scripts/upstream-update.sh --check`
-  checks this at hunk granularity on demand (run it before you commit); the plain form runs the same check after a
-  real rebase. If a hook moved, fix the marker in place and re-run the script.
-- **Keep upstream diffs minimal.** If you find yourself editing more than a line or two of an upstream file, stop and
-  ask whether this is really a hook, or actually a Banana Native change that belongs in a PR to Banana Native
-  instead. Never reformat or restyle a file you didn't otherwise need to touch.
+- **Keep diffs minimal.** Never reformat or restyle a file you didn't otherwise need to touch.
 - **English everywhere** — code, comments, log messages, UI text — matching Banana Native's own convention, including
   `[RED] ` as the prefix for anything unimplemented or wrong.
 - **Per-game values stay in profiles**, never hardcoded with a title-ID branch in shared code.
@@ -261,13 +338,21 @@ that), the capture boot collects them, and the second pass builds the full libra
   from source.
 - **Say what you did not check.** If you only tested on the system driver, or only reached the title screen, say so.
 - **Before opening a pull request**, run `python3 peanuts/scripts/pr_ready.py` from a checkout of the branch (the base is the remote's `dev`;
-  `--base <ref>` names another). It exits 1 on what gets a PR sent back: a base that is behind `dev` and conflicts with it, or is built on another
-  PR's head, merge commits, binaries and prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files
-  (the games table and credits in `README.md`, `peanuts/docs/README.github.md`, the game catalog, the release list, the issue forms, the chain lock
-  and headers, `nxGames`, a profile's `readiness.tsv`), a new switch or an every-game change together with a game profile, em or en dashes, middle
-  dots and bullets in code, and CRLF line endings in `dm/games/`. It also runs `check-publish.sh` and `upstream-update.sh --check`, warns about
-  every-game scope, size, C logic without a test, a missing docs entry and commit authors not on a `users.noreply.github.com` address, and ends with
-  the checks no script can make (device runs on both drivers, gameplay, fps). A PR stacked on another runs it with `--base` set to that PR's head.
+  `--base <ref>` names another, `--body <file>` checks a stacked PR's description for `"Depends on: #<n>"`). It exits 1 on what gets a PR sent back:
+  a base that is behind `dev` and conflicts with it, or is built on another PR's head without `"Depends on: #<n>"`, merge commits, binaries and
+  prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files (the games table and credits in `README.md`,
+  `peanuts/docs/README.github.md`, the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
+  `readiness.tsv`), a new switch or an every-game change together with a game profile, profile faults (`recommend` rows without a comment citing
+  `README.md` or `docs/reference`, `build` rows with an empty or `?` display version, iOS-only or unknown `game.tsv` keys such as `pad_layout` and
+  `zip_store .metallib`, 0-byte or headerless tables, a missing game note, or a note whose Status says it plays while Open still lists device checks),
+  em or en dashes, middle dots and bullets in code, and CRLF line endings in `dm/games/`. It also runs `check-publish.sh`
+  and `dm/tools/docs_patches.py --check`, warns about every-game scope, size, C logic without a test, a missing docs entry
+  and commit authors not on a `users.noreply.github.com` address, and ends with the checks no script can make (device runs on both drivers, gameplay,
+  fps). When a branch touches shared code, it also prints a separate non-blocking impact analysis (also runnable on its own with `--impact`) that
+  counts affected release and source-built profiles, suggests 1 game to regression-check, and asks you to post the regression findings in the PR after
+  following through the changes; for a shader chain change, the per-game impact table of the games `peanuts/scripts/vk_impact.py` measured
+  (`--vk-work <its --work folder>`), or the command that measures them. A PR stacked on another runs it with `--base` set to that PR's head (and
+  `--body` for its description).
 
 ### Publishing rules (strict, checked before every push)
 
@@ -296,6 +381,8 @@ during play when a seed is absent.
 
 ### Checks of a release APK
 
+Version numbers, tags, version codes, hotfix branches and the beta channel: [RELEASING.md](RELEASING.md).
+
 Run both on the APK that is to be published, after it is built and signed:
 
 - `ANDROID_HOME=<the Android SDK> python3 peanuts/scripts/check-min-api.py <apk>` must print "nothing newer than API 33". It lists every platform method
@@ -309,7 +396,7 @@ Run both on the APK that is to be published, after it is built and signed:
 
 ### Build kits
 
-Build kits are developed by [@davdxpx](https://github.com/davdxpx). A remote release APK (`-PnxKits=remote`) carries no game's tables: each game's build kit comes from this repository's `kits` release
+Build kits are developed by [@davdxpx](https://github.com/davdxpx). A remote release APK (`-PnxKits=remote`) carries no game's tables: each game's build kit comes from this repository's kits release of the app's line (`kits` for 0.1.x, `kits-<major>.<minor>` from 0.2.0 on)
 ([BUILD-KITS.md](BUILD-KITS.md)). Every other build bundles the tables as before. A kit is data only: a profile's `patches.py` stays in the APK,
 so a change to it needs an app release.
 
@@ -320,21 +407,24 @@ For developers, `peanuts/scripts/kits.py`:
 - `equivalence` proves for every game that a remote `tools.zip` with the kit placed over it is the bundled one.
 - `diff` compares two releases: per game unchanged, play only, build, new or gone.
 - `install` puts kits on a test phone without GitHub.
-- `history` and `merge` serve the release script.
+- `next` drafts a new version of each game that changed, with its authors, and `stamp` ties it to its kit ([The versions](BUILD-KITS.md#the-versions)).
+- `history`, `published` and `merge` serve the release script.
 - `keygen` makes the signing key once, and `sign` signs the manifest, the index and the history. Both need `openssl`.
 
 Your side, per release, from the release's tree:
 
 ```
+python3 peanuts/scripts/kits.py next
 python3 peanuts/scripts/kits.py build --version <version>
+python3 peanuts/scripts/kits.py stamp
 PN_KITS_KEY=<the releases' private key file> peanuts/scripts/release-kits.sh <version> [--dry-run]
 ```
 
-then the release APK with `-PnxKits=remote`. Set `PN_PREWARM_SEEDS` for `kits.py build` as for the APK (above). The script checks everything
+then the release APK with `-PnxKits=remote`. `next` and `stamp` write `peanuts/kits/games/`: put the drafts in words for players and commit them before the
+release script, which wants them as committed. Set `PN_PREWARM_SEEDS` for `kits.py build` as for the APK (above). The script checks everything
 and signs before it uploads anything, and a remote APK takes no manifest, index or history without the signature of the key in
-`peanuts/kits/signing-key.pub`. A fix of a game's tables is the same two commands from the release's tree with the fixed profile, the script with
-`--only <title ID>`; a fix that changes the tools or a `patches.py` needs an app release, and the script refuses it. Commit `peanuts/kits/` after
-a publish. The private key stays with whoever publishes the kits, never in the repository; a remote APK is not built without the public key
+`peanuts/kits/signing-key.pub`. A fix of a game's tables is the same commands from the release's tree with the fixed profile, the script with
+`--only <title ID>`; a fix that changes the tools or a `patches.py` needs an app release, and the script refuses it. The private key stays with whoever publishes the kits, never in the repository; a remote APK is not built without the public key
 (`-PnxKitsKey=<file>` takes a test key).
 
 ## Using AI agents
@@ -352,7 +442,7 @@ applies to every change however it was produced. See `peanuts/docs/AGENTS.md` fo
 - **No shader libraries, packs, or `.nup` files get published**, anywhere, by anyone, agent or human — they're
   derived directly from someone's own game files (see the legal note in `peanuts/docs/README.github.md`).
 - **Keep diffs small and reviewable.** A large, speculative, multi-concern change is hard to verify and hard to
-  rebase past the next Banana Native update. Prefer several small, verified commits to one large unverified one.
+  review. Prefer several small, verified commits to one large unverified one.
 - **Cite the evidence.** A log excerpt, a crash address with its symbolication, a frame-rate measurement, a
   screenshot filename — something a reviewer (human or otherwise) can check independently, not just a claim that it
   works.
@@ -363,4 +453,5 @@ applies to every change however it was produced. See `peanuts/docs/AGENTS.md` fo
 ## How changes get in
 
 CI runs on every pull request (`.github/workflows/peanuts.yml`): the Peanuts tests, the catalog and issue-form checks,
-the profile checks and the docs checks, reporting what your change makes fail. Still run the checks yourself and say in the PR description what ran, on what device and driver, and what was not checked.
+the profile checks, the docs checks and the publishing rules, reporting what your change makes fail. A pull request that touches a game also gets
+the Game rules check (`.github/workflows/game-lane.yml`, [The game lane](#the-game-lane)). Still run the checks yourself and say in the PR description what ran, on what device and driver, and what was not checked.
