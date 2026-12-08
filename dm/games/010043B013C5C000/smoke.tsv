@@ -1,0 +1,7 @@
+# Empty save: the file check's OK, the title, the add-on items' notices and the opening into the Shibuya Scramble scene and Rindo's phone (A every 300 frames). A phone's route only.
+android_save	new
+android_keys	f1200:A,f1500:A,f1800:A,f2100:A,f2400:A,f2700:A,f3000:A,f3300:A,f3600:A,f3900:A,f4200:A,f4500:A,f4800:A,f5100:A,f5400:A,f5700:A,f6000:A,f6300:A,f6600:A,f6900:A,f7200:A
+android_secs	150
+android_reach	7200@140
+android_window	80	30
+android_shots	30,90,140
