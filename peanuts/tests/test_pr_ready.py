@@ -182,6 +182,15 @@ class PrReady(unittest.TestCase):
         self.assertNotIn('t_x.c', must)   # a test may quote what it rejects: a warning
         self.assertIn('t_x.c:1: an em dash in test', out)
 
+    def test_vendored_library_keeps_its_upstream_text(self):
+        # a library imported under dm/peanuts/third_party/ stays byte for byte as released, dashes in its comments too; our own code beside it does not
+        self.write('dm/peanuts/third_party/lib/alignment.h', f'/* one byte {EM} for a variable */\n')
+        self.write('dm/peanuts/pn_x.c', f'int b; // one {EM} two\n')
+        self.commit('a vendored library and our code')
+        code, must, out = self.run_it()
+        self.assertNotIn('alignment.h:1', out)
+        self.assertIn('dm/peanuts/pn_x.c:1: an em dash', must)
+
     def test_issue_form_written_with_its_script(self):
         # an issue form changed together with issue_forms.py, carrying the script's first line, is its output: a warning; a hand edit stays must fix
         form = '.github/ISSUE_TEMPLATE/5_core_fix_request.yml'

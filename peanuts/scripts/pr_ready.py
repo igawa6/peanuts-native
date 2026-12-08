@@ -38,7 +38,8 @@ Must fix (exit 1):
               the pull request's number when known), or kit notes kits.py cannot read. A new profile also needs a Switch 1 title ID, name, build, package
               and shader_note rows, shader_files.tsv (unless every shader is captured at run time), a smoke route, a note with Status, Tested on, Builds and
               Open, and its row in the games table, and it comes alone: no other game's files in the same pull request
-  text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning); CRLF line endings added under dm/games/
+  text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning; a library under dm/peanuts/third_party/
+              keeps its upstream text); CRLF line endings added under dm/games/
   docs        dm/tools/docs_patches.py --check fails (docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD)
   publish     peanuts/scripts/check-publish.sh fails (run when <head> is the checkout's HEAD)
 Warnings (exit 0): every-game scope (the title and body say so), size over about 1,000 lines, a game.tsv the pull request adds or changes with a memory row
@@ -102,6 +103,7 @@ AUTO_RULES = 'dm/gfx/vk_android/vka_auto.h'
 LEDGER_FILE = 'dm/tools/docs_patches.py'   # its P2 ledgers have an entry per profile option row and BINDING entry: a profile that changes those edits them
 LEDGERS = ('OPTION_LEDGER', 'PATCH_LEDGER')
 CHARS = {chr(0x2014): 'an em dash', chr(0x2013): 'an en dash', chr(0xB7): 'a middle dot', chr(0x2022): 'a bullet'}   # spelled out: this file stays clean
+VENDORED = re.compile(r'^dm/peanuts/third_party/')   # libraries imported as their upstream release: their text stays byte for byte, so the text rule skips them
 BIG = 1000
 GENERATED_TABLE = re.compile(r'^dm/games/[^/]+/(?!game\.tsv$)[^/]+\.tsv$')   # shader tables the tools write: not counted in the size
 DEPENDS_ON = re.compile(r'(?i)\bdepends\s+on\s*:\s*#\d+')
@@ -677,7 +679,7 @@ def diff_findings(base, head, index=None):
     if size > BIG: warn.append(('size', f'about {size} lines changed (shader tables not counted): over about {BIG}, open an issue first or split'))
 
     for p in paths:
-        if DOC.search(p) or BINARY.search(p) or GENERATED_TABLE.match(p): continue
+        if DOC.search(p) or BINARY.search(p) or GENERATED_TABLE.match(p) or VENDORED.match(p): continue
         kind = 'test' if TESTS.search(p) else 'code' if CODE.search(p) else 'data'   # a test may quote the character it rejects
         for n, t in files[p][1]:
             bad = [w for ch, w in CHARS.items() if ch in t]
