@@ -277,7 +277,7 @@ The yield back-off (`DM_YIELD_BACKOFF`), yield pacing (`DM_YIELD_PACE`) and the 
 
 - **Symptom:** (Android) after minutes of normal play the picture stops for good while the sound plays on. `DM_STALL_DUMP` shows the main thread in `nn::os::WaitEvent` on the render thread's done event, the render thread in `WaitEvent` on its request event, both events clear, and the game's request flag still set.
 - **Cause:** the engine's render thread signals its done event and only then stores the state its frame request checks. A request that reads the earlier state returns without signalling, and nothing asks again. On the Switch the render thread runs alone on its core at the higher priority and is past the store long before the woken main thread asks; on Android each guest thread is a host thread that the system can deschedule between the SVC's return and the store for longer than the main thread takes to ask. This is the game's race: no host change can close a window between two guest instructions. Game offsets and observations belong in its note.
-- **Fix:** a build cut stores the later state before the done event (its `patches.py`), so the woken main thread always reads it.
+- **Fix:** a build cut stores the later state before the done event (a `cut` row in its `patches.tsv`), so the woken main thread always reads it.
 - **Found on:** [DEAD OR ALIVE Xtreme 3 Scarlet](../../dm/games/01009CC00C97C000/README.md#found-on-this-game) (GitHub issue #1547).
 - **Check:** the game's note matches two reporters' stall dumps against the disassembly of the render thread loop and the request.
 

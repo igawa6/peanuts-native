@@ -23,7 +23,7 @@ Game speed: the Rock Climbing timer counts 30 s in 30 s of real time.
 - Turnip Gen8 V39 (Mesa 27.0.0-devel, `git-2648b2059f`, Vulkan 1.4.367), as a custom driver, and the phone's system driver (Qualcomm 512.842.43, Vulkan 1.4.295).
 - Turnip 27.0.0-R2, the build the PR check names, draws broken images on this phone's Adreno 829, so the Turnip runs use Gen8 V39.
 - Test app `dev.nxnative.android.peanutstest` (`peanuts-native-0.1.9-dev`, fake pack engine) built from this branch with the `.lnk` reader on top, the pack made on Linux with `scripts/pack_android.py`. Logs `01009CC00C97C000-20261130-110748` (Turnip) and `01009CC00C97C000-20261130-112945` (Qualcomm), attached to #941 with each run's `vk_pipelines.keys`.
-- The render thread patch (`patches.py`): the same phone, Turnip Gen8 V39, the test app and the pack (made on Linux with `scripts/pack_android.py`) built from this branch with the same cut (packer `96e0314b` in the log). About 28 minutes (50,962 frames): minigames, both shops, presents, the casino and back to the title menu, with no stop. Log `01009CC00C97C000-20261205-142705`.
+- The render thread patch (`patches.tsv`): the same phone, Turnip Gen8 V39, the test app and the pack (made on Linux with `scripts/pack_android.py`) built from this branch with the same cut (packer `96e0314b` in the log). About 28 minutes (50,962 frames): minigames, both shops, presents, the casino and back to the title menu, with no stop. Log `01009CC00C97C000-20261205-142705`.
 - Not run on the Mac or on iOS.
 
 ## Builds
@@ -47,7 +47,7 @@ The profile is the one `dm/games/profile_guess.py` writes from the survey ([`gam
 | `sys_resource 0x0` | `game.tsv` | the NPDM declares no system resource |
 | `modules main subsdk0 subsdk1 sdk` | `game.tsv` | every module `main` imports from |
 | `/glslc_capture/=runtime` in `shader_groups` | `game.tsv` | `main` holds 7 GLSL sources that KTGL compiles at boot with the game's own GLSLC (text, 2D, the loading screen). Without them the menus showed empty bars and the first loading screen was black |
-| Render thread's state set before its done event (`main+0x2bec14`) | [`patches.py`](patches.py) | a frame request could find the render thread between its two steps and be dropped: the picture stopped for good while the sound played on; see [Found on this game](#found-on-this-game) |
+| Render thread's state set before its done event (`main+0x2bec14`) | [`patches.tsv`](patches.tsv) | a frame request could find the render thread between its two steps and be dropped: the picture stopped for good while the sound played on; see [Found on this game](#found-on-this-game) |
 
 Besides it, the game runs with the general rewrite and the SDK-wide rules.
 
