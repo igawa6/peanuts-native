@@ -21,6 +21,8 @@ Update 1.03 (`v196608`) over the base game, SDK 10.4.1. **Unity 2019.4.16f1** (I
 
 Game owned: the game presents at 60 fps by itself, and the profile offers no cap.
 
+**Game speed: real time, at any frame rate.** The game steps by elapsed time, not by frames. Checked with the host's frame limiter, which holds any game below its own rate and makes a game that counts frames run slow: the same empty-save route (A every 5 s from 20 s, timed in seconds, so the presses fall at the same moments) ran twice at the game's own 60 fps (about 8,800 frames in 150 s) and twice with `DM_FPS_LIMIT=30` (`main: frame limit 30 fps`, 4,466 frames). The screenshots every 5 s show the same screens at the same seconds (the add-on notices at 70 s, the Shibuya Scramble and Hachiko scenes at 135 to 145 s), the capped runs at most a few seconds behind, with the gap not growing; a game that counts frames would have been about 70 s behind by 145 s. So 10 game seconds take 10 s at 60 fps and below it (2026-12-08, AYN Thor, Turnip 27.0.0-R2).
+
 ## Builds
 
 | Module | Build ID |
@@ -45,6 +47,5 @@ The display version is 1.03 (the game's own version string), `v196608`; the prof
 ## Open
 
 - Only the start of the game was played (about 17 minutes in all): later days and the post-game were not reached.
-- The game speed was not measured against a clock (the log has no audio pace line for this game); play and movies looked and sounded right.
 - The run on the system driver was short (2.3 minutes).
 - Other phones were not tried.
