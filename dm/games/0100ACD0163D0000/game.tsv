@@ -50,8 +50,6 @@ shader_key_skip	0x770+0x78
 subgroup_one_lane	752e5bf8b7496d94
 subgroup_one_lane	da62b52f4641ad83
 option	DM_VK_ONE_LANE	Road tiles fix	Runs the tile shaders one lane at a time so roads draw without grey squares. Restart the game to apply.	restart
-# PEANUTS: recommended on Turnip for the grey road squares on Turnip (README.md, Android)
-recommend	driver.id=18	option.DM_VK_ONE_LANE=on
 # PEANUTS: dark stair-stepped 16-pixel blocks over the road markings: the road decals read depth the G-buffer pass's earlier draws wrote, which Turnip holds only in some
 # 16-pixel tiles at that point (docs/reference/rendering.md). TU_DEBUG=flushall draws them clean at the same 30 fps
 option	DM_VK_TU_FLUSHALL	Road markings fix	Flushes the GPU's caches after every draw, so road markings and decals draw without dark blocks. Turnip only. Restart the game to apply.	restart
