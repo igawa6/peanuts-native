@@ -115,9 +115,16 @@ class GameLevels(unittest.TestCase):
         # present_snap and pso_mtl4 only set the default of an Apple launcher setting (dm/games/settings.tsv), a trade-off per game: not core gaps.
         # enc_thread and vconv_range stay in the gap list: the host's default for every game since 0.1.11, the keys still force the old path where a profile sets them off
         import game_levels
+        sys.path.insert(0, str(REPO / 'dm/tools'))
+        import docs_patches
         gaps = game_levels.core_gap_keys()
         for k in ('present_snap', 'pso_mtl4'): self.assertNotIn(k, gaps)
-        for k in ('enc_thread', 'vconv_range', 'core_preempt', 'tbuf_copy', 'render_cond'): self.assertIn(k, gaps)
+        for k in ('enc_thread', 'vconv_range', 'tbuf_copy', 'render_cond'): self.assertIn(k, gaps)
+        # core_preempt lock guards Xenoblade's own cross-core race (its core masks: the crashing thread is alone on core 2), which no scheduling of one core retires: compat, not a gap
+        self.assertNotIn('core_preempt', gaps)
+        cp = [b for k, v, b in docs_patches.SWITCH_BINDING if k == 'core_preempt']
+        self.assertEqual([b['goal'] for b in cp], ['game'])
+        for k in ('mask 0x1', 'mask 0x2', 'mask 0x4', 'DM_CORE_LOCK=2', 'compat'): self.assertIn(k, cp[0]['why'])
         settings = (REPO / 'dm/games/settings.tsv').read_text(encoding='utf-8')
         for k in ('DM_GAME_PRESENT_SNAP', 'DM_GAME_PSO_MTL4'): self.assertIn(k, settings)   # still the default of a player setting
 
