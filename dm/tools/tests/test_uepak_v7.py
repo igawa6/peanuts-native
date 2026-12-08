@@ -1,4 +1,4 @@
-"""PEANUTS: legacy PAK v7 footer and relative compression blocks."""
+"""PEANUTS: legacy PAK v5 and v7 footers and relative compression blocks."""
 import hashlib
 from pathlib import Path
 import struct
@@ -18,7 +18,7 @@ def fstr(s):
 
 class PakV7(unittest.TestCase):
     def test_legacy_entries(self):
-        for version in (4, 7):
+        for version in (4, 5, 7):
             for compressed in (False, True):
                 with self.subTest(version=version, compressed=compressed):
                     raw = b'LSLG-test-shader' * 64

@@ -585,6 +585,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `find_key` first tries the keys the code builds that way (`code_keys`: each `stp qA, qB, [x0]` with both registers loaded by `ldr q` from an `adrp` page within the 8 instructions before it, a register written by anything else in between dropped), then the windows as before. The right key is the one that decrypts the index start to a short mount point, as for a window. Covered by `dm/tools/tests/test_uepak_key.py` (a synthetic `main` and pak, no game files).
 - **Found on:** [DRAGON QUEST III HD-2D Remake](../../dm/games/01003E601E324000/README.md) (Unreal Engine 4.27): 8 candidate pairs in `main`, the key found in about 2 s.
 
+### Unreal Engine 4.16 paks (version 5)
+
+- **Symptom:** the split finds only the shaders in `main`; the paks are refused with `pak version 5, only ... are read`.
+- **Cause:** pak version 5 (UE 4.16 and 4.17) has version 4's footer and index, with each entry's compression block offsets relative to the entry, and the reader did not list it.
+- **Fix:** `uepak.py` reads version 5 as a legacy pak. Test: `test_uepak_v7.py`.
+- **Found on:** DAEMON X MACHINA (`0100B6400CA56000`).
+
 ### Unreal Engine 4.18 shaders inline in cooked packages
 
 - **How it is stored:** legacy version 4 paks with LZ5-compressed blocks ([01](../agents/01-extract.md)) and no shader code archive. Each material's shader map is serialized in its `.uexp` (38 to 87 shaders in the ones looked at) and the engine's global shaders in `Engine/GlobalShaderCache-GLSL_SWITCH.bin` (945: 597 pixel, 104 vertex, 241 compute, 3 geometry). Each shader's code is a byte array (`i32` length, then the bytes) holding one zlib stream that inflates to the same `LSLG` record as Unreal Engine 5's.
