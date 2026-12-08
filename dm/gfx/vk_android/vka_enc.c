@@ -12,6 +12,7 @@
 // Single producer (the replay thread), single consumer (the encoder thread); the consumer spins for a short while when the ring runs empty and then sleeps on a futex.
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_adpf.h"
 #include <linux/futex.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -434,7 +435,7 @@ static void run(const hdr *h) {
     }
     #undef C
 }
-void vka_perf_thread(int nice);
+
 // The encoder's tail, stored every DM_VK_ENC_TAIL bytes of calls made (live from the next submission; default 16384; 0 = after every call, as before), and always when it has
 // caught up with the head it read (so vka_enc_sync, which waits for the whole ring, is never held back by it) or while the replay thread sleeps on it. A tail store is a
 // store-release, a full fence and a load: after each of the ~60,000 calls of a heavy frame the fence waited for the driver's stores of that call to drain. The replay thread
@@ -448,7 +449,7 @@ static inline uint64_t enc_cnt(void) { uint64_t v; __asm__ volatile("mrs %0, cnt
 #define KADD(a, i, v) __atomic_store_n(&(a)[i], (a)[i] + (v), __ATOMIC_RELAXED)
 static void *enc_main(void *arg) {
     (void)arg; pthread_setname_np(pthread_self(), "vk-enc"); vka_fp_host("vk-enc");
-    vka_perf_thread(-8);   // the ADPF session and the replay thread's priority
+    vka_perf_thread_role(-8, VKA_PERF_ENCODER);   // the ADPF session and the replay thread's priority
     atomic_store(&g_enc_tid, gettid());
     uint64_t t = 0, tpub = 0; unsigned samp = 0;
     for (;;) {

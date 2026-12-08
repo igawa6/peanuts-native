@@ -12,6 +12,7 @@
 #include "../../peanuts/peanuts_memory_probe.h"   // PEANUTS: guest-buffer remap probe (#47)
 #include "vka_tlsig.h"
 #include "vka_compwake.h"
+#include "vka_adpf.h"
 #include "vk_android.h"   // PEANUTS: vka_guest_enabled
 #include "vka_auto.h"
 _Static_assert(VKA_DRV_QCOM == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && VKA_DRV_TURNIP == VK_DRIVER_ID_MESA_TURNIP, "vka_auto.h driver IDs");
@@ -563,7 +564,7 @@ out:
     return res;
 }
 static void *tls_main(void *arg) {
-    (void)arg; pthread_setname_np(pthread_self(), "vk-tlsig"); vka_fp_host("vk-tlsig"); void vka_perf_thread(int nice); vka_perf_thread(-8);
+    (void)arg; pthread_setname_np(pthread_self(), "vk-tlsig"); vka_fp_host("vk-tlsig"); vka_perf_thread_role(-8, VKA_PERF_TLSIG);
     for (;;) {
         tls_ent e;
         pthread_mutex_lock(&g_tlsmu); while (!tls_pop(&g_tls, &e)) pthread_cond_wait(&g_tlscv, &g_tlsmu); pthread_mutex_unlock(&g_tlsmu);
@@ -953,7 +954,7 @@ VkResult vka_tl_wait(VkSemaphore s, uint64_t v, uint64_t timeout_ns) {
     }
 }
 static void *completion_main(void *arg) {
-    (void)arg; pthread_setname_np(pthread_self(), "vk-complete"); vka_fp_host("vk-complete"); void vka_perf_thread(int nice); vka_perf_thread(-8);   // vka_perf.c
+    (void)arg; pthread_setname_np(pthread_self(), "vk-complete"); vka_fp_host("vk-complete"); vka_perf_thread_role(-8, VKA_PERF_COMPLETE);   // vka_perf.c
     uint64_t stall_t0 = 0, stall_at = 0; int stall_logged = 0, parts_logged = 0;
     for (;;) {
         pthread_mutex_lock(&g_fmu);

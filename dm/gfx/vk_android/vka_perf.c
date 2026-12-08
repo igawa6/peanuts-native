@@ -9,6 +9,7 @@
 // stretch and 94-98 ms after 2.6 s of idle GPU: its clock follows load). DM_VK_ADPF_GPU=0 (live) reports CPU time only
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_adpf.h"
 #include <dlfcn.h>
 #include <stdlib.h>
 #include <sys/resource.h>
@@ -34,69 +35,109 @@ static struct {
     // API 36: a session made from a creation config, marked as part of the graphics pipeline (the frame's work, CPU and GPU, rather than any thread's); the feature query
     void *(*cfg_create)(void); void (*cfg_release)(void *); void (*cfg_tids)(void *, const int32_t *, size_t); void (*cfg_target)(void *, int64_t); void (*cfg_pipeline)(void *, _Bool);
     int (*create_cfg)(APerformanceHintManager *, void *, APerformanceHintSession **); _Bool (*feature)(int);
+    int (*max_pipe)(APerformanceHintManager *);
 } H;
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static APerformanceHintSession *g_s; static int g_state;   // 0 not tried, 1 usable, -1 not available / off
-enum { MAXT = 16 };
-static int32_t g_tid[MAXT]; static int g_nt, g_dirty;
+static vka_adpf_state g_adpf;
+static int g_dirty;
 static int64_t g_target = 16666667;
 
-static int avail(void) {
-    if (g_state) return g_state > 0;
+static pthread_once_t g_avail_once = PTHREAD_ONCE_INIT;
+static void avail_init(void) {
     g_state = -1;
-    const char *e = getenv("DM_VK_ADPF"); if (e && !atoi(e)) { VLOG("DM_VK_ADPF=0: no performance hint session"); return 0; }
+    const char *e = getenv("DM_VK_ADPF"); if (e && !atoi(e)) { VLOG("DM_VK_ADPF=0: no performance hint session"); return; }
     void *h = dlopen("libandroid.so", RTLD_NOW);
-    if (!h) return 0;
+    if (!h) return;
     H.get = dlsym(h, "APerformanceHint_getManager"); H.create = dlsym(h, "APerformanceHint_createSession"); H.target = dlsym(h, "APerformanceHint_updateTargetWorkDuration");
     H.report = dlsym(h, "APerformanceHint_reportActualWorkDuration"); H.threads = dlsym(h, "APerformanceHint_setThreads"); H.close = dlsym(h, "APerformanceHint_closeSession");
     H.wd_create = dlsym(h, "AWorkDuration_create"); H.wd_release = dlsym(h, "AWorkDuration_release"); H.wd_start = dlsym(h, "AWorkDuration_setWorkPeriodStartTimestampNanos");
     H.wd_total = dlsym(h, "AWorkDuration_setActualTotalDurationNanos"); H.wd_cpu = dlsym(h, "AWorkDuration_setActualCpuDurationNanos");
     H.wd_gpu = dlsym(h, "AWorkDuration_setActualGpuDurationNanos"); H.report2 = dlsym(h, "APerformanceHint_reportActualWorkDuration2");
-    if (!H.get || !H.create || !H.target || !H.report || !H.get()) { VRED("no ADPF performance hint manager: the frame's threads run on the default governor"); return 0; }
+    if (!H.get || !H.create || !H.target || !H.report || !H.get()) { VRED("no ADPF performance hint manager: the frame's threads run on the default governor"); return; }
     H.cfg_create = dlsym(h, "ASessionCreationConfig_create"); H.cfg_release = dlsym(h, "ASessionCreationConfig_release"); H.cfg_tids = dlsym(h, "ASessionCreationConfig_setTids");
     H.cfg_target = dlsym(h, "ASessionCreationConfig_setTargetWorkDurationNanos"); H.cfg_pipeline = dlsym(h, "ASessionCreationConfig_setGraphicsPipeline");
     H.create_cfg = dlsym(h, "APerformanceHint_createSessionUsingConfig"); H.feature = dlsym(h, "APerformanceHint_isFeatureSupported");
+    H.max_pipe = dlsym(h, "APerformanceHint_getMaxGraphicsPipelineThreadsCount");
+    if (H.max_pipe && H.get()) {
+        int m = H.max_pipe(H.get());
+        if (m > 0) { g_adpf.pipe_max = m; VLOG("ADPF max graphics pipeline threads: %d", g_adpf.pipe_max); }
+    }
     if (H.feature) {   // APerformanceHintFeature in the NDK's order: sessions, power efficiency, surface binding, graphics pipeline, auto CPU, auto GPU
         static const char *const nm[] = {"sessions", "power efficiency", "surface binding", "graphics pipeline", "auto CPU", "auto GPU"};
         char b[160]; size_t o = 0; for (int i = 0; i < 6 && o < sizeof b; i++) o += (size_t)snprintf(b + o, sizeof b - o, "%s%s %d", i ? "," : "", nm[i], (int)H.feature(i));
         VLOG("ADPF features: %s; report with GPU time %s", b, H.report2 && H.wd_gpu ? "yes" : "no");
     }
     g_state = 1;
-    return 1;
+}
+static int avail(void) {
+    pthread_once(&g_avail_once, avail_init);
+    return g_state > 0;
+}
+static int adpf_op_set_threads(void *ctx, void *sess, const int32_t *tids, size_t n) {
+    (void)ctx;
+    return H.threads((APerformanceHintSession *)sess, tids, n);
+}
+static int adpf_op_create_pipe(void *ctx, const int32_t *tids, size_t n, int64_t target, void **out) {
+    (void)ctx; *out = NULL;
+    void *c = H.cfg_create();
+    if (!c) return ENOMEM;
+    H.cfg_tids(c, tids, n); H.cfg_target(c, target); H.cfg_pipeline(c, 1);
+    APerformanceHintSession *s = NULL;
+    int r = H.create_cfg(H.get(), c, &s);
+    if (H.cfg_release) H.cfg_release(c);
+    *out = s;
+    return r;
+}
+static void *adpf_op_create_plain(void *ctx, const int32_t *tids, size_t n, int64_t target) {
+    (void)ctx;
+    return H.create(H.get(), tids, n, target);
+}
+static void adpf_op_close(void *ctx, void *sess) {
+    (void)ctx;
+    if (H.close && sess) H.close((APerformanceHintSession *)sess);
+}
+static void adpf_op_log(void *ctx, int is_err, const char *msg) {
+    (void)ctx;
+    if (is_err) VRED("%s", msg); else VLOG("%s", msg);
 }
 static void session_update(void) {   // g_mu held
-    if (!g_dirty || !g_nt) return;
+    if (!g_dirty || !g_adpf.nt) return;
     g_dirty = 0;
-    if (g_s && H.threads && !H.threads(g_s, g_tid, (size_t)g_nt)) return;
-    if (g_s && H.close) H.close(g_s);
-    g_s = NULL; int pipe = 0;
+    // DM_VK_ADPF_MAX_PIPE_TIDS (restart; default 0 = auto): keep every thread in the graphics-pipeline session as before, and drop to a role-ordered cap
+    // only when setThreads or createSessionUsingConfig fails with EBUSY (or when set > 0 explicitly)
+    int env_cap = VKA_ENV("DM_VK_ADPF_MAX_PIPE_TIDS", 0);
+    g_adpf.env_cap = env_cap > 0 ? env_cap : 0;
     // DM_VK_ADPF_PIPELINE=0 (restart with the session; default 1): a plain session. With 1 (API 36) the session is made as part of the graphics pipeline, whose reported
-    // GPU time is the platform's input for the GPU's clock as well; a session the platform refuses as one (it limits graphics pipeline threads) is made plainly
-    if (H.cfg_create && H.cfg_tids && H.cfg_target && H.cfg_pipeline && H.create_cfg && VKA_ENV("DM_VK_ADPF_PIPELINE", 1)) {
-        void *c = H.cfg_create();
-        if (c) { H.cfg_tids(c, g_tid, (size_t)g_nt); H.cfg_target(c, g_target); H.cfg_pipeline(c, 1);
-                 // PEANUTS(upstream-candidate): plain ADPF fallback is expected when the platform refuses the graphics-pipeline flag; real session creation failure still logs VRED below
-                 int r = H.create_cfg(H.get(), c, &g_s); if (r || !g_s) { static int n; if (n++ < 2) VLOG("ADPF graphics pipeline session of %d threads not made (%d): a plain one", g_nt, r); g_s = NULL; } else pipe = 1;
-                 if (H.cfg_release) H.cfg_release(c); }
-    }
-    if (!g_s) g_s = H.create(H.get(), g_tid, (size_t)g_nt, g_target);
-    if (!g_s) { static int n; if (n++ < 2) VRED("ADPF session of %d threads not made", g_nt); }
-    else VLOG("ADPF session%s: %d threads, target %.2f ms", pipe ? " (graphics pipeline)" : "", g_nt, g_target / 1e6);
+    // GPU time is the platform's input for the GPU's clock as well
+    int want_pipe = H.cfg_create && H.cfg_tids && H.cfg_target && H.cfg_pipeline && H.create_cfg && VKA_ENV("DM_VK_ADPF_PIPELINE", 1);
+    vka_adpf_ops ops = {
+        .set_threads = H.threads ? adpf_op_set_threads : NULL,
+        .create_pipe = want_pipe ? adpf_op_create_pipe : NULL,
+        .create_plain = adpf_op_create_plain,
+        .close_sess = H.close ? adpf_op_close : NULL,
+        .log_msg = adpf_op_log,
+    };
+    void *sess = g_s;
+    vka_adpf_sync(&g_adpf, &sess, g_target, want_pipe, &ops);
+    g_s = (APerformanceHintSession *)sess;
 }
-// The calling thread takes part in frames: into the session (once)
-void vka_perf_thread(int nice) {
-    static __thread int in;
-    if (in) return;
-    in = 1;
-    if (nice) setpriority(PRIO_PROCESS, 0, nice);
+// The calling thread takes part in frames: into the session (once, or upgraded if called again with a higher-priority role)
+void vka_perf_thread_role(int nice, int role) {
+    static __thread int seen_role = VKA_PERF_OTHER + 1;
+    static __thread int nice_done;
+    if (role < VKA_PERF_REPLAY || role > VKA_PERF_OTHER) role = VKA_PERF_OTHER;
+    if (nice && !nice_done) { setpriority(PRIO_PROCESS, 0, nice); nice_done = 1; }
+    if (role >= seen_role) return;
+    seen_role = role;
     if (!avail()) return;
     int32_t t = (int32_t)gettid();
     pthread_mutex_lock(&g_mu);
-    int k = 0; while (k < g_nt && g_tid[k] != t) k++;
-    if (k == g_nt && g_nt < MAXT) { g_tid[g_nt++] = t; g_dirty = 1; }
+    if (vka_adpf_register(&g_adpf, t, role)) g_dirty = 1;
     session_update();
     pthread_mutex_unlock(&g_mu);
 }
+void vka_perf_thread(int nice) { vka_perf_thread_role(nice, VKA_PERF_OTHER); }
 // Once per frame, on the thread that presents (mtl_present): the present period the game asked for, and this thread's CPU time since its last present as the work done
 // DM_VK_ADPF_SPAN=p (live; default 0 = off): the reports with GPU time say how long the frame's work took, not how long the frame was shown. Without it the total
 // duration of each report is the wall time between two presents, which is the present period itself: every report reads "exactly on target" whatever the work took
@@ -128,7 +169,7 @@ void vka_perf_frame(double period_s) {
         if (run >= 60 && (!m || cand < m)) atomic_store_explicit(&vka_period_min_ns, cand, memory_order_relaxed);
     }
     if (!avail()) return;
-    vka_perf_thread(0);
+    vka_perf_thread_role(0, VKA_PERF_GAME);
     static __thread int64_t last; struct timespec ts; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
     int64_t c = (int64_t)ts.tv_sec * 1000000000ll + ts.tv_nsec, work = last ? c - last : 0; last = c;
     static __thread int64_t wlast; clock_gettime(CLOCK_MONOTONIC, &ts); int64_t w = (int64_t)ts.tv_sec * 1000000000ll + ts.tv_nsec, w0 = wlast; wlast = w;
@@ -293,7 +334,7 @@ static void pace_tick(double period_s) {
 // hle_nvn.c's time-constraint request for its acquire / present thread (Apple's THREAD_TIME_CONSTRAINT_POLICY): that thread joins the session, at display priority
 void dm_perf_time_constraint(uint64_t period_ns, uint64_t comp_ns) {
     (void)comp_ns;
-    vka_perf_thread(-8);
+    vka_perf_thread_role(-8, VKA_PERF_GAME);
     if (!avail()) return;
     pthread_mutex_lock(&g_mu);
     int64_t c_ns = vka_cap_period_clamp((int64_t)period_ns);   // PEANUTS: the frame cap's period for the GPU floor and ADPF (0.1.8)

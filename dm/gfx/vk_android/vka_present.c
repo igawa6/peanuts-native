@@ -23,6 +23,7 @@
 #include "vka_acqwait.h"
 #include "vka_ovl.h"
 #include "vka_panel.h"   // PEANUTS: the panel's measured refresh grid (DM_VK_PACE_PANEL, DM_VK_PRESENT_GRID)
+#include "vka_adpf.h"
 #include <android/native_window.h>
 #include <dlfcn.h>
 #include <math.h>
@@ -1159,9 +1160,9 @@ static int present_one(const pq_item *it) {
     return 1;
 }
 
-void vka_perf_thread(int nice); void vka_perf_frame(double period_s);   // vka_perf.c
+void vka_perf_frame(double period_s);   // vka_perf.c
 static void *present_main(void *arg) {
-    (void)arg; pthread_setname_np(pthread_self(), "vk-present"); vka_fp_host("vk-present"); vka_perf_thread(-8);
+    (void)arg; pthread_setname_np(pthread_self(), "vk-present"); vka_fp_host("vk-present"); vka_perf_thread_role(-8, VKA_PERF_PRESENT);
     pthread_mutex_lock(&g_pmu);
     uint64_t prev_acq_ns = 0, prev_gpu_ns = 0;   // PEANUTS(upstream-candidate)
     for (;;) {
