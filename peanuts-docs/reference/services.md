@@ -597,6 +597,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Check:** `t_touch_hist` (in `dm/host/tests`, 10 checks) covers the order, the old entries, the count returned and the bounds, with hand-written values; it fails on the old behaviour. Brotato reached its menus and played on the Odin 2 with it.
 - **Found on:** Brotato (`01002EF01A316000`) 1.1.14.5a.
 
+### Separate contacts on a reused touch slot
+
+- **Symptom:** two short taps at different targets can arrive as one tap at the second target. Lifting and touching down elsewhere can also produce motion between the two positions.
+- **Cause:** Android reuses a free finger slot in `input_map.c`. When both contacts fell between reads, `hle_touch.c` replaced the first position with the second. When a read fell between them, the slot could go straight from End to Start. Galaxy's Hagi reader matches the current and previous samples by finger ID and uses the positions to compute motion, even when the previous sample marked the contact End.
+- **Fix:** keep the next contact on that slot until the old one has reported Start and End. Leave the slot absent for one sample before reporting its new Start, so a reader comparing adjacent samples sees two distinct contacts.
+- **Check:** `t_touch` checks both complete taps and a held second contact. A Tower replay of Galaxy 1.3.1's reader saw both targets in order, and a new touch started with zero motion. Moving a held finger still produced motion.
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md#input), host replay for update 1.3.1 (`main+0x4d01a4` reads touch history). Live RP6 confirmation is open.
+
 ### Mac pointer stays over the game
 
 - **Symptom:** on the Mac, the mouse pointer stays over the game picture while playing with a controller or the keyboard, in a window and in fullscreen ([issue #675](https://github.com/seedds/nxnative/issues/675)).

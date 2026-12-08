@@ -12,7 +12,8 @@
 #include <pthread.h>
 #include <stdatomic.h>
 enum { F_EMPTY, F_DOWN, F_LIFTED };
-static struct { int st, reported, again; float x, y, ax, ay; } g_f[16];   // again/ax/ay: the same id was pressed again before End went out (the next read reports End first, then the new Start)
+typedef struct { int state; float x, y; } touch_contact;
+static struct { touch_contact current, next; int reported, after_end; } g_f[16];
 static struct { int down, pend; float x, y; } g_gf[16];   // the gesture recognizer's own view of the fingers; pend: pressed since its last sample (a press and lift between two samples still counts once)
 static pthread_mutex_t g_tl = PTHREAD_MUTEX_INITIALIZER;
 static int64_t g_tsamp; static uint64_t g_tlast_ns;
@@ -25,15 +26,15 @@ static void touch_apply(const dm_touch *t, int n) {
         seen[id] = 1;
         if (!g_gf[id].down) g_gf[id].pend = 1;
         g_gf[id].down = 1; g_gf[id].x = t[i].x; g_gf[id].y = t[i].y;
-        if (g_f[id].st == F_LIFTED && g_f[id].reported) { g_f[id].again = 1; g_f[id].ax = t[i].x; g_f[id].ay = t[i].y; continue; }
-        if (g_f[id].st == F_EMPTY) { g_f[id].st = F_DOWN; g_f[id].reported = 0; }
-        else if (g_f[id].st == F_LIFTED) g_f[id].st = F_DOWN;              // Pressed again before the lift was reported: treat it as held down all along
-        g_f[id].x = t[i].x; g_f[id].y = t[i].y;
+        // A slot can be reused as soon as a finger lifts. Finish its old contact before reporting a new one.
+        touch_contact *active = g_f[id].current.state == F_LIFTED ? &g_f[id].next : &g_f[id].current;
+        *active = (touch_contact){F_DOWN, t[i].x, t[i].y};
     }
     for (int id = 0; id < 16; id++) {
-        if (!seen[id]) g_gf[id].down = 0;
-        if (!seen[id] && g_f[id].st == F_DOWN) g_f[id].st = F_LIFTED;
-        if (!seen[id] && g_f[id].again) g_f[id].again = 0;                   // Pressed again and then lifted again (End not even reported yet): drop the re-press, still report End for the original lift
+        if (seen[id]) continue;
+        g_gf[id].down = 0;
+        touch_contact *active = g_f[id].current.state == F_LIFTED ? &g_f[id].next : &g_f[id].current;
+        if (active->state == F_DOWN) active->state = F_LIFTED;
     }
     pthread_mutex_unlock(&g_tl);
 }
@@ -55,18 +56,24 @@ int touch_fill_n(void *out, int max, uint64_t now_ns) {
     pthread_mutex_lock(&g_tl);
     int64_t samp = ++g_tsamp; int64_t dt = g_tlast_ns ? (int64_t)(now_ns - g_tlast_ns) : 0; g_tlast_ns = now_ns;
     int k = 0;
-    for (int id = 0; id < 16 && k < max; id++) {
-        if (g_f[id].st == F_EMPTY) continue;
+    for (int id = 0; id < 16; id++) {
+        // A game can match finger IDs in consecutive samples even if one is marked End.
+        // Leave the slot absent in one sample before reusing that ID for the next contact.
+        if (g_f[id].after_end) { g_f[id].after_end = 0; continue; }
+        touch_contact *current = &g_f[id].current;
+        if (current->state == F_EMPTY || k == max) continue;
         uint32_t attr = 0;
         if (!g_f[id].reported) { attr |= 1; g_f[id].reported = 1; }          // Start (reported for the first time this time)
-        else if (g_f[id].st == F_LIFTED) attr |= 2;                         // End (Start already reported, already lifted)
+        else if (current->state == F_LIFTED) attr |= 2;                     // End (Start already reported, already lifted)
         uint8_t *s = o + 0x10 + 0x28 * k++;
-        int32_t x = clampi(g_f[id].x, 1279), y = clampi(g_f[id].y, 719), d = 30, zero = 0, fid = id;
+        int32_t x = clampi(current->x, 1279), y = clampi(current->y, 719), d = 30, zero = 0, fid = id;
         memcpy(s + 0x00, &dt, 8); memcpy(s + 0x08, &attr, 4); memcpy(s + 0x0c, &fid, 4);
         memcpy(s + 0x10, &x, 4); memcpy(s + 0x14, &y, 4); memcpy(s + 0x18, &d, 4); memcpy(s + 0x1c, &d, 4); memcpy(s + 0x20, &zero, 4);
-        if (attr & 2) {                                                      // End has been reported: release; if the same id was pressed again in the meantime, turn it into a new press
-            if (g_f[id].again) { g_f[id].st = F_DOWN; g_f[id].reported = 0; g_f[id].again = 0; g_f[id].x = g_f[id].ax; g_f[id].y = g_f[id].ay; }
-            else g_f[id].st = F_EMPTY;
+        if (attr & 2) {
+            *current = g_f[id].next;
+            g_f[id].next.state = F_EMPTY;
+            g_f[id].reported = 0;
+            g_f[id].after_end = 1;
         }
     }
     pthread_mutex_unlock(&g_tl);
