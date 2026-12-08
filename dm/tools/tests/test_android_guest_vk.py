@@ -124,6 +124,20 @@ int main(void) {
         rows = dict(l.split('\t', 1) for l in (root / 'dm/games/0100535012974000/game.tsv').read_text().splitlines() if l and not l.startswith('#') and '\t' in l)
         self.assertEqual(rows.get('fps_limit'), '60')
 
+    def test_held_images(self):
+        # A guest image acquired before a window change is presented with the host's own image, never an index of the old swapchain;
+        # an acquire with every guest image held says so
+        src = (Path(__file__).resolve().parents[3] / 'dm/gfx/vk_android/vka_guest.c').read_text()
+        def body(head):
+            b = src[src.index(head):]
+            return b[:b.index('\n}\n')]
+        self.assertIn('memset(s->held, 0, sizeof s->held);', body('static void swap_drop_real('))
+        acquire = body('static VkResult guest_vkAcquireNextImageKHR(')
+        self.assertLess(acquire.index('if (s->held[i]) VRED_ONCE('), acquire.index('s->real_of[i] = j; s->held[i] = 1;'))
+        present = body('static VkResult guest_vkQueuePresentKHR(')
+        self.assertIn('int held = s->held[i]; s->held[i] = 0;', present)
+        self.assertIn('int same = held && s->real', present)
+
 
 if __name__ == '__main__':
     unittest.main()

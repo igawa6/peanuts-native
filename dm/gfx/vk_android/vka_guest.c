@@ -244,6 +244,7 @@ static void swap_drop_real(GSwap *s) {
     for (uint32_t i = 0; i < GMAX; i++) s->img[i] = VK_NULL_HANDLE;   // the semaphores stay: a failed present still waits on its semaphore, and they serve the next swapchain
     if (s->real) real_vkDestroySwapchainKHR(s->dev, s->real, NULL);
     s->real = VK_NULL_HANDLE; s->nreal = 0; s->epoch = 0;
+    memset(s->held, 0, sizeof s->held);   // their real images were the old swapchain's: a present of one takes the host's own image (guest_vkQueuePresentKHR)
 }
 // The Android surface of the current window for s; under present_mu. 0: no window now
 static int surf_window(GSurf *g) {
@@ -474,6 +475,7 @@ static VkResult guest_vkAcquireNextImageKHR(VkDevice d, VkSwapchainKHR h, uint64
             pthread_mutex_lock(&present_mu);
             uint32_t i = j % s->n;
             for (uint32_t k = 0; s->held[i] && k < s->n; k++) i = (i + 1) % s->n;
+            if (s->held[i]) VRED_ONCE("guest vkAcquireNextImageKHR: all %u guest images are held: guest image %u now presents Android image %u, not %u", s->n, i, j, s->real_of[i]);
             s->real_of[i] = j; s->held[i] = 1;
             if (s->busy[i]) { FP_IN; fpreal_vkWaitForFences(s->dev, 1, &s->done[i], VK_TRUE, UINT64_MAX); FP_OUT; }   // the last copy out of this image (a present after a window change)
             pthread_mutex_unlock(&present_mu);
@@ -579,13 +581,13 @@ static VkResult guest_vkQueuePresentKHR(VkQueue q, const VkPresentInfoKHR *info)
         if (info->pResults) for (uint32_t i = 0; i < info->swapchainCount; ++i) info->pResults[i] = VK_ERROR_SURFACE_LOST_KHR;
         return VK_ERROR_SURFACE_LOST_KHR;
     }
-    uint32_t i = info->pImageIndices[0], j = s->held[i] ? s->real_of[i] : i;   // the real image its acquire took
-    s->held[i] = 0;
+    uint32_t i = info->pImageIndices[0], j = s->real_of[i];   // the real image its acquire took
+    int held = s->held[i]; s->held[i] = 0;
     VkSemaphore own = VK_NULL_HANDLE;
     VkResult r = VK_SUCCESS;
-    // The guest's image i goes to real image i, which its acquire took. After a window change that real image is not acquired: the host takes one
-    // itself (its own semaphore), waiting for a window as the acquire does
-    int same = s->real && s->epoch == s->surf->epoch && s->epoch == now_epoch();
+    // The guest's image i goes to real image j, which its acquire took. After a window change, or for an image acquired before one (not held:
+    // swap_drop_real), that real image is not acquired on this swapchain: the host takes one itself (its own semaphore), waiting for a window as the acquire does
+    int same = held && s->real && s->epoch == s->surf->epoch && s->epoch == now_epoch();
     if (!same) {
         static int waits;
         for (;;) {

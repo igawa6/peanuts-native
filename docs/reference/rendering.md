@@ -1536,7 +1536,7 @@ A game that renders with Vulkan (a profile's `guest_vulkan` or `guest_spirv` row
 
 - **Symptom:** the Android swapchain is made again every few frames (`guest swapchain: the Android present gave -1000000000`, 1,491 swapchains in a minute); the game still renders at 60 fps, but those frames are not shown.
 - **Cause:** Android may give more images than the guest asked for, whatever `minImageCount` (5 for Galaxy's 2). The guest's image was its real image's index modulo its count, and its present went to the real image of the guest's index: often one no acquire had taken, which Android answers `VK_ERROR_OUT_OF_DATE_KHR`. A game that gets exactly its count (Hades on the Thor) never meets it.
-- **Fix:** an acquire gives the guest an image it does not hold and remembers the real image it took; the present goes to that one (`GSwap.real_of`). One swapchain for the run; p95 frame time 21 to 18 ms.
+- **Fix:** an acquire gives the guest an image it does not hold and remembers the real image it took; the present goes to that one (`GSwap.real_of`). One swapchain for the run; p95 frame time 21 to 18 ms. A window change forgets which images the guest holds (`swap_drop_real`): an image acquired before it and presented after it takes the host's own acquire, as a present right after a window change does, never an index of the old swapchain. When every guest image is held, an acquire says so with a `[RED]` line (a game should not do it).
 - **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md).
 
 ### A guest Vulkan game's other update was refused (guest Vulkan)
