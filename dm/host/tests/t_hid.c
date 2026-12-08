@@ -105,6 +105,14 @@ static void t_npads(void) {
     CHECK(g_signals == 1, "setting the styles again signals nothing");
     g_signals = 0; g_mode = 1; dm_hid_opmode_changed();
     CHECK(g_signals == 2 && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == 0, "a change of operation mode signals No1's and Handheld's style events");
+    // PEANUTS: a game that takes the Joy-Con pair but no full-key controller gets the pair on its numbered npads (Ben 10: Handheld and JoyDual)
+    h_hid_SetStyles(STYLE_HANDHELD | STYLE_JOYDUAL);
+    atomic_store(&g_pad_btn[0], 1);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL && buttons_of(0, STYLE_JOYDUAL) == 1 && buttons_of(0, STYLE_FULLKEY) == 0, "no full-key support: No1 is a Joy-Con pair and its buttons read");
+    h_hid_SetStyles(STYLE_FULLKEY | STYLE_JOYDUAL);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY, "with full-key support No1 stays a full-key controller");
+    atomic_store(&g_pad_btn[0], 0);
+    h_hid_SetStyles(0xffffffffu);
     atomic_store(&g_styles_set, 0); g_signals = 0;   // a game that never sets its styles
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == 0 && buttons_of(0, STYLE_FULLKEY) == 0 && g_signals == 1 && g_signalled == ev0 && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY,
           "a state read without supported styles reports the controllers from then on");
