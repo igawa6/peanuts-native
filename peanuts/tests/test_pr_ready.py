@@ -509,6 +509,24 @@ class PrReady(unittest.TestCase):
         self.assertNotIn('rewriter:', self.run_it()[2])   # same output: the copy, which test_rewriter_equiv.py proves
         self.assertIn('the body says the rewrite output changes', self.run_it(body=str(body))[2])   # both cannot hold
 
+    def test_guard_rewriter_stale_copy(self):
+        # the body says the output changes, yet an earlier copy of the changed file stays an equivalent: packs made with it would never get the change
+        self.write('scripts/pack_android.py', "REWRITER = ('patch_nso.py', 'nso.py')\n")
+        self.write('dm/tools/patch_nso.py', 'def f():\n    return 1\n')
+        self.write('dm/tools/rewriter_equiv/patch_nso.py.0123456789ab', 'def f():\n    return 1  \n')
+        self.write('dm/tools/rewriter_equiv/nso.py.0123456789ab', 'x\n')
+        self.commit('rewriter on the base'); self.git('branch', '-f', 'base')
+        self.write('dm/tools/patch_nso.py', 'def f():\n    return 2\n')
+        self.commit('a real change')
+        body = self.repo / 'body.md'
+        body.write_text('Rewrite output: changes (a new rule)\n', encoding='utf-8')
+        out = self.run_it(body=str(body))[2]
+        self.assertIn('rewriter: dm/tools/patch_nso.py: the body says the rewrite output changes, yet patch_nso.py.0123456789ab stays in dm/tools/rewriter_equiv', out)
+        self.assertNotIn('nso.py.0123456789ab stays', out.replace('patch_nso.py.0123456789ab stays', ''))   # another file's copy is not this file's
+        self.git('rm', '-q', 'dm/tools/rewriter_equiv/patch_nso.py.0123456789ab')
+        self.commit('the copy deleted')
+        self.assertNotIn('rewriter:', self.run_it(body=str(body))[2])
+
     def test_guard_rewriter_companion(self):
         # sdk_patches.tsv.<commit> is the data companion of sdk_patches.py.<commit>: added and deleted together, never one alone
         self.write('scripts/pack_android.py', "REWRITER = ('patch_nso.py', 'sdk_patches.py')\n")
@@ -687,6 +705,50 @@ class PrReady(unittest.TestCase):
         code, must, out = self.run_it()
         self.assertEqual(code, 0, out)
         self.assertIn('README.md: no Tested on, Builds, Open section', out)   # a changed note: a warning, not a failure
+
+    GUESS = 'still under a "# guess" line'
+
+    def test_guessed_rows_left_in_a_profile(self):   # the NSP script's provisional profile marks the memory rows it sizes by rule
+        self.profile_at_base()
+        gid = 'dm/games/0100ACD0163D0000'
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# guess: main sets a heap\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x10000000\n# measured on a device\nmem_stack\t0x10000000\n'
+                                      '# guess\nsys_resource\t0x0\n')
+        self.commit('provisional memory rows')
+        code, must, out = self.run_it()
+        self.assertEqual(code, 0, out)   # a warning, not must fix
+        self.assertIn('game.tsv: mem_reserve, mem_alias still under a "# guess" line', out)   # not sys_resource: only the memory keys
+        self.assertIn('measure it (heap check or a device run)', out)
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# the heap check: 2.09 GB heap\nmem_reserve\t0x100000000\nmem_alias\t0x10000000\n')
+        self.commit('measured')
+        self.assertNotIn(self.GUESS, self.run_it()[2])
+
+    def test_guessed_rows_an_existing_profile_keeps(self):   # rows under a marker the pull request does not add or change: not its finding
+        gid = 'dm/games/0100ACD0163D0000'
+        self.write(f'{gid}/README.md', '# Game\n')
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# guess\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x10000000\n')
+        self.commit('an existing profile with guessed rows')
+        self.git('branch', '-f', 'base')
+        self.write(f'{gid}/game.tsv', 'name\tGame 2\n# guess\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x10000000\n')
+        self.commit('the name changed')
+        self.assertNotIn(self.GUESS, self.run_it()[2])
+        self.write(f'{gid}/game.tsv', 'name\tGame 2\n# guess\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x20000000\n')
+        self.commit('one guessed row changed')
+        self.assertIn('game.tsv: mem_alias still under a "# guess" line', self.run_it()[2])
+
+    def test_guessed_rows_of_a_new_profile(self):
+        gid = '0100ACD0163D0000'
+        self.new_game(gid)
+        self.write(f'dm/games/{gid}/game.tsv', 'name\tGame\nbuild\tv0\t1.0.0\tmain=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\npackage\tv0\nshader_note\tNVN\n'
+                                              '# guess: the sdk is built for the Switch 2\napp_pool\t0x240000000\n')
+        self.commit('a new game with a guessed pool')
+        self.assertIn('game.tsv: app_pool still under a "# guess" line', self.run_it()[2])
+
+    def test_guess_mark_ends_at_a_blank_or_section_line(self):
+        gid = 'dm/games/0100ACD0163D0000'
+        self.profile_at_base()
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# guess\n\nmem_reserve\t0x100000000\n# guess\n# ---- Memory ----\nmem_alias\t0x10000000\n')
+        self.commit('markers that stand over no row')
+        self.assertNotIn(self.GUESS, self.run_it()[2])
 
     def test_kit_notes_of_a_release_game(self):
         gid, notes = '0100ACD0163D0000', 'peanuts/kits/games/0100ACD0163D0000.tsv'

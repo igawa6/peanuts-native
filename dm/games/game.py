@@ -17,6 +17,8 @@ HERE = Path(__file__).resolve().parent
 # Memory keys almost every profile repeats (mem_stack in 214 of 218, app_pool in 200 when this was written): a profile states them only when it
 # differs (peanuts/docs/ARCHITECTURE.md P2). A profile that has the row keeps it.
 KEY_DEFAULTS = {'mem_stack': '0x10000000', 'app_pool': '0xCD500000'}
+GPU_TS_VALUE = {'': 0, 'segment': 1, 'submission': 2}   # gpu_timestamps as DM_GAME_GPU_TS_SEGMENT (dm/gfx/nvn/nvn_gpu_ts.h)
+HOST_ON_VALUE = {'': 0, 'on': 1, 'off': 2}   # enc_thread, vconv_range as DM_GAME_ENC_THREAD, DM_GAME_VCONV_RANGE: 0 not set (the host's default, on), 1 on, 2 off (the old path)
 
 
 class Game:
@@ -179,8 +181,8 @@ def header(g):
     pg = g.words('pso_gpu', '')   # GPU architectures the app gets the pipeline archive made offline for (the NSP script's --gpu, build_ipa.sh): when pso_mtl4 is on the app gets these instead of the default g18p, the A19 / A19 Pro of the iPhone 17 family (e.g. 'applegpu_g19p' for a device of the family after it); unset → the default. Whitespace-separated tokens, with or without the applegpu_ prefix
     if pg and (len(pg) > 4 or any(w == 'none' or not re.fullmatch(r'(applegpu_)?[A-Za-z0-9]+', w) for w in pg)):
         sys.exit(f"{g.id}: pso_gpu takes 1-4 whitespace-separated GPU architectures such as 'g18p applegpu_g19p' (each an optional applegpu_ prefix then an alphanumeric token; there is no none: omit the key for g18p with pso_mtl4 on, or no archive with pso_mtl4 off): {pg}")
-    et = g.get('enc_thread', 'off')   # Metal encoding on its own thread on the Mac by default (nvn_rec.h rec_on; on iOS it is on for every game; DM_NVN_ENC_THREAD overrides): on / off
-    if et not in ('on', 'off'): sys.exit(f'{g.id}: enc_thread must be on or off: {et}')
+    et = g.get('enc_thread', '')   # Metal encoding on its own thread on the Mac (nvn_rec.h rec_on): unset = the host's default (on, as on iOS for every game), off = on the submit thread; DM_NVN_ENC_THREAD overrides
+    if et not in ('', 'on', 'off'): sys.exit(f'{g.id}: enc_thread must be on or off: {et}')
     cp = g.get('core_preempt', 'off')   # same-core preemption approximation (hle_thread.c): on / off; PEANUTS: lock, one core's threads take turns (DM_CORE_LOCK)
     if cp not in ('on', 'off', 'lock'): sys.exit(f'{g.id}: core_preempt must be on, off or lock: {cp}')
     aba = g.get('alloc_big_align', 'off')   # nn::mem::StandardAllocator::Allocate aligns blocks of 64 KB or more to 64 KB (hle_os.c; Vanillaware's memory pool storage): on / off
@@ -244,7 +246,7 @@ def header(g):
     lap = g.get('low_ram_app_pool_mb', '0')   # the total GetInfo reports, MiB, below the profile's app_pool, which stays the pool (hle_svc.c reported_total; DM_APP_POOL_MB overrides)
     if not lap.isdigit() or int(lap) and not 1024 <= int(lap) < g.int('app_pool') >> 20:
         sys.exit(f"{g.id}: low_ram_app_pool_mb must be 0 (not set) or 1024 MiB to below the profile's app_pool ({g.int('app_pool') >> 20} MiB): {lap}")
-    pjm = g.get('place_join_mb', '0')   # PEANUTS: Android, any device: the largest run of a pool's placed parts joined into one, MiB (vka_mem.c join_cap; elsewhere 256, DM_VK_PLACE_JOIN_MB overrides). 0 = not set
+    pjm = g.get('place_join_mb', '0')   # PEANUTS: Android, any device: the largest run of a pool's placed parts joined into one, MiB (vka_mem.c join_cap; without it measured from free memory, DM_VK_PLACE_JOIN_MB overrides). 0 = not set
     if not pjm.isdigit() or int(pjm) and not 64 <= int(pjm) <= 2048: sys.exit(f'{g.id}: place_join_mb must be 0 (not set) or 64 to 2048 MiB: {pjm}')   # PEANUTS
     pdq = g.get('push_desc_qcom_old', 'on')   # PEANUTS: Android, Qualcomm's driver before 512.800: draw / compute layouts with push descriptors (vka_pso.c layout_slow; DM_VK_PUSH_DESC overrides): on / off
     if pdq not in ('on', 'off'): sys.exit(f'{g.id}: push_desc_qcom_old must be on or off: {pdq}')   # PEANUTS
@@ -252,12 +254,12 @@ def header(g):
     if sbg != 'on' and g.values('sb_gw'): sys.exit(f"{g.id}: sb_gw is on for every game (DM_VK_SB_GW=0 turns it off for a diagnostic run): only `on` is read, and it changes nothing: {sbg}")   # PEANUTS
     tbc = g.get('tbuf_copy', 'on')   # PEANUTS: Android: copy read-only texel buffers <= 1 MiB into scratch per submission (vka_draw.c tbuf_view; DM_VK_TBUF_COPY overrides): on / off
     if tbc not in ('on', 'off'): sys.exit(f'{g.id}: tbuf_copy must be on or off: {tbc}')   # PEANUTS
-    vcr = g.get('vconv_range', 'off')   # vertex attributes converted on the CPU only over the vertices each draw reads (nvn_mtl.m vc_draw_range): on / off
-    if vcr not in ('on', 'off'): sys.exit(f'{g.id}: vconv_range must be on or off: {vcr}')
+    vcr = g.get('vconv_range', '')   # vertex attributes converted on the CPU only over the vertices each draw reads (nvn_mtl.m vc_on): unset = the host's default (on), off = the whole bound range; DM_NVN_VCONV_RANGE overrides
+    if vcr not in ('', 'on', 'off'): sys.exit(f'{g.id}: vconv_range must be on or off: {vcr}')
     mml = g.get('mem_map_limit', 'on')   # MapPhysicalMemory refused beyond the application pool, as on Horizon (hle_svc.c): on / off
     if mml not in ('on', 'off'): sys.exit(f'{g.id}: mem_map_limit must be on or off: {mml}')
-    gts = g.get('gpu_timestamps', 'submission')   # counter timestamps (nvn_mtl.m rep_ticks): submission = one time per submission, segment = the GPU start / end of the segment holding the report
-    if gts not in ('submission', 'segment'): sys.exit(f'{g.id}: gpu_timestamps must be submission or segment: {gts}')
+    gts = g.get('gpu_timestamps', '')   # counter timestamps (nvn_gpu_ts.h): unset = the host's default (segment), segment = the GPU start / end of the segment holding the report, submission = one time per submission
+    if gts not in ('', 'submission', 'segment'): sys.exit(f'{g.id}: gpu_timestamps must be submission or segment: {gts}')
     rsub = ' '.join(g.get('romfs_substitute', '').split())   # damaged RomFS files (a .zs that is not a zstd stream) served as another image file (hle_fs.c img_serve; DM_ROMFS_SUBST overrides): <path>=<substitute path> ...
     if any(w.count('=') != 1 or w.startswith(('=', '/')) or w.endswith('=') or '=/' in w for w in rsub.split()): sys.exit(f'{g.id}: romfs_substitute takes <path>=<substitute path> pairs, RomFS paths without a leading /: {rsub}')
     dbr = g.get('draw_barriers', 'full')   # how draw passes are ordered (nvn_mtl.m barrier_game): full = each waits for all earlier GPU work, game = by the game's own barriers, so vertex work overlaps the previous pass's fragments
@@ -519,7 +521,7 @@ def header(g):
          f'#define DM_GAME_UE_FPS_CVAR {q(ufc)}',
          f'#define DM_GAME_PRESENT_SNAP {int(ps == "on")}',
          f'#define DM_GAME_PSO_MTL4 {int(p4 == "on")}',
-         f'#define DM_GAME_ENC_THREAD {int(et == "on")}',
+         f'#define DM_GAME_ENC_THREAD {HOST_ON_VALUE[et]}',   # nvn_rec.h: 0 not set (the host's default, on), 1 on, 2 off
          *([f'#define DM_GAME_SHARED_FONT_TTF {int(sf == "ttf")}'] if g.get('shared_font', '') else []),   # without the key the host decides by the SDK version (hle_sdk16.c)
          f'#define DM_GAME_PAD_LAYOUT {("simple", "full", "touch").index(pl)}',
          f'#define DM_GAME_OPMODE {int(om == "console")}',
@@ -531,9 +533,9 @@ def header(g):
          f'#define DM_GAME_TEX_DYN_SLOTS {int(tds == "on")}',
          f'#define DM_GAME_TEX_SOFT {int(tsf == "on")}',
          f'#define DM_GAME_TEX_POOL_RANGE {int(tpr)}',   # PEANUTS
-         f'#define DM_GAME_GPU_TS_SEGMENT {int(gts == "segment")}',
+         f'#define DM_GAME_GPU_TS_SEGMENT {GPU_TS_VALUE[gts]}',   # nvn_gpu_ts.h: 0 not set (the host's default, segment), 1 segment, 2 submission
          f'#define DM_GAME_DRAW_BARRIERS_GAME {int(dbr == "game")}',
-         f'#define DM_GAME_VCONV_RANGE {int(vcr == "on")}',
+         f'#define DM_GAME_VCONV_RANGE {HOST_ON_VALUE[vcr]}',   # nvn_mtl.m vc_on: 0 not set (the host's default, on), 1 on, 2 off
          f'#define DM_GAME_AV1_DAV1D {int(av1 == "dav1d")}',
          f'#define DM_GAME_AVC_LOW_LATENCY {int(avl == "on")}',   # PEANUTS
          f'#define DM_GAME_AVC_REORDER {int(avr)}',   # PEANUTS

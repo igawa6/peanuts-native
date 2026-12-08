@@ -65,7 +65,7 @@ extern vka_fns vk;   // a missing optional entry point is NULL
 // VKA_ENV("DM_VK_<NAME>", def) is a DM_VK_* switch's value as a number (strtod; unset or empty = def), cached per call site: one relaxed load and a compare while nothing changed.
 // A live "env KEY=VALUE" control line (android/TESTING.md "Live control") bumps vka_env_gen at a frame boundary and every call site reads its switch again on its next call.
 // Read switches through it, not getenv: a switch that cannot change while running (it sizes a device object, a cache) goes into vka_ctl.c's restart-only table.
-// Unset, a switch with a default gate gives its old default to a game whose baseline is below the gate's epoch (vka_gate.h, docs/development.md "Default gates")
+// Unset, a switch with a default gate gives its old default to a game whose baseline is below the gate's epoch (vka_dgate.h, docs/development.md "Default gates")
 // A call site can run on two threads at once (the game's and the replay worker's): v is atomic (no torn read), and only one thread at a time refreshes a cache, and only to a
 // newer generation (vka_env_slow), so a thread that read the value before a change cannot store it over a newer one while gen says current
 typedef struct { _Atomic uint32_t gen; _Atomic double v; } vka_envc;
@@ -100,6 +100,7 @@ typedef struct {
     int minmax;      // samplerFilterMinmax (Vulkan 1.2): NVN's min / max sampler reduction (vka_tex.c sampler_of)
     int draw_count;                                 // drawIndirectCount (Vulkan 1.2): an indirect-count multi-draw's count read by the GPU (vka_draw.c vka_mdi_gpu)
     int push_desc, vin_dyn, null_desc, idx8, divisor, logic_op, dual_src, geom, tess, depth_clamp, fill_lines, depth_bias_clamp, multi_vp, a2c;
+    int vin_scaled_cvt;   // PEANUTS: integers read as float (NVN *_UI2F / *_I2F) fetched as integers and converted in the vertex shader, not through USCALED / SSCALED (DM_VK_VIN_SCALED_CVT)
     int vstores, fstores;   // vertexPipelineStoresAndAtomics, fragmentStoresAndAtomics: texture-use feedback of the pool (vka_tex.c "Texture pool reads") writes from those stages
     // NVN2 task and mesh programs (VK_EXT_mesh_shader: mesh = meshShader, task = taskShader too; DM_VK_MESH=0 leaves it off): their shaders are refused without it (vka_shader.c refusal)
     // and their draws skipped. mesh_inv / task_inv: the largest workgroup (maxMeshWorkGroupInvocations / maxTaskWorkGroupInvocations); mesh_out_v / mesh_out_p: the most vertices /
@@ -111,6 +112,7 @@ typedef struct {
     int comp_ctl;                                   // PEANUTS: VK_EXT_image_compression_control is on: an image with a raw-bits view is made uncompressed (vka_tex.c img_create)
     int fb_loop;                                    // PEANUTS: VK_EXT_attachment_feedback_loop_layout + _dynamic_state are on (DM_VK_FB_LOOP=0 leaves them off): a draw sampling its own attachment says so (vka_draw.c)
     int gl_ahb;                                     // PEANUTS: VK_ANDROID_external_memory_android_hardware_buffer is on: a game that imports EGL shares GL textures with NVN (vka_gl.c)
+    int cond_render;                                // PEANUTS: VK_EXT_conditional_rendering is on (only with DM_VK_RC_GPU=1, restart): the GPU decides render conditions on memory (vka_exec.c, vka_rcgpu.h)
     int xfb;                                        // PEANUTS: VK_EXT_transform_feedback is on (DM_VK_XFB=0 leaves it off): NVN transform feedback is captured (vka_tf.c)
     int cache_ctl;                                  // pipelineCreationCacheControl (core 1.3): a pipeline may be asked for with FAIL_ON_PIPELINE_COMPILE_REQUIRED (vka_pso.c cs_obtain's cache-only try)
     int gpl;                                        // graphics pipeline libraries with fast linking (VK_EXT_graphics_pipeline_library): a pipeline the cache lacks is linked from stage libraries at once, the optimized one made in the background (vka_pso.c)
@@ -274,10 +276,13 @@ typedef struct {
 int vka_fmt_of(int nvn_format, vka_fmt *f);         // 0 = no Vulkan format (logged once per format)
 // An image's memory (vka_imgmem.c): space in a shared block (blk, at off, units of 256 bytes) or a dedicated allocation (blk NULL, off 0); size = its memory requirements' size
 // z: zero-shared memory (vka_imem_bind_zero; dm is the shared allocation, freed with its last image)
-typedef struct { VkDeviceMemory dm; uint64_t off, size; void *blk; uint32_t units; int z; } vka_imem;
+// fam: a family allocation (vka_imem_bind_fam; dm is shared by an image family, freed with its last image)
+typedef struct { VkDeviceMemory dm; uint64_t off, size; void *blk; uint32_t units; uint32_t z : 1, fam : 1; } vka_imem;   // (z and fam share the word z had: the struct keeps its size)
 VkResult vka_imem_bind(VkImage img, uint32_t type, const VkMemoryRequirements *mr, vka_imem *m);   // allocated and bound, or the error with nothing allocated
 VkResult vka_imem_bind_zero(VkImage img, uint32_t type, const VkMemoryRequirements *mr, const void *key, uint32_t klen, vka_imem *m, int *fresh);   // bound to the zeroed allocation of its key (vka_zshare.h)
-uint64_t vka_imem_zbytes(void); uint64_t vka_imem_zbytes_nolock(void);   // bytes of the zero-shared allocations
+VkResult vka_imem_bind_fam(VkImage img, uint32_t type, const VkMemoryRequirements *mr, uint64_t cap, const void *key, uint32_t klen, vka_imem *m, int *fresh, uint64_t *grew);   // bound to its image family's allocation (vka_imgfam.h); *grew: the bytes allocated
+int vka_imem_fam_use(const vka_imem *m, VkBuffer *zb, uint64_t *zn);   // an image family's image at its first use: VKIF_USE_* (vka_imgfam.h vkif_heap_use); ALL: zero *zn bytes of *zb, the allocation
+uint64_t vka_imem_zbytes(void); uint64_t vka_imem_zbytes_nolock(void);   // bytes of the zero-shared and image family allocations
 void vka_imem_zowned(void);   // a zero-shared image got memory of its own (vka_tex.c img_own): counted for the stats line
 void vka_imem_free(vka_imem *m);   // after vkDestroyImage, once the GPU is done with the image
 void vka_imem_stats(char *b, size_t n);
@@ -324,8 +329,9 @@ typedef struct vka_img {
     vkfl fl;                 // its format list (vka_fmtlist.h, vka_tex.c img_create): the formats its views may take besides its own; taken whole when the image is remade in place
     uint8_t mode;            // its content at first use (vka_tex.c ST_ZERO / ST_FILL / ST_TRACK)
     // Texture follow (vka_texfollow.h, DM_VK_TEX_FOLLOW): tf = it follows its storage through the follow rule (a flush mark or a first use the profile keys would have taken);
-    // tf_in = its range is in the GPU-written set; tf_gpu = the GPU-write epoch of its newest GPU write; tf_up = the epoch counter at its last upload
-    uint8_t tf, tf_in; uint64_t tf_gpu, tf_up;
+    // tf_in = its range is in the GPU-written set; tf_gpu = the GPU-write epoch of its newest GPU write; tf_up = the epoch counter at its last upload;
+    // tf_key = the rule took it in place of a profile key set in the profile (DM_VK_TEX_FOLLOW=2): mode 0 tracks it through that key (vka_tf_wb_tracked)
+    uint8_t tf, tf_in, tf_key; uint64_t tf_gpu, tf_up;
     uint8_t pool_fit;        // its memory requirements fit its storage in the pool (vka_tex_alias_stats): type, size and alignment
     // pool: the texture's pool at the image's creation, pgen its Initialize serial then (hle_nvn.c nvn_pool_live; 0: none or not live); pfin: nvn_pool_fin at the last check;
     // pdead: that pool was finalized since (vka_tex.c img_pool_dead): its storage is not read again
@@ -352,6 +358,9 @@ typedef struct vka_img {
     uint64_t rb_gen, rb_fence, rb_pgen, rb_pfence, rb_frame; uint8_t rb_rt, rb_redrawn, rb_pok, rb_srgb; uint16_t rb_holds;
     uint32_t smap_n;   // PEANUTS: its entries in the serial map (vka_smap.h vksm_del_im), under g_tmu
 } vka_img;
+// The image family and texel buffer switches (DM_VK_IMG_FAMILY, DM_VK_TBUF_STATIC) leave these as they were: the sizes and the offset below are
+// the ones before them on 64-bit Android (arm64-v8a). A change of either struct for another reason updates the numbers
+_Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 760 && __builtin_offsetof(vka_img, gl_ahb) == 252), "vka_imem / vka_img layout");
 // PEANUTS begin: resolution scale (DM_RES_SCALE, restart only): vka_resscale.h the arithmetic, vka_resscale.inc (in vka_tex.c) the images and what the rest is for
 #include "vka_resscale.h"
 #include "vka_imgdecl.h"   // PEANUTS: the formats its shader images declare (vka_shader.c, vka_draw.c)
@@ -393,6 +402,7 @@ vka_img *vka_tex_get_src(const tex_t *t, VkCommandBuffer cb);   // PEANUTS: as v
 int vka_tex_mirror_mip(const p_copy_t2t *c, vka_img *s, vka_img *d);   // PEANUTS(upstream-candidate): a whole mip copied into both the image and its CPU backing
 uint64_t vka_tex_mem(int *n, uint64_t *gpu_written);   // bytes of image memory now: n images, of which gpu_written bytes the GPU wrote (the rest copies pool storage)
 void vka_tex_alias_stats(char *b, size_t n);        // image bytes by content (cleared, filled once, tracked) and how many of them could live on their pool storage
+void vka_tex_join_mem(uint64_t *avail, uint64_t *reserve, int *pressed);   // MemAvailable, the texture cache's RAM reserve and memory pressure as it reads it, for the pool join cap (vka_mem.c join_cap)
 void vka_tex_cache_stats(char *b, size_t n);        // the texture cache's limit, images, working set, MemAvailable, PSI and reserve, and the images it made and evicted (vka_texlimit.h)
 vka_img *vka_tex_acquire(uint64_t serial);          // a reference that keeps the image alive (the present thread), dropped with vka_tex_drop
 void vka_tex_drop(vka_img *im);
@@ -700,6 +710,15 @@ void vka_enc_stop(void);                    // before vkEndCommandBuffer / a sub
 void vka_enc_sync(void);                    // every deferred call made (a direct call that must land in order follows)
 int vka_enc_on(void);
 int vka_enc_call(void (*fn)(const void *), const void *arg, size_t n);   // fn on the encoder thread in order (1), or 0: encoder off
+// PEANUTS: render conditions the GPU decides (DM_VK_RC_GPU, vka_exec.c): vka_rcg_begin just before a draw's or a dispatch's own vkCmd* (vka_draw.c), vka_rcg_close after it and before
+// a pass ends (the conditional rendering begun inside a pass ends inside it)
+void vka_rcg_begin(void);
+void vka_rcg_close(void);
+enum { VKA_RCG_SLOTS = 8 };   // the predicate buffer's regions: vka_exec.c's command buffer slots (NSLOT)
+int vka_rcg_ready(void);   // vka_rcgpu.c: the predicate pass and buffer made (DM_VK_RC_GPU=1 on a device with conditional rendering and buffer device addresses)
+int vka_rcg_pred(VkCommandBuffer cb, unsigned slot, uint32_t idx, uint32_t flags, uint64_t a, uint64_t b, uint64_t ka, uint64_t kb, uint32_t *off);
+uint32_t vka_rcg_per(void);   // predicates a submission may have
+void vka_rcg_cmd(VkCommandBuffer cb, uint32_t off, int end);   // vkCmdBeginConditionalRenderingEXT on the predicate at off, or (end) vkCmdEndConditionalRenderingEXT
 void vka_enc_switch(VkCommandBuffer cb);    // recording goes on in cb (queued reset / begin)
 void vka_enc_stats(char *b, size_t n, double frames);   // the replay statistics' line (empty when unused)
 int vka_nan_split(vka_img *const *ims, int n);

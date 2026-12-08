@@ -7,8 +7,8 @@
 #   svc #n, mrs cntpct_el0 → host gate (gate address taken from thread slot KGATE; once in C, gates.tsv is looked up by return point)
 #   sub sp, sp, xN      → xN rounded up to 16 first (Apple's kernel faults on a misaligned sp, Horizon does not; site_sp_align)
 #   ldxr rt,[rn]; cbnz rt,<it>; stxr ws,rk,[rn]; cbnz ws,<it> with no dmb after it (a test-and-set lock acquire with no acquire ordering) → ldaxr (acquire_lock_sites; the games ran on the Switch's Cortex-A57 without the ordering, Apple cores need it)
-#   Unity 2018's ThreadedStreamBuffer, for a profile whose patches.tsv has a `rule unity_tsb` row: the plain ldr of one side's partner word after its stlr → ldar (unity_tsb_sites; a module with the
-#     Unity 2018 version string and UnityGfxDeviceWorker; any other module, or a profile without the row, is left as it is and only the count is logged)
+#   Unity 2018's ThreadedStreamBuffer, in every module with the Unity 2018 version string and UnityGfxDeviceWorker: the plain ldr of one side's partner word after its stlr → ldar
+#     (unity_tsb_sites, unity_tsb_on; any other module is left as it is; a profile's `rule unity_tsb` row only makes a module where nothing has the shape a [RED] line, or with a count one where fewer change)
 #   the completer of Trinity's per-frame rendezvous: dmb ish between its flag store and its load of the state word (trinity_completer_sites; exactly one such function in a module, or no change)
 #   spin wait loops     → a copy whose back-edges pass a spin gate (the host yields there; a busy poll costs nothing on the Switch, see "Spin waits")
 #   Registered cuts (CUTS of the patch files, restricted by NSO build ID, see "Registered patches"): before rewriting, the original bytes are asserted one by one and any mismatch aborts; results are listed in <name>.cuts.tsv
@@ -126,7 +126,8 @@ else:
 #   VARIANT_CUTS = {variant: {build ID: [cuts as in CUTS]}}: an optional variant of the game (a native 4:3 mod: variant '43'), added to the build's CUTS only when
 #     DM_PATCH_VARIANT names it. pack_android.py rewrites each module of a game.tsv `variant` row a second time with it into <pack>/<variant>/; the host loads
 #     those modules from there with DM_PATCH_VARIANT=<variant> (loader.c), the launcher's Game settings › Aspect ratio
-#   RULES = {rule name: reason}: the rewriter's rules the profile opts in to, for every build of the game (patches.tsv `rule` rows; unity_tsb, Unity 2018's ThreadedStreamBuffer)
+#   RULES = {rule name: reason}: the rewriter's rules the profile names, for every build of the game (patches.tsv `rule` rows; unity_tsb, Unity 2018's ThreadedStreamBuffer, runs on every Unity 2018 module anyway: the row asks for its [RED] check)
+#   RULE_COUNTS = {rule name: count}: of a `rule <name> <count> <reason>` row, the loads the rule must change in the module it reaches; fewer give a [RED] line naming the shortfall (unity_tsb_red)
 #   BINDING = [{what, now, goal, purpose, why[, blocked or kept][, checked]}]: not read here; each patch's binding now and the loosest it could have (dm/tools/docs_patches.py "Binding", docs/agents/game-patches.md)
 PATCH_FILES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sdk_patches.py')]
 # The selected profile: DM_GAME's folder name (pack_android.py, build_ipa_from_nsp.py and regress.py set it to the title ID). Without DM_GAME no game is selected and only
@@ -140,7 +141,7 @@ patch_paths = {}
 for path in PATCH_FILES: patch_paths.setdefault(os.path.realpath(path), path)   # repeated roots and symlinks name the same file, not competing build claims
 PATCH_FILES = list(patch_paths.values())
 def load_patches():
-    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}, 'RULES': {}}, {}
+    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}, 'RULES': {}, 'RULE_COUNTS': {}}, {}
     for n, path in enumerate(PATCH_FILES):
         if os.path.basename(path) == 'patches.tsv':   # data rows (nso_match.py read_patch_table: validated against the profile's game.tsv beside it)
             from nso_match import read_patch_table
@@ -161,7 +162,7 @@ def load_patches():
                     assert profile not in table, f'{kind} of profile {profile} in both {where[kind, profile]} and {path}'
                     table[profile], where[kind, profile] = m.MATCH_CUTS, path
                 continue
-            if kind == 'RULES':   # {rule name: reason} of the profile's `rule` rows (rewriter rules it opts in to, not keyed by build: unity_tsb); named in two files, still one rule
+            if kind in ('RULES', 'RULE_COUNTS'):   # {rule name: reason} / {rule name: count} of the profile's `rule` rows (rewriter rules it names, not keyed by build: unity_tsb); named in two files, still one rule
                 table.update(getattr(m, kind, {}))
                 continue
             if kind == 'VARIANT_CUTS':   # {variant: {build ID: cuts}}
@@ -843,8 +844,10 @@ for o in acquire_lock_sites(IMG, CODE_RANGES):
 # before the store is visible, so both sides can read the old value and neither wakes the other (Pokémon Mystery Dungeon DX on the AYN Thor, FINAL FANTASY CRYSTAL CHRONICLES
 # Remastered on Apple cores: the game stops with no frame and no crash; their patches.tsv rows and docs/reference/threads.md). The four word pairs (the store's field, the load's):
 # the reader's "sleeping" flag +0x118 and the write position +0x80, the writer's "sleeping" flag +0xd8 and the read position +0x40, each in both orders. A load-acquire (ldar) is
-# ordered after an earlier store-release, so the load becomes one; it reads the same word, so the code does nothing else differently. Off unless the profile's patches.tsv has a
-# `rule unity_tsb` row (PATCHES['RULES']): until the rule's sites are checked against those two games' listed rows, every other game's rewrite stays as it was
+# ordered after an earlier store-release, so the load becomes one; it reads the same word, so the code does nothing else differently. On for every module with the Unity 2018
+# fingerprint (unity_tsb_on), whatever the profile: the race is the engine's, and a load-acquire only adds ordering. A profile's `rule unity_tsb` row (PATCHES['RULES']) names the
+# rule for its game: a module where no load has the shape then gives a [RED] line instead of a count of 0; with a count (`rule unity_tsb <count> <reason>`, RULE_COUNTS) a
+# module where the rule changes fewer loads than that gives one naming the shortfall (unity_tsb_red)
 UNITY_VERSION = re.compile(rb'20[0-9]{2}\.[0-9]+\.[0-9]+[abfp][0-9]+')
 def unity_2018_version(img):
     """The Unity version string ('2018.4.23f1') of a module that carries Unity 2018: the UnityGfxDeviceWorker thread name, and a 2018 version first among the version strings; else None"""
@@ -922,6 +925,16 @@ def unity_tsb_sites(img, ranges, ordered=None):
         hits = [h for h in hits if not any(a in targets for a in range(h[0] + 4, h[1] + 4, 4))]
     if ordered is not None: ordered.extend(sorted({l for _, l, done in hits if done}))
     return sorted({l for _, l, done in hits if not done})
+def unity_tsb_on(version, rules):
+    """(change the loads, a [RED] line when none has the shape) for a module of Unity version (None without the Unity 2018 fingerprint) and the profile's RULES"""
+    return bool(version), bool(version) and 'unity_tsb' in rules
+def unity_tsb_red(changed, ordered, named, want=None):
+    """What a [RED] line says for a Unity 2018 module whose rule changed `changed` loads and found `ordered` already ldar, the profile naming the rule (named) and
+    the count its row asks for (want, None without one); None when nothing is wrong. Without a count only a module where no load has the shape is wrong"""
+    if not named: return None
+    if want is not None and changed < want: return f'the profile asks for {want} loads changed, {changed} changed: {want - changed} short'
+    if want is None and not changed and not ordered: return 'no ThreadedStreamBuffer handshake load has the shape it knows: none changed'
+    return None
 def ldar_word(w):
     """ldr wT,[xM] (no offset) → ldar wT,[xM]: the same registers (080140b9 → 08fddf88)"""
     return 0x88DFFC00 | (w & 0x3FF)
@@ -929,13 +942,14 @@ UNITY_2018 = unity_2018_version(IMG)
 if UNITY_2018:
     tsb_ordered = []
     tsb = unity_tsb_sites(IMG, CODE_RANGES, tsb_ordered)
-    tsb_on = 'unity_tsb' in PATCHES['RULES']
+    tsb_on, tsb_named = unity_tsb_on(UNITY_2018, PATCHES['RULES'])
     if tsb_on:
         for o in tsb:
             struct.pack_into('<I', IMG, o, ldar_word(struct.unpack_from('<I', IMG, o)[0]))
             stat('unity_tsb')
-    if tsb_on and not tsb and not tsb_ordered: print(f'[RED] {NAME}: Unity {UNITY_2018}: the profile asks for rule unity_tsb, but no ThreadedStreamBuffer handshake load has the shape it knows: none changed')
-    else: print(f'{NAME}: Unity {UNITY_2018} ThreadedStreamBuffer: {len(tsb)} plain loads after a store-release' + (' → ldar (rule unity_tsb)' if tsb_on else ' left as they are (the profile has no rule unity_tsb row)') + f', {len(tsb_ordered)} ldar already')
+    red = unity_tsb_red(len(tsb) if tsb_on else 0, len(tsb_ordered), tsb_named, PATCHES['RULE_COUNTS'].get('unity_tsb'))
+    if red: print(f'[RED] {NAME}: Unity {UNITY_2018}: rule unity_tsb: {red}')
+    else: print(f'{NAME}: Unity {UNITY_2018} ThreadedStreamBuffer: {len(tsb)} plain loads after a store-release → ldar (rule unity_tsb), {len(tsb_ordered)} ldar already')
 def trinity_completer_sites(img, ranges):
     """Offsets of the completer of Trinity's per-frame rendezvous (Game Freak; Pokémon Scarlet 1.0.0 main+0x28f872c, 4.0.0 main+0x2d0010c):
       stp x29,x30,[sp,#-0x20]!; stp x20,x19,[sp,#0x10]; mov x29,sp; ldr x8,[x0,#imm]; mov w9,#1; strb w9,[x8,#A]; ldrb w9,[x8,#A+1]; cbz w9,..;
@@ -2003,6 +2017,7 @@ FRAME_STEP = PATCHES['FRAME_STEP']
 FS_STATE_OFF = 0
 RENDER_SCALE = 0   # 1 = the build has a render-scale stub (state +0x10): the fixups table says so (RENDER_SCALE), and the iOS launcher offers the setting (dm/games/settings.tsv)
 OOT_PATCHES = 0
+LIMIT_STATE = 0    # expose the selected host limit without enabling whole-vsync pacing
 if BUILD_ID in FRAME_STEP and NAME == 'main':
     FS_STATE_OFF = KEY_PAGE_OFF + 0x4000
     if FAR:
@@ -2022,8 +2037,8 @@ if BUILD_ID in FRAME_STEP and NAME == 'main':
 if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patch file)
     use_area(0); fs = types.SimpleNamespace(here=here, emit=emit, site=fs_site, put=fs_put, state=FS_STATE_OFF, render_scale=0,
                                            counter=lambda reg, off: emit_registered_gate('cntpct', reg, off),
-                                           build_id=MOD.build_id.hex(), oot_patches=0)
-    FRAME_STEP[BUILD_ID](fs); RENDER_SCALE = fs.render_scale; OOT_PATCHES = fs.oot_patches
+                                           build_id=MOD.build_id.hex(), oot_patches=0, limit_only=0)
+    FRAME_STEP[BUILD_ID](fs); RENDER_SCALE = fs.render_scale; OOT_PATCHES = fs.oot_patches; LIMIT_STATE = fs.limit_only
 
 # ---- Spin waits (every module) ----
 # A guest loop that polls memory until another thread changes it fills only its own core on the Switch, where any higher-priority thread pinned there preempts it, so the
@@ -2592,7 +2607,9 @@ with open(P('fixups.tsv'), 'w', encoding='utf-8', newline='\n') as f:
     if TWO: f.write(f'# BACK_OFF\t{BACK_OFF:#x}\n# BACK_LEN\t{BACK_LEN:#x}\n')   # the back patch area (TWO): its offset in the image, and its length, the last bytes of the file
     for k in KEY_INDEX: f.write(f'# KEY_{k}_IDX\t{KEY_INDEX[k]}\n')
     if TARGET == 'android': f.write('# TARGET_ANDROID\t1\n')   # the slot base of Targets above: an Apple host refuses this module, an Android host every other
-    if FS_STATE_OFF: f.write(f'# FPS_STATE_OFF\t{FS_STATE_OFF:#x}\n')   # frame step state page (FRAME_STEP): the loader writes the target fps there
+    if FS_STATE_OFF:
+        key = 'FPS_LIMIT_STATE_OFF' if LIMIT_STATE else 'FPS_STATE_OFF'
+        f.write(f'# {key}\t{FS_STATE_OFF:#x}\n')
     if OOT_PATCHES: f.write('# OOT_PATCHES\t1\n')
     if UE_CALLS: f.write(f'# UE_MALLOC_VT\t{UE_VT:#x}\n# UE_MALLOC_SLOT\t{UE_SLOT:#x}\n')   # PEANUTS: UE_CALLS. Unreal's FMallocBinned3 (ue_malloc.py): its vtable and the slot of its name getter, which names the slot layout
     if FPS_TARGET_PTR is not None: f.write(f'# FPS_TARGET_PTR\t{FPS_TARGET_PTR:#x}\n# FPS_TARGET_FIELD\t{FPS_TARGET_FIELD:#x}\n')   # a target frame rate the game steps by (fps_target.py)
