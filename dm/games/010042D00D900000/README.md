@@ -27,7 +27,7 @@ Only `v0` is listed in the profile. The update `v589824` (1.0.9) has `main` buil
 
 ## Memory
 
-`place_join_mb 2048`: a command names an address in the game's shader code pool across several placed parts of it (up to 6), and the default join cap (256 MB) left those draws skipped (`[RED] vk: memory pool ... lies across N of its parts, which are not joined`).
+A command names an address in the game's shader code pool across several placed parts of it (up to 6). With a 256 MB join cap those draws were skipped (`[RED] vk: memory pool ... lies across N of its parts, which are not joined`). The profile key I used for it is retired on `dev`; this has not been run again since.
 
 ## Open
 
@@ -40,5 +40,5 @@ Only `v0` is listed in the profile. The update `v589824` (1.0.9) has `main` buil
 
 ## Found on this game
 
-- The shader code pool across several placed parts: `place_join_mb` in [dm/games/README.md](../README.md#keys).
+- The shader code pool across several placed parts (see Memory).
 - A TT Games DAT archive index (version -13) the split cannot read: Open above.

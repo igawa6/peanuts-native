@@ -40,11 +40,6 @@ fps_limit_max	120
 fps_limit_present	1
 fps_limit	60
 
-# ---- Memory ----
-# a command names an address in the game's shader-code pool across several placed parts of it (up to 6): the join cap (default 256 MB) left those draws skipped
-# ([RED] vk: memory pool ... lies across N of its parts, which are not joined); 2048 MB joins them (docs/reference/memory.md)
-place_join_mb	2048
-
 # ---- Recommended settings ----
 # Background pipelines off: with them on, a draw whose pipeline is still being made is skipped, and in this game the skipped passes leave stale or blown-out data in the targets:
 # the cinematic came out far too bright with pink and cyan noise and the title screen smeared like ink; with DM_VK_PSO_ASYNC=0 the same title screen drew right (Odin 2 Portal,
