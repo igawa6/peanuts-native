@@ -63,6 +63,27 @@ Update 1.3.1 (v327680) over the base game, SDK 18.3.5. The Wii game (codename Co
 
 - The base game in hand was damaged: 12 MB runs of zeros near the end of its program (147 MB of damaged RomFS: the two WebM prologue movies, which the storybook prologue does not use), while its update was whole. It was packed with the damaged files kept as read.
 
+## Android
+
+Plays on Android through the guest Vulkan path (`dm/gfx/vk_android/vka_guest.c`, the profile's `guest_vulkan` row): the game's `vk*` calls go to the phone's
+loader and driver, and Hagi's SPIR-V, made at run time from the RomFS's pipeline database, goes to the driver as it is (no capture, no translation; the two
+geometry shaders run as they are). `baseline 1` in `game.tsv` takes the path's two default gates (the NonUniform rewrite and the render pass split), which
+it needs. The runs are under [Tested on](#tested-on).
+
+Found on Android ([Guest Vulkan on Android](../../../docs/reference/rendering.md#guest-vulkan-on-android)):
+
+- [Surface limits a Switch game checks](../../../docs/reference/rendering.md#surface-limits-a-switch-game-checks-guest-vulkan): 2 images, OPAQUE alpha, INHERIT (an assert at `main+0x4d26e0` without them).
+- [Per-vertex indexing of uniform buffer arrays](../../../docs/reference/rendering.md#per-vertex-indexing-of-uniform-buffer-arrays-guest-vulkan): Mario stretched across the screen without `NonUniform`.
+- [Transfers and barriers inside a render pass](../../../docs/reference/rendering.md#transfers-and-barriers-inside-a-render-pass-guest-vulkan).
+- [More Android images than the guest asked for](../../../docs/reference/rendering.md#more-android-images-than-the-guest-asked-for-guest-vulkan): 5 for its 2; the swapchain was made again every few frames.
+- Not a bug: the early Comet Observatory's unpowered sections are dark silhouettes (the same in Eden).
+
+## Tested on
+
+AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 16 GB, Android 13), Turnip 27.0.0-R2, 1.3.1 (v327680): the title, the file select (a new file by touch), the
+storybook prologue, the Star Festival and the Comet Observatory, 60 fps (run p50 16.62 / p95 18.88 ms over 2 min); one Android swapchain (5 images for the
+guest's 2), no crash. Screen off and on, and home and back, make one new swapchain each and play on at 60 fps.
+
 ## Mac routes
 
 - From a fresh save, `DM_KEYS="f1500:A,f1950:T0.373x0.70,f2300:A,f2700:A,f3200:A,f3600:LRight,f3800:A,f4200:T0.247x0.426,f4500:A,f4800:LRight,f5000:A,f5400:T0.659x0.366,f5800:A,f6200:LRight,f6400:A,f7000:A,f8000:A,f9000:A,f10000:A,f11000:A"` creates file 1 (Mario icon, Regular Mode) and plays the storybook prologue into the Star Festival (about frame 12,000).
@@ -82,6 +103,10 @@ General host changes first needed here; each applies to every game:
 - **The phone's gyro turned a quarter turn on iPhone Duo's inner display** (GitHub issue #569; iOS 27's `deviceMotionBody`, device test open): [The phone's motion in the picture's frame](../../../docs/reference/services.md#the-phones-motion-in-the-pictures-frame).
 
 ## Open
+
+- Qualcomm's own driver (the Thor's, Adreno build 69e13475cb of 2023-12-27): the game crashes before its first frame, SIGSEGV reading `0xf8` in the driver's
+  `vkCmdDrawIndexed`, called from `main` on its first indexed draw; the same with `DM_VK_GUEST_NONUNIFORM=0`, `DM_VK_GUEST_RP_SPLIT=0` or both. Cause not known.
+- Not checked on Android: other phones, play past the Comet Observatory, long sessions.
 
 - GX points and lines (the geometry shaders) are not done. The player README lists it as a known issue: effects drawn as points or lines come out one pixel wide.
 - The capture timing differs between sources: the game notes say the modules are created in about 15 s on the Mac (the capture "under a minute"); [development.md, The packing script in detail](../../../docs/development.md#the-packing-script-in-detail) says 3,089 keys about 7 s after launch.
