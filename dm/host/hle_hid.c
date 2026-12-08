@@ -205,6 +205,7 @@ void hid_keys_init(void) {
 }
 
 // DM_CTL=<file> (for driving a game step by step from a shell): the host reads the lines appended to the file (polled every 100 ms) and acts on each at once:
+//   "pad <key[+key]>" sets live input until the next input command; "pad" releases it. While held, poll every 16 ms so a chase can change direction without queued holds.
 //   "key[+key][~hold]" presses as a DM_KEYS step does (hold 0.15 s by default), "shot <path>" saves the next presented frame as a PNG (dm_gfx_shot_at), "env KEY=VALUE" sets a switch read at the time of use, "cvarf <main offset> <value>" sets an Unreal float console variable
 //   (hle_fpslock.c dm_ctl_cvar_f32; "cvari" an int one), "peek <address> <count>" logs that many floats of guest memory, "memdump <address> <bytes> <path>" saves guest memory
 //   to a file (a buffer texture's storage, which the pass dump's tbuf lines print, holds what the GPU wrote: buffer textures are views of the pool), "drag <x0> <y0> <x1> <y1> [seconds=0.3]" moves one finger in a straight line between the two normalized picture
@@ -220,6 +221,7 @@ void dm_gfx_ctl_env(const char *key, const char *val); int dm_gfx_ctl(const char
 #endif
 static void *ctl_main(void *arg) {
     const char *path = arg; long off = 0; char line[1100];
+    int live_pad = 0, live_touch = 0;
 #if defined(__ANDROID__)
     { FILE *f = fopen(path, "r"); if (f) { if (!fseek(f, 0, SEEK_END)) off = ftell(f); fclose(f); } }
 #endif
@@ -249,6 +251,25 @@ static void *ctl_main(void *arg) {
                 if (dm_gfx_ctl(line)) continue;
 #endif
                 if (!strncmp(line, "env ", 4)) { char *eq = strchr(line + 4, '='); if (eq) { *eq = 0; setenv(line + 4, eq + 1, 1); LOG("DM_CTL: env %s=%s", line + 4, eq + 1); } continue; }
+                if (!strcmp(line, "pad") || !strncmp(line, "pad ", 4)) {
+                    key_step state = {0};
+                    if (n > 4) parse_keys(line + 4, &state);
+                    if (state.tap) {
+                        dm_touch touch = {0, state.tx, state.ty};
+                        dm_touch_script(&touch, 1);
+                    } else if (live_touch) {
+                        dm_touch_script(NULL, 0);
+                    }
+                    live_touch = state.tap;
+                    script_set(state.btn, state.lx, state.ly, state.rx, state.ry);
+                    live_pad = state.btn || state.lx || state.ly || state.rx || state.ry || state.tap;
+                    continue;
+                }
+                if (live_pad) {
+                    script_set(0, 0, 0, 0, 0);
+                    if (live_touch) dm_touch_script(NULL, 0);
+                    live_pad = live_touch = 0;
+                }
                 if (!strncmp(line, "drag ", 5)) {   // one finger, a step every 8 ms
                     float x0, y0, x1, y1, s = 0.3f; if (sscanf(line + 5, "%f %f %f %f %f", &x0, &y0, &x1, &y1, &s) < 4) { LOG("[RED] DM_CTL drag wants x0 y0 x1 y1 [seconds]"); continue; }
                     int n = (int)(s / 0.008f); if (n < 2) n = 2;
@@ -265,7 +286,7 @@ static void *ctl_main(void *arg) {
             }
         }
         if (f) fclose(f);
-        usleep(100000);
+        usleep(live_pad ? 16000 : 100000);
     }
     return NULL;
 }

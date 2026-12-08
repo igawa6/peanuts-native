@@ -18,8 +18,9 @@ static void *g_signalled;
 static time_t rumble_second = 1;
 static uint64_t motion_now = 1000000000ull;
 static void (*script_hold)(void);
+static useconds_t script_wait;
 static int hid_clock_gettime(clockid_t clock, struct timespec *ts) { (void)clock; *ts = (struct timespec){.tv_sec = rumble_second}; return 0; }
-static int hid_usleep(useconds_t usec) { (void)usec; if (script_hold) script_hold(); return 0; }
+static int hid_usleep(useconds_t usec) { if (script_hold) { script_wait = usec; script_hold(); } return 0; }
 #define CHECK(c, msg) do { checks++; if (!(c)) { fails++; fprintf(stderr, "FAIL: %s (line %d)\n", msg, __LINE__); } } while (0)
 int dm_opmode(void) { return g_mode; }
 uint64_t guest_ns(void) { return 1000000000ull; }
@@ -741,6 +742,67 @@ static void t_motion_hid(void) {
     dm_pad_players(1); g_phone_mode = -1;
 }
 
+static FILE *live_ctl;
+static int live_ctl_step;
+
+static void live_ctl_poll(void) {
+    const char *command;
+    switch (live_ctl_step++) {
+    case 0:
+        command = "pad LLeft+T0.40x0.50\n";
+        break;
+    case 1:
+        CHECK(lx_of(NPAD_NO1) < 0 && touch_down, "live state holds the left stick and aim together");
+        CHECK(script_wait <= 16000, "the reader polls while the state is held");
+        command = "pad LRight+T0.45x0.50+ZR\n";
+        break;
+    case 2:
+        CHECK(lx_of(NPAD_NO1) > 0 && (buttons_of(NPAD_NO1, STYLE_FULLKEY) & DM_BTN_ZR),
+              "next poll reverses the stick and fires");
+        CHECK(touch_down && touch_downs == 1 && fabsf(touch_x - 0.45f) < 0.001f,
+              "fire updates the aim without lifting the finger");
+        command = "pad\n";
+        break;
+    case 3:
+        CHECK(lx_of(NPAD_NO1) == 0 && !(buttons_of(NPAD_NO1, STYLE_FULLKEY) & DM_BTN_ZR) && !touch_down,
+              "neutral releases the live stick, trigger and touch");
+        dm_touch_set(&(dm_touch){1, 0.25f, 0.25f}, 1);
+        command = "pad LLeft\n";
+        break;
+    case 4:
+        command = "pad LRight\n";
+        break;
+    default:
+        CHECK(lx_of(NPAD_NO1) > 0 && touch_down && touch_x == 0.25f,
+              "stick-only updates leave a front-end touch in place");
+        dm_touch_set(NULL, 0);
+        script_set(0, 0, 0, 0, 0);
+        pthread_exit(NULL);
+    }
+    fputs(command, live_ctl);
+    fflush(live_ctl);
+}
+
+static void t_live_ctl(void) {
+    char path[PATH_MAX];
+    const char *tmp = getenv("TMPDIR");
+    snprintf(path, sizeof path, "%s/nx-hid-live-XXXXXX", tmp ? tmp : "/tmp");
+    int fd = mkstemp(path);
+    if (fd < 0 || !(live_ctl = fdopen(fd, "w"))) abort();
+    g_mode = 1;
+    h_hid_SetStyles(STYLE_FULLKEY);
+    ids((uint32_t[]){NPAD_NO1}, 1);
+    dm_pad_players(0);
+    touch_downs = 0;
+    script_hold = live_ctl_poll;
+    pthread_t worker;
+    if (pthread_create(&worker, NULL, ctl_main, path)) abort();
+    pthread_join(worker, NULL);
+    script_hold = NULL;
+    fclose(live_ctl);
+    unlink(path);
+}
+
 int main(void) {
     CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
     t_slots();
@@ -755,6 +817,7 @@ int main(void) {
     t_fill();
     t_join();
     t_assign();
+    t_live_ctl();
     printf("hid players: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
