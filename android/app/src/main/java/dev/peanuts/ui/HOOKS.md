@@ -72,7 +72,7 @@ call `Haptics` themselves, and both would play.
   need no code in `Ui` and `PUi`; their surfaces ask `ThemeParts` (below) with the same calls in both files, so the drift check above still holds
   (its only new line is `Ui`'s import of `ThemeParts`, which `PUi` shares a package with). `Backdrop` draws the theme's background in `BananaBackgroundView` (four PEANUTS lines) as one field over both screens
   (`BackgroundFlow.place`); `ThemePage` is the page of cards (the bottom screen stays with it, `AppScreens`, and is made again in a chosen theme,
-  `BottomScreen.restyle`); `ThemeRing` the round ring of a starting game (StartView). `peanuts/tests/test_themes.py`.
+  `BottomScreen.restyle`); `ThemeRing` the frame round a starting game's cover, in the cover's rounded square (StartView). `peanuts/tests/test_themes.py`.
 - `ThemeParts`, `Glass`, `FocusGlide`, `Slide`, `GlassSwitch`, `Toasts`, `Spring` — a theme's components ([THEMES.md](../../../../../../../../peanuts/docs/THEMES.md), the
   component contract). `ThemeParts` holds each theme's look (materials, corners, focus, press, motion) and is what the shared builders ask for every
   surface: `Ui`, `PUi`, `Strip`, `PadFocus`, `Motion`, and the few pages that draw a card of their own (`GamePage`, `GameSheet`, `SettingsPage`,
