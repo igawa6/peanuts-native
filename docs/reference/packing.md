@@ -46,6 +46,13 @@
 - **Checked:** the rewrite of Minecraft Dungeons II's `main`, `sdk` and `subsdk0` is byte-identical to the rewrite before (`.patched.bin`, `.sites.tsv`, `.changed.tsv`, `.fixups.tsv`, `.gates.tsv`, `.obs.tsv`, `.cuts.tsv`), so the earlier `patch_nso.py` and `nso_code.py` are in `dm/tools/rewriter_equiv` and existing packs stay current; `main` took 315 s instead of about 17 minutes (load 59 s, x18 23 s, scan 22 s, functions 101 s, sites 8 s, spin 96 s). Shader libraries built from the same keys with the threads and with the workers are byte-identical (every file of the cache folder). Tests: `test_windows_parallel.py`.
 - **Found on:** [Minecraft Dungeons II](../../dm/games/0100A7C01B792000/README.md#found-on-this-game) (measured); applies to every game packed on Windows.
 
+### The Android test APK fails to compile at `R.drawable.ic_close`
+
+- **Symptom:** `./gradlew --max-workers=12 -PnxGames=010020D01AD24000 -PnxPackEngine=fake compileReleaseJavaWithJavac` in `android/app` reports `cannot find symbol` at `R.drawable.ic_close` in `PrepareCover.java` on an affected checkout. The simulated packer lets this compile check run without game files.
+- **Cause:** the preparation screen belongs to the main source set. Only `-PnxApp=peanuts` included the Close drawable from its resource overlay.
+- **Fix:** move the existing drawable to the main resource set so both app variants generate its resource ID and use the same icon.
+- **Found on:** the Tape to Tape test launcher build. Reproduced with the ANIMAL WELL profile.
+
 ## IPA archives
 
 ### A streamed file changes size and the IPA fails its CRC check
