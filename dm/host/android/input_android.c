@@ -444,7 +444,7 @@ static void *motion_thread(void *arg) {
     // to set NULL callback but not allowed for this looper" in logcat). The queue then never woke the poll: the thread read the sensors when its 200 ms timeout ran out, so
     // motion reached the game in bursts five times a second, up to 200 ms late (aiming by gyroscope trailed the hand and moved in steps)
     ALooper *lp = ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS); atomic_store(&g_mo_looper, lp);
-    ASensorManager *m = ASensorManager_getInstanceForPackage("dev.nxnative.host");
+    ASensorManager *m = ASensorManager_getInstance();
     const ASensor *acc = m ? ASensorManager_getDefaultSensor(m, ASENSOR_TYPE_ACCELEROMETER) : NULL, *gyr = m ? ASensorManager_getDefaultSensor(m, ASENSOR_TYPE_GYROSCOPE) : NULL;
     ASensorEventQueue *q = m ? ASensorManager_createEventQueue(m, lp, 1, NULL, NULL) : NULL;
     int gyro = gyr && !env_off("DM_MOTION") && !env_off("DM_PHONE_MOTION");
