@@ -258,7 +258,7 @@ EXPECTED = {
     '01003FC01670C000': ('13 Sentinels: Aegis Rim', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '01009BF0072D4000': ('Captain Toad: Treasure Tracker', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100300012F2A000': ('Advance Wars 1+2: Re-Boot Camp', 'limit', '-', 'own,60,30,20', 'own,60,30,20', 'own,60,30,20', '-', '-'),
-    '0100755017EE0000': ('FANTASY LIFE i: The Girl Who Steals Time', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
+    '0100755017EE0000': ('FANTASY LIFE i: The Girl Who Steals Time', 'limit', '-', 'own,60,45,40,30,20', 'own,60,45,40,30,20', 'own,60,45,40,30,20', '-', '-'),
     '010003F003A34000': ("Pokémon: Let's Go, Pikachu!", 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100187003A36000': ("Pokémon: Let's Go, Eevee!", 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100F9D023176000': ('Viewfinder', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
