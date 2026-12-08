@@ -71,7 +71,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [DEAD OR ALIVE Xtreme 3 Scarlet](#dead-or-alive-xtreme-3-scarlet) | 1 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Digimon Story Time Stranger](#digimon-story-time-stranger) | 1 | 0 | 0 | 0 | 0 | `build` |
 | [DRAGON BALL: Sparking! ZERO](#dragon-ball-sparking-zero) | 11 | 0 | 0 | 0 | 0 | `build` → unreviewed |
-| [EA SPORTS FC 27](#ea-sports-fc-27) | 0 | 0 | 0 | 0 | 2 | `build` → `engine` |
+| [EA SPORTS FC 27](#ea-sports-fc-27) | 0 | 0 | 0 | 0 | 3 | `build` → `engine` |
 | [FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition](#final-fantasy-crystal-chronicles-remastered-edition) | 0 | 0 | 0 | 0 | 0 | `game` |
 | [FINAL FANTASY TACTICS - The Ivalice Chronicles](#final-fantasy-tactics---the-ivalice-chronicles) | 4 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Fire Emblem Engage](#fire-emblem-engage) | 1 | 0 | 0 | 0 | 0 | `build` → `engine` |
@@ -296,9 +296,11 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **`build` → `engine`**, frame rate, blocked: one Frostbite game here, judgement: Frostbite's frame regulator at a fixed pointer. Engine code other Frostbite games ship (the simulation's own rate is already set by name)
 
 - **1.8d.f570 `main`** `464512b3…`
-  - profile [game.tsv:52](../../dm/games/0100C49025D3E000/game.tsv#L52): engine frame limit set to fps_target (profile fps_lock row): FIFA frame regulator
+  - profile [game.tsv:53](../../dm/games/0100C49025D3E000/game.tsv#L53): engine frame limit set to fps_target (profile fps_lock row): FIFA frame regulator
 - **1.8d.6523 `main`** `570dc9f1…`
-  - profile [game.tsv:51](../../dm/games/0100C49025D3E000/game.tsv#L51): engine frame limit set to fps_target (profile fps_lock row): FIFA frame regulator
+  - profile [game.tsv:52](../../dm/games/0100C49025D3E000/game.tsv#L52): engine frame limit set to fps_target (profile fps_lock row): FIFA frame regulator
+- **1.8f.2caf `main`** `731ae9fe…`
+  - profile [game.tsv:54](../../dm/games/0100C49025D3E000/game.tsv#L54): engine frame limit set to fps_target (profile fps_lock row): FIFA frame regulator
 
 ### FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition
 
@@ -1226,7 +1228,7 @@ Applied to the `sdk` of any build without CUTS, found by function fingerprint ([
 
 Dead code unless such a build is run; a candidate for removal, or for a build row in its profile.
 
-- `a48c0de3…`: [game.tsv:50](../../dm/games/0100C49025D3E000/game.tsv#L50): engine frame limit set to fps_target (profile fps_lock row): FIFA frame regulator (a build no profile registers)
+- `a48c0de3…`: [game.tsv:51](../../dm/games/0100C49025D3E000/game.tsv#L51): engine frame limit set to fps_target (profile fps_lock row): FIFA frame regulator (a build no profile registers)
 
 ## Translator rules keyed by a shader's code
 
