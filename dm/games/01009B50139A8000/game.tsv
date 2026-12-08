@@ -25,8 +25,6 @@ zip_store	.assets:.awb:.bundle:.dat:.json:.ress:.usm
 address_space	39
 mem_reserve	0x140000000
 mem_alias	0x118000000
-mem_stack	0x10000000
-app_pool	0xCD500000
 # the NPDM declares 16 MB of system resource
 sys_resource	0x1000000
 
