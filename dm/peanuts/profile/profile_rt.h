@@ -136,7 +136,7 @@ typedef struct {
     uint32_t sb_gw;   // PEANUTS: game.tsv sb_gw on (vka_draw.c stage_writes)
     uint32_t image_raw32;   // PEANUTS: profile image_raw32 (vka_tex.c id_view)
     uint32_t tbuf_copy_off;   // PEANUTS: game.tsv tbuf_copy off (vka_draw.c tbuf_view)
-    uint32_t sparse_plain_all;   // PEANUTS: profile sparse_plain_all (vka_tex.c storage_mode / vka_tex_mirror_mip)
+    uint32_t sparse_plain_all;   // PEANUTS: profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_mirror_mip)
     uint32_t avc_reorder;   // PEANUTS: game.tsv avc_reorder (movie_avc_android.c open_codec)
     uint32_t baseline;   // PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
     uint32_t address_space;   // game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)

@@ -511,7 +511,7 @@ FIELD_NOTES = {
     'sb_gw': 'PEANUTS: game.tsv sb_gw on (vka_draw.c stage_writes)',
     'image_raw32': 'PEANUTS: profile image_raw32 (vka_tex.c id_view)',
     'tbuf_copy_off': 'PEANUTS: game.tsv tbuf_copy off (vka_draw.c tbuf_view)',
-    'sparse_plain_all': 'PEANUTS: profile sparse_plain_all (vka_tex.c storage_mode / vka_tex_mirror_mip)',
+    'sparse_plain_all': "PEANUTS: profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_mirror_mip)",
     'avc_reorder': 'PEANUTS: game.tsv avc_reorder (movie_avc_android.c open_codec)',
     'baseline': 'PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate\'s epoch the game keeps its old default)',
     'gpu_ts_segment': "game.tsv gpu_timestamps: 0 not set (the host's default, segment), 1 segment, 2 submission (dm/gfx/nvn/nvn_gpu_ts.h)",
