@@ -25,8 +25,6 @@ zip_store	.assets:.bundle:.dat:.json:.ress
 # Unity exhausts the default 4.375 GiB alias (see the game note). Give it 7.375 GiB of virtual address space, preserving the heap, stack and application pool.
 mem_reserve	0x200000000
 mem_alias	0x1d8000000
-mem_stack	0x10000000
-app_pool	0xCD500000
 # the NPDM declares 16 MB of system resource
 sys_resource	0x1000000
 
