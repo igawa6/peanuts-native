@@ -2051,7 +2051,7 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Symptom:** With background pipelines enabled, a material sampled from a game-generated atlas stays black for the whole scene, even after the pipeline cache warms up.
 - **Cause:** A game can draw a large offscreen colour texture once at load and sample it for the rest of the scene. If a background pipeline build skips those initial draws, the scene samples an untouched texture.
 - **Fix:** `DM_VK_PSO_FIRST_ATLAS` keeps draws into level zero of a square power-of-two offscreen 2D colour texture on the frame path for its first frame of rendering. This covers multiple passes in the same frame. Profiles below its default-gate epoch keep the existing async rules. The synchronous compile can delay the first frame that uses an affected target.
-- **Found on:** Tape to Tape on the RP6 with the Qualcomm system driver and background pipelines enabled.
+- **Found on:** [Tape to Tape](../../dm/games/0100D830204E0000/README.md#status) on the RP6 with the Qualcomm system driver and background pipelines enabled.
 
 ### Storage image views for textures with sRGB format lists on the Vulkan replay
 

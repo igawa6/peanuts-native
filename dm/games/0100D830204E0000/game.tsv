@@ -1,0 +1,26 @@
+# Tape to Tape 1.0.0 (Switch base), Unity 6000.0.68f1 IL2CPP and SDK 21.4.4.
+title_id	0100D830204E0000
+program_id	0100D830204E0000
+name	Tape to Tape
+
+build	v0	1.0.0	main=4d810482262962001e56c7a2990f24e7	subsdk0=fc537f0b21c880e89d6f247d22a150ca	sdk=148394139d9d26ca8afd5c9ba5d30601
+package	v0
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+
+# RP6 firmware reports the printed A, B, X and Y as Android BUTTON_A, BUTTON_B, BUTTON_Y and BUTTON_X.
+android_pad_map	BUTTON_A=A,BUTTON_B=B,BUTTON_X=Y,BUTTON_Y=X
+
+# The NPDM declares a 39-bit address space and 16 MiB of system resources.
+# Start from the surveyed Unity 6 layout. The host expands its alias region to 64 GiB on Android.
+address_space	39
+sys_resource	0x1000000
+# guess: the Unity 6 survey layout boots on Android; the minimum reserve and alias sizes were not measured.
+mem_reserve	0x140000000
+mem_alias	0x118000000
+
+shader_groups	/Data/=data
+shader_note	Tape to Tape shaders
+
+# Keep the first frame of the rink board atlas when background pipelines are active.
+baseline	3

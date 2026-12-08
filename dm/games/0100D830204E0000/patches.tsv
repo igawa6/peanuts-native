@@ -1,0 +1,10 @@
+format	1
+# Tape to Tape 1.0.0. Unity's GPU heap allocation and release discard these NVN address results.
+# On Vulkan the queries otherwise place the whole pool even for textures backed by separate images.
+cut	4d810482262962001e56c7a2990f24e7	0x17807d8	00013fd6	1f2003d5	Omit the unused nvnMemoryPoolGetBufferAddress call during allocation because the next instruction replaces w0
+cut	4d810482262962001e56c7a2990f24e7	0x1781964	00013fd6	1f2003d5	Omit the unused nvnMemoryPoolGetBufferAddress call during release because all paths replace x0 before a read
+# The range scan uses the guest address as a number and forwards only the offset within the matched pool.
+# ldr x0, [x0, #8] reads the address from the host's pool_t in dm/gfx/nvn/nvn_obj.h.
+cut	4d810482262962001e56c7a2990f24e7	0x17862e8	00013fd6	000440f9	Read the pool guest base without placing storage for a range comparison
+binding	what=Unity pool address queries that do not need placement	now=build	goal=host	purpose=frame rate	why=Unity discards two results and uses the third for a range comparison, while the Vulkan host copies each queried pool	checked=all three call sites and their return-value paths on Tape to Tape 1.0.0
+binding	what=Unity first-object search	now=build	goal=build	purpose=frame rate	why=Two first-object wrappers need the lowest accepted InstanceID and discard the rest of the sorted result	checked=Native filters, both managed wrappers and their return sites on Tape to Tape 1.0.0
