@@ -55,8 +55,9 @@ class FrameStepStatePageTest(unittest.TestCase):
                 encoding='utf-8',
             )
             env['DM_GAMES_DIR'] = str(tmp / 'games')
+            env['DM_GAME'] = '0100deadbeef0000'   # the rewrite loads only the selected profile's patch files
         else:
-            env.pop('DM_GAMES_DIR', None)
+            env.pop('DM_GAMES_DIR', None); env.pop('DM_GAME', None)
         subprocess.run(
             [sys.executable, str(REPO / 'dm/tools/patch_nso.py'), str(nso_path), str(out), 'main', '--target', 'android'],
             env=env,
