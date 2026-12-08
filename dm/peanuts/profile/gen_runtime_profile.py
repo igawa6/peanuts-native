@@ -61,6 +61,7 @@ SCALAR = {
     'AVC_REORDER': ('avc_reorder', 'int'),   # PEANUTS: movie_avc_android.c open_codec (game.tsv avc_reorder)
     'BASELINE': ('baseline', 'int'),   # PEANUTS: vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
     'ADDRESS_SPACE': ('address_space', 'int'),   # hle_svc.c mem_init_once, guest_layout.h (game.tsv address_space, the NPDM's address space type)
+    'MOVIE_EOS_LAST_TIME': ('movie_eos_last_time', 'int'),   # PEANUTS: hle_movie.c md_out_pts (game.tsv movie_eos_last_time)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {'SHARED_FONT_TTF': 'shared_font_ttf', 'NVN_API_MAJOR': 'nvn_api_major', 'NVN_API_MINOR': 'nvn_api_minor'}
@@ -107,6 +108,7 @@ LAYOUT = [
     ('avc_reorder', 'u32'),   # PEANUTS
     ('baseline', 'u32'),   # PEANUTS
     ('address_space', 'u32'),
+    ('movie_eos_last_time', 'u32'),   # PEANUTS
 ]
 
 
@@ -516,6 +518,7 @@ FIELD_NOTES = {
     'baseline': 'PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate\'s epoch the game keeps its old default)',
     'gpu_ts_segment': "game.tsv gpu_timestamps: 0 not set (the host's default, segment), 1 segment, 2 submission (dm/gfx/nvn/nvn_gpu_ts.h)",
     'address_space': "game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)",
+    'movie_eos_last_time': 'PEANUTS: game.tsv movie_eos_last_time (hle_movie.c md_out_pts)',
 }
 # Scalar macros whose call sites want an int (the field itself keeps its LAYOUT width): the #define casts, and the dump files print it as %d.
 INT_CAST = {'TEX_POOL_RANGE', 'AVC_REORDER', 'MOVIE_NV12_COLORSPACE'}

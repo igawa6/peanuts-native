@@ -119,6 +119,13 @@ The SDK's movie library (`movie::Decoder`, `movie::Extractor`), which the host t
 - **Check:** `t_movie_avc` (`dm/host/tests`) runs the drain through `md_pump` with synthetic pictures, with all output slots free and with two, and checks the SPS reader (POC types, scaling lists, chroma formats, truncated input). The game's `smoke.tsv` lets its intro finish without a skip press. On the Mac from a fresh save, the host before this fix never closed the intro's decoder in 180 s; the drain alone (with the old reorder depth of 4) and the drain with POC type 2's depth of 0 both had all 1,141 pictures out and the decoder closed, and the latter's screenshot shows Golden Playhouse.
 - **Open:** CRI hands the decoder zero timestamps, so the reorder queue, sorted by time, cannot reorder a CRI stream that has B-frames; none has been found yet. Catherine's later story movies and its movies on the iPhone have not been checked one by one.
 
+### An end-of-stream output at time 0 restarts the next movie's clock early
+
+- **Symptom:** the movie after another plays no picture and the screen stays black, while the first movie played; with `DM_MOVIE_TRACE` the player takes about 16 outputs of the second movie and shows none. <!-- PEANUTS -->
+- **Cause:** the game sends each movie's end-of-stream packet with time 0, and the host gave that time to the picture-less end-of-stream output. The game's movie player keeps the difference between a video output's time and the one before it and starts the next movie's clock from it: after a last picture at 3.28 s, every frame of the next movie was 3.28 s early, which the player's fetch (an unsigned compare) never found due. <!-- PEANUTS -->
+- **Fix:** `hle_movie.c` `md_out_pts`: with the profile's `movie_eos_last_time on`, a video end-of-stream output without a picture takes the last picture's time when its packet's is not later, as an Android decoder carries the stream's last time on it. Audio outputs, and every game without the row, keep the packets' times. <!-- PEANUTS -->
+- **Found on:** Spyro Reignited Trilogy 1.01 (`010077B00E046000`, player `main+0x2e88930`, fetch `main+0x2e89af0`): the title screen's movie after the logo movie. <!-- PEANUTS -->
+
 ## Output slots
 
 ### Output slot counts per decoder kind

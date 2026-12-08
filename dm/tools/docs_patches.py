@@ -161,6 +161,8 @@ SWITCH_BINDING = [
      'why': "an SPS without bitstream_restriction lets the decoder keep the level's whole DPB (6 pictures, 100 ms on c2.qti.avc.decoder) before its first picture, and the movie's player shows late pictures in bursts: the host measures each stream's reordering for every game since #2071 (av_android.h avc_rm_*; DM_AVC_REORDER_AUTO=0 for one run), so no profile needs the key; it still forces a bound for a stream the measurement leaves alone (POC type 1, fields)"}),
     ('movie_nv12_colorspace', '', {'what': 'per-game nv12-colorspace override for movie decoders (1..5)', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',   # PEANUTS
      'why': "for games whose movie shader expects a fixed nv12-colorspace (e.g. 2 for Devil May Cry 3 SE) even when the H.264 stream has no VUI"}),
+    ('movie_eos_last_time', 'on', {'what': "a video end-of-stream output without a picture keeps the last picture's time", 'now': 'game', 'goal': 'host', 'purpose': 'runtime',   # PEANUTS
+     'why': "the game sends its end-of-stream packets with time 0 and starts the next movie's clock from the difference: the last picture's time for every game once it is checked on the other games' movies"}),
     ('av1_decoder', '', {'what': 'frame-parallel dav1d for AV1 movies', 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',
      'why': "the default decoder drops frames of this game's movies on the phone; frame-parallel dav1d for every game once it is checked on the other games' movies"}),
     ('vconv_range', '', {'what': 'CPU vertex conversion over the vertices a draw reads', 'now': 'game', 'goal': 'host', 'purpose': 'power',
