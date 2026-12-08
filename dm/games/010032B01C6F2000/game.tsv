@@ -26,8 +26,6 @@ zip_store	.mp4:.pak:.ttf:.wav
 # Unreal's virtual-address and alias-region values from the survey, not measured on a device; kept from the closest Unreal 4 profile.
 mem_reserve	0x1028000000
 mem_alias	0x1000000000
-mem_stack	0x10000000
-app_pool	0xCD500000
 # the NPDM declares 200 MB of system resource
 sys_resource	0xc800000
 
