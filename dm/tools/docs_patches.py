@@ -316,6 +316,7 @@ PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why
     ('0100CE4010AAC000', 'ThreadedStreamBuffer rule check: 8 loads', {'class': 'enhance', 'why': _TSB_CHECK + ' (8 in main 1.0.3, as in 1.0.0)'}),
     ('0100ECD018EBE000', 'frame step floor 2 → 1 vsync, and its frame step', {'class': 'enhance', 'why': '60 fps: the console runs it at 30'}),
     ('0100F2C0115B6000', '60 fps frame step and render scale', {'class': 'enhance', 'why': '60 fps and a render scale choice'}),
+    ('0100D0B01C4F4002', "the engine's frame limit getter returning 60 on the Switch path", {'class': 'enhance', 'why': "60 fps: the Switch path of the game's frame limit returns 30"}),
 ]
 
 

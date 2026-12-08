@@ -1,0 +1,7 @@
+format	1
+# 60 fps. The engine's frame limit getter (main+0x114474) reads the config key of its platform: FPSLimiter.FPS_PC / FPS_PS5 / FPS_XSX / FPS_XSS are 60 in config/mgs4.scalability*.ini, and the
+# Switch's FPSLimiter.FPS_NX is 30, which the game returns when it is set and also when it is empty (the constant at main+0x114554). The Switch path now always returns 60, so the ini stays the
+# player's own. A workaround on a console constant (README.md, Status)
+cut	3e7443aca182388f98e13069311fb51f	0x114550	200b0036	1f2003d5	engine frame limit getter, Switch path: tbz w0,#0 (the ini value is set) → nop (fall through to the constant)
+cut	3e7443aca182388f98e13069311fb51f	0x114554	c0038052	80078052	engine frame limit getter, Switch path: mov w0,#0x1e (30 fps) → mov w0,#0x3c (60 fps)
+binding	what=the engine's frame limit getter returning 60 on the Switch path	now=build	goal=build	purpose=frame rate	why=the getter's keys and constants are this game's own; the other platforms' keys already say 60; the logic at 60 is checked on the opening, the menus and the first scenes only	checked=main 3e7443aca182388f98e13069311fb51f: the getter (platform switch, FPSLimiter.FPS_* keys, the 30 and 60 constants) found by disassembly; config/mgs4.scalability*.ini read
