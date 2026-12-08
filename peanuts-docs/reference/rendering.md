@@ -1956,6 +1956,13 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Found on:** [Xenoblade Chronicles X: Definitive Edition](../../dm/games/0100453019AA8000/README.md), on the system Qualcomm driver (which needs placeholders).
 <!-- PEANUTS end -->
 
+### Color placeholders bound to 2D depth comparisons (Android)
+
+- **Symptom:** Vulkan validation reports `VUID-vkCmdDrawIndexed-None-06479` on a draw that binds an sRGB color image to a 2D depth comparison.
+- **Cause:** Unity supplies a color placeholder to its inactive shadow lookup. The translated SPIR-V still issues the comparison before applying shadow strength. Vulkan requires a view that supports depth comparison, even when the shader later discards the result.
+- **Fix:** the replay's per-draw lookup substitutes a zero-initialized 1×1 Depth16 view for a color image in a 2D comparison slot and keeps the guest sampler. The replay prepares the view before draws and holds it resident. If preparation fails, the slot goes through unbound-image handling and the next submission can try again. An unbound combined depth binding uses a comparison sampler that returns zero. Only the plain 2D comparison slot changes: an unbound array or cube comparison slot keeps the 1×1 view of its shape. The texture pool keeps the game's original view.
+- **Found on:** Tape to Tape. Turnip validation reported ten comparison errors before the change and zero after it on the Quick Game route.
+
 ### Textures of two formats over one image on the Vulkan replay
 
 - **Symptom:** (Android) `[RED] vk: image VkFormat 37 (NVN 0x25, 2304x1296) asked for a view as VkFormat 122, which its format list does not have: viewed in its own format`.
