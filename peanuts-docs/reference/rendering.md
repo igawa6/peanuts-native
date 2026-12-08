@@ -1498,6 +1498,13 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 - **Fix:** the surface lists INHERIT; the host keeps the crop (`hle_vi.c`) and the Vulkan present shows only that rectangle.
 - **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md).
 
+### Handheld touch and the direct Vulkan picture on Android
+
+- **Symptom:** Fit in a window wider than 16:9 or a reduced Picture size can send a tap away from the item under the finger. At 80% size in a 1920×1080 window, the old presentation filled the window while the touch area started 192 pixels in and 108 pixels down.
+- **Cause:** The direct Vulkan bridge lets Android scale the VI source crop to its SurfaceView. It does not use the NVN present's destination rectangle. The launcher already mapped touch to its fitted rectangle.
+- **Fix:** `TouchControls` applies that same rectangle to the direct Vulkan SurfaceView's scale and position. The on-screen controls and finger coordinates still use the enclosing game area. The bridge keeps its VI buffer crop. Checked with launcher geometry tests and an Android build. Live touch validation is open.
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md).
+
 ### Linear images alias their memory
 
 - **Cause:** staging images (`VK_IMAGE_TILING_LINEAR`, filled by the CPU and copied with `vkCmdCopyImage`) and one sampled 4x4 image alias their memory as on the Switch.

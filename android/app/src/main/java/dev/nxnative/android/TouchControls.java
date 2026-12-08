@@ -13,6 +13,7 @@ import android.graphics.Shader;
 import android.util.TypedValue;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.widget.CheckBox;
@@ -66,6 +67,7 @@ final class TouchControls extends View {
 
     private final boolean input;   // the host takes touches (nxhost_input_touch)
     private final boolean host;    // a host is loaded in this process; without one (Settings' preview and editor, withoutHost) touches light the controls in Java
+    private final SurfaceView directSurface;
     private SharedPreferences prefs() { return Prefs.open(getContext(), "touch_controls"); }   // read again when the other process wrote it (Prefs.open)
     private boolean available;     // the host takes a layout (nxhost_touch_controls_set): the controls can be drawn
     private boolean shown = true;
@@ -153,15 +155,23 @@ final class TouchControls extends View {
     private final RectF rect = new RectF();
     private final ControlsPainter painter = new ControlsPainter(getResources().getDisplayMetrics().density);   // the controls' look and colours
 
-    TouchControls(Context c, boolean input) { this(c, input, true); }
+    TouchControls(Context c, boolean input) { this(c, input, true, null); }
+
+    /** In a game drawn by direct Vulkan: its surface is kept on the picture rectangle (layout) */
+    TouchControls(Context c, boolean input, SurfaceView directSurface) { this(c, input, true, directSurface); }
 
     /** The controls without a game or host (Settings' preview and its editor): always drawn, over a dark sample picture; a touch lights the control */
-    static TouchControls withoutHost(Context c) { return new TouchControls(c, false, false); }
+    static TouchControls withoutHost(Context c) { return new TouchControls(c, false, false, null); }
 
-    private TouchControls(Context c, boolean input, boolean host) {
+    private TouchControls(Context c, boolean input, boolean host, SurfaceView directSurface) {
         super(c);
         this.input = input;
         this.host = host;
+        this.directSurface = directSurface;
+        if (directSurface != null) {
+            directSurface.setPivotX(0);
+            directSurface.setPivotY(0);
+        }
         readPrefs();
         rule.wake(android.os.SystemClock.uptimeMillis());
         shown = !host || prefs().getBoolean("shown", true);   // the preview shows the controls even when they were hidden in a game
@@ -420,6 +430,13 @@ final class TouchControls extends View {
         }
         float[] p = PictureFit.rect(w, h, placeX, placeY, stretch, pictureSize, aspect);
         picX = p[0]; picY = p[1]; picW = p[2]; picH = p[3];
+        if (directSurface != null) {
+            // Android stretches the guest's cropped buffer to its surface. Place that surface in the same rectangle used for touch.
+            directSurface.setScaleX(picW);
+            directSurface.setScaleY(picH);
+            directSurface.setTranslationX(picX * w);
+            directSurface.setTranslationY(picY * h);
+        }
         if (input) {
             Native.picturePlace(placeX, placeY); Native.touchLayout(w, h, picX, picY, picW, picH);
             SharedPreferences t = prefs();   // the feel: no rows yet, the defaults unless the store has values
