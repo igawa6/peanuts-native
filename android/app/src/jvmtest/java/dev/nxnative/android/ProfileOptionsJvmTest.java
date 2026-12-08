@@ -13,6 +13,10 @@ public final class ProfileOptionsJvmTest {
         String prefix = "0100000000000000\tTest game";
         String build = "0123456789abcdef0123456789abcdef";
         Profile baseline = Profile.parse(prefix + "\t0\t\t").get(0);
+        String padMap = "BUTTON_X=Y,BUTTON_Y=X";
+        Profile mapped = Profile.parse(prefix + "\t".repeat(56) + padMap).get(0);
+        check(mapped.padMap.equals(padMap), "controller mapping survives profile parsing");
+        check(baseline.padMap.isEmpty(), "older profile tables have no controller mapping");
         Profile tuned = Profile.parse(prefix + "\t".repeat(45) + "TestModel|" + build).get(0);
         check(!baseline.threadTuningMatches("TestModel", build), "older table has no tuning");
         check(tuned.threadTuningMatches("TestModel", build), "matching model and build enable tuning");

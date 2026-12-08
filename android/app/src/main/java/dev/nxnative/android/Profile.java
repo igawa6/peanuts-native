@@ -27,6 +27,7 @@ final class Profile {
     String resolution = "";   // what Game resolution sets (build.gradle resolutionOf): "window" (window_fn rows), "scale:<choice>=<scale>/<console|handheld>,…" or "" (nothing: not offered)
     String gpuTs = "segment";   // game.tsv gpu_timestamps (build.gradle gpuTsOf; without a row the host's default, segment): "segment" or "submission", what the host does without DM_NVN_GPU_TS (Game settings › GPU timing)
     String window = "";   // game.tsv android_window (build.gradle windowOf): the default Game resolution when the player chose none (Prefs.gameWindow), "" for the main screen's
+    String padMap = "";   // game.tsv android_pad_map (Prefs.padMap)
     boolean vegetationDetail;
     List<Option> options = Collections.emptyList();
     List<OptionGroup> optionGroups = Collections.emptyList();   // PEANUTS: game.tsv option_group rows (build.gradle optionGroupsOf): options shown as one radio choice
@@ -562,6 +563,7 @@ final class Profile {
             p.fpsLocks = c.length > 54 ? c[54] : "";   // PEANUTS: fps_lock
             p.drsFloors = c.length > 55 ? c[55] : "";   // drs_floor
             p.onlinePlay = c.length > 56 ? c[56] : "";   // online_play (Nextendo)
+            p.padMap = c.length > 57 ? c[57] : "";   // android_pad_map
             out.add(p);
         }
         return Collections.unmodifiableList(out);
