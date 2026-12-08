@@ -336,6 +336,25 @@ static void unref_locked(vka_img *im) {
         unref_locked(p); return; }
     if (im->cpu_dirty) redo_forget_locked(im);   // PEANUTS(upstream-candidate): the re-read queue holds images by pointer: this one leaves it before it is freed
     live_del(im);
+    // PEANUTS begin: release strictly block-aligned interior pages of a destroyed tracked texture when no other live tracked image covers them,
+    // so streaming pool allocators reusing freed texture slots do not fault and trigger fault_run re-uploads on live neighbors.
+    if (im->track && !im->pdead && im->mem && !im->vpool && im->L.size >= 4096) {
+        size_t blk = nvn_dirty_block_bytes();
+        if (!blk) blk = (size_t)getpagesize();
+        uintptr_t a = ((uintptr_t)im->mem + blk - 1) & ~(uintptr_t)(blk - 1);
+        uintptr_t e = ((uintptr_t)im->mem + im->L.size) & ~(uintptr_t)(blk - 1);
+        if (e > a) {
+            int overlap = 0;
+            for (int i = 0; i < g_nlive; i++) {
+                vka_img *o = g_live[i];
+                if (!o->track || o->gpu_owned || o->pdead || !o->mem || o->vpool) continue;
+                uintptr_t oa = (uintptr_t)o->mem, oe = oa + o->L.size;
+                if (oe > a && oa < e) { overlap = 1; break; }
+            }
+            if (!overlap) nvn_dirty_unprotect_unused((const void *)a, (size_t)(e - a));
+        }
+    }
+    // PEANUTS end
     for (int i = 0; i < g_nbig; i++) if (g_big[i] == im) { g_big[i] = g_big[--g_nbig]; break; }
     g_img_bytes -= im->bytes;
     if (im->soft) { g_soft_n--; g_soft_bytes -= im->soft_saved; }
@@ -2634,6 +2653,28 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
         }
         if (im && !im->inited) {
             im->vmin = vmin;
+            // PEANUTS begin: when a new CPU-filled compressed texture is created over guest pool memory whose storage overlaps an older
+            // CPU-filled compressed image not used this frame (e.g. a streaming texture pool reusing memory without nvnTextureFinalize, which is
+            // a no-op on Switch NVN), evict the overwritten zombie image now so it neither leaks VRAM until LMK nor keeps mprotect/re-upload
+            // tracking alive over the new texture's pages. redirty_ids() ensures any future use recreates it transparently.
+            if (compressed(&im->f) && (mode == ST_TRACK || mode == ST_FILL) && im->mem && !im->vpool && im->layers == 1) {
+                uintptr_t a = (uintptr_t)im->mem, e = a + im->L.size;
+                uint64_t cf = vka_frame();
+                static uint64_t g_over_evict;
+                for (int i = g_nlive - 1; i >= 0; i--) {
+                    vka_img *o = g_live[i];
+                    if (o->gpu_owned || !o->from_mem || !compressed(&o->f) || o->vpool || o->layers != 1 || o->is_video) continue;
+                    if (o->nkids || o->par || o->holds || o->rw_pend || o->cpu_dirty || !o->mem) continue;
+                    if (cf && o->last_frame >= cf) continue;
+                    uintptr_t oa = (uintptr_t)o->mem, oe = oa + o->L.size;
+                    if (oe <= a || oa >= e) continue;
+                    img_evict_locked(o);
+                    g_over_evict++;
+                    if (g_over_evict <= 4 || !(g_over_evict & (g_over_evict - 1)))
+                        VLOG("image cache: evicted %llu overwritten CPU-filled compressed texture(s) on storage reuse", (unsigned long long)g_over_evict);
+                }
+            }
+            // PEANUTS end
             live_add(im);
             if (atomic_load_explicit(&vka_rb_track, memory_order_relaxed)) rb_created_locked(im);   // PEANUTS: texture readback: nothing of it is copied out before this batch is on the queue (vka_readback.inc)
             if (compressed(&im->f) && im->mem) { // PEANUTS (PR #167)

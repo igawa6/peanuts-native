@@ -295,6 +295,13 @@ Games read this count as a position in their own command memory and size their h
 - **Found on:** [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md). Found with a check that reports a bind record holding more than 32 handles (`[RED] bind record … overwritten after recording`), then `DM_PROBE_WATCH` on that word.
 - **Note:** any other command a game patches this way needs the same: find the readers of the `GetCommandMemoryUsed` slot first.
 
+### A memory callback that calls a null handler
+
+- **Symptom:** `CRASH sig=11 addr=0 pc=0` with `lr` a few instructions into the game's command memory callback, the backtrace through `cmd_alloc_keep` (`libnxhost.so`) under an NVN record call; the digest says `crash-game-jump`.
+- **Cause:** nn::gfx gives NVN one memory callback for every command buffer, a dispatcher that calls the out-of-command-memory handler set on the nn::gfx command buffer without checking it. A game that sizes a buffer for hardware commands sets no handler, and on hardware the callback never runs. Our records are larger than the driver's commands, so such a buffer runs out and the host calls the dispatcher, which branches to 0. Super Smash Bros. Ultimate uploads textures in Adventure from a command buffer on the worker's stack with 256 bytes of command memory: after 64 bytes of records, the copy record and the 16 bytes kept after it needed 216 of the 192 left (`*x19` is the `cmd_t`, `cb` the dispatcher at `main+0x31be0`, `x0` its user data, the null call at `main+0x31c10`).
+- **Fix:** the host calls the callback through `cmd_cb_call` (`hle_nvn.c`). A fault hook (`cmd_cb_fault`) takes a branch to 0 from a call (`BLR`, or `BL` to code that branched on to 0) in the first 0x100 bytes of the callback the thread is in back to the instruction after the call, as if the handler added nothing, and `cmd_alloc_keep` lends a host segment at once ([Host-lent command memory segments](#host-lent-command-memory-segments)). The first such call is logged once (`the game's memory callback … called a null function`). A null call deeper in the callback, or anywhere else, still crashes. Every game; no profile key. `t_nvn` 5e.
+- **Found on:** [Super Smash Bros. Ultimate](../../dm/games/01006A800016E000/README.md) 13.0.5, entering Adventure (World of Light) on Android (GitHub issue #1424). Mario Tennis Aces' first match frame crashes in the same dispatcher (pull request #1303).
+
 ## Queues and syncs
 
 ### Bindings belong to each queue

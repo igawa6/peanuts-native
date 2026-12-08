@@ -65,7 +65,7 @@ extern vka_fns vk;   // a missing optional entry point is NULL
 // VKA_ENV("DM_VK_<NAME>", def) is a DM_VK_* switch's value as a number (strtod; unset or empty = def), cached per call site: one relaxed load and a compare while nothing changed.
 // A live "env KEY=VALUE" control line (android/TESTING.md "Live control") bumps vka_env_gen at a frame boundary and every call site reads its switch again on its next call.
 // Read switches through it, not getenv: a switch that cannot change while running (it sizes a device object, a cache) goes into vka_ctl.c's restart-only table.
-// Unset, a switch with a default gate gives its old default to a game whose baseline is below the gate's epoch (vka_gate.h, docs/development.md "Default gates")
+// Unset, a switch with a default gate gives its old default to a game whose baseline is below the gate's epoch (vka_dgate.h, docs/development.md "Default gates")
 // A call site can run on two threads at once (the game's and the replay worker's): v is atomic (no torn read), and only one thread at a time refreshes a cache, and only to a
 // newer generation (vka_env_slow), so a thread that read the value before a change cannot store it over a newer one while gen says current
 typedef struct { _Atomic uint32_t gen; _Atomic double v; } vka_envc;
@@ -100,6 +100,7 @@ typedef struct {
     int minmax;      // samplerFilterMinmax (Vulkan 1.2): NVN's min / max sampler reduction (vka_tex.c sampler_of)
     int draw_count;                                 // drawIndirectCount (Vulkan 1.2): an indirect-count multi-draw's count read by the GPU (vka_draw.c vka_mdi_gpu)
     int push_desc, vin_dyn, null_desc, idx8, divisor, logic_op, dual_src, geom, tess, depth_clamp, fill_lines, depth_bias_clamp, multi_vp, a2c;
+    int vin_scaled_cvt;   // PEANUTS: integers read as float (NVN *_UI2F / *_I2F) fetched as integers and converted in the vertex shader, not through USCALED / SSCALED (DM_VK_VIN_SCALED_CVT)
     int vstores, fstores;   // vertexPipelineStoresAndAtomics, fragmentStoresAndAtomics: texture-use feedback of the pool (vka_tex.c "Texture pool reads") writes from those stages
     // NVN2 task and mesh programs (VK_EXT_mesh_shader: mesh = meshShader, task = taskShader too; DM_VK_MESH=0 leaves it off): their shaders are refused without it (vka_shader.c refusal)
     // and their draws skipped. mesh_inv / task_inv: the largest workgroup (maxMeshWorkGroupInvocations / maxTaskWorkGroupInvocations); mesh_out_v / mesh_out_p: the most vertices /

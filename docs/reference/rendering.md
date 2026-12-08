@@ -1275,6 +1275,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Open:** a stencil, depth-stencil or colour destination without `BLIT_DST` is not copied, with a `[RED]` line.
 - **Found on:** Mario Tennis Fever (`0400D4201C6EA000`, profile in pull request #268): its shadow map's level 0 to level 1, 3584x3584 D32, Odin 3 (Adreno 830), Qualcomm's driver, 2026-11-13. [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) takes the path once there (a 360x202 depth copy).
 
+### Plain texture copies clamped to subresource dimensions (Android)
+
+- **Symptom:** (Android, Vulkan) neon rainbow blocks, 16-row horizontal venetian-blind stripes in half-resolution/bloom targets, and scanline corruption in unrelated textures (such as an R8 font atlas) on Turnip; immediate GPU page fault / hang on Qualcomm's system driver on the first 3D frame.
+- **Cause:** `copy_t2t` (`dm/gfx/vk_android/vka_exec.c`) passed `c->sr.width` and `c->sr.height` straight into `vkCmdCopyImage` without clamping against the source and destination mip dimensions (`level_size`). NVN clips `CopyTextureToTexture` to the subresource extents, whereas passing an oversized region to `vkCmdCopyImage` is undefined in Vulkan and overflows out of the destination image on Adreno into neighboring images in the same `vka_imgmem` block (or triggers a GPU page fault on Qualcomm).
+- **Fix:** general, every game. `t2t_clamp_extent` (`dm/gfx/vk_android/vka_t2tpath.h`; test `t_android_t2tpath.c`) clamps the plain copy width and height to `min(sw - sx, dw - dx)` and `min(sh - sy, dh - dy)` (and `copy_t2t` clamps 3D depth as well), passing the clamped extent both to `vkCmdCopyImage` and to `vka_tex_mirror_mip`. Copies with no positive overlap are skipped with a once-logged red line.
+- **Found on:** BioShock Infinite: The Complete Edition (`0100D560102C8000`): resolves 960x540 and 480x270 targets via `CopyTextureToTexture` with a 1920x1080 copy rectangle; clamping eliminated all corruption on Turnip Gen8 V39 and unblocked the 3D Columbia title scene on Qualcomm's system driver (`0x802fa001`), Galaxy S24 Ultra, 2026-12-04.
+
 ### A resolution scale that left the scene at 1x (Android)
 
 - **Symptom:** (Android, Vulkan; PEANUTS, an entry of this fork; `DM_RES_SCALE`) at a Resolution scale above 1x the 3D picture is no sharper, or a little softer, than at 1x, while the HUD is sharp; the log's `res scale:` lines show the scene's targets scaled up and then `down (pass mix)` with `its pass has a target that cannot be scaled`, or `down (fetch mix)` with `a shader fetches from it by pixel beside unscaled textures`, and the statistics line ends with `passes per frame N scaled / M at 1x` where M is most of the frame.
@@ -1415,6 +1422,17 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 - **Fix:** Metal's integer vertex formats convert to the shader's float type; a buffer layout no mapped attribute uses is left out.
 - **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md).
 
+### Scaled vertex formats on Qualcomm's driver (Android)
+
+<!-- PEANUTS -->
+- **Symptom:** (Android, Qualcomm's own driver 512.676 on an Adreno 740) a game's 2D interface draws its text but none of its shapes or pictures: frames, borders, button glyphs, logos, a compass. Turnip on the same phone draws all of it. No `[RED]` line, no failed pipeline; `DM_VK_PUSH_DESC=0` changes nothing.
+- **Cause:** NVN's integers read as floats (`*_UI2F` / `*_I2F`, 0x51-0x68) became Vulkan's `USCALED` / `SSCALED` vertex formats (`vka_draw.c` `vin_format`). Eden and yuzu never give those formats to Qualcomm's driver (`vulkan_device.cpp`: `must_emulate_scaled_formats`, "Qualcomm drivers require scaled vertex format emulation"; Turnip takes them): they fetch the integer format and convert in the shader. Scaleform's tessellated shapes and bitmap fills carry their positions as 16-bit integers (`XY16i`), its glyphs do not, which fits text drawn and shapes lost.
+- **Fix:** `DM_VK_VIN_SCALED_CVT` (on with Qualcomm's driver, `[auto]` line; restart): such an attribute of 8 or 16 bits is fetched in its own integer format and the vertex module converts each load to float (`vka_spv_vin_retype` with the `VKA_VIN_CVT` bits of the retype masks: `OpConvertUToF` / `OpConvertSToF` where an integer-fed input gets `OpBitcast`). The log names each format once (`vertex attribute format 0x.. (integers read as floats) ... converted in the shader`) and, at device creation, how many scaled formats the driver lists without `VERTEX_BUFFER`. `=0` uses the scaled formats, as before.
+- **Check:** Skyrim's title menu, 5 elements (banner frame and arrows, two button glyphs, an arrow, the logo) on the Odin 2 (512.676): unset 5/5, `=0` 0/5, `=0` with `DM_VK_PUSH_DESC=0` 0/5, unset with `DM_VK_PUSH_DESC=0` 5/5. Turnip 27.0.0-R2: unset (off) 5/5, `=1` 5/5 and the menu pixel-identical. Skyrim's format is 0x5a (two 16-bit integers read as floats, `R16G16_SSCALED`, fetched as `R16G16_SINT`); the driver lists all 6 scaled formats without `VERTEX_BUFFER`.
+- **Open:** on the same driver, with the switch on or off, Skyrim still draws smoke as black blocks and misses a banner and a rug; checkerboard patterns on some alpha-tested surfaces were not compared with the switch off.
+- **Found on:** The Elder Scrolls V: Skyrim (`01000A10041EA000`; Scaleform menus and HUD; Odin 2 and Thor, Adreno 740, 512.676).
+<!-- PEANUTS end -->
+
 ### Viewport and scissor persist across render passes
 
 - **Symptom:** menus 1.5x too big in handheld mode (the file-creation dialog cut off at the right edge).
@@ -1480,6 +1498,12 @@ A game that renders with Vulkan (a profile's `guest_vulkan` or `guest_spirv` row
 - **Symptom:** `CRASH` in `libvulkan_freedreno.so` `vkResetCommandPool` after the first three presents; the pool handle is a command buffer, or garbage.
 - **Cause:** the game indexes its per-frame arrays (command pools, command buffers) with the acquired image index and has as many entries as the `minImageCount` it asked for. The Switch gives exactly that many images; Android's swapchain adds the compositor's buffers (4 images for 3), so image 3 read past the arrays.
 - **Fix:** the swapchain is made again with a lower `minImageCount` until it has as many images as the game asked for (`guest swapchain: 3 images for minImageCount 2 (game asked 3)`).
+
+### At least four images on Android 15 and later (guest Vulkan)
+
+- **Symptom:** a crash after the first three presents on Android 15, 16 and 17 (Adreno 722, 750, 830 and 840, with Qualcomm's driver and with Turnip): `guest vkResetCommandPool: handle … is a command buffer: reset as one`, then `CRASH sig=11 addr=0x71 pc=main+0x4b41ac` on Hades' `RenderThread`.
+- **Cause:** the surface of Android 15 and later says at least 4 images (`guest surface caps: … images 4..64`; the AYN Thor's Android 13 says 3). The game then asks for 4 (`game asked 4`), but its per-frame arrays still have 3 entries, so image 3 reads past them. Android gives no fewer than 4, so the fix above cannot help.
+- **Fix:** the guest's images are the host's own, so the game is told a minimum of at most 3 (`guest surface caps for the guest: images from 3 (Android 4)`, then `game asked 3`). The Android swapchain keeps the surface's minimum (`guest swapchain: 4 Android images for the guest's 3 (the guest gets its own in turn)`); the guest gets its images in turn, and each present goes to the Android image its acquire took. Checked with Hades on a Samsung Galaxy S24 Ultra (Android 17, Adreno 750, Qualcomm's driver: 60 fps for five minutes), a Retroid Pocket Duo (Android 16, Adreno 722, Turnip: 60 fps, Home and back twice) and an AYN Odin 3 (Android 15, Adreno 830, Turnip: 59.8 fps for two minutes).
 
 ### SUBOPTIMAL presents (guest Vulkan)
 
@@ -2182,3 +2206,13 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
   - **Why a copy rather than SPIR-V `Aliased` + `Coherent`:** which storage bindings alias depends on runtime texture IDs, so marking them in SPIR-V would require either decorating every multi-storage compute shader in the offline chain (forcing a chain rebuild and losing non-aliasing optimizations everywhere) or compiling pipeline variants on first alias hit. Moreover, `Aliased` and `Coherent` only constrain compiler reordering and cache visibility rather than preventing cross-wave/cross-format read-vs-write hazards on shared Adreno tiles/UBWC blocks or scaled coordinates without an execution barrier across waves. Copying the read-only subresource upfront guarantees pre-dispatch snapshot semantics with no SPIR-V rewrite (`Aliased` + `Coherent` was not A/B-tested on Qualcomm's driver).
 - **Found on:** DOOM (2016), `0100416004C00000` (its note comes with the game's bring-up).
 <!-- PEANUTS end -->
+
+<!-- PEANUTS(upstream-candidate) begin -->
+### Multisample depth resolves skipped on Vulkan (Android)
+
+- **Symptom:** (Android) `[RED] vk: depth resolve is not on Vulkan yet` once per run; 3D geometry occludes inconsistently or disappears behind backgrounds when a game resolves an MSAA depth buffer (`DM_COPY_RESOLVE` with `samples > 1` on a depth aspect). <!-- PEANUTS(upstream-candidate) -->
+- **Cause:** `copy_t2t` (`dm/gfx/vk_android/vka_exec.c`) handled `VK_IMAGE_ASPECT_COLOR_BIT` resolves with `vkCmdResolveImage` and logged `depth resolve is not on Vulkan yet` without resolving depth textures.
+- **Fix:** reuse `t2t_depth_draw` (`dcp_pipeline(VkFormat f, int ms)`) with a dedicated `sampler2DMS` sample-0 fragment shader (`vka_depthresolve_frag` in `dm/gfx/vk_android/vka_depthcopy_spv.h`) for `VK_IMAGE_ASPECT_DEPTH_BIT` resolves (`copy_t2t`), drawing a full-screen depth triangle instead of calling empty-pass `VkRenderingInfo` depth resolve attachments. Stencil-only resolves remain unimplemented (`stencil-only resolve is not on Vulkan yet`).
+- **Found on:** DARK SOULS: REMASTERED 1.0.3 (`01004AB00A260000`) on AYN Thor (`PurpleVK T30` and Qualcomm `512.676.53`: `[dm] [vk] depth resolve drawn (format 130): serial 24 level 0 -> serial 12 level 0, 1920x1080`, `0` depth-resolve REDs, restored depth occlusion).
+- **Check:** `make -C dm/host/tests GAME=0100000000010000 B=/tmp/b /tmp/b/t_android_depth_resolve` (validates embedded `vka_depthcopy_frag` / `vka_depthresolve_frag` SPIR-V headers and `vka_t2tpath.h`), `spirv-val --target-env vulkan1.1`, plus `nxreplay` on Turnip and Qualcomm (`0` depth-resolve REDs).
+<!-- PEANUTS(upstream-candidate) end -->
