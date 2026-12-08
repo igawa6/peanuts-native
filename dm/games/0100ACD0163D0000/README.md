@@ -4,6 +4,25 @@ Update 1.0.5 (v327680) over the base game; the base NSP is a 7 MB stub and the u
 
 Two pull requests brought this game up before this profile, separately: [#339](https://github.com/seedds/nxnative/pull/339) / [#340](https://github.com/seedds/nxnative/pull/340) and [#384](https://github.com/seedds/nxnative/pull/384). This port was done on its own and then checked against them; what it takes from them is named below.
 
+## Status
+
+- **Android:** on the release list since 0.1.9 (Android, below). 60 fps from 0.1.11 (`present_interval display`, `fps_limit 60`, `fps_modes 30,60`, `thermal_cap 1`; [Frame rate](#frame-rate)). On a phone without a fan the GPU clock is cut within minutes and 60 does not hold (Tested on).
+- **Mac:** 30 fps in the diner (Frame rate).
+
+## Tested on
+
+| Device | Driver | Build | Result |
+|---|---|---|---|
+| Galaxy Z Fold 8 (SM-F971B, Adreno 840), Android 17 | Turnip Gen8 V39 (`git-2648b2059f`) | a test build of another host branch with these frame-rate rows, before `thermal_cap`; 2026-12-08 | about 20 minutes of play at the 60 limit, charging: 55 to 60 fps for the first 2 minutes (GPU p50 6 to 12 ms), then thermal status 3 (severe), CPU caps 1.67/1.63 GHz, and 29 to 50 fps (GPU p50 22 to 32 ms) for the rest; frame time p50 23.8 ms, p95 30.9 ms over the run; memory footprint peak 2811 MiB; no crash, 0 audio underruns; Road markings fix on |
+| Galaxy Z Fold 8, as above | as above | the same host branch, game's own 30 (before these rows); 2026-12-07 | about 3 minutes: 30 fps, GPU p50 10 ms |
+| Galaxy S24 Ultra (Adreno 750), Android 17 | Turnip Gen8 V39 | 0.1.11.2, game's own 30; 2026-12-08 | Batmobile on Bleake Island, docked: GPU p50 7.6 ms at a 1000 MHz GPU clock, about 20 ms once the phone cut it to 366 MHz within 2 minutes; Road markings fix off: about 35 % less GPU time at the same clock, no blocks seen in the frames checked |
+
+## Builds
+
+| Build | Display version | `main` |
+|---|---|---|
+| v327680 (update) | 1.0.5 | `feae83dc…` |
+
 ## What it needs
 
 | Setting | Where | Why |
@@ -38,8 +57,10 @@ No frame-rate key: the game asks for present interval 2 and runs at 30 fps, as o
 
 ## Frame rate
 
-- **Current:** 30 fps in the diner on the Mac (an Apple M6, headless): frame time p50 33.4 / p95 42.8 ms, GPU p50 9.7 ms, about a minute after it loaded; the first seconds there are slower while pipelines are built on first use (p50 41.8 ms), and there is no `pso_manifest.tsv` yet. #384 runs it at 60 with `present_interval display` (the engine's own cap is 62); not taken here.
-
+- **Current:** 30 fps in the diner on the Mac (an Apple M6, headless): frame time p50 33.4 / p95 42.8 ms, GPU p50 9.7 ms, about a minute after it loaded; the first seconds there are slower while pipelines are built on first use (p50 41.8 ms), and there is no `pso_manifest.tsv` yet.
+- **What holds 30** (`main` 1.0.5, `feae83dc…`, from the disassembly): the window is built with present interval 2 (`nvnWindowBuilderSetPresentInterval(…, 2)`, `mov w1, #2` at `main+0xb6ce70`, in the window setup at `main+0xb6caa0`); `nvnWindowSetPresentInterval` is never called, so there is no value in memory to write, and FPSLocker Warehouse lists this build as needing no patch. The engine's own limit is `UGameEngine::GetMaxTickRate` (`main+0x1283dd4`): `MaxSmoothedFrameRate`, 62 in `Switch-BmEngine.ini`.
+- **The game steps by the measured time.** The time update (`appUpdateTimeAndHandleMaxTickRate`, `main+0x1932960`) sets the frame's delta from the measured time, with no clamp (`MaxDeltaTime=0.0`); the world time advances by delta times time dilation (`main+0x1292afc`). The fixed step (`GUseFixedTimeStep` `main+0x4840464`, `GFixedDeltaTime` `main+0x32b6568`, 1/30 s) is off in a retail start: only `-USEFIXEDTIMESTEP`, the console command or the benchmark mode turn it on, and the Batmobile's script function `SetUseFixedTimeDelta` (`main+0x1952ef8` → `main+0x1fcf7b0`). The 1/30 s constants in the code are upper clamps (`min(delta, 1/30)`) or durations. Physics substeps (`MaxPhysicsSubsteps 5`) and the PhysX vehicle use the frame's delta.
+- **Android:** `present_interval display` (one frame per display tick) and the host's frame limit (`fps_limit 60`, `fps_modes 30,60`): 60 by default, 30 as a choice, Game owned the game's own 30. `thermal_cap 1` holds 30 while Android reports severe heat.
 ## Mac routes
 
 - Build with `scripts/build_ipa_from_nsp.py <dump folder> --platform mac`; its last line runs the game.
@@ -66,7 +87,8 @@ No frame-rate key: the game asks for present interval 2 and runs at 30 fps, as o
 ## Open
 
 - iOS: no IPA built yet; untested on a device (the 2 GB block comes from #384's iPad run).
-- 60 fps, picture settings (render scale, the engine's SMAA): #384 has both; not taken here.
+- Picture settings (render scale, the engine's SMAA): #384 has both; not taken here.
+- 60 fps on a hot phone: the GPU clock is cut within minutes (Frame rate, Android), and the road markings fix (`TU_DEBUG=flushall`) costs about a third of the GPU time a frame. Whether Adreno 750 and 840 need it (it was found on an Adreno 740) is not checked.
 - Only update 1.0.5 is registered.
 
 ## Found on this game
