@@ -4,7 +4,10 @@ Hotline Miami as it ships in Hotline Miami Collection (`0100D0E00E51E000`), upda
 
 **One program of a multi-program application.** The collection's base and update each hold three programs: program 0 (`…E000`) is the collection's picker, which starts the games with `nn::oe::ExecuteProgram`, and programs 1 and 2 are Hotline Miami and Hotline Miami 2: Wrong Number (`0100D0E00E51E002`). The host runs one program, so each game is its own `.nup`, profile and library card, under its program ID: `nximport_cli nup --program 1` on the collection's base and update ([NEW-GAME.md §1](../../../peanuts/docs/NEW-GAME.md)). The picker itself has no profile.
 
-Run on Android only from this profile ([Tested on Android](#tested-on-android)).
+## Status
+
+- **Android (AYN Odin 2, 2026-12-04):** plays at 60 fps on Turnip T30 and on Qualcomm's driver 512.676, through the first few stages (a new mask unlocked). Turnip: about 12.6 minutes, p50 16.70 ms, 0.07 % dropped, 1,557 MiB peak; Qualcomm: about 5 minutes of play, p50 16.71 ms, 0.02 % dropped, 898 MiB peak. No crash. Game speed 0.997 (Turnip) and 0.998 (Qualcomm) from the host's check. Details in [Tested on Android](#tested-on-android).
+- **Smoke route** ([`smoke.tsv`](smoke.tsv)): an empty save, Start Game and the tutorial's seven lines of dialogue to the tutorial room, under the player's control. Run on the Odin 2 (Turnip T30) with `peanuts/scripts/device_smoke.py`: PASS.
 
 ## What it needs
 
@@ -13,7 +16,6 @@ Run on Android only from this profile ([Tested on Android](#tested-on-android)).
 | `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the survey's guess: `main` sets a heap of at most the pool less 64 MB and its 106 MB of bss. It held for the runs below (the log's `[mem] heap 3.04 GB (heap region 3.25 GB)`) |
 | `sys_resource 0x0` | `game.tsv` | the NPDM declares no system resource |
 | `zip_store .wad` | `game.tsv` | the game data is one `.wad` archive |
-| `shader_groups /builds/=builds /shaders/=shaders` | `game.tsv` | the split's groups for the RomFS's two shader-bearing folders |
 | The `nn::friends` takeover of `GetPlayHistoryRegistrationKey` without a `Uid` | `dm/host/hle_friends.c` | the game calls it at start; without it the SDK connects to `friend:u` and aborts with Result `0xe15` ([services.md](../../../docs/reference/services.md)) |
 
 No `mem_used` row: the game reached play without one.
@@ -41,12 +43,19 @@ The player saw nothing wrong on either driver. Turnip's log has one `[RED]` line
 
 **Game speed.** From the host's check (game time against real time every 0.5 s): median 0.997 on Turnip (5th to 95th percentile 0.974 to 1.022) and 0.998 on Qualcomm's driver (0.981 to 1.020).
 
-**Memory.** The peak footprint was 898 MiB (Qualcomm's driver) and 1,557 MiB (Turnip) on the 11.0 GiB Odin 2.
-
 **Fast Prepare.** [`shader_files.tsv`](shader_files.tsv) names the 39 of 476 RomFS files that hold shaders. On a Mac, a full split of 2.03 (with `DM_SPLIT_FILES`) took 1.7 s and a targeted one (`DM_SPLIT_TARGETED=1`) 1.6 s; both found the same 34 shaders and wrote the same `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv`, byte for byte, and they are the profile's.
+
+## Builds
+
+| Version | Display | `main` | `sdk` |
+|---|---|---|---|
+| `v458752` | `2.03` | `f154516d3325b5b5856bb6b8065fd0cd` | `dfa12b7019fffbe725fa4b4f1335988c` |
+
+The base game (`v0`) is not listed: the update is the package build. Every Android run above used this build (the build IDs in the logs).
 
 ## Open
 
+- **The player's path.** The app has no program choice: its import of the collection's base and update reads program 0, the picker, which has no profile. Today a player makes this game's `.nup` on a computer with `nximport_cli nup --program 1` on the collection's base and update ([NEW-GAME.md §1](../../../peanuts/docs/NEW-GAME.md)) and puts it in the game folder, where the app lists `.nup` files. Not tried in the app.
 - **The `[RED]` draw on Turnip:** four draws with no vertex shader bound are skipped at start; which draws they are was not checked.
 - **Android, not checked.** The game past its first few stages; a long run on Qualcomm's driver; the collection's picker (program 0) and starting this game from it; the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
 - Mac and iPhone: not built or run from this profile.
