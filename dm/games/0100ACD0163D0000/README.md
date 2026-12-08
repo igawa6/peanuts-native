@@ -76,3 +76,6 @@ No frame-rate key: the game asks for present interval 2 and runs at 30 fps, as o
 - The `UE3` layout of [Unreal's FMallocBinned3 replaced by the host allocator](../../../docs/reference/memory.md#unreals-fmallocbinned3-replaced-by-the-host-allocator), and an SDK 14.3.0 instance of [the SDK's address-region node area](../../../docs/reference/memory.md#the-sdks-address-region-node-area).
 - [A 2D texture in a 3D slot binds the zero 3D texture](../../../docs/reference/rendering.md#a-2d-texture-in-a-3d-slot-binds-the-zero-3d-texture) and [An unbound uniform slot reads the zero bank](../../../docs/reference/rendering.md#an-unbound-uniform-slot-reads-the-zero-bank) (`stage 0 cb0` at boot).
 - [A same-core handoff holds only a waker pinned to that core](../../../docs/reference/threads.md#a-same-core-handoff-holds-only-a-waker-pinned-to-that-core) and [Lock-free queues published without barriers](../../../docs/reference/threads.md#lock-free-queues-published-without-barriers).
+
+
+- 2026-12-08: the road tiles fix (`DM_VK_ONE_LANE`) is no longer recommended on Turnip. On Turnip 27.0.0-R2 the tile shaders run with the default shuffle module and draw the same picture as with the option (Thor runs with and without it; the opening scene). If grey squares come back on the roads, turn the option on in the game's settings.

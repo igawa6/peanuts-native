@@ -23,7 +23,7 @@ A remote APK is about 59 MB smaller for 95 games, and a game added later costs a
 `./gradlew nxKits` (in `android/app`, with the release's `-PnxGames` and `-PnxVersion`) writes into `build/nxkits`:
 
 - `kit-<title ID>-<first 12 hex digits of its SHA-256>.zip`: the game's files at the paths a bundled APK has them, its `patches.tsv` too, but its `patches.py`, and `kit.tsv`
-  (format, title ID, the profile's schema, the build and play digests, each file's SHA-256). Fixed entry times and no app version or commit
+  (format, title ID, the profile's schema, the build and play digests, the shader inputs digest as the game index names it, each file's SHA-256). Fixed entry times and no app version or commit
   in it: the same files make the same bytes, so a kit that did not change between two releases keeps its name and is not downloaded again.
   Its zip comment is `Developed by @davdxpx`, which the app does not read.
 - `kits-<version>.tsv`, the manifest: a first line `# build kits`, `format 1`, `app <version>`, `commit <commit>`, then one row a game:
@@ -146,7 +146,7 @@ tests and tools are none. `kits.py verify` checks the numbers.
 **Who made it** is who did the work, also where someone else landed the commit. A project or person whose data a version uses, without a pull request here, goes
 into an `about` row. Say only what the commits, the pull request or the release notes say. Plain sentences, no dashes, no separator glyphs.
 
-**The digest** is the SHA-256 of the kit's `kit.tsv`, which names every file's SHA-256, with the release's seed for a game in `peanuts/prewarm-sha256.tsv`. So
+**The digest** is the SHA-256 of the kit's `kit.tsv` (without its `shader_inputs` row, which the files decide), which names every file's SHA-256, with the release's seed for a game in `peanuts/prewarm-sha256.tsv`. So
 it does not depend on a JDK's deflate, and a kit built without the release's seeds has the same. It says which kit a version stands for: `kits.py verify`
 fails for a kit that changed and kept its version.
 
@@ -225,7 +225,7 @@ A kit comes in one of three kinds, and the app treats each as follows:
 |---|---|---|---|
 | Signed | a kit whose SHA-256 a signed manifest (or the APK's own) names | everything a kit carries; a signed index row may add a data-only game | the release key |
 | Not checked | a kit file no manifest names, with **Allow unsigned build kits** off: only the app's own `game.tsv`, `patches.tsv` and play files byte for byte | the other tables (shaders and the like) | the byte for byte rule |
-| Unsigned | a kit file no manifest names, with **Allow unsigned build kits** on, used after the player's yes to that file | its game's `game.tsv`, `patches.tsv`, tables and play files; its own index row may add a data-only game | the player, per kit file ([Unsigned kits](#unsigned-kits)) |
+| Unsigned | a kit file no manifest names, with **Allow unsigned build kits** on, used after the player's yes to that file; only the app's own `patches.tsv` byte for byte | its game's `game.tsv`, tables and play files; its own index row may add a data-only game | the player, per kit file ([Unsigned kits](#unsigned-kits)) |
 
 No kind carries code. A kit release must not become a second way to ship code to every player, outside the APK's signature. So:
 
@@ -235,8 +235,9 @@ No kind carries code. A kit release must not become a second way to ship code to
 - **Patch tables are data, but only signed.** A game's `patches.tsv` (cuts, gates, matched rules) rides in its kit, and the phone's packer reads it with
   the rewriter's strict reader, which refuses any row it does not know (`nso_match.read_patch_table`). Its rows say which bytes the rewriter writes into
   the game's code, so only a kit a signed manifest (or the APK's) names may change them: a kit file no manifest names must have the app's own
-  `patches.tsv` byte for byte, which a remote APK knows by its SHA-256 (`assets/kits/patches-sha256.tsv`, as its `tools.zip` has none). The one
-  exception is an [unsigned kit](#unsigned-kits) the player accepted while **Allow unsigned build kits** is on.
+  `patches.tsv` byte for byte, which a remote APK knows by its SHA-256 (`assets/kits/patches-sha256.tsv`, as its `tools.zip` has none), or none when
+  the app's profile has none (`Kits.tablesProblem`). An [unsigned kit](#unsigned-kits) is no exception: the player's yes is for data, never for the
+  bytes written into a game's code. The rows pin the SHA-256 of each file they name, so the app's own `patches.tsv` takes only the app's own files.
 - **The pack's key follows the kit.** The packer hashes the game's folder as `Kits.place` left it (`pack_android.py` `rewrite_keys`), so the launcher's
   check (`PackCheck`, `RewriteKey.placed`) reads `game.tsv` and `patches.tsv` from the same kit: the kit file not checked, else the one the build took
   (pinned), else the manifest's. Without the game's kit on the phone it cannot tell, and says nothing, rather than call a pack stale.
@@ -260,7 +261,8 @@ Owner decision D4 (iii): a player may use a kit no release names, at their own r
 one kit file at a time, and data only.
 
 - **Off by default.** Settings › App › Build kits › **Allow unsigned build kits** (`Kits.allowUnsigned`, the file `files/peanuts/kits/unsigned-allowed`).
-  Its text says what it means: the project has not checked the kit; it can make that game build or play wrongly; it cannot change other games or the app.
+  Its text says what it means: the project has not checked the kit; it can make that game build or play wrongly; it cannot bring code or code patches, but
+  it can change where the app's own hooks sit in that game's code (its `profile.bin`), for that game only.
   Turning it on asks once more with the same words. Only a remote APK has it. While it is off nothing differs from before: **Use a kit file…** takes a
   file no manifest names only under the byte for byte rule ("Not checked"), and an unsigned kit on the phone is not used.
 - **Per kit.** With the switch on, **Use a kit file…** of a file no manifest names checks it (below), keeps it aside (`pending-<SHA-256>.zip`) and asks:
@@ -270,12 +272,15 @@ one kit file at a time, and data only.
   file of the game picked later ends the unsigned one. **Remove unsigned kits** deletes them on the player's tap.
 - **Data only, still.** `Kits.unsignedInfo` refuses, with the reason, a kit that holds any `.py` or `.pyc`, a file of another game or outside its folder,
   a play file other than `profile.bin`, `seed` and `programs`, a `game.tsv` that is missing, not UTF-8, has a row that is not a key and its values, or whose
-  `title_id` or `program_id` is another game's, a `patches.tsv` that is not UTF-8, and anything above the zip bomb limits of a kit file. At build time the
+  `title_id` or `program_id` is another game's, a `patches.tsv` that is not the app's own byte for byte (or any, for a game the app has none of, a game the
+  kit adds among them), and anything above the zip bomb limits of a kit file. At build time the
   packer reads `game.tsv` with `game.py` and `patches.tsv` with the rewriter's strict reader (`nso_match.read_patch_table`), as for any kit: a bad row
   stops that game's build, and `Kits.place` only ever replaces that game's folder, so nothing else is touched. The APK's own `patches.py` stays.
 - **Adding a game.** A game the app does not list (neither manifest nor the game table with the signed index has it) needs the kit's own index row:
   `kit.tsv`'s `index` row is the game's `NX_PROFILES` row, as a signed index has it. It must be of that game, have the APK rows' shape and an empty code
-  column (`Kits.addProblem`, the signed index's rule), and parse with `Profile.parse`. `Kits.index` adds it after the APK's and the signed index's games,
+  column (`Kits.addProblem`, the signed index's rule), fill none of the columns the host writes into the game's code (`fpslocker_plan`, `fps_plan_120`,
+  `aspect_plan`, `ue_malloc`, `drs_floor`) and have no option with code words (`option_patch`; `Kits.unsignedRowProblem`, the rule of a `patches.tsv`), and parse
+  with `Profile.parse`. `Kits.index` adds it after the APK's and the signed index's games,
   from the next start, and checks it again there. For a game the app lists, the row is not used: an unsigned kit changes only the game's files. Should the
   merged table not parse, `Profile.all` takes the table without the unsigned rows, so one never costs the signed ones.
 - **Labelled.** A game that builds with an unsigned kit, or whose pack was built with one (`<pack>/kit/kit.tsv` has `unsigned 1` and the kit's SHA-256),
@@ -356,8 +361,30 @@ deletes and writes nothing.
   `<pack>/kit/` (`Kits.keep`), and `GenericProfile` plays with them while their profile has the form this app's host reads; a mod build's own `<pack>/profile.bin` still comes first.
 - **Fixes**: each manifest row has two digests, one over what a build reads (`dm/games/`) and one over what play reads (`profiles/`).
   Once a start, when a game is built, the app fetches this version's newest manifest (`KitsAhead`). A newer kit that changes only the
-  play files is applied at once (`<pack>/kit/` replaced). One that changes what a build reads shows on the cover, "A fix is ready", and a tap
-  asks: **Rebuild now** (Prepare redoes code and shaders, which keep what did not change) or **Play now**, which asks again the next day.
+  play files is applied at once (`<pack>/kit/` replaced). One that changes what a build reads is asked by the keys of a build's two steps
+  (`Kits.fix`), with the newer kit on the phone (`KitsAhead` downloads it when it may): the code's key (the part a kit decides: `patches.tsv`
+  and `game.tsv`'s `build`, `fps_decouple`, `variant` and `variant_romfs` rows) against the one the pack's record names, and the kit's shader inputs digest
+  (`kit.tsv`'s `shader_inputs`) against the stamp of the pack's library (`inputs.tsv`). Neither changed (a route in `smoke.tsv`, a `game.tsv`
+  row only the host reads): applied at once, like a play fix. One changed: the cover says "A fix is ready", and a tap asks for that step only
+  (**Update shaders**, the code kept, or **Rebuild code**, the shaders kept) or **Play now**, which asks again the next day. Both, or either
+  not known (a pack or kit from before these keys, a library without a stamp): **Rebuild now**, both steps, which keep what did not change.
+  While only the newer kit is missing (`KitsAhead.judged`), the fix waits and the cover does not ask: the app brings the kit when a check may
+  download (on Wi-Fi, or with mobile data allowed). With downloads not allowed, or with Only when I build, the app brings no kit by itself,
+  so such a fix asks for both steps as before and is never hidden.
+- **The library check**: a pack whose record names the kit's shader inputs (`Kits.keep`) checks its library against them, not the game
+  index's: a kit fix with new shader tables counts from the build that takes it, and **Play now** plays the library the pack has.
+- **Which record does what**: a pack keeps two records of what made it, for two jobs.
+  - `pack.tsv`'s contract rows (`Pack.contract`; [The pack contract](../../docs/reference/packing.md)) say what the pack is: `rewrite_key <module> <key>`,
+    each module's whole key (its bytes, the rewriter, the app's `sdk_patches.tsv` rows and the kit's part), and `chain <id>`, its library's shader chain.
+    Whether the pack is current for this app is decided there and by the key files (`PackCheck`, `RewriteKey`), never by a kit.
+  - `<pack>/kit/kit.tsv` says which kit the pack was built with. Its `code` and `shader_inputs` rows hold only the kit's part of each step's key.
+    `Kits.fix` reads these two to ask a newer kit which step it changes, which a whole key cannot do without the game's modules. The library check reads
+    `shader_inputs` too.
+
+  A kit fix makes no pack current: the step it asks for runs the full key check. The code's key names exactly the `game.tsv` rows the packer's code step
+  reads (`Kits.KEYED_ROWS`): `build` and `fps_decouple` (`build_rows`, which the rewrite key hashes) and `variant` and `variant_romfs` (`variants`,
+  `variant_overlays`), each cell stripped as `build_rows` strips it, so a row only the host reads asks for no step. `test_kits_tools.py` (`CodeKey`) holds
+  the list to the packer's.
 - **More versions without an app update**: with the manifest the app fetches this version's game index (`kits-index-<version>.tsv`: the
   `NX_PROFILES` rows). Its rows replace the APK's rows of the same games (`Kits.index`, read by `Profile.all` in every process from the next
   start), so a fix that adds a build row to a game's `game.tsv` makes that game version buildable and playable at once. A row of a game the APK

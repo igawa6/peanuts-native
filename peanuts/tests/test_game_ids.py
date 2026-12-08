@@ -100,15 +100,45 @@ class GameLevels(unittest.TestCase):
             self.assertTrue(any('OPTION_LEDGER' in e and 'not {class (choice or repair)' in e for e in errs({'class': 'enhance', 'why': 'y'}, {'class': 'compat', 'what': 'w', 'why': 'y'})))
 
     def test_ledger_compat_rows(self):
-        # the owner's 2026-12-07 reclassification: the three race rows shown to be the game's own bugs are compat; Digimon's stays a repair with its deciding check
+        # the owner's 2026-12-07 reclassification: the three race rows shown to be the game's own bugs are compat. Digimon's deciding check (2026-12-08):
+        # its waiting thread and workers span cores and it still stops with the core lock held, so it is compat too, with the masks in its 'why'
         sys.path.insert(0, str(REPO / 'dm/tools'))
         import docs_patches
         cls = {t: e['class'] for t, _, e in docs_patches.PATCH_LEDGER}
-        for tid in ('010038B015560000', '01006BB00C6F0000', '01008DB008C2C000'): self.assertEqual(cls[tid], 'compat', tid)
-        self.assertEqual(cls['010062E01FE0C000'], 'repair')
+        for tid in ('010038B015560000', '01006BB00C6F0000', '01008DB008C2C000', '010062E01FE0C000'): self.assertEqual(cls[tid], 'compat', tid)
         digimon = next(e for t, _, e in docs_patches.PATCH_LEDGER if t == '010062E01FE0C000')
-        self.assertIn('DM_CORE_LOCK', digimon['retire'])
+        self.assertNotIn('retire', digimon)
+        for k in ('mask 0x1', 'mask 0x4', 'mask 0x7', 'DM_CORE_LOCK'): self.assertIn(k, digimon['why'])
         self.assertFalse(any("every game's default" in e.get('retire', '') for _, _, e in docs_patches.PATCH_LEDGER))
+
+    def test_player_setting_defaults_are_not_core_gaps(self):
+        # present_snap and pso_mtl4 only set the default of an Apple launcher setting (dm/games/settings.tsv), a trade-off per game: not core gaps.
+        # enc_thread and vconv_range stay in the gap list: the host's default for every game since 0.1.11, the keys still force the old path where a profile sets them off
+        import game_levels
+        gaps = game_levels.core_gap_keys()
+        for k in ('present_snap', 'pso_mtl4'): self.assertNotIn(k, gaps)
+        for k in ('enc_thread', 'vconv_range', 'core_preempt', 'tbuf_copy', 'render_cond'): self.assertIn(k, gaps)
+        settings = (REPO / 'dm/games/settings.tsv').read_text(encoding='utf-8')
+        for k in ('DM_GAME_PRESENT_SNAP', 'DM_GAME_PSO_MTL4'): self.assertIn(k, settings)   # still the default of a player setting
+
+    def test_tsb_rows_retired_for_the_rule(self):   # the rewriter's Unity 2018 rule runs on every Unity 2018 module: no profile lists the loads, the test keeps the list
+        sys.path.insert(0, str(REPO / 'dm/tools'))
+        import docs_patches, game_levels, nso_match
+        self.assertFalse([t for t, w, e in docs_patches.PATCH_LEDGER if w == 'ThreadedStreamBuffer load-acquires'])
+        self.assertTrue((REPO / 'dm/tools/tests/unity_tsb_listed.tsv').is_file())
+        # each keeps only the check that the rule reaches it, `rule unity_tsb <the count of its retired rows>`: classed enhance, never repair, and no L1
+        rows = {r['tid']: r for r in game_levels.levels(REPO)[0]}
+        for tid, count in (('01003D200BAA2000', 131), ('0100CE4010AAC000', 8)):
+            t = nso_match.read_patch_table(str(REPO / 'dm/games' / tid / 'patches.tsv'))
+            self.assertEqual(set(t), {'RULES', 'RULE_COUNTS', 'BINDING'}, tid)   # no cut rows
+            self.assertEqual(t['RULE_COUNTS'], {'unity_tsb': count}, tid)
+            (b,) = t['BINDING']
+            self.assertEqual(next(e for x, w, e in docs_patches.PATCH_LEDGER if x == tid and w == b['what'])['class'], 'enhance', tid)
+            self.assertEqual((rows[tid]['level'], rows[tid]['repair_rows'], rows[tid]['enhance_rows']), (0, 0, 1), tid)
+
+    def test_avc_reorder_measured_not_set(self):   # the host measures each H.264 stream's reorder bound since #2071: no profile sets the key
+        rows = [p.parent.name for p in (REPO / 'dm/games').glob('*/game.tsv') if any(l.split('\t')[0] == 'avc_reorder' for l in p.read_text(encoding='utf-8').splitlines())]
+        self.assertEqual(rows, [])
 
 
     def test_every_profile_has_one_level(self):
@@ -119,7 +149,16 @@ class GameLevels(unittest.TestCase):
             self.assertIn(r['level'], (0, 1, 2, 3))
             if r['named_in']: self.assertEqual(r['level'], 3, r)
             elif r['patches']: self.assertEqual(r['level'], 2, r)
-            elif r['core_gap'] or r['options']: self.assertEqual(r['level'], 1, r)
+            elif r['core_gap'] or r['option_repairs'] or r['unclassified']: self.assertEqual(r['level'], 1, r)
+            else: self.assertEqual(r['level'], 0, r)
+
+    def test_choice_option_row_is_l0(self):
+        # Trails in the Sky 2nd Chapter's only DM_ row is a player choice (OPTION_LEDGER choice, owner ruling): L0. Luigi's Mansion 3's fixed resolution is a choice since 2026-12-08 (no recommend row): L0
+        import game_levels
+        rows = {r['tid']: r for r in game_levels.levels(REPO)[0]}
+        trails, lm3 = rows['01007A2027548000'], rows['0100DCA0064A6000']
+        self.assertEqual((trails['options'], trails['option_choices'], trails['option_repairs'], trails['level']), (['DM_VK_PRESENT_TL_NO_PREWAIT'], 1, 0, 0))
+        self.assertEqual((lm3['option_repairs'], lm3['level']), (0, 0))
 
 
 if __name__ == '__main__':
