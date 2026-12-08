@@ -100,14 +100,15 @@ class GameLevels(unittest.TestCase):
             self.assertTrue(any('OPTION_LEDGER' in e and 'not {class (choice or repair)' in e for e in errs({'class': 'enhance', 'why': 'y'}, {'class': 'compat', 'what': 'w', 'why': 'y'})))
 
     def test_ledger_compat_rows(self):
-        # the owner's 2026-12-07 reclassification: the three race rows shown to be the game's own bugs are compat; Digimon's stays a repair with its deciding check
+        # the owner's 2026-12-07 reclassification: the three race rows shown to be the game's own bugs are compat. Digimon's deciding check (2026-12-08):
+        # its waiting thread and workers span cores and it still stops with the core lock held, so it is compat too, with the masks in its 'why'
         sys.path.insert(0, str(REPO / 'dm/tools'))
         import docs_patches
         cls = {t: e['class'] for t, _, e in docs_patches.PATCH_LEDGER}
-        for tid in ('010038B015560000', '01006BB00C6F0000', '01008DB008C2C000'): self.assertEqual(cls[tid], 'compat', tid)
-        self.assertEqual(cls['010062E01FE0C000'], 'repair')
+        for tid in ('010038B015560000', '01006BB00C6F0000', '01008DB008C2C000', '010062E01FE0C000'): self.assertEqual(cls[tid], 'compat', tid)
         digimon = next(e for t, _, e in docs_patches.PATCH_LEDGER if t == '010062E01FE0C000')
-        self.assertIn('DM_CORE_LOCK', digimon['retire'])
+        self.assertNotIn('retire', digimon)
+        for k in ('mask 0x1', 'mask 0x4', 'mask 0x7', 'DM_CORE_LOCK'): self.assertIn(k, digimon['why'])
         self.assertFalse(any("every game's default" in e.get('retire', '') for _, _, e in docs_patches.PATCH_LEDGER))
 
     def test_player_setting_defaults_are_not_core_gaps(self):
