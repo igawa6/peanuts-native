@@ -70,6 +70,13 @@ Guest threads, their synchronization and how the host schedules them. Each entry
   unbounded Apple audio-unit construction deadlock. The preemption regression
   gates a native helper, verifies that a same-core signaller returns while the
   peer joins it, then checks completion, the join result and nested host work.
+- **Movie decoder Stop and teardown waits:**
+  - **Symptom:** the whole game freezes for 0.1 to 0.8 s right after a movie ends, with the process nearly idle. The game thread waits on the thread that stopped the movie (on Minecraft Dungeons, `GameThread` on `RenderThread 1`), and games that play short clips during play (HUD effects) freeze several times a minute.
+  - **Cause:** a movie `Stop` (`md_reset`) and the decoder destructors (`md_free`, `cv_dec_fin`) waited on the guest thread for the decoder's helper thread while still holding the guest core: `md_job` waited with a plain `pthread_cond_wait`, and the helper threads were joined with a raw `pthread_join`. The job they waited for, `md_close`, also released the platform decoder inline; on Android that is `AMediaCodec_stop` + `AMediaCodec_delete`, about 40 ms (at most 54 ms in 121 releases on a Thor). On Horizon the SDK's `Stop` and destructor return in well under a frame.
+  - **Fix:** `md_job`'s wait raises `dm_host_work`, the joins use `dm_host_thread_join`, and `md_close` hands the platform decoder (H.264 and Android AAC) to one serial reaper thread (`md_reap`), which logs each release. A `Stop` that waited 5 ms or more logs how long it waited for the packet being decoded and for the close.
+  - **Measured:** Minecraft Dungeons on a Thor (Turnip), non-load stalls of 90 ms or more after the first 2 minutes. Before: 51 in 60 minutes, 7 of them 400 ms or more, 3 over 700 ms, most right after a `[movie] Stop`. After: 36 in 68 minutes, 1 of 400 ms or more (a save), and 6 of 94 Stops followed by one. The run did not separate the core release from the reaper.
+  - **Open:** a `Stop` still waits for the packet being decoded (`dm_host_lock(&d->dmu)` in `md_reset`), up to about 180 ms after the first 2 minutes; making that wait unnecessary has to keep the movie-player teardown races above in mind. Other raw joins on guest threads: `hle_audio.c` (298, 450, 650) and `hle_audren_svc.c` (288).
+  - **Found on:** Minecraft Dungeons (`01006C100EC08000`, profile in pull request #1400).
 - **Scope:** these are cooperative thread-SVC handoffs, not a complete asynchronous guest scheduler. The optional `core_preempt` profile key (`DM_PREEMPT=0` / `1` overrides it) additionally checks already-runnable peers after every thread SVC; it defaults off. Historically that broader policy moved [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md)'s first frame from 0.6 s to 2.9 s by waiting for busy decompression threads. Wake-triggered handoffs apply with either setting.
 
 ### Guest main-thread handoff polling during frame pacing
@@ -324,3 +331,10 @@ The yield back-off (`DM_YIELD_BACKOFF`), yield pacing (`DM_YIELD_PACE`) and the 
 - **Note:** on Horizon too this order comes from the time a request takes, not from a guarantee; the 200 µs is a model of that, so a starter stopped by the host for longer than that at this exact point would lose the race as before. Only file system calls are service requests here so far; another HLE that stands for a blocking request would call the same function when a game shows it needs that. Waking (not starting) a thread gets the release but no wait, so a reading thread woken for every request does not pay 200 µs each time.
 - **Check:** `make -C dm/host/tests GAME=<id> preempt` (`service_request_start`): with no request the starter is held to the worker's end and the flag stays set, as the game saw it; with one or two, in both scheduling modes, the worker sees the flag and clears it. On the game: a save, reopening the screen, loading and saving again, twelve overwrites in a row, a restart.
 - **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../dm/games/010014E00DB56000/README.md#saves) ([issue #769](https://github.com/seedds/nxnative/issues/769)).
+
+### DM_HITCH_DUMP never fires on Android
+
+- **Symptom:** `DM_HITCH_DUMP=<ms>[:<s>]` on a phone run logs nothing, however long the frame loop stalls.
+- **Cause:** `hitch_main` (`hle_thread.c`) stays idle while `dm_present_ns` is 0, and only the Metal `present_enqueue` (`nvn_mtl.m`) stored it. Android presents through `mtl_present` in `vka_worker.c`, which did not.
+- **Fix:** `mtl_present` stores the host monotonic time into `dm_present_ns` on every present (the same `CLOCK_MONOTONIC` as `now_ns()`).
+- **Found on:** every game on Android; seen on Minecraft Dungeons (`01006C100EC08000`, profile in pull request #1400).
