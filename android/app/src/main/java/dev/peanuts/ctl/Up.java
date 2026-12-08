@@ -283,6 +283,7 @@ final class Up {
                     dev.peanuts.PeanutsPrefs.bottomScreenGamesPage(c, "cover".equals(ch.value) ? dev.peanuts.PeanutsPrefs.GAMES_COVER : dev.peanuts.PeanutsPrefs.GAMES_STATS);
                 }
                 break;
+            case "menu_layout": dev.peanuts.PeanutsPrefs.menuLayoutPick(c, (Integer) ch.value); break;   // LayoutChoice's pick: the question is not asked after it
             case "display": call(k("GameSettings"), null, "setDisplay", new Class<?>[] {Context.class, String.class, int.class}, c, titleId, ch.value); break;
             default: throw new NoSuchMethodException(ch.key);
         }
@@ -328,6 +329,7 @@ final class Up {
             case "hold60": return prefsBool(c, "hold60", titleId) ? "on" : "off";
             case "bottom_screen_games":
                 return !dev.peanuts.PeanutsPrefs.bottomScreenInGames(c) ? "android" : dev.peanuts.PeanutsPrefs.bottomScreenGamesPage(c);
+            case "menu_layout": return Settings.MENU_LAYOUTS.get(dev.peanuts.PeanutsPrefs.menuLayout(c));   // the newer of the launcher's pick and the menu's own Layout
             case "display": {
                 String l = str(call(k("GameSettings"), null, "displayLabel", new Class<?>[] {Context.class, String.class}, c, titleId));
                 return l.startsWith("Fill") ? "fill" : l.startsWith("Stretch") ? "stretch" : "fit";
