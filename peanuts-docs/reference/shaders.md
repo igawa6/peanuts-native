@@ -1688,6 +1688,28 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `vk_android_spv.py nonuniform_arrays` (in `vk_android_build.py finish`): every access chain into an image, sampler or sampled-image array at a non-constant index, its load and what is made of it (`OpCopyObject`, `OpImage`, `OpSampledImage`) are decorated `NonUniform`, with `ShaderNonUniform`, `SampledImageArrayNonUniformIndexing` (and the storage-image one when needed) and, before SPIR-V 1.5, `SPV_EXT_descriptor_indexing`; the replay enables the device's Vulkan 1.2 features it reports. A Vulkan chain change, so the Metal output stays as it was. Checked with the one module swapped (`DM_VK_SPV_OVERRIDE`, valid for `spirv-val --target-env vulkan1.3`): the blocks went at the cliff in the opening, Turnip Gen8 V38 on the Odin 2, at 30 fps. `test_vk_android_nonuniform.py`.
 - **Found on:** [Hogwarts Legacy](../../dm/games/0100F7E00C70E000/README.md).
 
+### A guest shader reads the wrong transform buffer at a varying index (Android)
+
+- **Symptom:** on the RP6, stretched geometry obscures characters in Galaxy's Star Festival while the HUD and terrain remain visible. The scene keeps presenting and responds to input.
+- **Cause confirmed on Tower:** captured GX vertex shaders take the uniform-buffer descriptor index from each vertex's matrix attribute. The SPIR-V lacks the `NonUniform` decoration that tells Vulkan the index can differ between invocations. On Arc and llvmpipe a synthetic dispatch with the same selection returned the wrong transform for 24 of 32 invocations.
+- **Fix:** the Android guest bridge prefers a pack replacement keyed by the original module. Otherwise `libnx_guest_spirv.so` lowers uniform-buffer arrays indexed with a non-constant value when the guest module declares neither uniform-buffer indexing capability. The bridge captures the original words before applying either fix. Both the runtime and desktop paths use SPIRV-Tools to replace varying descriptor reads with switches over constant slots, preserve the bindings, and write explicit column-major order for matrix members that omit it.
+- **Check:** the synthetic dispatch returns the expected transforms with either the desktop pack replacement or runtime lowering on Arc and llvmpipe. Run [the Linux Vulkan reproducer](../../dm/tools/tests/reproduce_android_guest_transform.sh) with `VK_DRIVER_FILES` pointing to the driver's ICD manifest. The packed replacement has been checked in the Star Festival on TurnipZ. The runtime path still needs the same phone check.
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md#vulkan).
+
+### A guest shader reads element zero of a push-constant array (Android)
+
+- **Symptom:** a fragment shader reads the first element when it requests a later element. A synthetic draw returned 11 for element 2 on Arc and llvmpipe with push constants `{11, 22, 33, 44}`. `spirv-val` reports that `ArrayStride` cannot be applied to structure members.
+- **Cause:** the original driver accepts an `OpMemberDecorate ArrayStride` on a block member. SPIR-V specifies the byte stride on the member's array type. Without it the tested Vulkan drivers read every element at the same byte offset.
+- **Fix:** the Android guest shader helper follows the struct member to its array type, moves the stride there, and removes the member decoration before the driver compiles the shader. This also applies to shaders that need no descriptor lowering. The repaired synthetic draw returned 33 on both drivers. Run the [Linux reproducer](../../dm/tools/tests/reproduce_android_guest_transform.sh) to check the repair against an explicitly decorated shader.
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md#shaders). Android gameplay validation is open.
+
+### A guest shader omits the projection matrix order (Android)
+
+- **Symptom:** Vulkan validation rejects a GX vertex shader whose push-constant projection matrix has `MatrixStride` without `RowMajor` or `ColMajor`. Galaxy capture `0027c151bf2237b0` reads that matrix to compute the clip-space position.
+- **Cause:** the original driver defaults to column-major order. Android supplied the missing decoration only while lowering non-constant descriptor accesses, so shaders using fixed bindings could reach Vulkan with the incomplete layout.
+- **Fix:** the guest shader helper supplies `ColMajor` before deciding whether to lower descriptor accesses. It respects explicit matrix orders, including member decorations applied through a group. See the [Vulkan shader interface rules](https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-resources-layout) and the [Linux reproducer](../../dm/tools/tests/reproduce_android_guest_transform.sh).
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md#shaders). The affected capture passes Vulkan 1.1 validation on Tower. Android gameplay validation is open.
+
 ### A separate sampler ID in a uniform buffer on Vulkan (handle type 2)
 
 <!-- PEANUTS: an entry of this fork; nxnative ca26ef65 is the Metal side. -->

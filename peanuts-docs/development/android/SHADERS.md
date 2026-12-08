@@ -172,6 +172,16 @@ A files mod laid over the game's RomFS (`DM_ROMFS_OVERLAY`) can bring models and
 - **Not covered.** Shaders only the game's own decoder reads (Oodle archives, Unreal paks): the scan has no such decoder for a mod's files. A mod's files changed by hand after the answer: the answer stays until the mod is installed again.
 <!-- PEANUTS end -->
 
+## Guest Vulkan shader captures
+
+Direct Vulkan titles supply SPIR-V at runtime. The Android build with the on-device packer corrects legacy varying transform-buffer reads as each shader is created. To build replacements ahead of time, boot with `DM_VK_CAPTURE=<dir>` and pass that folder to the desktop packer:
+
+```sh
+python3 scripts/pack_android.py <dump folder> --guest-shader-capture <capture folder> -j 8 -J 8
+```
+
+The packer uses `spirv-opt` and `spirv-val` from SPIRV-Tools. At launch the Android guest Vulkan bridge uses replacements from the pack's `guest-shaders/` folder when present. See [varying transform-buffer indices](../../reference/shaders.md#a-guest-shader-reads-the-wrong-transform-buffer-at-a-varying-index-android).
+
 ## The Apple chain on Vulkan
 
 | Step (Apple) | Vulkan | Why |

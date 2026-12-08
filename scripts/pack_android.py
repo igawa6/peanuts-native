@@ -57,11 +57,11 @@ def write_lf(path, text):   # a text file with '\n' line ends in UTF-8 on every 
 
 # PEANUTS: direct Vulkan titles supply shader modules themselves, not an NVN library.
 def verified_guest_bank(g, out, main_id):
-    vk = g.values('guest_vulkan')   # PEANUTS: SPIR-V from RomFS files (Hades): the main build alone identifies the guest Vulkan build
+    vk = g.values('guest_vulkan')   # PEANUTS: the main build identifies titles that load or generate their own SPIR-V
     if vk:
         if len(vk) != 1 or len(vk[0]) != 1 or vk[0][0] != main_id:
             raise Error('guest_vulkan does not identify the rewritten main build')
-        print(f'guest Vulkan: main build {main_id} draws with its own SPIR-V (RomFS), no NVN shader library')
+        print(f'guest Vulkan: main build {main_id} supplies its own SPIR-V, no NVN shader library')
         return True
     rows = g.values('guest_spirv')
     if not rows: return False
@@ -1434,6 +1434,8 @@ def main():
     ap.add_argument('--shader-python', help='the Python 3.14 (or one with backports.zstd) that runs vk_android_build.py')
     ap.add_argument('-J', type=int, default=8, help='shaders translated at once when the library is built (default 8)')
     ap.add_argument('--no-shaders', action='store_true', help='make the pack without the shader library')
+    ap.add_argument('--guest-shader-capture', type=Path,
+                    help='compile compatible guest Vulkan replacements from a local DM_VK_CAPTURE folder')
     ap.add_argument('--code-only', action='store_true', help='only rewrite the modules (the phone\'s rewrite step): pack.tsv, game.tsv and the shaders stay as they are')
     ap.add_argument('--keep-code', action='store_true', help='do not rewrite: the pack\'s modules must be there with their key files (the phone\'s pack step)')
     ap.add_argument('--made-by', help='who makes this pack, written as its made_by row (the phone\'s pack step: "app <version>"; the launcher then updates the pack\'s code by itself when only the tools changed)')
@@ -1578,6 +1580,15 @@ def main():
         place_cheats(g, out)
         # PEANUTS(upstream-candidate): pass DLC RomFS directories for program 0 as well as program n > 0 (e.g. Snowdrop DLC .sdfdata shader slices)
         guest_vk = verified_guest_bank(g, out, ids.get('main'))  # PEANUTS: verify before omitting the NVN translation.
+        if a.guest_shader_capture:
+            if not guest_vk or a.in_process or a.no_shaders:
+                raise Error('--guest-shader-capture needs a desktop guest Vulkan pack with shaders enabled')
+            from guest_vk_shaders import build
+            try:
+                count = build(a.guest_shader_capture, out, a.J)
+            except ValueError as e:
+                raise Error(str(e)) from e
+            print(f'guest Vulkan: compiled {count} shader replacements')
         shaders = None if guest_vk or a.no_shaders else pack_shaders(a, g, work, out, vdir, (conorig, exe) if a.program else (romfs, exe), list(dlc.values()))
         scenes = scene_overlays(g, romfs, out)
         ready = variant_overlays(g, romfs, out, ids)   # PEANUTS: complete variants and their game data (pack.tsv variant rows)
