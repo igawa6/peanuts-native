@@ -58,5 +58,3 @@ recommend	driver.id=18	option.DM_VK_TU_FLUSHALL=on
 # PEANUTS: road decals switching on and off with the camera still: the game hides a decal while its samples-passed report reads 0, and on Turnip most reports read 0
 # (docs/reference/rendering.md). With every report written 1 they stay drawn, at the same 30 fps
 option	DM_VK_NO_OCCLUSION	Decal blinking fix	Counts every object as visible so road markings and decals stop blinking. Restart the game to apply.	restart
-# PEANUTS: recommended on Turnip for the decals blinking on Turnip (README.md, Android; docs/reference/rendering.md)
-recommend	driver.id=18	option.DM_VK_NO_OCCLUSION=on
