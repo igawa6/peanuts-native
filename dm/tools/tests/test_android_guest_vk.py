@@ -12,6 +12,47 @@ import pack_android   # noqa: E402
 
 
 class GuestVulkan(unittest.TestCase):
+    @unittest.skipUnless(all(shutil.which(tool) for tool in
+                             ('glslangValidator', 'spirv-as', 'spirv-opt', 'spirv-val', 'spirv-dis')),
+                         'glslang and SPIRV-Tools required')
+    def test_pack_varying_uniform_buffer_indices(self):
+        from guest_vk_shaders import build
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'matrix.vert'
+            original = root / 'captured.spv'
+            source.write_text('''#version 450
+layout(location = 0) in uint matrixIndex;
+layout(binding = 0) uniform Transform { vec4 rows[16]; } transforms[4];
+layout(push_constant) uniform Projection { mat4 projection; };
+void main() {
+    vec4 row = transforms[matrixIndex / 16].rows[matrixIndex % 16];
+    gl_Position = row * projection;
+}
+''')
+            subprocess.run(['glslangValidator', '-V', '-o', original, source],
+                           check=True, timeout=10, capture_output=True)
+            def disassemble(path):
+                return subprocess.check_output(['spirv-dis', path], text=True, timeout=10)
+
+            baseline = disassemble(original)
+            self.assertIn('OpUDiv', baseline)
+            self.assertNotIn('OpSwitch', baseline)
+            implicit = '\n'.join(line for line in baseline.splitlines()
+                                 if 'OpMemberDecorate %Projection 0 ColMajor' not in line)
+            subprocess.run(['spirv-as', '--target-env', 'vulkan1.0', '-o', original, '-'],
+                           input=implicit, text=True, check=True, timeout=10)
+            words = original.read_bytes()
+
+            self.assertEqual(build(root, root / 'pack', 1), 1)
+            replacement = root / 'pack' / 'guest-shaders' / (hashlib.sha256(words).hexdigest()[:16] + '.spv')
+            lowered = disassemble(replacement)
+            self.assertIn('OpSwitch', lowered)
+            self.assertNotIn('NonUniform', lowered)
+            self.assertIn('OpMemberDecorate %Projection 0 ColMajor', lowered)
+            self.assertEqual(original.read_bytes(), words)
+
     @unittest.skipUnless(shutil.which('cc'), 'C compiler required')
     def test_extension_translation(self):
         root = Path(__file__).resolve().parents[3]

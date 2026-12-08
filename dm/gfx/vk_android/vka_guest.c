@@ -7,6 +7,8 @@
 #include "vka_guest_crop.h"
 #include "game_profile.h"
 #include <dlfcn.h>
+#include <limits.h>
+#include <unistd.h>
 
 static void *loader;
 static PFN_vkGetInstanceProcAddr gipa;
@@ -31,9 +33,113 @@ static VkResult fp_vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint
     FP_IN; VkResult r = compile_pipelines(d, c, n, ci, NULL, out); FP_OUT; return r;
 }
 GUEST_BIGSTACK(fp_vkCreateGraphicsPipelines)
+
+// The capture, the profile table and the Android pack all key on the guest's original words.
+static void guest_shader_key(const VkShaderModuleCreateInfo *ci, char key[17]) {
+    uint8_t digest[32];
+    plat_sha256(ci->pCode, ci->codeSize, digest);
+    for (int i = 0; i < 8; i++) snprintf(key + 2 * i, 3, "%02x", digest[i]);
+}
+
+static void capture_shader_module(const char *dir, const char *key, const VkShaderModuleCreateInfo *ci) {
+    char path[PATH_MAX], tmp[PATH_MAX];
+    if (snprintf(path, sizeof path, "%s/%s.spv", dir, key) >= (int)sizeof path ||
+        snprintf(tmp, sizeof tmp, "%s.XXXXXX", path) >= (int)sizeof tmp) {
+        VRED("DM_VK_CAPTURE: output path too long");
+        return;
+    }
+    if (access(path, F_OK) == 0) return;
+
+    // Shader creation can run on several threads. Publish only complete modules.
+    int fd = mkstemp(tmp);
+    if (fd < 0) {
+        VRED("DM_VK_CAPTURE: cannot create a file in %s: %s", dir, strerror(errno));
+        return;
+    }
+    FILE *file = fdopen(fd, "wb");
+    if (!file) {
+        VRED("DM_VK_CAPTURE: cannot open %s: %s", tmp, strerror(errno));
+        close(fd);
+        unlink(tmp);
+        return;
+    }
+    size_t written = fwrite(ci->pCode, 1, ci->codeSize, file);
+    if (fclose(file) == 0 && written == ci->codeSize && rename(tmp, path) == 0) return;
+    VRED("DM_VK_CAPTURE: cannot write %s", path);
+    unlink(tmp);
+}
+
+static uint32_t *packed_guest_shader(const char *dir, const char *key, VkShaderModuleCreateInfo *ci) {
+    char path[PATH_MAX];
+    if (snprintf(path, sizeof path, "%s/%s.spv", dir, key) >= (int)sizeof path) return NULL;
+    FILE *file = fopen(path, "rb");
+    if (!file) return NULL;
+
+    long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    rewind(file);
+    uint32_t *words = size >= 20 && size % 4 == 0 ? malloc((size_t)size) : NULL;
+    if (!words || fread(words, 1, (size_t)size, file) != (size_t)size || words[0] != 0x07230203) {
+        VRED("guest shader pack: cannot read %s", key);
+        free(words);
+        words = NULL;
+    }
+    fclose(file);
+    if (words) {
+        ci->codeSize = (size_t)size;
+        ci->pCode = words;
+        VLOG("guest shader from pack: %s", key);
+    }
+    return words;
+}
+
+static int (*lower_guest_shader)(const uint32_t *, size_t, uint32_t **, size_t *);
+
+static void load_guest_shader_lowering(void) {
+    void *lib = dlopen("libnx_guest_spirv.so", RTLD_NOW | RTLD_LOCAL);
+    if (lib) lower_guest_shader = dlsym(lib, "nx_guest_spirv_lower");
+}
+
+static PFN_vkCreateShaderModule fpreal_vkCreateShaderModule;
+static VkResult fp_vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo *ci, const VkAllocationCallbacks *a, VkShaderModule *out) __attribute__((used));
+static VkResult fp_vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo *ci, const VkAllocationCallbacks *a, VkShaderModule *out) {
+    const char *capture = getenv("DM_VK_CAPTURE"), *pack = getenv("DM_GUEST_VK_SHADER_DIR");
+    if (capture && !*capture) capture = NULL;
+    if (pack && !*pack) pack = NULL;
+    VkShaderModuleCreateInfo replacement = *ci;
+    uint32_t *words = NULL;
+    if (capture || pack) {
+        char key[17];
+        guest_shader_key(ci, key);
+        if (capture) capture_shader_module(capture, key, ci);
+        if (pack) words = packed_guest_shader(pack, key, &replacement);
+    }
+    if (!words) {
+        static pthread_once_t once = PTHREAD_ONCE_INIT;
+        pthread_once(&once, load_guest_shader_lowering);
+        if (lower_guest_shader) {
+            size_t count;
+            int lowered = lower_guest_shader(ci->pCode, ci->codeSize / sizeof(uint32_t), &words, &count);
+            if (lowered > 0) {
+                replacement.pCode = words;
+                replacement.codeSize = count * sizeof(uint32_t);
+                char key[17];
+                guest_shader_key(ci, key);
+                VLOG("guest shader lowered at runtime: %s", key);
+            } else if (lowered < 0) {
+                VRED("guest Vulkan: shader descriptor lowering failed");
+            }
+        }
+    }
+    FP_IN;
+    VkResult r = fpreal_vkCreateShaderModule(d, words ? &replacement : ci, NULL, out);
+    FP_OUT;
+    free(words);
+    return r;
+}
+GUEST_BIGSTACK(fp_vkCreateShaderModule)
+
 // The other calls the host FPCR matters for: (name, return, params, args)
 #define GUEST_FP(X) \
-    X(vkCreateShaderModule, VkResult, (VkDevice d, const VkShaderModuleCreateInfo *ci, const VkAllocationCallbacks *a, VkShaderModule *out), (d, ci, NULL, out)) \
     X(vkCreateComputePipelines, VkResult, (VkDevice d, VkPipelineCache c, uint32_t n, const VkComputePipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out), (d, c, n, ci, NULL, out)) \
     X(vkDeviceWaitIdle, VkResult, (VkDevice d), (d)) \
     X(vkWaitForFences, VkResult, (VkDevice d, uint32_t n, const VkFence *f, VkBool32 all, uint64_t t), (d, n, f, all, t)) \
@@ -97,6 +203,7 @@ static void open_loader(void) {
     real_gdpa = (PFN_vkGetDeviceProcAddr)dlsym(loader, "vkGetDeviceProcAddr");
 #define LOADFP(f, ret, params, args) fpreal_##f = (PFN_##f)dlsym(loader, #f); if (!fpreal_##f) die("[RED] guest Vulkan: selected loader lacks " #f);
     GUEST_FP(LOADFP)
+    LOADFP(vkCreateShaderModule, , , )
     LOADFP(vkCreateDevice, , , )
     LOADFP(vkQueueSubmit, , , )
     LOADFP(vkQueueWaitIdle, , , )
@@ -768,6 +875,7 @@ static void *wrapped(const char *name) {
 #undef WRAPPED
 #define WRAPPED_FP(f, ret, params, args) if (!strcmp(name, #f)) return (void *)fp_##f##_bs;
     GUEST_FP(WRAPPED_FP)
+    WRAPPED_FP(vkCreateShaderModule, , , )
     WRAPPED_FP(vkCreateDevice, , , )
     WRAPPED_FP(vkQueueSubmit, , , )
     WRAPPED_FP(vkQueueWaitIdle, , , )
