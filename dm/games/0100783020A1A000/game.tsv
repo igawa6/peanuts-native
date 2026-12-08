@@ -22,7 +22,7 @@ shader_versions	v327680
 # every module main imports from
 modules	main sdk
 romfs_marker	Audio/Audio.pkg
-zip_store	.docx:.ogg:.pkg:.png
+zip_store	.ogg:.pkg:.png
 
 # ---- Memory ----
 # main sets a heap of at most the pool − 64 MB − 1 MB of bss (counted as used memory): a 3328 MB heap region
