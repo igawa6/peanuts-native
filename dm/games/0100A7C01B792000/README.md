@@ -22,6 +22,10 @@ Update 1.1.3.0 (v131072) over the base game 1.1.1.0 (v0), SDK 20.5.15. Mojang St
 
 64 vertex shaders (Unreal's particle vertex factories, as in [FINAL FANTASY RESONANCE](../0100606026F12000/README.md)) pick their texture and sampler slots from c2's tables at run time. Without `tex_dyn_slots on` the first run logged `[RED] vk: shader … dynamic texture handles (profile key tex_dyn_slots is off); its draws are skipped` for each of them. The library already has their fallback arrays (249 `tex_dyn` / `samp_dyn` bindings), so the key needs no new shaders. **Resolved:** the second run with the key (2026-11-23, Squid Coast, about 2 minutes) had no `[RED]` line, median 57.6 fps. Since 2026-12-07 the Vulkan replay proves per shader that the handles come from c2's tables and loads such shaders for every game, so the profile no longer sets the key ([Texture slots picked at run time](../../../docs/reference/shaders.md#texture-slots-picked-at-run-time)).
 
+## Frame rate
+
+Update 1.1.3.0 uses the rows of the FPSLocker-Warehouse file for that build, [`0100A7C01B792000/C6B32F4D3D4243FF.yaml`](https://github.com/masagrator/FPSLocker-Warehouse/blob/v4/SaltySD/plugins/FPSLocker/patches/0100A7C01B792000/C6B32F4D3D4243FF.yaml). Through the pointer at each address, `frame_ms2_f32` at `main+0xadd65c8` writes 1000 / cap, cut to two decimals, to both copies of `r.DynamicRes.FrameTimeBudget`, `target_f32` at `main+0xae27510` writes the cap to both copies of `t.MaxFPS`, and `zero_i32` at `main+0x9dcb310` writes 0 to both copies of `r.VSync`. Android offers Game owned, 20, 30, 40, 45 and 60 fps, starts at 60 and paces presents on the display (`present_interval display`, `fps_limit 60`). Game speed follows the cap because Unreal steps the game by the time that passed between frames. Before these rows, the game asked for present interval 2 and presented at 60 on the Thor through the general Unreal step (`DM_FPS_TARGET=60`). No phone run has checked these rows yet.
+
 ## Memory
 
 The survey's guess for Unreal: `mem_reserve 0x1028000000`, `mem_alias 0x1000000000`, `app_pool 0xCD500000`; the NPDM declares 20 MB of system resource (`sys_resource 0x1400000`). Not checked by a heap run.
@@ -29,7 +33,7 @@ The survey's guess for Unreal: `mem_reserve 0x1028000000`, `mem_alias 0x10000000
 ## Open
 
 - A run on the system driver (Adreno's own Vulkan driver).
-- The frame rate: the game asked for present interval 2 and presented at 60 on the Thor through the general Unreal step (`DM_FPS_TARGET=60`); game speed at 60 not compared with a 30 fps run.
+- The frame rate: a phone run with the Warehouse rows ([Frame rate](#frame-rate)); game speed at 60 not compared with a 30 fps run.
 - Longer play: camp, other levels, the Hero Pack's content.
 
 ## Found on this game
