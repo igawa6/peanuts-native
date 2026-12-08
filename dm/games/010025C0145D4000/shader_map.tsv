@@ -1,4 +1,4 @@
-# kind: evidence  010025C0145D4000 shaders (provisional profile) (Unreal Engine shader code archives in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
+# kind: evidence  GUNDAM BREAKER 4 shaders (Unreal Engine shader code archives in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
 # column 5 records where each key first appears; no PC shader pairing supplied
 package	index	stage	dm_ctl_sha16	source
 ps_other.bin	0	pixel	0255b2462cc94ad0	/GB4/Content/Paks/pakchunk0-Switch.pak#Engine/Content/BasicShapes/BasicShapeMaterial.uexp#UE11ccc
