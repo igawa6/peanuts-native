@@ -686,6 +686,7 @@ DM_VK_PCACHE_KEEP	developer	Memory			text			both
 DM_VK_PCACHE_SAVE_BIG_S	developer	Memory			text			both						The large pipeline cache's save interval [PEANUTS]
 DM_VK_PCACHE_SAVE_S	developer	Memory			text			both						
 DM_VK_PCACHE_SAVE_SLOW_S	developer	Memory			text			both						
+DM_VK_PEEK_DUMP	developer	Diagnostics			text			both						
 DM_VK_PFB_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_PICTURE_ASPECT	developer	Graphics			text			both						
 DM_VK_PICTURE_SIZE	developer	Graphics			text			both						
@@ -846,6 +847,7 @@ DM_VK_VEGETATION	advanced	Graphics	Full vegetation		toggle			game		Game settings
 DM_VK_VIEW_LEARN	developer	Graphics			text			both						
 DM_VK_VIN_DYN	developer	Graphics			text		On where the device has it; off with Qualcomm's driver before 512.800	both						
 DM_VK_VIN_SKIP	developer	Graphics			text			both						
+DM_VK_VWIN	developer	Graphics			text			both						
 DM_VK_WB_FOLLOW	developer	Graphics			text			both						
 DM_VK_WORKER	developer	Graphics			text			both						
 DM_VK_WORKER_FRAMES	developer	Memory			text			both						
