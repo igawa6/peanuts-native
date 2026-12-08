@@ -103,6 +103,10 @@ HOST_BINDING = [
     ('fps_lock', 'FIFA', '', {'what': "Frostbite's frame regulator at a fixed pointer", 'now': 'build', 'goal': 'engine', 'purpose': 'frame rate',
      'why': "engine code other Frostbite games ship (the simulation's own rate is already set by name)", 'blocked': 'one Frostbite game here'}),
     # PEANUTS begin: the fork's fps_lock rows (formerly hle_fpslock.c k_locks)
+    ('fps_lock', 'MT Framework target frame rate', '', {'what': "MT Framework's target frame rate float behind a fixed global (Dragon's Dogma: Dark Arisen)", 'now': 'build', 'goal': 'engine', 'purpose': 'frame rate',
+     'checked': "main 2cdb9b9d70010e88 (1.0.1), where the row was written, from a community cheat for that build (1.0.0's main differs and has no row)",
+     'why': "Capcom's engine code that other MT Framework games ship: the frame limiter reads the float, and a function fingerprint of it could find the global in another build",
+     'blocked': 'one build on hand'}),
     ('fps_lock', 'Grezzo frame controller', '', {'what': "Grezzo's frame controller least and most extra vsyncs behind a fixed global (Link's Awakening)", 'now': 'build', 'goal': 'game', 'purpose': 'frame rate',
      'checked': "main 909e904af78ac1b8 (1.1.0), where the row was found; another project describes the same bytes for 1.0.1",
      'why': "the game's own frame controller: its clamp to the two bytes and the game manager's pointer are plain code a function fingerprint could find",
