@@ -67,8 +67,9 @@ def zipx(data):
     return b'ZIPX' + struct.pack('<II', len(data), len(data)) + ttdat.rc4(struct.pack('<I', len(data)), data)
 
 
-def archive(files, top_bit=True):
-    """A DAT: [(path 'folder/name', stored bytes, length, compressed)] → the file, with its data, then the big-endian index"""
+def archive(files, top_bit=True, version=-11):
+    """A DAT: [(path 'folder/name', stored bytes, length, compressed)] → the file, with its data, then the big-endian index. Version -12 (LEGO MARVEL Super Heroes 2)
+    adds an 8-byte entry per file after the file table, which the reader does not need"""
     body, ft = bytearray(0x100), []
     for _, stored, size, packed in files:
         ft.append((len(body), len(stored), size | (0x80000000 if packed else 0))); body += stored
@@ -89,10 +90,12 @@ def archive(files, top_bit=True):
         names.append([0, 0, name(path.split('/')[-1]), parent, fid])
         if parent: names[parent][0] = len(names) - 1
     names[0][0] = len(names) - 1
-    idx = bytearray(b'.CC40TAD' + struct.pack('>iIIII', -11, 2, len(files), len(names), len(st))) + st
+    idx = bytearray(b'.CC40TAD' + struct.pack('>iIIII', version, 2, len(files), len(names), len(st))) + st
     for e in names: idx += struct.pack('>HHIHH', *e)
-    idx += struct.pack('>iiI', 0, -11, len(files))
+    idx += struct.pack('>iiI', 0, version, len(files))
     for o, z, s in ft: idx += struct.pack('>QII', o, z, s)
+    if version == -12:
+        for i in range(len(files)): idx += struct.pack('>II', i, 0x9e3779b9 * (i + 1) & 0xffffffff)
     idx = struct.pack('>I', len(idx)) + idx
     off = len(body)
     head = ((off - 0x100) >> 8) ^ 0xffffffff if top_bit else off
@@ -138,12 +141,23 @@ class Unref(unittest.TestCase):
 
 
 class Archive(unittest.TestCase):
-    def files(self, top_bit=True):
+    def files(self, top_bit=True, version=-11):
         sh = b'\0\0\0\x85.CC4HSER' + bytes(0x20) + fz.bnsh() + bytes(0x40)
         self.files_in = [('levels/city/city_nxg.nnx_shaders', rfpk(sh, chunk=0x400), len(sh), True),
                          ('levels/city/city_nxg.txt', zipx(b'some text'), 9, True),
                          ('stuff/loose.bin', b'stored bytes', 12, False)]
-        return archive(self.files_in, top_bit)
+        return archive(self.files_in, top_bit, version)
+
+    def test_index_versions(self):   # -12 (LEGO MARVEL Super Heroes 2) reads as -11; a version not known is a ValueError
+        for version in ttdat.VERSIONS:
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as t:
+                p = Path(t) / 'GAME.DAT'; p.write_bytes(self.files(version=version))
+                es = ttdat.files(str(p))
+                self.assertEqual([e[0] for e in es], [f[0] for f in self.files_in])
+                self.assertEqual(ttdat.read(str(p), es[2]), b'stored bytes')
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'GAME.DAT'; p.write_bytes(self.files(version=-13))
+            with self.assertRaises(ValueError): ttdat.files(str(p))
 
     def test_index(self):
         for top_bit in (True, False):
