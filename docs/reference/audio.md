@@ -398,6 +398,22 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Fix:** the automatic mode keeps to the inaudible 1 % (the finding is logged once, `the sound keeps its speed`); an `audio_follow` file from 0.1.8 is ignored; full following is `PN_AUDIO_FOLLOW=2` only (`peanuts_audiosync.c`).
 - **Found on:** [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) and [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md), several phones.
 - **Check:** `t_peanuts_audiosync`: a game at 0.85 of its pace with two resyncs stays at the inaudible tempo, and an old finding does not turn full following on.
+
+### Sound held 1 % slow in a game on an elapsed-time frame step under a cap (Android)
+
+- **Symptom:** Tears of the Kingdom at a 30 fps cap: the log's `peanuts: the sound follows the game's pace` lines read the game's pace as about 0.52, and the sound plays at the slow end of the inaudible range (1 % slow) for the whole session; at the game's own rate the pace reads 1.
+- **Cause:** the game's pace for the audio output counted 1 / (the game's frame rate) of game time a presented frame (`pn_as_frame`). A game on an elapsed-time frame step (`dm_fps_elapsed_step`: its frame-rate hooks advance the world by the time between frames) runs in real time at any cap, so at a 30 cap it counted half the game time it played.
+- **Fix:** for such a game each presented frame adds the real time since the one before, at most 1/15 s (`pn_as_frame_ns`, from `peanuts_tick`); other games are counted as before.
+- **Found on:** [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) 1.4.3 on a Lenovo TB520FU.
+- **Check:** `t_peanuts_audiosync`: a game on an elapsed-time frame step presenting at 30 fps counts 0.993 of real time as game time (0.507 counted at 1 / 60 a frame, which fails the check). On the tablet, Tears of the Kingdom at a 30 cap for 2 minutes (30.2 fps): the pace lines read the game at 0.998 of real time (median of 33; 0.95 to 1.01) and the tempo 0.998 (0.994 to 1.000), against 0.52 and a tempo held 1 % slow before.
+
+### Sound held 1 % slow in an Unreal game under a cap the engine holds (Android)
+
+- **Symptom:** LEGO Horizon Adventures at a 40 or 45 fps cap: the log's `peanuts: the sound follows the game's pace` lines read the game's pace as about 0.75, and the sound plays at the slow end of the inaudible range (tempo 0.990 in 36 of 38 lines), up to 383 ms ahead of the picture; at 60 the pace reads 1.
+- **Cause:** the host holds an Unreal game's cap by writing the engine's own frame limit (`t.MaxFPS`, [hle_fpslock.c](../../dm/host/hle_fpslock.c)), so the graphics layer keeps the game's present interval and reports 60 as the game's frame rate (`nvn_game_fps`). The pace counted 1/60 s of game time a presented frame, but Unreal advances its world by the time between frames, so at 45 fps it counted three quarters of the game time it played.
+- **Fix:** an Unreal main (the rewriter found its variables, `dm_fps_lock_unreal`) is counted like a game on an elapsed-time frame step: each presented frame adds the real time since the one before, at most 1/15 s (`peanuts_tick`).
+- **Found on:** LEGO Horizon Adventures 1.4.0 on a Lenovo TB520FU.
+- **Check:** `t_fpslock`: `dm_fps_lock_unreal` is 1 for a main with Unreal's frame limit or present interval variables and 0 for the other engines' rows and a main with none (a version that always answers 0 fails case 8). On the tablet, LEGO Horizon Adventures 1.4.0 in play at caps of 45 and 40 for 2.5 minutes each: the pace lines read the game at 1.004 and 0.996 of real time (medians of 30) and the tempo 1.000 (0.990 to 1.000), against 0.75 and a tempo held at 0.990 before.
 <!-- PEANUTS end -->
 
 ### No virtual audio input devices (SDK 22)

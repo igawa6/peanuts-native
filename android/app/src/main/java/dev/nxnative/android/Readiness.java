@@ -187,7 +187,10 @@ final class Readiness {
         List<String> out = new ArrayList<>();
         for (String kv : env) {
             int eq = kv.indexOf('=');
-            if (eq > 0 && !skip.contains(kv.substring(0, eq).trim())) out.add(kv);
+            String k = eq > 0 ? kv.substring(0, eq).trim() : "";
+            // PEANUTS: online play's keys are the launcher's alone (OnlineEnv): the check sets these lines in the game's process before start, so a user's line
+            // naming one would stand there although start() refuses it (GameActivity.guard)
+            if (eq > 0 && !skip.contains(k) && !dev.peanuts.online.OnlineEnv.launcherOnly(k)) out.add(kv);
         }
         return out.toArray(new String[0]);
     }

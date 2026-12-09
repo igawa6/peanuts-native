@@ -308,6 +308,48 @@ static void t_join(void) {
     pad_join_key(&j, &odin, DM_BTN_B, 1);
     CHECK(j.done == -1, "B from player 1 cancels");
 
+    // Player 1 just used stays (pad_join_keep): the handheld's own controls in someone's hands, a friend's controller joins after it
+    b[1] = 4; ctrl_arg_parse(&a, b);   // 2 to 4, take over
+    pad_join_start(&j, &a, two, 0xf); pad_join_keep(&j, &odin);
+    CHECK(j.keep == &odin, "kept: the taken-over player 1");
+    pad_join_key(&j, &xbox, DM_BTN_L, 1);
+    CHECK(pad_join_key(&j, &xbox, DM_BTN_R, 1) == 1 && j.player[0] == &odin && j.player[1] == &xbox && !j.player[2] && !j.provisional,
+          "a friend's first L + R: player 2 at once, player 1 stays");
+    pad_join_key(&j, &pro, DM_BTN_L, 1);
+    CHECK(pad_join_key(&j, &pro, DM_BTN_R, 1) == 2 && pad_join_key(&j, &xbox, DM_BTN_A, 1) == -1 && j.done == 1 && pad_join_count(&j) == 3, "the next is player 3; A ends it");
+    const void *three[DM_PLAYERS] = {&odin, &xbox, &pro};
+    pad_join_start(&j, &a, three, 0xf); pad_join_keep(&j, &odin);
+    pad_join_key(&j, &pro, DM_BTN_R, 1);
+    CHECK(pad_join_key(&j, &pro, DM_BTN_L, 1) == 1 && j.player[0] == &odin && j.player[1] == &pro && !j.player[2], "the other taken-over ones are cleared: they press L + R again");
+    pad_join_start(&j, &a, two, 0xf); pad_join_keep(&j, &odin);
+    pad_join_key(&j, &odin, DM_BTN_L, 1);
+    CHECK(pad_join_key(&j, &odin, DM_BTN_R, 1) == 0 && j.player[0] == &odin && !j.player[1] && !j.provisional, "the kept player 1's own L + R: player 1, once");
+    pad_join_key(&j, &odin, DM_BTN_L, 0); pad_join_key(&j, &odin, DM_BTN_L, 1);
+    CHECK(pad_join_key(&j, &odin, DM_BTN_R, 1) == -1 && pad_join_count(&j) == 1, "and again: nothing, no second place");
+    pad_join_start(&j, &a, two, 0xf); pad_join_keep(&j, &xbox);
+    CHECK(!j.keep, "only player 1 is kept");
+    pad_join_start(&j, &a, two, 0xf); pad_join_keep(&j, &odin); pad_join_gone(&j, &odin);
+    CHECK(!j.keep && j.player[0] == &xbox, "the kept one goes: nothing is kept, player 2 moves up");
+    pad_join_key(&j, &pro, DM_BTN_L, 1); pad_join_key(&j, &pro, DM_BTN_R, 1);
+    CHECK(j.player[0] == &pro && !j.player[1], "then the first L + R starts again as on the console");
+    b[1] = 1; ctrl_arg_parse(&a, b);   // one player
+    pad_join_start(&j, &a, two, 0xf); pad_join_keep(&j, &odin);
+    pad_join_key(&j, &xbox, DM_BTN_L, 1); pad_join_key(&j, &xbox, DM_BTN_R, 1);
+    CHECK(j.player[0] == &xbox && !j.keep, "one player: nothing kept, the one that presses L + R plays");
+
+    // The on-screen controls by the screen's button (pad_join_first): player 1 when it is open or over the taken-over players
+    static char touch;
+    b[1] = 4; ctrl_arg_parse(&a, b);
+    pad_join_start(&j, &a, NULL, 0xf);
+    CHECK(pad_join_first_free(&j, &touch) && pad_join_first(&j, &touch) == 0 && j.player[0] == &touch, "player 1 open: the on-screen controls take it");
+    CHECK(!pad_join_first_free(&j, &touch) && pad_join_first(&j, &touch) == -1, "not twice");
+    pad_join_key(&j, &xbox, DM_BTN_L, 1);
+    CHECK(pad_join_key(&j, &xbox, DM_BTN_R, 1) == 1 && j.player[0] == &touch, "a friend's controller joins as player 2");
+    pad_join_start(&j, &a, two, 0xf); pad_join_keep(&j, &odin);
+    CHECK(pad_join_first(&j, &touch) == 0 && j.player[0] == &touch && !j.player[1] && !j.provisional && !j.keep, "over the taken-over players: they are cleared");
+    pad_join_key(&j, &odin, DM_BTN_L, 1); pad_join_key(&j, &odin, DM_BTN_R, 1);
+    CHECK(j.player[1] == &odin && !pad_join_first_free(&j, &pro), "the controller joins after it; player 1 is taken for good");
+
     b[2] = 0; b[1] = 4; b[0] = 1; ctrl_arg_parse(&a, b);   // no take over: everyone joins again
     pad_join_start(&j, &a, held, 0xff);
     CHECK(pad_join_count(&j) == 0, "no take over: nobody starts joined");
