@@ -625,6 +625,17 @@ final class Prefs {
     static String gameLang(Context c, String titleId) { return of(c).getString(gameKey("lang", titleId), null); }
     static void gameLang(Context c, String titleId, String code) { put(c, gameKey("lang", titleId), code); }
 
+    // PEANUTS(upstream-candidate): app-level game audio volume (0..100 in 10% steps; default 100 = full, 0 = Mute)
+    static final String[] AUDIO_VOL_NAMES = {"Mute", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"};
+    static int audioVolume(Context c) {
+        int v = of(c).getInt("audio_volume", 100);
+        return v < 0 ? 0 : Math.min(v, 100);
+    }
+    static void audioVolume(Context c, int pct) {
+        of(c).edit().putInt("audio_volume", Math.max(0, Math.min(pct, 100))).apply();
+    }
+    static int audioVolumeStep(Context c) { return Math.min(10, Math.max(0, (audioVolume(c) + 5) / 10)); }
+
     static String gameEnv(Context c, String titleId) { return of(c).getString(gameKey("env", titleId), ""); }
     static void gameEnv(Context c, String titleId, String text) { put(c, gameKey("env", titleId), text == null || text.trim().isEmpty() ? null : text.trim()); }
 

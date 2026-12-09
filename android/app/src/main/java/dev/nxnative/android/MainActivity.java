@@ -438,6 +438,18 @@ public final class MainActivity extends Activity {
         advRow.value(AdvancedSettings.count(this, null) == 0 ? "Search every switch; each starts at Auto" : AdvancedSettings.count(this, null) + " set");
         sys.addView(advRow.view);
         sys.addView(new Ui.Setting(this, "📁", "Folders", v -> Folders.dialog(this)).value("Game, pack and save folders").chevron(this).view);
+        // PEANUTS(upstream-candidate): app-level Game volume row (Settings > App > Feel)
+        Ui.Setting volRow = new Ui.Setting(this, "🔊", "Game volume", null).chevron(this);
+        volRow.view.setOnClickListener(v -> {
+            new PadFocus.Builder(this).setTitle("Game volume")
+                    .setSingleChoiceItems(Prefs.AUDIO_VOL_NAMES, Prefs.audioVolumeStep(this), (d, w) -> {
+                        Prefs.audioVolume(this, w * 10);
+                        volRow.value(Prefs.AUDIO_VOL_NAMES[w]);
+                        d.dismiss();
+                    }).setNegativeButton("Cancel", null).show();
+        });
+        volRow.value(Prefs.AUDIO_VOL_NAMES[Prefs.audioVolumeStep(this)]);
+        sys.addView(volRow.view);
         sys.addView(new Ui.Setting(this, "🧹", "Storage", v -> StorageUi.dialog(this)).value("Remove leftovers and old files; never saves").chevron(this).view);   // (StorageUi.java)
         // some phones stop or slow a background job once the screen is off (GitHub discussion 58): Home keeps the screen on while preparing (Ondevice), the service its wake lock
         sys.addView(new Ui.Setting(this, "🔆", "Keep the screen on while preparing", null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on))

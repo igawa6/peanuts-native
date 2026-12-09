@@ -88,6 +88,7 @@ public final class SettingsHelp {
         put(m, "Theme", "How the app looks: its background and its colours, on both screens. Games never change.", "Classic");
         put(m, "Motion", "The app's animations and the moving backgrounds. System follows Android's setting, Reduced keeps fades and progress only.", "System");
         put(m, "Sounds", "Soft sounds for each step, choice and Play, in the app and in the in-game menus. Silent when Android's touch sounds are off or the phone is on silent.", "Off");
+        put(m, "Game volume", "The app's own output volume for games (from Mute to 100%), without changing Android's media volume. Can also be adjusted live in the in-game panel's General tab.", "100%");
         put(m, "Pop-ups", "Short messages over the game, like when the second screen hides or comes back. Off shows none.", "On");
         put(m, "Pop-up place", "Where pop-ups show. At the top they come down from the top edge, at the bottom left and right they slide in from that side. More stack away from the edge, the newest nearest it.", "Top center");
         put(m, "Pop-up time", "How long a pop-up stays before it goes. A warning stays half as long again. With TalkBack on, as long as Android's accessibility timeout asks.", "3 seconds");

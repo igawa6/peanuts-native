@@ -391,6 +391,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private static boolean skipShown;
     private FrameLayout rootView;
+    // PEANUTS(upstream-candidate): live game audio volume via DM_CTL "volume <0..100>"
+    void setAudioVolume(int pct) {
+        int clamped = Math.max(0, Math.min(pct, 100));
+        Prefs.audioVolume(this, clamped);
+        File ext = getExternalFilesDir(null);
+        if (ext == null) return;
+        try (java.io.FileWriter w = new java.io.FileWriter(new File(ext, "ctl.txt"), true)) {
+            w.write("volume " + clamped + "\n");
+        } catch (Exception ignored) {}
+    }
     private final Runnable skipRun = this::skipTick;
     private void skipTick() {
         if (skipShown || rootView == null) return;
@@ -802,6 +812,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         langNote = lang != null && !lang.equals(GameLanguage.env(Prefs.gameLang(this, id), GameSettings.phoneTag()))   // PEANUTS: #639
                 ? "[nxlaunch] game language: " + lang + " (the game's NACP languages 0x" + Integer.toHexString(langs) + " lack the one asked for)" : null;
         env.addAll(Users.env(Users.list(this), dev.peanuts.users.WhoPlaysActivity.startUser(this, getIntent(), Users.defaultUid(this))));   // PEANUTS: Settings › Users: the users the game's account calls list and its user selector offers (hle_account.c), and the one it starts with: the one Who's playing? picked
+        // PEANUTS(upstream-candidate): pass DM_AUDIO_VOLUME when below 100%
+        int audioVol = Prefs.audioVolume(this);
+        if (audioVol < 100) env.add("DM_AUDIO_VOLUME=" + audioVol);
         return gpuNote;
     }
     private String readinessLine;
