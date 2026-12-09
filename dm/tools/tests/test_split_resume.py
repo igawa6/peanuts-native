@@ -9,6 +9,7 @@ import pickle
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -330,10 +331,21 @@ class Resume(unittest.TestCase):
         Path(self.d, pkls[0]).write_bytes(b'corrupt')
         got = []
         out = io.StringIO()
+        err = []
+        def run(ex):
+            try:
+                ss.pooled(ex, jobs, 12, 0, 1, c2, sink=got.append, workers=2)
+            except BaseException as e:
+                err.append(e)
         with cf.ThreadPoolExecutor(max_workers=2) as ex, contextlib.redirect_stdout(out), \
              mock.patch.object(ss, 'scan_batch_spilled', side_effect=lambda b: [fake_scan(j) for j in b]), \
              mock.patch.object(ss, 'unspill', side_effect=lambda x: x):
-            ss.pooled(ex, jobs, 12, 0, 1, c2, sink=got.append, workers=2)
+            t = threading.Thread(target=run, args=(ex,), daemon=True)
+            t.start()
+            t.join(timeout=10)
+            self.assertFalse(t.is_alive(), 'pooled() spun instead of draining interleaved re-queued batches')
+        if err:
+            raise err[0]
         self.assertEqual(got, want)
         self.assertEqual(out.getvalue().count('could not be read'), 1)
 
