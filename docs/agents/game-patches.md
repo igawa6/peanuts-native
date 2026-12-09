@@ -21,7 +21,7 @@ A patch's binding is what its correctness is anchored to, from the loosest. A pa
 
 ## Gaps
 
-Every patch bound tighter than it could be: the open gaps, then the blocked, kept and unreviewed ones; in each, those reaching the most games first (the games whose profiles register the builds it touches), then those farthest from their goal. 3 patches have no reviewed goal yet.
+Every patch bound tighter than it could be: the open gaps, then the blocked, kept and unreviewed ones; in each, those reaching the most games first (the games whose profiles register the builds it touches), then those farthest from their goal. 5 patches have no reviewed goal yet.
 
 | Now → goal | Patch | Purpose | Status | Evidence | Games | Where | Why |
 |---|---|---|---|---|---|---|---|
@@ -44,6 +44,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `sdk` | rows the rules would add the alignment cuts to (2d369d99, 12f16103, 311deab1) | address space | blocked: the games that reach them (Pokémon Brilliant Diamond, Monster Hunter Rise, 13 Sentinels: Aegis Rim; Brain Memory Training Academy; Ace Attorney Investigations Collection) have no Mac build: run one per build with the alignment cuts | checked: the rules resolved on each build's sdk, 2026-10-29 and 2026-10-30 | 15 | [sdk_patches.tsv](../../dm/tools/sdk_patches.tsv) | the rules give these builds the same node area cut and the three alignment cuts more; each row keeps the alignment out |
 | `build` → `sdk` | rows of builds not on the game drive (9c73fb73, e01950c5) | address space | blocked: no copy on the drive to compare | judgement | 2 | [sdk_patches.tsv](../../dm/tools/sdk_patches.tsv) | likely what the rules give (each names one of their implementations) |
 | `build` → `game` | Game Freak's frame time of present interval 2 at a fixed address (Pokémon Sword and Shield) | frame rate | blocked: one version of each game on hand | checked: Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both | 2 | [Pokémon Shield](../../dm/games/01008DB008C2C000/README.md); [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) | the game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build |
+| `build` → `host` | Resident Evil Revelations 2: the IR camera wrapper never sets a camera up | runtime | blocked: the irs service hands out a shared memory handle (nn::os::AttachSharedMemory, MapSharedMemory), which the host does not make yet | checked: main d69bca484713baa11285cf91df0c0368 (v131072): the wrapper, GetIrCameraHandle and the irs service getter disassembled, 2026-11-25 | 1 | [Resident Evil Revelations 2](../../dm/games/010095300212A000/README.md) | an old SDK's IR sensor library linked into main has no symbol to hook; an irs service on the host answering as a console with no IR camera would cover every such game |
 | `build` → `sdk` | VammManager node area and alignment, SDK 4.4.0 (9de92bad) | address space | blocked: one game ships it | judgement | 1 | [sdk_patches.tsv](../../dm/tools/sdk_patches.tsv) | an older implementation no rule covers (its large regions aligned to 32 MB, not the rules' 2 MB); a rule once a second game ships it |
 | `build` → `engine` | Criterion's 60 fps mode, frame ticks and game step at fixed addresses | frame rate | blocked: one game on that engine here | judgement | 1 | [Need For Speed™ Hot Pursuit Remastered](../../dm/games/010029B0118E8000/README.md) | the studio's engine, which its other games ship |
 | `build` → `engine` | Frostbite's frame regulator at a fixed pointer | frame rate | blocked: one Frostbite game here | judgement | 1 | [EA SPORTS FC 27](../../dm/games/0100C49025D3E000/README.md) | engine code other Frostbite games ship (the simulation's own rate is already set by name) |
@@ -61,6 +62,8 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → unreviewed | 60 fps: bypass UEngine::bUseFixedFrameRate (bit 6 of [GEngine+0x9c4]) in engine tick and battle step | frame rate | unreviewed | checked: v0 main (764daf48e0d3500e369c1baffa5159d6): all 11 bit-6 checks on [GEngine+0x9c4] verified on Android (60 fps at 1.00x battle clock speed) | 1 | [DRAGON BALL: Sparking! ZERO](../../dm/games/010035F022078000/README.md) | DefaultEngine.ini enables bUseFixedFrameRate=True with FixedFrameRate=30.0; bypassing all 11 bit-6 checks routes both UpdateTimeAndHandleMaxTickRate and the 60 Hz battle step onto the native 60 fps path |
 | `build` → unreviewed | cutscene frame time from the game clock at a 60 fps target | frame rate | unreviewed | judgement | 1 | [Metroid Dread](../../dm/games/010093801237C000/README.md) | the engine's per-frame function picks the cutscene's audio clock over the game clock by a predicate at a fixed offset |
 | `build` → unreviewed | rename bUseFixedFrameRate INI lookup key to xUseFixedFrameRate | frame rate | unreviewed | judgement | 1 | [Stray](../../dm/games/010075101EF84000/README.md) | DefaultEngine.ini sets bUseFixedFrameRate=True and FixedFrameRate=30.0, overriding t.MaxFPS; renaming the INI key keeps bUseFixedFrameRate false so hle_fpslock.c unlocks 60 fps |
+| `build` → unreviewed | Resident Evil Revelations 2: a type-9 dialog closes as soon as it shows instead of waiting for a ready counter nothing sets | runtime | unreviewed | checked: main d69bca484713baa11285cf91df0c0368 (v131072): the dialog update main+0x614d84 and the counter setter main+0x6c5c60 (callers main+0x785458, main+0x5c03b4, main+0x77d8a4) disassembled; a probe on main+0x6c5c60 never hit, 2026-11-26 | 1 | [Resident Evil Revelations 2](../../dm/games/010095300212A000/README.md) | the counter is set by a manager (main+0x785320) whose state the host never brings to 3 or 4; which service it waits on is not known yet |
+| `build` → unreviewed | Resident Evil Revelations 2: the title step waits for the title menu to be confirmed, not for the title GUI to stop playing | runtime | unreviewed | checked: main d69bca484713baa11285cf91df0c0368 (v131072): the title state machine main+0x820a78, the title GUI steps main+0x6d58f8 and the timeline engine main+0xa4c208 disassembled; probe runs on an AYN Thor, 2026-11-26 | 1 | [Resident Evil Revelations 2](../../dm/games/010095300212A000/README.md) | the title GUI never stops playing on the host (its timeline keeps waiting on a variable, main+0xa4ec90 type 3); the cause in the host is not found yet, and a host fix would cover the other GUIs that wait the same way |
 
 ## Summary
 
@@ -95,6 +98,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Pokémon Shield](#pokémon-shield) | 4 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [Pokémon Shining Pearl](#pokémon-shining-pearl) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
 | [Pokémon Sword](#pokémon-sword) | 2 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
+| [Resident Evil Revelations 2](#resident-evil-revelations-2) | 12 | 0 | 0 | 0 | 0 | `build` → `host`, `build` → unreviewed ×2 |
 | [Stray](#stray) | 1 | 0 | 0 | 0 | 0 | `build` → unreviewed |
 | [Taiko Risshiden V DX](#taiko-risshiden-v-dx) | 1 | 0 | 0 | 2 | 0 | `game` |
 | [The Legend of Zelda: Breath of the Wild](#the-legend-of-zelda-breath-of-the-wild) | 7 | 0 | 5 | 0 | 0 | `build` → `game` ×2 |
@@ -1103,6 +1107,28 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x1900f30`: guard the opening tracks and keep the original float interpolation for other tracks
   - profile [game.tsv:49](../../dm/games/0100ABF008968000/game.tsv#L49): engine frame limit set to fps_target (profile fps_lock row): Game Freak frame time of interval 2
 
+### Resident Evil Revelations 2
+
+[Resident Evil Revelations 2](../../dm/games/010095300212A000/README.md), `010095300212A000`, [patches.tsv](../../dm/games/010095300212A000/patches.tsv).
+
+- **`build` → `host`**, runtime, blocked: the irs service hands out a shared memory handle (nn::os::AttachSharedMemory, MapSharedMemory), which the host does not make yet, checked: main d69bca484713baa11285cf91df0c0368 (v131072): the wrapper, GetIrCameraHandle and the irs service getter disassembled, 2026-11-25: Resident Evil Revelations 2: the IR camera wrapper never sets a camera up. An old SDK's IR sensor library linked into main has no symbol to hook; an irs service on the host answering as a console with no IR camera would cover every such game
+- **`build` → unreviewed**, runtime, unreviewed, checked: main d69bca484713baa11285cf91df0c0368 (v131072): the title state machine main+0x820a78, the title GUI steps main+0x6d58f8 and the timeline engine main+0xa4c208 disassembled; probe runs on an AYN Thor, 2026-11-26: Resident Evil Revelations 2: the title step waits for the title menu to be confirmed, not for the title GUI to stop playing. The title GUI never stops playing on the host (its timeline keeps waiting on a variable, main+0xa4ec90 type 3); the cause in the host is not found yet, and a host fix would cover the other GUIs that wait the same way
+- **`build` → unreviewed**, runtime, unreviewed, checked: main d69bca484713baa11285cf91df0c0368 (v131072): the dialog update main+0x614d84 and the counter setter main+0x6c5c60 (callers main+0x785458, main+0x5c03b4, main+0x77d8a4) disassembled; a probe on main+0x6c5c60 never hit, 2026-11-26: Resident Evil Revelations 2: a type-9 dialog closes as soon as it shows instead of waiting for a ready counter nothing sets. The counter is set by a manager (main+0x785320) whose state the host never brings to 3 or 4; which service it waits on is not known yet
+
+- **1.0.2 `main`** `d69bca48…` ([patches.tsv:3](../../dm/games/010095300212A000/patches.tsv#L3))
+  - cut `+0xe34a4c`: IR camera wrapper: cbnz w8 (already set up) → b: never ask the irs service for a camera handle
+  - cut `+0x820adc`: title state 1: bl is-playing → ldr w9, [x0, #0x2bc] (title GUI step)
+  - cut `+0x820ae0`: title state 1: tbnz w0 → cmp w9, #5
+  - cut `+0x820ae4`: title state 1: ldr x8, [x19, #0x18] → b.le (menu not confirmed yet: wait)
+  - cut `+0x820ae8`: title state 1: ldrb w8, [x8, #0x364] → ldrb w8, [x0, #0x364] (x0 still holds the title GUI)
+  - cut `+0x614da4`: dialog update: adrp x9 → ldr w8, [x19, #0x340] (dialog type)
+  - cut `+0x614da8`: dialog update: ldr w8, [x19, #0x62c] → cmp w8, #9
+  - cut `+0x614dac`: dialog update: ldr x9 → b.ne (not type 9: leave it open)
+  - cut `+0x614db0`: dialog update: ldr x9 → nop
+  - cut `+0x614db4`: dialog update: ldr w9, [x9, #0x1bb0] → nop
+  - cut `+0x614db8`: dialog update: cmp w8, w9 → nop
+  - cut `+0x614dbc`: dialog update: b.hi → nop
+
 ### Stray
 
 [Stray](../../dm/games/010075101EF84000/README.md), `010075101EF84000`, [patches.tsv](../../dm/games/010075101EF84000/patches.tsv).
@@ -1302,7 +1328,7 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [TRIANGLE STRATEGY](../../dm/games/0100CC80140F8000/README.md) | `pso_async=off` | choice | Background pipelines off by default for this game (DM_VK_PSO_ASYNC=0): a pipeline the cache lacks is made on the frame | Background pipelines trade first-run stalls for draws skipped while their pipelines are made (vka_draw.c g_skip_warm); this game keeps what such draws would have made, so with them on its first run draws wrong until the pipeline cache is warm: the opening map drawn white; the player may still turn them on | — |
 | [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md) | `DM_LM3_FIXED_RES` | choice | option_patch words that pin the game's render scale and its docked cap to 1.0 (theboy181's Disable Dynamic Resolution, and the live scale pinned, #398) | a player choice since 0.1.11 (a steady full size for more GPU time): the profile no longer turns it on for every player. Image families (DM_VK_IMG_FAMILY) cover the memory growth, the late view-format remake (DM_VK_VIEW_RELIST) the unbound 3D texture at dynamic resolution, and a lift and room change showed no doubled picture (owner check 2026-12-08) | — |
 
-### Profile code: 23 enhance, 2 repair
+### Profile code: 23 enhance, 5 repair
 
 | Game | Patch | Class | Why | Retired by |
 |---|---|---|---|---|
@@ -1321,6 +1347,9 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) | interval controller: the lower bound and the GPU-time path | enhance | sead's interval controller let to 60 fps: the console runs it at 30 | — |
 | [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) | 60 fps frame step and render scale (ksys::VFR) | enhance | 60 fps and a render scale choice | — |
 | [Metroid Dread](../../dm/games/010093801237C000/README.md) | cutscene frame time from the game clock at a 60 fps target | enhance | cutscenes at the 60 fps target | — |
+| [Resident Evil Revelations 2](../../dm/games/010095300212A000/README.md) | Resident Evil Revelations 2: the IR camera wrapper never sets a camera up | repair | SDK 1.6.0 links the IR sensor library into main, so it connects to the irs service itself; the host does not serve it (crash at main+0xe3c828) | host: an irs service with the IR camera's shared memory, so the library's own connection works |
+| [Resident Evil Revelations 2](../../dm/games/010095300212A000/README.md) | Resident Evil Revelations 2: the title step waits for the title menu to be confirmed, not for the title GUI to stop playing | repair | the title GUI never stops playing on the host: a black screen after the press-any-button menu | host: whatever the title GUI's timeline waits on (not yet found), so it stops playing as on the console |
+| [Resident Evil Revelations 2](../../dm/games/010095300212A000/README.md) | Resident Evil Revelations 2: a type-9 dialog closes as soon as it shows instead of waiting for a ready counter nothing sets | repair | nothing calls the dialog manager's counter setter (main+0x6c5c60) on the host: the message after the language screen stays | host: whatever calls the setter on the console (not yet found), so the dialog manager's counter reaches its ticket |
 | [Paper Mario: The Origami King](../../dm/games/0100A3900C3E2000/README.md) | the base clock uses the host frame step | enhance | optional 60 fps with a real-time clock: the console runs at 30 | — |
 | [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md) | Unity QualitySettings.vSyncCount held at 1 | enhance | 60 fps: the game asks for a vsync count of 2 | — |
 | [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) | step four opening stadium crowd texture tracks | enhance | holds discrete crowd texture rows at the optional 60 fps cap | — |
