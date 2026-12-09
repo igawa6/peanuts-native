@@ -545,10 +545,7 @@ DM_VK_DISP_OBJ	developer	Diagnostics			text			both
 DM_VK_DISP_OBJ_EVERY	developer	Diagnostics			text			both						
 DM_VK_DLOOP_KEEP	developer	Graphics			text			both						
 DM_VK_DLSS	developer	Graphics			text			both						
-DM_VK_DLSS_JX	developer	Diagnostics			text			both						
-DM_VK_DLSS_JY	developer	Diagnostics			text			both						
 DM_VK_DLSS_SHARP	developer	Graphics			text			both						
-DM_VK_DLSS_UNJITTER	developer	Diagnostics			text			both						
 DM_VK_DONE_LAST	developer	Diagnostics			text			both						
 DM_VK_DRAW	developer	Diagnostics			text			both						
 DM_VK_DRAW_SKIP_KEY	developer	Diagnostics			text			both						
@@ -578,13 +575,7 @@ DM_VK_FOUT_RETYPE	developer	Graphics			text			both
 DM_VK_FRAME_RATE	developer	Memory			text			both						
 DM_VK_FRAME_RATE_HOLD	developer	Memory			text			both						
 DM_VK_FSR	developer	Graphics			text			both						
-DM_VK_FSR3_JX	developer	Diagnostics			text			both						
-DM_VK_FSR3_JY	developer	Diagnostics			text			both						
-DM_VK_FSR3_MX	developer	Diagnostics			text			both						
-DM_VK_FSR3_MY	developer	Diagnostics			text			both						
-DM_VK_FSR3_OUT_H	developer	Graphics			text			both						
-DM_VK_FSR3_OUT_W	developer	Graphics			text			both						
-DM_VK_FSR3_RESET	developer	Diagnostics			text			both						
+DM_VK_FSR3_OUT	developer	Graphics			text			both						
 DM_VK_FSR3_SHARP	developer	Graphics			text			both						
 DM_VK_FSR3_WAVE	developer	Diagnostics			text		1 (quad shuffles) with Turnip, 0 with other drivers	both						
 DM_VK_FSR_SHARP	developer	Graphics			text			both						
@@ -606,19 +597,9 @@ DM_VK_GPU_FLOOR_LO	developer	Graphics			text			both
 DM_VK_GPU_FLOOR_LOG	developer	Diagnostics			text			both						
 DM_VK_GPU_FLOOR_OVER	developer	Graphics			text			both						
 DM_VK_GPU_FLOOR_PERIOD	developer	Graphics			text			both						
-DM_VK_GSR2_BOXMOTW	developer	Diagnostics			text			both						
-DM_VK_GSR2_BSMOV	developer	Diagnostics			text			both						
 DM_VK_GSR2_CLARITY	developer	Graphics			text			both						
-DM_VK_GSR2_HMIN	developer	Diagnostics			text			both						
-DM_VK_GSR2_KFOV	developer	Diagnostics			text			both						
-DM_VK_GSR2_MINLERP	developer	Diagnostics			text			both						
-DM_VK_GSR2_MV	developer	Diagnostics			text			both						
-DM_VK_GSR2_MVNEAR	developer	Diagnostics			text			both						
-DM_VK_GSR2_SFCAP	developer	Diagnostics			text			both						
+DM_VK_GSR2_OVR	developer	Diagnostics			text			both						
 DM_VK_GSR2_TUNE	developer	Diagnostics			text			both						
-DM_VK_GSR2_VK	developer	Diagnostics			text			both						
-DM_VK_GSR2_VLO	developer	Diagnostics			text			both						
-DM_VK_GSR2_VREJ	developer	Diagnostics			text			both						
 DM_VK_GS_CLAIM	developer	Graphics			text			both						
 DM_VK_GS_FILL	developer	Graphics			text		1 with Qualcomm's driver, 0 with others	both						
 DM_VK_GS_LINK	developer	Graphics			text			both						
@@ -863,6 +844,7 @@ DM_VK_UPLOAD_BATCH_MB	developer	Graphics			text			both
 DM_VK_UPLOAD_INFLIGHT_MB	developer	Graphics			text			both						
 DM_VK_UPLOAD_MT	developer	Graphics			text			both						
 DM_VK_UPLOAD_MT_MIN	developer	Graphics			text			both						
+DM_VK_UPSCALE_DEBUG	developer	Diagnostics			text			both						
 DM_VK_VALIDATE	developer	Diagnostics			text			both						
 DM_VK_VATTR_CLEAR	developer	Graphics			text			both						
 DM_VK_VB_FILTER	developer	Graphics			text			both						
