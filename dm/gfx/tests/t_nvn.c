@@ -824,12 +824,11 @@ int main(void) {
         #define GPU_READ_EQ_E(k, name) do { P(nvnCommandBufferBeginRecording)(&cb); P(nvnCommandBufferSetCopyRowStride)(&cb, 0); \
             P(nvnCommandBufferCopyTextureToBuffer)(&cb, &te, NULL, &all, (NVNbufferAddress)outb, 0); NVNcommandHandle hh = P(nvnCommandBufferEndRecording)(&cb); \
             P(nvnQueueSubmitCommands)(&q, 1, &hh); P(nvnQueueFinish)(&q); FILLPAT(k); EXPECT(name, 0, memcmp(outb, lin, sizeof lin)); } while (0)
-        uint64_t up0, re0, es0, up, re; mtl_pkg_stats(&up0, &re0); es0 = mtl_pkg_edge_skips();
+        uint64_t up0, re0, up, re; mtl_pkg_stats(&up0, &re0);
         GPU_READ_EQ_E(5, "texture sharing its host page: first upload = version 5");
         for (int i = 0; i < 3; i++) { eb_[0x10800 + i] ^= 0x5a; GPU_READ_EQ_E(5, "a write beside the texture: still version 5"); }
         mtl_pkg_stats(&up, &re);
         EXPECT("writes beside the texture: no re-upload", 0, re - re0);
-        EXPECT("writes beside the texture: found clean three times", 3, mtl_pkg_edge_skips() - es0);
         FILLPAT(6); nvn_swizzle(&dd, 0, 0, lin, 64, store);
         GPU_READ_EQ_E(6, "a write into the texture's own bytes in that page: version 6");
         mtl_pkg_stats(&up, &re); EXPECT("a write into the texture: re-upload +1", 1, re - re0);

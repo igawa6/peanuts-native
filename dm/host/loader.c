@@ -14,9 +14,6 @@ int g_nmod;
 // Stable module addresses live in g_mod; lookup order follows activation, including unload/reload.
 static module_t **g_loaded; static int g_nloaded, g_mod_capacity;
 static pthread_rwlock_t g_modules_mu = PTHREAD_RWLOCK_INITIALIZER;
-#if PLAT_APPLE
-pthread_key_t g_key18, g_keytls, g_keytlr, g_keygate;   // the thread slots (plat_apple.h)
-#endif
 enum { KEY_K18 = PLAT_SLOT_K18, KEY_KTLS = PLAT_SLOT_KTLS, KEY_KTLR = PLAT_SLOT_KTLR, KEY_KGATE = PLAT_SLOT_KGATE, KEY_N = PLAT_SLOT_N };
 
 uint64_t resolve_import(module_t *m, const char *name);
@@ -334,9 +331,6 @@ static void install_key_page(module_t *m) {
     for (unsigned i = 0; i < KEY_N; i++) page[m->key_idx[i]] = plat_slot_key_entry(i);
     // Apple: an entry is pthread key × 8, and 0 means the key was never created (the game would read TSD slot 0, the pthread self pointer). Android: the entries are the slots'
     // offsets in the thread's slot block, and K18's is 0 by design. On both, two slots must not share an entry
-#if PLAT_APPLE
-    for (int k = 0; k < KEY_N; k++) if (!page[m->key_idx[k]]) die("%s: key page entry %d is 0 (host key not created) -- the game would read TSD slot 0", m->name, k);
-#endif
     for (int k = 0; k < KEY_N; k++) for (int j = 0; j < k; j++) if (page[m->key_idx[k]] == page[m->key_idx[j]]) die("%s: key page entries %d and %d are both %#llx", m->name, j, k, (unsigned long long)page[m->key_idx[k]]);
     if (mprotect(m->base + m->key_page_off, m->key_page_size, PROT_READ)) die("%s key page mprotect", m->name);
     if (m->fps_state_off) install_fps_state(m);
@@ -621,67 +615,6 @@ void loader_hash_log(void) {
     }
 }
 
-#if PLAT_IOS
-// iOS does not allow code loaded at run time to execute, and Apple allows an executable only one segment with execute permission (ITMS-90999): the image is compiled into this executable by dm/ios/tools/gen_embed.py --
-// the two code blocks (original text, patch area) are sections in __TEXT, and W (the rest of ro + data + bss) is a separate RW segment. The three blocks are not adjacent in the file; here one contiguous address range is reserved,
-// and they are vm_remap'ed back at their original relative positions: code pages with copy=FALSE (sharing the same signed pages with __TEXT, r-x), W with copy=TRUE (copy-on-write, paged only when used).
-// The run-time layout is byte-identical to the original image. Remapping signed pages to a new address and then executing them on iOS is exactly what libffi's trampoline table (FFI_EXEC_TRAMPOLINE_TABLE) does
-#include <mach/mach.h>
-static void remap_at(module_t *m, vm_address_t to, const void *from, unsigned long size, boolean_t copy, vm_prot_t need) {
-    vm_address_t a = to; vm_prot_t cur = 0, max = 0;
-    kern_return_t kr = vm_remap(mach_task_self(), &a, size, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self(), (vm_address_t)from, copy, &cur, &max, VM_INHERIT_NONE);
-    if (kr != KERN_SUCCESS || a != to) die("%s vm_remap %p → %#lx (%#lx bytes) failed: %d", m->name, from, (unsigned long)to, size, kr);
-    if ((cur & need) != need) die("%s permissions after vm_remap %#x, missing %#x", m->name, cur, need);
-}
-#define IMAGE_MH (&_mh_execute_header)
-// The NRO modules (loader.c "NRO modules") are packed instead of getting sections of their own: a Mach-O file has at most 255 sections, and Super Smash Bros. Ultimate's 98 NROs would
-// take 294. gen_embed.py puts their pieces one after another, each 16K aligned, in __TEXT,__dm_nro_x0 / __DM_NRO_W,__img / __TEXT,__dm_nro_x1, and __DATA,__dm_nro_tab lists them:
-// 32 bytes of name, then the offset and length of its x0, W and x1 pieces in their sections (u64 each). A module name never holds an underscore, so these names meet no module's
-typedef struct { char name[32]; uint64_t off[3][2]; } nro_ent;
-static int nro_pieces(const char *name, const uint8_t **x0, unsigned long *z0, const uint8_t **w, unsigned long *zw, const uint8_t **x1, unsigned long *z1) {
-    unsigned long zt, s0, sw, s1;
-    const nro_ent *t = (const nro_ent *)getsectiondata(IMAGE_MH, "__DATA", "__dm_nro_tab", &zt);
-    const uint8_t *b0 = getsectiondata(IMAGE_MH, "__TEXT", "__dm_nro_x0", &s0), *bw = getsectiondata(IMAGE_MH, "__DM_NRO_W", "__img", &sw), *b1 = getsectiondata(IMAGE_MH, "__TEXT", "__dm_nro_x1", &s1);
-    if (!t || !b0 || !bw || !b1) return 0;
-    for (unsigned long i = 0; i < zt / sizeof *t; i++) if (!strncmp(t[i].name, name, sizeof t[i].name)) {
-        *x0 = b0 + t[i].off[0][0]; *z0 = t[i].off[0][1]; *w = bw + t[i].off[1][0]; *zw = t[i].off[1][1]; *x1 = b1 + t[i].off[2][0]; *z1 = t[i].off[2][1];
-        return 1;
-    }
-    return 0;
-}
-static void map_image(module_t *m, const char *dir) {
-    (void)dir;
-    char sx0[17], sx1[17], dm[17]; snprintf(sx0, sizeof sx0, "__dm%sx0", m->name); snprintf(sx1, sizeof sx1, "__dm%sx1", m->name); snprintf(dm, sizeof dm, "__DM%sW", m->name);
-    unsigned long z0 = 0, zw = 0, z1 = 0;
-    const uint8_t *x0 = NULL, *w = NULL, *x1 = NULL;
-    if (m->nro) { if (!nro_pieces(m->name, &x0, &z0, &w, &zw, &x1, &z1)) die("NRO %s: not in the embedded NRO table (__DATA,__dm_nro_tab)", m->name); }
-    else { x0 = getsectiondata(IMAGE_MH, "__TEXT", sx0, &z0); w = getsectiondata(IMAGE_MH, dm, "__img", &zw); x1 = getsectiondata(IMAGE_MH, "__TEXT", sx1, &z1); }
-    if (!x0 || !w || !x1) die("embedded sections %s / %s / %s missing", sx0, dm, sx1);
-    // The back patch area (patch_nso.py TWO) is a fourth section, __dm<name>x2; NROs never have one (nro_pieces holds three pieces)
-    unsigned long z2 = 0; const uint8_t *x2 = NULL;
-    if (m->back_len) {
-        char sx2[17]; snprintf(sx2, sizeof sx2, "__dm%sx2", m->name);
-        if (m->nro || !(x2 = getsectiondata(IMAGE_MH, "__TEXT", sx2, &z2)) || z2 != m->back_len || ((uintptr_t)x2 & 0x3FFF)) die("embedded back patch area %s missing or wrong", sx2);
-    }
-    // Patch area before the base (patch_off < 0): W ends at the end of data (FILE_IMAGE_LEN); bss and the key page are zero pages from vm_allocate and are not in the executable
-    int front = m->patch_off < 0;
-    if (z0 + zw != (front ? m->file_image_len : (uint64_t)m->patch_off) || (z0 & 0x3FFF) || (zw & 0x3FFF) || (z1 & 0x3FFF) || ((uintptr_t)x0 & 0x3FFF) || ((uintptr_t)w & 0x3FFF) || ((uintptr_t)x1 & 0x3FFF))
-        die("%s embedded section layout mismatch (x0 %#lx w %#lx x1 %#lx, PATCH_OFF %#llx)", m->name, z0, zw, z1, (unsigned long long)m->patch_off);
-    m->size = front ? m->image_size : m->patch_off + z1;
-    uint64_t pre = front ? (uint64_t)-m->patch_off : 0;
-    if (front) m->patch_len = z1;
-    vm_address_t base = 0;
-    if (vm_allocate(mach_task_self(), &base, pre + m->size, VM_FLAGS_ANYWHERE) != KERN_SUCCESS) die("%s failed to reserve %#llx bytes of address space", m->name, (unsigned long long)(pre + m->size));
-    base += pre;
-    remap_at(m, base, x0, z0, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
-    remap_at(m, base + z0, w, zw, TRUE, VM_PROT_READ | VM_PROT_WRITE);
-    // A module with nothing to rewrite has an empty patch area (87 of Super Smash Bros. Ultimate's 98 NROs: no x18, SVC or TLS register use); vm_remap refuses 0 bytes
-    // (KERN_INVALID_ARGUMENT), which stopped the app at launch on an iPhone at the first such NRO (found in PR #94)
-    if (z1) remap_at(m, base + m->patch_off, x1, z1, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
-    if (z2) remap_at(m, base + m->back_off, x2, z2, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
-    m->base = (uint8_t *)base; install_key_page(m);
-}
-#else
 // The game's window size (profile key window_fn): two leaf functions of main return the width and the height (movz w0,#imm; ret: Donkey Kong Bananza's main+0x5bf770 / +0x5bf780).
 // DM_WINDOW_SIZE=<w>x<h> writes that size into them (the Android launcher's Game resolution); unset, empty or "original" writes the game's own size from the profile, so a pack
 // rewritten with the older cut of the constants gives the game's size too. Only for the main build the row names, while the text is still writable (map_image, before the
@@ -730,7 +663,6 @@ static void window_apply(module_t *m) {
 // thread, sdk+0x16d40c). Switching those three instructions to APIBKey (pacib / autibsp) keeps the pointer authentication and pacga frame checksum intact across
 // threads
 static void fiber_pac_apply(module_t *m) {
-#if PLAT_ANDROID
     if (strcmp(m->name, "sdk") || m->nro) return;
     uint32_t *w = (uint32_t *)m->base; size_t n = m->text_end / 4;
     for (size_t i = 0; i + 0x90 < n; i++) {
@@ -743,9 +675,6 @@ static void fiber_pac_apply(module_t *m) {
             }
         }
     }
-#else
-    (void)m;
-#endif
 }
 
 static uint8_t *slurp(const char *path, size_t *n) {
@@ -769,7 +698,6 @@ static uint8_t *slurp(const char *path, size_t *n) {
 // single-instruction stand-in. Android only: the Apple hosts always have PAuth (crash.c's dm_host_has_pac returns 1 there), and the
 // host unit tests (dm/host/tests, t_nro) compile loader.c without crash.c
 static void pac_patch_text(module_t *m) {
-#if PLAT_ANDROID
     int dm_host_has_pac(void);   // crash.c
     if (dm_host_has_pac()) return;   // the CPU signs return addresses for real: RETAB must stay RETAB
     uint32_t *w = (uint32_t *)m->base;
@@ -780,9 +708,6 @@ static void pac_patch_text(module_t *m) {
         if (v == 0xD65F0FFFu || v == 0xD65F0BFFu) { w[i] = 0xD65F03C0u; cnt++; }   // RETAB / RETAA -> RET
     }
     if (cnt) LOG("%s: %zu RETAB/RETAA returns rewritten to RET (host CPU has no PAC)", m->name, cnt);
-#else
-    (void)m;
-#endif
 }
 
 // PEANUTS(upstream-candidate): general host fix, not Peanuts-specific — reserves a module arena so Android's mmap layout matches the console's (Link's Awakening OOB read).
@@ -989,7 +914,6 @@ static void map_image(module_t *m, const char *dir) {
     if (mprotect(m->base + po, m->size - po, PROT_READ | PROT_EXEC)) die("%s mprotect patch", m->name);
     fpslocker_seal(m);
 }
-#endif
 
 // PEANUTS begin: cross-module branches of a build with code mods (dm/tools/xmod.py, patch_nso.py --xmod). A mod made for the console may branch straight from one
 // module into another at the distance the two have there, each right after the one before it: Luminescent Platinum for Pokemon Brilliant Diamond 1.3.0 patches 106
@@ -1002,7 +926,6 @@ static void map_image(module_t *m, const char *dir) {
 // The same for an address such a module keeps as data, a ptr row: a relative relocation whose addend lies outside the module (that mod's subsdk1 has 116 in its GOT, for
 // globals of main: slot +0x5b050, addend -0xada100, main+0x4c2df00 on the console) gave the console's distance from this module's base, 0x170000 off here; the game
 // read 0 through it and stopped at subsdk1+0x172b8. The slot gets the target's real address once the module is relocated (relocate() writes base + addend there first)
-#if !PLAT_IOS
 static module_t *xmod_named(const char *name) { for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, name)) return &g_mod[i]; return NULL; }
 // ptrs 0: the table's b / bl rows, before relocation; 1: its ptr rows, after it. into: rows applied, by target module
 static unsigned xmod_apply(module_t *m, const char *dir, unsigned *into, int ptrs) {
@@ -1059,11 +982,9 @@ static unsigned xmod_apply(module_t *m, const char *dir, unsigned *into, int ptr
     return (unsigned)n;
 }
 static unsigned g_xmod_b[64][64];   // branches aimed before relocation, by module and target: logged with the pointers
-#endif
 // Every module's table: its branches (ptrs 0) after all modules are mapped and before anything is relocated or run, its pointers (ptrs 1) right after relocation.
 // One log line then: xmod: main 106 branches into subsdk1; subsdk1 1228 branches and 116 pointers into main
 static void xmod_apply_all(const char **mdir, int ptrs) {
-#if !PLAT_IOS
     char log[1024] = ""; size_t at = 0;
     for (int i = 0; i < g_nmod && i < 64; i++) {
         unsigned into[64] = {0};
@@ -1076,9 +997,6 @@ static void xmod_apply_all(const char **mdir, int ptrs) {
         }
     }
     if (at) LOG("xmod: %s", log);
-#else
-    (void)mdir; (void)ptrs;
-#endif
 }
 // PEANUTS end
 
@@ -1120,11 +1038,9 @@ void load_modules(const char *dir, const char **names, int n) {
         read_layout(m, mdir[i]);
     }
     plat_slots_init();
-#if PLAT_ANDROID
     g_hook_pack = hook_pack(dir, mdir, names, n);   // PEANUTS: a hook module changes the arena (see hook_pack)
     if (g_hook_pack) for (int i = 0; i < n; i++) g_mod[i].hook = !strcmp(g_mod[i].name, g_hook_name);   // PEANUTS
     arena_reserve(g_mod, n, dir);   // PEANUTS: module arena (see above)
-#endif
     for (int i = 0; i < n; i++) {
         module_t *m = &g_mod[i];
         t = now_ns(); map_image(m, mdir[i]); tm += now_ns() - t;   // On return the code area is already read-only+execute; from here on the loader only writes data

@@ -12,9 +12,6 @@
 #include <time.h>
 #include <stdatomic.h>
 #include <sys/uio.h>
-#if defined(__APPLE__)
-#include <mach/mach.h>
-#endif
 
 // Reserve one whole block of guest address space, partitioned the Horizon way (address values are the real addresses returned by the host's mmap).
 // It only takes address space, not memory.
@@ -235,25 +232,12 @@ uint64_t dm_guest_unmapped(uintptr_t a, size_t n) {
 // Copy n bytes of our own memory that may become inaccessible meanwhile: the bytes copied before the first inaccessible one (a system call reads them, so an inaccessible page
 // is an error, not a signal). If the system refuses the call itself (a seccomp filter: not seen on Android), a plain copy, with a red line once
 static size_t guest_copy(void *d, const void *s, size_t n) {
-#if defined(__APPLE__)
-    vm_size_t got = 0;
-    if (vm_read_overwrite(mach_task_self(), (vm_address_t)s, n, (vm_address_t)d, &got) == KERN_SUCCESS) return got;
-    // whole-range call: on failure, page by page to keep the readable prefix
-    size_t k = 0;
-    for (uintptr_t p = (uintptr_t)s, e = p + n; p < e; ) {
-        uintptr_t q = (p & ~(uintptr_t)0xFFF) + 0x1000; if (q > e) q = e; got = 0;
-        if (vm_read_overwrite(mach_task_self(), (vm_address_t)p, q - p, (vm_address_t)((uint8_t *)d + (p - (uintptr_t)s)), &got) != KERN_SUCCESS || got != q - p) break;
-        k += q - p; p = q;
-    }
-    return k;
-#else
     struct iovec l = {d, n}, r = {(void *)s, n};
     ssize_t got = process_vm_readv(getpid(), &l, 1, &r, 1, 0);
     if (got >= 0) return (size_t)got;
     if (errno == EFAULT) return 0;
     static _Atomic int nred; if (!atomic_fetch_add(&nred, 1)) LOG("[RED] process_vm_readv refused (errno %d): guest pages are copied without fault protection", errno);
     memcpy(d, s, n); return n;
-#endif
 }
 uint64_t dm_guest_read_mapped(void *dst, uintptr_t a, size_t n) {
     uint64_t c = 0; uint8_t *d = dst;

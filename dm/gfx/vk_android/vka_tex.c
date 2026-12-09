@@ -2274,6 +2274,7 @@ static uint64_t img_ws_bytes(uint64_t cur_frame) {   // caller holds g_tmu
     }
     return ws;
 }
+// The `image cache pressure` line (DM_VK_MEMLOG img=<seconds>, 0 = off): the numbers the eviction policy decides on, and what it has cost so far. The `ctl stats` line prints the same
 // state on demand, so a run needs this only to see it over time
 static void img_diag(const vktl_in *in, uint64_t lim, uint64_t imgs, const vktl_cfg *c, int pressed) {   // caller holds g_tmu
     double secs = VKA_ENV_OPT("DM_VK_MEMLOG", "img", 0.0);

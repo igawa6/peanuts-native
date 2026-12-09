@@ -12,7 +12,7 @@ Keep every game file and everything made from it outside the repository, beside 
 ## Crucial steps (the ones that cost hours when missed)
 
 1. **Put the packer's Python first on `PATH`**, also for Gradle: macOS's own `python3` (3.9) cannot import `dm/games/game.py`, and Gradle's `:nxGenericProfiles` fails with `SyntaxError: f-string expression part cannot include a backslash`.
-2. **Run the shader split by hand.** On a Mac without the Metal toolchain, `build_ipa_from_nsp.py` writes the provisional profile and then stops at the Metal check, before the split. Its `shader_map.tsv` is then a header only, and the pack has `0 of 0 MB` of shaders.
+2. **Run the shader split by hand.** `build_ipa_from_nsp.py` writes the provisional profile and then stops at the first stage that needed the iPhone or Mac host (the IPA, Xcode project and Mac app stages are removed), before the split. Its `shader_map.tsv` is then a header only, and the pack has `0 of 0 MB` of shaders.
 3. **Make the pack from the `.nup`**, the file the device plays, not from the extracted dump folder.
 4. **Give the test app its own Keys and Firmware.** A test app is a separate app with its own data, and the release app's settings do not carry over. Without the firmware's shared fonts, some games crash at startup on a missing glyph (`CRASH sig=11 … x1=0x25a1`: U+25A1). Such a game goes into `FontGate.NEED_FONTS`.
 5. **Start the game from the Peanuts library**, not with an `am start` intent. The library's Play writes the game's env lines: `DM_SHARED_FONT` (the firmware fonts) and `PN_BUILD_ID` (the whole build ID that a companion's native module checks). Without them you get the fallback font, and the companion log says `native module rejected this game build` with a black second screen.
@@ -72,9 +72,9 @@ It is not a dump. The survey and the provisional profile ([step 3](#3-the-provis
 python scripts/build_ipa_from_nsp.py "<work dir>/dump" --platform mac
 ```
 
-This writes `<work dir>/dump/<TITLE ID>_build/profile/<TITLE ID>/game.tsv`. Without Xcode's Metal toolchain it then stops with `the Metal compiler does not run`, which is fine here.
+This writes `<work dir>/dump/<TITLE ID>_build/profile/<TITLE ID>/game.tsv`. It then stops at a removed stage, which is fine here.
 
-**On Linux, leave `--platform mac` out.** With it the script stops before the survey: `--platform mac runs the game in the Mac host … it needs a Mac with Apple silicon`. Without it the script surveys, writes the same provisional profile, and then stops at the first thing an iPhone build needs and the PC lacks, which is fine too. On the PC this was written on that was `the current Python … is missing modules: fontTools`; with `fonttools` installed the next stop is the check for Xcode's tools (not run here). Either way the profile is there before the stop, with header-only shader tables, and the heap check that would correct its memory keys does not run: on Linux the memory keys stay the survey's guess, so take them from the closest profile of the same engine when its note says the guess failed there.
+**On Linux, leave `--platform mac` out.** With it the script stops before the survey: `--platform mac runs the game in the Mac host … it needs a Mac with Apple silicon`. Without it the script surveys, writes the same provisional profile, and then stops at the first removed iPhone stage, which is fine too. The profile is there before the stop, with header-only shader tables, and the heap check that would correct its memory keys does not run: on Linux the memory keys stay the survey's guess, so take them from the closest profile of the same engine when its note says the guess failed there.
 
 Then split the shaders into that profile. This is the command `build_ipa_from_nsp.py` runs (`split_shaders`); for a game with updates, `<romfs>` and `<main>` are comma-separated lists, one per version:
 
