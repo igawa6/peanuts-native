@@ -302,6 +302,8 @@ _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 Threa
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
 _NIER = {'class': 'enhance', 'why': '60 fps and its dynamic-resolution floor: the console runs it at 30'}
 PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why'[, 'retire': a repair's only]})
+    ('0100AE00096EA000', 'Hyrule Warriors: Definitive Edition menu timing',
+     {'class': 'enhance', 'why': 'optional lower FPS caps with normal menu timing; the game keeps its own pacing otherwise'}),
     ('0100152000022000', 'extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records',
      {'class': 'enhance', 'why': "a mod's content (extra cups and tracks), not a repair, although its purpose says runtime; it is to move to a mod library (P5)"}),
     ('0100B1A00D8CE000', 'RenderSubmit handoff: clear job handle and (fn, arg) before signaling/calling', {'class': 'compat', 'why': "the game's own handoff race: RenderSubmit (main+0x3298ff4) wakes the producer with blr x8 and only then clears the job handle ([x19+0x5b0]) and (fn, arg) ([x20]) that the woken producer may already have rewritten (unlocked stores in the game's code, main+0x3299044 and main+0x32b6c90); the producer runs on another core on Horizon too, so no host scheduling retires it"}),
