@@ -446,6 +446,9 @@ public final class LauncherJvmTest {
         try (java.util.stream.Stream<java.nio.file.Path> w = Files.walk(root.toPath())) {
             for (java.nio.file.Path p : (Iterable<java.nio.file.Path>) w::iterator) {
                 if (p.toString().endsWith(SaveStore.LOCK_SUFFIX)) continue;
+                boolean hidden = false;   // PEANUTS: the lock files' hidden folder (SaveStore.lockFile)
+                for (java.nio.file.Path part : root.toPath().relativize(p)) if (part.toString().equals(SaveStore.HIDDEN)) hidden = true;
+                if (hidden) continue;
                 m.put(root.toPath().relativize(p).toString(), Files.isDirectory(p) ? "d" : SaveStore.sha256(p.toFile()) + " " + Files.size(p) + " " + Files.getLastModifiedTime(p));
             }
         }

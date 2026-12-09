@@ -58,7 +58,7 @@ def tree(d):
     launcher's lock file (the host takes none) is left out"""
     out = {}
     for p in sorted(Path(d).rglob('*')):
-        if p.name.endswith('.lock'): continue
+        if p.name.endswith('.lock') or '.peanuts' in p.relative_to(d).parts: continue   # PEANUTS: the lock files' hidden folder (SaveStore.lockFile)
         out[str(p.relative_to(d))] = None if p.is_dir() else p.read_bytes().replace(str(d).encode(), b'ROOT')
     return out
 

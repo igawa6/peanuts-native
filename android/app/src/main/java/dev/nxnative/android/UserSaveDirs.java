@@ -64,6 +64,71 @@ final class UserSaveDirs {
                 + (done.isEmpty() || left.isEmpty() ? "" : "; ") + (left.isEmpty() ? "" : "left as it is, its restore cannot be finished: " + String.join(", ", left));
     }
 
+    // PEANUTS begin: a save folder that shows only the saves. A game's start leaves the host's working copy beside each part of its save (<part>.work, hle_fs.c:
+    // made again from the save at every start, its writes the game never committed thrown away then), and earlier versions left <part>.lock there (the lock files are
+    // in .peanuts/locks now: SaveStore.lockFile). Once the game no longer runs they are moved into <parent>/.peanuts/trash under the game's lock (renames: the lock is
+    // held for milliseconds, so a game starting meanwhile is not turned away for long) and deleted after it (emptyTrash). A part with an unfinished swap is left as it is
+    // (its .new is the swap's: SaveStore.recover finishes it), and so is a legacy lock file another process holds (an earlier version running that game)
+
+    /** What tidy would move for this game: each part's .work (with a stopped reclone's journal), a .new no marker names, an earlier version's lock file */
+    static List<File> leftovers(File base) {
+        List<File> out = new ArrayList<>();
+        List<File> parts = new ArrayList<>();
+        parts.add(base);
+        parts.add(SaveStore.device(base));
+        parts.addAll(others(base).values());
+        for (File p : parts) {
+            File legacy = SaveStore.legacyLockFile(p);
+            if (legacy.isFile()) out.add(legacy);
+            if (SaveStore.pending(p)) continue;
+            for (String x : new String[] {".work", ".work.pend1", ".work.pend2", ".work.re", ".new"}) {
+                File f = new File(p.getAbsolutePath() + x);
+                if (java.nio.file.Files.exists(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) out.add(f);
+            }
+        }
+        return out;
+    }
+
+    static File trash(File base) { return new File(new File(base.getAbsoluteFile().getParentFile(), SaveStore.HIDDEN), "trash"); }
+
+    /** Moves this game's leftovers into the trash; the caller holds base's lock (the game does not run). The names moved */
+    static List<String> tidy(File base) throws IOException {
+        List<String> moved = new ArrayList<>();
+        for (File f : leftovers(base)) if (tidyOne(base, f)) moved.add(f.getName());
+        return moved;
+    }
+
+    /**
+     * Moves one leftover into the trash; the caller holds base's lock. False when it is left (an earlier version's lock file another process holds).
+     * UserSaves.tidyAll takes the lock for each one: a folder's rename on shared storage (FUSE) is the slow part, so the lock is held for one rename at a time
+     */
+    static boolean tidyOne(File base, File f) throws IOException {
+        // The candidate list may predate a game start or a save commit. Revalidate under the lock.
+        if (!leftovers(base).contains(f)) return false;
+        if (f.getName().endsWith(SaveStore.LOCK_SUFFIX) && !freeLegacy(f)) return false;
+        File trash = trash(base);
+        if (!trash.isDirectory() && !trash.mkdirs()) throw new IOException("cannot create " + trash);
+        File to = new File(trash, f.getName() + "-" + System.nanoTime());
+        if (!f.renameTo(to)) throw new IOException("cannot move " + f + " to " + to);
+        return true;
+    }
+
+    /** Whether no process holds an earlier version's lock file (taken and let go at once: no one in this process ever holds one) */
+    private static boolean freeLegacy(File f) {
+        try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "rw"); java.nio.channels.FileLock l = r.getChannel().tryLock()) {
+            return l != null;
+        } catch (IOException | java.nio.channels.OverlappingFileLockException e) {
+            return false;
+        }
+    }
+
+    /** Deletes what tidy moved, outside the lock */
+    static void emptyTrash(File base) {
+        File t = trash(base);
+        if (t.isDirectory()) SaveStore.deleteTree(t);
+    }
+    // PEANUTS end
+
     /** A user's name in a zip's file name: letters, digits, '.', '_' and '-' kept, every other character '_', at most 32; "" for none */
     static String fileName(String name) {
         String s = name.trim().replaceAll("[^0-9A-Za-z._-]", "_");

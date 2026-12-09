@@ -190,6 +190,63 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
         }
     }
 
+    // PEANUTS begin: the leftovers beside each game's saves (UserSaveDirs.tidy): the host's working copies (.work) and earlier versions' lock files, so a save folder shows
+    // only the saves. MainActivity.onResume, off the main thread, one sweep at a time; a game that runs (its process holds the lock) is left for a later one
+    private static final java.util.concurrent.atomic.AtomicBoolean TIDYING = new java.util.concurrent.atomic.AtomicBoolean();
+
+    // Once per launcher process, then again only after a game has run (its exit record, ExitWatch.record, written at each game's start, changed since): not on
+    // every return to the launcher. A game whose start was asked for in the last START_MS (starting: Play, a frontend's start) is left alone, and its sweep stops
+    // between two moves, so a start does not meet the tidy's lock; the game's start waits for one move at most (GameActivity.holdLock)
+    private static final long START_MS = 30_000;
+    private static final java.util.Map<String, Long> STARTS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile long recordSeen = Long.MIN_VALUE;
+
+    /** A start of this game was asked for (MainActivity's Play, FrontendLaunch): the sweep leaves its save alone for START_MS */
+    static void starting(String titleId) { if (titleId != null) STARTS.put(titleId.toUpperCase(java.util.Locale.ROOT), android.os.SystemClock.uptimeMillis()); }
+
+    private static boolean startPending(String titleId) {
+        Long t = titleId == null ? null : STARTS.get(titleId.toUpperCase(java.util.Locale.ROOT));
+        return t != null && android.os.SystemClock.uptimeMillis() - t < START_MS;
+    }
+
+    static void tidyAll(Context c) {
+        Context app = c.getApplicationContext();
+        long record = ExitWatch.record(app).lastModified();
+        if (record == recordSeen) return;   // no game has run since the last sweep
+        if (!TIDYING.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            boolean skipped = false;
+            try {
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (Game g : Game.load(app)) {
+                    if (startPending(g.titleId)) { skipped = true; continue; }
+                    File base = Folders.save(app, g);
+                    if (base == null || !seen.add(SaveStore.canon(base))) continue;
+                    List<File> left = UserSaveDirs.leftovers(base);
+                    if (left.isEmpty()) continue;
+                    List<String> moved = new java.util.ArrayList<>();
+                    for (File f : left) {
+                        if (startPending(g.titleId)) { skipped = true; break; }   // Play was pressed meanwhile: the rest waits for a later sweep
+                        try (SaveStore.Lock l = SaveStore.tryLock(base)) {   // one move a lock: a folder's rename is the slow part on shared storage
+                            if (l == null) { skipped = true; break; }   // the game runs, or a backup or restore of it works
+                            if (UserSaveDirs.tidyOne(base, f)) moved.add(f.getName());
+                        } catch (IOException | RuntimeException e) {
+                            android.util.Log.w("nxnative", "save tidy " + base + ": " + e.getMessage());
+                            break;
+                        }
+                    }
+                    UserSaveDirs.emptyTrash(base);
+                    if (!moved.isEmpty()) android.util.Log.i("nxnative", "save tidy " + base.getName() + ": removed " + String.join(", ", moved));
+                }
+                if (!skipped) recordSeen = record;
+            } finally {
+                TIDYING.set(false);
+            }
+            if (skipped) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> tidyAll(app), START_MS);
+        }, "nx-save-tidy").start();
+    }
+    // PEANUTS end
+
     // ---- The tab: whose save, its cards, Copy to another user ----
 
     /** What the shown Saves tab has (one tab at a time): refreshed after each save operation (changed) and when a card is picked */

@@ -310,7 +310,8 @@ After an app update, rebuilding every game is strongly recommended: hold the cov
 - **Mods & Cheats**: hold the cover, then **Mods & Cheats**. Add cheats or mods from a file, zip or folder; each one
   has its own switch, also in the in-game panel's **Mods** tab. A mod that changes the game's code gets its own build,
   and **Play** waits for it, so a modded save never opens without its mod. <!-- PEANUTS: issue #514 -->
-- **Saves**: back up, restore, import and **Delete save data** on the game's **Saves** tab.
+- **Saves**: back up, restore, import and **Delete save data** on the game's **Saves** tab. Only the saves sit in a save folder: the app's lock files
+  are in a hidden `.peanuts` folder beside them, and the working copy a game makes while it runs (`.work`) is removed once it has stopped. Exclude `.peanuts` (locks and trash) from save-folder sync apps. <!-- PEANUTS -->
 
 A game can also be built on a computer and copied to the device. On Windows and Linux,
 [Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), the official Peanuts Native Builder, does it

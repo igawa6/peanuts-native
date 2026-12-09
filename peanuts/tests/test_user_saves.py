@@ -186,5 +186,52 @@ class Words(unittest.TestCase):
             self.assertNotIn('current(a, g).name', h.split('\n    }')[0], helper)
 
 
+class SaveFolderShowsOnlyTheSaves(unittest.TestCase):
+    """the lock files in one hidden folder (.peanuts/locks), and the working copies a game leaves (.work) removed once it no longer runs, so a save folder shows
+    only the saves; on the JVM in UserSavesJvmTest (tidy)"""
+
+    def test_lock_file_is_hidden(self):
+        s = read('SaveStore.java')
+        self.assertIn('static final String HIDDEN = ".peanuts";', s)
+        self.assertRegex(s, r'static File lockFile\(File save\) \{\s*File a = save.getAbsoluteFile\(\);\s*return new File\(new File\(new File\(a.getParentFile\(\), HIDDEN\), "locks"\)')
+
+    def test_tidy_runs_when_the_launcher_shows(self):
+        self.assertIn('UserSaves.tidyAll(this);', read('MainActivity.java'))
+        u = read('UserSaves.java')
+        tidy = u[u.index('static void tidyAll'):u.index('// ---- The tab')]
+        self.assertIn('SaveStore.tryLock(base)', tidy, 'only a game that does not run')
+        self.assertIn('if (l == null) break;', tidy)
+        self.assertLess(tidy.index('UserSaveDirs.tidyOne(base, f)'), tidy.index('UserSaveDirs.emptyTrash(base)'), 'moved under the lock, deleted after it')
+        self.assertIn('new Thread(', tidy)
+
+    def test_tidy_holds_the_lock_for_one_move(self):
+        """a folder's rename is the slow part on shared storage: the lock is taken for each move, and a game whose start was asked for is left alone"""
+        u = read('UserSaves.java')
+        tidy = u[u.index('static void tidyAll'):u.index('// ---- The tab')]
+        loop = tidy[tidy.index('for (File f : left)'):]
+        self.assertLess(loop.index('startPending(g.titleId)'), loop.index('SaveStore.tryLock(base)'))
+        self.assertLess(loop.index('SaveStore.tryLock(base)'), loop.index('UserSaveDirs.tidyOne(base, f)'))
+        self.assertIn('if (startPending(g.titleId)) continue;', tidy)
+        self.assertIn('UserSaves.starting(g.titleId);', read('MainActivity.java'))
+        self.assertIn('UserSaves.starting(g.titleId);', read('FrontendLaunch.java'))
+
+    def test_tidy_runs_after_a_game(self):
+        """once per launcher process, then only after a game ran (its exit record changed), not on every onResume"""
+        u = read('UserSaves.java')
+        tidy = u[u.index('static void tidyAll'):u.index('// ---- The tab')]
+        self.assertIn('ExitWatch.record(app).lastModified()', tidy)
+        self.assertIn('if (record == recordSeen) return;', tidy)
+
+    def test_game_start_waits_out_a_tidy(self):
+        """a start that meets the tidy's lock (held for milliseconds) waits up to 1.5 s instead of failing at once"""
+        g = read('GameActivity.java')
+        hold = g[g.index('private static synchronized void holdLock'):]
+        hold = hold[:hold.index('saveLocked = save;')]
+        self.assertIn('i < 30', hold)
+        self.assertIn('tidying the working copies', hold, 'a refused start names the tidy too')
+        self.assertIn('Thread.sleep(50)', hold)
+        self.assertLess(hold.index('Thread.sleep(50)'), hold.index('throw new IOException'))
+
+
 if __name__ == '__main__':
     unittest.main()
