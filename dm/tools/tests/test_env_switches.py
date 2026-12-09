@@ -1,6 +1,6 @@
 """docs/env_switches.tsv lists every DM_* switch the code reads, each with a class and a meaning (dm/tools/env_switches.py writes it; class and meaning are kept by hand).
 A switch the code reads that the table does not list, a row for a switch nothing reads any more, or a row without a meaning fails here. So does a default gate
-(docs/development.md "Default gates") that cannot hold, or a dm/gfx/vk_android/vka_gates.h that is not the table's default gates."""
+(docs/development.md "Default gates") that cannot hold, or a dm/gfx/vk_android/vka_dgates.h that is not the table's default gates."""
 from pathlib import Path
 import subprocess
 import sys
@@ -14,7 +14,7 @@ import env_switches  # noqa: E402
 
 class EnvSwitches(unittest.TestCase):
     def test_table_is_current_and_complete(self):
-        r = subprocess.run([sys.executable, str(REPO / 'dm/tools/env_switches.py'), '--check'], cwd=REPO, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, str(REPO / 'dm/tools/env_switches.py'), '--check'], cwd=REPO, capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
@@ -35,9 +35,9 @@ class Gates(unittest.TestCase):
         self.assertEqual(env_switches.gate_problems({'DM_VK_UBWC_RAWVIEW': ('3', '0', '2027-01-04')}), [], 'vka_dev.c and vka_tex.c read it through VKA_ENV, one default')
 
     def test_header(self):
-        self.assertTrue(env_switches.gates_h({}).endswith('\n#define VKA_GATES(X)\n'))
+        self.assertTrue(env_switches.gates_h({}).endswith('\n#define VKA_DGATES(X)\n'))
         self.assertTrue(env_switches.gates_h({'DM_VK_B': ('5', '0.5', '2027-01-04'), 'DM_VK_A': ('2', '1', '2027-01-04')})
-                        .endswith('\n#define VKA_GATES(X) \\\n    X("DM_VK_A", 2u, 1) \\\n    X("DM_VK_B", 5u, 0.5)\n'), 'by epoch')
+                        .endswith('\n#define VKA_DGATES(X) \\\n    X("DM_VK_A", 2u, 1) \\\n    X("DM_VK_B", 5u, 0.5)\n'), 'by epoch')
 
     def test_window(self):
         with tempfile.TemporaryDirectory() as t:
@@ -66,7 +66,7 @@ class Gates(unittest.TestCase):
             self.assertEqual(env_switches.gate_lag(6, d), (['A', 'B', 'C'], 3))
         lag, n = env_switches.gate_lag(env_switches.window()[1])
         self.assertGreater(n, 0)
-        r = subprocess.run([sys.executable, str(REPO / 'dm/tools/env_switches.py'), '--check'], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, str(REPO / 'dm/tools/env_switches.py'), '--check'], capture_output=True, text=True, encoding='utf-8')
         self.assertIn(f'gate lag: {len(lag)} of {n} games have a baseline below the newest epoch', r.stdout)
 
 

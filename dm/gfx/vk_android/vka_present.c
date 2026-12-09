@@ -204,7 +204,7 @@ static VkFormat raw_unorm_twin(VkFormat f) {
 // The window texture's own format, for the views the present samples it through (rot_copy, fsr_copy) and the screenshot. Textures of one memory and shape share one image
 // (vka_tex.c same_shape): Fire Emblem Fortune's Weave's 3840x2160 RGBA8 sRGB window textures lie over its A2B10G10R10 target and share that image, made in VkFormat 64 with RGBA8 in its format list.
 // The game draws its frame through an RGBA8 view, so the image's own format reads RGBA8 bits as 10:10:10:2 (black as blue, the rest posterised). The present takes the
-// window texture's format when the image's list has it; DM_VK_PRESENT_OWNFMT=0 (live) keeps the image's format (A/B). Present thread only
+// window texture's format when the image's list has it; Present thread only
 static VkFormat g_pfmt;
 int vka_swap_rb(void) {
     const char *e = getenv("DM_VK_SWAP_RB");
@@ -910,11 +910,12 @@ static void refresh_poll(void) {
     static unsigned slow;
     if (g_refresh_n ? ++g_refresh_n % 30 : !g_fg_on || ++slow % 240) return;
     VkRefreshCycleDurationGOOGLE rc;
-    // A reading within 1 % of the last is the same refresh (the driver's estimate drifts by 0.01-0.02 Hz: 60.22 / 60.23 / 60.24 Hz): taken without a line, and the chain of
-    // desired present times goes on; before 2026-11-03 each drift logged a line and restarted the chain (one frame paced from "now" instead of its slot)
+    // A reading of the same panel mode as the last is the same refresh (the driver's estimate drifts by 0.01-0.02 Hz: 60.22 / 60.23 / 60.24 Hz): taken without a line, and the
+    // chain of desired present times goes on; before 2026-11-03 each drift logged a line and restarted the chain (one frame paced from "now" instead of its slot).
+    // PEANUTS: the same mode is within 3 % (vka_panel.h vkpanel_same_mode), not 1 %: an AYN Thor's driver alternates between 120.00 Hz and its panel's 117.9-118.4 Hz
     if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, g_swap, &rc) && rc.refreshDuration && rc.refreshDuration != g_refresh_ns) {
-        uint64_t a = rc.refreshDuration, b = g_refresh_ns, d = a > b ? a - b : b - a;
-        if (b && d * 100 < b) g_refresh_ns = a;
+        uint64_t a = rc.refreshDuration, b = g_refresh_ns;
+        if (vkpanel_same_mode(b, a)) g_refresh_ns = a;   // PEANUTS: vkpanel_same_mode (was d * 100 < b)
         else { VLOG("display refresh %.2f Hz", 1e9 / rc.refreshDuration); g_refresh_ns = rc.refreshDuration; g_last_desired = 0; }
     }
     if (g_refresh_n > 300) g_refresh_n = 0;   // settled
@@ -922,7 +923,7 @@ static void refresh_poll(void) {
 static VkFormat present_fmt(const pq_item *it, const vka_img *im) {
     if (!im) return VK_FORMAT_UNDEFINED;
     VkFormat own = raw_unorm_twin(im->f.vk); vka_fmt wf;
-    if (it->src || !VKA_ENV("DM_VK_PRESENT_OWNFMT", 1) || !vka_fmt_of(it->t.d.format, &wf)) return own;
+    if (it->src || !vka_fmt_of(it->t.d.format, &wf)) return own;
     VkFormat w = raw_unorm_twin(wf.vk);
     if (w == own || !(vkfl_has(&im->fl, im->f.vk, w) || vkfl_has(&im->fl, im->f.vk, wf.vk))) return own;
     static int told; if (!told++) VLOG("present: window texture serial %llu (NVN format %#x, VkFormat %d) shares an image of VkFormat %d: presented through a view in its own format",
@@ -1055,17 +1056,11 @@ static int present_one(const pq_item *it) {
     // The frame done on the GPU before the queue lock is taken: a submission that waits for a timeline value still pending can block inside vkQueueSubmit until it is
     // signalled (Turnip on KGSL emulates timeline semaphores: 25-35 ms a frame with the lock held, so every replay submission behind it waited; Ocarina of Time's note).
     // The copy cannot start before the frame ends anyway; only a value already handed to the queue is waited for here (a later one is handled under the lock below)
-    // PEANUTS (PR #164): Trails on the tested Turnip T30 build is faster without the CPU wait when the host signals the timeline:
-    // Android otherwise stalls in queueBuffer under the queue lock. The submit below still waits for it->fence.
+    // PEANUTS (PR #164): with host-signalled timelines a game may be faster without the CPU wait: Android otherwise stalls in queueBuffer under the queue
+    // lock. The submit below still waits for it->fence. DM_VK_PRESENT_TL_NO_PREWAIT=1 (a profile option, recommended for a measured driver: the game's game.tsv)
+    // makes that the default; frame generation and an explicit DM_VK_PRESENT_PREWAIT still decide over it
     static int prewait = -1;
-    if (prewait < 0) {
-        prewait = 1;
-#ifdef DM_GAME_ID
-        if (V.tl_host && V.driver_id == VK_DRIVER_ID_MESA_TURNIP && V.props.driverVersion == 0x06802063 &&
-            strstr(V.props.deviceName, "Adreno (TM) 650") && !strcmp(DM_GAME_ID, "01007A2027548000"))
-            prewait = 0;
-#endif
-    }
+    if (prewait < 0) prewait = !(V.tl_host && VKA_ENV("DM_VK_PRESENT_TL_NO_PREWAIT", 0));
     int pw_env = VKA_ENV("DM_VK_PRESENT_PREWAIT", -1), pw = pw_env >= 0 ? pw_env : (prewait || g_fg_on);   // PEANUTS: the default is read live (frame generation can start after the first present); an explicit 0 / 1 wins
     if (it->fence && !vka_hung() && pw && it->fence <= __atomic_load_n(&V.tl_queued, __ATOMIC_ACQUIRE)) {
         uint64_t gt0 = now_ns();

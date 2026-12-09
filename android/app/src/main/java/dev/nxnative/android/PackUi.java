@@ -57,7 +57,7 @@ final class PackUi {
                 .setItems(new String[] {"A .zip file (made by Export pack…)", "A pack folder (with pack.tsv and shaders/)"}, (d, w) -> {
                     pending = g;
                     if (w == 1) { a.pickFolder(PICK_IMPORT_DIR, "Pick the pack folder (the one with pack.tsv and shaders/)"); return; }
-                    Toast.makeText(a, "Pick the pack's .zip file", Toast.LENGTH_LONG).show();
+                    dev.peanuts.ui.Toasts.makeText(a, "Pick the pack's .zip file", Toast.LENGTH_LONG).show();
                     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                     i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3A"));
                     a.startActivityForResult(i, PICK_IMPORT_ZIP);
@@ -72,7 +72,7 @@ final class PackUi {
      */
     static void fromIntent(MainActivity a, Intent i) {
         String id = i.getStringExtra("pack_title"), gp = i.getStringExtra("pack_game"), ex = i.getStringExtra("pack_export"), im = i.getStringExtra("pack_import");
-        if (BuildConfig.NX_PLAY || id == null || ex == null && im == null) return;
+        if (id == null || ex == null && im == null) return;
         for (Game g : Game.load(a)) {
             if (!g.titleId.equals(id) || gp != null && !g.gameDir.equals(gp)) continue;
             if (ex != null) exportRun(a, g, new File(ex));

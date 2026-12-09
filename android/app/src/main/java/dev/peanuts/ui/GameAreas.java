@@ -27,7 +27,7 @@ public final class GameAreas {
         Area(String key, String label, String icon, String line) { this.key = key; this.label = label; this.icon = icon; this.line = line; }
     }
 
-    /** The areas in the order of their tiles; Advanced last, as a quieter tile across the width */
+    /** The areas in the order of their tiles; Advanced last, as a quieter tile: in the last row's empty places, else across the width */
     public static final List<Area> ALL = Collections.unmodifiableList(Arrays.asList(
             new Area(GRAPHICS, "Graphics", "picture", "How the game is drawn and how fast it runs. What is not set here follows Settings."),
             new Area(MODS, "Mods & Cheats", "mods", "Cheats and mods you added from this device. A cheat works at once in the game, a mod from its next start."),
@@ -72,12 +72,11 @@ public final class GameAreas {
 
     static {
         group(GRAPHICS, "Driver", "GPU driver", "driver");
-        group(GRAPHICS, "Picture", "Resolution", "resolution", "Window", "window", "3D scene", "scene", "Upscaling quality", "pie", "Graphics quality", "quality",
-                "Console mode", "docked", "Resolution scale", "scale", "Upscaler", "upscale", "Motion clarity", "clarity", "Sharpness", "contrast",
+        group(GRAPHICS, "Picture", "Resolution", "resolution", "Window", "window", "3D scene", "scene", "Console mode", "docked", "Resolution scale", "scale", "Upscaler", "upscale", "Motion clarity", "clarity", "Sharpness", "contrast",
                 "Temporal sharpness", "contrast", "FSR sharpness", "contrast", "Display", "display", "Aspect ratio", "aspect");
         group(GRAPHICS, "Speed", "Frame rate cap", "gauge", "Hold 60 fps", "lock", "Full game speed", "fast-forward", "Dynamic resolution", "dynamic");
         group(OPTIONS, "Game options", "Switch 2 Edition", "cartridge", "Full vegetation", "leaf", "Hidden layers off", "layers", "Cheats", "mods",
-                "Cheat files", "folder", "Link Play", "link", "Game language", "language", "Time of day", "sun", "amiibo", "amiibo");
+                "Cheat files", "folder", "Link Play", "link", "Game language", "language", "amiibo", "amiibo");
         group(CONTROLS, "Controls", "Rumble", "rumble", "Button mapping", "buttons", "Motion sensitivity", "aim");
         group(COMPANION, "Companion", "Dual-screen companion", "companion", "Install from file", "pack-in", "Second screen", "screens-cover");
         group(SAVES, "Saves", "Back up saves", "save-up", "Restore saves", "history", "Import save", "save-down", "Copy to another user", "users",

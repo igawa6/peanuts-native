@@ -79,7 +79,6 @@ marked line per widget kind:
 | `MainActivity.java`, `gameSettingsTop()` | `dev.peanuts.ui.Feel.tab(pageRoot(), 2, this::build)` in place of `build()` | a tab's tap, L1 / R1: CLICK, and what is under the tabs enters |
 | `MainActivity.java`, `gameTab()` | `dev.peanuts.ui.Feel.added(files)` after the game-files rows are added | Storage › Game files: the rows fade in when they are read |
 | `GameSettings.java`, `header()` | `dev.peanuts.ui.Feel.launch(v -> a.launch(g))` | Play: HEAVY, the dip, and Home's fade over the game |
-| `GameSettings.java`, `radio()` | `dev.peanuts.ui.Feel.picked(x)` first in the choice listener | the three render rows' choices (a plain `AlertDialog`): CLICK |
 
 Rules that keep it one word per press and cheap:
 

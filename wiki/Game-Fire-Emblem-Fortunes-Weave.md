@@ -44,7 +44,7 @@ The Pad 3 can run the game at 60 fps, but its GPU reached 93-96 degrees C within
 
 ## Memory
 
-On the Pad 3 (16 GB) the dungeon takes about 3.7 GB. On phones with 12 GB or less the game uses a low-memory mode (smaller caches and a smaller reported memory total). On the AYN Thor (11 GB) it ran 0 of 4 long sessions into the low-memory killer with it, against 3 of 3 without. Put `DM_VK_LOW_RAM=0` or `=1` in a game's Extra environment to turn it off or on.
+On the Pad 3 (16 GB) the dungeon takes about 3.7 GB.
 
 ## Known issues
 

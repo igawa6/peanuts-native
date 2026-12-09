@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The DM_* (and DMSH_VK_*) environment switches the code reads, as one table: docs/env_switches.tsv (name, class, meaning; class and meaning kept by hand, docs/development.md says what
 the classes are). A default gate's row has three more columns, epoch, old_default and retire_by (docs/development.md "Default gates"): a game whose baseline (game.tsv) is
-below the epoch keeps the old default. The default gates also go into dm/gfx/vk_android/vka_gates.h, which the replay reads (vka_gate.h).
-  env_switches.py           write the table and vka_gates.h: a new switch gets a row with a guessed class and no meaning, a switch nothing reads any more loses its row
-  env_switches.py --check   exit 1 when the table or vka_gates.h is not current, or a row has no meaning, an unknown class or a default gate that cannot hold
+below the epoch keeps the old default. The default gates also go into dm/gfx/vk_android/vka_dgates.h, which the replay reads (vka_dgate.h).
+  env_switches.py           write the table and vka_dgates.h: a new switch gets a row with a guessed class and no meaning, a switch nothing reads any more loses its row
+  env_switches.py --check   exit 1 when the table or vka_dgates.h is not current, or a row has no meaning, an unknown class or a default gate that cannot hold
   env_switches.py --epoch   print the newest epoch (0 without default gates): a new game's baseline
 Writing and --check also print the gate lag: how many games' baselines are below the newest epoch (information only, target 0; it fails nothing).
 Either prints the names the docs quote that nothing reads (a removed switch a doc may still describe as working).
@@ -20,7 +20,7 @@ REPO = Path(__file__).resolve().parents[2]
 TABLE = REPO / 'docs/env_switches.tsv'
 VENDORED = REPO / 'dm/tools/env_switches_vendored.tsv'   # name<TAB>module: switches read by dm/third_party/<module>
 HEAD = 'name\tclass\tmeaning\tepoch\told_default\tretire_by\n'   # a row that is no default gate ends after its meaning
-GATES_H = REPO / 'dm/gfx/vk_android/vka_gates.h'
+GATES_H = REPO / 'dm/gfx/vk_android/vka_dgates.h'
 RETIRED = 'docs/env_gates_retired.tsv'   # name and epoch of each default gate whose old path is gone: the newest epoch never falls, and the newest of these is the floor
 AUTO_H = REPO / 'dm/gfx/vk_android/vka_auto.h'   # the switches whose default depends on the driver
 CLASSES = ('player', 'path', 'switch', 'diagnostic', 'test')
@@ -31,7 +31,7 @@ READ = r'(?:getenv\(|environ(?:\.get\(|\[))\s*["\'](' + NAME + r')["\']'   # a l
 
 def tracked():
     # android/app/src/main/cpp: the launcher's JNI shim (nxlaunch.c), which reads the game process's own switches (DM_TEST_CRASH)
-    out = subprocess.run(['git', 'ls-files', 'dm', 'scripts', 'docs', 'README.md', 'android/app/src/main/cpp'], cwd=REPO, capture_output=True, text=True, check=True).stdout.split('\n')
+    out = subprocess.run(['git', 'ls-files', 'dm', 'scripts', 'docs', 'README.md', 'android/app/src/main/cpp'], cwd=REPO, capture_output=True, text=True, encoding='utf-8', check=True).stdout.split('\n')
     return [p for p in out if p and 'third_party' not in p.split('/')]
 
 
@@ -41,7 +41,7 @@ def scan():
     for p in tracked():
         path = REPO / p
         if not path.is_file(): continue
-        text = path.read_text(errors='replace')
+        text = path.read_text(encoding='utf-8', errors='replace')
         if p.endswith('.md'):
             for n in set(re.findall(r'`(' + NAME + r')', text)): docs.setdefault(n, set()).add(p)
             continue
@@ -68,7 +68,7 @@ def vendored():
     """{switch: module} from VENDORED; the module's own sources are checked when its directory exists"""
     out = {}
     if VENDORED.exists():
-        for l in VENDORED.read_text().split('\n'):
+        for l in VENDORED.read_text(encoding='utf-8').split('\n'):
             f = l.split('\t')
             if len(f) == 2 and f[0].startswith(('DM_', 'DMSH_VK_')): out[f[0]] = f[1]
     return out
@@ -81,7 +81,7 @@ def vendored_reads(reads):
         if d.is_dir():
             found = set()
             for f in d.rglob('*'):
-                if f.is_file() and f.suffix in CODE: found |= set(re.findall(READ, f.read_text(errors='replace')))
+                if f.is_file() and f.suffix in CODE: found |= set(re.findall(READ, f.read_text(encoding='utf-8', errors='replace')))
             if n not in found: continue
         reads.setdefault(n, set()).add('dm/third_party/' + mod)
 
@@ -91,11 +91,11 @@ def fork_rows():
     """The table's rows whose name has another prefix than NAME's, as they stand, for the table's end: each is kept while a tracked source still reads its name
     with getenv (a row for a switch nothing reads any more loses its place, like any other)"""
     if not TABLE.exists(): return []
-    have = [l for l in TABLE.read_text().split('\n') if len(l.split('\t')) == 3 and re.fullmatch(r'[A-Z][A-Z0-9_]*', l.split('\t')[0]) and not l.startswith(('DM_', 'DMSH_VK_'))]
+    have = [l for l in TABLE.read_text(encoding='utf-8').split('\n') if len(l.split('\t')) == 3 and re.fullmatch(r'[A-Z][A-Z0-9_]*', l.split('\t')[0]) and not l.startswith(('DM_', 'DMSH_VK_'))]
     if not have: return []
     read = set()
     for p in tracked():
-        if p.endswith(CODE) and (REPO / p).is_file(): read |= set(re.findall(r'(?:getenv|env_int)\(\s*"([A-Z][A-Z0-9_]*)"', (REPO / p).read_text(errors='replace')))   # env_int: peanuts_gpufloor.c's getenv wrapper (#457)
+        if p.endswith(CODE) and (REPO / p).is_file(): read |= set(re.findall(r'(?:getenv|env_int)\(\s*"([A-Z][A-Z0-9_]*)"', (REPO / p).read_text(encoding='utf-8', errors='replace')))   # env_int: peanuts_gpufloor.c's getenv wrapper (#457)
     return [l + '\n' for l in have if l.split('\t')[0] in read]
 # PEANUTS end
 
@@ -127,7 +127,7 @@ def gate_problems(gates):
         defaults = [d.strip() for t in texts.values() for d in re.findall(r'VKA_ENVF?\(\s*"' + n + r'"\s*,\s*([^()]*?)\)', t)]
         if len(defaults) < sum(via.values()) or len(set(defaults)) > 1 or not all(re.fullmatch(r'-?[0-9]+(\.[0-9]+)?', d) for d in defaults):
             out.append(f'{n}: its VKA_ENV reads do not share one number as their default, so one old default cannot stand for them')
-        others = [p for p in texts if quoted[p] > via[p] and '/tests/' not in p and p not in ('dm/gfx/vk_android/vka_ctl.c', 'dm/gfx/vk_android/vka_gates.h')]   # vka_ctl.c: the live tables name keys
+        others = [p for p in texts if quoted[p] > via[p] and '/tests/' not in p and p not in ('dm/gfx/vk_android/vka_ctl.c', 'dm/gfx/vk_android/vka_dgates.h', 'dm/tools/docs_patches.py')]   # vka_ctl.c: the live tables name keys; docs_patches.py: the option ledger names them
         if others: out.append(f'{n}: read besides VKA_ENV, where no default gate applies ({", ".join(others)})')
     lines = (REPO / RETIRED).read_text(encoding='utf-8').split('\n') if (REPO / RETIRED).is_file() else []
     if lines[:1] != ['name\tepoch']: out.append(f'{RETIRED}: its first line is not "name<TAB>epoch"')
@@ -139,11 +139,11 @@ def gate_problems(gates):
 
 
 def gates_h(gates):
-    """vka_gates.h for the default gates {switch: (epoch, old_default, retire_by)}, by epoch"""
+    """vka_dgates.h for the default gates {switch: (epoch, old_default, retire_by)}, by epoch"""
     rows = sorted(gates.items(), key=lambda g: (int(g[1][0]) if g[1][0].isdigit() else 0, g[0]))
-    return ('// Generated by dm/tools/env_switches.py from docs/env_switches.tsv (a default gate\'s epoch and old_default); do not edit. vka_gate.h reads it.\n'
+    return ('// Generated by dm/tools/env_switches.py from docs/env_switches.tsv (a default gate\'s epoch and old_default); do not edit. vka_dgate.h reads it.\n'
             '// X(switch, epoch, old default): a game whose baseline is below the epoch keeps the old default\n'
-            '#define VKA_GATES(X)' + ''.join(f' \\\n    X("{n}", {e}u, {d})' for n, (e, d, _) in rows) + '\n')
+            '#define VKA_DGATES(X)' + ''.join(f' \\\n    X("{n}", {e}u, {d})' for n, (e, d, _) in rows) + '\n')
 
 
 def window(repo=REPO):
@@ -172,13 +172,13 @@ def gate_lag(epoch, games=REPO / 'dm/games'):
 
 
 def rows():
-    """(table text, vka_gates.h text, rows without a meaning or with an unknown class, what keeps a default gate from holding, names the docs quote that nothing reads)"""
+    """(table text, vka_dgates.h text, rows without a meaning or with an unknown class, what keeps a default gate from holding, names the docs quote that nothing reads)"""
     reads, docs = scan()
     vendored_reads(reads)
-    player = {l.split('\t')[0] for l in (REPO / 'dm/games/settings.tsv').read_text().split('\n') if l.startswith('DM_')}
+    player = set()   # (the iOS / Mac launcher's player-switch list is gone) a row keeps its class, a new one is guessed
     kept = {}
     if TABLE.exists():
-        for l in TABLE.read_text().split('\n'):
+        for l in TABLE.read_text(encoding='utf-8').split('\n'):
             f = l.split('\t')
             if len(f) in (3, 6) and f[0].startswith(('DM_', 'DMSH_VK_')): kept[f[0]] = f[1:]
     out, bad, gates = [], [], {}
@@ -209,7 +209,7 @@ if __name__ == '__main__':
         problems = []
         if not TABLE.exists() or TABLE.read_text(encoding='utf-8') != text: problems.append('docs/env_switches.tsv does not list the switches the code reads: run dm/tools/env_switches.py, then write the new rows\' meanings')
         if bad: problems.append('switches without a meaning or a class (one of ' + ', '.join(CLASSES) + '): ' + ' '.join(bad))
-        if not GATES_H.exists() or GATES_H.read_text(encoding='utf-8') != gates_text: problems.append('dm/gfx/vk_android/vka_gates.h is not the table\'s default gates: run dm/tools/env_switches.py')
+        if not GATES_H.exists() or GATES_H.read_text(encoding='utf-8') != gates_text: problems.append('dm/gfx/vk_android/vka_dgates.h is not the table\'s default gates: run dm/tools/env_switches.py')
         problems += ['default gate ' + x for x in gate_bad]
         print('\n'.join(problems))
         sys.exit(1 if problems else 0)

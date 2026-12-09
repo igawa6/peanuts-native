@@ -16,7 +16,7 @@ REPO = Path(__file__).resolve().parents[3]
 JAVA = REPO / 'android/app/src/main/java/dev/nxnative/android'
 GRADLE = REPO / 'android/app/build.gradle'
 GAMES = REPO / 'dm/games'
-VSYNC_KINDS = {'VSYNCS_I32', 'MIN_VSYNCS_I32', 'STEPS_I32', 'EXTRA_VSYNCS_U8', 'MODE_U32', 'TICKS_U32'}   # build.gradle vsyncKinds (TICKS_U32 presents in whole vsyncs)
+VSYNC_KINDS = {'vsyncs_i32', 'min_vsyncs_i32', 'extra_vsyncs_u8', 'mode_u32', 'ticks_u32', 'interval_i32', 'interval_mode_u32'}   # build.gradle vsyncKinds (ticks_u32 presents in whole vsyncs)
 STUB = 'package dev.nxnative.android;\npublic final class BuildConfig { public static final String NX_PROFILES = ""; }\n'
 HARNESS = r'''package dev.nxnative.android;
 import java.nio.file.*;
@@ -56,10 +56,11 @@ def rows(t, key):
 
 
 def lock_kinds():
+    """{main build: [kind, ...]} of every profile's fps_lock rows (build.gradle lockKinds)"""
     kinds = {}
-    for l in (REPO / 'dm/host/hle_fpslock.c').read_text(encoding='utf-8').splitlines():
-        m = re.match(r'^\s*\{\s*"([0-9a-f]{32})",\s*"[^"]*",[^,]*,[^,]*,\s*([A-Z0-9_]+)', l)
-        if m: kinds.setdefault(m.group(1), []).append(m.group(2))
+    for t in sorted(p.parent.name for p in GAMES.glob('*/game.tsv')):
+        for c in rows(t, 'fps_lock'):
+            if len(c) > 2: kinds.setdefault(c[1].strip(), []).append(c[2].strip())
     return kinds
 
 
@@ -70,9 +71,11 @@ def columns(t, kinds):
         return rs[0][1].strip() if rs and len(rs[0]) > 1 else ''
     fl = one('fps_limit')
     ft = rows(t, 'fps_target')
-    pp = GAMES / t / 'patches.py'
+    pp, pt = GAMES / t / 'patches.py', GAMES / t / 'patches.tsv'
     text = pp.read_text(encoding='utf-8', errors='replace') if pp.is_file() else ''
-    steps = bool(rows(t, 'fps_steps')) or (bool(ft) and len(ft[0]) > 1 and ft[0][1].strip() != '0' and re.search(r'(?m)^\s*FRAME_STEP\s*=', text) is not None)
+    table = pt.read_text(encoding='utf-8', errors='replace') if pt.is_file() else ''
+    stub = re.search(r'(?m)^\s*FRAME_STEP\s*=', text) is not None or re.search(r'(?m)^step_(put|reloc_site)\t', table) is not None   # as build.gradle stepsOf
+    steps = bool(rows(t, 'fps_steps')) or (bool(ft) and len(ft[0]) > 1 and ft[0][1].strip() != '0' and stub)
     only = [w for r in rows(t, 'android_builds') for v in r[1:] for w in v.split()]
     mains = [next((x[5:] for x in c[3:] if x.startswith('main=')), None) for c in rows(t, 'build') if not only or c[1].strip() in only]
     mains = [m for m in mains if m]
@@ -82,7 +85,7 @@ def columns(t, kinds):
             31: one('fps_limit_max'), 32: ';'.join(','.join(c[1:6]) for c in rows(t, 'fpslocker') + rows(t, 'fps_memory')),
             33: ';'.join(','.join(c[1:5]) for c in rows(t, 'fpslocker_plan') + rows(t, 'fps_plan')), 34: one('fps_limit_min'), 35: one('fps_modes'),
             36: ';'.join(','.join(c[1:5]) for c in rows(t, 'fps_plan_120')), 37: '1' if rows(t, 'fps_step_elapsed') else '', 38: '1' if rows(t, 'fps_owned_default') else '',
-            41: target if re.fullmatch(r'[1-9][0-9]*', target) else '', 42: rates}
+            41: target if re.fullmatch(r'[1-9][0-9]*', target) else '', 42: rates, 54: ';'.join(','.join(c[1:7]) for c in rows(t, 'fps_lock')), 55: ';'.join(','.join(c[1:6]) for c in rows(t, 'drs_floor'))}
 
 
 def release():
@@ -93,7 +96,7 @@ def table(titles):
     kinds = lock_kinds()
     out = []
     for t in titles:
-        c = ['' for _ in range(43)]
+        c = ['' for _ in range(56)]
         c[0], c[1], c[2] = t, t, '0'
         for k, v in columns(t, kinds).items(): c[k] = v
         out.append('\t'.join(c))
@@ -166,7 +169,7 @@ class ReleaseGameCaps(unittest.TestCase):
         """The emulation above against build.gradle's own closures, run by Groovy, for every release game"""
         src = GRADLE.read_text(encoding='utf-8').splitlines()
         names = ['tsvRows', 'androidBuildsOf', 'decoupleOf', 'fpsLimitOf', 'fpsLimitMaxOf', 'fpsLockerOf', 'fpsLimitMinOf', 'fpsModesOf', 'fpsPlan120Of', 'fpsLockerPlanOf',
-                 'presentOnlyOf', 'stepsOf', 'fpsTargetOf', 'lockKinds', 'vsyncKinds', 'fpsRatesOf']
+                 'presentOnlyOf', 'stepsOf', 'fpsTargetOf', 'lockKinds', 'vsyncKinds', 'fpsRatesOf', 'fpsLockOf', 'drsFloorOf']
         picked = []
         for n in names:
             i = next(k for k, l in enumerate(src) if l.startswith('def ' + n + ' '))
@@ -175,9 +178,8 @@ class ReleaseGameCaps(unittest.TestCase):
                 picked += src[i:j + 1]
             else:
                 picked.append(src[i])
-            if n == 'lockKinds': picked.append(next(l for l in src if l.startswith("new File(repo, 'dm/host/hle_fpslock.c')")))
         cols = {13: 'decoupleOf', 15: 'fpsLimitOf', 17: 'presentOnlyOf', 18: 'stepsOf', 31: 'fpsLimitMaxOf', 32: 'fpsLockerOf', 33: 'fpsLockerPlanOf', 34: 'fpsLimitMinOf',
-                35: 'fpsModesOf', 36: 'fpsPlan120Of', 41: 'fpsTargetOf', 42: 'fpsRatesOf'}
+                35: 'fpsModesOf', 36: 'fpsPlan120Of', 41: 'fpsTargetOf', 42: 'fpsRatesOf', 54: 'fpsLockOf', 55: 'drsFloorOf'}
         script = ['class GradleException extends RuntimeException { GradleException(String m) { super(m) } }', f'def repo = new File({str(REPO)!r})'] + picked
         script.append('args.each { g -> println(([g] + [' + ', '.join(f'{f}(g)' for f in cols.values()) + "]).join('|')) }")
         with tempfile.TemporaryDirectory() as d:
@@ -256,17 +258,17 @@ EXPECTED = {
     '01003FC01670C000': ('13 Sentinels: Aegis Rim', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '01009BF0072D4000': ('Captain Toad: Treasure Tracker', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100300012F2A000': ('Advance Wars 1+2: Re-Boot Camp', 'limit', '-', 'own,60,30,20', 'own,60,30,20', 'own,60,30,20', '-', '-'),
-    '0100755017EE0000': ('FANTASY LIFE i: The Girl Who Steals Time', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
+    '0100755017EE0000': ('FANTASY LIFE i: The Girl Who Steals Time', 'limit', '-', 'own,60,45,40,30,20', 'own,60,45,40,30,20', 'own,60,45,40,30,20', '-', '-'),
     '010003F003A34000': ("Pokémon: Let's Go, Pikachu!", 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100187003A36000': ("Pokémon: Let's Go, Eevee!", 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100F9D023176000': ('Viewfinder', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '010089B01AB44000': ('SPY×ANYA: Operation Memories', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100BC0018138000': ('Super Mario RPG', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100563010E0C000': ('WarioWare: Get It Together!', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
-    '0100739018020000': ('LEGO 2K Drive', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
+    '0100739018020000': ('LEGO 2K Drive', 'limit', '-', 'own,60,45,40,30,20', 'own,60,45,40,30,20', 'own,60,45,40,30,20', '-', '-'),
     '010085500130A000': ('LEGO CITY UNDERCOVER', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
     '01006F600FFC8000': ('LEGO MARVEL Super Heroes', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
-    '0100A7C01B792000': ('Minecraft Dungeons II', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
+    '0100A7C01B792000': ('Minecraft Dungeons II', 'limit', '-', 'own,60,45,40,30,20', 'own,60,45,40,30,20', 'own,60,45,40,30,20', '-', '-'),
     '01003D100E9C6000': ('The Witcher 3: Wild Hunt — Complete Edition', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
     '01003D200BAA2000': ('Pokémon Mystery Dungeon: Rescue Team DX', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     # PEANUTS: the eleven games on the 0.1.9 release list (2026-11-27)
@@ -283,7 +285,7 @@ EXPECTED = {
     '010057D006492000': ('OCTOPATH TRAVELER', 'limit', '-', 'own,60,45,40,30', 'own,60,45,40,30', 'own,60,45,40,30', '-', '-'),   # PEANUTS: #886, the Warehouse t.MaxFPS row, fps_limit 60, 30 to 60
     # PEANUTS: Xenoblade Chronicles 2 and 3 on the 0.1.10 release list (2026-11-27)
     '0100E95004038000': ('Xenoblade Chronicles 2', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
-    '010074F013262000': ('Xenoblade Chronicles 3', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
+    '010074F013262000': ('Xenoblade Chronicles 3', 'limit', '-', 'own,60,30', 'own,60,30', 'own,60,30', '-', '-'),
     # PEANUTS: Cult of the Lamb, Super Smash Bros. Ultimate and OCTOPATH TRAVELER II on the 0.1.10 release list (2026-11-28)
     '01002E7016C46000': ('Cult of the Lamb', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '01006A800016E000': ('Super Smash Bros. Ultimate', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
@@ -335,7 +337,7 @@ EXPECTED = {
     '010012101468C000': ('Metroid Prime Remastered', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '0100189018E56000': ('GrimGrimoire OnceMore', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '010060A00B53C000': ('Broforce', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
-    '01006D0017F7A000': ('Mario & Luigi: Brothership', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
+    '01006D0017F7A000': ('Mario & Luigi: Brothership', 'limit', '-', 'own,60,45,40,30,20', 'own,60,45,40,30,20', 'own,60,45,40,30,20', '-', '-'),
     '010086A022444000': ('BALL x PIT', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '01008BA02525A000': ('Dispatch', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),
     '01009D901BC56000': ('Donkey Kong Country Returns HD', 'target', '-', 'own,60,30,20,15', 'own,60,30,20,15', 'own,60,30,20,15', '60', '-'),

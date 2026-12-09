@@ -130,9 +130,10 @@ LICENSE).
    - `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` — (2026-11-21, Peanuts cracked) one line at the start of `drawBanana`:
      `dev.peanuts.ui.Crack.draw(...)` draws the first 900 ms of a pop as the app's peanut cracking open (PeanutArt) in a Peanuts build while the system's
      animations are on; the burst stays upstream's otherwise, and so do the gone and grow-back phases.
-   - `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` — (2026-11-28, themes) three lines that hand the background to the
+   - `android/app/src/main/java/dev/nxnative/android/BananaBackgroundView.java` — (2026-11-28, themes) four lines that hand the background to the
      chosen theme (`dev.peanuts.ui.Backdrop`): the first line of `onDraw` (`Backdrop.draw`: the theme draws instead, Classic answers false), `running()`'s
-     `&& Backdrop.moves(this)` (a still theme draws no frames; reduced motion stops every moving one, Classic too) and the first line of `popAt`
+     `&& Backdrop.moves(this)` (a still theme draws no frames; reduced motion stops every moving one, Classic too), `doFrame`'s least time between
+     frames (`Backdrop.frameNs`: Lens, which drifts slowly, draws 30 frames a second) and the first line of `popAt`
      (`Backdrop.taps(this, x, y)`: only Classic's peanuts crack; Winter's tap shakes a puff of snow loose). `AndroidManifest.xml`: one marked block of three providers (`dev.peanuts.ui.ThemeStart`, per process:
      the launcher's, `:game`, `:readiness`) that put the theme on each activity before its views, and the `dev.peanuts.ui.ThemePage` activity line. The
      colours need no Java hook: `src/peanuts/res/color` and `color-night` turn Banana's 15 `bn_*` colours into theme colour lists, and the overlay's copy
@@ -147,8 +148,7 @@ LICENSE).
    - `android/app/src/main/java/dev/nxnative/android/MainActivity.java` — (2026-11-21, Home's first focus) `buildHome`'s header line (the rebrand's):
      `dev.peanuts.ui.Library.homeHeader` makes the build line plain text, so a controller's first focus is the first cover. Round 53.
    - `android/app/src/main/java/dev/nxnative/android/MainActivity.java` — (2026-11-26, Home's views, igawa6/peanuts-native#839) one line in `buildHome`'s
-     Peanuts block: `trailing.addView(dev.peanuts.ui.Library.headerTools(this))`, the library's Find, Sort, View and Build all before Screens off, FAQ and
-     Settings (`dev.peanuts.ui.HomeViews`; on a phone held upright they are the dock's, `HomeDock`).
+     Peanuts block: `trailing.addView(dev.peanuts.ui.Library.headerTools(this))`, the library's Find, Sort, View and Build all before FAQ and Settings (`dev.peanuts.ui.HomeViews`; on a phone held upright they are the dock's, `HomeDock`).
    - `android/app/src/main/java/dev/nxnative/android/SaveUi.java`, `SaveStore.java`, `MainActivity.java` (`gameTab`), `GameActivity.java` (`saveDir`) — (2026-11-23,
      saves for each user, #422) the Saves tab works on the save of the user picked on it: `UserSaves` (a Peanuts file in this package, as `ResScale`) draws
      the user cards above the rows and Copy to another user; SaveUi takes `UserSaves.save` for `Folders.save`, names the user in its dialogs and runs another
@@ -195,7 +195,7 @@ LICENSE).
      the extra `title_id`: `dev.peanuts.launch.FrontendFolder.titleIdOf(this, i)` reads the title ID of an entry a frontend sends (`<name> [<title ID>].nutshell`,
      by the extra `game` or the data's URI), so the entry starts as its title ID does, as a home screen shortcut; anything else goes on as before.
      `peanuts/docs/LAUNCHERS.md` "Frontend folder".
-3. **Settings go through upstream's own mechanisms**: `env.txt` keys named `PN_*`, `settings.tsv` rows, `DM_CTL` lines. No new settings UI inside upstream classes.
+3. **Settings go through upstream's own mechanisms**: `env.txt` keys named `PN_*`, `DM_CTL` lines. No new settings UI inside upstream classes.
 
 ## Banana Native
 
@@ -237,7 +237,7 @@ check and the upstream edit list are gone with it.
   numbers in `dm/peanuts/profile/mod_memory.tsv`). Delete save data on the Saves tab (backed up first). Console mode (`ScreenMode`, `DM_OPMODE`) and
   Resolution scale (`ResScale`, `DM_RES_SCALE`, a first version) in Settings › Performance and picture (Game defaults before the update to Banana Native v0.3.26) and each game's Picture settings; Console mode also live in
   the in-game panel. The app says Firmware, not Firmware fonts. Pokémon Sword and Shield at 60 fps by their profiles; no controller style before the game
-  sets its supported styles (`DM_HID_STYLE_EARLY=1` is the behaviour before). The PC builder runs end to end on Linux (`peanuts/docs/BUILDER.md`).
+  sets its supported styles. The PC builder runs end to end on Linux (`peanuts/docs/BUILDER.md`).
 - Next: haptics → vibrator; guest calls; a play app id of its own; upstream the `vka_tex.c`, `vka_draw.c` and `hle_audren.c` changes; verify launcher
   support on the Thor and in an actual ES-DE/Daijisho install.
 - Parked: P3 — Pokopia's first real values (memory-diff hunt on the Thor), then the page as DSMod-style widgets; P4 — taps → `nxhost_input_*`.
@@ -356,7 +356,7 @@ check and the upstream edit list are gone with it.
   up, also from a shortcut or a frontend; without one the second display is Android's, or the game's live stats (`dev.peanuts.ui.StatsView`) or cover with Settings › Library ›
   **Games without a companion** (`PeanutsPrefs.bottomScreenInGames`, `bottomScreenGamesPage`). Seen on the emulator (Android 13, a 1240x1080 and a 1920x1080 second display, hot-plugged both ways):
   the logo page, Settings by X and back, the cards of a game to build and of one marked Not Supported Yet, the setting off. Not yet run on the Thor.
-- 2026-11-19 (GitHub issue #170, Breath of the Wild's blocky Sheikah glow): the Android replay's view of a pass's own target follows the draw's sampler. A sampler that pins one level (mip filter, minimum and maximum LOD the same whole number) samples that level alone; any other keeps the levels below the attachment, as before. The glow chain's upsample reads level n + 1 while rendering level n, and the old cut clamped that read to level n - 1. nxnative's `fb_pinned_level` rule (its PR 1073) in `vka_tex.c`, an upstream candidate; `DM_VK_FB_PIN=0` turns it off, live. Test: `dm/tools/tests/test_vka_fb_pinned_level.py`.
+- 2026-11-19 (GitHub issue #170, Breath of the Wild's blocky Sheikah glow): the Android replay's view of a pass's own target follows the draw's sampler. A sampler that pins one level (mip filter, minimum and maximum LOD the same whole number) samples that level alone; any other keeps the levels below the attachment, as before. The glow chain's upsample reads level n + 1 while rendering level n, and the old cut clamped that read to level n - 1. nxnative's `fb_pinned_level` rule (its PR 1073) in `vka_tex.c`, an upstream candidate. Test: `dm/tools/tests/test_vka_fb_pinned_level.py`.
 - 2026-11-19 (issue #149, compressed game files): `.nsz` and `.xcz` build like `.nsp` and `.xci`. The importer rebuilds each NCZ to the original NCA
   below its NCA reader (`dm/peanuts/import/nx_ncz.c`, a store under `nx_nca.c`): a block NCZ is read in place, a solid one unpacked once into a temporary
   file beside the `.nup` (unlinked as soon as it is open); each is checked against its name and its CNMT record before the writer starts, and the

@@ -3,6 +3,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <sched.h>
+#include <sys/mman.h>   // PEANUTS(upstream-candidate): guard-page test for short ControllerSupportArg in t_join
 static int hid_clock_gettime(clockid_t clock, struct timespec *ts);
 static int hid_usleep(useconds_t usec);
 #define clock_gettime hid_clock_gettime
@@ -37,16 +38,12 @@ void dm_gfx_shot_at(long frame, const char *path) { (void)frame; (void)path; }
 void hle_bind_system_event(void *g, int autoclear) { (void)g; (void)autoclear; }
 void hle_signal_system_event(void *g) { g_signalled = g; g_signals++; }
 int hle_signal_bound_system_event(void *g) { g_signalled = g; g_signals++; return 1; }
-void dm_gfx_texlist(int target) { (void)target; }
-void dm_gfx_texraw(uint64_t serial, const char *path) { (void)serial; (void)path; }
 void dm_ctl_peek(uint64_t a, int n) { (void)a; (void)n; }
 void crash_dump_now(const char *why) { (void)why; }
 void dm_ctl_memdump(uint64_t a, uint64_t n, const char *path) { (void)a; (void)n; (void)path; }
 void dm_ctl_cvar_i32(uint64_t off, int32_t v) { (void)off; (void)v; }
 void dm_fps_target_set(int t, const char *src) { (void)t; (void)src; }
 void dm_ctl_cvar_f32(uint64_t off, float v) { (void)off; (void)v; }
-void dm_gfx_texdump_next(const char *path) { (void)path; }
-void dm_gfx_passdump_next(long n) { (void)n; }
 static int applet_depth, applet_opens, applet_closes_at_depth0;   // hle_oe.c: the applet stand-ins open and close their applet around the answer
 void dm_applet_enter(const char *name) { (void)name; applet_depth++; applet_opens++; }
 void dm_applet_leave(void) { applet_closes_at_depth0 += --applet_depth == 0; }
@@ -334,6 +331,21 @@ static void t_join(void) {
     b[5] = 1; ctrl_arg_parse(&a, b);   // single mode: one player
     pad_join_start(&j, &a, held, 0xff);
     CHECK(j.max == 1 && j.player[0] == &odin && !j.player[1], "single mode: one player");
+
+    // PEANUTS(upstream-candidate) begin: short ControllerSupportArg (color_on=0, text_on=0) before a guard page must not read past 0x28 bytes
+    long ps = sysconf(_SC_PAGESIZE);
+    uint8_t *gp = mmap(NULL, (size_t)ps * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    CHECK(gp != MAP_FAILED, "mmap guard page buffer");
+    if (gp != MAP_FAILED) {
+        CHECK(mprotect(gp + ps, (size_t)ps, PROT_NONE) == 0, "mprotect guard page");
+        uint8_t *short_b = gp + ps - 0x28;
+        memset(short_b, 0, 0x28);
+        short_b[0] = 1; short_b[1] = 2; short_b[2] = 1; short_b[3] = 1;
+        ctrl_arg_parse(&a, short_b);
+        CHECK(a.min == 1 && a.max == 2 && !a.color_on && !a.text_on, "short ControllerSupportArg with color_on=0, text_on=0 stays within 0x28 bytes");
+        munmap(gp, (size_t)ps * 2);
+    }
+    // PEANUTS(upstream-candidate) end
 }
 
 static dm_haptic_state vibration[DM_PLAYERS];

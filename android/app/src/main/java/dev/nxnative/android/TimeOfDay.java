@@ -6,8 +6,7 @@ import android.content.Context;
 import android.widget.Toast;
 
 /**
- * The game's clock (Prefs.timeOverride → DM_TIME): Settings › System › Time of day for every game, and the same row on the Game tab of a game whose
- * profile has time_of_day 1 (a day/night cycle that follows the user clock). One setting; the next game start hands the host the chosen time, which
+ * The game's clock (Prefs.timeOverride → DM_TIME): Settings › System › Time of day for every game. One setting; the next game start hands the host the chosen time, which
  * the game's user clock then runs on from. The phone's own clock is never changed.
  */
 final class TimeOfDay {
@@ -38,7 +37,7 @@ final class TimeOfDay {
             new android.app.TimePickerDialog(a, (tv, h, min) -> {
                 cal.set(java.util.Calendar.HOUR_OF_DAY, h); cal.set(java.util.Calendar.MINUTE, min); cal.set(java.util.Calendar.SECOND, 0);
                 String v = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.ROOT).format(cal.getTime());
-                if (!valid(v)) { Toast.makeText(a, "Not a valid date and time: " + v, Toast.LENGTH_LONG).show(); return; }
+                if (!valid(v)) { dev.peanuts.ui.Toasts.makeText(a, "Not a valid date and time: " + v, Toast.LENGTH_LONG).show(); return; }
                 Prefs.timeOverride(a, v); done.run();
             }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show();
         }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();

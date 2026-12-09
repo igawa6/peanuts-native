@@ -6,7 +6,7 @@ Update 2.0.0 (v327680) over the base game, SDK 12.3.7. Unity 2020.3.18f1 IL2CPP 
 
 | Setting | Where | Why |
 |---|---|---|
-| `QualitySettings.set_vSyncCount` argument → 1 | [`patches.py`](patches.py) `CUTS`, `main` `8c08b971…` at `main+0x32f92d4` | the game's own 60 fps path; see [Frame rate](#frame-rate) |
+| `QualitySettings.set_vSyncCount` argument → 1 | [`patches.tsv`](patches.tsv) `CUTS`, `main` `8c08b971…` at `main+0x32f92d4` | the game's own 60 fps path; see [Frame rate](#frame-rate) |
 | Node area cut 1 GB → 62 MiB and 2 MiB alignment for regions of 4 MiB and up | `dm/tools/sdk_patches.py`, SDK-wide rules matched on `56ec2474…` | gives Unity's allocator room in the alias region; see [Memory](#memory) | <!-- PEANUTS -->
 | Guest layout (Android, PEANUTS: a 16 GB alias region, address space only): `mem_reserve 0x428000000`, `mem_alias 0x400000000`, `mem_stack 0x10000000`, `app_pool 0xA0000000` | [`game.tsv`](game.tsv) | 256 MB in front + 4.375 GB alias region + 256 MB stack region + 128 MB heap region, with a 2.5 GB pool reported. 5 GB is the total proven on a phone |
 | `shader_groups` `engine` / `assets` | `game.tsv` | `data.unity3d` and `Resources/` are the engine's built-ins, `StreamingAssets/` the Addressables bundles |
@@ -42,6 +42,7 @@ No `pad_layout`: the virtual gamepad starts in the 2D layout. `present_interval`
 - One geometry shader (in `unity_builtin_extra`) fails to compile (`unknown main0_out`); nothing in the opening scenes uses it.
 - The game sets depth mode near = 0.
 - Uniform updates inside a render pass no longer end it: its battles went from about 1,850 to 360 MB of attachment loads and stores a frame (88 → 38 passes).
+- **Bloom and water flash fix** (`DM_VK_TU_FLUSHALL`, `TU_DEBUG=flushall`, recommended on Turnip `driver.id=18`): intermittent black NaN cores and blinding white bloom-orb flashes on Turnip (Chapter 3 water/emblem effects `149cf9634d64a29e` and Somniel fountain water passes `8e0f8a10aae90b54` / `57bd1eea000ee719`). On a Galaxy Z Fold 8 (Adreno 840, Turnip Gen8 V39-patched, 2026-12-07), transparent water/effect draws sampling the scene depth buffer (`D24_UNORM_S8_UINT`) wrote 1,216 to 4,568 NaN texels into the `R11G11B10F` HDR target, which Bloom Prefilter (`0aa16cfb7e0fbd3f` / `e6042e55c871889a`, `NMin(color, 65504.0)`) expanded into full-screen white bloom flashes ([Decals reading depth that holds only some 16-pixel tiles](../../../docs/reference/rendering.md#decals-reading-depth-that-holds-only-some-16-pixel-tiles-android-turnip)). `DM_VK_FB_LOOP=0` still produced 4,568 NaNs; Qualcomm's system driver produced 0 NaNs in the same scenes. `DM_VK_TU_FLUSHALL=1` (`TU_DEBUG=flushall`) produced 0 NaNs across Somniel and Chapter 3 and 0 flashes across 1,046 capture frames while holding 60 fps (GPU 2.0-5.0 ms). <!-- PEANUTS -->
 
 ## Movies
 
@@ -97,3 +98,5 @@ Engage uses the reviewed Warehouse pointer/direct vsync fields and hub timing fi
 The launcher defaults to 60 and offers Game owned as a separate choice. Switching to or from Game owned requires restarting. Code plans require the exact main build and expected instruction words, validate every replacement before writing, and leave pack files unchanged. Other platform patch preparation retains its existing method. See the Thor continuation report for bounded Turnip validation.
 
 - <!-- PEANUTS --> The [targeted shader split](../../../android/SHADERS.md#targeted-split) uses [182 observed RomFS files](shader_files.tsv) out of 206,874 on 2.0.0. A full split took 76.5 s and the targeted one 5.5 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.
+
+- 2026-12-09: Bloom and water flash fix (`DM_VK_TU_FLUSHALL`) is no longer recommended on Turnip: the depth-feedback split for every game (#2082) covers the draws it was for. If white bloom orbs come back on water, turn the option on.

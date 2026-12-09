@@ -73,7 +73,7 @@ To play on the Mac instead, add `--platform mac-app`: you get a Mac app of the g
 
 Install the IPA on your iPhone or iPad with a sideloading tool such as AltStore, Sideloadly or LiveContainer. If your tool offers **Increased Memory Limit**, turn it on: the bigger games need it.
 
-Game too big to install? Build again with `--romfs separate`, and run the command the script prints once to copy the game files to your phone ([Quick reinstalls](../docs/development.md#quick-reinstalls)).
+Game too big to install? Build again with `--romfs separate`, and run the command the script prints once to copy the game files to your phone.
 
 Controls, saves and settings: [Playing](../docs/playing.md).
 
@@ -321,7 +321,7 @@ Under a game, "60 fps with 1.2.0" means it runs at 60 fps (30 on the Switch) wit
 
 ### For developers
 
-[How it works](../docs/development.md) · [Game notes](../dm/games/README.md#games) · [Bring-up and debugging](../docs/agents/README.md) · [Front ends](../docs/frontends.md) · [Contributing](../CONTRIBUTING.md)
+[How it works](../docs/development.md) · [Game notes](../dm/games/README.md#games) · [Bring-up and debugging](../docs/agents/README.md) · [Contributing](../CONTRIBUTING.md)
 
 ### License
 

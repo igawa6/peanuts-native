@@ -103,6 +103,7 @@ final class LocalPage {
         if (w != null) {
             w.setDecorFitsSystemWindows(false);   // edge to edge on every Android: the insets are the page's own (as PUi.page)
             w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);   // the code field's keyboard: the page's padding makes room
+            dev.peanuts.ui.SystemBars.watch(w);   // a whole window of its own: the bars as on the page under it
         }
         d.setOnKeyListener((x, code, e) -> key(code, e));
         d.setOnCancelListener(x -> { if (back != null) back.run(); });

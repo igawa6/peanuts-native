@@ -66,10 +66,13 @@ static as_t *g_st[AS_R];
 static uint64_t mono_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
 
 void pn_as_frame(uint64_t now_ns, int fps) {
-    // PEANUTS: 0 = a game whose clock is its own, not its frames (peanuts.c audio_clock_own: game.tsv audio_clock own): its frames tell nothing of its pace, so none is counted and
-    // the sound keeps real time. Counting them at 60 took Red Dead Redemption's 51 fps for a game at 0.86 and held the tempo at 0.99 against a lead that grew to 0.4 s
-    if (fps <= 0) return;
+    if (fps <= 0) fps = 60;
     atomic_fetch_add_explicit(&g_game_ns, 1000000000ull / (uint64_t)fps, memory_order_relaxed);
+    atomic_store_explicit(&g_last_frame_ns, now_ns, memory_order_relaxed);
+}
+
+void pn_as_frame_ns(uint64_t now_ns, uint64_t dt_ns) {
+    atomic_fetch_add_explicit(&g_game_ns, dt_ns, memory_order_relaxed);
     atomic_store_explicit(&g_last_frame_ns, now_ns, memory_order_relaxed);
 }
 
