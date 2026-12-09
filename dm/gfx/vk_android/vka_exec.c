@@ -147,6 +147,7 @@ void mtl_set_frame(uint64_t f) {
           vka_enc_stats(pb, sizeof pb, n); if (pb[0]) VLOG("%s", pb);
           vka_floor_stats(pb, sizeof pb); if (pb[0]) VLOG("%s", pb);
           vka_rp_bar_stats(pb, sizeof pb, n); if (pb[0]) VLOG("%s", pb);
+          vka_m8_stats(pb, sizeof pb, n); if (pb[0]) VLOG("%s", pb);   // PEANUTS: Mali8 boosts
           vka_gbar_stats(pb, sizeof pb, n); if (pb[0]) VLOG("%s", pb);
           oq_stats(pb, sizeof pb, n); if (pb[0]) VLOG("%s", pb);
           { char rb[1400]; vka_rs_stats(rb, sizeof rb, n); if (rb[0]) VLOG("%s", rb); }   // PEANUTS: DM_RES_SCALE (vka_resscale.inc)
@@ -1177,6 +1178,7 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
     VkImageAspectFlags asp = copy_aspect(im, to_tex ? "buffer → texture copy" : "texture → buffer copy"); if (!asp) return;
     if (im->samples > 1) { VRED_ONCE("buffer copy of a multisampled texture"); return; }
     const vka_fmt *f = &im->f;
+    if (f->tc) { VRED_ONCE("buffer copy of a BC texture the GPU takes as ASTC (NVN format %#x): the buffer's blocks are BC, the image's ASTC: not copied", im->d.format); return; }
     unsigned lv = c->has_view && c->view.set_levels ? c->view.base_level : 0, l0 = c->has_view && c->view.set_layers ? c->view.min_layer : 0;
     vka_tex_soft_copy(im, to_tex ? (int)lv : -1, g_cb);   // (a soft texture copied from, or into at level 0: made whole first)
     unsigned lv_game = lv;   // PEANUTS(upstream-candidate): the game's level, for the storage mirror below (vka_img_lv maps it to the image's own)
@@ -1500,6 +1502,33 @@ done:
     g_stat_ops++;
     vka_barrier(g_cb);
 }
+
+// PEANUTS begin: Mali8 boosts, the deferred depth copy (DM_VK_MALI_LATE_DEPTH, vka_draw.c "Mali8 boosts"). A game that reads the depth of the pass it is drawing (soft particles,
+// fog: about once a frame) copies it into a texture in the middle of the pass, and a copy splits the pass: on a tile-based GPU every tile of colour and depth is stored to memory
+// and loaded again. With the part on, such a copy (a plain copy of the open pass's own depth target, into a texture an earlier copy already filled once) is queued instead and made
+// at the pass end (vka_late_flush, from vka_rp_end): the draws after the request read the texture as the last copy left it, one pass old (the first copy into a texture is
+// always made at once, so the texture holds depth from then on). May show slight edge errors on soft particles in fast motion; DM_VK_MALI_LATE_DEPTH=0 makes every copy at once
+#define LATE_Q 8
+static p_copy_t2t g_late_q[LATE_Q]; static int g_late_n;
+static const tex_t *g_late_seen[16]; static int g_late_nseen;   // the destinations a copy was made into at once before (a pointer reused for another texture costs one stale read)
+static int late_depth_queue(const p_copy_t2t *c) {
+    if (!vka_m8_late_depth() || !c->src || !c->dst || c->src == c->dst || c->flags != 0 || !vka_rp_is_open() || !vka_rp_depth_tex(c->src)) return 0;
+    if (c->sr.width != c->dr.width || c->sr.height != c->dr.height || c->has_sv || c->has_dv) return 0;   // (a plain whole-level copy only: nothing scaled, mirrored or from a view)
+    int seen = 0; for (int i = 0; i < g_late_nseen; i++) if (g_late_seen[i] == c->dst) seen = 1;
+    if (!seen) { if (g_late_nseen < 16) g_late_seen[g_late_nseen++] = c->dst; return 0; }   // the first copy is exact, made at once as before
+    for (int i = 0; i < g_late_n; i++) if (g_late_q[i].dst == c->dst) { g_late_q[i] = *c; vka_m8_late_reads++; return 1; }   // (a later copy into the same texture replaces the queued one)
+    if (g_late_n >= LATE_Q) return 0;
+    g_late_q[g_late_n++] = *c; vka_m8_late_reads++;
+    return 1;
+}
+void vka_late_flush(void) {
+    if (!g_late_n) return;
+    p_copy_t2t q[LATE_Q]; int n = g_late_n;
+    memcpy(q, g_late_q, sizeof(p_copy_t2t) * (size_t)n); g_late_n = 0;   // (copy_t2t may end a pass again: nothing is left queued by then)
+    if (!g_cb) return;
+    for (int i = 0; i < n; i++) { copy_t2t(&q[i]); vka_m8_late_copies++; }
+}
+// PEANUTS end
 
 // NVN2's DLSS (OP_DLSS, hle_nvn.c "NVN2's DLSS"): the network has no Vulkan counterpart, so the replay writes the output texture itself, so the game's post chain reads a
 // picture (Fire Emblem Fortune's Weave's 3D was black with the evaluation dropped). DM_VK_DLSS (live) picks how: 4 = FSR 3.1 (vka_fsr3.c), 3 = Snapdragon GSR2 3-pass (the default), 2 = FSR 1 with
@@ -1828,6 +1857,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         const void *a = p + 8;
         if ((h.op == OP_DRAW || h.op == OP_DRAW_IDX) && h.size >= 8 && mdi_rest(h.op, a, h.size)) { p += h.size; continue; }
         if (g_memu_cover && !memu_allowed(h.op) && !(h.op == OP_BARRIER && memu_cross())) g_memu_cover = 0;   // (mesh draws through compute: the look-ahead stopped here)
+        int late_q = 0;   // PEANUTS: a depth copy queued for the pass end (Mali8 boosts): nothing more to do for it here
         int bar_kept = 0;   // a game barrier taken inside the open pass (vka_rp_game_barrier): no pass end, no full barrier
         switch (h.op) {   // GPU work other than a dispatch: after the barrier the dispatches before it left pending (vka_draw.c "Dispatch order"), and before a part ends at a draw
         case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_TEX: case OP_CLEAR_COLOR: case OP_CLEAR_DS: case OP_CLEAR_TEX: case OP_CLEAR_BUF: case OP_COPY_B2B: case OP_COPY_B2T:
@@ -1858,6 +1888,8 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
                          if (vka_memu_on()) { vka_memu_bar_met(bar_kept); if (!bar_kept) g_memu_cover = 0; }   // (the batch's entries past a barrier not taken in the pass go: vka_memu_draw.inc)
                          break;
         case OP_CLEAR_COLOR: case OP_CLEAR_DS: break;   // the pass is ended by the next draw over other targets, or the clear (vka_rp_clear)
+        case OP_COPY_T2T: if (g_cb && late_depth_queue((const p_copy_t2t *)a)) { late_q = 1; break; }   // PEANUTS: Mali8 boosts: the copy waits for the pass end (late_depth_queue)
+            __attribute__((fallthrough));
         default: if (g_cb && !vka_state_op(&S.d, h.op, a)) vka_rp_end(); else if (!g_cb) vka_state_op(&S.d, h.op, a); break;
         }
         switch (h.op) {
@@ -1908,7 +1940,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         case OP_CLEAR_TEX: if (!S.rc_skip && g_cb) clear_tex(a); break;
         case OP_COPY_B2T: if (g_cb) copy_bt(a, 1); break;
         case OP_COPY_T2B: mdx_write(); if (g_cb) { vka_rw_pre(g_cb); copy_bt(a, 0); vka_rw_point(g_cb, 't', 0, 0, 0); } break;
-        case OP_COPY_T2T: if (g_cb) copy_t2t(a); break;
+        case OP_COPY_T2T: if (g_cb && !late_q) copy_t2t(a); break;   // PEANUTS: !late_q
         case OP_DLSS: if (!S.rc_skip && g_cb) dlss_eval(a); break;
         case OP_BARRIER: if (g_cb && !bar_kept) { int32_t bits; memcpy(&bits, a, 4); if (!vka_gbar_game(g_cb, (uint32_t)bits)) vka_barrier(g_cb); } break;   // (vka_gbar.c: between dispatches, a compute-to-compute barrier at the next one)
         case OP_DRAW: if (S.rc_skip) vka_rtlog_skip(&S.rt, S.has_rt, &S.d, "skipped by a render condition");

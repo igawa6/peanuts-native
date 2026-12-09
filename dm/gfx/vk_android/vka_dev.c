@@ -276,7 +276,14 @@ static int init_once(void) {
     VkPhysicalDeviceVulkan11Features f11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, .pNext = &f12};
     VkPhysicalDeviceFeatures2 f2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f11};
     vk.vkGetPhysicalDeviceFeatures2(V.pd, &f2);
-    f2.features.robustBufferAccess = VK_FALSE; f13.robustImageAccess = VK_FALSE;
+    // Mali: a draw or dispatch that reads past a buffer's range takes an MMU translation fault there and the GPU group dies (GROUP_ERROR_FATAL); with robustBufferAccess the
+    // read returns zero instead. DM_VK_MALI_ROBUST_ACCESS=0 leaves it off
+    int mali_robust = 0;
+    if (pdr0.driverID == VK_DRIVER_ID_ARM_PROPRIETARY) { const char *re = getenv("DM_VK_MALI_ROBUST_ACCESS"); mali_robust = (re && *re) ? (atoi(re) > 0 || !strcmp(re, "true")) : 1; }
+    f2.features.robustBufferAccess = mali_robust && f2.features.robustBufferAccess ? VK_TRUE : VK_FALSE; f13.robustImageAccess = VK_FALSE;
+    // A GPU with ASTC but no BC (Mali): BC1 and BC3 textures are rewritten as ASTC 4x4 at upload (vka_astc.h). DM_VK_BC_ASTC=0 leaves them without a Vulkan format
+    { const char *ba = getenv("DM_VK_BC_ASTC"); int on = (ba && *ba) ? (atoi(ba) > 0 || !strcmp(ba, "true")) : 1;
+      V.bc_astc = on && !f2.features.textureCompressionBC && f2.features.textureCompressionASTC_LDR; }
     f12.bufferDeviceAddressCaptureReplay = VK_FALSE; f12.bufferDeviceAddressMultiDevice = VK_FALSE;
     frob.robustBufferAccess2 = VK_FALSE; frob.robustImageAccess2 = VK_FALSE;   // only nullDescriptor: unbound slots read a null descriptor
     ffault.deviceFaultVendorBinary = VK_FALSE; g_fault_on = x_fault && ffault.deviceFault;   // (the vendor's binary dump: not read)
@@ -437,7 +444,13 @@ static int init_once(void) {
          V.push_desc ? "yes" : "no", V.max_push, V.vin_dyn ? "yes" : "no", V.null_desc ? "yes" : "no", V.idx8 ? "yes" : "no", V.divisor ? "yes" : "no", V.logic_op ? "yes" : "no",
          V.dual_src ? "yes" : "no", V.geom ? "yes" : "no", V.tess ? "yes" : "no", (unsigned long long)V.ub_align, (unsigned long long)V.ub_range, (unsigned long long)V.sb_align, V.subgroup_size, V.subgroup_min, V.subgroup_max);
     void vka_driver_notes(void); vka_driver_notes();   // what driver_open did before the log was open (the Turnip UBWC hint)
-    if (!V.placed && !V.fd_alias) VRED("no placed maps or exported guest memory alias: guest memory stays anonymous and the GPU sees no memory pool");
+    // Shadow buffers (vka_mem.c "Mali shadow buffer sync"): by default on an ARM driver with neither placed maps nor an exported alias; DM_VK_MALI_STAGING=1 / 0 forces it
+    { const char *me = getenv("DM_VK_MALI_STAGING");
+      if (me && *me) V.mali_staging = atoi(me) > 0 || !strcmp(me, "true");
+      else V.mali_staging = !V.placed && !V.fd_alias && V.driver_id == VK_DRIVER_ID_ARM_PROPRIETARY;
+      if (V.mali_staging) VLOG("Mali shadow buffer mode on (%s)", (me && *me) ? "DM_VK_MALI_STAGING" : "default for an ARM driver without placed maps");
+      if (f2.features.robustBufferAccess) VLOG("robustBufferAccess on (DM_VK_MALI_ROBUST_ACCESS)"); }
+    if (!V.placed && !V.fd_alias && !V.mali_staging) VRED("no placed maps or exported guest memory alias: guest memory stays anonymous and the GPU sees no memory pool");
     if (!swap) VRED("no VK_KHR_swapchain: nothing is presented");
     vka_rs_init();   // PEANUTS: DM_RES_SCALE, and the device's depth blits said in the log (vka_tex.c vka_resscale.inc)
     vka_present_init();

@@ -499,6 +499,7 @@ DM_VK_BANDS	developer	Graphics			text			both
 DM_VK_BAR_KEEP	developer	Diagnostics			text			both						
 DM_VK_BAR_NARROW	developer	Graphics			text			both						
 DM_VK_BAR_SCOPED	developer	Graphics			text			both						
+DM_VK_BC_ASTC	developer	Graphics			text			both						
 DM_VK_BC_RT	developer	Graphics			text			both						
 DM_VK_BIGIMG_MB	developer	Diagnostics			text			both						
 DM_VK_BIND_LOG	developer	Diagnostics			text			both						
@@ -635,6 +636,12 @@ DM_VK_LEVEL_SHARE	developer	Graphics			text			both
 DM_VK_LOG	internal	Diagnostics			text			both						Mac or iOS only
 DM_VK_LOW_RAM	developer	Memory			text			both						
 DM_VK_LRZ_TOUCH	developer	Graphics			text			both						
+DM_VK_MALI8	advanced	Performance	Mali8 boosts	GPU time stays high on a Mali phone (GPU busy 25 ms or more a frame)	toggle			game	Not checked on every game: soft particles may show slight edge errors in fast motion	Game settings > Mali8 boosts				
+DM_VK_MALI_HOST_CACHED	developer	Diagnostics			text			both						
+DM_VK_MALI_LATE_DEPTH	developer	Graphics			text			both						
+DM_VK_MALI_ROBUST_ACCESS	developer	Diagnostics			text			both						
+DM_VK_MALI_STAGING	developer	Graphics			text			both						
+DM_VK_MALI_TURBO	developer	Graphics			text			both						
 DM_VK_MAPS	developer	Graphics			text			both						
 DM_VK_MAPS_BUDGET	developer	Graphics			text			both						
 DM_VK_MAPS_CACHE	developer	Diagnostics			text			both						
@@ -804,6 +811,7 @@ DM_VK_TBUF_GW	developer	Graphics			text			both
 DM_VK_TBUF_LOG	developer	Diagnostics			text			both						
 DM_VK_TEST_HANG	developer	Diagnostics			text			both						
 DM_VK_TEXU_ELEM	developer	Diagnostics			text			both						
+DM_VK_TEX_CACHE	developer	Memory			text			both						
 DM_VK_TEX_LINGER	developer	Graphics			text			both						
 DM_VK_TEX_MEMO	developer	Memory			text			both						
 DM_VK_TEX_PEEK	developer	Diagnostics			text			both						

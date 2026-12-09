@@ -233,6 +233,10 @@ HLE_FORCE("_ZN2nn5codec31CalculateDecoderImagePoolBufferEPmS1_RKNS0_27VideoDecod
 }
 static cv_pool *g_cv_pools[256];   // what a native image handle names (g_cv_mu): (slot + 1) << 8 | picture
 static Result cv_pool_init(void *t, void *mem, uint64_t size, const cv_pref *p, uint32_t n) {
+    if (mem && size >= 4) {   // opaque black, not zero: YUV 0,0,0 is saturated green before the first decoded picture
+        uint32_t *dw = (uint32_t *)mem;
+        for (size_t k = 0; k < size / 4; k++) dw[k] = 0xff000000u;
+    }
     cv_pool *o = calloc(1, sizeof *o); o->magic = CV_MAGIC; o->w = p->w; o->h = p->h; o->fmt = p->fmt; o->count = n ? n : 1; o->img = calloc(o->count, sizeof *o->img); o->mem = mem; o->size = size;
     *(cv_pool **)t = o;
     pthread_mutex_lock(&g_active_pools_mu);
@@ -374,7 +378,15 @@ HLE_FORCE("_ZN2nn5codec31InitializeDecoderAliasImagePoolEPNS0_25VideoDecoderImag
 HLE_FORCE("_ZN2nn5codec26ReadDecoderOutputImageRgbaEPKNS0_25VideoDecoderImagePoolTypeEjttttPvmm", "converts the host's picture (md_rgba)",
           Result, h_cv_rgba, const void *t, uint32_t i, uint16_t x, uint16_t y, uint16_t w, uint16_t h, void *dst, uint64_t stride, uint64_t size) {
     cv_pool *p = pool_of(t); const vpx_image_t *im = p && i < p->count ? p->img[i] : NULL;
-    if (!im) { memset(dst, 0, size); return 0; }
+    if (!im) {
+        if (size >= 4) {
+            uint32_t *dw = (uint32_t *)dst;
+            for (size_t k = 0; k < size / 4; k++) dw[k] = 0xff000000u;
+        } else {
+            memset(dst, 0, size);
+        }
+        return 0;
+    }
     if (x || y || stride != (uint64_t)w * 4 || size < (uint64_t)w * h * 4) { static int once; if (!once++) LOG("[RED] nn::codec::ReadDecoderOutputImageRgba: region %u,%u stride %llu: only whole tight pictures are served", x, y, (unsigned long long)stride); return 0; }
     md_rgba(im, dst, w, h);
     return 0;

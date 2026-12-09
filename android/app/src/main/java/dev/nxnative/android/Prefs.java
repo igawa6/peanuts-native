@@ -598,6 +598,10 @@ final class Prefs {
      */
     static boolean ramSaver(Context c, String titleId) { return of(c).getBoolean(gameKey("ram_saver", titleId), false); }
     static void ramSaver(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("ram_saver", titleId), on).commit(); }
+    /** Game settings › Mali8 boosts (DM_VK_MALI8): the Mali tile turbo (the end of a render pass no longer blocks the next pass's vertex work) and the deferred depth copy (a depth copy
+     *  made in the middle of a pass is made at its end instead of splitting it). Only an ARM (Mali) driver reads it. Off by default (not phone-checked on every game: soft particles may show slight edge errors in fast motion) */
+    static boolean mali8(Context c, String titleId) { return of(c).getBoolean(gameKey("vk_mali8", titleId), false); }   // PEANUTS
+    static void mali8(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_mali8", titleId), on).commit(); }   // PEANUTS
     /** Game settings › Classic render passes (DM_VK_CLASSIC_RP): VkRenderPasses with imageless framebuffers instead of dynamic rendering. Off by default (a GPU loss on Adreno 830 with Turnip, open) */
     static boolean classicPasses(Context c, String titleId) { return of(c).getBoolean(gameKey("vk_classic_rp", titleId), false); }
     static void classicPasses(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_classic_rp", titleId), on).commit(); }

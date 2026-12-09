@@ -32,6 +32,7 @@ static inline int vka_red_repeat(void) { static int n = -1; if (n < 0) { const c
 #define VKA_DEVICE_FNS(X) \
     X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkQueueBindSparse) X(vkGetImageSparseMemoryRequirements) \
     X(vkAllocateMemory) X(vkFreeMemory) X(vkMapMemory) X(vkUnmapMemory) X(vkMapMemory2KHR) X(vkUnmapMemory2KHR) X(vkGetMemoryFdKHR) \
+    X(vkFlushMappedMemoryRanges) X(vkInvalidateMappedMemoryRanges) \
     X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkGetBufferDeviceAddress) \
     X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkGetImageMemoryRequirements2) X(vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView) \
     X(vkCreateSampler) X(vkDestroySampler) \
@@ -90,7 +91,7 @@ void vka_exec_counts(uint64_t *ops, uint64_t *subs, uint64_t *rec_ns);   // vka_
 typedef struct {
     VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; uint32_t qf;
     VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties memp;
-    int placed, placed_range, unmap_reserve, fd_alias, bda, uab, display_timing, has_android_surface;
+    int placed, placed_range, unmap_reserve, fd_alias, bda, uab, display_timing, has_android_surface, mali_staging, bc_astc;
     int mem_budget;                                 // VK_EXT_memory_budget: the texture cache's limit reads the image heap's budget and usage (vka_tex.c, vka_texlimit.h)
     void *perf_hint;                                // vkQueueSetPerfHintQCOM (VK_QCOM_queue_perf_hint), NULL without it: vka_gpu_floor
     // The draw path's device facts: push descriptors (and how many a set may hold), vertex input dynamic state, robustness2's null descriptors, 8-bit indices,
@@ -261,6 +262,14 @@ void *vka_mem_mapped(size_t n);   // no placed maps: a mapped allocation as a se
 int vka_mem_chunks(uint64_t *lo, uint64_t *hi, uint64_t *bda, int max);   // the placed segments by address (guest range and device address); the count
 uint64_t vka_mem_sink(void);   // raw global memory's sink for accesses in no pool (entry 0 of its table); 0 if none
 uint64_t vka_mem_placed_bytes(uint64_t *peak);     // bytes of placed Vulkan memory now (and the peak)
+// Mali shadow buffers (V.mali_staging; DM_VK_MALI_STAGING): guest RAM is copied to and from a host-visible buffer the GPU reads, since the driver has no placed maps.
+// All are no-ops when V.mali_staging == 0 or the range lies in no shadow segment. The caller must not hold g_rw.
+void vka_mali_sync_to_gpu(uint64_t addr, uint64_t size);    // guest RAM -> shadow buffer, always
+void vka_mali_sync_ro(uint64_t addr, uint64_t size);        // the same, once per submission for a range (read-mostly data: vertex, index, storage buffers)
+void vka_mali_sync_from_gpu(uint64_t addr, uint64_t size);  // shadow buffer -> guest RAM (after the GPU wrote it)
+void vka_mali_sync_stats(uint64_t out[5]);                     // bytes and chunks copied, vka_mali_sync_ro calls, their bytes, and the bytes of them already copied in the submission
+void vka_mali_sync_reset(void);                             // a new submission: ranges synced by vka_mali_sync_ro are copied again
+void vka_mali_sync_invalidate_range(uint64_t addr, uint64_t size);   // a shadow segment goes: forget the ranges synced so far
 
 // ---------- Textures (vka_tex.c) ----------
 typedef struct {
@@ -268,7 +277,8 @@ typedef struct {
     VkFormat view;         // the format views and clears use
     uint8_t kind;          // 0 float / unorm / snorm, 1 uint, 2 sint, 3 depth, 4 stencil, 5 depth-stencil
     uint8_t srgb;          // stored as UNORM, cleared with an sRGB-encoded colour
-    uint8_t bpb, bw, bh;
+    uint8_t bpb, bw, bh;   // (of the image: a converted BC texture, tc != 0, has ASTC 4x4 blocks here, 16 bytes; the guest's are nvn_fmt_bpb of its format)
+    uint8_t tc;            // a BC1 / BC3 texture the GPU takes as ASTC 4x4 (V.bc_astc, vka_astc.h): the upload rewrites the guest's blocks. Its kind: vka_astc_kind
 } vka_fmt;
 int vka_fmt_of(int nvn_format, vka_fmt *f);         // 0 = no Vulkan format (logged once per format)
 // An image's memory (vka_imgmem.c): space in a shared block (blk, at off, units of 256 bytes) or a dedicated allocation (blk NULL, off 0); size = its memory requirements' size
@@ -390,6 +400,7 @@ int vka_tex_mirror_mip(const p_copy_t2t *c, vka_img *s, vka_img *d);   // PEANUT
 uint64_t vka_tex_mem(int *n, uint64_t *gpu_written);   // bytes of image memory now: n images, of which gpu_written bytes the GPU wrote (the rest copies pool storage)
 void vka_tex_alias_stats(char *b, size_t n);        // image bytes by content (cleared, filled once, tracked) and how many of them could live on their pool storage
 void vka_tex_cache_stats(char *b, size_t n);        // the texture cache's limit, images, working set, MemAvailable, PSI and reserve, and the images it made and evicted (vka_texlimit.h)
+void vka_texcache_stats(char *b, size_t n);        // PEANUTS: the ASTC texture cache on disk (DM_VK_TEX_CACHE): its size, what was read back, converted, stored (vka_texcache.c)
 vka_img *vka_tex_acquire(uint64_t serial);          // a reference that keeps the image alive (the present thread), dropped with vka_tex_drop
 void vka_tex_drop(vka_img *im);
 int vka_tex_live_refs(vka_img **out, int max);       // references to every live image (the replayer's --dump-gpu), each dropped with vka_tex_drop
@@ -662,6 +673,15 @@ void vka_rp_zstats(char *b, size_t n);   // DM_VK_PARTLOG: the depth state of th
 void vka_rp_note_ts(void);                 // a timestamp recorded (inside the open pass or not: counted when one is open)
 int vka_rp_game_barrier(uint32_t bits);                // a game barrier (OP_BARRIER): 1 = taken inside the open pass (DM_VK_BAR_KEEP), 0 = the caller ends the pass and records a full barrier
 void vka_rp_bar_stats(char *b, size_t n, double frames);
+// PEANUTS begin: Mali8 boosts (DM_VK_MALI8; vka_draw.c "Mali8 boosts"): Mali tile turbo (DM_VK_MALI_TURBO) and the deferred depth copy (DM_VK_MALI_LATE_DEPTH), ARM driver only
+int vka_m8_turbo(void);                    // the pass-end barrier leaves the vertex stages out (the next pass's vertex work may overlap this pass's fragment work)
+int vka_m8_late_depth(void);               // a copy of the open pass's depth into a texture is made at the pass end instead of splitting the pass
+int vka_rp_depth_tex(const void *tex);     // a pass is open and tex is its depth target (the p_set_rt's depth texture)
+void vka_late_flush(void);                 // vka_exec.c: the depth copies queued during the pass that just ended (called from vka_rp_end, with no pass open)
+void vka_m8_barrier_full(void);            // a full ALL_COMMANDS barrier was recorded: what the narrowed pass-end barriers left out is ordered too
+void vka_m8_stats(char *b, size_t n, double frames);
+extern uint64_t vka_m8_late_reads, vka_m8_late_copies;
+// PEANUTS end
 void vka_rp_prep_clear(const p_set_rt *rt, int has_rt); // before a clear of these targets: a pass or pending clears of other targets end
 // A clear of a bound target: everything the clear outside a pass needs (vka_clear_outside, vka_exec.c), and the value for the attachment inside one
 typedef struct { int ci; vka_img *im; VkFormat fmt; VkImageAspectFlags asp; uint32_t lv, l0, nl; VkRect2D rc; int whole; VkClearValue out, in; } vka_pclear;
