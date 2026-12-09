@@ -2301,7 +2301,8 @@ static void tsummary(uint64_t frame) {
               cyc / 1e6 / nf, cyc / (double)(ci - pi), cpu / 1e6 / nf, (double)(ck - pk) / 1e6 / nf, (double)(cw - pw) / 1e6 / nf, cpu > 0 ? cyc / cpu : 0, (unsigned)qc, an, (unsigned long long)aw, g_rt_comp_ms, (double)(yn - pyn) / nf, (double)(yns - pyns) / 1e6 / nf); pyn = yn; pyns = yns; }
         py = cy; pk = ck; pw = cw; }
       pi = ci; pc = cc; pd = dr_; pf = frame; }
-    uint64_t up, re, es = 0, fa, pr, miss = 0;   // the Metal replay's edge-skip and miss counters have no Vulkan counterpart mtl_pkg_stats(&up, &re); nvn_dirty_stats(&fa, &pr);
+    // the Metal replay's edge-skip and miss counters have no Vulkan counterpart: read as 0
+    uint64_t up, re, es = 0, fa, pr, miss = 0; mtl_pkg_stats(&up, &re); nvn_dirty_stats(&fa, &pr);
     unsigned cpu_tex = mtl_cpu_tex_count();   // (read before LOG: its arguments are read with stderr's lock held, and this takes the replay's texture lock)
     uint64_t mpf; int mpe; nvn_dirty_mp_fail(&mpf, &mpe);
     LOG("[nvn] packaged textures: first uploads %llu, re-uploads on pool content change %llu, writes beside a texture only (not re-uploaded) %llu; write-protection faults %llu, pages unprotected before host writes %llu; missed %llu (cumulative); CPU-written textures alive %u; mprotect failures %llu (last errno %d)", up, re, es, fa, pr, miss, cpu_tex, (unsigned long long)mpf, mpe);

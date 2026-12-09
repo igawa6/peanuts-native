@@ -175,7 +175,7 @@ def rows():
     """(table text, vka_dgates.h text, rows without a meaning or with an unknown class, what keeps a default gate from holding, names the docs quote that nothing reads)"""
     reads, docs = scan()
     vendored_reads(reads)
-    player = set()   # the iOS / Mac launcher's settings.tsv named the player switches; a row keeps its class, a new one is guessed
+    player = set()   # (the iOS / Mac launcher's player-switch list is gone) a row keeps its class, a new one is guessed
     kept = {}
     if TABLE.exists():
         for l in TABLE.read_text(encoding='utf-8').split('\n'):

@@ -21,7 +21,7 @@ New code goes in Peanuts-only places where that fits:
 A change to a file that came from Banana Native is fine when that is where it belongs. Keep it to what the change
 needs: don't reformat or restyle code you didn't otherwise need to touch.
 
-Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, rows in `settings.tsv`, lines
+Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, lines
 over `DM_CTL`. Don't add a new settings UI inside an upstream class.
 
 ## The shader chain is one thing, not two
