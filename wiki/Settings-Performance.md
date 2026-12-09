@@ -13,7 +13,6 @@ Not every game shows every row. A row appears only when the game's profile has t
   - Most games: the window size, from the list **Original** (the game's own size), **Phone 1440p**, **Phone 1080p**, **Phone 720p**, **Phone 540p**, **Phone 480p**. Games that do not have the lever show no row.
   - A game with **Resolution presets** (Ocarina of Time): choices that set the window and the 3D scene together, each with a second line saying what you get ("window 1280x720 · 3D about 960x540"). Ocarina of Time has **Quality**, **Balanced** and **Performance**.
   - A game with **Docked / Handheld** rows: those two choices.
-  - A game with a render configuration (Fire Emblem: Fortune's Weave): **Resolution**, **Upscaling quality** (Native, Quality, Balanced, Performance, Ultra performance) and **Graphics quality** (Quality, Performance).
 - **When to toggle:** lower it when the frame rate is too low and the GPU is the limit; raise it on a QHD screen if you have GPU time to spare.
 - **What to expect:** a lower size is faster and softer. In a running game, some games change the window at once and the 3D picture at the next start; the row says which. Fire Emblem: Fortune's Weave shows "This change will apply on game restart." when a pick needs a larger render-target pool than the running game loaded.
 - **Default:** Phone 1080p. A game's profile can give another default when you chose none, and a game's recommendation (see [Settings overview](Settings-Overview#recommended-for-this-phone)) comes before the global default. Fire Emblem: Fortune's Weave names Phone 1080p itself.
@@ -118,4 +117,4 @@ Games with Resolution presets can show **Advanced (for testers)** when Tester se
 
 ## Sources
 
-`GameSettings.java`, `GameUpscaler.java`, `DlssTune.java`, `Prefs.java`, `Lsfg.java`, `Overlay.java`, `ResPresets.java`, `Profile.java`, `RenderLabels.java`, `res/values/strings.xml`, `dm/games/*/game.tsv`, `android/README.md`.
+`GameSettings.java`, `GameUpscaler.java`, `DlssTune.java`, `Prefs.java`, `Lsfg.java`, `Overlay.java`, `ResPresets.java`, `Profile.java`, `res/values/strings.xml`, `dm/games/*/game.tsv`, `android/README.md`.
