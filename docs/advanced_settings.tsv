@@ -572,7 +572,6 @@ DM_VK_FG	developer	Graphics			text			both
 DM_VK_FG_OWNFMT	developer	Diagnostics			text			both						
 DM_VK_FG_REFRESH_CAP	developer	Graphics			text			both						
 DM_VK_FOUT_COMPS	developer	Graphics			text			both						
-DM_VK_FOUT_RETYPE	developer	Graphics			text			both						
 DM_VK_FRAME_RATE	developer	Memory			text			both						
 DM_VK_FRAME_RATE_HOLD	developer	Memory			text			both						
 DM_VK_FSR	developer	Graphics			text			both						
@@ -642,7 +641,6 @@ DM_VK_IMG_RETYPE	developer	Memory			text			both
 DM_VK_IMG_SPV	internal	Diagnostics			text			both						test harness
 DM_VK_IMG_UPGRADE	developer	Memory			text			both						
 DM_VK_INSTANCE	advanced	Performance	Instanced draws		toggle			game		Game settings > Instanced draws				
-DM_VK_INSTANCE_FAST	developer	Diagnostics			text			both						
 DM_VK_LC_GLOBAL	developer	Graphics			text			both						
 DM_VK_LOG	internal	Diagnostics			text			both						Mac or iOS only
 DM_VK_LOW_RAM	developer	Memory			text			both						
@@ -743,7 +741,6 @@ DM_VK_PSO_PREP_MEM_MB	developer	Memory			text			both
 DM_VK_PSO_PREP_MIN_AVAIL_MB	developer	Memory			text			both						
 DM_VK_PSO_PREP_THREADS	developer	Performance			text			both						
 DM_VK_PSO_SLOTS	developer	Performance			text		1 with Turnip, 4 with other drivers	both						
-DM_VK_PUSH_DEDUP	developer	Graphics			text			both						
 DM_VK_PUSH_DELTA	developer	Diagnostics			text		1 on Turnip and Qualcomm, 0 on other drivers	both						
 DM_VK_PUSH_DESC	developer	Diagnostics			text		Per profile: 0 (off) with Qualcomm's driver before 512.800 when the game profile asks for it, 1 (on) otherwise	both						
 DM_VK_QS_TRACE	developer	Diagnostics			text			both						
@@ -758,8 +755,6 @@ DM_VK_RC_LOG	developer	Diagnostics			text			both
 DM_VK_RC_LOG_FROM	developer	Diagnostics			text			both						
 DM_VK_RC_QUERY_MEM	developer	Diagnostics			text			both						
 DM_VK_RD_GW	developer	Graphics			text			both						
-DM_VK_RD_SPLIT	developer	Packing			text			both						
-DM_VK_RD_TOUCH	developer	Input			text			both						
 DM_VK_READBACK_LOG	developer	Diagnostics			text			both						
 DM_VK_RED_REPEAT	developer	Graphics			text			both						
 DM_VK_RELEASE_PART	developer	Graphics			text			both						
@@ -777,7 +772,6 @@ DM_VK_SB_PEEK_AT	developer	Diagnostics			text			both
 DM_VK_SB_PEEK_FROM	developer	Diagnostics			text			both						
 DM_VK_SB_PEEK_LINES	developer	Diagnostics			text			both						
 DM_VK_SB_WATCH	developer	Diagnostics			text			both						
-DM_VK_SET_NULLS	developer	Diagnostics			text			both						
 DM_VK_SHADER_STATS	developer	Diagnostics			text			both						
 DM_VK_SHARED_SPILL_MB	developer	Graphics			text			both						
 DM_VK_SHARE_MISS	developer	Diagnostics			text			both						
@@ -820,7 +814,6 @@ DM_VK_TEX_MEMO	developer	Memory			text			both
 DM_VK_TEX_PEEK	developer	Diagnostics			text			both						
 DM_VK_TEX_PEEK_FROM	developer	Diagnostics			text			both						
 DM_VK_TEX_PEEK_LINES	developer	Diagnostics			text			both						
-DM_VK_TEX_RETYPE	developer	Graphics			text			both						
 DM_VK_TEX_SOFT	advanced	Memory	Soft textures	the game runs out of memory; large textures lose their finest level and look a little softer	toggle	Off=0;On=1	The game's profile decides	game	Textures look slightly softer. Not measured on every game.				lmk-kill;killed;out of memory	
 DM_VK_TEX_SOFT_LEVELS	advanced	Memory	Soft texture levels	the game still runs out of memory with Soft textures on (more levels save more, textures get softer)	choice	1 level=1;2 levels=2;3 levels=3	1 level	game	Textures look softer with more levels.					
 DM_VK_TEX_SPV	internal	Diagnostics			text			both						test harness
@@ -862,7 +855,6 @@ DM_VK_VIN_SKIP	developer	Graphics			text			both
 DM_VK_WORKER	developer	Graphics			text			both						
 DM_VK_WORKER_FRAMES	developer	Memory			text			both						
 DM_VK_XFB	developer	Graphics			text			both						
-DM_VK_XP_SCISSOR	developer	Diagnostics			text			both						
 DM_VK_XP_TS	developer	Diagnostics			text			both						
 DM_VK_XP_TS_SEL	developer	Diagnostics			text			both						
 DM_VK_ZEROLOG	developer	Diagnostics			text			both						

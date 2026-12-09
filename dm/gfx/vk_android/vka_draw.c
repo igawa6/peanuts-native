@@ -2046,9 +2046,8 @@ static void cs_img_alias_prep(const vka_shader *cs) {
 // integers' bits in its registers; the translator types them float (no shader facts), and a float view of the same size in their place (vka_tex.c class_twin) converts
 // them (as half floats, as normalized bytes; an R32 float view may flush denormal or NaN patterns). So the draw's pipeline takes the stage's module with those bindings
 // retyped (vka_shader_tex_module, vka_pso.c pstate_fill) and their records ask for views of the integer class. From the walk (walk_all, just before); a stage whose module
-// the rewrite refuses keeps the class twins. DM_VK_TEX_RETYPE=0 (live): never, as before
+// the rewrite refuses keeps the class twins
 static void tex_masks(vka_shader *const sh[VKA_NSTAGE], uint64_t tu[5], uint64_t ts[5]) {
-    if (!VKA_ENV("DM_VK_TEX_RETYPE", 1)) return;
     static const int st_of[] = {0, 1, 2, 3, 4, 6, 7};
     for (size_t j = 0; j < sizeof st_of / sizeof *st_of; j++) {
         int st = st_of[j]; vka_shader *s = sh[st]; if (!s) continue;
@@ -2074,17 +2073,17 @@ static void tex_masks(vka_shader *const sh[VKA_NSTAGE], uint64_t tu[5], uint64_t
 }
 // Writes set 0 from the walk (walk_all, just before) and binds it (and set 1 for shaders that read the pools). c0: where the compute stage's c0 went (an indirect dispatch copies its counts there)
 // The last push descriptor set per bind point, as the words that decide it (layout, each write's binding, type and count, each descriptor's info): a draw whose writes
-// are the same word for word skips its push (DM_VK_PUSH_DEDUP=0: every draw pushes). Pushed descriptors stay bound across draws and pipeline binds while the layout stays
+// are the same word for word skips its push. Pushed descriptors stay bound across draws and pipeline binds while the layout stays
 // the same (Vulkan's pipeline layout compatibility); a new command buffer or a set bound in their place forgets them (vka_dyn_invalidate, bind_sets)
 static struct { uint64_t *w; size_t n, cap; } g_pd[2];
 static uint64_t g_pd_skip, g_pd_push, g_pd_skip_all, g_pd_push_all, g_pd_delta_w, g_pd_delta_all;
-// The replay statistics' line: driver segments bound again (DM_VK_DRV_MEMO) and pushes skipped (DM_VK_PUSH_DEDUP) since the last line
+// The replay statistics' line: driver segments bound again (DM_VK_DRV_MEMO) and pushes skipped since the last line
 void vka_drv_memo_stats(char *b, size_t n) {
     static uint64_t h0, m0, s0, p0;
     uint64_t h = g_dm_hit - h0, m = g_dm_miss - m0, sk = g_pd_skip_all - s0, pu = g_pd_push_all - p0;
     h0 = g_dm_hit; m0 = g_dm_miss; s0 = g_pd_skip_all; p0 = g_pd_push_all;
     if (!h && !m && !sk && !pu) { if (n) b[0] = 0; return; }
-    snprintf(b, n, "descriptors: driver segments %.0f %% the same bytes as the draw before (bound again: DM_VK_DRV_MEMO); push descriptor sets %.0f %% skipped as the same (DM_VK_PUSH_DEDUP); "
+    snprintf(b, n, "descriptors: driver segments %.0f %% the same bytes as the draw before (bound again: DM_VK_DRV_MEMO); push descriptor sets %.0f %% skipped as the same; "
              "partial pushes (DM_VK_PUSH_DELTA) wrote %.0f %% of their descriptors", h + m ? 100.0 * h / (double)(h + m) : 0.0, sk + pu ? 100.0 * sk / (double)(sk + pu) : 0.0,
              g_pd_delta_all ? 100.0 * g_pd_delta_w / (double)g_pd_delta_all : 0.0);
     g_pd_delta_w = g_pd_delta_all = 0;
@@ -2099,7 +2098,6 @@ static int push_same(VkPipelineBindPoint bp, VkPipelineLayout layout) {
     // PEANUTS begin: single-pass push descriptor dedup and delta comparison (upstream-candidate)
     int c = bp == VK_PIPELINE_BIND_POINT_COMPUTE;
     size_t need = 2 + (size_t)g_w.n * 4;
-    int dedup = VKA_ENV("DM_VK_PUSH_DEDUP", 1);
     int delta = VKA_ENV("DM_VK_PUSH_DELTA", V.driver_id == VK_DRIVER_ID_MESA_TURNIP || V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY);
     // Single-pass fast path when layout and descriptor count match the previous push: compare and update g_pd[c].w in place.
     if (g_pd[c].n == need && g_pd[c].w[0] == (uint64_t)layout && g_pd[c].w[1] == g_w.n) {
@@ -2123,7 +2121,7 @@ static int push_same(VkPipelineBindPoint bp, VkPipelineLayout layout) {
                 if (same_meta) g_dw[g_dwn++] = *w;
             }
         }
-        if (same_meta && g_dwn == 0 && dedup) { g_pd_skip++; g_pd_skip_all++; return 1; }
+        if (same_meta && g_dwn == 0) { g_pd_skip++; g_pd_skip_all++; return 1; }
         g_pd_push++; g_pd_push_all++;
         if (same_meta && delta && g_dwn > 0) { g_pd_delta_w += g_dwn; g_pd_delta_all += g_w.n; return 2; }
         g_dwn = 0;
@@ -2157,10 +2155,9 @@ static int g_sets_dry, g_dry_pool;   // DM_VK_INSTANCE: bind_sets only builds th
 // nullDescriptor, but Qualcomm's driver (Adreno 740, 1.3.128 build 69e13475cb) dereferences a null image view or buffer in vkUpdateDescriptorSets (SIGSEGV at 0x48,
 // vkUpdateDescriptorSets+376: issue #249, Ocarina of Time in water and at area transitions) and takes the compositor down with it; its push descriptors take the same
 // nulls. A workaround for that driver, made for every driver since it is valid everywhere and reads the same zeros: pushed sets keep their null descriptors.
-// Texel buffers (bound only as null here) and 1D or multisampled images (no placeholder) stay null. DM_VK_SET_NULLS=1 writes null descriptors into sets as before
+// Texel buffers (bound only as null here) and 1D or multisampled images (no placeholder) stay null.
 static void set_no_nulls(void) {
-    static int on = -1; if (on < 0) on = !VKA_ENV("DM_VK_SET_NULLS", 0);
-    if (!on || !V.null_desc) return;   // (without null descriptors stage_writes already wrote placeholders)
+    if (!V.null_desc) return;   // (without null descriptors stage_writes already wrote placeholders)
     VkImageView placeholder(uint8_t dim, int storage);
     for (uint32_t k = 0; k < g_w.n; k++) {
         VkWriteDescriptorSet *w = &g_w.w[k];
@@ -2729,7 +2726,7 @@ static void inst_fast_arm(vka_dstate *d, const p_set_rt *rt, int has_rt, const p
         RUN.uv = d->b.ubo[0][RUN.iv]; RUN.up = d->b.ubo[1][RUN.ip];
         RUN.ibuf = di->ibuf; RUN.prim = di->prim; RUN.itype = di->itype;
         RUN.has_rt = has_rt; if (has_rt) RUN.rt = *rt; RUN.has_sc = has_sc; if (has_sc) RUN.sc = *sc;
-        RUN.fast = VKA_ENV("DM_VK_INSTANCE_FAST", 1) != 0;
+        RUN.fast = 1;
     }
     RUN.gen = d->bind_gen; memset(d->ubo_dirty, 0, sizeof d->ubo_dirty);
 }
@@ -3064,34 +3061,6 @@ static void mdi_cpu(int indexed, uint64_t ind, uint64_t cnt, uint32_t n, uint32_
         if (indexed) vk.vkCmdDrawIndexedIndirect(g_cb, b, o, 1, 20); else vk.vkCmdDrawIndirect(g_cb, b, o, 1, 16);
     }
 }
-// PEANUTS begin: runs of rasterizer-discard draws (vertex shaders that write memory later draws read) in passes of their own, and a transfer read of what a run wrote
-// where it ends (after nx2android's Vulkan backend, gfx_vk_exec.c prepare_draw / rd_read, commits 3ae3fa5 and af7a8c5: Xenoblade Chronicles 3's slivers and grass).
-// NVN's GPU runs a pass's draws in order; Adreno runs the vertex shaders of a pass's draws in its binning pass, so a draw can read vertices an earlier
-// rasterizer-discard draw of the same pass has not written yet; with barriers alone the next passes still met unwritten data there, a 4-byte copy of each written
-// buffer at the run's end settled it. Opt-in until a game that needs it is checked here (Mario Kart 8 Deluxe has no such draws, 2026-11-13): DM_VK_RD_SPLIT=1 (live) gives runs a pass of their own; DM_VK_RD_TOUCH=1 (live) adds the read
-static int g_rd_prev; static uint64_t g_rd_wa[16]; static int g_rd_nwa; static uint64_t g_rd_runs, g_rd_reads;
-static void rd_touch(void) {
-    VkBuffer seen[16]; int ns = 0;
-    for (int i = 0; i < g_rd_nwa; i++) {
-        VkBuffer b; VkDeviceSize o; if (!vka_addr(g_rd_wa[i], 4, &b, &o, NULL)) continue;
-        int dup = 0; for (int j = 0; j < ns; j++) dup |= seen[j] == b; if (dup) continue; seen[ns++] = b;
-        vka_span s; if (!vka_scratch(4, 4, &s)) return;
-        VkBufferCopy r = {o, s.off, 4}; vka_barrier(g_cb); vk.vkCmdCopyBuffer(g_cb, b, s.buf, 1, &r); vka_barrier(g_cb); g_rd_reads++;
-    }
-}
-static void rd_run(const vka_dstate *d) {
-    int rd = d->rast_discard;
-    if (rd != g_rd_prev && VKA_ENV("DM_VK_RD_SPLIT", 0)) {
-        inst_close(); vka_rp_end();
-        if (rd && (++g_rd_runs == 1 || g_rd_runs % 4096 == 0)) VLOG("rasterizer-discard runs in passes of their own: %llu runs, %llu buffer reads at their ends", (unsigned long long)g_rd_runs, (unsigned long long)g_rd_reads);
-    }
-    if (rd) {
-        if (!g_rd_prev) g_rd_nwa = 0;
-        for (int r = 0; r < 16 && g_rd_nwa < 16; r++) { uint64_t x = d->b.ssbo[0][r].addr; int have = 0; for (int i = 0; i < g_rd_nwa; i++) have |= g_rd_wa[i] == x; if (x && !have) g_rd_wa[g_rd_nwa++] = x; }
-    } else if (g_rd_prev && !R.on && VKA_ENV("DM_VK_RD_TOUCH", 0)) rd_touch();
-    g_rd_prev = rd;
-}
-// PEANUTS end
 static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const p_draw *dw, const p_draw_idx *di) {
     if (!g_cb || !draws_on() || !statics()) { g_skipped++; return; }
     if (!(dw ? dw->ind : di->ind) && (dw ? dw->count : di->count) <= 0) return;   // PEANUTS: bounded draw ranges
@@ -3176,7 +3145,6 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     { static char sk[1024]; static int got; if (!got) { const char *e = getenv("DM_VK_DRAW_SKIP_KEY"); snprintf(sk, sizeof sk, "%s", e ? e : ""); got = 1; }
       if (sk[0] && sh[1]) { char hex[17]; snprintf(hex, sizeof hex, "%016llx", (unsigned long long)sh[1]->key); if (strstr(sk, hex)) { g_skipped++; return; } } }
     if (d->poly.cull == NVN_FACE_FRONT_AND_BACK && !d->rast_discard) { vka_rtlog_skip(rt, has_rt, d, "not drawn: both faces culled"); return; }
-    if (!g_pp_side) rd_run(d);   // PEANUTS: rasterizer-discard runs (above draw_body)
     int prim = dw ? dw->prim : di->prim, expand = 0;
     VkPrimitiveTopology topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;   // (a mesh pipeline's: every translated mesh shader outputs triangles)
     if (memu_e) topo = memu_e->points ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -3350,10 +3318,10 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     }
     if (fs && (fs->e->flags & DMSH_VK_F_ALPHA_TEST) && d->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS) k.alpha_func = (uint8_t)d->color.alpha_func;
     // No library variant for a float output into an integer attachment (the library has MOD_UINT only for outputs made of integer bits or constants): the base module
-    // with those outputs retyped as the integer vectors of their bits (VKA_FS_RETYPE, vka_spv_fout_retype), which is what the hardware writes. DM_VK_FOUT_RETYPE=0: not written, as before
+    // with those outputs retyped as the integer vectors of their bits (VKA_FS_RETYPE, vka_spv_fout_retype), which is what the hardware writes
     // Only a module that was rewritten is used (one the rewrite refuses falls back to the base module, whose float outputs those targets then do not take: written = 0 below).
     // MOD_UINT_MIXED / MOD_DUAL pipelines keep their variant; a float output there into another integer target stays unwritten (open)
-    if (fs && !g_fs_sub && variant == DMSH_VK_MOD_BASE && VKA_ENV("DM_VK_FOUT_RETYPE", 1)) {
+    if (fs && !g_fs_sub && variant == DMSH_VK_MOD_BASE) {
         uint32_t fu = 0, fsm = 0;
         for (uint32_t i = 0; i < R.ncolor; i++) if (R.cf[i] && (R.ckind[i] == 1 || R.ckind[i] == 2) && (fs->e->fout_mask >> i & 1) && (fs->e->fout_types >> (2 * i) & 3) == DMSH_VK_TYPE_FLOAT) { if (R.ckind[i] == 1) fu |= 1u << i; else fsm |= 1u << i; }
         if ((fu | fsm) && vka_shader_fout_retyped((vka_shader *)fs, fu, fsm)) variant = VKA_FS_RETYPE;
@@ -3486,8 +3454,6 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         if (x1 <= x0 || y1 <= y0) { if (g_rtl_pass && rtl_room()) VLOG("rt log draw %u: fragment %016llx not drawn: empty scissor %d,%d %dx%d", g_rtl_d++, (unsigned long long)(sh[1] ? sh[1]->key : 0), sc->x, sc->y, sc->w, sc->h); return; }   // an empty scissor: nothing drawn
         scr = (VkRect2D){{(int32_t)x0, (int32_t)y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}};
     }
-    { int xs = VKA_ENV("DM_VK_XP_SCISSOR", 0);   // experiment (wrong picture): every draw's scissor cut to xs x xs pixels, to split a pass's GPU time into per-pixel and per-draw work
-      if (xs > 0) { if (scr.extent.width > (uint32_t)xs) scr.extent.width = (uint32_t)xs; if (scr.extent.height > (uint32_t)xs) scr.extent.height = (uint32_t)xs; } }
     DY_SET(sc, scr, vk.vkCmdSetScissor(g_cb, 0, 1, &scr));
     // PEANUTS begin: track the draw's clipped (viewport ∩ scissor) box in R for subregion BC alias sync at vka_rp_end
     if (R.nci && !R.bc_full && !d->rast_discard) {
