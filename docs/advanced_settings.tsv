@@ -675,13 +675,10 @@ DM_VK_PCACHE	developer	Diagnostics			text			both
 DM_VK_PCACHE_KEEP	developer	Memory			text			both						
 DM_VK_PCACHE_SAVE_BIG_S	developer	Memory			text			both						The large pipeline cache's save interval [PEANUTS]
 DM_VK_PCACHE_SAVE_S	developer	Memory			text			both						
-DM_VK_PCACHE_SAVE_SLOW_S	developer	Memory			text			both						
-DM_VK_PFB_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_PICTURE_ASPECT	developer	Graphics			text			both						
 DM_VK_PICTURE_SIZE	developer	Graphics			text			both						
 DM_VK_PLACED	developer	Diagnostics			text			both						
 DM_VK_PLACED_PROBE	developer	Graphics			text			both						
-DM_VK_PLACE_GRANULE_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_JOIN_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_LAZY	developer	Graphics			text			both						
 DM_VK_PLACE_PART_MB	developer	Diagnostics			text			both						
@@ -703,7 +700,6 @@ DM_VK_PRESENT_TRACE	developer	Diagnostics			text			both
 DM_VK_PRETRANSFORM	developer	Graphics			text			both						
 DM_VK_PREWARM	developer	Graphics			text		4 threads; 0 (off) with Qualcomm's driver before 512.800	both						
 DM_VK_PREWARM_FILE	developer	Diagnostics			text			both						
-DM_VK_PREWARM_HEAVY_MS	developer	Graphics			text			both						
 DM_VK_PREWARM_KEEP	developer	Graphics			text			both						
 DM_VK_PREWARM_MAX	developer	Graphics			text			both						
 DM_VK_PREWARM_MEM_MB	developer	Memory			text			both						
@@ -723,7 +719,6 @@ DM_VK_PSO_PREP	developer	Performance			text			both
 DM_VK_PSO_PREP_COVER	developer	Performance			text			both						
 DM_VK_PSO_PREP_DEPTH0	developer	Performance			text			both						
 DM_VK_PSO_PREP_GUARD	developer	Memory			text			both						
-DM_VK_PSO_PREP_MEM_MB	developer	Memory			text			both						
 DM_VK_PSO_PREP_MIN_AVAIL_MB	developer	Memory			text			both						
 DM_VK_PSO_PREP_THREADS	developer	Performance			text			both						
 DM_VK_PSO_SLOTS	developer	Performance			text		1 with Turnip, 4 with other drivers	both						
@@ -821,7 +816,6 @@ DM_VK_UNPLACE_REMAP	developer	Diagnostics			text			both
 DM_VK_UPGRADE_INPUTS	developer	Diagnostics			text			both						
 DM_VK_UPGRADE_VALIDATE	developer	Graphics			text			both						
 DM_VK_UPLOAD_BATCH	developer	Graphics			text			both						
-DM_VK_UPLOAD_BATCH_MB	developer	Graphics			text			both						
 DM_VK_UPLOAD_INFLIGHT_MB	developer	Graphics			text			both						
 DM_VK_UPLOAD_MT	developer	Graphics			text			both						
 DM_VK_UPLOAD_MT_MIN	developer	Graphics			text			both						
@@ -845,7 +839,6 @@ DM_VK_ZEROLOG	developer	Diagnostics			text			both
 DM_VK_ZLOG	developer	Diagnostics			text			both						
 DM_VK_ZSHARE	developer	Graphics			text			both						
 DM_VK_ZSHARE_MAX_MB	developer	Graphics			text		No limit with Turnip, 32 MiB with other drivers	both						
-DM_VK_ZSHARE_MB	developer	Graphics			text			both						
 DM_VSYNC_HZ	developer	Game			text			both						
 DM_WATCH	developer	Diagnostics			text			both						
 DM_WATCH_SAMPLE	internal	Diagnostics			text			both						Mac or iOS only

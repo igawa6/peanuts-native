@@ -674,8 +674,8 @@ int main(void) {
         }
         CHECK(!vka_spv_quad_shfl(tab_frag, sizeof tab_frag / 4, &qo, &sites, err, sizeof err) && !err[0] && !sites, "a module without shuffles is left alone, with no error");
     }   // PEANUTS end
-    // DM_VK_PFB_SPV_DIR=<folder of .spv modules>: each one that reads the pool rewritten (vertex-pipeline stores allowed, early tests asked for) and validated
-    const char *pd = getenv("DM_VK_PFB_SPV_DIR");
+    // DM_VK_SPV_DIR=<folder of .spv modules>: each one that reads the pool rewritten (vertex-pipeline stores allowed, early tests asked for) and validated
+    const char *pd = getenv("DM_VK_SPV_DIR");
     if (pd) {
         DIR *dir = opendir(pd); int nmod = 0, nrw = 0;
         struct dirent *de;
