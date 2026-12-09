@@ -124,7 +124,6 @@ static struct { pthread_mutex_t m; pthread_cond_t c; uint64_t next, serving; str
     {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0, 0}, {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0, 0},
     {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0, 0}, {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0, 0}};
 static uint64_t g_core_lock_end;   // the lock applies until then (DM_CORE_LOCK_SECS from the main thread's start, default 20; 0 = for good): Xenoblade's heap race is at boot, and the lock's waits cost 2-3 hitches of 70-100 ms in 5 min of play
-static uint64_t g_core_slice_ns = 0;   // (off by default: a 4 ms slice gave Xenoblade 7 hitches in 5 min instead of 3)
 static int core_lock_on(void) { if (g_core_lock < 0) { const char *e = getenv("DM_CORE_LOCK"); g_core_lock = e ? atoi(e) != 0 : DM_GAME_CORE_PREEMPT == 2; } return g_core_lock; }   // the profile's core_preempt lock, DM_CORE_LOCK overrides
 static void core_lock_take(struct thr *t);
 static void core_lock_give(struct thr *t);
@@ -623,14 +622,12 @@ static void core_lock_take(thr_t *t) {
     int c = __builtin_ctzll(m); if (c > 3) return;
     pthread_once(&g_preempt_once, preempt_install);
     pthread_mutex_lock(&g_core_lk[c].m); uint64_t my = g_core_lk[c].next++;
-    uint64_t w0 = now_ns();
     // Limits: a holder that blocks in host code without dm_thread_native_wait keeps this core's waiters waiting until it reaches an SVC (no known path does; documented
     // limit). And after a native wait the thread runs without the lock until its next SVC exit, so the lock is weaker than Horizon's in that window
     while (g_core_lk[c].serving != my) {
         thr_t *o = g_core_lk[c].owner;
-        // a higher priority preempts the holder at once; any waiter after a time slice (DM_CORE_SLICE_US, default 0: never): the core's threads stay exclusive, and a holder
-        // that runs long in guest code (Xenoblade's resource_creater, 100 ms beside the waiting main thread) no longer holds the others back
-        if (o && o != t && (t->prio < o->prio || (g_core_slice_ns && now_ns() - w0 > g_core_slice_ns))) { atomic_store(&o->preempt_req, 1); pthread_kill(o->pt, SIGURG); }
+        // a higher priority preempts the holder at once; the core's threads otherwise stay exclusive (a time slice for any waiter gave Xenoblade 7 hitches in 5 min instead of 3)
+        if (o && o != t && t->prio < o->prio) { atomic_store(&o->preempt_req, 1); pthread_kill(o->pt, SIGURG); }
         struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_nsec += 1000000; if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
         pthread_cond_timedwait(&g_core_lk[c].c, &g_core_lk[c].m, &ts);   // (1 ms: the holder may have been in host code at the signal)
     }
@@ -969,9 +966,9 @@ uint32_t svc_thread_main_init(void) {
     pthread_mutex_lock(&G); t->handle = h_new(O_THREAD, t); t->id = g_next_id++; t->all = g_all; g_all = t; pthread_mutex_unlock(&G);
     pthread_setspecific(g_keythr, t);
     t->clk = -1; core_lock_take(t);   // PEANUTS: DM_CORE_LOCK
-    if (core_lock_on()) { const char *e = getenv("DM_CORE_SLICE_US"); if (e) g_core_slice_ns = (uint64_t)atoll(e) * 1000;
+    if (core_lock_on()) {
         const char *w = getenv("DM_CORE_LOCK_SECS"); long secs = w ? atol(w) : 20; g_core_lock_end = secs > 0 ? now_ns() + (uint64_t)secs * 1000000000ull : 0;
-        LOG("DM_CORE_LOCK: the guest threads of one core take turns, as on Horizon (a core's lock held in guest code, given up at SVCs; preempted by a higher priority, or after %llu us)", (unsigned long long)(g_core_slice_ns / 1000)); }
+        LOG("DM_CORE_LOCK: the guest threads of one core take turns, as on Horizon (a core's lock held in guest code, given up at SVCs; preempted by a higher priority)"); }
     guest_thread_set_id(t->id);   // main.c ran guest_thread_init before this, and no guest code has run yet
     plat_thread_set_name("0x1001 main thread");
     LOG("main guest thread QoS %#x (priority %d)", t->qos, t->prio);
