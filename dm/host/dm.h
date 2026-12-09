@@ -62,7 +62,6 @@ typedef struct {
     uint64_t fpslocker_code_off, fpslocker_data_off;   // reviewed loader code/data pages; no on-disk ABI
     unsigned fpslocker_active, fpslocker_clock;
     void *fpslocker_plan;
-    unsigned oot_patches;      // this rewrite of Ocarina's main has the optional resolution, pool and timing stubs
     int64_t patch_off;         // patch area relative to the base; negative = before the base (image too large, see patch_nso.py FAR), and size does not include it
     uint64_t image_size, file_image_len, patch_len;   // only with the patch area before the base: whole image (with bss and key page), length of the image part of the file, patch area length
     uint64_t back_off, back_len;   // a second patch area after the image (patch_nso.py TWO: a text longer than a B reaches), inside size; 0 = none
@@ -88,7 +87,6 @@ typedef struct {
 extern module_t *g_mod;         // allocated once from the NSO list and NRO manifest; module addresses stay stable
 extern int g_nmod;
 // main's build ID (empty if none): code with fixed addresses in a game's module runs only on the build they were found in
-void dm_graphics_size(int *w, int *h);   // hle_oe.c: DM_GRAPHICS_SIZE or the in-game panel's, 0x0 = the game's own (a game's size gate reads it)
 static inline const char *dm_main_build(void) { for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) return g_mod[i].build_id; return ""; }
 // Four thread-local slots: K18 = the Switch's x18, KTLS = tpidr_el0, KTLR = tpidrro_el0 (ThreadLocalRegion), KGATE = host gate entry (dm_slot_get / dm_slot_set, plat.h);
 // where each lies is written into the key page by the loader

@@ -108,7 +108,7 @@ class GameLevels(unittest.TestCase):
         for tid in ('010038B015560000', '01006BB00C6F0000', '01008DB008C2C000', '010062E01FE0C000'): self.assertEqual(cls[tid], 'compat', tid)
         digimon = next(e for t, _, e in docs_patches.PATCH_LEDGER if t == '010062E01FE0C000')
         self.assertNotIn('retire', digimon)
-        for k in ('mask 0x1', 'mask 0x4', 'mask 0x7', 'DM_CORE_LOCK'): self.assertIn(k, digimon['why'])
+        for k in ('mask 0x1', 'mask 0x4', 'mask 0x7', 'DM_CORE_PREEMPT=lock'): self.assertIn(k, digimon['why'])
         self.assertFalse(any("every game's default" in e.get('retire', '') for _, _, e in docs_patches.PATCH_LEDGER))
 
     def test_player_setting_defaults_are_not_core_gaps(self):
@@ -124,7 +124,7 @@ class GameLevels(unittest.TestCase):
         self.assertNotIn('core_preempt', gaps)
         cp = [b for k, v, b in docs_patches.SWITCH_BINDING if k == 'core_preempt']
         self.assertEqual([b['goal'] for b in cp], ['game'])
-        for k in ('mask 0x1', 'mask 0x2', 'mask 0x4', 'DM_CORE_LOCK=2', 'compat'): self.assertIn(k, cp[0]['why'])
+        for k in ('mask 0x1', 'mask 0x2', 'mask 0x4', 'DM_CORE_PREEMPT=lock', 'compat'): self.assertIn(k, cp[0]['why'])
         settings = (REPO / 'dm/games/settings.tsv').read_text(encoding='utf-8')
         for k in ('DM_GAME_PRESENT_SNAP', 'DM_GAME_PSO_MTL4'): self.assertIn(k, settings)   # still the default of a player setting
 

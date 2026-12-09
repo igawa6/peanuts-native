@@ -253,7 +253,6 @@ static void read_layout(module_t *m, const char *dir) {
         else if (!strcmp(key, "DATA_OFF")) m->data_off = v;
         else if (!strcmp(key, "FPS_STATE_OFF")) m->fps_state_off = v;
         else if (!strcmp(key, "FPS_LIMIT_STATE_OFF")) m->fps_limit_state_off = v;
-        else if (!strcmp(key, "OOT_PATCHES")) m->oot_patches = v == 1;
         else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
         else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
         else if (!strcmp(key, "UE3_GMALLOC_OBJ")) m->ue3_gmalloc_obj = v;   // PEANUTS: rule ue3_gmalloc (hle_uemalloc.c)
@@ -291,36 +290,17 @@ static void read_layout(module_t *m, const char *dir) {
 uint8_t *dm_fps_state;
 uint32_t *dm_fps_limit_state;   // selected host cap, separate from dm_fps_state
 static const char *g_fps_mod;   // the module holding the state page (for the log)
-static unsigned g_oot_patches;
 static void install_fps_state(module_t *m) {
-    size_t used = m->oot_patches ? 0x48 : 0x40;
+    size_t used = 0x40;
     if (m->fps_state_off + used > m->size || m->fps_state_off < m->key_page_off + m->key_page_size) die("%s: frame step state page out of range", m->name);
     dm_fps_state = m->base + m->fps_state_off; g_fps_mod = m->name;
-    g_oot_patches = m->oot_patches;
 }
 
-static void oot_patches_apply(void) {
-    const char *res = getenv("DM_OOT_MAX_RESOLUTION");
-    const char *pool = getenv("DM_OOT_TEXTURE_POOL_X2");
-    const char *unlock = getenv("DM_OOT_FPS_UNLOCK");
-    int max_res = res && !strcmp(res, "1");
-    int pool_x2 = max_res || (pool && !strcmp(pool, "1"));
-    int fps_unlock = unlock && !strcmp(unlock, "1");
-    uint32_t flags = (uint32_t)(max_res | pool_x2 << 1 | fps_unlock << 2);
-    if (!g_oot_patches) {
-        if (flags) LOG("[RED] Ocarina add-ons require a rewritten main with OOT_PATCHES support");
-        return;
-    }
-    memcpy(dm_fps_state + 0x38, &flags, sizeof flags);
-    LOG("%s: Ocarina add-ons: Max Resolution %s, Texture Pool x2 %s, FPS Unlock %s", g_fps_mod,
-        max_res ? "on" : "off", pool_x2 ? "on" : "off", fps_unlock ? "on" : "off");
-}
 // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
 // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
 __attribute__((weak)) void dm_fps_step_fold(void) {}   // hle_fpslock.c; tests that link the loader alone have no limiter
 static int fpslocker_clock_selected(void);   // PEANUTS: defined below for every platform (the Mac host had a second definition here)
 void dm_fps_state_apply(void) {
-    oot_patches_apply();
     if (!dm_fps_state) {
         if (dm_fps_limit_state) dm_fps_step_fold();
         return;

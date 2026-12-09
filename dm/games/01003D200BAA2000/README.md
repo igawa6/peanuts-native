@@ -33,10 +33,10 @@ The display version is the base game's: 1.0.0, `v0`. Only the base game is packe
   starts, 900–7,800 frames, 2.4–2.6 fps in the first window and 29.9–30.0 after. On this driver the profile's
   tables buy a fast first scene, not a working start.
 - `DM_VK_PSO_PREP=0` in `env.txt` skips the `preparing shaders:` step but not the table read: `prep_full()`
-  (`dm/gfx/vk_android/vka_pso.c`) gates the read on `MemTotal` ≥ `DM_VK_PSO_PREP_MEM_MB` (default 10000 MiB),
+  (`dm/gfx/vk_android/vka_pso.c`) gates the read on `MemTotal` ≥ 10000 MiB (`DM_VK_PSO_PREP=2` forces the full read),
   which a 14.9 GiB phone always passes. Measured 2026-11-23 on Turnip (logs `-2026-11-23-161734`, `-161915`:
   no `preparing shaders:` line, `5141 programs of the profile (5141 prepared)`, 29.9 fps). A Turnip start with
-  the tables fully absent needs `DM_VK_PSO_PREP_MEM_MB` raised above `MemTotal` too; not run.
+  the tables fully absent needs a phone under 10000 MiB of `MemTotal`; not run.
 
 ## Memory
 
