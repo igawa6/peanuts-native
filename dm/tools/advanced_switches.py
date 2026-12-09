@@ -7,7 +7,7 @@ Advanced section read it from the APK's assets; build.gradle copies it).
 
 Columns (tab separated, '#' lines and empty lines skipped, the first other line is the header):
   name       the switch, as in env_switches.tsv
-  tier       friendly (main groups, named in wiki/Settings-Advanced.md) | advanced (shown, collapsed) | developer (raw name and env_switches.tsv's meaning, behind "Show developer
+  tier       friendly (main groups) | advanced (shown, collapsed) | developer (raw name and env_switches.tsv's meaning, behind "Show developer
              options") | internal (never shown; `reason` says why)
   area       Graphics | Performance | Memory | Input | Audio | Packing | Game | Diagnostics
   label      the plain name (<= 32 chars, ASCII); required for friendly and advanced
@@ -122,8 +122,8 @@ def accepts(r, v):
     return r['tier'] == 'developer'
 
 
-def problems(rows, env, keys=None, ids=None, java=None, wiki=None):
-    """the rules of this table, as a list of messages; keys, ids, java and wiki (the profile keys, the game folders, the launcher's source text, the Advanced wiki page) are
+def problems(rows, env, keys=None, ids=None, java=None):
+    """the rules of this table, as a list of messages; keys, ids and java (the profile keys, the game folders, the launcher's source text) are
     checked only when given"""
     bad = []
     names = [r['name'] for r in rows]
@@ -173,7 +173,6 @@ def problems(rows, env, keys=None, ids=None, java=None, wiki=None):
         if r['games'] and ids is not None:
             for g in r['games'].split(','):
                 if g not in ids: no(f'games names {g}, which is no dm/games folder')
-        if t == 'friendly' and wiki is not None and r['label'].lower() not in wiki.lower(): no(f'friendly label {r["label"]!r} is not named in wiki/Settings-Advanced.md')
     return bad
 
 
@@ -182,8 +181,7 @@ if __name__ == '__main__':
     rows = merged()
     if sys.argv[1:] == ['--check']:
         keys, ids = profile_keys()
-        wp = REPO / 'wiki/Settings-Advanced.md'
-        bad = problems(load(), env, keys, ids, java_strings(), wp.read_text(encoding='utf-8') if wp.exists() else '')
+        bad = problems(load(), env, keys, ids, java_strings())
         if not TABLE.exists() or TABLE.read_text(encoding='utf-8') != text(load()): bad.append('docs/advanced_settings.tsv is not in the canonical form (run dm/tools/advanced_switches.py)')
         print('\n'.join(bad))
         sys.exit(1 if bad else 0)

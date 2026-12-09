@@ -342,16 +342,15 @@ class ReviewFixes(unittest.TestCase):
         self.assertNotIn('R.id', (APP / 'main/java/dev/peanuts/ui/PanelPolish.java').read_text(encoding='utf-8'), 'test_android_hud compiles it alone')
         self.assertNotIn('pn_inset', (RES / 'values/peanuts_ingame.xml').read_text(encoding='utf-8'))
 
-    def test_help_and_wiki_describe_two_menus(self):
+    def test_help_and_faq_describe_two_menus(self):
         h = (APP / 'main/java/dev/peanuts/ui/SettingsHelp.java').read_text(encoding='utf-8')
         self.assertNotIn("in-game panel's Mods tab", h)
         self.assertIn('pressed, the game menu; held, the quick menu', h)
         self.assertIn("The quick menu's Cheats and Mods tabs", h)
-        side = (REPO / 'wiki/Side-Panel-In-Game.md').read_text(encoding='utf-8')
-        for s in ('# The in-game menus', '## The game menu', '### Cheats', '### Mods', '## Layout'):
-            self.assertIn(s, side)
-        self.assertIn('tab **Cheats**', (REPO / 'wiki/Cheats.md').read_text(encoding='utf-8'))
-        self.assertIn('## Quick menu button', (REPO / 'wiki/Settings-Controls.md').read_text(encoding='utf-8'))
+        faq = (REPO / 'peanuts/docs/FAQ.md').read_text(encoding='utf-8')
+        for s in ('## The in-game menus', '### The game menu', '#### Cheats', '#### Mods', '### Layout', '#### Quick menu button'):
+            self.assertIn(s, faq)
+        self.assertIn('tab **Cheats**', faq)
         self.assertIn('an extra button on the back of the controller', (APP / 'main/java/dev/peanuts/ui/QuickButton.java').read_text(encoding='utf-8'))
 
 
