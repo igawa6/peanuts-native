@@ -75,6 +75,18 @@ int main(void) {
     g_vwin_calls = 0; g_run = 0; g_sparse = 0x1000; g_np = 0; g_unplaced = 0;
     ok = ssbo_desc(0xb0000000, 0x4000, &bi);
     printf("empty %d %d %d\n", ok, g_unplaced, g_vwin_calls);
+    // 5: a 0x750 buffer in a virtual pool whose one linear run covers it (a pool mapped whole onto a physical one): the first run, whole, and no window is asked for
+    g_vwin_calls = 0; g_run = 0x750; g_sparse = 0x7300000; g_np = 1; memset(&bi, 0, sizeof bi);
+    ok = ssbo_desc(0xc0000000, 0x750, &bi);
+    printf("linear %d %d %llu %d\n", ok, bi.buffer == SEG, (unsigned long long)bi.range, g_vwin_calls);
+    // 6: a 0x750 buffer outside any virtual pool whose segment ends 0x600 bytes in (BotW): 0x600 bound, as dev binds it, and no window
+    g_vwin_calls = 0; g_run = 0x600; g_sparse = 0; memset(&bi, 0, sizeof bi);
+    ok = ssbo_desc(0xd0000000, 0x750, &bi);
+    printf("cut %d %d %llu %d\n", ok, bi.buffer == SEG, (unsigned long long)bi.range, g_vwin_calls);
+    // 7: several runs in a virtual pool but the window cannot be made: the first run, as dev binds it (never shorter)
+    g_vwin_calls = 0; g_run = 0x600; g_sparse = 0x600; g_np = 0; memset(&bi, 0, sizeof bi);
+    ok = ssbo_desc(0xe0000000, 0x750, &bi);
+    printf("refused %d %d %llu %d\n", ok, bi.buffer == SEG, (unsigned long long)bi.range, g_vwin_calls);
     return 0;
 }
 '''
@@ -107,6 +119,9 @@ class VirtualPoolWindow(unittest.TestCase):
         self.assertEqual(out[1], 'plain 1 1 256 4096 0')           # outside a virtual pool: the first run, byte for byte as before
         self.assertEqual(out[2], 'unplaced 0 1 0')                 # not placed: not bound and counted, no window made
         self.assertEqual(out[3], 'empty 0 1 1')                    # a window with no piece behind it: still counted
+        self.assertEqual(out[4], f'linear 1 1 {0x750} 0')          # one linear run covers it: bound whole from its segment, no window
+        self.assertEqual(out[5], f'cut 1 1 {0x600} 0')             # outside a virtual pool and cut at its segment's end: the same bytes as dev
+        self.assertEqual(out[6], f'refused 1 1 {0x600} 1')         # no window: the first run, as dev, never less
 
     def test_window_without_pieces(self):
         out = run_c(PRELUDE + MEM_STUBS + c_function(VKA / 'vka_mem.c', 'uint64_t vka_vwin_run(') + MEM_MAIN).strip()
