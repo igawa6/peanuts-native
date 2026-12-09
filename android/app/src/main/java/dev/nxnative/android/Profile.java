@@ -199,7 +199,7 @@ final class Profile {
         public final String description;
         public final boolean live;   // false = restart, true = live
         public final String implies; // env var of option implied by this option, or ""
-        public final String needs;   // fixup marker required by this option (e.g. "OOT_PATCHES"), or ""
+        public final String needs;   // fixup marker required by this option (e.g. "TEST_MARKER"), or ""
         public final String patches; // exact-build literal code words, '~' between rows
         public final String group;   // PEANUTS: the option_group it belongs to (one radio choice, at most one member on), or ""
 

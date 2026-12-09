@@ -318,9 +318,6 @@ DM_OODLE_OOZ	internal	Diagnostics			text			both						Mac or iOS only
 DM_OODLE_OOZ_LIB	developer	Diagnostics			text			both						
 DM_OODLE_OOZ_USED	internal	Diagnostics			text			both						set by the shader split for its own workers
 DM_OODLE_SERVE	developer	Game			text			both						
-DM_OOT_FPS_UNLOCK	developer	Performance			text			both						
-DM_OOT_MAX_RESOLUTION	developer	Game			text			both						
-DM_OOT_TEXTURE_POOL_X2	developer	Memory			text			both						
 DM_OPMODE	developer	Game			text			both						
 DM_OPTION_PATCHES	developer	Game			text			both						
 DM_OPUS_DUMP	developer	Diagnostics			text			both						
