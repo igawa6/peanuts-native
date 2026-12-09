@@ -236,9 +236,11 @@ SWITCH_BINDING = [
      'why': "which render configuration family the game picks for each answer was read in the game's selector"}),
     ('rt_pool', '', {'what': "the render target pool sized at load for the starting render setting (at least the first larger size on a device of more than 12 GB), and render_cfg's max_render raised with it (DM_RT_POOL_MB; loader.c)", 'now': 'build', 'goal': 'engine', 'purpose': 'memory',
      'why': "the pool's size is one movz in the game's text, at a fixed offset per build (the build and the word checked before the write); a fingerprint of the pool's constructor call could find it in other builds"}),
-    ('screen_mode_free', '', {'what': "the Android launcher's Console mode row stays a choice for a game whose op_mode is handheld", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
+    ('screen_mode', 'free', {'what': "the Android launcher's Console mode row stays a choice for a game whose op_mode is handheld", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
      'why': "handheld for speed, not for the game's controls: a measured choice per game"}),
-    ('screen_mode_handheld', '', {'what': "the Android launcher's Console mode is handheld by default (always, or on a phone of 12 GB or less without a built-in gamepad)", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
+    ('screen_mode', 'always', {'what': "the Android launcher's Console mode is handheld by default (always, or on a phone of 12 GB or less without a built-in gamepad)", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
+     'why': "the docked frame was measured too slow, or too big for the phone's memory, in this game"}),
+    ('screen_mode', 'low_ram', {'what': "the Android launcher's Console mode is handheld by default (always, or on a phone of 12 GB or less without a built-in gamepad)", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
      'why': "the docked frame was measured too slow, or too big for the phone's memory, in this game"}),
     ('needs_firmware_fonts', '', {'what': "the Android launcher asks for the firmware's fonts before Play", 'now': 'game', 'goal': 'game', 'purpose': 'runtime',
      'why': "a warning before the start, not what makes the game run: the game is known to stop at boot with Android's fallback font"}),
@@ -488,6 +490,7 @@ def switches(gs):   # [(key, value, [games])] of every profile key set away from
             if k in NOT_SWITCHES or not g.values(k): continue
             v = ' '.join(g.values(k)[0])
             if v == d: continue
+            if k == 'screen_mode' and v.split()[0] == 'default': continue   # `screen_mode default <note>`: only the sentence under the Console mode row, no change to a mode
             out.setdefault((k, v), []).append(g)
     return sorted(((k, v, gl) for (k, v), gl in out.items()), key=lambda r: (len(r[2]), r[0], r[1]))
 

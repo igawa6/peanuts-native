@@ -17,8 +17,7 @@ app_category	public.app-category.games
 #   Boost keeps the 1920x1080 draw size (handheld Normal draws 1280x720); the game takes it from the performance mode alone (hle_oe.c)
 op_mode	handheld
 # Console mode: handheld so that a first start skips the TV latency check, for comfort only, so the player may choose docked (dev.nxnative.android.ScreenMode)
-screen_mode_free	1
-screen_mode_note	Docked: the game may ask for a TV latency check first (press A on every fourth beat).
+screen_mode	free	Docked: the game may ask for a TV latency check first (press A on every fourth beat).
 perf_mode	boost
 
 # ---- Versions ----

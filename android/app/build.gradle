@@ -422,14 +422,26 @@ def aspectUntestedOf = { String game -> !tsvRows(game, 'aspect_plan').isEmpty() 
 def aspectsOf = { String game -> tsvRows(game, 'aspect').findAll { it.size() > 1 && it[1].trim() }.collect { it[1].trim() }.join(',') }   // game.tsv aspect rows: the picture shapes whose 3D cameras the host follows, no module variant ("21:9,4:3"); Game settings > Aspect ratio
 // PEANUTS: the Console mode row and the firmware-font check as profile facts (dm/games/README.md screen_mode_free, screen_mode_handheld, screen_mode_note,
 // needs_firmware_fonts; dev.nxnative.android.ScreenMode, dev.peanuts.ui.FontGate) instead of title IDs in the app: Profile columns 50-53, after ue_malloc
-def screenModeFreeOf = { String game -> tsvRows(game, 'screen_mode_free').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '' }
+// screen_mode <free|always|low_ram|default> [note] is the one row; the older keys screen_mode_free 1, screen_mode_handheld <always|low_ram> and screen_mode_note <text> still read the same
+def screenModeRowOf = { String game ->
+    def rs = tsvRows(game, 'screen_mode')
+    if (rs.size() > 1 || (!rs.isEmpty() && (rs[0].size() < 2 || !(rs[0][1].trim() in ['free', 'always', 'low_ram', 'default'])))) throw new GradleException("$game: screen_mode takes one row: free, always, low_ram or default, then an optional note")
+    rs.isEmpty() ? null : rs[0]
+}
+def screenModeFreeOf = { String game -> def r = screenModeRowOf(game); r != null ? (r[1].trim() == 'free' ? '1' : '') : (tsvRows(game, 'screen_mode_free').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '') }
 def screenModeHandheldOf = { String game ->
+    def r = screenModeRowOf(game)
+    if (r != null) return r[1].trim() in ['always', 'low_ram'] ? r[1].trim() : ''
     def rs = tsvRows(game, 'screen_mode_handheld')
     def v = rs.isEmpty() || rs[0].size() < 2 ? '' : rs[0][1].trim()
     if (!rs.isEmpty() && !(v in ['always', 'low_ram'])) throw new GradleException("$game: screen_mode_handheld must be always or low_ram: $v")
     v
 }
-def screenModeNoteOf = { String game -> tsvRows(game, 'screen_mode_note').with { rs -> rs.isEmpty() || rs[0].size() < 2 ? '' : rs[0].drop(1).collect { it.trim() }.findAll { it }.join(' ').replaceAll(/[\t\n\\"]/, ' ') } }
+def screenModeNoteOf = { String game ->
+    def r = screenModeRowOf(game)
+    def rs = r != null ? [r.drop(1)] : tsvRows(game, 'screen_mode_note')
+    rs.isEmpty() || rs[0].size() < 2 ? '' : rs[0].drop(1).collect { it.trim() }.findAll { it }.join(' ').replaceAll(/[\t\n\\"]/, ' ')
+}
 def firmwareFontsOf = { String game -> tsvRows(game, 'needs_firmware_fonts').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '' }
 def handheldGames = nxGames.findAll { g -> tsvRows(g, 'op_mode').any { it.size() > 1 && it[1].trim() == 'handheld' } }.join(' ')   // PEANUTS: the games whose profile says op_mode handheld (ScreenMode's default for them)
 // Whether the game has cheat files (game.tsv cheats rows: pack_android.py place_cheats copies them into the pack): "1", or empty. The launcher then offers Game settings › Cheats (Cheats.java)

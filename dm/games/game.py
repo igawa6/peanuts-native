@@ -198,11 +198,15 @@ def header(g):
     aw = g.get('android_window', '')   # the Android launcher's default Game resolution for this game when the player chose none (Prefs.gameWindow): one of Prefs.WINDOWS
     if aw and aw not in ('1920x1080', 'original', '1280x720'): sys.exit(f'{g.id}: android_window must be 1920x1080, original or 1280x720: {aw}')
     # PEANUTS: the Android launcher's Console mode row and firmware-font check (build.gradle, Profile columns 50-53; ScreenMode, FontGate): facts of the game, not title IDs in the app
-    smf = g.get('screen_mode_free', '0')   # 1: op_mode handheld for speed only, the player may choose the mode
-    if smf not in ('0', '1') or (smf == '1' and g.get('op_mode', 'console') != 'handheld'): sys.exit(f'{g.id}: screen_mode_free must be 1 (or 0), and only with op_mode handheld: {smf}')
-    smh = g.get('screen_mode_handheld', 'off')   # handheld by default although op_mode is console: always, or low_ram (a phone of 12 GB or less without a built-in gamepad)
-    if smh not in ('off', 'always', 'low_ram') or (smh != 'off' and g.get('op_mode', 'console') != 'console'): sys.exit(f'{g.id}: screen_mode_handheld must be always or low_ram, and only with op_mode console: {smh}')
-    smn = g.values('screen_mode_note')   # one sentence under the Console mode row: what a mode costs in this game
+    # screen_mode <free|always|low_ram|default> [note]: one row; the older keys screen_mode_free, screen_mode_handheld and screen_mode_note mean the same and still work
+    sm = [g.get('screen_mode', '').split('\t')] * len(g.values('screen_mode'))   # (get: the ledger reads the key's default here)
+    if len(sm) > 1 or (sm and (not sm[0] or sm[0][0] not in ('free', 'always', 'low_ram', 'default'))): sys.exit(f'{g.id}: screen_mode takes one row: free, always, low_ram or default, then an optional note: {sm}')
+    if sm and any(g.values(k) for k in ('screen_mode_free', 'screen_mode_handheld', 'screen_mode_note')): sys.exit(f'{g.id}: screen_mode replaces screen_mode_free, screen_mode_handheld and screen_mode_note: keep one form')
+    smf = ('1' if sm[0][0] == 'free' else '0') if sm else g.get('screen_mode_free', '0')   # 1: op_mode handheld for speed only, the player may choose the mode
+    if smf not in ('0', '1') or (smf == '1' and g.get('op_mode', 'console') != 'handheld'): sys.exit(f'{g.id}: screen_mode free (screen_mode_free 1) only goes with op_mode handheld: {smf}')
+    smh = (sm[0][0] if sm[0][0] in ('always', 'low_ram') else 'off') if sm else g.get('screen_mode_handheld', 'off')   # handheld by default although op_mode is console: always, or low_ram (a phone of 12 GB or less without a built-in gamepad)
+    if smh not in ('off', 'always', 'low_ram') or (smh != 'off' and g.get('op_mode', 'console') != 'console'): sys.exit(f'{g.id}: screen_mode always or low_ram (screen_mode_handheld) must be one of those, and only with op_mode console: {smh}')
+    smn = g.values('screen_mode_note') if not sm else ([sm[0][1:]] if len(sm[0]) > 1 else [])   # one sentence under the Console mode row: what a mode costs in this game
     if len(smn) > 1 or any(not ' '.join(r).strip() or any(c in ' '.join(r) for c in '"\\') for r in smn): sys.exit(f'{g.id}: screen_mode_note takes one row of text (no " or \\): {smn}')
     nff = g.get('needs_firmware_fonts', '0')   # 1: the game stops at boot with Android's fallback font; Play asks for the firmware first
     if nff not in ('0', '1'): sys.exit(f'{g.id}: needs_firmware_fonts must be 1 (or 0): {nff}')
