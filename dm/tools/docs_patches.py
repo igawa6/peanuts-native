@@ -282,7 +282,6 @@ OPTION_LEDGER = [   # (title ID, row, entry)
      'why': _PSO_ASYNC + ': the whole first level lit green and white; off it stalls up to 3.4 s on the first run instead'}),
 ]
 _AS = "host: guest regions of the Switch's sizes, reserved without commit where the device's address space holds them, so the allocator's reservation needs no cut; where it cannot (the iPhone's guest block), the rewriter's allocator rule for the engine instead of a build's offsets"
-_ORDER = "rewriter: an engine rule found by fingerprint (a load-acquire and store-release in the engine's queue) for every game on that engine version; the host has no fix: the phone's and Apple's cores reorder where the Switch's Cortex-A57 practically does not"
 _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 ThreadedStreamBuffer rule makes the load-acquires for every Unity 2018 module (patch_nso.py unity_tsb_sites), "
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
 _NIER = {'class': 'enhance', 'why': '60 fps and its dynamic-resolution floor: the console runs it at 30'}
@@ -313,7 +312,7 @@ PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why
     ('0100A3900C3E2000', 'the base clock uses the host frame step', {'class': 'enhance', 'why': 'optional 60 fps with a real-time clock: the console runs at 30'}),
     ('0100A6301214E000', 'Unity QualitySettings.vSyncCount held at 1', {'class': 'enhance', 'why': '60 fps: the game asks for a vsync count of 2'}),
     ('0100ABF008968000', 'step four opening stadium crowd texture tracks', {'class': 'enhance', 'why': 'holds discrete crowd texture rows at the optional 60 fps cap'}),
-    ('0100ACD0163D0000', 'task ring push and pop barriers', {'class': 'repair', 'why': "a memory-order race in the engine's task ring: a dropped task and a hang", 'retire': _ORDER + " (UE3's task ring)"}),
+    ('0100ACD0163D0000', 'task ring rule check: 3 sites', {'class': 'enhance', 'why': "a check, not a fix and no repair: the rewriter's ue3_task_ring rule makes the task ring's barriers in every module where both halves of the ring are proven (patch_nso.py ue3_ring_sites), and the profile's `rule ue3_task_ring 3` row only makes a rewrite where it changes fewer sites than main 1.0.5 has (the push and pop the cut rows listed until 2026-12-09, and a second copy's push) a [RED] line"}),
     ('0100ACD0163D0000', "UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c)", {'class': 'repair', 'why': "UE3's allocator reserves 37 GB of pools the host cannot give",
      'retire': "rewriter: UE3's allocator found by its GMalloc setup, as Unreal 4/5's is found by name, or " + _AS}),
     ('0100B8E016F76000', '60 fps intervals and dynamic-resolution constants', _NIER),

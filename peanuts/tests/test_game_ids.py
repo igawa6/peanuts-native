@@ -143,6 +143,21 @@ class GameLevels(unittest.TestCase):
             self.assertEqual(next(e for x, w, e in docs_patches.PATCH_LEDGER if x == tid and w == b['what'])['class'], 'enhance', tid)
             self.assertEqual((rows[tid]['level'], rows[tid]['repair_rows'], rows[tid]['enhance_rows']), (0, 0, 1), tid)
 
+    def test_task_ring_rows_retired_for_the_rule(self):   # the rewriter's ue3_task_ring rule makes Batman: Arkham Knight's task ring barriers: the profile keeps only the check
+        sys.path.insert(0, str(REPO / 'dm/tools'))
+        import docs_patches, nso_match
+        tid = '0100ACD0163D0000'
+        self.assertFalse([w for t, w, e in docs_patches.PATCH_LEDGER if t == tid and w == 'task ring push and pop barriers'])
+        listed = [l.split('\t') for l in (REPO / 'dm/tools/tests/ue3_task_ring_listed.tsv').read_text(encoding='utf-8').splitlines() if l and not l.startswith('#')]
+        self.assertEqual(len(listed), 7)
+        t = nso_match.read_patch_table(str(REPO / 'dm/games' / tid / 'patches.tsv'))
+        self.assertEqual(t['RULE_COUNTS'], {'ue3_task_ring': 3})
+        cut = {o for o, *_ in t['CUTS'][listed[0][1]]}
+        self.assertFalse(cut & {int(c[2], 16) for c in listed})   # no cut row of the ring's words
+        self.assertEqual(cut, {0x192ec14})   # the GMalloc setup's cut stays: no pattern for it without the build
+        entry = next(e for x, w, e in docs_patches.PATCH_LEDGER if x == tid and w == 'task ring rule check: 3 sites')
+        self.assertEqual(entry['class'], 'enhance')
+
     def test_avc_reorder_measured_not_set(self):   # the host measures each H.264 stream's reorder bound since #2071: no profile sets the key
         rows = [p.parent.name for p in (REPO / 'dm/games').glob('*/game.tsv') if any(l.split('\t')[0] == 'avc_reorder' for l in p.read_text(encoding='utf-8').splitlines())]
         self.assertEqual(rows, [])
