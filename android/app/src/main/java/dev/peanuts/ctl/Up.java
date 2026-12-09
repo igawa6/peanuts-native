@@ -225,7 +225,7 @@ final class Up {
                 return fx == null ? null : str(fx).isEmpty() ? "this game's Resolution sets the console mode" : str(fx);
             }
             case "res_scale":
-                return Boolean.TRUE.equals(call(k("ResScale"), null, "hidden", new Class<?>[] {String.class}, titleId)) ? "this game has its own Resolution and Upscaling quality" : null;
+                return null;   // every game has the row
             case "upscaler":
                 if (prefsBool("dlssGame", titleId)) return "this game's Upscaler row is the DLSS stand-in's";
                 return prefsBool(c, "simpleRes", titleId) ? "this game's Resolution presets set the upscaler (Tester settings shows the row)" : null;
