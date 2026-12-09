@@ -88,7 +88,7 @@ public final class UpdateCheckJvmTest {
         eq("[x](", md("[x]("), "a broken link stays");
     }
 
-    static final UpdateCheck.Source GH = UpdateCheck.SOURCES.get(0), FJ = UpdateCheck.SOURCES.get(1);
+    static final UpdateCheck.Source GH = UpdateCheck.SOURCES.get(0), FJ = UpdateCheck.forgejo(UpdateCheck.REPO);
 
     static UpdateCheck.Asset fjApk(String tag) {
         return new UpdateCheck.Asset("banana-native-" + tag + ".apk", "https://git.eden-emu.dev/igawa6/peanuts-native/releases/download/" + tag + "/banana-native-" + tag + ".apk", 44791088, null);
@@ -100,7 +100,7 @@ public final class UpdateCheckJvmTest {
 
     /** The release sources: their fixed APIs, parsing both APIs' JSON (fixture: a recorded, trimmed Forgejo answer), the newest across sources, the asset hosts */
     static void sources(String fixture) throws java.io.IOException {
-        eq(2, UpdateCheck.SOURCES.size(), "two sources");
+        eq(1, UpdateCheck.SOURCES.size(), "one source");
         eq("GitHub", GH.name, "GitHub first");
         eq("https://api.github.com/repos/igawa6/peanuts-native/releases?per_page=10", GH.api, "GitHub's API");
         eq("git.eden-emu.dev", FJ.name, "then the Forgejo mirror");
@@ -327,7 +327,7 @@ public final class UpdateCheckJvmTest {
         eq("https://example.test/r?a=1&_=t#x", UpdateCheck.busted("https://example.test/r?a=1#x", "t"), "before a fragment");
         eq(true, UpdateCheck.busted(FJ.api, "1").startsWith(FJ.api), "the source's URL is a prefix");
         eq(true, UpdateCheck.busted(GH.api, "1").startsWith(GH.api), "GitHub's as well");
-        eq(FJ.api, UpdateCheck.SOURCES.get(1).api, "the source's own URL is unchanged");
+        eq(FJ.api, UpdateCheck.forgejo(UpdateCheck.REPO).api, "the source's own URL is unchanged");
         eq(null, UpdateCheck.busted(null, "t"), "null");
 
         // release notes (ReleaseNotes)

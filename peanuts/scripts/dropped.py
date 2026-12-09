@@ -23,7 +23,6 @@ DROPPED = (   # (pattern, reason)
     ('dm/host/tests/t_oot_wide.c', 'test of oot_wide.c'),
     ('dm/host/tests/t_mtf_size.c', 'test of mtf_size.c'),
     ('dm/host/tests/t_pkp_aspect.c', 'test of pkp_aspect.c'),
-    ('docs/nxnative.md', 'the Mac and iPhone player README, removed 2026-12-09: Peanuts Native is Android only (Switch 1 notes still link to it)'),
 )
 
 
