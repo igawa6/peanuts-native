@@ -85,7 +85,7 @@ public final class SettingsSections {
             new Section("app", "App", "settings", "How the app looks and feels, its pop-ups, its in-game panel, and its updates.",
                     new Group("Look", r("Home view", "library"), r("Theme", "contrast")),
                     new Group("Feel", r("Haptics", "haptics"), r("Motion", "motion"), r("Sounds", "sound")),
-                    new Group("Pop-ups", r("Pop-ups", "info"), r("Pop-up place", "aim"), r("Pop-up time", "clock"), r("Pop-up size", "scale"),
+                    new Group("Pop-ups", r("Pop-ups", "info"), r("Place in games", "aim"), r("Pop-up time", "clock"), r("Pop-up size", "scale"),
                             r("Pop-ups at once", "layers"), r("Pop-up sound", "sound")),
                     new Group("In-game panel", r("Mods tab", "mods")),
                     new Group("Updates", r("App update", "download"), r("Check for updates", "update"), r("Changelog", "log"), r("Beta updates", "update"), r("Build kits", "kit"), r("Mod kits", "kit")),
