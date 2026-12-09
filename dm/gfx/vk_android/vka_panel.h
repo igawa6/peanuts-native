@@ -120,4 +120,41 @@ static inline uint64_t vkgrid_next_deadline(vkgrid *g, uint64_t anchor, uint64_t
 static inline uint64_t vkgrid_next(vkgrid *g, uint64_t anchor, uint64_t r, uint64_t period_ns, uint64_t now, int *late) {
     return vkgrid_next_deadline(g, anchor, r, period_ns, now, 0, late);
 }
+// PEANUTS begin: even frame pacing (vka_present.c: DM_VK_PACE_EVEN, DM_VK_PRESENT_NOCATCHUP, DM_VK_PRESENT_AHEAD_MS; found on Ys X: Nordics, 60 fps on a 120 Hz panel).
+// A frame whose copy into the swapchain image ends after the compositor's latch for its grid point is shown a refresh late, and the next frame, which keeps its own grid
+// point, is shown for a single refresh (8.3 ms on 120 Hz). The no-catch-up rule predicts where the previous frame is really shown and lets the chain go on from there.
+// The present thread owns the state; these parts are free of Vulkan so the unit test (t_android_panel.c) and the present test (test_vk_present_deadline.py) can drive them
+enum { VKPACE_EVEN_MIN_FPS = 60 };   // DM_VK_PACE_EVEN acts only at a frame limit of this many fps or more (Ys X: Nordics: at 40 no gain, a 35 fps game had no catch-up frames; at 30 only latency)
+typedef struct {
+    uint64_t grid;        // the grid point the last timed frame aimed at (0 = none)
+    uint64_t pred;        // the grid point it is predicted to be shown at (0 = no prediction), made before the queue lock and applied under it (vkpace_rechain)
+    uint64_t hold_until;  // DM_VK_PRESENT_AHEAD_MS: the present thread returns no sooner than this after the present (0 = no hold)
+    uint32_t id;          // its present id (the copy watcher's key)
+    unsigned k;           // its frame slot (the copy's fence)
+    int valid;            // the no-catch-up rule is on for it
+} vkpace;
+// The grid point a frame that aimed at g is shown at, its copy done at t (latch margin x, refresh r): g when the copy was done by g - x, else the first later grid point
+// it made. t = 0: the done time is not known (the wait timed out at g + 3r - x): counted three refreshes late, the most that is waited for
+static inline uint64_t vkpace_shown_at(uint64_t g, uint64_t t, uint64_t x, uint64_t r) {
+    if (!t) return g + 3 * r;
+    if (t + x <= g || !r) return g;
+    return g + (t + x - g + r - 1) / r * r;
+}
+// The latest time worth waiting for the previous copy: past it the frame is shown three refreshes late or more whatever the copy does
+static inline uint64_t vkpace_wait_until(uint64_t g, uint64_t x, uint64_t r) { return g + 3 * r > x ? g + 3 * r - x : 0; }
+// Applies the prediction under the queue lock, only while the chain still ends at the frame it was made for (a chain that started over keeps its new point). The prediction
+// is used once. Returns 1 when the chain moved on
+static inline int vkpace_rechain(vkpace *p, vkgrid *gr) {
+    uint64_t pred = p->pred; p->pred = 0;
+    if (!p->valid || !gr->last || gr->last != p->grid || pred <= gr->last) return 0;
+    gr->last = pred; return 1;
+}
+// Notes the frame just timed (grid 0: not timed; on: the no-catch-up rule applies to it) and its hold: grid - max(ahead, lead + 2 ms), 0 when ahead is 0. Any older
+// prediction is dropped. Called with grid 0 when a frame is not timed or its submission failed, so the next frame finds no chain to go on from
+static inline void vkpace_note(vkpace *p, int on, uint64_t grid, unsigned k, uint32_t id, uint64_t ahead_ns, uint64_t lead_ns) {
+    uint64_t a = ahead_ns && ahead_ns < lead_ns + 2000000ull ? lead_ns + 2000000ull : ahead_ns;
+    p->pred = 0; p->valid = on && grid; p->grid = grid; p->k = k; p->id = id;
+    p->hold_until = grid && a && grid > a ? grid - a : 0;
+}
+// PEANUTS end
 #endif

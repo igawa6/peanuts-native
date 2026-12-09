@@ -86,6 +86,7 @@ DM_FPS_ELAPSED_STEP	internal	Performance			text			both						Android: a profile's
 DM_FPS_HOLD	developer	Performance			text			both						
 DM_FPS_HOLD60	developer	Performance			text			both						
 DM_FPS_LIMIT	advanced	Performance	Frame rate cap		toggle			game		Game settings > Frame rate cap				
+DM_FPS_LIMIT_DEPTH	developer	Performance			text			both						
 DM_FPS_LOCK_ROWS	developer	Performance			text			both						
 DM_FPS_TARGET	advanced	Performance	Frame rate cap		toggle			game		Game settings > Frame rate cap				
 DM_FS	developer	Diagnostics			text			both						
@@ -454,6 +455,7 @@ DM_VK_ONE_LANE_BASE	developer	Graphics			text			both
 DM_VK_OQ_SPLIT_PASS	developer	Diagnostics			text		0	both						
 DM_VK_OQ_SYSMEM	developer	Diagnostics			text			both						
 DM_VK_OVERLAY	developer	Graphics			text			both						
+DM_VK_PACE_EVEN	developer	Performance			text			both						
 DM_VK_PACE_LOG	developer	Diagnostics			text			both						
 DM_VK_PACE_PANEL	developer	Performance			text			both						
 DM_VK_PACE_PROF	developer	Diagnostics			text			both						
@@ -473,10 +475,13 @@ DM_VK_PLACE_SHADER_POOLS	developer	Memory			text			both
 DM_VK_POOL_FB	developer	Memory			text			both						
 DM_VK_POOL_SLOT_BIND	developer	Diagnostics			text			both						
 DM_VK_PREFAULT	developer	Diagnostics			text			both						
+DM_VK_PRESENT_AHEAD_MS	developer	Performance			text			both						
 DM_VK_PRESENT_DEADLINE	developer	Performance			text			both						
 DM_VK_PRESENT_GATE_WAIT	developer	Performance			text		30 ms with Turnip, 0 (off) with other drivers	both						
 DM_VK_PRESENT_GRID	developer	Performance			text			both						
+DM_VK_PRESENT_LATCH_US	developer	Performance			text			both						
 DM_VK_PRESENT_NEAREST	developer	Performance			text			both						
+DM_VK_PRESENT_NOCATCHUP	developer	Performance			text			both						
 DM_VK_PRESENT_PREWAIT	developer	Diagnostics			text			both						
 DM_VK_PRESENT_SGSR	developer	Graphics			text			both						
 DM_VK_PRESENT_TL_NO_PREWAIT	developer	Performance			text			both						

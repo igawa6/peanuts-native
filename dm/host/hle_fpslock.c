@@ -647,6 +647,18 @@ static void fps_limit_wait(void) {
     { uint64_t vka_panel_tick(uint64_t) __attribute__((weak)); if (!fixed && &vka_panel_tick) period = vka_panel_tick(period); }
     uint64_t wake = fps_pace_next(&next, now, period);   // PEANUTS: fps_pace.h
     if (wake) plat_wait_until(wake);   // PEANUTS: fps_pace.h (#887)
+    // PEANUTS: DM_FPS_LIMIT_DEPTH=<n> (live; default 0 = off, 1 with DM_VK_PACE_EVEN at 60 fps or more): the next frame also waits until all but the last n frames the game
+    // presented were handed to the display (mtl_present_progress), at most two periods, so the game runs behind the display instead of filling the present queue. The
+    // Vulkan layer reads the switches live, as its own present does (vka_present.c vka_pace_depth); without it (the unit tests, the Mac) there is no such wait. A wait of
+    // half a period or more restarts the limiter's phase from its end (fps_pace_resume)
+    { int vka_pace_depth(int lim) __attribute__((weak)); void mtl_present_progress(uint64_t *queued, uint64_t *done) __attribute__((weak));
+      int depth = !fixed && &vka_pace_depth && &mtl_present_progress ? vka_pace_depth(lim) : 0;
+      if (depth) {
+          static int told; if (!told) { told = 1; LOG("main: frame limit waits for the display: at most %d frames queued ahead of it (DM_FPS_LIMIT_DEPTH)", depth); }
+          uint64_t q, d, t_end = plat_abs_time() + 2 * period;
+          for (;;) { mtl_present_progress(&q, &d); if (d + (uint64_t)depth >= q || plat_abs_time() >= t_end) break; plat_wait_until(plat_abs_time() + 250000); }
+          fps_pace_resume(&next, plat_abs_time(), period);
+      } }
 }
 
 // A step count row (STEPS_I32, a profile's fps_steps): the cap, and the frame limit's whole-vsync rate if lower (dm_fps_limit_step), as the framework's steps a frame. n steps of

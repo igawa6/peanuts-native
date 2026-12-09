@@ -12,4 +12,7 @@ static inline uint64_t fps_pace_next(uint64_t *next, uint64_t now, uint64_t peri
     *next = (*next > now || (*next && now - *next < period / 2) ? *next : now) + period;   // keep the phase through small lateness, restart after a long frame
     return wake;
 }
+// PEANUTS: DM_FPS_LIMIT_DEPTH (hle_fpslock.c fps_limit_wait): after an extra wait that ended at t, a frame that resumes half a period or more after its deadline
+// (*next - period) restarts the phase from t, as fps_pace_next does for a late frame; a shorter wait keeps it
+static inline void fps_pace_resume(uint64_t *next, uint64_t t, uint64_t period) { if (*next && t + period / 2 >= *next) *next = t + period; }
 #endif

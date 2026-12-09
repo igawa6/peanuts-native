@@ -245,6 +245,43 @@ int main(void) {
     deadline_grid_cases(8437500, 11333333, "Thor 118.52 Hz");
     deadline_grid_cases(16710000, 16666666, "Thor 59.84 Hz");
 
+    // PEANUTS: even frame pacing (vkpace_*): where a frame is shown from its copy's done time, the chain moved on only for the frame it last aimed at
+    { const uint64_t r = 8333333, x = 1000000, g = 2000000000ull;
+      // the three verdicts: on time (done by g - x), late with a done time, not known (the wait timed out)
+      CHECK(vkpace_shown_at(g, g - x, x, r) == g, "done at g - x: on time");
+      CHECK(vkpace_shown_at(g, g - 5 * x, x, r) == g, "done early: on time");
+      CHECK(vkpace_shown_at(g, g - x + 1, x, r) == g + r, "done 1 ns after g - x: a refresh late");
+      CHECK(vkpace_shown_at(g, g + r - x, x, r) == g + r, "done at g + r - x: a refresh late");
+      CHECK(vkpace_shown_at(g, g + r - x + 1, x, r) == g + 2 * r, "done 1 ns after g + r - x: two refreshes late");
+      CHECK(vkpace_shown_at(g, g + r * 5 / 2, x, r) == g + 3 * r, "done 2.5 refreshes late: three");
+      CHECK(vkpace_shown_at(g, 0, x, r) == g + 3 * r, "done time not known: three refreshes late");
+      CHECK(vkpace_shown_at(g, g, 0, r) == g && vkpace_shown_at(g, g + 1, 0, r) == g + r, "no latch margin: done at g on time, after g late");
+      CHECK(vkpace_wait_until(g, x, r) == g + 3 * r - x && vkpace_wait_until(0, 4 * r, r) == 0, "the wait's end");
+      // the prediction applies only while the chain still ends at the frame it was made for, once, and only forward
+      vkpace p = {0}; vkgrid gr = {g};
+      vkpace_note(&p, 1, g, 2, 77, 0, 0);
+      CHECK(p.valid && p.grid == g && p.k == 2 && p.id == 77 && !p.hold_until && !p.pred, "noted");
+      p.pred = g + r;
+      CHECK(vkpace_rechain(&p, &gr) == 1 && gr.last == g + r && !p.pred, "re-chained a refresh on");
+      CHECK(vkpace_rechain(&p, &gr) == 0 && gr.last == g + r, "a prediction is used once");
+      gr.last = g; p.pred = g + r; p.grid = g - 2 * r;
+      CHECK(vkpace_rechain(&p, &gr) == 0 && gr.last == g && !p.pred, "a stale prediction (the chain moved on) is dropped");
+      p.grid = g; p.pred = g;
+      CHECK(vkpace_rechain(&p, &gr) == 0 && gr.last == g, "on time: no change");
+      p.pred = g + r; p.valid = 0;
+      CHECK(vkpace_rechain(&p, &gr) == 0 && gr.last == g, "not on for the frame: no change");
+      p.valid = 1; p.pred = g + r; gr.last = 0;
+      CHECK(vkpace_rechain(&p, &gr) == 0 && !gr.last, "no chain: no change");
+      // the hold: ahead before the grid point, never less than the compositor's lead + 2 ms; none without ahead or a time
+      p.pred = g + r; vkpace_note(&p, 1, g, 0, 78, 33000000, 11333333);
+      CHECK(p.hold_until == g - 33000000 && !p.pred, "AHEAD 33 ms: held to g - 33 ms; the older prediction dropped");
+      vkpace_note(&p, 1, g, 0, 79, 33000000, 40000000);
+      CHECK(p.hold_until == g - 42000000, "a 40 ms lead: g - 42 ms");
+      vkpace_note(&p, 0, g, 0, 80, 33000000, 0);
+      CHECK(!p.valid && p.hold_until == g - 33000000, "AHEAD without the no-catch-up rule");
+      vkpace_note(&p, 1, 0, 0, 81, 33000000, 0);
+      CHECK(!p.valid && !p.hold_until, "not timed: nothing to go on from, no hold"); }
+
     printf(fails ? "t_android_panel: %d FAILED\n" : "t_android_panel: all passed\n", fails);
     return fails != 0;
 }

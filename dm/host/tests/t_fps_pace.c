@@ -40,6 +40,18 @@ int main(void) {
     run(fps_pace_next, &next, &t, p45, 100 * MS, 1);
     avg = run(fps_pace_next, &next, &t, p30, 8 * MS, 200);
     assert(avg > 0.99 * p30 && avg < 1.01 * p30);
+    // PEANUTS: DM_FPS_LIMIT_DEPTH (fps_pace_resume): a short extra wait after the limiter's keeps the phase, one of half a period or more restarts it from its end
+    { uint64_t n = 0, now = 2000 * MS, w = fps_pace_next(&n, now, p60), due;
+      assert(!w && n == now + p60);   // no schedule yet: the first deadline one period on
+      due = n; w = fps_pace_next(&n, now + 5 * MS, p60);
+      assert(w == due && n == due + p60);
+      fps_pace_resume(&n, w + 2 * MS, p60); assert(n == due + p60);   // waited 2 ms for the display: the phase stays
+      fps_pace_resume(&n, w + p60 / 2 - 1, p60); assert(n == due + p60);   // just under half a period: stays
+      fps_pace_resume(&n, w + p60 / 2, p60); assert(n == w + p60 / 2 + p60);   // half a period: restarts
+      n = due + p60; fps_pace_resume(&n, w + 10 * MS, p60); assert(n == w + 10 * MS + p60);
+      n = 0; fps_pace_resume(&n, w, p60); assert(n == 0);   // no schedule: left to fps_pace_next
+      // the #887 cut rule still holds after a resume: a deadline more than a period ahead is cut to one period
+      { uint64_t t = w; n = t + 100 * MS; w = fps_pace_next(&n, t, p60); assert(w == t + p60 && n == t + 2 * p60); } }
     // what it was: the same 30 -> 45 run lost the cap
     next = 0; t = 1000 * MS;
     run(legacy_next, &next, &t, p30, 8 * MS, 100);

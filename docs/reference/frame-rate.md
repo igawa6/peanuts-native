@@ -652,3 +652,22 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Separate shader hitches:** an original Turnip Gen8 V39 run started with an empty pipeline cache and no learned prewarm keys. It recorded asynchronous pipeline builds and skipped draws. Later warm T30 menu runs retain the cadence pattern with unchanged pipeline counts and no async misses. BOTW has no Android prewarm seed: its translated SPIR-V library does not contain driver machine-code pipelines or every render-state combination. Main PSO counters exclude shader-module creation and some helper pipelines; `DM_VK_COMPILE_TRACE=1` logs all three Vulkan creation APIs, including those helpers. Deferred driver work and CPU SPIR-V transforms remain outside that API-call measurement.
 - **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md), main build `cd57b23fa4bbad65803d9788c01821ee`, with isolated test saves. Outdoor first encounters can still create new pipelines even with a populated cache; cache reuse and presentation cadence must be assessed separately.
 <!-- PEANUTS end -->
+
+### A late copy shows the next frame for a single refresh on a faster panel (Android)
+
+<!-- PEANUTS begin: even frame pacing (DM_VK_PACE_EVEN) -->
+- **Symptom:** (Android) on a 120 Hz panel, a game at a 60 fps limit that does not always hold it shows 60 and 30 fps mixed. The `panel up to frame` line counts frames on screen for 1 refresh (8.3 ms) among the 2-refresh ones, each after a frame held for 3 refreshes (25 ms), while the game steps an even 16.7 ms.
+- **Cause:** the copy into the swapchain image runs on the one queue behind the replay's next work. On a heavy GPU frame it ends after the compositor's latch for its grid point (about the grid point itself on a Retroid Pocket Nova), so that frame is shown a refresh late. The next frame keeps its own grid point (`vka_panel.h` `vkgrid_next_deadline`), so it is shown for one refresh only.
+- **Fix:** `DM_VK_PACE_EVEN=1` (an environment switch, off by default; it acts only at a frame limit of 60 fps or more). `DM_VK_PRESENT_NOCATCHUP` reads the previous frame's copy fence before the queue lock and moves the chain of desired present times on from where that frame is really shown (`vka_panel.h` `vkpace_*`, `vka_present.c` `pace_predict`). `DM_VK_PRESENT_AHEAD_MS` and `DM_FPS_LIMIT_DEPTH` keep the present queue shallow, so the game runs closer to what the display shows. Nothing is queued between a copy and its present. `DM_VK_PRESENT_TRACE=2` logs each copy's done time.
+- **Check:** `t_android_panel` (the three verdicts, the re-chain guard, the hold), `t_fps_pace` (the resume rule) and `test_vk_present_deadline.py` (the production present block: the re-chain at 60 fps, nothing at 30, 40 or 45, a stale prediction, the lead floor of the hold, the error paths with the queue lock dropped once; and the gate: `DM_FPS_LIMIT_DEPTH`'s default is 1 only at a 60 fps limit). Device runs of this form of the change (rebased on `dev` 394d83b2): the table below.
+- **Found on:** Ys X: Nordics (0100BAC01E57E000) at 60 fps on a Retroid Pocket Nova (120 Hz, Turnip). An earlier form of the change took the 8.3 ms frames from 0.71 % to 0.06 % (a deck scene) and from 0.66 % to 0.12 % (a heavier scene), with the game-present-to-display latency p50 6 to 11 ms lower and the frame rate within 0.3 fps.
+
+Retroid Pocket Nova, 120 Hz panel, Turnip T30. Ys X: Nordics at a 60 fps limit with a test-only GPU load (about 54 fps), a 76 s walk in Carnac, 2 runs per arm, frame times from SurfaceFlinger (present to display: the host's display-timing trace):
+
+| `DM_VK_PACE_EVEN` | Median | p95 | Worst | 1-refresh frames | Shown fps | Present to display p50 |
+|---|---|---|---|---|---|---|
+| 0 | 16.7 ms | 41.8 ms | 58.5 ms | 40.2 % | 53.6 | 32.3 ms |
+| 1 | 16.7 ms | 25.1 ms | 33.4 ms | 0.06 % | 54.3 | 23.1 ms |
+
+Three cold boots with the switch on reached the title. Live at 60 fps, `env DM_VK_PACE_EVEN=0` brought the 1-refresh frames back and `=1` took them away again; the cap set to 30 stopped the re-chain (0 a window) and set back to 60 started it again (by then on the panel's 60 Hz mode, which the launcher had chosen for the 30 cap).
+<!-- PEANUTS end -->
