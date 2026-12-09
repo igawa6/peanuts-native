@@ -390,7 +390,7 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 ### Visual Concepts 2K ZIP archives in main
 
 - **How it is stored:** `main`'s data holds ZIP archives (each found by its end record, `PK 05 06`, with the central directory right before it) whose `*.shader` members are one stage each: u32 magic `c69e1ce8`, u32, u32 control length, u32 code length, then from +0x18 the control section and the code area. Members are deflated (method 8); stored (0) and Oodle (27, 32) are read too.
-- **Reader:** `vc2k_main_shaders` and `vc2k_record` in `shader_split.py`, labels `main#VC2K@<data offset>+<stored size>+<raw size>+<method>`, single-stage programs (`SINGLE_STAGE`). A `main` with no `.shader` bytes is not scanned; a `.shader` member that does not decode to the magic is left. `dm/tools/tests/test_split_vc2k_main.py` covers it.
+- **Reader:** `dm/gfx/tools/ssr_vc2k_main.py` (`scan_main`, `record`), a main reader of `shader_readers.py` (`MAIN`), labels `main#VC2K@<data offset>+<stored size>+<raw size>+<method>`, single-stage programs (`SINGLE_STAGE`). A `main` with no `.shader` bytes is not scanned; a `.shader` member that does not decode to the magic is left. `dm/tools/tests/test_split_vc2k_main.py` covers it.
 - **Found on:** NBA 2K26 1.03 (`0100CBF022E18000`, no profile on `dev` yet): 181 ZIPs in `main`, 488 `.shader` members (209 vertex, 257 pixel, 18 compute, 4 geometry), 344 distinct keys: the UI, post-process and blit shaders. Of the other `main`s on hand none holds such a member (the pull request that added the reader lists them).
 
 ### Loose control sections and code areas in main (Bink 2)

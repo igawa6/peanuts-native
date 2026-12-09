@@ -2764,51 +2764,6 @@ def trpfs_jobs(files, parts=64, targeted=False):   # PEANUTS: select Trinity pac
         taken |= {p, p[:-1] + 'd'}
     return jobs, taken
 
-VC2K_SH_MAGIC = 0xc69e1ce8
-def vc2k_record(comp, method, usz, label, out):
-    """A Visual Concepts 2K .shader ZIP member (NBA 2K26), stored (method 0), deflated (8) or Oodle (27, 32): u32 magic c69e1ce8, u32, u32 control length, u32 code length, then
-    from +0x18 the control section and the code area, one stage. A member that decodes to anything else is left"""
-    if method == 0: dec = comp
-    elif method == 8: dec = zlib.decompress(comp, -15)
-    elif method in (27, 32): dec = oodle(comp, usz)
-    else: return
-    if len(dec) < 0x18 or struct.unpack_from('<I', dec, 0)[0] != VC2K_SH_MAGIC: return
-    ctl_sz, code_sz = struct.unpack_from('<II', dec, 8)
-    if 0x18 + ctl_sz + code_sz > len(dec): red(f'{label}: VC2K shader truncated ({ctl_sz:#x}+{code_sz:#x} in {len(dec):#x})')
-    ctl = dec[0x18:0x18 + ctl_sz]; code = dec[0x18 + ctl_sz:0x18 + ctl_sz + code_sz]
-    if ctl[:4] != CTL_MAGIC: red(f'{label}: VC2K control magic {ctl[:4].hex()} != 34127698')
-    st = glslc_stage(ctl, code)
-    why = check(label, st, ctl, code) if st else 'no stage in the code area header'
-    if why: red(f'{label}: {why}')
-    out.append((label, st, ctl, code))
-
-def vc2k_main_shaders(img, label):
-    """Visual Concepts 2K's ZIP archives in main's data (NBA 2K26: 181 deflated ZIPs of UI, post-process and blit .shader members, vc2k_record). A ZIP is found by its end record
-    (PK 05 06) with its central directory right before it and a local header where the directory says it starts; only members named *.shader are decoded.
-    Nothing is read from a main that holds no '.shader' at all"""
-    if b'.shader' not in img: return []
-    out = []; seen = set(); pos = 0
-    while (ep := img.find(b'PK\x05\x06', pos)) >= 0 and ep + 22 <= len(img):
-        pos = ep + 4
-        cd_sz, cd_off = struct.unpack_from('<II', img, ep + 12)
-        if not cd_sz or cd_sz > ep: continue
-        cd_start = ep - cd_sz; zip_start = cd_start - cd_off
-        if img[cd_start:cd_start + 4] != b'PK\x01\x02' or zip_start < 0 or img[zip_start:zip_start + 4] != b'PK\x03\x04': continue
-        cd = img[cd_start:ep]; p = 0
-        while p + 46 <= len(cd) and cd[p:p + 4] == b'PK\x01\x02':
-            method = struct.unpack_from('<H', cd, p + 10)[0]
-            csz, usz, nlen, elen, clen = struct.unpack_from('<IIHHH', cd, p + 20)
-            lh = zip_start + struct.unpack_from('<I', cd, p + 42)[0]
-            name = cd[p + 46:p + 46 + nlen]
-            p += 46 + nlen + elen + clen
-            if not name.endswith(b'.shader') or lh + 30 > len(img) or img[lh:lh + 4] != b'PK\x03\x04': continue
-            ln, le = struct.unpack_from('<HH', img, lh + 26)
-            doff = lh + 30 + ln + le
-            if doff + csz > len(img) or (doff, csz, usz, method) in seen: continue
-            seen.add((doff, csz, usz, method))
-            vc2k_record(bytes(img[doff:doff + csz]), method, usz, f'{label}#VC2K@{doff:x}+{csz:x}+{usz:x}+{method}', out)
-    return out
-
 FB_CAS = 'Frostbite cas'
 def frostbite_jobs(files, parts=64):
     """Frostbite (EA SPORTS FC 27): its shaders are the CompiledBytecode resources of the bundles (frostbite.resources), stored in the cas files. → ([(cas path, rel, (FB_CAS, ((offset,
@@ -3887,11 +3842,11 @@ def pixel_input_cover(shaders):
     return cover
 
 # PEANUTS: Diablo III records contain one stage each.
-SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#VC2K@')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
-# each (Team Sonic Racing: 2,116 vertex and 2,399 pixel programs, sumo_shaders); Visual Concepts 2K's .shader members, one stage each (vc2k_record)
+# each (Team Sonic Racing: 2,116 vertex and 2,399 pixel programs, sumo_shaders); and the tags shader_readers.py's readers declare (SINGLE_STAGE)
 def separable_pairs(keys):
     """Single-stage programs (13 Sentinels: each GLSLC output becomes a program with one stage, and BindProgram's stage bits combine vertex and pixel programs per draw; Unreal combines its shaders per draw
     from the pipeline state) have their real pairs only at draw time. vs_pad uses only the union of the locations the paired pixel shaders read, so every single-stage vertex shader is paired with
@@ -4943,7 +4898,7 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         found += glslc_shaders(img, 'main' + ('@' + tag if tag else ''), need=False)
         found += tfxo_streams(img, 'main' + ('@' + tag if tag else ''))   # YEBIS's effect file, a zlib stream in main (Pokémon Sword)
         found += retro_main_forms(img, 'main' + ('@' + tag if tag else ''))   # Retro's startup material archive, LZSS in main (Donkey Kong Country: Tropical Freeze)
-        found += vc2k_main_shaders(img, 'main' + ('@' + tag if tag else ''))   # Visual Concepts 2K's ZIP archives of .shader members in main (NBA 2K26)
+        found += shader_readers.scan_main(_SS, img, 'main' + ('@' + tag if tag else ''))   # the readers of main's own data: shader_readers.py MAIN (ssr_<name>.py)
         found += raw_shaders(img, 'main' + ('@' + tag if tag else ''), {c[:struct.unpack_from('<I', c, 0x20)[0]] for _, _, c, _ in found})   # compared at their own length, as raw_shaders reads them
         # NROs the game decodes at run time (Mario Tennis Fever: main is a boot stub, and the real code's data holds 11 shaders the game draws its UI and sky with): scanned like main, as no RomFS file holds them
         if not i:
@@ -5320,7 +5275,7 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
                                         ('PlatinumGames shader objects', any('#PGSO' in r[4] for r in rows)),
                                         ('Snowdrop shader objects', any('#SNOWDROP@' in r[4] for r in rows)),
                                         ('Needle', any('#NEEDLE@' in r[4] for r in rows)),
-                                        ('Visual Concepts 2K shaders', any('#VC2K@' in r[4] for r in rows)),
+                                        *((kind, any(tag in r[4] for r in rows)) for kind, tag in shader_readers.KINDS),   # the registry's readers, in its order
                                         ('Unreal Engine shader code archives', any('#UE' in r[4] for r in rows))) if hit)
     tmap = (f'# kind: evidence  {NOTE} ({kinds} in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)\n'
             '# column 5 records where each key first appears; no PC shader pairing supplied\n'
