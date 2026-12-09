@@ -143,11 +143,6 @@ class GameLevels(unittest.TestCase):
             self.assertEqual(next(e for x, w, e in docs_patches.PATCH_LEDGER if x == tid and w == b['what'])['class'], 'enhance', tid)
             self.assertEqual((rows[tid]['level'], rows[tid]['repair_rows'], rows[tid]['enhance_rows']), (0, 0, 1), tid)
 
-    def test_avc_reorder_measured_not_set(self):   # the host measures each H.264 stream's reorder bound since #2071: no profile sets the key
-        rows = [p.parent.name for p in (REPO / 'dm/games').glob('*/game.tsv') if any(l.split('\t')[0] == 'avc_reorder' for l in p.read_text(encoding='utf-8').splitlines())]
-        self.assertEqual(rows, [])
-
-
     def test_every_profile_has_one_level(self):
         import game_levels
         rows, _ = game_levels.levels(REPO)
