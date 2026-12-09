@@ -1,4 +1,8 @@
-"""Keep menu timing at 60 Hz with the supported Android caps in 1.0.1."""
+"""Keep menu timing at 60 Hz with the supported Android caps in 1.0.1.
+
+The step_* rows can emit the instructions, but cannot set ctx.limit_only.
+This patch needs the selected host cap, not the engine frame-step state.
+"""
 from struct import pack, unpack
 
 from nso_asm import ADRP, B, BEQ
@@ -9,6 +13,9 @@ _STEPS = {20: 18, 30: 12, 40: 9, 45: 8}
 
 
 def _timing(ctx):
+    # Checked on this main: neither x16 nor x17 is live at any of the
+    # eight sites. The pause update uses them in another state, after
+    # loading its own values; the shared layout site is a function entry.
     # Read the host limit without selecting the engine frame-step or present mode.
     ctx.limit_only = 1
     here, emit = ctx.here, ctx.emit
@@ -138,6 +145,10 @@ def _timing(ctx):
     # Both movement initializers zero elapsed (+0x2c4). Keep it in sixths
     # until completion. Duration (+0x2c8) stays in the game's original units;
     # convert it at the comparison and at both interpolation sites.
+    # The cursor paths read elapsed only at 0x2a0dd0 and in the high half
+    # of the paired loads at 0x2a3a68 and 0x2a3eec. The separate word load
+    # at 0x2a3a54 reads the previous tile, not elapsed.
+    # Both paths after the comparison at 0x2a0de0 overwrite w9 before use.
     patch(0x2a0dd8, '08050011', 'Adventure map: advance the cursor by fractional 60 Hz ticks')
     units()
     emit(0x0b100108)                              # add w8,w8,w16
