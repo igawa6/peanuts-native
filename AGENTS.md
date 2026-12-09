@@ -106,8 +106,8 @@ upstream edit rows are needed for new changes. Leave the `PEANUTS` comments alre
 ## Where findings go
 
 - A fact about one title (why its profile needs a key, a measured frame rate, a known gap) → that title's own note
-  (`dm/games/<id>/README.md` if Banana Native has the convention there).
-- A general mechanism (true for every title) → the relevant doc in Banana Native's own `peanuts-docs/reference/` if it's a
-  Banana Native-level fact, or `PEANUTS.md`'s status log
+  (`dm/games/<id>/README.md`).
+- A general mechanism (true for every title) → the relevant page of `peanuts-docs/reference/` if it's a
+  fact about the engine, or `PEANUTS.md`'s status log
   if it's Peanuts-specific and not yet stable enough for its own doc section.
 - Don't repeat a finding in two places — link to it.

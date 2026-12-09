@@ -35,7 +35,7 @@ New code goes in Peanuts-only places where that fits:
 A change to a file that came from Banana Native is fine when that is where it belongs. Keep it to what the change
 needs: don't reformat or restyle code you didn't otherwise need to touch.
 
-Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, lines
+Settings go through the app's own mechanisms: `env.txt` keys prefixed `PN_*`, lines
 over `DM_CTL`. Don't add a new settings UI inside an upstream class.
 
 ## The shader chain is one thing, not two
@@ -243,15 +243,15 @@ A pull request that changes one game's files and nothing else (its folder, its k
 
 ## Adding a supported game
 
-For a game that has no profile yet, in Peanuts or in Banana Native, [NEW-GAME.md](peanuts-docs/development/NEW-GAME.md) has the steps, commands and pitfalls end to end.
+For a game that has no profile yet, [NEW-GAME.md](peanuts-docs/development/NEW-GAME.md) has the steps, commands and pitfalls end to end.
 
-A "supported game" here means: this title boots and plays acceptably through Banana Native, and (usually) has a
+A "supported game" here means: this title boots and plays acceptably through Peanuts Native, and (usually) has a
 dual-screen companion installed and loading *for the specific pack build you're running* — a companion can support
 fewer builds than the pack profile does (Mario Kart 8 Deluxe's companion covering only 4.0.0 while the pack also
 lists 4.0.1 is the live example). Getting a title running is two separate jobs that often happen together but don't
 have to:
 
-### 1. Get the game running through Banana Native
+### 1. Get the game running
 
 This is the host's job, not the companion's. If the title doesn't boot, crashes, or renders wrong,
 fix it in the host code where the bug is (see `AGENTS.md` and `peanuts-docs/agents/`). Do not patch around a host bug
@@ -259,7 +259,7 @@ inside `dm/peanuts/`: that just creates a second place the same bug has to be fi
 
 ### 2. Make the title's own profile correct
 
-Per-game constants and shader tables live in Banana Native's own `dm/games/<title ID>/`, keyed by the base game's
+Per-game constants and shader tables live in `dm/games/<title ID>/`, keyed by the base game's
 title ID (`game.tsv` plus the shader tables `shader_split.py` writes). Read `dm/games/README.md` for what each file
 and key means before touching one; the important `game.tsv` keys for this project's purposes:
 
@@ -312,7 +312,7 @@ that), the capture boot collects them, and the second pass builds the full libra
    driver-dependent. Note the title, its build ID, the driver, and exactly what's wrong (a picture, a crash address,
    a frame rate number) — not a vague description.
 2. **Log.** Pull the run's log (`/sdcard/Android/data/<app>/files/logs/`, or `adb logcat -d -b crash` for a crash).
-   `[RED]` lines mark something unimplemented or wrong on purpose — read them before anything else. Banana Native's
+   `[RED]` lines mark something unimplemented or wrong on purpose — read them before anything else. The
    `scripts/log_digest.py` summarizes a long log to ~50-80 lines if you need the shape of a run fast. Search the
    [symptom index](peanuts-docs/agents/symptoms.md) for the text in the log: it leads to the reference entry and the games
    it was found on.
@@ -324,7 +324,7 @@ that), the capture boot collects them, and the second pass builds the full libra
    ```
    Use the **unstripped** build output, not what's packaged in a release APK; match debug symbols to the exact build
    that produced the crash log, not a newer rebuild.
-4. **Find the cause before changing code.** As Banana Native's own `AGENTS.md` puts it: find the faulting
+4. **Find the cause before changing code.** As `AGENTS.md` puts it: find the faulting
    instruction, the value that went wrong and who wrote it, the Horizon/NVN/Vulkan semantics being violated — then
    fix it there. A stub, a skipped call, a clamp, a retry, or a longer timeout is a workaround, not a fix, and gets
    flagged as one in the comment and the commit message if you use it anyway because the real cause is out of reach
@@ -357,7 +357,7 @@ by what the change touches: [Before you open a pull request](peanuts-docs/agents
 Say what was not checked too.
 
 - **Host unit tests** live in `dm/host/tests/` (e.g. `t_nup_dump.c`, `t_android_gmem.c`, `t_android_pwlist.c`) — run
-  through Banana Native's own CMake/CTest build, not duplicated here.
+  through the repository's own CMake/CTest build, not duplicated here.
 - **Importer tests** live in `dm/peanuts/import/tests/` (`comp_test.c` + `comp_check.py`, checking the compression
   layer against the reference LZ4). Build the importer standalone for these:
   `cmake -S dm/peanuts/import -B build && cmake --build build`, then run `./build/comp_test` and
@@ -373,7 +373,7 @@ Say what was not checked too.
 ## Coding conventions
 
 - **Keep diffs minimal.** Never reformat or restyle a file you didn't otherwise need to touch.
-- **English everywhere** — code, comments, log messages, UI text — matching Banana Native's own convention, including
+- **English everywhere** — code, comments, log messages, UI text — matching the repository's convention, including
   `[RED] ` as the prefix for anything unimplemented or wrong.
 - **Per-game values stay in profiles**, never hardcoded with a title-ID branch in shared code.
 - **Match the surrounding code's density and style** rather than introducing a new one.
