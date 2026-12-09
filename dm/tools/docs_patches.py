@@ -281,7 +281,6 @@ OPTION_LEDGER = [   # (title ID, row, entry)
     ('0100C8E01DD16000', 'pso_async=off', {'class': 'choice', 'what': 'Background pipelines off by default for this game (DM_VK_PSO_ASYNC=0): a pipeline the cache lacks is made on the frame',
      'why': _PSO_ASYNC + ': the whole first level lit green and white; off it stalls up to 3.4 s on the first run instead'}),
 ]
-_AS = "host: guest regions of the Switch's sizes, reserved without commit where the device's address space holds them, so the allocator's reservation needs no cut; where it cannot (the iPhone's guest block), the rewriter's allocator rule for the engine instead of a build's offsets"
 _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 ThreadedStreamBuffer rule makes the load-acquires for every Unity 2018 module (patch_nso.py unity_tsb_sites), "
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
 _NIER = {'class': 'enhance', 'why': '60 fps and its dynamic-resolution floor: the console runs it at 30'}
@@ -313,8 +312,7 @@ PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why
     ('0100A6301214E000', 'Unity QualitySettings.vSyncCount held at 1', {'class': 'enhance', 'why': '60 fps: the game asks for a vsync count of 2'}),
     ('0100ABF008968000', 'step four opening stadium crowd texture tracks', {'class': 'enhance', 'why': 'holds discrete crowd texture rows at the optional 60 fps cap'}),
     ('0100ACD0163D0000', 'task ring rule check: 3 sites', {'class': 'enhance', 'why': "a check, not a fix and no repair: the rewriter's ue3_task_ring rule makes the task ring's barriers in every module where both halves of the ring are proven (patch_nso.py ue3_ring_sites), and the profile's `rule ue3_task_ring 3` row only makes a rewrite where it changes fewer sites than main 1.0.5 has (the push and pop the cut rows listed until 2026-12-09, and a second copy's push) a [RED] line"}),
-    ('0100ACD0163D0000', "UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c)", {'class': 'repair', 'why': "UE3's allocator reserves 37 GB of pools the host cannot give",
-     'retire': "rewriter: UE3's allocator found by its GMalloc setup, as Unreal 4/5's is found by name, or " + _AS}),
+    ('0100ACD0163D0000', 'GMalloc rule check: 1 setup', {'class': 'enhance', 'why': "a check, not a fix and no repair: the rewriter's ue3_gmalloc rule cuts Unreal Engine 3's GMalloc setup in every main where it is proven (patch_nso.py ue3_gmalloc_sites) and the host's allocator runs in its object, and the profile's `rule ue3_gmalloc 1` row only makes a rewrite where it cuts none (the cut row listed until 2026-12-09) a [RED] line"}),
     ('0100B8E016F76000', '60 fps intervals and dynamic-resolution constants', _NIER),
     ('0100CE4010AAC000', 'ThreadedStreamBuffer rule check: 8 loads', {'class': 'enhance', 'why': _TSB_CHECK + ' (8 in main 1.0.3, as in 1.0.0)'}),
     ('0100D7000C2C6000', 'ThreadedStreamBuffer rule check: 94 loads', {'class': 'enhance', 'why': _TSB_CHECK + ' (94 in main 1.2)'}),

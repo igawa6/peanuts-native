@@ -151,11 +151,22 @@ class GameLevels(unittest.TestCase):
         listed = [l.split('\t') for l in (REPO / 'dm/tools/tests/ue3_task_ring_listed.tsv').read_text(encoding='utf-8').splitlines() if l and not l.startswith('#')]
         self.assertEqual(len(listed), 7)
         t = nso_match.read_patch_table(str(REPO / 'dm/games' / tid / 'patches.tsv'))
-        self.assertEqual(t['RULE_COUNTS'], {'ue3_task_ring': 3})
-        cut = {o for o, *_ in t['CUTS'][listed[0][1]]}
+        self.assertEqual(t['RULE_COUNTS'], {'ue3_task_ring': 3, 'ue3_gmalloc': 1})
+        cut = {o for o, *_ in t.get('CUTS', {}).get(listed[0][1], [])}
         self.assertFalse(cut & {int(c[2], 16) for c in listed})   # no cut row of the ring's words
-        self.assertEqual(cut, {0x192ec14})   # the GMalloc setup's cut stays: no pattern for it without the build
+        self.assertEqual(cut, set())   # nor of the GMalloc setup's: the ue3_gmalloc rule makes it (test_gmalloc_cut_retired_for_the_rule)
         entry = next(e for x, w, e in docs_patches.PATCH_LEDGER if x == tid and w == 'task ring rule check: 3 sites')
+        self.assertEqual(entry['class'], 'enhance')
+
+    def test_gmalloc_cut_retired_for_the_rule(self):   # the rewriter's ue3_gmalloc rule cuts Batman: Arkham Knight's GMalloc setup: the profile keeps only the check
+        sys.path.insert(0, str(REPO / 'dm/tools'))
+        import docs_patches, nso_match
+        tid = '0100ACD0163D0000'
+        self.assertFalse([w for t, w, e in docs_patches.PATCH_LEDGER if t == tid and 'GMalloc setup skipped' in w])
+        t = nso_match.read_patch_table(str(REPO / 'dm/games' / tid / 'patches.tsv'))
+        self.assertEqual(t['RULE_COUNTS'], {'ue3_task_ring': 3, 'ue3_gmalloc': 1})
+        self.assertNotIn(0x192ec14, {o for rows in t.get('CUTS', {}).values() for o, *_ in rows})   # no cut row of the setup's word: the rule makes it
+        entry = next(e for x, w, e in docs_patches.PATCH_LEDGER if x == tid and w == 'GMalloc rule check: 1 setup')
         self.assertEqual(entry['class'], 'enhance')
 
     def test_avc_reorder_measured_not_set(self):   # the host measures each H.264 stream's reorder bound since #2071: no profile sets the key
