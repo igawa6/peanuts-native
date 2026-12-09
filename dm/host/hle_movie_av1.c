@@ -538,7 +538,7 @@ void mav1_set_time(mav1 *a, int64_t ts) {   // the next temporal unit's time, wh
 #endif
 }
 
-// ---- Frame-parallel dav1d (DM_AV1_DAV1D_FP) ----
+// ---- Frame-parallel dav1d (DM_AV1_DAV1D=fp) ----
 // Fire Emblem Fortune's Weave's movies are single-tile 2560x1440, so inside one frame dav1d can only overlap parsing, reconstruction and the post-filters; one frame in flight left a decode waiting for
 // its whole picture. Frame-parallel decoding keeps up to max_frame_delay frames in flight: a picture leaves that many packets later, through the callback, with its packet's
 // timestamp (Dav1dData.m.timestamp). DM_DAV1D_THREADS (task threads, 1-16) and DM_DAV1D_FRAME_DELAY (frames in flight, 1-8); defaults from the Pad 3 A/B (NR14_00 at 50-70 Mbit/s):
