@@ -1,0 +1,20 @@
+title_id	0100FE701475A000
+program_id	0100FE701475A000
+name	Teenage Mutant Ninja Turtles: Shredder's Revenge
+# display version: the title screen's (1.0.0.342); the dump folder has no control data
+build	v589824	1.0.0.342	main=24e483af4f3bed10685600eedff3d844	subsdk0=a8cb97803f7f442a3b6cce1c7cd4ee4a	sdk=357efc198e728cb5d55265aff304f03c
+package	v589824
+shader_versions	v589824
+# subsdk0 supplies movie APIs. subsdk1 is byte-identical to sdk in the dump.
+modules	main subsdk0 sdk
+romfs_marker	Content/manifest.json
+# guess (the survey's layout, not measured): main sets a heap of at most the pool − 64 MB − 8 MB of bss, a 3328 MB heap region in a 4 GB block
+mem_reserve	0x100000000
+# guess (the survey's layout, not measured)
+mem_alias	0x10000000
+# Android maps 0x97d4000 bytes of modules outside the separately counted large BSS: measured, the startup heap request failed with the default
+mem_used	0x9a00000
+# the NPDM declares 0 MB of system resource (the survey)
+sys_resource	0x0
+shader_groups	/Content/=content
+shader_note	TMNT shaders
