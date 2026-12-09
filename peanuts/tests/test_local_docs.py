@@ -1,5 +1,5 @@
-"""Peanuts Local's docs (PR 5): its own README (peanuts/docs/multiplayer/local/README.md) with the credit line at its end, the FAQ's Peanuts Local
-entry and Players tab pointing to it, and the README's labels being the app's own words (dev.peanuts.local.LocalText and the sheet)."""
+"""Peanuts Local's docs (PR 5): its own README (peanuts/docs/multiplayer/local/README.md) with the credit line at its end, the wiki's Multiplayer
+section and Players tab pointing to it, and the README's labels being the app's own words (dev.peanuts.local.LocalText and the sheet)."""
 import re
 import unittest
 from pathlib import Path
@@ -29,10 +29,10 @@ class Docs(unittest.TestCase):
     def test_no_address_written_out(self):
         self.assertIsNone(re.search(r'(^|[^0-9.])(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.\d+\.\d+', read(README)))
 
-    def test_faq_points_to_it(self):
-        m = read(REPO / 'peanuts/docs/FAQ.md')
+    def test_wiki_points_to_it(self):
+        m = read(REPO / 'wiki/Multiplayer.md')
         self.assertIn('https://github.com/igawa6/peanuts-native/blob/main/peanuts/docs/multiplayer/local/README.md', m)
-        self.assertIn('#### Players <!-- PEANUTS -->', m)
+        self.assertIn('### Players <!-- PEANUTS -->', read(REPO / 'wiki/Side-Panel-In-Game.md'))
 
 
 if __name__ == '__main__':

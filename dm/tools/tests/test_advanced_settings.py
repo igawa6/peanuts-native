@@ -24,7 +24,8 @@ FRIENDLY = dict(tier='friendly', area='Graphics', label='A thing', try_if='the p
 class AdvancedSettings(unittest.TestCase):
     def test_real_table_is_complete_and_valid(self):
         keys, ids = A.profile_keys()
-        bad = A.problems(A.load(), A.read_env(), keys, ids, A.java_strings())
+        wp = REPO / 'wiki/Settings-Advanced.md'
+        bad = A.problems(A.load(), A.read_env(), keys, ids, A.java_strings(), wp.read_text(encoding='utf-8') if wp.exists() else '')
         self.assertEqual(bad, [])
         self.assertEqual((A.TABLE).read_text(encoding='utf-8'), A.text(A.load()), 'run dm/tools/advanced_switches.py')
 
@@ -67,6 +68,11 @@ class AdvancedSettings(unittest.TestCase):
         self.assertEqual(A.problems([r, row('DM_B'), row('DM_P')], ENV, java='x "Zzz" y'), [])
         self.assertTrue(A.problems([row('DM_A', profile_key='nope'), row('DM_B'), row('DM_P')], ENV, keys={'fps_target'}, ids=set()))
         self.assertTrue(A.problems([row('DM_A', games='0400000000000000'), row('DM_B'), row('DM_P')], ENV, keys=set(), ids={'1'}))
+
+    def test_friendly_label_is_in_the_wiki(self):
+        rows = [row('DM_A', **FRIENDLY), row('DM_B'), row('DM_P')]
+        self.assertTrue(A.problems(rows, ENV, wiki='nothing'))
+        self.assertEqual(A.problems(rows, ENV, wiki='the A thing setting'), [])
 
 
 if __name__ == '__main__':
