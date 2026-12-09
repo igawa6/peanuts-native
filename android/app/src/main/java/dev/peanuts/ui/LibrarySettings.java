@@ -341,6 +341,7 @@ public final class LibrarySettings {
     /** Rescan's row follows the scan: Library calls this when one ends */
     static void scanned() {
         if (rescanRow != null && rowsOf != null) rescanRow.value(rescanValue(rowsOf));
+        SettingsPage.glancesNow();   // a phone's Library card: the games count once the scan is done
     }
 
     /** What Rescan does; while the folders are read, Home's "Looking in 2 folders…"; after a Rescan, the games Home shows (its All) */

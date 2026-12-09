@@ -49,6 +49,7 @@ public final class SettingsPage {
     private static DeviceScreens.Kind kind = DeviceScreens.Kind.PHONE;   // two screens, a foldable, a handheld, a tablet or a phone: Screens' icon, tile and page say so
     private static final Map<View, String> rowIcons = new HashMap<>();   // the icon a row's tile shows now, for the rows whose icon follows their value
     private static boolean tablet;               // a tablet (its smaller side 600 dp or more): the sections as tiles (the hub); a phone upright has them as cards
+    private static boolean direct;               // not wide: a section was opened from outside (go: Profile, Builds, About's search), so Back leaves Settings from it, not to the sections
     private static boolean atHub = true;         // not wide: Settings shows its sections, not one section's page (again when Settings is opened from Home: homeBuilt)
     private static LinearLayout hubPage;
     private static final Map<String, LinearLayout> pages = new HashMap<>();   // each section's column, built once per lay()
@@ -157,7 +158,7 @@ public final class SettingsPage {
      * puts it back on them but Back from a section's page: Advanced, the GPU driver page or another screen over Settings, and Settings built again (a
      * value, a rotation, Back from Advanced), come back to the section they left
      */
-    static void homeBuilt() { atHub = true; }
+    static void homeBuilt() { atHub = true; direct = false; }
 
     /** The section that shows (its key: library, console, …), or "hub" while a tablet shows the tiles of the sections or a phone their cards */
     public static String current() { return !wide && atHub ? "hub" : current; }
@@ -172,17 +173,23 @@ public final class SettingsPage {
         if (GamePage.onBack(a)) return true;   // a game's page in areas: an area back to its tiles
         if (BuildsPage.onBack(a)) return true;   // the Builds page: back to Home
         if (AboutPage.onBack(a)) return true;   // About's game search: out of the field first
-        if (wide || atHub || a != owner || pane == null || !pane.isAttachedToWindow()) return false;
+        if (wide || atHub || direct || a != owner || pane == null || !pane.isAttachedToWindow()) return false;
         toHub();
         return true;
     }
 
     private static void toHub() { showHub(true); }
 
+    /** A phone's cards say what they are set to again, while the sections show: a scan ended (LibrarySettings.scanned) and the games count is there */
+    static void glancesNow() {
+        if (atHub && !wide) for (Runnable g : glances) g.run();
+    }
+
     /** A tablet or an upright phone: the sections in the pane, where the section's page was */
     private static void showHub(boolean animate) {
         if (hubPage == null || pane == null) return;
         atHub = true;
+        direct = false;
         if (hubPage.getParent() != pane) {
             pane.removeAllViews();
             if (hubPage.getParent() instanceof ViewGroup) ((ViewGroup) hubPage.getParent()).removeView(hubPage);
@@ -347,7 +354,9 @@ public final class SettingsPage {
         t.setMinimumHeight(PUi.dp(a, 108));
         t.setBackground(ThemeParts.pressable(a, ThemeParts.Part.CARD, PUi.col(a, R.color.bn_card), PUi.dp(a, 20), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1)));
         LinearLayout head = PUi.row(a);
-        head.addView(face(a, s));
+        LinearLayout faceBox = new LinearLayout(a);   // the picture is written again with the line (Users: who plays changed in place)
+        faceBox.addView(face(a, s));
+        head.addView(faceBox);
         TextView name = PUi.text(a, s.label, 16, R.color.bn_text, 700);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -363,6 +372,7 @@ public final class SettingsPage {
             CharSequence x = glance(a, s);
             line.setText(x);
             t.setContentDescription(s.label + ". " + x);
+            if (s.key.equals("users")) { faceBox.removeAllViews(); faceBox.addView(face(a, s)); }
         };
         g.run();
         glances.add(g);
@@ -463,6 +473,7 @@ public final class SettingsPage {
     /** A section's tile, card or row of the sections was pressed: its page shows */
     private static void open(View v, String key) {
         Haptics.play(v, Haptics.Word.CLICK);
+        direct = false;
         show(key, true);
         LinearLayout page = pages.get(key);
         if (page != null && !page.isInTouchMode()) page.post(() -> {   // a controller: on the section's first row (its tile has gone with the sections)
@@ -479,6 +490,7 @@ public final class SettingsPage {
         if (p == null || a != owner || pane == null || !pane.isAttachedToWindow()) return false;
         atHub = false;
         show(p.section.key, false);
+        direct = !wide && !tablet;   // a phone: Back leaves Settings from here, as it did before the sections
         if (p.group != null) scrollToGroup(p.group);
         return true;
     }
@@ -635,7 +647,7 @@ public final class SettingsPage {
     private static View top(Activity a, SettingsSections.Section s) {
         LinearLayout h = PUi.row(a);
         h.setMinimumHeight(PUi.dp(a, wide ? 48 : 56));   // wide: level with the sidebar's Back and "Settings"
-        if (!wide) h.addView(PUi.back(a, v -> toHub()));
+        if (!wide) h.addView(PUi.back(a, v -> { if (direct) back(a); else toHub(); }));
         LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(PUi.dp(a, wide ? 4 : 14), 0, PUi.dp(a, 8), 0);
