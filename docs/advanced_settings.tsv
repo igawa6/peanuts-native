@@ -181,7 +181,6 @@ DM_MOVIE_RGBA_NEON	developer	Diagnostics			text			both
 DM_MOVIE_SKIP	developer	Diagnostics			text			both						
 DM_MOVIE_TRACE	developer	Diagnostics			text			both						
 DM_MSL_DIR	internal	Diagnostics			text			both						Mac or iOS only
-DM_NICK	developer	Game			text			both						
 DM_NRO	developer	Game			text			both						
 DM_NRO_COLLECT_J	developer	Game			text			both						
 DM_NRO_DIR	developer	Diagnostics			text			both						
