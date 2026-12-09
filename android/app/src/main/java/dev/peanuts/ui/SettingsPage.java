@@ -173,7 +173,7 @@ public final class SettingsPage {
         if (GamePage.onBack(a)) return true;   // a game's page in areas: an area back to its tiles
         if (BuildsPage.onBack(a)) return true;   // the Builds page: back to Home
         if (AboutPage.onBack(a)) return true;   // About's game search: out of the field first
-        if (wide || atHub || direct || a != owner || pane == null || !pane.isAttachedToWindow()) return false;
+        if (wide || atHub || (direct && !tablet) || a != owner || pane == null || !pane.isAttachedToWindow()) return false;
         toHub();
         return true;
     }
@@ -182,7 +182,7 @@ public final class SettingsPage {
 
     /** A phone's cards say what they are set to again, while the sections show: a scan ended (LibrarySettings.scanned) and the games count is there */
     static void glancesNow() {
-        if (atHub && !wide) for (Runnable g : glances) g.run();
+        if (atHub && !wide && pane != null && pane.isAttachedToWindow()) for (Runnable g : glances) g.run();   // not under Home: the cards are not on screen
     }
 
     /** A tablet or an upright phone: the sections in the pane, where the section's page was */
@@ -647,7 +647,7 @@ public final class SettingsPage {
     private static View top(Activity a, SettingsSections.Section s) {
         LinearLayout h = PUi.row(a);
         h.setMinimumHeight(PUi.dp(a, wide ? 48 : 56));   // wide: level with the sidebar's Back and "Settings"
-        if (!wide) h.addView(PUi.back(a, v -> { if (direct) back(a); else toHub(); }));
+        if (!wide) h.addView(PUi.back(a, v -> { if (direct && !tablet) back(a); else toHub(); }));
         LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(PUi.dp(a, wide ? 4 : 14), 0, PUi.dp(a, 8), 0);
@@ -697,6 +697,7 @@ public final class SettingsPage {
         if (key.equals(current)) return;
         Haptics.play(v, Haptics.Word.CLICK);
         ThemeParts.picked(v);
+        direct = false;   // picked in Settings itself: Back goes to the sections again
         show(key, true);
     }
 
@@ -1235,6 +1236,7 @@ public final class SettingsPage {
     private static void jump(View row) {
         Explained x = places.get(row);
         if (x == null || pane == null) return;
+        direct = false;   // found by Settings' own search: Back goes to the sections again
         show(x.place.section.key, false);
         pane.post(() -> {
             if (!row.isAttachedToWindow() || !(pane.getParent() instanceof ScrollView)) return;
