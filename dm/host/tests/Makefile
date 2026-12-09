@@ -86,13 +86,11 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_symbols
 	$(B)/t_android_av
 	$(B)/t_android_mavc $(QUIET)
-	$(B)/t_android_mavc_prof $(QUIET)
 	$(B)/t_android_input
 	$(B)/t_android_shlib
 	$(B)/t_android_imgmem
 	$(B)/t_android_zshare
 	$(B)/t_android_texlimit
-	$(B)/t_android_lowram
 	$(B)/t_android_livemap
 	$(B)/t_android_smap
 	$(B)/t_android_texown
@@ -420,22 +418,12 @@ FORCE:
 $(B):
 	mkdir -p $@
 .PHONY: run tsan
-# render_cfg (hle_render.c): the size arithmetic, the largest-buffer rule and the write path, with the test's own row; rt_pool (rt_pool.h): the encoding, the gate and the cap it raises
 # guest_layout.h (hle_svc.c mem_init_once): the alias region's size and the block's for the profile's sizes, address_space, the platform and DM_ALIAS_SIZE; no game profile, no platform
 $(B)/t_guest_layout: t_guest_layout.c ../guest_layout.h | $(B)
 	$(CLANG) -O1 -g -Wall -Wextra -Werror -fsanitize=undefined -o $@ t_guest_layout.c
 .PHONY: guest-layout
 guest-layout: $(B)/t_guest_layout
 	$(B)/t_guest_layout
-$(B)/t_render_cfg: t_render_cfg.c ../hle_render.c ../render_cfg.h ../rt_pool.h ../hle.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -fsanitize=undefined -I.. $(GINC) -o $@ t_render_cfg.c
-.PHONY: render-cfg
-run: render-cfg
-render-cfg: $(B)/t_render_cfg
-	$(B)/t_render_cfg main $(QUIET)
-	$(B)/t_render_cfg wrong $(QUIET)
-	$(B)/t_render_cfg pool $(QUIET)
-	$(B)/t_render_cfg big $(QUIET)
 $(B)/t_resolution: t_resolution.c ../hle_fpslock.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	clang -O1 -Wall -Werror -Wno-unused-function -fsanitize=undefined -I.. $(GINC) -o $@ t_resolution.c
 .PHONY: resolution
@@ -533,20 +521,17 @@ coverage:
 	@$(call cov_export,$(B)/cov)
 # PEANUTS(upstream-candidate): t_android_texcontent joins the list below
 # The Android host's pure parts (dm/host/android): resampler, channel map, SPS size, MediaCodec picture layouts; gamepad / touch / sensor mapping
-run: $(B)/t_android_av $(B)/t_android_input $(B)/t_android_shlib $(B)/t_android_spvpatch $(B)/t_android_imgmem $(B)/t_android_zshare $(B)/t_android_texlimit $(B)/t_android_lowram $(B)/t_android_livemap $(B)/t_android_smap $(B)/t_android_mapbudget $(B)/t_android_psogate $(B)/t_android_psoguard $(B)/t_android_ppcover $(B)/t_android_wbfollow $(B)/t_android_pckeep $(B)/t_android_pwlist $(B)/t_android_fmtlist $(B)/t_android_place $(B)/t_android_ovl $(B)/t_android_pace $(B)/t_android_skipwarn $(B)/t_android_gmem $(B)/t_android_fpenv $(B)/t_android_soft $(B)/t_android_qsched $(B)/t_android_poolslot $(B)/t_android_prepass $(B)/t_android_tlsig $(B)/t_android_texown $(B)/t_android_texcontent $(B)/t_android_gbar $(B)/t_android_memu $(B)/t_android_auto $(B)/t_android_dgate $(B)/t_android_glattr $(B)/t_android_imgdecl $(B)/t_android_dynsrc   # PEANUTS: t_android_glattr, t_android_imgdecl
+run: $(B)/t_android_av $(B)/t_android_input $(B)/t_android_shlib $(B)/t_android_spvpatch $(B)/t_android_imgmem $(B)/t_android_zshare $(B)/t_android_texlimit $(B)/t_android_livemap $(B)/t_android_smap $(B)/t_android_mapbudget $(B)/t_android_psogate $(B)/t_android_psoguard $(B)/t_android_ppcover $(B)/t_android_wbfollow $(B)/t_android_pckeep $(B)/t_android_pwlist $(B)/t_android_fmtlist $(B)/t_android_place $(B)/t_android_ovl $(B)/t_android_pace $(B)/t_android_skipwarn $(B)/t_android_gmem $(B)/t_android_fpenv $(B)/t_android_soft $(B)/t_android_qsched $(B)/t_android_poolslot $(B)/t_android_prepass $(B)/t_android_tlsig $(B)/t_android_texown $(B)/t_android_texcontent $(B)/t_android_gbar $(B)/t_android_memu $(B)/t_android_auto $(B)/t_android_dgate $(B)/t_android_glattr $(B)/t_android_imgdecl $(B)/t_android_dynsrc   # PEANUTS: t_android_glattr, t_android_imgdecl
 $(B)/t_android_av: t_android_av.c ../android/av_android.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. $(WEAK_HOST) -o $@ t_android_av.c
-# plat/movie_avc_android.c on Linux against a stand-in MediaCodec (stub_media/): the measured H.264 reorder bound; _prof with a profile's avc_reorder 1
-run: $(B)/t_android_mavc $(B)/t_android_mavc_prof
+# plat/movie_avc_android.c on Linux against a stand-in MediaCodec (stub_media/): the measured H.264 reorder bound
+run: $(B)/t_android_mavc
 MAVC_DEPS = t_android_mavc.c ../plat/movie_avc_android.c ../android/av_android.h ../hle_movie_avc.h ../movie_vui.h stub_media/media/NdkMediaCodec.h stub_media/media/NdkMediaFormat.h stub_media/game_profile.h
 $(B)/t_android_mavc: $(MAVC_DEPS) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -D__ANDROID__ -D__aarch64__ -Istub_media -Istub_aaudio -I.. -o $@ t_android_mavc.c
-$(B)/t_android_mavc_prof: $(MAVC_DEPS) | $(B)
-	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -D__ANDROID__ -D__aarch64__ -DDM_GAME_AVC_REORDER=1 -Istub_media -Istub_aaudio -I.. -o $@ t_android_mavc.c
 .PHONY: android-mavc
-android-mavc: $(B)/t_android_mavc $(B)/t_android_mavc_prof
+android-mavc: $(B)/t_android_mavc
 	$(B)/t_android_mavc $(QUIET)
-	$(B)/t_android_mavc_prof $(QUIET)
 $(B)/t_android_input: t_android_input.c ../android/input_map.c ../android/input_map.h ../../gfx/vk_android/vka_present_fit.h ../motion_fusion.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_input.c
 # The Android Vulkan replay's shader library reader and binding walker (dm/gfx/vk_android/vka_shlib.c, vka_bind.c) with the vendored zstd decoder, the older ABIs it plays (vka_abi_compat.h) and the write log's formats (vka_gml.h); DM_VK_SHLIB=<dmsh_vk.lib> adds the real library
@@ -565,9 +550,6 @@ $(B)/t_android_zshare: t_android_zshare.c $(VKA)/vka_zshare.h | $(B)
 # The texture cache's limit and eviction order (vka_texlimit.h; vka_tex.c vka_tex_prune_locked)
 $(B)/t_android_texlimit: t_android_texlimit.c $(VKA)/vka_texlimit.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_texlimit.c
-# A profile's low-RAM keys: the predicate (profile keys, MemTotal at most 12 GiB, DM_VK_LOW_RAM) and the image cache's ceiling (vka_lowram.h; vka_tex.c vka_low_ram, img_limit_update)
-$(B)/t_android_lowram: t_android_lowram.c $(VKA)/vka_lowram.h $(VKA)/vka_texlimit.h | $(B)
-	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_lowram.c
 # The texture cache's live images by storage address (vka_livemap.h; vka_tex.c "Live images": vka_tex_get, gpu_image_over, unref_locked)
 $(B)/t_android_livemap: t_android_livemap.c $(VKA)/vka_livemap.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_livemap.c

@@ -402,7 +402,7 @@ MESH_PRIM = collections.defaultdict(set, {p: s for p, s in MESH_PRIM.items() if 
 for _p in [p for p in MESH_PRIM if VS_OF.get(p)]:
     print(f'[RED] pixel shader {_p} is drawn with mesh programs (per-primitive inputs {sorted(MESH_PRIM[_p])}) and with vertex shaders {sorted(VS_OF[_p])[:3]}: its inputs are left per vertex', flush=True)
     del MESH_PRIM[_p]
-KIND_TEX_DYN, KIND_SAMP_DYN = 'tex_dyn', 'samp_dyn'   # the Vulkan ABI's own kinds (dmsh_abi_vk.h): Ryujinx's fallback arrays of 32 buffer textures and samplers (profile key tex_dyn_slots)
+KIND_TEX_DYN, KIND_SAMP_DYN = 'tex_dyn', 'samp_dyn'   # the Vulkan ABI's own kinds (dmsh_abi_vk.h): Ryujinx's fallback arrays of 32 buffer textures and samplers
 KIND = {abi.KIND_CBUF: 'CBUF', abi.KIND_C1: 'C1', abi.KIND_DRVCB: 'DRVCB', abi.KIND_SUPPORT: 'SUPPORT', abi.KIND_SBUF: 'SBUF', abi.KIND_SBUF_UBO: 'SBUF_UBO', abi.KIND_UBO_PTR: 'UBO_PTR',
         abi.KIND_TEX: 'TEX', abi.KIND_TBUF: 'TBUF', abi.KIND_IMG: 'IMG', abi.KIND_SAMP: 'SAMP', abi.KIND_SAMP_TEX: 'SAMP_TEX', abi.KIND_SAMP_ID: 'SAMP_ID', abi.KIND_TEX_UBO: 'TEX_UBO',
         abi.KIND_SAMP_UBO: 'SAMP_UBO', abi.KIND_TEX_C2A: 'TEX_C2A', abi.KIND_SAMP_C2A: 'SAMP_C2A', abi.KIND_TEX_POOL: 'TEX_POOL', abi.KIND_SAMP_POOL: 'SAMP_POOL',
@@ -489,7 +489,7 @@ def classify(stage, r, res, m):
     elif desc == spv.VK_STORAGE_BUFFER and re.fullmatch(r'[a-z]+_s(\d+)', nm):
         e.update(kind=abi.KIND_SBUF, index=int(re.fullmatch(r'[a-z]+_s(\d+)', nm).group(1)))   # pyright: ignore[reportOptionalMemberAccess]  # PEANUTS(upstream-candidate): the same fullmatch guarded this branch.
     elif texlike and nm.endswith(POOL_SUFFIX) and r['count'] == 32 and re.fullmatch(r'[a-z]+_(tb|s)_cb0_40000000', nm) and desc in (spv.VK_UNIFORM_TEXEL, spv.VK_SAMPLER):
-        e['kind'] = KIND_SAMP_DYN if desc == spv.VK_SAMPLER else KIND_TEX_DYN   # a texture word traced to no slot, here from c2's tables (tex_dyn_slots): the replay binds slot k at element k
+        e['kind'] = KIND_SAMP_DYN if desc == spv.VK_SAMPLER else KIND_TEX_DYN   # a texture word traced to no slot, here from c2's tables : the replay binds slot k at element k
     elif texlike and nm.endswith(POOL_SUFFIX) and r['count'] >= 33:
         e.update(kind=abi.KIND_SAMP_POOL if desc == spv.VK_SAMPLER else abi.KIND_TEX_POOL)
         if desc not in (spv.VK_SAMPLER, spv.VK_SAMPLED_IMAGE): e['kind'] = abi.KIND_UNKNOWN   # a pool of combined or storage images: not in the ABI

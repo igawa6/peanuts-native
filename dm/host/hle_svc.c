@@ -114,31 +114,19 @@ static void mem_init(void) {
 // Previously 3 GB was reported here and SetHeapSize never failed: the heap was about 150 MB smaller than on the real device, at the run entry peak the main heap had only about 18 MB left, and under high local load a timing shift made a 128 KB request return null,
 // which the guest writes to without a null check (CRASH main+0x1b36138, re-verified after merge with inv_tap).
 #define APP_POOL DM_GAME_APP_POOL   // game profile app_pool (Mario 0xCD500000)
-// The total GetInfo TotalMemorySize / TotalNonSystemMemorySize report: the pool, or a smaller value where the profile's low_ram_app_pool_mb applies (Android, its low-RAM
-// keys, vka_lowram.h) or DM_APP_POOL_MB=<MiB> is set (a test value, any device). The SDK sizes its cache of freed pages from the total it reads at startup, so a smaller
+// The total GetInfo TotalMemorySize / TotalNonSystemMemorySize report: the pool, or a smaller value where DM_APP_POOL_MB=<MiB> is set (a test value, any device). The SDK sizes its cache of freed pages from the total it reads at startup, so a smaller
 // total keeps that cache small. Only the report changes: SetHeapSize and the map limit keep the pool, so no map is refused below it, and used memory is reported as is.
 // A memory read whose used memory comes within 64 MiB of the reported total lifts it to the pool for the session (one line). hle_nvn.c's sparse-pool rule keeps app_pool
-#if defined(__ANDROID__)   // the Vulkan replay's (vka_tex.c), when it is linked in
-__attribute__((weak)) int vka_low_ram_app_pool_mb(void);
-#define LOW_RAM_APP_POOL_MB() (&vka_low_ram_app_pool_mb ? vka_low_ram_app_pool_mb() : 0)
-#else   // Mach-O has no undefined weak reference without -U at link time: the Mac host and the unit tests report the pool
-#define LOW_RAM_APP_POOL_MB() 0
-#endif
-#ifndef DM_GAME_LOW_RAM_APP_POOL_MB   // a hand-written test profile
-#define DM_GAME_LOW_RAM_APP_POOL_MB 0
-#endif
 #define REP_LIFT_MARGIN (UINT64_C(64) << 20)
 static _Atomic uint64_t g_rep_total;   // 0 until the first read
 static uint64_t reported_total(void) {
     uint64_t t = atomic_load(&g_rep_total);
     if (t) return t;
     const char *e = getenv("DM_APP_POOL_MB"); long long mb = e && *e ? atoll(e) : 0;
-    int lr = mb > 0 ? 0 : LOW_RAM_APP_POOL_MB();
-    uint64_t low = mb > 0 ? (uint64_t)mb << 20 : (uint64_t)lr << 20, exp = 0;
+    uint64_t low = mb > 0 ? (uint64_t)mb << 20 : 0, exp = 0;
     t = low && low < APP_POOL ? low : APP_POOL;
-    if (atomic_compare_exchange_strong(&g_rep_total, &exp, t) && (mb > 0 || DM_GAME_LOW_RAM_APP_POOL_MB))   // a profile without the key and no switch: no line
-        LOG("[mem] reported total %.2f GB, application pool %.2f GB (%s)", t / 1073741824.0, APP_POOL / 1073741824.0,
-            mb > 0 ? "DM_APP_POOL_MB" : lr > 0 ? "the profile's low_ram_app_pool_mb: the low-RAM keys apply" : "the low-RAM keys do not apply");
+    if (atomic_compare_exchange_strong(&g_rep_total, &exp, t) && mb > 0)   // no switch: no line
+        LOG("[mem] reported total %.2f GB, application pool %.2f GB (DM_APP_POOL_MB)", t / 1073741824.0, APP_POOL / 1073741824.0);
     return atomic_load(&g_rep_total);
 }
 static size_t image_bytes(void) { size_t n = 0; for (int i = 0; i < g_nmod; i++) if (!g_mod[i].nro) n += g_mod[i].size;   // an NRO lives in memory the game allocated (its image and bss buffers)

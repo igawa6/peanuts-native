@@ -48,9 +48,9 @@ static int fp_dav1d(void) { return 0; }
 static int hw_av1(void) { const char *e = getenv("DM_AV1_DAV1D"); return !(e && *e && *e != '0') && VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1); }
 #elif PLAT_ANDROID
 static _Atomic int g_mc_av1 = -1;   // the phone has a hardware AV1 decoder: -1 not known yet (the first stream finds out), 0 no, 1 yes
-// Profile av1_decoder dav1d (dm/games/README.md): this game's movies decode on dav1d frame-parallel (mav1_send), never on the phone's hardware decoder. Fire Emblem Fortune's
-// Weave's 2560x1440 movies on the Thor's c2.qti.av1.decoder: 22-23 fps with 521 of 1200 frames dropped (NR14_00), dav1d frame-parallel at 30 fps, 0 dropped in 1,500-1,800. DM_AV1_DAV1D_FP=1 / 0 overrides it
-static int fp_dav1d(void) { const char *e = getenv("DM_AV1_DAV1D_FP"); return e && *e ? *e != '0' : DM_GAME_AV1_DAV1D; }
+// DM_AV1_DAV1D_FP=1: movies decode on dav1d frame-parallel (mav1_send), never on the phone's hardware decoder. Fire Emblem Fortune's
+// Weave's 2560x1440 movies on the Thor's c2.qti.av1.decoder: 22-23 fps with 521 of 1200 frames dropped (NR14_00), dav1d frame-parallel at 30 fps, 0 dropped in 1,500-1,800. Off by default
+static int fp_dav1d(void) { const char *e = getenv("DM_AV1_DAV1D_FP"); return e && *e && *e != '0'; }
 static int hw_av1(void) { const char *e = getenv("DM_AV1_DAV1D"); return !(e && *e && *e != '0') && atomic_load(&g_mc_av1) != 0 && !fp_dav1d(); }
 #else
 static int fp_dav1d(void) { return 0; }
@@ -537,7 +537,7 @@ void mav1_set_time(mav1 *a, int64_t ts) {   // the next temporal unit's time, wh
 #endif
 }
 
-// ---- Frame-parallel dav1d (profile av1_decoder dav1d) ----
+// ---- Frame-parallel dav1d (DM_AV1_DAV1D_FP) ----
 // Fire Emblem Fortune's Weave's movies are single-tile 2560x1440, so inside one frame dav1d can only overlap parsing, reconstruction and the post-filters; one frame in flight left a decode waiting for
 // its whole picture. Frame-parallel decoding keeps up to max_frame_delay frames in flight: a picture leaves that many packets later, through the callback, with its packet's
 // timestamp (Dav1dData.m.timestamp). DM_DAV1D_THREADS (task threads, 1-16) and DM_DAV1D_FRAME_DELAY (frames in flight, 1-8); defaults from the Pad 3 A/B (NR14_00 at 50-70 Mbit/s):
@@ -555,7 +555,7 @@ static int fp_ready(mav1 *a) {
     int thr, delay; fp_threads(&thr, &delay);
     st.n_threads = thr; st.max_frame_delay = delay; st.logger.cookie = a; st.logger.callback = d_log;
     if (dav1d_open(&a->dav1d, &st)) { a->dav1d = NULL; if (!a->red++) LOG("[RED] movie: dav1d could not be opened"); return 0; }
-    static int opens; if (opens++ < 64) LOG("[movie] AV1: dav1d %s decoding frame-parallel (profile av1_decoder dav1d / DM_AV1_DAV1D_FP), %d task threads, up to %d frames in flight (DM_DAV1D_THREADS / DM_DAV1D_FRAME_DELAY)",
+    static int opens; if (opens++ < 64) LOG("[movie] AV1: dav1d %s decoding frame-parallel (DM_AV1_DAV1D_FP), %d task threads, up to %d frames in flight (DM_DAV1D_THREADS / DM_DAV1D_FRAME_DELAY)",
                                       dav1d_version(), thr, delay);
     return 1;
 }
