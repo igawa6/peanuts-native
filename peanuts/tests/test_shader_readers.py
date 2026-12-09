@@ -48,7 +48,8 @@ def samples(r):
         if r.name == 'ue3' and b == bytes.fromhex('c1832a9e'): h[4] = 1   # a package: the tag, then a positive file version (UE3)
         if r.name == 'bnd2_v2': h[0:4] = b'bnd2'   # a version 2 bundle: the tag, then the version
         out.append((f'magic {b!r} at {o}', path, bytes(h), job or (path, rel)))
-    if not r.magics: out.append(('its job', path, bytes(sr.HEAD), job))
+    if not r.magics and r.job is None: out.append(('its file name', '/sample/file.zxnb', bytes(sr.HEAD), ('/sample/file.zxnb', 'file.zxnb')))   # zxnb: no magic, claimed by name
+    elif not r.magics: out.append(('its job', path, bytes(sr.HEAD), job))
     if r.name == 'kt': out.append(('a chunked zlib .gz', '/sample/file.gz', b'\0\0\1\0' + bytes(12), (path, rel)))
     return out
 
@@ -81,7 +82,7 @@ class Registry(unittest.TestCase):
                 self.assertTrue(r.job is None or r.job == sr.ANY_JOB or isinstance(r.job, (bytes, str)))
 
     def test_one_catch_all_after_every_job_reader(self):
-        bare = [i for i, r in enumerate(sr.READERS) if not r.magics and r.job in (None, sr.ANY_JOB)]
+        bare = [i for i, r in enumerate(sr.READERS) if not r.magics and r.job in (None, sr.ANY_JOB) and not (r.job is None and r.own_takes)]   # a file reader of no magic claims by its takes (zxnb)
         self.assertEqual([sr.READERS[i].name for i in bare], ['linkdata'], 'a reader that claims nothing but linkdata, the catch-all of archive jobs')
         self.assertEqual(sr.READERS[bare[0]].job, sr.ANY_JOB)
         later = [r.name for r in sr.READERS[bare[0] + 1:] if r.job is not None]
@@ -109,7 +110,7 @@ class Registry(unittest.TestCase):
             with self.subTest(r.name):
                 if r.name in SAME: self.assertLessEqual({getattr(ss, n) for n in SAME[r.name]}, {b for _, b in r.magics})
                 if r.name in TAGS: self.assertEqual(r.job, getattr(ss, TAGS[r.name]))
-        self.assertEqual(set(SAME) | set(TAGS) | {'arh', 'linkdata', 'bdt', 'p3a', 'heaps', 'snowdrop', 'vbf', 'ycd', 'hvp', 'eabig', 'bnd2_v2'}, {r.name for r in sr.READERS},
+        self.assertEqual(set(SAME) | set(TAGS) | {'arh', 'linkdata', 'bdt', 'p3a', 'heaps', 'snowdrop', 'vbf', 'ycd', 'hvp', 'eabig', 'bnd2_v2', 'zxnb'}, {r.name for r in sr.READERS},
                          'a new reader: add its claim\'s shader_split constant to SAME / TAGS, or its name to the readers without one')
 
     def test_names_asked_of_shader_split_exist(self):
