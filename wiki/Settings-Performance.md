@@ -60,6 +60,7 @@ Not every game shows every row. A row appears only when the game's profile has t
   - Most games: **Default**, **The game's own**, **60**, **30**, **20**, **15 fps**. The app writes the cap into the game's own frame limiter, so the game runs at that rate and at the right speed. A rate the game cannot hold is greyed.
   - A game whose speed follows its frame rate (Donkey Kong Bananza, Splatoon Raiders, Ocarina of Time, Pokopia): a frame limit instead, **60 / 45 / 40 / 30 / 20 fps**.
   - A game that picks its own frame rate: the row says "This game picks its own frame rate" and has no choices (it is learned from an earlier run).
+  - Before a game's first run, the caps the app cannot confirm yet show greyed with "unknown until the first run". The app knows them up front where the game's profile or its prepared code names the game's frame limiter (an Unreal Engine game, for example); the others open up once the game has run for about 30 seconds.
 - **When to toggle:** a lower cap leaves the GPU and CPU less to do; use it when the game cannot hold its rate anyway and swings between values.
 - **What to expect:** 40 and 45 are not offered for most games because a game that steps its logic by its present interval runs at the wrong speed there; a stored 40 or 45 reads as 30. For Pokopia the cap only limits how often the picture is shown, not the game itself, and the page marks it **Experimental**: expect bugs such as the game running slower or faster.
 - **Default:** follows Settings, then the game's profile (for example 60 or 30).

@@ -501,7 +501,7 @@ Games take the handheld's own buttons and sticks, external controllers and on-sc
 
 Most supported games run at 60 fps on the Thor. A few games that are 30 on the Switch run at 60 here because the app changes the game's frame step, for example Octopath Traveler 0 and Pokémon Sword. Some games lower their own rate in heavy scenes. The speed settings are **Frame rate cap**, **Hold 60 fps** and **Full game speed**.
 
-**Frame rate cap** lists only the caps the game can hold. A cap above the highest refresh rate of your screen shows greyed out and says why; a cap you saved before stays saved and runs at the screen's rate. Some picks apply at the game's next start, and the row says so.
+**Frame rate cap** lists only the caps the game can hold. Before a game's first run, caps the app cannot confirm yet show greyed out with "unknown until the first run"; they open up once the game has run. A cap above the highest refresh rate of your screen shows greyed out and says why; a cap you saved before stays saved and runs at the screen's rate. Some picks apply at the game's next start, and the row says so.
 
 Games that used to start at their own rate (**Game owned**) until you picked a cap now start at **60 fps**, or 30 where the game has no 60. This covers, among others, Star Ocean The Second Story R, Hogwarts Legacy, Kirby and the Forgotten Land, Diablo III and Yoshi's Crafted World. **Game owned** is still in the list, and a cap you picked before stays.
 

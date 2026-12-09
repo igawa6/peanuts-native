@@ -843,6 +843,8 @@ final class GameSettings {
             return;
         }
         int[] choices = FrameRateCaps.targetMenu(), offered = Prefs.offeredCaps(a, g.titleId);   // PEANUTS: 40 and 45 where the game's engine rows hold them (Prefs.offeredCaps)
+        // before a first run the host has not said (#2238): a cap the pack does not confirm may still come with the run (Unreal's 40 and 45, a Frostbite main)
+        String why = Prefs.ownRate(a, g.titleId) || Prefs.hostRates(a, g.titleId) >= 0 ? ", unavailable for this game" : ", unknown until the first run";
         int n = choices.length;
         boolean[] enabled = new boolean[n + 2]; enabled[0] = enabled[1] = true;
         String[] labels = new String[n + 2];
@@ -859,7 +861,7 @@ final class GameSettings {
         for (int k = 0; k < n; k++) {
             labels[k + 2] = (choices[k] == 0 ? "Game owned" : MainActivity.capLabel(choices[k]));   // PEANUTS: frame rate caps (0.1.8)
             enabled[k + 2] = FrameRateCaps.contains(offered, choices[k]);
-            if (!enabled[k + 2]) labels[k + 2] += ", unavailable for this game";
+            if (!enabled[k + 2]) labels[k + 2] += FrameRateCaps.contains(FrameRateCaps.targetCaps(tp, FrameRateCaps.ALL_RATES), choices[k]) ? why : ", unavailable for this game";   // 90, 120 and a rate fps_modes leaves out: never
             if (own && choices[k] == cur) checked = k + 2;
         }
         new PadFocus.Builder(a).setTitle("Frame rate cap · " + g.name).setSingleChoiceItems(capItems(a, labels, enabled), checked, (x, w) -> {
