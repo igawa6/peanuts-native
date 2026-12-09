@@ -106,6 +106,8 @@ typedef struct {
     uint32_t sparse_plain_all;   // PEANUTS: profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_mirror_mip)
     uint32_t baseline;   // PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
     uint32_t address_space;   // game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)
+    uint32_t ikb_appear_delay;   // PEANUTS: game.tsv ikb_appear_delay (hle_swkbd.c h_ikb_Appear)
+    uint32_t ikb_word_guard;   // PEANUTS: game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 
