@@ -444,8 +444,8 @@ uint64_t nvn_pool_live(const void *pool, unsigned *flags, int *sparse) {
 // What is not covered: a shader that dereferences a raw pointer (raw global memory, vka_draw.c gmem_map) into a shader-code pool that no command named. Such a pointer
 // comes from the game's own data, not from NVN; the replay's pointer table holds placed memory only, so the load would read the sink (a wrong picture, no fault). Run with
 // DM_VK_SHPOOL_LOG=1 first: it lists every use of each shader-code pool (count and bytes by kind) with the pools placed as before, so a game that keeps data there shows
-// it with DM_VK_PLACE_SHADER_POOLS=1. A pointer of that kind into a pool no NVN call names was already the sink's for every other pool the replay places lazily
-// (DM_VK_PLACE_LAZY); a shader-code pool differs only in that its address taken no longer places it.
+// it with DM_VK_PLACE_SHADER_POOLS=1. A pointer of that kind into a pool no NVN call names was already the sink's for every other pool the replay places lazily;
+// a shader-code pool differs only in that its address taken no longer places it.
 // DM_VK_SHPOOL_LOG=1 (read once): one line per pool and kind of use, the first time (uncapped: each pool once per kind), and a summary at presents 60 and 300 and every
 // 1800 after. The table: of the live shader-code pools (at most SHP_MAX: past it a pool is placed as before and said once), read at record time without a
 // lock (a sequence count; writers are Initialize and Finalize). With DM_VK_PLACE_SHADER_POOLS=1 and no log: no table, one relaxed load per recorded draw or bind

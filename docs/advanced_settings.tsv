@@ -569,7 +569,6 @@ DM_VK_EVENT_WAIT	developer	Graphics			text			both
 DM_VK_FB_LOOP	developer	Diagnostics			text			both						
 DM_VK_FD_ALIAS	developer	Graphics			text			both						
 DM_VK_FG	developer	Graphics			text			both						
-DM_VK_FG_OWNFMT	developer	Diagnostics			text			both						
 DM_VK_FG_REFRESH_CAP	developer	Graphics			text			both						
 DM_VK_FOUT_COMPS	developer	Graphics			text			both						
 DM_VK_FRAME_RATE	developer	Memory			text			both						
@@ -618,7 +617,6 @@ DM_VK_GSR2_VLO	developer	Diagnostics			text			both
 DM_VK_GSR2_VREJ	developer	Diagnostics			text			both						
 DM_VK_GS_CLAIM	developer	Graphics			text			both						
 DM_VK_GS_FILL	developer	Graphics			text		1 with Qualcomm's driver, 0 with others	both						
-DM_VK_GS_LINK	developer	Graphics			text			both						
 DM_VK_GS_SPV	internal	Diagnostics			text			both						test harness
 DM_VK_GUEST_FPCR	developer	Diagnostics			text			both						
 DM_VK_GW_SORT_KEEP	developer	Graphics			text			both						
@@ -654,12 +652,10 @@ DM_VK_MDI_GPU	developer	Graphics			text			both
 DM_VK_MEMLOG	developer	Diagnostics			text			both						
 DM_VK_MEMU_LIB	internal	Diagnostics			text			both						test harness
 DM_VK_MEMU_OUT	internal	Diagnostics			text			both						test harness
-DM_VK_MEM_LOCK_WHOLE	developer	Diagnostics			text			both						
 DM_VK_MESH	developer	Graphics			text		On; off with Qualcomm's driver, where mesh draws go through compute	both						
 DM_VK_MESH_EMU	developer	Graphics			text			both						
 DM_VK_MESH_EMU_BAR	developer	Graphics			text			both						
 DM_VK_MESH_EMU_MB	developer	Graphics			text			both						
-DM_VK_MESH_IND	developer	Graphics			text			both						
 DM_VK_MESH_LOG	developer	Diagnostics			text			both						
 DM_VK_MESH_PREPASS_DEPTH	developer	Graphics			text			both						
 DM_VK_MESH_PREPASS_SIDE	developer	Graphics			text			both						
@@ -699,10 +695,8 @@ DM_VK_PFB_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_PICTURE_ASPECT	developer	Graphics			text			both						
 DM_VK_PICTURE_SIZE	developer	Graphics			text			both						
 DM_VK_PLACED	developer	Diagnostics			text			both						
-DM_VK_PLACED_PROBE	developer	Graphics			text			both						
 DM_VK_PLACE_GRANULE_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_JOIN_MB	developer	Diagnostics			text			both						
-DM_VK_PLACE_LAZY	developer	Graphics			text			both						
 DM_VK_PLACE_PART_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_SHADER_POOLS	developer	Memory			text			both						
 DM_VK_POOL_FB	developer	Memory			text			both						
@@ -712,7 +706,6 @@ DM_VK_PRESENT_DEADLINE	developer	Performance			text			both
 DM_VK_PRESENT_GATE_WAIT	developer	Performance			text		30 ms with Turnip, 0 (off) with other drivers	both						
 DM_VK_PRESENT_GRID	developer	Performance			text			both						
 DM_VK_PRESENT_NEAREST	developer	Performance			text			both						
-DM_VK_PRESENT_OWNFMT	developer	Diagnostics			text			both						
 DM_VK_PRESENT_PREWAIT	developer	Diagnostics			text			both						
 DM_VK_PRESENT_SGSR	developer	Graphics			text			both						
 DM_VK_PRESENT_TL_NO_PREWAIT	developer	Performance			text			both						
@@ -789,7 +782,6 @@ DM_VK_SPARSE_PLAIN_ALL	developer	Graphics			text			both
 DM_VK_SPARSE_PLAIN_TRACK	developer	Graphics			text			both						
 DM_VK_SPARSE_RES	developer	Graphics			text			both						
 DM_VK_SPARSE_RES_MB	developer	Graphics			text			both						
-DM_VK_SPEC_FOLD	developer	Graphics			text			both						
 DM_VK_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_SPV_OVERRIDE	developer	Diagnostics			text			both						
 DM_VK_STATS	developer	Diagnostics			text			both						
@@ -838,7 +830,6 @@ DM_VK_UB_PEEK_DONE	developer	Diagnostics			text			both
 DM_VK_UNPLACE_REMAP	developer	Diagnostics			text			both						
 DM_VK_UPGRADE_INPUTS	developer	Diagnostics			text			both						
 DM_VK_UPGRADE_VALIDATE	developer	Graphics			text			both						
-DM_VK_UPLOAD_BATCH	developer	Graphics			text			both						
 DM_VK_UPLOAD_BATCH_MB	developer	Graphics			text			both						
 DM_VK_UPLOAD_INFLIGHT_MB	developer	Graphics			text			both						
 DM_VK_UPLOAD_MT	developer	Graphics			text			both						

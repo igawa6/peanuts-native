@@ -50,7 +50,7 @@ static int vka_placed_probe(void) {
     }
     vk.vkFreeMemory(V.dev, mem, NULL);
     VLOG("placed maps: not advertised by the driver; a placed map %s (vkMapMemory2 %d, asked %p, got %p)%s", ok ? "works" : "does not work", r, at, q,
-         ok ? ": used without the extension (DM_VK_PLACED_PROBE=0: off)" : "");
+         ok ? ": used without the extension" : "");
     return ok;
 }
 
@@ -363,11 +363,8 @@ static int init_once(void) {
     if (!vk.vkMapMemory2KHR || !vk.vkUnmapMemory2KHR) V.placed = V.placed_range = 0;
     // A driver that has the placed map but does not advertise it (Qualcomm 512.863 on the Adreno 740: the strings and vkMapMemory2 are in the driver, the extension is
     // not reported and cannot be enabled): try one placed map of a small allocation at a reserved address; when it lands there, use placed maps without enabling the
-    // extension (whole allocations only, no unmap-reserve). DM_VK_PLACED_PROBE=0 turns the try off
-    if (!V.placed && vk.vkMapMemory2KHR && vk.vkUnmapMemory2KHR) {
-        const char *e = getenv("DM_VK_PLACED_PROBE");
-        if (!e || strcmp(e, "0")) V.placed = vka_placed_probe();
-    }
+    // extension (whole allocations only, no unmap-reserve).
+    if (!V.placed && vk.vkMapMemory2KHR && vk.vkUnmapMemory2KHR) V.placed = vka_placed_probe();
     if (!V.placed && x_fd && vka_fd_enabled()) {
         char why[160]; V.fd_alias = vka_fd_probe(&vk, V.pd, V.dev, &V.memp, V.bda, why, sizeof why);
         VLOG("exported guest memory alias: %s (%s; DM_VK_FD_ALIAS=0: off)", V.fd_alias ? "on" : "unavailable", why);
@@ -1089,8 +1086,7 @@ void vka_scratch_retire(uint64_t fence) { retire(0, fence); }
 // scope covers every later submission. Its staging retires when the GPU reaches the batch's value on the upload timeline, not at the fence of the submission it was made
 // in: one submission that makes hundreds of images (Mario Kart World 1.8.0 at boot: 29,000 images, 1.5 GB of staging in one submission) no longer holds all of it.
 // When the batches in flight hold more than DM_VK_UPLOAD_INFLIGHT_MB (live, default 256) of staging, the replay thread waits for the oldest. Only a new image is safe here:
-// nothing recorded earlier in the submission reads it (a re-upload of a live image stays in the submission, in order with the draws before it). DM_VK_UPLOAD_BATCH=0 (live)
-// records first contents into the submission, as before
+// nothing recorded earlier in the submission reads it (a re-upload of a live image stays in the submission, in order with the draws before it).
 enum { NUP = 16 };
 static struct { VkCommandBuffer cb; uint64_t val; } g_ub[NUP];
 static VkCommandPool g_upool; static uint64_t g_uval; static int g_ui = -1; static unsigned g_unext;   // g_ui: the open batch's slot (-1: none); replay thread only
@@ -1105,7 +1101,6 @@ static int up_wait(uint64_t v) {   // 1 = the upload timeline reached v
         else VRED("upload batch %llu: the wait failed after %.2f s (%d%s)", (unsigned long long)v, (now_ns() - t0) / 1e9, r, r == VK_ERROR_DEVICE_LOST ? ": the device is lost" : ""); } }
     return !r || vka_hung();
 }
-int vka_up_on(void) { return VKA_ENV("DM_VK_UPLOAD_BATCH", 1) != 0; }
 VkCommandBuffer vka_up_begin(void) {
     if (g_ui < 0) {
         static int failed; if (failed) return VK_NULL_HANDLE;

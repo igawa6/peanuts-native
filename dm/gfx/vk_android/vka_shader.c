@@ -686,11 +686,10 @@ VkShaderModule vka_shader_gs_module(vka_shader *s) {
 // A task or mesh shader's base module with its specialization constants made plain constants, the GL depth one (DMSH_VK_SPEC_GL_DEPTH) set to gl, when it reads a subgroup
 // lane built-in (vka_spv_spec_freeze: Qualcomm's driver reads the lane as 0 in a compute or mesh module with any specialization constant, and the translated mesh code takes
 // its vertex and primitive slots from the lane). Made once per value; VK_NULL_HANDLE: the module needs none, its pipelines take the base module and VkSpecializationInfo
-// On by default (DM_VK_SPEC_FOLD=0 turns it off). Right lanes once made the plane stores of the translator's mesh code (a chain of per-component stores into the output
+// Right lanes once made the plane stores of the translator's mesh code (a chain of per-component stores into the output
 // arrays at a lane-derived vertex) run Qualcomm's compiler out of memory; the translator now stores them into a workgroup copy written to the outputs once (docs/reference/shaders.md,
 // "Mesh plane stores into outputs exhaust Qualcomm's compiler"), which needs a library of that chain
 VkShaderModule vka_shader_spec_module(vka_shader *s, int gl) {
-    if (!VKA_ENV("DM_VK_SPEC_FOLD", 1)) return VK_NULL_HANDLE;
     gl = gl != 0;
     pthread_mutex_lock(&g_mu); VkShaderModule have = s->frz[gl]; int none = s->frz_none; pthread_mutex_unlock(&g_mu);
     if (have || none) return have;
@@ -721,7 +720,7 @@ static uint32_t *base_words(vka_shader *s, size_t *nb, char *err, size_t errn) {
     return m ? lib_words(s->lib, s->e, m, nb, err, errn) : NULL;
 }
 VkShaderModule vka_shader_gs_link_module(vka_shader *gs, vka_shader *vs, vka_shader *fs, int claim) {
-    if (!gs || !vs || !fs || !VKA_ENV("DM_VK_GS_LINK", 1)) return VK_NULL_HANDLE;
+    if (!gs || !vs || !fs) return VK_NULL_HANDLE;
     pthread_mutex_lock(&g_mu);
     for (struct vka_gslink *l = gs->gslink; l; l = l->next) if (l->vs == vs->key && l->fs == fs->key && l->claim == claim) { VkShaderModule m = l->mod; pthread_mutex_unlock(&g_mu); return m; }
     pthread_mutex_unlock(&g_mu);

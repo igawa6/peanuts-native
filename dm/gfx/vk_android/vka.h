@@ -210,7 +210,6 @@ void vka_scratch_retire(uint64_t fence);            // everything handed out sin
 // be begun, the upload stops). vka_up_cur: after such a loop, the open batch when cb was a batch. vka_up_flush: the open batch to the queue (before every part or
 // submission the replay hands to the queue)
 extern _Thread_local int vka_scr_up;
-int vka_up_on(void);
 VkCommandBuffer vka_up_begin(void);
 void vka_up_end(void);
 VkCommandBuffer vka_up_point(VkCommandBuffer cb);
