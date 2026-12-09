@@ -1110,7 +1110,7 @@ uint64_t vka_vwin_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *
     pthread_mutex_lock(&g_vwmu);
     vwin *w = NULL; for (int i = 0; i < g_nvw && !w; i++) if (g_vw[i].lo <= addr && addr + len <= g_vw[i].hi) w = &g_vw[i];
     if (!w) w = vw_new(lo, hi);
-    if (w && vw_sync(w)) { *buf = w->buf; *off = addr - w->lo; r = len; }
+    if (w && vw_sync(w) && w->np > 0) { *buf = w->buf; *off = addr - w->lo; r = len; }   // no piece placed: 0, so the caller keeps the first run (or counts it unplaced)
     pthread_mutex_unlock(&g_vwmu);
     return r;
 }
