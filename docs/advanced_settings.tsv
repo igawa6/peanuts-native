@@ -127,7 +127,6 @@ DM_GPU_CAPTURE	internal	Diagnostics			text			both						Mac or iOS only
 DM_GPU_CAPTURE_DIR	developer	Diagnostics			text			both						
 DM_GPU_CAPTURE_KEEP	developer	Diagnostics			text			both						
 DM_GRAPHICS_SCALE	developer	Game			text			both						
-DM_GRAPHICS_SIZE	developer	Game			text			both						
 DM_GUEST_BASE	developer	Diagnostics			text			both						
 DM_GUEST_SPAWN_TEST	developer	Diagnostics			text			both						
 DM_GUEST_VULKAN	internal	Graphics			text			game						Launcher verifies the embedded shader bank [PEANUTS]
