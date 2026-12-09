@@ -5,7 +5,8 @@
 #
 # A reader module holds:
 #   MAGICS   ((offset, bytes), ...): the magics it claims. An offset >= 0 is in the file's first 16 bytes (scan_file_in's head), and any one of them takes the
-#            file; a negative offset is from the end of the file, which the reader checks itself (its takes and scan). () for a reader of archive jobs only
+#            file; a negative offset is from the end of the file, which the reader checks itself (its takes and scan). () for a reader of archive jobs only,
+#            or for a format with no magic at all that its takes claims by the file's name (zxnb: raw DEFLATE)
 #   JOB      None: a file job or an archive job alike; '*': an archive job only (the job's third item, made by the reader's *_jobs in shader_split.py
 #            scan_jobs); any other value: an archive job whose third item starts with that tag
 #   takes    (optional) takes(ss, path, rel, head, args) → bool, in place of the MAGICS test when the claim is more than a magic in the head (a second
@@ -25,14 +26,14 @@
 #   KIND       (optional) its name in shader_map.tsv's kind line, shown only when one of its shaders is in the map
 import ssr_vfs3, ssr_arh, ssr_nlg, ssr_idrk, ssr_trinity, ssr_pdat, ssr_zip, ssr_ue_legacy, ssr_ue_io, ssr_frostbite, ssr_pkz, ssr_cra, ssr_d3cpk
 import ssr_ttdat, ssr_cpk, ssr_mvgl, ssr_kpka, ssr_smash_arc, ssr_drp, ssr_bdt, ssr_linkdata, ssr_bnd2_v2, ssr_bnd2, ssr_p3a, ssr_iga, ssr_heaps, ssr_kt, ssr_ue3
-import ssr_vc2k_main
-import ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs
+import ssr_vc2k_main, ssr_mgfx10_main
+import ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs, ssr_zxnb
 
 ANY_JOB = '*'
 ORDER = (ssr_vfs3, ssr_arh, ssr_nlg, ssr_idrk, ssr_trinity, ssr_pdat, ssr_zip, ssr_ue_legacy, ssr_ue_io, ssr_frostbite, ssr_pkz, ssr_cra, ssr_d3cpk,
          ssr_ttdat, ssr_cpk, ssr_mvgl, ssr_kpka, ssr_smash_arc, ssr_drp, ssr_bdt, ssr_linkdata, ssr_bnd2_v2, ssr_bnd2, ssr_p3a, ssr_iga, ssr_heaps, ssr_kt, ssr_ue3,
-         ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs)
-MAIN = (ssr_vc2k_main,)
+         ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs, ssr_zxnb)
+MAIN = (ssr_vc2k_main, ssr_mgfx10_main)
 SINGLE_STAGE = tuple(t for m in MAIN for t in getattr(m, 'SINGLE_STAGE', ()))
 KINDS = tuple((m.KIND, m.TAG) for m in MAIN if getattr(m, 'KIND', None))
 HEAD = 16   # the bytes of a file's start scan_file_in reads
