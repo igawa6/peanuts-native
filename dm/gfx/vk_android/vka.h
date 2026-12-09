@@ -464,7 +464,7 @@ int vka_bar_scoped(void);   // PEANUTS: DM_VK_BAR_SCOPED (live, default 1); 0: e
 extern _Atomic(VkCommandBuffer) vka_disp_pend;
 void vka_disp_settle(VkCommandBuffer cb);
 void vka_disp_census(uint64_t frame);   // the dispatches since the last call by shader and call site, one log line (vka_exec.c's statistics, every 1,800 frames)
-void vka_dobj_census(uint64_t frame);   // DM_VK_DISP_OBJ: the dispatch objects line(s), every DM_VK_DISP_OBJ_EVERY frames (vka_draw.c)
+void vka_dobj_census(uint64_t frame);   // DM_VK_DISP_OBJ: the dispatch objects line(s), every 600 frames (vka_draw.c)
 // DM_VK_GPUPROF (vka_gprof.c): GPU timestamps between the steps of a profiled frame
 extern int vka_gp_active;
 int vka_gp_split(void);   // DM_VK_GPUPROF_SPLIT of the frame being profiled, 0 when none is

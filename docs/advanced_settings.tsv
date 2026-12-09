@@ -545,7 +545,6 @@ DM_VK_DISPATCH_ORDER	developer	Graphics			text			both
 DM_VK_DISPATCH_SKIP	developer	Diagnostics			text			both						
 DM_VK_DISPATCH_SKIP_KEY	developer	Diagnostics			text			both						
 DM_VK_DISP_OBJ	developer	Diagnostics			text			both						
-DM_VK_DISP_OBJ_EVERY	developer	Diagnostics			text			both						
 DM_VK_DLOOP_KEEP	developer	Graphics			text			both						
 DM_VK_DLSS	developer	Graphics			text			both						
 DM_VK_DLSS_JX	developer	Diagnostics			text			both						
@@ -568,7 +567,6 @@ DM_VK_ENC_SPIN	developer	Performance			text			both
 DM_VK_ENC_TAIL	developer	Graphics			text			both						
 DM_VK_EVENT_GATE	developer	Graphics			text			both						
 DM_VK_EVENT_LOG	developer	Diagnostics			text			both						
-DM_VK_EVENT_PARK_MS	developer	Diagnostics			text			both						
 DM_VK_EVENT_WAIT	developer	Graphics			text			both						
 DM_VK_FB_LOOP	developer	Diagnostics			text			both						
 DM_VK_FB_PIN	developer	Diagnostics			text			both						
@@ -657,9 +655,7 @@ DM_VK_MAPS	developer	Graphics			text			both
 DM_VK_MAPS_BUDGET	developer	Graphics			text			both						
 DM_VK_MAPS_CACHE	developer	Diagnostics			text			both						
 DM_VK_MAPS_COMPACT	developer	Graphics			text			both						
-DM_VK_MAPS_COMPACT_N	developer	Graphics			text			both						
 DM_VK_MAPS_HIST	developer	Diagnostics			text			both						
-DM_VK_MAPS_PERIOD_S	developer	Diagnostics			text			both						
 DM_VK_MDI_GPU	developer	Graphics			text			both						
 DM_VK_MEMLOG	developer	Diagnostics			text			both						
 DM_VK_MEMU_LIB	internal	Diagnostics			text			both						test harness
@@ -736,15 +732,12 @@ DM_VK_PREWARM_HEAVY_MS	developer	Graphics			text			both
 DM_VK_PREWARM_KEEP	developer	Graphics			text			both						
 DM_VK_PREWARM_MAX	developer	Graphics			text			both						
 DM_VK_PREWARM_MEM_MB	developer	Memory			text			both						
-DM_VK_PREWARM_OVERLAP	developer	Graphics			text			both						
 DM_VK_PREWARM_SEED	developer	Graphics			text			both						
 DM_VK_PREWARM_WHY	developer	Diagnostics			text			both						
 DM_VK_PROF	developer	Diagnostics			text			both						
 DM_VK_PRUNE_MS	developer	Graphics			text			both						
 DM_VK_PSO_ASYNC	advanced	Performance	Background pipelines		toggle			game		Game settings > Background pipelines				
-DM_VK_PSO_FAIR_MS	developer	Performance			text			both						
 DM_VK_PSO_LINK_NOW	developer	Performance			text			both						
-DM_VK_PSO_ORDER	developer	Performance			text			both						
 DM_VK_PSO_PARTS_DELTA	developer	Performance			text			both						
 DM_VK_PSO_PARTS_KEEP_MB	developer	Performance			text			both						
 DM_VK_PSO_PREFETCH	developer	Performance			text			both						

@@ -4030,7 +4030,7 @@ void vka_disp_census(uint64_t frame) {
 // and the number of objects grows. Whether the game keeps objects it should have retired (waiting for something the host answers) or simply has more of them shows in their
 // lives: DM_VK_DISP_OBJ=<hex key>[,…] (or 1: every compute shader; restart) takes each dispatch of those shaders as one object's, known by the guest addresses of the
 // storage buffers it binds (and, as a second reading, of storage and uniform buffers: a uniform buffer from a ring changes every frame, one of the object's own does not),
-// and every DM_VK_DISP_OBJ_EVERY frames (default 600, live) logs per shader (`dispatch objects`) how many objects ran, how many appeared and how many stopped running since
+// and every 600 frames logs per shader (`dispatch objects`) how many objects ran, how many appeared and how many stopped running since
 // the last line, their ages, and what the first 8 words of the object's first storage buffer held when its last dispatch was recorded (the CPU's view, which is what the
 // GPU left there by then): how many changed since the last line and how many are all zeros, and the oldest object's words. A second line (`dispatch objects: SyncWait`)
 // counts the game's nvnSyncWait answers and nvnQueueFinish calls in the same frames (hle_nvn.c nvn_sync_wait_n)
@@ -4045,7 +4045,7 @@ static int dobj_on(uint64_t key) {
         if (q && !strcmp(q, "1")) g_do_all = 1;
         else for (; q && *q && g_do_nk < 64;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; g_do_keys[g_do_nk++] = k; q = *e == ',' ? e + 1 : e; }
         if ((g_do_all || g_do_nk) && !(g_do = calloc(DO_N, sizeof *g_do))) { g_do_all = 0; g_do_nk = 0; }
-        if (g_do) VLOG("dispatch objects (DM_VK_DISP_OBJ): %s, a line every DM_VK_DISP_OBJ_EVERY frames", g_do_all ? "every compute shader" : "the shaders listed");
+        if (g_do) VLOG("dispatch objects (DM_VK_DISP_OBJ): %s, a line every 600 frames", g_do_all ? "every compute shader" : "the shaders listed");
     }
     if (!g_do) return 0;
     if (g_do_all) return 1;
@@ -4076,7 +4076,7 @@ static void dobj_note(uint64_t key, const vka_res *r, int n) {
     }
 }
 void vka_dobj_census(uint64_t frame) {
-    if (!g_do || frame < g_do_frame + (uint64_t)VKA_ENV("DM_VK_DISP_OBJ_EVERY", 600)) return;
+    if (!g_do || frame < g_do_frame + 600) return;
     uint64_t ws = g_do_frame, nf = frame - ws;
     static struct { uint64_t key, nd, live[2], born[2], gone[2], age[3], chg, zero; const dobj *old; } k[DO_K]; int nk = 0;
     memset(k, 0, sizeof k);

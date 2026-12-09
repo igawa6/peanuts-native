@@ -49,6 +49,8 @@ static inline int vkpg_cap_default(int turnip) { return turnip ? 1 : VKPG_CAP; }
 // one compile at a time). So a thread takes the job of least predicted cost (its shaders' SPIR-V bytes; a shader in .heavy last), except that the oldest job takes its
 // turn once it has waited fair_ns and the cheapest picks have had at least as much compile time as the oldest ones (credit: compile ns of cheapest picks minus those of
 // oldest picks). A burst of cheap pipelines is made at once, and the slow ones still get at least half of the compile time while they wait.
+enum { VKPG_FAIR_MS = 2000 };   // how long the oldest job waits before it takes turns with the cheapest
+#define VKPG_FAIR_NS ((uint64_t)VKPG_FAIR_MS * 1000000ull)
 static inline int vkpg_take_oldest(uint64_t oldest_wait_ns, uint64_t fair_ns, int64_t credit) { return oldest_wait_ns >= fair_ns && credit >= 0; }
 
 // The gate's state (the caller's lock): compiles running, how many of them are of a known long shader, and the threads waiting (not counting the one asking)
