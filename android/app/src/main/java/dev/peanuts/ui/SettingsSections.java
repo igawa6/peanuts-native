@@ -136,11 +136,30 @@ public final class SettingsSections {
         for (String[] g : GLANCE) {
             if (!g[0].equals(s.key)) continue;
             for (int i = 1; i + 1 < g.length; i += 2) {
-                CharSequence v = value.apply(g[i]);
+                CharSequence v = shorten(g[i], value.apply(g[i]));
                 if (v != null && v.length() > 0 && v.length() <= GLANCE_LONGEST) out.add(new String[] {g[i + 1], v.toString()});
             }
         }
         return out;
+    }
+
+    /**
+     * A row's value as its card shows it: Played the time alone ("12 h 40 min", not "12 h 40 min across 10 games"), GPU driver its name without the Vulkan
+     * version in brackets, cut to fit when the name is still long; the page itself keeps the full value. Other values as they are
+     */
+    static CharSequence shorten(String title, CharSequence v) {
+        if (v == null) return null;
+        String t = v.toString();
+        if (title.equals("Played")) {
+            int at = t.indexOf(" across ");
+            return at > 0 ? t.substring(0, at) : t;
+        }
+        if (title.equals("GPU driver")) {
+            int at = t.indexOf(" (");
+            if (at > 0 && t.endsWith(")")) t = t.substring(0, at);
+            return t.length() > GLANCE_LONGEST ? t.substring(0, GLANCE_LONGEST - 1).trim() + "\u2026" : t;
+        }
+        return v;
     }
 
     /** What each section holds in the fewest words: a phone's card of it when it has no value to show */

@@ -156,6 +156,19 @@ public final class SettingsSectionsJvmTest {
         for (String[] f : SettingsSections.glance(SettingsSections.section("app"), now::get)) shown.add(f[0] + ": " + f[1]);
         eq("[Theme: Classic, Home: Grid]", shown);
         eq(0, SettingsSections.glance(lib, now::get).size());   // too long: Library says its few words
+        // real values: a custom driver's label (GpuDriver.label) and the Played total line (PlayTime.totalLine) are shortened, not dropped
+        now.put("GPU driver", "Turnip v27.0.0-R3 (Vulkan 1.4.368)");
+        now.put("Played", "Less than a minute across 1 game");
+        shown.clear();
+        for (String[] f : SettingsSections.glance(SettingsSections.section("graphics"), now::get)) shown.add(f[0] + ": " + f[1]);
+        eq("[Driver: Turnip v27.0.0-R3, Frame rate: 60 fps]", shown);
+        now.put("GPU driver", "Mesa Turnip Adreno Custom Build v27.0.0-R3 (Vulkan 1.4.368)");
+        eq("Driver: Mesa Turnip Adreno Custom\u2026", SettingsSections.glance(SettingsSections.section("graphics"), now::get).get(0)[0] + ": " + SettingsSections.glance(SettingsSections.section("graphics"), now::get).get(0)[1]);
+        eq("Played: Less than a minute", SettingsSections.glance(lib, now::get).get(0)[0] + ": " + SettingsSections.glance(lib, now::get).get(0)[1]);
+        now.put("Played", "12 h 40 min across 10 games");
+        eq("12 h 40 min", SettingsSections.glance(lib, now::get).get(0)[1]);
+        now.put("GPU driver", "System");
+        now.put("Played", "Needed to build a game (Build asks for them). Tap to pick it.");
         eq(0, SettingsSections.glance(SettingsSections.section("screens"), now::get).size());   // no Bottom screen row (one screen)
         for (SettingsSections.Section s : SettingsSections.ALL) {
             String b = SettingsSections.brief(s);
