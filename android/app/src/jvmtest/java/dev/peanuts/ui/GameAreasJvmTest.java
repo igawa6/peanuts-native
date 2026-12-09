@@ -50,7 +50,6 @@ public final class GameAreasJvmTest {
         eq("controls/Controls/aim", GameAreas.place("Motion sensitivity", "Controls", "🎯"));
         eq("options/Game options/cartridge", GameAreas.place("Switch 2 Edition", null, "🎮"));
         eq("options/Game options/language", GameAreas.place("Game language", "Game options", "🌐"));
-        eq("options/Game options/sun", GameAreas.place("Time of day", "Game options", "🕒"));
         eq("saves/Saves/save-up", GameAreas.place("Back up saves", null, "💾"));
         eq("saves/Saves/users", GameAreas.place("Copy to another user", null, ""));
         eq("build/Prepare/prism", GameAreas.place("Prepare again", "Pack", "🔁"));   // PEANUTS: upstream's Prepare rows in the Build area

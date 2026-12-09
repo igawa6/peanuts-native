@@ -662,9 +662,6 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private int onScreen(int stored) { return FrameRateCaps.onScreen(stored, Prefs.displayMaxHz(getDisplay())); }
     private int limitRate(int stored) { return FrameRateCaps.limitRate(stored, Prefs.displayMaxHz(getDisplay())); }
 
-    private Profile.Render startRender;   // the render setting this run started with (settingsEnv), null for a game without a render_cfg row
-    Profile.Render startRender() { return startRender; }
-
     // The native run survives Activity recreation (attach); keep its launch timing mode too.
     private static boolean gameOwnedAtStart;
     boolean gameOwnedAtStart() { return gameOwnedAtStart; }
@@ -686,9 +683,6 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         dev.peanuts.amiibo.AmiiboSwitch.env(this, id, env);   // PEANUTS: amiibo (PN_AMIIBO=1) only for a game the player turned it on for (#582); any other keeps hle_sdk16.c's nfc and nfp
         dev.peanuts.shaders.HostWatch.env(this, id, env);   // PEANUTS: Smoother next start: the Peanuts tab's backend (ShaderWatch) in the game's process
         if (prof != null) env.addAll(prof.resolutionEnv(Prefs.startWindow(this, id)));   // a Resolution preset's window, else Game resolution's (Prefs.startWindow, ResPresets)
-        // Resolution, Upscaling quality and Graphics quality (a render_cfg row: Profile.renderCfg), kept as the setting this run starts with: the loader sizes the render target
-        // pool for it, and the in-game panel compares a pick with it (Profile.renderRestartNote)
-        if (prof != null && prof.renderCfg()) { startRender = Prefs.render(this, prof, id); env.addAll(Profile.renderEnv(startRender)); }
         {   // Time of day (the launcher's System › Time of day): the host's DM_TIME, so a game with a day/night cycle can be started at a chosen time
             String tod = Prefs.timeOverride(this);
             if (!tod.isEmpty()) env.add("DM_TIME=" + tod);
@@ -1039,6 +1033,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String saveId = pack.application.isEmpty() ? id : pack.application;
             File save = dev.peanuts.build.ShaderCapture.save(this);   // PEANUTS: a preparation boot never opens the player's save
             if (save == null) { save = saveDir(files, game, saveId); beforeNewBuild(save, game, id, saveId, packDir); }   // PEANUTS: beforeNewBuild (#514)
+            SaveGuard.start(this);   // the quick menu's Save guard watches the save from its lock on (the Peanuts tab; none for a preparation boot)
             File temp = mkdirs(new File(files, "temp/" + id)), root = mkdirs(new File(files, "root"));   // PEANUTS: save is chosen above
             // The DLC links live in internal app storage: the external files folder is shared storage (FUSE), which refuses symbolic links (errno not yet confirmed on a phone; a refused link is now a [RED] line), so
             // every link failed there and no game saw its DLC (docs/reference/packing.md "DLC links in shared storage"). Their targets stay where they are
@@ -1404,7 +1399,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         return out;
     }
 
-    static boolean testApp() { return !BuildConfig.NX_PLAY; }
+    static boolean testApp() { return true; }   // NX_PLAY was false in every Peanuts build, the release too; Banana Native's play app (-PnxPlay) is gone
 
     private static File mkdirs(File d) throws IOException {
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot create " + d);

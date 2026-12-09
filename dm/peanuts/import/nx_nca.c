@@ -711,6 +711,16 @@ static const char *leaf_name(const char *path) {
     return s ? s + 1 : path;
 }
 
+// PEANUTS: the size bytes at off of fd hash to an SHA-256 that starts as name says (a console's NCA is named by the first half of its SHA-256) → 1
+static int named_by_sha(int fd, uint64_t off, uint64_t size, const char *name) {
+    uint8_t id[16], sha[32], *b; NxSha256 h;
+    if (nx_hex_prefix(name, id) || !(b = malloc(NX_CHUNK))) return 0;
+    nx_sha256_init(&h);
+    for (uint64_t o = 0; o < size; ) { size_t k = size - o < NX_CHUNK ? (size_t)(size - o) : NX_CHUNK; if (nx_pread_all(fd, b, k, off + o)) { free(b); return 0; } nx_sha256_update(&h, b, k); o += k; }
+    free(b); nx_sha256_final(&h, sha);
+    return !memcmp(sha, id, 16);
+}
+
 int nx_nca_open(NxNca *n, const NxContainer *c, const NxEntry *e) { return nx_nca_open_store(n, c, e, NULL); }
 int nx_nca_open_store(NxNca *n, const NxContainer *c, const NxEntry *e, NxStore *store) {
     memset(n, 0, sizeof *n); n->fd = c->fd; n->base_off = e->off; n->size = store ? store->size : e->size; n->store = store;
@@ -718,15 +728,22 @@ int nx_nca_open_store(NxNca *n, const NxContainer *c, const NxEntry *e, NxStore 
     if (!nx_keys.loaded) { nx_err("keys not loaded (nximport_keys)"); return -1; }
     if (n->size < 0xC00) { nx_err("%s: too small for an NCA", n->id); return -1; }
     // A container shorter than the NCAs its table lists was cut off when it was copied (issues #488, #674): the message starts with the container's file name,
-    // which the app's card names to the player (dev.peanuts.build.Compressed.failure)
-    if (!store) { struct stat st; if (!fstat(n->fd, &st) && ((uint64_t)st.st_size < e->off || e->size > (uint64_t)st.st_size - e->off)) {
-        nx_err("%s: %s lies outside its file (%llu + %llu > %llu bytes): the file is cut off", leaf_name(c->path), n->id, (unsigned long long)e->off, (unsigned long long)e->size, (unsigned long long)st.st_size); return -1; } }
+    // which the app's card names to the player (dev.peanuts.build.Compressed.failure). PEANUTS (#1408): an entry can also run past the file's end while the
+    // NCA in it is whole, its table's size larger than the NCA (NARUTO X BORUTO's US DLC Pack 5: its meta NCA's entry 19968 bytes, 10816 past the end; Eden
+    // reads it). The NCA's own header gives its size: when that fits in the file and the bytes hash to the NCA's name, the NCA is taken at that size, else cut off
+    uint64_t file_size = 0, avail = UINT64_MAX; int past = 0;
+    if (!store) { struct stat st; if (!fstat(n->fd, &st)) { file_size = (uint64_t)st.st_size; avail = file_size < e->off ? 0 : file_size - e->off; past = e->size > avail; } }
+#define NCA_CUT_OFF() do { nx_err("%s: %s lies outside its file (%llu + %llu > %llu bytes): the file is cut off", leaf_name(c->path), n->id, (unsigned long long)e->off, (unsigned long long)e->size, (unsigned long long)file_size); return -1; } while (0)
+    if (past && avail < 0xC00) NCA_CUT_OFF();
     if (nca_read(n, n->hdr, 0xC00, 0)) return -1;
     NxAes a1, a2; nx_aes_init(&a1, nx_keys.header_key); nx_aes_init(&a2, nx_keys.header_key + 16);
     nx_aes_xts_decrypt(&a1, &a2, 0, 0x200, n->hdr, n->hdr, 0x400);
     if (!memcmp(n->hdr + 0x200, "NCA3", 4)) nx_aes_xts_decrypt(&a1, &a2, 2, 0x200, n->hdr + 0x400, n->hdr + 0x400, 0x800);
     else if (!memcmp(n->hdr + 0x200, "NCA2", 4)) { for (int i = 0; i < 4; i++) nx_aes_xts_decrypt(&a1, &a2, 0, 0x200, n->hdr + 0x400 + 0x200 * i, n->hdr + 0x400 + 0x200 * i, 0x200); }
+    else if (past) NCA_CUT_OFF();
     else { nx_err("%s: not an NCA (wrong header key?)", n->id); return -1; }
+    if (past) { uint64_t hs = u64(n->hdr + 0x208); if (hs < 0xC00 || hs > avail || !named_by_sha(n->fd, e->off, hs, e->name)) NCA_CUT_OFF(); n->size = hs; }
+#undef NCA_CUT_OFF
     n->content_type = n->hdr[0x205]; n->title_id = u64(n->hdr + 0x210);
     int kg = n->hdr[0x206]; if (n->hdr[0x220] > kg) kg = n->hdr[0x220]; if (kg) kg--; n->key_gen = kg;
     int kaek = n->hdr[0x207];

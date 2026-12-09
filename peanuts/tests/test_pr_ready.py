@@ -153,6 +153,18 @@ class PrReady(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn('split: dm/gfx/tools/shader_split.py with the profile', out)
 
+    def test_shader_reader_module_beside_its_profile(self):
+        """A reader of its own (ssr_<name>.py) and its line in the registry: the same warning, not an engine change"""
+        self.profile_at_base()
+        self.write('dm/gfx/tools/ssr_sample.py', 'MAGICS = ((0, b"SMPL"),)\n')
+        self.write('dm/gfx/tools/shader_readers.py', 'import ssr_sample\n')
+        self.write('dm/games/0100ACD0163D0000/game.tsv', 'option\tx\t1\n')
+        self.write('dm/games/0100ACD0163D0000/README.md', 'note\n')
+        self.commit('a reader module and its profile')
+        code, must, out = self.run_it()
+        self.assertEqual(code, 0, out)
+        self.assertIn('split: dm/gfx/tools/shader_readers.py, dm/gfx/tools/ssr_sample.py with the profile', out)
+
     def test_binaries_owned_files_and_text(self):
         self.write('dm/games/0100ACD0163D0000/vk_prewarm.bin', 'seed')
         (self.repo / 'blob').write_bytes(b'\0\1\2')
@@ -169,6 +181,15 @@ class PrReady(unittest.TestCase):
             self.assertIn(p, must)
         self.assertNotIn('t_x.c', must)   # a test may quote what it rejects: a warning
         self.assertIn('t_x.c:1: an em dash in test', out)
+
+    def test_vendored_library_keeps_its_upstream_text(self):
+        # a library imported under dm/peanuts/third_party/ stays byte for byte as released, dashes in its comments too; our own code beside it does not
+        self.write('dm/peanuts/third_party/lib/alignment.h', f'/* one byte {EM} for a variable */\n')
+        self.write('dm/peanuts/pn_x.c', f'int b; // one {EM} two\n')
+        self.commit('a vendored library and our code')
+        code, must, out = self.run_it()
+        self.assertNotIn('alignment.h:1', out)
+        self.assertIn('dm/peanuts/pn_x.c:1: an em dash', must)
 
     def test_issue_form_written_with_its_script(self):
         # an issue form changed together with issue_forms.py, carrying the script's first line, is its output: a warning; a hand edit stays must fix
@@ -469,7 +490,8 @@ class PrReady(unittest.TestCase):
         self.assertNotIn('regress:', self.run_it()[2])
 
     def test_guard_rewriter_comment_edit(self):
-        # a comment or docstring edit to a rewriter file re-keys every pack: warn unless the old bytes join rewriter_equiv in the same PR
+        # an edit to a rewriter file re-keys every pack: warn unless the old bytes join rewriter_equiv in the same PR, or (for a real change) the body
+        # says the output changes; a comment or docstring edit cannot change it
         self.write('scripts/pack_android.py', "REWRITER = ('patch_nso.py', 'nso.py')\n")
         self.write('dm/tools/patch_nso.py', 'def f():\n    """doc"""\n    return 1\n')
         self.commit('rewriter on the base'); self.git('branch', '-f', 'base')
@@ -487,7 +509,55 @@ class PrReady(unittest.TestCase):
         self.git('checkout', '-q', '-B', 'pr3', 'base')
         self.write('dm/tools/patch_nso.py', 'def f():\n    """doc"""\n    return 2\n')
         self.commit('a real change')
-        self.assertNotIn('rewriter:', self.run_it()[2])
+        self.assertIn('rewriter: dm/tools/patch_nso.py: a rewriter file changed', self.run_it()[2])   # neither said nor kept
+        body = self.repo / 'body.md'
+        body.write_text('Rewrite output: changes (a new cut)\n', encoding='utf-8')
+        self.assertNotIn('rewriter:', self.run_it(body=str(body))[2])
+        self.write('dm/tools/rewriter_equiv/patch_nso.py.0123456789ab', 'def f():\n    """doc"""\n    return 1\n')
+        self.commit('a real change with a copy')
+        self.assertNotIn('rewriter:', self.run_it()[2])   # same output: the copy, which test_rewriter_equiv.py proves
+        self.assertIn('the body says the rewrite output changes', self.run_it(body=str(body))[2])   # both cannot hold
+
+    def test_guard_rewriter_stale_copy(self):
+        # the body says the output changes, yet an earlier copy of the changed file stays an equivalent: packs made with it would never get the change
+        self.write('scripts/pack_android.py', "REWRITER = ('patch_nso.py', 'nso.py')\n")
+        self.write('dm/tools/patch_nso.py', 'def f():\n    return 1\n')
+        self.write('dm/tools/rewriter_equiv/patch_nso.py.0123456789ab', 'def f():\n    return 1  \n')
+        self.write('dm/tools/rewriter_equiv/nso.py.0123456789ab', 'x\n')
+        self.commit('rewriter on the base'); self.git('branch', '-f', 'base')
+        self.write('dm/tools/patch_nso.py', 'def f():\n    return 2\n')
+        self.commit('a real change')
+        body = self.repo / 'body.md'
+        body.write_text('Rewrite output: changes (a new rule)\n', encoding='utf-8')
+        out = self.run_it(body=str(body))[2]
+        self.assertIn('rewriter: dm/tools/patch_nso.py: the body says the rewrite output changes, yet patch_nso.py.0123456789ab stays in dm/tools/rewriter_equiv', out)
+        self.assertNotIn('nso.py.0123456789ab stays', out.replace('patch_nso.py.0123456789ab stays', ''))   # another file's copy is not this file's
+        self.git('rm', '-q', 'dm/tools/rewriter_equiv/patch_nso.py.0123456789ab')
+        self.commit('the copy deleted')
+        self.assertNotIn('rewriter:', self.run_it(body=str(body))[2])
+
+    def test_guard_rewriter_companion(self):
+        # sdk_patches.tsv.<commit> is the data companion of sdk_patches.py.<commit>: added and deleted together, never one alone
+        self.write('scripts/pack_android.py', "REWRITER = ('patch_nso.py', 'sdk_patches.py')\n")
+        self.write('dm/tools/sdk_patches.py', 'CUTS = {}\n')
+        self.write('dm/tools/rewriter_equiv/patch_nso.py.0123456789ab', 'x\n')
+        self.commit('rewriter on the base'); self.git('branch', '-f', 'base')
+        self.write('dm/tools/rewriter_equiv/sdk_patches.tsv.0123456789ab', 'format\t1\n')
+        self.commit('a companion alone')
+        self.assertIn('rewriter: dm/tools/rewriter_equiv/sdk_patches.tsv.0123456789ab: sdk_patches.py.0123456789ab is its other half', self.run_it()[2])
+        self.write('dm/tools/rewriter_equiv/sdk_patches.py.0123456789ab', 'CUTS = {1: 2}\n')
+        self.commit('with its code copy')
+        self.assertNotIn('other half', self.run_it()[2])
+        self.git('branch', '-f', 'base')
+        self.git('rm', '-q', 'dm/tools/rewriter_equiv/sdk_patches.tsv.0123456789ab')
+        self.commit('the companion deleted, its code copy kept')
+        self.assertIn('rewriter: dm/tools/rewriter_equiv/sdk_patches.tsv.0123456789ab: sdk_patches.py.0123456789ab is its other half', self.run_it()[2])
+        self.git('rm', '-q', 'dm/tools/rewriter_equiv/sdk_patches.py.0123456789ab')
+        self.commit('both deleted')
+        self.assertNotIn('other half', self.run_it()[2])
+        self.git('rm', '-q', 'dm/tools/rewriter_equiv/patch_nso.py.0123456789ab')
+        self.commit('a plain copy deleted')
+        self.assertNotIn('other half', self.run_it()[2])
 
     def test_engine_change_beside_a_profile(self):
         self.profile_at_base()
@@ -610,6 +680,52 @@ class PrReady(unittest.TestCase):
         self.assertIn('0400C3F00006E000 is not a Switch 1 title ID', must)
         self.assertNotIn('0100ACD0163D0001: no shader_files.tsv', must)   # every shader is captured at run time: nothing to target
 
+    def test_run_logs(self):
+        self.new_game()
+        self.commit('a new game')
+        logs = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, logs, ignore_errors=True)
+
+        def log(driver, commit, minutes, build='A' * 64):
+            """a made-up run log: the launcher's and the host's header lines and two long frames minutes apart"""
+            vk = 'Turnip (Mesa 27.0.0-devel), driver ID 18' if driver != 'system' else 'Qualcomm Technologies Inc. Adreno Vulkan Driver (Driver Build: x'
+            return ''.join([f'[nxlaunch] env DM_VK_DRIVER=/data/x/gpu_drivers/{driver}\n' if driver != 'system' else '[nxlaunch] GPU driver: system (picked in the launcher)\n',
+                            f'[nxlaunch] env PN_BUILD_ID={build}\n', f'[dm] build: commit {commit}, shader chain 0, profile 0100ACD0163D0000\n', f'[dm] [vk] driver: {vk}\n',
+                            '[dm] [longframe] frame 2 (1.00 s) whole frame 33.0 ms\n', f'[dm] [longframe] frame 9 ({1 + minutes * 60:.2f} s) whole frame 33.0 ms\n'])
+
+        run = lambda: self.run_it(extra=['--logs', str(logs)])
+        code, must, out = run()
+        self.assertEqual(code, 1, out)
+        self.assertIn('0100ACD0163D0000: a new game, and no run log of it', must)
+        (logs / 'turnip.log').write_text(log('Turnip_27.0.0-R3', self.git('rev-parse', 'HEAD')[:12], 12), encoding='utf-8')
+        code, must, out = run()
+        self.assertIn('Turnip 27.0.0-R3 (Turnip_27.0.0-R3)', must)
+        self.assertNotIn('no run log', must)
+        self.assertIn('no run on a Turnip build (not 27.0.0-R3): fine for Tier A', out)   # an R3 run does not count for Tier B
+        self.assertIn('0 .keys file(s) for runs on 1 driver(s)', out)
+        self.assertNotIn('Tier B, the release list, needs 10 minutes', out)
+        self.assertNotIn('older build', out)
+        self.assertNotIn('not a build row', out)
+        import zipfile
+        with zipfile.ZipFile(logs / 'system.zip', 'w') as z:
+            z.writestr('run/system.log', log('system', self.git('rev-parse', 'base')[:12], 2, 'B' * 64))
+            z.writestr('vk_pipelines.keys', 'NXVKPW2')
+        out = run()[2]
+        self.assertIn('system.log: 0100ACD0163D0000, system (system)', out)
+        self.assertNotIn('the longest system run', out)   # the Qualcomm system driver is a bonus: its length is not checked
+        self.assertIn('no run on a Turnip build', out)
+        self.assertIn('the run was on an older build', out)
+        self.assertIn('the game build BBBBBBBBBBBBBBBB is not a build row', out)
+        self.assertIn('1 .keys file(s) for runs on 2 driver(s)', out)
+        (logs / 'r2.log').write_text(log('Turnip_27.0.0-R2', self.git('rev-parse', 'HEAD')[:12], 5), encoding='utf-8')
+        out = run()[2]
+        self.assertNotIn('no run on a Turnip build', out)
+        self.assertIn('the longest Turnip run is 5.0 min in the frame loop; Tier B, the release list, needs 10 minutes of play', out)
+        (logs / 'r2.log').write_text(log('Turnip_27.0.0-R2', self.git('rev-parse', 'HEAD')[:12], 11), encoding='utf-8')
+        out = run()[2]
+        self.assertNotIn('Tier B, the release list, needs', out)
+        self.assertNotIn('no run on a Turnip build', out)
+
     def test_smoke_route(self):
         self.profile_at_base()
         route = 'dm/games/0100ACD0163D0000/smoke.tsv'
@@ -644,6 +760,50 @@ class PrReady(unittest.TestCase):
         code, must, out = self.run_it()
         self.assertEqual(code, 0, out)
         self.assertIn('README.md: no Tested on, Builds, Open section', out)   # a changed note: a warning, not a failure
+
+    GUESS = 'still under a "# guess" line'
+
+    def test_guessed_rows_left_in_a_profile(self):   # the NSP script's provisional profile marks the memory rows it sizes by rule
+        self.profile_at_base()
+        gid = 'dm/games/0100ACD0163D0000'
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# guess: main sets a heap\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x10000000\n# measured on a device\nmem_stack\t0x10000000\n'
+                                      '# guess\nsys_resource\t0x0\n')
+        self.commit('provisional memory rows')
+        code, must, out = self.run_it()
+        self.assertEqual(code, 0, out)   # a warning, not must fix
+        self.assertIn('game.tsv: mem_reserve, mem_alias still under a "# guess" line', out)   # not sys_resource: only the memory keys
+        self.assertIn('measure it (heap check or a device run)', out)
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# the heap check: 2.09 GB heap\nmem_reserve\t0x100000000\nmem_alias\t0x10000000\n')
+        self.commit('measured')
+        self.assertNotIn(self.GUESS, self.run_it()[2])
+
+    def test_guessed_rows_an_existing_profile_keeps(self):   # rows under a marker the pull request does not add or change: not its finding
+        gid = 'dm/games/0100ACD0163D0000'
+        self.write(f'{gid}/README.md', '# Game\n')
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# guess\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x10000000\n')
+        self.commit('an existing profile with guessed rows')
+        self.git('branch', '-f', 'base')
+        self.write(f'{gid}/game.tsv', 'name\tGame 2\n# guess\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x10000000\n')
+        self.commit('the name changed')
+        self.assertNotIn(self.GUESS, self.run_it()[2])
+        self.write(f'{gid}/game.tsv', 'name\tGame 2\n# guess\nmem_reserve\t0x100000000\n# guess\nmem_alias\t0x20000000\n')
+        self.commit('one guessed row changed')
+        self.assertIn('game.tsv: mem_alias still under a "# guess" line', self.run_it()[2])
+
+    def test_guessed_rows_of_a_new_profile(self):
+        gid = '0100ACD0163D0000'
+        self.new_game(gid)
+        self.write(f'dm/games/{gid}/game.tsv', 'name\tGame\nbuild\tv0\t1.0.0\tmain=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\npackage\tv0\nshader_note\tNVN\n'
+                                              '# guess: the sdk is built for the Switch 2\napp_pool\t0x240000000\n')
+        self.commit('a new game with a guessed pool')
+        self.assertIn('game.tsv: app_pool still under a "# guess" line', self.run_it()[2])
+
+    def test_guess_mark_ends_at_a_blank_or_section_line(self):
+        gid = 'dm/games/0100ACD0163D0000'
+        self.profile_at_base()
+        self.write(f'{gid}/game.tsv', 'name\tGame\n# guess\n\nmem_reserve\t0x100000000\n# guess\n# ---- Memory ----\nmem_alias\t0x10000000\n')
+        self.commit('markers that stand over no row')
+        self.assertNotIn(self.GUESS, self.run_it()[2])
 
     def test_kit_notes_of_a_release_game(self):
         gid, notes = '0100ACD0163D0000', 'peanuts/kits/games/0100ACD0163D0000.tsv'

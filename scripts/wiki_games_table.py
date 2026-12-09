@@ -66,8 +66,6 @@ def settings(keys):
         s.append("Cheats")
     if "link_play" in keys:
         s.append("Link Play")
-    if "time_of_day" in keys:
-        s.append("Time of day")
     if "option" in keys:
         s.append("Game options")
     return ", ".join(s) or "common settings only"

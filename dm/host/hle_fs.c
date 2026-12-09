@@ -1367,6 +1367,7 @@ HLE_FORCE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", "fsp-srv → pread(2)", 
             return err_res("pread", "fd"); }
         if (r == 0) break;
         got += r;
+        reprep = 0;   // PEANUTS: cap consecutive zero-progress EFAULTs per offset, not total retries across a large read during unplace bursts (#1444)
     }
     *out = got;
     fs_stat_note(1, fst0, got);
