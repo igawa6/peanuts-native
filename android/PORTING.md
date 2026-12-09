@@ -31,7 +31,7 @@ cmake --build <build folder>          # → <build folder>/libnxhost.so
 
 [`dm/host/plat/plat.h`](../dm/host/plat/plat.h) names every service whose system interface differs between Apple's kernels and Linux. The rest of `dm/host` is plain C and POSIX.
 
-- **Apple:** [`plat_apple.h`](../dm/host/plat/plat_apple.h) implements the layer as static inline wrappers over the exact calls the host made before. The Makefile, the Xcode project and the unit tests link as they did, with no new object.
+- **Apple:** the Apple side (`plat_apple.h`) was removed with the Mac and iOS hosts; this layer is Android only.
 - **Android:** [`plat_android.c`](../dm/host/plat/plat_android.c) implements it on Bionic.
 - **Frameworks:** the subsystems that are whole Apple frameworks (CoreAudio output, AAC through AudioToolbox, the Mach power and thread-policy diagnostics in `hle_nvn.c`) stay in their files behind `#if PLAT_APPLE`, with an Android branch that logs `[RED]` and fails the way the Apple call fails.
 - **Platform macros:** `PLAT_APPLE`, `PLAT_ANDROID`, `PLAT_MAC` and `PLAT_IOS` replace `TARGET_OS_*` in the files the Android build compiles.
@@ -40,7 +40,7 @@ The Android build leaves out three kinds of files and links Android code or stub
 
 - `hle_movie_avc.c` (VideoToolbox) → [`dm/host/plat/movie_avc_android.c`](../dm/host/plat/movie_avc_android.c) (`AMediaCodec`);
 - `front_mac.m` → [`dm/host/plat/front_android.c`](../dm/host/plat/front_android.c), which also defines `nxhost_main`;
-- every Objective-C file of `dm/gfx` (`nvn_mtl.m`, `nvn_refl.m`, `host_msl.m`, `hle_vk.m`, `hle_gl.m`, `nvn_deswizzle_gpu.m`) and `memstat.m` / `haptics_apple.m` → the Vulkan replay [`dm/gfx/vk_android`](../dm/gfx/vk_android) for the `mtl_*` interface, and [`dm/gfx/nvn/android_stub.c`](../dm/gfx/nvn/android_stub.c) for the rest.
+- every Objective-C file of `dm/gfx` (`nvn_mtl.m`, `nvn_refl.m`, `host_msl.m`, `hle_vk.m`, `hle_gl.m`, `nvn_deswizzle_gpu.m`) and `memstat.m` / `haptics_apple.m` → the Vulkan replay [`dm/gfx/vk_android`](../dm/gfx/vk_android) for the `mtl_*` interface (the stub file for the rest was removed with its last callers).
 
 Assembly is not edited. [`android/host/macho_asm_to_elf.py`](host/macho_asm_to_elf.py) turns `entry.S`, `nvn_entry.S` and the generated `nvn_thunks.S` into ELF at build time. It drops the leading underscore, maps `@PAGE` / `@PAGEOFF` to `sym` / `:lo12:sym` and `.zerofill` to a `.bss` block, and sends `bl _mach_absolute_time` to `plat_abs_time`. The inline assembly in `hle.h` and `hle_bigstack.c` uses `PLAT_ASM_SYM` / `PLAT_ASM_PAGE` / `PLAT_ASM_HIDDEN`. The HLE tables use `PLAT_TABLE(name)`, which is a Mach-O `__DATA,name` section or an ELF section that `plat_table` reads through `__start_` / `__stop_`.
 

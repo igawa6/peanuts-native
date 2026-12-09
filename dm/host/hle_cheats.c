@@ -571,7 +571,7 @@ static int main_write_check(cheat_t *c, uint64_t addr, uint64_t len) {
     }
     if (off < main_rx_end()) {   // the text, to its last page as the loader sealed it
         if (!g_alias && !PN_CODE) {   // PEANUTS: on Android the write goes through peanuts_cheats.inc (no alias there)
-            cheat_kill(c, "%s", PLAT_IOS ? "code writes are not possible on the iPhone (the app's signed code pages)" : "code write without the writable alias of main");
+            cheat_kill(c, "%s", "code write without the writable alias of main");
             return -1;
         }
         int k = g_changed_state == 1 ? changed_hit(off, len) : -2;
@@ -1102,9 +1102,7 @@ static void running_write(void *p) {
     free(j->path); free(j->build); free(j);
 }
 static void running_update(void) {
-#if !PLAT_MAC   // the Mac alone keeps safe mode (the header: iOS and Android apps usually end killed)
     return;
-#endif
     if (!g_dir[0] || atomic_load(&g_exiting)) return;
     int any = 0;
     for (int i = 0; i < g_ncheat && !any; i++) {
@@ -1807,9 +1805,7 @@ static void load_all(void) {
     else if (g_main_mod && !g_alias) {
         alias_setup();
         if (g_alias) LOG("cheats: writable alias of main mapped");
-        else if (PLAT_IOS) LOG("cheats: the iPhone's code pages are signed: cheats write data only");
-        else if (PLAT_ANDROID) LOG("cheats: no writable alias of main on Android yet (plat_mem_alias, android/PORTING.md): cheats write data only");
-        else LOG("[RED] cheats: no writable alias of main (mach_vm_remap failed): cheats write data only");
+        else LOG("cheats: no writable alias of main on Android yet (plat_mem_alias, android/PORTING.md): cheats write data only");
     }
     if (g_alias || PN_CODE) changed_load();   // which text words a code write must leave alone (only where code can be written at all)   // PEANUTS: || PN_CODE, Android writes code too
     parse_file(g_path);
@@ -1841,10 +1837,6 @@ static void folder_flags(void) {
     char p[1100];
     flag_file(p, sizeof p, "off");
     atomic_store(&g_master, access(p, F_OK) != 0);
-#if PLAT_MAC   // iOS and Android keep no safe mode (running_update)
-    flag_file(p, sizeof p, "running");
-    g_safe = access(p, F_OK) == 0;
-#endif
     if (g_safe) LOG("[RED] cheats: the last run ended without a clean exit while cheats were on: every cheat starts off (the Cheats panel restores them)");
 }
 
