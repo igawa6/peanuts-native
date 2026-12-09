@@ -329,20 +329,15 @@ DM_PRESENT_LINK	developer	Performance			text			both
 DM_PRESENT_SNAP	developer	Performance			text			both						
 DM_PRESENT_UPSCALE	internal	Performance			text			both						Mac or iOS only
 DM_PROBE	internal	Diagnostics			text			both						Mac or iOS only
-DM_PROBE_ALL	developer	Diagnostics			text			both						
 DM_PROBE_DUMP	developer	Diagnostics			text			both						
 DM_PROBE_EVERY	developer	Diagnostics			text			both						
-DM_PROBE_FRAMES	developer	Diagnostics			text			both						
 DM_PROBE_HEAP	developer	Diagnostics			text			both						
 DM_PROBE_HEAPFRAME	developer	Diagnostics			text			both						
 DM_PROBE_HEAPNAME	developer	Diagnostics			text			both						
-DM_PROBE_HEAPRAW	developer	Diagnostics			text			both						
-DM_PROBE_HEAPWORDS	developer	Diagnostics			text			both						
 DM_PROBE_LIMIT	developer	Diagnostics			text			both						
 DM_PROBE_LIVE	developer	Diagnostics			text			both						
 DM_PROBE_POLL	developer	Diagnostics			text			both						
 DM_PROBE_WATCH	developer	Diagnostics			text			both						
-DM_PROBE_X2	developer	Diagnostics			text			both						
 DM_PROFILE_MANIFEST	developer	Diagnostics			text			both						
 DM_PROFILE_PAIRS	developer	Diagnostics			text			both						
 DM_PROFILE_PATH	developer	Diagnostics			text			both						

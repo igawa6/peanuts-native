@@ -20,14 +20,14 @@ static struct { uint64_t at; uint32_t *slot; unsigned hits, seen; char name[40];
 
 // !xN: treat xN as a sead::ExpHeap and print its free and used blocks (block size at block +0x18, alignment pad at +0x12). Settings (docs/agents/05-debugging.md):
 // DM_PROBE_HEAP=<name>,<start>,<size>,<free list>,<used list> layout by sead version (hex; node offset at list +0x14), default SMBW 0,28,30,b0,c8 (no name), BotW 28,38,40,e0,f8;
-// DM_PROBE_HEAPNAME=<text> only heaps whose name contains it; DM_PROBE_HEAPWORDS=1 each used block's first two words; DM_PROBE_HEAPFRAME=<vtable offset in main> heaps of that class
-// are frame heaps (head +0xe0, tail +0xe8); DM_PROBE_HEAPRAW=1 the heap object's first 0x130 bytes
+// DM_PROBE_HEAPNAME=<text> only heaps whose name contains it; the DM_PROBE option heapwords: each used block's first two words; DM_PROBE_HEAPFRAME=<vtable offset in main> heaps of that class
+// are frame heaps (head +0xe0, tail +0xe8); the DM_PROBE option heapraw: the heap object's first 0x130 bytes
 static struct { int init, words, raw; long lay[5], frame_vt; const char *want; } g_hw = { .lay = { 0, 0x28, 0x30, 0xb0, 0xc8 } };
 static void probe_heapcfg(void) {
     if (g_hw.init) return; g_hw.init = 1;
     const char *e = getenv("DM_PROBE_HEAP"); if (e) sscanf(e, "%lx,%lx,%lx,%lx,%lx", &g_hw.lay[0], &g_hw.lay[1], &g_hw.lay[2], &g_hw.lay[3], &g_hw.lay[4]);
     e = getenv("DM_PROBE_HEAPFRAME"); g_hw.frame_vt = e ? strtol(e, 0, 16) : -1;
-    g_hw.want = getenv("DM_PROBE_HEAPNAME"); g_hw.words = getenv("DM_PROBE_HEAPWORDS") != NULL; g_hw.raw = getenv("DM_PROBE_HEAPRAW") != NULL;
+    g_hw.want = getenv("DM_PROBE_HEAPNAME"); 
 }
 static int rd64(uint64_t a, uint64_t *v) { return !plat_mem_read(a, v, 8); }
 static void probe_word(uint64_t v) {   // A word as module+offset when it points into a module (a vtable names the object)
@@ -72,6 +72,8 @@ static void probe_heapwalk(uint64_t h) {
 }   // dump: on hit print 16 bytes at [x0+dump] (-1 = do not print); fn: dedicated handler (replaces the default print)
 static int g_nprobe;
 static uint64_t g_probe_frame_first, g_probe_frame_last = UINT64_MAX;
+static int g_probe_all;      // DM_PROBE option all: also print x8-x18
+static long g_probe_x2;      // DM_PROBE option x2=<hex bytes>: also print the memory x2 points to (to read object fields)
 static unsigned g_probe_limit, g_probe_every;   // DM_PROBE_LIMIT printed hits per probe; DM_PROBE_EVERY=N every hit counts, every N-th prints (#N is then the true hit count: rates; nxnative d0182aa2)
 uint64_t dm_guest_frame(void);
 static void probe_str(uint64_t p) {
@@ -131,7 +133,7 @@ static int probe_hit(ucontext_t *uc) {   // Registered by probe_install with the
         { extern uint64_t g_t0_ns; uint64_t now_ns(void); uint32_t thr_cur_handle(void); ++g_probe[i].hits; fprintf(stderr, "[dm] PROBE %s #%u [%.4fs] F=%llu T=%x", g_probe[i].name, g_probe_every ? g_probe[i].seen : g_probe[i].hits, (now_ns() - g_t0_ns) / 1e9, (unsigned long long)frame, thr_cur_handle()); }
         for (int r = 0; r < 8; r++) { uint64_t v = PLAT_UC_X(uc, r); fprintf(stderr, " x%d=%#llx", r, v); probe_str(v); }
         for (int r = 19; r < 24; r++) fprintf(stderr, " x%d=%#llx", r, PLAT_UC_X(uc, r));
-        if (getenv("DM_PROBE_ALL")) for (int r = 8; r < 19; r++) fprintf(stderr, " x%d=%#llx", r, PLAT_UC_X(uc, r));   // also print x8–x18
+        if (g_probe_all) for (int r = 8; r < 19; r++) fprintf(stderr, " x%d=%#llx", r, PLAT_UC_X(uc, r));   // also print x8–x18
         fprintf(stderr, " lr=%#llx", PLAT_UC_LR(uc));
         { uint64_t x8 = PLAT_UC_X(uc, 8); Dl_info di; fprintf(stderr, " x8=%#llx", x8);   // x8: indirect call targets are often here (probe placed before blr x8)
           if (dladdr((void *)x8, &di) && di.dli_sname) fprintf(stderr, " (%s+%#lx)", di.dli_sname, (unsigned long)(x8 - (uint64_t)di.dli_saddr)); }
@@ -146,8 +148,7 @@ static int probe_hit(ucontext_t *uc) {   // Registered by probe_install with the
                 fputc('=', stderr); for (int k = 0; k < 16; k++) fprintf(stderr, "%02x", b[k]); }
         }
         fputc('\n', stderr);
-        { static long xd = -2; if (xd == -2) { const char *e = getenv("DM_PROBE_X2"); xd = e ? strtol(e, 0, 16) : -1; }   // DM_PROBE_X2=bytes: also print the memory x2 points to (to read object fields)
-          if (xd > 0) { uint64_t at = PLAT_UC_X(uc, 2); uint8_t b[512]; long n = xd > 512 ? 512 : xd, got = n;
+        { if (g_probe_x2 > 0) { uint64_t at = PLAT_UC_X(uc, 2); uint8_t b[512]; long n = g_probe_x2 > 512 ? 512 : g_probe_x2, got = n;
             if (!plat_mem_read(at, b, (size_t)n)) { fprintf(stderr, "[dm]   [x2]:"); for (long k = 0; k < (long)got; k += 8) { uint64_t v; memcpy(&v, b + k, 8); fprintf(stderr, "%s%llx", k % 32 ? " " : "\n[dm]   ", (unsigned long long)v); } fputc('\n', stderr); } } }
         if (g_probe[i].hreg >= 0) probe_heapwalk(PLAT_UC_X(uc, g_probe[i].hreg));
         dm_backtrace(PLAT_UC_FP(uc));
@@ -580,11 +581,6 @@ void probe_install(void) {
 #endif
 #if !PLAT_IOS
     crash_set_trap_hook(probe_hit);
-    const char *frames = getenv("DM_PROBE_FRAMES");
-    if (frames) {
-        char *end; g_probe_frame_first = strtoull(frames, &end, 10);
-        g_probe_frame_last = *end == '-' ? strtoull(end + 1, NULL, 10) : g_probe_frame_first;
-    }
     const char *every = getenv("DM_PROBE_EVERY");
     if (every) g_probe_every = (unsigned)strtoul(every, NULL, 10);
     const char *limit = getenv("DM_PROBE_LIMIT");
@@ -593,7 +589,16 @@ void probe_install(void) {
     if (e) {
         char spec[512]; strlcpy(spec, e, sizeof spec);
         for (char *t = strtok(spec, ","); t; t = strtok(NULL, ",")) {
-            char *c = strchr(t, ':'); if (!c) die("DM_PROBE format: module:offset");
+            char *c = strchr(t, ':');
+            if (!c) {   // an option: all (x8-x18 too), x2=<hex bytes> (the memory x2 points to), heapraw, heapwords (the !xN heap walk's extras), frames=<n>[-<m>] (only those presented frames print)
+                if (!strcmp(t, "all")) g_probe_all = 1;
+                else if (!strcmp(t, "heapraw")) g_hw.raw = 1;
+                else if (!strcmp(t, "heapwords")) g_hw.words = 1;
+                else if (!strncmp(t, "x2=", 3)) g_probe_x2 = strtol(t + 3, 0, 16);
+                else if (!strncmp(t, "frames=", 7)) { char *end; g_probe_frame_first = strtoull(t + 7, &end, 10); g_probe_frame_last = *end == '-' ? strtoull(end + 1, NULL, 10) : g_probe_frame_first; }
+                else die("DM_PROBE format: module:offset, or the option all, x2=<hex>, heapraw, heapwords, frames=<n>[-<m>]");
+                continue;
+            }
             *c = 0; module_t *m = NULL;
             for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, t)) m = &g_mod[i];
             if (!m) die("DM_PROBE: no such module %s", t);

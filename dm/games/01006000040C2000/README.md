@@ -44,7 +44,7 @@ From boot, `A` at 22, 25, 28, 31, 34 and 55 s passes the start screen and picks 
 
 From a fresh save, step by step (`DM_CTL`, a shot after each step): the play-style menu is up by 20 s, `A` picks Mellow Mode and a second `A` leaves its notice; `A` on the title starts the opening; `Plus` once the "Skip" prompt shows (from about 40 s into the opening) skips to "How many Yoshis should go?"; `A` (One), `A` `A` (the green Yoshi), `A` four times through the dialogue reach Sunshine Station's map; `A` `A` enters Rail-Yard Run.
 
-The probes that compare the lock size with the copy size: `DM_PROBE_ALL=1 DM_PROBE='main:27f5a54@x21+80,main:27f5a58@*x21+68+30,main:27f5a7c,main:2486490'` (x9 at `27f5a54` is the lock size, x0 at `27f5a7c` the buffer, x19 / x2 at `2486490` the copy's destination and size).
+The probes that compare the lock size with the copy size: `DM_PROBE='main:27f5a54@x21+80,main:27f5a58@*x21+68+30,main:27f5a7c,main:2486490,all'` (x9 at `27f5a54` is the lock size, x0 at `27f5a7c` the buffer, x19 / x2 at `2486490` the copy's destination and size).
 
 Unreal's purgatory proxy: a romfs overlay (`DM_ROMFS_OVERLAY`) with `UE4CommandLine.txt` = `../../../PJ033/PJ033.uproject -purgatorymallocproxy `; the check that reports a modified freed block branches at `main+0xae1a4c`, parks a block at `main+0xae177c` (x20, size at [sp+8]) and releases it at `main+0xae1a0c` (x26).
 
