@@ -119,6 +119,33 @@ class Sites(unittest.TestCase):
         words[-1] = b(1 - (len(words) - 1))   # a jump to the tail load itself: that path loads it
         self.assertEqual([k for k, _, _ in run(code(words, pop())[0])], ['push', 'pop'])
 
+    def test_pop_reached_by_one_branch(self):   # the head's compare branches over the empty path, which ends in a b: the walk goes back through the one b.ne that reaches the pop
+        def hop(extra=()):
+            # ldr w8 head; ldr w9 tail; cmp; b.ne P; mov w21, wzr; b E; P: ...; E: mov x0, #0; ret, then extra words
+            return [ldr_w(8, 19, 0x1c), ldr_w(9, 19, 0x18), CMP_W8_W9, beq(3) | 1, 0x2A1F03F5, b(7), ORIG[POP_AT], MOV_W10_0, ORIG[POP_AT + 8], ORIG[POP_AT + 12], LDR_ITEM, RET,
+                    0xD2800000, RET, *extra]
+        img, base = code(push(), hop())
+        self.assertEqual([(k, a) for k, a, _ in run(img)], [('push', first(push(), ORIG[PUSH_AT])), ('pop', base + 24)])
+        # a second direct reference to the pop's first word (another path that did not load the head): refused
+        n = len(hop()); self.assertEqual(run(code(push(), hop((b(6 - n),)))[0]), [])
+        # a call to it: refused
+        self.assertEqual(run(code(push(), hop((bl(6 - n),)))[0]), [])
+        # an indirect jump (a jump table could reach the word) in the function: refused
+        self.assertEqual(run(code(push(), hop((0xD61F0020,)))[0]), [])   # br x1
+        # the word before the pop falls through (no b): the straight walk meets the mov w21, the b.ne is not followed, and the head load is reached through it
+        straight = [ldr_w(8, 19, 0x1c), ldr_w(9, 19, 0x18), CMP_W8_W9, beq(3) | 1, 0x2A1F03F5, NOP, ORIG[POP_AT], MOV_W10_0, ORIG[POP_AT + 8], ORIG[POP_AT + 12], LDR_ITEM, RET]
+        self.assertEqual(run(code(push(), straight)[0]), [])   # the b.ne jumps into the window from a path the walk did not take
+
+    def test_tail_call_after_the_push(self):   # b to a function some bl calls: x9-x15 die there, as at a call
+        def module(target_called):
+            words = push(after=(b(20),)) + [NOP] * 20   # the b lands 20 words on: F
+            at = len(push(after=(b(20),))) - 1 + 20
+            words[at:at + 2] = [0xAA0A03E0, RET]   # F: mov x0, x10; ret: reads x10 if reached as a jump
+            if target_called: words += [bl(at - len(words))]   # a bl elsewhere calls F: F is a function start
+            return code(words, pop(), pad=64)[0]
+        self.assertEqual([k for k, _, _ in run(module(True))], ['push', 'pop'])
+        self.assertEqual(run(module(False)), [])   # into the middle of code nothing calls: followed, and x10 is read there
+
     def test_range(self):
         img, pop_base = code(push(), pop())
         self.assertEqual(sites(img, [(0, pop_base)]), [])   # the pop outside the code ranges
@@ -190,8 +217,12 @@ class ListedSites(unittest.TestCase):
         self.assertEqual(bid, LISTED[0][1], 'not the listed build')
         for o, old in ORIG.items(): self.assertEqual(struct.unpack_from('<I', image, o)[0], old, f'{o:#x}')
         got = sites(image, ranges)
-        self.assertEqual(sorted((k, a) for k, a, _ in got), [('pop', POP_AT), ('push', PUSH_AT)])
-        self.assertEqual({o: nw for _, _, words in got for o, nw in words}, NEW)
+        made = {(k, a): dict(words) for k, a, words in got}
+        self.assertEqual({o: nw for site in (('pop', POP_AT), ('push', PUSH_AT)) for o, nw in made.pop(site).items()}, NEW)
+        # the rule may also reach other copies of the ring (another class with its layout): each such push or pop has the listed original words
+        for (k, a), words in made.items():
+            at = PUSH_AT if k == 'push' else POP_AT
+            for o in words: self.assertEqual(struct.unpack_from('<I', image, o)[0], ORIG[at + o - a], f'{k} at {a:#x}')
 
 
 if __name__ == '__main__':

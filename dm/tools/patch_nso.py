@@ -1012,20 +1012,54 @@ def ue3_ring_sites(img, ranges):
         elif m.startswith(('st', 'cas', 'swp', 'dc')) or re.match(r'ld(add|clr|eor|set|smax|smin|umax|umin)', m): k = 'store'
         else: k = ''
         return m, k, rd, wr
+    refs_ = []
+    def refs():
+        """{target: [(offset, a bl)]} of every direct branch and call in the code ranges (b, bl, b.cond, cbz / cbnz, tbz / tbnz), made once when first asked"""
+        if not refs_:
+            out = {}; table = bytes(int(v or 0x94 <= x <= 0x97) for x, v in enumerate(BRANCH_B3))
+            for s, e in ranges:
+                n = max(0, (e - s) // 4)
+                for k in re.finditer(b'\x01', bytes(img[s + 3:s + 4 * n:4]).translate(table)):
+                    a = s + 4 * k.start(); w = word(a); b3 = w >> 24
+                    if 0x14 <= b3 <= 0x17 or 0x94 <= b3 <= 0x97: d = w & 0x3FFFFFF; d -= (d >> 25) << 26
+                    elif b3 & 0x7E == 0x36: d = w >> 5 & 0x3FFF; d -= (d >> 13) << 14
+                    else: d = w >> 5 & 0x7FFFF; d -= (d >> 18) << 19
+                    out.setdefault(a + 4 * d, []).append((a, b3 >= 0x94))
+            refs_.append(out)
+        return refs_[0]
+    starts_ = []
+    def function_of(o):
+        """(start, end) around o between the words some bl calls (the function o is in, or a run of functions only called indirectly), at most 64 KB each way"""
+        if not starts_: starts_.append(sorted(t for t, r in refs().items() if any(c for _, c in r)))
+        import bisect
+        st = starts_[0]; k = bisect.bisect_right(st, o)
+        return max(st[k - 1] if k else 0, o - 0x10000), min(st[k] if k < len(st) else o + 0x10000, o + 0x10000)
     def loaded(at, reg, q, off):
-        """The offset of the load that put field q+off in wreg on the straight path before at (ldr, or ldp with wreg at off), or None"""
-        for a in range(at - 4, max(0, at - 4 * 32) - 4, -4):
+        """(the offset of the load that put field q+off in wreg on the path before at (ldr, or ldp with wreg at off), the offsets of the path after it, the one jump
+        it takes as (branch, target) or None), or None. The path runs back through fall-throughs; where the word before has none (a b, a ret), it continues once from the
+        one direct branch that reaches the word, when nothing else jumps or calls there, the branch is in the same function (function_of) and that function has no
+        indirect jump (br: a jump table could reach the word)"""
+        path, hop, cur, a = [], None, at, at - 4
+        for _ in range(32):
             if not within(a): return None
             w = word(a)
-            if w == ring_ldr_w(reg, q, off): return a
+            if w == ring_ldr_w(reg, q, off): return a, path, hop
             if w & 0xFFC00000 == 0x29400000 and w >> 5 & 31 == q:   # ldp wt, wt2, [xq, #imm]
                 imm = ((w >> 15 & 0x7F) ^ 0x40) - 0x40 << 2; t, t2 = w & 31, w >> 10 & 31
-                if t != t2 and q not in (t, t2) and (t == reg and imm == off or t2 == reg and imm + 4 == off): return a
+                if t != t2 and q not in (t, t2) and (t == reg and imm == off or t2 == reg and imm + 4 == off): return a, path, hop
             i = look(a)
+            if i is not None and i[1] in ('jump', 'ret') and hop is None and a + 4 == cur:   # cur is reached only by a branch
+                r = refs().get(cur, [])
+                lo, hi = function_of(cur)
+                if len(r) != 1 or r[0][1] or not lo <= r[0][0] < hi or any(word(o) & 0xFFFFFC1F == 0xD61F0000 for o in range(lo - lo % 4, hi, 4) if within(o)): return None
+                hop = (r[0][0], cur); a = r[0][0]; i = look(a)
+                if i is None or i[1] not in ('cond', 'jump'): return None
+                path.append(a); cur = a; a -= 4; continue
             if i is None or i[1] not in ('', 'cond') or reg in i[3] or q in i[3]: return None
+            path.append(a); cur = a; a -= 4
         return None
     def dead(start, regs, budget=256):
-        """Whether none of regs (of x9-x15) is read on any path from start before it is written, a call or a return"""
+        """Whether none of regs (of x9-x15) is read on any path from start before it is written, a call or a return; a b to a word some bl calls is a tail call"""
         todo, seen = [(start, frozenset(regs))], set()
         while todo:
             a, live = todo.pop()
@@ -1041,11 +1075,12 @@ def ue3_ring_sites(img, ranges):
                 if i[1] == 'jump' or w >> 24 in range(0x14, 0x18): d = w & 0x3FFFFFF; d -= (d >> 25) << 26
                 elif w >> 25 & 0x3F == 0x1B: d = w >> 5 & 0x3FFF; d -= (d >> 13) << 14   # tbz / tbnz
                 else: d = w >> 5 & 0x7FFFF; d -= (d >> 18) << 19   # b.cond, cbz / cbnz
+                if i[1] == 'jump' and any(c for _, c in refs().get(a + 4 * d, [])): continue   # a tail call: a function start, which no call keeps x9-x15 for
                 todo.append((a + 4 * d, live))
                 if i[1] == 'jump': continue
             todo.append((a + 4, live))
         return True
-    found = []   # (kind, first word, window start, window end, [(offset, new word)])
+    found = []   # (kind, first word, the window's offsets, the one jump into it that is allowed or None, [(offset, new word)])
     for s, e in ranges:
         for t in range(9, 16):   # the push: and xT, xT, #0xffff with xT one of x9-x15
             needle = struct.pack('<I', ring_and(t, t)); p = img.find(needle, s, e - 20)
@@ -1058,7 +1093,7 @@ def ue3_ring_sites(img, ranges):
                         sx = next((x for x in range(9, 16) if x not in (t, i_, r, q, c)), None)
                         src = loaded(p, t, q, RING_TAIL)
                         if sx is not None and src is not None and dead(p + 20, (t, sx)):
-                            found.append(('push', p, src + 4, p + 16, [(p, ring_and(sx, t)), (p + 4, ring_str_x(i_, r, sx)), (p + 8, DMB_ISHST), (p + 12, ring_add1(c, t))]))
+                            found.append(('push', p, set(src[1]) | set(range(p, p + 20, 4)), src[2], [(p, ring_and(sx, t)), (p + 4, ring_str_x(i_, r, sx)), (p + 8, DMB_ISHST), (p + 12, ring_add1(c, t))]))
                 p = img.find(needle, p + 1, e - 20)
         for h in range(0, 31):   # the pop: ldr wH, [xQ, #0x1c]; and xH, xH, #0xffff
             needle = struct.pack('<I', ring_and(h, h)); p = img.find(needle, max(s, 12), e - 8)
@@ -1071,21 +1106,12 @@ def ue3_ring_sites(img, ranges):
                             and x is not None and x[1] == '' and b_ not in x[2] | x[3] and not {h, q} & x[3]:
                         src = loaded(a, b_, q, RING_HEAD)
                         if src is not None:
-                            found.append(('pop', a, src + 4, a + 12, [(a, DMB_ISHLD), (a + 8, ring_and(h, b_)), (a + 12, ring_ldr_q(b_, q))]))
+                            found.append(('pop', a, set(src[1]) | set(range(a, a + 16, 4)), src[2], [(a, DMB_ISHLD), (a + 8, ring_and(h, b_)), (a + 12, ring_ldr_q(b_, q))]))
                 p = img.find(needle, p + 1, e - 8)
     if not {'push', 'pop'} <= {f[0] for f in found}: return []
-    # another path that jumps into a window (between the load that gave the register and the last rewritten word) did not load it: such a site is left
-    inside = {o for f in found for o in range(f[2], f[3] + 4, 4)}
-    targets = set()
-    for s, e in ranges:
-        n = max(0, (e - s) // 4)
-        for k in re.finditer(b'\x01', bytes(img[s + 3:s + 4 * n:4]).translate(BRANCH_B3)):   # byte 3 of b, b.cond, cbz / cbnz, tbz / tbnz
-            a = s + 4 * k.start(); w = word(a); b3 = w >> 24
-            if 0x14 <= b3 <= 0x17: d = w & 0x3FFFFFF; d -= (d >> 25) << 26
-            elif b3 & 0x7E == 0x36: d = w >> 5 & 0x3FFF; d -= (d >> 13) << 14
-            else: d = w >> 5 & 0x7FFFF; d -= (d >> 18) << 19
-            if a + 4 * d in inside: targets.add(a + 4 * d)
-    found = [f for f in found if not any(o in targets for o in range(f[2], f[3] + 4, 4))]
+    # another path that jumps into a window (between the load that gave the register and the last rewritten word, the one jump the path takes aside) did not load it:
+    # such a site is left
+    found = [f for f in found if all(f[3] is not None and o == f[3][1] and [x for x, _ in refs()[o]] == [f[3][0]] for o in f[2] if o in refs())]
     if not {'push', 'pop'} <= {f[0] for f in found}: return []
     return [(k, a, words) for k, a, _, _, words in sorted(found, key=lambda f: f[1])]
 def ue3_ring_red(changed, named, want=None):
