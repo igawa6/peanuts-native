@@ -144,8 +144,8 @@ NOTE_OPEN_DEVICE = re.compile(
     re.I,
 )
 REMINDERS = [
-    'device run on the current release runtime with a pack prepared from the current chain: Turnip 27.0.0-R2 (never R3) and the Qualcomm system driver;'
-    ' say which did not run',
+    'device run on the current release runtime with a pack prepared from the current chain, at the evidence tier the PR asks for (CONTRIBUTING.md,'
+    ' Device evidence): a named Turnip build (never 27.0.0-R3); the Qualcomm system driver is a bonus; say which did not run',
     'real gameplay past the level load (a new game: player control), fps from SurfaceFlinger, memory at the heavy spot',
     'device, chip, RAM, Android version, driver versions and the build ID from the log',
     'the Python suite compared with its merge-base (no new failures), host tests for changed C (dm/host/tests), JVM tests if Java changed',
