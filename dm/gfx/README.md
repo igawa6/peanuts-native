@@ -121,7 +121,6 @@ The per-shader cache key in `dmsh_build.py` (`shader_key`) covers the profile's 
 ```sh
 make -C dm/gfx/tests run        # graphics layer unit tests
 make -C dm/gfx/tex/tests run    # texture submodule unit tests; the real-data items need texture samples from both the Switch and PC versions, see tex/README.md
-make -C dm/gfx/metal run        # offscreen example self-test, see metal/README.md
 ```
 
 The tests in `dm/gfx/tests` compile the production code in directly and need a Metal device on the local machine; a few of them run under `MTL_DEBUG_LAYER=1` (the Metal validation layer). Most tests do not read the workspace; the exceptions are `t_refl` and `t_rt_range_ro`, which read the translated shader reflection json under `$DM_ROOT/build/cache/metal_shader_cache`, and `test_tbdr_budget.py`, which creates a temporary directory under `$DM_ROOT/run/gfx`. Main contents:

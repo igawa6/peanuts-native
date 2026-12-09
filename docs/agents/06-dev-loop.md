@@ -16,7 +16,6 @@ Banana Native's target is Android: a change is checked with the unit tests, the 
 | Step | Tool | Details |
 |---|---|---|
 | Pack a game for the Mac | `scripts/build_ipa_from_nsp.py <dump folder> --platform mac` | Extraction, rewriter, shader split and chain, the Mac host; prints the command that runs the game. [A Mac-only build](../development.md#a-mac-only-build-for-development) |
-| Rebuild only the host | `make -C dm/host GAME=<id>` | [The packing script in detail](../development.md#the-packing-script-in-detail) |
 | Rebuild only the shaders | `DM_GAME=<id> dm/gfx/tools/dmsh_build.py` (after a chain change: `dmsh_chain.py --header` first) | the chain procedure in [AGENTS.md](../../AGENTS.md); [04](04-graphics.md) |
 | Run with scripted input | `DM_KEYS` (button presses at fixed seconds or frames), `DM_CTL` (presses, screenshots and dumps while it runs), `DM_REC` (records what the player does as `DM_KEYS` steps, to replay a bug report's path or make a route) | [05, Scripted input](05-debugging.md#scripted-input-and-thread-scheduling) |
 
