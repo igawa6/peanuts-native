@@ -1,22 +1,21 @@
 # Notes for agents
 
-Peanuts Native is built on [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) and adds a
+Peanuts Native is the Android compatibility layer for Switch 1 games, with a
 dual-screen companion (Eden Duo's package/runtime format) on the second display of a dual-screen Android handheld
 (developed on the AYN Thor). Full narrative status and the day-by-day log: `PEANUTS.md` at the repo root. Full
 contributor guide (prose): `peanuts/docs/CONTRIBUTING.md` beside this file.
 
-Peanuts Native is no longer synced from Banana Native: it was detached on 2026-12-02. No `PEANUTS` markers or
-upstream edit rows are needed for new changes. Leave the `PEANUTS` comments already in the code as they are.
+Peanuts Native is developed on its own (detached from its origin on 2026-12-02). No `PEANUTS` markers or
+edit rows are needed for new changes. Leave the `PEANUTS` comments already in the code as they are.
 
 ## Where code goes
 
 - `android/app/src/main/java/dev/peanuts/` — launcher side (Java).
-- `android/app/src/peanuts/` — the Peanuts flavor source set (icons, strings, manifest fragment); does not exist
-  upstream.
+- `android/app/src/peanuts/` — the Peanuts flavor source set (icons, strings, manifest fragment); is the app's own.
 - `dm/peanuts/` — host side (plain C): companion loader, guest readers, tick, input, importer, `.nup` RomFS
   provider, the companion runtime port (`dm/peanuts/rt/`).
 - `peanuts/` — companion packages, docs, tests, scripts.
-- A change to a file that came from Banana Native is fine where it belongs. Keep it to what the change needs; never
+- A change to any file is fine where it belongs. Keep it to what the change needs; never
   reformat, restyle, or "fix" anything else in the file as part of an unrelated change.
 - A new default for a `DM_VK_*` switch that can change a game's look or timing ships as a default gate
   (`docs/development.md`, Default gates): games keep the default they were checked with until their profile's
@@ -79,8 +78,7 @@ upstream edit rows are needed for new changes. Leave the `PEANUTS` comments alre
 - Never add anything that asks for keys/games, explains how to obtain them, or links to a site that provides them.
 - Never send a contribution derived from this project toward Eden's upstream (the Eden emulator) — that project bans
   AI-assisted contributions, which is exactly why Eden Duo's companion runtime (and this port of it) stays private.
-  Keep that boundary; don't assume work done here is upstream-portable to Eden itself. (Banana Native's own upstream
-  has no such restriction and does accept AI-assisted PRs — don't conflate the two upstreams' policies.)
+  Keep that boundary; don't assume work done here is portable to Eden itself.
 - Never install, uninstall, or overwrite a build on someone else's device without saying the package name and size
   first and getting an explicit go-ahead; never touch their existing (non-test) install without being told to.
 - Never carry a fixed/hardcoded address or offset across a game build without checking its build ID gate first.
@@ -106,8 +104,8 @@ upstream edit rows are needed for new changes. Leave the `PEANUTS` comments alre
 ## Where findings go
 
 - A fact about one title (why its profile needs a key, a measured frame rate, a known gap) → that title's own note
-  (`dm/games/<id>/README.md` if Banana Native has the convention there).
-- A general mechanism (true for every title) → the relevant doc in Banana Native's own `docs/reference/` if it's a
-  Banana Native-level fact, or `PEANUTS.md`'s status log
+  (`dm/games/<id>/README.md`).
+- A general mechanism (true for every title) → the relevant doc in `docs/reference/` if it's a
+  host-level fact, or `PEANUTS.md`'s status log
   if it's Peanuts-specific and not yet stable enough for its own doc section.
 - Don't repeat a finding in two places — link to it.

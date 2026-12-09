@@ -1,8 +1,8 @@
 # Contributing to Peanuts Native
 
-Peanuts Native is built on [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) and adds a second-screen
-companion for dual-screen Android handhelds. It is no longer synced from Banana Native: it was detached on 2026-12-02
-and is developed on its own from there, so no `PEANUTS` markers or upstream edit rows are needed. The `PEANUTS`
+Peanuts Native is the Android compatibility layer for Switch 1 games, with a second-screen
+companion for dual-screen Android handhelds. It was detached from its origin on 2026-12-02
+and is developed on its own from there, so no `PEANUTS` markers or edit rows are needed. The `PEANUTS`
 comments already in the code stay; leave them as they are. Read `PEANUTS.md` at the repository root first: it lists
 where Peanuts code lives and is called from, and has a day-by-day status log of what's been built and verified on
 the Thor.
@@ -18,11 +18,11 @@ New code goes in Peanuts-only places where that fits:
   injection, the on-device NSP/XCI importer, the `.nup` RomFS provider, the companion runtime port (`dm/peanuts/rt/`).
 - `peanuts/` — companion packages, docs, tests, build/dev scripts.
 
-A change to a file that came from Banana Native is fine when that is where it belongs. Keep it to what the change
+A change to any file is fine when that is where it belongs. Keep it to what the change
 needs: don't reformat or restyle code you didn't otherwise need to touch.
 
-Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, rows in `settings.tsv`, lines
-over `DM_CTL`. Don't add a new settings UI inside an upstream class.
+Settings go through the host's own mechanisms: `env.txt` keys prefixed `PN_*`, rows in `settings.tsv`, lines
+over `DM_CTL`. Don't add a new settings UI inside an existing class.
 
 ## The shader chain is one thing, not two
 
@@ -203,15 +203,15 @@ A pull request that changes one game's files and nothing else (its folder, its k
 
 ## Adding a supported game
 
-For a game that has no profile yet, in Peanuts or in Banana Native, [NEW-GAME.md](NEW-GAME.md) has the steps, commands and pitfalls end to end.
+For a game that has no profile yet, [NEW-GAME.md](NEW-GAME.md) has the steps, commands and pitfalls end to end.
 
-A "supported game" here means: this title boots and plays acceptably through Banana Native, and (usually) has a
+A "supported game" here means: this title boots and plays acceptably through the host, and (usually) has a
 dual-screen companion installed and loading *for the specific pack build you're running* — a companion can support
 fewer builds than the pack profile does (Mario Kart 8 Deluxe's companion covering only 4.0.0 while the pack also
 lists 4.0.1 is the live example). Getting a title running is two separate jobs that often happen together but don't
 have to:
 
-### 1. Get the game running through Banana Native
+### 1. Get the game running through the host
 
 This is the host's job, not the companion's. If the title doesn't boot, crashes, or renders wrong,
 fix it in the host code where the bug is (see `AGENTS.md` and `docs/agents/`). Do not patch around a host bug
@@ -219,7 +219,7 @@ inside `dm/peanuts/`: that just creates a second place the same bug has to be fi
 
 ### 2. Make the title's own profile correct
 
-Per-game constants and shader tables live in Banana Native's own `dm/games/<title ID>/`, keyed by the base game's
+Per-game constants and shader tables live in `dm/games/<title ID>/`, keyed by the base game's
 title ID (`game.tsv` plus the shader tables `shader_split.py` writes). Read `dm/games/README.md` for what each file
 and key means before touching one; the important `game.tsv` keys for this project's purposes:
 
@@ -230,7 +230,7 @@ and key means before touching one; the important `game.tsv` keys for this projec
   still boots, but its first build on that dump runs a full shader scan instead of a fast targeted one (Super Mario
   Bros. Wonder v65536 against a v327680 package is the live example) — that's slower, not broken.
 - Shader-chain keys (`shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv`, `pso_pairs.tsv`, and the optional
-  hand-written `shader_facts_manual.tsv`) — upstream's shader translation inputs, not Peanuts', but a new title needs
+  hand-written `shader_facts_manual.tsv`) — the shader translation inputs, not the app's, but a new title needs
   them before anything else works.
 
 **Verifying a version**: build the title, boot it, and confirm the build ID the host reports (`module_t.build_id`,
@@ -272,7 +272,7 @@ that), the capture boot collects them, and the second pass builds the full libra
    driver-dependent. Note the title, its build ID, the driver, and exactly what's wrong (a picture, a crash address,
    a frame rate number) — not a vague description.
 2. **Log.** Pull the run's log (`/sdcard/Android/data/<app>/files/logs/`, or `adb logcat -d -b crash` for a crash).
-   `[RED]` lines mark something unimplemented or wrong on purpose — read them before anything else. Banana Native's
+   `[RED]` lines mark something unimplemented or wrong on purpose — read them before anything else. The
    `scripts/log_digest.py` summarizes a long log to ~50-80 lines if you need the shape of a run fast.
 3. **Symbolicate a native crash** with `llvm-addr2line` against the unstripped library that actually crashed. Note
    that Peanuts' companion runtime and `dm/peanuts/` are linked **into the host**, not into `libnxlaunch.so` alone —
@@ -282,7 +282,7 @@ that), the capture boot collects them, and the second pass builds the full libra
    ```
    Use the **unstripped** build output, not what's packaged in a release APK; match debug symbols to the exact build
    that produced the crash log, not a newer rebuild.
-4. **Find the cause before changing code.** As Banana Native's own `AGENTS.md` puts it: find the faulting
+4. **Find the cause before changing code.** As the repository's own `AGENTS.md` puts it: find the faulting
    instruction, the value that went wrong and who wrote it, the Horizon/NVN/Vulkan semantics being violated — then
    fix it there. A stub, a skipped call, a clamp, a retry, or a longer timeout is a workaround, not a fix, and gets
    flagged as one in the comment and the commit message if you use it anyway because the real cause is out of reach
@@ -298,7 +298,7 @@ that), the capture boot collects them, and the second pass builds the full libra
 ## Testing
 
 - **Host unit tests** live in `dm/host/tests/` (e.g. `t_nup_dump.c`, `t_android_gmem.c`, `t_android_pwlist.c`) — run
-  through Banana Native's own CMake/CTest build, not duplicated here.
+  through the repository's own CMake/CTest build, not duplicated here.
 - **Importer tests** live in `dm/peanuts/import/tests/` (`comp_test.c` + `comp_check.py`, checking the compression
   layer against the reference LZ4). Build the importer standalone for these:
   `cmake -S dm/peanuts/import -B build && cmake --build build`, then run `./build/comp_test` and
@@ -314,7 +314,7 @@ that), the capture boot collects them, and the second pass builds the full libra
 ## Coding conventions
 
 - **Keep diffs minimal.** Never reformat or restyle a file you didn't otherwise need to touch.
-- **English everywhere** — code, comments, log messages, UI text — matching Banana Native's own convention, including
+- **English everywhere** — code, comments, log messages, UI text — matching the repository's convention, including
   `[RED] ` as the prefix for anything unimplemented or wrong.
 - **Per-game values stay in profiles**, never hardcoded with a title-ID branch in shared code.
 - **Match the surrounding code's density and style** rather than introducing a new one.
@@ -366,8 +366,8 @@ that), the capture boot collects them, and the second pass builds the full libra
 - **No private data in a committed file.** No LAN addresses, no adb-over-network addresses, no home or mount paths
   (your home folder, your mount points, Windows user folders), no assistant work folders, no personal e-mail addresses, no hostnames
   of your own machines. Use placeholders: `<work dir>`, `<your dump folder>`, `<device ip>`.
-- **The public history starts at the import.** Banana Native's history before the fork point stays upstream; the
-  public repository begins with one commit that imports Banana Native at that point (crediting it, its license and
+- **The public history starts at the import.** The history before the fork point is not carried; the
+  public repository begins with one commit that imports the code at that point (crediting its origin, its license and
   its authors in the message and in the README), followed by Peanuts' own commits.
 
 ### Release prewarm inputs
@@ -446,9 +446,8 @@ applies to every change however it was produced. See `peanuts/docs/AGENTS.md` fo
 - **Cite the evidence.** A log excerpt, a crash address with its symbolication, a frame-rate measurement, a
   screenshot filename — something a reviewer (human or otherwise) can check independently, not just a claim that it
   works.
-- **Respect each upstream's own policy.** The Eden Duo companion runtime is maintained separately, as its own
-  project with its own contribution policy; nothing from this repository is sent to it or to Eden. Changes meant for
-  Banana Native go through its own repository and rules.
+- **Respect each project's own policy.** The Eden Duo companion runtime is maintained separately, as its own
+  project with its own contribution policy; nothing from this repository is sent to it or to Eden.
 
 ## How changes get in
 

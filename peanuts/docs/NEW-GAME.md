@@ -1,10 +1,10 @@
 # Adding a game that has no profile yet
 
-[BUILDER.md](BUILDER.md) builds a game whose profile is already in `dm/games/<title ID>/`, and stops with `no profile for <id> in dm/games` otherwise. This page covers that second case. It takes a Switch 1 game with no profile, in Peanuts or in Banana Native, to a pack that plays on the device and a pull request. It was first walked end to end with Kirby's Return to Dream Land Deluxe (`01006B601380E000`, base game only) on macOS and an AYN Thor; see [its note](../../dm/games/01006B601380E000/README.md).
+[BUILDER.md](BUILDER.md) builds a game whose profile is already in `dm/games/<title ID>/`, and stops with `no profile for <id> in dm/games` otherwise. This page covers that second case. It takes a Switch 1 game with no profile to a pack that plays on the device and a pull request. It was first walked end to end with Kirby's Return to Dream Land Deluxe (`01006B601380E000`, base game only) on macOS and an AYN Thor; see [its note](../../dm/games/01006B601380E000/README.md).
 
 Most of the work is automatic. Two things decide how long it takes:
 
-- **Does Banana Native already have a profile?** `ls dm/games/<title ID>`. If it does, skip to [Pack](#5-pack) and [Test](#7-test-on-the-device): the profile is tested upstream and only Peanuts' list is missing it.
+- **Does the game already have a profile?** `ls dm/games/<title ID>`. If it does, skip to [Pack](#5-pack) and [Test](#7-test-on-the-device): the profile is tested and only Peanuts' list is missing it.
 - **Does the game boot?** A provisional profile is a guess. A game that crashes or draws wrong needs a bring-up ([docs/agents](../../docs/agents/README.md), the [symptom index](../../docs/agents/symptoms.md)), which can take days.
 
 Keep every game file and everything made from it outside the repository, beside the game (`<work dir>` below). Never commit or share them ([CONTRIBUTING.md](CONTRIBUTING.md#commit-and-pr-rules)).
