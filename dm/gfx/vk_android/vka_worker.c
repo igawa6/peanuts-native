@@ -430,7 +430,7 @@ void mtl_event_cpu_signal(void) { if (g_up <= 0) return; vka_gate_poll(); pthrea
 uint64_t mtl_present(const tex_t *t, double period_s, const int crop[4]) {
     if (!up()) { uint64_t f = vka_fp_host(NULL), r = vka_present_inline(t, period_s, crop); vka_fp_back(f); return r; }
     job_t j = {J_PRESENT}; j.ticket = vka_present_reserve(); j.t = *t; j.period = period_s; j.has_crop = crop != NULL; if (crop) memcpy(j.crop, crop, sizeof j.crop);
-    j.pin = VKA_ENV("DM_VK_PRESENT_BY_STORAGE", 0) ? vka_tex_acquire_tex(t) : NULL;   // PEANUTS(upstream-candidate): the window texture held from the game's present to its copy (a game that finalizes it right after presenting: AO Tennis 2)
+    j.pin = VKA_ENV("DM_VK_PRESENT_BY_STORAGE", 1) ? vka_tex_acquire_tex(t) : NULL;   // PEANUTS(upstream-candidate): the window texture held from the game's present to its copy (a game that finalizes it right after presenting: AO Tennis 2)
     push(&j);
     return j.ticket;
 }
