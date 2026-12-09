@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Paths Peanuts Native does not carry (the Switch 2 profiles, dm/games/04*, their host gates and the Mac player README), listed in DROPPED below.
+"""Banana Native paths Peanuts Native does not carry (the Switch 2 profiles, dm/games/04*, and their host gates), listed in DROPPED below.
 
-Notes and docs from before the split may still link to them; the doc checks that would otherwise fail on such a link (dm/tools/tests/test_docs.py)
-excuse a target this module calls dropped. Each pattern is a shell `case` pattern on the repo-relative path, where `*` also
+Notes and docs that came from Banana Native may still link to them; the doc checks that would otherwise fail on such a link (dm/tools/tests/test_docs.py,
+dm/tools/docs_gallery.py) excuse a target this module calls dropped. Each pattern is a shell `case` pattern on the repo-relative path, where `*` also
 matches `/` (fnmatchcase reads it the same way).
   dropped.py <path>...   prints each path that is dropped; exit 0 when all are, 1 otherwise
 """

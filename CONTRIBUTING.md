@@ -1,8 +1,8 @@
 # Contributing
 
-Issues and pull requests are welcome. This page says how a change gets into Peanuts Native, the Android compatibility layer. What the code does and where things are is in [AGENTS.md](AGENTS.md), [android/README.md](android/README.md) and [docs/development.md](docs/development.md).
+Issues and pull requests are welcome. This page says how a change gets into Banana Native, the Android compatibility layer. What the code does and where things are is in [AGENTS.md](AGENTS.md), [android/README.md](android/README.md) and [docs/development.md](docs/development.md).
 
-Peanuts Native maintains the Android path only: the launcher (`android/app`), the Android host (`android/host`, `dm/host`), the Vulkan backend (`dm/gfx/vk_android`), the shader chain and the tools. The Mac and iOS path (the Metal host, Mac apps and IPAs) is not maintained here. A change here must not break the Mac tools the shader chain uses, but it does not need to be built or tested on Mac or iOS.
+Banana Native maintains the Android path only: the launcher (`android/app`), the Android host (`android/host`, `dm/host`), the Vulkan backend (`dm/gfx/vk_android`), the shader chain and the tools. The Mac and iOS path (the Metal host, Mac apps and IPAs) is [nxnative](https://github.com/seedds/nxnative)'s: send changes and reports about it there. A change here must not break the Mac tools the shader chain uses, but it does not need to be built or tested on Mac or iOS.
 
 ## Reporting a problem
 
@@ -22,7 +22,7 @@ Never commit or attach game files, keys, title keys or anything extracted from a
 
 - Read [AGENTS.md](AGENTS.md): it lists where to start for each kind of task, and the rules for profiles, per-build knowledge and the shader translation chain.
 - A crash, a hang or a wrong picture: search the [symptom index](docs/agents/symptoms.md) for the text in the log first.
-- Work on one game: read its note, `dm/games/<id>/README.md`, from the [games table](dm/games/README.md#games).
+- Work on one game: read its note, `dm/games/<id>/README.md`, from the [games table](dm/games/README.md#games). [Experimental games](docs/guides/experimental-games.md) lists the open problems.
 - Prefer a fix that holds for every game to a game-specific rule, and fix a bug at its cause, not by hiding the symptom ([AGENTS.md](AGENTS.md)). Driver differences key on what the driver reports (`driverID`, features), never on its name.
 - Performance work (frame pacing, power, heat, memory, load times) counts as much as correctness.
 
