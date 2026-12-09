@@ -196,7 +196,7 @@ public final class CheatImportUi {
     // ---- The dialogs, in the app's AlertDialog look ----
 
     private static void message(Activity a, String title, String text) {
-        AlertDialog d = new AlertDialog.Builder(a).setTitle(title).setMessage(text).setPositiveButton("OK", null).create();
+        AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle(title).setMessage(text).setPositiveButton("OK", null).create();
         Feel.dialog(d);
         d.show();
     }

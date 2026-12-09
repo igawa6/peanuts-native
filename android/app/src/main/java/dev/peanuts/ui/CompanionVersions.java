@@ -119,7 +119,7 @@ public final class CompanionVersions {
             main.post(() -> {
                 gameName = fname; root = fr; packageName = fpkg2; knownBuildId = fbuild; versions = fv; localVersions = flv; activeVersion = factive; activeVerified = fverified; loadError = ferr;
                 loading = false;
-                if (dialog != null) dialog.setTitle(PUi.joined("Versions", gameName));
+                if (dialog != null) Sheet.title(dialog, PUi.joined("Versions", gameName));
                 render();
             });
         }, "peanuts-companion-versions").start();
@@ -279,7 +279,7 @@ public final class CompanionVersions {
                 refreshLocalState();
                 Haptics.play(act.getWindow().getDecorView(), ferr != null ? Haptics.Word.REJECT : Haptics.Word.CLICK);   // the install or switch ended: refused, or done
                 if (ferr != null) Toasts.makeText(act, "Failed: " + ferr, Toast.LENGTH_LONG).show();
-                else if (fwarning != null) new AlertDialog.Builder(act).setTitle(item.version + " is active").setMessage(fwarning).setPositiveButton("OK", null).show();
+                else if (fwarning != null) new Sheet(act).setTitle(item.version + " is active").setMessage(fwarning).setPositiveButton("OK", null).show();
                 else Toasts.makeText(act, item.version + " is active. It loads at the game's next start.", Toast.LENGTH_LONG).show();
                 render();
             });

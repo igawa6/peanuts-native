@@ -120,7 +120,7 @@ public final class BuildLogUi {
             a.startActivity(chooser, onThisDisplay(a));
         } catch (ActivityNotFoundException | SecurityException e) {
             Log.w(TAG, "share build log: " + e);
-            new AlertDialog.Builder(a).setMessage("No app on this phone can share a file. Save it to a folder instead.")
+            new Sheet(a).setMessage("No app on this phone can share a file. Save it to a folder instead.")
                     .setPositiveButton("Save to a folder", (x, w) -> saveTo(a, zip)).setNegativeButton("Cancel", null).show();
         }
     }

@@ -649,7 +649,7 @@ public final class MiiEditor extends Activity {
 
     /** The header's menu for a saved Mii: Save as a copy (the Mii as it is now, as a new Mii; this one stays as it was) and Delete */
     private void more() {
-        AlertDialog d = new AlertDialog.Builder(this).setTitle(m.name)
+        AlertDialog d = new dev.peanuts.ui.Sheet(this).setTitle(m.name)
                 .setItems(new String[] {"Save as a copy", "Delete " + m.name}, (x, w) -> { Feel.picked(x); if (w == 0) saveCopy(); else delete(); })
                 .setNegativeButton("Cancel", null).create();
         Feel.dialog(d);
@@ -681,7 +681,7 @@ public final class MiiEditor extends Activity {
 
     private void leave() {
         if (!changed() || index < 0 && undo.isEmpty()) { setResult(RESULT_CANCELED); finish(); return; }
-        AlertDialog d = new AlertDialog.Builder(this).setTitle("Leave without saving?").setMessage("The changes to this Mii are not kept.")
+        AlertDialog d = new dev.peanuts.ui.Sheet(this).setTitle("Leave without saving?").setMessage("The changes to this Mii are not kept.")
                 .setPositiveButton("Leave", (x, w) -> { setResult(RESULT_CANCELED); finish(); }).setNegativeButton("Keep editing", null).create();
         Feel.dialog(d);
         d.show();

@@ -420,7 +420,7 @@ final class Ondevice {
         void tryAnyway() {
             Job j = job;
             if (j == null || alive()) return;
-            new PadFocus.Builder(a).setTitle("Try anyway?").setMessage(PrepareText.ANYWAY_WARNING)
+            new dev.peanuts.ui.Sheet(a).setTitle("Try anyway?").setMessage(PrepareText.ANYWAY_WARNING)
                     .setPositiveButton("Try anyway", (d, w) -> {
                         if (a.needAccess(j.dump())) return;
                         try {
@@ -661,7 +661,7 @@ final class Ondevice {
                 Game.put(a, g);   // one card per game (GameList)
                 a.refresh();
                 show();
-                new PadFocus.Builder(a).setTitle("Ready to play").setMessage("Its build fits these game files: nothing needs building.\n\nBuild: " + packDir).setPositiveButton("OK", null).show();   // PEANUTS: build text in the player's words (0.1.8)
+                new dev.peanuts.ui.Sheet(a).setTitle("Ready to play").setMessage("Its build fits these game files: nothing needs building.\n\nBuild: " + packDir).setPositiveButton("OK", null).show();   // PEANUTS: build text in the player's words (0.1.8)
             } catch (Exception e) {
                 a.error("The app could not use this build: " + e.getMessage() + "\n\nBuild: " + packDir);
             }
@@ -680,7 +680,7 @@ final class Ondevice {
         }
 
         void confirm(String t, String msg, String yes, Runnable r) {
-            new PadFocus.Builder(a).setTitle(t).setMessage(msg).setPositiveButton(yes, (d, w) -> r.run()).setNegativeButton("Cancel", null).show();
+            new dev.peanuts.ui.Sheet(a).setTitle(t).setMessage(msg).setPositiveButton(yes, (d, w) -> r.run()).setNegativeButton("Cancel", null).show();
         }
 
         void startService(Job j) {
@@ -807,7 +807,7 @@ final class Ondevice {
                     .append(pk == null ? ", and the pack (" + j.pack() + ")" : "").append(". Saves are never deleted here.");
             m.append(pk != null ? "\n\nThe game will not start until it is prepared again (about 30-45 minutes)." : "\n\nA new Prepare starts from the beginning.");
             Ui.confirmDanger(a, pk != null ? "Delete the prepared pack?" : "Delete working files?", m, "Delete", () -> {
-                android.app.AlertDialog wait = new android.app.AlertDialog.Builder(a).setMessage("Deleting…").setCancelable(false).show();
+                android.app.AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage("Deleting…").setCancelable(false).show();
                 new Thread(() -> {
                     for (File g : gone) Job.deleteTree(g);
                     Job.deleteTree(j.splitScan(a));   // the split's kept scan results, in the app's own storage

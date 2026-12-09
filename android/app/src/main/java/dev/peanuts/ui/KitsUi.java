@@ -312,7 +312,7 @@ final class KitsUi {
                 .value(games.size() == 1 ? "1 game has one" : games.size() + " games have one");
         Icons.tile((TextView) remove.view.getChildAt(0), "close");
         remove.view.setVisibility(games.isEmpty() ? View.GONE : View.VISIBLE);
-        remove.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> new android.app.AlertDialog.Builder(a).setTitle("Remove unsigned kits?")
+        remove.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> new Sheet(a).setTitle("Remove unsigned kits?")
                 .setMessage("Games that build with one take their signed kit again. A game only an unsigned kit adds is no longer listed from the next start. Builds stay.")
                 .setPositiveButton("Remove", (d, w) -> { Kits.removeUnsigned(a); remove.view.setVisibility(View.GONE); changed.run(); Library.kitsChanged(); })
                 .setNegativeButton("Cancel", null).show()));
@@ -324,14 +324,14 @@ final class KitsUi {
             if (!on) {
                 Kits.allowUnsigned(a, false);
                 if (!Kits.unsignedGames(a).isEmpty())
-                    new android.app.AlertDialog.Builder(a).setTitle("Unsigned build kits off")
+                    new Sheet(a).setTitle("Unsigned build kits off")
                             .setMessage("The unsigned kits stay on this phone, unused. Games that built with one need a signed kit: rebuild them. A game only an unsigned kit "
                                     + "adds is not supported from the next start of the app.").setPositiveButton("OK", null).show();
                 changed.run();
                 Library.kitsChanged();
                 return;
             }
-            new android.app.AlertDialog.Builder(a).setTitle("Allow unsigned build kits?").setMessage(UNSIGNED_WARNING)
+            new Sheet(a).setTitle("Allow unsigned build kits?").setMessage(UNSIGNED_WARNING)
                     .setPositiveButton("Allow", (d, w) -> { Kits.allowUnsigned(a, true); changed.run(); Library.kitsChanged(); })
                     .setNegativeButton("Cancel", null)
                     .setOnDismissListener(d -> { quiet[0] = true; sw.setChecked(Kits.unsignedAllowed(a)); quiet[0] = false; })
@@ -373,7 +373,7 @@ final class KitsUi {
             Kits.Tally t = KitsAhead.run();
             if (a.isDestroyed() || t == null) { KitsAhead.unlisten(fill[0]); return; }
             boolean on = t.end == null;
-            d.setTitle(on ? "Downloading build kits" : "Build kits");
+            Sheet.title(d, on ? "Downloading build kits" : "Build kits");
             amount.setVisibility(on && t.of > 0 ? View.VISIBLE : View.GONE);
             game.setVisibility(on && t.now != null ? View.VISIBLE : View.GONE);
             bar.setIndeterminate(on && t.of == 0);

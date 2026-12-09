@@ -44,7 +44,7 @@ public final class CheatPick {
         int p = Math.round(18 * a.getResources().getDisplayMetrics().density);
         box.setPadding(0, p, 0, p);
         box.addView(new ProgressBar(a));
-        AlertDialog wait = new AlertDialog.Builder(a).setTitle(title).setView(box).setCancelable(false).create();
+        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setTitle(title).setView(box).setCancelable(false).create();
         wait.show();
         new Thread(() -> {
             Result r = new Result();

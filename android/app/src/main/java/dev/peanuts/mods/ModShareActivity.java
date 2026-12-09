@@ -114,7 +114,7 @@ public final class ModShareActivity extends Activity {
     private void list(File zip, boolean own, String name, List<String[]> built) {
         String[] labels = new String[built.size()];
         for (int k = 0; k < labels.length; k++) labels[k] = built.get(k)[1];
-        show(new AlertDialog.Builder(this).setTitle("Which game is " + (name == null ? "this mod" : name) + " for?")
+        show(new dev.peanuts.ui.Sheet(this).setTitle("Which game is " + (name == null ? "this mod" : name) + " for?")
                 .setItems(labels, (x, w) -> { moving = true; install(zip, own, name, built.get(w)); }).setNegativeButton("Cancel", null), zip, own);
     }
 
@@ -137,7 +137,7 @@ public final class ModShareActivity extends Activity {
             if (!gone()) wait.dismiss();
             if (gone()) { dev.peanuts.ui.Toasts.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show(); return; }
             if (ok) dev.peanuts.ui.Feel.accepted(this); else dev.peanuts.ui.Feel.refused(this);
-            AlertDialog r = new AlertDialog.Builder(this).setTitle(ok ? "Mod added" : "Not added").setMessage(message)
+            AlertDialog r = new dev.peanuts.ui.Sheet(this).setTitle(ok ? "Mod added" : "Not added").setMessage(message)
                     .setPositiveButton("OK", null).create();
             r.setOnDismissListener(x -> { if (ok) dev.peanuts.settings.ModsSection.sharedShaders(this, g[0], g[1], g[2], g[3], this::finish); else finish(); });
             r.show();
@@ -254,7 +254,7 @@ public final class ModShareActivity extends Activity {
         UI.post(() -> {
             if (gone()) { dev.peanuts.ui.Toasts.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show(); return; }
             dev.peanuts.ui.Feel.refused(this);
-            AlertDialog d = new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).create();
+            AlertDialog d = new dev.peanuts.ui.Sheet(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).create();
             d.setOnDismissListener(x -> finish());
             d.show();
         });

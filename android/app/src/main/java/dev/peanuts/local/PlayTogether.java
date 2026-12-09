@@ -391,7 +391,7 @@ public final class PlayTogether {
                 if (a.isFinishing() || !p.d.isShowing()) return;
                 p.busy(false);
                 if (reached) { room(a, g, list, RoomsView.find(list, to.host(), to.port), true, to, closeJoin); return; }
-                AlertDialog q = new AlertDialog.Builder(a).setTitle("Couldn't reach the room").setMessage(LocalText.REACH)
+                AlertDialog q = new dev.peanuts.ui.Sheet(a).setTitle("Couldn't reach the room").setMessage(LocalText.REACH)
                         .setPositiveButton(LocalText.TRY_AGAIN, Feel.confirm((x, w) -> probe(a, p, g, to, list, closeJoin)))
                         .setNeutralButton("Start anyway", (x, w) -> start(a, p, g, to, closeJoin))
                         .setNegativeButton(LocalText.BACK, null).create();
@@ -464,7 +464,7 @@ public final class PlayTogether {
                 if (a.isFinishing()) return;
                 p.busy(false);
                 if (!LocalStart.arm(a, g.titleId, join)) {
-                    AlertDialog d = new AlertDialog.Builder(a).setTitle("The game was not started")
+                    AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle("The game was not started")
                             .setMessage(LocalStart.NOT_ARMED.substring(LocalStart.NOT_ARMED.indexOf(". ") + 2)).setNegativeButton("OK", null).create();
                     LocalPage.keys(d);
                     d.show();

@@ -218,7 +218,7 @@ public final class MiiActivity extends Activity {
         miis = MiiStore.load(getFilesDir());
         int found = f == null ? 0 : f.miis.size();
         List<MiiStore.Mii> add = found == 0 ? new java.util.ArrayList<>() : MiiImport.newOnes(miis, f.miis);
-        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+        android.app.AlertDialog.Builder b = new dev.peanuts.ui.Sheet(this);
         if (found == 0) {
             b.setTitle("No Miis found").setMessage(file + " holds no Miis. Pick the Mii database of Eden, yuzu or Ryujinx: MiiDatabase.dat, in "
                     + "nand/system/save/8000000000000030 (Eden shows its files in the picker under its own name). A zip of the emulator's exported user data "

@@ -381,7 +381,7 @@ public final class UsersPage {
             for (int i = 0; i < items.length; i++) items[i] = mine.get(i).name + "\n" + dev.nxnative.android.UserSaves.size(dev.nxnative.android.UserSaves.bytes(mine.get(i).dir));
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
-                AlertDialog d = new AlertDialog.Builder(a).setTitle(u.name + "'s saves")
+                AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle(u.name + "'s saves")
                         .setItems(items, (x, w) -> {
                             Feel.picked(x);
                             if (!dev.nxnative.android.UserSaves.open(a, mine.get(w).titleId, u.uid))
@@ -497,7 +497,7 @@ public final class UsersPage {
 
     private void whoPlays() {
         String[] items = {"Ask when the app opens and before games from shortcuts or frontends", "Don't ask"};   // one setting for both questions (WhoPlays)
-        AlertDialog d = new AlertDialog.Builder(a).setTitle("Who's playing?")
+        AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle("Who's playing?")
                 .setSingleChoiceItems(items, UsersPrefs.whoMode(a), (x, w) -> { UsersPrefs.whoMode(a, w); Feel.picked(x); x.dismiss(); refresh(); })
                 .setNegativeButton("Cancel", null).create();
         Feel.dialog(d);

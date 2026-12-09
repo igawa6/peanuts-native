@@ -183,7 +183,7 @@ public final class LocalPage {
     }
 
     private boolean key(int code, KeyEvent e) {
-        if (code == KeyEvent.KEYCODE_BUTTON_B) {   // as PadFocus.Builder: the press is taken, its release goes back
+        if (code == KeyEvent.KEYCODE_BUTTON_B) {   // as Sheet: the press is taken, its release goes back
             if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) d.cancel();
             return true;
         }
@@ -237,7 +237,7 @@ public final class LocalPage {
     /** P6's card: what stands in the way and what to do; Try again (A) when again is given and the reason allows it, Back (B) */
     static void explain(Activity a, LocalText.Why w, Runnable again) {
         if (w == null) return;
-        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(w.title).setMessage(w.text).setNegativeButton(LocalText.BACK, null);
+        AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle(w.title).setMessage(w.text).setNegativeButton(LocalText.BACK, null);
         if (w.again && again != null) b.setPositiveButton(LocalText.TRY_AGAIN, Feel.confirm((x, k) -> again.run()));
         AlertDialog d = b.create();
         Feel.dialog(d);

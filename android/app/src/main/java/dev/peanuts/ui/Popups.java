@@ -151,7 +151,7 @@ public final class Popups {
 
     private static void choice(Activity a, LinearLayout card, String title, String key, String[] words, int deflt) {
         PUi.Setting r = new PUi.Setting(a, "", title, null).chevron(a).value(words[pick(a, key, words.length, deflt)]);
-        r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> new AlertDialog.Builder(a).setTitle(title)
+        r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> new Sheet(a).setTitle(title)
                 .setSingleChoiceItems(words, pick(a, key, words.length, deflt), (d, w) -> {
                     prefs(a).edit().putInt(key, w).apply();
                     r.value(words[w]);

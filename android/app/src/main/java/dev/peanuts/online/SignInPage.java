@@ -125,7 +125,7 @@ final class SignInPage {
         String[] items = new String[all.size() + 1];
         items[0] = NextendoText.phoneFlag(phone == null ? null : countryName(phone));
         for (int i = 0; i < all.size(); i++) items[i + 1] = all.get(i)[1];
-        AlertDialog d = new AlertDialog.Builder(a).setTitle(NextendoText.FLAG_PICK).setItems(items, (x, w) -> {
+        AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle(NextendoText.FLAG_PICK).setItems(items, (x, w) -> {
             Feel.picked(x);
             Nextendo.country(a, uid, w == 0 ? null : all.get(w - 1)[0]);
             picked.run();

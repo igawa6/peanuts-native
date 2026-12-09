@@ -312,6 +312,6 @@ public final class ModImportUi {
     private static android.app.AlertDialog sheet(Activity a, String title, android.view.View content) {
         int p = Math.round(20 * a.getResources().getDisplayMetrics().density);
         content.setPadding(p, p / 4, p, p / 2);
-        return new android.app.AlertDialog.Builder(a).setTitle(title).setView(content).setNegativeButton("Cancel", null).create();
+        return new dev.peanuts.ui.Sheet(a).setTitle(title).setView(content).setNegativeButton("Cancel", null).create();
     }
 }
