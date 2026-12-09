@@ -1293,14 +1293,28 @@ static int svc_thread_impl(int num, uint64_t *regs);
 // frame's critical path). A sleep that overran the moment the workers finished pushed frames past 33 ms, and the game then drops itself to present interval 3 (20 fps) for a while:
 // Mac frame p95 34.5 → 41 ms with 7 drops per 300 frames; on the iPhone the threads also looked idle to the performance controller, which kept them on efficiency cores at 1.5 GHz.
 // Waits under 2 ms are handoffs between threads that do work; waits beyond it are limiters and idle polls (a wait while no other guest thread works backs off sooner: yield pacing, below). Returns the sleep for a yield whose run started `run_ns` ago (0 = plain yield).
-// DM_YIELD_BACKOFF=0 turns it off; DM_YIELD_BACKOFF=<cap µs>[:<start µs>] sets the cap and the run length after which it starts (default 250:2000)
+// DM_SPIN=backoff=0 turns it off; DM_SPIN=backoff=<cap µs>[:<start µs>] sets the cap and the run length after which it starts (default 250:2000)
+// DM_SPIN is a comma list: 0 (the spin gate returns at once), poll=<µs>, backoff=0|<cap µs>[:<start µs>], pace=0 (no yield pacing, for an A/B run)
+static struct { int init, gate_off, pace_off; long long poll_us; char backoff[32]; } g_spincfg = { .poll_us = -1 };
+static void spin_env(void) {
+    if (g_spincfg.init) return;
+    const char *e = getenv("DM_SPIN"); if (!e) { g_spincfg.init = 1; return; }
+    char spec[128]; strlcpy(spec, e, sizeof spec); char *sv = NULL;
+    for (char *t = strtok_r(spec, ",", &sv); t; t = strtok_r(NULL, ",", &sv)) {
+        if (!strcmp(t, "0")) g_spincfg.gate_off = 1;
+        else if (!strncmp(t, "poll=", 5)) g_spincfg.poll_us = strtoll(t + 5, 0, 10);
+        else if (!strncmp(t, "backoff=", 8)) strlcpy(g_spincfg.backoff, t + 8, sizeof g_spincfg.backoff);
+        else if (!strcmp(t, "pace=0")) g_spincfg.pace_off = 1;
+    }
+    g_spincfg.init = 1;
+}
 #define SPIN_GAP_NS 20000   // a wait goes on while at most this much guest work comes between its steps (spin gates, short timed waits, yield_others_idle)
 static int64_t g_yb_cap = -1, g_yb_start = 2000000;
 static void yield_backoff_init(void) {
     if (g_yb_cap >= 0) return;
-    const char *e = getenv("DM_YIELD_BACKOFF"); int64_t cap = 250000;
+    spin_env(); const char *e = g_spincfg.backoff; int64_t cap = 250000;
     if (e && *e) { cap = atoll(e) * 1000; const char *c = strchr(e, ':'); if (c) g_yb_start = atoll(c + 1) * 1000; }
-    if (!cap) LOG("DM_YIELD_BACKOFF=0: no back-off on repeated yields (plain sched_yield spin)"); else if (e && *e) LOG("DM_YIELD_BACKOFF: back off after %lld µs of repeated yields, sleeping at most %lld µs at a time", (long long)(g_yb_start / 1000), (long long)(cap / 1000));
+    if (!cap) LOG("DM_SPIN backoff=0: no back-off on repeated yields (plain sched_yield spin)"); else if (e && *e) LOG("DM_SPIN backoff: back off after %lld µs of repeated yields, sleeping at most %lld µs at a time", (long long)(g_yb_start / 1000), (long long)(cap / 1000));
     g_yb_cap = cap;
 }
 // The sleep for a wait that has lasted run_ns once it backs off: an eighth of the wait so far, between 10 µs and the cap
@@ -1321,7 +1335,7 @@ static void yield_sleep(thr_t *me, uint64_t bo) {
 }
 // sched_yield, or a short sleep once the wait has lasted run_ns past the back-off's start (spin gates)
 static void yield_for(thr_t *me, uint64_t run_ns) { yield_sleep(me, yield_backoff_ns(run_ns)); }
-// Yield pacing (DM_YIELD_PACE=0 turns both parts off, for an A/B run). The 2 ms start keeps handoffs between working threads on time, but a wait with no other guest thread at
+// Yield pacing (DM_SPIN=pace=0 turns both parts off, for an A/B run). The 2 ms start keeps handoffs between working threads on time, but a wait with no other guest thread at
 // work cannot be one: nothing in the game can end it but time, a host thread (audio, the GPU) or another thread's wakeup. Three Houses' frame limiter is such a wait (main+0x5be430,
 // yield and read the tick until 16.68 ms have passed since the last frame end; its render thread waits in TimedWaitEvent meanwhile): about 9,700 plain yields a frame before the
 // back-off began, 0.9 to 1.2 W of CPU on the Mac against 0.14 to 0.42 W with a per-build cut that made it sleep, and frames 16.73 ms instead of 16.68, as the last 250 µs sleep
@@ -1335,7 +1349,7 @@ static void yield_for(thr_t *me, uint64_t run_ns) { yield_sleep(me, yield_backof
 #define YIELD_PACE_GUARD_NS 150000
 static int yield_pace_on(void) {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("DM_YIELD_PACE"); on = !(e && *e && atoi(e) == 0); if (!on) LOG("DM_YIELD_PACE=0: yields back off only after 2 ms and never pace to a learned deadline"); }
+    if (on < 0) { spin_env(); on = !g_spincfg.pace_off; if (!on) LOG("DM_SPIN pace=0: yields back off only after 2 ms and never pace to a learned deadline"); }
     return on;
 }
 // Whether no guest thread other than me is busy: each one blocks, sleeps, waits in host code, waits at a yield or a spin gate (ypoll_until), or is the host's own. Looked up at most
@@ -1382,7 +1396,7 @@ static void yield_report(uint64_t now) {
     uint64_t n = atomic_load(&g_y_n), bo = atomic_load(&g_y_bo), e = atomic_load(&g_y_early), p = atomic_load(&g_y_paced), per = atomic_load(&g_y_per);
     double s = (now - last) / 1e9;
     LOG("yields last %.0f s: %llu, back-off sleeps %llu (%llu before 2 ms: no other guest thread busy), waits paced to a learned period %llu (last %.2f ms)%s; process CPU %.0f%% (100 = one core)",
-        s, (unsigned long long)(n - pn), (unsigned long long)(bo - pbo), (unsigned long long)(e - pe), (unsigned long long)(p - pp), per / 1e6, yield_pace_on() ? "" : " [DM_YIELD_PACE=0]",
+        s, (unsigned long long)(n - pn), (unsigned long long)(bo - pbo), (unsigned long long)(e - pe), (unsigned long long)(p - pp), per / 1e6, yield_pace_on() ? "" : " [DM_SPIN pace=0]",
         pcpu && cpu > pcpu ? (cpu - pcpu) / 1e7 / s : 0);
     pn = n; pbo = bo; pe = e; pp = p; pcpu = cpu;
 }
@@ -1419,13 +1433,13 @@ static void thr_yield(thr_t *me, const uint64_t *regs) {
 // such a poll costs nothing while another thread of its core has work (a higher-priority one preempts it); here it takes a host core from the threads doing the work: Paper Mario:
 // The Thousand-Year Door's three job workers (main+0xa8e680) spun at 94% of a core each in Rogueport on an iPhone, which ran at 24 fps. The gate alone slows the poll down, and on the
 // Mac that was the whole gain (the workers' CPU fell about tenfold, see docs/development.md): most waits are short handoffs between workers. A wait (passes with no SVC between them
-// and at most SPIN_GAP_NS of guest work between two) therefore polls on for its first DM_SPIN_POLL µs (2000, the yield back-off's start), and then sleeps as a run of yields does
-// (yield_backoff_ns, DM_YIELD_BACKOFF), which leaves the core to the threads doing the work. A sched_yield on every pass instead (DM_SPIN_POLL=0) raised the Mac's frame p95 by 2-5 ms,
+// and at most SPIN_GAP_NS of guest work between two) therefore polls on for its first DM_SPIN poll= µs (2000, the yield back-off's start), and then sleeps as a run of yields does
+// (yield_backoff_ns, DM_SPIN backoff=), which leaves the core to the threads doing the work. A sched_yield on every pass instead (DM_SPIN=poll=0) raised the Mac's frame p95 by 2-5 ms,
 // as a yield there hands the core to other processes. DM_SPIN=0: no sleeps either. gate = the gate's address, site = the loop head (module offset)
 void dm_spin_wait(uint64_t gate, uint64_t site) {
     static int on = -1; static uint64_t poll_ns;
-    if (on < 0) { const char *e = getenv("DM_SPIN"), *p = getenv("DM_SPIN_POLL"); poll_ns = (p && *p ? strtoull(p, 0, 10) : 2000) * 1000; on = !(e && *e && atoi(e) == 0);
-                  if (!on) LOG("DM_SPIN=0: spin waits do not yield or sleep"); else if (p && *p) LOG("DM_SPIN_POLL: spin waits poll for %llu µs, then yield", (unsigned long long)(poll_ns / 1000)); }
+    if (on < 0) { spin_env(); poll_ns = (uint64_t)(g_spincfg.poll_us >= 0 ? g_spincfg.poll_us : 2000) * 1000; on = !g_spincfg.gate_off;
+                  if (!on) LOG("DM_SPIN=0: spin waits do not yield or sleep"); else if (g_spincfg.poll_us >= 0) LOG("DM_SPIN poll: spin waits poll for %llu µs, then yield", (unsigned long long)(poll_ns / 1000)); }
     thr_t *me = pthread_getspecific(g_keythr);
     if (!me) return;
     uint64_t now = now_ns();

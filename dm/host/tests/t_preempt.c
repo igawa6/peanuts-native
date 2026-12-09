@@ -346,7 +346,7 @@ int main(int argc, char **argv) {
     (void)argv;
     alarm(10);
     setenv("DM_CORE_PREEMPT", argc > 1 ? "1" : "0", 1);
-    setenv("DM_YIELD_BACKOFF", "0", 1);   // plain yields only: a back-off sleep would end the yielding thread's handoff on its own
+    setenv("DM_SPIN", "backoff=0", 1);   // plain yields only: a back-off sleep would end the yielding thread's handoff on its own
     main_handle = svc_thread_main_init();
     condition_order();
     int ok = 1;

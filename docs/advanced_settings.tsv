@@ -417,7 +417,6 @@ DM_SLOWFRAME	developer	Diagnostics			text			both
 DM_SPARSE3D_STD	developer	Graphics			text			both						
 DM_SPIN	developer	Performance			text			both						
 DM_SPIN_LIST	developer	Diagnostics			text			both						
-DM_SPIN_POLL	developer	Performance			text			both						
 DM_SPLIT_DECODER	internal	Diagnostics			text			both						set by the shader split for its own workers
 DM_SPLIT_DECODER_OFF	internal	Diagnostics			text			both						set by the shader split for its own rerun
 DM_SPLIT_DIFF_DIR	developer	Diagnostics			text			both						
@@ -874,8 +873,6 @@ DM_XBOX_LABELS	developer	Input			text			both
 DM_XCODE_DERIVED_DATA	developer	Diagnostics			text			both						
 DM_XCODE_PROJECT_DIR	developer	Diagnostics			text			both						
 DM_XV_FILE	developer	Diagnostics			text			both						
-DM_YIELD_BACKOFF	developer	Game			text			both						
-DM_YIELD_PACE	developer	Diagnostics			text			both						
 DM_ZBIC_LIB	developer	Diagnostics			text			both						
 NXIMPORT_THREADS	developer	Performance			text			both						
 NX_DEBUG	developer	Diagnostics			text			both						
