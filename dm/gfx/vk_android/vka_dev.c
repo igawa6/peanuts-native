@@ -418,6 +418,12 @@ static int init_once(void) {
     VLOG("subgroups: size %u, stages %#x (geometry %s, fragment %s, vertex %s), operations %#x, quad operations in all stages %s, required size stages %#x", p11.subgroupSize, p11.subgroupSupportedStages,
          p11.subgroupSupportedStages & VK_SHADER_STAGE_GEOMETRY_BIT ? "yes" : "NO", p11.subgroupSupportedStages & VK_SHADER_STAGE_FRAGMENT_BIT ? "yes" : "NO", p11.subgroupSupportedStages & VK_SHADER_STAGE_VERTEX_BIT ? "yes" : "NO",
          p11.subgroupSupportedOperations, p11.subgroupQuadOperationsInAllStages ? "yes" : "no", p13.requiredSubgroupSizeStages);
+    // Texel buffer view offsets (VK_EXT_texel_buffer_alignment, always on in Vulkan 1.3): minTexelBufferOffsetAlignment is the limit without it. Turnip reports 64 there,
+    // and a single texel's alignment here: Assassin's Creed II's visibility test writes R32 flags 16, 40 or 56 bytes past a 64-byte boundary, and was left unbound (vka_tbuf_align)
+    V.tbuf_al[0] = (uint32_t)p13.uniformTexelBufferOffsetAlignmentBytes; V.tbuf_one[0] = p13.uniformTexelBufferOffsetSingleTexelAlignment;
+    V.tbuf_al[1] = (uint32_t)p13.storageTexelBufferOffsetAlignmentBytes; V.tbuf_one[1] = p13.storageTexelBufferOffsetSingleTexelAlignment;
+    VLOG("texel buffer offsets: uniform %u bytes%s, storage %u bytes%s (minTexelBufferOffsetAlignment %llu)", V.tbuf_al[0], V.tbuf_one[0] ? " or one texel" : "",
+         V.tbuf_al[1], V.tbuf_one[1] ? " or one texel" : "", (unsigned long long)V.props.limits.minTexelBufferOffsetAlignment);
     V.subgroup_stages = p11.subgroupSupportedStages;
     V.subgroup_quad = !!(p11.subgroupSupportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT);   // PEANUTS: vka_shader.c quad_shfl
     V.cache_ctl = f13.pipelineCreationCacheControl;
@@ -1426,3 +1432,11 @@ void vka_gpu_floor(void) {
     { extern void peanuts_gpu_floor_beat(int, int) __attribute__((weak)); if (g_kg_host && !V.perf_hint && peanuts_gpu_floor_beat && VKA_ENV("PN_GPU_FLOOR_BEAT", 1)) peanuts_gpu_floor_beat(s, VKA_ENV("PN_GPU_FLOOR_BEAT_MS", 8)); }   // PEANUTS: the floor reaches the clock on "highest only" kernels (dm/peanuts/peanuts_gpufloor.c)
 }
 #endif
+
+// The offset a texel buffer view must be a multiple of (VkBufferViewCreateInfo, Vulkan 1.3): the lesser of the device's alignment in bytes and, where it says one
+// texel suffices, the texel's size (one component's for a three-component format). DM_VK_TBUF_ALIGN=0 (live, A/B): minTexelBufferOffsetAlignment, as before
+#include "vka_tbuf_align.h"
+uint32_t vka_tbuf_align(int storage, uint32_t texel) {
+    int s = storage ? 1 : 0;
+    return vka_tbuf_align_rule((uint32_t)V.props.limits.minTexelBufferOffsetAlignment, V.tbuf_al[s], V.tbuf_one[s], texel, VKA_ENV("DM_VK_TBUF_ALIGN", 1));
+}
