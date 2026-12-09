@@ -122,4 +122,4 @@ contain the devices' network addresses.
 
 Internet play builds on this: [Peanuts Online](../online/README.md).
 
-Peanuts Local Foundation is developed by [davdxpx](https://github.com/davdxpx).
+Peanuts Local was designed and built by [davdxpx](https://github.com/davdxpx).

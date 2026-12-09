@@ -34,7 +34,7 @@ rules. `peanuts/scripts/pr_ready.py` runs the checks of a pull request's own lin
 - Facts carry how they were checked: "checked on an AYN Thor (Android 13), 2026-12-07".
 - No decision log, no questions to the maintainer, no to-do lists. "Not offered, and why" is fine.
 - No personal names: say "the maintainer". GitHub handles appear in credits only. A feature's own README may end with
-  one credit line, "<Feature> Foundation is developed by <handle>."
+  one credit line, "<Feature> was designed and built by <handle>."
 - No local paths, device serials, addresses or e-mail addresses (`peanuts/scripts/check-publish.sh`). **(CI)**
 - No pointers to design canvases or other pages a reader cannot open (`peanuts/tests/test_no_canvas_pointers.py`). **(CI)**
 - The words the app shows are in **bold**, as the app writes them. A path through menus uses ›: Settings › App ›

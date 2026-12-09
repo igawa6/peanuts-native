@@ -15,7 +15,7 @@ def read(p): return p.read_text(encoding='utf-8')
 class Docs(unittest.TestCase):
     def test_readme_ends_with_the_credit(self):
         r = read(README).rstrip()
-        self.assertTrue(r.endswith('Peanuts Local Foundation is developed by [davdxpx](https://github.com/davdxpx).'))
+        self.assertTrue(r.endswith('Peanuts Local was designed and built by [davdxpx](https://github.com/davdxpx).'))
 
     def test_labels_are_the_apps(self):
         r = read(README)
