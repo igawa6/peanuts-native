@@ -78,9 +78,7 @@ DM_DIRTY_BLOCK_KB	developer	Game			text			both
 DM_DIRTY_FAULT_RUN_KB	developer	Game			text			both						
 DM_DISPLAY_NAME	internal	Game			text			both						Mac or iOS only
 DM_DRS	developer	Graphics			text			both						
-DM_DRS_BACKOFF	developer	Graphics			text			both						
 DM_DRS_FLOOR_ROWS	developer	Graphics			text			both						
-DM_DRS_SLACK	developer	Graphics			text			both						
 DM_DYNAMIC_RESOLUTION	developer	Game			text			both						
 DM_ENTITLEMENTS	developer	Diagnostics			text			both						
 DM_ENV_FILE	developer	Diagnostics			text			both						
@@ -333,8 +331,6 @@ DM_PAD_MOTION	developer	Input			text			both
 DM_PATCH_FRONT	developer	Game			text			both						
 DM_PATCH_VARIANT	developer	Game			text			both						
 DM_PHONE_MOTION	internal	Input			text			both						Mac or iOS only
-DM_POSE_GET	developer	Diagnostics			text			both						
-DM_POSE_SET	developer	Diagnostics			text			both						
 DM_PREEMPT	developer	Game			text			both						
 DM_PRELOAD	internal	Diagnostics			text			both						Mac or iOS only
 DM_PRESENT_FIFO	developer	Performance			text			both						
@@ -456,7 +452,6 @@ DM_SVC	developer	Diagnostics			text			both
 DM_SYMCHECK	developer	Diagnostics			text			both						
 DM_TBUF_ALIGN	internal	Diagnostics			text			both						Mac or iOS only
 DM_TEAM_ID	developer	Game			text			both						
-DM_TELEPORT	developer	Diagnostics			text			both						
 DM_TEMP	internal	Diagnostics			text			both						Mac or iOS only
 DM_TEST_ARCHIVE_CONSTANTS	internal	Diagnostics			text			both						test harness
 DM_TEST_ARCHIVE_MIXED	internal	Diagnostics			text			both						test harness
