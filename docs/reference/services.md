@@ -76,7 +76,7 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Symptom:** abort with Result 0xe15 while the game starts, after the SDK tries to connect to `friend:u` itself.
 - **Cause:** the SDK has a second `nn::friends::GetFriendList` that lists friends' `NetworkServiceAccountId`s for a `Uid` (`_ZN2nn7friends13GetFriendListEPiPNS_7account23NetworkServiceAccountIdERKNS2_3UidEiiRKNS0_12FriendFilterE`). The host took over only the `Friend` overload, so this one reached the SDK's own client of `friend:u`, which the host does not serve.
 - **Fix:** `hle_friends.c` reports an empty list with success. The `Friend` overload reports a failure; this one reports success because that is what the run below had, and whether a failure would also do was not tried.
-- **Found on:** Dying Light Platinum Edition (`01008C8012920000`, SDK 12.3; `main+0x1e1ce94` while starting), in reported runs on an AYN Odin 3: it boots to its menus.
+- **Found on:** [Dying Light Platinum Edition](../../dm/games/01008C8012920000/README.md) (SDK 12.3; `main+0x1e1ce94` while starting), in reported runs on an AYN Odin 3: it boots to its menus.
 
 ### SDK 6's `account::OpenPreselectedUser` returns a Result
 
