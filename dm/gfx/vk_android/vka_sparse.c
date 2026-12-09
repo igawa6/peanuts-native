@@ -12,7 +12,7 @@
 // it; the bind waits for that value only and signals the next. Every later submission of the replay and of the upload batches waits for the bind's value, so the tiles are
 // bound before the copies that fill them and the draws that read them. A batch that fails keeps its binds (and the slots its unbinds free) for the next one. A slot unbound is reused only by a later batch; a tile block is freed once empty and the batch that emptied it has run. No aliasing (a slot is one tile of one image):
 // the phone has no sparseResidencyAliased.
-// DM_VK_SPARSE_RES=0: dense images as before (read once)
+// DM_VK_SPARSE_RES=0: dense images as before (read once); options res_mb= and dense_mb= (vka_tex.c)
 #if defined(__ANDROID__)
 #include "vka.h"
 #include <stdlib.h>
