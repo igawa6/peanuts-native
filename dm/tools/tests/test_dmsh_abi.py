@@ -16,7 +16,7 @@ import dmsh_abi as abi   # noqa: E402
 
 # Literals of the ABI still written in each file (outside comments), counted as the ratchet below does: the value, or the kind string (repr). These stay for other reasons:
 # a json key spelled like a kind ('c1', 'geometry', 'tex', 'img' in the facts and reflection json), an NVN stage name ("geometry"), a "?" placeholder in a log line, and 0x100
-# where it is not the push constant block's size (DMSH_PUSH_SIZE): the start of compute code in a package record in dmsh_build.py,
+# where it is not the push constant block's size (DMSH_PUSH_SIZE): the start of compute code in a package record and the embedded VertexA c1 alignment in dmsh_build.py,
 # a single texture bind record's flag bit in nvn_obj.h (BIND_TEX1_NOBASE) and its p_draw.prim of an NVN2 mesh-task draw (NVN_PRIM_MESH).
 # A count may only go down; when it does, lower it here.
 # Binding kinds only the Android build writes: the Metal build never answers the translator's shared_max (dmsh_abi.h), so its
@@ -27,7 +27,7 @@ ANDROID_ONLY_KINDS = ('KIND_SHARED_SPILL', 'KIND_IMG_UBO')
 
 BASELINE = {
     'dm/gfx/nvn/nvn_obj.h': {'0x100': 2},
-    'dm/gfx/tools/dmsh_build.py': {"'c1'": 4, "'geometry'": 3, "'img'": 1, "'tex'": 1, '0x100': 2},
+    'dm/gfx/tools/dmsh_build.py': {"'c1'": 4, "'geometry'": 3, "'img'": 1, "'tex'": 1, '0x100': 3},
     'dm/gfx/tools/dmsh_fetch.py': {},
     'dm/gfx/tools/cb_extent.py': {},
 }

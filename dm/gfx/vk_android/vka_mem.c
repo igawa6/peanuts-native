@@ -1025,6 +1025,95 @@ uint64_t vka_gpu_addr_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSi
                                            (unsigned long long)addr, (unsigned long long)physical, (unsigned long long)run, (unsigned long long)mapped);
     return run;
 }
+// Windows over a virtual pool: a range the game gives the GPU in one piece (a storage buffer) whose bytes lie in several runs of physical memory, which vka_gpu_addr_run cannot make
+// one buffer range. A virtual pool is built from the game's physical pools, mapped at virtual offsets of their own, and a pool is placed as a segment (one VkDeviceMemory, one
+// VkBuffer) of its own: Monster Hunter Rise maps 4 MiB pools one after another into a virtual range, and its allocator hands them out downwards, so virtual piece k + 1 lies
+// 4 MiB below piece k in guest memory: adjacent, but in the opposite order, which no join of segments can make one range. A range of 10 to 24 MiB of such a pool was bound as its first 4 MiB
+// and the shaders read past that (robustness is off): the shadow pixel shaders walk a tree in an 18.9 MiB window, so their loops ran on garbage and never ended (the GPU hung on both
+// drivers), and the vertex and compute shaders that read the rest of such buffers (the characters') read garbage too.
+// The window is one sparse buffer over the range (sparse binding and residency), whose granules are bound, in virtual order, to the memory the segments already hold: no copy, and
+// the GPU's writes to it are the game's (the same bytes as the segment buffers). Binds go through vka_sparse.c's queue (before the next submission, which every later one waits
+// for); the pieces are looked up again when the table of segments or the virtual pool's maps change (vka_gmem_gen). A gap with nothing mapped stays unbound and reads 0.
+// DM_VK_VWIN=0 turns it off (then a storage buffer is cut at its first run, as before)
+enum { VW_MAX = 24, VW_PIECES = 128, VW_GRAN = 65536 };
+typedef struct { uint64_t v, n; VkDeviceMemory mem; VkDeviceSize moff; } vpiece;
+typedef struct { uint64_t lo, hi; VkBuffer buf; vka_gmem_gen_t gen; int np, ready; vpiece p[VW_PIECES]; } vwin;
+static vwin g_vw[VW_MAX]; static int g_nvw; static pthread_mutex_t g_vwmu = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t vw_up(uint64_t n) { return (n + VW_GRAN - 1) & ~(uint64_t)(VW_GRAN - 1); }
+// The pieces of physical memory (each inside one segment) behind [lo, hi), by virtual address, merged where both the virtual and the memory offsets follow on; -1: a piece the granule
+// cannot bind (its virtual start, its memory offset, or its rounded-up end past its segment)
+static int vw_pieces(uint64_t lo, uint64_t hi, vpiece *out, int cap, char *why, size_t nw) {
+    int np = 0; why[0] = 0;
+    for (uint64_t pos = lo; pos < hi;) {
+        uint64_t ph = 0, k = nvn_sparse_run(pos, hi - pos, &ph);
+        if (!k) { pos += 4096; continue; }   // nothing mapped here
+        mtl_pool_need((const void *)(uintptr_t)ph, k, "a buffer in an NVN virtual pool");
+        for (uint64_t done = 0; done < k;) {
+            seg_t tmp; const seg_t *g = lookup((uintptr_t)(ph + done), &tmp);
+            if (!g) break;   // not placed (it stays unbound)
+            uint64_t n = g->hi - (ph + done); if (n > k - done) n = k - done;
+            VkDeviceSize moff = (ph + done) - g->lo + g->boff, segsz = g->hi - g->lo + g->boff;   // (a buffer is bound to its memory at 0)
+            uint64_t v = pos + done;
+            if ((v - lo) % VW_GRAN || moff % VW_GRAN || moff + vw_up(n) > segsz) {
+                snprintf(why, nw, "piece at virtual +%#llx (%#llx bytes) is %#llx into its segment of %#llx bytes (sparse granule %u)", (unsigned long long)(v - lo), (unsigned long long)n, (unsigned long long)moff, (unsigned long long)segsz, VW_GRAN); return -1; }
+            if (np && out[np - 1].mem == g->mem && out[np - 1].v + out[np - 1].n == v && out[np - 1].moff + out[np - 1].n == moff && !(out[np - 1].n % VW_GRAN)) out[np - 1].n += n;
+            else { if (np == cap) { snprintf(why, nw, "more than %d pieces", cap); return -1; } out[np++] = (vpiece){v, n, g->mem, moff}; }
+            done += n;
+        }
+        pos += k;
+    }
+    return np;
+}
+#define VW_SAME(a, b) ((a).v == (b).v && (a).n == (b).n && (a).mem == (b).mem && (a).moff == (b).moff)
+// Make the window's binds current (caller holds g_vwmu): the pieces it has that are gone are unbound, the new ones bound (both queued: vks_buf_bind); 1 = current
+static int vw_sync(vwin *w) {
+    vka_gmem_gen_t gen = vka_gmem_gen();   // (read before the pieces: a change while they are looked up makes the next call look again)
+    if (w->ready && vka_gmem_gen_eq(w->gen, gen)) return 1;
+    vpiece np[VW_PIECES]; char why[200]; int n = vw_pieces(w->lo, w->hi, np, VW_PIECES, why, sizeof why);
+    if (n < 0) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 6) VRED("virtual window %#llx+%#llx: %s: the range stays cut at its first run", (unsigned long long)w->lo, (unsigned long long)(w->hi - w->lo), why); return 0; }
+    for (int i = 0; i < w->np; i++) {
+        int keep = 0; for (int j = 0; j < n && !keep; j++) keep = VW_SAME(w->p[i], np[j]);
+        if (!keep) vks_buf_bind(w->buf, w->p[i].v - w->lo, vw_up(w->p[i].n), VK_NULL_HANDLE, 0);
+    }
+    int nb = 0;
+    for (int j = 0; j < n; j++) {
+        int had = 0; for (int i = 0; i < w->np && !had; i++) had = VW_SAME(w->p[i], np[j]);
+        if (!had) { vks_buf_bind(w->buf, np[j].v - w->lo, vw_up(np[j].n), np[j].mem, np[j].moff); nb++; }
+    }
+    static _Atomic int logged; if (nb && atomic_fetch_add(&logged, 1) < 16)
+        VLOG("virtual window %#llx+%#llx: %d piece%s of physical memory bound as one buffer (%d new binds)", (unsigned long long)w->lo, (unsigned long long)(w->hi - w->lo), n, n == 1 ? "" : "s", nb);
+    memcpy(w->p, np, (size_t)n * sizeof *np); w->np = n; w->gen = gen; w->ready = 1;
+    return 1;
+}
+static vwin *vw_new(uint64_t lo, uint64_t hi) {
+    if (g_nvw == VW_MAX) { VRED_ONCE("virtual windows: all %d in use, a range stays cut at its first run", VW_MAX); return NULL; }
+    VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT, .size = hi - lo,
+        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                 VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
+                 VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT};
+    VkBuffer b = VK_NULL_HANDLE; VkResult r = vk.vkCreateBuffer(V.dev, &bi, NULL, &b);
+    if (r) { VRED_ONCE("virtual window: vkCreateBuffer %d (%llu bytes): a range stays cut at its first run", r, (unsigned long long)(hi - lo)); return NULL; }
+    VkMemoryRequirements mr; vk.vkGetBufferMemoryRequirements(V.dev, b, &mr);
+    if (!mr.alignment || VW_GRAN % mr.alignment || V.guest_type == UINT32_MAX || !(mr.memoryTypeBits >> V.guest_type & 1)) {
+        VRED_ONCE("virtual window: the sparse buffer needs alignment %llu and memory types %#x, not the guest type %u at %u: ranges stay cut at their first run", (unsigned long long)mr.alignment, mr.memoryTypeBits, V.guest_type, VW_GRAN);
+        vk.vkDestroyBuffer(V.dev, b, NULL); return NULL;
+    }
+    vwin *w = &g_vw[g_nvw++]; memset(w, 0, sizeof *w); w->lo = lo; w->hi = hi; w->buf = b; return w;
+}
+// [addr, addr + len) of a virtual pool as one range of a sparse buffer (*buf at *off), len bytes of it; 0: not possible (the caller keeps what vka_gpu_addr_run gave)
+uint64_t vka_vwin_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off) {
+    static int on = -1; if (on < 0) on = V.sparse_buf && VKA_ENV("DM_VK_VWIN", 1) && vks_timeline();
+    if (!on || !len || vka_hung()) return 0;
+    // The window starts at addr itself, not at its granule: a sparse buffer's offsets only have to follow the memory's (the pools are 2 MiB aligned), and a game's buffer may start
+    // anywhere in the virtual granule (Monster Hunter Rise's at 32 KiB into it)
+    uint64_t lo = addr, hi = addr + vw_up(len), r = 0;
+    pthread_mutex_lock(&g_vwmu);
+    vwin *w = NULL; for (int i = 0; i < g_nvw && !w; i++) if (g_vw[i].lo <= addr && addr + len <= g_vw[i].hi) w = &g_vw[i];
+    if (!w) w = vw_new(lo, hi);
+    if (w && vw_sync(w) && w->np > 0) { *buf = w->buf; *off = addr - w->lo; r = len; }   // no piece placed: 0, so the caller keeps the first run (or counts it unplaced)
+    pthread_mutex_unlock(&g_vwmu);
+    return r;
+}
 int vka_gpu_addr(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off) {
     return len != 0 && vka_gpu_addr_run(addr, len, buf, off) == len;
 }

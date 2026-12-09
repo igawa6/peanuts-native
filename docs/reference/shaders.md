@@ -387,6 +387,12 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Found on:** [Pokémon Sword](../../dm/games/0100ABF008968000/README.md): after the [GFPAK reader](#bnsh-entries-of-gfpak-archives), 38 shaders the opening drew were still missing; none was a patched copy of a split shader (the nearest ones of the same length differ in hundreds of bytes). `main` imports `glslcCompile` from `subsdk1` but never calls it and holds no GLSL source. The only zlib stream in `main` that inflates (`main+0x1c98ed9`, 39.5 MB) holds 3,155 shaders (3,015 distinct, 3,112 pixel and 43 vertex); they covered all 38.
 - **Check:** a temporary trace in `nvnProgramSetShaders` (the key's code and control addresses, a backtrace and the heap around them) showed control sections packed back to back with technique names such as `ps_BrightPassT1_THRESHOLD_LUMINANCE_S1` beside them; the names are in `main`, and so is the data.
 
+### Visual Concepts 2K ZIP archives in main
+
+- **How it is stored:** `main`'s data holds ZIP archives (each found by its end record, `PK 05 06`, with the central directory right before it) whose `*.shader` members are one stage each: u32 magic `c69e1ce8`, u32, u32 control length, u32 code length, then from +0x18 the control section and the code area. Members are deflated (method 8); stored (0) and Oodle (27, 32) are read too.
+- **Reader:** `dm/gfx/tools/ssr_vc2k_main.py` (`scan_main`, `record`), a main reader of `shader_readers.py` (`MAIN`), labels `main#VC2K@<data offset>+<stored size>+<raw size>+<method>`, single-stage programs (`SINGLE_STAGE`). A `main` with no `.shader` bytes is not scanned; a `.shader` member that does not decode to the magic is left. `dm/tools/tests/test_split_vc2k_main.py` covers it.
+- **Found on:** NBA 2K26 1.03 (`0100CBF022E18000`, no profile on `dev` yet): 181 ZIPs in `main`, 488 `.shader` members (209 vertex, 257 pixel, 18 compute, 4 geometry), 344 distinct keys: the UI, post-process and blit shaders. Of the other `main`s on hand none holds such a member (the pull request that added the reader lists them).
+
 ### Loose control sections and code areas in main (Bink 2)
 
 - **Symptom:** two `[RED] shader … is not in the shader map` lines and `program has no vertex shader` as the opening movie starts; every movie drew white.
@@ -401,6 +407,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Symptom:** the packed shader library has no program for a key the game binds at run time (`[RED] shader <key> is not in the shader map`), the scene draws black while sound and cutscenes play, and the split prints no `[RED]` line about it, so nothing says where the program is.
 - **Cause:** the game builds such programs from NVN control sections embedded in `main` with their code area immediately before them, and no relocation slot points at them and no `adrp` + `add` pair in the code builds their addresses, the two kinds of evidence `raw_shaders` uses for a control section that is in no GLSLC output and no BNSH file. Half of them sit at offsets that are not 4-byte aligned (here `main` +`0xfca50d` with its code area at `0xfca30d`, and `+0xfd1699` with its code at `+0xfd1599`), which the aligned scan never looked at.
 - **Fix:** `raw_shaders` takes them on the neighbour rule: a control section with no built-address evidence keeps the neighbour that passes the stage and length checks, and only when exactly one of the two neighbours passes them. A control magic at an odd offset is very often just bytes, so one with no passing neighbour is left out in silence. Unaligned matches are collected with the same skip ranges (GLSLC outputs, BNSH files) and the same `known` filter as the aligned ones, lengths bounded to the module, and a match inside a program already taken is not taken a second time.
+
+### Code areas flush after their control section in main
+
+<!-- PEANUTS(upstream-candidate): the third neighbour of the neighbour rule (flush_code); first met on The Elder Scrolls V: Skyrim. -->
+
+- **Symptom:** `[RED] shader … is not in the shader map` for programs in `main` as a movie starts, or, when another reader paired them instead, programs that fail to translate (`IndexOutOfRangeException`) and a movie that stalls on a grey screen.
+- **Cause:** the game packs `{control section, code area}` records back to back in `main`, each code area starting exactly at its control section's end. When the control length is not a multiple of 16, the neighbour rule's code area after the control section (its end rounded up to 16 bytes) lies past the code's first bytes, and the one before it is the previous record's code, which ends 0x10 earlier. Neither passes the stage and length checks, so the control section was left out.
+- **Fix:** `raw_shaders` tries one more code area, the one starting exactly at the control section's end (`flush_code`), only for a control section with no built-address evidence and when neither neighbour passes the checks. A control section taken by the rule above keeps its code area.
+- **Found on:** The Elder Scrolls V: Skyrim (`01000A10041EA000`, update v393216, main `0c0cac3fcf0f0beb`): 37 of its movie player's 50 records (3 at `main+0x20e0cf0`, 48 at `main+0x21216c8`) were left out; the opening movie binds two of them.
 
 ### SNVN program records in Retro Studios' RFRM forms
 
@@ -547,6 +562,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** shared and local memory arrays get a type of their own (`CodeGen/Spirv/Declarations.cs` `DeclareMemories`, `TypeArray(…, forceIdAllocation: true)`).
 - **Found on:** [Orbitals](../../dm/games/040032B023CA4000/README.md): 24 compute shaders.
 
+### LZNA and Bitknit streams go to the game's own decoder
+
+- **Symptom:** a split whose ooz worker (`DM_OODLE_OOZ`, or `DM_OODLE_OOZ_LIB` on the phone) meets an LZNA or Bitknit stream stops with `the ooz worker (...) failed`, and the worker logs `decoder type 5 (lzna)` or `decoder type 11 (bitknit)`.
+- **Cause:** `unoodle` builds neither decoder: their upstream files carry no licence notice, so `unoodle.cpp` stubs them to fail ([dm/third_party/ooz/README.md](../../dm/third_party/ooz/README.md)). Kraken, Mermaid, Selkie and Leviathan are unaffected.
+- **Fix:** `shader_split.py` `oodle_ask` sends a stream whose first block header names decoder type 5 or 11 (`ooz_cannot`) to the game's own decoder when the split has one (`ooz_split.game_decoder`: the Mac host, or the phone's host library). A running ooz worker is closed for it; the game's decoder then takes the streams that follow. Without a game decoder (the PC builder) the stream still goes to the ooz worker, which refuses it as before. `dm/tools/tests/test_ooz_split.py` covers the routing.
+- **Found on:** NBA 2K26 (`0100CBF022E18000`, no profile on `dev` yet): the `.shader` members of its `.iff` ZIP archives are LZNA.
+
 ### The ooz worker decodes Oodle Leviathan wrongly on arm64
 <!-- PEANUTS: an entry of this fork. -->
 
@@ -554,6 +576,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Cause:** ooz's Leviathan decoder (`dm/third_party/ooz/kraken.cpp`, pinned upstream) adds negative offsets held in `size_t` to the output pointer (`&dst[last_offset]` in `LeviathanModeSub` and the other literal modes, `copyfrom = dst + offset` in `Leviathan_ProcessLz`). That pointer overflow is undefined in C++; MSVC, which ooz was written for, wraps it, and clang at `-O1` and above takes it as impossible and miscompiles the copies. Mermaid, Selkie and Kraken streams do not reach that code, so FINAL FANTASY RESONANCE decoded right with the same worker. Not the NEON port: the same `ooz_neon.h` at `-O0` decodes right, and `-fsigned-char` changes nothing.
 - **Fix:** `dm/third_party/ooz/build.sh` compiles with `-fno-strict-overflow` beside `-fwrapv` (gcc and clang: pointer arithmetic wraps too); no source change. `peanuts_build.py` rebuilds an older worker, as `build.sh` is one of its inputs. The ooz README records the check ([Leviathan on arm64](../../dm/third_party/ooz/README.md#leviathan-on-arm64-macos)).
 - **Found on:** [Minecraft Dungeons II](../../dm/games/0100A7C01B792000/README.md) 1.1.3.0 on arm64 macOS (Apple clang 21): all 2,126 Oodle streams Leviathan, 2,110 decoded wrongly; with the flag all 2,126 as at `-O0`, and the split has all 15,826 of the profile's keys. FINAL FANTASY RESONANCE's 5,919 Mermaid streams come out byte for byte as before.
+
+### The ooz worker dies on Oodle streams of more than 32 entropy arrays
+<!-- PEANUTS: an entry of this fork. -->
+
+- **Symptom:** the ooz worker (`DM_OODLE_OOZ`, `unoodle`, or the phone's `libunoodle.so`) ends on some Oodle Leviathan chunks with `*** stack smashing detected ***` or `unoodle: stream <n>: the decoder left its buffers (damaged or unsupported data)`; the split then goes to the game's own decoder, or stops on a computer that has none. Under AddressSanitizer: a `stack-buffer-overflow` in `Kraken_DecodeMultiArray`.
+- **Cause:** `Kraken_DecodeMultiArray` (`dm/third_party/ooz/kraken.cpp`, pinned upstream) reads the number of entropy arrays from 6 bits of the stream (1 to 63) but keeps them in two stack tables of 32 entries (`entropy_array_data[32]`, `entropy_array_size[32]`), and nothing compares the count with 32. A stream of 33 or more arrays writes past both tables. Such streams are valid: with larger tables they decode to their exact raw size and use their compressed bytes exactly.
+- **Fix:** `ooz-multiarrays.patch`, applied after `ooz-guards.patch` by `build.sh`, sizes both tables 64, every count the field can hold. A stream of 32 arrays or fewer decodes as before. A rejected count would keep the data undecodable. The ooz README records the check ([Checked](../../dm/third_party/ooz/README.md#checked)).
+- **Found on:** Assassin's Creed: The Ezio Collection (`0100670014482000`, 1.0.0; no profile on `dev` yet): 7 of the 400,979 Oodle chunks of Assassin's Creed II's 26 `.forge` archives (multi-arrays of 48 arrays) ended the worker, and all decode with the patch. A comment on issue #2013 reports the same for Batman: Arkham Asylum's Unreal Engine 3 packages (`0100E870163CA000`): 10 blocks failed, and all decode with tables of 64 (not checked here).
 
 ### A movie pak is mistaken for an Unreal shader archive
 <!-- PEANUTS: Unreal movie-only package detection. -->
@@ -728,8 +758,8 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 - **Symptom:** `shader_split.py` finds no stage for vertex shaders and stops at the first captured output (`no GLSLC output`). Translated, every post pass and the window draw one texel's colour (a black screen with sound); every varying at (0, 0, 0, 1).
 - **Cause:** shader type 0 in every vertex shader's SPH (word 0 = `0x0061`; every other game's vertex shaders have `0x0461`). Shader type 0 is Maxwell's first vertex slot (VERTEX_CULL_BEFORE_FETCH), and this GLSLC (GPU code version 1.15) writes every vertex shader as two programs in one code area: part A at code +0 (the type-0 SPH) loads the position attribute and writes only the position; part B, at control +0x700 with a 0x30-byte header of zeros and an SPH of type 1, reads the other attributes and writes the other outputs. Control +0x748 lists both as {SPH offset, length from the SPH, ?}. The hardware runs A, then B. Translated alone, A left every varying at (0, 0, 0, 1), so the full-screen passes sampled their sources at (0, 0) and the 2D draws their atlases' first texel.
-- **Fix:** Ryujinx's `ShaderHeader` reads a graphics header's type 0 as a vertex shader; `sph_stage` does too. `dmsh_build.py` (`vertex_ab`) merges the two parts as Ryujinx's `TranslatorContext.Translate(VertexA)` does: A's instructions with each unconditional `EXIT` turned into a `BRA` to B's first instruction, then B's, under B's SPH with A's flags and input / output maps ORed in and the larger local memory sizes. c1 is what follows part B. A type-0 shader with no part B listed is translated as it is.
-- **Found on:** [Catherine: Full Body](../../dm/games/0100BF00112C0000/README.md): in all 1,244 vertex shaders A writes no generic output, A ends in an `EXIT` predicated on CC FCSM_TR (which Ryujinx never takes; left as it is), an unconditional `EXIT` and a `BRA` to itself, and neither part has an absolute or table jump, so moving B keeps every branch; c1 (what follows part B) is zero padding in all of them. A census of the other games' packages and of every `main` on hand found no other type-0 vertex shader.
+- **Fix:** Ryujinx's `ShaderHeader` reads a graphics header's type 0 as a vertex shader; `sph_stage` does too. `dmsh_build.py` (`vertex_ab`) merges the two parts as Ryujinx's `TranslatorContext.Translate(VertexA)` does: A's instructions with each unconditional `EXIT` turned into a `BRA` to B's first instruction, then B's, under B's SPH with A's flags and input / output maps ORed in and the larger local memory sizes. For contiguous programs, c1 follows part B. A type-0 shader with no part B listed is translated as it is. One other layout places A's 256-byte c1 page before B. When the control offsets identify that aligned page and the intervening and trailing bytes are only alignment padding, keep the page as c1, without prepending the padding. Prepending it changes the values that the original shader's c1 offsets read.
+- **Found on:** [Catherine: Full Body](../../dm/games/0100BF00112C0000/README.md): in all 1,244 vertex shaders A writes no generic output, A ends in an `EXIT` predicated on CC FCSM_TR (which Ryujinx never takes; left as it is), an unconditional `EXIT` and a `BRA` to itself, and neither part has an absolute or table jump, so moving B keeps every branch; c1 (what follows part B) is zero padding in all of them. The c1-before-B layout was found on Story of Seasons: A Wonderful Life 1.0.2 (shader `5995c0a47773e3fc`), whose first c1 read starts at byte zero.
 
 ## Translation
 
@@ -773,9 +803,10 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 ### Single-stage programs paired with a cover
 
+- **Symptom:** (Android, Qualcomm's driver) `[RED] vk: graphics pipeline (vertex … fragment …, …): -13; its draws are skipped` with no geometry shader, where the pixel shader reads a location the vertex shader does not write (`spirv-dis` of both modules); Turnip makes the same pipeline. Vulkan requires every pixel input to be written by the stage before it.
 - **Cause:** a game that builds one NVN program per GLSLC output and combines vertex and pixel programs per draw with `BindProgram` stage bits has its real pairs only at draw time, so the offline build cannot know which pixel shaders a vertex shader must feed.
 - **Fix:** the composite-program path ([Programs bound per stage](rendering.md#programs-bound-per-stage)) does all the pairing at replay. When every pixel shader input is a plain `float4` at fixed locations, `shader_split.py` pairs every vertex shader with a *cover*: the fewest pixel shaders whose inputs together are every input any pixel shader reads. `vs_pad` then gives each vertex shader all of them, and any vertex / pixel combination links.
-- **Found on:** [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md): 838 `ProgramSetShaders` at startup; every pixel shader input is a plain `float4` at locations 1–9 (the SPH input map, words 6–13, matches the translated MSL inputs for all 375 pixel shaders), so the cover is one shader.
+- **Found on:** [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md): 838 `ProgramSetShaders` at startup; every pixel shader input is a plain `float4` at locations 1–9 (the SPH input map, words 6–13, matches the translated MSL inputs for all 375 pixel shaders), so the cover is one shader. <!-- PEANUTS: Big Ant's blob --> AO Tennis 2 (010047000E9AA000): Big Ant's blob (`#BIGANT@`, 178 vertex and 1,815 pixel shaders, no pair table) was not in `SINGLE_STAGE`, so vertex `9b96d65862361aa4` (locations 0–5 and 7) failed with pixel `b162fe1b5c97951d` (reads location 6 too) on Qualcomm's driver, Adreno 740; with it the cover is one shader (`0dc5b886ee998aa6`), 177 vertex shaders are padded and the pipeline is made (2026-12-03).
 
 ### Unwritten components of a written output start as (0, 0, 0, 1)
 
@@ -1141,6 +1172,16 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** every `JsonArray.Add` call takes a `JsonNode` (`f1.Add((JsonNode)h)`), and `dmsh_xlate_android.csproj` makes the analyzer's trim and AOT codes (IL2026, IL3050, IL3002) and ILC's own warnings (`IlcTreatWarningsAsErrors`) errors, so a call of this kind no longer builds. The Mac translator's output is byte-identical (the cast changes only which overload runs). Chain `f2eab9068684`, Android `e1df98a9c83c`.
 - **Check:** with the old line put back, `dotnet publish dmsh_xlate_android.csproj` stops at `Program.cs(282): error IL3050` (and IL2026). Pokémon Pokopia's selected library built on the Mac with the NativeAOT library form (`XLATE=libdmsh_xlate.dylib`, the phone's translator for macOS): before (`ee1892cd`), `shaders 8157: ok 4773, translation failed 3384` with the players' `NoMetadataForType, System.Int#` line, and a library written although `DMSH_VK_REQUIRE_ALL=1`; after, `shaders 8161: ok 8161` (the 8,157 and the four Pokédex keys, read from a `DM_SPLIT_SELECTED` package), every module valid for `spirv-val`.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#android) (GitHub issue #35).
+
+### IADD3.RS lost the carry of its first sum
+
+<!-- PEANUTS: an entry of this fork. -->
+
+- **Symptom:** some instances of an object drawn with the same mesh come out white or far too bright, the same ones every frame, on every driver; the textures and render targets they read are normal.
+- **Cause:** the game's compiler builds a 32×32 high multiply (IMUL.HI, here an integer divide by 5) from 16-bit XMADs and adds the two middle products with `IADD3.RS`: `((A + B) >> 16) + C`. The hardware shifts the 33-bit sum, so the carry out of A + B lands in bit 16. Ryujinx's `EmitIadd3` added in 32 bits and dropped it, so the high word is 65,536 short whenever the middle sum overflows: about 28 % of 32-bit inputs for a multiply by `0xCCCCCCCD`.
+- **Fix:** `EmitIadd3` in the vendored `InstEmitIntegerArithmetic.cs` (marked `PEANUTS:`) adds the carry of A + B in bit 16 after the right shift, when neither A nor B is negated; negated operands keep the old form. A chain change.
+- **Check:** `dm/tools/tests/test_iadd3_rs.py` translates synthetic compute shaders whose `IADD3.RS` operands are constants and reads the folded result from the SPIR-V: a carry out of A + B adds 65,536, a sum without carry and a negated operand keep the old result. With the translator before the fix, the carry cases fail (5 for 65,541).
+- **Found on:** AO Tennis 2 ([GitHub PR #1581](https://github.com/igawa6/peanuts-native/pull/1581)): the crowd billboards' vertex shader `3d8febeb3b4d32ad` gives each spectator a brightness `0.8 + (hash mod 5) × c1.x`; the wrong quotient made the remainder up to 81,924 and those spectators white (Turnip and the system driver).
 
 ## Bindings and handles
 

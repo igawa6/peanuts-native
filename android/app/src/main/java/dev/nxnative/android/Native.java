@@ -36,6 +36,9 @@ final class Native {
     /** A launcher line in the host's log. */
     static native void note(String line);
 
+    /** PEANUTS: a Nextendo game token renewed during the run, for the host's next sign-in (dm/peanuts/net/pn_account.c); nothing in a host without online play. */
+    static native void nextendoToken(String token);
+
     /** The game screen's surface for the host (nxhost_set_window), null when it goes. */
     static native void setSurface(Surface surface);
 

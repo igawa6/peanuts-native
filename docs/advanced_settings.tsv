@@ -274,6 +274,7 @@ DM_SPLIT_TARGETED	developer	Packing			text			both
 DM_SPLIT_WORKER	developer	Diagnostics			text			both						
 DM_STALL_DUMP	developer	Diagnostics			text			both						
 DM_SVC	developer	Diagnostics			text			both						
+DM_SWKBD_INLINE_DELAY	developer	Game			text			both						
 DM_SYMCHECK	developer	Diagnostics			text			both						
 DM_TEAM_ID	developer	Game			text			both						
 DM_TEMP	internal	Diagnostics			text			both						Mac or iOS only
@@ -465,6 +466,7 @@ DM_VK_PCACHE	developer	Diagnostics			text			both
 DM_VK_PCACHE_KEEP	developer	Memory			text			both						
 DM_VK_PCACHE_SAVE_BIG_S	developer	Memory			text			both						The large pipeline cache's save interval [PEANUTS]
 DM_VK_PCACHE_SAVE_S	developer	Memory			text			both						
+DM_VK_PEEK_DUMP	developer	Diagnostics			text			both						
 DM_VK_PICTURE_ASPECT	developer	Graphics			text			both						
 DM_VK_PICTURE_SIZE	developer	Graphics			text			both						
 DM_VK_PLACED	developer	Diagnostics			text			both						
@@ -474,6 +476,7 @@ DM_VK_PLACE_SHADER_POOLS	developer	Memory			text			both
 DM_VK_POOL_FB	developer	Memory			text			both						
 DM_VK_POOL_SLOT_BIND	developer	Diagnostics			text			both						
 DM_VK_PREFAULT	developer	Diagnostics			text			both						
+DM_VK_PRESENT_BY_STORAGE	developer	Graphics			text			both						
 DM_VK_PRESENT_DEADLINE	developer	Performance			text			both						
 DM_VK_PRESENT_GATE_WAIT	developer	Performance			text		30 ms with Turnip, 0 (off) with other drivers	both						
 DM_VK_PRESENT_GRID	developer	Performance			text			both						
@@ -601,6 +604,7 @@ DM_VK_VIEW_RELIST	developer	Graphics			text			both
 DM_VK_VIN_DYN	developer	Graphics			text		On where the device has it; off with Qualcomm's driver before 512.800	both						
 DM_VK_VIN_SCALED_CVT	developer	Graphics			text		1 with Qualcomm's driver, 0 with others	both						
 DM_VK_VIN_SKIP	developer	Graphics			text			both						
+DM_VK_VWIN	developer	Graphics			text			both						
 DM_VK_WORKER	developer	Graphics			text			both						
 DM_VK_WORKER_FRAMES	developer	Memory			text			both						
 DM_VK_XFB	developer	Graphics			text			both						

@@ -1546,10 +1546,17 @@ def jump_scheduled_offsets(insl, j, image, ro, function):
     if not add: return None
     ent, base = add.groups()
     kl = writer(ent, ka)
+    base_end = ka
+    # PEANUTS(upstream-candidate): allow a register copy of the table base (mov xB2, xB) between ldrsw and add (Persona 5 Strikers 1.0.0 main+0x496f20).
+    if kl >= 0 and ctx[kl].mnemonic == 'ldrsw':
+        kbc = writer(base, ka)
+        mc = re.fullmatch(rf'{base}, (x\d+)', ctx[kbc].op_str) if kbc > kl and ctx[kbc].mnemonic == 'mov' else None
+        if mc:
+            base, base_end = mc.group(1), kbc
     load = re.fullmatch(rf'{ent}, \[{base}, (x\d+), lsl #2\]', ctx[kl].op_str) if kl >= 0 and ctx[kl].mnemonic == 'ldrsw' else None
     if not load: return None
     idx = load.group(1)
-    kb = writer(base, ka)
+    kb = writer(base, base_end)  # PEANUTS: stop before the table-base register copy when present
     if not 0 <= kb < kl: return None
     low = re.fullmatch(rf'{base}, {base}, #(0x[0-9a-f]+|\d+)', ctx[kb].op_str) if ctx[kb].mnemonic == 'add' else None
     kp = writer(base, kb)
