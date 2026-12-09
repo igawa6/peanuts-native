@@ -83,7 +83,7 @@ int vka_env_str(const char *key, char *out, size_t n);   // a string switch as l
 // DM_VK_LOG_FROM (default 0) and at most DM_VK_LOG_LINES of them (each diagnostic's own default, def, when unset)
 #define VKA_LOG_FROM() ((uint64_t)VKA_ENV("DM_VK_LOG_FROM", 0))
 #define VKA_LOG_LINES(def) VKA_ENV("DM_VK_LOG_LINES", def)
-// One option of a switch whose value is "<first>[,name=<number>...]" (the first token is what VKA_ENV reads): VKA_ENV_OPT("DM_VK_X", "name", def) is the number after name= (def when the
+// One option of a switch whose value is "<first>[,name=<number>...]" (the first token is what VKA_ENV reads): VKA_ENV_OPT(<switch>, "name", def) is the number after name= (def when the
 // option is absent or empty), cached per call site like VKA_ENV (refreshed when a live control line changes a switch)
 // The text after "opt=" in s, at a token start (the start or after a comma), or NULL
 static inline const char *vka_opt_find(const char *s, const char *opt) {
