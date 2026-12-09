@@ -1020,7 +1020,7 @@ def ue3_ring_sites(img, ranges):
             if w == ring_ldr_w(reg, q, off): return a
             if w & 0xFFC00000 == 0x29400000 and w >> 5 & 31 == q:   # ldp wt, wt2, [xq, #imm]
                 imm = ((w >> 15 & 0x7F) ^ 0x40) - 0x40 << 2; t, t2 = w & 31, w >> 10 & 31
-                if t != t2 and (t == reg and imm == off or t2 == reg and imm + 4 == off): return a
+                if t != t2 and q not in (t, t2) and (t == reg and imm == off or t2 == reg and imm + 4 == off): return a
             i = look(a)
             if i is None or i[1] not in ('', 'cond') or reg in i[3] or q in i[3]: return None
         return None
