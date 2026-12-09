@@ -532,7 +532,7 @@ static void sead_ctl_tune(uint64_t ctl, int target, const char *src) {
     int32_t step = interval - 1 > floor_ ? interval - 1 : floor_;
     dm_guest_write_prepare(lo, 4); __atomic_store_n(lo, step, __ATOMIC_RELAXED);
     dm_guest_write_prepare(cd, 4); __atomic_store_n(cd, 0, __ATOMIC_RELAXED);
-    if (nretry++ < 20) LOG("main: frame-rate controller at interval %d for %d s: trying interval %d (was next %d", interval, retry_s, step, lower);
+    if (nretry++ < 20) LOG("main: frame-rate controller at interval %d for %d s: trying interval %d (was next %d)", interval, retry_s, step, lower);
     slow_since = now;
 }
 

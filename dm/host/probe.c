@@ -27,7 +27,7 @@ static void probe_heapcfg(void) {
     if (g_hw.init) return; g_hw.init = 1;
     const char *e = getenv("DM_PROBE_HEAP"); if (e) sscanf(e, "%lx,%lx,%lx,%lx,%lx", &g_hw.lay[0], &g_hw.lay[1], &g_hw.lay[2], &g_hw.lay[3], &g_hw.lay[4]);
     e = getenv("DM_PROBE_HEAPFRAME"); g_hw.frame_vt = e ? strtol(e, 0, 16) : -1;
-    g_hw.want = getenv("DM_PROBE_HEAPNAME"); 
+    g_hw.want = getenv("DM_PROBE_HEAPNAME");
 }
 static int rd64(uint64_t a, uint64_t *v) { return !plat_mem_read(a, v, 8); }
 static void probe_word(uint64_t v) {   // A word as module+offset when it points into a module (a vtable names the object)
