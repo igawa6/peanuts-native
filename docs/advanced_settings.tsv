@@ -249,6 +249,7 @@ DM_NVN_REGLUM	developer	Diagnostics			text			both
 DM_NVN_RT_RANGE	developer	Graphics			text			both						
 DM_NVN_RT_RANGE_CHECK	developer	Diagnostics			text			both						
 DM_NVN_SHDUMP	developer	Diagnostics			text			both						
+DM_NVN_SHDUMP_DIR	developer	Diagnostics			text			both						
 DM_NVN_SHMAP	internal	Diagnostics			text			both						Mac or iOS only
 DM_NVN_SHOT	developer	Diagnostics			text			both						
 DM_NVN_SHOT_OUT	developer	Diagnostics			text			both						
