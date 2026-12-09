@@ -516,7 +516,6 @@ static uint64_t g_rows_up;   // bytes of partial row re-uploads (upload_rows_tra
 // the level the image numbers from 0), except that the levels finer than base read base; an explicit level of detail, a texel fetch with a level or a size query sees the image's
 // numbering (open, nvn-objects.md). Each level and layer is uploaded from the page table only when its pages or mappings change, unmapped pages as zero texels; when a finer level
 // is mapped the image is made again with it (rebase), and when the finest mapped level becomes two or more levels coarser it is made again without the finer ones, which frees them.
-// DM_VK_SPARSE_LEVELS=0 makes every sparse texture at its full size (the earlier behaviour)
 static int sparse_sampled(const tex_t *t, const vka_fmt *f) {   // a sparse pool's texture whose content is its storage (storage_mode ST_SPARSE)
     const nvn_texdesc *d = &t->d;
     return t->mem && t->pool && pool_sparse(t->pool) && d->samples <= 1 && f->kind < 3 && d->target != NVN_TEXTURE_TARGET_BUFFER
@@ -530,7 +529,6 @@ static int sparse_gpu(const tex_t *t, const vka_fmt *f) {
     return t->mem && t->pool && (d->flags & NVN_TEXTURE_FLAGS_SPARSE) && (d->flags & (NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_IMAGE)) && pool_sparse(t->pool) && d->samples <= 1
         && f->kind < 3 && (d->target == NVN_TEXTURE_TARGET_2D || d->target == NVN_TEXTURE_TARGET_2D_ARRAY) && !(d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET));
 }
-static int sparse_levels_on(void) { static int on = -1; if (on < 0) { const char *e = getenv("DM_VK_SPARSE_LEVELS"); on = !e || atoi(e) != 0; } return on; }
 static void sub_range(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t lv, uint32_t ly, uint64_t *off, uint64_t *len) {   // level lv of layer ly in the storage
     uint32_t n = d->levels ? d->levels : 1;
     uint64_t o = nvn_tex_level_offset(d, lv), e = lv + 1 < n ? nvn_tex_level_offset(d, lv + 1) : L->layer_size;
@@ -542,7 +540,7 @@ static void sub_range(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t lv,
 static uint32_t sparse_base(const void *pool, const uint8_t *mem, const nvn_texdesc *d, const nvn_texlayout *L, uint32_t *vmin) {
     uint32_t n = d->levels ? d->levels : 1, layers = L->layers ? L->layers : 1, b = n - 1, r = n;
     if (vmin) *vmin = 0;
-    if (d->target == NVN_TEXTURE_TARGET_3D || !sparse_levels_on()) return 0;
+    if (d->target == NVN_TEXTURE_TARGET_3D) return 0;
     for (uint32_t lv = 0; lv + 1 < n && b == n - 1; lv++)
         for (uint32_t ly = 0; ly < layers; ly++) { uint64_t o, l; sub_range(d, L, lv, ly, &o, &l); if (l && nvn_sparse_any(pool, (uint64_t)(uintptr_t)mem + o, l)) { b = lv; break; } }
     for (int full = 1; r > b && full; ) {
@@ -573,7 +571,7 @@ static uint64_t dense_bytes(const nvn_texdesc *d, const nvn_texlayout *L, uint32
 }
 static uint32_t dense_floor(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t b) {
     double cap = VKA_ENVF("DM_VK_SPARSE_DENSE_MB", 128.0) * 1048576.0; uint32_t n = d->levels ? d->levels : 1;
-    if (cap <= 0 || d->target == NVN_TEXTURE_TARGET_3D || !sparse_levels_on()) return b;
+    if (cap <= 0 || d->target == NVN_TEXTURE_TARGET_3D) return b;
     while (b + 1 < n && (double)dense_bytes(d, L, b) > cap) b++;
     return b;
 }
@@ -846,7 +844,7 @@ static int mem_any_mapped(const uint8_t *c, const tex_t *t) {
 // Mario Kart World stores its terrain tiles (260x260 R16 height, RG8 material, RGBA8 and R11G11B10F colour, 68x68 RGBA16; MINIMAL_LAYOUT, one CPU_CACHED | GPU_CACHED pool,
 // flags 0x24) into reused slots before nvnTextureInitialize and never flushes them: as zero images its ground beside the roads came out flat and untextured. A texture first used
 // as an attachment, a copy destination or a shader image stays GPU content. The rule and the finding follow kartnative (pahorema/kartnative, MIT: "Switch 2: uncompressed storage
-// the CPU wrote before a texture's first sample", nvn_mtl.m tex_cpu_content). DM_VK_STORAGE_FIRST_USE=0 turns it off (to measure it)
+// the CPU wrote before a texture's first sample", nvn_mtl.m tex_cpu_content).
 // PEANUTS(upstream-candidate) begin: the NVN1 arm of the first-sample storage rule (storage_sampled_content, vka_texcontent.h)
 // Switch 1 (NVN1) runs the same rule with one more condition (measured 2026-11-20 on FINAL FANTASY XII THE ZODIAC AGE): its memory is not coherent, so the rule
 // follows the storage only where it shows the CPU's work: data in the storage at the texture's first use (vka_texcontent.h). FFXII stores its target rings that way: a
@@ -889,8 +887,6 @@ static int tf_skip_locked(vka_img *im) {
     return 1;
 }
 static int storage_sampled_content(const tex_t *t, const vka_fmt *f, unsigned pf, int sampled, const uint8_t *c) {
-    static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_STORAGE_FIRST_USE", 1) != 0;   // the rule's two arms (NVN2's and NVN1's): off to measure them
-    if (!on) return 0;
     int n2 = vka_nvn2();   // (vka_nvn2: captures too)
     // has_data 1: the header's NVN2 arm ignores it (coherent memory is tracked from zeros too, and reading the storage here would cost every texture made);
     // the NVN1 arm's data check is the mem_any below, at the first use only (vka_texcontent.h)
@@ -1813,8 +1809,8 @@ static uint64_t g_zown;
 // Turnip v32) a depth image first cleared in the upload batch (another command buffer, earlier on the queue) and then cleared and drawn into with LRZ by a pass right after a
 // pass over another depth target lost the device (docs/reference/rendering.md "Turnip hangs in the first 3D frame of a cold run"); with the clear in the pass's own command
 // buffer it did not. No valid-usage rule of ours was found broken (queue order, a full barrier at the batch's end), so this is a workaround for the driver, whose cause is
-// open; it holds for every driver. DM_VK_DS_FIRST_HERE=0 (live): through the upload batch, as before
-static int ds_here(const vka_img *im, VkCommandBuffer cb) { return im->f.kind >= 3 && cb && cb == vka_rp_cb() && !vka_rp_is_open() && VKA_ENV("DM_VK_DS_FIRST_HERE", 1); }
+// open; it holds for every driver
+static int ds_here(const vka_img *im, VkCommandBuffer cb) { return im->f.kind >= 3 && cb && cb == vka_rp_cb() && !vka_rp_is_open(); }
 static int img_own(vka_img *im, VkCommandBuffer cb) {   // caller holds g_tmu; 1 = im has memory of its own
     if (!im->m.z) return 1;
     tex_t t = {0}; t.serial = im->serial; t.mem = (uint8_t *)im->mem; t.d = im->d; t.L = im->L;
@@ -2506,7 +2502,7 @@ static void vka_tex_prune_locked(void) {
 // The parent is looked for where its level k would put it (nvn_tex_parent_off, k 1-4), among the live images of that storage address. Only a parent made first, of one layer and
 // one sample, not sparse, soft, zero-shared, video or a child itself; it is not evicted while it has children and neither is remade (img_storage_upgrade). Caller holds g_tmu
 static vka_img *level_child(const tex_t *t, const vka_fmt *f) {
-    if (!t->mem || t->d.target != NVN_TEXTURE_TARGET_2D || !VKA_ENV("DM_VK_LEVEL_SHARE", 1)) return NULL;
+    if (!t->mem || t->d.target != NVN_TEXTURE_TARGET_2D) return NULL;
     uint32_t cn = t->d.levels ? t->d.levels : 1;
     for (unsigned k = 1; k <= 4; k++) {
         uint64_t off = nvn_tex_parent_off(&t->d, k);
@@ -3672,8 +3668,8 @@ static VkImageView g_null_view;
 // The bitmap has a set of its own, bound with the pool's set in one call: in the pool's set (as binding 3 after its 2^20 sampled images, 2^12 samplers and 2^16 storage
 // images) Qualcomm's driver never wrote it (0x8034a02c: no bit in 3,602 readbacks; the probe pfbbisect: not written beside 2^20 sampled images, written beside 2^19 or
 // fewer, and written in another set), while Turnip did.
-// DM_VK_POOL_FB (restart): 1 (default) on, 0 off (the pool's reads name only images made otherwise, as 0.2.2-0.2.7); DM_VK_POOL_FB_EARLY=0: no pixel module gets early
-// depth tests (each one that reads the pool then runs its tests after shading). Needs fragmentStoresAndAtomics and update-after-bind storage buffers beyond set 0's
+// DM_VK_POOL_FB (restart): 1 (default) on, 0 off (the pool's reads name only images made otherwise, as 0.2.2-0.2.7). Pixel modules get early
+// depth tests. Needs fragmentStoresAndAtomics and update-after-bind storage buffers beyond set 0's
 // (a vertex-pipeline module also vertexPipelineStoresAndAtomics, else it reports nothing). Idea and bitmap layout after Anka Native's texture-use feedback (MIT, copyright 2026
 // seedds and 2026 EddizEge), which needs a library built with it; here no library change
 enum { PFB_BYTES = 1 << 17, PFB_RING = 8, PFB_WANT = 1, PFB_NULL = 2, PFB_MADE = 4 };
@@ -3730,7 +3726,7 @@ static int pfb_avail(void) {
 }
 unsigned vka_tex_pfb_flags(void) {
     if (!pfb_avail()) return 0;
-    return (V.vstores ? VKA_PFB_VTX_STORES : 0u) | (VKA_ENV("DM_VK_POOL_FB_EARLY", 1) ? VKA_PFB_EARLY : 0u);
+    return (V.vstores ? VKA_PFB_VTX_STORES : 0u) | VKA_PFB_EARLY;
 }
 void vka_tex_pfb_draw(void) { if (atomic_load_explicit(&g_pfb, memory_order_relaxed) > 0) atomic_store_explicit(&g_pfb_any, 1, memory_order_relaxed); }
 void vka_tex_pfb_commit(VkCommandBuffer cb, uint64_t fence) {
@@ -3765,25 +3761,8 @@ static void pfb_hit(int id, uint64_t frame, uint64_t fence) {
     if (!(g_pfb_st[id] & PFB_WANT)) { g_pfb_st[id] |= PFB_WANT; g_pfb_wants++; }
     dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, 1 << 20, id);
 }
-// PEANUTS: DM_VK_POOL_EAGER (default 0, live). A texture read only through the pool (no other first use: an agl / gsys lightmap handle in a storage-buffer material record,
-// "Texture pool reads" above) goes black for every frame between the submission whose shader set its bit and the submission whose vka_tex_prepare finds that one's fence
-// done (pfb_hit, then write_tex makes it there, eager because PFB_WANT). That gap is not the pool readback's own cost (its copy is the last thing its submission's command
-// buffer does, so the bits are ready the moment the GPU reaches the submission's fence); it is however many submissions the CPU had recorded past that one before the GPU
-// caught up to it, bounded by the command-buffer ring's own depth (vka_exec.c NSLOT=8): on a loading spike, exactly the long frames the owner's black flashes were measured
-// in (the CPU races ahead while the GPU is still draining the frame before), this can be the full 8, which at the frame times a long frame runs at is close to the
-// second-long flashes reported. With this on, pfb_consume_locked waits (bounded by the hang time) for the oldest ring slot's own fence instead of only taking what is
-// already done, so a texture's image is made at most about one submission's worth of real GPU time after its first pool read, not however many the CPU is ahead by.
-// Default off: unproven on real hardware past code review, and the trade is real, not free - stalling the recording thread here holds back every other texture and draw in
-// the submission being prepared, and doing that on the very frames that are already long (the GPU behind) may lengthen them further rather than shortening the black
-// window. A/B it on the device this was written for (AYN Thor, Turnip): with it on, compare "texture pool reads" readbacks/wants/made against a run with it off, and in the
-// per-game log look for [longframe] lines with "texture uploads N first" during the same loading moment - fewer or shorter such frames, not more, is the signal it helped
 static void pfb_consume_locked(void) {
     if (atomic_load(&g_pfb) <= 0) return;
-    if (VKA_ENV("DM_VK_POOL_EAGER", 0)) {
-        uint64_t oldest = UINT64_MAX;
-        for (int k = 0; k < PFB_RING; k++) if (g_pfb_r[k].busy && g_pfb_r[k].fence < oldest) oldest = g_pfb_r[k].fence;
-        if (oldest != UINT64_MAX && oldest > vka_done()) { pthread_mutex_unlock(&g_tmu); vka_wait_done(oldest, vka_hang_ns()); pthread_mutex_lock(&g_tmu); }
-    }
     uint64_t done = vka_done(), frame = vka_frame(), fence = vka_fence_last();
     for (int k = 0; k < PFB_RING; k++) {
         if (!g_pfb_r[k].busy || g_pfb_r[k].fence > done) continue;
@@ -3969,7 +3948,7 @@ static int fb_view_levels(uint32_t *l0, uint32_t *nl, uint32_t att, int pin) {
 // The sampler a sampled view is read through (vka_tex_id_view_samp_rec; 0 = not known), on the recording thread
 static _Thread_local int t_view_sid;
 static int fb_pin_of(int sid) {
-    if (sid <= 0 || !VKA_ENV("DM_VK_FB_PIN", 1)) return -1;
+    if (sid <= 0) return -1;
     pthread_mutex_lock(&g_tmu); int pin = sid < g_nsreg ? fb_samp_pin(&g_sreg[sid]) : -1; pthread_mutex_unlock(&g_tmu);
     return pin;
 }
@@ -5210,7 +5189,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
     // only after a pool came or went (vka_img.vep). The counts are read before the scan, so a picture written during it moves them for the next submission
     static uint64_t seen, vseen, vw_seen, ve_seen; uint64_t now = nvn_dirty_now(), vnow = nvn_sparse_gen(), vw = dm_codec_video_writes(), ve = dm_codec_video_epoch();
     int vid_new = vw != vw_seen || ve != ve_seen;
-    static int g_wbf_wait; static uint64_t g_wbf_up, g_wbf_waits; int g_wbf_on = VKA_ENV("DM_VK_WB_FOLLOW", 1) != 0; uint64_t done = vka_done();   // g_wbf_wait: a GPU-written linear texture waited for its copy-back in the last scan
+    static int g_wbf_wait; static uint64_t g_wbf_up, g_wbf_waits; uint64_t done = vka_done();   // g_wbf_wait: a GPU-written linear texture waited for its copy-back in the last scan
     int full_scan = now != seen || vnow != vseen || vid_new;   // (else the scan runs only for the images that waited for a copy-back: vka_wbfollow.h wbf_visit)
     if (full_scan || g_wbf_wait) {
         seen = now; vseen = vnow; vw_seen = vw; ve_seen = ve; g_wbf_wait = 0;
@@ -5258,11 +5237,11 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
             // A GPU-written image's content is the GPU's, except a linear one's once its copy-back has run: then the CPU's later writes to the storage are uploaded (vka_wbfollow.h:
             // Mario Tennis Fever clears its 8192x2048 R8 glyph cache on the GPU and rasterizes glyphs into it on the CPU; skipped, every text box was blank). While the copy-back
             // is queued or on the GPU the image waits, and the scan runs again at the next prepare even if the CPU writes nothing more (g_wbf_wait)
-            if (!wbf_follows(im->gpu_owned, img_wb_kind(im) && g_wbf_on, im->wb_pending, im->wb_fence, done)) {
-                if (g_wbf_on && im->gpu_owned && img_wb_kind(im) && (im->wb_pending || done < im->wb_fence)) { g_wbf_wait = 1; im->wbf_waiting = 1; g_wbf_waits++; }
+            if (!wbf_follows(im->gpu_owned, img_wb_kind(im), im->wb_pending, im->wb_fence, done)) {
+                if (im->gpu_owned && img_wb_kind(im) && (im->wb_pending || done < im->wb_fence)) { g_wbf_wait = 1; im->wbf_waiting = 1; g_wbf_waits++; }
                 continue;
             }
-            int wbf = im->gpu_owned;   // (counted below once its pages were found written: DM_VK_WB_FOLLOW's line)
+            int wbf = im->gpu_owned;   // (counted below once its pages were found written)
             uint64_t size = im->L.size;
             if (!im->span) im->span = nvn_dirty_span(im->mem, size);
             if (!nvn_dirty_since_span(im->span, im->mem, size, im->stamp)) continue;
@@ -5271,7 +5250,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
             size_t lo, hi;
             if (!nvn_dirty_bounds_since(im->span, im->mem, size, im->stamp, &lo, &hi)) continue;
             tex_t t = {0}; t.serial = im->serial; t.d = im->d; t.L = im->L; t.mem = (uint8_t *)im->mem;
-            if (wbf) { uint64_t k = ++g_wbf_up; if (k <= 4 || !(k & (k - 1))) VLOG("texture serial %llu %ux%u format %#x: the CPU wrote it after its copy-back, its written part uploaded (%llu so far; %llu scans waited for a copy-back; DM_VK_WB_FOLLOW=0 turns this off)",
+            if (wbf) { uint64_t k = ++g_wbf_up; if (k <= 4 || !(k & (k - 1))) VLOG("texture serial %llu %ux%u format %#x: the CPU wrote it after its copy-back, its written part uploaded (%llu so far; %llu scans waited for a copy-back)",
                                                                          (unsigned long long)im->serial, im->w, im->h, im->d.format, (unsigned long long)k, (unsigned long long)g_wbf_waits); }
             int rows = VKA_ENV("DM_VK_ROWS", 1);
             if (rows && upload_rows_tracked(im, &t, cb, lo, hi)) continue;
@@ -5344,7 +5323,7 @@ vka_img *vka_cap_shared(const tex_t *t) {
 // The game reads a texture's texels into its own memory. Two sources:
 // - the GPU never wrote it: its guest storage holds the content, read (and de-swizzled) there;
 // - the GPU wrote it (render target, copy destination, shader image): copied back from its Vulkan image.
-// Android used to leave the destination unwritten: Pokémon Pokopia's sky was black (it reads back a GPU-written 30x16 texture). DM_VK_READTEXELS=0: the old behaviour
+// Android used to leave the destination unwritten: Pokémon Pokopia's sky was black (it reads back a GPU-written 30x16 texture).
 static pthread_mutex_t g_rtmu = PTHREAD_MUTEX_INITIALIZER;
 static VkCommandPool g_rtpool; static VkCommandBuffer g_rtcb; static VkFence g_rtfe; static VkBuffer g_rtbuf; static VkDeviceMemory g_rtmem; static void *g_rtmap; static VkDeviceSize g_rtsize;
 static int rt_buf(VkDeviceSize n) {   // the host-visible buffer the GPU copies into, grown to n bytes (under g_rtmu)
@@ -5428,7 +5407,7 @@ static int rt_gpu(vka_img *im, unsigned level, unsigned layer0, const NVNcopyReg
 }
 // (hle_nvn.c read_texels: the game has waited for the GPU, as NVN requires; row and img are dst's pitches)
 void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst, size_t row, size_t img) {
-    if (!t || !r || !dst || !VKA_ENV("DM_VK_READTEXELS", 1)) return;
+    if (!t || !r || !dst) return;
     int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
     int nz = r->depth > 0 ? r->depth : 1, is3d = t->d.target == NVN_TEXTURE_TARGET_3D;
     if (!bpb || r->width <= 0) return;

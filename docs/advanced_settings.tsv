@@ -531,7 +531,6 @@ DM_VK_CS_ASYNC_RETYPE	developer	Graphics			text			both
 DM_VK_CS_IMG_ALIAS	developer	Graphics			text			both						
 DM_VK_CS_LANE	developer	Performance			text			both						
 DM_VK_CS_LANE_MEM_MB	developer	Performance			text			both						
-DM_VK_CS_SHARED_OVER	developer	Diagnostics			text			both						
 DM_VK_CS_WARM	developer	Performance			text		1 on Turnip, 0 elsewhere; DM_VK_CS_WARM=1 forces it on	both						
 DM_VK_CS_WARM_MAX	developer	Performance			text			both						
 DM_VK_CS_WARM_STOP_MS	developer	Performance			text			both						
@@ -557,7 +556,6 @@ DM_VK_DRAW_SKIP_KEY	developer	Diagnostics			text			both
 DM_VK_DRIVER	advanced	Graphics	GPU driver		toggle			game		Settings > GPU driver				
 DM_VK_DRV_MEMO	developer	Memory			text			both						
 DM_VK_DRV_STAMP	developer	Graphics			text			both						
-DM_VK_DS_FIRST_HERE	developer	Graphics			text			both						
 DM_VK_DS_PASS	developer	Diagnostics			text			both						
 DM_VK_DYN_FILTER	developer	Diagnostics			text		On; 0 (off) with Qualcomm's driver before 512.800	both						
 DM_VK_EAGER_TEX	developer	Diagnostics			text			both						
@@ -569,7 +567,6 @@ DM_VK_EVENT_GATE	developer	Graphics			text			both
 DM_VK_EVENT_LOG	developer	Diagnostics			text			both						
 DM_VK_EVENT_WAIT	developer	Graphics			text			both						
 DM_VK_FB_LOOP	developer	Diagnostics			text			both						
-DM_VK_FB_PIN	developer	Diagnostics			text			both						
 DM_VK_FD_ALIAS	developer	Graphics			text			both						
 DM_VK_FG	developer	Graphics			text			both						
 DM_VK_FG_OWNFMT	developer	Diagnostics			text			both						
@@ -647,7 +644,6 @@ DM_VK_IMG_UPGRADE	developer	Memory			text			both
 DM_VK_INSTANCE	advanced	Performance	Instanced draws		toggle			game		Game settings > Instanced draws				
 DM_VK_INSTANCE_FAST	developer	Diagnostics			text			both						
 DM_VK_LC_GLOBAL	developer	Graphics			text			both						
-DM_VK_LEVEL_SHARE	developer	Graphics			text			both						
 DM_VK_LOG	internal	Diagnostics			text			both						Mac or iOS only
 DM_VK_LOW_RAM	developer	Memory			text			both						
 DM_VK_LRZ_TOUCH	developer	Graphics			text			both						
@@ -711,9 +707,7 @@ DM_VK_PLACE_JOIN_MB	developer	Diagnostics			text			both
 DM_VK_PLACE_LAZY	developer	Graphics			text			both						
 DM_VK_PLACE_PART_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_SHADER_POOLS	developer	Memory			text			both						
-DM_VK_POOL_EAGER	developer	Memory			text			both						
 DM_VK_POOL_FB	developer	Memory			text			both						
-DM_VK_POOL_FB_EARLY	developer	Diagnostics			text			both						
 DM_VK_POOL_SLOT_BIND	developer	Diagnostics			text			both						
 DM_VK_PREFAULT	developer	Diagnostics			text			both						
 DM_VK_PRESENT_DEADLINE	developer	Performance			text			both						
@@ -767,7 +761,6 @@ DM_VK_RD_GW	developer	Graphics			text			both
 DM_VK_RD_SPLIT	developer	Packing			text			both						
 DM_VK_RD_TOUCH	developer	Input			text			both						
 DM_VK_READBACK_LOG	developer	Diagnostics			text			both						
-DM_VK_READTEXELS	developer	Graphics			text			both						
 DM_VK_RED_REPEAT	developer	Graphics			text			both						
 DM_VK_RELEASE_PART	developer	Graphics			text			both						
 DM_VK_REMAP_SPV	internal	Diagnostics			text			both						test harness
@@ -798,7 +791,6 @@ DM_VK_SKIP_FS	developer	Graphics			text			both
 DM_VK_SKIP_NDVE	developer	Diagnostics			text			both						
 DM_VK_SKIP_WARN	advanced	Diagnostics	Skipped-work notice	the notice "Part of the picture is not drawn" appears and you want it off (0) or only for larger gaps	number	0..100 %|0,5,10,25	5 %	both						
 DM_VK_SPARSE_DENSE_MB	developer	Graphics			text			both						
-DM_VK_SPARSE_LEVELS	developer	Graphics			text			both						
 DM_VK_SPARSE_PLAIN_ALL	developer	Graphics			text			both						
 DM_VK_SPARSE_PLAIN_TRACK	developer	Graphics			text			both						
 DM_VK_SPARSE_RES	developer	Graphics			text			both						
@@ -807,7 +799,6 @@ DM_VK_SPEC_FOLD	developer	Graphics			text			both
 DM_VK_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_SPV_OVERRIDE	developer	Diagnostics			text			both						
 DM_VK_STATS	developer	Diagnostics			text			both						
-DM_VK_STORAGE_FIRST_USE	developer	Graphics			text			both						
 DM_VK_STRETCH	developer	Graphics			text			both						
 DM_VK_SUBGROUP_GS	developer	Graphics			text		0 (one-lane geometry subgroups) with Turnip, 1 with other drivers	both						
 DM_VK_SUBGROUP_PIN	developer	Performance			text			both						
@@ -868,7 +859,6 @@ DM_VK_VIEW_RELIST	developer	Graphics			text			both
 DM_VK_VIN_DYN	developer	Graphics			text		On where the device has it; off with Qualcomm's driver before 512.800	both						
 DM_VK_VIN_SCALED_CVT	developer	Graphics			text		1 with Qualcomm's driver, 0 with others	both						
 DM_VK_VIN_SKIP	developer	Graphics			text			both						
-DM_VK_WB_FOLLOW	developer	Graphics			text			both						
 DM_VK_WORKER	developer	Graphics			text			both						
 DM_VK_WORKER_FRAMES	developer	Memory			text			both						
 DM_VK_XFB	developer	Graphics			text			both						
