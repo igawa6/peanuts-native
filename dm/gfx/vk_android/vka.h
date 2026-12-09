@@ -79,6 +79,10 @@ static inline double vka_env_c(vka_envc *c, const char *key, double def) {
 #define VKA_ENVF(key, def) ({ static vka_envc c_; vka_env_c(&c_, key, def); })
 #define VKA_ENV(key, def) ((int)VKA_ENVF(key, def))
 int vka_env_str(const char *key, char *out, size_t n);   // a string switch as live control sees it (1 = set); not cached: for switches read rarely
+// The window the log diagnostics share (DM_VK_SB_PEEK, DM_VK_UB_PEEK, DM_VK_TEX_PEEK, DM_VK_RANGE_WATCH, DM_VK_ZLOG, the report counter log): lines are logged from frame
+// DM_VK_LOG_FROM (default 0) and at most DM_VK_LOG_LINES of them (each diagnostic's own default, def, when unset)
+#define VKA_LOG_FROM() ((uint64_t)VKA_ENV("DM_VK_LOG_FROM", 0))
+#define VKA_LOG_LINES(def) VKA_ENV("DM_VK_LOG_LINES", def)
 // One option of a switch whose value is "<first>[,name=<number>...]" (the first token is what VKA_ENV reads); def when the option is not there. Not cached: read it once, not per draw
 static inline double vka_env_opt(const char *key, const char *opt, double def) {
     char b[256]; if (!vka_env_str(key, b, sizeof b)) return def;
