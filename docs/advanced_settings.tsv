@@ -530,10 +530,7 @@ DM_VK_CS_ASYNC	developer	Graphics			text			both
 DM_VK_CS_ASYNC_RETYPE	developer	Graphics			text			both						
 DM_VK_CS_IMG_ALIAS	developer	Graphics			text			both						
 DM_VK_CS_LANE	developer	Performance			text			both						
-DM_VK_CS_LANE_MEM_MB	developer	Performance			text			both						
 DM_VK_CS_WARM	developer	Performance			text		1 on Turnip, 0 elsewhere; DM_VK_CS_WARM=1 forces it on	both						
-DM_VK_CS_WARM_MAX	developer	Performance			text			both						
-DM_VK_CS_WARM_STOP_MS	developer	Performance			text			both						
 DM_VK_CUBE_VIEW_FIX	developer	Diagnostics			text			both						
 DM_VK_DEPTH_FEEDBACK_SPLIT	developer	Diagnostics			text			both						
 DM_VK_DEPTH_ONLY_BLEND	developer	Graphics			text		On with Qualcomm's driver before 512.800, off elsewhere	both						
@@ -546,10 +543,7 @@ DM_VK_DISPATCH_SKIP_KEY	developer	Diagnostics			text			both
 DM_VK_DISP_OBJ	developer	Diagnostics			text			both						
 DM_VK_DLOOP_KEEP	developer	Graphics			text			both						
 DM_VK_DLSS	developer	Graphics			text			both						
-DM_VK_DLSS_JX	developer	Diagnostics			text			both						
-DM_VK_DLSS_JY	developer	Diagnostics			text			both						
 DM_VK_DLSS_SHARP	developer	Graphics			text			both						
-DM_VK_DLSS_UNJITTER	developer	Diagnostics			text			both						
 DM_VK_DONE_LAST	developer	Diagnostics			text			both						
 DM_VK_DRAW	developer	Diagnostics			text			both						
 DM_VK_DRAW_SKIP_KEY	developer	Diagnostics			text			both						
@@ -574,13 +568,7 @@ DM_VK_FOUT_COMPS	developer	Graphics			text			both
 DM_VK_FRAME_RATE	developer	Memory			text			both						
 DM_VK_FRAME_RATE_HOLD	developer	Memory			text			both						
 DM_VK_FSR	developer	Graphics			text			both						
-DM_VK_FSR3_JX	developer	Diagnostics			text			both						
-DM_VK_FSR3_JY	developer	Diagnostics			text			both						
-DM_VK_FSR3_MX	developer	Diagnostics			text			both						
-DM_VK_FSR3_MY	developer	Diagnostics			text			both						
-DM_VK_FSR3_OUT_H	developer	Graphics			text			both						
-DM_VK_FSR3_OUT_W	developer	Graphics			text			both						
-DM_VK_FSR3_RESET	developer	Diagnostics			text			both						
+DM_VK_FSR3_OUT	developer	Graphics			text			both						
 DM_VK_FSR3_SHARP	developer	Graphics			text			both						
 DM_VK_FSR3_WAVE	developer	Diagnostics			text		1 (quad shuffles) with Turnip, 0 with other drivers	both						
 DM_VK_FSR_SHARP	developer	Graphics			text			both						
@@ -602,19 +590,10 @@ DM_VK_GPU_FLOOR_LO	developer	Graphics			text			both
 DM_VK_GPU_FLOOR_LOG	developer	Diagnostics			text			both						
 DM_VK_GPU_FLOOR_OVER	developer	Graphics			text			both						
 DM_VK_GPU_FLOOR_PERIOD	developer	Graphics			text			both						
-DM_VK_GSR2_BOXMOTW	developer	Diagnostics			text			both						
-DM_VK_GSR2_BSMOV	developer	Diagnostics			text			both						
+DM_VK_GPU_FLOOR_VIA	developer	Graphics			text			both						
 DM_VK_GSR2_CLARITY	developer	Graphics			text			both						
-DM_VK_GSR2_HMIN	developer	Diagnostics			text			both						
-DM_VK_GSR2_KFOV	developer	Diagnostics			text			both						
-DM_VK_GSR2_MINLERP	developer	Diagnostics			text			both						
-DM_VK_GSR2_MV	developer	Diagnostics			text			both						
-DM_VK_GSR2_MVNEAR	developer	Diagnostics			text			both						
-DM_VK_GSR2_SFCAP	developer	Diagnostics			text			both						
+DM_VK_GSR2_OVR	developer	Diagnostics			text			both						
 DM_VK_GSR2_TUNE	developer	Diagnostics			text			both						
-DM_VK_GSR2_VK	developer	Diagnostics			text			both						
-DM_VK_GSR2_VLO	developer	Diagnostics			text			both						
-DM_VK_GSR2_VREJ	developer	Diagnostics			text			both						
 DM_VK_GS_CLAIM	developer	Graphics			text			both						
 DM_VK_GS_FILL	developer	Graphics			text		1 with Qualcomm's driver, 0 with others	both						
 DM_VK_GS_SPV	internal	Diagnostics			text			both						test harness
@@ -625,15 +604,11 @@ DM_VK_HANG_S	developer	Graphics			text			both
 DM_VK_HOOKDIR	developer	Diagnostics			text			both						
 DM_VK_IMGMEM	developer	Memory			text			both						
 DM_VK_IMG_DECL	developer	Graphics			text		0 with Qualcomm's driver, 1 with others	both						
-DM_VK_IMG_DIAG	developer	Diagnostics			text			both						
 DM_VK_IMG_DUMP	developer	Diagnostics			text			both						
 DM_VK_IMG_FAMILY	developer	Memory			text		1: on for every game; 0 each image its own memory	both						
 DM_VK_IMG_FLOAT	developer	Memory			text			both						
 DM_VK_IMG_LIMIT_MB	advanced	Memory	Texture cache limit	the game is killed for memory (lower it) or textures keep reloading (raise it)	number	512..8192 MiB|1024,2048,3072,4096	Measured from free memory	both	Too high a limit lets Android kill the game.					
 DM_VK_IMG_PSI	advanced	Memory	Memory pressure guard	textures reload and stutter although the phone has free memory (Off gives the older behaviour)	toggle	Off=0;On=1	On: the texture cache shrinks when Android stalls on memory	both						
-DM_VK_IMG_PSI_EASE	developer	Diagnostics			text			both						
-DM_VK_IMG_PSI_HOLD	developer	Diagnostics			text			both						
-DM_VK_IMG_PSI_SHRINK	developer	Diagnostics			text			both						
 DM_VK_IMG_RESERVE_MB	developer	Memory			text			both						
 DM_VK_IMG_RETYPE	developer	Memory			text			both						
 DM_VK_IMG_SPV	internal	Diagnostics			text			both						test harness
@@ -641,12 +616,12 @@ DM_VK_IMG_UPGRADE	developer	Memory			text			both
 DM_VK_INSTANCE	advanced	Performance	Instanced draws		toggle			game		Game settings > Instanced draws				
 DM_VK_LC_GLOBAL	developer	Graphics			text			both						
 DM_VK_LOG	internal	Diagnostics			text			both						Mac or iOS only
+DM_VK_LOG_FROM	developer	Diagnostics			text			both						
+DM_VK_LOG_LINES	developer	Diagnostics			text			both						
 DM_VK_LOW_RAM	developer	Memory			text			both						
 DM_VK_LRZ_TOUCH	developer	Graphics			text			both						
 DM_VK_MAPS	developer	Graphics			text			both						
 DM_VK_MAPS_BUDGET	developer	Graphics			text			both						
-DM_VK_MAPS_CACHE	developer	Diagnostics			text			both						
-DM_VK_MAPS_COMPACT	developer	Graphics			text			both						
 DM_VK_MAPS_HIST	developer	Diagnostics			text			both						
 DM_VK_MDI_GPU	developer	Graphics			text			both						
 DM_VK_MEMLOG	developer	Diagnostics			text			both						
@@ -660,14 +635,10 @@ DM_VK_MESH_LOG	developer	Diagnostics			text			both
 DM_VK_MESH_PREPASS_DEPTH	developer	Graphics			text			both						
 DM_VK_MESH_PREPASS_SIDE	developer	Graphics			text			both						
 DM_VK_MESH_PREPASS_SKIP	friendly	Graphics	Mesh prepass workaround	the picture shows spikes or flicker on models (it is a workaround for Qualcomm's driver)	toggle	Off=0;On=1	On with Qualcomm's driver when its mesh shaders are on, else off	both						
-DM_VK_MESH_SKIP	developer	Diagnostics			text			both						
 DM_VK_NANSCAN	developer	Diagnostics			text			both						
-DM_VK_NANSCAN_BIG	developer	Diagnostics			text			both						
 DM_VK_NANSCAN_DRAWS	developer	Diagnostics			text			both						
 DM_VK_NANSCAN_DUMP	developer	Diagnostics			text			both						
-DM_VK_NANSCAN_FROM	developer	Diagnostics			text			both						
 DM_VK_NANSCAN_FS	developer	Diagnostics			text			both						
-DM_VK_NANSCAN_LINES	developer	Diagnostics			text			both						
 DM_VK_NANSCAN_SERIAL	developer	Diagnostics			text			both						
 DM_VK_NANSCAN_STEP	developer	Diagnostics			text			both						
 DM_VK_NDSR	developer	Graphics			text			both						
@@ -690,12 +661,9 @@ DM_VK_PCACHE	developer	Diagnostics			text			both
 DM_VK_PCACHE_KEEP	developer	Memory			text			both						
 DM_VK_PCACHE_SAVE_BIG_S	developer	Memory			text			both						The large pipeline cache's save interval [PEANUTS]
 DM_VK_PCACHE_SAVE_S	developer	Memory			text			both						
-DM_VK_PCACHE_SAVE_SLOW_S	developer	Memory			text			both						
-DM_VK_PFB_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_PICTURE_ASPECT	developer	Graphics			text			both						
 DM_VK_PICTURE_SIZE	developer	Graphics			text			both						
 DM_VK_PLACED	developer	Diagnostics			text			both						
-DM_VK_PLACE_GRANULE_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_JOIN_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_PART_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_SHADER_POOLS	developer	Memory			text			both						
@@ -713,7 +681,6 @@ DM_VK_PRESENT_TRACE	developer	Diagnostics			text			both
 DM_VK_PRETRANSFORM	developer	Graphics			text			both						
 DM_VK_PREWARM	developer	Graphics			text		4 threads; 0 (off) with Qualcomm's driver before 512.800	both						
 DM_VK_PREWARM_FILE	developer	Diagnostics			text			both						
-DM_VK_PREWARM_HEAVY_MS	developer	Graphics			text			both						
 DM_VK_PREWARM_KEEP	developer	Graphics			text			both						
 DM_VK_PREWARM_MAX	developer	Graphics			text			both						
 DM_VK_PREWARM_MEM_MB	developer	Memory			text			both						
@@ -730,7 +697,6 @@ DM_VK_PSO_PREP	developer	Performance			text			both
 DM_VK_PSO_PREP_COVER	developer	Performance			text			both						
 DM_VK_PSO_PREP_DEPTH0	developer	Performance			text			both						
 DM_VK_PSO_PREP_GUARD	developer	Memory			text			both						
-DM_VK_PSO_PREP_MEM_MB	developer	Memory			text			both						
 DM_VK_PSO_PREP_MIN_AVAIL_MB	developer	Memory			text			both						
 DM_VK_PSO_PREP_THREADS	developer	Performance			text			both						
 DM_VK_PSO_SLOTS	developer	Performance			text		1 with Turnip, 4 with other drivers	both						
@@ -740,12 +706,9 @@ DM_VK_QS_TRACE	developer	Diagnostics			text			both
 DM_VK_QUAD_SHFL	developer	Graphics			text		1 with Turnip, 0 with other drivers	both						
 DM_VK_RANGE_WATCH	developer	Diagnostics			text			both						
 DM_VK_RANGE_WATCH_FRAMES	developer	Diagnostics			text			both						
-DM_VK_RANGE_WATCH_FROM	developer	Diagnostics			text			both						
-DM_VK_RANGE_WATCH_LINES	developer	Diagnostics			text			both						
 DM_VK_RAW32	developer	Graphics			text			both						
 DM_VK_RC_GPU	developer	Graphics			text			both						
 DM_VK_RC_LOG	developer	Diagnostics			text			both						
-DM_VK_RC_LOG_FROM	developer	Diagnostics			text			both						
 DM_VK_RC_QUERY_MEM	developer	Diagnostics			text			both						
 DM_VK_RD_GW	developer	Graphics			text			both						
 DM_VK_READBACK_LOG	developer	Diagnostics			text			both						
@@ -761,9 +724,6 @@ DM_VK_SAMP_LOG	developer	Diagnostics			text			both
 DM_VK_SAMP_SLOTS	developer	Diagnostics			text			both						
 DM_VK_SB_GW	developer	Diagnostics			text		1 (on) for every game	both						
 DM_VK_SB_PEEK	developer	Diagnostics			text			both						
-DM_VK_SB_PEEK_AT	developer	Diagnostics			text			both						
-DM_VK_SB_PEEK_FROM	developer	Diagnostics			text			both						
-DM_VK_SB_PEEK_LINES	developer	Diagnostics			text			both						
 DM_VK_SB_WATCH	developer	Diagnostics			text			both						
 DM_VK_SHADER_STATS	developer	Diagnostics			text			both						
 DM_VK_SHARED_SPILL_MB	developer	Graphics			text			both						
@@ -777,11 +737,9 @@ DM_VK_SHUFFLE_LDS	developer	Graphics			text		1 (shuffles through workgroup memor
 DM_VK_SKIP_FS	developer	Graphics			text			both						
 DM_VK_SKIP_NDVE	developer	Diagnostics			text			both						
 DM_VK_SKIP_WARN	advanced	Diagnostics	Skipped-work notice	the notice "Part of the picture is not drawn" appears and you want it off (0) or only for larger gaps	number	0..100 %|0,5,10,25	5 %	both						
-DM_VK_SPARSE_DENSE_MB	developer	Graphics			text			both						
 DM_VK_SPARSE_PLAIN_ALL	developer	Graphics			text			both						
 DM_VK_SPARSE_PLAIN_TRACK	developer	Graphics			text			both						
 DM_VK_SPARSE_RES	developer	Graphics			text			both						
-DM_VK_SPARSE_RES_MB	developer	Graphics			text			both						
 DM_VK_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_SPV_OVERRIDE	developer	Diagnostics			text			both						
 DM_VK_STATS	developer	Diagnostics			text			both						
@@ -804,8 +762,6 @@ DM_VK_TEX_FOLLOW	developer	Graphics			text		1: on for every game; 0 the profile 
 DM_VK_TEX_LINGER	developer	Graphics			text			both						
 DM_VK_TEX_MEMO	developer	Memory			text			both						
 DM_VK_TEX_PEEK	developer	Diagnostics			text			both						
-DM_VK_TEX_PEEK_FROM	developer	Diagnostics			text			both						
-DM_VK_TEX_PEEK_LINES	developer	Diagnostics			text			both						
 DM_VK_TEX_SOFT	advanced	Memory	Soft textures	the game runs out of memory; large textures lose their finest level and look a little softer	toggle	Off=0;On=1	The game's profile decides	game	Textures look slightly softer. Not measured on every game.				lmk-kill;killed;out of memory	
 DM_VK_TEX_SOFT_LEVELS	advanced	Memory	Soft texture levels	the game still runs out of memory with Soft textures on (more levels save more, textures get softer)	choice	1 level=1;2 levels=2;3 levels=3	1 level	game	Textures look softer with more levels.					
 DM_VK_TEX_SPV	internal	Diagnostics			text			both						test harness
@@ -825,15 +781,13 @@ DM_VK_UBWC_RAWVIEW	developer	Graphics			text			both
 DM_VK_UB_DEFER	developer	Graphics			text			both						
 DM_VK_UB_DEFER_OUTSIDE	developer	Graphics			text			both						
 DM_VK_UB_PEEK	developer	Diagnostics			text			both						
-DM_VK_UB_PEEK_AT	developer	Diagnostics			text			both						
-DM_VK_UB_PEEK_DONE	developer	Diagnostics			text			both						
 DM_VK_UNPLACE_REMAP	developer	Diagnostics			text			both						
 DM_VK_UPGRADE_INPUTS	developer	Diagnostics			text			both						
 DM_VK_UPGRADE_VALIDATE	developer	Graphics			text			both						
-DM_VK_UPLOAD_BATCH_MB	developer	Graphics			text			both						
 DM_VK_UPLOAD_INFLIGHT_MB	developer	Graphics			text			both						
 DM_VK_UPLOAD_MT	developer	Graphics			text			both						
 DM_VK_UPLOAD_MT_MIN	developer	Graphics			text			both						
+DM_VK_UPSCALE_DEBUG	developer	Diagnostics			text			both						
 DM_VK_VALIDATE	developer	Diagnostics			text			both						
 DM_VK_VATTR_CLEAR	developer	Graphics			text			both						
 DM_VK_VB_FILTER	developer	Graphics			text			both						
@@ -847,14 +801,10 @@ DM_VK_WORKER	developer	Graphics			text			both
 DM_VK_WORKER_FRAMES	developer	Memory			text			both						
 DM_VK_XFB	developer	Graphics			text			both						
 DM_VK_XP_TS	developer	Diagnostics			text			both						
-DM_VK_XP_TS_SEL	developer	Diagnostics			text			both						
 DM_VK_ZEROLOG	developer	Diagnostics			text			both						
 DM_VK_ZLOG	developer	Diagnostics			text			both						
-DM_VK_ZLOG_LINES	developer	Diagnostics			text			both						
-DM_VK_ZLOG_MIN	developer	Diagnostics			text			both						
 DM_VK_ZSHARE	developer	Graphics			text			both						
 DM_VK_ZSHARE_MAX_MB	developer	Graphics			text		No limit with Turnip, 32 MiB with other drivers	both						
-DM_VK_ZSHARE_MB	developer	Graphics			text			both						
 DM_VSYNC_HZ	developer	Game			text			both						
 DM_WATCH	developer	Diagnostics			text			both						
 DM_WATCH_SAMPLE	internal	Diagnostics			text			both						Mac or iOS only

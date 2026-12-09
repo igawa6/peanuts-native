@@ -13,7 +13,8 @@
 #define VKA_PSOGATE_H
 #include <stdint.h>
 
-enum { VKPG_CAP = 4,                // DM_VK_PSO_SLOTS default: compiles at once at most (vkpg_cap_default: 1 on Turnip)
+enum { VKPG_HEAVY_MS = 1000,         // a build this long makes its shader a long compile (the .heavy list, vka_pso.c)
+       VKPG_CAP = 4,                // DM_VK_PSO_SLOTS default: compiles at once at most (vkpg_cap_default: 1 on Turnip)
        VKPG_CAP_MAX = 8,            // ... and the most it may ask for
        VKPG_MEM_FREE_MB = 2048,     // MemAvailable under which only one compile runs (DM_VK_PREWARM_MEM_MB's default: the share the game and the system keep) ...
        VKPG_MEM_PER_MB = 512,       // ... and above it one more for each of these (a compile's share of the driver's memory, hundreds of MB)
