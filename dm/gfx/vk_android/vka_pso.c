@@ -1731,7 +1731,7 @@ static void cs_build(gval *g, vka_shader *cs, const vka_layout *lay, VkShaderMod
 // there. The prewarm list covers only what earlier runs met (none on a first run of a title without a seed). One thread at nice 10 through the gate after the frame's
 // compiles (gate_enter 0), cheapest first (as_cost), after the startup prewarm and the list's threads are done; shaders in the .heavy list (long on this driver before) and
 // retyped variants (integer images: their masks are known at the dispatch only; the prewarm list's klen 16 records hold those) are left out. A library with more than
-// DM_VK_CS_WARM_MAX (default 256) compute shaders is left alone: nx2androidX's Monster Hunter Rise (4096 or more) ran a phone out of GPU memory. DM_VK_CS_WARM: 1 on
+// DM_VK_CS_WARM max=<n> (default 256) compute shaders is left alone: nx2androidX's Monster Hunter Rise (4096 or more) ran a phone out of GPU memory. DM_VK_CS_WARM: 1 on
 // Turnip, 0 elsewhere (measured on Turnip only; on Qualcomm's driver before 512.800 a pipeline also holds ~6 MB outside the process); 0 / 1 to choose
 typedef struct { vka_shader *sh; uint64_t cost; } cw_item;
 static int cw_cmp(const void *a, const void *b) { uint64_t x = ((const cw_item *)a)->cost, y = ((const cw_item *)b)->cost; return x < y ? -1 : x > y; }
@@ -1739,10 +1739,10 @@ static void *cw_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "vk-cswarm"); vka_fp_host("vk-cswarm");
     setpriority(PRIO_PROCESS, 0, 10);
     while (atomic_load(&g_pw_running) > 0) usleep(200000);   // the prewarm list first (its compute records are what the game met; the startup wait is theirs)
-    int cap = VKA_ENV("DM_VK_CS_WARM_MAX", 256); if (cap < 1) return NULL;
+    int cap = (int)vka_env_opt("DM_VK_CS_WARM", "max", 256); if (cap < 1) return NULL;
     uint64_t *keys = malloc((size_t)cap * sizeof *keys); cw_item *it = malloc((size_t)cap * sizeof *it);
     int n = keys && it ? vka_shader_lib_stage_keys(DMSH_VK_STAGE_CS, keys, cap) : -1;
-    if (n > cap) { VLOG("compute warm-up: none, the library has %d compute shaders (more than DM_VK_CS_WARM_MAX=%d)", n, cap); n = -1; }
+    if (n > cap) { VLOG("compute warm-up: none, the library has %d compute shaders (more than DM_VK_CS_WARM=1,max=%d)", n, cap); n = -1; }
     if (n <= 0) { free(keys); free(it); return NULL; }
     heavy_load();
     uint64_t t0 = now_ns(); int m = 0, made = 0, had = 0, heavy = 0, bad = 0;
@@ -1754,7 +1754,7 @@ static void *cw_main(void *a) {
     }
     qsort(it, (size_t)m, sizeof *it, cw_cmp);
     uint32_t mem_mb = (uint32_t)VKA_ENV("DM_VK_PREWARM_MEM_MB", 2048);
-    uint64_t stop_ms = (uint64_t)VKA_ENV("DM_VK_CS_WARM_STOP_MS", 1000); int stopped = 0;
+    uint64_t stop_ms = (uint64_t)vka_env_opt("DM_VK_CS_WARM", "stop", 1000); int stopped = 0;
     for (int i = 0; i < m && !atomic_load(&g_pp_skip); i++) {
         pause_point();
         uint64_t av; while (mem_mb && (av = mem_avail_mb()) && av < mem_mb / 2) { usleep(250000); pause_point(); }   // (half the prewarm's threshold: one thread)
@@ -1765,14 +1765,14 @@ static void *cw_main(void *a) {
         int mk = 0; uint64_t tb = now_ns(); cs_obtain(it[i].sh, &lay, 1, &mk, 0, 0, 0, 0, 0, 0);   // PEANUTS: fmask / h4mask / h2mask (vka_spv_img_floatize)
         gate_leave(tok);
         if (mk) made++; else had++;
-        // Cheapest first, so one build past DM_VK_CS_WARM_STOP_MS (default 1000; 0 never) means the rest cost as much or more: stopped there. Hyrule Warriors: Age of
+        // Cheapest first, so one build past DM_VK_CS_WARM stop=<ms> (default 1000; 0 never) means the rest cost as much or more: stopped there. Hyrule Warriors: Age of
         // Calamity's library has 241 compute shaders, and the warm-up took 17 s of the one background slot on Turnip, builds of 1.2-2.6 s among them, of shaders
         // the game dispatches retyped (a variant of its own) or not at all; Super Mario Odyssey's 41 take 51-103 ms each (2026-11-21)
         if (mk && stop_ms && now_ns() - tb > stop_ms * 1000000ull) { stopped = m - i - 1; break; }
         setpriority(PRIO_PROCESS, 0, 10);   // (a waiting frame path may have raised it: busy_wait)
     }
     VLOG("compute warm-up: %d of the library's %d compute shaders made ahead in %.1f s (%d already there, %d left out as long on this driver, %d not made, %d left after a "
-         "build past DM_VK_CS_WARM_STOP_MS=%llu)", made, n, (now_ns() - t0) / 1e9, had, heavy, bad, stopped, (unsigned long long)stop_ms);
+         "build past DM_VK_CS_WARM stop=%llu)", made, n, (now_ns() - t0) / 1e9, had, heavy, bad, stopped, (unsigned long long)stop_ms);
     free(keys); free(it);
     return NULL;
 }
@@ -2562,12 +2562,12 @@ static kmap g_cs = {.klen = sizeof(ckey)};
 // PEANUTS begin: the compute lane (DM_VK_CS_LANE, default 2 threads). A dispatch's compute pipeline made in the background goes to a queue of its own, built by one thread outside the
 // graphics gate, so one compute and the gate's graphics builds run at once. On Turnip the gate has one slot (vka_psogate.h): Hyrule Warriors: Age of Calamity's
 // retyped compute variants (1.5-2.4 s each, asynchronous since DM_VK_CS_ASYNC_RETYPE) held it while the draws' graphics pipelines queued behind them, 88,553 draws skipped
-// and one waiting 16.6 s in its first battle without a seed (2026-11-21). The lane waits while the phone has less than DM_VK_CS_LANE_MEM_MB (default 1024) available
+// and one waiting 16.6 s in its first battle without a seed (2026-11-21). The lane waits while the phone has less than DM_VK_CS_LANE mem=<MiB> (default 1024) available
 static as_job *g_cq_head; static pthread_mutex_t g_cq_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_cq_cv = PTHREAD_COND_INITIALIZER;
 static void *cq_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "vk-cslane"); vka_fp_host("vk-cslane");
     setpriority(PRIO_PROCESS, 0, 10);
-    uint32_t mem_mb = (uint32_t)VKA_ENV("DM_VK_CS_LANE_MEM_MB", 1024);
+    uint32_t mem_mb = (uint32_t)vka_env_opt("DM_VK_CS_LANE", "mem", 1024);
     for (;;) {
         pause_point();
         pthread_mutex_lock(&g_cq_mu);
