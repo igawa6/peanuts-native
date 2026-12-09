@@ -38,7 +38,7 @@ The chain version is not in the profile: one version serves every game (`dm/gfx/
 
 Everything game-specific belongs here. Code reads the profile; it does not hard-code a game.
 
-Peanuts Native carries Switch 1 profiles only (title IDs `01…`): Switch 2 profiles (`04…`) are not part of it (`peanuts/scripts/dropped.py`), though the notes below may still cite them. <!-- PEANUTS: Switch 1 only (owner, 2026-11-26) -->
+Peanuts Native carries Switch 1 profiles only (title IDs `01…`): Switch 2 profiles (`04…`) are not part of it (`peanuts/scripts/dropped.py`), though a note or a key row below may still cite them. <!-- PEANUTS: Switch 1 only (owner, 2026-11-26) -->
 
 | Who | Picks the profile with | Reads |
 |---|---|---|
