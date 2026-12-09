@@ -35,4 +35,5 @@ Playable on Turnip: boots to the title screen, plays the opening movie, and runs
 - Single-frame spikes up to 681.37 ms occur through the run (window ending frame 54,300); the cause is open.
 - The fresh pack (`v-67daf7a35f16`) cleared the `[RED]` `NVN format 0x97` line, the 8 `texture ID ... has no view of shape 0x1` (960x540) lines and the 64 `NV-only geometry passthrough` skipped draws. The remaining game-side `[RED]` lines are `SRC1 blend` and `virtual pool` (sparse pools have no GPU side on Android; `vpool_map`); the 13 `mtl_*` lines are the Mac renderer's statistics stubs, as on every Android profile.
 - Base game `v0` was not surveyed (the dump is the standalone update). An older update is not in `game.tsv`, so it takes the full shader scan; a player with no update is untested.
+- The game's command-memory callback never registers its out-of-memory handler slot (+0xd0). That null-handler case is covered by #1905 for every game, so the profile sets no key for it; the first-match-frame path with #1905 is not yet shown on a device.
 - Audio: 4 underruns in the first 2,000 callbacks (16 ms zero-padded), none after.
