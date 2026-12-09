@@ -350,7 +350,7 @@ static int snap_runs(uintptr_t lo, uintptr_t hi, prun *out, int max) {   // [lo,
     return n;
 }
 static int prot_runs(uintptr_t lo, uintptr_t hi, prun *out, int max) {
-    if (!vka_env_opt("DM_VK_MAPS", "cache", 1)) return prot_runs_text(lo, hi, out, max);
+    if (!VKA_ENV_OPT("DM_VK_MAPS", "cache", 1)) return prot_runs_text(lo, hi, out, max);
     pthread_mutex_lock(&g_snapmu);
     static uint64_t nuse, nread, nhit; static int nfail;
     if (g_snap.off) { pthread_mutex_unlock(&g_snapmu); return prot_runs_text(lo, hi, out, max); }

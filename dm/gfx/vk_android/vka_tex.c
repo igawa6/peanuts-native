@@ -559,7 +559,7 @@ static int res_candidate(const tex_t *t, const vka_fmt *f, uint32_t base) {
     if (!vks_on() || !(sparse_sampled(t, f) || (base == 0 && sparse_gpu(t, f))) || (d->target != NVN_TEXTURE_TARGET_2D && d->target != NVN_TEXTURE_TARGET_2D_ARRAY) || d->samples > 1) return 0;
     if (nvn_tex_sparse_tiles(d, &tw, &th, &td) <= (int)base || td != 1) return 0;
     uint64_t lo = nvn_tex_level_offset(d, base), ly = t->L.layer_size > lo ? t->L.layer_size - lo : 0;
-    return (double)ly * (t->L.layers ? t->L.layers : 1) >= vka_env_opt("DM_VK_SPARSE_RES", "res_mb", 32.0) * 1048576.0;
+    return (double)ly * (t->L.layers ? t->L.layers : 1) >= VKA_ENV_OPT("DM_VK_SPARSE_RES", "res_mb", 32.0) * 1048576.0;
 }
 static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int res, int *why, uint64_t *need);
 // A sparse texture with no residency image (its format has no sparse residency, or the residency image was refused) is a dense image from base: Mario Kart World's 8192x8192 x68
@@ -572,7 +572,7 @@ static uint64_t dense_bytes(const nvn_texdesc *d, const nvn_texlayout *L, uint32
     uint64_t lo = nvn_tex_level_offset(d, b); return (L->layer_size > lo ? L->layer_size - lo : 0) * (L->layers ? L->layers : 1);
 }
 static uint32_t dense_floor(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t b) {
-    double cap = vka_env_opt("DM_VK_SPARSE_RES", "dense_mb", 128.0) * 1048576.0; uint32_t n = d->levels ? d->levels : 1;
+    double cap = VKA_ENV_OPT("DM_VK_SPARSE_RES", "dense_mb", 128.0) * 1048576.0; uint32_t n = d->levels ? d->levels : 1;
     if (cap <= 0 || d->target == NVN_TEXTURE_TARGET_3D || !sparse_levels_on()) return b;
     while (b + 1 < n && (double)dense_bytes(d, L, b) > cap) b++;
     return b;
@@ -1951,9 +1951,9 @@ static vktl_cfg img_cfg(void) {
     vktl_cfg c = vktl_cfg_default();
     c.mb = VKA_ENV("DM_VK_IMG_RESERVE_MB", 0);
     c.psi = VKA_ENV("DM_VK_IMG_PSI", 1);
-    c.hold = vka_env_opt("DM_VK_IMG_PSI", "hold", VKTL_PSI_HOLD);
-    c.ease = vka_env_opt("DM_VK_IMG_PSI", "ease", VKTL_PSI_EASE);
-    c.shrink = vka_env_opt("DM_VK_IMG_PSI", "shrink", VKTL_PSI_SHRINK);
+    c.hold = VKA_ENV_OPT("DM_VK_IMG_PSI", "hold", VKTL_PSI_HOLD);
+    c.ease = VKA_ENV_OPT("DM_VK_IMG_PSI", "ease", VKTL_PSI_EASE);
+    c.shrink = VKA_ENV_OPT("DM_VK_IMG_PSI", "shrink", VKTL_PSI_SHRINK);
     return vktl_cfg_check(c);   // (vktl_cfg_check: a hold mark at or under the ease mark flaps, so the defaults fill in for it)
 }
 enum { IK_GPU, IK_ZERO_SHARED, IK_BC, IK_RAW, IK_SPARSE, IK_CLEARED, IK_N };
@@ -2306,7 +2306,7 @@ int vka_low_ram_app_pool_mb(void) { return DM_GAME_LOW_RAM_APP_POOL_MB && vka_lo
 // The `image cache pressure` line (DM_VK_MEMLOG img=<seconds>, 0 = off): the numbers the eviction policy decides on, and what it has cost so far. The `ctl stats` line prints the same
 // state on demand, so a run needs this only to see it over time
 static void img_diag(const vktl_in *in, uint64_t lim, uint64_t imgs, const vktl_cfg *c, int pressed) {   // caller holds g_tmu
-    double secs = vka_env_opt("DM_VK_MEMLOG", "img", 0.0);
+    double secs = VKA_ENV_OPT("DM_VK_MEMLOG", "img", 0.0);
     if (secs <= 0) return;
     static uint64_t next; static uint64_t last_n, last_b, last_en, last_eb;
     uint64_t now = now_ns();

@@ -1739,7 +1739,7 @@ static void *cw_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "vk-cswarm"); vka_fp_host("vk-cswarm");
     setpriority(PRIO_PROCESS, 0, 10);
     while (atomic_load(&g_pw_running) > 0) usleep(200000);   // the prewarm list first (its compute records are what the game met; the startup wait is theirs)
-    int cap = (int)vka_env_opt("DM_VK_CS_WARM", "max", 256); if (cap < 1) return NULL;
+    int cap = (int)VKA_ENV_OPT("DM_VK_CS_WARM", "max", 256); if (cap < 1) return NULL;
     uint64_t *keys = malloc((size_t)cap * sizeof *keys); cw_item *it = malloc((size_t)cap * sizeof *it);
     int n = keys && it ? vka_shader_lib_stage_keys(DMSH_VK_STAGE_CS, keys, cap) : -1;
     if (n > cap) { VLOG("compute warm-up: none, the library has %d compute shaders (more than DM_VK_CS_WARM=1,max=%d)", n, cap); n = -1; }
@@ -1754,7 +1754,7 @@ static void *cw_main(void *a) {
     }
     qsort(it, (size_t)m, sizeof *it, cw_cmp);
     uint32_t mem_mb = (uint32_t)VKA_ENV("DM_VK_PREWARM_MEM_MB", 2048);
-    uint64_t stop_ms = (uint64_t)vka_env_opt("DM_VK_CS_WARM", "stop", 1000); int stopped = 0;
+    uint64_t stop_ms = (uint64_t)VKA_ENV_OPT("DM_VK_CS_WARM", "stop", 1000); int stopped = 0;
     for (int i = 0; i < m && !atomic_load(&g_pp_skip); i++) {
         pause_point();
         uint64_t av; while (mem_mb && (av = mem_avail_mb()) && av < mem_mb / 2) { usleep(250000); pause_point(); }   // (half the prewarm's threshold: one thread)
@@ -2567,7 +2567,7 @@ static as_job *g_cq_head; static pthread_mutex_t g_cq_mu = PTHREAD_MUTEX_INITIAL
 static void *cq_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "vk-cslane"); vka_fp_host("vk-cslane");
     setpriority(PRIO_PROCESS, 0, 10);
-    uint32_t mem_mb = (uint32_t)vka_env_opt("DM_VK_CS_LANE", "mem", 1024);
+    uint32_t mem_mb = (uint32_t)VKA_ENV_OPT("DM_VK_CS_LANE", "mem", 1024);
     for (;;) {
         pause_point();
         pthread_mutex_lock(&g_cq_mu);

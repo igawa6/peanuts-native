@@ -862,7 +862,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         uint64_t vka_frame(void);
         VLOG("rt log pass %llu begin: frame %llu %ux%ux%u, %d late clears:%s", (unsigned long long)vka_n_rp + 1, (unsigned long long)vka_frame(), w, h, layers, nlate, b);
     }
-    { static int zl = -1, zmin; if (zl < 0) { zl = VKA_ENV("DM_VK_ZLOG", 0); zmin = (int)vka_env_opt("DM_VK_ZLOG", "min", 4096); }
+    { static int zl = -1, zmin; if (zl < 0) { zl = VKA_ENV("DM_VK_ZLOG", 0); zmin = (int)VKA_ENV_OPT("DM_VK_ZLOG", "min", 4096); }
       g_zlog_pass = zl && dp && w >= (uint32_t)zmin && h >= (uint32_t)zmin;
       if (g_zlog_pass && zlog_room()) VLOG("zlog pass %llu begin %ux%ux%u depth serial %llu VkFormat %d %s, %d late clears, %d colour targets, stencil %d, %s", (unsigned long long)vka_n_rp, w, h, layers,
                                            (unsigned long long)rt->depth->serial, R.df, dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ? "CLEAR" : "LOAD", nlate, n, sp != NULL, R.classic ? "render pass" : "dynamic rendering"); }
@@ -1180,8 +1180,8 @@ static int peek_room(void) {   // counts a line only while below the limit, so a
 }
 // DM_VK_SB_PEEK / DM_VK_UB_PEEK option words=<word>[:<word>…] (live): the first word of each window logged, one line per window (at most 8; default 0)
 static int peek_ats(const char *key, int *at) {
-    char b[256]; int n = 0; const char *o;
-    if (vka_env_str(key, b, sizeof b) && (o = strstr(b, "words="))) for (const char *q = o + 6; *q && n < 8;) { char *e; long v = strtol(q, &e, 10); if (e == q) break; at[n++] = v < 0 ? 0 : (int)v; q = *e == ':' ? e + 1 : e; }
+    char b[1024]; int n = 0; const char *o;
+    if (vka_env_str(key, b, sizeof b) && (o = vka_opt_find(b, "words"))) for (const char *q = o; *q && n < 8;) { char *e; long v = strtol(q, &e, 10); if (e == q) break; at[n++] = v < 0 ? 0 : (int)v; q = *e == ':' ? e + 1 : e; }
     if (!n) at[n++] = 0;
     return n;
 }
@@ -1370,7 +1370,7 @@ static void ub_peek_note(uint64_t key, int st, const vka_res *r) {
              w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15],
              f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15]);
     }
-    if ((int)vka_env_opt("DM_VK_UB_PEEK", "reread", 1)) {   // PEANUTS: the same buffer read again when this submission has completed ("ub peek done", same windows)
+    if ((int)VKA_ENV_OPT("DM_VK_UB_PEEK", "reread", 1)) {   // PEANUTS: the same buffer read again when this submission has completed ("ub peek done", same windows)
         sb_peek *p = calloc(1, sizeof *p);
         if (p) { p->key = key; p->addr = r->addr; p->size = r->size; p->frame = vka_frame(); p->st = st; p->binding = (int)r->binding; p->ub = 1;
                  p->n = r->size && r->size / 4 < 160 ? (int)(r->size / 4) : 160;

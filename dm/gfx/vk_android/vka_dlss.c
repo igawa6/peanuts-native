@@ -155,7 +155,7 @@ int vka_dlss_run(VkCommandBuffer cb, const p_dlss *o, int mode, vka_img *s, uint
     VkImageView cv = src_view(s, sl, VK_IMAGE_ASPECT_COLOR_BIT, sfmt);
     if (!cv) { VRED_ONCE("DLSS stand-in: no sampled view of the input colour (VkFormat %d): the bilinear blit instead", s->f.vk); return 0; }
     float sharp = VKA_ENVF("DM_VK_DLSS_SHARP", 15); sharp = sharp < 0 ? 0 : sharp > 100 ? 100 : sharp; sharp /= 100;
-    float jsx = (float)vka_env_opt("DM_VK_UPSCALE_DEBUG", "jx", 1), jsy = (float)vka_env_opt("DM_VK_UPSCALE_DEBUG", "jy", 1);
+    float jsx = (float)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "jx", 1), jsy = (float)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "jy", 1);
     float jx = o->jitter[0] * jsx, jy = o->jitter[1] * jsy;
     const char *how = "";
     if (mode == 3) {
@@ -183,10 +183,10 @@ int vka_dlss_run(VkCommandBuffer cb, const p_dlss *o, int mode, vka_img *s, uint
             int ti = VKA_ENV("DM_VK_GSR2_TUNE", -1), cl = VKA_ENV("DM_VK_GSR2_CLARITY", 2); cl = cl < 0 ? 0 : cl > 4 ? 4 : cl;
             if (ti < 0 || ti >= G_NT) ti = G_CLARITY0 + cl;
             g_tune T = G_TUNES[ti];
-            T.vrej = ovr(T.vrej, (float)vka_env_opt("DM_VK_GSR2_OVR", "vrej", NAN)); T.vlo = ovr(T.vlo, (float)vka_env_opt("DM_VK_GSR2_OVR", "vlo", NAN)); T.vk = ovr(T.vk, (float)vka_env_opt("DM_VK_GSR2_OVR", "vk", NAN));
-            T.sfcap = ovr(T.sfcap, (float)vka_env_opt("DM_VK_GSR2_OVR", "sfcap", NAN)); T.mvnear = ovr(T.mvnear, (float)vka_env_opt("DM_VK_GSR2_OVR", "mvnear", NAN));
-            T.boxmotw = ovr(T.boxmotw, (float)vka_env_opt("DM_VK_GSR2_OVR", "boxmotw", NAN)); T.bsmov = ovr(T.bsmov, (float)vka_env_opt("DM_VK_GSR2_OVR", "bsmov", NAN));
-            float sg = (float)vka_env_opt("DM_VK_UPSCALE_DEBUG", "mv", 1), kfov = (float)vka_env_opt("DM_VK_GSR2_OVR", "kfov", 1), minlerp = (float)vka_env_opt("DM_VK_GSR2_OVR", "minlerp", 0.3f), hmin = (float)vka_env_opt("DM_VK_GSR2_OVR", "hmin", 0.1f);
+            T.vrej = ovr(T.vrej, (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "vrej", NAN)); T.vlo = ovr(T.vlo, (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "vlo", NAN)); T.vk = ovr(T.vk, (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "vk", NAN));
+            T.sfcap = ovr(T.sfcap, (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "sfcap", NAN)); T.mvnear = ovr(T.mvnear, (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "mvnear", NAN));
+            T.boxmotw = ovr(T.boxmotw, (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "boxmotw", NAN)); T.bsmov = ovr(T.bsmov, (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "bsmov", NAN));
+            float sg = (float)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "mv", 1), kfov = (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "kfov", 1), minlerp = (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "minlerp", 0.3f), hmin = (float)VKA_ENV_OPT("DM_VK_GSR2_OVR", "hmin", 0.1f);
             float hsmov = T.hsmov < 0 ? T.hscale : T.hsmov;
             float sig[20] = {sg, jsx, jsy, kfov, minlerp, hmin, (float)ti, sharp, 0, (float)cl, T.sfcap, T.vrej, T.vlo, T.vk, T.mvnear, T.boxmotw, T.bsmov, 0, 0, 0};
             if (memcmp(sig, D.lsig, sizeof sig) || D.lmode != 3) { memcpy(D.lsig, sig, sizeof sig);
@@ -214,7 +214,7 @@ int vka_dlss_run(VkCommandBuffer cb, const p_dlss *o, int mode, vka_img *s, uint
     if (mode == 2) {
         if (!wimg_get(cb, &D.t, iw, ih) || !wimg_get(cb, &D.e, ow, oh) || !wimg_get(cb, &D.r, ow, oh)) return 0;
         vka_barrier(cb);
-        float un = (float)vka_env_opt("DM_VK_UPSCALE_DEBUG", "unjitter", 1);
+        float un = (float)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "unjitter", 1);
         if (D.lmode != 2 || D.lsig[8] != un || D.lsig[7] != sharp || D.lsig[1] != jsx || D.lsig[2] != jsy) { D.lsig[8] = un; D.lsig[7] = sharp; D.lsig[1] = jsx; D.lsig[2] = jsy;
             VLOG("DLSS stand-in: FSR 1 (EASU + RCAS %.0f), un-jitter x%.2f (jitter signs x %+.0f y %+.0f)", sharp * 100, un, jsx, jsy); }
         struct { int32_t size[2], base[2], tm; int32_t pad[27]; } pp = {{iw, ih}, {sx, sy}, 1, {0}};

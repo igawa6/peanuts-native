@@ -307,7 +307,7 @@ int vka_dlss_fsr3(VkCommandBuffer cb, vka_img *src, VkFormat sfmt, vka_img *dst,
     struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
     float dt_ms = F.last.tv_sec ? (float)((now.tv_sec - F.last.tv_sec) * 1e3 + (now.tv_nsec - F.last.tv_nsec) / 1e6) : 1000.f / 30;
     F.last = now;
-    const int first = F.first, reset = first || o->reset || dt_ms > 250.f || (int)vka_env_opt("DM_VK_UPSCALE_DEBUG", "reset", 0);
+    const int first = F.first, reset = first || o->reset || dt_ms > 250.f || (int)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "reset", 0);
     F.first = 0;
 
     // Constants as fsr3upscalerDispatch computes them. The jitter is the game's (input pixels), the motion vector scale the game's (DLSS's: to input pixels);
@@ -322,9 +322,9 @@ int vka_dlss_fsr3(VkCommandBuffer cb, vka_img *src, VkFormat sfmt, vka_img *dst,
         k.device_to_view_depth[2] = 1.f / (cot / aspect); k.device_to_view_depth[3] = 1.f / cot;
         k.tan_half_fov = tanf(atanf(tanf(fov * 0.5f) * aspect));
     }
-    k.jitter[0] = o->jitter[0] * (float)vka_env_opt("DM_VK_UPSCALE_DEBUG", "jx", 1); k.jitter[1] = o->jitter[1] * (float)vka_env_opt("DM_VK_UPSCALE_DEBUG", "jy", 1);
+    k.jitter[0] = o->jitter[0] * (float)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "jx", 1); k.jitter[1] = o->jitter[1] * (float)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "jy", 1);
     memcpy(k.previous_jitter, first ? k.jitter : F.prev_jitter, 8);
-    k.motion_vector_scale[0] = o->mv[0] * (float)vka_env_opt("DM_VK_UPSCALE_DEBUG", "mx", 1) / rw; k.motion_vector_scale[1] = o->mv[1] * (float)vka_env_opt("DM_VK_UPSCALE_DEBUG", "my", 1) / rh;
+    k.motion_vector_scale[0] = o->mv[0] * (float)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "mx", 1) / rw; k.motion_vector_scale[1] = o->mv[1] * (float)VKA_ENV_OPT("DM_VK_UPSCALE_DEBUG", "my", 1) / rh;
     k.downscale_factor[0] = (float)rw / uw; k.downscale_factor[1] = (float)rh / uh;
     float ratio = (float)uw / rw, phases = (float)(int)(8.f * ratio * ratio);
     if (reset || F.phase_count == 0) F.phase_count = phases;

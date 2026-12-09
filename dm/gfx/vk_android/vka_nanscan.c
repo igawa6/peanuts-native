@@ -44,10 +44,10 @@ int vka_nan_on(void) {
         if (r) { char *x; g_from = (uint32_t)strtoul(r, &x, 10); if (*x == '-') g_to = (uint32_t)strtoul(x + 1, NULL, 10); }
         VLOG("DM_VK_NANSCAN=2: passes split every %u draws in draws %u-%u of a pass%s, at most %d splits a submission", g_step, g_from, g_to, g_only ? " into DM_VK_NANSCAN_SERIAL" : "", MAXSPLIT);
     } else if (v) VLOG("DM_VK_NANSCAN: every pass's float attachments are scanned for NaN / infinite texels");
-    float bf = (float)vka_env_opt("DM_VK_NANSCAN", "big", 0);   // finite texels above this count as infinite: values out of a shader's range
+    float bf = (float)VKA_ENV_OPT("DM_VK_NANSCAN", "big", 0);   // finite texels above this count as infinite: values out of a shader's range
     if (v && bf > 0) { memcpy(&g_big, &bf, 4); VLOG("DM_VK_NANSCAN big=: texels above %g count as infinite", bf); }
-    { int ml = (int)vka_env_opt("DM_VK_NANSCAN", "lines", 0); if (ml > 0) g_maxl = ml; }   // the lines logged in all (default 200)
-    double ff = vka_env_opt("DM_VK_NANSCAN", "from", -1); if (v && ff >= 0) { g_from_frame = (uint64_t)ff; VLOG("DM_VK_NANSCAN from=: scans from frame %llu", (unsigned long long)g_from_frame); }
+    { int ml = (int)VKA_ENV_OPT("DM_VK_NANSCAN", "lines", 0); if (ml > 0) g_maxl = ml; }   // the lines logged in all (default 200)
+    double ff = VKA_ENV_OPT("DM_VK_NANSCAN", "from", -1); if (v && ff >= 0) { g_from_frame = (uint64_t)ff; VLOG("DM_VK_NANSCAN from=: scans from frame %llu", (unsigned long long)g_from_frame); }
     return v;
 }
 // DM_VK_NANSCAN=2, after a draw: 1 = end the Vulkan pass now for a scan (the game's pass goes on)

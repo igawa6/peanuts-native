@@ -83,13 +83,20 @@ int vka_env_str(const char *key, char *out, size_t n);   // a string switch as l
 // DM_VK_LOG_FROM (default 0) and at most DM_VK_LOG_LINES of them (each diagnostic's own default, def, when unset)
 #define VKA_LOG_FROM() ((uint64_t)VKA_ENV("DM_VK_LOG_FROM", 0))
 #define VKA_LOG_LINES(def) VKA_ENV("DM_VK_LOG_LINES", def)
-// One option of a switch whose value is "<first>[,name=<number>...]" (the first token is what VKA_ENV reads); def when the option is not there. Not cached: read it once, not per draw
-static inline double vka_env_opt(const char *key, const char *opt, double def) {
-    char b[256]; if (!vka_env_str(key, b, sizeof b)) return def;
+// One option of a switch whose value is "<first>[,name=<number>...]" (the first token is what VKA_ENV reads): VKA_ENV_OPT("DM_VK_X", "name", def) is the number after name= (def when the
+// option is absent or empty), cached per call site like VKA_ENV (refreshed when a live control line changes a switch)
+// The text after "opt=" in s, at a token start (the start or after a comma), or NULL
+static inline const char *vka_opt_find(const char *s, const char *opt) {
     size_t ol = strlen(opt);
-    for (const char *p = b; p; p = (p = strchr(p, ',')) ? p + 1 : NULL) if (!strncmp(p, opt, ol) && p[ol] == '=') return strtod(p + ol + 1, NULL);
-    return def;
+    for (const char *p = s; p; p = (p = strchr(p, ',')) ? p + 1 : NULL) if (!strncmp(p, opt, ol) && p[ol] == '=') return p + ol + 1;
+    return NULL;
 }
+double vka_env_opt_slow(vka_envc *c, const char *key, const char *opt, double def);   // vka_ctl.c
+static inline double vka_env_opt_c(vka_envc *c, const char *key, const char *opt, double def) {
+    return atomic_load_explicit(&c->gen, memory_order_acquire) == atomic_load_explicit(&vka_env_gen, memory_order_relaxed) ? atomic_load_explicit(&c->v, memory_order_relaxed)
+                                                                                                                         : vka_env_opt_slow(c, key, opt, def);
+}
+#define VKA_ENV_OPT(key, opt, def) ({ static vka_envc c_; vka_env_opt_c(&c_, key, opt, def); })
 void vka_floor_span(uint64_t frame, uint64_t ns);   // vka_exec.c: a submission of frame ended ns after the frame began (the adaptive floor)
 void vka_floor_stats(char *b, size_t n);
 void vka_floor_commit(int counted);   // DM_VK_GPU_FLOOR_AUTO=2: a submission counted by vka_floor_tail_add handed to the queue / done

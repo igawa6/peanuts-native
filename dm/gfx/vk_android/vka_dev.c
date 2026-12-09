@@ -1327,7 +1327,16 @@ static void kg_scan(int keep_fds) {   // this process's descriptors on /dev/kgsl
     for (int i = 0; i < g_kg_nfd; i++) { memset(g_kg_own[i], 0, sizeof g_kg_own[i]); for (unsigned id = 1; id < KG_IDS; id++) if (!kg_set(g_kg_fd[i], id, 0, 0)) g_kg_own[i][id / 8] |= (uint8_t)(1u << (id % 8)); }
 }
 // DM_VK_GPU_FLOOR_VIA=auto|kgsl|adpf|off: which floor a driver without VK_QCOM_queue_perf_hint may use (auto, unset: KGSL, else ADPF); kgsl: KGSL only, adpf: ADPF only, off: neither
-static int floor_via(const char *what) { char b[16]; return !vka_env_str("DM_VK_GPU_FLOOR_VIA", b, sizeof b) || !strcmp(b, "auto") || !strcmp(b, what); }
+static int floor_via(const char *what) {   // (read again only when a live control line changed a switch)
+    static _Atomic uint32_t gen; static _Atomic int mode;   // mode: 0 auto, 1 kgsl, 2 adpf, 3 off (or anything else)
+    uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
+    if (atomic_load_explicit(&gen, memory_order_acquire) != g) {
+        char b[16]; int m = 0; if (vka_env_str("DM_VK_GPU_FLOOR_VIA", b, sizeof b)) m = !strcmp(b, "auto") ? 0 : !strcmp(b, "kgsl") ? 1 : !strcmp(b, "adpf") ? 2 : 3;
+        atomic_store_explicit(&mode, m, memory_order_relaxed); atomic_store_explicit(&gen, g, memory_order_release);
+    }
+    int m = atomic_load_explicit(&mode, memory_order_relaxed);
+    return m == 0 || m == (what[0] == 'k' ? 1 : 2);
+}
 static uint8_t g_kg_was[KG_FDS][KG_IDS / 8]; static int g_kg_wasfd[KG_FDS], g_kg_wasn, g_kg_tried;
 void vka_kgsl_before(int has_ext) {   // (not with the queue hint's extension: its driver's contexts are left alone)
     g_kg_tried = !has_ext && VKA_ENV("DM_VK_GPU_FLOOR_KGSL", 1) != 0 && floor_via("kgsl");   // DM_VK_GPU_FLOOR_KGSL=0: the old name of DM_VK_GPU_FLOOR_VIA=adpf
