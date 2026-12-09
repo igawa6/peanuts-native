@@ -2275,7 +2275,8 @@ def main(args=None):
     workspace = Path(os.path.expanduser(args.xcode_workspace or XCODE_WORKSPACE)).resolve() if (args.xcode_workspace or XCODE_WORKSPACE) else nsp_dir.parent / 'NxNative.xcworkspace'
     if prepare_xcode and workspace.suffix != '.xcworkspace': raise BuildError('--xcode-workspace must end in .xcworkspace')
     saved_signing = {}
-    if prepare_xcode:
+    if prepare_xcode: raise BuildError('the iPhone IPA, the Xcode project and the Mac app are no longer built (the iOS and Mac hosts were removed)')
+    if False:
         sys.path.insert(0, str(repo / 'dm/ios/tools')); import xcode_projects
         try:
             saved_signing = xcode_projects.signing_settings(project)
@@ -2396,6 +2397,7 @@ def main(args=None):
     motion = MOTION if args.motion is None else args.motion
     env_file = build_env_file(work, args.env_file or DM_ENV_FILE, motion)
     if not motion: say('motion (gyro): off, DM_MOTION=0 is built in (on the iPhone, DM_MOTION=1 in the app\'s Documents/env.txt turns it back on)')
+    if mac_pack: raise BuildError('the iPhone IPA, the Xcode project and the Mac app are no longer built (the iOS and Mac hosts were removed)')
     if mac_pack:   # a Mac app: the Mac host, then the app packed from it and the build's files
         host, font = mac_host(py, repo, work, env, logs, g)
         if not icon: say('no game icon: a dump folder has no control data; the app\'s icon will be blank')
@@ -2447,6 +2449,7 @@ def main(args=None):
         say('choose the game scheme in Xcode, select your Team and iPhone or iPad, then Run (Release)')
         report_profile_status(g, reg, pkg_ver, derived, provisional, 'Xcode project', patched)
         return
+    if not mac: raise BuildError('the iPhone IPA, the Xcode project and the Mac app are no longer built (the iOS and Mac hosts were removed)')
     watch = IpaWatch(repo, work / 'ipa', out_ipa)
     PROG.stage('app build', poll=watch.poll, step='starting')   # build_ipa.sh's "pack IPA" line starts the stage "IPA pack"
     run(['bash', repo / 'dm/ios/tools/build_ipa.sh', out_ipa], logs / 'build_ipa.log', env=ipa_env, on_line=watch.line)

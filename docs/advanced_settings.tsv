@@ -41,7 +41,6 @@ DM_AVC_LOW_LATENCY	developer	Game			text			both
 DM_AVC_REORDER_AUTO	developer	Diagnostics			text			both						
 DM_BOOTPROF	internal	Diagnostics			text			both						Mac or iOS only
 DM_BUILD_COMMIT	developer	Diagnostics			text			both						
-DM_BUNDLE_ID	internal	Game			text			both						Mac or iOS only
 DM_CHEATS	developer	Diagnostics			text			both						
 DM_CHEATS_ANY_BUILD	developer	Packing			text			both						
 DM_CHEATS_DEBUG	developer	Diagnostics			text			both						
@@ -57,7 +56,6 @@ DM_COOP_MODS	internal	Game			text			both						set by Play together [PEANUTS]
 DM_COOP_RELAY	internal	Game			text			both						LAN-only build: needs COOP_INTERNET_PLAY [PEANUTS]
 DM_COOP_ROOM	developer	Game			text			both						
 DM_COOP_TCP	developer	Game			text			both						
-DM_COPY_GAME_RESOURCES	developer	Game			text			both						
 DM_COPY_ROMFS	developer	Packing			text			both						
 DM_CORE_LOCK_SECS	developer	Performance			text			both						
 DM_CORE_PREEMPT	developer	Game			text			both						
@@ -73,14 +71,10 @@ DM_DEVTOOLS	developer	Diagnostics			text			both
 DM_DIRTY_BLOCK_AT	developer	Game			text			both						
 DM_DIRTY_BLOCK_KB	developer	Game			text			both						
 DM_DIRTY_FAULT_RUN_KB	developer	Game			text			both						
-DM_DISPLAY_NAME	internal	Game			text			both						Mac or iOS only
 DM_DRS	developer	Graphics			text			both						
 DM_DRS_FLOOR_ROWS	developer	Graphics			text			both						
 DM_DYNAMIC_RESOLUTION	developer	Game			text			both						
-DM_ENTITLEMENTS	developer	Diagnostics			text			both						
 DM_ENV_FILE	developer	Diagnostics			text			both						
-DM_ENV_FILE_KEYS	internal	Input			text			both						Mac or iOS only
-DM_ENV_LAUNCH_KEYS	internal	Input			text			both						Mac or iOS only
 DM_EOS_STANDIN	developer	Game			text			both						
 DM_FASTBOOT	developer	Game			text			both						
 DM_FD_LOG	developer	Diagnostics			text			both						
@@ -136,7 +130,6 @@ DM_KBD	developer	Game			text			both
 DM_KBD_PLAYER	internal	Game			text			both						Mac or iOS only
 DM_KEYS	developer	Input			text			both						
 DM_LANG	advanced	Game	Game language		toggle			game		Game settings > Game language				
-DM_LAUNCHER	internal	Game			text			both						Mac or iOS only
 DM_LINK_VTICK	internal	Game			text			both						Mac or iOS only
 DM_LM3_FIXED_RES	internal	Game			text			both						profile option applied by the rewriter, not read by the host
 DM_LOADHASH	developer	Diagnostics			text			both						
@@ -161,7 +154,6 @@ DM_MEM_FILEBACK	advanced	Memory	RAM saver		toggle			game		Game settings > RAM sa
 DM_MEM_FILEBACK_KINDS	developer	Memory			text			both						
 DM_MEM_FILEBACK_RAM_GB	developer	Memory			text			both						
 DM_MEM_MAP_LIMIT	developer	Memory			text			both						
-DM_METAL_CAPTURE	internal	Diagnostics			text			both						Mac or iOS only
 DM_METAL_HUD	internal	Game			text			both						Mac or iOS only
 DM_MII_DB	developer	Diagnostics			text			both						
 DM_MII_MODEL	developer	Diagnostics			text			both						
@@ -344,7 +336,6 @@ DM_PSO_ARCHIVE	internal	Diagnostics			text			both						Mac or iOS only
 DM_PSO_BUNDLE	internal	Diagnostics			text			both						Mac or iOS only
 DM_PSO_GPUS	developer	Performance			text			both						
 DM_PSO_HYBRID	internal	Performance			text			both						Mac or iOS only
-DM_PSO_IOS_MIN	internal	Performance			text			both						Mac or iOS only
 DM_PSO_MANIFEST	developer	Diagnostics			text			both						
 DM_PSO_MTL4	internal	Performance			text			both						Mac or iOS only
 DM_PSO_PAIRS	developer	Diagnostics			text			both						
@@ -364,15 +355,8 @@ DM_REGIONS	developer	Diagnostics			text			both
 DM_RENDER_COND	developer	Graphics			text			both						
 DM_RENDER_SCALE	developer	Graphics			text			both						
 DM_RESOURCE_AOC	internal	Diagnostics			text			both						Mac or iOS only
-DM_RESOURCE_BUILD	developer	Game			text			both						
-DM_RESOURCE_CHAIN_H	developer	Diagnostics			text			both						
 DM_RESOURCE_MARKER	developer	Diagnostics			text			both						
-DM_RESOURCE_MSLDIR	developer	Diagnostics			text			both						
-DM_RESOURCE_PSO	internal	Diagnostics			text			both						Mac or iOS only
 DM_RESOURCE_ROMFS	developer	Diagnostics			text			both						
-DM_RESOURCE_SHADERS	internal	Diagnostics			text			both						Mac or iOS only
-DM_RESOURCE_TITLE	developer	Game			text			both						
-DM_RESOURCE_VERSION	developer	Game			text			both						
 DM_RES_CHECK	developer	Diagnostics			text			both						
 DM_RES_SCALE	developer	Game			text			both						
 DM_RES_SCALE_POT	developer	Diagnostics			text			both						
@@ -393,11 +377,9 @@ DM_RUMBLE_GAIN	developer	Input			text			both
 DM_RUMBLE_LOG	developer	Diagnostics			text			both						
 DM_RUMBLE_MIN	developer	Input			text			both						
 DM_SAVE	internal	Diagnostics			text			both						Mac or iOS only
-DM_SAVED_CHOICES	internal	Game			text			both						Mac or iOS only
 DM_SAVE_DUMP_AFTER	developer	Diagnostics			text			both						
 DM_SAVE_SYNC	internal	Game			text			both						Mac or iOS only
 DM_SAVE_WATCH	developer	Diagnostics			text			both						
-DM_SCHEME_NAME	developer	Game			text			both						
 DM_SCREEN_MATCH	internal	Game			text			both						Mac or iOS only
 DM_SDCARD	internal	Diagnostics			text			both						set by the app
 DM_SDCARD_OVERLAY	internal	Diagnostics			text			both						set by the app
@@ -453,7 +435,6 @@ DM_THR	developer	Diagnostics			text			both
 DM_THRCPU	internal	Diagnostics			text			both						Mac or iOS only
 DM_TIME	developer	Game			text			both						
 DM_TIME_OFFSET	developer	Game			text			both						
-DM_TOUCH_HAPTICS	developer	Input			text			both						
 DM_TOUCH_LOG	developer	Diagnostics			text			both						
 DM_UDC_SELFTEST	developer	Diagnostics			text			both						
 DM_UE_DECODE	internal	Diagnostics			text			both						Mac or iOS only
@@ -778,7 +759,6 @@ DM_WINDOW	internal	Graphics			text			both						Mac or iOS only
 DM_WINDOW_SIZE	developer	Graphics			text			both						
 DM_WINDOW_TOP	internal	Diagnostics			text			both						Mac or iOS only
 DM_XBOX_LABELS	developer	Input			text			both						
-DM_XCODE_DERIVED_DATA	developer	Diagnostics			text			both						
 DM_XCODE_PROJECT_DIR	developer	Diagnostics			text			both						
 DM_XV_FILE	developer	Diagnostics			text			both						
 DM_ZBIC_LIB	developer	Diagnostics			text			both						
