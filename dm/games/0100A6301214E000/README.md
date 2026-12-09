@@ -98,3 +98,5 @@ Engage uses the reviewed Warehouse pointer/direct vsync fields and hub timing fi
 The launcher defaults to 60 and offers Game owned as a separate choice. Switching to or from Game owned requires restarting. Code plans require the exact main build and expected instruction words, validate every replacement before writing, and leave pack files unchanged. Other platform patch preparation retains its existing method. See the Thor continuation report for bounded Turnip validation.
 
 - <!-- PEANUTS --> The [targeted shader split](../../../android/SHADERS.md#targeted-split) uses [182 observed RomFS files](shader_files.tsv) out of 206,874 on 2.0.0. A full split took 76.5 s and the targeted one 5.5 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.
+
+- 2026-12-09: Bloom and water flash fix (`DM_VK_TU_FLUSHALL`) is no longer recommended on Turnip: the depth-feedback split for every game (#2082) covers the draws it was for. If white bloom orbs come back on water, turn the option on.

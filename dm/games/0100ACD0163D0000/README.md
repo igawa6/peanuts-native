@@ -81,3 +81,5 @@ No frame-rate key: the game asks for present interval 2 and runs at 30 fps, as o
 - 2026-12-08: the road tiles fix (`DM_VK_ONE_LANE`) is no longer recommended on Turnip. On Turnip 27.0.0-R2 the tile shaders run with the default shuffle module and draw the same picture as with the option (Thor runs with and without it; the opening scene). If grey squares come back on the roads, turn the option on in the game's settings.
 
 - 2026-12-08: the decal blinking fix (`DM_VK_NO_OCCLUSION`) is no longer recommended on Turnip: #1738 made the samples-passed counter cumulative for games that never reset it, as Unreal 3 does. If road markings blink again, turn the option on in the game's settings.
+
+- 2026-12-09: Road markings fix (`DM_VK_TU_FLUSHALL`) is no longer recommended on Turnip: the depth-feedback split for every game (#2082) covers the decals it was for. If dark blocks come back over road markings, turn the option on.
