@@ -674,6 +674,23 @@ int main(void) {
         }
         CHECK(!vka_spv_quad_shfl(tab_frag, sizeof tab_frag / 4, &qo, &sites, err, sizeof err) && !err[0] && !sites, "a module without shuffles is left alone, with no error");
     }   // PEANUTS end
+    {   // vka_spv_quad_deriv: the same shader on a device without fragment subgroups: every shuffle and lane read through FragCoord and fine derivatives, then one lane
+        size_t qn = sizeof QSHFL_FRAG / 4, qo = 0; int sites = 0; err[0] = 0;
+        int shuf = count_op(QSHFL_FRAG, qn, 345) + count_op(QSHFL_FRAG, qn, 346), lanes = 0;
+        uint32_t *x = vka_spv_quad_deriv(QSHFL_FRAG, qn, &qo, &sites, err, sizeof err);
+        CHECK(x && sites >= shuf && shuf > 0, "quad derivatives: %d sites for %d shuffles (%s)", sites, shuf, err);
+        if (x) {
+            lanes = sites - shuf;
+            CHECK(count_op(x, qo, 345) + count_op(x, qo, 346) == 0, "no shuffle left");
+            CHECK(count_op(x, qo, 210) == 2 * shuf && count_op(x, qo, 211) == 2 * shuf, "two DPdxFine and two DPdyFine a shuffle (the value's 16-bit halves)");
+            CHECK(count_op(x, qo, 61) >= count_op(QSHFL_FRAG, qn, 61) - lanes + sites, "a FragCoord load for each site");
+            if (val) CHECK(validate(x, qo, "quad derivatives"), "valid SPIR-V");
+            size_t sn = 0; int ch = 0; uint32_t *s = vka_spv_subgroup_single(x, qo, &sn, &ch, err, sizeof err);
+            if (s && val) CHECK(validate(s, sn, "quad derivatives, then one lane"), "valid SPIR-V after the one-lane rewrite");
+            free(s); free(x);
+        }
+        CHECK(!vka_spv_quad_deriv(tab_frag, sizeof tab_frag / 4, &qo, &sites, err, sizeof err) && !err[0] && !sites, "a module without shuffles or lane reads is left alone, with no error");
+    }
     // DM_VK_SPV_DIR=<folder of .spv modules>: each one that reads the pool rewritten (vertex-pipeline stores allowed, early tests asked for) and validated
     const char *pd = getenv("DM_VK_SPV_DIR");
     if (pd) {

@@ -86,3 +86,7 @@ uint32_t *vka_spv_cs_img_ubo(const uint32_t *w, size_t nw,
                              vka_csimg_site *sites, int max_sites, int *nsites,
                              size_t *out_nw, char *err, size_t errn);
 // PEANUTS end
+// A pixel shader's warp shuffles and lane reads in a fragment stage without subgroup operations, inside the quad through fine derivatives (vka_spvpatch.c
+// vka_spv_quad_deriv; run before vka_spv_subgroup_single). A malloc'd copy (*out_nw words; *sites the loads and shuffles rewritten); NULL with err empty when there
+// is nothing to rewrite, NULL with the reason in err when it cannot be rewritten
+uint32_t *vka_spv_quad_deriv(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);
