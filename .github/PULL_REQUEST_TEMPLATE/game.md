@@ -12,9 +12,9 @@
 ## Checked on
 
 - Device: <!-- model, chip, RAM and Android version, e.g. AYN Thor, Snapdragon 8 Gen 2, 16 GB, Android 13 -->
-- Drivers: <!-- Turnip 27.0.0-R2 (needed to merge); any other driver run (the Qualcomm system driver, another Turnip build) adds data: name each with its version -->
+- Drivers: <!-- each driver that ran, with its version: for Tier B a named Turnip build (never 27.0.0-R3); the Qualcomm system driver is a bonus; say which did not run -->
 - Build ID from the log: <!-- PN_BUILD_ID -->
-- Played: <!-- on the head build, on each driver: what, and the minutes of player-controlled play past the first scene (at least 30 on Turnip 27.0.0-R2; title, menus, cutscenes and loading do not count); a new game: player control (docs/agents/08-new-game-pr.md) -->
+- Played: <!-- the tier (CONTRIBUTING.md, Device evidence), then on the head build, on each driver: what, and the minutes of play past the first scene (Tier B: at least 10 on Turnip; title, menus, cutscenes and loading do not count); a new game: player control (docs/agents/08-new-game-pr.md) -->
 - Frame times per cap: <!-- median and slowest frame times and the game speed (10 game seconds take 10 s) at each cap the profile offers -->
 - Memory peak: <!-- at the heaviest place played -->
 - Smoke route: <!-- a new or changed smoke.tsv: the run its save, keys and reach come from; or a video of the run attached with its log, for the maintainers to write it -->
