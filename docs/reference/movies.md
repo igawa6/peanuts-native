@@ -168,6 +168,13 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - **Fix:** an AAC decoder now reports one frame: 1024 samples per channel, 2048 with SBR (object type 5 or 29 in the AudioSpecificConfig), which is what each output holds; Vorbis keeps the bound, its packets vary in length.
 - **Found on:** [Mario vs. Donkey Kong](../../dm/games/0100B99019412000/README.md) (1.0.1, the same movie as in [AAC decoders offer at most 32 outputs](#aac-decoders-offer-at-most-32-outputs)).
 
+### CPU-mode output buffers smaller than a frame
+
+- **Symptom:** every movie draws as one flat colour while its sound plays; the log has `[RED] movie: client output buffer is 8 bytes, a frame needs …`.
+- **Cause:** the SDK's CPU mode (`DecoderImpl::GetOutputBuffer`, SDK 12.3 `subsdk0+0x11c320`) writes the frame to `Buffer::Base()` without checking the capacity whenever its secure-output flag (`DecoderImpl+0x44`) is clear, and fails with 0x3f1 only when it is set. An engine can rely on that: it points the `movie::Buffer` at its own frame memory with a capacity of 8 and copies the planes out of that memory afterwards, never reading the Buffer back. The host refused such a buffer with 0x100b.
+- **Fix:** `hle_movie.c` `GetOutputBuffer` writes the whole frame into a client buffer whatever capacity it states, as the SDK does (logged once), when the guest has mapped every page of it (`dm_guest_unmapped`); a frame that would reach unmapped pages, or a buffer with no memory, is refused as before. The secure-output flag is not modelled.
+- **Found on:** Dying Light Platinum Edition (`01008C8012920000`, Chrome Engine 6; its video thread `main+0x91188`), in reported runs on an AYN Odin 3: the intro movies play.
+
 ## Native-texture output
 
 ### Decoding into the client's NVN texture
