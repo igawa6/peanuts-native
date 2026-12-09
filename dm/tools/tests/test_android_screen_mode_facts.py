@@ -27,6 +27,12 @@ OLD_PREFER_HANDHELD = {'01006BB00C6F0000'}
 OLD_PREFER_HANDHELD_LOW_RAM = {'0100F7E00C70E000'}
 OLD_NEED_FONTS = {'01008CF01BAAC000', '01006B601380E000'}
 
+# Games whose profiles gained these keys after the move (the old lists plus these are what the profiles hold now)
+ADDED_FREE = {'0100D9F01D474000'}   # Rhythm Heaven Groove: docked is the player's choice (#1558)
+ADDED_NOTES = {'0100D9F01D474000': 'Docked: the game may ask for a TV latency check first (press A on every fourth beat).'}
+OLD_FREE = OLD_FREE | ADDED_FREE
+OLD_NOTES = {**OLD_NOTES, **ADDED_NOTES}
+
 STUB = '''package dev.nxnative.android;
 public final class BuildConfig {
     public static final String NX_PROFILES = "";
