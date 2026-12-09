@@ -115,18 +115,18 @@ IOS_ONLY_KEYS = {'pad_layout', 'pso_mtl4', 'pso_gpu', 'present_snap', 'enc_threa
 # fallback keys for synthetic repos without dm/games/README.md or dm/games/game.py; live runs also read both at <head>
 KNOWN_GAME_KEYS = {
     'alloc_big_align', 'android_builds', 'android_window', 'app_category', 'app_pool', 'aspect', 'aspect_plan',
-    'av1_decoder', 'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'device_api', 'devtools',
-    'dlss_standin', 'draw_barriers', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
+    'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'device_api', 'devtools',
+    'dlss_standin', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
     'fps_limit_min', 'fps_limit_present', 'fps_memory', 'fps_modes', 'fps_owned_default', 'fps_plan', 'fps_plan_120', 'fps_step_elapsed',
     'fps_steps', 'fps_target', 'fpslocker', 'fpslocker_plan', 'game_args', 'game_env', 'gpu_timestamps', 'graphics_scale', 'ipa',
-    'link_play', 'low_ram_app_pool_mb', 'low_ram_img_cache_max_mb', 'low_ram_place_part_mb', 'mem_alias', 'mem_map_limit', 'mem_reserve',
+    'link_play', 'mem_alias', 'mem_map_limit', 'mem_reserve',
     'mem_stack', 'mem_used', 'mesh_prepass_cut', 'mesh_vegetation_cut', 'modules', 'name', 'nro_build', 'op_mode',
-    'option', 'option_group', 'option_patch', 'package', 'perf_mode', 'place_join_mb', 'present_interval', 'program_id',
-    'push_desc_qcom_old', 'recommend', 'render_base', 'render_cfg', 'render_cond', 'render_quality', 'res_levels', 'res_preset',
-    'res_preset_from', 'romfs_check', 'romfs_marker', 'romfs_substitute', 'rt_pool', 'sb_gw', 'scene_arg', 'scene_output', 'scene_scale',
-    'scene_scale_palette', 'shader_groups', 'shader_key_skip', 'shader_note', 'shader_versions', 'shared_font', 'skip_layers',
-    'stdalloc_cap', 'subgroup_one_lane', 'sys_resource', 'tex_dirty_upload', 'tex_dyn_slots', 'tex_flush_upload', 'tex_pool_range',
-    'tex_soft', 'thermal_cap', 'time_of_day', 'title_id', 'ue_fps_cvar', 'ue_texture_pool', 'variant', 'variant_romfs', 'vconv_range',
+    'option', 'option_group', 'option_patch', 'package', 'perf_mode', 'present_interval', 'program_id',
+    'push_desc_qcom_old', 'recommend', 'render_base', 'render_cond', 'res_preset',
+    'res_preset_from', 'romfs_check', 'romfs_marker', 'romfs_substitute', 'sb_gw', 'scene_arg', 'scene_output', 'scene_scale',
+    'scene_scale_palette', 'shader_groups', 'shader_key_skip', 'shader_note', 'shader_versions', 'skip_layers',
+    'stdalloc_cap', 'subgroup_one_lane', 'sys_resource', 'tex_dirty_upload', 'tex_flush_upload',
+    'tex_soft', 'thermal_cap', 'title_id', 'ue_fps_cvar', 'ue_texture_pool', 'variant', 'variant_romfs', 'vconv_range',
     'window_fn', 'zip_store',
 }
 NOTE_NEG_PLAY = re.compile(r"\b(not\s+(yet\s+)?(playable|played|running|run|tested)|does\s+not\s+play|doesn't\s+play|cannot\s+play|can't\s+play|never\s+played)\b", re.I)

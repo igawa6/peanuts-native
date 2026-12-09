@@ -690,39 +690,34 @@ void nvn_dpool_base_set(const void *pool, int tex_base, int samp_base) {
 }
 // The pools each command buffer last bound are kept in its own host state (cmd_t tex_base / samp_base). They used to be a 64-entry list of command buffers that was never cleared:
 // Dark Souls Remastered binds one of 12 sampler pools in more than 64 command buffers, and every later one read its samplers through the first pool's numbering
-// PEANUTS: tex_pool_range, the IDs each texture pool takes of the host table. Ys X: Nordics makes three texture pools of 1,048,576 entries each and uses them in turn, one a
+// PEANUTS: DM_NVN_TEXPOOL_RANGE, the IDs each texture pool takes of the host table. Ys X: Nordics makes three texture pools of 1,048,576 entries each and uses them in turn, one a
 // frame: they are numbered from 0, 1048576 and 2097152, past the 2^20 IDs Vulkan's set 1 addresses (vka_treg.h TREG_GPU) and the 20-bit texture ID of a handle bound on macOS
 // (bind_handles), so pools #2 and #3 read pool #1's IDs: single frames with other textures (UI atlas, sky, garbage HUD) while the camera moved (Turnip, before the Android
-// replay resolved handles against the executing pool and kept IDs from 2^20 on for direct binds). DM_NVN_TEXPOOL_RANGE=<entries> (restart; the profile's tex_pool_range when
-// not set, 0 off) gives each texture pool at most that many IDs (a multiple of 256), so several large pools fit below 2^20; its IDs from there (or from its own size,
+// replay resolved handles against the executing pool and kept IDs from 2^20 on for direct binds). DM_NVN_TEXPOOL_RANGE=<entries> (restart; 0 or unset: off) gives each texture pool at most that many IDs (a multiple of 256), so several large pools fit below 2^20; its IDs from there (or from its own size,
 // rounded up to 256) are dropped with a red line. A reused finalized range may be larger than the pool: the limit is the pool's own (texpool_lim), not its range's cap.
-// Without the key nothing here runs: registrations take the descriptor pools' host ID (PEANUTS(upstream-candidate) dpool_id) as before, with no new lines; with it, the limit applies on top of that ID.
+// Without the switch nothing here runs: registrations take the descriptor pools' host ID (PEANUTS(upstream-candidate) dpool_id) as before, with no new lines; with it, the limit applies on top of that ID.
 // Ys X: Nordics: 16384 (its IDs stay below 500). PEANUTS
 #define TEXPOOL_TABLE (1 << 20)
-#ifndef DM_GAME_TEX_POOL_RANGE   // a hand-written test profile
-#define DM_GAME_TEX_POOL_RANGE 0
-#endif
 static int texpool_range(void) {
     static int r = -1;
-    if (r < 0) { const char *e = getenv("DM_NVN_TEXPOOL_RANGE"); int v = e ? atoi(e) : (int)DM_GAME_TEX_POOL_RANGE; r = v > 0 ? ((v + 255) & ~255) : 0;
-                 if (r || (e && DM_GAME_TEX_POOL_RANGE)) LOG("[nvn] texture pool range: %s%d IDs of the host table at most for each texture pool (%s)", r ? "" : "off, ", r ? r : (int)DM_GAME_TEX_POOL_RANGE,
-                                                            e ? "DM_NVN_TEXPOOL_RANGE" : "game profile tex_pool_range"); }
+    if (r < 0) { const char *e = getenv("DM_NVN_TEXPOOL_RANGE"); int v = e ? atoi(e) : 0; r = v > 0 ? ((v + 255) & ~255) : 0;
+                 if (r) LOG("[nvn] texture pool range: %d IDs of the host table at most for each texture pool (DM_NVN_TEXPOOL_RANGE)", r); }
     return r;
 }
 // Per slot of g_tpt (under g_dpool_mu): the pool's limit, set at each Initialize, also when it takes a finalized range; 0: none (a slot nvn_dpool_base_set made for the
 // frame replayer, which has no Initialize and registers host IDs straight into the table, vka_replay.c CAP_TREG), and the usage counters of the diagnostic below
 static int g_texpool_lim[NVN_NDPOOL]; static _Atomic uint64_t g_texpool_nreg[NVN_NDPOOL]; static _Atomic int g_texpool_maxid[NVN_NDPOOL];
 static int texpool_slot(const void *pool) { for (int i = 0; i < g_tpt.n; i++) if (g_tpt.e[i].pool == pool) return i; return -1; }   // (caller holds g_dpool_mu)
-static void texpool_init(const NVNtexturePool *tp, int n, int r) {   // tex_pool_range set: the pool's limit and a line for it
+static void texpool_init(const NVNtexturePool *tp, int n, int r) {   // DM_NVN_TEXPOOL_RANGE set: the pool's limit and a line for it
     pthread_mutex_lock(&g_dpool_mu);
     int i = texpool_slot(tp), lim = ((n + 255) & ~255) < r ? (n + 255) & ~255 : r, base = i >= 0 ? g_tpt.e[i].base : 0;
     if (i >= 0) { g_texpool_lim[i] = lim; atomic_store(&g_texpool_nreg[i], 0); atomic_store(&g_texpool_maxid[i], 0); }
     pthread_mutex_unlock(&g_dpool_mu);
-    if (i >= 0) LOG("[nvn] texture pool #%d: %d entries, IDs 0-%d from host ID %d (tex_pool_range)%s", i + 1, n, lim - 1, base, base + lim > TEXPOOL_TABLE ? ": past the 2^20 IDs Vulkan's set 1 addresses" : "");
+    if (i >= 0) LOG("[nvn] texture pool #%d: %d entries, IDs 0-%d from host ID %d (DM_NVN_TEXPOOL_RANGE)%s", i + 1, n, lim - 1, base, base + lim > TEXPOOL_TABLE ? ": past the 2^20 IDs Vulkan's set 1 addresses" : "");
 }
 static int texpool_reg_id(const NVNtexturePool *tp, int id) {   // the host table ID of a registration, -1: dropped
     int h = dpool_id(&g_tpt, tp, id);   // PEANUTS(upstream-candidate): the descriptor pools' own answer (dpool_lookup): -1 skips a reserved ID of a small pool or a pool given up
-    if (!texpool_range() || h < 0) return h;   // PEANUTS: without the key that answer, with no line of tex_pool_range's
+    if (!texpool_range() || h < 0) return h;   // PEANUTS: without the switch that answer, with no line of its own
     pthread_mutex_lock(&g_dpool_mu); int i = texpool_slot(tp), base = i >= 0 ? g_tpt.e[i].base : 0, lim = i >= 0 && i < NVN_NDPOOL ? g_texpool_lim[i] : 0; pthread_mutex_unlock(&g_dpool_mu);   // PEANUTS
     if (i >= 0) {   // usage (diagnostic, with the key only): a line at each power of two of a pool's registrations from 64, with its highest ID so far
         int m = atomic_load(&g_texpool_maxid[i]); while (id > m && !atomic_compare_exchange_weak(&g_texpool_maxid[i], &m, id)) {}
@@ -730,14 +725,14 @@ static int texpool_reg_id(const NVNtexturePool *tp, int id) {   // the host tabl
         if (!(k & (k - 1)) && k >= 64) LOG("[nvn] texture pool #%d (host base %d, range %d): %llu registrations, highest ID %d", i + 1, base, lim, (unsigned long long)k, atomic_load(&g_texpool_maxid[i]));
     }
     if (lim && id >= lim) {
-        static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) LOG("[RED] texture pool #%d: ID %d is past its host range of %d (tex_pool_range / DM_NVN_TEXPOOL_RANGE): the registration is dropped", i + 1, id, lim);
+        static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) LOG("[RED] texture pool #%d: ID %d is past its host range of %d (DM_NVN_TEXPOOL_RANGE): the registration is dropped", i + 1, id, lim);
         return -1;
     }
     return h;   // PEANUTS: the pool table's host ID, within the limit
 }
 NVN(nvnTexturePoolInitialize, NVNboolean, NVNtexturePool *tp, const NVNmemoryPool *p, ptrdiff_t off, int n) {
     *(dpool_t *)tp = (dpool_t){(const pool_t *)p, off, n}; OLOG("TexturePool n=%d", n);
-    int r = texpool_range(); dpool_add(&g_tpt, tp, r && n > r ? r : n, dpool_store(p, off), "texture"); mtl_set_tex_pool_n(g_tpt.next);   // PEANUTS: tex_pool_range (above); PEANUTS(upstream-candidate): the pool's storage (nvn_dpool.h)
+    int r = texpool_range(); dpool_add(&g_tpt, tp, r && n > r ? r : n, dpool_store(p, off), "texture"); mtl_set_tex_pool_n(g_tpt.next);   // PEANUTS: DM_NVN_TEXPOOL_RANGE (above); PEANUTS(upstream-candidate): the pool's storage (nvn_dpool.h)
     if (r) texpool_init(tp, n, r);   // PEANUTS
     return 1;
 }
@@ -1787,7 +1782,7 @@ static p_bind_handles *bind_handles(NVNcommandBuffer *c, int op, int st, int fir
             uint64_t v = r->h[i], tid = v & 0xfffff, sid = v >> 20;
             if (op == OP_BIND_SAMP) { if (sid) r->h[i] = (sid + (uint64_t)sb) << 20; }
             else { if (tid) tid += (uint64_t)tb; if (sid && op == OP_BIND_TEX) sid += (uint64_t)sb; r->h[i] = tid | sid << 20;
-                   if (tid >= (1u << 20) && texpool_range()) { static _Atomic int nb; if (atomic_fetch_add(&nb, 1) < 4) LOG("[RED] bound texture ID %llu (pool base %d) is past the host table's 20-bit IDs: it reads another ID (tex_pool_range too large)", (unsigned long long)tid, tb); } }   // PEANUTS: with tex_pool_range only
+                   if (tid >= (1u << 20) && texpool_range()) { static _Atomic int nb; if (atomic_fetch_add(&nb, 1) < 4) LOG("[RED] bound texture ID %llu (pool base %d) is past the host table's 20-bit IDs: it reads another ID (DM_NVN_TEXPOOL_RANGE too large)", (unsigned long long)tid, tb); } }   // PEANUTS: with DM_NVN_TEXPOOL_RANGE only
         }
     }
 #endif   // PEANUTS(upstream-candidate): Vulkan resolves the original handles against the queue's pools at replay.

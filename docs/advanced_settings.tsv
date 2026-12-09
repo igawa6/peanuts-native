@@ -109,7 +109,6 @@ DM_GAMES_FIRST	developer	Game			text			both
 DM_GAME_ARGS_ADD	developer	Game			text			both						
 DM_GAME_ENV	developer	Game			text			both						
 DM_GFX_FIXTURE_OUT	internal	Diagnostics			text			both						test harness
-DM_GFX_QUALITY	internal	Graphics	Graphics quality	the game looks too plain (Quality) or runs too slowly (Performance)	choice	Performance=performance;Quality=quality	Performance	game						render_cfg profiles only; Peanuts has none [PEANUTS]
 DM_GLSLC_CAPTURE	developer	Diagnostics			text			both						
 DM_GL_CAPTURE	developer	Diagnostics			text			both						
 DM_GL_DRAWLOG	developer	Diagnostics			text			both						
@@ -154,7 +153,6 @@ DM_LSFG_TARGET	developer	Performance			text			both
 DM_MAIN_HANDOFF_NOTIFY	internal	Game			text			both						Launcher-managed handoff timing on matched profiles.
 DM_MARK_DRAWS	developer	Diagnostics			text			both						
 DM_MARK_KEYS_STOP	developer	Input			text			both						
-DM_MAX_RES	developer	Diagnostics			text			both						
 DM_MEASURE_LOCK	developer	Diagnostics			text			both						
 DM_MEMSTAT	internal	Diagnostics			text			both						Mac or iOS only
 DM_MEMSTAT_DUMP	developer	Diagnostics			text			both						
@@ -364,9 +362,7 @@ DM_QOS_MAP	developer	Game			text			both
 DM_REC	developer	Diagnostics			text			both						
 DM_REGIONS	developer	Diagnostics			text			both						
 DM_RENDER_COND	developer	Graphics			text			both						
-DM_RENDER_PCT	internal	Graphics	Render size	the picture is too soft (raise it) or the game is too slow (lower it)	choice	33 %=33;50 %=50;59 %=59;67 %=67;100 %=100	50 %	game						render_cfg profiles only; Peanuts has none [PEANUTS]
 DM_RENDER_SCALE	developer	Graphics			text			both						
-DM_RENDER_UNCAPPED	developer	Diagnostics			text			both						
 DM_RESOURCE_AOC	internal	Diagnostics			text			both						Mac or iOS only
 DM_RESOURCE_BUILD	developer	Game			text			both						
 DM_RESOURCE_CHAIN_H	developer	Diagnostics			text			both						
@@ -391,7 +387,6 @@ DM_ROMFS_ZSTD_CHECK	developer	Diagnostics			text			both
 DM_ROOT	developer	Diagnostics			text			both						
 DM_RT	developer	Diagnostics			text			both						
 DM_RT_COMP	developer	Game			text			both						
-DM_RT_POOL_MB	developer	Diagnostics			text			both						
 DM_RT_VALUES	developer	Diagnostics			text			both						
 DM_RUMBLE	advanced	Input	Rumble		toggle			game		Settings > Rumble				
 DM_RUMBLE_GAIN	developer	Input			text			both						
@@ -589,7 +584,6 @@ DM_VK_LC_GLOBAL	developer	Graphics			text			both
 DM_VK_LOG	internal	Diagnostics			text			both						Mac or iOS only
 DM_VK_LOG_FROM	developer	Diagnostics			text			both						
 DM_VK_LOG_LINES	developer	Diagnostics			text			both						
-DM_VK_LOW_RAM	developer	Memory			text			both						
 DM_VK_LRZ_TOUCH	developer	Graphics			text			both						
 DM_VK_MAPS	developer	Graphics			text			both						
 DM_VK_MAPS_BUDGET	developer	Graphics			text			both						

@@ -63,7 +63,7 @@ The live lines refresh once a second while the tab shows.
 The live lines on this tab (the frame rate now) refresh twice a second while it shows.
 
 ### Display
-- **Resolution**: the same choice as on the game page. For some games the window changes at once and the 3D picture at the next start; a line says which. Fire Emblem: Fortune's Weave shows three groups: Resolution, Upscaling quality, Graphics quality.
+- **Resolution**: the same choice as on the game page. For some games the window changes at once and the 3D picture at the next start; a line says which.
 - **Picture**: **Fit** or **Stretch**, **Size** 50 to 100 % in 5 % steps (the picture shrinks with its shape kept and black around it), and **Position (this screen)**: Top, Centre, Bottom.
 - **Overlay**: the master switch and one switch per item.
 

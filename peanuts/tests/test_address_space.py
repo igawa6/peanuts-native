@@ -102,7 +102,7 @@ class RunRegion(unittest.TestCase):   # the host's partition and the code that n
         self.assertRegex(src, r'void dm_guest_alias_range\(uint64_t \*base, size_t \*cap\)')
 
     def test_no_profile_size_for_the_range(self):   # a run's alias region is its own (address_space 39, DM_ALIAS_SIZE), not the profile's mem_alias
-        for f in ('hle_render.c', 'hle_cheats.c'):
+        for f in ('hle_cheats.c',):
             src = (HOST / f).read_text()
             self.assertNotIn('DM_GAME_MEM_ALIAS', src, f)
             self.assertIn('dm_guest_alias_range', src, f)

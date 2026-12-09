@@ -467,18 +467,7 @@ final class Prefs {
         return ps.isEmpty() ? sceneRes(c, titleId) : ResPresets.scene(ps, resolutionChoice(c, titleId), sceneRes(c, titleId));
     }
 
-    /**
-     * Resolution, Upscaling quality and Graphics quality of a game whose profile has a render_cfg row (Profile.renderCfg): the output in "window" (the Game resolution key, so
-     * an older choice carries over), the render scale in "render_pct" and the graphics quality in "gfx_quality" (1 quality, 0 performance), each per game. Read through
-     * Profile.renderSetting (the lazy migration of an older Game resolution value); a pick writes all three
-     */
-    static Profile.Render render(Context c, Profile p, String titleId) {
-        return p.renderSetting(gameWindow(c, titleId), of(c).getInt(gameKey("render_pct", titleId), -1), of(c).getInt(gameKey("gfx_quality", titleId), -1));
-    }
-    static void render(Context c, String titleId, Profile.Render r) {
-        of(c).edit().putString(gameKey("window", titleId), r.out).putInt(gameKey("render_pct", titleId), r.pct).putInt(gameKey("gfx_quality", titleId), r.quality ? 1 : 0).commit();
-    }
-    /** The device class of the host's render target pool choice (vka_low_ram: MemTotal 12 GiB or less; ActivityManager's totalMem is MemTotal) */
+    /** The device class: MemTotal 12 GiB or less (ActivityManager's totalMem is MemTotal) */
     static boolean lowRam(Context c) {
         android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
         if (am == null) return true;

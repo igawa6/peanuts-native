@@ -60,6 +60,11 @@ def titles():
 def columns(t):
     """build.gradle's columns 50-53 in Python (screenModeFreeOf, screenModeHandheldOf, screenModeNoteOf, firmwareFontsOf)"""
     one = lambda k: rows(t, k)[0][1].strip() if rows(t, k) and len(rows(t, k)[0]) > 1 else ''
+    sm = rows(t, 'screen_mode')
+    if sm:   # screen_mode <free|always|low_ram|default> [note]: the one row for the three older keys
+        mode = sm[0][1].strip()
+        note = re.sub(r'[\t\n\\"]', ' ', ' '.join(x.strip() for x in sm[0][2:] if x.strip()))
+        return ['1' if mode == 'free' else '', mode if mode in ('always', 'low_ram') else '', note, '1' if one('needs_firmware_fonts') == '1' else '']
     note = rows(t, 'screen_mode_note')
     note = re.sub(r'[\t\n\\"]', ' ', ' '.join(x.strip() for x in note[0][1:] if x.strip())) if note else ''
     return ['1' if one('screen_mode_free') == '1' else '', one('screen_mode_handheld'), note, '1' if one('needs_firmware_fonts') == '1' else '']
@@ -75,7 +80,7 @@ def gradle_columns(ts):
     """{title: [columns 50-53]} from build.gradle's own closures, run by Groovy"""
     src = GRADLE.read_text(encoding='utf-8').splitlines()
     picked = []
-    for n in ('tsvRows', 'screenModeFreeOf', 'screenModeHandheldOf', 'screenModeNoteOf', 'firmwareFontsOf'):
+    for n in ('tsvRows', 'screenModeRowOf', 'screenModeFreeOf', 'screenModeHandheldOf', 'screenModeNoteOf', 'firmwareFontsOf'):
         i = next(k for k, l in enumerate(src) if l.startswith('def ' + n + ' '))
         if src[i].rstrip().endswith(('->', '{')):
             j = next(k for k in range(i + 1, len(src)) if src[k] == '}')
@@ -140,7 +145,7 @@ class Wiring(unittest.TestCase):
     def test_game_py_refuses_bad_rows(self):
         sys.path.insert(0, str(GAMES)); import game
         src = (GAMES / '010055D009F78000/game.tsv').read_text(encoding='utf-8')
-        for bad in (src.replace('op_mode\thandheld\n', 'op_mode\tconsole\n'), src.replace('screen_mode_free\t1', 'screen_mode_free\tyes'),
+        for bad in (src.replace('op_mode\thandheld\n', 'op_mode\tconsole\n'), src.replace('screen_mode\tfree\t', 'screen_mode\tyes\t'),
                     src + 'screen_mode_handheld\tlow_ram\n', src + 'screen_mode_note\tsecond\n', src + 'needs_firmware_fonts\t2\n'):
             with tempfile.TemporaryDirectory() as d:
                 (Path(d) / '010055D009F78000').mkdir()
