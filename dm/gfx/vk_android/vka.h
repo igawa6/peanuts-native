@@ -8,6 +8,7 @@
 #include <vulkan/vulkan_android.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <string.h>
 #include <stdlib.h>   // PEANUTS: getenv/atoi (vka_red_repeat)
 #include "../nvn/nvn_obj.h"
 #include "../../host/dm.h"
@@ -78,6 +79,24 @@ static inline double vka_env_c(vka_envc *c, const char *key, double def) {
 #define VKA_ENVF(key, def) ({ static vka_envc c_; vka_env_c(&c_, key, def); })
 #define VKA_ENV(key, def) ((int)VKA_ENVF(key, def))
 int vka_env_str(const char *key, char *out, size_t n);   // a string switch as live control sees it (1 = set); not cached: for switches read rarely
+// The window the log diagnostics share (DM_VK_SB_PEEK, DM_VK_UB_PEEK, DM_VK_TEX_PEEK, DM_VK_RANGE_WATCH, DM_VK_ZLOG, the report counter log): lines are logged from frame
+// DM_VK_LOG_FROM (default 0) and at most DM_VK_LOG_LINES of them (each diagnostic's own default, def, when unset)
+#define VKA_LOG_FROM() ((uint64_t)VKA_ENV("DM_VK_LOG_FROM", 0))
+#define VKA_LOG_LINES(def) VKA_ENV("DM_VK_LOG_LINES", def)
+// One option of a switch whose value is "<first>[,name=<number>...]" (the first token is what VKA_ENV reads): VKA_ENV_OPT(<switch>, "name", def) is the number after name= (def when the
+// option is absent or empty), cached per call site like VKA_ENV (refreshed when a live control line changes a switch)
+// The text after "opt=" in s, at a token start (the start or after a comma), or NULL
+static inline const char *vka_opt_find(const char *s, const char *opt) {
+    size_t ol = strlen(opt);
+    for (const char *p = s; p; p = (p = strchr(p, ',')) ? p + 1 : NULL) if (!strncmp(p, opt, ol) && p[ol] == '=') return p + ol + 1;
+    return NULL;
+}
+double vka_env_opt_slow(vka_envc *c, const char *key, const char *opt, double def);   // vka_ctl.c
+static inline double vka_env_opt_c(vka_envc *c, const char *key, const char *opt, double def) {
+    return atomic_load_explicit(&c->gen, memory_order_acquire) == atomic_load_explicit(&vka_env_gen, memory_order_relaxed) ? atomic_load_explicit(&c->v, memory_order_relaxed)
+                                                                                                                         : vka_env_opt_slow(c, key, opt, def);
+}
+#define VKA_ENV_OPT(key, opt, def) ({ static vka_envc c_; vka_env_opt_c(&c_, key, opt, def); })
 void vka_floor_span(uint64_t frame, uint64_t ns);   // vka_exec.c: a submission of frame ended ns after the frame began (the adaptive floor)
 void vka_floor_stats(char *b, size_t n);
 void vka_floor_commit(int counted);   // DM_VK_GPU_FLOOR_AUTO=2: a submission counted by vka_floor_tail_add handed to the queue / done
@@ -210,7 +229,6 @@ void vka_scratch_retire(uint64_t fence);            // everything handed out sin
 // be begun, the upload stops). vka_up_cur: after such a loop, the open batch when cb was a batch. vka_up_flush: the open batch to the queue (before every part or
 // submission the replay hands to the queue)
 extern _Thread_local int vka_scr_up;
-int vka_up_on(void);
 VkCommandBuffer vka_up_begin(void);
 void vka_up_end(void);
 VkCommandBuffer vka_up_point(VkCommandBuffer cb);
@@ -219,7 +237,7 @@ void vka_up_flush(void);
 void vka_up_throttle(void);                         // waits while more than DM_VK_UPLOAD_INFLIGHT_MB of batch staging is in flight (no lock held)
 void vka_up_stats(uint64_t *batches, uint64_t *waits, double *wait_ms);
 VkCommandBuffer vka_rp_cb(void);                    // the replay's command buffer being recorded (vka_exec.c; NULL: none)
-// One "memory" line each time the replay's own memory (placed pools, images, scratch) has taken DM_VK_MEMLOG MiB more (allocations counted, frees not) (default 512, 0: none) since the last one: where the memory
+// One "memory" line each time the replay's own memory (placed pools, images, scratch) has taken DM_VK_MEMLOG MiB more (allocations counted, frees not) (default 512, 0: none; the option img=<s> is the image cache pressure line, vka_tex.c) since the last one: where the memory
 // went in a game that the system stops before its first frame (Mario Kart World 1.8.0 on a 16 GB phone). Values read without the owners' locks (a log line, called under them)
 void vka_mem_grew(uint64_t bytes);
 uint64_t vka_scratch_bytes(uint32_t *blocks);
@@ -336,7 +354,7 @@ typedef struct vka_img {
     // pool: the texture's pool at the image's creation, pgen its Initialize serial then (hle_nvn.c nvn_pool_live; 0: none or not live); pfin: nvn_pool_fin at the last check;
     // pdead: that pool was finalized since (vka_tex.c img_pool_dead): its storage is not read again
     const void *pool; uint64_t pgen, pfin; int pdead;
-    uint8_t dcap;            // a sparse texture's dense image whose finer levels DM_VK_SPARSE_DENSE_MB left out (vka_tex.c dense_floor)
+    uint8_t dcap;            // a sparse texture's dense image whose finer levels DM_VK_SPARSE_RES dense_mb= left out (vka_tex.c dense_floor)
     struct vka_img *zold;    // the zero-shared image it left while a holder had it (vka_tex.c img_own): destroyed once holds drop to 0
     // Large images (DM_VK_BIGIMG_MB, vka_tex.c "Large images"): draws that bound it for sampling, other textures found over its storage (the first serials)
     uint32_t nsamp, novl; uint64_t ovl[4];
@@ -464,7 +482,7 @@ int vka_bar_scoped(void);   // PEANUTS: DM_VK_BAR_SCOPED (live, default 1); 0: e
 extern _Atomic(VkCommandBuffer) vka_disp_pend;
 void vka_disp_settle(VkCommandBuffer cb);
 void vka_disp_census(uint64_t frame);   // the dispatches since the last call by shader and call site, one log line (vka_exec.c's statistics, every 1,800 frames)
-void vka_dobj_census(uint64_t frame);   // DM_VK_DISP_OBJ: the dispatch objects line(s), every DM_VK_DISP_OBJ_EVERY frames (vka_draw.c)
+void vka_dobj_census(uint64_t frame);   // DM_VK_DISP_OBJ: the dispatch objects line(s), every 600 frames (vka_draw.c)
 // DM_VK_GPUPROF (vka_gprof.c): GPU timestamps between the steps of a profiled frame
 extern int vka_gp_active;
 int vka_gp_split(void);   // DM_VK_GPUPROF_SPLIT of the frame being profiled, 0 when none is
@@ -630,7 +648,7 @@ int vka_pso_last_pending(void);   // PEANUTS: the frame path's last lookup retur
 int vka_pso_waiting(void);        // PEANUTS: pipelines the asynchronous threads have queued or are making
 VkPipeline vka_cs_pipeline_frame(vka_shader *cs, const vka_layout *lay);   // a dispatch's: VK_NULL_HANDLE while the asynchronous threads make it (DM_VK_CS_ASYNC), the dispatch then skipped
 VkPipeline vka_cs_pipeline_img(vka_shader *cs, const vka_layout *lay, uint64_t umask, uint64_t smask, uint64_t fmask, uint64_t h4mask, uint64_t h2mask);   // with vka_shader_img_module's module; VK_NULL_HANDLE = none (then the base one)   // PEANUTS: fmask / h4mask / h2mask (vka_spv_img_floatize)
-void vka_pso_save(int force);         // the VkPipelineCache and the prewarm list to the app's files (DM_TEMP): due DM_VK_PCACHE_SAVE_S after the last save, on the saver thread; force 1 = now, on the caller's; 2 = after a slow pipeline (due DM_VK_PCACHE_SAVE_SLOW_S)
+void vka_pso_save(int force);         // the VkPipelineCache and the prewarm list to the app's files (DM_TEMP): due DM_VK_PCACHE_SAVE_S after the last save, on the saver thread; force 1 = now, on the caller's; 2 = after a slow pipeline (due 3 s after the last save)
 void vka_pso_waits(uint64_t *save_ns, uint64_t *pw_wait_ns);   // cumulative: time saving the cache (saver thread), the frame path's waits for a prewarm thread making the same pipeline
 double vka_gpu_span_ms(uint64_t f);   // frame f's submissions from first part's start to last part's end (vka_exec.c); -1 = not in yet
 

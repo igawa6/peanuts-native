@@ -369,10 +369,9 @@ int dm_fps_lock_rates(void) {
 // Odin 2 Portal's Adreno 740 at 401 of 680 MHz). The controller steps to a longer interval after +0x0c consecutive late frames (the game's 2) and back only when its
 // cooldown +0x4c, refilled from +0x10, has counted down on frames that fit the shorter interval. At a low clock no frame fits 60, so once at 30 it stays there and
 // the GPU, now idle half the time, never clocks up: the trap. Two writes break it:
-// - patience: +0x0c late frames before stepping down, as many as DM_FPS_PATIENCE seconds (default 3, what the GPU governor needs to raise the clock; 0 leaves the
-//   game's) take at the presents' real rate, kept between the game's own count and 180. Counted in time, not frames: the game steps its logic by the interval, so
+// - patience: +0x0c late frames before stepping down, as many as 3 seconds (what the GPU governor needs to raise the clock) take at the presents' real rate, kept between the game's own count and 180. Counted in time, not frames: the game steps its logic by the interval, so
 //   late frames at interval 1 run it slow, and 180 frames of a 20 fps scene were 9 s of slow motion;
-// - retry: after DM_FPS_RETRY seconds (default 10; 0 = never) above the floor, the cooldown to 0 and the next shorter interval (+0x44) to one step shorter than now,
+// - retry: after 10 seconds above the floor, the cooldown to 0 and the next shorter interval (+0x44) to one step shorter than now,
 //   so the controller tries the next faster rate (20 → 30, 30 → 60) on its next frame and the GPU gets the load that clocks it up. One step at a time: the same trap
 //   holds a light scene at 20 (a 2,000-draw area of Donkey Kong Bananza at 475-550 MHz), and a jump from 20 straight to 60 failed in heavy ones (8,000 draws)
 // Decoupling the game's speed from its present interval (DM_FPS_DECOUPLE, default 1; Android only): the controller hands the framework a frame rate of 60 / interval
@@ -484,26 +483,25 @@ __attribute__((constructor)) static void sead_rate_attach(void) { gate_obs_set(O
 // 1080p, the controller flipping 3 and 1 several times a second, 2026-11-05). Here the interval does not pace the game (the GPU or the limiter does: 19-20 fps at
 // interval 1 and 3 alike), so its longest interval (+0x04) is held at 1 and the controller never switches; the game's own longest comes back with a cap that needs it.
 // Only where presentation follows the host's tick (DM_PRESENT_INTERVAL=display, the launcher's frame limit): where the interval paces the presents, interval 1 would trade a
-// steady 30 for an uneven rate. The controller is the one the gate saw (sead_rate). DM_FPS_PIN=0 off
+// steady 30 for an uneven rate. The controller is the one the gate saw (sead_rate).
 #ifndef DM_TEST_PIN
 #define DM_TEST_PIN 0
 #endif
 static int32_t g_pin_orig;
 static void sead_pin(uint64_t ctl, int on) {
-    static int en = -1, nlog;
-    if (en < 0) { const char *e = getenv("DM_FPS_PIN"); en = (PLAT_ANDROID || DM_TEST_PIN) && (!e || atoi(e) != 0); }   // Android only, like the rest of this pacing (DM_TEST_PIN: the unit tests run the pin on the Mac)
+    static int nlog;
+    const int en = PLAT_ANDROID || DM_TEST_PIN;   // Android only, like the rest of this pacing (DM_TEST_PIN: the unit tests run the pin on the Mac)
     int32_t v[2]; if (!rd(ctl, v, sizeof v) || v[0] < 1 || v[1] < 1 || v[1] > 8) return;   // +0 shortest, +4 longest interval
     int32_t *p = (int32_t *)(uintptr_t)(ctl + 4);
     if (on && en) {
         if (v[1] != 1) { g_pin_orig = v[1]; dm_guest_write_prepare(p, 4); __atomic_store_n(p, 1, __ATOMIC_RELAXED);
-                         if (nlog++ < 4) LOG("main: frame-rate controller held at interval 1 (its longest was %d): the GPU or the frame limiter paces the game (DM_FPS_PIN)", g_pin_orig); }
+                         if (nlog++ < 4) LOG("main: frame-rate controller held at interval 1 (its longest was %d): the GPU or the frame limiter paces the game ", g_pin_orig); }
     } else if (g_pin_orig && v[1] == 1) { dm_guest_write_prepare(p, 4); __atomic_store_n(p, g_pin_orig, __ATOMIC_RELAXED); LOG("main: frame-rate controller's longest interval back to %d", g_pin_orig); g_pin_orig = 0; }
 }
 
 static void sead_ctl_tune(uint64_t ctl, int target, const char *src) {
-    static int retry_s = -1, nlog, nretry; static float patience_s = -1, frame_s; static int32_t game_patience; static struct timespec slow_since, last_tick; static int slow;
+    static const int retry_s = 10; static const float patience_s = 3; static int nlog, nretry; static float frame_s; static int32_t game_patience; static struct timespec slow_since, last_tick; static int slow;
     if (!PLAT_ANDROID) return;   // the GPU clock trap this works around was measured on Android phones; the Mac and iOS keep the game's own tuning
-    if (patience_s < 0) { const char *e = getenv("DM_FPS_PATIENCE"); patience_s = e ? (float)atof(e) : 3; e = getenv("DM_FPS_RETRY"); retry_s = e ? atoi(e) : 10; }
     struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
     if (last_tick.tv_sec) {   // the presents' real interval (this runs once a present), smoothed over about 30 presents
         float dt = (float)((now.tv_sec - last_tick.tv_sec) + (now.tv_nsec - last_tick.tv_nsec) / 1e9);
@@ -517,17 +515,16 @@ static void sead_ctl_tune(uint64_t ctl, int target, const char *src) {
         if (game_patience && late != game_patience) { int32_t *p = (int32_t *)(uintptr_t)(ctl + 0xc); dm_guest_write_prepare(p, 4); __atomic_store_n(p, game_patience, __ATOMIC_RELAXED); }
         slow = 0; return;
     }
-    if (patience_s > 0 && frame_s > 0 && late >= 1 && late <= 1000) {
+    if (frame_s > 0 && late >= 1 && late <= 1000) {
         if (!game_patience) game_patience = late;
         int32_t want = (int32_t)(patience_s / frame_s + 0.5f);
         if (want > 180) want = 180;
         if (want < game_patience) want = game_patience;
         if (want != late && (want - late > 4 || late - want > 4 || want == game_patience)) {   // a few frames either way is not worth a write
             int32_t *p = (int32_t *)(uintptr_t)(ctl + 0xc); dm_guest_write_prepare(p, 4); __atomic_store_n(p, want, __ATOMIC_RELAXED);
-            if (nlog++ < 6) LOG("main: frame-rate controller patience %d → %d late frames (%.1f s at %.1f fps; DM_FPS_PATIENCE; %s)", late, want, patience_s, 1 / frame_s, src);
+            if (nlog++ < 6) LOG("main: frame-rate controller patience %d → %d late frames (%.1f s at %.1f fps; %s)", late, want, patience_s, 1 / frame_s, src);
         }
     }
-    if (retry_s <= 0) return;
     if (interval <= floor_) { slow = 0; return; }
     if (!slow) { slow = 1; slow_since = now; return; }
     if ((now.tv_sec - slow_since.tv_sec) + (now.tv_nsec - slow_since.tv_nsec) / 1e9 < retry_s) return;
@@ -535,7 +532,7 @@ static void sead_ctl_tune(uint64_t ctl, int target, const char *src) {
     int32_t step = interval - 1 > floor_ ? interval - 1 : floor_;
     dm_guest_write_prepare(lo, 4); __atomic_store_n(lo, step, __ATOMIC_RELAXED);
     dm_guest_write_prepare(cd, 4); __atomic_store_n(cd, 0, __ATOMIC_RELAXED);
-    if (nretry++ < 20) LOG("main: frame-rate controller at interval %d for %d s: trying interval %d (was next %d; DM_FPS_RETRY)", interval, retry_s, step, lower);
+    if (nretry++ < 20) LOG("main: frame-rate controller at interval %d for %d s: trying interval %d (was next %d)", interval, retry_s, step, lower);
     slow_since = now;
 }
 

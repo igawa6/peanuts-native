@@ -50,7 +50,7 @@ static int vka_placed_probe(void) {
     }
     vk.vkFreeMemory(V.dev, mem, NULL);
     VLOG("placed maps: not advertised by the driver; a placed map %s (vkMapMemory2 %d, asked %p, got %p)%s", ok ? "works" : "does not work", r, at, q,
-         ok ? ": used without the extension (DM_VK_PLACED_PROBE=0: off)" : "");
+         ok ? ": used without the extension" : "");
     return ok;
 }
 
@@ -363,11 +363,8 @@ static int init_once(void) {
     if (!vk.vkMapMemory2KHR || !vk.vkUnmapMemory2KHR) V.placed = V.placed_range = 0;
     // A driver that has the placed map but does not advertise it (Qualcomm 512.863 on the Adreno 740: the strings and vkMapMemory2 are in the driver, the extension is
     // not reported and cannot be enabled): try one placed map of a small allocation at a reserved address; when it lands there, use placed maps without enabling the
-    // extension (whole allocations only, no unmap-reserve). DM_VK_PLACED_PROBE=0 turns the try off
-    if (!V.placed && vk.vkMapMemory2KHR && vk.vkUnmapMemory2KHR) {
-        const char *e = getenv("DM_VK_PLACED_PROBE");
-        if (!e || strcmp(e, "0")) V.placed = vka_placed_probe();
-    }
+    // extension (whole allocations only, no unmap-reserve).
+    if (!V.placed && vk.vkMapMemory2KHR && vk.vkUnmapMemory2KHR) V.placed = vka_placed_probe();
     if (!V.placed && x_fd && vka_fd_enabled()) {
         char why[160]; V.fd_alias = vka_fd_probe(&vk, V.pd, V.dev, &V.memp, V.bda, why, sizeof why);
         VLOG("exported guest memory alias: %s (%s; DM_VK_FD_ALIAS=0: off)", V.fd_alias ? "on" : "unavailable", why);
@@ -377,7 +374,7 @@ static int init_once(void) {
     VLOG("GPU clock floor (VK_QCOM_queue_perf_hint): %s", V.perf_hint ? "available (DM_VK_GPU_FLOOR)" : x_ph ? "extension without the feature" : "not on this device");
     vka_kgsl_after(V.perf_hint != NULL);
 #if defined(__ANDROID__)
-    { int vka_floor_adpf(void), vka_floor_kgsl(void); if (!V.perf_hint && !vka_floor_kgsl()) VLOG("GPU clock floor through ADPF: %s", vka_floor_adpf() ? "each frame's span and GPU time reported against the game's shortest period (DM_VK_GPU_FLOOR_ADPF)" : "off (DM_VK_GPU_FLOOR=0 or DM_VK_GPU_FLOOR_ADPF=0)"); }
+    { int vka_floor_adpf(void), vka_floor_kgsl(void); if (!V.perf_hint && !vka_floor_kgsl()) VLOG("GPU clock floor through ADPF: %s", vka_floor_adpf() ? "each frame's span and GPU time reported against the game's shortest period (DM_VK_GPU_FLOOR_VIA)" : "off (DM_VK_GPU_FLOOR=0 or DM_VK_GPU_FLOOR_VIA=kgsl or off)"); }
 #endif
 
     VkPhysicalDeviceMapMemoryPlacedPropertiesEXT pmp = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAP_MEMORY_PLACED_PROPERTIES_EXT};
@@ -736,14 +733,14 @@ void vka_after(uint64_t fence, void (*fn)(void *), void *arg) {
 // still runs the work only once the word holds. Gates open in the order they were made (one in-order queue: a later gate's work is behind an earlier one's). A gate opens
 // when its word holds, looked at when the CPU signals an event (nvnEventSignal, on that thread) and every millisecond here (a store through mapped memory); when a
 // CPU thread waits for a fence at or after its submission (the GPU would wait for that thread: SyncWait, Finish, a pool's release, an acquire); and after its time
-// (DM_VK_EVENT_PARK_MS, counted from when the GPU has done the work handed to the queue before the gate) with a [RED] line, which bans the word: its later waits
+// (200 ms, counted from when the GPU has done the work handed to the queue before the gate) with a [RED] line, which bans the word: its later waits
 // park on the replay instead.
 // The CPU's writes before its signal (Ocarina of Time clears its lighting sums and writes the frame's light colours, then signals the event its frame's first
 // submission waits on) come after that submission went to the queue. A queue submission makes the host's earlier writes visible to the device; a host signal of a
 // semaphore does not (vkSignalSemaphore: its second synchronization scope is empty, no access scope), and host-coherent memory only spares the flush. So each gate also
 // has an event: set on the host when the gate opens, just before the semaphore, and waited for at the top of the gated work (vka_exec.c vka_rp_gate) with the host's
 // writes in its first access scope (vkCmdWaitEvents, HOST stage, HOST_WRITE), which makes them visible to what the GPU runs after the gate. By then the event is set:
-// the GPU passed the semaphore. The event is destroyed once the gated submission is done. DM_VK_GATE_EVENT=0 (restart): no event, as before
+// the GPU passed the semaphore. The event is destroyed once the gated submission is done. DM_VK_EVENT_WAIT=3 (restart): no event, as before
 enum { NGATE = 64, NGBAN = 32 };
 typedef struct { volatile uint32_t *w; uint32_t mode, value; uint64_t g, fence, t0, park, pre, t_idle, t_cpu; VkEvent ev; } gate_t;   // pre: the last value handed to the queue before it; t_idle: when the GPU had done it
 static gate_t g_gate[NGATE]; static uint64_t g_gate_in, g_gate_out, g_gate_val;
@@ -818,7 +815,7 @@ static void *gate_main(void *arg) {
 static void gate_ev_free(void *p) { VkEvent e = (VkEvent)(uintptr_t)p; vk.vkDestroyEvent(V.dev, e, NULL); }
 uint64_t vka_gate_add(volatile uint32_t *w, uint32_t mode, uint32_t value, uint64_t fence, uint64_t park_ns, VkEvent *ev) {
     if (ev) *ev = VK_NULL_HANDLE;
-    static int ev_on = -1; if (ev_on < 0) { const char *e = getenv("DM_VK_GATE_EVENT"); ev_on = (!e || atoi(e)) && vk.vkCreateEvent && vk.vkSetEvent && vk.vkCmdWaitEvents && vk.vkDestroyEvent; }
+    static int ev_on = -1; if (ev_on < 0) { const char *e = getenv("DM_VK_GATE_EVENT"), *w = getenv("DM_VK_EVENT_WAIT"); ev_on = (!e || atoi(e)) && !(w && atoi(w) == 3) && vk.vkCreateEvent && vk.vkSetEvent && vk.vkCmdWaitEvents && vk.vkDestroyEvent; }
     pthread_mutex_lock(&g_gmu);
     if (!g_gate_up) {
         VkSemaphoreTypeCreateInfo st = {VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO, .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE};
@@ -1084,13 +1081,12 @@ void vka_scratch_retire(uint64_t fence) { retire(0, fence); }
 
 // ---------- Upload batches ----------
 // The first content of an image the replay makes (its upload from guest memory, or its clear) is recorded into a command buffer of its own, an upload batch, instead of
-// the submission being recorded. The batch goes to the queue when its staging passes DM_VK_UPLOAD_BATCH_MB (live, default 64) and always before the replay's next part
+// the submission being recorded. The batch goes to the queue when its staging passes 64 MiB and always before the replay's next part
 // or submission goes (vka_exec.c: chunk, vka_rp_sub_commit), so the queue runs it before every command that uses the image; it ends with a full barrier, whose second
 // scope covers every later submission. Its staging retires when the GPU reaches the batch's value on the upload timeline, not at the fence of the submission it was made
 // in: one submission that makes hundreds of images (Mario Kart World 1.8.0 at boot: 29,000 images, 1.5 GB of staging in one submission) no longer holds all of it.
 // When the batches in flight hold more than DM_VK_UPLOAD_INFLIGHT_MB (live, default 256) of staging, the replay thread waits for the oldest. Only a new image is safe here:
-// nothing recorded earlier in the submission reads it (a re-upload of a live image stays in the submission, in order with the draws before it). DM_VK_UPLOAD_BATCH=0 (live)
-// records first contents into the submission, as before
+// nothing recorded earlier in the submission reads it (a re-upload of a live image stays in the submission, in order with the draws before it).
 enum { NUP = 16 };
 static struct { VkCommandBuffer cb; uint64_t val; } g_ub[NUP];
 static VkCommandPool g_upool; static uint64_t g_uval; static int g_ui = -1; static unsigned g_unext;   // g_ui: the open batch's slot (-1: none); replay thread only
@@ -1105,7 +1101,6 @@ static int up_wait(uint64_t v) {   // 1 = the upload timeline reached v
         else VRED("upload batch %llu: the wait failed after %.2f s (%d%s)", (unsigned long long)v, (now_ns() - t0) / 1e9, r, r == VK_ERROR_DEVICE_LOST ? ": the device is lost" : ""); } }
     return !r || vka_hung();
 }
-int vka_up_on(void) { return VKA_ENV("DM_VK_UPLOAD_BATCH", 1) != 0; }
 VkCommandBuffer vka_up_begin(void) {
     if (g_ui < 0) {
         static int failed; if (failed) return VK_NULL_HANDLE;
@@ -1145,7 +1140,7 @@ VkCommandBuffer vka_up_cur(VkCommandBuffer cb) {   // the open batch when cb was
 VkCommandBuffer vka_up_point(VkCommandBuffer cb) {
     if (g_ui < 0 || cb != g_ub[g_ui].cb) return cb;
     pthread_mutex_lock(&g_smu); VkDeviceSize n = g_ubytes; pthread_mutex_unlock(&g_smu);
-    double mb = VKA_ENVF("DM_VK_UPLOAD_BATCH_MB", 64.0);
+    const double mb = 64.0;
     if ((double)n < mb * 1048576.0) return cb;
     vka_up_flush();
     VkCommandBuffer nb = vka_up_begin(); return nb ? nb : up_fallback();
@@ -1295,7 +1290,7 @@ void vka_floor_stats(char *b, size_t n) {   // the replay statistics: frames at 
 // (kgsl_context_get_owner), so the contexts the driver made for the device's queue are the ids this process's /dev/kgsl-3d0 descriptors own after vkCreateDevice and did
 // not own before (Turnip: one per VkQueue, tu_knl_kgsl.cc kgsl_submitqueue_new). The ownership test is the same ioctl with KGSL_CONSTRAINT_NONE, which changes nothing on a
 // context without a constraint. Before 2026-11-05 Turnip's floor was the ADPF session (vka_perf.c), which did not raise the GPU clock: 282-646 MHz (mean 380) in DKB's
-// level where the system driver ran 1,100-1,200 MHz. DM_VK_GPU_FLOOR_KGSL=0 (restart) leaves it off (the ADPF floor then); DM_VK_GPU_FLOOR and DM_VK_GPU_FLOOR_AUTO work as
+// level where the system driver ran 1,100-1,200 MHz. DM_VK_GPU_FLOOR_VIA=adpf or off (restart) leaves it off (the ADPF floor then); DM_VK_GPU_FLOOR and DM_VK_GPU_FLOOR_AUTO work as
 // with the queue hint
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -1326,15 +1321,26 @@ static void kg_scan(int keep_fds) {   // this process's descriptors on /dev/kgsl
     }
     for (int i = 0; i < g_kg_nfd; i++) { memset(g_kg_own[i], 0, sizeof g_kg_own[i]); for (unsigned id = 1; id < KG_IDS; id++) if (!kg_set(g_kg_fd[i], id, 0, 0)) g_kg_own[i][id / 8] |= (uint8_t)(1u << (id % 8)); }
 }
+// DM_VK_GPU_FLOOR_VIA=auto|kgsl|adpf|off: which floor a driver without VK_QCOM_queue_perf_hint may use (auto, unset: KGSL, else ADPF); kgsl: KGSL only, adpf: ADPF only, off: neither
+static int floor_via(const char *what) {   // (read again only when a live control line changed a switch)
+    static _Atomic uint32_t gen; static _Atomic int mode;   // mode: 0 auto, 1 kgsl, 2 adpf, 3 off (or anything else)
+    uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
+    if (atomic_load_explicit(&gen, memory_order_acquire) != g) {
+        char b[16]; int m = 0; if (vka_env_str("DM_VK_GPU_FLOOR_VIA", b, sizeof b)) m = !strcmp(b, "auto") ? 0 : !strcmp(b, "kgsl") ? 1 : !strcmp(b, "adpf") ? 2 : 3;
+        atomic_store_explicit(&mode, m, memory_order_relaxed); atomic_store_explicit(&gen, g, memory_order_release);
+    }
+    int m = atomic_load_explicit(&mode, memory_order_relaxed);
+    return m == 0 || m == (what[0] == 'k' ? 1 : 2);
+}
 static uint8_t g_kg_was[KG_FDS][KG_IDS / 8]; static int g_kg_wasfd[KG_FDS], g_kg_wasn, g_kg_tried;
 void vka_kgsl_before(int has_ext) {   // (not with the queue hint's extension: its driver's contexts are left alone)
-    g_kg_tried = !has_ext && VKA_ENV("DM_VK_GPU_FLOOR_KGSL", 1) != 0;
+    g_kg_tried = !has_ext && VKA_ENV("DM_VK_GPU_FLOOR_KGSL", 1) != 0 && floor_via("kgsl");   // DM_VK_GPU_FLOOR_KGSL=0: the old name of DM_VK_GPU_FLOOR_VIA=adpf
     if (!g_kg_tried) return;
     kg_scan(0); g_kg_wasn = g_kg_nfd; memcpy(g_kg_wasfd, g_kg_fd, sizeof g_kg_fd); memcpy(g_kg_was, g_kg_own, sizeof g_kg_own);
 }
 void vka_kgsl_after(int has_hint) {
     if (has_hint) return;   // the queue hint does it
-    if (!g_kg_tried) { VLOG("GPU clock floor through KGSL: off (DM_VK_GPU_FLOOR_KGSL=0, or the queue hint's extension without its feature)"); return; }
+    if (!g_kg_tried) { VLOG("GPU clock floor through KGSL: off (DM_VK_GPU_FLOOR_VIA=adpf or off, or the queue hint's extension without its feature)"); return; }
     kg_scan(0);
     g_kg_n = 0;
     for (int i = 0; i < g_kg_nfd; i++) {
@@ -1346,7 +1352,7 @@ void vka_kgsl_after(int has_hint) {
         int r = kg_set(g_kg[0].fd, g_kg[0].id, 1, 50); g_kg_host = r == -EINVAL; kg_set(g_kg[0].fd, g_kg[0].id, 0, 0);
     }
     char b[96]; size_t o = 0; b[0] = 0; for (int k = 0; k < g_kg_n && o < sizeof b; k++) o += (size_t)snprintf(b + o, sizeof b - o, "%s%u", k ? "," : "", g_kg[k].id);
-    if (g_kg_n) VLOG("GPU clock floor through KGSL: the queue's kernel context%s %s (%d descriptor%s on /dev/kgsl-3d0; %s), DM_VK_GPU_FLOOR (DM_VK_GPU_FLOOR_KGSL)",
+    if (g_kg_n) VLOG("GPU clock floor through KGSL: the queue's kernel context%s %s (%d descriptor%s on /dev/kgsl-3d0; %s), DM_VK_GPU_FLOOR (DM_VK_GPU_FLOOR_VIA)",
                      g_kg_n > 1 ? "s" : "", b, g_kg_nfd, g_kg_nfd == 1 ? "" : "s", g_kg_host ? "host DCVS: highest clock only" : "GMU DCVS: floor in % of the highest clock");
     else VLOG("GPU clock floor through KGSL: %s", g_kg_nfd ? "no kernel context of the device's own (the ADPF floor)" : "no /dev/kgsl-3d0 descriptor (not an Adreno with KGSL; the ADPF floor)");
 }
@@ -1395,11 +1401,11 @@ static void floor_set_(int s, int tail, int again) {   // again: send it even if
 // every scene (the beat, dm/peanuts/peanuts_gpufloor.c) and phones ran warmer from 0.1.8 (#606); 0 elsewhere as before
 static int floor_mode(void) { return V.perf_hint || g_kg_n ? VKA_ENV("DM_VK_GPU_FLOOR_AUTO", !V.perf_hint && g_kg_host ? 1 : 0) : -1; }
 static int floor_top(void) { int s = VKA_ENV("DM_VK_GPU_FLOOR", 100); return s < 0 ? 0 : s > 100 ? 100 : s; }
-// The floor without VK_QCOM_queue_perf_hint and without the KGSL constraint above (a driver that is not on KGSL, or DM_VK_GPU_FLOOR_KGSL=0): the ADPF session (vka_perf.c) reports each frame's span (recording start to the GPU end of
+// The floor without VK_QCOM_queue_perf_hint and without the KGSL constraint above (a driver that is not on KGSL, or DM_VK_GPU_FLOOR_VIA=adpf): the ADPF session (vka_perf.c) reports each frame's span (recording start to the GPU end of
 // its last submission) with its GPU time against the shortest period, so the system raises the clocks the frame's work runs on when the frame takes longer than the period
 // the game could run at. Before 2026-11-05 there was no floor at all there: on Turnip DKB stayed at 20 fps with 33-36 ms of GPU time a frame, as the system driver did with
-// DM_VK_GPU_FLOOR=0. It has no level: DM_VK_GPU_FLOOR > 0 turns it on, 0 off, as does DM_VK_GPU_FLOOR_ADPF=0 (live); DM_VK_ADPF_SPAN set explicitly decides the reports. On the Adreno 840 with Turnip it did not raise the GPU clock (282-646 MHz, mean 380; 2026-11-05)
-int vka_floor_adpf(void) { return !V.perf_hint && !g_kg_n && floor_top() > 0 && VKA_ENV("DM_VK_GPU_FLOOR_ADPF", 1); }
+// DM_VK_GPU_FLOOR=0. It has no level: DM_VK_GPU_FLOOR > 0 turns it on, 0 off, as does DM_VK_GPU_FLOOR_VIA=kgsl or off (live); DM_VK_ADPF_SPAN set explicitly decides the reports. On the Adreno 840 with Turnip it did not raise the GPU clock (282-646 MHz, mean 380; 2026-11-05)
+int vka_floor_adpf(void) { return !V.perf_hint && !g_kg_n && floor_top() > 0 && VKA_ENV("DM_VK_GPU_FLOOR_ADPF", 1) && floor_via("adpf"); }   // DM_VK_GPU_FLOOR_ADPF=0: the old name of DM_VK_GPU_FLOOR_VIA=kgsl (or off)
 int vka_floor_tail_add(void) { if (floor_mode() != 2) return 0; atomic_fetch_add(&g_tail_n, 1); return 1; }   // vka_exec.c, a submission with draws: 1 = counted
 void vka_floor_commit(int counted) { if (counted) floor_set_(floor_top(), 1, 0); }   // before that submission is handed to the queue
 void vka_floor_done(int counted) {     // the completion thread, that submission done
