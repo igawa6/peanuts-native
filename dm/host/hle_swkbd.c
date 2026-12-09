@@ -383,7 +383,8 @@ HLE_FORCE("_ZN2nn5swkbd14InlineKeyboard8GetImageEPvm", "inline keyboard image: n
 // The keyboard draws into a 1280 × 720 picture on hardware; Monster Hunter Rise makes three textures of this size for it (a 0 × 0 answer made its texture creation return null, then a null read at main+0x7713044)
 HLE_FORCE("_ZNK2nn5swkbd14InlineKeyboard13GetWindowSizeEPiS2_", "inline keyboard window size: 1280 × 720 as on hardware (no picture is ever delivered)", void, h_ikb_WinSize, const void *kb, int *w, int *h) { (void)kb; if (w) *w = 1280; if (h) *h = 720; }
 
-// PEANUTS begin: test hook lookup for dm/host/tests/t_swkbd.c
+// PEANUTS begin: test hook lookup for dm/host/tests/t_swkbd.c (built with DM_TEST_HOOKS only)
+#ifdef DM_TEST_HOOKS
 void *swkbd_ikb_hook(const char *name) {
     if (!strcmp(name, "Appear")) return (void *)h_ikb_Appear;
     if (!strcmp(name, "Calc")) return (void *)h_ikb_Calc;
@@ -396,4 +397,5 @@ void *swkbd_ikb_hook(const char *name) {
     if (!strcmp(name, "UnsetWords")) return (void *)h_ikb_UnsetWords;
     return NULL;
 }
+#endif
 // PEANUTS end
