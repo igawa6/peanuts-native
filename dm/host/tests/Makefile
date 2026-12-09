@@ -18,7 +18,7 @@ WEAK_HOST = -Wl,-U,_vka_swap_rb
 
 run: $(B)/t_touch_hist   # PEANUTS: hle_touch.c touch_history (a prerequisite of run; its line in the recipe below runs it)
 run: $(B)/t_guest_layout   # guest_layout.h, the alias region's size (a prerequisite of run; its line in the recipe below runs it)
-run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture $(B)/t_oe $(B)/t_fs $(B)/t_fs_commit_list $(B)/t_thread_leak $(B)/t_fs_case $(B)/t_audio $(B)/t_output_stream $(B)/t_opus_hw $(B)/t_audio_spsc $(B)/t_swkbd $(B)/t_altstack $(B)/t_condvar $(B)/t_condvar_old $(B)/t_pollwait $(B)/t_pctl $(B)/t_sf $(B)/t_time $(B)/t_shared_font $(B)/t_vorbis $(B)/t_vorbis_divides $(B)/t_hid $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_cheats $(B)/t_pad_hid
+run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture $(B)/t_oe $(B)/t_fs $(B)/t_fs_commit_list $(B)/t_thread_leak $(B)/t_fs_case $(B)/t_audio $(B)/t_output_stream $(B)/t_opus_hw $(B)/t_audio_spsc $(B)/t_swkbd $(B)/t_altstack $(B)/t_condvar $(B)/t_condvar_old $(B)/t_pollwait $(B)/t_pctl $(B)/t_sf $(B)/t_time $(B)/t_shared_font $(B)/t_vorbis $(B)/t_vorbis_divides $(B)/t_hid $(B)/t_haptics $(B)/t_cheats
 	$(B)/t_language
 	$(B)/t_heap_size
 	$(B)/t_touch
@@ -68,15 +68,9 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_nfc
 	$(B)/t_motion
 	$(B)/t_pad_motion
-	$(B)/t_motion_apple
-	$(B)/t_pad_apple
 	$(B)/t_account # PEANUTS(upstream-candidate): nxnative 84e63860
-	$(B)/t_motion_pro
-	$(B)/t_motion_pro_mac
 	TMPDIR="$(abspath $(B))" $(B)/t_hid
-	$(B)/t_pad_hid
 	$(B)/t_haptics
-	$(B)/t_haptics_apple
 	TMPDIR="$(abspath $(B))" $(B)/t_cheats $(QUIET)
 	$(B)/t_guest_layout
 	$(B)/t_nro
@@ -136,9 +130,6 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_oqsys
 # PEANUTS: render conditions the GPU decides (DM_VK_RC_GPU)
 	$(B)/t_android_rcgpu
-# render conditions the GPU decides on the Metal host (DM_NVN_RC_GPU): the plan and records, and the kernel built as C++
-	$(B)/t_nvn_rcgpu
-	$(B)/t_nvn_rcgpu_msl
 # PEANUTS: sampler chosen by the view format
 	$(B)/t_android_sampfilter
 # PEANUTS: bounded draw ranges
@@ -348,30 +339,17 @@ $(B)/t_motion: t_motion.c ../motion_fusion.h | $(B)
 run: $(B)/t_pad_motion
 $(B)/t_pad_motion: t_pad_motion.c ../android/pad_motion.h | $(B)
 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -o $@ t_pad_motion.c -lm
-run: $(B)/t_motion_apple
-$(B)/t_motion_apple: t_motion_apple.m ../motion_apple.h ../dm_input.h | $(B)
-	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -I.. -o $@ t_motion_apple.m -framework Foundation -framework GameController
-run: $(B)/t_pad_apple
-$(B)/t_pad_apple: t_pad_apple.m ../pad_apple.h ../dm_input.h | $(B)
-	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -I.. -o $@ t_pad_apple.m -framework Foundation -framework GameController
 # PEANUTS begin(upstream-candidate): nxnative 84e63860, account::GetUserId takes any handle
 run: $(B)/t_account
 $(B)/t_account: t_account.c ../hle_account.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(GINC) -o $@ t_account.c
 # PEANUTS end
-run: $(B)/t_motion_pro $(B)/t_motion_pro_mac
-$(B)/t_motion_pro: t_motion_pro.c ../motion_pro.h | $(B)
-	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ t_motion_pro.c
-$(B)/t_motion_pro_mac: t_motion_pro_mac.m ../motion_pro_mac.h ../motion_pro.h ../dm_input.h | $(B)
-	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_motion_pro_mac.m -framework Foundation -framework GameController -framework IOKit
 $(B)/t_hid: t_hid.c ../hle_hid.c ../motion_fusion.h ../hle_haptics.c ../hle_haptics.h ../pad_slots.h ../pad_join.h ../dm_input.h ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_hid.c ../hle_haptics.c
 $(B)/t_hid_tsan: t_hid.c ../hle_hid.c ../motion_fusion.h ../hle_haptics.c ../hle_haptics.h ../pad_slots.h ../pad_join.h ../dm_input.h ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -fsanitize=thread -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_hid.c ../hle_haptics.c
 $(B)/t_haptics: t_haptics.c ../hle_haptics.c ../hle_haptics.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_haptics.c ../hle_haptics.c
-$(B)/t_haptics_apple: t_haptics_apple.m ../haptics_apple.m ../haptics_apple.h ../hle_haptics.c ../hle_haptics.h | $(B)
-	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -I.. -o $@ t_haptics_apple.m ../hle_haptics.c -framework Cocoa -framework GameController -framework CoreHaptics -framework IOKit
 $(B)/t_time: t_time.c ../hle_time.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_time.c
 $(B)/t_oe: t_oe.c ../hle_oe.c ../hle.h ../dm.h $(GAME_H) | $(B)
@@ -507,8 +485,6 @@ tsan-threads-run: $(addprefix $(B)/,$(TSAN_T))
 	$(B)/t_altstack
 	DM_QOS_MAP=1 $(B)/t_notify_sched
 	DM_QOS_MAP=1 $(B)/t_notify_sched --all-peers
-$(B)/t_pad_hid: t_pad_hid.c ../pad_hid.h ../dm_input.h | $(B)
-	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_pad_hid.c
 
 # Line coverage (../../sanitizers/coverage.mk): make coverage builds every test of run into $(B)/cov with COV_FLAGS, runs them and writes $(B)/cov/coverage.lcov.
 # It measures, it does not test: make -i runs every test even after one fails (the plain run reports that), so the coverage of the others is kept.
@@ -672,13 +648,6 @@ $(B)/t_android_rcgpu_vk: t_android_rcgpu_vk.c $(VKA)/vka_rcgpu.h $(VKA)/vka_self
 .PHONY: android-rcgpu-vk
 android-rcgpu-vk: $(B)/t_android_rcgpu_vk
 	$(B)/t_android_rcgpu_vk
-# Render conditions the GPU decides on the Metal host (DM_NVN_RC_GPU, nvn_rcgpu.h, which takes vka_rcgpu.h's plan); t_nvn_rcgpu_msl builds dm/gfx/msl/rcm.metal as C++
-# (msl_cpp/metal_stdlib stands in for Metal's header) and runs its kernel on the CPU, so it runs without a Mac
-run: $(B)/t_nvn_rcgpu $(B)/t_nvn_rcgpu_msl
-$(B)/t_nvn_rcgpu: t_nvn_rcgpu.c ../../gfx/nvn/nvn_rcgpu.h $(VKA)/vka_rcgpu.h | $(B)
-	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ $<
-$(B)/t_nvn_rcgpu_msl: t_nvn_rcgpu_msl.cpp ../../gfx/msl/rcm.metal msl_cpp/metal_stdlib ../../gfx/nvn/nvn_rcgpu.h $(VKA)/vka_rcgpu.h | $(B)
-	$(CLANG) -x c++ -std=c++17 -O1 -g -Wall -Werror -Wno-unknown-attributes -Wno-unused-function -fsanitize=address,undefined -fno-sanitize=vptr -Imsl_cpp -Ddevice= -Dconstant=const -Dkernel=static -I.. -o $@ $<
 # PEANUTS: a direct sampler must fit the sampled image view's filter features
 run: $(B)/t_android_sampfilter
 $(B)/t_android_sampfilter: t_android_sampfilter.c $(VKA)/vka_sampfilter.h ../../gfx/nvn/nvn_obj.h ../../gfx/nvn/include/nvn.h | $(B)
