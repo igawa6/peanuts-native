@@ -5,8 +5,7 @@
 # The launcher APK builds one host per game instead: -DNX_GAMES=<title ID>,<title ID>,… makes libnxhost_<title ID>.so for each (the same sources, each with its own
 # profile header), and no plain nxhost or nxreplay (android/app/src/main/cpp/CMakeLists.txt links a libnxlaunch_<title ID>.so to each)
 # The Apple-only sources are left out. NVN replays on Vulkan (dm/gfx/vk_android); audio output, AAC, H.264 and input are Android implementations (dm/host/android,
-# dm/host/plat/movie_avc_android.c). The rest of their entry points come from dm/gfx/nvn/android_stub.c, which logs [RED] lines (what the Vulkan replay does not do yet,
-# Vulkan and OpenGL games on Metal).
+# dm/host/plat/movie_avc_android.c). The rest of their entry points are the Vulkan replay's (dm/gfx/vk_android; what it does not do yet logs [RED] lines).
 cmake_minimum_required(VERSION 3.22)
 project(nxhost C ASM)
 
@@ -112,7 +111,7 @@ foreach(d ${NX_MOD_DIRS})
 endforeach()
 string(REPLACE ";" ":" NX_MOD_LIBS_STR "${NX_MOD_LIBS}")
 set_source_files_properties(${HOST}/hle_mod.c PROPERTIES COMPILE_DEFINITIONS "DM_MOD_LIBS=\"${NX_MOD_LIBS_STR}\"")
-# dm/gfx without Metal: the NVN front (hle_nvn.c and its C helpers), nn::vi, nvdrv, the CPU texture code; android_stub.c answers for nvn_mtl.m, hle_vk.m, hle_gl.m and the other .m files
+# dm/gfx without Metal: the NVN front (hle_nvn.c and its C helpers), nn::vi, nvdrv, the CPU texture code; the Vulkan replay (dm/gfx/vk_android) answers for the rest
 file(GLOB GFX_C CONFIGURE_DEPENDS ${GFX}/*.c ${GFX}/nvn/*.c ${GFX}/tex/*.c ${GFX}/vk_android/*.c)   # vk_android: the NVN → Vulkan replay
 # Lossless Scaling frame generation (dm/gfx/vk_android/lsfg, ported from Eden): GPL-3.0-or-later, so a libnxhost.so built with it (the default) is GPL-3.0-or-later as a whole
 # (android/README.md, android/NOTICE.md). -DNX_LSFG=OFF (Gradle -PnxLsfg=false) leaves it out: the rest of nxnative is MIT, and vka_framegen.c then reports "not in this build"

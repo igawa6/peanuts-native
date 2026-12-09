@@ -160,7 +160,7 @@ The first build of a game needs its build kit, a small file with the game's shad
 
 ### Can I use a build kit that is not from the releases?
 
-Only if you turn on **Allow unsigned build kits** in Settings › App › **Build kits**. It is off by default. An unsigned kit is a kit file no Peanuts Native release names, from someone else or made by you, and the project has not checked it: it can make that game build or play wrongly. It cannot change other games or the app, because a kit holds data only and the app refuses one with code. Pick it with **Use a kit file…**: the app names the file, its version and source, and the game, and uses it only after you tap **Use this kit**, a yes for that one file. A kit can also add a game this app version does not include; the game shows from the next start of the app. Games that use one say **Unsigned kit** on their card and page, and in their logs and shared build logs, so please say so in an issue. Turned off again, nothing is deleted: such a game builds with its signed kit again, a game built with an unsigned kit asks to be rebuilt first, and a game only an unsigned kit adds is not supported until you turn it on again.
+Only if you turn on **Allow unsigned build kits** in Settings › App › **Build kits**. It is off by default. An unsigned kit is a kit file no Peanuts Native release names, from someone else or made by you, and the project has not checked it: it can make that game build or play wrongly. It cannot bring code or code patches, because the app refuses a kit with either, but it can change where the app's own hooks sit in that game's code, for that game only. Pick it with **Use a kit file…**: the app names the file, its version and source, and the game, and uses it only after you tap **Use this kit**, a yes for that one file. A kit can also add a game this app version does not include; the game shows from the next start of the app. Games that use one say **Unsigned kit** on their card and page, and in their logs and shared build logs, so please say so in an issue. Turned off again, nothing is deleted: such a game builds with its signed kit again, a game built with an unsigned kit asks to be rebuilt first, and a game only an unsigned kit adds is not supported until you turn it on again.
 
 ### How do I update the app, and what happens to my games?
 
@@ -440,7 +440,7 @@ Yes. Files compressed with nsz (`.nsz`, `.xcz`) build like `.nsp` and `.xci`, al
 
 ### Can I build on a PC or a Mac instead?
 
-Yes. On Windows, [Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), the official Peanuts Native Builder, prepares the game on the PC and copies it to the device over USB debugging: drop the game's files on its window. Get it from its [latest release](https://github.com/davdxpx/peanuts-native-builder/releases/latest). On macOS and Linux a script does the same, tested end to end on both: see [BUILDER.md](BUILDER.md). Games that make shaders while they run, for example Fire Emblem: Three Houses and Octopath Traveler 0, must be built on the device.
+Yes. On Windows and Linux, [Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), the official Peanuts Native Builder, prepares the game on the PC and copies it to the device over USB debugging: drop the game's files on its window. Get it from its [latest release](https://github.com/davdxpx/peanuts-native-builder/releases/latest). On macOS a script does the same, tested end to end there and on Linux: see [BUILDER.md](BUILDER.md). Games that make shaders while they run, for example Fire Emblem: Three Houses and Octopath Traveler 0, must be built on the device.
 
 ### Can I use a pack made on a computer or on another phone?
 
@@ -543,7 +543,7 @@ Yes. Settings › Graphics › **Overlay**, then tap the row. **Style** is **Tab
 
 ### What do Fit, Stretch and Fill the screen do?
 
-The game's page › **Graphics** › **Display** (the **Performance** tab on a narrow screen). **Fit (keep aspect)**, the default, keeps the game's 16:9 picture with bars on a screen of another shape. **Stretch to screen** fills the screen by stretching the picture. Some games also offer **Fill the screen**: the game draws for your screen's shape, with nothing stretched and no bars, from its next start. Most games that offer it have not been tried that way on a device yet, and the choice then says so: if the game looks wrong or does not start, pick **Fit** to go back.
+The game's page › **Graphics** › **Display** (the **Performance** tab on a narrow screen). **Fit (keep aspect)**, the default, keeps the game's 16:9 picture with bars on a screen of another shape. **Stretch to screen** fills the screen by stretching the picture. Some games also offer **Fill the screen**: the game draws for your screen's shape, with nothing stretched and no bars, from its next start. Most games that offer it have not been tried that way on a device yet, and the choice then says so: if the game looks wrong or does not start, pick **Fit** to go back. A game without it says so in the same place: **Fill: not available for this game yet**, or **Fill: not available for this version of the game yet** when only another version of the game has it.
 
 ### Is there a CRT look?
 
@@ -914,6 +914,8 @@ Mods are in the game's page, not in the build sheet. The game must be built firs
 
 A mod made for another game, or for another version of the game, is refused with a message that names the build or title ID it is for. Nothing is installed then.
 
+A mod's zip can also come straight from the browser or a file manager: in its download's **Open with**, or **Share**, pick **Add mod** (Peanuts Native). The app finds the game from the zip (a mod a mod kit knows, such as CTGP Deluxe, or the game's title ID folder in it) and asks once before it adds it; when it cannot tell, it lists the built games. It installs as **Add** does. A RAR or a 7z file is not added: extract it with a file manager, then share a zip or add the folder in **Mods & Cheats**.
+
 To remove a mod, tap the bin at the end of its row and confirm with **Delete**. Its files are deleted from the device. The game and its saves are not changed.
 
 ### How do I turn a mod on or off?
@@ -973,7 +975,7 @@ Open an issue at https://github.com/igawa6/peanuts-native/issues and pick the fo
 - **Game problem**: a game crashes, freezes, shows a black screen, draws wrong, runs slowly, or its sound, controls or saves misbehave. It asks for the log of that run: hold the game's cover › **Storage** › **Share log** right after the problem, before you start the game again, or Settings › Help › **Share log**. Its file name starts with the game's title ID.
 - **Build problem**: adding a game went wrong (the import, Prepare or the companion fails, stops, never finishes, or the app closes during it). It asks for the `.zip` of **Share log** › **Newest build**, attached as it is.
 - **Setup or app problem**: keys, firmware, the game folder and the library (a missing game, **Wrong version**, **File gone**), storage, installing a driver, a companion or a mod, saves, the second screen, or the app itself.
-- **Desktop builder problem**: building a game on a computer ([BUILDER.md](BUILDER.md)) fails. A problem with Peanuts Native Builder itself, the Windows app, goes to [its own issues](https://github.com/davdxpx/peanuts-native-builder/issues).
+- **Desktop builder problem**: building a game on a computer ([BUILDER.md](BUILDER.md)) fails. A problem with Peanuts Native Builder itself, the app for Windows and Linux, goes to [its own issues](https://github.com/davdxpx/peanuts-native-builder/issues).
 - **Feature request**: one idea per post; search first and add a 👍 to an existing one.
 
 **Requests for new games are not accepted** as issues, nor requests for another version or DLC of a game: such issues are closed. The games and versions the app supports are in the README's Supported games list.

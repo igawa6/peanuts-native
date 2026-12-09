@@ -300,7 +300,6 @@ GPU time and the frame's timeline, live: `nxctl.sh env DM_VK_GPUPROF=50` times o
 
 ### Bookmarks and teleport (Donkey Kong Bananza)
 
-With `DM_DEVTOOLS=1`, `android/tools/dkpose save|load <name>` keeps DK's position and facing as a bookmark (`DM_POSE_GET`, `DM_POSE_SET`), `nxrun -p <name>` puts him back there before the steps, and `DM_TELEPORT=<stage>,<arrival GUID>` enters a stage the way a door does (`DM_TELEPORT=?` logs the last door's pair). They work only on the main build named in the game profile's `devtools` row, which also holds the code offsets they use (`dm/games/040074A01BF12000/game.tsv`); another build gets a `[RED]` line.
 
 ### Which shader is it
 

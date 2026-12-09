@@ -50,7 +50,7 @@ final class ScreenMode {
     /** null: the player chooses; "": no row (the game's Resolution sets the mode); else the text of a row that cannot be changed */
     static String fixed(String id) {
         Profile p = Profile.of(id);
-        if (p != null && (p.resolution.startsWith("scale:") || p.renderCfg())) return "";
+        if (p != null && p.resolution.startsWith("scale:")) return "";
         if (handheld(id) && !free(id)) return "Handheld: this game needs it (touch or pointer)";
         return null;
     }

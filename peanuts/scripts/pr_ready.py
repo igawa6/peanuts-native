@@ -11,7 +11,8 @@ the split rule and the kit notes' next version are migration notes, not must fix
 profile in one change, and its body says how the output was shown identical; only a maintainer can label a pull request. The release then writes one
 combined kit version per game (kits.py next).
 --kit-index <file> names a signed game index (kits-index-<version>.tsv): the games its rows add count as kit games, as do games with kit notes.
---impact prints only the non-blocking impact analysis for shared-code changes (always exits 0 unless git fails).
+--impact prints only the non-blocking impact analysis for shared-code changes (peanuts/scripts/pr_impact.py: the profiles it reaches, how many have a
+smoke route, 1 game to check and a shortlist of up to 4 to run; pr_impact.py --json gives it as JSON; always exits 0 unless git fails).
 --vk-work <dir> adds to it, for a change that can change a shader library, the translator entries of the games peanuts/scripts/vk_impact.py measured into <dir>.
 
 Must fix (exit 1):
@@ -37,12 +38,17 @@ Must fix (exit 1):
               the pull request's number when known), or kit notes kits.py cannot read. A new profile also needs a Switch 1 title ID, name, build, package
               and shader_note rows, shader_files.tsv (unless every shader is captured at run time), a smoke route, a note with Status, Tested on, Builds and
               Open, and its row in the games table, and it comes alone: no other game's files in the same pull request
-  text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning); CRLF line endings added under dm/games/
+  text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning; a library under dm/peanuts/third_party/
+              keeps its upstream text); CRLF line endings added under dm/games/
   docs        dm/tools/docs_patches.py --check fails (docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD)
   publish     peanuts/scripts/check-publish.sh fails (run when <head> is the checkout's HEAD)
-Warnings (exit 0): every-game scope (the title and body say so), size over about 1,000 lines, the same characters in data files, C logic without a test,
+Warnings (exit 0): every-game scope (the title and body say so), size over about 1,000 lines, a game.tsv the pull request adds or changes with a memory row
+(mem_reserve, mem_alias, mem_stack, app_pool; of an existing profile, one the pull request adds or changes) left under a "# guess" line (the NSP script's provisional
+profile marks the memory rows it sizes by rule), the same characters in data files, C logic without a test,
 a runtime change without a docs entry, a shader_split.py change beside a profile, a commit author or committer not on a users.noreply.github.com address
-(GitHub's web-flow committer, GitHub <noreply@github.com>, is fine). Then a list of what no script can check (device runs, drivers, gameplay), to say in
+(GitHub's web-flow committer, GitHub <noreply@github.com>, is fine), a switch row of docs/env_switches.tsv whose meaning or default changes without an
+epoch (a default gate, or a proven core fix: docs/development.md, "Default gates"), a changed game.tsv without a baseline row while a default gate has an
+epoch above 0 (the gate lag, target 0). Then a list of what no script can check (device runs, drivers, gameplay), to say in
 the PR.
 
 Usage:  pr_ready.py [--base <ref>] [--body <file>] [--labels <a,b>] [--kit-index <file>] [--impact] [--vk-work <dir>] [<head>]
@@ -62,7 +68,9 @@ OWNED = re.compile(r'^(peanuts/docs/README\.github\.md|peanuts/games\.(json|tsv)
 EVERY_GAME = re.compile(r'^(dm/(host|gfx|peanuts|third_party)/|android/host/|dm/tools/patch_nso\.py$|scripts/|android/app/.*\.(java|kt|gradle|kts)$)')
 FORMS_SCRIPT = 'peanuts/scripts/issue_forms.py'   # writes .github/ISSUE_TEMPLATE/*.yml: a form changed together with it is its output, not a hand edit
 FORMS_MARK = f'# Written by {FORMS_SCRIPT}'
-SPLIT_READER = 'dm/gfx/tools/shader_split.py'   # a new reader keyed on its own file magic lands beside its profile (#368, #580): a warning
+# a new reader keyed on its own file magic lands beside its profile (#368, #580): a warning. Its own ssr_<name>.py and a line in shader_readers.py, or (before
+# the registry) an edit of shader_split.py
+SPLIT_READERS = re.compile(r'^dm/gfx/tools/(shader_split|shader_readers|ssr_[a-z0-9_]+)\.py$')
 CAP_BYTES, CAP_ROWS = 10_000_000, 200_000
 WEB_FLOW = 'GitHub <noreply@github.com>'   # the committer of every commit made in GitHub's web editor
 TESTS = re.compile(r'(^|/)tests?/|(^|/)test_[^/]*\.py$|Test\.(java|kt)$|_test\.(c|cc|cpp)$')
@@ -95,6 +103,7 @@ AUTO_RULES = 'dm/gfx/vk_android/vka_auto.h'
 LEDGER_FILE = 'dm/tools/docs_patches.py'   # its P2 ledgers have an entry per profile option row and BINDING entry: a profile that changes those edits them
 LEDGERS = ('OPTION_LEDGER', 'PATCH_LEDGER')
 CHARS = {chr(0x2014): 'an em dash', chr(0x2013): 'an en dash', chr(0xB7): 'a middle dot', chr(0x2022): 'a bullet'}   # spelled out: this file stays clean
+VENDORED = re.compile(r'^dm/peanuts/third_party/')   # libraries imported as their upstream release: their text stays byte for byte, so the text rule skips them
 BIG = 1000
 GENERATED_TABLE = re.compile(r'^dm/games/[^/]+/(?!game\.tsv$)[^/]+\.tsv$')   # shader tables the tools write: not counted in the size
 DEPENDS_ON = re.compile(r'(?i)\bdepends\s+on\s*:\s*#\d+')
@@ -106,18 +115,18 @@ IOS_ONLY_KEYS = {'pad_layout', 'pso_mtl4', 'pso_gpu', 'present_snap', 'enc_threa
 # fallback keys for synthetic repos without dm/games/README.md or dm/games/game.py; live runs also read both at <head>
 KNOWN_GAME_KEYS = {
     'alloc_big_align', 'android_builds', 'android_window', 'app_category', 'app_pool', 'aspect', 'aspect_plan',
-    'av1_decoder', 'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'device_api', 'devtools',
-    'dlss_standin', 'draw_barriers', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
+    'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'device_api', 'devtools',
+    'dlss_standin', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
     'fps_limit_min', 'fps_limit_present', 'fps_memory', 'fps_modes', 'fps_owned_default', 'fps_plan', 'fps_plan_120', 'fps_step_elapsed',
     'fps_steps', 'fps_target', 'fpslocker', 'fpslocker_plan', 'game_args', 'game_env', 'gpu_timestamps', 'graphics_scale', 'ipa',
-    'link_play', 'low_ram_app_pool_mb', 'low_ram_img_cache_max_mb', 'low_ram_place_part_mb', 'mem_alias', 'mem_map_limit', 'mem_reserve',
+    'link_play', 'mem_alias', 'mem_map_limit', 'mem_reserve',
     'mem_stack', 'mem_used', 'mesh_prepass_cut', 'mesh_vegetation_cut', 'modules', 'name', 'nro_build', 'op_mode',
-    'option', 'option_group', 'option_patch', 'package', 'perf_mode', 'place_join_mb', 'present_interval', 'program_id',
-    'push_desc_qcom_old', 'recommend', 'render_base', 'render_cfg', 'render_cond', 'render_quality', 'res_levels', 'res_preset',
-    'res_preset_from', 'romfs_check', 'romfs_marker', 'romfs_substitute', 'rt_pool', 'sb_gw', 'scene_arg', 'scene_output', 'scene_scale',
-    'scene_scale_palette', 'shader_groups', 'shader_key_skip', 'shader_note', 'shader_versions', 'shared_font', 'skip_layers',
-    'stdalloc_cap', 'subgroup_one_lane', 'sys_resource', 'tex_dirty_upload', 'tex_dyn_slots', 'tex_flush_upload', 'tex_pool_range',
-    'tex_soft', 'thermal_cap', 'time_of_day', 'title_id', 'ue_fps_cvar', 'ue_texture_pool', 'variant', 'variant_romfs', 'vconv_range',
+    'option', 'option_group', 'option_patch', 'package', 'perf_mode', 'present_interval', 'program_id',
+    'push_desc_qcom_old', 'recommend', 'render_base', 'render_cond', 'res_preset',
+    'res_preset_from', 'romfs_check', 'romfs_marker', 'romfs_substitute', 'sb_gw', 'scene_arg', 'scene_output', 'scene_scale',
+    'scene_scale_palette', 'shader_groups', 'shader_key_skip', 'shader_note', 'shader_versions', 'skip_layers',
+    'stdalloc_cap', 'subgroup_one_lane', 'sys_resource', 'tex_dirty_upload', 'tex_flush_upload',
+    'tex_soft', 'thermal_cap', 'title_id', 'ue_fps_cvar', 'ue_texture_pool', 'variant', 'variant_romfs', 'vconv_range',
     'window_fn', 'zip_store',
 }
 NOTE_NEG_PLAY = re.compile(r"\b(not\s+(yet\s+)?(playable|played|running|run|tested)|does\s+not\s+play|doesn't\s+play|cannot\s+play|can't\s+play|never\s+played)\b", re.I)
@@ -130,33 +139,6 @@ NOTE_OPEN_DEVICE = re.compile(
     r'|(needs?|pending|awaiting|requires?)\s+(a\s+)?(device|hardware)\s+(run|test|check|testing|verification)s?)\b',
     re.I,
 )
-# Shared-code subsystem matchers for non-blocking impact analysis: (path pattern, area label, profile predicate on (keys, text_lower))
-IMPACT_RULES = [
-    (re.compile(r'(uepak|ue_cvar|ue_region|hle_uemalloc|hle_uecvar)'), 'Unreal Engine games',
-     lambda k, t: 'unreal' in t or '.pak' in t or 'ue_fps_cvar' in k or 'ue_texture_pool' in k),
-    (re.compile(r'unityfs'), 'Unity games',
-     lambda k, t: 'unity' in t or '.assets' in t or '.bundle' in t),
-    (re.compile(r'(hle_movie|movie_avc|hle_codec|hle_audio)'), 'games with video/audio playback',
-     lambda k, t: bool(k & {'avc_low_latency', 'av1_decoder'}) or any(w in t for w in ('movie', '.mp4', '.webm', '.usm'))),
-    (re.compile(r'(hle_fpslock|fpslocker)'), 'games with frame-rate controls',
-     lambda k, t: bool(k & {'fps_limit', 'fps_target', 'fps_modes', 'fpslocker', 'fps_plan', 'fps_memory', 'fps_decouple', 'fps_steps'})),
-    (re.compile(r'(dm/gfx/gl/|hle_gl|egl)'), 'OpenGL / EGL games',
-     lambda k, t: 'opengl' in t or 'glsl' in t),
-    (re.compile(r'dm/gfx/vk/'), 'Vulkan guest-layer games',
-     lambda k, t: 'vulkan' in t or 'no nvn' in t),
-    (re.compile(r'hle_cheats'), 'games with cheats', lambda k, t: 'cheats' in k),
-    (re.compile(r'hle_render'), 'games with render_cfg', lambda k, t: 'render_cfg' in k),
-    (re.compile(r'aspect_plan'), 'games with aspect_plan', lambda k, t: 'aspect_plan' in k),
-    (re.compile(r'vka_soft'), 'games with soft textures', lambda k, t: 'tex_soft' in k),
-    (re.compile(r'vka_lowram'), 'games with low-RAM keys',
-     lambda k, t: bool(k & {'low_ram_place_part_mb', 'low_ram_img_cache_max_mb', 'low_ram_app_pool_mb'})),
-    (re.compile(r'vka_dlss'), 'games with DLSS stand-in', lambda k, t: 'dlss_standin' in k),
-    (re.compile(r'dm/peanuts/import'), 'every game import (base + update)', lambda k, t: t.count('\nbuild\t') >= 2),
-    (re.compile(r'(shader_split|dmsh_|vk_android_|dm/third_party/)'), 'every NVN game shader split/translation',
-     lambda k, t: 'no nvn' not in t),
-    (re.compile(r'(dm/gfx/vk_android/|dm/gfx/nvn/)'), 'every NVN game on the Vulkan replay',
-     lambda k, t: 'no nvn' not in t),
-]
 REMINDERS = [
     'device run on the current release runtime with a pack prepared from the current chain: Turnip 27.0.0-R2 (never R3) and the Qualcomm system driver;'
     ' say which did not run',
@@ -403,6 +385,23 @@ def kit_notes_findings(mb, head, gid, carried):
     return fix, warn
 
 
+GUESS_KEYS = ('mem_reserve', 'mem_alias', 'mem_stack', 'app_pool')   # scripts/build_ipa_from_nsp.py GUESSED
+
+
+def guessed_keys(tsv):
+    """The memory keys (GUESS_KEYS) whose row a "# guess" comment line stands right over (scripts/build_ipa_from_nsp.py GUESSED: the memory rows of its
+    provisional profile). A blank line or a "# ----" section line ends the mark. What it cannot see: a deleted marker over an unchanged row of a new profile"""
+    out, mark = [], False
+    for l in tsv.splitlines():
+        t = l.strip()
+        if re.match(r'#\s*guess\b', t): mark = True
+        elif not t or t.startswith('# ----'): mark = False
+        elif not t.startswith('#'):
+            if mark and (k := l.split('\t', 1)[0].strip()) in GUESS_KEYS: out.append(k)
+            mark = False
+    return out
+
+
 def game_findings(mb, head, gid, paths, files, release):
     """The profile rules for one game (CONTRIBUTING.md, "The profile rules"): every rule for a new profile (no game.tsv at the merge-base), the rules of the
     files a change touches for one that exists. paths: the changed paths of the pull request; files: parse() of its diff. (fix, warn)"""
@@ -450,6 +449,13 @@ def game_findings(mb, head, gid, paths, files, release):
         if vers and pkg and pkg != top:
             fix.append(('profile', f'{d}/game.tsv: package v{pkg} is not the highest build v{top}: split the shader tables from v{top} and set package to it'
                                    ' (check-profiles.sh)'))
+        guessed = guessed_keys(tsv)
+        if not new:   # an existing profile: only the rows this pull request adds or changes
+            added = {t.split('\t', 1)[0].strip() for _, t in files.get(f'{d}/game.tsv', ([], [], []))[1]}
+            guessed = [k for k in guessed if k in added]
+        if guessed:
+            warn.append(('profile', f'{d}/game.tsv: {", ".join(guessed)} still under a "# guess" line (a rule\'s value, not measured): measure it (heap check or'
+                                    ' a device run) and drop the marker, or say in the PR why the guess holds'))
     if (new or f'{d}/smoke.tsv' in own) and blob_exists(head, f'{d}/smoke.tsv'):
         fix += [('profile', f'{d}/smoke.tsv: {x}') for x in route_problems(show(f'{d}/smoke.tsv'))]
     if gid.upper() in release and not new:   # a new game gets its first version when it joins the release
@@ -545,7 +551,7 @@ def engine_paths(paths, files, switches, profiles=(), own=()):
     games' own when every row the change adds or takes out names only games of this pull request (profiles); own: other files the caller found to be the
     games' own (docs_patches.py when only its ledger entries for these games change, ledger_change_is_profile)"""
     game_lane = sibling('game_lane')
-    skip = {SPLIT_READER} | set(own) | ({SWITCHES, AUTO_RULES} if switches else set())
+    skip = {p for p in list(paths) + list(files) if SPLIT_READERS.match(p)} | set(own) | ({SWITCHES, AUTO_RULES} if switches else set())
     own_rows = lambda p: p in game_lane.GAME_LISTS and p in files and game_lane.rows_of(set(profiles), [t for _, t in files[p][1]] + files[p][2])
     return [p for p in dict.fromkeys(list(paths) + list(files)) if not game_lane.game_of(p) and not DOC.search(p) and not TESTS.search(p) and p not in skip
             and not own_rows(p)]
@@ -649,12 +655,12 @@ def diff_findings(base, head, index=None):
     if any(t.startswith('nxGames=') for _, t in files.get('android/app/gradle.properties', ([], [], []))[1]):
         fix.append(('owned', 'android/app/gradle.properties: nxGames changed; a game joins the default APK when the maintainer ships it'))
 
-    every = [p for p in paths if EVERY_GAME.match(p) and not TESTS.search(p) and p != SPLIT_READER]
+    every = [p for p in paths if EVERY_GAME.match(p) and not TESTS.search(p) and not SPLIT_READERS.match(p)]
     profiles = sorted({PROFILE.match(p).group(1) for p in paths if PROFILE.match(p)})
     pfix, pwarn, missing_notes = profile_findings(head, paths, files, profiles, mb, index)
     fix += pfix; warn += pwarn
-    if SPLIT_READER in paths and profiles:
-        warn.append(('split', f'{SPLIT_READER} with the profile of {", ".join(profiles)}: fine beside it when the new reader runs only on its own file'
+    if (readers := [p for p in paths if SPLIT_READERS.match(p)]) and profiles:
+        warn.append(('split', f'{", ".join(readers)} with the profile of {", ".join(profiles)}: fine beside it when the new reader runs only on its own file'
                               ' magic; a change to other games\' splits is its own PR first'))
     old = {t.split('\t', 1)[0] for t in files.get('docs/env_switches.tsv', ([], [], []))[2]}
     switches = [t.split('\t', 1)[0] for _, t in files.get('docs/env_switches.tsv', ([], [], []))[1] if t.split('\t', 1)[0] not in old]
@@ -673,7 +679,7 @@ def diff_findings(base, head, index=None):
     if size > BIG: warn.append(('size', f'about {size} lines changed (shader tables not counted): over about {BIG}, open an issue first or split'))
 
     for p in paths:
-        if DOC.search(p) or BINARY.search(p) or GENERATED_TABLE.match(p): continue
+        if DOC.search(p) or BINARY.search(p) or GENERATED_TABLE.match(p) or VENDORED.match(p): continue
         kind = 'test' if TESTS.search(p) else 'code' if CODE.search(p) else 'data'   # a test may quote the character it rejects
         for n, t in files[p][1]:
             bad = [w for ch, w in CHARS.items() if ch in t]
@@ -753,80 +759,6 @@ def script_findings(base, head, mb):
     return fix, warn
 
 
-def load_profiles(rev):
-    """[(tid, name, keys, text_lower, is_release)] of every dm/games/<id>/game.tsv at <rev>, release titles first"""
-    rel = []
-    if blob_exists(rev, 'peanuts/release-titles.txt'):
-        rel = [l.strip() for l in git('show', f'{rev}:peanuts/release-titles.txt').splitlines() if l.strip() and not l.startswith('#')]
-    rank = {tid: i for i, tid in enumerate(rel)}
-    if not blob_exists(rev, 'dm/games'): return []
-    names = git('ls-tree', '--name-only', rev, 'dm/games/').splitlines()
-    tids = sorted(p.split('/')[-1] for p in names if re.fullmatch(r'dm/games/[0-9A-Fa-f]{16}', p))
-    if not tids: return []
-    req = ''.join(f'{rev}:dm/games/{t}/game.tsv\n' for t in tids).encode()
-    raw = subprocess.run(['git', 'cat-file', '--batch'], input=req, capture_output=True).stdout
-    out, pos = [], 0
-    for tid in tids:
-        nl = raw.find(b'\n', pos)
-        if nl < 0: break
-        hdr = raw[pos:nl].decode('utf-8', 'replace').split()
-        pos = nl + 1
-        if len(hdr) < 3 or hdr[1] != 'blob': continue
-        sz = int(hdr[2])
-        text = raw[pos:pos + sz].decode('utf-8', 'replace')
-        pos += sz + 1
-        keys, gname = set(), tid
-        for l in text.splitlines():
-            if not l.strip() or l.lstrip().startswith('#'): continue
-            cols = l.split('\t')
-            k = cols[0].strip()
-            keys.add(k)
-            if k == 'name' and len(cols) > 1 and cols[1].strip(): gname = cols[1].strip()
-        out.append((tid, gname, keys, '\n' + text.lower(), tid in rank, rank.get(tid, 10**9)))
-    out.sort(key=lambda r: (r[5], r[0]))
-    return [(tid, gname, keys, text_l, is_rel) for tid, gname, keys, text_l, is_rel, _ in out]
-
-
-def impact_analysis(base, head, vk_work=None):
-    """Non-blocking impact summary for shared-code changes, suggesting 1 game to regression-check before opening, and the translator entries of the games
-    vk_impact.py measured (vk_work) or how to measure them"""
-    status = dict(reversed(l.split('\t', 1)) for l in git('diff', '--no-renames', '--name-status', f'{base}...{head}').splitlines())
-    paths = [p for p, st in status.items() if st != 'D']
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import vk_impact
-    vk = vk_impact.impact_lines(vk_work, base, head, paths)   # every changed path: the split's dm/tools/romfs.py or ios_metal.py is not every-game code
-    shared = sorted(p for p in paths if EVERY_GAME.match(p) and not TESTS.search(p))
-    if not shared: return vk
-    own = {PROFILE.match(p).group(1) for p in paths if PROFILE.match(p)}
-    all_profs = load_profiles(head)
-    areas, affected, narrowest = [], {}, None
-    for p in shared:
-        rule = next((r for r in IMPACT_RULES if r[0].search(p)), None)
-        label = rule[1] if rule else 'every game'
-        if label not in areas: areas.append(label)
-        if all_profs:
-            matched = [pr for pr in all_profs if rule[2](pr[2], pr[3])] if rule else list(all_profs)
-            if not matched: matched = list(all_profs)
-            for pr in matched: affected[pr[0]] = pr
-            if narrowest is None or len(matched) < len(narrowest): narrowest = matched
-    lines = [f'touched shared code ({len(shared)} file(s)): {", ".join(shared[:5])}{", ..." if len(shared) > 5 else ""} ({"; ".join(areas)})']
-    if all_profs:
-        rel_n = sum(1 for pr in affected.values() if pr[4])
-        src_n = len(affected) - rel_n
-        lines.append(f'affected profiles: {rel_n} release, {src_n} source-built ({len(affected)} total)')
-        pool = narrowest or list(affected.values())
-        cand = (next((pr for pr in pool if pr[4] and pr[0] not in own), None)
-                or next((pr for pr in pool if pr[0] not in own), None)
-                or next((pr for pr in pool if pr[4]), None)
-                or pool[0])
-        lines.append(f'suggested regression check (1 game): {cand[1]} ({cand[0]})')
-    else:
-        lines.append('suggested regression check (1 game): pick 1 unaffected release game that exercises the changed path')
-    lines.append('follow your changes through that game (or another affected release game you have on hand) and post the regression findings in the PR'
-                 ' (code path exercised, what you ran, and whether anything changed)')
-    return lines + vk
-
-
 # The modular guardrails (peanuts/docs/ARCHITECTURE.md, "Guardrails"): warnings for one release, then must-fix
 CHAIN_FALLBACK = re.compile(r'^dm/gfx/tools/(dmsh_[^/]+(/.*)?|vk_android_(build|spv|delta|spvn)\.py|vk_android_spv_native/spvn\.c)$'
                             r'|^dm/gfx/nvn/dmsh_abi(_vk)?\.h$|^dm/third_party/ryujinx/src/Ryujinx\.Graphics\.Shader/')
@@ -835,6 +767,7 @@ REWRITER_LIST = ('scripts/pack_android.py', 'REWRITER')
 SHARED_RUNTIME = re.compile(r'^dm/(host|gfx/vk_android|gfx/nvn)/')
 TESTED_LINE = re.compile(r'(?im)^\W*(tested on|regress(ion)?( check| run)?)\b')
 IMPACT_TABLE = re.compile(r'(?ism)\bimpact\b.*^\s*\|.*\|')
+REWRITE_CHANGES = re.compile(r'(?im)^\W*rewrite output\W*\s*(changes|changed|differs)\b')   # "Rewrite output: changes (...)": every pack rewrites its code once
 NOT_SWITCHES_RE = re.compile(r'NOT_SWITCHES\s*=\s*\{([^}]*)\}')
 
 
@@ -949,21 +882,110 @@ def guard_findings(base, head, body=None):
                                 ' set) before it lands. A fix made for one game ships on for every game; if it cannot, it needs a ledger row'
                                 ' with the condition that removes it and the owner\'s OK, or it does not land'))
     equiv_added = [p for p in paths if p.startswith('dm/tools/rewriter_equiv/') and status.get(p) == 'A']
+    kept_equiv = []
+    def equiv_kept():   # the copies' names at the head
+        if not kept_equiv: kept_equiv.append([os.path.basename(e) for e in (git('ls-tree', '--name-only', head, 'dm/tools/rewriter_equiv/') or '').split()])
+        return kept_equiv[0]
+    says_changes = bool(body and REWRITE_CHANGES.search(body))
     for p in paths:
         if not in_list(p, rewriter) or not p.endswith('.py') or not blob_exists(mb, p): continue
         old, new = code_form(git('show', f'{mb}:{p}')), code_form(git('show', f'{head}:{p}'))
         old_bytes = git('show', f'{mb}:{p}')
         copied = any(re.fullmatch(re.escape(os.path.basename(p)) + r'\.[0-9a-f]{12}', os.path.basename(e)) and git('show', f'{head}:{e}') == old_bytes
                      for e in equiv_added)   # the copy must hold the merge-base bytes, named <file>.<12 hex>
-        if old is not None and old == new and not copied:
+        name = os.path.basename(p)
+        if copied and says_changes:
+            warn.append(('rewriter', f'{p}: the body says the rewrite output changes, yet the merge-base file joins dm/tools/rewriter_equiv: a pack made'
+                                     ' with it would count as current with the other output; drop the copy or the "Rewrite output: changes" line'))
+        elif copied: continue
+        elif old is not None and old == new:
             warn.append(('rewriter', f'{p}: only comments, docstrings or formatting changed, yet the rewrite key hashes its bytes, so every pack rewrites'
-                                     f' again: add the old bytes as dm/tools/rewriter_equiv/{os.path.basename(p)}.<12 hex of the commit they come from> in this'
+                                     f' again: add the old bytes as dm/tools/rewriter_equiv/{name}.<12 hex of the commit they come from> in this'
                                      ' PR after checking that the rewrite output stays the same, or leave the edit for the next real change to this file'))
+        elif not says_changes:
+            warn.append(('rewriter', f'{p}: a rewriter file changed, so every pack\'s code key moves. If the rewrite output changes, say so in the body'
+                                     ' ("Rewrite output: changes (<what>)"; every pack rewrites its code once). If it stays the same, add the merge-base'
+                                     f' bytes as dm/tools/rewriter_equiv/{name}.<12 hex of the commit they come from> (dm/tools/tests/test_rewriter_equiv.py'
+                                     ' rewrites its synthetic modules with both and fails when they differ) and name in the body the game modules you'
+                                     ' compared byte for byte'))
+        else:   # the output changes: a copy of the file from before stays an equivalent, so packs made with it count as current and never get the change
+            stale = [e for e in equiv_kept() if re.fullmatch(re.escape(name) + r'\.[0-9a-f]{12}', e)]
+            if stale:
+                warn.append(('rewriter', f'{p}: the body says the rewrite output changes, yet {", ".join(stale[:3])}{", ..." if len(stale) > 3 else ""} stays in'
+                                         ' dm/tools/rewriter_equiv: a pack made with that file counts as current and never gets the change; delete the'
+                                         ' copies (with a sdk_patches.tsv companion of the same commit) in this PR (dm/tools/tests/test_rewriter_equiv.py'
+                                         ' Proof fails on one once its synthetic modules cover the change)'))
+    # sdk_patches.tsv.<commit> is the data companion of sdk_patches.py.<commit> (pack_android.py sdk_legacy): one copy, added and deleted together. A code copy
+    # left without it would count as a plain equivalent, with every SDK row; a companion alone is read by nothing
+    touched = {p for p, st in status.items() if p.startswith('dm/tools/rewriter_equiv/') and st in ('A', 'D')}
+    if touched:
+        kept = set(git('ls-tree', '--name-only', head, 'dm/tools/rewriter_equiv/').split())
+        for p in sorted(touched):
+            d, _, c = p.rpartition('.')
+            if d.endswith('/sdk_patches.tsv'): other = d[:-len('tsv')] + 'py.' + c
+            elif d.endswith('/sdk_patches.py'): other = d[:-len('py')] + 'tsv.' + c
+            else: continue
+            if other in kept and p not in kept or p in kept and other not in kept and '/sdk_patches.tsv.' in p:   # a half deleted, or a companion alone
+                warn.append(('rewriter', f'{p}: {os.path.basename(other)} is its other half (the SDK rows of the time they were in sdk_patches.py, and the'
+                                         ' tool sets their keys were made with): add or delete the two together (dm/tools/tests/test_rewriter_equiv.py, Companion)'))
     chain = [p for p in paths if is_chain(p)]
     if chain and not (body and IMPACT_TABLE.search(body)):
         warn.append(('chain', f'shader chain change ({", ".join(chain[:3])}): the PR body needs a per-game impact table (which games\''
                               ' shader entries change and how many: peanuts/scripts/vk_impact.py counts them in each game you have, then'
                               ' pr_ready.py --impact --vk-work <its --work folder> prints the table to paste; the impact analysis names the command)'))
+    return warn
+
+
+def impact_lines(base, head, vk_work=None):
+    """The non-blocking impact analysis (peanuts/scripts/pr_impact.py), imported on use: it reads this module's git helpers and path rules as pr_ready"""
+    sys.modules.setdefault('pr_ready', sys.modules[__name__])
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import pr_impact
+    return pr_impact.impact_lines(base, head, vk_work)
+
+
+SWITCH_TABLE = 'docs/env_switches.tsv'
+
+
+def switch_rows(text):
+    """{name: {column: value}} of docs/env_switches.tsv, its columns found by the header's names (name class meaning epoch old_default retire_by); a row that is no
+    default gate ends after its meaning"""
+    lines = text.split('\n')
+    head = lines[0].split('\t') if lines else []
+    if 'name' not in head: return {}
+    rows = {}
+    for l in lines[1:]:
+        f = l.split('\t')
+        if f[0].strip(): rows[f[0].strip()] = {c: (f[i].strip() if i < len(f) else '') for i, c in enumerate(head)}
+    return rows
+
+
+def default_gate_findings(base, head):
+    """Warnings for the default gates (docs/development.md, "Default gates"): a switch whose meaning or default text changes and that has no epoch, and a changed
+    game.tsv without a baseline row while the newest epoch (dm/tools/env_switches.py window) is above 0"""
+    warn = []
+    status = dict(reversed(l.split('\t', 1)) for l in git('diff', '--no-renames', '--name-status', f'{base}...{head}').splitlines())
+    paths = [p for p, st in status.items() if st != 'D']
+    mb = git('merge-base', base, head).strip()
+    if SWITCH_TABLE in paths and blob_exists(mb, SWITCH_TABLE):
+        old, new = switch_rows(git('show', f'{mb}:{SWITCH_TABLE}')), switch_rows(git('show', f'{head}:{SWITCH_TABLE}'))
+        for n, r in new.items():
+            o = old.get(n)
+            if not o or r.get('class') != 'switch' or r.get('epoch') or o.get('epoch'): continue   # a new row, or a default gate (one retiring among them)
+            texts = (o.get('meaning', ''), r.get('meaning', ''), o.get('old_default', ''), r.get('old_default', ''))
+            if (texts[0] != texts[1] or texts[2] != texts[3]) and 'default' in ' '.join(texts).lower():
+                warn.append(('gate', f'{SWITCH_TABLE}: {n}: its meaning or default changes and it has no epoch: a default gate, or a proven core fix? Name the'
+                                     ' games and the A/B runs in the PR (docs/development.md, "Default gates")'))
+    profiles = [p for p in paths if PROFILE_GAME_TSV.match(p)]
+    if profiles:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'dm', 'tools'))
+        import env_switches
+        newest = env_switches.window(git('rev-parse', '--show-toplevel').strip())[1]   # the checkout's tables, as env_switches.py --epoch reads them
+        if newest > 0:
+            for p in profiles:
+                if not re.search(r'(?m)^baseline\t', git('show', f'{head}:{p}')):
+                    warn.append(('gate', f'{p}: no baseline row while the newest default-gate epoch is {newest}: the game keeps every old default (the gate lag,'
+                                         f' target 0); check it with the new defaults and add "baseline<TAB>{newest}"'))
     return warn
 
 
@@ -1001,7 +1023,7 @@ def main(argv):
     try:
         base = args.base or default_base()
         if args.impact:
-            impact = impact_analysis(base, head, args.vk_work)
+            impact = impact_lines(base, head, args.vk_work)
             if impact:
                 print('impact analysis (non-blocking):')
                 for l in impact: print('  ' + l)
@@ -1024,8 +1046,8 @@ def main(argv):
         f2, warn, nfiles = diff_findings(base, head, index)
         w3 = author_findings(base, head)
         f4, w4 = script_findings(base, head, mb)
-        impact = impact_analysis(base, head, args.vk_work)
-        w5 = guard_findings(base, head, body)
+        impact = impact_lines(base, head, args.vk_work)
+        w5 = guard_findings(base, head, body) + default_gate_findings(base, head)
         fix += f2 + f4; warn = w1 + warn + w3 + w4 + w5
         fix, warn, notes = migration({l.strip() for l in args.labels.split(',') if l.strip()}, body, fix, warn)
     except RuntimeError as e:
