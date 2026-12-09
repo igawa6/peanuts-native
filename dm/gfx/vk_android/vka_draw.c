@@ -483,12 +483,14 @@ static void rt_range(const vka_img *im, const view_t *v, int has_v, uint32_t *lv
 // not drawn into, as before, logged. DM_VK_BC_RT=0: none (the earlier behaviour)
 static int bc_fmt(const vka_fmt *f) { return f->bw > 1 || f->bh > 1; }   // (vka_tex.c compressed)
 typedef struct { int fmt; uint32_t w, h, nl; tex_t t; } bcsh_ent;
+#define BCSH_MAX 256   // shadow shapes at most (the table grows 16, 32, ... up to this; a lookup walks it)
 static bcsh_ent *g_bcsh; static int g_nbcsh, g_bcsh_cap;   // (the recording thread only)
 static vka_img *bcrt_shadow(int fmt, uint32_t w, uint32_t h, uint32_t nl) {
     int k = 0; while (k < g_nbcsh && !(g_bcsh[k].fmt == fmt && g_bcsh[k].w == w && g_bcsh[k].h == h && g_bcsh[k].nl == nl)) k++;
     if (k == g_nbcsh) {
+        if (k == BCSH_MAX) { VRED_ONCE("block-compressed render targets: more than %d shadow shapes: the rest are not drawn into", BCSH_MAX); return NULL; }
         if (k == g_bcsh_cap) {
-            int cap = g_bcsh_cap ? 2 * g_bcsh_cap : 16;
+            int cap = g_bcsh_cap ? 2 * g_bcsh_cap : 16; if (cap > BCSH_MAX) cap = BCSH_MAX;
             bcsh_ent *next = realloc(g_bcsh, (size_t)cap * sizeof *next);
             if (!next) { VRED_ONCE("block-compressed render targets: could not grow the shadow table"); return NULL; }
             g_bcsh = next; g_bcsh_cap = cap;
