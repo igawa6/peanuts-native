@@ -44,12 +44,12 @@ typedef struct { _Atomic uint64_t cnt; void *fn; } nvn_slot_t;
 nvn_slot_t nvn_slot[NVN_NFUNC];                 // The thunk accesses it by i*16; the layout must not change
 _Static_assert(sizeof(nvn_slot_t) == 16, "the trampolines are addressed in 16-byte steps");
 extern void *nvn_thunk[NVN_NFUNC], *nvn_thunk_fast[NVN_NFUNC];
-// Call counts (the counting trampolines, nvn_thunks.S): only when asked for (DM_NVN_COUNT=1, or a per-frame table DM_NVN_TSV with its call rows; DM_NVN_TSV_CALLS=0
+// Call counts (the counting trampolines, nvn_thunks.S): only when asked for (DM_NVN_TSV_CALLS=1, or a per-frame table DM_NVN_TSV with its call rows; DM_NVN_TSV_CALLS=0
 // writes only the timing rows): each count is an atomic add on a cache line every recording thread shares. Otherwise the game gets the uncounted trampolines and the
 // per-frame call lines are not written (nxnative e250bb8b)
 static int nvn_counting(void) {
     static int v = -1;
-    if (v < 0) { const char *e = getenv("DM_NVN_COUNT"), *c = getenv("DM_NVN_TSV_CALLS"); v = (e && atoi(e)) || (getenv("DM_NVN_TSV") && !(c && !atoi(c))); }
+    if (v < 0) { const char *c = getenv("DM_NVN_TSV_CALLS"); v = c ? atoi(c) != 0 : getenv("DM_NVN_TSV") != NULL; }
     return v;
 }
 extern const char *nvn_names[NVN_NFUNC];
@@ -2197,7 +2197,7 @@ static void dump_frame(void) {
     }
     uint64_t total = 0; unsigned nfn = 0;
     char line[8192]; size_t o = 0; line[0] = 0;
-    if (!nvn_counting()) { if (!g_frame) LOG("[nvn] call counts off (DM_NVN_COUNT=1 turns them on)"); g_frame++; cs_dump(); goto counts_done; }
+    if (!nvn_counting()) { if (!g_frame) LOG("[nvn] call counts off (DM_NVN_TSV_CALLS=1 turns them on)"); g_frame++; cs_dump(); goto counts_done; }
     for (unsigned i = 0; i < NVN_NFUNC; i++) {
         uint64_t c = atomic_load(&nvn_slot[i].cnt), d = c - g_prev[i];
         g_prev[i] = c;
