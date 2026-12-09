@@ -55,6 +55,8 @@ SCALAR = {
     'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # PEANUTS: vka_tex.c storage_mode / vka_tex_mirror_mip (game.tsv sparse_plain_all)
     'BASELINE': ('baseline', 'int'),   # PEANUTS: vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
     'ADDRESS_SPACE': ('address_space', 'int'),   # hle_svc.c mem_init_once, guest_layout.h (game.tsv address_space, the NPDM's address space type)
+    'IKB_APPEAR_DELAY': ('ikb_appear_delay', 'int'),   # PEANUTS: hle_swkbd.c h_ikb_Appear (game.tsv ikb_appear_delay)
+    'IKB_WORD_GUARD': ('ikb_word_guard', 'int'),   # PEANUTS: hle_swkbd.c h_ikb_UnsetWords (game.tsv ikb_word_guard)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {'NVN_API_MAJOR': 'nvn_api_major', 'NVN_API_MINOR': 'nvn_api_minor'}
@@ -93,6 +95,8 @@ LAYOUT = [
     ('sparse_plain_all', 'u32'),   # PEANUTS
     ('baseline', 'u32'),   # PEANUTS
     ('address_space', 'u32'),
+    ('ikb_appear_delay', 'u32'),   # PEANUTS
+    ('ikb_word_guard', 'u32'),   # PEANUTS
 ]
 
 
@@ -413,9 +417,11 @@ FIELD_NOTES = {
     'baseline': 'PEANUTS: game.tsv baseline (vka_ctl.c gate_default: below a default gate\'s epoch the game keeps its old default)',
     'gpu_ts_segment': "game.tsv gpu_timestamps: 0 not set (the host's default, segment), 1 segment, 2 submission (dm/gfx/nvn/nvn_gpu_ts.h)",
     'address_space': "game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)",
+    'ikb_appear_delay': 'PEANUTS: game.tsv ikb_appear_delay (hle_swkbd.c h_ikb_Appear)',
+    'ikb_word_guard': 'PEANUTS: game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)',
 }
 # Scalar macros whose call sites want an int (the field itself keeps its LAYOUT width): the #define casts, and the dump files print it as %d.
-INT_CAST = {'MOVIE_NV12_COLORSPACE'}
+INT_CAST = {'MOVIE_NV12_COLORSPACE', 'IKB_APPEAR_DELAY'}
 # The C declaration of every LAYOUT field that is not a plain u32 / u64 / char[N] / u32[N]: arrays and row arrays, whose row types and caps live in profile_rt.h.
 ARRAY_DECL = {
     'modules': 'char modules[DM_PROFILE_MODULES_CAP][32]',

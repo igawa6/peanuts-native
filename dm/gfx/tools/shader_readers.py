@@ -16,14 +16,25 @@
 # same magic or tag (peanuts/tests/test_shader_readers.py, which also tries each reader's claim on a sample of its own).
 # The order is the order the readers had in scan_file_in: a reader of '*' jobs comes before linkdata, the catch-all of archive jobs, and a reader of
 # plain files that may give the file back (bnd2_v2, heaps, ycd, hvp, eabig, rdhs) before the ones a file of its kind could also look like.
+#
+# Readers of main's own data (MAIN, below): split_once calls scan_main on each main (one per build tag) after its built-in readers (BNSH, GLSLC,
+# YEBIS, Retro) and before raw_shaders. A main reader module holds:
+#   scan_main  scan_main(ss, img, label) → [(label, stage, control section, code area), ...]; [] at once for a main that is not one (a cheap test first:
+#              it runs on every game's main)
+#   TAG        the label tag of its shaders ('#<NAME>@'); SINGLE_STAGE (optional) the tags whose every shader is a program of one stage
+#   KIND       (optional) its name in shader_map.tsv's kind line, shown only when one of its shaders is in the map
 import ssr_vfs3, ssr_arh, ssr_nlg, ssr_idrk, ssr_trinity, ssr_pdat, ssr_zip, ssr_ue_legacy, ssr_ue_io, ssr_frostbite, ssr_pkz, ssr_cra, ssr_d3cpk
 import ssr_ttdat, ssr_cpk, ssr_mvgl, ssr_kpka, ssr_smash_arc, ssr_drp, ssr_bdt, ssr_linkdata, ssr_bnd2_v2, ssr_bnd2, ssr_p3a, ssr_iga, ssr_heaps, ssr_kt, ssr_ue3
+import ssr_vc2k_main
 import ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs
 
 ANY_JOB = '*'
 ORDER = (ssr_vfs3, ssr_arh, ssr_nlg, ssr_idrk, ssr_trinity, ssr_pdat, ssr_zip, ssr_ue_legacy, ssr_ue_io, ssr_frostbite, ssr_pkz, ssr_cra, ssr_d3cpk,
          ssr_ttdat, ssr_cpk, ssr_mvgl, ssr_kpka, ssr_smash_arc, ssr_drp, ssr_bdt, ssr_linkdata, ssr_bnd2_v2, ssr_bnd2, ssr_p3a, ssr_iga, ssr_heaps, ssr_kt, ssr_ue3,
          ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs)
+MAIN = (ssr_vc2k_main,)
+SINGLE_STAGE = tuple(t for m in MAIN for t in getattr(m, 'SINGLE_STAGE', ()))
+KINDS = tuple((m.KIND, m.TAG) for m in MAIN if getattr(m, 'KIND', None))
 HEAD = 16   # the bytes of a file's start scan_file_in reads
 
 
@@ -52,3 +63,10 @@ def scan(ss, path, rel, head, args, found, trees):
     for r in READERS:
         if r.takes(ss, path, rel, head, args) and (res := r.scan(ss, path, rel, head, args, found, trees)) is not None: return res
     return None
+
+
+def scan_main(ss, img, label):
+    """The shaders the main readers (MAIN) find in one main's data, in MAIN's order"""
+    out = []
+    for m in MAIN: out += m.scan_main(ss, img, label)
+    return out

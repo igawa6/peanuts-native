@@ -24,6 +24,7 @@
 #include "vka_spvpatch.h"
 #include "game_profile.h"
 #include "vka_texown.h"
+#include "vka_presentpin.h"   // PEANUTS(upstream-candidate): the present's pin only on a serial miss (dm/host/tests/t_android_presentpin.c)
 #include "vka_sampfilter.h"   // PEANUTS
 #include "vka_tbuf.h"   // PEANUTS: which GPU writes keep a texel buffer from being read through the CPU's copy
 #include "vka_texcontent.h"   // PEANUTS: which first-sampled textures take their content from their storage, NVN2 and NVN1 (dm/host/tests/t_android_texcontent.c)
@@ -2683,6 +2684,22 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
 vka_img *vka_tex_acquire(uint64_t serial) {
     pthread_mutex_lock(&g_tmu); smap_ent *e = map_get(serial); vka_img *im = e ? e->im : NULL; if (im) { im->refs++; im->holds++; im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); } pthread_mutex_unlock(&g_tmu); return im;
 }
+// PEANUTS(upstream-candidate) begin: the present's window texture: no pin when its serial has an image (the present thread takes it by serial, as before), else the live image
+// over the same storage and shape that vka_tex_get would share (vka_presentpin.h). AO Tennis 2 draws each frame through a new texture object over the window texture's
+// storage, so the window textures themselves never get an image of their own (the picture was black)
+typedef struct { const tex_t *t; } pin_ctx;
+static void *pin_search(void *c) {   // g_tmu held
+    const tex_t *t = ((pin_ctx *)c)->t; vka_fmt f;
+    if (!t->mem || !vka_fmt_of(t->d.format, &f)) return NULL;
+    int lk; for (vka_img *o = live_first(t->mem, &lk); o; o = live_next(o, t->mem, &lk)) if (same_shape(o, t, &f, 0)) { o->refs++; o->holds++; o->last_frame = vka_frame(); o->last_fence = vka_fence_last(); return o; }
+    return NULL;
+}
+vka_img *vka_tex_acquire_tex(const tex_t *t) {
+    pin_ctx c = {t};
+    pthread_mutex_lock(&g_tmu); smap_ent *e = map_get(t->serial); vka_img *im = vka_present_pin(e ? e->im : NULL, pin_search, &c); pthread_mutex_unlock(&g_tmu);
+    return im;
+}
+// PEANUTS(upstream-candidate) end
 // References to the live images (at most max), for the replayer's dumps; each dropped with vka_tex_drop. Returns how many were taken
 int vka_tex_live_refs(vka_img **out, int max) {
     pthread_mutex_lock(&g_tmu); int n = 0;

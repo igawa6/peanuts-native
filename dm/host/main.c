@@ -66,6 +66,7 @@ static void fastboot_apply(void) {
     char *s = strdup(DM_GAME_FASTBOOT_ENV), *save = NULL; if (!s) return;
     for (char *kv = strtok_r(s, " ", &save); kv; kv = strtok_r(NULL, " ", &save)) {
         char *eq = strchr(kv, '='); if (!eq) continue; *eq = 0;
+        if (!strncmp(kv, "PN_ONLINE", 9) || !strncmp(kv, "PN_NEXTENDO_", 12)) { LOG("[RED] DM_FASTBOOT: %s: online play's keys are the launcher's, not taken", kv); continue; }   // PEANUTS (dev.peanuts.online.OnlineEnv)
         int had = getenv(kv) != NULL; if (!had) setenv(kv, eq + 1, 0);
         LOG("DM_FASTBOOT: %s=%s%s", kv, had ? getenv(kv) : eq + 1, had ? " (set by the environment, kept)" : "");
     }
