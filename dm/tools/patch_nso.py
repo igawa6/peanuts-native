@@ -11,6 +11,8 @@
 #     (unity_tsb_sites, unity_tsb_on; any other module is left as it is; a profile's `rule unity_tsb` row only makes a module where nothing has the shape a [RED] line, or with a count one where fewer change)
 #   a task ring of Batman: Arkham Knight's Unreal Engine 3 shape (items at [q], tail +0x18, head +0x1c, 16-bit indices), in a module where both its push and its pop are proven: dmb ishst / dmb ishld
 #     in the place of a reload of the tail / the head (ue3_ring_sites; a profile's `rule ue3_task_ring <count>` row makes a module where fewer sites change a [RED] line)
+#   Unreal Engine 3's GMalloc setup in main (the allocator's inlined constructor, 37 GB of pools) → b to its static guard's release, the host's allocator in the object (ue3_gmalloc_sites;
+#     exactly one proven setup, or no change; a profile's `rule ue3_gmalloc` row makes a main where none is cut a [RED] line)
 #   the completer of Trinity's per-frame rendezvous: dmb ish between its flag store and its load of the state word (trinity_completer_sites; exactly one such function in a module, or no change)
 #   spin wait loops     → a copy whose back-edges pass a spin gate (the host yields there; a busy poll costs nothing on the Switch, see "Spin waits")
 #   Registered cuts (CUTS of the patch files, restricted by NSO build ID, see "Registered patches"): before rewriting, the original bytes are asserted one by one and any mismatch aborts; results are listed in <name>.cuts.tsv
@@ -250,6 +252,132 @@ if UE_CALLS:
         struct.pack_into('<I', IMG, call_off, NOP)
     print(f'{NAME}: {ue_why}')
 elif ue_why.startswith('[RED] '): print(f'[RED] {NAME}: {ue_why[6:]}: Unreal\'s own allocator runs')
+
+# ---- Unreal Engine 3's GMalloc setup (main: ue3_gmalloc_sites finds it by its own code, without a build ID; rule ue3_gmalloc) ----
+# Unreal Engine 3 with a backported binned allocator (Batman: Arkham Knight) makes its allocator once, under a static guard, in place in the bss, in the function behind GMalloc, which
+# inlines the allocator's constructor: that reserves 1 GB for its tables and 37 GB for its pools (0x940000000), which a phone or an iPhone cannot give. There is no name to find
+# (FMallocBinned3 above), so the setup is found by its code, each link proven or nothing is cut:
+#   the guard's fast check  adrp xG; add (G); ldarb wK, [xG]; adrp xO; add (O, the object; or the object's pair first); tbz wK, #0, P   then F
+#   its acquire          P: adrp x0; add (G); bl ACQ; adrp xO; add (O); cbz w0, F                                              then S, the construction
+#   its release          R: adrp x0; add (G); bl REL; b F   (REL is not ACQ; the first such words after the 37 GB, which lies between S and R)
+#   the construction     S: adrp xV; add (V); at most four words that neither jump, store nor write xV or xO; str xV, [xO]   (its first store: the vtable)
+#   the 37 GB            movz xN, #0x4000, lsl #16; movk xN, #9, lsl #32, a bl within eight words
+#   the vtable V         offset to top 0, exactly 25 slots of code (the next word 0), slot 0 the destructor (adrp; add of V; str to [x0]), slot 14 IsInternallyThreadSafe: mov w0, #1; ret
+#                        and the slots the host replaces (QuantizeSize 3, Malloc 4, Realloc 5, Free 6, GetAllocationSize 20) five different functions, none a stub (ret, mov then ret) or a jump
+#   F                    ldr xT, [xO]; adrp xA; str xO, [xA, #..] (GMalloc); ldr xT, [xT, #0x70] (slot 14); mov x0, xO; blr xT
+# with xO one of x19-x28 (a call keeps it) and no direct branch to S. The cut is S → b R: past the construction and its __cxa_atexit destructor straight to the guard's
+# release. F is the code every later call runs (the fast check falls through to it), and the cut reaches it with what the fast path has there: xO = O (set before the cbz, kept
+# by the release call), the same sp and the same callee-saved registers (nothing between P and S writes them); a caller-saved register means nothing after the release call.
+# The host puts its own allocator's vtable in the object before any guest code runs (dm/host/hle_uemalloc.c, layout UE3), from the fixups table (UE3_GMALLOC_OBJ, UE3_GMALLOC_VT,
+# UE3_GMALLOC_CUT) or a profile's ue_malloc row; F then stores the object in GMalloc and asks slot 14 whether to wrap it in a thread-safe proxy, as on hardware. Exactly one setup
+# in main is cut; two give a [RED] line and no cut, as does one beside an FMallocBinned3 (above). A profile's `rule ue3_gmalloc <count> <reason>` row makes a main where fewer
+# are cut a [RED] line (ue3_gmalloc_red). Found in Batman: Arkham Knight 1.0.5's main at main+0x192ec14 (b main+0x192fea4), the cut its patches.tsv had until 2026-12-09
+UE3_POOLS = (0xD2A80000, 0xF2C00120)   # movz xN, #0x4000, lsl #16; movk xN, #9, lsl #32 (| N): 0x940000000, the 37 GB UE3's allocator reserves for its pools
+UE3_NSLOT = 25   # the slots of UE3's FMalloc vtable (dm/host/hle_uemalloc.c k_lay[UE3])
+UE3_HOST_SLOTS = (3, 4, 5, 6, 20)   # QuantizeSize, Malloc, Realloc, Free, GetAllocationSize: the slots of the UE3 layout the host fills with its own functions (k_lay[UE3])
+def ue3_gmalloc_sites(img, text_end, ro_off, data_off):
+    """[(cut offset, b word, object, vtable, release)] of every UE3 GMalloc setup proven as the comment above says, by offset; the caller cuts only when there is exactly one"""
+    from ue_malloc import adrp_page, is_adrp, relocated
+    word = lambda a: struct.unpack_from('<I', img, a)[0] if 0 <= a and a + 4 <= text_end else None
+    rel_ = []
+    def q(a):   # the 64-bit value at a, its relative relocation applied
+        if not rel_: rel_.append(relocated(img))
+        return rel_[0].get(a, struct.unpack_from('<Q', img, a)[0]) if 0 <= a and a + 8 <= len(img) else None
+    def addr(a, d):   # adrp xd at a and add xd, xd, #lo at a + 4: the address they make, else None
+        w0, w1 = word(a), word(a + 4)
+        if w0 is None or w1 is None or not is_adrp(w0, d) or w1 & 0xFFC003FF != 0x91000000 | d << 5 | d: return None
+        return adrp_page(w0, a) + (w1 >> 10 & 0xFFF)
+    def to(a, w, bits, shift):   # the target of the pc-relative branch w at a, its offset bits wide from bit shift
+        d = w >> shift & (1 << bits) - 1
+        return a + 4 * (d - ((d >> (bits - 1)) << bits))
+    def bl_to(a):
+        w = word(a); return to(a, w, 26, 0) if w is not None and w >> 26 == 0x25 else None
+    def b_to(a):
+        w = word(a); return to(a, w, 26, 0) if w is not None and w >> 26 == 0x05 else None
+    targets_ = []
+    def targeted(t):   # whether a direct branch or call of the text jumps to t (data in the text read as a branch can only refuse a site)
+        if not targets_:
+            out = set(); table = bytes(int(0x14 <= x <= 0x17 or 0x94 <= x <= 0x97 or x in (0x54, 0x34, 0x35, 0xB4, 0xB5, 0x36, 0x37, 0xB6, 0xB7)) for x in range(256))
+            for k in re.finditer(b'\x01', bytes(img[3:text_end:4]).translate(table)):
+                a = 4 * k.start(); w = word(a); b3 = w >> 24
+                out.add(to(a, w, 26, 0) if b3 & 0x7C == 0x14 else to(a, w, 14, 5) if b3 & 0x7E == 0x36 else to(a, w, 19, 5))
+            targets_.append(out)
+        return t in targets_[0]
+    from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM, CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT
+    cs = Cs(CS_ARCH_ARM64, CS_MODE_ARM); cs.detail = True
+    def plain(a, keep):   # the word at a neither jumps, calls, returns nor stores, and writes none of the registers keep (x numbers)
+        i = next(cs.disasm(bytes(img[a:a + 4]), a), None)
+        if i is None or any(i.group(g) for g in (CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT)) or i.mnemonic.startswith(('st', 'cas', 'swp', 'ld', 'dc', 'b', 'msr', 'sys')): return False
+        try: wr = {i.reg_name(r) for r in i.regs_access()[1]}
+        except Exception: return False
+        return not wr & {f'{p}{k}' for k in keep for p in 'xw'}
+    def real(fn):   # the function at fn starts as a function of its own: not a stub that returns a constant, not a jump elsewhere
+        w0, w1 = word(fn), word(fn + 4)
+        if w0 is None or w0 == 0xD65F03C0 or w1 == 0xD65F03C0 and (w0 & 0x7F800000 == 0x52800000 or w0 & 0x7FE0FFE0 == 0x2A0003E0): return False   # ret; movz / mov wzr then ret
+        i = next(cs.disasm(bytes(img[fn:fn + 4]), fn), None)
+        return i is not None and i.mnemonic not in ('udf', 'brk', 'hlt') and not any(i.group(g) for g in (CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT))
+    def site(p):
+        # the guard's release after the reservation: adrp x0, G; add x0, x0, #g; bl REL; b F (the first such words after it)
+        r = next((a for a in range(p + 8, min(p + 0x10000, text_end - 16), 4) if addr(a, 0) is not None and bl_to(a + 8) is not None and b_to(a + 12) is not None), None)
+        if r is None: return None
+        g, rel_fn, f = addr(r, 0), bl_to(r + 8), b_to(r + 12)
+        w = word(f - 4)   # tbz wK, #0, P: the guard's fast check falls through to F
+        if w is None or w & 0xFFF80000 != 0x36000000: return None
+        k, pa = w & 31, to(f - 4, w, 14, 5)
+        ldarb = lambda a, n: word(a) is not None and word(a) & 0xFFFFFC00 == 0x08DFFC00 and word(a) >> 5 & 31 == n and word(a) & 31 == k
+        for ga, la, oa in ((f - 24, f - 16, f - 12), (f - 16, f - 8, f - 24)):   # adrp xG; add; ldarb wK, [xG]; adrp xO; add; tbz, or the object's adrp and add first
+            xg, xo = word(ga) & 31, word(oa) & 31
+            if addr(ga, xg) == g and ldarb(la, xg) and addr(oa, xo) is not None: o = addr(oa, xo); break
+        else: return None
+        if not 19 <= xo <= 28 or xo in (xg, k): return None
+        # the acquire: adrp x0, G; add x0, x0, #g; bl ACQ; adrp xO, O; add xO, xO, #o; cbz w0, F; the construction from S on
+        acq, s = bl_to(pa + 8), pa + 24
+        if addr(pa, 0) != g or acq is None or acq == rel_fn or addr(pa + 12, xo) != o or word(pa + 20) is None or word(pa + 20) & 0xFF00001F != 0x34000000 \
+                or to(pa + 20, word(pa + 20), 19, 5) != f or not s < p < r or targeted(s): return None
+        # the construction's first store: the vtable V into [xO] (adrp xV; add; at most four words that only compute; str xV, [xO])
+        xv = word(s) & 31; v = addr(s, xv)
+        if v is None or xv in (xo, 31): return None
+        at = next((a for a in range(s + 8, s + 28, 4) if word(a) == 0xF9000000 | xo << 5 | xv), None)
+        if at is None or not all(plain(a, (xv, xo)) for a in range(s + 8, at, 4)): return None
+        # V: an address point with offset to top 0 and exactly UE3_NSLOT slots of code, slot 0 the destructor that stores V into [x0], slot 14 IsInternallyThreadSafe (mov w0, #1; ret)
+        if v % 8 or o % 8 or v - 16 < ro_off or o < data_off or q(v - 16) != 0 or q(v + 8 * UE3_NSLOT) != 0: return None
+        slots = [q(v + 8 * n) for n in range(UE3_NSLOT)]
+        if not all(x and x % 4 == 0 and x < text_end for x in slots) or (word(slots[14]), word(slots[14] + 4)) != (0x52800020, 0xD65F03C0): return None
+        if not any(addr(slots[0], d) == v and word(slots[0] + 8) == 0xF9000000 | d for d in range(31)): return None
+        # the slots the host replaces (UE3_HOST_SLOTS: QuantizeSize, Malloc, Realloc, Free, GetAllocationSize) are the allocator's own functions: each its own, and none a stub
+        # (ret, or mov w0 / x0, then ret: what the slots the host leaves hold), a branch or an undecodable word
+        own = [slots[n] for n in UE3_HOST_SLOTS]
+        if len(set(own)) != len(own) or not all(real(x) for x in own): return None
+        # F: ldr xT, [xO]; adrp xA; str xO, [xA, #gm] (GMalloc); ldr xT, [xT, #0x70] (slot 14); mov x0, xO; blr xT
+        t, a_ = word(f) & 31, word(f + 4) & 31
+        if word(f) != 0xF9400000 | xo << 5 | t or not is_adrp(word(f + 4), a_) or word(f + 8) & 0xFFC003FF != 0xF9000000 | a_ << 5 | xo or len({t, a_, xo}) != 3 \
+                or word(f + 12) != 0xF9400000 | 14 << 10 | t << 5 | t or word(f + 16) != 0xAA0003E0 | xo << 16 or word(f + 20) != 0xD63F0000 | t << 5: return None
+        return s, 0x14000000 | (r - s) >> 2 & 0x3FFFFFF, o, v, r
+    found = {}
+    for n in range(31):
+        needle = struct.pack('<II', UE3_POOLS[0] | n, UE3_POOLS[1] | n); p = img.find(needle, 0, text_end)
+        while p >= 0:
+            if p % 4 == 0 and any(bl_to(p + 8 + 4 * j) is not None for j in range(8)):   # the reservation: the size in xN, a call within eight words
+                c = site(p)
+                if c: found[c[0]] = c
+            p = img.find(needle, p + 1, text_end)
+    return sorted(found.values())
+def ue3_gmalloc_red(changed, found, named, want=None):
+    """What a [RED] line says for `found` setups proven and `changed` cut, when the profile names rule ue3_gmalloc (named) with its row's count (want); None when nothing is wrong"""
+    if found > 1: return f'{found} GMalloc setups have the shape: none cut'
+    if named and changed < (want or 1): return f'the profile asks for {want or 1} GMalloc setup cut, {changed} cut' if changed or found else 'no GMalloc setup has the shape it knows: none cut'
+    return None
+UE3_GMALLOC = None   # (object, vtable, cut) of the setup cut, for the fixups table
+if NAME == 'main':
+    g3 = ue3_gmalloc_sites(bytes(IMG), TEXT_END, RO_OFF, DATA_OFF) if re.search(rb'[\x00-\x1e]\x00\xa8\xd2[\x20-\x3e]\x01\xc0\xf2', bytes(IMG[:TEXT_END])) else []
+    if len(g3) == 1 and not UE_CALLS:
+        s3, w3, o3, v3, r3 = g3[0]
+        cuts.append((s3, bytes(IMG[s3:s3 + 4]).hex(), struct.pack('<I', w3).hex(), f'UE3 GMalloc setup (rule ue3_gmalloc): the inlined allocator constructor at {s3:#x} → b {r3:#x} (the guard\'s release); object {o3:#x}, vtable {v3:#x}'))
+        struct.pack_into('<I', IMG, s3, w3); UE3_GMALLOC = (o3, v3, s3)
+        print(f'{NAME}: UE3 GMalloc setup (rule ue3_gmalloc): {s3:#x} → b {r3:#x}, the host allocator in the object at {o3:#x} (vtable {v3:#x})')
+    red = ue3_gmalloc_red(1 if UE3_GMALLOC else 0, len(g3), 'ue3_gmalloc' in PATCHES['RULES'], PATCHES['RULE_COUNTS'].get('ue3_gmalloc'))
+    if g3 and UE_CALLS: red = 'a GMalloc setup beside an FMallocBinned3: none cut'
+    if red: print(f'[RED] {NAME}: rule ue3_gmalloc: {red}: Unreal\'s own allocator runs')
 
 # ---- Unreal's engine address region (main: dm/tools/ue_region.py finds the store of its size right before nninitStartup reserves it, without a build ID) ----
 # Observation gate OBS_UE_REGION goes on that store (below), the size register in the gate number's upper bits: the host gives the region what the alias region has room for there
@@ -2789,6 +2917,7 @@ with open(P('fixups.tsv'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# {key}\t{FS_STATE_OFF:#x}\n')
     if OOT_PATCHES: f.write('# OOT_PATCHES\t1\n')
     if UE_CALLS: f.write(f'# UE_MALLOC_VT\t{UE_VT:#x}\n# UE_MALLOC_SLOT\t{UE_SLOT:#x}\n')   # PEANUTS: UE_CALLS. Unreal's FMallocBinned3 (ue_malloc.py): its vtable and the slot of its name getter, which names the slot layout
+    if UE3_GMALLOC: f.write(f'# UE3_GMALLOC_OBJ\t{UE3_GMALLOC[0]:#x}\n# UE3_GMALLOC_VT\t{UE3_GMALLOC[1]:#x}\n# UE3_GMALLOC_CUT\t{UE3_GMALLOC[2]:#x}\n')   # UE3's GMalloc setup cut (rule ue3_gmalloc): the object, its vtable and the cut, for the host's allocator (hle_uemalloc.c)
     if FPS_TARGET_PTR is not None: f.write(f'# FPS_TARGET_PTR\t{FPS_TARGET_PTR:#x}\n# FPS_TARGET_FIELD\t{FPS_TARGET_FIELD:#x}\n')   # a target frame rate the game steps by (fps_target.py)
     for n, o in UE_CVARS.items(): f.write(f'# UE_CVAR:{n}\t{o:#x}\n')   # Unreal console variables (ue_cvar.py): the TAutoConsoleVariable registered under each name
     if RENDER_SCALE: f.write('# RENDER_SCALE\t1\n')   # a render-scale stub reads state +0x10 (the loader ignores the key; dm/games/settings.py offers the setting by it)
