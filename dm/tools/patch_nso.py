@@ -9,6 +9,8 @@
 #   ldxr rt,[rn]; cbnz rt,<it>; stxr ws,rk,[rn]; cbnz ws,<it> with no dmb after it (a test-and-set lock acquire with no acquire ordering) → ldaxr (acquire_lock_sites; the games ran on the Switch's Cortex-A57 without the ordering, Apple cores need it)
 #   Unity 2018's ThreadedStreamBuffer, in every module with the Unity 2018 version string and UnityGfxDeviceWorker: the plain ldr of one side's partner word after its stlr → ldar
 #     (unity_tsb_sites, unity_tsb_on; any other module is left as it is; a profile's `rule unity_tsb` row only makes a module where nothing has the shape a [RED] line, or with a count one where fewer change)
+#   a task ring of Batman: Arkham Knight's Unreal Engine 3 shape (items at [q], tail +0x18, head +0x1c, 16-bit indices), in a module where both its push and its pop are proven: dmb ishst / dmb ishld
+#     in the place of a reload of the tail / the head (ue3_ring_sites; a profile's `rule ue3_task_ring <count>` row makes a module where fewer sites change a [RED] line)
 #   the completer of Trinity's per-frame rendezvous: dmb ish between its flag store and its load of the state word (trinity_completer_sites; exactly one such function in a module, or no change)
 #   spin wait loops     → a copy whose back-edges pass a spin gate (the host yields there; a busy poll costs nothing on the Switch, see "Spin waits")
 #   Registered cuts (CUTS of the patch files, restricted by NSO build ID, see "Registered patches"): before rewriting, the original bytes are asserted one by one and any mismatch aborts; results are listed in <name>.cuts.tsv
@@ -953,6 +955,152 @@ if UNITY_2018:
     red = unity_tsb_red(len(tsb) if tsb_on else 0, len(tsb_ordered), tsb_named, PATCHES['RULE_COUNTS'].get('unity_tsb'))
     if red: print(f'[RED] {NAME}: Unity {UNITY_2018}: rule unity_tsb: {red}')
     else: print(f'{NAME}: Unity {UNITY_2018} ThreadedStreamBuffer: {len(tsb)} plain loads after a store-release → ldar (rule unity_tsb), {len(tsb_ordered)} ldar already')
+# The task ring of Batman: Arkham Knight's Unreal Engine 3 (rule ue3_task_ring; docs/reference/threads.md "Lock-free queues published without barriers"): items in 8-byte slots at [q],
+# the tail at q+0x18, the head at q+0x1c, 16-bit indices. The push stores the item, then the new tail, with plain stores (no lock on that side when the queue's +0x10 is set); the pop
+# (under the queue's mutex) reads the tail, then the item, with no barrier between. Apple's and the phones' cores make the stores visible, and satisfy the loads, out of order where the
+# Switch's Cortex-A57 practically never does, so a worker can see the new tail with the slot's old null and drop the item: the task never runs and its waiter waits for good.
+# The fix is pull request #340's, as the profile's cut rows had it until 2026-12-09 (dm/tools/tests/ue3_task_ring_listed.tsv): a store barrier between the push's two stores and a load
+# barrier between the pop's two loads, each in the place of a reload of the tail or the head whose value a register still holds:
+#   push  and xT, xT, #0xffff; str xI, [xR, xT, lsl #3]; ldr wC, [xQ, #0x18]; add wC, wC, #1; str wC, [xQ, #0x18]
+#      →  and xS, xT, #0xffff; str xI, [xR, xS, lsl #3]; dmb ishst;           add wC, wT, #1; (the same)
+#   pop   ldr xB, [xQ]; X; ldr wH, [xQ, #0x1c]; and xH, xH, #0xffff; ldr xD, [xB, xH, lsl #3]
+#      →  dmb ishld;    X; and xH, xB, #0xffff; ldr xB, [xQ];        (the same)
+# Each site is taken only where the rewrite is proven to compute what the code did, in the module itself (ue3_ring_sites): the register that replaces the reload was loaded from that
+# same field of xQ (ldr or ldp) on a straight path with no store, no write of xQ and no jump into it from elsewhere; in the push, xT and the scratch xS (the lowest free of x9-x15,
+# registers no call keeps) are not read again on any path before they are written, a call or a return; in the pop, X neither reads nor writes xB nor writes xH or xQ, and stores
+# nothing. A module where both halves are proven (at least one push and one pop: the ring itself is the fingerprint, as no Unreal Engine 3 string of the game's main is recorded)
+# gets every proven site; any other module is left as it is. A profile's `rule ue3_task_ring <count> <reason>` row makes a module where fewer sites change a [RED] line (ue3_ring_red)
+RING_TAIL = 0x18   # the tail's field; the head's is RING_HEAD
+RING_HEAD = 0x1C
+DMB_ISHST = 0xD5033ABF   # dmb ishst; DMB_ISHLD: dmb ishld
+DMB_ISHLD = 0xD50339BF
+def ring_and(d, n): return 0x92403C00 | n << 5 | d   # and xd, xn, #0xffff
+def ring_ldr_w(t, n, off): return 0xB9400000 | off // 4 << 10 | n << 5 | t   # ldr wt, [xn, #off]
+def ring_str_w(t, n, off): return 0xB9000000 | off // 4 << 10 | n << 5 | t   # str wt, [xn, #off]
+def ring_add1(d, n): return 0x11000400 | n << 5 | d   # add wd, wn, #1
+def ring_str_x(t, n, m): return 0xF8207800 | m << 16 | n << 5 | t   # str xt, [xn, xm, lsl #3]
+def ring_ldr_x(t, n, m): return 0xF8607800 | m << 16 | n << 5 | t   # ldr xt, [xn, xm, lsl #3]
+def ring_ldr_q(t, n): return 0xF9400000 | n << 5 | t   # ldr xt, [xn]
+def ue3_ring_sites(img, ranges):
+    """[(kind 'push' or 'pop', offset of its first word, [(offset, new word), ...])] of the task ring's proven sites (the comment above), or [] when the module does not have both halves"""
+    from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM, CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT
+    from capstone.arm64 import ARM64_OP_MEM, ARM64_OP_REG
+    cs = Cs(CS_ARCH_ARM64, CS_MODE_ARM); cs.detail = True
+    word = lambda o: struct.unpack_from('<I', img, o)[0]
+    within = lambda o: any(s <= o and o + 4 <= e for s, e in ranges)
+    def look(o):
+        """(mnemonic, kind: 'flow' / 'cond' / 'call' / 'ret' / 'jump' / 'store' / '', registers read, registers written) of the word at o; None when it does not decode"""
+        i = next(cs.disasm(bytes(img[o:o + 4]), o), None)
+        if i is None: return None
+        try: rd, wr = i.regs_access()
+        except Exception: return None
+        nums = lambda rs: {int(n[1:]) for n in (i.reg_name(r) for r in rs) if n and n[0] in 'xw' and n[1:].isdigit()}
+        m = i.mnemonic
+        # Capstone 5's access lists are not to be trusted alone (cmp w8, w9 gives w8 as written and not read): every register an operand names after the first, and every address
+        # register, is read too; the first is read as well by a compare, a test, a conditional branch, a store and the instructions that keep part of it, and a compare writes none
+        ops = list(i.operands); rd, wr = nums(rd), nums(wr)
+        regs = lambda o: [o.reg] if o.type == ARM64_OP_REG else [r for r in (o.mem.base, o.mem.index) if r] if o.type == ARM64_OP_MEM else []
+        rd |= nums([r for o in ops[1:] for r in regs(o)] + [r for o in ops[:1] if o.type == ARM64_OP_MEM for r in regs(o)])
+        keeps = m in ('cmp', 'cmn', 'tst', 'ccmp', 'ccmn', 'movk', 'bfi', 'bfxil', 'bfm', 'bfc', 'cbz', 'cbnz', 'tbz', 'tbnz')
+        if ops and (keeps or m.startswith(('st', 'cas', 'swp'))): rd |= nums(regs(ops[0]))
+        if m in ('cmp', 'cmn', 'tst', 'ccmp', 'ccmn'): wr -= nums(regs(ops[0])) if ops else set()
+        if i.group(CS_GRP_RET): k = 'ret'
+        elif i.group(CS_GRP_CALL): k = 'call'
+        elif m.startswith('b.') or m in ('cbz', 'cbnz', 'tbz', 'tbnz'): k = 'cond'
+        elif m == 'b': k = 'jump'
+        elif i.group(CS_GRP_JUMP) or i.group(CS_GRP_INT) or m in ('brk', 'hlt', 'udf', 'eret'): k = 'flow'
+        elif m.startswith(('st', 'cas', 'swp', 'dc')) or re.match(r'ld(add|clr|eor|set|smax|smin|umax|umin)', m): k = 'store'
+        else: k = ''
+        return m, k, rd, wr
+    def loaded(at, reg, q, off):
+        """The offset of the load that put field q+off in wreg on the straight path before at (ldr, or ldp with wreg at off), or None"""
+        for a in range(at - 4, max(0, at - 4 * 32) - 4, -4):
+            if not within(a): return None
+            w = word(a)
+            if w == ring_ldr_w(reg, q, off): return a
+            if w & 0xFFC00000 == 0x29400000 and w >> 5 & 31 == q:   # ldp wt, wt2, [xq, #imm]
+                imm = ((w >> 15 & 0x7F) ^ 0x40) - 0x40 << 2; t, t2 = w & 31, w >> 10 & 31
+                if t != t2 and (t == reg and imm == off or t2 == reg and imm + 4 == off): return a
+            i = look(a)
+            if i is None or i[1] not in ('', 'cond') or reg in i[3] or q in i[3]: return None
+        return None
+    def dead(start, regs, budget=256):
+        """Whether none of regs (of x9-x15) is read on any path from start before it is written, a call or a return"""
+        todo, seen = [(start, frozenset(regs))], set()
+        while todo:
+            a, live = todo.pop()
+            if not live or (a, live) in seen: continue
+            seen.add((a, live))
+            if len(seen) > budget or not within(a): return False
+            i = look(a)
+            if i is None or live & i[2] or i[1] == 'flow': return False
+            if i[1] in ('call', 'ret'): continue
+            live = live - i[3]
+            if i[1] in ('jump', 'cond'):
+                w = word(a)
+                if i[1] == 'jump' or w >> 24 in range(0x14, 0x18): d = w & 0x3FFFFFF; d -= (d >> 25) << 26
+                elif w >> 25 & 0x3F == 0x1B: d = w >> 5 & 0x3FFF; d -= (d >> 13) << 14   # tbz / tbnz
+                else: d = w >> 5 & 0x7FFFF; d -= (d >> 18) << 19   # b.cond, cbz / cbnz
+                todo.append((a + 4 * d, live))
+                if i[1] == 'jump': continue
+            todo.append((a + 4, live))
+        return True
+    found = []   # (kind, first word, window start, window end, [(offset, new word)])
+    for s, e in ranges:
+        for t in range(9, 16):   # the push: and xT, xT, #0xffff with xT one of x9-x15
+            needle = struct.pack('<I', ring_and(t, t)); p = img.find(needle, s, e - 20)
+            while p >= 0:
+                if p % 4 == 0:
+                    st, ld, ad, st2 = word(p + 4), word(p + 8), word(p + 12), word(p + 16)
+                    i_, r, q, c = st & 31, st >> 5 & 31, ld >> 5 & 31, ld & 31
+                    if st == ring_str_x(i_, r, t) and ld == ring_ldr_w(c, q, RING_TAIL) and ad == ring_add1(c, c) and st2 == ring_str_w(c, q, RING_TAIL) \
+                            and 31 not in (i_, r, q, c) and len({t, r, q}) == 3 and t != i_ and c not in (q, t, r):
+                        sx = next((x for x in range(9, 16) if x not in (t, i_, r, q, c)), None)
+                        src = loaded(p, t, q, RING_TAIL)
+                        if sx is not None and src is not None and dead(p + 20, (t, sx)):
+                            found.append(('push', p, src + 4, p + 16, [(p, ring_and(sx, t)), (p + 4, ring_str_x(i_, r, sx)), (p + 8, DMB_ISHST), (p + 12, ring_add1(c, t))]))
+                p = img.find(needle, p + 1, e - 20)
+        for h in range(0, 31):   # the pop: ldr wH, [xQ, #0x1c]; and xH, xH, #0xffff
+            needle = struct.pack('<I', ring_and(h, h)); p = img.find(needle, max(s, 12), e - 8)
+            while p >= 0:
+                a = p - 12   # the pop's first word: ldr xB, [xQ]
+                if p % 4 == 0:
+                    lq, ld, li = word(a), word(p - 4), word(p + 4)
+                    b_, q, x = lq & 31, lq >> 5 & 31, look(a + 4)
+                    if lq == ring_ldr_q(b_, q) and ld == ring_ldr_w(h, q, RING_HEAD) and li & 0xFFFFFFE0 == ring_ldr_x(0, b_, h) and 31 not in (b_, q) and len({b_, q, h}) == 3 \
+                            and x is not None and x[1] == '' and b_ not in x[2] | x[3] and not {h, q} & x[3]:
+                        src = loaded(a, b_, q, RING_HEAD)
+                        if src is not None:
+                            found.append(('pop', a, src + 4, a + 12, [(a, DMB_ISHLD), (a + 8, ring_and(h, b_)), (a + 12, ring_ldr_q(b_, q))]))
+                p = img.find(needle, p + 1, e - 8)
+    if not {'push', 'pop'} <= {f[0] for f in found}: return []
+    # another path that jumps into a window (between the load that gave the register and the last rewritten word) did not load it: such a site is left
+    inside = {o for f in found for o in range(f[2], f[3] + 4, 4)}
+    targets = set()
+    for s, e in ranges:
+        n = max(0, (e - s) // 4)
+        for k in re.finditer(b'\x01', bytes(img[s + 3:s + 4 * n:4]).translate(BRANCH_B3)):   # byte 3 of b, b.cond, cbz / cbnz, tbz / tbnz
+            a = s + 4 * k.start(); w = word(a); b3 = w >> 24
+            if 0x14 <= b3 <= 0x17: d = w & 0x3FFFFFF; d -= (d >> 25) << 26
+            elif b3 & 0x7E == 0x36: d = w >> 5 & 0x3FFF; d -= (d >> 13) << 14
+            else: d = w >> 5 & 0x7FFFF; d -= (d >> 18) << 19
+            if a + 4 * d in inside: targets.add(a + 4 * d)
+    found = [f for f in found if not any(o in targets for o in range(f[2], f[3] + 4, 4))]
+    if not {'push', 'pop'} <= {f[0] for f in found}: return []
+    return [(k, a, words) for k, a, _, _, words in sorted(found, key=lambda f: f[1])]
+def ue3_ring_red(changed, named, want=None):
+    """What a [RED] line says when the profile names rule ue3_task_ring (named) with the count its row asks for (want) and `changed` sites changed; None when nothing is wrong"""
+    if not named: return None
+    if want is not None and changed < want: return f'the profile asks for {want} sites changed, {changed} changed: {want - changed} short'
+    if want is None and not changed: return 'no push and pop of the task ring have the shape it knows: none changed'
+    return None
+ring = ue3_ring_sites(IMG, CODE_RANGES)
+for kind, at, words in ring:
+    for o, w in words: struct.pack_into('<I', IMG, o, w)
+    stat('ue3_task_ring')
+red = ue3_ring_red(len(ring), 'ue3_task_ring' in PATCHES['RULES'], PATCHES['RULE_COUNTS'].get('ue3_task_ring'))
+if red: print(f'[RED] {NAME}: rule ue3_task_ring: {red}')
+elif ring: print(f'{NAME}: task ring (rule ue3_task_ring): ' + ', '.join(f'{k} at {a:#x}' for k, a, _ in ring) + ': dmb ishst / dmb ishld in the place of a reload')
 def trinity_completer_sites(img, ranges):
     """Offsets of the completer of Trinity's per-frame rendezvous (Game Freak; Pokémon Scarlet 1.0.0 main+0x28f872c, 4.0.0 main+0x2d0010c):
       stp x29,x30,[sp,#-0x20]!; stp x20,x19,[sp,#0x10]; mov x29,sp; ldr x8,[x0,#imm]; mov w9,#1; strb w9,[x8,#A]; ldrb w9,[x8,#A+1]; cbz w9,..;
