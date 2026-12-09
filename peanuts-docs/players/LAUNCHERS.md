@@ -77,7 +77,7 @@ use either:
 
 | Component | Name | Notes |
 |---|---|---|
-| Upstream's alias | `<applicationId>/<applicationId>.Launch` | documented in `peanuts-docs/development/android/FRONTENDS.md`; the alias name itself changes with the build (`-PnxApp=peanuts` gives `dev.nxnative.android.peanuts`, the release app gives `dev.bananative.android`) |
+| Upstream's alias | `<applicationId>/<applicationId>.Launch` | documented in `peanuts-docs/development/android/FRONTENDS.md`; the alias name itself follows the build's application ID (`dev.nxnative.android.peanuts` for Peanuts Native) |
 | Peanuts' alias | `<applicationId>/dev.peanuts.launch.LaunchActivity` | the alias name is fixed; only the package before the `/` changes between builds, so a frontend's player template needs no per-build text substitution beyond that package name |
 
 Both accept the same intent forms (`peanuts-docs/development/android/FRONTENDS.md` "What the app accepts" has the full list):
