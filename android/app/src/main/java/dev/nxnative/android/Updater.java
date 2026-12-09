@@ -23,7 +23,6 @@ import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.text.style.URLSpan;
 import android.util.Log;
-import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -413,13 +412,11 @@ final class Updater {
     }
 
     private static void download(Activity a, UpdateCheck.Update u) {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        TextView st = Ui.body(a, "Starting…");
-        box.addView(st);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+        TextView st = box.text("Starting…");
         ProgressBar bar = Ui.progress(a);
         bar.setMax(1000);
-        Ui.add(box, bar, 12);
+        box.under(bar);   // the bar under its state line
         final boolean[] cancel = {false};
         AlertDialog d = Ui.sheet(a, "Downloading " + u.tag(), box).setCancelable(false).setNegativeButton("Cancel", (x, w) -> cancel[0] = true).show();
         Context app = a.getApplicationContext();

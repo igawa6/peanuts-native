@@ -544,11 +544,10 @@ final class GameSettings {
         String[] labels = {"Game default (" + gpuTsName(p == null ? "segment" : p.gpuTs) + ")", "Per segment", "Per submission"};
         String m = Prefs.gpuTs(a, g.titleId);
         int checked = m == null ? 0 : 1 + Math.max(0, Arrays.asList(GPU_TS).indexOf(m));
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
         AlertDialog[] d = new AlertDialog[1];
-        box.addView(Ui.small(a, "Per segment: the game's timestamps see the real GPU time, so its dynamic resolution can adapt. Per submission: one time for the whole "
-                + "submission (the older behaviour). A DM_NVN_GPU_TS line in env.txt wins."));
+        box.text("Per segment: the game's timestamps see the real GPU time, so its dynamic resolution can adapt. Per submission: one time for the whole "
+                + "submission (the older behaviour). A DM_NVN_GPU_TS line in env.txt wins.");
         android.widget.RadioGroup rg = new android.widget.RadioGroup(a);
         for (int k = 0; k < labels.length; k++) {
             android.widget.RadioButton rb = new android.widget.RadioButton(a);
@@ -562,7 +561,7 @@ final class GameSettings {
             d[0].dismiss();
             done.run();
         });
-        Ui.add(box, rg, 8);
+        box.group(rg);
         d[0] = Ui.sheet(a, "GPU timing · " + g.name, box).setNegativeButton("Cancel", null).show();
     }
 
@@ -593,11 +592,10 @@ final class GameSettings {
         java.util.Map<String, String> rows = packScenes(g);
         File pd = g.packDir != null ? new File(g.packDir) : null;
         String recPreset = Prefs.rec(a, g.titleId, Recommend.RES_PRESET);   // this phone's recommended preset (Prefs.recommended), named in its line
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
         AlertDialog[] d = new AlertDialog[1];
         boolean simple = Prefs.simpleRes(a, g.titleId);
-        box.addView(Ui.small(a, ResPresets.NOTE + " Menus and text follow the window. Sizes marked about are estimates. The 3D pictures are made from your game files when the game is prepared."));
+        box.text(ResPresets.NOTE + " Menus and text follow the window. Sizes marked about are estimates. The 3D pictures are made from your game files when the game is prepared.");
         android.widget.RadioGroup rg = new android.widget.RadioGroup(a);
         for (int k = 0; k <= (simple ? ps.size() - 1 : ps.size()); k++) {   // the tester rows add Advanced after the presets
             android.widget.RadioButton rb = new android.widget.RadioButton(a);
@@ -618,7 +616,7 @@ final class GameSettings {
             d[0].dismiss();
             done.run();
         });
-        Ui.add(box, rg, 8);
+        box.group(rg);
         d[0] = Ui.sheet(a, "Resolution \u00b7 " + g.name, box).setNegativeButton("Cancel", null).show();
     }
 
@@ -643,15 +641,14 @@ final class GameSettings {
         labels[0] = "Game default (its own dynamic resolution)";
         for (int k = 0; k < ps.size(); k++) labels[k + 1] = ps.get(k).label;
         SceneRes.Preset cur = SceneRes.of(ps, Prefs.sceneRes(a, g.titleId));
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
         AlertDialog[] d = new AlertDialog[1];
         boolean args = ps.stream().allMatch(SceneRes.Preset::arg);
-        box.addView(Ui.small(a, args
+        box.text(args
                 ? "The 3D scene as a share of the picture, set through the game's own settings: higher is sharper and slower, menus and text stay sharp. "
                   + "Sizes are the most the game draws; under load its dynamic resolution lowers them. Applies at the next start. A DM_GAME_ARGS_ADD line in env.txt wins."
                 : "The 3D scene as a scale of the window's upscaler output, before the upscaler takes it to the window: lower is faster and softer. Menus and text stay sharp. "
-                  + "Made from your game files when the game is prepared; applies at the next start. A DM_ROMFS_OVERLAY line in env.txt wins."));
+                  + "Made from your game files when the game is prepared; applies at the next start. A DM_ROMFS_OVERLAY line in env.txt wins.");
         android.widget.RadioGroup rg = new android.widget.RadioGroup(a);
         for (int k = 0; k < labels.length; k++) {
             android.widget.RadioButton rb = new android.widget.RadioButton(a);
@@ -666,7 +663,7 @@ final class GameSettings {
             d[0].dismiss();
             done.run();
         });
-        Ui.add(box, rg, 8);
+        box.group(rg);
         d[0] = Ui.sheet(a, "3D scene · " + g.name, box).setNegativeButton("Cancel", null).show();
     }
 
@@ -880,10 +877,9 @@ final class GameSettings {
         t.setTextSize(13);
         t.setHint("DM_WATCH_STALL=25");
         t.setText(Prefs.gameEnv(a, g.titleId));
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(Ui.small(a, "KEY=VALUE lines for the host, one a line (# starts a comment). They come after env.txt and win over it, for " + g.name + " only."));
-        Ui.add(box, t, 8);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+        box.text("KEY=VALUE lines for the host, one a line (# starts a comment). They come after env.txt and win over it, for " + g.name + " only.");
+        box.group(t);
         Ui.sheet(a, "Extra environment · " + g.name, box).setPositiveButton("Save", (x, w) -> { Prefs.gameEnv(a, g.titleId, t.getText().toString()); done.run(); })
                 .setNeutralButton("Clear", (x, w) -> { Prefs.gameEnv(a, g.titleId, null); done.run(); }).setNegativeButton("Cancel", null).show();
     }

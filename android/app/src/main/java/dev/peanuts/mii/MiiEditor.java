@@ -913,7 +913,9 @@ public final class MiiEditor extends Activity {
         e.setText(m.name);
         e.setSingleLine(true);
         e.setFilters(new InputFilter[] {new InputFilter.LengthFilter(MiiStore.NAME_MAX)});
-        AlertDialog d = PUi.sheet(this, "Name (up to " + MiiStore.NAME_MAX + " characters)", e)
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(this);   // the field in a column: PUi.sheet clears the padding of the view it gets, the field keeps its own
+        box.group(e);
+        AlertDialog d = PUi.sheet(this, "Name (up to " + MiiStore.NAME_MAX + " characters)", box)
                 .setPositiveButton("OK", Feel.confirm((x, w) -> { m.name = MiiStore.cleanName(e.getText().toString()); if (nameRow != null) nameRow.value(m.name); }))
                 .setNegativeButton("Cancel", null).create();
         Feel.dialog(d);

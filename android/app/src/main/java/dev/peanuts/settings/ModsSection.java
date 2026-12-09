@@ -438,10 +438,9 @@ public final class ModsSection {
     private void orderSheet() {
         List<ModStore.Mod> mods = ModRuntime.mods(home, titleId);
         List<String> was = folders(mods);
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        PUi.add(box, PUi.body(a, "When two mods that are on have the same file, the one higher in the list wins."), 0);
-        LinearLayout card = PUi.add(box, PUi.listCard(a), 10);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+        box.text("When two mods that are on have the same file, the one higher in the list wins.");
+        LinearLayout card = box.group(PUi.listCard(a));
         orderRows(card, mods, -1, 0);
         PUi.sheet(a, "Order of the mods", box).setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", dev.peanuts.ui.Feel.confirm((d, w) -> { if (!folders(mods).equals(was)) setOrder(folders(mods)); })).show();
@@ -758,12 +757,11 @@ public final class ModsSection {
         TextView line = PUi.body(a, text);
         AlertDialog[] shown = {null};
         if (wait) {
-            LinearLayout box = new LinearLayout(a);
-            box.setOrientation(LinearLayout.VERTICAL);
-            PUi.add(box, line, 0);
+            dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+            box.group(line);
             android.widget.ProgressBar bar = PUi.progress(a);
             bar.setIndeterminate(true);
-            PUi.add(box, bar, 14, PUi.fill());
+            box.group(bar);
             shown[0] = PUi.sheet(a, title, box).setCancelable(false).show();
         }
         renderCurrent();

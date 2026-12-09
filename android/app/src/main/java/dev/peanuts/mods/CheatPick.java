@@ -40,9 +40,7 @@ public final class CheatPick {
     public static void read(Activity a, Uri u, boolean folder, String titleId, Set<String> builds, String title, Consumer<Result> done) {
         String display = folder ? null : displayName(a, u);
         LinearLayout box = new LinearLayout(a);
-        box.setGravity(Gravity.CENTER);
-        int p = Math.round(18 * a.getResources().getDisplayMetrics().density);
-        box.setPadding(0, p, 0, p);
+        box.setGravity(Gravity.CENTER);   // the spinner as one group: Sheet gives it the column's room
         box.addView(new ProgressBar(a));
         AlertDialog wait = new dev.peanuts.ui.Sheet(a).setTitle(title).setView(box).setCancelable(false).create();
         wait.show();

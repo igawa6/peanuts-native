@@ -394,9 +394,8 @@ public final class LibrarySettings {
 
     /** The keys picker (Settings › Console › Keys, the first-run setup, the sheet's Add keys…) */
     public static void pickKeys(Activity a) {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        PUi.add(box, PUi.body(a, KEYS_FIRMWARE_GUIDANCE), 0);
+        Sheet.Body box = new Sheet.Body(a);
+        box.text(KEYS_FIRMWARE_GUIDANCE);
         PUi.sheet(a, "Firmware and keys", box)
                 .setPositiveButton("Choose keys", (d, w) -> pickFile(a, REQ_KEYS, "Pick your prod.keys"))
                 .setNegativeButton("Cancel", null).show();
@@ -419,13 +418,12 @@ public final class LibrarySettings {
     /** Settings › Console › Firmware: a folder of extracted NCAs (the old way), or a firmware .zip with the same NCAs flat inside it (stored
      * or deflated — users usually have firmware as a zip, not pre-extracted) */
     static void pickFirmwareSource(Activity a) {   // also the game sheet's and the first-run setup's firmware step
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        Sheet.Body box = new Sheet.Body(a);
         AlertDialog[] d = new AlertDialog[1];
-        PUi.add(box, PUi.body(a, "Pick the folder your firmware is extracted into, or a firmware .zip (its NCA files flat inside, stored or deflated)."), 0);
-        PUi.add(box, PUi.body(a, KEYS_FIRMWARE_GUIDANCE), 12);
-        PUi.add(box, new PUi.Setting(a, "📁", "Folder", v -> { d[0].dismiss(); pickFolder(a, REQ_FIRMWARE, "Pick your firmware folder"); }).chevron(a).view, 12);
-        PUi.add(box, new PUi.Setting(a, "🗜️", "Zip file", v -> { d[0].dismiss(); pickFile(a, REQ_FIRMWARE_ZIP, "Pick your firmware zip", "application/zip"); }).chevron(a).view, 0);
+        box.text("Pick the folder your firmware is extracted into, or a firmware .zip (its NCA files flat inside, stored or deflated).");
+        box.text(KEYS_FIRMWARE_GUIDANCE);
+        box.row(new PUi.Setting(a, "📁", "Folder", v -> { d[0].dismiss(); pickFolder(a, REQ_FIRMWARE, "Pick your firmware folder"); }).chevron(a).view);
+        box.row(new PUi.Setting(a, "🗜️", "Zip file", v -> { d[0].dismiss(); pickFile(a, REQ_FIRMWARE_ZIP, "Pick your firmware zip", "application/zip"); }).chevron(a).view);
         d[0] = PUi.sheet(a, "Firmware", box).setPositiveButton("Cancel", null).show();
     }
 
@@ -722,12 +720,10 @@ public final class LibrarySettings {
                 if (s.file.isFile() && !protectedDirect.contains(dev.peanuts.build.NspDirect.canon(s.file))) { ready.add(t); break; }
             }
         }
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(PUi.dp(a, 20), PUi.dp(a, 4), PUi.dp(a, 20), 0);
+        Sheet.Body box = new Sheet.Body(a);
         AlertDialog[] d = new AlertDialog[1];
-        if (ready.isEmpty()) PUi.add(box, PUi.small(a, "Nothing to free: no built game still has its original game files in your folders (or the library is still scanning)."), 0);
-        else PUi.add(box, PUi.small(a, "These games are built, so they play and rebuild without their original dump. Keep the original if you will add a later game update: an update can only be applied to the original."), 8);
+        if (ready.isEmpty()) box.text("Nothing to free: no built game still has its original game files in your folders (or the library is still scanning).");
+        else box.text("These games are built, so they play and rebuild without their original dump. Keep the original if you will add a later game update: an update can only be applied to the original.");
         for (LibraryScanner.Title t : ready) {
             for (LibraryScanner.Source s : t.originals) {
                 if (!s.file.isFile() || protectedDirect.contains(dev.peanuts.build.NspDirect.canon(s.file))) continue;
@@ -753,7 +749,7 @@ public final class LibrarySettings {
                         }, "peanuts-free-space").start();
                         }))
                         .value(PUi.joined("Original " + size, f.getName()));
-                box.addView(row[0].view);
+                box.row(row[0].view);
             }
         }
         d[0] = PUi.sheet(a, "Free up space", box).setPositiveButton("Done", null).show();

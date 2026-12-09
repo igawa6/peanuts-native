@@ -32,13 +32,12 @@ public final class ModImportUi {
 
     /** "Install mod…": folder or zip, same two-choice shape as Settings › Library's "Firmware" picker */
     public static void pick(Activity a, String titleId, Runnable onFolder, Runnable onZip) {
-        android.widget.LinearLayout box = new android.widget.LinearLayout(a);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
         android.app.AlertDialog[] d = new android.app.AlertDialog[1];
-        box.addView(textBody(a, "Pick the mod's folder (with romfs/exefs inside, or an Atmosphère-layout folder), or its zip. "
-                + "No mod is downloaded or checked against a catalog, only files already on this device are added."));
-        box.addView(row(a, "📁", "Folder", v -> { d[0].dismiss(); onFolder.run(); }));
-        box.addView(row(a, "🗜️", "Zip file", v -> { d[0].dismiss(); onZip.run(); }));
+        box.text("Pick the mod's folder (with romfs/exefs inside, or an Atmosphère-layout folder), or its zip. "
+                + "No mod is downloaded or checked against a catalog, only files already on this device are added.");
+        box.row(row(a, "📁", "Folder", v -> { d[0].dismiss(); onFolder.run(); }));
+        box.row(row(a, "🗜️", "Zip file", v -> { d[0].dismiss(); onZip.run(); }));
         d[0] = sheet(a, "Install mod", box);
         d[0].show();
     }
@@ -289,13 +288,6 @@ public final class ModImportUi {
 
     // ---- tiny dialog bits (PUi lives in dev.peanuts.ui and this package deliberately does not depend on it) ----
 
-    private static android.widget.TextView textBody(Activity a, String s) {
-        android.widget.TextView t = new android.widget.TextView(a);
-        t.setText(s);
-        t.setTextSize(15);
-        return t;
-    }
-
     private static android.widget.LinearLayout row(Activity a, String emoji, String label, android.view.View.OnClickListener l) {
         android.widget.LinearLayout r = new android.widget.LinearLayout(a);
         r.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -310,8 +302,6 @@ public final class ModImportUi {
     }
 
     private static android.app.AlertDialog sheet(Activity a, String title, android.view.View content) {
-        int p = Math.round(20 * a.getResources().getDisplayMetrics().density);
-        content.setPadding(p, p / 4, p, p / 2);
         return new dev.peanuts.ui.Sheet(a).setTitle(title).setView(content).setNegativeButton("Cancel", null).create();
     }
 }

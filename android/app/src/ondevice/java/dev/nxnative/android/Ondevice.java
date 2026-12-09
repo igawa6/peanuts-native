@@ -636,14 +636,13 @@ final class Ondevice {
          * storage, PackUi; the game gets its card first, so the import has a game to go to)
          */
         void askPrepare(DumpCheck.Result r, Profile prof, String text, String where, Runnable go) {
-            LinearLayout box = new LinearLayout(a);
-            box.setOrientation(LinearLayout.VERTICAL);
-            Ui.add(box, Ui.body(a, text), 0);
-            Ui.add(box, Ui.details(a, where), 8);
-            Ui.add(box, Ui.small(a, "Have a pack made elsewhere (on a computer, or exported from another phone)?"), 16);
+            dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+            box.text(text);
+            box.add(Ui.details(a, where), dev.peanuts.ui.Sheet.LABEL);
+            box.group(Ui.small(a, "Have a pack made elsewhere (on a computer, or exported from another phone)?"));
             AlertDialog[] d = new AlertDialog[1];
-            Ui.add(box, Ui.button(a, "Use an existing pack…", Ui.Kind.SOFT, v -> { d[0].dismiss(); a.pickPackFor(r.dump, r.titleId); }), 8);
-            Ui.add(box, Ui.button(a, "Import pack…", Ui.Kind.SOFT, v -> { d[0].dismiss(); PackUi.importPick(a, a.cardFor(r.dump, r.titleId)); }), 8);
+            box.under(Ui.button(a, "Use an existing pack…", Ui.Kind.SOFT, v -> { d[0].dismiss(); a.pickPackFor(r.dump, r.titleId); }));
+            box.under(Ui.button(a, "Import pack…", Ui.Kind.SOFT, v -> { d[0].dismiss(); PackUi.importPick(a, a.cardFor(r.dump, r.titleId)); }));
             d[0] = Ui.sheet(a, "Prepare " + prof.name + "?", box).setPositiveButton("Prepare", (x, w) -> go.run()).setNegativeButton("Cancel", null).show();
         }
 
@@ -738,27 +737,32 @@ final class Ondevice {
             if (job == null) return;
             Job j = job;
             boolean running = alive() && ("running".equals(j.state()) || "paused".equals(j.state()) && !"user".equals(j.reason()) && !"timeout".equals(j.reason()));
-            LinearLayout box = new LinearLayout(a);
-            box.setOrientation(LinearLayout.VERTICAL);
+            dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
             TextView info = Ui.small(a, j.statusText(alive()) + "\n\nDump: " + j.dump() + "\nWorking files: " + j.dir() + "\nPack: " + j.pack() + "\nLogs: " + new File(j.dir(), "logs"));
             info.setTextIsSelectable(true);
-            box.addView(info);
+            box.group(info);
             android.app.AlertDialog[] d = new android.app.AlertDialog[1];
             View line = new View(a);
             line.setBackgroundColor(Ui.col(a, R.color.bn_card_stroke));
-            Ui.add(box, line, 20, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
-            Ui.add(box, Ui.button(a, "Share log", Ui.Kind.QUIET, v -> { d[0].dismiss(); dev.peanuts.ui.BuildLogUi.shareLog(a, j.titleId(), j.name(), null, null); }), 14, Ui.wrap());   // PEANUTS: Share log, the build or the game's newest run
-            if (running) Ui.add(box, Ui.small(a, "Pause first to forget or delete."), 14);
+            line.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+            box.group(line);
+            Button share = Ui.button(a, "Share log", Ui.Kind.QUIET, v -> { d[0].dismiss(); dev.peanuts.ui.BuildLogUi.shareLog(a, j.titleId(), j.name(), null, null); });   // PEANUTS: Share log, the build or the game's newest run
+            share.setLayoutParams(Ui.wrap());
+            box.group(share);
+            if (running) box.note("Pause first to forget or delete.");
             Button f = Ui.button(a, "Forget this job…", Ui.Kind.QUIET, v -> { d[0].dismiss(); forget(); });
             f.setEnabled(!running);
-            Ui.add(box, f, 10, Ui.wrap());
+            f.setLayoutParams(Ui.wrap());
+            box.group(f);
             Button w = Ui.button(a, "Delete working files…", Ui.Kind.DANGER, v -> { d[0].dismiss(); deleteWork(j, false); });
             w.setEnabled(!running);
-            Ui.add(box, w, 8, Ui.wrap());
+            w.setLayoutParams(Ui.wrap());
+            box.under(w);
             if (ownPack(j) != null) {
                 Button pk = Ui.button(a, "Delete the prepared pack too…", Ui.Kind.DANGER, v -> { d[0].dismiss(); deleteWork(j, true); });
                 pk.setEnabled(!running);
-                Ui.add(box, pk, 8, Ui.wrap());
+                pk.setLayoutParams(Ui.wrap());
+                box.under(pk);
             }
             d[0] = Ui.sheet(a, "Preparing " + j.name(), box).setPositiveButton("Done", null).show();
         }

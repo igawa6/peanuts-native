@@ -5,7 +5,6 @@ import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.widget.CheckBox;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.File;
@@ -80,10 +79,8 @@ final class StorageUi {
     private static boolean gone(Activity a) { return a.isFinishing() || a.isDestroyed(); }
 
     private static void show(MainActivity a, StorageScan.Roots r, List<Game> games, List<StorageScan.Item> items) {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        TextView total = Ui.body(a, "");
-        box.addView(total);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+        TextView total = box.text("");
         List<CheckBox> boxes = new ArrayList<>();
         List<StorageScan.Item> order = new ArrayList<>();
         Runnable sum = () -> {
@@ -91,28 +88,28 @@ final class StorageUi {
             for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) n += order.get(i).bytes;
             total.setText("Found " + StorageScan.bytes(StorageScan.total(items)) + " that can go; " + StorageScan.bytes(n) + " ticked. Saves are never listed or removed.");
         };
-        if (items.isEmpty()) Ui.add(box, Ui.small(a, "Nothing to clean up."), 8);
+        if (items.isEmpty()) box.note("Nothing to clean up.");
         for (Map.Entry<StorageScan.Kind, List<StorageScan.Item>> e : StorageScan.byKind(items).entrySet()) {
             StorageScan.Kind k = e.getKey();
-            Ui.add(box, Ui.section(a, k.title + " · " + StorageScan.bytes(StorageScan.total(e.getValue()))), 16);
-            Ui.add(box, Ui.small(a, k.about), 2);
+            box.group(Ui.section(a, k.title + " \u00b7 " + StorageScan.bytes(StorageScan.total(e.getValue()))));
+            box.note(k.about);
             for (StorageScan.Item it : e.getValue()) {
                 CheckBox cb = new CheckBox(a);
                 cb.setText(it.label + " · " + StorageScan.bytes(it.bytes));
                 cb.setChecked(k.preselected);
                 cb.setOnCheckedChangeListener((b, on) -> sum.run());
-                Ui.add(box, cb, 2);
+                box.add(cb, it == e.getValue().get(0) ? dev.peanuts.ui.Sheet.LABEL : 0);   // the kind's check boxes: one block under its heading
                 boxes.add(cb);
                 order.add(it);
             }
         }
         sum.run();
         if (!games.isEmpty()) {
-            Ui.add(box, Ui.section(a, "A game's data"), 16);
-            Ui.add(box, Ui.small(a, "A game's pack and shaders are kept while it is in your list. Remove game data… shows what it takes first."), 2);
+            box.group(Ui.section(a, "A game's data"));
+            box.note("A game's pack and shaders are kept while it is in your list. Remove game data… shows what it takes first.");
         }
         AlertDialog[] d = {null};
-        for (Game g : games) Ui.add(box, Ui.button(a, "Remove " + g.name + " data…", Ui.Kind.TONAL, v -> { d[0].dismiss(); gameData(a, r, games, g); }), 6);
+        for (Game g : games) box.under(Ui.button(a, "Remove " + g.name + " data…", Ui.Kind.TONAL, v -> { d[0].dismiss(); gameData(a, r, games, g); }));
         AlertDialog.Builder b = Ui.sheet(a, "Storage", box).setNegativeButton("Close", null);
         if (!items.isEmpty()) b.setPositiveButton("Remove ticked", (x, w) -> {
             List<StorageScan.Item> pick = new ArrayList<>();

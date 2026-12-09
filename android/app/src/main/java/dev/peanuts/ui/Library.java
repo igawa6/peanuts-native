@@ -1221,13 +1221,11 @@ public final class Library {
         buildAllRun = run;
         // The sheet shows at once (it waited 400 ms, then said nothing of how far it was: the button seemed to hang), with Cancel. Each game whose pack this
         // app does not know yet is read (seconds each on an SD card); one known from Home's check or an earlier start (PackFits) is not read again
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        TextView what = PUi.body(a, "Checking your games.");
-        PUi.add(box, what, 0);
+        Sheet.Body box = new Sheet.Body(a);
+        TextView what = box.text("Checking your games.");
         ProgressBar bar = PUi.progress(a);
         bar.setIndeterminate(true);
-        PUi.add(box, bar, 14, PUi.fill());
+        box.group(bar);
         Runnable stop = () -> { if (buildAllRun == run) buildAllRun = null; };   // Cancel or Back: the reading stops, nothing is asked
         AlertDialog wait = PUi.sheet(a, "Build all", box).setNegativeButton("Cancel", (d, w) -> stop.run()).create();
         wait.setOnCancelListener(d -> stop.run());
@@ -2023,8 +2021,7 @@ public final class Library {
 
     private void sortDialog() {
         String cur = PeanutsPrefs.librarySort(a);
-        LinearLayout wrap = new LinearLayout(a);
-        wrap.setOrientation(LinearLayout.VERTICAL);
+        Sheet.Body wrap = new Sheet.Body(a);
         android.widget.RadioGroup g = new android.widget.RadioGroup(a);
         for (int i = 0; i < LibrarySort.MODES.length; i++) {
             android.widget.RadioButton rb = new android.widget.RadioButton(a);
@@ -2035,12 +2032,12 @@ public final class Library {
             g.addView(rb);
             if (i == LibrarySort.index(cur)) rb.setChecked(true);
         }
-        wrap.addView(g, PUi.fill());
+        wrap.group(g);
         android.widget.Switch apart = new android.widget.Switch(a);
         apart.setText("Keep Ready, Build needed and Not supported yet apart");
         apart.setChecked(PeanutsPrefs.librarySortGrouped(a));
         apart.setMinHeight(PUi.dp(a, 48));
-        PUi.add(wrap, apart, 8);
+        wrap.group(apart);
         g.setOnCheckedChangeListener((x, id) -> {
             View v = g.findViewById(id);
             if (v == null) return;
@@ -2058,9 +2055,8 @@ public final class Library {
         e.setText(find);
         e.setSingleLine(true);
         e.setSelection(find.length());
-        LinearLayout wrap = new LinearLayout(a);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.addView(e, PUi.fill());
+        Sheet.Body wrap = new Sheet.Body(a);
+        wrap.group(e);
         AlertDialog d = PUi.sheet(a, "Find", wrap).setPositiveButton("Find", (x, w) -> { find = e.getText().toString().trim(); animateNext = true; render(); })
                 .setNegativeButton("Cancel", null).setNeutralButton(find.isEmpty() ? null : "Clear", (x, w) -> { find = ""; animateNext = true; render(); }).create();
         e.setOnEditorActionListener((v, id, ev) -> { find = e.getText().toString().trim(); d.dismiss(); animateNext = true; render(); return true; });
@@ -3141,8 +3137,7 @@ public final class Library {
      */
     static void chooseView(Activity a, Runnable after) {
         int cur = HomeViews.of(PeanutsPrefs.homeView(a));
-        LinearLayout wrap = new LinearLayout(a);
-        wrap.setOrientation(LinearLayout.VERTICAL);
+        Sheet.Body wrap = new Sheet.Body(a);
         android.widget.RadioGroup g = new android.widget.RadioGroup(a);
         for (int i = 0; i < HomeViews.COUNT; i++) {
             android.widget.RadioButton rb = new android.widget.RadioButton(a);
@@ -3155,7 +3150,7 @@ public final class Library {
             g.addView(rb, new android.widget.RadioGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             if (i == cur) rb.setChecked(true);
         }
-        wrap.addView(g, PUi.fill());
+        wrap.group(g);
         AlertDialog[] dlg = new AlertDialog[1];
         g.setOnCheckedChangeListener((x, id) -> {
             View v = g.findViewById(id);
@@ -3262,11 +3257,10 @@ public final class Library {
         String now = dev.peanuts.build.Kits.version(a, r.id());
         String[] step = dev.peanuts.build.Kits.fixStep(kitFixes.get(r.id()));
         String what = "Build kit " + now + " changes how " + r.name() + " is built. " + step[1] + " Your game files and saves stay as they are.";
-        LinearLayout wrap = new LinearLayout(a);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        PUi.add(wrap, PUi.body(a, what), 0);
+        Sheet.Body wrap = new Sheet.Body(a);
+        wrap.text(what);
         java.util.List<dev.peanuts.build.KitNotes.Version> h = dev.peanuts.build.Kits.history(a, r.id());
-        if (!h.isEmpty() && h.get(0).version.equals(now)) PUi.add(wrap, KitsUi.version(a, null, null, h.get(0).notes, false), 10);
+        if (!h.isEmpty() && h.get(0).version.equals(now)) wrap.group(KitsUi.version(a, null, null, h.get(0).notes, false));
         AlertDialog.Builder d = PUi.sheet(a, "A fix for " + r.name() + " is ready", wrap)
                 .setPositiveButton(step[0], (x, w) -> resumeBuild(r.title))
                 .setNegativeButton("Play now", (x, w) -> { PeanutsPrefs.kitFixSeen(a, r.id(), today()); if (r.game != null) play(r); else render(); });

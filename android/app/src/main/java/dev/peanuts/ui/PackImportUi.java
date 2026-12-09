@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
@@ -176,13 +175,12 @@ final class PackImportUi {
             notStarted(a, g, no, answer);
             return;
         }
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        PUi.add(box, PUi.body(a, "Importing " + g.name + "'s pack…"), 0);
-        PUi.add(box, PUi.small(a, "It is checked before it replaces anything."), 6);
+        Sheet.Body box = new Sheet.Body(a);
+        box.text("Importing " + g.name + "'s pack…");
+        box.note("It is checked before it replaces anything.");
         ProgressBar bar = PUi.progress(a);
         bar.setIndeterminate(true);
-        PUi.add(box, bar, 14, PUi.fill());
+        box.group(bar);
         AlertDialog wait = PUi.sheet(a, "Import pack", box).setCancelable(false).create();
         wait.show();
         PackImport.Titles titles = titles();

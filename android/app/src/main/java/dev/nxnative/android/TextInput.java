@@ -118,9 +118,7 @@ final class TextInput {
         field.setText(text);
         field.setSelection(field.getText().length());
         if (!r.guide.isEmpty()) field.setHint(r.guide);
-        float dp = a.getResources().getDisplayMetrics().density;
         FrameLayout box = new FrameLayout(a);
-        box.setPadding(Math.round(20 * dp), Math.round(8 * dp), Math.round(20 * dp), 0);
         box.addView(field);
 
         StringBuilder msg = new StringBuilder(r.sub);

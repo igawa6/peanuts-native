@@ -448,14 +448,13 @@ public final class UsersPage {
         f.setSelection(f.getText().length());
         f.setHint("Name");
         f.setContentDescription("Name");
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
         TextView label = PUi.section(a, "Name");
         label.setTextColor(PUi.col(a, R.color.bn_accent));
         label.setPadding(0, 0, 0, 0);
         label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // the field says it
-        box.addView(label);
-        PUi.add(box, f, 6);
+        box.group(label);
+        box.under(f);
         if (line == null) {
             TextView count = PUi.small(a, NameHint.count(initial));
             count.setGravity(Gravity.END);
@@ -466,11 +465,11 @@ public final class UsersPage {
                 @Override public void onTextChanged(CharSequence s, int st, int b, int c) { count.setText(NameHint.count(s.toString())); tint.run(); }
                 @Override public void afterTextChanged(android.text.Editable e) { }
             });
-            PUi.add(box, count, 4);
-            PUi.add(box, PUi.small(a, NameHint.SEEN), 8);
-            PUi.add(box, PUi.small(a, NameHint.LONG), 6);
+            box.add(count, dev.peanuts.ui.Sheet.NOTE);
+            box.note(NameHint.SEEN);
+            box.note(NameHint.LONG);
         } else {
-            PUi.add(box, PUi.small(a, line), 8);
+            box.note(line);
         }
         AlertDialog d = PUi.sheet(a, title, box).setPositiveButton(ok, Feel.confirm((x, w) -> {
             String n = UsersPort.clean(f.getText().toString());

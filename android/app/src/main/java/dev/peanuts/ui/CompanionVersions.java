@@ -29,7 +29,7 @@ public final class CompanionVersions {
     private final Runnable onClose;
     private final Handler main = new Handler(Looper.getMainLooper());
     private AlertDialog dialog;
-    private LinearLayout box;
+    private Sheet.Body box;
 
     // Loaded off the main thread by load(); read only from render() on the main thread after a main.post
     private boolean loading = true;
@@ -61,8 +61,7 @@ public final class CompanionVersions {
     }
 
     private void show() {
-        box = new LinearLayout(act);
-        box.setOrientation(LinearLayout.VERTICAL);
+        box = new Sheet.Body(act);
         render();
         dialog = PUi.sheet(act, "Versions", box).setNegativeButton("Close", null).create();
         dialog.setOnDismissListener(d -> { if (onClose != null) onClose.run(); });
@@ -157,21 +156,21 @@ public final class CompanionVersions {
         if (loading) {   // the catalog from the network: shown with the app's sliding bar, not said in words
             android.widget.ProgressBar bar = Strip.card(act);
             bar.setIndeterminate(true);
-            PUi.add(box, bar, 8);
+            box.group(bar);
             return;
         }
-        if (loadError != null && versions.isEmpty()) { PUi.add(box, PUi.body(act, "The catalog could not be loaded. Check the connection, then open it again."), 0); return; }
-        if (root == null) { PUi.add(box, PUi.body(act, "Build the game first. Its companion is installed next to the build."), 0); return; }
-        if (versions.isEmpty()) { PUi.add(box, PUi.body(act, "No dual-screen companion for this game yet."), 0); return; }
-        PUi.add(box, PUi.small(act, busy ? busyText : PUi.joined(versions.size() + (versions.size() == 1 ? " version" : " versions"), "newest first")), 0);
+        if (loadError != null && versions.isEmpty()) { box.text("The catalog could not be loaded. Check the connection, then open it again."); return; }
+        if (root == null) { box.text("Build the game first. Its companion is installed next to the build."); return; }
+        if (versions.isEmpty()) { box.text("No dual-screen companion for this game yet."); return; }
+        box.group(PUi.small(act, busy ? busyText : PUi.joined(versions.size() + (versions.size() == 1 ? " version" : " versions"), "newest first")));
         if (activeVersion != null) {
             LinearLayout actions = PUi.row(act);
             android.widget.Button removeBtn = PUi.button(act, "Remove companion", PUi.Kind.QUIET, v -> removeCompanion());
             removeBtn.setEnabled(!busy);
             actions.addView(removeBtn, PUi.wrap());
-            PUi.add(box, actions, 8);
+            box.group(actions);
         }
-        LinearLayout card = PUi.add(box, PUi.listCard(act), 14);
+        LinearLayout card = box.group(PUi.listCard(act));
         for (CompanionPort.Item item : versions) card.addView(row(item));
     }
 
@@ -219,18 +218,16 @@ public final class CompanionVersions {
         boolean isActive = item.version.equals(activeVersion);
         boolean isLocal = localVersions.contains(item.version);
         boolean installable = isLocal || (item.sha256 != null || item.sha256Url != null);
-        LinearLayout page = new LinearLayout(act);
-        page.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout notes = PUi.add(page, PUi.card(act), 0);   // what is new first; the details stay small below it
+        Sheet.Body page = new Sheet.Body(act);
+        LinearLayout notes = page.group(PUi.card(act));   // what is new first; the details stay small below it
         String body = CompanionNotes.body(item.notes);
         if (body.isEmpty()) notes.addView(PUi.small(act, "This release has no notes."));
         else {
             notes.setPadding(PUi.dp(act, 8), PUi.dp(act, 8), PUi.dp(act, 8), PUi.dp(act, 8));   // the text's own focus ring sits inside
             notes.addView(GitHubTextStyle.view(act, body));
         }
-        LinearLayout facts = PUi.add(page, new LinearLayout(act), 14);
+        LinearLayout facts = page.group(new LinearLayout(act));
         facts.setOrientation(LinearLayout.VERTICAL);
-        facts.setPadding(PUi.dp(act, 4), 0, PUi.dp(act, 4), 0);
         String game = CompanionNotes.gameVersion(item.notes);
         if (!game.isEmpty()) fact(facts, "Game version", game);
         if (!item.date.isEmpty()) fact(facts, "Released", day(item.date, "d MMMM yyyy"));

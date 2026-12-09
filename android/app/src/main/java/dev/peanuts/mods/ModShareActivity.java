@@ -9,7 +9,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
-import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -99,9 +98,9 @@ public final class ModShareActivity extends Activity {
         if (built.isEmpty()) { if (own) zip.delete(); end("Not added", "No game is built yet. A mod goes into a game's build: build the game once, then add the mod again."); return; }
         String[] one = found.size() == 1 ? of(built, found.get(0)) : null;   // a game found but not built: the list, since Add could not go on
         if (one != null) {
-            LinearLayout box = column();
-            PUi.add(box, PUi.body(this, (name == null ? "This zip" : name) + " is a mod for " + one[1] + "."), 0);
-            PUi.add(box, PUi.small(this, "It is added to the game's Mods & Cheats and is on from the game's next start."), 6);
+            dev.peanuts.ui.Sheet.Body box = column();
+            box.text((name == null ? "This zip" : name) + " is a mod for " + one[1] + ".");
+            box.note("It is added to the game's Mods & Cheats and is on from the game's next start.");
             AlertDialog.Builder d = PUi.sheet(this, "Add mod", box).setPositiveButton("Add", (x, w) -> { moving = true; install(zip, own, name, one); })
                     .setNegativeButton("Cancel", null);
             if (built.size() > 1) d.setNeutralButton("Another game", (x, w) -> { moving = true; list(zip, own, name, built); });
@@ -122,9 +121,9 @@ public final class ModShareActivity extends Activity {
     private void install(File zip, boolean own, String name, String[] g) {
         held = null;
         installing = true;
-        LinearLayout box = column();
-        TextView text = PUi.add(box, PUi.body(this, "Starting…"), 0);
-        ProgressBar bar = PUi.add(box, PUi.progress(this), 14, PUi.fill());
+        dev.peanuts.ui.Sheet.Body box = column();
+        TextView text = box.text("Starting…");
+        ProgressBar bar = box.group(PUi.progress(this));
         bar.setIndeterminate(true);
         bar.setMax(1000);
         AlertDialog wait = PUi.sheet(this, "Adding to " + g[1], box).setCancelable(false).create();
@@ -154,9 +153,9 @@ public final class ModShareActivity extends Activity {
         AlertDialog[] d = new AlertDialog[1];
         UI.post(() -> {
             if (gone()) { stop = true; return; }
-            LinearLayout box = column();
-            text[0] = PUi.add(box, PUi.body(this, "Reading the zip…"), 0);
-            bar[0] = PUi.add(box, PUi.progress(this), 14, PUi.fill());
+            dev.peanuts.ui.Sheet.Body box = column();
+            text[0] = box.text("Reading the zip…");
+            bar[0] = box.group(PUi.progress(this));
             bar[0].setIndeterminate(size <= 0);
             bar[0].setMax(1000);
             d[0] = PUi.sheet(this, "Add mod", box).setCancelable(false).setNegativeButton("Cancel", (x, w) -> stop = true).create();
@@ -236,11 +235,7 @@ public final class ModShareActivity extends Activity {
         return null;
     }
 
-    private LinearLayout column() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        return box;
-    }
+    private dev.peanuts.ui.Sheet.Body column() { return new dev.peanuts.ui.Sheet.Body(this); }
 
     /** A step's dialog: closed by its own Cancel or Back, the page ends and an own copy goes */
     private void show(AlertDialog.Builder d, File zip, boolean own) {

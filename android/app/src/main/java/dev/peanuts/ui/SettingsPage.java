@@ -1126,8 +1126,7 @@ public final class SettingsPage {
      */
     private static void openSearch(Activity a) {
         if (search != null && search.isShowing()) return;
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        Sheet.Body box = new Sheet.Body(a);
         android.widget.EditText q = new android.widget.EditText(a);
         q.setHint("Search every setting");
         q.setTextSize(15);
@@ -1141,10 +1140,8 @@ public final class SettingsPage {
             if (im != null) im.hideSoftInputFromWindow(v.getWindowToken(), 0);
             return true;
         });
-        box.addView(q, PUi.fill());
-        LinearLayout results = new LinearLayout(a);
-        results.setOrientation(LinearLayout.VERTICAL);
-        PUi.add(box, results, 4);
+        box.group(q);
+        Sheet.Body results = box.group(new Sheet.Body(a));
         android.app.AlertDialog d = PUi.sheet(a, "Search settings", box).setNegativeButton("Close", null).create();
         q.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence x, int st, int c, int af) {}
@@ -1170,10 +1167,10 @@ public final class SettingsPage {
     }
 
     /** The results for the words typed so far */
-    private static void results(Activity a, android.app.AlertDialog d, LinearLayout out, String query) {
+    private static void results(Activity a, android.app.AlertDialog d, Sheet.Body out, String query) {
         out.removeAllViews();
         if (SettingsSearch.words(query).length == 0) {
-            PUi.add(out, PUi.small(a, "A row's name, a word of what it does or its value. Advanced's switches are found too."), 8);
+            out.note("A row's name, a word of what it does or its value. Advanced's switches are found too.");
             return;
         }
         List<View> rows = new ArrayList<>();
@@ -1197,8 +1194,8 @@ public final class SettingsPage {
         }
         List<Integer> hits = SettingsSearch.find(titles, texts, query);
         if (!hits.isEmpty()) {
-            PUi.add(out, PUi.section(a, "Settings"), 12);
-            LinearLayout card = PUi.add(out, PUi.listCard(a), 6);
+            out.group(PUi.section(a, "Settings"));
+            LinearLayout card = out.under(PUi.listCard(a));
             for (int i : hits) {
                 View row = rows.get(i);
                 Explained x = places.get(row);
@@ -1211,8 +1208,8 @@ public final class SettingsPage {
         }
         List<AdvancedPort.Hit> adv = AdvancedPort.find(a, query);
         if (!adv.isEmpty()) {
-            PUi.add(out, PUi.section(a, "Advanced"), 16);
-            LinearLayout card = PUi.add(out, PUi.listCard(a), 6);
+            out.group(PUi.section(a, "Advanced"));
+            LinearLayout card = out.under(PUi.listCard(a));
             int shown = Math.min(adv.size(), 5);
             for (int i = 0; i < shown; i++) {
                 AdvancedPort.Hit h = adv.get(i);
@@ -1229,7 +1226,7 @@ public final class SettingsPage {
                 card.addView(more.view);
             }
         }
-        if (hits.isEmpty() && adv.isEmpty()) PUi.add(out, PUi.small(a, "Nothing matches. Try another word, or a word of what the setting does."), 8);
+        if (hits.isEmpty() && adv.isEmpty()) out.note("Nothing matches. Try another word, or a word of what the setting does.");
     }
 
     /** A row found by the search: its section shows, scrolled to the row, the focus on it (a controller) or a calm highlight (touch), and it is explained */

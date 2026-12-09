@@ -18,6 +18,7 @@ import dev.nxnative.android.R;
 import dev.peanuts.local.LocalPage;
 import dev.peanuts.ui.Feel;
 import dev.peanuts.ui.PUi;
+import dev.peanuts.ui.Sheet;
 import dev.peanuts.users.UsersPage;
 import dev.peanuts.users.UsersPort;
 
@@ -171,10 +172,9 @@ public final class OnlineAccount {
     /** The question right after a user was added: Connect opens the sign-in for them, Later keeps the row for later. Nothing in a build that cannot sign in */
     public static void askAfterAdd(Activity a, UsersPort.User u, int index, UsersPage.Sink sink, Runnable changed) {
         if (!Nextendo.configured()) return;
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(PUi.body(a, NextendoText.askText(u.name)));
-        PUi.add(box, PUi.small(a, NextendoText.ASK_SMALL), 10);
+        Sheet.Body box = new Sheet.Body(a);
+        box.text(NextendoText.askText(u.name));
+        box.note(NextendoText.ASK_SMALL);
         AlertDialog d = PUi.sheet(a, NextendoText.askTitle(u.name), box)
                 .setPositiveButton(NextendoText.CONNECT, Feel.confirm((x, w) -> connect(a, u, index, sink, changed)))
                 .setNegativeButton(NextendoText.LATER, null).create();
@@ -189,10 +189,9 @@ public final class OnlineAccount {
     static void connect(Activity a, UsersPort.User u, int index, UsersPage.Sink sink, Runnable changed) {
         SharedPreferences p = a.getSharedPreferences("peanuts", Context.MODE_PRIVATE);
         if (!p.getBoolean(NOTICE_SEEN, false)) {
-            LinearLayout box = new LinearLayout(a);
-            box.setOrientation(LinearLayout.VERTICAL);
-            for (String para : NextendoText.NOTICE) PUi.add(box, PUi.body(a, para), box.getChildCount() == 0 ? 0 : 10);
-            PUi.add(box, PUi.small(a, NextendoText.NOTICE_SUBTITLE), 12);
+            Sheet.Body box = new Sheet.Body(a);
+            for (String para : NextendoText.NOTICE) box.text(para);
+            box.note(NextendoText.NOTICE_SUBTITLE);
             AlertDialog d = PUi.sheet(a, NextendoText.NOTICE_TITLE, box)
                     .setPositiveButton(NextendoText.CONTINUE, Feel.confirm((x, w) -> {
                         p.edit().putBoolean(NOTICE_SEEN, true).apply();

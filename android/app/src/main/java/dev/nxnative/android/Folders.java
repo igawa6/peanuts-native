@@ -161,8 +161,7 @@ final class Folders {
 
     static void dialog(MainActivity a, Game g) {
         current = g;
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
         AlertDialog[] d = new AlertDialog[1];
 
         String pack = pickedPack(a, g.titleId);
@@ -187,12 +186,12 @@ final class Folders {
         row(a, box, "Save folder", save.getPath() + (savePicked ? " (picked)" : saveState(a, g, save)),
                 "Pick…", v -> { d[0].dismiss(); a.pickFolder(PICK_SAVE, "Pick the folder for " + g.name + "'s save"); },
                 savePicked ? "Default" : null, v -> { d[0].dismiss(); Prefs.folder(a, saveKey, null); dialog(a, g); });
-        Ui.add(box, Ui.small(a, "These are kept when the app is updated. Picking a folder never moves, copies or deletes anything without asking."), 16);
+        box.note("These are kept when the app is updated. Picking a folder never moves, copies or deletes anything without asking.");
         d[0] = Ui.sheet(a, "Folders · " + g.name, box).setPositiveButton("Done", null).show();
     }
 
     /** One folder: a soft card with its name, its path (selectable) and its buttons */
-    private static void row(MainActivity a, LinearLayout box, String title, String value, String b1, View.OnClickListener l1, String b2, View.OnClickListener l2) {
+    private static void row(MainActivity a, dev.peanuts.ui.Sheet.Body box, String title, String value, String b1, View.OnClickListener l1, String b2, View.OnClickListener l2) {
         LinearLayout c = Ui.inner(a, R.color.bn_tint);
         c.addView(Ui.text(a, title, 16, R.color.bn_text, 700));
         TextView v = Ui.small(a, value);
@@ -206,7 +205,7 @@ final class Folders {
             r.addView(Ui.button(a, b2, Ui.Kind.QUIET, l2), lp);
         }
         Ui.add(c, r, 10);
-        Ui.add(box, c, 12);
+        box.group(c);
     }
 
     /** Every list entry of this title uses the pack folder from now on */

@@ -930,19 +930,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         AlertDialog.Builder b = new dev.peanuts.ui.Sheet(this).setTitle(title).setCancelable(false).setNeutralButton("Details", null);
         if (again == null) b.setMessage(msg);
         else {
-            int p = Math.round(20 * getResources().getDisplayMetrics().density);
-            android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-            box.setOrientation(android.widget.LinearLayout.VERTICAL);
-            box.setPadding(p, p / 2, p, 0);
-            TextView t = new TextView(this);
-            t.setText(msg + "\n\nDetails are also in Settings › Readiness check.");
-            t.setTextSize(15);
-            box.addView(t);
+            dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(this);   // Sheet scrolls it: a short screen with several warnings still reaches the box
+            box.text(msg + "\n\nDetails are also in Settings › Readiness check.");
             again.setText("Don't show this again");
-            box.addView(again);
-            android.widget.ScrollView sv = new android.widget.ScrollView(this);   // a short screen with several warnings still reaches the box
-            sv.addView(box);
-            b.setView(sv);
+            box.group(again);
+            b.setView(box);
         }
         b.setPositiveButton(go, (d, w) -> {
             if (again != null && again.isChecked())
