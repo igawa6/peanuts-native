@@ -36,7 +36,6 @@ DM_AUDIO_STALL_MS	developer	Diagnostics			text			both
 DM_AUDREN_TRACE	developer	Diagnostics			text			both						
 DM_AUDREN_WAIT	developer	Game			text			both						
 DM_AV1_DAV1D	developer	Diagnostics			text			both						
-DM_AV1_DAV1D_FP	developer	Game			text			both						
 DM_AV1_MC_FAIL	developer	Diagnostics			text			both						
 DM_AVC_LOW_LATENCY	developer	Game			text			both						
 DM_AVC_REORDER_AUTO	developer	Diagnostics			text			both						
