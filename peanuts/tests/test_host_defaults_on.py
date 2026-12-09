@@ -51,12 +51,6 @@ class Replay(unittest.TestCase):   # the Vulkan replay's two switches: one reade
         for name in ('DM_VK_TBUF_STATIC', 'DM_VK_IMG_FAMILY'): self.assertEqual(len(env_row(name).split('\t')), 3, name)
 
 
-class Launcher(unittest.TestCase):
-    def test_launcher_default_follows_the_profile(self):   # the Apple launchers' Encode thread: on, unless the profile's enc_thread off
-        row = next(ln for ln in (ROOT / 'dm/games/settings.tsv').read_text(encoding='utf-8').splitlines() if ln.startswith('DM_NVN_ENC_THREAD\t'))
-        self.assertEqual(row.split('\t')[3], '1|DM_GAME_ENC_THREAD!=2')
-
-
 class Keys(unittest.TestCase):   # the keys still build and force either path
     def test_values(self):
         for rows, et, vc in (('', '0', '0'), ('enc_thread\ton\nvconv_range\ton\n', '1', '1'), ('enc_thread\toff\nvconv_range\toff\n', '2', '2')):

@@ -112,7 +112,7 @@ class GameLevels(unittest.TestCase):
         self.assertFalse(any("every game's default" in e.get('retire', '') for _, _, e in docs_patches.PATCH_LEDGER))
 
     def test_player_setting_defaults_are_not_core_gaps(self):
-        # present_snap and pso_mtl4 only set the default of an Apple launcher setting (dm/games/settings.tsv), a trade-off per game: not core gaps.
+        # present_snap and pso_mtl4 only set the default of an Apple launcher setting (removed with it), a trade-off per game: not core gaps.
         # enc_thread and vconv_range stay in the gap list: the host's default for every game since 0.1.11, the keys still force the old path where a profile sets them off
         import game_levels
         sys.path.insert(0, str(REPO / 'dm/tools'))
@@ -125,8 +125,6 @@ class GameLevels(unittest.TestCase):
         cp = [b for k, v, b in docs_patches.SWITCH_BINDING if k == 'core_preempt']
         self.assertEqual([b['goal'] for b in cp], ['game'])
         for k in ('mask 0x1', 'mask 0x2', 'mask 0x4', 'DM_CORE_PREEMPT=lock', 'compat'): self.assertIn(k, cp[0]['why'])
-        settings = (REPO / 'dm/games/settings.tsv').read_text(encoding='utf-8')
-        for k in ('DM_GAME_PRESENT_SNAP', 'DM_GAME_PSO_MTL4'): self.assertIn(k, settings)   # still the default of a player setting
 
     def test_tsb_rows_retired_for_the_rule(self):   # the rewriter's Unity 2018 rule runs on every Unity 2018 module: no profile lists the loads, the test keeps the list
         sys.path.insert(0, str(REPO / 'dm/tools'))
