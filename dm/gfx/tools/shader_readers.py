@@ -12,6 +12,7 @@
 #            condition, a file name); JOB is still checked
 #   scan     scan(ss, path, rel, head, args, found, trees) → scan_file's result (rel, uniq_keys(found), var_pairs(found), trees, or another extra), or None
 #            when the file is not one after all: the next reader then tries it, with what found holds
+#   SINGLE_STAGE (optional) the label tags of its shaders whose every shader is a program of one stage, as a main reader's
 # ss is shader_split itself (its helpers, constants and the pool's state, looked up when called): a reader imports no shader_split. No two readers claim the
 # same magic or tag (peanuts/tests/test_shader_readers.py, which also tries each reader's claim on a sample of its own).
 # The order is the order the readers had in scan_file_in: a reader of '*' jobs comes before linkdata, the catch-all of archive jobs, and a reader of
@@ -26,14 +27,14 @@
 import ssr_vfs3, ssr_arh, ssr_nlg, ssr_idrk, ssr_trinity, ssr_pdat, ssr_zip, ssr_ue_legacy, ssr_ue_io, ssr_frostbite, ssr_pkz, ssr_cra, ssr_d3cpk
 import ssr_ttdat, ssr_cpk, ssr_mvgl, ssr_kpka, ssr_smash_arc, ssr_drp, ssr_bdt, ssr_bl, ssr_linkdata, ssr_bnd2_v2, ssr_bnd2, ssr_p3a, ssr_iga, ssr_heaps, ssr_kt, ssr_ue3
 import ssr_vc2k_main
-import ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs
+import ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs, ssr_nmpl
 
 ANY_JOB = '*'
 ORDER = (ssr_vfs3, ssr_arh, ssr_nlg, ssr_idrk, ssr_trinity, ssr_pdat, ssr_zip, ssr_ue_legacy, ssr_ue_io, ssr_frostbite, ssr_pkz, ssr_cra, ssr_d3cpk,
          ssr_ttdat, ssr_cpk, ssr_mvgl, ssr_kpka, ssr_smash_arc, ssr_drp, ssr_bdt, ssr_bl, ssr_linkdata, ssr_bnd2_v2, ssr_bnd2, ssr_p3a, ssr_iga, ssr_heaps, ssr_kt, ssr_ue3,
-         ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs)
+         ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs, ssr_nmpl)
 MAIN = (ssr_vc2k_main,)
-SINGLE_STAGE = tuple(t for m in MAIN for t in getattr(m, 'SINGLE_STAGE', ()))
+SINGLE_STAGE = tuple(t for m in MAIN + ORDER for t in getattr(m, 'SINGLE_STAGE', ()))
 KINDS = tuple((m.KIND, m.TAG) for m in MAIN if getattr(m, 'KIND', None))
 HEAD = 16   # the bytes of a file's start scan_file_in reads
 

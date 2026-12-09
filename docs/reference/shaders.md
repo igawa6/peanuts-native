@@ -281,6 +281,12 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Reader:** `mshd_shaders`.
 - **Found on:** [Metroid Dread](../../dm/games/010093801237C000/README.md) (MercurySteam's engine): 478 files, 1,342 stages, 1,010 unique keys (359 vertex, 651 pixel), 659 pairs.
 
+### NMPL_NVN shader records in the Nmpl engine
+
+- **How it is stored:** each record holds one stage: `NMPL_NVN`, two bytes, `SHADER`, then u32 offsets (from the record's start) of the control section at +0x14 and the code area at +0x18, and their lengths at +0x20 and +0x24. The records sit uncompressed in the `.fxdat` files of the engine's `FAFULLFS` archives, and are built into its renderer NRO. A record names no partner stage, so every one is a single-stage program.
+- **Reader:** `ssr_nmpl.py` (`#NMPL@`, a single-stage tag). It takes `FAFULLFS` archives by their magic and `.nro` files by name (an NRO's magic lies past the 16 bytes the readers see); a file without a record goes on to the whole-file scan. `test_split_nmpl.py` covers it.
+- **Found on:** Village in the Shade (`0100254027E50000`): 140 records in `data/shader_1_00.dat`, 54 in `data/fairy_1_00.dat` and 1,149 in `NmplDLL.nro`, 1,112 unique keys. Without the reader, the split found nothing in the archives, and Big Ant's reader paired 18 of the NRO's control sections wrongly.
+
 ### SDF definitions in RE Engine PAKs
 
 - **How it is stored:** shader definitions (`SDF\0`, 2,685 files in the PAK view, [01](../agents/01-extract.md)): u16 version 1, u16 entry count, u64, then 0x108-byte entries from +0x10. Entry +0x10 holds six u64 offsets (vertex, hull, domain, geometry, pixel, compute; 0 = none), each to `{u32 control length, u32 code length}` followed by the control section (0x880 bytes) and the code area; compute code has no header. An entry's stages are one program, so its vertex / pixel stages are a pair. Empty definitions are 16 bytes of version 0.
