@@ -34,7 +34,7 @@ struct mav1 {
 };
 static _Atomic int g_mc_av1 = -1;   // the phone has a hardware AV1 decoder: -1 not known yet (the first stream finds out), 0 no, 1 yes
 // DM_AV1_DAV1D=fp: movies decode on dav1d frame-parallel (mav1_send), never on the phone's hardware decoder. Fire Emblem Fortune's
-// Weave's 2560x1440 movies on the Thor's c2.qti.av1.decoder: 22-23 fps with 521 of 1200 frames dropped (NR14_00), dav1d frame-parallel at 30 fps, 0 dropped in 1,500-1,800. Off by default
+// Weave's 2560x1440 movies on the Thor's c2.qti.av1.decoder: 22-23 fps with 521 of 1200 frames dropped (NR14_00), dav1d frame-parallel at 30 fps, 0 dropped in 1,500-1,800. Off by default; DM_AV1_DAV1D=0 keeps the hardware decoder
 static int av1_env(void) { const char *e = getenv("DM_AV1_DAV1D"); return e && *e ? (!strcmp(e, "fp") ? 2 : *e != '0') : -1; }   // -1 unset, 0 hardware (no frame-parallel), 1 dav1d, 2 dav1d frame-parallel
 static int fp_dav1d(void) { return av1_env() == 2; }
 static int hw_av1(void) { return av1_env() <= 0 && atomic_load(&g_mc_av1) != 0 && !fp_dav1d(); }
