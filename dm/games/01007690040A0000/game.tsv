@@ -1,0 +1,44 @@
+# Game profile of LEGO MARVEL Super Heroes 2 (Switch, update 1.0.7 = v458752)
+# Format: see dm/games/README.md
+# TT Games / Warner Bros. Games, TT Games' own engine (Nu2, as LEGO CITY UNDERCOVER and LEGO MARVEL Super Heroes: DAT archives, NuUbershader), SDK 4.4.0, NVN; GLSLC in subsdk0, the movie module in subsdk1.
+# Status: provisional profile (dm/games/profile_guess.py from the survey, peanuts/docs/NEW-GAME.md); the note (README.md) says what is a guess
+
+# ---- Identity ----
+title_id	01007690040A0000
+program_id	01007690040A0000
+
+# ---- App ----
+name	LEGO MARVEL Super Heroes 2
+ipa	LegoMarvelSuperHeroes2.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v458752	1.0.7	main=794534b11cf3be40a1bf048a62200a89	subsdk0=3758eb95355911f578cd54846e006a5a	subsdk1=b9f54e24ea38aa8a4971f3ca35d60955	sdk=9de92bad67c4150268943ab4843ace65
+package	v458752
+shader_versions	v458752
+android_builds	v458752
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	GAME.DAT
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/=romfs
+shader_note	LEGO MARVEL Super Heroes 2 shaders
+
+# ---- Frame rate ----
+# the game presents at 30 (present interval 2); TT Games' Nu2 engine (GameFramework), as LEGO MARVEL Super Heroes and LEGO CITY UNDERCOVER, which step by measured frame time,
+# so the launcher's frame limit is offered (experimental; Game owned until the player picks a rate, which needs fps_limit_max above 60: Profile.optInPresentRate).
+# Measured at 30 (Game owned) and at a cap of 60 (README.md, Frame rate); 90 and 120 not measured
+fps_limit_max	120
+fps_limit_present	1
