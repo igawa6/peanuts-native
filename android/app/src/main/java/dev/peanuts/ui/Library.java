@@ -84,22 +84,19 @@ public final class Library {
 
     /** The library of the activity that is showing (one MainActivity at a time; a recreated one gets a new instance that keeps the scan) */
     private static Library current;
-    private static volatile List<LibraryScanner.Title> lastTitles = new ArrayList<>();   // swapped whole on the main thread, read by the rooms off it
+    private static List<LibraryScanner.Title> lastTitles = new ArrayList<>();
     /** The newest scan's titles (Settings › Library › Free up space reads them) */
     static List<LibraryScanner.Title> titlesNow() { return lastTitles; }
-    /** The newest scan's games, title ID (upper case) to name, for pages outside Home that list the library (Peanuts Local's rooms, the online pages):
-     *  Home shows the games the scan finds, and many of them are in no other list. Empty until this process scanned once. Safe off the main thread: a
-     *  scan replaces the list as a whole, and this reads one of them */
-    public static java.util.Map<String, String> scannedNames() {
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
-        for (LibraryScanner.Title t : lastTitles) out.put(t.titleId.toUpperCase(java.util.Locale.ROOT), t.name.isEmpty() ? t.titleId : t.name);
-        return out;
-    }
-    /** The newest scan's built games (a pack with its pack.tsv: the game page's rule), title ID upper case. Reads files: never on the main thread */
-    public static java.util.Set<String> scannedBuilt() {
-        java.util.Set<String> out = new java.util.HashSet<>();
-        for (LibraryScanner.Title t : lastTitles) if (t.packDir != null && new File(t.packDir, "pack.tsv").isFile()) out.add(t.titleId.toUpperCase(java.util.Locale.ROOT));
-        return out;
+    /** Each scan for Peanuts Local's rooms (dev.peanuts.local.ScannedGames): Home shows the games the scan finds, and many of them are in no
+     *  other list. Title ID upper case, the name (the title ID when the scan has none), the pack folder where there is one */
+    private static void handToRooms(List<LibraryScanner.Title> titles) {
+        java.util.Map<String, String> names = new java.util.LinkedHashMap<>(), packs = new java.util.LinkedHashMap<>();
+        for (LibraryScanner.Title x : titles) {
+            String id = x.titleId.toUpperCase(java.util.Locale.ROOT);
+            names.put(id, x.name.isEmpty() ? x.titleId : x.name);
+            if (x.packDir != null) packs.put(id, x.packDir.getPath());
+        }
+        dev.peanuts.local.ScannedGames.set(names, packs);
     }
     private static List<CompanionPort.Item> catalog = new ArrayList<>();
     private static boolean catalogFetched, everScanned;
@@ -607,6 +604,7 @@ public final class Library {
             // follows in its own post, and only its badges wait for it
             UI.post(() -> {
                 lastTitles = t; everScanned = true;
+                handToRooms(t);
                 dev.peanuts.ctl.Ctl.libraryChanged();
                 dev.peanuts.launch.FrontendFolder.changed(a);   // a Rescan brings the Frontend folder up to date too
                 if (current != this) return;
