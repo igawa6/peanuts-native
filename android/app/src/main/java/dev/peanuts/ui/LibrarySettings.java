@@ -458,7 +458,7 @@ public final class LibrarySettings {
             String p = none ? null : Upstream.treeToPath(data.getData());
             boolean sheet = buildFolderFromSheet && kind == dev.peanuts.folders.FolderKinds.BUILDS;
             buildFolderFromSheet = false;
-            LibraryFolders.picked(a, kind, p, none);
+            LibraryFolders.picked(a, kind, p, none ? null : data.getData());
             if (sheet && p != null && GameSheet.current != null) GameSheet.current.chooseBuildFolder(dev.peanuts.folders.FolderList.clean(p));
             return true;
         }
@@ -476,7 +476,7 @@ public final class LibrarySettings {
             return true;
         }
         String p = Upstream.treeToPath(u);
-        if (p == null) { error(a, "That folder is not on the phone's storage (a cloud provider, say). Pick one on the phone or its SD card."); return true; }
+        if (p == null) { error(a, Upstream.refused(u)); return true; }
         switch (request) {
             case REQ_FIRMWARE:
                 PeanutsPrefs.firmwareDir(a, p);

@@ -117,7 +117,7 @@ The app keeps only two font files from the firmware. It does not copy or install
 
 ### What do the firmware errors mean?
 
-The row shows **Firmware not added:** and a reason. The last one in this table comes as a dialog instead.
+The row shows **Firmware not added:** and a reason. The last two in this table come as a dialog instead.
 
 | Reason | Meaning | Fix |
 |---|---|---|
@@ -127,6 +127,7 @@ The row shows **Firmware not added:** and a reason. The last one in this table c
 | **cannot read FontStandard / FontNintendoExtended … prod.keys has no key_area_key_…** | The font archive is present, but the selected keys lack its encryption generation. | Select your keys that match the firmware, then pick the firmware again. Repeating the import with the same older keys cannot decrypt it. |
 | **could not copy the zip** | The zip could not be read from where it is. | Copy the zip to the device's storage and pick it there. |
 | **That folder is not on the phone's storage** | You picked a cloud folder. | Pick a folder on the device or its SD card. |
+| **That SD card or USB drive is not readable yet** | Android shows the drive, but the app cannot open it yet. Some phones take a moment after the drive is plugged in. | Wait a moment, then pick the folder again. |
 
 ### Can I replace or remove the keys or the firmware?
 

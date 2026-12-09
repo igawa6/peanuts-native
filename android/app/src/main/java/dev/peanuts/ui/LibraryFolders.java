@@ -205,15 +205,15 @@ final class LibraryFolders {
 
     /**
      * The picker's answer for a kind (LibrarySettings.result): the folder by its path into the kind's list. A folder already in it is said and not added twice.
-     * Then what follows: the kind's own step (FolderKind.Hooks.added), the rows, a new scan, and the Add sheet again when it asked. cancelled: the picker
-     * was closed without a folder (the sheet still opens again, with what it had)
+     * Then what follows: the kind's own step (FolderKind.Hooks.added), the rows, a new scan, and the Add sheet again when it asked. tree: the folder the picker
+     * gave (null for a path from Setup's chips); neither a path nor a tree: the picker was closed without a folder (the sheet still opens again, with what it had)
      */
-    static void picked(Activity a, FolderKind k, String path, boolean cancelled) {
+    static void picked(Activity a, FolderKind k, String path, Uri tree) {
         boolean sheet = sheetOpen;
         sheetOpen = false;
-        if (cancelled) { if (sheet) reopen(a); return; }
+        if (path == null && tree == null) { if (sheet) reopen(a); return; }
         if (path == null) {
-            LibrarySettings.error(a, "That folder is not on the phone's storage (a cloud provider, say). Pick one on the phone or its SD card.");
+            LibrarySettings.error(a, Upstream.refused(tree));
             sheetOpen = sheet;
             return;
         }

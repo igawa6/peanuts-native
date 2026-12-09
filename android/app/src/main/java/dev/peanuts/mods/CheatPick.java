@@ -55,7 +55,7 @@ public final class CheatPick {
                 List<CheatImport.In> in;
                 if (folder) {
                     String path = path("treeToPath", u);
-                    if (path == null || !new File(path).isDirectory()) throw new IOException("That folder is not on the phone's storage (a cloud provider, say). Pick one on the phone or its SD card.");
+                    if (path == null || !new File(path).isDirectory()) throw new IOException(path("refused", u));
                     File dir = new File(path);
                     r.name = dir.getName();
                     r.from = CheatSources.FROM_FOLDER;

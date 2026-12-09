@@ -62,7 +62,7 @@ public final class ModImportUi {
      *  storage and {@link ModImporter} never writes into it. {@code progress} and {@code done} are called on the main thread. */
     public static void importFolder(Activity a, Uri tree, File modsRoot, String titleId, String displayName, Map<String, String> gameBuilds, ModPort.GameFiles gameFiles, ProgressUi progress, Callback done) {
         String path = treeToPath(tree);
-        if (path == null) { done.onDone(false, "That folder is not on the phone's storage (a cloud provider, say). Pick one on the phone or its SD card."); return; }
+        if (path == null) { done.onDone(false, path("refused", tree)); return; }
         File staging = new File(path);
         progress.onProgress(0, 0, "Checking free space…");
         ModImportHold.hold(a);   // the process stays while the page goes (ModImportHold)
