@@ -832,9 +832,9 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
             vk.vkCmdBeginRenderPass(g_cb, &rb, VK_SUBPASS_CONTENTS_INLINE); R.classic = 1;
         }
     }
-    if (dp) {   // DM_VK_XP_TS bit 4, narrowed by DM_VK_XP_TS_SEL (experiment): 1 only when the depth image differs from the last depth pass's, 2 only with a depth clear
-                // at the begin, 4 only after a depth pass of at least 8192 pixels a side (each set bit must hold)
-        static const vka_img *last; static uint32_t lastw; int sel = VKA_ENV("DM_VK_XP_TS_SEL", 0); const vka_img *cur = s_im[8];
+    if (dp) {   // DM_VK_XP_TS bit 4, narrowed by its bits 16, 32 and 64 (experiment): 16 only when the depth image differs from the last depth pass's, 32 only with a depth clear
+                // at the begin, 64 only after a depth pass of at least 8192 pixels a side (each set bit must hold)
+        static const vka_img *last; static uint32_t lastw; int sel = (VKA_ENV("DM_VK_XP_TS", 0) >> 4) & 7; const vka_img *cur = s_im[8];
         if ((!(sel & 1) || cur != last) && (!(sel & 2) || dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) && (!(sel & 4) || lastw >= 8192)) vka_xp_ts(g_cb, 4);
         last = cur; lastw = w;
     }
