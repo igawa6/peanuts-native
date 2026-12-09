@@ -54,10 +54,10 @@ When the app itself ended three times while building the same game, the queue go
 
 ## "Paused: the phone is too hot"
 
-The build pauses while Android reports the phone too hot, and goes on by itself from where it stopped once it has cooled down. Nothing is lost. The card says "Paused: the phone is too hot. It goes on from where it stopped when it has cooled down. If the phone does not feel hot, tap Go on anyway." The game's page says "Paused: the phone is too hot", and **Builds** says "Waiting: the phone is hot".
+The build pauses while Android reports the phone too hot (thermal status severe or worse), and goes on by itself from where it stopped once it has cooled down: at once when the status is light or better, or at moderate after 2 minutes below severe. Nothing is lost. The card says "Paused: the phone is too hot. It goes on from where it stopped when it has cooled down. If the phone does not feel hot, tap Go on anyway." The game's page says "Paused: the phone is too hot", and **Builds** says "Waiting: the phone is hot".
 
 1. Let it cool: take it off the charger, or put it on a cooler. A build on the charger heats the phone more. After two pauses in one build the card says so: "The phone keeps getting hot; building on a charger heats it more. Go on anyway builds without pausing."
-2. If the phone does not feel hot, tap **Go on anyway**. It is on the build's card, on **Builds**, on the game's page and in the notification while the queue waits for heat. The build then goes on without pausing for heat, and later builds on this device start that way too. Some devices report a hot phone at ordinary build temperatures; this is for them. Only when Android reports the phone critically hot does a build still pause.
+2. If the phone does not feel hot, tap **Go on anyway**. It is on the build's card, on **Builds**, on the game's page and in the notification while the queue waits for heat. The build then goes on without pausing for heat, and later builds on this device start that way too. Some devices report a hot phone at ordinary build temperatures, or keep reporting it after they cooled because their thermal report is stuck; this is for them. Only when Android reports the phone critically hot does a build still pause.
 
 Between two games of the queue the same wait shows as "Waiting: the phone is hot" and "The phone is hot. The next build starts when it has cooled down.", with **Go on anyway**.
 
