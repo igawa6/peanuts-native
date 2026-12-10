@@ -47,6 +47,8 @@ static void test_records(void) {
     vka_gkey kk = k; kk.ncolor = 200; CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&kk), "an impossible colour count");
     kk = k; kk.samples = 3; CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&kk), "an impossible sample count");
     kk = k; kk.att[2].op = 9; CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&kk), "an impossible blend op");
+    kk = k; kk.zs_off = 1; CHECK(vka_pw_rec_ok(&g, (const uint8_t *)&kk) && vka_pw_hash(&g, &k) != vka_pw_hash(&g, &kk), "a pipeline made without the depth-only scratch slot: its own record");   // PEANUTS: DM_VK_DEPTH_ONLY_SCRATCH
+    kk.zs_off = 2; CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&kk), "an impossible zs_off");   // PEANUTS
     // The identity ignores the in-memory bad flag and tells kinds apart (a mesh and a vertex record of the same keys are two pipelines)
     pwrec gb = g; gb.bad = 1; CHECK(vka_pw_hash(&g, &k) == vka_pw_hash(&gb, &k), "bad is not part of the identity");
     pwrec gm = g; gm.kind = VKA_PW_MESH; CHECK(vka_pw_hash(&g, &k) != vka_pw_hash(&gm, &k), "kinds differ");
