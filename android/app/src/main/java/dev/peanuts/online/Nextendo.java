@@ -41,7 +41,7 @@ public final class Nextendo {
     private Nextendo() {}
 
     static final String TAG = "peanuts-online";
-    static final String BASE = "https://nextendo.network", SCOPES = NextendoAccount.MATCHMAKING + " " + NextendoAccount.IDENTITY + " " + NextendoSession.PRESENCE;
+    static final String BASE = "https://nextendo.network", SCOPES = NextendoAccount.MATCHMAKING + " " + NextendoAccount.IDENTITY;   // presence comes back with the player's "Show friends what I play" switch
     private static final String CLIENT_ID = dev.nxnative.android.BuildConfig.NEXTENDO_CLIENT_ID;
     private static final int BROWSER_MS = 5 * 60_000;
     private static final long RENEW_BELOW_MS = 12 * 3600_000L;

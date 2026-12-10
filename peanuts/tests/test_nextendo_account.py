@@ -55,6 +55,9 @@ class Sources(unittest.TestCase):
         self.assertIn('wait.until(now() + s * 1000);', api, "a 429's Retry-After holds every call")
         self.assertIn('if (waiting()) throw new Waiting();', api)
         self.assertRegex(n, r'SCOPES = NextendoAccount\.MATCHMAKING \+ " " \+ NextendoAccount\.IDENTITY(?: \+ " " \+ \w+\.[A-Z_]+)*;', 'each scope comes in with the feature that uses it')
+        scopes = re.search(r'SCOPES = ([^;]+);', n).group(1)
+        if not any('showPlaying' in src(f) for f in ONLINE.glob('*.java')):
+            self.assertNotIn('PRESENCE', scopes, "no presence scope (friends would see the game played) until the player's Show friends what I play switch exists")
         self.assertIn('"code_challenge", challenge, "code_challenge_method", "S256"', sign)
         self.assertIn('new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))', sign)
         self.assertIn('MessageDigest.isEqual(state.getBytes(StandardCharsets.US_ASCII)', sign, 'the state compared in constant time')
