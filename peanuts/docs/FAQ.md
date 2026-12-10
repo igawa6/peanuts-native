@@ -937,6 +937,12 @@ To remove a mod, tap the bin at the end of its row and confirm with **Delete**. 
 
 Use the switch in the mod's row. A change applies at the game's next start. When the switch changes which code mods are on, their build starts by itself. When two mods that are on touch the same file, the one higher in the list wins. A new mod goes to the end of the list. To move a mod up or down, tap **Change order** under the list, move it with the arrows and tap **Save**. The new order applies at the game's next start. When it changes the order of the code mods that are on, their build starts by itself.
 
+### Settings mods
+
+A settings mod changes values a Unity game keeps in its own files, such as its quality settings, without carrying a copy of those files. It is a mod folder with one file, `unity_settings.txt`, and the row reads **Settings**. The file names a file of the game (`file Data/globalgamemanagers`), optionally its size (`size <bytes>`), and the values to change (`set <offset> <i32|f32> <old> <new>`). A value changes only when the file holds the old one at that place, so a mod made for another version of the game does nothing.
+
+At each start the app copies each named file, applies the values of every mod that is on, and has the game read the copy. Your game files are not changed. When two mods that are on set the same place, the one higher in the list wins, so with Low, Medium and High versions of a setting, turn on one. This works for a game kept as a folder, not as one image file, and a settings mod's copy takes the place of a file mod's copy of the same file. A `unity_settings.txt` that cannot be read is refused when you add it; what the app skips at a start is in the run log (`unity settings:` lines).
+
 ### What is a build with mods?
 
 File mods and cheats apply without a build. A mod that carries code reads **Code: needs a build with mods**. You do not start that build yourself: it starts when the mod is installed, and again whenever a switch, a new order or a delete leaves a set of code mods that has no build yet. The **Build with mods** row in the same **Mods** section shows the progress, then **Ready**, or **Failed** with the reason (tap the row to read all of it). The build is a separate variant: the normal build is kept as it is.

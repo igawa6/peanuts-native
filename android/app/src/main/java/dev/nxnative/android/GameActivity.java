@@ -1103,7 +1103,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // only when a mod actually has a romfs (env is applied setenv-overwrite style, so the last DM_ROMFS_OVERLAY line here wins \u2014 same rule
             // the scene comment above already relies on for the user's own env.txt). DM_CHEATS stages the enabled mods' cheats into one folder
             // (hle_cheats.c reads a single flat folder by build ID); a "code" mod's exefs/exefs_patches never reach this process at all.
-            String modOverlay = dev.peanuts.mods.ModRuntime.romfsOverlayEnv(this, modHome, id, sceneOverlay, packDir);   // PEANUTS: mods beside the game; packDir: a code mod's files only with its build
+            // PEANUTS: Unity settings mods (UnitySettingsMods): the enabled mods' values written into copies of the game's own files, first in the overlay. Only a game whose RomFS is a folder
+            File unityRoot = null;
+            if (new File(romfs).isDirectory()) {
+                List<String> unityNotes = new ArrayList<>();
+                unityRoot = dev.peanuts.mods.ModRuntime.unitySettingsRoot(this, modHome, id, packDir, new File(romfs), unityNotes);
+                for (String n : unityNotes) if (!quietNotes.contains(n)) quietNotes.add(n);
+            }
+            String modOverlay = dev.peanuts.mods.ModRuntime.romfsOverlayEnv(this, modHome, id, sceneOverlay, packDir, unityRoot);   // PEANUTS: mods beside the game; packDir: a code mod's files only with its build
             if (modOverlay != null) env.add(modOverlay);
             String modShaders = dev.peanuts.mods.ModRuntime.shadersEnv(modHome, id, packDir, BuildConfig.NX_DMSH_VK_CHAIN);   // PEANUTS: the same mods' own shaders (vka_shader.c)
             if (modShaders != null) env.add(modShaders);

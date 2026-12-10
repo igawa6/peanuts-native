@@ -413,6 +413,7 @@ public final class ModsSection {
         for (int i : m.addOns()) parts.add("DLC " + i + " files");   // #633: they change that add-on's files, not the game's
         if (m.hasSdcard()) parts.add("SD card files");   // read by the mod's code from the SD card (Cobalt's engage/mods)
         if (m.hasCheats()) parts.add("Cheats");
+        if (m.hasUnitySettings()) parts.add("Settings");   // PEANUTS: values in a Unity game's files (UnitySettingsMods)
         if (m.hasCode()) parts.add("Code: needs a build with mods");
         return parts.isEmpty() ? "Empty" : dev.peanuts.ui.PUi.joined(parts.toArray(new CharSequence[0]));
     }

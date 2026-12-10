@@ -78,8 +78,19 @@ public final class ModRuntime {
     public static List<File> romfsDirs(File gameHome, String titleId, File packDir) { return ModStore.enabledRomfsDirs(forStart(gameHome, titleId, packDir)); }
 
     /** As above for a start of packDir (GameActivity.start's pack folder): see {@link #forStart} */
-    public static String romfsOverlayEnv(Context c, File gameHome, String titleId, File sceneOverlayDirOrNull, File packDir) {
-        List<File> dirs = ModStore.enabledRomfsDirs(forStart(gameHome, titleId, packDir));
+    public static String romfsOverlayEnv(Context c, File gameHome, String titleId, File sceneOverlayDirOrNull, File packDir) { return romfsOverlayEnv(c, gameHome, titleId, sceneOverlayDirOrNull, packDir, null); }
+
+    /** The patched copies of the game's Unity files the enabled settings mods make for this start (UnitySettingsMods.stage): the folder to put first in the overlay, or null when no enabled
+     *  mod has settings or none could be applied. notes: lines for the run log. Only a game whose RomFS is a folder. */
+    public static File unitySettingsRoot(Context c, File gameHome, String titleId, File packDir, File romfsDir, List<String> notes) {
+        try { return UnitySettingsMods.stage(c.getFilesDir(), titleId, forStart(gameHome, titleId, packDir), romfsDir, notes); }
+        catch (IOException | RuntimeException e) { notes.add("unity settings: the settings mods are not applied: " + e); return null; }
+    }
+
+    /** As above, with the folder UnitySettingsMods made first (its copies carry every enabled settings mod's values: they go ahead of the mods' own files) */
+    public static String romfsOverlayEnv(Context c, File gameHome, String titleId, File sceneOverlayDirOrNull, File packDir, File generatedFirst) {
+        List<File> dirs = new java.util.ArrayList<>(ModStore.enabledRomfsDirs(forStart(gameHome, titleId, packDir)));
+        if (generatedFirst != null) dirs.add(0, generatedFirst);
         if (dirs.isEmpty() && sceneOverlayDirOrNull == null) return null;
         StringBuilder b = new StringBuilder();
         for (File d : dirs) { if (b.length() > 0) b.append(':'); b.append(d.getPath()); }

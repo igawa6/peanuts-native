@@ -1,0 +1,8 @@
+# Ben 10: Power Trip: LOD bias 4.0 (levels with more keep theirs); game: 0.4 / 1 / 2
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+# A level that already has a better value keeps it.
+file Data/globalgamemanagers
+size 5777808
+set 0x1db60 f32 0.4000000059604645 4.0
+set 0x1dbe4 f32 1.0 4.0
+set 0x1dc64 f32 2.0 4.0

@@ -130,7 +130,12 @@ public final class ModImporter {
                 for (File sd : layout.sdcard) copyTree(sd, new File(new File(dest, "sdcard"), sd.getName()), progress);   // PEANUTS: SD card files (ModStore.Mod.sdcard)
                 if (carried != null) PortInstall.carry(layout.root, dest);
             }
-            if (!new File(dest, "romfs").isDirectory() && !new File(dest, "exefs").isDirectory() && !new File(dest, "exefs_patches").isDirectory()
+            if (layout.unity != null && layout.unity.isFile()) {   // PEANUTS: a Unity settings mod (UnitySettingsMods): refused here when its file does not parse, not at every start
+                try { UnitySettingsMods.parse(new String(Files.readAllBytes(layout.unity.toPath()), java.nio.charset.StandardCharsets.UTF_8)); }
+                catch (IOException ex) { deleteTree(dest); return Result.fail("The mod's " + UnitySettingsMods.FILE + " cannot be used: " + ex.getMessage()); }
+                Files.copy(layout.unity.toPath(), new File(dest, UnitySettingsMods.FILE).toPath());
+            }
+            if (!new File(dest, "romfs").isDirectory() && !new File(dest, "exefs").isDirectory() && !new File(dest, "exefs_patches").isDirectory() && !new File(dest, UnitySettingsMods.FILE).isFile()
                     && !new File(dest, "cheats").isDirectory() && !new File(dest, "aoc").isDirectory() && !new File(dest, "sdcard").isDirectory()) {
                 deleteTree(dest);
                 return Result.fail("The mod's folders were all empty once copied; nothing was imported.");
@@ -164,6 +169,7 @@ public final class ModImporter {
 
     private static final class Layout {
         File romfs, exefs, exefsPatches, cheats;
+        File unity;   // PEANUTS: unity_settings.txt of a settings mod (UnitySettingsMods), from the plain layouts
         File root;   // the folder that holds romfs/ and exefs/, which a ModPort's paths are relative to (null: patches only)
         String suggestedName;
         String mismatchedTitleId;   // set only for the Atmosphère case when contents/<TID> doesn't match the game
@@ -290,10 +296,10 @@ public final class ModImporter {
         }
         // Bare: romfs/ and/or exefs/ directly at the staging root (or exefs_patches/ alone, as above)
         File romfs = new File(staging, "romfs"), exefs = new File(staging, "exefs"), cheats = new File(staging, "cheats");
-        if (romfs.isDirectory() || (exefs.isDirectory() && hasFiles(exefs)) || (cheats.isDirectory() && hasFiles(cheats)) || hasIps(new File(staging, "exefs_patches"))) {
+        if (romfs.isDirectory() || (exefs.isDirectory() && hasFiles(exefs)) || (cheats.isDirectory() && hasFiles(cheats)) || hasIps(new File(staging, "exefs_patches")) || new File(staging, UnitySettingsMods.FILE).isFile()) {
             Layout l = new Layout();
             l.root = staging;
-            l.romfs = romfs; l.exefs = exefs; l.cheats = cheats;
+            l.romfs = romfs; l.exefs = exefs; l.cheats = cheats; l.unity = new File(staging, UnitySettingsMods.FILE);
             l.exefsPatches = new File(staging, "exefs_patches");
             return l;   // no suggestedName: bare layout has no name of its own either, only the picked folder/zip's own name
         }
@@ -308,7 +314,7 @@ public final class ModImporter {
                 String n = k.getName();
                 if (n.equalsIgnoreCase("atmosphere") || n.startsWith(".") || n.equalsIgnoreCase("__MACOSX") || (addOnIndex(n, titleId) > 0 && new File(k, "romfs").isDirectory())) continue;
                 File r = new File(k, "romfs"), e = new File(k, "exefs"), ch = new File(k, "cheats");
-                if (r.isDirectory() || (e.isDirectory() && hasFiles(e)) || (ch.isDirectory() && hasFiles(ch)) || hasIps(new File(k, "exefs_patches"))) { candidate = k; nCandidates++; }
+                if (r.isDirectory() || (e.isDirectory() && hasFiles(e)) || (ch.isDirectory() && hasFiles(ch)) || hasIps(new File(k, "exefs_patches")) || new File(k, UnitySettingsMods.FILE).isFile()) { candidate = k; nCandidates++; }
             }
             if (nCandidates == 1) {
                 l.root = candidate;
@@ -316,6 +322,7 @@ public final class ModImporter {
                 l.exefs = new File(candidate, "exefs");
                 l.cheats = new File(candidate, "cheats");
                 l.exefsPatches = new File(candidate, "exefs_patches");
+                l.unity = new File(candidate, UnitySettingsMods.FILE);
                 l.suggestedName = candidate.getName();
                 return l;
             }
