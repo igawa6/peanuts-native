@@ -41,7 +41,8 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | PhysX completion task release | race | gap | judgement | 1 | [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) | a lifetime race in the game's own completion task (its release slot serves this one vtable) |
 | `build` → `game` | render intervals, the forced-interval flag and the render-wait timeout | frame rate | gap | judgement | 1 | [Fire Emblem: Three Houses](../../dm/games/010055D009F78000/README.md) | the game's own tables, flag and timeout |
 | `build` → `game` | render thread state set before its done event | race | gap | judgement | 1 | [DEAD OR ALIVE Xtreme 3 Scarlet](../../dm/games/01009CC00C97C000/README.md) | the game's own race: its render thread stores the state its frame request checks after the done event, not before |
-| `build` → `game` | WWE 2K18's 60 fps variant: the engine's frame rate held at its 60 case (both setters, and its drop to 30 returns at once) | frame rate | gap | judgement | 1 | [WWE 2K18](../../dm/games/010009800203E000/README.md) | the game's own frame-rate object and setter; one build on hand |
+| `build` → `game` | WWE 2K18's 60 fps variant: the engine's frame-rate setters held at their 60 case | frame rate | gap | judgement | 1 | [WWE 2K18](../../dm/games/010009800203E000/README.md) | the game's own frame-rate object and setter; one build on hand |
+| `build` → `game` | WWE 2K18's 60 fps variant: the game's step, rate and frame multiplier from the measured frame time, once a present | frame rate | gap | judgement | 1 | [WWE 2K18](../../dm/games/010009800203E000/README.md) | the game's own frame-rate object and present function; one build on hand |
 | `build` → `sdk` | rows the rules would add the alignment cuts to (2d369d99, 12f16103, 311deab1) | address space | blocked: the games that reach them (Pokémon Brilliant Diamond, Monster Hunter Rise, 13 Sentinels: Aegis Rim; Brain Memory Training Academy; Ace Attorney Investigations Collection) have no Mac build: run one per build with the alignment cuts | checked: the rules resolved on each build's sdk, 2026-10-29 and 2026-10-30 | 17 | [sdk_patches.tsv](../../dm/tools/sdk_patches.tsv) | the rules give these builds the same node area cut and the three alignment cuts more; each row keeps the alignment out |
 | `build` → `sdk` | rows of builds not on the game drive (9c73fb73, e01950c5) | address space | blocked: no copy on the drive to compare | judgement | 2 | [sdk_patches.tsv](../../dm/tools/sdk_patches.tsv) | likely what the rules give (each names one of their implementations) |
 | `build` → `game` | Game Freak's frame time of present interval 2 at a fixed address (Pokémon Sword and Shield) | frame rate | blocked: one version of each game on hand | checked: Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both | 2 | [Pokémon Shield](../../dm/games/01008DB008C2C000/README.md); [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) | the game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build |
@@ -105,7 +106,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [The Legend of Zelda: Echoes of Wisdom](#the-legend-of-zelda-echoes-of-wisdom) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
 | [The Legend of Zelda: Link's Awakening](#the-legend-of-zelda-links-awakening) | 1 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [The Legend of Zelda: Tears of the Kingdom](#the-legend-of-zelda-tears-of-the-kingdom) | 0 | 0 | 9 | 0 | 0 | `build` → `game` |
-| [WWE 2K18](#wwe-2k18) | 0 | 0 | 0 | 0 | 0 | `build` → `game` |
+| [WWE 2K18](#wwe-2k18) | 0 | 0 | 0 | 0 | 0 | `build` → `game` ×2 |
 
 ## Games
 
@@ -1206,9 +1207,10 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 
 ### WWE 2K18
 
-[WWE 2K18](../../dm/games/010009800203E000/README.md), `010009800203E000`, [patches.py](../../dm/games/010009800203E000/patches.py).
+[WWE 2K18](../../dm/games/010009800203E000/README.md), `010009800203E000`, [patches.tsv](../../dm/games/010009800203E000/patches.tsv), [patches.py](../../dm/games/010009800203E000/patches.py).
 
-- **`build` → `game`**, frame rate, gap, judgement: WWE 2K18's 60 fps variant: the engine's frame rate held at its 60 case (both setters, and its drop to 30 returns at once). The game's own frame-rate object and setter; one build on hand
+- **`build` → `game`**, frame rate, gap, judgement: WWE 2K18's 60 fps variant: the engine's frame-rate setters held at their 60 case. The game's own frame-rate object and setter; one build on hand
+- **`build` → `game`**, frame rate, gap, judgement: WWE 2K18's 60 fps variant: the game's step, rate and frame multiplier from the measured frame time, once a present. The game's own frame-rate object and present function; one build on hand
 
 
 ## SDK cuts
@@ -1334,11 +1336,12 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [TRIANGLE STRATEGY](../../dm/games/0100CC80140F8000/README.md) | `pso_async=off` | choice | Background pipelines off by default for this game (DM_VK_PSO_ASYNC=0): a pipeline the cache lacks is made on the frame | Background pipelines trade first-run stalls for draws skipped while their pipelines are made (vka_draw.c g_skip_warm); this game keeps what such draws would have made, so with them on its first run draws wrong until the pipeline cache is warm: the opening map drawn white; the player may still turn them on | — |
 | [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md) | `DM_LM3_FIXED_RES` | choice | option_patch words that pin the game's render scale and its docked cap to 1.0 (theboy181's Disable Dynamic Resolution, and the live scale pinned, #398) | a player choice since 0.1.11 (a steady full size for more GPU time): the profile no longer turns it on for every player. Image families (DM_VK_IMG_FAMILY) cover the memory growth, the late view-format remake (DM_VK_VIEW_RELIST) the unbound 3D texture at dynamic resolution, and a lift and room change showed no doubled picture (owner check 2026-12-08) | — |
 
-### Profile code: 26 enhance, 0 repair
+### Profile code: 27 enhance, 0 repair
 
 | Game | Patch | Class | Why | Retired by |
 |---|---|---|---|---|
-| [WWE 2K18](../../dm/games/010009800203E000/README.md) | WWE 2K18's 60 fps variant: the engine's frame rate held at its 60 case (both setters, and its drop to 30 returns at once) | enhance | a 60 fps variant the player picks (the frame limit list's 60): the console runs it at 30 | — |
+| [WWE 2K18](../../dm/games/010009800203E000/README.md) | WWE 2K18's 60 fps variant: the engine's frame-rate setters held at their 60 case | enhance | a 60 fps variant the player picks (the frame limit list's 60): the console runs it at 30 | — |
+| [WWE 2K18](../../dm/games/010009800203E000/README.md) | WWE 2K18's 60 fps variant: the game's step, rate and frame multiplier from the measured frame time, once a present | enhance | the 60 fps variant's game speed when frames come slower than 60: the console runs it at 30 | — |
 | [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) | extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records | enhance | a mod's content (extra cups and tracks), not a repair, although its purpose says runtime; it is to move to a mod library (P5) | — |
 | [Need For Speed™ Hot Pursuit Remastered](../../dm/games/010029B0118E8000/README.md) | frame limiter spin: its branch back cut | enhance | the engine's 30 fps spin cut so the host's pacing and its 60 fps frame time hold | — |
 | [Hyrule Warriors: Age of Calamity](../../dm/games/01002B00111A2000/README.md) | 60 fps frame step: the KIDS frame task and frame-rate block | enhance | 60 fps: the console runs it at 30 | — |

@@ -12,7 +12,9 @@ Written from a survey of the game files on Windows (`build_ipa_from_nsp.py`, `pr
 
 - **Plays at 30 fps (Game owned) on Android** (AYN Odin3, Adreno 830, Android 15; Turnip `Mesa 27.0.0-devel (git-2648b2059f)`, the custom driver Turnip_Gen8_V39; 2026-12-09). Before the below-sp fix, a run of about 37 s played the first cutscene with sound at 29.1 to 30.7 fps (median 30.3 over 7 readings) and then crashed ([Found on this game](#found-on-this-game)). With the fix the owner played on past it and reported the game running normally; that run's log was not kept.
 - **Presents on every display tick alone run it twice as fast** (`DM_PRESENT_INTERVAL=display`, about 165 s): 36.7 to 61 fps, median 53, and the game ran at about twice its speed by the owner's eye. The game counts frames ([Frame rate](#frame-rate)).
-- **The 60 fps variant, first form** (one cut, the frame-rate setter held at its 60 case; about 250 s): 39.4 to 60.8 fps, median 59.8 over 50 readings, slowest on-screen p99 33 ms, footprint up to 1.92 GB; still about twice the game's speed, and the owner saw the rate fall to about 37 at places. The game drops its own rate back to 30, which the variant's full form (three cuts) stops: **not run yet**.
+- **The 60 fps variant, first form** (one cut, the frame-rate setter held at its 60 case; about 250 s): 39.4 to 60.8 fps, median 59.8 over 50 readings, slowest on-screen p99 33 ms, footprint up to 1.92 GB; still about twice the game's speed, and the owner saw the rate fall to about 37 at places. The game drops its own rate back to 30.
+- **The 60 fps variant, three cuts** (the drop to 30 returning at once as well): 36.7 to 60.8 fps, median 49.2 over 37 readings, and the game in slow motion by the owner's eye: the step held at 1/60 while the frames came slower.
+- **The 60 fps variant as it is now** (two cuts and the step stub, [Frame rate](#frame-rate)): 36.1 to 60.6 fps, median 45.8 over 73 readings, and the game at its normal speed by the owner's eye (2026-12-10). In 4 runs of 9 with the variant (with and without the stub) the game never left the loading screen before an entrance ([Open](#open)).
 - The Qualcomm system driver was not run. Not run on the Mac.
 
 ## Tested on
@@ -22,6 +24,7 @@ Written from a survey of the game files on Windows (`build_ipa_from_nsp.py`, `pr
 | AYN Odin3 (Adreno 830, 16 GB), Android 15 | Turnip `Mesa 27.0.0-devel (git-2648b2059f)` (Turnip_Gen8_V39) | boots; the first cutscene with sound at 30 fps, then a crash (fixed, below) |
 | AYN Odin3 (Adreno 830, 16 GB), Android 15 | the same | with the fixes: plays on at 30 fps (the owner's report; no log kept) |
 | AYN Odin3 (Adreno 830, 16 GB), Android 15 | the same | 60 fps variant, first form: 59.8 fps median, the game twice as fast |
+| AYN Odin3 (Adreno 830, 16 GB), Android 15 | the same | 60 fps variant with the step stub: 45.8 fps median, the game at its speed; sometimes stuck loading before an entrance |
 
 ## Builds
 
@@ -39,7 +42,7 @@ The base game v0 is not listed: only the update was surveyed.
 | `mem_alias 0xc8000000` | `game.tsv` | the heap check: `nninitStartup` asks for a 1.36 GB heap, a 1.375 GB heap region ([Found on this game](#found-on-this-game)) |
 | `mem_reserve 0x140000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | the survey's guess: the NPDM declares 256 MB of system resource and `main` sets a heap |
 | `sys_resource 0x10000000` | `game.tsv` | the NPDM's 256 MB of system resource |
-| `variant 60 main 60fps`, `fps_limit_present 1`, `fps_modes 60` | `game.tsv`, `patches.py` | the 60 fps variant on the frame limit list, experimental ([Frame rate](#frame-rate)) |
+| `variant 60 main 60fps`, `fps_limit_present 1`, `fps_modes 60` | `game.tsv`, `patches.tsv`, `patches.py` | the 60 fps variant on the frame limit list, experimental ([Frame rate](#frame-rate)) |
 | `shader_groups`, one group per RomFS top folder | `game.tsv` | the guess lists every top folder; every shader found is under `pac/` |
 
 ## Files and shaders
@@ -63,11 +66,13 @@ The base game v0 is not listed: only the update was surveyed.
 
 - main+0xeeb688 sets the frame-rate object (GOT main+0x3016990: +8 the rate, +0x1c the step 1/30 or 1/60, +0x20 the rate as a float, +0x3c / +0x40 a frame multiplier and its inverse, 2.0 / 0.5 at 30 and 1.0 / 1.0 at 60) for 25, 30, 50 or 60, through a jump table; its four callers ask for 0 or 30, which it raises to 30.
 - main+0xeeb634 drops a rate of 50 or 60 back to 30 (16 callers); main+0xeeb7d4 raises 30 to 60 (29 callers); main+0xeeb90c sets the object from a config of rate 30 (one caller, main+0x9a575c) with the same raise to 30.
-- The variant `60` (`patches.py` `VARIANT_CUTS`, the frame limit list's 60; Game owned plays the Switch's 30) holds both setters at their 60 case and makes the drop return at once, and presents every tick (`DM_PRESENT_INTERVAL=display`). The first form held only main+0xeeb688 and still ran twice as fast (Status). The full form is not measured: it is on the list as experimental (`fps_limit_present 1`).
+- The variant `60` (`patches.tsv` `variant_cut` rows, the frame limit list's 60; Game owned plays the Switch's 30) holds both setters at their 60 case and presents every tick (`DM_PRESENT_INTERVAL=display`). The first form held only main+0xeeb688 and still ran twice as fast (Status).
+- The game steps its world by the object's multiplier (+0x3c, read in 483 places) and rate (+0x20, 218 places). Held at the 60 case, a frame rate under 60 ran the game that much slower: with the drop to 30 also cut (main+0xeeb634 → ret), 49 fps and slow motion. So the variant's `VARIANT_STUBS` has a stub at the present's epilogue (main+0xf3d540; main+0xf3d490 is the one caller of `nvnQueuePresentTexture`) that measures the time since the last present with the guest counter (kept in the object's +0x30, which the game zeroes and never reads), holds it to 1/60..1/20 s, moves the step halfway to it, and writes the step, the rate, the multiplier (step × 60) and its inverse; a step of 1/58 or less writes the 60 case's own words exactly. The drop to 30 is the game's own again. It is on the list as experimental (`fps_limit_present 1`).
 
 ## Open
 
-- The 60 fps variant's full form: the game speed (10 game seconds in 10 s) and the median and slowest frame times at 60, in menus, cutscenes and a match; whether anything else still counts 30 fps frames. The fall to about 37 fps in places.
+- **The 60 fps variant sometimes never leaves the loading screen before an entrance** (4 runs of 9 on an Odin3: without the stub, with it, and with the drop to 30 cut or not; never at Game owned's 30). Every frame then takes 16.6 ms and nothing is read. A thread dump of a stuck run: the Bink thread (`BinkAsy0`, created about 18 s in) had waited 77 s on its condition variable (main+0x155b88c), while the movie manager's thread still ran every 3 ms; the manager (main+0x10bef6c, the wrapper's per-frame code at main+0x10c051c) handed Bink one frame and no second. Next: read the movie object (its state at +0x1c, +0x20, +0x4c, +0x50) in a stuck run.
+- The 60 fps variant's frame rate: 45.8 fps median with the stub, falling to about 36 in places; the game speed measured (10 game seconds in 10 s), not only by eye.
 - A 10-minute run past the first scene with its log, on Turnip, and the frame times at Game owned (30 fps).
 - The Qualcomm system driver.
 - The memory peak; the memory keys other than `mem_alias` are the survey's guess.

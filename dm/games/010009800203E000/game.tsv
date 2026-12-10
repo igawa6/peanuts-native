@@ -35,8 +35,8 @@ sys_resource	0x10000000
 
 # ---- Frame rate ----
 # 30 fps as on the Switch (present interval 2, a constant). The game counts frames, so presents on every tick alone ran it twice as fast; variant 60 (the frame limit
-# list's 60) rewrites main with patches.py VARIANT_CUTS['60'], which holds the engine's own frame rate at its 60 case (step 1/60), and presents every tick.
-# Experimental: the variant's full form is not measured yet (README.md, Frame rate and Open)
+# list's 60) rewrites main with patches.tsv's variant_cut rows, which hold the engine's own frame rate at its 60 case, and patches.py VARIANT_STUBS['60'], which sets its step from
+# the measured frame time once a present, and presents every tick. Experimental: it sometimes stays on the loading screen before an entrance (README.md, Open)
 # On the frame limit list (fps_limit_present, as Animal Crossing: New Horizons): its 60 is the only cap (fps_modes), and Game owned plays the Switch's 30
 fps_limit_present	1
 fps_modes	60
