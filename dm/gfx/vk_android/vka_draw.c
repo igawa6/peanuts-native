@@ -28,6 +28,7 @@ static void fbl_pass_begin(void);   // PEANUTS: feedback loops (below, beside DY
 #include "vka_oqsys.h"   // PEANUTS: DM_VK_OQ_SYSMEM
 #include "vka_imgstore.h"   // PEANUTS(upstream-candidate): image-store-only pass storeOp check
 #include "vka_spvpatch.h"   // PEANUTS: VKA_VIN_CVT (vin_build)
+#include "../../host/dm_mod.h"   // the vertex hook and the viewport request a mod library may set (vka_vertex_hook, vka_vp_adjust)
 #include <math.h>
 #include <stdio.h>
 #include <stddef.h>
@@ -61,13 +62,11 @@ static uint64_t g_unp[UNP_N], g_unp_addr; static int g_unp_kind;
 // Whether draws and dispatches run. Without placed guest memory (an emulator's driver) the GPU sees no memory pool, so a game's draws would read nothing and only cost:
 // pipeline compiles there take minutes each. Off there by default, on with placed memory; DM_VK_DRAW=0 / 1 overrides, the selftest turns them on for its own memory
 static int g_force_draws;
-// A game's hook on each draw's vertices (dm/host/android/dbfz_aspect.c sets it): vertex shader key, stream 0's guest address and stride, the index buffer (0: not indexed),
-// its type (0 u8, 1 u16, 2 u32; -1 none), base vertex, first vertex of a non-indexed draw, count, and the viewport's size
-void (*vka_vertex_hook)(uint64_t vs, uint64_t vb, uint32_t stride, uint64_t ib, int itype, int32_t bv, int32_t first, int32_t count, float vpw, float vph);
-// What the hook may ask of the draw instead of rewriting its vertices (memory the game may write again before the GPU reads it): the viewport scaled about a point,
-// given as fractions of the viewport from its left and top edges (the draw is squeezed about that point on screen). Reset after each draw
-struct vka_vp_adjust { int on; float fx, fy, kx, ky; };   // the same declaration in dm/host/android/dbfz_aspect.c
-_Thread_local struct vka_vp_adjust vka_vp_adjust;
+// A mod library's hook on each draw's vertices (dm/host/dm_mod.h dm_mod_vertex_hook_t, set through the host table's vertex_hook, hle_mod.c): NULL unless one is set
+dm_mod_vertex_hook_t vka_vertex_hook;
+// What the hook may ask of the draw instead of rewriting its vertices (dm_mod.h dm_mod_vp_adjust_t): the viewport scaled about a point. Reset after each draw
+_Thread_local dm_mod_vp_adjust_t vka_vp_adjust;
+dm_mod_vp_adjust_t *vka_vp_adjust_get(void) { return &vka_vp_adjust; }   // the host table's vp_adjust: called by a hook, never on a draw without one
 void vka_draw_force(int on) { g_force_draws = on; }
 static int draws_on(void) {
     int env = VKA_ENV("DM_VK_DRAW", -1); if (env > 0) env = 1;
@@ -3604,7 +3603,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         DY_SET1(fbl, fm, vk.vkCmdSetAttachmentFeedbackLoopEnableEXT(g_cb, DY.fbl));
     }
     DY.valid = 1;
-    // A game's vertex hook (NULL unless a game's host code sets it, dm/host/android/dbfz_aspect.c): it may rewrite the draw's vertices in guest memory before the GPU reads them
+    // A mod library's vertex hook (NULL unless one is set, dm_mod.h): it may rewrite the draw's vertices in guest memory before the GPU reads them
     if (vka_vertex_hook && !mesh && sh[0] && d->nattr > 0 && !(di && di->ind) && !(dw && dw->ind))
         vka_vertex_hook(sh[0]->key, d->vbuf[0].address, d->stream[0].stride, di ? di->ibuf : 0, di ? (int)di->itype : -1, di ? di->base_vertex : 0, dw ? (int32_t)dw->first : 0,
                         dw ? (int32_t)dw->count : (int32_t)di->count, DY.vp.width, DY.vp.height < 0 ? -DY.vp.height : DY.vp.height);
