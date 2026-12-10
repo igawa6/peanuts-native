@@ -1,0 +1,47 @@
+# Game profile of Grammarian LTD (Switch, base v0).
+# Format: see dm/games/README.md; bring-up and measurements in README.md beside this file.
+# Algorocks' word game, Unity 2021.2.16f1 (IL2CPP) with FMOD, SDK 14.3.0, NVN.
+# Modules main, rtld, sdk and subsdk0 (NintendoSDK_movie). The RomFS is a Unity Data tree (57 files,
+# 0.65 GB); its Shader objects live in Data/*.assets and Data/data.unity3d, read by unityfs.py with the
+# Unity 2021.2 Shader layout.
+
+# ---- Identity ----
+title_id	0100687019644000
+program_id	0100687019644000
+
+# ---- App ----
+name	Grammarian LTD
+ipa	GrammarianLtd.ipa
+app_category	public.app-category.word-games
+
+# ---- Versions ----
+build	v0	1.0.0	main=3e60701f493434240c085b4c7d124eca	subsdk0=c781dd63daf0ddcdb9975da50a198f93	sdk=2aef2cffb104ee7c9e212fd2f4c731e9
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# load order as on Horizon: main, subsdk*, sdk (subsdk0 = NintendoSDK_movie)
+modules	main subsdk0 sdk
+romfs_marker	Data/resources.assets.resS
+zip_store	.assets:.dat:.resource:.ress
+
+# ---- Memory ----
+# the NPDM declares 2 MB of system resource (virtual address memory) and main sets a heap: a 5 GB block with a large alias region
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the rewritten modules are 98.0 MB, more than the default 64 MB: SetHeapSize checks the heap against the pool
+# less the used memory, so used memory must cover the image (98 MB, rounded up, plus 4 MB)
+mem_used	0x6600000
+# the NPDM declares 2 MB of system resource
+sys_resource	0x200000
+
+# ---- Frame rate ----
+fps_target	60
+present_interval	display
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Grammarian LTD shaders
+baseline	1
