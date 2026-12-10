@@ -40,3 +40,5 @@ Plays on Android with Turnip at 30 fps, which the game holds by itself (present 
 - **Minor UI prompt button icon:** on the bottom menu prompt bar (`SELECT` / `BACK`), the 32x32 button icon texture (`format 0x48`, BC3 sRGB) shows a noisy green/grey square instead of the Switch button glyph. In-game interaction prompts (`KNOCK ON THE DOOR`, `USE BASIN`, `USE SINK`) render cleanly.
 - **Coverage:** later Columbia chapters and DLC campaigns (Clash in the Clouds, Burial at Sea Episodes 1 and 2) have not yet been played through.
 - **Builds:** only update 1.0.1 (`v65536`) is registered.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK); device runs by the author, owner decision 2026-12-10. <!-- PEANUTS: on the 0.2.0 release list -->

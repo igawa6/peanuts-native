@@ -119,6 +119,14 @@ HOST_BINDING = [
      'checked': 'Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both',
      'why': "the game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build",
      'blocked': 'one version of each game on hand'}),
+    ('fps_lock', 'VC FrameLock', '', {'what': "Visual Concepts' g_FrameLockStruct channels and resolved frame lock at fixed addresses (NBA 2K26)", 'now': 'build', 'goal': 'engine', 'purpose': 'frame rate',
+     'checked': 'main e7d2cd194bd65809 (1.03), where the rows were found by disassembly of VCScreen_SetFrameLock',
+     'why': "Visual Concepts engine frame-lock globals shared across 2K titles, referenced from VCScreen_SetFrameLock and findable by function fingerprint",
+     'blocked': 'one Visual Concepts title and build on hand'}),
+    ('fps_lock', 'VCScreen', '', {'what': "Visual Concepts' VCScreen present interval behind a fixed global pointer chain (NBA 2K26)", 'now': 'build', 'goal': 'engine', 'purpose': 'frame rate',
+     'checked': 'main e7d2cd194bd65809 (1.03), verified at 30 fps and 60 fps on AYN Odin 2',
+     'why': "Visual Concepts engine display object present-interval field set by VCScreen_SetFrameLock",
+     'blocked': 'one Visual Concepts title and build on hand'}),
     # PEANUTS end
 ]
 # NieR:Automata 1.0.3's frame interval (fps_lock interval rows) and dynamic-resolution floor (drs_floor rows), formerly hle_fpslock.c k_nier_dr: one entry, as before
@@ -263,6 +271,9 @@ OPTION_LEDGER = [   # (title ID, row, entry)
      'why': _PSO_ASYNC + ': the colour grading LUT, drawn once at scene load, stayed all zeros and the whole picture black on a cold cache'}),
     ('0100C8E01DD16000', 'pso_async=off', {'class': 'choice', 'what': 'Background pipelines off by default for this game (DM_VK_PSO_ASYNC=0): a pipeline the cache lacks is made on the frame',
      'why': _PSO_ASYNC + ': the whole first level lit green and white; off it stalls up to 3.4 s on the first run instead'}),
+    ('0100CBF022E18000', 'DM_VK_EAGER_TEX', {'class': 'repair', 'what': "a texture pool slot makes and uploads its texture when the slot is written (vka_tex.c write_tex), offered as an option and recommended on every driver",
+     'why': "the arena's one-time light-probe bake samples bindless texture pool slots on their first frame; without the uploads they read empty black and the players and crowd stay unlit",
+     'retire': "replay: an image made and uploaded for a pool slot before the first draw or dispatch that samples it, for every game, so no profile needs every registered texture made"}),
 ]
 _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 ThreadedStreamBuffer rule makes the load-acquires for every Unity 2018 module (patch_nso.py unity_tsb_sites), "
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
