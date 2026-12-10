@@ -1230,6 +1230,6 @@ Most service calls can be found before they crash, before the first boot or the 
 
 - **Symptom:** abort during early boot on SDK 19 titles that call `nn::ro::InitializeForRuntime` / `nn::ro::LookupNextSymbol` or probe invalid `svcGetInfo` info types (`>= 64`, checking that `x1` is preserved), and aborts inside `OodleLZ_Decompress` when decoding LZNA streams during shader split or runtime streaming.
 - **Cause:** `hle_ro.c` lacked `nn::ro::InitializeForRuntime` and `nn::ro::LookupNextSymbol` (`RTLD_NEXT`); `hle_svc.c` returned `0` and overwrote `x1` with `0` for unknown `svcGetInfo` IDs instead of returning Horizon's `ResultInvalidEnumValue` (`0xf001`) while preserving `x1`; and `hle_oodle.c` unconditionally passed `fuzzSafe=1`, which Oodle LZNA (header decoder 5) rejects.
-- **Fix:** add `guest_sym_next` (`dm/host/loader.c`) and `h_ro_InitializeForRuntime` / `h_ro_LookupNextSymbol` (`dm/host/hle_ro.c`), return `0xf001` without clobbering `x1` for `id >= 64` in `dm/host/hle_svc.c`, and pass `fuzzSafe=1` only for Oodle decoders that support it (`dm/host/hle_oodle.c`).
+- **Fix:** add `guest_sym_next` (`dm/host/loader.c`) and `h_ro_InitializeForRuntime` / `h_ro_LookupNextSymbol` (`dm/host/hle_ro.c`), return `0xf001` without clobbering `x1` for `id >= 64` in `dm/host/hle_svc.c`, and pass `fuzzSafe=1` only for the Oodle decoders that support it, Kraken (6), Mermaid/Selkie (10) and Leviathan (12), not LZNA (5) or Bitknit (11) (`dm/host/hle_oodle.c`).
 - **Found on:** NBA 2K26 (`0100CBF022E18000`, update 1.03, Nintendo SDK 19.3.11).
 <!-- PEANUTS end -->
