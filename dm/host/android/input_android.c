@@ -356,15 +356,27 @@ static void join_apply(void) {   // under g_mu
     }
     dm_pad_players(pad_slot_mask(&g_slots));
 }
+#define KEEP_NS 30000000000ull   // "just used": a press of player 1's controller in the last 30 s before the screen opened (the mode menu is a few presses before it)
+// Asked again: the same request opens the screen in handheld mode within 5 s of an OK with two or more players, as a game that takes one player only there does (Mario Kart 8 Deluxe
+// opens it again a few frames after each OK while player 1 is on the Handheld npad, GitHub issue #533); the launcher then offers Docked. Under g_mu
+#define AGAIN_NS 5000000000ull
+static uint64_t g_ok_ns; static int g_ok_players, g_ok_min, g_ok_max, g_again;   // the last screen's end and request: asked again means the same request
 int android_controller_support(const void *arg, int *count) {
     nxhost_ctrl_fn fn = atomic_load(&g_ctrl_fn);
     if (!fn || !arg) return -2;
     input_hold(1);
     pthread_mutex_lock(&g_mu);
     const void *held[DM_PLAYERS]; for (int p = 0; p < DM_PLAYERS; p++) held[p] = g_slots.owner[p];
-    if (!held[0]) held[0] = HANDHELD;   // no controller on player 1: the on-screen controls are its controller, as a console's handheld one
+    touch_once();
+    if (!held[0] && g_touch.enabled) held[0] = HANDHELD;   // no controller on player 1 and the on-screen controls shown: they are its controller, as a console's handheld one
     pad_join_start(&g_join, (const ctrl_arg *)arg, held, dm_pad_usable()); g_joining = 1;
-    LOG("controller applet: the join screen opens for %d to %d players%s, %d already joined", g_join.min, g_join.max, g_join.a.take_over ? "" : " (no take over)", pad_join_count(&g_join));
+    // Player 1 stays player 1 when another controller presses L + R if it was just used (it chose the mode that opened the screen: the handheld's own controls in
+    // someone's hands, the controller of whoever sits at the TV), and so do the on-screen controls, a phone's own: a friend handed a controller joins as player 2 at once
+    uint64_t t = now_ns(), at = g_slots.pressed[0];
+    pad_join_keep(&g_join, held[0] == HANDHELD || (at && t - at < KEEP_NS) ? held[0] : NULL);
+    g_again = dm_opmode() == 0 && g_ok_players >= 2 && t - g_ok_ns < AGAIN_NS && g_join.min == g_ok_min && g_join.max == g_ok_max;
+    LOG("controller applet: the join screen opens for %d to %d players%s, %d already joined%s", g_join.min, g_join.max, g_join.a.take_over ? "" : " (no take over)", pad_join_count(&g_join),
+        g_join.keep ? ", player 1 stays (just used)" : "");
     pthread_mutex_unlock(&g_mu);
     fn(atomic_load(&g_ctrl_ctx), 1);
     if (dm_thread_native_wait) dm_thread_native_wait(1);   // PEANUTS: the wait for the join screen is a native wait of the game's thread, as the user selector's above
@@ -375,6 +387,7 @@ int android_controller_support(const void *arg, int *count) {
     pthread_mutex_lock(&g_mu);
     int ok = g_join.done == 1;
     if (ok) { join_apply(); if (count) *count = pad_join_count(&g_join); }
+    g_ok_ns = now_ns(); g_ok_players = ok ? pad_join_count(&g_join) : 0; g_ok_min = g_join.min; g_ok_max = g_join.max;
     g_joining = 0;
     pthread_mutex_unlock(&g_mu);
     fn(atomic_load(&g_ctrl_ctx), 0);
@@ -389,10 +402,11 @@ int nxhost_ctrl_state(char *buf, int n) {
     if (!buf || n <= 0) return 0;
     pthread_mutex_lock(&g_mu);
     int len;
-    if (!g_joining) len = snprintf(buf, (size_t)n, "closed\n");
+    // closed: how the last screen ended (1 OK, -1 canceled, 0 none yet), its players and whether the on-screen controls are player 1 (1)
+    if (!g_joining) len = snprintf(buf, (size_t)n, "closed\t%d\t%d\t%d\n", g_join.done, g_join.done == 1 ? pad_join_count(&g_join) : 0, g_join.done == 1 && g_join.player[0] == HANDHELD);
     else {
-        len = snprintf(buf, (size_t)n, "open\t%d\t%d\t%d\t%d\t%d\n", g_join.min, g_join.max, g_join.a.single, pad_join_can_end(&g_join),
-                       !g_join.player[0] && pad_join_of(&g_join, HANDHELD) < 0);
+        len = snprintf(buf, (size_t)n, "open\t%d\t%d\t%d\t%d\t%d\t%d\n", g_join.min, g_join.max, g_join.a.single, pad_join_can_end(&g_join),
+                       pad_join_first_free(&g_join, HANDHELD), g_again);
         for (int p = 0; p < g_join.max && len < n; p++) {
             const void *o = g_join.player[p]; char name[64], text[0x81], col[12] = "-";
             tabless(name, sizeof name, o ? name_of(o) : ""); tabless(text, sizeof text, g_join.a.text_on ? g_join.a.text[p] : "");
@@ -408,9 +422,7 @@ void nxhost_ctrl_button(int what) {
     if (g_joining) {
         if (what == NXHOST_CTRL_CANCEL) pad_join_cancel(&g_join);
         else if (what == NXHOST_CTRL_OK) pad_join_finish(&g_join);
-        else if (what == NXHOST_CTRL_JOIN_TOUCH && !g_join.player[0] && pad_join_of(&g_join, HANDHELD) < 0) {
-            g_join.player[0] = HANDHELD; g_join.provisional = 0; LOG("controller applet: the on-screen controls join as player 1");
-        }
+        else if (what == NXHOST_CTRL_JOIN_TOUCH && !pad_join_first(&g_join, HANDHELD)) LOG("controller applet: the on-screen controls join as player 1");
         pthread_cond_broadcast(&g_join_cv);
     }
     pthread_mutex_unlock(&g_mu);

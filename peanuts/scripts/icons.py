@@ -18,6 +18,7 @@ A new icon: add its layers below, run the script, and use it by name (dev.peanut
 """
 
 import pathlib
+import re
 import sys
 
 STROKE = 1.75
@@ -42,6 +43,20 @@ PEANUT = ("M12 2.5C15 2.5 17 4.6 17 7.2C17 9 16 10.2 15.4 11.2C15 11.9 15 12.4 1
           "C6.4 15.6 7.6 14.4 8.5 13.2C9 12.4 9 11.9 8.6 11.2C8 10.2 7 9 7 7.2C7 4.6 9 2.5 12 2.5Z")
 SEED_TOP = "M12 4.6c1.6 0 2.7 1.1 2.7 2.6S13.6 9.9 12 9.9 9.3 8.7 9.3 7.2 10.4 4.6 12 4.6Z"
 SEED_BOTTOM = "M12 14.1c1.8 0 3.1 1.2 3.1 2.8s-1.3 2.8-3.1 2.8-3.1-1.2-3.1-2.8 1.3-2.8 3.1-2.8Z"
+
+
+def peanut(sx, sy=None):
+    """The peanut scaled about the grid's centre (sx across, sy down; PEANUT has only absolute M, C and Z)"""
+    sy = sx if sy is None else sy
+    xy = iter(re.findall(r"[MCZ]|-?\d*\.?\d+", PEANUT))
+    out = ""
+    for t in xy:
+        if t in "MCZ":
+            out += t
+            continue
+        x, y = 12 + (float(t) - 12) * sx, 12 + (float(next(xy)) - 12) * sy
+        out += ("" if out[-1] in "MC" else " ") + f"{x:.2f} {y:.2f}"
+    return out
 CONTROLLER = ("M7 7h10c2.8 0 4.5 2.5 4.5 6v2.5c0 2.3-1.5 3.5-3 3.5-1.5 0-2.3-1-3-2l-.7-1H9.2l-.7 1"
               "c-.7 1-1.5 2-3 2S2.5 17.8 2.5 15.5V13C2.5 9.5 4.2 7 7 7Z")
 # A device with two screens, the top one wider (the companion, Screens)
@@ -179,6 +194,8 @@ ICONS = {
     "layers": [("s", "M12 4H18A2.5 2.5 0 0 1 20.5 6.5V12.5A2.5 2.5 0 0 1 18 15H12A2.5 2.5 0 0 1 9.5 12.5V6.5A2.5 2.5 0 0 1 12 4Z"), ("s", "M8 8.5H5.5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V17"), ("k", "M13.6 7H16.4A1.1 1.1 0 0 1 17.5 8.1V10.9A1.1 1.1 0 0 1 16.4 12H13.6A1.1 1.1 0 0 1 12.5 10.9V8.1A1.1 1.1 0 0 1 13.6 7Z")],
     "leaf": [("s", "M5 19C5 10.5 10.5 5 19.5 4.5 19 13.5 13.5 19 5 19Z"), ("s", "M5 19l6-6"), ("k", "M13 9.4a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0Z")],
     "link": [("s", "M3.5 12a5.25 5.25 0 1 0 10.5 0a5.25 5.25 0 1 0 -10.5 0Z"), ("s", "M10 12a5.25 5.25 0 1 0 10.5 0a5.25 5.25 0 1 0 -10.5 0Z"), ("k", "M12 9.1A4 4 0 0 1 12 14.9A4 4 0 0 1 12 9.1Z")],
+    # Disconnect an account: link's two rings pulled apart, the break marked above and below (a mark: no kernel)
+    "unlink": [("s", circle(6.75, 12, 4.25)), ("s", circle(17.25, 12, 4.25)), ("s", "M12 4.5v2.25M12 17.25v2.25")],
     "lock": [("s", "M7.5 10.5H16.5A2.5 2.5 0 0 1 19 13V18A2.5 2.5 0 0 1 16.5 20.5H7.5A2.5 2.5 0 0 1 5 18V13A2.5 2.5 0 0 1 7.5 10.5Z"), ("s", "M8.25 10.5V8a3.75 3.75 0 0 1 7.5 0v2.5"), ("k", "M12 13.5H12A1.25 1.25 0 0 1 13.25 14.75V16.25A1.25 1.25 0 0 1 12 17.5H12A1.25 1.25 0 0 1 10.75 16.25V14.75A1.25 1.25 0 0 1 12 13.5Z")],
     "log": [("s", "M8 3H16A2.5 2.5 0 0 1 18.5 5.5V18.5A2.5 2.5 0 0 1 16 21H8A2.5 2.5 0 0 1 5.5 18.5V5.5A2.5 2.5 0 0 1 8 3Z"), ("k", "M9.75 6.75H14.25A1.25 1.25 0 0 1 15.5 8V8A1.25 1.25 0 0 1 14.25 9.25H9.75A1.25 1.25 0 0 1 8.5 8V8A1.25 1.25 0 0 1 9.75 6.75Z"), ("s", "M9 12.5h6M9 16h3.5")],
     "log_run": [("s", "M8 3H16A2.5 2.5 0 0 1 18.5 5.5V18.5A2.5 2.5 0 0 1 16 21H8A2.5 2.5 0 0 1 5.5 18.5V5.5A2.5 2.5 0 0 1 8 3Z"), ("s", "M9 7.25h6"), ("k", "M9.9 11 15.3 14.4 9.9 17.8Z")],   # Share log: a game run's
@@ -225,6 +242,8 @@ ICONS = {
     "developer": [("s", "M8 6.5 2.75 12 8 17.5M16 6.5 21.25 12 16 17.5"), ("k", circle(12, 12, 1.9))],
     "flask": [("s", "M9.5 3.5h5M10.25 3.5v6L4.9 18a1.7 1.7 0 0 0 1.45 2.5h11.3A1.7 1.7 0 0 0 19.1 18l-5.35-8.5v-6"), ("k", "M9.9 13.5h4.2l2.7 4.5H7.2Z")],
     "usb": [("s", "M8.5 3v4.5M15.5 3v4.5"), ("s", "M5.75 7.5h12.5v3.75a6.25 6.25 0 0 1-12.5 0Z"), ("s", "M12 17.5V21"), ("k", circle(12, 11.4, 1.8))],
+    "glass": [("s", rrect(3.5, 3.5, 17, 17, 5.5)), ("s", "M7.6 11.6 11.6 7.6M7.6 15.4 15.4 7.6"),
+              ("k", "M18.2 15A3.2 3.2 0 0 1 15 18.2V16.6A1.6 1.6 0 0 0 16.6 15Z")],   # the Theme page's Glass switch: a pane of glass, two glints, the light its rim bends
 
     # Stats page tiles
     # the SoC temperature: a thermometer, its bulb the kernel (#523, drawn by hand in this style by intermission88)
@@ -242,6 +261,18 @@ ICONS = {
     "amiibo": [("s", "M4 17.6a8 2.5 0 1 0 16 0a8 2.5 0 1 0 -16 0ZM4 17.6v1.3a8 2.5 0 0 0 16 0v-1.3"),
                ("s", "M8.40 5.38A4.7 4.7 0 0 0 8.40 11.42M15.60 5.38A4.7 4.7 0 0 1 15.60 11.42M5.70 4.15A7.6 7.6 0 0 0 5.70 12.65M18.30 4.15A7.6 7.6 0 0 1 18.30 12.65"),
                ("k", "M9.9 8.4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0Z")],
+
+    # Peanuts Online (the game page's tile and area, consent, Who can join)
+    "globe": [("s", circle(12, 12, 8.5)), ("s", "M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5Z")],
+
+    # Play together: the feature marks. Peanuts Local is the nut reaching the devices around it, Peanuts Online the nut with a ring around the world and
+    # a dot on it (the ring: an ellipse 10.2 by 3.5 about the centre, tilted 24° up to the right; its back half stops where it passes behind the nut)
+    "peanuts_local": [("s", peanut(0.64)), ("s", "M18.2 8.6a4.8 4.8 0 0 1 0 6.8M20.3 6.4a7.2 7.2 0 0 1 0 11.2"),
+                      ("s", "M5.8 8.6a4.8 4.8 0 0 0 0 6.8M3.7 6.4a7.2 7.2 0 0 0 0 11.2"),
+                      ("k", "M10.25 8.98a1.75 1.7 0 1 0 3.5 0a1.75 1.7 0 1 0 -3.5 0Z")],
+    "peanuts_online": [("s", peanut(0.74)),
+                       ("s", "M21.32 7.85A10.2 3.5 -24 0 0 16.84 6.89M7.44 10.44A10.2 3.5 -24 0 0 2.68 16.15M2.68 16.15A10.2 3.5 -24 0 0 21.32 7.85"),
+                       ("k", "M3.29 17.19a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0Z")],
 }
 
 
