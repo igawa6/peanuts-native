@@ -232,6 +232,7 @@ static struct {
     int oqsys;                                           // PEANUTS: a draw of the pass announced the feedback loop for an occlusion query (DM_VK_OQ_SYSMEM, vka_oqsys.h)
     struct { vka_img *im, *sh; uint32_t lv, l0, nl, bw, bh; VkBuffer zb; VkDeviceSize zo; } bc[8]; int nbc;   // block-compressed targets drawn through their shadows (bcrt_attach), copied back at the pass end   // PEANUTS: zb is the staging buffer of a depth texture drawn through a colour view (zrt_attach)
     int rsc; float rsf;                                  // PEANUTS: its targets are scaled images (DM_RES_SCALE, vka_rp_rs), and the factor (1.0 when not): viewports and scissors are scaled by it
+    uint8_t zs_off;                                      // PEANUTS: DM_VK_DEPTH_ONLY_SCRATCH: the pass should have had the scratch target and it was not made (zs_attach); its pipelines are made without it (vka_gkey zs_off)
 } R;
 // Inline uniform updates (OP_UPDATE_UB) that came with a render pass open (DM_VK_UB_DEFER, default 1): Vulkan forbids vkCmdCopyBuffer inside a rendering pass, and ending the
 // pass for each update split Splatoon Raiders' 6400x6400 ink-map occlusion-query pass 150-1,550 times a frame (7 inline updates per query). While R.on is open, the updates are
@@ -607,7 +608,7 @@ static VkImageView zs_attach(uint32_t w, uint32_t h, uint32_t nl, uint32_t sampl
     }
     vka_img *im = vka_tex_get(&z->t, g_cb);   // (looked up each time: the image may have been let go and made again)
     if (!im || !(im->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) || im->f.vk != VK_FORMAT_R8_UNORM || im->w != w || im->h != h || im->samples != (samples ? samples : 1)) {
-        VRED_ONCE("depth-only scratch: no R8 colour target of %ux%u x%u, %u samples: a depth-only pass drawn without it, against pipelines made with it", w, h, nl, samples);
+        VRED_ONCE("depth-only scratch: no R8 colour target of %ux%u x%u, %u samples: such passes drawn without it, and their pipelines made without it (as DM_VK_DEPTH_ONLY_SCRATCH=0)", w, h, nl, samples);
         return VK_NULL_HANDLE;
     }
     vka_tex_own(im, g_cb);
@@ -792,6 +793,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         if (zv) { ca[0] = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = zv, .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
                                                        .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE};
                   s_im[0] = zi; s_lv[0] = 0; s_nl[0] = layers; if (!nca) nca = 1; }
+        else R.zs_off = 1;   // not made: the pass begins as the game's, and the draw's pipeline key says so (pstate_fill then gives it no scratch slot): pass and pipeline keep the same colour count
     }
     if (w == UINT32_MAX) {   // no attachment at all (rasterizer discard, or targets Vulkan cannot take): the viewport's size, for side effects
         if (!d->has_vp) { VRED_ONCE("a draw with no render target and no viewport: skipped"); return 0; }
@@ -3387,6 +3389,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     if (!R.swrite && draw_writes(sh, d)) R.swrite = 1;   // (a game barrier in this pass from now on ends it: vka_rp_game_barrier)
     d->b.samples = R.samples;
     k.ncolor = (uint8_t)R.ncolor; k.samples = (uint8_t)R.samples; k.dfmt = R.df; k.sfmt = R.sf;   // PEANUTS: buffer-texture classes resolved before make_images (k and tex_masks moved above)
+    k.zs_off = R.zs_off;   // PEANUTS: DM_VK_DEPTH_ONLY_SCRATCH: the pass has no scratch target although the formats ask for one (rp_begin)
     if (g_fs_sub) { int rg = vka_shader_tex_range(g_fs_sub);   // a texture retype starts from the library's module, not the moved inputs: not drawn (the colour draw then tests LEQUAL)
                     if (rg >= 0 && rg < 5 && (k.tex_u[rg] | k.tex_s[rg])) { VRED_ONCE("mesh_prepass_cut: the prepass's pixel shader %016llx reads integer textures: its depth not drawn", (unsigned long long)g_fs_sub->key); return; } }
     k.topo = mesh ? 0 : (uint8_t)topo_class(topo);

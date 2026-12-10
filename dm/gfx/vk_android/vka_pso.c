@@ -468,7 +468,7 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
     for (int i = 0; i < nord - 1; i++) if (sh[order[i]]) last_pre = order[i];
     // PEANUTS: DM_VK_DEPTH_ONLY_SCRATCH (vka_zonly.h): a pass with a depth or stencil target and no colour target has a scratch colour target in slot 0 on Qualcomm's driver
     // before 512.800 (vka_draw.c rp_begin makes the same test on the pass); zk: the pixel shader discards or writes its depth, so it writes the scratch (below)
-    int zs = vka_zscratch_on() && vka_zonly_scratch(k->ncolor, k->cfmt, k->dfmt, k->sfmt), zk = 0;
+    int zs = !k->zs_off && vka_zscratch_on() && vka_zonly_scratch(k->ncolor, k->cfmt, k->dfmt, k->sfmt), zk = 0;   // zs_off: that pass could not have it (vka_draw.c rp_begin)
     P->gl_true = VK_TRUE; P->me = (VkSpecializationMapEntry){DMSH_VK_SPEC_GL_DEPTH, 0, sizeof(VkBool32)}; P->spec = (VkSpecializationInfo){1, &P->me, sizeof P->gl_true, &P->gl_true};
     P->afunc = k->alpha_func; P->ae = (VkSpecializationMapEntry){DMSH_VK_SPEC_ALPHA_FUNC, 0, sizeof(uint32_t)};   // the alpha test's function on an F_ALPHA_TEST pixel shader
     P->aspec = (VkSpecializationInfo){1, &P->ae, sizeof P->afunc, &P->afunc};
