@@ -322,6 +322,39 @@ int main(void) {
               "drained-queue burst skewed smoothed_interval: before=%.5f after=%.5f", before, p.smoothed_interval);
     }
 
+    // ideal steady input, fixed 60 Hz output, fractional missing slots.
+    for (int fps = 30; fps <= 60; fps += 5) {
+        lsfg_pacer p = {0}; uint64_t cnt = 0; uint32_t ws = 0;
+        p.fractional_60 = 1; p.min_base = 30.0f;
+        double t = 10.0, dt = 1.0 / fps;
+        uint64_t rns = 16666667;
+        size_t prev = 0, generated = 0;
+        for (int i = 0; i < fps * 15; i++, t += dt) {
+            vka_fg_pace_out o = vka_fg_pace_step(&p, &cnt, &ws, 3, 2, 60, P60, rns, t, prev, 0, dt);
+            CHECK(o.fractional && o.ng <= 1 && fabs(o.hold - rns / 1e9) < 1e-8, "fractional mode output at %d", fps);
+            prev = o.ng;
+            if (i >= fps * 5) generated += o.ng;
+        }
+        CHECK(fabs((double)generated / 10 - (60 - fps)) <= 0.3, "fractional %d fps: generated %zu in 10s", fps, generated);
+        // A full FIFO must not accrue a catch-up burst.
+        for (int i = 0; i < 10; i++, t += dt) {
+            vka_fg_pace_out o = vka_fg_pace_step(&p, &cnt, &ws, 3, 2, 60, P60, rns, t, prev, 0.012, 0);
+            CHECK(o.ng == 0 && p.output_credit == 0, "fractional FIFO suppression at %d", fps);
+            prev = o.ng;
+        }
+        // Return to native 60 without remaining synthetic debt.
+        for (int i = 0; i < 180; i++, t += P60) {
+            vka_fg_pace_out o = vka_fg_pace_step(&p, &cnt, &ws, 3, 2, 60, P60, rns, t, prev, 0, P60);
+            prev = o.ng;
+            if (i >= 120) CHECK(!o.ng, "fractional recovery to 60 native from %d", fps);
+        }
+    }
+    CHECK(!vka_fg_fractional_eligible(0, 60, P60, 16666667) &&
+          !vka_fg_fractional_eligible(1, 0, P60, 16666667) &&
+          !vka_fg_fractional_eligible(1, 60, P30, 16666667) &&
+          !vka_fg_fractional_eligible(1, 60, P60, 8333333),
+          "fractional guard leaves fixed mode, 30fps cap and 120Hz unchanged");
+
     if (fails) { printf("t_android_fgpace: %d failed\n", fails); return 1; }
     printf("t_android_fgpace: ok\n");
     return 0;

@@ -290,6 +290,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     F.pacer.min_base = (float)VKA_ENV("DM_LSFG_MIN_FPS", 30);   // its floor (live)
     // DM_VK_FG_REFRESH_CAP=0: no cap (a driver whose display timing reports a refresh the panel does not run at)
     uint64_t rns = VKA_ENV("DM_VK_FG_REFRESH_CAP", 1) ? vka_refresh_ns() : 0;
+    F.pacer.fractional_60 = VKA_ENV("DM_LSFG_ADAPTIVE_60", 0);
     uint64_t count = F.count;
     // PEANUTS(upstream-candidate): break FIFO/display_timing slowdown feedback loop in vka_fg_pace_step
     vka_fg_pace_out po = vka_fg_pace_step(&F.pacer, &F.count, &F.warm_streak, LSFG_MAX_GENERATIONS, mult, target, period, rns, mono_s(), F.prev_ng, acq_s, game_wait_s);
@@ -341,7 +342,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     for (size_t g = 0; g < ng; g++) gen[g] = F.out[g];
     F.prev_ng = ng;   // PEANUTS(upstream-candidate)
     double interval = po.interval;
-    if (ng) *hold = po.hold;
+    if (ng || po.fractional) *hold = po.hold;
     int st2 = ng ? 1 : 2;
     static int was_capped;
     if (atomic_exchange(&g_state, st2) != st2 || (st2 == 2 && capped != was_capped)) {
@@ -349,6 +350,26 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
         reason("%s", st2 == 1 ? "generating" : capped ? why : "on, waiting for a steady frame rate");
         static int ncap; if (st2 == 2 && capped && ncap++ < 4) VLOG("frame generation: not generating, %s (game frame period %.1f ms, measured %.1f ms)", why + 4, period * 1e3, F.pacer.smoothed_interval * 1e3);
         static int logged; if (st2 == 1 && !logged) { logged = 1; VLOG("frame generation: first %zu generated frame(s), game frame interval %.1f ms", ng, interval * 1e3); }
+    }
+    // LSFG: real-only frames are expected, not a recovery failure. Log window
+    // totals rather than a line on each selective generation transition.
+    { static double start; static unsigned real, generated, skips, unready;
+      static int last_mode;
+      if (po.fractional != last_mode) { start = 0; real = generated = skips = unready = 0; last_mode = po.fractional; }
+      if (po.fractional && VKA_ENV("DM_LSFG_ADAPTIVE_LOG", 0)) {
+          if (!start) start = tnow;
+          else {
+              real++; generated += (unsigned)ng; skips += (unsigned)po.backpressure_skip; unready += !warm;
+              double elapsed = tnow - start;
+              if (elapsed >= 2.0) {
+                  VLOG("LSFG adaptive: %.2f s, real %u (%.1f/s), generated %u (%.1f/s), planned output %.1f/s, base estimate %.1f fps, limit %zu, FIFO skips %u, unready %u, hold %.2f ms",
+                       elapsed, real, real / elapsed, generated, generated / elapsed, (real + generated) / elapsed,
+                       F.pacer.smoothed_interval > 0 ? 1.0 / F.pacer.smoothed_interval : 0.0,
+                       F.pacer.limit, skips, unready, po.hold * 1e3);
+                  start = tnow; real = generated = skips = unready = 0;
+              }
+          }
+      } else { start = 0; real = generated = skips = unready = 0; }
     }
     was_capped = st2 == 2 && capped;
     vka_fps_fg(st2, (int)ng + 1);

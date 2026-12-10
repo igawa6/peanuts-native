@@ -31,6 +31,8 @@ typedef struct {
     double below_since;   // decoupled: since when the base has been under min_base while generating (0 = not)
     float min_base;   // set by the caller with decoupled: the floor (DM_LSFG_MIN_FPS, default 30; 0 = none)
     int decoupled;   // set by the caller: the game's speed follows its measured rate (the host's frame limiter), so a slower base does not slow the game down
+    int fractional_60;
+    float fractional_target_hz;
 } lsfg_pacer;
 typedef struct { size_t generations; int warm; } lsfg_plan;
 // multiplier 2..4 (images per game frame with target_rate 0), target_rate 0 or the output rate to hold (the multiplier then follows it)
