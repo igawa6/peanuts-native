@@ -2233,3 +2233,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** `python3 -m unittest -v dm/gfx/tests/test_bl_shader_archive.py` and `python3 -m unittest -v peanuts/tests/test_shader_readers.py`.
 - **Found on:** Tactics Ogre: Reborn (`0100E12013C1A000`, 1.0.7 `v458752`), where 44 shaders come from `/Data/Shaders/Shader.dat#sh_tacos.pac` alongside 496 in `main`.
 <!-- PEANUTS end -->
+
+<!-- PEANUTS begin -->
+### Build-time OOM during shader_split.py on large titles (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** Android's low-memory killer terminates the `:pack` process during `shader_split.py` on 8 GB devices when splitting large titles, both on fresh runs and when resuming from `DM_SPLIT_RESUME`.
+- **Cause:** `ScanCache._open()` and `ScanCache.flush()` retained every flushed `.pkl` payload in `ScanCache.have` in memory, `pooled()` submitted all batches at once and buffered every completed batch in `kept`/`out`, and `split_tables()` accumulated every raw job result in `results` before deduplicating into `keys`.
+- **Fix:** `ScanCache` (`dm/gfx/tools/shader_split.py`) keeps only `{job_idx: None}` in `have` and `{job_idx: pkl_path}` in `on_disk`, loading `.pkl` files on demand (and at most once per `.pkl` file via `cached_all()` when resuming on the buffered `pn` path). `pooled()` accepts a `sink` callback for non-`pn` stages (`big` archives, `main`, Unity `defer`, `dumps`, and `PN_REUSE=0` / `Stale` fallback), bounding `len(futures) + len(ready)` and draining in job order straight into `split_tables()`'s incremental `consume()` deduplicator.
+- **Check:** `python3 -m unittest dm/tools/tests/test_split_resume.py peanuts/tests/test_split_reuse.py dm/tools/tests/test_split_spill.py dm/gfx/tests/test_shader_split_progress.py`.
+- **Found on:** large archive and plain-RomFS titles reported in #1439 (synthetic 150 × 8 MiB archive split: main-process peak 1,223 MiB → 174 MiB; Pokémon Sword `PN_REUSE=0` fresh split: 1,887 MiB → 878 MiB, outputs byte-identical).
+<!-- PEANUTS end -->

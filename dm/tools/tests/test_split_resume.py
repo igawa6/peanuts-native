@@ -349,4 +349,32 @@ class Resume(unittest.TestCase):
         self.assertEqual(got, want)
         self.assertEqual(out.getvalue().count('could not be read'), 1)
 
+    def test_buffered_pn_resume_loads_each_pkl_once(self):
+        # Interleaved batches across 3 .pkl files (simulating out-of-order worker flushes):
+        # the buffered path (pn active) opens each .pkl file once instead of bouncing per batch.
+        jobs = [('file', f'f{i}') for i in range(12)]
+        want = [fake_scan(j) for j in jobs]
+        c = ss.ScanCache(self.d, 'E'); c.EVERY = 999
+        for fidx in range(3):
+            for i in range(fidx, 12, 3):
+                c.add(i, [fake_scan(jobs[i])])
+            c.flush()
+        pkls = [f for f in os.listdir(self.d) if f.endswith('.pkl')]
+        self.assertEqual(len(pkls), 3)
+        c2 = self.cache('E')
+        opens = []
+        orig_load = ss.ResultUnpickler.load
+        def counting_load(u):
+            opens.append(u)
+            return orig_load(u)
+        class FakePn:
+            off = False
+            def fill(self, cache, jobs, start, chunk): pass
+            def batches(self, jobs, start, chunk, cache): return [(start + i, [jobs[i]]) for i in range(len(jobs))]
+            def store(self, jobs, out, start): pass
+        with mock.patch.object(ss.ResultUnpickler, 'load', counting_load):
+            out = ss.pooled(ss.InProcess(lambda: None, ()), jobs, 12, 0, 1, c2, pn=FakePn())
+        self.assertEqual(out, want)
+        self.assertEqual(len(opens), 3)
+
 if __name__ == '__main__': unittest.main()
