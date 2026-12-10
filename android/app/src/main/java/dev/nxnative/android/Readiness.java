@@ -201,7 +201,8 @@ final class Readiness {
         for (String kv : lines) {
             int eq = kv.indexOf('=');
             String k = eq > 0 ? kv.substring(0, eq).trim() : "";
-            if (k.startsWith("DM_") && !known.contains(k) && !out.contains(k)) out.add(k);
+            // a numbered family (DM_ROMFS_PROGRAM_<n>, env_switches.tsv) knows each of its numbers
+            if (k.startsWith("DM_") && !known.contains(k) && !known.contains(k.replaceFirst("_[0-9]+$", "_<n>")) && !out.contains(k)) out.add(k);
         }
         return out;
     }

@@ -56,7 +56,7 @@ Each `<file>` is a path, or `fd:<n>/<name>` for a descriptor opened by the launc
 
 `DM_ROMFS=nsp:<file>[|<file>...]|tid/<program ID>`
 
-Program n of a multi-program application (its ID is the application's + n: Kingdom Hearts HD 1.5+2.5 ReMIX's `010090C022978001`): the files are the application's, and that program's records are read (`nximport_set_program(n)`). A direct folder of program n names its ID in `nsp-direct.tsv`'s `title_id`, and the readers add the part. The host also takes program n from the running program's ID, and refuses a `tid/` that is not it.
+Program n of a multi-program application (its ID is the application's + n: Kingdom Hearts HD 1.5+2.5 ReMIX's `010090C022978001`): the files are the application's, and that program's records are read (`nximport_set_program(n)`). A direct folder of program n names its ID in `nsp-direct.tsv`'s `title_id`, and the readers add the part. The host also takes program n from the running program's ID. A `tid/` of another program of the running game's application reads that program's RomFS from the same files, its main not checked against the running one: Kingdom Hearts Final Mix (program 1) mounts program 0's RomFS by index as `rom0`, and a direct folder of program n gives it as `DM_ROMFS_PROGRAM_0=nsp:<files>|tid/<the application's ID>` (`pack.tsv`'s `romfs_program 0 nsp-direct.tsv:romfs|tid/<ID>` row, `Pack.romfsProgramPaths`). A `tid/` of another application is refused.
 
 `DM_NX_KEYS=<prod.keys>` names the keys file. A `title.keys` beside it is read too.
 

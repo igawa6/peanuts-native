@@ -962,7 +962,7 @@ static void meta_not_nca(const NxContainer *c, const NxEntry *e) {
            others == 0 ? "is there another NCA in the file to try" : others == 1 ? "does the file's other NCA" : "do any of the file's other NCAs");
 }
 
-int nx_program, nx_program_max;   // nximport_set_program; PEANUTS: nx_program_max, the highest program index 1-15 the CNMTs read name (nx_internal.h)
+_Thread_local int nx_program, nx_program_max;   // nximport_set_program (the calling thread's); PEANUTS: nx_program_max, the highest program index 1-15 the CNMTs read name (nx_internal.h)
 int nx_container_titles(NxContainer *c, NxTitle **out, int *count) {
     NxTitle *ts = NULL; int n = 0;
     for (int i = 0; i < c->n; i++) {

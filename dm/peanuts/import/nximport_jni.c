@@ -57,6 +57,12 @@ JNIEXPORT jstring JNICALL Java_dev_peanuts_importer_Native_probe(JNIEnv *env, jc
     free(info); cfree(env, file, p); return out;
 }
 
+// PEANUTS: the probe of program n of a multi-program application: a base's and an update's sizes are that program's (Importer.sizes, what an import of program
+// n alone writes). The setting is this thread's (nx_program)
+JNIEXPORT jstring JNICALL Java_dev_peanuts_importer_Native_probeProgram(JNIEnv *env, jclass cls, jstring file, jint n) {
+    nximport_set_program((int)n); jstring out = Java_dev_peanuts_importer_Native_probe(env, cls, file); nximport_set_program(0); return out;
+}
+
 JNIEXPORT jint JNICALL Java_dev_peanuts_importer_Native_icon(JNIEnv *env, jclass cls, jstring file, jstring tid, jstring out) {
     const char *f = cstr(env, file), *t = cstr(env, tid), *o = cstr(env, out);
     int rc = f && o ? nximport_icon(f, t, o) : -1;

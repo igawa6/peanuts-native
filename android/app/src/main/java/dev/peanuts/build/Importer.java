@@ -44,6 +44,12 @@ final class Importer {
         return s == null ? "" : s.toString();
     }
 
+    /** The probe with a base's and an update's sizes those of program n of a multi-program application */
+    static String probeProgram(File f, int n) throws ReflectiveOperationException {
+        Object s = Class.forName(CLASS).getMethod("probeProgram", String.class, int.class).invoke(null, f.getPath(), n);
+        return s == null ? "" : s.toString();
+    }
+
     /** Stop (on), or clear a Stop meant for an earlier import (off, before one starts). An older importer without it: nothing (Stop then waits for the end) */
     static void cancel(boolean on) {
         try { dev.peanuts.importer.Native.cancel(on); } catch (LinkageError t) { /* no such native method: the import runs to its end, as before */ }
@@ -56,10 +62,13 @@ final class Importer {
      */
     static long[] sizes(List<File> inputs, String appId, FileChoice take) {
         long[] s = new long[3];
+        // program N's ID (the application's + N): its files are the application's, and its import writes program N's base and updates, not the others' (probeProgram)
+        int program = appId.length() == 16 ? Character.digit(appId.charAt(15), 16) : 0;
+        if (program > 0) appId = appId.substring(0, 15) + "0";
         for (File f : inputs) {
             long nup = -1;
             try {
-                org.json.JSONArray a = new org.json.JSONArray(probe(f));
+                org.json.JSONArray a = new org.json.JSONArray(program > 0 ? probeProgram(f, program) : probe(f));
                 for (int i = 0; i < a.length(); i++) {
                     org.json.JSONObject o = a.getJSONObject(i);
                     if (!o.has("size") || !appId.equalsIgnoreCase(o.optString("app_id"))) continue;

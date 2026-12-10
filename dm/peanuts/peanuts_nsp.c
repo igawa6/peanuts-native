@@ -189,14 +189,17 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
     for (int i = 0; i < PN_NSP_FILES; i++) a->c[i].fd = -1;
     strcpy(parts, spec + 4);
     // program N of a multi-program application (its ID is the application's + N: Kingdom Hearts HD 1.5+2.5 ReMIX's programs 1 and 3) is named by the
-    // running game's ID, or by the spec's last part tid/<program ID> (which must be the running game's); its records are read as nximport_set_program(N) reads
-    // them, and the dumps are the application's: its base, its update and its add-ons
-    uint64_t want = title_id; int prog, was_program = nx_program;
+    // running game's ID, or by the spec's last part tid/<program ID>, a program of the running game's application: its own, or another one it mounts by program
+    // index (DM_ROMFS_PROGRAM_<n>: Kingdom Hearts Final Mix mounts program 0's RomFS as rom0). Its records are read as nximport_set_program(N) reads them, and the
+    // dumps are the application's: its base, its update and its add-ons
+    uint64_t want = title_id; int prog, was_program = nx_program, sibling = 0;
     { char *tp = strstr(parts, "|tid/");
       if (tp) { uint8_t tb[8]; uint64_t stid = 0;
                 if (strlen(tp + 5) != 16 || nx_hex(tp + 5, tb, 8)) BAD("bad title id %s in the dump spec", tp + 5);
                 for (int q = 0; q < 8; q++) stid = stid << 8 | tb[q];
-                if (title_id && stid != title_id) BAD("the dump spec names program %016llx, the running game is %016llx", (unsigned long long)stid, (unsigned long long)title_id);
+                if (title_id && (stid ^ title_id) & ~0xFull)
+                    BAD("the dump spec names program %016llx, which is not of the running game's application (%016llx)", (unsigned long long)stid, (unsigned long long)title_id);
+                sibling = title_id && stid != title_id;
                 want = stid; *tp = 0; } }
     prog = nx_member_of(&want);
     for (char *p = parts, *next; p; p = next) {
@@ -256,7 +259,7 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
             if (a->base.sec[brom].sparse) BAD("the base dump's RomFS is sparse (it holds only what its update reads from it): the update dump must be among the files");
         } else BAD("the game has no RomFS");
         if (!crypt_ok(a->top, a->sec, 1, role, why, wn)) goto bad;
-        if (main_build && *main_build) {   // the version: the dumps' main against the module the game runs
+        if (main_build && *main_build && !sibling) {   // the version: the dumps' main against the module the game runs (another program has a main of its own)
             char got[33] = ""; int r = a->has_upd ? main_build_of(&a->upd, got, why, wn) : 1;
             if (r > 0 && a->has_base) r = main_build_of(&a->base, got, why, wn);
             if (r < 0) goto bad;

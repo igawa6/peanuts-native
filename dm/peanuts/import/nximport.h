@@ -70,6 +70,7 @@ NXIMPORT_API void nximport_set_keep_base(int on);
 // game itself, as for any single-program title; add-ons are not affected. Set before nximport_probe / nximport_write_nup.
 // PEANUTS: with 0, every other program (1-15) of the application also goes into the same .nup, as program/<n>/ packages of title ID + n (peanuts-docs/development/android/NUP.md,
 // Programs): one import, one file, one game in the library. A program n set here writes that program alone, as before.
+// PEANUTS: the setting is the calling thread's (another thread's probe or import reads its own).
 NXIMPORT_API void nximport_set_program(int n);
 // Stop: on != 0 makes a running nximport_write_nup end within about a second with -1 ("the import was stopped"), its partial output and temporary files
 // removed; any thread may call it. The flag is cleared when that import returns, and by on = 0 (a caller sets that before an import starts, so a Stop

@@ -41,7 +41,8 @@ extern "C" {
 int pn_nsp_is_spec(const char *spec);
 // Opens spec as an image; NULL with errno set and the reason in why. title_id: the running game's application ID, 0 to take the dumps' own; main_build: the
 // first 16 bytes of the running main module's build ID as hex (dm.h dm_main_build), NULL or "" not to check. Both are checked for the game's RomFS; an add-on
-// is checked against title_id only. Close with romfs_image_close.
+// is checked against title_id only; PEANUTS: another program of the application (nsp:...|tid/<its ID>, the RomFS the game mounts by program index) against
+// the application's ID only, its main being another module. Close with romfs_image_close.
 romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_build, char *why, size_t wn);
 // Bytes [off, off + len) of file entry e (inside the file: the caller clamps) into buf. 1 ok; 0 with errno set (EFAULT when the system could not write
 // buf, else EIO) and the reason in pn_nsp_last_error().

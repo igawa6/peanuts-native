@@ -343,7 +343,12 @@ public final class NspDirectJvmTest {
                 + "romfs\tnsp-direct.tsv:romfs\nmodules\tmain\nbuild\tmain=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n";
         Files.write(new File(memberPack, "pack.tsv").toPath(), (packRows + "program\t1\napplication\t010090C022978000\n").getBytes(StandardCharsets.UTF_8));
         check(Pack.libraryProblem(memberPack, "010090C022978001") == null, "program 1's pack (program and application rows) fits: " + Pack.libraryProblem(memberPack, "010090C022978001"));
-        Files.write(new File(memberPack, "pack.tsv").toPath(), packRows.getBytes(StandardCharsets.UTF_8));
+        // the game mounts program 0's RomFS by index too (rom0): the pack's romfs_program rows (pack_android.py) name both, read where they are from the same files
+        Files.write(new File(memberPack, "pack.tsv").toPath(), (packRows + "program\t1\napplication\t010090C022978000\nromfs_program\t1\tnsp-direct.tsv:romfs\n"
+                + "romfs_program\t0\tnsp-direct.tsv:romfs|tid/010090C022978000\n").getBytes(StandardCharsets.UTF_8));
+        Map<Integer, String> rp = Pack.read(memberPack).romfsProgramPaths(member);
+        check(rp.size() == 2 && wantMember.equals(rp.get(1)) && ("nsp:" + plainPfs.getAbsolutePath() + "|tid/010090C022978000").equals(rp.get(0)),
+                "romfsProgramPaths of program 1's direct folder: its own RomFS and program 0's, by tid/: " + rp);        Files.write(new File(memberPack, "pack.tsv").toPath(), packRows.getBytes(StandardCharsets.UTF_8));
         check(Pack.libraryProblem(memberPack, "010090C022978001") != null, "a pack with no program row (program 0's) does not");
 
         // 9. deleteDirectDir removes direct/ cleanly without touching referenced original NSPs
@@ -411,6 +416,17 @@ class NspDirectWiring(unittest.TestCase):
         g = self.read(MAIN / 'dev/peanuts/ui/GameSheet.java')
         self.assertIn('|| !title.base.needsImport() || !directChoiceOk() || nupForPrograms() != null) return false;', g, "the page says direct only when the build goes direct")
         self.assertIn('getBoolean("direct_nsp", false)', self.read(MAIN / 'dev/peanuts/PeanutsPrefs.java'), 'off unless the player turns it on')
+
+    def test_program_n(self):
+        """Program n of a multi-program application: its import is sized by program n's own content (program_test checks the probe), and a direct folder
+        of it names program 0's RomFS for the game's indexed mount (rom0)"""
+        imp = self.read(BUILD / 'Importer.java')
+        self.assertIn('new org.json.JSONArray(program > 0 ? probeProgram(f, program) : probe(f))', imp)
+        self.assertIn('getMethod("probeProgram", String.class, int.class)', imp)
+        self.assertIn('public static native String probeProgram(String file, int program);', self.read(MAIN / 'dev/peanuts/importer/Native.java'))
+        self.assertIn('Java_dev_peanuts_importer_Native_probeProgram(JNIEnv *env, jclass cls, jstring file, jint n)', self.read(REPO / 'dm/peanuts/import/nximport_jni.c'))
+        self.assertIn("('romfs_program', f'0\\t{rel(romfs)}|tid/{app0:016X}')] if nup_program and pack_dump.is_direct(folder)",
+                      self.read(REPO / 'scripts/pack_android.py'))
 
     def test_mods_home(self):
         old = 'isDirectory() ? game : game.getParentFile()'

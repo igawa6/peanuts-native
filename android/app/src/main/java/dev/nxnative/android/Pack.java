@@ -118,11 +118,26 @@ final class Pack {
     /**
      * A program pack's DM_ROMFS_PROGRAM_&lt;i&gt; values for a dump folder: each romfs_program row's folder (relative to the dump, as pack_android.py writes it) when
      * it is there; for a .nup (PEANUTS: NUP.md, Programs), each row's package of this .nup when it has it with a RomFS (&lt;the .nup&gt;:&lt;selector&gt;/romfs);
-     * empty for another pack
+     * PEANUTS: for a direct folder of program n, each row's RomFS read where it is from the folder's files (nsp-direct.tsv:romfs, program n's own, or
+     * nsp-direct.tsv:romfs|tid/&lt;ID&gt;, the program with that ID: program 0's, which the game mounts by index); empty for another pack
      */
     Map<Integer, String> romfsProgramPaths(File game) {
         Map<Integer, String> out = new LinkedHashMap<>();
         if (program == 0) return out;
+        if (DumpLayout.Direct.is(game)) {   // PEANUTS
+            String own = DumpLayout.Direct.MANIFEST + ":romfs";
+            try {
+                DumpLayout.Direct.Manifest m = DumpLayout.Direct.read(game);
+                for (Map.Entry<Integer, String> e : romfsProgram.entrySet()) {
+                    String v = e.getValue();
+                    if (v.equals(own)) out.put(e.getKey(), m.romfsSpec());
+                    else if (v.startsWith(own + "|tid/") && v.length() == own.length() + 21) out.put(e.getKey(), m.romfsSpec(v.substring(own.length() + 5).toUpperCase(Locale.ROOT)));
+                }
+            } catch (IOException x) {
+                // unreadable: the host goes without them, as for a missing folder
+            }
+            return out;
+        }
         if (Nup.isNup(game)) {
             try {
                 Nup n = Nup.open(game);

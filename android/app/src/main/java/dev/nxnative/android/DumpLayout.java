@@ -555,10 +555,12 @@ final class DumpLayout {
             Manifest(String t, long v, File b, File u, Map<Integer, Aoc> a) { titleId = t; version = v; base = b; update = u; aoc = a; }
             /** Program N &gt; 0 of a multi-program application (its ID: the application's + N), 0 otherwise */
             int program() { return titleId.length() == 16 ? Character.digit(titleId.charAt(15), 16) : 0; }
-            String romfsSpec() {
+            String romfsSpec() { return program() > 0 ? romfsSpec(titleId) : romfsSpec(null); }   // nximport reads program N's records (NspDirect.Manifest.romfsSpec)
+            /** The RomFS of the program with this ID (the application's + its index: tid/), from the same files; null, the files' own game */
+            String romfsSpec(String programId) {
                 String b = base.getAbsolutePath();
                 String s = update != null && !update.getAbsolutePath().equals(b) ? "nsp:" + b + "|" + update.getAbsolutePath() : "nsp:" + b;
-                return program() > 0 ? s + "|tid/" + titleId : s;   // nximport reads program N's records (NspDirect.Manifest.romfsSpec)
+                return programId != null ? s + "|tid/" + programId : s;
             }
             List<File> missing() {
                 List<File> out = new ArrayList<>();

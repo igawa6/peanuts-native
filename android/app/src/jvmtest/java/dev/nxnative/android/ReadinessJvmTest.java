@@ -110,6 +110,8 @@ public final class ReadinessJvmTest {
         java.util.Set<String> known = new java.util.HashSet<>(List.of("DM_VK_PSO_ASYNC", "DM_VK_DRIVER", "DM_LANG", "DM_OVERLAY"));
         check(Readiness.unknownSwitches(List.of("DM_VK_PS0_ASYNC=1", "DM_LANG=fr", "FD_DEV_FEATURES=x", "DM_VK_PS0_ASYNC=2", "DM_NOPE=1"), known).equals(List.of("DM_VK_PS0_ASYNC", "DM_NOPE")),
                 "unknownSwitches: only DM_ names, once each");
+        check(Readiness.unknownSwitches(List.of("DM_ROMFS_PROGRAM_0=/r", "DM_ROMFS_PROGRAM_12=/r", "DM_ROMFS_PROGRAM_=/r", "DM_ROMFS_PROGRAMS=/r"), java.util.Set.of("DM_ROMFS_PROGRAM_<n>"))
+                .equals(List.of("DM_ROMFS_PROGRAM_", "DM_ROMFS_PROGRAMS")), "unknownSwitches: a numbered family (DM_ROMFS_PROGRAM_<n>) knows each number, and nothing else");
         check("DM_VK_PSO_ASYNC".equals(Readiness.closest("DM_VK_PS0_ASYNC", known)) && Readiness.closest("DM_NOPE", known) == null, "closest");
         String ul = Readiness.unknownLine("DM_VK_PS0_ASYNC", "the game's settings", known);
         check(ul.startsWith("[RED] DM_VK_PS0_ASYNC (the game's settings) is not a switch of this build") && ul.contains("did you mean DM_VK_PSO_ASYNC?"), "unknownLine: " + ul);
