@@ -1,8 +1,8 @@
-// Mod libraries (hle_mod.c, dm_mod.h) against the CTGP mod library built for this machine (DM_MOD_LIBS=<its path>, the Makefile builds it from dm/mods/ctgp):
-// a run whose modules name none of its gates (any other game) opens nothing and every hook gives the host's own answer; a run that names a gate no library
-// lists opens nothing either; a run that names its gates opens it once, its gates registered by name and number (a gate a part of the host serves stays the
-// host's) and its hooks then answer. The table's layout: the fields of the first ABI 1 libraries keep their offsets, the later ones follow them; through them a
-// library reads main's build and the frame, sets the renderer's vertex hook (one library's only) and asks for a draw's viewport.
+// Mod libraries (hle_mod.c, dm_mod.h) against the CTGP and DRAGON BALL FighterZ mod libraries built for this machine (DM_MOD_LIBS=<their paths>, the Makefile
+// builds them from dm/mods): a run whose modules name none of their gates (any other game) opens nothing and every hook gives the host's own answer; a run that
+// names a gate no library lists opens nothing either; a run that names a library's gates opens that one only, once, its gates registered by name and number (a
+// gate a part of the host serves stays the host's) and its hooks then answer. The table's layout: the fields of the first ABI 1 libraries keep their offsets, the
+// later ones follow them; through them a library reads main's build and the frame, sets the renderer's vertex hook (one library's only) and asks for a draw's viewport.
 #include "../dm_mod.h"
 #include <assert.h>
 #include <dlfcn.h>
@@ -56,21 +56,33 @@ _Static_assert(offsetof(dm_mod_host_t, vertex_hook) == 8 + 9 * sizeof(void *) &&
 _Static_assert(sizeof(dm_mod_host_t) == 8 + 11 * sizeof(void *) && DM_MOD_ABI == 1, "the table grows at its end, its ABI stays");
 _Static_assert(sizeof(dm_mod_vp_adjust_t) == 20 && offsetof(dm_mod_vp_adjust_t, fx) == 4 && offsetof(dm_mod_vp_adjust_t, ky) == 16, "the viewport request moved");
 
+static const char *lib_named(const char *libs, const char *name, char *out, size_t n) {   // DM_MOD_LIBS' path of libpn_mod_<name>.so
+    char want[64]; snprintf(want, sizeof want, "libpn_mod_%s.so", name);
+    for (const char *p = libs; *p; ) {
+        const char *e = strchr(p, ':'); size_t l = e ? (size_t)(e - p) : strlen(p);
+        if (l >= strlen(want) && !strncmp(p + l - strlen(want), want, strlen(want)) && l < n) { memcpy(out, p, l); out[l] = 0; return out; }
+        if (!e) break; p = e + 1;
+    }
+    return NULL;
+}
+
 int main(void) {
-    const char *lib = getenv("DM_MOD_LIBS");
-    assert(lib && *lib);
+    const char *libs = getenv("DM_MOD_LIBS");
+    assert(libs && *libs);
+    char lib_ctgp[512], lib_dbfz[512]; const char *lib = lib_named(libs, "ctgp", lib_ctgp, sizeof lib_ctgp), *dbfz = lib_named(libs, "dbfz", lib_dbfz, sizeof lib_dbfz);
+    assert(lib && dbfz);
     char dir[512]; snprintf(dir, sizeof dir, "%s/t_mod.XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp"); assert(mkdtemp(dir));
     // another game: its modules name none of the library's gates (a gate a part of the host serves is no reason either)
     present[OBS_SEAD_RATE] = 1; attached[OBS_SEAD_RATE] = builtin;
-    dm_mod_load(); assert(!is_open(lib) && !vka_vertex_hook); host_answers(dir);
+    dm_mod_load(); assert(!is_open(lib) && !is_open(dbfz) && !vka_vertex_hook); host_answers(dir);
     // a gate nothing serves that the library does not list: still nothing opened
     present[OBS_UE_REGION] = 1;
-    dm_mod_load(); assert(!is_open(lib) && !attached[35] && !attached[36]); host_answers(dir);
+    dm_mod_load(); assert(!is_open(lib) && !is_open(dbfz) && !attached[35] && !attached[36] && !attached[37]); host_answers(dir);
     present[OBS_UE_REGION] = 0;
     // the library's two gates (35 and 36, peanuts/obs-gates.tsv), the first already served by a part of the host: that one stays the host's
     present[35] = present[36] = 1; attached[35] = builtin;
     dm_mod_load();
-    assert(is_open(lib) && attached[35] == builtin && attached[36] && attached[36] != builtin && !vka_vertex_hook);
+    assert(is_open(lib) && !is_open(dbfz) && attached[35] == builtin && attached[36] && attached[36] != builtin && !attached[37] && !vka_vertex_hook);
     assert(dm_mod_save_hidden("peanuts_extra_cups.bin") && !dm_mod_save_hidden("userdata.dat"));   // its hooks answer now
     assert(!dm_mod_rom_redirect("UI/EUen/message.sarc"));   // no extra track raced: the path as asked
     dm_mod_save_commit_extra("UserSave", dir);   // no cups table: nothing of its own to write
@@ -87,6 +99,24 @@ int main(void) {
     dm_mod_vertex_hook_t mine = one_hook;
     assert(g_host.vertex_hook(mine) == 0 && vka_vertex_hook == mine);
     assert(g_host.vertex_hook(other_hook) < 0 && vka_vertex_hook == mine && g_host.vertex_hook(NULL) < 0 && g_host.vertex_hook(mine) == 0 && vka_vertex_hook == mine);
+    vka_vertex_hook = NULL;   // (as before any library set one)
+    // DRAGON BALL FighterZ's gate (37): its library opens, the CTGP library's gates already served; nothing of it runs per draw until its first r.SetRes
+    present[37] = 1;
+    dm_mod_load();
+    assert(is_open(dbfz) && attached[37] && attached[37] != builtin && !vka_vertex_hook);
+    setenv("DM_VK_PICTURE_ASPECT", "4:3", 1); unsetenv("DM_DBFZ_ASPECT"); unsetenv("DM_DBFZ_HEIGHT");
+    int32_t fr[16] = {0}; uint64_t regs[32] = {0}; uint8_t *x29 = (uint8_t *)fr + 0x30;
+    *(int32_t *)(x29 - 0x24) = 1280; *(int32_t *)(x29 - 0x28) = 720; regs[29] = (uint64_t)(uintptr_t)x29;
+    attached[37](regs, 0); assert(*(int32_t *)(x29 - 0x24) == 1280 && !vka_vertex_hook);   // another build of main: left alone, no hook
+    t_build = "39adb54619956c8e93d3a37777f32ece";   // main 1.33, through the table's main_build
+    attached[37](regs, 0); assert(*(int32_t *)(x29 - 0x24) == 960 && *(int32_t *)(x29 - 0x28) == 720 && vka_vertex_hook);   // 4:3, and the hook set through vertex_hook
+    t_frames = t_vp_calls = 0;
+    // a 2D-layer draw across the help bar's rows: the library reads the frame and asks for the draw's viewport through vp_adjust, once
+    float vb[6 * 12] = {0}, xs[6] = {29, 67, 67, 29, 67, 29}, ys[6] = {62.6f, 62.6f, 66.2f, 62.6f, 66.2f, 66.2f};
+    for (int k = 0; k < 6; k++) { vb[k * 12] = xs[k]; vb[k * 12 + 1] = ys[k]; }
+    vka_vertex_hook(0xa70368370bfa7097ull, (uint64_t)(uintptr_t)vb, 48, 0, -1, 0, 0, 6, 960, 720);
+    assert(t_frames > 0 && t_vp_calls == 1 && t_vp.on == 1 && t_vp.kx == 1.0f && t_vp.ky == 0.75f);
+    { dm_mod_vertex_hook_t dh = vka_vertex_hook; assert(g_host.vertex_hook(one_hook) < 0 && vka_vertex_hook == dh); }   // another library: the one set stays
     rmdir(dir);
     puts("t_mod: ok");
     return 0;

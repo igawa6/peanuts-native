@@ -6,12 +6,8 @@
 // game's own widgets, re-anchored by the pack step (dm/tools/ue_ui_aspect.py, a RomFS overlay); the vertex hook below scales full-screen 16:9 pictures to cover the window.
 // The shape: DM_DBFZ_ASPECT=<w>:<h> or a ratio, else DM_VK_PICTURE_ASPECT (the launcher's Aspect ratio, Screen shape included); none or 16:9 leaves the game's size.
 // Read once (the sink runs at start and at each operation mode change)
-#include "hle.h"
-#include "dm.h"
+#include "dbfz.h"
 #include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <stdatomic.h>
 #include <time.h>
 
@@ -40,7 +36,6 @@ static double shape(void) {
 // 0 MaintainYFOV, 1 MaintainXFOV, 2 MajorAxisFOV). At a picture shape the game's cameras ask for 16:9 with the constraint on, which letterboxes the view inside
 // the window; cleared, the projection follows the window, and MaintainXFOV keeps the fighters' horizontal reach (DM_DBFZ_AXIS=0/1/2 picks another, -1 leaves it)
 // DM_DBFZ_CAM_LOG=<n> (live, DM_CTL env): logs the next n views (FMinimalViewInfo: location +0, rotation +0xc, FOV +0x18, aspect ratio +0x28) with the frame number
-extern uint64_t vka_frame(void);
 static void cam_log(const uint8_t *vi, int axis) {
     static unsigned n; static char last[16]; static int left;
     if (!(n++ & 63)) { const char *e = getenv("DM_DBFZ_CAM_LOG"); if (!e) e = ""; if (strncmp(e, last, sizeof last - 1)) { snprintf(last, sizeof last, "%s", e); left = atoi(e); } }
@@ -127,7 +122,6 @@ static void res_parsed(uint64_t *r, int param) {
 // vertices. Slate rebuilds its vertices every frame; the y written last for an address is remembered, so a vertex is never scaled twice (a batch drawn again, a buffer kept).
 // DM_DBFZ_UI=0 (live) leaves the pictures as the game draws them; DM_DBFZ_UI_LOG=<n> (live) logs the next n elements' boxes; DM_DBFZ_UI_VS adds vertex shader keys (hex,
 // comma-separated)
-extern void (*vka_vertex_hook)(uint64_t vs, uint64_t vb, uint32_t stride, uint64_t ib, int itype, int32_t bv, int32_t first, int32_t count, float vpw, float vph);
 static uint64_t g_ui_vs[16] = {0x7856974beed8b7acull, 0x90e62c0c44b5e135ull}; static int g_ui_nvs = 2;
 static int g_ui_on = 1, g_ui_logleft;
 static void ui_live(void) {
@@ -185,11 +179,9 @@ static void ui_element(uint64_t vb, int64_t lo, int64_t hi, float W, float H, fl
 // partial black, the pause menu stayed stretched, help bars sat 30-40 rows too high over the rosters above them).
 // The draw is not rewritten: the game may write a buffer for its next frame before the GPU has read the one scaled for this frame (v64-v72 rewrote the
 // vertices: the button icons of the help lines showed at their stretched size every other frame and trembled). The hook reads the draw's box and asks
-// vka_draw for this draw's viewport squeezed about the box's centre (vka_vp_adjust), which travels with the draw in the command buffer.
+// the renderer for this draw's viewport squeezed about the box's centre (the host table's vp_adjust, dm_mod.h), which travels with the draw in the command buffer.
 // Vertices: 48 bytes, x y at +0.
 enum { NATIVE_STRIDE = 48 };
-struct vka_vp_adjust { int on; float fx, fy, kx, ky; };   // dm/gfx/vk_android/vka_draw.c
-extern _Thread_local struct vka_vp_adjust vka_vp_adjust;
 static const uint64_t NATIVE_VS = 0xa70368370bfa7097ull;
 static int g_native_wide;   // draws past the layer's width named so far
 // Groups: a menu is several draws (the pause menu: its panel, the list's text, the highlight bar, the cursor's orb, the title), and the list's text comes as one draw
@@ -288,8 +280,9 @@ static void native_draw(uint64_t vb, uint64_t ib, int itype, int32_t bv, int32_t
     if (how == '-') return;
     float k = taller ? (float)(s / (16.0 / 9.0)) : (float)((16.0 / 9.0) / s);
     float a = !taller ? 0.5f * Ws : how == 'L' ? NATIVE_LINE * Hs : G ? (G->y0 + G->y1) * 0.5f : (y0 + y1) * 0.5f;
-    vka_vp_adjust.fx = taller ? 0.5f : a / Ws; vka_vp_adjust.fy = taller ? a / Hs : 0.5f;
-    vka_vp_adjust.kx = taller ? 1.0f : k; vka_vp_adjust.ky = taller ? k : 1.0f; vka_vp_adjust.on = 1;
+    dm_mod_vp_adjust_t *vp = dbfz_host->vp_adjust();   // this thread's request for the draw (one call, only for a draw it squeezes)
+    vp->fx = taller ? 0.5f : a / Ws; vp->fy = taller ? a / Hs : 0.5f;
+    vp->kx = taller ? 1.0f : k; vp->ky = taller ? k : 1.0f; vp->on = 1;
 }
 static void ui_hook(uint64_t vs, uint64_t vb, uint32_t stride, uint64_t ib, int itype, int32_t bv, int32_t first, int32_t count, float vpw, float vph) {
     if (stride != 40 && vb && count >= 3 && g_ui_logleft > 0 && stride >= 16 && stride <= 64) {   // other vertices while the element log runs: the draw's x y box
@@ -330,9 +323,9 @@ static void ui_hook(uint64_t vs, uint64_t vb, uint32_t stride, uint64_t ib, int 
 static void ui_init(void) {
     const char *e;
     if ((e = getenv("DM_DBFZ_UI_VS")) && *e) for (const char *p = e; *p && g_ui_nvs < 16; ) { char *q; uint64_t k = strtoull(p, &q, 16); if (q == p) break; g_ui_vs[g_ui_nvs++] = k; p = *q == ',' ? q + 1 : q; }
-    vka_vertex_hook = ui_hook;
+    dbfz_host->vertex_hook(ui_hook);
 }
 
-__attribute__((constructor)) static void dbfz_aspect_attach(void) { gate_obs_set(OBS_DBFZ_RES, res_parsed); }
-// The UI hook is attached once the game is known (the constructor runs in every game's host): at the first r.SetRes
+void dbfz_aspect_attach(void) { dbfz_host->gate("OBS_DBFZ_RES", OBS_DBFZ_RES, res_parsed); }   // mod_dbfz.c's init
+// The UI hook is attached at the first r.SetRes of main 1.33 (the library is opened for any build whose modules name the gate)
 static void ui_attach_once(void) { static int done; if (!done) { done = 1; ui_init(); } }
