@@ -1,0 +1,49 @@
+# Game profile of WWE 2K18 (update v327680, display version 1.04): plays on an AYN Odin3 (Turnip). The memory keys are dm/games/profile_guess.py's survey guess, mem_alias from the heap check
+# Format: see dm/games/README.md; survey findings in README.md beside this file
+# Yuke's own engine with Havok and Wwise, SDK 3.4.0. Every shader is a GLSLC output inside pac/shader/nx/ysh_nx.pac (an HSPC container), in the base game and in the update
+
+# ---- Identity ----
+title_id	010009800203E000
+program_id	010009800203E000
+
+# ---- App ----
+name	WWE 2K18
+ipa	WWE2K18.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# the display version from the update's own Patch.nmeta (DisplayVersion 1.04, ReleaseVersion 5 = v327680): the dump had no control data
+build	v327680	1.04	main=deee18d307c816345c72621aefb5b15d	subsdk0=beb6664110bf7c6adcb3d7eec0370294	sdk=d6afd2cb180ca36e58ec21a12cf27eec
+package	v327680
+shader_versions	v327680
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	pac/menu/nx/assets/wwe18_singleread/anime/ltag_nameplate_nx.pac
+zip_store	.arc:.bk2:.bmp:.nef:.pck:.tga
+
+# ---- Memory ----
+# the NPDM declares 256 MB of system resource (virtual address memory) and main sets a heap: a 5 GB block with a large alias region; the heap check sizes the heap region from the heap the game asks for
+mem_reserve	0x140000000
+# Heap check (from the first Android run's log, profile_guess.py heap_signals): the game asked for a 1.36 GB heap: a 1.375 GB heap region
+mem_alias	0xc8000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 256 MB of system resource
+sys_resource	0x10000000
+
+# ---- Frame rate ----
+# 30 fps as on the Switch (present interval 2, a constant). The game counts frames, so presents on every tick alone ran it twice as fast; variant 60 (the frame limit
+# list's 60) rewrites main with patches.tsv's variant_cut rows, which hold the engine's own frame rate at its 60 case, and patches.py VARIANT_STUBS['60'], which sets its step from
+# the measured frame time once a present, and presents every tick. Experimental: it sometimes stays on the loading screen before an entrance (README.md, Open)
+# On the frame limit list (fps_limit_present, as Animal Crossing: New Horizons): its 60 is the only cap (fps_modes), and Game owned plays the Switch's 30
+fps_limit_present	1
+fps_modes	60
+variant	60	main	60fps
+
+# ---- Shader split ----
+shader_groups	/pac/=pac /movies/=movies /debug/=debug /sound/=sound /gameresource/=gameresource /sys/=sys
+shader_note	WWE 2K18 shaders
+
+# heap check: 2026-12-09, the heap request did not fit; set mem_alias (from an AYN Odin3 run's log, not a Mac heap check)
