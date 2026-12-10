@@ -66,11 +66,14 @@ class Registry(unittest.TestCase):
                     self.assertTrue(isinstance(off, int) and isinstance(oid, int) and HEX.match(word) and len(word) == 8 and why, f'{p} {bid} {off:#x}')
             for bid, fn in getattr(m, 'FRAME_STEP', {}).items():
                 self.assertTrue(callable(fn), f'{p} {bid}')
+            for var, builds in getattr(m, 'VARIANT_STUBS', {}).items():   # code, as FRAME_STEP: each variant with stubs also names its build in game.tsv's variant row
+                for bid, fn in builds.items():
+                    self.assertRegex(bid, r'^[0-9a-f]{32}$'); self.assertTrue(callable(fn), f'{p} {var} {bid}')
             for bid, names in getattr(m, 'CAPABILITIES', {}).items():
                 self.assertRegex(bid, r'^[0-9a-f]{32}$')
                 self.assertEqual(len(names), len(set(names)))
                 for name in names: self.assertRegex(name, r'^[A-Z][A-Z0-9_]*$')
-            self.assertFalse({k for k in vars(m) if k.isupper() and not k.startswith('_') and k not in ('CUTS', 'OBS', 'FRAME_STEP', 'CAPABILITIES', 'MATCH_CUTS', 'BINDING', 'VARIANT_CUTS', 'RULES', 'RULE_COUNTS')} - set(dir(__import__('nso_asm'))),
+            self.assertFalse({k for k in vars(m) if k.isupper() and not k.startswith('_') and k not in ('CUTS', 'OBS', 'FRAME_STEP', 'CAPABILITIES', 'MATCH_CUTS', 'BINDING', 'VARIANT_CUTS', 'VARIANT_STUBS', 'RULES', 'RULE_COUNTS')} - set(dir(__import__('nso_asm'))),
                              f'{p}: a table patch_nso.py does not read')
             # each patch's binding (docs_patches.py "Binding"), and no goal is tighter than the binding now
             for e in getattr(m, 'BINDING', []): self.assertIsNone(docs_patches.binding_error(e, own=p.name in GAME_FILES), f'{p}')

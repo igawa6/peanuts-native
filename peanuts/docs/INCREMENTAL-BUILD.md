@@ -168,7 +168,7 @@ found", and its Build made a pack byte for byte the full build's in about a minu
 
 A module's key (`pack_android.py rewrite_key`) covers the profile's whole `patches.py` and every `build` / `fps_decouple` row, so an app whose profile gains a game
 version rewrote `sdk` and `subsdk*` again although their build IDs had not changed. The rewriter reads of the profile only what is keyed by the module's build ID:
-its build's tables in the profile's `patches.py` (`CUTS`, `OBS`, `FRAME_STEP`, `CAPABILITIES`, `VARIANT_CUTS`) and, for a build no patch file registers, the
+its build's tables in the profile's `patches.py` (`CUTS`, `OBS`, `FRAME_STEP`, `CAPABILITIES`, `VARIANT_CUTS`, `VARIANT_STUBS`) and, for a build no patch file registers, the
 profile's `MATCH_CUTS` of the module's name and the `build` rows' IDs of that module; for `main` also the `fps_decouple` rows.
 [`dm/peanuts/reuse/rewrite_reuse.py`](../../dm/peanuts/reuse/rewrite_reuse.py) records, after each rewrite, that part (with the rewriter's files and the module's
 bytes), the key and the SHA-256 of `patched.bin` (`no_backup/reuse/<title ID>/rewrite/<module>.tsv`). When the key moved later, the module is kept if its part

@@ -112,13 +112,13 @@ def patch_files(game_id=None):
 
 
 def tables(path):
-    """{table: {build ID: value}} and 'MATCH_CUTS', 'VARIANT_CUTS' of one patch file, read once (patch_nso.py load_patches reads them the same way: a patches.tsv's rows, a .py run)"""
+    """{table: {build ID: value}} and 'MATCH_CUTS', 'VARIANT_CUTS', 'VARIANT_STUBS' of one patch file, read once (patch_nso.py load_patches reads them the same way: a patches.tsv's rows, a .py run)"""
     key = os.path.realpath(path)
     if key not in _LOADED:
         if str(REPO / 'dm/tools') not in sys.path: sys.path.insert(0, str(REPO / 'dm/tools'))   # patch files import the rewriter's helpers (nso_asm), as patch_nso.py runs from there
         import nso_match
         t = nso_match.load_patch_file(str(path))
-        _LOADED[key] = {k: t.get(k) or {} for k in TABLES + ('MATCH_CUTS', 'VARIANT_CUTS')}
+        _LOADED[key] = {k: t.get(k) or {} for k in TABLES + ('MATCH_CUTS', 'VARIANT_CUTS', 'VARIANT_STUBS')}
     return _LOADED[key]
 
 
@@ -137,7 +137,7 @@ def part(name, src_bytes, g, rewriter_files):
         try: t = tables(p)
         except Exception: return None   # a patch file that does not load: patch_nso.py would stop; nothing is kept
         if bid in t['CUTS']: registered = True
-        if any(bid in t[k] for k in TABLES) or any(bid in bs for bs in t['VARIANT_CUTS'].values()):   # the tables patch_nso.py merges by build ID from every file
+        if any(bid in t[k] for k in TABLES) or any(bid in bs for k in ('VARIANT_CUTS', 'VARIANT_STUBS') for bs in t[k].values()):   # the tables patch_nso.py merges by build ID from every file
             touching[os.path.realpath(p)] = p
     for p in own:
         if not registered and tables(p)['MATCH_CUTS'].get(name): touching[os.path.realpath(p)] = p   # the selected profile's own MATCH_CUTS
