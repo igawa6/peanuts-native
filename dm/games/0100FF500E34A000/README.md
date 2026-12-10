@@ -42,14 +42,19 @@ first fights, the road into Colony 9 and the Commercial District, day to evening
   null `+0x68` at `main+0x721d88`, wild pointers at `main+0x6f248c` (the heap's free-list walk, the
   same wild value `0x8082848b9197a1` in several boots) and `main+0x721728`. With or without a save
   (3 of 12 with an empty save folder). Not changed by `core_preempt on`, a barrier after file reads,
-  `DM_SPIN=0`, `DM_AUDIO=0`, `DM_VK_WORKER=0`; one CPU (`taskset`): 6 of 12. The game takes two of
-  a core's threads (core 0: `main`, `resource_creater`, `WorkerThread0`) never to run at the same
-  moment, as on Horizon. `core_preempt lock` (`DM_CORE_LOCK`, `hle_thread.c`): a core's threads take
-  turns, a lock held in guest code and given up at SVCs, for the first 20 s (`DM_CORE_LOCK_SECS`).
-  0 of 60 boots crashed (24 with the lock for good, 36 with the boot window). Held for good it cost
-  2–3 hitches of 70–100 ms in 5 min of Colony 9 (`resource_creater` ran 100 ms in guest code while
-  the main thread waited for core 0); with the 20 s window, 9,026 of 9,026 frames at four refreshes
-  over the same 5 min route.
+  `DM_SPIN=0`, `DM_AUDIO=0`, `DM_VK_WORKER=0`; one CPU (`taskset`): 6 of 12. `core_preempt lock`
+  (`DM_CORE_PREEMPT=lock`, `hle_thread.c`): a core's threads take turns, a lock held in guest code and given
+  up at SVCs, for the first 20 s (`DM_CORE_LOCK_SECS`). 0 of 60 boots crashed (24 with the lock for
+  good, 36 with the boot window). Held for good it cost 2–3 hitches of 70–100 ms in 5 min of Colony 9
+  (`resource_creater` ran 100 ms in guest code while the main thread waited for core 0); with the
+  20 s window, 9,026 of 9,026 frames at four refreshes over the same 5 min route.
+  The race is the game's own and crosses cores (AYN Thor, 2026-12-08): every crash is the `memset`
+  above on thread `CPU(3)`, the only thread pinned to core 2 (mask 0x4), with the same wild size in
+  different boots, while `main` and `resource_creater` are pinned to core 0 (mask 0x1) and
+  `DevFileThread` to core 1 (mask 0x2). Horizon runs those cores at the same moment. Without a lock
+  3 of 12 boots crashed; with a lock given up only where Horizon switches threads (`DM_CORE_PREEMPT=lock`,
+  held for good) 1 of 25. The row's lock is a timing guard: it gives core 0 up at every SVC and so
+  slows the boot's main thread. A cut of the read on core 2 would replace it.
 - **Open: save thumbnails are black.** `bfsgame00.tmb` (240x180 RGBA) holds 12 non-zero bytes.
 <!-- PEANUTS end -->
 
