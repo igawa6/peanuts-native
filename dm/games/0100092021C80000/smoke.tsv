@@ -1,0 +1,8 @@
+# Fresh save through the title screen into opening gameplay.
+android_save	new
+android_keys	15:A,22:A,28:A
+android_secs	90
+android_reach	1800@60
+android_window	45	15
+android_shots	50,58
+android_hang	20
