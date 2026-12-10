@@ -514,6 +514,63 @@ def nvn_dumps(d, label='/nvn_shdump'):
     if names: print(f'{label}: {len(out)} of {len(names)} saved shaders taken' + ''.join(f'\n[RED] {label}: {n} with {w}, left out' for w, n in bad.items()), flush=True)
     return out
 
+def vpak_shaders(d, label):
+    """Metal Gear Solid 4's shader archives (Master Collection Vol. 2: common/shaders/vfp_Switch.<n>.pak, 'VPAK' version 3, named entries such as shaders/nx/r_sna01.nvnsl.vfp). The shaders inside are
+    stored raw, one after another and repeated in each archive that needs them: a GLSLC code area (it starts with the graphics magic 0x12345678, or the compute one) directly followed by its
+    control section (it starts with the control magic and names its own length at +0x20, 0x880 in the game), the code area a whole number of 256-byte blocks. A control section's code area
+    is the nearest code magic before it, after the previous control section, whose distance is a multiple of 256. The game compiles nothing at run time: every shader it draws with is in these files,
+    which the splitter did not read, so a library made from captures alone lacked whatever the player had not drawn yet (Snake's suit seen from another camera). → [(ctl, code, offset)], in file order,
+    each shader once"""
+    codes = []
+    for m in (GFX_MAGIC, CS_MAGIC):
+        i = d.find(m)
+        while i >= 0: codes.append(i); i = d.find(m, i + 1)
+    codes.sort()
+    out, seen, prev_end, i = [], set(), 0, d.find(CTL_MAGIC)
+    ci = 0
+    while i >= 0:
+        while ci < len(codes) and codes[ci] < i: ci += 1
+        j, q = ci - 1, None
+        while j >= 0 and codes[j] >= prev_end:
+            if (i - codes[j]) % 256 == 0: q = codes[j]; break
+            j -= 1
+        n = struct.unpack_from('<I', d, i + 0x20)[0] if i + 0x24 <= len(d) else 0
+        if q is not None and 0x24 <= n <= 0x10000 and i + n <= len(d):
+            ctl, code = bytes(d[i:i + n]), bytes(d[q:i])
+            k = skey(ctl, code)
+            if k not in seen: seen.add(k); out.append((ctl, code, q))
+            prev_end = i + n
+        else: prev_end = i + 4
+        i = d.find(CTL_MAGIC, i + 4)
+    return out
+
+def vpak_dumps(romfs, label='/vpak'):
+    """The shaders of the VPAK archives in a RomFS (vpak_shaders) as the entries nvn_dumps makes of saved ones: (label/<archive>@<offset>, stage, control, code), each key once across the archives,
+    a shader that is not consistent (check) left out with a red line"""
+    from romfs import mmap   # the readers' mmap: a file inside an image or a .nup has no descriptor, and falls back to a read below
+    out, bad, keys = [], collections.Counter(), set()
+    for dp, _, fs in os.walk(romfs):
+        for f in sorted(fs):
+            path = os.path.join(dp, f)
+            try:
+                if os.path.getsize(path) < 4096: continue
+                with open(path, 'rb') as fh:
+                    if fh.read(4) != b'VPAK': continue
+                    try: mm = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
+                    except (AttributeError, OSError, ValueError): fh.seek(0); mm = fh.read()   # a file inside an image or a .nup has no descriptor to map
+                    where = f'{label}/{posix_rel(path, romfs)}'
+                    for ctl, code, off in vpak_shaders(mm, where):
+                        k = skey(ctl, code)
+                        if k in keys: continue
+                        st = glslc_stage(ctl, code)
+                        why = 'no stage' if not st else check(where, st, ctl, code)
+                        if why: bad[why] += 1; continue
+                        keys.add(k); out.append((f'{where}@{off:#x}', st, ctl, code))
+                    if hasattr(mm, 'close'): mm.close()
+            except OSError: continue
+    if out or bad: print(f'{label}: {len(out)} shaders in the VPAK archives' + ''.join(f'\n[RED] {label}: {n} with {w}, left out' for w, n in bad.items()), flush=True)
+    return out
+
 def sched_word(code):   # PEANUTS: headerless Maxwell code starts with a scheduling word: three 21-bit control fields, so bit 63 is clear, and not all zero (glslc_shaders)
     return len(code) >= 8 and (w := struct.unpack_from('<Q', code)[0]) != 0 and not w >> 63
 
@@ -3844,7 +3901,7 @@ def scan_blob(d, label, out, depth=0, left=None):
     # PEANUTS(upstream-candidate): Big Ant Studios' shader blob (Tiebreak), read only where no other reader found a shader and the blob holds no BNSH file or GLSLC output, so other games' tables stay as they were.
     # Never in main, which has its own readers after this one (raw_shaders, glslc_shaders): in Xenoblade Chronicles: Definitive Edition's main it paired one more control section
     # beside the six of its SLCT, the split's table then differed from the profile's and every phone build stopped (#1381)
-    if len(out) == had and not label.startswith('main') and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))
+    if len(out) == had and not label.startswith('main') and d[:4] != b'VPAK' and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))   # a VPAK archive is read by vpak_dumps: Big Ant's blob reader took a stretch of one for a shader whose code area held the control magic
 
 def group(label):
     """source group (second half of the package file name)"""
@@ -4938,6 +4995,7 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         # Shaders the host saved because the map did not have them (DM_NVN_SHDUMP, nvn_dumps): <version dir>/nvn_shdump, or DM_NVN_SHDUMP_DIR. Taken last, after every
         # file (below): a saved copy has only the control bytes the host keeps, so a shader a file also holds takes the file's copy
         dumps += nvn_dumps(os.environ.get('DM_NVN_SHDUMP_DIR') or os.path.join(os.path.dirname(os.path.abspath(romfs)), 'nvn_shdump'))
+        dumps += vpak_dumps(romfs)   # Metal Gear Solid 4's shader archives (vpak_shaders): every shader the game draws with, whether or not the player has seen it yet
         # Unreal Engine shader code archives decoded on the Mac (uepak.py): <version dir>/ue_shaders, or DM_UE_SHADERS; needed when the RomFS has Unreal paks
         ued = os.environ.get('DM_UE_SHADERS') or os.path.join(os.path.dirname(os.path.abspath(romfs)), 'ue_shaders')
         names = sorted(f for f in os.listdir(ued) if f.endswith('.ushaderbytecode') and not f.startswith('._')) if os.path.isdir(ued) else []   # PEANUTS(upstream-candidate): AppleDouble metadata, not decoded shader archives
