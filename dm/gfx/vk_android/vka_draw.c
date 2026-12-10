@@ -1734,8 +1734,11 @@ static void tbuf_gw_note(const vka_shader *sh, const vka_res *r, uint64_t addr, 
 // Upstream's copy only when it can be made and read (vka_tbuf.h vka_tbuf_img_choice). The answer is kept for the draw or dispatch (g_tig: reset where its images
 // are first asked for, draw_body and vka_dispatch), and the copy is bound only when it was made, or found current, as the draw's images were made (fresh)
 static vktb_memo g_tig;
+static int tbuf_gw_any(void) {   // PEANUTS: a store pending, or one kept for a few frames after it was done (vka_tbuf.h vktb_gws, DM_VK_TBUF_GW_STICKY)
+    return vka_tex_gw_tbuf_pending(0, UINT64_MAX) || (VKA_ENV("DM_VK_TBUF_GW_STICKY", 1) && vka_tbuf_gw_any());
+}
 static int tbuf_img_ask(int tid, uint8_t dim) {
-    if (!vka_tex_gw_tbuf_pending(0, UINT64_MAX)) return 0;   // (no such store kept anywhere: one load)
+    if (!tbuf_gw_any()) return 0;   // (no such store kept anywhere: one load)
     int sw = VKA_ENV("DM_VK_TBUF_GW", 1) && VKA_ENV("DM_VK_TBUF", 1);
     int shape = !(dim & (DMSH_VK_DIM_ARRAY | DMSH_VK_DIM_MS | DMSH_VK_DIM_DEPTH)) && (dim & DMSH_VK_DIM_MASK) <= 1;
     uint64_t addr; uint32_t elems; int format; vka_fmt f;
@@ -1744,7 +1747,17 @@ static int tbuf_img_ask(int tid, uint8_t dim) {
     int fits = (dim & DMSH_VK_DIM_MASK) != 1 || (elems + 16383) / 16384 <= V.props.limits.maxImageDimension2D;
     uint64_t bytes = (uint64_t)elems * f.bpb; VkBuffer b; VkDeviceSize o = 0;
     int placed = vka_gpu_addr_run(addr, bytes, &b, &o) >= bytes;   // PEANUTS: virtual pool texel buffers
-    int gw = vka_tex_gw_tbuf_pending(addr, bytes), ch = vka_tbuf_img_choice(sw, shape, want == have, fits, gw, placed, placed && !(o % f.bpb));
+    // PEANUTS begin: a range stored through a storage texel buffer in the last few frames keeps the GPU's copy after the store is done (DM_VK_TBUF_GW_STICKY)
+    int gw_pend = vka_tex_gw_tbuf_pending(addr, bytes);
+    int gw_sticky = !gw_pend && VKA_ENV("DM_VK_TBUF_GW_STICKY", 1) && vka_tbuf_gw_seen(addr, bytes);
+    int gw = gw_pend || gw_sticky;
+    int ch = vka_tbuf_img_choice(sw, shape, want == have, fits, gw, placed, placed && !(o % f.bpb));
+    if (gw_sticky && ch) {   // the first time for each of 16 storage addresses, logged
+        static uint64_t sseen[16]; static int nss;
+        int k = 0; while (k < nss && sseen[k] != addr) k++;
+        if (k == nss && nss < 16) { sseen[nss++] = addr; VLOG("tbuf gw sticky: texture ID %d (%#llx, %llu bytes) keeps the GPU's copy after the stores into it were done", tid, (unsigned long long)addr, (unsigned long long)bytes); }
+    }
+    // PEANUTS end
     if (gw) {   // PEANUTS: the first time for each of 16 storage addresses, logged (texture IDs over the same storage come and go every frame)
         static uint64_t seen[16]; static int ns; int k = 0; while (k < ns && seen[k] != addr) k++;
         if (k == ns && ns < 16) { seen[ns++] = addr; VLOG("tbuf gw: texture ID %d (%#llx, %llu bytes) read as an image while GPU stores into it are not done: %s", tid, (unsigned long long)addr,
@@ -1910,7 +1923,7 @@ static int csa_find(uint16_t binding, uint16_t elem, VkImageView *v, VkFormat *f
 }
 // PEANUTS end
 static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const vka_res *r, int n, int pool, c0_at *c0) {
-    int tbuf_gw = vka_tex_gw_tbuf_pending(0, UINT64_MAX);   // PEANUTS(upstream-candidate)
+    int tbuf_gw = tbuf_gw_any();   // PEANUTS(upstream-candidate)
     for (int i = 0; i < n; i++) {
         if (g_w.n == VKA_DESC_MAX) { VRED_ONCE("more than %d descriptors in one draw", (int)VKA_DESC_MAX); return 0; }   // PEANUTS: VKA_DESC_MAX
         uint32_t k = g_w.n;
@@ -2301,7 +2314,7 @@ static void rs_fetch_fix(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) 
 // PEANUTS end
 // Images first used by a draw (from the walk, walk_all), or remade with storage use (vka_tex.c img_storage_upgrade): dry = only whether there is one
 static int make_images(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int dry) {
-    int any = 0, tbuf_gw = vka_tex_gw_tbuf_pending(0, UINT64_MAX);   // PEANUTS: (d is read: the tables below)
+    int any = 0, tbuf_gw = tbuf_gw_any();   // PEANUTS: (d is read: the tables below)
     for (int st = 0; st < VKA_NSTAGE; st++) {
         if (!sh[st]) continue;
         const vka_res *r = g_wk.r[st];

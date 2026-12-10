@@ -144,6 +144,21 @@ int main(void) {
     CHECK(vktb_img_stale(1, 41, 42, 0), "copied in the frame before: copied again");
     CHECK(!vktb_img_stale(1, 42, 42, 0), "copied in this frame: current");
     CHECK(vktb_img_stale(1, 42, 42, 1), "GPU work wrote the range since: copied again");
+    // PEANUTS: storage texel buffer stores kept for VKTB_GWS_TTL frames once done (vktb_gws, DM_VK_TBUF_GW_STICKY; OCTOPATH TRAVELER's light grid, issue #1047)
+    { static vktb_gws G[VKTB_NGWS]; int ng = 0; uint64_t LG = 0x5000000, LN = 65536;
+      CHECK(!vktb_gws_seen(G, &ng, LG, LN, 10), "nothing stored: the row image");
+      vktb_gws_mark(G, &ng, LG, LN, 10);
+      CHECK(vktb_gws_seen(G, &ng, LG + 4096, 16, 10 + VKTB_GWS_TTL), "read inside it %d frames later: the GPU's copy", VKTB_GWS_TTL);
+      CHECK(!vktb_gws_seen(G, &ng, LG + LN, 16, 11), "past its end: the row image");
+      CHECK(!vktb_gws_seen(G, &ng, LG, LN, 11 + VKTB_GWS_TTL) && ng == 0, "older than the window: forgotten");
+      vktb_gws_mark(G, &ng, LG, LN, 20); vktb_gws_mark(G, &ng, LG, 2 * LN, 21); vktb_gws_mark(G, &ng, LG + 16, 16, 22);
+      CHECK(ng == 1 && G[0].hi == LG + 2 * LN && G[0].frame == 22, "the same start grows the range, a store inside it renews it");
+      vktb_gws_drop(G, &ng, LG + LN, 1);
+      CHECK(ng == 0, "its pool finalized or its memory given back: forgotten at once");
+      for (int i = 0; i <= VKTB_NGWS; i++) vktb_gws_mark(G, &ng, (uint64_t)(i + 1) << 20, 16, 30);
+      CHECK(ng == VKTB_NGWS && G[0].lo == 2u << 20, "full: the oldest range goes");
+      vktb_gws_mark(G, &ng, UINT64_MAX - 8, 64, 30);
+      CHECK(G[ng - 1].hi == UINT64_MAX, "a range past the top of the address space ends there"); }
     if (fails) { printf("t_android_tbuf: %d FAILED\n", fails); return 1; }
     printf("t_android_tbuf: ok (%d choices; the pending writes; the image of a buffer texture and a draw's answers; the copy kept for a submission)\n", n);
     return 0;

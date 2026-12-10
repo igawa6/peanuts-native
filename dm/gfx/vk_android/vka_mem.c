@@ -966,6 +966,7 @@ int vka_mem_release(uintptr_t lo, uintptr_t hi) {
     }
     // PEANUTS end
     lazy_release_note(lo, hi);   // pools not placed yet over the range: their storage leaves the guest too
+    vka_tbuf_gw_drop(lo, hi - lo);   // PEANUTS: stored ranges kept in the memory given back go (DM_VK_TBUF_GW_STICKY)
     fb_gone(lo, hi, 0);          // file-backed pieces there: dropped (the host maps fresh pages over the range next)
     return 0;
 }
@@ -1619,6 +1620,7 @@ void mtl_pool_del(const void *mem) {
     }
     pthread_mutex_unlock(&g_pmu);
     free(e.gmap);
+    if (e.size) vka_tbuf_gw_drop((uintptr_t)mem, e.size);   // PEANUTS: drop remembered GPU-written buffer ranges in finalized pool
     if (!e.segs.n) { free(e.segs.lo); fb_gone((uintptr_t)mem, (uintptr_t)mem + e.size, 1); return; }
     segvec v = {0}; uint64_t t0 = mono_ns();
     // Asynchronous: the pool's whole range becomes pending too, in the same step as its segments (under g_pl), and stays so until the worker is done with the job,

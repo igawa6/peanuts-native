@@ -224,6 +224,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** the copy's frame is the replayed submission's (`vka_replay_frame`, `vka_exec.c`), `vka_tbuf_refresh` returns whether the copy is current instead of being asked again, a `copied` flag says a copy was made (`vka_tbuf.h` `vktb_img_stale`), and `vka_dispatch` retypes before it makes its sampled images. For every game.
 - **Found on:** [OCTOPATH TRAVELER](../../dm/games/010057D006492000/README.md) (issue #1047), Galaxy Z Fold 8 (Adreno 840).
 
+### A light grid read from the CPU's rows right after its store is done (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** (Android) the dark 64x64 squares on OCTOPATH TRAVELER's sea ([above](#a-buffer-textures-image-taken-from-the-cpus-rows-in-the-middle-of-a-frame-android)) still show in some frames with that fix alone.
+- **Cause:** the game stores the light grid through a storage texel buffer every frame. While the store's submission is not done, a read of the range takes the copy the GPU makes; once it is done, the next read went back to the row image of the CPU's bytes, which can hold another frame's grid.
+- **Fix:** a range stored through a storage texel buffer, or a storage buffer bound with a size (`vka_tex_gw_tbuf`), stays on the GPU's copy for 4 frames after the store (`vka_tbuf.h` `vktb_gws`, `vka_draw.c` `tbuf_img_ask`), and is forgotten at once when its pool is finalized or its memory given back. Only image reads of buffer textures: texel buffer bindings (`tbuf_view`) keep the CPU's copy, which CRISIS CORE -FINAL FANTASY VII- REUNION's vertex texel buffers need. `DM_VK_TBUF_GW_STICKY=0` (live) goes back to the row image as before.
+- **Found on:** [OCTOPATH TRAVELER](../../dm/games/010057D006492000/README.md) (issue #1047), Galaxy Z Fold 8 (Adreno 840).
+
 ### Buffer textures read by 1D integer fetches (row wrap)
 
 - **Symptom:** `texture type mismatch: shader declares 2, texture is 9`; the slot read 0.

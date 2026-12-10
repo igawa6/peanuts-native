@@ -60,6 +60,42 @@ static inline int vka_tbuf_img_choice(int switches, int shape, int cls, int fits
 // vka_exec.c vka_replay_frame) or GPU work wrote the range since (vka_tbuf.c vka_tbuf_pending, vka_tbuf_refresh). A copy made in frame 0 counts (copied), which
 // copied_frame != 0 did not tell (issue #1047)
 static inline int vktb_img_stale(int copied, uint64_t copied_frame, uint64_t frame, int dirty) { return !copied || copied_frame != frame || dirty; }
+// PEANUTS begin: ranges stored through a storage texel buffer (or a storage buffer bound with a size: vka_tex_gw_tbuf), kept for a few frames after their work is done (vka_tbuf.c vka_tbuf_gw_mark / vka_tbuf_gw_seen /
+// vka_tbuf_gw_drop; vka_draw.c tbuf_img_ask; DM_VK_TBUF_GW_STICKY). OCTOPATH TRAVELER's light grid (issue #1047): a compute pass stores it through a storage texel buffer every
+// frame and the sea's draws read it as an image. Once the store's submission was done, the next read went back to the row image of the CPU's bytes, and in the frames where
+// that copy did not hold the stored grid the sea showed 64x64 dark squares. A range stored within the last VKTB_GWS_TTL frames keeps the GPU's copy; a range under a pool
+// that is finalized or memory that is given back goes at once (vktb_gws_drop). At most VKTB_NGWS ranges, the oldest going first
+enum { VKTB_NGWS = 128, VKTB_GWS_TTL = 4 };
+typedef struct { uint64_t lo, hi, frame; } vktb_gws;
+static inline uint64_t vktb_gws_end(uint64_t addr, uint64_t n) { uint64_t hi = addr + n; return hi < addr ? UINT64_MAX : hi; }
+static inline void vktb_gws_mark(vktb_gws *g, int *n, uint64_t addr, uint64_t len, uint64_t now) {   // a store into [addr, addr+len) recorded in frame now
+    if (!len) return;
+    uint64_t hi = vktb_gws_end(addr, len);
+    for (int i = 0; i < *n; i++) {
+        if (g[i].lo <= addr && g[i].hi >= hi) { g[i].frame = now; return; }   // inside a range kept: renewed
+        if (g[i].lo == addr) { g[i].hi = hi; g[i].frame = now; return; }      // the same start, longer: grown
+    }
+    if (*n == VKTB_NGWS) { memmove(g, g + 1, (VKTB_NGWS - 1) * sizeof *g); --*n; }
+    g[(*n)++] = (vktb_gws){addr, hi, now};
+}
+static inline void vktb_gws_drop(vktb_gws *g, int *n, uint64_t addr, uint64_t len) {   // the ranges overlapping [addr, addr+len) go
+    if (!len) return;
+    uint64_t hi = vktb_gws_end(addr, len); int k = 0;
+    for (int i = 0; i < *n; i++) if (!(g[i].lo < hi && addr < g[i].hi)) g[k++] = g[i];
+    *n = k;
+}
+static inline int vktb_gws_seen(vktb_gws *g, int *n, uint64_t addr, uint64_t len, uint64_t now) {   // 1: [addr, addr+len) overlaps a range stored in the last VKTB_GWS_TTL frames (older ones go)
+    if (!len) return 0;
+    uint64_t hi = vktb_gws_end(addr, len); int k = 0, hit = 0;
+    for (int i = 0; i < *n; i++) {
+        if (now >= g[i].frame && now - g[i].frame > VKTB_GWS_TTL) continue;
+        g[k++] = g[i];
+        hit |= g[i].lo < hi && addr < g[i].hi;
+    }
+    *n = k;
+    return hit;
+}
+// PEANUTS end
 enum { VKTB_MEMO_N = 64 };
 typedef struct { int n; struct { int tid; uint8_t dim, gpu, fresh; } e[VKTB_MEMO_N]; } vktb_memo;
 static inline void vktb_memo_reset(vktb_memo *m) { m->n = 0; }

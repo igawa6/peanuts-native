@@ -85,6 +85,31 @@ VkBufferView vka_tbuf_view(int id, int writes) {
 // ---------- Images of buffer textures ----------
 typedef struct { uint64_t addr, bytes, last, copied_frame; uint32_t elems, w, h; int format, is2d, laid, dirty, copied; VkImage img; VkDeviceMemory mem; VkImageView v; } timg;   // PEANUTS: copied (copied_frame 0 is a real frame)
 static timg g_i[NIMG]; static _Atomic int g_ni;
+// PEANUTS begin: ranges stored through a storage texel buffer or a sized storage buffer (vka_tbuf.h vktb_gws, DM_VK_TBUF_GW_STICKY); g_ngws is read without the lock to skip the work when empty
+static vktb_gws g_gws[VKTB_NGWS]; static _Atomic int g_ngws;
+void vka_tbuf_gw_mark(uint64_t addr, uint64_t n) {
+    if (!VKA_ENV("DM_VK_TBUF_GW_STICKY", 1)) return;
+    uint64_t now = vka_replay_frame();
+    pthread_mutex_lock(&g_mu);
+    int k = atomic_load_explicit(&g_ngws, memory_order_relaxed); vktb_gws_mark(g_gws, &k, addr, n, now); atomic_store_explicit(&g_ngws, k, memory_order_release);
+    pthread_mutex_unlock(&g_mu);
+}
+void vka_tbuf_gw_drop(uint64_t addr, uint64_t n) {
+    if (!atomic_load_explicit(&g_ngws, memory_order_acquire)) return;
+    pthread_mutex_lock(&g_mu);
+    int k = atomic_load_explicit(&g_ngws, memory_order_relaxed); vktb_gws_drop(g_gws, &k, addr, n); atomic_store_explicit(&g_ngws, k, memory_order_release);
+    pthread_mutex_unlock(&g_mu);
+}
+int vka_tbuf_gw_any(void) { return atomic_load_explicit(&g_ngws, memory_order_acquire) != 0; }
+int vka_tbuf_gw_seen(uint64_t addr, uint64_t n) {
+    if (!atomic_load_explicit(&g_ngws, memory_order_acquire)) return 0;
+    uint64_t now = vka_replay_frame();
+    pthread_mutex_lock(&g_mu);
+    int k = atomic_load_explicit(&g_ngws, memory_order_relaxed), hit = vktb_gws_seen(g_gws, &k, addr, n, now); atomic_store_explicit(&g_ngws, k, memory_order_release);
+    pthread_mutex_unlock(&g_mu);
+    return hit;
+}
+// PEANUTS end
 void vka_tbuf_wrote(uint64_t addr, uint64_t n) {
     if (!atomic_load_explicit(&g_ni, memory_order_relaxed)) return;
     pthread_mutex_lock(&g_mu);
