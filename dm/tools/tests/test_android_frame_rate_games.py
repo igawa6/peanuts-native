@@ -393,6 +393,18 @@ EXPECTED = {
     '010073401175E000': ("Crash Bandicoot 4: It's About Time", 'target', '-', 'own', 'own', 'own', '60', '-'),
     '010076801929A000': ('Story of Seasons: A Wonderful Life', 'target', '-', 'own', 'own', 'own', '60', '-'),
     '010061D00DB74000': ('Ori and the Blind Forest: Definitive Edition', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    # Eleven profiles already on dev put on the 0.2.0 release list (owner, 2026-12-10): pins as the harness computes them
+    '010062B01525C000': ('Persona 4 Golden', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '010067300059A000': ('Mario + Rabbids Kingdom Battle', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100D9F01D474000': ('Rhythm Heaven Groove', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100C1F0051B6000': ('Donkey Kong Country: Tropical Freeze', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100B99019412000': ('Mario vs. Donkey Kong', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100B04011742000': ('Monster Hunter Rise', 'target', '-', 'own,60,45,40,30,20,15', 'own,60,45,40,30,20,15', 'own,60,45,40,30,20,15', 'profile 60', '-'),
+    '0100D7C01F254000': ('DRAGON QUEST I & II HD-2D Remake', 'limit', '-', 'own,60,45,40,30,20', 'own,60,45,40,30,20', 'own,60,45,40,30,20', '-', '-'),
+    '0100BDE00862A000': ('Mario Tennis Aces', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100E870163CA000': ('Batman: Arkham Asylum', 'limit', '-', 'own,60,40,30', 'own,60,40,30', 'own,60,40,30', '-', '-'),
+    '01007B102141A000': ('The Legend of Heroes: Trails beyond the Horizon', 'limit', '-', 'own,60,30', 'own,60,30', 'own,60,30', '-', '-'),
+    '010047000E9AA000': ('AO Tennis 2', 'target', '-', 'own', 'own', 'own', '60', '-'),
     # tapionallanaire's seven games on the 0.2.0 release list (2026-12-10): each game owns its pace (NBA 2K26 and Borderlands 3 hold their profile's 30)
     '0100D560102C8000': ('BioShock Infinite: The Complete Edition', 'target', '-', 'own', 'own', 'own', '60', '-'),
     '01007820196A6000': ('Red Dead Redemption', 'target', '-', 'own', 'own', 'own', '60', '-'),

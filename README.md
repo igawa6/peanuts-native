@@ -36,7 +36,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.1.11 includes 153 games, and 32 more are coming in 0.2.0 (marked in the table). The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.1.11 includes 153 games, and 43 more are coming in 0.2.0 (marked in the table). The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -44,9 +44,11 @@ Peanuts Native 0.1.11 includes 153 games, and 32 more are coming in 0.2.0 (marke
 | Advance Wars 1+2: Re-Boot Camp | `0100300012F2A000` | 1.0.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | AI: THE SOMNIUM FILES - nirvanA Initiative | `0100713016CCC000` | 1.0.2 | No |  |
 | Animal Crossing: New Horizons | `01006F8002326000` | 3.0.3 | Yes |  |
+| AO Tennis 2 (coming in 0.2.0) | `010047000E9AA000` | 1.7.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | ASTLIBRA Revision | `0100F8D01A06E000` | 1.1.0 | No | <a href="https://github.com/ydorb-design"><img src="https://img.shields.io/badge/ydorb--design-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ydorb-design"></a> |
 | Astral Chain | `01007300020FA000` | 1.0.1 | No |  |
 | BALL x PIT | `010086A022444000` | 1.293, 1.308 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
+| Batman: Arkham Asylum (coming in 0.2.0) | `0100E870163CA000` | 1.0.0 | No | <a href="https://github.com/murizada1"><img src="https://img.shields.io/badge/murizada1-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="murizada1"></a> |
 | Batman: Arkham Knight | `0100ACD0163D0000` | 1.0.5 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | Battle Brothers | `0100C5000F294000` | 1.14.0 | No | <a href="https://github.com/marojiro"><img src="https://img.shields.io/badge/marojiro-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="marojiro"></a> |
 | Bayonetta | `010076F0049A2000` | 1.1 | No |  |
@@ -76,12 +78,14 @@ Peanuts Native 0.1.11 includes 153 games, and 32 more are coming in 0.2.0 (marke
 | Digimon Story Time Stranger | `010062E01FE0C000` | 1.2.2 | Yes | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Dispatch | `01008BA02525A000` | 1.0.19657 | No | <a href="https://github.com/delusional-png"><img src="https://img.shields.io/badge/delusional--png-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="delusional-png"></a> |
 | Donkey Kong Country Returns HD | `01009D901BC56000` | 1.1.0 | No | <a href="https://github.com/aaron4567891-prog"><img src="https://img.shields.io/badge/aaron4567891--prog-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="aaron4567891-prog"></a> |
+| Donkey Kong Country: Tropical Freeze (coming in 0.2.0) | `0100C1F0051B6000` | 1.0.2 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Doraemon Story of Seasons (coming in 0.2.0) | `010073700E412000` | 1.1.0 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Doraemon Story of Seasons: Friends of the Great Kingdom (coming in 0.2.0) | `01009B50139A8000` | 1.3.0 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Double Dragon Revive | `01006AE02236C000` | 1.0.0, N1.10 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | DRAGON BALL FIGHTERZ | `0100A250097F0000` | 1.0.0 | No | <a href="https://github.com/dnyan007"><img src="https://img.shields.io/badge/dnyan007-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="dnyan007"></a> |
 | DRAGON BALL Z: KAKAROT + A NEW POWER AWAKENS SET | `010051C0134F8000` | 1.70 | No |  |
 | DRAGON BALL: Sparking! ZERO | `010035F022078000` | 1.0.0, 2.0.76 | No | <a href="https://github.com/dnyan007"><img src="https://img.shields.io/badge/dnyan007-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="dnyan007"></a> |
+| DRAGON QUEST I & II HD-2D Remake (coming in 0.2.0) | `0100D7C01F254000` | 1.0.2 | No | <a href="https://github.com/KylerN45"><img src="https://img.shields.io/badge/KylerN45-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="KylerN45"></a><br><a href="https://github.com/giftederic"><img src="https://img.shields.io/badge/giftederic-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="giftederic"></a> |
 | DRAGON QUEST III HD-2D Remake | `01003E601E324000` | 1.1.2 | Yes |  |
 | DRAGON QUEST VII Reimagined | `0100A9D01C446000` | 1.0.0, 1.1.0, 1.2.0 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | DRAGON QUEST XI S | `01006C300E9F0000` | 1.0.4 | No |  |
@@ -121,7 +125,10 @@ Peanuts Native 0.1.11 includes 153 games, and 32 more are coming in 0.2.0 (marke
 | LEGO MARVEL Super Heroes | `01006F600FFC8000` | 1.0.1 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Luigi's Mansion 3 | `0100DCA0064A6000` | 1.4.0 | No |  |
 | Mario & Luigi: Brothership | `01006D0017F7A000` | 1.0.1 | Yes | <a href="https://github.com/aaron4567891-prog"><img src="https://img.shields.io/badge/aaron4567891--prog-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="aaron4567891-prog"></a> |
+| Mario + Rabbids Kingdom Battle (coming in 0.2.0) | `010067300059A000` | 1.9.589692 | No | <a href="https://github.com/jhuerta27"><img src="https://img.shields.io/badge/jhuerta27-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="jhuerta27"></a> |
 | Mario Kart 8 Deluxe | `0100152000022000` | 4.0.0, 4.0.1 | Yes | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
+| Mario Tennis Aces (coming in 0.2.0) | `0100BDE00862A000` | 3.1.0 | No | <a href="https://github.com/virizar"><img src="https://img.shields.io/badge/virizar-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="virizar"></a> |
+| Mario vs. Donkey Kong (coming in 0.2.0) | `0100B99019412000` | 1.0.0, 1.0.1 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a><br><a href="https://github.com/Kyss007"><img src="https://img.shields.io/badge/Kyss007-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Kyss007"></a> |
 | Master Detective Archives: RAIN CODE | `0100149019460000` | 1.4.0 | No |  |
 | Mega Man 11 | `0100B0C0086B0000` | 1.0.1 | No |  |
 | Mega Man Star Force Legacy Collection | `0100C99024EDE000` | 1.0.1 | No | <a href="https://github.com/ddagent"><img src="https://img.shields.io/badge/ddagent-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ddagent"></a> |
@@ -131,6 +138,7 @@ Peanuts Native 0.1.11 includes 153 games, and 32 more are coming in 0.2.0 (marke
 | Mighty Morphin Power Rangers: Rita's Rewind | `0100CAC01C2E4000` | 1.0.7 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Mina the Hollower | `0100DCD01F306000` | 1.0.0 | No |  |
 | Minecraft Dungeons II | `0100A7C01B792000` | 1.1.3.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
+| Monster Hunter Rise (coming in 0.2.0) | `0100B04011742000` | 16.0.2 | No | <a href="https://github.com/bombastompa"><img src="https://img.shields.io/badge/bombastompa-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="bombastompa"></a><br><a href="https://github.com/stiben7"><img src="https://img.shields.io/badge/stiben7-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="stiben7"></a> |
 | Monster Sanctuary | `0100A0F00DA68000` | 2.1.0 | Yes |  |
 | MotoGP 25 | `01006C7021024000` | 1.0.4 | No | <a href="https://github.com/ridhanwara"><img src="https://img.shields.io/badge/ridhanwara-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ridhanwara"></a> |
 | My Time at Sandrock | `0100B63016916000` | 1.4.2.0 | Yes |  |
@@ -152,6 +160,7 @@ Peanuts Native 0.1.11 includes 153 games, and 32 more are coming in 0.2.0 (marke
 | Outer Wilds (coming in 0.2.0) | `01003DC0144B6000` | 1.1.14 | No | <a href="https://github.com/murizada1"><img src="https://img.shields.io/badge/murizada1-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="murizada1"></a> |
 | Paper Mario: The Thousand-Year Door | `0100ECD018EBE000` | 1.0.1 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Pepper Grinder | `0100B98019068000` | 1.0.4 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
+| Persona 4 Golden (coming in 0.2.0) | `010062B01525C000` | 1.0.2 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
 | Persona 5 Royal | `01005CA01580E000` | 1.0.2 | Yes |  |
 | PICROSS S | `0100BA0003EEA000` | 1.6.2 | No | <a href="https://github.com/zeedif"><img src="https://img.shields.io/badge/zeedif-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="zeedif"></a> |
 | PICROSS S GENESIS & Master System edition | `010089701567A000` | 1.1.0 | No | <a href="https://github.com/zeedif"><img src="https://img.shields.io/badge/zeedif-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="zeedif"></a> |
@@ -178,6 +187,7 @@ Peanuts Native 0.1.11 includes 153 games, and 32 more are coming in 0.2.0 (marke
 | Red Dead Redemption (coming in 0.2.0) | `01007820196A6000` | 1.0.7 | No |  |
 | Resident Evil 4 | `010099A00BC1E000` | 131072 | Yes |  |
 | Resident Evil 6 | `01002A000CD48000` | 2.0.0 | No | <a href="https://github.com/aldotms89"><img src="https://img.shields.io/badge/aldotms89-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="aldotms89"></a> |
+| Rhythm Heaven Groove (coming in 0.2.0) | `0100D9F01D474000` | 1.0.0 | No | <a href="https://github.com/Coolaaron88"><img src="https://img.shields.io/badge/Coolaaron88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Coolaaron88"></a> |
 | Sea of Stars | `01008C0016544000` | 1.0.45861, 2.0.59001, 3.0.60151 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
 | SHIN MEGAMI TENSEI V: Vengeance | `010069C01AB82000` | 1.0.3 | No |  |
 | SONIC X SHADOW GENERATIONS (coming in 0.2.0) | `01005EA01C0FC000` | 1.1.0 | No |  |
@@ -201,6 +211,7 @@ Peanuts Native 0.1.11 includes 153 games, and 32 more are coming in 0.2.0 (marke
 | THE HOUSE OF THE DEAD 2: Remake | `01007A3024D10000` | 1.0.0, 1.0.2 | No | <a href="https://github.com/Sed-El"><img src="https://img.shields.io/badge/Sed--El-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Sed-El"></a> |
 | THE HOUSE OF THE DEAD: Remake | `010088401495E000` | 1.0.0, 1.1.0 | No | <a href="https://github.com/Sed-El"><img src="https://img.shields.io/badge/Sed--El-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Sed-El"></a> |
 | The Hundred Line -Last Defense Academy- | `010093C0215B4000` | 1.2.1 | No | <a href="https://github.com/buinghia98"><img src="https://img.shields.io/badge/buinghia98-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="buinghia98"></a> |
+| The Legend of Heroes: Trails beyond the Horizon (coming in 0.2.0) | `01007B102141A000` | 1.0.6 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | The Legend of Heroes: Trails through Daybreak II | `0100F6701FED4000` | 1.0.0 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | The Legend of Zelda: Breath of the Wild | `01007EF00011E000` | 1.6.0, 1.9.0 | Yes |  |
 | The Legend of Zelda: Echoes of Wisdom | `01008CF01BAAC000` | 1.1.0 | Yes |  |
@@ -404,7 +415,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 #### [intermission88](https://github.com/intermission88)
 
-- **Brought to Peanuts Native:** 13 Sentinels: Aegis Rim, Advance Wars 1+2: Re-Boot Camp, Captain Toad: Treasure Tracker, Digimon Story Time Stranger, EA Sports FC 27, Kirby and the Forgotten Land, Kirby Star Allies, Kirby's Return to Dream Land Deluxe, LEGO 2K Drive, LEGO CITY UNDERCOVER, LEGO MARVEL Super Heroes, Mario Kart 8 Deluxe, Minecraft Dungeons II, STORY OF SEASONS: Grand Bazaar, Super Mario 3D World + Bowser's Fury, Super Mario RPG, Tetris Effect: Connected, Tomodachi Life: Living the Dream, WarioWare: Get It Together!
+- **Brought to Peanuts Native:** 13 Sentinels: Aegis Rim, Advance Wars 1+2: Re-Boot Camp, AO Tennis 2, Captain Toad: Treasure Tracker, Digimon Story Time Stranger, EA Sports FC 27, Kirby and the Forgotten Land, Kirby Star Allies, Kirby's Return to Dream Land Deluxe, LEGO 2K Drive, LEGO CITY UNDERCOVER, LEGO MARVEL Super Heroes, Mario Kart 8 Deluxe, Minecraft Dungeons II, STORY OF SEASONS: Grand Bazaar, Super Mario 3D World + Bowser's Fury, Super Mario RPG, Tetris Effect: Connected, Tomodachi Life: Living the Dream, WarioWare: Get It Together!
 - **The builder for PC, Mac and Linux:** With packs on every thread on Windows, and Oodle and Unreal shaders on macOS and Apple Silicon. (#13, #70, #72, #328, #481, #889)
 - **Stats on the bottom screen:** Play time, the stats page, its console mode and frame rate cap, its new look, frame generation's pill and a pause button. (#282, #289, #523, #955 to #957, #1410, #1789, #1853)
 - **The overlay's pill:** And an overlay that hides while the stats page shows, the in-game menu's look, its settings on one row each, and the table in the same look. (#516, #538, #1201, #1419, #1658)
@@ -479,7 +490,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 #### [tapionallanaire](https://github.com/tapionallanaire)
 
-- **Brought to Peanuts Native:** Batman: Arkham Knight, CRISIS CORE –FINAL FANTASY VII– REUNION, Double Dragon Revive, DRAGON QUEST VII Reimagined, FANTASIAN Neo Dimension, FANTASY LIFE i: The Girl Who Steals Time, Hogwarts Legacy, NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS, NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS (US release), The Legend of Heroes: Trails through Daybreak II, Trails in the Sky 1st Chapter, Trails in the Sky 2nd Chapter, Xenoblade Chronicles 2, Xenoblade Chronicles 3, Xenoblade Chronicles: Definitive Edition
+- **Brought to Peanuts Native:** Batman: Arkham Knight, CRISIS CORE –FINAL FANTASY VII– REUNION, Double Dragon Revive, DRAGON QUEST VII Reimagined, FANTASIAN Neo Dimension, FANTASY LIFE i: The Girl Who Steals Time, Hogwarts Legacy, NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS, NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS (US release), The Legend of Heroes: Trails beyond the Horizon, The Legend of Heroes: Trails through Daybreak II, Trails in the Sky 1st Chapter, Trails in the Sky 2nd Chapter, Xenoblade Chronicles 2, Xenoblade Chronicles 3, Xenoblade Chronicles: Definitive Edition
 - **Load NSP and XCI directly:** Uncompressed files build and play in place, without a second copy. (#1183)
 - **Guest Vulkan:** The presentation path for games that bring their own Vulkan renderer. (#996)
 - **EGL and OpenGL ES:** Forwarded on Android and shared with NVN, for STORM CONNECTIONS. (#843, #844, #847, #850, #853)
@@ -651,7 +662,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/Alliance-Sky](https://github.com/Alliance-Sky)
 
-- **Brought to Peanuts Native:** OCTOPATH TRAVELER, Sea of Stars, Untitled Goose Game
+- **Brought to Peanuts Native:** OCTOPATH TRAVELER, Persona 4 Golden, Sea of Stars, Untitled Goose Game
 - **Graphics:** Dynamic state and push descriptors on Qualcomm's driver before 512.800, and background pipelines as a recommended setting. (#767, #907, #981)
 - **Speed:** Frame rates up to 120 fps in Sea of Stars and up to 60 in OCTOPATH TRAVELER, memory given back without stalls, and the memory saving mode only where it is needed. (#886, #937, #1194, #1239)
 - **Games:** Persona 4 Golden's Android results.
@@ -734,7 +745,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/Filip722](https://github.com/Filip722)
 
-- **Brought to Peanuts Native:** Bluey: The Videogame, Doraemon Story of Seasons, Doraemon Story of Seasons: Friends of the Great Kingdom, K-Pop Rising - Dream to Shine, Katamari Damacy REROLL, Mighty Morphin Power Rangers: Rita's Rewind, Once Upon a Katamari, Paper Mario: The Thousand-Year Door, Story of Seasons: A Wonderful Life, Story of Seasons: Friends of Mineral Town, We Love Katamari REROLL + Royal Reverie
+- **Brought to Peanuts Native:** Bluey: The Videogame, Donkey Kong Country: Tropical Freeze, Doraemon Story of Seasons, Doraemon Story of Seasons: Friends of the Great Kingdom, K-Pop Rising - Dream to Shine, Katamari Damacy REROLL, Mario vs. Donkey Kong, Mighty Morphin Power Rangers: Rita's Rewind, Once Upon a Katamari, Paper Mario: The Thousand-Year Door, Story of Seasons: A Wonderful Life, Story of Seasons: Friends of Mineral Town, We Love Katamari REROLL + Royal Reverie
 - **Speed:** Attachment checks reused within a draw, and descriptor updates only for what was removed. (#1054, #1059)
 
 </details>
@@ -867,6 +878,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/bombastompa](https://github.com/bombastompa)
 
+- **Brought to Peanuts Native:** Monster Hunter Rise
 - **Graphics:** Combined-handle tables beyond 32 entries. (#1167)
 - **Tools:** Compressed Retro shader records (Metroid Prime). (#1163)
 
@@ -969,6 +981,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/jhuerta27](https://github.com/jhuerta27)
 
+- **Brought to Peanuts Native:** Mario + Rabbids Kingdom Battle
 - **Games:** Mario + Rabbids Kingdom Battle's Android results. (#1238)
 
 </details>
@@ -1023,6 +1036,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/virizar](https://github.com/virizar)
 
+- **Brought to Peanuts Native:** Mario Tennis Aces
 - **Host:** Movies of older SDK 4 games. (#1302)
 
 </details>
@@ -1050,7 +1064,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/murizada1](https://github.com/murizada1)
 
-- **Brought to Peanuts Native:** Burnout Paradise Remastered, Outer Wilds
+- **Brought to Peanuts Native:** Batman: Arkham Asylum, Burnout Paradise Remastered, Outer Wilds
 
 </details>
 
@@ -1060,6 +1074,51 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/trustworthytroi](https://github.com/trustworthytroi)
 
 - **Brought to Peanuts Native:** INSIDE
+
+</details>
+
+<details>
+<summary><b>Coolaaron88</b></summary>
+
+[github.com/Coolaaron88](https://github.com/Coolaaron88)
+
+- **Brought to Peanuts Native:** Rhythm Heaven Groove
+
+</details>
+
+<details>
+<summary><b>Kyss007</b></summary>
+
+[github.com/Kyss007](https://github.com/Kyss007)
+
+- **Brought to Peanuts Native:** Mario vs. Donkey Kong
+
+</details>
+
+<details>
+<summary><b>stiben7</b></summary>
+
+[github.com/stiben7](https://github.com/stiben7)
+
+- **Brought to Peanuts Native:** Monster Hunter Rise
+
+</details>
+
+<details>
+<summary><b>KylerN45</b></summary>
+
+[github.com/KylerN45](https://github.com/KylerN45)
+
+- **Brought to Peanuts Native:** DRAGON QUEST I & II HD-2D Remake
+
+</details>
+
+<details>
+<summary><b>giftederic</b></summary>
+
+[github.com/giftederic](https://github.com/giftederic)
+
+- **Brought to Peanuts Native:** DRAGON QUEST I & II HD-2D Remake
 
 </details>
 

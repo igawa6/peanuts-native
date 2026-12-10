@@ -65,3 +65,5 @@ General host and tool changes first needed here; each applies to every game:
 - The iPhone: the IPA is untested on a device, and the pipeline prewarm list `pso_manifest.tsv` is still empty (first uses of pipelines take up to about 80 ms on the Mac).
 - The Mac check played the start of the first level (about two minutes); later levels, the world map, bosses and the movies (`movies/*.mp4`, the SDK movie library in `subsdk0`) are untested.
 - The four programs of the startup archive in `main` are found by their `CBufferedCompression` header and LZSS type 1 only; other compression types (2–13) are not read, and none were met.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->

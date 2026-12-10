@@ -72,3 +72,5 @@ No `patches.py` and no `shader_key_skip`: no shader was missing from the library
 - On Qualcomm's driver, once in the 30-minute soak, a bright star-shaped artifact in the middle of the screen for a few seconds, not seen on Turnip; nothing in the log. It looks like a value out of range spread by the bloom pass (the class of [A NaN kept in a target by ONE, ZERO blending (Android)](../../../docs/reference/rendering.md)); not tracked down yet.
 - The app's own import and Prepare of the NSP (the runs used a pack made on a PC from the same tree).
 - `pso_manifest.tsv` and a prewarm seed (the runs' pipeline keys).
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->

@@ -110,3 +110,5 @@ General host changes first needed here; each applies to every game:
 `[main+0x1295b3f0]+0x434` (the pointer is a global in main's bss). The frame loop (`main+0x6b106c8`) sleeps until `[+0x430]` / `[+0x434]` sixtieths of a second have passed (`[+0x430]` = 60)
 and steps the game by the time that really passed (`+0x41c`), so a higher limit runs the game faster in frames at the same speed. The game sets 30 after boot; it also asks for present
 interval 2, which the profile's `present_interval display` ignores. From masagrator's FPSLocker config for this build (FPSLocker-Warehouse, `patches/0100B04011742000/C9A3DD7702075ECD.yaml`).
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). Use Turnip: Qualcomm's own driver hangs in this game. <!-- PEANUTS: on the 0.2.0 release list -->

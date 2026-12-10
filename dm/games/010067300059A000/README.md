@@ -57,3 +57,5 @@ The NSP script produces the unsigned `MarioRabbidsKingdomBattle.ipa` (about 5 GB
 - Check later battles, the Donkey Kong DLC and sustained memory use.
 - iOS testing is performed by the user.
 - PEANUTS, Android: Handheld mode, DLC gameplay, on-device Build and the minor hair/flag artifacts on Qualcomm's system driver ([Android](#android)).
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->

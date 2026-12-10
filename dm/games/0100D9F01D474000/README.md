@@ -73,3 +73,5 @@ General host changes first needed here; each applies to every game:
 - The profile offers no `fps_*` cap rows; game-owned 60 fps pacing was measured. No 30 fps cap was measured or is offered.
 - Game speed was judged in play with the host sound-follow median above; a stopwatch timing of 10 game seconds was not done.
 - The Qualcomm run is bonus evidence at about 6.9 min; the release-length run is the Turnip run above.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->

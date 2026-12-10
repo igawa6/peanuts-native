@@ -186,7 +186,18 @@
     "0100B1F023E08000",
     "010073401175E000",
     "010076801929A000",
-    "010061D00DB74000"
+    "010061D00DB74000",
+    "010062B01525C000",
+    "010067300059A000",
+    "0100D9F01D474000",
+    "0100C1F0051B6000",
+    "0100B99019412000",
+    "0100B04011742000",
+    "0100D7C01F254000",
+    "0100BDE00862A000",
+    "0100E870163CA000",
+    "01007B102141A000",
+    "010047000E9AA000"
   ],
   "games": [
     {
@@ -274,6 +285,28 @@
       "note": "dm/games/01006F8002326000/README.md"
     },
     {
+      "title_id": "010047000E9AA000",
+      "name": "AO Tennis 2",
+      "profile_name": "AO Tennis 2",
+      "builds": [
+        {
+          "version": "v458752",
+          "number": 458752,
+          "display": "1.7.0"
+        }
+      ],
+      "readme_update": "1.7.0",
+      "package": "v458752",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "intermission88"
+      ],
+      "aka": [],
+      "profile": "dm/games/010047000E9AA000/game.tsv",
+      "note": "dm/games/010047000E9AA000/README.md"
+    },
+    {
       "title_id": "0100F8D01A06E000",
       "name": "ASTLIBRA Revision",
       "profile_name": "ASTLIBRA Revision",
@@ -341,6 +374,28 @@
       "aka": [],
       "profile": "dm/games/010086A022444000/game.tsv",
       "note": "dm/games/010086A022444000/README.md"
+    },
+    {
+      "title_id": "0100E870163CA000",
+      "name": "Batman: Arkham Asylum",
+      "profile_name": "Batman: Arkham Asylum",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "murizada1"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100E870163CA000/game.tsv",
+      "note": "dm/games/0100E870163CA000/README.md"
     },
     {
       "title_id": "0100ACD0163D0000",
@@ -955,6 +1010,28 @@
       "note": "dm/games/01009D901BC56000/README.md"
     },
     {
+      "title_id": "0100C1F0051B6000",
+      "name": "Donkey Kong Country: Tropical Freeze",
+      "profile_name": "Donkey Kong Country: Tropical Freeze",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.0.2"
+        }
+      ],
+      "readme_update": "1.0.2",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100C1F0051B6000/game.tsv",
+      "note": "dm/games/0100C1F0051B6000/README.md"
+    },
+    {
       "title_id": "010073700E412000",
       "name": "Doraemon Story of Seasons",
       "profile_name": "Doraemon Story of Seasons",
@@ -1093,6 +1170,29 @@
       "aka": [],
       "profile": "dm/games/010035F022078000/game.tsv",
       "note": "dm/games/010035F022078000/README.md"
+    },
+    {
+      "title_id": "0100D7C01F254000",
+      "name": "DRAGON QUEST I & II HD-2D Remake",
+      "profile_name": "DRAGON QUEST I & II HD-2D Remake",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.0.2"
+        }
+      ],
+      "readme_update": "1.0.2",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "KylerN45",
+        "giftederic"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100D7C01F254000/game.tsv",
+      "note": "dm/games/0100D7C01F254000/README.md"
     },
     {
       "title_id": "01003E601E324000",
@@ -1982,6 +2082,28 @@
       "note": "dm/games/01006D0017F7A000/README.md"
     },
     {
+      "title_id": "010067300059A000",
+      "name": "Mario + Rabbids Kingdom Battle",
+      "profile_name": "Mario + Rabbids Kingdom Battle",
+      "builds": [
+        {
+          "version": "v589824",
+          "number": 589824,
+          "display": "1.9.589692"
+        }
+      ],
+      "readme_update": "1.9.589692",
+      "package": "v589824",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "jhuerta27"
+      ],
+      "aka": [],
+      "profile": "dm/games/010067300059A000/game.tsv",
+      "note": "dm/games/010067300059A000/README.md"
+    },
+    {
       "title_id": "0100152000022000",
       "name": "Mario Kart 8 Deluxe",
       "profile_name": "Mario Kart 8 Deluxe",
@@ -2007,6 +2129,56 @@
       "aka": [],
       "profile": "dm/games/0100152000022000/game.tsv",
       "note": "dm/games/0100152000022000/README.md"
+    },
+    {
+      "title_id": "0100BDE00862A000",
+      "name": "Mario Tennis Aces",
+      "profile_name": "Mario Tennis Aces",
+      "builds": [
+        {
+          "version": "v786432",
+          "number": 786432,
+          "display": "3.1.0"
+        }
+      ],
+      "readme_update": "3.1.0",
+      "package": "v786432",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "virizar"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100BDE00862A000/game.tsv",
+      "note": "dm/games/0100BDE00862A000/README.md"
+    },
+    {
+      "title_id": "0100B99019412000",
+      "name": "Mario vs. Donkey Kong",
+      "profile_name": "Mario vs. Donkey Kong",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.0.1"
+        },
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0, 1.0.1",
+      "package": "v65536",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Filip722",
+        "Kyss007"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100B99019412000/game.tsv",
+      "note": "dm/games/0100B99019412000/README.md"
     },
     {
       "title_id": "0100149019460000",
@@ -2197,6 +2369,29 @@
       "aka": [],
       "profile": "dm/games/0100A7C01B792000/game.tsv",
       "note": "dm/games/0100A7C01B792000/README.md"
+    },
+    {
+      "title_id": "0100B04011742000",
+      "name": "Monster Hunter Rise",
+      "profile_name": "Monster Hunter Rise",
+      "builds": [
+        {
+          "version": "v2228224",
+          "number": 2228224,
+          "display": "16.0.2"
+        }
+      ],
+      "readme_update": "16.0.2",
+      "package": "v2228224",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "bombastompa",
+        "stiben7"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100B04011742000/game.tsv",
+      "note": "dm/games/0100B04011742000/README.md"
     },
     {
       "title_id": "0100A0F00DA68000",
@@ -2624,6 +2819,28 @@
       "aka": [],
       "profile": "dm/games/0100B98019068000/game.tsv",
       "note": "dm/games/0100B98019068000/README.md"
+    },
+    {
+      "title_id": "010062B01525C000",
+      "name": "Persona 4 Golden",
+      "profile_name": "Persona 4 Golden",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.0.2"
+        }
+      ],
+      "readme_update": "1.0.2",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Alliance-Sky"
+      ],
+      "aka": [],
+      "profile": "dm/games/010062B01525C000/game.tsv",
+      "note": "dm/games/010062B01525C000/README.md"
     },
     {
       "title_id": "01005CA01580E000",
@@ -3190,6 +3407,28 @@
       "note": "dm/games/01002A000CD48000/README.md"
     },
     {
+      "title_id": "0100D9F01D474000",
+      "name": "Rhythm Heaven Groove",
+      "profile_name": "Rhythm Heaven Groove",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Coolaaron88"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100D9F01D474000/game.tsv",
+      "note": "dm/games/0100D9F01D474000/README.md"
+    },
+    {
       "title_id": "01008C0016544000",
       "name": "Sea of Stars",
       "profile_name": "Sea of Stars",
@@ -3717,6 +3956,28 @@
       "aka": [],
       "profile": "dm/games/010093C0215B4000/game.tsv",
       "note": "dm/games/010093C0215B4000/README.md"
+    },
+    {
+      "title_id": "01007B102141A000",
+      "name": "The Legend of Heroes: Trails beyond the Horizon",
+      "profile_name": "The Legend of Heroes: Trails beyond the Horizon",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.0.6"
+        }
+      ],
+      "readme_update": "1.0.6",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "tapionallanaire"
+      ],
+      "aka": [],
+      "profile": "dm/games/01007B102141A000/game.tsv",
+      "note": "dm/games/01007B102141A000/README.md"
     },
     {
       "title_id": "0100F6701FED4000",
