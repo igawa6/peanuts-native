@@ -184,7 +184,7 @@ LICENSE).
      `AmiiboWatch.key` first (the amiibo card or show has the controller while it is up). ModsPanel: the amiibo tab (`dev.peanuts.amiibo.AmiiboTab`) in
      `opening`'s names, the tab to open on, its `build` line, its `host()` and the controller's X on it.
    - `GameActivity.java`, `MainActivity.java`, `SidePanel.java`, `Lsfg.java` — (2026-11-26, Smooth Experience
-     and Developer view, `dev.peanuts.smooth`; `peanuts/tests/test_smooth_experience.py` lists every line) Smooth Experience (Settings › App › Extras, off by
+     and Developer view, `dev.peanuts.smooth`; `peanuts/tests/test_smooth_experience.py` lists every line) Smooth Experience (Settings › App › Extras, on by
      default, its parts right under it while it is on): `start()`'s first line puts up `dev.peanuts.ui.StartCover` (the game's cover and a breathing peanut in
      place of the log's lines), `tail()` hands it what the log says (one line after the log view's visibility; its next look in 250 ms while the cover waits for
      the first frame) and `dispatchKeyEvent` gives the pad to its failure card; the "Preparing graphics" block (#322) and `skipShow` write their log line

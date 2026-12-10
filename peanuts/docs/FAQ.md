@@ -574,7 +574,7 @@ A switch in Settings › Developer. Off, a game that has **Resolution** choices 
 
 ### Can a game start without the log lines and notices?
 
-Yes. Turn on Settings › App › **Smooth Experience**. While a game starts you then see its cover and a peanut instead of log lines, and there is no **Preparing graphics** or graphics driver notice over the game. Each part has its own switch under it. Errors still show: a start that stops shows a card with **Share log**, and **Preparing shaders** still shows its progress. The log keeps everything. It is off by default.
+Yes, that is how it starts by default: Settings › App › **Smooth Experience** is on. While a game starts you see its cover and a peanut instead of log lines, and there is no **Preparing graphics** or graphics driver notice over the game. Each part has its own switch under it. Errors still show: a start that stops shows a card with **Share log**, and **Preparing shaders** still shows its progress. The log keeps everything. Turn it off, or one of its parts, to see the log lines and notices again.
 
 ### What is Developer view?
 

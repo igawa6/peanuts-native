@@ -31,6 +31,11 @@ public final class SmoothJvmTest {
         eq("Start screen", SmoothItems.of(SmoothItems.START_LOG).title);   // as Settings spells the rows (LibrarySettings, SettingsSections)
         eq("Preparing graphics notice", SmoothItems.of(SmoothItems.WARM).title);
         eq("Graphics driver notice", SmoothItems.of(SmoothItems.SKIP).title);
+        // No stored key (PeanutsPrefs reads these defaults): the start log, warm and skip notices are hidden; a stored off wins
+        for (String k : new String[] {SmoothItems.START_LOG, SmoothItems.WARM, SmoothItems.SKIP})
+            yes(SmoothItems.hides(SmoothItems.ON_BY_DEFAULT, SmoothItems.PART_ON_BY_DEFAULT), "no stored key hides " + k);
+        yes(!SmoothItems.hides(false, SmoothItems.PART_ON_BY_DEFAULT), "the switch turned off shows everything");
+        yes(!SmoothItems.hides(SmoothItems.ON_BY_DEFAULT, false), "a part turned off shows");
 
         // ---- The start's notes: a switch nothing reads is for testers, a player's own setting is not ----
         yes(PlayerWords.forTesters("[RED] DM_VK_PACE_LOGG (env.txt) is not a switch of this build: nothing reads it; did you mean DM_VK_PACE_LOG? (docs/env_switches.tsv lists the switches)"), "an unknown switch");
