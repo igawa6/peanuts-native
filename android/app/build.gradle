@@ -74,8 +74,11 @@ def nxPackEngine = providers.gradleProperty('nxPackEngine').getOrElse('native')
 // public client has no secret, but the verified "Peanuts Native" ID stays out of the source, so no other build signs players in under its name (misuse
 // would get that application suspended for every player): the release (-PnxRelease=true) reads it from NX_NEXTENDO_CLIENT_ID, as it reads the release key;
 // a test build gives its own application's ID with -PnxNextendoClientId=nxc_...; any other build carries none and cannot sign in
-def nxNextendoClientId = providers.gradleProperty('nxNextendoClientId').getOrElse(nxRelease ? (System.getenv('NX_NEXTENDO_CLIENT_ID') ?: '') : '').trim()
-if (nxRelease && !nxNextendoClientId && !providers.gradleProperty('nxNextendoClientId').isPresent()) throw new GradleException('nxRelease needs the Nextendo client ID: NX_NEXTENDO_CLIENT_ID (or -PnxNextendoClientId=, empty for a release that cannot sign in)')
+// Nextendo itself is parked while its servers are gone: off unless -PnxNextendo=true (BuildConfig.NEXTENDO). Off, nothing of it shows or starts (dev.peanuts.online.Nextendo.on),
+// the build carries no client ID and the release needs none; the players' stored sign-ins stay as they are, for when it is on again
+def nxNextendo = providers.gradleProperty('nxNextendo').getOrElse('false').toBoolean()
+def nxNextendoClientId = nxNextendo ? providers.gradleProperty('nxNextendoClientId').getOrElse(nxRelease ? (System.getenv('NX_NEXTENDO_CLIENT_ID') ?: '') : '').trim() : ''
+if (nxNextendo && nxRelease && !nxNextendoClientId && !providers.gradleProperty('nxNextendoClientId').isPresent()) throw new GradleException('nxRelease needs the Nextendo client ID: NX_NEXTENDO_CLIENT_ID (or -PnxNextendoClientId=, empty for a release that cannot sign in)')
 if (!(nxNextendoClientId ==~ /(nxc_[A-Za-z0-9_-]{4,64})?/)) throw new GradleException("nxNextendoClientId must be nxc_ followed by letters, digits, _ or -, not $nxNextendoClientId")
 if (!(nxPackEngine in ['fake', 'native'])) throw new GradleException("nxPackEngine must be native or fake, not $nxPackEngine")
 // PEANUTS: build kits (peanuts-docs/development/BUILD-KITS.md). -PnxKits=bundled keeps every game's tables in tools.zip as before (the default, for every build); remote
@@ -479,6 +482,7 @@ android {
         buildConfigField 'String', 'NX_PEANUTS_HANDHELD', "\"$handheldGames\""   // PEANUTS: see handheldGames above
         buildConfigField 'String', 'NX_PEANUTS_ID', "\"$nxPeanutsId\""   // PEANUTS: see nxPeanutsId above
         buildConfigField 'String', 'NEXTENDO_CLIENT_ID', "\"$nxNextendoClientId\""   // see nxNextendoClientId above
+        buildConfigField 'boolean', 'NEXTENDO', "$nxNextendo"   // see nxNextendo above
         buildConfigField 'boolean', 'NX_LSFG', "$nxLsfg"
         buildConfigField 'boolean', 'NX_RELEASE', "$nxRelease"   // PEANUTS: the Peanuts Native release (adb control is off by default in it, as in a play build: Prefs.adbControl)
         // The shader library the host loads: <pack>/shaders/v-<DMSH_VK_CHAIN>/dmsh_vk.lib (vka_shader.c); the launcher checks a pack has it before starting the game

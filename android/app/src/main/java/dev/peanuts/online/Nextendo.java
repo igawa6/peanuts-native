@@ -80,6 +80,12 @@ public final class Nextendo {
         return NextendoText.reach(network, NextendoApi.unansweredAt, System.currentTimeMillis());
     }
 
+    /**
+     * Nextendo is on in this build (-PnxNextendo=true; android/app/build.gradle, nxNextendo). Off while its servers are gone: no account row, question, game page
+     * part, online card, sign-in, presence, friends, history, token renewal, catalog fetch or online start, and the stored sign-ins stay as they are
+     */
+    public static boolean on() { return dev.nxnative.android.BuildConfig.NEXTENDO; }
+
     /** The build carries a Nextendo application (the release reads it from NX_NEXTENDO_CLIENT_ID; a test build gives its own with -PnxNextendoClientId; any other build has none) */
     public static boolean configured() { return !CLIENT_ID.isEmpty(); }
 
@@ -181,7 +187,7 @@ public final class Nextendo {
     private static NextendoCatalog.Catalog catalog(Context c) { return NextendoCatalog.read(NextendoStore.plain(c, NextendoCatalog.FILE), System.currentTimeMillis()); }
 
     /** Whether Peanuts plays the game online at all: its profile has an online_play row (the game page's area, the quick menu's card) */
-    public static boolean offered(String titleId) { String v = onlinePlay(titleId).trim(); return !v.isEmpty() && !v.equals("0"); }
+    public static boolean offered(String titleId) { if (!on()) return false; String v = onlinePlay(titleId).trim(); return !v.isEmpty() && !v.equals("0"); }
     /** Whether its online_play row says tested (the Tested chip; else Not tested yet) */
     public static boolean tested(String titleId) { return onlinePlay(titleId).trim().toLowerCase(java.util.Locale.ROOT).startsWith("tested"); }
 
@@ -247,7 +253,7 @@ public final class Nextendo {
         boolean tokenDue = signed && (game == null || NextendoJson.num(game, NextendoAccount.UNTIL, 0) - now < RENEW_BELOW_MS);
         boolean recheck = signed && !tokenDue && NextendoAccount.recheck(r, now);
         NextendoAccount a = core(app);
-        if (!launcherProcess(app) || (!catalogDue && !tokenDue && !recheck) || a.api.waiting() || !busy.compareAndSet(false, true)) {
+        if (!on() || !launcherProcess(app) || (!catalogDue && !tokenDue && !recheck) || a.api.waiting() || !busy.compareAndSet(false, true)) {   // off: no request at all
             OnlineStatus s = status(app, uid, titleId);
             UI.post(() -> done.accept(s));
             return;

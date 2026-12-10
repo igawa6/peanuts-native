@@ -81,8 +81,9 @@ writes, from its own sign-in (the next change of this series). Without them onli
 line says so), even with `PN_ONLINE=1`.
 
 The launcher signs players in as one Nextendo application. Its public client ID is not in the source: the release build reads it from
-`NX_NEXTENDO_CLIENT_ID`, a test build gives its own with `-PnxNextendoClientId`, and any other build cannot sign in. Forks and unofficial
-builds must register their own Nextendo client ID: Nextendo's third-party rules require an app to sign in with its own client ID,
+`NX_NEXTENDO_CLIENT_ID`, a test build gives its own with `-PnxNextendoClientId`, and any other build cannot sign in. Nextendo is off unless the build passes
+`-PnxNextendo=true` (`BuildConfig.NEXTENDO`): off, the app shows and starts nothing of it, carries no client ID and never sets `PN_ONLINE`, and stored sign-ins stay.
+Forks and unofficial builds must register their own Nextendo client ID: Nextendo's third-party rules require an app to sign in with its own client ID,
 never under another app's name.
 
 The country (`PN_NEXTENDO_COUNTRY`, from the launcher with the account): an ISO 3166-1 alpha-2 code for the flag Mario Kart 8

@@ -52,6 +52,7 @@ public final class PlayMode {
      * fresh one whoever plays. One user after the other: Nextendo runs one refresh at a time
      */
     public static void renew(Context c) {
+        if (!Nextendo.on()) return;   // Nextendo parked in this build: no renewal
         List<String> uids = new ArrayList<>();
         for (UsersPort.User u : UsersPort.list(c)) if (Nextendo.signedIn(c, u.uid)) uids.add(u.uid);
         renew(c, uids, 0);
@@ -80,7 +81,7 @@ public final class PlayMode {
         modLines = null;
         modsRead = false;
         boolean off = !dev.peanuts.online.OnlineArea.on(a, titleId);   // the player turned Online play off on the game's page
-        online = OnlineRun.decide(Nextendo.status(a, uid, titleId), false, off);   // reads small files only
+        online = Nextendo.on() ? OnlineRun.decide(Nextendo.status(a, uid, titleId), false, off) : OnlineRun.NONE;   // reads small files only; Nextendo parked: no online start, no online lines
         if (!online.offered() || off || online.status.reason == dev.peanuts.online.OnlineStatus.Reason.NO_APPLICATION) {
             Log.i(TAG, "online for this start: " + online);
             return false;   // a game Peanuts does not play online, turned off, or a build that cannot sign in: nothing to read

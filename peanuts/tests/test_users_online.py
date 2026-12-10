@@ -98,7 +98,7 @@ class Wiring(unittest.TestCase):
         u = src(USERS)
         box = u[u.index('    private View box(UsersPort.User u) {'):]
         box = box[:box.index('\n    }\n')]
-        self.assertTrue(box.rstrip().endswith('PUi.add(b, dev.peanuts.online.OnlineAccount.row(a, u, index, wide, sink, this::refresh), wide ? 12 : 8);\n        return b;'.rstrip()))
+        self.assertTrue(box.rstrip().endswith('if (dev.peanuts.online.Nextendo.on()) PUi.add(b, dev.peanuts.online.OnlineAccount.row(a, u, index, wide, sink, this::refresh), wide ? 12 : 8);   // Nextendo parked: no row\n        return b;'.rstrip()))
         add = u[u.index('    private void addUser() {'):]
         self.assertLess(add.index('refresh();'), add.index('OnlineAccount.askAfterAdd('))
         rm = u[u.index('    private void remove(UsersPort.User u) {'):]

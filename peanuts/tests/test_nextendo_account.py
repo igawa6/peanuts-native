@@ -103,9 +103,9 @@ class Sources(unittest.TestCase):
 
     def test_client_id_not_in_source(self):
         g = src(ROOT / 'android/app/build.gradle')
-        self.assertIn("def nxNextendoClientId = providers.gradleProperty('nxNextendoClientId').getOrElse(nxRelease ? (System.getenv('NX_NEXTENDO_CLIENT_ID') ?: '') : '').trim()", g,
+        self.assertIn("def nxNextendoClientId = nxNextendo ? providers.gradleProperty('nxNextendoClientId').getOrElse(nxRelease ? (System.getenv('NX_NEXTENDO_CLIENT_ID') ?: '') : '').trim() : ''", g,
                       'only the release takes the verified ID, from its environment; a test build gives its own')
-        self.assertIn("if (nxRelease && !nxNextendoClientId && !providers.gradleProperty('nxNextendoClientId').isPresent()) throw new GradleException(", g, 'a release never ships without deciding its ID')
+        self.assertIn("if (nxNextendo && nxRelease && !nxNextendoClientId && !providers.gradleProperty('nxNextendoClientId').isPresent()) throw new GradleException(", g, 'a release with Nextendo on never ships without deciding its ID')
         self.assertFalse((ROOT / 'android/app/nextendo-client-id').exists(), 'the verified ID is not in the source')
         tracked = subprocess.run(['git', 'grep', '-lE', 'nxc_[A-Za-z0-9_-]{12,}', '--', '.', ':!peanuts/tests/test_nextendo_account.py'],
                                  cwd=ROOT, capture_output=True, text=True).stdout.split()

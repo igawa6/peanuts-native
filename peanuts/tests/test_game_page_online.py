@@ -68,7 +68,7 @@ class Wiring(unittest.TestCase):
     def test_play_mode_honours_the_switch(self):
         p = src('play/PlayMode.java')
         self.assertIn('boolean off = !dev.peanuts.online.OnlineArea.on(a, titleId);', p)
-        self.assertIn('online = OnlineRun.decide(Nextendo.status(a, uid, titleId), false, off);', p)
+        self.assertIn('online = Nextendo.on() ? OnlineRun.decide(Nextendo.status(a, uid, titleId), false, off) : OnlineRun.NONE;', p)
         r = src('play/OnlineRun.java')
         d = r[r.index('public static OnlineRun decide(OnlineStatus status, boolean modsOn, boolean turnedOff) {'):]
         self.assertLess(d.index('if (turnedOff)'), d.index('if (!status.available())'))
