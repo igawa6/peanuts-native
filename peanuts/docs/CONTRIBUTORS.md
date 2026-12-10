@@ -222,7 +222,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### [Filip722](https://github.com/Filip722)
 
-- **Brought to Peanuts Native:** Bluey: The Videogame, Doraemon Story of Seasons, Doraemon Story of Seasons: Friends of the Great Kingdom, K-Pop Rising - Dream to Shine, Katamari Damacy REROLL, Mighty Morphin Power Rangers: Rita's Rewind, Once Upon a Katamari, Paper Mario: The Thousand-Year Door, Story of Seasons: Friends of Mineral Town, We Love Katamari REROLL + Royal Reverie
+- **Brought to Peanuts Native:** Bluey: The Videogame, Doraemon Story of Seasons, Doraemon Story of Seasons: Friends of the Great Kingdom, K-Pop Rising - Dream to Shine, Katamari Damacy REROLL, Mighty Morphin Power Rangers: Rita's Rewind, Once Upon a Katamari, Paper Mario: The Thousand-Year Door, Story of Seasons: A Wonderful Life, Story of Seasons: Friends of Mineral Town, We Love Katamari REROLL + Royal Reverie
 - **Speed:** Attachment checks reused within a draw, and descriptor updates only for what was removed. (#1054, #1059)
 
 ### [ddagent](https://github.com/ddagent)
@@ -238,7 +238,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### [rossmessing](https://github.com/rossmessing)
 
-- **Brought to Peanuts Native:** BALL x PIT, Broforce, Dead Cells, Hollow Knight, Hollow Knight: Silksong, Pepper Grinder, TUNIC
+- **Brought to Peanuts Native:** BALL x PIT, Broforce, Brotato, Dead Cells, Hollow Knight, Hollow Knight: Silksong, Iconoclasts, Inscryption, Is This Seat Taken?, Pepper Grinder, TUNIC
 - **Import:** Good dumps with unused hash levels are no longer called damaged. (#1149)
 - **Host:** Touch history as on the console, the window's origin, the .hvp shader reader (groundwork for Brotato), and a game's own error text that no longer keeps the log open. (#1062, #1274 to #1276)
 
@@ -255,7 +255,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### [aaron4567891-prog](https://github.com/aaron4567891-prog)
 
-- **Brought to Peanuts Native:** Donkey Kong Country Returns HD, Mario & Luigi: Brothership
+- **Brought to Peanuts Native:** Crash Bandicoot 4: It's About Time, Donkey Kong Country Returns HD, Mario & Luigi: Brothership
 - **Host:** Movies in decode order with low latency, and Pokémon Scarlet and Violet's pace. (#998, #1308)
 - **Mods:** More memory for large mods in Pokémon Shining Pearl. (#1007)
 - **Tools:** Groundwork for Spyro Reignited Trilogy. (#1309, #1310)
@@ -308,6 +308,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### [ltkien0105](https://github.com/ltkien0105)
 
+- **Brought to Peanuts Native:** Ori and the Blind Forest: Definitive Edition
 - **Graphics:** Shader keys of copied programs and blending that keeps no NaN (Ori and the Will of the Wisps). (#914, #1211)
 
 ### [trefeon](https://github.com/trefeon)
