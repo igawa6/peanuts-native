@@ -81,7 +81,7 @@ davdxpx	Games		Tomodachi Life: Living the Dream: its clock through sleep and res
 davdxpx	Project	Issue forms and the game catalog	Seven forms and the Supported games table from one source, kept up to date by themselves.	#175
 davdxpx	Project		Reviews of pull requests and answers to issues, the publishing checks in CI and for a contributor's clone, the pull request template, tests that never reach the real repository, the list of protected files, the launcher icon, and this list.	#102, #1111 to #1113, #1129, #1262, #1337
 davdxpx	Games		A fix for Hades on Android 15 and later, for Super Smash Bros. Ultimate's Adventure crash, and for the stall of games whose sound renderer has no effects.	#1905, #1917, #2016
-tapionallanaire	Role		Core team & community manager	
+tapionallanaire	Role		Core team & backend developer	
 tapionallanaire	Import	Load NSP and XCI directly	Uncompressed files build and play in place, without a second copy.	#1183
 tapionallanaire	Graphics	Guest Vulkan	The presentation path for games that bring their own Vulkan renderer.	#996
 tapionallanaire	Graphics	EGL and OpenGL ES	Forwarded on Android and shared with NVN, for STORM CONNECTIONS.	#843, #844, #847, #850, #853
