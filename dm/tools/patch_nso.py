@@ -2332,6 +2332,7 @@ FS_STATE_OFF = 0
 RENDER_SCALE = 0   # 1 = the build has a render-scale stub (state +0x10): the fixups table says so (RENDER_SCALE), and the iOS launcher offers the setting (dm/games/settings.tsv)
 OOT_PATCHES = 0
 LIMIT_STATE = 0    # expose the selected host limit without enabling whole-vsync pacing
+USE_FS_STATE = 0   # 1 = a stub reads ctx.state (or sets render_scale / limit_only); omit FPS_STATE_OFF for helper-only stubs
 if BUILD_ID in FRAME_STEP and NAME == 'main':
     FS_STATE_OFF = KEY_PAGE_OFF + 0x4000
     if FAR:
@@ -2348,11 +2349,20 @@ if BUILD_ID in FRAME_STEP and NAME == 'main':
         old = bytes(IMG[off:off + 4 * len(words)])
         for i, w in enumerate(words): struct.pack_into('<I', IMG, off + 4 * i, w)
         cuts.append((off, old.hex(), bytes(IMG[off:off + 4 * len(words)]).hex(), why)); stat('frame_step')
+class _FsCtx:   # tracks whether a build's FRAME_STEP stubs read the frame-step state page
+    def __init__(self):
+        self.here, self.emit, self.site, self.put = here, emit, fs_site, fs_put
+        self.render_scale = self.oot_patches = self.limit_only = self.used_state = 0
+        self.counter = lambda reg, off: emit_registered_gate('cntpct', reg, off)
+        self.build_id = MOD.build_id.hex()
+    @property
+    def state(self):
+        self.used_state = 1
+        return FS_STATE_OFF
 if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patch file)
-    use_area(0); fs = types.SimpleNamespace(here=here, emit=emit, site=fs_site, put=fs_put, state=FS_STATE_OFF, render_scale=0,
-                                           counter=lambda reg, off: emit_registered_gate('cntpct', reg, off),
-                                           build_id=MOD.build_id.hex(), oot_patches=0, limit_only=0)
+    use_area(0); fs = _FsCtx()
     FRAME_STEP[BUILD_ID](fs); RENDER_SCALE = fs.render_scale; OOT_PATCHES = fs.oot_patches; LIMIT_STATE = fs.limit_only
+    USE_FS_STATE = fs.used_state or RENDER_SCALE or LIMIT_STATE
 
 # ---- Spin waits (every module) ----
 # A guest loop that polls memory until another thread changes it fills only its own core on the Switch, where any higher-priority thread pinned there preempts it, so the
@@ -2921,7 +2931,7 @@ with open(P('fixups.tsv'), 'w', encoding='utf-8', newline='\n') as f:
     if TWO: f.write(f'# BACK_OFF\t{BACK_OFF:#x}\n# BACK_LEN\t{BACK_LEN:#x}\n')   # the back patch area (TWO): its offset in the image, and its length, the last bytes of the file
     for k in KEY_INDEX: f.write(f'# KEY_{k}_IDX\t{KEY_INDEX[k]}\n')
     if TARGET == 'android': f.write('# TARGET_ANDROID\t1\n')   # the slot base of Targets above: an Apple host refuses this module, an Android host every other
-    if FS_STATE_OFF:
+    if FS_STATE_OFF and USE_FS_STATE:
         key = 'FPS_LIMIT_STATE_OFF' if LIMIT_STATE else 'FPS_STATE_OFF'
         f.write(f'# {key}\t{FS_STATE_OFF:#x}\n')
     if OOT_PATCHES: f.write('# OOT_PATCHES\t1\n')
