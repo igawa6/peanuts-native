@@ -50,8 +50,9 @@ class FrameStepStatePageTest(unittest.TestCase):
         if with_framestep:
             gdir = tmp / 'games' / '0100deadbeef0000'
             gdir.mkdir(parents=True, exist_ok=True)
+            # stubs that read the state page (ctx.state): only then is the page named to the host as FPS_STATE_OFF (#1218)
             (gdir / 'patches.py').write_text(
-                f"FRAME_STEP = {{{build_id.hex()!r}: lambda ctx: None}}\n",
+                f"FRAME_STEP = {{{build_id.hex()!r}: lambda ctx: ctx.state}}\n",
                 encoding='utf-8',
             )
             env['DM_GAMES_DIR'] = str(tmp / 'games')
