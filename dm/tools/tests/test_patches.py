@@ -635,5 +635,63 @@ class RewriteKey(unittest.TestCase):
             self.assertEqual(nsp.patch_files(REPO, tmp / 'exe', ['main']), [sdk_wide, mine])
 
 
+class FrameStepStatePage(unittest.TestCase):
+    """patch_nso.py emits FPS_STATE_OFF only when a build's step_* stubs read the state page (step_adrp state, step_render_scale, or step_reloc_site)."""
+
+    def _run_frame_step(self, body):
+        import tempfile
+        bid = 'a' * 32
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'patches.tsv'
+            p.write_text('format\t1\n' + body.format(b=bid), encoding='utf-8')
+            fn = nso_match.read_patch_table(str(p), builds={bid: 'main'}, modules={'main'})['FRAME_STEP'][bid]
+        emitted, puts = [], []
+        class Ctx:
+            here = staticmethod(lambda: 0x2000 + 4 * len(emitted))
+            emit = staticmethod(emitted.append)
+            site = staticmethod(lambda o, orig: None)
+            put = staticmethod(lambda o, ws, why: puts.append((o, ws, why)))
+            render_scale = oot_patches = limit_only = used_state = 0
+            @property
+            def state(self):
+                self.used_state = 1
+                return 0x1000
+        ctx = Ctx()
+        fn(ctx)
+        return ctx, puts
+
+    def test_helper_only_stubs_do_not_read_state(self):
+        ctx, puts = self._run_frame_step(
+            'step_site\t{b}\t0x100\t1f2003d5\n'
+            'step_label\t{b}\tstub\n'
+            'step_adrp\t{b}\tx9\t0x50b5000\tmodule global\n'
+            'step_word\t{b}\td503201f\tnop\n'
+            'step_b\t{b}\t0x104\treturn\n'
+            'step_put\t{b}\t0x100\tb:stub\thelper stub\n'
+        )
+        self.assertEqual(ctx.used_state, 0)
+        self.assertEqual(ctx.render_scale, 0)
+        self.assertEqual(len(puts), 1)
+
+    def test_state_adrp_and_render_scale_mark_state_used(self):
+        ctx1, _ = self._run_frame_step(
+            'step_site\t{b}\t0x100\t1f2003d5\n'
+            'step_label\t{b}\tstub\n'
+            'step_adrp\t{b}\tx9\tstate\tstate page\n'
+            'step_b\t{b}\t0x104\treturn\n'
+            'step_put\t{b}\t0x100\tb:stub\tstate stub\n'
+        )
+        self.assertEqual(ctx1.used_state, 1)
+        ctx2, _ = self._run_frame_step(
+            'step_render_scale\t{b}\n'
+            'step_site\t{b}\t0x100\t1f2003d5\n'
+            'step_label\t{b}\tstub\n'
+            'step_word\t{b}\td503201f\tnop\n'
+            'step_b\t{b}\t0x104\treturn\n'
+            'step_put\t{b}\t0x100\tb:stub\tscale stub\n'
+        )
+        self.assertEqual(ctx2.render_scale, 1)
+
+
 if __name__ == '__main__':
     unittest.main()
