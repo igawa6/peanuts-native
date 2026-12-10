@@ -408,6 +408,18 @@ FRAME_STEP = {'%s': frame_step}
             self.assertEqual(self.record(got['FRAME_STEP'][self.BID], base, state), self.record(want, base, state))
         self.assertEqual(self.record(want, 0x8000000, 0x9000000)[3], 1)
 
+    def test_step_rows_that_never_read_the_state_page_have_no_clock(self):
+        """patch_nso.py reserves the state page and names it to the host only for a frame step that reads it; rows without step_adrp state, step_render_scale or
+        step_reloc_site are stubs without a frame clock"""
+        b = self.BID
+        plain = [f'step_site\t{b}\t0x1000\tfd7bbea9', f'step_label\t{b}\tfix', f'step_word\t{b}\td503201f\tnop', f'step_b\t{b}\t0x1004\tback',
+                 f'step_put\t{b}\t0x1000\tb:fix\ta fix that does not fit there']
+        self.assertFalse(self.read(plain)['FRAME_STEP'][b].reads_state)
+        self.assertFalse(self.read(plain[:3] + [f'step_adrp\t{b}\tx16\t0x1e93000\ta module page'] + plain[3:])['FRAME_STEP'][b].reads_state)
+        for extra in (f'step_adrp\t{b}\tx16\tstate\tthe state page', f'step_render_scale\t{b}'):
+            self.assertTrue(self.read(plain[:3] + [extra] + plain[3:])['FRAME_STEP'][b].reads_state, extra)
+        self.assertTrue(self.read([r.format(b=b) for r in self.STEP_ROWS])['FRAME_STEP'][b].reads_state)
+
     def test_malformed_step_rows_are_refused(self):
         b, ok = self.BID, [r.format(b=self.BID) for r in self.STEP_ROWS]
         bad = {

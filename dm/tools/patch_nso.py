@@ -181,7 +181,9 @@ def load_patches():
     return tables, where
 PATCHES, PATCH_WHERE = load_patches()
 BUILD_ID = MOD.build_id[:0x10].hex()
-if not globals().get('FAR', True) and NAME == 'main' and BUILD_ID in PATCHES['FRAME_STEP'] and KEY_PAGE_OFF + 0x8000 > PATCH_OFF:
+# a main whose frame step reads the state page; step_* rows that never read it (nso_match.py frame_step_program reads_state) are stubs without a clock: no state page
+FS_CLOCK = NAME == 'main' and BUILD_ID in PATCHES['FRAME_STEP'] and getattr(PATCHES['FRAME_STEP'][BUILD_ID], 'reads_state', True)
+if not globals().get('FAR', True) and FS_CLOCK and KEY_PAGE_OFF + 0x8000 > PATCH_OFF:
     # PEANUTS(upstream-candidate): reserve the frame-step state page when KEY_PAGE_OFF lands 16K before a 64K boundary
     PATCH_OFF = (KEY_PAGE_OFF + 0x8000 + 0xFFFF) & ~0xFFFF
 cuts = list(PATCHES['CUTS'].get(BUILD_ID, []))
@@ -2327,28 +2329,30 @@ obs += region_obs
 # and +0x40 for the previous guest tick. Stub bodies assembled with clang
 # A build's stubs are FRAME_STEP[build ID](ctx), from its patches.tsv step rows or its patches.py: ctx.here() / ctx.emit(word) assemble into the patch area, ctx.site(offset, original bytes) asserts a site and that it is
 # no rewrite site, ctx.put(offset, words, reason) writes it (listed with the cuts), ctx.state is the state page's offset, and ctx.render_scale = 1 marks a render-scale stub
+# step_* rows that never read the state page (no step_adrp of it, step_render_scale or step_reloc_site) are stubs without a frame clock: the same sites, puts and
+# patch area, but no state page is reserved and the fixups name none (no FPS_STATE_OFF), so a build-gated code fix that does not fit at its site can be rows too
 FRAME_STEP = PATCHES['FRAME_STEP']
 FS_STATE_OFF = 0
 RENDER_SCALE = 0   # 1 = the build has a render-scale stub (state +0x10): the fixups table says so (RENDER_SCALE), and the iOS launcher offers the setting (dm/games/settings.tsv)
 OOT_PATCHES = 0
 LIMIT_STATE = 0    # expose the selected host limit without enabling whole-vsync pacing
 USE_FS_STATE = 0   # 1 = a stub reads ctx.state (or sets render_scale / limit_only); omit FPS_STATE_OFF for helper-only stubs
-if BUILD_ID in FRAME_STEP and NAME == 'main':
+if FS_CLOCK:
     FS_STATE_OFF = KEY_PAGE_OFF + 0x4000
     if FAR:
         # The loader supplies zero-filled BSS/key pages for a front patch area.
         # Reserve the frame state after the key page there too; stubs reach it by ADRP.
         IMAGE_SIZE = FS_STATE_OFF + 0x4000
     assert FS_STATE_OFF % 0x1000 == 0 and (FAR or FS_STATE_OFF + 0x48 <= PATCH_OFF) and not any(IMG[FS_STATE_OFF:]), 'frame step state page'
-    def fs_site(off, orig):
-        ob = bytes.fromhex(orig)
-        assert IMG[off:off + len(ob)] == ob, f'frame step original bytes mismatch {off:#x}: {bytes(IMG[off:off + len(ob)]).hex()}'
-        for o in range(off, off + len(ob), 4):
-            assert o not in kinds and not any(seg[0].address <= o < seg[-1].address + 4 for seg in windows), f'frame step site is a rewrite site {o:#x}'
-    def fs_put(off, words, why):
-        old = bytes(IMG[off:off + 4 * len(words)])
-        for i, w in enumerate(words): struct.pack_into('<I', IMG, off + 4 * i, w)
-        cuts.append((off, old.hex(), bytes(IMG[off:off + 4 * len(words)]).hex(), why)); stat('frame_step')
+def fs_site(off, orig):
+    ob = bytes.fromhex(orig)
+    assert IMG[off:off + len(ob)] == ob, f'frame step original bytes mismatch {off:#x}: {bytes(IMG[off:off + len(ob)]).hex()}'
+    for o in range(off, off + len(ob), 4):
+        assert o not in kinds and not any(seg[0].address <= o < seg[-1].address + 4 for seg in windows), f'frame step site is a rewrite site {o:#x}'
+def fs_put(off, words, why, kind='frame_step'):
+    old = bytes(IMG[off:off + 4 * len(words)])
+    for i, w in enumerate(words): struct.pack_into('<I', IMG, off + 4 * i, w)
+    cuts.append((off, old.hex(), bytes(IMG[off:off + 4 * len(words)]).hex(), why)); stat(kind)
 class _FsCtx:   # tracks whether a build's FRAME_STEP stubs read the frame-step state page
     def __init__(self):
         self.here, self.emit, self.site, self.put = here, emit, fs_site, fs_put
@@ -2362,7 +2366,12 @@ class _FsCtx:   # tracks whether a build's FRAME_STEP stubs read the frame-step 
 if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patch file)
     use_area(0); fs = _FsCtx()
     FRAME_STEP[BUILD_ID](fs); RENDER_SCALE = fs.render_scale; OOT_PATCHES = fs.oot_patches; LIMIT_STATE = fs.limit_only
-    USE_FS_STATE = fs.used_state or RENDER_SCALE or LIMIT_STATE
+    USE_FS_STATE = fs.used_state or RENDER_SCALE or LIMIT_STATE   # a patches.py FRAME_STEP may still never read the page: no FPS_STATE_OFF for it
+    # step_* rows: reserving the page (FS_CLOCK, from nso_match.py reads_state) and naming it to the host (USE_FS_STATE, from what the stubs did) agree
+    assert not hasattr(FRAME_STEP[BUILD_ID], 'reads_state') or FRAME_STEP[BUILD_ID].reads_state == bool(USE_FS_STATE), 'frame step reads_state'
+elif NAME == 'main' and BUILD_ID in FRAME_STEP:   # stubs without a clock: the same sites and patch area, no state page, nothing for the host's frame step (ctx.state is None)
+    use_area(0); FRAME_STEP[BUILD_ID](types.SimpleNamespace(here=here, emit=emit, site=fs_site, put=lambda off, words, why: fs_put(off, words, why, 'stub'), state=None,
+                                                            render_scale=0, build_id=MOD.build_id.hex()))
 
 # ---- Spin waits (every module) ----
 # A guest loop that polls memory until another thread changes it fills only its own core on the Switch, where any higher-priority thread pinned there preempts it, so the
