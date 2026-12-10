@@ -29,7 +29,7 @@
 #include <string.h>
 #include <time.h>
 
-__attribute__((weak)) void dm_guest_frame_tick(void) {}
+__attribute__((weak)) void dm_guest_frame_tick(void) {}   // hle_nvn.c's present calls it; the host's is in hle_os.c
 __attribute__((weak)) void peanuts_tick(void);   // PEANUTS: absent in a build without dm/peanuts
 __attribute__((weak)) int peanuts_ovl_corner(int slot, int dflt);   // PEANUTS: the stats block's corner chosen in the launcher (dm/peanuts/peanuts_graph.c); absent in a build without dm/peanuts
 
@@ -1182,7 +1182,9 @@ static void *present_main(void *arg) {
         int shown = present_one(&it);
         vka_tex_drop(it.pin);   // PEANUTS(upstream-candidate): the game's present's hold (vka_present_fill)
         prev_acq_ns = g_fg_acq_ns; prev_gpu_ns = g_fg_gpu_ns;   // PEANUTS(upstream-candidate)
-        if (shown) { dm_guest_frame_tick(); if (peanuts_tick) peanuts_tick(); }   // PEANUTS: the companion's per-frame tick (dm/peanuts)
+        // The game's present already counted this frame (hle_nvn.c dump_frame calls dm_guest_frame_tick, the `[nvn] frame` count): a second tick here ran the
+        // DM_KEYS / DM_REC frame count and the DM_DETCLOCK clock at twice that count on Android (GitHub issue #2462)
+        if (shown && peanuts_tick) peanuts_tick();   // PEANUTS: the companion's per-frame tick (dm/peanuts)
         if (!shown || !V.display_timing) pres_note(it.ticket, shown ? now_ns() / 1e9 : -1);
         vka_fps_note(shown, 0);
         pthread_mutex_lock(&g_pmu);
