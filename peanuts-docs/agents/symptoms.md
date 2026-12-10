@@ -962,6 +962,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 
 ## Shaders
 
+- the shader map has only the shaders in `main` (Assassin's Creed II: 160) and the game draws black: its shaders are in `.forge` archives, which no reader read. → [Ubisoft Scimitar `.forge` archives](../reference/shaders.md#ubisoft-scimitar-forge-archives)
 - the split misses the GLSLC objects in `data/preload_zstd.vfs`. → [Level-5 VFS3 shader objects](../reference/shaders.md#level-5-vfs3-shader-objects)
 - the split finds no shaders (on macOS also `OSError: [Errno 22]`, a single read of the whole file over 2 GiB), and the RomFS is one huge file with a short name (`42`) whose bytes look random past a table at its start (magic `CRA.`). → [One scrambled archive indexed by the NRO](../reference/shaders.md#one-scrambled-archive-indexed-by-the-nro)
 - the split finds no shaders in `main` or RomFS, while reporting control sections in `main` with no code area. The game has `.sp4` resources and loose `.nvnbin` files rather than BNSH archives or whole GLSLC outputs. → [Sumo Ninty_NX shaders and MuxFDMR streams](../reference/shaders.md#sumo-ninty_nx-shaders-and-muxfdmr-streams)

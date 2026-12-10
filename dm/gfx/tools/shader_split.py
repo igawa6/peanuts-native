@@ -2655,6 +2655,32 @@ def phyre_shaders(d, label):
     return out
 
 
+def scimitar_raw_in(d, label, skip, known=()):
+    """Ubisoft Scimitar NVN shader records embedded in main (Assassin's Creed: The Ezio Collection):
+    a 0x34-byte header holding u32 control length, u32 code offset (equal to control length) and
+    u32 code length at -0x30..-0x24 and u32 record end (0x34 + control + code) at -0x10, followed
+    directly by the control section and its code area (at unaligned offsets, including headerless
+    compute shaders). Each record's span is added to skip so raw_shaders does not re-scan it."""
+    out = []
+    for m in re.finditer(re.escape(CTL_MAGIC), d):
+        c = m.start()
+        if c < 0x30 or c + 0x708 > len(d) or any(a <= c < b for a, b in skip): continue
+        nctl, n = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
+        if not (0x760 <= nctl <= 0x880 and 0x80 <= n and c + nctl + n <= len(d)): continue
+        # AC II & Brotherhood use a 0x34-byte header ((nctl,nctl,n) at -0x30); Revelations uses 0x30 (-0x2c)
+        hdr = next((h for h in (0x34, 0x30) if c >= h and struct.unpack_from('<III', d, c - (h - 4)) == (nctl, nctl, n)
+                    and struct.unpack_from('<I', d, c - 0x10)[0] == h + nctl + n), 0)
+        if not hdr: continue
+        ctl = d[c:c + nctl]
+        if ctl in known: continue
+        code = d[c + nctl:c + nctl + n]
+        st = glslc_stage(ctl, code)
+        if not st or check(label, st, ctl, code): continue
+        out.append((f'{label}#SCIMITAR@{c:#x}', st, ctl, code))
+        skip.append((c - hdr, c + nctl + n))
+    return out
+
+
 def raw_shaders(d, label, known=()):
     """Control sections in main that are in no GLSLC output and no BNSH file: a shader compiled offline whose control section and code area the code hands to nvnShaderData itself (Advance Wars 1+2:
     Re-Boot Camp, Unity 2020.2 with Bink 2: the movie player's 32: 2 vertex, 22 pixel and 8 compute shaders; without them its movies drew white). Most are 0x20-byte records in data {code area
@@ -2676,6 +2702,7 @@ def raw_shaders(d, label, known=()):
         if (0 if first == 0xa8 else 0x760) < size <= len(d) - m.start(): skip.append((m.start(), m.start() + size))
     for m in re.finditer(b'BNSH\0\0\0\0', d): skip.append((m.start(), m.start() + struct.unpack_from('<I', d, m.start() + 0x1c)[0]))
     nx = nxsh_in(d, label, skip)   # PEANUTS(upstream-candidate): Media.Vision's NX?S containers, read by their headers (Digimon Story Time Stranger: 202 in main)
+    nx += scimitar_raw_in(d, label, skip, known)   # Scimitar 0x34-byte NVN shader records in main (Assassin's Creed: The Ezio Collection)
     ctls = [c for m in re.finditer(re.escape(CTL_MAGIC), d) if not (c := m.start()) & 3 and not any(a <= c < b for a, b in skip) and d[c:c + struct.unpack_from('<I', d, c + 0x20)[0]] not in known]
     # PEANUTS(upstream-candidate): the rest of FINAL FANTASY XII THE ZODIAC AGE's offline programs sit at offsets that are not 4-byte aligned (control 0xfca50d with its code area at 0xfca30d,
     # control 0xfd1699 with its code area at 0xfd1599), which the aligned scan above never looks at. Such a match is collected with the same skip ranges and known filter and taken only by the
@@ -3140,6 +3167,7 @@ def ue3_shaders(d, label):
     return out
 
 UE_LEGACY, UE_IO = 'UE legacy pak', 'UE IoStore'
+SCIMITAR_FORGE = 'Scimitar forge'   # Ubisoft Scimitar forges (forge.py)
 # PEANUTS(upstream-candidate): pure asset/audio/video/locale extensions inside legacy UE paks that never hold inline shaders.
 UE_LEGACY_SKIP_EXTS = {'.wem', '.bnk', '.ubulk', '.bk2', '.png', '.ttf', '.otf', '.ufont', '.res', '.locres', '.locmeta', '.ini', '.txt', '.json', '.csv', '.xml', '.pem', '.dict', '.brk', '.icu', '.nrm', '.cfu', '.cnv', '.ace', '.tps', '.uplugin', '.uproject', '.upluginmanifest', '.dat'}
 def ue_map_entries(files):
@@ -3932,11 +3960,12 @@ def pixel_input_cover(shaders):
     return cover
 
 # PEANUTS: Diablo III records contain one stage each; Big Ant's blob pairs its vertex and pixel shaders only per draw (AO Tennis 2: 178 vertex, 1,815 pixel, no pair table).
-SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#BIGANT@') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#BIGANT@', '#SCIMITAR@', '#SCIMITAR:') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
-# each (Team Sonic Racing: 2,116 vertex and 2,399 pixel programs, sumo_shaders); and the tags shader_readers.py's readers declare (SINGLE_STAGE)
+# each (Team Sonic Racing: 2,116 vertex and 2,399 pixel programs, sumo_shaders); Ubisoft Scimitar's shader records, in .forge archives ('#SCIMITAR:', forge_shaders) and in main
+# ('#SCIMITAR@', scimitar_raw_in), one stage each (Assassin's Creed: The Ezio Collection); and the tags shader_readers.py's readers declare (SINGLE_STAGE)
 def separable_pairs(keys):
     """Single-stage programs (13 Sentinels: each GLSLC output becomes a program with one stage, and BindProgram's stage bits combine vertex and pixel programs per draw; Unreal combines its shaders per draw
     from the pipeline state) have their real pairs only at draw time. vs_pad uses only the union of the locations the paired pixel shaders read, so every single-stage vertex shader is paired with
@@ -5405,6 +5434,60 @@ def absent_tables(name, text, absent):
         elif not absent.intersection(c): out.append(ln)
     return ''.join(out)
 
+def forge_red(e):
+    """One [RED] line for a forge error: the tree's red() already prefixes its own message."""
+    m = str(e)
+    print(m if m.startswith('[RED]') else '[RED] ' + m, flush=True)
+
+def forge_jobs(files, parts=64):
+    """Ubisoft Scimitar forges (forge.py): the entries of each .forge in ranges of about equal stored size.
+    → ([(forge path, rel, (SCIMITAR_FORGE, version, entries)), …], the forge paths taken)"""
+    import forge
+    from romfs import mmap
+    jobs, taken, ents = [], set(), []
+    for p, r in files:
+        if not p.endswith('.forge'): continue
+        with open(p, 'rb') as f:
+            h = f.read(13)
+            if not forge.is_forge(h): continue
+            taken.add(p)
+            try:
+                ver = forge.version(h, '/' + r)
+                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
+                    es = forge.entries(d, '/' + r)
+            except ValueError as e:
+                forge_red(e); continue
+            ents.append((p, r, ver, es))
+    if not ents: return jobs, taken
+    step = sum(s for _, _, _, e in ents for _, s, _ in e) / parts
+    for p, r, ver, e in ents:
+        cur, size = [], 0
+        for x in e:
+            cur.append(x); size += x[1]
+            if size >= step: jobs.append((p, r, (SCIMITAR_FORGE, ver, tuple(cur)))); cur, size = [], 0
+        if cur: jobs.append((p, r, (SCIMITAR_FORGE, ver, tuple(cur))))
+    return jobs, taken
+
+
+def forge_shaders(path, rel, ver, ents, out):
+    """Decode a range of Scimitar forge entries (v25, v31): adjacent control section / code area pairs in Oodle blocks (the game's own compressor)"""
+    import forge
+    from romfs import mmap
+    with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
+        for off, size, name in ents:
+            label = f'/{rel}#SCIMITAR:{name}'
+            try: blobs = forge.read(d, off, size, oodle, label)
+            except (ValueError, SystemExit) as e: forge_red(e); continue
+            for b in blobs:
+                found, bad = forge.nvn_shaders(b)
+                for c, why in bad: print(f'[RED] {label}@{c:#x}: {why}; left out', flush=True)
+                for c, ctl, code in found:
+                    st = glslc_stage(ctl, code)
+                    why = check(label, st, ctl, code) if st else 'no stage in the code area header'
+                    if why: print(f'[RED] {label}@{c:#x}: {why}; left out', flush=True); continue
+                    out.append((f'{label}@{c:#x}', st, ctl, code))
+
+
 def scan_jobs(files, want=None, mains=(), nros=()):
     """The scan's jobs: (archive ranges, the other files). Each archive kind's index sees every file (a PAK's newest copy of a path, an index beside its data); with
     want, only the jobs of those files are kept, in the full scan's order. nros: the game's runtime NROs (runtime_nros), where Camelot's archive keeps its file table"""
@@ -5432,9 +5515,10 @@ def scan_jobs(files, want=None, mains=(), nros=()):
     tt_jobs, tts = ttdat_jobs(by_head)   # PEANUTS: LEGO CITY UNDERCOVER's TT Games DAT archives
     t2_jobs, t2s = ttarch2_jobs(by_head)
     bl_jobs, bls = shader_readers.ssr_bl.jobs(files, mains)   # PEANUTS: Tactics Ogre: Reborn's scrambled BL Shader.dat archive
+    fg_jobs, forges = forge_jobs(by_head)   # Ubisoft Scimitar forges (Assassin's Creed: The Ezio Collection), Oodle-compressed entries
     # PEANUTS: Schedule package ranges alongside other split jobs.
-    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs + t2_jobs + bl_jobs + vc_jobs   # PEANUTS: + mv_jobs, + tt_jobs
-    files = [(p, r) for p, r in files if not linkdata_jobs(p, r) and p not in vc2ks and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts and p not in t2s and p not in bls]   # PEANUTS: and mvgls, and tts
+    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs + t2_jobs + bl_jobs + vc_jobs + fg_jobs   # PEANUTS: + mv_jobs, + tt_jobs
+    files = [(p, r) for p, r in files if not linkdata_jobs(p, r) and p not in vc2ks and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts and p not in t2s and p not in bls and p not in forges]   # PEANUTS: and mvgls, and tts
     if want is not None: big, files = [j for j in big if j[1] in want], [f for f in files if f[1] in want]
     return big, files
 
@@ -5527,6 +5611,7 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
                                         ('Snowdrop shader objects', any('#SNOWDROP@' in r[4] for r in rows)),
                                         ('Needle', any('#NEEDLE@' in r[4] for r in rows)),
                                         *((kind, any(tag in r[4] for r in rows)) for kind, tag in shader_readers.KINDS),   # the registry's readers, in its order
+                                        ('Scimitar forge', any('#SCIMITAR:' in r[4] for r in rows)),
                                         ('Unreal Engine shader code archives', any('#UE' in r[4] for r in rows))) if hit)
     tmap = (f'# kind: evidence  {NOTE} ({kinds} in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)\n'
             '# column 5 records where each key first appears; no PC shader pairing supplied\n'
