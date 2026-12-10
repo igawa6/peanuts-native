@@ -48,7 +48,7 @@ JNIEXPORT jstring JNICALL Java_dev_peanuts_importer_Native_probe(JNIEnv *env, jc
             bad |= json_raw(&b, &bn, &bc, ",\"app_id\":") | json_str(&b, &bn, &bc, info[i].app_id);
             snprintf(num, sizeof num, ",\"kind\":%d,\"version\":%u,\"name\":", info[i].kind, info[i].version); bad |= json_raw(&b, &bn, &bc, num) | json_str(&b, &bn, &bc, info[i].name);
             bad |= json_raw(&b, &bn, &bc, ",\"publisher\":") | json_str(&b, &bn, &bc, info[i].publisher);
-            snprintf(num, sizeof num, ",\"size\":%llu,\"unpack\":%llu,\"check\":%llu}", info[i].size, info[i].unpack, info[i].check); bad |= json_raw(&b, &bn, &bc, num);
+            snprintf(num, sizeof num, ",\"size\":%llu,\"unpack\":%llu,\"check\":%llu,\"programs\":%u}", info[i].size, info[i].unpack, info[i].check, info[i].programs); bad |= json_raw(&b, &bn, &bc, num);   // programs: a multi-program application's indices (LibraryScanner, members)
         }
         bad |= json_raw(&b, &bn, &bc, "]");
         if (!bad) out = (*env)->NewStringUTF(env, b);

@@ -81,6 +81,7 @@ final class Importer {
     /** The titles of appId these files hold (the importer loaded with keys); empty when one of them cannot be read */
     static List<Reimport.Part> parts(List<File> inputs, String appId) {
         List<Reimport.Part> out = new java.util.ArrayList<>();
+        if (appId.length() == 16) appId = appId.substring(0, 15) + "0";   // program N's ID (the application's + N): its files are the application's
         try {
             for (File f : inputs) {
                 org.json.JSONArray a = new org.json.JSONArray(probe(f));

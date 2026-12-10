@@ -50,7 +50,8 @@ from the app's `packs/<program ID>` or beside the game) in a new process, and le
 program 0 again. The phone's own Prepare builds them too (`PackService.nextProgram`, `Ondevice.programDue`): after the game's
 own job, or when the game's own pack already fits, each program the app has a profile for and that has no pack in `packs/`
 or beside the game gets a job of its own (`Job.program`: the same steps on `program/<n>/`, `--program n`). The library
-keeps one card, the application's.
+keeps one card, the application's. When the app has no profile for program 0 (a collection's menu) and has one for program n, program n is a card of its own
+instead (`LibraryScanner.members`), and its import, asked for by program n's own ID, writes a `.nup` of program n alone (or a direct folder of it).
 
 A collection is the exception: an application whose program 0 has no profile and whose other programs have one (Kingdom
 Hearts HD 1.5+2.5 ReMIX, `010090C022978000`: its menu is program 0, Kingdom Hearts Final Mix and Kingdom Hearts II Final

@@ -605,10 +605,11 @@ int nximport_write_nup(const char *out_nup, const char **inputs, int n_inputs, c
 
 int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inputs, const char *base_title_id, const NxTake *take,
                        void (*progress)(void *user, const char *step, long long done, long long total), void *user) {
-    Src *src = NULL, *psrc = NULL; Job *j = NULL; int rc = -1, nprog = 0; uint64_t base_tid;
+    Src *src = NULL, *psrc = NULL; Job *j = NULL; int rc = -1, nprog = 0, was_program = nx_program; uint64_t base_tid;
     if (!nx_keys.loaded) { nx_err("keys not loaded (nximport_keys)"); return -1; }
     if (parse_tid(base_title_id, &base_tid)) { nx_err("bad base title id %s", base_title_id ? base_title_id : "(null)"); return -1; }
     if (n_inputs < 1 || !inputs) { nx_err("no inputs"); return -1; }
+    if (!nx_program) nx_program = nx_member_of(&base_tid);   // a program's own ID (title ID + N) asks for program N alone, as nximport_set_program(N) with the application's ID does
     if (!(src = calloc((size_t)n_inputs, sizeof *src)) || !(j = calloc(1, sizeof *j))) { nx_err("out of memory"); goto out; }
     for (int i = 0; i < n_inputs; i++) src[i].c.fd = -1;
     j->progress = progress; j->user = user;
@@ -774,6 +775,7 @@ fail:
     if (src) { for (int i = 0; i < n_inputs; i++) { free(src[i].ts); nx_container_close(&src[i].c); } free(src); }
     nx_ncz_thread_done();
     atomic_store(&nx_stop, 0);   // a Stop ends this import only
+    nx_program = was_program;   // a program's own ID chose program N for this import only
     return rc;
 }
 

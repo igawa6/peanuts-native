@@ -163,6 +163,9 @@ typedef struct NxTitle {
 } NxTitle;
 extern int nx_program, nx_program_max;   // the program index a base's and an update's records are read for (nximport_set_program; 0: the game itself); PEANUTS: nx_program_max,
                                          // the highest program index (1-15) a base or update CNMT read since names (nximport_write_nup_take writes programs 1 to it)
+// program N of a multi-program application has the application's title ID + N (N 1-15, its low digit; Kingdom Hearts HD 1.5+2.5 ReMIX's
+// 010090C022978001 is program 1 of 010090C022978000): *tid becomes the application's ID and N is returned, 0 for the application itself
+static inline int nx_member_of(uint64_t *tid) { int n = (int)(*tid & 0xF); *tid &= ~0xFull; return n; }
 int nx_container_titles(NxContainer *c, NxTitle **out, int *count);   // every CNMT in the container (malloc'd array)
 int nx_title_control(const NxTitle *t, NxNca *control);               // opens the control NCA (-1 none)
 

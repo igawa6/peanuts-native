@@ -188,6 +188,17 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
     a = &sh->nsp;
     for (int i = 0; i < PN_NSP_FILES; i++) a->c[i].fd = -1;
     strcpy(parts, spec + 4);
+    // program N of a multi-program application (its ID is the application's + N: Kingdom Hearts HD 1.5+2.5 ReMIX's programs 1 and 3) is named by the
+    // running game's ID, or by the spec's last part tid/<program ID> (which must be the running game's); its records are read as nximport_set_program(N) reads
+    // them, and the dumps are the application's: its base, its update and its add-ons
+    uint64_t want = title_id; int prog, was_program = nx_program;
+    { char *tp = strstr(parts, "|tid/");
+      if (tp) { uint8_t tb[8]; uint64_t stid = 0;
+                if (strlen(tp + 5) != 16 || nx_hex(tp + 5, tb, 8)) BAD("bad title id %s in the dump spec", tp + 5);
+                for (int q = 0; q < 8; q++) stid = stid << 8 | tb[q];
+                if (title_id && stid != title_id) BAD("the dump spec names program %016llx, the running game is %016llx", (unsigned long long)stid, (unsigned long long)title_id);
+                want = stid; *tp = 0; } }
+    prog = nx_member_of(&want);
     for (char *p = parts, *next; p; p = next) {
         if ((next = strchr(p, '|'))) *next++ = 0;
         if (!strncmp(p, "aoc/", 4) && p[4] && strspn(p + 4, "0123456789") == strlen(p + 4) && !next) {
@@ -202,7 +213,8 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
         a->nc++;
         for (int k = 0; k < c->n; k++) { size_t l = strlen(c->e[k].name); if (l > 4 && !strcasecmp(c->e[k].name + l - 4, ".ncz"))
             BAD("%s is a compressed dump (NSZ / XCZ: it holds %s), which is not read where it is: import it to a .nup, or use the NSP / XCI", leaf(p), c->e[k].name); }
-        if (nx_container_titles(c, &a->ts[a->nc - 1], &a->nts[a->nc - 1])) BAD("%s: %s", leaf(p), nximport_last_error());
+        nx_program = prog; int bad = nx_container_titles(c, &a->ts[a->nc - 1], &a->nts[a->nc - 1]); nx_program = was_program;   // program N
+        if (bad) BAD("%s: %s", leaf(p), nximport_last_error());
     }
     if (!a->nc) BAD("no file in the dump spec");
 
@@ -210,7 +222,7 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
         const NxTitle *t = NULL, *other = NULL;
         for (int i = 0; i < a->nc; i++) for (int k = 0; k < a->nts[i]; k++) { const NxTitle *x = &a->ts[i][k];
             if (x->kind != 2 || (int)(x->title_id & 0xfff) != aoc) continue;
-            if (title_id && x->app_id && x->app_id != title_id) other = x; else if (!t) t = x; }
+            if (want && x->app_id && x->app_id != want) other = x; else if (!t) t = x; }   // want, the application's ID (program N's add-ons are the application's)
         if (!t && other) BAD("add-on content %d in the dump is of application %016llx, the running game is %016llx", aoc, (unsigned long long)other->app_id, (unsigned long long)title_id);
         if (!t) BAD("no add-on content %d in the dump", aoc);
         if (open_nca(&a->base, t, t->data, "add-on data", why, wn)) goto bad;
@@ -221,13 +233,14 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
     } else {          // the game: the update's RomFS (a patch over the base's, or whole), else the base's
         const NxTitle *base = NULL, *upd = NULL, *odd = NULL;
         for (int i = 0; i < a->nc; i++) for (int k = 0; k < a->nts[i]; k++) { const NxTitle *x = &a->ts[i][k];
-            if (x->kind == 0) { if (title_id && x->title_id != title_id) odd = x; else if (!base) base = x; } }
-        uint64_t app = base ? base->title_id : title_id;
+            if (x->kind == 0) { if (want && x->title_id != want) odd = x; else if (!base) base = x; } }   // want, the application's ID
+        uint64_t app = base ? base->title_id : want;
         for (int i = 0; i < a->nc; i++) for (int k = 0; k < a->nts[i]; k++) { const NxTitle *x = &a->ts[i][k];
             if (x->kind == 1) { if (app && x->app_id != app) odd = x; else if (!upd || x->version > upd->version) upd = x; } }
         if (odd) BAD("%s holds the %s of title %016llx, the %s is %016llx", leaf(odd->c->path), odd->kind ? "update" : "base", (unsigned long long)(odd->kind ? odd->app_id : odd->title_id),
                      title_id ? "running game" : "base", (unsigned long long)app);
         if (!base && !upd) BAD("no base or update of a game in the dump%s", a->nc > 1 ? "s" : "");
+        if (prog && ((base && !base->program[0]) || (upd && !upd->program[0]))) BAD("the dumps of %016llx hold no program %d", (unsigned long long)app, prog);   // program N
         int brom = -1, uro = -1; const char *role = "base";
         if (base) { if (open_nca(&a->base, base, base->program, "base program", why, wn)) goto bad; a->has_base = 1; brom = nx_nca_find_section(&a->base, NX_FS_ROMFS); }
         if (upd) { if (open_nca(&a->upd, upd, upd->program, "update program", why, wn)) goto bad; a->has_upd = 1; uro = nx_nca_find_section(&a->upd, NX_FS_ROMFS); }

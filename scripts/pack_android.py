@@ -1471,7 +1471,7 @@ def main():
             app = pack_dump.program_id(vdir / 'exefs/main.npdm')
             if (app & pack_dump.TITLE_NUMBER & ~0xFF) != (app0 & pack_dump.TITLE_NUMBER) or (app & 0xFF) != a.program:
                 raise Error(f'{vdir}: program ID {app:016X} is not program {a.program} of {app0:016X}')
-        nup_program = app & 0xF if not a.program and pack_dump.nup.is_nup(folder) else 0   # PEANUTS: a .nup of program N (nximport_cli nup --program N): the application's title ID + N
+        nup_program = app & 0xF if not a.program and (pack_dump.nup.is_nup(folder) or pack_dump.is_direct(folder)) else 0   # PEANUTS: a .nup of program N (nximport_cli nup --program N), or a direct folder of it (nsp-direct.tsv: tid/): the application's title ID + N
         if nup_program: app0 = app & ~0xFF
         try: g = game.load(f'{app:016X}')
         except SystemExit: raise Error(f'no profile dm/games/{app:016X}: the Android pack needs one (build_ipa_from_nsp.py makes a provisional one)') from None

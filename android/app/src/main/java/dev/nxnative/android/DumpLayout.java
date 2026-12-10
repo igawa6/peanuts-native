@@ -152,6 +152,12 @@ final class DumpLayout {
      */
     static File programDir(File dump, int n) {
         if (Nup.isNup(dump)) return null;
+        // a direct folder of program n (nsp-direct.tsv's title_id: the application's + n) holds that program's code as its own base/ or updates/<version>/
+        if (Direct.is(dump)) {
+            try { if (Direct.read(dump).program() != n) return null; } catch (IOException e) { return null; }
+            File d = dir(dump, Math.max(0, newest(dump)));
+            return new File(d, "exefs/main.npdm").isFile() ? d : null;
+        }
         long best = -1;
         File found = null;
         List<Object[]> vers = new ArrayList<>();   // {version, version folder, whether the folder is program n itself (Yoink's switch2/)}
@@ -545,11 +551,14 @@ final class DumpLayout {
         static final String MANIFEST = "nsp-direct.tsv";
         static final class Aoc { final int index; final String titleId; final File file; Aoc(int i, String t, File f) { index = i; titleId = t; file = f; } }
         static final class Manifest {
-            final long version; final File base, update; final Map<Integer, Aoc> aoc;
-            Manifest(long v, File b, File u, Map<Integer, Aoc> a) { version = v; base = b; update = u; aoc = a; }
+            final String titleId; final long version; final File base, update; final Map<Integer, Aoc> aoc;
+            Manifest(String t, long v, File b, File u, Map<Integer, Aoc> a) { titleId = t; version = v; base = b; update = u; aoc = a; }
+            /** Program N &gt; 0 of a multi-program application (its ID: the application's + N), 0 otherwise */
+            int program() { return titleId.length() == 16 ? Character.digit(titleId.charAt(15), 16) : 0; }
             String romfsSpec() {
                 String b = base.getAbsolutePath();
-                return update != null && !update.getAbsolutePath().equals(b) ? "nsp:" + b + "|" + update.getAbsolutePath() : "nsp:" + b;
+                String s = update != null && !update.getAbsolutePath().equals(b) ? "nsp:" + b + "|" + update.getAbsolutePath() : "nsp:" + b;
+                return program() > 0 ? s + "|tid/" + titleId : s;   // nximport reads program N's records (NspDirect.Manifest.romfsSpec)
             }
             List<File> missing() {
                 List<File> out = new ArrayList<>();
@@ -564,11 +573,12 @@ final class DumpLayout {
         static Manifest read(File dir) throws IOException {
             File f = new File(dir, MANIFEST);
             if (!f.isFile()) throw new IOException(f + " does not exist");
-            String fmt = null; long ver = 0; File base = null, upd = null; Map<Integer, Aoc> aoc = new LinkedHashMap<>();
+            String fmt = null, tid = ""; long ver = 0; File base = null, upd = null; Map<Integer, Aoc> aoc = new LinkedHashMap<>();
             for (String raw : java.nio.file.Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
                 String line = raw.trim(); if (line.isEmpty() || line.startsWith("#")) continue;
                 String[] c = raw.split("\t", -1); if (c.length < 2) continue;
                 if ("format".equals(c[0])) fmt = c[1].trim();
+                else if ("title_id".equals(c[0])) tid = c[1].trim().toUpperCase(Locale.ROOT);
                 else if ("version".equals(c[0])) {
                     try { ver = Long.parseLong(c[1].trim()); } catch (NumberFormatException e) { throw new IOException(f + ": bad version " + c[1]); }
                 } else if ("base".equals(c[0])) base = new File(c[1]);
@@ -580,7 +590,7 @@ final class DumpLayout {
                 }
             }
             if (!"1".equals(fmt) || base == null) throw new IOException(f + ": invalid direct NSP manifest");
-            return new Manifest(ver, base, upd, aoc);
+            return new Manifest(tid, ver, base, upd, aoc);
         }
         static boolean filesExist(File dir) { try { return read(dir).missing().isEmpty(); } catch (IOException | RuntimeException e) { return false; } }
         static List<File> missing(File dir) { try { return read(dir).missing(); } catch (IOException | RuntimeException e) { return List.of(new File(dir, MANIFEST)); } }

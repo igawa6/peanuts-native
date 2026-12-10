@@ -16,7 +16,9 @@ BUILD = MAIN / 'dev/peanuts/build'
 
 BUILD_CONFIG_STUB = r'''package dev.nxnative.android;
 public final class BuildConfig {
-    public static final String NX_PROFILES = "0100AAAA0000B000\tDirect Test Game\t100\tdeadbeef0000\t131072 main=11112222333344445555666677778888";
+    public static final String NX_PROFILES =
+            "0100AAAA0000B000\tDirect Test Game\t100\tdeadbeef0000\t131072 main=11112222333344445555666677778888\n"
+            + "010090C022978001\tKingdom Hearts Final Mix\t100\tspirv:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0:4:9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\t0 main=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     public static final String NX_DMSH_VK_CHAIN = "6607c8d19abc";
     public static final String NX_DMSH_VK_ABI = "01b52a48538b";
     public static final String NX_DMSH_VK_ABI_COMPAT = "";
@@ -317,7 +319,34 @@ public final class NspDirectJvmTest {
             checkBothReject(bd, "bad-" + i);
         }
 
-        // 8. deleteDirectDir removes direct/ cleanly without touching referenced original NSPs
+        // 8. Program 1 of a multi-program application (its ID: the application's + 1): the RomFS spec names it (tid/), its code is the folder's own (programDir),
+        // the split reads none of the application's add-ons (nothing ties one to a program), and its pack is a program 1 pack (program and application rows)
+        File member = new File(root, "direct_member");
+        check(new File(member, "base/exefs").mkdirs(), "mkdirs direct_member");
+        Files.write(new File(member, "base/exefs/main.npdm").toPath(), makeNpdm(0x010090C022978001L));
+        Files.write(new File(member, NspDirect.MANIFEST).toPath(),
+                ("format\t1\ntitle_id\t010090C022978001\nversion\t0\nbase\t" + plainPfs.getAbsolutePath()
+                        + "\naoc\t1\t010090C022979001\t" + plainPfs.getAbsolutePath() + "\n").getBytes(StandardCharsets.UTF_8));
+        String wantMember = "nsp:" + plainPfs.getAbsolutePath() + "|tid/010090C022978001";
+        check(NspDirect.romfsSpec(member).equals(wantMember), "NspDirect.romfsSpec names program 1: " + NspDirect.romfsSpec(member));
+        check(DumpLayout.Direct.read(member).romfsSpec().equals(wantMember), "DumpLayout.Direct.romfsSpec names program 1");
+        check(!NspDirect.romfsSpec(pBaseOnly).contains("|tid/"), "an application's own folder has no tid/");
+        checkParity(member, "program-1");
+        check(new File(member, "base").equals(DumpLayout.programDir(member, 1)), "programDir(1) of program 1's direct folder is its base/: " + DumpLayout.programDir(member, 1));
+        check(DumpLayout.programDir(member, 3) == null && DumpLayout.programDir(pBaseOnly, 1) == null, "programDir of another program, or of an application's folder: none");
+        check(NspDirect.pythonAocPaths(member).isEmpty(), "program 1's split reads none of the application's add-ons");
+        check(!NspDirect.pythonAocPaths(pMulti).isEmpty(), "an application's split reads its add-ons");
+        File memberPack = new File(root, "pack_member");
+        check(memberPack.mkdirs(), "mkdirs pack_member");
+        Files.write(new File(memberPack, "main.patched.bin").toPath(), new byte[] {1, 2, 3, 4});
+        String packRows = "format\t1\ntarget\tandroid\ntitle_id\t010090C022978001\nname\tKingdom Hearts Final Mix\nversion\t0\n"
+                + "romfs\tnsp-direct.tsv:romfs\nmodules\tmain\nbuild\tmain=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n";
+        Files.write(new File(memberPack, "pack.tsv").toPath(), (packRows + "program\t1\napplication\t010090C022978000\n").getBytes(StandardCharsets.UTF_8));
+        check(Pack.libraryProblem(memberPack, "010090C022978001") == null, "program 1's pack (program and application rows) fits: " + Pack.libraryProblem(memberPack, "010090C022978001"));
+        Files.write(new File(memberPack, "pack.tsv").toPath(), packRows.getBytes(StandardCharsets.UTF_8));
+        check(Pack.libraryProblem(memberPack, "010090C022978001") != null, "a pack with no program row (program 0's) does not");
+
+        // 9. deleteDirectDir removes direct/ cleanly without touching referenced original NSPs
         NspDirect.deleteDirectDir(direct);
         check(!direct.exists(), "deleteDirectDir removed direct/");
         check(baseNsp.isFile(), "deleteDirectDir preserved original base NSP");

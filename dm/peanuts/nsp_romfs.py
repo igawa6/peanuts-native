@@ -113,7 +113,9 @@ class Manifest:
             files.append(self.update)
         if not files:
             raise Error(f'{self.path}: no base or update path')
-        return 'nsp:' + '|'.join(files)
+        # program N of a multi-program application (title ID + N, its low digit): tid/<its ID> reads that program's records (nximport_set_program)
+        member = f'|tid/{self.title_id}' if len(self.title_id) == 16 and not self.title_id.endswith('0') else ''
+        return 'nsp:' + '|'.join(files) + member
 
     def aoc_spec(self, index):
         entry = self.aoc.get(index)

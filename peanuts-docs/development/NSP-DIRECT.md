@@ -54,6 +54,10 @@ aoc	1	01006AE02236D001	/path/to/game_dlc1.nsp
 
 Each `<file>` is a path, or `fd:<n>/<name>` for a descriptor opened by the launcher. Which file is the base and which is the update is read from the files, not their order. Paths cannot contain `|`, tab, or newline. At most four files.
 
+`DM_ROMFS=nsp:<file>[|<file>...]|tid/<program ID>`
+
+Program n of a multi-program application (its ID is the application's + n: Kingdom Hearts HD 1.5+2.5 ReMIX's `010090C022978001`): the files are the application's, and that program's records are read (`nximport_set_program(n)`). A direct folder of program n names its ID in `nsp-direct.tsv`'s `title_id`, and the readers add the part. The host also takes program n from the running program's ID, and refuses a `tid/` that is not it.
+
 `DM_NX_KEYS=<prod.keys>` names the keys file. A `title.keys` beside it is read too.
 
 Add-on content: `<index>.nsp` in `DM_AOC_DIR` (symlink or file) points to the add-on's NSP. Inside the host this opens as `nsp:<file>|aoc/<index>`.

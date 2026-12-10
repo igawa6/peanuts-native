@@ -336,6 +336,8 @@ int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_input
     if (!out_dir || !*out_dir) { nx_err("no output directory"); return -1; }
     if (parse_tid16(base_title_id, &base_tid)) { nx_err("bad base title id %s", base_title_id ? base_title_id : "(null)"); return -1; }
     if (n_inputs < 1 || !inputs) { nx_err("no inputs"); return -1; }
+    // a program's own ID (title ID + N) is program N of the application's dumps, its records read as nximport_set_program(N) reads them
+    const uint64_t want_tid = base_tid; const int prog = nx_member_of(&base_tid), was_program = nx_program;
 
     for (int i = 0; i < n_inputs; i++) {
         if (!valid_manifest_path(inputs[i])) {
@@ -355,7 +357,8 @@ int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_input
         char ncz[256] = "";
         if (has_ncz(&src[i].c, ncz, sizeof ncz))
             NX_FAIL("%s is a compressed dump (NSZ / XCZ: it holds %s), which cannot be read directly: import it to a .nup", leaf_of(inputs[i]), ncz);
-        if (nx_container_titles(&src[i].c, &src[i].ts, &src[i].n)) goto fail;
+        nx_program = prog; int bad = nx_container_titles(&src[i].c, &src[i].ts, &src[i].n); nx_program = was_program;   // program N
+        if (bad) goto fail;
     }
 
     const NxTitle *base = NULL, *upd = NULL;
@@ -372,6 +375,9 @@ int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_input
         }
     }
     if (!base && !upd) NX_FAIL("no base or update of title %s found in the inputs", base_title_id);
+    if (prog && ((base && !base->program[0]) || (upd && !upd->program[0])))   // program N
+        NX_FAIL("the %s of %016llX has no program %d (its programs: mask 0x%x)", base && !base->program[0] ? "base" : "update", (unsigned long long)base_tid, prog,
+                base && !base->program[0] ? base->programs : upd->programs);
 
     int brom = -1, urom = -1;
     if (base) {
@@ -505,7 +511,7 @@ int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_input
         FILE *mf = fopen(mtmp, "wb");
         if (!mf) NX_FAIL("cannot create %s: %s", mtmp, strerror(errno));
         fprintf(mf, "format\t1\n");
-        fprintf(mf, "title_id\t%016llX\n", (unsigned long long)base_tid);
+        fprintf(mf, "title_id\t%016llX\n", (unsigned long long)want_tid);   // program N's own ID (nsp-direct.tsv readers add |tid/ for it)
         fprintf(mf, "version\t%u\n", ver);
         if (base_path) fprintf(mf, "base\t%s\n", base_path);
         if (upd_path) fprintf(mf, "update\t%s\n", upd_path);
@@ -638,7 +644,7 @@ NxRomfs *nximport_romfs_open(const char *spec) {
     NxRomfs *r = NULL;
     NxNode *tree = NULL;
     char parts[2048];
-    int aoc = -1;
+    int aoc = -1, prog = 0, was_program = nx_program;   // prog, |tid/
 
     pthread_mutex_lock(&g_direct_mu);
     if (!spec || strncmp(spec, "nsp:", 4) || strlen(spec + 4) >= sizeof parts) {
@@ -650,6 +656,9 @@ NxRomfs *nximport_romfs_open(const char *spec) {
     for (int i = 0; i < DIRECT_MAX_FILES; i++) r->c[i].fd = -1;
 
     strcpy(parts, spec + 4);
+    // nsp:<files>|tid/<program ID>: program N of a multi-program application (its ID is the application's + N), read as nximport_set_program(N) reads it
+    { char *tp = strstr(parts, "|tid/"); uint64_t tid;
+      if (tp) { if (parse_tid16(tp + 5, &tid)) NX_FAIL("bad title id %s in dump spec", tp + 5); *tp = 0; prog = nx_member_of(&tid); } }
     for (char *p = parts, *next; p; p = next) {
         if ((next = strchr(p, '|'))) *next++ = 0;
         if (!strncmp(p, "aoc/", 4) && p[4] && strspn(p + 4, "0123456789") == strlen(p + 4) && !next) {
@@ -665,7 +674,8 @@ NxRomfs *nximport_romfs_open(const char *spec) {
         char ncz[256] = "";
         if (has_ncz(c, ncz, sizeof ncz))
             NX_FAIL("%s is a compressed dump (NSZ / XCZ: %s), which cannot be read directly", leaf_of(p), ncz);
-        if (nx_container_titles(c, &r->ts[r->nc - 1], &r->nts[r->nc - 1])) goto fail;
+        nx_program = prog; int bad = nx_container_titles(c, &r->ts[r->nc - 1], &r->nts[r->nc - 1]); nx_program = was_program;   // program N
+        if (bad) goto fail;
     }
     if (!r->nc) NX_FAIL("no file in dump spec");
 
@@ -691,6 +701,7 @@ NxRomfs *nximport_romfs_open(const char *spec) {
                 if (x->kind == 1 && (!app || x->app_id == app) && (!upd || x->version > upd->version)) upd = x;
             }
         if (!base && !upd) NX_FAIL("no base or update of a game in the dump");
+        if (prog && ((base && !base->program[0]) || (upd && !upd->program[0]))) NX_FAIL("the dump has no program %d", prog);   // |tid/
         int brom = -1, urom = -1;
         const char *role = "base";
         if (base) { if (open_direct_nca(&r->base, base, base->program, "base program")) goto fail; r->has_base = 1; brom = nx_nca_find_section(&r->base, NX_FS_ROMFS); }

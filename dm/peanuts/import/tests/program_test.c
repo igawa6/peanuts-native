@@ -4,6 +4,14 @@
 #include "nximport.h"
 #include "nsp_fixture.h"
 #include <unistd.h>
+#ifdef PN_NSP_TEST
+#include "../peanuts_nsp.h"   // the host's reader of the dumps (Linux x86-64 builds, CMakeLists.txt)
+// whether the image holds a top-level folder of that name (the fixture puts program n's files in program<n>/)
+static int has_dir(const romfs_img *m, const char *name) {
+    for (uint64_t i = 0; m && i < m->n; i++) if (!m->e[i].type && m->e[i].nlen == strlen(name) && !memcmp(m->names + m->e[i].name, name, m->e[i].nlen)) return 1;
+    return 0;
+}
+#endif
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -66,6 +74,9 @@ int main(void) {
     if (!mkdtemp(dir)) { perror(dir); return 2; }
     snprintf(keys, sizeof keys, "%s/prod.keys", dir); fx_keys_make(&k, keys);
     if (nximport_keys(keys)) { printf("the fixture's keys do not load: %s\n", nximport_last_error()); return 2; }
+#ifdef PN_NSP_TEST
+    setenv("DM_NX_KEYS", keys, 1);   // the host reads its keys from there
+#endif
     snprintf(nsp, sizeof nsp, "%s/multi.nsp", dir); snprintf(nup, sizeof nup, "%s/out.nup", dir); snprintf(tid, sizeof tid, "%016llx", (unsigned long long)TID);
     multi(&k, nsp, builds);
     const char *in[] = { nsp };
@@ -84,6 +95,37 @@ int main(void) {
     CHECK(nximport_write_nup(nup, in, 1, tid, NULL, NULL) && strstr(nximport_last_error(), "has no program 3") && access(nup, F_OK),
           "a program the title does not have is refused, and nothing is written: \"%s\"", nximport_last_error());
     nximport_set_program(0);
+
+    // A program's own ID (the application's + n) stands for program n alone, as nximport_set_program(n) with the application's ID does: a .nup of it, a direct
+    // folder of it whose manifest names it, and its RomFS read where it is (nsp:<files>|tid/<its ID>), with no file of another program in sight
+    for (int p = 1; p < NP; p++) {
+        char mid[17], out[500], man[600], spec[700], want[64], other[64]; uint8_t b[8];
+        snprintf(mid, sizeof mid, "%016llX", (unsigned long long)(TID + (uint64_t)p)); remove(nup);
+        CHECK(!nximport_write_nup(nup, in, 1, mid, NULL, NULL) && !strcmp(build_of(nup, dir), builds[p]), "program %d by its own ID %s (%s, want %s; %s)", p, mid, build_of(nup, dir), builds[p], nximport_last_error());
+        snprintf(out, sizeof out, "%s/direct%d", dir, p); snprintf(man, sizeof man, "%s/nsp-direct.tsv", out);
+        CHECK(!nximport_extract_exefs(out, in, 1, mid, NULL, NULL), "a direct folder of program %d (%s)", p, nximport_last_error());
+        { FILE *f = fopen(man, "r"); char l[200] = ""; int named = 0; while (f && fgets(l, sizeof l, f)) named |= !strncmp(l, "title_id\t", 9) && !strncmp(l + 9, mid, 16); if (f) fclose(f);
+          CHECK(named, "its nsp-direct.tsv names program %d's own ID %s", p, mid); }
+        snprintf(spec, sizeof spec, "nsp:%s|tid/%s", nsp, mid); snprintf(want, sizeof want, "program%d/file0.bin", p); snprintf(other, sizeof other, "program%d/file0.bin", p == 1 ? 2 : 1);
+        CHECK(nximport_romfs_read_file(spec, want, b, sizeof b) == (int64_t)sizeof b, "%s reads program %d's own files (%s)", spec + strlen(nsp) + 4, p, nximport_last_error());
+        CHECK(nximport_romfs_read_file(spec, other, b, sizeof b) < 0 && nximport_romfs_read_file(spec, "program0/file0.bin", b, sizeof b) < 0, "and no file of another program");
+#ifdef PN_NSP_TEST
+        char why[300] = ""; snprintf(spec, sizeof spec, "nsp:%s", nsp);
+        romfs_img *m = pn_nsp_open(spec, TID + (uint64_t)p, NULL, why, sizeof why);   // the host, running program p: no tid/ in the spec, its own ID says which
+        snprintf(want, sizeof want, "program%d", p);
+        CHECK(m && has_dir(m, want) && !has_dir(m, "program0"), "the host running program %d reads its RomFS from the application's dumps (%s)", p, why);
+        if (m) romfs_image_close(m);
+#endif
+    }
+    { char spec[700]; uint8_t b[8]; snprintf(spec, sizeof spec, "nsp:%s|tid/%016llX", nsp, (unsigned long long)(TID + NP));
+      CHECK(nximport_romfs_read_file(spec, "program0/file0.bin", b, sizeof b) < 0 && strstr(nximport_last_error(), "no program 3"), "tid/ of a program the dump lacks is refused (%s)", nximport_last_error()); }
+#ifdef PN_NSP_TEST
+    { char spec[700], why[300] = ""; snprintf(spec, sizeof spec, "nsp:%s|tid/%016llX", nsp, (unsigned long long)(TID + 2));
+      romfs_img *m = pn_nsp_open(spec, TID + 1, NULL, why, sizeof why);
+      CHECK(!m && strstr(why, "running game"), "the host refuses a tid/ that is not the running program (%s)", why); if (m) romfs_image_close(m); }
+#endif
+    remove(nup);   // and the application's own ID imports every program again (a program's ID chose program n for its own import only)
+    CHECK(!nximport_write_nup(nup, in, 1, tid, NULL, NULL) && !strcmp(build_in(nup, dir, "program/1/base/exefs/main"), builds[1]), "the application's ID after a program's: every program again (%s)", nximport_last_error());
 
     char cmd[600]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); if (system(cmd)) {}
     printf("program_test: %d checks, %d failed\n", checks, fails);

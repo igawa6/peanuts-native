@@ -141,6 +141,15 @@ class ManifestAndPackDumpTests(unittest.TestCase):
         rfs = pack_dump.version_part(d, vers, 0, 'romfs')
         self.assertEqual(rfs.relative_to(d).as_posix(), 'nsp-direct.tsv:romfs')
 
+    def test_program_n_romfs_spec(self):
+        """Program N of a multi-program application (its ID: the application's + N): the spec names it, tid/<its ID>"""
+        d = self.root / 'direct_member'
+        d.mkdir()
+        nsp = self.root / 'collection.nsp'
+        nsp.write_bytes(b'PFS0')
+        (d / 'nsp-direct.tsv').write_text(f'format\t1\ntitle_id\t010090C022978001\nversion\t0\nbase\t{nsp}\n', encoding='utf-8')
+        self.assertEqual(nsp_romfs.parse_manifest(d / 'nsp-direct.tsv').romfs_spec(), f'nsp:{nsp}|tid/010090C022978001')
+
 
 LIB_PATH, DT_PATH = _find_native()
 

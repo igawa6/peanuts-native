@@ -71,6 +71,8 @@ final class LibraryScanner {
         /** From the probe (issue #149): the title's content as the .nup will hold it (the CNMT's sizes; -1 unknown: an older cache entry, no keys, a .nup or
          *  a dump), and of a compressed file what unpacking (solid) and checking (block) it takes */
         long size = -1, unpack, check;
+        /** From the probe: a base's or an update's program indices, bit n for program n (more than bit 0: a multi-program application) */
+        int programs = 1;
         boolean isNup() { return file.getName().toLowerCase(Locale.ROOT).endsWith(".nup"); }
         boolean isDump() { return file.isDirectory(); }
         /** Direct NSP/XCI ExeFS folder holding nsp-direct.tsv (zero RomFS copy) */
@@ -138,8 +140,8 @@ final class LibraryScanner {
             for (String d : PeanutsPrefs.chosenDlc(ctx, t.titleId)) if (new File(d).isFile()) sources.addAll(probe(new File(d)));
         }
         saveCache();
-        Map<String, Title> titles = group(sources);
         Map<String, String> profiles = Upstream.profiles();
+        Map<String, Title> titles = group(members(sources, profiles));
         Map<String, String> catalogNames = CompanionPort.names(ctx);
         List<Upstream.Entry> list = Upstream.games(ctx);
         for (Title t : titles.values()) {
@@ -180,6 +182,32 @@ final class LibraryScanner {
         return out;
     }
 
+    /**
+     * A multi-program application whose program 0 this APK has no profile for, and whose other programs it has (Kingdom Hearts HD 1.5+2.5 ReMIX: program 0 is
+     * the collection's menu, programs 1 and 3 have profiles): its base and update files stand for those programs instead, each a game of its own under its own
+     * ID (the application's + n). The import then reads program n alone (nximport: a program's own ID), so its .nup or direct folder is that program's. With a
+     * profile for program 0 the application stays one game (android/NUP.md, Programs: its program 0 starts the others)
+     */
+    static List<Source> members(List<Source> sources, Map<String, String> profiles) {
+        List<Source> out = new ArrayList<>();
+        for (Source s : sources) {
+            boolean added = false;
+            if (s.kind != DLC && (s.programs & ~1) != 0 && s.appId.length() == 16 && !profiles.containsKey(s.appId)) {
+                long app = Long.parseUnsignedLong(s.appId, 16);
+                for (int n = 1; n < 16; n++) {
+                    String id = String.format(Locale.ROOT, "%016X", app + n);
+                    if ((s.programs & 1 << n) == 0 || !profiles.containsKey(id)) continue;
+                    // an update keeps its own ID (the import takes it by version), a base becomes the program's; the name is the profile's (the probe's is the menu's)
+                    Source m = new Source(s.file, s.kind, s.kind == BASE ? id : s.titleId, id, s.version, "", s.publisher);
+                    m.size = s.size; m.unpack = s.unpack; m.check = s.check;
+                    out.add(m); added = true;
+                }
+            }
+            if (!added) out.add(s);
+        }
+        return out;
+    }
+
     /** Only the base titles, before the user's picks are added (to know which titles have picks) */
     private List<Title> groupPreview(List<Source> sources) { return new ArrayList<>(group(sources).values()); }
 
@@ -199,18 +227,22 @@ final class LibraryScanner {
         }
         for (Source s : sources) {
             if (s.kind == BASE) continue;
-            Title t = titles.get(s.appId);
-            if (t == null) continue;   // an update or DLC without its base: nothing to build
-            List<Source> into = s.kind == UPDATE ? t.updates : t.dlcs;
-            boolean dup = false; int twin = -1;
-            for (int i = 0; i < into.size(); i++) {
-                Source x = into.get(i);
-                if (x.file.equals(s.file) && x.titleId.equals(s.titleId) && x.version == s.version) dup = true;
-                else if (x.needsImport() && s.needsImport() && x.isCompressed() != s.isCompressed() && x.titleId.equals(s.titleId) && x.version == s.version) twin = i;
+            List<Title> owners = new ArrayList<>();
+            if (titles.containsKey(s.appId)) owners.add(titles.get(s.appId));
+            else if (s.kind == DLC) for (Title m : titles.values())   // an add-on of an application whose programs are games of their own (members): each program's
+                if (m.titleId.length() == 16 && s.appId.length() == 16 && m.titleId.regionMatches(0, s.appId, 0, 15) && m.titleId.charAt(15) != '0') owners.add(m);
+            for (Title t : owners) {   // none: an update or DLC without its base, nothing to build
+                List<Source> into = s.kind == UPDATE ? t.updates : t.dlcs;
+                boolean dup = false; int twin = -1;
+                for (int i = 0; i < into.size(); i++) {
+                    Source x = into.get(i);
+                    if (x.file.equals(s.file) && x.titleId.equals(s.titleId) && x.version == s.version) dup = true;
+                    else if (x.needsImport() && s.needsImport() && x.isCompressed() != s.isCompressed() && x.titleId.equals(s.titleId) && x.version == s.version) twin = i;
+                }
+                if (dup) continue;
+                if (twin < 0) into.add(s);   // a .nup's own updates/DLC are listed too: the sheet shows what is inside it
+                else if (into.get(twin).isCompressed()) into.set(twin, s);   // the same title as .nsp and .nsz: the uncompressed one
             }
-            if (dup) continue;
-            if (twin < 0) into.add(s);   // a .nup's own updates/DLC are listed too: the sheet shows what is inside it
-            else if (into.get(twin).isCompressed()) into.set(twin, s);   // the same title as .nsp and .nsz: the uncompressed one
         }
         return titles;
     }
@@ -416,7 +448,7 @@ final class LibraryScanner {
             }
             return out;
         }
-        String key = f.getPath() + "|" + f.length() + "|" + f.lastModified();
+        String key = "p|" + f.getPath() + "|" + f.length() + "|" + f.lastModified();   // p: entries with programs (members)
         JSONArray a = cache.get(key);
         if (a == null && importer.available() && ImporterPort.ensureKeys(ctx)) {
             String json = importer.probe(f.getPath());
@@ -434,7 +466,7 @@ final class LibraryScanner {
                 String app = o.optString("app_id", "").toUpperCase(Locale.ROOT);
                 if (!app.matches("[0-9A-F]{16}")) app = baseOf(id, kind);
                 Source s = new Source(f, kind, id, app, o.optLong("version", 0), o.optString("name"), o.optString("publisher"));
-                s.size = o.optLong("size", -1); s.unpack = o.optLong("unpack", 0); s.check = o.optLong("check", 0);
+                s.size = o.optLong("size", -1); s.unpack = o.optLong("unpack", 0); s.check = o.optLong("check", 0); s.programs = o.optInt("programs", 1);
                 out.add(s);
             }
         }

@@ -57,13 +57,16 @@ public final class NspDirect {
             this.aoc = Collections.unmodifiableMap(aoc);
         }
 
-        /** Host DM_ROMFS value: {@code nsp:<base>} or {@code nsp:<base>|<update>}. */
+        /** Host DM_ROMFS value: {@code nsp:<base>} or {@code nsp:<base>|<update>}, with {@code |tid/<its ID>} for program N of a multi-program application. */
         public String romfsSpec() throws IOException {
             if (base == null) throw new IOException(dir + "/" + MANIFEST + ": no base file");
             String b = base.getAbsolutePath();
-            if (update != null && !update.getAbsolutePath().equals(b)) return "nsp:" + b + "|" + update.getAbsolutePath();
-            return "nsp:" + b;
+            String s = update != null && !update.getAbsolutePath().equals(b) ? "nsp:" + b + "|" + update.getAbsolutePath() : "nsp:" + b;
+            return member() ? s + "|tid/" + titleId : s;
         }
+
+        /** Program N &gt; 0 of a multi-program application: its ID is the application's + N (the low digit), and nximport reads that program's records */
+        public boolean member() { return titleId != null && titleId.length() == 16 && !titleId.endsWith("0"); }
 
         /** Host/native spec for one add-on index: {@code nsp:<file>|aoc/<index>}. */
         public String aocSpec(int index) throws IOException {
@@ -160,10 +163,15 @@ public final class NspDirect {
         return new File(dir, MANIFEST).getPath() + ":romfs";
     }
 
-    /** Python romfs.py add-on paths for a direct folder: {@code <dir>/nsp-direct.tsv:aoc/<index>}. */
+    /**
+     * Python romfs.py add-on paths for a direct folder: {@code <dir>/nsp-direct.tsv:aoc/<index>}. None for program N &gt; 0 of a multi-program application:
+     * its add-ons are the application's, and nothing in the dumps says which program reads which, so the split's full scan reads the program's own RomFS
+     * alone, as the split of a .nup's program N does (PackService); the game still gets every add-on when it runs (Pack.aocLinks)
+     */
     public static List<String> pythonAocPaths(File dir) throws IOException {
         Manifest m = read(dir);
         List<String> out = new ArrayList<>();
+        if (m.member()) return out;
         String prefix = new File(dir, MANIFEST).getPath() + ":aoc/";
         for (Aoc a : m.aoc.values()) {
             if (a.file.isFile()) out.add(prefix + a.index);
