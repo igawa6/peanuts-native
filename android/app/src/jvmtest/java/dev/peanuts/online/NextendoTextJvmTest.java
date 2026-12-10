@@ -86,9 +86,12 @@ public final class NextendoTextJvmTest {
         NextendoText.Say ok = NextendoText.say(NextendoText.Reach.OK, false, OnlineStatus.Reason.AVAILABLE, -1, false, kai, user, "4.0.1", null);
         check(ok.way == NextendoText.Way.NONE && ok.tile.equals("Plays online as kai_k"), "ready: " + ok.tile);
         check(NextendoText.version("4.0.1", "4.0.1").endsWith("Yours is the same."), "same version");
-        // the reach: no network first, then no answer to the last request; it changes the ready state alone
-        check(NextendoText.reach(false, true) == NextendoText.Reach.NO_NETWORK && NextendoText.reach(false, false) == NextendoText.Reach.NO_NETWORK
-                && NextendoText.reach(true, false) == NextendoText.Reach.NO_ANSWER && NextendoText.reach(true, true) == NextendoText.Reach.OK, "the reach's order");
+        // the reach: no network first, then a request without an answer in the last NO_ANSWER_MS; it changes the ready state alone
+        long t = 1_000_000_000L, w = NextendoText.NO_ANSWER_MS;
+        check(NextendoText.reach(false, 0, t) == NextendoText.Reach.NO_NETWORK && NextendoText.reach(false, t, t) == NextendoText.Reach.NO_NETWORK
+                && NextendoText.reach(true, t - 20_000, t) == NextendoText.Reach.NO_ANSWER && NextendoText.reach(true, 0, t) == NextendoText.Reach.OK, "the reach's order");
+        check(NextendoText.reach(true, t - w + 1, t) == NextendoText.Reach.NO_ANSWER && NextendoText.reach(true, t - w, t) == NextendoText.Reach.OK
+                && NextendoText.reach(true, t + 60_000, t) == NextendoText.Reach.OK, "no answer holds NO_ANSWER_MS, never sticks (a clock set back neither)");
         for (NextendoText.Reach r : new NextendoText.Reach[] {NextendoText.Reach.NO_NETWORK, NextendoText.Reach.NO_ANSWER}) {
             NextendoText.Say off = NextendoText.say(r, false, OnlineStatus.Reason.AVAILABLE, 0, false, kai, user, "4.0.1", "4.0.1");
             rules(off.tile);

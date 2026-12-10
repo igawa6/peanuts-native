@@ -42,8 +42,8 @@ final class NextendoApi {
     }
 
     static final int HTTP_MS = 20_000;
-    /** Whether this process's last call got an answer (any HTTP status); true before the first: the status lines say "not reachable" after one that got none */
-    static volatile boolean answered = true;
+    /** When this process's last call got no answer (the clock's time), 0 after one that got an answer (any HTTP status): the status lines (NextendoText.reach) */
+    static volatile long unansweredAt;
     static final long WAIT_DEFAULT_S = 60, WAIT_MAX_S = 3600;
 
     final String base, clientId;
@@ -79,8 +79,8 @@ final class NextendoApi {
     Reply call(String method, String path, String bearer, String form, String json) throws IOException {
         if (waiting()) throw new Waiting();
         if (bearer != null && !tokenReads(bearer)) throw new IOException("a token that does not read");
-        try { Reply r = send(method, path, bearer, form, json); answered = true; return r; }
-        catch (IOException e) { answered = false; throw e; }
+        try { Reply r = send(method, path, bearer, form, json); unansweredAt = 0; return r; }
+        catch (IOException e) { unansweredAt = Math.max(1, now()); throw e; }
         catch (RuntimeException e) { throw new IOException(e.getClass().getSimpleName()); }   // never its message: it may hold a header's value
     }
 

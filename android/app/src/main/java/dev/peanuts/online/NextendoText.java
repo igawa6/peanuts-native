@@ -291,8 +291,14 @@ public final class NextendoText {
         Reach(String pill, String line) { this.pill = pill; this.line = line; }
     }
 
-    /** network: the device has one (ConnectivityManager); answered: the last Nextendo request got an answer */
-    public static Reach reach(boolean network, boolean answered) { return !network ? Reach.NO_NETWORK : !answered ? Reach.NO_ANSWER : Reach.OK; }
+    /** How long a request without an answer keeps "not reachable": a page laid again meanwhile still says it (its own request renews it), and it never sticks */
+    public static final long NO_ANSWER_MS = 5 * 60_000;
+
+    /** network: the device has one (ConnectivityManager); unansweredAt: when the last Nextendo request got no answer (0: it got one); now: the same clock */
+    public static Reach reach(boolean network, long unansweredAt, long now) {
+        if (!network) return Reach.NO_NETWORK;
+        return unansweredAt > 0 && now >= unansweredAt && now - unansweredAt < NO_ANSWER_MS ? Reach.NO_ANSWER : Reach.OK;
+    }
 
     /** say's mods when some are on and how many is not known (a start's own mods value) */
     public static final int SOME = Integer.MAX_VALUE;

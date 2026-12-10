@@ -77,7 +77,7 @@ public final class Nextendo {
         android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
         try { network = cm == null || cm.getActiveNetwork() != null; }
         catch (SecurityException e) { Log.w("peanuts-online", "network state: " + e.getClass().getSimpleName()); }
-        return NextendoText.reach(network, NextendoApi.answered);
+        return NextendoText.reach(network, NextendoApi.unansweredAt, System.currentTimeMillis());
     }
 
     /** The build carries a Nextendo application (the release reads it from NX_NEXTENDO_CLIENT_ID; a test build gives its own with -PnxNextendoClientId; any other build has none) */
