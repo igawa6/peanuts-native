@@ -90,8 +90,8 @@ public final class StatsView extends FrameLayout {
     private boolean black, shift, dimLabels, autoDim, autoOff;
 
     // the views and colours of the current build (build)
-    private boolean dark;   // the dark theme's colours: the app's, or the black page's
-    private int warnYellow, warnRed, good, text, text2, labelCol, tileBg, track, pageBg, edge, banana;
+    private boolean dark;   // the cards are dark: the light-grey menu icons and the bright group colours read on them
+    private int warnYellow, warnRed, good, text, text2, labelCol, tileBg, track, pageBg, edge, banana, accent;
     private int cFps, cGpu, cCpu, cSoc, cBat, cMem;   // each tile group's colour, one hue each, darker on the light theme (tone)
     private FrameLayout content;   // the card, centred; the pixel shifter moves it
     private LinearLayout card;
@@ -175,13 +175,15 @@ public final class StatsView extends FrameLayout {
 
         // three steps that read apart at a glance: the banana (a frame on pace, the brand), orange (slow, warm), red (bad). Amber was too near the banana: a slow
         // frame in the graph looked like a good one
-        dark = black || Color.luminance(PUi.col(c, R.color.bn_bg)) < 0.5f;   // a light theme (Paper, Frost, a light custom one) darkens the group colours (tone)
+        int cardBg = PUi.col(c, R.color.bn_card);
+        // the cards, not the page: Paper, Frost and a light custom theme keep light cards on the black page too (they have no dark colours), so they get
+        // the theme's ink and the darker group colours (tone) there as well
+        dark = Color.luminance(cardBg) < 0.5f;
         warnYellow = dark ? 0xFFFF9F1A : 0xFFB25E00;
         warnRed = dark ? 0xFFFF5A4E : 0xFFC62828;
         good = dark ? 0xFF4CAF50 : 0xFF2E7D32;
         // the app theme's colours (bn_*, Themes), as the launcher's pages: the page its ground (black: black), the cards its cards
         pageBg = PUi.col(c, R.color.bn_bg);
-        int cardBg = PUi.col(c, R.color.bn_card);
         edge = PUi.col(c, R.color.bn_card_stroke);
         text = PUi.col(c, R.color.bn_text);
         text2 = PUi.col(c, R.color.bn_text_2);
@@ -191,6 +193,7 @@ public final class StatsView extends FrameLayout {
         // the meters in the top screen panel's yellow (its sliders); orange and red mean a warning (warnYellow, warnRed); the 1% low line
         // keeps the frame times' blue
         cFps = tone(FrameStats.LABEL_FPS); banana = PUi.col(c, R.color.bn_banana);
+        accent = PUi.col(c, R.color.bn_accent);   // words in the theme's colour, as the launcher's: the banana on a dark card, a deep gold that reads on cream
         cGpu = cCpu = cSoc = cBat = cMem = banana;   // the theme's banana
         setBackgroundColor(black ? Color.BLACK : Color.TRANSPARENT);   // GameScreen's theme background (Backdrop) shows through, as on the launcher's pages; still while the game runs
 
@@ -683,7 +686,7 @@ public final class StatsView extends FrameLayout {
         float tgt = aim > 0 ? 1000f / aim : med;
         float shown = h != null && fresh ? h.frameGenShown() : Float.NaN;   // frame generation: the number is the images shown, the game's own rate under it
         fps.set(Float.isNaN(shown) ? rate : shown);
-        fps.view.setTextColor(Float.isNaN(shown) ? fpsCol : banana);
+        fps.view.setTextColor(Float.isNaN(shown) ? fpsCol : accent);
         fpsGame.setVisibility(Float.isNaN(shown) ? View.GONE : View.VISIBLE);
         if (!Float.isNaN(shown)) fpsGame.setText(String.format(Locale.ROOT, "game %.0f fps", rate));
         // the pill names the cap in effect while a game runs ("120 FPS", "Game owned": what its pop-up changes), else the target the frames are measured against
@@ -746,7 +749,7 @@ public final class StatsView extends FrameLayout {
         modeText.setText((mode == 1 ? "Docked" : mode == 0 ? "Handheld" : "Live") + (GameControls.host() != null && GameControls.host().consoleMode() >= 0 ? " \u25BE" : ""));
         String fg = GameControls.host() != null ? GameControls.host().frameGen() : null;
         fgPill.setVisibility(fg != null ? View.VISIBLE : View.GONE);
-        if (fg != null) { fgText.setText(fg + " \u25BE"); fgText.setTextColor(fg.endsWith("off") ? labelCol : banana); }
+        if (fg != null) { fgText.setText(fg + " \u25BE"); fgText.setTextColor(fg.endsWith("off") ? labelCol : accent); }
         if (fgRefresh != null) fgRefresh.run();
         state();
         if (infoLine != null) infoLine.setText(cause >= 0 ? PUi.joined(driver.getText(), thrText.getText()) : driver.getText());   // PEANUTS: PUi.joined, not a middle dot (test_separators)
@@ -951,7 +954,9 @@ public final class StatsView extends FrameLayout {
         LinearLayout box = column(c);
         int p = PUi.dp(c, 16);
         box.setPadding(p, p, p, p);
-        box.setBackground(PUi.round(tileBg, PUi.dp(c, 16), track, PUi.dp(c, 1)));   // a hairline in the tiles' colour sets it off the page
+        // a hairline in the tiles' colour sets it off the page. Frame generation's rows are the top screen panel's (Lsfg.rows, light words in the game's
+        // dark context): their box stays the panel's dark grey
+        box.setBackground(PUi.round(kind == FG ? 0xFF202124 : tileBg, PUi.dp(c, 16), track, PUi.dp(c, 1)));
         box.setClickable(true);   // a tap on the box is not a tap outside
         if (kind == FG) fgRefresh = h.frameGenRows(box);   // the in-game panel's rows, with their own heading
         else if (kind == MODE) {
@@ -1037,7 +1042,7 @@ public final class StatsView extends FrameLayout {
     /** Presets, the items shown and the burn-in guards; each change is kept at once (PeanutsPrefs) and the page made again behind the sheet */
     private View sheet(Context c) {
         FrameLayout f = new FrameLayout(c);
-        f.setBackgroundColor(blend(black ? Color.BLACK : pageBg, Color.BLACK, 0.1f) & 0xF7FFFFFF);
+        f.setBackgroundColor(blend(black && dark ? Color.BLACK : pageBg, Color.BLACK, 0.1f) & 0xF7FFFFFF);   // a light theme's words need its own ground, black page or not
         f.setClickable(true);   // touches stop here, not on the card under it
         ScrollView sv = new ScrollView(c);
         sv.setFillViewport(true);
@@ -1075,9 +1080,15 @@ public final class StatsView extends FrameLayout {
         // the screen: its brightness (a veil over this page only) and the black page; then the burn-in guards. Dim fixed labels and black after 30 min
         // are no longer offered (build)
         PUi.add(col, section(c, "Screen"), 16);
-        TextView bl = PUi.text(c, "Brightness " + PeanutsPrefs.statsBrightness(getContext()) + " %", 16, R.color.bn_text, 400);   // PanelPolish: name left, value right
+        // name left, value right, as PanelPolish makes a slider's label, but in the theme's words: its row (valued) is the dark panel's light grey
+        LinearLayout brow = PUi.row(c);
+        TextView bn = PUi.text(c, "Brightness", 16, R.color.bn_text, 400), bl = PUi.text(c, PeanutsPrefs.statsBrightness(getContext()) + " %", 16, R.color.bn_text, 400);
+        bn.setTextColor(text);
         bl.setTextColor(text);
-        PUi.add(col, bl, 4);
+        bl.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        brow.addView(bn, PUi.weight());
+        brow.addView(bl, PUi.wrap());
+        PUi.add(col, brow, 4);
         android.widget.SeekBar bright = new android.widget.SeekBar(c);
         bright.setMax(70);   // 30..100 %
         bright.setProgress(PeanutsPrefs.statsBrightness(getContext()) - 30);
@@ -1085,7 +1096,7 @@ public final class StatsView extends FrameLayout {
             @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean user) {
                 if (!user) return;
                 PeanutsPrefs.statsBrightness(getContext(), p + 30);
-                bl.setText("Brightness " + (p + 30) + " %");
+                bl.setText((p + 30) + " %");
                 if (stage == 0) dim.setAlpha(veil());
             }
             @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
@@ -1181,10 +1192,10 @@ public final class StatsView extends FrameLayout {
         build();
     }
 
-    /** A section head, as the top screen panel's (PanelPolish: CONTROLLERS): bold capitals in peanut tan, spaced */
+    /** A section head, as the top screen panel's (PanelPolish: CONTROLLERS): bold capitals in the theme's accent, spaced */
     private TextView section(Context c, String s) {
         TextView t = PUi.text(c, s, 12, R.color.bn_text_2, 700);
-        t.setTextColor(PUi.col(c, R.color.bn_banana_deep));
+        t.setTextColor(accent);
         t.setAllCaps(true);
         t.setLetterSpacing(0.08f);
         return t;
