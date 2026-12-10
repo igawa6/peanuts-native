@@ -74,7 +74,7 @@ def nxPackEngine = providers.gradleProperty('nxPackEngine').getOrElse('native')
 // public client has no secret, but the verified "Peanuts Native" ID stays out of the source, so no other build signs players in under its name (misuse
 // would get that application suspended for every player): the release (-PnxRelease=true) reads it from NX_NEXTENDO_CLIENT_ID, as it reads the release key;
 // a test build gives its own application's ID with -PnxNextendoClientId=nxc_...; any other build carries none and cannot sign in
-// Nextendo itself is parked while its servers are gone: off unless -PnxNextendo=true (BuildConfig.NEXTENDO). Off, nothing of it shows or starts (dev.peanuts.online.Nextendo.on),
+// Nextendo, one provider of Peanuts Online, is parked while its servers are gone: off unless -PnxNextendo=true (BuildConfig.NEXTENDO). Off, nothing of it shows or starts (dev.peanuts.online.Nextendo.on),
 // the build carries no client ID and the release needs none; the players' stored sign-ins stay as they are, for when it is on again
 def nxNextendo = providers.gradleProperty('nxNextendo').getOrElse('false').toBoolean()
 def nxNextendoClientId = nxNextendo ? providers.gradleProperty('nxNextendoClientId').getOrElse(nxRelease ? (System.getenv('NX_NEXTENDO_CLIENT_ID') ?: '') : '').trim() : ''

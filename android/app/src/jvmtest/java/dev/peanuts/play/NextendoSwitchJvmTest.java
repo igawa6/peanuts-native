@@ -7,7 +7,7 @@ import java.util.Arrays;
 
 /**
  * Nextendo parked on the JVM (peanuts/tests/test_nextendo_switch.py): with -PnxNextendo off PlayMode takes OnlineRun.NONE and the build has no application
- * (Nextendo.configured), so no start goes online and nothing of it shows; on, every status and start is what it was
+ * (Nextendo.configured), so no start goes online with Nextendo and no Online card is wanted; on, every status and start is what it was
  */
 public final class NextendoSwitchJvmTest {
     private static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }

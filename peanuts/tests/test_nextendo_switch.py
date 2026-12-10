@@ -1,12 +1,14 @@
-"""Nextendo parked behind -PnxNextendo (android/app/build.gradle, BuildConfig.NEXTENDO): off unless a build sets it, and off means nothing of Nextendo shows or
-starts, while Peanuts Local and the players' stored sign-ins stay as they are.
+"""Nextendo, one provider of Peanuts Online, parked behind -PnxNextendo (android/app/build.gradle, BuildConfig.NEXTENDO): off unless a build sets it. Peanuts
+Online stays the umbrella its providers show up in; Peanuts Local and the players' stored sign-ins stay as they are.
 
 - The property is off by default; off, the build carries no client ID and a release needs none.
-- Every way in asks Nextendo.on(): Settings › Users' online account row, its question after adding a user and the removal's revoke, the game page's Peanuts
-  Online (Nextendo.offered), the quick menu's and Players tab's Online card, the token renewal and catalog fetch (PlayMode.renew, Nextendo.prepare) and the
-  online start (PlayMode.hold takes OnlineRun.NONE, so complete adds no PN_ONLINE line and the beat never runs).
+- Every Nextendo way in asks Nextendo.on(): Settings › Users' Nextendo account row, its question after adding a user and the removal's revoke, its offer of a
+  game (Nextendo.offered), the token renewal, catalog and status fetch (PlayMode.renew, Nextendo.prepare) and its online start (PlayMode.hold takes
+  OnlineRun.NONE, so complete adds no PN_ONLINE line and the beat never runs). Sign-in, consent, friends and history open only from the row and the area.
+- Peanuts Online's surfaces (the game page's part, the quick menu's and the Players tab's Online card) ask one check, OnlineArea.anyProvider(): hidden while
+  no provider is available, which a second provider (Peanuts' own rooms) joins.
 - No other file outside dev.peanuts.online reaches into it, so a new way in has to come through here.
-- NextendoSwitchJvmTest: off, no status is available and no start goes online; on, every status and start decides as before.
+- NextendoSwitchJvmTest: off, no status is available, no start goes online and no card is wanted; on, every status and start decides as before.
 The JVM part is skipped without a JDK."""
 import re
 import shutil
@@ -49,11 +51,18 @@ class Switch(unittest.TestCase):
         self.assertIn('online = Nextendo.on() ? OnlineRun.decide(Nextendo.status(a, uid, titleId), false, off) : OnlineRun.NONE;', p, 'no online start')
         self.assertIn('if (held != a || !online.on()) return;', method(p, '    public static void complete('), 'so no PN_ONLINE line')
         self.assertIn('!dev.peanuts.play.PlayMode.online().on()) return;', src(ONLINE / 'OnlineBeat.java'), 'so no presence beat')
-        self.assertIn('static boolean wanted() { return Nextendo.on() && PlayMode.online().offered(); }', src(JAVA / 'dev/peanuts/ingame/OnlineCard.java'))
         u = src(JAVA / 'dev/peanuts/users/UsersPage.java')
         self.assertIn('if (dev.peanuts.online.Nextendo.on()) PUi.add(b, dev.peanuts.online.OnlineAccount.row(', u)
         self.assertIn('if (dev.peanuts.online.Nextendo.on()) dev.peanuts.online.OnlineAccount.removed(a, u.uid);', u, 'the stored sign-in stays')
         self.assertIn('if (added != null && dev.peanuts.online.Nextendo.on()) dev.peanuts.online.OnlineAccount.askAfterAdd(', u)
+
+    def test_surfaces_ask_for_any_provider(self):
+        a = src(ONLINE / 'OnlineArea.java')
+        self.assertIn('public static boolean anyProvider() { return Nextendo.on(); }', a, 'Nextendo alone so far')
+        self.assertIn('public static boolean offered(String titleId) { return anyProvider() && Nextendo.offered(titleId); }', a)
+        self.assertIn('case GameAreas.ONLINE: return dev.peanuts.online.OnlineArea.offered(f.titleId);', src(JAVA / 'dev/peanuts/ui/GamePage.java'), "the game page's part")
+        self.assertIn('static boolean wanted() { return OnlineArea.anyProvider() && PlayMode.online().offered(); }', src(JAVA / 'dev/peanuts/ingame/OnlineCard.java'),
+                      "the quick menu's and the Players tab's card")
 
     def test_no_other_way_in(self):
         known = {'dev/nxnative/android/GameActivity.java', 'dev/nxnative/android/InGamePanel.java', 'dev/nxnative/android/ModsPanel.java', 'dev/nxnative/android/OnlineBridge.java',

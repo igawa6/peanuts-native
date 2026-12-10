@@ -42,7 +42,7 @@ public final class OnlineCard {
     private static long checkedAt;
 
     /** Whether the tab shows the card: the run's game is one Nextendo knows */
-    static boolean wanted() { return Nextendo.on() && PlayMode.online().offered(); }
+    static boolean wanted() { return OnlineArea.anyProvider() && PlayMode.online().offered(); }
 
     /** What the card shows now, for the tab's rebuild key (it is built again only when this changed) */
     static String key() {

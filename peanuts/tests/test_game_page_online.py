@@ -50,7 +50,7 @@ class Wiring(unittest.TestCase):
     def test_area(self):
         a = src('online/OnlineArea.java')
         self.assertIn('PUi.add(body, PUi.section(a, NextendoText.SECTION), 18);', a, 'Nextendo is a section of Peanuts Online')
-        self.assertIn('public static boolean offered(String titleId) { return Nextendo.offered(titleId); }', a)   # the game's profile (online_play)
+        self.assertIn('public static boolean offered(String titleId) { return anyProvider() && Nextendo.offered(titleId); }', a)   # the game's profile (online_play)
         self.assertIn('Nextendo.installed(app, titleId, l.display);', a, 'the version read here is the one status compares with the catalog')
         read = a[a.index('    private static void readFiles('):]
         read = read[:read.index('\n    }\n')]

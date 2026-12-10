@@ -45,8 +45,14 @@ public final class OnlineArea {
     public static boolean on(Context c, String titleId) { return titleId == null || !prefs(c).getBoolean(key(titleId), false); }
     static void on(Context c, String titleId, boolean on) { prefs(c).edit().putBoolean(key(titleId), !on).commit(); }   // commit: the game's process reads it at its start
 
-    /** Whether the game has the area: Nextendo knows it */
-    public static boolean offered(String titleId) { return Nextendo.offered(titleId); }
+    /**
+     * Whether this build has any online provider: Peanuts Online's surfaces (this area, the quick menu's and the Players tab's Online card) show only then.
+     * Nextendo alone so far, and parked unless -PnxNextendo=true; Peanuts' own internet rooms join here as a second provider
+     */
+    public static boolean anyProvider() { return Nextendo.on(); }
+
+    /** Whether the game has the area: a provider is available and knows it (Nextendo) */
+    public static boolean offered(String titleId) { return anyProvider() && Nextendo.offered(titleId); }
 
     // ---- What the game's files say (off the UI thread) ----
 

@@ -81,8 +81,9 @@ public final class Nextendo {
     }
 
     /**
-     * Nextendo is on in this build (-PnxNextendo=true; android/app/build.gradle, nxNextendo). Off while its servers are gone: no account row, question, game page
-     * part, online card, sign-in, presence, friends, history, token renewal, catalog fetch or online start, and the stored sign-ins stay as they are
+     * Nextendo, one provider of Peanuts Online, is on in this build (-PnxNextendo=true; android/app/build.gradle, nxNextendo). Off while its servers are gone:
+     * no Nextendo account row or question, sign-in, consent, presence, friends, history, token renewal, catalog or status fetch, and no Nextendo online start;
+     * the stored sign-ins stay as they are. Peanuts Online's surfaces follow OnlineArea.anyProvider
      */
     public static boolean on() { return dev.nxnative.android.BuildConfig.NEXTENDO; }
 
