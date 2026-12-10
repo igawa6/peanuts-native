@@ -1,0 +1,46 @@
+# Game profile of Rogue Robots (Switch, base v0 + update v1.0.1, build 65536).
+# Format: see dm/games/README.md; bring-up and measurements in README.md beside this file.
+# Rusto's game, Unity 2018.4.20f1 (IL2CPP) with FMOD, SDK 9.4.1, NVN.
+# Modules main, rtld, sdk and subsdk0 (NintendoSDK_movie). The RomFS is a Unity Data tree (26 files,
+# 0.49 GB); its Shader objects live in Data/*.assets, read by unityfs.py with the Unity 2018.4 Shader layout.
+
+# ---- Identity ----
+title_id	0100F3B010F56000
+program_id	0100F3B010F56000
+
+# ---- App ----
+name	Rogue Robots
+ipa	RogueRobots.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v65536	1.0.1	main=d32477d3c8f3d74bb4d3cdfc96015534	subsdk0=fbb0b46fb4fdbf4be47b76f2285f53ed	sdk=290c9a04234847a176aa1c375c16af99
+package	v65536
+shader_versions	v65536
+
+# ---- Files ----
+# load order as on Horizon: main, subsdk*, sdk (subsdk0 = NintendoSDK_movie)
+modules	main subsdk0 sdk
+romfs_marker	Data/resources.assets.resS
+zip_store	.assets:.dat:.resource:.ress
+
+# ---- Memory ----
+# the NPDM declares 16 MB of system resource (virtual address memory) and main sets a heap: a 5 GB block with a large alias region
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the rewritten modules are 90.0 MB, more than the default 64 MB: SetHeapSize checks the heap against the pool
+# less the used memory, so used memory must cover the image (90 MB, rounded up, plus 4 MB)
+mem_used	0x5e00000
+# the NPDM declares 16 MB of system resource
+sys_resource	0x1000000
+
+# ---- Frame rate ----
+fps_target	60
+present_interval	display
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Rogue Robots shaders
+baseline	1
