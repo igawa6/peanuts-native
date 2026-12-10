@@ -36,7 +36,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.1.11 includes 153 games, and 18 more are coming in 0.2.0 (marked in the table). The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.1.11 includes 153 games, and 25 more are coming in 0.2.0 (marked in the table). The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -52,7 +52,9 @@ Peanuts Native 0.1.11 includes 153 games, and 18 more are coming in 0.2.0 (marke
 | Bayonetta | `010076F0049A2000` | 1.1 | No |  |
 | Bayonetta 2 | `01007960049A0000` | 1.2 | No |  |
 | Bayonetta 3 | `01004A4010FEA000` | 1.2.0 | No |  |
+| BioShock Infinite: The Complete Edition (coming in 0.2.0) | `0100D560102C8000` | 1.0.1 | No |  |
 | Bluey: The Videogame | `01008C2019598000` | 1.0.13 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
+| Borderlands 3 Ultimate Edition (coming in 0.2.0) | `01009970122E4000` | 1.0.3 | No |  |
 | Broforce | `010060A00B53C000` | 1.1.3167 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
 | Burnout Paradise Remastered (coming in 0.2.0) | `0100DBF01000A000` | 1.0.0 | No | <a href="https://github.com/murizada1"><img src="https://img.shields.io/badge/murizada1-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="murizada1"></a> |
 | Captain Toad: Treasure Tracker | `01009BF0072D4000` | 1.4.2 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
@@ -104,6 +106,8 @@ Peanuts Native 0.1.11 includes 153 games, and 18 more are coming in 0.2.0 (marke
 | INSIDE (coming in 0.2.0) | `0100D2D009028000` | 1.0.0, 1.0.3 | No | <a href="https://github.com/trustworthytroi"><img src="https://img.shields.io/badge/trustworthytroi-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="trustworthytroi"></a> |
 | K-Pop Rising - Dream to Shine | `0100C9302832C000` | 1.0.6962 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Katamari Damacy REROLL (coming in 0.2.0) | `0100D7000C2C6000` | 1.2 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
+| Kingdom Hearts Final Mix (coming in 0.2.0) | `010090C022978001` | 1.0.0 | No |  |
+| Kingdom Hearts II Final Mix (coming in 0.2.0) | `010090C022978003` | 1.0.0 | No |  |
 | Kirby and the Forgotten Land | `01004D300C5AE000` | 1.1.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Kirby Star Allies | `01007E3006DDA000` | 4.0.0a | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Kirby's Return to Dream Land Deluxe | `01006B601380E000` | 1.0.0 | Yes | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
@@ -127,6 +131,7 @@ Peanuts Native 0.1.11 includes 153 games, and 18 more are coming in 0.2.0 (marke
 | My Time at Sandrock | `0100B63016916000` | 1.4.2.0 | Yes |  |
 | NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS | `01005A20190A6000` | 1.70 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS (US release) | `0100D2D0190A4000` | 1.70 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
+| NBA 2K26 (coming in 0.2.0) | `0100CBF022E18000` | 1.03 | No |  |
 | New Pokémon Snap | `0100F4300BF2C000` | v0 | No | <a href="https://github.com/ssv0225"><img src="https://img.shields.io/badge/ssv0225-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ssv0225"></a> |
 | NieR:Automata The End of YoRHa Edition (Asian release) | `0100B8E016F76000` | 1.0.3 | No |  |
 | No More Heroes 3 | `01007C600EB42000` | 1.1.1 | No |  |
@@ -164,6 +169,7 @@ Peanuts Native 0.1.11 includes 153 games, and 18 more are coming in 0.2.0 (marke
 | Pokémon: Let's Go, Eevee! | `0100187003A36000` | 1.0.2 | No | <a href="https://github.com/fireworksordie"><img src="https://img.shields.io/badge/fireworksordie-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="fireworksordie"></a> |
 | Pokémon: Let's Go, Pikachu! | `010003F003A34000` | 1.0.2 | No | <a href="https://github.com/fireworksordie"><img src="https://img.shields.io/badge/fireworksordie-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="fireworksordie"></a> |
 | Professor Layton and the New World of Steam (coming in 0.2.0) | `01007E301AA90000` | 1.0.1 | No |  |
+| Red Dead Redemption (coming in 0.2.0) | `01007820196A6000` | 1.0.7 | No |  |
 | Resident Evil 4 | `010099A00BC1E000` | 131072 | Yes |  |
 | Resident Evil 6 | `01002A000CD48000` | 2.0.0 | No | <a href="https://github.com/aldotms89"><img src="https://img.shields.io/badge/aldotms89-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="aldotms89"></a> |
 | Sea of Stars | `01008C0016544000` | 1.0.45861, 2.0.59001, 3.0.60151 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
@@ -182,6 +188,7 @@ Peanuts Native 0.1.11 includes 153 games, and 18 more are coming in 0.2.0 (marke
 | Super Mario Odyssey | `0100000000010000` | 1.3.0, 1.4.1 | Yes |  |
 | Super Mario RPG | `0100BC0018138000` | 1.0.1 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Super Smash Bros. Ultimate | `01006A800016E000` | 13.0.5 | No | <a href="https://github.com/bryan-era24"><img src="https://img.shields.io/badge/bryan--era24-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="bryan-era24"></a> |
+| Tales of Eternia Remastered (coming in 0.2.0) | `010006E0230AC000` | 2.1.0 | No |  |
 | Tetris Effect: Connected | `0100DE501433A000` | 2.0.2.2 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | The Binding of Isaac: Afterbirth+ | `010021C000B6A000` | 1.7.9b | Yes |  |
 | THE HOUSE OF THE DEAD 2: Remake | `01007A3024D10000` | 1.0.0, 1.0.2 | No | <a href="https://github.com/Sed-El"><img src="https://img.shields.io/badge/Sed--El-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Sed-El"></a> |

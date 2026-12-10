@@ -385,6 +385,14 @@ EXPECTED = {
     '0100B36008F90000': ('INAZUMA ELEVEN: Victory Road', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
     # Professor Layton and the New World of Steam on the 0.2.0 release list (2026-12-10): time-based, display pacing
     '01007E301AA90000': ('Professor Layton and the New World of Steam', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
+    # tapionallanaire's seven games on the 0.2.0 release list (2026-12-10): each game owns its pace (NBA 2K26 and Borderlands 3 hold their profile's 30)
+    '0100D560102C8000': ('BioShock Infinite: The Complete Edition', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '01007820196A6000': ('Red Dead Redemption', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100CBF022E18000': ('NBA 2K26', 'target', '-', 'own', 'own', 'own', 'profile 30', '-'),
+    '010006E0230AC000': ('Tales of Eternia Remastered', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '01009970122E4000': ('Borderlands 3 Ultimate Edition', 'target', '-', 'own', 'own', 'own', 'profile 30', '-'),
+    '010090C022978001': ('Kingdom Hearts Final Mix', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '010090C022978003': ('Kingdom Hearts II Final Mix', 'target', '-', 'own', 'own', 'own', '60', '-'),
     # PEANUTS: SONIC X SHADOW GENERATIONS on the 0.2.0 release list (2026-12-10)
     '01005EA01C0FC000': ('SONIC X SHADOW GENERATIONS', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
     '01005EA01C0FC001': ('SONIC X SHADOW GENERATIONS - Sonic Generations', 'target', '-', 'own', 'own', 'own', '60', '-'),

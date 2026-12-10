@@ -333,6 +333,8 @@ The games tested for 0.1.1 were Link's Awakening, Echoes of Wisdom, Fire Emblem:
 
 0.2.0 also adds Professor Layton and the New World of Steam (update 1.0.1), the first Unreal Engine 5.8.1 game here, played on an AYN Thor with Turnip 27.0.0-R2 from a new save through the title and New Game into the opening of Chapter 1, at 59 fps in the opening; it steps by elapsed time (its game speed checked the same at 30 and 60), with 30 as the default, as on the Switch. Qualcomm's own driver was not tried.
 
+0.2.0 also adds BioShock Infinite: The Complete Edition (update 1.0.1), Red Dead Redemption (1.0.7), NBA 2K26 (1.03), Tales of Eternia Remastered (2.1.0), Borderlands 3 Ultimate Edition (1.0.3), and Kingdom Hearts Final Mix and Kingdom Hearts II Final Mix (1.0.0, programs 1 and 3 of Kingdom Hearts HD 1.5+2.5 ReMIX), each played by its contributor on an Adreno handheld with Turnip; their notes under `dm/games/<title ID>/README.md` have the runs.
+
 The 0.1.5 verification build was checked on an AYN Thor with Turnip v26.2.0 R5. Demon Slayer 2 reached the playable rooftop fight against Daki at about 30 fps. Tears of the Kingdom reached the opening cave and responded to movement. Kirby and the Forgotten Land prepared all 418 pipeline keys on its first launch, then reused the cache on relaunch. The other six additions have earlier, game-specific device checks.
 
 Settings › **About** › **Games** lists the games of the app you have installed, each with the version it builds.
