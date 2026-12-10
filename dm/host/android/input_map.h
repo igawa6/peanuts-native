@@ -85,6 +85,15 @@ int nxin_touch_fingers(const nxin_touch *t, nxin_finger *out, int max);   // tou
 // Android sensors: x to the right of the natural (portrait) screen, y to its top, z out of it, as CoreMotion; acceleration in m/s² as the specific force (+9.81 on z lying face up),
 // rotation rate in rad/s. Out: the Switch frame for the display rotation (Surface.ROTATION_0..3), acceleration in G as gravity's direction, as dm_motion_set_switch takes them
 void nxin_motion_to_switch(int rotation, const float acc_ms2[3], const float gyro[3], float acc_g[3], float rot[3]);
+// PEANUTS: a gyroscope that reports no turn about the picture's z axis (an AYN Thor's: pitch and roll read, a flat spin reads nothing). A player who turns to look to
+// the side turns about the world's up; held with the picture tilted up from flat, part of that turn is about the picture's y axis, which the gyroscope does report, and
+// gravity says how large a part. So the missing rate is rebuilt from it: rot[2] = rot[1] * up[2] / up[1], up being the world's up in the picture's frame (minus the
+// gravity that acc gives, followed with a 0.25 s low-pass so the hand's own acceleration does not move it). It takes every turn about y as part of a level turn, so a
+// roll moves the aim too. Near flat (up[1] small) nothing can be rebuilt: the factor is held to NXIN_YAW_FILL_MAX and fades to 0 between 20 and 10 degrees of tilt.
+// acc: gravity's direction in G, rot: rad/s, both in the Switch frame (nxin_motion_to_switch's); dt: seconds since the sample before (0 for the first)
+#define NXIN_YAW_FILL_MAX 3.0f
+typedef struct { float g[3]; int init; } nxin_yaw_fill;
+void nxin_motion_yaw_fill(nxin_yaw_fill *s, const float acc[3], float rot[3], float dt);
 // Shaking the phone (DM_BTN_SHAKE), as the iOS front end detects it: gravity followed by a slow low-pass (about 0.8 s), a sample whose acceleration beyond it exceeds thr G is a hit,
 // shaking lasts until 120 ms after the last hit. Returns 1 while shaking
 typedef struct { float g[3], thr; int init; uint64_t last_ns, hit_ns; } nxin_shake;

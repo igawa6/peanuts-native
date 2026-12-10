@@ -380,6 +380,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Splatoon Raiders](../../dm/games/0400380020056000/README.md) on Android, with the phone's own gyroscope. Check with `DM_MOTION_LOG=1` (the log shows the sample once a second).
 - **Open:** a controller's own gyro (a DualSense or Switch Pro on the phone) still has no source on Android; only the phone's sensors reach the game.
 
+### Gyro aim hardly moves to the side: a gyroscope that reports no turn about the screen's axis
+
+<!-- PEANUTS: DM_MOTION_YAW_FILL -->
+- **Symptom:** motion aim (Breath of the Wild's bow) moves up and down as it should but hardly to the side, and less the flatter the handheld is held; held nearly upright it works.
+- **Cause:** the handheld's gyroscope reports two of its three rates. On an AYN Thor (sh5001, firmware `Thor_V1.0.0.377`), with `DM_MOTION_LOG=1` and the lower half flat on a table: lifting the hinge side reads 2 to 4 rad/s about x, lifting one side the same about y, and a spin of 90 degrees on the table reads 0.01 rad/s about z. Android's own gyroscope events are the same (calibrated and uncalibrated), and its Game Rotation Vector follows the spin by 0 to 1 degree, so nothing in the host loses it; the sensor's axis map (`/vendor/etc/sensors/config`) is in order. A turn to the side is a turn about the world's up: only its part about the picture's y axis reached the game, the sine of the tilt from flat.
+- **Fix:** opt-in, `DM_MOTION_YAW_FILL=1` (Settings › Advanced › **Rebuild sideways motion**): `nxin_motion_yaw_fill` (`input_map.c`) takes the turn about y as part of a level turn and rebuilds the rate about z from it and gravity, `rot[2] = rot[1] * up[2] / up[1]`, before the sample goes to the host (`input_android.c` `motion_thread`). The factor is held to 3 and fades to 0 between 20 and 10 degrees of tilt from flat, where there is nothing to rebuild from; a roll moves the aim too. Not the cause: the angle between a two-screen handheld's halves. The player's hands and the sensors are on the same half, so the sample needs no turn by the hinge's angle (tried: at 120 degrees it halved the sideways aim).
+- **Found on:** an AYN Thor with [Breath of the Wild](../../dm/games/01007EF00011E000/README.md). Whether every Thor's gyroscope does this is open.
+
 ### The phone's gyro aims badly: big movements, no steady hold
 
 - **Symptom:** gyro aiming (Splatoon Raiders, issue 174) needs a large turn of the phone for a small move of the aim, and a held phone cannot keep the aim on a point: the cursor creeps up and down.

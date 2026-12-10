@@ -46,6 +46,9 @@ These are in the Advanced group, collapsed. None is measured on every game.
 | **Frame generation floor** | generated frames look bad when the game runs slowly | 30 fps |
 | **Skipped-work notice** | the notice "Part of the picture is not drawn" appears and you want it off (0) or only for larger gaps | 5 % |
 
+<!-- PEANUTS: DM_MOTION_YAW_FILL -->
+One more row, under Input: **Rebuild sideways motion**. Try it if motion aim hardly moves to the side though up and down works (a gyroscope without that axis, as an AYN Thor's). See [Controls](Settings-Controls#rebuild-sideways-motion).
+
 Rows that a launcher control sets (**Frame rate cap**, **Instanced draws**, **Classic render passes**, **Background pipelines**, **RAM saver**, **Motion sensitivity**, **Full vegetation**, **Game language**, **GPU timing**, **GPU driver**, **Rumble**) are described on [Settings: Performance](Settings-Performance), [Settings: Game](Settings-Game) and [Settings: Controls](Settings-Controls).
 
 ## Limits

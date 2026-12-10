@@ -151,6 +151,30 @@ static void t_motion(void) {
     CHECK(fabsf(acc[1] + 1) < 1e-5f, "ROTATION_270 upright: %f %f %f", acc[0], acc[1], acc[2]);
     nxin_motion_to_switch(2, (float[]){0, -9.80665f, 0}, (float[]){0, 0, 0}, acc, rot);
     CHECK(fabsf(acc[1] + 1) < 1e-5f, "ROTATION_180 upright: %f %f %f", acc[0], acc[1], acc[2]);
+    // PEANUTS begin: nxin_motion_yaw_fill, the turn about z rebuilt for a gyroscope that does not report it (DM_MOTION_YAW_FILL)
+    // held with the picture tilted 30 degrees up from flat (gravity 0, -sin 30, -cos 30) and turned about the world's up at 1 rad/s: the gyroscope reports the part
+    // about y, sin 30, and nothing about z; the rebuilt z is cos 30, so the whole turn is 1 rad/s about the world's up again
+    nxin_yaw_fill yf = {0}; float g30[3] = {0, -0.5f, -0.8660254f}, w[3] = {0.2f, 0.5f, 0.003f};
+    nxin_motion_yaw_fill(&yf, g30, w, 0);
+    CHECK(fabsf(w[2] - 0.8660254f) < 1e-4f && w[0] == 0.2f && w[1] == 0.5f, "30 degrees: z rebuilt, x and y as they were: %f %f %f", w[0], w[1], w[2]);
+    // the picture facing down past upright (lying down, the handheld held above): the same turn has its z part the other way
+    nxin_yaw_fill yd = {0}; float gd[3] = {0, -0.8660254f, 0.5f}, wd[3] = {0, 0.8660254f, 0};
+    nxin_motion_yaw_fill(&yd, gd, wd, 0);
+    CHECK(fabsf(wd[2] + 0.5f) < 1e-4f, "facing down: %f", wd[2]);
+    // flat: nothing can be rebuilt, and what the dead axis reads is not passed on; at 15 degrees half way in, at most NXIN_YAW_FILL_MAX times the turn about y
+    nxin_yaw_fill y0 = {0}; float g0[3] = {0, 0, -1}, w0[3] = {0, 0.5f, 0.01f};
+    nxin_motion_yaw_fill(&y0, g0, w0, 0);
+    CHECK(w0[2] == 0, "flat: %f", w0[2]);
+    nxin_yaw_fill y15 = {0}; float g15[3] = {0, -0.2588190f, -0.9659258f}, w15[3] = {0, 0.1f, 0};
+    nxin_motion_yaw_fill(&y15, g15, w15, 0);
+    CHECK(w15[2] > 0.1f && w15[2] < 0.1f * NXIN_YAW_FILL_MAX + 1e-6f, "15 degrees: fading in, capped: %f", w15[2]);
+    // gravity is followed slowly: one sample of a jolt does not move it, a second of the new attitude does
+    nxin_yaw_fill ys = {0}; float wj[3] = {0, 0.5f, 0}, jolt[3] = {0, -0.5f, 1.2f};
+    nxin_motion_yaw_fill(&ys, g30, wj, 0); nxin_motion_yaw_fill(&ys, jolt, wj, 0.005f);
+    CHECK(fabsf(wj[2] - 0.8660254f) < 0.08f, "a jolt of one sample: %f", wj[2]);
+    for (int i = 0; i < 400; i++) nxin_motion_yaw_fill(&ys, g0, wj, 0.005f);
+    CHECK(fabsf(wj[2]) < 0.05f, "laid flat for two seconds: %f", wj[2]);
+    // PEANUTS end
 }
 static void t_shake(void) {
     nxin_shake s = {.thr = 1.5f}; uint64_t t = 1000000000ull; int on = 0;

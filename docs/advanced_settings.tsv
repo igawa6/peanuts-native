@@ -143,6 +143,7 @@ DM_MOTION_ACC_SIGN	developer	Input			text			both
 DM_MOTION_AXES	developer	Input			text			both						
 DM_MOTION_LOG	developer	Diagnostics			text			both						
 DM_MOTION_SENS	advanced	Input	Motion sensitivity		toggle			game		Game settings > Motion sensitivity				
+DM_MOTION_YAW_FILL	advanced	Input	Rebuild sideways motion	motion aim hardly moves to the side though up and down works (a gyroscope without that axis, as an AYN Thor's)	toggle	Off=0;On=1	Off: the gyroscope reports every turn	both	A roll of the handheld then moves the aim too. Hold it tilted up, not flat.					
 DM_MOVIE_RGBA_NEON	developer	Diagnostics			text			both						
 DM_MOVIE_SKIP	developer	Diagnostics			text			both						
 DM_MOVIE_TRACE	developer	Diagnostics			text			both						

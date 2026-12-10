@@ -435,6 +435,7 @@ static _Atomic int g_rotation = 1;   // a phone held in landscape, its top to th
 void nxhost_motion_sens(float f) { dm_motion_sens(f); }
 void nxhost_motion_rotation(int r) { atomic_store(&g_rotation, r & 3); }
 static int env_off(const char *n) { const char *e = getenv(n); return e && !strcmp(e, "0"); }
+static int g_yaw_fill; static nxin_yaw_fill g_yf; static int64_t g_yf_ts;   // PEANUTS: DM_MOTION_YAW_FILL, read when the motion thread starts (nxin_motion_yaw_fill); the motion thread's own
 
 // ---- A controller's own motion sensors (the launcher's PadMotion.java reads them): the six-axis sensor of the player the device has ----
 static int pad_motion_off(void) { static int off = -1; if (off < 0) off = env_off("DM_MOTION") || env_off("DM_PAD_MOTION"); return off; }
@@ -467,6 +468,10 @@ static void *motion_thread(void *arg) {
         if (gyro) ASensorEventQueue_registerSensor(q, gyr, 5000, 0);
         LOG("input: phone sensors on: accelerometer for shakes%s", gyro ? ", gyroscope as player 1's six-axis sensor" : gyr ? " (gyroscope off by DM_MOTION / DM_PHONE_MOTION)" : " (no gyroscope)");
     }
+    // PEANUTS begin: a gyroscope without the turn about the picture's z axis (input_map.h nxin_motion_yaw_fill)
+    { const char *y = getenv("DM_MOTION_YAW_FILL"); g_yaw_fill = y && atoi(y) > 0; memset(&g_yf, 0, sizeof g_yf); g_yf_ts = 0;
+      if (g_yaw_fill) LOG("input: phone motion: the turn about the picture's z axis is rebuilt from the turn about y and gravity (DM_MOTION_YAW_FILL: a gyroscope that does not report it)"); }
+    // PEANUTS end
     nxin_shake sh = {0}; const char *e = getenv("DM_SHAKE_G"); sh.thr = e && atof(e) > 0 ? (float)atof(e) : 1.5f;
     float a[3] = {0, 0, 9.80665f}; int have_a = 0;
     // PEANUTS: the gyroscope's delivery, logged every 10 s: how many samples, their spacing by the sensor's clock, and how long after its measurement a sample got here (10 s after the start, then every minute)
@@ -490,6 +495,10 @@ static void *motion_thread(void *arg) {
             } else if (ev[i].type == ASENSOR_TYPE_GYROSCOPE && have_a) {
                 float acc_s[3], rot_s[3];
                 nxin_motion_to_switch(atomic_load(&g_rotation), a, ev[i].vector.v, acc_s, rot_s);
+                if (g_yaw_fill) {   // PEANUTS: the turn about the picture's z axis, which this gyroscope does not report, rebuilt from the one about y and gravity (DM_MOTION_YAW_FILL)
+                    nxin_motion_yaw_fill(&g_yf, acc_s, rot_s, g_yf_ts && ev[i].timestamp > g_yf_ts ? (float)((double)(ev[i].timestamp - g_yf_ts) / 1e9) : 0);
+                    g_yf_ts = ev[i].timestamp;
+                }
                 int64_t ts = ev[i].timestamp + off; uint64_t t = ts > 0 && (uint64_t)ts < now ? (uint64_t)ts : now;   // PEANUTS: the sample's own time, never in the future
                 dm_motion_set_switch_at(0, acc_s, rot_s, t);
                 if (!ms.t0) ms.t0 = now;
