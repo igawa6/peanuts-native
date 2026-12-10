@@ -231,7 +231,17 @@ static struct {
     int oqsys;                                           // PEANUTS: a draw of the pass announced the feedback loop for an occlusion query (DM_VK_OQ_SYSMEM, vka_oqsys.h)
     struct { vka_img *im, *sh; uint32_t lv, l0, nl, bw, bh; VkBuffer zb; VkDeviceSize zo; } bc[8]; int nbc;   // block-compressed targets drawn through their shadows (bcrt_attach), copied back at the pass end   // PEANUTS: zb is the staging buffer of a depth texture drawn through a colour view (zrt_attach)
     int rsc; float rsf;                                  // PEANUTS: its targets are scaled images (DM_RES_SCALE, vka_rp_rs), and the factor (1.0 when not): viewports and scissors are scaled by it
+    int one_off;                                         // PEANUTS: a colour target of this pass was not drawn into in the last two frames (vka_psosync.h)
 } R;
+// PEANUTS: last two frames each colour render target (by vka_img.serial) was opened in a pass (vka_psosync.h one_off; recording thread only)
+static struct { uint64_t serial, frame, prev; } g_rt_hist[256];
+static int rt_note_one_off(uint64_t serial, uint64_t fn) {
+    if (!serial) return 0;
+    size_t i = (size_t)((serial * 11400714819323198485ull) >> 56);
+    if (g_rt_hist[i].serial != serial) { g_rt_hist[i].serial = serial; g_rt_hist[i].prev = 0; g_rt_hist[i].frame = fn; return 1; }
+    if (g_rt_hist[i].frame != fn) { g_rt_hist[i].prev = g_rt_hist[i].frame; g_rt_hist[i].frame = fn; }
+    return !g_rt_hist[i].prev || fn - g_rt_hist[i].prev > 2;
+}
 // Inline uniform updates (OP_UPDATE_UB) that came with a render pass open (DM_VK_UB_DEFER, default 1): Vulkan forbids vkCmdCopyBuffer inside a rendering pass, and ending the
 // pass for each update split Splatoon Raiders' 6400x6400 ink-map occlusion-query pass 150-1,550 times a frame (7 inline updates per query). While R.on is open, the updates are
 // recorded in g_gw at once (vka_tex_gw_update) and coalesced here: draws in the pass whose uniform buffers overlap UB bind a scratch shadow reconstructed by vka_tex_gw_read, a
@@ -730,6 +740,9 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         vka_img_color_written_nobc(im, lv);   // PEANUTS: BC alias sync queued at vka_rp_end with the pass's dirty write rect
     }
     R.ncolor = (uint32_t)n;
+    R.one_off = 0;
+    { uint64_t vka_frame(void); uint64_t fn = vka_frame() + 1;   // PEANUTS: 1-based so 0 = never drawn; prev keeps one_off true across multiple passes in the same frame
+      for (int i = 0; i < R.nci; i++) if (rt_note_one_off(R.cim[i]->serial, fn)) R.one_off = 1; }
     VkRenderingAttachmentInfo *dp = NULL, *sp = NULL;
     if (has_rt && rt->depth) {
         vka_img *im = vka_tex_get(rt->depth, g_cb);
@@ -3413,12 +3426,13 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     VkPipeline p = vka_gfx_pipeline(sh, &lay, &k);
     int warm = !p && vka_pso_last_pending();   // PEANUTS: being made in the background, not refused (g_skip_warm)
     // PEANUTS begin: with DM_VK_PSO_ASYNC a pipeline the cache lacks is made in the background and its draws skipped until then. Not the draws whose result the game
-    // keeps (vka_psosync.h vkps_why: a draw into a target of at most 64x64 of the game's pixels, or 128x128 a layer for a layered one, a draw that writes memory
-    // or runs with the rasterizer off): theirs is made now, on the frame path (Super Mario Odyssey stayed black for a whole first run). Looked at only when a
-    // pipeline is missing. A fixed rule, no switch
+    // keeps (vka_psosync.h vkps_why: a draw into a target of at most 64x64 of the game's pixels, 128x128 a layer for a layered one, 256x256 with colour and depth,
+    // or 512x512 for an infrequent colour target, a draw that writes memory or runs with the rasterizer off): theirs is made now, on the frame path (Super Mario
+    // Odyssey stayed black for a whole first run). Looked at only when a pipeline is missing. A fixed rule, no switch
     if (!p && !mesh) {
         float rf = R.rsf > 0.f ? R.rsf : 1.f;   // (the target in the game's own pixels: DM_RES_SCALE)
-        vkps_draw q = {.writes = d->rast_discard || draw_writes(sh, d), .w = (uint32_t)(R.full_w / rf + 0.5f), .h = (uint32_t)(R.full_h / rf + 0.5f), .layers = R.layers};
+        vkps_draw q = {.writes = d->rast_discard || draw_writes(sh, d), .color_depth = R.ncolor > 0 && R.df != 0, .one_off = R.one_off,
+                       .w = (uint32_t)(R.full_w / rf + 0.5f), .h = (uint32_t)(R.full_h / rf + 0.5f), .layers = R.layers};
         int why = vkps_why(&q);
         if (why) { p = vka_gfx_pipeline_now(sh, why, ind != 0 || mdi != 0 ? -1 : (long long)(dw ? dw->count : di->count), q.w, q.h); warm = 0; }   // (none now: refused)
     }

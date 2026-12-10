@@ -9,6 +9,8 @@ static int fails;
 
 static vkps_draw draw(uint32_t w, uint32_t h, int writes) { vkps_draw d = {0}; d.w = w; d.h = h; d.writes = writes; return d; }
 static vkps_draw layered(uint32_t w, uint32_t h, uint32_t layers) { vkps_draw d = draw(w, h, 0); d.layers = layers; return d; }   // PEANUTS: a cube map or array
+static vkps_draw colordepth(uint32_t w, uint32_t h) { vkps_draw d = draw(w, h, 0); d.color_depth = 1; return d; }   // PEANUTS: a small 3D capture (colour + depth)
+static vkps_draw oneoff(uint32_t w, uint32_t h) { vkps_draw d = draw(w, h, 0); d.one_off = 1; return d; }   // PEANUTS: an infrequent colour target (icon atlas)
 
 int main(void) {
     vkps_draw d;
@@ -40,6 +42,24 @@ int main(void) {
     d = layered(128, 128, 1); CHECK(vkps_why(&d) == 0, "128x128, one layer");
     d = layered(65, 65, 1); CHECK(vkps_why(&d) == 0, "65x65, one layer");
     d = layered(64, 64, 1); CHECK(vkps_why(&d) == VKPS_SMALL, "64x64, one layer");
+    // PEANUTS: small 3D captures (colour + depth, up to 256 a side: Tears of the Kingdom's 216x216 and 108x108 fused weapon icon passes)
+    d = colordepth(216, 216); CHECK(vkps_why(&d) == VKPS_SMALL, "216x216 colour+depth icon capture");
+    d = colordepth(108, 108); CHECK(vkps_why(&d) == VKPS_SMALL, "108x108 colour+depth helper");
+    d = colordepth(256, 256); CHECK(vkps_why(&d) == VKPS_SMALL, "256x256 colour+depth at limit");
+    d = colordepth(257, 256); CHECK(vkps_why(&d) == 0, "257x256 colour+depth over limit");
+    d = colordepth(256, 257); CHECK(vkps_why(&d) == 0, "256x257 colour+depth over limit");
+    d = colordepth(320, 180); CHECK(vkps_why(&d) == 0, "320x180 colour+depth scene pass");
+    d = colordepth(400, 224); CHECK(vkps_why(&d) == 0, "400x224 colour+depth scene pass");
+    d = colordepth(0, 0); CHECK(vkps_why(&d) == 0, "colour+depth of unknown size");
+    d = draw(216, 216, 0); CHECK(vkps_why(&d) == 0, "216x216 without depth stays skipped");
+    // PEANUTS: small infrequent colour targets (up to 512 a side: Tears of the Kingdom's 384x384 fused weapon icon atlas)
+    d = oneoff(384, 384); CHECK(vkps_why(&d) == VKPS_SMALL, "384x384 one-off icon atlas");
+    d = oneoff(512, 512); CHECK(vkps_why(&d) == VKPS_SMALL, "512x512 one-off at limit");
+    d = oneoff(513, 512); CHECK(vkps_why(&d) == 0, "513x512 one-off over limit");
+    d = oneoff(512, 513); CHECK(vkps_why(&d) == 0, "512x513 one-off over limit");
+    d = oneoff(1280, 720); CHECK(vkps_why(&d) == 0, "1280x720 one-off scene stays skipped");
+    d = oneoff(0, 0); CHECK(vkps_why(&d) == 0, "one-off of unknown size");
+    d = draw(384, 384, 0); CHECK(vkps_why(&d) == 0, "384x384 every-frame target stays skipped");
     // Draws that write memory, whatever the target
     d = draw(1280, 720, 1); CHECK(vkps_why(&d) == VKPS_WRITES, "writes memory");
     d = draw(0, 0, 1); CHECK(vkps_why(&d) == VKPS_WRITES, "writes memory, no target (the rasterizer off)");

@@ -12,7 +12,11 @@
 //   2D targets keep the 64 limit: a 128x128 2D target is a downsample or bloom step, drawn every frame. Crisis Core Reunion on an AYN Thor (Turnip), first
 //   run: the station white for the whole session; its three draws into two 128x128x6 RGBA16F cubes at the level load were skipped, and the 1x1 brightness
 //   the game derives from them (3332 instead of 0.00036) was never made again. A 128 limit for every target made it right, 107 did not, and those cubes
-//   were the only skipped targets between the two;
+//   were the only skipped targets between the two. PEANUTS: a small 3D capture (a colour target paired with a depth attachment, up to 256x256 a side) and a
+//   small infrequent colour target (up to 512x512 a side, not drawn into in the last two frames) also count as small: Tears of the Kingdom renders each fused
+//   weapon or shield icon once into 216x216 colour+depth G-buffer / lighting / tone-map passes (with 108x108 helpers) and copies it into a 384x384 colour-only
+//   icon atlas; skipping a missing pipeline in either step left the inventory icon black or solid-filled for the session and save. Downsample and bloom steps
+//   drawn every frame fail both checks (no depth attachment and drawn every frame), shadow maps carry no colour attachment, and scene targets exceed 512;
 //   a draw whose result is memory, not a picture: its shaders write storage buffers, images or raw memory, or the rasterizer is off (transform feedback, a
 //   geometry shader's writes). Nothing redraws those next frame unless the game does.
 // Everything else is skipped: that is where the long compiles are.
@@ -25,15 +29,18 @@
 
 enum { VKPS_SMALL = 1, VKPS_WRITES = 2,   // the reason vkps_why returns
        VKPS_SMALL_PX = 64,                // a small target's side at most
-       VKPS_LAYERED_PX = 128 };           // a small layered target's side at most (more than one layer; PEANUTS)
+       VKPS_LAYERED_PX = 128,             // a small layered target's side at most (more than one layer; PEANUTS)
+       VKPS_DEPTH_PX = 256,               // a small 3D capture's side at most (colour with a depth attachment; PEANUTS)
+       VKPS_ONEOFF_PX = 512 };            // a small infrequent colour target's side at most (icon atlas / capture; PEANUTS)
 
 // The draw as draw_body knows it where the pipeline is looked up. w, h: the pass's target in the game's own pixels (0: not known); layers: the pass's layers
-// (0 or 1: one); writes: the shaders write memory, or the rasterizer is off
-typedef struct { int writes; uint32_t w, h, layers; } vkps_draw;
+// (0 or 1: one); color_depth: the pass has both a colour attachment and a depth attachment; one_off: a colour attachment was not drawn into in the last two
+// frames; writes: the shaders write memory, or the rasterizer is off
+typedef struct { int writes, color_depth, one_off; uint32_t w, h, layers; } vkps_draw;
 
 // The reason this draw's pipeline is made on the frame path (VKPS_SMALL before VKPS_WRITES), 0 = none: the draw is skipped until the pipeline is made
 static inline int vkps_why(const vkps_draw *d) {
-    uint32_t px = d->layers > 1 ? VKPS_LAYERED_PX : VKPS_SMALL_PX;   // PEANUTS: a cube map or array keeps its capture
+    uint32_t px = d->one_off ? VKPS_ONEOFF_PX : d->color_depth ? VKPS_DEPTH_PX : d->layers > 1 ? VKPS_LAYERED_PX : VKPS_SMALL_PX;   // PEANUTS: captures and icon atlases keep their result
     if (d->w && d->h && d->w <= px && d->h <= px) return VKPS_SMALL;
     if (d->writes) return VKPS_WRITES;
     return 0;
