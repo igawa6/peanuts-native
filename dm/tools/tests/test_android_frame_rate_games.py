@@ -383,6 +383,8 @@ EXPECTED = {
     # PEANUTS: FINAL FANTASY TACTICS - The Ivalice Chronicles, INAZUMA ELEVEN: Victory Road on the 0.2.0 release list (2026-12-10)
     '010038B015560000': ('FINAL FANTASY TACTICS - The Ivalice Chronicles', 'target', '-', 'own', 'own', 'own', '60', '-'),
     '0100B36008F90000': ('INAZUMA ELEVEN: Victory Road', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
+    # Professor Layton and the New World of Steam on the 0.2.0 release list (2026-12-10): time-based, display pacing
+    '01007E301AA90000': ('Professor Layton and the New World of Steam', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
     # PEANUTS: SONIC X SHADOW GENERATIONS on the 0.2.0 release list (2026-12-10)
     '01005EA01C0FC000': ('SONIC X SHADOW GENERATIONS', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
     '01005EA01C0FC001': ('SONIC X SHADOW GENERATIONS - Sonic Generations', 'target', '-', 'own', 'own', 'own', '60', '-'),

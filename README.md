@@ -36,7 +36,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.1.11 includes 153 games, and 17 more are coming in 0.2.0 (marked in the table). The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.1.11 includes 153 games, and 18 more are coming in 0.2.0 (marked in the table). The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -163,6 +163,7 @@ Peanuts Native 0.1.11 includes 153 games, and 17 more are coming in 0.2.0 (marke
 | Pokémon Violet | `01008F6008C5E000` | 4.0.0 | No |  |
 | Pokémon: Let's Go, Eevee! | `0100187003A36000` | 1.0.2 | No | <a href="https://github.com/fireworksordie"><img src="https://img.shields.io/badge/fireworksordie-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="fireworksordie"></a> |
 | Pokémon: Let's Go, Pikachu! | `010003F003A34000` | 1.0.2 | No | <a href="https://github.com/fireworksordie"><img src="https://img.shields.io/badge/fireworksordie-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="fireworksordie"></a> |
+| Professor Layton and the New World of Steam (coming in 0.2.0) | `01007E301AA90000` | 1.0.1 | No |  |
 | Resident Evil 4 | `010099A00BC1E000` | 131072 | Yes |  |
 | Resident Evil 6 | `01002A000CD48000` | 2.0.0 | No | <a href="https://github.com/aldotms89"><img src="https://img.shields.io/badge/aldotms89-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="aldotms89"></a> |
 | Sea of Stars | `01008C0016544000` | 1.0.45861, 2.0.59001, 3.0.60151 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |

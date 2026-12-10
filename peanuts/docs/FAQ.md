@@ -331,6 +331,8 @@ The games tested for 0.1.1 were Link's Awakening, Echoes of Wisdom, Fire Emblem:
 
 0.2.0 also adds FINAL FANTASY TACTICS - The Ivalice Chronicles (update 1.5.0) and INAZUMA ELEVEN: Victory Road (7.0.0), both played on an AYN Thor with Turnip 27.0.0-R2: FINAL FANTASY TACTICS through the first battle turn at Orbonne at 59.5 fps, at the game's own 60 (it counts frames, so a lower cap slows it down); INAZUMA ELEVEN: Victory Road into its school scenes at 57-59 fps, with its frame rate from 20 to 120; its 3D scenes draw at the right brightness on every phone without an option. Qualcomm's own driver was not tried for either.
 
+0.2.0 also adds Professor Layton and the New World of Steam (update 1.0.1), the first Unreal Engine 5.8.1 game here, played on an AYN Thor with Turnip 27.0.0-R2 from a new save through the title and New Game into the opening of Chapter 1, at 59 fps in the opening; it steps by elapsed time (its game speed checked the same at 30 and 60), with 30 as the default, as on the Switch. Qualcomm's own driver was not tried.
+
 The 0.1.5 verification build was checked on an AYN Thor with Turnip v26.2.0 R5. Demon Slayer 2 reached the playable rooftop fight against Daki at about 30 fps. Tears of the Kingdom reached the opening cave and responded to movement. Kirby and the Forgotten Land prepared all 418 pipeline keys on its first launch, then reused the cache on relaunch. The other six additions have earlier, game-specific device checks.
 
 Settings › **About** › **Games** lists the games of the app you have installed, each with the version it builds.
