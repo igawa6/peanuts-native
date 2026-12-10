@@ -25,7 +25,7 @@ IMG = bytearray(0x5000); tabjumps = {}; jumps = {}   # the globals the recognize
 # PEANUTS(upstream-candidate): load the scheduled resolver and its instruction groups.
 scope = {'re': re, 'struct': struct, 'ARM64_OP_IMM': ARM64_OP_IMM, 'IMG': IMG, 'tabjumps': tabjumps, 'jumps': jumps,
          **{name: value for name, value in globals().items() if name.startswith('CS_GRP_')}}
-exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('num', 'copied_base', 'table_base', 'table_cands', 'forward_table_base', 'check_before_copy', 'jump_offsets', 'jump_adr_offsets', 'jump_zero_extended', 'jump_masked_pred', 'jump_masked_not', 'jump_scheduled_offsets', 'jump_guarded_paths')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)   # PEANUTS: jump_guarded_paths
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('num', 'copied_base', 'table_base', 'table_cands', 'forward_table_base', 'check_before_copy', 'jump_offsets', 'jump_adr_offsets', 'jump_zero_extended', 'jump_masked_pred', 'jump_masked_not', 'jump_scheduled_offsets', 'jump_guarded_paths', 'run_writes', 'run_targets', 'jump_masked_tbnz', 'jump_offsets_wide')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)   # PEANUTS: jump_guarded_paths; Resident Evil Revelations 2's two
 
 
 def mov(dst, src, wide=True): return (0xaa0003e0 if wide else 0x2a0003e0) | src << 16 | dst
@@ -675,3 +675,78 @@ class GuardedPaths(unittest.TestCase):
 # PEANUTS end
 
 if __name__ == '__main__': unittest.main()
+
+def tbnz_w(reg, bit, frm, to): return 0x37000000 | bit << 19 | (((to - frm) >> 2) & 0x3fff) << 5 | reg
+def ldrsw_idx(rt, rn, rm): return 0xb8a07800 | rm << 16 | rn << 5 | rt   # ldrsw xT, [xN, xM, lsl #2]
+
+
+def run_br18(name, words):
+    md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
+    ins = [p for i, word in enumerate(words) for p in md.disasm(struct.pack('<I', word), 4 * i)]
+    return scope[name](ins, next(i for i, p in enumerate(ins) if p.mnemonic == 'br' and p.op_str == 'x18'))
+
+
+class MaskedTbnz(unittest.TestCase):   # PEANUTS
+    """Resident Evil Revelations 2 v131072 main+0xc44180: tbnz w17,#3,exit; and x18,x17,#0xf; ldrsw x18,[x13,x18,lsl #2]; add x18,x18,x13; br x18 (8 entries)"""
+    TABLE = 0x4100
+    TARGETS = [0x24 + i * 4 for i in range(8)]
+
+    def setUp(self):
+        tabjumps.clear(); jumps.clear()
+        for i, t in enumerate(self.TARGETS): struct.pack_into('<i', IMG, self.TABLE + 4 * i, t - self.TABLE)
+
+    def words(self, **over):
+        w = [ADRP(13, 0, self.TABLE), ADDI(13, 13, self.TABLE & 0xfff),
+             tbnz_w(17, 3, 8, 32), 0x92400e32, NOP, ldrsw_idx(18, 13, 18), ADDR(18, 18, 13), BR(18), RET] + [NOP] * 10
+        for k, v in over.items(): w[int(k[1:])] = v
+        return w
+
+    def test_reads_two_to_the_bit_entries(self):
+        self.assertEqual(run_br18('jump_masked_tbnz', self.words()), self.TARGETS)
+
+    def test_the_bit_must_bound_the_mask(self):
+        for slot, word in ((2, tbnz_w(17, 2, 8, 32)), (2, tbnz_w(16, 3, 8, 32)), (3, 0x92400a32)):
+            with self.subTest(slot=slot, word=hex(word)):
+                self.assertIsNone(run_br18('jump_masked_tbnz', self.words(**{f'w{slot}': word})))
+
+    def test_a_write_to_the_index_inside_the_run_is_refused(self):
+        self.assertIsNone(run_br18('jump_masked_tbnz', self.words(w4=mov(18, 0))))
+        self.assertIsNone(run_br18('jump_masked_tbnz', self.words(w4=mov(13, 0))))
+
+    def test_a_branch_into_the_run_is_refused(self):
+        for target in (12, 16, 20, 24, 28):
+            with self.subTest(target=target):
+                self.assertIsNone(run_br18('jump_masked_tbnz', self.words(w8=B(32, target))))
+
+
+class OffsetsWide(unittest.TestCase):   # PEANUTS
+    """Resident Evil Revelations 2 v131072 main+0xd19b08: cmp w18,#N; b.hi exit; adrp + add x13; ldrsw x16,[x13,x18,lsl #2]; 16 other instructions; add x18,x16,x13; br x18"""
+    TABLE = 0x4200
+    TARGETS = [0x60 + i * 4 for i in range(4)]
+
+    def setUp(self):
+        tabjumps.clear(); jumps.clear()
+        for i, t in enumerate(self.TARGETS): struct.pack_into('<i', IMG, self.TABLE + 4 * i, t - self.TABLE)
+
+    def words(self, **over):
+        w = [cmp_w(18, 3), bhi(4, 92), ADRP(13, 8, self.TABLE), ADDI(13, 13, self.TABLE & 0xfff), ldrsw_idx(16, 13, 18)] + [NOP] * 16 + \
+            [ADDR(18, 16, 13), BR(18), RET] + [NOP] * 6
+        for k, v in over.items(): w[int(k[1:])] = v
+        return w
+
+    def test_reads_the_checked_count(self):
+        self.assertEqual(run_br18('jump_offsets_wide', self.words()), self.TARGETS)
+
+    def test_writes_inside_the_run_are_refused(self):
+        for slot, word in ((10, mov(16, 0)), (10, mov(13, 0)), (12, mov(13, 0))):
+            with self.subTest(slot=slot, word=hex(word)):
+                self.assertIsNone(run_br18('jump_offsets_wide', self.words(**{f'w{slot}': word})))
+
+    def test_a_base_not_from_adrp_and_add_is_refused(self):
+        self.assertIsNone(run_br18('jump_offsets_wide', self.words(w3=mov(13, 0))))
+
+    def test_a_branch_into_the_run_is_refused(self):
+        for target in (8, 16, 40, 84):
+            with self.subTest(target=target):
+                self.assertIsNone(run_br18('jump_offsets_wide', self.words(w23=B(92, target))))
+
