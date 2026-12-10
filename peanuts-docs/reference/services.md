@@ -903,6 +903,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) 4.0.1, local play between two Android devices (2026-11-29).
 - **Check:** `t_net_coop` (`dm/host/tests`).
 
+### Local wireless crashes in SetWirelessControllerRestriction
+
+- **Symptom:** Super Smash Bros. Ultimate, started with Peanuts Local (host or join), crashes when it opens Local Wireless: a null read at `sdk+0x2bd944`, called from `main+0x16a5f34`, right after the log's `h_ldn_Init -> 0` and `h_ldn_State -> 0x1`.
+- **Cause:** the game calls `nn::ldn::SetWirelessControllerRestriction` after `nn::ldn::Initialize`. `Initialize` is hooked and that call was not, so it ran the SDK's own code, which loads a service object that only the SDK's own `Initialize` makes.
+- **Fix:** hooked (`hle_offline.c`): it succeeds while a co-op node exists ([above](#opt-in-ldn-sessions-and-virtual-udp-sockets)) and fails without one, as the other `nn::ldn` calls do. There is no radio to share with wireless controllers here, so it sets nothing.
+- **Found on:** [Super Smash Bros. Ultimate](../../dm/games/01006A800016E000/README.md), local play between an AYN Thor (host) and a Galaxy S26 Ultra (station), 0.1.11 with this hook (2026-12-10).
+- **Check:** `t_net_coop` (`dm/host/tests`); `h_ldn_WlCtl -> 0` in each device's log.
+
 ### Local play drops a player in the middle of a race on devices with different panels
 
 - **Symptom:** in Mario Kart 8 Deluxe's local play between two Android devices, the lobby and the race start work, then one player leaves the room in the middle of the race (station: `Close`, then `ldn: state 5 -> 4`, the game's own disconnect reason 1; host: `node 1 left`). Every datagram arrived; nothing in the network failed.
