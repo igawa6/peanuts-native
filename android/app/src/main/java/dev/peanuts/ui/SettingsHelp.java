@@ -31,6 +31,7 @@ public final class SettingsHelp {
         put(m, "Build folder", "Where new builds are written, on the phone or on an SD card. The first folder is the default, and a game page can pick another.", null);
         put(m, "Frontend pictures", "The folder where your frontend, such as ES-DE or Cocoon, keeps the covers and pictures it scraped. Each game takes its cover and banner from there, and Game options › Pictures can still choose others. The app only reads the folder.", null);
         put(m, "Frontend folder", "A folder for frontends such as Cocoon. Each game ready to play gets a small file here, named after the game, that starts it. The app keeps the files current and changes only its own. Open it to turn it off.", null);
+        put(m, "Screenshot folder", "Where in-game screenshots and Switch Capture photos are saved and indexed into Android Gallery.", "Pictures/Peanuts Native");
         put(m, "Add folder", "Adds a folder with games, with updates and DLC, for builds, with your frontend's pictures, or for a frontend: it asks what is in it, then opens the folder picker. Add several in a row, on the phone and on an SD card.", null);
         put(m, "Folders", "One game's folders: where its game files, its pack and its saves are. With more than one game, it asks which game first.", null);
         put(m, "Rescan", "Reads the folders again, for games you added or removed while the app was open.", null);
@@ -65,6 +66,7 @@ public final class SettingsHelp {
         put(m, "Show / hide button", "The small button at the top centre of the game that hides the on-screen controls.", "On");
         put(m, "Controller: in-game panel", "How a controller opens the in-game menus: pressed, the game menu; held, the quick menu. By touch, swipe in from the left edge for the game menu or from the right edge for the quick menu.", "Home, or hold − and +");
         put(m, "Quick menu button", "A button of your own that opens the quick menu in a game at once. Home (on the AYN Thor: Back) still opens the game menu, and held the quick menu.", "Not set");
+        put(m, "Capture button", "Controller combo or single dedicated button that takes a Switch-style screenshot in any game and saves it to the screenshot folder. Combos such as L3 + R3 still pass their button presses through to the game; a custom single button is consumed so the game never sees it.", "Off");
         put(m, "Rumble", "Lets games rumble the controller, or the phone when no controller is connected.", "On");
         // Screens
         put(m, "Bottom screen", "On a device with a second screen: the game you are on, with Play and its page, while you are in the app. Off leaves that screen to Android.", "On");

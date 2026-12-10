@@ -626,6 +626,32 @@ final class Prefs {
     static String gameLang(Context c, String titleId) { return of(c).getString(gameKey("lang", titleId), null); }
     static void gameLang(Context c, String titleId, String code) { put(c, gameKey("lang", titleId), code); }
 
+    // PEANUTS(upstream-candidate): album screenshot folder and Switch-style Capture button/combo (off by default)
+    /** Screenshot / album root folder (Settings › Library › Folders › Screenshot folder); null = Pictures/Peanuts Native */
+    static String albumDir(Context c) { return of(c).getString("album_dir", null); }
+    static void albumDir(Context c, String path) { put(c, "album_dir", path != null && !path.isEmpty() ? path : null); }
+
+    /** Switch-style Capture trigger (0 = Off, 1 = L3 + R3, 2 = − + R1, 3 = − + L1, 4 = Custom single button) */
+    static final int CAPTURE_OFF = 0, CAPTURE_L3_R3 = 1, CAPTURE_SEL_R1 = 2, CAPTURE_SEL_L1 = 3, CAPTURE_CUSTOM = 4;
+    static final String[] CAPTURE_TRIGGER_NAMES = {"Off", "L3 + R3", "− + R1", "− + L1", "Assign a single controller button…"};
+    static int captureTrigger(Context c) {
+        int v = of(c).getInt("capture_trigger", CAPTURE_OFF);
+        return v < 0 || v > CAPTURE_CUSTOM ? CAPTURE_OFF : v;
+    }
+    static void captureTrigger(Context c, int mode) {
+        of(c).edit().putInt("capture_trigger", Math.max(0, Math.min(mode, CAPTURE_CUSTOM))).commit();
+    }
+    static int captureKey(Context c) { return of(c).getInt("capture_key", 0); }
+    static void captureKey(Context c, int keyCode) { of(c).edit().putInt("capture_key", keyCode).commit(); }
+    static String captureTriggerLabel(Context c) {
+        int m = captureTrigger(c);
+        if (m == CAPTURE_CUSTOM) {
+            int k = captureKey(c);
+            return k > 0 ? "Button: " + dev.peanuts.ui.QuickButton.name(k) : "Off";
+        }
+        return CAPTURE_TRIGGER_NAMES[m];
+    }
+
     static String gameEnv(Context c, String titleId) { return of(c).getString(gameKey("env", titleId), ""); }
     static void gameEnv(Context c, String titleId, String text) { put(c, gameKey("env", titleId), text == null || text.trim().isEmpty() ? null : text.trim()); }
 

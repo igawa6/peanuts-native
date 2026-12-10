@@ -394,6 +394,92 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private static boolean skipShown;
     private FrameLayout rootView;
+    // PEANUTS(upstream-candidate): album directory watcher, Popups confirmation, and Capture button/combo trigger
+    private File currentAlbumDir;
+    private boolean capDownA, capDownB;
+    private long capLastMs;
+    private android.os.FileObserver albumObserver, albumRootObserver;
+    private void stopAlbumObservers() {
+        if (albumObserver != null) { albumObserver.stopWatching(); albumObserver = null; }
+        if (albumRootObserver != null) { albumRootObserver.stopWatching(); albumRootObserver = null; }
+    }
+    private void onAlbumFileClosed(File dir, String name) {
+        if (name == null || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) return;
+        File f = new File(dir, name);
+        android.media.MediaScannerConnection.scanFile(getApplicationContext(), new String[]{f.getPath()}, new String[]{"image/png"}, null);
+        dev.peanuts.ui.Popups.success(this, "Capture taken.", "capture");
+    }
+    private void startDirWatch(File dir) {
+        if (albumObserver != null || dir == null || !dir.isDirectory()) return;
+        albumObserver = new android.os.FileObserver(dir, android.os.FileObserver.CLOSE_WRITE) {
+            @Override public void onEvent(int event, String name) { onAlbumFileClosed(dir, name); }
+        };
+        albumObserver.startWatching();
+    }
+    private void watchAlbumDir(File dir) {
+        currentAlbumDir = dir;
+        stopAlbumObservers();
+        if (dir == null) return;
+        if (dir.isDirectory()) { startDirWatch(dir); return; }
+        File parent = dir.getParentFile();
+        if (parent != null && parent.isDirectory()) {
+            String want = dir.getName();
+            albumRootObserver = new android.os.FileObserver(parent, android.os.FileObserver.CREATE) {
+                @Override public void onEvent(int event, String name) {
+                    if (want.equals(name) && dir.isDirectory()) startDirWatch(dir);
+                }
+            };
+            albumRootObserver.startWatching();
+        }
+    }
+    void takeScreenshot() {
+        if (!live()) {
+            dev.peanuts.ui.Popups.warning(this, "Live screenshot is not available for this run.", "capture");
+            return;
+        }
+        File dir = currentAlbumDir;
+        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) {
+            dev.peanuts.ui.Popups.warning(this, "Could not create screenshot folder.", "capture");
+            return;
+        }
+        startDirWatch(dir);
+        long now = System.currentTimeMillis();
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.US);
+        File out = new File(dir, sdf.format(new java.util.Date(now)) + ".png");
+        try (java.io.FileWriter w = new java.io.FileWriter(runCtl, true)) {
+            w.write("screenshot " + out.getPath() + "\n");
+        } catch (IOException ex) {
+            dev.peanuts.ui.Popups.warning(this, "Could not take screenshot.", "capture");
+        }
+    }
+    private boolean handleCaptureKey(KeyEvent e) {
+        int mode = Prefs.captureTrigger(this);
+        if (mode == Prefs.CAPTURE_OFF) return false;
+        int k = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN, up = e.getAction() == KeyEvent.ACTION_UP;
+        if (!down && !up) return false;
+        if (mode == Prefs.CAPTURE_CUSTOM) {
+            int custom = Prefs.captureKey(this);
+            if (custom <= 0 || k != custom || !dev.peanuts.ui.QuickButton.fromController(e)) return false;
+            if (down && e.getRepeatCount() == 0) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - capLastMs >= 600) { capLastMs = now; takeScreenshot(); }
+            }
+            return true;   // consume dedicated capture button so the game never sees it
+        }
+        if (!gamepad(e.getSource())) return false;
+        int keyA = mode == Prefs.CAPTURE_L3_R3 ? KeyEvent.KEYCODE_BUTTON_THUMBL : KeyEvent.KEYCODE_BUTTON_SELECT;
+        int keyB = mode == Prefs.CAPTURE_L3_R3 ? KeyEvent.KEYCODE_BUTTON_THUMBR
+                : mode == Prefs.CAPTURE_SEL_R1 ? KeyEvent.KEYCODE_BUTTON_R1 : KeyEvent.KEYCODE_BUTTON_L1;
+        if (k == keyA) capDownA = down;
+        else if (k == keyB) capDownB = down;
+        else return false;
+        if (down && e.getRepeatCount() == 0 && capDownA && capDownB) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - capLastMs >= 600) { capLastMs = now; takeScreenshot(); }
+        }
+        return false;   // let single-button presses still work normally in games
+    }
     private final Runnable skipRun = this::skipTick;
     private void skipTick() {
         if (skipShown || rootView == null) return;
@@ -799,6 +885,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         langNote = lang != null && !lang.equals(GameLanguage.env(Prefs.gameLang(this, id), GameSettings.phoneTag()))   // PEANUTS: #639
                 ? "[nxlaunch] game language: " + lang + " (the game's NACP languages 0x" + Integer.toHexString(langs) + " lack the one asked for)" : null;
         env.addAll(Users.env(Users.list(this), dev.peanuts.users.WhoPlaysActivity.startUser(this, getIntent(), Users.defaultUid(this))));   // PEANUTS: Settings › Users: the users the game's account calls list and its user selector offers (hle_account.c), and the one it starts with: the one Who's playing? picked
+        // PEANUTS(upstream-candidate): pass DM_ALBUM_DIR using human-readable game name and watch lazily for saved screenshots
+        String albumRoot = Prefs.albumDir(this);
+        String rawName = getIntent().getStringExtra("name");
+        String albumFolder = rawName != null ? rawName.replaceAll("[\\\\/:*?\"<>|]+", " ").replaceAll("\\s+", " ").trim() : "";
+        if (albumFolder.isEmpty()) albumFolder = id;
+        File defaultRoot = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Peanuts Native");
+        File albumDir = new File(albumRoot != null ? new File(albumRoot) : defaultRoot, albumFolder);
+        env.add("DM_ALBUM_DIR=" + albumDir.getPath());
+        watchAlbumDir(albumDir);
         return gpuNote;
     }
     private String readinessLine;
@@ -1347,6 +1442,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         UserPicker.gone(this);
         CtrlScreen.gone(this);
         ui.removeCallbacksAndMessages(null);
+        // PEANUTS(upstream-candidate): stop album FileObservers on destroy
+        stopAlbumObservers();
         if (rumble != null) rumble.stopAll();
         if (padMotion != null) { padMotion.release(); padMotion = null; }
         if (inputManager != null) inputManager.unregisterInputDeviceListener(this);
@@ -1824,6 +1921,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * while the panel takes the controller (their releases go to the panel)
      */
     private void releaseGameInput() {
+        capDownA = capDownB = false;   // PEANUTS(upstream-candidate): clear held capture combo keys when game loses pad
         if (!input) return;
         for (Map.Entry<Integer, HashSet<Integer>> d : gameKeys.entrySet()) for (int k : d.getValue()) Native.key(d.getKey(), k, false);
         gameKeys.clear();
@@ -1835,6 +1933,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     void pause() {
         if (!started || paused) return;
         paused = true;
+        capDownA = capDownB = false;   // PEANUTS(upstream-candidate): clear held capture combo keys on pause
         Native.lifecycle(4);
         Native.motionStop();
         if (padMotion != null) padMotion.pause();
@@ -2039,6 +2138,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (e.getAction() == KeyEvent.ACTION_UP && (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_START)) unpause();
             return true;
         }
+        // PEANUTS(upstream-candidate): universal Switch-style Capture button / gamepad combo
+        if (handleCaptureKey(e)) return true;
         // Back from the phone and keyboard keys stay with the launcher: the host takes only pad buttons
         // A device without a player gets one from its first pad key (PadOrder.active: a phone's own gamepad-like device that never sends one takes none)
         if (input && gamepad(e.getSource()) && e.getDevice() != null && !e.getDevice().isVirtual()

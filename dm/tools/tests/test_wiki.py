@@ -21,6 +21,8 @@ UNDOCUMENTED = {
     'Resolution scale': 'Peanuts Native: DM_RES_SCALE (ResScale.java, PEANUTS.md)',
     'Questions and answers': 'Peanuts Native: the row that opens its own FAQ (peanuts/docs/FAQ.md) where upstream\'s opens this wiki',
     'amiibo': 'Peanuts Native: the game\'s amiibo switch in its Game options (peanuts/docs/AMIIBO.md)',
+    'Screenshot folder': 'Peanuts Native: Android screenshot destination folder (Prefs.screenshotDir)',
+    'Capture button': 'Peanuts Native: Android controller Capture button binding (Prefs.captureButton)',
     # PEANUTS end
 }
 BAD_CHARS = set('›⋯−✕')   # > as a single quote, midline ellipsis, minus sign, multiplication X: Forgejo flags them as ambiguous

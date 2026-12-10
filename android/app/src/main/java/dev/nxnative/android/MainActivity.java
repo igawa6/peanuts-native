@@ -44,7 +44,8 @@ import java.util.Locale;
  * readable width, centered on a wide window. The activity handles rotation itself (configChanges), so a size change builds the page again (onConfigurationChanged).
  */
 public final class MainActivity extends Activity {
-    private static final int PICK_GAME = 1, PICK_PACK = 2, PICK_DLL = 3, PICK_DRIVER = 4, PICK_NUP = 5, PICK_NUP_HERE = 6;
+    // PEANUTS(upstream-candidate): request code for Settings > System > Screenshot folder picker
+    private static final int PICK_GAME = 1, PICK_PACK = 2, PICK_DLL = 3, PICK_DRIVER = 4, PICK_NUP = 5, PICK_NUP_HERE = 6, PICK_ALBUM = 98;
 
     private final List<Game> games = new ArrayList<>();
     private LinearLayout gameBox;   // the game cards (refresh)
@@ -438,6 +439,63 @@ public final class MainActivity extends Activity {
         advRow.value(AdvancedSettings.count(this, null) == 0 ? "Search every switch; each starts at Auto" : AdvancedSettings.count(this, null) + " set");
         sys.addView(advRow.view);
         sys.addView(new Ui.Setting(this, "📁", "Folders", v -> Folders.dialog(this)).value("Game, pack and save folders").chevron(this).view);
+        // PEANUTS(upstream-candidate): Screenshot folder picker and Switch-style Capture button/combo in Settings > System
+        Ui.Setting albumRow = new Ui.Setting(this, "📷", "Screenshot folder", null).chevron(this);
+        albumRow.view.setOnClickListener(v -> {
+            String cur = Prefs.albumDir(this);
+            String[] opts = cur == null ? new String[] {"Pick a folder…"} : new String[] {"Pick a folder…", "Reset to default (Pictures/Peanuts Native)"};
+            new PadFocus.Builder(this).setTitle("Screenshot folder")
+                    .setItems(opts, (d, w) -> {
+                        if (w == 0) pickFolder(PICK_ALBUM, "Pick the folder where in-game screenshots are saved");
+                        else { Prefs.albumDir(this, null); albumRow.value("Pictures/Peanuts Native"); }
+                    }).setNegativeButton("Cancel", null).show();
+        });
+        albumRow.value(Prefs.albumDir(this) != null ? Prefs.albumDir(this) : "Pictures/Peanuts Native");
+        sys.addView(albumRow.view);
+        Ui.Setting capRow = new Ui.Setting(this, "📸", "Capture button", null).chevron(this);
+        capRow.view.setOnClickListener(v -> {
+            new PadFocus.Builder(this).setTitle("Capture button (Switch screenshot)")
+                    .setItems(Prefs.CAPTURE_TRIGGER_NAMES, (d, w) -> {
+                        if (w == Prefs.CAPTURE_CUSTOM) {
+                            android.app.AlertDialog waitDlg = new PadFocus.Builder(this)
+                                    .setTitle("Press a controller button")
+                                    .setMessage("Press the button you want to use as the Nintendo Switch Capture button.")
+                                    .setNegativeButton("Cancel", null)
+                                    .create();
+                            waitDlg.setOnKeyListener((dlg, keyCode, ev) -> {
+                                if (ev.getAction() != KeyEvent.ACTION_DOWN || ev.getRepeatCount() > 0) return false;
+                                if (!dev.peanuts.ui.QuickButton.fromController(ev)) return false;
+                                String why = dev.peanuts.ui.QuickButton.refused(keyCode);
+                                if (why != null) { dev.peanuts.ui.Popups.warning(this, why, "capture-key"); return true; }
+                                if (keyCode == dev.peanuts.ui.QuickButton.key(this)) {
+                                    dev.peanuts.ui.Popups.warning(this, "That button already opens the quick menu.", "capture-key");
+                                    return true;
+                                }
+                                Runnable save = () -> {
+                                    Prefs.captureKey(this, keyCode);
+                                    Prefs.captureTrigger(this, Prefs.CAPTURE_CUSTOM);
+                                    capRow.value(Prefs.captureTriggerLabel(this));
+                                };
+                                dlg.dismiss();
+                                if (dev.peanuts.ui.QuickButton.games(keyCode)) {
+                                    new PadFocus.Builder(this).setTitle("Use " + dev.peanuts.ui.QuickButton.name(keyCode) + "?")
+                                            .setMessage("Games use " + dev.peanuts.ui.QuickButton.name(keyCode) + ". While assigned to screenshots, the game won't receive it.")
+                                            .setPositiveButton("Use anyway", (d2, w2) -> save.run())
+                                            .setNegativeButton("Cancel", null).show();
+                                } else {
+                                    save.run();
+                                }
+                                return true;
+                            });
+                            waitDlg.show();
+                        } else {
+                            Prefs.captureTrigger(this, w);
+                            capRow.value(Prefs.captureTriggerLabel(this));
+                        }
+                    }).setNegativeButton("Cancel", null).show();
+        });
+        capRow.value(Prefs.captureTriggerLabel(this));
+        sys.addView(capRow.view);
         sys.addView(new Ui.Setting(this, "🧹", "Storage", v -> StorageUi.dialog(this)).value("Remove leftovers and old files; never saves").chevron(this).view);   // (StorageUi.java)
         // some phones stop or slow a background job once the screen is off (GitHub discussion 58): Home keeps the screen on while preparing (Ondevice), the service its wake lock
         sys.addView(new Ui.Setting(this, "🔆", "Keep the screen on while preparing", null).toggle(this, Prefs.keepScreenPreparing(this), (b, on) -> Prefs.keepScreenPreparing(this, on))
@@ -1170,6 +1228,8 @@ public final class MainActivity extends Activity {
         File dir = new File(path);
         if (Folders.activityResult(this, request, dir)) return;
         if (PackUi.activityResult(this, request, dir)) return;
+        // PEANUTS(upstream-candidate): save chosen screenshot folder
+        if (request == PICK_ALBUM) { Prefs.albumDir(this, dir.getPath()); build(); return; }
         if (request == PICK_GAME) gamePicked(dir);
         else if (request == PICK_PACK && pendingGame != null) { pendingPackPick = dir; addWithPack(pendingGame, pendingId, dir); }
     }
