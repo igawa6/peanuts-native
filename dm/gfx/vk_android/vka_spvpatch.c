@@ -2050,6 +2050,17 @@ done:
 }
 #undef QX_OP
 
+// The c0 word a value was loaded from: through bitcasts and a load to an access chain {c0, 0, <constant word>, 0}; -1 for anything else (vka_spv_cs_img_ubo's subtrahend check)
+static int c0_slot(const uint32_t *w, const uint32_t *def_at, const uint8_t *is_const, const uint32_t *cval, uint32_t bound, uint32_t c0_var, uint32_t id) {
+    for (int step = 0; step < 8 && id < bound && def_at[id]; step++) {
+        const uint32_t *d = w + def_at[id]; uint32_t op = d[0] & 0xffff, len = d[0] >> 16;
+        if ((op == OpBitcast && len == 4) || (op == OpLoad && len >= 4)) { id = d[3]; continue; }
+        if ((op == OpAccessChain || op == OpInBoundsAccessChain) && len == 7 && d[3] == c0_var && d[4] < bound && is_const[d[4]] && cval[d[4]] == 0 &&
+            d[5] < bound && is_const[d[5]] && d[6] < bound && is_const[d[6]] && cval[d[6]] == 0) return (int)cval[d[5]];
+        return -1;
+    }
+    return -1;
+}
 // Compute shaders whose bindless storage image handles come from constant byte offsets of a UBO_PTR buffer (c0[33 + reg]):
 // Ryujinx cannot trace through UBO_PTR global loads, so it emits a 32-element storage image array (cp_i*_cb0_40000000_) with UMin(tid, 31)
 // that the build marks BF_NOSLOT (bound as null). Each resolved access chain is replaced by a scalar storage image variable at a Set 0 binding
@@ -2077,13 +2088,12 @@ uint32_t *vka_spv_cs_img_ubo(const uint32_t *w, size_t nw,
     uint32_t *ac_site = calloc(bound, 4);      // 1 + site index for each rewritten OpAccessChain id
     uint8_t *drop_nu = calloc(bound, 1);       // 1 for OpLoad ids whose NonUniform decoration should be dropped
     uint8_t *var_bad = calloc(bound, 1);       // 1 if a noslot array variable has any non-resolvable or non-AccessChain use
-    uint32_t *img_written = calloc(bound, 1);  // reuse as uint8_t below
     uint8_t *dead_var = calloc(bound, 1);
     uint8_t *load_site = calloc(bound, 1);     // 1 + site index for OpLoad of a rewritten access chain
     vec_t o = {0};
     const char *why = NULL;
     if (!dset || !dbind || !cval || !def_at || !has_set || !has_bind || !is_i32_ty || !is_const ||
-        !uboptr_reg || !noslot_idx || !ac_site || !drop_nu || !var_bad || !img_written || !dead_var || !load_site) {
+        !uboptr_reg || !noslot_idx || !ac_site || !drop_nu || !var_bad || !dead_var || !load_site) {
         why = "out of memory"; goto done;
     }
     for (uint32_t i = 0; i < bound; i++) { uboptr_reg[i] = -1; noslot_idx[i] = -1; }
@@ -2157,14 +2167,14 @@ uint32_t *vka_spv_cs_img_ubo(const uint32_t *w, size_t nw,
                 if (dop == OpLoad && dlen >= 4) { cur = d[3]; continue; }
                 if ((dop == OpAccessChain || dop == OpInBoundsAccessChain) && dlen == 6 && d[3] < bound && uboptr_reg[d[3]] >= 0) {
                     int16_t ureg = uboptr_reg[d[3]];
-                    uint32_t sc = d[5], byte_off = 0; int saw_shr = 0;
+                    uint32_t sc = d[5], byte_off = 0, sub = 0; int saw_shr = 0;
                     for (int s2 = 0; s2 < 12 && sc < bound && def_at[sc]; s2++) {
                         const uint32_t *sd = w + def_at[sc]; uint32_t sop = sd[0] & 0xffff, slen = sd[0] >> 16;
                         if (sop == OpBitcast && slen == 4) { sc = sd[3]; continue; }
                         if (sop == CI_OpShiftRightLogical && slen == 5 && sd[4] < bound && is_const[sd[4]] && cval[sd[4]] == 2) {
                             saw_shr = 1; sc = sd[3]; continue;
                         }
-                        if (sop == CI_OpISub && slen == 5) { sc = sd[3]; continue; }
+                        if (sop == CI_OpISub && slen == 5 && !sub) { sub = sd[4]; sc = sd[3]; continue; }   // (base + off) - base: the subtrahend is checked below
                         if (sop == CI_OpIAdd && slen == 5) {
                             if (sd[4] < bound && is_const[sd[4]]) { byte_off += cval[sd[4]]; sc = sd[3]; continue; }
                             if (sd[3] < bound && is_const[sd[3]]) { byte_off += cval[sd[3]]; sc = sd[4]; continue; }
@@ -2175,7 +2185,7 @@ uint32_t *vka_spv_cs_img_ubo(const uint32_t *w, size_t nw,
                             sd[4] < bound && is_const[sd[4]] && cval[sd[4]] == 0 &&
                             sd[5] < bound && is_const[sd[5]] && cval[sd[5]] == (uint32_t)(33 + ureg) &&
                             sd[6] < bound && is_const[sd[6]] && cval[sd[6]] == 0) {
-                            if (saw_shr && byte_off <= 0xFFFFu) { found_reg = ureg; found_off = byte_off; ok_trace = 1; }
+                            if (saw_shr && byte_off <= 0xFFFFu && (!sub || c0_slot(w, def_at, is_const, cval, bound, c0_var, sub) == 33 + ureg)) { found_reg = ureg; found_off = byte_off; ok_trace = 1; }
                             break;
                         }
                         break;
@@ -2246,10 +2256,17 @@ uint32_t *vka_spv_cs_img_ubo(const uint32_t *w, size_t nw,
     for (size_t i = 5; i < nw;) {
         uint32_t op = w[i] & 0xffff, len = w[i] >> 16; const uint32_t *in = w + i;
         if (op == OpEntryPoint && ver >= 0x10400) {
-            uint32_t tmp[64]; uint32_t tn = 0;
-            for (uint32_t k = 1; k < len && tn < 64; k++) if (in[k] >= bound || !dead_var[in[k]]) tmp[tn++] = in[k];
-            for (int k = 0; k < clean_n && tn < 64; k++) tmp[tn++] = new_var[k];
-            if (!put(&o, ((tn + 1) << 16) | OpEntryPoint) || !put_n(&o, tmp, tn)) { why = "out of memory"; goto done; }
+            // the execution model, the entry's id and its name string are kept as they are; only the interface ids after the string are dropped or added
+            uint32_t ifc = 3; while (ifc < len && (in[ifc] & 0xff000000u)) ifc++;   // the word that ends the string (its last byte 0)
+            if (ifc >= len) { why = "entry point name not terminated"; goto done; }
+            ifc++;
+            uint32_t tn = ifc - 1;
+            for (uint32_t k = ifc; k < len; k++) if (in[k] >= bound || !dead_var[in[k]]) tn++;
+            tn += (uint32_t)clean_n;
+            if (tn + 1 > 0xffff) { why = "entry point too long"; goto done; }
+            if (!put(&o, ((tn + 1) << 16) | OpEntryPoint) || !put_n(&o, in + 1, ifc - 1)) { why = "out of memory"; goto done; }
+            for (uint32_t k = ifc; k < len; k++) if ((in[k] >= bound || !dead_var[in[k]]) && !put(&o, in[k])) { why = "out of memory"; goto done; }
+            if (clean_n && !put_n(&o, new_var, (size_t)clean_n)) { why = "out of memory"; goto done; }
             i += len; continue;
         }
         if (i == first_annot) {
@@ -2285,7 +2302,7 @@ uint32_t *vka_spv_cs_img_ubo(const uint32_t *w, size_t nw,
     *out_nw = o.n;
 done:
     free(dset); free(dbind); free(cval); free(def_at); free(has_set); free(has_bind); free(is_i32_ty); free(is_const);
-    free(uboptr_reg); free(noslot_idx); free(ac_site); free(drop_nu); free(var_bad); free(img_written); free(dead_var); free(load_site);
+    free(uboptr_reg); free(noslot_idx); free(ac_site); free(drop_nu); free(var_bad); free(dead_var); free(load_site);
     if (why) { if (err && errn) snprintf(err, errn, "%s", why); free(o.w); return NULL; }
     if (!nsites || !*nsites) { free(o.w); return NULL; }
     return o.w;

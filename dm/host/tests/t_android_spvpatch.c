@@ -873,6 +873,24 @@ int main(void) {
             if (val) CHECK(validate(ci, cn, "cs img ubo"), "cs img ubo rewritten module valid");
             free(ci);
         }
+        {   // the first site's (base + 36) - base with another subtrahend (the constant 72): refused, and with it the array's other site (the variable is left as built)
+            uint32_t m[336]; memcpy(m, CS_IMG_UBO_OK, sizeof m); int hit = 0;
+            for (size_t i = 5; i + 4 < 336; i++) if (m[i] == 0x00050082 && m[i + 2] == 0x29 && m[i + 4] == 0x27) { m[i + 4] = 0x22; hit = 1; break; }
+            ns = 0; cn = 0; cerr[0] = 0;
+            uint32_t *cs = hit ? vka_spv_cs_img_ubo(m, 336, ub_binds, ub_regs, 1, 0u, ns_binds, 1, (1ull << 0) | (1ull << 1) | (1ull << 4), sites, 8, &ns, &cn, cerr, sizeof cerr) : NULL;
+            CHECK(hit && !cs && ns == 0, "cs img ubo refuses a subtrahend other than the slot's base (cs=%p ns=%d)", (void *)cs, ns);
+            free(cs);
+        }
+        {   // SPIR-V 1.4: the entry point keeps its model, id and name and lists the new variables as its interface
+            uint32_t m[336]; memcpy(m, CS_IMG_UBO_OK, sizeof m); m[1] = 0x00010400;
+            ns = 0; cn = 0; cerr[0] = 0;
+            uint32_t *c4 = vka_spv_cs_img_ubo(m, 336, ub_binds, ub_regs, 1, 0u, ns_binds, 1, (1ull << 0) | (1ull << 1) | (1ull << 4), sites, 8, &ns, &cn, cerr, sizeof cerr);
+            int ep_ok = 0;
+            for (size_t i = 5; c4 && i < cn && (c4[i] >> 16); i += c4[i] >> 16)
+                if ((c4[i] & 0xffff) == 15) { ep_ok = (c4[i] >> 16) == 7 && c4[i + 1] == 5 && c4[i + 2] == 2 && c4[i + 3] == 0x6e69616d && c4[i + 4] == 0 && c4[i + 5] == 0x38 && c4[i + 6] == 0x39; break; }
+            CHECK(c4 && ns == 2 && ep_ok, "cs img ubo 1.4 entry point: model, id, name kept, 2 new interface ids (ns=%d err=%s)", ns, cerr);
+            free(c4);
+        }
         ns = 0; cn = 0; cerr[0] = 0;
         uint32_t *cd = vka_spv_cs_img_ubo(CS_IMG_UBO_DYN, sizeof CS_IMG_UBO_DYN / 4, ub_binds, ub_regs, 1, 0u, ns_binds, 1, (1ull << 4), sites, 8, &ns, &cn, cerr, sizeof cerr);
         CHECK(!cd && ns == 0, "cs img ubo refuses dynamic non-UBO index (cd=%p ns=%d)", (void *)cd, ns);
