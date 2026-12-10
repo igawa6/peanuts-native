@@ -1,4 +1,4 @@
-# kind: evidence  WWE 2K18 shaders (provisional profile) (GLSLC in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
+# kind: evidence  WWE 2K18 shaders (GLSLC in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
 # column 5 records where each key first appears; no PC shader pairing supplied
 package	index	stage	dm_ctl_sha16	source
 cs_pac.bin	0	compute	c38ec412151975fa	/pac/shader/nx/ysh_nx.pac#GLSLC@0x10027c0
