@@ -43,6 +43,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** a NULL registration publishes a false buffer-texture flag, including when a view is supplied. Live registrations still use the view's target override. `test_vka_tex_registration.py` executes the production registration functions under UBSan, checking register/clear, view overrides, dirty tracking and version updates.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md), Android with Turnip. A 90-second run of the correction reaches the title and menus at about 60 fps, including a NULL registration, with no recorded crash; race stability remains unchecked.
 
+### Pool registrations applied ahead of the frame the replay worker records (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** (Android) a frame drawn with textures, images or samplers of the game's next frame, where the game registers the same pool slots again every frame: single-frame wrong lighting data (OCTOPATH TRAVELER's light data on the sea, issue #1047).
+- **Cause:** with the replay worker (`DM_VK_WORKER`, default on) the game's thread runs up to `DM_VK_WORKER_FRAMES` presents ahead of the recording, but `mtl_reg_tex`, `mtl_reg_image` and `mtl_reg_samp` wrote the registration tables at once, under the frame the worker was still recording.
+- **Fix:** the registrations are queued in the order made (`vka_worker.c` `reg_defer`), each job notes how many came before it, and the worker applies those before it replays the job (`reg_drain_to`). The pool's generation is taken when the game registers, so an entry applied after its pool was finalized reads as such. While any registration is queued, new ones queue too (also with the switch turned off live). On the game's thread, only the frame capture (`DM_NVN_CAPTURE`: `nvn_cap_submit`, `nvn_cap_present`) reads the tables; with it, registrations are applied at once as before. `DM_VK_WORKER_REG=0` (live) applies them at once. `test_vka_worker_reg.py` runs the queue.
+- **Found on:** [OCTOPATH TRAVELER](../../dm/games/010057D006492000/README.md) (issue #1047), Galaxy Z Fold 8 (Adreno 840).
+
 ### Texture objects copied into command records
 
 - **Symptom:** Metal aborts on a texture descriptor with an absurd size (`height (1869367126) greater than … 16384`).

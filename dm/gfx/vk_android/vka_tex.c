@@ -3861,7 +3861,7 @@ static void dirty(int **list, int *n, int *cap, uint8_t **flag, int nslots, int 
     if (*n == *cap) { *cap = *cap ? *cap * 2 : 256; *list = realloc(*list, (size_t)*cap * sizeof **list); }
     (*list)[(*n)++] = id;
 }
-static void treg(int id, const tex_t *t, const view_t *v, int img) {
+static void treg(int id, const tex_t *t, const view_t *v, int img, uint64_t pgen) {   // PEANUTS: pgen, the pool's generation when the game registered (DM_VK_WORKER_REG)
     if (id <= 0) return;
     pthread_mutex_lock(&g_tmu);
     treg_ent *e = treg_add(id);
@@ -3872,7 +3872,7 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
     if (!t) {
         static _Atomic int n; if (!atomic_exchange(&n, 1)) VLOG("texture ID %d registered with no texture (a %s registration of NULL): the ID is cleared, its slot the null view", id, img ? "RegisterImage" : "RegisterTexture");
         memset(e, 0, sizeof *e);
-    } else { e->t = *t; e->has_v = v != NULL; if (v) e->v = *v; e->img = (uint8_t)img; e->pgen = nvn_pool_live(t->pool, NULL, NULL); }
+    } else { e->t = *t; e->has_v = v != NULL; if (v) e->v = *v; e->img = (uint8_t)img; e->pgen = pgen; }
     if (id >= TREG_GPU) { pthread_mutex_unlock(&g_tmu); return; }   // PEANUTS(upstream-candidate): directly bound; not addressable in Vulkan set 1
     if (g_gpu_end <= id) g_gpu_end = id + 1;
     dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, 1 << 20, id);
@@ -3891,9 +3891,14 @@ int vka_tex_id_is_buffer(int id) {   // PEANUTS(upstream-candidate): The lock-fr
     }
     return id > 0 && id < (1 << 20) && g_tisbuf && atomic_load_explicit(&g_tisbuf[id], memory_order_acquire);
 }
-void mtl_reg_tex(int id, const tex_t *t, const view_t *v) { treg(id, t, v, 0); }
-void mtl_reg_image(int id, const tex_t *t, const view_t *v) { treg(id, t, v, 1); }
-void mtl_reg_samp(int id, const samp_par *p) {
+// PEANUTS begin: with the replay worker up the game's registrations are applied on the worker, in submission order (vka_worker.c reg_defer, DM_VK_WORKER_REG)
+static uint64_t pgen_of(const tex_t *t) { return t ? nvn_pool_live(t->pool, NULL, NULL) : 0; }
+void mtl_reg_tex(int id, const tex_t *t, const view_t *v) { uint64_t g = pgen_of(t); if (!vka_worker_defer_reg_tex(id, t, v, 0, g)) treg(id, t, v, 0, g); }
+void mtl_reg_image(int id, const tex_t *t, const view_t *v) { uint64_t g = pgen_of(t); if (!vka_worker_defer_reg_tex(id, t, v, 1, g)) treg(id, t, v, 1, g); }
+void mtl_reg_samp(int id, const samp_par *p) { if (!vka_worker_defer_reg_samp(id, p)) vka_tex_reg_samp_now(id, p); }
+void vka_tex_reg_tex_now(int id, const tex_t *t, const view_t *v, int img, uint64_t pgen) { treg(id, t, v, img, pgen); }
+// PEANUTS end
+void vka_tex_reg_samp_now(int id, const samp_par *p) {   // PEANUTS: was mtl_reg_samp
     if (id < 0 || id >= 4096 * 8) return;   // PEANUTS(upstream-candidate): 32,768 sampler IDs, every pool's span (bindless_init_once)
     pthread_mutex_lock(&g_tmu);
     if (id >= g_nsreg) { int n = g_nsreg ? g_nsreg : 256; while (n <= id) n *= 2; g_sreg = realloc(g_sreg, (size_t)n * sizeof *g_sreg); memset(g_sreg + g_nsreg, 0, (size_t)(n - g_nsreg) * sizeof *g_sreg); g_nsreg = n; }

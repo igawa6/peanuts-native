@@ -628,6 +628,7 @@ DM_VK_VIN_SKIP	developer	Graphics			text			both
 DM_VK_VWIN	developer	Graphics			text			both						
 DM_VK_WORKER	developer	Graphics			text			both						
 DM_VK_WORKER_FRAMES	developer	Memory			text			both						
+DM_VK_WORKER_REG	developer	Graphics			text			both						
 DM_VK_XFB	developer	Graphics			text			both						
 DM_VK_XP_TS	developer	Diagnostics			text			both						
 DM_VK_ZEROLOG	developer	Diagnostics			text			both						
