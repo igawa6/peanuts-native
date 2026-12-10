@@ -364,13 +364,13 @@ public final class MainActivity extends Activity {
                 .toggle(this, Prefs.overlay(this), (b, on) -> { Prefs.overlay(this, on); refreshSettings(); });
         play.addView(overlayRow.view);
         Ui.Setting touch = new Ui.Setting(this, "🎮", "On-screen controls", null).chevron(this);
-        touch.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle("On-screen controls")
+        touch.view.setOnClickListener(v -> new dev.peanuts.ui.Sheet(this).setTitle("On-screen controls")
                 .setSingleChoiceItems(TouchControls.MODE_NAMES, TouchControls.mode(this), (d, w) -> { TouchControls.mode(this, w); touch.value(touchLabel(w)); d.dismiss(); })
                 .setNegativeButton("Cancel", null).show());
         touch.value(touchLabel(TouchControls.mode(this)));
         ctl.addView(touch.view);
         Ui.Setting rot = new Ui.Setting(this, "🔄", "Screen rotation", null).chevron(this);
-        rot.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle("Screen rotation")
+        rot.view.setOnClickListener(v -> new dev.peanuts.ui.Sheet(this).setTitle("Screen rotation")
                 .setSingleChoiceItems(Prefs.ROTATION_NAMES, Prefs.rotationAuto(this) ? 1 : 0, (d, w) -> { Prefs.rotationAuto(this, w == 1); rot.value(rotationLabel(w == 1)); d.dismiss(); })
                 .setNegativeButton("Cancel", null).show());
         rot.value(rotationLabel(Prefs.rotationAuto(this)));
@@ -379,7 +379,7 @@ public final class MainActivity extends Activity {
                 .value("The small button at the top centre that hides the on-screen controls").view);
         // How a controller opens the in-game panel (PadPanel); the panel opens by touch with a swipe in from the right edge or Back
         Ui.Setting padPanel = new Ui.Setting(this, "🎛️", "Controller: in-game panel", null).chevron(this);
-        padPanel.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle("Open the in-game panel with a controller")
+        padPanel.view.setOnClickListener(v -> new dev.peanuts.ui.Sheet(this).setTitle("Open the in-game panel with a controller")
                 .setSingleChoiceItems(PadPanel.OPEN_NAMES, Prefs.panelPad(this), (d, w) -> { Prefs.panelPad(this, w); padPanel.value(padPanelLabel(w)); d.dismiss(); })
                 .setNegativeButton("Cancel", null).show());
         padPanel.value(padPanelLabel(Prefs.panelPad(this)));
@@ -406,7 +406,7 @@ public final class MainActivity extends Activity {
                 w -> GameUpscaler.sharpDefault(this, GameUpscaler.SHARPS[w]))).chevron(this);
         perf.addView(sharpRow.view);
         Ui.Setting crt = new Ui.Setting(this, "📼", "CRT filter", null).chevron(this);   // PEANUTS: the default for every game (CrtFilter)
-        crt.view.setOnClickListener(v -> new PadFocus.Builder(this).setTitle("CRT filter")
+        crt.view.setOnClickListener(v -> new dev.peanuts.ui.Sheet(this).setTitle("CRT filter")
                 .setSingleChoiceItems(CrtFilter.MODES, CrtFilter.mode(this), (d, w) -> { CrtFilter.modeDefault(this, w); crt.value(CrtFilter.label(w)); d.dismiss(); })
                 .setNegativeButton("Cancel", null).show());
         crt.value(CrtFilter.label(CrtFilter.mode(this)));
@@ -580,6 +580,7 @@ public final class MainActivity extends Activity {
         Updater.resume(this);   // back from "Install unknown apps" with an update download waiting
         dev.peanuts.ui.LibrarySettings.resume(this);   // PEANUTS: back from Android's All files access page: a firmware folder picked before the access is read now (GitHub issue #42)
         ExitWatch.resume(this);
+        dev.peanuts.play.PlayMode.renew(this);   // the Nextendo game token renewed in the background, so the next Play reads a fresh one
         updateTick();   // a game that ended unexpectedly: "The game stopped unexpectedly", once (and every 2 s while a game runs and Home shows)
     }
 
@@ -1012,7 +1013,7 @@ public final class MainActivity extends Activity {
 
     boolean needAccess() {
         if (Environment.isExternalStorageManager()) return false;
-        new PadFocus.Builder(this).setTitle("Allow file access").setMessage("The app needs All files access to read your game dump. Allow it, then come back.")
+        new dev.peanuts.ui.Sheet(this).setTitle("Allow file access").setMessage("The app needs All files access to read your game dump. Allow it, then come back.")
                 .setPositiveButton("Open settings", (d, w) -> openAccessSettings()).setNegativeButton("Cancel", null).show();
         return true;
     }
@@ -1027,7 +1028,7 @@ public final class MainActivity extends Activity {
     /** Add game: the dump is a folder (base/, updates/) or one .nup file (NUP.md); the user says which, then the system picker opens for it */
     void addGame() {
         if (!Environment.isExternalStorageManager()) { addWithoutAccess(); return; }
-        new PadFocus.Builder(this).setTitle("Add game: your dump is…")
+        new dev.peanuts.ui.Sheet(this).setTitle("Add game: your dump is…")
                 .setItems(new String[] {"A folder (with base/, and updates/ if any)", "A .nup file, or an NSP Box .nsp file"}, (d, w) -> {
                     if (w == 0) pickFolder(PICK_GAME, "Pick your dump folder (with base/, and updates/ if any)");
                     else pickNup();
@@ -1041,7 +1042,7 @@ public final class MainActivity extends Activity {
      * they are
      */
     private void addWithoutAccess() {
-        new PadFocus.Builder(this).setTitle("Add game: your dump is…")
+        new dev.peanuts.ui.Sheet(this).setTitle("Add game: your dump is…")
                 .setItems(new String[] {"A .nup or .nsp file (used where it is)", "A dump folder (copied into the app: a folder needs All files access to be read where it is)",
                         "Allow All files access"}, (d, w) -> {
                     if (w == 0) pickNupHere();
@@ -1313,7 +1314,7 @@ public final class MainActivity extends Activity {
         if (!twice.isEmpty()) m.append(m.length() > 0 ? "\n\n" : "").append("Another dump of the same game was on the list already, so both cards are kept: ")
                 .append(TextUtils.join(", ", twice)).append(". the game page › Remove from list takes one away (nothing is deleted).");
         android.util.Log.i("nxnative", "Add game: " + m.toString().replace("\n\n", " | "));
-        new PadFocus.Builder(this).setTitle(ok.isEmpty() && prepare.isEmpty() ? "No game added" : "Games added").setMessage(m).setPositiveButton("OK", null).show();
+        new dev.peanuts.ui.Sheet(this).setTitle(ok.isEmpty() && prepare.isEmpty() ? "No game added" : "Games added").setMessage(m).setPositiveButton("OK", null).show();
     }
 
     /**
@@ -1325,7 +1326,7 @@ public final class MainActivity extends Activity {
         List<String> dirs = new ArrayList<>();
         StringBuilder s = new StringBuilder();
         for (Game o : others) { dirs.add(o.gameDir); s.append("\n• ").append(o.gameDir); }
-        new PadFocus.Builder(this).setTitle("Replace " + name + "?")
+        new dev.peanuts.ui.Sheet(this).setTitle("Replace " + name + "?")
                 .setMessage("Another dump of " + name + " is on your list:" + s + "\n\nUse " + game.getName() + " instead? Only the list entry changes: no dump, pack or save is deleted.")
                 .setPositiveButton("Replace", (d, w) -> then.accept(dirs))
                 .setNeutralButton("Keep both", (d, w) -> then.accept(null))
@@ -1417,7 +1418,7 @@ public final class MainActivity extends Activity {
     /** A game copied into the app: Remove can take the copy too (it is the app's own, and only Remove can free its space short of uninstalling) */
     private void confirmRemoveCopy(Game g, File save) {
         Runnable drop = () -> { List<Game> list = Game.load(this); list.removeIf(x -> x.gameDir.equals(g.gameDir)); Game.save(this, list); refresh(); };
-        new PadFocus.Builder(this).setTitle("Remove " + g.name + "?")
+        new dev.peanuts.ui.Sheet(this).setTitle("Remove " + g.name + "?")
                 .setMessage("This game is a copy in the app's storage (" + g.gameDir + "). Remove the list entry only, or delete the copy as well (it cannot be undone; "
                         + "your original dump, the pack and your saves" + (save != null ? " (" + save.getPath() + ")" : "") + " stay).")
                 .setPositiveButton("Remove only", (d, w) -> drop.run())
@@ -1430,7 +1431,7 @@ public final class MainActivity extends Activity {
 
     void launch(Game card) {
         final Game asked = card;   // PEANUTS: the card as asked for, before its edition switch: what Play without mods starts again (modsNotReady)
-        dev.peanuts.local.LocalStart.launching(this);   // PEANUTS: the device's player ID for Peanuts Local, made in the launcher before any start
+        dev.peanuts.play.PlayMode.launching(this, card.titleId);   // PEANUTS: the device's player ID for Peanuts Local, made in the launcher before any start, and a fresh Nextendo game token (PlayMode)
         if (needAccess(new File(card.gameDir))) return;
         if (Edition.on(this, card.titleId) && Edition.offered(card)) {   // the card's edition switch: program 1 of its set, as a game of its own (Edition.forPlay)
             Game e = Edition.forPlay(this, card);
@@ -1546,7 +1547,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (lp != null) {
-            AlertDialog.Builder b = new PadFocus.Builder(this).setTitle("Shaders missing")
+            AlertDialog.Builder b = new dev.peanuts.ui.Sheet(this).setTitle("Shaders missing")
                     .setMessage((dump ? Ondevice.shadersText(new File(g.packDir), g.titleId) : "Without them the game draws nothing.")
                             + "\n\n" + lp)
                     .setNeutralButton("Pick pack folder", (d, w) -> pickPack.run()).setNegativeButton("Cancel", null);
@@ -1571,7 +1572,7 @@ public final class MainActivity extends Activity {
         Runnable plain = () -> Ui.confirmDanger(this, "Play without mods?", dev.peanuts.build.ModdedBuild.withoutModsWarning(g.name),
                 "Play without mods", () -> { withoutMods.add(g.gameDir); launch(card); withoutMods.remove(g.gameDir); });   // removed again: a launch that stopped earlier (an access question) leaves no plain start for later
         if (dev.peanuts.settings.ModsSection.convertAsk(this, g.titleId, g.name, g.gameDir, g.packDir, plain)) return;   // a mod made for another version, which its mod kit converts
-        new PadFocus.Builder(this).setTitle("The build with mods is not ready")
+        new dev.peanuts.ui.Sheet(this).setTitle("The build with mods is not ready")
                 .setMessage(dev.peanuts.settings.ModsSection.waitText(g.titleId, g.name, stale))
                 .setPositiveButton("OK", null)
                 .setNeutralButton("Play without mods", (d, w) -> plain.run())
@@ -1593,7 +1594,7 @@ public final class MainActivity extends Activity {
     private void start(Game g) {
         // PEANUTS begin: recommend Turnip before a system-driver launch, or warn before a known bad driver build's, each with a one-launch bypass.
         if (GpuDriver.launchesSystem(this, g.titleId) && Readiness.customDriversFit(Prefs.facts(this, Recommend.SYSTEM))) {   // only where a custom driver can load: a Mali, Xclipse or PowerVR GPU has its system driver alone
-            new PadFocus.Builder(this).setTitle("Turnip recommended")
+            new dev.peanuts.ui.Sheet(this).setTitle("Turnip recommended")
                     .setMessage("You're about to play with the system GPU driver. We recommend Turnip for better game compatibility and stability."
                             + (GpuDriver.selected(this, g.titleId) != null ? "\n\nAn extra driver setting is forcing the system driver. Change that setting to use your selected driver." : ""))
                     .setPositiveButton("Choose driver", (d, w) -> {
@@ -1607,7 +1608,7 @@ public final class MainActivity extends Activity {
         // A known bad build (KnownDrivers) on this GPU: asked at each start, the player decides
         KnownDrivers.Bad bad = GpuDriver.launchesSystem(this, g.titleId) ? null : GpuDriver.problem(this, GpuDriver.selected(this, g.titleId));
         if (bad != null) {
-            new PadFocus.Builder(this).setTitle(KnownDrivers.NOTICE_TITLE)
+            new dev.peanuts.ui.Sheet(this).setTitle(KnownDrivers.NOTICE_TITLE)
                     .setMessage(KnownDrivers.notice(bad))
                     .setPositiveButton("Change driver", (d, w) -> {
                         gameSettings(g);
@@ -1653,7 +1654,7 @@ public final class MainActivity extends Activity {
     /** Game resolution: the window size the host gives the game (DM_WINDOW), from the next start */
     private void gameRes() {
         int i = Math.max(0, java.util.Arrays.asList(Prefs.WINDOWS).indexOf(Prefs.window(this)));
-        new PadFocus.Builder(this).setTitle("Game resolution").setSingleChoiceItems(Prefs.WINDOW_NAMES, i, (d, w) -> { Prefs.window(this, Prefs.WINDOWS[w]); refreshSettings(); d.dismiss(); })
+        new dev.peanuts.ui.Sheet(this).setTitle("Game resolution").setSingleChoiceItems(Prefs.WINDOW_NAMES, i, (d, w) -> { Prefs.window(this, Prefs.WINDOWS[w]); refreshSettings(); d.dismiss(); })
                 .setNegativeButton("Cancel", null).show();
     }
 
@@ -1670,18 +1671,17 @@ public final class MainActivity extends Activity {
             labels[k + 1] = capLabel(v);
             if (v == cur) checked = k + 1;
         }
-        new PadFocus.Builder(this).setTitle("Frame rate cap")
+        new dev.peanuts.ui.Sheet(this).setTitle("Frame rate cap")
                 .setSingleChoiceItems(labels, checked, (d, w) -> { Prefs.fpsCap(this, w == 0 ? -1 : Prefs.FPS_CAPS[w - 1]); refreshSettings(); d.dismiss(); })
                 .setNegativeButton("Cancel", null).show();
     }
 
     /** Frame generation's settings and the Lossless.dll found (or a manual pick when it is in none of the known places) */
     private void frameGen() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(this);
         File dll = Lsfg.find(this);
         Lsfg.rows(this, box, Lsfg.note + (dll != null ? "" : ". Put it in Documents/Emulation/bios or Switch2, or pick it."), () -> {});
-        Ui.add(box, Ui.small(this, "Ported from Eden (GPL-3.0-or-later). Lossless.dll is yours; it is never part of the app."), 10);
+        box.group(Ui.small(this, "Ported from Eden (GPL-3.0-or-later). Lossless.dll is yours; it is never part of the app."));
         Ui.sheet(this, "Frame generation", box).setPositiveButton("Done", null).setOnDismissListener(d -> refreshSettings())
                 .setNeutralButton("Pick Lossless.dll", (d, w) -> {
                     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
@@ -1724,7 +1724,7 @@ public final class MainActivity extends Activity {
         catch (android.content.ActivityNotFoundException e) { error("No app can open " + url); }
     }
 
-    void error(String msg) { new PadFocus.Builder(this).setMessage(msg).setPositiveButton("OK", null).show(); }
+    void error(String msg) { new dev.peanuts.ui.Sheet(this).setMessage(msg).setPositiveButton("OK", null).show(); }
 
     private static String padPanelLabel(int v) {
         return PadPanel.OPEN_NAMES[v] + ". By touch: swipe in from the left edge, or the right edge for the quick menu, or Back";   // PEANUTS: the in-game menus (InGamePanel)
@@ -1733,6 +1733,6 @@ public final class MainActivity extends Activity {
     private static String rotationLabel(boolean auto) { return auto ? "Automatic: the game follows the phone's rotation, portrait too" : "Landscape: the game window stays horizontal on a phone"; }
     /** A default's choice in Settings (no "Default" entry: this is the default) */
     private void pick(String title, String[] items, int cur, java.util.function.IntConsumer set) {
-        new PadFocus.Builder(this).setTitle(title).setSingleChoiceItems(items, cur, (d, w) -> { set.accept(w); refreshSettings(); d.dismiss(); }).setNegativeButton("Cancel", null).show();
+        new dev.peanuts.ui.Sheet(this).setTitle(title).setSingleChoiceItems(items, cur, (d, w) -> { set.accept(w); refreshSettings(); d.dismiss(); }).setNegativeButton("Cancel", null).show();
     }
 }

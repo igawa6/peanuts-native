@@ -56,8 +56,19 @@ def samples(r):
 class Registry(unittest.TestCase):
     def test_every_reader_file_is_registered(self):
         files = sorted(p.stem for p in TOOLS.glob('ssr_*.py'))
-        self.assertEqual(sorted(m.__name__ for m in sr.ORDER), files, 'an ssr_<name>.py beside shader_readers.py that is not in its ORDER (or the other way)')
-        self.assertEqual(len(set(sr.ORDER)), len(sr.ORDER))
+        self.assertEqual(sorted(m.__name__ for m in sr.ORDER + sr.MAIN), files,
+                         'an ssr_<name>.py beside shader_readers.py that is not in its ORDER or MAIN (or the other way)')
+        self.assertEqual(len(set(sr.ORDER + sr.MAIN)), len(sr.ORDER) + len(sr.MAIN))
+
+    def test_main_contract(self):
+        tags = [m.TAG for m in sr.MAIN]
+        self.assertEqual(len(set(tags)), len(tags), 'two main readers with one tag')
+        for m in sr.MAIN:
+            with self.subTest(m.__name__):
+                self.assertTrue(callable(m.scan_main)); self.assertFalse(hasattr(m, 'scan'), 'a main reader is not a file reader')
+                self.assertRegex(m.TAG, r'^#[A-Z0-9_]+@$')
+                self.assertTrue(set(getattr(m, 'SINGLE_STAGE', ())) <= {m.TAG})
+                self.assertEqual(m.scan_main(None, bytes(4096), 'main'), [], 'a main that is not one gives nothing, and asks nothing of the split')
 
     def test_contract(self):
         for r in sr.READERS:

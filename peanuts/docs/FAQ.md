@@ -117,7 +117,7 @@ The app keeps only two font files from the firmware. It does not copy or install
 
 ### What do the firmware errors mean?
 
-The row shows **Firmware not added:** and a reason. The last one in this table comes as a dialog instead.
+The row shows **Firmware not added:** and a reason. The last two in this table come as a dialog instead.
 
 | Reason | Meaning | Fix |
 |---|---|---|
@@ -127,6 +127,7 @@ The row shows **Firmware not added:** and a reason. The last one in this table c
 | **cannot read FontStandard / FontNintendoExtended … prod.keys has no key_area_key_…** | The font archive is present, but the selected keys lack its encryption generation. | Select your keys that match the firmware, then pick the firmware again. Repeating the import with the same older keys cannot decrypt it. |
 | **could not copy the zip** | The zip could not be read from where it is. | Copy the zip to the device's storage and pick it there. |
 | **That folder is not on the phone's storage** | You picked a cloud folder. | Pick a folder on the device or its SD card. |
+| **That SD card or USB drive is not readable yet** | Android shows the drive, but the app cannot open it yet. Some phones take a moment after the drive is plugged in. | Wait a moment, then pick the folder again. |
 
 ### Can I replace or remove the keys or the firmware?
 
@@ -501,7 +502,7 @@ Games take the handheld's own buttons and sticks, external controllers and on-sc
 
 Most supported games run at 60 fps on the Thor. A few games that are 30 on the Switch run at 60 here because the app changes the game's frame step, for example Octopath Traveler 0 and Pokémon Sword. Some games lower their own rate in heavy scenes. The speed settings are **Frame rate cap**, **Hold 60 fps** and **Full game speed**.
 
-**Frame rate cap** lists only the caps the game can hold. A cap above the highest refresh rate of your screen shows greyed out and says why; a cap you saved before stays saved and runs at the screen's rate. Some picks apply at the game's next start, and the row says so.
+**Frame rate cap** lists only the caps the game can hold. Before a game's first run, caps the app cannot confirm yet show greyed out with "unknown until the first run"; they open up once the game has run. A cap above the highest refresh rate of your screen shows greyed out and says why; a cap you saved before stays saved and runs at the screen's rate. Some picks apply at the game's next start, and the row says so.
 
 Games that used to start at their own rate (**Game owned**) until you picked a cap now start at **60 fps**, or 30 where the game has no 60. This covers, among others, Star Ocean The Second Story R, Hogwarts Legacy, Kirby and the Forgotten Land, Diablo III and Yoshi's Crafted World. **Game owned** is still in the list, and a cap you picked before stays.
 
@@ -513,7 +514,7 @@ The count on Settings › **About**. A peanut cracks open each time you tap one 
 
 ### How do I find a setting?
 
-Settings has ten sections: Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer and About. On a wide screen such as the AYN Thor they are listed on the left; on a tablet they are tiles across the screen (tap one, Back returns to the tiles); on a phone the button with three lines opens the list. The search button at the top of each section finds a row in any section by its name, a word of what it does or its value, and the matching switches of Advanced. Tap a result to go to it.
+Settings has ten sections: Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer and About. On a wide screen such as the AYN Thor they are listed on the left; on a tablet they are tiles across the screen, and on a phone held upright Settings opens on cards of them that say what each is set to now (how many games there are, the graphics driver and frame rate cap, the theme, whether the keys and the firmware are in, who plays), with About at the top and Developer at the end; tap one, and Back returns to the tiles or the cards, then to Home. The search button at the top of each section finds a row in any section by its name, a word of what it does or its value, and the matching switches of Advanced. Tap a result to go to it.
 
 ### Is there frame generation or upscaling?
 
