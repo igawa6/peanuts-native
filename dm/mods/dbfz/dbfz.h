@@ -16,4 +16,4 @@ extern const dm_mod_host_t *dbfz_host;   // mod_dbfz.c (the tests give their own
 #define dm_main_build() dbfz_host->main_build()
 #define vka_frame() dbfz_host->frame()
 
-void dbfz_aspect_attach(void);   // dbfz_aspect.c: its gate
+int dbfz_aspect_attach(void);    // dbfz_aspect.c: its gate (0, or -1 when the host refused it)

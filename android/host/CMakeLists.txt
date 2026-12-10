@@ -99,7 +99,7 @@ list(APPEND HOST_C ${PN_NET_C} ${PN_MBEDTLS_C})   # PEANUTS: see above
 add_subdirectory(${ROOT}/dm/peanuts/rt ${CMAKE_CURRENT_BINARY_DIR}/peanuts_rt)   # PEANUTS: the companion runtime (C++), linked into every host below
 # Mod libraries: each folder dm/mods/<name> is libpn_mod_<name>.so of its own (its .c files; its tests/ stay out), beside the host in the APK. The host links
 # none of them: it opens one only for an observation gate that the loaded modules name and nothing serves (dm/host/hle_mod.c, dm_mod.h), from the names given
-# here (DM_MOD_LIBS). A library reaches the host only through dm_mod.h's table, so it links against libc alone
+# here (DM_MOD_LIBS). A library reaches the host only through dm_mod.h's table, so it links against libc and libm alone
 file(GLOB NX_MOD_DIRS LIST_DIRECTORIES true CONFIGURE_DEPENDS ${ROOT}/dm/mods/*)
 set(NX_MOD_LIBS)
 foreach(d ${NX_MOD_DIRS})
@@ -111,6 +111,7 @@ foreach(d ${NX_MOD_DIRS})
     target_compile_definitions(pn_mod_${m} PRIVATE _GNU_SOURCE)
     target_compile_options(pn_mod_${m} PRIVATE -O1 -g -Wall -Wno-unused-function -fvisibility=hidden)
     target_link_options(pn_mod_${m} PRIVATE -Wl,--no-undefined)
+    target_link_libraries(pn_mod_${m} PRIVATE m)
     list(APPEND NX_MOD_LIBS libpn_mod_${m}.so)
   endif()
 endforeach()

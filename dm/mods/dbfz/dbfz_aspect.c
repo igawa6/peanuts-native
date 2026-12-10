@@ -326,6 +326,6 @@ static void ui_init(void) {
     dbfz_host->vertex_hook(ui_hook);
 }
 
-void dbfz_aspect_attach(void) { dbfz_host->gate("OBS_DBFZ_RES", OBS_DBFZ_RES, res_parsed); }   // mod_dbfz.c's init
+int dbfz_aspect_attach(void) { return dbfz_host->gate("OBS_DBFZ_RES", OBS_DBFZ_RES, res_parsed); }   // mod_dbfz.c's init
 // The UI hook is attached at the first r.SetRes of main 1.33 (the library is opened for any build whose modules name the gate)
 static void ui_attach_once(void) { static int done; if (!done) { done = 1; ui_init(); } }
