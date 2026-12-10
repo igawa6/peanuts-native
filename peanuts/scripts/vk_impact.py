@@ -136,6 +136,13 @@ def read_report(path):
     return base, head, rows
 
 
+def smoke_route(text):
+    """'yes' when a smoke.tsv (its text, None without one) is a route regress.py runs, 'phone' when it has only android_ rows (a phone's, device_smoke.py;
+    the Mac skips it), else 'no'"""
+    keys = [l.split('\t')[0].strip() for l in (text or '').splitlines() if l.strip() and not l.startswith('#')]
+    return 'yes' if any(not k.startswith('android_') for k in keys) else 'phone' if keys else 'no'
+
+
 def impact_lines(work, base, head, paths, cwd=None):
     """The report's lines for pr_ready.py --impact and regress.py impact, [] when no changed path can change a library: a Markdown table of the games measured
     (release or source-built, whether it has a route, the counts), which pasted under the pull request's impact heading is its per-game impact table, then the
@@ -156,9 +163,11 @@ def impact_lines(work, base, head, paths, cwd=None):
            '| game | title ID | kind | route | entries changed | stages | new | gone | no longer built | sample |', '|---|---|---|---|---|---|---|---|---|---|']
     for g, (every, c) in sorted(rows.items()):
         name = next((l.split('\t')[1] for l in show(f'dm/games/{g}/game.tsv').stdout.splitlines() if l.startswith('name\t') and '\t' in l), g)
-        route = show(f'dm/games/{g}/smoke.tsv').returncode == 0
+        st = show(f'dm/games/{g}/smoke.tsv')
+        kind = smoke_route(st.stdout if st.returncode == 0 else None)
+        route = kind == 'yes'
         if route and (c['changed'] or c['failing']): routes.append(g)
-        cells = [name.replace('|', '\\|'), g, 'release' if g in release else 'source-built', 'yes' if route else 'no', f'{c["changed"]} of {c["entries"]}',
+        cells = [name.replace('|', '\\|'), g, 'release' if g in release else 'source-built', kind, f'{c["changed"]} of {c["entries"]}',
                  ', '.join(f'{s} {v}' for s, v in c['stages'].items()) or '-', c['new'], c['gone'], c['failing'], f'every {every}th' if every > 1 else 'all']
         out.append('| ' + ' | '.join(map(str, cells)) + ' |')
     if routes: out += ['', f'run their routes: {", ".join(routes)} (dm/games/<id>/smoke.tsv; scripts/regress.py check --games {",".join(routes)})']
