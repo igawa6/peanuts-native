@@ -1,0 +1,7 @@
+# Android: an empty save through the title (A), Start a new adventure (A), Normal (A), Additional Footing No (A) and the Settings notice (A) into the opening scene, which runs on its own to the Adamas deck and a dialogue choice (about 145 s at the default 30 fps cap). The key frames count DM_KEYS frames, two per [nvn] frame on this game (the log's DM_KEYS press lines fall between the [nvn] frames 600 and 1500 for f1700 to f2900); reach is an [nvn] frame.
+android_save	new
+android_keys	f1700:A,f2000:A,f2300:A,f2600:A,f2900:A
+android_secs	170
+android_reach	4200@165
+android_window	110	30
+android_shots	120,160
