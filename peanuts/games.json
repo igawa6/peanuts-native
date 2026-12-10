@@ -154,7 +154,24 @@
     "010089701567A000",
     "0100F8D01A06E000",
     "0100A00019DE0000",
-    "010008301AA96000"
+    "010008301AA96000",
+    "010008C00B2F2000",
+    "0100599012F08000",
+    "010012301932A000",
+    "010032B01C6F2000",
+    "01003DC0144B6000",
+    "010073700E412000",
+    "01009B50139A8000",
+    "0100ED400EEC2000",
+    "0100D7000C2C6000",
+    "010089D018D18000",
+    "0100BDF0197C8000",
+    "0100D2D009028000",
+    "0100DA801624E000",
+    "0100DBF01000A000",
+    "010038B015560000",
+    "0100B36008F90000",
+    "01005EA01C0FC000"
   ],
   "games": [
     {
@@ -457,6 +474,28 @@
       "aka": [],
       "profile": "dm/games/010060A00B53C000/game.tsv",
       "note": "dm/games/010060A00B53C000/README.md"
+    },
+    {
+      "title_id": "0100DBF01000A000",
+      "name": "Burnout Paradise Remastered",
+      "profile_name": "Burnout Paradise Remastered",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "murizada1"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100DBF01000A000/game.tsv",
+      "note": "dm/games/0100DBF01000A000/README.md"
     },
     {
       "title_id": "01009BF0072D4000",
@@ -817,6 +856,50 @@
       "note": "dm/games/01009D901BC56000/README.md"
     },
     {
+      "title_id": "010073700E412000",
+      "name": "Doraemon Story of Seasons",
+      "profile_name": "Doraemon Story of Seasons",
+      "builds": [
+        {
+          "version": "v196608",
+          "number": 196608,
+          "display": "1.1.0"
+        }
+      ],
+      "readme_update": "1.1.0",
+      "package": "v196608",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/010073700E412000/game.tsv",
+      "note": "dm/games/010073700E412000/README.md"
+    },
+    {
+      "title_id": "01009B50139A8000",
+      "name": "Doraemon Story of Seasons: Friends of the Great Kingdom",
+      "profile_name": "Doraemon Story of Seasons - Friends of the Great Kingdom",
+      "builds": [
+        {
+          "version": "v458752",
+          "number": 458752,
+          "display": "1.3.0"
+        }
+      ],
+      "readme_update": "1.3.0",
+      "package": "v458752",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/01009B50139A8000/game.tsv",
+      "note": "dm/games/01009B50139A8000/README.md"
+    },
+    {
       "title_id": "01006AE02236C000",
       "name": "Double Dragon Revive",
       "profile_name": "Double Dragon Revive",
@@ -985,6 +1068,28 @@
       "note": "dm/games/01006C300E9F0000/README.md"
     },
     {
+      "title_id": "010032B01C6F2000",
+      "name": "DreadOut 2",
+      "profile_name": "Dreadout 2",
+      "builds": [
+        {
+          "version": "v393216",
+          "number": 393216,
+          "display": "0.7"
+        }
+      ],
+      "readme_update": "0.7",
+      "package": "v393216",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "ridhanwara"
+      ],
+      "aka": [],
+      "profile": "dm/games/010032B01C6F2000/game.tsv",
+      "note": "dm/games/010032B01C6F2000/README.md"
+    },
+    {
       "title_id": "0100C49025D3E000",
       "name": "EA Sports FC 27",
       "profile_name": "EA SPORTS FC 27",
@@ -1148,6 +1253,36 @@
       "aka": [],
       "profile": "dm/games/0100B8A026F14000/game.tsv",
       "note": "dm/games/0100B8A026F14000/README.md"
+    },
+    {
+      "title_id": "010038B015560000",
+      "name": "FINAL FANTASY TACTICS - The Ivalice Chronicles",
+      "profile_name": "FINAL FANTASY TACTICS - The Ivalice Chronicles",
+      "builds": [
+        {
+          "version": "v458752",
+          "number": 458752,
+          "display": "1.5.0"
+        },
+        {
+          "version": "v393216",
+          "number": 393216,
+          "display": "1.4.0"
+        },
+        {
+          "version": "v262144",
+          "number": 262144,
+          "display": "1.2.0"
+        }
+      ],
+      "readme_update": "1.2.0, 1.4.0, 1.5.0",
+      "package": "v458752",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [],
+      "aka": [],
+      "profile": "dm/games/010038B015560000/game.tsv",
+      "note": "dm/games/010038B015560000/README.md"
     },
     {
       "title_id": "0100EB100AB42000",
@@ -1372,6 +1507,53 @@
       "note": "dm/games/01002B00111A2000/README.md"
     },
     {
+      "title_id": "0100B36008F90000",
+      "name": "INAZUMA ELEVEN: Victory Road",
+      "profile_name": "INAZUMA ELEVEN: Victory Road",
+      "builds": [
+        {
+          "version": "v1048576",
+          "number": 1048576,
+          "display": "7.0.0"
+        }
+      ],
+      "readme_update": "7.0.0",
+      "package": "v1048576",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [],
+      "aka": [],
+      "profile": "dm/games/0100B36008F90000/game.tsv",
+      "note": "dm/games/0100B36008F90000/README.md"
+    },
+    {
+      "title_id": "0100D2D009028000",
+      "name": "INSIDE",
+      "profile_name": "INSIDE",
+      "builds": [
+        {
+          "version": "v196608",
+          "number": 196608,
+          "display": "1.0.3"
+        },
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0, 1.0.3",
+      "package": "v196608",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "trustworthytroi"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100D2D009028000/game.tsv",
+      "note": "dm/games/0100D2D009028000/README.md"
+    },
+    {
       "title_id": "0100C9302832C000",
       "name": "K-Pop Rising - Dream to Shine",
       "profile_name": "K-Pop Rising - Dream to Shine",
@@ -1392,6 +1574,28 @@
       "aka": [],
       "profile": "dm/games/0100C9302832C000/game.tsv",
       "note": "dm/games/0100C9302832C000/README.md"
+    },
+    {
+      "title_id": "0100D7000C2C6000",
+      "name": "Katamari Damacy REROLL",
+      "profile_name": "Katamari Damacy REROLL",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.2"
+        }
+      ],
+      "readme_update": "1.2",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100D7000C2C6000/game.tsv",
+      "note": "dm/games/0100D7000C2C6000/README.md"
     },
     {
       "title_id": "01004D300C5AE000",
@@ -1655,6 +1859,28 @@
       "aka": [],
       "profile": "dm/games/0100C99024EDE000/game.tsv",
       "note": "dm/games/0100C99024EDE000/README.md"
+    },
+    {
+      "title_id": "010012301932A000",
+      "name": "Melatonin",
+      "profile_name": "Melatonin",
+      "builds": [
+        {
+          "version": "v720896",
+          "number": 720896,
+          "display": "231013_2"
+        }
+      ],
+      "readme_update": "231013_2",
+      "package": "v720896",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "pd-phuc"
+      ],
+      "aka": [],
+      "profile": "dm/games/010012301932A000/game.tsv",
+      "note": "dm/games/010012301932A000/README.md"
     },
     {
       "title_id": "010093801237C000",
@@ -1995,6 +2221,28 @@
       "note": "dm/games/0100A3501946E000/README.md"
     },
     {
+      "title_id": "0100BDF0197C8000",
+      "name": "Once Upon a Katamari",
+      "profile_name": "Once Upon a Katamari",
+      "builds": [
+        {
+          "version": "v524288",
+          "number": 524288,
+          "display": "2.0.2"
+        }
+      ],
+      "readme_update": "2.0.2",
+      "package": "v524288",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100BDF0197C8000/game.tsv",
+      "note": "dm/games/0100BDF0197C8000/README.md"
+    },
+    {
       "title_id": "0100D9601A994000",
       "name": "One Piece Odyssey Deluxe Edition",
       "profile_name": "One Piece Odyssey Deluxe Edition",
@@ -2058,6 +2306,28 @@
       "aka": [],
       "profile": "dm/games/01008DD013200000/game.tsv",
       "note": "dm/games/01008DD013200000/README.md"
+    },
+    {
+      "title_id": "01003DC0144B6000",
+      "name": "Outer Wilds",
+      "profile_name": "Outer Wilds",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.1.14"
+        }
+      ],
+      "readme_update": "1.1.14",
+      "package": "v65536",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "murizada1"
+      ],
+      "aka": [],
+      "profile": "dm/games/01003DC0144B6000/game.tsv",
+      "note": "dm/games/01003DC0144B6000/README.md"
     },
     {
       "title_id": "0100ECD018EBE000",
@@ -2680,6 +2950,26 @@
       "note": "dm/games/010069C01AB82000/README.md"
     },
     {
+      "title_id": "01005EA01C0FC000",
+      "name": "SONIC X SHADOW GENERATIONS",
+      "profile_name": "SONIC X SHADOW GENERATIONS",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.1.0"
+        }
+      ],
+      "readme_update": "1.1.0",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [],
+      "aka": [],
+      "profile": "dm/games/01005EA01C0FC000/game.tsv",
+      "note": "dm/games/01005EA01C0FC000/README.md"
+    },
+    {
       "title_id": "010089B01AB44000",
       "name": "SPY×ANYA: Operation Memories",
       "profile_name": "SPY×ANYA Operation Memories",
@@ -2749,6 +3039,72 @@
       "aka": [],
       "profile": "dm/games/01008BC024FDE000/game.tsv",
       "note": "dm/games/01008BC024FDE000/README.md"
+    },
+    {
+      "title_id": "010008C00B2F2000",
+      "name": "Steven Universe: Save the Light",
+      "profile_name": "Steven Universe: Save the Light",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.0.2"
+        }
+      ],
+      "readme_update": "1.0.2",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "JosiahHumphrey"
+      ],
+      "aka": [],
+      "profile": "dm/games/010008C00B2F2000/game.tsv",
+      "note": "dm/games/010008C00B2F2000/README.md"
+    },
+    {
+      "title_id": "0100599012F08000",
+      "name": "Steven Universe: Unleash the Light",
+      "profile_name": "Steven Universe: Unleash the Light",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "4.0.2"
+        }
+      ],
+      "readme_update": "4.0.2",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "JosiahHumphrey"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100599012F08000/game.tsv",
+      "note": "dm/games/0100599012F08000/README.md"
+    },
+    {
+      "title_id": "0100ED400EEC2000",
+      "name": "Story of Seasons: Friends of Mineral Town",
+      "profile_name": "Story of Seasons: Friends of Mineral Town",
+      "builds": [
+        {
+          "version": "v327680",
+          "number": 327680,
+          "display": "1.0.5"
+        }
+      ],
+      "readme_update": "1.0.5",
+      "package": "v327680",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100ED400EEC2000/game.tsv",
+      "note": "dm/games/0100ED400EEC2000/README.md"
     },
     {
       "title_id": "0100DAE01E4C8000",
@@ -3292,6 +3648,28 @@
       "note": "dm/games/0100CC80140F8000/README.md"
     },
     {
+      "title_id": "0100DA801624E000",
+      "name": "TUNIC",
+      "profile_name": "TUNIC",
+      "builds": [
+        {
+          "version": "v196608",
+          "number": 196608,
+          "display": "1.0.3"
+        }
+      ],
+      "readme_update": "1.0.3",
+      "package": "v196608",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "rossmessing"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100DA801624E000/game.tsv",
+      "note": "dm/games/0100DA801624E000/README.md"
+    },
+    {
       "title_id": "010069401ADB8000",
       "name": "Unicorn Overlord",
       "profile_name": "Unicorn Overlord",
@@ -3376,6 +3754,33 @@
       "aka": [],
       "profile": "dm/games/0100563010E0C000/game.tsv",
       "note": "dm/games/0100563010E0C000/README.md"
+    },
+    {
+      "title_id": "010089D018D18000",
+      "name": "We Love Katamari REROLL + Royal Reverie",
+      "profile_name": "We Love Katamari REROLL + Royal Reverie",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.0.3"
+        },
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.0.2"
+        }
+      ],
+      "readme_update": "1.0.2, 1.0.3",
+      "package": "v131072",
+      "companion": false,
+      "since": "0.2.0",
+      "contributors": [
+        "Filip722"
+      ],
+      "aka": [],
+      "profile": "dm/games/010089D018D18000/game.tsv",
+      "note": "dm/games/010089D018D18000/README.md"
     },
     {
       "title_id": "0100E95004038000",
