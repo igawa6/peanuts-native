@@ -123,7 +123,7 @@ public final class ProgramSwitchActivity extends Activity {
         Game menu = card == null || to == 0 ? null : Edition.program(this, card, 0);
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
-            android.app.AlertDialog.Builder b = new PadFocus.Builder(this).setTitle(title).setMessage(message).setCancelable(false)
+            dev.peanuts.ui.Sheet b = new dev.peanuts.ui.Sheet(this).setTitle(title).setMessage(message).setCancelable(false)
                     .setNegativeButton("Close", (d, w) -> finish());
             if (menu != null && Profile.missing(menu.titleId, menu.name) == null) b.setPositiveButton("Return to " + menu.name, (d, w) -> launch(req, menu, null));
             b.show();
