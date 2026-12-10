@@ -25,6 +25,8 @@ public final class GameLive {
     public static final String EXTRA_ANSWER = "answer";
     /** How long the launcher waits for the game's answer */
     public static final long ANSWER_MS = 4000;
+    /** game, do=stop: the game ends itself (GameLink.stop); Ctl ends its process from outside when no answer comes */
+    public static final String STOP = "stop";
     public static final List<String> ACTIONS = Arrays.asList("fps_cap", "console_mode", "second_screen", "controls", "amiibo");
     static final List<String> MODES = Arrays.asList("docked", "handheld"), SCREEN = Arrays.asList("toggle", "on", "off");
 

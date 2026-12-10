@@ -26,6 +26,32 @@ Everywhere a path to a RomFS (or an ExeFS) is given, a `.nup` package is named a
 The path is split at the last `.nup:`. Without a selector (`game.nup`), the RomFS is the highest-version update's, or the
 base's when there is none. A selector naming no package is an error.
 
+### Programs
+
+A multi-program application (one game, more than one program: SONIC X SHADOW GENERATIONS, whose program 1 is Sonic
+Generations) keeps every program in one `.nup`. Program N's base and update are base and update packages (kinds 0 and 1)
+whose title ID is the application's (or its update's) plus N, as the console numbers them; the format is unchanged. The
+importer (`nximport_cli nup`) takes each program index the CNMTs list (a content record's id offset, byte 0x37) and writes
+its packages beside program 0's, each update's RomFS patched over its own program's base, and leaves a program's base out
+when its update carries the whole program, as for program 0.
+
+| selector | package |
+|---|---|
+| `program/<n>/base` | program n's base (n 1 to 15) |
+| `program/<n>/update/<decimal version>` | program n's update |
+
+`base`, `update/<version>` and no selector keep naming program 0's packages, so a `.nup` with other programs reads as
+before wherever program 0 is asked for (the library card, its icon and version, the pack). In the tree, `program/<n>/` is a
+folder beside `base/` and `update/`. A program's pack is made from the same `.nup`:
+`scripts/pack_android.py <game>.nup --program <n>` takes program n's newest package, writes it to `<program ID>-work/
+android-pack` (the application's save and add-ons: pack.tsv's `application` row) and names each program's RomFS
+(`romfs_program`). On the phone, `oe::ExecuteProgram(n)` starts the card's own game with program n's pack (`Edition.program`,
+from the app's `packs/<program ID>` or beside the game) in a new process, and leaving program n (its `ExitProcess`) starts
+program 0 again. The phone's own Prepare builds them too (`PackService.nextProgram`, `Ondevice.programDue`): after the game's
+own job, or when the game's own pack already fits, each program the app has a profile for and that has no pack in `packs/`
+or beside the game gets a job of its own (`Job.program`: the same steps on `program/<n>/`, `--program n`). The library
+keeps one card, the application's.
+
 A package stands where a package folder of a folder dump would (`base/`, `updates/<v>/`, `dlc/<tid>/<n>/`), and a path inside
 it may follow the selector, as inside that folder: `game.nup:update/458752/romfs`, `game.nup:update/458752/exefs/main`,
 `game.nup:addon/040074a01bf13001/romfs`. The selector's own form is fixed (`base`, `update/<digits>`, `addon/<16 hex>`), so

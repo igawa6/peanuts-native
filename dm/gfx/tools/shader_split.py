@@ -805,7 +805,10 @@ def needle_shaders(d, label):
             c = d.find(CTL_MAGIC, s + ko + kn, end)
     return out
 
-PACX4, PACX4_ROOT = b'PACx403L', b'PACx402L'
+PACX4_ROOTS = {
+    b'PACx403L': b'PACx402L',
+    b'PACx405L': b'\0\0\0\x00405L',
+}
 def pacx4_unchunk(d, at, chunks, n, where):
     """The bytes of a PACx 403 part: its chunks, (stored length, length) each, back to back in d from at; a chunk whose two lengths are equal is stored as it is, the others are LZ4 blocks"""
     import lz4.block
@@ -832,7 +835,7 @@ def pacx4_parts(d, label):
     chunks = [struct.unpack_from('<II', d, 0x34 + deps + 8 * i) for i in range(n)]
     if sum(c for c, _ in chunks) != rstored: red(f'{label}: the PACx 403 root chunks do not add up to its stored length {rstored:#x}')
     root = pacx4_unchunk(d, roff, chunks, rlen, f'{label}: PACx 403 root')
-    if root[:8] != PACX4_ROOT: red(f'{label}: the PACx 403 root is not a PACx 402 archive')
+    if root[:8] != PACX4_ROOTS[d[:8]]: red(f'{label}: unexpected PACx root signature {root[:8]!r}')
     if b'Shader' not in root: return []   # the type tree names no shader type (VertexShader, PixelShader, ComputeShader in NeedleShader.pac)
     trees, info = struct.unpack_from('<II', root, 0x10)
     out = [('root', root)]
@@ -3612,6 +3615,13 @@ def bigant_shaders(d, label):
         if c not in ctls or c + 0x708 > len(d): continue
         a, end = codes[k], codes[k + 1] if k + 1 < len(codes) else len(d)
         if struct.unpack_from('<I', d, c + 0x704)[0] <= end - a: found.setdefault(c, set()).add(a)
+    # PEANUTS(upstream-candidate) begin: AO Tennis 2 (SDK 8.3.0): its 153 compute code areas have no code header, so the records above miss them; they sit after the last headered code
+    # area, and a record still names each. Only controls left unpaired are looked up, so a blob whose controls all paired (Tiebreak) reads as before
+    if missing := ctls - found.keys():
+        for i in range(len(words) - 1):
+            c = 4 * (i + 1) + words[i + 1]
+            if c in missing and c + 0x708 <= len(d) and (a := pool + words[i]) > codes[-1] and a + struct.unpack_from('<I', d, c + 0x704)[0] <= len(d) and sched_word(d[a:a + 8]): found.setdefault(c, set()).add(a)
+    # PEANUTS(upstream-candidate) end
     out = []
     for c in sorted(found):
         if len(found[c]) > 1:
@@ -3785,7 +3795,7 @@ def scan_blob(d, label, out, depth=0, left=None):
     if d[:4] in (b'HCPS', b'xbc1', b'DRSM') or d[:8] == b'cmp\0zlib':
         monolith_shaders(d, label, out)
         return
-    if d[:8] == PACX4:   # LZ4 chunks: as with Yaz0, the budget counts decoded bytes
+    if d[:8] in PACX4_ROOTS:   # LZ4 chunks: as with Yaz0, the budget counts decoded bytes
         parts = pacx4_parts(d, label)
         if left is None: left = [NEST * max(len(d), sum(len(p) for _, p in parts))] * 2
         for nm, p in parts: scan_blob(p, f'{label}/{nm}', out, depth + 1, left)
@@ -3855,8 +3865,8 @@ def pixel_input_cover(shaders):
         k = min(ins, key=lambda k: (-len(ins[k] & left), k)); cover.append(k); left -= ins[k]
     return cover
 
-# PEANUTS: Diablo III records contain one stage each.
-SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+# PEANUTS: Diablo III records contain one stage each; Big Ant's blob pairs its vertex and pixel shaders only per draw (AO Tennis 2: 178 vertex, 1,815 pixel, no pair table).
+SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#BIGANT@') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
@@ -4219,6 +4229,13 @@ def ue_shaders(d, label):
         if size != raw: red(f'{label}: shader {i} is still compressed (an archive the NSP script has not decoded)')
         s = d[a['code'] + off:a['code'] + off + size]
         rec = uepak.lslg(s)
+        if not rec and not uepak.sage_record(s) and (bare := uepak.nvn_record(s)):   # LSLG's body without its front (uepak.nvn_record): the stage is the code's own
+            ctl, code = bare; st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code)
+            if not st or uepak.FREQ.get(fr) != st: red(f'{label}: shader {i} is a {st} shader but has frequency {fr}')
+            why = check(label, st, ctl, code)
+            if why: red(f'{label}: shader {i} ({st}): {why}')
+            out.append((f'{label}#UE{i}', st, bytes(ctl), bytes(code)))
+            continue
         if not rec:
             sage = uepak.sage_record(s)
             if not sage: red(f'{label}: shader {i} is neither an LSLG record nor an NVN2 one')
@@ -4414,7 +4431,7 @@ def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no ar
         try: pairs = unity_shaders(d, '/' + rel, found, trees if not TREES else dict(TREES))
         except unityfs.NoTree: return rel, {}, set(), 'defer'
         return rel, uniq_keys(found), var_pairs(found) | {(a, b, 'prog') for a, b in pairs}, trees
-    elif b'BNSH\0\0\0\0' not in d and b'BAHS' not in d and d[:4] != b'MSHD' and d[:4] != b'NDSR' and d[:4] != b'NARC' and d[:4] != b'NDVE' and not (d[:4] == b'SARC' and b'Yaz0' in d) and b'\x91\x68\x86\x19' not in d and MGFX not in d and NEEDLE not in d and d[:8] != PACX4 and d[:8] != SUMO_MUX and SUMO_NX not in d and NVNSH not in d and not (CTL_MAGIC in d and GFX_MAGIC in d): return rel, {}, set(), {}   # a SARC may hold Yaz0 members, a NARC packed ones (cra.undo). PEANUTS(upstream-candidate): loose control sections with code areas (Big Ant's shader blob, bigant_shaders)
+    elif b'BNSH\0\0\0\0' not in d and b'BAHS' not in d and d[:4] != b'MSHD' and d[:4] != b'NDSR' and d[:4] != b'NARC' and d[:4] != b'NDVE' and not (d[:4] == b'SARC' and b'Yaz0' in d) and b'\x91\x68\x86\x19' not in d and MGFX not in d and NEEDLE not in d and d[:8] not in PACX4_ROOTS and d[:8] != SUMO_MUX and SUMO_NX not in d and NVNSH not in d and not (CTL_MAGIC in d and GFX_MAGIC in d): return rel, {}, set(), {}   # a SARC may hold Yaz0 members, a NARC packed ones (cra.undo). PEANUTS(upstream-candidate): loose control sections with code areas (Big Ant's shader blob, bigant_shaders)
     else:
         scan_blob(d, '/' + rel, found)
         # whole GLSLC outputs in a file no other reader takes (FINAL FANTASY TACTICS - The Ivalice Chronicles: its engine's technique files, resources_nx/…/shader/*.tec, 261 outputs beside
@@ -4645,7 +4662,8 @@ class ScanCache:
     EVERY = 2.0   # seconds between flushes: a kill loses the results finished since the last flush (about 2 s of scanning, plus the batches in progress); an interrupt flushes first
 
     def __init__(self, d, digest=''):
-        self.d, self.have, self.new, self.seq, self.last, self.checked = d, {}, {}, 0, time.monotonic(), False
+        self.d, self.have, self.on_disk, self.new, self.seq, self.last, self.checked = d, {}, {}, {}, 0, time.monotonic(), False
+        self._loaded = (None, None)
         if not d: return
         try: self._open(d, digest)
         except OSError as e: self._off(e)
@@ -4661,20 +4679,23 @@ class ScanCache:
             for f in os.listdir(d): _remove(os.path.join(d, f))
             self._write('digest', digest.encode())
             return
-        for f in os.listdir(d):
+        for f in sorted(os.listdir(d)):
             stem, ext = os.path.splitext(f)
             if ext != '.pkl' or not stem.isdigit():
                 if f != 'digest': _remove(os.path.join(d, f))   # a temporary file a stop left
                 continue
+            full = os.path.join(d, f)
             try:
-                with open(os.path.join(d, f), 'rb') as fh: part = ResultUnpickler(fh).load()
+                with open(full, 'rb') as fh: part = ResultUnpickler(fh).load()
                 if not isinstance(part, dict) or not all(isinstance(k, int) for k in part): raise ValueError('not {job index: result}')
             except Refused as e:   # a class the allow-list does not know: a planted file, or a result type ResultUnpickler must learn. Said, never silent
-                print(f'[RED] {os.path.join(d, f)}: {e}; the file is dropped and its files are scanned again', flush=True)
-                _remove(os.path.join(d, f)); continue
+                print(f'[RED] {full}: {e}; the file is dropped and its files are scanned again', flush=True)
+                _remove(full); continue
             except Exception:   # cut by a reboot: its jobs are scanned again
-                _remove(os.path.join(d, f)); continue
-            self.have.update(part); self.seq = max(self.seq, int(stem) + 1)
+                _remove(full); continue
+            for k in part: self.have[k] = None; self.on_disk[k] = full
+            del part
+            self.seq = max(self.seq, int(stem) + 1)
 
     def _off(self, e):
         print(f'[RED] the split cannot keep its results in {self.d} ({e}): it goes on, but a stop will start it over', flush=True)
@@ -4698,14 +4719,73 @@ class ScanCache:
                 try: ResultUnpickler(__import__('io').BytesIO(data)).load()
                 except Refused as e: self._off(f'{e}: ResultUnpickler.ALLOWED must take it'); return
                 self.checked = True
-            try: self._write(f'{self.seq}.pkl', data)
+            name = f'{self.seq}.pkl'
+            try: self._write(name, data)
             except OSError as e: self._off(e); return
-            self.have.update(self.new); self.new, self.seq = {}, self.seq + 1
+            full = os.path.join(self.d, name)
+            for k in self.new: self.have[k] = None; self.on_disk[k] = full
+            self.new, self.seq = {}, self.seq + 1
         self.last = time.monotonic()
 
+    def has_batch(self, first, n):
+        return all(first + i in self.have for i in range(n))
+
+    def _load_one(self, path):
+        if self._loaded[0] == path: return self._loaded[1]
+        with open(path, 'rb') as fh: part = ResultUnpickler(fh).load()
+        self._loaded = (path, part)
+        return part
+
+    def drop_loaded(self):
+        self._loaded = (None, None)
+
+    def drop_file(self, path, err=None):   # a kept .pkl that failed to load: drop every key pointing to it once so later batches do not re-open it
+        if self._loaded[0] == path: self._loaded = (None, None)
+        dropped = [k for k, p in self.on_disk.items() if p == path]
+        for k in dropped:
+            self.on_disk.pop(k, None)
+            if self.have.get(k) is None: self.have.pop(k, None)
+        if dropped:
+            why = f' ({err})' if err else ''
+            print(f'scan cache: {os.path.basename(path)} could not be read{why}; rescanning {len(dropped)} job(s)', flush=True)
+        return dropped
+
+    def cached_all(self, batches):   # buffered path (pn active): read each kept .pkl at most once instead of bouncing per batch
+        kept, by_file = {}, {}
+        for first, b in batches:
+            if not self.has_batch(first, len(b)): continue
+            need = {self.on_disk[first + i] for i in range(len(b)) if self.have[first + i] is None and first + i in self.on_disk}
+            if not need:
+                kept[first] = [self.have[first + i] for i in range(len(b))]
+            elif len(need) == 1:
+                by_file.setdefault(next(iter(need)), []).append((first, len(b)))
+            else:
+                r = self.cached(first, len(b))
+                if r is not None: kept[first] = r
+        for path, group in by_file.items():
+            try: part = self._load_one(path)
+            except Exception as e: self.drop_file(path, e); continue
+            for first, n in group:
+                if all(first + i in part or self.have.get(first + i) is not None for i in range(n)):
+                    kept[first] = [self.have[first + i] if self.have[first + i] is not None else part[first + i] for i in range(n)]
+        self.drop_loaded()
+        return kept
+
     def cached(self, first, n):   # the results of jobs first .. first + n - 1 when all of them are kept, else None
-        if not all(first + i in self.have for i in range(n)): return None
-        return [self.have[first + i] for i in range(n)]
+        if not self.has_batch(first, n): return None
+        out = []
+        for i in range(n):
+            k = first + i
+            v = self.have[k]
+            if v is None:
+                full = self.on_disk.get(k)
+                if not full: return None
+                try: v = self._load_one(full)[k]
+                except Exception as e:
+                    self.drop_file(full, e)
+                    return None
+            out.append(v)
+        return out
 
 def _remove(p):   # a file, or a folder with what is in it
     if os.path.isdir(p) and not os.path.islink(p): __import__('shutil').rmtree(p)
@@ -4788,20 +4868,93 @@ def pn_split():   # PEANUTS: dm/peanuts/reuse/split_reuse.py (issue #120): the s
     import split_reuse
     return split_reuse
 
-def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None):   # PEANUTS: pn (split_reuse.Context)
+def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, workers=None):   # PEANUTS: pn (split_reuse.Context)
     """scan_file over jobs in the pool, the results in job order, with a 'progress: <done>/<total>' line at most twice a second (the NSP script shows it as
     the stage's count). The count is of the jobs finished in any order: counted in order it would stall behind one slow archive range while the others finish.
-    start is the index of the first job among all the split's jobs (the count's start and ScanCache's keys); batches the cache holds whole are not scanned again"""
+    start is the index of the first job among all the split's jobs (the count's start and ScanCache's keys); batches the cache holds whole are not scanned again.
+    When sink is given (and pn is None), each result is handed to sink(r) in job order as soon as its batch is ready instead of holding all results in memory"""
     cache = cache or ScanCache(None)
     if pn: pn.fill(cache, jobs, start, chunk)   # PEANUTS: kept results of unchanged files into the cache (split_reuse.py)
     batches = pn.batches(jobs, start, chunk, cache) if pn and not pn.off else [(start + i, jobs[i:i + chunk]) for i in range(0, len(jobs), chunk)]   # PEANUTS: pn: each kept job a batch of its own
-    kept = {first: r for first, b in batches if (r := cache.cached(first, len(b))) is not None}
+    stream = sink is not None and not pn
+    if stream:
+        from collections import deque
+        is_cached = {first for first, b in batches if cache.has_batch(first, len(b))}
+        done, shown = start + sum(len(b) for first, b in batches if first in is_cached), 0.0
+        if is_cached: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+        todo = deque((first, b) for first, b in batches if first not in is_cached)
+        ready, next_idx = {}, 0
+        def drain():
+            nonlocal next_idx, done
+            while next_idx < len(batches):
+                first, b = batches[next_idx]
+                if first in is_cached:
+                    r = cache.cached(first, len(b))
+                    if r is None:
+                        requeue = []
+                        for f_i, b_i in batches[next_idx:]:
+                            if f_i in is_cached and (f_i == first or not cache.has_batch(f_i, len(b_i))):
+                                is_cached.discard(f_i)
+                                done -= len(b_i)
+                                for i in range(len(b_i)):
+                                    cache.have.pop(f_i + i, None)
+                                    cache.on_disk.pop(f_i + i, None)
+                                requeue.append((f_i, b_i))
+                        merged = sorted([*requeue, *todo], key=lambda t: t[0])
+                        todo.clear()
+                        todo.extend(merged)
+                        break
+                    is_cached.discard(first)
+                elif first in ready:
+                    r = ready.pop(first)
+                else:
+                    break
+                for item in r: sink(item)
+                next_idx += 1
+        try:
+            drain()
+            if isinstance(ex, InProcess):
+                global AT
+                while todo:
+                    first, b = todo.popleft()
+                    AT = (done, total)
+                    r = scan_batch(b); cache.add(first, r); done += len(b)
+                    ready[first] = r; drain()
+                    if done == start + len(jobs) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+            else:
+                limit = max((workers or getattr(ex, '_max_workers', 4)) * 2, 4)
+                futures = {}
+                def refill():
+                    while todo:
+                        if len(futures) + len(ready) >= limit:
+                            if next_idx >= len(batches) or todo[0][0] != batches[next_idx][0]:
+                                break
+                        first, b = todo.popleft()
+                        futures[ex.submit(scan_batch_spilled, b)] = first
+                refill()
+                while futures or todo:   # a timed wait, not as_completed: the count is shown every half second even while one slow range is all that is left
+                    if not futures:
+                        refill()
+                        continue
+                    finished, _ = cf.wait(futures, timeout=0.5, return_when=cf.FIRST_COMPLETED)
+                    for f in finished:   # each result into the cache as it comes
+                        first = futures.pop(f)
+                        r = unspill(f.result()); cache.add(first, r); done += len(r)
+                        ready[first] = r
+                    drain(); refill()
+                    if not (futures or todo) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+            drain()
+        finally:
+            AT = None
+            cache.flush()   # also on an interrupt (KeyboardInterrupt): what finished is kept
+            cache.drop_loaded()
+        return []
+    kept = cache.cached_all(batches)
     done, shown = start + sum(len(r) for r in kept.values()), 0.0
     if kept: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
     todo = [(first, b) for first, b in batches if first not in kept]
     try:
         if isinstance(ex, InProcess):
-            global AT
             for first, b in todo:
                 AT = (done, total)
                 kept[first] = r = scan_batch(b); cache.add(first, r); done += len(b)
@@ -4817,6 +4970,7 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None):   # PEANUTS:
     finally:
         AT = None
         cache.flush()   # also on an interrupt (KeyboardInterrupt): what finished is kept
+        cache.drop_loaded()
     out = [r for first, _ in batches for r in kept[first]]   # PEANUTS: named, for pn below
     if pn: pn.store(jobs, out, start)   # PEANUTS: the new results kept; split_reuse.Stale when a file scanned to check differs from its kept result
     return out
@@ -5206,31 +5360,57 @@ def scan_jobs(files, want=None, mains=(), nros=()):
     pd_jobs, pdats = pdat_jobs(by_head)
     mv_jobs, mvgls = mvgl_jobs(by_head)   # PEANUTS: Digimon Story Time Stranger's 64-bit MVGL archives
     tt_jobs, tts = ttdat_jobs(by_head)   # PEANUTS: LEGO CITY UNDERCOVER's TT Games DAT archives
+    bl_jobs, bls = shader_readers.ssr_bl.jobs(files, mains)   # PEANUTS: Tactics Ogre: Reborn's scrambled BL Shader.dat archive
     # PEANUTS: Schedule package ranges alongside other split jobs.
-    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs   # PEANUTS: + mv_jobs, + tt_jobs
-    files = [(p, r) for p, r in files if not linkdata_jobs(p, r) and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts]   # PEANUTS: and mvgls, and tts
+    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs + bl_jobs   # PEANUTS: + mv_jobs, + tt_jobs
+    files = [(p, r) for p, r in files if not linkdata_jobs(p, r) and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts and p not in bls]   # PEANUTS: and mvgls, and tts
     if want is not None: big, files = [j for j in big if j[1] in want], [f for f in files if f[1] in want]
     return big, files
 
 def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=False, direct=None):   # PEANUTS: direct= on-device split support (see file header)
     """Scans the jobs (results: main's, which come first) → the split's outputs, the tables as text: {'keys', 'order', 'rows', 'map', 'facts', 'pairs', 'pso', 'files', 'npairs', 'bad', 'summary'}.
     targeted: Fallback when a Unity serialized file wants a type tree, which a bundle the scan left out may lend. direct: the files read at their recorded containers (direct_targets, DIRECT)"""
-    keys = {}
+    keys, trees, defer, bad = {}, {}, [], []
+    scanned = {r for _, r, *_ in big + files}
+    holding, holding_seen = [], set()
+    per_src = collections.Counter(); pairs = set()
+    def consume(item):
+        rel, uniq, pr, extra = item
+        if extra == 'defer':
+            defer.append(rel)
+            return
+        if isinstance(extra, dict): trees.update(extra)
+        elif isinstance(extra, tuple): bad.extend([extra[1]] * (extra[2] if len(extra) > 2 else 1))
+        if (uniq or pr) and rel in scanned and rel not in holding_seen:
+            holding_seen.add(rel); holding.append(rel)
+        pairs.update(pr)
+        for key, v in uniq.items():
+            if key in keys:
+                old = keys[key]
+                if old[4][0] != v[4][0]: red(f'key {key} is the same but the control section or code area differs ({v[0]} / {old[0]})')
+                if old[0].startswith('/aoc/') and not v[0].startswith('/aoc/'): per_src[group(old[0])] -= 1; keys[key] = v; per_src[group(v[0])] += 1
+                continue
+            keys[key] = v; per_src[group(v[0])] += 1
+    for item in results: consume(item)
+    del results
     # First pass: every file; Unity bundles carry type trees, and the Shader trees are collected on the way. Second pass: Unity serialized files without type trees are scanned again with the borrowed trees
     pnm = pn_split()   # PEANUTS: split_reuse.py (issue #120): the plain files' kept results
     pn = pnm.Context(common, zdicts, direct, KEEP, digest_sources(), ResultUnpickler) if pnm else None   # PEANUTS
     with pool(J, common, {}, zdicts, direct) as ex:   # PEANUTS: direct param above
         n = len(big) + len(files)
-        results += pooled(ex, big, n, cache=cache)   # PEANUTS begin: the files with pn; when a file scanned to check differs, all of them scanned again
-        try: results += pooled(ex, files, n, len(big), chunk=16, cache=cache, pn=pn)
-        except Exception as e:
-            if not (pnm and isinstance(e, pnm.Stale)): raise
-            pn.forget(cache); results += pooled(ex, files, n, len(big), chunk=16, cache=cache)   # PEANUTS end
+        pooled(ex, big, n, cache=cache, sink=consume, workers=J)   # PEANUTS begin: the files with pn; when a file scanned to check differs, all of them scanned again
+        if pn and not pn.off:
+            try:
+                file_res = pooled(ex, files, n, len(big), chunk=16, cache=cache, pn=pn, workers=J)
+            except Exception as e:
+                if not (pnm and isinstance(e, pnm.Stale)): raise
+                pn.forget(cache); pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume, workers=J)
+            else:
+                for item in file_res: consume(item)
+                del file_res
+        else:
+            pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume, workers=J)   # PEANUTS end
     stage('sorting the shaders found')
-    trees, defer = {}, []
-    for rel, uniq, pr, extra in results:
-        if extra == 'defer': defer.append(rel)
-        elif isinstance(extra, dict): trees.update(extra)
     # PEANUTS: targeted, the second pass is tried too (Fire Emblem Engage's unity default resources borrow a tree the targeted bundles or KNOWN_TREES hold: the targeted scan was
     # abandoned for all 206,874 files); only a file still without a tree falls back, and the tables are compared with the profile's afterwards as always (profile_differs)
     if defer:
@@ -5243,25 +5423,11 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
         for rel, uniq, pr, extra in again:
             if extra == 'defer' and targeted: raise Fallback(f'found Unity serialized files without type trees ({rel}), whose trees may come from files it left out')   # PEANUTS: targeted (above)
             if extra == 'defer': red(f'{rel}: Unity serialized file without type trees, and no bundle has a Shader type tree of the same hash to borrow')
-        results = [r for r in results if r[3] != 'defer'] + again
+            consume((rel, uniq, pr, extra))
+        del again
     if dumps:
-        have = {k for _, uniq, _, _ in results for k in uniq}
-        dumps = [d for d in dumps if skey(d[2], d[3]) not in have]
-        results.append(('nvn_shdump', last_entries(dumps), var_pairs(dumps), {}))
-    bad = [extra[1] for *_, extra in results if isinstance(extra, tuple) for _ in range(extra[2] if len(extra) > 2 else 1)]   # pyright: ignore[reportGeneralTypeIssues]  # PEANUTS: scan_file/ue_packages emit only ('unreadable', reason[, count]) tuples
-    scanned = {r for _, r, *_ in big + files}
-    holding = list(dict.fromkeys(rel for rel, uniq, pr, _ in results if (uniq or pr) and rel in scanned))   # the files any shader was found in (DM_SPLIT_FILES), in scan order
-    per_src = collections.Counter(); pairs = set()
-    for rel, uniq, pr, _ in results:
-        pairs |= pr
-        for key, v in uniq.items():
-            if key in keys:
-                old = keys[key]
-                if old[4][0] != v[4][0]: red(f'key {key} is the same but the control section or code area differs ({v[0]} / {old[0]})')
-                if old[0].startswith('/aoc/') and not v[0].startswith('/aoc/'): per_src[group(old[0])] -= 1; keys[key] = v; per_src[group(v[0])] += 1
-                continue
-            keys[key] = v; per_src[group(v[0])] += 1
-    del results
+        dumps = [d for d in dumps if skey(d[2], d[3]) not in keys]
+        consume(('nvn_shdump', last_entries(dumps), var_pairs(dumps), {}))
     mesh_pairs = {x for x in pairs if x[2:] in (('mesh',), ('task',))}; pairs -= mesh_pairs
     prog = {(a, b) for a, b, *t in pairs if t} - pairs; pairs = {x for x in pairs if len(x) == 2}
     sp, cover = separable_pairs(keys); pairs |= sp

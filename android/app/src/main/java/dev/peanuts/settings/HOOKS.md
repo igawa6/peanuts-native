@@ -62,7 +62,7 @@ or add after it:
 
 ## 4. Haptics and motion inside a game's page (twelve one-line hooks, 2026-11-14)
 
-The page a held cover opens is upstream's (`GameSettings`, `MainActivity.gameTab`, the widgets of `Ui`, the dialogs of `PadFocus.Builder`). Its feedback is
+The page a held cover opens is upstream's (`GameSettings`, `MainActivity.gameTab`, the widgets of `Ui`, the dialogs of `dev.peanuts.ui.Sheet`). Its feedback is
 `dev.peanuts.ui.Feel`, the launcher's own vocabulary (`dev.peanuts.ui.Haptics` / `Motion`; the same two rows of Settings › Library switch it), reached from one
 marked line per widget kind:
 
@@ -91,5 +91,5 @@ Rules that keep it one word per press and cheap:
   section is CompanionSection's row of buttons, once, when the catalog arrives.
 - Quiet on purpose, as in the proposal: Back and B, Cancel, a control that is off, the focus moving (D-pad), and the tab that shows already.
 - Only alpha, translation and scale, a layer per piece only for the entrance; a piece is never taller than the window (a taller card's rows enter instead).
-- Only in the launcher's process: `Ui` is also drawn in `:readiness`, `PadFocus.Builder` also in `:game` (the in-game text input); there the hooks do nothing.
+- Only in the launcher's process: `Ui` is also drawn in `:readiness`, `Sheet` also in `:game` (the in-game text input and the in-game panel's dialogs); there the hooks do nothing.
 - `PUi` (the copy of `Ui` for Peanuts' own screens) does not get these lines: those screens call `Haptics` themselves, and both would play.

@@ -75,9 +75,10 @@ Guest threads, their synchronization and how the host schedules them. Each entry
 ### Guest main-thread handoff polling during frame pacing
 
 <!-- PEANUTS begin -->
-- **Symptom:** a movement and camera route drops frames while the guest main thread spends time in same-core handoff waits and the GPU has headroom.
-- **Cause:** a host sleep between scheduler predicate checks can delay guest main after a higher-priority peer has stopped holding the handoff.
-- **Fix:** with `DM_MAIN_HANDOFF_NOTIFY=1`, the peer signals on leave or exit under the scheduler mutex. The waiter still checks the same runnable and priority predicates. A timed recheck covers asynchronous state changes. The Android launcher enables this for reviewed `android_thread_tuning` model and main-build pairs with host-managed pacing.
+- **Symptom:** a movement and camera route drops frames (100-450 ms stalls in `ArbitrateUnlock` / `SignalProcessWideKey`) while the guest main thread spends time in same-core handoff waits and the GPU has headroom.
+- **Cause:** a 50 us nanosleep poll between scheduler predicate checks incurs much longer Android timer slack, delaying the waiting thread after its higher-priority same-core peer has blocked or exited.
+- **Fix:** with `DM_MAIN_HANDOFF_NOTIFY=1` (on by default on Android, `0` to disable; the launcher sets `0` for a Game owned start, which runs without the host's timing), any thread waiting in `dm_yield_to_core_peers` waits on a condition variable signaled as soon as a same-core peer blocks, sleeps, pauses, or exits under `G`, while keeping the same runnable and priority predicates and a timed recheck for asynchronous state changes.
+- **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md) 2.1.0 on an AYN Thor (Adreno 740, Turnip 27.0.0-R2): gameplay frames >= 100 ms dropped from 341 (up to 450 ms) to 0.
 - **Check:** run `peanuts-sync` with notifications enabled and `SYNC_ARGS=--stops` to exercise pause and resume while a handoff is in progress.
 <!-- PEANUTS end -->
 

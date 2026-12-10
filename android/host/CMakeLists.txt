@@ -91,6 +91,11 @@ set(NSP_C ${ROOT}/dm/peanuts/peanuts_nsp.c ${ROOT}/dm/peanuts/import/nx_nca.c ${
 set_source_files_properties(${NSP_C} PROPERTIES COMPILE_OPTIONS -O2)
 list(APPEND HOST_C ${NSP_C})
 # PEANUTS end
+file(GLOB PN_NET_C CONFIGURE_DEPENDS ${ROOT}/dm/peanuts/net/*.c)   # PEANUTS: online play on Nextendo Network (PN_ONLINE=1, dm/peanuts/net), with Mbed TLS (dm/peanuts/third_party/mbedtls)
+file(GLOB PN_MBEDTLS_C CONFIGURE_DEPENDS ${ROOT}/dm/peanuts/third_party/mbedtls/library/*.c)   # PEANUTS: see above
+set_source_files_properties(${PN_MBEDTLS_C} PROPERTIES COMPILE_OPTIONS "-O2;-w")   # PEANUTS: third-party code, as the others here
+set_source_files_properties(${PN_NET_C} ${PN_MBEDTLS_C} PROPERTIES INCLUDE_DIRECTORIES "${ROOT}/dm/peanuts/third_party/mbedtls/include;${ROOT}/dm/peanuts/net" COMPILE_DEFINITIONS "MBEDTLS_USER_CONFIG_FILE=\"pn_mbedtls_config.h\"")   # PEANUTS: one configuration for the library and its users
+list(APPEND HOST_C ${PN_NET_C} ${PN_MBEDTLS_C})   # PEANUTS: see above
 add_subdirectory(${ROOT}/dm/peanuts/rt ${CMAKE_CURRENT_BINARY_DIR}/peanuts_rt)   # PEANUTS: the companion runtime (C++), linked into every host below
 # Mod libraries: each folder dm/mods/<name> is libpn_mod_<name>.so of its own (its .c files; its tests/ stay out), beside the host in the APK. The host links
 # none of them: it opens one only for an observation gate that the loaded modules name and nothing serves (dm/host/hle_mod.c, dm_mod.h), from the names given

@@ -239,6 +239,11 @@ static void *ctl_main(void *arg) {
                 if (!strncmp(line, "cvari ", 6)) { void dm_ctl_cvar_i32(uint64_t off, int32_t v); char *e2; uint64_t off = strtoull(line + 6, &e2, 16); dm_ctl_cvar_i32(off, (int32_t)strtol(e2, NULL, 0)); continue; }
                 if (!strncmp(line, "fps ", 4)) { void dm_fps_target_set(int t, const char *src); dm_fps_target_set(atoi(line + 4), "DM_CTL fps"); LOG("DM_CTL: fps %d", atoi(line + 4)); continue; }
                 if (!strncmp(line, "cvarf ", 6)) { void dm_ctl_cvar_f32(uint64_t off, float v); char *e2; uint64_t off = strtoull(line + 6, &e2, 16); dm_ctl_cvar_f32(off, strtof(e2, NULL)); continue; }
+                // PEANUTS: online play's keys (PN_ONLINE*, PN_NEXTENDO_*) are the launcher's alone (dev.peanuts.online.OnlineEnv); the host reads some at first use, so a
+                // control line must not set them during the run either
+                if (!strncmp(line, "env ", 4)) { const char *k = line + 4; while (*k == ' ') k++;
+                    if (!strncmp(k, "PN_ONLINE", 9) || !strncmp(k, "PN_NEXTENDO_", 12)) {
+                        LOG("[RED] DM_CTL: env %.*s: online play's keys are the launcher's, not taken", (int)strcspn(k, "= "), k); continue; } }   // the key alone: never its value
 #if defined(__ANDROID__)
                 if (!strncmp(line, "env ", 4)) { char *eq = strchr(line + 4, '='); if (eq) { *eq = 0; dm_gfx_ctl_env(line + 4, eq + 1); } continue; }
                 if (dm_gfx_ctl(line)) continue;

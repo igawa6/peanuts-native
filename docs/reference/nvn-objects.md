@@ -686,7 +686,7 @@ Games read this count as a position in their own command memory and size their h
 
 - **Symptom:** a null-pointer crash early in `nnMain`, right after NVN setup should have happened (Super Mario 3D World + Bowser's Fury, `main+0x759e08`: the device singleton `main+0x1a28ea0` is still null).
 - **Cause:** the game checks `nvnDeviceGetInteger(API_MAJOR / API_MINOR)` for major == 53 and minor ≥ 313 (`main+0x711c88`) and quietly skips creating its device otherwise.
-- **Fix:** the reported version follows the SDK (`hle_nvn.c` `nvn_api`: 53.313 for SDK 10 and older, 55.15 for later ones, Mario's requirement); the profile key `device_api` overrides it. NVN 53 also brings `nvnQueueAcquireTexture` (the older window acquire: the queue waits instead of a sync object), `nvnSamplerCompare` and the debug group calls (no-ops).
+- **Fix:** the reported version follows the SDK (`hle_nvn.c` `nvn_api`: 53.313 for SDK 10 and older, 55.15 for later ones, Mario's requirement), one rule for every game with no profile key (`DM_NVN_API` overrides it for a test). NVN 53 also brings `nvnQueueAcquireTexture` (the older window acquire: the queue waits instead of a sync object), `nvnSamplerCompare` and the debug group calls (no-ops).
 - **Found on:** [Super Mario 3D World + Bowser's Fury](../../dm/games/010028600EBDA000/README.md) (SDK 10); [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md) (needs 55.15).
 
 ### Newest GPU code version reported by the driver
@@ -759,7 +759,8 @@ Games read this count as a position in their own command memory and size their h
   - `nvnCommandBufferDiscardColor`: a discarded target is undefined, so keeping its content is correct.
   - `nvnWindowGetCrop`: read back every few frames; before any `SetCrop` it is the whole first window texture.
   - `nvnSamplerBuilderGetLodClamp`.
-- **Found on:** [The Great Ace Attorney Chronicles](../../dm/games/010036E00FB20000/README.md) (SDK 10.4.1: the first two), [Bayonetta 3](../../dm/games/01004A4010FEA000/README.md) (SDK 13.3.2: the two getters).
+  - `nvnQueueResetMemoryUsageCounts`: the host keeps no queue memory totals (it implements none of the `nvnQueueGetTotal*MemoryUsed` getters), so there is nothing to reset; the stub's red line came back every 256 calls. <!-- PEANUTS(upstream-candidate) -->
+- **Found on:** [The Great Ace Attorney Chronicles](../../dm/games/010036E00FB20000/README.md) (SDK 10.4.1: the first two), [Bayonetta 3](../../dm/games/01004A4010FEA000/README.md) (SDK 13.3.2: the two getters), Village in the Shade (0100254027E50000, SDK 20.5.15: the queue reset, every frame).
 
 ### `nvnDeviceRegisterFastClearDepth` is a hint
 
@@ -771,6 +772,12 @@ Games read this count as a position in their own command memory and size their h
 - **Symptom:** `nvnWindowGetPresentInterval`, `nvnCommandBufferSetCopyImageStride` missing.
 - **Fix:** implemented (the latter is the layer stride of texture ↔ buffer copies).
 - **Found on:** [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) (SDK 8.2.0).
+
+### The window builder's present interval read back
+
+- **Symptom:** `[RED] NVN unimplemented function called: nvnWindowBuilderGetPresentInterval` once, while the game sets up its window (not fatal: the stub returned 0).
+- **Fix:** implemented: the interval the builder's `SetPresentInterval` stored (`SetDefaults`: 1). The setter already stores 1 when an FPSLocker row owns the interval, so the getter follows the same rule as `nvnWindowGetPresentInterval`.
+- **Found on:** [Professor Layton and the New World of Steam](../../dm/games/01007E301AA90000/README.md) (SDK 21.4.2, Unreal Engine 5.8.1).
 
 ### Images registered on their own
 

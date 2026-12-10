@@ -70,3 +70,5 @@ The base game alone (v0) is not listed: its build IDs were not surveyed.
 - Frame rate: a measured game-speed check at 30 (10 game seconds in 10 s, from an idle animation or a timer), beyond the owner's observation.
 - The first-launch seed: the pipeline keys of the Turnip 27.0.0-R2 and Qualcomm runs (each from an empty cache) go with the pull request; the seed is built when the game lands.
 - Companion: none in eden-duo-companions.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->
