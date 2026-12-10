@@ -1,0 +1,6 @@
+# Phone only: a fresh save from boot through the loading screens to the title (no presses); the game presents at 30 until the player picks a cap
+android_save	new
+android_reach	900@60
+android_secs	90
+android_window	60	20
+android_shots	45,85
