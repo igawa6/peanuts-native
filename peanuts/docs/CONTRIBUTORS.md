@@ -213,7 +213,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### [ridhanwara](https://github.com/ridhanwara)
 
-- **Brought to Peanuts Native:** MotoGP 25
+- **Brought to Peanuts Native:** DreadOut 2, MotoGP 25
 - **Graphics:** Block-compressed copies only when a read needs them. (#824)
 
 ### [darth0n3](https://github.com/darth0n3)
@@ -222,7 +222,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### [Filip722](https://github.com/Filip722)
 
-- **Brought to Peanuts Native:** Bluey: The Videogame, K-Pop Rising - Dream to Shine, Mighty Morphin Power Rangers: Rita's Rewind, Paper Mario: The Thousand-Year Door
+- **Brought to Peanuts Native:** Bluey: The Videogame, Doraemon Story of Seasons, Doraemon Story of Seasons: Friends of the Great Kingdom, K-Pop Rising - Dream to Shine, Katamari Damacy REROLL, Mighty Morphin Power Rangers: Rita's Rewind, Once Upon a Katamari, Paper Mario: The Thousand-Year Door, Story of Seasons: Friends of Mineral Town, We Love Katamari REROLL + Royal Reverie
 - **Speed:** Attachment checks reused within a draw, and descriptor updates only for what was removed. (#1054, #1059)
 
 ### [ddagent](https://github.com/ddagent)
@@ -238,7 +238,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### [rossmessing](https://github.com/rossmessing)
 
-- **Brought to Peanuts Native:** BALL x PIT, Broforce, Dead Cells, Hollow Knight, Hollow Knight: Silksong, Pepper Grinder
+- **Brought to Peanuts Native:** BALL x PIT, Broforce, Dead Cells, Hollow Knight, Hollow Knight: Silksong, Pepper Grinder, TUNIC
 - **Import:** Good dumps with unused hash levels are no longer called damaged. (#1149)
 - **Host:** Touch history as on the console, the window's origin, the .hvp shader reader (groundwork for Brotato), and a game's own error text that no longer keeps the log open. (#1062, #1274 to #1276)
 
@@ -361,6 +361,22 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 ### [virizar](https://github.com/virizar)
 
 - **Host:** Movies of older SDK 4 games. (#1302)
+
+### [JosiahHumphrey](https://github.com/JosiahHumphrey)
+
+- **Brought to Peanuts Native:** Steven Universe: Save the Light, Steven Universe: Unleash the Light
+
+### [pd-phuc](https://github.com/pd-phuc)
+
+- **Brought to Peanuts Native:** Melatonin
+
+### [murizada1](https://github.com/murizada1)
+
+- **Brought to Peanuts Native:** Burnout Paradise Remastered, Outer Wilds
+
+### [trustworthytroi](https://github.com/trustworthytroi)
+
+- **Brought to Peanuts Native:** INSIDE
 
 ## Features
 

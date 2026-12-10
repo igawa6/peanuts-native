@@ -100,7 +100,7 @@ Checks (paste the result lines)
 
 Device evidence, in two tiers
 - Tier A, to land as a profile (source only): a named phone (model, chip, RAM, Android version), the driver and its exact version, a log attached (Settings > Share log), and what you played.
-- Tier B, to be considered for the release list: an Adreno phone with 12 GB or more, and a run on a named Turnip build (not 27.0.0-R3). At least 10 minutes of play past the first scene, with its log. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
+- Tier B, to be considered for the release list: an Adreno phone (12 GB of RAM recommended; less is fine when the game runs fine on it, with no low-memory kill in the run), and a run on a named Turnip build (not 27.0.0-R3). At least 10 minutes of play past the first scene, with its log. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
 - A run on Qualcomm's own driver as well, with its log, counts as a bonus at either tier.
 - Say what you did not check.
 
@@ -144,7 +144,7 @@ shots	50,58
 `save` is where the run starts (`new` for an empty save). `keys` are the presses from the start, as `DM_KEYS` steps
 ([Scripted input](../../docs/agents/05-debugging.md#scripted-input-and-thread-scheduling)): `f<frame>:<button>` counts presented frames.
 `reach <frame>@<seconds>` is the frame the game must have presented by that second: the log's `[nvn] frame <n>` lines name every 300th
-frame, with their time. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
+frame, with their time. Both count the same frames, on a phone as on the Mac. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
 screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
 without `save` or `reach`.
 
@@ -157,6 +157,14 @@ A phone starts a game later than a Mac, so a route can carry its own values for 
 the Mac harness skips them. `android_save` names the save folder a phone run copies (a Mac route's `save run` has no meaning there).
 A route of only `android_*` rows is a phone's alone: it needs `android_save` and `android_reach`, and the Mac harness skips the game as
 if it had no `smoke.tsv`, so adding one changes nothing on a Mac.
+
+Before the fix for GitHub issue #2462 a phone counted every presented frame twice for `f<frame>` steps and `DM_REC`, so `keys` written
+or recorded on a phone with an older build press at twice the time now. `python3 peanuts/scripts/smoke_halve.py --write
+dm/games/<title ID>/smoke.tsv` halves the route's frame steps (starts, `~f` holds and the repeat intervals of frame steps; a recorded
+state that would shrink under one frame inside a stick sweep is dropped, a single-frame tap stays `~f1`); steps in seconds, `reach` and
+the other rows stay, and so do the comments, so fix one that names frames of the keys by hand. It marks the route with a comment line
+and refuses a marked one, so a route is never halved twice. Run it only on such a route: one written or recorded on a Mac, or on a
+phone with a build that has the fix, already counts the right frames.
 
 ### The standard set on a phone
 
@@ -344,14 +352,14 @@ that), the capture boot collects them, and the second pass builds the full libra
 - **Say what you did not check.** If you only tested on the system driver, or only reached the title screen, say so.
 - **Before opening a pull request**, run `python3 peanuts/scripts/pr_ready.py` from a checkout of the branch (the base is the remote's `dev`;
   `--base <ref>` names another, `--body <file>` checks a stacked PR's description for `"Depends on: #<n>"`). It exits 1 on what gets a PR sent back:
-  a base that is behind `dev` and conflicts with it, or is built on another PR's head without `"Depends on: #<n>"`, merge commits, binaries and
+  a base that is behind `dev` and conflicts with it, or is built on another PR's head without `"Depends on: #<n>"`, binaries and
   prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files (the games table and credits in `README.md`,
   `peanuts/docs/README.github.md`, the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
   `readiness.tsv`), a new switch or an every-game change together with a game profile, profile faults (`recommend` rows without a comment citing
   `README.md` or `docs/reference`, `build` rows with an empty or `?` display version, iOS-only or unknown `game.tsv` keys such as `pad_layout` and
   `zip_store .metallib`, 0-byte or headerless tables, a missing game note, or a note whose Status says it plays while Open still lists device checks),
   em or en dashes, middle dots and bullets in code, and CRLF line endings in `dm/games/`. It also runs `check-publish.sh`
-  and `dm/tools/docs_patches.py --check`, warns about every-game scope, size, C logic without a test, a missing docs entry
+  and `dm/tools/docs_patches.py --check`, warns about merge commits (a landing squashes them), every-game scope, size, C logic without a test, a missing docs entry
   and commit authors not on a `users.noreply.github.com` address, and ends with the checks no script can make (device runs on both drivers, gameplay,
   fps). When a branch touches shared code, it also prints a separate non-blocking impact analysis (also runnable on its own with `--impact`) that
   counts affected release and source-built profiles, suggests 1 game to regression-check, and asks you to post the regression findings in the PR after

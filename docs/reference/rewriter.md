@@ -46,6 +46,13 @@ To enroll a cut for any game's own module:
   - FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition: the 1.0.1 cheatslips file, anchored on the cartridge's `main`, compiles to exactly the hand-verified +0x43680 on 1.0.3 (12 of 12 cheats, 4 of 4 references each). The 1.0.3 file (5 ASM cheats with a code cave, 7 stat cheats, Mog's fatigue) compiles back to identical writes on 1.0.3 and to all 18 entries on the cartridge's build (code sites: 4 exact, 3 by body digest, 2 by window).
   - [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md#cheats): a 1.10 Ryujinx list compiles back to identical writes and to 1.00, where every site lies 0x330 lower and the hook site was found by its body digest.
 
+### Build-gated stubs without a frame clock
+
+- **Symptom:** a verified main build needs one instruction replaced by a short sequence that does not fit at its address (a branch to code in the patch area), with no frame pacing. Written as `patches.tsv` `step_*` rows, the build gets `FPS_STATE_OFF` in its fixups and a reserved state page, which can move the patch area.
+- **Cause:** `patch_nso.py` reserved the frame step state page for every main with a `FRAME_STEP`, whether its stubs read the page or not.
+- **Fix:** `nso_match.py` `frame_step_program` marks whether the rows read the state page (`step_adrp ... state`, `step_render_scale`, `step_reloc_site`). Only such a frame step gets the page and `FPS_STATE_OFF`. Rows that never read it are written through the same byte-checked sites, puts and patch area, with no state page, and the [patch index](../agents/game-patches.md) lists their sites as stubs ([dm/games/README.md](../../dm/games/README.md), `patches.tsv`). Every profile's step rows on `dev` read the page, so their rewrite is unchanged.
+- **Found on:** [Pikmin 4](../../dm/games/0100B7C00933A000/README.md#frame-rate): the 2.0.0 cutscene fade's time conversion, proposed as rows instead of `patches.py` code.
+
 ## Jump tables
 
 ### Offset jump tables through x18 read at rewrite time

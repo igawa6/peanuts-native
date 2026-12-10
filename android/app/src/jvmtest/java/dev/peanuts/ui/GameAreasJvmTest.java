@@ -29,7 +29,7 @@ public final class GameAreasJvmTest {
             yes(!ar.line.contains("·") && !ar.line.contains("—") && !ar.line.contains("–"), ar.key + "'s line has no separator glyph or dash");
             eq(ar, GameAreas.area(ar.key));
         }
-        eq("[Graphics, Mods & Cheats, Saves, Game options, Controls, amiibo, Companion, Build, Files, Help, Advanced]", labels);   // PEANUTS: the Build area
+        eq("[Graphics, Mods & Cheats, Saves, Game options, Controls, amiibo, Companion, Build, Files, Help, Peanuts Online, Advanced]", labels);   // PEANUTS: the Build area
         eq(null, GameAreas.area("nope"));
 
         // L1 / R1: round, among the areas the page has

@@ -65,10 +65,12 @@ int main(int argc, char **argv) {
     printf("image_raw32=%d\n", (int)p->image_raw32);
     printf("tbuf_copy_off=%d\n", (int)p->tbuf_copy_off);
     printf("sparse_plain_all=%d\n", (int)p->sparse_plain_all);
-    printf("audio_clock_own=%d\n", (int)p->audio_clock_own);
-    printf("depth_mode=%d\n", (int)p->depth_mode);
     printf("baseline=%d\n", (int)p->baseline);
     printf("address_space=%d\n", (int)p->address_space);
+    printf("ikb_appear_delay=%d\n", (int)p->ikb_appear_delay);
+    printf("ikb_word_guard=%d\n", (int)p->ikb_word_guard);
+    printf("audio_clock_own=%d\n", (int)p->audio_clock_own);
+    printf("depth_mode=%d\n", (int)p->depth_mode);
 // END GENERATED: scalar-dump
     for (int i = 0; i < (int)p->nmod; i++) printf("modules[%d]=%s\n", i, p->modules[i]);
     for (int i = 0; i < (int)p->ndisplay_versions; i++) printf("display_versions[%d]=%s,%s\n", i, p->display_versions[i].build, p->display_versions[i].ver);
@@ -82,8 +84,5 @@ int main(int argc, char **argv) {
         printf("\n");
     }
     for (int i = 0; i < (int)p->ndrs_ctl; i++) printf("drs_ctl[%d]=%s,%llu,%llu,%llu,%llu\n", i, p->drs_ctl[i].build, (unsigned long long)p->drs_ctl[i].params, (unsigned long long)p->drs_ctl[i].pick, (unsigned long long)p->drs_ctl[i].budget, (unsigned long long)p->drs_ctl[i].preset);
-    printf("has_nvn_api=%d\n", (int)p->has_nvn_api);
-    printf("nvn_api_major=%d\n", (int)p->nvn_api_major);
-    printf("nvn_api_minor=%d\n", (int)p->nvn_api_minor);
     return 0;
 }

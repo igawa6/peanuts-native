@@ -33,3 +33,5 @@ The first room could freeze at the King's load dialogue, with both threads waiti
 ## Open
 
 Later stages, multiplayer and companion support were not tested.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->

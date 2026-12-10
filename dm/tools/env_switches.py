@@ -11,6 +11,7 @@ Switches read by vendored third-party code (dm/third_party is not scanned) are l
 switch counts as read by the module. When the module's directory is present its sources are scanned too, and a listed switch the module does not read loses its row like any other;
 while the module is not vendored yet the list is trusted."""
 from pathlib import Path
+import ast
 import datetime
 import re
 import subprocess
@@ -22,6 +23,7 @@ VENDORED = REPO / 'dm/tools/env_switches_vendored.tsv'   # name<TAB>module: swit
 HEAD = 'name\tclass\tmeaning\tepoch\told_default\tretire_by\n'   # a row that is no default gate ends after its meaning
 GATES_H = REPO / 'dm/gfx/vk_android/vka_dgates.h'
 RETIRED = 'docs/env_gates_retired.tsv'   # name and epoch of each default gate whose old path is gone: the newest epoch never falls, and the newest of these is the floor
+LEDGER = 'dm/tools/docs_patches.py'   # its OPTION_LEDGER names profile option rows (ledger_options)
 AUTO_H = REPO / 'dm/gfx/vk_android/vka_auto.h'   # the switches whose default depends on the driver
 CLASSES = ('player', 'path', 'switch', 'diagnostic', 'test')
 CODE = ('.c', '.m', '.h', '.inc', '.swift', '.py', '.sh', '.S', '.cpp')   # PEANUTS: .cpp, the companion runtime's sources (dm/peanuts/rt: DM_RT_VALUES)
@@ -61,7 +63,26 @@ def scan():
         direct |= set(re.findall(READ, text))
         for n in set(found): reads.setdefault(n, set()).add(p)
     for n in macros - direct: reads.pop(n, None); docs.pop(n, None)
+    for n in ledger_options():   # a profile option's name in docs_patches.py OPTION_LEDGER is the ledger naming that game.tsv row, not a read: one no other code reads has no row
+        if n in reads:
+            reads[n].discard(LEDGER)
+            if not reads[n]: del reads[n]
+        if n not in reads: docs.pop(n, None)
     return reads, docs
+
+
+def ledger_options():
+    """the DM_* names of the profile option rows in dm/tools/docs_patches.py OPTION_LEDGER (each is a game.tsv `option` row: the launcher passes it to that game,
+    and the game's own option_patch rows, not the host, may be all that uses it). Read from the source, not imported: game.py imports this module, so an import
+    here would put docs_patches.py into shader_split.py's scan digest (peanuts/tests/test_split_digest_closure.py)"""
+    p = REPO / LEDGER
+    if not p.is_file(): return set()
+    out = set()
+    for n in ast.parse(p.read_text(encoding='utf-8')).body:
+        if isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'OPTION_LEDGER' for t in n.targets) and isinstance(n.value, ast.List):
+            out |= {e.elts[1].value for e in n.value.elts if isinstance(e, ast.Tuple) and len(e.elts) > 1 and isinstance(e.elts[1], ast.Constant)
+                    and isinstance(e.elts[1].value, str) and re.fullmatch(NAME, e.elts[1].value)}
+    return out
 
 
 def vendored():
@@ -127,7 +148,7 @@ def gate_problems(gates):
         defaults = [d.strip() for t in texts.values() for d in re.findall(r'VKA_ENVF?\(\s*"' + n + r'"\s*,\s*([^()]*?)\)', t)]
         if len(defaults) < sum(via.values()) or len(set(defaults)) > 1 or not all(re.fullmatch(r'-?[0-9]+(\.[0-9]+)?', d) for d in defaults):
             out.append(f'{n}: its VKA_ENV reads do not share one number as their default, so one old default cannot stand for them')
-        others = [p for p in texts if quoted[p] > via[p] and '/tests/' not in p and p not in ('dm/gfx/vk_android/vka_ctl.c', 'dm/gfx/vk_android/vka_dgates.h', 'dm/tools/docs_patches.py')]   # vka_ctl.c: the live tables name keys; docs_patches.py: the option ledger names them
+        others = [p for p in texts if quoted[p] > via[p] and '/tests/' not in p and p not in ('dm/gfx/vk_android/vka_ctl.c', 'dm/gfx/vk_android/vka_dgates.h', LEDGER)]   # vka_ctl.c: the live tables name keys; docs_patches.py: the option ledger names them
         if others: out.append(f'{n}: read besides VKA_ENV, where no default gate applies ({", ".join(others)})')
     lines = (REPO / RETIRED).read_text(encoding='utf-8').split('\n') if (REPO / RETIRED).is_file() else []
     if lines[:1] != ['name\tepoch']: out.append(f'{RETIRED}: its first line is not "name<TAB>epoch"')

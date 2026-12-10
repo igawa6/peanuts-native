@@ -61,10 +61,12 @@ int main(void) {
     printf("image_raw32=%d\n", (int)DM_GAME_IMAGE_RAW32);
     printf("tbuf_copy_off=%d\n", (int)DM_GAME_TBUF_COPY_OFF);
     printf("sparse_plain_all=%d\n", (int)DM_GAME_SPARSE_PLAIN_ALL);
-    printf("audio_clock_own=%d\n", (int)DM_GAME_AUDIO_CLOCK_OWN);
-    printf("depth_mode=%d\n", (int)DM_GAME_DEPTH_MODE);
     printf("baseline=%d\n", (int)DM_GAME_BASELINE);
     printf("address_space=%d\n", (int)DM_GAME_ADDRESS_SPACE);
+    printf("ikb_appear_delay=%d\n", (int)DM_GAME_IKB_APPEAR_DELAY);
+    printf("ikb_word_guard=%d\n", (int)DM_GAME_IKB_WORD_GUARD);
+    printf("audio_clock_own=%d\n", (int)DM_GAME_AUDIO_CLOCK_OWN);
+    printf("depth_mode=%d\n", (int)DM_GAME_DEPTH_MODE);
 // END GENERATED: scalar-dump
     { static const char *mods[] = DM_GAME_MODULES; for (int i = 0; i < DM_GAME_NMOD; i++) printf("modules[%d]=%s\n", i, mods[i]); }
     { static const struct { const char *build, *ver; } dv[] = {DM_GAME_DISPLAY_VERSIONS};   // real call sites wrap it in braces (hle_sdk16.c:16, hle_cheats.c:1719); no NDISPLAY_VERSIONS counterpart, sizeof is the count
@@ -84,10 +86,5 @@ int main(void) {
       } }
     { static const struct { const char *build; unsigned long long params, pick, budget, preset; } d[] = DM_GAME_DRS_CTL;
       for (int i = 0; i < DM_GAME_NDRS_CTL; i++) printf("drs_ctl[%d]=%s,%llu,%llu,%llu,%llu\n", i, d[i].build, d[i].params, d[i].pick, d[i].budget, d[i].preset); }
-#ifdef DM_GAME_NVN_API_MAJOR
-    printf("has_nvn_api=1\n"); printf("nvn_api_major=%d\n", (int)DM_GAME_NVN_API_MAJOR); printf("nvn_api_minor=%d\n", (int)DM_GAME_NVN_API_MINOR);
-#else
-    printf("has_nvn_api=0\n"); printf("nvn_api_major=0\n"); printf("nvn_api_minor=0\n");
-#endif
     return 0;
 }

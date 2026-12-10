@@ -281,6 +281,12 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Reader:** `mshd_shaders`.
 - **Found on:** [Metroid Dread](../../dm/games/010093801237C000/README.md) (MercurySteam's engine): 478 files, 1,342 stages, 1,010 unique keys (359 vertex, 651 pixel), 659 pairs.
 
+### NMPL_NVN shader records in the Nmpl engine
+
+- **How it is stored:** each record holds one stage: `NMPL_NVN`, two bytes, `SHADER`, then u32 offsets (from the record's start) of the control section at +0x14 and the code area at +0x18, and their lengths at +0x20 and +0x24. The records sit uncompressed in the `.fxdat` files of the engine's `FAFULLFS` archives, and are built into its renderer NRO. A record names no partner stage, so every one is a single-stage program.
+- **Reader:** `ssr_nmpl.py` (`#NMPL@`, a single-stage tag). It takes `FAFULLFS` archives by their magic and `.nro` files by name (an NRO's magic lies past the 16 bytes the readers see); a file without a record goes on to the whole-file scan. `test_split_nmpl.py` covers it.
+- **Found on:** Village in the Shade (`0100254027E50000`): 140 records in `data/shader_1_00.dat`, 54 in `data/fairy_1_00.dat` and 1,149 in `NmplDLL.nro`, 1,112 unique keys. Without the reader, the split found nothing in the archives, and Big Ant's reader paired 18 of the NRO's control sections wrongly.
+
 ### SDF definitions in RE Engine PAKs
 
 - **How it is stored:** shader definitions (`SDF\0`, 2,685 files in the PAK view, [01](../agents/01-extract.md)): u16 version 1, u16 entry count, u64, then 0x108-byte entries from +0x10. Entry +0x10 holds six u64 offsets (vertex, hull, domain, geometry, pixel, compute; 0 = none), each to `{u32 control length, u32 code length}` followed by the control section (0x880 bytes) and the code area; compute code has no header. An entry's stages are one program, so its vertex / pixel stages are a pair. Empty definitions are 16 bytes of version 0.
@@ -378,6 +384,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Cause:** Needle keeps independent shader programs in `HNSHV002` containers, embedded in `main` and in GFD's GSC files inside CRI CPK archives. These are neither GLSLC outputs nor BNSH files. A container can hold many variants separated by reflection metadata.
 - **Fix:** `shader_split.py` `needle_shaders` uses the container's big-endian whole length at +8, then the little-endian NVN section descriptors: 0x90 bytes immediately before each control section, with control offset, code offset, code length and control length at +0x30. Both regions must fit within that container, and the control/code headers and lengths must agree. Graphics stages come from SPH; headerless compute stages from the control's thread-group dimensions. Each program is paired with the single-stage cover, since its draw-time partner is not recorded by this wrapper. Synthetic fixtures check embedded variants, compute, length mismatches and container boundaries.
 - **Found on:** [Persona 5 Royal](../../dm/games/01005CA01580E000/README.md#shaders), with 0x850-byte control sections. The game note records counts and runtime coverage.
+
+### Needle shaders in PACx405 archives
+
+- **Symptom:** Shadow Generations' shader split misses the programs in its Needle archive, leaving the renderer without their draw pipelines.
+- **Cause:** The PACx403 reader recognizes the older envelope only. PACx405 uses the same chunk table with a different signature on its unpacked root.
+- **Fix:** Accept the PACx405 envelope and its own root signature without relaxing the PACx403 check. Both use the same validated chunk lengths and shader reader.
+- **Found on:** Shadow Generations 1.10, based on the [NxNative reader](https://github.com/seedds/nxnative/commit/a7fc643400ffa60ada26dc0f2f11d12edf3016fd).
 
 ### Shaders in a zlib stream in main (YEBIS .tfxo)
 
@@ -803,9 +816,10 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 ### Single-stage programs paired with a cover
 
+- **Symptom:** (Android, Qualcomm's driver) `[RED] vk: graphics pipeline (vertex … fragment …, …): -13; its draws are skipped` with no geometry shader, where the pixel shader reads a location the vertex shader does not write (`spirv-dis` of both modules); Turnip makes the same pipeline. Vulkan requires every pixel input to be written by the stage before it.
 - **Cause:** a game that builds one NVN program per GLSLC output and combines vertex and pixel programs per draw with `BindProgram` stage bits has its real pairs only at draw time, so the offline build cannot know which pixel shaders a vertex shader must feed.
 - **Fix:** the composite-program path ([Programs bound per stage](rendering.md#programs-bound-per-stage)) does all the pairing at replay. When every pixel shader input is a plain `float4` at fixed locations, `shader_split.py` pairs every vertex shader with a *cover*: the fewest pixel shaders whose inputs together are every input any pixel shader reads. `vs_pad` then gives each vertex shader all of them, and any vertex / pixel combination links.
-- **Found on:** [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md): 838 `ProgramSetShaders` at startup; every pixel shader input is a plain `float4` at locations 1–9 (the SPH input map, words 6–13, matches the translated MSL inputs for all 375 pixel shaders), so the cover is one shader.
+- **Found on:** [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md): 838 `ProgramSetShaders` at startup; every pixel shader input is a plain `float4` at locations 1–9 (the SPH input map, words 6–13, matches the translated MSL inputs for all 375 pixel shaders), so the cover is one shader. <!-- PEANUTS: Big Ant's blob --> AO Tennis 2 (010047000E9AA000): Big Ant's blob (`#BIGANT@`, 178 vertex and 1,815 pixel shaders, no pair table) was not in `SINGLE_STAGE`, so vertex `9b96d65862361aa4` (locations 0–5 and 7) failed with pixel `b162fe1b5c97951d` (reads location 6 too) on Qualcomm's driver, Adreno 740; with it the cover is one shader (`0dc5b886ee998aa6`), 177 vertex shaders are padded and the pipeline is made (2026-12-03).
 
 ### Unwritten components of a written output start as (0, 0, 0, 1)
 
@@ -1171,6 +1185,16 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** every `JsonArray.Add` call takes a `JsonNode` (`f1.Add((JsonNode)h)`), and `dmsh_xlate_android.csproj` makes the analyzer's trim and AOT codes (IL2026, IL3050, IL3002) and ILC's own warnings (`IlcTreatWarningsAsErrors`) errors, so a call of this kind no longer builds. The Mac translator's output is byte-identical (the cast changes only which overload runs). Chain `f2eab9068684`, Android `e1df98a9c83c`.
 - **Check:** with the old line put back, `dotnet publish dmsh_xlate_android.csproj` stops at `Program.cs(282): error IL3050` (and IL2026). Pokémon Pokopia's selected library built on the Mac with the NativeAOT library form (`XLATE=libdmsh_xlate.dylib`, the phone's translator for macOS): before (`ee1892cd`), `shaders 8157: ok 4773, translation failed 3384` with the players' `NoMetadataForType, System.Int#` line, and a library written although `DMSH_VK_REQUIRE_ALL=1`; after, `shaders 8161: ok 8161` (the 8,157 and the four Pokédex keys, read from a `DM_SPLIT_SELECTED` package), every module valid for `spirv-val`.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#android) (GitHub issue #35).
+
+### IADD3.RS lost the carry of its first sum
+
+<!-- PEANUTS: an entry of this fork. -->
+
+- **Symptom:** some instances of an object drawn with the same mesh come out white or far too bright, the same ones every frame, on every driver; the textures and render targets they read are normal.
+- **Cause:** the game's compiler builds a 32×32 high multiply (IMUL.HI, here an integer divide by 5) from 16-bit XMADs and adds the two middle products with `IADD3.RS`: `((A + B) >> 16) + C`. The hardware shifts the 33-bit sum, so the carry out of A + B lands in bit 16. Ryujinx's `EmitIadd3` added in 32 bits and dropped it, so the high word is 65,536 short whenever the middle sum overflows: about 28 % of 32-bit inputs for a multiply by `0xCCCCCCCD`.
+- **Fix:** `EmitIadd3` in the vendored `InstEmitIntegerArithmetic.cs` (marked `PEANUTS:`) adds the carry of A + B in bit 16 after the right shift, when neither A nor B is negated; negated operands keep the old form. A chain change.
+- **Check:** `dm/tools/tests/test_iadd3_rs.py` translates synthetic compute shaders whose `IADD3.RS` operands are constants and reads the folded result from the SPIR-V: a carry out of A + B adds 65,536, a sum without carry and a negated operand keep the old result. With the translator before the fix, the carry cases fail (5 for 65,541).
+- **Found on:** AO Tennis 2 ([GitHub PR #1581](https://github.com/igawa6/peanuts-native/pull/1581)): the crowd billboards' vertex shader `3d8febeb3b4d32ad` gives each spectator a brightness `0.8 + (hash mod 5) × c1.x`; the wrong quotient made the remainder up to 81,924 and those spectators white (Turnip and the system driver).
 
 ## Bindings and handles
 
@@ -2172,6 +2196,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** `DM_VK_RT_LOG=<w>x<h>` lists a draw's texture bindings: before, the cube maps and the copy pass's depth texture were missing; after, they are present. `DM_VK_UB_PEEK=<key>,words=<word>` shows the two words (low 20 bits of one, high bits of the other). On a replay of the capture the picture went from dark to lit and the three missing health bars appeared. The Metal host (`nvn_mtl.m`) has the same pattern; not checked.
 - **Found on:** [FINAL FANTASY XII THE ZODIAC AGE](../../dm/games/0100EB100AB42000/README.md) (0100EB100AB42000): the shaders `a4937ef7594b21e3` (cube maps of the lit materials) and `1f225c10a8c8c313` (the copy pass's depth texture; [GitHub issue #920](https://github.com/igawa6/peanuts-native/issues/920)).
 
+<!-- PEANUTS begin -->
+### Compute NOSLOT 32-element storage image arrays indexed through UBO_PTR handles (Android)
+
+- **Symptom:** (Android) Visual Concepts compute passes (such as static arena light-probe baking and post-processing) fail to bind storage images and leave outputs zeroed or black because the translator emitted a 32-element `DMSH_VK_BF_NOSLOT` storage image array (`cp_i*_cb0_40000000_`) whose index loads a handle from a constant byte offset of a `UBO_PTR` constant buffer.
+- **Cause:** `vka_shader.c` leaves `DMSH_VK_BF_NOSLOT` 32-element compute storage image arrays unbound as built because no fixed slot maps the array directly to a descriptor binding.
+- **Fix:** `vka_spv_cs_img_ubo` (`dm/gfx/vk_android/vka_spvpatch.c`) and `csimg_of` (`dm/gfx/vk_android/vka_shader.c`), controlled by `DM_VK_CS_IMG_UBO` (default `1`; `0` disables at restart, registered in `vka_ctl.c` and `docs/env_switches.tsv`), rewrite each resolved access chain into a scalar storage image variable bound via `DMSH_VK_KIND_IMG_UBO(reg, off)` with `DMSH_VK_BF_RW` set when passed to `OpImageWrite` or `OpImageTexelPointer`. Covered by unit tests in `dm/host/tests/t_android_spvpatch.c`.
+- **Found on:** NBA 2K26 (`0100CBF022E18000`, update 1.03, Visual Concepts engine).
+<!-- PEANUTS end -->
+
 ### The models a files mod brings draw incompletely (Android)
 
 - **Symptom:** with a files mod on (a mod of RomFS files, laid over the game's), parts of its own models are missing while the game's own draw; `[RED] vk: shader … (program stage N) is not in the shader library` for keys none of which are in the profile's `shader_map.tsv`, the same keys every run of the same place.
@@ -2181,6 +2214,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#found-on-this-game) 4.0.1 with a custom-track mod: a run logged 20 different missing shaders (the log stops at 32 lines), every one held only by the mod's effect files (`course.ptcl`); its files hold 1,170 shaders the game's library lacks. With the mod's library, none was missing in the races driven on an AYN Thor (Android 13).
 
 <!-- PEANUTS end -->
+
+### A compute shader's spin lock on a compare-and-swap hangs the GPU
+
+- **Symptom:** (Android) the device is lost (`[RED] vk: GPU hang: … -4 (the device is lost)`) at the same point of a game every time, whatever the frame rate; the stuck submission holds a compute dispatch, and skipping that one dispatch (`DM_VK_DISPATCH_SKIP_KEY=<key>`) ends the hang.
+- **Cause:** the Maxwell translator (`dm/third_party/ryujinx`, `Instructions/InstEmit.cs`) left `ATOM.CAS` (global memory) and `ATOMS.CAS` (shared memory) as stubs that only log `Shader instruction AtomCas is not implemented.`: the compare-and-swap was dropped from the SPIR-V. A shader that takes a lock with it (`while (atomicCompSwap(lock, 0, 1) != 0) {}`) then never gets the lock and loops until the GPU is reset.
+- **Fix:** both are translated to `OpAtomicCompareExchange`, as Mesa's gm107 emitter encodes them: comparator in Rb, new value in Rb+1 (RZ for both when Rb is RZ), the old value in Rd; global address Ra + the signed Imm20 at bit 28 (40-bit with `.E`, bit 48), shared address Ra + Imm22 (bit 30) * 4. Only the 32-bit size is taken (size 49..51 = 0 for `ATOM.CAS`, bit 52 clear for `ATOMS.CAS`); another size keeps a log line and emits nothing, as before. It changes the translator, so it moves the chain version.
+- **Check:** `dm/tools/tests/test_atom_cas.py` (synthetic shaders: one compare-exchange each, value then comparator; the shared word (Ra >> 2) + Imm22, the global address with a negative Imm20, RZ as both operands, Device scope and Relaxed semantics, the old value stored to Rd, `spirv-val` clean; 64-bit left out); it fails on the translator before the change.
+- **Found on:** [Minecraft Dungeons II](../../dm/games/0100A7C01B792000/README.md#gpu-hang-at-the-cutscene-that-leaves-squid-coast) 1.1.3.0 (issue #1001): 4 of its 15,826 shaders change, among them the brightest-pixel pass that hung at the boat cutscene; a translator mechanism, for every game whose shaders use `ATOM.CAS` / `ATOMS.CAS`.
 
 ## Optional page candidates for compute-mesh raw loads
 
@@ -2203,4 +2244,26 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Cause:** `pcl_open()` in `dm/gfx/vk_android/vka_pso.c` defaulted to `near = 0` (`DM_VK_PSO_PREP_DEPTH0=1`) whenever no prewarm list or seed existed, without consulting the profile's `depth_mode` key.
 - **Fix:** `dm/games/game.py` distinguishes an explicit `depth_mode` (`gl` = 1, `zero` = 2) from unset (0) as `DM_GAME_DEPTH_MODE` in the runtime profile (`profile_rt.h`, `gen_runtime_profile.py`), and `pcl_open()` uses `DM_GAME_DEPTH_MODE` when neither `DM_VK_PSO_PREP_DEPTH0`, a prewarm list, nor a seed overrides it.
 - **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md) (12,028/12,028 built in 26.9 s, 0 discarded), [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md) (10,681/10,681 in 29.7 s, 0 discarded), and [Xenoblade Chronicles 3](../../dm/games/010074F013262000/README.md) (17,648/17,648 in 154.3 s, 0 discarded) on AYN Thor and Odin 2 (Turnip 27.0.0-R2).
-- **Check:** `python dm/peanuts/profile/gen_runtime_profile.py check-all` validates the updated runtime profile schema across all 218 titles.
+- **Check:** `python dm/peanuts/profile/gen_runtime_profile.py check-all` and `c-regions --check` (the field, its define and the dumps generated from `SCALAR`/`LAYOUT`). A profile without the row keeps the old guess (`near = 0`), so a `depth_mode gl` game needs the row stated.
+
+<!-- PEANUTS begin -->
+### Scrambled ZIP shader archive (Data/Shaders/Shader.dat)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** `shader_split.py` misses shaders stored in `Data/Shaders/Shader.dat` (44 shaders in Tactics Ogre: Reborn 1.0.7), leaving those draws without translations in the shader library.
+- **Cause:** `Data/Shaders/Shader.dat` wraps a single `ARC\0\0\1` member containing GLSLC outputs inside a ZIP that is scrambled with a 3-bit circular shift and two repeating XOR tables (15 and 17 words) stored consecutively in `main`.
+- **Fix:** `dm/gfx/tools/ssr_bl.py` (registered in `dm/gfx/tools/shader_readers.py`) plans `Data/Shaders/Shader.dat` jobs paired with `main`, undoes the 3-bit circular shift, locates the 32-word mask table in `main` from the ZIP local header magic (word 8 of the first table), unscrambles the archive, verifies the ZIP header, single member, CRC, and `ARC\0\0\1` prefix, and passes the inflated payload to `glslc_shaders()`. Non-BL files return `None` so later readers still see them.
+- **Check:** `python3 -m unittest -v dm/gfx/tests/test_bl_shader_archive.py` and `python3 -m unittest -v peanuts/tests/test_shader_readers.py`.
+- **Found on:** Tactics Ogre: Reborn (`0100E12013C1A000`, 1.0.7 `v458752`), where 44 shaders come from `/Data/Shaders/Shader.dat#sh_tacos.pac` alongside 496 in `main`.
+<!-- PEANUTS end -->
+
+<!-- PEANUTS begin -->
+### Build-time OOM during shader_split.py on large titles (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** Android's low-memory killer terminates the `:pack` process during `shader_split.py` on 8 GB devices when splitting large titles, both on fresh runs and when resuming from `DM_SPLIT_RESUME`.
+- **Cause:** `ScanCache._open()` and `ScanCache.flush()` retained every flushed `.pkl` payload in `ScanCache.have` in memory, `pooled()` submitted all batches at once and buffered every completed batch in `kept`/`out`, and `split_tables()` accumulated every raw job result in `results` before deduplicating into `keys`.
+- **Fix:** `ScanCache` (`dm/gfx/tools/shader_split.py`) keeps only `{job_idx: None}` in `have` and `{job_idx: pkl_path}` in `on_disk`, loading `.pkl` files on demand (and at most once per `.pkl` file via `cached_all()` when resuming on the buffered `pn` path). `pooled()` accepts a `sink` callback for non-`pn` stages (`big` archives, `main`, Unity `defer`, `dumps`, and `PN_REUSE=0` / `Stale` fallback), bounding `len(futures) + len(ready)` and draining in job order straight into `split_tables()`'s incremental `consume()` deduplicator.
+- **Check:** `python3 -m unittest dm/tools/tests/test_split_resume.py peanuts/tests/test_split_reuse.py dm/tools/tests/test_split_spill.py dm/gfx/tests/test_shader_split_progress.py`.
+- **Found on:** large archive and plain-RomFS titles reported in #1439 (synthetic 150 × 8 MiB archive split: main-process peak 1,223 MiB → 174 MiB; Pokémon Sword `PN_REUSE=0` fresh split: 1,887 MiB → 878 MiB, outputs byte-identical).
+<!-- PEANUTS end -->

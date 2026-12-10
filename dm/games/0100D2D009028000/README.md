@@ -44,3 +44,5 @@ Only 1.0.3 was run.
 - The Qualcomm system driver: the coloured blocks and the GPU hang are not looked into.
 - Memory layout not measured; the 39-bit address space (`address_space 39`) is not set or tried.
 - Not run on the AYN Thor or on another Android phone, on the Mac or on an iPhone.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->
