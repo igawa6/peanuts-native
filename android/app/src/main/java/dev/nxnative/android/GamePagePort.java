@@ -89,9 +89,21 @@ public final class GamePagePort {
         return false;
     }
 
+    /** The games of upstream's list as {title ID, name, game folder, pack folder}, in its order, for a page outside MainActivity (dev.peanuts.mods.ModShareActivity) */
+    public static java.util.List<String[]> games(Context c) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        for (Game g : Game.load(c)) out.add(new String[] {g.titleId, g.name, g.gameDir, g.packDir});
+        return out;
+    }
+
     private static Game byTitle(Context c, String titleId) {
         for (Game x : Game.load(c)) if (x.titleId.equalsIgnoreCase(titleId)) return x;
         return null;
+    }
+
+    /** The save folder the game's next start uses (Folders.save) and whether it was picked in Folders ("true" / "false"): the control interface's status file */
+    public static String[] saveFolder(Context c, String titleId, String gameDir) {
+        return new String[] {Folders.save(c, titleId, gameDir).getPath(), String.valueOf(Prefs.folder(c, "save_" + titleId) != null)};
     }
 
     /**

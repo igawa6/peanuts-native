@@ -919,6 +919,22 @@ HLE_FORCE("_ZN2nn2fs15GetSaveDataSizeEPlS1_RKNS_7account3UidE", "fsp-srv; save d
 HLE_FORCE("_ZN2nn2fs18GetSaveDataSizeMaxEPlS1_", "fsp-srv; largest save data size: 256 MB data + 256 MB journal", Result, h_fs_SaveSizeMax, int64_t *size, int64_t *journal) {
     if (size) *size = 256 << 20; if (journal) *journal = 256 << 20; return RES_OK;
 }
+// nn::fs::GetCacheStorageMax(int *index_max, int64_t *size_max): the highest cache storage index and the most data and journal one may take, which the SDK reads from the
+// application's control data (NACP CacheStorageIndexMax +0x3188, CacheStorageDataAndJournalSizeMax +0x3180). The host reads them from the control data the .nup carries (the
+// package's meta record 2, nup_image.h nup_meta_record); without it (a folder dump, an NSP read in place) 0 and 0, a game that declared no cache storage. Without the take-over
+// the SDK's own reached a service object the host never made (Professor Layton and the New World of Steam: a null read at sdk+0x3bd07c, called at main+0x20e99c)
+HLE_FORCE("_ZN2nn2fs18GetCacheStorageMaxEPiPl", "fsp-srv; cache storage limits from the game's control data (NACP)", Result, h_fs_CacheMax, int *index_max, int64_t *size_max) {
+    static uint8_t nacp[0x4000]; static int64_t n = -2; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mu);
+    if (n == -2) { const char *r = getenv("DM_ROMFS"); n = r && nup_is_spec(r) ? nup_meta_record(r, 2, nacp, sizeof nacp) : -1; }
+    int imax = 0; int64_t smax = 0;
+    if (n >= 0x318a) { uint16_t i16; memcpy(&i16, nacp + 0x3188, 2); memcpy(&smax, nacp + 0x3180, 8); imax = i16; }
+    static int once; if (!once++) LOG("fs GetCacheStorageMax: index max %d, data and journal max %#llx (%s)", imax, (unsigned long long)smax, n >= 0x318a ? "the game's control data" : "no control data: none");
+    pthread_mutex_unlock(&mu);
+    if (index_max) *index_max = imax;
+    if (size_max) *size_max = smax;
+    return RES_OK;
+}
 HLE_FORCE("_ZN2nn2fs19GetCacheStorageSizeEPlS1_i", "fsp-srv; cache storage size: 256 MB data + 256 MB journal", Result, h_fs_CacheSize, int64_t *size, int64_t *journal, int index) {
     (void)index; if (size) *size = 256 << 20; if (journal) *journal = 256 << 20; return RES_OK;
 }
@@ -1367,6 +1383,7 @@ HLE_FORCE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", "fsp-srv → pread(2)", 
             return err_res("pread", "fd"); }
         if (r == 0) break;
         got += r;
+        reprep = 0;   // PEANUTS: cap consecutive zero-progress EFAULTs per offset, not total retries across a large read during unplace bursts (#1444)
     }
     *out = got;
     fs_stat_note(1, fst0, got);

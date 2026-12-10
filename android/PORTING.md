@@ -31,7 +31,7 @@ cmake --build <build folder>          # → <build folder>/libnxhost.so
 
 [`dm/host/plat/plat.h`](../dm/host/plat/plat.h) names every service whose system interface differs between Apple's kernels and Linux. The rest of `dm/host` is plain C and POSIX.
 
-- **Apple:** [`plat_apple.h`](../dm/host/plat/plat_apple.h) implements the layer as static inline wrappers over the exact calls the host made before. The Makefile, the Xcode project and the unit tests link as they did, with no new object.
+- **Apple:** the Apple side (`plat_apple.h`) was removed with the Mac and iOS hosts; this layer is Android only.
 - **Android:** [`plat_android.c`](../dm/host/plat/plat_android.c) implements it on Bionic.
 - **Frameworks:** the subsystems that are whole Apple frameworks (CoreAudio output, AAC through AudioToolbox, the Mach power and thread-policy diagnostics in `hle_nvn.c`) stay in their files behind `#if PLAT_APPLE`, with an Android branch that logs `[RED]` and fails the way the Apple call fails.
 - **Platform macros:** `PLAT_APPLE`, `PLAT_ANDROID`, `PLAT_MAC` and `PLAT_IOS` replace `TARGET_OS_*` in the files the Android build compiles.
@@ -40,7 +40,7 @@ The Android build leaves out three kinds of files and links Android code or stub
 
 - `hle_movie_avc.c` (VideoToolbox) → [`dm/host/plat/movie_avc_android.c`](../dm/host/plat/movie_avc_android.c) (`AMediaCodec`);
 - `front_mac.m` → [`dm/host/plat/front_android.c`](../dm/host/plat/front_android.c), which also defines `nxhost_main`;
-- every Objective-C file of `dm/gfx` (`nvn_mtl.m`, `nvn_refl.m`, `host_msl.m`, `hle_vk.m`, `hle_gl.m`, `nvn_deswizzle_gpu.m`) and `memstat.m` / `haptics_apple.m` → the Vulkan replay [`dm/gfx/vk_android`](../dm/gfx/vk_android) for the `mtl_*` interface, and [`dm/gfx/nvn/android_stub.c`](../dm/gfx/nvn/android_stub.c) for the rest.
+- every Objective-C file of `dm/gfx` (`nvn_mtl.m`, `nvn_refl.m`, `host_msl.m`, `hle_vk.m`, `hle_gl.m`, `nvn_deswizzle_gpu.m`) and `memstat.m` / `haptics_apple.m` → the Vulkan replay [`dm/gfx/vk_android`](../dm/gfx/vk_android) for the `mtl_*` interface (the stub file for the rest was removed with its last callers).
 
 Assembly is not edited. [`android/host/macho_asm_to_elf.py`](host/macho_asm_to_elf.py) turns `entry.S`, `nvn_entry.S` and the generated `nvn_thunks.S` into ELF at build time. It drops the leading underscore, maps `@PAGE` / `@PAGEOFF` to `sym` / `:lo12:sym` and `.zerofill` to a `.bss` block, and sends `bl _mach_absolute_time` to `plat_abs_time`. The inline assembly in `hle.h` and `hle_bigstack.c` uses `PLAT_ASM_SYM` / `PLAT_ASM_PAGE` / `PLAT_ASM_HIDDEN`. The HLE tables use `PLAT_TABLE(name)`, which is a Mach-O `__DATA,name` section or an ELF section that `plat_table` reads through `__start_` / `__stop_`.
 
@@ -164,7 +164,7 @@ The keyboard applet (`hle_swkbd.c`: `ShowKeyboard`, and the inline keyboard's `A
 ## Tests
 
 - **Host unit tests:** `make -C dm/host/tests GAME=010015100B514000 run` passes. Two tests follow the new names: `t_symbols` fakes `plat_table` instead of `getsectiondata`, and `t_audio_spsc` uses `plat_sem_*`.
-- **CPU-only graphics tests:** the CI list in `.github/workflows/tests.yml` passes (`t_perf_order --cpu`, `t_gfx_suspend`, …).
+- **Host tests that run on Linux:** `make -C dm/host/tests GAME=<id> run` builds and runs the `t_android_*` targets.
 - **Python tool tests:** with Capstone 5.0.7 and lz4 in the environment of [README.md](README.md) (Python 3.12), `DM_GAME=010015100B514000 python -m unittest discover -s dm/tools/tests` runs 867 tests: no failures, and the 73 `No module named 'capstone'` errors are gone. The 6 errors left are `No module named 'compression'` (Python 3.14's `compression.zstd`, in `test_size_prefixed_frames` and `test_bea_members`), which a Python 3.14 environment does not have. `test_nro_header` and `test_rewrite_parallel` pass.
 - **Rewriter byte identity:** on Donkey Kong Bananza 458752, `patch_nso.py` with and without `--target apple` gives byte-identical files (`patched.bin` and every table) for both `sdk` and `main`. With `--target android` the fixups gain `# TARGET_ANDROID 1` and the patch area has no `mrs tpidrro_el0` left: each of the apple output's `mrs xT, tpidrro_el0` reads (17,181 in sdk, 29,288 in main, the rewriter's `slot_refs`) is `mrs xT, tpidr_el0; ldr xT, [xT, #0x10]` followed by the same `adrp` / `ldr` / `add` tail with a key page index 0–3, and the text outside the patch area reads no system register.
 - **Platform layer on Android:** a test linked with `plat_android.c` (not in the repository) passes on an API 36 arm64 emulator (kernel 6.12, 4K pages): the 9.75 GiB guest block at `0x4000000000`, a second block at the next 64 GiB boundary, 1 GiB mapped RW inside it, the slots read through `[[tpidr_el0 + 0x10] + entry]` as the rewritten code reads them, a new thread's slots read NULL without allocating, a write fault handled on the alternate stack with the word 16 bytes below `sp` intact, suspend / registers / resume of a running thread, and `process_vm_readv` failing on reserved memory instead of faulting.
