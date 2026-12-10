@@ -144,7 +144,7 @@ shots	50,58
 `save` is where the run starts (`new` for an empty save). `keys` are the presses from the start, as `DM_KEYS` steps
 ([Scripted input](../../docs/agents/05-debugging.md#scripted-input-and-thread-scheduling)): `f<frame>:<button>` counts presented frames.
 `reach <frame>@<seconds>` is the frame the game must have presented by that second: the log's `[nvn] frame <n>` lines name every 300th
-frame, with their time. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
+frame, with their time. Both count the same frames, on a phone as on the Mac. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
 screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
 without `save` or `reach`.
 
