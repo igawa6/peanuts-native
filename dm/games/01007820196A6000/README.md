@@ -48,6 +48,6 @@ Turnip runs the same shot with push descriptors. The key changes nothing on Turn
   The device runs in [Tested on](#tested-on) were made without it; with it (`dev` + #1738 + this profile, Thor, Turnip 27.0.0-R2 and Qualcomm 512.676) they are drawn.
 - The host's sound lead drifted to about -100 ms late in the Turnip run (the automatic mode only slows the sound, so a negative lead is not taken back).
   Crackle not judged.
-- `SetRenderEnableConditional` is not honoured (the host draws anyway): nothing wrong seen in what was played.
+- The runs in Tested on predate conditional rendering becoming the default (`render_cond`, #1933): the host drew those draws anyway then, with nothing wrong seen. Not yet played with it on.
 - Memory keys are the survey's guess (`mem_reserve 0xb0000000`, `app_pool 0xCD500000`, `sys_resource 0x0`): `main` has 1,207 MB of bss. They held for the 11 minutes played on each driver.
 - The display version string is not in the dump (no control data); 1.0.7 in `game.tsv` is the one the app shows.
