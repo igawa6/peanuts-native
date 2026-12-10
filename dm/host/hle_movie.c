@@ -960,6 +960,15 @@ HLE_FORCE("_ZN5movie7Decoder15GetOutputBufferEiPNS_6BufferE", "movie decoder: ge
     int w, h, stride, slice; md_dims(d, &w, &h, &stride, &slice);
     size_t need = (size_t)stride * slice * 3 / 2, cap = G.cap(buf);
     uint8_t *p = G.data(buf);
+    // The SDK's CPU mode does not check the capacity: DecoderImpl::GetOutputBuffer (SDK 12.3 subsdk0+0x11c320) converts the frame into Buffer::Base() + the codec
+    // buffer's offset whenever its secure-output flag (DecoderImpl+0x44) is clear, and fails with 0x3f1 only when that flag is set (the host does not model that flag).
+    // An engine can rely on it: Chrome Engine's video thread (Dying Light, main+0x91188) points the Buffer at its own frame memory with a capacity of 8 and copies the
+    // planes out of that memory afterwards, never reading the Buffer back; refused, every movie drew one flat colour. So a buffer whose memory the guest has mapped for
+    // the whole frame takes it whatever capacity it states, as the SDK writes it. A frame reaching unmapped guest pages (dm_guest_unmapped) is refused as before
+    if (p && cap < need && !dm_guest_unmapped((uintptr_t)p, need)) {
+        static int once; if (!once++) LOG("[movie] the client's output buffer says %zu bytes, a frame is %zu: written whole, as the SDK's CPU mode does (it does not check the capacity)", cap, need);
+        cap = need;
+    }
     if (!p || cap < need) { LOG("[RED] movie: client output buffer is %zu bytes, a frame needs %zu", cap, need); G.set_range(buf, 0, 0); return 0x100b; }
     if (d->out[i].pic && d->out[i].frm) memcpy(p, d->out[i].frm, need);
     else { memset(p, 16, (size_t)stride * slice); memset(p + (size_t)stride * slice, 128, need - (size_t)stride * slice); }

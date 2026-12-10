@@ -316,6 +316,7 @@ static int g_win_ready;
 // PEANUTS begin: a start line into the run log with every device address as <lan> (a Peanuts Local join starts with DM_COOP=join:<address>:<port>; run logs
 // are what players attach to issues). The same rule as the host's own log lines (pn_local_ipv4_at)
 static void log_env(const char *k, const char *v) {
+    if (!strncmp(k, "PN_NEXTENDO_", 12)) v = "(hidden)";   // nothing of the Nextendo account reaches a run log: its ID, game token and country (dm/peanuts/net)
     flockfile(stderr);
     fprintf(stderr, "[nxlaunch] env %s=", k);
     for (const char *p = v; *p;) {
@@ -324,6 +325,24 @@ static void log_env(const char *k, const char *v) {
     }
     fputc('\n', stderr);
     funlockfile(stderr);
+}
+// PEANUTS end
+// PEANUTS begin: online play's keys (PN_ONLINE*, PN_NEXTENDO_*) are the launcher's alone (dev.peanuts.online.OnlineEnv, GameActivity.guard): any the process holds before start's own
+// lines are set (the readiness check sets the game's environment first, Native.readiness) are dropped, so none from a file or setting reaches the host
+extern char **environ;
+static int online_key(const char *kv) { return !strncmp(kv, "PN_ONLINE", 9) || !strncmp(kv, "PN_NEXTENDO_", 12); }
+static void drop_online_env(void) {
+    for (int found = 1; found;) {   // unsetenv changes environ: look again from the start after each one
+        found = 0;
+        for (char **e = environ; e && *e; e++) {
+            if (!online_key(*e)) continue;
+            const char *eq = strchr(*e, '='); char *k = strndup(*e, eq ? (size_t)(eq - *e) : strlen(*e));
+            if (!k) return;
+            fprintf(stderr, "[RED] [nxlaunch] env %s was in the process before start: dropped (online play's keys are the launcher's)\n", k);
+            int r = unsetenv(k); free(k); if (r) return;   // never with a PN_ name, but no loop if it were
+            found = 1; break;
+        }
+    }
 }
 // PEANUTS end
 
@@ -338,6 +357,7 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_start(JNIEnv *env, jclas
         if (!strncmp(kv, "NX_BUILD_TAG=", 13)) fprintf(stderr, "[nxlaunch] build %s\n", kv + 13);
         free(kv);
     }
+    drop_online_env();   // PEANUTS: only start's own lines carry online play's keys
     for (jsize i = 0, n = (*env)->GetArrayLength(env, envs); i < n; i++) {
         char *kv = jstr(env, (jstring)(*env)->GetObjectArrayElement(env, envs, i)); char *eq = strchr(kv, '=');
         if (eq) { *eq = 0; setenv(kv, eq + 1, 1); log_env(kv, eq + 1); }   // PEANUTS: log_env, no device address in the run log
@@ -368,6 +388,16 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_start(JNIEnv *env, jclas
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_note(JNIEnv *env, jclass cls, jstring line) {   // a launcher line into the same log
     (void)cls; char *s = jstr(env, line); fprintf(stderr, "[nxlaunch] %s\n", s); free(s);
 }
+// PEANUTS begin: a Nextendo game token renewed during the run (dm/peanuts/net/pn_account.c nxhost_nextendo_token; Android's host only). Never logged here
+#pragma weak nxhost_nextendo_token
+void nxhost_nextendo_token(const char *token);
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_nextendoToken(JNIEnv *env, jclass cls, jstring token) {
+    (void)cls; if (!token || !nxhost_nextendo_token) return;
+    const char *s = (*env)->GetStringUTFChars(env, token, NULL); if (!s) return;
+    nxhost_nextendo_token(s);
+    (*env)->ReleaseStringUTFChars(env, token, s);
+}
+// PEANUTS end
 
 // ---- Surface, input and lifecycle, forwarded when the host has the entry points ----
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_setSurface(JNIEnv *env, jclass cls, jobject surface) {

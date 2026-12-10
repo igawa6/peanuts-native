@@ -404,6 +404,10 @@ class CtlTest(unittest.TestCase):
                          ['ok bottom_screen_games false android next_start', 'ok bottom_screen_games false stats next_start', 'ok bottom_screen_games false cover next_start'])
         self.assertEqual(self.set('bottom_screen_games', 'stats', own=True), 'bad bad_args')   # every game's only
         self.assertEqual(self.set('bottom_screen_games', 'default'), 'bad bad_value')
+        self.assertEqual([self.set('menu_layout', v) for v in ('two', 'Right', 'bottom')],
+                         ['ok menu_layout false %d next_start' % i for i in (0, 1, 2)])   # PeanutsPrefs.LAYOUT_TWO, LAYOUT_RIGHT, LAYOUT_BOTTOM
+        self.assertEqual(self.set('menu_layout', 'right', own=True), 'bad bad_args')   # every game's only
+        self.assertEqual(self.set('menu_layout', 'default'), 'bad bad_value')
         self.assertEqual([self.set('display', v, own=True) for v in ('fit', 'stretch', 'fill', 'default')],
                          ['ok display true %d next_start' % i for i in (0, 1, 2, 0)])   # default is Fit (GameSettings.setDisplay's 0)
         self.assertEqual(self.set('display', 'fit'), 'bad bad_args')   # one game's only
@@ -420,7 +424,8 @@ class CtlTest(unittest.TestCase):
         self.assertIn('Up.fillable(app, id)', body)
         self.assertLess(body.index('Up.fillable(app, id)'), body.index('Up.apply('), 'Fill is refused before anything is stored')
         self.assertIn('Up.fillUntested(id)', body)
-        for call in ('"pinThreadsDefault"', '"pinThreads"', '"hold60"', '"select"', '"choice"', '"setDisplay"', 'bottomScreenInGames(c, false)', 'bottomScreenGamesPage(c,'):
+        for call in ('"pinThreadsDefault"', '"pinThreads"', '"hold60"', '"select"', '"choice"', '"setDisplay"', 'bottomScreenInGames(c, false)', 'bottomScreenGamesPage(c,',
+                     'PeanutsPrefs.menuLayoutPick(c, (Integer) ch.value)', 'Settings.MENU_LAYOUTS.get(dev.peanuts.PeanutsPrefs.menuLayout(c))'):
             self.assertIn(call, up)
         self.assertIn('prefsBool("steps", titleId)', up)
         disp = gs[gs.index('private static void display('):]; disp = disp[:disp.index('\n    }')]
