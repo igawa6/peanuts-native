@@ -42,15 +42,21 @@ first fights, the road into Colony 9 and the Commercial District, day to evening
   null `+0x68` at `main+0x721d88`, wild pointers at `main+0x6f248c` (the heap's free-list walk, the
   same wild value `0x8082848b9197a1` in several boots) and `main+0x721728`. With or without a save
   (3 of 12 with an empty save folder). Not changed by `core_preempt on`, a barrier after file reads,
-  `DM_SPIN=0`, `DM_AUDIO=0`, `DM_VK_WORKER=0`; one CPU (`taskset`): 6 of 12. The game takes two of
-  a core's threads (core 0: `main`, `resource_creater`, `WorkerThread0`) never to run at the same
-  moment, as on Horizon. `core_preempt lock` (`DM_CORE_LOCK`, `hle_thread.c`): a core's threads take
-  turns, a lock held in guest code and given up at SVCs, for the first 20 s (`DM_CORE_LOCK_SECS`).
-  0 of 60 boots crashed (24 with the lock for good, 36 with the boot window). Held for good it cost
-  2–3 hitches of 70–100 ms in 5 min of Colony 9 (`resource_creater` ran 100 ms in guest code while
-  the main thread waited for core 0); with the 20 s window, 9,026 of 9,026 frames at four refreshes
-  over the same 5 min route.
+  `DM_SPIN=0`, `DM_AUDIO=0`, `DM_VK_WORKER=0`; one CPU (`taskset`): 6 of 12. `core_preempt lock`
+  (`DM_CORE_PREEMPT=lock`, `hle_thread.c`): a core's threads take turns, a lock held in guest code and given
+  up at SVCs, for the first 20 s (`DM_CORE_LOCK_SECS`). 0 of 60 boots crashed (24 with the lock for
+  good, 36 with the boot window). Held for good it cost 2–3 hitches of 70–100 ms in 5 min of Colony 9
+  (`resource_creater` ran 100 ms in guest code while the main thread waited for core 0); with the
+  20 s window, 9,026 of 9,026 frames at four refreshes over the same 5 min route.
+  The race is the game's own and crosses cores (AYN Thor, 2026-12-08): every crash is the `memset`
+  above on thread `CPU(3)`, the only thread pinned to core 2 (mask 0x4), with the same wild size in
+  different boots, while `main` and `resource_creater` are pinned to core 0 (mask 0x1) and
+  `DevFileThread` to core 1 (mask 0x2). Horizon runs those cores at the same moment. Without a lock
+  3 of 12 boots crashed; with a lock given up only where Horizon switches threads (`DM_CORE_PREEMPT=lock`,
+  held for good) 1 of 25. The row's lock is a timing guard: it gives core 0 up at every SVC and so
+  slows the boot's main thread. A cut of the read on core 2 would replace it.
 - **Open: save thumbnails are black.** `bfsgame00.tmb` (240x180 RGBA) holds 12 non-zero bytes.
+- **60 fps (Odin 2, 2026-12-03 and 2026-12-07):** 30 fps by default, 60 selectable (the reviewed 1.1.2 `fpslocker` rows in `game.tsv`). 60 fps is Turnip only on this device: on Turnip 27.0.0-R2 Colony 9 at the 60 cap holds 60 (median 60.0, p10 59.8 fps), while the Qualcomm system driver (676.0) holds about 48 (median 47.7, p10 39.5 fps; command recording bound, GPU busy 12 ms). The 30 cap is steady on both. Game speed is the same at both caps (minimap clock), audio had 0 underruns, PSS peaked at 3.83 GB.
 <!-- PEANUTS end -->
 
 ## Memory
@@ -131,4 +137,7 @@ the user's request.
 ## Open
 
 - iPhone device testing, further story progression and saving / reloading.
+- Qualcomm system driver at 60 fps: about 48 fps on the Odin 2 (above), so 60 is offered as a Turnip result. Launch-1 shader parts are skipped on that driver (`Driver Build: 1a285a84ae`: no fast-linking graphics pipeline library, `V.gpl=0`, and `< 512.800` disables `DM_VK_PREWARM`), so pipelines compile during play.
+- Qualcomm system driver: the title screen draws wrong (the Monado and the wreck beside it show as scattered green and red patches; whole on Turnip). Characters, the field and battles draw right. Not yet bisected against dev alone (dev, dev with #1535, dev with #1536).
+- A first-boot crash, 1 of 3 boots on Turnip with a fresh cache: `SIGSEGV` at the end of a guest heap mapping (`addr=0x40f9400000 pc=sdk+0xc9e24 lr=main+0x70a6cc`, thread `CPU(3)`) about 3 s after the first frame; the next start ran. Not yet bisected against dev alone (dev, dev with #1535, dev with #1536).
 - Repeat the Xenoblade 2 comparison with a deterministic route when requested.

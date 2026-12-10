@@ -38,6 +38,7 @@ behaviour, size, words or TalkBack labels depends on the theme.
 | Motion | The focus scale, a press's way back, rows and pages that enter, the gliding focus | `Motion` |
 | Notes | The app's short notes | `Toasts` (every screen calls `Toasts.makeText` where it would call Android's `Toast`) |
 | Platform widgets | Switches, sliders, check boxes, radio buttons, text fields, dialogs and their buttons | The theme's `PeanutsParts.*` style: `android:switchStyle`, `seekBarStyle`, `checkboxStyle`, `radioButtonStyle`, `editTextStyle`, `alertDialogTheme` |
+| Dialogs | Every dialog's layout inside the theme's panel: the title, one side edge (24 dp) for text, rows, a list's items and the buttons' words, a column that scrolls, 20 dp between groups, 6 dp under a heading and over a helper text, rows without a gap, the buttons' row; B as Back | `Sheet` (`Ui.sheet`, `PUi.sheet`, `explain` and `confirmDanger` build on it; its blocks `Sheet.Body`, `tabs`, `slider`, `heading`) |
 
 A screen built from these takes a theme's parts without a line of its own, and so does a screen added later. A surface a screen draws itself with
 `PUi.round` stays as it is in every theme.
