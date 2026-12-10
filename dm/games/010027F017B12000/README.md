@@ -6,7 +6,7 @@ Run on Android only from this profile ([Tested on Android](#tested-on-android)).
 
 ## Status
 
-- **Android (AYN Odin 2, 2026-12-03):** plays at 30 fps (the game's own interval 2) on Qualcomm's driver 512.676 and on Turnip T30, from a new save through the opening, the first card battles and across the map. Qualcomm: about 22 minutes, p50 33.33 ms, 0.01 % dropped, 1,948 MiB peak; Turnip: about 20 minutes, p50 33.33 ms, 0.01 % dropped, 2,503 MiB peak. No crash, no `[RED]` line. Game speed 1.00. Details in [Tested on Android](#tested-on-android).
+- **Android (AYN Odin 2, 2026-12-03):** plays at 30 fps (the game's own interval 2) on Qualcomm's driver 512.676 and on Turnip T30, from a new save through the opening, the first card battles and across the map. Qualcomm: about 22 minutes, p50 33.33 ms, 0.01 % dropped, 1,948 MiB peak; Turnip: about 20 minutes, p50 33.33 ms, 0.01 % dropped, 2,503 MiB peak. No crash, no `[RED]` line. Game speed 1.00. On 2026-12-09 (a newer test app): Turnip 27.0.0-R2 17.6 minutes played and a 30-minute idle soak, 30 fps, footprint flat at about 2.5 GB, no audio underrun. Details in [Tested on Android](#tested-on-android).
 - **Smoke route** ([`smoke.tsv`](smoke.tsv)): an empty save, "press any button", Continue (a first start has New Game locked) and Leshy's first lines into the first card battle. Run on the Odin 2 (Turnip T30) with `peanuts/scripts/device_smoke.py`: PASS.
 
 ## What it needs
@@ -34,7 +34,14 @@ The test app with this profile only (`-PnxGames=010027F017B12000`), the pack mad
 | AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, 11.0 GiB, Android 13) | Qualcomm (Driver Build 1a285a84ae, I2991b7e11e, dated 06/04/23; compiler E031.41.03.36; driver version 0x802a4000, 512.676) | passes | a new save: the opening, the first and second card battles, the map and the first items. About 22 minutes, 30 fps median (frame time p50 33.33 ms, p95 window median 34.03 ms, worst 34.52 ms; slowest 609 ms at the first load), 5 of 40,188 frames dropped (0.01 %), footprint 1,895 MiB typical and 1,948 MiB peak, no crash |
 | AYN Odin 2 | Turnip T30 (PurpleVK 26.3.0-devel, git-62ac221a33; package 26.3.0-T30-1.4.359; driver version 0x6802063) | passes | from that save on, a fresh pipeline cache: further across the map, more battles, sacrificing creatures and their effects. About 20 minutes, 30 fps median (frame time p50 33.33 ms, p95 window median 33.76 ms, worst 34.21 ms; slowest 524 ms at the first load, the only fps report under 29.6 being 21.0 during that load), 4 of 36,586 frames dropped (0.01 %), footprint 2,486 MiB typical and 2,503 MiB peak, no crash |
 
-Neither driver's runs have a `[RED]` line. The overlay is drawn by the present on both drivers. Input was the Odin 2's built-in controls; the touchscreen was not used.
+2026-12-09, the test app built from `dev` `e9f46a1a` with this profile (`peanuts-native-0.1.11-dev`). The times are real time (the game runs at 30 fps):
+
+| Device | Driver | Readiness | Result |
+|---|---|---|---|
+| AYN Odin 2 | Turnip 27.0.0-R2 (Mesa 27.0.0-devel git-2648b2059f, driver version `0x6863063`) | passes | an empty save, played by hand: several card battles. 17.6 minutes, 30 fps median (frame time p50 33.33 ms, p95 window median 34.13 ms, worst 34.72 ms; slowest 546 and 245 ms, both at loads), 5 of 31,486 frames dropped (0.02 %), footprint 2,517 MiB typical and 2,553 MiB peak, no audio underrun, no crash |
+| AYN Odin 2 | Turnip 27.0.0-R2 (Mesa 27.0.0-devel git-2648b2059f, driver version `0x6863063`) | passes | soak, not played: an empty save, the smoke route, then no input at the first card battle. 30 minutes, 30 fps (p50 33.33 ms, p95 window median 34.03 ms, worst 34.49 ms), 4 of 53,986 frames dropped, footprint 2,488 to 2,513 MiB (flat), 0 underruns in 319 audio summaries, no crash |
+
+None of the runs have a `[RED]` line. The overlay is drawn by the present on both drivers. Input was the Odin 2's built-in controls; the touchscreen was not used.
 
 **Frame rate.** The game sets its present interval from 1 to 2 itself soon after boot (`the game sets present interval 1 → 2`), so it runs at 30 fps on the 60 Hz panel, and it held 30 fps on both drivers. The host's present cap does not apply (`this main has neither a frame step nor an engine frame limit`), so the profile offers no cap and the game keeps its own pacing.
 
@@ -52,5 +59,5 @@ The base game (`v0`) is not listed: the update is the package build. Every Andro
 
 ## Open
 
-- **Android, not checked.** The game past the early part of Act 1 (later Act 1 areas, the bosses, Acts 2 and 3, whose styles differ); the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
+- **Android, not checked.** The game past the early part of Act 1 (later Act 1 areas, the bosses, Acts 2 and 3, whose styles differ); a player's import and Prepare on the phone; Qualcomm's driver in a long run; memory as PSS (the runs give footprint only); the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
 - Mac and iPhone: not built or run from this profile.
