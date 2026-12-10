@@ -255,7 +255,7 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | App updates | A page with the whole notes, a download that goes on where it stopped, every failure in words, and a Changelog in Settings. Hotfix versions and a Beta channel: the update page marks a beta, and the switch works at once. | [davdxpx](https://github.com/davdxpx) | #1344, #1345, #1481, #1502 |
 | Build from the game page | Base, update and DLC as cards, the Builds page that follows every build, a percent that follows the time, Only while charging and Overnight. | [davdxpx](https://github.com/davdxpx) | #1037, #1039, #1131 |
 | Build kit versions | Every game's build kit says what each of its versions brought and who made it. | [davdxpx](https://github.com/davdxpx) | #1347 |
-| Build kits | Each game's tables as a signed kit with no code in it, fetched only once the player allows it, for an app of 35 MB instead of 86. | [davdxpx](https://github.com/davdxpx) | #1104, #1140, #1228, #1261 |
+| Build kits | Each game's tables as a signed kit with no code in it, fetched only once the player allows it, for an app of 35 MB instead of 86. From 0.2.0 each app line reads its own kits release, each kit names the oldest app that reads it, and an unsigned kit brings no code. | [davdxpx](https://github.com/davdxpx) | #1104, #1140, #1228, #1261, #1845, #2097, #2063 |
 | Build queue | Games build one after the other while you are away, wait for heat, battery and play, and a game that crashes, hangs or fills the storage never holds the next one. | [davdxpx](https://github.com/davdxpx) | #448, #555, #813 |
 | Building from .nsz and .xcz | Compressed files in the app and in the desktop builder, rebuilt below the reader. | [davdxpx](https://github.com/davdxpx) | #186 |
 | Cheats after a game update | A cheat file keeps working on a newer version of the game: each place is found again by the code around it and checked before a cheat writes there. | [davdxpx](https://github.com/davdxpx) | #677 |
@@ -263,6 +263,7 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | Code mods with hooks | exlaunch modules start, their hooks work and the Mods card says so (Pokémon Compass), and Cobalt for Fire Emblem Engage gets an SD card and its plugins. | [davdxpx](https://github.com/davdxpx) | #1101, #1133, #1497 |
 | Companion versions | A page for each version with its notes as text, and a companion screen without system bars or a frozen Back. | [davdxpx](https://github.com/davdxpx) | #104, #191 |
 | Companions on every device | From the in-game menu, beside the game with a controller, on a TV, and Settings, Screens that fits the device. | [davdxpx](https://github.com/davdxpx) | #1134, #1146, #1200 |
+| Controllers | Each controller drawn as it really looks and live, every controller in one place with Test every button, and a Players window: the handheld is player 1, and a friend joins with L and R. | [davdxpx](https://github.com/davdxpx) | #2015, #2043, #2044 |
 | Crash-safe saves | A save is written in place with a recovery journal, and only changed files are copied. | [vhoxha08](https://github.com/vhoxha08) | #732, #733 |
 | CTGP Deluxe in Mario Kart 8 Deluxe | Converts the original download on the device: all 64 tracks, 16 extra cups beside the game's own, title screen, speedometer, second music, song titles, records and trophies of their own. Add again and a picked atmosphere folder never make a second copy. | [davdxpx](https://github.com/davdxpx) | #1135, #1256, #1489, #1493 |
 | DLC mods and the order of mods | A mod for a DLC changes that DLC, and you choose which mod wins. | [davdxpx](https://github.com/davdxpx) | #1091, #1253 |
@@ -282,17 +283,21 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | Load NSP and XCI directly | Uncompressed files build and play in place, without a second copy. | [tapionallanaire](https://github.com/tapionallanaire) | #1183 |
 | Menu sounds | A soft tone for each step, choice and Play, with one switch shared with the in-game menus. | [davdxpx](https://github.com/davdxpx) | #1019 |
 | Mod kits | A ported mod's conversion as a signed kit with versions, What's new, Update and Go back, CTGP Deluxe first. | [davdxpx](https://github.com/davdxpx) | #1343 |
-| Peanuts Local | Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. | [davdxpx](https://github.com/davdxpx) | #1221 to #1226, #1483, #1505 |
+| On-screen controller | Every button, stick and the D-pad on its own: drag it, size it from 0.5x to 4x, hide it or reset it, with touches that feel right between buttons and on the D-pad. A settings page with a live preview, a layout for each game, colours and a flat, bold look, sticks that sit under your thumb or turn the camera with a swipe, controls that hide while a controller is in use, Home, Capture and buttons that press several at once, a game's own settings, and layouts shared as .pnc files or brought over from RetroArch. | [davdxpx](https://github.com/davdxpx) | #2302, #2303, #2309, #2419 to #2423, #2426, #2427 |
+| Online play in the host | Mario Kart 8 Deluxe signs in, matches and finishes races on Nextendo Network, Animal Crossing: New Horizons signs in and hosts, each host's certificate pinned, and network waits that never hold the game's core. | [elliott-groves](https://github.com/elliott-groves) | #2267 |
+| Peanuts Local | Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. Just press Play, then make or join a room in the game, for every game Home shows. | [davdxpx](https://github.com/davdxpx) | #1221 to #1226, #1483, #1505, #1663, #2173 |
+| Peanuts Online | Online play on Nextendo Network with each user's own account. The game page and the quick menu's Online card say whether and as whom a game plays online, and your Nextendo friends, play history and what friends see are in the app. Mario Kart 8 Deluxe is the first game. | [davdxpx](https://github.com/davdxpx) | #2267, #2269 to #2276 |
 | Play beside other apps' sound | Music or a video goes on while a game runs. | [beep124214eaw](https://github.com/beep124214eaw) | #819 |
-| Pop-ups | Short messages that slide in over the game and go on their own. | [davdxpx](https://github.com/davdxpx) | #1139 |
+| Pop-ups | Short messages that slide in over the game and go on their own, with a second line, ones that stay until you act, and the app's look. Every dialog has the same clean spacing and edges. | [davdxpx](https://github.com/davdxpx) | #1139, #1868, #2432, #2433 |
 | Save cheats as a ZIP | The cheats you added leave the app again, byte for byte, in the folders a Switch with Atmosphère reads. | [davdxpx](https://github.com/davdxpx) | #1330 |
 | Saves for each user | The Saves tab and Settings work on the save of the user you pick, and a save can be copied to another user. | [davdxpx](https://github.com/davdxpx) | #432, #442 |
-| Settings | Ten sections, one search, the bottom screen that explains each row, About with Peanuts cracked, and an icon of its own for every row and folder. | [davdxpx](https://github.com/davdxpx) | #312, #315, #405, #827, #1118 |
+| Settings | Ten sections, one search, the bottom screen that explains each row, About with Peanuts cracked, and an icon of its own for every row and folder. On a phone every section is on one screen with what it is set to. | [davdxpx](https://github.com/davdxpx) | #312, #315, #405, #827, #1118, #2359 |
 | Several game folders | Games, updates and DLC from the phone and the SD card in one library. | [davdxpx](https://github.com/davdxpx) | #696, #1024 |
+| Shader updates | After an app update, a game with a shader delta prepares only the shaders that changed: Tomodachi Life kept 14,271 of its 14,469 on an AYN Thor. | [davdxpx](https://github.com/davdxpx) | #1812, #2072 |
 | Share build log | One zip with everything a build left. | [davdxpx](https://github.com/davdxpx) | #139 |
 | Smooth Experience | Games start with their cover instead of logs and notices, and tester messages only in Developer view. | [davdxpx](https://github.com/davdxpx) | #852 |
 | Sort on Home | By last played, name, recently added and play time. | [intermission88](https://github.com/intermission88) | #557 |
-| Stats on the bottom screen | Play time, the stats page, its console mode and frame rate cap, its new look, frame generation's pill and a pause button. | [intermission88](https://github.com/intermission88) | #282, #289, #523, #955 to #957, #1410, #1789, #1853 |
+| Stats on the bottom screen | Play time, the stats page, its console mode and frame rate cap, its new look, frame generation's pill and a pause button. It follows the app's theme. | [intermission88](https://github.com/intermission88) | #282, #289, #523, #955 to #957, #1410, #1789, #1853, #2457 |
 | Swap screens | The game on the other display and the companion on the built-in one, also after Recents. | [davdxpx](https://github.com/davdxpx) | #136 |
 | The builder for PC, Mac and Linux | With packs on every thread on Windows, and Oodle and Unreal shaders on macOS and Apple Silicon. | [intermission88](https://github.com/intermission88) | #13, #70, #72, #328, #481, #889 |
 | The cover lifts into the game | It grows out of Home into the start screen. | [davdxpx](https://github.com/davdxpx) | #1099 |
@@ -300,11 +305,11 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | The launcher on the second screen | The focused game, its build or the logo on the bottom screen, with motion, a start page and the pad's buttons. | [davdxpx](https://github.com/davdxpx) | #94 |
 | The overlay | A live frame-time graph, 1% low and chip temperature. | [intermission88](https://github.com/intermission88) |  |
 | The overlay's pill | And an overlay that hides while the stats page shows, the in-game menu's look, its settings on one row each, and the table in the same look. | [intermission88](https://github.com/intermission88) | #516, #538, #1201, #1419, #1658 |
-| Themes and pictures | Ten themes beside Classic over both screens, and a cover and banner of your own for every game. | [davdxpx](https://github.com/davdxpx) | #1095, #1107 |
+| Themes and pictures | Ten themes beside Classic over both screens, and a cover and banner of your own for every game. Themes can redesign almost every part of the app, with a Glass switch and the Lens look, and the bottom screen's start frame and stats follow the theme. | [davdxpx](https://github.com/davdxpx) | #1095, #1107, #1938, #2324, #2457 |
 | TV and monitors | A TV is never taken for the second screen, Play on the TV is a choice, and the AYN Odin 2's hidden screen is not used. | [davdxpx](https://github.com/davdxpx) | #407, #1217, #1342 |
 | Update found | A newer update or DLC beside a built game says so on its cover, and one tap builds it in. | [davdxpx](https://github.com/davdxpx) | #150 |
-| Users and Miis | Users with pictures, Miis drawn from your own firmware, an editor, import from other emulators, and the question Who's playing? at the start. | [davdxpx](https://github.com/davdxpx) | #321, #400 |
-| Xenoblade Chronicles | Definitive Edition, 2 and 3 on Android. | [tapionallanaire](https://github.com/tapionallanaire) | #639 to #642, #645 |
+| Users and Miis | Users with pictures, Miis drawn from your own firmware, an editor, import from other emulators, and the question Who's playing? at the start. Built for one screen and a controller, and a Mii editor with no dead ends. | [davdxpx](https://github.com/davdxpx) | #321, #400, #1809, #1903 |
+| Xenoblade Chronicles | Definitive Edition, 2 and 3 on Android. Xenoblade Chronicles 2 and Definitive Edition at 60 fps. | [tapionallanaire](https://github.com/tapionallanaire) | #639 to #642, #645, #1538, #1539 |
 
 <!-- PEANUTS end: the features -->
 
@@ -410,7 +415,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 - **Brought to Peanuts Native:** 13 Sentinels: Aegis Rim, Advance Wars 1+2: Re-Boot Camp, AO Tennis 2, Captain Toad: Treasure Tracker, Digimon Story Time Stranger, EA Sports FC 27, Kirby and the Forgotten Land, Kirby Star Allies, Kirby's Return to Dream Land Deluxe, LEGO 2K Drive, LEGO CITY UNDERCOVER, LEGO MARVEL Super Heroes, Mario Kart 8 Deluxe, Minecraft Dungeons II, STORY OF SEASONS: Grand Bazaar, Super Mario 3D World + Bowser's Fury, Super Mario RPG, Tetris Effect: Connected, Tomodachi Life: Living the Dream, WarioWare: Get It Together!
 - **The builder for PC, Mac and Linux:** With packs on every thread on Windows, and Oodle and Unreal shaders on macOS and Apple Silicon. (#13, #70, #72, #328, #481, #889)
-- **Stats on the bottom screen:** Play time, the stats page, its console mode and frame rate cap, its new look, frame generation's pill and a pause button. (#282, #289, #523, #955 to #957, #1410, #1789, #1853)
+- **Stats on the bottom screen:** Play time, the stats page, its console mode and frame rate cap, its new look, frame generation's pill and a pause button. It follows the app's theme. (#282, #289, #523, #955 to #957, #1410, #1789, #1853, #2457)
 - **The overlay's pill:** And an overlay that hides while the stats page shows, the in-game menu's look, its settings on one row each, and the table in the same look. (#516, #538, #1201, #1419, #1658)
 - **Sort on Home:** By last played, name, recently added and play time. (#557)
 - **Graphics:** The CRT filter's Dot matrix and LCD3x looks, and the filter on the bottom screen's companion too. (#1543, #1548)
@@ -421,21 +426,25 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Tools:** The on-device packer keeps ptcl shaders, the Unreal shader step on exFAT drives, the NVN sampler builder's getters, and a title's icon beside its .nup. (#37, #38, #71, #268)
 - **The overlay:** A live frame-time graph, 1% low and chip temperature.
 - **Games:** Kirby's frame stalls through texture placement, Mario Kart 8 Deluxe packs with update 4.0.1, Tomodachi Life on the AYN Thor, Digimon Story Time Stranger's errors and Tetris Effect's launch crash. (#40, #86, #114)
+- **Games:** EA SPORTS FC 27's black pictures and its update at 60 fps, Frostbite games no longer held at 30 Hz, Minecraft Dungeons II's GPU hang at the boat, and AO Tennis 2's white crowd. (#2402, #2447, #2448, #2451, #2466)
 
-#### [davdxpx](https://github.com/davdxpx)
+#### [@davdxpx](https://github.com/davdxpx) | Co-maintainer
 
 - **Brought to Peanuts Native:** Tomodachi Life: Living the Dream
-- **Peanuts Local:** Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. (#1221 to #1226, #1483, #1505)
+- **Peanuts Local:** Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. Just press Play, then make or join a room in the game, for every game Home shows. (#1221 to #1226, #1483, #1505, #1663, #2173)
+- **Peanuts Online:** Online play on Nextendo Network with each user's own account. The game page and the quick menu's Online card say whether and as whom a game plays online, and your Nextendo friends, play history and what friends see are in the app. Mario Kart 8 Deluxe is the first game. (#2267, #2269 to #2276)
+- **Controllers:** Each controller drawn as it really looks and live, every controller in one place with Test every button, and a Players window: the handheld is player 1, and a friend joins with L and R. (#2015, #2043, #2044)
 - **CTGP Deluxe in Mario Kart 8 Deluxe:** Converts the original download on the device: all 64 tracks, 16 extra cups beside the game's own, title screen, speedometer, second music, song titles, records and trophies of their own. Add again and a picked atmosphere folder never make a second copy. (#1135, #1256, #1489, #1493)
 - **amiibo:** A stand of the host's own with no keys, the amiibo area of a game's page with import, and the card, tab and show while a game looks for one. (#711 to #713, #1329)
 - **Home:** Five views, the phone dock, filter tabs only where there are games, Continue and New, the jump by letter, the tablet split, the pad's own buttons, and long libraries that stay quick. (#897, #1115)
-- **Themes and pictures:** Ten themes beside Classic over both screens, and a cover and banner of your own for every game. (#1095, #1107)
+- **Themes and pictures:** Ten themes beside Classic over both screens, and a cover and banner of your own for every game. Themes can redesign almost every part of the app, with a Glass switch and the Lens look, and the bottom screen's start frame and stats follow the theme. (#1095, #1107, #1938, #2324, #2457)
 - **Incremental builds:** Each stage of a phone build keeps what an earlier build made, by its exact inputs, checks a sample byte for byte and makes again only what changed, with a full check later while the phone charges. An Import again of Animal Crossing: New Horizons went from 7 min 31 s to 1 min 2 s on an AYN Thor. (#150)
 - **Faster shader split and rewrite:** Yaz0 in C (Mario Kart 8 Deluxe's split from 8:09 to 16 s on the phone), the walk of a .nup by its nodes, and the code rewrite on the fast cores. (#150)
 - **Build queue:** Games build one after the other while you are away, wait for heat, battery and play, and a game that crashes, hangs or fills the storage never holds the next one. (#448, #555, #813)
 - **Build from the game page:** Base, update and DLC as cards, the Builds page that follows every build, a percent that follows the time, Only while charging and Overnight. (#1037, #1039, #1131)
 - **Update found:** A newer update or DLC beside a built game says so on its cover, and one tap builds it in. (#150)
-- **Build kits:** Each game's tables as a signed kit with no code in it, fetched only once the player allows it, for an app of 35 MB instead of 86. (#1104, #1140, #1228, #1261)
+- **Build kits:** Each game's tables as a signed kit with no code in it, fetched only once the player allows it, for an app of 35 MB instead of 86. From 0.2.0 each app line reads its own kits release, each kit names the oldest app that reads it, and an unsigned kit brings no code. (#1104, #1140, #1228, #1261, #1845, #2097, #2063)
+- **Shader updates:** After an app update, a game with a shader delta prepares only the shaders that changed: Tomodachi Life kept 14,271 of its 14,469 on an AYN Thor. (#1812, #2072)
 - **Build kit versions:** Every game's build kit says what each of its versions brought and who made it. (#1347)
 - **From the big app to the small one:** Built games keep playing without a kit and without internet, and the first build asks in plain words. (#1346)
 - **Building from .nsz and .xcz:** Compressed files in the app and in the desktop builder, rebuilt below the reader. (#186)
@@ -456,11 +465,12 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **DLC mods and the order of mods:** A mod for a DLC changes that DLC, and you choose which mod wins. (#1091, #1253)
 - **In-game menus:** The game menu for the session, the quick menu with its tabs, two menus, one menu or the bottom screen, and a quick menu button of your own. (#678 to #680)
 - **Smooth Experience:** Games start with their cover instead of logs and notices, and tester messages only in Developer view. (#852)
-- **Pop-ups:** Short messages that slide in over the game and go on their own. (#1139)
+- **Pop-ups:** Short messages that slide in over the game and go on their own, with a second line, ones that stay until you act, and the app's look. Every dialog has the same clean spacing and edges. (#1139, #1868, #2432, #2433)
+- **On-screen controller:** Every button, stick and the D-pad on its own: drag it, size it from 0.5x to 4x, hide it or reset it, with touches that feel right between buttons and on the D-pad. A settings page with a live preview, a layout for each game, colours and a flat, bold look, sticks that sit under your thumb or turn the camera with a swipe, controls that hide while a controller is in use, Home, Capture and buttons that press several at once, a game's own settings, and layouts shared as .pnc files or brought over from RetroArch. (#2302, #2303, #2309, #2419 to #2423, #2426, #2427)
 - **The cover lifts into the game:** It grows out of Home into the start screen. (#1099)
 - **Game page:** The game at the left and its areas at the right, the same on phones, explained on the second screen, opened with a quick Y, with the shader update as one quiet line. (#445 to #447, #704, #840)
-- **Settings:** Ten sections, one search, the bottom screen that explains each row, About with Peanuts cracked, and an icon of its own for every row and folder. (#312, #315, #405, #827, #1118)
-- **Users and Miis:** Users with pictures, Miis drawn from your own firmware, an editor, import from other emulators, and the question Who's playing? at the start. (#321, #400)
+- **Settings:** Ten sections, one search, the bottom screen that explains each row, About with Peanuts cracked, and an icon of its own for every row and folder. On a phone every section is on one screen with what it is set to. (#312, #315, #405, #827, #1118, #2359)
+- **Users and Miis:** Users with pictures, Miis drawn from your own firmware, an editor, import from other emulators, and the question Who's playing? at the start. Built for one screen and a controller, and a Mii editor with no dead ends. (#321, #400, #1809, #1903)
 - **Saves for each user:** The Saves tab and Settings work on the save of the user you pick, and a save can be copied to another user. (#432, #442)
 - **First-run setup:** One question at a time, and the peanut cracks open as you go. After an update Set up works and built games stay, and a phone whose folder picker shows nothing has a way past. (#698, #1464, #1504)
 - **Several game folders:** Games, updates and DLC from the phone and the SD card in one library. (#696, #1024)
@@ -474,12 +484,14 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **TV and monitors:** A TV is never taken for the second screen, Play on the TV is a choice, and the AYN Odin 2's hidden screen is not used. (#407, #1217, #1342)
 - **Companion versions:** A page for each version with its notes as text, and a companion screen without system bars or a frozen Back. (#104, #191)
 - **App:** Covers that outlive their NSP, controller focus on Home's filters, dump folders in every layout, mod folders kept out of the library, builds known by their build, and a wrong keys file that changes nothing. (#101, #105, #171, #249, #404, #862)
+- **App:** The Games page in About with search and a page for each game, the quick menu's Peanuts tab, the PC link to the desktop builder, Add mod from the browser, the second screen's brightness, decrypted amiibo dumps with their game data, the SD card and USB folder picker, and pages without the status bar in landscape, and a frame rate cap list that before a game's first run shows only the caps it takes. A game without Display Fill says so. (#1768, #1776, #1777, #2017, #2064, #2098, #2299, #2431, #2424, #2068)
 - **Sound:** Sound that follows the game's pace, so games that slow down no longer drop it. (#399)
 - **Speed:** The GPU clock floor that reaches 8 Gen 2 and 8 Gen 3, and pipelines and transform feedback captures learned and made before the next start. (#457, #710)
 - **Graphics:** Breath of the Wild's blocky glow. (#178)
 - **Games:** Tomodachi Life: Living the Dream: its clock through sleep and restarts, and its boot crash. (#336, #345, #365)
 - **Issue forms and the game catalog:** Seven forms and the Supported games table from one source, kept up to date by themselves. (#175)
 - **Project:** Reviews of pull requests and answers to issues, the publishing checks in CI and for a contributor's clone, the pull request template, tests that never reach the real repository, the list of protected files, the launcher icon, and this list. (#102, #1111 to #1113, #1129, #1262, #1337)
+- **Games:** A fix for Hades on Android 15 and later, for Super Smash Bros. Ultimate's Adventure crash, and for the stall of games whose sound renderer has no effects. (#1905, #1917, #2016)
 
 #### [tapionallanaire](https://github.com/tapionallanaire)
 
@@ -487,13 +499,18 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Load NSP and XCI directly:** Uncompressed files build and play in place, without a second copy. (#1183)
 - **Guest Vulkan:** The presentation path for games that bring their own Vulkan renderer. (#996)
 - **EGL and OpenGL ES:** Forwarded on Android and shared with NVN, for STORM CONNECTIONS. (#843, #844, #847, #850, #853)
-- **Xenoblade Chronicles:** Definitive Edition, 2 and 3 on Android. (#639 to #642, #645)
+- **Xenoblade Chronicles:** Definitive Edition, 2 and 3 on Android. Xenoblade Chronicles 2 and Definitive Edition at 60 fps. (#639 to #642, #645, #1538, #1539)
 - **Graphics:** Texture and sampler handles against the executing pools, bindless handles from local memory, 64 KB packaged tiles, small layered targets that wait for their pipeline, cheaper texel buffers, and no NaN in FINAL FANTASY RESONANCE's light. (#567, #572, #785, #838, #1079, #1172)
 - **Games:** Hogwarts Legacy with its thermal cap and Hogsmeade at 60 fps, the Trails games, FANTASY LIFE i, Batman: Arkham Knight's roads, and groundwork for Trails beyond the Horizon and Borderlands 3. (#513, #580, #657, #1157 to #1159, #1173)
 - **Import:** An update that carries the whole game imports over a base without its own, and a game starts in a language it has. (#639, #881)
 - **Tools:** Readers for Level-5 and PH3 archives, the APK built on Windows, and the pull request readiness checks. (#54, #836, #1000, #1128)
 - **Games:** FINAL FANTASY TACTICS 1.2.0, Advance Wars 1+2's memory pool, the Unreal 4.27 allocator's page alignment, new versions of Trails in the Sky 1st Chapter and FANTASY LIFE i, and code builds and notes for DRAGON QUEST VII, CRISIS CORE and FANTASIAN. (#228, #231, #236, #575, #578, #579, #783, #800)
 - **Host:** Occlusion and flush options, and pausing a thread that waits inside the system. (#818, #1214)
+- **Graphics:** Integers read as floats on Qualcomm's driver, freed and overwritten textures in the GPU pool, compute storage images through uniform buffers, descriptors updated when an image is replaced mid-frame, copies clamped to their mip level, and occlusion counts from the first report. (#1536, #1737, #1738, #1794, #1873, #1874)
+- **Builds:** Shaders found in Unreal Engine 3 packages, Oodle LZNA and Bitknit streams, Visual Concepts 2K and RAGE archives and unencrypted PAK v9 caches, code areas that flush after their control section, and the first launch's shader parts from a stated depth mode. (#1411, #1412, #1537, #1759, #1801, #1877, #2094, #2096)
+- **Sound:** Audio paced to the frame rate cap with the same-core handoff on Android, and an audio clock that counts real time for a game that steps by measured time. (#1535, #1945)
+- **Host:** SDK 19's symbol lookup and the offline web page's answer. (#1739, #1872)
+- **Project:** Device evidence tiers for a game's pull request, and pr_ready checks the device runs a pull request links. (#2089, #2090)
 
 <details>
 <summary><b>g0giberry</b></summary>
@@ -505,6 +522,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Controls:** Stick anti-deadzone. (#1055)
 - **Host:** Frame generation pacing, unmounting add-on content, an unfenced sync, and quieter logs. (#526, #528, #976, #1144)
 - **Games:** Hyrule Warriors: Age of Calamity finds its Expansion Pass.
+- **App:** The overlay shows the power draw on battery and the GPU's load and clock. (#1796)
 
 </details>
 
@@ -514,6 +532,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/elliott-groves](https://github.com/elliott-groves)
 
 - **Tools:** Development builds beside the app. (#60)
+- **Online play in the host:** Mario Kart 8 Deluxe signs in, matches and finishes races on Nextendo Network, Animal Crossing: New Horizons signs in and hosts, each host's certificate pinned, and network waits that never hold the game's core. (#2267)
 
 </details>
 
@@ -627,6 +646,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **App:** Home-screen shortcuts with the whole cover, Fill only where it works, and the console's own controls that stay connected. (#701, #874, #875)
 - **Tools:** Shader libraries only with the package they were built from, and the upstream marker check. (#690, #708)
 - **Builds:** Hades and the other games without shader_groups build again, Polish and Thai only for a game that can list them, and each version once in the issue forms. (#1465, #1467, #1468)
+- **Import:** A file that is no dump names itself on the card, a dump whose last entry only looks cut off imports, a meta NCA that does not read says why, and Display Fill follows the build of the card you opened. The importer's check reads only inside the block. (#1319, #1561, #1563, #1928, #1935)
 
 </details>
 
@@ -638,6 +658,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Brought to Peanuts Native:** OCTOPATH TRAVELER II, TRIANGLE STRATEGY
 - **Tools:** The importer and large .nup files on macOS. (#549, #1053)
 - **Speed:** A game's own default frame rate at its start. (#1052)
+- **Host:** Saving no longer hangs in Breath of the Wild, Super Mario Odyssey and Super Mario 3D World, multisample depth resolves and image-store passes draw right, the frame step's state page sits where it fits, and file reads keep retrying while they make progress. (#299, #1361 to #1364, #1449)
 
 </details>
 
@@ -659,6 +680,8 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Graphics:** Dynamic state and push descriptors on Qualcomm's driver before 512.800, and background pipelines as a recommended setting. (#767, #907, #981)
 - **Speed:** Frame rates up to 120 fps in Sea of Stars and up to 60 in OCTOPATH TRAVELER, memory given back without stalls, and the memory saving mode only where it is needed. (#886, #937, #1194, #1239)
 - **Games:** Persona 4 Golden's Android results.
+- **Builds:** Unreal IoStore shader libraries streamed to disk, and shader results written once per batch. (#1743, #1744)
+- **Controls:** The inline keyboard takes UTF-8 text. (#2383)
 
 </details>
 
@@ -690,6 +713,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 - **Brought to Peanuts Native:** Battle Brothers, DEAD OR ALIVE Xtreme 3 Scarlet
 - **Tools:** KTGL archives that carry their index. (#1244)
+- **Games:** DEAD OR ALIVE Xtreme 3 Scarlet's render thread starts in the right order. (#2215)
 
 </details>
 
@@ -740,6 +764,9 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 - **Brought to Peanuts Native:** Bluey: The Videogame, Donkey Kong Country: Tropical Freeze, Doraemon Story of Seasons, Doraemon Story of Seasons: Friends of the Great Kingdom, K-Pop Rising - Dream to Shine, Katamari Damacy REROLL, Mario vs. Donkey Kong, Mighty Morphin Power Rangers: Rita's Rewind, Once Upon a Katamari, Paper Mario: The Thousand-Year Door, Story of Seasons: A Wonderful Life, Story of Seasons: Friends of Mineral Town, We Love Katamari REROLL + Royal Reverie
 - **Speed:** Attachment checks reused within a draw, and descriptor updates only for what was removed. (#1054, #1059)
+- **App:** The library keeps its place, its cover and the controller's focus when you come back from a game's page. (#1912)
+- **Builds:** Needle shaders read from PACx405 archives.
+- **Graphics:** Pokémon Sword's opening crowd at 60 fps, and compressed render targets past 16 shapes. (#2209, #2382)
 
 </details>
 
@@ -752,6 +779,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Graphics:** Virtual-pool buffers across the GPU and CPU paths. (#883)
 - **Host:** The two-part gesture call. (#912)
 - **Games:** Mega Man Star Force Legacy Collection's launch crash in 0.1.10. (#1527)
+- **Builds:** Oodle Kraken streams with up to 63 entropy arrays, and games made of several programs as one card. (#2368, #2370)
 
 </details>
 
@@ -772,6 +800,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Brought to Peanuts Native:** BALL x PIT, Broforce, Brotato, Dead Cells, Hollow Knight, Hollow Knight: Silksong, Iconoclasts, Inscryption, Is This Seat Taken?, Pepper Grinder, TUNIC
 - **Import:** Good dumps with unused hash levels are no longer called damaged. (#1149)
 - **Host:** Touch history as on the console, the window's origin, the .hvp shader reader (groundwork for Brotato), and a game's own error text that no longer keeps the log open. (#1062, #1274 to #1276)
+- **Tools:** The control interface asks a game to stop itself, and answers the in-game menus question. (#2304, #2305)
 
 </details>
 
@@ -814,6 +843,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/delusional-png](https://github.com/delusional-png)
 
 - **Brought to Peanuts Native:** Dispatch
+- **Mods:** A code mod whose rtld sits beside main is taken whole. (#2116)
 
 </details>
 
@@ -844,6 +874,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Speed:** The Vulkan replay's hot paths, and a frame rate cap that holds at once when it changes. (#1248, #1254)
 - **Controls:** Rumble, and the focus after pause and continue. (#1245, #1246)
 - **Games:** Pokémon Legends: Z-A's physics timing. (#1247)
+- **App:** Home's split pane stays at the top through a theme switch. (#2123)
 
 </details>
 
@@ -912,6 +943,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 - **Brought to Peanuts Native:** Ori and the Blind Forest: Definitive Edition
 - **Graphics:** Shader keys of copied programs and blending that keeps no NaN (Ori and the Will of the Wisps). (#914, #1211)
+- **Tools:** bananative.ps1 hands a whole word to the tool. (#1633)
 
 </details>
 
@@ -939,6 +971,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/beep124214eaw](https://github.com/beep124214eaw)
 
 - **Play beside other apps' sound:** Music or a video goes on while a game runs. (#819)
+- **Graphics:** Occlusion queries finish on the completion thread. (#2390)
 
 </details>
 
@@ -1002,7 +1035,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/Shape6253](https://github.com/Shape6253)
 
-- **Tools:** ZIP packages with mixed path separators. (#1268)
+- **Tools:** ZIP packages with mixed path separators. NeoStation artwork for Switch games, and short tools and deferred Prepare starts one at a time. (#1268, #1434, #2296)
 
 </details>
 
@@ -1058,6 +1091,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/murizada1](https://github.com/murizada1)
 
 - **Brought to Peanuts Native:** Batman: Arkham Asylum, Burnout Paradise Remastered, Outer Wilds
+- **Graphics:** Room past the command encoder's ring for Qualcomm's driver. (#2372)
 
 </details>
 
@@ -1085,6 +1119,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/Kyss007](https://github.com/Kyss007)
 
 - **Brought to Peanuts Native:** Mario vs. Donkey Kong
+- **Games:** Updates for Pikmin 4 (2.0.0), Super Mario Odyssey (1.3.0) and Super Mario Bros. Wonder (1.2.0), and Mario vs. Donkey Kong checked on Android. (#2192, #2194, #2216, #2243)
 
 </details>
 
@@ -1094,6 +1129,8 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/stiben7](https://github.com/stiben7)
 
 - **Brought to Peanuts Native:** Monster Hunter Rise
+- **Controls:** The text input box: the game's A confirms and its B cancels. (#1234)
+- **Graphics:** A storage buffer over several runs of a pool is bound as one. (#2398)
 
 </details>
 
@@ -1103,6 +1140,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/KylerN45](https://github.com/KylerN45)
 
 - **Brought to Peanuts Native:** DRAGON QUEST I & II HD-2D Remake
+- **Speed:** Patches that only limit the frame rate follow the cap you picked. (#1550)
 
 </details>
 
@@ -1112,6 +1150,60 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/giftederic](https://github.com/giftederic)
 
 - **Brought to Peanuts Native:** DRAGON QUEST I & II HD-2D Remake
+
+</details>
+
+<details>
+<summary><b>tarikbc</b></summary>
+
+[github.com/tarikbc](https://github.com/tarikbc)
+
+- **Saves:** Import save finds the game's save inside a Switch emulator's save folder. (#1286)
+
+</details>
+
+<details>
+<summary><b>FrenklinFish</b></summary>
+
+[github.com/FrenklinFish](https://github.com/FrenklinFish)
+
+- **Games:** DRAGON BALL FighterZ builds update 1.33 and draws at your screen's shape, its UI laid out for it. (#1521)
+
+</details>
+
+<details>
+<summary><b>JohnnyM93</b></summary>
+
+[github.com/JohnnyM93](https://github.com/JohnnyM93)
+
+- **Sound:** A game that steps by elapsed time counts real time as game time, and the GPU floor reads its switches once. (#1599, #1603)
+
+</details>
+
+<details>
+<summary><b>acrylicus</b></summary>
+
+[github.com/acrylicus](https://github.com/acrylicus)
+
+- **Screens:** A panel's nominal and measured 120 Hz count as one mode. (#2059)
+
+</details>
+
+<details>
+<summary><b>blocker-3</b></summary>
+
+[github.com/blocker-3](https://github.com/blocker-3)
+
+- **Games:** Mario Kart 8 Deluxe's wheels no longer glow on mod tracks. (#2217)
+
+</details>
+
+<details>
+<summary><b>IbrahimMohamedAbouHalima</b></summary>
+
+[github.com/IbrahimMohamedAbouHalima](https://github.com/IbrahimMohamedAbouHalima)
+
+- **Controls:** Sticks under your thumb and a camera that turns with a swipe on the on-screen controller. (#2421)
 
 </details>
 
