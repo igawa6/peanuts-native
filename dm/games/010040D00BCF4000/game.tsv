@@ -1,0 +1,43 @@
+# Game profile of Storm Boy (Switch, base v0).
+# Format: see dm/games/README.md; bring-up and measurements in README.md beside this file.
+# A narrative adventure on Unity 2018.1.9f1 IL2CPP at SDK 5.5.0, rendering with NVN. subsdk0 is
+# NintendoSDK_movie (the game plays its cutscenes through it); the shaders are Shader objects in the
+# UnityFS bundles, which shader_split.py reads through unityfs.py.
+
+# ---- Identity ----
+title_id	010040D00BCF4000
+program_id	010040D00BCF4000
+
+# ---- App ----
+name	Storm Boy
+ipa	StormBoy.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	1.0.0	main=62ce8555e1f4ea49a60bc0a7e7d12690	subsdk0=66ce9a2e7c75fc6d0a7fe1b5d6d5baee	sdk=5afd9bdf1a579f10081d2ba1c4f9c7ac
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Data/sharedassets13.assets
+zip_store	.assets:.dat:.mp4:.png:.resource:.ress
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# used memory for the rewritten modules (82 MB, more than the default 64 MB; dm/games/profile_guess.py mem_used):
+# without it the game asks SetHeapSize(pool - 64 MB), which the host refuses because heap + modules exceed the pool,
+# the SDK falls back to a tiny heap and main's init hits an undefined instruction (CRASH sig=4)
+mem_used	0x5200000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Unity 2018.1 IL2CPP: the shaders are Shader objects in the UnityFS bundles (shader_split.py through unityfs.py)
+baseline	1
