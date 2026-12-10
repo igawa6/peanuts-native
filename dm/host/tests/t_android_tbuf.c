@@ -138,6 +138,12 @@ int main(void) {
       CHECK(!vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "done: the row image, uploaded again from the stored bytes");
       nw = 0; mark(LL, LN, vka_tbuf_sb_tb(LN, 0));
       CHECK(!vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "DM_VK_SB_GW=0: the row image, as before"); }
+    // PEANUTS: when a buffer texture's image is copied again (vktb_img_stale; issue #1047): a copy made in frame 0 is a copy
+    CHECK(vktb_img_stale(0, 0, 0, 0), "never copied: copied");
+    CHECK(!vktb_img_stale(1, 0, 0, 0), "copied in frame 0 and read in frame 0: current (copied_frame 0 read as never copied before)");
+    CHECK(vktb_img_stale(1, 41, 42, 0), "copied in the frame before: copied again");
+    CHECK(!vktb_img_stale(1, 42, 42, 0), "copied in this frame: current");
+    CHECK(vktb_img_stale(1, 42, 42, 1), "GPU work wrote the range since: copied again");
     if (fails) { printf("t_android_tbuf: %d FAILED\n", fails); return 1; }
     printf("t_android_tbuf: ok (%d choices; the pending writes; the image of a buffer texture and a draw's answers; the copy kept for a submission)\n", n);
     return 0;
