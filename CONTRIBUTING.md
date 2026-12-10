@@ -123,6 +123,7 @@ Checks (paste the result lines)
 - `python3 dm/tools/docs_patches.py`, and commit its output.
 - For a profile with `shader_files.tsv`: the full and targeted split times, and that their tables match.
 - `python3 -m unittest discover -s dm/tools/tests`: give the failure count at your head and at its merge-base. A pull request adds none.
+- On a JDK newer than 17, run the Python tests with `JDK_JAVAC_OPTIONS='--release 17'`. The tests that run the app's Java on the JVM compile it with `-Xlint:all -Werror`, and the app is built for Java 17: JDK 20 and later call `URL(String)` deprecated, so without the option five tests of `peanuts/tests` fail on that warning (`test_amiibo`, `test_app_update`, `test_nextendo_account`, `test_nextendo_session`, `test_nextendo_social`).
 - `check-profiles.sh <title ID>`, `gen_runtime_profile.py check-all`. A new scalar profile key also needs `gen_runtime_profile.py c-regions --write` (the key in `game.py`, one `SCALAR` and one `LAYOUT` row in the generator first; see "Adding a key" under Keys in `dm/games/README.md`), then `sh peanuts/scripts/check-runtime-profile.sh`.
 
 Device evidence, in two tiers
