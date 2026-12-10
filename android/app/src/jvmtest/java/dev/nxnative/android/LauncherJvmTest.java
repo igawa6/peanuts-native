@@ -504,12 +504,16 @@ public final class LauncherJvmTest {
         before = snapshot(old5.getParentFile());
         new File(app5, "stuck").mkdirs();
         check(app5.setWritable(false), "set up: a folder that cannot be cleared");   // the move of the main save fails after the device save went in
-        r = SaveMigrate.migrate(old5, app5);
-        app5.setWritable(true);
-        check(r.state == SaveMigrate.State.FAILED, "the failed move is reported: " + r);
-        check(SaveStore.hasFiles(SaveStore.device(app5)), "set up: the failure came after the device save went in");
-        check(!SaveStore.hasFiles(app5) && SaveMigrate.needed(old5, app5), "no main save in the app: the old folder is played, and the copy is needed still");
-        check(!SaveMigrate.staging(app5).exists() && snapshot(old5.getParentFile()).equals(before), "no staging left; the old folder untouched");
+        // PEANUTS: the superuser clears a read-only folder all the same (a container, WSL's default user): the failure cannot be set up, and is checked as any other user
+        if (app5.canWrite()) { app5.setWritable(true); System.err.println("not checked as this user (it may write to a read-only folder): a copy that fails part way"); }
+        else {
+            r = SaveMigrate.migrate(old5, app5);
+            app5.setWritable(true);
+            check(r.state == SaveMigrate.State.FAILED, "the failed move is reported: " + r);
+            check(SaveStore.hasFiles(SaveStore.device(app5)), "set up: the failure came after the device save went in");
+            check(!SaveStore.hasFiles(app5) && SaveMigrate.needed(old5, app5), "no main save in the app: the old folder is played, and the copy is needed still");
+            check(!SaveMigrate.staging(app5).exists() && snapshot(old5.getParentFile()).equals(before), "no staging left; the old folder untouched");
+        }
         r = SaveMigrate.migrate(old5, app5);
         check(r.state == SaveMigrate.State.COPIED && SaveStore.scanParts(SaveStore.parts(app5)).diff(SaveStore.scanParts(SaveStore.parts(old5))) == null,
                 "the next start copies it whole (the device save left in the app was the old one's copy): " + r);

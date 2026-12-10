@@ -3,6 +3,7 @@ roll-forward journal it shares with the host's plat_rename_swap) and its game ta
 android/app/src/jvmtest's LauncherJvmTest. Also: the lock held by another process, and the journal's recovery rules checked against the host's own plat_swap_recover
 (PEANUTS: its swap code cut out of dm/host/plat/plat_android.c and compiled for the local POSIX host), case by case, so the two sides keep one format and one set of rules.
 Skipped without a JDK (the C half: without cc)."""
+import os
 import re
 import shutil
 import subprocess
@@ -234,6 +235,8 @@ class HostSwap(unittest.TestCase):
             a = Path(str(s) + '.new'); (a / 'ro').mkdir(parents=True); (a / 'slot0.bin').write_text('new')
             (s / 'ro').chmod(0o555)
             try:
+                # PEANUTS: the superuser empties a read-only folder all the same (a container, WSL's default user): no failure to set up, so checked as any other user
+                if os.access(s / 'ro', os.W_OK): self.skipTest('this user may write to a read-only folder (root): the failure after the marker cannot be set up')
                 r = subprocess.run([str(x), 'swap', str(a), str(s)], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 2, 'a failure after the marker is told apart (-2)')
                 self.assertTrue(Path(str(s) + '.pend1').exists() and (a / 'slot0.bin').exists(), 'the marker and the copy stay')
