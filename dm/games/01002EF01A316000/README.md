@@ -46,3 +46,5 @@ The RomFS is two Blobfish `.hvp` archives, `boot.hvp` (2 MB, 747 files) and `dat
 - Game speed checked by the host's own measure only, not with an in-game timer and screenshots; frame-rate caps not tried.
 - Saves across a relaunch not checked.
 - A run killed by Android and resumed; the touchscreen in play; devices other than the Odin 2: not checked.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->

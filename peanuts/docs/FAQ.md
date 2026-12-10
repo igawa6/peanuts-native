@@ -333,6 +333,8 @@ The games tested for 0.1.1 were Link's Awakening, Echoes of Wisdom, Fire Emblem:
 
 0.2.0 also adds Professor Layton and the New World of Steam (update 1.0.1), the first Unreal Engine 5.8.1 game here, played on an AYN Thor with Turnip 27.0.0-R2 from a new save through the title and New Game into the opening of Chapter 1, at 59 fps in the opening; it steps by elapsed time (its game speed checked the same at 30 and 60), with 30 as the default, as on the Switch. Qualcomm's own driver was not tried.
 
+0.2.0 also adds Brotato (1.1.14.5a), Iconoclasts (1.15p), Inscryption (1.41.2) and Is This Seat Taken? (1.0.1), each played on an AYN Odin 2 with Turnip 27.0.0-R2 and Qualcomm's own driver; Crash Bandicoot 4: It's About Time (1.2) and Story of Seasons: A Wonderful Life (1.0.2), played on an AYN Thor with Turnip 27.0.0-R2 (Crash Bandicoot 4 plays on Turnip only: Qualcomm's own driver crashes, #2262); and Ori and the Blind Forest: Definitive Edition (1.0.2), played on a Snapdragon 8 Gen 3 phone with Turnip 27.0.0-R2. All seven run at the game's own frame rate (Game owned).
+
 The 0.1.5 verification build was checked on an AYN Thor with Turnip v26.2.0 R5. Demon Slayer 2 reached the playable rooftop fight against Daki at about 30 fps. Tears of the Kingdom reached the opening cave and responded to movement. Kirby and the Forgotten Land prepared all 418 pipeline keys on its first launch, then reused the cache on relaunch. The other six additions have earlier, game-specific device checks.
 
 Settings › **About** › **Games** lists the games of the app you have installed, each with the version it builds.

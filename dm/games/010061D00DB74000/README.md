@@ -52,3 +52,5 @@ The base game (`v0`) is not listed: the update is the package build. The jump ta
 - Frame rates other than 60: a cap of 30 holds the start on the loading screen, with or without `DM_PRESENT_INTERVAL=display` (why is not known; a cap added later must pass the start); 90 and 120 not tried.
 - Not tested: movie playback past the opening (`subsdk0`).
 - Companion: none.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->

@@ -64,3 +64,5 @@ The base game (`v0`) is not listed: the update is the package build and holds th
 - **Address space:** the game's address region grows in 0.25 GB steps as levels load, not while a level runs (flat for 54 minutes idle). It reached 4.26 GB of the 4.38 GB alias region in the first few levels on both Turnip versions; one more step would pass it. Later levels were not checked.
 - **Android, not checked.** The game past the first three Barcelona levels; a player's import and Prepare on the phone; the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
 - Mac and iPhone: not built or run from this profile.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->
