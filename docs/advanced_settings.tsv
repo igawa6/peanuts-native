@@ -111,7 +111,6 @@ DM_KBD	developer	Game			text			both
 DM_KEYS	developer	Input			text			both						
 DM_LANG	advanced	Game	Game language		toggle			game		Game settings > Game language				
 DM_LAUNCH_PARAM	internal	Game			text			both						Set by the launcher (oe::ExecuteProgram)
-DM_LM3_FIXED_RES	internal	Game			text			both						profile option applied by the rewriter, not read by the host
 DM_LOADHASH	developer	Diagnostics			text			both						
 DM_LONGFRAME	developer	Diagnostics			text			both						
 DM_LONGFRAME_THREADS	developer	Diagnostics			text			both						
