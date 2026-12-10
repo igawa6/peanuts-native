@@ -1,0 +1,5 @@
+# Outbound: detail distance, LOD bias 1.0
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+file Data/globalgamemanagers
+size 746660
+set 0x3a81c f32 0.65 1.0

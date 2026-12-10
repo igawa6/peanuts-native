@@ -1,0 +1,8 @@
+# Biomutant - Ambient Occlusion, High: 3 levels, wider.
+# Softer contact shadows in corners and under objects. The game uses one level at quality 10.
+# A settings mod: its values are merged into the game's own device profile at the start (they stack with the other settings mods; of two tiers of one category the higher wins).
+pak Biomutant/Content/Paks/Biomutant-Switch_99_P.pak
+file Biomutant/Config/Switch/SwitchDeviceProfiles.ini
+r.AmbientOcclusionLevels=3
+r.AmbientOcclusionMaxQuality=100
+r.AmbientOcclusionRadiusScale=1.2

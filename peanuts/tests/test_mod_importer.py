@@ -12,6 +12,9 @@ REPO = Path(__file__).resolve().parents[2]
 SRCS = [
     REPO / 'android/app/src/main/java/dev/peanuts/mods/ModStore.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/ModImporter.java',
+    REPO / 'android/app/src/main/java/dev/peanuts/mods/UnitySettingsMods.java',   # ModImporter checks a settings mod's file with it
+    REPO / 'android/app/src/main/java/dev/peanuts/mods/UeCvarMods.java',
+    REPO / 'android/app/src/main/java/dev/peanuts/mods/UePak.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/ModPort.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/PortInstall.java',
     REPO / 'android/app/src/main/java/dev/peanuts/mods/Sarc.java',
@@ -214,6 +217,25 @@ public final class ModImporterTest {
         out = self.run_import()
         self.assertEqual(out, 'ok: My Mod files')
         self.assertTrue((self.mod_dir('My Mod') / 'romfs' / 'Model' / 'retexture.bntx').is_file())
+
+    # ---- settings mods (UnitySettingsMods): only a unity_settings.txt ----
+    SETTINGS = b'file Data/globalgamemanagers\nset 0x10 i32 1 0\n'
+
+    def test_bare_settings_file_alone_is_a_files_mod(self):
+        self.write('unity_settings.txt', self.SETTINGS)
+        self.assertEqual(self.run_import(), 'ok: My Mod files')
+        self.assertEqual((self.mod_dir('My Mod') / 'unity_settings.txt').read_bytes(), self.SETTINGS)
+        self.assertFalse((self.mod_dir('My Mod') / 'romfs').exists())
+
+    def test_settings_file_in_a_wrapper_folder_takes_its_name(self):
+        self.write('Shadows High/unity_settings.txt', self.SETTINGS)
+        self.assertEqual(self.run_import('zip name'), 'ok: Shadows High files')
+        self.assertTrue((self.mod_dir('Shadows High') / 'unity_settings.txt').is_file())
+
+    def test_a_settings_file_that_does_not_parse_is_refused_and_leaves_nothing(self):
+        self.write('unity_settings.txt', b'set 0x10 i32 1 0\n')   # no "file" line
+        self.assertTrue(self.run_import().startswith("error: The mod's unity_settings.txt cannot be used"))
+        self.assertEqual(list(self.mods_root.iterdir()), [])
 
     def test_bare_exefs_makes_it_a_code_mod(self):
         self.write('romfs/text.txt')

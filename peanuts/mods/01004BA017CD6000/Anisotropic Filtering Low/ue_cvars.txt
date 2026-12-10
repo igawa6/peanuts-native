@@ -1,0 +1,6 @@
+# Biomutant - Anisotropic Filtering, Low: 4x.
+# Sharper textures on surfaces seen at a slant (the ground, walls). The game uses 1x.
+# A settings mod: its values are merged into the game's own device profile at the start (they stack with the other settings mods; of two tiers of one category the higher wins).
+pak Biomutant/Content/Paks/Biomutant-Switch_99_P.pak
+file Biomutant/Config/Switch/SwitchDeviceProfiles.ini
+r.MaxAnisotropy=4

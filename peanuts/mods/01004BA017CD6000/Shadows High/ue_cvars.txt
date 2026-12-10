@@ -1,0 +1,8 @@
+# Biomutant - Shadows, High: 2048 maps, 30% farther.
+# Sharper, longer shadows. The game uses 512-pixel shadow maps.
+# A settings mod: its values are merged into the game's own device profile at the start (they stack with the other settings mods; of two tiers of one category the higher wins).
+pak Biomutant/Content/Paks/Biomutant-Switch_99_P.pak
+file Biomutant/Config/Switch/SwitchDeviceProfiles.ini
+r.Shadow.MaxResolution=2048
+r.Shadow.MaxCSMResolution=2048
+r.Shadow.DistanceScale=1.3

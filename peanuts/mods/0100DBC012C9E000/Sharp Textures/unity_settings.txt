@@ -1,0 +1,6 @@
+# Beyond Blue: anisotropic filtering forced on (the game has it off)
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+# A level that already has a better value keeps it.
+file Data/globalgamemanagers
+size 287284
+set 0x36c9c i32 0 2
