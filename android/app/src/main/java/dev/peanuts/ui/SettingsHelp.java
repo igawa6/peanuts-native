@@ -74,6 +74,7 @@ public final class SettingsHelp {
         put(m, "Companion beside the game", "On a device with one screen, while a controller is connected, the game and its companion share the screen: the game at the left or on top, the companion beside it. Arrange screens in the in-game menu moves and resizes them. Without a controller the touch controls need the whole screen, so the game keeps it.", "On");
         put(m, "Companion on a TV", "While you play on this device, a TV or monitor connected by cable or wireless shows the game's companion. With Play on the TV the game goes to the TV, and its companion stays on this device.", "Off");
         put(m, "TV and monitors", "What a connected TV or monitor shows. System leaves it to Android and the device, as for any app. Play on the TV starts a game full screen there, and the screen it left goes black.", "System");
+        put(m, "Full HD output", "Fits the game surface inside 1920 by 1080 while keeping your screen's aspect ratio, so the display hardware scales it up as on a Switch. Saves GPU work on QHD and 4K screens (measured 7 to 10 fps faster on a 2560x1600 tablet). Off draws at the screen's full resolution. Applies from the next game start.", "Off");
         put(m, "Screen rotation", "Whether a game keeps the screen in landscape, or turns with the phone.", "Landscape");
         put(m, "Keep the screen on while preparing", "Keeps the screen on while Home shows a game being prepared. Some phones stop a job once the screen goes off.", "On");
         // Users

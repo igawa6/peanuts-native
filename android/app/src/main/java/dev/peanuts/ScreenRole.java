@@ -71,6 +71,8 @@ final class ScreenRole {
 
     /** Lines of the game's picture on a TV or monitor at most: a Switch game's docked picture is 1080p, and a 4K TV gets it scaled up by the display hardware */
     static final int TV_LINES = 1080;
+    /** Full HD bounding box (1920x1080, orientation-agnostic): neither side exceeds its Full HD limit */
+    static final int FHD_LONG = 1920, FHD_SHORT = 1080;
 
     /**
      * The game surface's size on a TV or monitor (TvPicture): at most {@link #TV_LINES} high, with the window's shape, so a 4K TV's window takes a 1920x1080
@@ -81,6 +83,25 @@ final class ScreenRole {
         if (!tv || width <= 0 || height <= TV_LINES) return null;
         int w = (int) Math.round(width * (double) TV_LINES / height);
         return new int[] {w + (w & 1), TV_LINES};   // even, as a video mode's width
+    }
+
+    /**
+     * The game surface's size when capped inside Full HD (TvPicture): fits within 1920x1080 (landscape) or 1080x1920 (portrait) while preserving the window's
+     * aspect ratio without expanding either side past Full HD, so display hardware scales it up. Null when disabled, invalid, or already within 1920x1080.
+     */
+    static int[] cappedSurface(int width, int height, boolean cap) {
+        if (!cap || width <= 0 || height <= 0) return null;
+        int maxW = width >= height ? FHD_LONG : FHD_SHORT;
+        int maxH = width >= height ? FHD_SHORT : FHD_LONG;
+        if (width <= maxW && height <= maxH) return null;
+        double scale = Math.min((double) maxW / width, (double) maxH / height);
+        int w = (int) Math.round(width * scale);
+        int h = (int) Math.round(height * scale);
+        w += w & 1;
+        h += h & 1;
+        if (w > maxW) w -= 2;
+        if (h > maxH) h -= 2;
+        return new int[] {w, h};
     }
 
     static String name(int role) { return role == DEVICE ? "device screen" : role == TV ? "TV or monitor" : "not used"; }

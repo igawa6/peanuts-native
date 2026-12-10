@@ -8,21 +8,23 @@ import android.view.View;
 import android.view.ViewGroup;
 
 /**
- * The game's picture on a TV or monitor (Play on the TV, GitHub issue #358). GameActivity asks at its start and whenever its display changes (a TV came or
- * went and Android moved the game):
+ * The game's picture on a TV, monitor, or high-resolution device screen (Play on the TV, GitHub issue #358; Full HD output). GameActivity asks at its start
+ * and whenever its display or layout changes (a TV came or went, Android moved the game, or CompanionBeside resized the game surface):
  * <ul>
- * <li>The game surface is at most 1080 lines high, with the window's shape (ScreenRole.tvSurface). On a 4K TV the display hardware scales it up, so the GPU
- *     does not write a 3840x2160 picture each frame. The present fits the game's 16:9 picture into the surface as on any screen (vka_present.c).</li>
- * <li>The window asks for the TV's game mode (Window.setPreferMinimalPostProcessing: Auto Low Latency Mode over HDMI), so the TV does not add its picture
- *     processing and the lag that comes with it.</li>
+ * <li>On a TV/monitor, the game surface is at most 1080 lines high with the window's shape (ScreenRole.tvSurface), so ultrawide monitors keep 1080 lines for
+ *     the 16:9 picture and 4K TVs get a 1920x1080 surface scaled up by the display hardware.</li>
+ * <li>On a device screen, when Full HD output is enabled (off by default), the game surface fits within 1920x1080 (landscape) or 1080x1920 (portrait) while
+ *     keeping the window's (or layout's) aspect ratio (ScreenRole.cappedSurface), so display hardware scales it up on QHD+/4K panels.</li>
+ * <li>On a TV/monitor, the window asks for the TV's game mode (Window.setPreferMinimalPostProcessing: Auto Low Latency Mode over HDMI), so the TV does not add
+ *     its picture processing and the lag that comes with it.</li>
  * <li>The refresh rate: RunningDisplayMode asks for 60 Hz when the TV runs 30 or 50 Hz (RunningDisplayPolicy.tvMode).</li>
  * </ul>
- * On the device's own screens the surface follows the window and nothing is asked, as before.
+ * On 1080p or smaller screens, or when Full HD output is off on a device screen, the surface follows the window layout.
  */
 public final class TvPicture {
     private TvPicture() {}
 
-    /** GameActivity.onCreate and onConfigurationChanged (PEANUTS hooks) */
+    /** GameActivity.onCreate, onConfigurationChanged, and CompanionBeside layout updates */
     public static void fit(Activity a) {
         try {
             boolean tv = Screens.onTv(a);
@@ -30,13 +32,16 @@ public final class TvPicture {
             SurfaceView v = surface(a.getWindow().getDecorView());
             if (v == null) return;
             Rect b = a.getWindowManager().getCurrentWindowMetrics().getBounds();
-            int[] size = ScreenRole.tvSurface(b.width(), b.height(), tv);
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            int bw = lp != null && lp.width > 0 && lp.height > 0 ? lp.width : b.width();
+            int bh = lp != null && lp.width > 0 && lp.height > 0 ? lp.height : b.height();
+            int[] size = tv ? ScreenRole.tvSurface(bw, bh, true) : ScreenRole.cappedSurface(bw, bh, PeanutsPrefs.fullHdOutput(a));
             String was = asked.get(v), now = size == null ? "window" : size[0] + "x" + size[1];
             if (now.equals(was)) return;
             asked.put(v, now);
             if (size == null) v.getHolder().setSizeFromLayout();
             else v.getHolder().setFixedSize(size[0], size[1]);
-            if (tv || was != null) Log.i(Companion.TAG, "the game's picture: " + (size == null ? "the window's size, " + b.width() + "x" + b.height() : now + " in a " + b.width() + "x" + b.height() + " window")
+            if (size != null || tv || was != null) Log.i(Companion.TAG, "the game's picture: " + (size == null ? "the window's size, " + bw + "x" + bh : now + " in a " + bw + "x" + bh + " window")
                     + (tv ? ", the TV's game mode asked" + (a.getDisplay() != null && a.getDisplay().isMinimalPostProcessingSupported() ? "" : " (it has none)") : ""));
         } catch (RuntimeException e) {
             Log.w(Companion.TAG, "the game's picture was not fitted to its display: " + e);
