@@ -74,6 +74,8 @@ typedef struct vsock {
     uint32_t rcvbuf, sndbuf;                               // SO_RCVBUF / SO_SNDBUF as the game set them (0: the default)
     vdgram *q[VQ]; int qh, qn;
     uint64_t sends, recvs, drops, bsends;
+    csock real; int real_open;   // ldn_mitm: the real host UDP socket backing this virtual socket
+    uint16_t real_port;          // the port real is bound to (the game's own port once it binds, so the host's replies land)
 } vsock;
 
 // A token bucket in thousandths of a token: rate per second, burst in whole tokens
@@ -234,6 +236,7 @@ struct coop_node {
     int64_t rc_next, rc_said_at; int rc_fails, rc_said;
     // host: listening only while the game hosts (CreateNetwork to DestroyNetwork / CloseAccessPoint / Finalize)
     int hosting;
+    csock ldnm_udp, ldnm_tcp;   // ldn_mitm (cfg.ldnmitm): the scan UDP socket and the TCP session to the host
     csock lsock, husock;  // the listener and the host's UDP socket
     uint16_t bound_port, udp_port;
     conn hc[HOST_CONNS];  // station links
@@ -284,6 +287,27 @@ static inline uint32_t vip_of(const coop_node *n, int node) { return n->subnet |
 // coop_vnet.c
 void cvnet_deliver(coop_node *n, uint32_t src_ip, uint16_t src_port, uint32_t dst_ip, uint16_t dst_port, const uint8_t *p, size_t len);
 void cvnet_reset(coop_node *n);
+
+// coop_ldnmitm.c (DM_COOP=ldnmitm[:<host>]): join a Ryujinx ldn_mitm host as a station over the real LAN (discover, or a pinned host)
+uint32_t ldnm_initialize(coop_node *n);
+void ldnm_finalize(coop_node *n);
+uint32_t ldnm_open_station(coop_node *n);
+uint32_t ldnm_close_station(coop_node *n);
+uint32_t ldnm_scan(coop_node *n, void *out, int *count, int max);
+uint32_t ldnm_connect(coop_node *n, const void *info, const void *sec, const void *user, int version);
+uint32_t ldnm_disconnect(coop_node *n);
+uint32_t ldnm_network_info(coop_node *n, void *out);
+uint32_t ldnm_ipv4(coop_node *n, uint32_t *ip, uint32_t *mask);
+uint32_t ldnm_network_config(coop_node *n, void *out);
+uint32_t ldnm_security_parameter(coop_node *n, void *out);
+void ldnm_attach_socket(coop_node *n, vsock *s);
+void ldnm_bind_socket(coop_node *n, vsock *s);
+void ldnm_close_socket(coop_node *n, vsock *s);
+int ldnm_ioctl_read(coop_node *n, vsock *s, uint32_t request, void *data);
+int64_t ldnm_vnet_sendto(coop_node *n, int fd, const void *buf, uint64_t len, int flags, const void *sa, uint32_t salen);
+int64_t ldnm_vnet_recvfrom(coop_node *n, int fd, void *buf, uint64_t len, int flags, void *sa, uint32_t *salen);
+int ldnm_vnet_poll(coop_node *n, coop_pollfd *fds, uint64_t nfds, int timeout_ms);
+int ldnm_vnet_select(coop_node *n, int nfds, uint64_t *rd, uint64_t *wr, uint64_t *ex, int timeout_ms);
 
 // coop_mpnet.c
 int cmp_start(coop_node *n);                  // with the lock held: the I/O thread (Initialize)

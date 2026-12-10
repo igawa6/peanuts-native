@@ -28,6 +28,11 @@ Peanuts Co-op carries a game's local wireless mode between devices on the same n
 - **Roles.** The host is the LDN access point and listens on its control port (47600 unless the start line names another) only while the
   game hosts. A station dials it, asks for its NetworkInfo, then joins; the host checks the network, the passphrase, the game build and the
   mods value before it accepts. Game datagrams between the virtual addresses go over UDP; broadcasts reach every other node.
+- **Ryujinx LdnMitm.** `DM_COOP=ldnmitm` makes the module a station that finds a Ryujinx host in its LdnMitm mode on the LAN (a
+  unicast Scan to each host on the local subnet, because a broadcast Scan wedges a host that binds the subnet broadcast address, as
+  Ryujinx on macOS does; the room's NetworkInfo names the host it dials), and `ldnmitm:<IPv4>[:<port>]` pins that host instead: Scan and
+  ScanResponse over UDP, Connect and SyncNetwork over TCP, and the game's datagrams over real-LAN UDP with the real socket rebound to the
+  game's own ldn port, so the host's replies to the station's advertised address land. It is a station role only. <!-- PEANUTS -->
 - **Names on the wire.** The DNS-SD service type (`COOP_SERVICE`), its instance names and the room code's key salt (`coop_auth.c`) are the
   protocol's own and stay as they are: other builds of the protocol, the PC hosts of Link Play among them, use the same.
 - **What games ask of the sockets.** Datagram sockets only (a stream socket stays offline). `fcntl`'s `O_NONBLOCK` is Linux's 0x800, as

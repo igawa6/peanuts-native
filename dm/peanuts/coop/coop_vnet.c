@@ -69,6 +69,7 @@ int coop_vnet_socket(coop_node *n, int family, int type, int proto) {
         vsock *s = &n->sk[i];
         if (s->used) continue;
         memset(s, 0, sizeof *s); s->used = 1; s->nonblock = !!(type & V_SOCK_NONBLOCK);
+        if (n->cfg.ldnmitm) ldnm_attach_socket(n, s);
         coop_logf(n, "sock: Socket(%d, %#x, %d) -> virtual %#x%s", family, type, proto, COOP_FD_BASE + i, s->nonblock ? " (non-blocking)" : "");
         cnode_unlock(n);
         return COOP_FD_BASE + i;
@@ -89,6 +90,7 @@ int coop_vnet_bind(coop_node *n, int fd, const void *sa, uint32_t len) {
     else if (port && port_used(n, port)) r = -COOP_EADDRINUSE;
     else if (!port) { autobind(n, s); s->bind_ip = ip; }
     else { s->port = port; s->bind_ip = ip; s->bound = 1; }
+    if (s && !r && n->cfg.ldnmitm && s->bound) ldnm_bind_socket(n, s);
     if (s) { char b[16]; ipstr(b, ip); coop_logf(n, "sock: Bind(%#x, %s:%u) -> %d", fd, b, s->port, r); }
     cnode_unlock(n);
     return r;
@@ -99,6 +101,7 @@ int coop_vnet_close(coop_node *n, int fd) {
     if (!s) { cnode_unlock(n); return -COOP_EBADF; }
     coop_logf(n, "sock: Close(%#x): %llu sent (%llu broadcast), %llu received, %llu dropped by a full queue", fd, (unsigned long long)s->sends,
               (unsigned long long)s->bsends, (unsigned long long)s->recvs, (unsigned long long)s->drops);
+    if (n->cfg.ldnmitm) ldnm_close_socket(n, s);
     q_free(s); memset(s, 0, sizeof *s);
     cnode_unlock(n);
     return 0;
@@ -179,6 +182,7 @@ int coop_vnet_getpeername(coop_node *n, int fd, void *sa, uint32_t *len) {
 int coop_vnet_ioctl(coop_node *n, int fd, uint32_t request, void *data) {
     cnode_lock(n);
     vsock *s = get(n, fd); int r = s ? 0 : -COOP_EBADF;
+    if (s && n->cfg.ldnmitm && request == V_FIONREAD) { r = ldnm_ioctl_read(n, s, request, data); cnode_unlock(n); return r; }
     if (s && request == V_FIONREAD) { int32_t v = s->qn ? (int32_t)s->q[s->qh]->len : 0; if (data) memcpy(data, &v, 4); }   // as BSD: the next datagram
     else if (s && request == V_FIONBIO) { int32_t v = 0; if (data) memcpy(&v, data, 4); s->nonblock = v != 0; }
     else if (s) r = -V_ENOTTY;
@@ -186,6 +190,7 @@ int coop_vnet_ioctl(coop_node *n, int fd, uint32_t request, void *data) {
     return r;
 }
 int64_t coop_vnet_sendto(coop_node *n, int fd, const void *buf, uint64_t len, int flags, const void *sa, uint32_t salen) {
+    if (n->cfg.ldnmitm) return ldnm_vnet_sendto(n, fd, buf, len, flags, sa, salen);
     (void)flags;
     const uint8_t *a = sa;
     if (len > COOP_DGRAM_MAX) return -COOP_EMSGSIZE;
@@ -220,6 +225,7 @@ int64_t coop_vnet_sendto(coop_node *n, int fd, const void *buf, uint64_t len, in
     return r;
 }
 int64_t coop_vnet_recvfrom(coop_node *n, int fd, void *buf, uint64_t len, int flags, void *sa, uint32_t *salen) {
+    if (n->cfg.ldnmitm) return ldnm_vnet_recvfrom(n, fd, buf, len, flags, sa, salen);
     cnode_lock(n);
     int64_t until = -1;   // SO_RCVTIMEO's end for a blocking read
     for (;;) {
@@ -252,6 +258,7 @@ static int events(vsock *s, int want) {
     return r;
 }
 int coop_vnet_poll(coop_node *n, coop_pollfd *fds, uint64_t nfds, int timeout_ms) {
+    if (n->cfg.ldnmitm) return ldnm_vnet_poll(n, fds, nfds, timeout_ms);
     int64_t until = cplat_now_ms() + (timeout_ms < 0 ? 100 : timeout_ms);
     cnode_lock(n);
     for (;;) {
@@ -268,6 +275,7 @@ int coop_vnet_poll(coop_node *n, coop_pollfd *fds, uint64_t nfds, int timeout_ms
     }
 }
 int coop_vnet_select(coop_node *n, int nfds, uint64_t *rd, uint64_t *wr, uint64_t *ex, int timeout_ms) {
+    if (n->cfg.ldnmitm) return ldnm_vnet_select(n, nfds, rd, wr, ex, timeout_ms);
     if (nfds < 0) return -COOP_EINVAL;
     if (nfds > 1024) nfds = 1024;
     int words = (nfds + 63) / 64;

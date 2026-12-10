@@ -159,9 +159,23 @@ int coop_cfg_parse_ex(coop_cfg *c, const char *coop, const char *uid, const char
             return -1;
         }
         c->role = COOP_ROLE_JOIN; c->scope = cls == COOP_ADDR_LOOPBACK ? COOP_SCOPE_LOOPBACK : inet ? COOP_SCOPE_INTERNET : COOP_SCOPE_LAN; c->port = (uint16_t)port;
-    } else { snprintf(err, errn, "DM_COOP=%s: auto, auto:<port>, join:<IPv4>[:<port>], host:<port> or off wanted", coop); return -1; }
+    } else if (!strncmp(coop, "ldnmitm", 7) && (end - coop == 7 || coop[7] == ':')) {   // PEANUTS: join a Ryujinx host in ldn_mitm mode (discover on the LAN, or a pinned host after the colon)
+        port = 11452; c->addr = 0;
+        if (end - coop > 7) {
+            const char *colon = memchr(coop + 8, ':', (size_t)(end - coop - 8)), *ie = colon ? colon : end;
+            if (parse_ip(coop + 8, ie, &c->addr) || (colon && (parse_u(colon + 1, end, 65535, &port) || !port))) {
+                snprintf(err, errn, "DM_COOP=%s: ldnmitm[:<IPv4>[:<port>]] wanted", coop); return -1;
+            }
+            int cls = coop_addr4_class(c->addr);
+            if (!coop_addr_allowed(COOP_SCOPE_LAN, cls)) {
+                snprintf(err, errn, "DM_COOP=%s: the ldnmitm host %u.%u.%u.%u must be a loopback, private or link-local address", coop, c->addr >> 24, c->addr >> 16 & 0xFF, c->addr >> 8 & 0xFF, c->addr & 0xFF);
+                return -1;
+            }
+        }
+        c->role = COOP_ROLE_JOIN; c->scope = COOP_SCOPE_LAN; c->port = (uint16_t)port; c->ldnmitm = 1;
+    } else { snprintf(err, errn, "DM_COOP=%s: auto, auto:<port>, join:<IPv4>[:<port>], ldnmitm[:<IPv4>[:<port>]], host:<port> or off wanted", coop); return -1; }
     if (uid && *uid && parse_uid(uid, c->uid)) { snprintf(err, errn, "DM_UID=%s: 32 hex digits, not all zero, wanted", uid); return -1; }
-    if (!inet) return 1;
+    if (!inet || c->ldnmitm) return 1;
     // internet play: the room code every link proves (a visitor needs the host's; a host without one gets a new one), the relay, any address
     c->auth = 1;
     if (c->role == COOP_ROLE_AUTO) c->scope = COOP_SCOPE_INTERNET;   // host: links from anywhere (port forwarding); join: any address. host: stays 127.0.0.1
@@ -237,6 +251,7 @@ coop_node *coop_create(const coop_cfg *c) {
     n->cfg = *c;
     cplat_mutex_init(&n->lk); cplat_mutex_init(&n->life); cplat_mutex_init(&n->dlk);
     n->lsock = n->husock = n->susock = CSOCK_BAD; n->upi = -1; n->join_peer = -1;
+    n->ldnm_udp = n->ldnm_tcp = CSOCK_BAD;
     n->proto = c->auth ? MP_PROTO_INET : MP_PROTO; n->uhdr = c->auth ? MP_UDP_HDR3 : MP_UDP_HDR;
     if (c->auth) croom_keys(n->cfg.room, n->k_auth, n->room_id);
     n->rc.s = CSOCK_BAD;
@@ -379,6 +394,7 @@ static void browse(coop_node *n, int on) {   // auto: DNS-SD browsing from the f
     if (on) n->browse_t0 = cplat_now_ms();
 }
 uint32_t coop_ldn_initialize(coop_node *n) {
+    if (n->cfg.ldnmitm) return ldnm_initialize(n);
     cplat_lock(&n->life); cnode_lock(n);
     uint32_t r = 0;
     if (n->ls == COOP_LS_NONE) {
@@ -390,6 +406,7 @@ uint32_t coop_ldn_initialize(coop_node *n) {
     return r;
 }
 void coop_ldn_finalize(coop_node *n) {
+    if (n->cfg.ldnmitm) { ldnm_finalize(n); return; }
     cplat_lock(&n->life); cnode_lock(n);
     int was = n->ls;
     if (was == COOP_LS_AP_CREATED) host_teardown(n, COOP_DR_DESTROYED_BY_USER);
@@ -452,11 +469,13 @@ uint32_t coop_ldn_set_advertise(coop_node *n, const void *data, uint64_t size) {
     return 0;
 }
 uint32_t coop_ldn_open_station(coop_node *n) {
+    if (n->cfg.ldnmitm) return ldnm_open_station(n);
     cnode_lock(n);
     if (n->ls == COOP_LS_INITIALIZED) { n->reason = COOP_DR_NONE; browse(n, 1); }
     return move(n, S(INITIALIZED), COOP_LS_STATION);
 }
 uint32_t coop_ldn_close_station(coop_node *n) {
+    if (n->cfg.ldnmitm) return ldnm_close_station(n);
     cnode_lock(n);
     if (n->ls == COOP_LS_STATION_CONNECTED) { cmp_station_leave(n); n->have_info = 0; n->subnet = 0; }
     return move(n, S(STATION) | S(STATION_CONNECTED), COOP_LS_INITIALIZED);
@@ -477,6 +496,7 @@ static int filter_match(coop_node *n, const uint8_t *info, const uint8_t *f) {
 // mods differ, or that speaks another coop protocol, is not listed (coop_mpnet.c logs why once)
 uint32_t coop_ldn_scan(coop_node *n, void *out, int *count, int max, const void *filter, int channel) {
     (void)channel;
+    if (n->cfg.ldnmitm) return ldnm_scan(n, out, count, max);
     if (count) *count = 0;
     cnode_lock(n);
     if (!((S(AP) | S(AP_CREATED) | S(STATION) | S(STATION_CONNECTED)) >> n->ls & 1)) { cnode_unlock(n); return COOP_LDN_INVALID_STATE; }
@@ -539,6 +559,7 @@ uint32_t coop_ldn_scan(coop_node *n, void *out, int *count, int max, const void 
 }
 uint32_t coop_ldn_connect(coop_node *n, const void *info, const void *sec, const void *user, int version, int option) {
     (void)option;
+    if (n->cfg.ldnmitm) return ldnm_connect(n, info, sec, user, version);
     cnode_lock(n);
     if (n->ls != COOP_LS_STATION) { cnode_unlock(n); return COOP_LDN_INVALID_STATE; }
     while (n->join_wait && n->io_on) cldn_wait(n, 1000000);
@@ -589,11 +610,13 @@ uint32_t coop_ldn_connect_private(coop_node *n, const void *netcfg, const void *
     return r;
 }
 uint32_t coop_ldn_disconnect(coop_node *n) {
+    if (n->cfg.ldnmitm) return ldnm_disconnect(n);
     cnode_lock(n);
     if (n->ls == COOP_LS_STATION_CONNECTED) { cmp_station_leave(n); n->have_info = 0; n->subnet = 0; n->reason = COOP_DR_BY_USER; }
     return move(n, S(STATION_CONNECTED), COOP_LS_STATION);
 }
 uint32_t coop_ldn_network_info(coop_node *n, void *out) {
+    if (n->cfg.ldnmitm) return ldnm_network_info(n, out);
     cnode_lock(n);
     uint32_t r = COOP_LDN_INVALID_STATE;
     if ((n->ls == COOP_LS_AP_CREATED || n->ls == COOP_LS_STATION_CONNECTED) && n->have_info) {
@@ -608,6 +631,7 @@ uint32_t coop_ldn_network_info(coop_node *n, void *out) {
     return r;
 }
 uint32_t coop_ldn_ipv4(coop_node *n, uint32_t *ip, uint32_t *mask) {
+    if (n->cfg.ldnmitm) return ldnm_ipv4(n, ip, mask);
     cnode_lock(n);
     int ok = (n->ls == COOP_LS_AP_CREATED || n->ls == COOP_LS_STATION_CONNECTED) && n->subnet;
     if (ip) *ip = ok ? vip_of(n, n->self) : 0;
@@ -616,6 +640,7 @@ uint32_t coop_ldn_ipv4(coop_node *n, uint32_t *ip, uint32_t *mask) {
     return ok ? 0 : COOP_LDN_INVALID_STATE;
 }
 uint32_t coop_ldn_network_config(coop_node *n, void *out) {
+    if (n->cfg.ldnmitm) return ldnm_network_config(n, out);
     uint8_t *o = out; uint32_t r = 0;
     cnode_lock(n);
     if (n->ls == COOP_LS_AP_CREATED) memcpy(o, n->netcfg, 0x20);
@@ -627,6 +652,7 @@ uint32_t coop_ldn_network_config(coop_node *n, void *out) {
     return r;
 }
 uint32_t coop_ldn_security_parameter(coop_node *n, void *out) {
+    if (n->cfg.ldnmitm) return ldnm_security_parameter(n, out);
     uint8_t *o = out; uint32_t r = 0;
     cnode_lock(n);
     if ((n->ls == COOP_LS_AP_CREATED || n->ls == COOP_LS_STATION_CONNECTED) && n->have_info) { memcpy(o, n->info + 0x50, 16); memcpy(o + 16, n->info + 0x10, 16); }

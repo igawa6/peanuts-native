@@ -48,6 +48,7 @@ typedef struct coop_cfg {
     uint64_t lcid;       // LocalCommunicationId that replaces the SDK's -1 ("this application") in NetworkConfig, ScanFilter and Connect; 0: keep -1
     uint8_t platform;    // NodeInfo.Platform (1: Switch 2)
     int tcp_only;        // game datagrams over the control link instead of UDP
+    int ldnmitm;         // join a Ryujinx host in ldn_mitm mode (addr: the host, port: its ldn_mitm port) instead of the PCP1 star
     // internet play (coop_cfg_parse_ex): every link proves the room code, frames and datagrams carry tags
     int auth;            // 1: internet play (coop protocol 3); 0: LAN links
     char room[COOP_ROOM_LEN + 1];   // the room code, normalized (coop_room_normalize)
