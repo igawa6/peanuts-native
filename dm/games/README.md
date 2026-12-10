@@ -157,6 +157,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [INSIDE](0100D2D009028000/README.md) | `0100D2D009028000` | 1.0.3 (and 1.0.0) | 3.5.2 | Unity IL2CPP | NVN |
 | [Iconoclasts](0100BC60099FE000/README.md) | `0100BC60099FE000` | 1.15p | 5.3.0 | Konjak's own engine | NVN |
 | [Inscryption](010027F017B12000/README.md) | `010027F017B12000` | 1.41.2 | 14.3.0 | Unity 2019.4.39f1 IL2CPP | NVN |
+| [Is This Seat Taken?](0100B1F023E08000/README.md) | `0100B1F023E08000` | 1.0.1 | 19.3.9 | Unity 2022.3.58f1 IL2CPP | NVN |
 | [K-Pop Rising - Dream to Shine](0100C9302832C000/README.md) | `0100C9302832C000` | 1.0.6962 | 22.2.5 | Unity 6000.3.19f1 IL2CPP | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Katamari Damacy REROLL](0100D7000C2C6000/README.md) | `0100D7000C2C6000` | 1.2 | 5.4.0 | Unity 2018.1.2f1 IL2CPP | NVN |
 | [Kirby Star Allies](01007E3006DDA000/README.md) | `01007E3006DDA000` | 4.0.0a | 4.4.1 | HAL Laboratory's engine (NintendoWare) | NVN <!-- PEANUTS: Peanuts-only profile --> |

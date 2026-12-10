@@ -345,6 +345,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Super Mario Odyssey](../../dm/games/0100000000010000/README.md); [Hollow Knight: Silksong](../../dm/games/010013C00E930000/README.md).
 - **Note:** Odyssey's six-axis history is read the same way ([Six-axis sensors](#six-axis-sensors)).
 
+### Scripted input frames counted twice on Android
+
+- **Symptom:** (Android) `DM_KEYS` `f<frame>` steps and `DM_REC` recordings ran at 2.00 times the log's `[nvn] frame <n>` count, so a smoke route's `keys` and its `reach` row counted different frames, and a route written on a phone pressed at other moments on the Mac.
+- **Cause:** an NVN game's present ticks the presented-frame count (`dm_guest_frame_tick`) in `hle_nvn.c` `dump_frame`, beside the `[nvn] frame` count. On Android the same frame then reached the Vulkan replay's present thread (`vka_present.c`), which ticked it again for every shown frame. `DM_DETCLOCK`, which steps on the same tick, advanced twice a frame there too.
+- **Fix:** only the game's present ticks; the present thread still runs the companion's per-frame tick. The count equals the `[nvn] frame` count on the Mac and on a phone, and a guest Vulkan game (`vka_guest.c`) counts its own presents as before. `dm/tools/tests/test_guest_frame_count.py` checks that each present path ticks once.
+- **Found on:** [Horizon Chase 2](https://github.com/igawa6/peanuts-native/pull/1567) while writing its smoke route (Retroid Pocket Nova, Turnip 27.0.0-R2: 1.999 to 2.000 at 60 and 120 Hz); [issue #2462](https://github.com/igawa6/peanuts-native/issues/2462).
+
 ### Npad style set update event
 
 - **Symptom:** the game never reads the controller (the title's "Press L+R" never sees a press; no `GetNpadState` call at all).
