@@ -4,6 +4,31 @@ Update 1.8d.310c (v393216), SDK 22.2.0, on NVN (API 55.15). **Frostbite** 2025.1
 
 On the Mac (2026-10-29): the accessibility settings, the EA SPORTS and FC 27 logos, the title, the offline notice (no EA servers), the user agreement, the favourite-team setup, the main menu over its 3D training ground, Kick Off, and a Classic Match (Atlanta United v Orlando City at Mercedes-Benz Stadium): the stadium and crowd, the pre-match presentation (tifo, coaches, line-ups), kick-off, and the first half and into the second (67 minutes of match time) played with the pad (passing, shooting, a goal for Orlando, a corner, the in-game tactics tutorial). The game runs at 30 fps on the Switch; here menus and the match run at 60 ([Frame rate](#frame-rate)): frame time p50 16.7 ms, the match clock at its 30 fps rate. Resident memory stays at about 3.5 GB, GPU allocated 1.9 GB.
 
+## Status
+
+Plays on Android and on the Mac at 60 fps (the game's own 30 on the Switch).
+
+- 1.8f.2caf (the package build), AYN Thor, Turnip 27.0.0-R2 (2026-12-05): a whole first half of a Classic Match with no crash, median 58.5 fps in five-second samples, dips to 30-45 at loads ([Android bring-up](#android-bring-up)). Manager Career's 3D manager draws correctly with igawa6/peanuts-native#1881.
+- The 1.8f.2caf regulator now comes from this profile's `fps_lock` row instead of `hle_fpslock.c`: not yet run on the phone in that form.
+- On the system driver the menus run, then the GPU driver crashes loading a match (Open).
+- 1.8d.6523 and 1.8d.310c: a Classic Match at 59.7-59.9 fps on Turnip R5 (Android) and at 60 on the Mac. 1.8d.f570: not run on the phone.
+
+## Tested on
+
+- AYN Thor: Snapdragon 8 Gen 2 (Adreno 740), 16 GB, Android 13.
+- Drivers: Turnip 27.0.0-R2 and v26.2.0 R5; the Qualcomm system driver (build of 12/27/23, before 512.800), which crashes in a match load.
+- The Mac host (1.8d.310c, 2026-10-29).
+
+## Builds
+
+| Version | Module | Build ID |
+|---|---|---|
+| 1.8d.310c (v393216, no `build` row) | `main` | `a48c0de3bc353efa0e4d359bde05ef24` |
+| 1.8d.6523 (v458752) | `main` | `570dc9f1750fa7ea9df20b95b482d039` |
+| 1.8d.f570 (v524288) | `main` | `464512b32a94dd3b6517a5b5d711d0d0` |
+| 1.8f.2caf (v655360, the package) | `main` | `731ae9feaa0c8856657f5123951cf2d2` |
+| every build above | `sdk` | `fed212d6e0963706f9f4b16ea5d65879` |
+
 ## What it needs
 
 | Setting | Where | Why |
