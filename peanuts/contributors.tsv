@@ -18,7 +18,7 @@ intermission88	Tools		The on-device packer keeps ptcl shaders, the Unreal shader
 intermission88	In the game	The overlay	A live frame-time graph, 1% low and chip temperature.	
 intermission88	Games		Kirby's frame stalls through texture placement, Mario Kart 8 Deluxe packs with update 4.0.1, Tomodachi Life on the AYN Thor, Digimon Story Time Stranger's errors and Tetris Effect's launch crash.	#40, #86, #114
 intermission88	Games		EA SPORTS FC 27's black pictures and its update at 60 fps, Frostbite games no longer held at 30 Hz, Minecraft Dungeons II's GPU hang at the boat, and AO Tennis 2's white crowd.	#2402, #2447, #2448, #2451, #2466
-davdxpx	Role		Co-maintainer	
+davdxpx	Role		Co-maintainer & release manager	
 davdxpx	App	Peanuts Local	Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. Just press Play, then make or join a room in the game, for every game Home shows.	#1221 to #1226, #1483, #1505, #1663, #2173
 davdxpx	App	Peanuts Online	Online play on Nextendo Network with each user's own account. The game page and the quick menu's Online card say whether and as whom a game plays online, and your Nextendo friends, play history and what friends see are in the app. Mario Kart 8 Deluxe is the first game.	#2267, #2269 to #2276
 davdxpx	App	Controllers	Each controller drawn as it really looks and live, every controller in one place with Test every button, and a Players window: the handheld is player 1, and a friend joins with L and R.	#2015, #2043, #2044
@@ -209,7 +209,4 @@ KylerN45	Speed		Patches that only limit the frame rate follow the cap you picked
 giftederic	Games			
 tarikbc	Saves		Import save finds the game's save inside a Switch emulator's save folder.	#1286
 FrenklinFish	Games		DRAGON BALL FighterZ builds update 1.33 and draws at your screen's shape, its UI laid out for it.	#1521
-JohnnyM93	Sound		A game that steps by elapsed time counts real time as game time, and the GPU floor reads its switches once.	#1599, #1603
-acrylicus	Screens		A panel's nominal and measured 120 Hz count as one mode.	#2059
-blocker-3	Games		Mario Kart 8 Deluxe's wheels no longer glow on mod tracks.	#2217
 IbrahimMohamedAbouHalima	Controls		Sticks under your thumb and a camera that turns with a swipe on the on-screen controller.	#2421

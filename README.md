@@ -438,7 +438,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Games:** Kirby's frame stalls through texture placement, Mario Kart 8 Deluxe packs with update 4.0.1, Tomodachi Life on the AYN Thor, Digimon Story Time Stranger's errors and Tetris Effect's launch crash. (#40, #86, #114)
 - **Games:** EA SPORTS FC 27's black pictures and its update at 60 fps, Frostbite games no longer held at 30 Hz, Minecraft Dungeons II's GPU hang at the boat, and AO Tennis 2's white crowd. (#2402, #2447, #2448, #2451, #2466)
 
-#### [@davdxpx](https://github.com/davdxpx) | Co-maintainer
+#### [@davdxpx](https://github.com/davdxpx) | Co-maintainer & release manager
 
 - **Brought to Peanuts Native:** Tomodachi Life: Living the Dream
 - **Peanuts Local:** Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. Just press Play, then make or join a room in the game, for every game Home shows. (#1221 to #1226, #1483, #1505, #1663, #2173)
@@ -1178,33 +1178,6 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/FrenklinFish](https://github.com/FrenklinFish)
 
 - **Games:** DRAGON BALL FighterZ builds update 1.33 and draws at your screen's shape, its UI laid out for it. (#1521)
-
-</details>
-
-<details>
-<summary><b>JohnnyM93</b></summary>
-
-[github.com/JohnnyM93](https://github.com/JohnnyM93)
-
-- **Sound:** A game that steps by elapsed time counts real time as game time, and the GPU floor reads its switches once. (#1599, #1603)
-
-</details>
-
-<details>
-<summary><b>acrylicus</b></summary>
-
-[github.com/acrylicus](https://github.com/acrylicus)
-
-- **Screens:** A panel's nominal and measured 120 Hz count as one mode. (#2059)
-
-</details>
-
-<details>
-<summary><b>blocker-3</b></summary>
-
-[github.com/blocker-3](https://github.com/blocker-3)
-
-- **Games:** Mario Kart 8 Deluxe's wheels no longer glow on mod tracks. (#2217)
 
 </details>
 
