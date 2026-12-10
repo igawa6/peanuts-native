@@ -123,7 +123,7 @@ DM_LSFG_GEN_PREWAIT	developer	Performance			text			both
 DM_LSFG_MIN_FPS	advanced	Performance	Frame generation floor	generated frames look bad when the game runs slowly (raise it); 0 always generates	number	0..120 fps|0,30,45,60	30 fps	game						
 DM_LSFG_MULT	developer	Performance			text			both						
 DM_LSFG_TARGET	developer	Performance			text			both						
-DM_MAIN_HANDOFF_NOTIFY	internal	Game			text			both						Launcher-managed handoff timing: on by default on Android, off for a Game owned start.
+DM_MAIN_HANDOFF_NOTIFY	internal	Game			text			both						Handoff notify: on (Android), off for Game owned.
 DM_MARK_DRAWS	developer	Diagnostics			text			both						
 DM_MARK_KEYS_STOP	developer	Input			text			both						
 DM_MEASURE_LOCK	developer	Diagnostics			text			both						
@@ -337,6 +337,7 @@ DM_VK_CRT_LINES	developer	Graphics			text			both
 DM_VK_CS_ASYNC	developer	Graphics			text			both						
 DM_VK_CS_ASYNC_RETYPE	developer	Graphics			text			both						
 DM_VK_CS_IMG_ALIAS	developer	Graphics			text			both						
+DM_VK_CS_IMG_UBO	developer	Graphics			text			both						
 DM_VK_CS_LANE	developer	Performance			text			both						
 DM_VK_CS_WARM	developer	Performance			text		1 on Turnip, 0 elsewhere; DM_VK_CS_WARM=1 forces it on	both						
 DM_VK_CUBE_VIEW_FIX	developer	Diagnostics			text			both						
