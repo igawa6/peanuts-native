@@ -240,7 +240,7 @@ Peanuts Native 0.2.0 includes 197 games. The Companion column shows whether a ga
 
 <!-- PEANUTS end: the Supported games table -->
 
-0.2.0 was checked on an AYN Thor (Adreno 740): the update from 0.1.11 kept every built game and setting and opened straight on Home. Super Mario Odyssey and Mario Kart 8 Deluxe were built and played at 60 fps, the Controllers page, the on-screen controller and the Online page with a signed-in Nextendo account worked, Peanuts said so when there was no internet and kept playing offline, and the build kits came from the new kits-0.2 line.
+0.2.0 was checked on an AYN Thor (Adreno 740): the update from 0.1.11 kept every built game and setting and opened straight on Home. Super Mario Odyssey and Mario Kart 8 Deluxe were built and played at 60 fps, the Controllers page and the on-screen controller worked, and the build kits came from the new kits-0.2 line.
 
 ## Features <!-- PEANUTS -->
 
@@ -288,9 +288,9 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | Menu sounds | A soft tone for each step, choice and Play, with one switch shared with the in-game menus. | [davdxpx](https://github.com/davdxpx) | #1019 |
 | Mod kits | A ported mod's conversion as a signed kit with versions, What's new, Update and Go back, CTGP Deluxe first. | [davdxpx](https://github.com/davdxpx) | #1343 |
 | On-screen controller | Every button, stick and the D-pad on its own: drag it, size it from 0.5x to 4x, hide it or reset it, with touches that feel right between buttons and on the D-pad. A settings page with a live preview, a layout for each game, colours and a flat, bold look, sticks that sit under your thumb or turn the camera with a swipe, controls that hide while a controller is in use, Home, Capture and buttons that press several at once, a game's own settings, and layouts shared as .pnc files or brought over from RetroArch. | [davdxpx](https://github.com/davdxpx) | #2302, #2303, #2309, #2419 to #2423, #2426, #2427 |
-| Online play in the host | Mario Kart 8 Deluxe signs in, matches and finishes races on Nextendo Network, Animal Crossing: New Horizons signs in and hosts, each host's certificate pinned, and network waits that never hold the game's core. | [elliott-groves](https://github.com/elliott-groves) | #2267 |
+| Online play in the host | Mario Kart 8 Deluxe signs in, matches and finishes races on Nextendo Network, Animal Crossing: New Horizons signs in and hosts, each host's certificate pinned, and network waits that never hold the game's core. The Nextendo provider is switched off for now, since Nextendo has shut down its servers, and its code stays. | [elliott-groves](https://github.com/elliott-groves) | #2267 |
 | Peanuts Local | Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. Just press Play, then make or join a room in the game, for every game Home shows. | [davdxpx](https://github.com/davdxpx) | #1221 to #1226, #1483, #1505, #1663, #2173 |
-| Peanuts Online | Online play on Nextendo Network with each user's own account. The game page and the quick menu's Online card say whether and as whom a game plays online, and your Nextendo friends, play history and what friends see are in the app. Mario Kart 8 Deluxe is the first game. | [davdxpx](https://github.com/davdxpx) | #2267, #2269 to #2276 |
+| Peanuts Online | Online play on Nextendo Network with each user's own account. The game page and the quick menu's Online card say whether and as whom a game plays online, and your Nextendo friends, play history and what friends see are in the app. Mario Kart 8 Deluxe is the first game. The Nextendo provider is switched off for now, since Nextendo has shut down its servers, and its code stays. | [davdxpx](https://github.com/davdxpx) | #2267, #2269 to #2276 |
 | Play beside other apps' sound | Music or a video goes on while a game runs. | [beep124214eaw](https://github.com/beep124214eaw) | #819 |
 | Pop-ups | Short messages that slide in over the game and go on their own, with a second line, ones that stay until you act, and the app's look. Every dialog has the same clean spacing and edges. | [davdxpx](https://github.com/davdxpx) | #1139, #1868, #2432, #2433 |
 | Save cheats as a ZIP | The cheats you added leave the app again, byte for byte, in the folders a Switch with Atmosphère reads. | [davdxpx](https://github.com/davdxpx) | #1330 |
@@ -442,7 +442,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 - **Brought to Peanuts Native:** Tomodachi Life: Living the Dream
 - **Peanuts Local:** Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. Just press Play, then make or join a room in the game, for every game Home shows. (#1221 to #1226, #1483, #1505, #1663, #2173)
-- **Peanuts Online:** Online play on Nextendo Network with each user's own account. The game page and the quick menu's Online card say whether and as whom a game plays online, and your Nextendo friends, play history and what friends see are in the app. Mario Kart 8 Deluxe is the first game. (#2267, #2269 to #2276)
+- **Peanuts Online:** Online play on Nextendo Network with each user's own account. The game page and the quick menu's Online card say whether and as whom a game plays online, and your Nextendo friends, play history and what friends see are in the app. Mario Kart 8 Deluxe is the first game. The Nextendo provider is switched off for now, since Nextendo has shut down its servers, and its code stays. (#2267, #2269 to #2276)
 - **Controllers:** Each controller drawn as it really looks and live, every controller in one place with Test every button, and a Players window: the handheld is player 1, and a friend joins with L and R. (#2015, #2043, #2044)
 - **CTGP Deluxe in Mario Kart 8 Deluxe:** Converts the original download on the device: all 64 tracks, 16 extra cups beside the game's own, title screen, speedometer, second music, song titles, records and trophies of their own. Add again and a picked atmosphere folder never make a second copy. (#1135, #1256, #1489, #1493)
 - **amiibo:** A stand of the host's own with no keys, the amiibo area of a game's page with import, and the card, tab and show while a game looks for one. (#711 to #713, #1329)
@@ -542,7 +542,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/elliott-groves](https://github.com/elliott-groves)
 
 - **Tools:** Development builds beside the app. (#60)
-- **Online play in the host:** Mario Kart 8 Deluxe signs in, matches and finishes races on Nextendo Network, Animal Crossing: New Horizons signs in and hosts, each host's certificate pinned, and network waits that never hold the game's core. (#2267)
+- **Online play in the host:** Mario Kart 8 Deluxe signs in, matches and finishes races on Nextendo Network, Animal Crossing: New Horizons signs in and hosts, each host's certificate pinned, and network waits that never hold the game's core. The Nextendo provider is switched off for now, since Nextendo has shut down its servers, and its code stays. (#2267)
 
 </details>
 

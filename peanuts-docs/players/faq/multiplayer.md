@@ -63,6 +63,6 @@ row marked **This device**. The host can **Remove** a player, who can join again
 
 ### Can I play over the internet?
 
-A game's own online mode, yes: Peanuts Online plays it on [Nextendo Network](https://nextendo.network), an independent community
-service, with each Peanuts user's own Nextendo account (Settings › Users). Mario Kart 8 Deluxe 4.0.1 was tested. Rooms with other
+Not in 0.2.0. Peanuts Online played a game's own online mode on [Nextendo Network](https://nextendo.network), an independent
+community service, but Nextendo has shut down its servers, so the Nextendo provider is switched off for now. Rooms with other
 Peanuts players across the internet are not in the app yet. See [Peanuts Online](../../multiplayer/online/README.md).

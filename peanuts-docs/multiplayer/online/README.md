@@ -1,5 +1,8 @@
 # Peanuts Online: play a game's own online mode
 
+Switched off for now: Nextendo has shut down its servers, so Peanuts Native 0.2.0 ships with the Nextendo provider switched off,
+and the app shows none of what this page describes. The code stays.
+
 Peanuts Online lets a game play its own online mode, the one that needs Nintendo's servers on a Switch, on
 [Nextendo Network](https://nextendo.network). Nextendo is an independent community service: it is not part of Peanuts Native or
 Nintendo, and its own rules and privacy policy apply there. In Mario Kart 8 Deluxe that is Online Play: worldwide and regional races
