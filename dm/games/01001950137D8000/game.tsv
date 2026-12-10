@@ -1,0 +1,86 @@
+# Game profile of The Hong Kong Massacre (Switch, update v65536). Provisional: packed on Linux, first run on Android pending
+# PEANUTS: a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
+# Format: see dm/games/README.md
+# Unity 2019.2.5f1 (IL2CPP) with FMOD, SDK 8.3.3; subsdk0 is the movie module. Every serialized file is stripped of type trees: the Shader objects are read with unityfs.py's
+# written-out 2019.2 layout (SHADER_2019_2) and the ComputeShader objects with its 2019.4 one (181,215 shaders, 5 of them GLSLC outputs of Unity's player in main)
+
+# ---- Identity ----
+title_id	01001950137D8000
+program_id	01001950137D8000
+
+# ---- App ----
+name	The Hong Kong Massacre
+ipa	TheHongKongMassacre.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# The update's display version is not in the dump folder (no control data)
+build	v65536	1.0.1	main=02a312797deb284ebb1467468ef01212	subsdk0=87a23da43d5578d6bbfe9051522bc961	sdk=b540b7722bf411f8d8a41e6c1457b73a
+package	v65536
+shader_versions	v65536
+
+# ---- Files ----
+# load order as on Horizon: main, subsdk*, sdk (subsdk0 = NintendoSDK_movie)
+modules	main subsdk0 sdk
+romfs_marker	Data/data.unity3d
+zip_store	.dat:.mp4:.resource:.unity3d
+
+# ---- Memory ----
+# The NPDM declares 32 MB of system resource, so IsVirtualAddressMemoryEnabled is true. The survey's 5 GB block (as FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition, Unity 2018.4 on
+# SDK 8). Not measured yet
+sys_resource	0x2000000
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+
+# ---- Graphics ----
+# PEANUTS: the game calls nvnDeviceSetDepthMode(near = 0) (log: "depth mode near=0", Odin 3 and Lenovo TB321FU, 2026-11-19), as Cult of the Lamb and Castlevania do
+depth_mode	zero
+
+# ---- Shader split (shader_split.py; Unity Shader and ComputeShader objects, read by unityfs.py) ----
+shader_groups	/Data/=data
+shader_note	The Hong Kong Massacre shaders
+
+# ---- Frame rate ----
+# The game sets present interval 2 (30 fps). Unity times its logic in seconds, so presenting every display tick runs it at 60 fps at normal speed (checked on the tablet, Turnip)
+present_interval	display
+
+# ---- Game options ----
+# Skip cutscenes: the boot runs scene 0 (Init: untoldtales_intro.webm) and scene 1 (IntroVideos: Intro_Logos.webm) before MainMenuFinal; both play their
+# video with CutsceneVideoPlayerBase, which loads LevelToLoad when the video ends. The story cutscenes (scenes 39-47) use the same class. The patch keeps
+# Start's Prepare call and replaces its closing Debug.Log (main+0x401c60..0x401c90) with: if SceneManager.GetActiveScene's build index (GetBuildIndexInternal)
+# is 0 or 1, tail-call SkipCutscene (main+0x401cd0, loads LevelToLoad); else return. The option removes the scene gate (main+0x401c70's cmp w0, #1; b.hi
+# becomes a nop), so every cutscene, intro and story, tail-calls SkipCutscene and loads its level. Checked on the Odin 3 (Turnip): the game goes straight
+# past the intro to its level-loading screen, 60.8 fps. Update v65536 only.
+option	DM_HKM_SKIPALL	Skip cutscenes	Skip every cutscene video, intro and story, straight to its level. The story continues at each cutscene's end	restart
+# Skip all cutscenes: the same Start patch, without the scene gate: main+0x401c70's b.hi (cmp w0, #1; the intro's scenes 0/1) becomes a nop, so every CutsceneVideoPlayerBase
+# Start tail-calls SkipCutscene and loads LevelToLoad; the intro videos and the story cutscenes (scenes 39-47) all go straight to their levels. Update v65536 only.
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c60	600e40f9	e0031faa
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c64	400300b4	eb323494
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c68	e1031faa	fa303494
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c6c	01af5e94	1f040071
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c70	e00200b4	1f2003d5
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c74	e1031faa	e00313aa
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c78	4ab04094	fd7b41a9
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c7c	a8290290	f44fc2a8
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c80	088944f9	14000014
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c84	e10300aa	1f2003d5
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c88	000140f9	fd7b41a9
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c8c	e2031faa	f44fc2a8
+option_patch	DM_HKM_SKIPALL	02a312797deb284ebb1467468ef01212	0x401c90	2c3b2c94	c0035fd6
+# 1080p rendering: the game's own ResolutionCheck (NintendoSwitchManager, main+0x50c1f0) sizes the picture by the operation mode (console 1920x1080 else 1280x720)
+# and calls Screen.SetResolution, but it runs only when a mid-game operation-mode notification arrives, so at boot the game keeps Unity's 1280x720. This option calls it
+# from LoadPreferenceAtStart.Start (scene 1, main+0x3de158..0x3de160), the first code that runs with the display up: SwitchInit.Awake (scene 0) crashed inside Unity's
+# string code when it called Screen.SetResolution there. The patch replaces set_vSyncCount(0) (moot: the profile presents on every display tick) with ResolutionCheck,
+# turns its handheld branch (main+0x50c2a4's cbz w0, #0x50c330) into a branch to the console path, and nops its two SetQualityLevel calls, so every operation mode
+# renders 1920x1080 and only the size changes. Verified in Docked: WindowCrop 1280x720 -> 1920x1080 at the menu, new 1920x1080 render targets, the room clearly
+# sharper, GPU p50 8.7 -> 14.8 ms (p90 17.4 -> 29.4), 57.1-57.5 -> 54.8-56.6 fps in the tea-house level (Lenovo TB321FU, Turnip). The game's own Standard/Low quality
+# levels differ only in texture quality and change nothing visible (checked in the menu and level 1), so no option exposes them and this is the game's one graphics lever.
+# Update v65536 only.
+option	DM_HKM_RES1080	Force 1080p	Renders at 1920x1080 instead of the game's 1280x720, in Docked and Handheld. Sharper, at about 60% more GPU time. Switch default: 1280x720	restart
+option_patch	DM_HKM_RES1080	02a312797deb284ebb1467468ef01212	0x3de15c	e1031faa	25b80494
+option_patch	DM_HKM_RES1080	02a312797deb284ebb1467468ef01212	0x3de160	d07c4194	1f2003d5
+option_patch	DM_HKM_RES1080	02a312797deb284ebb1467468ef01212	0x50c2a4	60040034	03000014
+option_patch	DM_HKM_RES1080	02a312797deb284ebb1467468ef01212	0x50c2d8	1ac43c94	1f2003d5
+option_patch	DM_HKM_RES1080	02a312797deb284ebb1467468ef01212	0x50c358	fac33c94	1f2003d5
