@@ -4048,6 +4048,7 @@ static int storage_able(const vka_img *im, VkFormat need) {
 // recording holds it (the present reads img unlocked): that binding stays unbound and the next one tries again. Caller holds g_tmu; no render pass open in cb
 // need: a view format the binding asks for (a texture view in another format of the same texel size, bound as a shader image): an image whose format list lacks it is remade
 // the same way, once the pair is learned (img_view_learn), so the view sees the image's bits in that format instead of reading as unbound
+static _Thread_local int t_decl_remake;   // PEANUTS: set by vka_tex_id_view_decl_remake (img_storage_upgrade)
 static int img_storage_upgrade(vka_img *im, VkCommandBuffer cb, VkFormat need) {
     int listed = !need || img_lists(im, need);
     if ((im->usage & VK_IMAGE_USAGE_STORAGE_BIT) && listed) return 1;
@@ -4058,7 +4059,9 @@ static int img_storage_upgrade(vka_img *im, VkCommandBuffer cb, VkFormat need) {
     // PEANUTS: - im->rb_holds: a texture readback's hold (vka_readback.inc) took the VkImage handle under the table lock and reads nothing of im unlocked, so it does
     // not stand in the way: the swap below keeps the old VkImage alive while any hold stands (zold), which is all the readback's recorded copy needs. Before, a
     // compute pass's first storage binding of an image a companion was reading was dropped for that pass
-    if (!cb || !storage_able(im, need) || im->holds - (int)im->rb_holds > 1) return 0;
+    // PEANUTS: t_decl_remake: the declared-format remake (vka_tex_id_view_decl_remake) also takes an image the present holds (the window targets, held by their frame slot
+    // until it is reused): the swap keeps the old VkImage and its views while any hold stands (zold), which is what the present's recorded blit needs
+    if (!cb || !storage_able(im, need) || im->holds - (int)im->rb_holds > 1 + t_decl_remake) return 0;
     tex_t t = {0}; t.serial = im->serial; t.mem = im->mem; t.d = im->d; t.d.flags |= NVN_TEXTURE_FLAGS_IMAGE; t.L = im->L;
     vka_img *n = img_create(&t, &im->f, im->base);
     if (!n) return 0;
@@ -4487,6 +4490,7 @@ VkImageView vka_tex_id_view_bits(int id, VkCommandBuffer cb, VkImageLayout *layo
 // PEANUTS: a shader image declared in format decl (vka_imgdecl.h), viewed in decl when it has the texel size of the format the texture is viewed in (the shader reads the
 // texel's bits as decl, as the console's raw loads do); unbound otherwise, as Vulkan leaves a view in another format undefined there
 VkImageView vka_tex_id_view_decl(int id, VkCommandBuffer cb, uint8_t dim, int storage, VkFormat decl, VkFormat *actual) { t_vl_run = 1; VkImageView v = id_view(id, cb, dim, storage, NULL, decl, actual, NULL); t_vl_run = 0; return v; }
+VkImageView vka_tex_id_view_decl_remake(int id, VkCommandBuffer cb, uint8_t dim, int storage, VkFormat decl, VkFormat *actual) { t_decl_remake = 1; VkImageView v = vka_tex_id_view_decl(id, cb, dim, storage, decl, actual); t_decl_remake = 0; return v; }   // PEANUTS: make_images' remake for a declared format (vka_tex_id_decl_pending), outside the pass
 // PEANUTS begin: cross-format compute storage image alias copy
 // Resolves the view format override (class_twin) when a shader binding's numeric class differs from vf.
 // Returns 1 on success (*ovr = override format, or VK_FORMAT_UNDEFINED to use vf->vk directly), 0 if incompatible.
@@ -4896,6 +4900,28 @@ int vka_tex_id_storage_pending(int id) {
     const treg_ent *te = treg_lookup(id);
     smap_ent *e = id > 0 && te->t.serial ? map_get(te->t.serial) : NULL;
     int r = e && e->im && ((!(e->im->usage & VK_IMAGE_USAGE_STORAGE_BIT) && storage_able(e->im, VK_FORMAT_UNDEFINED) && !(e->im->holds - (int)e->im->rb_holds)) || e->im->m.z || e->im->rsc);   // (a zero-shared image gets memory of its own: outside the pass too)   // PEANUTS: rsc (a scaled image is made 1x for the binding: outside the pass too); - rb_holds: a texture readback's hold does not put the upgrade off (img_storage_upgrade), so the pass is ended for it as for an image nobody holds
+    pthread_mutex_unlock(&g_tmu);
+    return r;
+}
+// A storage image already made with storage use whose format list lacks the format the shader declares (DM_VK_IMG_DECL): img_storage_upgrade remakes it with that format,
+// but only outside a pass, and storage_pending above ends the pass only for an image without storage use. FINAL FANTASY TACTICS - The Ivalice Chronicles composites its UI into the
+// two 1280x720 RGBA8 window targets (made at boot, storage use from their IMAGE flag) through r32ui image loads inside an attachment-less pass, so the remake never ran and every
+// composite bound a view in another format (unbound on a first run; RGBA8_UINT once that pair was learned: the selection bands drew black, then red). Tried once per image and
+// format (mark: the real pass, not make_images' dry one), so an image the remake refuses (held, a level child, the table full) does not end a pass at every draw. DM_VK_IMG_DECL_REMAKE=0: as before
+int vka_tex_id_decl_pending(int id, VkFormat decl, int mark) {
+    if (!decl || !VKA_ENV("DM_VK_IMG_DECL_REMAKE", 1)) return 0;
+    static struct { uint64_t serial; VkFormat f; } tried[64]; static int ntried;
+    pthread_mutex_lock(&g_tmu);
+    const treg_ent *te = treg_lookup(id);
+    smap_ent *e = id > 0 && te->t.serial ? map_get(te->t.serial) : NULL;
+    vka_img *im = e ? e->im : NULL;
+    int r = im && (im->usage & VK_IMAGE_USAGE_STORAGE_BIT) && !img_lists(im, decl) && !im->par && !im->nkids && !im->rsc && !im->m.z && im->f.kind <= 2 && !compressed(&im->f) &&
+            im->holds - (int)im->rb_holds <= 1 && storage_able(im, decl);   // (one hold: the present's frame slot, which the remake takes: img_storage_upgrade t_decl_remake)
+    if (!r && im && !img_lists(im, decl)) { static _Atomic int said; if (atomic_fetch_add(&said, 1) < 6)
+        VLOG("texture serial %llu VkFormat %d: its list lacks the declared VkFormat %d, not remade now (storage use %d, level child %d, scaled %d, zero-shared %d, holds %d of them readbacks %d, storage able %d)",
+             (unsigned long long)im->serial, im->f.vk, decl, !!(im->usage & VK_IMAGE_USAGE_STORAGE_BIT), im->par || im->nkids, !!im->rsc, !!im->m.z, im->holds, (int)im->rb_holds, storage_able(im, decl)); }
+    for (int k = 0; r && k < ntried; k++) if (tried[k].serial == im->serial && tried[k].f == decl) r = 0;
+    if (r && mark) { tried[ntried % 64].serial = im->serial; tried[ntried % 64].f = decl; ntried++; }   // (the dry pass only asks: marked when the remake is tried)
     pthread_mutex_unlock(&g_tmu);
     return r;
 }

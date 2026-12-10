@@ -215,7 +215,7 @@ def fpsLockerOf = { String game ->
                  'inverse_f32', 'frame_scaled_f32', 'target_scaled_f32', 'time_ratio_f32',
                  'flag_cap_u8', 'target_i32', 'zero_u16', 'time_step_pair_f32', 'constant_i32',
                  'elapsed_fps_f32', 'flag_cap_u32_gt', 'step_ticks_u32', 'target_offset_f32',
-                 'frame_offset_ms_f32', 'vsync_index_u32', 'vsync_floor_u32']
+                 'frame_offset_ms_f32', 'vsync_index_u32', 'vsync_floor_u32', 'zero_u8']
     // PEANUTS: reviewed typed rows include dynamic elapsed FPS and full-width state caps.
     (tsvRows(game, 'fpslocker') + tsvRows(game, 'fps_memory')).collect { c ->
         if (c.size() != 6 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in kinds)
