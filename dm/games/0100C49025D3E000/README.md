@@ -4,6 +4,31 @@ Update 1.8d.310c (v393216), SDK 22.2.0, on NVN (API 55.15). **Frostbite** 2025.1
 
 On the Mac (2026-10-29): the accessibility settings, the EA SPORTS and FC 27 logos, the title, the offline notice (no EA servers), the user agreement, the favourite-team setup, the main menu over its 3D training ground, Kick Off, and a Classic Match (Atlanta United v Orlando City at Mercedes-Benz Stadium): the stadium and crowd, the pre-match presentation (tifo, coaches, line-ups), kick-off, and the first half and into the second (67 minutes of match time) played with the pad (passing, shooting, a goal for Orlando, a corner, the in-game tactics tutorial). The game runs at 30 fps on the Switch; here menus and the match run at 60 ([Frame rate](#frame-rate)): frame time p50 16.7 ms, the match clock at its 30 fps rate. Resident memory stays at about 3.5 GB, GPU allocated 1.9 GB.
 
+## Status
+
+Plays on Android and on the Mac at 60 fps (the game's own 30 on the Switch).
+
+- 1.8f.2caf (the package build), AYN Thor, Turnip 27.0.0-R2 (2026-12-05): a whole first half of a Classic Match with no crash, median 58.5 fps in five-second samples, dips to 30-45 at loads ([Android bring-up](#android-bring-up)). Manager Career's 3D manager draws correctly with igawa6/peanuts-native#2447.
+- The 1.8f.2caf regulator now comes from this profile's `fps_lock` row instead of `hle_fpslock.c`. AYN Thor, Turnip 27.0.0-R2 (2026-12-10): the row is found (`1 engine frame-limit row of the profile for build 731ae9fe… (fps_lock)`) and the regulator goes 30 → 60; menus at 59.5-59.7 fps and a Classic Match at 59.6-59.8 fps in five-second samples (two dips to 47-49 of about 20 s, at the match intro and a goal's close-up), no crash in about 8 minutes. That run also showed the simulation rate left at 30 ([Found on this game](#found-on-this-game)), which #2448 fixes.
+- On the system driver the menus run, then the GPU driver crashes loading a match (Open).
+- 1.8d.6523 and 1.8d.310c: a Classic Match at 59.7-59.9 fps on Turnip R5 (Android) and at 60 on the Mac. 1.8d.f570: not run on the phone.
+
+## Tested on
+
+- AYN Thor: Snapdragon 8 Gen 2 (Adreno 740), 16 GB, Android 13.
+- Drivers: Turnip 27.0.0-R2 and v26.2.0 R5; the Qualcomm system driver (build of 12/27/23, before 512.800), which crashes in a match load.
+- The Mac host (1.8d.310c, 2026-10-29).
+
+## Builds
+
+| Version | Module | Build ID |
+|---|---|---|
+| 1.8d.310c (v393216, no `build` row) | `main` | `a48c0de3bc353efa0e4d359bde05ef24` |
+| 1.8d.6523 (v458752) | `main` | `570dc9f1750fa7ea9df20b95b482d039` |
+| 1.8d.f570 (v524288) | `main` | `464512b32a94dd3b6517a5b5d711d0d0` |
+| 1.8f.2caf (v655360, the package) | `main` | `731ae9feaa0c8856657f5123951cf2d2` |
+| every build above | `sdk` | `fed212d6e0963706f9f4b16ea5d65879` |
+
 ## What it needs
 
 | Setting | Where | Why |
@@ -12,7 +37,7 @@ On the Mac (2026-10-29): the accessibility settings, the EA SPORTS and FC 27 log
 | `sys_resource 0x600000` | `game.tsv` | the NPDM declares 6 MB of system resource: virtual address memory |
 | `shader_key_skip 0x7d0+0x18` | `game.tsv` | the renderer's control-block cache ([Shaders](#shaders)) |
 | `shader_groups /Data/=data /Patch/=patch` | `game.tsv` | the shaders are in the base data's and the update's cas files |
-| [`dual_want.tsv`](dual_want.tsv) | profile | the six pixel shaders a match blends with their output 1 as the second source (dual-source blending), noted with `DM_NVN_DUAL_WANT` |
+| [`dual_want.tsv`](dual_want.tsv) | profile | the pixel shaders blended with their output 1 as the second source (dual-source blending): six of a match, noted with `DM_NVN_DUAL_WANT`, and, named by the Vulkan replay's red line, the manager creation's 3D head (`b5aae7280a615617`) and one of the title's stadium scene (`1029fc461a009a04`) |
 | `fps_target 60`, `present_interval display` | `game.tsv` | 60 fps: the host sets Frostbite's simulation rate and the game's frame regulator ([Frame rate](#frame-rate)); the game's present interval 2 is ignored |
 | the node-area cut on `sdk` `fed212d6…` | [`dm/tools/sdk_patches.py`](../../tools/sdk_patches.py) SDK-wide rules | SDK 22's AddressRegionManager takes 1 GB of the alias region as its node area ([The SDK's address-region node area](../../../docs/reference/memory.md#the-sdks-address-region-node-area)); the SDK-wide rule's implementation 6 gives this build the cut (its row was removed on 2026-10-30, as the rule gives the same cuts) |
 
@@ -42,12 +67,16 @@ On the Mac (2026-10-29): the accessibility settings, the EA SPORTS and FC 27 log
 - **Not needed:** `GameplayFeatures.DeltaTicks` (4.0; it becomes the int at `main+0xd10b6d8` that sets the gameplay rate `60 / DeltaTicks` at `[regulator]+0x1e54c`) stays as the game sets it. Forcing that int to 1 instead crashed the match at kick-off (`main+0x4ccd66c`).
 - **1.8d.6523:** `main+0x5d66b50` writes 30.0 to the two rate fields using the pointer at `main+0xda450d8`. `main+0x9a09100` reads the first rate field. The host has a separate regulator row keyed to this update's main build ID. <!-- PEANUTS -->
 - **1.8d.f570 (v524288, `main` 464512b3…, `sdk` the same build):** the regulator row carried over on 2026-11-19 by disassembly of this `main` alone (the earlier mains were not at hand for `nso_fnmap.py`): the setter at `main+0x5d75d90` is the earlier builds' instruction for instruction (`GameRenderSettings.Enable` at `+0x1f5`, then `fmov v1.2d, #30.0; stur q1, [x9, #8]` at `main+0x5d75db8`, the only such store in the text), the regulator's global is `main+0xda5d0f8` (bss), and the tick at `main+0x9a1ddc0` reads the rate as `ldr d0, [x8, #8]` from it. Its targeted split (2026-11-19) holds all 7,876 shaders of 1.8d.6523's tables and 8 pixel shaders more, in `Patch/NX/superbundlelayout/installpackage_03/cas_01.cas`: the map lists them with the source prefix `/v524288/` and `shader_versions` names both updates, as a split of both versions writes them (1.8d.6523's dump was not at hand for that split, so the 8 rows were added from 1.8d.f570's split by hand). Not yet run on the phone. <!-- PEANUTS -->
+- **1.8f.2caf (v655360, `main` 731ae9fe…, `sdk` the same build):** the regulator row carried over on 2026-12-05 by disassembly of this `main` alone: the setter at `main+0x5d78490` is 1.8d.f570's instruction for instruction (`fmov v1.2d, #30.0; stur q1, [x9, #8]` at `main+0x5d784c8`, the only such store), the regulator's global is `main+0xda67198` (bss), and the tick reads the rate as `ldr d0, [x8, #8]` at `main+0x9a25e1c`. Its full split (2026-12-05, Windows, the ooz decoder) has exactly the profile's 7,883 shaders, so `shader_versions` names it. <!-- PEANUTS -->
 - **Open:** each new build needs the regulator row carried over the same way (`nso_fnmap.py` when the previous `main` is at hand, then the setter and the regulator's global by disassembly): `main` has unwind entries for only 405 functions, so a function-matched cut cannot follow it. Until then such a build runs at 30 fps at the right speed. <!-- PEANUTS -->
+- **Open: the crowd twitches at 60 fps** (1.8f.2caf, AYN Thor, Turnip R2, 2026-12-05): in the stadium the crowd's animation moves in uneven steps at 60 and is smooth with the in-game panel's cap at 30, so it still advances at 30 Hz while the frames come at 60 (likely tied to `DeltaTicks`, which stays as the game sets it, above); where the game sets the crowd's rate is not found. <!-- PEANUTS -->
 
 ## Android bring-up
 
 - **AYN Thor, Turnip v26.2.0 R5, update 1.8d.6523:** The game reaches and starts an offline Classic Match between Atlanta United and Orlando City. In five-second samples the match presented at 59.7–59.9 fps before a brief dip to 57.8, and at 29.9 fps after switching back. The match clock advanced 84 seconds in 11.2 seconds at the 60 fps target and 80 seconds in 11.1 seconds at 30 fps.
 - **Resolved:** The pitch, players, ball and stands render in the Classic Match after [sparse pool buffer bindings resolve their physical backing](../../../docs/reference/nvn-objects.md#sparse-pool-buffers-on-the-vulkan-replay). The original runs showed a black or incomplete 3D scene and reported skipped draws and zeroed vertex streams. The fixed run presented at 59.8–59.9 fps across five-second gameplay samples on Turnip R5. The stadium introduction dipped to about 39 fps.
+- **AYN Thor, update 1.8f.2caf (2026-12-05):** on Turnip 27.0.0-R2 a whole first half of a Classic Match with no crash, the regulator at 60 (median 58.5 fps in five-second samples, dips to 30-45 at loads). On the system driver (Qualcomm, driver build of 12/27/23, before 512.800) the menus ran at 57-60 fps, then the GPU driver crashed while loading the match (SIGSEGV in `libc.so` called from `vulkan.adreno.so`, no guest frame). Open: whether 1.8d crashes there too (its Android runs were all on Turnip). A later start on the system driver crashed before the menus (SIGSEGV at `vulkan.adreno.so+0x1ec9ac`). <!-- PEANUTS -->
+- **Manager Career's 3D manager (1.8f.2caf, Turnip R2):** the head drew black until the host copied the game's D32S8 depth into a D32 target, kept a fifth learned view format for the compute pass's shader image, and `b5aae7280a615617` joined `dual_want.tsv`; then it draws correctly. **Open:** lighter blocks of about 16 px flicker along the manager's outline, sometimes where the head was a frame before. Dropping compute shader `68c821ab2c6281c3` (it projects a simple model of the character, about 128 points) or `6aa3af31831910f6` (it builds its triangles per screen area) removes them; the 16 px tile passes at the next frame's start (`0102f08b35c1ac91`, `8fedef6919dfeb43`, `6d56bdf9c717b821`) read their output. Not the cause: barriers after dispatches and the game's barriers made full, deferred inline updates, the shuffle path (`DM_VK_SHUFFLE_LDS` either way); also on Turnip v27.0.0-R3. <!-- PEANUTS -->
 
 ## On the Mac
 
@@ -70,6 +99,7 @@ General changes first needed here; each applies to every game on the same path:
 - **Resolved: the SDK 22 node area** → [The SDK's address-region node area](../../../docs/reference/memory.md#the-sdks-address-region-node-area).
 - **Resolved: a depth plane copied into a depth-only texture** → [Depth plane copies between depth formats](../../../docs/reference/rendering.md#depth-plane-copies-between-depth-formats).
 - **Resolved: 30 fps** (the simulation rate) → [Frostbite's simulation rate, found by name](../../../docs/reference/frame-rate.md#frostbites-simulation-rate-found-by-name).
+- **Resolved: the simulation rate left at 30 in some runs** (Android, 1.8f.2caf) → [Engine limiters looked for before the modules were relocated (Android)](../../../docs/reference/frame-rate.md#engine-limiters-looked-for-before-the-modules-were-relocated-android).
 - **Resolved: a shader with an array of c2 handles and a separate sampler word** (its lights) → [Arrays of c2 handles cover the whole table, with a separate sampler word](../../../docs/reference/shaders.md#arrays-of-c2-handles-cover-the-whole-table-with-a-separate-sampler-word).
 - **Resolved: `[RED] sampler ID 4096 not registered`** at the title, separate textures bound with bit 32 set → [Bound handles are the driver's 32-bit words](../../../docs/reference/nvn-objects.md#bound-handles-are-the-drivers-32-bit-words).
 - **Resolved: a copy to address 0 at the match load**, `nvnBufferMap` of a GPU-only buffer → [`Map` of a pool without CPU access returns NULL](../../../docs/reference/nvn-objects.md#map-of-a-pool-without-cpu-access-returns-null).

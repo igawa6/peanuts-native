@@ -47,7 +47,7 @@ It is developed and tested on the AYN Thor (dual screen, Snapdragon 8 Gen 2, 16 
 
 ### How much RAM do I need?
 
-The documented requirement is 12 GB or more. On 8 GB devices, building large games crashed before 0.1.1. Since 0.1.1 the build uses fewer workers on devices with less memory, so it is slower but should finish. Playing on 8 GB is untested and may not work for every game.
+12 GB or more is recommended, not required: if a game runs fine on your phone with less, that is fine. Since 0.1.1 the build uses fewer workers on devices with less memory, so it is slower but should finish. Some games have been played normally on 8 GB phones; large games may run out of memory there, and then 12 GB is the answer.
 
 ### How much storage do I need?
 
@@ -117,7 +117,7 @@ The app keeps only two font files from the firmware. It does not copy or install
 
 ### What do the firmware errors mean?
 
-The row shows **Firmware not added:** and a reason. The last one in this table comes as a dialog instead.
+The row shows **Firmware not added:** and a reason. The last two in this table come as a dialog instead.
 
 | Reason | Meaning | Fix |
 |---|---|---|
@@ -127,6 +127,7 @@ The row shows **Firmware not added:** and a reason. The last one in this table c
 | **cannot read FontStandard / FontNintendoExtended … prod.keys has no key_area_key_…** | The font archive is present, but the selected keys lack its encryption generation. | Select your keys that match the firmware, then pick the firmware again. Repeating the import with the same older keys cannot decrypt it. |
 | **could not copy the zip** | The zip could not be read from where it is. | Copy the zip to the device's storage and pick it there. |
 | **That folder is not on the phone's storage** | You picked a cloud folder. | Pick a folder on the device or its SD card. |
+| **That SD card or USB drive is not readable yet** | Android shows the drive, but the app cannot open it yet. Some phones take a moment after the drive is plugged in. | Wait a moment, then pick the folder again. |
 
 ### Can I replace or remove the keys or the firmware?
 
@@ -160,7 +161,7 @@ The first build of a game needs its build kit, a small file with the game's shad
 
 ### Can I use a build kit that is not from the releases?
 
-Only if you turn on **Allow unsigned build kits** in Settings › App › **Build kits**. It is off by default. An unsigned kit is a kit file no Peanuts Native release names, from someone else or made by you, and the project has not checked it: it can make that game build or play wrongly. It cannot change other games or the app, because a kit holds data only and the app refuses one with code. Pick it with **Use a kit file…**: the app names the file, its version and source, and the game, and uses it only after you tap **Use this kit**, a yes for that one file. A kit can also add a game this app version does not include; the game shows from the next start of the app. Games that use one say **Unsigned kit** on their card and page, and in their logs and shared build logs, so please say so in an issue. Turned off again, nothing is deleted: such a game builds with its signed kit again, a game built with an unsigned kit asks to be rebuilt first, and a game only an unsigned kit adds is not supported until you turn it on again.
+Only if you turn on **Allow unsigned build kits** in Settings › App › **Build kits**. It is off by default. An unsigned kit is a kit file no Peanuts Native release names, from someone else or made by you, and the project has not checked it: it can make that game build or play wrongly. It cannot bring code or code patches, because the app refuses a kit with either, but it can change where the app's own hooks sit in that game's code, for that game only. Pick it with **Use a kit file…**: the app names the file, its version and source, and the game, and uses it only after you tap **Use this kit**, a yes for that one file. A kit can also add a game this app version does not include; the game shows from the next start of the app. Games that use one say **Unsigned kit** on their card and page, and in their logs and shared build logs, so please say so in an issue. Turned off again, nothing is deleted: such a game builds with its signed kit again, a game built with an unsigned kit asks to be rebuilt first, and a game only an unsigned kit adds is not supported until you turn it on again.
 
 ### How do I update the app, and what happens to my games?
 
@@ -324,6 +325,14 @@ The games tested for 0.1.1 were Link's Awakening, Echoes of Wisdom, Fire Emblem:
 
 0.1.10 also adds Hades II and Tiebreak: Official Game of the ATP and WTA, both played on an AYN Thor with a Turnip driver.
 
+0.2.0 adds fourteen games, each played by a contributor on an Adreno phone. On an AYN Thor with Turnip 27.0.0-R2: Steven Universe: Save the Light and Unleash the Light, both Doraemon Story of Seasons games, Story of Seasons: Friends of Mineral Town (30 minutes; Qualcomm's own driver for a short run, and one scripted cold-cache launch crashed while loading), Katamari Damacy REROLL, Once Upon a Katamari (also Qualcomm's driver) and We Love Katamari REROLL + Royal Reverie (30 minutes; Qualcomm's driver not tried, Royal Reverie and the later timed stages not checked yet); Doraemon Story of Seasons also on Qualcomm's driver. INSIDE played for 8 and 9 minutes with Turnip 27.0.0-R2 at the game's own 30 fps (Qualcomm's driver draws coloured blocks over the fog). TUNIC on an AYN Odin 2 with Turnip and Qualcomm's driver. DreadOut 2 on a Samsung Galaxy S23 with Turnip 27.0.0-R2 and Qualcomm's driver. Melatonin on a Samsung Galaxy S20 FE with Turnip. Outer Wilds and Burnout Paradise Remastered on a Retroid Pocket G2.
+
+0.2.0 also adds SONIC X SHADOW GENERATIONS (1.1.0), one card for both of its games: Shadow Generations was played on an AYN Thor with Turnip 27.0.0-R2 through Space Colony ARK, its frame rate from 20 to 120 at full game speed, and its game select starts Sonic Generations, which reached its title screen at the game's own 30 fps; holding B there goes back to Shadow Generations. Qualcomm's own driver was not tried.
+
+0.2.0 also adds FINAL FANTASY TACTICS - The Ivalice Chronicles (update 1.5.0) and INAZUMA ELEVEN: Victory Road (7.0.0), both played on an AYN Thor with Turnip 27.0.0-R2: FINAL FANTASY TACTICS through the first battle turn at Orbonne at 59.5 fps, at the game's own 60 (it counts frames, so a lower cap slows it down); INAZUMA ELEVEN: Victory Road into its school scenes at 57-59 fps, with its frame rate from 20 to 120; its 3D scenes draw at the right brightness on every phone without an option. Qualcomm's own driver was not tried for either.
+
+0.2.0 also adds Professor Layton and the New World of Steam (update 1.0.1), the first Unreal Engine 5.8.1 game here, played on an AYN Thor with Turnip 27.0.0-R2 from a new save through the title and New Game into the opening of Chapter 1, at 59 fps in the opening; it steps by elapsed time (its game speed checked the same at 30 and 60), with 30 as the default, as on the Switch. Qualcomm's own driver was not tried.
+
 The 0.1.5 verification build was checked on an AYN Thor with Turnip v26.2.0 R5. Demon Slayer 2 reached the playable rooftop fight against Daki at about 30 fps. Tears of the Kingdom reached the opening cave and responded to movement. Kirby and the Forgotten Land prepared all 418 pipeline keys on its first launch, then reused the cache on relaunch. The other six additions have earlier, game-specific device checks.
 
 Settings › **About** › **Games** lists the games of the app you have installed, each with the version it builds.
@@ -440,7 +449,7 @@ Yes. Files compressed with nsz (`.nsz`, `.xcz`) build like `.nsp` and `.xci`, al
 
 ### Can I build on a PC or a Mac instead?
 
-Yes. On Windows, [Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), the official Peanuts Native Builder, prepares the game on the PC and copies it to the device over USB debugging: drop the game's files on its window. Get it from its [latest release](https://github.com/davdxpx/peanuts-native-builder/releases/latest). On macOS and Linux a script does the same, tested end to end on both: see [BUILDER.md](BUILDER.md). Games that make shaders while they run, for example Fire Emblem: Three Houses and Octopath Traveler 0, must be built on the device.
+Yes. On Windows and Linux, [Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), the official Peanuts Native Builder, prepares the game on the PC and copies it to the device over USB debugging: drop the game's files on its window. Get it from its [latest release](https://github.com/davdxpx/peanuts-native-builder/releases/latest). On macOS a script does the same, tested end to end there and on Linux: see [BUILDER.md](BUILDER.md). Games that make shaders while they run, for example Fire Emblem: Three Houses and Octopath Traveler 0, must be built on the device.
 
 ### Can I use a pack made on a computer or on another phone?
 
@@ -501,7 +510,7 @@ Games take the handheld's own buttons and sticks, external controllers and on-sc
 
 Most supported games run at 60 fps on the Thor. A few games that are 30 on the Switch run at 60 here because the app changes the game's frame step, for example Octopath Traveler 0 and Pokémon Sword. Some games lower their own rate in heavy scenes. The speed settings are **Frame rate cap**, **Hold 60 fps** and **Full game speed**.
 
-**Frame rate cap** lists only the caps the game can hold. A cap above the highest refresh rate of your screen shows greyed out and says why; a cap you saved before stays saved and runs at the screen's rate. Some picks apply at the game's next start, and the row says so.
+**Frame rate cap** lists only the caps the game can hold. Before a game's first run, caps the app cannot confirm yet show greyed out with "unknown until the first run"; they open up once the game has run. A cap above the highest refresh rate of your screen shows greyed out and says why; a cap you saved before stays saved and runs at the screen's rate. Some picks apply at the game's next start, and the row says so.
 
 Games that used to start at their own rate (**Game owned**) until you picked a cap now start at **60 fps**, or 30 where the game has no 60. This covers, among others, Star Ocean The Second Story R, Hogwarts Legacy, Kirby and the Forgotten Land, Diablo III and Yoshi's Crafted World. **Game owned** is still in the list, and a cap you picked before stays.
 
@@ -513,7 +522,7 @@ The count on Settings › **About**. A peanut cracks open each time you tap one 
 
 ### How do I find a setting?
 
-Settings has ten sections: Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer and About. On a wide screen such as the AYN Thor they are listed on the left; on a tablet they are tiles across the screen (tap one, Back returns to the tiles); on a phone the button with three lines opens the list. The search button at the top of each section finds a row in any section by its name, a word of what it does or its value, and the matching switches of Advanced. Tap a result to go to it.
+Settings has ten sections: Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer and About. On a wide screen such as the AYN Thor they are listed on the left; on a tablet they are tiles across the screen, and on a phone held upright Settings opens on cards of them that say what each is set to now (how many games there are, the graphics driver and frame rate cap, the theme, whether the keys and the firmware are in, who plays), with About at the top and Developer at the end; tap one, and Back returns to the tiles or the cards, then to Home. The search button at the top of each section finds a row in any section by its name, a word of what it does or its value, and the matching switches of Advanced. Tap a result to go to it.
 
 ### Is there frame generation or upscaling?
 
@@ -543,7 +552,7 @@ Yes. Settings › Graphics › **Overlay**, then tap the row. **Style** is **Tab
 
 ### What do Fit, Stretch and Fill the screen do?
 
-The game's page › **Graphics** › **Display** (the **Performance** tab on a narrow screen). **Fit (keep aspect)**, the default, keeps the game's 16:9 picture with bars on a screen of another shape. **Stretch to screen** fills the screen by stretching the picture. Some games also offer **Fill the screen**: the game draws for your screen's shape, with nothing stretched and no bars, from its next start. Most games that offer it have not been tried that way on a device yet, and the choice then says so: if the game looks wrong or does not start, pick **Fit** to go back.
+The game's page › **Graphics** › **Display** (the **Performance** tab on a narrow screen). **Fit (keep aspect)**, the default, keeps the game's 16:9 picture with bars on a screen of another shape. **Stretch to screen** fills the screen by stretching the picture. Some games also offer **Fill the screen**: the game draws for your screen's shape, with nothing stretched and no bars, from its next start. Most games that offer it have not been tried that way on a device yet, and the choice then says so: if the game looks wrong or does not start, pick **Fit** to go back. A game without it says so in the same place: **Fill: not available for this game yet**, or **Fill: not available for this version of the game yet** when only another version of the game has it.
 
 ### Is there a CRT look?
 
@@ -914,6 +923,8 @@ Mods are in the game's page, not in the build sheet. The game must be built firs
 
 A mod made for another game, or for another version of the game, is refused with a message that names the build or title ID it is for. Nothing is installed then.
 
+A mod's zip can also come straight from the browser or a file manager: in its download's **Open with**, or **Share**, pick **Add mod** (Peanuts Native). The app finds the game from the zip (a mod a mod kit knows, such as CTGP Deluxe, or the game's title ID folder in it) and asks once before it adds it; when it cannot tell, it lists the built games. It installs as **Add** does. A RAR or a 7z file is not added: extract it with a file manager, then share a zip or add the folder in **Mods & Cheats**.
+
 To remove a mod, tap the bin at the end of its row and confirm with **Delete**. Its files are deleted from the device. The game and its saves are not changed.
 
 ### How do I turn a mod on or off?
@@ -973,7 +984,7 @@ Open an issue at https://github.com/igawa6/peanuts-native/issues and pick the fo
 - **Game problem**: a game crashes, freezes, shows a black screen, draws wrong, runs slowly, or its sound, controls or saves misbehave. It asks for the log of that run: hold the game's cover › **Storage** › **Share log** right after the problem, before you start the game again, or Settings › Help › **Share log**. Its file name starts with the game's title ID.
 - **Build problem**: adding a game went wrong (the import, Prepare or the companion fails, stops, never finishes, or the app closes during it). It asks for the `.zip` of **Share log** › **Newest build**, attached as it is.
 - **Setup or app problem**: keys, firmware, the game folder and the library (a missing game, **Wrong version**, **File gone**), storage, installing a driver, a companion or a mod, saves, the second screen, or the app itself.
-- **Desktop builder problem**: building a game on a computer ([BUILDER.md](BUILDER.md)) fails. A problem with Peanuts Native Builder itself, the Windows app, goes to [its own issues](https://github.com/davdxpx/peanuts-native-builder/issues).
+- **Desktop builder problem**: building a game on a computer ([BUILDER.md](BUILDER.md)) fails. A problem with Peanuts Native Builder itself, the app for Windows and Linux, goes to [its own issues](https://github.com/davdxpx/peanuts-native-builder/issues).
 - **Feature request**: one idea per post; search first and add a 👍 to an existing one.
 
 **Requests for new games are not accepted** as issues, nor requests for another version or DLC of a game: such issues are closed. The games and versions the app supports are in the README's Supported games list.
