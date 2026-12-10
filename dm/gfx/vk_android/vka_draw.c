@@ -168,7 +168,7 @@ static int statics(void) {
 }
 
 // ---------- Descriptor sets that do not fit a push (per submission slot) ----------
-enum { NSLOT = 8, MAXPOOLS = 64 };
+enum { NSLOT = 48, MAXPOOLS = 64 };   // PEANUTS: as vka_exec.c NSLOT (a set of descriptor pools a command buffer slot)
 static VkDescriptorPool g_dp[NSLOT][MAXPOOLS]; static int g_ndp[NSLOT], g_cur_dp[NSLOT];
 void vka_dyn_invalidate(void);
 static void ds_forget(void);   // PEANUTS(upstream-candidate) (below)
