@@ -4743,6 +4743,27 @@ class ScanCache:
             print(f'scan cache: {os.path.basename(path)} could not be read{why}; rescanning {len(dropped)} job(s)', flush=True)
         return dropped
 
+    def cached_all(self, batches):   # buffered path (pn active): read each kept .pkl at most once instead of bouncing per batch
+        kept, by_file = {}, {}
+        for first, b in batches:
+            if not self.has_batch(first, len(b)): continue
+            need = {self.on_disk[first + i] for i in range(len(b)) if self.have[first + i] is None and first + i in self.on_disk}
+            if not need:
+                kept[first] = [self.have[first + i] for i in range(len(b))]
+            elif len(need) == 1:
+                by_file.setdefault(next(iter(need)), []).append((first, len(b)))
+            else:
+                r = self.cached(first, len(b))
+                if r is not None: kept[first] = r
+        for path, group in by_file.items():
+            try: part = self._load_one(path)
+            except Exception as e: self.drop_file(path, e); continue
+            for first, n in group:
+                if all(first + i in part or self.have.get(first + i) is not None for i in range(n)):
+                    kept[first] = [self.have[first + i] if self.have[first + i] is not None else part[first + i] for i in range(n)]
+        self.drop_loaded()
+        return kept
+
     def cached(self, first, n):   # the results of jobs first .. first + n - 1 when all of them are kept, else None
         if not self.has_batch(first, n): return None
         out = []
@@ -4921,7 +4942,7 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
             cache.flush()   # also on an interrupt (KeyboardInterrupt): what finished is kept
             cache.drop_loaded()
         return []
-    kept = {first: r for first, b in batches if (r := cache.cached(first, len(b))) is not None}
+    kept = cache.cached_all(batches)
     done, shown = start + sum(len(r) for r in kept.values()), 0.0
     if kept: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
     todo = [(first, b) for first, b in batches if first not in kept]
