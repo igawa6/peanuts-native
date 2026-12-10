@@ -173,7 +173,10 @@ static int init_once(void) {
     VKA_GLOBAL_FNS(G)
 #undef G
     uint32_t api = VK_API_VERSION_1_0; if (vk.vkEnumerateInstanceVersion) vk.vkEnumerateInstanceVersion(&api);
-    if (api < VK_API_VERSION_1_3) { VRED("Vulkan instance %u.%u: the replay needs 1.3", VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api)); return 0; }
+    // A loader of Vulkan 1.1 or newer takes any apiVersion (the Vulkan spec, VkApplicationInfo): what the replay can use is then the device's version, checked below.
+    // Android 12's system loader reports 1.1 while a custom driver (DM_VK_DRIVER) under it is a 1.3 / 1.4 device: the instance asks for 1.3 there, the driver gets it as asked
+    if (api < VK_API_VERSION_1_1) { VRED("Vulkan instance %u.%u: the replay needs a 1.1 loader and a 1.3 device", VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api)); return 0; }
+    if (api < VK_API_VERSION_1_3) VLOG("Vulkan loader %u.%u: the instance asks for 1.3, the device's own version decides", VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api));
     uint32_t ne = 0; vk.vkEnumerateInstanceExtensionProperties(NULL, &ne, NULL);
     VkExtensionProperties *ie = calloc(ne ? ne : 1, sizeof *ie); vk.vkEnumerateInstanceExtensionProperties(NULL, &ne, ie);
     const char *iext[4]; uint32_t niext = 0;

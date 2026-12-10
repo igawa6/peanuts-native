@@ -55,8 +55,8 @@ final class Readiness {
     /** What the host needs whatever the game: vka_dev.c stops without the first ones (Vulkan 1.3, the queue, timeline semaphores, dynamic rendering), and without
      *  placed memory maps, update-after-bind texture tables or a swapchain it runs but draws or shows nothing (its [RED] lines say so) */
     static final List<Req> HOST = Collections.unmodifiableList(List.of(
-            new Req(true, "android.sdk", "33", "Android 13 or newer: games need it (the app itself runs on Android 12)"),   // PEANUTS: Android 12 (the reason shows only when the row fails, below API 33)
-            new Req(true, "vk.instance", "1.3", "Vulkan 1.3 loader: the graphics replay is written for Vulkan 1.3"),
+            new Req(false, "android.sdk", "33", "Android 13 or newer: on Android 12 a game needs a GPU driver with Vulkan 1.3 (the Vulkan 1.3 GPU driver row checks it)"),   // PEANUTS: Android 12 (a warning: the driver rows decide, vka_dev.c asks a 1.1 loader for 1.3)
+            new Req(true, "vk.instance", "1.1", "Vulkan 1.1 loader: the replay asks it for a Vulkan 1.3 instance, which a 1.1 loader passes to the GPU driver"),
             new Req(true, "vk.api", "1.3", "Vulkan 1.3 GPU driver: the graphics replay is written for Vulkan 1.3"),
             new Req(true, "queue.graphicsCompute", "1", "A graphics and compute queue: everything is submitted to one such queue"),
             new Req(true, "feature.timelineSemaphore", "1", "Timeline semaphores: the game's fences are built on them"),
