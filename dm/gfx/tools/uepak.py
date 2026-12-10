@@ -23,7 +23,9 @@
 # Version 8 paks (UE 4.22 to 4.25: DRAGON BALL Z: KAKAROT, pakchunk0-Switch.pak 4.5 GB / 126,978 files and pakchunk1-Switch.pak 1.9 GB / 41,080 files, index not encrypted,
 #   Zlib blocks) read like version 4 below, except that the footer is version 11's and an FPakEntry's compression method is an index (from 1) into its names.
 # Older paks (version 4, UE 4.18: DRAGON QUEST XI S, pakchunk0-Switch.pak 6.6 GB / 264,844 files and pakchunk1-Switch.pak 7.2 GB / 147,824 files, the update's *_0_P.pak beside them) keep the
-#   legacy layout. Footer (the last 0x2d bytes): encrypted index flag (u8), magic, version, index offset, index size, SHA-1. Index: mount point, entry count, then per file its name (relative to the
+#   legacy layout. Footer (the last 0x2d bytes): encrypted index flag (u8), magic, version, index offset, index size, SHA-1. Version 3 (UE 4.3 to 4.15: Hellblade: Senua's Sacrifice,
+#   UE 4.15.1, HellbladeGame/Content/Paks/HellbladeGame-Switch.pak) is the same without the encrypted index flag (index encryption arrives in version 4), so its footer is 44 bytes and the
+#   magic still sits 0x2c from the end; the index and FPakEntry are version 4's. Index: mount point, entry count, then per file its name (relative to the
 #   mount point) and its FPakEntry: offset, stored size, raw size (i64 each), compression flags (i32), SHA-1 (20), for a compressed file the block count (i32) and each block's start and end
 #   (i64, from the file start before version 5, from the entry after), the encrypted flag (u8) and the compression block size (u32). The FPakEntry is repeated in front of the data.
 #   The compression flags are no names: 1 zlib, 2 gzip, 4 custom; DRAGON QUEST XI S's engine uses 3, which is LZ5 2.0 (main exports LZ5_*; every block starts with its level, 0x2d = 45), and only the
@@ -165,7 +167,7 @@ class R:
         return self.raw(n)[:-1].decode('utf-8', 'replace') if n else ''
 
 # PEANUTS(upstream-candidate): PAK v6 (Borderlands 3, UE 4.20) and v7 use the legacy index.
-LEGACY = (4, 6, 7, 8, 9)   # PEANUTS: 9 added (below). Legacy pak versions read (the per-file index); 11 has the encoded one. Version 8 (DRAGON BALL Z: KAKAROT, UE 4.2x) keeps version 4's index with the FPakEntry
+LEGACY = (3, 4, 6, 7, 8, 9)   # PEANUTS: 9 added (below); 3 is version 4's index with a 44-byte footer (no encrypted index flag, header). Legacy pak versions read (the per-file index); 11 has the encoded one. Version 8 (DRAGON BALL Z: KAKAROT, UE 4.2x) keeps version 4's index with the FPakEntry
 #   compression method as an index (from 1) into the footer's method names, and version 11's footer: key GUID, encrypted flag, magic 0xcc from the end, five 32-byte names after the SHA-1
 # PEANUTS: version 9 (PakFile_Version_FrozenIndex, UE 4.25: One Piece Odyssey, Kizok/Content/Paks/pakchunk*-Switch.pak) is version 8 plus one byte, bIndexIsFrozen, between the SHA-1 and
 #   the names (FPakInfo::Serialize), so its magic is 0xcd from the end. With the byte clear the index is version 8's; set, it is a memory image (frozen_index below)
@@ -188,8 +190,11 @@ def footer(f):
     """(encrypted index, index offset, index size, compression method names by number from 1, version); ValueError when the index does not lie inside the file"""
     back, ver = magic_back(f)
     # PEANUTS(upstream-candidate): v6 and v7 use the legacy footer.
-    if ver in (4, 6, 7, 11) and (ver in (4, 6, 7)) != (back == 0x2c) or ver == 8 and back == 0x2c or (ver == 9) != (back == 0xcd): raise ValueError(f'a version {ver} pak footer with its magic {back:#x} bytes from the end, where that version has none')   # PEANUTS: version 9 only at 0xcd
-    if ver in (4, 6, 7):
+    if ver in (3, 4, 6, 7, 11) and (ver in (3, 4, 6, 7)) != (back == 0x2c) or ver == 8 and back == 0x2c or (ver == 9) != (back == 0xcd): raise ValueError(f'a version {ver} pak footer with its magic {back:#x} bytes from the end, where that version has none')   # PEANUTS: version 9 only at 0xcd
+    if ver == 3:   # no encrypted index flag (that is version 4's): magic, version, index offset, index size, SHA-1
+        f.seek(-44, 2); ft = f.read(44); ioff, isz = struct.unpack_from('<QQ', ft, 8)
+        enc, methods = 0, [LEGACY_METHODS.get(i, f'flags {i}') for i in range(1, 8)]
+    elif ver in (4, 6, 7):
         f.seek(-0x2d, 2); ft = f.read(0x2d); ioff, isz = struct.unpack_from('<QQ', ft, 9)
         enc, methods = ft[0], [LEGACY_METHODS.get(i, f'flags {i}') for i in range(1, 8)]
     elif ver not in (8, 9, 11): raise ValueError(f'pak version {ver}, only {", ".join(map(str, LEGACY))} and 11 are read')   # PEANUTS: 9
