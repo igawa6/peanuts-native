@@ -118,6 +118,14 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Found on:** [Hyrule Warriors: Age of Calamity](../../dm/games/01002B00111A2000/README.md).
 - **Check:** `make -C dm/host/tests GAME=<id> audren-work` checks independently obtained Horizon sizing fixtures, both public parameter layouts, uninitialized padding, unsupported revisions, nested opens, undersized buffers, failure cleanup, caller-owned storage and close lifetime. The sizing implementation also matched 360 seeded parameter sets executed through Horizon's original machine code across REV1–REV15. The game note records the original-heap reproduction and audio check.
 
+### The render thread's stack when the game's malloc returns NULL
+
+- **Symptom:** `FATAL host guest thread: stack allocation failed` right after boot, when the renderer's render thread starts.
+- **Cause:** `dm_guest_thread_spawn` (`hle_guestthread.c`) takes a host-created guest thread's stack from the game's `malloc`. A game may define `malloc` in its own `main` over an allocator it never sets up: WWE 2K18's `malloc` (main+0x173c7b8) is a StandardAllocator that is never initialized (main+0x3836560 stays 0), so it always returns NULL, and `nninitStartup` hands the whole 1.36 GB heap to the game's own allocators.
+- **Fix:** when `malloc` gives no stack and the game has virtual address memory (a system resource in its NPDM, `nn::os::IsVirtualAddressMemoryEnabled`), the stack comes from the SDK's own `AllocateAddressRegion` (whole 2 MB blocks) and `AllocateMemoryPages`, so the game's regions stay apart and `CreateThread` can map it; the join frees it with `FreeMemoryPages` and `FreeAddressRegion`. The log says it once (`stacks come from virtual address memory`). A failed call logs a `[RED]` line naming it, and without virtual address memory the thread still dies with the same message. A game whose `malloc` works takes the path it took before.
+- **Found on:** WWE 2K18 (`010009800203E000`) v327680, SDK 3.4.0.
+- **Check:** WWE 2K18 on an AYN Odin3 (Turnip): the render thread starts and the first cutscene plays with sound. The host tests were not run (no POSIX toolchain on the machine it was made on).
+
 ## Command lists by SDK
 
 ### Incomplete startup lists must not select the command layout
