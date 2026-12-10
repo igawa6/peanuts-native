@@ -21,7 +21,7 @@ New code goes in Peanuts-only places where that fits:
 A change to a file that came from Banana Native is fine when that is where it belongs. Keep it to what the change
 needs: don't reformat or restyle code you didn't otherwise need to touch.
 
-Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, rows in `settings.tsv`, lines
+Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, lines
 over `DM_CTL`. Don't add a new settings UI inside an upstream class.
 
 ## The shader chain is one thing, not two
@@ -54,7 +54,7 @@ The procedure once the chain has moved, in order:
 
 A new-game pull request adds one game's profile and nothing else. Read NEW-GAME.md for the steps, and ARCHITECTURE.md for what a
 profile may hold: if your game only works with a key that hides a core problem (most ledger `goal: host` keys, such as
-`tex_flush_upload`), keep it for now, open a "Core fix request" issue if none exists yet, and link it in the pull request.
+`core_preempt`), keep it for now, open a "Core fix request" issue if none exists yet, and link it in the pull request.
 
 Before you open it
 - Base it on the `dev` branch, never on `main`. Rebase on it; do not merge it in.
@@ -72,7 +72,7 @@ The profile
 - `game.tsv`: `name`, a `build` row per version with its display version filled in, `package` equal to the highest build, `shader_note`. Only keys Android reads: no `pad_layout`, no `zip_store .metallib`.
 - Shader tables exactly as the current `shader_split.py` wrote them, with LF line endings.
 - A `recommend` row needs a comment above it naming the note section or `docs/reference` page where the fact was measured.
-- The note from the template: Status, Tested on, Builds, Open. Status says only what you ran, Open lists what you did not, and they must not disagree. Memory values you did not measure are marked as the survey's guess.
+- The note from the template: Status, Tested on, Builds, Open. Status says only what you ran, Open lists what you did not, and they must not disagree. Memory values you did not measure keep the `# guess` line the NSP script writes above them in `game.tsv` until you measure them (heap check or a device run); `pr_ready.py` warns while one is left.
 
 Frame rate
 - Give the game the frame rates it can hold, with the method that fits its engine. The methods, cheapest first, with their profile rows and an example game each, are in `FPS-METHODS.md` (`sh peanuts/scripts/fps-survey.sh` lists every profile's rows by method). In short: test whether the game steps by elapsed time (at caps of 30 and 60, a 3-second walk lands in the same place). If it does, display pacing is enough. If movement halves at 30, it counts frames, and you need an engine limiter found by name, an FPSLocker Warehouse row for the exact build, a community timing plan, or a frame step. If nothing works safely, leave the game's own pacing (Game owned) and say why in the note.
@@ -98,9 +98,10 @@ Checks (paste the result lines)
 - `python3 -m unittest discover -s dm/tools/tests`: give the failure count at your head and at its merge-base. A pull request adds none.
 - `check-profiles.sh <title ID>`, `gen_runtime_profile.py check-all`. A new scalar profile key also needs `gen_runtime_profile.py c-regions --write` (the key in `game.py`, one `SCALAR` and one `LAYOUT` row in the generator first; see "Adding a key" under Keys in `dm/games/README.md`), then `sh peanuts/scripts/check-runtime-profile.sh`.
 
-Device evidence
-- To land as a profile: a named phone (model, chip, RAM, Android version), the driver and its exact version, a log attached (Settings > Share log), and what you played.
-- To be considered for the release list: an Adreno phone with 12 GB or more, and a run on a named Turnip build (not 27.0.0-R3). At least 10 minutes of play past the first scene, with its log. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. A run on Qualcomm's own driver as well, with its log, counts as a bonus. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
+Device evidence, in two tiers
+- Tier A, to land as a profile (source only): a named phone (model, chip, RAM, Android version), the driver and its exact version, a log attached (Settings > Share log), and what you played.
+- Tier B, to be considered for the release list: an Adreno phone (12 GB of RAM recommended; less is fine when the game runs fine on it, with no low-memory kill in the run), and a run on a named Turnip build (not 27.0.0-R3). At least 10 minutes of play past the first scene, with its log. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
+- A run on Qualcomm's own driver as well, with its log, counts as a bonus at either tier.
 - Say what you did not check.
 
 ## The profile rules
@@ -111,7 +112,7 @@ meets every rule; a changed profile meets the rules of what the change touches.
 
 | Rule | Held to |
 |---|---|
-| No engine change in the same pull request: every file that is not the game's own (`dm/games/<title ID>/`, `peanuts/kits/games/<title ID>.tsv`, rows of `peanuts/game-ids-allowlist.tsv` or `peanuts/aspect-tested.tsv` when every changed row names only this game, and the `OPTION_LEDGER` / `PATCH_LEDGER` entries in `dm/tools/docs_patches.py` for this game's option rows and `BINDING` entries, with constants only those entries read), not docs (`.md`, the generated `docs/agents/game-patches.md` too) and not a test goes in its own pull request first. Any other change to `docs_patches.py` is an engine change. A new `shader_split.py` reader keyed on its own file magic may stay beside its profile, with a warning. A maintainer's migration has it as a note ([Migrations](#migrations)) | every profile change |
+| No engine change in the same pull request: every file that is not the game's own (`dm/games/<title ID>/`, `peanuts/kits/games/<title ID>.tsv`, rows of `peanuts/game-ids-allowlist.tsv` or `peanuts/aspect-tested.tsv` when every changed row names only this game, and the `OPTION_LEDGER` / `PATCH_LEDGER` entries in `dm/tools/docs_patches.py` for this game's option rows and `BINDING` entries, with constants only those entries read), not docs (`.md`, the generated `docs/agents/game-patches.md` too) and not a test goes in its own pull request first. Any other change to `docs_patches.py` is an engine change. A new shader split reader keyed on its own file magic (its own `dm/gfx/tools/ssr_<name>.py` and its line in `shader_readers.py`) may stay beside its profile, with a warning. A maintainer's migration has it as a note ([Migrations](#migrations)) | every profile change |
 | `game.tsv`: keys a tool reads and no iOS-only one, a display version on every `build` row, a `recommend` row under a comment naming its note section or `docs/reference` page | a new profile; the rows a change adds |
 | `package` is the highest `build` | a new profile; a change to `game.tsv` |
 | `name`, `build`, `package` and `shader_note` rows | a new profile |
@@ -143,9 +144,46 @@ shots	50,58
 `save` is where the run starts (`new` for an empty save). `keys` are the presses from the start, as `DM_KEYS` steps
 ([Scripted input](../../docs/agents/05-debugging.md#scripted-input-and-thread-scheduling)): `f<frame>:<button>` counts presented frames.
 `reach <frame>@<seconds>` is the frame the game must have presented by that second: the log's `[nvn] frame <n>` lines name every 300th
-frame, with their time. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
+frame, with their time. Both count the same frames, on a phone as on the Mac. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
 screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
 without `save` or `reach`.
+
+No route of your own? Record the run on video (it shows each press) and attach it with that run's full log (it has the frame
+lines); the maintainers write `smoke.tsv` from them. Until then `pr_ready.py` lists the route as missing: say in the pull request that
+the video and log are attached for it.
+
+A phone starts a game later than a Mac, so a route can carry its own values for one: `android_save`, `android_keys`, `android_secs`,
+`android_reach`, `android_window`, `android_shots` and `android_hang` replace the row of the same name when the route runs on a phone, and
+the Mac harness skips them. `android_save` names the save folder a phone run copies (a Mac route's `save run` has no meaning there).
+A route of only `android_*` rows is a phone's alone: it needs `android_save` and `android_reach`, and the Mac harness skips the game as
+if it had no `smoke.tsv`, so adding one changes nothing on a Mac.
+
+Before the fix for GitHub issue #2462 a phone counted every presented frame twice for `f<frame>` steps and `DM_REC`, so `keys` written
+or recorded on a phone with an older build press at twice the time now. `python3 peanuts/scripts/smoke_halve.py --write
+dm/games/<title ID>/smoke.tsv` halves the route's frame steps (starts, `~f` holds and the repeat intervals of frame steps; a recorded
+state that would shrink under one frame inside a stick sweep is dropped, a single-frame tap stays `~f1`); steps in seconds, `reach` and
+the other rows stay, and so do the comments, so fix one that names frames of the keys by hand. It marks the route with a comment line
+and refuses a marked one, so a route is never halved twice. Run it only on such a route: one written or recorded on a Mac, or on a
+phone with a build that has the fix, already counts the right frames.
+
+### The standard set on a phone
+
+`peanuts/scripts/device_smoke.py` runs the routes on an Android device over adb with two APKs of the app, the base of a pull request and its
+head, so a change to shared runtime code gets the multi-game check ([ARCHITECTURE.md](ARCHITECTURE.md), the `regress` guardrail) on
+a phone as well as on a Mac:
+
+```
+python3 peanuts/scripts/device_smoke.py run --package <test app id> --baseline base.apk --candidate head.apk \
+    --games 0100152000022000 --build-dir <device folder with <title ID>/<the .nup>> --saves <folder with <title ID>/<save name>/>
+```
+
+It needs a debuggable test build of the app already set up on the device (keys, firmware), and never touches the game's own saves: each
+run plays a copy of the route's save, named in `env-<title ID>.txt`, and stops at once if the app did not take it. It runs the APKs in the
+order `ABBA` (A the base) so the device's heat falls on both, prepares the game when the app asks for it, turns the game's mods off, and
+checks each run for the frame the route must reach, a crash, a hang, the frame rate and frame times over the window, new `[RED]` kinds,
+`[gate]` lines and shaders missing from the shader library. Afterwards it puts the app back as found (the APK, its preferences, the env
+file, `ctl.txt`, the mods' switches). `report.md` starts with a `Tested on:` block, the table to paste into the pull request; the same
+APK as base and head measures the device's own spread. The script's header lists every option and the verdicts.
 
 ### The kit notes of a change
 
@@ -314,20 +352,22 @@ that), the capture boot collects them, and the second pass builds the full libra
 - **Say what you did not check.** If you only tested on the system driver, or only reached the title screen, say so.
 - **Before opening a pull request**, run `python3 peanuts/scripts/pr_ready.py` from a checkout of the branch (the base is the remote's `dev`;
   `--base <ref>` names another, `--body <file>` checks a stacked PR's description for `"Depends on: #<n>"`). It exits 1 on what gets a PR sent back:
-  a base that is behind `dev` and conflicts with it, or is built on another PR's head without `"Depends on: #<n>"`, merge commits, binaries and
+  a base that is behind `dev` and conflicts with it, or is built on another PR's head without `"Depends on: #<n>"`, binaries and
   prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files (the games table and credits in `README.md`,
   `peanuts/docs/README.github.md`, the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
   `readiness.tsv`), a new switch or an every-game change together with a game profile, profile faults (`recommend` rows without a comment citing
   `README.md` or `docs/reference`, `build` rows with an empty or `?` display version, iOS-only or unknown `game.tsv` keys such as `pad_layout` and
   `zip_store .metallib`, 0-byte or headerless tables, a missing game note, or a note whose Status says it plays while Open still lists device checks),
   em or en dashes, middle dots and bullets in code, and CRLF line endings in `dm/games/`. It also runs `check-publish.sh`
-  and `dm/tools/docs_patches.py --check`, warns about every-game scope, size, C logic without a test, a missing docs entry
+  and `dm/tools/docs_patches.py --check`, warns about merge commits (a landing squashes them), every-game scope, size, C logic without a test, a missing docs entry
   and commit authors not on a `users.noreply.github.com` address, and ends with the checks no script can make (device runs on both drivers, gameplay,
   fps). When a branch touches shared code, it also prints a separate non-blocking impact analysis (also runnable on its own with `--impact`) that
   counts affected release and source-built profiles, suggests 1 game to regression-check, and asks you to post the regression findings in the PR after
   following through the changes; for a shader chain change, the per-game impact table of the games `peanuts/scripts/vk_impact.py` measured
   (`--vk-work <its --work folder>`), or the command that measures them. A PR stacked on another runs it with `--base` set to that PR's head (and
-  `--body` for its description).
+  `--body` for its description). `--logs <log, folder or zip>` (repeatable; `--fetch` with `--body` also reads the attachments the body links to) checks the
+  device runs against the evidence tiers (Device evidence, above): a new game's run log, no Turnip 27.0.0-R3, the build against the head, for Tier B a Turnip
+  run of 10 minutes, and a `.keys` per driver.
 
 ### Publishing rules (strict, checked before every push)
 

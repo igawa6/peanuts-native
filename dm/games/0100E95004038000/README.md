@@ -41,6 +41,17 @@ for later runs).
   `aoc1.ard › map › ma40a.wismda`) were not found in the supplied DLC, so Prepare stopped and
   went on with "Try anyway" (12,738 base/update shaders). The base game is unaffected;
   DLC content on Android is unvalidated, as on the Mac.
+
+### 60 fps support (AYN Thor, Turnip 27.0.0-R2, 2026-12-03)
+
+- **Profile:** 30 fps by default and 60 selectable (`fps_modes 30,60`, `present_interval display`); cutscenes held at 30 by the game's cutscene flag; game speed taken from host time (`time_ratio_f32` and a dynamicSpeed cave at `main+0x700164`, also read by the wind at `main+0x747dd8`); the dynamic-resolution base frame time at `main+0x6aa14c` set to `1/60 s`. Reviewed 2.1.0 Warehouse rows, each explained in `game.tsv`.
+- **Verified gameplay (10+ min active Argentum Central Exchange / Bazaar run, stock `DM_VK_TEX_TRACK=1`):** SurfaceFlinger 2-minute windows measured `58.95`, `47.77`, `58.62`, `58.17`, and `57.92 fps` on the Thor's 59.52 Hz panel (`med=16.80 ms`, `p95=16.80-16.81 ms`, 0 gameplay frames >= 100 ms; down from 341 frames >= 100 ms up to 450 ms on 0.1.10 baseline). Live cap toggle verified: `60 -> 30` (`30.64 fps`, `med=33.60 ms`) and `30 -> 60` (`58.71 fps`, `med=16.80 ms`, 0 frames > 35 ms). Chairman Bana cutscene dropped cleanly to 30.0 fps with synchronized voice audio and returned to 59.5 fps on gameplay resume.
+- **Audio & memory:** 25 audren catch-ups across 144,000 rendered audio frames (mean render time 0.19 ms, 0 underruns). Image VRAM stayed flat at `1,004 MiB` (`2,853` images, `3,017 MiB` total Vulkan) with >8,192 overwritten CPU-filled compressed streaming textures evicted on pool reuse (preventing the minute-6 OOM kill). Launch-1 shader parts built `12,028/12,028` programs in `26.9 s` for `near=-w (gl)` with 0 discarded.
+
+## Open
+
+- Qualcomm proprietary system driver skips launch-1 shader parts (no fast-linking `VK_EXT_graphics_pipeline_library`, and `< 512.800` disables `DM_VK_PREWARM`). DLC gameplay remains unvalidated.
+
 ## Profile and memory
 
 The NPDM declares no system resource. Startup sets a `0xC9400000`-byte heap

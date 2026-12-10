@@ -1,6 +1,6 @@
 # Paper Mario: The Origami King (`0100A3900C3E2000`)
 
-Update 1.0.1 (v65536), SDK 8.3.1. Intelligent Systems' engine on NintendoWare (G3d, Vfx, Atk) on NVN, as [Paper Mario: The Thousand-Year Door](../0100ECD018EBE000/README.md) later. Modules `main`, `subsdk0` (the SDK's movie library) and `sdk`. No game code is cut and no host rule is added. On the Mac (Apple M6): the title, a new game, the opening drive into Toad Town and up to Peach's castle, with Mario under control and walking there, at 30 fps (as on the Switch) with sound and no red line beyond the known unbound-slot one. A short check only; the battles (the ring puzzle), the first world, saves and the iPhone are not tested.
+Update 1.0.1 (v65536), SDK 8.3.1. Intelligent Systems' engine on NintendoWare (G3d, Vfx, Atk) on NVN, as [Paper Mario: The Thousand-Year Door](../0100ECD018EBE000/README.md) later. Modules `main`, `subsdk0` (the SDK's movie library) and `sdk`. No host rule is added. On the Mac (Apple M6): the title, a new game, the opening drive into Toad Town and up to Peach's castle, with Mario under control and walking there, at 30 fps (as on the Switch) with sound and no red line beyond the known unbound-slot one. A short check only; the battles (the ring puzzle), the first world, saves and the iPhone are not tested.
 
 ## What it needs
 
@@ -26,7 +26,10 @@ Everything else is the provisional profile's guess, unchanged.
 
 ## Frame rate
 
-- 30 fps, as on the Switch: the frame time is 33.3 ms at p50 on the Mac with a GPU time of 5–7 ms. No frame step: a 60 fps upgrade would need the engine's clock found, as The Thousand-Year Door's (open).
+- The original clock clamps its step to at least two vsyncs. On 1.0.1, the build-gated store at `main+0x43eb04` takes the host's vsync step instead. Keep 30 fps as the default while later battles and minigames at 60 fps are unverified.
+- An AYN Thor with Turnip 27.0.0-R2 ran from the castle entrance through the first rooftop battle's timer at 60 fps for 36 minutes. The timer lost 10.01 seconds over 10.00 seconds of video and sampled PSS peaked at 3,668 MiB. The Qualcomm driver reached the opening at 30 fps.
+
+- With the same warm Vulkan cache and 60 fps castle dungeon route on Turnip R2, adaptive holds repeatedly switched to two vsyncs. Median present time was 33.353 ms with holds enabled and 16.677 ms with them disabled. Keep `fps_hold off` for this profile.
 
 ## Mac routes
 
@@ -38,5 +41,4 @@ Nothing new: every mechanism it needed was there. It is listed under [Same-pass 
 
 ## Open
 
-- Not tested: battles, the first world past the castle, saves and loading, the movies, the iPhone (no IPA built).
-- 60 fps.
+- Android checks still open: Qualcomm at 60 fps, clearing the first ring battle, Toad Town, and later battles and minigames. The iPhone remains untested.

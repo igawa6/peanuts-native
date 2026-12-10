@@ -30,6 +30,7 @@ A game's save is in `Android/data/<app>/files/saves/<title ID>` (and its device 
 - **Back up saves** (game's ... button): copies the save into a new folder named by date and time and checks every file. Without All files access, or for a copied game or a `.nup`, it exports a `.zip` to a place you pick and checks it; a copy also stays in the app's storage (deleted with the app's data).
 - **Restore saves**: lists the backups the app can see, newest first. Before replacing anything the app backs up the current save (a backup ending in `-before-restore`), so a restore can be undone.
 - **Import save**: takes **A .zip (from Back up saves, or a zipped save folder)** or **A save folder**. The current save is backed up first; a file that cannot be read as a save changes nothing.
+- **Import from a Switch emulator** (Eden and the like): pick the game's own folder (named by its title ID), the emulator user's folder that holds it, or the emulator's whole save folder (`user/save/0000000000000000/<user>/<title ID>/`). The app finds this game's folder in it. When several of the emulator's users have a save of the game, it lists them, the newest first, and you pick one. A folder with other games' saves and none of this game, or only the emulator's device save of it, is refused. <!-- PEANUTS: issue #375 -->
 - **Save folder gone:** if a folder you picked was deleted or moved, the card says **Save folder gone**; choose **Use the app's save** or **Pick the folder** again.
 
 ## Moving saves
