@@ -190,17 +190,30 @@ enum { TOUCH_HIST = 16 };
 static pthread_mutex_t g_th_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t g_th[TOUCH_HIST][0x10 + 0x28 * 16];
 static uint32_t g_th_w, g_th_n;   // the next slot to write, how many are kept
-int touch_history(void *s, int N, int n, void (*read)(void *, int)) {   // read(state, N): one TouchScreenState<N> read (hle_hid.c touch_read)
+static uint64_t g_th_ns;
+static int g_th_mode;
+// The current-state and history APIs observe the same samples. Nearby reads must not consume
+// separate Start/End flags or skip the current-state reads in the history (Okami HD).
+int touch_history(void *s, int N, int n, uint64_t now, int mode, void (*read)(void *, int)) {
     if (n <= 0) return 0;
     if (n > TOUCH_HIST) n = TOUCH_HIST;
     size_t sz = 0x10 + 0x28 * (size_t)N;
     pthread_mutex_lock(&g_th_mu);
-    uint8_t *cur = g_th[g_th_w % TOUCH_HIST];
-    read(cur, N); g_th_w++; if (g_th_n < TOUCH_HIST) g_th_n++;
+    if (g_th_n && mode != g_th_mode) g_th_n = g_th_w = 0;
+    if (!g_th_n || (now >= g_th_ns && now - g_th_ns >= 4000000ull)) {
+        uint8_t *cur = g_th[g_th_w % TOUCH_HIST];
+        memset(cur, 0, sizeof g_th[0]);
+        read(cur, 16); g_th_w++; if (g_th_n < TOUCH_HIST) g_th_n++;
+        g_th_ns = now; g_th_mode = mode;
+    }
     int64_t oldest = 0;
     for (int i = 0; i < n; i++) {
         uint8_t *o = (uint8_t *)s + sz * (size_t)i;
-        if ((uint32_t)i < g_th_n) { memcpy(o, g_th[(g_th_w - 1 - (uint32_t)i) % TOUCH_HIST], sz); memcpy(&oldest, o, 8); }
+        if ((uint32_t)i < g_th_n) {
+            memcpy(o, g_th[(g_th_w - 1 - (uint32_t)i) % TOUCH_HIST], sz); memcpy(&oldest, o, 8);
+            int32_t count; memcpy(&count, o + 8, 4);
+            if (count > N) { count = N; memcpy(o + 8, &count, 4); }
+        }
         else { memset(o, 0, sz); int64_t v = oldest > 0 ? --oldest : 0; memcpy(o, &v, 8); }
     }
     pthread_mutex_unlock(&g_th_mu);

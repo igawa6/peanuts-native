@@ -297,6 +297,7 @@ DM_THERMAL_CAP	internal	Game			text			both						Mac, iOS; Android: a profile's t
 DM_THR	developer	Diagnostics			text			both						
 DM_TIME	developer	Game			text			both						
 DM_TIME_OFFSET	developer	Game			text			both						
+DM_TOUCH_ASYNC	developer	Input			text			both						Opt-in Android sampling; wider testing pending
 DM_TOUCH_LOG	developer	Diagnostics			text			both						
 DM_UE_DECODE	internal	Diagnostics			text			both						Mac or iOS only
 DM_UE_FREE_CHECK	developer	Diagnostics			text			both						
