@@ -48,7 +48,7 @@ The base game v0 is not listed: only the update was surveyed.
 - No BNSH or BAHS file at the top level. `shader_split.py` (on Windows, reading the `.nup` in place) found 1,271 shaders, all of them GLSLC outputs inside the update's `pac/shader/nx/ysh_nx.pac`: 656 pixel, 539 vertex, 61 compute, 15 geometry. 1,617 variation pairs; the 539 vertex shaders are single-stage programs paired with a cover of 3 pixel shaders. No `[RED]` line.
 - Split only the update's RomFS. The update's RomFS is the whole game's (the base game's files under it), and its `ysh_nx.pac` replaces the base game's: a first split given both RomFS images counted 1,660 (1,131 of them from the base game's copy), and the pack then stopped with `the dump's shaders lack 389 of the 1660`.
 - `pack_android.py` on Windows: 1,701 Vulkan modules from the 1,271 shaders, every one valid for `spirv-val --target-env vulkan1.3`, a 17.7 MB library; the pack is 150 MiB without the RomFS (with the 60 fps variant's `main`).
-- No `shader_files.tsv` yet: the targeted split was not run.
+- `shader_files.tsv`: a full split with `DM_SPLIT_FILES` (150 s on Windows, reading the `.nup` in place) found every shader in one file, `pac/shader/nx/ysh_nx.pac`. A targeted split (`DM_SPLIT_TARGETED=1`) of the same build read that file alone in 8 s, and its four tables match the full split's byte for byte.
 
 ## Found on this game
 
@@ -71,5 +71,5 @@ The base game v0 is not listed: only the update was surveyed.
 - A 10-minute run past the first scene with its log, on Turnip, and the frame times at Game owned (30 fps).
 - The Qualcomm system driver.
 - The memory peak; the memory keys other than `mem_alias` are the survey's guess.
-- `shader_files.tsv` (the targeted split) and the pipeline keys of each driver's run.
+- The pipeline keys of each driver's run, and the boot smoke route (`smoke.tsv`: its save, keys and reach).
 - The DLC packs in play (they unlock content; not checked).
