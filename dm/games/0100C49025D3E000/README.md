@@ -8,8 +8,8 @@ On the Mac (2026-10-29): the accessibility settings, the EA SPORTS and FC 27 log
 
 Plays on Android and on the Mac at 60 fps (the game's own 30 on the Switch).
 
-- 1.8f.2caf (the package build), AYN Thor, Turnip 27.0.0-R2 (2026-12-05): a whole first half of a Classic Match with no crash, median 58.5 fps in five-second samples, dips to 30-45 at loads ([Android bring-up](#android-bring-up)). Manager Career's 3D manager draws correctly with igawa6/peanuts-native#1881.
-- The 1.8f.2caf regulator now comes from this profile's `fps_lock` row instead of `hle_fpslock.c`: not yet run on the phone in that form.
+- 1.8f.2caf (the package build), AYN Thor, Turnip 27.0.0-R2 (2026-12-05): a whole first half of a Classic Match with no crash, median 58.5 fps in five-second samples, dips to 30-45 at loads ([Android bring-up](#android-bring-up)). Manager Career's 3D manager draws correctly with igawa6/peanuts-native#2447.
+- The 1.8f.2caf regulator now comes from this profile's `fps_lock` row instead of `hle_fpslock.c`. AYN Thor, Turnip 27.0.0-R2 (2026-12-10): the row is found (`1 engine frame-limit row of the profile for build 731ae9fe… (fps_lock)`) and the regulator goes 30 → 60; menus at 59.5-59.7 fps and a Classic Match at 59.6-59.8 fps in five-second samples (two dips to 47-49 of about 20 s, at the match intro and a goal's close-up), no crash in about 8 minutes. That run also showed the simulation rate left at 30 ([Found on this game](#found-on-this-game)), which #2448 fixes.
 - On the system driver the menus run, then the GPU driver crashes loading a match (Open).
 - 1.8d.6523 and 1.8d.310c: a Classic Match at 59.7-59.9 fps on Turnip R5 (Android) and at 60 on the Mac. 1.8d.f570: not run on the phone.
 
@@ -99,6 +99,7 @@ General changes first needed here; each applies to every game on the same path:
 - **Resolved: the SDK 22 node area** → [The SDK's address-region node area](../../../docs/reference/memory.md#the-sdks-address-region-node-area).
 - **Resolved: a depth plane copied into a depth-only texture** → [Depth plane copies between depth formats](../../../docs/reference/rendering.md#depth-plane-copies-between-depth-formats).
 - **Resolved: 30 fps** (the simulation rate) → [Frostbite's simulation rate, found by name](../../../docs/reference/frame-rate.md#frostbites-simulation-rate-found-by-name).
+- **Resolved: the simulation rate left at 30 in some runs** (Android, 1.8f.2caf) → [Engine limiters looked for before the modules were relocated (Android)](../../../docs/reference/frame-rate.md#engine-limiters-looked-for-before-the-modules-were-relocated-android).
 - **Resolved: a shader with an array of c2 handles and a separate sampler word** (its lights) → [Arrays of c2 handles cover the whole table, with a separate sampler word](../../../docs/reference/shaders.md#arrays-of-c2-handles-cover-the-whole-table-with-a-separate-sampler-word).
 - **Resolved: `[RED] sampler ID 4096 not registered`** at the title, separate textures bound with bit 32 set → [Bound handles are the driver's 32-bit words](../../../docs/reference/nvn-objects.md#bound-handles-are-the-drivers-32-bit-words).
 - **Resolved: a copy to address 0 at the match load**, `nvnBufferMap` of a GPU-only buffer → [`Map` of a pool without CPU access returns NULL](../../../docs/reference/nvn-objects.md#map-of-a-pool-without-cpu-access-returns-null).
