@@ -158,6 +158,14 @@ the Mac harness skips them. `android_save` names the save folder a phone run cop
 A route of only `android_*` rows is a phone's alone: it needs `android_save` and `android_reach`, and the Mac harness skips the game as
 if it had no `smoke.tsv`, so adding one changes nothing on a Mac.
 
+Before the fix for GitHub issue #2462 a phone counted every presented frame twice for `f<frame>` steps and `DM_REC`, so `keys` written
+or recorded on a phone with an older build press at twice the time now. `python3 peanuts/scripts/smoke_halve.py --write
+dm/games/<title ID>/smoke.tsv` halves the route's frame steps (starts, `~f` holds and the repeat intervals of frame steps; a recorded
+state that would shrink under one frame inside a stick sweep is dropped, a single-frame tap stays `~f1`); steps in seconds, `reach` and
+the other rows stay, and so do the comments, so fix one that names frames of the keys by hand. It marks the route with a comment line
+and refuses a marked one, so a route is never halved twice. Run it only on such a route: one written or recorded on a Mac, or on a
+phone with a build that has the fix, already counts the right frames.
+
 ### The standard set on a phone
 
 `peanuts/scripts/device_smoke.py` runs the routes on an Android device over adb with two APKs of the app, the base of a pull request and its
