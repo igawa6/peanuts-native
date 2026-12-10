@@ -87,6 +87,13 @@ To enroll a cut for any game's own module:
 - **Found on:** [DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition](../../dm/games/01006C300E9F0000/README.md) `main+0x2dd8cd0`; [Mario + Rabbids Kingdom Battle](../../dm/games/010067300059A000/README.md) `subsdk0+0x7340b8`, whose copy is 71 instructions before the load, across two switches preserving both registers (beyond the former 64-instruction limit).
 - **Note:** before fixing one site, a census of all of them saves a run per site: a copy of `patch_nso.py` whose assert prints and continues found this one alone among the 25,508 `x18` sites. That `main` has no unwind entries for its first 70 MB, so the rewriter disassembles them as one function and takes 6 minutes (see [Long functions analysed in pieces](#long-functions-analysed-in-pieces)).
 
+### A load between the table base and an index copied before the check
+
+- **Symptom:** `jump table <addr>` assertion at an index copied before the bounds check, with a stack load between the table base and the table load (`mov w18,w27; cmp w27,#3; b.hi; adrp x1; add x1,x1,#0xa88; ldr x27,[sp,#0x58]; ldrsw x18,[x1,x18,lsl #2]`).
+- **Cause:** `check_before_copy` walked back from the load over the table base's `adrp` and `add` only, so the reload of the checked register (`ldr x27`) stopped it before the `b.hi`. The index the load reads (`x18`) is the copy made before the check, so the reload changes nothing the dispatch uses.
+- **Fix:** the walk also passes a load (`ldr`, `ldur`, `ldp`) that writes neither the load's own index register nor the table base. Any other instruction, and a load of either register, still ends it.
+- **Found on:** WWE 2K18 (`010009800203E000`) v327680 `main+0x1702434`, the one such site among its 17,306 `x18` uses.
+
 ### The same bounds check on every path into the load
 
 - **Symptom:** `AssertionError: jump table <addr>` at a `ldrsw x18,[xB,xI,lsl #2]; add x18,x18,xB; br x18` reached by more than one bounds check: two `b.ls` after `cmp w18,#4` and the fall-through of a third `cmp w18,#4; b.hi`, with the index copied before them all. <!-- PEANUTS -->
@@ -377,6 +384,14 @@ To enroll a cut for any game's own module:
 - **Fix:** the rewriter now sends every `sub sp, sp, xN` (extended-register form, no shift) through a stub that rounds xN up to 16 first (`site_sp_align`); the `add` then gives back the same amount. Compiled code keeps such sizes 16-aligned, so there it changes nothing. `insn_census.py` counts the sites as `sub sp, sp, xN`.
 - **Found on:** [Paper Mario: The Thousand-Year Door](../../dm/games/0100ECD018EBE000/README.md) `main` (its AngelScript call bridges).
 - **Check:** of the 22 games' modules on hand only this `main` has the form (6 sites), so every other rewrite is byte-identical.
+
+### Data kept below sp after the stack is given back
+
+- **Symptom:** a SIGSEGV on a wild address soon after a scene starts (WWE 2K18: the first cutscene, at the site after `main+0x26179c`, address `0x3fa231e918`), in a function whose table of pointers was right a few instructions earlier.
+- **Cause:** some functions give their stack back and keep reading what they left under it. `main+0x261724` builds a table of four pointers with `stp x14,x12,[sp,#-0x20]!; stp x13,x16,[sp,#0x10]; mov x13,sp; add sp,sp,#0x20` and reads it through `x13` in a loop of `x18` sites. Each site's scratch save (`stp` at `sp-16`) overwrote the table's last two entries. On the Switch nothing between those instructions writes below `sp`, so the game reads its table back intact there.
+- **Fix:** `below_sp_sites` finds, per function, a `mov xK, sp` followed by `sp` raised (`add sp, sp, #n`, or a post-indexed `[sp], #n`) with no branch between, and `xK` used as a base address after it. Every `x18` site after that in the function moves `sp` below those bytes (rounded to 16) around its save: `sub sp` before and `add sp` before each exit branch, which leave the flags alone (`site_plain`, `site_cond`). A site of another kind there (`br`, `adr`, `adrp`, `blr`, an `sp` write) stops the rewrite with an assert, since it would overwrite the data again. Functions without a `mov xK, sp` are not disassembled again. The rewrite prints the count (`x18 sites below data kept under sp: <n>`).
+- **Found on:** WWE 2K18 (`010009800203E000`) v327680 `main`: 136 sites (124 plain, 12 conditional branches), `main+0x261724` and `main+0x132e018` (0x410 bytes kept).
+- **Check:** not compared on other games: the rewrite output changes wherever a function has the form.
 
 ### System register reads that macOS traps
 

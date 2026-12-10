@@ -486,16 +486,28 @@ def sp_delta(ins):
     assert not re.match(r'(sp|wsp),', ins.op_str), f'writes sp: {ins.address:x} {ins.op_str}'
     return 0
 
+# Sites whose function still reads data it keeps below sp (the bytes the scratch save would overwrite): {site: bytes in use below sp}, filled before the sites are written (below_sp_sites).
+# Such a site moves sp below that data first (sub sp / add sp around it, which leave the flags alone), so its scratch save lands under it
+BELOW_SP = {}
+def below_sp_bias(ins):
+    bias = BELOW_SP.get(ins.address, 0)
+    assert not bias or not re.search(r'\bw?sp\b', ins.op_str), f'x18 site using sp in a below-sp range {ins.address:x} {ins.op_str}'
+    return bias
+
 def site_plain(ins):
     S, T = pick(regs_in(ins))
     dlt = sp_delta(ins)
+    bias = below_sp_bias(ins)
     save = -16 if dlt == 0 else -112          # Instructions that modify sp write below sp, so the scratch save is placed deep in the reserved area
     assert dlt == 0 or dlt >= -96, f'sp delta {dlt} at {ins.address:x}'
     start = here()
+    if bias: emit(SUBI(31, 31, bias))
     emit(STP(S, T, 31, save)); emit_tp(T); emit_slot_addr(T, S, 'K18'); emit(LDRX(S, T))
     emit(subst(ins, S))
     emit(STRX(S, T))                 # Always write back: capstone can miss reporting a write (the adds w18 instance)
-    emit(LDP(S, T, 31, save - dlt)); emit(B(here(), ins.address + 4))
+    emit(LDP(S, T, 31, save - dlt))
+    if bias: emit(ADDI(31, 31, bias))
+    emit(B(here(), ins.address + 4))
     return start
 
 def site_sp(ins):
@@ -523,17 +535,23 @@ def site_cond(ins):
     w = struct.unpack('<I', ins.bytes)[0]
     S, T = pick(regs_in(ins))
     tgt = ins.operands[-1].imm
+    bias = below_sp_bias(ins)
     start = here()
+    if bias: emit(SUBI(31, 31, bias))
     emit(STP(S, T, 31, -16)); emit_tp(T); emit_slot_addr(T, S, 'K18'); emit(LDRX(S, T))
     m = ins.mnemonic
-    taken = here() + 4 * 3
+    taken = here() + 4 * (4 if bias else 3)
     off = (taken - here()) >> 2
     nw = ((w & 0xFF000000) | ((off & 0x7FFFF) << 5) | S) if m in ('cbz', 'cbnz') else ((w & 0xFFF80000) | ((off & 0x3FFF) << 5) | S)
     pc = here(); emit(nw)
     dd = dis(nw, pc); assert dd.mnemonic == m and dd.operands[-1].imm == taken
-    emit(LDP(S, T, 31, -16)); emit(B(here(), ins.address + 4))
+    emit(LDP(S, T, 31, -16))
+    if bias: emit(ADDI(31, 31, bias))
+    emit(B(here(), ins.address + 4))
     assert here() == taken
-    emit(LDP(S, T, 31, -16)); emit(B(here(), tgt))
+    emit(LDP(S, T, 31, -16))
+    if bias: emit(ADDI(31, 31, bias))
+    emit(B(here(), tgt))
     return start
 
 def site_pcrel(ins):
@@ -1397,7 +1415,15 @@ def check_before_copy(insl, ctx, ld, idx, rb=None):   # PEANUTS(upstream-candida
     def table_base(p):   # adrp rb, #page or add rb, rb, #imm: nothing else that writes rb (add x9, x9, x10 is not a table base)
         if p.mnemonic == 'adrp': return re.fullmatch(rf'{rb}, #(0x[0-9a-f]+|\d+)', p.op_str)
         return p.mnemonic == 'add' and re.fullmatch(rf'{rb}, {rb}, #(0x[0-9a-f]+|\d+)', p.op_str)
-    while b_idx >= 1 and rb and table_base(ctx[b_idx]):
+    # WWE 2K18 v327680 main+0x1702434 also reloads the checked register from the stack there, the index already copied (mov w18,w27; cmp w27,#3; b.hi; adrp x1;
+    # add x1,x1,#0xa88; ldr x27,[sp,#0x58]; ldrsw x18,[x1,x18,lsl #2]): a load that writes neither the index nor the table base, and no branch, may come between them too
+    ld_idx = re.search(r', x(\d+), lsl #2\]$', ld.op_str)   # the load's own index register (idx may already hold the checked register, w27 there)
+    def between(p):
+        if table_base(p): return True
+        if not ld_idx or p.mnemonic not in ('ldr', 'ldur', 'ldp'): return False
+        w = {'w' + p.reg_name(r)[1:] for r in p.regs_access()[1]}
+        return not (w & {'w' + ld_idx.group(1), 'w' + rb[1:]})
+    while b_idx >= 1 and rb and between(ctx[b_idx]):
         b_idx -= 1
     if b_idx < 1 or ctx[b_idx].mnemonic != 'b.hi' or ctx[b_idx - 1].mnemonic != 'cmp': return None
     m = re.fullmatch(r'(w\d+), #(0x[0-9a-f]+|\d+)', ctx[b_idx - 1].op_str)
@@ -2219,6 +2245,35 @@ for wseg in windows:
     use_area(wseg[0].address); st, lo, hi = site_window(wseg); stat('window'); put_branch(lo, st)
 for parts in retries:
     use_area(parts[0][0][0].address); st = site_retry_window(parts); stat('retry_window'); put_branch(parts[0][0][0].address, st)
+def below_sp_sites(sites):
+    """{x18 site: bytes in use below sp} for functions that give their stack back and keep reading what they left under it. WWE 2K18 v327680 main+0x261724 builds a table of four
+    pointers with stp x14,x12,[sp,#-0x20]!; stp x13,x16,[sp,#0x10]; mov x13,sp; add sp,sp,#0x20, then reads it through x13 in a loop full of x18 sites: their scratch save at sp-16
+    overwrote the table's last two entries and the game read a wild index (a SIGSEGV in its first cutscene); main+0x132e018 keeps 0x410 bytes there. The form: mov xK, sp, then sp raised
+    (add sp, sp, #n; ldr/ldp [sp], #n) with no branch between, and xK used as a base address after it; every x18 site after that in the function moves sp below those bytes (rounded to 16).
+    Functions without a mov xK, sp are not disassembled again"""
+    out, byfn = {}, {}
+    for a in sites: byfn.setdefault(func_of(a), []).append(a)
+    lite = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+    for (fa, fb), sl in byfn.items():
+        code = bytes(IMG[fa:fb]); words = struct.unpack(f'<{len(code) // 4}I', code[:len(code) // 4 * 4])
+        if not any(w & 0xFFFFFFE0 == 0x910003E0 for w in words): continue   # mov xK, sp (add xK, sp, #0)
+        ins = list(lite.disasm(code, fa))
+        for k, i in enumerate(ins):
+            if not (i.mnemonic == 'mov' and re.fullmatch(r'x\d+, sp', i.op_str)): continue
+            reg, depth, last = i.op_str.split(',')[0], 0, None
+            for j in ins[k + 1:k + 12]:
+                if j.mnemonic in ('bl', 'blr', 'ret', 'b', 'br', 'cbz', 'cbnz', 'tbz', 'tbnz') or j.mnemonic.startswith('b.'): break
+                m = re.fullmatch(r'sp, sp, #(0x[0-9a-f]+|\d+)', j.op_str) if j.mnemonic == 'add' else None
+                if m: depth += int(m.group(1), 0); last = j.address; continue
+                m = re.search(r'\[sp\], #(0x[0-9a-f]+|\d+)$', j.op_str)
+                if m and depth: depth += int(m.group(1), 0); last = j.address
+            if not depth or not any(f'[{reg}]' in q.op_str or f'[{reg},' in q.op_str for q in ins if q.address > last): continue
+            for a in sl:
+                if a > last: out[a] = max(out.get(a, 0), (depth + 15) & ~15)
+    return out
+BELOW_SP.update(below_sp_sites([a for a, (k, _) in kinds.items() if k == 'x18']))
+if BELOW_SP: print(f'x18 sites below data kept under sp: {len(BELOW_SP)} (sp moved below it around them)')
+
 progress('sites')
 for n_site, a in enumerate(sorted(kinds)):
     if not n_site & 0x3FFF: progress('sites', n_site, len(kinds))
@@ -2228,6 +2283,8 @@ for n_site, a in enumerate(sorted(kinds)):
     ins = dis(struct.unpack_from('<I', IMG, a)[0], a)
     if k == 'x18':
         m = ins.mnemonic
+        # only site_plain and site_cond move sp below kept data; another kind there would overwrite it again, so it stops here instead
+        assert a not in BELOW_SP or not (m in ('br', 'adr', 'adrp', 'blr') or re.match(r'(sp|wsp),', ins.op_str)), f'x18 site {a:x} {m} below data kept under sp'
         if m == 'br' and a in tailcalls: st = site_br_call(ins); stat('br_call')
         elif m == 'br': st = site_br_tab(ins, tabjumps[a]) if a in tabjumps else site_br(ins, *jumps[a]); stat('br')
         elif m in ('cbz', 'cbnz', 'tbz', 'tbnz'): st = site_cond(ins); stat('cond')
