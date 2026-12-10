@@ -285,7 +285,7 @@ EXPECTED = {
     '0100ACD0163D0000': ('Batman: Arkham Knight', 'target', '-', 'own', 'own', 'own', '60', '-'),
     '010057D006492000': ('OCTOPATH TRAVELER', 'limit', '-', 'own,60,45,40,30', 'own,60,45,40,30', 'own,60,45,40,30', '-', '-'),   # PEANUTS: #886, the Warehouse t.MaxFPS row, fps_limit 60, 30 to 60
     # PEANUTS: Xenoblade Chronicles 2 and 3 on the 0.1.10 release list (2026-11-27)
-    '0100E95004038000': ('Xenoblade Chronicles 2', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100E95004038000': ('Xenoblade Chronicles 2', 'limit', '-', 'own,60,30', 'own,60,30', 'own,60,30', '-', '-'),
     '010074F013262000': ('Xenoblade Chronicles 3', 'limit', '-', 'own,60,30', 'own,60,30', 'own,60,30', '-', '-'),
     # PEANUTS: Cult of the Lamb, Super Smash Bros. Ultimate and OCTOPATH TRAVELER II on the 0.1.10 release list (2026-11-28)
     '01002E7016C46000': ('Cult of the Lamb', 'target', '-', 'own', 'own', 'own', '60', '-'),
@@ -310,7 +310,7 @@ EXPECTED = {
     # PEANUTS: Kirby Star Allies, Bayonetta 3 and Xenoblade Chronicles: Definitive Edition on the 0.1.10 release list (2026-11-29)
     '01007E3006DDA000': ('Kirby Star Allies', 'limit', '-', 'own,60,30,20', 'own,60,30,20', 'own,60,30,20', '-', '-'),
     '01004A4010FEA000': ('Bayonetta 3', 'limit', '-', 'own,60,30', 'own,60,30', 'own,60,30', '-', '-'),
-    '0100FF500E34A000': ('Xenoblade Chronicles: Definitive Edition', 'limit', '-', 'own,60,45,40,30,20', 'own,60,45,40,30,20', 'own,60,45,40,30,20', '-', '-'),
+    '0100FF500E34A000': ('Xenoblade Chronicles: Definitive Edition', 'limit', '-', 'own,60,30', 'own,60,30', 'own,60,30', '-', '-'),
     # PEANUTS: Bayonetta, Bayonetta 2 and Dead Cells on the 0.1.10 release list (2026-11-30)
     '010076F0049A2000': ('Bayonetta', 'target', '-', 'own', 'own', 'own', '60', '-'),
     '01007960049A0000': ('Bayonetta 2', 'target', '-', 'own', 'own', 'own', '60', '-'),
