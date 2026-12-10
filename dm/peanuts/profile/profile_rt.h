@@ -78,9 +78,6 @@ typedef struct {
     uint32_t tex_soft;
     uint32_t gpu_ts_segment;   // game.tsv gpu_timestamps: 0 not set (the host's default, segment), 1 segment, 2 submission (dm/gfx/nvn/nvn_gpu_ts.h)
     uint32_t vconv_range;
-    uint32_t has_nvn_api;   // presence macro: absent (has=0) -> decided by SDK version (hle_nvn.c)
-    uint32_t nvn_api_major;
-    uint32_t nvn_api_minor;
     uint32_t nmod;
     char modules[DM_PROFILE_MODULES_CAP][32];
     uint32_t ndisplay_versions;

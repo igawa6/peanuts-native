@@ -389,8 +389,8 @@ def header(g):
     if len(sol) > 16: sys.exit(f'{g.id}: subgroup_one_lane: at most 16 keys')
     asp = g.get('address_space', '0')   # the NPDM's address space type (META +0xc bits 1-3: 1 = 36-bit, 3 = 39-bit): 39 gives the alias region the Switch's 64 GB (dm/host/guest_layout.h)
     if asp not in ('0', '36', '39'): sys.exit(f'{g.id}: address_space must be 36 or 39 (the NPDM\'s address space type): {asp}')
-    api = g.get('device_api', '55.15')   # the NVN API major.minor version nvnDeviceGetInteger reports (hle_nvn.c)
-    if not re.fullmatch(r'\d+\.\d+', api): sys.exit(f'{g.id}: device_api must be major.minor: {api}')
+    if g.values('device_api'):   # retired: the NVN API version nvnDeviceGetInteger reports follows the game's SDK for every game (hle_nvn.c nvn_api)
+        sys.exit(f"{g.id}: device_api is retired: the NVN API version follows the game's SDK for every game (hle_nvn.c nvn_api; DM_NVN_API overrides it for a test)")
     # The default-gate epoch the game was checked at (docs/development.md "Default gates"): below a default gate's epoch it keeps that switch's old default; 0 without the row
     base = g.values('baseline')
     if len(base) > 1 or base and (len(base[0]) != 1 or not re.fullmatch(r'0|[1-9][0-9]{0,5}', base[0][0])):
@@ -466,7 +466,6 @@ def header(g):
 
          '#define DM_GAME_FPS_STEPS {' + (', '.join(fst) or '{"", 0, 0, 0, 0, {0}}') + '}', f'#define DM_GAME_NFPS_STEPS {len(fst)}',
          f'#define DM_GAME_DRS_CTL {{{", ".join(drs) or "{\"\", 0, 0, 0, 0}"}}}', f'#define DM_GAME_NDRS_CTL {len(drs)}',
-         *([f'#define DM_GAME_NVN_API_MAJOR {api.split(".")[0]}', f'#define DM_GAME_NVN_API_MINOR {api.split(".")[1]}'] if g.get('device_api', '') else []),   # without the key: by the SDK version (hle_nvn.c nvn_api)
          '']
     return '\n'.join(L)
 

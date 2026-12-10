@@ -84,10 +84,5 @@ int main(void) {
       } }
     { static const struct { const char *build; unsigned long long params, pick, budget, preset; } d[] = DM_GAME_DRS_CTL;
       for (int i = 0; i < DM_GAME_NDRS_CTL; i++) printf("drs_ctl[%d]=%s,%llu,%llu,%llu,%llu\n", i, d[i].build, d[i].params, d[i].pick, d[i].budget, d[i].preset); }
-#ifdef DM_GAME_NVN_API_MAJOR
-    printf("has_nvn_api=1\n"); printf("nvn_api_major=%d\n", (int)DM_GAME_NVN_API_MAJOR); printf("nvn_api_minor=%d\n", (int)DM_GAME_NVN_API_MINOR);
-#else
-    printf("has_nvn_api=0\n"); printf("nvn_api_major=0\n"); printf("nvn_api_minor=0\n");
-#endif
     return 0;
 }

@@ -85,7 +85,5 @@
 #define DM_GAME_IKB_WORD_GUARD (g_profile.ikb_word_guard)   // PEANUTS: game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)
 // END GENERATED: scalar-defines
 
-// Presence macros: upstream's #ifdef/#if-defined call sites are themselves converted (hle_sdk16.c, hle_nvn.c) to read g_profile.has_x at run time under
-// #ifdef DM_RUNTIME_PROFILE; nothing here needs to fake "definedness". Kept as plain reads for anywhere else that just wants the value when present.
-#define DM_GAME_NVN_API_MAJOR (g_profile.nvn_api_major)
-#define DM_GAME_NVN_API_MINOR (g_profile.nvn_api_minor)
+// Presence macros (gen_runtime_profile.py PRESENCE): none today. A call site that tests one with #ifdef reads g_profile.has_x at run time under
+// #ifdef DM_RUNTIME_PROFILE instead; the NVN API version that was one (device_api) follows the game's SDK for every game (hle_nvn.c nvn_api).

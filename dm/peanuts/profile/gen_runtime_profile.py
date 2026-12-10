@@ -59,7 +59,7 @@ SCALAR = {
     'IKB_WORD_GUARD': ('ikb_word_guard', 'int'),   # PEANUTS: hle_swkbd.c h_ikb_UnsetWords (game.tsv ikb_word_guard)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
-PRESENCE = {'NVN_API_MAJOR': 'nvn_api_major', 'NVN_API_MINOR': 'nvn_api_minor'}
+PRESENCE = {}   # none today: the NVN API version (once device_api) follows the game's SDK for every game (hle_nvn.c nvn_api)
 # ARRAY: macros used upstream only as a `static const T x[] = DM_GAME_FOO;` initializer - the eight sites game_profile_generic.h leaves undefined
 # on purpose (see its header comment). Each needs its own literal parser (the C-literal shapes are fixed by game.py, checked against game.py's own
 # tests by check-all below) and a fixed-capacity encoder matching profile_rt.h.
@@ -81,7 +81,7 @@ LAYOUT = [
     ('ue_texture_pool', 'u32'), ('ue_fps_cvar', 'char[32]'), ('present_snap', 'u32'), ('pso_mtl4', 'u32'), ('enc_thread', 'u32'),
     ('pad_layout', 'u32'), ('opmode', 'u32'), ('perf_boost', 'u32'), ('tex_flush_upload', 'u32'), ('shader_key_skip_off', 'u64'), ('shader_key_skip_len', 'u64'),
     ('render_cond', 'u32'), ('tex_dirty_upload', 'u32'), ('tex_soft', 'u32'), ('gpu_ts_segment', 'u32'),
-    ('vconv_range', 'u32'), ('has_nvn_api', 'u32'), ('nvn_api_major', 'u32'), ('nvn_api_minor', 'u32'),
+    ('vconv_range', 'u32'),
     ('nmod', 'u32'), ('modules', f"char[{8}][32]"), ('ndisplay_versions', 'u32'), ('display_versions', 'row[16]:char[48]+char[16]'),
     ('nwindow_fn', 'u32'), ('window_fn', 'row[8]:char[48]+u64+u64+u32+u32'), ('nsubgroup_one_lane', 'u32'), ('subgroup_one_lane', 'u64[16]'),
     ('nmesh_vegetation_cut', 'u32'), ('mesh_vegetation_cut', 'u64[128]'), ('nmesh_prepass_cut', 'u32'), ('mesh_prepass_cut', 'row[64]:u64x4'),
@@ -338,9 +338,6 @@ def build_profile_bytes(g, modules_override=None):
     p.u64(as_int(val('SHADER_KEY_SKIP_OFF'))); p.u64(as_int(val('SHADER_KEY_SKIP_LEN')))
     for n in ('RENDER_COND', 'TEX_DIRTY_UPLOAD', 'TEX_SOFT', 'GPU_TS_SEGMENT', 'VCONV_RANGE'): p.u32(as_int(val(n)))
 
-    has_api = 'NVN_API_MAJOR' in d
-    p.u32(int(has_api)); p.u32(as_int(d.get('NVN_API_MAJOR', '0'))); p.u32(as_int(d.get('NVN_API_MINOR', '0')))
-
     if modules_override is not None: nmod, mods = len(modules_override), list(modules_override)
     else: nmod = as_int(val('NMOD')); mods = parse_modules(val('MODULES'))
     p.u32(nmod)
@@ -406,7 +403,6 @@ def build_profile_bytes(g, modules_override=None):
 FIELD_NOTES = {
     'magic': 'DM_PROFILE_MAGIC: a file of another kind is refused',
     'schema': 'DM_PROFILE_MAGIC, DM_PROFILE_SCHEMA_VERSION (gen_runtime_profile.py): a mismatch is refused, never silently defaulted',
-    'has_nvn_api': 'presence macro: absent (has=0) -> decided by SDK version (hle_nvn.c)',
     'push_desc_qcom_old_off': 'game.tsv push_desc_qcom_old off (vka_pso.c layout_slow)',
     'avc_low_latency': 'PEANUTS: game.tsv avc_low_latency (movie_avc_android.c)',
     'movie_nv12_colorspace': 'PEANUTS: game.tsv movie_nv12_colorspace (hle_movie.c)',
@@ -499,7 +495,7 @@ def splice(path, text, body):
 
 
 # the fields before drs_ctl are packed one by one in build_profile_bytes; a key added there would not be packed, so new keys are appended after drs_ctl
-FIXED_FIELDS = 60   # LAYOUT's fields up to and including drs_ctl
+FIXED_FIELDS = 57   # LAYOUT's fields up to and including drs_ctl
 
 
 def appended_field_problem(field, typ):
