@@ -1,7 +1,7 @@
 """peanuts/scripts/smoke_halve.py: a smoke route written on a phone against the doubled frame count (GitHub issue #2462) halved into the frame count it runs in now.
 
-The 16 routes converted for the fix are reproduced byte for byte: fixtures/smoke_halve_before.tsv holds each one's keys row as it was before (title ID, row, value),
-and the rest of the route is the committed file without the tool's comment line (the tool leaves every other row and comment as it is; two comments that named
+The 19 routes converted for the fix are reproduced byte for byte: fixtures/smoke_halve_before.tsv holds each one's keys row as it was before (title ID, row, value),
+and the rest of the route is the committed file without the tool's comment line (the tool leaves every other row and comment as it is; three comments that named
 frames of the keys were edited by hand, before the comment line went in)."""
 import sys
 import unittest
@@ -25,9 +25,9 @@ def keys_of(text, key='keys'):
 
 
 class Committed(unittest.TestCase):
-    def test_the_16_routes_byte_for_byte(self):
+    def test_the_19_routes_byte_for_byte(self):
         rows = [ln.split('\t', 2) for ln in BEFORE.read_text(encoding='utf-8').splitlines()]
-        self.assertEqual(len(rows), 16)
+        self.assertEqual(len(rows), 19)
         for gid, key, old in rows:
             with self.subTest(gid):
                 now = (REPO / 'dm/games' / gid / 'smoke.tsv').read_text(encoding='utf-8')
@@ -38,7 +38,7 @@ class Committed(unittest.TestCase):
                 self.assertEqual(sum(n.startswith('dropped') for n in notes), DROPPED.get(gid, 0))
                 with self.assertRaises(sh.Refused): sh.halve_route(now)   # never twice
 
-    def test_marked_routes_are_only_the_16(self):
+    def test_marked_routes_are_only_the_19(self):
         rows = {ln.split('\t', 1)[0] for ln in BEFORE.read_text(encoding='utf-8').splitlines()}
         marked = {p.parent.name for p in (REPO / 'dm/games').glob('*/smoke.tsv') if sh.MARK in p.read_text(encoding='utf-8')}
         self.assertEqual(marked, rows)
