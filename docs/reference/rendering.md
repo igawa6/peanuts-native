@@ -1522,6 +1522,13 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 - **Cause:** two geometry shaders (GX points and lines expanded to quads) are not translated (Metal has no geometry stage).
 - **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md).
 
+### The bind log filled with one frequent shader pair (Android)
+
+- **Symptom:** `DM_VK_BIND_LOG=<shader key>` logs the bindings of 12 draws and no more. A rarer pair of shaders that shares one shader with a frequent pair never appears in the log.
+- **Cause:** `draw_body` (`vka_draw.c`) counted the 12 logged draws for all shaders together. One frequent (vertex, pixel) pair used all 12.
+- **Fix:** `draw_body` counts for each (vertex, pixel) pair: `DM_VK_BIND_LOG_N` draws for each pair (default 12), for up to 64 pairs, then the old shared limit of 12. Each logged draw has a head line (`bind log: draw vs <key> ps <key>`, its draw count, colour target 0, whether a pass is open). The first 8 words of each uniform buffer of the pixel stage are logged as floats. With `DM_VK_BIND_LOG` not set, nothing changes.
+- **Found on:** [Mario + Rabbids Sparks of Hope](../../dm/games/0100317013770000/README.md) on a Retroid Pocket Nova (2026-11-24): the vertex shader `1ccc79259434b0ce` with the pixel shader `4ee0c8b51bec5171` used the 12 draws in every launch, so the composite pass (`b9583398dfea89da`, the same vertex shader) never appeared.
+
 ## Guest Vulkan on Android
 
 <!-- PEANUTS: the guest Vulkan pass-through (dm/gfx/vk_android/vka_guest.c), first run with Hades on Turnip -->
