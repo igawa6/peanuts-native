@@ -1,5 +1,5 @@
 # PEANUTS: new profile (not in Banana Native). AO Tennis 2 (Big Ant Studios' engine on NVN, SDK 8.3.0), update v458752 (display version 1.7.0). Started from the NSP
-# PEANUTS: script's provisional profile (survey on the Mac, which stops at the Metal check; memory measured on the device: README.md, Status). Shaders: one blob
+# PEANUTS: script's provisional profile (memory measured on the device: README.md, Status). Shaders: one blob
 # PEANUTS: read by shader_split.py's chained / bigant_shaders (Tiebreak's readers); see README.md.
 title_id	010047000E9AA000
 program_id	010047000E9AA000
