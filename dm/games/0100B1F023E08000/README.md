@@ -6,14 +6,14 @@ Run on Android only from this profile ([Tested on Android](#tested-on-android)).
 
 ## Status
 
-- **Android (AYN Odin 2, 2026-12-03):** plays at 60 fps on Turnip T30 through the first three levels in Barcelona: about 16 minutes, p50 16.69 ms, 0.02 % dropped, 795 MiB peak, no crash, no `[RED]` line. Qualcomm's driver 512.676 was run only about 20 s past the title (60 fps, no crash). Game speed not measured. Details in [Tested on Android](#tested-on-android).
+- **Android (AYN Odin 2, 2026-12-03):** plays at 60 fps on Turnip T30 through the first three levels in Barcelona: about 16 minutes, p50 16.69 ms, 0.02 % dropped, 795 MiB peak, no crash, no `[RED]` line. On 2026-12-09 (a newer test app): Turnip 27.0.0-R2 22.2 minutes played, Qualcomm 512.676 15 minutes played and a 54.4-minute idle soak, all at 60 fps with no crash. Game speed not measured. Details in [Tested on Android](#tested-on-android).
 - **Smoke route** ([`smoke.tsv`](smoke.tsv)): an empty save, Play, then the Barcelona map into the first level, the taxi at its first stop. Run on the Odin 2 (Turnip T30) with `peanuts/scripts/device_smoke.py`: CHANGED on the p95 frame time only, within the device's own spread with the same APK on both sides; every run reached the level.
 
 ## What it needs
 
 | Setting | Where | Why |
 |---|---|---|
-| `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the survey's guess: the NPDM declares virtual address memory and `main` sets a heap. It held for the runs below: the game's address region reached 4.26 GB of the 4.38 GB alias region (the Android log's `[mem] alias region mapped up to +4.26 GB`) |
+| `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the survey's guess: the NPDM declares virtual address memory and `main` sets a heap. It held for the runs below: the game's address region reached 4.26 GB of the 4.38 GB alias region (the Android log's `[mem] alias region mapped up to +4.26 GB`), on T30 and again on Turnip 27.0.0-R2 |
 | `sys_resource 0x1000000` | `game.tsv` | the NPDM declares 16 MB of system resource |
 | `shader_groups /Data/=data` | `game.tsv` | every shader is a Unity Shader object in the UnityFS data under `Data/` |
 
@@ -34,7 +34,15 @@ The test app with this profile only (`-PnxGames=0100B1F023E08000`), the pack mad
 | AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, 11.0 GiB, Android 13) | Qualcomm (Driver Build 1a285a84ae, I2991b7e11e, dated 06/04/23; compiler E031.41.03.36; driver version 0x802a4000, 512.676) | passes | a new save, a fresh pipeline cache: the start, about 20 s past the title. About 0.6 minutes, 60 fps median (frame time p50 16.78 ms, p95 window median 20.09 ms, worst 20.36 ms; slowest 94 ms at the first load), 3 of 2,088 frames dropped (0.14 %), footprint 643 MiB typical and 654 MiB peak, no crash |
 | AYN Odin 2 | Turnip T30 (PurpleVK 26.3.0-devel, git-62ac221a33; driver version 0x6802063) | passes | from that save on, a fresh pipeline cache: the first three levels in Barcelona. About 16 minutes, 60 fps median (frame time p50 16.69 ms, p95 window median 17.57 ms, worst 20.38 ms; slowest 117 ms, at a level load), 10 of 58,780 frames dropped (0.02 %), footprint 765 MiB typical and 795 MiB peak, no crash |
 
-Neither driver's runs have a `[RED]` line. The overlay is drawn by the present on both drivers. Input was the Odin 2's built-in controls; the touchscreen was not used.
+2026-12-09, the test app built from `dev` `e9f46a1a` with this profile (`peanuts-native-0.1.11-dev`):
+
+| Device | Driver | Readiness | Result |
+|---|---|---|---|
+| AYN Odin 2 | Turnip 27.0.0-R2 (Mesa 27.0.0-devel git-2648b2059f, driver version `0x6863063`) | passes | an empty save, played by hand: the first few levels. 22.2 minutes, 60 fps (frame time p50 16.66 ms, p95 window median 18.75 ms, worst 22.47 ms), 13 of 79,776 frames dropped (0.02 %), footprint peak 801 MiB, no crash. Address region +3.21 GB at the start, +4.01 GB at about 1 minute, +4.26 GB at about 12 minutes, flat to the end |
+| AYN Odin 2 | Qualcomm (Driver Build 1a285a84ae, 06/04/23, 512.676) | passes | an existing save, played by hand through levels to the bus level. 15.0 minutes, 60 fps (p50 16.68 ms, p95 window median 18.57 ms, worst 25.08 ms), 11 of 53,980 frames dropped, footprint peak 730 MiB, no crash. Address region up to +4.00 GB |
+| AYN Odin 2 | Qualcomm (Driver Build 1a285a84ae, 06/04/23, 512.676) | passes | soak, not played: an empty save, the smoke route into the first level, then no input. 54.4 minutes, 60 fps (p50 16.67 ms, p95 window median 17.66 ms, worst 23.21 ms), 18 of 195,864 frames dropped, footprint 667 to 687 MiB, no crash. Address region +3.75 GB, flat |
+
+None of the runs have a `[RED]` line. The overlay is drawn by the present on both drivers. Input was the Odin 2's built-in controls; the touchscreen was not used.
 
 **Frame rate.** The game presents at interval 1 and held 60 fps on both drivers. The host's present cap does not apply (`present cap 60 fps not applied: this main has neither a frame step nor an engine frame limit`), so the profile offers no cap and the game keeps its own pacing.
 
@@ -53,6 +61,6 @@ The base game (`v0`) is not listed: the update is the package build and holds th
 ## Open
 
 - **Game speed:** not measured (no idle loop of known length).
-- **Address space:** the game's address region reached 4.26 GB of the 4.38 GB alias region in 16 minutes; whether a longer session or later levels go further was not checked.
-- **Android, not checked.** The game past the first three Barcelona levels; a long run on Qualcomm's driver; the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
+- **Address space:** the game's address region grows in 0.25 GB steps as levels load, not while a level runs (flat for 54 minutes idle). It reached 4.26 GB of the 4.38 GB alias region in the first few levels on both Turnip versions; one more step would pass it. Later levels were not checked.
+- **Android, not checked.** The game past the first three Barcelona levels; a player's import and Prepare on the phone; the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
 - Mac and iPhone: not built or run from this profile.
