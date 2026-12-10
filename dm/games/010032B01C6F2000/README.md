@@ -46,3 +46,5 @@ The v393216 build (update 0.7 over the base game; base and update were combined 
 - The doctor's-head graphics bug (Qualcomm, Act 2 after the hospital mission) is the known push-descriptor case: with `DM_VK_PUSH_DESC=0` (the `push_desc_qcom_old off` path) the head renders normally, and Turnip does not show it ([rendering.md](../../../docs/reference/rendering.md#push-descriptors-corrupt-deferred-ubo-updates-inside-a-render-pass-on-qualcomms-driver-android)). The scene can be loaded again from the save (watching the autosave icon), so the bug can be reproduced from it.
 - The only device available has 8 GB RAM, below the README's 12 GB recommendation; the 12 GB / 10-minute release-list run was not done.
 - Other phones, other builds and companion state not checked.
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->

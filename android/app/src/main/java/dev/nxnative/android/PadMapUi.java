@@ -6,7 +6,6 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.function.Consumer;
@@ -40,14 +39,13 @@ final class PadMapUi {
 
     private static void edit(Activity a, String title, String note, String spec, int labelled, Consumer<String> save, String resetName, Runnable reset) {
         PadMap m = PadMap.parse(spec, labelled);
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(Ui.small(a, note + " Tap a Switch button, then press the controller button for it."));
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+        box.text(note + " Tap a Switch button, then press the controller button for it.");
         Ui.Setting[] rows = new Ui.Setting[PadMap.SWITCH.length];
         Runnable refresh = () -> { for (int sw : PadMap.EDIT_ORDER) rows[sw].value("Controller: " + m.pressedBy(sw)); };
         for (int sw : PadMap.EDIT_ORDER) {
             rows[sw] = new Ui.Setting(a, "🎮", "Switch " + PadMap.SWITCH_NAMES[sw], v -> capture(a, sw, src -> { m.assign(src, sw); refresh.run(); })).chevron(a);
-            Ui.add(box, rows[sw].view, 0);
+            box.row(rows[sw].view);
         }
         refresh.run();
         Ui.sheet(a, title, box).setPositiveButton("Save", (x, w) -> save.accept(m.edited() ? m.spec() : ""))

@@ -1627,5 +1627,13 @@ class ReleaseDryRun(unittest.TestCase):
         self.assertNotIn('delete-asset', r.stdout)
 
 
+class RepoFirstVersions(unittest.TestCase):
+    def test_every_rule_and_row_the_reader_takes_has_a_first_version(self):
+        """A new patch rule or row the reader takes needs its first-versions.tsv row, or the release kit check refuses it"""
+        import inspect
+        firsts = kits.read_firsts(REPO) if inspect.signature(kits.read_firsts).parameters else kits.read_firsts()
+        self.assertEqual(sorted(set(kits.reader_knows(REPO)) - set(firsts)), [])
+
+
 if __name__ == '__main__':
     unittest.main()

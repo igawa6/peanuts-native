@@ -400,6 +400,16 @@ To enroll a cut for any game's own module:
 - **Fix:** registered games rewrite with the revision's original profile; provisional games retain their external profile path. Shader builds continue using their writable copies. The harness regression covers both selections.
 - **Found on:** [NieR:Automata geometry review](../../dm/games/010056B015FE8000/README.md#geometry-optimization-review), when comparing rewrites after reconciling PRs #336 and #416.
 
+<!-- PEANUTS(upstream-candidate) begin -->
+### Frame-step state page collides with PATCH_OFF near a 64 KiB boundary
+
+- **Symptom:** `patch_nso.py` aborts with `AssertionError: frame step state page` when rewriting a `main` module that registers `FRAME_STEP` in `patches.py` and uses a near patch area (`PATCH_OFF > 0`). <!-- PEANUTS(upstream-candidate) -->
+- **Cause:** in the non-`FAR` branch, `patch_nso.py` extends `IMG` by `0x4000` for `KEY_PAGE_OFF` and rounds `PATCH_OFF` up to `64 KiB` (`(len(IMG) + 0xFFFF) & ~0xFFFF`). When `KEY_PAGE_OFF` lands `16 KiB` before a `64 KiB` boundary (`0x...c000`), `PATCH_OFF` lands at `KEY_PAGE_OFF + 0x4000`, leaving zero room for `FS_STATE_OFF` (`KEY_PAGE_OFF + 0x4000`).
+- **Fix:** when `not FAR`, `NAME == 'main'`, `BUILD_ID in PATCHES['FRAME_STEP']`, and `KEY_PAGE_OFF + 0x8000 > PATCH_OFF`, bump `PATCH_OFF` to `(KEY_PAGE_OFF + 0x8000 + 0xFFFF) & ~0xFFFF` so the `16 KiB` state page precedes `PATCH_OFF` while keeping every module without `FRAME_STEP` (or already clearing it) byte-identical.
+- **Found on:** DARK SOULS: REMASTERED 1.0.3 (`main` `df3766a2bb651a3e822828abf10b6f7b`: `KEY_PAGE_OFF` `0x55ec000`, `FPS_STATE_OFF` `0x55f0000`, bumped `PATCH_OFF` `0x5600000`).
+- **Check:** `dm/tools/tests/test_framestep_state_page.py` rewrites a synthetic NSO whose `KEY_PAGE_OFF` lands at `0xc000`, verifying `PATCH_OFF` stays `0x10000` without `FRAME_STEP` and advances to `0x20000` (`FPS_STATE_OFF` `0x10000`) with `FRAME_STEP`.
+<!-- PEANUTS(upstream-candidate) end -->
+
 ## Rewriter performance
 
 ### Parallel scans preserve rewrite output

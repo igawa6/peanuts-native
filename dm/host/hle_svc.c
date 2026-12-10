@@ -12,9 +12,6 @@
 #include <time.h>
 #include <stdatomic.h>
 #include <sys/uio.h>
-#if defined(__APPLE__)
-#include <mach/mach.h>
-#endif
 
 // Reserve one whole block of guest address space, partitioned the Horizon way (address values are the real addresses returned by the host's mmap).
 // It only takes address space, not memory.
@@ -114,31 +111,19 @@ static void mem_init(void) {
 // Previously 3 GB was reported here and SetHeapSize never failed: the heap was about 150 MB smaller than on the real device, at the run entry peak the main heap had only about 18 MB left, and under high local load a timing shift made a 128 KB request return null,
 // which the guest writes to without a null check (CRASH main+0x1b36138, re-verified after merge with inv_tap).
 #define APP_POOL DM_GAME_APP_POOL   // game profile app_pool (Mario 0xCD500000)
-// The total GetInfo TotalMemorySize / TotalNonSystemMemorySize report: the pool, or a smaller value where the profile's low_ram_app_pool_mb applies (Android, its low-RAM
-// keys, vka_lowram.h) or DM_APP_POOL_MB=<MiB> is set (a test value, any device). The SDK sizes its cache of freed pages from the total it reads at startup, so a smaller
+// The total GetInfo TotalMemorySize / TotalNonSystemMemorySize report: the pool, or a smaller value where DM_APP_POOL_MB=<MiB> is set (a test value, any device). The SDK sizes its cache of freed pages from the total it reads at startup, so a smaller
 // total keeps that cache small. Only the report changes: SetHeapSize and the map limit keep the pool, so no map is refused below it, and used memory is reported as is.
 // A memory read whose used memory comes within 64 MiB of the reported total lifts it to the pool for the session (one line). hle_nvn.c's sparse-pool rule keeps app_pool
-#if defined(__ANDROID__)   // the Vulkan replay's (vka_tex.c), when it is linked in
-__attribute__((weak)) int vka_low_ram_app_pool_mb(void);
-#define LOW_RAM_APP_POOL_MB() (&vka_low_ram_app_pool_mb ? vka_low_ram_app_pool_mb() : 0)
-#else   // Mach-O has no undefined weak reference without -U at link time: the Mac host and the unit tests report the pool
-#define LOW_RAM_APP_POOL_MB() 0
-#endif
-#ifndef DM_GAME_LOW_RAM_APP_POOL_MB   // a hand-written test profile
-#define DM_GAME_LOW_RAM_APP_POOL_MB 0
-#endif
 #define REP_LIFT_MARGIN (UINT64_C(64) << 20)
 static _Atomic uint64_t g_rep_total;   // 0 until the first read
 static uint64_t reported_total(void) {
     uint64_t t = atomic_load(&g_rep_total);
     if (t) return t;
     const char *e = getenv("DM_APP_POOL_MB"); long long mb = e && *e ? atoll(e) : 0;
-    int lr = mb > 0 ? 0 : LOW_RAM_APP_POOL_MB();
-    uint64_t low = mb > 0 ? (uint64_t)mb << 20 : (uint64_t)lr << 20, exp = 0;
+    uint64_t low = mb > 0 ? (uint64_t)mb << 20 : 0, exp = 0;
     t = low && low < APP_POOL ? low : APP_POOL;
-    if (atomic_compare_exchange_strong(&g_rep_total, &exp, t) && (mb > 0 || DM_GAME_LOW_RAM_APP_POOL_MB))   // a profile without the key and no switch: no line
-        LOG("[mem] reported total %.2f GB, application pool %.2f GB (%s)", t / 1073741824.0, APP_POOL / 1073741824.0,
-            mb > 0 ? "DM_APP_POOL_MB" : lr > 0 ? "the profile's low_ram_app_pool_mb: the low-RAM keys apply" : "the low-RAM keys do not apply");
+    if (atomic_compare_exchange_strong(&g_rep_total, &exp, t) && mb > 0)   // no switch: no line
+        LOG("[mem] reported total %.2f GB, application pool %.2f GB (DM_APP_POOL_MB)", t / 1073741824.0, APP_POOL / 1073741824.0);
     return atomic_load(&g_rep_total);
 }
 static size_t image_bytes(void) { size_t n = 0; for (int i = 0; i < g_nmod; i++) if (!g_mod[i].nro) n += g_mod[i].size;   // an NRO lives in memory the game allocated (its image and bss buffers)
@@ -247,25 +232,12 @@ uint64_t dm_guest_unmapped(uintptr_t a, size_t n) {
 // Copy n bytes of our own memory that may become inaccessible meanwhile: the bytes copied before the first inaccessible one (a system call reads them, so an inaccessible page
 // is an error, not a signal). If the system refuses the call itself (a seccomp filter: not seen on Android), a plain copy, with a red line once
 static size_t guest_copy(void *d, const void *s, size_t n) {
-#if defined(__APPLE__)
-    vm_size_t got = 0;
-    if (vm_read_overwrite(mach_task_self(), (vm_address_t)s, n, (vm_address_t)d, &got) == KERN_SUCCESS) return got;
-    // whole-range call: on failure, page by page to keep the readable prefix
-    size_t k = 0;
-    for (uintptr_t p = (uintptr_t)s, e = p + n; p < e; ) {
-        uintptr_t q = (p & ~(uintptr_t)0xFFF) + 0x1000; if (q > e) q = e; got = 0;
-        if (vm_read_overwrite(mach_task_self(), (vm_address_t)p, q - p, (vm_address_t)((uint8_t *)d + (p - (uintptr_t)s)), &got) != KERN_SUCCESS || got != q - p) break;
-        k += q - p; p = q;
-    }
-    return k;
-#else
     struct iovec l = {d, n}, r = {(void *)s, n};
     ssize_t got = process_vm_readv(getpid(), &l, 1, &r, 1, 0);
     if (got >= 0) return (size_t)got;
     if (errno == EFAULT) return 0;
     static _Atomic int nred; if (!atomic_fetch_add(&nred, 1)) LOG("[RED] process_vm_readv refused (errno %d): guest pages are copied without fault protection", errno);
     memcpy(d, s, n); return n;
-#endif
 }
 uint64_t dm_guest_read_mapped(void *dst, uintptr_t a, size_t n) {
     uint64_t c = 0; uint8_t *d = dst;
@@ -1015,6 +987,15 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         default: { static uint8_t seen[64]; if (id < 64 && !seen[id]) { seen[id] = 1; LOG("[RED] svc GetInfo: unknown info type %llu (answered 0)", (unsigned long long)id); } v = 0; break; }
         }
         regs[0] = 0; regs[1] = v; return 0;
+    }
+    case 0x07: {   // PEANUTS: ExitProcess. Program N (1-15) of a multi-program application goes back to program 0, as leaving it on the console does (SONIC X SHADOW
+        // GENERATIONS: Sonic Generations' "Return to Game Select" exits its process); the front end starts program 0 (hle_oe.c dm_program_return). Program 0, or
+        // a front end that cannot start another program: as before (the SVC returns and the SDK aborts)
+        const char *e = getenv("DM_PROGRAM_ID"); uint64_t pid = e ? strtoull(e, NULL, 16) : DM_GAME_PROGRAM_ID;
+        int dm_program_return(int index); int idx = (int)(pid & 0xF);
+        if (idx > 0 && !(pid & 0xFF0) && dm_program_return(0)) for (;;) sleep(1);
+        if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }
+        regs[0] = 0; return 0;
     }
     case 0x73: case 0x74: case 0x75:   // PEANUTS: SetProcessMemoryPermission / MapProcessMemory / UnmapProcessMemory: done only in a run with a hook module (process_view)
         if (g_hook_pack) { regs[0] = num == 0x73 ? process_perm(regs) : process_view(num, regs); return 0; }

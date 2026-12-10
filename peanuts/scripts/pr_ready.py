@@ -14,6 +14,8 @@ combined kit version per game (kits.py next).
 --impact prints only the non-blocking impact analysis for shared-code changes (peanuts/scripts/pr_impact.py: the profiles it reaches, how many have a
 smoke route, 1 game to check and a shortlist of up to 4 to run; pr_impact.py --json gives it as JSON; always exits 0 unless git fails).
 --vk-work <dir> adds to it, for a change that can change a shader library, the translator entries of the games peanuts/scripts/vk_impact.py measured into <dir>.
+--logs <file | folder | zip> (repeatable) reads the device runs' logs (Settings > Share log) and vk_pipelines.keys through dm/tools/log_digest.py and checks
+the runs (run, below); --fetch downloads the GitHub attachments the --body links to and checks them the same way (nothing is downloaded without it).
 
 Must fix (exit 1):
   base        behind <base> and conflicting with it (behind without a conflict is a warning), carrying another branch's unmerged commits (a PR head)
@@ -38,19 +40,22 @@ Must fix (exit 1):
               the pull request's number when known), or kit notes kits.py cannot read. A new profile also needs a Switch 1 title ID, name, build, package
               and shader_note rows, shader_files.tsv (unless every shader is captured at run time), a smoke route, a note with Status, Tested on, Builds and
               Open, and its row in the games table, and it comes alone: no other game's files in the same pull request
-  text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning); CRLF line endings added under dm/games/
+  text        an em dash, en dash, middle dot or bullet added to code (in tests and data files: a warning; a library under dm/peanuts/third_party/
+              keeps its upstream text); CRLF line endings added under dm/games/
   docs        dm/tools/docs_patches.py --check fails (docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD)
   publish     peanuts/scripts/check-publish.sh fails (run when <head> is the checkout's HEAD)
-Warnings (exit 0): every-game scope (the title and body say so), size over about 1,000 lines, a game.tsv the pull request adds or changes with a memory row
-(mem_reserve, mem_alias, mem_stack, app_pool; of an existing profile, one the pull request adds or changes) left under a "# guess" line (the NSP script's provisional
-profile marks the memory rows it sizes by rule), the same characters in data files, C logic without a test,
-a runtime change without a docs entry, a shader_split.py change beside a profile, a commit author or committer not on a users.noreply.github.com address
-(GitHub's web-flow committer, GitHub <noreply@github.com>, is fine), a switch row of docs/env_switches.tsv whose meaning or default changes without an
-epoch (a default gate, or a proven core fix: docs/development.md, "Default gates"), a changed game.tsv without a baseline row while a default gate has an
-epoch above 0 (the gate lag, target 0). Then a list of what no script can check (device runs, drivers, gameplay), to say in
-the PR.
+  run         with --logs or --fetch: a new game with no run log of it, a run on Turnip 27.0.0-R3 (by the driver's name in the log)
+Warnings (exit 0): every-game scope (the title and body say so), size over about 1,000 lines, a game.tsv the pull request adds or changes with a memory row (mem_reserve,
+mem_alias, mem_stack, app_pool; of an existing profile, one the pull request adds or changes) left under a "# guess" line (the NSP script's provisional profile marks the
+memory rows it sizes by rule), the same characters in data files, C logic without a test, a runtime change without a docs entry, a shader_split.py change beside a
+profile, a commit author or committer not on a users.noreply.github.com address (GitHub's web-flow committer, GitHub <noreply@github.com>, is fine), a switch row of
+docs/env_switches.tsv whose meaning or default changes without an epoch (a default gate, or a proven core fix: docs/development.md, "Default gates"), a changed game.tsv
+without a baseline row while a default gate has an epoch above 0 (the gate lag, target 0); with --logs, a run built from a commit other than the head (docs aside) or from
+an unnamed one, a game build not in the profile's build rows, and for a new game: no run on a Turnip build, or a longest Turnip run under 10 minutes in the frame loop
+(Tier B, the release list: CONTRIBUTING.md, Device evidence; menus and scenes count: the log cannot tell them from play), fewer .keys files than drivers run (the Qualcomm
+system driver is a bonus, never required). Then a list of what no script can check (device runs, drivers, gameplay), to say in the PR.
 
-Usage:  pr_ready.py [--base <ref>] [--body <file>] [--labels <a,b>] [--kit-index <file>] [--impact] [--vk-work <dir>] [<head>]
+Usage:  pr_ready.py [--base <ref>] [--body <file>] [--labels <a,b>] [--kit-index <file>] [--impact] [--vk-work <dir>] [--logs <path>]... [--fetch] [<head>]
 Exit 0 when nothing must be fixed, 1 when something must, 2 on a usage or git error.
 """
 import argparse
@@ -102,6 +107,7 @@ AUTO_RULES = 'dm/gfx/vk_android/vka_auto.h'
 LEDGER_FILE = 'dm/tools/docs_patches.py'   # its P2 ledgers have an entry per profile option row and BINDING entry: a profile that changes those edits them
 LEDGERS = ('OPTION_LEDGER', 'PATCH_LEDGER')
 CHARS = {chr(0x2014): 'an em dash', chr(0x2013): 'an en dash', chr(0xB7): 'a middle dot', chr(0x2022): 'a bullet'}   # spelled out: this file stays clean
+VENDORED = re.compile(r'^dm/peanuts/third_party/')   # libraries imported as their upstream release: their text stays byte for byte, so the text rule skips them
 BIG = 1000
 GENERATED_TABLE = re.compile(r'^dm/games/[^/]+/(?!game\.tsv$)[^/]+\.tsv$')   # shader tables the tools write: not counted in the size
 DEPENDS_ON = re.compile(r'(?i)\bdepends\s+on\s*:\s*#\d+')
@@ -113,18 +119,18 @@ IOS_ONLY_KEYS = {'pad_layout', 'pso_mtl4', 'pso_gpu', 'present_snap', 'enc_threa
 # fallback keys for synthetic repos without dm/games/README.md or dm/games/game.py; live runs also read both at <head>
 KNOWN_GAME_KEYS = {
     'alloc_big_align', 'android_builds', 'android_window', 'app_category', 'app_pool', 'aspect', 'aspect_plan',
-    'av1_decoder', 'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'device_api', 'devtools',
-    'dlss_standin', 'draw_barriers', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
+    'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'device_api', 'devtools',
+    'dlss_standin', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
     'fps_limit_min', 'fps_limit_present', 'fps_memory', 'fps_modes', 'fps_owned_default', 'fps_plan', 'fps_plan_120', 'fps_step_elapsed',
     'fps_steps', 'fps_target', 'fpslocker', 'fpslocker_plan', 'game_args', 'game_env', 'gpu_timestamps', 'graphics_scale', 'ipa',
-    'link_play', 'low_ram_app_pool_mb', 'low_ram_img_cache_max_mb', 'low_ram_place_part_mb', 'mem_alias', 'mem_map_limit', 'mem_reserve',
+    'link_play', 'mem_alias', 'mem_map_limit', 'mem_reserve',
     'mem_stack', 'mem_used', 'mesh_prepass_cut', 'mesh_vegetation_cut', 'modules', 'name', 'nro_build', 'op_mode',
-    'option', 'option_group', 'option_patch', 'package', 'perf_mode', 'place_join_mb', 'present_interval', 'program_id',
-    'push_desc_qcom_old', 'recommend', 'render_base', 'render_cfg', 'render_cond', 'render_quality', 'res_levels', 'res_preset',
-    'res_preset_from', 'romfs_check', 'romfs_marker', 'romfs_substitute', 'rt_pool', 'sb_gw', 'scene_arg', 'scene_output', 'scene_scale',
-    'scene_scale_palette', 'shader_groups', 'shader_key_skip', 'shader_note', 'shader_versions', 'shared_font', 'skip_layers',
-    'stdalloc_cap', 'subgroup_one_lane', 'sys_resource', 'tex_dirty_upload', 'tex_dyn_slots', 'tex_flush_upload', 'tex_pool_range',
-    'tex_soft', 'thermal_cap', 'time_of_day', 'title_id', 'ue_fps_cvar', 'ue_texture_pool', 'variant', 'variant_romfs', 'vconv_range',
+    'option', 'option_group', 'option_patch', 'package', 'perf_mode', 'present_interval', 'program_id',
+    'push_desc_qcom_old', 'recommend', 'render_base', 'render_cond', 'res_preset',
+    'res_preset_from', 'romfs_check', 'romfs_marker', 'romfs_substitute', 'sb_gw', 'scene_arg', 'scene_output', 'scene_scale',
+    'scene_scale_palette', 'shader_groups', 'shader_key_skip', 'shader_note', 'shader_versions', 'skip_layers',
+    'stdalloc_cap', 'subgroup_one_lane', 'sys_resource', 'tex_dirty_upload', 'tex_flush_upload',
+    'tex_soft', 'thermal_cap', 'title_id', 'ue_fps_cvar', 'ue_texture_pool', 'variant', 'variant_romfs', 'vconv_range',
     'window_fn', 'zip_store',
 }
 NOTE_NEG_PLAY = re.compile(r"\b(not\s+(yet\s+)?(playable|played|running|run|tested)|does\s+not\s+play|doesn't\s+play|cannot\s+play|can't\s+play|never\s+played)\b", re.I)
@@ -138,8 +144,8 @@ NOTE_OPEN_DEVICE = re.compile(
     re.I,
 )
 REMINDERS = [
-    'device run on the current release runtime with a pack prepared from the current chain: Turnip 27.0.0-R2 (never R3) and the Qualcomm system driver;'
-    ' say which did not run',
+    'device run on the current release runtime with a pack prepared from the current chain, at the evidence tier the PR asks for (CONTRIBUTING.md,'
+    ' Device evidence): a named Turnip build (never 27.0.0-R3); the Qualcomm system driver is a bonus; say which did not run',
     'real gameplay past the level load (a new game: player control), fps from SurfaceFlinger, memory at the heavy spot',
     'device, chip, RAM, Android version, driver versions and the build ID from the log',
     'the Python suite compared with its merge-base (no new failures), host tests for changed C (dm/host/tests), JVM tests if Java changed',
@@ -677,7 +683,7 @@ def diff_findings(base, head, index=None):
     if size > BIG: warn.append(('size', f'about {size} lines changed (shader tables not counted): over about {BIG}, open an issue first or split'))
 
     for p in paths:
-        if DOC.search(p) or BINARY.search(p) or GENERATED_TABLE.match(p): continue
+        if DOC.search(p) or BINARY.search(p) or GENERATED_TABLE.match(p) or VENDORED.match(p): continue
         kind = 'test' if TESTS.search(p) else 'code' if CODE.search(p) else 'data'   # a test may quote the character it rejects
         for n, t in files[p][1]:
             bad = [w for ch, w in CHARS.items() if ch in t]
@@ -987,13 +993,137 @@ def default_gate_findings(base, head):
     return warn
 
 
-def report(base, head, mb, nfiles, fix, warn, impact, notes=()):
+ATTACHMENT = re.compile(r'https://github\.com/(?:user-attachments/files|[\w.-]+/[\w.-]+/files)/\d+/[^\s)<>"\']+')
+TURNIP_R3 = re.compile(r'(?i)turnip[\s_v-]*27\.0\.0[\s_-]*r3\b')
+DRIVER_KINDS = {8: 'system', 18: 'Turnip'}   # VkDriverId of the log's driver line: Qualcomm's own, Mesa Turnip (PurpleVK and Gen8 builds too)
+PLAY_MIN = 10
+FETCH_CAP = 512 << 20
+
+
+def log_digest():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('log_digest', os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../dm/tools/log_digest.py'))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+def log_items(path):
+    """(name, opener) of every file a --logs argument names: a file, the files of a folder, the members of a zip and of a zip in it (read in place),
+    each opener used before the next item is asked for"""
+    import io, zipfile
+    def members(src, label, depth):
+        with zipfile.ZipFile(src) as z:
+            for i in (i for i in z.infolist() if not i.is_dir()):
+                name = f'{label}:{i.filename}'
+                if i.filename.lower().endswith('.zip') and depth < 2: yield from members(io.BytesIO(z.read(i)), name, depth + 1)
+                else: yield name, lambda i=i: io.TextIOWrapper(z.open(i), encoding='utf-8', errors='replace', newline='')
+    for p in sorted(os.path.join(d, f) for d, _, fs in os.walk(path) for f in fs) if os.path.isdir(path) else [path]:
+        if zipfile.is_zipfile(p): yield from members(p, os.path.basename(p), 1)
+        else: yield os.path.basename(p), (lambda p=p: open(p, encoding='utf-8', errors='replace', newline=''))
+
+
+def run_of(ld, opener):
+    """A run log's facts through dm/tools/log_digest.py (None: not a game log): title ID, driver, host commit, game build, minutes in the frame loop"""
+    dg, first, last = ld.Digest(ld.load_rules(), [], 0), None, None
+    with opener() as f:
+        for line in f:
+            dg.feed(line)
+            if line.startswith('[dm] [longframe] frame '):
+                m = ld.LONG_RX.match(line)
+                if m: last = float(m.group(2)); first = last if first is None else first
+    h, env = dg.hdr, dg.env
+    if 'host_build' not in h and 'vk_driver' not in h: return None
+    vk = h.get('vk_driver', '')
+    did = ld.DRIVER_ID_RX.search(vk) or ld.DRIVER_ID_RX.search(h.get('readiness', ''))   # Qualcomm's driver line breaks before its driver ID
+    did = int(did.group(1)) if did else 8 if 'Qualcomm' in vk else 18 if re.search(r'(?i)turnip|mesa', vk) else -1
+    custom = os.path.basename(env.get('DM_VK_DRIVER', '').rstrip('/'))
+    custom = '' if custom == 'system' else custom
+    kind = DRIVER_KINDS.get(did, 'other')
+    if kind == 'system' and custom: kind = 'other'   # a custom build of Qualcomm's driver is not the system one
+    gid = re.search(r'\b(01[0-9A-F]{14})\b', h.get('host_build', '') + ' ' + h.get('game', ''))
+    commit = re.match(r'commit (\w+)', h.get('host_build', '')) or re.match(r'(\w+)$', env.get('DM_BUILD_COMMIT', ''))
+    # the frame loop's seconds: the longframe clock's span, or the timing windows' median frame times (300 frames each), whichever is longer
+    secs = max(last - first if first is not None else 0, sum(dg.perf.p50) * 300 / 1000)
+    return {'gid': gid and gid.group(1), 'kind': kind, 'driver': custom or h.get('gpu_driver_picked') or (h.get('vk_driver') or '?').split(' (')[0],
+            'r3': any(TURNIP_R3.search(t or '') for t in (custom, h.get('gpu_driver_picked'), h.get('readiness'), h.get('vk_driver'))),
+            'commit': commit and commit.group(1), 'build_id': env.get('PN_BUILD_ID', ''), 'minutes': secs / 60}
+
+
+def fetch(urls, folder):
+    """The body's attachment links, downloaded into folder (only with --fetch): their paths"""
+    import urllib.request
+    out = []
+    for i, u in enumerate(dict.fromkeys(urls)):
+        p = os.path.join(folder, f'{i}-' + re.sub(r'[^\w.-]', '_', u.rsplit('/', 1)[-1]))
+        try:
+            with urllib.request.urlopen(u, timeout=60) as r, open(p, 'wb') as f: f.write(r.read(FETCH_CAP))
+        except OSError as e: raise RuntimeError(f'cannot fetch {u}: {e}') from None
+        out.append(p)
+    return out
+
+
+def run_findings(base, head, mb, logs, body=None, fetched=()):
+    """--logs (and --fetch): the device runs of the logs given, against the PR (fix, warn, the runs' lines)"""
+    import zipfile
+    ld, fix, warn, lines, runs, keys = log_digest(), [], [], [], [], 0
+    for src in list(logs) + list(fetched):
+        try:
+            for name, opener in log_items(src):
+                if '.keys' in name.lower(): keys += 1; continue
+                r = run_of(ld, opener)
+                if r: r['name'] = name; runs.append(r)
+        except (OSError, zipfile.BadZipFile) as e: raise RuntimeError(f'cannot read --logs {src}: {e}') from None
+    if body and not fetched and ATTACHMENT.search(body):
+        warn.append(('run', f'{len(set(ATTACHMENT.findall(body)))} attachment(s) linked in the body were not read: --fetch downloads them'))
+    paths = git('diff', '--no-renames', '--name-only', f'{base}...{head}').splitlines()
+    gids = sorted({m.group(1) for p in paths if (m := PROFILE.match(p))})
+    new = [g for g in gids if not blob_exists(mb, f'dm/games/{g}/game.tsv') and blob_exists(head, f'dm/games/{g}/game.tsv')]
+    head_sha = git('rev-parse', head).strip()
+    for r in runs:
+        lines.append(f"{r['name']}: {r['gid'] or 'no title ID'}, {r['driver']} ({r['kind']}), commit {r['commit'] or '?'}, "
+                     f"{r['minutes']:.1f} min in the frame loop")
+        if r['r3']: fix.append(('run', f"{r['name']}: Turnip 27.0.0-R3 ({r['driver']}); run on another Turnip build, never R3"))
+        c = r['commit']
+        if not c or c == 'unknown':
+            warn.append(('run', f"{r['name']}: the log does not say which commit it was built from (attach the whole log, Settings > Share log)"))
+        elif subprocess.run(['git', 'rev-parse', '-q', '--verify', f'{c}^{{commit}}'], capture_output=True).returncode:
+            warn.append(('run', f"{r['name']}: built from {c}, not a commit of this checkout: rerun on the PR head"))
+        else:
+            changed = [p for p in git('diff', '--name-only', c, head_sha).splitlines() if not DOC.search(p)]
+            if changed:
+                warn.append(('run', f"{r['name']}: built from {c[:12]}, {len(changed)} files (docs not counted) differ at the head: the run was on an"
+                                    " older build, rerun on the head"))
+        g = r['gid']
+        if g and r['build_id'] and blob_exists(head, f'dm/games/{g}/game.tsv'):
+            mains = re.findall(r'\bmain=([0-9A-Fa-f]{16,})', git('show', f'{head}:dm/games/{g}/game.tsv'))
+            if mains and not any(r['build_id'].lower().startswith(m.lower()) for m in mains):
+                warn.append(('run', f"{r['name']}: the game build {r['build_id'][:16]} is not a build row of dm/games/{g}/game.tsv"))
+    for g in new:
+        mine = [r for r in runs if r['gid'] == g]
+        if not mine:
+            fix.append(('run', f'{g}: a new game, and no run log of it among the logs given: attach the log of each run (Settings > Share log)')); continue
+        kinds = {r['kind'] for r in mine}
+        # the evidence tiers (CONTRIBUTING.md, Device evidence): Tier A lands with any named phone's log; Tier B (the release list) needs PLAY_MIN minutes on a
+        # named Turnip build that is not 27.0.0-R3 (an R3 run is a must-fix above); the Qualcomm system driver is a bonus, so its absence is never flagged
+        turnip = [r['minutes'] for r in mine if r['kind'] == 'Turnip' and not r['r3']]
+        if not turnip:
+            warn.append(('run', f'{g}: no run on a Turnip build (not 27.0.0-R3): fine for Tier A (lands source only); Tier B, the release list, needs one'))
+        elif max(turnip) < PLAY_MIN:
+            warn.append(('run', f'{g}: the longest Turnip run is {max(turnip):.1f} min in the frame loop; Tier B, the release list, needs {PLAY_MIN} minutes of play'))
+        if keys < len(kinds):
+            warn.append(('run', f'{g}: {keys} .keys file(s) for runs on {len(kinds)} driver(s): attach each driver\'s vk_pipelines.keys'))
+    return fix, warn, lines
+
+
+def report(base, head, mb, nfiles, fix, warn, impact, notes=(), runs=()):
     lines = [f'pr_ready: {head} against {base} (merge-base {mb[:8]}, {git("rev-list", "--count", f"{base}..{head}").strip()} commits, {nfiles} files)']
     for title, fs in ((f'must fix ({len(fix)}):', fix), (f'warnings ({len(warn)}):', warn)):
         if fs: lines.append(title); lines += [f'  {k}: {t}' for k, t in fs]
     if notes:
         lines.append(f'migration notes ({len(notes)}): a maintainer\'s migration (label {MIGRATION_LABEL}, "Identical output:" in the body), not must fix:')
         lines += [f'  {k}: {t}' for k, t in notes]
+    if runs:
+        lines.append(f'runs ({len(runs)}, from the logs given):'); lines += ['  ' + l for l in runs]
     if not fix: lines.append('nothing to fix that a script can see')
     if impact:
         lines.append('impact analysis (non-blocking):')
@@ -1013,6 +1143,9 @@ def main(argv):
     ap.add_argument('--kit-index', help='a signed game index (kits-index-<version>.tsv): the games its rows add count as kit games')
     ap.add_argument('--impact', action='store_true', help='run only the non-blocking impact analysis for shared-code changes (always exits 0)')
     ap.add_argument('--vk-work', help='the --work folder of peanuts/scripts/vk_impact.py: its translator entries go into the impact analysis')
+    ap.add_argument('--logs', action='append', default=[], help='a device run\'s log or vk_pipelines.keys, or a folder or zip of them (repeat it for'
+                    ' more): checked against the PR')
+    ap.add_argument('--fetch', action='store_true', help='download the attachments the --body links to and check them as --logs')
     ap.add_argument('head', nargs='?', default='HEAD')
     try: args = ap.parse_args(argv[1:])
     except SystemExit as e: return 2 if e.code else 0
@@ -1048,9 +1181,17 @@ def main(argv):
         w5 = guard_findings(base, head, body) + default_gate_findings(base, head)
         fix += f2 + f4; warn = w1 + warn + w3 + w4 + w5
         fix, warn, notes = migration({l.strip() for l in args.labels.split(',') if l.strip()}, body, fix, warn)
+        runs = []
+        if args.fetch and body is None: raise RuntimeError('--fetch reads the attachments the --body links to: name the body file')
+        if args.logs or args.fetch:
+            import tempfile
+            with tempfile.TemporaryDirectory() as tmp:
+                got = fetch(ATTACHMENT.findall(body or ''), tmp) if args.fetch else []
+                f6, w6, runs = run_findings(base, head, mb, args.logs, body, got)
+            fix += f6; warn += w6
     except RuntimeError as e:
         print(f'pr_ready: {e}', file=sys.stderr); return 2
-    print(report(base, head, mb, nfiles, fix, warn, impact, notes))
+    print(report(base, head, mb, nfiles, fix, warn, impact, notes, runs))
     return 1 if fix else 0
 
 

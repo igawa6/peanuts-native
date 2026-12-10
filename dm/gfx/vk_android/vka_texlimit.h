@@ -36,13 +36,13 @@ typedef struct {
 //                          again, is what lets a cache that gave RAM back take it again instead of entering pressure a second time at once
 //   shrink 25 %            an eighth back is a change of a few hundred MiB at these sizes; a cache that is genuinely in the way of the system is worth that, and
 //                          below 25 % the system is reclaiming what it can and taking the cache's working set away costs more stall than it saves
-// The measured PSI of the phone sets these (the `image cache pressure` diagnostic line); they are env-tunable (DM_VK_IMG_PSI_HOLD / _EASE / _SHRINK, percent)
+// The measured PSI of the phone sets these (the `image cache pressure` diagnostic line); they are env-tunable (DM_VK_IMG_PSI=1,hold=<p>,ease=<p>,shrink=<p>, percent)
 #define VKTL_PSI_HOLD 10.0
 #define VKTL_PSI_EASE 3.0
 #define VKTL_PSI_SHRINK 25.0
 enum { VKTL_PSI_STEP = 8 };          // give back at most an eighth of what is not the working set in one update
 
-// The switches: DM_VK_IMG_RESERVE_MB picks the RAM reserve's rule, DM_VK_IMG_PSI the pressure policy, and the three marks the policy's thresholds
+// The switches: DM_VK_IMG_RESERVE_MB picks the RAM reserve's rule, DM_VK_IMG_PSI the pressure policy and its three marks (hold=, ease=, shrink= options)
 typedef struct { int mb; int psi; double hold, ease, shrink; } vktl_cfg;
 static inline vktl_cfg vktl_cfg_default(void) { vktl_cfg c = {0, 1, VKTL_PSI_HOLD, VKTL_PSI_EASE, VKTL_PSI_SHRINK}; return c; }
 // The values an env switch gave, made safe: a mark that is not a finite positive percent, or an ease mark at or above the hold mark, would press and ease on the same

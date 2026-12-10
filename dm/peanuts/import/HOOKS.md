@@ -79,7 +79,8 @@ whole RomFS is checked against its own levels as any patch is, and one with a re
 and call the update damaged (`the update v<n> reads parts of the base game's RomFS, and the base <id> has no RomFS`). <!-- PEANUTS -->
 
 Messages: `<file>: the base game|the update v<n>|the DLC <id> is damaged: <why>` (`title_what`). A container cut short is `nx_nca.c`'s own
-`<file>: <nca> lies outside its file (…): the file is cut off` (#697). `dev.peanuts.build.Compressed.failure` makes the card's words of both, one
+`<file>: <nca> lies outside its file (…): the file is cut off` (#697), unless the NCA is whole though its entry runs past the file's end: its header's own size fits
+in the file and those bytes hash to its name, and it is taken at that size (#1408). `dev.peanuts.build.Compressed.failure` makes the card's words of both, one
 sentence shape (`BuildListener.FILE_DAMAGED`: the game's sheet, no Retry).
 `NX_DEBUG=1` prints each check as it is set up and, after a `.nup` is written, how many blocks of each checked section were read.
 
