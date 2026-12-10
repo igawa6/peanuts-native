@@ -54,7 +54,7 @@ class Wiring(unittest.TestCase):
 class KnownDriversJvm(unittest.TestCase):
     def test_jvm(self):
         with tempfile.TemporaryDirectory() as d:
-            srcs = [SRC / f'{n}.java' for n in ('KnownDrivers', 'Recommend', 'Readiness')]
+            srcs = [SRC / f'{n}.java' for n in ('KnownDrivers', 'Recommend', 'Readiness')] + [REPO / 'android/app/src/main/java/dev/peanuts/online/OnlineEnv.java']   # PEANUTS: Readiness reads OnlineEnv
             r = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d, *map(str, srcs), str(TEST)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             r = subprocess.run(['java', '-cp', d, 'dev.nxnative.android.KnownDriversJvmTest'], capture_output=True, text=True)

@@ -12,7 +12,7 @@ Keep every game file and everything made from it outside the repository, beside 
 ## Crucial steps (the ones that cost hours when missed)
 
 1. **Put the packer's Python first on `PATH`**, also for Gradle: macOS's own `python3` (3.9) cannot import `dm/games/game.py`, and Gradle's `:nxGenericProfiles` fails with `SyntaxError: f-string expression part cannot include a backslash`.
-2. **Run the shader split by hand.** On a Mac without the Metal toolchain, `build_ipa_from_nsp.py` writes the provisional profile and then stops at the Metal check, before the split. Its `shader_map.tsv` is then a header only, and the pack has `0 of 0 MB` of shaders.
+2. **Run the shader split by hand.** `build_ipa_from_nsp.py` writes the provisional profile and then stops at the first stage that needed the iPhone or Mac host (the IPA, Xcode project and Mac app stages are removed), before the split. Its `shader_map.tsv` is then a header only, and the pack has `0 of 0 MB` of shaders.
 3. **Make the pack from the `.nup`**, the file the device plays, not from the extracted dump folder.
 4. **Give the test app its own Keys and Firmware.** A test app is a separate app with its own data, and the release app's settings do not carry over. Without the firmware's shared fonts, some games crash at startup on a missing glyph (`CRASH sig=11 … x1=0x25a1`: U+25A1). Such a game goes into `FontGate.NEED_FONTS`.
 5. **Start the game from the Peanuts library**, not with an `am start` intent. The library's Play writes the game's env lines: `DM_SHARED_FONT` (the firmware fonts) and `PN_BUILD_ID` (the whole build ID that a companion's native module checks). Without them you get the fallback font, and the companion log says `native module rejected this game build` with a black second screen.
@@ -46,6 +46,8 @@ The second line writes the title's icon beside the `.nup`, under the same name w
 
 `peanuts_build.py <files> --dry-run` builds `nximport_cli` first if it is missing, then stops at the profile check.
 
+**A collection whose games are programs of their own.** `nximport_cli --keys <prod.keys> probe <base .nsp>` prints a `programs` line when the title has more than one program (Hotline Miami Collection: `0 1 2`, a picker and two games, which the picker starts with `nn::oe::ExecuteProgram`; the host runs one program). Make a `.nup` of each game with `nup --program <n>`, same arguments otherwise, and give each its own profile under its program ID (the application's ID with `n` in the low byte, as `main.npdm` says): each is then a game of its own in the library. [01, multi-program updates](../../docs/agents/01-extract.md).
+
 ## 2. A dump folder and the survey
 
 The survey and the shader split read a dump folder, not a `.nup`:
@@ -72,9 +74,9 @@ It is not a dump. The survey and the provisional profile ([step 3](#3-the-provis
 python scripts/build_ipa_from_nsp.py "<work dir>/dump" --platform mac
 ```
 
-This writes `<work dir>/dump/<TITLE ID>_build/profile/<TITLE ID>/game.tsv`. Without Xcode's Metal toolchain it then stops with `the Metal compiler does not run`, which is fine here.
+This writes `<work dir>/dump/<TITLE ID>_build/profile/<TITLE ID>/game.tsv`. It then stops at a removed stage, which is fine here.
 
-**On Linux, leave `--platform mac` out.** With it the script stops before the survey: `--platform mac runs the game in the Mac host … it needs a Mac with Apple silicon`. Without it the script surveys, writes the same provisional profile, and then stops at the first thing an iPhone build needs and the PC lacks, which is fine too. On the PC this was written on that was `the current Python … is missing modules: fontTools`; with `fonttools` installed the next stop is the check for Xcode's tools (not run here). Either way the profile is there before the stop, with header-only shader tables, and the heap check that would correct its memory keys does not run: on Linux the memory keys stay the survey's guess, so take them from the closest profile of the same engine when its note says the guess failed there.
+**On Linux, leave `--platform mac` out.** With it the script stops before the survey: `--platform mac runs the game in the Mac host … it needs a Mac with Apple silicon`. Without it the script surveys, writes the same provisional profile, and then stops at the first removed iPhone stage, which is fine too. The profile is there before the stop, with header-only shader tables, and the heap check that would correct its memory keys does not run: on Linux the memory keys stay the survey's guess, so take them from the closest profile of the same engine when its note says the guess failed there.
 
 Then split the shaders into that profile. This is the command `build_ipa_from_nsp.py` runs (`split_shaders`); for a game with updates, `<romfs>` and `<main>` are comma-separated lists, one per version:
 
@@ -115,7 +117,7 @@ Then:
 
 - In `game.tsv`, set `name` (the game's name), `ipa`, the `build` row's display version (the `?` after `v<version>`) and `shader_note`. Replace the header comments with what the profile is. Leave the shader keys and the tables as the tools wrote them: their bytes are in the shader library's stamp.
 - Write the note, `dm/games/<TITLE ID>/README.md`: Status, Tested on, Builds and Open, then shaders, memory and what was found on this game. Add its row to the games table in `dm/games/README.md`.
-- Write its smoke route, `dm/games/<TITLE ID>/smoke.tsv`, from your run in [step 7](#7-test-on-the-device): the save it starts from, the presses that reach play, and the frame the game has presented by a given second ([CONTRIBUTING.md, The smoke route](CONTRIBUTING.md#the-smoke-route)).
+- Write its smoke route, `dm/games/<TITLE ID>/smoke.tsv`, from your run in [step 7](#7-test-on-the-device): the save it starts from, the presses that reach play, and the frame the game has presented by a given second ([CONTRIBUTING.md, The smoke route](CONTRIBUTING.md#the-smoke-route)), or a video of the run with its log for the maintainers to write it from.
 - Check: `python dm/tools/tests/test_docs.py` (every profile has a note and a row) and `bash peanuts/scripts/check-profiles.sh`. Once the profile is committed, `python peanuts/scripts/pr_ready.py` checks every rule a new profile meets ([CONTRIBUTING.md, The profile rules](CONTRIBUTING.md#the-profile-rules)) and says how to fix what it finds.
 - A key that makes the game work rather than better is a core problem. The ledger in `dm/tools/docs_patches.py` marks most of them
   `goal: host` (for example `core_preempt`). `gpu_timestamps segment` is the host's default, so a new profile needs no row for it. Keep the key in your profile
@@ -155,7 +157,7 @@ In the test app:
 
 1. Settings › Library: **Keys** (your `prod.keys`), **Firmware** (your firmware folder or `.zip`), and the **game folder** (`/sdcard/Peanut Roms`).
 2. Install the companion, if there is one, from the catalog (eden-duo-companions), and check that its manifest's build IDs cover your build.
-3. Start the game from the library. Play about 20 seconds past the title, on the system driver, then on Turnip (Settings › GPU driver).
+3. Start the game from the library. Play about 20 seconds past the title, on the system driver, then on Turnip (Settings › GPU driver): that checks the bring-up, not the pull request. The pull request's runs are on its head build, at the evidence tier it asks for ([CONTRIBUTING.md](CONTRIBUTING.md#a-new-game-pull-request), Device evidence: Tier A a named phone and its log, Tier B 10 minutes of play on a named Turnip build for the release list), each with its full log and keys file ([08-new-game-pr.md](../../docs/agents/08-new-game-pr.md)).
 4. Read the log: `/sdcard/Android/data/dev.nxnative.android.peanutstest/files/logs/<TITLE ID>-<time>.log` and its `.digest.txt` (or `python scripts/log_digest.py <log>`). Check the `[vk] driver:` line (Turnip is driver ID 18), `PN_BUILD_ID`, `shared font … firmware/fonts`, the `[nvn] frame` lines, `CRASH` and `[RED]`. The companion logs to logcat: `adb logcat -d | grep -E "mod_module|module_ready"` (want `module_ready=1 build_match=1`).
 5. Screenshots: `adb exec-out screencap -p > top.png`, and for the second screen `adb exec-out screencap -d <physical display id> -p > bottom.png` (the ids are in `adb shell dumpsys display | grep uniqueId`, as `local:<id>`).
 6. Collect the pipeline keys of each driver's run: `adb pull /sdcard/Android/data/dev.nxnative.android.peanutstest/files/temp/<TITLE ID>/vk_pipelines.keys keys-<driver>.keys` after each run (delete that folder before the first run, for a fresh cache). They go in the pull request as attachments ([CONTRIBUTING.md](CONTRIBUTING.md#a-new-game-pull-request), "Prewarm seed").

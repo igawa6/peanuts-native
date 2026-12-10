@@ -70,6 +70,7 @@ public final class SettingsHelp {
         put(m, "Bottom screen", "On a device with a second screen: the game you are on, with Play and its page, while you are in the app. Off leaves that screen to Android.", "On");
         put(m, "Games without a companion", "What the second screen shows while you play a game that has no companion: Android's own screen, the game's live stats, or its cover. The stats page's gear picks what it shows and its OLED guards.", "Stats");
         put(m, "Swap screens", "Starts games on the other screen and the companion on this one, for a clip-on top screen. From the next game start.", "Off");
+        put(m, "Match main screen brightness", "While a companion shows, its screen follows the brightness of the main screen. Off leaves each screen's brightness to Android, so the second screen keeps its own. From the next game start.", "Off");
         put(m, "Dual-screen companions", "Dual-screen companions are pages made for one game that show while you play, like its map, items or stats: on a second screen, beside the game or from the in-game menu. Install, update or remove them here, also from a .dsmod.zip file without the internet.", null);
         put(m, "Companion beside the game", "On a device with one screen, while a controller is connected, the game and its companion share the screen: the game at the left or on top, the companion beside it. Arrange screens in the in-game menu moves and resizes them. Without a controller the touch controls need the whole screen, so the game keeps it.", "On");
         put(m, "Companion on a TV", "While you play on this device, a TV or monitor connected by cable or wireless shows the game's companion. With Play on the TV the game goes to the TV, and its companion stays on this device.", "Off");
@@ -87,8 +88,8 @@ public final class SettingsHelp {
         put(m, "Theme", "How the app looks: its background and its colours, on both screens. Games never change.", "Classic");
         put(m, "Motion", "The app's animations and the moving backgrounds. System follows Android's setting, Reduced keeps fades and progress only.", "System");
         put(m, "Sounds", "Soft sounds for each step, choice and Play, in the app and in the in-game menus. Silent when Android's touch sounds are off or the phone is on silent.", "Off");
-        put(m, "Pop-ups", "Short messages over the game, like when the second screen hides or comes back. Off shows none.", "On");
-        put(m, "Pop-up place", "Where pop-ups show. At the top they come down from the top edge, at the bottom left and right they slide in from that side. More stack away from the edge, the newest nearest it.", "Top center");
+        put(m, "Pop-ups", "Short messages over the game and in the app, like when the second screen hides or comes back. Off shows none.", "On");
+        put(m, "Place in games", "Where pop-ups show in a game. At the top they come down from the top edge, at the bottom left and right they slide in from that side. Short ones stack away from the edge, the newest nearest it; a longer one shows alone. In the app they always show at the top center, joined into one.", "Top center");
         put(m, "Pop-up time", "How long a pop-up stays before it goes. A warning stays half as long again. With TalkBack on, as long as Android's accessibility timeout asks.", "3 seconds");
         put(m, "Pop-up size", "The size of a pop-up's text, and with it the pop-up.", "Normal");
         put(m, "Pop-ups at once", "How many pop-ups show at the same time. The others wait their turn.", "Up to four");

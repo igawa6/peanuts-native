@@ -64,6 +64,19 @@ General host changes first needed here; each applies to every game:
 - **Advanced blend modes** (`blend_st`, `adv_blend`): [Advanced blend modes as Porter-Duff factors](../../../docs/reference/rendering.md#advanced-blend-modes-as-porter-duff-factors).
 - **A value filter for `DM_PROBE_POLL`** (`=<value>`, for a word that changes often before the bad store): [05, Probes without a debugger](../../../docs/agents/05-debugging.md#probes-without-a-debugger-dm_probe).
 
+## Status
+
+- **Android (1.0.1, `v65536`):** playable at locked 60 fps with sound, cutscenes, and 0 `[RED]` log lines on Turnip Duo v5.1. All 12,691 shaders translate and validate (`spirv-val --target-env vulkan1.3`, 14,697 modules). The targeted shader split uses 646 of 3,162 RomFS files ([shader_files.tsv](shader_files.tsv)): 2.02 s targeted vs 4.87 s full scan on a PC, tables byte-identical to the profile.
+
+## Tested on
+
+- **Moorechip Retroid Pocket Duo** (Adreno 722, 8 GB RAM, Android 16 / SDK 36), Turnip Duo v5.1 (`Mesa 27.0.0-devel`, `git-74920caaa0`), `peanuts-native-0.1.11-dev` (`052a0d193e19`): 1.0.1 (`v65536`, `main=43ae51ee9766867d`), opening cutscene through title and gameplay, 7,788 frames counted (17 dropped), 60.0 / 60.2 / 63.4 fps (min / median / max), frame time p50 16.60 / 16.61 / 16.63 ms, p95 16.84 / 16.98 / 20.20 ms, memory footprint 620 / 1,011 / 1,176 MiB, 0 `[RED]` lines, 284 prewarm pipeline keys recorded.
+
+## Builds
+
+- `v65536` (1.0.1): `main=43ae51ee9766867da5f1272ca0d3d8a6`, `subsdk0=34577ede441d6dddaa1af845b7869356`, `sdk=d5a1029a57d8cd4fdf4eacad87b0cfd0` (verified on Android).
+
 ## Open
 
 - `game.tsv`'s header says the game plays on the Mac and does not mention the iPhone, where it plays.
+- Android: Qualcomm system driver run not checked yet.

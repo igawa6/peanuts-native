@@ -21,7 +21,7 @@ New code goes in Peanuts-only places where that fits:
 A change to a file that came from Banana Native is fine when that is where it belongs. Keep it to what the change
 needs: don't reformat or restyle code you didn't otherwise need to touch.
 
-Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, rows in `settings.tsv`, lines
+Settings go through Banana Native's own mechanisms: `env.txt` keys prefixed `PN_*`, lines
 over `DM_CTL`. Don't add a new settings UI inside an upstream class.
 
 ## The shader chain is one thing, not two
@@ -98,9 +98,10 @@ Checks (paste the result lines)
 - `python3 -m unittest discover -s dm/tools/tests`: give the failure count at your head and at its merge-base. A pull request adds none.
 - `check-profiles.sh <title ID>`, `gen_runtime_profile.py check-all`. A new scalar profile key also needs `gen_runtime_profile.py c-regions --write` (the key in `game.py`, one `SCALAR` and one `LAYOUT` row in the generator first; see "Adding a key" under Keys in `dm/games/README.md`), then `sh peanuts/scripts/check-runtime-profile.sh`.
 
-Device evidence
-- To land as a profile: a named phone (model, chip, RAM, Android version), the driver and its exact version, a log attached (Settings > Share log), and what you played.
-- To be considered for the release list: an Adreno phone with 12 GB or more, and a run on a named Turnip build (not 27.0.0-R3). At least 10 minutes of play past the first scene, with its log. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. A run on Qualcomm's own driver as well, with its log, counts as a bonus. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
+Device evidence, in two tiers
+- Tier A, to land as a profile (source only): a named phone (model, chip, RAM, Android version), the driver and its exact version, a log attached (Settings > Share log), and what you played.
+- Tier B, to be considered for the release list: an Adreno phone (12 GB of RAM recommended; less is fine when the game runs fine on it, with no low-memory kill in the run), and a run on a named Turnip build (not 27.0.0-R3). At least 10 minutes of play past the first scene, with its log. The median and slowest frame times and the game speed at each cap the profile offers (10 game seconds should take 10 s). The memory peak. Runs on Mali, Xclipse or PowerVR phones, or only in menus, do not count.
+- A run on Qualcomm's own driver as well, with its log, counts as a bonus at either tier.
 - Say what you did not check.
 
 ## The profile rules
@@ -146,6 +147,10 @@ shots	50,58
 frame, with their time. `secs` is the run's length, `window` the start and length of the measured frame times, `shots` the seconds of the
 screenshots; `quick`, `hang`, `prebuild` and `capture` are optional. `pr_ready.py` refuses a route the harness cannot read, and one
 without `save` or `reach`.
+
+No route of your own? Record the run on video (it shows each press) and attach it with that run's full log (it has the frame
+lines); the maintainers write `smoke.tsv` from them. Until then `pr_ready.py` lists the route as missing: say in the pull request that
+the video and log are attached for it.
 
 A phone starts a game later than a Mac, so a route can carry its own values for one: `android_save`, `android_keys`, `android_secs`,
 `android_reach`, `android_window`, `android_shots` and `android_hang` replace the row of the same name when the route runs on a phone, and
@@ -352,7 +357,9 @@ that), the capture boot collects them, and the second pass builds the full libra
   counts affected release and source-built profiles, suggests 1 game to regression-check, and asks you to post the regression findings in the PR after
   following through the changes; for a shader chain change, the per-game impact table of the games `peanuts/scripts/vk_impact.py` measured
   (`--vk-work <its --work folder>`), or the command that measures them. A PR stacked on another runs it with `--base` set to that PR's head (and
-  `--body` for its description).
+  `--body` for its description). `--logs <log, folder or zip>` (repeatable; `--fetch` with `--body` also reads the attachments the body links to) checks the
+  device runs against the evidence tiers (Device evidence, above): a new game's run log, no Turnip 27.0.0-R3, the build against the head, for Tier B a Turnip
+  run of 10 minutes, and a `.keys` per driver.
 
 ### Publishing rules (strict, checked before every push)
 

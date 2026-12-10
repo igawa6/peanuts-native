@@ -47,7 +47,7 @@ fps_lock	79e5950ffa85acf63e28c9aec051eac2	ms_f32	@0x13c94dc	1	0	NLG frame limite
 # PEANUTS: PC-staged Android caps. The Android host paces presents and updates this build's NLG limiter.
 fps_limit	30
 fps_limit_max	120
-fps_memory	79e5950ffa85acf63e28c9aec051eac2	frame_ms_f32	@0x13c94dc	1	0
+fpslocker	79e5950ffa85acf63e28c9aec051eac2	frame_ms_f32	@0x13c94dc	1	0
 
 # PEANUTS: Docked resolution changes keep several GPU-written images at one pool offset on Vulkan.
 # Use the full-resolution value at the six references to the docked scale constant in this build.

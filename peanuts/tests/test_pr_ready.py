@@ -182,6 +182,15 @@ class PrReady(unittest.TestCase):
         self.assertNotIn('t_x.c', must)   # a test may quote what it rejects: a warning
         self.assertIn('t_x.c:1: an em dash in test', out)
 
+    def test_vendored_library_keeps_its_upstream_text(self):
+        # a library imported under dm/peanuts/third_party/ stays byte for byte as released, dashes in its comments too; our own code beside it does not
+        self.write('dm/peanuts/third_party/lib/alignment.h', f'/* one byte {EM} for a variable */\n')
+        self.write('dm/peanuts/pn_x.c', f'int b; // one {EM} two\n')
+        self.commit('a vendored library and our code')
+        code, must, out = self.run_it()
+        self.assertNotIn('alignment.h:1', out)
+        self.assertIn('dm/peanuts/pn_x.c:1: an em dash', must)
+
     def test_issue_form_written_with_its_script(self):
         # an issue form changed together with issue_forms.py, carrying the script's first line, is its output: a warning; a hand edit stays must fix
         form = '.github/ISSUE_TEMPLATE/5_core_fix_request.yml'
@@ -670,6 +679,52 @@ class PrReady(unittest.TestCase):
         self.assertIn('0100ACD0163D0000 is a new game together with 0100ACD0163D0001, 0400C3F00006E000: a new game comes alone', must)
         self.assertIn('0400C3F00006E000 is not a Switch 1 title ID', must)
         self.assertNotIn('0100ACD0163D0001: no shader_files.tsv', must)   # every shader is captured at run time: nothing to target
+
+    def test_run_logs(self):
+        self.new_game()
+        self.commit('a new game')
+        logs = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, logs, ignore_errors=True)
+
+        def log(driver, commit, minutes, build='A' * 64):
+            """a made-up run log: the launcher's and the host's header lines and two long frames minutes apart"""
+            vk = 'Turnip (Mesa 27.0.0-devel), driver ID 18' if driver != 'system' else 'Qualcomm Technologies Inc. Adreno Vulkan Driver (Driver Build: x'
+            return ''.join([f'[nxlaunch] env DM_VK_DRIVER=/data/x/gpu_drivers/{driver}\n' if driver != 'system' else '[nxlaunch] GPU driver: system (picked in the launcher)\n',
+                            f'[nxlaunch] env PN_BUILD_ID={build}\n', f'[dm] build: commit {commit}, shader chain 0, profile 0100ACD0163D0000\n', f'[dm] [vk] driver: {vk}\n',
+                            '[dm] [longframe] frame 2 (1.00 s) whole frame 33.0 ms\n', f'[dm] [longframe] frame 9 ({1 + minutes * 60:.2f} s) whole frame 33.0 ms\n'])
+
+        run = lambda: self.run_it(extra=['--logs', str(logs)])
+        code, must, out = run()
+        self.assertEqual(code, 1, out)
+        self.assertIn('0100ACD0163D0000: a new game, and no run log of it', must)
+        (logs / 'turnip.log').write_text(log('Turnip_27.0.0-R3', self.git('rev-parse', 'HEAD')[:12], 12), encoding='utf-8')
+        code, must, out = run()
+        self.assertIn('Turnip 27.0.0-R3 (Turnip_27.0.0-R3)', must)
+        self.assertNotIn('no run log', must)
+        self.assertIn('no run on a Turnip build (not 27.0.0-R3): fine for Tier A', out)   # an R3 run does not count for Tier B
+        self.assertIn('0 .keys file(s) for runs on 1 driver(s)', out)
+        self.assertNotIn('Tier B, the release list, needs 10 minutes', out)
+        self.assertNotIn('older build', out)
+        self.assertNotIn('not a build row', out)
+        import zipfile
+        with zipfile.ZipFile(logs / 'system.zip', 'w') as z:
+            z.writestr('run/system.log', log('system', self.git('rev-parse', 'base')[:12], 2, 'B' * 64))
+            z.writestr('vk_pipelines.keys', 'NXVKPW2')
+        out = run()[2]
+        self.assertIn('system.log: 0100ACD0163D0000, system (system)', out)
+        self.assertNotIn('the longest system run', out)   # the Qualcomm system driver is a bonus: its length is not checked
+        self.assertIn('no run on a Turnip build', out)
+        self.assertIn('the run was on an older build', out)
+        self.assertIn('the game build BBBBBBBBBBBBBBBB is not a build row', out)
+        self.assertIn('1 .keys file(s) for runs on 2 driver(s)', out)
+        (logs / 'r2.log').write_text(log('Turnip_27.0.0-R2', self.git('rev-parse', 'HEAD')[:12], 5), encoding='utf-8')
+        out = run()[2]
+        self.assertNotIn('no run on a Turnip build', out)
+        self.assertIn('the longest Turnip run is 5.0 min in the frame loop; Tier B, the release list, needs 10 minutes of play', out)
+        (logs / 'r2.log').write_text(log('Turnip_27.0.0-R2', self.git('rev-parse', 'HEAD')[:12], 11), encoding='utf-8')
+        out = run()[2]
+        self.assertNotIn('Tier B, the release list, needs', out)
+        self.assertNotIn('no run on a Turnip build', out)
 
     def test_smoke_route(self):
         self.profile_at_base()

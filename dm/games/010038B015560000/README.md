@@ -1,17 +1,37 @@
 # FINAL FANTASY TACTICS - The Ivalice Chronicles (`010038B015560000`)
 
-Update 1.4.0 (v393216) over the base game, SDK 19.3.9 (its `sdk` is byte-identical to Hades II's, [0100A00019DE0000](../0100A00019DE0000/README.md)). Square Enix's engine on NVN: `main` imports only `nvnBootstrapLoader`, and the bundled OpenGL driver (`subsdk0`, NintendoSDK_OpenGL) is not loaded, as `main` takes nothing from it the host does not supply. Modules `main` and `sdk`. Files are loose in `resources/` and `resources_nx/` (textures `.tex`, models, CRI ADX audio, CRI USM movies decoded by the game's own CRI Mana on the CPU); CRI Mana movies and ADX audio run in the game's own code. Playable on an iPhone.
+Update 1.4.0 (v393216; 1.5.0, v458752, is registered too) over the base game, SDK 19.3.9 (its `sdk` is byte-identical to Hades II's, [0100A00019DE0000](../0100A00019DE0000/README.md)). Square Enix's engine on NVN: `main` imports only `nvnBootstrapLoader`, and the bundled OpenGL driver (`subsdk0`, NintendoSDK_OpenGL) is not loaded, as `main` takes nothing from it the host does not supply. Modules `main` and `sdk`. Files are loose in `resources/` and `resources_nx/` (textures `.tex`, models, CRI ADX audio, CRI USM movies decoded by the game's own CRI Mana on the CPU); CRI Mana movies and ADX audio run in the game's own code. Playable on an iPhone.
 
-Status: brought up on the Mac: initial settings, the opening movie, the prologue and the Orbonne Monastery battle up to the player's first turn, at 60 fps with no red line (about 1.4 GB resident).
+## Status
+
+1.5.0 plays on an AYN Thor (Turnip 27.0.0-R2) through the first battle turn at Orbonne at 59.5 fps (see Tested on). First brought up on the Mac: initial settings, the opening movie, the prologue and the Orbonne Monastery battle up to the player's first turn, at 60 fps with no red line (about 1.4 GB resident).
 
 <!-- PEANUTS: Android update 1.2.0 -->
 Update 1.2.0 (v262144) has a different `main` but the same SDK as 1.4.0. Its shader split reproduced all 306 map entries, including source offsets, 32 compute facts and 30 vertex/pixel pairs. No version-specific shader rows are needed. The job-pool patch below remains limited to 1.4.0.
+
+Update 1.5.0 (v458752) has a new `main` (`1516af3d…`) and the same `sdk`. Its split finds the same 306 shader keys; only the offsets of the 49 GLSLC outputs in `main` moved, so 1.5.0 stays out of `shader_versions` and packs from the profile's library by key, after a full scan of its files (the whole pack took 22 s on the PC). The job-pool wrapper is at the same offsets as in 1.4.0 (`main+0x12500`, the signal at `main+0x12554`) with only SignalEvent moved (`main+0x655b90`), so the cut below is registered for 1.5.0 too; the replay check (`check_thread_cuts.py`) fails the original in both two-worker orders and passes the cut in all five cases.
+
+## Tested on
+
+- AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 16 GB, Android 13), Turnip 27.0.0-R2: 1.5.0 with both DLC given reaches the first battle turn at Orbonne (settings, opening movies, prologue), 59.5 fps in battle (GPU 6.8 ms p50, about 660 draws), no crash in 9 minutes; a relaunch goes to the title. The UI composites needed the declared-format remake of the window targets (`baseline 1`, default gate 1: [rendering.md](../../../docs/reference/rendering.md#shader-images-read-in-the-format-the-shader-declares-android), `DM_VK_IMG_DECL_REMAKE`): before it the selection bands drew black, then red. Qualcomm's own driver not run.
+
+## Builds
+
+| Version | `main` | Note |
+|---|---|---|
+| 1.2.0 (v262144) | `aaaa1ed3…` | same shaders as 1.4.0 |
+| 1.4.0 (v393216) | `3cfd4578…` | job pool cut |
+| 1.5.0 (v458752) | `1516af3d…` | the profile's package build; job pool cut |
+
+## Frame rate
+
+Game owned only (method J, [FPS-METHODS.md](../../../peanuts/docs/FPS-METHODS.md)): the game runs at 60 with present interval 1 and counts frames. On an AYN Thor (Turnip 27.0.0-R2), with display pacing tried as a test (`fps_limit_present 1`), the active unit's turn pointer at Orbonne bobbed every 0.87 s at a 60 cap (59.5 fps) and every 1.74 s at a 30 cap (29.9 fps): the game runs at half speed at 30. Caps above 60 did not raise the rate. No FPSLocker Warehouse entry exists for any build; a frame-step patch would be needed for other rates.
 
 ## What it needs
 
 | Setting | Where | Why |
 |---|---|---|
-| Job pool wake cut: `main+0x12554` `ldr x0,[x0]` → `str x0,[x0,#8]`, `main+0x12558` `b SignalEvent` → `b 0x1254c` | [`patches.tsv`](patches.tsv), `main` `3cfd4578…` | a worker woken in another's place passes the wake on; the boot hung in 4 of 6 runs without it; see [Threads](#threads) |
+| Job pool wake cut: `main+0x12554` `ldr x0,[x0]` → `str x0,[x0,#8]`, `main+0x12558` `b SignalEvent` → `b 0x1254c` | [`patches.tsv`](patches.tsv), `main` `3cfd4578…` (1.4.0) and `1516af3d…` (1.5.0) | a worker woken in another's place passes the wake on; the boot hung in 4 of 6 runs without it; see [Threads](#threads) |
 | [texture follow](../../../docs/reference/nvn-objects.md#cpu-written-textures-followed-for-every-game-texture-follow-android) (host default on Android since 0.1.11, `DM_VK_TEX_FOLLOW`) | none | the UI textures are written by the CPU into uncached pools after creation, with no flush; without the upload every texture read 0 and the screen stayed black; see [Rendering](#rendering). The profile set `tex_flush_upload on` and `tex_dirty_upload on` until then; the Metal host (Mac, iOS) reads only the keys, so there these textures are no longer uploaded. Not run on a phone since the rows went. |
 | `mem_used 0x4c00000` | `game.tsv` | the rewritten modules (76 MB with the bss) are larger than the default 64 MB of used memory the game takes off the pool for its heap |
 | 4 GB layout: `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | the NPDM declares no system resource: the game uses `SetHeapSize`, 3.13 GB (pool − used memory) in the 3.25 GB heap region |
@@ -58,3 +78,5 @@ General host changes first needed here; each applies to every game:
 ## Open
 
 - No source gives an iPhone measurement (frame rate, footprint); development.md says only "playable on an iPhone".
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->
