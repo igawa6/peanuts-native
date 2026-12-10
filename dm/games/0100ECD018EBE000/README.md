@@ -36,8 +36,8 @@ Later chapters and the sewers, stock Qualcomm at 60 fps, and the complete on-dev
 
 | Setting | Where | Why |
 |---|---|---|
-| Frame step floor 2 → 1 | [`patches.py`](patches.py), `main` `0effe4af…` at `main+0x2e77a4` | with the floor at 2 a frame shown every vsync still stepped two vsyncs: double speed; see [Frame rate](#frame-rate) |
-| Frame-step stub, `fps_target 60` | `patches.py` `FRAME_STEP` (site `main+0x2e77f8`), [`game.tsv`](game.tsv) | the base clock steps by the host's vsyncs, so game time = real time at any rate |
+| Frame step floor 2 → 1 | [`patches.tsv`](patches.tsv), `main` `0effe4af…` at `main+0x2e77a4` | with the floor at 2 a frame shown every vsync still stepped two vsyncs: double speed; see [Frame rate](#frame-rate) |
+| Frame-step stub, `fps_target 60` | `patches.tsv` `FRAME_STEP` (site `main+0x2e77f8`), [`game.tsv`](game.tsv) | the base clock steps by the host's vsyncs, so game time = real time at any rate |
 | `fps_hold off` | `game.tsv` | holding late frames left the render workers idle and the hold stuck at 20 fps |
 | Allocator address space 62 GB → 4.06 GB | the host's StandardAllocator cap (`hle_svc.c`), every build | `StandardAllocator::Initialize(nullptr, 0xf80000000, false)` does not fit a phone; see [Memory](#memory) |
 | Node area 1 GB → 62 MB, regions of 4 MB and more aligned to 2 MB (SDK 20's) | `dm/tools/sdk_patches.py` SDK-wide rules, `sdk` build `86188952…` (`sdk+0x12e0f0` / `+0x12e184`, `+0x12e2d8` / `+0x12e2e0` / `+0x12e2e4`) | Absolum's cuts on this build: the malloc region was placed 0.69 GB past the 1 GB node area |
@@ -87,7 +87,7 @@ Later chapters and the sewers, stock Qualcomm at 60 fps, and the complete on-dev
 - **Resolved: `nvnCommandBufferClearColori` / `ClearColorui`**: an integer target is cleared once Mario stands on Rogueport's docks, about frame 12,300 of a new file.
 - **Resolved: a format-converting copy into a packaged texture** (a 128x128 RGBA8 render target into an RG8 texture, mirrored in Y, as the boat arrives in Rogueport, about frame 10,950): `copy_t2t_draw` declined a destination made without render-target use.
 - **Resolved: an unbound uniform slot** (`stage 0 cb5 has no uniform buffer bound`, at the title): the argument buffer kept a null pointer there.
-- Conditional rendering: the engine calls `SetRenderEnableConditional`; drawn unconditionally (the profile has no `render_cond`), no screen played looked wrong.
+- Conditional rendering: the engine calls `SetRenderEnableConditional`; drawn unconditionally (before `render_cond` became the default), no screen played looked wrong. Since `render_cond` became the default for every game the conditions are evaluated here too; not yet rechecked on this game.
 - The 4 domain shaders of `shaders/tessellation.bfsha` have no Metal stage; nothing seen so far draws with them.
 
 ## Movies
@@ -112,7 +112,7 @@ Later chapters and the sewers, stock Qualcomm at 60 fps, and the complete on-dev
 General host changes first needed here; each applies to every game:
 
 - **Blocking native HLE waits release the guest core:** [Native HLE waits release the guest core](../../../docs/reference/threads.md#native-hle-waits-release-the-guest-core).
-- **Spin waits:** the rewriter copies pure poll loops and sends their back-edges through a gate that polls 2 ms, then sleeps (`patch_nso.py` "Spin waits", `dm_spin_wait`, `DM_SPIN`, `DM_SPIN_POLL`, `DM_SPIN_LIST`): [development.md, Power](../../../docs/development.md#power), [05, Scripted input and thread scheduling](../../../docs/agents/05-debugging.md#scripted-input-and-thread-scheduling).
+- **Spin waits:** the rewriter copies pure poll loops and sends their back-edges through a gate that polls 2 ms, then sleeps (`patch_nso.py` "Spin waits", `dm_spin_wait`, `DM_SPIN`, `DM_SPIN_LIST`): [development.md, Power](../../../docs/development.md#power), [05, Scripted input and thread scheduling](../../../docs/agents/05-debugging.md#scripted-input-and-thread-scheduling).
 - **`sub sp, sp, xN` rounded up to 16** (`site_sp_align`; `insn_census.py` counts the sites): [Stack arguments reserved with sub sp, sp, xN](../../../docs/reference/rewriter.md#stack-arguments-reserved-with-sub-sp-sp-xn).
 - **Zstd by magic** in `shader_split.py`, **`tex_dyn_slots` for combined handles** (`tex_fit_elem`), **handle arrays in a uniform buffer** (`NVN_RB_TEXU` / `SAMPU` with `n`, array length from the MSL type), **integer clears** converted at replay, **render-target use for a copy destination** (`tex_upgrade`) and **an unbound uniform slot reading the all-zero bank**: [Zstd files recognised by their magic](../../../docs/reference/shaders.md#zstd-files-recognised-by-their-magic), [Texture slots picked at run time](../../../docs/reference/shaders.md#texture-slots-picked-at-run-time), [An array of handles in a uniform buffer](../../../docs/reference/shaders.md#an-array-of-handles-in-a-uniform-buffer), [Integer colour clears](../../../docs/reference/rendering.md#integer-colour-clears), [Render-target use added on demand](../../../docs/reference/rendering.md#render-target-use-added-on-demand), [An unbound uniform slot reads the zero bank](../../../docs/reference/rendering.md#an-unbound-uniform-slot-reads-the-zero-bank).
 - **`nn::settings::GetAvailableLanguageCodes`** (`hle_sdk16.c`): [Available language codes and their count](../../../docs/reference/services.md#available-language-codes-and-their-count).

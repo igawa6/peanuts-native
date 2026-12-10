@@ -41,12 +41,21 @@
         <service android:name="dev.peanuts.GameHold" android:exported="false" android:process=":game" android:foregroundServiceType="mediaPlayback" />   <!-- PEANUTS: keeps the game's process in the foreground group while the Thor's lid is closed -->
         <activity android:name="dev.peanuts.CompanionScreen" android:exported="false" android:process=":game" android:taskAffinity="dev.peanuts.companion" android:launchMode="singleInstance" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />   <!-- PEANUTS: the companion on the built-in display while Swap screens moved the game (dev.peanuts.Screens, #131) -->
         <activity android:name="dev.peanuts.mii.MiiActivity" android:label="Peanuts Miis" android:exported="false" android:theme="@style/Theme.Banana" />   <!-- PEANUTS: the player's own Miis (Settings › Miis) -->
+        <activity android:name="dev.peanuts.online.SignInBack" android:exported="true" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true">   <!-- PEANUTS: the Nextendo sign-in page's Back to Peanuts: brings Peanuts up, nothing else (dev.peanuts.online.SignInBack) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="back" />
+            </intent-filter>
+        </activity>
         <activity android:name="dev.peanuts.users.PictureActivity" android:label="Picture" android:exported="false" android:theme="@style/Theme.Banana" />   <!-- PEANUTS: a user's profile picture -->
         <activity android:name="dev.peanuts.users.WhoPlaysActivity" android:label="Who's playing?" android:exported="false" android:theme="@style/Theme.Banana" android:taskAffinity="" android:excludeFromRecents="true" />   <!-- PEANUTS: Who's playing? when the app opens, and before a game a shortcut or a frontend starts (a task of its own then, so Home never shows in between) -->
         <activity android:name="dev.peanuts.mii.MiiEditor" android:label="Mii editor" android:exported="false" android:theme="@style/Theme.Banana" />   <!-- PEANUTS: the Mii editor, opened for a result -->
         <activity android:name="dev.peanuts.CatalogActivity" android:label="Dual-screen companions" android:exported="false" android:theme="@style/Theme.Banana" />   <!-- PEANUTS: the companion catalog (Settings › Library › Companions) -->
         <activity android:name="dev.peanuts.ui.ThemePage" android:label="Theme" android:exported="false" android:theme="@style/Theme.Banana" />   <!-- PEANUTS: Settings › App › Look › Theme (dev.peanuts.ui.ThemePage) -->
         <activity android:name="dev.peanuts.ui.UpdatePage" android:label="Update" android:exported="false" android:launchMode="singleTop" android:theme="@style/Theme.Banana" />   <!-- PEANUTS: the app's update (dev.peanuts.ui.UpdatePage) -->
+        <activity android:name="dev.peanuts.ui.GameCatalogPage" android:label="Game" android:exported="false" android:theme="@style/Theme.Banana" />   <!-- a game of Settings › About › Games (dev.peanuts.ui.GameCatalogPage) -->
         <activity android:name="dev.peanuts.ui.DriverActivity" android:label="GPU driver" android:exported="false" android:theme="@style/Theme.Banana" />   <!-- PEANUTS: Settings › GPU driver (dev.peanuts.ui.DriverActivity) -->
         <activity android:name="dev.peanuts.ui.ClearDataPage" android:label="Peanuts Native storage" android:exported="false" android:theme="@style/Theme.Banana" android:excludeFromRecents="true" />   <!-- Settings › Apps › Peanuts Native › Storage › Manage space -->
         <!-- PEANUTS: the adb control interface's one door (peanuts/docs/CONTROL.md). Exported, and guarded by android.permission.DUMP: Android checks it against
@@ -71,7 +80,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Emulator frontends (FRONTENDS.md): reached only by the exported alias <application ID>.Launch (dev.bananative.android/.Launch); draws nothing of its own -->
+        <!-- Emulator frontends (FRONTENDS.md): reached only by the exported alias <application ID>.Launch (dev.nxnative.android.peanuts/.Launch); draws nothing of its own -->
         <activity
             android:name=".FrontendLaunch"
             android:exported="false"
@@ -107,6 +116,43 @@
                 <data android:pathPattern=".*\\.nup" />
             </intent-filter>
         </activity-alias>
+        <!-- PEANUTS: Add mod: a mod's zip another app opens ("Open with") or shares, as "Add mod" (dev.peanuts.mods.ModShareActivity). A RAR or a 7z is taken
+             too, to say how to add it; any other file is refused with what to do -->
+        <activity
+            android:name="dev.peanuts.mods.ModShareActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Banana.Share"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity-alias
+            android:name="${applicationId}.AddMod"
+            android:targetActivity="dev.peanuts.mods.ModShareActivity"
+            android:label="Add mod"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-rar-compressed" />
+                <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="application/x-7z-compressed" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-rar-compressed" />
+                <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="application/x-7z-compressed" />
+            </intent-filter>
+        </activity-alias>
+        <!-- oe::ExecuteProgram's relay (GameActivity.executeProgram): in the launcher's process, it waits for the game's process to end, then starts the next program -->
+        <activity android:name=".ProgramSwitchActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />
         <!-- The game runs in a process of its own: the host starts once per process and ends it when it stops, the launcher stays. sensorLandscape is for a phone: GameActivity.fitOrientation drops the request on a large screen (GameOrientation), where it would letterbox the window -->
         <activity
             android:name=".GameActivity"
@@ -143,6 +189,12 @@
             android:exported="false"
             android:grantUriPermissions="true" />
         <!-- PEANUTS end -->
+        <!-- The quick menu's Peanuts tab: the session report's Export, read-only (dev.peanuts.ingame.ReportProvider) -->
+        <provider
+            android:name="dev.peanuts.ingame.ReportProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <!-- PEANUTS begin: the chosen theme on every process whose screens read bn_* (dev.peanuts.ui.ThemeStart); they serve nothing -->
         <provider android:name="dev.peanuts.ui.ThemeStart" android:authorities="${applicationId}.theme" android:exported="false" android:initOrder="100" />
         <provider android:name="dev.peanuts.ui.ThemeStart$Game" android:authorities="${applicationId}.theme.game" android:exported="false" android:initOrder="100" android:process=":game" />

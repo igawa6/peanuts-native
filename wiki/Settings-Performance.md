@@ -13,7 +13,6 @@ Not every game shows every row. A row appears only when the game's profile has t
   - Most games: the window size, from the list **Original** (the game's own size), **Phone 1440p**, **Phone 1080p**, **Phone 720p**, **Phone 540p**, **Phone 480p**. Games that do not have the lever show no row.
   - A game with **Resolution presets** (Ocarina of Time): choices that set the window and the 3D scene together, each with a second line saying what you get ("window 1280x720 · 3D about 960x540"). Ocarina of Time has **Quality**, **Balanced** and **Performance**.
   - A game with **Docked / Handheld** rows: those two choices.
-  - A game with a render configuration (Fire Emblem: Fortune's Weave): **Resolution**, **Upscaling quality** (Native, Quality, Balanced, Performance, Ultra performance) and **Graphics quality** (Quality, Performance).
 - **When to toggle:** lower it when the frame rate is too low and the GPU is the limit; raise it on a QHD screen if you have GPU time to spare.
 - **What to expect:** a lower size is faster and softer. In a running game, some games change the window at once and the 3D picture at the next start; the row says which. Fire Emblem: Fortune's Weave shows "This change will apply on game restart." when a pick needs a larger render-target pool than the running game loaded.
 - **Default:** Phone 1080p. A game's profile can give another default when you chose none, and a game's recommendation (see [Settings overview](Settings-Overview#recommended-for-this-phone)) comes before the global default. Fire Emblem: Fortune's Weave names Phone 1080p itself.
@@ -61,6 +60,7 @@ Not every game shows every row. A row appears only when the game's profile has t
   - Most games: **Default**, **The game's own**, **60**, **30**, **20**, **15 fps**. The app writes the cap into the game's own frame limiter, so the game runs at that rate and at the right speed. A rate the game cannot hold is greyed.
   - A game whose speed follows its frame rate (Donkey Kong Bananza, Splatoon Raiders, Ocarina of Time, Pokopia): a frame limit instead, **60 / 45 / 40 / 30 / 20 fps**.
   - A game that picks its own frame rate: the row says "This game picks its own frame rate" and has no choices (it is learned from an earlier run).
+  - Before a game's first run, the caps the app cannot confirm yet show greyed with "unknown until the first run". The app knows them up front where the game's profile or its prepared code names the game's frame limiter (an Unreal Engine game, for example); the others open up once the game has run for about 30 seconds.
 - **When to toggle:** a lower cap leaves the GPU and CPU less to do; use it when the game cannot hold its rate anyway and swings between values.
 - **What to expect:** 40 and 45 are not offered for most games because a game that steps its logic by its present interval runs at the wrong speed there; a stored 40 or 45 reads as 30. For Pokopia the cap only limits how often the picture is shown, not the game itself, and the page marks it **Experimental**: expect bugs such as the game running slower or faster.
 - **Default:** follows Settings, then the game's profile (for example 60 or 30).
@@ -106,7 +106,7 @@ Folded on a phone; tap **Show**. These are for testers; the defaults are the tes
 
 ## Overlay
 
-- **What it does:** a text block over the game: top left the build tag, top right the frame rate and frame time, a **throttle dot** (green, yellow or red), GPU time per frame, CPU clock caps, battery temperature and level, and memory. A master switch and one switch per item (Frame rate and frame time, Throttle dot, GPU time a frame, CPU clock caps, Battery temperature and level, Build tag, Memory).
+- **What it does:** a text block over the game: top left the build tag, top right the frame rate and frame time, a **throttle dot** (green, yellow or red), GPU load, clock and time per frame, CPU clock caps, battery temperature and level, and memory. A master switch and one switch per item (Frame rate and frame time, Throttle dot, GPU load, clock and time a frame, CPU clock caps, Battery temperature and level, Build tag, Memory).
 - **When to toggle:** leave it on while you tune; turn it off for recordings or if it distracts. The text is drawn by the game's own present step rather than by Android views, to keep its cost low (what it costs is not measured here).
 - **Default:** on, every item on.
 
@@ -118,4 +118,4 @@ Games with Resolution presets can show **Advanced (for testers)** when Tester se
 
 ## Sources
 
-`GameSettings.java`, `GameUpscaler.java`, `DlssTune.java`, `Prefs.java`, `Lsfg.java`, `Overlay.java`, `ResPresets.java`, `Profile.java`, `RenderLabels.java`, `res/values/strings.xml`, `dm/games/*/game.tsv`, `android/README.md`.
+`GameSettings.java`, `GameUpscaler.java`, `DlssTune.java`, `Prefs.java`, `Lsfg.java`, `Overlay.java`, `ResPresets.java`, `Profile.java`, `res/values/strings.xml`, `dm/games/*/game.tsv`, `android/README.md`.

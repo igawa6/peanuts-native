@@ -8,7 +8,7 @@ Update 16.0.2 (v2228224, Sunbreak included) over the base game, SDK 11.4.3. Capc
 |---|---|---|
 | `fps_target 60` | [`game.tsv`](game.tsv), `hle_fpslock.c` (`main` build `c9a3dd77…`) | the host raises RE Engine's frame limit from 30 to 60; see [Frame rate](#frame-rate) |
 | `present_interval display` | `game.tsv` | the game still asks for present interval 2; display mode ignores it. Both keys are needed for 60 |
-| `tex_flush_upload on`, `tex_dirty_upload on` | `game.tsv` | RE Engine fills small textures from the CPU in place (the menu cursor's 8 × 8 BC1 texture: 32 bytes written into a CPU-visible pool, no packaged layout, no `WriteTexels`); without them the cursor highlight composited black on black and the menus looked frozen |
+| [texture follow](../../../docs/reference/nvn-objects.md#cpu-written-textures-followed-for-every-game-texture-follow-android) (host default on Android since 0.1.11, `DM_VK_TEX_FOLLOW`) | none | RE Engine fills small textures from the CPU in place (the menu cursor's 8 × 8 BC1 texture: 32 bytes written into a CPU-visible pool, no packaged layout, no `WriteTexels`); without the upload the cursor highlight composited black on black and the menus looked frozen. The profile set `tex_flush_upload on` and `tex_dirty_upload on` until then; the Metal host (Mac, iOS) reads only the keys, so there these textures are no longer uploaded. Not run on a phone since the rows went. |
 | `mem_used 0x14800000` (328 MB) | `game.tsv` | the loaded modules take 0x13fa4000 (`main` alone 314 MB of text + ro + data), so `SetHeapSize(pool − 64 MB − bss)` (0xc9000000) failed at boot (`[mem] SetHeapSize … + modules … > app pool`). With 328 MB the heap is 2.88 GB |
 | 4 GB layout: `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | the NPDM declares no system resource, so there is no virtual address memory: 256 MB alias, 256 MB stacks, 3.25 GB heap region |
 | `pad_layout full` | `game.tsv` | a 3D action game: the camera on the right stick, the item bar on the D-pad |
@@ -18,6 +18,12 @@ Update 16.0.2 (v2228224, Sunbreak included) over the base game, SDK 11.4.3. Capc
 - **Current:** the frame loop (`main+0x6b106c8`) sleeps until `[obj+0x430] / [obj+0x434]` sixtieths of a second have passed (`[+0x430]` = 60) and steps the game by the time that really passed (+0x41c), so a higher limit runs the game faster in frames at the same speed. The game sets the limit, a float at `[main+0x1295b3f0]+0x434` (the pointer is a global in `main`'s bss), to 30 after boot and asks for present interval 2. The host writes the profile's `fps_target` there (`hle_fpslock.c`, the address from masagrator's FPSLocker config for this build, FPSLocker-Warehouse `patches/0100B04011742000/C9A3DD7702075ECD.yaml`), and `present_interval display` ignores the interval.
 - `DM_FPS_TARGET=30` (`Documents/env.txt` on the iPhone) gives back 30 and saves power. The Mac `DM_KEYS` routes below count frames at 30, so run them with it.
 - The spin-wait search takes 166 loops in `main` (90 before its store rule; 72 of the new ones are one inlined countdown, `ldr w9,[x21,#0x24]; subs w9,w9,#1; b.ge; str w22,[x21,#0x24]; ldr; cbz`, whose reset makes the next pass leave). The game runs alike on the Mac with both rewrites from a fresh save (180 s headless from the boot each, the same host: 60 fps, frame p95 about 17.5 ms, the same red lines, no hang). Rewriting `main` takes 342 s of CPU (507 s before the x18 scan decoded in blocks) ([development.md, Power](../../../docs/development.md#power)).
+
+## Android
+
+- **Current:** plays on an Odin 2 Portal (Snapdragon 8 Gen 2, 8 GB, Android 13) on the Mesa Turnip driver (T30, driver ID 18) at a stable 60 fps. A log of 2026-12-03 holds about 41 minutes of play (490 windows of 300 frames): median 59.9 fps over 167 readings, frame time p50 16.67 ms and p95 18.6 ms, memory footprint about 2.7 GB and GPU memory about 0.6 GB, no `CRASH`. The tester compared it with a recompiled build of the game on the same phone, which ran at 28 to 30 fps; the host runs it at 60 (`fps_target 60`, see [Frame rate](#frame-rate)). The tester's transferred save and the DLC pak files also loaded after the files were copied as the app (a hand copied save gets the wrong owner and is refused).
+- **Why the GPU hung before:** the game's storage buffers sit in an NVN virtual pool built from separate 4 MiB physical pools, and the host bound only the first piece of each. Two shadow pixel shaders walked a tree over the 18.9 MiB window and looped on garbage until the GPU was lost. The fix is a windowed sparse buffer over the whole range: [A storage buffer across several runs of a virtual pool](../../../docs/reference/memory.md#a-storage-buffer-across-several-runs-of-a-virtual-pool-android).
+- **Not done:** the system GPU driver (Qualcomm's own build still hangs here: its sparse buffers refuse the guest memory type), the 30 fps choice and docked or handheld sizes on Android, hunts, Sunbreak play, a long saved game.
 
 ## Memory and the GPU heap
 
@@ -97,3 +103,10 @@ General host changes first needed here; each applies to every game:
 - Texture layout: NVN's automatic block height now truncates for every game (`pick_tile(ah * 3 / 16)`), which matters for this game's sparse textures; not re-checked here ([Automatic block height truncates](../../../docs/reference/rendering.md#automatic-block-height-truncates)).
 - The 53 geometry shaders and the 121 fully dynamic handles (type 4) are not supported.
 - 8- and 16-bit integer formats feeding float inputs still go through the CPU conversion (red line 99).
+
+## Engine frame-limit row (`fps_lock`)
+
+`fps_lock c9a3dd7702075ecd90101f4555389582 fps_f32 0x1295b3f0/0x434` (16.0.2; until 2026-12 a row of `hle_fpslock.c`'s `k_locks`): RE Engine's frame limit, a float at
+`[main+0x1295b3f0]+0x434` (the pointer is a global in main's bss). The frame loop (`main+0x6b106c8`) sleeps until `[+0x430]` / `[+0x434]` sixtieths of a second have passed (`[+0x430]` = 60)
+and steps the game by the time that really passed (`+0x41c`), so a higher limit runs the game faster in frames at the same speed. The game sets 30 after boot; it also asks for present
+interval 2, which the profile's `present_interval display` ignores. From masagrator's FPSLocker config for this build (FPSLocker-Warehouse, `patches/0100B04011742000/C9A3DD7702075ECD.yaml`).
