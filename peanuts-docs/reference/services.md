@@ -79,6 +79,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Dying Light Platinum Edition](../../dm/games/01008C8012920000/README.md) (SDK 12.3; `main+0x1e1ce94` while starting), in reported runs on an AYN Odin 3: it boots to its menus.
 - **Without a `Uid`:** the same list for the current user (`_ZN2nn7friends13GetFriendListEPiPNS_7account23NetworkServiceAccountIdEiiRKNS0_12FriendFilterE`) reports an empty list and a failure, as the `Friend` overload. Tomb Raider: Definitive Edition (0100092021C80000; GitHub pull requests #1831, #1851) asks for it while starting and did not boot without the hook; with it the game reaches gameplay in the author's runs on a OnePlus Pad 2 (Turnip T30 and Qualcomm's 762.41 driver).
 
+### SDK 12's `friends::GetPlayHistoryRegistrationKey` without a `Uid`
+
+- **Symptom:** `nn::diag` abort with Result `0xe15` (`sm`, not registered) under `nn::friends::GetPlayHistoryRegistrationKey`, right after `[RED] sf: the game connects to service friend:u itself, which the host does not serve`, within a second of the first frames.
+- **Cause:** the overload without the `Uid` (`EPNS0_26PlayHistoryRegistrationKeyEb`), which the host did not take over: the SDK's `friends::detail::ipc::Initialize` opened `friend:u` itself.
+- **Fix:** `hle_friends.c` takes it over like the overload with a `Uid`, for the user the game starts with (`DM_USER`, else the first): a local key while a co-op node exists, else a failure, as the other friends calls that need the service do ([Account, friends, play data and Nintendo Account calls](#account-friends-play-data-and-nintendo-account-calls)).
+- **Found on:** Hotline Miami and Hotline Miami 2: Wrong Number, programs 1 and 2 of Hotline Miami Collection (SDK 12.3.3; both start and play past it).
+
 ### SDK 6's `account::OpenPreselectedUser` returns a Result
 
 - **Symptom:** the first loading screen never ends; `DM_FS=1` shows `save:/system` "not found" and no `fs mount save`.
