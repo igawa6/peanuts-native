@@ -415,11 +415,11 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Found on:** LEGO Horizon Adventures 1.4.0 on a Lenovo TB520FU.
 - **Check:** `t_fpslock`: `dm_fps_lock_unreal` is 1 for a main with Unreal's frame limit or present interval variables and 0 for the other engines' rows and a main with none (a version that always answers 0 fails case 8). On the tablet, LEGO Horizon Adventures 1.4.0 in play at caps of 45 and 40 for 2.5 minutes each: the pace lines read the game at 1.004 and 0.996 of real time (medians of 30) and the tempo 1.000 (0.990 to 1.000), against 0.75 and a tempo held at 0.990 before.
 
-### Audio render update wait blocking the game's audio mutex and audio pace drift under a cap
+### Audio pace drift under a frame cap
 
-- **Symptom:** frame stalls behind the game's audio mutex during `AudioRenderSystem::Update`, and `peanuts: the sound follows the game's pace: game 0.500 of real time ... sound +300 ms ahead` during 30 fps caps or FPSLocker cutscene drops.
-- **Cause:** `h_ars_Update` waited up to 15 ms for the audio render thread's next frame while holding the game's own audio mutex, even while the render thread was already blocked in `dm_pcmout_wait`. Meanwhile `peanuts_tick()` passed `nvn_game_fps()` (60) to `pn_as_frame()` even when `nxhost_fps_limit_get()` (e.g. a 30 fps cap or cutscene `flag_cap_u8`) paced the game at 30 fps, so audio pace treated 30 fps as half-speed slow-down.
-- **Fix:** `hle_audren.c` sets an atomic `out_wait` flag (and wakes any waiter) while `render_main` is blocked in `dm_pcmout_wait`, and caps the `DM_AUDREN_WAIT` wait at 6 ms. `peanuts.c` clamps `gfps` in `peanuts_tick()` against `nxhost_fps_limit_get()` before calling `pn_as_frame()`.
+- **Symptom:** `peanuts: the sound follows the game's pace: game 0.500 of real time ... sound +300 ms ahead` during 30 fps caps or FPSLocker cutscene drops.
+- **Cause:** `peanuts_tick()` passed `nvn_game_fps()` (60) to `pn_as_frame()` even when `nxhost_fps_limit_get()` (a 30 fps cap, or a cutscene `flag_cap_u8`) paced the game at 30 fps, so the audio follower took 30 fps for half-speed slow-down.
+- **Fix:** `peanuts.c` clamps the frame rate it passes to `pn_as_frame()` to `nxhost_fps_limit_get()`. The renderer update's wait for the render thread (`h_ars_Update`, `DM_AUDREN_WAIT`) stays as it was: up to 15 ms, so a held update with effects does not render a catch-up frame that runs its voices 5 ms ahead (the Fire Emblem: Three Houses / Animal Crossing crackle); renderers without effects are not held since #1917.
 - **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md) 2.1.0, [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md) 1.1.2, and [Xenoblade Chronicles 3](../../dm/games/010074F013262000/README.md) 2.2.1 on AYN Thor and Odin 2 (Turnip 27.0.0-R2).
 - **Check:** `t_peanuts_audiosync` checks that a 30 fps capped stream passed with `game_fps = 30` stays at tempo 1.000 without drift.
 <!-- PEANUTS end -->

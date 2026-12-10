@@ -105,7 +105,6 @@ typedef struct {
     void *handle[2];                         // AudioRendererHandle (renderer object, client state); handle[0] NULL: a free slot
     uint8_t *sys;                            // its AudioRenderSystem, from its first render or update (ar_of_sys)
     _Atomic int open;
-    _Atomic int out_wait;                    // PEANUTS: 1 while render_main is blocked in dm_pcmout_wait waiting for AAudio output buffers
     void *render_tt;                         // the render thread (ThreadType from dm_guest_thread_spawn): Close joins it before the SDK tears the renderer down
     int16_t frame[FRAME_MAX * 2]; int frame_n;   // the latest frame (stereo int16)
     _Atomic uint64_t frames, nonsilent, updates, renders, catchups;
@@ -212,11 +211,7 @@ static void render_main(void *arg) {
         while (!nfree) {   // wait for the output to hand a block back (silent sink / sound card); it signals each release, so the thread sleeps until then (it used to poll every 1 ms)
             gbuf *b = dm_pcmout_released(out);
             if (b) { free_list[nfree++] = b; break; }
-            held = 1;
-            atomic_store_explicit(&a->out_wait, 1, memory_order_release);   // PEANUTS: tell h_ars_Update we are blocked on output
-            cq_popped(a);                                                   // PEANUTS: wake any update already waiting for a render
-            dm_pcmout_wait(out, 10);
-            atomic_store_explicit(&a->out_wait, 0, memory_order_release);   // PEANUTS
+            held = 1; dm_pcmout_wait(out, 10);
             if (!atomic_load(&a->open)) break;   // PEANUTS: a->
         }
         if (!nfree) break;
@@ -659,7 +654,7 @@ HLE_FORCE("_ZN2nn5audio6server17AudioRenderSystem6UpdateEPvmS3_mPKvm", "renderer
     ar_t *a = ar_of_sys_wait(sys);
     if (!a) return orig(sys, o, on, p, pn, in, inn);   // two renderers just opened, neither has rendered within 15 ms
     uint64_t u = atomic_fetch_add(&a->updates, 1) + 1, r = atomic_load(&a->renders);
-    // PEANUTS: an update with nothing rendered since the one before first waits for the render thread's next frame (at most 6 ms, none while the render thread waits on the output; DM_AUDREN_WAIT=0: no wait, as before), and
+    // PEANUTS: an update with nothing rendered since the one before first waits for the render thread's next frame (at most 15 ms; DM_AUDREN_WAIT=0: no wait, as before), and
     // renders a catch-up frame only when none came. The console's renderer runs by its own 5 ms timer whatever the game does, so a sound thread that wakes late and updates
     // twice in a row moves nothing there; a catch-up frame here ran the voices 5 ms ahead of the clock each time. Fire Emblem: Three Houses streams its music through a
     // voice's four 5 ms wave buffers and refills them by the clock: one update in four rendered a catch-up frame, the voice reached buffers not refilled yet, and a quarter
@@ -667,11 +662,11 @@ HLE_FORCE("_ZN2nn5audio6server17AudioRenderSystem6UpdateEPvmS3_mPKvm", "renderer
     int hold = ar_holds(a);
     if (hold && a->updated && r == a->last_r) {   // PEANUTS: a->
         static int wait_on = -1; if (wait_on < 0) { const char *e = getenv("DM_AUDREN_WAIT"); wait_on = !e || atoi(e); }
-        if (wait_on && !atomic_load_explicit(&a->out_wait, memory_order_acquire) && atomic_load(&a->cq_tail) == atomic_load(&a->cq_head)) {   // (no queued frame and render thread not blocked on AAudio output)   PEANUTS: a->
-            struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_nsec += 6000000; if (dl.tv_nsec >= 1000000000) { dl.tv_sec++; dl.tv_nsec -= 1000000000; }
+        if (wait_on && atomic_load(&a->cq_tail) == atomic_load(&a->cq_head)) {   // (no queued frame: the render thread renders its next one itself)   PEANUTS: a->
+            struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_nsec += 15000000; if (dl.tv_nsec >= 1000000000) { dl.tv_sec++; dl.tv_nsec -= 1000000000; }
             pthread_mutex_lock(&a->cq_mu);   // PEANUTS: a->, to the end of this wait
             dm_host_work++;   // a wait for the render thread is not a thread running on its core (see render_lock)
-            while (atomic_load(&a->open) && !atomic_load_explicit(&a->out_wait, memory_order_acquire) && atomic_load(&a->renders) == r && !pthread_cond_timedwait(&a->cq_cv, &a->cq_mu, &dl)) {}   // PEANUTS: a->
+            while (atomic_load(&a->open) && atomic_load(&a->renders) == r && !pthread_cond_timedwait(&a->cq_cv, &a->cq_mu, &dl)) {}   // PEANUTS: a->
             dm_host_work--;
             pthread_mutex_unlock(&a->cq_mu);   // PEANUTS: a->
             r = atomic_load(&a->renders);
