@@ -14,7 +14,8 @@ on a phone. Python 3 and its standard library only; every command exits non-zero
       the unsigned kits into the phone's Download folder (shared storage, never an app's own files): pick one with Use a kit file… and answer the question.
   kits.py verify [<dir>] [--complete] [--only <title ID>...] [--twice [--version V]] [--allow-dev-seeds]
       each kit, the manifest and the game index in <dir> (default android/app/build/nxkits) against the tree and build.gradle's own rules, and no kit's
-      baseline below the newest retired default-gate epoch (docs/env_gates_retired.tsv); --twice runs nxKits twice first and wants the same bytes both times.
+      baseline below the newest retired default-gate epoch (docs/env_gates_retired.tsv), and from 0.2.0 on each kit's minimum app version (min-app);
+      --twice runs nxKits twice first and wants the same bytes both times.
   kits.py equivalence [--only <title ID>...]
       from the tree alone: a remote tools.zip with each game's kit placed over it (Kits.place) holds what a bundled tools.zip holds of the game.
   kits.py diff <old manifest> <new manifest> [--kits <dir>...]
@@ -45,6 +46,9 @@ on a phone. Python 3 and its standard library only; every command exits non-zero
       the list and the mod kits into the test app's cache over adb, for a test without GitHub.
   kits.py tag [<version>]
       the kits release of an app version's line (default peanuts/VERSION): kits for 0.1.x, kits-<major>.<minor> from 0.2.0 on (Kits.tag).
+  kits.py min-app <version> <dir>
+      each kit's minimum app version in <dir> (nxKits' kits of a release of <version>): the highest of its line's X.Y.0 and the first app versions
+      (peanuts/kits/first-versions.tsv) of what it holds; nxKits writes it into the manifest from 0.2.0 on, and verify checks it.
   kits.py keygen <private key file>
       a new signing key: the private half to that file, outside the repository (whoever publishes the kits keeps it), the public half to
       peanuts/kits/signing-key.pub, which every remote APK carries.
@@ -74,7 +78,10 @@ BAKED_INDEX = 'android/app/build/generated/nxkits/assets/kits/index.tsv'   # and
 GAME_NOTES = 'peanuts/kits/games'   # each game's versions and what each changed
 NOTES_HEAD = '# kit notes\tformat 1'
 HISTORY_HEAD = '# build kit history\tformat 1'
-MANIFEST_COLUMNS = '# title ID\tversion\tfile\tsize\tsha256\tbuild\tplay'   # and baseline from 0.2.0 on (has_baselines)
+MANIFEST_COLUMNS = '# title ID\tversion\tfile\tsize\tsha256\tbuild\tplay'   # and baseline and min_app from 0.2.0 on (has_baselines)
+FIRSTS = 'peanuts/kits/first-versions.tsv'   # what a kit may hold that an app reads only from some version on, and that version (min_app)
+FIRSTS_HEAD = '# first app versions\tformat 1'
+APP = re.compile(r'\d{1,6}\.\d{1,6}\.\d{1,6}(?:\.\d{1,6})?')   # an app version as a manifest's min_app column names it (X.Y.Z, a hotfix X.Y.Z.W)
 SIGNING_KEY = 'peanuts/kits/signing-key.pub'   # the releases' public key a remote APK carries (build.gradle NX_KITS_KEY, Kits.signed)
 MAX_KIT = 64 << 20   # Kits.MAX_KIT: the app takes no manifest with a larger kit, so one would stop every game's kits
 TEST_APP = 'dev.nxnative.android.test.peanuts'   # never the Peanuts Native release (dev.nxnative.android.peanuts): players' data
@@ -284,18 +291,22 @@ def read_manifest(path):
         if line.startswith('#'):
             continue
         c = line.split('\t')
-        if (len(c) not in (7, 8) or not ID.fullmatch(c[0]) or not VERSION.fullmatch(c[1]) or not re.fullmatch(r'kit-[0-9A-F]{16}-[0-9a-f]{12}\.zip', c[2])
-                or not re.fullmatch(r'[1-9][0-9]{0,9}', c[3]) or not all(re.fullmatch('[0-9a-f]{64}', x) for x in c[4:7]) or c[7:] and not EPOCH.fullmatch(c[7])):
-            raise Problem(f'{path}:{n}: not a manifest row (title ID, version, file, size, SHA-256, build digest, play digest, and from 0.2.0 on the baseline)')
+        if (len(c) not in (7, 8, 9) or not ID.fullmatch(c[0]) or not VERSION.fullmatch(c[1]) or not re.fullmatch(r'kit-[0-9A-F]{16}-[0-9a-f]{12}\.zip', c[2])
+                or not re.fullmatch(r'[1-9][0-9]{0,9}', c[3]) or not all(re.fullmatch('[0-9a-f]{64}', x) for x in c[4:7]) or c[7:] and not EPOCH.fullmatch(c[7])
+                or c[8:] and not APP.fullmatch(c[8])):
+            raise Problem(f'{path}:{n}: not a manifest row (title ID, version, file, size, SHA-256, build digest, play digest, and from 0.2.0 on the baseline and '
+                          'the minimum app version)')
         if c[0] in rows:
             raise Problem(f'{path}:{n}: {c[0]} has a row already')
-        rows[c[0]] = dict(id=c[0], version=c[1], file=c[2], size=int(c[3]), sha256=c[4], build=c[5], play=c[6], **({'baseline': int(c[7])} if c[7:] else {}))
+        rows[c[0]] = dict(id=c[0], version=c[1], file=c[2], size=int(c[3]), sha256=c[4], build=c[5], play=c[6], **({'baseline': int(c[7])} if c[7:] else {}),
+                          **({'min_app': c[8]} if c[8:] else {}))
     return dict(app=m[1], commit=m[2], line=lines[0]), rows
 
 
 def manifest_text(line, rows):
-    columns = MANIFEST_COLUMNS + ('\tbaseline' if any('baseline' in r for r in rows.values()) else '')
-    return '\n'.join([line, columns] + ['\t'.join(str(r[k]) for k in ('id', 'version', 'file', 'size', 'sha256', 'build', 'play', 'baseline') if k in r) for r in rows.values()]) + '\n'
+    extra = [k for k in ('baseline', 'min_app') if any(k in r for r in rows.values())]
+    return '\n'.join([line, MANIFEST_COLUMNS + ''.join('\t' + k for k in extra)]
+                     + ['\t'.join(str(r[k]) for k in ('id', 'version', 'file', 'size', 'sha256', 'build', 'play', *extra) if k in r) for r in rows.values()]) + '\n'
 
 
 def one_manifest(d):
@@ -335,16 +346,45 @@ def read_kit(path):
         raise Problem(f'{Path(path).name}: not a zip ({e})')
 
 
-def kit_tsv(g, files, hashes=None):
-    """kit.tsv as nxKits writes it for these files (every entry but kit.tsv), with the build digest (dm/games/) and the play digest (profiles/). hashes: the files'
-    SHA-256s, their own when None (kit_digest)"""
+def kit_tsv(g, files, hashes=None, shaders=True):
+    """kit.tsv as nxKits writes it for these files (every entry but kit.tsv), with the build digest (dm/games/), the play digest (profiles/) and the shader
+    inputs digest (shader_inputs). hashes: the files' SHA-256s, their own when None; shaders=False: without the shader inputs row, which the files decide (kit_digest)"""
     names = sorted(files)
     hashes = hashes or {n: sha(files[n]) for n in names}
     digest = lambda part: sha(''.join(f'{n}\t{hashes[n]}\n' for n in names if n.startswith(part) and not is_delta(n)).encode('utf-8'))
     build, play = digest('dm/games/'), digest('profiles/')
     profile = files.get(f'profiles/{g}.profile.bin')
     head = ['format\t1', f'title_id\t{g}', f'profile_schema\t{profile[:8].hex() if profile else ""}', f'build\t{build}', f'play\t{play}']
+    head += [f'shader_inputs\t{shader_inputs(g, files)}'] * shaders
     return '\n'.join(head + [f'file\t{n}\t{hashes[n]}' for n in names]) + '\n', build, play
+
+
+def shader_inputs(g, files):
+    """A kit's shader inputs digest from its own files, as build.gradle's shaderInputsOf makes it from the tree for the game index: a guest Vulkan game's lock
+    (guest_spirv, guest_vulkan), else dmsh_chain.py's inputs (its shader tables and game.tsv's nvn_* and shader_* rows), which a library's inputs.tsv names.
+    The app checks the pack's library and a newer kit against it (Pack.libraryProblem, Kits.fix)"""
+    gd = f'dm/games/{g}/'
+    for key, form in (('guest_spirv', 'spirv'), ('guest_vulkan', 'vulkan')):
+        rows = [line.rstrip('\t').split('\t')[1:] for line in files.get(gd + 'game.tsv', b'').decode('utf-8').splitlines() if line.startswith(key + '\t')]
+        if rows:
+            return f'{form}:' + (':'.join(rows[0]) if form == 'spirv' else rows[0][0])
+    for p in ('dm/games', 'dm/gfx/tools'):
+        if str(REPO / p) not in sys.path:
+            sys.path.insert(0, str(REPO / p))
+    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True   # no dm/games/__pycache__: release-kits.sh wants dm/games as committed, ignored files too
+    try:
+        import dmsh_chain
+        import game as profile
+    finally:
+        sys.dont_write_bytecode = before
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t) / g
+        d.mkdir()
+        (d / 'game.tsv').write_bytes(files.get(gd + 'game.tsv', b''))   # none (no kit nxKits makes): a profile of no rows
+        for n in dmsh_chain.INPUT_TABLES:
+            if gd + n in files:
+                (d / n).write_bytes(files[gd + n])
+        return dmsh_chain.inputs(profile.Game(d))
 
 
 def kit_listing(path, g):
@@ -526,6 +566,7 @@ def verify(repo, d, complete=False, only=(), allow_dev_seeds=False):
         out += check_kit(repo, d, row, r, seeds, repo / GENERATED if default else None, allow_dev_seeds)
     out += stale(repo, d, rows)
     out += check_baselines(repo, d, head['app'], rows)
+    out += check_min_app(repo, d, head['app'], rows)
     named = {row['file'] for row in rows.values()}
     out += [f'{z.name}: a kit no manifest row names' for z in sorted(d.glob('kit-*.zip')) if z.name not in named]
     if complete:
@@ -824,7 +865,7 @@ def kit_digest(repo, g, files):
     hashes, seed = {n: sha(b) for n, b in files.items()}, prewarm(repo).get(g)
     if seed and f'profiles/{g}.seed' in hashes:
         hashes[f'profiles/{g}.seed'] = seed
-    return sha(kit_tsv(g, files, hashes)[0].encode('utf-8'))
+    return sha(kit_tsv(g, files, hashes, shaders=False)[0].encode('utf-8'))
 
 
 def stale(repo, d, rows):
@@ -915,7 +956,17 @@ def people(repo, commits):
     left out and named on stderr; who only landed a commit (its committer) is no author of it"""
     authors, prs = [], []
     login = lambda mail: (re.fullmatch(r'(?:\d+\+)?([A-Za-z0-9-]+)@users\.noreply\.github\.com', mail) or [None, None])[1]
-    ask = lambda path, jq: subprocess.run(['gh', 'api', path, '--jq', jq], cwd=repo, capture_output=True, text=True).stdout.split() if shutil.which('gh') else []
+
+    def ask(path, jq):
+        """gh api's answer, split; nothing without gh, and nothing when the call fails, which stderr says: its error output is no login and no pull request"""
+        if not shutil.which('gh'):
+            return []
+        r = subprocess.run(['gh', 'api', path, '--jq', jq], cwd=repo, capture_output=True, text=True)
+        if r.returncode:
+            why = (r.stderr.strip() or r.stdout.strip() or f'exit {r.returncode}').splitlines()[0]
+            print(f'kits.py: gh api {path} failed ({why}): nothing from GitHub for it', file=sys.stderr)
+            return []
+        return r.stdout.split()
     for c in commits:
         mail, committer, subject, also = git(repo, 'show', '-s', '--format=%ae%n%ce%n%s%n%(trailers:key=Co-authored-by,valueonly,separator=%x09)', c).split('\n')[:4]
         base = 'repos/{owner}/{repo}/commits/' + c
@@ -1056,6 +1107,126 @@ def baseline_notes(g, changed, old_game, new_game, note):
     return [row] if note[0] == 'fixed' and set(changed) == {'game.tsv'} and rest(old_game) == rest(new_game) else [note, row]
 
 
+# ----- the minimum app version: the oldest app of the kit's line that reads everything the kit holds (BUILD-KITS.md, "Minimum app version")
+
+def app_key(v):
+    """An app version as numbers to compare (X, Y, Z, W), None when it is not one (a bring-up build's 0.1-bringup)"""
+    m = re.match(r'(\d{1,6})\.(\d{1,6})(?:\.(\d{1,6}))?(?:\.(\d{1,6}))?(?!\d)', v or '')
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+
+
+def app_text(k):
+    return '.'.join(map(str, k[:3] if not k[3] else k))
+
+
+def read_firsts(repo):
+    """FIRSTS as {(what, name): first app version}: patch_format, patch_row, binding_key and patch_rule for what the patch table reader takes (nso_match.read_patch_table),
+    profile_schema for the first 8 bytes of a profile.bin (its magic and schema, the host's profile_rt.c reads one schema only); Problem when not well formed"""
+    p = Path(repo) / FIRSTS
+    lines = p.read_text(encoding='utf-8').split('\n') if p.is_file() else []
+    if not lines or lines[0] != FIRSTS_HEAD:
+        raise Problem(f'{FIRSTS}: no list of first app versions ("{FIRSTS_HEAD}" first)')
+    out = {}
+    for n, line in enumerate(lines[1:], 2):
+        if not line or line.startswith('#'):
+            continue
+        c = line.split('\t')
+        if len(c) != 3 or c[0] not in ('patch_format', 'patch_row', 'binding_key', 'patch_rule', 'profile_schema') or not c[1] or not APP.fullmatch(c[2]) or (c[0], c[1]) in out:
+            raise Problem(f'{FIRSTS}:{n}: not a row (patch_format, patch_row, binding_key, patch_rule or profile_schema, its name, the first app version X.Y.Z), or a second one')
+        out[(c[0], c[1])] = c[2]
+    return out
+
+
+def reader_knows(repo):
+    """What this tree's patch table reader takes, as (what, name): its format, its row kinds, the keys of a binding row and the rules a rule row names. Read
+    from the source (dm/tools/nso_match.py: PATCH_TABLE_FORMAT, BINDING_KEYS, PATCH_RULES, read_patch_table's kinds), so a new kind has its first app version
+    before a kit uses it"""
+    import ast
+    tree = ast.parse((Path(repo) / 'dm/tools/nso_match.py').read_text(encoding='utf-8'))
+    const = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'read_patch_table')
+    want = next(n.value for n in ast.walk(fn) if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'want' for t in n.targets))
+    kinds = ['binding'] + [ast.literal_eval(k) for k in want.keys]
+    return ({('patch_format', ast.literal_eval(const['PATCH_TABLE_FORMAT']))} | {('patch_row', k) for k in kinds}
+            | {('binding_key', k) for k in ast.literal_eval(const['BINDING_KEYS'])} | {('patch_rule', r) for r in ast.literal_eval(const['PATCH_RULES'])})
+
+
+def kit_holds(g, files):
+    """What of FIRSTS a kit's files hold, as (what, name): its patches.tsv's format, row kinds, binding keys and rules, and its profile.bin's form"""
+    out = set()
+    tables, profile = files.get(f'dm/games/{g}/patches.tsv'), files.get(f'profiles/{g}.profile.bin')
+    first = True
+    for line in (tables or b'').decode('utf-8', 'replace').split('\n'):
+        if not line.strip() or line.startswith('#'):
+            continue
+        k, *c = line.split('\t')
+        if first:
+            if k != 'format' or not c:
+                raise Problem(f'{g}: its patches.tsv does not start with its format row')
+            out.add(('patch_format', c[0]))
+            first = False
+            continue
+        out.add(('patch_row', k))
+        if k == 'binding':
+            out |= {('binding_key', x.split('=', 1)[0]) for x in c}
+        elif k == 'rule' and c:
+            out.add(('patch_rule', c[0]))
+    if profile:
+        out.add(('profile_schema', profile[:8].hex()))
+    return out
+
+
+def min_app(version, holds, firsts, g=''):
+    """The minimum app version of a kit of a release of version: the highest of its line's first version (X.Y.0) and the first versions of what it holds. The line's,
+    not the release's, so a kit fix built on a later tree of the line still reaches every app of the line that reads it. Problem for what FIRSTS lacks"""
+    k = app_key(version)
+    if k is None:
+        raise Problem(f'{version}: no X.Y app version, so no line')
+    missing = sorted(holds - firsts.keys())
+    if missing:
+        raise Problem(f'{g + ": " if g else ""}{", ".join(w + " " + n for w, n in missing)}: not in {FIRSTS}, so no app version is known to read it: add its first app version')
+    return app_text(max([(k[0], k[1], 0, 0)] + [app_key(firsts[h]) for h in holds]))
+
+
+def check_min_app(repo, d, app, rows):
+    """What is wrong with the minimum app versions: from 0.2.0 on each manifest row names its kit's (min_app), none before; FIRSTS names exactly what the tree's reader
+    takes (and the profile forms); each kit holds only what FIRSTS names"""
+    firsts, out = read_firsts(repo), []
+    knows = reader_knows(repo)
+    reader = {h for h in firsts if h[0] != 'profile_schema'}
+    out += [f'{FIRSTS}: the patch table reader takes {w} {n}, which has no row: add its first app version' for w, n in sorted(knows - reader)]
+    out += [f'{FIRSTS}: {w} {n}, which the patch table reader does not take' for w, n in sorted(reader - knows)]
+    for g, row in rows.items():
+        m = row.get('min_app')
+        if (m is None) == has_baselines(app):
+            out.append(f'{g}: its manifest row has no minimum app version: run kits.py build again (nxKits writes it)' if m is None else
+                       f'{g}: its manifest row has a minimum app version, which a manifest of {app} has not (the tools of {app} read seven columns)')
+        if not has_baselines(app):
+            continue   # a 0.1.x manifest names none, and no 0.1 app reads one
+        try:
+            files = read_kit(Path(d) / row['file'])[1]
+        except Problem:
+            continue   # no kit, or not a zip: check_kit says so
+        try:
+            want = min_app(app, kit_holds(g, files), firsts, g)
+        except Problem as e:
+            out.append(str(e))
+            continue
+        if m is not None and m != want:
+            out.append(f'{g}: the manifest says minimum app version {m}, its kit {want}')
+    return out
+
+
+def min_apps(repo, d, version):
+    """Each kit's minimum app version in d (nxKits' kits, before its manifest): title ID, version, for nxKits to write the column"""
+    firsts = read_firsts(repo)
+    out = []
+    for z in sorted(Path(d).glob('kit-*.zip')):
+        g = z.name[4:20]
+        out.append(f'{g}\t{min_app(version, kit_holds(g, read_kit(z)[1]), firsts, g)}')
+    return out
+
+
 # ----- signing
 
 def openssl(*args):
@@ -1118,8 +1289,9 @@ def merge(published, new, only):
         if g not in rn:
             raise Problem(f'{g}: not in {new}')
         rp[g] = rn[g]
-    if len({'baseline' in r for r in rp.values()}) > 1:
-        raise Problem(f'{published} and {new}: rows with and without a baseline, which no manifest has (build the fix from the release\'s tree)')
+    for k, what in (('baseline', 'a baseline'), ('min_app', 'a minimum app version')):
+        if len({k in r for r in rp.values()}) > 1:
+            raise Problem(f'{published} and {new}: rows with and without {what}, which no manifest has (build the fix from the release\'s tree)')
     return manifest_text(hn['line'], rp)
 
 
@@ -1433,6 +1605,7 @@ def main(argv=None):
     p = m.add_parser('merge'); p.add_argument('published'); p.add_argument('new')
     p = m.add_parser('install'); p.add_argument('dir', nargs='?'); p.add_argument('--serial', required=True)
     p = sub.add_parser('tag'); p.add_argument('version', nargs='?')
+    p = sub.add_parser('min-app'); p.add_argument('version'); p.add_argument('dir')
     p = sub.add_parser('keygen'); p.add_argument('private')
     p = sub.add_parser('sign'); p.add_argument('private'); p.add_argument('files', nargs='+')
     a = ap.parse_args(argv)
@@ -1491,6 +1664,8 @@ def main(argv=None):
                 raise Problem(f'{len(left)} games without')
         elif a.cmd == 'tag':
             print(release_tag(a.version or version_of(repo)))
+        elif a.cmd == 'min-app':
+            print('\n'.join(min_apps(repo, a.dir, a.version)))
         elif a.cmd == 'history':
             (Path(a.file).write_text(history_text(repo), encoding='utf-8', newline='\n') if a.file else sys.stdout.write(history_text(repo)))
         elif a.cmd == 'published':

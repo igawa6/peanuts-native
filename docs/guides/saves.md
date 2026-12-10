@@ -45,6 +45,17 @@ The game's ⋯ button › **Import save** asks for:
 Both are picked with the system picker, from anywhere the picker reaches. As with a restore, the current save is
 backed up first. A file or folder that cannot be read as a save changes nothing.
 
+<!-- PEANUTS: a Switch emulator's save folder (issue #375) -->
+**From a Switch emulator** (Eden and the like): an emulator keeps every game's save in one tree,
+`user/save/0000000000000000/<user>/<title ID>/`, one `<user>` folder for each of its users. Pick the game's own
+folder (the one named by its title ID), the `<user>` folder, or the emulator's whole save folder: the app looks for
+this game's folder in what you picked and imports that. When several of the emulator's users have a save of the game,
+it lists them, the newest first, each with its files, size and the time it was last saved, and you pick one. Only
+this game's folders are copied into the app, however much the picked folder holds. A folder
+that holds other games' saves and none of this game, or only the emulator's device save of it (its all-zero user), is
+refused, and nothing is changed. To import another user's save
+as well, add a user in Settings › **Users**, pick that user on the game's Saves tab, and import again.
+
 ## A save folder that is gone
 
 If you picked a save folder in **Folders** and it was deleted or moved, the app does not make a new empty save there.

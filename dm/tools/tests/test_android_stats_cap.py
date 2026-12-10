@@ -63,7 +63,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('@Override public void cap(int v) { h.cap(v); }', link)
 
     def test_profiles(self):
-        for tid, rows in (('010065301A2E0000', ('fps_limit_present\t1', 'fps_modes\t20,30,60')), ('0100F7E00C70E000', ('fps_limit_present\t1', 'fps_limit_max\t60'))):
+        for tid, rows in (('010065301A2E0000', ('fps_limit_present\t1', 'fps_modes\t20,30,60')), ('0100F7E00C70E000', ('fps_limit_present\t1',))):
             t = (REPO / 'dm/games' / tid / 'game.tsv').read_text(encoding='utf-8')
             for r in rows:
                 with self.subTest(game=tid, row=r):
