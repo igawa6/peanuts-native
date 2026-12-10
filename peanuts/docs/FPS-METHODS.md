@@ -46,6 +46,7 @@ A game can combine methods: Demon Slayer 2 uses an Unreal limiter by name plus W
 - A method-C Unreal limiter by name is not guaranteed on UE 4.18: Yoshi's Crafted World 1.0.1 has `t.MaxFPS` and `nvn.SyncInterval` in `main` (UTF-32), but `ue_cvar.py` reports both "not registered" because Good-Feel's registration shape differs from DRAGON QUEST XI S. Check the rewrite log's `Unreal console variables` line before planning on `fps_target`; a time-based UE game can still take method B.
 
 - Method C fails on an Unreal build whose `TCHAR` is 8-bit: Hogwarts Legacy 1.0.5 (UE 4.27.2) keeps its console variable names in ASCII, `ue_cvar.py` finds none (no `UE_CVAR` rows in `main.fixups.tsv`), so `fps_target` does nothing. Its exact build was in the Warehouse, so method D's pointer rows (`target_f32`, `frame_ms_f32`, `zero_i32`, each `<ptr>/0x0` with 2 copies) did the job (2026-11-22).
+- Unreal Engine 5.8.1 passes a console variable's name to its constructor in `x2`, not `x1` (Professor Layton and the New World of Steam 1.0.1, `01007E301AA90000`): `ue_cvar.py` found nothing registered until it read that form (the constructor still keeps the value pointer at `+0x10`). When `ue_cvar.py` says "not registered" for a name `main` holds in UTF-16, disassemble one reference of the name before writing a patch.
 
 ## Learning loop (do this after every game)
 
