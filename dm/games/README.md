@@ -229,6 +229,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Pokémon Violet](01008F6008C5E000/README.md) | `01008F6008C5E000` | 1.0.0, 4.0.0 | 13.3.5, 13.3.13 | Game Freak's Trinity engine | NVN <!-- PEANUTS: Android bring-up on 4.0.0 --> |
 | [Portal](01007BB017812000/README.md) | `01007BB017812000` | 1.0.3 | 13.3.0 | Valve's Source engine (28 NROs) | NVN |
 | [Portal 2](0100ABD01785C000/README.md) | `0100ABD01785C000` | 1.0.3 | 13.3.0 | Valve's Source engine (21 NROs) | NVN |
+| [Professor Layton and the New World of Steam](01007E301AA90000/README.md) | `01007E301AA90000` | 1.0.1 | 21.4.2 | Unreal Engine 5.8.1 (IoStore) | NVN <!-- PEANUTS: Peanuts-only profile, not yet run on a phone --> |
 | [Raging Loop](010020400E1C2000/README.md) | `010020400E1C2000` | 1.0.0 (base) | 7.3.2 | Unity 2018.3.10f1 IL2CPP | NVN |
 | [Resident Evil 4](010099A00BC1E000/README.md) | `010099A00BC1E000` | v131072 | 5.4.0 | Capcom's RE4 HD code on nn::gfx (CRI Atom / Mana) | NVN |
 | [Resident Evil 6](01002A000CD48000/README.md) | `01002A000CD48000` | 2.0.0 | 6.5.0 | Capcom MT Framework | NVN <!-- PEANUTS(upstream-candidate) --> |

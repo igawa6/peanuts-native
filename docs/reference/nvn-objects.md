@@ -777,7 +777,7 @@ Games read this count as a position in their own command memory and size their h
 
 - **Symptom:** `[RED] NVN unimplemented function called: nvnWindowBuilderGetPresentInterval` once, while the game sets up its window (not fatal: the stub returned 0).
 - **Fix:** implemented: the interval the builder's `SetPresentInterval` stored (`SetDefaults`: 1). The setter already stores 1 when an FPSLocker row owns the interval, so the getter follows the same rule as `nvnWindowGetPresentInterval`.
-- **Found on:** Professor Layton and the New World of Steam (`01007E301AA90000`, SDK 21.4.2, Unreal Engine 5.8.1).
+- **Found on:** [Professor Layton and the New World of Steam](../../dm/games/01007E301AA90000/README.md) (SDK 21.4.2, Unreal Engine 5.8.1).
 
 ### Images registered on their own
 
