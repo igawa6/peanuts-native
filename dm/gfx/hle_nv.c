@@ -11,8 +11,25 @@ struct nv_allocator g_nv_alloc, g_nv_devtools_alloc;
 static struct { void *mem; unsigned long size; int inited; } g_nv_pool;
 
 #define WHY "NVN has been replaced wholesale with a host null device, so the driver glue layer has nothing to do"
+// PEANUTS begin: the SDK's own movie player (a module that defines movie::SetAllocator: Android's media framework over NVMM) runs natively and takes its objects from the driver's NvOs
+// heap (android::HeapObject::operator new → NvOsAlloc), which is the allocator given here. Recorded only, NvOsAlloc returned null and the player constructed an AMessage at address 0
+// (Ben 10, SDK 1.6.0, at the first logo movie). The SDK's own function only stores the callbacks and points the NvOs table at them, so it runs too in such a process
+#define NV_SET_ALLOC "_ZN2nv20SetGraphicsAllocatorEPFPvmmS0_EPFvS0_S0_EPFS0_S0_mS0_ES0_"
+static void nv_native_allocator(nv_alloc_fn a, nv_free_fn f, nv_realloc_fn r, void *u) {
+    static int given;   // once: the SDK's function refuses a second allocator, and the host's nv::FinalizeGraphics leaves the driver's pointers set
+    if (given) return;
+    void (*set)(nv_alloc_fn, nv_free_fn, nv_realloc_fn, void *) = NULL; int player = 0;
+    for (int i = 0; i < g_nmod; i++) {
+        if (module_sym(&g_mod[i], "_ZN5movie12SetAllocatorEPFPvmmS0_EPFvS0_S0_EPFS0_S0_mS0_ES0_")) player = 1;
+        void *p = module_sym(&g_mod[i], NV_SET_ALLOC); if (p) set = p;
+    }
+    if (!player || !set) return;
+    given = 1; set(a, f, r, u);
+    LOG("nv::SetGraphicsAllocator: also given to the SDK's own driver heap (NvOsAlloc), for its native movie player");
+}
+// PEANUTS end
 HLE_FORCE("_ZN2nv20SetGraphicsAllocatorEPFPvmmS0_EPFvS0_S0_EPFS0_S0_mS0_ES0_", WHY "; allocator recorded in g_nv_alloc",
-          void, h_nv_SetAlloc, nv_alloc_fn a, nv_free_fn f, nv_realloc_fn r, void *u) { g_nv_alloc = (struct nv_allocator){a, f, r, u}; }
+          void, h_nv_SetAlloc, nv_alloc_fn a, nv_free_fn f, nv_realloc_fn r, void *u) { g_nv_alloc = (struct nv_allocator){a, f, r, u}; nv_native_allocator(a, f, r, u); }
 HLE_FORCE("_ZN2nv28SetGraphicsDevtoolsAllocatorEPFPvmmS0_EPFvS0_S0_EPFS0_S0_mS0_ES0_", WHY "; allocator recorded in g_nv_devtools_alloc",
           void, h_nv_SetDevAlloc, nv_alloc_fn a, nv_free_fn f, nv_realloc_fn r, void *u) { g_nv_devtools_alloc = (struct nv_allocator){a, f, r, u}; }
 HLE_FORCE("_ZN2nv18InitializeGraphicsEPvm", WHY "; pool recorded for nv::GetGraphicsMemoryInfo", void, h_nv_Init, void *mem, unsigned long size) {

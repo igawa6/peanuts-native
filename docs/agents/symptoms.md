@@ -413,6 +413,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 ## Movies
 
 - `FATAL movie: missing SDK symbol _ZNK5movie6Buffer4DataEv` and an abort (`CRASH sig=6`) when the game's first movie starts. → [SDK 1.3.1's movie::Buffer getters without const](../reference/movies.md#sdk-131s-moviebuffer-getters-without-const)
+- `CRASH sig=11 addr=0 pc=subsdk2+0x73b80` a few seconds after boot, when the first movie starts; the caller is the SDK's own media framework (`android::AMessage`, `NuCachedSource2`). → [The movie player constructs its first message at address 0](../reference/movies.md#the-movie-player-constructs-its-first-message-at-address-0)
 - abort in NVIDIA's video path (`NvRmChannelOpen` → `NvOsDrvOpen`). → [The SDK's hardware decoder opens nvdrv](../reference/movies.md#the-sdks-hardware-decoder-opens-nvdrv)
 - the game waits forever at a movie (Engage's 94 s opening `S01F.webm`; frames keep presenting, nothing happens). → [`movie::Decoder` taken over as a MediaCodec-style protocol](../reference/movies.md#moviedecoder-taken-over-as-a-mediacodec-style-protocol)
 - a movie in grey with vertical bands of colour, its luma sharp; or a read far outside guest memory at `main+0x344f74` on the first movie picture (CRI Sofdec2's NV12 → RGB conversion). → [Output format keys (`md_format`)](../reference/movies.md#output-format-keys-md_format)

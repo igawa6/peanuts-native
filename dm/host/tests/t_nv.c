@@ -2,6 +2,15 @@
 #include "../../gfx/hle_nv.c"
 #include <assert.h>
 
+// The modules nv::SetGraphicsAllocator looks through: a driver module with the SDK's own function and, when `player` is on, one with the movie player's
+module_t *g_mod; int g_nmod;
+static module_t mods[2]; static int player, sdk_calls; static void *sdk_user;
+static void sdk_set(nv_alloc_fn a, nv_free_fn f, nv_realloc_fn r, void *u) { (void)a; (void)f; (void)r; sdk_calls++; sdk_user = u; }
+void *module_sym(module_t *m, const char *name) {
+    if (m == &mods[0] && strstr(name, "SetGraphicsAllocator")) return (void *)sdk_set;
+    if (m == &mods[1] && player && !strncmp(name, "_ZN5movie12SetAllocator", 23)) return (void *)sdk_set;
+    return NULL;
+}
 static int sdk;
 int dm_sdk_major(void) { return sdk; }
 
@@ -29,6 +38,14 @@ int main(void) {
         h_nv_Fin();
         check(majors[i], 0);
     }
+    g_mod = mods; g_nmod = 2;
+    h_nv_SetAlloc(NULL, NULL, NULL, &player);
+    assert(g_nv_alloc.user == &player && sdk_calls == 0);   // no movie player: recorded only
+    player = 1;
+    h_nv_SetAlloc(NULL, NULL, NULL, &sdk_calls);
+    assert(g_nv_alloc.user == &sdk_calls && sdk_calls == 1 && sdk_user == &sdk_calls);   // with the player the SDK's own function runs too
+    h_nv_SetAlloc(NULL, NULL, NULL, &player);
+    assert(g_nv_alloc.user == &player && sdk_calls == 1);   // and only once
     puts("NV memory: the 0x20-byte record on SDK 10 and older, 0x40 bytes from SDK 11 on, pool figures in both");
     return 0;
 }
