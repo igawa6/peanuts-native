@@ -256,6 +256,10 @@ static void read_layout(module_t *m, const char *dir) {
         else if (!strcmp(key, "FPS_LIMIT_STATE_OFF")) m->fps_limit_state_off = v;
         else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
         else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
+        else if (!strcmp(key, "UE_MALLOC_SELF")) m->ue_malloc_self = v;
+        else if (!strcmp(key, "UE_MALLOC_SELF_PTR")) m->ue_malloc_self_ptr = v;
+        else if (!strcmp(key, "UE_TLS_ALLOC")) m->ue_tls_alloc = v;
+        else if (!strcmp(key, "UE_TLS_FREE")) m->ue_tls_free = v;
         else if (!strcmp(key, "UE3_GMALLOC_OBJ")) m->ue3_gmalloc_obj = v;   // PEANUTS: rule ue3_gmalloc (hle_uemalloc.c)
         else if (!strcmp(key, "UE3_GMALLOC_VT")) m->ue3_gmalloc_vt = v;
         else if (!strcmp(key, "UE3_GMALLOC_CUT")) m->ue3_gmalloc_cut = v;

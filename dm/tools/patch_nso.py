@@ -246,6 +246,8 @@ elif fps_target_why.startswith('[RED] '): print(f'[RED] {NAME}: {fps_target_why[
 # the object its own allocator's vtable there (dm/host/hle_uemalloc.c), whose place and slot layout the fixups table names (UE_MALLOC_VT, UE_MALLOC_SLOT)
 import ue_malloc
 UE_CALLS, UE_VT, UE_SLOT, ue_why = ue_malloc.find(bytes(IMG), TEXT_END, RO_OFF, DATA_OFF)   # PEANUTS: every constructor call (#290)
+UE_TLS = ue_malloc.tls_pair(bytes(IMG), TEXT_END, UE_CALLS) if UE_CALLS else None   # the thread-local allocator pair over the cut object (UE 5.8.1; hle_uemalloc.c)
+UE_SELF = ue_malloc.self_stores(bytes(IMG), TEXT_END, UE_CALLS)   # GMalloc and the GOT slot of its fixed-location pointer, which the cut constructor would have set (UE 5.8.1)
 if UE_CALLS:
     for call_off in UE_CALLS:
         cuts.append((call_off, bytes(IMG[call_off:call_off + 4]).hex(), struct.pack('<I', NOP).hex(), f'{ue_why}: the constructor call at {call_off:#x} → nop, gate OBS_UE_MALLOC on it (ue_malloc.py)'))
@@ -2923,6 +2925,8 @@ with open(P('fixups.tsv'), 'w', encoding='utf-8', newline='\n') as f:
         key = 'FPS_LIMIT_STATE_OFF' if LIMIT_STATE else 'FPS_STATE_OFF'
         f.write(f'# {key}\t{FS_STATE_OFF:#x}\n')
     if OOT_PATCHES: f.write('# OOT_PATCHES\t1\n')
+    if UE_SELF[0]: f.write(f'# UE_MALLOC_SELF\t{UE_SELF[0]:#x}\n# UE_MALLOC_SELF_PTR\t{UE_SELF[1]:#x}\n')   # what the cut constructor would have published (ue_malloc.self_stores)
+    if UE_TLS: f.write(f'# UE_TLS_ALLOC\t{UE_TLS[0]:#x}\n# UE_TLS_FREE\t{UE_TLS[1]:#x}\n')   # the thread-local allocator pair over the cut object (ue_malloc.tls_pair)
     if UE_CALLS: f.write(f'# UE_MALLOC_VT\t{UE_VT:#x}\n# UE_MALLOC_SLOT\t{UE_SLOT:#x}\n')   # PEANUTS: UE_CALLS. Unreal's FMallocBinned3 (ue_malloc.py): its vtable and the slot of its name getter, which names the slot layout
     if UE3_GMALLOC: f.write(f'# UE3_GMALLOC_OBJ\t{UE3_GMALLOC[0]:#x}\n# UE3_GMALLOC_VT\t{UE3_GMALLOC[1]:#x}\n# UE3_GMALLOC_CUT\t{UE3_GMALLOC[2]:#x}\n')   # UE3's GMalloc setup cut (rule ue3_gmalloc): the object, its vtable and the cut, for the host's allocator (hle_uemalloc.c)
     if FPS_TARGET_PTR is not None: f.write(f'# FPS_TARGET_PTR\t{FPS_TARGET_PTR:#x}\n# FPS_TARGET_FIELD\t{FPS_TARGET_FIELD:#x}\n')   # a target frame rate the game steps by (fps_target.py)
