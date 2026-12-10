@@ -32,7 +32,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.1.11 includes 153 games, and 43 more are coming in 0.2.0 (marked in the table). The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.1.11 includes 153 games, and 44 more are coming in 0.2.0 (marked in the table). The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -135,6 +135,7 @@ Peanuts Native 0.1.11 includes 153 games, and 43 more are coming in 0.2.0 (marke
 | Mina the Hollower | `0100DCD01F306000` | 1.0.0 | No |  |
 | Minecraft Dungeons II | `0100A7C01B792000` | 1.1.3.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Monster Hunter Rise (coming in 0.2.0) | `0100B04011742000` | 16.0.2 | No | <a href="https://github.com/bombastompa"><img src="https://img.shields.io/badge/bombastompa-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="bombastompa"></a><br><a href="https://github.com/stiben7"><img src="https://img.shields.io/badge/stiben7-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="stiben7"></a> |
+| Monster Hunter Stories 2: Wings of Ruin (coming in 0.2.0) | `0100E21011446000` | 1.5.2 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
 | Monster Sanctuary | `0100A0F00DA68000` | 2.1.0 | Yes |  |
 | MotoGP 25 | `01006C7021024000` | 1.0.4 | No | <a href="https://github.com/ridhanwara"><img src="https://img.shields.io/badge/ridhanwara-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ridhanwara"></a> |
 | My Time at Sandrock | `0100B63016916000` | 1.4.2.0 | Yes |  |
@@ -652,7 +653,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/Alliance-Sky](https://github.com/Alliance-Sky)
 
-- **Brought to Peanuts Native:** OCTOPATH TRAVELER, Persona 4 Golden, Sea of Stars, Untitled Goose Game
+- **Brought to Peanuts Native:** Monster Hunter Stories 2: Wings of Ruin, OCTOPATH TRAVELER, Persona 4 Golden, Sea of Stars, Untitled Goose Game
 - **Graphics:** Dynamic state and push descriptors on Qualcomm's driver before 512.800, and background pipelines as a recommended setting. (#767, #907, #981)
 - **Speed:** Frame rates up to 120 fps in Sea of Stars and up to 60 in OCTOPATH TRAVELER, memory given back without stalls, and the memory saving mode only where it is needed. (#886, #937, #1194, #1239)
 - **Games:** Persona 4 Golden's Android results.

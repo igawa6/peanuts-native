@@ -179,7 +179,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 ### [Alliance-Sky](https://github.com/Alliance-Sky)
 
-- **Brought to Peanuts Native:** OCTOPATH TRAVELER, Persona 4 Golden, Sea of Stars, Untitled Goose Game
+- **Brought to Peanuts Native:** Monster Hunter Stories 2: Wings of Ruin, OCTOPATH TRAVELER, Persona 4 Golden, Sea of Stars, Untitled Goose Game
 - **Graphics:** Dynamic state and push descriptors on Qualcomm's driver before 512.800, and background pipelines as a recommended setting. (#767, #907, #981)
 - **Speed:** Frame rates up to 120 fps in Sea of Stars and up to 60 in OCTOPATH TRAVELER, memory given back without stalls, and the memory saving mode only where it is needed. (#886, #937, #1194, #1239)
 - **Games:** Persona 4 Golden's Android results.

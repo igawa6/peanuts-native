@@ -405,6 +405,8 @@ EXPECTED = {
     '0100E870163CA000': ('Batman: Arkham Asylum', 'limit', '-', 'own,60,40,30', 'own,60,40,30', 'own,60,40,30', '-', '-'),
     '01007B102141A000': ('The Legend of Heroes: Trails beyond the Horizon', 'limit', '-', 'own,60,30', 'own,60,30', 'own,60,30', '-', '-'),
     '010047000E9AA000': ('AO Tennis 2', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    # Monster Hunter Stories 2: Wings of Ruin on the 0.2.0 release list (2026-12-10): the profile's caps 30 to 60, 30 by default
+    '0100E21011446000': ('Monster Hunter Stories 2: Wings of Ruin', 'limit', '-', 'own,60,45,40,30', 'own,60,45,40,30', 'own,60,45,40,30', '-', '-'),
     # tapionallanaire's seven games on the 0.2.0 release list (2026-12-10): each game owns its pace (NBA 2K26 and Borderlands 3 hold their profile's 30)
     '0100D560102C8000': ('BioShock Infinite: The Complete Edition', 'target', '-', 'own', 'own', 'own', '60', '-'),
     '01007820196A6000': ('Red Dead Redemption', 'target', '-', 'own', 'own', 'own', '60', '-'),

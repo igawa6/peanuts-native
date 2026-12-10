@@ -339,6 +339,8 @@ The games tested for 0.1.1 were Link's Awakening, Echoes of Wisdom, Fire Emblem:
 
 0.2.0 also adds BioShock Infinite: The Complete Edition (update 1.0.1), Red Dead Redemption (1.0.7), NBA 2K26 (1.03), Tales of Eternia Remastered (2.1.0), Borderlands 3 Ultimate Edition (1.0.3), and Kingdom Hearts Final Mix and Kingdom Hearts II Final Mix (1.0.0, programs 1 and 3 of Kingdom Hearts HD 1.5+2.5 ReMIX), each played by its contributor on an Adreno handheld with Turnip; their notes under `dm/games/<title ID>/README.md` have the runs.
 
+0.2.0 also adds Monster Hunter Stories 2: Wings of Ruin (update 1.5.2), played on a Snapdragon 8 Gen 3 phone with Turnip 27.0.0-R2 and with Qualcomm's own driver, more than 30 minutes on each, at 30 fps, its frame rate on the Switch (40, 45 and 60 can be chosen).
+
 The 0.1.5 verification build was checked on an AYN Thor with Turnip v26.2.0 R5. Demon Slayer 2 reached the playable rooftop fight against Daki at about 30 fps. Tears of the Kingdom reached the opening cave and responded to movement. Kirby and the Forgotten Land prepared all 418 pipeline keys on its first launch, then reused the cache on relaunch. The other six additions have earlier, game-specific device checks.
 
 Settings › **About** › **Games** lists the games of the app you have installed, each with the version it builds.

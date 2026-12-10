@@ -27,3 +27,5 @@ Visuals show black briefly only on first visit while pipelines compile on a cold
 - **Default audio pacing (`PN_AUDIO_FOLLOW=1`):** Under the default 1 % audio-follow resampler, audio runs ahead during cutscenes and slows after frame drops (in an earlier 34.3 min Turnip `27.0.0-R2` soak, `the sound follows the game's pace` fired 407 times, up to `307 ms` ahead at `tempo 0.990`). Setting `PN_AUDIO_FOLLOW=0` fixes it on both OnePlus 13R and AYN Thor; a per-game `audio_follow` profile key is planned as a separate follow-up PR.
 - **Retire `ikb_appear_delay 25`:** remove once the host models the inline keyboard's appear states by default (#2440) and Monster Hunter Stories 2 names a character without it.
 - Not tested on Qualcomm `512.800+` drivers or builds other than `v589824` (`1.5.2`).
+
+On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->
