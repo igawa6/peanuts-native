@@ -38,6 +38,7 @@ public final class OnlineCard {
     };
 
     private static Boolean couldNow;   // a fresh check, read off the UI thread: this start could go online now; null until read
+    private static Context app;   // the application, for key()'s reach (the tab asks for the key without a Context); null until the card was built once
     private static long checkedAt;
 
     /** Whether the tab shows the card: the run's game is one Nextendo knows */
@@ -46,11 +47,13 @@ public final class OnlineCard {
     /** What the card shows now, for the tab's rebuild key (it is built again only when this changed) */
     static String key() {
         OnlineRun run = PlayMode.online();
-        return run.why + "/" + (run.on() ? NextendoText.connection(dev.peanuts.Bridge.onlineStateSafe()) : couldNow);
+        Context c = app;
+        return run.why + "/" + (run.on() ? NextendoText.connection(dev.peanuts.Bridge.onlineStateSafe()) : couldNow) + "/" + (c == null ? null : Nextendo.reach(c));
     }
 
     /** The card; recheck: the tab's tick, so a fresh check runs at most every 3 s while it shows (again: the tab reads anew once it is in) */
     static View view(Context c, Runnable again) {
+        app = c.getApplicationContext();
         OnlineRun run = PlayMode.online();
         String uid = PlayMode.user();
         LinearLayout card = new LinearLayout(c);
@@ -62,15 +65,18 @@ public final class OnlineCard {
             LinearLayout top = new LinearLayout(c);
             top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(text(c, NextendoText.CARD_ON, 17, Look.TEXT, true), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            boolean good = conn == NextendoText.Connection.CONNECTED || conn == NextendoText.Connection.PLAYING, bad = conn == NextendoText.Connection.NO_ANSWER;
-            top.addView(pill(c, conn.pill, good ? Look.YELLOW : Look.CHIP, good ? Look.ON_YELLOW : bad ? Look.BAD : Look.QUIET));
+            boolean good = conn == NextendoText.Connection.CONNECTED || conn == NextendoText.Connection.PLAYING;
+            NextendoText.Reach reach = good ? NextendoText.Reach.OK : Nextendo.reach(c);   // not connected: no network, or Nextendo did not answer, says so
+            boolean bad = conn == NextendoText.Connection.NO_ANSWER || reach != NextendoText.Reach.OK;
+            String said = reach == NextendoText.Reach.OK ? conn.pill : reach.pill, line = reach == NextendoText.Reach.OK ? conn.line : reach.line;
+            top.addView(pill(c, said, good ? Look.YELLOW : Look.CHIP, good ? Look.ON_YELLOW : bad ? Look.BAD : Look.QUIET));
             card.addView(top);
             String cc = Nextendo.country(c, uid);
             line(card, c, NextendoText.cardAccount(Nextendo.username(c, uid)), Look.TEXT, 6);
             line(card, c, NextendoText.cardFlag(cc == null ? null : new java.util.Locale.Builder().setRegion(cc).build().getDisplayCountry()), Look.TAN, 2);
-            line(card, c, conn.line, bad ? Look.BAD : Look.TAN, 6);
+            line(card, c, line, bad ? Look.BAD : Look.TAN, 6);
             card.setFocusable(true);
-            card.setContentDescription(NextendoText.CARD_ON + ". " + conn.pill + ". " + NextendoText.cardAccount(Nextendo.username(c, uid)) + ". " + conn.line);
+            card.setContentDescription(NextendoText.CARD_ON + ". " + said + ". " + NextendoText.cardAccount(Nextendo.username(c, uid)) + ". " + line);
             return card;
         }
         NextendoText.Say say = say(c, run, uid);
@@ -100,7 +106,7 @@ public final class OnlineCard {
     /** The reason in the game page's words, with this start's facts (turned off, Nextendo's reason, its mods) */
     private static NextendoText.Say say(Context c, OnlineRun run, String uid) {
         OnlineStatus s = run.status;
-        return NextendoText.say(run.why == OnlineRun.Why.TURNED_OFF, run.why == OnlineRun.Why.STATUS ? s.reason : null, run.why == OnlineRun.Why.MODS ? NextendoText.SOME : 0,
+        return NextendoText.say(Nextendo.reach(c), run.why == OnlineRun.Why.TURNED_OFF, run.why == OnlineRun.Why.STATUS ? s.reason : null, run.why == OnlineRun.Why.MODS ? NextendoText.SOME : 0,
                 Nextendo.expired(c, uid), userName(c, uid), Nextendo.username(c, uid), s.requiredVersion, null);
     }
 

@@ -71,6 +71,15 @@ public final class Nextendo {
 
     // ---- What the frontend asks ----
 
+    /** Whether online play can reach Nextendo now: a network (ConnectivityManager), and an answer to this process's last Nextendo request */
+    public static NextendoText.Reach reach(Context c) {
+        boolean network = true;
+        android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
+        try { network = cm == null || cm.getActiveNetwork() != null; }
+        catch (SecurityException e) { Log.w("peanuts-online", "network state: " + e.getClass().getSimpleName()); }
+        return NextendoText.reach(network, NextendoApi.answered);
+    }
+
     /** The build carries a Nextendo application (the release reads it from NX_NEXTENDO_CLIENT_ID; a test build gives its own with -PnxNextendoClientId; any other build has none) */
     public static boolean configured() { return !CLIENT_ID.isEmpty(); }
 

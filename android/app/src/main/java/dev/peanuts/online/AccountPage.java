@@ -69,7 +69,10 @@ final class AccountPage {
         PUi.add(passport, name, 10);
         PUi.add(passport, PUi.text(a, NextendoText.accountOf(u.name), 15, R.color.bn_text_2, 400), 2);
         OnlineStatus.Reason refused = Nextendo.refused(a, uid);
-        PUi.add(passport, refused == null ? statePill(a, NextendoText.READY_STATE, R.color.bn_leaf) : statePill(a, NextendoText.STATE_HELD, R.color.bn_danger), 10, PUi.wrap());
+        NextendoText.Reach reach = Nextendo.reach(a);
+        PUi.add(passport, refused != null ? statePill(a, NextendoText.STATE_HELD, R.color.bn_danger)
+                : statePill(a, reach.pill, reach == NextendoText.Reach.OK ? R.color.bn_leaf : R.color.bn_text_2), 10, PUi.wrap());
+        if (refused == null && reach != NextendoText.Reach.OK) PUi.add(passport, PUi.small(a, reach.line), 8);
         LinearLayout flagPill = new LinearLayout(a);
         PUi.add(passport, flagPill, 6, PUi.wrap());   // under the state: side by side they do not fit the passport's width
         flagPill(a, flagPill, uid);

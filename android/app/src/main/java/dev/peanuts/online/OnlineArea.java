@@ -85,7 +85,7 @@ public final class OnlineArea {
         String uid = UsersPort.defaultUid(c), user = OnlineAccount.userName(c, uid);
         OnlineStatus s = Nextendo.status(c, uid, titleId);
         Read r = read.get(titleId);
-        return NextendoText.say(!on(c, titleId), s.available() ? null : s.reason, r == null ? -1 : r.mods, Nextendo.expired(c, uid), user,
+        return NextendoText.say(Nextendo.reach(c), !on(c, titleId), s.available() ? null : s.reason, r == null ? -1 : r.mods, Nextendo.expired(c, uid), user,
                 Nextendo.username(c, uid), s.requiredVersion, r == null ? null : r.installed);
     }
 

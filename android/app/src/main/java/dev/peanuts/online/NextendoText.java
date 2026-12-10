@@ -282,6 +282,18 @@ public final class NextendoText {
         return 0;
     }
 
+    /** Whether online play can reach Nextendo now: the words for a ready state when it cannot (the Online account page, a game's page, the Players tab) */
+    public enum Reach {
+        OK(READY_STATE, null),
+        NO_NETWORK("No internet connection", "Online play needs an internet connection. Playing offline works."),
+        NO_ANSWER("Nextendo isn't reachable", "Nextendo isn't reachable right now. Playing offline works.");
+        public final String pill, line;
+        Reach(String pill, String line) { this.pill = pill; this.line = line; }
+    }
+
+    /** network: the device has one (ConnectivityManager); answered: the last Nextendo request got an answer */
+    public static Reach reach(boolean network, boolean answered) { return !network ? Reach.NO_NETWORK : !answered ? Reach.NO_ANSWER : Reach.OK; }
+
     /** say's mods when some are on and how many is not known (a start's own mods value) */
     public static final int SOME = Integer.MAX_VALUE;
 
@@ -298,9 +310,10 @@ public final class NextendoText {
     /**
      * The state in the player's words, in the order a player fixes things (OnlineRun's): turned off for the game, Nextendo's reason (null: available), then
      * the mods. user: who plays (Settings › Users' name); account: their Nextendo name (null or blank: not known); expired: their sign-in ran out; mods: how
-     * many mods and cheats are on (0: none, below 0: not known yet); required and installed: the versions (null: not known)
+     * many mods and cheats are on (0: none, below 0: not known yet); required and installed: the versions (null: not known). reach: whether Nextendo can be
+     * reached now; it changes only the ready state (every other reason holds without a network too)
      */
-    public static Say say(boolean turnedOff, OnlineStatus.Reason reason, int mods, boolean expired, String user, String account, String required, String installed) {
+    public static Say say(Reach reach, boolean turnedOff, OnlineStatus.Reason reason, int mods, boolean expired, String user, String account, String required, String installed) {
         if (turnedOff) return new Say("Off for this game", "Online play is off for this game.", Way.TURN_ON, "Turn on");
         if (reason != null && reason != OnlineStatus.Reason.AVAILABLE) switch (reason) {
             case NO_APPLICATION: return new Say("Not in this version of Peanuts", NO_APPLICATION, Way.NONE, null);
@@ -328,6 +341,7 @@ public final class NextendoText {
         }
         if (mods > 0) return new Say("Off while mods or cheats are on",
                 "Online play needs the game without mods and cheats." + (mods == SOME ? "" : mods == 1 ? " 1 is on." : " " + mods + " are on."), Way.MODS, "Mods & Cheats");
+        if (reach != Reach.OK) return new Say(reach.pill, reach.line, Way.NONE, null);
         boolean named = account != null && !account.isEmpty();
         return new Say(named ? "Plays online as " + account : "Plays online", "Ready to play online" + (named ? " as " + account : "") + ".", Way.NONE, null);
     }
