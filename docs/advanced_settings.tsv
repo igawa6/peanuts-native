@@ -451,6 +451,7 @@ DM_VK_NANSCAN_STEP	developer	Diagnostics			text			both
 DM_VK_NDSR	developer	Graphics			text			both						
 DM_VK_NDSR_INPUT	developer	Graphics			text			both						
 DM_VK_NDSR_SHARP	developer	Graphics			text			both						
+DM_VK_NO_FB_LOOP	developer	Graphics			text			both						
 DM_VK_NO_OCCLUSION	developer	Graphics			text			both						
 DM_VK_OCCLUSION	developer	Graphics			text			both						
 DM_VK_ONE_LANE	developer	Graphics			text		The game profile's one-lane shaders with Qualcomm's driver, none with others	both						
