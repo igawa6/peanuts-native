@@ -385,6 +385,14 @@ EXPECTED = {
     '0100B36008F90000': ('INAZUMA ELEVEN: Victory Road', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
     # Professor Layton and the New World of Steam on the 0.2.0 release list (2026-12-10): time-based, display pacing
     '01007E301AA90000': ('Professor Layton and the New World of Steam', 'limit', '-', 'own,60,45,40,30,20', 'own,90,60,45,40,30,20', 'own,120,90,60,45,40,30,20', '-', 'high'),
+    # Brotato, Iconoclasts, Inscryption, Is This Seat Taken?, Crash Bandicoot 4, Story of Seasons: A Wonderful Life, Ori and the Blind Forest on the 0.2.0 release list (2026-12-10): Game owned
+    '01002EF01A316000': ('Brotato', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100BC60099FE000': ('Iconoclasts', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '010027F017B12000': ('Inscryption', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '0100B1F023E08000': ('Is This Seat Taken?', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '010073401175E000': ("Crash Bandicoot 4: It's About Time", 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '010076801929A000': ('Story of Seasons: A Wonderful Life', 'target', '-', 'own', 'own', 'own', '60', '-'),
+    '010061D00DB74000': ('Ori and the Blind Forest: Definitive Edition', 'target', '-', 'own', 'own', 'own', '60', '-'),
     # tapionallanaire's seven games on the 0.2.0 release list (2026-12-10): each game owns its pace (NBA 2K26 and Borderlands 3 hold their profile's 30)
     '0100D560102C8000': ('BioShock Infinite: The Complete Edition', 'target', '-', 'own', 'own', 'own', '60', '-'),
     '01007820196A6000': ('Red Dead Redemption', 'target', '-', 'own', 'own', 'own', '60', '-'),
