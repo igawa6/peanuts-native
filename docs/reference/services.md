@@ -223,6 +223,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** cache storage: `OpenCacheStorageList` / `ReadCacheStorageList` report none, `CreateCacheStorage` / `MountCacheStorage` use a host folder beside the temporary storage. `fs::IsSaveDataExisting(ApplicationId, Uid)` for another title (it asks for Breath of the Wild's save: none) and `MountSaveDataReadOnly`.
 - **Found on:** [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) (1.4.3, the same `sdk` build as Breath of the Wild 1.9.0).
 
+### Read-only mount of this program's save data
+
+- **Symptom:** every launch repeats first-boot setup (such as the EULA) and character select shows all 30 slots as `?` (neither base nor DLC characters unlock), with `[RED] fs read-only mount of another program's save data save: program 01002c000b552000, the host has none` in the log.
+- **Cause:** `nn::fs::MountSaveDataReadOnly` (`hle_fs.c` `h_fs_MountSaveRO`) returned `ResultTargetNotFound` (`0x7d402`) unconditionally as if every call targeted another title, even when `app` was `0` or the running title's own `DM_GAME_PROGRAM_ID`.
+- **Fix:** when `app` is `0` or `DM_GAME_PROGRAM_ID`, `h_fs_MountSaveRO` mounts `user_save_dir(uid)` read-only via `mount_ex(name, dd, 1, 0, 1)` (`RES_TARGET_NOT_FOUND` if the save folder does not exist yet), and `h_fs_SaveExisting` also maps `app == 0` to `DM_GAME_PROGRAM_ID`. Only other `ApplicationId` values still return `RES_TARGET_NOT_FOUND` with `[RED]`. Test: `dm/host/tests/t_fs.c`.
+- **Found on:** Taiko no Tatsujin: Drum 'n' Fun! (`01002C000B552000`, Android, Retroid Pocket G2).
+
 ### Device save data on the account save's directory
 
 - **Symptom:** the island lives in device save data, which the host did not mount.
