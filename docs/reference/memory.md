@@ -217,6 +217,13 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Fix:** none. To judge the room left, read the live regions and their holes in the `DM_REGIONS` table, not the mark, or run with a smaller alias region (`DM_ALIAS_SIZE`): if the game goes on with the end of the table pinned at the top, the holes are serving it. A real exhaustion is what [Size-aligned regions exhaust the alias address space](#size-aligned-regions-exhaust-the-alias-address-space) and [Size-class alignment doubles Unity's regions](#size-class-alignment-doubles-unitys-regions) describe: a request no hole fits.
 - **Found on:** [SUPER ROBOT WARS Y](../../dm/games/010063301BD50000/README.md#memory): every one of 228 regions placed above the top skipped a hole that would have held it, and with the alias region cut to 3 GB the end stayed at +2.99 GB for about 10 minutes of battle demos with no failure.
 
+### Refused address-region requests left no line in the log
+
+- **Symptom:** two battle loads aborted in the SDK after a loop of refused `AllocateAddressRegion` requests. The log did not name the refused request.
+- **Cause:** the rewriter's gate at the entry of the SDK's `AllocateAddressRegion` runs `region_ask`, and the gate at the success store runs `region_got`. A refused request (Result `0x1803` no room, or `0x1003`) never reaches the success store, so nothing logged it.
+- **Fix:** `region_ask` (`dm/host/hle_svc.c`) takes a request that is still pending when the same thread asks again as refused. It logs `[mem] address region refused (inferred)` with the size, the guest caller, the SDK API and the count, on the 1st, 10th, 100th ... refusal. `region_got` clears the pending flag first. Log only: no behaviour, gate or `patch_nso.py` change. A refusal with no later request on that thread is not reported.
+- **Found on:** [Mario + Rabbids Sparks of Hope](../../dm/games/0100317013770000/README.md) on a Retroid Pocket Nova (2026-11-25), before the `address_space 39` layout: two battle loads.
+
 ## Engine allocators
 
 ### StandardAllocators over 12 to 62 GB of address space

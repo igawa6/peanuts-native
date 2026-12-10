@@ -385,6 +385,14 @@ Games read this count as a position in their own command memory and size their h
 - **Found on:** [Fire Emblem: Three Houses](../../dm/games/010055D009F78000/README.md): KTGL's loader (effect banks, face models). Windowed Mac run after the fix: first load 6.1 s, frame pacing unchanged.
 - **Note:** how it was found on the device: `Documents/env.txt` with `DM_WATCH=50` (thread table at 50 s: only the yield-polling main thread used CPU) and `DM_FSLOG=<absolute path>` (the reads came in bursts, with stalls of 4 / 24 / 13 s right after the effect banks).
 
+### A NULL sync object passed to the sync calls
+
+- **Symptom:** the host faulted in `nvnSyncWait`, `nvnQueueWaitSync` or `nvnQueueFenceSync` when the game gave a NULL `NVNsync`.
+- **Cause:** the three functions read or wrote the sync object with no check. A pointer below `0x10000` is no sync object. An earlier port of the game crashed this way after a battle. The guest cause is not known.
+- **Fix:** `sync_low` (`dm/gfx/nvn/hle_nvn.c`) tests the pointer first in the three functions. `nvnSyncWait` returns already signaled, `nvnQueueWaitSync` returns 1 and `nvnQueueFenceSync` writes nothing. Each function logs one `[RED]` line with its guest caller, and `nvn_sync_low_n` counts the calls. A real sync object takes the same path as before.
+- **Check:** `dm/gfx/tests/t_nvn.c` has the cases (a NULL sync, a pointer at `0xfff8`, and a real sync that still waits). They are compile-checked only: they run on a Mac.
+- **Found on:** [Mario + Rabbids Sparks of Hope](../../dm/games/0100317013770000/README.md), in an earlier port, after a battle.
+
 ## CPU-written textures
 
 ### CPU deswizzle copies use slice and row offsets
