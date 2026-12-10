@@ -587,6 +587,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - a game limited to 30 fps advertises 120 fps to Android because its presentation tick remains 120 Hz. → [Capped content advertised its presentation tick (Android)](../reference/frame-rate.md#capped-content-advertised-its-presentation-tick-android)
 - a desired presentation timestamp is still in the future, but the image appears one refresh later; the next image catches up with a short hold. Even a light menu can alternate one/three refreshes at 30 fps on a 60 Hz display. → [Future presentation targets missed the compositor queue deadline (Android)](../reference/frame-rate.md#future-presentation-targets-missed-the-compositor-queue-deadline-android)
 - a steady 30 fps average hides short/long presentation pairs: approximately 25.3 and 42.2 ms around a 33.75 ms interval on Thor's nominal 120 Hz mode. → [Uneven 30 fps presentation in a 120 Hz display mode (Android)](../reference/frame-rate.md#uneven-30-fps-presentation-in-a-120-hz-display-mode-android)
+- (Android) fixed x2 frame generation pauses for about a second after an isolated real-frame gap over 100 ms. → [Fixed twofold frame generation takes a second to recover after a hitch](../reference/frame-rate.md#fixed-twofold-frame-generation-takes-a-second-to-recover-after-a-hitch)
 
 ## NVN objects
 

@@ -668,3 +668,10 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Separate shader hitches:** an original Turnip Gen8 V39 run started with an empty pipeline cache and no learned prewarm keys. It recorded asynchronous pipeline builds and skipped draws. Later warm T30 menu runs retain the cadence pattern with unchanged pipeline counts and no async misses. BOTW has no Android prewarm seed: its translated SPIR-V library does not contain driver machine-code pipelines or every render-state combination. Main PSO counters exclude shader-module creation and some helper pipelines; `DM_VK_COMPILE_TRACE=1` logs all three Vulkan creation APIs, including those helpers. Deferred driver work and CPU SPIR-V transforms remain outside that API-call measurement.
 - **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md), main build `cd57b23fa4bbad65803d9788c01821ee`, with isolated test saves. Outdoor first encounters can still create new pipelines even with a populated cache; cache reuse and presentation cadence must be assessed separately.
 <!-- PEANUTS end -->
+
+### Fixed twofold frame generation takes a second to recover after a hitch
+
+- **Symptom:** (Android) fixed x2 frame generation pauses for about a second after an isolated real-frame gap over 100 ms.
+- **Cause:** The minimum base-rate check in `lsfg_pacer_plan_paced` resets the smoothed interval and starts a one-second stabilization window even when arrivals promptly return to their nominal cadence.
+- **Fix:** Experimental `DM_LSFG_FAST_RECOVERY=1` shortens the window to 250 ms when fixed x2 input is nominally two refreshes and can end the window after at least 100 ms with three consecutive near-nominal real arrivals. The usual two-frame warm-up still applies. The default, other ratios and target mode remain unchanged.
+- **Found on:** [Breath of the Wild](../../dm/games/01007EF00011E000/README.md), 1.9.0 on Samsung Galaxy S24 FE (Xclipse, RADV Mesa 27.0.0-devel, 60 Hz DeX), 2026-12-09. Combined experimental builds with grid pacing and shorter recovery were reported smoother; the isolated change on dev and Adreno/Turnip are unchecked.

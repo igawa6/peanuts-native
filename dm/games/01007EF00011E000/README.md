@@ -215,6 +215,8 @@ Before publishing, the fixes were integrated with main's pipeline archive and GP
 
 ## Found on this game
 
+- [Fixed twofold frame generation takes a second to recover after a hitch](../../docs/reference/frame-rate.md#fixed-twofold-frame-generation-takes-a-second-to-recover-after-a-hitch) (experimental; standalone port not yet device-tested).
+
 - [Releasing one texture invalidated unrelated Vulkan descriptors](../../../docs/reference/rendering.md#releasing-one-texture-invalidated-unrelated-vulkan-descriptors). On an AYN Thor with Turnip 27.0.0-R2 at a 60 fps cap, alternating modes in the same outdoor scene (1.9.0) reduced replay CPU time from 11.83 to 11.33 ms per frame. Generation-related misses went from about 710 to 39 per frame. <!-- PEANUTS(upstream-candidate) -->
 
 - PEANUTS, Android: [A pass sampling its own attachment in tile memory (Android, Turnip)](../../../docs/reference/rendering.md#a-pass-sampling-its-own-attachment-in-tile-memory-android-turnip): shrine pictures players fixed with `TU_DEBUG=sysmem`; the passes that sample their own target are now announced as feedback loops, so Turnip renders only those in system memory (no GPU time measured against it in the Shrine of Resurrection).
