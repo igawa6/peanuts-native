@@ -2196,6 +2196,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** `DM_VK_RT_LOG=<w>x<h>` lists a draw's texture bindings: before, the cube maps and the copy pass's depth texture were missing; after, they are present. `DM_VK_UB_PEEK=<key>,words=<word>` shows the two words (low 20 bits of one, high bits of the other). On a replay of the capture the picture went from dark to lit and the three missing health bars appeared. The Metal host (`nvn_mtl.m`) has the same pattern; not checked.
 - **Found on:** [FINAL FANTASY XII THE ZODIAC AGE](../../dm/games/0100EB100AB42000/README.md) (0100EB100AB42000): the shaders `a4937ef7594b21e3` (cube maps of the lit materials) and `1f225c10a8c8c313` (the copy pass's depth texture; [GitHub issue #920](https://github.com/igawa6/peanuts-native/issues/920)).
 
+<!-- PEANUTS begin -->
+### Compute NOSLOT 32-element storage image arrays indexed through UBO_PTR handles (Android)
+
+- **Symptom:** (Android) Visual Concepts compute passes (such as static arena light-probe baking and post-processing) fail to bind storage images and leave outputs zeroed or black because the translator emitted a 32-element `DMSH_VK_BF_NOSLOT` storage image array (`cp_i*_cb0_40000000_`) whose index loads a handle from a constant byte offset of a `UBO_PTR` constant buffer.
+- **Cause:** `vka_shader.c` leaves `DMSH_VK_BF_NOSLOT` 32-element compute storage image arrays unbound as built because no fixed slot maps the array directly to a descriptor binding.
+- **Fix:** `vka_spv_cs_img_ubo` (`dm/gfx/vk_android/vka_spvpatch.c`) and `csimg_of` (`dm/gfx/vk_android/vka_shader.c`), controlled by `DM_VK_CS_IMG_UBO` (default `1`; `0` disables at restart, registered in `vka_ctl.c` and `docs/env_switches.tsv`), rewrite each resolved access chain into a scalar storage image variable bound via `DMSH_VK_KIND_IMG_UBO(reg, off)` with `DMSH_VK_BF_RW` set when passed to `OpImageWrite` or `OpImageTexelPointer`. Covered by unit tests in `dm/host/tests/t_android_spvpatch.c`.
+- **Found on:** NBA 2K26 (`0100CBF022E18000`, update 1.03, Visual Concepts engine).
+<!-- PEANUTS end -->
+
 ### The models a files mod brings draw incompletely (Android)
 
 - **Symptom:** with a files mod on (a mod of RomFS files, laid over the game's), parts of its own models are missing while the game's own draw; `[RED] vk: shader … (program stage N) is not in the shader library` for keys none of which are in the profile's `shader_map.tsv`, the same keys every run of the same place.
@@ -2228,6 +2237,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `GameSettings.shaderUpdateCard` shows the answer last read for the pack and asks again on a worker (`dev.peanuts.ui.OffMain`, now public). When the answer changed and the page still shows the game (`MainActivity.gameSettingsAgainFor`), the page is built once more. The same answer builds nothing, so the page does not loop.
 - **Check:** `peanuts/tests/test_shader_update_off_main.py` (no file read left in the card's main-thread part; rebuilt only on a changed answer, for the game still shown). Not run on a device.
 - **Found on:** [Hades](../../dm/games/0100535012974000/README.md) on 0.1.10 (a Discord build log, Xiaomi M2102J20SG, Android 13, the game on an SD card); a launcher mechanism, for every game with an older shader library.
+
+### Launch-1 shader parts prepared for near = 0 discarded by `depth_mode gl` games (Android)
+
+- **Symptom:** on the first launch of an unseeded game that uses NVN depth mode `near = -w` (GL), the pre-launch shader parts pass compiles thousands of programs (`preparing shaders: ...`), and then the first frame discards the entire cache when NVN switches to `near = -w`, forcing runtime shader compilation during play.
+- **Cause:** `pcl_open()` in `dm/gfx/vk_android/vka_pso.c` defaulted to `near = 0` (`DM_VK_PSO_PREP_DEPTH0=1`) whenever no prewarm list or seed existed, without consulting the profile's `depth_mode` key.
+- **Fix:** `dm/games/game.py` distinguishes an explicit `depth_mode` (`gl` = 1, `zero` = 2) from unset (0) as `DM_GAME_DEPTH_MODE` in the runtime profile (`profile_rt.h`, `gen_runtime_profile.py`), and `pcl_open()` uses `DM_GAME_DEPTH_MODE` when neither `DM_VK_PSO_PREP_DEPTH0`, a prewarm list, nor a seed overrides it.
+- **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md) (12,028/12,028 built in 26.9 s, 0 discarded), [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md) (10,681/10,681 in 29.7 s, 0 discarded), and [Xenoblade Chronicles 3](../../dm/games/010074F013262000/README.md) (17,648/17,648 in 154.3 s, 0 discarded) on AYN Thor and Odin 2 (Turnip 27.0.0-R2).
+- **Check:** `python dm/peanuts/profile/gen_runtime_profile.py check-all` and `c-regions --check` (the field, its define and the dumps generated from `SCALAR`/`LAYOUT`). A profile without the row keeps the old guess (`near = 0`), so a `depth_mode gl` game needs the row stated.
 
 <!-- PEANUTS begin -->
 ### Scrambled ZIP shader archive (Data/Shaders/Shader.dat)

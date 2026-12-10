@@ -345,6 +345,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Super Mario Odyssey](../../dm/games/0100000000010000/README.md); [Hollow Knight: Silksong](../../dm/games/010013C00E930000/README.md).
 - **Note:** Odyssey's six-axis history is read the same way ([Six-axis sensors](#six-axis-sensors)).
 
+### Scripted input frames counted twice on Android
+
+- **Symptom:** (Android) `DM_KEYS` `f<frame>` steps and `DM_REC` recordings ran at 2.00 times the log's `[nvn] frame <n>` count, so a smoke route's `keys` and its `reach` row counted different frames, and a route written on a phone pressed at other moments on the Mac.
+- **Cause:** an NVN game's present ticks the presented-frame count (`dm_guest_frame_tick`) in `hle_nvn.c` `dump_frame`, beside the `[nvn] frame` count. On Android the same frame then reached the Vulkan replay's present thread (`vka_present.c`), which ticked it again for every shown frame. `DM_DETCLOCK`, which steps on the same tick, advanced twice a frame there too.
+- **Fix:** only the game's present ticks; the present thread still runs the companion's per-frame tick. The count equals the `[nvn] frame` count on the Mac and on a phone, and a guest Vulkan game (`vka_guest.c`) counts its own presents as before. `dm/tools/tests/test_guest_frame_count.py` checks that each present path ticks once.
+- **Found on:** [Horizon Chase 2](https://github.com/igawa6/peanuts-native/pull/1567) while writing its smoke route (Retroid Pocket Nova, Turnip 27.0.0-R2: 1.999 to 2.000 at 60 and 120 Hz); [issue #2462](https://github.com/igawa6/peanuts-native/issues/2462).
+
 ### Npad style set update event
 
 - **Symptom:** the game never reads the controller (the title's "Press L+R" never sees a press; no `GetNpadState` call at all).
@@ -1276,6 +1283,15 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Cause:** `PlayReport::Send` returns a nontrivial `AsyncContext` in the caller's x8 storage that expects an initialized state and connects to `prepo:u` if unhandled.
 - **Fix:** in `dm/host/hle_offline.c`, `h_prepo_SendU` invokes the guest's `nn::prepo::AsyncContext::AsyncContext(Result)` constructor with `RES_OK` via x8, completing the asynchronous telemetry report offline without requiring a service session.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md).
+
+<!-- PEANUTS begin -->
+### SDK 19 runtime symbol lookup, svcGetInfo invalid InfoType >= 64, and Oodle LZNA fuzzSafe
+
+- **Symptom:** abort during early boot on SDK 19 titles that call `nn::ro::InitializeForRuntime` / `nn::ro::LookupNextSymbol` or probe invalid `svcGetInfo` info types (`>= 64`, checking that `x1` is preserved), and aborts inside `OodleLZ_Decompress` when decoding LZNA streams during shader split or runtime streaming.
+- **Cause:** `hle_ro.c` lacked `nn::ro::InitializeForRuntime` and `nn::ro::LookupNextSymbol` (`RTLD_NEXT`); `hle_svc.c` returned `0` and overwrote `x1` with `0` for unknown `svcGetInfo` IDs instead of returning Horizon's `ResultInvalidEnumValue` (`0xf001`) while preserving `x1`; and `hle_oodle.c` unconditionally passed `fuzzSafe=1`, which Oodle LZNA (header decoder 5) rejects.
+- **Fix:** add `guest_sym_next` (`dm/host/loader.c`) and `h_ro_InitializeForRuntime` / `h_ro_LookupNextSymbol` (`dm/host/hle_ro.c`), return `0xf001` without clobbering `x1` for `id >= 64` in `dm/host/hle_svc.c` (except ThreadTickCount's older ID `0xF0000002`, which Horizon still answers and which is answered as ThreadTickCount), and pass `fuzzSafe=1` only for the Oodle decoders that support it, Kraken (6), Mermaid/Selkie (10) and Leviathan (12), not LZNA (5) or Bitknit (11) (`dm/host/hle_oodle.c`).
+- **Found on:** NBA 2K26 (`0100CBF022E18000`, update 1.03, Nintendo SDK 19.3.11).
+<!-- PEANUTS end -->
 
 <!-- PEANUTS(upstream-candidate) begin -->
 ### Older SDK ControllerSupportArg reads past buffer end in ctrl_arg_parse
