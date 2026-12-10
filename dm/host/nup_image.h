@@ -352,3 +352,37 @@ static void nup_z_put(romfs_img *m, uint64_t zi) {
     if (a->z[zi].refs) a->z[zi].refs--;
     nup_z_trim(a); pthread_mutex_unlock(&a->lock);
 }
+
+// A record of the meta block of the package spec names (android/NUP.md; SPEC §5: records {u16 type, u16 0, u32 size, the bytes}, sorted by type; a block with a type 0
+// record numbers the spec's types one lower, as a55uka/nup's packer writes them): the record of type type copied to out (at most cap bytes); its size, or -1 when the file,
+// the package, its block or the record is not there. The package is the one the selector names, or with none the newest update, else the base (as nup_image_open picks);
+// type 2 is the package's control.nacp as the importer stored it (nximport.c)
+static int64_t nup_meta_record(const char *spec, unsigned type, void *out, size_t cap) {
+    char file[1100], sel[128]; uint8_t sb[0x80], *toc = NULL, *blk = NULL; int64_t r = -1; int fd = -1;
+    if (!nup_split(spec, file, sizeof file, sel, sizeof sel) || (fd = nup_open_file(file)) < 0) return -1;
+    if (!romfs_image_read(fd, sb, sizeof sb, 0) || memcmp(sb, "NUP\x01", 4)) goto out;
+    uint64_t toc_off = nup_u64(sb + 8), toc_size = nup_u64(sb + 0x10), fsize = nup_u64(sb + 0x40); uint32_t npk = nup_u32(sb + 0x48);
+    if (!npk || toc_size < 0x30 + 0x40ull * npk || toc_size > (1ull << 31) || !(toc = malloc((size_t)toc_size)) || !romfs_image_read(fd, toc, (size_t)toc_size, (off_t)toc_off)) goto out;
+    { size_t sl = strlen(sel); if (sl >= 6 && !strcmp(sel + sl - 6, "/romfs")) sel[sl - 6] = 0; }
+    int want_kind = !sel[0] ? -2 : !strcmp(sel, "base") ? 0 : !strncmp(sel, "update/", 7) ? 1 : -1; uint32_t want_ver = want_kind == 1 ? (uint32_t)strtoul(sel + 7, NULL, 10) : 0;
+    if (want_kind == -1) goto out;   // add-ons and programs carry no control data of their own here
+    int64_t pick = -1; uint32_t best = 0;
+    for (uint32_t i = 0; i < npk; i++) {
+        const uint8_t *p = toc + 0x30 + 0x40ull * i; uint8_t kind = p[0x18]; uint32_t ver = nup_u32(p + 0x14);
+        if (want_kind == -2) { if (kind == 1 && (pick < 0 || ver > best)) { pick = i; best = ver; } else if (kind == 0 && pick < 0) pick = i; }
+        else if (kind == want_kind && (kind == 0 || ver == want_ver)) { pick = i; break; }
+    }
+    if (pick < 0) goto out;
+    const uint8_t *p = toc + 0x30 + 0x40ull * (uint64_t)pick; uint64_t moff = nup_u64(p + 0x20); uint32_t msize = nup_u32(p + 0x28);
+    if (!moff || !msize || msize > (8u << 20) || moff < toc_off + toc_size || moff + msize > fsize || !(blk = malloc(msize)) || !romfs_image_read(fd, blk, msize, (off_t)moff)) goto out;
+    int shifted = msize >= 8 && nup_u32(blk) == 0;   // a type 0 record first (u16 type 0, u16 0): the packer that numbers types one lower
+    for (uint64_t o = 0; o + 8 <= msize;) {
+        unsigned t = blk[o] | blk[o + 1] << 8; uint32_t n = nup_u32(blk + o + 4);
+        if (n > msize - o - 8) break;
+        if (t + (unsigned)shifted == type) { size_t c = n < cap ? n : cap; memcpy(out, blk + o + 8, c); r = n; break; }
+        o += 8 + (uint64_t)n;
+    }
+out:
+    free(toc); free(blk); if (fd >= 0) close(fd);
+    return r;
+}
