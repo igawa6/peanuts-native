@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 
 
 # Memory keys almost every profile repeats (mem_stack in 214 of 218, app_pool in 200 when this was written): a profile states them only when it
-# differs (peanuts/docs/ARCHITECTURE.md P2). A profile that has the row keeps it.
+# differs (peanuts-docs/project/ARCHITECTURE.md P2). A profile that has the row keeps it.
 KEY_DEFAULTS = {'mem_stack': '0x10000000', 'app_pool': '0xCD500000'}
 GPU_TS_VALUE = {'': 0, 'segment': 1, 'submission': 2}   # gpu_timestamps as DM_GAME_GPU_TS_SEGMENT (dm/gfx/nvn/nvn_gpu_ts.h)
 SPARSE_PLAIN_VALUE = {'': 0, 'on': 1, 'off': 2}   # PEANUTS: sparse_plain_all as DM_GAME_SPARSE_PLAIN_ALL (dm/gfx/vk_android/vka_sparse_plain.h sparse_plain_all_default)
@@ -225,6 +225,8 @@ def header(g):
     if tsf not in ('on', 'off'): sys.exit(f'{g.id}: tex_soft must be on or off: {tsf}')
     avl = g.get('avc_low_latency', 'on')   # PEANUTS: Android: H.264 movies whose output order is their decode order on MediaCodec's low latency (movie_avc_android.c open_codec; DM_AVC_LOW_LATENCY overrides): on for every game
     if avl not in ('on', 'off'): sys.exit(f'{g.id}: avc_low_latency must be on or off: {avl}')   # PEANUTS
+    auc = g.get('audio_clock', 'frames')   # PEANUTS: frames = the audio follower reads the game's pace from its presented frames (peanuts_audiosync.c); own = the game steps by measured time, none counted
+    if auc not in ('frames', 'own'): sys.exit(f'{g.id}: audio_clock must be frames or own: {auc}')   # PEANUTS
     ikbd = g.get('ikb_appear_delay', '0')   # PEANUTS: Calc ticks between InlineKeyboard::Appear and prompting (hle_swkbd.c h_ikb_Appear); 0 = default (1 tick)
     if not ikbd.isdigit() or int(ikbd) > 120: sys.exit(f'{g.id}: ikb_appear_delay must be 0 (default 1 tick) to 120: {ikbd}')   # PEANUTS
     ikbwg = g.get('ikb_word_guard', 'off')   # PEANUTS: on/off (default off): fire UnsetUserWordInfo released callback only when SetUserWordInfo registered words (hle_swkbd.c)
@@ -242,6 +244,10 @@ def header(g):
     if pdq not in ('on', 'off'): sys.exit(f'{g.id}: push_desc_qcom_old must be on or off: {pdq}')   # PEANUTS
     sbg = g.get('sb_gw', 'off')   # PEANUTS: Android: a sized storage buffer's stores count as pending writes for buffer textures (vka_draw.c stage_writes, vka_tbuf.h vka_tbuf_sb_tb): the replay's default for every game now, so `on` changes nothing; read only so profiles that still set it build (profile.bin keeps the field)
     if sbg != 'on' and g.values('sb_gw'): sys.exit(f"{g.id}: sb_gw is on for every game (DM_VK_SB_GW=0 turns it off for a diagnostic run): only `on` is read, and it changes nothing: {sbg}")   # PEANUTS
+    mfb = g.get('mem_fileback', 'on')   # Android: file-backed pools' default (vka_mem.c fb_kinds; DM_MEM_FILEBACK overrides): off for a game that makes and finalizes shader-code pools all the time
+    if mfb not in ('on', 'off'): sys.exit(f"{g.id}: mem_fileback must be on or off: {mfb}")
+    pgb = g.get('pool_giveback', 'sync')   # Android: where a finalized pool's placed memory is given back (vka_mem.c mtl_pool_del; DM_VK_GIVEBACK_ASYNC overrides): sync on the game's thread, async on a worker
+    if pgb not in ('sync', 'async'): sys.exit(f"{g.id}: pool_giveback must be sync or async: {pgb}")
     tbc = g.get('tbuf_copy', 'on')   # PEANUTS: Android: copy read-only texel buffers <= 1 MiB into scratch per submission (vka_draw.c tbuf_view; DM_VK_TBUF_COPY overrides): on / off
     if tbc not in ('on', 'off'): sys.exit(f'{g.id}: tbuf_copy must be on or off: {tbc}')   # PEANUTS
     vcr = g.get('vconv_range', '')   # vertex attributes converted on the CPU only over the vertices each draw reads (nvn_mtl.m vc_on): unset = the host's default (on), off = the whole bound range; DM_NVN_VCONV_RANGE overrides
@@ -257,7 +263,8 @@ def header(g):
     if pl == 'touch' and om != 'handheld': sys.exit(f'{g.id}: pad_layout touch needs op_mode handheld (the touch screen reaches the game only in handheld mode)')
     pm = g.get('perf_mode', 'follow')   # the performance mode reported (hle_oe.c): follow = the operation mode's (Boost docked, Normal handheld), boost = Boost always
     if pm not in ('follow', 'boost'): sys.exit(f'{g.id}: perf_mode must be follow or boost: {pm}')
-    dmo = g.get('depth_mode', 'gl')   # the NVN depth mode the game sets, for the pipeline archive made offline (dm/gfx/tools/pso_offline.py; the host follows the game at run time): gl / zero
+    dmo_raw = g.get('depth_mode', '')   # PEANUTS: stated (gl / zero) or not, for the first launch's shader parts (vka_pso.c pcl_open: 0 not stated, 1 gl, 2 zero)
+    dmo = dmo_raw or 'gl'   # the NVN depth mode the game sets, for the pipeline archive made offline (dm/gfx/tools/pso_offline.py; the host follows the game at run time): gl / zero
     if dmo not in ('gl', 'zero'): sys.exit(f'{g.id}: depth_mode must be gl or zero: {dmo}')
     wfn = []   # window size getters, one row per main build: <main build ID> <width fn> <height fn> <the game's own WxH> (loader.c window_apply; DM_WINDOW_SIZE=WxH sets the size, unset = the game's own)
     if g.get('window_fn', ''):
@@ -389,9 +396,9 @@ def header(g):
     if len(sol) > 16: sys.exit(f'{g.id}: subgroup_one_lane: at most 16 keys')
     asp = g.get('address_space', '0')   # the NPDM's address space type (META +0xc bits 1-3: 1 = 36-bit, 3 = 39-bit): 39 gives the alias region the Switch's 64 GB (dm/host/guest_layout.h)
     if asp not in ('0', '36', '39'): sys.exit(f'{g.id}: address_space must be 36 or 39 (the NPDM\'s address space type): {asp}')
-    api = g.get('device_api', '55.15')   # the NVN API major.minor version nvnDeviceGetInteger reports (hle_nvn.c)
-    if not re.fullmatch(r'\d+\.\d+', api): sys.exit(f'{g.id}: device_api must be major.minor: {api}')
-    # The default-gate epoch the game was checked at (docs/development.md "Default gates"): below a default gate's epoch it keeps that switch's old default; 0 without the row
+    if g.values('device_api'):   # retired: the NVN API version nvnDeviceGetInteger reports follows the game's SDK for every game (hle_nvn.c nvn_api)
+        sys.exit(f"{g.id}: device_api is retired: the NVN API version follows the game's SDK for every game (hle_nvn.c nvn_api; DM_NVN_API overrides it for a test)")
+    # The default-gate epoch the game was checked at (peanuts-docs/development/development.md "Default gates"): below a default gate's epoch it keeps that switch's old default; 0 without the row
     base = g.values('baseline')
     if len(base) > 1 or base and (len(base[0]) != 1 or not re.fullmatch(r'0|[1-9][0-9]{0,5}', base[0][0])):
         sys.exit(f'{g.id}: baseline takes one row with one epoch, a whole number from 0: {base}')
@@ -401,7 +408,7 @@ def header(g):
         import env_switches
         lo, hi = env_switches.window()
         if not lo <= baseline <= hi:
-            sys.exit(f'{g.id}: baseline {baseline}: outside the epochs {lo} to {hi} of docs/env_switches.tsv and docs/env_gates_retired.tsv'
+            sys.exit(f'{g.id}: baseline {baseline}: outside the epochs {lo} to {hi} of peanuts-docs/reference/env_switches.tsv and peanuts-docs/reference/env_gates_retired.tsv'
                      ' (above the newest epoch it needs a newer app; below the newest retired one the old defaults it keeps are gone)')
     src = f'dm/games/{g.id}' if g.dir.parent == HERE else str(g.dir)
     L = [f'// Generated by dm/games/game.py from {src}/game.tsv; do not edit',
@@ -448,6 +455,8 @@ def header(g):
          f'#define DM_GAME_GPU_TS_SEGMENT {GPU_TS_VALUE[gts]}',   # nvn_gpu_ts.h: 0 not set (the host's default, segment), 1 segment, 2 submission
          f'#define DM_GAME_VCONV_RANGE {HOST_ON_VALUE[vcr]}',   # nvn_mtl.m vc_on: 0 not set (the host's default, on), 1 on, 2 off
          f'#define DM_GAME_AVC_LOW_LATENCY {int(avl == "on")}',   # PEANUTS
+         f'#define DM_GAME_AUDIO_CLOCK_OWN {int(auc == "own")}',   # PEANUTS
+         f'#define DM_GAME_DEPTH_MODE {1 if dmo_raw == "gl" else 2 if dmo_raw == "zero" else 0}',   # PEANUTS: vka_pso.c pcl_open
          f'#define DM_GAME_IKB_APPEAR_DELAY {int(ikbd)}',   # PEANUTS
          f'#define DM_GAME_IKB_WORD_GUARD {1 if ikbwg == "on" else 0}',   # PEANUTS
          f'#define DM_GAME_BASELINE {baseline}u',   # PEANUTS: the default-gate epoch (vka_ctl.c gate_default)
@@ -456,6 +465,8 @@ def header(g):
          f'#define DM_GAME_SPARSE_PLAIN_ALL {SPARSE_PLAIN_VALUE[spa]}',   # PEANUTS: vka_sparse_plain.h: 0 not set (the replay's default, on), 1 on, 2 off
          f'#define DM_GAME_PUSH_DESC_QCOM_OLD_OFF {int(pdq == "off")}',   # PEANUTS: push_desc_qcom_old (0 = push descriptors on, as on every other driver)
          f'#define DM_GAME_SB_GW {int(sbg == "on")}',   # PEANUTS: sb_gw as written (the replay no longer reads it: vka_draw.c stage_writes)
+         f'#define DM_GAME_MEM_FILEBACK {int(mfb == "on")}',
+         f'#define DM_GAME_POOL_GIVEBACK_ASYNC {int(pgb == "async")}',
          f'#define DM_GAME_TBUF_COPY_OFF {int(tbc == "off")}',   # PEANUTS: tbuf_copy (0 = copy read-only texel buffers <= 1 MiB, as before; 1 = view in place where aligned)
          f'#define DM_GAME_ROMFS_SUBST {q(rsub)}',
          f'#define DM_GAME_WINDOW_FN {{{", ".join(wfn) or "{\"\", 0, 0, 0, 0}"}}}', f'#define DM_GAME_NWINDOW_FN {len(wfn)}',
@@ -466,7 +477,6 @@ def header(g):
 
          '#define DM_GAME_FPS_STEPS {' + (', '.join(fst) or '{"", 0, 0, 0, 0, {0}}') + '}', f'#define DM_GAME_NFPS_STEPS {len(fst)}',
          f'#define DM_GAME_DRS_CTL {{{", ".join(drs) or "{\"\", 0, 0, 0, 0}"}}}', f'#define DM_GAME_NDRS_CTL {len(drs)}',
-         *([f'#define DM_GAME_NVN_API_MAJOR {api.split(".")[0]}', f'#define DM_GAME_NVN_API_MINOR {api.split(".")[1]}'] if g.get('device_api', '') else []),   # without the key: by the SDK version (hle_nvn.c nvn_api)
          '']
     return '\n'.join(L)
 

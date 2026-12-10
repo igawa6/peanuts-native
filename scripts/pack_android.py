@@ -4,17 +4,19 @@
 #   <module>.patched.bin, <module>.fixups.tsv, <module>.gates.tsv and the rewriter's other tables, for every module of the profile, rewritten with patch_nso.py --target android
 #   game.tsv     the profile the host was built with (for reference: the host has it compiled in)
 #   pack.tsv     what the launcher reads: title ID, version, build IDs, and the RomFS and DLC folders relative to the game folder; the shader library's path in the pack
-#   shaders/v-<DMSH_VK_CHAIN>/dmsh_vk.lib, inputs.tsv   the game's shaders as SPIR-V for the Vulkan replay (dm/gfx/tools/vk_android_build.py; android/SHADERS.md), the library
+#   shaders/v-<DMSH_VK_CHAIN>/dmsh_vk.lib, inputs.tsv   the game's shaders as SPIR-V for the Vulkan replay (dm/gfx/tools/vk_android_build.py; peanuts-docs/development/android/SHADERS.md), the library
 #                of this source tree's version: an up-to-date one in the shader cache is copied, else it is built from the Switch shader package
 #   nro.tsv, nro<i>.patched.bin and the rest   the NROs the game loads at run time with nn::ro (dm/tools/nro_collect.py: by the SHA-256s its NRRs list, from the RomFS or packed in
 #                a boot stub's main), collected into <work>/android-nro/ and rewritten like the modules; the host maps what nro.tsv lists (loader.c preload_nros). Not in pack.tsv's
 #                modules row: the launcher checks those against the dump's own files, and an NRO is not one
 #   build_src.sha256, rewrite_<module>.log
+#   ue_ui/<RomFS path of the patch pak>, ue_ui_aspect.tsv   for a profile with a ue_ui_layout row: the game's widget packages re-anchored for another picture shape
+#                (dm/tools/ue_ui_aspect.py), which the launcher passes as DM_ROMFS_OVERLAY at any shape but 16:9; made from the dump's own RomFS
 #   scene_res/<preset>/<RomFS path>, scene_res.tsv   for a profile with scene_scale_palette rows: the game's dynamic resolution palette rewritten, one RomFS overlay folder per
 #                scene_scale row and per res_preset row with a floor or fixed scene (dm/tools/scene_res.py), which the launcher's Resolution passes as DM_ROMFS_OVERLAY; made from the dump's own RomFS
 #   cheats/<build>.txt   the profile's Atmosphère-format cheat files (game.tsv cheats rows; place_cheats), for the launcher's Game settings › Cheats; not in the rewrite key
 # The RomFS is not in the pack (the app gives the host <game folder>/<romfs> as DM_ROMFS) and neither is anything else of the dump but the rewritten code.
-# The game may be a NUP file instead of a folder (android/NUP.md): its packages are read in place (pack_dump.scan, dm/tools/nup.py), the modules and the RomFS are
+# The game may be a NUP file instead of a folder (peanuts-docs/development/android/NUP.md): its packages are read in place (pack_dump.scan, dm/tools/nup.py), the modules and the RomFS are
 # named `<name>.nup:update/<version>/...` (or `:base/...`), the DLC `<name>.nup:addon/<title ID>/romfs`, and pack.tsv's paths are relative to the folder holding the file.
 # Writes <game folder>/../<title ID>-work/android-pack/ unless --out names another folder. A repeat run keeps modules whose inputs are unchanged.
 # Needs Python with Capstone 5 and lz4 (pyproject.toml, dependency group android-pack). Packs are for the user's own phone: never commit or share one.
@@ -729,7 +731,7 @@ def _run_in_process_once(script, args, env, log, progress, mode):   # PEANUTS: r
     return code, rerun   # PEANUTS
 
 
-# PEANUTS begin: the phone's rewrite on its fast cores (issue #120, peanuts/docs/INCREMENTAL-BUILD.md "The rewrite on the fast cores")
+# PEANUTS begin: the phone's rewrite on its fast cores (issue #120, peanuts-docs/development/INCREMENTAL-BUILD.md "The rewrite on the fast cores")
 REWRITE_RERUN = 75                 # the worker's exit when its tool asked to be run again: the variables are on its last line, after RERUN_LINE
 RERUN_LINE = 'pn-rewrite-rerun '   # (a tool's own exit 75, or such a line alone, is not a rerun)
 REWRITE_BOOT = ('import json, runpy, sys\n'
@@ -1356,6 +1358,31 @@ def variant_overlays(g, romfs, out, ids):
 # PEANUTS end
 
 
+def ui_overlay(g, romfs, out):
+    """The UI at the picture's shape (dm/tools/ue_ui_aspect.py) of a profile with a ue_ui_layout row, from this RomFS into <out>/ue_ui/: the folder in the pack
+    (its pack.tsv ui_shape row), None for a profile without the row. The launcher passes it as a RomFS overlay at any picture shape but 16:9. A failure is a [RED] line
+    and the row "-": the pack is made all the same (the UI then keeps the game's centred 16:9 layout at another shape), and the launcher's pack check does not ask for
+    another Prepare because of it (PackCheck.codeNow)"""
+    d = out / 'ue_ui'
+    shutil.rmtree(d, ignore_errors=True)
+    if not g.values('ue_ui_layout'): return None
+    stage('writing the UI layout for other shapes')
+    sys.path.insert(0, str(REPO / 'dm/tools'))
+    import ue_ui_aspect
+    try:
+        p, e, n = ue_ui_aspect.make(str(romfs), d, g)
+        print(f'  {p} widget packages, {e} slots re-anchored, {n} animations mapped', flush=True)
+    except (ue_ui_aspect.Error, OSError) as e:
+        print(f'[RED] UI layout for other shapes not made: {e}', flush=True)
+        shutil.rmtree(d, ignore_errors=True); return '-'
+    except Exception as e:   # the option is optional, the pack is made all the same (ue_ui_aspect turns what it knows into Error; this is the last guard)
+        print(f'[RED] UI layout for other shapes not made: {type(e).__name__}: {e}', flush=True)
+        shutil.rmtree(d, ignore_errors=True); return '-'
+    return 'ue_ui'
+
+
+
+
 def work_dir(out, app):
     """The work folder the shader split and library cache go to (android-shaders/): the pack's own <title ID>-work, so a pack folder picked elsewhere (--out) takes
     the extracted shaders with it instead of leaving them beside the game. The default pack, <game folder>/../<title ID>-work/android-pack, gives the same folder as before"""
@@ -1370,7 +1397,7 @@ def commit():   # the packer's commit; DM_PACKER_COMMIT when the repository's to
 
 
 def contract_rows(out, mods, shaders):
-    """pack.tsv's optional rows of the pack contract (docs/reference/packing.md, The pack contract), which a pack made before them lacks and every reader takes as absent:
+    """pack.tsv's optional rows of the pack contract (peanuts-docs/reference/packing.md, The pack contract), which a pack made before them lacks and every reader takes as absent:
     rewrite_key <module> <key>, each module's key as its <module>.android.key holds it when pack.tsv is written (the launcher's code check still reads the key files), and
     chain <DMSH_VK_CHAIN>, the shader chain of the library in the pack (shaders/v-<chain>/), when it has one. The tools' commit is the packer row, as before"""
     rows = [('rewrite_key', f'{m}\t{(out / f"{m}.android.key").read_text().strip()}') for m in mods if (out / f'{m}.android.key').is_file()]
@@ -1436,14 +1463,16 @@ def main():
         app0, conorig = app, None
         vdir = folder   # PEANUTS(upstream-candidate): both version branches replace this before use; keep the path's type explicit
         if a.program:   # program n > 0: its package program/<n> stands where a version folder would; program 0's newest RomFS is its "conorig"
-            if pack_dump.nup.is_nup(folder): raise Error(f'--program {a.program}: {folder} is a .nup, which holds program 0 only; pack from the dump folder (updates/<version>/program/{a.program}/)')
-            found = pack_dump.program_dir(folder, a.program)
-            if found is None: raise Error(f'{folder}: no program/{a.program}/exefs/main.npdm in updates/<version>/ or base/ (the console\'s layout, docs/agents/01-extract.md)')
+            found = pack_dump.program_dir(folder, a.program)   # PEANUTS: a .nup's program/<n>/ packages too
+            if found is None: raise Error(f'{folder}: no program/{a.program}/exefs/main.npdm in updates/<version>/ or base/ (the console\'s layout, peanuts-docs/agents/01-extract.md)'
+                                          + (' nor a program/<n>/ package of the .nup (import it again: nximport_cli brings every program)' if pack_dump.nup.is_nup(folder) else ''))
             ver, vdir = found
             conorig = pack_dump.version_part(folder, vers, max(vers, default=0), 'romfs')
             app = pack_dump.program_id(vdir / 'exefs/main.npdm')
             if (app & pack_dump.TITLE_NUMBER & ~0xFF) != (app0 & pack_dump.TITLE_NUMBER) or (app & 0xFF) != a.program:
                 raise Error(f'{vdir}: program ID {app:016X} is not program {a.program} of {app0:016X}')
+        nup_program = app & 0xF if not a.program and pack_dump.nup.is_nup(folder) else 0   # PEANUTS: a .nup of program N (nximport_cli nup --program N): the application's title ID + N
+        if nup_program: app0 = app & ~0xFF
         try: g = game.load(f'{app:016X}')
         except SystemExit: raise Error(f'no profile dm/games/{app:016X}: the Android pack needs one (build_ipa_from_nsp.py makes a provisional one)') from None
         if not a.program:
@@ -1552,6 +1581,7 @@ def main():
         shaders = None if guest_vk or a.no_shaders else pack_shaders(a, g, work, out, vdir, (conorig, exe) if a.program else (romfs, exe), list(dlc.values()))
         scenes = scene_overlays(g, romfs, out)
         ready = variant_overlays(g, romfs, out, ids)   # PEANUTS: complete variants and their game data (pack.tsv variant rows)
+        ui = ui_overlay(g, romfs, out)
         top = folder.parent if pack_dump.nup.is_nup(folder) else folder   # a NUP file's paths are `<name>.nup:<package>/...`, relative to its folder
         rel = lambda p: p.relative_to(top).as_posix()
         rows = [('format', str(FORMAT)), ('title_id', f'{app:016X}'), ('name', g.get('name', '')), ('version', str(ver)), ('target', 'android'),
@@ -1561,7 +1591,8 @@ def main():
                 *[('aoc', f'{pack_dump.dlc_index(tid, app)}\t{rel(p)}') for tid, p in sorted(dlc.items())],
                 # program n > 0: which program it is, the application (its save and add-ons), and each program index's RomFS (DM_ROMFS_PROGRAM_<i>: 0 is the game's, "conorig")
                 *([('program', str(a.program)), ('application', f'{app0:016X}'), ('romfs_program', f'0\t{rel(conorig)}'), ('romfs_program', f'{a.program}\t{rel(romfs)}')] if a.program else []),
-                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else []), *contract_rows(out, mods, shaders)]   # PEANUTS: variant rows
+                *([('program', str(nup_program)), ('application', f'{app0:016X}'), ('romfs_program', f'{nup_program}\t{rel(romfs)}')] if nup_program else []),   # PEANUTS: a .nup of program N: its save and add-ons are the application's
+                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], *([('ui_shape', ui)] if ui else []), ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else []), *contract_rows(out, mods, shaders)]   # PEANUTS: variant rows
         stage('listing the build\'s files')
         tmp = out / 'pack.tsv.partial'
         write_lf(tmp, ''.join(f'{k}\t{v}\n' for k, v in rows)); os.replace(tmp, out / 'pack.tsv')

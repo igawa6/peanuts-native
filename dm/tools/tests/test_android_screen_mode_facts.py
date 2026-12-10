@@ -1,5 +1,5 @@
 """The launcher's Console mode row (ScreenMode.java) and firmware-font check (dev.peanuts.ui.FontGate) read game facts from the profile, not title IDs written in the
-app (peanuts/docs/ARCHITECTURE.md P5): game.tsv screen_mode_free, screen_mode_handheld, screen_mode_note and needs_firmware_fonts (dm/games/README.md), carried by
+app (peanuts-docs/project/ARCHITECTURE.md P5): game.tsv screen_mode_free, screen_mode_handheld, screen_mode_note and needs_firmware_fonts (dm/games/README.md), carried by
 build.gradle into Profile columns 50-53. The JVM part runs build.gradle's own closures (Groovy) over every profile, parses the rows with Profile.parse and checks
 that the sets the keys give are exactly the lists the Java held before (FREE, PREFER_HANDHELD, PREFER_HANDHELD_LOW_RAM, NOTES, NEED_FONTS)."""
 import glob

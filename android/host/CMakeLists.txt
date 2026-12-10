@@ -1,4 +1,4 @@
-# libnxhost.so: the Horizon host (dm/host) and the parts of dm/gfx that are not Metal, for Android arm64-v8a, API 33+ (android/PORTING.md).
+# libnxhost.so: the Horizon host (dm/host) and the parts of dm/gfx that are not Metal, for Android arm64-v8a, API 33+ (peanuts-docs/development/android/PORTING.md).
 # Configure with the NDK's toolchain file and a game profile (there is no default game, as in dm/host/Makefile):
 #   cmake -S android/host -B <build> -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=33 -DGAME=<title ID>
 #   cmake --build <build>
@@ -91,10 +91,15 @@ set(NSP_C ${ROOT}/dm/peanuts/peanuts_nsp.c ${ROOT}/dm/peanuts/import/nx_nca.c ${
 set_source_files_properties(${NSP_C} PROPERTIES COMPILE_OPTIONS -O2)
 list(APPEND HOST_C ${NSP_C})
 # PEANUTS end
+file(GLOB PN_NET_C CONFIGURE_DEPENDS ${ROOT}/dm/peanuts/net/*.c)   # PEANUTS: online play on Nextendo Network (PN_ONLINE=1, dm/peanuts/net), with Mbed TLS (dm/peanuts/third_party/mbedtls)
+file(GLOB PN_MBEDTLS_C CONFIGURE_DEPENDS ${ROOT}/dm/peanuts/third_party/mbedtls/library/*.c)   # PEANUTS: see above
+set_source_files_properties(${PN_MBEDTLS_C} PROPERTIES COMPILE_OPTIONS "-O2;-w")   # PEANUTS: third-party code, as the others here
+set_source_files_properties(${PN_NET_C} ${PN_MBEDTLS_C} PROPERTIES INCLUDE_DIRECTORIES "${ROOT}/dm/peanuts/third_party/mbedtls/include;${ROOT}/dm/peanuts/net" COMPILE_DEFINITIONS "MBEDTLS_USER_CONFIG_FILE=\"pn_mbedtls_config.h\"")   # PEANUTS: one configuration for the library and its users
+list(APPEND HOST_C ${PN_NET_C} ${PN_MBEDTLS_C})   # PEANUTS: see above
 add_subdirectory(${ROOT}/dm/peanuts/rt ${CMAKE_CURRENT_BINARY_DIR}/peanuts_rt)   # PEANUTS: the companion runtime (C++), linked into every host below
 # Mod libraries: each folder dm/mods/<name> is libpn_mod_<name>.so of its own (its .c files; its tests/ stay out), beside the host in the APK. The host links
 # none of them: it opens one only for an observation gate that the loaded modules name and nothing serves (dm/host/hle_mod.c, dm_mod.h), from the names given
-# here (DM_MOD_LIBS). A library reaches the host only through dm_mod.h's table, so it links against libc alone
+# here (DM_MOD_LIBS). A library reaches the host only through dm_mod.h's table, so it links against libc and libm alone
 file(GLOB NX_MOD_DIRS LIST_DIRECTORIES true CONFIGURE_DEPENDS ${ROOT}/dm/mods/*)
 set(NX_MOD_LIBS)
 foreach(d ${NX_MOD_DIRS})
@@ -106,6 +111,7 @@ foreach(d ${NX_MOD_DIRS})
     target_compile_definitions(pn_mod_${m} PRIVATE _GNU_SOURCE)
     target_compile_options(pn_mod_${m} PRIVATE -O1 -g -Wall -Wno-unused-function -fvisibility=hidden)
     target_link_options(pn_mod_${m} PRIVATE -Wl,--no-undefined)
+    target_link_libraries(pn_mod_${m} PRIVATE m)
     list(APPEND NX_MOD_LIBS libpn_mod_${m}.so)
   endif()
 endforeach()
@@ -241,7 +247,7 @@ target_compile_options(main_hook PRIVATE -O2 -w)
 target_link_options(main_hook PRIVATE -Wl,-z,global)
 target_link_libraries(main_hook PRIVATE hook_impl)
 
-# nxreplay: the frame replayer, an executable for adb shell (pushed beside libnxhost.so, run with LD_LIBRARY_PATH; android/TESTING.md "Frame capture and replay"). Gradle does not
+# nxreplay: the frame replayer, an executable for adb shell (pushed beside libnxhost.so, run with LD_LIBRARY_PATH; peanuts-docs/development/android/TESTING.md "Frame capture and replay"). Gradle does not
 # build it (the APK does not carry it): cmake --build <build> --target nxreplay
 if(NOT NX_GAMES)
   add_executable(nxreplay EXCLUDE_FROM_ALL nxreplay.c)

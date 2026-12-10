@@ -36,6 +36,9 @@ final class Native {
     /** A launcher line in the host's log. */
     static native void note(String line);
 
+    /** PEANUTS: a Nextendo game token renewed during the run, for the host's next sign-in (dm/peanuts/net/pn_account.c); nothing in a host without online play. */
+    static native void nextendoToken(String token);
+
     /** The game screen's surface for the host (nxhost_set_window), null when it goes. */
     static native void setSurface(Surface surface);
 
@@ -47,6 +50,9 @@ final class Native {
 
     static native void deviceRemoved(int device);
 
+    /** One controller's own setup (the Controllers page): its button map (as DM_PAD_MAP, "" for the default), each stick's dead zone (< 0: the default) and range (<= 0: 1); at once */
+    static native void deviceSetup(int device, String map, float deadzoneLeft, float deadzoneRight, float rangeLeft, float rangeRight);
+
     /** A gamepad / D-pad key; true when it is a pad button (the event is consumed). */
     static native boolean key(int device, int keyCode, boolean down);
 
@@ -55,6 +61,13 @@ final class Native {
 
     /** One pointer: MotionEvent.getActionMasked(), the pointer ID, the position divided by the view's width and height. */
     static native void touch(int action, int pointer, float x, float y);
+
+    /** The same with the contact's size: MotionEvent.getTouchMajor divided by the view's height (0: none reported). An older host takes the touch without it. */
+    static native void touch2(int action, int pointer, float x, float y, float size);
+
+    /** How the on-screen buttons and D-pad feel: two at once and D-pad diagonals in % (0-100), D-pad slide, the method (0 finger point, 1 contact area, 2 both),
+     *  the contact size in % (50-300). An older host keeps its own feel. */
+    static native void touchTune(int pair, int diagonal, boolean dpadSlide, int method, int contact);
 
     /** The view's size in pixels and the game picture's rectangle in it, normalized. */
     static native void touchLayout(float viewW, float viewH, float picX, float picY, float picW, float picH);

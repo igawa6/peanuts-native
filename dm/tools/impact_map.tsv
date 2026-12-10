@@ -7,7 +7,7 @@
 #   A pattern that every game of an API matches (*:*, api:*, shader:stage:*, svc:*, hle:*, present:*) is broad: the report lists the games it reaches apart from those a
 #   narrower row reaches.
 #   (the replay runs on its own threads, the prepare step at the first submission, the chain offline). test_usage.py checks that every glob matches a file of the repository.
-docs/*	-	documentation
+peanuts-docs/*	-	documentation
 *.md	-	documentation
 dm/tools/tests/*	-	tool tests
 dm/gfx/tests/*	-	graphics tests

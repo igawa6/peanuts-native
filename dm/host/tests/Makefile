@@ -38,8 +38,9 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_audio_stats
 	$(B)/t_fpslock
 	$(B)/t_fps_pace   # PEANUTS: t_fps_pace (#887)
-	DM_MOD_LIBS="$(abspath $(B))/libpn_mod_ctgp.so" TMPDIR="$(abspath $(B))" $(B)/t_mod $(QUIET)   # mod libraries (hle_mod.c)
+	DM_MOD_LIBS="$(abspath $(B))/libpn_mod_ctgp.so:$(abspath $(B))/libpn_mod_dbfz.so" TMPDIR="$(abspath $(B))" $(B)/t_mod $(QUIET)   # mod libraries (hle_mod.c)
 	$(MAKE) -C ../../mods/ctgp/tests B="$(abspath $(B))/mod_ctgp" SAN="$(SAN)" run   # the CTGP mod library's own tests (they moved with it)
+	$(MAKE) -C ../../mods/dbfz/tests B="$(abspath $(B))/mod_dbfz" SAN="$(SAN)" run   # the DRAGON BALL FighterZ mod library's own tests
 	$(B)/t_uecvar # PEANUTS: t_oot_wide, t_dkb_wide, t_mkw_wide, t_mtf_size and t_pkp_aspect (Switch 2 games' gates) removed: Switch 1 only
 	$(B)/t_ue_heap_alignment # PEANUTS: #236
 	$(B)/t_sa_align
@@ -99,6 +100,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_ppcover
 	$(B)/t_android_auto
 	$(B)/t_android_dgate
+	$(B)/t_android_presentpin   # PEANUTS(upstream-candidate): the present's pin only on a serial miss (vka_presentpin.h)
 	$(B)/t_android_imgdecl   # PEANUTS: the declared-format scan (vka_imgdecl.h)
 	$(B)/t_android_dynsrc
 	$(B)/t_android_tbstatic   # static texel buffers (vka_tbuf.h vktb_static_step)
@@ -290,12 +292,15 @@ $(B)/t_fps_pace: t_fps_pace.c ../fps_pace.h | $(B)   # PEANUTS: t_fps_pace (#887
 run: $(B)/t_uecvar
 $(B)/t_uecvar: t_uecvar.c ../hle_uecvar.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function $(GINC) -o $@ t_uecvar.c
-# Mod libraries (hle_mod.c, dm_mod.h): the host against the CTGP mod library (dm/mods/ctgp) built for this machine. No Apple or Android header: it builds on Linux too
-run: $(B)/t_mod $(B)/libpn_mod_ctgp.so
+# Mod libraries (hle_mod.c, dm_mod.h): the host against the CTGP and DRAGON BALL FighterZ mod libraries (dm/mods/ctgp, dm/mods/dbfz) built for this machine.
+# No Apple or Android header: it builds on Linux too
+run: $(B)/t_mod $(B)/libpn_mod_ctgp.so $(B)/libpn_mod_dbfz.so
 $(B)/t_mod: t_mod.c ../hle_mod.c ../dm_mod.h ../dm_input.h | $(B)
-	$(CLANG) -O1 -g -Wall -Wextra -Wno-unused-function -D_GNU_SOURCE -I.. -o $@ t_mod.c ../hle_mod.c
+	$(CLANG) -O1 -g -Wall -Wextra -Wno-unused-function -D_GNU_SOURCE -I.. -o $@ t_mod.c   # (it includes hle_mod.c: it reads the host's table)
 $(B)/libpn_mod_ctgp.so: $(wildcard ../../mods/ctgp/*.c ../../mods/ctgp/*.h) ../dm_mod.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Wextra -Wno-unused-function -D_GNU_SOURCE -shared -fPIC -fvisibility=hidden -I.. -o $@ $(wildcard ../../mods/ctgp/*.c)
+$(B)/libpn_mod_dbfz.so: $(wildcard ../../mods/dbfz/*.c ../../mods/dbfz/*.h) ../dm_mod.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Wno-unused-function -D_GNU_SOURCE -shared -fPIC -fvisibility=hidden -I.. -o $@ $(wildcard ../../mods/dbfz/*.c) -lm
 # PEANUTS: the Unreal 4.27 page alignment (#236)
 run: $(B)/t_sa_align
 $(B)/t_sa_align: t_sa_align.c ../sa_align.h | $(B)
@@ -497,7 +502,7 @@ coverage:
 	@$(call cov_export,$(B)/cov)
 # PEANUTS(upstream-candidate): t_android_texcontent joins the list below
 # The Android host's pure parts (dm/host/android): resampler, channel map, SPS size, MediaCodec picture layouts; gamepad / touch / sensor mapping
-run: $(B)/t_android_av $(B)/t_android_input $(B)/t_android_shlib $(B)/t_android_spvpatch $(B)/t_android_imgmem $(B)/t_android_zshare $(B)/t_android_texlimit $(B)/t_android_livemap $(B)/t_android_smap $(B)/t_android_mapbudget $(B)/t_android_psogate $(B)/t_android_psoguard $(B)/t_android_ppcover $(B)/t_android_wbfollow $(B)/t_android_pckeep $(B)/t_android_pwlist $(B)/t_android_fmtlist $(B)/t_android_place $(B)/t_android_ovl $(B)/t_android_pace $(B)/t_android_skipwarn $(B)/t_android_gmem $(B)/t_android_fpenv $(B)/t_android_soft $(B)/t_android_qsched $(B)/t_android_poolslot $(B)/t_android_prepass $(B)/t_android_tlsig $(B)/t_android_texown $(B)/t_android_texcontent $(B)/t_android_gbar $(B)/t_android_memu $(B)/t_android_auto $(B)/t_android_dgate $(B)/t_android_glattr $(B)/t_android_imgdecl $(B)/t_android_dynsrc   # PEANUTS: t_android_glattr, t_android_imgdecl
+run: $(B)/t_android_av $(B)/t_android_input $(B)/t_android_shlib $(B)/t_android_spvpatch $(B)/t_android_imgmem $(B)/t_android_zshare $(B)/t_android_texlimit $(B)/t_android_livemap $(B)/t_android_smap $(B)/t_android_mapbudget $(B)/t_android_psogate $(B)/t_android_psoguard $(B)/t_android_ppcover $(B)/t_android_wbfollow $(B)/t_android_pckeep $(B)/t_android_pwlist $(B)/t_android_fmtlist $(B)/t_android_place $(B)/t_android_ovl $(B)/t_android_pace $(B)/t_android_skipwarn $(B)/t_android_gmem $(B)/t_android_fpenv $(B)/t_android_soft $(B)/t_android_qsched $(B)/t_android_poolslot $(B)/t_android_prepass $(B)/t_android_tlsig $(B)/t_android_texown $(B)/t_android_texcontent $(B)/t_android_gbar $(B)/t_android_memu $(B)/t_android_auto $(B)/t_android_dgate $(B)/t_android_presentpin $(B)/t_android_glattr $(B)/t_android_imgdecl $(B)/t_android_dynsrc   # PEANUTS: t_android_glattr, t_android_imgdecl
 $(B)/t_android_av: t_android_av.c ../android/av_android.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. $(WEAK_HOST) -o $@ t_android_av.c
 # plat/movie_avc_android.c on Linux against a stand-in MediaCodec (stub_media/): the measured H.264 reorder bound
@@ -600,6 +605,8 @@ $(B)/t_android_auto: t_android_auto.c $(VKA)/vka_auto.h $(VKA)/vka_psogate.h | $
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_auto.c
 $(B)/t_android_dgate: t_android_dgate.c $(VKA)/vka_dgate.h $(VKA)/vka_dgates.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_dgate.c
+$(B)/t_android_presentpin: t_android_presentpin.c $(VKA)/vka_presentpin.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_presentpin.c
 # PEANUTS: the storage image formats a module declares, by set 0 binding (vka_imgdecl.h vkid_spv_scan)
 $(B)/t_android_imgdecl: t_android_imgdecl.c $(VKA)/vka_imgdecl.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_imgdecl.c
@@ -858,12 +865,38 @@ net-coop: $(B)/t_net_coop
 	$(B)/t_net_coop enabled
 	$(B)/t_net_coop select-race
 
+# PEANUTS begin: online play (dm/peanuts/net, Android's host only) and local wireless over IP in one start (t_pn_net_coop.c; sockets on 127.0.0.1 only), built for Linux as t_audio_feed. Linux only: in `run` on a Linux host
+PN_NET = ../../peanuts/net
+$(B)/t_pn_net_coop: t_pn_net_coop.c t_pn_net_coop_hle.c $(PN_NET)/pn_net.c $(PN_NET)/pn_friends.c $(PN_NET)/pn_net.h ../hle_net.c ../hle_coop.c ../hle_friends.c ../hle_coop.h ../hle.h ../dm.h $(GAME_H) $(COOP_TEST_SRC) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-unused-function -D__ANDROID__ -D__aarch64__ -DNX_COOP_VENDOR=1 -Istub_aaudio -I.. $(GINC) -I$(COOP_DIR) -o $@ t_pn_net_coop.c t_pn_net_coop_hle.c $(COOP_TEST_SRC) -lpthread $(COOP_TEST_LIBS)
+# nn::ssl's Destroy with calls in flight (t_pn_ssl_destroy.c), against the vendored Mbed TLS, with the address and leak sanitizers
+MBED = ../../peanuts/third_party/mbedtls
+MBED_FLAGS = -I$(MBED)/include -I$(PN_NET) -DMBEDTLS_USER_CONFIG_FILE='"pn_mbedtls_config.h"'
+MBED_OBJ = $(patsubst $(MBED)/library/%.c,$(B)/mbedtls/%.o,$(wildcard $(MBED)/library/*.c))
+$(B)/mbedtls/%.o: $(MBED)/library/%.c | $(B)
+	@mkdir -p $(B)/mbedtls
+	$(CLANG) -O1 -w $(MBED_FLAGS) -c $< -o $@
+$(B)/t_pn_ssl_destroy: t_pn_ssl_destroy.c t_pn_ssl_destroy_net.c $(PN_NET)/pn_ssl.c $(PN_NET)/pn_net.c $(PN_NET)/pn_trust.c $(PN_NET)/pn_net.h ../hle_coop.h ../hle.h ../dm.h $(GAME_H) $(MBED_OBJ) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-unused-function -fsanitize=address,undefined -D__ANDROID__ -D__aarch64__ -DNX_COOP_VENDOR=0 -Istub_aaudio -I.. $(GINC) $(MBED_FLAGS) -o $@ t_pn_ssl_destroy.c t_pn_ssl_destroy_net.c $(PN_NET)/pn_trust.c $(MBED_OBJ) -lpthread
+.PHONY: pn-ssl-destroy
+pn-ssl-destroy: $(B)/t_pn_ssl_destroy
+	$(B)/t_pn_ssl_destroy
+.PHONY: pn-net-coop
+pn-net-coop: $(B)/t_pn_net_coop
+	$(B)/t_pn_net_coop online
+	$(B)/t_pn_net_coop coop
+# PEANUTS end
+
 # The default run covers the seam that needs no module; the module's own targets only where its directory exists
 run: net-eventfd
 ifneq ($(wildcard $(COOP_DIR)/coop.h),)
 run: net-coop
 run: coop-sec-hash   # PEANUTS: Peanuts Co-op's SecurityConfig hash (t_coop_sec_hash.c)
 run: peanuts-local   # PEANUTS: Peanuts Local's room lines and kick (t_peanuts_local.c; a host and a station on 127.0.0.1)
+ifeq ($(shell uname -s),Linux)   # PEANUTS: pn_net.c is Android's host code (accept4, MSG_NOSIGNAL, SOCK_CLOEXEC): a Linux host builds it, the Mac does not
+run: pn-net-coop   # PEANUTS: online play beside local wireless over IP (t_pn_net_coop.c)
+run: pn-ssl-destroy   # PEANUTS: nn::ssl's Destroy with calls in flight (t_pn_ssl_destroy.c)
+endif
 endif
 # PEANUTS begin: Peanuts Local (dm/peanuts/peanuts_local.c) against the module; plain C, no host headers
 $(B)/t_peanuts_local: t_peanuts_local.c ../../peanuts/peanuts_local.c ../../peanuts/peanuts_local.h ../hle_coop.h $(COOP_TEST_SRC) | $(B)
@@ -941,8 +974,8 @@ peanuts-host: peanuts-nro
 peanuts-eoswire: $(B)/t_peanuts_eoswire
 	$(B)/t_peanuts_eoswire 2> $(B)/t_peanuts_eoswire.log
 peanuts-host: peanuts-eoswire
-$(B)/t_peanuts_eoswire: t_peanuts_eoswire.c ../hle.c ../loader.c ../hle_ro.c ../hle_eos.c ../eos_standin.h ../eos_exports.h ../hle.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -Istub_android -I.. $(GINC) -o $@ t_peanuts_eoswire.c ../hle_eos.c -lpthread -lm
+$(B)/t_peanuts_eoswire: t_peanuts_eoswire.c t_pn_force_none.c ../hle.c ../loader.c ../hle_ro.c ../hle_eos.c ../eos_standin.h ../eos_exports.h ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -Istub_android -I.. $(GINC) -o $@ t_peanuts_eoswire.c t_pn_force_none.c ../hle_eos.c -lpthread -lm
 # PEANUTS: t_peanuts_time: hle_time.c's steady and user clocks on a phone that sleeps and restarts (GitHub issue #329): no user clock change from sleep or a restart, spans of
 # the real time that passed, a custom time as the one user change, the old monotonic steady clock's time points as another clock
 .PHONY: peanuts-time
@@ -951,8 +984,8 @@ peanuts-time: $(B)/t_peanuts_time
 peanuts-host: peanuts-time
 $(B)/t_peanuts_time: t_peanuts_time.c ../hle_time.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-unused-function $(PN_ASIF) -I.. $(GINC) -o $@ t_peanuts_time.c -lpthread
-$(B)/t_peanuts_nroarena: t_peanuts_nroarena.c ../loader.c ../hle.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -Istub_android -I.. $(GINC) -o $@ t_peanuts_nroarena.c -lpthread -lm
+$(B)/t_peanuts_nroarena: t_peanuts_nroarena.c t_pn_force_none.c ../loader.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -Istub_android -I.. $(GINC) -o $@ t_peanuts_nroarena.c t_pn_force_none.c -lpthread -lm
 $(B)/t_peanuts_syncstress: t_peanuts_syncstress.c ../hle_thread.c ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_peanuts_syncstress.c -lpthread -lm
 $(B)/t_peanuts_syncstress_old: t_peanuts_syncstress.c ../hle_thread.c ../dm.h $(GAME_H) | $(B)

@@ -109,6 +109,7 @@ static void check(int which) {
         sync = (int32_t *)object; sync[0] = sync[1] = which == 10 ? 1 : 2;
     }
     if (which == 17) setenv("DM_FPS_TARGET", "30", 1);
+    if (which == 15) { dm_mods_ready = 0; assert(dm_fps_lock_rates() == 0 && !dm_fps_lock_engine()); dm_mods_ready = 1; }   // asked before the loader relocated the modules (the launcher's panel): not latched
     if (which == 18) setenv("DM_FPS_TARGET", "0", 1);
     if (which == 20 || which == 21) { setenv("DM_FPS_TARGET", "0", 1); setenv("DM_FPS_DECOUPLE", "0", 1); setenv("DM_PRESENT_INTERVAL", "display", 1); setenv("DM_FPS_LIMIT", which == 20 ? "60" : "30", 1); g_gate_present = 0; }   // #207's start: Full game speed off, the host's tick, a pack without the gate   // PEANUTS: 20 and 21 only (22 is FC 27)
     if (which == 19) setenv("DM_FPS_TARGET", "15", 1);   // a saved cap the controller cannot hold (4 vsyncs, its maximum 3)

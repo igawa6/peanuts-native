@@ -38,7 +38,7 @@ import javax.net.ssl.HttpsURLConnection;
 import dev.nxnative.android.BuildConfig;
 
 /**
- * Build kits (peanuts/docs/BUILD-KITS.md). A remote APK (-PnxKits=remote) carries no game's shader tables: each game's build kit, a zip with what a bundled APK
+ * Build kits (peanuts-docs/development/BUILD-KITS.md). A remote APK (-PnxKits=remote) carries no game's shader tables: each game's build kit, a zip with what a bundled APK
  * carries for it (dm/games/&lt;title ID&gt;/ and its profiles/ files, at the same paths), is downloaded from the app's own releases when the game is built, checked
  * against the manifest's SHA-256 and kept in files/peanuts/kits/&lt;sha256&gt;.zip. The manifest of this app version comes with the APK (assets/kits/manifest.tsv);
  * a newer one from the releases (a fix) replaces it when it is for this app version. In a bundled APK every method here reads the APK's tools.zip, as before.

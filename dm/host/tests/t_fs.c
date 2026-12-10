@@ -75,7 +75,7 @@ static Result write_save(const char *path, const char *s) {           // open ->
 static int mnt_find(const char *name) { for (int i = 0; i < g_nmnt; i++) if (!strcmp(g_mnt[i].name, name)) return 1; return 0; }
 static int read_fs(const char *path, char *out, size_t n) { uint64_t h; size_t got = 0; if (h_fs_OpenFile(&h, path, MODE_READ)) return 0; Result r = h_fs_ReadFile(&got, h, 0, out, n - 1); h_fs_CloseFile(h); out[got] = 0; return !r; }
 
-// ---------- NUP container (nup_image.h, android/NUP.md) ----------
+// ---------- NUP container (nup_image.h, peanuts-docs/development/android/NUP.md) ----------
 // A .nup written here from SPEC.md's layout, independently of dm/tools/nup_pack.py: four packages (base, two updates, an add-on), raw, empty and
 // zstd files, and one extent shared by two files (dedup)
 #include "nup_fixture_zst.h"

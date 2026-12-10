@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Writes docs/agents/game-patches.md, the index of game-specific code: per game, the rewriter's patches of its builds (CUTS, OBS, FRAME_STEP sites, MATCH_CUTS and CAPABILITIES of its
-# dm/games/<id>/patches.tsv and patches.py, with each patch's reason), the host's rows keyed by its build IDs (32-hex string literals in dm/host and dm/gfx), and each patch's binding (below); then the SDK
+# Writes peanuts-docs/agents/game-patches.md, the index of game-specific code: per game, the rewriter's patches of its builds (CUTS, OBS, FRAME_STEP sites, MATCH_CUTS and CAPABILITIES of its
+# dm/games/<id>/patches.tsv and patches.py, with each patch's reason), the host's rows keyed by its build IDs (32-hex string literals in dm/host, dm/gfx and the mod libraries' dm/mods), and each patch's binding (below); then the SDK
 # cuts of dm/tools/sdk_patches.py by sdk build and the games that ship it, the SDK-wide function-matched rules, translator rules keyed by a shader's code hash, and the profile keys that switch
 # host behaviour away from their default, with the games that set them. The gaps (patches bound tighter than they could be) are listed first: the work list. Frame-step sites are found by running each
 # FRAME_STEP function against a recording context (no game files). Run it after changing a patch file, a build-keyed host table or a profile key; --check only reports whether the page is
@@ -12,10 +12,10 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'dm/tools')); sys.path.insert(0, str(REPO / 'dm/games'))
 import game   # noqa: E402
 
-OUT = REPO / 'docs' / 'agents' / 'game-patches.md'
+OUT = REPO / 'peanuts-docs' / 'agents' / 'game-patches.md'
 SDK = REPO / 'dm/tools/sdk_patches.py'
 SDK_DATA = REPO / 'dm/tools/sdk_patches.tsv'   # its rows (CUTS, BINDING), which it reads
-HOST = ['dm/host', 'dm/gfx']   # tracked files only: dm/host/gen and other build output are git-ignored
+HOST = ['dm/host', 'dm/gfx', 'dm/mods']   # tracked files only (a mod library's code is a game's too): dm/host/gen and other build output are git-ignored
 HOST_EXT = ('.c', '.m', '.mm', '.h', '.swift')
 # What a build-keyed host table does (the table's name in the source; a row of another table is listed under its own name)
 TABLES = {'fps_lock': 'engine frame limit set to fps_target (profile fps_lock row)', 'drs_floor': 'dynamic-resolution floor kept by the host (profile drs_floor row)'}
@@ -69,6 +69,9 @@ def payoff(gap):   # the Gaps order: open gaps, then blocked, kept and unreviewe
 
 # The host's build-keyed rows: (table, the start of the row's label ('' = any), main build ('' = any), entry); the first that fits classifies a row
 HOST_BINDING = [
+    ('', '', '39adb54619956c8e93d3a37777f32ece', {'what': 'DRAGON BALL FighterZ window, camera and UI picture-shape callback in main 1.33', 'now': 'build', 'goal': 'engine', 'purpose': 'rendering',
+     'why': "the callback writes the width r.SetRes's sink just parsed and the view info's aspect fields at fixed offsets, and its two gates sit at fixed addresses of this build; the UI part keys on Slate's vertex shaders, not on the build",
+     'blocked': "one build on hand; the sink and CalculateProjectionMatrixGivenView are plain Unreal Engine 4 code a function fingerprint could find in other Unreal Engine 4 games"}),
     # PEANUTS: Document the two exact builds with reviewed clock hooks.
     ('', '', '4b159f0f7a360669738390ee8657b4f0', {'what': 'ASTRAL CHAIN elapsed-time step on Android', 'now': 'build', 'goal': 'game', 'purpose': 'frame rate',
      'why': 'the elapsed-time hook and its cinematic flag are verified for this build', 'blocked': 'a new build needs its clock and timer hooks checked'}),
@@ -119,6 +122,14 @@ HOST_BINDING = [
      'checked': 'Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both',
      'why': "the game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build",
      'blocked': 'one version of each game on hand'}),
+    ('fps_lock', 'VC FrameLock', '', {'what': "Visual Concepts' g_FrameLockStruct channels and resolved frame lock at fixed addresses (NBA 2K26)", 'now': 'build', 'goal': 'engine', 'purpose': 'frame rate',
+     'checked': 'main e7d2cd194bd65809 (1.03), where the rows were found by disassembly of VCScreen_SetFrameLock',
+     'why': "Visual Concepts engine frame-lock globals shared across 2K titles, referenced from VCScreen_SetFrameLock and findable by function fingerprint",
+     'blocked': 'one Visual Concepts title and build on hand'}),
+    ('fps_lock', 'VCScreen', '', {'what': "Visual Concepts' VCScreen present interval behind a fixed global pointer chain (NBA 2K26)", 'now': 'build', 'goal': 'engine', 'purpose': 'frame rate',
+     'checked': 'main e7d2cd194bd65809 (1.03), verified at 30 fps and 60 fps on AYN Odin 2',
+     'why': "Visual Concepts engine display object present-interval field set by VCScreen_SetFrameLock",
+     'blocked': 'one Visual Concepts title and build on hand'}),
     # PEANUTS end
 ]
 # NieR:Automata 1.0.3's frame interval (fps_lock interval rows) and dynamic-resolution floor (drs_floor rows), formerly hle_fpslock.c k_nier_dr: one entry, as before
@@ -136,7 +147,7 @@ DEFAULT_SOON = 'a default for every game after `regress.py check` on the games'
 SWITCH_BINDING = [
     ('option_patch', '', {'what': 'opt-in expected-byte code words', 'now': 'build', 'goal': 'build', 'purpose': 'rendering', 'why': 'literal instructions of a registered main build; an explicit restart option selects them independently of FPS'}),
     ('render_cond', 'off', {'what': 'NVN conditional rendering not evaluated: everything drawn', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
-     'why': "evaluation is the default for every game (what the GPU does; DM_RENDER_COND=0 / 1 for one run), but the replay decides a condition on the CPU at record time: a condition on report pairs no report of the submission writes read 0 / 0 and dropped Portal 2's furniture. The Vulkan replay can now leave such a condition to the GPU (DM_VK_RC_GPU=1: VK_EXT_conditional_rendering, a predicate pass at the condition's place in the queue; off by default, docs/reference/rendering.md); the row goes once a run with it on and the row removed draws the vault's furniture, and the Metal host, which still decides at record time, either gets the same or is shown not to need it"}),
+     'why': "evaluation is the default for every game (what the GPU does; DM_RENDER_COND=0 / 1 for one run), but the replay decides a condition on the CPU at record time: a condition on report pairs no report of the submission writes read 0 / 0 and dropped Portal 2's furniture. The Vulkan replay can now leave such a condition to the GPU (DM_VK_RC_GPU=1: VK_EXT_conditional_rendering, a predicate pass at the condition's place in the queue; off by default, peanuts-docs/reference/rendering.md); the row goes once a run with it on and the row removed draws the vault's furniture, and the Metal host, which still decides at record time, either gets the same or is shown not to need it"}),
     ('gpu_timestamps', '', {'what': 'timestamp reports per segment', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
      'why': "what hardware records, now the host's default for every game (dm/gfx/nvn/nvn_gpu_ts.h, since 0.1.11; DM_NVN_GPU_TS=submission for one run): a `segment` row repeats the default and goes once the phone A/B is done; a `submission` row still forces the old timestamps"}),
     ('android_window', '1920x1080', {'what': "the Android launcher's default Game resolution, the launcher's own default written out", 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
@@ -148,12 +159,18 @@ SWITCH_BINDING = [
     ('core_preempt', 'lock', {'what': "one core's guest threads take turns, a core's lock held in guest code and given up at SVCs, for the first 20 s (DM_CORE_PREEMPT=lock; hle_thread.c)", 'now': 'game', 'goal': 'game', 'purpose': 'race',   # PEANUTS: #641
      'checked': "Xenoblade Chronicles: Definitive Edition 1.1.2 on the AYN Thor, 2026-12-08 (no lock 3 of 12 boots crashed, a lock of each core with Horizon's own scheduling points 1 of 25)",
      'why': "a timing guard against the game's own cross-core race, not a host gap: every crash, with and without a lock, is the same memset (sdk+0xc9e24, a size read from a resource block, the same wild size in different boots) on thread CPU(3), the only thread pinned to core 2 (mask 0x4), while the main thread and resource_creater are pinned to core 0 (mask 0x1) and DevFileThread to core 1 (mask 0x2). Horizon runs those cores at the same moment, so no scheduling of one core's threads can keep them apart: a lock given up only where Horizon switches threads (DM_CORE_PREEMPT=lock, held for good) still crashed 1 boot of 25. This row's lock gives core 0 up at every SVC for the first 20 s, which slows the main thread's boot enough that 0 of 60 boots crashed. The evidence is the game's own core masks, so the class is compat; the row goes when a cut of the read on core 2 (a compat patch) replaces it"}),
+    ('mem_fileback', '', {'what': 'shader-code pools not file-backed by default', 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',
+     'why': "a game that makes and finalizes shader-code pools all the time reads each back from flash at its placement (DRAGON BALL FighterZ: 10-34 ms frames); a host that kept short-lived pools anonymous by their lifetime would need no key"}),
+    ('pool_giveback', '', {'what': "finalized pools given back on a worker thread", 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',
+     'why': "what the game's thread should not wait for (DRAGON BALL FighterZ: 8-19 ms per give-back on its render thread); off by default until more games are checked with it"}),
     ('mem_map_limit', '', {'what': 'MapPhysicalMemory limited to the application pool', 'now': 'game', 'goal': 'host', 'purpose': 'memory',
      'why': "Horizon's limit, on for every game, now at the larger of the profile's app_pool and the Switch's 3285 MiB (dm/host/map_limit.h, since 0.1.11; DM_MEM_MAP_LIMIT=2 turns it on over a row): the pool a profile chose for address room no longer caps the game's maps, so an `off` row goes once the phone A/B is done"}),
     ('alloc_big_align', '', {'what': "StandardAllocator blocks of 64 KB and more aligned to 64 KB", 'now': 'game', 'goal': 'host', 'purpose': 'memory',
      'why': "on for every game (host default, dm/host/sa_align.h: a memory pool's GPU address is big-page aligned on hardware and is the CPU address here, so large blocks get that alignment; DM_ALLOC_BIG_ALIGN=0 turns it off for one run): the rows repeat the default and go once 8 GB and 12 GB phone runs show no memory cost"}),
     ('avc_low_latency', '', {'what': 'MediaCodec low latency for H.264 movies in decode order', 'now': 'game', 'goal': 'host', 'purpose': 'runtime',   # PEANUTS
      'why': "on for every game (c2.qti.avc.decoder keeps the last pictures of such a stream until end of stream, which Donkey Kong Country Returns HD's player never sends; DM_AVC_LOW_LATENCY=0 turns it off for one run): `off` only for a game whose movies a decoder plays worse in low latency, none known"}),
+    ('audio_clock', 'own', {'what': "the audio follower counts presented frames by real time, as for an elapsed-time step or an Unreal main: the sound keeps real time", 'now': 'game', 'goal': 'host', 'purpose': 'runtime',   # PEANUTS
+     'why': "whether a game steps by frames or by measured time is in its code, not its frames: a host that measured the game's own clock (a timer it reads each update) could follow either kind"}),
     ('ikb_appear_delay', '', {'what': 'delay ticks between InlineKeyboard Appear and Calc text delivery (DM_SWKBD_INLINE_DELAY)', 'now': 'game', 'goal': 'host', 'purpose': 'runtime',   # PEANUTS
      'why': "a host gap, not the game's: the host asks for the text on a fixed Calc tick after Appear, while the applet on hardware answers once its own appear sequence has run, and some games (Monster Hunter Stories 2) miss the callbacks on the first tick; defaults to 0 (1 tick). The key goes once hle_swkbd.c times the text after Appear as the applet does, for every game"}),
     ('ikb_word_guard', 'on', {'what': 'InlineKeyboard UnsetUserWordInfo and empty SetUserWordInfo fire the released callback only when words were set', 'now': 'game', 'goal': 'host', 'purpose': 'runtime',   # PEANUTS
@@ -227,7 +244,7 @@ SWITCH_BINDING = [
 ]
 
 
-# ---- P2 ledgers (peanuts/docs/ARCHITECTURE.md, "P2 A profile describes or improves"). Every profile row that sets a DM_ switch for its game (OPTION_LEDGER) and every entry of a profile code's
+# ---- P2 ledgers (peanuts-docs/project/ARCHITECTURE.md, "P2 A profile describes or improves"). Every profile row that sets a DM_ switch for its game (OPTION_LEDGER) and every entry of a profile code's
 # BINDING (PATCH_LEDGER) is either the player's own choice or an enhancement, or a repair: it works around a problem of the host, the graphics replay, the translator or the rewriter, and
 # 'retire' names the core work that makes it unneeded. Repairs are debt (P3): the count is to reach 0. A patch may also be compat: it works around the game's own defect, which no host work
 # retires (evidence that does not depend on the host: an instruction replay, an unlocked write in the game's code, the game's own core masks); its 'why' gives that evidence, and it has no 'retire'. Kept here, not in the rows: patches.py and patches.tsv are part of a pack's rewrite key
@@ -261,6 +278,9 @@ OPTION_LEDGER = [   # (title ID, row, entry)
      'why': _PSO_ASYNC + ': the colour grading LUT, drawn once at scene load, stayed all zeros and the whole picture black on a cold cache'}),
     ('0100C8E01DD16000', 'pso_async=off', {'class': 'choice', 'what': 'Background pipelines off by default for this game (DM_VK_PSO_ASYNC=0): a pipeline the cache lacks is made on the frame',
      'why': _PSO_ASYNC + ': the whole first level lit green and white; off it stalls up to 3.4 s on the first run instead'}),
+    ('0100CBF022E18000', 'DM_VK_EAGER_TEX', {'class': 'repair', 'what': "a texture pool slot makes and uploads its texture when the slot is written (vka_tex.c write_tex), offered as an option and recommended on every driver",
+     'why': "the arena's one-time light-probe bake samples bindless texture pool slots on their first frame; without the uploads they read empty black and the players and crowd stay unlit",
+     'retire': "replay: an image made and uploaded for a pool slot before the first draw or dispatch that samples it, for every game, so no profile needs every registered texture made"}),
 ]
 _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 ThreadedStreamBuffer rule makes the load-acquires for every Unity 2018 module (patch_nso.py unity_tsb_sites), "
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
@@ -272,14 +292,14 @@ PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why
     ('01002B00111A2000', '60 fps frame step: the KIDS frame task and frame-rate block', {'class': 'enhance', 'why': '60 fps: the console runs it at 30'}),
     ('0100346017304000', 'KTGL frame limiter threshold: 0 at one vsync a frame', {'class': 'enhance', 'why': 'the frame limiter let through at one vsync a frame: a higher frame rate than the console'}),
     ('010035F022078000', '60 fps: bypass UEngine::bUseFixedFrameRate (bit 6 of [GEngine+0x9c4]) in engine tick and battle step', {'class': 'enhance', 'why': "60 fps: the game's fixed 30"}),
-    ('010038B015560000', 'job pool wake-up', {'class': 'compat', 'why': "the game's job pool puts a job in one worker's own queue and signals one shared auto-clear event, assuming the worker that slept first is that worker; Horizon's condition wake (priority, then FIFO) has no target worker and the host's matches Mesosphere's (docs/reference/threads.md, 'One auto-clear event shared by a pool's workers'; dm/tools/check_thread_cuts.py): a lost wake-up and a boot hang in 4 of 6 Mac runs, the game's own bug"}),
+    ('010038B015560000', 'job pool wake-up', {'class': 'compat', 'why': "the game's job pool puts a job in one worker's own queue and signals one shared auto-clear event, assuming the worker that slept first is that worker; Horizon's condition wake (priority, then FIFO) has no target worker and the host's matches Mesosphere's (peanuts-docs/reference/threads.md, 'One auto-clear event shared by a pool's workers'; dm/tools/check_thread_cuts.py): a lost wake-up and a boot hang in 4 of 6 Mac runs, the game's own bug"}),
     ('01003D200BAA2000', 'ThreadedStreamBuffer rule check: 131 loads', {'class': 'enhance', 'why': _TSB_CHECK + ' (131 in main 1.0.0)'}),
     ('01004AB00A260000', 'frame limiter 30 → 60 fps and the 1/60 update step', {'class': 'enhance', 'why': '60 fps: the console runs it at 30'}),
     ('010055D009F78000', 'render intervals, the forced-interval flag and the render-wait timeout', {'class': 'enhance', 'why': 'every update shown: 60 fps where the console presents 30'}),
     ('010056B015FE8000', '60 fps intervals and dynamic-resolution constants', _NIER),
     ('010062E01FE0C000', 'animation job pool: the wait no longer tidies the job vectors it may empty under running workers (crash at main+0xb7f958 / +0xb7f980, the picture stopping)',
-     {'class': 'compat', 'why': "the game's pool wait tidies its job vectors holding neither mutex while PoseWorker threads on other cores take and move jobs: the waiting main thread is pinned to core 0 (mask 0x1, with PoseWorker01), PoseWorker00 to core 2 (mask 0x4) and PoseWorker02 runs on any core (mask 0x7), so the tidy and the workers legally overlap on Horizon and no scheduling retires it. AYN Thor A/B, 2026-12-08: with the cut 3/3 boots clean; without it 3/4 stopped (the main thread in the wait at main+0xb7f16c); without it and with the core lock held for good (DM_CORE_PREEMPT=lock, DM_CORE_LOCK_SECS=0) 4/8 stopped the same way (docs/reference/threads.md, 'Job vectors emptied by a tidy while workers take from them')"}),
-    ('01006BB00C6F0000', 'PhysX completion task release', {'class': 'compat', 'why': "a lifetime race in the game's PhysX completion task: the worker's release destroys the task after the unlock that lets the main thread rebuild it; the workers (cores 1 / 2) and the main thread (mask 0x7) legally overlap on Horizon, so no scheduling retires it (docs/reference/threads.md, 'Late PhysX task destructor after the unlock'; dm/tools/check_thread_cuts.py replays the late release to the same null load)"}),
+     {'class': 'compat', 'why': "the game's pool wait tidies its job vectors holding neither mutex while PoseWorker threads on other cores take and move jobs: the waiting main thread is pinned to core 0 (mask 0x1, with PoseWorker01), PoseWorker00 to core 2 (mask 0x4) and PoseWorker02 runs on any core (mask 0x7), so the tidy and the workers legally overlap on Horizon and no scheduling retires it. AYN Thor A/B, 2026-12-08: with the cut 3/3 boots clean; without it 3/4 stopped (the main thread in the wait at main+0xb7f16c); without it and with the core lock held for good (DM_CORE_PREEMPT=lock, DM_CORE_LOCK_SECS=0) 4/8 stopped the same way (peanuts-docs/reference/threads.md, 'Job vectors emptied by a tidy while workers take from them')"}),
+    ('01006BB00C6F0000', 'PhysX completion task release', {'class': 'compat', 'why': "a lifetime race in the game's PhysX completion task: the worker's release destroys the task after the unlock that lets the main thread rebuild it; the workers (cores 1 / 2) and the main thread (mask 0x7) legally overlap on Horizon, so no scheduling retires it (peanuts-docs/reference/threads.md, 'Late PhysX task destructor after the unlock'; dm/tools/check_thread_cuts.py replays the late release to the same null load)"}),
     ('01006F8002326000', "Animal Crossing: New Horizons' 60 fps variant (VARIANT_CUTS['60']: tmouh's ACNH 60 FPS + SpeedFix v1.4.5, speedfix60/main.tsv)",
      {'class': 'enhance', 'why': "a 60 fps mod the player picks (a variant)"}),
     ('01007300020FA000', '60 fps frame step (112 sites)', {'class': 'enhance', 'why': '60 fps: the console runs it at 30'}),
@@ -288,7 +308,9 @@ PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why
     ('01007EF00011E000', '60 fps frame step and render scale (ksys::VFR)', {'class': 'enhance', 'why': '60 fps and a render scale choice'}),
     ('01008DB008C2C000', 'dress-up slots: an empty slot skips the call that reads its handle', {'class': 'compat', 'why': "the game's dress-up function reads an outfit part's handle without checking that the part has loaded: a null read 1.5 s into the title screen, 2 of 12 cold boots measured by nx2android on Pokémon Sword on another handheld; no load pace is a Horizon guarantee; not seen on the AYN Thor here: kept as a guard"}),
     ('010093801237C000', 'cutscene frame time from the game clock at a 60 fps target', {'class': 'enhance', 'why': 'cutscenes at the 60 fps target'}),
-    ('01009CC00C97C000', 'render thread state set before its done event', {'class': 'compat', 'why': "the game's render thread signals its done event, then stores the state its frame request checks: a request that reads the earlier state is dropped for good, and the window lies between two guest instructions, which no host scheduling can keep closed (a Unicorn replay of the game's own loop and request leaves state 2 and the flag set, as both reporters' DM_STALL_DUMP dumps of GitHub issue #1547 show; docs/reference/threads.md, 'A frame request dropped while the render thread is between its two state stores')"}),
+    ('01009CC00C97C000', 'render thread state set before its done event', {'class': 'compat', 'why': "the game's render thread signals its done event, then stores the state its frame request checks: a request that reads the earlier state is dropped for good, and the window lies between two guest instructions, which no host scheduling can keep closed (a Unicorn replay of the game's own loop and request leaves state 2 and the flag set, as both reporters' DM_STALL_DUMP dumps of GitHub issue #1547 show; peanuts-docs/reference/threads.md, 'A frame request dropped while the render thread is between its two state stores')"}),
+    ('0100A250097F0000', "r.SetRes sink: the window's width follows the picture's shape", {'class': 'enhance', 'why': "another picture shape than the console's 16:9, the player's Aspect ratio choice"}),
+    ('0100A250097F0000', "camera projection: no letterbox at the picture's shape", {'class': 'enhance', 'why': "another picture shape than the console's 16:9, the player's Aspect ratio choice"}),
     ('0100A3900C3E2000', 'the base clock uses the host frame step', {'class': 'enhance', 'why': 'optional 60 fps with a real-time clock: the console runs at 30'}),
     ('0100A6301214E000', 'Unity QualitySettings.vSyncCount held at 1', {'class': 'enhance', 'why': '60 fps: the game asks for a vsync count of 2'}),
     ('0100ABF008968000', 'step four opening stadium crowd texture tracks', {'class': 'enhance', 'why': 'holds discrete crowd texture rows at the optional 60 fps cap'}),
@@ -529,9 +551,10 @@ def page():
             for off, gate, word, why in obs.get(bid, []): lines.append(f'  - gate {gate} at `+{off:#x}`: {why}')
             if bid in fs:
                 sites, scale = frame_step_sites(fs[bid]); n_fs += len(sites)
+                kind = 'frame step' if getattr(fs[bid], 'reads_state', True) else 'stub'   # step rows that never read the state page: stubs without a frame clock
                 fold = len(sites) > 12   # a long list (ASTRAL CHAIN's) folds
-                if fold: lines += [f'  <details><summary>{len(sites)} frame-step sites</summary>', '']
-                for off, why in sites: lines.append(f'  - frame step `+{off:#x}`: {why}')
+                if fold: lines += [f'  <details><summary>{len(sites)} {kind.replace(" ", "-")} sites</summary>', '']
+                for off, why in sites: lines.append(f'  - {kind} `+{off:#x}`: {why}')
                 if fold: lines += ['', '  </details>', '']
                 if scale: lines.append('  - render scale stub (the launcher offers DM_RENDER_SCALE)')
             if caps.get(bid): lines.append(f'  - launcher capabilities: {", ".join(caps[bid])}')
@@ -632,7 +655,7 @@ def page():
          *[f'| `{k} {v}` | {", ".join(note(g) for g in gl)} | {arrow(e)}, {status(e)} | {e["why"]} |' for k, v, gl, e in sw], '',
          '## Choice or repair', '',
          'Each profile row that sets a host switch for its game, and each patch of a profile\'s code, is the player\'s choice or an enhancement, or a **repair**: it works around a problem of '
-         'the host, the graphics replay, the translator or the rewriter, and is debt until the core work in its last column lands (peanuts/docs/ARCHITECTURE.md, P2 and P3). A patch may '
+         'the host, the graphics replay, the translator or the rewriter, and is debt until the core work in its last column lands (peanuts-docs/project/ARCHITECTURE.md, P2 and P3). A patch may '
          'also be **compat**: it works around the game\'s own defect, which no host work retires; its evidence does not depend on the host, and it is listed apart. From '
          '`OPTION_LEDGER` and `PATCH_LEDGER` in `docs_patches.py`; `peanuts/scripts/game_levels.py` counts them.', '',
          f'### Option rows: {sum(e["class"] == "choice" for _, _, e in lopt)} choice, {sum(e["class"] == "repair" for _, _, e in lopt)} repair', '',

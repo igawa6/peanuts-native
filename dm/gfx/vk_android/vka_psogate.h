@@ -41,7 +41,7 @@ static inline int vkpg_slots(uint64_t avail_mb, long maps, long maps_max, int ca
 
 // DM_VK_PSO_SLOTS's default by driver (driverID): one on Turnip (VK_DRIVER_ID_MESA_TURNIP), as g_pw_one ran them before 2026-11-11. With the gate at 4 slots Mario Kart
 // World lost the device on Turnip V39 twice in two runs (frames 484 and 416, `submission N: -4`), and ran on with DM_VK_PSO_SLOTS=1; the cause is not known (open in
-// docs/reference/rendering.md), so Turnip keeps one background compile at a time until it is
+// peanuts-docs/reference/rendering.md), so Turnip keeps one background compile at a time until it is
 static inline int vkpg_cap_default(int turnip) { return turnip ? 1 : VKPG_CAP; }
 
 // The asynchronous threads' queue (vka_pso.c as_main): which job a thread takes next. Turnip compiles a library part of most shaders in tens of milliseconds and of a

@@ -284,7 +284,7 @@ static void alias_query(uint64_t addr, uint64_t *base, uint64_t *size, int *mapp
 // A memory pool's no-copy buffer over the range keeps the old pages for the GPU work still using it until the buffer goes. Returns 1 when the range now holds zero pages;
 // on failure the range is only inaccessible, with its old bytes
 // A memory call on guest memory failed with ENOMEM: on Linux that is also the answer when the change would take the process past vm.max_map_count, so the count goes to
-// the log before the caller stops (a diagnostic: docs/reference/memory.md, write tracking fills the process's memory maps)
+// the log before the caller stops (a diagnostic: peanuts-docs/reference/memory.md, write tracking fills the process's memory maps)
 static void maps_red(const char *what, uintptr_t a, size_t n, int err) {
     if (err != ENOMEM) return;
     int mx = 0, c = plat_maps_count(&mx);
@@ -976,6 +976,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         // Horizon's other types (Atmosphère kern_svc_info.cpp), answered 0 as before they were named: no thread tick count, no SVC permission bits, no I/O region, and no extra alias
         // region size (SDK 18 and later ask for it; only a process created with the extra-size flag has one)
         case I_ThreadTickCount: case I_IsSvcPermitted: case I_IoRegionHint: case I_AliasExtraSize: v = 0; break;
+        case 0xF0000002u: v = 0; break;   // PEANUTS(upstream-candidate): ThreadTickCount's older ID, which the kernel still answers: an older SDK's caller gets the same as I_ThreadTickCount, not the >= 64 error below
         // The Switch 2's remote region: nnosInitialize builds nn::os::detail::RemoteRegionManager's address space allocator over [type 29, type 29 + type 30), and
         // nn::os::GetRemoteMemoryUsage returns types 31 and 32. The SDK's only user is the GPU driver's boot (nv::InitializeGraphics → nn::gs::sdk::BootGraphicsSystem →
         // BootWithRemoteMemory), which the host's own nv::InitializeGraphics replaces (dm/gfx/hle_nv.c), so the process has no remote region and no remote memory (Donkey Kong Bananza)
@@ -984,9 +985,26 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         // exlaunch passes it to svcMapProcessMemory; answered 0, every view it asked for was refused as an invalid handle
         case 65001: if (g_hook_pack) { v = 0xFFFF8001; break; }   // a run without a hook module: unknown, as before
             __attribute__((fallthrough));
-        default: { static uint8_t seen[64]; if (id < 64 && !seen[id]) { seen[id] = 1; LOG("[RED] svc GetInfo: unknown info type %llu (answered 0)", (unsigned long long)id); } v = 0; break; }
+        default: {
+            // PEANUTS(upstream-candidate): Horizon returns ResultInvalidEnumValue (0xf001) without clobbering x1 for invalid InfoTypes >= 64 (NBA 2K26 probes InfoType 0x55 and verifies x1 stays 0x55)
+            if (id >= 64) {
+                static uint64_t seen_hi; if (seen_hi != id) { seen_hi = id; LOG("svc GetInfo: invalid info type %#llx (ResultInvalidEnumValue, x1 preserved)", (unsigned long long)id); }
+                regs[0] = 0xf001; return 0;
+            }
+            static uint8_t seen[64]; if (!seen[id]) { seen[id] = 1; LOG("[RED] svc GetInfo: unknown info type %llu (answered 0)", (unsigned long long)id); }
+            v = 0; break;
+        }
         }
         regs[0] = 0; regs[1] = v; return 0;
+    }
+    case 0x07: {   // PEANUTS: ExitProcess. Program N (1-15) of a multi-program application goes back to program 0, as leaving it on the console does (SONIC X SHADOW
+        // GENERATIONS: Sonic Generations' "Return to Game Select" exits its process); the front end starts program 0 (hle_oe.c dm_program_return). Program 0, or
+        // a front end that cannot start another program: as before (the SVC returns and the SDK aborts)
+        const char *e = getenv("DM_PROGRAM_ID"); uint64_t pid = e ? strtoull(e, NULL, 16) : DM_GAME_PROGRAM_ID;
+        int dm_program_return(int index); int idx = (int)(pid & 0xF);
+        if (idx > 0 && !(pid & 0xFF0) && dm_program_return(0)) for (;;) sleep(1);
+        if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }
+        regs[0] = 0; return 0;
     }
     case 0x73: case 0x74: case 0x75:   // PEANUTS: SetProcessMemoryPermission / MapProcessMemory / UnmapProcessMemory: done only in a run with a hook module (process_view)
         if (g_hook_pack) { regs[0] = num == 0x73 ? process_perm(regs) : process_view(num, regs); return 0; }

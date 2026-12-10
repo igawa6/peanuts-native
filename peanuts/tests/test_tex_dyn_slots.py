@@ -1,4 +1,4 @@
-"""Dynamic texture handles (docs/reference/shaders.md, Texture slots picked at run time): the Android replay loads a shader with
+"""Dynamic texture handles (peanuts-docs/reference/shaders.md, Texture slots picked at run time): the Android replay loads a shader with
 Ryujinx's fallback arrays of buffer-texture handles only when its module proves every handle reaching them comes from c2's tables (dm/gfx/vk_android/vka_dynsrc.h,
 vka_shader.c dyn_refusal), for every game. A profile key (tex_dyn_slots) said so per game first (OCTOPATH TRAVELER 0, FINAL FANTASY RESONANCE and its Asian release,
 CAPTAIN TSUBASA 2: WORLD FIGHTERS, Minecraft Dungeons II, FANTASY LIFE i); the key is gone. The Metal host (nvn_mtl.m) refuses such a shader.

@@ -41,11 +41,11 @@ Update 1.0.1 (v65536) over the base game, SDK 13.3.7. Unity 2020.3.30f1 IL2CPP w
 
 General host changes first needed here; each applies to every game:
 
-- **The shared-font address is the TTF** unless the game is on SDK 11 or later and imports `ScalableFontEngineHelper::Decode` (`font_skip`, `dm_game_imports`): [Shared font address: BFTTF header or bare TTF](../../../docs/reference/services.md#shared-font-address-bfttf-header-or-bare-ttf).
-- **Unity 2020.3's `Shader` layout written out** (`SHADER_2020_3`, `_SHADER_COMMON`): [Unity Shader layouts written out for players without bundles](../../../docs/reference/shaders.md#unity-shader-layouts-written-out-for-players-without-bundles).
-- **Finding the AddressRegionManager constructor on a new `sdk` build**: [The SDK's address-region node area](../../../docs/reference/memory.md#the-sdks-address-region-node-area).
+- **The shared-font address is the TTF** unless the game is on SDK 11 or later and imports `ScalableFontEngineHelper::Decode` (`font_skip`, `dm_game_imports`): [Shared font address: BFTTF header or bare TTF](../../../peanuts-docs/reference/services.md#shared-font-address-bfttf-header-or-bare-ttf).
+- **Unity 2020.3's `Shader` layout written out** (`SHADER_2020_3`, `_SHADER_COMMON`): [Unity Shader layouts written out for players without bundles](../../../peanuts-docs/reference/shaders.md#unity-shader-layouts-written-out-for-players-without-bundles).
+- **Finding the AddressRegionManager constructor on a new `sdk` build**: [The SDK's address-region node area](../../../peanuts-docs/reference/memory.md#the-sdks-address-region-node-area).
 
 ## Open
 
 - The built-in VR blit's geometry shader does not build.
-- The A button: docs/development.md says "A redo", the `game.tsv` header "A to confirm".
+- The A button: peanuts-docs/development/development.md says "A redo", the `game.tsv` header "A to confirm".

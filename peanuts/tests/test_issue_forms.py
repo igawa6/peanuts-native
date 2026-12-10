@@ -52,6 +52,7 @@ class Catalog(unittest.TestCase):
 
     def test_every_shipped_game_with_what_it_plays(self):
         shipped = (ROOT / 'peanuts/release-titles.txt').read_text(encoding='utf-8').split()
+        shipped = [t for t in shipped if not (int(t, 16) & 0xF and t[:-1] + '0' in shipped)]   # a program of a listed game has its game's card (games_catalog, peanuts-docs/development/android/NUP.md Programs)
         games = self.catalog['games']
         self.assertEqual(sorted(g['title_id'] for g in games), sorted(shipped), self.warnings)
         for g in games:

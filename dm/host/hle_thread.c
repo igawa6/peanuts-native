@@ -60,6 +60,11 @@ typedef struct thr {
     _Atomic uint64_t hand_epoch;   // this thread's current handoff: threads it makes runnable belong to it until its next thread SVC returns (svc_thread)
     struct thr *start_by; uint64_t start_epoch;   // the lower-priority thread on this core whose StartThread holds for this thread, and that handoff (dm_thread_service_request)
     struct { struct thr *by; uint64_t epoch; } hand[4]; int nhand;   // the handoffs this thread was made runnable for (its waker's, then those the waker belonged to), until it blocks (note_runnable / hand_leave)
+    // PEANUTS begin: non-blocking wake SVC tracking for save-mount requests (dm_thread_save_request, #299)
+    struct thr *_Atomic wake_by; uint64_t wake_epoch, wake_svc_gen; int wake_in_svc;
+    _Atomic uint64_t svc_gen, hand_epoch_ns;
+    int wake_ts_pending;
+    // PEANUTS end
     _Atomic int *host_work;    // points at the thread's dm_host_work (registered when the thread starts)
     int native_wait;          // nesting depth of a blocking native HLE wait (G held)
     uint64_t spin_skip, spin_skip_ns;   // PEANUTS: the lock address whose last spin ended early, and when: the next ArbitrateLock on it soon after waits in the queue (lock_spin)
@@ -128,11 +133,13 @@ static int core_preempt_env(void) { const char *e = getenv("DM_CORE_PREEMPT"); i
 static int core_lock_on(void) { if (g_core_lock < 0) { int v = core_preempt_env(); g_core_lock = v >= 0 ? v == 2 : DM_GAME_CORE_PREEMPT == 2; } return g_core_lock; }   // the profile's core_preempt lock, DM_CORE_PREEMPT overrides
 static void core_lock_take(struct thr *t);
 static void core_lock_give(struct thr *t);
-// PEANUTS: A departing peer can notify the main thread waiting on its same-core handoff.
+// PEANUTS: A departing peer can notify waiters in dm_yield_to_core_peers on its same-core handoff.
 static int g_main_handoff_notify;
 static pthread_cond_t g_main_handoff_cv;
-static thr_t *g_main_handoff_peer;   // Read and write only while holding G.
-static void main_handoff_wait(thr_t *peer);
+static thr_t *g_main_handoff_peer;          // Kept for main thread inspection (t_peanuts_syncstress); under G.
+static int g_handoff_waiters;               // Read and write only while holding G.
+static _Atomic int g_handoff_waiters_a;     // Lock-free fast-path hint for SleepThread / yield backoff.
+static void main_handoff_wait(thr_t *self, thr_t *peer);
 
 static pthread_mutex_t G = PTHREAD_MUTEX_INITIALIZER;
 #define MAX_H 4096
@@ -161,7 +168,7 @@ static thr_t *cur(void) {
     if (!t) die("thread SVC called from a non-guest thread");
     return t;
 }
-// PEANUTS begin: a resource the SDK leaves to Horizon's cores to keep apart (hle_fontll.c's font engines, docs/reference/threads.md "Two threads of one core in a
+// PEANUTS begin: a resource the SDK leaves to Horizon's cores to keep apart (hle_fontll.c's font engines, peanuts-docs/reference/threads.md "Two threads of one core in a
 //   font engine"): dm_core_excl_held says the calling thread holds one, dm_core_excl_release gives back what it holds. A thread blocks at its SVCs and in native HLE
 //   waits (thr_svc_enter, dm_thread_native_wait), and on Horizon its core then runs another thread
 __thread int dm_core_excl_held;
@@ -170,7 +177,7 @@ uint64_t dm_thread_id_self(void) { thr_t *t = pthread_getspecific(g_keythr); ret
 // PEANUTS end
 // Horizon's per-core priority ordering: a woken higher-priority thread pinned to
 // the caller's core runs until it blocks before the signalling thread continues.
-// See docs/reference/threads.md, "Same-core wake handoffs", for the movie lifetime failure this prevents.
+// See peanuts-docs/reference/threads.md, "Same-core wake handoffs", for the movie lifetime failure this prevents.
 // svc_thread calls it after waking such a thread. Wait for guest blocking, not a host dispatch snapshot or a wall-clock deadline: neither establishes that the work has finished.
 void dm_thread_mark_host(void) { thr_t *t = pthread_getspecific(g_keythr); if (t) { t->host_owned = 1; core_lock_give(t); } }   // PEANUTS: core lock
 // Holding G. wake() clears wkind before the pthread resumes; it must already count as runnable in that window, even if Mach still reports WAITING / STOPPED.
@@ -187,15 +194,21 @@ static int thr_in_handoff(const thr_t *t, const thr_t *self) {
     return 0;
 }
 // Holding G. t blocked (a guest wait, a timed sleep, YieldToAnyThread): it gave its core back, so it no longer holds the threads whose handoff made it runnable
-// PEANUTS: Notify the guest main thread under G as its peer leaves the handoff.
+// PEANUTS: Notify waiters in dm_yield_to_core_peers under G as a peer leaves the handoff or stops being runnable.
 static void main_handoff_notify(thr_t *t) {
-    if (g_main_handoff_peer != t) return;
-    g_main_handoff_peer = NULL;
-    pthread_cond_signal(&g_main_handoff_cv);
+    if (g_main_handoff_peer == t) g_main_handoff_peer = NULL;
+    if (g_handoff_waiters > 0) pthread_cond_broadcast(&g_main_handoff_cv);
+}
+static void handoff_notify_unlocked(thr_t *t) {
+    if (!g_main_handoff_notify || !atomic_load_explicit(&g_handoff_waiters_a, memory_order_acquire)) return;
+    pthread_mutex_lock(&G);
+    main_handoff_notify(t);
+    pthread_mutex_unlock(&G);
 }
 static void hand_leave(thr_t *t) {
     t->nhand = 0;
     t->start_by = NULL;
+    atomic_store(&t->wake_by, NULL);   // PEANUTS: clear wake_by on block (#299)
     main_handoff_notify(t);
 }
 // Connecting to a service takes the caller a few round trips, and threads it started on other cores run meanwhile. Mario Tennis Fever's boot stub builds its last decoder thread's arguments on its stack
@@ -273,8 +286,10 @@ void dm_thread_service_request(void) {
     pthread_mutex_lock(&G);
     if (!me->nhand) { pthread_mutex_unlock(&G); return; }
     thr_t *by = me->start_by; uint64_t epoch = me->start_epoch;
+    thr_t *wby = atomic_load(&me->wake_by);   // PEANUTS: non-save service_request must not consume wake_by (#299)
     nat_wait_enter_locked(me, &nc);   // PEANUTS(upstream-candidate): calls hand_leave(me), marks native_wait and acknowledges a pending pause when exact
     me->start_by = by;   // thr_free clears it if the starter goes away during the wait
+    atomic_store(&me->wake_by, wby);   // PEANUTS: restored under G so thr_free still clears it if the waker exits (#299)
     uint64_t t0 = by ? now_ns() : 0; int back = 0;
     while (me->start_by && now_ns() - t0 < SERVICE_START_WAIT_NS) {
         if (atomic_load(&me->start_by->hand_epoch) != epoch) { back = 1; break; }
@@ -286,6 +301,53 @@ void dm_thread_service_request(void) {
     pthread_mutex_unlock(&G);
     if (back) { struct timespec ts = {0, SERVICE_ROUND_TRIP_NS}; nanosleep(&ts, 0); }
 }
+// PEANUTS begin: save-mount requests wait for a woken save worker's waker to leave its non-blocking wake SVC (svc_gen when entered via thr_svc_enter, else hand_epoch),
+//   plus enough of a 200 us window for the caller to publish its busy state (#299). Bound is 200 ms here (SERVICE_START_WAIT_NS stays 5 ms for dm_thread_service_request)
+//   because Android shader/scheduler preemptions of the waker inside 0x1B regularly exceed 15-40 ms while non-blocking wake SVCs always finish thr_svc_leave() once scheduled.
+#define SAVE_WAKE_WAIT_NS 200000000ULL
+static int waker_back(const thr_t *by, uint64_t epoch, uint64_t svc_gen, int in_svc) {
+    return in_svc ? atomic_load(&by->svc_gen) != svc_gen : atomic_load(&by->hand_epoch) != epoch;
+}
+void dm_thread_save_request(void) {
+    thr_t *me = pthread_getspecific(g_keythr);
+    if (!me || !atomic_load(&me->wake_by)) return;
+    core_lock_give(me);   // DM_CORE_LOCK: avoid waiting on a same-core waker blocked in thr_svc_leave -> core_lock_take
+    nat_ctx_t nc; nat_ctx_capture(&nc, __builtin_frame_address(0));
+    pthread_mutex_lock(&G);
+    thr_t *by = atomic_load(&me->wake_by);
+    if (!by) { pthread_mutex_unlock(&G); return; }
+    uint64_t epoch = me->wake_epoch, sgen = me->wake_svc_gen;
+    int in_svc = me->wake_in_svc;
+    atomic_store(&me->wake_by, NULL);
+    int moved = waker_back(by, epoch, sgen, in_svc), waited = 0;
+    if (!moved) {
+        waited = 1;
+        nat_wait_enter_locked(me, &nc);
+        atomic_store(&me->wake_by, by);   // thr_free clears it if the waker exits during the wait
+        uint64_t t0 = now_ns();
+        while (atomic_load(&me->wake_by) && now_ns() - t0 < SAVE_WAKE_WAIT_NS) {
+            thr_t *w = atomic_load(&me->wake_by);
+            if (w && waker_back(w, epoch, sgen, in_svc)) { moved = 1; break; }
+            pthread_mutex_unlock(&G);
+            { struct timespec ts = {0, 50000}; nanosleep(&ts, 0); }
+            pthread_mutex_lock(&G);
+        }
+        atomic_store(&me->wake_by, NULL);
+        nat_wait_leave_locked(me);
+    }
+    uint64_t ret_ns = (moved && !waited) ? atomic_load(&by->hand_epoch_ns) : 0;
+    pthread_mutex_unlock(&G);
+    if (!moved) return;
+    uint64_t wait_ns = SERVICE_ROUND_TRIP_NS;
+    if (!waited) {
+        uint64_t now = now_ns(), age = (ret_ns && now > ret_ns) ? now - ret_ns : 0;
+        if (age >= SERVICE_ROUND_TRIP_NS) return;
+        wait_ns -= age;
+    }
+    struct timespec ts = {0, (long)wait_ns};
+    nanosleep(&ts, 0);
+}
+// PEANUTS end
 // A native HLE condition wait is a guest blocking boundary, like a kernel wait.
 // PEANUTS(upstream-candidate): enter with 1 before waiting and balance with 0 without holding the HLE's
 // condition mutex (a thread paused while waiting on the big stack parks in dm_thread_native_wait(0)
@@ -332,8 +394,8 @@ int dm_yield_to_core_peers(int all) {
             pthread_mutex_unlock(&G);
             return waited;
         }
-        if (g_main_handoff_notify && !all && self->handle == 0x1001) {
-            main_handoff_wait(peer);
+        if (g_main_handoff_notify && !all) {
+            main_handoff_wait(self, peer);
             pthread_mutex_unlock(&G);
         } else {
             pthread_mutex_unlock(&G);
@@ -397,8 +459,17 @@ static void note_runnable(thr_t *t) {
         if (self->hand[i].by != t && self->hand[i].by->hand_epoch == self->hand[i].epoch) t->hand[t->nhand++] = self->hand[i];   // only handoffs still in progress
     if (t->prio < self->prio && t->mask == 1ull << (self->core & 63) && !(self->mask & ~t->mask)) self->yield_pending = 1;   // a waker that can run on another core is not held (dm_yield_to_core_peers)
 }
+static __thread int g_in_wake_svc;   // PEANUTS: non-blocking wake SVCs only (0x11, 0x1B, 0x1D, 0x35) (#299)
 static void wake(thr_t *t, int64_t res) {
-    { thr_t *self = pthread_getspecific(g_keythr); t->woke_by = self ? self->handle : 0; if (self) self->nmade++; }   // PEANUTS: nmade, for the state dump
+    { thr_t *self = pthread_getspecific(g_keythr); t->woke_by = self ? self->handle : 0; if (self) self->nmade++;   // PEANUTS: nmade, for the state dump
+      // PEANUTS begin: save-mount wake tracking (#299)
+      if (g_in_wake_svc && self && self != t && !t->host_owned) {
+          atomic_store(&t->wake_by, self); t->wake_epoch = atomic_load(&self->hand_epoch);
+          t->wake_svc_gen = atomic_load(&self->svc_gen); t->wake_in_svc = (atomic_load(&self->svc_state) & 1) != 0;
+          self->wake_ts_pending = 1;
+      }
+      // PEANUTS end
+    }
     wait_unlink(t); t->wkind = 0; t->woke = 1; t->wres = res; pthread_cond_signal(&t->cv);
     note_runnable(t);
 }
@@ -414,7 +485,7 @@ static void wait_cv_init(pthread_cond_t *cv) { pthread_condattr_t a; pthread_con
 static void wait_cv_init(pthread_cond_t *cv) { pthread_cond_init(cv, NULL); }
 #endif
 // Hold G so a departing peer cannot signal between the predicate check and the wait.
-static void main_handoff_wait(thr_t *peer) {
+static void main_handoff_wait(thr_t *self, thr_t *peer) {
     struct timespec deadline;
     clock_gettime(WAIT_CLOCK, &deadline);
     // Recheck for runnable-state changes from affinity, pause or asynchronous host work.
@@ -423,9 +494,13 @@ static void main_handoff_wait(thr_t *peer) {
         deadline.tv_sec++;
         deadline.tv_nsec -= 1000000000;
     }
-    g_main_handoff_peer = peer;
+    if (self->handle == 0x1001) g_main_handoff_peer = peer;
+    g_handoff_waiters++;
+    atomic_store_explicit(&g_handoff_waiters_a, g_handoff_waiters, memory_order_release);
     pthread_cond_timedwait(&g_main_handoff_cv, &G, &deadline);
-    g_main_handoff_peer = NULL;
+    g_handoff_waiters--;
+    atomic_store_explicit(&g_handoff_waiters_a, g_handoff_waiters, memory_order_release);
+    if (self->handle == 0x1001 && g_main_handoff_peer == peer) g_main_handoff_peer = NULL;
 }
 // PEANUTS end
 // Suspend until woken or timed out (ns<0 infinite, 0 immediate timeout); returns wres or R_TIMEOUT
@@ -665,6 +740,7 @@ static void thr_free(thr_t *t) {   // Holding G; unlink from the all-threads cha
     {
         for (int i = 0; i < u->nhand; ) if (u->hand[i].by == t) u->hand[i] = u->hand[--u->nhand]; else i++;
         if (u->start_by == t) u->start_by = NULL;
+        if (atomic_load(&u->wake_by) == t) atomic_store(&u->wake_by, NULL);   // PEANUTS: #299
     }
     pthread_cond_destroy(&t->cv); pthread_cond_destroy(&t->pcv); free(t);
 }
@@ -746,11 +822,18 @@ void thr_svc_enter(uint64_t *regs, uint64_t pc) {
 void thr_svc_leave(void) {
     thr_t *t = pthread_getspecific(g_keythr); if (!t) return;
     core_lock_take(t);   // PEANUTS: core lock
-    int in = 1; if (atomic_compare_exchange_strong(&t->svc_state, &in, 0)) { atomic_store(&t->svc_regs, NULL); return; }   // no pause requested: G is not needed (every other thread's SVC takes it)
+    // PEANUTS begin: stamp wake return time and advance svc_gen once thr_svc_leave finishes (#299)
+    int in = 1; if (atomic_compare_exchange_strong(&t->svc_state, &in, 0)) {   // no pause requested: G is not needed (every other thread's SVC takes it)
+        if (t->wake_ts_pending) { t->wake_ts_pending = 0; atomic_store(&t->hand_epoch_ns, now_ns()); }
+        atomic_fetch_add(&t->svc_gen, 1); atomic_store(&t->svc_regs, NULL); return;
+    }
     pthread_mutex_lock(&G);
     while (t->pause_req) { t->paused = 1; pthread_cond_broadcast(&t->pcv); pthread_cond_wait(&t->pcv, &G); }
-    t->paused = 0; atomic_fetch_and(&t->svc_state, ~1); atomic_store(&t->svc_regs, NULL);
+    t->paused = 0; atomic_fetch_and(&t->svc_state, ~1);
+    if (t->wake_ts_pending) { t->wake_ts_pending = 0; atomic_store(&t->hand_epoch_ns, now_ns()); }
+    atomic_fetch_add(&t->svc_gen, 1); atomic_store(&t->svc_regs, NULL);
     pthread_mutex_unlock(&G);
+    // PEANUTS end
 }
 static void pause_install(void) {
     struct sigaction sa = {.sa_sigaction = on_pause_sig, .sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART};
@@ -949,10 +1032,14 @@ uint32_t svc_thread_main_init(void) {
     pthread_key_create(&g_keythr, NULL);
     qos_map_init();
     { int v = core_preempt_env(); g_core_preempt = v >= 0 ? v == 1 : DM_GAME_CORE_PREEMPT == 1; }   // PEANUTS: 2 (core_preempt lock) is the core lock, not core_preempt
+#ifdef __ANDROID__
+    { const char *e = getenv("DM_MAIN_HANDOFF_NOTIFY"); g_main_handoff_notify = e ? atoi(e) != 0 : 1; }   // PEANUTS: default on Android (avoids 50 us nanosleep timer-slack stalls in dm_yield_to_core_peers)
+#else
     { const char *e = getenv("DM_MAIN_HANDOFF_NOTIFY"); g_main_handoff_notify = e && atoi(e); }   // PEANUTS
+#endif
     if (g_main_handoff_notify) {
         wait_cv_init(&g_main_handoff_cv);
-        LOG("main guest thread: notified same-core handoffs (DM_MAIN_HANDOFF_NOTIFY=1)");
+        LOG("guest threads: notified same-core handoffs (DM_MAIN_HANDOFF_NOTIFY=1)");
     }
     pause_install();
     hitch_init();
@@ -1330,7 +1417,7 @@ static uint64_t yield_backoff_ns(uint64_t run_ns) {
 static _Atomic uint64_t g_y_n, g_y_bo, g_y_early, g_y_paced, g_y_per, g_y_rep;   // yields, back-off sleeps, those taken before the start (no other guest thread busy), paced waits, the last learned period, the last report (yield_report)
 // sched_yield, or a short sleep (bo ns)
 static void yield_sleep(thr_t *me, uint64_t bo) {
-    if (bo) { me->nbackoff++; atomic_fetch_add_explicit(&g_y_bo, 1, memory_order_relaxed); me->sleeping = 1; struct timespec ts = {0, (long)bo}; nanosleep(&ts, 0); me->sleeping = 0; }
+    if (bo) { me->nbackoff++; atomic_fetch_add_explicit(&g_y_bo, 1, memory_order_relaxed); me->sleeping = 1; handoff_notify_unlocked(me); struct timespec ts = {0, (long)bo}; nanosleep(&ts, 0); me->sleeping = 0; }
     else sched_yield();
 }
 // sched_yield, or a short sleep once the wait has lasted run_ns past the back-off's start (spin gates)
@@ -1432,7 +1519,7 @@ static void thr_yield(thr_t *me, const uint64_t *regs) {
 // Spin waits (patch_nso.py "Spin waits"): a guest loop that polls memory with no SVC, which the rewriter has made go through a spin gate on every pass after the first. On the Switch
 // such a poll costs nothing while another thread of its core has work (a higher-priority one preempts it); here it takes a host core from the threads doing the work: Paper Mario:
 // The Thousand-Year Door's three job workers (main+0xa8e680) spun at 94% of a core each in Rogueport on an iPhone, which ran at 24 fps. The gate alone slows the poll down, and on the
-// Mac that was the whole gain (the workers' CPU fell about tenfold, see docs/development.md): most waits are short handoffs between workers. A wait (passes with no SVC between them
+// Mac that was the whole gain (the workers' CPU fell about tenfold, see peanuts-docs/development/development.md): most waits are short handoffs between workers. A wait (passes with no SVC between them
 // and at most SPIN_GAP_NS of guest work between two) therefore polls on for its first DM_SPIN poll= µs (2000, the yield back-off's start), and then sleeps as a run of yields does
 // (yield_backoff_ns, DM_SPIN backoff=), which leaves the core to the threads doing the work. A sched_yield on every pass instead (DM_SPIN=poll=0) raised the Mac's frame p95 by 2-5 ms,
 // as a yield there hands the core to other processes. DM_SPIN=0: no sleeps either. gate = the gate's address, site = the loop head (module offset)
@@ -1535,7 +1622,7 @@ void dm_guest_sleep_ns(int64_t ns) {
         while (guest_ns() < deadline) { struct timespec ts = {0, 1000000}; nanosleep(&ts, 0); }
         return;
     }
-    thr_t *me = pthread_getspecific(g_keythr); if (me) me->sleeping = 1;
+    thr_t *me = pthread_getspecific(g_keythr); if (me) { me->sleeping = 1; handoff_notify_unlocked(me); }
     sleep_precise(now_ns() + (uint64_t)ns);
     if (me) me->sleeping = 0;
 }
@@ -1546,11 +1633,14 @@ static int hist_svc(int num) {
     return num == 0x09 || num == 0x11 || num == 0x12 || num == 0x17 || num == 0x18 || num == 0x19 || num == 0x1A || num == 0x1B || num == 0x1C || num == 0x1D || num == 0x32 || num == 0x34 || num == 0x35;
 }
 // PEANUTS end
+static int wake_svc(int num) { return num == 0x11 || num == 0x1B || num == 0x1D || num == 0x35; }   // PEANUTS: non-blocking wake SVCs (#299)
 int svc_thread(int num, uint64_t *regs) {
     // PEANUTS: the call's arguments, before the result overwrites them (the history above)
     thr_t *hme = hist_svc(num) ? pthread_getspecific(g_keythr) : NULL; uint64_t ha0 = regs[0], ha1 = regs[1]; uint32_t hn0 = 0;
     if (hme) { hn0 = hme->nmade; hme->w_dur = 0; hme->woke_by = 0; }
+    g_in_wake_svc = wake_svc(num);   // PEANUTS: #299
     int r = svc_thread_impl(num, regs);
+    g_in_wake_svc = 0;               // PEANUTS: #299
     if (hme) {   // PEANUTS: written by the thread itself, read by the dump without a lock (a line of it may be half new)
         unsigned k = hme->nhist++ & 7;
         hme->hist[k].t = now_ns(); hme->hist[k].a0 = ha0; hme->hist[k].a1 = ha1; hme->hist[k].dur = hme->w_dur; hme->hist[k].res = (uint32_t)regs[0];
@@ -1564,7 +1654,11 @@ int svc_thread(int num, uint64_t *regs) {
         uint64_t t0 = now_ns(); int w = dm_yield_to_core_peers(g_core_preempt);
         if (w) { g_preempt_n++; g_preempt_ns += now_ns() - t0; }
     }
-    if (me) { me->yield_pending = 0; me->hand_epoch++; }   // the handoff is complete: threads this one made runnable no longer hold it
+    if (me) {
+        me->yield_pending = 0;
+        if (me->wake_ts_pending && !(atomic_load(&me->svc_state) & 1)) { me->wake_ts_pending = 0; atomic_store(&me->hand_epoch_ns, now_ns()); }   // PEANUTS: #299 (direct svc_thread callers without thr_svc_enter/leave)
+        me->hand_epoch++;
+    }   // the handoff is complete: threads this one made runnable no longer hold it
     return r;
 }
 static int svc_thread_impl(int num, uint64_t *regs) {
@@ -1605,7 +1699,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         int64_t ns = (int64_t)regs[0];
         // A sleep, and YieldToAnyThread (-2), which takes the thread off its core so that lower-priority threads run there, end its part in a handoff;
         // the other yields (0, -1) pass the core only to threads of its own priority or higher
-        if (ns > 0 || ns == -2) { thr_t *me = pthread_getspecific(g_keythr); if (me && me->nhand) { pthread_mutex_lock(&G); hand_leave(me); pthread_mutex_unlock(&G); } }
+        if (ns > 0 || ns == -2) { thr_t *me = pthread_getspecific(g_keythr); if (me && (me->nhand || atomic_load(&me->wake_by))) { pthread_mutex_lock(&G); hand_leave(me); pthread_mutex_unlock(&G); } }   // PEANUTS: also clear wake_by (#299)
         if ((ns > 0 && dm_detclock_enabled()) || ns >= 20000) { uint64_t t0 = now_ns(); dm_guest_sleep_ns(ns); thr_t *me = pthread_getspecific(g_keythr); if (me) me->gsl_ns += now_ns() - t0; }
         // Yield (0 / -1 / -2), and sleeps shorter than 20 µs, which sleep_precise would return from at once: Super Mario Galaxy's Hagi polls with SleepThread(100 ns) (main+0x517c),
         // which kept a core at 100% (1.4 billion calls in 200 s); as yields they get the back-off below.
@@ -1639,6 +1733,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         else if (act == 1) {
             atomic_store(&t->pause_req, 1);
             t->world = 0;   // PEANUTS: the game's own pause takes the thread over from a stop of all threads under way (dm_guest_stop_all), whose end then leaves it paused
+            main_handoff_notify(t);   // PEANUTS: paused peer is no longer runnable for same-core handoff waiters
             int st = atomic_fetch_or(&t->svc_state, 2);
             // PEANUTS(upstream-candidate): the flag is set from what holds now, not left as an earlier pause had it. An SVC's exit clears it only on its slow path
             // (thr_svc_leave), so after "paused inside an SVC, resumed before the SVC ended" it stayed 1 and the next pause took a running thread for a stopped one.

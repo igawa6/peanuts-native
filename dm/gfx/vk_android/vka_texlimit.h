@@ -4,7 +4,7 @@
 // under a floor, and no more than what is not the working set while the system stalls on memory (vktl_pressure_limit). DM_VK_IMG_LIMIT_MB, when set, replaces it, working
 // set and guard too. Eviction is least recently used first and never takes an image used in the current or the previous frame: when
 // everything over the limit is in use the cache stays over it (a working set larger than the limit would otherwise be uploaded again every frame: the thrash
-// docs/reference/memory.md "Texture cache thrash" describes)
+// peanuts-docs/reference/memory.md "Texture cache thrash" describes)
 #ifndef VKA_TEXLIMIT_H
 #define VKA_TEXLIMIT_H
 #include <stdint.h>
@@ -144,7 +144,7 @@ static inline int vktl_budget_spent(uint64_t budget_ns, int k, uint64_t spent_ns
 
 // Whether an image may be evicted now: not held from outside the recording thread, not a playing video's, its last submission done, unused for VKTL_KEEP_FRAMES frames.
 // An image whose content is the GPU's (gpu_owned: rendered, copied or computed into) is never a candidate: its storage holds what the CPU last wrote, not what the GPU made,
-// so a texture made again for it starts empty and stays wrong until the game renders it again (a shadow or a menu background drawn once; docs/reference/rendering.md
+// so a texture made again for it starts empty and stays wrong until the game renders it again (a shadow or a menu background drawn once; peanuts-docs/reference/rendering.md
 // "A GPU-written image evicted and made again empty"). Only with allow_gpu (the policy is pressed past its shrink mark, where lmkd would end the game) and after
 // VKTL_GPU_FRAMES unused frames. last_frame 0 = never used (kept: it was just made)
 static inline int vktl_evictable(uint64_t cur_frame, uint64_t last_frame, int holds, int gpu_owned, int video_playing, int fence_pending, int allow_gpu) {

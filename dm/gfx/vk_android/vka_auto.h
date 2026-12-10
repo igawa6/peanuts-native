@@ -4,7 +4,7 @@
 //   [auto] KEY=value because driver_id=<n> (<driver name as reported>)[, <what else it keys on>]
 // The switch is left out when it is set (env.txt, the launcher's Advanced page, Extra environment). A digest or an issue log then shows which defaults this driver took.
 // dm/tools/tests/test_auto_defaults.py checks that every VKA_ENV / getenv default in dm/gfx/vk_android that reads driver_id or qcom_old has a rule here and that its
-// docs/advanced_settings.tsv row says so in its `default` text. android/README.md "Custom GPU drivers" (Per-driver defaults) lists them.
+// peanuts-docs/reference/advanced_settings.tsv row says so in its `default` text. android/README.md "Custom GPU drivers" (Per-driver defaults) lists them.
 // Header only, no Vulkan headers: dm/host/tests/t_android_auto.c tests it.
 #ifndef VKA_AUTO_H
 #define VKA_AUTO_H

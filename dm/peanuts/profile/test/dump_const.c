@@ -65,6 +65,10 @@ int main(void) {
     printf("address_space=%d\n", (int)DM_GAME_ADDRESS_SPACE);
     printf("ikb_appear_delay=%d\n", (int)DM_GAME_IKB_APPEAR_DELAY);
     printf("ikb_word_guard=%d\n", (int)DM_GAME_IKB_WORD_GUARD);
+    printf("audio_clock_own=%d\n", (int)DM_GAME_AUDIO_CLOCK_OWN);
+    printf("depth_mode=%d\n", (int)DM_GAME_DEPTH_MODE);
+    printf("mem_fileback=%d\n", (int)DM_GAME_MEM_FILEBACK);
+    printf("pool_giveback_async=%d\n", (int)DM_GAME_POOL_GIVEBACK_ASYNC);
 // END GENERATED: scalar-dump
     { static const char *mods[] = DM_GAME_MODULES; for (int i = 0; i < DM_GAME_NMOD; i++) printf("modules[%d]=%s\n", i, mods[i]); }
     { static const struct { const char *build, *ver; } dv[] = {DM_GAME_DISPLAY_VERSIONS};   // real call sites wrap it in braces (hle_sdk16.c:16, hle_cheats.c:1719); no NDISPLAY_VERSIONS counterpart, sizeof is the count
@@ -84,10 +88,5 @@ int main(void) {
       } }
     { static const struct { const char *build; unsigned long long params, pick, budget, preset; } d[] = DM_GAME_DRS_CTL;
       for (int i = 0; i < DM_GAME_NDRS_CTL; i++) printf("drs_ctl[%d]=%s,%llu,%llu,%llu,%llu\n", i, d[i].build, d[i].params, d[i].pick, d[i].budget, d[i].preset); }
-#ifdef DM_GAME_NVN_API_MAJOR
-    printf("has_nvn_api=1\n"); printf("nvn_api_major=%d\n", (int)DM_GAME_NVN_API_MAJOR); printf("nvn_api_minor=%d\n", (int)DM_GAME_NVN_API_MINOR);
-#else
-    printf("has_nvn_api=0\n"); printf("nvn_api_major=0\n"); printf("nvn_api_minor=0\n");
-#endif
     return 0;
 }
