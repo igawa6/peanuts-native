@@ -152,6 +152,10 @@ class Overlays(unittest.TestCase):
         with redirect_stdout(buf): r = pack_android.variant_overlays(self.g, self.romfs, self.out, ids)
         return r, buf.getvalue()
 
+    def test_stubs_alone_make_a_build_the_variants(self):   # VARIANT_STUBS without VARIANT_CUTS for a build: patch_nso.py still rewrites that build differently
+        (self.g.dir / 'patches.py').write_text("VARIANT_STUBS = {'60': {'bb' * 16: lambda ctx: None}}\n")
+        self.assertEqual(pack_android.variant_cut_builds(self.g), {('60', 'bb' * 16)})
+
     def test_a_complete_variant_is_listed_with_its_game_data(self):
         r, _ = self.run_({'main': 'aa' * 16})
         self.assertEqual(r, [('60', '60/romfs')])

@@ -1316,12 +1316,14 @@ def scene_overlays(g, romfs, out):
 
 # PEANUTS begin: a variant's own game data and the pack.tsv rows of complete variants (Animal Crossing: New Horizons' 60 fps speed fix, dm/games/01006F8002326000/speedfix60)
 def variant_cut_builds(g):
-    """{(variant, build ID)} of the profile's VARIANT_CUTS, patches.tsv's and patches.py's (the builds each variant has cuts for: patch_nso.py rewrites any other build without them)"""
+    """{(variant, build ID)} of the profile's VARIANT_CUTS, patches.tsv's and patches.py's, and VARIANT_STUBS (the builds each variant has cuts or stubs for: patch_nso.py rewrites any other build without them)"""
     if str(REPO / 'dm/tools') not in sys.path: sys.path.insert(0, str(REPO / 'dm/tools'))
     import nso_match
     out = set()
     for pp in (g.dir / 'patches.tsv', g.dir / 'patches.py'):
-        if pp.is_file(): out |= {(v, b) for v, builds in nso_match.load_patch_file(str(pp)).get('VARIANT_CUTS', {}).items() for b in builds}
+        if pp.is_file():
+            t = nso_match.load_patch_file(str(pp))
+            out |= {(v, b) for k in ('VARIANT_CUTS', 'VARIANT_STUBS') for v, builds in t.get(k, {}).items() for b in builds}
     return out
 
 

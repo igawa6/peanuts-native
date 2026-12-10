@@ -130,6 +130,8 @@ else:
 #   VARIANT_CUTS = {variant: {build ID: [cuts as in CUTS]}}: an optional variant of the game (a native 4:3 mod: variant '43'), added to the build's CUTS only when
 #     DM_PATCH_VARIANT names it. pack_android.py rewrites each module of a game.tsv `variant` row a second time with it into <pack>/<variant>/; the host loads
 #     those modules from there with DM_PATCH_VARIANT=<variant> (loader.c), the launcher's Game settings › Aspect ratio
+#   VARIANT_STUBS = {variant: {build ID: function(ctx)}}: a variant's code in the patch area, run only when DM_PATCH_VARIANT names it ("Variant stubs" below); a patches.py
+#     table only (no patches.tsv rows)
 #   RULES = {rule name: reason}: the rewriter's rules the profile names, for every build of the game (patches.tsv `rule` rows; unity_tsb, Unity 2018's ThreadedStreamBuffer, runs on every Unity 2018 module anyway: the row asks for its [RED] check)
 #   RULE_COUNTS = {rule name: count}: of a `rule <name> <count> <reason>` row, the loads the rule must change in the module it reaches; fewer give a [RED] line naming the shortfall (unity_tsb_red)
 #   BINDING = [{what, now, goal, purpose, why[, blocked or kept][, checked]}]: not read here; each patch's binding now and the loosest it could have (dm/tools/docs_patches.py "Binding", docs/agents/game-patches.md)
@@ -145,7 +147,7 @@ patch_paths = {}
 for path in PATCH_FILES: patch_paths.setdefault(os.path.realpath(path), path)   # repeated roots and symlinks name the same file, not competing build claims
 PATCH_FILES = list(patch_paths.values())
 def load_patches():
-    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}, 'RULES': {}, 'RULE_COUNTS': {}}, {}
+    tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}, 'MATCH_CUTS': {}, 'SDK_MATCH_CUTS': {}, 'CAPABILITIES': {}, 'VARIANT_CUTS': {}, 'VARIANT_STUBS': {}, 'RULES': {}, 'RULE_COUNTS': {}}, {}
     for n, path in enumerate(PATCH_FILES):
         if os.path.basename(path) == 'patches.tsv':   # data rows (nso_match.py read_patch_table: validated against the profile's game.tsv beside it)
             from nso_match import read_patch_table
@@ -169,7 +171,7 @@ def load_patches():
             if kind in ('RULES', 'RULE_COUNTS'):   # {rule name: reason} / {rule name: count} of the profile's `rule` rows (rewriter rules it names, not keyed by build: unity_tsb); named in two files, still one rule
                 table.update(getattr(m, kind, {}))
                 continue
-            if kind == 'VARIANT_CUTS':   # {variant: {build ID: cuts}}
+            if kind in ('VARIANT_CUTS', 'VARIANT_STUBS'):   # {variant: {build ID: cuts}}, {variant: {build ID: function(ctx)}}
                 for var, builds in getattr(m, kind, {}).items():
                     for bid, v in builds.items():
                         assert (var, bid) not in table, f'{kind} {var} of build {bid} in both {where[kind, var, bid]} and {path}'
@@ -2372,6 +2374,26 @@ if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patch file)
 elif NAME == 'main' and BUILD_ID in FRAME_STEP:   # stubs without a clock: the same sites and patch area, no state page, nothing for the host's frame step (ctx.state is None)
     use_area(0); FRAME_STEP[BUILD_ID](types.SimpleNamespace(here=here, emit=emit, site=fs_site, put=lambda off, words, why: fs_put(off, words, why, 'stub'), state=None,
                                                             render_scale=0, build_id=MOD.build_id.hex()))
+
+# ---- Variant stubs (VARIANT_STUBS = {variant: {build ID: function(ctx)}} in a patches.py) ----
+# A variant's code in the patch area, without the frame step's state page (the host's frame step stays off for it): ctx.here() / ctx.emit(word) assemble, ctx.site(offset,
+# original bytes) asserts a site that is no rewrite site, ctx.put(offset, words, reason) writes it (listed with the cuts), ctx.counter(reg, off) reads the guest's cntpct into
+# xreg. WWE 2K18's 60 fps variant steps its game by the measured frame time this way (dm/games/010009800203E000/patches.py)
+if VARIANT and (VARIANT, BUILD_ID) in PATCHES['VARIANT_STUBS']:
+    def vs_site(off, orig):
+        ob = bytes.fromhex(orig)
+        assert IMG[off:off + len(ob)] == ob, f'variant stub original bytes mismatch {off:#x}: {bytes(IMG[off:off + len(ob)]).hex()}'
+        for o in range(off, off + len(ob), 4):
+            assert o not in kinds and not any(seg[0].address <= o < seg[-1].address + 4 for seg in windows), f'variant stub site is a rewrite site {o:#x}'
+            assert not any(c[0] <= o < c[0] + len(c[1]) // 2 for c in cuts), f'variant stub site is a cut {o:#x}'
+    def vs_put(off, words, why):
+        old = bytes(IMG[off:off + 4 * len(words)])
+        for i, w in enumerate(words): struct.pack_into('<I', IMG, off + 4 * i, w)
+        cuts.append((off, old.hex(), bytes(IMG[off:off + 4 * len(words)]).hex(), why)); stat('variant_stub')
+    use_area(0)
+    PATCHES['VARIANT_STUBS'][VARIANT, BUILD_ID](types.SimpleNamespace(here=here, emit=emit, site=vs_site, put=vs_put,
+                                                                       counter=lambda reg, off: emit_registered_gate('cntpct', reg, off)))
+    print(f'{NAME}: variant {VARIANT}: stubs added')
 
 # ---- Spin waits (every module) ----
 # A guest loop that polls memory until another thread changes it fills only its own core on the Switch, where any higher-priority thread pinned there preempts it, so the
