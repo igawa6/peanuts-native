@@ -47,7 +47,7 @@ It is developed and tested on the AYN Thor (dual screen, Snapdragon 8 Gen 2, 16 
 
 ### How much RAM do I need?
 
-The documented requirement is 12 GB or more. On 8 GB devices, building large games crashed before 0.1.1. Since 0.1.1 the build uses fewer workers on devices with less memory, so it is slower but should finish. Playing on 8 GB is untested and may not work for every game.
+12 GB or more is recommended, not required: if a game runs fine on your phone with less, that is fine. Since 0.1.1 the build uses fewer workers on devices with less memory, so it is slower but should finish. Some games have been played normally on 8 GB phones; large games may run out of memory there, and then 12 GB is the answer.
 
 ### How much storage do I need?
 

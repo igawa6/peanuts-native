@@ -188,6 +188,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** [EA SPORTS FC 27](../../dm/games/0100C49025D3E000/README.md): 60 fps in a match with the match clock at the 30 fps rate. Its `main` has unwind entries for 405 functions only, so the rewriter's function matching cannot carry a cut of the regulator across updates either.
 - **Check:** `t_fpslock` builds a Frostbite module in miniature (strings, class record, field list, registration and lookup code, instance) and checks the writes, a repeated game write and a cache word whose instance has another type info.
 
+### Engine limiters looked for before the modules were relocated (Android)
+
+- **Symptom:** in some runs of EA SPORTS FC 27 the game's simulation rate stays at 30 while the frame rate goes to 60. The log shows `[RED] main: Frostbite's SimulationTimeSettings found, but not its ForceSimRate and MaxSimFps fields; leaving the simulation rate` right after `[dm] main: base …` and before the next module's `base` line. Other runs of the same build find the fields.
+- **Cause:** the limiter search (`lock_find`, behind `pthread_once`) is only done once, by whichever caller asks first. The launcher's in-game panel polls `nxhost_fps_cap_status` over JNI, and that asks `dm_fps_lock_rates` as soon as `dm_main_build()` is set. That is already true once main is mapped (`g_nmod` counts it), while the loader is still mapping the other modules. The loader relocates all modules only after that. So the name pointers in main's class records were not relocated yet, the Frostbite search matched no field, and `pthread_once` kept that result.
+- **Fix:** the loader sets `dm_mods_ready` once every module is mapped and relocated. `lock_found()` (`hle_fpslock.c`), used by every entry point, runs the one-time search only after that. A caller that asks earlier gets "no limiter" this time, and its next call searches again.
+- **Found on:** [EA SPORTS FC 27](../../dm/games/0100C49025D3E000/README.md) (update 1.8f.2caf, AYN Thor): one run out of many.
+- **Check:** `t_fpslock` case 15 asks `dm_fps_lock_rates` and `dm_fps_lock_engine` with `dm_mods_ready` at 0, and expects no limiter. It then expects the Frostbite fields to be found. Without the fix, that first assertion fails.
+
 ### A dynamic interval controller's floor, and caps set while the game runs
 
 - **Symptom:** a cap of 30 fps (a steady 30, which frame generation doubles to 60) for a game whose own frame-rate controller switches between 60, 30 and 20 fps; the log says `present cap 30 fps not applied`. Presenting at 30 while the game keeps interval 1, or pacing presents at 40 or 45, runs such a game in slow motion.
