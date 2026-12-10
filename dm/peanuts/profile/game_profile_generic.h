@@ -85,6 +85,8 @@
 #define DM_GAME_IKB_WORD_GUARD (g_profile.ikb_word_guard)   // PEANUTS: game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)
 #define DM_GAME_AUDIO_CLOCK_OWN (g_profile.audio_clock_own)   // PEANUTS: game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)
 #define DM_GAME_DEPTH_MODE ((int)g_profile.depth_mode)   // PEANUTS: game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch's shader parts)
+#define DM_GAME_FG_GRID (g_profile.fg_grid)   // PEANUTS: game.tsv fg_grid on (vka_present.c present_one)
+#define DM_GAME_FG_COMPOSITOR_ROTATE (g_profile.fg_compositor_rotate)   // PEANUTS: game.tsv fg_compositor_rotate on (vka_present.c rot_wanted)
 // END GENERATED: scalar-defines
 
 // Presence macros (gen_runtime_profile.py PRESENCE): none today. A call site that tests one with #ifdef reads g_profile.has_x at run time under

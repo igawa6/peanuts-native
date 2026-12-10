@@ -170,6 +170,10 @@ SWITCH_BINDING = [
      'why': 'as tex_flush_upload, for pools the CPU writes without a flush (texture follow takes these at their first use for every game on Android)'}),
     ('push_desc_qcom_old', 'off', {'what': "draw and compute layouts without push descriptors on Qualcomm's driver before 512.800", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS: #888, #907
      'why': "a rule of the driver now serves every game on those drivers: descriptor writes one thread at a time (DM_VK_DESC_LOCK), push descriptors kept; the key still forces descriptor sets there (about 45 % more replay CPU in Breath of the Wild on 512.676), so the profiles that set it drop it"}),
+    ('fg_grid', 'on', {'what': "frame generation's generated frames and the game frame after them presented on the panel's refresh grid", 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',   # PEANUTS: #961
+     'why': "it changes the pacing of every frame-generation present: a default for every game after a Thor A/B of the refresh holds with frame generation on the other games"}),
+    ('fg_compositor_rotate', 'on', {'what': "with frame generation on, the compositor turning the picture to the panel instead of the present's rotated copy", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS: #961
+     'why': "a fix for one panel's scan-out (a black bar at the first scanned rows of the AYN Thor while a new image came every refresh) that gives every game's frame generation the compositor's rotation: a default for every game after a Thor A/B with frame generation on the other games and on other devices"}),
     ('sb_gw', 'on', {'what': "a sized storage buffer's stores counted as pending writes for buffer textures", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS: #936
      'why': "the replay's default for every game (DM_VK_SB_GW, default 1), so the key changes nothing and the profiles that set it drop it"}),
     ('tbuf_copy', 'off', {'what': 'aligned read-only texel buffers viewed in place instead of copied per submission', 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',   # PEANUTS

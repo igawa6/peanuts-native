@@ -107,6 +107,8 @@ typedef struct {
     uint32_t ikb_word_guard;   // PEANUTS: game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)
     uint32_t audio_clock_own;   // PEANUTS: game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)
     uint32_t depth_mode;   // PEANUTS: game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch's shader parts)
+    uint32_t fg_grid;   // PEANUTS: game.tsv fg_grid on (vka_present.c present_one)
+    uint32_t fg_compositor_rotate;   // PEANUTS: game.tsv fg_compositor_rotate on (vka_present.c rot_wanted)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 
