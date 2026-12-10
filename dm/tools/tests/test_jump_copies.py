@@ -209,6 +209,26 @@ class IndexCopiedBeforeCheck(unittest.TestCase):
                 self.assertIsNone(scope['check_before_copy'](ins, ins, ins[9], {'w18'}, 'x9'))
         self.assertIs(scope['check_before_copy'](ins := [p for i, w in enumerate(words) for p in md.disasm(struct.pack('<I', w), 4 * i)], ins, ins[9], {'w18'}, 'x9'), ins[5])
 
+    def test_reload_of_the_checked_register_between_check_and_load(self):   # PEANUTS
+        """WWE 2K18 v327680 main+0x1702434: mov w18,w27; cmp w27,#3; b.hi; adrp; add; ldr x27,[sp,#0x58]; ldrsw x18,[x1,x18,lsl #2]: a load that writes
+        neither the load's index nor the table base may come between the table base and the load"""
+        table = 0x4040
+        words = [mov(18, 27, False)] + [NOP] * 4
+        at = len(words) * 4
+        words += [0x71000f7f, bhi(at + 4, at + 32), ADRP(9, at + 8, table), ADDI(9, 9, table & 0xfff), 0xf9402ffb,   # cmp w27,#3; ...; ldr x27,[sp,#0x58]
+                  0xb8b27932, ADDR(18, 18, 9), BR(18), RET]
+        for i in range(4): struct.pack_into('<i', IMG, table + 4 * i, at + 32 - table)
+        md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
+        ins = [p for i, w in enumerate(words) for p in md.disasm(struct.pack('<I', w), 4 * i)]
+        j = next(i for i, p in enumerate(ins) if p.mnemonic == 'br')
+        self.assertEqual(scope['jump_offsets'](ins, j, copy_first=True, far_base=True), [at + 32] * 4)
+        self.assertIs(scope['check_before_copy'](ins, ins, ins[10], {'w18'}, 'x9'), ins[5])
+        for word in (0xf9402ff2, 0xf9402fe9, 0x14000002):   # ldr x18,[sp,#0x58] (the load's index); ldr x9,[sp,#0x58] (the table base); b (not a load)
+            with self.subTest(word=hex(word)):
+                changed = list(words); changed[9] = word
+                ins = [p for i, w in enumerate(changed) for p in md.disasm(struct.pack('<I', w), 4 * i)]
+                self.assertIsNone(scope['check_before_copy'](ins, ins, ins[10], {'w18'}, 'x9'))
+
     def test_source_and_index_must_remain_unchanged(self):
         for reg in (17, 18):
             with self.subTest(reg=reg):
@@ -671,6 +691,29 @@ class GuardedPaths(unittest.TestCase):
 
     def test_other_switches_must_have_known_targets(self):
         self.assertIsNone(self.run_site(self.words(w8=BR(3))))   # br x3 of no known table: it may lead anywhere
+
+
+class BelowSp(unittest.TestCase):   # PEANUTS
+    """below_sp_sites: x18 sites of a function that gives its stack back and keeps reading what it left under sp (WWE 2K18 v327680 main+0x261724)"""
+    TABLE = [0xa9be33ee, 0xa90143ed, 0x910003ed, 0x910083ff]   # stp x14,x12,[sp,#-0x20]!; stp x13,x16,[sp,#0x10]; mov x13,sp; add sp,sp,#0x20
+    USE = 0xf86179a0   # ldr x0,[x13,x1,lsl #3]
+
+    def found(self, words, sites):
+        img = bytearray(struct.pack(f'<{len(words)}I', *words))
+        s = {'Cs': Cs, 'CS_ARCH_ARM64': CS_ARCH_ARM64, 'CS_MODE_ARM': CS_MODE_ARM, 're': re, 'struct': struct, 'IMG': img, 'func_of': lambda a: (0, len(img))}
+        exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'below_sp_sites'], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), s)
+        return s['below_sp_sites'](sites)
+
+    def test_sites_after_the_stack_is_given_back(self):
+        words = [ADDI(18, 18, 1)] + self.TABLE + [self.USE, ADDI(18, 18, 1), RET]
+        self.assertEqual(self.found(words, [0, 24]), {24: 0x20})   # the site before the table keeps the plain save
+
+    def test_table_not_read_after(self):
+        self.assertEqual(self.found(self.TABLE + [NOP, ADDI(18, 18, 1), RET], [20]), {})
+
+    def test_branch_before_the_stack_is_given_back(self):
+        words = self.TABLE[:3] + [0x14000002] + self.TABLE[3:] + [self.USE, ADDI(18, 18, 1), RET]
+        self.assertEqual(self.found(words, [24]), {})
 
 # PEANUTS end
 
