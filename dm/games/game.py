@@ -227,6 +227,10 @@ def header(g):
     if avl not in ('on', 'off'): sys.exit(f'{g.id}: avc_low_latency must be on or off: {avl}')   # PEANUTS
     auc = g.get('audio_clock', 'frames')   # PEANUTS: frames = the audio follower reads the game's pace from its presented frames (peanuts_audiosync.c); own = the game steps by measured time, none counted
     if auc not in ('frames', 'own'): sys.exit(f'{g.id}: audio_clock must be frames or own: {auc}')   # PEANUTS
+    ikbd = g.get('ikb_appear_delay', '0')   # PEANUTS: Calc ticks between InlineKeyboard::Appear and prompting (hle_swkbd.c h_ikb_Appear); 0 = default (1 tick)
+    if not ikbd.isdigit() or int(ikbd) > 120: sys.exit(f'{g.id}: ikb_appear_delay must be 0 (default 1 tick) to 120: {ikbd}')   # PEANUTS
+    ikbwg = g.get('ikb_word_guard', 'off')   # PEANUTS: on/off (default off): fire UnsetUserWordInfo released callback only when SetUserWordInfo registered words (hle_swkbd.c)
+    if ikbwg not in ('on', 'off'): sys.exit(f'{g.id}: ikb_word_guard must be on or off: {ikbwg}')   # PEANUTS
     mncs = g.get('movie_nv12_colorspace', '0')   # PEANUTS: override nv12-colorspace (1..5) in hle_movie.c md_format; 0 = from stream VUI
     if mncs not in ('0', '1', '2', '3', '4', '5'): sys.exit(f'{g.id}: movie_nv12_colorspace must be 0..5: {mncs}')   # PEANUTS
     # PEANUTS: Android, an integer-class shader image over a 4-byte texture of another class viewed as R32_UINT / R32_SINT (vka_tex.c id_view; DM_VK_RAW32 overrides): on / off
@@ -387,8 +391,8 @@ def header(g):
     if len(sol) > 16: sys.exit(f'{g.id}: subgroup_one_lane: at most 16 keys')
     asp = g.get('address_space', '0')   # the NPDM's address space type (META +0xc bits 1-3: 1 = 36-bit, 3 = 39-bit): 39 gives the alias region the Switch's 64 GB (dm/host/guest_layout.h)
     if asp not in ('0', '36', '39'): sys.exit(f'{g.id}: address_space must be 36 or 39 (the NPDM\'s address space type): {asp}')
-    api = g.get('device_api', '55.15')   # the NVN API major.minor version nvnDeviceGetInteger reports (hle_nvn.c)
-    if not re.fullmatch(r'\d+\.\d+', api): sys.exit(f'{g.id}: device_api must be major.minor: {api}')
+    if g.values('device_api'):   # retired: the NVN API version nvnDeviceGetInteger reports follows the game's SDK for every game (hle_nvn.c nvn_api)
+        sys.exit(f"{g.id}: device_api is retired: the NVN API version follows the game's SDK for every game (hle_nvn.c nvn_api; DM_NVN_API overrides it for a test)")
     # The default-gate epoch the game was checked at (docs/development.md "Default gates"): below a default gate's epoch it keeps that switch's old default; 0 without the row
     base = g.values('baseline')
     if len(base) > 1 or base and (len(base[0]) != 1 or not re.fullmatch(r'0|[1-9][0-9]{0,5}', base[0][0])):
@@ -447,6 +451,8 @@ def header(g):
          f'#define DM_GAME_VCONV_RANGE {HOST_ON_VALUE[vcr]}',   # nvn_mtl.m vc_on: 0 not set (the host's default, on), 1 on, 2 off
          f'#define DM_GAME_AVC_LOW_LATENCY {int(avl == "on")}',   # PEANUTS
          f'#define DM_GAME_AUDIO_CLOCK_OWN {int(auc == "own")}',   # PEANUTS
+         f'#define DM_GAME_IKB_APPEAR_DELAY {int(ikbd)}',   # PEANUTS
+         f'#define DM_GAME_IKB_WORD_GUARD {1 if ikbwg == "on" else 0}',   # PEANUTS
          f'#define DM_GAME_BASELINE {baseline}u',   # PEANUTS: the default-gate epoch (vka_ctl.c gate_default)
          f'#define DM_GAME_IMAGE_RAW32 {int(ir32 == "on")}',   # PEANUTS
          f'#define DM_GAME_MOVIE_NV12_COLORSPACE {int(mncs)}',   # PEANUTS
@@ -463,7 +469,6 @@ def header(g):
 
          '#define DM_GAME_FPS_STEPS {' + (', '.join(fst) or '{"", 0, 0, 0, 0, {0}}') + '}', f'#define DM_GAME_NFPS_STEPS {len(fst)}',
          f'#define DM_GAME_DRS_CTL {{{", ".join(drs) or "{\"\", 0, 0, 0, 0}"}}}', f'#define DM_GAME_NDRS_CTL {len(drs)}',
-         *([f'#define DM_GAME_NVN_API_MAJOR {api.split(".")[0]}', f'#define DM_GAME_NVN_API_MINOR {api.split(".")[1]}'] if g.get('device_api', '') else []),   # without the key: by the SDK version (hle_nvn.c nvn_api)
          '']
     return '\n'.join(L)
 

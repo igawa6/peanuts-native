@@ -1,7 +1,7 @@
 # dm/games/game.py's profile-key validation, on a synthetic profile: pso_gpu (the GPU architectures the app's offline pipeline archive is made for, beside pso_mtl4) takes, none and no others,
 # and a profile without the key generates its header unchanged; romfs_check (a RomFS file line that tells a version's data apart) takes <path> <line> <expected | main>;
 # scene_arg (a 3D scene choice passed as game arguments) takes <name> <scale | -> <arguments> <label>;
-# graphics_scale and window_fn exclude each other; baseline takes one epoch
+# graphics_scale and window_fn exclude each other; baseline takes one epoch; device_api is retired (the NVN API version follows the SDK)
 from pathlib import Path
 import os
 import subprocess
@@ -135,6 +135,24 @@ class Baseline(unittest.TestCase):
         if hi:
             rc, out = self.text(f'baseline\t{hi}\n')
             self.assertEqual(rc, 0, out)
+
+
+class DeviceApi(unittest.TestCase):   # the NVN API version is one rule for every game, from its SDK (hle_nvn.c nvn_api): no profile key sets it
+    def test_retired_key_refused(self):
+        for rows in ('device_api\t53.313\n', 'device_api\t55.15\n'):
+            rc, out = header(rows)
+            self.assertNotEqual(rc, 0, rows)
+            self.assertIn(': device_api is retired', out, rows)
+
+    def test_no_version_macro(self):   # neither header form carries a version: the per-game header and the generic host's profile layout
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, ID).mkdir()
+            (Path(d, ID) / 'game.tsv').write_text(TSV)
+            subprocess.run([sys.executable, str(GAME), 'header', ID, str(Path(d, ID) / 'game.h')], env={**os.environ, 'DM_GAMES_DIR': d}, check=True)
+            self.assertNotIn('NVN_API', (Path(d, ID) / 'game.h').read_text())
+        sys.path.insert(0, str(REPO / 'dm/peanuts/profile')); import gen_runtime_profile as gen
+        self.assertFalse([n for n, _ in gen.LAYOUT if 'nvn_api' in n])
+        self.assertFalse([m for m in gen.KNOWN if 'NVN_API' in m])
 
 
 class FpsModes(unittest.TestCase):

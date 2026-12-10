@@ -368,7 +368,7 @@ VkRenderPass vka_rp_compat(const VkFormat *cf, uint32_t n, VkFormat df, VkFormat
     if (n > 8) n = 8; memcpy(k.cf, cf, n * sizeof *cf); k.n = n; k.ds = df ? df : sf; k.d = df != 0; k.s = sf != 0; k.samples = samples ? samples : 1;
     return rp_obtain(&k);
 }
-typedef struct { VkImageCreateFlags fl; VkImageUsageFlags u; uint32_t w, h, nl, nvf; VkFormat vf[6]; } fbatt;
+typedef struct { VkImageCreateFlags fl; VkImageUsageFlags u; uint32_t w, h, nl, nvf; VkFormat vf[2 + VKFL_MAX]; } fbatt;
 typedef struct { VkRenderPass rp; uint32_t w, h, layers, na; fbatt a[9]; } fbkey;
 // Imageless framebuffers by shape, kept for the run (they name no image, so an image's end does not end them). An open-addressed table that doubles at half full: with
 // classic passes on, every pipeline is made against a VkRenderPass, so a pass that fell back to dynamic rendering for want of a framebuffer would draw with pipelines
@@ -482,11 +482,19 @@ static void rt_range(const vka_img *im, const view_t *v, int has_v, uint32_t *lv
 // back after it (vkCmdCopyImage between size-compatible formats: a texel of one is a block of the other). Only levels whose size is a whole number of blocks; others are
 // not drawn into, as before, logged. DM_VK_BC_RT=0: none (the earlier behaviour)
 static int bc_fmt(const vka_fmt *f) { return f->bw > 1 || f->bh > 1; }   // (vka_tex.c compressed)
-static struct { int fmt; uint32_t w, h, nl; tex_t t; } g_bcsh[16]; static int g_nbcsh;   // (the recording thread only)
+typedef struct { int fmt; uint32_t w, h, nl; tex_t t; } bcsh_ent;
+#define BCSH_MAX 256   // shadow shapes at most (the table grows 16, 32, ... up to this; a lookup walks it)
+static bcsh_ent *g_bcsh; static int g_nbcsh, g_bcsh_cap;   // (the recording thread only)
 static vka_img *bcrt_shadow(int fmt, uint32_t w, uint32_t h, uint32_t nl) {
     int k = 0; while (k < g_nbcsh && !(g_bcsh[k].fmt == fmt && g_bcsh[k].w == w && g_bcsh[k].h == h && g_bcsh[k].nl == nl)) k++;
     if (k == g_nbcsh) {
-        if (k == 16) { VRED_ONCE("block-compressed render targets: more than 16 shadow shapes: the rest are not drawn into"); return NULL; }
+        if (k == BCSH_MAX) { VRED_ONCE("block-compressed render targets: more than %d shadow shapes: the rest are not drawn into", BCSH_MAX); return NULL; }
+        if (k == g_bcsh_cap) {
+            int cap = g_bcsh_cap ? 2 * g_bcsh_cap : 16; if (cap > BCSH_MAX) cap = BCSH_MAX;
+            bcsh_ent *next = realloc(g_bcsh, (size_t)cap * sizeof *next);
+            if (!next) { VRED_ONCE("block-compressed render targets: could not grow the shadow table"); return NULL; }
+            g_bcsh = next; g_bcsh_cap = cap;
+        }
         tex_t *t = &g_bcsh[k].t; memset(t, 0, sizeof *t);
         t->d.target = nl > 1 ? NVN_TEXTURE_TARGET_2D_ARRAY : NVN_TEXTURE_TARGET_2D; t->d.format = (uint32_t)fmt; t->d.width = w; t->d.height = h; t->d.depth = nl; t->d.levels = 1;
         nvn_tex_layout(&t->d, &t->L); t->serial = nvn_new_serial();
@@ -1335,11 +1343,27 @@ static void gmem_reach(uint64_t key, const sb_peek *p) {
     }
     #undef SEG
 }
+// DM_VK_PEEK_DUMP=<dir> (diagnostic, with DM_VK_SB_PEEK / DM_VK_UB_PEEK): the first time each distinct buffer (address and size) a peeked shader binds is seen, its bytes as the CPU sees
+// them are written to <dir>/<key>_st<stage>_b<binding>_<ub|sb>_<address>_<size>.bin (a storage buffer up to 64 MiB, read 1 MiB at a time; at most 64 files), to run the shader
+// on the host with its real inputs (dm/gfx/tools/spv_mesh_run.py). Monster Hunter Rise's pixel shaders e518cc4b / 59b720da walk a tree in a storage buffer and hang the GPU
+static void peek_dump(uint64_t key, int st, const vka_res *r, int ub) {
+    const char *dir = getenv("DM_VK_PEEK_DUMP"); if (!dir || !*dir || !r->size) return;
+    static struct { uint64_t addr, size; } seen[64]; static int ns;
+    for (int i = 0; i < ns; i++) if (seen[i].addr == r->addr && seen[i].size == r->size) return;
+    if (ns >= 64) return;
+    seen[ns].addr = r->addr; seen[ns].size = r->size; ns++;
+    char path[512]; snprintf(path, sizeof path, "%s/%016llx_st%d_b%u_%s_%llx_%llx.bin", dir, (unsigned long long)key, st, r->binding, ub ? "ub" : "sb", (unsigned long long)r->addr, (unsigned long long)r->size);
+    FILE *f = fopen(path, "wb"); if (!f) { VLOG("peek dump: cannot write %s", path); return; }
+    uint64_t n = r->size < (64ull << 20) ? r->size : (64ull << 20), done = 0; static uint8_t buf[1 << 20];
+    while (done < n) { size_t c = (size_t)(n - done < sizeof buf ? n - done : sizeof buf); if (!cpu_read(r->addr + done, buf, c)) break; fwrite(buf, 1, c, f); done += c; }
+    fclose(f); VLOG("peek dump: %s: %llu of %llu bytes", path, (unsigned long long)done, (unsigned long long)r->size);
+}
 static void sb_peek_note(uint64_t key, int st, const vka_res *r) {
     static uint64_t keys[64]; static int nk = -1;
     if (nk < 0) { nk = 0; for (const char *q = getenv("DM_VK_SB_PEEK"); q && *q && nk < 64;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; keys[nk++] = k; q = *e == ',' ? e + 1 : e; } }
     int hit = 0; for (int i = 0; i < nk && !hit; i++) hit = keys[i] == key;
     if (hit) sb_watch_add(key, r);
+    if (hit) peek_dump(key, st, r, 0);
     if (!hit || atomic_load(&g_peek_lines) >= VKA_LOG_LINES(200)) return;
     uint64_t vka_frame(void);
     if (vka_frame() < VKA_LOG_FROM()) return;   // not yet: the lines are kept for the frames asked for
@@ -1356,6 +1380,7 @@ static void ub_peek_note(uint64_t key, int st, const vka_res *r) {
     static uint64_t keys[64]; static int nk = -1;
     if (nk < 0) { nk = 0; for (const char *q = getenv("DM_VK_UB_PEEK"); q && *q && nk < 64;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; keys[nk++] = k; q = *e == ',' ? e + 1 : e; } }
     int hit = 0; for (int i = 0; i < nk && !hit; i++) hit = keys[i] == key;
+    if (hit) peek_dump(key, st, r, 1);
     uint64_t vka_frame(void);
     if (!hit || vka_frame() < VKA_LOG_FROM() || !peek_room()) return;
     int ats[8], na = peek_ats("DM_VK_UB_PEEK", ats);   // one line per window, each counted
@@ -1416,9 +1441,21 @@ static void rt_peek(const char *what, int i, const tex_t *t, const vka_img *im, 
          (unsigned long long)t->serial, t->d.target, t->d.format, t->d.width, t->d.height, t->d.depth, t->d.levels, (void *)t->mem, lv, l0, nl,
          im ? (unsigned long long)im->serial : 0ULL, im ? (const void *)im->mem : NULL, im ? im->w : 0, im ? im->h : 0, im ? im->layers : 0, im ? im->levels : 0);
 }
+uint64_t nvn_sparse_run(uint64_t addr, uint64_t len, uint64_t *physical);
+// PEANUTS: DM_VK_SB_UNBOUNDED (default 1, every game; 0: the declared size, as before): a storage buffer is bound with its whole placed run (up to the device's range)
+// whatever size the game declares, as a size of 0 is. The Switch does not bounds-check a shader's global memory, so a game can declare a size smaller than what its
+// shader reads and writes; Vulkan's range drops those stores and reads zeros. INAZUMA ELEVEN: Victory Road binds its luminance chain's buffers with size 4 and averages
+// 64 floats there: the average came out 64 times too small, the eye adaptation settled near zero and every 3D scene washed out to white. The declared size still picks
+// a virtual pool's sparse window below (want), so a buffer across several runs of physical memory binds as before
 static int ssbo_desc(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *bi) {
     VkBuffer b; VkDeviceSize o;
+    uint64_t want = size;   // the declared size: the sparse window below
+    if (VKA_ENV("DM_VK_SB_UNBOUNDED", 1)) size = 0;
     uint64_t run = vka_gpu_addr_run(addr, size ? size : V.sb_range, &b, &o);
+    // PEANUTS: a range of a virtual pool across several runs of physical memory, as one sparse buffer. Only an address that is in a virtual pool: any other buffer keeps the
+    // first run (or, not placed, is counted below), so games without virtual pools bind as before (nvn_sparse_run is 0 at once while no virtual pool exists)
+    uint64_t ph;
+    if (want && run < want && nvn_sparse_run(addr, 1, &ph) > 0) { VkBuffer wb; VkDeviceSize wo; uint64_t wr = vka_vwin_run(addr, want, &wb, &wo); if (wr) { b = wb; o = wo; run = wr; } }
     if (!run) { UNPLACED(UNP_STORAGE, addr); VRED_ONCE("storage buffer at %#llx is not in placed guest RAM: it is not bound", (unsigned long long)addr); return 0; }   // PEANUTS: counted
     if (run > V.sb_range) run = V.sb_range;
     *bi = (VkDescriptorBufferInfo){b, o, run}; return 1;
@@ -1876,6 +1913,12 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             int storage = r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
             switch (r[i].what) {
             case VKA_R_BUF: ok = storage ? ssbo_desc(r[i].addr, r[i].size, bi) : ubo_desc(r[i].addr, r[i].size, bi);
+                // A storage buffer bound shorter than the game bound it (a range of a virtual pool cut at the first run of physical memory, ssbo_desc): the shader's reads past what is bound are undefined
+                if (ok && storage && r[i].size && bi->range < r[i].size) {
+                    static struct { uint64_t key, addr, size; unsigned binding; } seen[64]; static int ns; int dup = 0;   // (render thread only) each distinct shader, binding and buffer once
+                    for (int q = 0; q < ns; q++) dup |= seen[q].key == sh->key && seen[q].addr == r[i].addr && seen[q].size == r[i].size && seen[q].binding == r[i].binding;
+                    if (!dup && ns < 64) { seen[ns].key = sh->key; seen[ns].addr = r[i].addr; seen[ns].size = r[i].size; seen[ns].binding = r[i].binding; ns++;
+                    VRED("shader %016llx binding %u: storage buffer %#llx size %#llx is bound with %llu bytes only (the shader may read past them)", (unsigned long long)sh->key, r[i].binding, (unsigned long long)r[i].addr, (unsigned long long)r[i].size, (unsigned long long)bi->range); } }
                 if (ok && storage && (r[i].flags & DMSH_VK_BF_RW)) {   // the shader may store into it
                     // PEANUTS: a storage buffer bound with a size of its own is a real range: its stores are kept as a storage texel buffer's, so a buffer texture over
                     // it is not read through the CPU's bytes while the work that stores into it is not done (vka_tbuf.h vka_tbuf_sb_tb). On for every game: the bytes
@@ -2261,6 +2304,14 @@ static int make_images(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], in
             } else if (vka_tex_id_pending_rec(r[i].tid, r[i].dim) || (r[i].what == VKA_R_IMG && vka_tex_id_storage_pending(r[i].tid))) {
                 any = 1; if (dry) return 1;
                 vka_tex_id_view(r[i].tid, g_cb, r[i].dim, wbf_view_of_binding(r[i].what == VKA_R_IMG, r[i].flags, DMSH_VK_BF_RW), NULL);
+            } else if (r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE && sh[st]->idecl_views) {   // a storage image whose list lacks the format the shader declares: remade with it here, outside the pass (vka_tex_id_decl_pending)
+                VkFormat dcl = (VkFormat)vkid_find(&sh[st]->idecl, r[i].binding), got;
+                if (dcl && !idecl_floatized(&r[i], dcl) && vka_tex_id_decl_pending(r[i].tid, dcl, !dry)) {
+                    any = 1; if (dry) return 1;
+                    VkImageView dv = vka_tex_id_view_decl_remake(r[i].tid, g_cb, r[i].dim, wbf_view_of_binding(1, r[i].flags, DMSH_VK_BF_RW), dcl, &got);
+                    static _Atomic int said; if (atomic_fetch_add(&said, 1) < 8)
+                        VLOG("shader %016llx binding %u: texture ID %d remade outside the pass for its declared VkFormat %d: %s", (unsigned long long)sh[st]->key, r[i].binding, r[i].tid, (int)dcl, dv && got == dcl ? "viewed in it" : "still not in its list");
+                }
             }
         }
         // PEANUTS end
@@ -3354,7 +3405,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
                 k.att[i].srca == VK_BLEND_FACTOR_ONE && k.att[i].dsta == VK_BLEND_FACTOR_ZERO && k.att[i].opa == VK_BLEND_OP_ADD) k.att[i] = (typeof(k.att[i])){.mask = (uint8_t)(m & fs->fcomp[i])};   // as an unblended target's state, so the pipelines are shared
         }
     }
-    if (src1_used) VRED_ONCE("a SRC1 blend factor with no dual-source module (MOD_DUAL; the profile's dual_want.tsv) or no dualSrcBlend: the second source reads as zero");
+    if (src1_used) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 16) VRED("fragment shader %016llx: a SRC1 blend factor with no dual-source module (MOD_DUAL; add its key to the profile's dual_want.tsv) or no dualSrcBlend: the second source reads as zero", (unsigned long long)fs->key); }   // PEANUTS: the shader named, as nvn_mtl.m does, for the profile's list
 
     PT(3);
     if (!mesh) vin_build_kept(d, sh[0], &k);

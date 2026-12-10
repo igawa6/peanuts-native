@@ -422,6 +422,14 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Fix:** the profile key `audio_clock own` (`peanuts.c` `audio_clock_own`; `DM_AUDIO_CLOCK=own` / `frames` overrides it): `peanuts_tick` counts each presented frame by the real time since the one before, at most 1/15 s (`pn_as_frame_ns`), the path a game on an elapsed-time frame step or an Unreal main takes without a key (see the two entries above), so the sound keeps real time. Only for a game shown to step by measured time: a game that steps by frames (Fire Emblem: Three Houses steps each update by 1/60 s) runs slower than real time when frames are dropped, and the follower's frame count is the closer pace for it. Without the key every game is counted as before.
 - **Found on:** Red Dead Redemption (`01007820196A6000`, RAGE's `TIME::Update` adds the tick delta) with 60 fps rows on the AYN Thor: a lead of median 188 ms, up to 392 ms, and 28 underruns in 16 minutes counted by frames; tempo 1.000, its game clock at 0.994 of real time and no underruns in 18 minutes with its frames not counted.
 - **Check:** `t_peanuts_audiosync`: frames counted by real time keep the game's pace at 1 at any frame rate (the elapsed-time case above); the key only chooses that path in `peanuts_tick`.
+
+### Audio pace drift under a frame cap
+
+- **Symptom:** `peanuts: the sound follows the game's pace: game 0.500 of real time ... sound +300 ms ahead` during 30 fps caps or FPSLocker cutscene drops.
+- **Cause:** `peanuts_tick()` passed `nvn_game_fps()` (60) to `pn_as_frame()` even when `nxhost_fps_limit_get()` (a 30 fps cap, or a cutscene `flag_cap_u8`) paced the game at 30 fps, so the audio follower took 30 fps for half-speed slow-down.
+- **Fix:** `peanuts.c` clamps the frame rate it passes to `pn_as_frame()` to `nxhost_fps_limit_get()`. The renderer update's wait for the render thread (`h_ars_Update`, `DM_AUDREN_WAIT`) stays as it was: up to 15 ms, so a held update with effects does not render a catch-up frame that runs its voices 5 ms ahead (the Fire Emblem: Three Houses / Animal Crossing crackle); renderers without effects are not held since #1917.
+- **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md) 2.1.0, [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md) 1.1.2, and [Xenoblade Chronicles 3](../../dm/games/010074F013262000/README.md) 2.2.1 on AYN Thor and Odin 2 (Turnip 27.0.0-R2).
+- **Check:** `t_peanuts_audiosync` checks that a 30 fps capped stream passed with `game_fps = 30` stays at tempo 1.000 without drift.
 <!-- PEANUTS end -->
 
 ### No virtual audio input devices (SDK 22)

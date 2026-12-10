@@ -11,6 +11,7 @@
 
 module_t *g_mod;
 int g_nmod;
+int dm_mods_ready;   // PEANUTS: set once every module is mapped and relocated (hle_fpslock.c lock_found)
 // Stable module addresses live in g_mod; lookup order follows activation, including unload/reload.
 static module_t **g_loaded; static int g_nloaded, g_mod_capacity;
 static pthread_rwlock_t g_modules_mu = PTHREAD_RWLOCK_INITIALIZER;
@@ -82,6 +83,17 @@ static void *loaded_sym(const char *name) {   // caller holds g_modules_mu, or i
 }
 void *guest_sym(const char *name) {
     pthread_rwlock_rdlock(&g_modules_mu); void *p = loaded_sym(name); pthread_rwlock_unlock(&g_modules_mu);
+    return p;
+}
+// PEANUTS(upstream-candidate): search loaded modules after the caller's module (nn::ro::LookupNextSymbol / RTLD_NEXT)
+void *guest_sym_next(const void *caller, const char *name) {
+    pthread_rwlock_rdlock(&g_modules_mu);
+    module_t *cm = caller ? module_of(caller) : NULL;
+    int start = 0;
+    if (cm) for (int i = 0; i < g_nloaded; i++) if (g_loaded[i] == cm) { start = i + 1; break; }
+    void *p = NULL;
+    for (int i = start; i < g_nloaded && !p; i++) p = module_sym(g_loaded[i], name);
+    pthread_rwlock_unlock(&g_modules_mu);
     return p;
 }
 // For modules with the patch area before the base (patch_off < 0) addresses in the patch area count too, as for modules whose patch area follows the image (crash reports, the GC pause's "in guest code" test)
@@ -210,6 +222,9 @@ static void *force_lookup(const char *name) {
 #ifdef PN_AMIIBO   // PEANUTS: a game the player turned amiibo on for (PN_AMIIBO=1) gets dm/peanuts/peanuts_amiibo.c's nfc and nfp in place of hle_sdk16.c's; NULL for any other
     { void *peanuts_amiibo_force(const char *), *hlecount_wrap(const char *, const char *, void *); void *p = peanuts_amiibo_force(name); if (p) return hlecount_wrap("FORCE", name, p); }
 #endif
+#if PLAT_ANDROID   // PEANUTS: the online hooks (dm/peanuts/net, Android's host only) win while PN_ONLINE=1
+    { void *pn_force_lookup(const char *); void *pn = pn_force_lookup(name); if (pn) return pn; }
+#endif
     if (!g_fmask) return NULL;
     for (unsigned j = sym_hash(name) & g_fmask; g_fidx[j]; j = (j + 1) & g_fmask) {
         unsigned i = g_fidx[j] - 1;
@@ -252,6 +267,10 @@ static void read_layout(module_t *m, const char *dir) {
         else if (!strcmp(key, "FPS_LIMIT_STATE_OFF")) m->fps_limit_state_off = v;
         else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
         else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
+        else if (!strcmp(key, "UE_MALLOC_SELF")) m->ue_malloc_self = v;
+        else if (!strcmp(key, "UE_MALLOC_SELF_PTR")) m->ue_malloc_self_ptr = v;
+        else if (!strcmp(key, "UE_TLS_ALLOC")) m->ue_tls_alloc = v;
+        else if (!strcmp(key, "UE_TLS_FREE")) m->ue_tls_free = v;
         else if (!strcmp(key, "UE3_GMALLOC_OBJ")) m->ue3_gmalloc_obj = v;   // PEANUTS: rule ue3_gmalloc (hle_uemalloc.c)
         else if (!strcmp(key, "UE3_GMALLOC_VT")) m->ue3_gmalloc_vt = v;
         else if (!strcmp(key, "UE3_GMALLOC_CUT")) m->ue3_gmalloc_cut = v;
@@ -1054,6 +1073,7 @@ void load_modules(const char *dir, const char **names, int n) {
     force_init();
     t = now_ns(); for (int i = 0; i < g_nmod; i++) relocate(&g_mod[i]); tr = now_ns() - t;
     xmod_apply_all(mdir, 1);   // PEANUTS: and the addresses of another module it keeps as data, over what relocate() wrote there
+    __atomic_store_n(&dm_mods_ready, 1, __ATOMIC_RELEASE);   // hle_fpslock.c: its by-name scans read relocated data
     force_check();
     preload_nros(dir, nros);   // mapped now, relocated when the game loads them (hle_ro.c)
     { void hlecount_seal(void); hlecount_seal(); }   // DM_HLECOUNT: relocation done, seal the counting stub pages as read-only executable

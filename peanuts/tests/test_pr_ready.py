@@ -98,7 +98,10 @@ class PrReady(unittest.TestCase):
         self.git('checkout', '-q', 'base'); self.write('b.txt', 'theirs\n'); self.commit('main took b.txt'); self.git('checkout', '-q', 'pr')
         self.assertIn('2 commits behind base', self.run_it()[1])
         self.git('checkout', '-q', '-b', 'pr3', 'other'); self.git('merge', '-q', '--no-ff', '--no-edit', 'base~1')   # main merged in, not rebased
-        self.assertIn('merge commit', self.run_it('base~1')[1])
+        code, must, out = self.run_it('base~1')
+        self.assertNotIn('merge commit', must, 'landings are squashed and maintainers merge the base in: a merge commit is no must-fix')
+        self.assertIn('1 merge commit(s) (', out)
+        self.assertIn('the landing squashes them, so they need no rebase', out.split('warnings', 1)[1])
 
     def test_base_defaults_to_dev(self):
         self.assertEqual(self.run_it(None)[0], 2)   # no dev branch: name the base

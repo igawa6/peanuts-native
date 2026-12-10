@@ -21,7 +21,7 @@ final class TimeOfDay {
     /** The choice dialog (a date and time, or the phone's clock); done runs after a change so the caller redraws its row */
     static void dialog(Activity a, Runnable done) {
         String[] items = {"Pick a date and time…", "The phone's clock"};
-        new AlertDialog.Builder(a).setTitle("Time of day")
+        new dev.peanuts.ui.Sheet(a).setTitle("Time of day")
                 .setItems(items, (d, w) -> { if (w == 0) pickDate(a, done); else { Prefs.timeOverride(a, null); done.run(); } })
                 .setNegativeButton("Cancel", null).show();
     }

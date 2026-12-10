@@ -19,7 +19,7 @@ the runs (run, below); --fetch downloads the GitHub attachments the --body links
 
 Must fix (exit 1):
   base        behind <base> and conflicting with it (behind without a conflict is a warning), carrying another branch's unmerged commits (a PR head)
-              or stacked on another PR without "Depends on: #<n>" in the body, or merge commits
+              or stacked on another PR without "Depends on: #<n>" in the body
   binary      a binary file, or a .bin / .so / .apk / .dll / shader library / prewarm seed / pack added or changed; anything under dm/third_party/ but a .cs diff
   size        a file over about 10 MB or 200,000 rows that was under it at the merge-base (already over it there: a warning)
   owned       a hand edit to a generated or maintainer-owned file: the games table and the credits in README.md, peanuts/docs/README.github.md, the game
@@ -45,7 +45,8 @@ Must fix (exit 1):
   docs        dm/tools/docs_patches.py --check fails (docs/agents/game-patches.md out of date; run when <head> is the checkout's HEAD)
   publish     peanuts/scripts/check-publish.sh fails (run when <head> is the checkout's HEAD)
   run         with --logs or --fetch: a new game with no run log of it, a run on Turnip 27.0.0-R3 (by the driver's name in the log)
-Warnings (exit 0): every-game scope (the title and body say so), size over about 1,000 lines, a game.tsv the pull request adds or changes with a memory row (mem_reserve,
+Warnings (exit 0): merge commits on the branch (a landing squashes them, and a maintainer may merge <base> in since force-pushes are not used),
+every-game scope (the title and body say so), size over about 1,000 lines, a game.tsv the pull request adds or changes with a memory row (mem_reserve,
 mem_alias, mem_stack, app_pool; of an existing profile, one the pull request adds or changes) left under a "# guess" line (the NSP script's provisional profile marks the
 memory rows it sizes by rule), the same characters in data files, C logic without a test, a runtime change without a docs entry, a shader_split.py change beside a
 profile, a commit author or committer not on a users.noreply.github.com address (GitHub's web-flow committer, GitHub <noreply@github.com>, is fine), a switch row of
@@ -119,7 +120,7 @@ IOS_ONLY_KEYS = {'pad_layout', 'pso_mtl4', 'pso_gpu', 'present_snap', 'enc_threa
 # fallback keys for synthetic repos without dm/games/README.md or dm/games/game.py; live runs also read both at <head>
 KNOWN_GAME_KEYS = {
     'alloc_big_align', 'android_builds', 'android_window', 'app_category', 'app_pool', 'aspect', 'aspect_plan',
-    'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'device_api', 'devtools',
+    'avc_low_latency', 'build', 'capture_keys', 'cheats', 'core_preempt', 'depth_mode', 'devtools',
     'dlss_standin', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
     'fps_limit_min', 'fps_limit_present', 'fps_memory', 'fps_modes', 'fps_owned_default', 'fps_plan', 'fps_plan_120', 'fps_step_elapsed',
     'fps_steps', 'fps_target', 'fpslocker', 'fpslocker_plan', 'game_args', 'game_env', 'gpu_timestamps', 'graphics_scale', 'ipa',
@@ -248,7 +249,9 @@ def base_findings(base, head, body=None):
             elif body is None:
                 warn.append(('base', f'stacked on {base} (not in {dev}): write "Depends on: #<n>" in the PR body (pass --body <file> to check it)'))
     merges = git('rev-list', '--merges', f'{base}..{head}').split()
-    if merges: fix.append(('base', f'{len(merges)} merge commit(s) ({", ".join(m[:8] for m in merges[:3])}): rebase, do not merge'))
+    # a warning, not a must-fix: pull requests land squashed, so a merge commit never reaches the base, and a maintainer updates a contributor's branch by merging the base in
+    # (no force-push); a rebase still reads easier in review
+    if merges: warn.append(('base', f'{len(merges)} merge commit(s) ({", ".join(m[:8] for m in merges[:3])}): the landing squashes them, so they need no rebase (a maintainer may merge {base} into the branch); a rebase onto {base} still reads easier in review'))
     return fix, warn, mb
 
 
