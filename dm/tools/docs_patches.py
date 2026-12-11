@@ -289,6 +289,7 @@ _NIER = {'class': 'enhance', 'why': '60 fps and its dynamic-resolution floor: th
 PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why'[, 'retire': a repair's only]})
     ('0100152000022000', 'extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records',
      {'class': 'enhance', 'why': "a mod's content (extra cups and tracks), not a repair, although its purpose says runtime; it is to move to a mod library (P5)"}),
+    ('0100B1A00D8CE000', 'RenderSubmit handoff: clear job handle and (fn, arg) before signaling/calling', {'class': 'compat', 'why': "the game's own handoff race: RenderSubmit (main+0x3298ff4) wakes the producer with blr x8 and only then clears the job handle ([x19+0x5b0]) and (fn, arg) ([x20]) that the woken producer may already have rewritten (unlocked stores in the game's code, main+0x3299044 and main+0x32b6c90); the producer runs on another core on Horizon too, so no host scheduling retires it"}),
     ('010029B0118E8000', 'frame limiter spin: its branch back cut', {'class': 'enhance', 'why': "the engine's 30 fps spin cut so the host's pacing and its 60 fps frame time hold"}),
     ('01002B00111A2000', '60 fps frame step: the KIDS frame task and frame-rate block', {'class': 'enhance', 'why': '60 fps: the console runs it at 30'}),
     ('0100346017304000', 'KTGL frame limiter threshold: 0 at one vsync a frame', {'class': 'enhance', 'why': 'the frame limiter let through at one vsync a frame: a higher frame rate than the console'}),
