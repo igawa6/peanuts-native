@@ -418,10 +418,19 @@ class NspDirectWiring(unittest.TestCase):
         self.assertIn('getBoolean("direct_nsp", false)', self.read(MAIN / 'dev/peanuts/PeanutsPrefs.java'), 'off unless the player turns it on')
 
     def test_program_n(self):
-        """Program n of a multi-program application: its import is sized by program n's own content (program_test checks the probe), and a direct folder
-        of it names program 0's RomFS for the game's indexed mount (rom0)"""
+        """Program n of a multi-program application: its import (program n and program 0, program_test checks the .nup) is sized by both programs'
+        content, the add-ons once; a game of a collection's .nup builds as program n; and a direct folder of it names program 0's RomFS for the
+        game's indexed mount (rom0)"""
         imp = self.read(BUILD / 'Importer.java')
-        self.assertIn('new org.json.JSONArray(program > 0 ? probeProgram(f, program) : probe(f))', imp)
+        self.assertIn('for (int pass = program > 0 ? 0 : 1; pass < 2; pass++) {', imp, 'program n, then program 0 and the add-ons')
+        self.assertIn('new org.json.JSONArray(pass == 0 ? probeProgram(f, program) : probe(f))', imp)
+        self.assertIn('|| pass == 0 && o.optInt("kind") == Reimport.DLC) continue;', imp, 'an add-on counted once')
+        prep = self.read(BUILD / 'Prepare.java')
+        self.assertIn('int member = Upstream.memberOf(dump, titleId);', prep)
+        self.assertIn('Object r = member > 0 ? Upstream.dumpCheckProgram(dump, member, fresh) : Upstream.dumpCheck(dump, fresh, anyBuild);', prep)
+        self.assertIn('call(k("Pack"), null, "nupMembers", new Class<?>[] {File.class}, dump)', self.read(BUILD / 'Upstream.java'))
+        self.assertIn('if (r.program > 0) o.put("program", r.program);', self.read(REPO / 'android/app/src/ondevice/java/dev/nxnative/android/Job.java'),
+                      'a job of program n keeps it when it adopts a pack')
         self.assertIn('getMethod("probeProgram", String.class, int.class)', imp)
         self.assertIn('public static native String probeProgram(String file, int program);', self.read(MAIN / 'dev/peanuts/importer/Native.java'))
         self.assertIn('Java_dev_peanuts_importer_Native_probeProgram(JNIEnv *env, jclass cls, jstring file, jint n)', self.read(REPO / 'dm/peanuts/import/nximport_jni.c'))

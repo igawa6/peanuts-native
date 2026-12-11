@@ -32,6 +32,7 @@ final class DumpCheck {
         boolean otherBuild;   // refused only for its build (DumpLayout.Found.otherBuild): Try anyway can prepare it
         boolean untested;     // checked with Try anyway: a build the profile does not list
         String detail = "";   // the technical part of error, for Details
+        int program;          // PEANUTS: n > 0 from checkProgram: the job builds program n (Job.program)
 
         boolean ok() { return error == null; }
     }
@@ -53,6 +54,7 @@ final class DumpCheck {
     static Result checkProgram(File dump, int n, boolean needFree) {
         Result r = new Result();
         r.dump = dump;
+        r.program = n;
         try {
             Nup.Pkg p = Nup.open(dump).newestOf(n);
             if (p == null) { r.error = "The game files have no program " + n + "."; return r; }

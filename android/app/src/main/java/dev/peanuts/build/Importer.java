@@ -62,19 +62,22 @@ final class Importer {
      */
     static long[] sizes(List<File> inputs, String appId, FileChoice take) {
         long[] s = new long[3];
-        // program N's ID (the application's + N): its files are the application's, and its import writes program N's base and updates, not the others' (probeProgram)
+        // program N's ID (the application's + N): its files are the application's, and its import writes program N's and program 0's base and updates, not
+        // the others' (nximport: a program's own ID; probeProgram sizes program N, the probe program 0 and the add-ons)
         int program = appId.length() == 16 ? Character.digit(appId.charAt(15), 16) : 0;
         if (program > 0) appId = appId.substring(0, 15) + "0";
         for (File f : inputs) {
             long nup = -1;
             try {
-                org.json.JSONArray a = new org.json.JSONArray(program > 0 ? probeProgram(f, program) : probe(f));
-                for (int i = 0; i < a.length(); i++) {
-                    org.json.JSONObject o = a.getJSONObject(i);
-                    if (!o.has("size") || !appId.equalsIgnoreCase(o.optString("app_id"))) continue;
-                    nup = Math.max(0, nup);
-                    if (!takes(take, o)) continue;
-                    nup += o.optLong("size"); s[1] += o.optLong("unpack"); s[2] += o.optLong("check");
+                for (int pass = program > 0 ? 0 : 1; pass < 2; pass++) {
+                    org.json.JSONArray a = new org.json.JSONArray(pass == 0 ? probeProgram(f, program) : probe(f));
+                    for (int i = 0; i < a.length(); i++) {
+                        org.json.JSONObject o = a.getJSONObject(i);
+                        if (!o.has("size") || !appId.equalsIgnoreCase(o.optString("app_id")) || pass == 0 && o.optInt("kind") == Reimport.DLC) continue;   // an add-on once
+                        nup = Math.max(0, nup);
+                        if (!takes(take, o)) continue;
+                        nup += o.optLong("size"); s[1] += o.optLong("unpack"); s[2] += o.optLong("check");
+                    }
                 }
             } catch (Exception | LinkageError t) { /* not sized: its length below */ }
             s[0] += nup >= 0 ? nup : f.length();

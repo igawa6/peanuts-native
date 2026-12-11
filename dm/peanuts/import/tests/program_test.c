@@ -19,8 +19,9 @@ static int fails, checks;
 static const uint64_t TID = 0x0100FACE00C0C000ull;
 enum { NP = 3 };
 
-// The base: NP program NCAs (an ExeFS with main and main.npdm, a small RomFS) and one meta NCA whose CNMT has a Program record per program index
-static void multi(const FxKeys *k, const char *path, char builds[NP][33], uint64_t sizes[NP]) {
+// The base (type 0x80, tid TID) or an update (0x81, tid TID + 0x800): NP program NCAs (an ExeFS with main and main.npdm, a small RomFS: an update of that kind
+// carries the whole program) and one meta NCA whose CNMT has a Program record per program index
+static void multi(const FxKeys *k, const char *path, uint64_t tid, int type, uint32_t ver, char builds[NP][33], uint64_t sizes[NP]) {
     static const int order[NP] = { 1, 0, 2 };
     FxBuf nca[NP], cnmt = {0}, mb = {0}, pfs = {0}; FxNca n[NP], meta; FxEnt e[NP + 1]; char hex[33];
     uint8_t h[0x20] = {0}, ext[0x10] = {0}, rec[NP][0x38];
@@ -32,7 +33,7 @@ static void multi(const FxKeys *k, const char *path, char builds[NP][33], uint64
         FxSec *S = &n[i].sec[1]; S->present = 1; S->fs_type = NX_FS_ROMFS; S->crypt = 3; S->data_off = FX_HASH;
         { uint8_t *hash = fx_bytes(FX_HASH); fx_put(&S->body, hash, FX_HASH); free(hash); }
         fx_put(&S->body, img.p, img.n); fx_hash_sec(S);
-        n[i].title_id = TID + (uint64_t)i; fx_fill(n[i].key, 16);
+        n[i].title_id = tid + (uint64_t)i; fx_fill(n[i].key, 16);
         fx_nca(k, &n[i], &nca[i]);
         { uint8_t sha[32]; nx_sha256(nca[i].p, nca[i].n, sha); memcpy(n[i].id, sha, 16); memcpy(rec[i], sha, 32); }
         sizes[i] = (uint64_t)nca[i].n;
@@ -40,13 +41,14 @@ static void multi(const FxKeys *k, const char *path, char builds[NP][33], uint64
         rec[i][0x36] = 1; rec[i][0x37] = (uint8_t)i;   // a Program record, of program index i
         free(img.p); for (int q = 0; q < 2; q++) free((void *)f[q].data);
     }
-    fx_w64(h, TID); fx_w32(h + 8, 0); h[0xC] = 0x80; fx_w16(h + 0xE, sizeof ext); fx_w16(h + 0x10, NP);
+    fx_w64(h, tid); fx_w32(h + 8, ver); h[0xC] = (uint8_t)type; fx_w16(h + 0xE, sizeof ext); fx_w16(h + 0x10, NP);
+    if (type == 0x81) fx_w64(ext, TID);   // an update's application
     fx_put(&cnmt, h, sizeof h); fx_put(&cnmt, ext, sizeof ext);
     for (int i = 0; i < NP; i++) fx_put(&cnmt, rec[order[i]], 0x38);
-    memset(&meta, 0, sizeof meta); meta.content_type = 1; meta.title_id = TID; fx_fill(meta.key, 16);
+    memset(&meta, 0, sizeof meta); meta.content_type = 1; meta.title_id = tid; fx_fill(meta.key, 16);
     meta.sec[0].present = 1; meta.sec[0].fs_type = NX_FS_PFS0; meta.sec[0].crypt = 3; meta.sec[0].data_off = 0x200;
     { uint8_t *hash = fx_bytes(0x200); fx_put(&meta.sec[0].body, hash, 0x200); free(hash);
-      FxEnt ce; snprintf(ce.name, sizeof ce.name, "Application_%016llx.cnmt", (unsigned long long)TID); ce.p = cnmt.p; ce.n = cnmt.n;
+      FxEnt ce; snprintf(ce.name, sizeof ce.name, "%s_%016llx.cnmt", type == 0x81 ? "Patch" : "Application", (unsigned long long)tid); ce.p = cnmt.p; ce.n = cnmt.n;
       fx_fs0(&ce, 1, 0, &meta.sec[0].body); fx_hash_sec(&meta.sec[0]); }
     fx_nca(k, &meta, &mb);
     { uint8_t sha[32]; nx_sha256(mb.p, mb.n, sha); memcpy(meta.id, sha, 16); }
@@ -83,7 +85,7 @@ int main(void) {
     setenv("DM_NX_KEYS", keys, 1);   // the host reads its keys from there
 #endif
     snprintf(nsp, sizeof nsp, "%s/multi.nsp", dir); snprintf(nup, sizeof nup, "%s/out.nup", dir); snprintf(tid, sizeof tid, "%016llx", (unsigned long long)TID);
-    multi(&k, nsp, builds, sizes);
+    multi(&k, nsp, TID, 0x80, 0, builds, sizes);
     const char *in[] = { nsp };
     nximport_set_keep_base(0);
 
@@ -108,12 +110,15 @@ int main(void) {
           "a program the title does not have is refused, and nothing is written: \"%s\"", nximport_last_error());
     nximport_set_program(0);
 
-    // A program's own ID (the application's + n) stands for program n alone, as nximport_set_program(n) with the application's ID does: a .nup of it, a direct
-    // folder of it whose manifest names it, and its RomFS read where it is (nsp:<files>|tid/<its ID>), with no file of another program in sight
+    // A program's own ID (the application's + n), a collection's game: its .nup holds program n and program 0, whose RomFS the game mounts by index, and no
+    // other program (the application's .nup minus the others: base is program 0's, program/<n>/base program n's). A direct folder of it whose manifest names
+    // it, and its RomFS read where it is (nsp:<files>|tid/<its ID>), with no file of another program in sight
     for (int p = 1; p < NP; p++) {
         char mid[17], out[500], man[600], spec[700], want[64], other[64]; uint8_t b[8];
         snprintf(mid, sizeof mid, "%016llX", (unsigned long long)(TID + (uint64_t)p)); remove(nup);
-        CHECK(!nximport_write_nup(nup, in, 1, mid, NULL, NULL) && !strcmp(build_of(nup, dir), builds[p]), "program %d by its own ID %s (%s, want %s; %s)", p, mid, build_of(nup, dir), builds[p], nximport_last_error());
+        snprintf(want, sizeof want, "program/%d/base/exefs/main", p); snprintf(other, sizeof other, "program/%d/base/exefs/main", p == 1 ? 2 : 1);
+        CHECK(!nximport_write_nup(nup, in, 1, mid, NULL, NULL) && !strcmp(build_of(nup, dir), builds[0]), "program %d by its own ID %s: program 0 as the .nup's base (%s, want %s; %s)", p, mid, build_of(nup, dir), builds[0], nximport_last_error());
+        CHECK(!strcmp(build_in(nup, dir, want), builds[p]) && !build_in(nup, dir, other)[0], "and program %d as program/%d/, no other program (%s, want %s)", p, p, build_in(nup, dir, want), builds[p]);
         snprintf(out, sizeof out, "%s/direct%d", dir, p); snprintf(man, sizeof man, "%s/nsp-direct.tsv", out);
         CHECK(!nximport_extract_exefs(out, in, 1, mid, NULL, NULL), "a direct folder of program %d (%s)", p, nximport_last_error());
         { FILE *f = fopen(man, "r"); char l[200] = ""; int named = 0; while (f && fgets(l, sizeof l, f)) named |= !strncmp(l, "title_id\t", 9) && !strncmp(l + 9, mid, 16); if (f) fclose(f);
@@ -146,7 +151,28 @@ int main(void) {
       CHECK(!m && strstr(why, "not of the running game's application"), "the host refuses a tid/ of another application (%s)", why); if (m) romfs_image_close(m); }
 #endif
     remove(nup);   // and the application's own ID imports every program again (a program's ID chose program n for its own import only)
-    CHECK(!nximport_write_nup(nup, in, 1, tid, NULL, NULL) && !strcmp(build_in(nup, dir, "program/1/base/exefs/main"), builds[1]), "the application's ID after a program's: every program again (%s)", nximport_last_error());
+    CHECK(!nximport_write_nup(nup, in, 1, tid, NULL, NULL) && !strcmp(build_in(nup, dir, "program/1/base/exefs/main"), builds[1]) && !strcmp(build_in(nup, dir, "program/2/base/exefs/main"), builds[2]),
+          "the application's ID after a program's: every program again (%s)", nximport_last_error());
+    { char mid[17]; snprintf(mid, sizeof mid, "%016llX", (unsigned long long)(TID + NP)); remove(nup);
+      CHECK(nximport_write_nup(nup, in, 1, mid, NULL, NULL) && strstr(nximport_last_error(), "no program 3") && access(nup, F_OK), "the ID of a program the title does not have is refused: \"%s\"", nximport_last_error()); }
+
+    // An update that carries each program whole (main, main.npdm and a RomFS of its own): the base package is left out for every program the .nup holds.
+    // Program n alone (nximport_set_program) kept its base before: the loop looked at program 0 only
+    { char upd[500], ub[NP][33], mid[17]; uint64_t us[NP]; snprintf(upd, sizeof upd, "%s/update.nsp", dir);
+      multi(&k, upd, TID + 0x800, 0x81, 0x10000, ub, us);
+      const char *both[] = { nsp, upd };
+      nximport_set_program(1); remove(nup);
+      CHECK(!nximport_write_nup(nup, both, 2, tid, NULL, NULL) && !build_of(nup, dir)[0] && !strcmp(build_in(nup, dir, "update/65536/exefs/main"), ub[1]),
+            "program 1 alone with a whole update: its update and no base package (base %s, update %s; %s)", build_of(nup, dir), build_in(nup, dir, "update/65536/exefs/main"), nximport_last_error());
+      nximport_set_program(0);
+      snprintf(mid, sizeof mid, "%016llX", (unsigned long long)(TID + 2)); remove(nup);
+      CHECK(!nximport_write_nup(nup, both, 2, mid, NULL, NULL) && !build_of(nup, dir)[0] && !build_in(nup, dir, "program/2/base/exefs/main")[0]
+            && !strcmp(build_in(nup, dir, "update/65536/exefs/main"), ub[0]) && !strcmp(build_in(nup, dir, "program/2/update/65536/exefs/main"), ub[2]),
+            "program 2 by its own ID with a whole update: programs 0 and 2 from the update, no base package (%s)", nximport_last_error());
+      remove(nup); nximport_set_keep_base(1);
+      CHECK(!nximport_write_nup(nup, both, 2, mid, NULL, NULL) && !strcmp(build_of(nup, dir), builds[0]) && !strcmp(build_in(nup, dir, "program/2/base/exefs/main"), builds[2]),
+            "and with keep-base both bases stay (%s)", nximport_last_error());
+      nximport_set_keep_base(0); }
 
     char cmd[600]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); if (system(cmd)) {}
     printf("program_test: %d checks, %d failed\n", checks, fails);

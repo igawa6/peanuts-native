@@ -605,11 +605,13 @@ int nximport_write_nup(const char *out_nup, const char **inputs, int n_inputs, c
 
 int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inputs, const char *base_title_id, const NxTake *take,
                        void (*progress)(void *user, const char *step, long long done, long long total), void *user) {
-    Src *src = NULL, *psrc = NULL; Job *j = NULL; int rc = -1, nprog = 0, was_program = nx_program; uint64_t base_tid;
+    Src *src = NULL, *psrc = NULL; Job *j = NULL; int rc = -1, nprog = 0, member = 0, was_program = nx_program; uint64_t base_tid;
     if (!nx_keys.loaded) { nx_err("keys not loaded (nximport_keys)"); return -1; }
     if (parse_tid(base_title_id, &base_tid)) { nx_err("bad base title id %s", base_title_id ? base_title_id : "(null)"); return -1; }
     if (n_inputs < 1 || !inputs) { nx_err("no inputs"); return -1; }
-    if (!nx_program) nx_program = nx_member_of(&base_tid);   // a program's own ID (title ID + N) asks for program N alone, as nximport_set_program(N) with the application's ID does
+    // PEANUTS: a program's own ID (title ID + N, a collection's game: LibraryScanner.members) asks for program N with program 0, whose RomFS the game mounts by
+    // index (Kingdom Hearts: rom0): the packages of the application's .nup minus the other programs (NUP.md, Programs). nximport_set_program(N) takes N alone
+    if (!nx_program) member = nx_member_of(&base_tid);
     if (!(src = calloc((size_t)n_inputs, sizeof *src)) || !(j = calloc(1, sizeof *j))) { nx_err("out of memory"); goto out; }
     for (int i = 0; i < n_inputs; i++) src[i].c.fd = -1;
     j->progress = progress; j->user = user;
@@ -624,6 +626,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
     if (nprog && !(psrc = calloc((size_t)(nprog * n_inputs), sizeof *psrc))) { nx_err("out of memory"); goto out; }
     for (int q = 1; q <= nprog; q++) for (int i = 0; i < n_inputs; i++) {
         Src *s = &psrc[(q - 1) * n_inputs + i]; s->c.fd = -1;
+        if (member && q != member) continue;   // PEANUTS: a program's own ID: that program only, beside program 0
         nx_program = q; int bad = nx_container_titles(&src[i].c, &s->ts, &s->n); nx_program = 0;
         if (bad) goto out;
         for (int k = 0; k < s->n; k++) s->ts[k].c = &src[i].c;
@@ -737,17 +740,19 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
       // a sparse base (above) has no data of its own to start from
       if (take && !take->update && base_prog && base_rom >= 0 && base_prog->sec[base_rom].sparse) NX_FAIL("the base game of %s holds only a part of its data: it needs its update", base_title_id); }
     if (!j->npk) NX_FAIL("nothing for %s in the inputs (no base, update or add-on with that application id)", base_title_id);
+    if (member) { int has = 0; for (int p = 0; p < j->npk; p++) has |= j->pk[p].kind < 2 && (int)(j->pk[p].tid & 0xF) == member;   // PEANUTS
+      if (!has) NX_FAIL("the inputs of %016llx have no program %d", (unsigned long long)base_tid, member); }
     // PEANUTS: leave the base package out when the newest update carries the whole game (nximport_set_keep_base). Its dump stays open: the update's
     // BKTR RomFS reads through it, and with no base package write_nup has no base files to share, so every update file is written from the patched image
     if (!nx_keep_base) for (int q = 0; q <= nprog; q++) {   // PEANUTS: for each program on its own
-        int b = -1, nw = -1;
-        for (int p = 0; p < j->npk; p++) { if ((int)(j->pk[p].tid & 0xF) != q || j->pk[p].kind > 1) continue; if (j->pk[p].kind == 0) b = p; else if (nw < 0 || j->pk[p].ver > j->pk[nw].ver) nw = p; }
+        int b = -1, nw = -1, w = q ? q : nx_program;   // PEANUTS: program N alone (nximport_set_program): its packages are title ID + N
+        for (int p = 0; p < j->npk; p++) { if ((int)(j->pk[p].tid & 0xF) != w || j->pk[p].kind > 1) continue; if (j->pk[p].kind == 0) b = p; else if (nw < 0 || j->pk[p].ver > j->pk[nw].ver) nw = p; }
         NxNode *main = nw >= 0 ? nx_node_find(j->pk[nw].root, "exefs/main") : NULL, *npdm = nw >= 0 ? nx_node_find(j->pk[nw].root, "exefs/main.npdm") : NULL,
                *rom = nw >= 0 ? nx_node_find(j->pk[nw].root, "romfs") : NULL;
         if (b >= 0 && main && !main->is_dir && npdm && !npdm->is_dir && rom && rom->is_dir && rom->nkids) {
             nx_node_free(j->pk[b].root);
             memmove(&j->pk[b], &j->pk[b + 1], (size_t)(j->npk - b - 1) * sizeof *j->pk); j->npk--;
-            for (int p = 0; p < j->npk; p++) if (j->pk[p].kind == 1 && (int)(j->pk[p].tid & 0xF) == q) j->pk[p].flags = 1;
+            for (int p = 0; p < j->npk; p++) if (j->pk[p].kind == 1 && (int)(j->pk[p].tid & 0xF) == w) j->pk[p].flags = 1;
         }
     }
     { int app = -1;   // the base carries the application's records, else the newest update (where dev.peanuts.ui.NupIcon looks next), else the first package
@@ -775,7 +780,7 @@ fail:
     if (src) { for (int i = 0; i < n_inputs; i++) { free(src[i].ts); nx_container_close(&src[i].c); } free(src); }
     nx_ncz_thread_done();
     atomic_store(&nx_stop, 0);   // a Stop ends this import only
-    nx_program = was_program;   // a program's own ID chose program N for this import only
+    nx_program = was_program;
     return rc;
 }
 

@@ -64,6 +64,7 @@ final class Job {
         File pack = "fake".equals(BuildConfig.NX_PACK_ENGINE) ? new File(r.work, "ondevice/fake-pack") : appPack;
         o.put("pack", pack.getPath());
         o.put("own_pack", isNew(pack));
+        if (r.program > 0) o.put("program", r.program);   // PEANUTS: a job of program n (DumpCheck.checkProgram), adopted as well as new
         JSONObject steps = new JSONObject();
         for (String s : STEPS) steps.put(s, new JSONObject().put("state", "pending").put("done", 0).put("total", 0).put("stage", ""));
         o.put("steps", steps);

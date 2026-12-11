@@ -128,6 +128,9 @@ final class Prepare {
         String id = titleId;
         try { id = Upstream.titleIdOf(dump); } catch (ReflectiveOperationException | RuntimeException e) { /* DumpCheck says what is wrong */ }
         if (id == null || id.isEmpty()) id = titleId;
+        // PEANUTS: a game of a collection's .nup (its menu, program 0, has no profile): the card's program n, built as program n (NUP.md, Programs)
+        int member = Upstream.memberOf(dump, titleId);
+        if (member > 0) id = titleId;
         File jf = Upstream.jobFileOf(Upstream.workOf(dump, id));
         boolean anyBuild = false;
         Object existing = null;
@@ -152,7 +155,7 @@ final class Prepare {
         // found in review, the DQ3 HD-2D case — ~10 minutes lost on a build the sheet never warned about). Now it only goes on when the sheet's own
         // Version row got the player's explicit "Build anyway" for this request (consent); a resumed job that was already marked tryAnyway (anyBuild from the
         // existing job.json) still resumes as it was, since that choice was already made once
-        Object r = Upstream.dumpCheck(dump, fresh, anyBuild);
+        Object r = member > 0 ? Upstream.dumpCheckProgram(dump, member, fresh) : Upstream.dumpCheck(dump, fresh, anyBuild);   // PEANUTS: member
         String error = (String) Upstream.get(r, "error");
         if (error != null && !anyBuild && Boolean.TRUE.equals(Upstream.get(r, "otherBuild"))) {
             if (!consent && !had) {

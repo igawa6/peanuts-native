@@ -77,6 +77,21 @@ final class Upstream {
         return call(k("DumpCheck"), null, "check", new Class<?>[] {File.class, boolean.class, boolean.class}, dump, needFree, anyBuild);
     }
 
+    /** PEANUTS: DumpCheck.checkProgram(dump, n, needFree): the Result of program n of a .nup (its job builds program n) */
+    static Object dumpCheckProgram(File dump, int n, boolean needFree) throws ReflectiveOperationException {
+        return call(k("DumpCheck"), null, "checkProgram", new Class<?>[] {File.class, int.class, boolean.class}, dump, n, needFree);
+    }
+
+    /** PEANUTS: n when titleId is program n &gt; 0 of a collection's .nup (Pack.nupMembers: a game of its own, built as program n), else 0 */
+    static int memberOf(File dump, String titleId) {
+        try {
+            Object m = call(k("Pack"), null, "nupMembers", new Class<?>[] {File.class}, dump);
+            return titleId != null && titleId.length() == 16 && m instanceof java.util.List && ((java.util.List<?>) m).contains(titleId) ? Character.digit(titleId.charAt(15), 16) : 0;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 0;
+        }
+    }
+
     static File workOf(File dump, String titleId) throws ReflectiveOperationException {
         return (File) call(k("DumpCheck"), null, "workOf", new Class<?>[] {File.class, String.class}, dump, titleId);
     }
