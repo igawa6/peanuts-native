@@ -1,0 +1,12 @@
+# Boot smoke route for scripts/regress.py (peanuts-docs/development/development.md, The regression harness): key <TAB> value
+# Fresh save, this program started directly: the disclaimer draws at about 20 s and the title ("PRESS A") from about 30 s,
+# which keeps drawing. Scripted A presses at frame 2,100 (one, and four 2 s apart) are not taken in a direct start, so the
+# route presses nothing. The frames are from AYN Thor runs at 60 fps (frame 3,608 by about 62 s); no Mac run has checked
+# this route
+save	new
+secs	70
+quick	60
+reach	2400@60
+window	40	15
+shots	30,50
+hang	20

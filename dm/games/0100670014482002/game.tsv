@@ -1,0 +1,49 @@
+# Program profile for ASSASSIN'S CREED REVELATIONS (The Ezio Collection, application 0100670014482000)
+
+# ---- Identity ----
+title_id	0100670014482002
+program_id	0100670014482002
+
+# ---- App ----
+name	ASSASSIN'S CREED REVELATIONS
+ipa	AssassinsCreedRevelations.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# update 1.3's program 2; the base package's program 2 has another main (f95c6bff…), which no row lists (README.md, Open)
+build	v196608	1.3.0	main=0ae4d1770b196094da98418a04c69031	sdk=4fd34bc96c00201c47cd7ba4c71b41e3
+package	v196608
+shader_versions	v196608
+
+# ---- Files ----
+modules	main sdk
+romfs_marker	placeholder.txt
+zip_store	.bk2:.forge:.pck
+
+# ---- Memory ----
+# The NPDM declares no system resource (META +0x14 = 0): IsVirtualAddressMemoryEnabled is false, so the guest gets the 4 GB block of the other games without virtual
+# address memory (256 MB alias region + 256 MB stack region + 3.25 GB heap region)
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+# the standard 3285 MiB application pool of a 4 GB Switch (profile_guess.py APP_POOL). nninitStartup sets a heap of the pool − used memory, mapped as the game touches it:
+# "[mem] heap 3.12 GB" (3285 − 88 MiB). The whole game process peaked at 2.84 GiB (Turnip 27.0.0-R2) and 2.27 GiB (Qualcomm) total PSS in 30 minutes of play (README.md, Memory)
+app_pool	0xCD500000
+# used memory: the rewritten main and sdk take 83.6 MiB ("module arena … +0x539c000"), so 88 MiB keeps the heap and the modules inside the pool
+mem_used	0x5800000
+sys_resource	0x0
+
+# ---- Graphics / Frame rate ----
+depth_mode	zero
+# display pacing marked experimental: game speed was measured at 60 against 30 only; the caps below 60 were timed at the title screen (README.md, Frame rate)
+fps_limit_present	1
+present_interval	display
+fps_limit	30
+# 60 fps in play on Turnip 27.0.0-R2 (16.65 ms median, 30 min); Qualcomm 676.53 holds a median of 54 fps, lowest 39; game speed as at its own 30, from an earlier build (README.md, Frame rate)
+recommend	any	fps_cap=60
+# baseline 1 takes dev's newest default gate (DM_VK_IMG_DECL_REMAKE); the texel-buffer gates of #2062 and #2035 are not needed here (README.md, Open)
+baseline	1
+
+# ---- Shader split ----
+shader_groups	/ACR/=acr
+shader_note	0100670014482002 shaders: 32,591 from Revelations' 39 Scimitar v25 .forge archives (DLC 0100670014483002) and 189 in main
