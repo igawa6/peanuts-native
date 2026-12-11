@@ -196,6 +196,7 @@ struct fpw_step_filter {
   double sample[5];
   unsigned count, next;
 };
+#define FPW_STEP_SNAP 0.1   // PEANUTS: fpw_apply_context_storage: a pair step within 10 % of 1/fps is exactly 1/fps
 // A pause or an invalid interval clears history and leaves the current pair.
 static inline int fpw_step_filter_push(struct fpw_step_filter *filter,
                                        double elapsed, double *step) {
@@ -278,8 +279,15 @@ static inline unsigned fpw_apply_context_storage(const struct fpw_rows *rows,
       if (!write64 || !ptr || (ptr & 7) || ptr > UINT64_MAX - 8 ||
           !isfinite(pair_elapsed) || pair_elapsed <= 0 || !read(ptr, &cur, 8))
         continue;
-      float seconds = (float)(pair_elapsed > r->b ? r->b : pair_elapsed);
-      float ratio = seconds * r->a;
+      // PEANUTS: a step within FPW_STEP_SNAP of the target's own frame time is published as exactly that frame
+      // time. The plan's game (Super Mario Bros. Wonder) converted a whole vsync count to its step before the
+      // plan (scvtf), so its code may expect whole frames; present jitter otherwise gives it 0.98 or 1.02
+      // frames at 60. #533: the course start prompt ignored input about half the time at 60 and not with the
+      // game's own timing, and no longer does with this. Slower or faster frames keep the measured step
+      double nominal = 1.0 / fps, held = pair_elapsed > r->b ? r->b : pair_elapsed;
+      int snap = fabs(held - nominal) <= nominal * FPW_STEP_SNAP;
+      float seconds = (float)(snap ? nominal : held);
+      float ratio = snap ? (float)(r->a / fps) : seconds * r->a;
       if (!isfinite(seconds) || !isfinite(ratio))
         continue;
       uint32_t lo, hi;

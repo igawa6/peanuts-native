@@ -210,6 +210,19 @@ int main(void) {
         fpw_apply_context_storage(&r,base,base+0x908,rate,1.0/rate,1.0/rate,read_guest,write_guest,write_guest16,write_guest64);
         assert(fabsf(val(0x908)-60.f/rate)<1e-6 && fabsf(val(0x90c)-1.f/rate)<1e-8);
     }
+    // Jitter within 10 % of the target's frame time gives exactly one frame at 60 (#533: a step of 0.98
+    // truncated to 0 by the game); outside it the measured step is kept.
+    const double near60[]={.0161,.0165,1./60,.0170,.0180};
+    for (unsigned i=0;i<5;i++) {
+        fpw_apply_context_storage(&r,base,base+0x908,60,near60[i],near60[i],read_guest,write_guest,write_guest16,write_guest64);
+        assert(val(0x908)==1.f && val(0x90c)==(float)(1./60));
+    }
+    fpw_apply_context_storage(&r,base,base+0x908,60,.0200,.0200,read_guest,write_guest,write_guest16,write_guest64);
+    assert(fabsf(val(0x908)-1.2f)<1e-6 && fabsf(val(0x90c)-.02f)<1e-8);
+    fpw_apply_context_storage(&r,base,base+0x908,60,.0140,.0140,read_guest,write_guest,write_guest16,write_guest64);
+    assert(fabsf(val(0x908)-.84f)<1e-6);
+    fpw_apply_context_storage(&r,base,base+0x908,30,.0345,.0345,read_guest,write_guest,write_guest16,write_guest64);
+    assert(val(0x908)==2.f && val(0x90c)==(float)(1./30));
     // A complete aligned pair at the read boundary is valid; misaligned and
     // truncated pairs cannot reach any writer.
     assert(fpw_apply_context_storage(&r,base,base+4088,60,.02,.02,read_guest,write_guest,write_guest16,write_guest64)==1);
