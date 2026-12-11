@@ -91,6 +91,16 @@ with 10,681 variation pairs. Sources contribute 8,109 map keys, 3,506 character
 keys, 2,732 shared shader keys, 776 effect keys and six from `main`.
 All 199 shader keys absent during the first title run match this inventory.
 
+**Targeted split (#2644):** without `shader_files.tsv` the targeted scan of the 850
+files the map names lacked 14 of the 10,681 pairs, which come from files no map row
+names, so every Prepare fell back to the full scan of all 18,539 files. That scan
+also reads 18 `.wimdo` files (17 under `/chr/obj/`, plus
+`/monolib/shader/mirror_ball.wimdo`) whose standalone SLCTs stop with "HCPS: shader
+exceeds program range"; they hold none of the profile's shaders. `shader_files.tsv`
+is a full split's `DM_SPLIT_FILES` output (3,456 files) for 1.1.2. With it the
+targeted scan's four tables are the profile's byte for byte and none of the 18 is read
+(PC split of a 1.1.2 dump, 2026-12-12).
+
 ## Rendering
 
 - **Resolved: scenery darkened during the first Colony 9 bridge reply by Shulk** ([PR #365](https://github.com/seedds/nxnative/pull/365)). In version 1.1.2 on the Mac, the depth-of-field initialization draw takes a Float3 position through a uint4 shader declaration. Its missing `w` caused the draw to be clipped, leaving a black depth-of-field buffer that a later composite blended over textured scenery. The general fix and synthetic regression are linked below.
