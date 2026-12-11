@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
  * (a version with exefs/main in a layout upstream's DumpLayout reads; mods left out: LibraryWalk), grouped by the base game's title ID, with a status per title.
  * <p>
  * An NSP/XCI's titles come from the importer's probe (ImporterPort.probe: title id, application id, kind, version, name), kept in files/library-cache.json by
- * path+size+mtime so a scan reads each file once; without the importer the title ID is taken from a [16 hex digits] in the file name (common dump naming) and the kind
+ * path+size+mtime+cache version so a scan reads each file once; without the importer the title ID is taken from a [16 hex digits] in the file name (common dump naming) and the kind
  * from its low bits (…000 base, …800 update, else DLC). A .nup's packages come from upstream's Nup reader, a dump's title ID from its main.npdm (Pack.titleIdOf), its
  * updates from updates/&lt;version&gt;. Updates and DLC are listed under the base they name (the probe's application id; for an update without one, the title ID with
  * bit 11 cleared; for a DLC, the title ID minus 0x1000 with its low 12 bits cleared).
@@ -59,6 +59,7 @@ final class LibraryScanner {
      *  the one the shipped shader tables were made for (expect a slower first build: a full shader scan); RECOMMENDED: the version Build is tuned for;
      *  UNKNOWN: no profile, or the reflective read of its builds failed (never blocks Build; the sheet just has nothing extra to say) */
     enum VersionState { NOT_IN_APP, FILE_GONE, UNSUPPORTED, SUPPORTED_OTHER, RECOMMENDED, UNKNOWN }
+    private static final String PROBE_CACHE_VER = "|v2";   // bump when probe output changes so older cached entries re-probe once after an update
     private static final Pattern HEX16 = Pattern.compile("(?<![0-9A-Fa-f])([0-9A-Fa-f]{16})(?![0-9A-Fa-f])");
     private static final Set<String> EXT = new HashSet<>(Arrays.asList(".nsp", ".xci", ".nsz", ".xcz", ".nup"));   // .nsz / .xcz: compressed with nsz (issue #149)
 
@@ -399,7 +400,7 @@ final class LibraryScanner {
             }
             return out;
         }
-        String key = f.getPath() + "|" + f.length() + "|" + f.lastModified();
+        String key = f.getPath() + "|" + f.length() + "|" + f.lastModified() + PROBE_CACHE_VER;
         JSONArray a = cache.get(key);
         if (a == null && importer.available() && ImporterPort.ensureKeys(ctx)) {
             String json = importer.probe(f.getPath());
@@ -548,7 +549,12 @@ final class LibraryScanner {
         if (!f.isFile()) return;
         try {
             JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
-            for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) { String k = it.next(); JSONArray a = o.optJSONArray(k); if (a != null) cache.put(k, a); }
+            for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if (!k.endsWith(PROBE_CACHE_VER)) { cacheDirty = true; continue; }
+                JSONArray a = o.optJSONArray(k);
+                if (a != null) cache.put(k, a);
+            }
         } catch (Exception e) { Log.w("peanuts", "library cache: " + e); }
     }
 
