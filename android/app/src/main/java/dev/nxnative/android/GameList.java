@@ -36,6 +36,9 @@ final class GameList {
         return n;
     }
 
+    /** Whether two entries are of one game file: the same file, and not two games of a collection's .nup (otherProgram) */
+    static boolean sameFile(View a, View b) { return samePath(a.gameDir(), b.gameDir()) && !otherProgram(a.titleId(), b.titleId(), a.gameDir()); }
+
     static boolean samePath(String a, String b) { return a != null && b != null && canon(a).equals(canon(b)); }
 
     /**
@@ -49,7 +52,7 @@ final class GameList {
 
     /** Whether two entries are the same game: the same file (not another program of a collection's .nup), or the same title with the same known build key */
     static boolean same(View a, String keyA, View b, String keyB) {
-        if (samePath(a.gameDir(), b.gameDir()) && !otherProgram(a.titleId(), b.titleId(), a.gameDir())) return true;
+        if (sameFile(a, b)) return true;
         return a.titleId().equalsIgnoreCase(b.titleId()) && keyA != null && keyA.equals(keyB);
     }
 
