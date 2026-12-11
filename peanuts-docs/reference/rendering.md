@@ -2311,7 +2311,7 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 
 - **Symptom:** `[RED] bind handle count 119` or `[RED] bind handle count 121` flooded across frames, with the game's texture/image binds dropped.
 - **Cause:** NVN allows binding up to 128 handles in a single `nvnCommandBufferBindTextures` / `BindTexturesDeferred` / `BindImages` call, while `bind_handles` in `dm/gfx/nvn/hle_nvn.c` rejected any count over 32 (`p_bind_handles` holds 32 handles).
-- **Fix:** `bind_handles` and `nvnCommandBufferBindTexturesDeferred` split counts above 32 (up to 256) into back-to-back 32-handle `p_bind_handles` records (`bind_handles_one`), keeping the 280-byte record and capture format unchanged.
+- **Fix:** `bind_handles` and `nvnCommandBufferBindTexturesDeferred` split counts above 32 into back-to-back 32-handle `p_bind_handles` records (`bind_handles_one`), keeping the 280-byte record and capture format unchanged. The accepted range follows the replay's tables (`vka_bind.h`): textures `first + n <= 256` (combined 0-127, separate from `NVN_SEPTEX_SLOT0`), samplers `first + n <= 128`, images `first + n <= 32`. A bind past its table logs `[RED] <texture|sampler|image> bind of stage S first F count N: the host keeps L, the part past it is dropped` (first 8 times) and binds only the part that fits (`bind_handles_clamp`); the replay (`OP_BIND_SAMP` / `OP_BIND_IMG` in `vka_draw.c`) logs a `VRED_ONCE` line for any record that still falls outside its table.
 - **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; 35,846 dropped 119/121-handle binds eliminated on AYN Thor with Turnip T30; profile follows in a separate PR).
 
 ### Unaligned storage texel buffers in compute dispatches (Android)
