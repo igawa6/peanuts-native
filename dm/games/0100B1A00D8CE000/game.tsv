@@ -31,6 +31,8 @@ mem_alias	0x1000000000
 mem_stack	0x10000000
 app_pool	0xCD500000
 sys_resource	0x800000
+# PEANUTS: tested with the default gates of epoch 2 (DM_VK_IMG_DECL_REMAKE, DM_VK_IMG_DEAD, DM_VK_TEX_LINGER_FRESH on)
+baseline	2
 
 # ---- Frame rate ----
 # Reviewed dynamic-resolution and adaptive-tick rows for DOOM Eternal 1.15 (rs_force460, rs_raise/drop thresholds and ms, com_adaptiveTickMaxHz).
