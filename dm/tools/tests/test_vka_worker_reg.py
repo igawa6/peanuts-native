@@ -68,6 +68,19 @@ class WorkerRegistrations(unittest.TestCase):
             run = subprocess.run([str(path / 'reg')], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_worker_applies_them_before_each_job(self):
+        # worker_main and push need a device to run, so their two lines are checked in the source: push notes how many registrations came before
+        # the job, under g_mu, and the worker applies those once it has a job and before it replays it
+        source = SOURCE.read_text(encoding='utf-8')
+        push = source[source.index('static void push(const job_t *j) {'):]
+        push = push[:push.index('\n}\n')]
+        self.assertRegex(push, r'pthread_mutex_lock\(&g_mu\);[\s\S]*\.reg_upto = g_reg_in;[\s\S]*pthread_mutex_unlock\(&g_mu\);')
+        worker = source[source.index('static void *worker_main(void *arg) {'):]
+        worker = worker[:worker.index('\n}\n')]
+        have, drain = worker.index('if (!have) continue;'), worker.find('reg_drain_to(j.reg_upto);')
+        self.assertGreater(drain, have, 'worker_main applies the queued registrations (reg_drain_to(j.reg_upto)) once it has a job')
+        self.assertLess(drain, worker.index('if (j.kind ==', have), 'and before it replays the job')
+
 
 if __name__ == '__main__':
     unittest.main()
