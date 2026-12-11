@@ -244,6 +244,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Pokémon Violet](01008F6008C5E000/README.md) | `01008F6008C5E000` | 1.0.0, 4.0.0 | 13.3.5, 13.3.13 | Game Freak's Trinity engine | NVN <!-- PEANUTS: Android bring-up on 4.0.0 --> |
 | [Portal](01007BB017812000/README.md) | `01007BB017812000` | 1.0.3 | 13.3.0 | Valve's Source engine (28 NROs) | NVN |
 | [Portal 2](0100ABD01785C000/README.md) | `0100ABD01785C000` | 1.0.3 | 13.3.0 | Valve's Source engine (21 NROs) | NVN |
+| [Prince of Persia: The Lost Crown](0100210019428000/README.md) | `0100210019428000` | 1.4.2 | 16.2.4 | Unity 2021.3.29f1 IL2CPP | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Professor Layton and the New World of Steam](01007E301AA90000/README.md) | `01007E301AA90000` | 1.0.1 | 21.4.2 | Unreal Engine 5.8.1 (IoStore) | NVN <!-- PEANUTS: Peanuts-only profile, not yet run on a phone --> |
 | [Raging Loop](010020400E1C2000/README.md) | `010020400E1C2000` | 1.0.0 (base) | 7.3.2 | Unity 2018.3.10f1 IL2CPP | NVN |
 | [Red Dead Redemption](01007820196A6000/README.md) | `01007820196A6000` | v458752 | 15.3.2 | Rockstar RAGE | NVN <!-- PEANUTS: Peanuts-only profile --> |
