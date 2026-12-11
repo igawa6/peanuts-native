@@ -1,0 +1,12 @@
+format	1
+# ASSASSIN'S CREED BROTHERHOOD (0100670014482001, program 1 of The Ezio Collection): the rewriter's patches of this game's own builds. dm/tools/patch_nso.py loads this file and applies the rows of a module's
+# NSO build ID; cut rows as CUTS there ("Registered patches"). Patches of Nintendo SDK module builds are in dm/tools/sdk_patches.py
+#
+# main (update 1.3's program build, the build row v196608): the Scimitar TaskThread setup clamps the /maxthread launch value (main+0xdc2798: cmp, csinc) to 1..3, compared unsigned, so no /maxthread
+# gives 3 workers. The collection menu starts this program without /maxthread, and on the AYN Thor
+# the menu's parameter gave one more worker thread than /maxthread:2 (2026-12-04). Capping at 2 gives 2 workers.
+# The CPU saving is not measured on this game (README.md, Open).
+cut	2b59d6c677258a2a66eda61dd2ebcd82	0xdc27a0	68008052	48008052	TaskThread count: mov w8, #3 → mov w8, #2 (csel w27, w9, w8, lo at main+0xdc27c8: w9 is at least 1 after the csinc, so at most 2 workers)
+
+# How general each patch is and could be (dm/tools/docs_patches.py "Binding", listed in peanuts-docs/agents/game-patches.md)
+binding	what=Brotherhood TaskThread workers capped at 2	now=build	goal=game	purpose=power	why=the cap is a constant in the game's own worker setup, reached on every start; the collection menu's launch parameter has no /maxthread	kept=one build of this program is in the profile; the thread count checked on the AYN Thor, the CPU saving not measured
