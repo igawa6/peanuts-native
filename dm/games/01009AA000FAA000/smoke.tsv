@@ -1,8 +1,9 @@
-# Fresh save: A every 1.5 s from frame 300 past the autosave notice and the menus into a new game; the intro by 30 s, Green Hill Zone act 1 in play by about 59 s.
+# Fresh save: A every 45 frames (0.75 s) from frame 150 past the autosave notice and the menus into a new game; the intro by 30 s, Green Hill Zone act 1 in play by about 59 s.
 # Measured on Android only (AYN Thor, Turnip 27.0.0-R2, fresh save, 2026-12-09), the same route on both builds: v0 frame 3369 at 57.6 s and 3785 at 64.7 s; v131072
 # (the package) 3459 at 59.2 s and 3875 at 66.2 s; so 4500 near 77 s. Not run on the Mac host.
+# Frame steps halved by peanuts/scripts/smoke_halve.py: written on a phone against the doubled frame count before GitHub issue #2462 was fixed.
 save	new
-keys	f300:A*40/90
+keys	f150:A*40/45
 secs	120
 quick	110
 reach	4500@100
