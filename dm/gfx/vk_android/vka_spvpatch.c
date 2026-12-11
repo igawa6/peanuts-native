@@ -2409,10 +2409,11 @@ uint32_t *vka_spv_quad_deriv(const uint32_t *w, size_t nw, size_t *out_nw, int *
             if (idx >= bound || (isint[ty[idx]] != 1 && isint[ty[idx]] != 2)) FAIL("a shuffle index of an unknown type");
             if (isint[ty[idx]] == 2) { ib = nb++; uint32_t x[4] = {4u << 16 | QD_OpBitcast, t_u32, ib, idx}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
             if (k != 1) { vb = nb++; uint32_t x[4] = {4u << 16 | QD_OpBitcast, t_u32, vb, val}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            // d: how the source corner differs from ours, ours ^ index for a Shuffle, the mask itself for a ShuffleXor (its source is ours ^ mask)
             // the corner differs from ours in x (dx) and in y (dy); the sign of each move: +1 from the left column / top row, -1 from the other
             uint32_t d = nb++, dx = nb++, dys = nb++, dy = nb++, ndx = nb++, ndy = nb++, mx = nb++, mys = nb++, my = nb++, lx = nb++, ly = nb++, sx = nb++, sy = nb++;
             uint32_t lo = nb++, hi = nb++, flo = nb++, fhi = nb++;
-            uint32_t x1[] = {5u << 16 | QD_OpBitwiseXor, t_u32, d, me, op == QD_OpGNUShuffleXor ? me : ib, 5u << 16 | QD_OpBitwiseAnd, t_u32, dx, d, c1, 5u << 16 | QD_OpShiftRightLogical, t_u32, dys, d, c1,
+            uint32_t x1[] = {5u << 16 | QD_OpBitwiseXor, t_u32, d, op == QD_OpGNUShuffleXor ? c0 : me, ib, 5u << 16 | QD_OpBitwiseAnd, t_u32, dx, d, c1, 5u << 16 | QD_OpShiftRightLogical, t_u32, dys, d, c1,
                              5u << 16 | QD_OpBitwiseAnd, t_u32, dy, dys, c1, 5u << 16 | QD_OpINotEqual, t_bool, ndx, dx, c0, 5u << 16 | QD_OpINotEqual, t_bool, ndy, dy, c0,
                              5u << 16 | QD_OpBitwiseAnd, t_u32, mx, me, c1, 5u << 16 | QD_OpShiftRightLogical, t_u32, mys, me, c1, 5u << 16 | QD_OpBitwiseAnd, t_u32, my, mys, c1,
                              5u << 16 | QD_OpIEqual, t_bool, lx, mx, c0, 5u << 16 | QD_OpIEqual, t_bool, ly, my, c0,
