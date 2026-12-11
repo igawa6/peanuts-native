@@ -454,6 +454,13 @@
 - **Check:** `dm/tools/tests/test_pack_android_variants.py`: `VariantMergeJvm` (made-up SARC and BYML files: a value only the mod changes, one both change, a mod laid out differently, two mods, strings, same-size data, no originals, a file that does not parse) and `Overlays` (the originals). On the real files (3.0.3's `StaticParam.pack`, the variant's made from it by the rows, ACNH Combined's, none in the repository) the merge takes 66 ms on a PC's JVM: 5 values merged, none kept, none left out. They are the hop gap and 4 floats the mod's tool rounded (0.243165 to 0.24317), which the game gets at Game owned too. A merged pack of the same values made by hand hops the river at 60 fps on an AYN Thor.
 - **Found on:** [Animal Crossing: New Horizons](../../dm/games/01006F8002326000/README.md#60-fps).
 
+### Home shows games as Building with a stop mark while Builds says nothing builds (Android)
+
+- **Symptom:** Home's **Building N** tab holds games with the red stop mark (the square), yet **Builds › Now** says "Nothing builds now" and **History** has no row for them. Their game pages say Built and Play works, but no page offers Dismiss or Retry, so the marks stay.
+- **Cause:** Home takes the build queue's stopped items (`Library.queueStopped`, `BuildQueue.stopped()`) as building games until they are built again or dismissed. The Builds page listed only the queue's running and waiting items in Now, and only `BuildHistory` records in History, where Dismiss was. A stopped item without a History record of its own had nowhere to show: one the queue stopped when the app ended `MAX_TRIES` times while building it (`BuildQueue.recover`), or one whose History row was dismissed or rolled past `BuildHistory.KEEP`.
+- **Fix:** **Builds › Now** lists the queue's stopped items under **Stopped**, each as a History row: why it stopped, the same Retry or Resume, Share build log, Game page and Dismiss (`BuildsPage.stopped`), and **Dismiss all** (`BuildPipeline.dismissStopped`, which drops the items and their History rows in one save). A stopped cover's tap opens Now on its row, already open, and the second screen counts the stopped builds.
+- **Found on:** an AYN Thor on 0.2.0 with 22 games stuck under Building after builds from earlier versions. The fix was checked in the test app on the Thor with a stopped item that has no History row: Dismiss and Dismiss all cleared Home's marks. Applies to every game.
+
 ## In-app updates (Android)
 
 ### The app says up to date though a newer release is on git.eden-emu.dev
