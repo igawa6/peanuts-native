@@ -30,9 +30,11 @@ On the Snapdragon 8 Gen 2 the frame rate cap defaults to 30 (`recommend ... fps_
 
 | Change | Off | On |
 |---|---|---|
-| `DM_VK_NO_OCCLUSION` (spawn hall, Level 1) | 16.0 fps, GPU 60.4 ms | 17.7 fps |
+| `DM_VK_NO_OCCLUSION` (spawn hall, Level 1; "off" here had `DM_VK_OQ_SYSMEM=1`, not the default) | 16.0 fps, GPU 60.4 ms | 17.7 fps |
 | `DM_VK_IR3_NOPREAMBLE` (same spot, occlusion off) | 17.7 fps | 21.8 fps, GPU 44.3 ms |
-| `DM_NVN_REPORT_VALUE_TS` (Level 1 combat) | about 22 fps, scale 1.0 | 26 to 33 fps, scale 0.49 |
+| `DM_NVN_REPORT_VALUE_TS` (off: a view past the 171 m marker; on: combat views, not the same spot) | 22.1 fps, scale 1.0 | 26 to 33 fps, scale 0.49 |
+
+Not measured yet: occlusion counted with the default `DM_VK_OQ_SYSMEM=0` at that spot, so how much of the first row's gain is the queries and how much is `DM_VK_OQ_SYSMEM=1` is open. The recommended pair (occlusion off, no preambles) is the configuration every run below used.
 
 Why not more than 30 on this chip: the heavy views are bound by the number of draws, not by pixels.
 
