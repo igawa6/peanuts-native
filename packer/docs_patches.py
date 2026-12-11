@@ -176,6 +176,8 @@ SWITCH_BINDING = [
      'why': "a host gap, not the game's: the host does not follow the applet's release semantics for user words (whether UnsetUserWordInfo, or an empty SetUserWordInfo, calls the released callback when no words were registered), so off keeps the old behavior Monster Hunter Rise was checked with. The key goes once hle_swkbd.c follows the applet's release semantics for every game"}),
     ('movie_nv12_colorspace', '', {'what': 'per-game nv12-colorspace override for movie decoders (1..5)', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
      'why': "for games whose movie shader expects a fixed nv12-colorspace (e.g. 2 for Devil May Cry 3 SE) even when the H.264 stream has no VUI"}),
+    ('avc_reorder', '', {'what': "MediaCodec's SPS for H.264 movies given a reorder bound (max_num_reorder_frames)", 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',   # PEANUTS
+     'why': "an SPS without bitstream_restriction lets the decoder keep the level's whole DPB before its first picture, so a player that shows each picture in the frame it waits for follows the decoder; the host could measure each stream's reordering from its packet times and give that bound for every game"}),
     ('vconv_range', '', {'what': 'CPU vertex conversion over the vertices a draw reads', 'now': 'game', 'goal': 'host', 'purpose': 'power',
      'why': "the same vertices as the whole range, for less work (DM_NVN_VCONV_CHECK checks it), now the host's default for every game (nvn_mtl.m vc_on, since 0.1.11; DM_NVN_VCONV_RANGE=0 for one run): an `on` row repeats the default; an `off` row still converts the whole range"}),
     ('tex_flush_upload', '', {'what': 'CPU-written textures uploaded after a flush', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
@@ -312,6 +314,8 @@ PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why
     ('010035F022078000', '60 fps: bypass UEngine::bUseFixedFrameRate (bit 6 of [GEngine+0x9c4]) in engine tick and battle step', {'class': 'enhance', 'why': "60 fps: the game's fixed 30"}),
     ('010038B015560000', 'job pool wake-up', {'class': 'compat', 'why': "the game's job pool puts a job in one worker's own queue and signals one shared auto-clear event, assuming the worker that slept first is that worker; Horizon's condition wake (priority, then FIFO) has no target worker and the host's matches Mesosphere's (peanuts-docs/reference/threads.md, 'One auto-clear event shared by a pool's workers'; packer/check_thread_cuts.py): a lost wake-up and a boot hang in 4 of 6 Mac runs, the game's own bug"}),
     ('01003D200BAA2000', 'ThreadedStreamBuffer rule check: 131 loads', {'class': 'enhance', 'why': _TSB_CHECK + ' (131 in main 1.0.0)'}),
+    ('010049900F546002', 'Hagi coroutine stack region 1 GB -> 64 MB',
+     {'class': 'compat', 'why': "Hagi's 1 GB coroutine stack region, after the 4 GB + 2 MB GameCube region, does not leave the guest block within the 6 GB the profile reserves on the phone; the stacks use under 2 MB in play, so 64 MB holds the reservation inside what the phone maps"}),
     ('01004AB00A260000', 'frame limiter 30 / 60 fps and its 1/30 or 1/60 update step', {'class': 'enhance', 'why': '60 fps: the console runs it at 30'}),
     ('010055D009F78000', 'render intervals, the forced-interval flag and the render-wait timeout', {'class': 'enhance', 'why': 'every update shown: 60 fps where the console presents 30'}),
     ('010056B015FE8000', '60 fps intervals and dynamic-resolution constants', _NIER),
