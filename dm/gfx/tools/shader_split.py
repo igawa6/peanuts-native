@@ -3465,6 +3465,22 @@ def hcps_shaders(d, base, label):
 # PEANUTS end
 
 
+def hcps_slct_spans(d):
+    """SLCT byte ranges owned by HCPS containers in d, so scan_blob's standalone SLCT scan and bigant_shaders leave them alone."""
+    if b'HCPS' not in d: return ()
+    spans = []
+    for m in re.finditer(b'HCPS', d):
+        base = m.start()
+        if base + 72 > len(d) or struct.unpack_from('<I', d, base + 4)[0] not in (1000, 1010): continue
+        table, count = struct.unpack_from('<2I', d, base + 8)
+        so, sn, ko, kn, co, cn = struct.unpack_from('<6I', d, base + 24)
+        if not count or base + table + count * 8 > len(d): continue
+        if any(base + o + n > len(d) for o, n in ((so, sn), (ko, kn), (co, cn))): continue
+        s0 = struct.unpack_from('<I', d, base + table)[0]
+        if s0 + 72 <= sn and d[base + so + s0:base + so + s0 + 4] == b'SLCT': spans.append((base + so, base + so + sn))
+    return spans
+
+
 def slct_shaders(d, base, label):
     """A standalone SLCT has its control/code offsets relative to itself.
     Monolith embeds this form in main, without an HCPS header. Present those
@@ -3872,7 +3888,10 @@ def scan_blob(d, label, out, depth=0, left=None):
         if left is None: left = [NEST * max(len(d), sum(len(p) for _, p in parts))] * 2
         for nm, p in parts: scan_blob(p, f'{label}/{nm}', out, depth + 1, left)
         return
-    for m in re.finditer(b'SLCT\x03\x10\0\0', d): out.extend(slct_shaders(d, m.start(), label))
+    if b'SLCT\x03\x10\0\0' in d:
+        hcps_spans = hcps_slct_spans(d)
+        for m in re.finditer(b'SLCT\x03\x10\0\0', d):
+            if not any(a <= m.start() < b for a, b in hcps_spans): out.extend(slct_shaders(d, m.start(), label))
     stored = len(d)   # what the member takes up in its archive
     if d[:4] == b'Yaz0':
         if left is not None:   # charged by its header before it is decoded
@@ -3915,8 +3934,8 @@ def scan_blob(d, label, out, depth=0, left=None):
     if SUMO_NX in d or NVNSH in d: out.extend(sumo_shaders(d, label))
     # PEANUTS(upstream-candidate): Big Ant Studios' shader blob (Tiebreak), read only where no other reader found a shader and the blob holds no BNSH file or GLSLC output, so other games' tables stay as they were.
     # Never in main, which has its own readers after this one (raw_shaders, glslc_shaders): in Xenoblade Chronicles: Definitive Edition's main it paired one more control section
-    # beside the six of its SLCT, the split's table then differed from the profile's and every phone build stopped (#1381)
-    if len(out) == had and not label.startswith('main') and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))
+    # beside the six of its SLCT, the split's table then differed from the profile's and every phone build stopped (#1381); and never in a blob carrying HCPS containers (#2644)
+    if len(out) == had and not label.startswith('main') and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d and not hcps_slct_spans(d): out.extend(bigant_shaders(d, label))
 
 def group(label):
     """source group (second half of the package file name)"""
