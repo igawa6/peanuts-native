@@ -418,6 +418,20 @@ public final class BuildPipeline {
         return ok;
     }
 
+    /** Builds › Now: Dismiss all on the queue's stopped games (their cards and History rows of those builds go); returns how many left */
+    public static int dismissStopped(Context ctx) {
+        BuildQueue q = queue(ctx);
+        List<Integer> ids = new java.util.ArrayList<>();
+        BuildHistory h = history(ctx);
+        for (BuildQueue.Item i : q.stopped()) {
+            ids.add(i.id);
+            if (h != null) h.remove(i.id, i.ended);
+        }
+        int n = ids.isEmpty() ? 0 : q.removeAll(ids);
+        if (n > 0) changed();
+        return n;
+    }
+
     /** Pause (the control interface's job pause): the game that builds stops between steps and goes on first at Resume; the queue keeps its games */
     public static void pause(Context ctx) {
         try { ctx.startService(new android.content.Intent(ctx, BuildService.class).setAction(BuildService.ACTION_PAUSE)); }

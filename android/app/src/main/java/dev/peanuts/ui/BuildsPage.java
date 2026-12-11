@@ -39,7 +39,8 @@ import java.util.Map;
  * <ul>
  * <li>Now: the game that builds, its steps with their times and the one it is in turning, its percent and the time left (BuildTime, from this device's
  *     builds), why the queue waits (heat, the battery, a game that runs), Pause, Stop, Go on anyway; then Up next: each waiting game with its place and
- *     time, and A (or a tap) on one for Build next, Move up, Move down, Remove from queue and its game page; Build all and Stop all.</li>
+ *     time, and A (or a tap) on one for Build next, Move up, Move down, Remove from queue and its game page; Build all and Stop all; then Stopped: the queue's
+ *     stopped games (Home's stop mark), each with why and what helps as in History, and Dismiss all.</li>
  * <li>History: the builds that ended on this device (BuildHistory), by day, each ready one with its time and each stopped one with why in words and what
  *     helps (Retry or Resume, Free up space, Import again with DLC, Try anyway, Share build log, Dismiss).</li>
  * </ul>
@@ -76,11 +77,15 @@ public final class BuildsPage {
         open = true;
         focusOn = titleId;
         tab = NOW;
-        if (titleId != null && BuildPipeline.queued(titleId) == null && !runs(titleId)) {
+        BuildQueue.Item own = titleId == null ? null : BuildPipeline.queue(a).of(titleId);
+        if (own != null && own.stopped()) expanded = key(record(own));   // its stopped card in the queue: Now, opened on why and what helps
+        else if (titleId != null && BuildPipeline.queued(titleId) == null && !runs(titleId)) {
             BuildHistory.Record r = BuildPipeline.history(a).last(titleId);
             if (r != null) tab = HISTORY;
-        }
-        expanded = null;
+            expanded = null;
+        } else expanded = null;
+        reveal = expanded != null;
+        if (expanded != null) focusOn = expanded;
         dev.nxnative.android.GamePagePort.showHome(a);
     }
 
@@ -308,7 +313,53 @@ public final class BuildsPage {
             PUi.add(c, e, 14);
             rowOf.put("now", all);
         }
+        stopped(a, c, q);
     }
+
+    /**
+     * The queue's stopped games: each with why and what helps (as History's rows), and Dismiss all. Home shows these games under Building with the stop mark
+     * until they are built again or dismissed, so they must show here too; a build that stopped before this page had History, or whose History row went, has
+     * only its queue card.
+     */
+    private static void stopped(Activity a, LinearLayout c, BuildQueue q) {
+        List<BuildQueue.Item> st = q.stopped();
+        if (st.isEmpty()) return;
+        LinearLayout gh = PUi.row(a);
+        gh.setGravity(Gravity.BOTTOM);
+        gh.addView(PUi.section(a, "Stopped"), PUi.weight());
+        gh.addView(PUi.small(a, st.size() == 1 ? "1 game" : st.size() + " games"), PUi.wrap());
+        PUi.add(c, gh, 18);
+        LinearLayout group = PUi.add(c, PUi.listCard(a), 6);
+        for (BuildQueue.Item i : st) group.addView(historyRow(a, record(i)));
+        LinearLayout foot = PUi.row(a);
+        Button all = PUi.button(a, "Dismiss all", PUi.Kind.QUIET, v -> PUi.confirmDanger(a, "Dismiss all stopped builds?",
+                (st.size() == 1 ? st.get(0).name() + " leaves" : "These " + st.size() + " games leave") + " the Building tab. Their files and saves do not change, "
+                        + "and a game page's Build or Build all builds them again.", "Dismiss all", () -> {
+                    expanded = null;
+                    BuildPipeline.dismissStopped(a);
+                    Haptics.play(a.getWindow().getDecorView(), Haptics.Word.CLICK);
+                }));
+        foot.addView(all, PUi.wrap());
+        keyed.add(all);
+        PUi.add(c, foot, 8);
+    }
+
+    /** A stopped queue item as a History record: what History's row and its buttons read (Dismiss removes the item and its History row, when it has one) */
+    private static BuildHistory.Record record(BuildQueue.Item i) {
+        BuildHistory.Record r = new BuildHistory.Record();
+        r.id = i.id;
+        r.batch = i.batch;
+        r.titleId = i.titleId();
+        r.name = i.name();
+        r.result = BuildHistory.STOPPED;
+        r.code = i.code == null ? "" : i.code;
+        r.message = i.message == null ? "" : i.message;
+        r.started = i.started;
+        r.ended = i.ended;
+        return r;
+    }
+
+    private static String key(BuildHistory.Record r) { return r.id + ":" + r.ended; }
 
     /** The build that runs: the game, its steps, its percent and time left, why it waits, Pause and Stop */
     private static void running(Activity a, LinearLayout c, BuildSteps.Now n, BuildQueue q) {
@@ -658,7 +709,7 @@ public final class BuildsPage {
 
     /** One build that ended: the game, ready with its time or stopped with why; a stopped one opens to say what helps */
     private static View historyRow(Activity a, BuildHistory.Record r) {
-        String key = r.id + ":" + r.ended;
+        String key = key(r);
         boolean open = key.equals(expanded);
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -840,9 +891,10 @@ public final class BuildsPage {
         Activity a = owner;
         if (a == null) return;
         BuildSteps.Now n = BuildSteps.now(a);
-        int waiting = BuildPipeline.queue(a).waiting().size();
+        int waiting = BuildPipeline.queue(a).waiting().size(), stopped = BuildPipeline.queue(a).stopped().size();
         String text = n != null ? n.name + " builds now" + (waiting == 0 ? "." : waiting == 1 ? ", and 1 game waits." : ", and " + waiting + " games wait.")
                 : waiting > 0 ? waiting + (waiting == 1 ? " game waits." : " games wait.") : "Nothing builds now. History shows the builds that ended.";
+        if (stopped > 0) text += stopped == 1 ? " 1 build stopped: Now says why, and Dismiss takes it off Home's Building tab." : " " + stopped + " builds stopped: Now says why, and Dismiss takes them off Home's Building tab.";
         show(a, start("page", "build", "Builds", text, null), keys(new String[] {"B", "Home"}, new String[] {"L", ""}, new String[] {"R", "Tabs"}));
     }
 
