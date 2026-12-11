@@ -35,8 +35,8 @@ mem_stack	0x80000000
 app_pool	0xCD500000
 
 # ---- Compatibility ----
-# the run of 2026-12-11 logged no [gate] line: DM_VK_IMG_DECL_REMAKE, the one default gate, was never read, so the new defaults are the run's
-baseline	1
+# checked with the newest default gates (DM_VK_IMG_DECL_REMAKE at epoch 1, DM_VK_IMG_DEAD and DM_VK_TEX_LINGER_FRESH at epoch 2): the note's Status
+baseline	2
 
 # ---- Shader split ----
 shader_groups	/Data/=data /.nrr/=nrr /Plugins/=plugins
