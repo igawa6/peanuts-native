@@ -57,6 +57,14 @@ first fights, the road into Colony 9 and the Commercial District, day to evening
   slows the boot's main thread. A cut of the read on core 2 would replace it.
 - **Open: save thumbnails are black.** `bfsgame00.tmb` (240x180 RGBA) holds 12 non-zero bytes.
 - **60 fps (Odin 2, 2026-12-03 and 2026-12-07):** 30 fps by default, 60 selectable (the reviewed 1.1.2 `fpslocker` rows in `game.tsv`). 60 fps is Turnip only on this device: on Turnip 27.0.0-R2 Colony 9 at the 60 cap holds 60 (median 60.0, p10 59.8 fps), while the Qualcomm system driver (676.0) holds about 48 (median 47.7, p10 39.5 fps; command recording bound, GPU busy 12 ms). The 30 cap is steady on both. Game speed is the same at both caps (minimap clock), audio had 0 underruns, PSS peaked at 3.83 GB.
+- **GPU hang on the Adreno 840 (Turnip Gen8 V39-patched, driverVersion 0x06863063, 2026-12-12):** in the Colony 9 field
+  the GPU stops in a late part of a normal frame (`GPU stall: ... 7 of 9 parts have a result; the first without one is part 8`,
+  then `the present's submission returned -4 (the device is lost)`) and the game closes with "the GPU driver stopped
+  responding". Two phones with that GPU and driver: a player's at 60 fps after about 8 min, a Galaxy Z Fold 8 at 60 fps after
+  36 min and at 30 fps after about 2 min of play. No heat, no new pipeline and no GPU time climb before it on the Fold;
+  1,300-1,700 draws, as every frame there. With `TU_DEBUG=flushall` (`DM_VK_TU_FLUSHALL`) the Fold played the same save
+  for 44 min at 30 fps without a hang, at the same GPU time. The option is recommended on that GPU and driver build only;
+  the cause in the driver is not found.
 <!-- PEANUTS end -->
 
 ## Memory
