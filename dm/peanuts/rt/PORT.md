@@ -80,7 +80,7 @@ is replaced by the replay's (`dm/gfx/vk_android/vka_readback.inc`, `shim/shim_re
   compressed image) and the callback decodes them on the hand-over thread (`shim/pn_bc_decode.h`). Eden's runtime refuses
   the unknown bit with INVALID, so a module that asks for it keeps its fallback there. Used once a session by FINAL
   FANTASY VI's world map (an 800x800 BC3 sprite;
-  [the entry](../../../docs/reference/rendering.md#a-block-compressed-texture-is-read-back-decoded-on-request)).
+  [the entry](../../../peanuts-docs/reference/rendering.md#a-block-compressed-texture-is-read-back-decoded-on-request)).
 - `gpu_composite` is ignored: the CPU raster draws the page.
 - `aoc:` is the lowest index of `DM_AOC_DIR` (a folder, a `.nup` or a dump; a RomFS image is not
   read, and then nothing is served). `sysfont:` serves the firmware fonts the app imported
