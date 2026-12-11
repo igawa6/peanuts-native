@@ -6,7 +6,7 @@ format	1
 # Unreal Engine 4.19's r.SetRes sink (main+0x1e639ac): it parses the console variable's "<w>x<h>" (main+0x1e62930 into [sp+0xc] / [sp+8]) and, when that differs from
 # GSystemResolution (main+0x5bac540), resizes the game window and every render target to it. The game sets it to 1920x1080 docked and 1280x720 handheld when the operation
 # mode is applied, after the -ResX / -ResY start size (main+0x8d0b60). The gate after the parse (ldr w9,[sp,#4]; x29 = sp + 0x30) lets the host make the width the
-# picture's shape times the height (dm/host/android/dbfz_aspect.c): the whole game then renders at that shape (1920x1440 docked at 4:3), its cameras and its UI laid out for it
+# picture's shape times the height (dm/mods/dbfz/dbfz_aspect.c): the whole game then renders at that shape (1920x1440 docked at 4:3), its cameras and its UI laid out for it
 obs	39adb54619956c8e93d3a37777f32ece	0x1e63a34	0x25	b94007e9	r.SetRes parsed (ldr w9,[sp,#4]); x29 the frame (width at x29-0x24, height at x29-0x28)
 # FMinimalViewInfo::CalculateProjectionMatrixGivenView (main+0x18c87c4): bConstrainAspectRatio (bit 0 of [x0+0x2c]) sends the view to FViewport::CalculateViewExtents
 # (main+0x1e61968), which letterboxes a camera's 16:9 inside a 4:3 window (black bars, the HUD inside them). The gate on that load (ldrb w8,[x20,#0x2c]) lets the host
