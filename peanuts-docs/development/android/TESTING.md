@@ -117,6 +117,8 @@ A crash prints `[dm] CRASH sig=… pc=… lr=…` with module offsets (`main+0x�
 
 A game's save is in the app's own storage (`AppStorage`, as Eden keeps its user folder): `/sdcard/Android/data/<app>/files/saves/<title ID>/`, its device save `saves/<title ID>_device/` beside it. Each app (test `dev.nxnative.android`, play `dev.nxnative.android.play`, Peanuts `dev.nxnative.android.peanuts`) has its own. A save folder picked in the game's ⋯ › Folders is used as it is instead. Android deletes the app's storage with the app; the manifest's `hasFragileUserData` makes uninstalling ask whether to keep it. **Back up saves** writes to shared storage (`/sdcard/Switch2/save-backups/<title ID>/`, below), which an uninstall never touches.
 
+Play, Folders, Back up and Restore, and control status use the same save ID. A program pack uses the `application` title ID in its `pack.tsv`, so a collection member or Switch 2 Edition shares the application's save. Packs with a missing or invalid application ID keep their own title ID. Folders offers any earlier save it finds under the member's title ID. Confirming **Use this folder** selects it for the application and its members and keeps the current save in its existing folder. Restore saves also lists earlier backups.
+
 Up to 0.1.0 the default was on shared storage, beside the game (the folder holding the game folder or the `.nup`, `/sdcard/Switch2`):
 
 | App | Old default save folder |

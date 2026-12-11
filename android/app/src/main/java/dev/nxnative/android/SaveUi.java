@@ -59,11 +59,24 @@ final class SaveUi {
 
     static String stamp() { return new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()); }
 
-    /** The shared backups folder: &lt;Switch2 root&gt;/save-backups/&lt;id&gt; (Prefs.backupsDir) */
-    static File backups(Game g) { return Prefs.backupsDir(new File(g.gameDir), g.titleId); }
+    /** The shared backups folder: &lt;Switch2 root&gt;/save-backups/&lt;the game's save ID&gt; (Prefs.backupsDir; Folders.saveId) */
+    static File backups(Game g) { return Prefs.backupsDir(new File(g.gameDir), Folders.saveId(g)); }
 
-    /** The app's own backups folder (SaveZip.appBackups) */
-    static File appBackups(Context c, Game g) { return SaveZip.appBackups(AppStorage.root(c), g.titleId); }
+    /** The app's own backups folder (SaveZip.appBackups), under the same save ID */
+    static File appBackups(Context c, Game g) { return SaveZip.appBackups(AppStorage.root(c), Folders.saveId(g)); }
+
+    /**
+     * The backups a game's save had before its pack named an application (a collection member's own tile, a program pack: Folders.saveId): the folders named by its
+     * own title ID, which are only read, so Restore saves still lists them; the game's backups go to {@link #backups} and {@link #appBackups} from now on
+     */
+    private static List<File> earlierBackups(Context c, Game g) {
+        List<File> out = new ArrayList<>();
+        if (Folders.saveId(g).equals(g.titleId)) return out;
+        File shared = Prefs.backupsDir(new File(g.gameDir), g.titleId), app = SaveZip.appBackups(AppStorage.root(c), g.titleId);
+        if (!SaveStore.same(shared, backups(g))) out.add(shared);
+        if (!SaveStore.same(app, appBackups(c, g))) out.add(app);
+        return out;
+    }
 
     /** Whether Back up saves exports a zip (SaveZip.export: no shared folder the app may write, or it is inside app storage) */
     static boolean exports(Context c, Game g) {
@@ -217,6 +230,7 @@ final class SaveUi {
         List<SaveStore.Backup> l = new ArrayList<>();
         if (Environment.isExternalStorageManager()) l.addAll(SaveStore.list(backups(g)));
         if (!SaveStore.same(appBackups(a, g), backups(g))) l.addAll(SaveStore.list(appBackups(a, g)));
+        for (File f : earlierBackups(a, g)) if (Environment.isExternalStorageManager() || SaveStore.inside(f, AppStorage.root(a))) l.addAll(SaveStore.list(f));
         l.sort(UserSaves.order(a, g));   // PEANUTS: the picked user's backups first, each part newest first (upstream: newest first)
         String[] labels = new String[l.size() + 1];
         for (int i = 0; i < l.size(); i++) {
@@ -268,7 +282,7 @@ final class SaveUi {
         File base = new File(AppStorage.root(a), "save-import"), st = new File(base, stamp());
         run(a, g, "Reading the save…", () -> {
             SaveStore.deleteTree(base);   // an import left there when its question was cancelled
-            if (tree) emulatorCopy(cr, doc, new File(st, name(cr, DocumentsContract.buildDocumentUriUsingTree(doc, DocumentsContract.getTreeDocumentId(doc)), "save")), g.titleId);   // PEANUTS: of an emulator's tree, this game's folders alone (#375)
+            if (tree) emulatorCopy(cr, doc, new File(st, name(cr, DocumentsContract.buildDocumentUriUsingTree(doc, DocumentsContract.getTreeDocumentId(doc)), "save")), Folders.saveId(g), g.titleId);   // PEANUTS: of an emulator's tree, this game's folders alone (#375)
             else try (InputStream in = cr.openInputStream(doc)) {
                 if (in == null) throw new IOException("the zip cannot be opened");
                 SaveZip.unpack(in, st);
@@ -308,8 +322,13 @@ final class SaveUi {
         }
     }
 
-    private static void emulatorCopy(ContentResolver cr, Uri tree, File to, String titleId) throws IOException {
-        EmulatorSave.Scan s = EmulatorSave.scan(new DocNode(cr, tree, DocumentsContract.getTreeDocumentId(tree), to.getName(), true), titleId);
+    private static void emulatorCopy(ContentResolver cr, Uri tree, File to, String saveId, String titleId) throws IOException {
+        DocNode root = new DocNode(cr, tree, DocumentsContract.getTreeDocumentId(tree), to.getName(), true);
+        EmulatorSave.Scan s = EmulatorSave.scan(root, saveId);
+        if (s.found.isEmpty() && !saveId.equals(titleId)) {
+            EmulatorSave.Scan earlier = EmulatorSave.scan(root, titleId);
+            if (!earlier.found.isEmpty()) s = earlier;
+        }
         if (!s.narrow()) { copyTree(cr, tree, to); return; }
         if (!to.isDirectory() && !to.mkdirs()) throw new IOException("cannot make " + to);
         List<List<EmulatorSave.Node>> empty = new ArrayList<>(s.ways);
@@ -330,20 +349,29 @@ final class SaveUi {
     }
 
     private static void emulator(MainActivity a, Game g, File from, String what, Runnable after) {
-        EmulatorSave.Look look = EmulatorSave.look(from, g.titleId);
-        String why = EmulatorSave.refuse(from, look, g.titleId);
+        String id = Folders.saveId(g);
+        EmulatorSave.Look look = EmulatorSave.look(from, id);
+        if (look.found.isEmpty() && !id.equals(g.titleId)) {
+            EmulatorSave.Look earlier = EmulatorSave.look(from, g.titleId);
+            if (!earlier.found.isEmpty()) {
+                look = earlier;
+                id = g.titleId;
+            }
+        }
+        String why = EmulatorSave.refuse(from, look, id);
         if (why != null) {
             after.run();
             Ui.explain(a, "Not imported", "That is not the save of " + g.name + ". Nothing was changed.", why).setPositiveButton("OK", null).show();
             return;
         }
-        if (look.found.isEmpty()) { confirm(a, g, from, what, after); return; }
-        if (look.found.size() == 1) { confirm(a, g, look.found.get(0).dir, "the save of " + g.name + " found in " + what, after); return; }
-        String[] labels = new String[look.found.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = EmulatorSave.label(look.found.get(i));
+        List<EmulatorSave.Found> found = look.found;
+        if (found.isEmpty()) { confirm(a, g, from, what, after); return; }
+        if (found.size() == 1) { confirm(a, g, found.get(0).dir, "the save of " + g.name + " found in " + what, after); return; }
+        String[] labels = new String[found.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = EmulatorSave.label(found.get(i));
         boolean[] picked = {false};
-        new dev.peanuts.ui.Sheet(a).setTitle(look.found.size() + " users have a save of " + g.name + ". Import which?")
-                .setItems(labels, (d, w) -> { picked[0] = true; confirm(a, g, look.found.get(w).dir, "the save of " + g.name + " found in " + what, after); })
+        new dev.peanuts.ui.Sheet(a).setTitle(found.size() + " users have a save of " + g.name + ". Import which?")
+                .setItems(labels, (d, w) -> { picked[0] = true; confirm(a, g, found.get(w).dir, "the save of " + g.name + " found in " + what, after); })
                 .setNegativeButton("Cancel", null).setOnDismissListener(d -> { if (!picked[0]) after.run(); }).show();
     }
     // PEANUTS end

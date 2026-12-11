@@ -653,7 +653,8 @@ final class Prefs {
      * Folders the user picked (main screen, Folders…), as /storage paths; null = the default. Kept in the app's preferences, so an APK update keeps them (an
      * uninstall does not). "pack_<title ID>": the game's pack folder (pack.tsv and shaders/; default the app's packs/<id> when it holds one, else
      * <game>/../<id>-work/android-pack, Pack.find; the older single-game "pack" key is still read when it holds a pack of that title, Folders.packFor);
-     * "save_<title ID>": the game's save folder, given to the host as DM_SAVE (default the app's saves/<id>, AppStorage.save).
+     * "save_<save ID>": the game's save folder, given to the host as DM_SAVE (default the app's saves/<id>, AppStorage.save); the save ID is the game's title ID,
+     * or its pack's application when pack.tsv names one (Folders.saveId, Pack.saveId).
      */
     static String folder(Context c, String key) { return of(c).getString("folder_" + key, null); }
     static void folder(Context c, String key, String path) { of(c).edit().putString("folder_" + key, path).commit(); }

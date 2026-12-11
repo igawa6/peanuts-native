@@ -43,8 +43,14 @@ final class StorageUi {
         for (Profile p : Profile.all()) ids.add(p.titleId);
         for (Game g : games) {
             ids.add(g.titleId);
+            String id = Folders.saveId(g);   // the application's for a member's own tile or a program pack (Pack.saveId)
+            ids.add(id);
             r.save(Folders.save(c, g));
-            r.save(Prefs.oldSaveDefault(new File(g.gameDir), g.titleId));
+            r.save(Prefs.oldSaveDefault(new File(g.gameDir), id));
+            if (!id.equals(g.titleId)) {   // the tile's own save folder from before its pack named an application: still the player's data
+                r.save(Prefs.oldSaveDefault(new File(g.gameDir), g.titleId));
+                r.save(AppStorage.save(c, g.titleId));
+            }
         }
         for (String id : ids) {
             String picked = Prefs.folder(c, "save_" + id);

@@ -102,8 +102,9 @@ public final class GamePagePort {
     }
 
     /** The save folder the game's next start uses (Folders.save) and whether it was picked in Folders ("true" / "false"): the control interface's status file */
-    public static String[] saveFolder(Context c, String titleId, String gameDir) {
-        return new String[] {Folders.save(c, titleId, gameDir).getPath(), String.valueOf(Prefs.folder(c, "save_" + titleId) != null)};
+    public static String[] saveFolder(Context c, String titleId, String gameDir, String packDir) {
+        String id = Folders.saveId(titleId, packDir);
+        return new String[] {Folders.saveForId(c, id, gameDir).getPath(), String.valueOf(Prefs.folder(c, "save_" + id) != null)};
     }
 
     /**

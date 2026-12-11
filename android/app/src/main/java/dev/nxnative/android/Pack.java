@@ -116,6 +116,27 @@ final class Pack {
     String programSelector() { return program > 0 ? "program/" + program : null; }
 
     /**
+     * The title ID whose save folder this pack's game uses. A program pack (a Switch 2 Edition's program 1) and a collection member imported as its own tile save
+     * as the application does, and pack.tsv's application row says which (scripts/pack_android.py, NUP.md Programs): the save is the application's on the console,
+     * so a member's own tile must not read or write a second one. The game's own ID for an ordinary pack, and for a pack whose application row is missing (an older
+     * pack), unreadable, or not a title ID: no pack makes a save path of its own out of metadata that is not one. The start's DM_SAVE, Folders, Back up / Restore
+     * and the control interface's status all ask this, so they name one folder.
+     */
+    static String saveId(File packDir, String titleId) {
+        try {
+            return read(packDir).saveId(titleId);
+        } catch (IOException | RuntimeException e) {   // no pack.tsv, or unreadable: as before this change
+            return titleId;
+        }
+    }
+
+    /** The same for this pack, already read */
+    String saveId(String titleId) {
+        return this.titleId.equalsIgnoreCase(titleId) && application.matches("[0-9A-F]{16}") && !application.equals("0000000000000000")
+                ? application : titleId;
+    }
+
+    /**
      * A program pack's DM_ROMFS_PROGRAM_&lt;i&gt; values for a dump folder: each romfs_program row's folder (relative to the dump, as pack_android.py writes it) when
      * it is there; for a .nup (PEANUTS: NUP.md, Programs), each row's package of this .nup when it has it with a RomFS (&lt;the .nup&gt;:&lt;selector&gt;/romfs);
      * empty for another pack

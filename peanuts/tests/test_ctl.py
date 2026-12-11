@@ -692,12 +692,13 @@ class CtlTest(unittest.TestCase):
         for part in ('dev.peanuts.users.UsersPort.list(c)', 'one.put("id", u.uid);', 'one.put("name", u.name);', 'm.put("users", users);'):
             self.assertIn(part, app)
         lib = st[st.index('private static List<Map<String, Object>> library(Context c)'):]; lib = lib[:lib.index('\n    }')]
-        for part in ('dev.nxnative.android.GamePagePort.saveFolder(c, r.titleId, r.game)', 'm.put("save",', 'm.put("picked",'):
+        for part in ('dev.nxnative.android.GamePagePort.saveFolder(c, r.titleId, r.game, r.pack)', 'm.put("save",', 'm.put("picked",'):
             self.assertIn(part, lib)
         port = (REPO / 'android/app/src/main/java/dev/nxnative/android/GamePagePort.java').read_text(encoding='utf-8')
-        self.assertIn('Folders.save(c, titleId, gameDir).getPath()', port)   # the folder Folders shows and the next start uses
+        self.assertIn('String id = Folders.saveId(titleId, packDir);', port)
+        self.assertIn('Folders.saveForId(c, id, gameDir).getPath()', port)   # the folder Folders shows and the next start uses
         folders = (REPO / 'android/app/src/main/java/dev/nxnative/android/Folders.java').read_text(encoding='utf-8')
-        self.assertIn('static File save(Context a, Game g) { return g == null ? null : save(a, g.titleId, g.gameDir); }', folders)
+        self.assertIn('static File save(Context a, Game g) { return g == null ? null : save(a, g.titleId, g.gameDir, g.packDir); }', folders)
         doc = (REPO / 'peanuts-docs/development/CONTROL.md').read_text(encoding='utf-8')
         rows = {l.split('|')[1].strip(): l for l in doc.splitlines() if l.startswith('| `')}
         self.assertIn('`users` (each `id`, `name`', rows['`app`'])

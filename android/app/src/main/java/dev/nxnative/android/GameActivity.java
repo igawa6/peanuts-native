@@ -1030,9 +1030,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             for (String l : extra) fromFiles.add(new String[] {l, "Extra environment"});
             advNotes = AdvancedSettings.notes(this, id, PROTECTED, fromFiles);
             user.addAll(guard(userEnv(new File(files, "env-" + id + ".txt")), "env-" + id + ".txt", testApp()));   // and env-<title ID>.txt (adb), the same for one game
-            // the save is the application's: a program pack (a Switch 2 Edition's program 1, its pack.tsv's application row) keeps the game's save, as on the console;
-            // its temp, logs and host are its own. So every start of it (the card's edition switch, a frontend, a shortcut) plays the same save
-            String saveId = pack.application.isEmpty() ? id : pack.application;
+            // the save is the application's: a program pack (a Switch 2 Edition's program 1) or a collection member's own tile (its pack.tsv application row) keeps the
+            // application's save, as on the console; its temp, logs and host are its own. So every start of it (the card's edition switch, a frontend, a shortcut) plays
+            // the same save, and so do Folders, Back up / Restore and the control interface (Pack.saveId)
+            String saveId = pack.saveId(id);
             File save = dev.peanuts.build.ShaderCapture.save(this);   // PEANUTS: a preparation boot never opens the player's save
             if (save == null) { save = saveDir(files, game, saveId); beforeNewBuild(save, game, id, saveId, packDir); }   // PEANUTS: beforeNewBuild (#514)
             SaveGuard.start(this);   // the quick menu's Save guard watches the save from its lock on (the Peanuts tab; none for a preparation boot)

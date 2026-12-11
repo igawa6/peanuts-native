@@ -15,7 +15,8 @@ import java.util.List;
  * Folders… of one game (its Manage sheet, or Settings › Folders, which asks which game when there are several): the game folder, the pack folder (pack.tsv and
  * shaders/) and the save folder, each picked with the system folder picker and kept per title ID in the app's preferences (Prefs.folder), so an APK update keeps them
  * and the user never has to pick or pack again. Unset = the defaults: the best pack PackFind finds (the app's storage, packs/<id>, AppStorage, first, then
- * beside the game, then <id>-work/<any name> in the game's folder and up to three folders above it); the save in the app's storage (saves/<id>), into which an older version's save beside the game
+ * beside the game, then <id>-work/<any name> in the game's folder and up to three folders above it); the save in the app's storage (saves/<id>, id being the save ID its pack's
+ * application row names when it has one: Pack.saveId), into which an older version's save beside the game
  * (<Switch2 root>/saves(-test)/<id>) is copied at the game's next start (SaveMigrate; until then that folder is the save). A picked save folder is given to the
  * host as it is (GameActivity.saveDir); when it is empty and the current one has a save, the user is asked before anything is copied, and nothing is ever deleted
  * or moved.
@@ -82,15 +83,16 @@ final class Folders {
 
     /** A picked save folder that is gone (GameFile.saveGone), else null */
     static File goneSave(Context a, Game g) {
-        String s = Prefs.folder(a, "save_" + g.titleId);
+        String s = Prefs.folder(a, "save_" + saveId(g));
         boolean readable = android.os.Environment.isExternalStorageManager() || (s != null && CopyPlan.inApp(AppStorage.root(a), s));
         return GameFile.saveGone(s, s != null && new File(s).isDirectory(), readable) ? new File(s) : null;
     }
 
     /** The picked save folder that is gone: the app's own save from now on (the picked one is forgotten), or the folder picker */
     static void saveGoneDialog(MainActivity a, Game g, File gone) {
+        String key = "save_" + saveId(g);
         Ui.explain(a, "Save folder gone", GameFile.saveGoneText(gone.getName()), gone.getPath())
-                .setPositiveButton("Use the app's save", (x, w) -> { Prefs.folder(a, "save_" + g.titleId, null); a.refresh(); })
+                .setPositiveButton("Use the app's save", (x, w) -> { Prefs.folder(a, key, null); a.refresh(); })
                 .setNeutralButton("Pick the folder", (x, w) -> { current = g; a.pickFolder(PICK_SAVE, "Pick the folder for " + g.name + "'s save"); })
                 .setNegativeButton("Cancel", null).show();
     }
@@ -126,24 +128,53 @@ final class Folders {
     }
 
     /**
-     * The save folder the next start of the game uses (the host's DM_SAVE: GameActivity.saveDir): the picked one, else the app's saves/<id>, except while an older
-     * version's save beside the game waits to be copied in (SaveMigrate.needed): then that one, which the next start copies, and which Back up / Restore use until then
+     * The title ID whose save the game uses: its selected pack's application when pack.tsv names one (a collection member's own tile, a program pack:
+     * Pack.saveId), else the game's own. The start, this dialog, Back up / Restore and the control interface all ask it, so they name one folder
      */
-    static File save(Context a, Game g) { return g == null ? null : save(a, g.titleId, g.gameDir); }
+    static String saveId(Game g) { return g == null ? null : saveId(g.titleId, g.packDir); }
 
-    static File save(Context a, String titleId, String gameDir) {   // PEANUTS: the control interface's status file names it too (GamePagePort.saveFolder)
-        String s = Prefs.folder(a, "save_" + titleId);
+    static String saveId(String titleId, String packDir) { return packDir == null || packDir.isEmpty() ? titleId : Pack.saveId(new File(packDir), titleId); }
+
+    /**
+     * The save folder the next start of the game uses (the host's DM_SAVE: GameActivity.saveDir): the picked one, else the app's saves/&lt;its save ID&gt;, except while an
+     * older version's save beside the game waits to be copied in (SaveMigrate.needed): then that one, which the next start copies, and which Back up / Restore use until then
+     */
+    static File save(Context a, Game g) { return g == null ? null : save(a, g.titleId, g.gameDir, g.packDir); }
+
+    static File save(Context a, String titleId, String gameDir, String packDir) {   // PEANUTS: the control interface's status file names it too (GamePagePort.saveFolder)
+        return saveForId(a, saveId(titleId, packDir), gameDir);
+    }
+
+    static File saveForId(Context a, String id, String gameDir) {
+        String s = Prefs.folder(a, "save_" + id);
         if (s != null) return new File(s);
-        File app = AppStorage.save(a, titleId), old = Prefs.oldSaveDefault(new File(gameDir), titleId);
-        return Prefs.migratedFrom(a, titleId) == null && SaveMigrate.needed(old, app) ? old : app;
+        File app = AppStorage.save(a, id), old = Prefs.oldSaveDefault(new File(gameDir), id);
+        return Prefs.migratedFrom(a, id) == null && SaveMigrate.needed(old, app) ? old : app;
+    }
+
+    /**
+     * The save folder this tile used before its pack named an application: the picked folder, or the default save for its own title ID when it holds a save.
+     */
+    static File earlierSave(Context a, Game g) {
+        if (g == null || saveId(g).equals(g.titleId)) return null;
+        String picked = Prefs.folder(a, "save_" + g.titleId);
+        if (picked != null && new File(picked).isDirectory()) return new File(picked);   // a picked folder that is gone is not offered
+        File app = AppStorage.save(a, g.titleId);
+        File old = Prefs.oldSaveDefault(new File(g.gameDir), g.titleId);
+        for (File folder : new File[] {app, old}) {
+            if (SaveStore.hasFiles(folder) || SaveStore.hasFiles(SaveStore.device(folder))) return folder;
+            for (File user : UserSaveDirs.others(folder).values()) if (SaveStore.hasFiles(user)) return folder;
+        }
+        return null;
     }
 
     /** The default save folder's state in words: in app storage (and copied there from where), or still beside the game until the next start copies it */
     static String saveState(Context a, Game g, File save) {
-        File app = AppStorage.save(a, g.titleId);
+        String id = saveId(g);
+        File app = AppStorage.save(a, id);
         if (!SaveStore.same(save, app)) return " (default: your save from an earlier version, beside the game. The game's next start copies it into the app's storage, "
                 + app + ", and plays it from there; this folder is never changed)";
-        String from = Prefs.migratedFrom(a, g.titleId);
+        String from = Prefs.migratedFrom(a, id);
         return " (default: in the app's storage" + (from != null ? "; copied from " + from + ", which is kept as it was" : "")
                 + ")." + (SaveUi.exports(a, g) ? " Back up saves makes a .zip in a place you pick, so it stays when the app is uninstalled."
                 : " Back up saves puts copies in " + SaveUi.backups(g) + ", on shared storage: they stay when the app is uninstalled.");
@@ -168,7 +199,7 @@ final class Folders {
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
         String packState = "\n" + (lp == null ? "Shader library " + BuildConfig.NX_DMSH_VK_CHAIN + ": present." : lp);
         File save = save(a, g);
-        String saveKey = "save_" + g.titleId;
+        String saveKey = "save_" + saveId(g);
 
         row(a, box, Nup.isNup(new File(g.gameDir)) ? "Game (.nup file)" : "Game folder", g.gameDir, "Pick…", v -> { d[0].dismiss(); a.addGame(); }, null, null);
         boolean inApp = SaveStore.inside(new File(g.packDir), AppStorage.packs(a));
@@ -186,6 +217,20 @@ final class Folders {
         row(a, box, "Save folder", save.getPath() + (savePicked ? " (picked)" : saveState(a, g, save)),
                 "Pick…", v -> { d[0].dismiss(); a.pickFolder(PICK_SAVE, "Pick the folder for " + g.name + "'s save"); },
                 savePicked ? "Default" : null, v -> { d[0].dismiss(); Prefs.folder(a, saveKey, null); dialog(a, g); });
+        File earlier = earlierSave(a, g);   // the save this tile used before its pack named an application: offered, never used by itself
+        if (earlier != null && SaveStore.same(earlier, save)) earlier = null;
+        if (earlier != null) {
+            File was = earlier;
+            row(a, box, "Earlier save folder (this game's own title ID)", was.getPath(), "Use…", v ->
+                    Ui.explain(a, "Change the shared save folder?", "The application and its members will use this folder on their next start. Your current save stays in "
+                                    + save.getPath() + ".", was.getPath())
+                            .setPositiveButton("Use this folder", (x, w) -> {
+                                d[0].dismiss();
+                                Prefs.folder(a, saveKey, was.getPath());
+                                dialog(a, g);
+                            })
+                            .setNegativeButton("Cancel", null).show(), null, null);
+        }
         box.note("These are kept when the app is updated. Picking a folder never moves, copies or deletes anything without asking.");
         d[0] = Ui.sheet(a, "Folders · " + g.name, box).setPositiveButton("Done", null).show();
     }
@@ -255,7 +300,7 @@ final class Folders {
     private static void savePicked(MainActivity a, File dir) {
         Game g = current;
         if (g == null) return;
-        String key = "save_" + g.titleId;
+        String key = "save_" + saveId(g);
         File old = save(a, g);
         if (old != null && old.getAbsolutePath().equals(dir.getAbsolutePath())) { dialog(a, g); return; }
         if (isEmpty(dir) && old != null && !isEmpty(old)) {
