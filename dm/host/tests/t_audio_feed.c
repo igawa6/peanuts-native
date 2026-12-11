@@ -84,14 +84,32 @@ static void setup(int feed) {
     O.a = &A; O.ch = 2; O.rate = RATE; atomic_init(&O.lost, 0);
     if (feed) { O.ring = malloc((size_t)FEED_RING * 4); O.target = BURST + RATE / 200; }
 }
+// The feeder holds the stream in silence (uncounted, by design) until the ring has a burst: BURST frames at ~1.05x real time is about 20 ms. PRIME_MAX_NS is 2x that: a longer
+// hold-off must fail here instead of passing unnoticed. The ring run is compared only once primed, so what is checked is the audio after the hold-off, not the hold-off's silence.
+enum { PRIME_MAX_NS = 40000000 };
+static uint64_t prime_ns;   // measured: stream start to the ring holding the prime threshold
 static unsigned run(int feed, int *bad_samples) {
     setup(feed); atomic_store(&game_run, 1); pthread_t g; pthread_create(&g, NULL, game, NULL);
     aa_feed_start(&O);
     int16_t out[BURST * 2]; *bad_samples = 0;
+    if (feed) {
+        uint64_t dt;
+        while (!O.primed) {   // the callback itself decides: aa_take returns silence until its prime condition holds, then plays (this call's burst is discarded)
+            aa_render(NULL, &O, out, BURST);
+            if (O.primed) break;
+            if ((dt = now_ns() - O.t0) > 2000000000ull) { printf("audio feed: stream never primed in %llu ms\n", (unsigned long long)(dt / 1000000)); fflush(stdout); abort(); }
+            usleep(200);
+        }
+        prime_ns = now_ns() - O.t0;
+        if (prime_ns > PRIME_MAX_NS) { printf("audio feed: ring primed after %llu us, limit %llu us\n", (unsigned long long)(prime_ns / 1000), (unsigned long long)(PRIME_MAX_NS / 1000)); fflush(stdout); abort(); }
+        // then let the ring refill to its target, the state the stream settled in before the hold-off existed: the callbacks take 960 frames per 20 ms against ~1008 supplied, so a ring
+        // that starts at the prime threshold (960) has no headroom for the game thread's recycle latency and shows an occasional underrun that is the test's pacing, not the feeder
+        while (atomic_load(&O.rt) - atomic_load(&O.rh) < O.target && now_ns() - O.t0 < 2000000000ull) usleep(200);
+    }
     for (int c = 0; c < 25; c++) {
         memset(out, 0x55, sizeof out);
         aa_render(NULL, &O, out, BURST);
-        if (c) for (int f = 0; f < BURST; f++) if (out[f * 2] != 10000 + 7070 || out[f * 2 + 1] != 7070) (*bad_samples)++;
+        if (c || feed) for (int f = 0; f < BURST; f++) if (out[f * 2] != 10000 + 7070 || out[f * 2 + 1] != 7070) (*bad_samples)++;
         usleep(20000);
     }
     aa_feed_stop(&O); atomic_store(&game_run, 0); pthread_join(g, NULL); free(O.ring);
@@ -106,9 +124,10 @@ int main(void) {
     assert(atomic_load(&A.under_n) >= 1 && atomic_load(&A.under_b) == (BURST - NB * BF) * 12);   // the shortfall in the guest's 6-channel bytes (one underrun per 128-frame pull that found the queue empty)
     assert(atomic_load(&A.rel_tail) == NB);
     int bad; unsigned plain = run(0, &bad), fed = run(1, &bad);
-    printf("audio feed: burst of %d frames, %d-frame blocks queued x%d: %u underruns without the ring, %u with it (%d wrong samples)\n", BURST, BF, NB, plain, fed, bad);
+    printf("audio feed: burst of %d frames, %d-frame blocks queued x%d: %u underruns without the ring, %u with it (%d wrong samples after priming at %llu us)\n", BURST, BF, NB, plain, fed, bad, (unsigned long long)(prime_ns / 1000));
     fflush(stdout); assert(plain >= 20);   // a callback comes up short each time: the shallow queue, as in the report
-    assert(fed <= 1 && bad == 0);   // the ring is primed in real time; every sample after the first burst is the downmix
+    assert(bad == 0);   // once primed, every sample is the downmix
+    assert(fed <= 1);
     // PEANUTS: startup pacing: 8x256 frames queued before the game's pump starts re-appending, plus a 3x960 AAudio pre-fill burst at t=0.
     // The clock-paced feeder must not drain the whole initial queue in <15 ms (MLB The Show 26 SCREAM audio init deadlock).
     {
