@@ -58,14 +58,14 @@ final class Ondevice {
      * PEANUTS: titleId, the card's game: for a game of a collection's .nup (Pack.nupMembers) it says which program is prepared, as Build does
      * (dev.peanuts.build.Prepare); the .nup's own title is the menu's, which has no profile. null, or any other game: the dump's own title, as before
      */
-    static void prepare(MainActivity a, File dump, String titleId, boolean again) { if (dev.peanuts.ui.Library.queuePrepare(a, dump, titleId)) return; if (panel != null && panel.a == a) panel.pickedGame(dump, titleId, false, null, again); }
+    static void prepare(MainActivity a, File dump, String titleId, boolean again) { if (dev.peanuts.ui.Library.queuePrepare(a, dump, titleId)) return; if (panel != null && panel.a == a) panel.pickedGame(dump, titleId, false, null, again); }   // PEANUTS: while the library builds, its build queue takes this Prepare (issue #348)
 
     /** PEANUTS: the program of a collection's .nup that titleId is (Pack.nupMembers), 0 for every other game (and for null) */
     static int collectionProgram(File dump, String titleId) {
         if (dump == null || titleId == null || !titleId.matches("[0-9A-Fa-f]{16}")) return 0;
         for (String id : Pack.nupMembers(dump)) if (id.equalsIgnoreCase(titleId)) return Character.digit(id.charAt(15), 16);
         return 0;
-    }   // PEANUTS: while the library builds, its build queue takes this Prepare (issue #348)
+    }
 
     /** Shaders a delta update of this pack translates (the profile's manifest rows for the pack's older libraries, ShaderLibs.toTranslate), -1 when the manifest has none of them */
     static int deltaShaders(File packDir, String titleId) { return Pack.deltaShaders(packDir, titleId); }
