@@ -4733,7 +4733,7 @@ class ScanCache:
     EVERY = 2.0   # seconds between flushes: a kill loses the results finished since the last flush (about 2 s of scanning, plus the batches in progress); an interrupt flushes first
 
     def __init__(self, d, digest=''):
-        self.d, self.have, self.on_disk, self.new, self.seq, self.last, self.checked = d, {}, {}, {}, 0, time.monotonic(), False
+        self.d, self.have, self.on_disk, self.reuse_files, self.new, self.seq, self.last, self.checked = d, {}, {}, {}, {}, 0, time.monotonic(), False
         self._loaded = (None, None)
         if not d: return
         try: self._open(d, digest)
@@ -4825,6 +4825,10 @@ class ScanCache:
         kept, by_file = {}, {}
         for first, b in batches:
             if not self.has_batch(first, len(b)): continue
+            if any(first + i in self.reuse_files for i in range(len(b))):
+                r = self.cached(first, len(b))
+                if r is not None: kept[first] = r
+                continue
             need = {self.on_disk[first + i] for i in range(len(b)) if self.have[first + i] is None and first + i in self.on_disk}
             if not need:
                 kept[first] = [self.have[first + i] for i in range(len(b))]
@@ -4849,12 +4853,24 @@ class ScanCache:
             k = first + i
             v = self.have[k]
             if v is None:
-                full = self.on_disk.get(k)
-                if not full: return None
-                try: v = self._load_one(full)[k]
-                except Exception as e:
-                    self.drop_file(full, e)
-                    return None
+                rf = self.reuse_files.get(k)
+                if rf is not None:
+                    try:
+                        with open(rf, 'rb') as fh: v = ResultUnpickler(fh).load()
+                        if not (isinstance(v, tuple) and len(v) == 4): raise ValueError('not a scan result')
+                    except Exception:
+                        self.reuse_files.pop(k, None)
+                        self.have.pop(k, None)
+                        try: os.unlink(rf)
+                        except OSError: pass
+                        return None
+                else:
+                    full = self.on_disk.get(k)
+                    if not full: return None
+                    try: v = self._load_one(full)[k]
+                    except Exception as e:
+                        self.drop_file(full, e)
+                        return None
             out.append(v)
         return out
 
@@ -4943,11 +4959,11 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
     """scan_file over jobs in the pool, the results in job order, with a 'progress: <done>/<total>' line at most twice a second (the NSP script shows it as
     the stage's count). The count is of the jobs finished in any order: counted in order it would stall behind one slow archive range while the others finish.
     start is the index of the first job among all the split's jobs (the count's start and ScanCache's keys); batches the cache holds whole are not scanned again.
-    When sink is given (and pn is None), each result is handed to sink(r) in job order as soon as its batch is ready instead of holding all results in memory"""
+    When sink is given, each result is handed to sink(r) in job order as soon as its batch is ready instead of holding all results in memory"""
     cache = cache or ScanCache(None)
     if pn: pn.fill(cache, jobs, start, chunk)   # PEANUTS: kept results of unchanged files into the cache (split_reuse.py)
     batches = pn.batches(jobs, start, chunk, cache) if pn and not pn.off else [(start + i, jobs[i:i + chunk]) for i in range(0, len(jobs), chunk)]   # PEANUTS: pn: each kept job a batch of its own
-    stream = sink is not None and not pn
+    stream = sink is not None and (not pn or hasattr(pn, 'record'))
     if stream:
         from collections import deque
         is_cached = {first for first, b in batches if cache.has_batch(first, len(b))}
@@ -4970,6 +4986,8 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
                                 for i in range(len(b_i)):
                                     cache.have.pop(f_i + i, None)
                                     cache.on_disk.pop(f_i + i, None)
+                                    cache.reuse_files.pop(f_i + i, None)
+                                    if pn and not pn.off: pn.unfill(f_i + i)
                                 requeue.append((f_i, b_i))
                         merged = sorted([*requeue, *todo], key=lambda t: t[0])
                         todo.clear()
@@ -4980,12 +4998,46 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
                     r = ready.pop(first)
                 else:
                     break
-                for item in r: sink(item)
+                for j, item in enumerate(r):
+                    sink(item)
+                    if pn and not pn.off: pn.record(first + j - start, item, start)
                 next_idx += 1
         try:
+            global AT
+            limit = max((workers or getattr(ex, '_max_workers', 4)) * 2, 4)
+            if pn and not pn.off and pn.expect:   # verify sampled reuse files first so Stale raises before sink() mutates caller state
+                check_todo, rest = deque(), deque()
+                for first, b in todo:
+                    (check_todo if any((first + j - start) in pn.expect for j in range(len(b))) else rest).append((first, b))
+                todo = rest
+                if isinstance(ex, InProcess):
+                    while check_todo:
+                        first, b = check_todo.popleft()
+                        AT = (done, total)
+                        r = scan_batch(b); cache.add(first, r); done += len(b)
+                        for j, item in enumerate(r): pn.verify(jobs, first + j - start, item)
+                        if cache.d: cache.flush()
+                        if cache.d and cache.has_batch(first, len(r)): is_cached.add(first)
+                        else: ready[first] = r
+                        if done == start + len(jobs) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+                else:
+                    c_futures = {}
+                    while c_futures or check_todo:
+                        while check_todo and len(c_futures) < limit:
+                            first, b = check_todo.popleft()
+                            c_futures[ex.submit(scan_batch_spilled, b)] = first
+                        finished, _ = cf.wait(c_futures, timeout=0.5, return_when=cf.FIRST_COMPLETED)
+                        for f in finished:
+                            first = c_futures.pop(f)
+                            r = unspill(f.result()); cache.add(first, r); done += len(r)
+                            for j, item in enumerate(r): pn.verify(jobs, first + j - start, item)
+                            if cache.d: cache.flush()
+                            if cache.d and cache.has_batch(first, len(r)): is_cached.add(first)
+                            else: ready[first] = r
+                        if not (c_futures or check_todo) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
+                pn.check_verified()
             drain()
             if isinstance(ex, InProcess):
-                global AT
                 while todo:
                     first, b = todo.popleft()
                     AT = (done, total)
@@ -4993,7 +5045,6 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
                     ready[first] = r; drain()
                     if done == start + len(jobs) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
             else:
-                limit = max((workers or getattr(ex, '_max_workers', 4)) * 2, 4)
                 futures = {}
                 def refill():
                     while todo:
@@ -5019,6 +5070,7 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None, sink=None, wo
             AT = None
             cache.flush()   # also on an interrupt (KeyboardInterrupt): what finished is kept
             cache.drop_loaded()
+        if pn and not pn.off: pn.finish(jobs)
         return []
     kept = cache.cached_all(batches)
     done, shown = start + sum(len(r) for r in kept.values()), 0.0
@@ -5072,7 +5124,7 @@ def main():
             out, paths = split_once()
             why = ooz_check(out, paths, mains) if ooz_split.fallback() else None   # without a game decoder (the PC builder) pack_android.py checks the keys, as before
         except (Exception, SystemExit) as e:   # red() is a SystemExit; an interrupt (KeyboardInterrupt: the app's stop) is not caught
-            if not ooz_split.fallback(): raise
+            if isinstance(e, MemoryError) or not ooz_split.fallback(): raise
             why = str(e) if isinstance(e, OozDiffers) else 'the split stopped: ' + (str(e).removeprefix('[RED] ') if isinstance(e, SystemExit) else f'{type(e).__name__}: {e}')[:500]
         if why is None: return save(out, paths)
         oodle_close()
@@ -5475,13 +5527,10 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
         pooled(ex, big, n, cache=cache, sink=consume, workers=J)   # PEANUTS begin: the files with pn; when a file scanned to check differs, all of them scanned again
         if pn and not pn.off:
             try:
-                file_res = pooled(ex, files, n, len(big), chunk=16, cache=cache, pn=pn, workers=J)
+                pooled(ex, files, n, len(big), chunk=16, cache=cache, pn=pn, sink=consume, workers=J)
             except Exception as e:
                 if not (pnm and isinstance(e, pnm.Stale)): raise
                 pn.forget(cache); pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume, workers=J)
-            else:
-                for item in file_res: consume(item)
-                del file_res
         else:
             pooled(ex, files, n, len(big), chunk=16, cache=cache, sink=consume, workers=J)   # PEANUTS end
     stage('sorting the shaders found')
