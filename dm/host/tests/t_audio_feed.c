@@ -18,7 +18,9 @@ void *dm_bigstack_caller(void *ra) { return ra; }
 #include <time.h>
 __thread _Atomic int dm_host_work;
 uint64_t now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + t.tv_nsec; }
-void *objmap_get(const void *k) { (void)k; return NULL; }
+static aout A;
+static char guest_au[16];   // the guest's AudioOut object of the open-output cases: objmap_get maps it to A, every other key is an unopened output
+void *objmap_get(const void *k) { return k == guest_au ? (void *)&A : NULL; }
 void objmap_put(const void *k, void *v) { (void)k; (void)v; }
 void *objmap_del(const void *k) { (void)k; return NULL; }
 void hle_signal_system_event(void *g) { (void)g; }
@@ -59,7 +61,7 @@ aaudio_result_t AAudioStream_waitForStateChange(AAudioStream *s, aaudio_stream_s
 enum { NB = 3, BF = 256, BURST = 960 };
 static int16_t pcm[NB][BF * 6];
 static gbuf blk[NB];
-static aout A; static struct aa_out O;
+static struct aa_out O;
 static _Atomic int game_run;
 static void *game(void *p) {   // as the game's audio thread: a released block goes straight back to the pending queue
     (void)p;
@@ -123,7 +125,33 @@ int main(void) {
         uint32_t left = atomic_load(&A.q_tail) - atomic_load(&A.q_head);
         aa_feed_stop(&O); free(O.ring);
         printf("audio feed: startup pacing after 3x%d pre-fill + 15 ms: %u of 8 blocks still queued\n", BURST, left);
-        assert(left >= 3 && left <= 6);
+        assert(left >= 3 && left <= 6);   // coarse; 4 of 8 blocks are still queued without the pacing too, so the rate check below is the discriminating one
+    }
+    // PEANUTS: the pacing itself. With nothing playing from the ring, the feeder fills it toward its target (BURST + 5 ms = 1200 frames) at ~1.05x real time (120 frames per 2.38 ms,
+    // 50.4 frames/ms) from the moment it starts, plus at most two steps (240 frames) of catch-up credit and one chunk (120) of granularity. Unpaced it fills the whole target in
+    // well under a millisecond. Sample the fill as often as the scheduler allows and hold every sample to rate * elapsed + 360 frames: the bound is against real elapsed time
+    // (read after the fill), so a descheduled test thread or a loaded machine only loosens it, and the paced run keeps >= ~600 frames of margin at 2 ms.
+    {
+        static int16_t pcmq[8][BF * 6]; static gbuf blkq[8];
+        memset(&A, 0, sizeof A); memset(&O, 0, sizeof O);
+        A.ch = 6; atomic_init(&A.state, STATE_STARTED); atomic_init(&A.vol, 0x3f800000u);
+        for (int i = 0; i < 8; i++) { blkq[i] = (gbuf){pcmq[i], sizeof pcmq[i], sizeof pcmq[i]}; A.q[i] = &blkq[i]; }
+        atomic_init(&A.q_tail, 8);
+        O.a = &A; O.ch = 2; O.rate = RATE; atomic_init(&O.lost, 0);
+        O.ring = malloc((size_t)FEED_RING * 4); O.target = BURST + RATE / 200;
+        aa_feed_start(&O);
+        uint32_t fill = 0; int samples = 0, early = 0; uint64_t dt = 0;
+        while (fill < O.target && dt < 2000000000ull) {
+            fill = atomic_load(&O.rt) - atomic_load(&O.rh);
+            dt = now_ns() - O.t0; samples++;
+            uint32_t bound = (uint32_t)(dt * FEED_CHUNK / FEED_STEP_NS) + 360;   // frames: dt ns * 120 / 2.38 ms
+            if (dt < 10000000ull) early++;
+            if (fill > bound) { printf("audio feed: pacing broken: %u frames in the ring after %llu us (bound %u)\n", fill, (unsigned long long)(dt / 1000), bound); fflush(stdout); abort(); }
+            usleep(300);
+        }
+        aa_feed_stop(&O); free(O.ring);
+        printf("audio feed: pacing: ring filled to %u frames in %llu us over %d samples (%d in the first 10 ms)\n", fill, (unsigned long long)(dt / 1000), samples, early);
+        assert(fill >= O.target);   // and it does get there
     }
     // PEANUTS(upstream-candidate): unopened AudioOut getters fall back to the guest struct (matching the SDK's single load) instead of aborting;
     // ContainsAudioOutBuffer returns 0 for an unopened output and tracks pending + unreleased buffers when open
@@ -131,6 +159,25 @@ int main(void) {
         uint32_t unopen[4] = {0, 0, 0, 1};
         assert(h_au_Rate(unopen) == 0 && h_au_Ch(unopen) == 0 && h_au_Fmt(unopen) == 0);
         assert(h_au_Contains(unopen, &blk[0]) == 0);
+    }
+    // ContainsAudioOutBuffer on an OPEN output: a buffer is contained from its append until GetReleasedAudioOutBuffer hands it back
+    {
+        static gbuf X, Y, never; static int16_t px[BF * 6];
+        memset(&A, 0, sizeof A); memset(&O, 0, sizeof O);
+        A.ch = 6; atomic_init(&A.state, STATE_STARTED); atomic_init(&A.vol, 0x3f800000u);
+        X = (gbuf){px, sizeof px, sizeof px}; Y = X;
+        assert(h_au_Contains(guest_au, &X) == 0);                       // open but nothing appended yet
+        assert(h_au_Append(guest_au, &X) && h_au_Append(guest_au, &Y));
+        assert(h_au_Contains(guest_au, &X) == 1 && h_au_Contains(guest_au, &Y) == 1);   // pending in q
+        assert(h_au_Contains(guest_au, &never) == 0);                   // never appended
+        assert(atomic_load(&A.rel_tail) == 0);
+        int16_t o2[BF * 2]; pull_device(&A, (uint8_t *)o2, BF * 4);     // one block played: X moves from q to rel, Y stays pending
+        assert(atomic_load(&A.rel_tail) - atomic_load(&A.rel_head) == 1);
+        assert(h_au_Contains(guest_au, &X) == 1);                       // played, not yet returned by GetReleasedAudioOutBuffer
+        assert(h_au_Contains(guest_au, &Y) == 1);
+        assert(h_au_Released(guest_au) == &X);
+        assert(h_au_Contains(guest_au, &X) == 0);                       // returned: no longer contained
+        assert(h_au_Contains(guest_au, &Y) == 1 && h_au_Contains(guest_au, &never) == 0);
     }
     puts("audio feed: six-channel blocks through the stereo path, ring, startup pacing, and underrun accounting passed");
     return 0;
