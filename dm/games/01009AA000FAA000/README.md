@@ -6,10 +6,8 @@ The base game v0 (the NACP's display version is 1.0), SDK 1.5.0, and update v131
 
 Written from a survey of the game files on macOS (Apple silicon) with `dm/games/profile_guess.py`, then played on an AYN Thor.
 
-- **Boots and plays on Android** (AYN Thor, Adreno 740, 12 GB, Android 13; Turnip 27.0.0-R2, `Mesa 27.0.0-devel (git-2648b2059f)`; 2026-12-09, 3 minutes from an empty pipeline cache, into Green Hill Zone): `[mem] heap 1.75 GB (heap region 3.25 GB)`; no crash; 4 graphics pipelines, none failed; median 59.4 fps with each frame two refreshes of the 118.7 Hz panel (frame time p50 16.84 ms, p95 at most 20.4 ms), 25 of 11,089 frames dropped; footprint up to 0.50 GB. The picture drew right (Green Hill Zone, act 1).
-- **12 minutes on Turnip 27.0.0-R2** (the same phone and driver, from an empty pipeline cache; Green Hill Zone and on): no crash, median 59.4 fps over 49 readings (frame time p50 16.84 ms, p95 at most 17.09 ms), 362 of 43,189 frames dropped; footprint up to 0.51 GB. The session report (`files/reports/latest.txt`, a 2-minute run) gave 59.3 fps on average, 1% low 55 fps, 5 stutters, SoC peak 68 °C.
-- **12 minutes on Qualcomm's driver** (build `69e13475cb`, from an empty cache): no crash, median 59.4 fps (p50 16.84 ms, p95 at most 17.07 ms), 1,363 of 43,187 frames dropped; footprint up to 0.60 GB. The picture drew right (Green Hill Zone, the Mean Bean Machine).
-- **Sonic Mania Plus (v131072, 1.04) with the Encore DLC** (the same phone, 2026-12-09, from an empty pipeline cache): `PN_BUILD_ID 03FD1524E17A841C…`, `[mem] heap 1.75 GB (heap region 3.25 GB)`, no `[RED]` line at all. Turnip 27.0.0-R2, 12 minutes (Encore Mode included: Ray and Mighty in Angel Island Zone): no crash, median 59.4 fps (lowest 54.7), frame time p50 16.84 ms, p95 at most 17.06 ms, 2,012 of 43,189 frames dropped; footprint up to 0.56 GB. Qualcomm's driver, 12 minutes: no crash, median 59.4 fps, p95 at most 17.06 ms, 564 of 43,187 frames dropped; footprint up to 0.65 GB. The session report (2-minute smoke run): 59.3 fps on average, 1% low 56 fps, 4 stutters, SoC peak 70 °C.
+- **Sonic Mania Plus (v131072, 1.04, the package) with the Encore DLC plays on Android** (AYN Thor, Adreno 740, 12 GB, Android 13; Turnip 27.0.0-R2, `Mesa 27.0.0-devel (git-2648b2059f)`; 2026-12-11, `baseline 2`, 15 min 44 s from launch, from an empty pipeline cache): `PN_BUILD_ID 03FD1524E17A841C…`, `[mem] heap 1.75 GB (heap region 3.25 GB)`; no crash, no `[RED]` line; the shader library holds v131072's 9 shaders; 2 graphics pipelines, none failed; median 59.4 fps over 63 readings, each frame two refreshes of the 118.7 Hz panel (frame time p50 16.84 ms, p95 at most 17.14 ms), 914 of 56,087 frames dropped; the longest frame 102 ms, 20 s in, before play; footprint up to 561 MiB.
+- **The base game (v0, 1.0)** (the same phone, driver and day, `baseline 2`, 10 min 49 s from launch, from an empty pipeline cache): `PN_BUILD_ID E3D99D48B8F09DF8…`, the same heap; no crash; the shader library holds v0's 16 shaders; 2 graphics pipelines, none failed; median 59.4 fps over 44 readings (p50 16.84 ms, p95 at most 17.08 ms), 2,210 of 38,687 frames dropped; the longest frame 115 ms, 25 s in, before play; footprint up to 510 MiB.
 - **One host gap (v0 only):** `[RED] NVN address lookup of an unknown name: nvnDeviceWaitForError`, once at the start. The game asks the host's NVN for an entry point it does not have; nothing failed for it in play. A host matter (the NVN layer), not this profile's.
 - **Frame rate: Game owned** ([Frame rate](#frame-rate)).
 
@@ -17,11 +15,8 @@ Written from a survey of the game files on macOS (Apple silicon) with `dm/games/
 
 | Device | Driver | Result |
 |---|---|---|
-| AYN Thor (Adreno 740), Android 13 | Turnip 27.0.0-R2 (`git-2648b2059f`) | boots; 3 minutes, 60 fps, no crash, picture right |
-| AYN Thor (Adreno 740), Android 13 | Turnip 27.0.0-R2 (`git-2648b2059f`) | 12 minutes, 59.4 fps, no crash, picture right |
-| AYN Thor (Adreno 740), Android 13 | Qualcomm's driver, build `69e13475cb` | 12 minutes, 59.4 fps, no crash, picture right; 3.2 % of frames dropped (Turnip 0.8 %) |
-| AYN Thor (Adreno 740), Android 13 | Turnip 27.0.0-R2 | v131072 (Plus, Encore DLC): 12 minutes, 59.4 fps, no crash, Encore Mode drawn right; 4.7 % of frames dropped |
-| AYN Thor (Adreno 740), Android 13 | Qualcomm's driver, build `69e13475cb` | v131072 (Plus, Encore DLC): 12 minutes, 59.4 fps, no crash; 1.3 % of frames dropped |
+| AYN Thor (Adreno 740), Android 13 | Turnip 27.0.0-R2 (`git-2648b2059f`) | v131072 (Plus, Encore DLC): 15 minutes, 59.4 fps, no crash |
+| AYN Thor (Adreno 740), Android 13 | Turnip 27.0.0-R2 (`git-2648b2059f`) | v0: 10 minutes, 59.4 fps, no crash |
 
 ## Builds
 
@@ -64,6 +59,7 @@ v0's `subsdk2` has the same build ID as its `sdk` (`b1f0fdd7…`). v131072's `su
 
 ## Open
 
+- Qualcomm's driver: not run with `baseline 2`.
 - `mem_reserve` and `mem_alias`: the survey's values, not measured against a smaller layout (the footprint stays under 0.7 GB).
 - The `nvnDeviceWaitForError` entry point the host lacks (Status).
 - A 30 fps mode through a frame step (Frame rate).
