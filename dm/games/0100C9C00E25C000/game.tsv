@@ -6,6 +6,8 @@
 # ---- Identity ----
 title_id	0100C9C00E25C000
 program_id	0100C9C00E25C000
+# the default gates of peanuts-docs/reference/env_switches.tsv at epoch 2: the device runs took the new defaults
+baseline	2
 
 # ---- App ----
 name	Mario Golf: Super Rush
@@ -25,11 +27,9 @@ romfs_marker	42
 
 # ---- Memory ----
 # the NPDM declares 16 MB of system resource (virtual address memory) and main never sets a heap: a 5 GB block with a 4.375 GB alias region, where the game maps its memory itself
+# the heap and the stack are the host defaults (dm/games/game.py KEY_DEFAULTS), so neither has a row
 mem_reserve	0x140000000
 mem_alias	0x118000000
-mem_stack	0x10000000
-app_pool	0xCD500000
-# the NPDM declares 16 MB of system resource
 sys_resource	0x1000000
 
 # ---- Shader split ----
