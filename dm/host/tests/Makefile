@@ -725,7 +725,7 @@ android-panel: $(B)/t_android_panel
 # PEANUTS begin: how a texel buffer is read (vka_tbuf.h; vka_draw.c tbuf_view, DM_VK_TBUF_GW): in place, the CPU's copy or a copy the GPU makes, for every combination
 # of its inputs, and which GPU writes count as pending. Built with run; android-tbuf builds and runs it
 run: $(B)/t_android_tbuf
-$(B)/t_android_tbuf: t_android_tbuf.c $(VKA)/vka_tbuf.h | $(B)
+$(B)/t_android_tbuf: t_android_tbuf.c $(VKA)/vka_tbuf.h $(VKA)/vka_tbuf_align.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_tbuf.c
 .PHONY: android-tbuf
 android-tbuf: $(B)/t_android_tbuf

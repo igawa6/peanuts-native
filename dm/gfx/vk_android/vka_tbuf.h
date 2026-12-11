@@ -8,7 +8,7 @@
 // timed out in 40-50 % of the loads (0 in 12 with DM_VK_TBUF_COPY=0).
 // So a store through a storage texel buffer is kept as a GPU write of that range (vka_tex.c vka_tex_gw_tbuf: an opaque write, flagged), and while such a write is not
 // done (its submission has not completed: vka_tbuf_gw_pending) a read-only texel buffer over the range is not read through the CPU's copy (DM_VK_TBUF_GW, default 1):
-//   - viewed where it is, when the device can view it there (placed memory, the offset a multiple of minTexelBufferOffsetAlignment: 64 on Adreno);
+//   - viewed where it is, when the device can view it there (placed memory, the offset a multiple of vka_tbuf_align's alignment: one texel on Turnip, whose minTexelBufferOffsetAlignment is 64);
 //   - else, outside a draw pass (a dispatch), through a copy the GPU makes before the dispatch (vkCmdCopyBuffer into scratch memory, a full barrier before the first
 //     copy and one after the last), which sees what the work recorded before it wrote;
 //   - else (a draw: no copy can be recorded inside its pass) through the CPU's copy as before, noted.
@@ -150,4 +150,55 @@ static inline vktb_static *vktb_static_get(vktb_stable *t, uint64_t addr, uint64
     *fresh = vktb_static_start(e, addr, n, sub); t->n++;
     return e;
 }
+
+// unaligned storage texel buffer shadows (vka_draw.c ibs_prep / ibs_flush).
+// Vulkan requires VkBufferViewCreateInfo.offset to be a multiple of the alignment vka_tbuf_align gives (vka_dev.c, DM_VK_TBUF_ALIGN: one texel on Turnip, 64 bytes on
+// Qualcomm's driver, minTexelBufferOffsetAlignment under DM_VK_TBUF_ALIGN=0). When a game binds a storage texel buffer at a lower alignment (Assassin's Creed II's occlusion culling binds three rotating 16 KiB R32UI buffers at offsets 40, 16 and 56 mod 64), the replay copies the range into an aligned
+// device-local shadow before the render pass, binds the shadow's view across draws of that pass, and copies dirty shadows back at pass end.
+enum { VKTB_IBS_MAX = 256u * 1024u, VKTB_IBS_SLOT = 1024u * 1024u, VKTB_IBS_ACT = 16 };
+enum { VKTB_IBS_DISJOINT = 0, VKTB_IBS_SAME = 1, VKTB_IBS_PARTIAL = 2 };
+static inline int vka_tbuf_ibs_need(int storage, uint64_t bytes, int placed, int aligned) {
+    return storage && placed && !aligned && bytes != 0 && bytes <= VKTB_IBS_MAX;
+}
+// aligned for vka_tbuf_ibs_need: the binding's offset o against al = vka_tbuf_align(1, texel), the rule tbuf_view binds a view in place by, so a range the device can view
+// in place takes no shadow
+static inline int vka_tbuf_ibs_aligned(uint64_t o, uint32_t al) { return al <= 1 || o % al == 0; }
+static inline int vka_tbuf_ibs_overlap(uint64_t a0, uint64_t n0, uint64_t a1, uint64_t n1) {
+    if (!n0 || !n1) return VKTB_IBS_DISJOINT;
+    if (a0 == a1 && n0 == n1) return VKTB_IBS_SAME;
+    uint64_t b0 = a0 + n0, b1 = a1 + n1;
+    if (b0 < a0 || b1 < a1) return VKTB_IBS_PARTIAL;
+    return (a0 < b1 && a1 < b0) ? VKTB_IBS_PARTIAL : VKTB_IBS_DISJOINT;
+}
+static inline uint64_t vka_tbuf_ibs_align(uint64_t off, uint32_t al) {
+    uint64_t a = al > 16 ? (uint64_t)al : 16ull;
+    return (off + a - 1) & ~(a - 1);
+}
+// ibs_prep's test of one unaligned binding (its range at o, bytes long, viewed as n bytes) against one active primary shadow in the same VkBuffer (e_off, e_bytes;
+// e_n: the bytes the shadow holds): VKTB_IBS_SAME when the shadow holds the same range and enough bytes for the view (the binding reuses it), VKTB_IBS_PARTIAL for any
+// other overlap (the same range with a wider view among them: a conflict), else VKTB_IBS_DISJOINT
+static inline int vka_tbuf_ibs_against(uint64_t e_off, uint64_t e_bytes, uint64_t e_n, uint64_t o, uint64_t bytes, uint64_t n) {
+    int ov = vka_tbuf_ibs_overlap(e_off, e_bytes, o, bytes);
+    return ov == VKTB_IBS_SAME && n > e_n ? VKTB_IBS_PARTIAL : ov;
+}
+// ibs_prep's step for one unaligned binding of a draw. shadowed: the active table has its range with its format; same: an active shadow it can reuse
+// (vka_tbuf_ibs_against); partial: it conflicts with an active shadow; full: the table has VKTB_IBS_ACT entries; pass_open: a render pass is open.
+// KEEP: bind the view the table has; REUSE: a new view on the shadow, the pass goes on; COPY: copy the range into a new shadow; END: end the pass (its shadows are
+// copied back and forgotten), then COPY; REFUSE: no view (a conflict or a full table outside a pass, where ending a pass cannot clear it)
+enum { VKTB_IBS_KEEP, VKTB_IBS_REUSE, VKTB_IBS_COPY, VKTB_IBS_END, VKTB_IBS_REFUSE };
+static inline int vka_tbuf_ibs_step(int shadowed, int same, int partial, int full, int pass_open) {
+    if (shadowed) return VKTB_IBS_KEEP;
+    if (partial || full) return pass_open ? VKTB_IBS_END : VKTB_IBS_REFUSE;
+    if (same) return VKTB_IBS_REUSE;
+    return pass_open ? VKTB_IBS_END : VKTB_IBS_COPY;
+}
+// ibs_hazard: a binding that reads the range at o (n bytes) of a VkBuffer another way (an aligned storage texel buffer, a uniform texel buffer, a storage or uniform
+// buffer, a buffer texture) while an active shadow will copy back to e_off (e_n bytes) of a VkBuffer (same_buf: the same one) must end the pass first
+static inline int vka_tbuf_ibs_hazard(int same_buf, uint64_t e_off, uint64_t e_n, uint64_t o, uint64_t n) {
+    return same_buf && vka_tbuf_ibs_overlap(e_off, e_n, o, n) != VKTB_IBS_DISJOINT;
+}
+// tbuf_view, a draw's binding of a shadow: writes = the binding stores (read-write or atomic) and the draw is recorded, not a dry walk. Each primary entry over the
+// same shadow (same_shadow: its shadow offset is the bound one's) is then dirty, and ibs_flush copies a primary dirty entry back at the pass end
+static inline int vka_tbuf_ibs_dirties(int writes, int primary, int same_shadow) { return writes && primary && same_shadow; }
+static inline int vka_tbuf_ibs_copy_back(int primary, int dirty) { return primary && dirty; }
 #endif

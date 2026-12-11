@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include "../../gfx/vk_android/vka_tbuf.h"
+#include "../../gfx/vk_android/vka_tbuf_align.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -138,7 +139,62 @@ int main(void) {
       CHECK(!vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "done: the row image, uploaded again from the stored bytes");
       nw = 0; mark(LL, LN, vka_tbuf_sb_tb(LN, 0));
       CHECK(!vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "DM_VK_SB_GW=0: the row image, as before"); }
+    // unaligned storage texel buffer shadows (vka_tbuf_ibs_need, vka_tbuf_ibs_overlap, vka_tbuf_ibs_align):
+    // Assassin's Creed II binds three rotating 16 KiB R32UI occlusion visibility buffers at offsets 40, 16, 56 (mod 64) on Adreno
+    for (int storage = 0; storage < 2; storage++) for (int placed = 0; placed < 2; placed++) for (int aligned = 0; aligned < 2; aligned++) {
+        CHECK(vka_tbuf_ibs_need(storage, 16384, placed, aligned) == (storage && placed && !aligned), "ibs_need 16 KiB");
+        CHECK(!vka_tbuf_ibs_need(storage, 0, placed, aligned), "ibs_need empty");
+        CHECK(!vka_tbuf_ibs_need(storage, VKTB_IBS_MAX + 4, placed, aligned), "ibs_need over limit");
+        CHECK(vka_tbuf_ibs_need(storage, VKTB_IBS_MAX, placed, aligned) == (storage && placed && !aligned), "ibs_need at limit");
+    }
+    // an offset that passes vka_tbuf_align takes no shadow (vka_tbuf_ibs_aligned with vka_tbuf_align_rule, DM_VK_TBUF_ALIGN): AC II's R32 buffers at 40, 16, 56 (mod 64)
+    for (int k = 0; k < 3; k++) { const uint64_t o = (uint64_t[]){40, 16, 56}[k];
+        CHECK(!vka_tbuf_ibs_need(1, 16384, 1, vka_tbuf_ibs_aligned(o, vka_tbuf_align_rule(64, 64, 1, 4, 1))), "offset %llu passes vka_tbuf_align (Turnip: one texel): no shadow", (unsigned long long)o);
+        CHECK(vka_tbuf_ibs_need(1, 16384, 1, vka_tbuf_ibs_aligned(o, vka_tbuf_align_rule(64, 64, 0, 4, 1))), "offset %llu fails vka_tbuf_align (Qualcomm: 64 bytes, no single texel): shadow", (unsigned long long)o);
+        CHECK(vka_tbuf_ibs_need(1, 16384, 1, vka_tbuf_ibs_aligned(o, vka_tbuf_align_rule(64, 64, 1, 4, 0))), "offset %llu, DM_VK_TBUF_ALIGN=0 (minTexelBufferOffsetAlignment): shadow", (unsigned long long)o);
+        CHECK(vka_tbuf_ibs_need(1, 16384, 1, vka_tbuf_ibs_aligned(o, vka_tbuf_align_rule(64, 0, 0, 0, 1))), "offset %llu, no Vulkan 1.3 limits: shadow", (unsigned long long)o); }
+    CHECK(vka_tbuf_ibs_aligned(64, 64) && vka_tbuf_ibs_aligned(40, 1) && vka_tbuf_ibs_aligned(40, 0) && !vka_tbuf_ibs_aligned(2, 4), "ibs_aligned");
+    CHECK(vka_tbuf_ibs_overlap(0x40cba60fa8ull, 16384, 0x40cba60fa8ull, 16384) == VKTB_IBS_SAME, "same range reuses shadow in pass");
+    CHECK(vka_tbuf_ibs_overlap(0x40cba60fa8ull, 16384, 0x40cba65050ull, 16384) == VKTB_IBS_DISJOINT, "rotating AC2 buffers are disjoint");
+    CHECK(vka_tbuf_ibs_overlap(0x40cba60fa8ull, 16384, 0x40cba61000ull, 64) == VKTB_IBS_PARTIAL, "subrange is partial overlap");
+    CHECK(vka_tbuf_ibs_overlap(0x40cba60fa8ull, 16384, 0x40cba64fa8ull, 64) == VKTB_IBS_DISJOINT, "adjacent ranges are disjoint");
+    CHECK(vka_tbuf_ibs_overlap(0x40cba60fa8ull, 0, 0x40cba60fa8ull, 16384) == VKTB_IBS_DISJOINT, "empty range is disjoint");
+    CHECK(vka_tbuf_ibs_align(0, 64) == 0 && vka_tbuf_ibs_align(1, 64) == 64 && vka_tbuf_ibs_align(64, 64) == 64 && vka_tbuf_ibs_align(65, 64) == 128, "align 64");
+    CHECK(vka_tbuf_ibs_align(1, 4) == 16 && vka_tbuf_ibs_align(17, 1) == 32, "align minimum 16");
+    // one binding against one active shadow (vka_tbuf_ibs_against): AC II's buffer at 0x40cba60fa8 (16 KiB) has a shadow that holds 16 KiB
+    { const uint64_t E = 0x40cba60fa8ull, K = 16384;
+      CHECK(vka_tbuf_ibs_against(E, K, K, E, K, K) == VKTB_IBS_SAME, "the same range and view: reuse the shadow");
+      CHECK(vka_tbuf_ibs_against(E, K, K, E, K, K / 2) == VKTB_IBS_SAME, "the same range, a narrower view: reuse the shadow");
+      CHECK(vka_tbuf_ibs_against(E, K, K / 2, E, K, K) == VKTB_IBS_PARTIAL, "the same range, a view wider than the shadow holds: a conflict");
+      CHECK(vka_tbuf_ibs_against(E, K, K, E + 0x40, 64, 64) == VKTB_IBS_PARTIAL, "a range inside the shadow's: a conflict");
+      CHECK(vka_tbuf_ibs_against(E, K, K, E + K, K, K) == VKTB_IBS_DISJOINT, "the next rotating buffer: no relation");
+      CHECK(vka_tbuf_ibs_against(E, K, K, E - K, K, K) == VKTB_IBS_DISJOINT, "the buffer before: no relation"); }
+    // one binding's step (vka_tbuf_ibs_step) for every combination of its inputs, against the rules written out here
+    for (int sh = 0; sh < 2; sh++) for (int same = 0; same < 2; same++) for (int part = 0; part < 2; part++) for (int full = 0; full < 2; full++) for (int open = 0; open < 2; open++) {
+        int want = sh ? VKTB_IBS_KEEP : (part || full) ? (open ? VKTB_IBS_END : VKTB_IBS_REFUSE) : same ? VKTB_IBS_REUSE : open ? VKTB_IBS_END : VKTB_IBS_COPY;
+        CHECK(vka_tbuf_ibs_step(sh, same, part, full, open) == want, "step shadowed %d same %d partial %d full %d pass %d", sh, same, part, full, open);
+    }
+    CHECK(vka_tbuf_ibs_step(1, 0, 1, 1, 1) == VKTB_IBS_KEEP, "a range the table has keeps its view, even with a conflict elsewhere: the pass goes on");
+    CHECK(vka_tbuf_ibs_step(0, 1, 0, 0, 1) == VKTB_IBS_REUSE, "AC II's next draw in the same pass over the same buffer: a new view, the pass goes on");
+    CHECK(vka_tbuf_ibs_step(0, 0, 0, 0, 1) == VKTB_IBS_END, "a new range in an open pass: end the pass, then copy");
+    CHECK(vka_tbuf_ibs_step(0, 0, 0, 0, 0) == VKTB_IBS_COPY, "a new range before the pass: copy");
+    CHECK(vka_tbuf_ibs_step(0, 1, 1, 0, 1) == VKTB_IBS_END, "a conflict in an open pass, a reusable shadow too: end the pass");
+    CHECK(vka_tbuf_ibs_step(0, 0, 1, 0, 0) == VKTB_IBS_REFUSE, "overlapping unaligned ranges in one draw before the pass: refused");
+    CHECK(vka_tbuf_ibs_step(0, 1, 0, 1, 0) == VKTB_IBS_REFUSE, "a full table outside a pass: refused, even with a reusable shadow");
+    CHECK(vka_tbuf_ibs_step(0, 1, 0, 1, 1) == VKTB_IBS_END, "a full table in an open pass: end the pass, which empties it");
+    // a read of the same memory another way while a shadow is active ends the pass (vka_tbuf_ibs_hazard)
+    CHECK(vka_tbuf_ibs_hazard(1, 0xfa8, 16384, 0xfa8, 16384), "the shadowed range read as a uniform texel buffer: end the pass");
+    CHECK(vka_tbuf_ibs_hazard(1, 0xfa8, 16384, 0x1000, 256), "a storage buffer inside the shadowed range: end the pass");
+    CHECK(!vka_tbuf_ibs_hazard(0, 0xfa8, 16384, 0xfa8, 16384), "the same offsets in another VkBuffer: the pass goes on");
+    CHECK(!vka_tbuf_ibs_hazard(1, 0xfa8, 16384, 0xfa8 + 16384, 64), "the bytes after the shadowed range: the pass goes on");
+    CHECK(!vka_tbuf_ibs_hazard(1, 0xfa8, 16384, 0xfa8, 0), "an empty read: the pass goes on");
+    // dirty and copy back (vka_tbuf_ibs_dirties, vka_tbuf_ibs_copy_back): only a store from a recorded draw makes the primary entries over the bound shadow dirty, and
+    // only a primary dirty entry is copied back at the pass end (a reuse entry shares its primary's shadow, so its bytes go back once)
+    for (int wr = 0; wr < 2; wr++) for (int pr = 0; pr < 2; pr++) for (int ss = 0; ss < 2; ss++)
+        CHECK(vka_tbuf_ibs_dirties(wr, pr, ss) == (wr && pr && ss), "dirties writes %d primary %d same shadow %d", wr, pr, ss);
+    for (int pr = 0; pr < 2; pr++) for (int dt = 0; dt < 2; dt++)
+        CHECK(vka_tbuf_ibs_copy_back(pr, dt) == (pr && dt), "copy back primary %d dirty %d", pr, dt);
     if (fails) { printf("t_android_tbuf: %d FAILED\n", fails); return 1; }
-    printf("t_android_tbuf: ok (%d choices; the pending writes; the image of a buffer texture and a draw's answers; the copy kept for a submission)\n", n);
+    printf("t_android_tbuf: ok (%d choices; the pending writes; the image of a buffer texture and a draw's answers; the copy kept for a submission; the steps of the unaligned storage shadows)\n", n);
     return 0;
 }

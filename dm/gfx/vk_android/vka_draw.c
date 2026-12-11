@@ -182,6 +182,8 @@ static void drv_memo_reset(void);
 static void rp_miss_reset(void);   // g_miss_n, below: a submission's draws start the render-area miss count again
 static void tbc_reset(void);   // PEANUTS: (below)
 static int g_tbs_on; static uint64_t g_tbs_sub = 1;   // PEANUTS: static texel buffers (tbuf_static): DM_VK_TBUF_STATIC as this submission read it, and the submissions recorded with it on
+static void ibs_sub_reset(unsigned slot); static void ibs_flush(void);   // unaligned storage texel buffer shadows (below)
+static int g_nibs, g_sets_dry;
 void vka_draw_sub_begin(VkCommandBuffer cb, unsigned slot) {
     g_cb = cb; g_slot = slot % NSLOT; vka_dyn_invalidate();
     rp_miss_reset();
@@ -189,6 +191,7 @@ void vka_draw_sub_begin(VkCommandBuffer cb, unsigned slot) {
     drv_memo_reset();   // the last submission's scratch spans go with its fence
     tbc_reset();   // PEANUTS: so do the copies of read-only texel buffers (tbuf_view)
     if ((g_tbs_on = VKA_ENV("DM_VK_TBUF_STATIC", 1) != 0)) g_tbs_sub++;   // PEANUTS: static texel buffers look at each range once a submission (tbuf_static); live, from this submission
+    ibs_sub_reset(g_slot);   // unaligned storage texel buffer shadows
     g_prof_all = VKA_ENV("DM_VK_PROF", 0) != 0; g_prof = g_prof_all; g_prof_every = VKA_ENV("DM_VK_PACE_LOG", 5000) > 0 ? VKA_ENV("DM_VK_PACE_PROF", 16) : 0; g_dyn_filter = VKA_ENV("DM_VK_DYN_FILTER", !V.qcom_old); g_pass_keep = VKA_ENV("DM_VK_PASS_KEEP", 1); g_vb_filter = VKA_ENV("DM_VK_VB_FILTER", 1); g_inst_on = VKA_ENV("DM_VK_INSTANCE", 0);   // live: from this submission; PEANUTS(upstream-candidate): !V.qcom_old
     g_vin_skip = VKA_ENV("DM_VK_VIN_SKIP", 1);
     g_vattr_clear = VKA_ENV("DM_VK_VATTR_CLEAR", 1);
@@ -463,7 +466,7 @@ void vka_rp_end(void) {
     VkPipelineStageFlags src = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkAccessFlags acc = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     if (R.df || R.sf) { src |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT; acc |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT; }
-    if (R.swrite) { src |= VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT; acc |= VK_ACCESS_SHADER_WRITE_BIT; }
+    if (R.swrite || g_nibs) { src |= VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT; acc |= VK_ACCESS_SHADER_WRITE_BIT; }
     vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
     // PEANUTS end
     vka_xp_ts(g_cb, 1);
@@ -474,6 +477,7 @@ void vka_rp_end(void) {
         else if (R.bc_x1 > R.bc_x0 && R.bc_y1 > R.bc_y0) vka_tex_bc_sync_queue_rect(R.cim[i], R.clv[i], R.cl0[i], R.cnl_ci[i], R.bc_x0, R.bc_y0, R.bc_x1 - R.bc_x0, R.bc_y1 - R.bc_y0);
     }
     // PEANUTS end
+    ibs_flush();         // unaligned storage texel buffer shadows written in the pass: copied back to placed guest RAM
     ub_flush();          // inline uniform updates deferred during the pass: copied into placed guest RAM
     vka_tf_flush(g_cb);  // PEANUTS: what the pass's draws captured by transform feedback: copied into the game's buffers (vka_tf.c)
     R.on = 0; R.dloop = 0; vka_tex_feedback(NULL, NULL, 0);   // PEANUTS: R.dloop
@@ -669,15 +673,18 @@ static int rp_keeps_color_store(uint8_t rmask, uint8_t img_mask) {
 }
 // PEANUTS(upstream-candidate) end
 // Opens the pass over the bound targets: 0 = it cannot (no target can be an attachment), logged
+// The open pass (R.on, g_pass_keep) goes on for this draw: same targets, the area fits, and no colour store-op boundary. rp_begin asks it, and so does
+// draw_body before it prepares the draw's storage texel buffer shadows, so that the pass this draw ends is ended before the shadows are made (vka_rp_end flushes them)
+static int rp_open_keeps(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int same_targets) {
+    if (!same_targets || !rp_area_fits(sc, has_sc, d, rt, has_rt)) return 0;
+    int rw_img = walk_has_rw_img();
+    if (!R.c_dc && !rw_img) return 1;
+    return rp_keeps_color_store(draw_rast_colors(sh, d), rw_img ? draw_img_alias_colors(sh, d, R.catt, (int)R.ncolor) : 0);
+}
 static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int same_targets) {   // PEANUTS(upstream-candidate): share the draw's target comparison
     uint8_t rmask = 0; int rw_img = walk_has_rw_img();   // PEANUTS(upstream-candidate)
     if (R.on) {
-        if (!g_pass_keep) return 1;
-        if (same_targets && rp_area_fits(sc, has_sc, d, rt, has_rt)) {
-            if (!R.c_dc && !rw_img) return 1;
-            rmask = draw_rast_colors(sh, d);
-            if (rp_keeps_color_store(rmask, rw_img ? draw_img_alias_colors(sh, d, R.catt, (int)R.ncolor) : 0)) return 1;
-        }
+        if (!g_pass_keep || rp_open_keeps(rt, has_rt, sc, has_sc, d, sh, same_targets)) return 1;
         vka_rp_end();
     }   // PEANUTS(upstream-candidate): different targets or image-only store-op boundary ends the pass at its draw
     if (PC.n && !rt_same(rt, has_rt, &PC.rt, 1)) pc_flush();                             // clears of other targets: done before
@@ -1764,6 +1771,76 @@ static int tbuf_img_make(int tid, uint8_t dim, int dry) {
     vktb_memo_fresh(&g_tig, tid, dim); return 0;
 }
 // PEANUTS end
+// unaligned storage texel buffer shadows (vka_tbuf.h).
+// A view's offset must be a multiple of vka_tbuf_align(1, texel) (vka_dev.c): one texel on Turnip under DM_VK_TBUF_ALIGN=1, 64 bytes on Qualcomm's driver (no single-texel
+// alignment) and wherever DM_VK_TBUF_ALIGN is 0. Assassin's Creed II's occlusion culling fragment shader (f17624f1613d0321) writes visibility flags into three rotating
+// 16 KiB R32UI buffer textures at pool offsets 40, 16 and 56 (mod 64). Where the device refuses those views, every write is dropped and the game occlusion-culls floors,
+// walls and props. A binding whose offset passes vka_tbuf_align is viewed in place and takes no shadow.
+// ibs_prep (before rp_begin) copies the guest range into an aligned device-local shadow; draws in the same pass reuse the shadow without ending the pass;
+// ibs_flush copies dirty shadows back to placed guest RAM at vka_rp_end and makes the writes visible to subsequent GPU work and CPU readbacks. Draws only: a compute
+// dispatch's unaligned storage texel buffer is still refused (no game seen needs it).
+typedef struct {
+    uint64_t addr, bytes, n;
+    VkFormat f;
+    VkBuffer dst_buf, sh_buf;
+    VkDeviceSize dst_off, sh_off;
+    VkBufferView view;
+    int dirty, primary;
+} ibs_ent;
+static VkBuffer g_ibs_buf[NSLOT]; static VkDeviceMemory g_ibs_mem[NSLOT]; static uint64_t g_ibs_off[NSLOT]; static uint8_t g_ibs_bad[NSLOT];
+static ibs_ent g_ibs[VKTB_IBS_ACT];
+static void ibs_sub_reset(unsigned slot) { g_ibs_off[slot] = 0; g_nibs = 0; }
+static int ibs_buf_ensure(unsigned s) {
+    if (g_ibs_buf[s]) return 1;
+    if (g_ibs_bad[s]) return 0;
+    g_ibs_bad[s] = 1;
+    VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = VKTB_IBS_SLOT,
+                             .usage = VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+    VkBuffer buf = VK_NULL_HANDLE; VkResult e = vk.vkCreateBuffer(V.dev, &bi, NULL, &buf);
+    if (e) { VRED_ONCE("tbuf storage shadow: vkCreateBuffer of slot %u's %u-byte shadow failed (%d): the slot's unaligned storage texel buffers are refused from now on", s, (unsigned)VKTB_IBS_SLOT, (int)e); return 0; }
+    VkMemoryRequirements mr; vk.vkGetBufferMemoryRequirements(V.dev, buf, &mr);
+    uint32_t t = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
+    if (t == UINT32_MAX) t = vka_mem_type(mr.memoryTypeBits, 0, 0);
+    VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = t};
+    VkDeviceMemory mem = VK_NULL_HANDLE;
+    if (t == UINT32_MAX || vk.vkAllocateMemory(V.dev, &ai, NULL, &mem) || vk.vkBindBufferMemory(V.dev, buf, mem, 0)) {
+        VRED_ONCE("tbuf storage shadow: no memory for slot %u's %llu-byte shadow (%s): the slot's unaligned storage texel buffers are refused from now on", s, (unsigned long long)mr.size,
+                  t == UINT32_MAX ? "no memory type" : mem ? "vkBindBufferMemory failed" : "vkAllocateMemory failed");
+        if (mem) vk.vkFreeMemory(V.dev, mem, NULL);
+        vk.vkDestroyBuffer(V.dev, buf, NULL);
+        return 0;
+    }
+    g_ibs_buf[s] = buf; g_ibs_mem[s] = mem; g_ibs_bad[s] = 0;
+    return 1;
+}
+static int ibs_find(uint64_t addr, uint64_t bytes, VkFormat f) {
+    for (int i = 0; i < g_nibs; i++) if (g_ibs[i].addr == addr && g_ibs[i].bytes == bytes && g_ibs[i].f == f) return i;
+    return -1;
+}
+static void ibs_note(const vka_shader *sh, const vka_res *r, int tid, uint64_t addr, uint64_t bytes, uint32_t rem, uint32_t al) {
+    static uint64_t seen[16]; static int cnt;
+    uint64_t h = sh->key ^ ((uint64_t)r->binding << 12) ^ ((uint64_t)rem << 24);
+    for (int i = 0; i < cnt; i++) if (seen[i] == h) return;
+    if (cnt >= 16) return;
+    seen[cnt++] = h;
+    VLOG("tbuf storage shadow: shader %016llx binding %u texture ID %d at %#llx (%llu bytes, offset %% %u = %u): routed through an aligned shadow buffer",
+         (unsigned long long)sh->key, r->binding, tid, (unsigned long long)addr, (unsigned long long)bytes, al, rem);
+}
+static void ibs_flush(void) {
+    if (!g_nibs) return;
+    int copied = 0;
+    for (int i = 0; i < g_nibs; i++) {
+        if (!vka_tbuf_ibs_copy_back(g_ibs[i].primary, g_ibs[i].dirty)) continue;
+        VkBufferCopy c = {g_ibs[i].sh_off, g_ibs[i].dst_off, g_ibs[i].n};
+        vk.vkCmdCopyBuffer(g_cb, g_ibs[i].sh_buf, g_ibs[i].dst_buf, 1, &c);
+        copied = 1;
+    }
+    if (copied)
+        vka_barrier_stages(g_cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                           VK_PIPELINE_STAGE_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT,
+                           VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_HOST_READ_BIT);
+    g_nibs = 0;
+}
 static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, int storage) {
     uint64_t addr, bytes; VkFormat f; uint32_t texel; int want = r->dim & DMSH_VK_DIM_SINT ? 2 : r->dim & DMSH_VK_DIM_UINT ? 1 : 0;
     if (!vka_tex_id_tbuf_rec(tid, want, storage, &addr, &bytes, &f, &texel)) {   // PEANUTS: recording-thread memo
@@ -1771,7 +1848,7 @@ static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, i
             VRED("shader %016llx binding %u: texture ID %d is not a buffer texture this device can bind as a %s texel buffer: it reads as an empty one (%s)", (unsigned long long)sh->key, r->binding, tid, storage ? "storage" : "uniform", why); }
         return VK_NULL_HANDLE; }
     VkBuffer b; VkDeviceSize o; uint64_t run = vka_gpu_addr_run(addr, bytes, &b, &o);   // PEANUTS: virtual pool texel buffers
-    uint32_t al = (uint32_t)V.props.limits.minTexelBufferOffsetAlignment; if (!al) al = 1;
+    uint32_t al = vka_tbuf_align(storage, texel);   // was minTexelBufferOffsetAlignment (64 on Turnip, which takes one texel's)
     if (VKA_ENV("DM_VK_TBUF_LOG", 0)) {   // PEANUTS: DM_VK_TBUF_LOG=<lines> (diagnostic, live): each texel buffer binding as it is resolved: where, how large, its view format and texel size, in place or copied, its first words
         static _Atomic int nl; if (atomic_fetch_add(&nl, 1) < VKA_ENV("DM_VK_TBUF_LOG", 0)) { uint32_t w[8] = {0}; float fl[8]; cpu_read(addr, w, bytes < 32 ? (size_t)bytes : 32); memcpy(fl, w, 32);
             uint64_t vka_frame(void);
@@ -1836,6 +1913,17 @@ static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, i
             }
         }
         // PEANUTS end
+    }
+    // return active aligned shadow view for an unaligned storage texel buffer (ibs_prep)
+    if (storage && run >= bytes && (o % al)) {
+        int idx = ibs_find(addr, bytes, f);
+        if (idx >= 0) {
+            int writes = !g_sets_dry && (r->flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC));
+            for (int k = 0; k < g_nibs; k++) if (vka_tbuf_ibs_dirties(writes, g_ibs[k].primary, g_ibs[k].sh_off == g_ibs[idx].sh_off)) g_ibs[k].dirty = 1;
+            if (writes && VKA_ENV("DM_VK_TBUF_GW", 1)) vka_tex_gw_tbuf(addr, bytes);
+            ibs_note(sh, r, tid, addr, bytes, (uint32_t)(o % al), al);
+            return g_ibs[idx].view;
+        }
     }
     if (run < bytes || (o % al)) {
         static _Atomic int nm; if (atomic_fetch_add(&nm, 1) < 8) VRED("shader %016llx binding %u: the buffer texture at %#llx (%llu bytes) is %s: it reads as an empty texel buffer", (unsigned long long)sh->key, r->binding,
@@ -2034,21 +2122,27 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
     return 1;
 }
 // Each stage's bindings, walked once a draw or dispatch (walk_all): the images first used are made from them (make_images), then set 0 is written from them (bind_sets)
-static struct { int n[VKA_NSTAGE], pool[VKA_NSTAGE], has_rw_img; char why[VKA_NSTAGE][200]; vka_res r[VKA_NSTAGE][VKA_DESC_MAX]; } g_wk;   // PEANUTS: VKA_DESC_MAX; PEANUTS(upstream-candidate): has_rw_img
+static struct { int n[VKA_NSTAGE], pool[VKA_NSTAGE], has_rw_img; uint32_t has_stbuf; char why[VKA_NSTAGE][200]; vka_res r[VKA_NSTAGE][VKA_DESC_MAX]; } g_wk;   // PEANUTS: VKA_DESC_MAX; PEANUTS(upstream-candidate): has_rw_img; has_stbuf: stages with a storage texel buffer (ibs_prep)
 static void walk_all(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE]) {
     uint64_t t0_ = g_prof ? cntvct() : 0;
     vka_texu_elem = VKA_ENV("DM_VK_TEXU_ELEM", 1);   // see vka_bind.h (live, A/B)
     if (vka_rs_on()) memset(g_rsx, 0, sizeof g_rsx);   // PEANUTS: (rs_fetch_fix sets it for the walk's draw or dispatch)
     g_wk.has_rw_img = 0;   // PEANUTS(upstream-candidate)
+    uint32_t hs = 0;
     for (int st = 0; st < VKA_NSTAGE; st++) {
         vka_shader *s = sh[st]; g_wk.n[st] = 0; g_wk.pool[st] = 0; if (!s) continue;
-        g_wk.n[st] = vka_walk(&d->b, st, s->e, s->b, s->lib->h->ssbo_align, V.sb_align, rd_cb, NULL, g_wk.r[st], VKA_DESC_MAX /* PEANUTS */, &g_wk.pool[st], g_wk.why[st], sizeof g_wk.why[st]);
+        int n = vka_walk(&d->b, st, s->e, s->b, s->lib->h->ssbo_align, V.sb_align, rd_cb, NULL, g_wk.r[st], VKA_DESC_MAX /* PEANUTS */, &g_wk.pool[st], g_wk.why[st], sizeof g_wk.why[st]);
+        g_wk.n[st] = n;
+        const vka_res *r = g_wk.r[st];
+        for (int i = 0; i < n; i++)
+            if (r[i].tid && r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER && (r[i].what == VKA_R_TBUF || r[i].what == VKA_R_IMG)) hs |= 1u << st;
         // PEANUTS(upstream-candidate) begin: fast-path check for rp_begin storeOp guard
         if (!g_wk.has_rw_img && !(st == 1 && d->rast_discard))
             for (int i = 0; i < g_wk.n[st]; i++)
                 if (g_wk.r[st][i].what == VKA_R_IMG && (g_wk.r[st][i].flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC)) && g_wk.r[st][i].tid > 0) { g_wk.has_rw_img = 1; break; }
         // PEANUTS(upstream-candidate) end
     }
+    g_wk.has_stbuf = hs;
     if (g_prof) g_ps[0] += cntvct() - t0_;
 }
 static int walk_has_rw_img(void) { return g_wk.has_rw_img; }   // PEANUTS(upstream-candidate)
@@ -2198,7 +2292,7 @@ static int push_same(VkPipelineBindPoint bp, VkPipelineLayout layout) {
     // PEANUTS end
     return 0;
 }
-static int g_sets_dry, g_dry_pool;   // DM_VK_INSTANCE: bind_sets only builds the writes (g_w) when g_sets_dry is set, and sets_push binds them later
+static int g_dry_pool;   // DM_VK_INSTANCE: bind_sets only builds the writes (g_w) when g_sets_dry is set, and sets_push binds them later
 // A set written with vkUpdateDescriptorSets (a layout with more descriptors than maxPushDescriptors) gets no null descriptor: an unbound image takes a placeholder (the
 // 1x1 zero images of a device without null descriptors, placeholder()), an unbound buffer the zero or sink span. Null descriptors are valid there with robustness2's
 // nullDescriptor, but Qualcomm's driver (Adreno 740, 1.3.128 build 69e13475cb) dereferences a null image view or buffer in vkUpdateDescriptorSets (SIGSEGV at 0x48,
@@ -2296,6 +2390,150 @@ static void rs_fetch_fix(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) 
 }
 // PEANUTS end
 // Images first used by a draw (from the walk, walk_all), or remade with storage use (vka_tex.c img_storage_upgrade): dry = only whether there is one
+// unaligned storage texel buffer shadow prep & hazard check
+// A storage texel buffer binding's guest range (addr, bytes), view format and texel size, and where the range lies in a VkBuffer (*b, *o; *run: the bytes of it in one buffer).
+// 0: the binding has no range
+static int ibs_res(const vka_res *r, uint64_t *addr, uint64_t *bytes, VkFormat *f, uint32_t *texel, VkBuffer *b, VkDeviceSize *o, uint64_t *run) {
+    int want = r->dim & DMSH_VK_DIM_SINT ? 2 : r->dim & DMSH_VK_DIM_UINT ? 1 : 0;
+    if (!vka_tex_id_tbuf_rec(r->tid, want, 1, addr, bytes, f, texel) || !*bytes) return 0;
+    *b = VK_NULL_HANDLE; *o = 0; *run = vka_gpu_addr_run(*addr, *bytes, b, o);
+    return 1;
+}
+// While a pass has active unaligned storage texel buffer shadows, a draw in the same pass that binds an overlapping non-storage-texel buffer
+// (uniform texel buffer, storage buffer, UBO, or buffer-texture image) must end the pass first so it sees the flushed bytes.
+static int ibs_hazard(vka_shader *const sh[VKA_NSTAGE]) {
+    if (!g_nibs) return 0;
+    for (int st = 0; st < VKA_NSTAGE; st++) {
+        if (st == 5 || !sh[st]) continue;
+        const vka_res *r = g_wk.r[st];
+        for (int i = 0; i < g_wk.n[st]; i++) {
+            uint64_t a = 0, n = 0;
+            if (r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER) {
+                // Aligned storage texel views bypass g_ibs and read backing buffer directly: still hazard against overlapping active shadows.
+                if (!r[i].tid) continue;
+                uint64_t addr, bytes, run; VkFormat f; uint32_t texel; VkBuffer b; VkDeviceSize o;
+                if (!ibs_res(&r[i], &addr, &bytes, &f, &texel, &b, &o, &run) || run < bytes) continue;
+                if (vka_tbuf_ibs_need(1, bytes, 1, vka_tbuf_ibs_aligned(o, vka_tbuf_align(1, texel)))) continue;   // unaligned: handled by ibs_prep
+                for (int k = 0; k < g_nibs; k++)
+                    if (vka_tbuf_ibs_hazard(g_ibs[k].dst_buf == b, g_ibs[k].dst_off, g_ibs[k].n, o, bytes)) return 1;
+                continue;
+            }
+            if (r[i].what == VKA_R_BUF && r[i].addr) {
+                a = r[i].addr;
+                n = r[i].size ? r[i].size : (r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? V.sb_range : 65536u);
+            } else if ((r[i].what == VKA_R_TBUF || r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid && vka_tex_id_is_buffer(r[i].tid)) {
+                uint32_t el; int fm; vka_fmt vf;
+                if (vka_tex_id_buffer(r[i].tid, &a, &el, &fm) && vka_fmt_of(fm, &vf) && vf.bpb) n = (uint64_t)el * vf.bpb;
+            }
+            if (!n) continue;
+            VkBuffer b = VK_NULL_HANDLE; VkDeviceSize o = 0; uint64_t run = vka_gpu_addr_run(a, n, &b, &o);
+            if (run) {
+                uint64_t eff = run < n ? run : n;
+                for (int k = 0; k < g_nibs; k++)
+                    if (vka_tbuf_ibs_hazard(g_ibs[k].dst_buf == b, g_ibs[k].dst_off, g_ibs[k].n, o, eff)) return 1;
+            } else {
+                for (int k = 0; k < g_nibs; k++)
+                    if (vka_tbuf_ibs_overlap(g_ibs[k].addr, g_ibs[k].bytes, a, n) != VKTB_IBS_DISJOINT) return 1;
+            }
+        }
+    }
+    return 0;
+}
+// Prepare aligned device-local shadows for a draw's unaligned storage texel buffers before rp_begin.
+// Returns 1 if an open render pass was ended to perform copy-ins.
+static int ibs_prep(vka_shader *const sh[VKA_NSTAGE]) {
+    if (!(g_wk.has_stbuf & ~(1u << 5))) return 0;   // O(1) skip when the draw binds no storage texel buffer
+    int tm = VKA_ENV("DM_VK_TBUF", 1);
+    if (!tm || tm == 2 || !VKA_ENV("DM_VK_TBUF_STORAGE_SHADOW", 1)) return 0;   // 0: the old refusal; a default gate, 0 for a game whose profile baseline is below 3 (peanuts-docs/reference/env_switches.tsv)
+    uint32_t sal = (uint32_t)V.props.limits.minTexelBufferOffsetAlignment; if (!sal) sal = 1;   // the shadows' own offsets: a multiple of the limit every view offset meets
+    int ended = 0, copied = 0;
+    int st0 = 0, st1 = VKA_NSTAGE;
+    uint64_t mx = (uint64_t)V.props.limits.maxTexelBufferElements;
+    // If a graphics pass is open, check first whether any unaligned storage texel buffer in this draw requires a new copy-in or conflicts with an active shadow;
+    // end the pass once up front so every unaligned binding of this draw is shadowed cleanly together. Without this scan the loop below would end the pass at the
+    // first binding that needs a copy: the pass end flushes (ibs_flush) and forgets the shadows this draw already reused for its earlier bindings.
+    if (R.on) {
+        int need_end = 0;
+        for (int st = st0; st < st1 && !need_end; st++) {
+            if (st == 5 || !sh[st] || !(g_wk.has_stbuf & (1u << st))) continue;
+            const vka_res *r = g_wk.r[st];
+            for (int i = 0; i < g_wk.n[st] && !need_end; i++) {
+                if (r[i].desc != VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER || !r[i].tid || (r[i].what != VKA_R_TBUF && r[i].what != VKA_R_IMG)) continue;
+                uint64_t addr, bytes, run; VkFormat f; uint32_t texel; VkBuffer b; VkDeviceSize o;
+                if (!ibs_res(&r[i], &addr, &bytes, &f, &texel, &b, &o, &run) || run < bytes || !vka_tbuf_ibs_need(1, bytes, 1, vka_tbuf_ibs_aligned(o, vka_tbuf_align(1, texel)))) continue;
+                uint64_t n = texel && bytes / texel > mx ? mx * texel : bytes;
+                int same = 0, partial = 0;
+                for (int k = 0; k < g_nibs; k++) {
+                    if (!g_ibs[k].primary || g_ibs[k].dst_buf != b) continue;
+                    int ov = vka_tbuf_ibs_against(g_ibs[k].dst_off, g_ibs[k].bytes, g_ibs[k].n, o, bytes, n);
+                    same |= ov == VKTB_IBS_SAME; partial |= ov == VKTB_IBS_PARTIAL;
+                }
+                if (vka_tbuf_ibs_step(ibs_find(addr, bytes, f) >= 0, same, partial, g_nibs >= VKTB_IBS_ACT, 1) == VKTB_IBS_END) need_end = 1;
+            }
+        }
+        if (need_end) { vka_rp_end(); ended = 1; }
+    }
+    for (int st = st0; st < st1; st++) {
+        if (st == 5 || !sh[st] || !(g_wk.has_stbuf & (1u << st))) continue;
+        const vka_res *r = g_wk.r[st];
+        for (int i = 0; i < g_wk.n[st]; i++) {
+            if (r[i].desc != VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER || !r[i].tid || (r[i].what != VKA_R_TBUF && r[i].what != VKA_R_IMG)) continue;
+            uint64_t addr, bytes, run; VkFormat f; uint32_t texel; VkBuffer b; VkDeviceSize o;
+            if (!ibs_res(&r[i], &addr, &bytes, &f, &texel, &b, &o, &run) || run < bytes || !vka_tbuf_ibs_need(1, bytes, 1, vka_tbuf_ibs_aligned(o, vka_tbuf_align(1, texel)))) continue;
+            int shadowed = ibs_find(addr, bytes, f) >= 0;   // already shadowed with this format in the active pass
+            uint64_t n = texel && bytes / texel > mx ? mx * texel : bytes;
+            int same_idx = -1, partial = 0;
+            for (int k = 0; !shadowed && k < g_nibs; k++) {
+                if (!g_ibs[k].primary || g_ibs[k].dst_buf != b) continue;
+                int ov = vka_tbuf_ibs_against(g_ibs[k].dst_off, g_ibs[k].bytes, g_ibs[k].n, o, bytes, n);
+                if (ov == VKTB_IBS_SAME) same_idx = k;
+                else if (ov == VKTB_IBS_PARTIAL) partial = 1;
+            }
+            int step = vka_tbuf_ibs_step(shadowed, same_idx >= 0, partial, g_nibs >= VKTB_IBS_ACT, R.on);
+            if (step == VKTB_IBS_KEEP || step == VKTB_IBS_REFUSE) continue;   // REFUSE: overlapping unaligned bindings in one draw, or a full table: refused cleanly
+            if (step == VKTB_IBS_REUSE) {
+                VkBufferViewCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO, .buffer = g_ibs[same_idx].sh_buf, .format = f, .offset = g_ibs[same_idx].sh_off, .range = n};
+                VkBufferView v = VK_NULL_HANDLE;
+                if (vk.vkCreateBufferView(V.dev, &ci, NULL, &v)) continue;
+                vka_after(vka_fence_last() + 1, tbv_destroy, (void *)(uintptr_t)v);
+                g_ibs[g_nibs++] = (ibs_ent){addr, bytes, n, f, b, g_ibs[same_idx].sh_buf, o, g_ibs[same_idx].sh_off, v, 0, 0};
+                continue;
+            }
+            if (step == VKTB_IBS_END) { vka_rp_end(); ended = 1; }   // the pass end copies its shadows back and empties the table (ibs_flush)
+            if (!ibs_buf_ensure(g_slot)) continue;
+            uint64_t alloc_n = n;
+            for (int st2 = st; st2 < st1; st2++) {
+                if (st2 == 5 || !sh[st2] || !(g_wk.has_stbuf & (1u << st2))) continue;
+                const vka_res *r2 = g_wk.r[st2];
+                for (int j = (st2 == st ? i + 1 : 0); j < g_wk.n[st2]; j++) {
+                    if (r2[j].desc != VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER || !r2[j].tid || (r2[j].what != VKA_R_TBUF && r2[j].what != VKA_R_IMG)) continue;
+                    uint64_t a2, b2_bytes, run2; VkFormat f2; uint32_t tx2; VkBuffer bb2; VkDeviceSize oo2;
+                    if (!ibs_res(&r2[j], &a2, &b2_bytes, &f2, &tx2, &bb2, &oo2, &run2) || b2_bytes != bytes) continue;
+                    if (run2 >= b2_bytes && bb2 == b && oo2 == o) {
+                        uint64_t n2 = tx2 && b2_bytes / tx2 > mx ? mx * tx2 : b2_bytes;
+                        if (n2 > alloc_n) alloc_n = n2;
+                    }
+                }
+            }
+            uint64_t sh_off = vka_tbuf_ibs_align(g_ibs_off[g_slot], sal);
+            if (sh_off + alloc_n > VKTB_IBS_SLOT) { VRED_ONCE("tbuf storage shadow: slot budget (%u bytes) exhausted", (unsigned)VKTB_IBS_SLOT); continue; }
+            VkBufferViewCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO, .buffer = g_ibs_buf[g_slot], .format = f, .offset = sh_off, .range = n};
+            VkBufferView v = VK_NULL_HANDLE;
+            if (vk.vkCreateBufferView(V.dev, &ci, NULL, &v)) continue;
+            vka_after(vka_fence_last() + 1, tbv_destroy, (void *)(uintptr_t)v);
+            if (!copied) vka_barrier(g_cb);   // make prior GPU writes / clears to guest buffer visible to transfer read (also settles pending dispatch barriers)
+            VkBufferCopy c = {o, sh_off, alloc_n};
+            vk.vkCmdCopyBuffer(g_cb, b, g_ibs_buf[g_slot], 1, &c);
+            g_ibs_off[g_slot] = sh_off + alloc_n;
+            g_ibs[g_nibs++] = (ibs_ent){addr, bytes, alloc_n, f, b, g_ibs_buf[g_slot], o, sh_off, v, 0, 1};
+            copied = 1;
+        }
+    }
+    if (copied)
+        vka_barrier_stages(g_cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                           VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+    return ended;
+}
 static int make_images(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int dry) {
     int any = 0, tbuf_gw = vka_tex_gw_tbuf_pending(0, UINT64_MAX);   // PEANUTS: (d is read: the tables below)
     for (int st = 0; st < VKA_NSTAGE; st++) {
@@ -3334,7 +3572,11 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         int on = R.on; vka_rp_end(); (void)on;
         vka_nan_inputs(g_cb, ims, bs, ts, m, tstats);
     }
-    if (!rp_begin(rt, has_rt, sc, has_sc, d, sh, same_targets)) { g_skipped++; return; }   // PEANUTS(upstream-candidate): reuse the target comparison & colour store-op check
+    // decide pass continuity (targets, render-area fit and the colour store-op boundary: rp_open_keeps) BEFORE ibs_prep so rp_begin cannot end the pass & flush prepared shadows
+    if (R.on && g_pass_keep && (g_nibs || (g_wk.has_stbuf & ~(1u << 5))) && !rp_open_keeps(rt, has_rt, sc, has_sc, d, sh, same_targets)) { vka_rp_end(); same_targets = 0; }   // (no shadows: rp_begin decides)
+    if (R.on && g_nibs && (!same_targets || ibs_hazard(sh))) { vka_rp_end(); same_targets = 0; }
+    if (ibs_prep(sh)) same_targets = 0;
+    if (!rp_begin(rt, has_rt, sc, has_sc, d, sh, same_targets)) { if (!R.on) g_nibs = 0; g_skipped++; return; }   // PEANUTS(upstream-candidate): reuse the target comparison & colour store-op check
     if ((R.df || R.sf) && !R.dread && depth_checked_pass != vka_n_rp && depth_sampled(sh, d)) {   // PEANUTS(upstream-candidate): a new pass needs its own scan
         vka_dread_act act = vka_dloop_action(1, depth_writes_d(d), V.fb_loop, VKA_ENV("DM_VK_DLOOP_KEEP", 0));   // PEANUTS: R.dloop / DM_VK_DLOOP_KEEP
         // PEANUTS begin: a pass just begun with a depth / stencil clear (its load op or a late clear) whose first draw samples that depth: the clear is ended first (vka_dfeed_split)
@@ -3433,7 +3675,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     // DM_VK_INSTANCE: a direct indexed draw of one instance with only vertex and pixel shaders, their base modules and no retyped inputs may join the open run (its
     // instanced pipeline stays bound) or start one (decided at the sets, below)
     VkBuffer i_ib = VK_NULL_HANDLE; VkDeviceSize i_io = 0; VkIndexType i_it = VK_INDEX_TYPE_UINT16;
-    int icand = g_inst_on && !mesh && di && !di->ind && !expand && di->instances <= 1 && d->b.base_instance == 0 && sh[1] && !sh[2] && !sh[3] && !sh[4] && !d->rast_discard && !tfc /* PEANUTS: a capture is drawn alone */
+    int icand = g_inst_on && !g_nibs && !mesh && di && !di->ind && !expand && di->instances <= 1 && d->b.base_instance == 0 && sh[1] && !sh[2] && !sh[3] && !sh[4] && !d->rast_discard && !tfc /* PEANUTS: a capture is drawn alone; so is a draw with a storage texel buffer shadow */
                 && V.vin_dyn && !VI.instance_stream && V.max_vin_bindings > INST_BIND && V.props.limits.maxVertexInputAttributes > INST_LOC   // PEANUTS: bounded draw ranges
                 && !(k.vin_u | k.vin_s) && k.fs_variant == DMSH_VK_MOD_BASE && lay.push && vka_enc_on() && inst_ib(di, &i_ib, &i_io, &i_it);
     int ijoin = icand && RUN.open && p == RUN.base.p && DY.valid && DY.pipe == RUN.ipipe && vka_enc_total() == RUN.mark && inst_same_draw(&RUN.base, i_ib, i_io, i_it, di, d);
