@@ -1,0 +1,1026 @@
+# kind: evidence  Ultimate Chicken Horse shaders (Unity Shader / GLSLC in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
+# column 5 records where each key first appears; no PC shader pairing supplied
+package	index	stage	dm_ctl_sha16	source
+vs_data.bin	0	vertex	2ce9c1df5bb80d91	/Data/Resources/unity default resources#GUI/Text Shader#var19.3
+ps_data.bin	0	pixel	5405484cb9dbb659	/Data/Resources/unity default resources#GUI/Text Shader#var19.3
+vs_data.bin	1	vertex	a1a9e8637f319443	/Data/Resources/unity default resources#GUI/Text Shader#var19.4
+ps_data.bin	1	pixel	f9168c52f0c69e23	/Data/Resources/unity default resources#GUI/Text Shader#var19.4
+ps_data.bin	2	pixel	2d2797511c7ddc9e	/Data/Resources/unity default resources#GUI/Text Shader#var19.5
+vs_data.bin	2	vertex	f9240077d4362d18	/Data/Resources/unity default resources#GUI/Text Shader#var19.5
+vs_data.bin	3	vertex	0dcae81018032467	/Data/Resources/unity default resources#GUI/Text Shader#var19.6
+ps_data.bin	3	pixel	d47b6946583f1c1a	/Data/Resources/unity default resources#GUI/Text Shader#var19.6
+vs_data.bin	4	vertex	48a751f38abe5e6d	/Data/Resources/unity default resources#Hidden/FrameDebuggerRenderTargetDisplay#var19.1
+ps_data.bin	4	pixel	aca67c5fafc34884	/Data/Resources/unity default resources#Hidden/FrameDebuggerRenderTargetDisplay#var19.1
+vs_data.bin	5	vertex	2b7d2755e368d992	/Data/Resources/unity default resources#Hidden/FrameDebuggerRenderTargetDisplay#var19.2
+ps_data.bin	5	pixel	b8ed8125f6c35fba	/Data/Resources/unity default resources#Hidden/FrameDebuggerRenderTargetDisplay#var19.2
+ps_data.bin	6	pixel	655415d39081de65	/Data/Resources/unity default resources#Hidden/FrameDebuggerRenderTargetDisplay#var19.3
+vs_data.bin	6	vertex	92a79358cc3c048d	/Data/Resources/unity default resources#Hidden/FrameDebuggerRenderTargetDisplay#var19.3
+vs_data.bin	7	vertex	3d00fdba48dfbe72	/Data/Resources/unity default resources#Hidden/Internal-Colored#var19.3
+ps_data.bin	7	pixel	56bfd9fed6a15211	/Data/Resources/unity default resources#Hidden/Internal-Colored#var19.3
+vs_data.bin	8	vertex	0dbd3469a627bef1	/Data/Resources/unity default resources#Hidden/Internal-Colored#var19.4
+ps_data.bin	8	pixel	e62be5d79325aa58	/Data/Resources/unity default resources#Hidden/Internal-Colored#var19.4
+vs_data.bin	9	vertex	555f7582fae960f1	/Data/Resources/unity default resources#Hidden/Internal-Colored#var19.5
+ps_data.bin	9	pixel	fc14499a6798cd9c	/Data/Resources/unity default resources#Hidden/Internal-Colored#var19.5
+vs_data.bin	10	vertex	9de6aab29503b537	/Data/Resources/unity default resources#Hidden/Internal-Colored#var19.6
+ps_data.bin	10	pixel	fd9a841d4d84be2e	/Data/Resources/unity default resources#Hidden/Internal-Colored#var19.6
+ps_data.bin	11	pixel	16fba254570618a7	/Data/Resources/unity default resources#Hidden/Internal-Loading#var19.3
+vs_data.bin	11	vertex	d40c30c9e80e44a0	/Data/Resources/unity default resources#Hidden/Internal-Loading#var19.3
+ps_data.bin	12	pixel	4791e50a0912611d	/Data/Resources/unity default resources#Hidden/Internal-Loading#var19.4
+vs_data.bin	12	vertex	f28cb72916c44b92	/Data/Resources/unity default resources#Hidden/Internal-Loading#var19.4
+vs_data.bin	13	vertex	6e6c889f2bc37834	/Data/Resources/unity default resources#Hidden/Internal-Loading#var19.5
+ps_data.bin	13	pixel	fcd19b7f5c70c4d8	/Data/Resources/unity default resources#Hidden/Internal-Loading#var19.5
+vs_data.bin	14	vertex	54a9733170f4730b	/Data/Resources/unity default resources#Hidden/Internal-Loading#var19.6
+ps_data.bin	14	pixel	fbaa5e36e0b6fc23	/Data/Resources/unity default resources#Hidden/Internal-Loading#var19.6
+ps_data.bin	15	pixel	69a3c5de29bfc66c	/Data/Resources/unity default resources#Hidden/InternalClear#var19.10
+vs_data.bin	15	vertex	7358a327c9949699	/Data/Resources/unity default resources#Hidden/InternalClear#var19.10
+vs_data.bin	16	vertex	3bc643a5e734971c	/Data/Resources/unity default resources#Hidden/InternalClear#var19.11
+ps_data.bin	16	pixel	6a4bac1bc2a8d71f	/Data/Resources/unity default resources#Hidden/InternalClear#var19.11
+ps_data.bin	17	pixel	68b0134e55f1fe31	/Data/Resources/unity default resources#Hidden/InternalClear#var19.12
+vs_data.bin	17	vertex	b91dd412bdebb906	/Data/Resources/unity default resources#Hidden/InternalClear#var19.12
+vs_data.bin	18	vertex	207006b73f1e8d21	/Data/Resources/unity default resources#Hidden/InternalClear#var19.13
+ps_data.bin	18	pixel	857ad48130d2c0dc	/Data/Resources/unity default resources#Hidden/InternalClear#var19.13
+vs_data.bin	19	vertex	ae35a7961f41cc5d	/Data/Resources/unity default resources#Hidden/InternalClear#var19.14
+ps_data.bin	19	pixel	b7ee014550d23a0f	/Data/Resources/unity default resources#Hidden/InternalClear#var19.14
+vs_data.bin	20	vertex	1e940e51b76fc81f	/Data/Resources/unity default resources#Hidden/InternalClear#var19.15
+ps_data.bin	20	pixel	da7a0c4a94d95f10	/Data/Resources/unity default resources#Hidden/InternalClear#var19.15
+ps_data.bin	21	pixel	2abf66bae200ae62	/Data/Resources/unity default resources#Hidden/InternalClear#var19.16
+vs_data.bin	21	vertex	75dc73a3d338b493	/Data/Resources/unity default resources#Hidden/InternalClear#var19.16
+vs_data.bin	22	vertex	3de60549c9525249	/Data/Resources/unity default resources#Hidden/InternalClear#var19.17
+ps_data.bin	22	pixel	8d7dd5fd1bd4477c	/Data/Resources/unity default resources#Hidden/InternalClear#var19.17
+vs_data.bin	23	vertex	048d1a6426cf4cb5	/Data/Resources/unity default resources#Hidden/InternalClear#var19.18
+ps_data.bin	23	pixel	286bb346227e044c	/Data/Resources/unity default resources#Hidden/InternalClear#var19.18
+ps_data.bin	24	pixel	8ccc927daf1e2ddb	/Data/Resources/unity default resources#Hidden/InternalClear#var19.19
+vs_data.bin	24	vertex	f8bdb63bade5f11d	/Data/Resources/unity default resources#Hidden/InternalClear#var19.19
+vs_data.bin	25	vertex	3ed92eac9b0974a7	/Data/Resources/unity default resources#Hidden/InternalClear#var19.20
+ps_data.bin	25	pixel	db9d5bb0878f0c79	/Data/Resources/unity default resources#Hidden/InternalClear#var19.20
+vs_data.bin	26	vertex	77bca365ed270578	/Data/Resources/unity default resources#Hidden/InternalClear#var19.21
+ps_data.bin	26	pixel	8d597ca18be4d9ff	/Data/Resources/unity default resources#Hidden/InternalClear#var19.21
+vs_data.bin	27	vertex	24272917805e362e	/Data/Resources/unity default resources#Hidden/InternalClear#var19.22
+ps_data.bin	27	pixel	48b80a62deaf7bf8	/Data/Resources/unity default resources#Hidden/InternalClear#var19.22
+ps_data.bin	28	pixel	29b9709cd1bdcb3e	/Data/Resources/unity default resources#Hidden/InternalClear#var19.23
+vs_data.bin	28	vertex	bb8a2acffaa2a755	/Data/Resources/unity default resources#Hidden/InternalClear#var19.23
+ps_data.bin	29	pixel	18c52fbb85a6b30e	/Data/Resources/unity default resources#Hidden/InternalClear#var19.24
+vs_data.bin	29	vertex	42a501cbff833480	/Data/Resources/unity default resources#Hidden/InternalClear#var19.24
+ps_data.bin	30	pixel	6aea9ceba9278277	/Data/Resources/unity default resources#Hidden/InternalClear#var19.25
+vs_data.bin	30	vertex	93e4ff637a12ee08	/Data/Resources/unity default resources#Hidden/InternalClear#var19.25
+vs_data.bin	31	vertex	798b5db160c1e670	/Data/Resources/unity default resources#Hidden/InternalClear#var19.26
+ps_data.bin	31	pixel	d5b2b269bed17bfe	/Data/Resources/unity default resources#Hidden/InternalClear#var19.26
+vs_data.bin	32	vertex	05e351bda7c52d7b	/Data/Resources/unity default resources#Hidden/InternalClear#var19.27
+ps_data.bin	32	pixel	bba091c46af581e5	/Data/Resources/unity default resources#Hidden/InternalClear#var19.27
+ps_data.bin	33	pixel	44e722f5c70ff4d7	/Data/Resources/unity default resources#Hidden/InternalClear#var19.28
+vs_data.bin	33	vertex	501ac6a7ebf64480	/Data/Resources/unity default resources#Hidden/InternalClear#var19.28
+vs_data.bin	34	vertex	3fa20976a9541d72	/Data/Resources/unity default resources#Hidden/InternalClear#var19.29
+ps_data.bin	34	pixel	e65b2bdcb7e8b684	/Data/Resources/unity default resources#Hidden/InternalClear#var19.29
+vs_data.bin	35	vertex	512e8ac896dde46e	/Data/Resources/unity default resources#Hidden/InternalClear#var19.3
+ps_data.bin	35	pixel	dd27d6ea9b8297fe	/Data/Resources/unity default resources#Hidden/InternalClear#var19.3
+vs_data.bin	36	vertex	1f9f479985806808	/Data/Resources/unity default resources#Hidden/InternalClear#var19.30
+ps_data.bin	36	pixel	58d5aefb91775f56	/Data/Resources/unity default resources#Hidden/InternalClear#var19.30
+ps_data.bin	37	pixel	de06763cf7c51d88	/Data/Resources/unity default resources#Hidden/InternalClear#var19.31
+vs_data.bin	37	vertex	ecdeb6e3bd00fa30	/Data/Resources/unity default resources#Hidden/InternalClear#var19.31
+ps_data.bin	38	pixel	abbad0f86edaeef9	/Data/Resources/unity default resources#Hidden/InternalClear#var19.32
+vs_data.bin	38	vertex	edae387694f97aee	/Data/Resources/unity default resources#Hidden/InternalClear#var19.32
+ps_data.bin	39	pixel	37bff7a1058042c9	/Data/Resources/unity default resources#Hidden/InternalClear#var19.33
+vs_data.bin	39	vertex	e05a1f29dfbc8545	/Data/Resources/unity default resources#Hidden/InternalClear#var19.33
+vs_data.bin	40	vertex	bcd26d6592df9a9a	/Data/Resources/unity default resources#Hidden/InternalClear#var19.34
+ps_data.bin	40	pixel	d94dfc2dd2a13a21	/Data/Resources/unity default resources#Hidden/InternalClear#var19.34
+ps_data.bin	41	pixel	0413987c2607f7ef	/Data/Resources/unity default resources#Hidden/InternalClear#var19.4
+vs_data.bin	41	vertex	3ee00115cf171a37	/Data/Resources/unity default resources#Hidden/InternalClear#var19.4
+ps_data.bin	42	pixel	817d7cf521ef9b7d	/Data/Resources/unity default resources#Hidden/InternalClear#var19.5
+vs_data.bin	42	vertex	a5471bddefa6dad3	/Data/Resources/unity default resources#Hidden/InternalClear#var19.5
+vs_data.bin	43	vertex	77dd75e6797d1888	/Data/Resources/unity default resources#Hidden/InternalClear#var19.6
+ps_data.bin	43	pixel	919d3d1c4d33e1c6	/Data/Resources/unity default resources#Hidden/InternalClear#var19.6
+vs_data.bin	44	vertex	5860915b0940d3fc	/Data/Resources/unity default resources#Hidden/InternalClear#var19.7
+ps_data.bin	44	pixel	737f846daec7386a	/Data/Resources/unity default resources#Hidden/InternalClear#var19.7
+ps_data.bin	45	pixel	067bb7fcc127a41e	/Data/Resources/unity default resources#Hidden/InternalClear#var19.8
+vs_data.bin	45	vertex	57a3bcb72c3a3790	/Data/Resources/unity default resources#Hidden/InternalClear#var19.8
+vs_data.bin	46	vertex	140944ac069049ad	/Data/Resources/unity default resources#Hidden/InternalClear#var19.9
+ps_data.bin	46	pixel	8aefb65c776ebf0f	/Data/Resources/unity default resources#Hidden/InternalClear#var19.9
+ps_data.bin	47	pixel	1cec0b59cb2f5978	/Data/Resources/unity default resources#Hidden/InternalErrorShader#var19.3
+vs_data.bin	47	vertex	fc1ab4172913fc65	/Data/Resources/unity default resources#Hidden/InternalErrorShader#var19.3
+ps_data.bin	48	pixel	3dd80412ae138fbc	/Data/Resources/unity default resources#Hidden/InternalErrorShader#var19.4
+vs_data.bin	48	vertex	cde8a7e6ca1a0f23	/Data/Resources/unity default resources#Hidden/InternalErrorShader#var19.4
+ps_data.bin	49	pixel	a6dba14352363908	/Data/Resources/unity default resources#Hidden/InternalErrorShader#var19.5
+vs_data.bin	49	vertex	d9f7cbe32b7c727d	/Data/Resources/unity default resources#Hidden/InternalErrorShader#var19.5
+ps_data.bin	50	pixel	75ea27ca9132e21f	/Data/Resources/unity default resources#Hidden/InternalErrorShader#var19.6
+vs_data.bin	50	vertex	efd9eb0b44326ba6	/Data/Resources/unity default resources#Hidden/InternalErrorShader#var19.6
+cs_data.bin	0	compute	3fc6844d36a5040b	/Data/Resources/unity default resources#Internal-BlendShape#main.0
+cs_data.bin	1	compute	461b59d976ec98fa	/Data/Resources/unity default resources#Internal-BlendShape#main.0
+cs_data.bin	2	compute	7f74e61e80b20152	/Data/Resources/unity default resources#Internal-BlendShape#main.0
+cs_data.bin	3	compute	8eb95218f66194fb	/Data/Resources/unity default resources#Internal-BlendShape#main.0
+cs_data.bin	4	compute	e85e5cf228a10713	/Data/Resources/unity default resources#Internal-BlendShape#main.0
+cs_data.bin	5	compute	f66086d4bc4f545b	/Data/Resources/unity default resources#Internal-BlendShape#main.0
+cs_data.bin	6	compute	03d71187e68c8c1d	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	7	compute	19a41a3d6d98afda	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	8	compute	2239b2d7581d34d4	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	9	compute	32a97aa8caf2e6c1	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	10	compute	34a92fa52a37e07e	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	11	compute	3a763900ee303177	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	12	compute	41e9324b61cc3c9f	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	13	compute	4bd1a80bd2ad336c	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	14	compute	4d2df0d2f5030f82	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	15	compute	4d9b7d4cc6e47e43	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	16	compute	4f36a681134fa22b	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	17	compute	5102d7de72063706	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	18	compute	6d14bcf348106221	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	19	compute	71779fdf52ede0f5	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	20	compute	75fc829fc2c5dd4a	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	21	compute	772fb4479a474862	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	22	compute	962d1189c23418db	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	23	compute	98c72019d3a71f46	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	24	compute	9ccdea9822fd1565	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	25	compute	a2695744dcdde9b3	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	26	compute	b3b256c350641461	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	27	compute	b64af9182c7a8ad4	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	28	compute	ba6e2c30746e5060	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	29	compute	bfca39e9c688d313	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	30	compute	c097dadcdb306a7b	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	31	compute	c71a1932925d1f24	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	32	compute	c90162f67966eabd	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	33	compute	d50a67f1c305770b	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	34	compute	d92f50f409ded88e	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	35	compute	e6e3453ae0671024	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	36	compute	fc9cbda10ff68298	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	37	compute	ff67d9614d5268f1	/Data/Resources/unity default resources#Internal-Skinning#main.0
+cs_data.bin	38	compute	6b150e14fc4cc125	/Data/Resources/unity default resources#Internal-VT-TranslationTableReplace#ReplaceTranslationTable.0
+cs_data.bin	39	compute	092134439ecf515a	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	40	compute	162f9389a99a044e	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	41	compute	1bfd64326e3669d9	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	42	compute	20f54b8c270e61b7	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	43	compute	2268c02728370219	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	44	compute	3aabdc2b7c55cc72	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	45	compute	4691a010cc41e9b3	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	46	compute	5f1361fd0b1af8eb	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	47	compute	7a643fc127a7d970	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	48	compute	9a3066a14c06486b	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	49	compute	b049abc500c6f375	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	50	compute	c3d6aa41a1da8f82	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	51	compute	c7d90289a744d9de	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	52	compute	d76cc1c2502a0788	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	53	compute	e18d397a03aee7a7	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+cs_data.bin	54	compute	fa1fff2baec50a2f	/Data/Resources/unity default resources#Internal-VT-TranslationTableUpsample#Main.0
+vs_data.bin	51	vertex	555ff31b6303d91b	/Data/Resources/unity_builtin_extra#Hidden/BlitCopy#var19.1
+ps_data.bin	51	pixel	f6ee9318f6b303fb	/Data/Resources/unity_builtin_extra#Hidden/BlitCopy#var19.1
+ps_data.bin	52	pixel	7654f06c06af271d	/Data/Resources/unity_builtin_extra#Hidden/BlitCopyDepth#var19.1
+vs_data.bin	52	vertex	c6c10c0c318d3da6	/Data/Resources/unity_builtin_extra#Hidden/BlitCopyDepth#var19.1
+vs_data.bin	53	vertex	0993003debefe127	/Data/Resources/unity_builtin_extra#Hidden/BlitCopyHDRTonemap#var19.1
+ps_data.bin	53	pixel	f5df31f25e4fdc34	/Data/Resources/unity_builtin_extra#Hidden/BlitCopyHDRTonemap#var19.1
+ps_data.bin	54	pixel	2eb36e8a9b1e6cb6	/Data/Resources/unity_builtin_extra#Hidden/BlitCopyWithDepth#var19.1
+vs_data.bin	54	vertex	a33cacd5527c7f64	/Data/Resources/unity_builtin_extra#Hidden/BlitCopyWithDepth#var19.1
+vs_data.bin	55	vertex	3f9b5b3bb3a52f34	/Data/Resources/unity_builtin_extra#Hidden/BlitToDepth#var19.1
+ps_data.bin	55	pixel	510cc0d690bedc43	/Data/Resources/unity_builtin_extra#Hidden/BlitToDepth#var19.1
+vs_data.bin	56	vertex	da502967ca59179b	/Data/Resources/unity_builtin_extra#Hidden/BlitToDepth_MSAA#var19.1
+ps_data.bin	56	pixel	f3cee504e9695d86	/Data/Resources/unity_builtin_extra#Hidden/BlitToDepth_MSAA#var19.1
+vs_data.bin	57	vertex	4b004401534b59c2	/Data/Resources/unity_builtin_extra#Hidden/Compositing#var19.1
+ps_data.bin	57	pixel	d3b03cf55b6b410f	/Data/Resources/unity_builtin_extra#Hidden/Compositing#var19.1
+ps_data.bin	58	pixel	4733b1fc26269b4b	/Data/Resources/unity_builtin_extra#Hidden/ConvertTexture#var19.1
+vs_data.bin	58	vertex	9db5e807a0378c1d	/Data/Resources/unity_builtin_extra#Hidden/ConvertTexture#var19.1
+vs_data.bin	59	vertex	1d06443dcd35b974	/Data/Resources/unity_builtin_extra#Hidden/CubeBlend#var19.1
+ps_data.bin	59	pixel	63b76856a8c4ca4f	/Data/Resources/unity_builtin_extra#Hidden/CubeBlend#var19.1
+vs_data.bin	60	vertex	4678ab707aa39cbc	/Data/Resources/unity_builtin_extra#Hidden/CubeBlend#var19.2
+ps_data.bin	60	pixel	4d382681ff72cf4f	/Data/Resources/unity_builtin_extra#Hidden/CubeBlend#var19.2
+vs_data.bin	61	vertex	02b074531169b865	/Data/Resources/unity_builtin_extra#Hidden/CubeBlur#var19.1
+ps_data.bin	61	pixel	99403e176a536ae1	/Data/Resources/unity_builtin_extra#Hidden/CubeBlur#var19.1
+vs_data.bin	62	vertex	1b7f8de8cecb7b4b	/Data/Resources/unity_builtin_extra#Hidden/CubeBlur#var19.2
+ps_data.bin	62	pixel	7a17cfe0973217e9	/Data/Resources/unity_builtin_extra#Hidden/CubeBlur#var19.2
+ps_data.bin	63	pixel	067875d7467e0287	/Data/Resources/unity_builtin_extra#Hidden/CubeCopy#var19.1
+vs_data.bin	63	vertex	6e8ed892e7050b8a	/Data/Resources/unity_builtin_extra#Hidden/CubeCopy#var19.1
+vs_data.bin	64	vertex	7429ebc30815fdb2	/Data/Resources/unity_builtin_extra#Hidden/CubeCopy#var19.2
+ps_data.bin	64	pixel	762bffe95fd1b574	/Data/Resources/unity_builtin_extra#Hidden/CubeCopy#var19.2
+vs_data.bin	65	vertex	31baebe45fc5daa7	/Data/Resources/unity_builtin_extra#Hidden/Internal-CombineDepthNormals#var19.1
+ps_data.bin	65	pixel	9d0363fdcbe4a923	/Data/Resources/unity_builtin_extra#Hidden/Internal-CombineDepthNormals#var19.1
+vs_data.bin	66	vertex	ae9e401e1a3c2c8d	/Data/Resources/unity_builtin_extra#Hidden/Internal-CubemapToEquirect#var19.1
+ps_data.bin	66	pixel	eb083de8b2723ae5	/Data/Resources/unity_builtin_extra#Hidden/Internal-CubemapToEquirect#var19.1
+ps_data.bin	67	pixel	7983f4f098465e2f	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredReflections#var19.1
+vs_data.bin	67	vertex	e5e4d02f524e4e0d	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredReflections#var19.1
+vs_data.bin	68	vertex	6ea587fa4183610d	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredReflections#var19.3
+ps_data.bin	68	pixel	db256528fbcc42ef	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredReflections#var19.3
+vs_data.bin	69	vertex	3cc9c5a13934cf3f	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredReflections#var19.4
+ps_data.bin	69	pixel	7722085d065d0cff	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredReflections#var19.4
+ps_data.bin	70	pixel	0293030d779bea18	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.11
+vs_data.bin	70	vertex	0c1cd08a58631aad	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.11
+vs_data.bin	71	vertex	3f61e1c671d9c0e6	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.12
+ps_data.bin	71	pixel	52434d0e853ba132	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.12
+vs_data.bin	72	vertex	9c67f7dad5465557	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.13
+ps_data.bin	72	pixel	cd8dd3fe8e8a2f34	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.13
+ps_data.bin	73	pixel	86273a580d74f3d5	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.14
+vs_data.bin	73	vertex	c4f9ec34a27e0e9c	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.14
+vs_data.bin	74	vertex	07535cb20b5beea1	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.15
+ps_data.bin	74	pixel	8cd300f233d79e9d	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.15
+vs_data.bin	75	vertex	22d1cc37cbddc472	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.16
+ps_data.bin	75	pixel	63eb5ae2f55ac43a	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.16
+vs_data.bin	76	vertex	076e0244ee263680	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.17
+ps_data.bin	76	pixel	c8a82332dcdba3cf	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.17
+ps_data.bin	77	pixel	630a44c7d0c96a15	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.18
+vs_data.bin	77	vertex	eb6b298ea94c0cce	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.18
+vs_data.bin	78	vertex	0eb2023dd51f1a12	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.19
+ps_data.bin	78	pixel	108b9812a18b161d	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.19
+ps_data.bin	79	pixel	0478a854050d4937	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.20
+vs_data.bin	79	vertex	29a54666f4b43c86	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.20
+vs_data.bin	80	vertex	090f8d6c6cf10bc8	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.21
+ps_data.bin	80	pixel	09145735c3e0f8d9	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.21
+vs_data.bin	81	vertex	3fc65ad122b9b0cd	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.22
+ps_data.bin	81	pixel	b8e66681f67f3be8	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.22
+vs_data.bin	82	vertex	26c5c01c2c51a48a	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.23
+ps_data.bin	82	pixel	2ba7f08b4c8b8e99	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.23
+vs_data.bin	83	vertex	2e265eddef60e6a7	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.24
+ps_data.bin	83	pixel	360f7360505394d6	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.24
+vs_data.bin	84	vertex	49ef68c177b5004f	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.25
+ps_data.bin	84	pixel	f906bd2af03f45dd	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.25
+vs_data.bin	85	vertex	4b25465f00e93f01	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.26
+ps_data.bin	85	pixel	79fdd548c0bf728e	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.26
+ps_data.bin	86	pixel	41b7d6108a12884e	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.27
+vs_data.bin	86	vertex	9e9d7baa68c3728a	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.27
+ps_data.bin	87	pixel	21d8fb277bc50a17	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.28
+vs_data.bin	87	vertex	778cfba9771a1ea0	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.28
+vs_data.bin	88	vertex	24ee86ed1a693f70	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.29
+ps_data.bin	88	pixel	c21b0614ab31f7a0	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.29
+ps_data.bin	89	pixel	15bce9f05598ab46	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.30
+vs_data.bin	89	vertex	fc945adcc7f1c1b2	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.30
+ps_data.bin	90	pixel	506e994d8988a7f1	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.31
+vs_data.bin	90	vertex	74a7814cc90e71de	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.31
+vs_data.bin	91	vertex	83b229771e9905ad	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.32
+ps_data.bin	91	pixel	9d213088ab225451	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.32
+ps_data.bin	92	pixel	46a1a82fcb33ee65	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.33
+vs_data.bin	92	vertex	9ab7a5d2e7603dcf	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.33
+vs_data.bin	93	vertex	6661b6ce3b7c757c	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.34
+ps_data.bin	93	pixel	e7e8c091025a4ab5	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.34
+vs_data.bin	94	vertex	080794c48381606b	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.35
+ps_data.bin	94	pixel	1001f04825e2bfef	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.35
+ps_data.bin	95	pixel	1e328c37ae180b64	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.36
+vs_data.bin	95	vertex	c0f4bb2e33f71a07	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.36
+vs_data.bin	96	vertex	81c698264df29169	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.38
+ps_data.bin	96	pixel	8b2015c38d4e78b7	/Data/Resources/unity_builtin_extra#Hidden/Internal-DeferredShading#var19.38
+vs_data.bin	97	vertex	0523d129e8c7138d	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.1
+ps_data.bin	97	pixel	465fa616c8a736f9	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.1
+vs_data.bin	98	vertex	2598ad6eb7736af7	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.11
+ps_data.bin	98	pixel	e2e75d9e00ce1a4c	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.11
+ps_data.bin	99	pixel	a9e48b06361ed65f	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.12
+vs_data.bin	99	vertex	b8411861ccba9e8b	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.12
+vs_data.bin	100	vertex	5e59dc17cb55f665	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.14
+ps_data.bin	100	pixel	ababee786bf5ce92	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.14
+vs_data.bin	101	vertex	bc210b36a45ad171	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.15
+ps_data.bin	101	pixel	fa3f54f7e2ee4d29	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.15
+ps_data.bin	102	pixel	0ff542905dee13ee	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.17
+vs_data.bin	102	vertex	f69c9ae0607c2acb	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.17
+ps_data.bin	103	pixel	72dba40a67dfb216	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.3
+vs_data.bin	103	vertex	e1c9332ccb01b3be	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.3
+vs_data.bin	104	vertex	7cb83dd559946cdd	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.5
+ps_data.bin	104	pixel	acd327252737b4c0	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.5
+ps_data.bin	105	pixel	0d1684a0c068aa4e	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.7
+vs_data.bin	105	vertex	f71853f389ff6576	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.7
+ps_data.bin	106	pixel	2ecf2e353f5f2d09	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.9
+vs_data.bin	106	vertex	578080357c8658da	/Data/Resources/unity_builtin_extra#Hidden/Internal-DepthNormalsTexture#var19.9
+vs_data.bin	107	vertex	2bd8cd2c1f1102ba	/Data/Resources/unity_builtin_extra#Hidden/Internal-Flare#var19.1
+ps_data.bin	107	pixel	5bdf9d64a19fcec3	/Data/Resources/unity_builtin_extra#Hidden/Internal-Flare#var19.1
+ps_data.bin	108	pixel	15ec43a57fba6714	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUIRoundedRect#var19.1
+vs_data.bin	108	vertex	77b9a3ce86d70edf	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUIRoundedRect#var19.1
+ps_data.bin	109	pixel	0e1bdcaafa9d042d	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUIRoundedRect#var19.2
+vs_data.bin	109	vertex	b8e4c13e76034d7a	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUIRoundedRect#var19.2
+ps_data.bin	110	pixel	7e7a0ddb0e4228f8	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUIRoundedRectWithColorPerBorder#var19.1
+vs_data.bin	110	vertex	827422845ecff3ce	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUIRoundedRectWithColorPerBorder#var19.1
+ps_data.bin	111	pixel	3f4c773b393c216b	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUIRoundedRectWithColorPerBorder#var19.2
+vs_data.bin	111	vertex	5dcabd68015cccef	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUIRoundedRectWithColorPerBorder#var19.2
+ps_data.bin	112	pixel	d2858c6f12cd8763	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITexture#var19.1
+vs_data.bin	112	vertex	e32bda6ea3b1635d	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITexture#var19.1
+vs_data.bin	113	vertex	8f40f90de59f3da4	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITexture#var19.2
+ps_data.bin	113	pixel	94cb7ce0192d2ff9	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITexture#var19.2
+vs_data.bin	114	vertex	b2f944e348d1a314	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureBlit#var19.1
+ps_data.bin	114	pixel	e4613f0d918a52d0	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureBlit#var19.1
+vs_data.bin	115	vertex	77b7e41c80855dfc	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureBlit#var19.2
+ps_data.bin	115	pixel	ea13f52b9ce7eae2	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureBlit#var19.2
+ps_data.bin	116	pixel	619501ae5ce32810	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureClip#var19.1
+vs_data.bin	116	vertex	ad7e37be64bd7620	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureClip#var19.1
+vs_data.bin	117	vertex	8e5e3424123c9359	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureClip#var19.2
+ps_data.bin	117	pixel	d0870c8775e62e5e	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureClip#var19.2
+ps_data.bin	118	pixel	4de12767fb1ac344	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureClipText#var19.1
+vs_data.bin	118	vertex	d6898d81b71a25f8	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureClipText#var19.1
+ps_data.bin	119	pixel	1dc7f03f56e0aa99	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureClipText#var19.2
+vs_data.bin	119	vertex	e10623fc6d49b8fe	/Data/Resources/unity_builtin_extra#Hidden/Internal-GUITextureClipText#var19.2
+ps_data.bin	120	pixel	b1673da674304830	/Data/Resources/unity_builtin_extra#Hidden/Internal-Halo#var19.1
+vs_data.bin	120	vertex	dfeab60d4e29e79b	/Data/Resources/unity_builtin_extra#Hidden/Internal-Halo#var19.1
+ps_data.bin	121	pixel	78f1617ef971347c	/Data/Resources/unity_builtin_extra#Hidden/Internal-MotionVectors#var19.1
+vs_data.bin	121	vertex	dbcf669e65b8ab21	/Data/Resources/unity_builtin_extra#Hidden/Internal-MotionVectors#var19.1
+ps_data.bin	122	pixel	b3383cf64faf7304	/Data/Resources/unity_builtin_extra#Hidden/Internal-MotionVectors#var19.3
+vs_data.bin	122	vertex	b3be9f3cfe63f6c3	/Data/Resources/unity_builtin_extra#Hidden/Internal-MotionVectors#var19.3
+ps_data.bin	123	pixel	561d4d79d565cc6a	/Data/Resources/unity_builtin_extra#Hidden/Internal-MotionVectors#var19.4
+vs_data.bin	123	vertex	71c800cadcf621cc	/Data/Resources/unity_builtin_extra#Hidden/Internal-MotionVectors#var19.4
+ps_data.bin	124	pixel	1fc642037e552bd1	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.1
+vs_data.bin	124	vertex	cb469ff2deb83299	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.1
+ps_data.bin	125	pixel	54da322363bf83fd	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.11
+vs_data.bin	125	vertex	925cb69086cceab9	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.11
+ps_data.bin	126	pixel	5ba4822b246b924a	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.12
+vs_data.bin	126	vertex	e7367c35adb68910	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.12
+ps_data.bin	127	pixel	6f81b7d9db75d72f	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.13
+vs_data.bin	127	vertex	cf567bfac1af7747	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.13
+ps_data.bin	128	pixel	436dad452cbd9813	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.15
+vs_data.bin	128	vertex	e09121d22edd405b	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.15
+ps_data.bin	129	pixel	31ae133dbe92705d	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.17
+vs_data.bin	129	vertex	954b7c34ccc95ea0	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.17
+ps_data.bin	130	pixel	10b0f4bd0b308867	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.3
+vs_data.bin	130	vertex	bf0765a603c7cdc9	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.3
+vs_data.bin	131	vertex	550dcf8b1c63d57e	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.5
+ps_data.bin	131	pixel	55bf3d9f05a42cb2	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.5
+vs_data.bin	132	vertex	5fd795240eb26a08	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.7
+ps_data.bin	132	pixel	b59e157fd2eae792	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.7
+ps_data.bin	133	pixel	1414a7bbb26a9a63	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.9
+vs_data.bin	133	vertex	4ba1a0287de023ab	/Data/Resources/unity_builtin_extra#Hidden/Internal-ODSWorldTexture#var19.9
+vs_data.bin	134	vertex	f97e2908d0e2ff8a	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.11
+ps_data.bin	134	pixel	fd249a3a42ed86f5	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.11
+ps_data.bin	135	pixel	5b788c78fcc1730d	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.12
+vs_data.bin	135	vertex	84f5d16bdafad0ca	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.12
+ps_data.bin	136	pixel	1a1453cce970076f	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.13
+vs_data.bin	136	vertex	63d670c590ccb82d	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.13
+vs_data.bin	137	vertex	1f5e0f25ae8bb516	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.14
+ps_data.bin	137	pixel	7e74b5ffac2a935f	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.14
+ps_data.bin	138	pixel	2b4b9833fa91aa3f	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.15
+vs_data.bin	138	vertex	daee3dbc0a7e1f67	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.15
+vs_data.bin	139	vertex	99d876c0660a1773	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.16
+ps_data.bin	139	pixel	fbbaa61b7301a38c	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.16
+ps_data.bin	140	pixel	18227467c42bdb36	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.17
+vs_data.bin	140	vertex	5d149565d3415937	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.17
+vs_data.bin	141	vertex	efe6010381456326	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.18
+ps_data.bin	141	pixel	fe5c2ef5d1f6e24f	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.18
+ps_data.bin	142	pixel	35336395d4dcb1e2	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.19
+vs_data.bin	142	vertex	6ec8a54d6ae01e67	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.19
+ps_data.bin	143	pixel	0372e481ed2dcbcb	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.20
+vs_data.bin	143	vertex	9249c29250daf0bf	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.20
+ps_data.bin	144	pixel	a586ce4808856721	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.21
+vs_data.bin	144	vertex	ff1fd2d12e754b03	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.21
+ps_data.bin	145	pixel	25911da8b6400b0c	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.22
+vs_data.bin	145	vertex	5b7d8e20e5a8d3e7	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.22
+ps_data.bin	146	pixel	b726cfe4f0fce270	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.23
+vs_data.bin	146	vertex	d3d46e5c3e6113d7	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.23
+ps_data.bin	147	pixel	642ed50141c97214	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.24
+vs_data.bin	147	vertex	ce46db91553d1487	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.24
+ps_data.bin	148	pixel	97a6c42dcbded632	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.25
+vs_data.bin	148	vertex	ee5a93a1eab09a06	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.25
+vs_data.bin	149	vertex	5c4d3bd3be23fb77	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.26
+ps_data.bin	149	pixel	9d659bd69d486df2	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.26
+ps_data.bin	150	pixel	4ae21ee7962590d0	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.27
+vs_data.bin	150	vertex	bc472ae772e0ee73	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.27
+ps_data.bin	151	pixel	17b1f4bbc4ffdf72	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.28
+vs_data.bin	151	vertex	f95807c32e66225b	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.28
+vs_data.bin	152	vertex	584b0a037e00b593	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.29
+ps_data.bin	152	pixel	ea968ea447c84880	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.29
+vs_data.bin	153	vertex	9a4b4398fb5d8e89	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.30
+ps_data.bin	153	pixel	a1c822ab02ad837a	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.30
+vs_data.bin	154	vertex	59456e4d1efb2dda	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.31
+ps_data.bin	154	pixel	9bc35afccddc22b8	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.31
+ps_data.bin	155	pixel	222747d2e1644d73	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.32
+vs_data.bin	155	vertex	e3ddab9ea8e6a4a2	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.32
+vs_data.bin	156	vertex	626007062966823a	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.33
+ps_data.bin	156	pixel	929a745c799d66f9	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.33
+ps_data.bin	157	pixel	62f60b0ccf4c13b9	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.34
+vs_data.bin	157	vertex	98a50d7ac5562118	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.34
+ps_data.bin	158	pixel	8dc18b074518097c	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.35
+vs_data.bin	158	vertex	d47727cd4d9177fd	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.35
+vs_data.bin	159	vertex	9dbd95c73df68a90	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.36
+ps_data.bin	159	pixel	c5e323411421026f	/Data/Resources/unity_builtin_extra#Hidden/Internal-PrePassLighting#var19.36
+ps_data.bin	160	pixel	90c1f72dba080e97	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.10
+vs_data.bin	160	vertex	cc0df3b4c5cea959	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.10
+vs_data.bin	161	vertex	8f558371643cd734	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.11
+ps_data.bin	161	pixel	d951c6e35ea72d6a	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.11
+ps_data.bin	162	pixel	31e13b855f83687e	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.12
+vs_data.bin	162	vertex	77339eb119f0855a	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.12
+ps_data.bin	163	pixel	326a34a0a0bfb4a6	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.13
+vs_data.bin	163	vertex	fa330ebb230cd92b	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.13
+vs_data.bin	164	vertex	58022f61f2e70cec	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.17
+ps_data.bin	164	pixel	9441ed6125c4a84d	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.17
+vs_data.bin	165	vertex	8c2bbab69882e833	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.18
+ps_data.bin	165	pixel	be0c6b2b707d4b21	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.18
+ps_data.bin	166	pixel	672225f1fe3e53d9	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.19
+vs_data.bin	166	vertex	bd1ffd354d57e42c	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.19
+ps_data.bin	167	pixel	b914711a4d2a20e0	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.20
+vs_data.bin	167	vertex	c4008ebe1600e607	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.20
+ps_data.bin	168	pixel	7183337545ff5125	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.24
+vs_data.bin	168	vertex	f85911ac9418e051	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.24
+ps_data.bin	169	pixel	1868616c1f9a139d	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.25
+vs_data.bin	169	vertex	2077363a8e7db022	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.25
+vs_data.bin	170	vertex	402080e9a01d293a	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.26
+ps_data.bin	170	pixel	e606a841fc17e179	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.26
+vs_data.bin	171	vertex	285a194ad33df6ca	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.27
+ps_data.bin	171	pixel	d080dac3d6cedf4b	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.27
+ps_data.bin	172	pixel	44b7c6d4afac26fb	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.3
+vs_data.bin	172	vertex	b36edf4e1f45345a	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.3
+vs_data.bin	173	vertex	15656363bd24424c	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.4
+ps_data.bin	173	pixel	4d5637762d01c13a	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.4
+ps_data.bin	174	pixel	1b4836b63789f897	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.5
+vs_data.bin	174	vertex	ffba502b1b323f55	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.5
+ps_data.bin	175	pixel	a0370ee642235e67	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.6
+vs_data.bin	175	vertex	dfdfa14a79bee153	/Data/Resources/unity_builtin_extra#Hidden/Internal-ScreenSpaceShadows#var19.6
+ps_data.bin	176	pixel	b51daf93cc686fd8	/Data/Resources/unity_builtin_extra#Hidden/Internal-StencilWrite#var19.1
+vs_data.bin	176	vertex	f4d7bf5e713d434f	/Data/Resources/unity_builtin_extra#Hidden/Internal-StencilWrite#var19.1
+vs_data.bin	177	vertex	911aabb61f068087	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRAtlasBlitCopy#var19.1
+ps_data.bin	177	pixel	f6aeee340e9be080	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRAtlasBlitCopy#var19.1
+ps_data.bin	178	pixel	20b73762cea3a690	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRDefault#var19.1
+vs_data.bin	178	vertex	654dcefc002ed63a	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRDefault#var19.1
+vs_data.bin	179	vertex	01a42c76b80ea8d4	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRDefault#var19.3
+ps_data.bin	179	pixel	2f3709c9c8199c6b	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRDefault#var19.3
+ps_data.bin	180	pixel	9bf93107c9e3afaf	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRDefaultWorld#var19.1
+vs_data.bin	180	vertex	d1256574d425101f	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRDefaultWorld#var19.1
+ps_data.bin	181	pixel	34dfed8b2b40ed22	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRDefaultWorld#var19.3
+vs_data.bin	181	vertex	d5b8868fe7d29299	/Data/Resources/unity_builtin_extra#Hidden/Internal-UIRDefaultWorld#var19.3
+vs_data.bin	182	vertex	94203af2020c551a	/Data/Resources/unity_builtin_extra#Hidden/TextCore/Distance Field SSD#var19.1
+ps_data.bin	182	pixel	c862bafd105408ab	/Data/Resources/unity_builtin_extra#Hidden/TextCore/Distance Field SSD#var19.1
+vs_data.bin	183	vertex	72827ba46d517a32	/Data/Resources/unity_builtin_extra#Hidden/VR/BlitFromTex2DToTexArraySlice#var19.1
+ps_data.bin	183	pixel	a4ed02865bf7c19c	/Data/Resources/unity_builtin_extra#Hidden/VR/BlitFromTex2DToTexArraySlice#var19.1
+gs_data.bin	0	geometry	016eac6a6ed94003	/Data/Resources/unity_builtin_extra#Hidden/VR/BlitFromTex2DToTexArraySlice#var19.3
+ps_data.bin	184	pixel	28adb2d5e7dd6a7c	/Data/Resources/unity_builtin_extra#Hidden/VR/BlitFromTex2DToTexArraySlice#var19.3
+vs_data.bin	184	vertex	dd84d319b72e9eea	/Data/Resources/unity_builtin_extra#Hidden/VR/BlitFromTex2DToTexArraySlice#var19.3
+ps_data.bin	185	pixel	9b3b75de8b568660	/Data/Resources/unity_builtin_extra#Hidden/VR/BlitTexArraySlice#var19.1
+vs_data.bin	185	vertex	c76ba733c1746838	/Data/Resources/unity_builtin_extra#Hidden/VR/BlitTexArraySlice#var19.1
+vs_data.bin	186	vertex	e8d4533e8aa56780	/Data/Resources/unity_builtin_extra#Hidden/VideoComposite#var19.1
+ps_data.bin	186	pixel	f7bb9da3aeb2771c	/Data/Resources/unity_builtin_extra#Hidden/VideoComposite#var19.1
+vs_data.bin	187	vertex	02cd9c6cee63f063	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.1
+ps_data.bin	187	pixel	dd7343916e58e479	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.1
+ps_data.bin	188	pixel	1a1ecff35b5db2ee	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.10
+vs_data.bin	188	vertex	fa762b380e377dbe	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.10
+vs_data.bin	189	vertex	6bbd17cd58a8edfd	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.12
+ps_data.bin	189	pixel	be62983b4c415bd3	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.12
+vs_data.bin	190	vertex	8917e8d6f0e0dbd3	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.13
+ps_data.bin	190	pixel	f7ede6004598b905	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.13
+ps_data.bin	191	pixel	a1d60419d61a410a	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.14
+vs_data.bin	191	vertex	d8db8e836e702dda	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.14
+vs_data.bin	192	vertex	0bdb7ae0583a40b0	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.15
+ps_data.bin	192	pixel	3628ebe830ad0ac5	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.15
+vs_data.bin	193	vertex	850d93c370a7d19c	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.16
+ps_data.bin	193	pixel	c0d6b387d2a6131d	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.16
+vs_data.bin	194	vertex	39669cec255ca597	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.2
+ps_data.bin	194	pixel	4613112598bef9ca	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.2
+vs_data.bin	195	vertex	239833675b7ccec3	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.3
+ps_data.bin	195	pixel	8e047963444038ec	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.3
+ps_data.bin	196	pixel	1222e8c3e2ca64c6	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.4
+vs_data.bin	196	vertex	b805165f25dc5407	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.4
+ps_data.bin	197	pixel	5a4cd4d6e6fed944	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.5
+vs_data.bin	197	vertex	6989135deb18e9dc	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.5
+ps_data.bin	198	pixel	20e55e1d874e343d	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.6
+vs_data.bin	198	vertex	4e092c3196aef793	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.6
+vs_data.bin	199	vertex	0b5a6da821bda0df	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.7
+ps_data.bin	199	pixel	5a0d595a1d628e64	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.7
+vs_data.bin	200	vertex	5258f970ce81e130	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.8
+ps_data.bin	200	pixel	f83e9d4ceb318b6f	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.8
+ps_data.bin	201	pixel	b79b3667ddb6e275	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.9
+vs_data.bin	201	vertex	cf1a3c2c4185208a	/Data/Resources/unity_builtin_extra#Hidden/VideoDecode#var19.9
+vs_data.bin	202	vertex	92977edce6e79640	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.10
+ps_data.bin	202	pixel	9c63dbc23ec08810	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.10
+vs_data.bin	203	vertex	20e960ea127d04c3	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.11
+ps_data.bin	203	pixel	499227b61fbe3dd5	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.11
+vs_data.bin	204	vertex	2d20f7b8e0e67df5	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.12
+ps_data.bin	204	pixel	80dd33b64cc7f4c5	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.12
+ps_data.bin	205	pixel	4d8adc1fa27d67c4	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.13
+vs_data.bin	205	vertex	79fef170b7443b4d	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.13
+vs_data.bin	206	vertex	2eeee105764ac8ba	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.18
+ps_data.bin	206	pixel	64ef9129c4db1e33	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.18
+vs_data.bin	207	vertex	2cd1754318c1408d	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.19
+ps_data.bin	207	pixel	fe4e510192315811	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.19
+ps_data.bin	208	pixel	93e5d41d529cbe20	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.20
+vs_data.bin	208	vertex	c1f210deb4ab0a47	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.20
+vs_data.bin	209	vertex	378313fe0c3f8822	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.21
+ps_data.bin	209	pixel	e1f0c02177f59d2b	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.21
+vs_data.bin	210	vertex	01829f4d5e6c0b52	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.22
+ps_data.bin	210	pixel	f342aacf06956263	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.22
+vs_data.bin	211	vertex	ab289ee4b5fb62e3	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.24
+ps_data.bin	211	pixel	f0aa2d7b33936c13	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.24
+ps_data.bin	212	pixel	dedf339a2f21b7bf	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.26
+vs_data.bin	212	vertex	f77b8f2e042720b5	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.26
+vs_data.bin	213	vertex	d23029ecf740a84a	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.27
+ps_data.bin	213	pixel	dcfc933a116a8ec8	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.27
+ps_data.bin	214	pixel	3b45ddd9bd86c372	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.28
+vs_data.bin	214	vertex	71efc11313cce96f	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.28
+ps_data.bin	215	pixel	8c727b62def65eb5	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.29
+vs_data.bin	215	vertex	a47218d6db71cdb9	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.29
+vs_data.bin	216	vertex	296e5368d6ae43e8	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.32
+ps_data.bin	216	pixel	d307f733486d0527	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.32
+vs_data.bin	217	vertex	1917248adfab856d	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.33
+ps_data.bin	217	pixel	23c5dcceeaeb0e8b	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.33
+ps_data.bin	218	pixel	37e906a64caff336	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.34
+vs_data.bin	218	vertex	4b026beb4a8d9626	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.34
+vs_data.bin	219	vertex	31ccbc8321bbc1d8	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.35
+ps_data.bin	219	pixel	a13c78273a9782eb	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.35
+vs_data.bin	220	vertex	52c8a863e5e0c859	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.6
+ps_data.bin	220	pixel	9210fdce126b003b	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.6
+vs_data.bin	221	vertex	10853f829d07f879	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.7
+ps_data.bin	221	pixel	dd5c874c31af7327	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.7
+ps_data.bin	222	pixel	258b39d2887a56af	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.8
+vs_data.bin	222	vertex	ac4bc992e181b932	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.8
+ps_data.bin	223	pixel	a68dd115fad1f175	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.9
+vs_data.bin	223	vertex	bc8c4d23b522e5e0	/Data/Resources/unity_builtin_extra#Legacy Shaders/Diffuse#var19.9
+ps_data.bin	224	pixel	7181c2b9c8e897e2	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.10
+vs_data.bin	224	vertex	d61afccbbd91c655	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.10
+ps_data.bin	225	pixel	3e8ea94723695cc8	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.3
+vs_data.bin	225	vertex	c3cd69beb854f938	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.3
+ps_data.bin	226	pixel	b6bbd02a6c0c725e	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.4
+vs_data.bin	226	vertex	c5cb471127b1c282	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.4
+ps_data.bin	227	pixel	7692c8bf4bcc0b97	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.5
+vs_data.bin	227	vertex	a49bb735601e7b53	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.5
+vs_data.bin	228	vertex	72a2dedf59ab72dc	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.7
+ps_data.bin	228	pixel	d379ae4febe79225	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.7
+vs_data.bin	229	vertex	133b22b251d21ad5	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.9
+ps_data.bin	229	pixel	a093a19ec2114fdc	/Data/Resources/unity_builtin_extra#Legacy Shaders/VertexLit#var19.9
+vs_data.bin	230	vertex	33ca4870e84a6e52	/Data/Resources/unity_builtin_extra#Sprites/Mask#var19.2
+ps_data.bin	230	pixel	ec04ceaef0c96d50	/Data/Resources/unity_builtin_extra#Sprites/Mask#var19.2
+vs_data.bin	231	vertex	7aeb1a306652dd01	/Data/Resources/unity_builtin_extra#Sprites/Mask#var19.3
+ps_data.bin	231	pixel	b00fecdcdb4160f3	/Data/Resources/unity_builtin_extra#Sprites/Mask#var19.3
+vs_data.bin	232	vertex	643a6213bd53a2e4	/Data/Resources/unity_builtin_extra#UI/Default#var19.2
+ps_data.bin	232	pixel	ea0df899b1760752	/Data/Resources/unity_builtin_extra#UI/Default#var19.2
+ps_data.bin	233	pixel	26fdb524dcb59c49	/Data/Resources/unity_builtin_extra#UI/Default#var19.3
+vs_data.bin	233	vertex	4f5504a71b958a5b	/Data/Resources/unity_builtin_extra#UI/Default#var19.3
+ps_data.bin	234	pixel	4414807cf9db2c8f	/Data/Resources/unity_builtin_extra#UI/Default#var19.4
+vs_data.bin	234	vertex	96a4092d32f35ad0	/Data/Resources/unity_builtin_extra#UI/Default#var19.4
+ps_data.bin	235	pixel	1edb80688bd8756b	/Data/Resources/unity_builtin_extra#UI/Default#var19.5
+vs_data.bin	235	vertex	67610aab8e689c08	/Data/Resources/unity_builtin_extra#UI/Default#var19.5
+vs_data.bin	236	vertex	171bf7290c158a83	/Data/globalgamemanagers.assets#Sprites/Default#var19.2
+ps_data.bin	236	pixel	e24e7256b5bf642c	/Data/globalgamemanagers.assets#Sprites/Default#var19.2
+ps_data.bin	237	pixel	48263264f401747d	/Data/globalgamemanagers.assets#Sprites/Default#var19.3
+vs_data.bin	237	vertex	db2046505baf7ebf	/Data/globalgamemanagers.assets#Sprites/Default#var19.3
+ps_data.bin	238	pixel	21eebf59bb836f67	/Data/resources.assets#Legacy Shaders/Particles/Alpha Blended#var19.2
+vs_data.bin	238	vertex	b13a9bd3c4ff46bd	/Data/resources.assets#Legacy Shaders/Particles/Alpha Blended#var19.2
+ps_data.bin	239	pixel	104a93e07b557091	/Data/resources.assets#Legacy Shaders/Particles/Alpha Blended#var19.3
+vs_data.bin	239	vertex	43d61f9d8a883dc0	/Data/resources.assets#Legacy Shaders/Particles/Alpha Blended#var19.3
+vs_data.bin	240	vertex	c0579387f157b59c	/Data/resources.assets#Legacy Shaders/Particles/Anim Alpha Blended#var19.2
+ps_data.bin	240	pixel	ec020ccb8b813a64	/Data/resources.assets#Legacy Shaders/Particles/Anim Alpha Blended#var19.2
+vs_data.bin	241	vertex	0365bf5de5f926ed	/Data/resources.assets#Legacy Shaders/Particles/Anim Alpha Blended#var19.3
+ps_data.bin	241	pixel	f73db468bb57556e	/Data/resources.assets#Legacy Shaders/Particles/Anim Alpha Blended#var19.3
+vs_data.bin	242	vertex	cc298763b698a5c0	/Data/resources.assets#Legacy Shaders/Transparent/VertexLit#var19.3
+ps_data.bin	242	pixel	fc1594999393cc4b	/Data/resources.assets#Legacy Shaders/Transparent/VertexLit#var19.3
+ps_data.bin	243	pixel	3888fcee01f1660a	/Data/resources.assets#Legacy Shaders/Transparent/VertexLit#var19.4
+vs_data.bin	243	vertex	9575c142d967718d	/Data/resources.assets#Legacy Shaders/Transparent/VertexLit#var19.4
+ps_data.bin	244	pixel	51bfdac53faeb1a6	/Data/resources.assets#Legacy Shaders/Transparent/VertexLit#var19.5
+vs_data.bin	244	vertex	5d1cedb823a42062	/Data/resources.assets#Legacy Shaders/Transparent/VertexLit#var19.5
+vs_data.bin	245	vertex	bcea85c256286dd8	/Data/resources.assets#Legacy Shaders/Transparent/VertexLit#var19.7
+ps_data.bin	245	pixel	c94d3d01ac97eb24	/Data/resources.assets#Legacy Shaders/Transparent/VertexLit#var19.7
+ps_data.bin	246	pixel	df7583d45b8a029b	/Data/resources.assets#Particles/Anim Alpha Blended (Clamped)#var19.2
+vs_data.bin	246	vertex	e4f33cbd52f4f5ff	/Data/resources.assets#Particles/Anim Alpha Blended (Clamped)#var19.2
+vs_data.bin	247	vertex	be59c74a5e889f21	/Data/resources.assets#Particles/Anim Alpha Blended (Clamped)#var19.3
+ps_data.bin	247	pixel	e7edbec305881f43	/Data/resources.assets#Particles/Anim Alpha Blended (Clamped)#var19.3
+ps_data.bin	248	pixel	5b4ef911ec702507	/Data/resources.assets#Sprites/Diffuse#var19.10
+vs_data.bin	248	vertex	f310e3965d0ad1e9	/Data/resources.assets#Sprites/Diffuse#var19.10
+vs_data.bin	249	vertex	cd8f7c489d279e8d	/Data/resources.assets#Sprites/Diffuse#var19.11
+ps_data.bin	249	pixel	fa4622f3ab1badc1	/Data/resources.assets#Sprites/Diffuse#var19.11
+ps_data.bin	250	pixel	030faab633329dbc	/Data/resources.assets#Sprites/Diffuse#var19.12
+vs_data.bin	250	vertex	0f9640c5cb2fbdd9	/Data/resources.assets#Sprites/Diffuse#var19.12
+vs_data.bin	251	vertex	a9114b3b8a4a01f8	/Data/resources.assets#Sprites/Diffuse#var19.13
+ps_data.bin	251	pixel	fb5e67af44bb8bca	/Data/resources.assets#Sprites/Diffuse#var19.13
+ps_data.bin	252	pixel	4479f73978c055fc	/Data/resources.assets#Sprites/Diffuse#var19.14
+vs_data.bin	252	vertex	ba0f9bb34a17ca82	/Data/resources.assets#Sprites/Diffuse#var19.14
+vs_data.bin	253	vertex	2b641888cfe20d38	/Data/resources.assets#Sprites/Diffuse#var19.15
+ps_data.bin	253	pixel	86bb37ce5ae08c11	/Data/resources.assets#Sprites/Diffuse#var19.15
+ps_data.bin	254	pixel	4c44efbb0f29a65c	/Data/resources.assets#Sprites/Diffuse#var19.16
+vs_data.bin	254	vertex	e08c7861f42ffaf8	/Data/resources.assets#Sprites/Diffuse#var19.16
+ps_data.bin	255	pixel	07b440030783bc91	/Data/resources.assets#Sprites/Diffuse#var19.17
+vs_data.bin	255	vertex	1f7b6fb7bf5daa08	/Data/resources.assets#Sprites/Diffuse#var19.17
+ps_data.bin	256	pixel	3f7362eac37ec3a6	/Data/resources.assets#Sprites/Diffuse#var19.18
+vs_data.bin	256	vertex	4e9d258cea024a02	/Data/resources.assets#Sprites/Diffuse#var19.18
+ps_data.bin	257	pixel	34ae2da08ac96289	/Data/resources.assets#Sprites/Diffuse#var19.19
+vs_data.bin	257	vertex	ecbb5c17257177ca	/Data/resources.assets#Sprites/Diffuse#var19.19
+vs_data.bin	258	vertex	519b2b637bcce764	/Data/resources.assets#Sprites/Diffuse#var19.20
+ps_data.bin	258	pixel	525a1ad4083b1478	/Data/resources.assets#Sprites/Diffuse#var19.20
+ps_data.bin	259	pixel	118ff5684a9027c5	/Data/resources.assets#Sprites/Diffuse#var19.21
+vs_data.bin	259	vertex	e36624c9554898c3	/Data/resources.assets#Sprites/Diffuse#var19.21
+ps_data.bin	260	pixel	2f784a7b2a847b74	/Data/resources.assets#Sprites/Diffuse#var19.22
+vs_data.bin	260	vertex	eac615956b5690df	/Data/resources.assets#Sprites/Diffuse#var19.22
+vs_data.bin	261	vertex	e1c5c58667f995c3	/Data/resources.assets#Sprites/Diffuse#var19.23
+ps_data.bin	261	pixel	ec7ff8d4cf50fd2b	/Data/resources.assets#Sprites/Diffuse#var19.23
+vs_data.bin	262	vertex	942c7f69eed6a83a	/Data/resources.assets#Sprites/Diffuse#var19.32
+ps_data.bin	262	pixel	9cb8f3b6c8b3daf3	/Data/resources.assets#Sprites/Diffuse#var19.32
+vs_data.bin	263	vertex	8495e82e912ee5c6	/Data/resources.assets#Sprites/Diffuse#var19.33
+ps_data.bin	263	pixel	dc983ebda210166d	/Data/resources.assets#Sprites/Diffuse#var19.33
+vs_data.bin	264	vertex	383f39b8219d250a	/Data/resources.assets#Sprites/Diffuse#var19.34
+ps_data.bin	264	pixel	87728627aca12061	/Data/resources.assets#Sprites/Diffuse#var19.34
+vs_data.bin	265	vertex	0109fd715c705438	/Data/resources.assets#Sprites/Diffuse#var19.35
+ps_data.bin	265	pixel	4120da26f0ddd9c1	/Data/resources.assets#Sprites/Diffuse#var19.35
+ps_data.bin	266	pixel	c515c81169bda4b0	/Data/resources.assets#Sprites/Diffuse#var19.36
+vs_data.bin	266	vertex	f9f7ce3a321b992c	/Data/resources.assets#Sprites/Diffuse#var19.36
+ps_data.bin	267	pixel	a31a451f9450d649	/Data/resources.assets#Sprites/Diffuse#var19.37
+vs_data.bin	267	vertex	ecf0078eedf29397	/Data/resources.assets#Sprites/Diffuse#var19.37
+ps_data.bin	268	pixel	85c4ecb7d1c96aea	/Data/resources.assets#Sprites/Diffuse#var19.38
+vs_data.bin	268	vertex	f5754f79737bea23	/Data/resources.assets#Sprites/Diffuse#var19.38
+ps_data.bin	269	pixel	0c7bd207985b970a	/Data/resources.assets#Sprites/Diffuse#var19.39
+vs_data.bin	269	vertex	886ccbfbcc0f94bc	/Data/resources.assets#Sprites/Diffuse#var19.39
+ps_data.bin	270	pixel	95be4739622b53b7	/Data/resources.assets#Sprites/Diffuse#var19.40
+vs_data.bin	270	vertex	e9a781e9586896e8	/Data/resources.assets#Sprites/Diffuse#var19.40
+vs_data.bin	271	vertex	1af2ba39e801a6d5	/Data/resources.assets#Sprites/Diffuse#var19.41
+ps_data.bin	271	pixel	ad7d0fb2ce83a18e	/Data/resources.assets#Sprites/Diffuse#var19.41
+ps_data.bin	272	pixel	be6a18314674efee	/Data/resources.assets#Sprites/Diffuse#var19.44
+vs_data.bin	272	vertex	d004c94f46893992	/Data/resources.assets#Sprites/Diffuse#var19.44
+ps_data.bin	273	pixel	746509e69d61d6ed	/Data/resources.assets#Sprites/Diffuse#var19.45
+vs_data.bin	273	vertex	c9214316cd61331e	/Data/resources.assets#Sprites/Diffuse#var19.45
+ps_data.bin	274	pixel	1bb8c9bc0dbfc790	/Data/resources.assets#Sprites/Diffuse#var19.48
+vs_data.bin	274	vertex	de6c17436e580376	/Data/resources.assets#Sprites/Diffuse#var19.48
+ps_data.bin	275	pixel	6405a8e7d1819c09	/Data/resources.assets#Sprites/Diffuse#var19.49
+vs_data.bin	275	vertex	87a34d2201922526	/Data/resources.assets#Sprites/Diffuse#var19.49
+ps_data.bin	276	pixel	39a4d60ce02fe255	/Data/resources.assets#Sprites/Diffuse#var19.50
+vs_data.bin	276	vertex	c5410e1b6215a392	/Data/resources.assets#Sprites/Diffuse#var19.50
+ps_data.bin	277	pixel	ad22aede8c3ebe23	/Data/resources.assets#Sprites/Diffuse#var19.51
+vs_data.bin	277	vertex	bf19392215c46d48	/Data/resources.assets#Sprites/Diffuse#var19.51
+vs_data.bin	278	vertex	5afef4de1e36a555	/Data/resources.assets#Sprites/Diffuse#var19.52
+ps_data.bin	278	pixel	d4d962f3e7c7402b	/Data/resources.assets#Sprites/Diffuse#var19.52
+vs_data.bin	279	vertex	1cb57cd1ff9f4411	/Data/resources.assets#Sprites/Diffuse#var19.53
+ps_data.bin	279	pixel	43cc63e8deecfe86	/Data/resources.assets#Sprites/Diffuse#var19.53
+vs_data.bin	280	vertex	20f189d4baed71f2	/Data/resources.assets#Sprites/Diffuse#var19.54
+ps_data.bin	280	pixel	319a3503ea3abbcf	/Data/resources.assets#Sprites/Diffuse#var19.54
+ps_data.bin	281	pixel	3e70c9798c89bf30	/Data/resources.assets#Sprites/Diffuse#var19.55
+vs_data.bin	281	vertex	4338d0ee515a36c0	/Data/resources.assets#Sprites/Diffuse#var19.55
+vs_data.bin	282	vertex	d0bfb30233496138	/Data/resources.assets#Sprites/Diffuse#var19.58
+ps_data.bin	282	pixel	dbbaab79e7ed04ab	/Data/resources.assets#Sprites/Diffuse#var19.58
+vs_data.bin	283	vertex	14fa48090a7e70ea	/Data/resources.assets#Sprites/Diffuse#var19.59
+ps_data.bin	283	pixel	25461cc83fe06ca8	/Data/resources.assets#Sprites/Diffuse#var19.59
+ps_data.bin	284	pixel	1751f3a3bfc15edf	/Data/resources.assets#Sprites/Diffuse#var19.60
+vs_data.bin	284	vertex	869d06927c73b522	/Data/resources.assets#Sprites/Diffuse#var19.60
+vs_data.bin	285	vertex	3f810336de4f0de1	/Data/resources.assets#Sprites/Diffuse#var19.61
+ps_data.bin	285	pixel	48a1b76d0bb88cde	/Data/resources.assets#Sprites/Diffuse#var19.61
+ps_data.bin	286	pixel	d5a0d1fbd3558298	/Data/resources.assets#Sprites/Diffuse#var19.62
+vs_data.bin	286	vertex	ed548c4d660834ce	/Data/resources.assets#Sprites/Diffuse#var19.62
+ps_data.bin	287	pixel	15f32d1db2ecba7f	/Data/resources.assets#Sprites/Diffuse#var19.63
+vs_data.bin	287	vertex	8d78e2bac2b68fb2	/Data/resources.assets#Sprites/Diffuse#var19.63
+vs_data.bin	288	vertex	1cb81b762cc043f4	/Data/resources.assets#Sprites/Diffuse#var19.64
+ps_data.bin	288	pixel	9d6e4b9729749021	/Data/resources.assets#Sprites/Diffuse#var19.64
+vs_data.bin	289	vertex	148905bf60e415ab	/Data/resources.assets#Sprites/Diffuse#var19.65
+ps_data.bin	289	pixel	d8a6de8040faaec1	/Data/resources.assets#Sprites/Diffuse#var19.65
+vs_data.bin	290	vertex	e1b30e45839af42e	/Data/resources.assets#Sprites/Diffuse#var19.8
+ps_data.bin	290	pixel	ed6bf06934c82cc8	/Data/resources.assets#Sprites/Diffuse#var19.8
+vs_data.bin	291	vertex	582a0038c1aaf06a	/Data/resources.assets#Sprites/Diffuse#var19.9
+ps_data.bin	291	pixel	f6b762d7e780657e	/Data/resources.assets#Sprites/Diffuse#var19.9
+ps_data.bin	292	pixel	24c44d3ad26f1c4f	/Data/resources.assets#Sprites/DiffuseAdditive#var19.12
+vs_data.bin	292	vertex	e50069d94eb7d0fa	/Data/resources.assets#Sprites/DiffuseAdditive#var19.12
+vs_data.bin	293	vertex	ba7f2712359e021d	/Data/resources.assets#Sprites/DiffuseAdditive#var19.13
+ps_data.bin	293	pixel	c2119424dbc09a4a	/Data/resources.assets#Sprites/DiffuseAdditive#var19.13
+vs_data.bin	294	vertex	96745a7e49cf6792	/Data/resources.assets#Sprites/DiffuseAdditive#var19.14
+ps_data.bin	294	pixel	fe3cdb9c7bcf7102	/Data/resources.assets#Sprites/DiffuseAdditive#var19.14
+vs_data.bin	295	vertex	25a1f0ddf7be97f0	/Data/resources.assets#Sprites/DiffuseAdditive#var19.15
+ps_data.bin	295	pixel	e3092a4050fb0f77	/Data/resources.assets#Sprites/DiffuseAdditive#var19.15
+vs_data.bin	296	vertex	238d247de148e105	/Data/resources.assets#Sprites/DiffuseAdditive#var19.16
+ps_data.bin	296	pixel	cc834ba8703d5bd6	/Data/resources.assets#Sprites/DiffuseAdditive#var19.16
+ps_data.bin	297	pixel	3d7e4a9ecd777f44	/Data/resources.assets#Sprites/DiffuseAdditive#var19.17
+vs_data.bin	297	vertex	8f0e59c8743626c1	/Data/resources.assets#Sprites/DiffuseAdditive#var19.17
+ps_data.bin	298	pixel	437fffba41347741	/Data/resources.assets#Sprites/DiffuseAdditive#var19.18
+vs_data.bin	298	vertex	ffcaf6c356af5df6	/Data/resources.assets#Sprites/DiffuseAdditive#var19.18
+vs_data.bin	299	vertex	77aa2e9906ed279f	/Data/resources.assets#Sprites/DiffuseAdditive#var19.19
+ps_data.bin	299	pixel	cd36994cc9524bf9	/Data/resources.assets#Sprites/DiffuseAdditive#var19.19
+vs_data.bin	300	vertex	676a6c02b3da9357	/Data/resources.assets#Sprites/DiffuseAdditive#var19.20
+ps_data.bin	300	pixel	76e396b29629f937	/Data/resources.assets#Sprites/DiffuseAdditive#var19.20
+ps_data.bin	301	pixel	2ec04485827cddf6	/Data/resources.assets#Sprites/DiffuseAdditive#var19.21
+vs_data.bin	301	vertex	f2918e60c29725f6	/Data/resources.assets#Sprites/DiffuseAdditive#var19.21
+vs_data.bin	302	vertex	21d88c99002708b9	/Data/resources.assets#Sprites/DiffuseAdditive#var19.22
+ps_data.bin	302	pixel	c4c0a967de0cbdb6	/Data/resources.assets#Sprites/DiffuseAdditive#var19.22
+vs_data.bin	303	vertex	2f4f3a2346085a4c	/Data/resources.assets#Sprites/DiffuseAdditive#var19.23
+ps_data.bin	303	pixel	e3d50f96fa8a90c7	/Data/resources.assets#Sprites/DiffuseAdditive#var19.23
+vs_data.bin	304	vertex	3fc9204d64aae5b7	/Data/resources.assets#Sprites/DiffuseAdditive#var19.24
+ps_data.bin	304	pixel	ac89c7e953be183e	/Data/resources.assets#Sprites/DiffuseAdditive#var19.24
+ps_data.bin	305	pixel	4c217789db1f9c10	/Data/resources.assets#Sprites/DiffuseAdditive#var19.25
+vs_data.bin	305	vertex	613c9ca00c0e19f3	/Data/resources.assets#Sprites/DiffuseAdditive#var19.25
+ps_data.bin	306	pixel	0a0a8fdcf9647308	/Data/resources.assets#Sprites/DiffuseAdditive#var19.26
+vs_data.bin	306	vertex	997f9bad18d3af43	/Data/resources.assets#Sprites/DiffuseAdditive#var19.26
+vs_data.bin	307	vertex	0979ce62b8e04a01	/Data/resources.assets#Sprites/DiffuseAdditive#var19.27
+ps_data.bin	307	pixel	4e8d74bc8f175cbe	/Data/resources.assets#Sprites/DiffuseAdditive#var19.27
+vs_data.bin	308	vertex	88f7629e29d74f28	/Data/resources.assets#Sprites/DiffuseAdditive#var19.36
+ps_data.bin	308	pixel	99d67e1f1e35cfb9	/Data/resources.assets#Sprites/DiffuseAdditive#var19.36
+vs_data.bin	309	vertex	2da71652158a7a55	/Data/resources.assets#Sprites/DiffuseAdditive#var19.37
+ps_data.bin	309	pixel	db5cd20b58c26037	/Data/resources.assets#Sprites/DiffuseAdditive#var19.37
+vs_data.bin	310	vertex	1d665e9ad1ae99a3	/Data/resources.assets#Sprites/DiffuseAdditive#var19.38
+ps_data.bin	310	pixel	8469a718a5591cfa	/Data/resources.assets#Sprites/DiffuseAdditive#var19.38
+ps_data.bin	311	pixel	5467d53ecd1f8bf0	/Data/resources.assets#Sprites/DiffuseAdditive#var19.39
+vs_data.bin	311	vertex	c67a1d67be019611	/Data/resources.assets#Sprites/DiffuseAdditive#var19.39
+ps_data.bin	312	pixel	02a8102b6cff9d11	/Data/resources.assets#Sprites/DiffuseAdditive#var19.40
+vs_data.bin	312	vertex	e4f351d4a5668ee9	/Data/resources.assets#Sprites/DiffuseAdditive#var19.40
+ps_data.bin	313	pixel	350d6ea914362d79	/Data/resources.assets#Sprites/DiffuseAdditive#var19.41
+vs_data.bin	313	vertex	38260ac71d0522b8	/Data/resources.assets#Sprites/DiffuseAdditive#var19.41
+ps_data.bin	314	pixel	049f241dd9952c36	/Data/resources.assets#Sprites/DiffuseAdditive#var19.42
+vs_data.bin	314	vertex	b319ac9ef873a423	/Data/resources.assets#Sprites/DiffuseAdditive#var19.42
+vs_data.bin	315	vertex	5febb161f1b323e0	/Data/resources.assets#Sprites/DiffuseAdditive#var19.43
+ps_data.bin	315	pixel	6a4007bdc3171a10	/Data/resources.assets#Sprites/DiffuseAdditive#var19.43
+vs_data.bin	316	vertex	0710851668530e5e	/Data/resources.assets#Sprites/DiffuseAdditive#var19.44
+ps_data.bin	316	pixel	f4fe9c60259026eb	/Data/resources.assets#Sprites/DiffuseAdditive#var19.44
+vs_data.bin	317	vertex	b4af32b7c2f18c3e	/Data/resources.assets#Sprites/DiffuseAdditive#var19.45
+ps_data.bin	317	pixel	f39c4f49b56adf57	/Data/resources.assets#Sprites/DiffuseAdditive#var19.45
+ps_data.bin	318	pixel	28af7c4afb2ad333	/Data/resources.assets#Sprites/DiffuseAdditive#var19.48
+vs_data.bin	318	vertex	8a2f448e7960a7c0	/Data/resources.assets#Sprites/DiffuseAdditive#var19.48
+vs_data.bin	319	vertex	0b4f935d26b1da1d	/Data/resources.assets#Sprites/DiffuseAdditive#var19.49
+ps_data.bin	319	pixel	d22b729eb0876cf4	/Data/resources.assets#Sprites/DiffuseAdditive#var19.49
+ps_data.bin	320	pixel	263aeada79f2924e	/Data/resources.assets#Sprites/DiffuseAdditive#var19.52
+vs_data.bin	320	vertex	b96b83d9a0cb96ac	/Data/resources.assets#Sprites/DiffuseAdditive#var19.52
+vs_data.bin	321	vertex	94cc73d337516115	/Data/resources.assets#Sprites/DiffuseAdditive#var19.53
+ps_data.bin	321	pixel	bf828455510240f7	/Data/resources.assets#Sprites/DiffuseAdditive#var19.53
+ps_data.bin	322	pixel	37ac7e9667e7525e	/Data/resources.assets#Sprites/DiffuseAdditive#var19.54
+vs_data.bin	322	vertex	c87b0635433dd997	/Data/resources.assets#Sprites/DiffuseAdditive#var19.54
+ps_data.bin	323	pixel	24d5b71d35e8b57f	/Data/resources.assets#Sprites/DiffuseAdditive#var19.55
+vs_data.bin	323	vertex	fa086e221b00a6e3	/Data/resources.assets#Sprites/DiffuseAdditive#var19.55
+vs_data.bin	324	vertex	a7e88c48015af0fe	/Data/resources.assets#Sprites/DiffuseAdditive#var19.56
+ps_data.bin	324	pixel	ca1285cf9bd1f82e	/Data/resources.assets#Sprites/DiffuseAdditive#var19.56
+vs_data.bin	325	vertex	2532ba6328f8c04a	/Data/resources.assets#Sprites/DiffuseAdditive#var19.57
+ps_data.bin	325	pixel	fc348c06232f8610	/Data/resources.assets#Sprites/DiffuseAdditive#var19.57
+vs_data.bin	326	vertex	6b46bcfd632fbf92	/Data/resources.assets#Sprites/DiffuseAdditive#var19.58
+ps_data.bin	326	pixel	eb16208f354627ae	/Data/resources.assets#Sprites/DiffuseAdditive#var19.58
+vs_data.bin	327	vertex	6390c5348af08c36	/Data/resources.assets#Sprites/DiffuseAdditive#var19.59
+ps_data.bin	327	pixel	cf3a5193c8c73334	/Data/resources.assets#Sprites/DiffuseAdditive#var19.59
+vs_data.bin	328	vertex	315f987d0500bc25	/Data/resources.assets#Sprites/DiffuseAdditive#var19.64
+ps_data.bin	328	pixel	d9c9f6effa79114e	/Data/resources.assets#Sprites/DiffuseAdditive#var19.64
+vs_data.bin	329	vertex	43289f0063d85545	/Data/resources.assets#Sprites/DiffuseAdditive#var19.65
+ps_data.bin	329	pixel	4e05088f4a5b6617	/Data/resources.assets#Sprites/DiffuseAdditive#var19.65
+vs_data.bin	330	vertex	b5e7467b0cfdb2e8	/Data/resources.assets#Sprites/DiffuseAdditive#var19.66
+ps_data.bin	330	pixel	f7bb6b39c20369f6	/Data/resources.assets#Sprites/DiffuseAdditive#var19.66
+ps_data.bin	331	pixel	0087d1cf0086cf07	/Data/resources.assets#Sprites/DiffuseAdditive#var19.67
+vs_data.bin	331	vertex	58c493b5569a64f7	/Data/resources.assets#Sprites/DiffuseAdditive#var19.67
+ps_data.bin	332	pixel	4ce1a25095c76125	/Data/resources.assets#Sprites/DiffuseAdditive#var19.68
+vs_data.bin	332	vertex	6dba63fa433d28ba	/Data/resources.assets#Sprites/DiffuseAdditive#var19.68
+ps_data.bin	333	pixel	1f1b34ef14cf9b57	/Data/resources.assets#Sprites/DiffuseAdditive#var19.69
+vs_data.bin	333	vertex	9b123eb527b8c994	/Data/resources.assets#Sprites/DiffuseAdditive#var19.69
+vs_data.bin	334	vertex	716efacc0d3d518c	/Data/resources.assets#Sprites/DiffuseAdditive#var19.70
+ps_data.bin	334	pixel	85c0b706b3f99000	/Data/resources.assets#Sprites/DiffuseAdditive#var19.70
+ps_data.bin	335	pixel	067994fb9cdea9a6	/Data/resources.assets#Sprites/DiffuseAdditive#var19.71
+vs_data.bin	335	vertex	6745e0709a688a57	/Data/resources.assets#Sprites/DiffuseAdditive#var19.71
+ps_data.bin	336	pixel	3ccfd69dce4ea803	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.12
+vs_data.bin	336	vertex	7cf1b9e3683bb3e2	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.12
+ps_data.bin	337	pixel	082ce72c6e76a85d	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.13
+vs_data.bin	337	vertex	dc8c74f4551fecce	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.13
+ps_data.bin	338	pixel	6a25f7663049b9d7	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.14
+vs_data.bin	338	vertex	7ca366cde8b20925	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.14
+ps_data.bin	339	pixel	1ec254de9bb501dc	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.15
+vs_data.bin	339	vertex	a551977923d316bf	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.15
+vs_data.bin	340	vertex	8708357c5ff782d6	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.16
+ps_data.bin	340	pixel	b17fb23d665fa30d	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.16
+vs_data.bin	341	vertex	af3360d2cec2f0a9	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.17
+ps_data.bin	341	pixel	bbcfb4bbb23e59d7	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.17
+ps_data.bin	342	pixel	2ffc9a2761ab2e56	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.18
+vs_data.bin	342	vertex	c563588da76243bc	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.18
+vs_data.bin	343	vertex	3d6f4bc1547a9b05	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.19
+ps_data.bin	343	pixel	bba2ef4e20318dbf	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.19
+vs_data.bin	344	vertex	6e1624a6df145f08	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.20
+ps_data.bin	344	pixel	8ee9c64bb03e4a92	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.20
+ps_data.bin	345	pixel	a298f1f2776c6abb	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.21
+vs_data.bin	345	vertex	bcb4ecbd39c41552	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.21
+vs_data.bin	346	vertex	47c26ceca5e0a2b2	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.22
+ps_data.bin	346	pixel	6c5e87273bed8a34	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.22
+ps_data.bin	347	pixel	117acfc0aeec338d	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.23
+vs_data.bin	347	vertex	ae186a961bb25ef0	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.23
+vs_data.bin	348	vertex	47606b4bce93f71e	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.24
+ps_data.bin	348	pixel	68ae4f376ffa2023	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.24
+ps_data.bin	349	pixel	16ae4b193049199e	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.25
+vs_data.bin	349	vertex	e0cdaedbc63b8780	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.25
+ps_data.bin	350	pixel	542f9881f09c3c8c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.26
+vs_data.bin	350	vertex	8dae265ba6e9729d	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.26
+vs_data.bin	351	vertex	15154efb294f80c4	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.27
+ps_data.bin	351	pixel	d8a5188a9a878d54	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.27
+vs_data.bin	352	vertex	c5c16303ae3fcf50	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.36
+ps_data.bin	352	pixel	ffc19c7893373d76	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.36
+ps_data.bin	353	pixel	1ad732626faebbfe	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.37
+vs_data.bin	353	vertex	888e04a508f31c80	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.37
+ps_data.bin	354	pixel	5c68050c547c8b56	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.38
+vs_data.bin	354	vertex	cdc7bc554082a865	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.38
+vs_data.bin	355	vertex	876829ba7f7f8c5c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.39
+ps_data.bin	355	pixel	c8dfa7d88ed81b1c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.39
+vs_data.bin	356	vertex	27ae9e92b4e3376d	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.40
+ps_data.bin	356	pixel	511caf02ad553337	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.40
+ps_data.bin	357	pixel	90213741d6c23986	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.41
+vs_data.bin	357	vertex	afb0734044aebdce	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.41
+vs_data.bin	358	vertex	218d2ea74ea5f0b1	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.42
+ps_data.bin	358	pixel	6d7d830d8049ddf5	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.42
+ps_data.bin	359	pixel	101b33cd365a7b9b	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.43
+vs_data.bin	359	vertex	f664ac56455972df	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.43
+ps_data.bin	360	pixel	5055581c299a9eed	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.44
+vs_data.bin	360	vertex	5a300cc61d869953	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.44
+vs_data.bin	361	vertex	6580dce8a1150e8a	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.45
+ps_data.bin	361	pixel	91048383a89ae9ed	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.45
+ps_data.bin	362	pixel	1db376b0f87d4245	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.48
+vs_data.bin	362	vertex	fd30ef6ec4b47f17	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.48
+ps_data.bin	363	pixel	1a42537c085e3737	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.49
+vs_data.bin	363	vertex	b1239366298327ec	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.49
+vs_data.bin	364	vertex	0ea5d5a0ff234bbf	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.52
+ps_data.bin	364	pixel	99d6f625121fed35	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.52
+ps_data.bin	365	pixel	a34e02b2f76346e1	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.53
+vs_data.bin	365	vertex	e21da25a10050798	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.53
+vs_data.bin	366	vertex	a9ac6996750141ee	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.54
+ps_data.bin	366	pixel	b73212adddc7c89c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.54
+vs_data.bin	367	vertex	7081479a226381b3	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.55
+ps_data.bin	367	pixel	78e4fb3aad3a182e	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.55
+vs_data.bin	368	vertex	8cb07af678bd1fe4	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.56
+ps_data.bin	368	pixel	f9f4d157894936b9	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.56
+vs_data.bin	369	vertex	8e66a238b4852513	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.57
+ps_data.bin	369	pixel	affbbef6190cc57f	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.57
+ps_data.bin	370	pixel	624247b5b4d58f03	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.58
+vs_data.bin	370	vertex	f4b48a2c36a4de53	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.58
+vs_data.bin	371	vertex	0c095f00b16be567	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.59
+ps_data.bin	371	pixel	a5f1e34e3e4ed678	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.59
+ps_data.bin	372	pixel	b0d32c9cfb43e3a2	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.64
+vs_data.bin	372	vertex	c524fc7fd67d9c27	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.64
+ps_data.bin	373	pixel	f8df4b6e6b3f0dc2	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.65
+vs_data.bin	373	vertex	feaea2a33ea1042c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.65
+ps_data.bin	374	pixel	51fc61d3a30ce944	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.66
+vs_data.bin	374	vertex	f1d0ab9bcb67418c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.66
+ps_data.bin	375	pixel	577591c04ab29704	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.67
+vs_data.bin	375	vertex	5f582a1ff483b44c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.67
+vs_data.bin	376	vertex	3f485a2e2578a15c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.68
+ps_data.bin	376	pixel	93d176e9585b31ad	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.68
+ps_data.bin	377	pixel	249f20e7d3b3b04b	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.69
+vs_data.bin	377	vertex	501b60787b9badaa	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.69
+ps_data.bin	378	pixel	7cbf81516e864b7c	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.70
+vs_data.bin	378	vertex	c13493add85f6984	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.70
+vs_data.bin	379	vertex	c8eb30f50555a6ed	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.71
+ps_data.bin	379	pixel	ff13100f7c2a66d2	/Data/resources.assets#Sprites/ParticleDiffuseAdditive#var19.71
+vs_data.bin	380	vertex	c71e706352d8f561	/Data/sharedassets2.assets#ImageEffect/SlowMoShader#var19.1
+ps_data.bin	380	pixel	f78212ad3f2af90f	/Data/sharedassets2.assets#ImageEffect/SlowMoShader#var19.1
+vs_data.bin	381	vertex	3b22b25994daa326	/Data/sharedassets2.assets#Legacy Shaders/Particles/Alpha Blended Premultiply#var19.2
+ps_data.bin	381	pixel	bdc66ced10082274	/Data/sharedassets2.assets#Legacy Shaders/Particles/Alpha Blended Premultiply#var19.2
+vs_data.bin	382	vertex	2f470bbbf6818a48	/Data/sharedassets2.assets#Legacy Shaders/Particles/Alpha Blended Premultiply#var19.3
+ps_data.bin	382	pixel	f6c1e5c2a91de688	/Data/sharedassets2.assets#Legacy Shaders/Particles/Alpha Blended Premultiply#var19.3
+ps_data.bin	383	pixel	37fe2dd20eec675e	/Data/sharedassets2.assets#Sprites/Default (with Hue Shift)#var19.2
+vs_data.bin	383	vertex	e438bef3e33cb4e4	/Data/sharedassets2.assets#Sprites/Default (with Hue Shift)#var19.2
+vs_data.bin	384	vertex	9f488cc0a32d80ce	/Data/sharedassets2.assets#Sprites/Default (with Hue Shift)#var19.3
+ps_data.bin	384	pixel	c1e908f4bd7cf5a4	/Data/sharedassets2.assets#Sprites/Default (with Hue Shift)#var19.3
+ps_data.bin	385	pixel	2fda652aff4582f0	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.12
+vs_data.bin	385	vertex	ba0cce27e7643796	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.12
+ps_data.bin	386	pixel	2aa98f43fa1c101b	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.13
+vs_data.bin	386	vertex	bbd208910df76ddd	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.13
+vs_data.bin	387	vertex	15a1003a387ea862	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.14
+ps_data.bin	387	pixel	a14587270aa027b8	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.14
+ps_data.bin	388	pixel	470b2cc7c19f31df	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.15
+vs_data.bin	388	vertex	9dff6ab87275b54a	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.15
+ps_data.bin	389	pixel	7946353c9a622827	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.16
+vs_data.bin	389	vertex	a43906dcd2491b61	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.16
+ps_data.bin	390	pixel	4a325f18faee58a9	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.17
+vs_data.bin	390	vertex	6a3991fb7118974b	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.17
+vs_data.bin	391	vertex	bc9c483051d60833	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.18
+ps_data.bin	391	pixel	eac5d00e0840deb7	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.18
+ps_data.bin	392	pixel	4daba32a29836ec1	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.19
+vs_data.bin	392	vertex	f4c1b741e06f02e8	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.19
+vs_data.bin	393	vertex	2cf1a36db27667a5	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.20
+ps_data.bin	393	pixel	fbad1ca9412cd517	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.20
+ps_data.bin	394	pixel	1797880a321f39b3	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.21
+vs_data.bin	394	vertex	b1b8bad7d77f00c8	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.21
+ps_data.bin	395	pixel	4fcd4232794941a0	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.22
+vs_data.bin	395	vertex	6153c93308c48c33	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.22
+vs_data.bin	396	vertex	a75c3adcc60aac1a	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.23
+ps_data.bin	396	pixel	fe1428f29c5d5140	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.23
+vs_data.bin	397	vertex	64a0dbeb72be4b0c	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.24
+ps_data.bin	397	pixel	a0d69625e5bf9dc8	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.24
+ps_data.bin	398	pixel	1050fe97238aca98	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.25
+vs_data.bin	398	vertex	5b4f085e78613350	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.25
+vs_data.bin	399	vertex	6e04f0b258189504	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.26
+ps_data.bin	399	pixel	c6b9d30523607a2b	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.26
+ps_data.bin	400	pixel	e4dd445f17b53387	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.27
+vs_data.bin	400	vertex	ee3d1d47abf94c92	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.27
+vs_data.bin	401	vertex	70ddac6f865372ef	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.36
+ps_data.bin	401	pixel	fa293e9cc717f820	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.36
+vs_data.bin	402	vertex	4986905ecb9a1236	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.37
+ps_data.bin	402	pixel	dcf00382d35b3f98	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.37
+vs_data.bin	403	vertex	bd82b69ccda42a11	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.38
+ps_data.bin	403	pixel	c7561526c997557d	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.38
+vs_data.bin	404	vertex	81f470a411d52c38	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.39
+ps_data.bin	404	pixel	82ef26ea8cebc550	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.39
+ps_data.bin	405	pixel	0cea2f568d630fb2	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.40
+vs_data.bin	405	vertex	dd87986a6f6bcc74	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.40
+ps_data.bin	406	pixel	43397e51487bdc82	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.41
+vs_data.bin	406	vertex	d054413e27004bf8	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.41
+vs_data.bin	407	vertex	2ba5dd2ba3827519	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.42
+ps_data.bin	407	pixel	5d23f68b8e20fb95	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.42
+vs_data.bin	408	vertex	16ebc1e4d9256713	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.43
+ps_data.bin	408	pixel	5e0d4c42cc437d71	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.43
+ps_data.bin	409	pixel	260f3d39660f8136	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.44
+vs_data.bin	409	vertex	9ae42fb4bb073141	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.44
+ps_data.bin	410	pixel	dd5d63627faf8ab0	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.45
+vs_data.bin	410	vertex	f3a87a4d764c9adb	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.45
+ps_data.bin	411	pixel	466f2d865f9800d5	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.48
+vs_data.bin	411	vertex	77da76c41afbce4c	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.48
+vs_data.bin	412	vertex	5af9016a240957f2	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.49
+ps_data.bin	412	pixel	feb10e078683865b	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.49
+ps_data.bin	413	pixel	75bfde64c583796f	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.52
+vs_data.bin	413	vertex	8b74874bc24735c5	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.52
+vs_data.bin	414	vertex	739739e41e8e7b46	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.53
+ps_data.bin	414	pixel	76bedf7077304ac7	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.53
+vs_data.bin	415	vertex	1c8d69d6479e74ab	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.54
+ps_data.bin	415	pixel	ae3f1ae9101fc7bf	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.54
+ps_data.bin	416	pixel	0cfdc045457e0f49	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.55
+vs_data.bin	416	vertex	222210572d693efa	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.55
+ps_data.bin	417	pixel	78d40745064aea7f	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.56
+vs_data.bin	417	vertex	9aa4ecb41b097a98	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.56
+ps_data.bin	418	pixel	1f8af9da92db7824	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.57
+vs_data.bin	418	vertex	eb8df635c64b6461	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.57
+ps_data.bin	419	pixel	07f85abf54d86481	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.58
+vs_data.bin	419	vertex	6481dc639b0cd98d	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.58
+ps_data.bin	420	pixel	7ea772e68fe3fb2f	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.59
+vs_data.bin	420	vertex	b751ae99026d089b	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.59
+ps_data.bin	421	pixel	e984ef0c50a0d8c5	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.64
+vs_data.bin	421	vertex	f5dac14c3a460ddc	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.64
+vs_data.bin	422	vertex	08665925f9fa73f9	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.65
+ps_data.bin	422	pixel	677b861c82e9c101	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.65
+vs_data.bin	423	vertex	5b85438719fa3b9b	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.66
+ps_data.bin	423	pixel	90954028a70ddb4f	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.66
+vs_data.bin	424	vertex	0d5ab700fe15ad82	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.67
+ps_data.bin	424	pixel	e46ff8232d335dc4	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.67
+ps_data.bin	425	pixel	598c25903d3a2709	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.68
+vs_data.bin	425	vertex	7abca70513e6a0f0	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.68
+vs_data.bin	426	vertex	41095c36ccade23d	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.69
+ps_data.bin	426	pixel	f77dea4263c7ccbb	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.69
+vs_data.bin	427	vertex	7c6c5c4ba3638ee5	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.70
+ps_data.bin	427	pixel	8789bace37eafaee	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.70
+ps_data.bin	428	pixel	1b9a327bd06135b9	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.71
+vs_data.bin	428	vertex	60486245ca3e88c9	/Data/sharedassets2.assets#Sprites/Diffuse Additive (with Hue Shift)#var19.71
+ps_data.bin	429	pixel	6a67da8479a3b8a7	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.12
+vs_data.bin	429	vertex	d0cae4643756f710	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.12
+ps_data.bin	430	pixel	8b906ebfc5c68de1	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.13
+vs_data.bin	430	vertex	b0ac98b965ad1ad5	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.13
+vs_data.bin	431	vertex	968c56ccc40d4e1f	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.14
+ps_data.bin	431	pixel	9fd0d0ed596c7994	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.14
+ps_data.bin	432	pixel	64d1507c637bb138	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.15
+vs_data.bin	432	vertex	b8f9e83390f0ad5d	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.15
+ps_data.bin	433	pixel	6d1d86ef3c81e4a1	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.16
+vs_data.bin	433	vertex	ac7c642cd45643e5	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.16
+ps_data.bin	434	pixel	d66a716e202ccbd7	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.17
+vs_data.bin	434	vertex	e353efe64583ed57	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.17
+ps_data.bin	435	pixel	24da70bdc19817ad	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.18
+vs_data.bin	435	vertex	d766f5ddb1d05d04	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.18
+vs_data.bin	436	vertex	2458c4cc00a6f584	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.19
+ps_data.bin	436	pixel	b0e22f4a820b6eef	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.19
+vs_data.bin	437	vertex	ba202dc6aa25bcbe	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.20
+ps_data.bin	437	pixel	e212fe73febf04e9	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.20
+vs_data.bin	438	vertex	8a1d8b0b22950d82	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.21
+ps_data.bin	438	pixel	9d6e2724b1a05589	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.21
+ps_data.bin	439	pixel	140f80b640a1c8b5	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.22
+vs_data.bin	439	vertex	7f647cc2b4df7362	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.22
+vs_data.bin	440	vertex	6c0fef4fd80375dd	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.23
+ps_data.bin	440	pixel	f721d46a12861522	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.23
+ps_data.bin	441	pixel	1a0b5b9c8907b5a8	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.24
+vs_data.bin	441	vertex	d6f327e4a623828d	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.24
+vs_data.bin	442	vertex	42e7115907533146	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.25
+ps_data.bin	442	pixel	e52843f5406040cc	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.25
+vs_data.bin	443	vertex	41cd912e854ce909	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.26
+ps_data.bin	443	pixel	cce23c062b10aeb2	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.26
+ps_data.bin	444	pixel	60c0dd3fb1c1d183	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.27
+vs_data.bin	444	vertex	cf38e42cec729d87	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.27
+vs_data.bin	445	vertex	221135c8434a98b4	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.36
+ps_data.bin	445	pixel	848da545e45c294c	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.36
+ps_data.bin	446	pixel	6632d4ee33e00f8f	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.37
+vs_data.bin	446	vertex	deca66c6c1b1db85	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.37
+ps_data.bin	447	pixel	46e87421008ebd70	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.38
+vs_data.bin	447	vertex	b13e2bb97e9cfcac	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.38
+ps_data.bin	448	pixel	1d521ec94ac05d35	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.39
+vs_data.bin	448	vertex	e85b249bdc05984d	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.39
+ps_data.bin	449	pixel	6b648b8ce45bc4cb	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.40
+vs_data.bin	449	vertex	922eb1facd162540	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.40
+vs_data.bin	450	vertex	6feaee858100f50f	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.41
+ps_data.bin	450	pixel	be2f343a761e0a6c	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.41
+ps_data.bin	451	pixel	3241c99cab2403fa	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.42
+vs_data.bin	451	vertex	dfda1682eb8a1523	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.42
+vs_data.bin	452	vertex	4623b71cc733d59a	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.43
+ps_data.bin	452	pixel	711556750b7be93b	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.43
+vs_data.bin	453	vertex	86f1293e7b0ecdc6	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.44
+ps_data.bin	453	pixel	9d485a777cbadff1	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.44
+vs_data.bin	454	vertex	221ed98ea5557e45	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.45
+ps_data.bin	454	pixel	dcb55160addd568f	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.45
+vs_data.bin	455	vertex	0661cd41e808fb33	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.48
+ps_data.bin	455	pixel	7639e20c88dccb3c	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.48
+ps_data.bin	456	pixel	8f329b7a32f6bfbd	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.49
+vs_data.bin	456	vertex	b46bab1e138c6331	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.49
+ps_data.bin	457	pixel	290bdc7ec074c23d	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.52
+vs_data.bin	457	vertex	feb1d55022809d93	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.52
+ps_data.bin	458	pixel	62b6b78911128d36	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.53
+vs_data.bin	458	vertex	7ac73346cc480556	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.53
+ps_data.bin	459	pixel	1ceb83920b5f7d9c	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.54
+vs_data.bin	459	vertex	b20948d1b2965e0b	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.54
+vs_data.bin	460	vertex	1f289892b92c76c0	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.55
+ps_data.bin	460	pixel	f71d4746b704fd7e	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.55
+ps_data.bin	461	pixel	465d1b330928d382	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.56
+vs_data.bin	461	vertex	59cba87b2a95e9f3	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.56
+vs_data.bin	462	vertex	4ed870383dc6aad0	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.57
+ps_data.bin	462	pixel	8d697635884c87ec	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.57
+vs_data.bin	463	vertex	6b4788540f342afd	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.58
+ps_data.bin	463	pixel	ccc8044a70138c0c	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.58
+ps_data.bin	464	pixel	3602022ad5836a1a	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.59
+vs_data.bin	464	vertex	9d0bb74ff71e864b	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.59
+vs_data.bin	465	vertex	449d54f93511902c	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.64
+ps_data.bin	465	pixel	5718e92c38c99487	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.64
+vs_data.bin	466	vertex	409c70c3a67f3261	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.65
+ps_data.bin	466	pixel	c23c71b975eac720	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.65
+ps_data.bin	467	pixel	0c95db47dcb4d166	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.66
+vs_data.bin	467	vertex	80d43fccc5367b0b	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.66
+ps_data.bin	468	pixel	4066cf6b4064a9e7	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.67
+vs_data.bin	468	vertex	adaee4823ea33706	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.67
+vs_data.bin	469	vertex	1c220ee3c201686d	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.68
+ps_data.bin	469	pixel	793b90838e3cc5e7	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.68
+vs_data.bin	470	vertex	440a2499d6d19bd7	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.69
+ps_data.bin	470	pixel	479d05394745b86b	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.69
+vs_data.bin	471	vertex	32e8dfe42e1a180a	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.70
+ps_data.bin	471	pixel	65152344091e4467	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.70
+vs_data.bin	472	vertex	b9331f800b0b1181	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.71
+ps_data.bin	472	pixel	def0463744ba0e51	/Data/sharedassets2.assets#Sprites/DiffuseAdditiveClamped#var19.71
+vs_data.bin	473	vertex	58837412f86b4db6	/Data/sharedassets20.assets#Hidden/TransparencyEffect#var19.1
+ps_data.bin	473	pixel	6d3f119cbaf0204d	/Data/sharedassets20.assets#Hidden/TransparencyEffect#var19.1
+vs_data.bin	474	vertex	0225c1fd234b0770	/Data/sharedassets22.assets#Legacy Shaders/Particles/Additive (Soft)#var19.2
+ps_data.bin	474	pixel	d256bb8eae9feba2	/Data/sharedassets22.assets#Legacy Shaders/Particles/Additive (Soft)#var19.2
+ps_data.bin	475	pixel	2c9cfc0c1b69f36d	/Data/sharedassets22.assets#Legacy Shaders/Particles/Additive (Soft)#var19.3
+vs_data.bin	475	vertex	d60a507989234f6b	/Data/sharedassets22.assets#Legacy Shaders/Particles/Additive (Soft)#var19.3
+vs_data.bin	476	vertex	4fef87210d36b771	/Data/sharedassets6.assets#Legacy Shaders/Particles/Additive#var19.2
+ps_data.bin	476	pixel	c0a0fbb82f389746	/Data/sharedassets6.assets#Legacy Shaders/Particles/Additive#var19.2
+ps_data.bin	477	pixel	f052262f6526c0c2	/Data/sharedassets6.assets#Legacy Shaders/Particles/Additive#var19.3
+vs_data.bin	477	vertex	f5d71796ab625225	/Data/sharedassets6.assets#Legacy Shaders/Particles/Additive#var19.3
+vs_main.bin	0	vertex	24e4cd391d993137	main#GLSLC@0x4014dd0
+vs_main.bin	1	vertex	d19b47f9ea5c3cfe	main#GLSLC@0x4015990
+ps_main.bin	0	pixel	17b082dfef30eba9	main#GLSLC@0x4016650
+ps_main.bin	1	pixel	889465df59838dc0	main#GLSLC@0x4017310
+ps_main.bin	2	pixel	e46f75eec323df1d	main#GLSLC@0x40180d0
+ps_main.bin	3	pixel	a23dda46c07f800d	main#GLSLC@0x4018f90
+ps_main.bin	4	pixel	bf76784f461275c7	main#GLSLC@0x4019c50
+ps_main.bin	5	pixel	abcdb66b44f1313d	main#GLSLC@0x401aa10
+vs_main.bin	2	vertex	f3a2af4f812f7366	main#GLSLC@0x401b8d0
+ps_main.bin	6	pixel	987c069874bbe974	main#GLSLC@0x401c490
+cs_main.bin	0	compute	552bbc8ffc2459e4	main#GLSLC@0x401d050
