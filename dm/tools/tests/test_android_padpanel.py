@@ -22,6 +22,13 @@ class Wiring(unittest.TestCase):
         self.assertIn('releaseGameInput', t)            # the game's held buttons are released when the panel opens
         self.assertIn('PadPanel.confirmBack(', t)       # confirm / back from the game's mapping
 
+    def test_pause_uses_game_confirm_key(self):
+        t = (JAVA / 'GameActivity.java').read_text()
+        # the pause screen continues on the button the panel confirms with for that controller (its own map over the game's), never a fixed BUTTON_A
+        self.assertIn('panel.padKeysOf = device -> InGamePanel.keys(this, device);', t)
+        self.assertRegex(t, r'if \(up && \(k == InGamePanel\.keys\(this, e\.getDeviceId\(\)\)\[0\] \|\| k == KeyEvent\.KEYCODE_BUTTON_START\)\) unpause\(\);')
+        self.assertNotRegex(t, r'KEYCODE_BUTTON_A \|\| e\.getKeyCode\(\) == KeyEvent\.KEYCODE_BUTTON_START\)\) unpause')
+
     def test_panel(self):
         t = (JAVA / 'SidePanel.java').read_text()
         for s in ('boolean padKey(KeyEvent e)', 'boolean padMotion(MotionEvent e)', 'requestFocusFromTouch', 'TAB_NAMES'):

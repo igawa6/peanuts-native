@@ -319,6 +319,7 @@ typedef struct vka_img {
     int is_video;
     uint8_t gl_ahb;          // PEANUTS: the image of a GL texture's AHardwareBuffer, imported (vka_tex.c img_create_gl, vka_gl.c): GL draws its content
     uint64_t last_frame;
+    uint64_t first_square_draw; // first frame rendering to level zero of a square offscreen colour texture, plus one
     uint64_t linger;         // PEANUTS: the frame a GPU-drawn image's last texture object was finalized in, kept for one of the same storage and shape (vka_tex.c linger_*); 0 = not lingering
     uint64_t pool_frame;     // the last prune that found a live texture pool slot naming it (vka_tex_prune_locked): shaders may read it through the pool, so it is in use
     uint64_t last_fence;
@@ -383,7 +384,7 @@ typedef struct vka_img {
 } vka_img;
 // The image family and texel buffer switches (DM_VK_IMG_FAMILY, DM_VK_TBUF_STATIC) leave these as they were: the sizes and the offset below are
 // the ones before them on 64-bit Android (arm64-v8a). A change of either struct for another reason updates the numbers
-_Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 792 && __builtin_offsetof(vka_img, gl_ahb) == 268), "vka_imem / vka_img layout");
+_Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 800 && __builtin_offsetof(vka_img, gl_ahb) == 268), "vka_imem / vka_img layout");
 // PEANUTS begin: resolution scale (DM_RES_SCALE, restart only): vka_resscale.h the arithmetic, vka_resscale.inc (in vka_tex.c) the images and what the rest is for
 #include "vka_resscale.h"
 #include "vka_imgdecl.h"   // PEANUTS: the formats its shader images declare (vka_shader.c, vka_draw.c)
@@ -470,6 +471,7 @@ void vka_tex_pfb_draw(void);                   // the draw or dispatch being rec
 void vka_tex_pfb_commit(VkCommandBuffer cb, uint64_t fence);   // the submission's end (vka_exec.c): the bitmap copied to a host slot and cleared
 VkImageView vka_view(vka_img *im, VkFormat fmt, VkImageViewType type, VkImageAspectFlags aspect, uint32_t level, uint32_t nlevels, uint32_t layer, uint32_t nlayers, const VkComponentMapping *swz);
 void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence);   // PEANUTS: submission recording starts at this fence, including uploads not bound by a draw
+VkImageView vka_tex_depth_placeholder(void);       // prepared before the replay records draws
 int vka_tex_bc_sync_any_pending(void);   // PEANUTS: any GPU-written uncompressed aliases waiting for a compressed read
 int vka_tex_bc_sync_reads_pending(const int *ids, int n, vka_img *const *keep, int nkeep);   // PEANUTS: sampled compressed textures with GPU-written uncompressed aliases waiting to be copied (keep: the open pass's colour targets, left queued)
 void vka_tex_bc_sync_flush_reads(VkCommandBuffer cb, const int *ids, int n, vka_img *const *keep, int nkeep, const char *where);   // PEANUTS: copy pending aliases for these compressed reads
@@ -558,7 +560,7 @@ int vka_tex_id_tbuf_rec(int id, int want, int storage, uint64_t *addr, uint64_t 
 int vka_tex_id_class(int id);                       // the numeric class of texture ID id's view format: 1 uint, 2 sint, 0 other
 int vka_tex_id_class_rec(int id);                   // the same, memoized for the recording thread (by the ID's registration version)
 VkSampler vka_samp_id_rec(int id, VkFormat view_fmt);   // PEANUTS: direct combined sampler for this view; UNDEFINED = separate sampler; NULL = not registered
-VkSampler vka_samp_default(void);                   // the sampler an unbound sampler slot reads with (nearest, clamp to edge)
+VkSampler vka_samp_default(int compare);            // nearest, clamp to edge, with a zero result for a depth comparison
 int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint64_t frame, uint64_t fence, VkImageView *out_v, VkSampler *out_s);   // PEANUTS: combined image+sampler descriptor memo for recording thread
 
 // ---------- Shaders (vka_shader.c) ----------

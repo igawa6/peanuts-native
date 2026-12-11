@@ -2801,18 +2801,35 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
 // all of them, in the same order as before. Only uploads of at least DM_VK_UPLOAD_MT_MIN bytes (default 256 KB): the first uploads of a level's textures came in loading
 // frames, 1-93 textures a frame, all deswizzled on the replay thread one after another
 typedef struct { const nvn_texdesc *d; const uint8_t *src; uint8_t *dst; size_t pitch; uint32_t lv, ly, y0, y1; _Atomic int *bad; } up_part;   // bad: its piece's flag
-// A part is claimed by compare-and-swap on next while next < n: a helper that wakes late, or comes back from the last batch, can only claim a part of the batch being set up
-// once it is complete (p, then next = 0, then n; n = 0 between batches)
-static struct { pthread_mutex_t mu; pthread_cond_t cv, done_cv; _Atomic(up_part *) p; _Atomic uint32_t n, next, done; _Atomic int fail; uint64_t gen; int nth; } UP = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER};
+// The cursor holds the batch size in its high word and the next index in its low word.
+// Claim both together: a delayed worker can see the same index in a smaller batch where that index is out of bounds.
+// Publishing the cursor makes the parts visible to a successful claim. If the same cursor recurs in a later batch,
+// the claim acquires that batch's parts. The owner can replace them only after the worker publishes its completion.
+static struct {
+    pthread_mutex_t mu;
+    pthread_cond_t cv, done_cv;
+    up_part *parts;
+    _Atomic uint64_t cursor;
+    _Atomic uint32_t done;
+    _Atomic int fail;
+    uint64_t gen;
+    int nth;
+} UP = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER};
 static pthread_mutex_t g_up_one = PTHREAD_MUTEX_INITIALIZER;   // one parallel upload at a time (another thread's upload runs on its own thread)
 static void up_run(void) {   // take parts until none is left
     for (;;) {
-        uint32_t i = atomic_load(&UP.next), n = atomic_load(&UP.n);
-        if (i >= n) return;
-        if (!atomic_compare_exchange_weak(&UP.next, &i, i + 1)) continue;
-        up_part *q = &atomic_load(&UP.p)[i];
+        uint64_t cursor = atomic_load(&UP.cursor);
+        uint32_t part_index = (uint32_t)cursor;
+        uint32_t part_count = (uint32_t)(cursor >> 32);
+        if (part_index >= part_count) return;
+        if (!atomic_compare_exchange_weak(&UP.cursor, &cursor, cursor + 1)) continue;
+        up_part *q = &UP.parts[part_index];
         if (nvn_deswizzle_rows(q->d, q->lv, q->ly, q->src, q->dst, q->pitch, q->y0, q->y1)) { atomic_store(&UP.fail, 1); atomic_store(q->bad, 1); }
-        if (atomic_fetch_add(&UP.done, 1) + 1 == n) { pthread_mutex_lock(&UP.mu); pthread_cond_broadcast(&UP.done_cv); pthread_mutex_unlock(&UP.mu); }
+        if (atomic_fetch_add(&UP.done, 1) + 1 == part_count) {
+            pthread_mutex_lock(&UP.mu);
+            pthread_cond_broadcast(&UP.done_cv);
+            pthread_mutex_unlock(&UP.mu);
+        }
     }
 }
 static void *up_main(void *a) {
@@ -2832,11 +2849,18 @@ static int up_parallel(up_part *p, uint32_t n, int *fail) {
     while (UP.nth < want) { pthread_t th; if (pthread_create(&th, NULL, up_main, NULL)) break; pthread_detach(th); UP.nth++; }
     if (!UP.nth) { pthread_mutex_unlock(&g_up_one); return 0; }
     pthread_mutex_lock(&UP.mu);
-    atomic_store(&UP.fail, 0); atomic_store(&UP.done, 0); atomic_store(&UP.p, p); atomic_store(&UP.next, 0); atomic_store(&UP.n, n); UP.gen++;
+    atomic_store(&UP.fail, 0);
+    atomic_store(&UP.done, 0);
+    UP.parts = p;
+    atomic_store(&UP.cursor, (uint64_t)n << 32);
+    UP.gen++;
     pthread_cond_broadcast(&UP.cv);
     pthread_mutex_unlock(&UP.mu);
     up_run();   // this thread takes parts too
-    pthread_mutex_lock(&UP.mu); while (atomic_load(&UP.done) < n) pthread_cond_wait(&UP.done_cv, &UP.mu); atomic_store(&UP.n, 0); pthread_mutex_unlock(&UP.mu);
+    pthread_mutex_lock(&UP.mu);
+    while (atomic_load(&UP.done) < n) pthread_cond_wait(&UP.done_cv, &UP.mu);
+    atomic_store(&UP.cursor, 0);
+    pthread_mutex_unlock(&UP.mu);
     *fail = atomic_load(&UP.fail);
     pthread_mutex_unlock(&g_up_one);
     return 1;
@@ -4300,6 +4324,35 @@ static int slot_put_locked(int b, int id, VkImageView v, uint64_t serial, int wh
     return 1;
 }
 // ---------- Per-draw lookups (vka_draw.c) ----------
+static VkImageView g_depth_placeholder;
+
+VkImageView vka_tex_depth_placeholder(void) { return g_depth_placeholder; }
+
+static void depth_placeholder_init(VkCommandBuffer cb) {
+    static tex_t t;
+    static vka_img *im;
+    if (g_depth_placeholder) return;
+    if (!t.serial) {
+        t.d = (nvn_texdesc){.target = NVN_TEXTURE_TARGET_2D, .format = NVN_FORMAT_DEPTH16,
+            .width = 1, .height = 1, .depth = 1, .levels = 1};
+        nvn_tex_layout(&t.d, &t.L);
+        t.serial = nvn_new_serial();
+    }
+    if (!im) {
+        im = vka_tex_get(&t, cb);  // Records the initial depth clear before rendering begins.
+        if (!im) {
+            // A failed lookup caches a null image. Remove this private entry so the next prepare can retry.
+            pthread_mutex_lock(&g_tmu);
+            map_del(t.serial);
+            pthread_mutex_unlock(&g_tmu);
+            return;
+        }
+        vka_tex_ref(im);  // Keep the image resident even if only view creation needs a retry.
+    }
+    g_depth_placeholder = vka_view(im, VK_FORMAT_D16_UNORM, VK_IMAGE_VIEW_TYPE_2D,
+        VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1, NULL);
+}
+
 // A shader's binding names the shape it samples (dim: SPIR-V Dim, array, multisample, sampled type): the view is made in that shape when the image allows it, else none
 static int dim_view_type(uint8_t dim) {
     int a = (dim & DMSH_VK_DIM_ARRAY) != 0;
@@ -4826,6 +4879,11 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
         if ((rv != VK_FORMAT_UNDEFINED || atomic_load_explicit(&g_rl_npend, memory_order_relaxed)) && relist_on()) { pthread_mutex_lock(&g_tmu); relist_step(im, cb, rv); pthread_mutex_unlock(&g_tmu); }
     }
     VkImageView vw = view_of(&e, im, vt, storage, ovr, strict, actual);   // PEANUTS
+    // Unity can bind a color placeholder to an inactive shadow lookup. A Vulkan depth
+    // comparison cannot read that color view. Give this 2D binding a zero depth view
+    // with its guest sampler, leaving ordinary reads and pool lookups of the texture intact.
+    int depth_fallback = vw && !storage && !force && dim == (1 | DMSH_VK_DIM_DEPTH) &&
+        im->aspect == VK_IMAGE_ASPECT_COLOR_BIT;
     // The pool table's slot: the texture's own view ("What each slot of the pool tables holds"), written only when it changes
     VkImageView sv = VK_NULL_HANDLE; int bind_view = VKA_ENV("DM_VK_POOL_SLOT_BIND", 0) != 0;
     if (g_set && vw && !force && id > 0 && id < (int)(e0.img ? g_nimg_slots : g_ntex_slots)) sv = bind_view ? vw : treg_dead(id, &e0) ? VK_NULL_HANDLE : view_of(&e0, im, -1, 0, VK_FORMAT_UNDEFINED, 0, NULL);   // PEANUTS
@@ -4840,6 +4898,16 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
         VkWriteDescriptorSet wr = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = e0.img ? 2 : 0, .dstArrayElement = (uint32_t)id, .descriptorCount = 1,
                                    .descriptorType = e0.img ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .pImageInfo = &di};
         vk.vkUpdateDescriptorSets(V.dev, 1, &wr, 0, NULL);
+    }
+    if (depth_fallback) {
+        if (actual) *actual = g_depth_placeholder ? VK_FORMAT_D16_UNORM : VK_FORMAT_UNDEFINED;
+        if (!g_depth_placeholder) return VK_NULL_HANDLE;
+        static int noted;
+        if (!noted) {
+            noted = 1;
+            VLOG("2D depth comparison: using a Depth16 placeholder for color texture ID %d", id);
+        }
+        return g_depth_placeholder;
     }
     return vw;
 }
@@ -5028,7 +5096,7 @@ int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint
     VkImageView v = vka_tex_id_view_samp_rec(tid, sid, cb, dim, 0, &fmt);
     if (!v) return 0;
     VkSampler s = sid ? vka_samp_id_rec(sid, fmt) : VK_NULL_HANDLE;
-    if (!s) s = vka_samp_default();
+    if (!s) s = vka_samp_default(dim & DMSH_VK_DIM_DEPTH);
     if (use_memo) {
         const vmemo *vm = vm_slot(tid, dim);
         if (vm->id == tid && vm->dim == dim && vm->ver == tver && vm->gen == gen && vm->im && !in_fb(vm->im))
@@ -5103,16 +5171,27 @@ void vka_tex_dump_done(VkFence fence, const char *dir) {   // after the present'
     g_idump.buf = VK_NULL_HANDLE; g_idump.mem = VK_NULL_HANDLE; g_idump.map = NULL;
 }
 #include "vka_readback.inc"   // PEANUTS: texture readback for the companion runtime (it reads this file's table lock and live list)
-VkSampler vka_samp_default(void) {
-    static VkSampler s;
-    if (!s) { VkSamplerCreateInfo ci = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-                                         .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .maxLod = 0.25f};
-              vk.vkCreateSampler(V.dev, &ci, NULL, &s); }
-    return s;
+VkSampler vka_samp_default(int compare) {
+    static VkSampler samplers[2];
+    VkSampler *s = &samplers[!!compare];
+    if (!*s) {
+        VkSamplerCreateInfo ci = {
+            .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+            .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+            .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+            .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+            .maxLod = 0.25f,
+            .compareEnable = compare != 0,
+            .compareOp = VK_COMPARE_OP_NEVER,
+        };
+        vk.vkCreateSampler(V.dev, &ci, NULL, s);
+    }
+    return *s;
 }
 
 void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image retirement covers the recording submission
     bindless_init();
+    depth_placeholder_init(cb);
     nvn_pool_use(1);   // the re-uploads below read guest storage: no pool is finalized (and unmapped) under them. Taken before g_tmu, as write_tex does
     pthread_mutex_lock(&g_tmu);
     g_recorded_fence = vto_retire_fence(g_recorded_fence, fence);   // PEANUTS: before draining writes or releasing the table lock; never move back on another queue

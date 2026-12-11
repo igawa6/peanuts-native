@@ -29,6 +29,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `game` → `host` | draw and compute layouts without push descriptors on Qualcomm's driver before 512.800 | rendering | gap | judgement | 2 | `push_desc_qcom_old`: [Red Dead Redemption](../../dm/games/01007820196A6000/README.md), [Tales of Eternia Remastered](../../dm/games/010006E0230AC000/README.md) | a rule of the driver now serves every game on those drivers: descriptor writes one thread at a time (DM_VK_DESC_LOCK), push descriptors kept; the key still forces descriptor sets there (about 45 % more replay CPU in Breath of the Wild on 512.676), so the profiles that set it drop it |
 | `build` → `game` | 60 fps intervals and dynamic-resolution constants | frame rate | gap | checked: both releases' mains, where the host's rows for them were found | 2 | [NieR:Automata The End of YoRHa Edition (010056B015FE8000)](../../dm/games/010056B015FE8000/README.md); [NieR:Automata The End of YoRHa Edition (0100B8E016F76000)](../../dm/games/0100B8E016F76000/README.md) | the game's own constants; the Asian release's function is the global one's 0x13c0 further on, so one function-matched rule could serve both releases |
 | `build` → `game` | NieR's frame interval and dynamic-resolution floor at fixed addresses | frame rate | gap | checked: both releases' mains, where these rows were found | 2 | [NieR:Automata The End of YoRHa Edition (010056B015FE8000)](../../dm/games/010056B015FE8000/README.md); [NieR:Automata The End of YoRHa Edition (0100B8E016F76000)](../../dm/games/0100B8E016F76000/README.md) | the game's own display object; the Asian release's function is the global one's 0x13c0 further on, so the rewriter's function match could give the host both releases' addresses |
+| `build` → `host` | Unity pool address queries that do not need placement | frame rate | gap | checked: all three call sites and their return-value paths on Tape to Tape 1.0.0 | 1 | [Tape to Tape](../../dm/games/0100D830204E0000/README.md) | Unity discards two results and uses the third for a range comparison, while the Vulkan host copies each queried pool |
 | `game` → `host` | CPU-written textures uploaded after a flush | rendering | gap | judgement | 1 | `tex_flush_upload`: [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) | unified memory semantics: on Android the replay now tracks GPU writes and takes these textures for every game (texture follow, DM_VK_TEX_FOLLOW, default since 0.1.11), so a row is redundant there and goes once the rule covers its game; the Metal host still reads only the key |
 | `game` → `host` | CPU-written textures uploaded without a flush | rendering | gap | judgement | 1 | `tex_dirty_upload`: [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) | as tex_flush_upload, for pools the CPU writes without a flush (texture follow takes these at their first use for every game on Android) |
 | `game` → `host` | delay ticks between InlineKeyboard Appear and Calc text delivery (DM_SWKBD_INLINE_DELAY) | runtime | gap | judgement | 1 | `ikb_appear_delay`: [Monster Hunter Stories 2: Wings of Ruin](../../dm/games/0100E21011446000/README.md) | a host gap, not the game's: the host asks for the text on a fixed Calc tick after Appear, while the applet on hardware answers once its own appear sequence has run, and some games (Monster Hunter Stories 2) miss the callbacks on the first tick; defaults to 0 (1 tick). The key goes once hle_swkbd.c times the text after Appear as the applet does, for every game |
@@ -111,6 +112,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Pokémon Sword](#pokémon-sword) | 2 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [Stray](#stray) | 1 | 0 | 0 | 0 | 0 | `build` → unreviewed |
 | [Taiko Risshiden V DX](#taiko-risshiden-v-dx) | 1 | 0 | 0 | 2 | 0 | `game` |
+| [Tape to Tape](#tape-to-tape) | 3 | 0 | 4 | 0 | 0 | `build` → `host`, `build` |
 | [The Legend of Zelda: Breath of the Wild](#the-legend-of-zelda-breath-of-the-wild) | 7 | 0 | 5 | 0 | 0 | `build` → `game` ×2 |
 | [The Legend of Zelda: Echoes of Wisdom](#the-legend-of-zelda-echoes-of-wisdom) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
 | [The Legend of Zelda: Link's Awakening](#the-legend-of-zelda-links-awakening) | 1 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
@@ -1178,6 +1180,22 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **function-matched** (`main` of builds without CUTS): frame limiter threshold: 0 when N = 1: 1 function, 1 cut
 - **function-matched** (`main` of builds without CUTS): frame limiter threshold: 0 when N = 1: 1 function, 1 cut
 
+### Tape to Tape
+
+[Tape to Tape](../../dm/games/0100D830204E0000/README.md), `0100D830204E0000`, [patches.tsv](../../dm/games/0100D830204E0000/patches.tsv), [patches.py](../../dm/games/0100D830204E0000/patches.py).
+
+- **`build` → `host`**, frame rate, gap, checked: all three call sites and their return-value paths on Tape to Tape 1.0.0: Unity pool address queries that do not need placement. Unity discards two results and uses the third for a range comparison, while the Vulkan host copies each queried pool
+- **`build`**, frame rate, at goal, checked: Native filters, both managed wrappers and their return sites on Tape to Tape 1.0.0: Unity first-object search. Two first-object wrappers need the lowest accepted InstanceID and discard the rest of the sorted result
+
+- **1.0.0 `main`** `4d810482…` ([patches.tsv:4](../../dm/games/0100D830204E0000/patches.tsv#L4))
+  - cut `+0x17807d8`: Omit the unused nvnMemoryPoolGetBufferAddress call during allocation because the next instruction replaces w0
+  - cut `+0x1781964`: Omit the unused nvnMemoryPoolGetBufferAddress call during release because all paths replace x0 before a read
+  - cut `+0x17862e8`: Read the pool guest base without placing storage for a range comparison
+  - stub `+0x15ee56c`: Reserve two local words for first-object selection
+  - stub `+0x15ee5c8`: Skip the full sort for first-object wrappers
+  - stub `+0x15ee600`: Allocate two scratch slots for first-object selection
+  - stub `+0x15ee9c8`: Keep the lowest InstanceID accepted by the stock filters
+
 ### The Legend of Zelda: Breath of the Wild
 
 [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md), `01007EF00011E000`, [patches.tsv](../../dm/games/01007EF00011E000/patches.tsv).
@@ -1366,7 +1384,7 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [TRIANGLE STRATEGY](../../dm/games/0100CC80140F8000/README.md) | `pso_async=off` | choice | Background pipelines off by default for this game (DM_VK_PSO_ASYNC=0): a pipeline the cache lacks is made on the frame | Background pipelines trade first-run stalls for draws skipped while their pipelines are made (vka_draw.c g_skip_warm); this game keeps what such draws would have made, so with them on its first run draws wrong until the pipeline cache is warm: the opening map drawn white; the player may still turn them on | — |
 | [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md) | `DM_LM3_FIXED_RES` | repair | option_patch words that pin the game's render scale and its docked cap to 1.0 (theboy181's Disable Dynamic Resolution, and the live scale pinned, #398) | the option itself is a real trade-off (more GPU time, a steady size), but the profile turns it on for every player (recommend any): without it the Vulkan replay keeps a GPU-written image for each live render size. A player choice from 2026-12-08 (#2177) to 0.2.0, when players' images grew from 436 to 4,710 MiB in about two minutes and Android closed the game (#2573, Adreno 660, no image family made) | the old sizes' images freed: image families (DM_VK_IMG_FAMILY) for every image of a render size, depth targets too, on every phone, or the superseded-image sweep (DM_VK_IMG_DEAD, #1992) taken by this game's baseline; the recommend row goes once a phone run at the game's own changing resolution keeps its images under 1,000 MiB for 20 minutes |
 
-### Profile code: 27 enhance, 0 repair
+### Profile code: 28 enhance, 1 repair
 
 | Game | Patch | Class | Why | Retired by |
 |---|---|---|---|---|
@@ -1395,6 +1413,8 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [NieR:Automata The End of YoRHa Edition (0100B8E016F76000)](../../dm/games/0100B8E016F76000/README.md) | 60 fps intervals and dynamic-resolution constants | enhance | 60 fps and its dynamic-resolution floor: the console runs it at 30 | — |
 | [FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition](../../dm/games/0100CE4010AAC000/README.md) | ThreadedStreamBuffer rule check: 8 loads | enhance | a check, not a fix and no repair: the rewriter's Unity 2018 ThreadedStreamBuffer rule makes the load-acquires for every Unity 2018 module (patch_nso.py unity_tsb_sites), and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line (8 in main 1.0.3, as in 1.0.0) | — |
 | [Katamari Damacy REROLL](../../dm/games/0100D7000C2C6000/README.md) | ThreadedStreamBuffer rule check: 94 loads | enhance | a check, not a fix and no repair: the rewriter's Unity 2018 ThreadedStreamBuffer rule makes the load-acquires for every Unity 2018 module (patch_nso.py unity_tsb_sites), and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line (94 in main 1.2) | — |
+| [Tape to Tape](../../dm/games/0100D830204E0000/README.md) | Unity pool address queries that do not need placement | repair | the Vulkan host copies whole texture pools for results that Unity discards or uses for an address comparison | place pool memory for the actual GPU ranges, including addresses read indirectly through shader data |
+| [Tape to Tape](../../dm/games/0100D830204E0000/README.md) | Unity first-object search | enhance | select the lowest accepted InstanceID without sorting or constructing all results | — |
 | [Paper Mario: The Thousand-Year Door](../../dm/games/0100ECD018EBE000/README.md) | frame step floor 2 → 1 vsync, and its frame step | enhance | 60 fps: the console runs it at 30 | — |
 | [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) | 60 fps frame step and render scale | enhance | 60 fps and a render scale choice | — |
 

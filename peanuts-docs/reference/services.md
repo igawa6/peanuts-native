@@ -324,6 +324,20 @@ Most service calls can be found before they crash, before the first boot or the 
 
 ## Input
 
+### Android launcher pause uses a different confirm button
+
+- **Symptom:** the launcher's Paused screen can resume with a different controller button than the in-game panel uses for Switch A.
+- **Cause:** the pause handler read Android's raw A key while the panel read the game's resolved button map.
+- **Fix:** use the panel's resolved confirm key for the pause screen as well. Start stays available as a shortcut.
+- **Found on:** [Tape to Tape launcher follow-up](../../dm/games/0100D830204E0000/README.md#found-on-this-game), reproduced on the host with a custom map.
+
+### Saving unchanged Android button assignments overrides the profile
+
+- **Symptom:** reselecting the same button in the global mapping editor and saving can replace a game's profile mapping on the next launch.
+- **Cause:** touching an assignment expands the map to list all standard sources. The editor compared the serialized specs, so it saved a global override even when each source still pressed the same Switch button.
+- **Fix:** compare the effective assignments at Save. Persist real edits and keep inherited mappings after a re-selection or an undone swap.
+- **Found on:** [Tape to Tape](../../dm/games/0100D830204E0000/README.md#status), reproduced in the launcher JVM test.
+
 ### Controller disconnect between style and player lookup
 
 - **Symptom:** clang reports a negative shift in `fill` or `vib_targets` (`hle_hid.c`).

@@ -33,6 +33,8 @@ class Placeholder(unittest.TestCase):
             int L; uint64_t serial; } tex_t;
         typedef struct { struct { VkFormat vk; } f; uint32_t layers; } vka_img;
         static int g_cb, made, wrong_format, views;
+        static VkImageView depth_view;
+        static VkImageView vka_tex_depth_placeholder(void) { return depth_view; }
         static vka_img images[9];
         static void nvn_tex_layout(const void *d, void *l) { (void)d; (void)l; }
         static uint64_t nvn_new_serial(void) { static uint64_t serial; return ++serial; }
@@ -65,6 +67,16 @@ class Placeholder(unittest.TestCase):
         int main(void) {
             const uint8_t shapes[] = {1, 1 | DMSH_VK_DIM_ARRAY, 2, 3, 3 | DMSH_VK_DIM_ARRAY};
             const uint8_t classes[] = {0, DMSH_VK_DIM_SINT, DMSH_VK_DIM_UINT};
+            uint8_t depth = 1 | DMSH_VK_DIM_DEPTH;
+            assert(!placeholder(depth, 0) && made == 0);
+            depth_view = 100;
+            assert(placeholder(depth, 0) == depth_view);
+            assert(made == 0);
+            // only the plain 2D comparison changes: the other comparison shapes keep the 1x1 view of their shape
+            VkImageView layered = placeholder(depth | DMSH_VK_DIM_ARRAY, 0);
+            assert(layered && layered == placeholder(1 | DMSH_VK_DIM_ARRAY, 0));
+            VkImageView stored = placeholder(depth, 1);
+            assert(stored && stored == placeholder(1, 1));
             for (int storage = 0; storage < 2; storage++)
                 for (unsigned s = 0; s < sizeof shapes; s++)
                     for (unsigned c = 0; c < sizeof classes; c++) {

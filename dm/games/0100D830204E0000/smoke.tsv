@@ -1,0 +1,6 @@
+# Fresh Android save through the opening cinematic into the tutorial rink. No input is needed.
+android_save	new
+android_secs	120
+android_reach	4800@105
+android_window	95	20
+android_shots	95,105,115
