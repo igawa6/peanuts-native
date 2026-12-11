@@ -282,6 +282,10 @@ OPTION_LEDGER = [   # (title ID, row, entry)
     ('0100CBF022E18000', 'DM_VK_EAGER_TEX', {'class': 'repair', 'what': "a texture pool slot makes and uploads its texture when the slot is written (vka_tex.c write_tex), offered as an option and recommended on every driver",
      'why': "the arena's one-time light-probe bake samples bindless texture pool slots on their first frame; without the uploads they read empty black and the players and crowd stay unlit",
      'retire': "replay: an image made and uploaded for a pool slot before the first draw or dispatch that samples it, for every game, so no profile needs every registered texture made"}),
+    ('01001950137D8000', 'DM_HKM_SKIPALL', {'class': 'choice', 'what': "option_patch words that remove CutsceneVideoPlayerBase.Start's scene gate so every intro and story cutscene tail-calls SkipCutscene (main+0x401c60..0x401c90)",
+     'why': "a player choice since 2026-11-23: the intro's 20 s of logos and videos skip straight to the level, and the story continues at each cutscene's end"}),
+    ('01001950137D8000', 'DM_HKM_RES1080', {'class': 'choice', 'what': "option_patch words that call the game's ResolutionCheck at LoadPreferenceAtStart.Start, turn its handheld branch into the console path and nop its SetQualityLevel calls, so Docked and Handheld render 1920x1080",
+     'why': "a player choice since 2026-11-26: the game stays at Unity's 1280x720 because ResolutionCheck runs only on an operation-mode notification that never arrives at boot; sharper, at about 60% more GPU time (54.8-56.6 fps on the Lenovo TB321FU)"}),
 ]
 _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 ThreadedStreamBuffer rule makes the load-acquires for every Unity 2018 module (patch_nso.py unity_tsb_sites), "
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
