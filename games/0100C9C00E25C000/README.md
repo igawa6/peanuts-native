@@ -1,8 +1,8 @@
 # Mario Golf: Super Rush (`0100C9C00E25C000`)
 
 Update 4.0.0 (`v262144`) over the base game. SDK 11.4.0 (2021), Camelot's engine on NintendoWare
-(G3d / Vfx) and Pia 5.33, on NVN. Modules `main` and `sdk`; `subsdk0` (NintendoSDK_movie) is not
-loaded because `main` takes nothing from it that the host does not supply. The whole game is one
+(G3d / Vfx) and Pia 5.33, on NVN. Modules `main`, `subsdk0` and `sdk`: `subsdk0` is
+NintendoSDK_movie, whose `movie::Extractor` demuxer the opening movie needs. The whole game is one
 Camelot CRA archive, `rom:/42`, and the code it runs is an 11.2 MB NRO that `main` packs into its own
 data segment and hands to `nn::ro::LoadModule`.
 
@@ -10,7 +10,7 @@ data segment and hands to `nn::ro::LoadModule`.
 
 Plays on a device: the opening movie decodes, the title screen comes up, a course loads and a match
 runs (about 7 minutes in the first session, no crash) on Turnip 27.0.0-R2. The Qualcomm system driver
-boots and runs too (about 55 to 60 fps, one 13 fps window while a pipeline compiled on the frame path)
+boots and runs too (57.7 fps median, one 2.09 s frame while a pipeline compiled on the frame path)
 but the course's graphics are broken there: one graphics pipeline is refused by the driver
 (VK_ERROR_UNKNOWN, -13) and its draws are skipped. Use Turnip for now.
 
@@ -22,7 +22,7 @@ requests of this stack merged, `virizar:mgsr-current`):
 - Turnip 27.0.0-R2 (Mesa 27.0.0-devel `git-2648b2059f`): the intro movie, the title screen, a course
   load from the aerial view and a match, about 7 minutes, no crash.
 - The Qualcomm system driver (Adreno Vulkan driver build `69e13475cb`, Vulkan 1.3.128, driver ID 8):
-  the same route, about 45 to 55 fps, but the course's graphics are broken (see Open).
+  the same route, 57.7 fps median, but the course's graphics are broken (see Open).
 
 ## Frame rate
 
@@ -38,16 +38,6 @@ requests of this stack merged, `virizar:mgsr-current`):
 
 - `v262144` (4.0.0): `main=c83882f4352bc4d9bba8e0907a414c46`,
   `subsdk0=535249a546887cac875a099e9c8ef367`, `sdk=b39add63421be525d352e576dab438d3`
-
-## Shaders
-
-- `shader_split.py` over 4.0.0: 25,270 shaders (compute 43, domain 3, geometry 104, hull 3, pixel
-  16,980, vertex 8,137); sources model 16,343, ssgsystem 5,383, effect 3,231, shader 168, layout 105,
-  main 40. The BNSH / BAHS are inside `42` (25,230) and in `main` (40); the RomFS has no BNSH at its
-  top level.
-- Full split with `DM_SPLIT_FILES`: 9.94 s over the game's 3 files. Targeted split
-  (`DM_SPLIT_TARGETED=1`): 10.20 s, and its four tables match the full split's byte for byte.
-  `shader_files.tsv` names one file (`42`).
 
 ## Memory
 
@@ -82,13 +72,9 @@ with a 4.375 GB alias region (`mem_reserve 0x140000000`, `mem_alias 0x118000000`
   b015c9da37eef131 fragment c5a7048ee258ed5b, 2 colour targets, topology 3): -13; its draws are
   skipped` (the ssg_system "primitive" pair, `/42/ssg_system/primitive/out/primitive/0`). The same
   shaders compile on Turnip, so this is the driver's own compiler refusing the pipeline; not chased.
-- The first course load's aerial view is clean on Turnip now (the write-back copies a linear texture's
-  storage per contiguous run, so a range split across placed parts is copied). One 1024x1024
-  R8G8B8A8_SNORM linear texture is still refused: only part of its 4 MB range is in placed memory (the
-  line names a 1 MiB segment around it), so its CPU content stays what the storage held. No visual
-  effect was seen; open, and a placement question rather than a copy one.
-- Face buttons follow the controller's labels: with an Xbox pad, A/B and X/Y are swapped against the
-  Switch layout until Button mapping (Game settings) is reset to its positional default.
+- One 1024x1024 R8G8B8A8_SNORM linear texture's write-back is still refused: only part of its 4 MB
+  range is in placed memory (the line names a 1 MiB segment around it), so its CPU content stays what
+  the storage held. No visual effect was seen; a placement question rather than a copy one.
 - `nn::mii` (70 imports), `nn::ldn` and `nn::socket` are not exercised; on other titles Mii heads
   draw nothing without firmware.
 - No companion exists for this title, so the second screen stays blank.
