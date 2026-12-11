@@ -13,7 +13,18 @@ void plat_sem_signal(plat_sem_t *s) { (void)s; }
 int plat_sem_wait_ns(plat_sem_t *s, int64_t ns) { (void)s; (void)ns; return -1; }
 void plat_sem_destroy(plat_sem_t *s) { (void)s; }
 void *dm_bigstack_caller(void *ra) { return ra; }
+// the feeder thread's sleeps can be made late once, as a thread the scheduler did not run: test_usleep (the feeder's usleep in this translation unit) adds feeder_stall_us to the
+// next sleep it is asked for
+#include <unistd.h>
+#include <stdatomic.h>
+static __thread int is_feeder; static _Atomic unsigned feeder_stall_us;
+static int test_usleep(useconds_t us) {
+    unsigned st = is_feeder ? atomic_exchange(&feeder_stall_us, 0) : 0;
+    return usleep(us + st);
+}
+#define usleep test_usleep
 #include "../hle_audio.c"
+#undef usleep
 #include <assert.h>
 #include <time.h>
 __thread _Atomic int dm_host_work;
@@ -27,7 +38,7 @@ void hle_signal_system_event(void *g) { (void)g; }
 void hle_bind_system_event(void *g, int ac) { (void)g; (void)ac; }
 module_t *module_of(const void *p) { (void)p; return NULL; }
 int dm_guest_as_contains(uintptr_t a) { (void)a; return 0; }
-void dm_host_helper_qos(plat_qos_t q) { (void)q; }
+void dm_host_helper_qos(plat_qos_t q) { (void)q; is_feeder = 1; }   // the feeder's first call
 
 // the NDK's calls the stream's open and close reach; no test starts a stream
 aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **b) { (void)b; return -1; }
@@ -128,6 +139,27 @@ int main(void) {
     fflush(stdout); assert(plain >= 20);   // a callback comes up short each time: the shallow queue, as in the report
     assert(bad == 0);   // once primed, every sample is the downmix
     assert(fed <= 1);
+    // PEANUTS: a starved feeder catches up. The sound card keeps playing 48 frames/ms (the consumer below) while the feeder wakes 15 ms late once; the real time it missed is owed, so the
+    // ring is back near its target soon after, not left ~720 frames short and draining (the catch-up was capped at two 120-frame steps, which the 1.05x pace never made up).
+    {
+        setup(1); atomic_store(&game_run, 1); pthread_t g; pthread_create(&g, NULL, game, NULL);
+        aa_feed_start(&O);
+        while (!O.primed) { aa_render(NULL, &O, out, BURST); if (now_ns() - O.t0 > 2000000000ull) { puts("audio feed: stream never primed"); fflush(stdout); abort(); } usleep(200); }
+        while (atomic_load(&O.rt) - atomic_load(&O.rh) < O.target && now_ns() - O.t0 < 2000000000ull) usleep(200);
+        uint64_t t_prev = now_ns(), t_start = t_prev, t_stall = 0; uint32_t sample = 0, low = O.target; unsigned u0 = (unsigned)atomic_load(&A.under_n);
+        while (now_ns() - t_start < 120000000ull) {
+            usleep(1000);
+            uint64_t now = now_ns(); uint32_t fr = (uint32_t)((now - t_prev) * 48 / 1000000); t_prev += (uint64_t)fr * 1000000 / 48;   // what the card played since the last look
+            if (fr > BURST) fr = BURST; aa_render(NULL, &O, out, (int32_t)fr);
+            if (!t_stall && now - t_start >= 30000000ull) { t_stall = now; atomic_store(&feeder_stall_us, 15000); }
+            if (t_stall && now - t_stall >= 15000000ull + 10000000ull && !sample) sample = atomic_load(&O.rt) - atomic_load(&O.rh);   // 10 ms after the late wake
+        }
+        unsigned du = (unsigned)atomic_load(&A.under_n) - u0; (void)low;
+        aa_feed_stop(&O); atomic_store(&game_run, 0); pthread_join(g, NULL); free(O.ring);
+        printf("audio feed: feeder 15 ms late once: ring %u of %u frames 10 ms after it woke, %u underruns\n", sample, O.target, du);
+        fflush(stdout); assert(sample >= O.target - 4 * FEED_CHUNK);   // refilled (steady state saw 940-1060 here; the old two-step cap left 390-460, rising 2 frames/ms)
+        assert(du == 0);
+    }
     // PEANUTS: startup pacing: 8x256 frames queued before the game's pump starts re-appending, plus a 3x960 AAudio pre-fill burst at t=0.
     // The clock-paced feeder must not drain the whole initial queue in <15 ms (MLB The Show 26 SCREAM audio init deadlock).
     {

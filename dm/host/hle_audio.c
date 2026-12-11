@@ -166,21 +166,24 @@ uint64_t dm_audio_render_calls(void) { return atomic_load_explicit(&g_render_cal
 // other, two-channel output (blocks of 21 ms) had none. A feeder thread takes the game's blocks at the pace the sound card plays them, 1.5 ms looks, into a ring of downmixed frames holding
 // one burst and 5 ms (aa_feeder); the callback plays from the ring, so it comes up short only when the game itself has nothing queued. A low-latency stream (a burst under 10 ms) is left
 // as it was, and DM_AUDIO_FEED=0 / 1 turns the ring off / on for any stream
-enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 120, FEED_STEP_NS = 2380000, FEED_MAXCH = 8 };   // PEANUTS: clock-paced at ~1.05x real time (120 frames / 2.38 ms) so startup buffers drain at real-time pace instead of all at once
+enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 120, FEED_STEP_NS = 2380000, FEED_CATCHUP = 1440, FEED_MAXCH = 8 };   // PEANUTS: clock-paced at ~1.05x real time (120 frames / 2.38 ms) so startup buffers drain at real-time pace instead of all at once
 struct aa_out { AAudioStream *s; aout *a; int rate, ch; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
                 int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; uint64_t t0; int primed; };   // PEANUTS: the ring, in frames of 48 kHz at the device's channels
 static void *aa_feeder(void *p) {
-    struct aa_out *o = p; aout *a = o->a; int16_t tmp[FEED_CHUNK * FEED_MAXCH];
+    struct aa_out *o = p; aout *a = o->a; int16_t tmp[FEED_CATCHUP * FEED_MAXCH];
     dm_host_helper_qos(PLAT_QOS_USER_INTERACTIVE);
     uint64_t next = now_ns();
     while (atomic_load_explicit(&o->frun, memory_order_acquire)) {
         if (dm_guest_suspended()) { usleep(100000); next = now_ns(); continue; }   // PEANUTS: do not burst-drain after suspend
         uint32_t rt = atomic_load_explicit(&o->rt, memory_order_relaxed), rh = atomic_load_explicit(&o->rh, memory_order_acquire), fill = rt - rh;
-        if (fill >= o->target) { usleep(2000); next = now_ns(); continue; }
+        if (fill >= o->target) { next = now_ns(); usleep(2000); continue; }   // PEANUTS: next first: a late wake from this sleep is time the sound card played the ring down, owed below
         uint64_t now = now_ns();
         if (next > now) { usleep((useconds_t)((next - now) / 1000)); continue; }
-        if (now - next > 2ull * FEED_STEP_NS) next = now;   // cap catch-up credit to two steps (5 ms)
-        uint32_t n = o->target - fill; if (n > FEED_CHUNK) n = FEED_CHUNK;
+        uint32_t n = FEED_CHUNK;   // PEANUTS: a feeder that was not scheduled owes the real time that passed (1.05x), up to 30 ms, so the ring is refilled, not left to drain; the first pull stays at two steps (startup)
+        if (!rt) { if (now - next > 2ull * FEED_STEP_NS) next = now; }
+        else { if (now - next > (uint64_t)FEED_CATCHUP * FEED_STEP_NS / FEED_CHUNK) next = now - (uint64_t)FEED_CATCHUP * FEED_STEP_NS / FEED_CHUNK; n += (uint32_t)((now - next) * FEED_CHUNK / FEED_STEP_NS); }
+        if (n > FEED_CATCHUP) n = FEED_CATCHUP;
+        if (n > o->target - fill) n = o->target - fill;
         n = (uint32_t)(pull_device_x(a, (uint8_t *)tmp, (uint64_t)n * 2 * o->ch, 0) / (2u * o->ch));   // what the game has queued, no silence
         if (!n) { usleep(1500); next = now_ns(); continue; }
         for (uint32_t i = 0; i < n; i++) memcpy(o->ring + (size_t)((rt + i) & (FEED_RING - 1)) * o->ch, tmp + (size_t)i * o->ch, 2u * o->ch);
