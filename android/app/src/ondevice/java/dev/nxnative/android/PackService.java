@@ -350,10 +350,15 @@ public final class PackService extends Service {
                 ApplicationExitInfo exit = ExitWatch.exitInfo(this, android.app.Application.getProcessName(), j.packPid(), j.updated());   // PEANUTS
                 int reason = exit == null ? ExitNotice.NONE : exit.getReason();
                 int status = exit == null ? 0 : exit.getStatus();
-                boolean reduce = ExitNotice.reducePackWorkers(reason, status, ActivityManager.isLowMemoryKillReportSupported());
+                String abort = null;
+                if (exit != null && reason == ExitNotice.CRASH_NATIVE) {
+                    try { abort = dev.peanuts.build.BuildWatch.abortMessage(exit.getTraceInputStream(), 32 << 20); } catch (IOException ignored) {}
+                }
+                boolean reduce = ExitNotice.reducePackWorkers(reason, status, ActivityManager.isLowMemoryKillReportSupported(), abort);
                 if (reduce) j.memLevelUp();
                 String detail = exit == null ? "Android has no matching exit record"
-                        : dev.peanuts.build.BuildLogBundle.reason(reason) + ", status " + status + ", " + exit.getRss() / 1024 + " MB resident";
+                        : dev.peanuts.build.BuildLogBundle.reason(reason) + ", status " + status + ", " + exit.getRss() / 1024 + " MB resident"
+                        + (abort == null ? "" : ", abort message: " + abort.replace('\n', ' '));   // a crash that steps the workers down stays visible in the log
                 stepLog(j, "the build process ended (" + detail + "); resuming with " + (reduce ? "fewer" : "the same")
                         + " workers (level " + j.memLevel() + "; " + memLine() + ")");
             }
@@ -712,7 +717,13 @@ public final class PackService extends Service {
             j.state("running", null, null);
             save(j, true);
             RewriteBeside.stopLeftover(besidePid(j));   // PEANUTS: a rewrite an earlier packer process left running
-            if (dev.peanuts.build.Kits.remote()) dev.peanuts.build.Kits.place(this, PackNative.repo(), j.titleId());   // PEANUTS: a remote APK's build kit, over the game's folder of the unpacked tools
+            if (dev.peanuts.build.Kits.remote()) {
+                // PEANUTS: program n of a multi-program game (nextProgram, Ondevice.programDue) has a kit of its own, which the game's build gets with its own
+                // (BuildService.stepKit); one not on the phone yet (a build before that, a download that failed) is fetched here, else the job says why
+                if (j.program() > 0 && dev.peanuts.build.Kits.kit(this, j.titleId()) == null)
+                    dev.peanuts.build.Kits.fetch(this, j.titleId(), j.name(), (done, total) -> { }, line -> stepLog(j, line));
+                dev.peanuts.build.Kits.place(this, PackNative.repo(), j.titleId());   // PEANUTS: a remote APK's build kit, over the game's folder of the unpacked tools
+            }
             int i;
             while ((i = nextStep(j)) >= 0) {   // PEANUTS: nextStep (the rewrite beside)
                 if (!waitWhileAuto(j)) break;
@@ -742,6 +753,10 @@ public final class PackService extends Service {
                     j.stepState(s, "pending");
                     if (besideFailed(j, s)) { stepLog(j, "not failed yet: " + fail); save(j, true); continue; }   // PEANUTS: the rewrite runs again, alone first
                     stepLog(j, "failed: " + fail);
+                    if (failure != null && (PrepareText.ID_MEMORY.equals(failure.id) || PrepareText.ID_KILLED.equals(failure.id))) {
+                        j.memLevelUp();
+                        stepLog(j, "memory/kill stop (" + failure.id + "): next retry will use fewer workers (level " + j.memLevel() + ")");
+                    }
                     j.fail(failure != null ? failure : new PrepareText.Failure(Job.STEP_TEXT[i] + " stopped. " + PrepareText.RETRY_SHARE, PrepareText.capital(fail) + ".", PrepareText.FIX_RETRY));   // the step's own words for Details (PEANUTS: build text in the player's words (0.1.8))
                     if (PrepareText.FIX_UPDATE.equals(j.fix())) j.failApk(Job.installed(this));   // this install cannot do it; another one may
                     save(j, true);
@@ -770,6 +785,10 @@ public final class PackService extends Service {
                 j.state("paused", stopReason, null);
                 stepLog(j, "paused: " + stopReason + " (" + Job.reasonText(stopReason) + ")");
             }
+            save(j, true);
+        } catch (dev.peanuts.build.BuildListener.Failure e) {   // PEANUTS: a build kit that is not on the phone and cannot be downloaded now (Kits.fetch): its own words, with Retry
+            stepLog(j, "not started: " + e.getMessage());
+            j.fail(new PrepareText.Failure(e.getMessage(), "", PrepareText.FIX_RETRY));
             save(j, true);
         } catch (Exception e) {
             Log.e(TAG, "job", e);
@@ -808,6 +827,7 @@ public final class PackService extends Service {
      */
     private Job nextProgram(Job j) {
         if (j == null || !"done".equals(j.state()) || !j.modArgs().isEmpty() || !Nup.isNup(j.dump())) return null;
+        if (!Pack.nupMembers(j.dump()).isEmpty()) return null;   // a collection's games (Pack.nupMembers): each card builds its own, when the player builds it
         try {
             Nup n = Nup.open(j.dump());
             for (int q = j.program() + 1; q < 16; q++) {
@@ -1023,7 +1043,7 @@ public final class PackService extends Service {
     }
     // PEANUTS end
 
-    // PEANUTS begin: the shaders files mods bring (dev.peanuts.mods.ModShaders, android/SHADERS.md "Shaders a mod brings")
+    // PEANUTS begin: the shaders files mods bring (dev.peanuts.mods.ModShaders, peanuts-docs/development/android/SHADERS.md "Shaders a mod brings")
     private static volatile boolean modShadersRunning;
     /**
      * MSG_MOD_SHADERS from a bound client (dev.peanuts.mods.ModShadersUi, before a game starts or after a mod's install): ModShaders.TOOL for each mod folder asked,
@@ -1169,7 +1189,7 @@ public final class PackService extends Service {
         File od = j.dir(), dump = j.dump(), pack = j.pack();
         String v = String.valueOf(j.version());
         // The update's RomFS and main: folders of the dump, or (a .nup) <file>.nup:update/<version>/romfs and …/exefs/main (base/… for version 0), which the
-        // tools take where they take the folders (android/NUP.md "Naming a package"); the dump itself goes to pack_android.py as it is, folder or .nup
+        // tools take where they take the folders (peanuts-docs/development/android/NUP.md "Naming a package"); the dump itself goes to pack_android.py as it is, folder or .nup
         String upRomfs = DumpCheck.versionPath(dump, j.version(), "romfs"), upMain = DumpCheck.versionPath(dump, j.version(), "exefs/main");
         if (j.program() > 0) { upRomfs = DumpCheck.programPath(dump, j.program(), "romfs"); upMain = DumpCheck.programPath(dump, j.program(), "exefs/main"); }   // PEANUTS: program n's packages
         File split = new File(od, "split"), splitTmp = new File(od, "split.tmp"), splitScan = j.splitScan(this), xlate = j.results(this), lib = new File(od, "lib");
@@ -1238,7 +1258,7 @@ public final class PackService extends Service {
                 if (bad != null) return bad;
                 tool = engine.simulated() ? "dm/gfx/tools/vk_android_build.py" : "dm/peanuts/reuse/shader_reuse.py";   // PEANUTS: vk_android_build.py run by a wrapper that keeps the older library's shaders whose translation is the same (issue #120)
                 argv = new String[] {"--target", "vulkan", new File(split, "pkg").getPath(), lib.getPath()};
-                // a profile with a selected set (shader_seen.tsv): only its keys, with their paired pixel shaders, as the Mac's selected build (android/SHADERS.md "Selected shaders")
+                // a profile with a selected set (shader_seen.tsv): only its keys, with their paired pixel shaders, as the Mac's selected build (peanuts-docs/development/android/SHADERS.md "Selected shaders")
                 selected = selection(j);
                 // a split without some of the profile's optional shaders (shader_optional.tsv, splitMatchesProfile): the key list is the map's (or the selection's) other
                 // keys, so vk_android_build.py with DMSH_VK_REQUIRE_ALL=1 neither stops on them nor passes a shader that did not build
@@ -1361,10 +1381,10 @@ public final class PackService extends Service {
         PackEngine.setenv("LD_LIBRARY_PATH", pyLib == null ? "" : new File(pyLib).getParent());   // PEANUTS: read by the workers' linker only (this process's read it at its start)
         PackEngine.setenv("DM_SPLIT_RESUME", splitScan.getPath());   // the split's kept scan results (only shader_split.py reads it)
         // a profile with a selected set: the split keeps the code of only those shaders (and their pixel shaders), as the shaders step builds only them; a full
-        // package of Pokopia held 4.3 GB and its scan ran out of memory (docs/reference/memory.md, A shader split that keeps every shader's code in memory)
+        // package of Pokopia held 4.3 GB and its scan ran out of memory (peanuts-docs/reference/memory.md, A shader split that keeps every shader's code in memory)
         PackEngine.setenv("DM_SPLIT_SELECTED", s.equals("split") && selection(j) != null ? "1" : "0");
         // the split reads only the files the profile's shader_map.tsv names when the dump's build is the profile's, and keeps that result only when its tables are the
-        // profile's; otherwise it scans every file (android/SHADERS.md, Targeted split)
+        // profile's; otherwise it scans every file (peanuts-docs/development/android/SHADERS.md, Targeted split)
         PackEngine.setenv("DM_SPLIT_TARGETED", "1");
         // PEANUTS: an Unreal game's shader code archives are decoded by the split itself (ue_ondevice.py; the Mac's NSP script did it before the split): into the app's own storage,
         // Oodle-compressed shaders by the game's own decoder in this title's host library, loaded by a worker process (the probe on the Thor: Octopath Traveler 0, main+0x4f77e10)
@@ -1412,7 +1432,7 @@ public final class PackService extends Service {
         // (bare names: the linker finds them in the APK, as System.loadLibrary does; ctypes loads them in this process)
         PackEngine.setenv("DMSH_VK_ABSENT_FILE", absentFile);   // PEANUTS: reset for every step and retry
         PackEngine.setenv("DMSH_VK_RESULTS", xlate.getPath());
-        // the delta update: entries of the pack's older libraries that the profile's manifest has unchanged are kept, only the rest translated (android/SHADERS.md#delta-updates)
+        // the delta update: entries of the pack's older libraries that the profile's manifest has unchanged are kept, only the rest translated (peanuts-docs/development/android/SHADERS.md#delta-updates)
         PackEngine.setenv("DMSH_VK_DELTA_FROM", new File(pack, "shaders").getPath());
         PackEngine.setenv("PN_REUSE_DIR", new File(getNoBackupFilesDir(), "reuse/" + j.titleId()).getPath());   // PEANUTS: the records of shader_reuse.py and rewrite_reuse.py (and the profile copy), kept across jobs (issue #120)
         PackEngine.setenv("XLATE", "libdmsh_xlate.so");
@@ -1423,7 +1443,7 @@ public final class PackService extends Service {
         PackEngine.setenv("DMSH_VK_XLATE_J", String.valueOf(Math.min(mem.xlate, 4)));   // PEANUTS: BuildMemory (was 2, then Prepare's env.txt line 4)
         //       // two translator calls at once: more threads of one process add little on the phone (android/ONDEVICE.md, The translator on the phone); the env file below can change it
         // worker interpreters (sub-interpreters of this process, each with its own GIL: the Python half no longer runs on one core), one a big or mid core, at most 4
-        // (CpuCores; android/SHADERS.md#build); the library is the same for any count. J above is then the threads of all the workers together
+        // (CpuCores; peanuts-docs/development/android/SHADERS.md#build); the library is the same for any count. J above is then the threads of all the workers together
         PackEngine.setenv("DMSH_VK_PROCS", String.valueOf(shaderWorkers));   // PEANUTS
         // PEANUTS: worker processes instead (the split's nxpack_worker through the linker, LD_LIBRARY_PATH above; each loads libdmsh_xlate.so and SPIRV-Tools itself):
         // the Python half around the translator ran under one GIL, ~0.4 core (vk_android_build.py DMSH_VK_WORKER, split_pool.py). DMSH_VK_WORKERS=1 in env.txt turns them off

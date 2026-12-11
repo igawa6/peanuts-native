@@ -16,7 +16,7 @@
 #   extract/v<version>/RomFS.img   its RomFS as one image (dm/tools/romfs_image.py: the host's DM_ROMFS, the IPA's romfs.img)
 #   aoc/<index>.img   each DLC's RomFS (index = DLC title ID − base title ID − 0x1000), the host's DM_AOC_DIR
 # A dump in the console's layout has its control data (control/ with control.nacp and the icons; the launcher shows them, Nacp.java), which is not packed here.
-# A NUP file (one file holding base, updates and add-ons, android/NUP.md) stands for such a folder: its base, update/<version> and addon/<title ID> packages are
+# A NUP file (one file holding base, updates and add-ons, peanuts-docs/development/android/NUP.md) stands for such a folder: its base, update/<version> and addon/<title ID> packages are
 # read in place (dm/tools/nup.py through romfs.py) as base/, updates/<version>/ and dlc/<title ID>/<n>/ are, and the build folder goes beside it.
 # The title ID is the program ID in main.npdm. A repeat run keeps code modules that are the same and an image whose source tree, packer and image are unchanged (romfs_image.py --reuse).
 # Usage: pack_dump.py <dump folder | .nup file> [--version N] [--work-dir DIR]   (exit 1 on error)
@@ -105,7 +105,7 @@ def program_dir(dump, n):
     keep it (github.com/a55uka/nup discover.py): program/<n>/ in the version folder in the console's layout (program/<n>/program/ when a data content shares the
     index), program<n>/ beside the version's own exefs/ and romfs/ in the flattened one (leading zeros allowed; scripts/dump_layout.py), and Yoink's switch2/base/
     and switch2/updates/<version>/ (program 1, flattened); a one-version folder's own program<n>/ is the base's. PEANUTS: in a NUP file, its program/<n>/ packages
-    (android/NUP.md, Programs: base and update packages of title ID + n), the newest that has exefs/main.npdm"""
+    (peanuts-docs/development/android/NUP.md, Programs: base and update packages of title ID + n), the newest that has exefs/main.npdm"""
     if nup.is_nup(dump):
         n_ = nup.open_nup(dump)
         found = [(p.version if p.kind == nup.UPDATE else 0, romfs.Path(f'{n_.path}:{p.selector}')) for p in n_.packages if p.kind in (nup.BASE, nup.UPDATE) and p.program == n]
@@ -140,7 +140,7 @@ def main_npdm(folder):   # the dump's main.npdm the title ID is read from: the b
 
 
 def nup_scan(path):
-    """scan() of a NUP file: its packages as romfs.Path folders named as android/NUP.md names them (`<file>.nup:update/<version>`, `<file>.nup:addon/<tid>/romfs`)"""
+    """scan() of a NUP file: its packages as romfs.Path folders named as peanuts-docs/development/android/NUP.md names them (`<file>.nup:update/<version>`, `<file>.nup:addon/<tid>/romfs`)"""
     try: n = nup.open_nup(path)
     except nup.Error as e: raise Error(str(e)) from None
     pkg = lambda p, sub='': romfs.Path(f'{n.path}:{p.selector}{sub}')

@@ -497,7 +497,7 @@ static void md_job(mdec_t *d, int job) {
 // the send and release calls queue the work and return, and the teardown lands between the worker's iterations. Its results are signalled from the deferred thread, due at
 // once (the pump thread is not a guest thread, and SignalEvent is guest code); Stop, Flush and the destructor drop one still pending there, and Stop takes the deferred queue's
 // lock, so none is delivered after Stop. Open: 2 runs in 12 still crashed on one Mac (none in 30 on another), both after GetOutputBuffer, which in texture mode still writes
-// the whole frame on the caller (md_out_tex) where the SDK starts a GPU copy and returns (docs/reference/movies.md). Audio decoders decode on the caller and signal at once:
+// the whole frame on the caller (md_out_tex) where the SDK starts a GPU copy and returns (peanuts-docs/reference/movies.md). Audio decoders decode on the caller and signal at once:
 // their players feed one packet per signal and a packet decodes quickly
 // PEANUTS: nxnative 75c1a8cf
 static void md_pump_ev(mdec_t *d, int ev) { if (MD_AUDIO(d)) md_event(d, ev); else md_defer_at(d, ev, now_ns()); }

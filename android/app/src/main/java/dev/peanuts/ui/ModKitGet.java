@@ -16,7 +16,7 @@ import dev.peanuts.build.ModKits;
 import dev.peanuts.mods.ModPort;
 
 /**
- * The mod kit of a mod that is being added or converted (peanuts/docs/BUILD-KITS.md, "Mod kits"): the newest one this app can run, from the releases when the player
+ * The mod kit of a mod that is being added or converted (peanuts-docs/development/BUILD-KITS.md, "Mod kits"): the newest one this app can run, from the releases when the player
  * allowed downloads, else from this device. Called by the worker that installs the mod, which waits here for the player's answer when there is something to ask:
  * whether to download (a kit is 64 KB), or what to do when that failed. Nothing is fetched before the yes.
  */

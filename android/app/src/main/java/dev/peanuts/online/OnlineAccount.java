@@ -233,7 +233,7 @@ public final class OnlineAccount {
     // ---- A user removed ----
 
     /** Settings › Users removed a user: their account goes too (deleted here, revoked at Nextendo) */
-    public static void removed(Context c, String uid) { Nextendo.signOut(c, uid); }
+    public static void removed(Context c, String uid) { Nextendo.signOut(c, uid, null); }
 
     /** The user whose sign-in runs now (the row shows a ring), null for none */
     public static boolean signingIn(String uid) { return uid != null && uid.equals(signingIn); }

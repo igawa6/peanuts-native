@@ -1,5 +1,5 @@
 // Platform layer: the host services whose system interface is Linux / Bionic's (Android arm64).
-// Everything else in dm/host is plain POSIX and C. plat_android.c is the Bionic side (android/PORTING.md lists each call and its replacement). A service Android does not have yet
+// Everything else in dm/host is plain POSIX and C. plat_android.c is the Bionic side (peanuts-docs/development/android/PORTING.md lists each call and its replacement). A service Android does not have yet
 // logs a [RED] line once and fails the way the failing call would, so the caller's existing fallback runs.
 #pragma once
 #include <pthread.h>
@@ -51,7 +51,7 @@ PLAT_FN void *plat_mem_alias(void *addr, size_t len);
 // PEANUTS: the same at a fixed address: [at, at + len) becomes a read-write view of [addr, addr + len), replacing what was mapped there (svcMapProcessMemory); 0 = mapped
 PLAT_FN int plat_mem_alias_at(void *at, void *addr, size_t len);
 // size bytes of inaccessible memory a second view can later be made of (Android: a memfd mapped PROT_NONE, the module arena of a run with a hook module,
-// android/PORTING.md step 8; Apple: anonymous memory, which mach_vm_remap aliases as it is); mprotect opens its pages. NULL when it cannot be had
+// peanuts-docs/development/android/PORTING.md step 8; Apple: anonymous memory, which mach_vm_remap aliases as it is); mprotect opens its pages. NULL when it cannot be had
 PLAT_FN void *plat_mem_reserve_shared(size_t size);
 PLAT_FN void plat_icache_invalidate(void *p, size_t len);
 PLAT_FN size_t plat_page_size(void);
@@ -83,7 +83,7 @@ PLAT_FN void plat_ptrmap_remove(plat_ptrmap_t *m, const void *k);
 // ---- Guest thread slots ----
 // The rewriter (patch_nso.py) turns the guest's x18, tpidr_el0 and tpidrro_el0 into four per-thread slots, which its code reaches as <thread base> + <key page entry>.
 // Apple: the base is tpidrro_el0 (the pthread TSD array) and each slot a pthread key, the entry key × 8. Android (--target android): the base is the block Bionic's
-// TLS_SLOT_APP holds (tpidr_el0 + 0x10), the entry the slot's offset in it (android/PORTING.md "Thread slots")
+// TLS_SLOT_APP holds (tpidr_el0 + 0x10), the entry the slot's offset in it (peanuts-docs/development/android/PORTING.md "Thread slots")
 enum { PLAT_SLOT_K18, PLAT_SLOT_KTLS, PLAT_SLOT_KTLR, PLAT_SLOT_KGATE, PLAT_SLOT_N };
 PLAT_FN void plat_slots_init(void);                          // once, before the first module is mapped
 PLAT_FN uint64_t plat_slot_key_entry(unsigned slot);         // what the loader writes into a module's key page for this slot

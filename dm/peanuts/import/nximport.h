@@ -1,4 +1,4 @@
-// libnximport — Peanuts Native's importer (peanuts/DESIGN-library.md "Importer C API"). Plain C11, no C++, no OpenSSL.
+// libnximport: Peanuts Native's importer (peanuts-docs/development/DESIGN-library.md "Importer C API"). Plain C11, no C++, no OpenSSL.
 // Reads the public Switch formats (PFS0/NSP, XCI/HFS0, NCA with the header key, key areas and title keys, PFS0/RomFS sections,
 // BKTR patch RomFS, CNMT, NACP) and writes a .nup container the host reads (dm/host/nup_image.h; SPEC 1.0-draft).
 // Every function returns 0 on success and -1 on failure with a reason in nximport_last_error() (thread-local).
@@ -68,7 +68,7 @@ NXIMPORT_API void nximport_set_keep_base(int on);
 // (Hotline Miami Collection: 0 the picker, 1 and 2 the games, which it starts with nn::oe::ExecuteProgram). The .nup then holds that program as a game of its
 // own: its main.npdm carries the program's ID (the application's with n in the low byte), which the launcher and the packer go by. 0, the default, is the
 // game itself, as for any single-program title; add-ons are not affected. Set before nximport_probe / nximport_write_nup.
-// PEANUTS: with 0, every other program (1-15) of the application also goes into the same .nup, as program/<n>/ packages of title ID + n (android/NUP.md,
+// PEANUTS: with 0, every other program (1-15) of the application also goes into the same .nup, as program/<n>/ packages of title ID + n (peanuts-docs/development/android/NUP.md,
 // Programs): one import, one file, one game in the library. A program n set here writes that program alone, as before.
 NXIMPORT_API void nximport_set_program(int n);
 // Stop: on != 0 makes a running nximport_write_nup end within about a second with -1 ("the import was stopped"), its partial output and temporary files

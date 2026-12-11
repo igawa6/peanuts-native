@@ -33,6 +33,7 @@ extern void (*dm_fontll_leave)(void *slot);
 // PEANUTS end
 void dm_thread_service_connect(void);   // an HLE call that stands for connecting to a service on Horizon: threads started so far get to run (hle_thread.c)
 void dm_thread_service_request(void);   // an HLE call that is a blocking service request on Horizon: the caller gives up its core (hle_thread.c)
+void dm_thread_save_request(void);      // PEANUTS: save-mount request wait for woken save workers (#299)
 uint64_t guest_ns(void);              // Guest clock (hle_os.c; does not advance while frozen, guest_clock_freeze)
 int dm_detclock_enabled(void);
 void dm_guest_clock_advanced(void);

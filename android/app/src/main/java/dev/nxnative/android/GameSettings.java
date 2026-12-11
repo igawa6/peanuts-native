@@ -175,7 +175,7 @@ final class GameSettings {
                 options = new Section(a, "options", "🌿", "Game options"), controls = new Section(a, "controls", "🕹️", "Controls"),
                 advanced = new Section(a, "advanced", "🧪", "Advanced");
         picture.info = "The in-game panel changes the upscaler and the window while the game runs; the rest applies at the next start.";
-        speed.info = "The in-game panel changes the frame rate cap, Hold 60 fps and Full game speed while the game runs.";
+        speed.info = "The in-game panel changes the frame rate cap, Hold 60 fps, Full game speed and frame generation while the game runs.";
         Profile prof = Profile.of(id);
         if (prof == null || prof.options.stream().noneMatch(o -> o.live)) options.info = "These apply at the next start.";
         advanced.info = "For testing and troubleshooting.";
@@ -233,6 +233,8 @@ final class GameSettings {
         }
         if (Prefs.drsGame(id) && !simple)   // the host's dynamic resolution slider: testers only for a game with Resolution presets (Quality is the game's own dynamic resolution)
             speed.add(track(recRows, Recommend.DRS, new Ui.Setting(a, "📏", "Dynamic resolution", v -> drs(a, g, again)).value(drsValue(Prefs.drs(a, id))).chevron(a)));
+        if (BuildConfig.NX_LSFG)   // on / off for this game (Lsfg.on); its target, multiplier and motion estimation stay Settings' for every game
+            speed.add(new Ui.Setting(a, "✨", "Frame generation", null).toggle(a, Lsfg.on(a, id), (b, on) -> Lsfg.on(a, id, on)).says("Adds frames between the game's own", "The game's own frames only"));
         speed.add(track(recRows, Recommend.DRIVER, new Ui.Setting(a, "🎮", "GPU driver", v -> dev.peanuts.ui.DriverActivity.openForGame(a, g.titleId, g.name)).value(driverShort(a, id)).chevron(a)));   // PEANUTS: the full GPU driver page, scoped to this game
 
         // ---- Game options: the profile's own switches ----
@@ -310,6 +312,7 @@ final class GameSettings {
         // ---- Controls ----
         controls.add(new Ui.Setting(a, "📳", "Rumble", null).toggle(a, Prefs.rumble(a, id), (b, on) -> Prefs.rumble(a, id, on)).says("The controller, or the phone without one", "No rumble"));
         controls.add(new Ui.Setting(a, "🕹️", "Button mapping", v -> PadMapUi.forGame(a, g, again)).value(PadMapUi.label(a, id)).chevron(a));
+        controls.add(new Ui.Setting(a, "🎮", "On-screen controller", v -> TouchPage.open(a, id, g.name)).value(TouchPage.gameLabel(a, id)).chevron(a));   // this game's own settings and layout
         controls.add(new Ui.Setting(a, "🎯", "Motion sensitivity", v -> motionSens(a, g, again)).value(Prefs.MOTION_NAMES[Prefs.motionSens(a, id)]).note("How far the phone's gyro turns the aim; from the next start").chevron(a));
         // PEANUTS: the Xbox button labels row is removed (owner 2026-11-26; Prefs.dropXboxSwap)
 

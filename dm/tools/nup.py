@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A reader of NUP files (github.com/a55uka/nup SPEC.md at commit 92089de3, format 1.0-draft): one file that holds a game's base, its updates and its
-add-ons, each an ExeFS and a RomFS tree (android/NUP.md). The file is only ever read.
+add-ons, each an ExeFS and a RomFS tree (peanuts-docs/development/android/NUP.md). The file is only ever read.
 
-A package is named as android/NUP.md says: `<file>.nup:<selector>[/<path in the package>]`, the selector being `base`, `update/<decimal version>` or
+A package is named as peanuts-docs/development/android/NUP.md says: `<file>.nup:<selector>[/<path in the package>]`, the selector being `base`, `update/<decimal version>` or
 `addon/<16 hex digits>`, and a package standing where a package folder of a folder dump would (`game.nup:update/458752/romfs`,
 `game.nup:update/458752/exefs/main`). `<file>.nup:` alone is the container's root, whose folders are `base`, `update` and `addon`.
 
@@ -14,7 +14,7 @@ so a raw-only file needs no zstd module. A small zstd file is decompressed into 
 frame again) and goes to an unlinked temporary file only when a caller asks for its descriptor (mmap: romfs.py).
 romfs.py's Path / open / os / mmap take these paths as they take paths inside a RomFS image, so tools that read a RomFS folder through romfs.py read a package.
 
-A .nup may also be read through a descriptor in place of its path (android/NUP.md "A .nup used where it is"): DM_NUP_FD=<fd>:<path> names a path that is read
+A .nup may also be read through a descriptor in place of its path (peanuts-docs/development/android/NUP.md "A .nup used where it is"): DM_NUP_FD=<fd>:<path> names a path that is read
 through descriptor fd (duplicated for each reader, read with pread only), whether or not anything is at that path. The phone's packer sets it for a .nup the user
 picked with the system file picker, which the app may not open by any path; the tools name the file by its stand-in path as usual.
 
@@ -34,7 +34,7 @@ KINDS = {BASE: 'base', UPDATE: 'update', ADDON: 'addon', 3: 'addon_update', 4: '
 RAW, ZSTD = 0, 1
 SMALL = 64 << 20   # a zstd file up to this size is decompressed into memory at its first read; a larger one is streamed
 PEEK = 1 << 20     # a read that ends within this many bytes of a file's start, and before its end, decompresses only up to the read's end (_Zstd._prefix)
-SELECTOR = re.compile(r'((?:program/(?:[1-9]|1[0-5])/)?(?:base|update/[0-9]+)|addon/[0-9a-fA-F]{16})(?:/(.*))?', re.S)   # PEANUTS: program/<n>/ (android/NUP.md, Programs)
+SELECTOR = re.compile(r'((?:program/(?:[1-9]|1[0-5])/)?(?:base|update/[0-9]+)|addon/[0-9a-fA-F]{16})(?:/(.*))?', re.S)   # PEANUTS: program/<n>/ (peanuts-docs/development/android/NUP.md, Programs)
 
 
 class Error(ValueError): pass
@@ -398,7 +398,7 @@ class _Zstd(io.RawIOBase):
     """A zstd file (codec 1: one frame of the whole file). Up to SMALL: decompressed into memory at the first read. Larger: streamed through the module's ZstdFile
     over the extent (a seek back starts the frame again). fileno() decompresses it into an unlinked temporary file ($DM_TEMP, else the system's) and reads from
     there from then on. A read that ends within PEEK of the start and before the end (a tool reading a file's magic: shader_split.py zip_jobs opens every RomFS
-    file for 4 bytes) decompresses only up to its end, not the whole file (docs/reference/packing.md, A magic read of a .nup file decompressed all of it)"""
+    file for 4 bytes) decompresses only up to its end, not the whole file (peanuts-docs/reference/packing.md, A magic read of a .nup file decompressed all of it)"""
     def __init__(self, path, start, stored, size, regions=None):
         self.path, self.start, self.stored, self.length, self.regions = path, start, stored, size, regions
         self.pos, self.data, self.stream, self.tmp, self.head = 0, None, None, None, None
@@ -524,7 +524,7 @@ def resolve(path):
 
 
 def default_romfs(path):
-    """A RomFS argument as android/NUP.md names a package's RomFS: a bare `<file>.nup` or `<file>.nup:<selector>` → `<file>.nup:<selector>/romfs`
+    """A RomFS argument as peanuts-docs/development/android/NUP.md names a package's RomFS: a bare `<file>.nup` or `<file>.nup:<selector>` → `<file>.nup:<selector>/romfs`
     (the default package for a bare one); anything else as it is"""
     p = os.fsdecode(path)
     s = split(p)

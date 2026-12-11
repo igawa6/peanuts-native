@@ -146,6 +146,17 @@ final class NextendoAccount {
         }
     }
 
+    /** Work that holds a user's refresh lock file (NextendoStore.dropLock) */
+    interface Locked { void run() throws IOException; }
+
+    /**
+     * Runs work under the user's lock in this process, the one token() holds across a refresh, so a refresh under way here ends first instead of
+     * meeting the lock file held (FileChannel.lock throws OverlappingFileLockException within one process). Same order as token(): this lock, then the file
+     */
+    void notRefreshing(String uid, Locked work) throws IOException {
+        synchronized (refreshing.computeIfAbsent(uid, k -> new Object())) { work.run(); }
+    }
+
     /** One refresh under the user's lock: the refresh token as kept now (another process may have replaced it), spent, the new one kept only in its place */
     private Answer refresh(String uid, long g, boolean again) {
         String rt = refreshToken(read(uid));
@@ -413,11 +424,7 @@ final class NextendoAccount {
         Map<String, Object> g = game(read(uid));
         if (g == null) return of(Outcome.SIGNED_OUT);
         Answer a = once("GET", "/api/online-status", NextendoJson.str(g, NX2, 8192), null, null);
-        if (a.code() == 401) {   // the game token no longer opens it: a new one is due
-            api.log.line(false, "the game token was refused: a new one is due");
-            try { update(uid, false, rec -> rec.remove(GAME)); } catch (IOException e) { /* the start checks again */ }
-            return a;
-        }
+        if (a.code() == 401) { dropGame(uid); return a; }
         if (!a.ok() || a.reply.json == null) return a;
         boolean allow = NextendoJson.bool(a.reply.json, "allow", false);
         String word = NextendoJson.str(a.reply.json, "reason", 32);
@@ -430,6 +437,12 @@ final class NextendoAccount {
             refuse(uid, r != null ? r : OnlineStatus.Reason.ACCOUNT_REFUSED);
         }
         return a;
+    }
+
+    /** Nextendo refused the kept game token (401 with it): dropped, so the next start takes a new one */
+    void dropGame(String uid) {
+        api.log.line(false, "the game token was refused: a new one is due");
+        try { update(uid, false, rec -> rec.remove(GAME)); } catch (IOException e) { /* the start checks again */ }
     }
 
     /** Keeps Nextendo's refusal with its time (null clears it) */

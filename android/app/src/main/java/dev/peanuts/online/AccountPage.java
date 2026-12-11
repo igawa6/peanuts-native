@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.util.List;
@@ -35,8 +36,9 @@ import dev.peanuts.users.UsersPort;
  * settings list"), on the theme's backdrop like the app's other pages. On a wide screen the passport on the left, as tall as the page part: the user's
  * picture with the globe, the Nextendo name, whose account it is, the state and the flag as pills, and Disconnect at its foot. On the right the account's
  * settings in groups, one line a row: Account (the Nextendo name, the friend code), Online play (the flag with Change, the games that play online) and
- * Friends and activity, which says Later until those features come. A phone held upright stacks them, Disconnect at the very bottom. The second screen
- * (the AYN Thor's) shows the user big with the ring, and the flag with Change flag (X) and Use the phone's own (Y). Disconnect asks first
+ * Friends and activity (Friends opens the friend list, FriendsPage; Show friends what I play, the player's own switch; Play history, HistoryPage). A phone held upright stacks them, Disconnect at the very bottom. The second screen
+ * (the AYN Thor's) shows the user big with the ring, and the flag with Change flag (X) and Use the phone's own (Y). A new flag asks whether Nextendo's
+ * profile shows it too (with the profil scope; Not now keeps the profile's own). Disconnect asks first
  * (PUi.confirmDanger): removed here and ended at Nextendo.
  */
 final class AccountPage {
@@ -67,7 +69,10 @@ final class AccountPage {
         PUi.add(passport, name, 10);
         PUi.add(passport, PUi.text(a, NextendoText.accountOf(u.name), 15, R.color.bn_text_2, 400), 2);
         OnlineStatus.Reason refused = Nextendo.refused(a, uid);
-        PUi.add(passport, refused == null ? statePill(a, NextendoText.READY_STATE, R.color.bn_leaf) : statePill(a, NextendoText.STATE_HELD, R.color.bn_danger), 10, PUi.wrap());
+        NextendoText.Reach reach = Nextendo.reach(a);
+        PUi.add(passport, refused != null ? statePill(a, NextendoText.STATE_HELD, R.color.bn_danger)
+                : statePill(a, reach.pill, reach == NextendoText.Reach.OK ? R.color.bn_leaf : R.color.bn_text_2), 10, PUi.wrap());
+        if (refused == null && reach != NextendoText.Reach.OK) PUi.add(passport, PUi.small(a, reach.line), 8);
         LinearLayout flagPill = new LinearLayout(a);
         PUi.add(passport, flagPill, 6, PUi.wrap());   // under the state: side by side they do not fit the passport's width
         flagPill(a, flagPill, uid);
@@ -92,14 +97,15 @@ final class AccountPage {
         PUi.add(list, heading(a, "globe", NextendoText.ONLINE_PLAY, false), 10);
         LinearLayout play = group(a);
         TextView[] flagValue = new TextView[1];
-        Runnable[] refresh = new Runnable[1];
+        Runnable[] picked = new Runnable[1];
         Second second = new Second();
-        refresh[0] = () -> {   // a new flag: the row, the pill and the second screen say it
+        picked[0] = () -> {   // a new flag: the row, the pill and the second screen say it, then the question about Nextendo's profile
             flagValue[0].setText(flagName(a, uid));
             flagPill(a, flagPill, uid);
-            showSecond(a, p, u, index, sink, account, second, refresh[0]);
+            showSecond(a, p, u, index, sink, account, second, picked[0]);
+            profileFlag(a, uid);
         };
-        View flagRow = line(play, a, NextendoText.FLAG_PICK, flagName(a, uid), Feel.row(v -> SignInPage.pickFlag(a, uid, refresh[0])));
+        View flagRow = line(play, a, NextendoText.FLAG_PICK, flagName(a, uid), Feel.row(v -> SignInPage.pickFlag(a, uid, picked[0])));
         flagValue[0] = flagRow.findViewWithTag("value");
         flagRow.setOnFocusChangeListener((v, has) -> second.flag(has));   // the second screen's flag card only while this row has focus
         View gamesRow = line(play, a, NextendoText.GAMES, "", null);
@@ -114,19 +120,20 @@ final class AccountPage {
         }, "pn-online-account-games").start();
         PUi.add(list, play, 6);
 
-        PUi.add(list, heading(a, "users", NextendoText.FRIENDS_AND_ACTIVITY, true), 10);
-        LinearLayout later = group(a);
-        for (String what : new String[] {NextendoText.FRIENDS, NextendoText.SHOW_PLAYING, NextendoText.PLAY_HISTORY}) laterLine(later, a, what);
-        PUi.add(list, later, 6);
+        PUi.add(list, heading(a, "users", NextendoText.FRIENDS_AND_ACTIVITY, false), 10);
+        LinearLayout social = group(a);
+        line(social, a, NextendoText.FRIENDS, null, Feel.row(v -> FriendsPage.open(a, uid, u.name)));
+        switchLine(social, a, NextendoText.SHOW_PLAYING, Nextendo.showPlaying(a, uid), on -> Nextendo.showPlaying(a, uid, on));   // not kept: it goes back
+        line(social, a, NextendoText.PLAY_HISTORY, null, Feel.row(v -> HistoryPage.open(a, uid, u.name)));
+        PUi.add(list, social, 6);
 
         // ---- Disconnect, at the passport's foot (wide) or the very bottom (a phone), after a question ----
         PUi.Action disconnect = PUi.action(a, 0, NextendoText.DISCONNECT, PUi.Kind.DANGER, Feel.button(v ->
                 PUi.confirmDanger(a, NextendoText.disconnectTitle(account, u.name), NextendoText.disconnectText(u.name, Nextendo.sharedAccount(a, uid)),
                         NextendoText.DISCONNECT, () -> {
-                            Nextendo.signOut(a, uid);
+                            Nextendo.signOut(a, uid, () -> { if (!a.isFinishing() && !a.isDestroyed()) changed.run(); });   // the Users page once the account is gone here
                             Log.i(TAG, "a user disconnected their Nextendo account");
                             p.close();
-                            changed.run();
                         })));
         Drawable unlink = Icons.get(a, "unlink", Icons.Ink.NORMAL);   // a Peanuts icon takes its ink from the theme, then the label's colour
         if (unlink != null) {
@@ -152,7 +159,7 @@ final class AccountPage {
             PUi.add(p.main, list, 18);
             PUi.add(p.main, disconnect, 24);
         }
-        showSecond(a, p, u, index, sink, account, second, refresh[0]);
+        showSecond(a, p, u, index, sink, account, second, picked[0]);
         p.show(flagRow);
     }
 
@@ -222,6 +229,18 @@ final class AccountPage {
         pill.setContentDescription(NextendoText.FLAG_PICK + ": " + flagName(c, uid));
     }
 
+    /** After a new flag: whether Nextendo's profile shows it too, when the sign-in allows the profile (Not now keeps the profile's own flag) */
+    private static void profileFlag(Activity a, String uid) {
+        String cc = Nextendo.country(a, uid);
+        if (cc == null || !Nextendo.granted(a, uid, NextendoProfile.SCOPE)) return;
+        String name = SignInPage.countryName(cc);
+        android.app.AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle(NextendoText.profileFlagTitle(name)).setMessage(NextendoText.PROFILE_FLAG_LINE)
+                .setPositiveButton(NextendoText.SHOW_ON_NEXTENDO, Feel.confirm((x, w) -> FriendsPage.change(a, NextendoText.TROUBLE_CHANGE, acct -> NextendoProfile.country(acct, uid, cc, new Confirmed(NextendoProfile.COUNTRY, 0, cc)), ok -> { if (ok) dev.peanuts.ui.Toasts.makeText(a, NextendoText.profileFlagDone(name), android.widget.Toast.LENGTH_SHORT).show(); })))
+                .setNegativeButton(NextendoText.NOT_NOW, null).create();
+        Feel.dialog(d);
+        d.show();
+    }
+
     /** The flag as the rows say it: its country's name (the user's pick, else the phone's), or none yet */
     private static String flagName(Context c, String uid) {
         String cc = Nextendo.country(c, uid);
@@ -284,19 +303,31 @@ final class AccountPage {
         row.setOnClickListener(click);
     }
 
-    /** A feature still to come: its name faded and Later, nothing to press */
-    private static void laterLine(LinearLayout card, Context c, String what) {
+    /** A line with a switch: its name on the left, the switch on the right; the whole line flips it (one stop for the D-pad); kept false: it goes back */
+    private static void switchLine(LinearLayout card, Context c, String label, boolean on, java.util.function.Predicate<Boolean> kept) {
         if (card.getChildCount() > 0) card.addView(rule(c));
         LinearLayout r = PUi.row(c);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setMinimumHeight(PUi.dp(c, 28));
-        r.setPadding(PUi.dp(c, 14), PUi.dp(c, 1), PUi.dp(c, 12), PUi.dp(c, 1));
-        r.addView(PUi.text(c, what, 13, R.color.bn_text_2, 500), PUi.weight());
-        TextView chip = PUi.chip(c, NextendoText.LATER);
-        chip.setPadding(PUi.dp(c, 9), PUi.dp(c, 2), PUi.dp(c, 9), PUi.dp(c, 2));
-        r.addView(chip, PUi.wrap());
-        r.setAlpha(0.75f);
-        r.setContentDescription(what + ". " + NextendoText.LATER);
+        r.setMinimumHeight(PUi.dp(c, 38));
+        r.setPadding(PUi.dp(c, 14), PUi.dp(c, 2), PUi.dp(c, 8), PUi.dp(c, 2));
+        r.addView(PUi.text(c, label, 15, R.color.bn_text, 600), PUi.weight());
+        Switch s = new Switch(c);
+        s.setChecked(on);
+        s.setClickable(false);   // the line takes the press
+        s.setFocusable(false);
+        s.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        r.addView(s, PUi.wrap());
+        r.setBackground(ThemeParts.pressable(c, ThemeParts.Part.ROW, Color.TRANSPARENT, PUi.dp(c, 14), 0, 0));
+        r.setFocusable(true);
+        r.setClickable(true);
+        r.setContentDescription(label);
+        r.setStateDescription(on ? NextendoText.ON : NextendoText.OFF);
+        r.setOnClickListener(Feel.row(v -> {
+            boolean to = !s.isChecked();
+            if (!kept.test(to)) { Feel.refused(c); dev.peanuts.ui.Toasts.makeText(c, NextendoText.NOT_KEPT, android.widget.Toast.LENGTH_SHORT).show(); return; }
+            s.setChecked(to);
+            r.setStateDescription(to ? NextendoText.ON : NextendoText.OFF);
+        }));
         card.addView(r, PUi.fill());
     }
 
@@ -346,8 +377,11 @@ final class AccountPage {
         }
     }
 
-    /** The user big with the ring and the account; under it, while the flag row has focus, the flag with Change flag (X) and Use the phone's own (Y) */
-    private static void showSecond(Activity a, LocalPage p, UsersPort.User u, int index, UsersPage.Sink sink, String account, Second second, Runnable refresh) {
+    /**
+     * The user big with the ring and the account; under it, while the flag row has focus, the flag with Change flag (X) and Use the phone's own (Y).
+     * picked: a new flag (both screens, the question about Nextendo's profile)
+     */
+    private static void showSecond(Activity a, LocalPage p, UsersPort.User u, int index, UsersPage.Sink sink, String account, Second second, Runnable picked) {
         if (sink == null) return;
         sink.show("online-account:" + u.uid, c -> {
             LinearLayout root = new LinearLayout(c);
@@ -373,8 +407,8 @@ final class AccountPage {
             card.addView(PUi.text(c, NextendoText.FLAG_PICK, 17, R.color.bn_text, 700));
             PUi.add(card, PUi.text(c, NextendoText.flagHelp(u.name), 14, R.color.bn_text_2, 400), 4);
             LinearLayout buttons = PUi.row(c);
-            PUi.Action change = PUi.action(c, 0, NextendoText.CHANGE_FLAG, PUi.Kind.PRIMARY, Feel.button(v -> { if (second.flag) SignInPage.pickFlag(a, u.uid, refresh); }));
-            PUi.Action phone = PUi.action(c, 0, NextendoText.PHONE_OWN, PUi.Kind.TONAL, Feel.button(v -> { if (second.flag) { Nextendo.country(a, u.uid, null); refresh.run(); } }));
+            PUi.Action change = PUi.action(c, 0, NextendoText.CHANGE_FLAG, PUi.Kind.PRIMARY, Feel.button(v -> { if (second.flag) SignInPage.pickFlag(a, u.uid, picked); }));
+            PUi.Action phone = PUi.action(c, 0, NextendoText.PHONE_OWN, PUi.Kind.TONAL, Feel.button(v -> { if (second.flag) { Nextendo.country(a, u.uid, null); picked.run(); } }));
             for (PUi.Action b : new PUi.Action[] {change, phone}) {   // the label fits beside its key on the half-width button
                 b.label.setTextSize(15);
                 b.setPadding(PUi.dp(c, 12), 0, PUi.dp(c, 12), 0);

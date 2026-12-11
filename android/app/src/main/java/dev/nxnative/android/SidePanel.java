@@ -99,6 +99,12 @@ final class SidePanel extends FrameLayout {
     /** The controller's confirm and back keys (PadPanel.confirmBack: the buttons that are the Switch's A and B in this game) */
     void padButtons(int[] cb) { confirm = cb[0]; back = cb[1]; }
 
+    /** PEANUTS: each controller's own confirm and back keys (InGamePanel.keys: its own map over the game's, by device id); null: padButtons' for all */
+    java.util.function.IntFunction<int[]> padKeysOf;
+
+    /** The confirm and back keys of the controller a key came from */
+    private int[] padButtons(KeyEvent e) { return padKeysOf != null ? padKeysOf.apply(e.getDeviceId()) : new int[] {confirm, back}; }
+
     boolean isOpen() { return open; }
     @Override public boolean isInTouchMode() { return super.isInTouchMode() && !InGamePanel.keyDriven(this); }   // PEANUTS: the bottom screen's menu driven by keys: Android keeps that display in touch mode (InGamePanel.keyDriven)
     Rows rows() { return rows; }   // PEANUTS: the bottom screen's menu builds the same rows (InGamePanel)
@@ -141,6 +147,8 @@ final class SidePanel extends FrameLayout {
         int dir = PadPanel.ofKey(k);
         if (dir != PadPanel.NONE) { if (press) press(dir); else if (up) release(dir); return true; }
         if (!press) return true;
+        int[] cb = padButtons(e);
+        int confirm = cb[0], back = cb[1];   // PEANUTS: this controller's own
         if (ModsPanel.padKey(k, findFocus(), confirm)) return true;   // PEANUTS: Y (details) and X (All off) on the Mods tab
         boolean lost = findFocus() == null || isInTouchMode();
         if (k == back) InGamePanel.panelBack(this);   // PEANUTS: back to the game menu when that opened the quick menu, else to the game
@@ -251,6 +259,8 @@ final class SidePanel extends FrameLayout {
      */
     private AlertDialog padDialog(AlertDialog d) {
         d.setOnKeyListener((di, k, e) -> {
+            int[] cb = padButtons(e);
+            int confirm = cb[0], back = cb[1];   // PEANUTS: this controller's own
             if (k != confirm && k != back) return false;
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
                 if (k == back) di.cancel();
@@ -494,7 +504,7 @@ final class SidePanel extends FrameLayout {
 
         optionGroupRows();   // PEANUTS: option groups, above frame generation
 
-        lsfgNow = Lsfg.rows(act, box, "", () -> { Lsfg.push(act); refresh(); });
+        lsfgNow = Lsfg.rows(act, box, "", game(), () -> { Lsfg.push(act, game()); refresh(); });   // on / off: this game's own
 
         Profile prof = Profile.of(game());
         if (prof != null) {
@@ -593,7 +603,7 @@ final class SidePanel extends FrameLayout {
         Button stop = new Button(act);
         stop.setText("Stop the game");
         stop.setOnClickListener(v -> padDialog(new dev.peanuts.ui.Sheet(act).setTitle("Stop the game?").setMessage("The game ends; unsaved progress is lost. The log stays for Share log.")
-                .setPositiveButton("Stop", (d, w) -> { Native.note("stopped by the user"); ExitWatch.stopped(); dev.peanuts.launch.PlayTime.stopped(act); /* PEANUTS: the kill skips onDestroy, so the play time and Last run are written here */ if (act instanceof GameActivity) ((GameActivity) act).backToFrontend(); android.os.Process.killProcess(android.os.Process.myPid()); })
+                .setPositiveButton("Stop", (d, w) -> { Native.note("stopped by the user"); ExitWatch.stopped(); dev.peanuts.online.OnlineBeat.end(act); /* PEANUTS: the online start's end to Nextendo */ dev.peanuts.launch.PlayTime.stopped(act); /* PEANUTS: the kill skips onDestroy, so the play time and Last run are written here */ if (act instanceof GameActivity) ((GameActivity) act).backToFrontend(); android.os.Process.killProcess(android.os.Process.myPid()); })
                 .setNegativeButton("Keep running", null).show()));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Math.round(24 * getResources().getDisplayMetrics().density);

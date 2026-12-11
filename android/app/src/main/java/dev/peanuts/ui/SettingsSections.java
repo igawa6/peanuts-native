@@ -53,7 +53,7 @@ public final class SettingsSections {
 
     public static final List<Section> ALL = Collections.unmodifiableList(java.util.Arrays.asList(
             new Section("library", "Library", "library", "Where the app finds your games, the space they take and the time you played.",
-                    new Group("Folders", r("Game folder", "folder-games"), r("Update and DLC folder", "addons"), r("Build folder", "folder-build"), r("Frontend pictures", "picture"), r("Frontend folder", "external"), r("Add folder", "add"),
+                    new Group("Folders", r("Game folder", "folder-games"), r("Update and DLC folder", "addons"), r("Build folder", "folder-build"), r("Saves folder", "folder-saves"), r("Frontend pictures", "picture"), r("Frontend folder", "external"), r("Add folder", "add"),
                             r("Folders", "folder"), r("Rescan", "search")),
                     new Group("Builds", r("Only while charging", "battery"), r("Overnight", "sleep")),
                     new Group("PC", r("Ignore PCs", "link")),
@@ -68,9 +68,9 @@ public final class SettingsSections {
                             r("FSR sharpness", "contrast"), r("CRT filter", "crt"), r("CRT filter on the bottom screen", "crt"), r("Dynamic resolution", "dynamic")),
                     new Group("Speed", r("Frame rate cap", "gauge"), r("Frame generation", "frame-gen"), r("Use fast cores", "cores"), r("Overlay", "list"))),
             new Section("controls", "Controls", "controller", DEFAULTS,
-                    new Group("Buttons", r("Button mapping", "buttons")),
-                    new Group("Touch", r("On-screen controls", "touch-controls"), r("Show / hide button", "eye")),
-                    new Group("Controller", r("Controller: in-game panel", "controller"), r("Quick menu button", "menu"), r("Rumble", "rumble"))),
+                    new Group("Controllers", r("Controllers", "controller")),
+                    new Group("Touch", r("On-screen controller", "touch-controls")),
+                    new Group("In game", r("Controller: in-game panel", "controller"), r("Quick menu button", "menu"))),
             // Screens: a device without a second screen builds no row of Second screen (LibrarySettings), so the group is not there (ScreensCard names its rows)
             new Section("screens", "Screens", "companion", "What each screen shows, where the companion goes, and when the screen stays on.",
                     new Group("Second screen", r("Bottom screen", "companion"), r("Games without a companion", "screens-cover"), r("Swap screens", "swap-off"),
@@ -121,7 +121,7 @@ public final class SettingsSections {
 
     /** The rows whose values a phone's card of a section shows (SettingsPage's overview), each as its row's title then the word it is shown under */
     private static final String[][] GLANCE = {
-            {"library", "Played", "Played"}, {"graphics", "GPU driver", "Driver", "Frame rate cap", "Frame rate"}, {"controls", "Button mapping", "Buttons"},
+            {"library", "Played", "Played"}, {"graphics", "GPU driver", "Driver", "Frame rate cap", "Frame rate"},
             {"screens", "Bottom screen", "Bottom screen"}, {"app", "Theme", "Theme", "Home view", "Home"}};
 
     /** A longer value is a sentence about its row (what it does, what to pick), not what it is set to */
@@ -184,10 +184,9 @@ public final class SettingsSections {
             {"Swap screens", "On", "swap-on", "Off", "swap-off"},
             {"Companion beside the game", "on", "beside", "off", "screen-landscape"},
             {"Companion on a TV", "on", "tv-companion", "off", "tv"},
-            {"Screen rotation", "Automatic", "screen-rotate", "Landscape", "screen-landscape"},
+            {"Screen rotation", "Automatic", "screen-rotate", "Landscape", "screen-landscape", "Reverse", "screen-landscape-reverse"},
             {"Keep the screen on while preparing", "on", "awake", "off", "sleep"},
-            {"Console mode", "Docked", "docked", "Handheld", "console"},
-            {"Show / hide button", "on", "eye", "off", "eye-off"}};
+            {"Console mode", "Docked", "docked", "Handheld", "console"}};
 
     /** Whether the row's icon follows its value (BY_VALUE) */
     public static boolean followsValue(String title) {

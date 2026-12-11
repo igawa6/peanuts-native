@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 import dev.peanuts.Bridge;
 import dev.peanuts.local.LanAddress;
@@ -65,7 +66,7 @@ public final class PlayersTab extends LinearLayout {
 
     private final Consumer<View> style;
     private final Card card;
-    private final int confirm, back;   // the controller's keys in the panel (the game's A and B, InGamePanel.keys), for the room code's dialog
+    private final IntFunction<int[]> keys;   // a controller's keys in the panel by device id (its own A and B over the game's, InGamePanel.keys), for the room code's dialog
     private final Runnable tick = this::tick;
     private RoomState room = RoomState.NONE;
     private String shownKey;
@@ -79,19 +80,18 @@ public final class PlayersTab extends LinearLayout {
     private boolean codeBad;
 
     /**
-     * The tab into the panel's box; style: the panel's look over views added after the build (ModsPanel.style); keys: the panel's confirm and back keys;
+     * The tab into the panel's box; style: the panel's look over views added after the build (ModsPanel.style); keys: a controller's confirm and back keys by device id;
      * card: the card above Local's part (null: none)
      */
-    public static void fill(Context c, LinearLayout box, Consumer<View> style, int[] keys, Card card) {
+    public static void fill(Context c, LinearLayout box, Consumer<View> style, IntFunction<int[]> keys, Card card) {
         box.addView(new PlayersTab(c, style, keys, card), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    private PlayersTab(Context c, Consumer<View> style, int[] keys, Card card) {
+    private PlayersTab(Context c, Consumer<View> style, IntFunction<int[]> keys, Card card) {
         super(c);
         this.style = style;
         this.card = card;
-        confirm = keys[0];
-        back = keys[1];
+        this.keys = keys;
         setOrientation(VERTICAL);
         read();
         styled = true;
@@ -330,6 +330,8 @@ public final class PlayersTab extends LinearLayout {
             return true;
         });
         d.setOnKeyListener((x, k, e) -> {
+            int[] cb = keys.apply(e.getDeviceId());   // this controller's own A and B
+            int confirm = cb[0], back = cb[1];
             if (k != confirm && k != back) return false;
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
                 if (k == back) x.cancel();

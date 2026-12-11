@@ -1,4 +1,4 @@
-"""The full check of a build's kept shaders on the Android side (issue #120, peanuts/docs/INCREMENTAL-BUILD.md "The full check, later"):
+"""The full check of a build's kept shaders on the Android side (issue #120, peanuts-docs/development/INCREMENTAL-BUILD.md "The full check, later"):
 android/app/src/ondevice/java/dev/nxnative/android/PackService.java checkKept and android/app/src/main/java/dev/peanuts/build/ReuseCheck.java. They need
 Android to run, so these tests read how they are wired, each for a fault a review found. No game files."""
 import re

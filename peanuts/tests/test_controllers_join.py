@@ -11,7 +11,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 APP = REPO / 'android/app/src'
 CTL = APP / 'main/java/dev/peanuts/controllers'
-STATE, KIND, SCREEN = CTL / 'JoinState.java', CTL / 'PadKind.java', CTL / 'JoinScreen.java'
+STATE, KIND, SCREEN, SETUP, STEPS = CTL / 'JoinState.java', CTL / 'PadKind.java', CTL / 'JoinScreen.java', CTL / 'PadSetup.java', CTL / 'SetupSteps.java'
 CTRL = APP / 'main/java/dev/nxnative/android/CtrlScreen.java'
 TEST = APP / 'jvmtest/java/dev/peanuts/controllers/ControllersJvmTest.java'
 DRAW = APP / 'peanuts/res/drawable'
@@ -62,9 +62,22 @@ class Source(unittest.TestCase):
         self.assertIn('if (!held[0] && g_touch.enabled) held[0] = HANDHELD;', host, 'the on-screen controls taken over only while shown')
         self.assertIn('!pad_join_first(&g_join, HANDHELD)', host)
         self.assertIn('pad_join_first_free(&g_join, HANDHELD)', host)
+    def test_page_is_wired(self):
+        man = (APP / 'main/AndroidManifest.xml').read_text(encoding='utf-8')
+        self.assertIn('android:name="dev.peanuts.controllers.ControllersActivity"', man)
+        game = (APP / 'main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
+        self.assertIn('padSetup(p.id); int pl = Native.deviceAdded(', game, 'the setup reaches the host before the controller takes a player')
+        self.assertIn('for (int id : pads) padSetup(id);', game, 'a change on the page reaches a running game when it is back')
+        self.assertIn('Native.deviceSetup(id, s.map, s.dzLeft, s.dzRight, s.rangeLeft, s.rangeRight)', game)
+        self.assertIn('PadSetup.RUMBLE[', (APP / 'main/java/dev/nxnative/android/Rumble.java').read_text(encoding='utf-8'))
+        self.assertIn('"Controllers", true, () -> {', (APP / 'main/java/dev/nxnative/android/InGamePanel.java').read_text(encoding='utf-8'))
+        self.assertIn('dev.peanuts.controllers.ControllersActivity.open(a, ', (APP / 'main/java/dev/nxnative/android/InGamePanel.java').read_text(encoding='utf-8'))
+        page = (CTL / 'ControllersActivity.java').read_text(encoding='utf-8')
+        self.assertIn('b.setFocusable(false); row.addView(b, spaced(row));', page, "the set-up's buttons are for touch: every controller press is an answer")
+        self.assertIn('SETTLE_MS = 700', page, 'one press never fills two steps')
 
     def test_texts(self):
-        for f in (STATE, SCREEN):
+        for f in (STATE, SCREEN, SETUP, STEPS, CTL / 'ControllersActivity.java', CTL / 'PadView.java'):
             for s in re.findall(r'"((?:[^"\\]|\\.)*)"', f.read_text(encoding='utf-8')):
                 for bad in ('\u2014', '\u2013', '\u00b7', ' \u2022 ', '...', '\u2026', '!'):
                     self.assertNotIn(bad, s, f'{f.name}: "{s}" (UI-RULES.md)')
@@ -74,7 +87,7 @@ class Source(unittest.TestCase):
 class Jvm(unittest.TestCase):
     def test_state_and_kinds(self):
         with tempfile.TemporaryDirectory() as d:
-            c = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d, str(STATE), str(KIND), str(TEST)], capture_output=True, text=True)
+            c = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d, str(STATE), str(KIND), str(SETUP), str(STEPS), str(TEST)], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
             r = subprocess.run(['java', '-cp', d, 'dev.peanuts.controllers.ControllersJvmTest'], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)

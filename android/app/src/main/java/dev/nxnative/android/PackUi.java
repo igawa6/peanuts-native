@@ -66,7 +66,7 @@ final class PackUi {
     }
 
     /**
-     * adb, test app only (android/TESTING.md "Packs in app storage"): am start -n dev.nxnative.android/.MainActivity --es pack_title &lt;title ID&gt;
+     * adb, test app only (peanuts-docs/development/android/TESTING.md "Packs in app storage"): am start -n dev.nxnative.android/.MainActivity --es pack_title &lt;title ID&gt;
      * [--es pack_game &lt;game folder or .nup&gt;] (--es pack_export &lt;folder&gt; | --es pack_import &lt;.zip or pack folder&gt;) runs Export pack… / Import pack…
      * of the listed game of that title (the entry of that game path, else the first) without the pickers, with the same checks and dialogs
      */

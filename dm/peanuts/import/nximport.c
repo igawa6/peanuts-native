@@ -224,7 +224,7 @@ static int add_pkg(Job *j, const NxTitle *t, int kind, uint64_t tid, uint32_t ve
 }
 
 // ---- a package's meta block (SPEC §5): records of a type (u16), a zero (u16), a size (u32) and the bytes, no padding, sorted by type. The spec's own type
-// numbers: the nup packer from a55uka/nup 1d904e10 on writes them one lower and so has a type 0 record, which tells the readers (Nup.Meta.shifted, android/NUP.md);
+// numbers: the nup packer from a55uka/nup 1d904e10 on writes them one lower and so has a type 0 record, which tells the readers (Nup.Meta.shifted, peanuts-docs/development/android/NUP.md);
 // this writer never writes a type 0. A base or update package gets its main.npdm (1, which the spec asks of every producer), its control.nacp as it is (2) and
 // that NACP's display version (4); the application's records go into the base package, else the first one: the icon (3, the JPEG of icon_AmericanEnglish.dat,
 // else of the first icon there, as nximport_icon takes it), the title (5) and the publisher (6), English else the first language that has them (as the probe
@@ -618,7 +618,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
     for (int i = 0; i < n_inputs; i++) j->cap += src[i].n;
     // PEANUTS: a multi-program application (SONIC X SHADOW GENERATIONS: program 1 is Sonic Generations) has its other programs' NCAs in the same CNMTs, under
     // their program index. Unless one program was asked for (nximport_set_program), they go into the same .nup as base and update packages of title ID + N
-    // (android/NUP.md, "Programs"): one import, one file, one game in the library
+    // (peanuts-docs/development/android/NUP.md, "Programs"): one import, one file, one game in the library
     nprog = nx_program ? 0 : nx_program_max;
     if (nprog && !(psrc = calloc((size_t)(nprog * n_inputs), sizeof *psrc))) { nx_err("out of memory"); goto out; }
     for (int q = 1; q <= nprog; q++) for (int i = 0; i < n_inputs; i++) {
@@ -1086,7 +1086,7 @@ static int nup_walk(Walk *w, uint32_t dir, char *path, size_t plen, int depth) {
 int nximport_verify_nup(const char *nup, int (*entry)(void *, const char *, unsigned long long, unsigned long long, int), void *user) {
     NupView v; if (nup_open(&v, nup)) return -1;
     Walk w = { &v, entry, user, 0 }; char path[2100]; int rc = 0;
-    // PEANUTS: another program's packages are program/<n>/base and program/<n>/update/<version> (android/NUP.md, Programs); the file's own program, the lowest
+    // PEANUTS: another program's packages are program/<n>/base and program/<n>/update/<version> (peanuts-docs/development/android/NUP.md, Programs); the file's own program, the lowest
     // among its base and update packages, keeps base and update/<version> (a .nup of one program alone reads as a game)
     int own = 15;
     for (uint32_t p = 0; p < v.npk; p++) { const uint8_t *r = v.toc + v.o_pk + 0x40ull * p; if (r[0x18] < 2 && (int)(u64(r) & 0xF) < own) own = (int)(u64(r) & 0xF); }

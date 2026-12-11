@@ -115,6 +115,15 @@ final class NextendoStore {
         };
     }
 
+    /** A signed-out user's lock file goes too (Nextendo.signOut): taken first, so a refresh another process has under way ends before */
+    static void dropLock(Context c, String uid) throws IOException {
+        File f = file(c, uid);
+        if (f == null || !new File(f.getParentFile(), uid + ".lock").isFile()) return;
+        NextendoAccount.Records.Held held = lock(c, uid);
+        try { if (!new File(f.getParentFile(), uid + ".lock").delete()) Log.w(TAG, "a refresh lock file stays"); }
+        finally { held.release(); }
+    }
+
     /** Nextendo's Retry-After as the calls keep it (NextendoApi.Wait): the device-wide value below */
     static NextendoApi.Wait waits(Context c) {
         Context app = c.getApplicationContext();

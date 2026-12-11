@@ -33,6 +33,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('g_id_once', renew)   # a renewal before start must not settle the account on an empty environment
         init = function(account, 'static void id_init(void) {')
         self.assertIn('if (!g_renewed && token_ok(t))', init)   # nor does the start line's older token replace a renewed one
+        self.assertIn('g_pid = strtoull(p, NULL, 10);', init)   # the launcher writes the PID in decimal: base 0 read a leading 0 as octal
         self.assertNotIn('%s", t)', renew.replace('snprintf(g_nex, sizeof g_nex, "%s", t)', ''))   # the token goes into g_nex only, never into a log line
         make = function(account, 'static int make_token(char *out, size_t cap) {')
         self.assertIn('memcpy(nex, g_nex, sizeof nex)', make)

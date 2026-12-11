@@ -38,7 +38,7 @@ import javax.net.ssl.HttpsURLConnection;
 import dev.nxnative.android.BuildConfig;
 
 /**
- * Build kits (peanuts/docs/BUILD-KITS.md). A remote APK (-PnxKits=remote) carries no game's shader tables: each game's build kit, a zip with what a bundled APK
+ * Build kits (peanuts-docs/development/BUILD-KITS.md). A remote APK (-PnxKits=remote) carries no game's shader tables: each game's build kit, a zip with what a bundled APK
  * carries for it (dm/games/&lt;title ID&gt;/ and its profiles/ files, at the same paths), is downloaded from the app's own releases when the game is built, checked
  * against the manifest's SHA-256 and kept in files/peanuts/kits/&lt;sha256&gt;.zip. The manifest of this app version comes with the APK (assets/kits/manifest.tsv);
  * a newer one from the releases (a fix) replaces it when it is for this app version. In a bundled APK every method here reads the APK's tools.zip, as before.
@@ -397,6 +397,25 @@ public final class Kits {
         } catch (IOException e) {
             return new HashMap<>();
         }
+    }
+
+    /**
+     * PEANUTS: the other programs of a multi-program application (the application's title ID + n, n 1-15: peanuts-docs/development/android/NUP.md, Programs)
+     * that this app version has a build kit for. Their builds follow the game's own (PackService.nextProgram) in the packer's process, after the build that asked
+     * for downloads, so BuildService.stepKit gets their kits with the game's (SONIC X SHADOW GENERATIONS: Sonic Generations, program 1, has a kit of its own)
+     */
+    static List<String> programs(Context c, String titleId) { return remote() ? programs(manifest(c), titleId) : new java.util.ArrayList<>(); }
+
+    /** The title IDs of a manifest's kits of the application's other programs, n 1 to 15 in order (the pure part of programs(Context, String)) */
+    static List<String> programs(Map<String, Kit> m, String titleId) {
+        List<String> out = new java.util.ArrayList<>();
+        if (m == null || titleId == null || !titleId.matches("[0-9A-Fa-f]{16}")) return out;
+        long app = Long.parseUnsignedLong(titleId, 16) & ~0xFL;
+        for (int n = 1; n < 16; n++) {
+            String id = String.format(Locale.ROOT, "%016X", app | n);
+            if (!id.equalsIgnoreCase(titleId) && m.containsKey(id)) out.add(id);
+        }
+        return out;
     }
 
     /**

@@ -1,4 +1,4 @@
-"""What one start plays (dev.peanuts.play.PlayMode, peanuts/docs/PLAY-TOGETHER.md contract 1): Peanuts Local and online play on Nextendo Network in the same
+"""What one start plays (dev.peanuts.play.PlayMode, peanuts-docs/multiplayer/PLAY-TOGETHER.md contract 1): Peanuts Local and online play on Nextendo Network in the same
 start, with nothing to choose before Play.
 
 - OnlineRunJvmTest: Nextendo's status first, then the start's mods (contract 4), and which games the quick menu speaks of at all.

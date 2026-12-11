@@ -1,4 +1,4 @@
-"""The app's own update (dev.peanuts.update, peanuts/docs/UPDATES.md): the download that goes on where it stopped and hands out only the release's bytes, what an
+"""The app's own update (dev.peanuts.update, peanuts-docs/development/UPDATES.md): the download that goes on where it stopped and hands out only the release's bytes, what an
 APK must be before Android's installer gets it, and the words of every failure (UpdateJvmTest on the JVM, no Android classes). Skipped without a JDK."""
 import shutil
 import subprocess

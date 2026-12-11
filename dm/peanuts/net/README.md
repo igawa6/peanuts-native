@@ -72,7 +72,7 @@ two server addresses: Nextendo's public data for its clients, not its code (none
 
 This folder began with elliott-groves' Nextendo pull requests (#56, #57 and #66) and was reworked here. Peanuts Online as a whole,
 from this host to the launcher's account, pages and quick menu, was designed and built by davdxpx; the players' guide is
-`peanuts/docs/multiplayer/online/README.md`.
+`peanuts-docs/multiplayer/online/README.md`.
 
 ## The account (sign-in)
 
@@ -81,8 +81,10 @@ writes, from its own sign-in (the next change of this series). Without them onli
 line says so), even with `PN_ONLINE=1`.
 
 The launcher signs players in as one Nextendo application. Its public client ID is not in the source: the release build reads it from
-`NX_NEXTENDO_CLIENT_ID`, a test build gives its own with `-PnxNextendoClientId`, and any other build cannot sign in. Forks and unofficial
-builds must register their own Nextendo client ID: Nextendo's third-party rules require an app to sign in with its own client ID,
+`NX_NEXTENDO_CLIENT_ID`, a test build gives its own with `-PnxNextendoClientId`, and any other build cannot sign in. Nextendo is off unless the build passes
+`-PnxNextendo=true` (`BuildConfig.NEXTENDO`): off, the app shows and starts nothing of it, carries no client ID and never sets `PN_ONLINE`, and stored sign-ins stay.
+Peanuts Online's surfaces show only while some provider is available (`OnlineArea.anyProvider`).
+Forks and unofficial builds must register their own Nextendo client ID: Nextendo's third-party rules require an app to sign in with its own client ID,
 never under another app's name.
 
 The country (`PN_NEXTENDO_COUNTRY`, from the launcher with the account): an ISO 3166-1 alpha-2 code for the flag Mario Kart 8
@@ -96,7 +98,7 @@ and refuse any version but the one they serve the game at ([integration guide](h
 
 ## Settings
 
-`PN_ONLINE*` and `PN_NEXTENDO_*` are the launcher's alone (Play together, `peanuts/docs/PLAY-TOGETHER.md`, contract 3): a line that names one in `env.txt`,
+`PN_ONLINE*` and `PN_NEXTENDO_*` are the launcher's alone (Play together, `peanuts-docs/multiplayer/PLAY-TOGETHER.md`, contract 3): a line that names one in `env.txt`,
 `env-<id>.txt`, Settings › Advanced, Link Play or a game's own lines is refused at the start (`GameActivity.guard`, `dev.peanuts.online.OnlineEnv`), so no file a
 game or a pack brings can start networking or stand in for the account. `PN_NET_TRACE` is a diagnostic switch and may come from `env.txt`.
 

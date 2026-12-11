@@ -82,6 +82,58 @@ public final class ControllersJvmTest {
         eq(PadKind.of(0x2020, 0x0111, "Nintendo Switch Pro Controller", true), PadKind.SWITCH_PRO, "a Pro Controller sent on");
         eq(PadKind.of(0x2020, 0x0111, "Wireless Controller", true), PadKind.GENERIC, "a controller with a plain name sent on: a controller, not the handheld");
         eq(PadKind.aynOwn("Odin Controller") && !PadKind.aynOwn("Xbox Wireless Controller") && !PadKind.aynOwn(null), true, "AYN's own by name");
+        // A model's own setup
+        eq(PadSetup.key(0x2dc8, 0x6006, " 8BitDo Pro 2 "), "2dc8:6006:8BitDo Pro 2", "model key: vendor, product and name");
+        eq(PadSetup.layoutOf(PadKind.PS5), PadSetup.PLAYSTATION, "PlayStation layout");
+        eq(PadSetup.layoutOf(PadKind.SWITCH_PRO), PadSetup.NINTENDO, "Nintendo layout");
+        eq(PadSetup.layoutOf(PadKind.GENERIC), PadSetup.XBOX, "Android's names are Xbox positions");
+        String[] pos = {"BUTTON_Y", "BUTTON_B", "BUTTON_A", "BUTTON_X"};   // an Xbox pad: top Y, right B, bottom A, left X
+        eq(PadSetup.faceMap(pos, PadSetup.XBOX, true), "BUTTON_Y=Y,BUTTON_B=B,BUTTON_A=A,BUTTON_X=X", "Xbox by label");
+        eq(PadSetup.faceMap(pos, PadSetup.XBOX, false), "BUTTON_Y=X,BUTTON_B=A,BUTTON_A=B,BUTTON_X=Y", "Xbox by position, as on a Switch");
+        String[] nin = {"BUTTON_Y", "BUTTON_B", "BUTTON_A", "BUTTON_X"};   // a Nintendo pad Android reports by position: the same keys, other labels
+        eq(PadSetup.faceMap(nin, PadSetup.NINTENDO, true), "BUTTON_Y=X,BUTTON_B=A,BUTTON_A=B,BUTTON_X=Y", "Nintendo: labels are positions");
+        eq(PadSetup.layoutFromA(PadSetup.BOTTOM), PadSetup.XBOX, "A at the bottom");
+        eq(PadSetup.layoutFromA(PadSetup.RIGHT), PadSetup.NINTENDO, "A on the right");
+        PadSetup ps = new PadSetup(); ps.layout = PadSetup.NINTENDO; ps.dzLeft = 0.08f; ps.rangeRight = 0.9f; ps.rumble = 3; ps.setUp = true; ps.map = "BUTTON_A=B,BUTTON_B=A";
+        PadSetup back = PadSetup.decode(ps.encode());
+        eq(back.encode(), ps.encode(), "round trip");
+        eq(back.map, "BUTTON_A=B,BUTTON_B=A", "map kept");
+        eq(PadSetup.decode("garbage").rumble, 2, "defaults for a broken entry");
+        eq(PadSetup.decode("v1;2;1;5;-3;9;0.1;7;1;").dzLeft, 0.9f, "dead zone at most 0.9");
+        eq(PadSetup.decode("v1;2;1;5;-3;9;0.1;7;1;").rangeRight, 0.5f, "range at least 0.5");
+        eq(PadSetup.decode("v1;2;1;5;-3;9;0.1;7;1;").rumble, 3, "rumble at most strong");
+        eq(PadSetup.percent(-1), "10 %", "default dead zone");
+        // The set-up: an Xbox-layout pad Android reports by position
+        SetupSteps w = new SetupSteps();
+        eq(w.count(), 19, "19 steps");
+        eq(w.step().part, "south", "first the bottom button");
+        eq(w.take("AXIS_X+"), "Press a button, not a stick.", "a stick on a button step");
+        eq(w.take("BUTTON_A"), null, "bottom"); eq(w.take("BUTTON_B"), null, "right"); eq(w.take("BUTTON_X"), null, "left");
+        eq(w.take("BUTTON_X"), "That one is already set. Press another, or Skip.", "the same button twice");
+        eq(w.take("BUTTON_Y"), null, "top");
+        eq(w.prompt(), "Press the button with the letter A", "layout step");
+        eq(w.take("BUTTON_L1"), "Press one of the four buttons on the right.", "not a face button");
+        eq(w.take("BUTTON_A"), null, "A is the bottom one");
+        eq(w.layout(), PadSetup.XBOX, "Xbox layout found");
+        eq(w.prompt(), "Press LB, the left shoulder button", "the controller's own words");
+        for (String k : new String[] {"BUTTON_L1", "BUTTON_R1", "BUTTON_L2", "BUTTON_R2"}) eq(w.take(k), null, k);
+        eq(w.take("BUTTON_THUMBL"), "Move the stick, not a button.", "a button on a stick step");
+        for (String k : new String[] {"AXIS_X+", "AXIS_Y+", "AXIS_Z+", "AXIS_RZ+"}) eq(w.take(k), null, k);
+        eq(w.take("BUTTON_THUMBL"), null, "LS"); w.skip();
+        eq(w.take("BUTTON_99"), "Peanuts cannot use this button yet. Skip it.", "a key the host cannot map");
+        eq(w.take("DPAD_UP"), null, "up"); eq(w.take("DPAD_RIGHT"), null, "right"); eq(w.take("BUTTON_START"), null, "+"); eq(w.take("BUTTON_SELECT"), null, "-");
+        eq(w.done(), true, "done");
+        eq(w.found(), 18, "one skipped");
+        eq(w.map(true), "BUTTON_Y=Y,BUTTON_B=B,BUTTON_A=A,BUTTON_X=X,BUTTON_L1=L,BUTTON_R1=R,BUTTON_L2=ZL,BUTTON_R2=ZR,BUTTON_THUMBL=LS,DPAD_UP=UP,DPAD_RIGHT=RIGHT,BUTTON_START=PLUS,BUTTON_SELECT=MINUS", "map by label");
+        eq(w.map(false).startsWith("BUTTON_Y=X,BUTTON_B=A,BUTTON_A=B,BUTTON_X=Y,"), true, "map by position");
+        eq(w.parts().startsWith("BUTTON_A=south,BUTTON_B=east,BUTTON_X=west,BUTTON_Y=north,BUTTON_L1=l"), true, "parts");
+        // A Nintendo pad: A on the right; back undoes the layout
+        SetupSteps n = new SetupSteps();
+        for (String k : new String[] {"BUTTON_A", "BUTTON_B", "BUTTON_X", "BUTTON_Y"}) n.take(k);
+        eq(n.take("BUTTON_B"), null, "A is the right one"); eq(n.layout(), PadSetup.NINTENDO, "Nintendo layout");
+        n.back(); eq(n.layout(), PadSetup.UNKNOWN, "back undoes it");
+        n.symbols(); eq(n.layout(), PadSetup.PLAYSTATION, "symbols");
+        eq(n.prompt(), "Press L1, the left shoulder button", "PlayStation words");
         System.out.println("ok");
     }
 }

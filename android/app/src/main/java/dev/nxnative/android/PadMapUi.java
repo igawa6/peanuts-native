@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 final class PadMapUi {
     private PadMapUi() {}
 
-    /** Settings › Button mapping: the default of every game */
+    /** The Controllers page's Button mapping for every game: the default of every game, under each controller's own buttons */
     static void forDefault(Activity a, Runnable done) {
         edit(a, "Button mapping", "For every game without its own mapping, from its next start.", Prefs.padMap(a), 0,   // PEANUTS: 0, Xbox button label swap removed
                 spec -> { Prefs.padMapDefault(a, spec); done.run(); }, "Reset to default", () -> { Prefs.padMapReset(a); done.run(); });   // PEANUTS: padMapReset (was padMapDefault(a, ""))

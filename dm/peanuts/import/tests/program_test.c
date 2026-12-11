@@ -50,7 +50,7 @@ static void multi(const FxKeys *k, const char *path, char builds[NP][33]) {
 // main's build ID (first 16 bytes, hex) in a .nup's base package, "" when it cannot be read
 static const char *build_in(const char *nup, const char *dir, const char *main);
 static const char *build_of(const char *nup, const char *dir) { return build_in(nup, dir, "base/exefs/main"); }
-// PEANUTS: the same of any package's main (program/<n>/base/exefs/main: the program n packages of one .nup, android/NUP.md Programs)
+// PEANUTS: the same of any package's main (program/<n>/base/exefs/main: the program n packages of one .nup, peanuts-docs/development/android/NUP.md Programs)
 static const char *build_in(const char *nup, const char *dir, const char *main) {
     static char out[33]; char f[500]; uint8_t b[0x60]; out[0] = 0;
     snprintf(f, sizeof f, "%s/main.out", dir);

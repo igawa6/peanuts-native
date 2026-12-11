@@ -42,6 +42,8 @@ final class NextendoApi {
     }
 
     static final int HTTP_MS = 20_000;
+    /** When this process's last call got no answer (the clock's time), 0 after one that got an answer (any HTTP status): the status lines (NextendoText.reach) */
+    static volatile long unansweredAt;
     static final long WAIT_DEFAULT_S = 60, WAIT_MAX_S = 3600;
 
     final String base, clientId;
@@ -77,7 +79,8 @@ final class NextendoApi {
     Reply call(String method, String path, String bearer, String form, String json) throws IOException {
         if (waiting()) throw new Waiting();
         if (bearer != null && !tokenReads(bearer)) throw new IOException("a token that does not read");
-        try { return send(method, path, bearer, form, json); }
+        try { Reply r = send(method, path, bearer, form, json); unansweredAt = 0; return r; }
+        catch (IOException e) { unansweredAt = Math.max(1, now()); throw e; }
         catch (RuntimeException e) { throw new IOException(e.getClass().getSimpleName()); }   // never its message: it may hold a header's value
     }
 
@@ -109,6 +112,34 @@ final class NextendoApi {
             InputStream in;
             try { in = code < 400 ? h.getInputStream() : h.getErrorStream(); } catch (IOException e) { in = null; }
             return new Reply(code, NextendoJson.object(read(in)));
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    /**
+     * A picture's bytes from Nextendo's own host (the address checked by NextendoImages.address): null for any status but 200, or past max bytes. Sends no
+     * token: pictures are public there
+     */
+    byte[] bytes(String url, int max) throws IOException {
+        if (waiting()) throw new Waiting();
+        if (!url.startsWith(base + "/")) throw new IOException("not Nextendo's own host");
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setConnectTimeout(HTTP_MS);
+            h.setReadTimeout(HTTP_MS);
+            h.setInstanceFollowRedirects(false);
+            h.setUseCaches(false);
+            h.setRequestProperty("X-Nextendo-Client-Id", clientId);
+            int code = h.getResponseCode();
+            if (code == 429) { long s = retryAfter(h.getHeaderField("Retry-After"), now()); wait.until(now() + s * 1000); return null; }
+            if (code != 200 || h.getContentLengthLong() > max) return null;
+            try (InputStream i = h.getInputStream()) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n; (n = i.read(buf)) > 0; ) { if (b.size() + n > max) return null; b.write(buf, 0, n); }
+                return b.toByteArray();
+            }
         } finally {
             h.disconnect();
         }

@@ -28,7 +28,7 @@ The loaded modules occupy 98 MiB, so the profile reports 104 MiB in use. The gam
 
 ## Stream buffer
 
-The first room could freeze at the King's load dialogue, with both threads waiting and the graphics worker under `main+0x159e4cc`. The [Unity stream handshake](../../../docs/reference/threads.md#unitys-stream-buffer-handshake-loses-a-wake-up-on-apple-cores) finder matched the eight original sites and 86 additional inlined release-then-load pairs. The shared rewriter applies the load-acquires. The profile checks that the 1.2 main reaches 94, and the optional real-dump test compares their offsets and replacement words against the sites verified for this build.
+The first room could freeze at the King's load dialogue, with both threads waiting and the graphics worker under `main+0x159e4cc`. The [Unity stream handshake](../../../peanuts-docs/reference/threads.md#unitys-stream-buffer-handshake-loses-a-wake-up-on-apple-cores) finder matched the eight original sites and 86 additional inlined release-then-load pairs. The shared rewriter applies the load-acquires. The profile checks that the 1.2 main reaches 94, and the optional real-dump test compares their offsets and replacement words against the sites verified for this build.
 
 ## Open
 

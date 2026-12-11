@@ -730,6 +730,34 @@ public final class NextendoAccountJvmTest {
             check(m.read(A).isEmpty(), "the record stays empty: the new refresh token was not written back");
             check(f.count("/api/oauth/revoke") == 1, "the rotated grant nobody keeps is revoked");
         } finally { f.stop(); }
+        dropLockDuringRefresh();
+    }
+
+    /** The sign-out's lock-file drop while a refresh in the same process holds the file lock: it waits for the refresh (a second FileChannel lock would throw) */
+    static void dropLockDuringRefresh() throws Exception {
+        Accounts acc = new Accounts();
+        Fake f = fake(acc);
+        File dir = Files.createTempDirectory("records").toFile();
+        try {
+            Files2 recs = new Files2(dir);
+            NextendoAccount a = new NextendoAccount(api(f.base()), recs);
+            check(a.exchange(A, "code-SECRET", "http://127.0.0.1:5555/callback", "verifier", "game.matchmaking identity").ok(), "signed in");
+            NextendoAccount cold = new NextendoAccount(api(f.base()), recs);
+            acc.refreshDelayMs = 400;
+            Thread t = new Thread(() -> cold.token(A, null));
+            t.start();
+            Thread.sleep(150);
+            cold.signOut(A);
+            int[] revokes = new int[1];
+            cold.notRefreshing(A, () -> { revokes[0] = f.count("/api/oauth/revoke"); recs.refreshLock(A).release(); });   // no OverlappingFileLockException
+            t.join();
+            check(revokes[0] == 1, "the drop ran once the refresh had ended (its rotated grant revoked under the lock)");
+        } finally {
+            f.stop();
+            File[] all = dir.listFiles();
+            if (all != null) for (File x : all) check(x.delete(), "clean up");
+            check(dir.delete(), "clean up the folder");
+        }
     }
 
     // ---- The chain's security review (2026-12-08) ----

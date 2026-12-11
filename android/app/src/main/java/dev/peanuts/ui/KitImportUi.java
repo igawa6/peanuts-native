@@ -12,7 +12,7 @@ import java.io.InputStream;
 import dev.peanuts.build.Kits;
 
 /**
- * Use a kit file… (peanuts/docs/BUILD-KITS.md): the system's file picker for a build kit's or a mod kit's .zip, for a phone without internet. The file is taken only when a
+ * Use a kit file… (peanuts-docs/development/BUILD-KITS.md): the system's file picker for a build kit's or a mod kit's .zip, for a phone without internet. The file is taken only when a
  * manifest the app trusts names its SHA-256 (Kits.importFile), off the UI thread. The pick comes back through MainActivity.onActivityResult →
  * LibrarySettings.result → {@link #result}.
  */

@@ -35,7 +35,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The control interface's commands (peanuts/docs/CONTROL.md). {@link Command}, the activity only adb's shell may start, hands each command to
+ * The control interface's commands (peanuts-docs/development/CONTROL.md). {@link Command}, the activity only adb's shell may start, hands each command to
  * {@link #receive}. A command that needs no screen runs there and then. One that works on the launcher's screen waits in a queue inside this process while
  * the launcher is brought to the front with a plain intent; the launcher takes commands only from that queue ({@link #attach}), never from an intent's
  * extras, so another app that starts the exported launcher cannot make one up. Every command calls what the matching tap calls.

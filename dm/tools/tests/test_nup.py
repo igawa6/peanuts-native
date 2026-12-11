@@ -1,4 +1,4 @@
-"""dm/tools/nup.py, the NUP reader (android/NUP.md), against files written by the clean-room writer dm/tools/nup_pack.py: raw, zstd, empty and shared (dedup) files,
+"""dm/tools/nup.py, the NUP reader (peanuts-docs/development/android/NUP.md), against files written by the clean-room writer dm/tools/nup_pack.py: raw, zstd, empty and shared (dedup) files,
 the package selectors and paths after them, romfs.py's views of a package (read, seek, mmap), damaged files refused (SPEC §6.1), and the tools that take a game folder
 (pack_dump.py, pack_android.py, romfs_image.py) giving the same result from the folder and from the .nup of it. No game files needed."""
 import hashlib
