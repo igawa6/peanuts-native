@@ -27,9 +27,8 @@ zip_store	.assets:.bundle:.dat:.json:.nro:.ress:.webm
 sys_resource	0x1000000
 # the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
 address_space	39
-# Sea of Stars's layout (Unity 2021.3 on SDK 16 outgrew a 4.375 GB alias region and a 256 MB stack region there): 256 MB front + 16 GB alias
-# + 2 GB stack + 128 MB heap (address space only) and a 3.285 GB hardware pool. Measured here on Turnip (AYN Thor, 2026-12-11): 17 minutes
-# through the prologue mapped up to 2.26 GB of the pool with no refusal; a smaller layout was not tried
+# 256 MB front + 16 GB alias + 2 GB stack + 128 MB heap (address space only) and a 3.285 GB hardware pool. Measured on Turnip (AYN Thor): the runs
+# through the prologue mapped at most 2.26 GB of the pool, with no refusal and no low-memory kill (the note's Memory); a smaller layout was not tried
 mem_reserve	0x498000000
 mem_alias	0x400000000
 mem_stack	0x80000000
