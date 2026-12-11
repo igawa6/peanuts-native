@@ -149,8 +149,9 @@ final class Up {
     static void panelGoOrPause(Object panel) throws ReflectiveOperationException { call(panel, "goOrPause"); }
 
     /** The card's Prepare again without its question (the path the launcher's own start flag takes): checked off the main thread, then started or refused in a dialog */
-    static void panelPrepareAgain(Object panel, File dump) throws ReflectiveOperationException {
-        call(panel.getClass(), panel, "picked", new Class<?>[] {File.class, boolean.class, File.class, boolean.class}, dump, true, null, true);
+    static void panelPrepareAgain(Object panel, File dump, String titleId) throws ReflectiveOperationException {
+        // PEANUTS: the game's title ID goes with it, so a game of a collection's .nup is prepared as its own program (Ondevice.prepare)
+        call(panel.getClass(), panel, "pickedGame", new Class<?>[] {File.class, String.class, boolean.class, File.class, boolean.class}, dump, titleId, true, null, true);
     }
 
     /** What the card's Try anyway does after its warning was accepted: the job goes on with its checks relaxed, from where it stopped */

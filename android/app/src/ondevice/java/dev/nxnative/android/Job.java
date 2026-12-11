@@ -108,6 +108,13 @@ final class Job {
         return j;
     }
 
+    /** PEANUTS: adopt for program n of a .nup (DumpCheck.checkProgram): a collection game's pack that is already there, kept or partly made again */
+    static Job adoptProgram(DumpCheck.Result r, int n, File packDir, boolean code, boolean shaders) throws JSONException {
+        Job j = adopt(r, packDir, code, shaders);
+        j.o.put("program", n);
+        return j;
+    }
+
     synchronized void modArgs(String joinedArgv) throws JSONException { o.put("mod_args", joinedArgv); }
 
     /** Skips split/shaders for this job (marks both done) and points its shader cache at the normal pack's own library, the same shape as adopt()'s

@@ -1066,12 +1066,18 @@ public final class Library {
      * so it goes into the build queue as a build of that .nup or dump folder (Prepare there does what upstream's card does: what fits is kept, the rest made
      * again). Returns false when nothing builds: upstream's Prepare goes on as it was. dump: the game file the card names
      */
-    public static boolean queuePrepare(Activity a, File dump) {
+    public static boolean queuePrepare(Activity a, File dump) { return queuePrepare(a, dump, null); }
+
+    /** PEANUTS: titleId, the card's game: a game of a collection's .nup (another program of the file's application) is queued as itself, not the menu */
+    public static boolean queuePrepare(Activity a, File dump, String titleId) {
         if (dump == null || !BuildPipeline.busy()) return false;
         String id = Upstream.titleIdOf(dump);
+        if (titleId != null && id != null && Upstream.otherProgram(id, titleId, dump.getPath())) id = titleId;   // Prepare.run0 builds it as its program
         String name = null;
-        for (Upstream.Entry e : Upstream.games(a)) if (samePath(e.gameDir, dump.getPath())) { if (id == null || id.isEmpty()) id = e.titleId; name = e.name; break; }
-        for (LibraryScanner.Title t : lastTitles) if (t.launch != null && samePath(t.launch.getPath(), dump.getPath())) { if (id == null || id.isEmpty()) id = t.titleId; if (name == null) name = t.name; break; }
+        for (Upstream.Entry e : Upstream.games(a))
+            if (samePath(e.gameDir, dump.getPath()) && !Upstream.otherProgram(e.titleId, id, dump.getPath())) { if (id == null || id.isEmpty()) id = e.titleId; name = e.name; break; }
+        for (LibraryScanner.Title t : lastTitles)
+            if (t.launch != null && samePath(t.launch.getPath(), dump.getPath()) && !Upstream.otherProgram(t.titleId, id, dump.getPath())) { if (id == null || id.isEmpty()) id = t.titleId; if (name == null) name = t.name; break; }
         if (id == null || id.isEmpty()) return false;   // upstream's own check says what is wrong with the dump
         BuildRequest r = new BuildRequest(id.toUpperCase(Locale.ROOT), name != null ? name : dump.getName(), dump, null, null, null, null);
         r.gameDir = PeanutsPrefs.homeFor(a, dump);   // the game folder that holds the file, else the first (issue #546)
