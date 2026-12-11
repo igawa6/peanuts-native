@@ -115,6 +115,7 @@ DM_GL_CAPTURE	developer	Diagnostics			text			both
 DM_GRAPHICS_SCALE	developer	Game			text			both						
 DM_GUEST_BASE	developer	Diagnostics			text			both						
 DM_GUEST_SPAWN_TEST	developer	Diagnostics			text			both						
+DM_GUEST_VK_SHADER_DIR	internal	Graphics			text			game						Launcher sets it from the selected pack [PEANUTS]
 DM_GUEST_VULKAN	internal	Graphics			text			game						Launcher verifies the embedded shader bank [PEANUTS]
 DM_HITCH_DUMP	developer	Diagnostics			text			both						
 DM_HLECOUNT	developer	Diagnostics			text			both						
@@ -339,7 +340,7 @@ DM_VK_BIGIMG_MB	developer	Diagnostics			text			both
 DM_VK_BIND_LOG	developer	Diagnostics			text			both						
 DM_VK_BISECT	developer	Diagnostics			text			both						
 DM_VK_BLEND_COPY	developer	Graphics			text			both						
-DM_VK_CAPTURE	internal	Diagnostics			text			both						Mac or iOS only
+DM_VK_CAPTURE	internal	Diagnostics			text			both						Mac, iOS or Android guest Vulkan
 DM_VK_CHUNK	developer	Graphics			text			both						
 DM_VK_CHUNK_PASS	developer	Graphics			text			both						
 DM_VK_CLASSIC_RP	advanced	Performance	Classic render passes		toggle			game		Game settings > Classic render passes				

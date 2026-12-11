@@ -1,0 +1,19 @@
+#version 450
+layout(local_size_x = 32) in;
+layout(set = 0, binding = 1, std140) uniform Matrices {
+    vec4 row[16];
+} position_matrix[4];
+layout(set = 0, binding = 0, std430) buffer Output {
+    vec4 positions[32];
+};
+vec4 lookup(uint row) {
+    uint bank = row / 16;
+    // Deliberately omit NonUniform so this exercises the legacy shader path.
+    return position_matrix[bank].row[row % 16];
+}
+void main() {
+    uint vertex = gl_LocalInvocationIndex;
+    uint row = (vertex % 4) * 16 + vertex / 4;
+    mat4 model = mat4(lookup(row), lookup(row + 1), lookup(row + 2), vec4(0, 0, 0, 1));
+    positions[vertex] = vec4(2, 3, -4, 1) * model;
+}

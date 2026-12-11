@@ -1405,6 +1405,7 @@ The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galax
 - **Symptom:** no SPIR-V file in the RomFS; SPIRV-Cross refuses a module with "Struct member does not have ArrayStride set".
 - **Cause:** Hagi emits SPIR-V for each GX configuration and creates every pipeline of its pipeline database at boot. Its SPIR-V puts `ArrayStride` on the struct member (`OpMemberDecorate`) instead of the array type, which NVIDIA's driver accepts and SPIRV-Cross refuses.
 - **Fix:** `DM_VK_CAPTURE=<dir>` writes the modules; `vk_shaders.py` reads capture folders like a RomFS; `fix_strides` copies the stride onto the type before translating.
+- **Android guest Vulkan:** Set `DM_VK_CAPTURE=<writable directory>` in the test app's [diagnostic switches](../development/android/TESTING.md#diagnostic-switches), with the directory already created. The bridge records the original bytes at `vkCreateShaderModule` before it calls the driver. Each filename uses the same first 16 hex digits of SHA-256 as the Mac capture and the profile's `vk_capture.tsv`.
 - **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md) (3,089 modules, 4,535 pipelines).
 
 ### Push constants in the next free buffer slot
