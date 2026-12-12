@@ -476,7 +476,7 @@ final class Ondevice {
          * (where Edition.program looks), saved; null when every program has one (or the game is not a .nup)
          */
         static Job programDue(DumpCheck.Result r, Context c) {
-            if (!Nup.isNup(r.dump)) return null;
+            if (!Nup.isNup(r.dump) || !Pack.nupMembers(r.dump).isEmpty()) return null;   // a collection's games (Pack.nupMembers): each card builds its own, as PackService.nextProgram
             try {
                 Nup n = Nup.open(r.dump);
                 for (int q = 1; q < 16; q++) {
