@@ -659,6 +659,13 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Reference:** [Android Display deadline contract](https://developer.android.com/reference/android/view/Display#getPresentationDeadlineNanos()).
 <!-- PEANUTS end -->
 
+### Every swapchain acquire times out, 1 fps for the rest of the run (Android)
+
+- **Symptom:** after minutes of normal play the picture freezes and the game runs at 1 fps for the rest of the run, with no crash: `[RED] vk: vkAcquireNextImageKHR 2` (2 = `VK_TIMEOUT`, 8 lines, then quiet), `[vk] pace … 1.0 fps`, and each `[longframe]` line's `waits: … acquire` near 1000 ms.
+- **Cause:** `present_one` waits up to 1 s for a swapchain image and, when the wait times out, drops the frame before its present. A FIFO image comes back only when the presentation engine retires a present, so once the engine holds every image and gives none back, every later acquire times out too; nothing made the swapchain again. Why the engine stopped giving images back is not known: no GPU fault, device loss or present error came before it, and the host held none of the images (open).
+- **Fix:** after `VKA_ACQ_TIMEOUTS` (3) acquires in a row time out, the next present makes a new swapchain (`g_recreate`, as for `VK_ERROR_OUT_OF_DATE_KHR`), with `[RED] … vkAcquireNextImageKHR timed out 3 times in a row: a new swapchain` (`vka_acqwait.h`, `vka_present.c`). An acquire that returns `VK_ERROR_DEVICE_LOST` declares the GPU hang (`vka_device_lost`), as the present's own submission and `vkQueuePresentKHR` already do. Every game: a run whose acquires do not time out three times in a row is unchanged. Test: `dm/host/tests/t_android_acqwait.c`.
+- **Found on:** Assassin's Creed: The Ezio Collection's Brotherhood (`0100670014482001`, no profile on `dev` yet), once, after 647 s on Qualcomm's driver 676.53. The stall itself was not seen again, so the new swapchain is checked only with acquires made to time out on purpose: a test-only hook (not in the code) made 6 acquires in a row return `VK_TIMEOUT` after 1 s, in Revelations on Qualcomm 676.53 and on Turnip 27.0.0-R2. Each run logged the red line twice and a new `[vk] swapchain` line after each, and the pace went back to the game's rate (Turnip: 60.0 fps before, 1.0 fps during the 6 s, 59.9-60.0 fps after). This shows the recovery path runs; it does not show that it ends the real stall.
+
 ### Uneven 30 fps presentation in a 120 Hz display mode (Android)
 
 <!-- PEANUTS begin: measured platform cadence and remaining attribution limits -->
