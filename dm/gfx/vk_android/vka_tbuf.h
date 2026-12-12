@@ -56,6 +56,10 @@ static inline int vka_tbuf_img_choice(int switches, int shape, int cls, int fits
 // binding them), and a store the draw's own earlier binding records changes what the tracker says in between: the first answer holds for the draw. fresh: the
 // copy was made, or found made this frame and not written over since, when the draw's images were made; only then is it bound (an older copy is another frame's
 // bytes). A full memo answers the row image for what it cannot hold
+// PEANUTS: a buffer texture's image is copied again when it was never copied, its copy is of another frame (the frame of the submission being replayed:
+// vka_exec.c vka_replay_frame) or GPU work wrote the range since (vka_tbuf.c vka_tbuf_pending, vka_tbuf_refresh). A copy made in frame 0 counts (copied), which
+// copied_frame != 0 did not tell (issue #1047)
+static inline int vktb_img_stale(int copied, uint64_t copied_frame, uint64_t frame, int dirty) { return !copied || copied_frame != frame || dirty; }
 enum { VKTB_MEMO_N = 64 };
 typedef struct { int n; struct { int tid; uint8_t dim, gpu, fresh; } e[VKTB_MEMO_N]; } vktb_memo;
 static inline void vktb_memo_reset(vktb_memo *m) { m->n = 0; }
