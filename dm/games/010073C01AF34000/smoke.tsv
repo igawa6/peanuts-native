@@ -1,0 +1,12 @@
+# Boot smoke route for scripts/regress.py (docs/development.md, The regression harness): key <TAB> value
+# A save in the village between levels (after level 7): the title shows Continue by about frame 930, the A press at frame 1,550 takes it, and Aloy stands in the
+# village under control from about frame 2,200. Measured on Android (AYANEO Pocket FIT, Turnip 27.0.0-R2, 60 fps cap, warm pipeline cache): frame 2,643 by 50 s with the
+# scripted press; the first boot after a shader update adds about 25 s of preparation before the first frame. Not run on a Mac
+save	run
+keys	f1550:A
+secs	100
+quick	80
+reach	2400@75
+window	60	20
+shots	55,75
+hang	20

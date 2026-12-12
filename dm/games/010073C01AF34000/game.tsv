@@ -1,0 +1,46 @@
+# LEGO Horizon Adventures: Guerrilla / Studio Gobo, Unreal Engine 5.3.2 (SDK MW+EpicGames+UnrealEngine-5_3_2 in main), SDK 16.2.0, NVN, Wwise sound; update 1.4.0 (v262144).
+# The survey (dm/games/profile_guess.py) wrote it from a .nup of the base, the update and both add-ons; played on Android: see README.md
+# Format: see dm/games/README.md
+
+# ---- Identity ----
+title_id	010073C01AF34000
+program_id	010073C01AF34000
+
+# ---- App ----
+name	LEGO Horizon Adventures
+ipa	LegoHorizonAdventures.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v262144	1.4.0	main=c6f56735e3837278923ce2bde4ce275a	subsdk0=ff0149d0b5e882b87c2f06a981302b13	sdk=3053b22935e32ddf15ef81997603e5c2
+package	v262144
+shader_versions	v262144
+
+# ---- Files ----
+# every module main imports from (subsdk0 = NintendoSDK_movie)
+modules	main subsdk0 sdk
+romfs_marker	Glow/Content/Paks/Glow-Switch.pak
+zip_store	.bk2:.pak:.ttf:.ucas:.utoc
+
+# ---- Memory ----
+# Unreal Engine 5.3.2. nninitStartup (main+0x11d90) reserves the engine region at main+0x12170, its size stored from x1 at main+0x1216c (dm/tools/ue_region.py finds it, the csel form);
+# FMallocBinned3 (UE 5 slot layout 22: constructor main+0x8d290, called at main+0x1218c, vtable main+0x7e5b598) is replaced by the host allocator (dm/tools/ue_malloc.py).
+# The sizes are Demon Slayer 2's and Double Dragon Revive's Android ones; measured here, Unreal's 2.81 GB region used under 1.44 GB in two 32 minute runs: see README.md, Memory
+mem_reserve	0xF0000000
+mem_alias	0xC8000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 20 MB of system resource
+sys_resource	0x1400000
+
+# ---- Frame rate ----
+# The game sets rhi.SyncInterval 2 (30 fps, as on the Switch) and leaves t.MaxFPS at 0; hle_fpslock.c writes the cap into both, found by name by the rewriter. Unreal steps
+# its world by the time a frame took, so the game speed holds at every cap (README.md, Status)
+fps_target	60
+fps_modes	30,40,45,60
+
+# ---- Shader split ----
+# The two shader libraries of the IoStore containers (the update's Glow-Switch_0_P.utoc over the base's Glow-Switch.utoc, uepak.py io_tocs): the engine's global shaders and the
+# game's material shaders, Oodle-compressed. 20,880 shaders after the split (compute 368, pixel 18,684, vertex 1,828)
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	LEGO Horizon Adventures shaders
