@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """NROs a boot stub packs into main (dm/tools/boot_nro.py), on synthetic streams made by the inverse of its decoding, and what nro_collect.py takes from them:
 the registered hashes of a version 1 NRR, and a decoded NRO kept only when an NRR registers it. The real check is Mario Tennis Fever 1.1.1's main, whose six parts make
-the NRO its NRR registers (boot_nro.py's docstring); this keeps the format from drifting without the game's files."""
+the NRO its NRR registers (boot_nro.py's docstring); Mario Golf: Super Rush 4.0.0's shape (three parts whose ends are handed over as a tuple, MT19937 last) is
+covered by a synthetic stream and by that same real check. This keeps the format from drifting without the game's files."""
 import hashlib, os, struct, sys, tempfile, unittest
 from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -76,6 +77,16 @@ class BootNro(unittest.TestCase):
         parts = [(0x68, 0x0d, 0x34414e5b, None)]
         img, table = self.image([b'0123456789' * 5], parts)
         with self.assertRaises(boot_nro.Error): boot_nro.decode(img, 0x40, table, [(0x68, 0x0d, 0x34414e5c, None)])
+
+    def test_ends_given_directly(self):
+        # Mario Golf: Super Rush's shape: the same key, step and size XOR words as Mario Tennis Fever's first parts, the last part MT19937, and the ends handed
+        # over as a tuple instead of a table
+        parts = [(0x68, 0x0d, 0x34414e5b, None), (0x78, 0x0f, 0x3c4b5a69, 0x76)]
+        chunks = [b'NRO0 header and code ' * 7 + bytes(range(30)), b'abcdabcdabcdXYZ' * 15 + b'tail']
+        img = bytearray(b'\0' * 0x40); ends = []
+        for data, (key0, step, xor, seed) in zip(chunks, parts):
+            img += scramble(lz_pack(data), len(data), key0, step, xor, seed); ends.append(len(img))
+        self.assertEqual(boot_nro.decode(bytes(img), 0x40, tuple(ends), parts), b''.join(chunks))
 
     def test_mt19937_reference(self):
         # init_genrand(5489), the C++ standard's default_seed: its 10,000th output is 4,123,659,995
