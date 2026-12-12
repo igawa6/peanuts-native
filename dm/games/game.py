@@ -248,6 +248,10 @@ def header(g):
     if mfb not in ('on', 'off'): sys.exit(f"{g.id}: mem_fileback must be on or off: {mfb}")
     pgb = g.get('pool_giveback', 'sync')   # Android: where a finalized pool's placed memory is given back (vka_mem.c mtl_pool_del; DM_VK_GIVEBACK_ASYNC overrides): sync on the game's thread, async on a worker
     if pgb not in ('sync', 'async'): sys.exit(f"{g.id}: pool_giveback must be sync or async: {pgb}")
+    tst = g.get('tex_settle', '0')   # Android: a linear texture the CPU wrote into while it was copied is copied again, up to n times (vka_tex.c upload_rows_tracked; DM_VK_TEX_SETTLE overrides): 0-16
+    if not tst.isdigit() or int(tst) > 16: sys.exit(f'{g.id}: tex_settle must be 0 to 16: {tst}')
+    rdm = g.get('replay_delay_ms', '0')   # Android: while a video plays, a submission is replayed no sooner than n ms after the game submitted it (vka_worker.c replay_hold; DM_VK_REPLAY_DELAY_MS overrides): 0-20
+    if not rdm.isdigit() or int(rdm) > 20: sys.exit(f'{g.id}: replay_delay_ms must be 0 to 20: {rdm}')
     tbc = g.get('tbuf_copy', 'on')   # PEANUTS: Android: copy read-only texel buffers <= 1 MiB into scratch per submission (vka_draw.c tbuf_view; DM_VK_TBUF_COPY overrides): on / off
     if tbc not in ('on', 'off'): sys.exit(f'{g.id}: tbuf_copy must be on or off: {tbc}')   # PEANUTS
     vcr = g.get('vconv_range', '')   # vertex attributes converted on the CPU only over the vertices each draw reads (nvn_mtl.m vc_on): unset = the host's default (on), off = the whole bound range; DM_NVN_VCONV_RANGE overrides
@@ -467,6 +471,8 @@ def header(g):
          f'#define DM_GAME_SB_GW {int(sbg == "on")}',   # PEANUTS: sb_gw as written (the replay no longer reads it: vka_draw.c stage_writes)
          f'#define DM_GAME_MEM_FILEBACK {int(mfb == "on")}',
          f'#define DM_GAME_POOL_GIVEBACK_ASYNC {int(pgb == "async")}',
+         f'#define DM_GAME_TEX_SETTLE {int(tst)}',
+         f'#define DM_GAME_REPLAY_DELAY_MS {int(rdm)}',
          f'#define DM_GAME_TBUF_COPY_OFF {int(tbc == "off")}',   # PEANUTS: tbuf_copy (0 = copy read-only texel buffers <= 1 MiB, as before; 1 = view in place where aligned)
          f'#define DM_GAME_ROMFS_SUBST {q(rsub)}',
          f'#define DM_GAME_WINDOW_FN {{{", ".join(wfn) or "{\"\", 0, 0, 0, 0}"}}}', f'#define DM_GAME_NWINDOW_FN {len(wfn)}',

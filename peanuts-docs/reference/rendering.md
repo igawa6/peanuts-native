@@ -273,6 +273,17 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** writes handed to the queue in a part are marked queued (`vka_tex_gw_part`). A pending copy whose source a later queued or submitted write overlaps is not made again from memory: the upload takes memory as it is and counts only the writes before that copy, so the texture is uploaded again once the copy is done (`gw_src_overwritten`, also in `vka_tex_gw_read`). It holds for every game; the content may be wrong for the frames until the copy's fence is seen.
 - **Found on:** [LEGO CITY UNDERCOVER](../../dm/games/010085500130A000/README.md#resolved): its texture heap defragmenter moves runs of menu textures up in 16 KiB copies at load; the Options and Select Slot boxes (512×128 BC3) were cut short by 128 pixels.
 
+### Video planes taken before the game's decoder threads finished them (Android)
+
+- **Symptom:** (Android, Vulkan) a video the game decodes on its own threads shakes: a frame shows the previous picture again (X, Y, X) or a tear. Mortal Kombat 1's Bink cinematics and intro on an AYN Thor: 20-80 such frames a minute.
+- **Cause:** the game's render thread wakes the decoder threads to finish a frame's planes (linear R8, 1280x720 luma and 640x360 chroma, double-buffered) and submits the draw that shows them about 0.1 ms later without waiting; the decoders finish 2-5 ms after. On the Switch the GPU reaches that draw later. The replay copied the planes at once and took them half decoded in about one frame in ten. Found with a screen recording beside a trace of every copy and draw (thumbnails of the copied pictures, the game's waits and signals). Not the cause: copying at GPU time, copying again at the draw, the replay on the game's thread, the core lock, the decoder threads' host priority.
+- **Fix:** two profile keys, 0 by default, so no other game changes.
+  - `replay_delay_ms` (`vka_worker.c` `replay_hold`; `DM_VK_REPLAY_DELAY_MS` overrides): a submission is replayed no sooner than that many ms after the game submitted it. Only within 250 ms of a copied video plane (a linear one-byte plane at least 640 wide, `vka_tex_video_plane_ns`): held in a fight, the delay was felt as input lag. The hold ends early when a game thread waits for that submission's work or a later one, or for room in the queue. The replay worker's line every 300 presents gives the time held and the holds ended early.
+  - `tex_settle` (`vka_tex.c` `upload_rows_tracked`; `DM_VK_TEX_SETTLE`, `DM_VK_TEX_SETTLE_US`): a tracked linear texture the CPU wrote into while it was copied is copied again, all rows, up to that many times, 300 µs apart. The later copy is recorded after the first, so the image keeps it.
+- **Found on:** Mortal Kombat 1 1.29.0 (`01006560184E6000`, profile not yet submitted), AYN Thor, Turnip, 2026-12-03/04: `replay_delay_ms 8` and `tex_settle 8` left about 4 such frames a minute. Held to the full 8 ms with no early end, the 60 fps intro dropped to 42-54 fps; 4 ms kept 59.9 fps.
+- **Open:** the keys wait a fixed time; a core fix would know when the game's decoder threads are done with a plane. The intro's remaining judder is memory, not this: the game makes 16-50 MB pools during the video and placing each took 8-27 ms on the game thread.
+
+
 ### Automatic block height truncates
 
 - **Symptom:** torn digits and a background in blue steps (Rhythm Heaven Groove's latency calibration).

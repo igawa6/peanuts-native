@@ -1423,6 +1423,12 @@ static int tbuf_rows_copy(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint3
 // A linear 2D texture of one level and layer whose pages the CPU wrote between byte lo and hi of its storage: only those rows again (Donkey Kong Bananza's glyph cache,
 // 1024x8192 R8: the whole 8 MB was deswizzled and copied each time a glyph was rasterized into it). 0 = not such a texture (the caller uploads all of it).
 // PEANUTS: a buffer texture's rows (img_create_) the same way: one row of pitch bytes each, through tbuf_rows_copy (its last row ends at the storage's end)
+// Profile tex_settle / DM_VK_TEX_SETTLE=n (live; default 0): a copy the CPU wrote into while it was made (the dirty tracker saw a write after the stamp) is made again,
+// all rows, after DM_VK_TEX_SETTLE_US, up to n times, so the image gets a whole picture. The later copy is recorded after the first, so it is the one the image keeps
+// g_vplane_ns: when a one-byte linear plane at least 640 texels wide (a Y, U or V plane a video decoder's threads write) was last copied here. The replay delay
+// (vka_worker.c replay_hold) applies only shortly after one, so play and menus get no latency from it
+static _Atomic uint64_t g_vplane_ns;
+uint64_t vka_tex_video_plane_ns(void) { return atomic_load_explicit(&g_vplane_ns, memory_order_relaxed); }
 static int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi) {
     const nvn_texdesc *d = &t->d; const vka_fmt *f = &im->f; int tbuf = d->target == NVN_TEXTURE_TARGET_BUFFER;   // PEANUTS: tbuf (see above)
     if (!(im->is_video || tbuf || (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET))) || im->levels > 1 || im->layers > 1 || im->depth > 1 || f->kind >= 3) return 0;
@@ -1433,12 +1439,19 @@ static int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, 
     im->stamp = nvn_dirty_now(); nvn_dirty_protect(t->mem, t->L.size);   // stamp, protect, then read (upload_tracked)
     img_edges_take(im);
     if (tbuf) { tbuf_rows_copy(im, t, cb, r0, r1, &g_rows_up); return 1; }   // PEANUTS: tbuf (see above)
-    vka_span s; if (!vka_scratch(pitch * (r1 - r0), 16, &s)) return 1;
-    for (uint32_t y = r0; y < r1; y++) memcpy(s.ptr + (size_t)(y - r0) * pitch, t->mem + (size_t)y * st, pitch);
-    uint32_t y0 = r0 * f->bh, y1 = r1 * f->bh > im->h ? im->h : r1 * f->bh;
-    VkBufferImageCopy c = {s.off, bx * f->bw, (r1 - r0) * f->bh, {im->aspect, 0, 0, 1}, {0, (int32_t)y0, 0}, {im->w, y1 - y0, 1}};
-    vk.vkCmdCopyBufferToImage(cb, s.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
-    g_rows_up += pitch * (r1 - r0);
+    if (f->bpb == 1 && f->bw == 1 && im->w >= 640) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); atomic_store_explicit(&g_vplane_ns, (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec, memory_order_relaxed); }
+    for (int tries = 0;; tries++) {
+        vka_span s; if (!vka_scratch(pitch * (r1 - r0), 16, &s)) return 1;
+        for (uint32_t y = r0; y < r1; y++) memcpy(s.ptr + (size_t)(y - r0) * pitch, t->mem + (size_t)y * st, pitch);
+        uint32_t y0 = r0 * f->bh, y1 = r1 * f->bh > im->h ? im->h : r1 * f->bh;
+        VkBufferImageCopy c = {s.off, bx * f->bw, (r1 - r0) * f->bh, {im->aspect, 0, 0, 1}, {0, (int32_t)y0, 0}, {im->w, y1 - y0, 1}};
+        vk.vkCmdCopyBufferToImage(cb, s.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        g_rows_up += pitch * (r1 - r0);
+        if (tries >= VKA_ENV("DM_VK_TEX_SETTLE", DM_GAME_TEX_SETTLE) || !nvn_dirty_since_span(im->span, t->mem, t->L.size, im->stamp)) break;   // tex_settle (above)
+        usleep((useconds_t)VKA_ENV("DM_VK_TEX_SETTLE_US", 300));
+        r0 = 0; r1 = by; im->stamp = nvn_dirty_now(); nvn_dirty_protect(t->mem, t->L.size);   // (stamp, protect, then read, as above)
+        { static _Atomic uint64_t n_; uint64_t k = atomic_fetch_add(&n_, 1) + 1; if (k <= 4 || !(k & (k - 1))) VLOG("texture serial %llu %ux%u format %#x: written while it was copied, copied again (%llu so far; profile tex_settle, DM_VK_TEX_SETTLE)", (unsigned long long)im->serial, im->w, im->h, im->d.format, (unsigned long long)k); }
+    }
     return 1;
 }
 // A dense block-linear 2D texture whose pages the CPU wrote since im->stamp (old): only the bands (one row of GOB blocks, one range of the storage) with a written page
