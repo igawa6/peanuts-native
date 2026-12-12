@@ -1084,10 +1084,15 @@ void load_modules(const char *dir, const char **names, int n) {
 
 // PEANUTS: hle_svc.c's; units linked without it (host unit tests) take this one, which has no views to check
 __attribute__((weak)) void svc_hook_views_check(void) {}
-// Plays the role of rtld's InitModules (rtld+0x830): call each module's DT_INIT in forward order of the load list.
+// Plays the role of rtld's InitModules (rtld+0x830): call each module's DT_INIT in forward order of the load list
+// (or reverse order from sdk to main when DM_INIT_ORDER_REVERSE=1, for games whose constructors use SDK globals such as std::cout).
 // The timing is decided by nn::init::Start: after nninitStartup and _init_libc2, before nnMain (the 4th argument callback of Start).
 void run_module_inits(void) {
-    for (int i = 0; i < g_nmod; i++) {
+    const char *rev_env = getenv("DM_INIT_ORDER_REVERSE");
+    int rev = rev_env && *rev_env == '1';
+    if (rev) LOG("module init order: reverse (sdk first, DM_INIT_ORDER_REVERSE=1)");
+    for (int step = 0; step < g_nmod; step++) {
+        int i = rev ? (g_nmod - 1 - step) : step;
         module_t *m = &g_mod[i];
         // PEANUTS begin: DM_MOD_INIT_ARRAY=1 (a test switch, off by default): a module without DT_INIT that has an init_array (a mod's own module built with
         // devkitA64, such as Luminescent Platinum's subsdk1: 5 entries, static constructors) gets its entries called here in order. rtld calls DT_INIT only,
