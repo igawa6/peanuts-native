@@ -1,5 +1,5 @@
 // PEANUTS: which draws are not skipped while their pipeline is made in the background (dm/gfx/vk_android/vka_psosync.h vkps_why; vka_draw.c draw_body): a draw
-// into a small target (a layered one up to 128 a side), a draw that writes memory, the size limits' edges, and that every other draw stays skipped
+// into a small target (a layered one up to 128 a side), an initial atlas draw, a draw that writes memory, and the size limits' edges.
 #include <stdio.h>
 #include <string.h>
 #include "../../gfx/vk_android/vka_psosync.h"
@@ -12,11 +12,22 @@ static vkps_draw layered(uint32_t w, uint32_t h, uint32_t layers) { vkps_draw d 
 
 int main(void) {
     vkps_draw d;
-    // Draws into larger targets that write no memory stay skipped: the scene, a full-screen pass, a shadow map, a cube face
+    // Large ordinary draws can wait for the pipeline in the background.
     d = draw(1280, 720, 0); CHECK(vkps_why(&d) == 0, "the scene's target");
     d = draw(1920, 1080, 0); CHECK(vkps_why(&d) == 0, "1920x1080");
     d = draw(2048, 2048, 0); CHECK(vkps_why(&d) == 0, "a shadow map");
-    d = draw(128, 128, 0); CHECK(vkps_why(&d) == 0, "a 128x128 target");
+    d = draw(128, 128, 0); CHECK(vkps_why(&d) == 0, "a 128x128 target after its first frame");
+    uint64_t first = 0;
+    CHECK(!vkps_square_first(&first, 0, 2048, 1024) && !first, "non-square");
+    CHECK(!vkps_square_first(&first, 0, 1920, 1920) && !first, "non-power-of-two");
+    CHECK(!vkps_square_first(&first, 0, 0, 0) && !first, "unknown size");
+    d = draw(2048, 2048, 0);
+    d.first_square_draw = vkps_square_first(&first, 0, d.w, d.h);
+    CHECK(vkps_why(&d) == VKPS_FIRST_SQUARE, "the atlas's first frame can be frame zero");
+    d.first_square_draw = vkps_square_first(&first, 0, d.w, d.h);
+    CHECK(vkps_why(&d) == VKPS_FIRST_SQUARE, "another pass in the same frame");
+    d.first_square_draw = vkps_square_first(&first, 1, d.w, d.h);
+    CHECK(vkps_why(&d) == 0, "the atlas after its first frame");
     // Small targets: both sides within the limit, and a size that is known
     d = draw(64, 64, 0); CHECK(vkps_why(&d) == VKPS_SMALL, "64x64");
     d = draw(1, 1, 0); CHECK(vkps_why(&d) == VKPS_SMALL, "1x1");
