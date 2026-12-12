@@ -59,7 +59,7 @@ The base game (`v0`) is not listed: the update is the package build. Every Andro
 
 ## Open
 
-- **The player's path.** The collection's NSPs in the game folder give this game a card of its own; Build imports the whole collection into one `.nup` and prepares this game's program from it (#2701; the 2026-12-11 run). Two things around it are being fixed: after the build, Home also shows the game again as "Build needed" and the menu as "Not Supported Yet" (#2710), and Prepare again on the game's page refuses it (#2716). A `.nup` of program 2 alone (`nximport_cli nup --program 2`, as in the earlier runs) also prepares, and starts with #2531.
+- **The player's path.** The collection's NSPs in the game folder give this game a card of its own; Build imports the whole collection into one `.nup` and prepares this game's program from it (#2701; the 2026-12-11 run). Since #2710, Home shows one card per game after the build. Prepare again on the game's page refuses it until #2716 lands. A `.nup` of program 2 alone (`nximport_cli nup --program 2`, as in the earlier runs) also prepares and starts (#2531).
 - **The `[RED]` draws at start:** which draws are skipped, and why only in some runs, was not checked.
 - **Android, not checked.** The game past its first levels; a long run on Qualcomm's driver; the collection's picker (program 0) and starting this game from it; the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
 - Mac and iPhone: not built or run from this profile.
