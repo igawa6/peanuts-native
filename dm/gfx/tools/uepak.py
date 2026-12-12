@@ -22,6 +22,9 @@
 #   the FPakEntry the pak repeats in front of it (53 bytes, + 4 + 16 per block when compressed); blocks follow each other, 16-aligned when encrypted.
 # Version 8 paks (UE 4.22 to 4.25: DRAGON BALL Z: KAKAROT, pakchunk0-Switch.pak 4.5 GB / 126,978 files and pakchunk1-Switch.pak 1.9 GB / 41,080 files, index not encrypted,
 #   Zlib blocks) read like version 4 below, except that the footer is version 11's and an FPakEntry's compression method is an index (from 1) into its names.
+#   UE 4.23 (BRAVELY DEFAULT II: Sunrise-E/Content/Paks/Sunrise-E-Switch.pak, 12.3 GB / 158,818 files, index not encrypted) names Zlib and Zstd, and keeps 155,207 of its files in Zstd
+#   blocks, the global shader cache and the cooked packages among them; Python's compression.zstd (3.14) decodes them here (zstd_block). The shaders inside are zlib streams of LSLG
+#   records, as in DRAGON QUEST XI S (shader_split.py ue_inline_shaders).
 # Older paks (version 4, UE 4.18: DRAGON QUEST XI S, pakchunk0-Switch.pak 6.6 GB / 264,844 files and pakchunk1-Switch.pak 7.2 GB / 147,824 files, the update's *_0_P.pak beside them) keep the
 #   legacy layout. Footer (the last 0x2d bytes): encrypted index flag (u8), magic, version, index offset, index size, SHA-1. Index: mount point, entry count, then per file its name (relative to the
 #   mount point) and its FPakEntry: offset, stored size, raw size (i64 each), compression flags (i32), SHA-1 (20), for a compressed file the block count (i32) and each block's start and end
@@ -394,14 +397,16 @@ class Pak:
         if meth > len(self.methods) or meth and not self.methods[meth - 1]: raise ValueError(f'{self.path}: {path} names compression method {meth}, which the footer does not')
         return dict(off=off, raw=raw, size=size, method=self.methods[meth - 1] if meth else '', encrypted=enc, block_size=bsz, blocks=blocks)
     def read(self, path, decode=None):
-        """A file's bytes, block by block (each block holds block_size raw bytes, the last one the rest). Zlib and LZ4 blocks are decoded here (OCTOPATH TRAVELER II: Zlib); any other
-        method needs decode(block bytes, raw length) → bytes: the game's own decoder in the Mac host (shader_split.py oodle); Octopath Traveler 0's archives go through the Oodle job instead"""
+        """A file's bytes, block by block (each block holds block_size raw bytes, the last one the rest). Zlib, Zstd and LZ4 blocks are decoded here (OCTOPATH TRAVELER II: Zlib;
+        BRAVELY DEFAULT II: Zstd); any other method needs decode(block bytes, raw length) → bytes: the game's own decoder in the Mac host (shader_split.py oodle); Octopath Traveler 0's
+        archives go through the Oodle job instead"""
         e = self.entry(path)
         head = e['blocks'][0][0] if e['blocks'] else 53   # PEANUTS(upstream-candidate): serialized entry size (PAK v6: 18 bytes, not 53)
         if not e['method']: return self.read_at(e['off'] + head, e['size'], e['encrypted'])
         import zlib
         bad = (zlib.error,)   # a block its decoder refuses
         if e['method'] == 'Zlib': decode = zlib_block
+        elif e['method'] == 'Zstd': decode = zstd_block; bad = (zstd_mod().ZstdError,)
         elif e['method'] == 'LZ4': import lz4.block; decode = lambda b, k: lz4.block.decompress(b, uncompressed_size=lz4_raw(b, k, path)); bad = (lz4.block.LZ4BlockError,)
         elif not decode: raise ValueError(f'{path} is {e["method"]}-compressed in the pak')
         out, left = [], e['raw']
@@ -418,6 +423,21 @@ def zlib_block(b, k):
     import zlib
     z = zlib.decompressobj(); out = z.decompress(b, max(k, 1))   # (a max_length of 0 means no limit)
     if not z.eof: raise zlib.error(f'the stream does not end within its {k:#x} raw bytes')
+    return out
+
+def zstd_mod():
+    """The zstd module: compression.zstd from Python 3.14, its backport before (pip install backports.zstd), the same API (as shader_split.py zstd_mod)"""
+    try: from compression import zstd
+    except ImportError:
+        try: from backports import zstd
+        except ImportError: raise ValueError(f'Python {sys.version_info[0]}.{sys.version_info[1]} has no compression.zstd (3.14+) for the Zstd blocks: pip install backports.zstd') from None
+    return zstd
+
+def zstd_block(b, k):
+    """A Zstd block of k raw bytes (one frame): decoded no further than k, and refused when its frame does not end within them, as zlib_block"""
+    zstd = zstd_mod()
+    z = zstd.ZstdDecompressor(); out = z.decompress(b, max_length=max(k, 1))
+    if not z.eof: raise zstd.ZstdError(f'the frame does not end within its {k:#x} raw bytes')
     return out
 
 def archive(b, what='shader code archive') -> dict:
