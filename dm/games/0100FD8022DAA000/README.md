@@ -2,6 +2,18 @@
 
 Update 1.4.0 (v393216) over the base game, SDK 18.3.5. NERD's Hagi Wii layer, as in Super Mario Galaxy ([010099C022B96000](../010099C022B96000/README.md)): the Wii game's PowerPC code is statically recompiled into `main`, and Hagi stands in for the Wii hardware (GX on **Vulkan** with SPIR-V generated at run time, the DSP, disc reads from the RomFS). Modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`, the last two Galaxy's builds; `subsdk1`–`subsdk4` (GLSLC, `nn::pcm`, NVIDIA's OpenGL and Vulkan drivers) are not loaded. Everything Galaxy needed from the Vulkan layer and the host carries over; the profile is Galaxy's with its own memory layout and shader list. Brought up on the Mac (the title, file select by touch, the opening and the first storybook stage at 59 fps) and plays on the iPhone.
 
+## Status on Android
+
+Android Prepare and Play reach Sky Station Galaxy. The run started in Regular Mode. With Assist Mode, the first Power Star saved and the file reloaded on Starship Mario. Play continued into Yoshi Star Galaxy. The phone's touch screen selects the file and directs the pointer. The game sets its own pace at about 60 fps.
+
+## Tested on Android
+
+AYN Thor, Snapdragon 8 Gen 2, Adreno 740, 12 GB, Android 13, Turnip 27.0.0 R2 (`2648b2059f`).
+
+## Builds for Android
+
+1.4.0 (v393216), main `4c4513d976582b4a7a766401a8ea6dbf`. The Hagi selector gives the game an opaque two-image surface and lets each vertex select its own transform buffer. Hagi generates the Vulkan shaders at run time, so Prepare skips the NVN split and library.
+
 ## What it needs
 
 | Setting | Where | Why |
@@ -66,5 +78,6 @@ General host changes first needed here; each applies to every game:
 
 ## Open
 
+- Android. The player heard gaps during the first star reward. Shorter waits reduced the [music dropouts](https://github.com/igawa6/peanuts-native/pull/2818) in a menu replay, but the left channel could still go silent. The reward needs a retest. Only Turnip was tested.
 - GX points and lines (the geometry shaders) are not translated; the player README lists one-pixel point and line effects as a known issue.
 - `game.tsv` says values marked "Galaxy's" are not measured for this game; none of its rows is marked so.
