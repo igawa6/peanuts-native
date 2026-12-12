@@ -534,6 +534,21 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Check:** `make -C dm/gfx/tex/tests run` (N: each band deswizzled from its own bytes only equals the whole level). On the phone, the `DM_VK_MEMLOG` lines: Mario Kart World 1.8.0's scratch peaked at 256 MiB and was 96-144 MiB when its run ended (1,488 MiB before). Donkey Kong Bananza ran unchanged: 30 fps, the same `[RED]` lines, the same PSS.
 - **Found on:** [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) 1.8.0 at boot: 1,488 MiB of scratch in flight, next to 4,494 MiB of placed pools and 3,204 MiB of images (sparse images counted at their full size). The 16 GB phone stopped it 14 s in.
 
+### A submission's staging piles up behind a GPU that fell behind (Android)
+
+- **Symptom:** a load ends with gigabytes of `scratch` and no leak in it: `[vk] memory:` lines (`DM_VK_MEMLOG`) climb 64 -> 2,896 MiB while `images` and `placed pools` hold
+  still, the phone's `system` and the launcher ANR for seconds, and a 12 GB device's low-memory killer stops the game; the game then plays at full speed (`scratch` back to
+  under 100 MiB). A `GPU time:` line names the cause: one part of a submission that ran hundreds of milliseconds, so the frame's own submission took seconds.
+- **Cause:** scratch blocks a submission took are returned only at its fence (the submission class, `vka_scratch`). A game whose GPU is seconds behind the replay (a level
+  load's pipeline compiles, one submission of 33 parts) goes on presenting frames and recording their work, so their staging accumulates behind the stalled submission: Mario
+  Golf: Super Rush's course load reached 2,896 MiB, with a part of the stalled submission at 362.9 ms.
+- **Fix:** `DM_VK_STAGE_MB` (default 256 MiB at `baseline` 4, 0 below: a default gate) makes the replay thread wait, above that much submission-class staging, for the oldest
+  submission that owns some (`vka_dev.c` `stage0_budget`), so a deep queue cannot grow the staging without bound. The wait is at most four times, 2 s each: a GPU that stays
+  stalled ends up recording anyway rather than hanging the replay.
+- **Check:** on the phone, the `[vk] memory:` lines keep `scratch` under about the budget through the load, and the `[longframe]`/`GPU time:` lines still explain the slow
+  submission. No unit test reaches the block list; a device run is the check.
+- **Found on:** Mario Golf: Super Rush 4.0.0's Speed Golf course load (`0100C9C00E25C000`, profile in a pull request of its own).
+
 ### Write tracking of small textures fills the process's memory maps (Android)
 
 - **Symptom:** (Android) a game that has run for minutes stops with an allocation failure in a thread that has nothing to do with it: `scudo::reportMapError`, an `mremap` check failure in the garbage collector, `SIGABRT` on `vk-present` or `HeapTaskDaemon`, and no `-4` before it. `/proc/<pid>/maps` has about 65,530 lines (`vm.max_map_count`), most of them single pages of `/kgsl-3d0`. Or the host stops on a guest memory call: `FATAL SVC 0x2c mprotect 0x40fe420000+0x22000 errno=12` (MapPhysicalMemory in the alias region, `hle_svc.c`; ENOMEM is also Linux's answer when a split would pass the limit), then `CRASH sig=6 … pc=abort+0xa0`. Since the fix below such a stop is preceded by `[RED] MapPhysicalMemory mprotect …: ENOMEM with N memory maps in the process (vm.max_map_count M)` (also for `guest_release` and `SetHeapSize`), and the `[vk] memory maps:` lines show the count climbing.

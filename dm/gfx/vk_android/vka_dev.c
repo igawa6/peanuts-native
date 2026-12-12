@@ -1054,9 +1054,36 @@ static void sblk_trim(uint64_t done, uint64_t udone) {
         } else { if (id) idle += b->size; pp = &b->next; }
     }
 }
+// ---------- The submission's staging budget ----------
+// Blocks a submission took stay until its fence. A game whose GPU falls behind for seconds (Mario Golf: Super Rush's course load: one submission of 33 parts, one part at
+// 362.9 ms) goes on recording meanwhile, and staging piles up behind it: 160 MiB -> 2,896 MiB in one load, with the phone's system server ANR'ing and a 12 GB device's
+// low-memory killer stopping the game. Above DM_VK_STAGE_MB of the submission class's staging the replay thread waits for the oldest submission that owns some, so a deep
+// queue cannot grow it without bound (a default gate: a game below its epoch keeps 0, no budget).
+static VkDeviceSize stage0_live_locked(uint64_t done, uint64_t *oldest) {
+    VkDeviceSize n = 0; *oldest = UINT64_MAX;
+    for (sblk *b = g_open[0]; b; b = b->next) n += b->size;   // the submission being recorded: no fence of its own yet
+    for (sblk *b = g_busy; b; b = b->next) if (!b->up && b->fence > done) { n += b->size; if (b->fence < *oldest) *oldest = b->fence; }
+    return n;
+}
+// Called before a submission-class allocation, with no lock held. A budget that waited without end would be a hang: four waits of up to 2 s, then the allocation goes on.
+static void stage0_budget(void) {
+    double mb = VKA_ENVF("DM_VK_STAGE_MB", 256);
+    if (!(mb > 0)) return;
+    VkDeviceSize cap = (VkDeviceSize)(mb * 1048576.0);
+    for (int i = 0; i < 4; i++) {
+        uint64_t done = vka_done(), oldest = UINT64_MAX;
+        pthread_mutex_lock(&g_smu);
+        VkDeviceSize live = stage0_live_locked(done, &oldest);
+        sblk_trim(done, up_done());
+        pthread_mutex_unlock(&g_smu);
+        if (live <= cap || oldest == UINT64_MAX) return;
+        if (!vka_wait_done(oldest, 2000000000ull)) return;
+    }
+}
 int vka_scratch(VkDeviceSize n, VkDeviceSize align, vka_span *out) {
     if (!align) align = 16;
     int c = vka_scr_up ? 1 : 0;
+    if (!c) stage0_budget();
     pthread_mutex_lock(&g_smu);
     sblk *b = g_open[c];
     VkDeviceSize o = b ? (b->used + align - 1) / align * align : 0;
