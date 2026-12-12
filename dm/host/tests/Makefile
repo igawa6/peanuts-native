@@ -594,6 +594,10 @@ run: $(B)/t_nvn_levelof
 $(B)/t_android_wbfollow: t_android_wbfollow.c $(VKA)/vka_wbfollow.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_wbfollow.c
 run: $(B)/t_android_wbfollow
+# A quad list's index pattern, drawn as triangles from one shared index buffer (vka_quadpat.h; vka_draw.c's expand path, vka_dev.c vka_quad_ib)
+$(B)/t_android_quadpat: t_android_quadpat.c $(VKA)/vka_quadpat.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_quadpat.c
+run: $(B)/t_android_quadpat
 # PEANUTS: which shader image bindings are viewed as their texel's raw bits, R32_UINT / R32_SINT (vka_raw32.h; vka_tex.c id_view, profile image_raw32)
 $(B)/t_android_raw32: t_android_raw32.c $(VKA)/vka_raw32.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_raw32.c

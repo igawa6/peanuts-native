@@ -3711,21 +3711,30 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
             if ((uint32_t)dw->count > maxg) SKIPD(VKS_FEATURE, "mesh draw of %d workgroups: more than the device's %u in one dimension; skipped", dw->count, maxg);
             vk.vkCmdDrawMeshTasksEXT(g_cb, (uint32_t)dw->count, 1, 1);
         }
-    } else if (expand) {   // quads or a line loop: the indices made here, 32-bit, in scratch memory
+    } else if (expand) {   // quads or a line loop: the indices made here, 32-bit, in scratch memory (a quad list without guest indices: the shared pattern buffer)
         uint32_t count = (uint32_t)(dw ? dw->count : di->count), *src = NULL;
         uint32_t nout = vkdi_expanded_count(expand, count);   // PEANUTS: bounded draw ranges
         if (!nout) { if (expand == 1 && count < 4) return; SKIP("expanded draw of %u elements exceeds the Vulkan index count", count); }
         if (di && !(src = read_indices(di->ibuf, di->itype, count))) SKIP("indices at %#llx are not readable: the draw is skipped", (unsigned long long)di->ibuf);
-        vka_span s;   // PEANUTS: bounded draw ranges
-        if (!vka_scratch(4 * (VkDeviceSize)nout, 4, &s)) { free(src); return; }
-        uint32_t *o = (uint32_t *)s.ptr, base = dw ? (uint32_t)dw->first : 0;
-        #define IX(i) (src ? src[i] : base + (i))
-        if (expand == 1) for (uint32_t q = 0; q < count / 4; q++) { static const uint8_t t[6] = {0, 1, 2, 0, 2, 3}; for (int j = 0; j < 6; j++) o[6 * q + j] = IX(4 * q + t[j]); }
-        else { for (uint32_t i = 0; i < count; i++) o[i] = IX(i); o[count] = IX(0); }
-        #undef IX
-        free(src);
-        ib_bind(s.buf, s.off, 4 * (VkDeviceSize)nout, VK_INDEX_TYPE_UINT32);   // PEANUTS: bounded draw ranges
-        vk.vkCmdDrawIndexed(g_cb, nout, inst, 0, di ? di->base_vertex : 0, binst);
+        // PEANUTS: a quad list that has no guest index buffer draws from the shared pattern index buffer, its first vertex as the vertex offset: the 6 indices a quad
+        // are the pattern's, not made in scratch every frame (Mario Golf: Super Rush's course load held 1.1 GB of a frame's staging in that expansion). DM_VK_QUAD_IB=0
+        // expands as before.
+        VkBuffer qib;
+        if (expand == 1 && dw && !src && (uint32_t)dw->first <= INT32_MAX && VKA_ENV("DM_VK_QUAD_IB", 1) && vka_quad_ib(count / 4, &qib)) {
+            ib_bind(qib, 0, 4 * (VkDeviceSize)nout, VK_INDEX_TYPE_UINT32);
+            vk.vkCmdDrawIndexed(g_cb, nout, inst, 0, (int32_t)(uint32_t)dw->first, binst);
+        } else {
+            vka_span s;   // PEANUTS: bounded draw ranges
+            if (!vka_scratch(4 * (VkDeviceSize)nout, 4, &s)) { free(src); return; }
+            uint32_t *o = (uint32_t *)s.ptr, base = dw ? (uint32_t)dw->first : 0;
+            #define IX(i) (src ? src[i] : base + (i))
+            if (expand == 1) for (uint32_t q = 0; q < count / 4; q++) { static const uint8_t t[6] = {0, 1, 2, 0, 2, 3}; for (int j = 0; j < 6; j++) o[6 * q + j] = IX(4 * q + t[j]); }
+            else { for (uint32_t i = 0; i < count; i++) o[i] = IX(i); o[count] = IX(0); }
+            #undef IX
+            free(src);
+            ib_bind(s.buf, s.off, 4 * (VkDeviceSize)nout, VK_INDEX_TYPE_UINT32);   // PEANUTS: bounded draw ranges
+            vk.vkCmdDrawIndexed(g_cb, nout, inst, 0, di ? di->base_vertex : 0, binst);
+        }
     } else if (dw) {
         if (ind) { VkBuffer b, cb; VkDeviceSize o, co;
                    VRED_ONCE("indirect draws: outside vertex shaders, the driver segment's base instance (c0 + 0x644) reads the record's, not the GPU's");

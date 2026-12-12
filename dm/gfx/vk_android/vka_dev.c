@@ -13,6 +13,7 @@
 #include "vka_tlsig.h"
 #include "vk_android.h"   // PEANUTS: vka_guest_enabled
 #include "vka_auto.h"
+#include "vka_quadpat.h"
 _Static_assert(VKA_DRV_QCOM == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && VKA_DRV_TURNIP == VK_DRIVER_ID_MESA_TURNIP, "vka_auto.h driver IDs");
 
 // One "[auto] KEY=value because driver_id=N (name)" line for each automatic default by driver this device takes (vka_auto.h), once per run at device creation; a switch
@@ -1082,6 +1083,50 @@ static void retire(int c, uint64_t value) {
     pthread_mutex_unlock(&g_smu);
 }
 void vka_scratch_retire(uint64_t fence) { retire(0, fence); }
+
+// ---------- The quad list's shared index buffer ----------
+// A quad list has no Vulkan topology: each quad is drawn as two triangles, 6 indices a quad. Making those indices in scratch costs a game that draws a lot of quads a
+// frame's staging (Mario Golf: Super Rush's course load held 1.1 GB of it in one frame), so one index buffer holds the pattern up to the largest draw seen and the
+// draw's first vertex rides in vkCmdDrawIndexed's vertexOffset (DM_VK_QUAD_IB; a default gate: epoch 3).
+#define QUAD_IB_MAX (1u << 20)   // quads the buffer holds (24 MiB of indices); a larger draw is expanded as before
+static VkBuffer g_qib; static VkDeviceMemory g_qib_mem; static uint32_t g_qib_n; static pthread_mutex_t g_qibm = PTHREAD_MUTEX_INITIALIZER;
+typedef struct { VkBuffer b; VkDeviceMemory m; } qib_old;
+static void qib_free(void *p) {
+    qib_old *o = p;
+    if (o->m) { vk.vkUnmapMemory(V.dev, o->m); vk.vkFreeMemory(V.dev, o->m, NULL); }
+    if (o->b) vk.vkDestroyBuffer(V.dev, o->b, NULL);
+    free(o);
+}
+// The pattern for nquads, swapped in under the caller's lock; the previous buffer goes once the GPU is past the last fence reserved (a draw may still name it)
+static int qib_make(uint32_t nquads) {
+    uint64_t bytes = (uint64_t)VKA_QUADPAT_PER_QUAD * nquads * sizeof(uint32_t);
+    VkBuffer b = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE; void *p = NULL;
+    VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = bytes, .usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
+    if (vk.vkCreateBuffer(V.dev, &bi, NULL, &b)) return 0;
+    VkMemoryRequirements mr; vk.vkGetBufferMemoryRequirements(V.dev, b, &mr);
+    uint32_t t = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0);
+    VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = t};
+    if (t == UINT32_MAX || vk.vkAllocateMemory(V.dev, &ai, NULL, &m) || vk.vkBindBufferMemory(V.dev, b, m, 0) || vk.vkMapMemory(V.dev, m, 0, VK_WHOLE_SIZE, 0, &p)) {
+        if (m) vk.vkFreeMemory(V.dev, m, NULL);
+        vk.vkDestroyBuffer(V.dev, b, NULL);
+        VRED_ONCE("quad pattern index buffer: %llu bytes not allocated; a quad list is expanded as before", (unsigned long long)bytes);
+        return 0;
+    }
+    vka_quadpat((uint32_t *)p, nquads);
+    VkBuffer ob = g_qib; VkDeviceMemory om = g_qib_mem;
+    g_qib = b; g_qib_mem = m; g_qib_n = nquads;
+    if (ob || om) { qib_old *o = malloc(sizeof *o); if (o) { o->b = ob; o->m = om; vka_after(vka_fence_last() + 1, qib_free, o); } }
+    vka_mem_grew(bytes);   // (the replay's own memory too: counted where the memory line counts it)
+    return 1;
+}
+int vka_quad_ib(uint32_t nquads, VkBuffer *out) {
+    if (!nquads || nquads > QUAD_IB_MAX || !V.dev) return 0;
+    pthread_mutex_lock(&g_qibm);
+    int ok = g_qib && nquads <= g_qib_n ? 1 : qib_make(nquads);
+    if (ok) *out = g_qib;
+    pthread_mutex_unlock(&g_qibm);
+    return ok;
+}
 
 // ---------- Upload batches ----------
 // The first content of an image the replay makes (its upload from guest memory, or its clear) is recorded into a command buffer of its own, an upload batch, instead of

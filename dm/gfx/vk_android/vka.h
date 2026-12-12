@@ -239,6 +239,9 @@ void vka_up_flush(void);
 void vka_up_throttle(void);                         // waits while more than DM_VK_UPLOAD_INFLIGHT_MB of batch staging is in flight (no lock held)
 void vka_up_stats(uint64_t *batches, uint64_t *waits, double *wait_ms);
 VkCommandBuffer vka_rp_cb(void);                    // the replay's command buffer being recorded (vka_exec.c; NULL: none)
+// The quad list's shared index buffer (vka_dev.c, vka_quadpat.h): the quad pattern up to the largest draw seen, so a quad list is drawn with vkCmdDrawIndexed and
+// the draw's first vertex as the vertex offset instead of expanding into scratch every frame. 0: no quads, above the buffer's cap, or it could not be made
+int vka_quad_ib(uint32_t nquads, VkBuffer *out);
 // One "memory" line each time the replay's own memory (placed pools, images, scratch) has taken DM_VK_MEMLOG MiB more (allocations counted, frees not) (default 512, 0: none; the option img=<s> is the image cache pressure line, vka_tex.c) since the last one: where the memory
 // went in a game that the system stops before its first frame (Mario Kart World 1.8.0 on a 16 GB phone). Values read without the owners' locks (a log line, called under them)
 void vka_mem_grew(uint64_t bytes);

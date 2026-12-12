@@ -1027,6 +1027,20 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** non-indexed fans draw through a shared `(0, i, i+1)` index buffer with `first` as the base vertex; indexed fans and quads are expanded on the CPU into a 32-bit triangle list in the frame arena at replay (`nvn_mtl.m`, as for 8-bit indices).
 - **Found on:** [13 Sentinels: Aegis Rim](../../dm/games/01003FC01670C000/README.md).
 
+### A quad list's indices expanded into a frame's staging (Android)
+
+- **Symptom:** a game that draws its geometry as quad lists holds a frame's staging in `scratch` (`[vk] memory:` with `DM_VK_MEMLOG`): Mario Golf: Super Rush's course load
+  put 1.1 GB of one frame's in it, PSS peaked at 4.44 GB, and a 12 GB phone was stopped by the low-memory killer at that point.
+- **Cause:** NVN's quad list has no Vulkan topology, so the replay made each quad's six 32-bit indices on the CPU into scratch memory, for every such draw, every frame
+  (`vka_draw.c`'s expand path). A quad list with no guest index buffer needs no guest data at all, only the pattern.
+- **Fix:** one shared index buffer holds the pattern (0,1,2, 0,2,3 a quad) up to the largest draw seen (`vka_dev.c` `vka_quad_ib`, `vka_quadpat.h`), and such a draw is
+  drawn from it with the draw's first vertex in `vkCmdDrawIndexed`'s vertex offset. `DM_VK_QUAD_IB` (default 1 at `baseline` 3, 0 below: a default gate) turns it off; a
+  draw above the buffer's 1,048,576 quads is expanded as before, and an indexed quad list keeps its expansion, its indices being the game's.
+- **Check:** `dm/host/tests/t_android_quadpat.c` (`make -C dm/host/tests run`): each quad's six indices are its own four vertices, in the two triangles that share its
+  diagonal, and equal the old expansion's for a list whose first vertex is 0. On a phone, the `[vk] memory:` line's `scratch` no longer climbs by the expansion's GiB at
+  that load.
+- **Found on:** Mario Golf: Super Rush 4.0.0's course load (`0100C9C00E25C000`, profile in a pull request of its own).
+
 ### Indirect draws and dispatches read by the GPU
 
 - **Symptom:** indirect draws whose record the GPU writes earlier in the frame cannot be read on the CPU at replay; GPU-driven effects drawn as indirect quads, which Metal has no primitive for.
