@@ -1,12 +1,16 @@
 # Atelier Yumia: The Alchemist of Memories & the Envisioned Land
 
-- **Status**: Provisional (pending on-device testing)
-- **Tested on**: Poco F7 (Snapdragon 8s Gen 4 / Adreno 825) — pending run
-- **Builds**: `v917504` (`1.7.0`)
-- **Open**: On-device boot, frame-time verification, and system/Turnip driver runs
+- **Status**: Playable (30.0 FPS stable in intro and open world on Turnip Gen8 V39-patched and System Qualcomm driver; 0 audio underruns)
+- **Tested on**: Poco F7 (`Xiaomi 25053PC47I`, Snapdragon 8s Gen 4 / Adreno 825, Android 16 / SDK 36), Turnip Gen8 V39-patched and System Qualcomm driver
+- **Builds**: `v917504` (`1.7.0`, title screen "Ver. 1.70")
+- **Open**:
+  - Cold-run GPU hang (`VK_ERROR_DEVICE_LOST -4`) can occur on Turnip Gen8 V39-patched before the pipeline cache warms up; clears on reopen once pipelines are cached.
+  - Requires zero-size `SVC 0x2C`/`0x2D` no-op handling in `dm/host/hle_svc.c` (otherwise `BackGoundJob:BGJobWorker` aborts with `0xD401` at `sdk+0x13c7cc` during area load).
+  - `smoke.tsv` route not yet recorded.
 
 ## Notes
 
-- Engine: Gust's engine on Koei Tecmo's KTGL, NVN, SDK 18.3.2.
-- Shaders: 27,510 extracted (`motor` 27,286, `main` 154, `master` 70; 22,844 pixel, 3,306 vertex, 1,358 compute, 2 geometry).
-- Memory: 39-bit address space, 16 MB system resource (`sys_resource 0x1000000`), `mem_reserve 0x140000000`, `mem_alias 0x118000000`.
+- **Engine**: Gust's engine on Koei Tecmo's KTGL, NVN, SDK 18.3.2 (`main` + `subsdk1` `NintendoSDK_movie` + `sdk`; `subsdk0` `nn::pcm` supplied by host).
+- **Shaders**: 27,510 extracted (`motor` 27,286, `main` 154, `master` 70; 22,844 pixel, 3,306 vertex, 1,358 compute, 2 geometry).
+- **Memory**: 39-bit address space (`address_space 39`), 16 MB system resource (`sys_resource 0x1000000`), `mem_reserve 0x140000000`, `mem_alias 0x118000000`. Peak mapped alias reached 2.76 GB (`app_pool 3.21 GB`).
+- **Frame rate**: 30.0 FPS (interval 2, 33.3 ms), GPU busy p50/p90 12.3–19.5 / 14.8–20.2 ms on Turnip Gen8 V39-patched.
