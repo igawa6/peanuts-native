@@ -4,6 +4,7 @@ with stand-ins for what it uses. The results must be in_serial's, in order; a ch
 behind. Skipped where os.fork is missing (Windows). No game files."""
 import ast
 import ctypes
+import difflib
 import importlib.util
 import os
 import shutil
@@ -17,6 +18,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = (REPO / 'dm/tools/patch_nso.py').read_text(encoding='utf-8')
+BEFORE_XOR = REPO / 'dm/tools/rewriter_equiv/patch_nso.py.46a2da1ff93a'   # dev's patch_nso.py before masked_eor_guard (46a2da1f)
 
 
 def borrowed(names, workers, os_=os):
@@ -252,6 +254,16 @@ class Wiring(unittest.TestCase):
         files = sorted((REPO / 'dm/tools/rewriter_equiv').glob('patch_nso.py.*'))
         for f in files:
             self.assertEqual(forks(f.read_text(encoding='utf-8')), forks(SRC), f'{f.name}: in_forks is not the current file\'s')
+
+    def test_the_file_before_the_xor_guard_differs_only_there(self):
+        # masked_eor_guard reads a jump only where every older recognizer gave up, so a module without that guard rewrites the same with the file before it.
+        # Any other change since that file is a rewriter change: the copy then follows it (dm/tools/tests/test_rewriter_equiv.py)
+        lines = SRC.split('\n')
+        b = next(i for i, l in enumerate(lines) if 'PEANUTS(upstream-candidate) begin' in l and 'XOR guard' in l)
+        e = next(i for i in range(b, len(lines)) if 'PEANUTS end' in lines[i])
+        ops = difflib.SequenceMatcher(None, BEFORE_XOR.read_text(encoding='utf-8').split('\n'), lines, autojunk=False).get_opcodes()
+        for tag, _, _, j1, j2 in ops:
+            if tag != 'equal': self.assertTrue(b <= j1 and j2 <= e + 1, f'patch_nso.py lines {j1 + 1}..{j2} changed outside the XOR guard: the rewriter changed')
 
     def test_the_pack_script_runs_it_in_the_worker(self):
         pack = (REPO / 'scripts/pack_android.py').read_text(encoding='utf-8')
