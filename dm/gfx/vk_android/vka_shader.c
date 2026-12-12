@@ -437,6 +437,15 @@ static void single_lane(uint64_t key, int stage, uint32_t **w, size_t *nb) {
     // A task or mesh workgroup uses its subgroup operations across the workgroup (output counts, compaction): one-lane subgroups give it wrong results. The Adreno 840's
     // driver has them in both stages at its fixed 64 (subgroupSupportedStages 0xf0), so this is a device the library was not made for
     if (stage >= DMSH_VK_STAGE_TS) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("%s shader %016llx: its subgroup operations run as one lane (the device's subgroups in this stage do not fit the library): its output is likely wrong", stage == DMSH_VK_STAGE_TS ? "task" : "mesh", (unsigned long long)key); }
+    // A pixel shader on a device with no subgroup operations in the fragment stage (the Adreno 650, either driver) first gets its shuffles and lane reads inside the quad
+    // through fine derivatives (vka_spv_quad_deriv: the game's own derivatives and quad-corner weights; as one lane they read the pixel's own value, and BALL x PIT's
+    // distance-field effects drew dark squares). DM_VK_QUAD_DERIV (restart): 1 = on (default), 0 = off. Not for a shader the profile runs as one lane on purpose
+    if (stage == DMSH_VK_STAGE_FS && !forced && !(V.subgroup_stages & VK_SHADER_STAGE_FRAGMENT_BIT) && VKA_ENV("DM_VK_QUAD_DERIV", 1)) {
+        size_t qn = 0; int sites = 0; char qe[200] = ""; uint32_t *q = vka_spv_quad_deriv(*w, *nb / 4, &qn, &sites, qe, sizeof qe);
+        if (q) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("pixel shader %016llx: %d warp shuffle%s and lane reads inside the quad through fine derivatives (DM_VK_QUAD_DERIV)", (unsigned long long)key, sites, sites == 1 ? "" : "s");
+                 free(*w); *w = q; *nb = qn * 4; }
+        else if (qe[0]) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("pixel shader %016llx: warp shuffles inside the quad not made derivatives: %s; they read the pixel's own value", (unsigned long long)key, qe); }
+    }
     size_t on = 0; int ch = 0; char e[256] = ""; uint32_t *o = vka_spv_subgroup_single(*w, *nb / 4, &on, &ch, e, sizeof e);
     if (!o) { if (e[0]) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("shader %016llx: subgroup operations in a stage without them not rewritten: %s", (unsigned long long)key, e); } return; }
     static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("shader %016llx: subgroup operations rewritten as one-invocation subgroups (%s)", (unsigned long long)key,

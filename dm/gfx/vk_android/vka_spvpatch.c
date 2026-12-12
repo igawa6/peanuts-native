@@ -2309,3 +2309,154 @@ done:
     return o.w;
 }
 // PEANUTS end
+
+// vka_spv_quad_deriv: a pixel shader's warp shuffles in a fragment stage the device has no subgroup operations for (the Adreno 650: subgroupSupportedStages without
+// fragment, on Qualcomm's driver and Turnip alike). The translator reads a neighbour pixel's value with a shuffle wherever the Maxwell code did (the game's own derivatives:
+// SHFL under the mask 0x1c03, and FSWZADD's quad-corner weights through SubgroupLocalInvocationId & 3). The one-invocation rewrite (vka_spv_subgroup_single) gives every
+// pixel its own value and lane 0, so those derivatives are 0 and every pixel takes the top-left corner's weights: BALL x PIT's distance-field effects (the Fusion Reactor's
+// glow, the level-up rings) drew dark squares on the Flip 2 that the Odin 2 (fragment subgroups, vka_spv_quad_shfl) does not. Rewritten before it, inside the quad, from
+// fine derivatives, which every Vulkan fragment stage has: a load of SubgroupLocalInvocationId becomes the pixel's quad corner (x & 1) | (y & 1) << 1 from FragCoord (Maxwell's
+// lanes 0-3 are top-left, top-right, bottom-left, bottom-right, as Vulkan's quad), and OpGroupNonUniformShuffle / ShuffleXor of a 32-bit scalar becomes the value at quad
+// corner src & 3: the value's two 16-bit halves as floats (exact), moved across the row by dFdxFine and then down the column by dFdyFine (differences and sums of integers
+// below 2^17: exact), put back together. A source outside the quad reads its corner in this quad. The other subgroup operations are left to vka_spv_subgroup_single.
+// A malloc'd copy (*out_nw words; *sites the loads and shuffles rewritten); NULL with err empty when there is nothing to rewrite, NULL with the reason in err otherwise
+enum { QD_OpEntryPoint = 15, QD_OpCapability = 17, QD_OpTypeBool = 20, QD_OpTypeInt = 21, QD_OpTypeFloat = 22, QD_OpTypeVector = 23, QD_OpTypePointer = 32, QD_OpConstant = 43, QD_OpFunction = 54,
+       QD_OpVariable = 59, QD_OpLoad = 61, QD_OpDecorate = 71, QD_OpCompositeExtract = 81, QD_OpConvertFToU = 109, QD_OpConvertUToF = 112, QD_OpBitcast = 124, QD_OpCopyObject = 83,
+       QD_OpFAdd = 129, QD_OpFMul = 133, QD_OpIEqual = 170, QD_OpINotEqual = 171, QD_OpSelect = 169, QD_OpShiftRightLogical = 194, QD_OpShiftLeftLogical = 196, QD_OpBitwiseOr = 197,
+       QD_OpBitwiseXor = 198, QD_OpBitwiseAnd = 199, QD_OpDPdxFine = 210, QD_OpDPdyFine = 211, QD_OpGNUShuffle = 345, QD_OpGNUShuffleXor = 346 };
+enum { QD_DecBuiltIn = 11, QD_BIFragCoord = 15, QD_BISubgroupLocalInvocationId = 41, QD_SCInput = 1, QD_CapDerivativeControl = 51 };
+uint32_t *vka_spv_quad_deriv(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn) {
+#define FAIL(...) do { snprintf(err, errn, __VA_ARGS__); goto fail; } while (0)
+    if (err && errn) err[0] = 0;
+    *sites = 0;
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] > 0x3fffff) { snprintf(err, errn, "not SPIR-V"); return NULL; }
+    uint32_t bound = w[3], nb = bound;
+    uint32_t *ty = calloc(bound, 4), *ptee = calloc(bound, 4), *psc = calloc(bound, 4);   // ty[id]: an id's type; ptee / psc[pointer type]: pointee and storage class
+    uint8_t *isint = calloc(bound, 1);   // 1 uint32, 2 int32, 3 float32 scalar types
+    vec_t o = {0};
+    if (!ty || !ptee || !psc || !isint) FAIL("out of memory");
+    uint32_t sgid = 0, fc = 0, t_u32 = 0, t_f32 = 0, t_bool = 0, t_v4f = 0, p_in_v4f = 0; size_t first_fn = 0, ep_at = 0, cap_end = 0; int has_dc = 0, any = 0, nep = 0;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) FAIL("malformed module");
+        if (op == QD_OpFunction && !first_fn) first_fn = i;
+        if (!first_fn) {
+            if (op == QD_OpCapability && len == 2) { cap_end = i + 2; if (w[i + 1] == QD_CapDerivativeControl) has_dc = 1; }
+            else if (op == QD_OpEntryPoint) { ep_at = i; nep++; }
+            else if (op == QD_OpDecorate && len >= 4 && w[i + 2] == QD_DecBuiltIn && w[i + 1] < bound) {
+                if (w[i + 3] == QD_BISubgroupLocalInvocationId) sgid = w[i + 1];
+                else if (w[i + 3] == QD_BIFragCoord) fc = w[i + 1];
+            }
+            else if (op == QD_OpTypeInt && len == 4 && w[i + 2] == 32 && w[i + 1] < bound) { isint[w[i + 1]] = w[i + 3] ? 2 : 1; if (!w[i + 3] && !t_u32) t_u32 = w[i + 1]; }
+            else if (op == QD_OpTypeFloat && len >= 3 && w[i + 2] == 32 && w[i + 1] < bound) { isint[w[i + 1]] = 3; if (!t_f32) t_f32 = w[i + 1]; }
+            else if (op == QD_OpTypeBool && len == 2 && !t_bool) t_bool = w[i + 1];
+            else if (op == QD_OpTypeVector && len == 4 && w[i + 3] == 4 && w[i + 2] == t_f32 && t_f32 && !t_v4f) t_v4f = w[i + 1];
+            else if (op == QD_OpTypePointer && len == 4 && w[i + 1] < bound) { ptee[w[i + 1]] = w[i + 3]; psc[w[i + 1]] = w[i + 2] + 1; if (w[i + 2] == QD_SCInput && w[i + 3] == t_v4f && t_v4f && !p_in_v4f) p_in_v4f = w[i + 1]; }
+            else if (op == QD_OpVariable && len >= 4 && w[i + 2] < bound) ty[w[i + 2]] = w[i + 1];
+        } else if (op == QD_OpGNUShuffle || op == QD_OpGNUShuffleXor) any = 1;
+        if (first_fn && len >= 3 && (op == QD_OpLoad || op == QD_OpBitcast || op == QD_OpCopyObject || op == QD_OpSelect || op == 55 /*OpFunctionParameter*/ || op == 57 /*OpFunctionCall*/ ||
+            op == QD_OpCompositeExtract || (op >= 109 && op <= 200)) && w[i + 2] < bound) ty[w[i + 2]] = w[i + 1];
+        if (!first_fn && op == QD_OpConstant && len >= 4 && w[i + 2] < bound) ty[w[i + 2]] = w[i + 1];
+        if (first_fn && op == QD_OpLoad && len >= 4 && sgid && w[i + 3] == sgid) any = 1;
+        i += len;
+    }
+    if (!any) goto none;
+    if (!first_fn || !ep_at || !cap_end) FAIL("no entry point, capability or function");
+    if (nep != 1) FAIL("%d entry points", nep);
+    if (fc && (!ty[fc] || ptee[ty[fc]] != t_v4f || !t_v4f)) FAIL("a FragCoord that is not a vec4 of 32-bit floats");
+    if (!t_u32 || !t_f32) FAIL("no 32-bit uint or float type");
+    // New ids: the types missing, a FragCoord input when the module has none, the constants
+    uint32_t mk_bool = t_bool ? 0 : nb++, mk_v4f = t_v4f ? 0 : nb++; if (!t_bool) t_bool = mk_bool; if (!t_v4f) t_v4f = mk_v4f;
+    uint32_t mk_pin = p_in_v4f ? 0 : nb++; if (!p_in_v4f) p_in_v4f = mk_pin;
+    uint32_t mk_fc = fc ? 0 : nb++; if (!fc) fc = mk_fc;
+    uint32_t c0 = nb++, c1 = nb++, c3 = nb++, c16 = nb++, cffff = nb++, cf1 = nb++, cfm1 = nb++;
+    // the header, the capability, the entry point with a new FragCoord in its interface, declarations up to the first function and the new ones there
+    if (!put_n(&o, w, 5)) FAIL("out of memory");
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (i == first_fn) {
+            if (mk_bool) { uint32_t x[2] = {2u << 16 | QD_OpTypeBool, mk_bool}; if (!put_n(&o, x, 2)) FAIL("out of memory"); }
+            if (mk_v4f) { uint32_t x[4] = {4u << 16 | QD_OpTypeVector, mk_v4f, t_f32, 4}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            if (mk_pin) { uint32_t x[4] = {4u << 16 | QD_OpTypePointer, mk_pin, QD_SCInput, t_v4f}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            if (mk_fc) { uint32_t x[4] = {4u << 16 | QD_OpVariable, p_in_v4f, mk_fc, QD_SCInput}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            uint32_t x[] = {4u << 16 | QD_OpConstant, t_u32, c0, 0, 4u << 16 | QD_OpConstant, t_u32, c1, 1, 4u << 16 | QD_OpConstant, t_u32, c3, 3, 4u << 16 | QD_OpConstant, t_u32, c16, 16,
+                            4u << 16 | QD_OpConstant, t_u32, cffff, 0xffff, 4u << 16 | QD_OpConstant, t_f32, cf1, 0x3f800000u, 4u << 16 | QD_OpConstant, t_f32, cfm1, 0xbf800000u};
+            if (!put_n(&o, x, sizeof x / 4)) FAIL("out of memory");
+        }
+        if (i < first_fn) {
+            if (!put_n(&o, w + i, len)) FAIL("out of memory");
+            if (i + len == cap_end && !has_dc) { uint32_t x[2] = {2u << 16 | QD_OpCapability, QD_CapDerivativeControl}; if (!put_n(&o, x, 2)) FAIL("out of memory"); }
+            if (i == ep_at && mk_fc) { if (!put(&o, mk_fc)) FAIL("out of memory"); o.w[o.n - len - 1] += 1u << 16; }
+            i += len; continue;
+        }
+        // the pixel's quad corner: (x & 1) | (y & 1) << 1 of FragCoord (the window position plus 0.5 or the sample position: non-negative, truncated to the pixel)
+#define CORNER(res) do { uint32_t v = nb++, fx = nb++, fy = nb++, ux = nb++, uy = nb++, ax = nb++, ay = nb++, sy = nb++; \
+            uint32_t x[] = {4u << 16 | QD_OpLoad, t_v4f, v, fc, 5u << 16 | QD_OpCompositeExtract, t_f32, fx, v, 0, 5u << 16 | QD_OpCompositeExtract, t_f32, fy, v, 1, \
+                            4u << 16 | QD_OpConvertFToU, t_u32, ux, fx, 4u << 16 | QD_OpConvertFToU, t_u32, uy, fy, 5u << 16 | QD_OpBitwiseAnd, t_u32, ax, ux, c1, \
+                            5u << 16 | QD_OpBitwiseAnd, t_u32, ay, uy, c1, 5u << 16 | QD_OpShiftLeftLogical, t_u32, sy, ay, c1, 5u << 16 | QD_OpBitwiseOr, t_u32, (res), ax, sy}; \
+            if (!put_n(&o, x, sizeof x / 4)) FAIL("out of memory"); } while (0)
+        if (op == QD_OpLoad && len >= 4 && sgid && w[i + 3] == sgid) {
+            if (isint[w[i + 1]] != 1 && isint[w[i + 1]] != 2) FAIL("a SubgroupLocalInvocationId load of a type that is not a 32-bit integer");
+            if (isint[w[i + 1]] == 1) CORNER(w[i + 2]);
+            else { uint32_t c = nb++; CORNER(c); uint32_t x[4] = {4u << 16 | QD_OpBitcast, w[i + 1], w[i + 2], c}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            (*sites)++; i += len; continue;
+        }
+        if ((op == QD_OpGNUShuffle || op == QD_OpGNUShuffleXor) && len == 6) {
+            uint32_t rt = w[i + 1], r = w[i + 2], val = w[i + 4], idx = w[i + 5], k = rt < bound ? isint[rt] : 0;
+            if (!k) FAIL("a shuffle of a type that is not a 32-bit scalar");
+            // idx's type is not tracked here: the translator gives a uint; anything else is bit-cast to it (a no-op cast is invalid, so CopyObject for uint ids we made)
+            uint32_t me = nb++, vb = val, ib = idx;
+            CORNER(me);
+            if (idx >= bound || (isint[ty[idx]] != 1 && isint[ty[idx]] != 2)) FAIL("a shuffle index of an unknown type");
+            if (isint[ty[idx]] == 2) { ib = nb++; uint32_t x[4] = {4u << 16 | QD_OpBitcast, t_u32, ib, idx}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            if (k != 1) { vb = nb++; uint32_t x[4] = {4u << 16 | QD_OpBitcast, t_u32, vb, val}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            // d: how the source corner differs from ours, ours ^ index for a Shuffle, the mask itself for a ShuffleXor (its source is ours ^ mask)
+            // the corner differs from ours in x (dx) and in y (dy); the sign of each move: +1 from the left column / top row, -1 from the other
+            uint32_t d = nb++, dx = nb++, dys = nb++, dy = nb++, ndx = nb++, ndy = nb++, mx = nb++, mys = nb++, my = nb++, lx = nb++, ly = nb++, sx = nb++, sy = nb++;
+            uint32_t lo = nb++, hi = nb++, flo = nb++, fhi = nb++;
+            uint32_t x1[] = {5u << 16 | QD_OpBitwiseXor, t_u32, d, op == QD_OpGNUShuffleXor ? c0 : me, ib, 5u << 16 | QD_OpBitwiseAnd, t_u32, dx, d, c1, 5u << 16 | QD_OpShiftRightLogical, t_u32, dys, d, c1,
+                             5u << 16 | QD_OpBitwiseAnd, t_u32, dy, dys, c1, 5u << 16 | QD_OpINotEqual, t_bool, ndx, dx, c0, 5u << 16 | QD_OpINotEqual, t_bool, ndy, dy, c0,
+                             5u << 16 | QD_OpBitwiseAnd, t_u32, mx, me, c1, 5u << 16 | QD_OpShiftRightLogical, t_u32, mys, me, c1, 5u << 16 | QD_OpBitwiseAnd, t_u32, my, mys, c1,
+                             5u << 16 | QD_OpIEqual, t_bool, lx, mx, c0, 5u << 16 | QD_OpIEqual, t_bool, ly, my, c0,
+                             6u << 16 | QD_OpSelect, t_f32, sx, lx, cf1, cfm1, 6u << 16 | QD_OpSelect, t_f32, sy, ly, cf1, cfm1,
+                             5u << 16 | QD_OpBitwiseAnd, t_u32, lo, vb, cffff, 5u << 16 | QD_OpShiftRightLogical, t_u32, hi, vb, c16,
+                             4u << 16 | QD_OpConvertUToF, t_f32, flo, lo, 4u << 16 | QD_OpConvertUToF, t_f32, fhi, hi};
+            if (!put_n(&o, x1, sizeof x1 / 4)) FAIL("out of memory");
+            uint32_t half[2] = {flo, fhi}, back[2];
+            for (int h = 0; h < 2; h++) {
+                uint32_t f = half[h], ddx = nb++, mvx = nb++, gx = nb++, g = nb++, ddy = nb++, mvy = nb++, gy = nb++, res = nb++, u = nb++;
+                uint32_t x2[] = {4u << 16 | QD_OpDPdxFine, t_f32, ddx, f, 5u << 16 | QD_OpFMul, t_f32, mvx, ddx, sx, 5u << 16 | QD_OpFAdd, t_f32, gx, f, mvx,
+                                 6u << 16 | QD_OpSelect, t_f32, g, ndx, gx, f,
+                                 4u << 16 | QD_OpDPdyFine, t_f32, ddy, g, 5u << 16 | QD_OpFMul, t_f32, mvy, ddy, sy, 5u << 16 | QD_OpFAdd, t_f32, gy, g, mvy,
+                                 6u << 16 | QD_OpSelect, t_f32, res, ndy, gy, g, 4u << 16 | QD_OpConvertFToU, t_u32, u, res};
+                if (!put_n(&o, x2, sizeof x2 / 4)) FAIL("out of memory");
+                back[h] = u;
+            }
+            uint32_t sh = nb++, ur = k == 1 ? r : nb++;
+            uint32_t x3[] = {5u << 16 | QD_OpShiftLeftLogical, t_u32, sh, back[1], c16, 5u << 16 | QD_OpBitwiseOr, t_u32, ur, back[0], sh};
+            if (!put_n(&o, x3, sizeof x3 / 4)) FAIL("out of memory");
+            if (k != 1) { uint32_t x[4] = {4u << 16 | QD_OpBitcast, rt, r, ur}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            (*sites)++; i += len; continue;
+        }
+#undef CORNER
+        if (!put_n(&o, w + i, len)) FAIL("out of memory");
+        i += len;
+    }
+    o.w[3] = nb;
+    // a new FragCoord needs its BuiltIn decoration among the annotations: inserted before the first QD_OpDecorate (the translator's modules always have some)
+    if (mk_fc) {
+        size_t at = 0;
+        for (size_t i = 5; i < o.n;) { uint32_t op = o.w[i] & 0xffff, len = o.w[i] >> 16; if (op == QD_OpDecorate) { at = i; break; } i += len; }
+        if (!at) FAIL("no place for FragCoord's decoration");
+        uint32_t x[4] = {4u << 16 | QD_OpDecorate, mk_fc, QD_DecBuiltIn, QD_BIFragCoord};
+        if (!put_n(&o, x, 4)) FAIL("out of memory");   // grow, then move
+        memmove(o.w + at + 4, o.w + at, (o.n - 4 - at) * 4); memcpy(o.w + at, x, 16);
+    }
+    free(ty); free(ptee); free(psc); free(isint);
+    *out_nw = o.n; return o.w;
+none:
+    free(ty); free(ptee); free(psc); free(isint); return NULL;
+fail:
+    free(ty); free(ptee); free(psc); free(isint); free(o.w); *sites = 0; return NULL;
+#undef FAIL
+}

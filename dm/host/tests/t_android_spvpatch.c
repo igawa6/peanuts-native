@@ -214,6 +214,18 @@ static const uint32_t tab_frag[] = {   // glslang 16.6.0, vulkan1.1, of the GLSL
     0x00000027, 0x00000028, 0x00000002, 0x0000001f, 0x0009004f, 0x00000007, 0x0000002a, 0x00000029, 0x00000029, 0x00000000, 0x00000000, 0x00000000,
     0x00000000, 0x00050081, 0x00000007, 0x0000002b, 0x00000020, 0x0000002a, 0x0003003e, 0x00000009, 0x0000002b, 0x000100fd, 0x00010038};
 // PEANUTS end
+// spirv-as --target-env vulkan1.1 of a pixel shader whose one shuffle is OpGroupNonUniformShuffleXor with mask 1 (the pixel beside it in x)
+static const uint32_t XSHFL_FRAG[] = {
+    0x07230203, 0x00010300, 0x00070000, 0x00000014, 0x00000000, 0x00020011, 0x00000001, 0x00020011, 0x00000041, 0x0003000e, 0x00000000, 0x00000001,
+    0x0007000f, 0x00000004, 0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00030010, 0x00000001, 0x00000007, 0x00040047, 0x00000002,
+    0x0000001e, 0x00000000, 0x00040047, 0x00000003, 0x0000001e, 0x00000000, 0x00020013, 0x00000004, 0x00030021, 0x00000005, 0x00000004, 0x00040015,
+    0x00000006, 0x00000020, 0x00000000, 0x00030016, 0x00000007, 0x00000020, 0x00040017, 0x00000008, 0x00000007, 0x00000004, 0x00040020, 0x00000009,
+    0x00000001, 0x00000007, 0x00040020, 0x0000000a, 0x00000003, 0x00000008, 0x0004003b, 0x00000009, 0x00000002, 0x00000001, 0x0004003b, 0x0000000a,
+    0x00000003, 0x00000003, 0x0004002b, 0x00000006, 0x0000000b, 0x00000001, 0x0004002b, 0x00000006, 0x0000000c, 0x00000003, 0x0004002b, 0x00000007,
+    0x0000000d, 0x00000000, 0x00050036, 0x00000004, 0x00000001, 0x00000000, 0x00000005, 0x000200f8, 0x0000000e, 0x0004003d, 0x00000007, 0x0000000f,
+    0x00000002, 0x0004007c, 0x00000006, 0x00000010, 0x0000000f, 0x0006015a, 0x00000006, 0x00000011, 0x0000000c, 0x00000010, 0x0000000b, 0x0004007c,
+    0x00000007, 0x00000012, 0x00000011, 0x00070050, 0x00000008, 0x00000013, 0x00000012, 0x0000000d, 0x0000000d, 0x0000000d, 0x0003003e, 0x00000003,
+    0x00000013, 0x000100fd, 0x00010038};
 // Whether a variable is decorated Location loc (*var: the first one), and a global variable's storage class (-1: none)
 // PEANUTS begin: vka_spv_quad_shfl: spirv-as --target-env vulkan1.3 of a pixel shader with the translator's ShuffleXor and Shuffle helpers (their 64-lane form) called
 // with BFLY 1, BFLY 2 and IDX 0 under the mask 0x1c03 (inside a quad) and BFLY 4 under 0x1f (across quads), each call's result into one output component
@@ -674,6 +686,34 @@ int main(void) {
         }
         CHECK(!vka_spv_quad_shfl(tab_frag, sizeof tab_frag / 4, &qo, &sites, err, sizeof err) && !err[0] && !sites, "a module without shuffles is left alone, with no error");
     }   // PEANUTS end
+    {   // vka_spv_quad_deriv: the same shader on a device without fragment subgroups: every shuffle and lane read through FragCoord and fine derivatives, then one lane
+        size_t qn = sizeof QSHFL_FRAG / 4, qo = 0; int sites = 0; err[0] = 0;
+        int shuf = count_op(QSHFL_FRAG, qn, 345) + count_op(QSHFL_FRAG, qn, 346), lanes = 0;
+        uint32_t *x = vka_spv_quad_deriv(QSHFL_FRAG, qn, &qo, &sites, err, sizeof err);
+        CHECK(x && sites >= shuf && shuf > 0, "quad derivatives: %d sites for %d shuffles (%s)", sites, shuf, err);
+        if (x) {
+            lanes = sites - shuf;
+            CHECK(count_op(x, qo, 345) + count_op(x, qo, 346) == 0, "no shuffle left");
+            CHECK(count_op(x, qo, 210) == 2 * shuf && count_op(x, qo, 211) == 2 * shuf, "two DPdxFine and two DPdyFine a shuffle (the value's 16-bit halves)");
+            CHECK(count_op(x, qo, 61) >= count_op(QSHFL_FRAG, qn, 61) - lanes + sites, "a FragCoord load for each site");
+            if (val) CHECK(validate(x, qo, "quad derivatives"), "valid SPIR-V");
+            size_t sn = 0; int ch = 0; uint32_t *s = vka_spv_subgroup_single(x, qo, &sn, &ch, err, sizeof err);
+            if (s && val) CHECK(validate(s, sn, "quad derivatives, then one lane"), "valid SPIR-V after the one-lane rewrite");
+            free(s); free(x);
+        }
+        CHECK(!vka_spv_quad_deriv(tab_frag, sizeof tab_frag / 4, &qo, &sites, err, sizeof err) && !err[0] && !sites, "a module without shuffles or lane reads is left alone, with no error");
+        // a ShuffleXor's source corner is ours ^ mask: the corners differ by the mask itself (0x0b, the constant 1), not by ours ^ ours
+        uint32_t *xr = vka_spv_quad_deriv(XSHFL_FRAG, sizeof XSHFL_FRAG / 4, &qo, &sites, err, sizeof err);
+        CHECK(xr && sites == 1, "the ShuffleXor rewritten (%s)", err);
+        if (xr) {
+            int bymask = 0, self = 0;
+            for (size_t i = 5; i < qo && (xr[i] >> 16); i += xr[i] >> 16)
+                if ((xr[i] & 0xffff) == 198) { if (xr[i + 3] == xr[i + 4]) self++; if (xr[i + 3] == 0x0b || xr[i + 4] == 0x0b) bymask++; }
+            CHECK(bymask == 1 && !self, "the corner difference is the mask (%d XORs with it, %d of a value with itself)", bymask, self);
+            if (val) CHECK(validate(xr, qo, "quad derivatives of a ShuffleXor"), "valid SPIR-V");
+            free(xr);
+        }
+    }
     // DM_VK_SPV_DIR=<folder of .spv modules>: each one that reads the pool rewritten (vertex-pipeline stores allowed, early tests asked for) and validated
     const char *pd = getenv("DM_VK_SPV_DIR");
     if (pd) {
