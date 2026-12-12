@@ -14,5 +14,6 @@ public final class Native {
     public static native int    firmwareFonts(String firmwareDir, String outDir);     // writes <outDir>/standard.ttf and nintendo_ext.ttf
     public static native String lastError();
     public static native void   setThreads(int n);                                   // worker threads for writeNup (0 = online CPUs capped at 6)
+    public static native void   setKeepBase(boolean on);                              // keep the base package when an update carries the whole game (a union profile needs its main)
     public static native void   cancel(boolean on);                                  // Stop: a running writeNup returns -1 within a second; false before an import starts
 }

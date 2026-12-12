@@ -97,6 +97,8 @@ JNIEXPORT jstring JNICALL Java_dev_peanuts_importer_Native_lastError(JNIEnv *env
 }
 
 JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_setThreads(JNIEnv *env, jclass cls, jint n) { nximport_set_threads((int)n); }
+// Keep the base package when an update carries the whole game (a profile whose shader tables are the union of the base and the update needs its main)
+JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_setKeepBase(JNIEnv *env, jclass cls, jboolean on) { nximport_set_keep_base(on ? 1 : 0); }
 // Stop (issue #149): any thread; writeNup then returns -1 within about a second ("the import was stopped"). on = false before an import starts
 JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_cancel(JNIEnv *env, jclass cls, jboolean on) { nximport_cancel(on ? 1 : 0); }
 

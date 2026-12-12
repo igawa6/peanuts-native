@@ -2073,11 +2073,17 @@ void vka_rp_gate(uint64_t g, VkEvent ev) {
         if (!vka_enc_call(gate_ev_wait, &ga, sizeof ga)) gate_ev_wait(&ga);
     }
 }
-void vka_rp_exec(const uint8_t *handle, uint64_t fence) { if (fence) g_cur_fence = fence; if (handle) { g_pk = NULL; g_nxret = 0; exec(handle, 0); } }
+void vka_rp_exec(const uint8_t *handle, uint64_t fence) { if (fence) g_cur_fence = fence; if (handle) { g_pk = NULL; g_nxret = 0;
+    // NVN's copy row / image stride is command buffer state, and every command buffer starts in the default state (0: tightly packed). S kept
+    // the previous buffer's, so a copy that names no stride of its own took a stale one: Sniper Elite 4's 1024x1024 ASTC copy read its rows at
+    // 480 bytes instead of its own width, and the texture came out magenta. Same bug as nx2android's copy-stride leak (reset per command buffer
+    // made the magenta go away there); a resume after a park keeps the state, as it continues the same buffer (vka_rp_resume).
+    S.copy_stride = S.copy_img_stride = 0; exec(handle, 0); } }
 // The worker's replay of one handle of a submission: 1 when it stopped at a wait that does not hold yet (out: where it goes on)
 int vka_rp_exec_pk(const uint8_t *handle, uint64_t fence, qs_cont *out) {
     if (fence) g_cur_fence = fence;
     if (!handle) return 0;
+    S.copy_stride = S.copy_img_stride = 0;   // per command buffer, as NVN starts it (see vka_rp_exec)
     g_pk = out; g_nxret = 0; int r = exec(handle, 0); g_pk = NULL; g_nxret = 0;
     return r;
 }

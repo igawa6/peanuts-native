@@ -1227,7 +1227,24 @@ public final class PackService extends Service {
                 Outputs.begin(split);
                 Job.deleteTree(splitTmp);   // left by an older build, which wrote into split.tmp/ and renamed it
                 tool = "dm/gfx/tools/shader_split.py";
-                argv = new String[] {upRomfs, upMain, new File(split, "pkg").getPath(),
+                // PEANUTS begin: a profile whose shader tables are the union of versions (game.tsv shader_versions) and a dump that holds more
+                // than the version being packed (the base and an update): every listed version the dump holds is read, the base first as the tables
+                // were made, as the PC packer does from a multi-version dump. The library then has the shaders the game can still ask for from the
+                // other version: Sniper Elite 4 running the update asks for shaders only the base main holds, and skipped their draws without them.
+                // One version alone (or no shader_versions row): the plain path, unchanged.
+                String romfsArg = upRomfs, mainArg = upMain;
+                if (j.program() == 0) {
+                    List<Long> held = DumpLayout.versions(dump), vers = new ArrayList<>();
+                    List<String> listed = ShaderLibs.shaderVersions(new File(PackNative.repo(), "dm/games/" + j.titleId()));
+                    for (long heldV : held) if (heldV == j.version() || listed.contains("v" + heldV)) vers.add(heldV);
+                    if (vers.size() > 1) {
+                        List<String> rm = new ArrayList<>(), mn = new ArrayList<>();
+                        for (long ver : vers) { rm.add(DumpCheck.versionPath(dump, ver, "romfs")); mn.add(DumpCheck.versionPath(dump, ver, "exefs/main")); }
+                        romfsArg = String.join("\u001f", rm); mainArg = String.join("\u001f", mn);   // LIST_SEP: a path may hold a comma
+                    }
+                }
+                // PEANUTS end
+                argv = new String[] {romfsArg, mainArg, new File(split, "pkg").getPath(),
                         new File(split, "shader_map.tsv").getPath(), new File(split, "shader_facts.tsv").getPath(), new File(split, "shader_pairs.tsv").getPath(),
                         new File(split, "pso_pairs.tsv").getPath()};
                 // PEANUTS begin: direct NSP/XCI add-ons for shader_split.py (joined by LIST_SEP '\u001f' so commas in paths stay intact)
