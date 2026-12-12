@@ -26,6 +26,9 @@ class CompileTrace(unittest.TestCase):
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+// gettid is Linux's and Bionic's; macOS has none, so the trace line's thread ID comes from a stand-in
+static long test_tid(void) { return 42; }
+#define gettid test_tid
 static int guest, fpcr, calls, logs, clocks;
 static char last[512];
 static uint64_t now_ns(void) { return (uint64_t)++clocks * 100; }
