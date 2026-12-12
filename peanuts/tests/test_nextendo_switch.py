@@ -71,7 +71,8 @@ class Switch(unittest.TestCase):
                  'dev/nxnative/android/Profile.java', 'dev/nxnative/android/Readiness.java', 'dev/nxnative/android/SidePanel.java',
                  'dev/peanuts/ingame/OnlineCard.java', 'dev/peanuts/play/OnlineRun.java', 'dev/peanuts/play/PlayMode.java', 'dev/peanuts/ui/GameAreas.java',
                  'dev/peanuts/ui/GamePage.java', 'dev/peanuts/users/UsersPage.java',
-                 'dev/peanuts/local/LocalStart.java'}   # online rooms' (another provider's): Local's start keeps their keys for the launcher's own lines (OnlineEnv)
+                 'dev/peanuts/local/LocalStart.java', 'dev/peanuts/ui/LibrarySettings.java'}
+        # online rooms' (another provider's): Local's start keeps their keys for the launcher's own lines (OnlineEnv), Settings › Console's rows (OnlineSettings)
         found = {f.relative_to(JAVA).as_posix() for f in JAVA.rglob('*.java')
                  if ONLINE not in f.parents and 'dev.peanuts.online' in src(f)}
         self.assertEqual(found, known, "a new way into dev.peanuts.online asks Nextendo.on(), or is another provider's, and joins this list")
