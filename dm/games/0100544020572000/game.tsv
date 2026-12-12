@@ -24,6 +24,8 @@ romfs_marker	Motor/ReleasePackage/KIDS_PLATFORM_NX/release/0x80a0777c.fdata
 zip_store	.fdata:.file:.kbm:.pak:.rdb:.webm:.metallib
 
 # ---- Memory ----
+# Measured on Poco F7 device runs (0100544020572000-20261212-123014.log, 0100544020572000-20261212-155635.log):
+# 39-bit address space (64 GB alias region, 16 MB sys_resource); heap 0.12 GB, stack 0.25 GB, peak mapped alias 2.76 GB (app_pool 3.21 GB).
 mem_reserve	0x140000000
 mem_alias	0x118000000
 sys_resource	0x1000000
