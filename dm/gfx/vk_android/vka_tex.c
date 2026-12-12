@@ -2741,7 +2741,7 @@ static vka_img *tex_acquire_for(const tex_t *t) {
         if (vka_fmt_of(t->d.format, &f)) {
             int lk;
             for (vka_img *o = live_first(t->mem, &lk); o && !im; o = live_next(o, t->mem, &lk))
-                if (o->gpu_owned && !img_pool_dead(o) && same_shape(o, t, &f, 1)) im = o;
+                if (o->gpu_owned && !img_pool_dead(o) && same_shape(o, t, &f, 0)) im = o;
         }
     }
     if (im) { im->refs++; im->holds++; im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); }

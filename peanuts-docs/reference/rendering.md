@@ -2353,7 +2353,7 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 
 - **Symptom:** CPU readback via `nvnTextureReadTexels` returns all zeros even though the texture's pool storage was just written on the GPU (causing CPU-sampled shader constants such as Create-a-Player skin tone `fp_c3[1]` to stay `(0, 0, 0, 0)` and faces to render pitch black).
 - **Cause:** `mtl_read_texels()` in `dm/gfx/vk_android/vka_tex.c` looked up the live Vulkan image only by `t->serial` (`vka_tex_acquire`). When the game creates a fresh `NVNtexture` object over pool storage already written on the GPU through an earlier texture object and calls `nvnTextureReadTexels` before ever binding the new object to the replay, `map_get(t->serial)` returns `NULL` and falls back to reading untouched guest RAM.
-- **Fix:** `tex_acquire_for()` in `dm/gfx/vk_android/vka_tex.c` checks `map_get(t->serial)` first and falls back to `live_first(t->mem)` for a live `gpu_owned` image matching `same_shape(o, t, &f, 1)` (the same sharing predicate `vka_tex_get_` uses).
+- **Fix:** `tex_acquire_for()` in `dm/gfx/vk_android/vka_tex.c` checks `map_get(t->serial)` first and falls back to `live_first(t->mem)` for a live `gpu_owned` image matching `same_shape(o, t, &f, 0)` (the sharing predicate `vka_tex_get_` uses, with `learn` 0: a CPU read never records a view-format pair or logs).
 - **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
 
 ### Storage images with non-storage sRGB format-list views and Turnip UBWC (Android)
