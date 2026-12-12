@@ -1,0 +1,9 @@
+# Boot smoke route for peanuts/scripts/device_smoke.py (a phone's route only; the Mac harness skips it): key <TAB> value
+# Empty save through boot, logos, and opening movie to the title screen with no presses (AYN Thor, Turnip T30, 1.1.0,
+# native 30 fps / interval 2): frame 1 at 2.0 s, frame 1484 at ~52 s, and 29.9 fps settled (README.md, Status).
+android_save	new
+android_secs	90
+android_reach	1500@75
+android_window	45	20
+android_shots	60,80
+android_hang	20
