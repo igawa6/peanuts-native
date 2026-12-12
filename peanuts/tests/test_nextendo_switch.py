@@ -70,10 +70,11 @@ class Switch(unittest.TestCase):
         known = {'dev/nxnative/android/GameActivity.java', 'dev/nxnative/android/InGamePanel.java', 'dev/nxnative/android/ModsPanel.java', 'dev/nxnative/android/OnlineBridge.java',
                  'dev/nxnative/android/Profile.java', 'dev/nxnative/android/Readiness.java', 'dev/nxnative/android/SidePanel.java',
                  'dev/peanuts/ingame/OnlineCard.java', 'dev/peanuts/play/OnlineRun.java', 'dev/peanuts/play/PlayMode.java', 'dev/peanuts/ui/GameAreas.java',
-                 'dev/peanuts/ui/GamePage.java', 'dev/peanuts/users/UsersPage.java'}
+                 'dev/peanuts/ui/GamePage.java', 'dev/peanuts/users/UsersPage.java',
+                 'dev/peanuts/local/LocalStart.java'}   # online rooms' (another provider's): Local's start keeps their keys for the launcher's own lines (OnlineEnv)
         found = {f.relative_to(JAVA).as_posix() for f in JAVA.rglob('*.java')
                  if ONLINE not in f.parents and 'dev.peanuts.online' in src(f)}
-        self.assertEqual(found, known, 'a new way into dev.peanuts.online asks Nextendo.on() and joins this list')
+        self.assertEqual(found, known, "a new way into dev.peanuts.online asks Nextendo.on(), or is another provider's, and joins this list")
         for f in ('dev/nxnative/android/GameActivity.java', 'dev/nxnative/android/InGamePanel.java', 'dev/nxnative/android/ModsPanel.java',
                   'dev/nxnative/android/SidePanel.java', 'dev/nxnative/android/Readiness.java'):
             calls = set(re.findall(r'dev\.peanuts\.online\.(\w+\.\w+)\(', src(JAVA / f)))
