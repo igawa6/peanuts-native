@@ -8,6 +8,7 @@
 typedef struct aa_out *au_t; typedef int32_t au_status_t;   // an AAudio stream per output (below), in the AudioUnit's place
 #include <stdatomic.h>
 #include <unistd.h>
+#include <sys/resource.h>
 
 enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000 };
 enum { BK_NONE, BK_AU, BK_NULL };   // what is consuming an output's queue right now (aout.backend)
@@ -172,6 +173,8 @@ struct aa_out { AAudioStream *s; aout *a; int rate, ch; nx_rs rs; int16_t *scrat
 static void *aa_feeder(void *p) {
     struct aa_out *o = p; aout *a = o->a; int16_t tmp[FEED_CATCHUP * FEED_MAXCH];
     dm_host_helper_qos(PLAT_QOS_USER_INTERACTIVE);
+    // PEANUTS: the audio class of Android's threads (ANDROID_PRIORITY_AUDIO, nice -16, as AAudio's own callback thread): the ring holds 1.25 bursts, so a feeder that is not scheduled for ~6 ms across a callback underruns it. 0 = this thread
+    if (setpriority(PRIO_PROCESS, 0, -16)) { static _Atomic int once; if (!atomic_exchange(&once, 1)) LOG("[RED] audio feeder: cannot raise its priority to audio (%s), it runs at the default", strerror(errno)); }
     uint64_t next = now_ns();
     while (atomic_load_explicit(&o->frun, memory_order_acquire)) {
         if (dm_guest_suspended()) { usleep(100000); next = now_ns(); continue; }   // PEANUTS: do not burst-drain after suspend
