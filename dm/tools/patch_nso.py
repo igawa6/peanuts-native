@@ -1930,13 +1930,19 @@ def jump_masked_pred(insl, j):
     t = [tb + struct.unpack_from('<i', IMG, tb + 4 * i)[0] for i in range(n)]
     addresses = {p.address for p in insl}
     return t if all(x in addresses for x in t) else None
-def tail_call_at_end(insl, j):
+def tail_call_at_end(insl, j, ldp_only=False):
     """The br x18 is an indirect tail call, not a jump table: the last write of x18 before it is a plain pointer load and the br ends the function. Ace Attorney Investigations Collection
     (Unity 2022.3 IL2CPP) main+0x1d271bc: ldr x18,[x0,#0x18]; ...; ldr x16,[sp]; ...; br x18, a thunk that moves stack arguments and jumps to the method pointer at +0x18"""
     if j + 1 != len(insl): return False
     for p in reversed(insl[:j]):
         if 'x18' not in [p.reg_name(r) for r in p.regs_access()[1]]: continue
-        return p.mnemonic == 'ldr' and bool(re.fullmatch(r'x18, \[(x\d+|sp)(, #(0x[0-9a-f]+|\d+))?\]', p.op_str))
+        if p.mnemonic == 'ldr': return not ldp_only and bool(re.fullmatch(r'x18, \[(x\d+|sp)(, #(0x[0-9a-f]+|\d+))?\]', p.op_str))
+        # PEANUTS: an ldp whose first register is x18 loads the pointer just as an ldr does (Harvest Moon: The Winds of Anthos, Unity 2022.1 IL2CPP main+0x443b18: ldp x18, x17, [x17, #0x138]; stack
+        # argument moves; br x18, an interface-dispatch thunk), but it is also how a frame is restored, so the terminal rule takes it only where the function has no frame to restore: the base is no
+        # stack pointer, the second register no frame register, and nothing before the br writes sp, x29 or x30
+        if p.mnemonic != 'ldp' or not re.fullmatch(r'x18, x\d+, \[x\d+(, #(0x[0-9a-f]+|\d+))?\]', p.op_str) or p.reg_name(p.operands[1].reg) in ('x29', 'x30', 'fp', 'lr'): return False
+        frame = {'sp', 'wsp', 'x29', 'w29', 'fp', 'x30', 'w30', 'lr'}
+        return not any(frame & {q.reg_name(r) for r in q.regs_access()[1]} for q in insl[:j])
     return False
 def tail_call(insl, j):
     """Keep the terminal rule, which proves no frame. A br x18 with code after it is a tail call only when the frame is provably gone: a jump inside a function needs that function's frame.
@@ -1945,6 +1951,8 @@ def tail_call(insl, j):
     before the br, the pair saved to and restored from one slot, whose body may branch and call (lazy init, loops) and whose other paths may follow the br. Either way nothing writes sp, x29
     or x30 on the way, no stack store touches the pair, and from the restore to the br every path runs straight"""
     if j + 1 == len(insl): return tail_call_at_end(insl, j)
+    # PEANUTS: the thunk's trap padding (udf #0) is part of the function the unwind info bounds: the br still ends it (the ldp form only: see tail_call_at_end)
+    if all(x.mnemonic == 'udf' for x in insl[j + 1:]) and tail_call_at_end(insl[:j + 1], j, ldp_only=True): return True
     if j < 4 or any(b.address != a.address + 4 for a, b in zip(insl, insl[1:])): return False
     writes = lambda p: {p.reg_name(r) for r in p.regs_access()[1]}
     cond = lambda p: p.mnemonic in ('cbz', 'cbnz', 'tbz', 'tbnz') or p.mnemonic.startswith('b.')
