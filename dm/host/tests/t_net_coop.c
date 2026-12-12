@@ -129,6 +129,8 @@ int main(int argc, char **argv) {
             CHECK(plain_h_fr_GetPHKey(k3, uid, 0) == RES_OK && memcmp(k2 + 0x10, k3 + 0x10, 16), "another user gives another UUID");
             CHECK(plain_h_fr_GetPHKey(k3, zero, 0) == RES_FAIL, "the invalid Uid is refused");
             CHECK(plain_h_fr_AddPlayHistory(k1, NULL, NULL) == RES_OK && plain_h_fr_PlayHist2(uid, k1, NULL, NULL) == RES_OK, "AddPlayHistory succeeds with a node");
+            uint8_t blocked_avail = 1;
+            CHECK(plain_h_fr_BlockedAvail(&blocked_avail, uid) == RES_OK && blocked_avail == 0 && plain_h_fr_BlockedAvail(NULL, uid) == RES_OK, "CheckBlockedUserListAvailability clears output and returns RES_OK");
             unsetenv("DM_UID");
         }   // PEANUTS(upstream-candidate) end
         {   // PEANUTS(upstream-candidate) begin: the launcher's mods fingerprint (hle_coop.c c_mods, DM_COOP_MODS)
