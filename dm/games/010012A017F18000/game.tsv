@@ -1,0 +1,25 @@
+# WITCH ON THE HOLY NIGHT, Switch update 1.0.3 (v196608), Nintendo SDK 14.3.0, NVN.
+
+title_id	010012A017F18000
+program_id	010012A017F18000
+name	WITCH ON THE HOLY NIGHT
+ipa	WitchOnTheHolyNight.ipa
+app_category	public.app-category.games
+
+build	v196608	1.0.3	main=2060de10a92f232019e5dce5cf20b2a0	subsdk0=1da80b86dbec7b78d16ed8f10c688606	subsdk1=c781dd63daf0ddcdb9975da50a198f93	sdk=2aef2cffb104ee7c9e212fd2f4c731e9
+package	v196608
+shader_versions	v196608
+
+# subsdk0 provides GLSLC and subsdk1 provides NintendoSDK_movie.
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	jallpachd.mrg
+
+# The NPDM declares zero system resource. The survey selects a 4 GB address space.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+
+shader_groups	/shader/=shader
+shader_note	WITCH ON THE HOLY NIGHT shaders
