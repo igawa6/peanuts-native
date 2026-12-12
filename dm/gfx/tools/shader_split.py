@@ -30,7 +30,8 @@
 #   · data.arc (Super Smash Bros. Ultimate, smash_arc.py): GLSLC outputs in its SSBH shader databases and BNSH in its effects and UI layouts, each of its current files (zstd) scanned, see smash_arc_jobs
 #   · PKZ (PlatinumGames, Bayonetta 3): shader objects (VSO / PSO / CSO / HSO / DSO, a control section and a code area each) in the DAT archives of the PKZ entries (Oodle Kraken, decoded by the
 #       game's own decoder in the Mac host), see pkz_entries, pgdat_members and pg_shader
-#   · CRA (Camelot, Mario Tennis Fever): BNSH in the FSHA, VFXB and SARC members of the NARC containers in rom:/42, its files scrambled and listed only in the NRO the game decodes at run time, see cra.py and cra_jobs
+#   - CRA (Camelot, Mario Tennis Fever; Mario Golf: Super Rush 4.0.0 has the archive's 2021 layout): BNSH in the FSHA, VFXB and SARC members of the NARC containers in rom:/42, its
+#       files scrambled and listed only in the NRO the game decodes at run time, see cra.py and cra_jobs
 #   · CPK (CRI's file system, Bayonetta 2): BNSH files ('.vso' / '.pso') in the PlatinumGames DAT archives of the CPK entries (CRILAYLA entries, cpk.py), see cpk_jobs
 #       NieR:Automata's DAT members instead prefix length-delimited NVN code and control sections with a binding table (pg_sized_shader)
 #   · HNSHV002 (Needle, Persona 5 Royal): NVN section descriptors in the shader containers embedded in main and the GSC files of its CPK archives, see needle_shaders
@@ -1505,8 +1506,9 @@ def runtime_nros(romfs, mainnso):
 
 CRA = b'CRA.'
 def cra_jobs(files, parts=64, nros=()):
-    """Every file of Camelot's archive in ranges of about equal length (Mario Tennis Fever: the whole game in rom:/42, 8,671 files, 7.6 GB; cra.py). Its index is in the NRO the game decodes at run time,
-    one of nros (runtime_nros). → ([(path, rel, entries), …], the archive paths)"""
+    """Every file of Camelot's archive in ranges of about equal length (Mario Tennis Fever: the whole game in rom:/42, 8,671 files, 7.6 GB; Mario Golf: Super Rush
+    4.0.0: the archive's older 2021 layout; cra.py). Its index is in the NRO the game decodes at run time, one of nros (runtime_nros). → ([(path, rel, entries), …],
+    the archive paths)"""
     jobs, arcs = [], set()
     for p, r in files:
         with open(p, 'rb') as f: h = f.read(4)
@@ -1514,7 +1516,7 @@ def cra_jobs(files, parts=64, nros=()):
         import cra
         idx = None
         for _, body in nros:
-            try: idx = cra.Index(body); break
+            try: idx = cra.index(body); break   # the layout this NRO's code reads: today's, else the 2021 one
             except cra.Error: continue
         if idx is None: red(f'/{r}: a CRA archive, and none of the game\'s {len(nros)} NROs (DM_NRO_DIR {os.environ.get("DM_NRO_DIR")}, else those a boot stub packs into main) holds its file table')
         es = idx.files()
