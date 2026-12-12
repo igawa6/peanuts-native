@@ -2306,3 +2306,10 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Found on:** DARK SOULS: REMASTERED 1.0.3 (`01004AB00A260000`) on AYN Thor (`PurpleVK T30` and Qualcomm `512.676.53`: `[dm] [vk] depth resolve drawn (format 130): serial 24 level 0 -> serial 12 level 0, 1920x1080`, `0` depth-resolve REDs, restored depth occlusion).
 - **Check:** `make -C dm/host/tests GAME=0100000000010000 B=/tmp/b /tmp/b/t_android_depth_resolve` (validates embedded `vka_depthcopy_frag` / `vka_depthresolve_frag` SPIR-V headers and `vka_t2tpath.h`), `spirv-val --target-env vulkan1.1`, plus `nxreplay` on Turnip and Qualcomm (`0` depth-resolve REDs).
 <!-- PEANUTS(upstream-candidate) end -->
+
+### Resolve Vulkan procedures through the SDK
+
+- **Symptom:** `ro::LookupSymbol` cannot find `vkCreateInstance` and the game stops during graphics initialization.
+- **Cause:** The game loads Vulkan by name instead of linking its procedures directly. Its loader requests a 1.0 instance but uses promoted 1.1 procedures by their core names.
+- **Fix:** After guest and EOS symbols, try the verified guest Vulkan importer. Only the instance entry returned through this lookup requests 1.1 when the Android loader supports it. Direct imports retain the requested version.
+- **Found on:** Minecraft Bedrock 1.26.62.
