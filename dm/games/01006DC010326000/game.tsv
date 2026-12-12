@@ -24,9 +24,9 @@ romfs_marker	Sunrise-E/Content/Paks/Sunrise-E-Switch.pak
 zip_store	.awb:.pak:.ttf:.usm
 
 # ---- Graphics ----
-# 60 fps (30 on the Switch): the game caps Unreal at 30 (t.MaxFPS 30 on the game and render threads), and the host writes the cap into both (hle_fpslock.c; the rewriter finds
-# them by name). This main has no rhi.SyncInterval or nvn.SyncInterval the rewriter finds, so the game presents at interval 1 and t.MaxFPS alone sets the rate: 30 and 60 are
-# whole vsyncs, 45 lies between them (frames of one and two vsyncs). Unreal steps the game by the time that really passed. The caps measured on the AYN Thor: README.md
+# 60 fps (30 on the Switch): the game caps Unreal at 30 (t.MaxFPS 30 on the game and render threads) and presents at interval 1 (rhi.SyncInterval 1). The host writes
+# the cap into both by name (hle_fpslock.c): 60 is t.MaxFPS 60 at interval 1, 30 is t.MaxFPS 30 at interval 2. 45 is no whole number of vsyncs, so the interval stays the
+# game's 1 and t.MaxFPS 45 alone sets the rate (frames of one and two vsyncs). Unreal steps the game by the time that really passed. The caps measured on the AYN Thor: README.md
 fps_target	60
 fps_modes	30,45,60
 
