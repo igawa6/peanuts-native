@@ -25,6 +25,7 @@
 #include "vka_spvpatch.h"
 #include "game_profile.h"
 #include "vka_texown.h"
+void vka_mem_describe(uint64_t addr, char *out, size_t n);   // (vka_mem.c, diagnostics: the segments around an address, for the give-back and copy-back lines)
 #include "vka_presentpin.h"   // PEANUTS(upstream-candidate): the present's pin only on a serial miss (dm/host/tests/t_android_presentpin.c)
 #include "vka_sampfilter.h"   // PEANUTS
 #include "vka_tbuf.h"   // PEANUTS: which GPU writes keep a texel buffer from being read through the CPU's copy
@@ -1164,7 +1165,7 @@ uint64_t vka_frame(void);
 typedef struct { vka_span s; const uint8_t *mem; uint64_t serial; } gv_t;
 static void gview_report(void *arg) {
     gv_t *g = arg; char a[40], b[40]; for (int j = 0; j < 16; j++) { snprintf(a + 2 * j, 3, "%02x", g->s.ptr[j]); snprintf(b + 2 * j, 3, "%02x", g->mem[j]); }
-    char sd[400]; void vka_mem_describe(uint64_t, char *, size_t); vka_mem_describe((uint64_t)(uintptr_t)g->mem, sd, sizeof sd);
+    char sd[400]; vka_mem_describe((uint64_t)(uintptr_t)g->mem, sd, sizeof sd);
     char mp_[200] = ""; { FILE *f = fopen("/proc/self/maps", "re"); char ln[512]; uintptr_t ad = (uintptr_t)g->mem;
         while (f && fgets(ln, sizeof ln, f)) { unsigned long lo, hi; if (sscanf(ln, "%lx-%lx", &lo, &hi) == 2 && ad >= lo && ad < hi) { ln[strcspn(ln, "\n")] = 0; snprintf(mp_, sizeof mp_, "%.120s", ln); break; } } if (f) fclose(f); }
     VLOG("NaN scan: watch: serial %llu at %p: the GPU reads %s, the CPU reads %s (%s); %s; maps %s", (unsigned long long)g->serial, (const void *)g->mem, a, b, memcmp(g->s.ptr, g->mem, 256) ? "DIFFERENT memory" : "the same", sd, mp_);
@@ -3337,24 +3338,29 @@ void vka_tex_writeback(VkCommandBuffer cb) {
         uint32_t bpb = im->f.bpb, h = im->h; size_t row = im->d.stride ? im->d.stride : (size_t)im->w * bpb;
         // The copy needs the storage in one buffer per region, and a row must not be split: a pool placed by parts, a part joined or given back, or any other split of the run leaves the
         // storage in several segments. Ask per contiguous run of rows (vka_addr_run answers for the segment that holds the address) and copy each run into its own buffer: a run that
-        // ends inside a row, or a row not in placed memory at all, is the only case left to refuse.
+        // ends inside a row, or a row not in placed memory at all, is the only case left to refuse. A row's padding is not needed (the last row of a copy ends at its texels, as the whole
+        // range's ask did), and the runs are walked twice, once to answer them and once to copy them, so their number is not bounded here.
         size_t align = bpb % 4 ? 4 * (size_t)bpb : bpb;
-        VkBufferImageCopy cs[8]; VkBuffer cbuf[8]; int nrun = 0, bad = (im->pgen && nvn_pool_live(im->pool, NULL, NULL) != im->pgen) || row % bpb;
-        for (int r = 0; r < (int)h && !bad; ) {
-            VkBuffer b = VK_NULL_HANDLE; VkDeviceSize o = 0;
-            uint64_t got = vka_addr_run((uint64_t)(uintptr_t)im->mem + (uint64_t)r * row, (uint64_t)row * (h - (uint32_t)r), &b, &o);
-            uint64_t rows = got / row;
-            if (!got || !rows || !b || o % align) { bad = 1; break; }
-            if (rows > h - (uint32_t)r) rows = h - (uint32_t)r;
-            if (nrun == (int)(sizeof cs / sizeof *cs)) { bad = 1; break; }
-            cs[nrun] = (VkBufferImageCopy){o, (uint32_t)(row / bpb), (uint32_t)rows, {im->aspect, 0, 0, 1}, {0, (int32_t)r, 0}, {im->w, (uint32_t)rows, 1}};
-            cbuf[nrun++] = b; r += (int)rows;
+        int bad = (im->pgen && nvn_pool_live(im->pool, NULL, NULL) != im->pgen) || row % bpb;
+        for (int pass = 0; pass < 2 && !bad; pass++) {
+            for (int r = 0; r < (int)h && !bad; ) {
+                VkBuffer b = VK_NULL_HANDLE; VkDeviceSize o = 0;
+                uint64_t want = (uint64_t)row * (h - (uint32_t)r - 1) + (uint64_t)im->w * bpb;
+                uint64_t got = vka_addr_run((uint64_t)(uintptr_t)im->mem + (uint64_t)r * row, want, &b, &o);
+                uint64_t rows = got / row + (got % row >= (uint64_t)im->w * bpb);   // the run's last row only needs its texels, not its padding
+                if (!got || !rows || !b || o % align) { bad = 1; break; }
+                if (rows > h - (uint32_t)r) rows = h - (uint32_t)r;
+                if (pass) {
+                    VkBufferImageCopy c = {o, (uint32_t)(row / bpb), (uint32_t)rows, {im->aspect, 0, 0, 1}, {0, (int32_t)r, 0}, {im->w, (uint32_t)rows, 1}};
+                    vk.vkCmdCopyImageToBuffer(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, b, 1, &c);
+                }
+                r += (int)rows;
+            }
+            if (pass == 0 && !bad && !any) { vka_barrier(cb); any = 1; }   // after every run resolved, before the first copy
         }
         if (bad) { char segs[160]; vka_mem_describe((uint64_t)(uintptr_t)im->mem, segs, sizeof segs);
             VRED_ONCE("linear texture serial %llu (format %#x, row %zu): cannot be copied back into its storage (%s): the CPU reads what it held", (unsigned long long)im->serial, im->d.format, row, segs);
             unref_locked(im); continue; }
-        if (!any) { vka_barrier(cb); any = 1; }
-        for (int k = 0; k < nrun; k++) vk.vkCmdCopyImageToBuffer(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, cbuf[k], 1, &cs[k]);
         im->wb_fence = vka_fence_last();   // (the submission this copy is recorded in, as vka_img_written's last_fence: vka_wbfollow.h)
         static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOG("linear texture serial %llu %ux%u format %#x: the GPU's content copied back into its storage", (unsigned long long)im->serial, im->w, h, im->d.format);
         unref_locked(im);
