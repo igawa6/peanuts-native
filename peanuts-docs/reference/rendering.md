@@ -2306,3 +2306,59 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Found on:** DARK SOULS: REMASTERED 1.0.3 (`01004AB00A260000`) on AYN Thor (`PurpleVK T30` and Qualcomm `512.676.53`: `[dm] [vk] depth resolve drawn (format 130): serial 24 level 0 -> serial 12 level 0, 1920x1080`, `0` depth-resolve REDs, restored depth occlusion).
 - **Check:** `make -C dm/host/tests GAME=0100000000010000 B=/tmp/b /tmp/b/t_android_depth_resolve` (validates embedded `vka_depthcopy_frag` / `vka_depthresolve_frag` SPIR-V headers and `vka_t2tpath.h`), `spirv-val --target-env vulkan1.1`, plus `nxreplay` on Turnip and Qualcomm (`0` depth-resolve REDs).
 <!-- PEANUTS(upstream-candidate) end -->
+
+### Command-buffer handle binds over 32 handles
+
+- **Symptom:** `[RED] bind handle count 119` or `[RED] bind handle count 121` flooded across frames, with the game's texture/image binds dropped.
+- **Cause:** NVN allows binding up to 128 handles in a single `nvnCommandBufferBindTextures` / `BindTexturesDeferred` / `BindImages` call, while `bind_handles` in `dm/gfx/nvn/hle_nvn.c` rejected any count over 32 (`p_bind_handles` holds 32 handles).
+- **Fix:** `bind_handles` and `nvnCommandBufferBindTexturesDeferred` split counts above 32 into back-to-back 32-handle `p_bind_handles` records (`bind_handles_one`), keeping the 280-byte record and capture format unchanged. The accepted range follows the replay's tables (`vka_bind.h`): textures `first + n <= 256` (combined 0-127, separate from `NVN_SEPTEX_SLOT0`), samplers `first + n <= 128`, images `first + n <= 32`. A bind past its table logs `[RED] <texture|sampler|image> bind of stage S first F count N: the host keeps L, the part past it is dropped` (first 8 times) and binds only the part that fits (`bind_handles_clamp`); the replay (`OP_BIND_SAMP` / `OP_BIND_IMG` in `vka_draw.c`) logs a `VRED_ONCE` line for any record that still falls outside its table.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; 35,846 dropped 119/121-handle binds eliminated on AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Unaligned storage texel buffers in compute dispatches (Android)
+
+- **Symptom:** skinned player models render exploded or missing while compute shaders (`PLAYERCOMPUTESHADERS.FXBNVN` / `SKINNINGCOMPUTE.FXBNVN`) bind storage texel buffers at offsets not divisible by `minTexelBufferOffsetAlignment` (32-byte offsets on Adreno's 64-byte requirement).
+- **Cause:** `tbuf_view` in `dm/gfx/vk_android/vka_draw.c` only copied read-only uniform texel buffers into scratch memory when `o % minTexelBufferOffsetAlignment != 0`; unaligned storage texel buffers could not bind directly and had no writeback path.
+- **Fix:** add `VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT` to scratch blocks (`sblk_new`, `dm/gfx/vk_android/vka_dev.c`) and bounce unaligned placed storage texel buffers in compute dispatches (`tbuf_view` / `tbuf_wb_end` / `vka_dispatch`, `dm/gfx/vk_android/vka_draw.c`): copy guest → aligned scratch before dispatch, bind the aligned `VkBufferView`, and copy writable (`DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC`) buffers back scratch → guest after `vkCmdDispatch` with `vka_tex_gw_tbuf` tracking.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Packed 10-10-10-2 integer and scaled vertex attribute formats (Android)
+
+- **Symptom:** `[RED] vk: vertex attribute format 0x3e is not mapped`, dropping or misreading vertex attributes using `NVN_FORMAT_RGB10A2UI` (or `RGB10A2I`, `RGB10A2_UI2F`, `RGB10A2_I2F`).
+- **Cause:** `vin_format()` in `dm/gfx/vk_android/vka_draw.c` lacked mappings for NVN formats `0x3E` (`RGB10A2UI`), `0x6A` (`RGB10A2I`), `0x6B` (`RGB10A2_UI2F`), and `0x6C` (`RGB10A2_I2F`).
+- **Fix:** map `0x3E` / `0x6A` / `0x6B` / `0x6C` to `VK_FORMAT_A2B10G10R10_{UINT,SINT,USCALED,SSCALED}_PACK32` in `vin_format()`, with full `want` / `*retype` / `*changed` handling.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Bindless storage image descriptor table capped at 65,536 slots (Android)
+
+- **Symptom:** `[RED] vk: texture ID 65588 beyond the table` when a game registers storage images at pool IDs above 65,535.
+- **Cause:** `bindless_init_once()` in `dm/gfx/vk_android/vka_tex.c` capped `g_nimg_slots` at `1u << 16` (65,536) even when the device reported a larger `maxDescriptorSetUpdateAfterBindStorageImages` limit, whereas `g_ntex_slots` was capped at `1u << 20`.
+- **Fix:** raise the `g_nimg_slots` cap from `1u << 16` to `1u << 20` (still clamped to the device's `maxDescriptorSetUpdateAfterBindStorageImages` and `maxPerStageDescriptorUpdateAfterBindStorageImages` limits).
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Cube-compatible `2D_ARRAY` and `CUBEMAP` target sharing (Android)
+
+- **Symptom:** environment reflections and image-based lighting render pitch black (uniforms, helmets, gear, and player faces dark) when the game renders cubemap faces through a `2D_ARRAY` render target and samples the same pool storage through a `CUBEMAP` texture.
+- **Cause:** `same_shape()` in `dm/gfx/vk_android/vka_tex.c` required exact `o->d.target == t->d.target`, so a `CUBEMAP` / `CUBEMAP_ARRAY` texture over a `2D_ARRAY` render target's pool storage created a separate zero-filled image instead of sharing the live `VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT` image.
+- **Fix:** allow `2D_ARRAY` and `CUBEMAP` / `CUBEMAP_ARRAY` targets to match in `same_shape()` (`target_cube_compat()`) when the live image carries `VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT`.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Block-compressed alias sync across differing mip counts (Android)
+
+- **Symptom:** GPU-encoded `BC1`/`BC3`/`BC7` textures (such as dynamically composited player face textures) render black or stale when a compute shader writes a 1-mip raw `RGBA32UI`/`RG32UI` alias over pool storage sampled as a multi-mip compressed texture, or when more than 64 compressed aliases are composited in a single frame.
+- **Cause:** `bc_alias_match()` in `dm/gfx/vk_android/vka_tex.c` required `src->levels == dst->levels`, rejecting 1-mip compute aliases writing mip 0 of a multi-mip BC image, and `BC_SYNC_MAX` capped queued alias copies at 64 per frame.
+- **Fix:** allow `src->levels <= dst->levels` in `bc_alias_match()` (copying only the levels present in `src`), and raise `BC_SYNC_MAX` from 64 to 256.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### `nvnTextureReadTexels` on a fresh texture object aliasing GPU-written storage (Android)
+
+- **Symptom:** CPU readback via `nvnTextureReadTexels` returns all zeros even though the texture's pool storage was just written on the GPU (causing CPU-sampled shader constants such as Create-a-Player skin tone `fp_c3[1]` to stay `(0, 0, 0, 0)` and faces to render pitch black).
+- **Cause:** `mtl_read_texels()` in `dm/gfx/vk_android/vka_tex.c` looked up the live Vulkan image only by `t->serial` (`vka_tex_acquire`). When the game creates a fresh `NVNtexture` object over pool storage already written on the GPU through an earlier texture object and calls `nvnTextureReadTexels` before ever binding the new object to the replay, `map_get(t->serial)` returns `NULL` and falls back to reading untouched guest RAM.
+- **Fix:** `tex_acquire_for()` in `dm/gfx/vk_android/vka_tex.c` checks `map_get(t->serial)` first and falls back to `live_first(t->mem)` for a live `gpu_owned` image matching `same_shape(o, t, &f, 0)` (the sharing predicate `vka_tex_get_` uses, with `learn` 0: a CPU read never records a view-format pair or logs).
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Storage images with non-storage sRGB format-list views and Turnip UBWC (Android)
+
+- **Symptom:** on Turnip (`VK_DRIVER_ID_MESA_TURNIP`, Adreno 740), sampling an `RGBA8_UNORM` image created with `NVN_TEXTURE_FLAGS_IMAGE` (`VK_IMAGE_USAGE_STORAGE_BIT`) through its `RGBA8_SRGB` view returns `(0, 0, 0, 0)` (rendering Create-a-Player skin-tone arms and hands black), while `DM_VK_UBWC=0` returns the written sRGB texels.
+- **Cause:** `img_create_()` in `dm/gfx/vk_android/vka_tex.c` created `STORAGE_BIT` images with a `VkImageFormatListCreateInfo` containing both `R8G8B8A8_UNORM` and `R8G8B8A8_SRGB` without `VK_IMAGE_CREATE_EXTENDED_USAGE_BIT` (required by Vulkan when any listed format lacks `VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT`). On Turnip (Adreno 7xx), even with `EXTENDED_USAGE_BIT`, keeping the `[UNORM, SRGB]` format list on a `STORAGE_BIT` image keeps UBWC enabled and causes `OpImageFetch` through the sRGB view to read zeros.
+- **Fix:** in `img_create_()` (`dm/gfx/vk_android/vka_tex.c`), when an image carries `VK_IMAGE_USAGE_STORAGE_BIT` and its format list includes a view format lacking `VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT`, set `VK_IMAGE_CREATE_EXTENDED_USAGE_BIT` (views drop `STORAGE_BIT` via `VkImageViewUsageCreateInfo` in `image_view`); on `VK_DRIVER_ID_MESA_TURNIP`, also drop the format list (`nfl = 0; im->fl.any = 1;`, bare `MUTABLE_FORMAT`) so UBWC is disabled on that image alone while staying enabled everywhere else.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).

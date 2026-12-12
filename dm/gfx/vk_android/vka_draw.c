@@ -141,8 +141,8 @@ int vka_state_op(vka_dstate *d, uint32_t op, const void *a) {
         }
         if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->first + b->n <= VKA_NTEX) { memcpy(&d->b.tex[b->stage][b->first], h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); }
         break; }
-    case OP_BIND_SAMP: { const p_bind_handles *b = a; if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->n >= 0 && b->first + b->n <= 128) { memcpy(&d->b.samp[b->stage][b->first], b->h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); } break; }
-    case OP_BIND_IMG: { const p_bind_handles *b = a; if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->n >= 0 && b->first + b->n <= 32) { memcpy(&d->b.img[b->stage][b->first], b->h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); } break; }
+    case OP_BIND_SAMP: { const p_bind_handles *b = a; if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->n >= 0 && b->first + b->n <= 128) { memcpy(&d->b.samp[b->stage][b->first], b->h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); } else VRED_ONCE("sampler bind record stage %d first %d count %d: past the 128-entry table, dropped", b->stage, b->first, b->n); break; }
+    case OP_BIND_IMG: { const p_bind_handles *b = a; if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->n >= 0 && b->first + b->n <= 32) { memcpy(&d->b.img[b->stage][b->first], b->h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); } else VRED_ONCE("image bind record stage %d first %d count %d: past the 32-entry table, dropped", b->stage, b->first, b->n); break; }
     case OP_STENCIL: { const p_stencil *b = a;
         for (int f = 0; f < 2; f++) if (b->face & (1 << f)) { if (b->which == 0) d->st_vmask[f] = (uint32_t)b->value_mask; else if (b->which == 1) d->st_wmask[f] = (uint32_t)b->mask; else d->st_ref[f] = (uint32_t)b->ref; }
         break; }
@@ -997,6 +997,18 @@ static VkFormat vin_format(int f, int want, int *changed, int *retype, int *cvt)
         if (bits < 32 && want == DMSH_VK_TYPE_FLOAT) return VSCALED[n - 1][bits == 16][sg];
         *changed = want == DMSH_VK_TYPE_FLOAT;
         if (want == DMSH_VK_TYPE_FLOAT) return VROW[n - 1][col];
+    } else if (f == 0x3E || f == 0x6A) {   // PEANUTS(upstream-candidate): NVN_FORMAT_RGB10A2UI / RGB10A2I (MLB The Show 26 vertex inputs)
+        int c = f == 0x3E ? DMSH_VK_TYPE_UINT : DMSH_VK_TYPE_SINT;
+        VkFormat vf = f == 0x3E ? VK_FORMAT_A2B10G10R10_UINT_PACK32 : VK_FORMAT_A2B10G10R10_SINT_PACK32;
+        if (want == c) return vf;
+        if (want == DMSH_VK_TYPE_FLOAT && retype) { *retype = c; return vf; }
+        *changed = 1;
+        return want == DMSH_VK_TYPE_UINT ? VK_FORMAT_A2B10G10R10_UINT_PACK32 : want == DMSH_VK_TYPE_SINT ? VK_FORMAT_A2B10G10R10_SINT_PACK32 : f == 0x3E ? VK_FORMAT_A2B10G10R10_USCALED_PACK32 : VK_FORMAT_A2B10G10R10_SSCALED_PACK32;
+    } else if (f == 0x6B || f == 0x6C) {   // PEANUTS(upstream-candidate): NVN_FORMAT_RGB10A2_UI2F / RGB10A2_I2F
+        VkFormat vf = f == 0x6B ? VK_FORMAT_A2B10G10R10_USCALED_PACK32 : VK_FORMAT_A2B10G10R10_SSCALED_PACK32;
+        if (want == DMSH_VK_TYPE_FLOAT) return vf;
+        *changed = 1;
+        return want == DMSH_VK_TYPE_UINT ? VK_FORMAT_A2B10G10R10_UINT_PACK32 : VK_FORMAT_A2B10G10R10_SINT_PACK32;
     } else {
         VkFormat p = f == 0x3D ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : f == 0x69 ? VK_FORMAT_A2B10G10R10_SNORM_PACK32 : f == 0x3F ? VK_FORMAT_B10G11R11_UFLOAT_PACK32 : f == 0x9A ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_UNDEFINED;
         if (p && want != DMSH_VK_TYPE_FLOAT) { *changed = 1; return want == DMSH_VK_TYPE_UINT ? VK_FORMAT_R32_UINT : VK_FORMAT_R32_SINT; }
@@ -1714,6 +1726,23 @@ static void tbv_destroy(void *v) { vk.vkDestroyBufferView(V.dev, (VkBufferView)(
 // g_tbuf_gcopy: copies on the GPU were recorded for it, so the barrier between them and the dispatch is owed (tbuf_gcopy_end, after bind_sets). The first use of each (shader, binding) is logged, 32 lines at most
 static int g_tbuf_disp, g_tbuf_gcopy;
 static void tbuf_gcopy_end(void) { if (g_tbuf_gcopy) { g_tbuf_gcopy = 0; vka_barrier(g_cb); } }
+// PEANUTS(upstream-candidate): unaligned storage texel buffers in compute dispatches (e.g. MLB The Show 26 PLAYERCOMPUTESHADERS / SKINNINGCOMPUTE at 32-byte offsets vs Adreno's 64-byte minTexelBufferOffsetAlignment)
+// bounce through an aligned scratch buffer: copy guest -> scratch before the dispatch (g_tbuf_gcopy), then copy scratch -> guest after vkCmdDispatch (tbuf_wb_end)
+typedef struct { VkBuffer dst_buf, sp_buf; VkDeviceSize dst_off, sp_off, n; uint64_t addr; VkBufferView v; VkFormat f; int wb; } tbuf_wb_ent;
+static tbuf_wb_ent g_tbuf_wb[16]; static int g_tbuf_wb_n;
+static void tbuf_wb_end(int ran) {
+    int n = g_tbuf_wb_n; g_tbuf_wb_n = 0;
+    if (!n || !ran) return;
+    int any = 0; for (int i = 0; i < n; i++) if (g_tbuf_wb[i].wb) any = 1;
+    if (!any) return;
+    vka_barrier(g_cb);
+    for (int i = 0; i < n; i++) if (g_tbuf_wb[i].wb) {
+        VkBufferCopy c = {g_tbuf_wb[i].sp_off, g_tbuf_wb[i].dst_off, g_tbuf_wb[i].n};
+        vk.vkCmdCopyBuffer(g_cb, g_tbuf_wb[i].sp_buf, g_tbuf_wb[i].dst_buf, 1, &c);
+        if (VKA_ENV("DM_VK_TBUF_GW", 1)) vka_tex_gw_tbuf(g_tbuf_wb[i].addr, g_tbuf_wb[i].n);
+    }
+    vka_barrier(g_cb);
+}
 static void tbuf_gw_note(const vka_shader *sh, const vka_res *r, uint64_t addr, uint64_t bytes, int path, uint32_t off, uint32_t al) {
     static uint64_t seen[32]; static int n; uint64_t h = sh->key ^ ((uint64_t)r->binding << 8) ^ ((uint64_t)path << 4);
     for (int i = 0; i < n; i++) if (seen[i] == h) return;
@@ -1841,6 +1870,26 @@ static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, i
             }
         }
         // PEANUTS end
+    }
+    // PEANUTS(upstream-candidate): unaligned storage texel buffer bounce in compute dispatches (see tbuf_wb_end)
+    if (storage && g_tbuf_disp && run >= bytes && (o % al) && bytes && bytes <= VKTB_COPY_MAX) {
+        uint64_t mx = (uint64_t)V.props.limits.maxTexelBufferElements, n = texel && bytes / texel > mx ? mx * texel : bytes;
+        int wb = (r->flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC)) != 0;
+        for (int i = 0; i < g_tbuf_wb_n; i++) if (g_tbuf_wb[i].dst_buf == b && g_tbuf_wb[i].dst_off == o && g_tbuf_wb[i].n == n && g_tbuf_wb[i].f == f) {
+            g_tbuf_wb[i].wb |= wb; return g_tbuf_wb[i].v;
+        }
+        vka_span sp; VkBufferView v = VK_NULL_HANDLE;
+        if (g_tbuf_wb_n < 16 && vka_scratch(n, al > 16 ? al : 16, &sp)) {
+            VkBufferViewCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO, .buffer = sp.buf, .format = f, .offset = sp.off, .range = n};
+            if (!vk.vkCreateBufferView(V.dev, &ci, NULL, &v)) {
+                if (!g_tbuf_gcopy) vka_barrier(g_cb);
+                VkBufferCopy c = {o, sp.off, n}; vk.vkCmdCopyBuffer(g_cb, b, sp.buf, 1, &c); g_tbuf_gcopy = 1;
+                vka_after(vka_fence_last() + 1, tbv_destroy, (void *)(uintptr_t)v);
+                g_tbuf_wb[g_tbuf_wb_n++] = (tbuf_wb_ent){b, sp.buf, o, sp.off, n, addr, v, f, wb};
+                static int noted; if (noted++ < 4) VLOG("tbuf storage bounce: shader %016llx binding %u at %#llx (%llu bytes, offset %% %u = %u, %s)", (unsigned long long)sh->key, r->binding, (unsigned long long)addr, (unsigned long long)n, al, (unsigned)(o % al), wb ? "rw" : "ro");
+                return v;
+            }
+        }
     }
     if (run < bytes || (o % al)) {
         static _Atomic int nm; if (atomic_fetch_add(&nm, 1) < 8) VRED("shader %016llx binding %u: the buffer texture at %#llx (%llu bytes) is %s: it reads as an empty texel buffer", (unsigned long long)sh->key, r->binding,
@@ -4288,7 +4337,7 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
         tbuf_img_make(g_wk.r[5][i].tid, g_wk.r[5][i].dim, 0);   // buffer textures read as images: their copies (vka_tbuf.c; no pass is open)   // PEANUTS: tbuf_img_make (upstream: vka_tbuf_refresh when vka_tbuf_pending)
     cs_img_alias_prep(sh[5]);   // PEANUTS: cross-format compute storage image alias copy
     { g_tbuf_disp = 1; int ok = bind_sets(d, sh, &lay, VK_PIPELINE_BIND_POINT_COMPUTE, &c0); g_tbuf_disp = 0; g_csa_n = 0; tbuf_gcopy_end(); if (V.fb_loop) vka_tex_fb_loop_take();   // PEANUTS: + the barrier after the texel buffer copies the GPU makes for this dispatch (tbuf_view), whether it is recorded or not
-      if (!ok) { g_skipped++; return; } }
+      if (!ok) { tbuf_wb_end(0); g_skipped++; return; } }   // PEANUTS(upstream-candidate): clear pending storage tbuf bounce entries on skip
     if (dp->ind && c0.buf) {   // the group counts the GPU wrote, into c0's dispatch words before the dispatch reads them (nvn_mtl.m g_c0_dim_buf); NVN2 reads them at c0 + 4 too
         vka_disp_settle(g_cb);   // (a copy: after the dispatches before it, as before; "Dispatch order")
         VkBufferCopy c[2] = {{io, c0.off + DMSH_C0_DISPATCH, 12}, {io, c0.off + DMSH_C0_DISPATCH_NVN2, 12}};
@@ -4307,7 +4356,7 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
     for (const char *p = sks; !skip && p && *p;) { char *e; unsigned long long k = strtoull(p, &e, 16); if (e == p) break; skip = k == sh[5]->key; p = *e == ',' ? e + 1 : e; }
     if (lg) VLOG("dispatch %llu: %016llx groups %d,%d,%d%s local %u,%u,%u shared %u flags %#x%s", di, (unsigned long long)sh[5]->key, dp->x, dp->y, dp->z, dp->ind ? " (indirect)" : "",
                  sh[5]->e->local[0], sh[5]->e->local[1], sh[5]->e->local[2], sh[5]->e->shared, sh[5]->e->flags, skip ? " SKIPPED" : "");
-    if (skip) { vka_barrier(g_cb); g_dispatches++; return; }
+    if (skip) { tbuf_wb_end(0); vka_barrier(g_cb); g_dispatches++; return; }   // PEANUTS(upstream-candidate): clear pending storage tbuf bounce entries on skip
     if (vka_gp_active) vka_gp_note('c', sh[5]->key, 0, dp->ind ? 0 : (uint64_t)(dp->x > 0 ? dp->x : 0) * (uint64_t)(dp->y > 0 ? dp->y : 0) * (uint64_t)(dp->z > 0 ? dp->z : 0));
     vka_rw_pre(g_cb);   // DM_VK_RANGE_WATCH
     vka_rcg_begin();   // PEANUTS: DM_VK_RC_GPU: under the render condition the GPU decides (ended after the dispatch by vka_exec.c)
@@ -4317,6 +4366,7 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
         if (sb && (uint64_t)dp->x * dp->y * dp->z > ns) spill_dispatch((uint32_t)dp->x, (uint32_t)dp->y, (uint32_t)dp->z, ns);
         else vk.vkCmdDispatch(g_cb, (uint32_t)dp->x, (uint32_t)dp->y, (uint32_t)dp->z);
     }
+    tbuf_wb_end(1);   // PEANUTS(upstream-candidate): copy unaligned storage texel buffer writes back to guest memory
     disp_count(sh[5]->key, dp->caller, dp->ind ? 0 : (uint64_t)(dp->x > 0 ? dp->x : 0) * (uint64_t)(dp->y > 0 ? dp->y : 0) * (uint64_t)(dp->z > 0 ? dp->z : 0));
     if (sb || vka_nan_on() || VKA_ENV("DM_VK_DISPATCH_ORDER", 0)) vka_barrier(g_cb);   // (a spill: frees the shared memory spill buffer for the next dispatch)
     else {   // "Dispatch order": recorded before the next GPU work that is not a dispatch, unless a barrier comes first
