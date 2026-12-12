@@ -13,6 +13,7 @@
 #include "vka_tlsig.h"
 #include "vk_android.h"   // PEANUTS: vka_guest_enabled
 #include "vka_auto.h"
+#include "vka_tsperiod.h"   // PEANUTS: the timestamp period, measured (#760)
 _Static_assert(VKA_DRV_QCOM == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && VKA_DRV_TURNIP == VK_DRIVER_ID_MESA_TURNIP, "vka_auto.h driver IDs");
 
 // One "[auto] KEY=value because driver_id=N (name)" line for each automatic default by driver this device takes (vka_auto.h), once per run at device creation; a switch
@@ -71,6 +72,7 @@ static int has_ext(const VkExtensionProperties *e, uint32_t n, const char *name)
 
 static void *completion_main(void *arg);
 static void tl_host_init(void);   // "Host-signalled timelines" below
+static void ts_period_init(void);   // PEANUTS: "the timestamp period, measured" below
 // ---------- The host's floating-point environment (vka_fpenv.h) ----------
 int vka_fp_guest(void) {
     static _Atomic int v = -1;
@@ -479,6 +481,7 @@ static int init_once(void) {
     VkSemaphoreCreateInfo sci = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &st};
     if ((r = vk.vkCreateSemaphore(V.dev, &sci, NULL, &V.tl))) { VRED("timeline semaphore %d", r); return 0; }
     tl_host_init();
+    ts_period_init();   // PEANUTS: before anything reads limits.timestampPeriod (vka_exec.c ts_init, vka_gprof.c)
     pthread_t th; if (pthread_create(&th, NULL, completion_main, NULL)) { VRED("cannot start the completion thread"); return 0; }
     pthread_detach(th);
     VLOG("device %s, Vulkan %u.%u.%u, driver %#x; placed maps %s (range %s, alignment %llu), buffer device address %s, update-after-bind %s, display timing %s; guest memory type %u (%#x), max allocation %llu MiB, at most %u allocations",
@@ -586,6 +589,74 @@ static void tl_host_init(void) {
                      V.tl_host ? "submissions get fences and the host signals their timeline values (DM_VK_TL_HOST=0: the GPU signals them)" : "the GPU signals the timelines");
     else VLOG("timelines: %s (DM_VK_TL_HOST=%s)", V.tl_host ? "submissions get fences and the host signals their timeline values" : "the GPU signals them", e);
 }
+// PEANUTS begin: the timestamp period, measured (vka_tsperiod.h, GitHub issue #760). A driver's limits.timestampPeriod can be wrong: PurpleVK T30 says 33.11 ns while its
+// queries read KGSL's 19.2 MHz counter (52.08 ns), on the Adreno 650 (corrected by name in init_once, PR #164) and on the Adreno 740. Chosen at device creation from what
+// the driver does, not its name, as the timelines above: two submissions 100 ms apart each write one timestamp, and the host time each finished at gives the real period.
+// Only Turnip saying another period than KGSL's is measured (vka_ts_probe_wanted), so most devices pay nothing; that one pays the 100 ms once, at start.
+// DM_VK_TS_PERIOD (restart only): 0 the driver's own period and no probe, a number of nanoseconds that period; unset: as the probe says
+static double ts_period_measure(double *span_ms) {
+    *span_ms = 0;
+    uint32_t nq = 0; vk.vkGetPhysicalDeviceQueueFamilyProperties(V.pd, &nq, NULL);
+    VkQueueFamilyProperties qp[16]; if (nq > 16) nq = 16; vk.vkGetPhysicalDeviceQueueFamilyProperties(V.pd, &nq, qp);
+    if (V.qf >= nq || !qp[V.qf].timestampValidBits) return 0;
+    uint64_t mask = qp[V.qf].timestampValidBits >= 64 ? ~0ull : (1ull << qp[V.qf].timestampValidBits) - 1;
+    PFN_vkCreateQueryPool create = (PFN_vkCreateQueryPool)vk.vkGetDeviceProcAddr(V.dev, "vkCreateQueryPool");
+    PFN_vkDestroyQueryPool destroy = (PFN_vkDestroyQueryPool)vk.vkGetDeviceProcAddr(V.dev, "vkDestroyQueryPool");
+    PFN_vkCmdResetQueryPool reset = (PFN_vkCmdResetQueryPool)vk.vkGetDeviceProcAddr(V.dev, "vkCmdResetQueryPool");
+    PFN_vkCmdWriteTimestamp write = (PFN_vkCmdWriteTimestamp)vk.vkGetDeviceProcAddr(V.dev, "vkCmdWriteTimestamp");
+    PFN_vkGetQueryPoolResults get = (PFN_vkGetQueryPoolResults)vk.vkGetDeviceProcAddr(V.dev, "vkGetQueryPoolResults");
+    if (!create || !destroy || !reset || !write || !get || !vk.vkDestroyCommandPool || !vk.vkResetFences) return 0;
+    VkCommandPool pool = VK_NULL_HANDLE; VkCommandBuffer cb[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE}; VkFence f = VK_NULL_HANDLE; VkQueryPool q = VK_NULL_HANDLE;
+    uint64_t t[2] = {0, 0}, ns[2] = {0, 0}; double m = 0;
+    VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT, .queueFamilyIndex = V.qf};
+    VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VkQueryPoolCreateInfo qi = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 2};
+    if (vk.vkCreateCommandPool(V.dev, &pi, NULL, &pool)) { pool = VK_NULL_HANDLE; goto out; }
+    VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = pool, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 2};
+    if (vk.vkAllocateCommandBuffers(V.dev, &ai, cb)) goto out;
+    if (vk.vkCreateFence(V.dev, &fi, NULL, &f)) { f = VK_NULL_HANDLE; goto out; }
+    if (create(V.dev, &qi, NULL, &q)) { q = VK_NULL_HANDLE; goto out; }
+    for (int k = 0; k < 2; k++) {
+        VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+        if (vk.vkBeginCommandBuffer(cb[k], &bi)) goto out;
+        if (!k) reset(cb[k], q, 0, 2);   // both queries, before either is written
+        write(cb[k], VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, q, (uint32_t)k);
+        if (vk.vkEndCommandBuffer(cb[k])) goto out;
+        VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb[k]};
+        pthread_mutex_lock(&V.qmu); VkResult r = vk.vkQueueSubmit(V.q, 1, &si, f); pthread_mutex_unlock(&V.qmu);
+        if (r) goto out;
+        if (vk.vkWaitForFences(V.dev, 1, &f, VK_TRUE, 2000000000ull)) { VRED("timestamp probe: its submission did not finish in 2 s"); vk.vkQueueWaitIdle(V.q); goto out; }
+        ns[k] = now_ns();   // the submission wrote its timestamp and nothing else: it finished just before this
+        if (!k) { if (vk.vkResetFences(V.dev, 1, &f)) goto out; struct timespec ts = {0, (long)VKA_TS_SPAN_NS}; nanosleep(&ts, NULL); }
+    }
+    if (get(V.dev, q, 0, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) { m = vka_ts_measured(t[0] & mask, ns[0], t[1] & mask, ns[1]); *span_ms = (ns[1] - ns[0]) / 1e6; }
+out:
+    if (q) destroy(V.dev, q, NULL);
+    if (f) vk.vkDestroyFence(V.dev, f, NULL);
+    if (pool) vk.vkDestroyCommandPool(V.dev, pool, NULL);
+    return m;
+}
+static void ts_period_init(void) {
+    double reported = V.props.limits.timestampPeriod, span_ms = 0; const char *e = getenv("DM_VK_TS_PERIOD");
+    if (e && *e) {
+        double forced = atof(e);
+        if (forced > 0) { V.props.limits.timestampPeriod = (float)forced; VLOG("GPU timestamps: %.2f ns a tick (DM_VK_TS_PERIOD=%s; the driver reports %.2f)", forced, e, reported); }
+        else VLOG("GPU timestamps: the driver's %.2f ns a tick, not measured (DM_VK_TS_PERIOD=%s)", reported, e);
+        return;
+    }
+    if (!vka_ts_probe_wanted(V.driver_id == VK_DRIVER_ID_MESA_TURNIP, reported)) return;
+    int why = VKA_TS_KEEP; double measured = ts_period_measure(&span_ms), use = vka_ts_period(reported, measured, &why);
+    if (!(measured > 0)) { VLOG("GPU timestamps: the driver reports %.2f ns a tick; it could not be measured, so that is used", reported); return; }
+    if (why == VKA_TS_KGSL) {
+        V.props.limits.timestampPeriod = (float)use;
+        VLOG("GPU timestamps: the driver reports %.2f ns a tick, but its queries advance at %.2f (measured over %.0f ms): KGSL's 19.2 MHz counter, %.2f ns used "
+             "(DM_VK_TS_PERIOD=0: the driver's)", reported, measured, span_ms, use);
+    } else if (why == VKA_TS_UNKNOWN) VLOG("GPU timestamps: the driver reports %.2f ns a tick and its queries advance at %.2f (measured over %.0f ms), which is not "
+                                           "KGSL's 52.08 either: the driver's value is used (DM_VK_TS_PERIOD=<ns> sets another)", reported, measured, span_ms);
+    else VLOG("GPU timestamps: the driver's %.2f ns a tick holds (measured %.2f over %.0f ms)", reported, measured, span_ms);
+}
+// PEANUTS end
+
 // A fence for a submission whose timeline value the host signals (NULL: none could be made; the GPU signals it then). Taken before the queue lock: it waits while
 // the ring is full
 static VkFence tls_fence(void) {
