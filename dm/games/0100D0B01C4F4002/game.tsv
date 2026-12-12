@@ -1,0 +1,41 @@
+# Game profile of METAL GEAR SOLID 4: Guns of the Patriots (Master Collection Vol. 2, program 2 of its application; Switch, v0). Started from the draft scripts/build_ipa_from_nsp.py writes, then checked by running it: see README.md
+# 0100D0B01C4F4002, SDK 18
+
+# ---- Identity ----
+title_id	0100D0B01C4F4002
+program_id	0100D0B01C4F4002
+
+# ---- App ----
+name	METAL GEAR SOLID 4: Guns of the Patriots
+ipa	MetalGearSolid4.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	?	main=3e7443aca182388f98e13069311fb51f	sdk=f118ae1c2e7728471aaf1a0d58484968
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# every module main imports from
+modules	main sdk
+romfs_marker	jp/dat_uncompressed.2.pak
+zip_store	.bank:.bk2:.dar:.dld:.dlz:.pak:.slot:.ssp:.tgs:.ttf
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB − 544 MB of bss (counted as used memory): a 2816 MB heap region
+mem_reserve	0xe0000000
+mem_alias	0x10000000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	vfp_Switch=game
+shader_note	998 shaders: 983 in common/shaders/vfp_Switch.<n>.pak (the game's VPAK shader archives, read by shader_split.py vpak_shaders) and 15 in the binary
+# The launcher of the Master Collection starts the game with its region and language; without them the game takes the Japanese data of the update (config/mgs4.ini region = jp). ww is the multilingual pack, which the game mounts itself (romdlc1:)
+game_args	--region ww --lang en
+# One frame per display tick whatever the game asks (it asks for interval 2 on the Switch): the engine steps its logic by time, as its 60 fps modes on the other platforms
+present_interval	display
+# The launcher offers the frame limit; 60 is no limit
+fps_limit	60
+# Reviewed rates: 30 and 60
+fps_modes	30,60
