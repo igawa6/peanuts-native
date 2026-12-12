@@ -44,6 +44,37 @@ static void reset_sections(void) {
     free(g_force_hits); g_force_hits = NULL;
 }
 
+static unsigned init_order[4], init_n;
+static void init_main(void) { init_order[init_n++] = 1; }
+static void init_subsdk(void) { init_order[init_n++] = 2; }
+static void init_sdk(void) { init_order[init_n++] = 3; }
+static void init_nro(void) { init_order[init_n++] = 99; }
+
+static void test_module_init_order(void) {
+    module_t modules[] = {
+        {.name = "main", .base = (uint8_t *)((uintptr_t)init_main - 1), .init = 1},
+        {.name = "subsdk0", .base = (uint8_t *)((uintptr_t)init_subsdk - 1), .init = 1},
+        {.name = "sdk", .base = (uint8_t *)((uintptr_t)init_sdk - 1), .init = 1},
+        {.name = "nro", .base = (uint8_t *)((uintptr_t)init_nro - 1), .init = 1, .nro = 1},
+    };
+    g_mod = modules;
+    g_nmod = sizeof modules / sizeof modules[0];
+
+    unsetenv("DM_INIT_ORDER_REVERSE");
+    init_n = 0;
+    run_module_inits();
+    assert(init_n == 3 && init_order[0] == 1 && init_order[1] == 2 && init_order[2] == 3);
+
+    setenv("DM_INIT_ORDER_REVERSE", "1", 1);
+    init_n = 0;
+    run_module_inits();
+    assert(init_n == 3 && init_order[0] == 3 && init_order[1] == 2 && init_order[2] == 1);
+
+    unsetenv("DM_INIT_ORDER_REVERSE");
+    g_nmod = 0;
+    g_mod = NULL;
+}
+
 // Failures run in a child, so duplicate rejection and the hard stub limit are checked without killing the suite.
 static void expect_abort(int duplicate) {
     pid_t pid = fork(); assert(pid >= 0);
@@ -59,6 +90,8 @@ static void expect_abort(int duplicate) {
 }
 
 int main(void) {
+    test_module_init_order();
+
     // Empty/missing sections must still give misses after lazy initialization.
     assert(!hle_implements("absent")); assert(!hle_implements("absent"));
     force_init(); assert(!force_lookup("absent")); reset_sections();

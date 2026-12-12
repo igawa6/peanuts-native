@@ -393,6 +393,13 @@ To enroll a cut for any game's own module:
 
 ## Relocations and module layout
 
+### Guest constructors run before the SDK initializes its streams
+
+- **Symptom:** The game crashes inside `std::basic_ostream::sentry` during `main`'s `DT_INIT`: the SDK's `std::cout` has a null vtable and the read faults at `-0x18` on both stock and custom Vulkan drivers.
+- **Cause:** The host calls `DT_INIT` in forward module load order (`main`, `subsdk*`, `sdk`). Horizon's `rtld` initializes modules from the tail of the list (`sdk` first), so the SDK initializes its C++ streams before dependent modules' static constructors can use them.
+- **Fix:** `DM_INIT_ORDER_REVERSE=1` makes `run_module_inits` in `dm/host/loader.c` call mapped modules' `DT_INIT` in reverse load order (`sdk` first, then `subsdk*`, then `main`), keeping NRO constructors deferred until load. Default stays forward order (`0`) so existing games are unchanged; a game profile can expose and recommend it as an option. Covered by `test_module_init_order` in `dm/host/tests/t_symbols.c`.
+- **Found on:** LUNARiA -Virtualized Moonchild- 1.0.0 (`010020901D47E000`, `main+0x1957b8` -> `sdk+0x50e504`).
+
 ### Packed relative relocations (DT_RELR)
 
 - **Symptom:** every pointer in `.data` / the GOT is a module offset, crashes everywhere.

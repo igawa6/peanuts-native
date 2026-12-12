@@ -1,0 +1,7 @@
+format	1
+# LUNARiA -Virtualized Moonchild- (010020901D47E000): the rewriter's patches of this game's own builds.
+# v0 1.0.0 main: Prototype's LightEvent wrapper at main+0x203f0c discards its timeout argument on the timed branch and passes
+# TimeSpan 0 (mov x1, xzr at main+0x203f18) to the SDK, so worker thread 0x1002 polls continuously between signals (91% of one core).
+# Replace the zero timeout with 1,048,576 ns (movz x1, #16, lsl #16); the SDK still wakes early on a signal and the untimed branch is unchanged.
+cut	eb351bc21d51d1079d59564f4293a60f	0x203f18	e1031faa	0102a0d2	Prototype timed LightEvent wrapper: mov x1, xzr -> movz x1, #16, lsl #16 (1,048,576 ns)
+binding	what=timed LightEvent wait sleeps up to 1.05 ms instead of polling with timeout 0	now=build	goal=engine	purpose=power	why=the Prototype LightEvent wrapper at main+0x203f0c discards the caller timeout and passes 0; the same wrapper appears in other Prototype titles

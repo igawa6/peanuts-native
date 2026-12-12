@@ -287,6 +287,9 @@ OPTION_LEDGER = [   # (title ID, row, entry)
      'retire': "replay: an image made and uploaded for a pool slot before the first draw or dispatch that samples it, for every game, so no profile needs every registered texture made"}),
     ('0100CBF022E18000', 'DM_NBA_MYCAREER_OFFLINE', {'class': 'choice', 'what': "option_patch words that keep MyCAREER on the game's own offline code: the menu, save, build editor and save-load stops go through, and the chapter that would enter the online City plays the career's next scheduled game instead (MyCareer_PlayNextGame)",
      'why': "a player option, off by default: without a network the game refuses MyCAREER and a loaded career waits for the City's world server for good; the option trades the City, its story scenes and online rewards for an offline season"}),  # PEANUTS
+    ('010020901D47E000', 'DM_INIT_ORDER_REVERSE', {'class': 'repair', 'what': "calls mapped modules' DT_INIT in reverse load order, from sdk to main (loader.c run_module_inits), offered as an option and recommended on every driver",
+     'why': "main's static constructor writes to the SDK's std::cout at main+0x1957b8 before sdk's DT_INIT has initialized its streams, faulting at sdk+0x50e504 (-0x18) on both stock and custom Vulkan drivers",
+     'retire': "host loader: reverse DT_INIT order matching Horizon rtld by default once verified across release games"}),
 ]
 _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 ThreadedStreamBuffer rule makes the load-acquires for every Unity 2018 module (patch_nso.py unity_tsb_sites), "
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
@@ -294,6 +297,8 @@ _NIER = {'class': 'enhance', 'why': '60 fps and its dynamic-resolution floor: th
 PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why'[, 'retire': a repair's only]})
     ('0100152000022000', 'extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records',
      {'class': 'enhance', 'why': "a mod's content (extra cups and tracks), not a repair, although its purpose says runtime; it is to move to a mod library (P5)"}),
+    ('010020901D47E000', 'timed LightEvent wait sleeps up to 1.05 ms instead of polling with timeout 0',
+     {'class': 'compat', 'why': "the game's own Prototype LightEvent wrapper at main+0x203f0c discards the caller timeout and passes TimeSpan 0 (mov x1, xzr at main+0x203f18) to the SDK timed wait, so worker thread 0x1002 spins continuously between signals (91% of one core; AYN Odin2 Portal A/B on Turnip 27.0.0-R2: SoC 65-78 C before vs 51-53 C after at 59.3 fps)"}),
     ('010029B0118E8000', 'frame limiter spin: its branch back cut', {'class': 'enhance', 'why': "the engine's 30 fps spin cut so the host's pacing and its 60 fps frame time hold"}),
     ('01002B00111A2000', '60 fps frame step: the KIDS frame task and frame-rate block', {'class': 'enhance', 'why': '60 fps: the console runs it at 30'}),
     ('0100346017304000', 'KTGL frame limiter threshold: 0 at one vsync a frame', {'class': 'enhance', 'why': 'the frame limiter let through at one vsync a frame: a higher frame rate than the console'}),

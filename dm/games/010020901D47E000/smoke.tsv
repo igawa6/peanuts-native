@@ -1,0 +1,10 @@
+# Boot smoke route for LUNARiA -Virtualized Moonchild- (010020901D47E000, 1.0.0 v0).
+# Measured on Android (AYN Odin2 Portal, Turnip 27.0.0-R2, DM_INIT_ORDER_REVERSE=1, commit bfc25de7e560):
+# frame 1700 presented at 31.07 s (59.3 fps steady state), reaching menus and opening dialogue with A presses from frame 600.
+save	new
+keys	f600:A*10/60
+secs	75
+reach	1800@40
+window	40	25
+shots	30,50,70
+hang	20

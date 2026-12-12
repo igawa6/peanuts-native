@@ -1,0 +1,41 @@
+# LUNARiA -Virtualized Moonchild-, 1.0.0 (v0), Nintendo SDK 16.2.4.
+# Format: see dm/games/README.md
+
+# ---- Identity ----
+title_id	010020901D47E000
+program_id	010020901D47E000
+
+# ---- App ----
+name	LUNARiA -Virtualized Moonchild-
+ipa	LUNARiAVirtualizedMoonchild.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	1.0.0	main=eb351bc21d51d1079d59564f4293a60f	subsdk0=091bc184412bfb0ec5e395eafa4f7dd1	sdk=12f161039300861f1054371f0e36b8c9
+package	v0
+shader_versions	v0
+# Verified with default-gate epoch 2 switches (DM_VK_IMG_DECL_REMAKE=1, DM_VK_IMG_DEAD=1, DM_VK_TEX_LINGER_FRESH=1) over an 11.1-minute Turnip 27.0.0-R2 run on AYN Odin2 Portal.
+baseline	2
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	SHADER.PAK
+
+# ---- Memory ----
+# Verified on AYN Odin2 Portal (Turnip 27.0.0-R2, commit bfc25de7e560): [mem] heap 2.53 GB (region 2.75 GB), [game] Heap 55MB/160MB, peak footprint 2,211 MiB.
+mem_reserve	0xe0000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+
+# ---- Shaders ----
+shader_groups	/SHADER.PAK=shader
+shader_note	LUNARiA -Virtualized Moonchild- shaders
+
+# ---- Options ----
+# README.md#found-on-this-game and peanuts-docs/reference/rewriter.md#guest-constructors-run-before-the-sdk-initializes-its-streams:
+# main's static constructor writes to std::cout before sdk's DT_INIT initializes its streams, crashing at sdk+0x50e504 on both stock and custom Vulkan drivers.
+option	DM_INIT_ORDER_REVERSE	Start the SDK first	Runs module constructors from sdk to main so SDK globals such as std::cout are initialized before main's constructors run.	restart
+# README.md#found-on-this-game: required to boot past main's static constructors on every driver.
+recommend	any	option.DM_INIT_ORDER_REVERSE=on
