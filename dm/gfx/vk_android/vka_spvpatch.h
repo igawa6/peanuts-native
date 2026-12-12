@@ -65,6 +65,10 @@ uint32_t *vka_spv_table_pool(const uint32_t *w, size_t nw, const vka_tabpool *t,
 // PEANUTS(upstream-candidate): preserve the rounding of arithmetic feeding a translated FragDepth store. NULL if no decorations are needed.
 uint32_t *vka_spv_precise_depth(const uint32_t *words, size_t count, size_t *out_count);
 
+// PEANUTS(upstream-candidate): a vertex shader that stores one value as both gl_Position.z and .w (geometry on the far plane) with z stored as twice that value, for a
+// pipeline with depth clamp (vka_pso.c). NULL when it has no such pair of stores.
+uint32_t *vka_spv_far_position(const uint32_t *words, size_t count, size_t *out_count);
+
 // PEANUTS begin: a pixel shader's warp shuffles inside a quad (the translator's ShuffleXor helper with index 1, 2 or 3, or its Shuffle helper, under a mask that keeps
 // every source lane in its quad) made quad swaps and broadcasts, which keep helper invocations (vka_spvpatch.c vka_spv_quad_shfl). A malloc'd copy (*out_nw words; *sites
 // the calls replaced); NULL with err empty when there is none, NULL with the reason in err when it cannot be rewritten

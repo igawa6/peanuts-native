@@ -1947,6 +1947,77 @@ done:
     return out;
 }
 
+// PEANUTS(upstream-candidate): a vertex shader that stores one value as both gl_Position.z and gl_Position.w puts its geometry on the far plane, and the guest's
+// GPU gives every draw of that geometry the same depth. On Adreno that depth comes out a little under the far depth, and a sky drawn into a G-buffer and again under
+// an EQUAL depth test fails that test in patches, with the position Invariant and its arithmetic NoContraction. Stored as 2 w instead (an exact product), z is past
+// the far plane in either depth mode and the pipeline's depth clamp (vka_pso.c pstate_fill) gives every draw the viewport's far depth. NULL when the shader has no such
+// pair of stores.
+uint32_t *vka_spv_far_position(const uint32_t *w, size_t nw, size_t *out_count) {
+    enum { CompositeInsert = 82, FMul = 133, BIPosition = 0, Two = 0x40000000 };
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] > 0x3fffff) return NULL;
+    uint32_t bound = w[3];
+    // per id: the pointee of a pointer type or a variable's pointer type; an integer constant's value; what it is (bits below)
+    enum { K_INT = 1, K_F32 = 2, K_CONST = 4, K_POSBLK = 8, K_POSVAR = 16, K_WHOLE = 32, K_LOADPOS = 64, K_INSZ = 128, K_FCONST = 256 };
+    uint32_t *pointee = calloc(bound, sizeof *pointee), *val = calloc(bound, sizeof *val), *two = calloc(bound, sizeof *two), *out = NULL;
+    uint16_t *kind = calloc(bound, sizeof *kind); uint8_t *comp = calloc(bound, 1);
+    size_t first_fn = 0, zat = 0, wat = 0, lab = 0, bad = 0;
+    uint32_t zval = 0, wval = 0, ftype = 0;
+    if (!pointee || !val || !two || !kind || !comp) goto done;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) goto done;
+        const uint32_t *a = w + i + 1;
+        if (op == OpFunction && !first_fn) first_fn = i;
+        if (!first_fn) {
+            if (op == OpTypeInt && len == 4 && a[0] < bound && a[1] == 32) kind[a[0]] |= K_INT;
+            else if (op == OpTypeFloat && len >= 3 && a[0] < bound && a[1] == 32) kind[a[0]] |= K_F32;
+            else if (op == OpTypePointer && len == 4 && a[0] < bound) pointee[a[0]] = a[2];
+            else if (op == OpVariable && len >= 4 && a[1] < bound && a[0] < bound) pointee[a[1]] = pointee[a[0]];
+            else if (op == OpConstant && len == 4 && a[0] < bound && a[1] < bound) {
+                if (kind[a[0]] & K_INT) { kind[a[1]] |= K_CONST; val[a[1]] = a[2]; }
+                else if (kind[a[0]] & K_F32) { kind[a[1]] |= K_FCONST; if (a[2] == Two && !two[a[0]]) two[a[0]] = a[1]; }
+            } else if (op == OpMemberDecorate && len == 5 && a[0] < bound && a[1] == 0 && a[2] == DecBuiltIn && a[3] == BIPosition) kind[a[0]] |= K_POSBLK;
+            else if (op == OpDecorate && len == 4 && a[0] < bound && a[1] == DecBuiltIn && a[2] == BIPosition) kind[a[0]] |= K_POSVAR;
+        } else if ((op == OpAccessChain || op == OpInBoundsAccessChain) && len >= 5 && a[1] < bound && a[2] < bound) {
+            uint32_t base = a[2], n = len - 4, c = UINT32_MAX;
+            const uint32_t *ix = a + 3;
+            for (uint32_t j = 0; j < n; j++) if (ix[j] >= bound || !(kind[ix[j]] & K_CONST)) goto next;
+            if (pointee[base] < bound && (kind[pointee[base]] & K_POSBLK) && val[ix[0]] == 0) c = n == 1 ? 4 : n == 2 ? val[ix[1]] : UINT32_MAX;
+            else if (kind[base] & K_POSVAR) c = n == 1 ? val[ix[0]] : UINT32_MAX;
+            if (c == 4) kind[a[1]] |= K_WHOLE;
+            else if (c < 4) { comp[a[1]] = (uint8_t)(c + 1); if (a[0] < bound) pointee[a[1]] = pointee[a[0]]; }
+        } else if (op == OpStore && len >= 3 && a[0] < bound) {
+            if (kind[a[0]] & (K_WHOLE | K_POSVAR)) { if (a[1] >= bound || !(kind[a[1]] & K_INSZ)) bad++; }   // only the depth mode's own z' = f(z, w) (vka_pso.c dm_gl_depth)
+            else if (comp[a[0]] == 3) { zat = i; zval = a[1]; ftype = pointee[a[0]]; }   // the last ones count: the translator first stores (0, 0, 0, 1)
+            else if (comp[a[0]] == 4) { wat = i; wval = a[1]; }
+        } else if (op == OpLabel) lab = i;
+        else if (op == OpLoad && len >= 4 && a[1] < bound && a[2] < bound && (kind[a[2]] & (K_WHOLE | K_POSVAR))) kind[a[1]] |= K_LOADPOS;
+        else if (op == CompositeInsert && len == 6 && a[1] < bound && a[3] < bound && (kind[a[3]] & K_LOADPOS) && a[4] == 2) kind[a[1]] |= K_INSZ;
+        else if ((op == OpCopyMemory || op == OpCopyMemorySized) && len >= 3 && a[0] < bound && (kind[a[0]] & (K_POSVAR | K_WHOLE) || comp[a[0]])) bad++;
+    next:
+        i += len;
+    }
+    // both in the module's last block (no branch after them), so they are the values rasterized; not a constant (a full-screen pass at (x, y, 1, 1)), whose z / w is exact
+    if (bad || !zat || !wat || zat < lab || wat < lab || zval != wval || zval >= bound || (kind[zval] & K_FCONST) || !first_fn || ftype >= bound || !(kind[ftype] & K_F32)) goto done;
+    uint32_t c2 = two[ftype], nb = bound, prod = nb++;
+    if (!c2) c2 = nb++;
+    size_t add = 5 + (two[ftype] ? 0 : 4);
+    out = malloc((nw + add) * sizeof *out);
+    if (!out) goto done;
+    size_t pos = 0;
+    memcpy(out, w, first_fn * sizeof *out); pos = first_fn;
+    if (!two[ftype]) { out[pos++] = 4u << 16 | OpConstant; out[pos++] = ftype; out[pos++] = c2; out[pos++] = Two; }
+    memcpy(out + pos, w + first_fn, (zat - first_fn) * sizeof *out); pos += zat - first_fn;
+    out[pos++] = 5u << 16 | FMul; out[pos++] = ftype; out[pos++] = prod; out[pos++] = zval; out[pos++] = c2;
+    memcpy(out + pos, w + zat, (nw - zat) * sizeof *out);
+    out[pos + 2] = prod;   // the z store's value
+    out[3] = nb;
+    *out_count = nw + add;
+done:
+    free(pointee); free(val); free(two); free(kind); free(comp);
+    return out;
+}
+
 // PEANUTS begin: warp shuffles of a pixel shader inside a quad as quad operations (vka_spv_quad_shfl; peanuts-docs/reference/shaders.md "Warp shuffles inside a quad read ended
 // helper lanes on Turnip"). The translator calls a helper of its own for SHFL (HelperFunctionManager.GenerateShuffleXor / GenerateShuffle: 4 parameters, value / index /
 // mask / valid pointer, one OpGroupNonUniformShuffle of lane ^ index (BFLY) or of (index & ~segment) | (lane & segment) (IDX)). With a constant index and a constant mask
