@@ -1,0 +1,52 @@
+# Game profile of MARVEL ULTIMATE ALLIANCE 3: The Black Order (Switch, base game v0 = 1.0.0). In bring-up
+# Format: see dm/games/README.md
+# Koei Tecmo (Team Ninja) on the older KTGL engine on NVN, SDK 6.5.0, as Fire Emblem: Three Houses (010055D009F78000): its sdk, GLSLC and NintendoSDK_movie modules have the same build IDs.
+# Modules main + subsdk0 (NintendoSDK_movie) + subsdk1 (GLSLC, NVN's runtime shader compiler) + sdk. Shaders: GLSLC outputs in SHADER/SHADERLIB/*.spkg and main (shader_split.py kt_shaders), plus run-time GLSLC compiles (captured).
+
+# ---- Identity ----
+title_id	010060700AC50000
+program_id	010060700AC50000
+
+# ---- App ----
+name	MARVEL ULTIMATE ALLIANCE 3: The Black Order
+ipa	MarvelUltimateAlliance3.ipa
+app_category	public.app-category.action-games
+
+# ---- Versions ----
+build	v0	1.0.0	main=f6a5b20e04316d196dc07c9fbf44cdf5	subsdk0=b9c00c0216af9b5b7f958ddbd25271c8	subsdk1=8d073b25b9abda677e6967cef9ef6070	sdk=b2872a7bcc589969fb7afb8e372414e4
+build	v524288	4.0.1	main=e853c44fdf18b88f435925ba22ead115	subsdk0=b9c00c0216af9b5b7f958ddbd25271c8	subsdk1=8d073b25b9abda677e6967cef9ef6070	sdk=b2872a7bcc589969fb7afb8e372414e4
+package	v524288
+shader_versions	v0
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	SOUND/Stream_Voice.ktsl2stbin
+zip_store	.decal:.g1n:.g1t:.grass:.ktsl2asbin:.ktsl2stbin:.mp4:.pefc:.pktf:.zl_
+
+# ---- Memory ----
+# guess: main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+# guess
+mem_alias	0x10000000
+# guess: Fire Emblem: Three Houses' values (same SDK and engine)
+mem_stack	0x10000000
+# guess
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+mem_used	0x7000000
+sys_resource	0x0
+# the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
+address_space	39
+
+# ---- Shader split ----
+shader_groups	/ACTION/=action /UI/=ui /STAGE/=stage /SCENARIO/=scenario /AI/=ai /Effect/=effect /STAGE_GADGET/=stagegadget /SHADER/=shader /EVENT/=event /SOUND/=sound /MOVIE/=movie /DATA/=data /FONT/=font /glslc_capture/=runtime
+shader_note	MARVEL ULTIMATE ALLIANCE 3 shaders
+
+# ---- Graphics ----
+# Render conditions on counters GPU work writes (README.md, "Rendering"; peanuts-docs/reference/rendering.md, "Render conditions on counters GPU work writes"):
+# without DM_VK_RC_GPU about 335 G-buffer draws a frame were skipped by render conditions and the level was dark
+option	DM_VK_RC_GPU	Level lighting fix	Lets the GPU decide which parts of a level are visible, so rooms and characters are lit instead of dark. Restart the game to apply.	restart
+# Recommended where it was measured (README.md, "Rendering"): AYN Thor, Adreno 740, Turnip T30 (PurpleVK 26.3.0-devel git-62ac221a33, driver version 0x06802063).
+# Qualcomm's system driver was not run with it
+recommend	driver.id=18	option.DM_VK_RC_GPU=on
