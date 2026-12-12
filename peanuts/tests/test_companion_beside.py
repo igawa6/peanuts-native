@@ -91,6 +91,21 @@ class Window(unittest.TestCase):
         self.assertIn('return game != null && pad && PeanutsPrefs.beside(game) && Companion.besideFree(game);', beside)
         self.assertIn('getBoolean("companion_beside", true)', read('dev/peanuts/PeanutsPrefs.java'))
 
+    def test_not_in_a_dual_run_without_a_companion(self):
+        # PN_DUAL_RTT allows the second screen before the runtime decides: with no companion the page beside the game and the menu's row stay as without it
+        comp = read('dev/peanuts/Companion.java')
+        self.assertIn('return dualRun && Bridge.rtStateSafe() != Bridge.RT_LOADED && !PeanutsPrefs.developerReadout(game);', comp)
+        self.assertIn('allowed && !dualOnly(game) &&', body(comp, 'static boolean besideFree('))
+        self.assertIn('if (!allowed || dualOnly(game))', comp)
+        # a companion that loads after decide() places the page again
+        self.assertIn('if (dual && state == Bridge.RT_PENDING) ui.postDelayed(() -> watchLoad(game), DECIDE_POLL_MS);', body(comp, 'private static void decide('))
+        watch = body(comp, 'private static void watchLoad(')
+        self.assertLess(watch.index('Bridge.RT_PENDING'), watch.index('CompanionBeside.update();'))
+        # only a page with a screen of its own takes the aux window, and only the page that set it clears it
+        page = read('dev/peanuts/CompanionPage.java')
+        self.assertIn('if (beside) return false;', body(page, 'private boolean ownScreen() {'))
+        self.assertIn('if (auxOwner != this) return;', body(page, 'private void auxClear() {'))
+
 
 class Menus(unittest.TestCase):
     def test_arrange_screens(self):

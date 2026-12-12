@@ -19,6 +19,12 @@ class EnvSwitches(unittest.TestCase):
         r = subprocess.run([sys.executable, str(REPO / 'dm/tools/env_switches.py'), '--check'], cwd=REPO, capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_fork_rows_live_readers(self):
+        kept = {l.split('\t')[0] for l in env_switches.fork_rows()}
+        self.assertIn('PN_GPU_FLOOR_BEAT', kept, 'read with env_int')
+        self.assertIn('PN_DUAL_SWAP', kept, 'read only with VKA_ENV (dm/peanuts/peanuts_dual.c)')
+        self.assertIn('PN_DUAL_TOUCH_RECT', kept, 'read only with vka_env_str')
+
 
 class LedgerOptions(unittest.TestCase):
     """A profile option row (game.tsv `option DM_...`) is named in docs_patches.py OPTION_LEDGER; that naming is not a read, so an option the host does not read gets no row"""

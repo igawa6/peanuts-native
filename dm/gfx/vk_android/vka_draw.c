@@ -19,6 +19,7 @@ static void fbl_pass_begin(void);   // PEANUTS: feedback loops (below, beside DY
 #include "vka_memu_abi.h"
 #include "vka_prepass.h"
 #include "vka_psosync.h"   // PEANUTS: which draws are not skipped while their pipeline is made in the background (draw_body)
+#include "../../peanuts/peanuts_dual.h"   // PEANUTS: PN_DUAL_RTT=1, direct 4-RTT dual-screen capture
 #include "vka_tbuf.h"   // PEANUTS: how a texel buffer is read: in place, through the CPU's copy or through a copy the GPU makes (tbuf_view)
 #include "../nvn/nvn_dirty.h"   // PEANUTS: static texel buffers (tbuf_static): the CPU's writes as the dirty tracker sees them
 #include "vka_wbfollow.h"
@@ -3341,6 +3342,19 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         vka_nan_inputs(g_cb, ims, bs, ts, m, tstats);
     }
     if (!rp_begin(rt, has_rt, sc, has_sc, d, sh, same_targets)) { g_skipped++; return; }   // PEANUTS(upstream-candidate): reuse the target comparison & colour store-op check
+    // PEANUTS begin: observe 4 pre-composite DS screen RTTs for direct dual-screen presentation (peanuts_dual.c)
+    if (pn_dual_wanted() && R.ncolor == 1 && R.cim[0] && sh[1]) {
+        vka_img *dt = NULL;
+        for (int i = 0; i < g_wk.n[1]; i++) {
+            const vka_res *x = &g_wk.r[1][i];
+            if (x->what == VKA_R_TEX && x->tid) {
+                vka_img *ti = vka_tex_id_img(x->tid, g_cb);
+                if (ti && (!dt || (ti->w == 256 && ti->h == 192) || (ti->w == 512 && ti->h == 384) || (ti->w == 1440 && ti->h == 1080))) dt = ti;
+            }
+        }
+        pn_dual_observe_draw(R.cim[0], R.cf[0], R.cext[0].width, R.cext[0].height, dt, (d->color.blend_en & 1) != 0, (int)d->blend[0].src_rgb, (int)d->blend[0].dst_rgb);
+    }
+    // PEANUTS end
     if ((R.df || R.sf) && !R.dread && depth_checked_pass != vka_n_rp && depth_sampled(sh, d)) {   // PEANUTS(upstream-candidate): a new pass needs its own scan
         vka_dread_act act = vka_dloop_action(1, depth_writes_d(d), V.fb_loop, VKA_ENV("DM_VK_DLOOP_KEEP", 0));   // PEANUTS: R.dloop / DM_VK_DLOOP_KEEP
         // PEANUTS begin: a pass just begun with a depth / stencil clear (its load op or a late clear) whose first draw samples that depth: the clear is ended first (vka_dfeed_split)
