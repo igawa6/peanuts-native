@@ -12,7 +12,16 @@
 #include <signal.h>
 #include <sys/prctl.h>
 #include <sys/uio.h>
+#include <pthread.h>
+static int test_pthread_mutex_lock(pthread_mutex_t *mu);
+#define pthread_mutex_lock(mu) test_pthread_mutex_lock(mu)
 #include "../../peanuts/peanuts.c"
+#undef pthread_mutex_lock
+static __thread unsigned n_rd_lock;
+static int test_pthread_mutex_lock(pthread_mutex_t *mu) {
+    if (mu == &g_rd_mu) n_rd_lock++;
+    return pthread_mutex_lock(mu);
+}
 // the overlay graph (peanuts_frametime.c, peanuts_graph.c) has tests of its own (t_peanuts_frametime, t_peanuts_graph); built as if for Android those files want jni.h
 void pn_ft_note(void) {}
 void pn_graph_frame(void) {}
@@ -146,18 +155,28 @@ int main(int argc, char **argv) {
     else {
         memset(g, 0x5a, len); rt_ranges_refresh();
         uint32_t v = 0;
-        check(rt_range_has((uint64_t)(uintptr_t)g + 0x100, 4) && rt_mem_read(NULL, (uint64_t)(uintptr_t)g + 0x100, &v, 4) == 1 && v == 0x5a5a5a5a, "a guest range is read from the cache");
+        check(rt_range_has((uint64_t)(uintptr_t)g + 0x100, 4, 0) && rt_mem_read(NULL, (uint64_t)(uintptr_t)g + 0x100, &v, 4) == 1 && v == 0x5a5a5a5a, "a guest range is read from the cache");
         munmap(g, len);   // the game gives the memory back; the cache still has the range
         v = 7;
         int got = rt_mem_read(NULL, (uint64_t)(uintptr_t)g + 0x100, &v, 4);
         check(got == 0 && atomic_load(&g_rd_faults) == 1, "the range unmapped under the cache: the read fails, the process lives");
-        check(!rt_range_has((uint64_t)(uintptr_t)g + 0x100, 4), "and the cache was read again: the range is gone from it");
+        check(!rt_range_has((uint64_t)(uintptr_t)g + 0x100, 4, 0), "and the cache was read again: the range is gone from it");
         uint8_t *g2 = mmap(g, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
         prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)g2, len, (unsigned long)"nxnative guest");
         memset(g2, 0x33, len);
         check(rt_mem_read(NULL, (uint64_t)(uintptr_t)g + 0x100, &v, 4) == 1 && v == 0x33333333, "mapped again, it reads again");
         mprotect(g2, len, PROT_NONE); rt_ranges_refresh(); mprotect(g2, len, PROT_READ); rt_ranges_refresh(); mprotect(g2, len, PROT_NONE);
         check(rt_mem_read(NULL, (uint64_t)(uintptr_t)g + 0x100, &v, 4) == 0 && atomic_load(&g_rd_faults) == 2, "made inaccessible under the cache: the same");
+        mprotect(g2, len, PROT_READ); rt_ranges_refresh();
+        uint64_t address = (uint64_t)(uintptr_t)g2 + 0x100;
+        check(rt_mem_read(NULL, address, &v, 4) == 1, "a guarded read warms the last readable range");
+        unsigned locks = n_rd_lock;
+        check(rt_mem_read(NULL, address + 4, &v, 4) == 1 && v == 0x33333333 && n_rd_lock == locks,
+              "a second guarded read in the range skips the range table lock");
+        mprotect(g2, len, PROT_NONE); rt_ranges_refresh();
+        locks = n_rd_lock;
+        check(rt_mem_read(NULL, address, &v, 4) == 0 && n_rd_lock > locks && atomic_load(&g_rd_faults) == 2,
+              "after a refresh the guarded path does not reuse an old range");
         v = 1; int after = rt_mem_read(NULL, (uint64_t)(uintptr_t)image + 8, &v, 4);
         check(after == 1 && v == 0, "the tick thread's reads go on afterwards (a second fault would not be blocked)");
     }
