@@ -26,8 +26,12 @@ zip_store	.assets:.dat:.mp4:.png:.resource:.ress
 
 # ---- Memory ----
 # main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
-mem_reserve	0x100000000
+# Horizon's 2 GB stack region for a 39-bit process (the NPDM's type 3), not the default 256 MB: nn::os places each thread stack (8 MB for Unity's workers) at a random address there, and
+# the 8 MB workers alive grow during play (6 after loading, 13 after 57 minutes); with 256 MB MapAliasStack found no place and aborted (README.md, Memory).
+# mem_reserve grows by the same 1.75 GB, so the heap region stays 3.25 GB: mem_reserve = 0x10000000 + mem_alias + mem_stack + 0xD0000000
+mem_reserve	0x170000000
 mem_alias	0x10000000
+mem_stack	0x80000000
 # the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
 sys_resource	0x0
 # the rewritten main, subsdk0 and sdk come to 90.7 MB, above the default 64 MB: profile_guess.mem_used's rule (the image rounded to 2 MB, plus 4 MB), as Cuphead's
