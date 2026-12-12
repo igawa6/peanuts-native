@@ -42,6 +42,8 @@ typedef struct { uintptr_t base, end, mem; _Atomic uint8_t *state; _Atomic uint6
 static _Atomic(range_t *) g_blk[NBLK];
 static inline range_t *rg(int i) { return &atomic_load_explicit(&g_blk[i >> BLK_SHIFT], memory_order_acquire)[i & (BLK - 1)]; }
 static _Atomic int g_nr;
+static _Atomic uint64_t g_wgen[1024];   // ranges added, by the 1 MiB blocks they touch (prep_write)
+static _Atomic int g_wadd;                // a range is being added: live, g_wgen not moved yet (prep_write keeps and uses nothing)
 static uintptr_t g_pg, g_shift;
 // Protection changes in blocks of this many bytes, aligned to it, less one (DM_DIRTY_BLOCK_KB; 0 = by the page). Android's GPU memory is mapped by the kernel driver, and such maps never merge
 // again once mprotect has split them: page-by-page tracking left a mapping per page ever protected, and Mario Kart World reached the system's limit of 65,530 mappings a process
@@ -190,16 +192,29 @@ static void release_pages(range_t *r, uintptr_t p, uintptr_t q, _Atomic uint64_t
     }
 }
 static void prep_write(void *addr, size_t len) {
-    uintptr_t a = (uintptr_t)addr, e = a + len; int n = atomic_load(&g_nr);
+    uintptr_t a = (uintptr_t)addr, e = a + len;
     if (!len) return;
-    for (int i = 0; i < n; i++) {
+    // The ranges that overlap the 8 MiB a recent call fell in, kept per thread until a range is added there (g_wgen): nvnCommandBufferAddCommandMemory asks for pieces of
+    // the same command memory all the time (some 130 a frame), and each looked at every range (Tears of the Kingdom: 2,800). A range being added while this looks has no
+    // protected page yet; one that went is told by its live flag, and one in its slot since by its bounds
+    enum { KEEP = 64, KMAX = 8, WIN = 8 };   // WIN: MiB. A call asks for all that is left of the game's block (Tears of the Kingdom: up to 4 MiB)
+    static _Thread_local struct { uintptr_t w; uint64_t gen; int n, ix[KMAX]; } kept[KEEP];
+    uintptr_t w = a >> 20; int can = !atomic_load_explicit(&g_wadd, memory_order_acquire) && e <= (w + WIN) << 20; typeof(kept[0]) *k = &kept[w & (KEEP - 1)];
+    uint64_t rgen = 0; for (int b = 0; b < WIN; b++) rgen += atomic_load_explicit(&g_wgen[(w + b) & 1023], memory_order_acquire);
+    int n = atomic_load(&g_nr);   // after rgen: a range added since either counts here or makes this answer stale
+    int hit = can && w && k->w == w && k->gen == rgen, nf = 0, fx[KMAX]; uintptr_t wl = can ? w << 20 : a, we = can ? (w + WIN) << 20 : e; if (hit) n = k->n;
+    for (int j = 0; j < n; j++) {
+        int i = hit ? k->ix[j] : j;
         range_t *r = rg(i);
-        if (!live_at(i) || e <= r->base || a >= r->end) continue;   // PEANUTS(upstream-candidate): every overlapping range, as before eeeedd52's nprot skip (#618, release_pages)
+        if (!live_at(i)) continue;
+        if (!hit && we > r->base && wl < r->end) { if (nf < KMAX) fx[nf] = i; nf++; }
+        if (e <= r->base || a >= r->end) continue;   // every overlapping range, as before eeeedd52's nprot skip (#618, release_pages)
         uintptr_t lo = a > r->base ? a : r->base, hi = e < r->end ? e : r->end;
         uintptr_t p = (lo - r->base) >> g_shift, q = (hi - 1 - r->base) >> g_shift;
         if (g_bmask) block_bounds(r, &p, &q);
         release_pages(r, p, q, &g_preps);
     }
+    if (!hit && can && nf <= KMAX) { k->w = w; k->gen = rgen; k->n = nf; memcpy(k->ix, fx, sizeof fx); }
 }
 
 // For the crash report (a write fault no hook claimed): every range, live or retired, that covers the address, with the page's state, generation and whether it was ever
@@ -267,7 +282,10 @@ void nvn_dirty_add_range(const void *mem, size_t size) {
     r->base = base; r->end = end; r->mem = (uintptr_t)mem; r->state = state; r->gen = gen; r->ever = ever; atomic_store(&r->red, 0);
     atomic_store_explicit(&r->born, atomic_fetch_add(&g_now, 1) + 1, memory_order_relaxed); atomic_fetch_add(&g_now, 1);   // PEANUTS: published by the release store of live below; stamps taken from now on are past it
     if (slot == n) atomic_store(&g_nr, n + 1);
+    atomic_fetch_add(&g_wadd, 1);
     atomic_store_explicit(&r->live, 1, memory_order_release);
+    for (uintptr_t b = base >> 20, c = 0; b <= (end - 1) >> 20 && c < 1024; b++, c++) atomic_fetch_add_explicit(&g_wgen[b & 1023], 1, memory_order_release);   // prep_write
+    atomic_fetch_sub(&g_wadd, 1);
     pthread_mutex_unlock(&g_slot_mu);
 }
 // Pool destruction: first restore still-protected pages to writable (the pool memory may be reused for something else once returned to the game), then mark invalid

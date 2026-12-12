@@ -269,13 +269,14 @@ void vka_tex_alias_stats(char *b, size_t n) {
 }
 // PEANUTS(upstream-candidate): a removed mapping invalidates the memo entries for its serial's bucket.
 // Image replacement and retirement still invalidate every bucket, since an image can have several serials.
-static vksm_epochs g_tmap_gen;
+static vksm_epochs g_tmap_gen; static _Atomic uint64_t g_regver;   // textures and samplers registered (vka_tex_bind_epoch)
+static _Atomic uint64_t g_mapdel;   // mappings removed (vka_tex_bind_epoch)
 static _Atomic uint32_t g_tgen, *g_tver, *g_sver;   // the recording thread's view memo: see unref_locked
 static _Atomic uint8_t *g_tisbuf;                   // per texture ID: registered as a buffer texture (vka_tex_id_is_buffer)
 static smap_ent *map_get(uint64_t s) { return vksm_get(&g_smap, s); }
 static void map_put(uint64_t s, vka_img *im) { vksm_put(&g_smap, s, im); }   // (no memory for a new key: the texture has no entry, so its next lookup makes its image again; the old image goes when its refs do)
 static void map_del(uint64_t s) {   // PEANUTS(upstream-candidate)
-    vksm_del_scoped(&g_smap, g_tmap_gen, s);
+    vksm_del_scoped(&g_smap, g_tmap_gen, s); atomic_fetch_add_explicit(&g_mapdel, 1, memory_order_release);
 }
 static void map_del_im(vka_img *im) { if (im && vksm_del_im(&g_smap, im)) atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release); }
 static int cpuw_take(uint64_t s, int add) {   // add: insert; else: remove and say whether it was there
@@ -1034,6 +1035,9 @@ static int gwf_may_hit(const gw_filt *f, uint64_t addr, uint64_t n) {
 }
 // PEANUTS end
 static uint64_t g_gw_done;   // PEANUTS: (under g_tmu) vka_done() as the last vka_tex_prepare read it for the done writes it dropped (vka_tex_gw_tbuf_pending)
+// The answer to "is any storage texel buffer's store pending at all" (vka_tex_gw_tbuf_pending over every address), asked several times a draw: kept until a
+// write is added or a prepare drops the done ones. -1: not known. Written under g_tmu
+static _Atomic int g_gw_tb_any = -1;
 static _Atomic int g_gw_tb;   // PEANUTS: the entries of g_gw that are a storage texel buffer's stores (GW_OPAQUE with value 1: vka_tex_gw_tbuf), so vka_tex_gw_tbuf_pending need not look when there is none. Changed under g_tmu
 static _Atomic uint64_t g_gw_other;   // PEANUTS: writes to g_gw that are not inline updates (copies, fills, opaque writes, raw global stores): a shadow of a uniform buffer made before one is stale (vka_ub_defer.h memo)
 uint64_t vka_tex_gw_other(void) { return atomic_load_explicit(&g_gw_other, memory_order_relaxed); }
@@ -1043,6 +1047,7 @@ static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t va
     if (!n) return;
     vka_tbuf_wrote(dst, n);   // (images of buffer textures over it are copied again at their next use)
     pthread_mutex_lock(&g_tmu);
+    atomic_store_explicit(&g_gw_tb_any, -1, memory_order_relaxed);
     if (g_ngw == g_gwcap) { g_gwcap = g_gwcap ? 2 * g_gwcap : 256; g_gw = realloc(g_gw, (size_t)g_gwcap * sizeof *g_gw); }
     if (kind == GW_OPAQUE)   // the same range again in this submission (a storage buffer bound by draw after draw): one entry, at the newest place
         for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16 && !g_gw[i].fence; i--) if (g_gw[i].kind == GW_OPAQUE && g_gw[i].lo == dst && g_gw[i].hi == dst + n) {
@@ -1077,6 +1082,8 @@ int vka_tex_gw_tbuf_pending(uint64_t addr, uint64_t n) {
     // (none kept: nothing to look for. Most games never store through a texel buffer, and this is asked for every read-only texel buffer of every draw. The stores
     // are recorded by the thread that asks, so a count read as 0 here is 0)
     if (!atomic_load_explicit(&g_gw_tb, memory_order_relaxed)) return 0;
+    int all = !addr && n == UINT64_MAX, any_ = all ? atomic_load_explicit(&g_gw_tb_any, memory_order_relaxed) : -1;
+    if (any_ >= 0) return any_;
     if (!gwf_may_hit(&g_gwtbf, addr, n)) return 0;   // PEANUTS: lock-free chunk filter
     pthread_mutex_lock(&g_tmu);
     // The newest completed fence as this submission's prepare read it (g_gw_done), not as it is now: the fence watcher raises it at any moment, and an answer that
@@ -1084,6 +1091,7 @@ int vka_tex_gw_tbuf_pending(uint64_t addr, uint64_t n) {
     // textures over it are re-uploaded). So the answer changes at a prepare, or by a store this thread records
     uint64_t done = g_gw_done;
     for (int i = g_ngw - 1; i >= 0 && !r; i--) r = vka_tbuf_gw_pending(g_gw[i].lo, g_gw[i].hi, g_gw[i].fence, g_gw[i].kind == GW_OPAQUE && g_gw[i].value, addr, addr + n, done);
+    if (all) atomic_store_explicit(&g_gw_tb_any, r, memory_order_relaxed);
     pthread_mutex_unlock(&g_tmu);
     return r;
 }
@@ -1119,7 +1127,8 @@ int vka_tex_gml_take(VkDescriptorBufferInfo *bi) {   // 0 = no log free (the cal
     VRED_ONCE("more than %d raw global memory write logs in flight: stores of later draws are not followed into textures", GML_N);
     return 0;
 }
-static int img_by_mem(const void *a, const void *b) { uintptr_t x = (uintptr_t)(*(vka_img *const *)a)->mem, y = (uintptr_t)(*(vka_img *const *)b)->mem; return x < y ? -1 : x > y; }
+typedef struct { uint64_t lo, end, reach; vka_img *im; } gw_img;   // vka_tex_prepare's images by storage address
+static int gw_img_cmp(const void *a, const void *b) { uint64_t x = ((const gw_img *)a)->lo, y = ((const gw_img *)b)->lo; return x < y ? -1 : x > y; }
 static void gw_grow(void) { if (g_ngw == g_gwcap) { g_gwcap = g_gwcap ? 2 * g_gwcap : 256; g_gw = realloc(g_gw, (size_t)g_gwcap * sizeof *g_gw); } }
 typedef struct { uint64_t fence, lo[DMSH_GMEM_MAP_ENTRIES], hi[DMSH_GMEM_MAP_ENTRIES], bda[DMSH_GMEM_MAP_ENTRIES]; int nchunks; } gml_ctx;
 static void gml_entry(void *arg, int k) {   // the bitmap: table entry k (1 + the chunk's index, as gmem_map numbers them) was written through
@@ -3878,6 +3887,7 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
     dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, 1 << 20, id);
     if (!g_tver) g_tver = calloc(1 << 20, sizeof *g_tver);
     if (g_tver) atomic_fetch_add_explicit(&g_tver[id], 1, memory_order_release);
+    atomic_fetch_add_explicit(&g_regver, 1, memory_order_release);
     if (!g_tisbuf) g_tisbuf = calloc(1 << 20, 1);
     if (g_tisbuf) atomic_store_explicit(&g_tisbuf[id], t && (v && v->set_target ? v->target : t->d.target) == NVN_TEXTURE_TARGET_BUFFER, memory_order_release);
     pthread_mutex_unlock(&g_tmu);
@@ -3902,7 +3912,7 @@ void mtl_reg_samp(int id, const samp_par *p) {
     // PEANUTS: DM_VK_SAMP_LOG=1 (diagnostic, live): every sampler registration (ID with its pool's base, NVN wrap modes, filters, lod range), to tell a slot the game registers again from one it never changes
     if (VKA_ENV("DM_VK_SAMP_LOG", 0)) VLOG("sampler registered: ID %d wrap %d,%d,%d filter min %d mag %d lod %g..%g aniso %g compare %d", id, p->ws, p->wt, p->wr, p->minf, p->magf, p->lod_min, p->lod_max, p->aniso, p->cmp_mode);
     if (!g_sver) g_sver = calloc(4096 * 8, sizeof *g_sver);
-    if (g_sver) atomic_fetch_add_explicit(&g_sver[id], 1, memory_order_release);
+    if (g_sver) { atomic_fetch_add_explicit(&g_sver[id], 1, memory_order_release); atomic_fetch_add_explicit(&g_regver, 1, memory_order_release); }
     pthread_mutex_unlock(&g_tmu);
 }
 void mtl_set_tex_pool_n(int n) { (void)n; }
@@ -3952,8 +3962,9 @@ static VkComponentSwizzle swz1(int n) { return n >= 0 && n <= 5 ? (VkComponentSw
 // levels below (nvn_mtl.m fb_prepare, "Mip-chain pass sampling the level it renders" in peanuts-docs/reference/rendering.md). DKB fills its environment cube's mip chain level by level,
 // each drawn from the one above through a view of the whole chain; sampling the attached level is a feedback loop Vulkan leaves undefined (on Adreno: NaN texels, which bloom
 // spread into white blotches and black speckles over the whole level)
+static uint64_t g_fb_gen;   // changes of the open pass's targets (vka_tex_bind_epoch)
 static vka_img *g_fb_im[9]; static uint32_t g_fb_lv[9]; static int g_nfb;
-void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) { g_nfb = n > 9 ? 9 : n; for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; } }
+void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) { g_fb_gen++; g_nfb = n > 9 ? 9 : n; for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; } }
 // PEANUTS(upstream-candidate) begin: a mip-chain pass whose sampler pins one level samples that level alone (nxnative's fb_pinned_level, nvn_mtl.m; "Upsample pass reading
 // the level above the one it renders" in peanuts-docs/reference/rendering.md). The cut above assumes the pass downsamples. An upsample pass renders level n and reads level n + 1,
 // chosen by its sampler's LOD clamp (n + 1..n + 1); in the view of the levels below n Vulkan clamps that read to level n - 1, a sharper level, and the chain adds it back up:
@@ -5009,6 +5020,20 @@ VkSampler vka_samp_id_rec(int id, VkFormat fmt) {
 // PEANUTS: combined image+sampler descriptor memo for the recording thread (avoids separate buffer check, view lookup, frame/fence queries, and sampler lookup on cache hit)
 typedef struct { int tid, sid; uint8_t dim; uint32_t tver, sver, gen; vka_img *im; VkImageView v; VkSampler s; vksm_stamp stamp; } ismemo;
 static ismemo g_ism[4096];
+// A draw's textures looked up once: make_images (vka_draw.c) takes each from this memo, and the descriptors are written from that answer while this
+// number stands still: a texture or sampler registered (g_regver), an image made anew or let go (g_tgen, g_mapdel) and a change of the open pass's targets (in_fb) move it. Stamped with the frame and fence as vka_tex_img_samp_rec does
+uint64_t vka_tex_bind_epoch(void) { return (uint64_t)atomic_load_explicit(&g_tgen, memory_order_acquire) + atomic_load_explicit(&g_mapdel, memory_order_acquire) + atomic_load_explicit(&g_regver, memory_order_acquire) + g_fb_gen; }
+int vka_tex_img_samp_peek(int tid, int sid, uint8_t dim, uint64_t frame, uint64_t fence, VkImageView *out_v, VkSampler *out_s) {
+    if (tid <= 0 || tid >= (1 << 20) || sid < 0 || sid >= 4096 * 8 || !g_tver || !g_sver) return 0;
+    if (g_tisbuf && atomic_load_explicit(&g_tisbuf[tid], memory_order_acquire)) return 0;
+    ismemo *m = &g_ism[(((unsigned)tid * 131u) ^ ((unsigned)sid * 17u) ^ (unsigned)dim) & 4095];
+    if (m->tid != tid || m->sid != sid || m->dim != dim || m->gen != atomic_load_explicit(&g_tgen, memory_order_acquire) || m->tver != atomic_load_explicit(&g_tver[tid], memory_order_acquire)
+        || m->sver != (sid ? atomic_load_explicit(&g_sver[sid], memory_order_acquire) : 0) || !vksm_stamp_valid(g_tmap_gen, m->stamp) || in_fb(m->im)) return 0;
+    if (m->im->last_frame != frame) m->im->last_frame = frame;
+    if (m->im->last_fence != fence) m->im->last_fence = fence;
+    *out_v = m->v; *out_s = m->s;
+    return 1;
+}
 int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint64_t frame, uint64_t fence, VkImageView *out_v, VkSampler *out_s) {
     if (tid <= 0 || tid >= (1 << 20) || sid < 0 || sid >= 4096 * 8) return 0;   // PEANUTS(upstream-candidate): 32,768 sampler IDs, every pool's span (bindless_init_once)
     if (g_tisbuf && atomic_load_explicit(&g_tisbuf[tid], memory_order_acquire)) return 0;
@@ -5190,33 +5215,31 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
         // The images whose content comes from their storage, by start address, searched for each done write (hundreds a frame, thousands of images). The live images with
         // storage are kept sorted by address while none joins or leaves (g_live_gen; an image's storage address never changes): each submission with a done write sorted
         // all of them again (DM_VK_GW_SORT_KEEP, live, default 1; 0: filtered and sorted at each, as before). Which of them take part (from_mem, gpu_owned, vpool, a dead
-        // pool can change) is checked at each use, and the scan's reach (maxsz) is the largest of those that take part, as before; images at one address keep an order qsort
-        // does not promise either way
-        static vka_img **by; static int bycap, nall; static uint64_t by_gen = ~0ull; int nby = 0; uint64_t maxsz = 0, done = vka_done(); int k = 0, any = 0;
+        // pool can change) is checked at each use; images at one address keep an order qsort does not promise either way
+        // Each entry keeps its image's range and reach, the furthest end of the images up to it (an image's storage range never changes):
+        // the search ends at the first one that does not reach the write. It ended at the size of the largest image taking part, found by looking at every image in every
+        // submission with a done write: about 4 % of the replay thread's CPU in Hogwarts Legacy
+        static gw_img *by; static int bycap, nall; static uint64_t by_gen = ~0ull; uint64_t done = vka_done(); int k = 0, any = 0;
         g_gw_done = done;   // PEANUTS: what counts as done until the next prepare (vka_tex_gw_tbuf_pending)
-        int keep = VKA_ENV("DM_VK_GW_SORT_KEEP", 1) != 0;
+        atomic_store_explicit(&g_gw_tb_any, -1, memory_order_relaxed);
         #define GW_TAKES(im) ((im)->from_mem && !(im)->gpu_owned && (im)->mem && !(im)->vpool && !img_pool_dead(im))
         for (int i = 0; i < g_ngw && !any; i++) any = g_gw[i].fence && g_gw[i].fence <= done;
-        if (any) {
-            if (bycap < g_nlive) { bycap = g_nlive + 256; by = realloc(by, (size_t)bycap * sizeof *by); by_gen = ~0ull; }
-            if (keep) {
-                if (by_gen != g_live_gen) { nall = 0; for (int j = 0; j < g_nlive; j++) if (g_live[j]->mem) by[nall++] = g_live[j]; qsort(by, (size_t)nall, sizeof *by, img_by_mem); by_gen = g_live_gen; }
-                nby = nall; for (int j = 0; j < nby; j++) if (GW_TAKES(by[j]) && by[j]->L.size > maxsz) maxsz = by[j]->L.size;
-            } else {
-                by_gen = ~0ull;
-                for (int j = 0; j < g_nlive; j++) { vka_img *im = g_live[j]; if (GW_TAKES(im)) { by[nby++] = im; if (im->L.size > maxsz) maxsz = im->L.size; } }
-                qsort(by, (size_t)nby, sizeof *by, img_by_mem);
-            }
+        if (any && (by_gen != g_live_gen || !VKA_ENV("DM_VK_GW_SORT_KEEP", 1))) {
+            if (bycap < g_nlive) { bycap = g_nlive + 256; by = realloc(by, (size_t)bycap * sizeof *by); }
+            nall = 0; for (int j = 0; j < g_nlive; j++) if (g_live[j]->mem) by[nall++] = (gw_img){(uint64_t)(uintptr_t)g_live[j]->mem, (uint64_t)(uintptr_t)g_live[j]->mem + g_live[j]->L.size, 0, g_live[j]};
+            qsort(by, (size_t)nall, sizeof *by, gw_img_cmp); by_gen = g_live_gen;
+            for (int j = 0; j < nall; j++) by[j].reach = j && by[j - 1].reach > by[j].end ? by[j - 1].reach : by[j].end;
         }
         for (int i = 0; i < g_ngw; i++) {
             gw_t *w = &g_gw[i];
             if (!w->fence || w->fence > done) { g_gw[k++] = *w; continue; }
-            int lo = 0, hi = nby;   // the first image starting at or after the write's end
-            while (lo < hi) { int m = (lo + hi) / 2; if ((uint64_t)(uintptr_t)by[m]->mem < w->hi) lo = m + 1; else hi = m; }
-            for (int j = lo - 1; j >= 0 && (uint64_t)(uintptr_t)by[j]->mem + maxsz > w->lo; j--) {
-                vka_img *im = by[j]; uint64_t a = (uint64_t)(uintptr_t)im->mem;
-                if (w->lo >= a + im->L.size || im->gw_seen >= w->seq || im->gpu_owned) continue;
-                if (keep && !GW_TAKES(im)) continue;
+            int lo = 0, hi = nall;   // the first image starting at or after the write's end
+            while (lo < hi) { int m = (lo + hi) / 2; if (by[m].lo < w->hi) lo = m + 1; else hi = m; }
+            for (int j = lo - 1; j >= 0 && by[j].reach > w->lo; j--) {
+                if (w->lo >= by[j].end) continue;
+                vka_img *im = by[j].im;
+                if (im->gw_seen >= w->seq || im->gpu_owned) continue;
+                if (!GW_TAKES(im)) continue;
                 tex_t t = {0}; t.serial = im->serial; t.d = im->d; t.L = im->L; t.mem = (uint8_t *)im->mem;
                 if (im->track) upload_tracked(im, &t, cb); else upload_fill(im, &t, cb);
                 g_gw_late++; if (g_gw_late <= 8 || !(g_gw_late & (g_gw_late - 1))) VLOG("textures re-uploaded after a GPU write into their storage: %llu (uploads that applied pending GPU writes: %llu; pages raw global memory stores wrote: %llu)", (unsigned long long)g_gw_late, (unsigned long long)g_gw_over, (unsigned long long)g_gml_pages);

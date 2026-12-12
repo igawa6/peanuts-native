@@ -372,6 +372,7 @@ __attribute__((visibility("default"))) int nxhost_replay(int argc, char **argv) 
                 else o += 4096;
             }
         if (rep) printf("replay %d: %.1f MB of pool memory restored to the capture's in %.0f ms\n", index + rep, restored / 1048576.0, (mono() - tr0) / 1e6);
+        { void nvn_sync_assume(void); nvn_sync_assume(); }   // hle_nvn.c
         uint64_t fill0 = g_fill_n, prep_ns = 0, tw0 = 0;
         for (uint32_t s = 1; s <= nsub; s++) {
             uint64_t t0 = mono();

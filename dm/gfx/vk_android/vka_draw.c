@@ -1623,6 +1623,9 @@ static int g_class_nlog;
 static void class_note(const vka_shader *sh, int st, const vka_res *r, int tid, int storage) {
     static uint64_t seen[4096];
     if (g_class_nlog >= 64) return;   // PEANUTS(upstream-candidate)
+    // A bit in the shader for each binding already looked at, before the table: at 14,000 textures a frame its lookups, each on a cache line of
+    // its own, took 4.6 % of the replay thread (Tears of the Kingdom, Lookout Landing). On the replay thread only, like the table
+    if (r->binding < 64) { if (sh->class_seen >> r->binding & 1) return; ((vka_shader *)sh)->class_seen |= 1ull << r->binding; }
     int want = r->dim & DMSH_VK_DIM_SINT ? 2 : r->dim & DMSH_VK_DIM_UINT ? 1 : 0;
     uint64_t h = (sh->key ^ (uint64_t)st << 56 ^ (uint64_t)r->binding << 40 ^ (uint64_t)want << 38) | 1;
     uint32_t s = (uint32_t)(h * 0x9e3779b97f4a7c15ull >> 52);
@@ -1910,6 +1913,8 @@ static int csa_find(uint16_t binding, uint16_t elem, VkImageView *v, VkFormat *f
     return 0;
 }
 // PEANUTS end
+static int g_wk_once;   // bind_sets: the walk's textures were looked up already (make_images) and the answers hold
+static int wk_fast(const vka_res *r, int st, int i, VkImageView *v, VkSampler *s);
 static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const vka_res *r, int n, int pool, c0_at *c0) {
     int tbuf_gw = vka_tex_gw_tbuf_pending(0, UINT64_MAX);   // PEANUTS(upstream-candidate)
     for (int i = 0; i < n; i++) {
@@ -1968,6 +1973,12 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
         case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE: case VK_DESCRIPTOR_TYPE_SAMPLER: case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE: {
             int storage = r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; uint64_t ti_ = g_prof ? cntvct() : 0;
             VkImageView v = VK_NULL_HANDLE; VkSampler s = VK_NULL_HANDLE; VkImageLayout lay = VK_IMAGE_LAYOUT_GENERAL;
+            if (g_wk_once && wk_fast(r, st, i, &v, &s)) {
+                if (g_class_nlog < 64) class_note(sh, st, &r[i], r[i].tid, 0);
+                *ii = (VkDescriptorImageInfo){s, v, lay};
+                w->pImageInfo = ii; if (g_prof) { g_ps[4] += cntvct() - ti_; g_ps[5]++; }
+                break;
+            }
             // PEANUTS begin: combined image+sampler descriptor memo fast path
             if (r[i].desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && (r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid > 0 && !g_rtl_pass && !tex_peek_any()
                 && vka_tex_img_samp_rec(r[i].tid, r[i].sid, g_cb, r[i].dim, g_bs_frame, g_bs_fence, &v, &s)) {
@@ -2039,12 +2050,14 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
     return 1;
 }
 // Each stage's bindings, walked once a draw or dispatch (walk_all): the images first used are made from them (make_images), then set 0 is written from them (bind_sets)
-static struct { int n[VKA_NSTAGE], pool[VKA_NSTAGE], has_rw_img; char why[VKA_NSTAGE][200]; vka_res r[VKA_NSTAGE][VKA_DESC_MAX]; } g_wk;   // PEANUTS: VKA_DESC_MAX; PEANUTS(upstream-candidate): has_rw_img
+static struct { int n[VKA_NSTAGE], pool[VKA_NSTAGE], has_rw_img; char why[VKA_NSTAGE][200]; vka_res r[VKA_NSTAGE][VKA_DESC_MAX]; uint64_t seq, fseq, fep, ffr, ffe, fgen; uint8_t fh[VKA_NSTAGE][VKA_DESC_MAX]; struct { uint64_t key, gen; VkImageView v; VkSampler s; } f[VKA_NSTAGE][VKA_DESC_MAX]; } g_wk;   // PEANUTS: VKA_DESC_MAX; has_rw_img
+static int wk_fast(const vka_res *r, int st, int i, VkImageView *v, VkSampler *s) { if (r != g_wk.r[st] || !g_wk.fh[st][i] || g_wk.fep != vka_tex_bind_epoch()) return 0; *v = g_wk.f[st][i].v; *s = g_wk.f[st][i].s; return 1; }   // (the epoch again: a view looked up for an earlier binding of this draw can replace an image)
+static int wk_once(void) { return g_wk.fseq && g_wk.fseq == g_wk.seq && g_wk.fep == vka_tex_bind_epoch(); }   // g_wk.fh holds: those textures have images, none of them a target of the open pass
 static void walk_all(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE]) {
     uint64_t t0_ = g_prof ? cntvct() : 0;
     vka_texu_elem = VKA_ENV("DM_VK_TEXU_ELEM", 1);   // see vka_bind.h (live, A/B)
     if (vka_rs_on()) memset(g_rsx, 0, sizeof g_rsx);   // PEANUTS: (rs_fetch_fix sets it for the walk's draw or dispatch)
-    g_wk.has_rw_img = 0;   // PEANUTS(upstream-candidate)
+    g_wk.has_rw_img = 0; g_wk.seq++; g_wk_once = 0;
     for (int st = 0; st < VKA_NSTAGE; st++) {
         vka_shader *s = sh[st]; g_wk.n[st] = 0; g_wk.pool[st] = 0; if (!s) continue;
         g_wk.n[st] = vka_walk(&d->b, st, s->e, s->b, s->lib->h->ssbo_align, V.sb_align, rd_cb, NULL, g_wk.r[st], VKA_DESC_MAX /* PEANUTS */, &g_wk.pool[st], g_wk.why[st], sizeof g_wk.why[st]);
@@ -2250,6 +2263,7 @@ static void memu_bind_arena(void);
 static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], const vka_layout *lay, VkPipelineBindPoint bp, c0_at *c0) {
     uint64_t vka_frame(void);   // PEANUTS
     g_w.n = 0; g_bs_frame = vka_frame(); g_bs_fence = vka_fence_last();   // PEANUTS
+    g_wk_once = wk_once() && g_wk.ffr == g_bs_frame && g_wk.ffe == g_bs_fence && !g_rtl_pass;
     int any_pool = 0;
     uint64_t t1_ = g_prof ? cntvct() : 0;
     for (int st = 0; st < VKA_NSTAGE; st++) {
@@ -2303,11 +2317,24 @@ static void rs_fetch_fix(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) 
 // Images first used by a draw (from the walk, walk_all), or remade with storage use (vka_tex.c img_storage_upgrade): dry = only whether there is one
 static int make_images(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int dry) {
     int any = 0, tbuf_gw = vka_tex_gw_tbuf_pending(0, UINT64_MAX);   // PEANUTS: (d is read: the tables below)
+    // The textures looked up here for the descriptors too (g_wk.fh: vka_tex_img_samp_peek answered; valid while g_wk.fseq and wk_once say so). DM_VK_TEX_ONCE=0 (live): off
+    int once = dry && !g_rtl_pass && !tex_peek_any() && VKA_ENV("DM_VK_TEX_MEMO", 1) && VKA_ENV("DM_VK_TEX_ONCE", 1);
+    g_wk.fseq = 0;
+    if (once) {   // an answer of an earlier draw for the same stage and place holds too while nothing moved (fgen): two draws in three have their pixel shader's textures in common with the last
+        uint64_t vka_frame(void); uint64_t ep = vka_tex_bind_epoch(), fr = vka_frame(), fe = vka_fence_last();
+        if (ep != g_wk.fep || fr != g_wk.ffr || fe != g_wk.ffe || !g_wk.fgen) { g_wk.fgen++; g_wk.fep = ep; g_wk.ffr = fr; g_wk.ffe = fe; }
+    }
     for (int st = 0; st < VKA_NSTAGE; st++) {
         if (!sh[st]) continue;
         const vka_res *r = g_wk.r[st];
         // PEANUTS begin: single-pass image preparation over stage bindings
         for (int i = 0; i < g_wk.n[st]; i++) {
+            g_wk.fh[st][i] = 0;
+            if (once && r[i].what == VKA_R_TEX && r[i].desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && r[i].tid > 0 && r[i].tid < (1 << 20) && r[i].sid >= 0) {
+                uint64_t key = 1ull << 63 | (uint64_t)r[i].dim << 52 | (uint64_t)(uint32_t)r[i].sid << 20 | (uint64_t)(uint32_t)r[i].tid; typeof(g_wk.f[0][0]) *fp = &g_wk.f[st][i];
+                if (fp->key == key && fp->gen == g_wk.fgen) { g_wk.fh[st][i] = 1; continue; }
+                if (vka_tex_img_samp_peek(r[i].tid, r[i].sid, r[i].dim, g_wk.ffr, g_wk.ffe, &fp->v, &fp->s)) { fp->key = key; fp->gen = g_wk.fgen; g_wk.fh[st][i] = 1; continue; }
+            }
             if ((r[i].what != VKA_R_TEX && r[i].what != VKA_R_IMG) || !r[i].tid || r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER || r[i].desc == VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER) continue;
             int is_buf = vka_tex_id_is_buffer(r[i].tid);
             if (tbuf_gw && is_buf && r[i].desc != VK_DESCRIPTOR_TYPE_STORAGE_IMAGE && tbuf_img_gpu(r[i].tid, r[i].dim)) {   // PEANUTS(upstream-candidate)
@@ -2338,6 +2365,7 @@ static int make_images(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], in
         }
         // PEANUTS end
     }
+    if (once && !any) g_wk.fseq = g_wk.seq;
     return any;
 }
 
@@ -2432,10 +2460,11 @@ static int bar_hazard(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) {
     return 0;
 }
 static int depth_sampled(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) {
+    int once = wk_once();   // (a texture make_images found is no target of the pass)
     for (int st = 0; st < VKA_NSTAGE; st++) {
         if (!sh[st] || (st == 1 && d->rast_discard)) continue;
         const vka_res *r = g_wk.r[st];
-        for (int i = 0; i < g_wk.n[st]; i++) if ((r[i].what == VKA_R_TEX || r[i].what == VKA_R_TBUF) && r[i].tid && vka_tex_id_in_pass_rec(r[i].tid, r[i].dim) == 2) return 1;
+        for (int i = 0; i < g_wk.n[st]; i++) if ((r[i].what == VKA_R_TEX || r[i].what == VKA_R_TBUF) && r[i].tid && !(once && g_wk.fh[st][i]) && !vka_tex_id_is_buffer(r[i].tid) && vka_tex_id_in_pass_rec(r[i].tid, r[i].dim) == 2) return 1;   // (a buffer texture is never the depth target, and its check always took the table lock)
     }
     return 0;
 }

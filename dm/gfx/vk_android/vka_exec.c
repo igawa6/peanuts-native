@@ -1949,7 +1949,7 @@ static int mdi_rest(uint32_t op, const void *a, uint32_t size) {   // (a multi-d
 }
 static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk holds where it goes on)
     for (;;) {
-        op_hdr h; memcpy(&h, p, sizeof h);
+        op_hdr h; memcpy(&h, p, sizeof h); __builtin_prefetch(p + 256); __builtin_prefetch(p + 448);   // the records ahead, which this thread is the first to read since the game wrote them
         const void *a = p + 8;
         if ((h.op == OP_DRAW || h.op == OP_DRAW_IDX) && h.size >= 8 && mdi_rest(h.op, a, h.size)) { p += h.size; continue; }
         if (g_memu_cover && !memu_allowed(h.op) && !(h.op == OP_BARRIER && memu_cross())) g_memu_cover = 0;   // (mesh draws through compute: the look-ahead stopped here)
