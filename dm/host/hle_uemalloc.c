@@ -48,9 +48,19 @@ _Static_assert(sizeof k_lay / sizeof k_lay[0] == UE_NLAYOUT, "ue_malloc_row.h na
 enum { NSLOT = 32 };
 
 static plat_zone_t *g_zone;
-static _Atomic int64_t g_used, g_peak;   // bytes in use (usable sizes) and their high-water mark, for the [mem] line (one per 256 MB of new peak)
+// Bytes in use (usable sizes) and their high-water mark, for the [mem] line (one per 256 MB of new peak). In 16 shards on cache lines of their own, picked by the calling
+// thread's stack address, summed only when a shard grows past a 1 MB step. One counter that every allocation of every game thread added to was 12 % of the host's time on
+// LEGO Horizon Adventures' game threads (the tablet's profile: __aarch64_ldadd8_acq_rel under m_Malloc / m_Realloc, the line moving between cores). The sum is the same;
+// the peak is noticed up to 16 MB late, the [mem] line's 256 MB steps the same
+enum { USED_SHARDS = 16 };
+static struct { _Atomic int64_t v; char pad[64 - sizeof(int64_t)]; } g_used_sh[USED_SHARDS] __attribute__((aligned(64)));
+static _Atomic int64_t g_peak;
+static int64_t used_total(void) { int64_t s = 0; for (int i = 0; i < USED_SHARDS; i++) s += atomic_load_explicit(&g_used_sh[i].v, memory_order_relaxed); return s; }
 static void used(int64_t d) {
-    int64_t after = atomic_fetch_add(&g_used, d) + d, peak = atomic_load(&g_peak);
+    uintptr_t sp = (uintptr_t)__builtin_frame_address(0); unsigned i = (unsigned)((sp >> 16) ^ (sp >> 20)) & (USED_SHARDS - 1);   // (guest threads run on 64 KB stacks and more)
+    int64_t before = atomic_fetch_add_explicit(&g_used_sh[i].v, d, memory_order_relaxed);
+    if (d <= 0 || (before >> 20) == ((before + d) >> 20)) return;
+    int64_t after = used_total(), peak = atomic_load(&g_peak);
     while (after > peak && !atomic_compare_exchange_weak(&g_peak, &peak, after)) {}
     if (after > peak && after >> 28 != peak >> 28) LOG("[mem] Unreal heap (host malloc zone) up to %.2f GB in use", after / 1073741824.0);
 }
@@ -95,13 +105,13 @@ static void *realloc_aligned(void *p, size_t n, uint32_t a) {
 
 static void *m_Malloc(void *self, size_t n, uint32_t a) {
     (void)self; void *p = alloc(n, a);
-    if (!p) die("Unreal heap: out of memory (%zu bytes, alignment %u, %.2f GB in use)", n, a, atomic_load(&g_used) / 1073741824.0);
+    if (!p) die("Unreal heap: out of memory (%zu bytes, alignment %u, %.2f GB in use)", n, a, used_total() / 1073741824.0);
     return p;
 }
 static void *m_TryMalloc(void *self, size_t n, uint32_t a) { (void)self; return alloc(n, a); }
 static void *m_Realloc(void *self, void *p, size_t n, uint32_t a) {
     (void)self; void *q = realloc_aligned(p, n, a);
-    if (!q && n) die("Unreal heap: out of memory in Realloc (%zu bytes, alignment %u, %.2f GB in use)", n, a, atomic_load(&g_used) / 1073741824.0);
+    if (!q && n) die("Unreal heap: out of memory in Realloc (%zu bytes, alignment %u, %.2f GB in use)", n, a, used_total() / 1073741824.0);
     return q;
 }
 static void *m_TryRealloc(void *self, void *p, size_t n, uint32_t a) { (void)self; return realloc_aligned(p, n, a); }

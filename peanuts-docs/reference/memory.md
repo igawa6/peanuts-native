@@ -319,6 +319,14 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Found on:** [Tetris Effect: Connected](../../dm/games/0100DE501433A000/README.md) 2.0.2.2 on a OnePlus 13R (Snapdragon 8 Gen 3, Android 15), GitHub issue #455: `main+0x38bbc40` after an 8-byte request at `main+0x38bbc14`, refused at `main+0x3b17938`. The same pack ran for 10 minutes on an AYN Thor. Which allocator that phone's Android uses was not read from the device (open); the alignment check and the 8-byte size are in the game's code and the log.
 <!-- PEANUTS end -->
 
+### One in-use counter shared by every Unreal game thread (Android)
+
+- **Symptom:** in a CPU profile of an Unreal game on [the host allocator](#unreals-fmallocbinned3-replaced-by-the-host-allocator), `__aarch64_ldadd8_acq_rel` under `m_Malloc` and `m_Realloc` takes about 12 % of the game threads' time (LEGO Horizon Adventures, simpleperf on the tablet).
+- **Cause:** every allocation and free of every game thread added to one 64-bit counter of bytes in use (`g_used`, kept for the `[mem]` line), so its cache line moved between the cores at each call.
+- **Fix:** the count is kept in 16 shards on cache lines of their own, picked by the calling thread's stack address (`used`, `hle_uemalloc.c`), and summed (`used_total`) only when a shard grows past a 1 MB step and for the out-of-memory message. The sum is the same; a new peak is noticed up to 16 MB late, against the `[mem]` line's 256 MB steps.
+- **Found on:** LEGO Horizon Adventures 1.4.0 (a local profile, no page in this repository) on a Lenovo TB520FU.
+- **Check:** `t_ue_heap_alignment` (the sum of 1,000 changes from one thread and of 800,000 from 8 threads, the peak within 16 MB; summing half the shards fails every run). On the tablet (a build of `dev` 9a70c629 with this change and other open changes), LEGO Horizon Adventures started at a 40 cap and switched to 45 in game, 2 minutes of play: a `simpleperf` profile of the whole process over 10 s has no `__aarch64_ldadd8_acq_rel` sample on a game thread (all host code on the game thread 0.46 %), and the `[mem]` lines still report each 256 MB step (up to 1.00 GB).
+
 ### Unreal 5.6's page allocator never gives address space back
 
 - **Symptom:** `nn::diag` abort from `main+0x11bc`, no message, in the first battle, with about 1 GB mapped (FINAL FANTASY RESONANCE with DRAGON QUEST VII Reimagined's 2 GB region).
