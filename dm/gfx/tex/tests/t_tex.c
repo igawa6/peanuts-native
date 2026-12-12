@@ -281,8 +281,10 @@ static void bench_one(const char *tag, int fmt, uint32_t w, uint32_t h, size_t e
     free(st); free(lin);
 }
 static void bench(void) {
-    printf("B deswizzle speed on this PC (x86, cold sources, best of 6; not phone numbers)\n");
+    printf("B deswizzle speed on this machine (cold sources, best of 6)\n");
     bench_one("256x256 R8", 0x01, 256, 256, 0);
+    bench_one("128x128 RGBA8", 0x25, 128, 128, 0);
+    bench_one("256x256 BC1 (8B/blk)", 0x42, 256, 256, 0);
     bench_one("512x512 RGBA8", 0x25, 512, 512, 0);
     bench_one("1024x1024 RGBA8", 0x25, 1024, 1024, 0);
     bench_one("1024x1024 RGBA16F", 0x29, 1024, 1024, 0);
