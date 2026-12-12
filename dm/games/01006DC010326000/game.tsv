@@ -46,6 +46,11 @@ sys_resource	0x5000000
 # the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
 address_space	39
 
+# ---- Recommended settings ----
+# Background pipelines off (AYN Thor, Turnip T30, 2026-12-11): the dialogue after the beach fight draws its blurred beach backdrop once at its start. On a cold
+# run with them on, 5 draws skipped there while 2 pipelines were made left it black for the whole dialogue; a warm restart drew it. README.md
+recommend	any	pso_async=off
+
 # ---- Compatibility ----
 # checked with the newest default gates (DM_VK_IMG_DECL_REMAKE at epoch 1, DM_VK_IMG_DEAD and DM_VK_TEX_LINGER_FRESH at epoch 2): the note's Status
 baseline	2
