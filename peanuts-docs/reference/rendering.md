@@ -59,6 +59,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md); [Pokémon Brilliant Diamond](../../dm/games/0100000011D90000/README.md): the opening movie's YUV conversion uses GEQUAL against a new 1920×1080 depth texture that the game never clears. Metal supplied depth 1, discarding the movie; zero initialization restores it without a shader override.
 - **Check:** `t_clear_ds` poisons depth and stencil before calling the real initializer and checks both become zero; depth clear, stencil-view and upload-budget tests cover the related paths.
 
+### BC1 textures with transparent texels drawn opaque (Android)
+
+- **Symptom:** (Android, Vulkan) a HUD element drawn from a block-compressed texture has a black background where it should be see-through, flashes, or shows a block beside it. Mortal Kombat 1's meter bars in its story fights.
+- **Cause:** the textures are NVN `RGB_DXT1` (`0x41`, sRGB `0x45`) with transparent texels: blocks in BC1's three-colour mode, whose fourth index is transparent black. The replay makes them `VK_FORMAT_BC1_RGB_*_BLOCK`, which reads alpha 1 for every texel, so those texels are opaque black. Decoded with BC1's one-bit alpha the bars look as on the Switch.
+- **Fix:** the profile key `bc1_alpha on` (`vka_tex.c` `bc1_alpha`, `fmt_ent_of`; `DM_VK_BC1_ALPHA` overrides) makes `RGB_DXT1` textures `VK_FORMAT_BC1_RGBA_*_BLOCK`. Off by default: whether the Switch's GPU reads every `RGB_DXT1` texture that way has not been checked across games, and an opaque texture whose blocks use the three-colour mode would lose texels.
+- **Found on:** Mortal Kombat 1 1.29.0 (`01006560184E6000`, profile not yet submitted), AYN Thor, Turnip, 2026-12-04.
+
+
 ### Texture swizzle through swizzled Metal views
 
 - **Symptom:** glyphs render as white boxes (the font atlas is `(1, 1, 1, R)`).
@@ -272,6 +280,17 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Cause:** a texture's first upload reads its storage as the GPU will see it: the buffer copies, fills and inline updates not yet done are applied over a copy of the storage, each copy from its source in memory (`vka_tex.c` `gw_content`). That is right only while memory holds neither the copy nor any later write. A long submission goes to the queue in parts (`vka_exec.c` `chunk`, `DM_VK_CHUNK`), so the copies in an earlier part may already have run when a later part's upload reads memory, as may a submission not yet known done. A run of copies that moves memory up a step at a time, highest first, has each copy's source written by the next copy: made again over memory where they had run, every copy moved its bytes twice.
 - **Fix:** writes handed to the queue in a part are marked queued (`vka_tex_gw_part`). A pending copy whose source a later queued or submitted write overlaps is not made again from memory: the upload takes memory as it is and counts only the writes before that copy, so the texture is uploaded again once the copy is done (`gw_src_overwritten`, also in `vka_tex_gw_read`). It holds for every game; the content may be wrong for the frames until the copy's fence is seen.
 - **Found on:** [LEGO CITY UNDERCOVER](../../dm/games/010085500130A000/README.md#resolved): its texture heap defragmenter moves runs of menu textures up in 16 KiB copies at load; the Options and Select Slot boxes (512×128 BC3) were cut short by 128 pixels.
+
+### Video planes taken before the game's decoder threads finished them (Android)
+
+- **Symptom:** (Android, Vulkan) a video the game decodes on its own threads shakes: a frame shows the previous picture again (X, Y, X) or a tear. Mortal Kombat 1's Bink cinematics and intro on an AYN Thor: 20-80 such frames a minute.
+- **Cause:** the game's render thread wakes the decoder threads to finish a frame's planes (linear R8, 1280x720 luma and 640x360 chroma, double-buffered) and submits the draw that shows them about 0.1 ms later without waiting; the decoders finish 2-5 ms after. On the Switch the GPU reaches that draw later. The replay copied the planes at once and took them half decoded in about one frame in ten. Found with a screen recording beside a trace of every copy and draw (thumbnails of the copied pictures, the game's waits and signals). Not the cause: copying at GPU time, copying again at the draw, the replay on the game's thread, the core lock, the decoder threads' host priority.
+- **Fix:** two profile keys, 0 by default, so no other game changes.
+  - `replay_delay_ms` (`vka_worker.c` `replay_hold`; `DM_VK_REPLAY_DELAY_MS` overrides): a submission is replayed no sooner than that many ms after the game submitted it. Only within 250 ms of a copied video plane (a linear one-byte plane at least 640 wide, `vka_tex_video_plane_ns`): held in a fight, the delay was felt as input lag. The hold ends early when a game thread waits for that submission's work or a later one, or for room in the queue. The replay worker's line every 300 presents gives the time held and the holds ended early.
+  - `tex_settle` (`vka_tex.c` `upload_rows_tracked`; `DM_VK_TEX_SETTLE`, `DM_VK_TEX_SETTLE_US`): a tracked linear texture the CPU wrote into while it was copied is copied again, all rows, up to that many times, 300 µs apart. The later copy is recorded after the first, so the image keeps it.
+- **Found on:** Mortal Kombat 1 1.29.0 (`01006560184E6000`, profile not yet submitted), AYN Thor, Turnip, 2026-12-03/04: `replay_delay_ms 8` and `tex_settle 8` left about 4 such frames a minute. Held to the full 8 ms with no early end, the 60 fps intro dropped to 42-54 fps; 4 ms kept 59.9 fps.
+- **Open:** the keys wait a fixed time; a core fix would know when the game's decoder threads are done with a plane. The intro's remaining judder is memory, not this: the game makes 16-50 MB pools during the video and placing each took 8-27 ms on the game thread.
+
 
 ### Automatic block height truncates
 
@@ -2053,6 +2072,14 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Verified:** on the AYN Thor (Turnip 26.2.0-R5), 2026-11-20, the same route and switches. Preparing Odyssey's 20,740 pairs took 123 s on 4 threads (203 MB of parts; 30,481 programs with the program list). A first start on the pairs alone: 190 pipelines linked on the frame path, 124 misses (47 for the retyped vertex shader, the rest programs the game's files do not pair), frame-path pipeline time 27 ms, the worst frame 119 ms. With the program list, or at a second start: no miss, 308 pipelines linked on the frame path in 18.6 ms (the longest 3.2 ms), 10 dispatches skipped for the game's 2 compute pipelines, no pipeline made on the frame path, the worst frame 115 ms (a scene's 265 textures, 61.5 MB, uploaded in it; not pipelines). With the parts cache alone (the pipelines' cache removed): 307 linked in 13.4 ms, no miss.
 - **Tried and dropped (2026-11-20):** (a) the parts compiled when the game sets a program, in the order set: Odyssey's 26,874 programs queued ahead of the ones its first frames drew, 14,156 draws skipped against 1,507. (b) A missing part compiled on the frame path when small (48 KiB of SPIR-V, 16 ms in any 100 ms): 6 pipelines took 204 ms (the longest 48.6 ms), four frames over 50 ms against one, for 1,400 fewer skipped draws.
 - **Open:** memory: the driver keeps a read parts cache in memory, 460 MB more at the end of the route for Odyssey's 251 MB; under 10000 MiB of RAM only the programs whose draws missed are learned and prepared, which no device has run yet. Compute pipelines are not prepared. A driver without pipeline libraries (Qualcomm's on the Adreno 740) compiles whole pipelines, which need the draw's state: nothing here applies to it. Only Odyssey has a program list; a game without one has the pairs at its first start and the rest from its second.
+
+### A shader-parts cache too large for the phone's memory (Android)
+
+- **Symptom:** (Android, Vulkan, Turnip) a game with very long shader lists is closed by Android's memory killer in play, or swapped out for seconds, on a phone with 10000 MiB of RAM or more. The log's `shader parts cache` line reports a parts file over a gigabyte.
+- **Cause:** on such a phone, the step in the entry above prepares the profile's whole lists, and the driver keeps the parts cache it reads in memory beside the game. Mortal Kombat 1's 73,665 programs made a 1,253 MB parts file, and the driver's copy of it took 1.4 GB.
+- **Fix:** the profile key `pso_prep_mem_mb` (`vka_pso.c` `prep_full`; 0, the default, keeps 10000 MiB) is the RAM from which a game's whole lists are prepared. On a phone with less, only the programs whose draws missed are learned and prepared. `DM_VK_PSO_PREP=2` still prepares the whole lists.
+- **Found on:** Mortal Kombat 1 1.29.0 (`01006560184E6000`, profile not yet submitted), AYN Thor (15 GB), Turnip, 2026-12-04. With the whole lists Android's memory killer closed the game twice and swapped it out for 5.5 s. With `pso_prep_mem_mb 99999`, in a fight: malloc 2.09 → 0.71 GB, resident 6.55 → 4.63 GB. The cost: a fighter or stage not drawn before goes black for a moment the first time, and is prepared at the next start.
+
 
 ### Shader-image views in another format of the same texel size on the Vulkan replay
 

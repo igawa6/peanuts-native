@@ -73,6 +73,10 @@ int main(int argc, char **argv) {
     printf("depth_mode=%d\n", (int)p->depth_mode);
     printf("mem_fileback=%d\n", (int)p->mem_fileback);
     printf("pool_giveback_async=%d\n", (int)p->pool_giveback_async);
+    printf("tex_settle=%d\n", (int)p->tex_settle);
+    printf("replay_delay_ms=%d\n", (int)p->replay_delay_ms);
+    printf("bc1_alpha=%d\n", (int)p->bc1_alpha);
+    printf("pso_prep_mem_mb=%d\n", (int)p->pso_prep_mem_mb);
 // END GENERATED: scalar-dump
     for (int i = 0; i < (int)p->nmod; i++) printf("modules[%d]=%s\n", i, p->modules[i]);
     for (int i = 0; i < (int)p->ndisplay_versions; i++) printf("display_versions[%d]=%s,%s\n", i, p->display_versions[i].build, p->display_versions[i].ver);

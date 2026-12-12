@@ -109,6 +109,10 @@ typedef struct {
     uint32_t depth_mode;   // PEANUTS: game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch's shader parts)
     uint32_t mem_fileback;   // game.tsv mem_fileback on (vka_mem.c fb_kinds)
     uint32_t pool_giveback_async;   // game.tsv pool_giveback async (vka_mem.c giveback_async)
+    uint32_t tex_settle;   // game.tsv tex_settle (vka_tex.c upload_rows_tracked)
+    uint32_t replay_delay_ms;   // game.tsv replay_delay_ms (vka_worker.c replay_hold)
+    uint32_t bc1_alpha;   // game.tsv bc1_alpha on (vka_tex.c bc1_alpha)
+    uint32_t pso_prep_mem_mb;   // game.tsv pso_prep_mem_mb, 0 not set (vka_pso.c prep_full)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 
