@@ -452,3 +452,10 @@ To enroll a cut for any game's own module:
 ## Checking a rewriter change
 
 Rewrite every extracted module of every title with the old and the new `patch_nso.py` and compare all outputs; only `build_src.sha256` (the rewriter's own hash) may differ for titles the change is not meant for.
+
+### Extend ARM64 branches across large module patch areas
+
+- **Symptom:** Android Prepare stops when a branch to a patch area is out of range.
+- **Cause:** A large module can leave sites beyond the reach of a direct AArch64 branch to either patch area.
+- **Fix:** Use the checked branch hops and patch-area distribution from seedds/nxnative@81f8e8ce9882. Keep direct branches where they reach and use alignment padding for a second branch where required.
+- **Found on:** Minecraft Bedrock 1.26.62. Its main module rewrote with 39,867 hops, then ran for 612 seconds in Creative on an AYN Thor with Turnip 27.0.0-R2.
