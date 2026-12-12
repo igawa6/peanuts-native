@@ -1,0 +1,10 @@
+# Boot smoke route for peanuts/scripts/device_smoke.py (phone-only; the Mac harness skips it): key <TAB> value
+# Empty save through the warning screen to the title screen, then A on New Game into Night 1.
+# Measured on Android only (AYN Thor, Turnip_Gen8_V39, 1.0.2): 59.4 fps, frame 1429 at 26 s and frame 3000 near 52 s.
+android_save	new
+android_keys	15:A
+android_secs	75
+android_reach	2400@60
+android_window	45	20
+android_shots	20,55,70
+android_hang	20
