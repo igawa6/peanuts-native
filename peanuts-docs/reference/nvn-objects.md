@@ -53,6 +53,14 @@ The game may also write into an NVN object directly, without an NVN call, throug
 - **Found on:** [New Pokemon Snap](../../dm/games/0100F4300BF2C000/README.md).
 - **Check:** the game's resource pipeline reads the builder back at startup; the getters are a general NVN host behavior, no profile is needed.
 
+### An event's getters return its storage
+
+- **Symptom:** `[RED] NVN unimplemented function called: nvnEventGetMemoryPool` and `... nvnEventGetMemoryOffset`, then `CRASH sig=11 addr=0x4` on a game thread as it reads through the null answer.
+- **Cause:** `ev_t` kept only the address of the event's value, and the two getters were not hooked.
+- **Fix:** `nvnEventInitialize` keeps the builder's pool and offset in `ev_t`; `nvnEventGetMemoryPool` and `nvnEventGetMemoryOffset` return them.
+- **Found on:** Assassin's Creed Revelations (`0100670014482002`, program 2 of The Ezio Collection), right after `nvnEventInitialize` at start.
+- **Check:** `dm/gfx/tests/t_nvn.c` reads both back after `nvnEventInitialize`; a general NVN host behavior, no profile is needed.
+
 ### Heaps cut from a pool at alignment relative to its GPU address
 
 - **Symptom:** a null write as soon as the main thread starts recording a command buffer (13 Sentinels: a constructor at `main+0x2fa9a0` runs on `this = 0` when the prologue enters its first battle).
