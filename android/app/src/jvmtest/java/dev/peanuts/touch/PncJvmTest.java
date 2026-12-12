@@ -96,6 +96,7 @@ public final class PncJvmTest {
             ControlsDoc.Look sea = Colors.preset(Colors.DEFAULT); sea.preset = Colors.CUSTOM; sea.base = "#1E5A8C"; sea.colors.put("a", "#2EB88A");
             designs.put("Sea", sea);
             prefs.put("designs", Colors.writeDesigns(designs));
+            prefs.put("backdrop", "own");   // the editor's background: the player's own picture
             Map<String, Object> from = new LinkedHashMap<>();
             from.put("from", "ARMSX2");
             from.put("file", "Thumbs.touch.json");
@@ -130,6 +131,21 @@ public final class PncJvmTest {
             for (String k : in.skins.keySet()) folders.put(k, k);   // installed under the same names
             Map<String, Object> back = apply(changed, Pnc.edits(in, changed, ControlsDoc.read((String) changed.get("layout")), folders));
             check(back.equals(prefs), "imported back, the prefs are as exported: " + diff(prefs, back));
+            // the editor's own background picture goes with the file when the setting is own, and comes back as its bytes; anything else in its place is named
+            byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F'};
+            File own = new File(tmp, "own.jpg");
+            Files.write(own.toPath(), jpeg);
+            ByteArrayOutputStream withPic = new ByteArrayOutputStream();
+            Pnc.write(Pnc.collect(drawn, prefs, skins, own), withPic);
+            Pnc.Bundle bp = read("Pic.pnc", withPic.toByteArray());
+            check(Arrays.equals(bp.backdrop, jpeg) && "own".equals(bp.settings.get("backdrop")), "the editor's own background carried, its setting own");
+            Map<String, Object> notOwn = new HashMap<>(prefs);
+            notOwn.put("backdrop", "game");
+            ByteArrayOutputStream noPic = new ByteArrayOutputStream();
+            Pnc.write(Pnc.collect(drawn, notOwn, skins, own), noPic);
+            check(read("NoPic.pnc", noPic.toByteArray()).backdrop == null, "no picture when the background is the last game played");
+            Pnc.Bundle junk = read("Junk.pnc", zip(Pnc.ENTRY, "{\"format\": \"peanuts-controls\", \"version\": 2, \"settings\": {\"opacity\": 0.5}}", Pnc.BACKDROP, "not a picture"));
+            check(junk.backdrop == null && junk.left.stream().anyMatch(s -> s.contains("editor background")), "a background that is not a picture: named, not kept");
             check(Pnc.replacedDesigns(in, changed).equals(List.of("Sea")), "the question names the design the file replaces");
             Map<String, Object> mine = new HashMap<>(changed);
             mine.put("designs", Colors.writeDesigns(java.util.Map.of("Dusk", Colors.preset(Colors.RED_BLUE))));

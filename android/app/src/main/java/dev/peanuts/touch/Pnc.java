@@ -32,7 +32,8 @@ import dev.peanuts.ctl.Json;
  * <li>Version 2: a zip. controls.json is {@code {"format": "peanuts-controls", "version": 2, "layout": <the layout for all games>, "settings": {...},
  *     "games": {"<title ID>": {"layout": ..., "settings": {...}}}, "source": {"from": "ARMSX2", "file": "Thumbs.touch.json"}}}: the controller's settings
  *     for all games (SETTINGS) and each game's own (ControllerSettings.PER_GAME), each game's own layout, and what it was converted from; "pictures", the
- *     game's picture's place on each screen shape (the prefs picture@&lt;shape&gt;), and "designs", the saved colour designs (the pref designs). Each skin in use
+ *     game's picture's place on each screen shape (the prefs picture@&lt;shape&gt;), and "designs", the saved colour designs (the pref designs). The editor's
+ *     background is the setting "backdrop" (game, own or none); with own, the player's picture is the entry editor/backdrop.jpg. Each skin in use
  *     is under skins/&lt;folder&gt;/ (its skin.json and pictures). A newer version is refused. "revision" counts what was added without a new version
  *     (REVISION; none: 2): a file of a later revision loads. What this version does not know is kept: in a layout by ControlsDoc, elsewhere in the bundle's
  *     keep (the file's shape, holding only those parts), stored in the pref pnc_keep by a whole import and written back by Export; never applied.</li>
@@ -50,6 +51,8 @@ public final class Pnc {
     /** The file's revision: 1 version 1 (0.2.0), 2 version 2 (0.2.1), 3 unknown fields kept. Raise it with each set of fields added to a release */
     public static final int REVISION = 3;
     public static final String ENTRY = "controls.json", SKINS = "skins/", SOURCE = "source";
+    /** The player's own editor background (EditorBackdrop's own.jpg), in a file whose setting backdrop is own */
+    public static final String BACKDROP = "editor/backdrop.jpg";
     /** The pref holding what a whole .pnc had that this version does not know (keep), as JSON */
     public static final String KEEP = "pnc_keep";
     /** The most of it kept; more is named as left out */
@@ -66,7 +69,7 @@ public final class Pnc {
     static {
         Map<String, Character> m = new LinkedHashMap<>();
         String[] f = {"mode", "i", "button", "b", "hide_after", "i", "scale", "f", "opacity", "f", "fit", "b", "haptics", "b", "beside", "b", "stick_l", "s",
-                "stick_r", "s", "swipe", "f", "skin", "s", "grid", "b", "grid_size", "i"};
+                "stick_r", "s", "swipe", "f", "skin", "s", "grid", "b", "grid_size", "i", "backdrop", "s"};
         for (int k = 0; k < f.length; k += 2) m.put(f[k], f[k + 1].charAt(0));
         for (String s : ControllerSettings.SHIFTS) { m.put(ControllerSettings.shiftKey(s, true), 'f'); m.put(ControllerSettings.shiftKey(s, false), 'f'); }
         SETTINGS = Collections.unmodifiableMap(m);
@@ -99,6 +102,8 @@ public final class Pnc {
         public final Map<String, float[]> pictures = new TreeMap<>();
         /** The saved colour designs by name, as the pref designs */
         public final LinkedHashMap<String, ControlsDoc.Look> designs = new LinkedHashMap<>();
+        /** The player's own editor background picture (JPEG or PNG, at most SkinZip.MAX_PICTURE), or null; the app decodes it again before it keeps it */
+        public byte[] backdrop;
     }
 
     /** A picture's place as its pref writes it (TouchControls: "x y"), and back; null when it is not one */
@@ -122,7 +127,10 @@ public final class Pnc {
     // ---- Writing ----
 
     /** Everything of the controller for a file: layout the layout for all games as drawn, prefs the touch_controls prefs, skins the installed skins' folder */
-    public static Bundle collect(ControlsDoc layout, Map<String, ?> prefs, File skins) throws IOException {
+    public static Bundle collect(ControlsDoc layout, Map<String, ?> prefs, File skins) throws IOException { return collect(layout, prefs, skins, null); }
+
+    /** As above, with ownBackdrop the player's own editor background picture (carried when the setting backdrop is own), or null */
+    public static Bundle collect(ControlsDoc layout, Map<String, ?> prefs, File skins, File ownBackdrop) throws IOException {
         Bundle b = new Bundle();
         b.whole = true;
         b.layout = ControlsDoc.read(layout.write());
@@ -150,6 +158,8 @@ public final class Pnc {
             if (p != null) b.pictures.put(k.substring(8), p);
         }
         if (prefs.get("designs") instanceof String) b.designs.putAll(Colors.readDesigns((String) prefs.get("designs")));
+        if ("own".equals(prefs.get("backdrop")) && ownBackdrop != null && ownBackdrop.isFile() && ownBackdrop.length() <= SkinZip.MAX_PICTURE)
+            b.backdrop = Files.readAllBytes(ownBackdrop.toPath());
         if (prefs.get(KEEP) instanceof String) {   // what an import kept for a newer Peanuts goes out again
             try { Object k = Json.read((String) prefs.get(KEEP)); if (k instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) k).entrySet()) b.keep.put(String.valueOf(e.getKey()), e.getValue()); }
             catch (IllegalArgumentException x) { /* unreadable: nothing kept */ }
@@ -205,6 +215,7 @@ public final class Pnc {
         entry(z, ENTRY, Json.write(m).getBytes(StandardCharsets.UTF_8));
         for (Map.Entry<String, Map<String, byte[]>> s : b.skins.entrySet())
             for (Map.Entry<String, byte[]> f : s.getValue().entrySet()) entry(z, SKINS + s.getKey() + "/" + f.getKey(), f.getValue());
+        if (b.backdrop != null) entry(z, BACKDROP, b.backdrop);
         z.finish();
     }
 
@@ -458,6 +469,12 @@ public final class Pnc {
                 if (name.isEmpty() || name.length() > 64 || !(dm.get("look") instanceof Map)) throw damaged("a saved design has no name or no colors");
                 b.designs.put(name, ControlsDoc.readLook((Map<?, ?>) dm.get("look")));   // a bad colour: refused in the player's words
             }
+        }
+        byte[] bd = entries.get(BACKDROP);
+        if (bd != null) {   // checked by its first bytes and size here; the app decodes it again (at most 1280 px) before it keeps it
+            boolean pic = bd.length >= 4 && (bd[0] == (byte) 0xFF && bd[1] == (byte) 0xD8 || bd[0] == (byte) 0x89 && bd[1] == 'P' && bd[2] == 'N' && bd[3] == 'G');
+            if (pic && bd.length <= SkinZip.MAX_PICTURE) b.backdrop = bd;
+            else b.left.add("its editor background picture (not a picture this version reads)");
         }
         if (!b.keep.isEmpty() && Json.write(b.keep).length() > MAX_KEEP) { b.keep.clear(); b.left.add("what this version does not know of the file (too large to keep)"); }
         for (Map.Entry<String, byte[]> e : entries.entrySet()) {

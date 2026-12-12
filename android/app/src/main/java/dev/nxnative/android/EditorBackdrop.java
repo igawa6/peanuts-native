@@ -79,6 +79,23 @@ final class EditorBackdrop {
         return ok;
     }
 
+    /** A picture from a .pnc (Pnc.BACKDROP), decoded at most MAX_SIDE and kept as own.jpg; false when it does not decode. Off the main thread */
+    static boolean own(Context c, byte[] bytes) {
+        Bitmap b;
+        try {
+            b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)), (d, info, src) -> {
+                int w = info.getSize().getWidth(), h = info.getSize().getHeight(), m = Math.max(w, h);
+                if (m > MAX_SIDE) d.setTargetSize(Math.max(1, w * MAX_SIDE / m), Math.max(1, h * MAX_SIDE / m));
+                d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            });
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+        boolean ok = write(new File(dir(c), "own.jpg"), b);
+        b.recycle();
+        return ok;
+    }
+
     private static boolean write(File to, Bitmap bmp) {
         File d = to.getParentFile(), tmp = new File(d, to.getName() + ".tmp");
         if (d == null || !d.isDirectory() && !d.mkdirs()) return false;

@@ -131,6 +131,9 @@ class Wiring(unittest.TestCase):
         self.assertIn('controls.setBackdrop(EditorBackdrop.load(this, titleId));', editor)
         self.assertIn('preview.setBackdrop(EditorBackdrop.load(this, titleId));', page)
         self.assertIn('row("picture", "Editor background", backdropLabel(), v -> backdrop())', page)
+        # a .pnc carries the player's own background picture; one that does not decode on import leaves the last game played
+        self.assertIn('Pnc.collect(all, p, Skins.root(this), new File(EditorBackdrop.dir(this), "own.jpg"))', page)
+        self.assertIn('if (b.backdrop != null && !EditorBackdrop.own(this, b.backdrop) && EditorBackdrop.OWN.equals(edits.get(EditorBackdrop.PREF)))', page)
 
     def test_look_and_colours(self):
         t = VIEW.read_text(encoding='utf-8')
@@ -159,7 +162,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('for (Runnable s : sliders) s.run();', page)
         # Export always writes our format as .pnc, everything of the controller; Import takes several files at once (a profile and its skin)
         self.assertIn('.putExtra(Intent.EXTRA_TITLE, TouchColors.layout(this).name + ".pnc"), EXPORT)', page)
-        self.assertIn('Pnc.write(Pnc.collect(all, p, Skins.root(this)), out);', page)
+        self.assertIn('Pnc.write(Pnc.collect(all, p, Skins.root(this), new File(EditorBackdrop.dir(this), "own.jpg")), out);', page)
         self.assertIn('.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), IMPORT)', page)
         self.assertNotIn('".json"', page)
         self.assertNotIn('OverlayImport', page)   # read into our format by Pnc, never kept as it came
