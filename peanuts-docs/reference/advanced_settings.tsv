@@ -171,6 +171,7 @@ DM_NVN_API	developer	Graphics			text			both
 DM_NVN_CAPTURE	internal	Diagnostics			text			both						Mac or iOS only
 DM_NVN_CBLOG	developer	Diagnostics			text			both						
 DM_NVN_CMDSTAT	developer	Diagnostics			text			both						
+DM_NVN_CMD_OVERFLOW_HOST	developer	Graphics			text			both						
 DM_NVN_FRAMES	developer	Diagnostics			text			both						
 DM_NVN_GPU_TS	advanced	Performance	GPU timing		toggle			game		Game settings > GPU timing				
 DM_NVN_LOG	developer	Diagnostics			text			both						

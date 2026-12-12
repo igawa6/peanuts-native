@@ -49,6 +49,11 @@ final class Importer {
         try { dev.peanuts.importer.Native.cancel(on); } catch (LinkageError t) { /* no such native method: the import runs to its end, as before */ }
     }
 
+    /** Keep the base package in the .nup an import writes (a profile whose shader tables are the union of the base and an update needs the base's main). An older importer without it: nothing */
+    static void keepBase(boolean on) {
+        try { dev.peanuts.importer.Native.setKeepBase(on); } catch (LinkageError t) { /* no such native method: the base is left out, as before */ }
+    }
+
     /**
      * What an import of these files takes, from the probe (the importer loaded with keys): {the .nup's bytes (the CNMT's sizes of the titles of appId), the
      * bytes of solid compressed files it unpacks into a temporary file, the bytes of block ones it reads once more to check}. A file the probe cannot

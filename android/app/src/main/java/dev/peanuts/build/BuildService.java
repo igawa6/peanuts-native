@@ -1083,17 +1083,24 @@ public final class BuildService extends Service {
             final long[] last = {0};
             final String[] lastStep = {""};
             if (cancelled) throw new BuildListener.Failure("Build cancelled." + kept, BuildListener.CANCELLED);
-            int rc = Importer.writeNup(tmp, inputs, importId(r), r.take, (step, done, total) -> {
-                iw.heard();
-                long now = System.currentTimeMillis();
-                boolean newStep = !step.equals(lastStep[0]) && (step.startsWith("unpack/") || step.startsWith("check/"));
-                if (newStep) log("import: " + Compressed.stepText(step, 0, 0).toLowerCase(Locale.ROOT));
-                lastStep[0] = step;
-                if (now - last[0] < 250 && done < total && !newStep) return;
-                last[0] = now;
-                progress("import", percent.at(BuildPercent.IMPORT, Compressed.percent(step, done, total, unpackBytes + checkBytes, nupBytes, 1001) / 1000.0, SystemClock.elapsedRealtime()),
-                        forAll + Compressed.stepText(step, done, total));
-            });
+            // A profile whose shader tables are the union of the base and an update (game.tsv shader_versions names v0) needs the base's main in the
+            // split too: the update's runtime can ask for shaders only the base main holds. So the import keeps the base package when an update is
+            // among the inputs (nximport keep-base; without it the base is left out when the update carries the whole game).
+            Importer.keepBase(keepBase(r));
+            int rc;
+            try {
+                rc = Importer.writeNup(tmp, inputs, importId(r), r.take, (step, done, total) -> {
+                    iw.heard();
+                    long now = System.currentTimeMillis();
+                    boolean newStep = !step.equals(lastStep[0]) && (step.startsWith("unpack/") || step.startsWith("check/"));
+                    if (newStep) log("import: " + Compressed.stepText(step, 0, 0).toLowerCase(Locale.ROOT));
+                    lastStep[0] = step;
+                    if (now - last[0] < 250 && done < total && !newStep) return;
+                    last[0] = now;
+                    progress("import", percent.at(BuildPercent.IMPORT, Compressed.percent(step, done, total, unpackBytes + checkBytes, nupBytes, 1001) / 1000.0, SystemClock.elapsedRealtime()),
+                            forAll + Compressed.stepText(step, done, total));
+                });
+            } finally { Importer.keepBase(false); }   // the importer's setting is global: another import must not keep its base
             if (cancelled) { tmp.delete(); deleteUnpacked(tmp); throw new BuildListener.Failure("Build cancelled." + kept, BuildListener.CANCELLED); }
             // the watchdog asked it to stop, and it did (an import that finished meanwhile is kept): Retry, since a stopped import starts over and what it
             // wrote is deleted (STALLED's Resume would say it goes on from there)
@@ -1126,6 +1133,30 @@ public final class BuildService extends Service {
         log("import: done in " + took / 1000 + " s, " + BuildLogBundle.size(out.length()) + " (" + BuildLogBundle.size(out.length() * 1000 / took) + "/s)");
         progress("import", percent.finish(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files imported");
         return out;
+    }
+
+    /**
+     * Whether the import keeps the base package: the title's profile (game.tsv in the APK's tools.zip, or its kit) lists v0 in shader_versions, so its shader
+     * tables are the union of the base and an update, and an update is among the inputs. Then the split needs the base's main too, not only the update's.
+     */
+    private boolean keepBase(BuildRequest r) {
+        if (r.update == null) return false;
+        try (java.io.InputStream in = Kits.tables(this, r.titleId); java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(in)) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; )
+                if (e.getName().equals("dm/games/" + r.titleId + "/game.tsv")) {
+                    java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();   // no readAllBytes (API 33): the app runs on older Android too
+                    byte[] buf = new byte[8192]; for (int n; (n = z.read(buf)) > 0; ) b.write(buf, 0, n);
+                    for (String line : new String(b.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                        String[] c = line.split("\t");
+                        if (c.length != 2 || !c[0].trim().equals("shader_versions")) continue;
+                        for (String v : c[1].trim().split("\\s+")) if (v.equals("v0")) return true;
+                    }
+                    return false;
+                }
+        } catch (IOException | RuntimeException e) {
+            log("import: shader versions of " + r.titleId + " not read (" + e.getMessage() + "): the base is left out as before");
+        }
+        return false;
     }
 
     /** The importer's folder for the temporary files of solid .nsz files beside a .part (".<name>.unpack", nximport.h): emptied and removed. The importer

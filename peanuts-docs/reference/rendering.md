@@ -273,6 +273,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** writes handed to the queue in a part are marked queued (`vka_tex_gw_part`). A pending copy whose source a later queued or submitted write overlaps is not made again from memory: the upload takes memory as it is and counts only the writes before that copy, so the texture is uploaded again once the copy is done (`gw_src_overwritten`, also in `vka_tex_gw_read`). It holds for every game; the content may be wrong for the frames until the copy's fence is seen.
 - **Found on:** [LEGO CITY UNDERCOVER](../../dm/games/010085500130A000/README.md#resolved): its texture heap defragmenter moves runs of menu textures up in 16 KiB copies at load; the Options and Select Slot boxes (512×128 BC3) were cut short by 128 pixels.
 
+### Copy row and image stride kept between command buffers (Android)
+
+- **Symptom:** Sniper Elite 4's campaign draws many textures as magenta blocks (ASTC's error colour), worst after a return from a mission to the main menu, where the whole 3D picture is corrupted and only the menu text draws right; no `[RED]` line, no unknown texture format, and the texture data in guest memory is correct.
+- **Cause:** `nvnCommandBufferSetCopyRowStride` and `SetCopyImageStride` are command buffer state, and NVN starts every command buffer with 0 (tightly packed). The replay kept the last value in the queue state (`vka_exec.c` `qstate` `copy_stride`, `copy_img_stride`, kept across submissions), so a buffer → texture copy that names no stride of its own read its rows at the previous command buffer's pitch; in Sniper Elite 4 a 1024×1024 ASTC copy read its rows at 480 bytes.
+- **Fix:** `vka_exec.c` resets both at the start of every command buffer's replay (`vka_rp_exec`, `vka_rp_exec_pk`); a resume after a park keeps them, as it goes on in the same buffer (`vka_rp_resume`).
+- **Found on:** Sniper Elite 4 (`010007B010FCC000`), Samsung SM-S911B (Adreno 740, Qualcomm's driver): the magenta in the first campaign mission and in the main menu is gone after the reset.
+
 ### Automatic block height truncates
 
 - **Symptom:** torn digits and a background in blue steps (Rhythm Heaven Groove's latency calibration).
