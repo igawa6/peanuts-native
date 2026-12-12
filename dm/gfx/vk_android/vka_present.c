@@ -716,7 +716,10 @@ static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
         vka_img_barrier(cb, g_ovl.img, VK_IMAGE_ASPECT_COLOR_BIT, g_ovl.fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);   // earlier presents' reads
         g_ovl.fresh = 0;
         vk.vkCmdCopyBufferToImage(cb, g_ovl.buf[k], g_ovl.img, VK_IMAGE_LAYOUT_GENERAL, nrg, rg);
-        vka_barrier(cb);
+        {   // g_ovl.img is sampled only in the fragment shader (g_rot.dsl binding 0 is VK_SHADER_STAGE_FRAGMENT_BIT, used by vka_rot_frag in ovl_draw)
+            VkMemoryBarrier ob = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT};
+            vk.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &ob, 0, NULL, 0, NULL);
+        }
         g_ovl.gen = gen;
     }
     if (!g_ovl.img) return;
@@ -734,19 +737,40 @@ static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
     vka_img_barrier(cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     VkRenderingAttachmentInfo ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = g_sview[idx], .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
-    VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{x0, y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}}, .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &ca};
-    vk.vkCmdBeginRendering(cb, &ri);
-    rk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_ovl.pipe);
-    rk.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_rot.lay, 0, 1, &g_ovl.set, 0, NULL);
-    for (int i = 0; i < nd; i++) {
-        VkViewport v = {(float)d[i].x, (float)d[i].y, (float)d[i].w, (float)d[i].h, 0, 1};
-        VkRect2D sc = {{d[i].x, d[i].y}, {(uint32_t)d[i].w, (uint32_t)d[i].h}};
-        rk.vkCmdPushConstants(cb, g_rot.lay, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof d[i].pc, d[i].pc);
-        rk.vkCmdSetViewport(cb, 0, 1, &v);
-        rk.vkCmdSetScissor(cb, 0, 1, &sc);
-        rk.vkCmdDraw(cb, 3, 1, 0, 0);
+    // Draw disjoint overlay blocks in separate tight renderAreas (DM_VK_OVL_TIGHT=0: single union pass) so opposing corners do not force a full-width GMEM LOAD+STORE
+    int tight = nd > 1 && VKA_ENV("DM_VK_OVL_TIGHT", 1) != 0;
+    for (int i = 0; tight && i < nd; i++)
+        for (int j = i + 1; j < nd; j++)
+            if (d[i].x < d[j].x + d[j].w && d[j].x < d[i].x + d[i].w && d[i].y < d[j].y + d[j].h && d[j].y < d[i].y + d[i].h) tight = 0;
+    if (tight) {
+        for (int i = 0; i < nd; i++) {
+            VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{d[i].x, d[i].y}, {(uint32_t)d[i].w, (uint32_t)d[i].h}}, .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &ca};
+            vk.vkCmdBeginRendering(cb, &ri);
+            rk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_ovl.pipe);
+            rk.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_rot.lay, 0, 1, &g_ovl.set, 0, NULL);
+            VkViewport v = {(float)d[i].x, (float)d[i].y, (float)d[i].w, (float)d[i].h, 0, 1};
+            VkRect2D sc = {{d[i].x, d[i].y}, {(uint32_t)d[i].w, (uint32_t)d[i].h}};
+            rk.vkCmdPushConstants(cb, g_rot.lay, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof d[i].pc, d[i].pc);
+            rk.vkCmdSetViewport(cb, 0, 1, &v);
+            rk.vkCmdSetScissor(cb, 0, 1, &sc);
+            rk.vkCmdDraw(cb, 3, 1, 0, 0);
+            vk.vkCmdEndRendering(cb);
+        }
+    } else {
+        VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{x0, y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}}, .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &ca};
+        vk.vkCmdBeginRendering(cb, &ri);
+        rk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_ovl.pipe);
+        rk.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_rot.lay, 0, 1, &g_ovl.set, 0, NULL);
+        for (int i = 0; i < nd; i++) {
+            VkViewport v = {(float)d[i].x, (float)d[i].y, (float)d[i].w, (float)d[i].h, 0, 1};
+            VkRect2D sc = {{d[i].x, d[i].y}, {(uint32_t)d[i].w, (uint32_t)d[i].h}};
+            rk.vkCmdPushConstants(cb, g_rot.lay, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof d[i].pc, d[i].pc);
+            rk.vkCmdSetViewport(cb, 0, 1, &v);
+            rk.vkCmdSetScissor(cb, 0, 1, &sc);
+            rk.vkCmdDraw(cb, 3, 1, 0, 0);
+        }
+        vk.vkCmdEndRendering(cb);
     }
-    vk.vkCmdEndRendering(cb);
     vka_img_barrier(cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     if (atomic_load(&g_ostate) == 0) { atomic_store(&g_ostate, 1); VLOG("overlay: drawn by the present (DM_VK_OVERLAY=0: the launcher's views)"); }
 }
