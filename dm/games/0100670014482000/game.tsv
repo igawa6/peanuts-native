@@ -1,0 +1,60 @@
+# Assassin's Creed: The Ezio Collection, program 0 (the collection menu and Assassin's Creed II), base v0 (1.0.0) and update v196608 (1.3.0)
+# 0100670014482000, SDK 11
+
+# ---- Identity ----
+title_id	0100670014482000
+program_id	0100670014482000
+
+# ---- App ----
+name	ASSASSIN'S CREED: THE EZIO COLLECTION
+ipa	AssassinsCreedEzioCollection.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	1.0.0	main=a929cac9a1c0084eaa13b6b869b34f45	sdk=4fd34bc96c00201c47cd7ba4c71b41e3
+build	v196608	1.3.0	main=824b38a25986b2abf5b3a356430ee6b3	sdk=4fd34bc96c00201c47cd7ba4c71b41e3
+# the version the shipped shader tables are for: the newest (peanuts/scripts/check-profiles.sh: package is the highest build)
+package	v196608
+# the shader tables are the union of these versions (base first): each build's main has 4 Scimitar shaders the other does not (shader_optional.tsv); the forges hold the same shaders in both
+shader_versions	v0 v196608
+
+# ---- Files ----
+# every module main imports from
+modules	main sdk
+romfs_marker	AC2/DataNX_Firenze.forge
+zip_store	.bk2:.forge:.pck
+
+# ---- Memory ----
+# The NPDM declares no system resource (META +0x14 = 0): IsVirtualAddressMemoryEnabled is false, so the guest gets the 4 GB block of the other games without virtual
+# address memory (256 MB alias region + 256 MB stack region + 3.25 GB heap region; the log has "heap region 3.25 GB")
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+# the standard 3285 MiB application pool of a 4 GB Switch (profile_guess.py APP_POOL). nninitStartup sets a heap of the pool − used memory, mapped as the game touches it:
+# "[mem] heap 3.13 GB" (3285 − 80 MiB). The whole game process peaked at 3.12 GiB (Turnip 27.0.0-R2) and 3.13 GiB (Qualcomm) total PSS in 30 minutes of play (README.md, Memory)
+app_pool	0xCD500000
+# used memory: the rewritten main and sdk take 74.8 MiB ("module arena … +0x4acc000"), so 80 MiB keeps the heap and the modules inside the pool
+mem_used	0x5000000
+# The NPDM declares no system resource; this game uses the non-virtual 4 GB layout (README.md, Memory)
+sys_resource	0x0
+
+# ---- Graphics / Frame rate ----
+# AC II calls nvnDeviceSetDepthMode(NEAR_IS_ZERO)
+depth_mode	zero
+# The game asks for present interval 2 (30 fps); its 3D play steps by elapsed time, so the host's display pacing gives the caps (README.md, Frame rate)
+present_interval	display
+fps_limit	30
+
+# 60 fps: README.md (Frame rate)
+recommend	any	fps_cap=60
+# baseline 1 takes dev's newest default gate (DM_VK_IMG_DECL_REMAKE); baseline 3, for the texel-buffer gates of #2062 and #2035, comes in a rebase once they land (README.md, Open)
+baseline	1
+
+# ---- Shader split ----
+shader_groups	/AC2/=ac2
+shader_note	0100670014482000 shaders: 20,581 (19,031 pixel, 1,543 vertex, 7 compute), the union of 1.0.0 and 1.3.0: 20,417 from AC2's 26 Scimitar v31 .forge archives (Oodle Leviathan; the same in both) and 164 in main (160 in each version; 1.3.0's main changes 4 of them)
+
+# README.md, Collection menu: cold Qualcomm caches skip the menu's one-shot compute dispatch.
+option	DM_VK_CS_WARM	Prepare compute pipelines	Prepare compute pipelines before play so the collection menu draws from a fresh cache. Restart the game to apply.	restart
+# README.md, Collection menu: prepare the one-shot menu compute pipeline on Qualcomm.
+recommend	driver.id=8	option.DM_VK_CS_WARM=on

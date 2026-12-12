@@ -1,0 +1,14 @@
+format	1
+# ASSASSIN'S CREED II (0100670014482000, program 0 of The Ezio Collection): the rewriter's patches of this game's own builds (v0 1.0.0 and v196608 1.3.0). dm/tools/patch_nso.py loads this file and applies the rows of a module's
+# NSO build ID; cut rows as CUTS there ("Registered patches"). Patches of Nintendo SDK module builds are in dm/tools/sdk_patches.py
+#
+# v0 main: the Scimitar TaskThread setup clamps the /maxthread launch value (main+0xfd3814: cmp, csinc) to 1..3, compared unsigned, so no /maxthread
+# gives 3 workers. The collection menu's parameter has no /maxthread, so the game runs 3. Capping the constant at 2 gives 2 workers on every start
+# path. AC II measured 3 -> 2 workers on the AYN Thor as a CPU cut from 86.9 % to 73.2 % and 4 C cooler (0100670014482000/README.md, Launch).
+cut	a929cac9a1c0084eaa13b6b869b34f45	0xfd381c	68008052	48008052	TaskThread count: mov w8, #3 → mov w8, #2 (csel w26, w10, w8, lo at main+0xfd3848: w10 is at least 1 after the csinc, so at most 2 workers)
+#
+# v196608 main (1.3.0): the same setup, instruction for instruction, at main+0xfe18a8..0xfe18f0 (the cmp at +0xfe18b8, the csinc at +0xfe18bc, the mov at +0xfe18c0, the csel at +0xfe18ec). One cut again, the mov: the csel and the clamp are the 1.0.0 ones.
+cut	824b38a25986b2abf5b3a356430ee6b3	0xfe18c0	68008052	48008052	TaskThread count: mov w8, #3 → mov w8, #2 (csel w26, w10, w8, lo at main+0xfe18ec: w10 is at least 1 after the csinc, so at most 2 workers)
+
+# How general each patch is and could be (dm/tools/docs_patches.py "Binding", listed in peanuts-docs/agents/game-patches.md)
+binding	what=AC II TaskThread workers capped at 2	now=build	goal=game	purpose=power	why=the cap is a constant in the game's own worker setup, reached on every start path; no launch parameter of this game has /maxthread	kept=two builds of this program are in the profile (1.0.0 and 1.3.0), each cut keyed by its build ID; measured only on 1.0.0, on the AYN Thor

@@ -1,0 +1,13 @@
+# Boot smoke route for scripts/regress.py (peanuts-docs/development/development.md, The regression harness): key <TAB> value
+# Fresh save: the collection's menu (PRESS A) draws by about 25 s; A at frame 2,100 opens its game list, which keeps drawing
+# (no game is started); an A at frame 1,400 is not taken. The frames are from AYN Thor runs at 60 fps (frame 3,900 by about
+# 65 s). Rechecked 2026-12-10 on a build with the fix for issue #2462: an A at frame 1,050 is not taken and frame 2,100 opens
+# the list, so the route needs no halving (smoke_halve.py). No Mac run has checked this route
+save	new
+keys	f2100:A~0.2
+secs	70
+quick	60
+reach	2400@60
+window	40	15
+shots	30,50
+hang	20
