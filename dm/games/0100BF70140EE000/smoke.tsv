@@ -1,0 +1,7 @@
+# Fresh Android test save through New Game, default difficulty and the opening movie.
+android_save	new
+android_keys	f1080:A,f1170:Up,f1260:A,f1350:Down,f1440:Down,f1530:A,f1620:A~0.1*44/90
+android_secs	90
+android_reach	4800@85
+android_window	70	12
+android_shots	90
