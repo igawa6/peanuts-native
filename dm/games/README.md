@@ -139,6 +139,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [FANTASY LIFE i: The Girl Who Steals Time](0100755017EE0000/README.md) | `0100755017EE0000` | 2.2.0 (and 1.5.0) | 18.3.7 | Unreal Engine 4 | NVN | <!-- PEANUTS -->
 | [FINAL FANTASY (Pixel Remaster)](01000EA014150000/README.md) | `01000EA014150000` | 1.2.0 | 19.2.2 | Unity 2022.3.30f1 | NVN <!-- PEANUTS: Peanuts-only profile, provisional --> |
 | [FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition](0100CE4010AAC000/README.md) | `0100CE4010AAC000` | 1.0.3 | 8.2.1 | Unity 2018.4.2f1 IL2CPP, FMOD | NVN |
+| [FINAL FANTASY II (Pixel Remaster)](01006B7014156000/README.md) | `01006B7014156000` | 1.2.0 | 14.3.0 | Unity 2020.3.37f1 | NVN <!-- PEANUTS: Peanuts-only profile, provisional --> |
 | [FINAL FANTASY RESONANCE](0100606026F12000/README.md) | `0100606026F12000` | 1.0.1 | 20.5.17 | Unreal Engine 5.6.1 | NVN |
 | [FINAL FANTASY RESONANCE, Asian release](0100B8A026F14000/README.md) | `0100B8A026F14000` | 1.0.1 | 20.5.17 | Unreal Engine 5.6.1 | NVN |
 | [FINAL FANTASY TACTICS - The Ivalice Chronicles](010038B015560000/README.md) | `010038B015560000` | 1.4.0 | 19.3.9 | Square Enix's engine | NVN |
