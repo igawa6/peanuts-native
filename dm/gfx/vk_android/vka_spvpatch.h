@@ -86,3 +86,9 @@ uint32_t *vka_spv_cs_img_ubo(const uint32_t *w, size_t nw,
                              vka_csimg_site *sites, int max_sites, int *nsites,
                              size_t *out_nw, char *err, size_t errn);
 // PEANUTS end
+
+// PEANUTS begin: a flipbook's cell offset read as whole cells (vka_spvpatch.c vka_spv_cell_floor): each load of float component `comp` of vec4 `vec` of the uniform block at
+// set 0 binding `binding` becomes floor(x * cells + 1/1024) / cells. A malloc'd copy (*out_nw words; *sites the loads rewritten); NULL with err empty when the module reads
+// no such component, NULL with the reason in err when it cannot be rewritten
+uint32_t *vka_spv_cell_floor(const uint32_t *w, size_t nw, uint32_t binding, uint32_t vec, uint32_t comp, uint32_t cells, size_t *out_nw, int *sites, char *err, size_t errn);
+// PEANUTS end

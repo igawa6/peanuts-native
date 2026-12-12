@@ -59,6 +59,7 @@ int main(int argc, char **argv) {
     printf("nfps_steps=%d\n", (int)p->nfps_steps);
     printf("ndrs_ctl=%d\n", (int)p->ndrs_ctl);
     printf("push_desc_qcom_old_off=%d\n", (int)p->push_desc_qcom_old_off);
+    printf("nspv_cell_floor=%d\n", (int)p->nspv_cell_floor);
     printf("avc_low_latency=%d\n", (int)p->avc_low_latency);
     printf("movie_nv12_colorspace=%d\n", (int)p->movie_nv12_colorspace);
     printf("sb_gw=%d\n", (int)p->sb_gw);

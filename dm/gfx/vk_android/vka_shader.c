@@ -466,8 +466,26 @@ static void quad_shfl(uint64_t key, int stage, uint32_t **w, size_t *nb) {
     free(*w); *w = o; *nb = on * 4;
 }
 // PEANUTS end
+// Whole-cell uniform-block float reads for shaders listed by the profile's spv_cell_floor rows (key, binding, vec4, comp, cells); DM_VK_SPV_CELL_FLOOR=0 (restart) leaves them as built
+static void spv_cell_floor_pass(const dmsh_vk_entry *e, uint32_t **w, size_t *nb) {
+    if (!DM_GAME_NSPV_CELL_FLOOR || !VKA_ENV("DM_VK_SPV_CELL_FLOOR", 1)) return;
+#ifdef DM_RUNTIME_PROFILE
+    const dm_pf_spv_cell_floor_t *rows = g_profile.spv_cell_floor;
+#else
+    static const struct { uint64_t key; uint32_t binding, vec4, comp, cells; } rows[] = DM_GAME_SPV_CELL_FLOOR;
+#endif
+    for (int i = 0; i < (int)DM_GAME_NSPV_CELL_FLOOR; i++) {
+        if (rows[i].key != e->key) continue;
+        size_t on = 0; int sites = 0; char err[200] = "";
+        uint32_t *o = vka_spv_cell_floor(*w, *nb / 4, rows[i].binding, rows[i].vec4, rows[i].comp, rows[i].cells, &on, &sites, err, sizeof err);
+        if (!o) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VRED("shader %016llx: spv_cell_floor (%u, %u, %u, %u): %s", (unsigned long long)e->key, rows[i].binding, rows[i].vec4, rows[i].comp, rows[i].cells, err[0] ? err : "no load of it"); return; }
+        static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOG("shader %016llx: spv_cell_floor (%u, %u, %u, %u) applied (%d load%s; DM_VK_SPV_CELL_FLOOR)", (unsigned long long)e->key, rows[i].binding, rows[i].vec4, rows[i].comp, rows[i].cells, sites, sites == 1 ? "" : "s");
+        free(*w); *w = o; *nb = on * 4;
+    }
+}
 // The library's words for a module, made ready for this device: subgroups of one lane where the stage has none (single_lane), a geometry shader's empty runs filled (gs_fill)
 static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_t *nb) {
+    spv_cell_floor_pass(e, w, nb);
     if (e->stage == DMSH_VK_STAGE_FS) {   // PEANUTS(upstream-candidate): apply depth precision to existing packs and every derived pixel module.
         size_t count = 0;
         uint32_t *precise = vka_spv_precise_depth(*w, *nb / sizeof **w, &count);
