@@ -50,7 +50,17 @@ uint64_t vka_frame(void);
 
 // ---------- Formats ----------
 typedef struct { VkFormat vk; uint8_t kind, srgb; } fmt_ent;
+// Profile bc1_alpha / DM_VK_BC1_ALPHA (restart; default off): NVN RGB_DXT1 (0x41, 0x45 sRGB) as BC1 with its one-bit alpha, as the Switch's GPU decodes every DXT1
+// texture (Maxwell has one DXT1 format; nvn_mtl.m maps both NVN DXT1 formats to MTLPixelFormatBC1_RGBA). As BC1_RGB a block's transparent texels sample opaque black
+static int bc1_alpha(void) {
+    static _Atomic int v = -1; int on = atomic_load(&v);
+    if (on >= 0) return on;
+    const char *e = getenv("DM_VK_BC1_ALPHA"); on = e && *e ? atoi(e) != 0 : DM_GAME_BC1_ALPHA;
+    if (atomic_exchange(&v, on) < 0 && on) VLOG("RGB_DXT1 textures are decoded with their one-bit alpha (profile bc1_alpha; DM_VK_BC1_ALPHA=0 turns it off)");
+    return on;
+}
 static fmt_ent fmt_ent_of(int f) {
+    if ((f == 0x41 || f == 0x45) && bc1_alpha()) f++;   // RGB_DXT1 as RGBA_DXT1 (0x42, 0x46), linear and sRGB
 #define C(v) (fmt_ent){VK_FORMAT_##v, 0, 0}
 #define U(v) (fmt_ent){VK_FORMAT_##v, 1, 0}
 #define S(v) (fmt_ent){VK_FORMAT_##v, 2, 0}

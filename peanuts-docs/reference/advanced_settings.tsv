@@ -334,6 +334,7 @@ DM_VK_BANDS	developer	Graphics			text			both
 DM_VK_BAR_KEEP	developer	Diagnostics			text			both						
 DM_VK_BAR_NARROW	developer	Graphics			text			both						
 DM_VK_BAR_SCOPED	developer	Graphics			text			both						
+DM_VK_BC1_ALPHA	developer	Graphics			text		Per profile: 1 (on) when the game profile sets bc1_alpha on, 0 (off) otherwise	both			bc1_alpha			
 DM_VK_BC_RT	developer	Graphics			text			both						
 DM_VK_BIGIMG_MB	developer	Diagnostics			text			both						
 DM_VK_BIND_LOG	developer	Diagnostics			text			both						

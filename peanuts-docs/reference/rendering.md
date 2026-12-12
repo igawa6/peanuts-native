@@ -59,6 +59,14 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md); [Pokémon Brilliant Diamond](../../dm/games/0100000011D90000/README.md): the opening movie's YUV conversion uses GEQUAL against a new 1920×1080 depth texture that the game never clears. Metal supplied depth 1, discarding the movie; zero initialization restores it without a shader override.
 - **Check:** `t_clear_ds` poisons depth and stencil before calling the real initializer and checks both become zero; depth clear, stencil-view and upload-budget tests cover the related paths.
 
+### BC1 textures with transparent texels drawn opaque (Android)
+
+- **Symptom:** (Android, Vulkan) a HUD element drawn from a block-compressed texture has a black background where it should be see-through, flashes, or shows a block beside it. Mortal Kombat 1's meter bars in its story fights.
+- **Cause:** the textures are NVN `RGB_DXT1` (`0x41`, sRGB `0x45`) with transparent texels: blocks in BC1's three-colour mode, whose fourth index is transparent black. The replay makes them `VK_FORMAT_BC1_RGB_*_BLOCK`, which reads alpha 1 for every texel, so those texels are opaque black. Decoded with BC1's one-bit alpha the bars look as on the Switch.
+- **Fix:** the profile key `bc1_alpha on` (`vka_tex.c` `bc1_alpha`, `fmt_ent_of`; `DM_VK_BC1_ALPHA` overrides) makes `RGB_DXT1` textures `VK_FORMAT_BC1_RGBA_*_BLOCK`. Off by default: whether the Switch's GPU reads every `RGB_DXT1` texture that way has not been checked across games, and an opaque texture whose blocks use the three-colour mode would lose texels.
+- **Found on:** Mortal Kombat 1 1.29.0 (`01006560184E6000`, profile not yet submitted), AYN Thor, Turnip, 2026-12-04.
+
+
 ### Texture swizzle through swizzled Metal views
 
 - **Symptom:** glyphs render as white boxes (the font atlas is `(1, 1, 1, R)`).
