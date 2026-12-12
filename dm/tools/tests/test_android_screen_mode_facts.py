@@ -29,8 +29,11 @@ OLD_NEED_FONTS = {'01008CF01BAAC000', '01006B601380E000'}
 
 # Games whose profiles gained these keys after the move (the old lists plus these are what the profiles hold now)
 ADDED_FREE = {'0100D9F01D474000'}   # Rhythm Heaven Groove: docked is the player's choice (#1558)
-ADDED_NOTES = {'0100D9F01D474000': 'Docked: the game may ask for a TV latency check first (press A on every fourth beat).'}
+ADDED_PREFER_HANDHELD = {'01006DC010326000'}   # BRAVELY DEFAULT II: handheld by default, docked dips below 60 fps in the field
+ADDED_NOTES = {'0100D9F01D474000': 'Docked: the game may ask for a TV latency check first (press A on every fourth beat).',
+               '01006DC010326000': 'Docked is 1080p and dips below 60 fps on some devices.'}
 OLD_FREE = OLD_FREE | ADDED_FREE
+OLD_PREFER_HANDHELD = OLD_PREFER_HANDHELD | ADDED_PREFER_HANDHELD
 OLD_NOTES = {**OLD_NOTES, **ADDED_NOTES}
 
 STUB = '''package dev.nxnative.android;
