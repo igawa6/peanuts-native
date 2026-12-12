@@ -598,6 +598,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Check:** `test_fpslocker_rows.py` and `test_fpslocker_plan.py` compile the actual headers under UBSan, covering guarded pointers, supported divisors, clock bounds, cutscene overrides, exact builds, transactional expected-word checks and branch/address relocations. Android build and Turnip runs validate integration.
 
 
+### Shader-code pool lookups on the game's threads
+
+- **Symptom:** (shader-code pools left unplaced, the Android default) the host's time on the game's threads is mostly `shp_use` (`hle_nvn.c`): LEGO Horizon Adventures on a Lenovo TB520FU, about a third of the host's samples on the game's threads, from the uniform buffer, vertex buffer, texture and draw records (about 550,000 lookups a second on one thread over some 415 pools).
+- **Cause:** every lookup searched the sorted pool table, and every use in a pool then took the table's global lock to count it, though the counts are read only by `DM_VK_SHPOOL_LOG`'s lines.
+- **Fix:** each thread remembers 64 answers, one slot per 64 KB of address (`nvn_shpcache.h`): the pool a range hit, or the gap between two pools a range fell in, each with the table's sequence count; while the count is the same a range inside that pool or gap has the same answer without the search. Without `DM_VK_SHPOOL_LOG` (read once, at the start) `shp_use` skips the lock and the counts. On the tablet's profile the search alone took 1,703 samples, one remembered answer 1,422, four (round robin) 1,193, 16 all checked 1,571, 64 by address 826.
+- **Found on:** LEGO Horizon Adventures 1.4.0 (a local profile, no page in this repository) on a Lenovo TB520FU.
+- **Check:** `t_nvn_shpcache` (remembered answers against a plain search over random tables, ranges ending at a pool's edge and a byte either side). On the tablet, LEGO Horizon Adventures at a 45 cap, a `simpleperf` profile of the whole process over 10 s at 2000 Hz (builds of `dev` 9a70c629 with other open changes, without and with this change; two sessions, the first while playing, the second standing in the village): on the game's threads `shp_*` took 795 of 25,448 samples without it and 311 of 25,398 with it, and all host code there 2,299 and 1,726.
+
 ### Reviewed community FPS timing plans on Android
 
 - **Symptom:** raising a game's engine cap can speed up NPCs, water effects or animation, or leave simulation locked to its original 30 FPS interval.
