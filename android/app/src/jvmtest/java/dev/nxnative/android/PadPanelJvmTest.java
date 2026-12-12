@@ -68,6 +68,8 @@ public final class PadPanelJvmTest {
         check(cb[0] == PadPanel.KEY_BUTTON_A && cb[1] == PadPanel.KEY_BUTTON_B, "swap buttons A/B: by label");
         cb = PadPanel.confirmBack("BUTTON_X=A,BUTTON_B=Y", 0);
         check(cb[0] == 99 && cb[1] == PadPanel.KEY_BUTTON_A, "a mapped A: " + cb[0] + " " + cb[1]);
+        cb = PadPanel.confirmBack("BUTTON_A=A,BUTTON_B=B,BUTTON_X=Y,BUTTON_Y=X", 0);
+        check(cb[0] == PadPanel.KEY_BUTTON_A && cb[1] == PadPanel.KEY_BUTTON_B, "RP6 face-button profile");
         cb = PadPanel.confirmBack("DPAD_UP=A,BUTTON_B=UP", 0);
         check(cb[0] == PadPanel.KEY_BUTTON_B && cb[1] == PadPanel.KEY_BUTTON_A, "A on the D-pad: the default instead: " + cb[0] + " " + cb[1]);
         check(cb[0] != cb[1], "two keys");
