@@ -1804,6 +1804,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 
 On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns timestamp period, but its queries advance at 19.2 MHz (52.08 ns/tick) against `CLOCK_MONOTONIC`. The Vulkan replay corrects the period only for that driver, GPU and reported value. This calibrates GPU timings; it does not change the measured display cadence. <!-- PEANUTS -->
 
+### Shader preambles cost more than they save in many short draws (Android, Turnip) <!-- PEANUTS -->
+
+- **Symptom:** a game whose frames are thousands of short draws (a depth pre-pass, a G-buffer pass) is GPU-bound on Turnip at any resolution: lowering the resolution barely raises the frame rate.
+- **Cause:** Turnip's shader compiler (ir3) moves uniform work into a preamble that runs before each draw's shader. For draws that cover few pixels the preamble's fixed cost per draw outweighs what it saves per pixel.
+- **Fix:** `DM_VK_IR3_NOPREAMBLE=1` (off by default, for a game option): the launcher adds `IR3_SHADER_DEBUG=nopreamble` to the game's environment (`GameActivity.settingsEnv`; Turnip reads it once, at its first device, so the host cannot set it itself), and `vka_dev.c` logs what Turnip got. Measure it per game and per GPU: it is a trade, not a fix.
+- **Found on:** DOOM Eternal (`0100B1A00D8CE000`, 1.15) on an Adreno 740 with Turnip 27.0.0-R2: thousands of draws a frame, 17.7 fps without and 21.8 fps with it at the same spot (occlusion queries off in both).
+
 ### Turnip hangs in the first 3D frame of a cold run
 
 - **Symptom:** (Android, Turnip) the device is lost in the first heavy 3D frame of a run without a pipeline cache: `[RED] vk: upload batch N: the wait failed after 0.00 s (-4: the device is lost)`, `part of a submission: -4`, then `GPU hang: vkWaitSemaphores -4 (the device is lost)` and the host exits. Before 2026-11-08 the first line read `upload batch N not done in 60.0 s (-4)`, which looked like the replay's own timeout firing behind slow pipeline compiles: it printed the hang time, not the wait's, and -4 is `VK_ERROR_DEVICE_LOST`, returned at once. Runs with a pipeline cache of the library went on.
