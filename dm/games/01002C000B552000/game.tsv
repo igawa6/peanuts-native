@@ -26,8 +26,6 @@ zip_store	.adpcm:.bin:.nus3bank:.nutexb
 # with alias 0x118000000 the Retroid G2 logged "SetHeapSize OOM: req 0x18000000 > cap 0x8000000" (profile_guess.py heap_signals)
 mem_reserve	0x140000000
 mem_alias	0x108000000
-mem_stack	0x10000000
-app_pool	0xCD500000
 sys_resource	0x1000000
 
 # ---- Shader split ----
