@@ -28,6 +28,8 @@ romfs_marker	42
 # ---- Memory ----
 # the NPDM declares 16 MB of system resource (virtual address memory) and main never sets a heap: a 5 GB block with a 4.375 GB alias region, where the game maps its memory itself
 # the heap and the stack are the host defaults (dm/games/game.py KEY_DEFAULTS), so neither has a row
+# sized from the NPDM (16 MB of system resource, no heap from main) and the engine's own mapping; measured: 3.65 GB PSS in play and 4.44 GB at the
+# Speed Golf load (the note's Open), both inside the 5 GB reserve
 mem_reserve	0x140000000
 mem_alias	0x118000000
 sys_resource	0x1000000

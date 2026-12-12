@@ -75,6 +75,11 @@ with a 4.375 GB alias region (`mem_reserve 0x140000000`, `mem_alias 0x118000000`
 - One 1024x1024 R8G8B8A8_SNORM linear texture's write-back is still refused: only part of its 4 MB
   range is in placed memory (the line names a 1 MiB segment around it), so its CPU content stays what
   the storage held. No visual effect was seen; a placement question rather than a copy one.
+- The Speed Golf load (Bonny Greens, four players) holds about 2.8 GB of Vulkan staging in the submission that records it: the largest site is the
+  replay's quad and line-loop index expansion per draw (`vka_draw.c`), then texture uploads that record into the submission instead of an upload batch
+  (the in-flight batch limit changes nothing). PSS peaks at 4.44 GB, the load runs at about 15 fps for half a minute and the game then plays at 60 fps
+  and 3.65 GB; a 12 GB AYN Thor at the same point was stopped by the low-memory killer (6.0-6.2 GB). Not a profile key: the staging is the replay's own
+  work, so the fix is a host change of its own, and Speed Golf needs headroom until then.
 - `nn::mii` (70 imports), `nn::ldn` and `nn::socket` are not exercised; on other titles Mii heads
   draw nothing without firmware.
 - No companion exists for this title, so the second screen stays blank.
