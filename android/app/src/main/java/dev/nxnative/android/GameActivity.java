@@ -2043,11 +2043,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override public void onInputDeviceAdded(int id) {
         InputDevice d = InputDevice.getDevice(id);
         if (order != null && gamepadLike(d)) order.connected(pad(d));
+        if (padMotion != null) padMotion.devicesChanged();
         deviceAxes.remove(id);
     }
     @Override public void onInputDeviceRemoved(int id) {
         Native.deviceRemoved(id); deviceAxes.remove(id);
-        if (padMotion != null) padMotion.detach(id);
+        if (padMotion != null) { padMotion.detach(id); padMotion.devicesChanged(); }
         if (order != null) order.removed(id);
         if (pads.remove(id)) {   // PEANUTS(upstream-candidate): reroute rumble when a gamepad disconnects
             if (pads.isEmpty()) controls.setGamepad(false);   // the last one gone: Auto shows the on-screen controls again
@@ -2061,7 +2062,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (rumble != null) rumble.route(id);
         if (padMotion != null) padMotion.attach(id);
     }
-    @Override public void onInputDeviceChanged(int id) { deviceAxes.remove(id); }
+    @Override public void onInputDeviceChanged(int id) {
+        deviceAxes.remove(id);
+        if (padMotion != null) padMotion.devicesChanged();
+    }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (dev.peanuts.build.ShaderCapture.active(this) && gamepad(e.getSource())) return true;   // PEANUTS: no gameplay input during preparation

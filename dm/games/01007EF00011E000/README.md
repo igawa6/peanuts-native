@@ -300,3 +300,7 @@ The 1.6.0 timing plan was tested on AYN Thor with Turnip Gen8 v39 and copies of 
 <!-- PEANUTS end -->
 
 The launcher defaults to 60 and offers Game owned as a separate choice. Switching to or from Game owned requires restarting. Code plans require the exact main build and expected instruction words, validate every replacement before writing, and leave pack files unchanged. Other platform patch preparation retains its existing method. See the Thor continuation report for bounded Turnip validation.
+
+## Android controller motion
+
+Android can expose a Bluetooth controller as separate button and motion devices. See [Android split controller motion](../../../peanuts-docs/reference/services.md#android-controller-buttons-and-motion-are-separate-input-devices) for the pairing fix and validation status.
