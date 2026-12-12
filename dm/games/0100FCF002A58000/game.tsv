@@ -1,0 +1,36 @@
+# Game profile of Ultimate Chicken Horse (Switch, update v1507328 = 1.13.13.765), Unity 2021.3.45f1 (IL2CPP) with Wwise, SDK 18.3.5, NVN.
+# Made from the survey with dm/games/profile_guess.py; verified on an AYN Thor (README.md beside this file).
+
+# ---- Identity ----
+title_id	0100FCF002A58000
+program_id	0100FCF002A58000
+baseline	2
+
+# ---- App ----
+name	Ultimate Chicken Horse
+ipa	UltimateChickenHorse.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v1507328	1.13.13.765	main=e72a1d5df09fe121b364a159584219de	subsdk0=8a72a4dcbfd375d2952288284259da94	sdk=6075151627016eef437c1312f2e3ed56
+package	v1507328
+shader_versions	v1507328
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Data/StreamingAssets/Audio/GeneratedSoundBanks/Switch/New_SoundBank.bnk
+zip_store	.assets:.bnk:.dat:.png:.ress
+
+# ---- Memory ----
+# Measured on an AYN Thor (10 min play on Turnip): alias region mapped up to +5.25 GB inside the 64 GB 39-bit alias region, 1.51 GB committed of the 3.21 GB app_pool, 1,732 MiB peak footprint.
+mem_reserve	0x140000000
+mem_alias	0x118000000
+# the NPDM declares 16 MB of system resource
+sys_resource	0x1000000
+# the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
+address_space	39
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Ultimate Chicken Horse shaders
