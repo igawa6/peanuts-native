@@ -41,6 +41,7 @@ public final class LocalGame {
     private static final Set<RoomCode.Endpoint> typed = new LinkedHashSet<>();
     private static boolean tab, beacon, looking;
     private static final Runnable TICK = LocalGame::tick;   // one object: removeCallbacks finds it
+    private static java.util.function.Consumer<RoomState> after;   // listen
 
     /** LocalStart.complete for a ready start: the run's poll */
     static void start(Context c, LocalStart.Host h) {
@@ -59,6 +60,18 @@ public final class LocalGame {
 
     /** The run's title ID, null before the start */
     public static String titleId() { return host == null ? null : host.titleId; }
+
+    /** After each tick, with the room it read (Peanuts Online's OnlineGame: its own work on the same reading); one listener */
+    public static void listen(java.util.function.Consumer<RoomState> l) { after = l; }
+
+    /** Whether the Players tab is in sight (OnlineGame: the lobby is asked only then, or while the game looks) */
+    public static boolean tabShows() { return tab; }
+
+    /** This start for the rooms' compatibility (build, version, mods), null until read */
+    public static RoomCompat.Local here() { return here; }
+
+    /** The user's name as the game shows it, "Player" before the start */
+    public static String nickname() { return host == null || host.nickname == null ? "Player" : host.nickname; }
 
     /** The Players tab is in sight (true) or not: the rooms nearby are browsed while it shows */
     public static void tab(boolean shows) {
@@ -88,6 +101,14 @@ public final class LocalGame {
         if (looking) push();
     }
 
+    /**
+     * The player stops the game, whose process is killed next (ExitWatch.stopped): a host's guests hear the game stopped, a guest's host that it left,
+     * instead of a lost link. The KICK or LEAVE is in the socket at once; the short wait lets it out before the kill resets the link
+     */
+    public static void ended() {
+        if (dev.peanuts.Bridge.localEndSafe() == 1) android.os.SystemClock.sleep(150);
+    }
+
     private static void tick() {
         main.removeCallbacks(TICK);
         RoomState r = dev.peanuts.Bridge.localRoomSafe();
@@ -114,6 +135,8 @@ public final class LocalGame {
         }
         if (r.inRoom()) LocalStart.wifiLock(app);
         else LocalStart.wifiRelease();
+        java.util.function.Consumer<RoomState> l = after;
+        if (l != null) l.accept(r);
         main.postDelayed(TICK, POLL_MS);
     }
 
@@ -121,13 +144,18 @@ public final class LocalGame {
 
     /**
      * The node's host lines (Bridge.localHosts, peanuts_local.h): "&lt;name&gt;\t&lt;a.b.c.d&gt;\t&lt;port&gt;", first each typed room (named "code" and
-     * its room code; whether it is open is not known), then each open room found. Typed first: the node keeps 16, and links a host listed twice under its
-     * first name
+     * its room code; whether it is open is not known), then each open room found, with a 4th field, the room's online code, when its beacon carries one
+     * (r=: the node then speaks the encrypted protocol to it). Typed first: the node keeps 16, and links a host listed twice under its first name
      */
     static String spec(List<RoomBrowser.Found> rooms, Collection<RoomCode.Endpoint> codes) {
         StringBuilder s = new StringBuilder();
         for (RoomCode.Endpoint e : codes) s.append("code ").append(RoomCode.encode(e.ip, e.port)).append('\t').append(e.host()).append('\t').append(e.port).append('\n');
-        for (RoomBrowser.Found f : rooms) if (f.txt.max > 0 && f.txt.port > 0) s.append(f.service).append('\t').append(f.host).append('\t').append(f.txt.port).append('\n');
+        for (RoomBrowser.Found f : rooms) {
+            if (f.txt.max <= 0 || f.txt.port <= 0) continue;
+            s.append(f.service).append('\t').append(f.host).append('\t').append(f.txt.port);
+            if (f.txt.code != null) s.append('\t').append(f.txt.code);
+            s.append('\n');
+        }
         return s.toString();
     }
 }
