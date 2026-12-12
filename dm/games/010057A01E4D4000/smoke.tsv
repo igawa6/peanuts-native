@@ -1,0 +1,11 @@
+# Fresh save from boot through the intro video into the opening credits and English prologue, A every 120 frames (~2 s) from frame 300.
+# Measured on Android only (AYN Odin2 Portal, Turnip 27.0.0-R2, fresh save): 59.2-59.3 fps across 5 s windows, reaching frame 5025 in ~85 s (~3500+ at 60 s). Not run on the Mac host.
+# Frame steps halved for #2479 (measured on phone before #2462 as f600:A*20/240).
+save	new
+keys	f300:A*20/120
+secs	90
+quick	75
+reach	2400@60
+window	45	30
+shots	20,50,75
+hang	20
