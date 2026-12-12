@@ -1576,6 +1576,7 @@ static int gmem_log(VkDescriptorBufferInfo *bi) {
 
 // Placeholders for unbound images when the device has no null descriptors: 1x1 images of the shapes a shader may declare, zero (float, sint and uint views)
 VkImageView placeholder(uint8_t dim, int storage) {
+    if (!storage && dim == (1 | DMSH_VK_DIM_DEPTH)) return vka_tex_depth_placeholder();   // a plain 2D comparison image; the other comparison shapes keep the 1x1 view of their shape below
     static vka_img *images[3][3]; static VkImageView cache[3][7][3];   // PEANUTS: shape and numeric class each own their image
     int cls = dim & DMSH_VK_DIM_SINT ? 1 : dim & DMSH_VK_DIM_UINT ? 2 : 0, d = dim & DMSH_VK_DIM_MASK, a = (dim & DMSH_VK_DIM_ARRAY) != 0;
     if ((dim & DMSH_VK_DIM_MS) || d == 0) return VK_NULL_HANDLE;   // 1D shapes: the replay makes no 1D images (vka_tex.c img_create) and the translator declares none
@@ -2016,7 +2017,7 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             }
             if (r[i].desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER || r[i].desc == VK_DESCRIPTOR_TYPE_SAMPLER) {
                 s = sid ? vka_samp_id_rec(sid, fmt) : VK_NULL_HANDLE;   // PEANUTS: a separate sampler has no associated view (fmt remains UNDEFINED)
-                if (!s) s = vka_samp_default();
+                if (!s) s = vka_samp_default(r[i].dim & DMSH_VK_DIM_DEPTH);
             }
             *ii = (VkDescriptorImageInfo){s, v, lay};
             w->pImageInfo = ii; if (g_prof) { g_ps[4] += cntvct() - ti_; g_ps[5]++; }
