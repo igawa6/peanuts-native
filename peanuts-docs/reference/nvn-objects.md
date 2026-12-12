@@ -443,6 +443,14 @@ Games read this count as a position in their own command memory and size their h
 - **Note:** Mario's frames got slightly brighter where materials sample the default white texture.
 - **Found on:** [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md) (video frames and default textures), [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md) (fallback textures), Unity games (fallback textures; the source names no other).
 
+### Linear texture writes on Android
+
+- **Symptom:** Tsukihime's movie plays audio and decodes frames, but the picture is black on Android.
+- **Cause:** The block-linear `WriteTexels` path rejects the layout of the linear video textures. The decoded pixels never reach the texture storage.
+- **Fix:** Copy the rows at the pitch calculated by `nvn_tex_layout` and notify Vulkan of the CPU write. Use the same pitch for Vulkan uploads and readback when the builder omits it. This adapts [nxnative's linear-write fix](https://github.com/seedds/nxnative/commit/9d607760b13511d4e761c763ce973230d9d0b3a9).
+- **Found on:** TSUKIHIME -A piece of blue glass moon-, international Switch release, update 1.0.2.
+- **Check:** `t_tex_layout` covers linear stride resolution and linear `WriteTexels` (full 1920x1080 write, partial writes with padding, explicit stride precedence, and undersized stride / invalid region rejection).
+
 ### `WriteTexels` regions written in place by block-linear address
 
 - **Symptom:** after a few minutes of play the main thread spends whole frames in `WriteTexels` (Metroid Dread's frames stopped at about 175 s).

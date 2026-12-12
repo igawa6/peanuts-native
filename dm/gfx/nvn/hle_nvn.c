@@ -3661,6 +3661,28 @@ static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r
     if (!bpb) { ONCE_LOG("[RED] WriteTexels: unknown format %#x", t->d.format); return; }
     unsigned level = v && v->set_levels ? (unsigned)v->base_level : 0, layer0 = v && v->set_layers ? (unsigned)v->min_layer : 0;
     int is3d = t->d.target == NVN_TEXTURE_TARGET_3D, nz = r->depth ? r->depth : 1;
+#ifdef __ANDROID__
+    if (t->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) {
+        size_t stride = 0, src_stride = 0;
+        int rc = nvn_tex_write_linear(&t->d, &t->L, level, layer0, r->xoffset, r->yoffset, r->zoffset, r->width, r->height, nz,
+                                      row, t->mem, src, &stride, &src_stride, dm_guest_write_prepare);
+        if (rc == -1) {
+            ONCE_LOG("[RED] WriteTexels: invalid region for linear texture format %#x target %d", t->d.format, t->d.target);
+            return;
+        }
+        if (rc == -2) {
+            ONCE_LOG("[RED] WriteTexels: invalid linear texture stride (source %zu, storage %zu, write %zu at %zu)",
+                     src_stride, stride, (size_t)r->width * bpb, (size_t)r->xoffset * bpb);
+            return;
+        }
+        if (rc > 0) {
+            mtl_tex_cpu_written(t);
+            if (t->d.flags & NVN_TEXTURE_FLAGS_VIDEO_DECODE)
+                ONCE_LOG("WriteTexels: wrote a linear video texture (%ux%u, stride %zu)", t->d.width, t->d.height, stride);
+        }
+        return;
+    }
+#endif
     if (!is3d) {
         size_t wb0 = (size_t)((r->width + bw - 1) / bw) * bpb, row0 = row ? row : wb0, img0 = img ? img : row0 * (size_t)((r->height + bh - 1) / bh);
         // PEANUTS(upstream-candidate): write_region_bl prepares only the touched block-linear byte span per layer
