@@ -112,7 +112,7 @@ namespace Ryujinx.Graphics.Shader.Translation.Optimizations
                         return;   // PEANUTS: a subroutine of the shader's own may store to l[]
                     }
 
-                    if (node is Operation op && op.Inst == Instruction.Store && op.StorageKind == StorageKind.LocalMemory && IsLmem(op.GetSource(0), lmem))
+                    if (node is Operation op && op.Inst == Instruction.Store && op.StorageKind == StorageKind.LocalMemory && IsMemory(op.GetSource(0), lmem))
                     {
                         if (op.SourcesCount != 3)
                         {
@@ -166,7 +166,7 @@ namespace Ryujinx.Graphics.Shader.Translation.Optimizations
             }
         }
 
-        private static bool IsLmem(Operand memory, int lmem) => memory.Type == OperandType.Constant && memory.Value == lmem;   // PEANUTS: l[] only
+        private static bool IsMemory(Operand memory, int id) => memory.Type == OperandType.Constant && memory.Value == id;
 
         private static Operand LocalHandle(Operand operand, Dictionary<int, List<Operand>> stored, int lmem, int depth)
         {
@@ -176,7 +176,7 @@ namespace Ryujinx.Graphics.Shader.Translation.Optimizations
             }
 
             if (depth > 4 || operand.AsgOp is not Operation op || op.Inst != Instruction.Load || op.StorageKind != StorageKind.LocalMemory ||
-                op.SourcesCount != 2 || !IsLmem(op.GetSource(0), lmem) ||   // PEANUTS: a load of l[] in the (memory, offset) form
+                op.SourcesCount != 2 || !IsMemory(op.GetSource(0), lmem) ||   // PEANUTS: a load of l[] in the (memory, offset) form
                 op.GetSource(1).Type != OperandType.Constant || !stored.TryGetValue(op.GetSource(1).Value, out List<Operand> values))
             {
                 return null;
@@ -205,6 +205,128 @@ namespace Ryujinx.Graphics.Shader.Translation.Optimizations
             }
 
             return one;
+        }
+
+        // PEANUTS: an image handle can pass through a field in a per-thread shared record.
+        // Every store must have a proven field and stride in the original shared array, and
+        // every store to the loaded field must write the same c[2] word. This needs no
+        // assumption about which invocation wrote the field or the order of the stores.
+        public static void ForwardSharedImageHandles(BasicBlock[] blocks, ResourceManager resources, HelperFunctionManager hfm, IGpuAccessor gpuAccessor)
+        {
+            int memoryId = resources.SharedMemoryId;
+            // This pass sees one function at a time, so it cannot rule out writes in a callee or caller.
+            if (memoryId < 0 || hfm.OwnFunctionCount != 1)
+            {
+                return;
+            }
+
+            int stride = 0;
+            Dictionary<int, List<Operand>> stores = new();
+            List<TextureOperation> atomics = new();
+            foreach (BasicBlock block in blocks)
+            {
+                foreach (INode node in block.Operations)
+                {
+                    if (node is TextureOperation texOp && texOp.Inst == Instruction.ImageAtomic &&
+                        texOp.Flags.HasFlag(TextureFlags.Bindless | TextureFlags.AtomicMetal))
+                    {
+                        atomics.Add(texOp);
+                    }
+
+                    if (node is not Operation op)
+                    {
+                        continue;
+                    }
+
+                    if (op.StorageKind is not (StorageKind.SharedMemory or StorageKind.SharedMemory8 or StorageKind.SharedMemory16) ||
+                        op.Inst == Instruction.Load)
+                    {
+                        continue;
+                    }
+
+                    if (op.Inst != Instruction.Store || op.StorageKind != StorageKind.SharedMemory || op.SourcesCount != 3 ||
+                        !IsMemory(op.GetSource(0), memoryId) ||
+                        !TrySharedRecordField(op.GetSource(1), out int storeStride, out int field) ||
+                        (stride != 0 && stride != storeStride))
+                    {
+                        return;
+                    }
+
+                    stride = storeStride;
+                    if (!stores.TryGetValue(field, out List<Operand> values))
+                    {
+                        stores[field] = values = new();
+                    }
+                    values.Add(op.GetSource(2));
+                }
+            }
+
+            foreach (TextureOperation atomic in atomics)
+            {
+                Operand handle = null;
+                bool sawSharedLoad = false;
+                foreach (Operand leaf in PhiLeaves(atomic.GetSource(0)))
+                {
+                    Operand source = leaf;
+                    if (leaf.AsgOp is Operation load && load.Inst == Instruction.Load && load.StorageKind == StorageKind.SharedMemory &&
+                        load.SourcesCount == 2 && IsMemory(load.GetSource(0), memoryId) &&
+                        TrySharedRecordField(load.GetSource(1), out int loadStride, out int field) &&
+                        loadStride == stride && stores.TryGetValue(field, out List<Operand> values))
+                    {
+                        source = values[0];
+                        if (!IsC2Word(source) || values.Exists(value => !IsC2Word(value) || value.Value != source.Value))
+                        {
+                            handle = null;
+                            break;
+                        }
+                        sawSharedLoad = true;
+                    }
+
+                    if (!IsC2Word(source) || (handle != null && handle.Value != source.Value))
+                    {
+                        handle = null;
+                        break;
+                    }
+                    handle = source;
+                }
+
+                if (sawSharedLoad && handle != null)
+                {
+                    atomic.SetSource(0, handle);
+                    gpuAccessor.Log("Image handle taken through a shared record.");
+                }
+            }
+        }
+
+        private static bool TrySharedRecordField(Operand index, out int stride, out int field)
+        {
+            stride = field = 0;
+            if (index.AsgOp is not Operation shift || shift.Inst != Instruction.ShiftRightU32 ||
+                shift.GetSource(1).Type != OperandType.Constant || shift.GetSource(1).Value != 2)
+            {
+                return false;
+            }
+
+            Operand byteOffset = shift.GetSource(0);
+            if (byteOffset.AsgOp is Operation add && add.Inst == Instruction.Add &&
+                add.GetSource(1).Type == OperandType.Constant)
+            {
+                field = add.GetSource(1).Value;
+                byteOffset = add.GetSource(0);
+            }
+
+            if (byteOffset.AsgOp is not Operation mul || mul.Inst != Instruction.Multiply ||
+                mul.GetSource(1).Type != OperandType.Constant ||
+                mul.GetSource(0).AsgOp is not Operation mask || mask.Inst != Instruction.BitwiseAnd ||
+                mask.GetSource(1).Type != OperandType.Constant)
+            {
+                return false;
+            }
+
+            stride = mul.GetSource(1).Value;
+            int bound = mask.GetSource(1).Value;
+            return stride > 0 && (stride & 3) == 0 && field >= 0 && field < stride && (field & 3) == 0 &&
+                bound >= 0 && (long)bound * stride + field <= uint.MaxValue;
         }
 
         // nxnative: NVN keeps every texture and image handle in c[2]. When a handle reaches the instruction through phis whose other inputs are not made of c[2]

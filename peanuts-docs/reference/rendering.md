@@ -14,6 +14,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 ## Textures and formats
 
+### An image atomic loses its handle through shared memory
+
+- **Symptom:** Prepare reports `Metal image atomics require a statically resolved image handle`. The diagnostic can also appear while preparing a Vulkan library.
+- **Cause:** A shader stores its NVN image handle in a field of a workgroup record. An atomic operation later takes the handle either directly from the constant buffer or through a load of that record. The translator could not resolve the shared-memory load.
+- **Fix:** Resolve the load to its constant-buffer word only when every possible write to the field supplies the same word. The pass checks word alignment, record stride, and address wraparound. It keeps the existing strict path when a write or another shader function could alias the field.
+- **Found on:** DRAGON QUEST VII Reimagined 1.2.0 for the Asian release (`0100505021440000`), compute shader `4c587d2ed1d5f5b0`. The [world-release profile](../../dm/games/0100A9D01C446000/README.md) lists the same shader key.
+
 ### Rotating texture pools select the wrong image
 
 - **Symptom:** A stationary dialog flashes rectangles and its font atlas alternates with a much smaller texture when the game rotates descriptor pools.
