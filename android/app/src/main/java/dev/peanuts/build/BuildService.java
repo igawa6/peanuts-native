@@ -1152,8 +1152,8 @@ public final class BuildService extends Service {
     /** The packs made from this game file get PackNote's stale row: the pack of the job beside it, and the pack the launcher would start it with */
     private void markPacksStale(BuildRequest r, File nup) {
         java.util.Set<File> packs = new java.util.LinkedHashSet<>();
-        java.util.List<String> ids = importId(r).equals(r.titleId) ? java.util.Collections.singletonList(r.titleId) : Upstream.collectionGames(nup);   // a collection's .nup: every game's pack
-        if (!ids.contains(r.titleId)) { ids = new java.util.ArrayList<>(ids); ids.add(r.titleId); }
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>(Upstream.collectionGames(nup));   // a collection's .nup: every game's pack
+        ids.add(r.titleId);
         for (String id : ids) {
             try {
                 File jf = Upstream.jobFileOf(Upstream.workOf(nup, id));

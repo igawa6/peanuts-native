@@ -462,6 +462,9 @@ public final class BuildPipeline {
      */
     public static String otherPrograms(String titleId) { return Upstream.otherPrograms(titleId); }
 
+    /** Upstream.collectionGames(app): the games of a collection (Kingdom Hearts HD 1.5+2.5 ReMIX's programs 1 and 3), empty for every other application */
+    public static List<String> collectionGames(String app) { return Upstream.collectionGames(app); }
+
     /** Whether a built game's pack fits this app as it is, as its build would find (Build all that need it); off the main thread: it reads the pack and the game's code */
     public static boolean upToDate(Context c, File game, String titleId, File packDir) {
         return new Prepare(c).upToDate(packDir, game, titleId);

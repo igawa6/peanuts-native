@@ -78,20 +78,33 @@ final class Upstream {
     }
 
     /**
-     * The application of a collection's game (titleId is program n &gt; 0 of it, with a profile, and its program 0 has none: Kingdom Hearts HD 1.5+2.5 ReMIX's
-     * games), null for every other title. The import takes the application from the files, the one .nup of all its games. A Switch 1 application's only
-     * (01...): a Switch 2 Edition's program 1 is 04... beside its 01... application (Profile.otherPrograms), whose ID this cannot make from its own
+     * The games of a collection, the one rule of it (Pack.nupMembers reads a .nup by the same): the programs n 1-15 of application app that this app has a
+     * profile for, when it has none for app itself (Kingdom Hearts HD 1.5+2.5 ReMIX: its menu is program 0, its games programs 1 and 3).
+     * Empty for every other title. A Switch 1 application's only (01...): a Switch 2 Edition's program 1 is 04... beside its 01... application
+     * (Profile.otherPrograms), which this would not name
      */
-    static String collectionApp(String titleId) {
-        if (titleId == null || !titleId.matches("01[0-9A-Fa-f]{14}")) return null;
-        long t = Long.parseUnsignedLong(titleId, 16);
-        if ((t & 0xF) == 0) return null;
-        String app = String.format(java.util.Locale.ROOT, "%016X", t & ~0xFL);
+    static List<String> collectionGames(String app) {
+        List<String> out = new java.util.ArrayList<>();
+        if (app == null || !app.matches("01[0-9A-Fa-f]{13}0")) return out;
         try {
             Class<?> profile = k("Profile");
             Class<?>[] s = {String.class};
-            return call(profile, null, "of", s, titleId.toUpperCase(java.util.Locale.ROOT)) != null && call(profile, null, "of", s, app) == null ? app : null;
-        } catch (ReflectiveOperationException | RuntimeException e) { return null; }
+            String a = app.toUpperCase(java.util.Locale.ROOT);
+            if (call(profile, null, "of", s, a) != null) return out;
+            long base = Long.parseUnsignedLong(a, 16);
+            for (int n = 1; n < 16; n++) {
+                String id = String.format(java.util.Locale.ROOT, "%016X", base + n);
+                if (call(profile, null, "of", s, id) != null) out.add(id);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) { out.clear(); }
+        return out;
+    }
+
+    /** The application of a collection's game (collectionGames holds titleId), null for every other title: the import takes the application from the files */
+    static String collectionApp(String titleId) {
+        if (titleId == null || !titleId.matches("[0-9A-Fa-f]{16}")) return null;
+        String app = String.format(java.util.Locale.ROOT, "%016X", Long.parseUnsignedLong(titleId, 16) & ~0xFL);
+        return collectionGames(app).contains(titleId.toUpperCase(java.util.Locale.ROOT)) ? app : null;
     }
 
     /** Pack.nupMembers(nup): the games of a collection's .nup, empty for every other file */
@@ -112,9 +125,7 @@ final class Upstream {
      * 0 for every other game and card
      */
     static int collectionProgram(File dump, String titleId) {
-        if (dump == null || titleId == null || !titleId.matches("[0-9A-Fa-f]{16}")) return 0;
-        for (String id : collectionGames(dump)) if (titleId.equalsIgnoreCase(id)) return (int) (Long.parseUnsignedLong(titleId, 16) & 0xF);
-        return 0;
+        return dump != null && titleId != null && collectionGames(dump).contains(titleId.toUpperCase(java.util.Locale.ROOT)) ? (int) (Long.parseUnsignedLong(titleId, 16) & 0xF) : 0;
     }
 
     static File workOf(File dump, String titleId) throws ReflectiveOperationException {

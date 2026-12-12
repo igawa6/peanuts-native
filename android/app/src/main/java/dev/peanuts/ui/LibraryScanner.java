@@ -462,15 +462,10 @@ final class LibraryScanner {
      * application only; a Build of a game imports the whole application into one .nup (BuildService.importId) and builds its own program from it
      */
     private static void collection(List<Source> out) {
-        Map<String, String> profiles = Upstream.profiles();
         Set<String> apps = new HashSet<>();
-        for (Source s : out) if (s.appId.startsWith("01") && !profiles.containsKey(s.appId)) apps.add(s.appId);   // a Switch 1 application's, as BuildService.importId (Upstream.collectionApp)
+        for (Source s : out) apps.add(s.appId);
         for (String app : apps) {
-            List<String> games = new ArrayList<>();
-            try {
-                long a = Long.parseUnsignedLong(app, 16) & ~0xFL;
-                for (int n = 1; n < 16; n++) { String id = String.format(Locale.ROOT, "%016X", a + n); if (profiles.containsKey(id)) games.add(id); }
-            } catch (NumberFormatException e) { continue; }
+            List<String> games = dev.peanuts.build.BuildPipeline.collectionGames(app);   // the import's rule (BuildService.importId)
             if (games.isEmpty()) continue;
             List<Source> add = new ArrayList<>();
             for (java.util.Iterator<Source> it = out.iterator(); it.hasNext(); ) {

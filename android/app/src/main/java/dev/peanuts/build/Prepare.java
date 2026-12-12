@@ -202,7 +202,7 @@ final class Prepare {
                 // already prepared by an earlier run: the game only needs listing
                 p.on(percent.prepared(SystemClock.elapsedRealtime()), "Already built");
                 Upstream.addGame(c, existing);
-                if (program == 0) startProgramDue(r, dumpR);   // a collection's game starts no other game's build: each card builds its own (PackService.nextProgram)
+                startProgramDue(r, dumpR);
                 return Upstream.jobPack(existing);
             }
             else if (!s.equals("done") && !s.isEmpty()) throw new BuildListener.Failure("These game files already have an unfinished build of another version. Let that build "
@@ -238,7 +238,7 @@ final class Prepare {
                 if (!code && !sh) {
                     p.on(percent.prepared(SystemClock.elapsedRealtime()), "The game's build is up to date, nothing to do");
                     Upstream.addGame(c, job);
-                    if (program == 0) startProgramDue(r, dumpR);   // (a collection's game: none, as above)
+                    startProgramDue(r, dumpR);
                     return packDir;
                 }
                 log("prepare: redoing " + (code ? "code " : "") + (sh ? "shaders " : "") + "of " + packDir + (blocking != null ? " (" + blocking + ")" : "") + (shaders != null ? " (" + shaders + ")" : "")
