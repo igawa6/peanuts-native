@@ -73,6 +73,12 @@ static int move(const nvn_texdesc *d, unsigned level, unsigned layer, uint8_t *b
             uint8_t *dst = lin + ((size_t)z * rows + band) * pitch;
             for (uint32_t c = 0; c < gob_cols; c++, gob += block, dst += 64) {
                 uint32_t width = row_bytes - (c << 6) < 64 ? row_bytes - (c << 6) : 64;   // bytes of this GOB column that the row has
+                if (width == 64 && k1 - k0 == 8) {   // a whole GOB: constant trip counts and constant-size copies, which the compiler unrolls and inlines
+                    uint8_t *px = dst;
+                    if (to_linear) for (int k = 0; k < 8; k++, px += pitch) { const uint8_t *s = gob + koy[k]; for (int q = 0; q < 4; q++) memcpy(px + q * 16, s + kox[q], 16); }
+                    else           for (int k = 0; k < 8; k++, px += pitch) { uint8_t *s = gob + koy[k]; for (int q = 0; q < 4; q++) memcpy(s + kox[q], px + q * 16, 16); }
+                    continue;
+                }
                 for (uint32_t q = 0; q * 16 < width; q++) {
                     uint32_t n = width - q * 16 < 16 ? width - q * 16 : 16;
                     uint8_t *st = gob + kox[q], *px = dst + q * 16;
