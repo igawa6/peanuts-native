@@ -1,12 +1,16 @@
 package dev.peanuts.controllers;
 
 import java.util.Map;
+import java.util.function.IntPredicate;
 
-/** The Controllers page's plain parts on the JVM: layouts, where the face buttons sit, the Buttons list's swaps, the set-up's steps (no argument; prints "ok" or throws) */
+/** The Controllers page's plain parts on the JVM: layouts, where the face buttons sit, the Buttons list's swaps, the set-up's steps, the axes the drawing reads (no argument; prints "ok" or throws) */
 public final class ControllerPageJvmTest {
     private static void eq(Object got, Object want, String what) {
         if (got == null ? want != null : !got.equals(want)) throw new AssertionError(what + ": got " + got + ", want " + want);
     }
+
+    /** A controller with these axes (MotionEvent's AXIS_*), as InputDevice.getMotionRange answers for it */
+    private static IntPredicate axes(int... have) { return a -> { for (int h : have) if (h == a) return true; return false; }; }
 
     private static final String PEANUTS = "BUTTON_A=A,BUTTON_B=B,BUTTON_X=X,BUTTON_Y=Y";   // the app's own default Button mapping: the face buttons by letter
 
@@ -116,6 +120,22 @@ public final class ControllerPageJvmTest {
         eq(x.groupName(2), "LB, RB, LT, RT", "Xbox's words");
         x.thor = true; eq(x.prompt(), "Press LB, the left shoulder button", "the Thor's names only on its own Nintendo layout"); x.thor = false;
         eq(x.map(true).startsWith("BUTTON_Y=Y,BUTTON_B=B,BUTTON_A=A,BUTTON_X=X"), true, "by label");
+
+        // The axes the drawing reads the right stick and the triggers from: the host's (PadAxes; input_map.c, nxin_pad_axes). Linux's xpad layout through
+        // Android's Generic.kl ("Generic X-Box pad", #2707) has RX, RY, Z and RZ and no trigger axis: RX / RY are its right stick, Z / RZ its triggers
+        IntPredicate xpad = axes(0, 1, PadAxes.Z, PadAxes.RZ, PadAxes.RX, PadAxes.RY, 15, 16);   // X, Y, Z, RZ, RX, RY, HAT_X, HAT_Y
+        eq(PadAxes.zStick(xpad), false, "the xpad layout: the right stick on RX / RY");
+        eq(PadAxes.zTriggers(xpad), true, "the xpad layout: the triggers on Z / RZ");
+        eq(PadAxes.trigger(-1), 0f, "a released trigger (-1) reads 0"); eq(PadAxes.trigger(1), 1f, "pulled all the way"); eq(PadAxes.trigger(0), 0.5f, "half way");
+        for (int trig : new int[] {PadAxes.LTRIGGER, PadAxes.RTRIGGER, PadAxes.BRAKE, PadAxes.GAS}) {   // a trigger axis beside them: Android's key layouts
+            IntPredicate laid = axes(0, 1, PadAxes.Z, PadAxes.RZ, PadAxes.RX, PadAxes.RY, trig);
+            eq(PadAxes.zStick(laid) && !PadAxes.zTriggers(laid), true, "Z / RZ beside trigger axis " + trig + ": the right stick on Z / RZ, as before");
+        }
+        IntPredicate zOnly = axes(0, 1, PadAxes.Z, PadAxes.RZ);
+        eq(PadAxes.zStick(zOnly) && !PadAxes.zTriggers(zOnly), true, "Z / RZ alone: the right stick, as before");
+        eq(PadAxes.zStick(axes(0, 1, PadAxes.RZ, PadAxes.RX, PadAxes.RY)), true, "RZ without Z: the right stick on Z / RZ, as the host reads it");
+        IntPredicate rxOnly = axes(0, 1, PadAxes.RX, PadAxes.RY);
+        eq(PadAxes.zStick(rxOnly) || PadAxes.zTriggers(rxOnly), false, "RX / RY alone: the right stick there");
         System.out.println("ok");
     }
 }

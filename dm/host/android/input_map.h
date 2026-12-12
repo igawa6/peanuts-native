@@ -46,7 +46,9 @@ int nxin_pad_key(nxin_pad *p, int keycode, int down, int labelled);   // 1 when 
 uint64_t nxin_pad_button(const nxin_pad *p, int keycode, int labelled);   // the Switch button a key presses on this pad (its map first), 0 for none
 int nxin_pad_axis(nxin_pad *p, int axis, float v);                     // 1 when the axis is used
 // One MotionEvent's axes (only those the device has: InputDevice.getMotionRange). A device that has Z / RZ has its right stick there (Android's key layouts put it there,
-// with the triggers on LTRIGGER / RTRIGGER), and its RX / RY are left out, so a pad that also reports RX / RY as idle or as triggers does not pull the stick back. Returns 1 when any is used
+// with the triggers on LTRIGGER / RTRIGGER), and its RX / RY are left out, so a pad that also reports RX / RY as idle or as triggers does not pull the stick back. But a device
+// with RX / RY and Z / RZ and none of LTRIGGER / RTRIGGER / BRAKE / GAS has Linux's xpad layout (an Xbox pad Android has no key layout for, through Generic.kl): RX / RY are
+// its right stick and Z / RZ its triggers. Returns 1 when any is used
 int nxin_pad_axes(nxin_pad *p, const int *axes, const float *values, int n);
 // PEANUTS(upstream-candidate) begin
 // Buttons and sticks for dm_pad_set_player: stick y up, ±DM_STICK_MAX, a radial dead zone (0..0.9) rescaled to the full range, and optional anti-deadzone (0..0.9)

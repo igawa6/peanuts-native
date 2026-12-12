@@ -121,14 +121,15 @@ public final class PadView extends View {
         return true;
     }
 
-    /** A stick, trigger or hat event of the shown controller */
+    /** A stick, trigger or hat event of the shown controller: the right stick and the triggers from the axes the host reads them from (PadAxes) */
     public void motion(MotionEvent e) {
         android.view.InputDevice dev = e.getDevice();
-        boolean z = dev != null && dev.getMotionRange(MotionEvent.AXIS_Z) != null;
+        java.util.function.IntPredicate has = a -> dev != null && dev.getMotionRange(a) != null;
+        boolean z = PadAxes.zStick(has), zt = PadAxes.zTriggers(has);
         boolean changed = set(0, e.getAxisValue(MotionEvent.AXIS_X)) | set(1, e.getAxisValue(MotionEvent.AXIS_Y))
                 | set(2, e.getAxisValue(z ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX)) | set(3, e.getAxisValue(z ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY))
-                | set(4, Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)))
-                | set(5, Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)));
+                | set(4, zt ? PadAxes.trigger(e.getAxisValue(MotionEvent.AXIS_Z)) : Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)))
+                | set(5, zt ? PadAxes.trigger(e.getAxisValue(MotionEvent.AXIS_RZ)) : Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)));
         float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
         if (dev != null && dev.getMotionRange(MotionEvent.AXIS_HAT_X) != null)   // a D-pad sent as keys stays lit while a stick moves
             changed |= hat(12, hx < -0.5f) | hat(13, hx > 0.5f) | hat(10, hy < -0.5f) | hat(11, hy > 0.5f);

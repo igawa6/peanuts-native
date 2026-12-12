@@ -73,12 +73,33 @@ static void t_pad(void) {
     nxin_pad_axis(&p, AA_HAT_X, -1); nxin_pad_axis(&p, AA_HAT_Y, 1); nxin_pad_out(&p, 0.1f, &b, &lx, &ly, &rx, &ry);
     CHECK((b & (DM_BTN_LEFT | DM_BTN_DOWN | DM_BTN_UP | DM_BTN_RIGHT)) == (DM_BTN_LEFT | DM_BTN_DOWN), "hat left + down: %#llx", (unsigned long long)b);
     CHECK(!nxin_pad_axis(&p, 32 /* AXIS_GENERIC_1 */, 1), "an unknown axis is not used");
-    {   // a batch with Z / RZ keeps RX / RY off the right stick; without Z / RZ, RX / RY are the right stick
-        nxin_pad q = {0}; int ax[4] = {AA_Z, AA_RZ, AA_RX, AA_RY}; float v[4] = {0.9f, -0.9f, 0, 0};
-        CHECK(nxin_pad_axes(&q, ax, v, 4) && q.rx == 0.9f && q.ry == -0.9f, "Z / RZ win: %f %f", q.rx, q.ry);
+    {   // a batch with Z / RZ keeps RX / RY off the right stick when it also has a trigger axis (or no RX / RY); without Z / RZ, RX / RY are the right stick
+        static const int trig[4] = {AA_LTRIGGER, AA_RTRIGGER, AA_BRAKE, AA_GAS};
+        int ax[5] = {AA_Z, AA_RZ, AA_RX, AA_RY, 0}; float v[5] = {0.9f, -0.9f, 0, 0, 0};
+        for (int t = 0; t < 4; t++) {
+            nxin_pad q = {0}; ax[4] = trig[t];
+            CHECK(nxin_pad_axes(&q, ax, v, 5) && q.rx == 0.9f && q.ry == -0.9f, "Z / RZ win beside trigger axis %d: %f %f", trig[t], q.rx, q.ry);
+        }
+        nxin_pad q = {0};
+        CHECK(nxin_pad_axes(&q, ax, v, 2) && q.rx == 0.9f && q.ry == -0.9f, "Z / RZ alone: %f %f", q.rx, q.ry);
         float v2[2] = {0.3f, 0.4f};
         CHECK(nxin_pad_axes(&q, ax + 2, v2, 2) && q.rx == 0.3f && q.ry == 0.4f, "RX / RY alone: %f %f", q.rx, q.ry);
         int bad[1] = {40}; CHECK(!nxin_pad_axes(&q, bad, v, 1), "no used axis");
+    }
+    {   // Linux's xpad layout through Android's Generic.kl ("Generic X-Box pad", #2707): RX / RY and Z / RZ and no trigger axis, so RX / RY are the right stick and
+        // Z / RZ the triggers, -1 released
+        int ax[8] = {AA_X, AA_Y, AA_Z, AA_RZ, AA_RX, AA_RY, AA_HAT_X, AA_HAT_Y};   // in GameActivity's AXES order
+        float rest[8] = {0, 0, -1, -1, 0, 0, 0, 0}, pulled[8] = {0, 0, 1, 1, 0, 0, 0, 0}, right[8] = {0, 0, -1, -1, 1, 0, 0, 0}, half[8] = {0};
+        nxin_pad q = {0};
+        CHECK(nxin_pad_axes(&q, ax, rest, 8), "the xpad layout is used");
+        nxin_pad_out(&q, 0.1f, &b, &lx, &ly, &rx, &ry);
+        CHECK(!b && !rx && !ry && q.lt == 0 && q.rt == 0, "released triggers press nothing and leave the right stick alone: %#llx %d %d", (unsigned long long)b, rx, ry);
+        nxin_pad_axes(&q, ax, pulled, 8); nxin_pad_out(&q, 0.1f, &b, &lx, &ly, &rx, &ry);
+        CHECK(b == (DM_BTN_ZL | DM_BTN_ZR) && !rx && !ry && q.lt == 1 && q.rt == 1, "LT / RT are ZL / ZR: %#llx %d %d", (unsigned long long)b, rx, ry);
+        nxin_pad_axes(&q, ax, right, 8); nxin_pad_out(&q, 0.1f, &b, &lx, &ly, &rx, &ry);
+        CHECK(!b && rx == DM_STICK_MAX && !ry, "RX / RY are the right stick: %#llx %d %d", (unsigned long long)b, rx, ry);
+        nxin_pad_axes(&q, ax, half, 8); nxin_pad_out(&q, 0.1f, &b, &lx, &ly, &rx, &ry);
+        CHECK(!b && !rx && !ry, "Z / RZ at 0, half way, press nothing (ZL / ZR need more than half): %#llx %d %d", (unsigned long long)b, rx, ry);
     }
     CHECK(nxin_pad_axis(&p, AA_X, 0.0f / 0.0f) && p.lx == 0, "NaN reads 0");
 }

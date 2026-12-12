@@ -1,7 +1,7 @@
 """The Controllers page (dev.peanuts.controllers.ControllersActivity) and its set-up: Settings › Controls has one way in and keeps only touch and the
 in-game buttons; the page draws the shown controller on the second screen (users.Bottom) and keeps its stick from walking the page; the set-up's buttons
-are touch only; the host lays each controller's own map over DM_PAD_MAP; the plain parts (PadSetup, SetupSteps) on the JVM. The JVM part is skipped
-without a JDK."""
+are touch only; the host lays each controller's own map over DM_PAD_MAP; the drawing and the stick test read the right stick and the
+triggers where the host does (PadAxes); the plain parts (PadSetup, SetupSteps, PadAxes) on the JVM. The JVM part is skipped without a JDK."""
 import re
 import shutil
 import subprocess
@@ -101,6 +101,15 @@ class Source(unittest.TestCase):
         self.assertIn('"Rumble to find"', src, 'the button says what it does')
         self.assertIn('d.getVendorId() == PadKind.AYN && PadPrefs.kind(d) != PadKind.HANDHELD', src, "a controller AYN's service sends on says why it cannot rumble")
 
+    def test_page_reads_axes_as_the_host(self):
+        """The drawing and the stick test take the right stick and the triggers from the axes the host reads them from (PadAxes, input_map.c's
+        nxin_pad_axes): Linux's xpad layout ("Generic X-Box pad") has its right stick on RX / RY and its triggers on Z / RZ"""
+        view = (CTL / 'PadView.java').read_text(encoding='utf-8')
+        self.assertIn('boolean z = PadAxes.zStick(has), zt = PadAxes.zTriggers(has);', view)
+        self.assertIn('set(4, zt ? PadAxes.trigger(e.getAxisValue(MotionEvent.AXIS_Z))', view, 'LT drawn from Z, 0..1')
+        self.assertIn('set(5, zt ? PadAxes.trigger(e.getAxisValue(MotionEvent.AXIS_RZ))', view, 'RT drawn from RZ')
+        self.assertIn('boolean z = PadAxes.zStick(a -> dev != null && dev.getMotionRange(a) != null);', PAGE.read_text(encoding='utf-8'), 'the stick test')
+
     def test_host_lays_the_controllers_map_over(self):
         host = (REPO / 'dm/host/android/input_android.c').read_text(encoding='utf-8')
         self.assertIn('nxin_map_over(&g_setup[i].map, pad_map(), &own);', host)
@@ -116,7 +125,7 @@ class Source(unittest.TestCase):
 class Jvm(unittest.TestCase):
     def test_plain_parts(self):
         with tempfile.TemporaryDirectory() as d:
-            files = [CTL / 'PadKind.java', CTL / 'PadSetup.java', CTL / 'SetupSteps.java', APP / 'jvmtest/java/dev/peanuts/controllers/ControllerPageJvmTest.java']
+            files = [CTL / 'PadKind.java', CTL / 'PadSetup.java', CTL / 'SetupSteps.java', CTL / 'PadAxes.java', APP / 'jvmtest/java/dev/peanuts/controllers/ControllerPageJvmTest.java']
             c = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d] + [str(f) for f in files], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
             r = subprocess.run(['java', '-cp', d, 'dev.peanuts.controllers.ControllerPageJvmTest'], capture_output=True, text=True)

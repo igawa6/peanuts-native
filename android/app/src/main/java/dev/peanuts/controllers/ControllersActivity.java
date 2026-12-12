@@ -788,7 +788,7 @@ public final class ControllersActivity extends Activity implements InputManager.
     private void sticksMoved(MotionEvent e) {
         if (stickViews == null) return;
         InputDevice dev = e.getDevice();
-        boolean z = dev != null && dev.getMotionRange(MotionEvent.AXIS_Z) != null;
+        boolean z = PadAxes.zStick(a -> dev != null && dev.getMotionRange(a) != null);   // the right stick where the host reads it (PadAxes)
         float[][] v = {{e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_Y)},
                 {e.getAxisValue(z ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX), e.getAxisValue(z ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY)}};
         for (int i = 0; i < 2; i++) {
