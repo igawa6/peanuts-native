@@ -22,6 +22,11 @@ static int VKA_ENV(const char *k, int d) { (void)k; return d; }
 
 @BLOCK@
 
+// The frame cap: vka_dev.c reads it through weak references (hle_fpslock.c dm_fps_cap_get, the frame limit) that may stay undefined. ELF links an
+// undefined weak reference as null, but Mach-O refuses to, so these scenarios define both (after the block, which declares them weak) as returning 0: no cap, which is what null references would give
+int dm_fps_cap_get(void) { return 0; }
+int nxhost_fps_limit_get(void) { return 0; }
+
 static uint64_t g_f;
 static int g_fl = -1;
 static void run(uint64_t n, double span_ms) {   // n frames whose span (recording start to GPU end) is span_ms, at a 60 fps period

@@ -347,6 +347,8 @@ def delta_code():
 
 
 GUEST = 'user.guest'
+CASE_PROBE = 'static int fs_case_insensitive(const char *dir) {'
+CASE_FOLDING = ' (void)dir; return 1;'   # the probe's answer on a volume that folds case: plat_clone_changed makes a full copy
 
 
 def setx(p, v):
@@ -366,7 +368,10 @@ def getx(p):
 class HostDelta(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.d = Path(self.tmp.name)
-        (self.d / 'delta.c').write_text(DELTA_HARNESS % delta_code())
+        # the delta copy runs only on a volume that keeps case apart (the app's own storage); the temporary folder may fold case (a Mac's APFS does), so the
+        # probe answers "keeps case apart" here. The full copy a case-folding volume gets has tests of its own (CASE_FOLDING below)
+        code = delta_code(); self.assertIn(CASE_PROBE, code)
+        (self.d / 'delta.c').write_text(DELTA_HARNESS % code.replace(CASE_PROBE, CASE_PROBE + ' (void)dir; return 0;', 1))
         r = subprocess.run(['cc', '-std=gnu11', '-w', '-o', str(self.d / 'delta'), str(self.d / 'delta.c')], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         try: setx(self.d, 'probe')
@@ -448,9 +453,9 @@ class HostDelta(unittest.TestCase):
         the same size and the same time, so a sync app saw no change (#1270). The content decides, never the time"""
         import os
         import time
-        code, probe = delta_code(), 'static int fs_case_insensitive(const char *dir) {'
+        code, probe = delta_code(), CASE_PROBE
         self.assertIn(probe, code)
-        (self.d / 'ci.c').write_text(DELTA_HARNESS % code.replace(probe, probe + ' (void)dir; return 1;', 1))
+        (self.d / 'ci.c').write_text(DELTA_HARNESS % code.replace(probe, probe + CASE_FOLDING, 1))
         r = subprocess.run(['cc', '-std=gnu11', '-w', '-o', str(self.d / 'ci'), str(self.d / 'ci.c')], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         s, w = self.save_and_work()
@@ -481,9 +486,9 @@ static int rec_rename(const char *a, const char *b) { struct stat st; const char
 '''
 
     def recorded_full_copy(self):
-        code, probe = delta_code(), 'static int fs_case_insensitive(const char *dir) {'
+        code, probe = delta_code(), CASE_PROBE
         h = DELTA_HARNESS.replace('    return 3;\n}', '    if (argc == 3 && !strcmp(argv[1], "recover")) { plat_swap_recover(argv[2]); return 0; }\n    return 3;\n}')
-        (self.d / 'rec.c').write_text(h % (self.RECORDER + code.replace(probe, probe + ' (void)dir; return 1;', 1)))
+        (self.d / 'rec.c').write_text(h % (self.RECORDER + code.replace(probe, probe + CASE_FOLDING, 1)))
         r = subprocess.run(['cc', '-std=gnu11', '-w', '-o', str(self.d / 'rec'), str(self.d / 'rec.c')], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         s, w = self.save_and_work()
@@ -543,18 +548,22 @@ static int rec_rename(const char *a, const char *b) { struct stat st; const char
     # PEANUTS begin
     def test_case_folding_volume_gets_a_full_copy(self):
         """plat_android.c fs_case_insensitive decides whether the delta copy may run: on a volume that folds case, "SAVE.DAT" matches an old "save.dat", is listed as kept and
-        stage 1 then deletes it, so plat_clone_changed makes a full copy there. A case-folding volume is simulated by lower-casing the last name of every path lstat sees"""
+        stage 1 then deletes it, so plat_clone_changed makes a full copy there. Both kinds of volume are simulated, whatever the temporary folder's is (a Mac's folds case): lstat matches the last name of a path
+        ignoring case on one, exactly on the other"""
         src = PLAT.read_text()
         a = src.index('static int fs_case_insensitive'); fn = src[a:src.index('\n}\n', a) + 3]
         b = src.index('int plat_clone_changed'); self.assertIn('fs_case_insensitive(to)', src[b:b + 900], 'plat_clone_changed asks before it copies a delta')
         main = 'int main(int c, char **v) { return fs_case_insensitive(v[1]); }\n'
         head = '#include <stdio.h>\n#include <fcntl.h>\n#include <unistd.h>\n#include <ctype.h>\n#include <string.h>\n#include <sys/stat.h>\n'
+        exact = ('static int exact_lstat(const char *p, struct stat *st) { char q[4200]; snprintf(q, sizeof q, "%s", p); char *n = strrchr(q, 0x2f); *n++ = 0; DIR *d = opendir(q); struct dirent *e;\n'
+                 'while (d && (e = readdir(d))) if (!strcmp(e->d_name, n)) { closedir(d); return lstat(p, st); }\n'
+                 'if (d) closedir(d); errno = ENOENT; return -1; }\n#define lstat(p, s) exact_lstat(p, s)\n')
         fold = ('static int fold_lstat(const char *p, struct stat *st) { char q[4200]; snprintf(q, sizeof q, "%s", p); char *n = strrchr(q, 0x2f); *n++ = 0; DIR *d = opendir(q); struct dirent *e;\n'
                 'while (d && (e = readdir(d))) if (!strcasecmp(e->d_name, n)) { char r[4400]; snprintf(r, sizeof r, "%s/%s", q, e->d_name); closedir(d); return lstat(r, st); }\n'
                 'if (d) closedir(d); errno = ENOENT; return -1; }\n#define lstat(p, s) fold_lstat(p, s)\n')
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            (d / 'cs.c').write_text(head + fn + main)
+            (d / 'cs.c').write_text(head + '#include <dirent.h>\n#include <errno.h>\n' + exact + fn + main)
             (d / 'ci.c').write_text(head + '#include <dirent.h>\n#include <errno.h>\n#include <strings.h>\n' + fold + fn + main)
             for n in ('cs', 'ci'): subprocess.run(['cc', '-std=gnu11', '-w', '-o', str(d / n), str(d / (n + '.c'))], check=True, capture_output=True, text=True)
             (d / 'dir').mkdir()
