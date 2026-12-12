@@ -2054,6 +2054,14 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Tried and dropped (2026-11-20):** (a) the parts compiled when the game sets a program, in the order set: Odyssey's 26,874 programs queued ahead of the ones its first frames drew, 14,156 draws skipped against 1,507. (b) A missing part compiled on the frame path when small (48 KiB of SPIR-V, 16 ms in any 100 ms): 6 pipelines took 204 ms (the longest 48.6 ms), four frames over 50 ms against one, for 1,400 fewer skipped draws.
 - **Open:** memory: the driver keeps a read parts cache in memory, 460 MB more at the end of the route for Odyssey's 251 MB; under 10000 MiB of RAM only the programs whose draws missed are learned and prepared, which no device has run yet. Compute pipelines are not prepared. A driver without pipeline libraries (Qualcomm's on the Adreno 740) compiles whole pipelines, which need the draw's state: nothing here applies to it. Only Odyssey has a program list; a game without one has the pairs at its first start and the rest from its second.
 
+### A shader-parts cache too large for the phone's memory (Android)
+
+- **Symptom:** (Android, Vulkan, Turnip) a game with very long shader lists is closed by Android's memory killer in play, or swapped out for seconds, on a phone with 10000 MiB of RAM or more. The log's `shader parts cache` line reports a parts file over a gigabyte.
+- **Cause:** on such a phone, the step in the entry above prepares the profile's whole lists, and the driver keeps the parts cache it reads in memory beside the game. Mortal Kombat 1's 73,665 programs made a 1,253 MB parts file, and the driver's copy of it took 1.4 GB.
+- **Fix:** the profile key `pso_prep_mem_mb` (`vka_pso.c` `prep_full`; 0, the default, keeps 10000 MiB) is the RAM from which a game's whole lists are prepared. On a phone with less, only the programs whose draws missed are learned and prepared. `DM_VK_PSO_PREP=2` still prepares the whole lists.
+- **Found on:** Mortal Kombat 1 1.29.0 (`01006560184E6000`, profile not yet submitted), AYN Thor (15 GB), Turnip, 2026-12-04. With the whole lists Android's memory killer closed the game twice and swapped it out for 5.5 s. With `pso_prep_mem_mb 99999`, in a fight: malloc 2.09 → 0.71 GB, resident 6.55 → 4.63 GB. The cost: a fighter or stage not drawn before goes black for a moment the first time, and is prepared at the next start.
+
+
 ### Shader-image views in another format of the same texel size on the Vulkan replay
 
 - **Symptom:** (Android, Vulkan) compute passes that write the scene's HDR and UI targets do not run as the game asked. The log has `[RED] vk: shader <hash> binding <n>: texture ID <id> has no view of shape 0x81 (storage): it reads as unbound (… format 0x25 … view … format 0xb …)` (also for formats `0x40` and `0x14`), and `image VkFormat 122 (NVN 0x3f, 1024x576) asked for a view as VkFormat 98, which its format list does not have: viewed in its own format`.
