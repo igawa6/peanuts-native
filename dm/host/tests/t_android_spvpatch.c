@@ -11,6 +11,28 @@
 #include <string.h>
 #include <unistd.h>
 
+// A vertex shader that stores one value as gl_Position.z and .w and then converts z for the depth mode as the translator does (z' = fma(z, 0.5, w * 0.5) into
+// the whole position), after the translator's first stores of (0, 0, 0, 1), assembled with spirv-as, valid for Vulkan 1.1: vka_spv_far_position stores 2 w as z
+static const uint32_t VS_FAR[197] = {
+    0x07230203, 0x00010300, 0x00070000, 0x00000023, 0x00000000, 0x00020011, 0x00000001, 0x0006000b, 0x00000001, 0x4c534c47, 0x6474732e, 0x3035342e,
+    0x00000000, 0x0003000e, 0x00000000, 0x00000001, 0x0007000f, 0x00000000, 0x00000002, 0x6e69616d, 0x00000000, 0x00000003, 0x00000004, 0x00050048,
+    0x00000005, 0x00000000, 0x0000000b, 0x00000000, 0x00030047, 0x00000005, 0x00000002, 0x00040047, 0x00000004, 0x0000001e, 0x00000000, 0x00020013,
+    0x00000006, 0x00030021, 0x00000007, 0x00000006, 0x00030016, 0x00000008, 0x00000020, 0x00040017, 0x00000009, 0x00000008, 0x00000004, 0x0003001e,
+    0x00000005, 0x00000009, 0x00040020, 0x0000000a, 0x00000003, 0x00000005, 0x0004003b, 0x0000000a, 0x00000003, 0x00000003, 0x00040020, 0x0000000b,
+    0x00000001, 0x00000008, 0x0004003b, 0x0000000b, 0x00000004, 0x00000001, 0x00040015, 0x0000000c, 0x00000020, 0x00000001, 0x0004002b, 0x0000000c,
+    0x0000000d, 0x00000000, 0x0004002b, 0x0000000c, 0x0000000e, 0x00000002, 0x0004002b, 0x0000000c, 0x0000000f, 0x00000003, 0x00040020, 0x00000010,
+    0x00000003, 0x00000008, 0x00040020, 0x00000011, 0x00000003, 0x00000009, 0x0004002b, 0x00000008, 0x00000012, 0x3f000000, 0x0004002b, 0x00000008,
+    0x00000013, 0x00000000, 0x0004002b, 0x00000008, 0x00000014, 0x3f800000, 0x00050036, 0x00000006, 0x00000002, 0x00000000, 0x00000007, 0x000200f8,
+    0x00000015, 0x00060041, 0x00000010, 0x00000016, 0x00000003, 0x0000000d, 0x0000000e, 0x0003003e, 0x00000016, 0x00000013, 0x00060041, 0x00000010,
+    0x00000017, 0x00000003, 0x0000000d, 0x0000000f, 0x0003003e, 0x00000017, 0x00000014, 0x0004003d, 0x00000008, 0x00000018, 0x00000004, 0x00050085,
+    0x00000008, 0x00000019, 0x00000018, 0x00000012, 0x00060041, 0x00000010, 0x0000001a, 0x00000003, 0x0000000d, 0x0000000e, 0x0003003e, 0x0000001a,
+    0x00000019, 0x00060041, 0x00000010, 0x0000001b, 0x00000003, 0x0000000d, 0x0000000f, 0x0003003e, 0x0000001b, 0x00000019, 0x00050041, 0x00000011,
+    0x0000001c, 0x00000003, 0x0000000d, 0x0004003d, 0x00000009, 0x0000001d, 0x0000001c, 0x00050051, 0x00000008, 0x0000001e, 0x0000001d, 0x00000002,
+    0x00050051, 0x00000008, 0x0000001f, 0x0000001d, 0x00000003, 0x00050085, 0x00000008, 0x00000020, 0x0000001f, 0x00000012, 0x0008000c, 0x00000008,
+    0x00000021, 0x00000001, 0x00000032, 0x0000001e, 0x00000012, 0x00000020, 0x00060052, 0x00000009, 0x00000022, 0x00000021, 0x0000001d, 0x00000002,
+    0x0003003e, 0x0000001c, 0x00000022, 0x000100fd, 0x00010038
+};
+
 // A triangle geometry shader that emits its triangle only when the first vertex's x is above 0, else nothing (assembled with spirv-as, valid for Vulkan 1.0),
 // and the same with its emits on stream 0 (GeometryStreams), which vka_spv_gs_fill leaves alone
 static const uint32_t GS_CULL[217] = {
@@ -435,6 +457,44 @@ int main(void) {
             if (val) CHECK(validate(patched, patched_words, "precise depth"), "valid precise depth SPIR-V");
             free(patched);
         }
+    }
+    {   // vka_spv_far_position: z and w from one value -> z = 2 w (an OpFMul by a new 2.0 constant), only for that pair of stores
+        size_t fn = sizeof VS_FAR / 4, pn = 0; uint32_t st[3] = {0}, ld = 0; int ns = 0;   // st: the last z, w and whole-position stores
+        for (size_t i = 5; i < fn; i += VS_FAR[i] >> 16) {
+            if ((VS_FAR[i] & 0xffff) == 62) { if (ns == 3) { st[0] = st[1]; st[1] = st[2]; ns = 2; } st[ns++] = (uint32_t)i; }
+            if ((VS_FAR[i] & 0xffff) == 61 && !ld) ld = VS_FAR[i + 2];
+        }
+        CHECK(ns == 3 && ld, "the far shader's three stores and its first load");
+        uint32_t *p = vka_spv_far_position(VS_FAR, fn, &pn);
+        CHECK(p && pn == fn + 9 && p[3] == VS_FAR[3] + 2, "z store rewritten with a product and a 2.0 constant (%zu words)", pn);
+        if (p) {
+            uint32_t zs[4] = {0}; int k = 0, two = 0, mul = 0;
+            for (size_t i = 5; i < pn; i += p[i] >> 16) {
+                uint32_t op = p[i] & 0xffff;
+                if (op == 62 && k < 4) zs[k++] = p[i + 2];
+                if (op == 43 && p[i + 3] == 0x40000000u) two = 1;
+                if (op == 133 && p[i + 3] == VS_FAR[st[0] + 2]) mul = (int)p[i + 2];
+            }
+            CHECK(two && mul && k == 4 && zs[2] == (uint32_t)mul && zs[3] == VS_FAR[st[1] + 2], "the last z store takes the product of the shared value and 2, w the value");
+            CHECK(!vka_spv_far_position(p, pn, &pn), "far position is idempotent");
+            if (val) CHECK(validate(p, pn, "far position"), "valid far position SPIR-V");
+            free(p);
+        }
+        uint32_t *m = malloc(sizeof VS_FAR);
+        if (m) {
+            memcpy(m, VS_FAR, sizeof VS_FAR); m[st[1] + 2] = ld;
+            CHECK(!vka_spv_far_position(m, fn, &pn), "z and w from different values: untouched");
+            memcpy(m, VS_FAR, sizeof VS_FAR); m[st[2] + 2] = ld;
+            CHECK(!vka_spv_far_position(m, fn, &pn), "a whole-position store other than the depth mode's: untouched");
+            free(m);
+        }
+        {   // the shared value a constant (a full-screen pass at (x, y, 1, 1)): its z / w is exact, untouched. The first w store's value is the constant 1
+            uint32_t one = 0, *c = malloc(sizeof VS_FAR); int k = 0;
+            for (size_t i = 5; i < fn; i += VS_FAR[i] >> 16) if ((VS_FAR[i] & 0xffff) == 62 && ++k == 2) one = VS_FAR[i + 2];
+            if (c) { memcpy(c, VS_FAR, sizeof VS_FAR); c[st[0] + 2] = c[st[1] + 2] = one;
+                     CHECK(one && !vka_spv_far_position(c, fn, &pn), "z and w from one constant: untouched"); free(c); }
+        }
+        CHECK(!vka_spv_far_position(SPV_TRI_VERT, n, &pn), "the selftest vertex shader: untouched");
     }
     uint32_t *o = vka_spv_vin_retype(SPV_TRI_VERT, n, 1, 2, &on, err, sizeof err);
     CHECK(o, "selftest vertex shader not rewritten: %s", err);
