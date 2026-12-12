@@ -97,6 +97,9 @@ public final class PncJvmTest {
             designs.put("Sea", sea);
             prefs.put("designs", Colors.writeDesigns(designs));
             prefs.put("backdrop", "own");   // the editor's background: the player's own picture
+            ControlsDoc racing = layout(0.75f), menus = layout(0.55f);   // the game's other named layouts
+            racing.name = "Racing"; menus.name = "Menus";
+            prefs.put(Presets.key(GAME), Presets.write(List.of(racing, menus)));
             Map<String, Object> from = new LinkedHashMap<>();
             from.put("from", "ARMSX2");
             from.put("file", "Thumbs.touch.json");
@@ -147,6 +150,9 @@ public final class PncJvmTest {
             Pnc.Bundle junk = read("Junk.pnc", zip(Pnc.ENTRY, "{\"format\": \"peanuts-controls\", \"version\": 2, \"settings\": {\"opacity\": 0.5}}", Pnc.BACKDROP, "not a picture"));
             check(junk.backdrop == null && junk.left.stream().anyMatch(s -> s.contains("editor background")), "a background that is not a picture: named, not kept");
             check(Pnc.replacedDesigns(in, changed).equals(List.of("Sea")), "the question names the design the file replaces");
+            check(in.presets.get(GAME).size() == 2 && in.presets.get(GAME).get(1).name.equals("Menus"), "a game's named layouts");
+            try { read("Bad.pnc", zip(Pnc.ENTRY, "{\"format\": \"peanuts-controls\", \"version\": 2, \"games\": {\"" + GAME + "\": {\"presets\": [\"Racing\"]}}}")); throw new AssertionError("a named layout that is not one read"); }
+            catch (IllegalArgumentException x) { check(x.getMessage().contains("named layout is not a layout"), "refused: " + x.getMessage()); }
             Map<String, Object> mine = new HashMap<>(changed);
             mine.put("designs", Colors.writeDesigns(java.util.Map.of("Dusk", Colors.preset(Colors.RED_BLUE))));
             check(Colors.readDesigns((String) Pnc.edits(in, mine, drawn, folders).get("designs")).keySet().equals(java.util.Set.of("Night", "Sea", "Dusk")), "a design of the player's own stays");
