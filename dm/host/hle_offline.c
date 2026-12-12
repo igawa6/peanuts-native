@@ -239,22 +239,82 @@ HLE_FORCE("_ZN2nn4bcat10InitializeEv", "data delivery init (connects to the bcat
 HLE_FORCE("_ZN2nn4bcat25MountDeliveryCacheStorageEv", "mount delivery cache: no delivery data, fails", Result, h_bcat_Mount, void) { return RES_FAIL; }
 HLE_FORCE("_ZN2nn4bcat27UnmountDeliveryCacheStorageEv", "unmount delivery cache", void, h_bcat_Unmount, void) {}
 
-// ---------- album: the capture album (Monster Hunter Rise saves its own photo-mode pictures there). Initialize connects to the capture service (capsrv, an abort in sm::Initialize at the start of
-// nnMain, main+0x6bc5478); the host has no album, so saving fails and showing it does nothing. GetImageWidth / GetImageHeight only compute and keep running in the SDK ----------
-HLE_FORCE("_ZN2nn5album10InitializeEv", "capture album init (capsrv); the host has no album, no-op", void, h_album_Init, void) {}
+// ---------- album: the capture album (Monster Hunter Rise, Super Mario Odyssey, Animal Crossing, Pokémon Legends: Z-A).
+// PEANUTS(upstream-candidate) begin: save nn::album screenshots as PNGs to DM_ALBUM_DIR
+#include <sys/stat.h>
+#include <time.h>
+int vka_png_rgb(const char *path, const uint8_t *rgb, int w, int h) __attribute__((weak));
+static int album_mkdirs(char *p) {
+    for (char *s = p + 1; *s; s++) if (*s == '/') { *s = 0; if (mkdir(p, 0775) && errno != EEXIST) { *s = '/'; return 0; } *s = '/'; }
+    return !mkdir(p, 0775) || errno == EEXIST;
+}
+static int album_next_path(char *path, size_t cap, const char *who) {
+    char dir[768];
+    const char *e = getenv("DM_ALBUM_DIR");
+    if (e && *e) snprintf(dir, sizeof dir, "%s", e);
+    else {
+        const char *sv = getenv("DM_SAVE"), *tid = sv ? strrchr(sv, '/') : NULL;
+#ifdef __ANDROID__
+        snprintf(dir, sizeof dir, "/storage/emulated/0/Pictures/Peanuts Native/%s", tid ? tid + 1 : "game");
+#else
+        const char *home = getenv("HOME");
+        snprintf(dir, sizeof dir, "%s/album/%s", home && *home ? home : ".", tid ? tid + 1 : "game");
+#endif
+    }
+    if (!album_mkdirs(dir)) { LOG("[RED] %s: cannot make %s (%s)", who, dir, strerror(errno)); return 0; }
+    time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm);
+    struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
+    snprintf(path, cap, "%s/%04d%02d%02d-%02d%02d%02d-%03ld.png", dir, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, ts.tv_nsec / 1000000);
+    return 1;
+}
+static Result album_save_rgba(const void *p, size_t n, int size, int orient, const char *who) {
+    if (!p || !&vka_png_rgb) { LOG("%s (no PNG writer)", who); return RES_FAIL; }
+    int w = (size == 1 && n >= 1920u * 1080u * 4u) ? 1920 : 1280;
+    int h = w == 1920 ? 1080 : 720;
+    if (n < (size_t)w * (size_t)h * 4u) { LOG("[RED] %s: short buffer (%zu bytes for %dx%d)", who, n, w, h); return RES_FAIL; }
+    char path[900];
+    if (!album_next_path(path, sizeof path, who)) return RES_FAIL;
+    int ow = (orient == 1 || orient == 3) ? h : w, oh = (orient == 1 || orient == 3) ? w : h;
+    uint8_t *rgb = malloc((size_t)ow * (size_t)oh * 3u);
+    if (!rgb) return RES_FAIL;
+    const uint8_t *src = (const uint8_t *)p;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            int dx = orient == 1 ? h - 1 - y : orient == 2 ? w - 1 - x : orient == 3 ? y : x;
+            int dy = orient == 1 ? x : orient == 2 ? h - 1 - y : orient == 3 ? w - 1 - x : y;
+            const uint8_t *s = src + ((size_t)y * (size_t)w + (size_t)x) * 4u;
+            uint8_t *d = rgb + ((size_t)dy * (size_t)ow + (size_t)dx) * 3u;
+            d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
+        }
+    }
+    int ok = vka_png_rgb(path, rgb, ow, oh);
+    free(rgb);
+    if (!ok) { LOG("[RED] %s: cannot write %s", who, path); return RES_FAIL; }
+    LOG("%s (%dx%d) → %s", who, ow, oh, path);
+    return RES_OK;
+}
+HLE_FORCE("_ZN2nn5album10InitializeEv", "capture album init (capsrv); no-op", void, h_album_Init, void) {}
 HLE_FORCE("_ZN2nn5album8FinalizeEv", "capture album", void, h_album_Fini, void) {}
-HLE_FORCE("_ZN2nn5album14SaveScreenshotEPKvmNS0_9ImageSizeENS0_16ImageOrientationENS0_17AlbumReportOptionE", "save a picture to the album: no album, fails", Result, h_album_Save,
-          const void *p, size_t n, int size, int orient, int report) { (void)p; (void)n; (void)size; (void)orient; (void)report; LOG("album::SaveScreenshot (no album)"); return RES_FAIL; }
+HLE_FORCE("_ZN2nn5album14SaveScreenshotEPKvmNS0_9ImageSizeENS0_16ImageOrientationENS0_17AlbumReportOptionE", "save a picture to the host's album folder", Result, h_album_Save,
+          const void *p, size_t n, int size, int orient, int report) { (void)report; return album_save_rgba(p, n, size, orient, "album::SaveScreenshot"); }
 // The SDK 7 overload, without an orientation (DRAGON QUEST XI S)
-HLE_FORCE("_ZN2nn5album14SaveScreenshotEPKvmNS0_9ImageSizeENS0_17AlbumReportOptionE", "save a picture to the album: no album, fails", Result, h_album_Save7,
-          const void *p, size_t n, int size, int report) { (void)p; (void)n; (void)size; (void)report; LOG("album::SaveScreenshot (no album)"); return RES_FAIL; }
-HLE_FORCE("_ZN2nn5album22SaveAndShareScreenshotEPKvmNS0_9ImageSizeENS0_16ImageOrientationENS0_17AlbumReportOptionERKNS_7account3UidEPKc", "save and share a picture: no album, fails", Result, h_album_Share,
-          const void *p, size_t n, int size, int orient, int report, const void *uid, const char *text) { (void)p; (void)n; (void)size; (void)orient; (void)report; (void)uid; (void)text; return RES_FAIL; }
+HLE_FORCE("_ZN2nn5album14SaveScreenshotEPKvmNS0_9ImageSizeENS0_17AlbumReportOptionE", "save a picture to the host's album folder", Result, h_album_Save7,
+          const void *p, size_t n, int size, int report) { (void)report; return album_save_rgba(p, n, size, 0, "album::SaveScreenshot"); }
+HLE_FORCE("_ZN2nn5album22SaveAndShareScreenshotEPKvmNS0_9ImageSizeENS0_16ImageOrientationENS0_17AlbumReportOptionERKNS_7account3UidEPKc", "save a picture to the host's album folder (share skipped)", Result, h_album_Share,
+          const void *p, size_t n, int size, int orient, int report, const void *uid, const char *text) { (void)report; (void)uid; (void)text; return album_save_rgba(p, n, size, orient, "album::SaveAndShareScreenshot"); }
 // The SDK 20 overload that hands back a share ID, and the URL of the last post (Animal Crossing: New Horizons 3.0.3)
-HLE_FORCE("_ZN2nn5album22SaveAndShareScreenshotEPNS0_7ShareIdEPKvmNS0_9ImageSizeENS0_17AlbumReportOptionERKNS_7account3UidEPKc", "save and share a picture: no album, fails", Result, h_album_ShareId,
-          void *id, const void *p, size_t n, int size, int report, const void *uid, const char *text) { (void)id; (void)p; (void)n; (void)size; (void)report; (void)uid; (void)text; return RES_FAIL; }
+HLE_FORCE("_ZN2nn5album22SaveAndShareScreenshotEPNS0_7ShareIdEPKvmNS0_9ImageSizeENS0_17AlbumReportOptionERKNS_7account3UidEPKc", "save a picture to the host's album folder (share skipped)", Result, h_album_ShareId,
+          void *id, const void *p, size_t n, int size, int report, const void *uid, const char *text) { if (id) memset(id, 0, 16); (void)report; (void)uid; (void)text; return album_save_rgba(p, n, size, 0, "album::SaveAndShareScreenshot"); }
 HLE_FORCE("_ZN2nn5album21GetSharePostedLastUrlEPcmRKNS0_7ShareIdE", "URL of the last shared post: nothing was shared, fails", Result, h_album_ShareUrl, char *url, size_t n, const void *id) {
     (void)id; if (url && n) url[0] = 0; return RES_FAIL; }
 HLE_FORCE("_ZN2nn5album14ShowAlbumFilesEv", "album applet: not shown", Result, h_album_Show, void) { return RES_FAIL; }
-// Pokémon Legends: Z-A (SDK 19): a screenshot of the current frame, taken by the capture service
-HLE_FORCE("_ZN2nn5album21SaveCurrentScreenshotENS0_17AlbumReportOptionE", "screenshot of the current frame (capsrv): no album, fails", Result, h_album_SaveCur, int report) { (void)report; LOG("album::SaveCurrentScreenshot (no album)"); return RES_FAIL; }
+// Pokémon Legends: Z-A (SDK 19): a screenshot of the current frame, taken by the capture service.
+HLE_FORCE("_ZN2nn5album21SaveCurrentScreenshotENS0_17AlbumReportOptionE", "screenshot of the current frame (capsrv): the next presented frame to the host's album folder", Result, h_album_SaveCur, int report) {
+    (void)report;
+    char path[900];
+    if (!album_next_path(path, sizeof path, "album::SaveCurrentScreenshot")) return RES_FAIL;
+    dm_gfx_shot_at(1, path);
+    LOG("album::SaveCurrentScreenshot → %s", path);
+    return RES_OK;
+}
+// PEANUTS(upstream-candidate) end
