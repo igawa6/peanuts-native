@@ -113,6 +113,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_nvn_progkeys
 	$(B)/t_android_t2tpath
 	$(B)/t_android_imgstore_dc   # PEANUTS(upstream-candidate)
+	$(B)/t_android_cmdhandle
 	$(B)/t_android_wbfollow
 # PEANUTS: shader images viewed as raw R32 (profile image_raw32)
 	$(B)/t_android_raw32
@@ -585,6 +586,10 @@ run: $(B)/t_android_imgstore_dc
 $(B)/t_android_depth_resolve: t_android_depth_resolve.c $(VKA)/vka_depthcopy_spv.h $(VKA)/vka_t2tpath.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_depth_resolve.c
 run: $(B)/t_android_depth_resolve
+# A submitted command handle, or a JUMP / CALL target, that names no record is left out, not read (vka_cmdhandle.h; vka_worker.c mtl_sub_commit, vka_exec.c exec)
+$(B)/t_android_cmdhandle: t_android_cmdhandle.c $(VKA)/vka_cmdhandle.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_cmdhandle.c
+run: $(B)/t_android_cmdhandle
 # A texture over the mip levels of another is those levels (nvn_tex.c nvn_tex_level_of; vka_tex.c level children)
 $(B)/t_nvn_levelof: t_nvn_levelof.c ../../gfx/nvn/nvn_tex.c ../../gfx/nvn/nvn_tex.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_levelof.c ../../gfx/nvn/nvn_tex.c
