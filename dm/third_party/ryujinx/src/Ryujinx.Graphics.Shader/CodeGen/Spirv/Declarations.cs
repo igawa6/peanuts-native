@@ -285,6 +285,7 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
                     sampledImagePointerType,
                     sampledImageVariable,
                     sampler.ArrayLength != 1,
+                    sampler.Separate,
                     sampler.ArrayLength > 1 && sampler.ArrayLength <= SamplerDeclaration.ShaderIndexedMaxLength)); // PEANUTS: IsShaderIndexed
                 context.SamplersTypes.Add(new(sampler.Set, sampler.Binding), sampler.Type);
 

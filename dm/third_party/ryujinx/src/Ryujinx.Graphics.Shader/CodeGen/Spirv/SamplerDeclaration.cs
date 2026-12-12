@@ -9,6 +9,7 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
         public readonly Instruction SampledImagePointerType;
         public readonly Instruction Image;
         public readonly bool IsIndexed;
+        public readonly bool IsSeparate;
         // PEANUTS: an array the shader indexes with a value it computes (an array of handles from a buffer, BindlessToArray: at most 256 elements; the pools of
         // every texture and sampler are longer and take the index of a handle, one for a whole draw). Two pixels of one quad may pick different elements,
         // so its reads carry the NonUniform decoration whatever the host capability says (Instructions.cs GenerateSampledImageLoad)
@@ -21,6 +22,7 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
             Instruction sampledImagePointerType,
             Instruction image,
             bool isIndexed,
+            bool isSeparate,
             bool isShaderIndexed = false) // PEANUTS
         {
             ImageType = imageType;
@@ -28,6 +30,7 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
             SampledImagePointerType = sampledImagePointerType;
             Image = image;
             IsIndexed = isIndexed;
+            IsSeparate = isSeparate;
             IsShaderIndexed = isShaderIndexed; // PEANUTS
         }
     }
