@@ -68,6 +68,7 @@ struct dm_flags g_flag;
 uint64_t g_t0_ns;
 void crash_thread_init(void) {}
 void guest_thread_init(void) {}
+void gate_obs_set(int id, void (*fn)(uint64_t *regs, int param)) { (void)id; (void)fn; }   // hle.c's: hle_thread.c attaches OBS_GUEST_LOCK through it from a constructor; no gate runs here
 void guest_thread_set_id(uint64_t id) { (void)id; }
 void guest_gate_stack(int own_stack) { (void)own_stack; }
 void *guest_sym(const char *name) { (void)name; return NULL; }
