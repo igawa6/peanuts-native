@@ -1358,12 +1358,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** A game a frontend started (FrontendLaunch): the app's task goes behind the frontend, so its stop shows the frontend, not Home */
     void backToFrontend() { if (getIntent().getBooleanExtra("frontend", false)) moveTaskToBack(true); }
 
+    @Override protected void onActivityResult(int request, int result, android.content.Intent data) {   // PEANUTS: Remote Play's screen capture prompt
+        if (!RemotePlay.onActivityResult(this, request, result, data)) super.onActivityResult(request, result, data);
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {   // PEANUTS: Remote Play's own Wi-Fi
+        if (!RemotePlay.onPermissionResult(this, request, results)) super.onRequestPermissionsResult(request, permissions, results);
+    }
+
     /**
      * The screen goes (Stop, or Android recreating the activity while the game runs, which then attaches a new one): what hostSetup registered is let go, and the
      * overlay and log loops stop, so a screen created again does not double them (two deviceAdded per pad, two route resets per change) or keep this one alive.
      * The game itself is left as it is: onStop has suspended it
      */
     @Override protected void onDestroy() {
+        RemotePlay.stop(this);   // PEANUTS: Remote Play (experimental) ends with the game's screen
         dev.peanuts.ui.GameControls.clear(controlsHost);   // PEANUTS: no game, no controls on the stats page (unless a newer screen of the game set its own)
         dev.peanuts.ctl.GameLink.unregister(this, peanutsCtl);   // PEANUTS
         peanutsCtl = null;

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PEANUTS: Remote Play (experimental). Only in a build given the Moonlight host library (-PremotePlayAar): build.gradle puts these lines into the build types'
+     manifest overlay (src/ondevice/AndroidManifest.xml), so the default APK asks for none of them -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />   <!-- the screen capture (RemotePlayService) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />   <!-- the game's own sound for the stream (audio playback capture); asked only when Remote Play starts -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />   <!-- the host's address on this network -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- the play-together Wi-Fi (RemoteHotspot, a local-only hotspot): Android 13+ asks for nearby Wi-Fi devices, never used to find where the device is; Android 12 for location -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+    <application>
+        <service android:name="dev.nxnative.android.RemotePlayService" android:exported="false" android:process=":game" android:foregroundServiceType="mediaProjection" />
+    </application>
+</manifest>
