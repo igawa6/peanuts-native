@@ -1747,12 +1747,14 @@ def pg_sized_shader(d, label):
 
 MTARC, MTSPK = b'ARC\0', b'SPK\0'
 # PEANUTS(upstream-candidate) begin: detect both ARC v7 entry widths and stream SPK records.
-def mtarc_members(d, label):
+def mtarc_members(d, label, head=None):
     """Capcom MT Framework ARC v7: magic, u16 version, u16 count, then a table.
     Entries are 0x90 bytes in The Great Ace Attorney Chronicles (128-byte path)
-    and 0x50 bytes in Resident Evil 6 (64-byte path). Four little-endian u32s
+    and 0x50 bytes in Resident Evil 6 and Resident Evil Revelations 2 (64-byte path). Four little-endian u32s
     follow the path: type hash, stored size, size (low 29 bits) with flags, offset.
     A member is stored if its sizes match, and zlib-compressed otherwise.
+    With head, only the members whose data starts with it are decompressed whole (Revelations 2: 19.5 GB of
+    archives, its shader packages in 95 of 4,023): of the others only the first bytes are inflated.
     """
     import zlib
     if len(d) < 8: red(f'{label}: truncated ARC header')
@@ -1808,6 +1810,9 @@ def mtarc_members(d, label):
         else: rows = strict(64)
     if rows is None: red(f'{label}: no consistent ARC v7 entry layout (0x90 or 0x50)')
     for path, csz, usz, off in rows:
+        if head is not None:
+            first = d[off:off + len(head)] if csz == usz else zlib.decompressobj().decompress(memoryview(d)[off:off + min(csz, 0x4000)], len(head))
+            if first != head: continue
         data = member(path, csz, usz, off)
         if len(data) != usz: red(f'{label}#{path}: {len(data):#x} bytes, the entry says {usz:#x}')
         yield path.replace('\\', '/'), data
@@ -1820,24 +1825,41 @@ def mtspk_shaders(d, label):
     Resident Evil 6 (SDK 6.5.0) uses the same control and code layout in its four
     packages. Records are yielded one at a time, so mtarc_shaders adds them to its
     list without first building a second list of the package (GameStage is 424 MB).
+    Resident Evil Revelations 2 (SDK 1.6.0; one package per archive in sa/NX_64, 95 of them, sc\\NX_64\\<name>) keeps each
+    control section (0x838 bytes, as Mario + Rabbids Kingdom Battle's) directly before its code area, and after the code area
+    0x4c to 0x7c bytes of the engine's own before the next control section. The first record says which layout a package
+    uses. In that layout the header's u16 at +0xc and +0xe count the vertex and the pixel shaders (S0611: 58 and 58,
+    root: 2,579 and 2,567), which the reader compares with what it found.
     """
     end, c = None, d.find(CTL_MAGIC)
+    if c < 0: return
+    n0, k0 = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
+    after = not (c >= k0 and d[c - k0:c - k0 + 4] == GFX_MAGIC) and d[c + n0:c + n0 + 4] == GFX_MAGIC   # the code area after its control section (Revelations 2)
+    nvs = nps = 0
     while c >= 0:
         nctl, ncode = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
-        a = c - ncode
-        if a < 0 or d[a:a + 4] != GFX_MAGIC or end is not None and a != end: red(f'{label} SPK control section @{c:#x}: its code area does not end right before it')
-        ctl, code = d[c:c + nctl], d[a:c]
+        if after:
+            a = c + nctl
+            if d[a:a + 4] != GFX_MAGIC or a + ncode > len(d) or end is not None and c < end: red(f'{label} SPK control section @{c:#x}: no code area of {ncode:#x} bytes right after it')
+            ctl, code, nxt = d[c:a], d[a:a + ncode], a + ncode
+        else:
+            a = c - ncode
+            if a < 0 or d[a:a + 4] != GFX_MAGIC or end is not None and a != end: red(f'{label} SPK control section @{c:#x}: its code area does not end right before it')
+            ctl, code, nxt = d[c:c + nctl], d[a:c], c + nctl
         st = sph_stage(code)
         why = check(label, st, ctl, code) if st else 'no stage in the SPH'
         if why: red(f'{label} SPK @{a:#x}: {why}')
+        nvs += st == 'vs'; nps += st == 'ps'
         yield f'{label}#MTSPK@{a:#x}', st, ctl, code
-        end = c + nctl; c = d.find(CTL_MAGIC, end)
-    if end != len(d): red(f'{label} SPK: the last shader ends at {end}, not at the end of the package ({len(d):#x})')
+        end = nxt; c = d.find(CTL_MAGIC, end)
+    if after:   # the header's counts: root 0x0a13 0x0a13 0x0a07 at +0xa (2,579 vertex and 2,567 pixel shaders found), Demo 0x139 0x139 0x139 (313 and 313)
+        h = struct.unpack_from('<3H', d, 0xa)
+        if (nvs, nps) != (h[1], h[2]): print(f'[RED] {label} SPK: {nvs} vertex and {nps} pixel shaders found, the header says {h[1]} and {h[2]} (+0xa..+0xf: {h[0]} {h[1]} {h[2]}); the shaders found are kept', flush=True)
+    elif end != len(d): red(f'{label} SPK: the last shader ends at {end}, not at the end of the package ({len(d):#x})')
 
 # PEANUTS(upstream-candidate) end
 def mtarc_shaders(d, label, out):
-    for path, m in mtarc_members(d, label):
-        if m[:4] == MTSPK: out.extend(mtspk_shaders(m, f'{label}#{path}'))
+    for path, m in mtarc_members(d, label, MTSPK): out.extend(mtspk_shaders(m, f'{label}#{path}'))
 
 SCNE, ZSTD_MAGIC = b'SCNE', bytes.fromhex('28b52ffd')
 LZ4_FRAME_MAGIC = bytes.fromhex('04224d18')   # the frame of HAL's other .cmp container (the ubin/ map data)
