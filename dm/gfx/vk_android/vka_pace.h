@@ -24,6 +24,17 @@ static inline int vkpace_interval(double period_s) {
     return k >= 1 && k <= VKP_MAXITV ? (int)k : 0;
 }
 static inline void vkpace_frame(vkpace *p, double period_s) { p->itv[vkpace_interval(period_s)]++; }
+// The rate the host holds the game to, for the window's frame-rate vote and the present grid (vka_present.c host_cap_fps): the frame limit (lim), or a cap an engine
+// limiter holds (target, counted only when the limiters hold that rate: its bit in rates, hle_fpslock.c dm_fps_lock_rates: bit 0 15, 1 20, 2 30, 3 40, 4 45, 5 60;
+// the caller passes no rates without an engine limiter, dm_fps_lock_engine, which leaves floors out; Unreal's t.MaxFPS at 40 or 45 leaves the game's present
+// interval at 1, so the period the game declares says 60), the lower of the two. A cap no limiter holds leaves the game at its own rate, so it is not counted:
+// voting or spacing frames for it would throttle the game to it. 0: none
+static inline int vkpace_host_cap(int lim, int target, int rates) {
+    static const int k[] = {15, 20, 30, 40, 45, 60};
+    int held = 0;
+    for (int i = 0; i < 6; i++) if (k[i] == target && (rates >> i & 1)) held = target;
+    return lim > 0 && (!held || lim < held) ? lim : held;
+}
 // A time in ms as whole us, clamped to 0..1000 s (a bogus time cannot overflow the cast)
 static inline uint32_t vkpace_us(double ms) { return ms >= 1e6 ? 1000000000u : (uint32_t)lround(ms * 1000.0); }
 static inline void vkpace_gpu(vkpace *p, double gpu_ms, double span_ms) {   // a time <= 0 or NaN is not in yet: not counted

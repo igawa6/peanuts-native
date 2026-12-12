@@ -21,6 +21,7 @@ class FrameRateVote(unittest.TestCase):
 static int g_fg_on, cap, queries, polls, votes;
 static double voted;
 int nxhost_fps_limit_get(void);
+static int host_cap_fps(void) { return nxhost_fps_limit_get(); }   // vka_present.c: the frame limit, or a cap an engine limiter holds (vka_pace.h vkpace_host_cap, t_android_pace.c)
 static void frame_rate(double period) { voted = period; votes++; }
 static void refresh_poll(void) { polls++; }
 static void vote(double period) {

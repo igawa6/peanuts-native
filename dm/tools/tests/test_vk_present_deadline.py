@@ -46,6 +46,7 @@ static _Atomic uint64_t g_presentation_deadline; // PEANUTS: current display met
 static uint64_t test_now, queue_delay, wait_delay, deadline;
 static int submit_error, hung, submitted, presented, unlocked;
 int nxhost_fps_limit_get(void);
+static int host_cap_fps(void) { return nxhost_fps_limit_get(); }   // vka_present.c: the frame limit, or a cap an engine limiter holds (vka_pace.h vkpace_host_cap, t_android_pace.c)
 static uint64_t now_ns(void) { return test_now; }
 static int vka_hung(void) { return hung; }
 #define VKA_ENV(k, fallback) (fallback)
