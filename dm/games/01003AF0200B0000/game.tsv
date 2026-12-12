@@ -1,0 +1,19 @@
+# Initial Peanuts bring-up for Switch 1 update 1.1.4.
+# Build and memory layout reference: seedds/nxnative bbf8e4353235.
+title_id	01003AF0200B0000
+program_id	01003AF0200B0000
+name	Rune Factory: Guardians of Azuma
+build	v589824	1.1.4	main=a91a871f86de1a9355dd19f61c7ba74a	subsdk0=98be7d979f987d444eed189dee9c3b4e	sdk=ad9ee4518b1d8ca811fbdf35fc4f26d5
+package	v589824
+shader_versions	v589824
+modules	main subsdk0 sdk
+romfs_marker	Game/Content/Paks/Game-Switch.ucas
+zip_store	.bk2:.pak:.ttf:.txt:.ucas:.utoc
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x2000000
+depth_mode	zero
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	Rune Factory: Guardians of Azuma shaders
