@@ -75,11 +75,15 @@ with a 4.375 GB alias region (`mem_reserve 0x140000000`, `mem_alias 0x118000000`
 - One 1024x1024 R8G8B8A8_SNORM linear texture's write-back is still refused: only part of its 4 MB
   range is in placed memory (the line names a 1 MiB segment around it), so its CPU content stays what
   the storage held. No visual effect was seen; a placement question rather than a copy one.
-- The Speed Golf load (Bonny Greens, four players) holds about 2.8 GB of Vulkan staging in the submission that records it: the largest site is the
-  replay's quad and line-loop index expansion per draw (`vka_draw.c`), then texture uploads that record into the submission instead of an upload batch
-  (the in-flight batch limit changes nothing). PSS peaks at 4.44 GB, the load runs at about 15 fps for half a minute and the game then plays at 60 fps
-  and 3.65 GB; a 12 GB AYN Thor at the same point was stopped by the low-memory killer (6.0-6.2 GB). Not a profile key: the staging is the replay's own
-  work, so the fix is a host change of its own, and Speed Golf needs headroom until then.
+- The Speed Golf load (Bonny Greens, four players) holds 2.3-2.9 GB of Vulkan staging. It is one submission's own work: the load frame is a single submission of 33
+  parts (one part at 594.7 ms of GPU time, so about 12 s), and scratch blocks retire only at that submission's fence, so everything the frame records is held at once.
+  Its largest site is the replay's per-draw copies, the expansion of the game's **indexed** quad lists (24 bytes a quad: a prefix of the load is ~50M quads). Three
+  things were measured on the phone and did not help: `DM_VK_UPLOAD_INFLIGHT_MB=64` (not the upload batches; 2,896 MiB), a pattern index buffer (the quad lists are
+  indexed, so it cannot apply), and `DM_VK_STAGE_MB=256`, a wait for the oldest submitted staging (2,256 MiB: while the submission is open there is no fence to wait
+  for). PSS peaks at 4.44 GB, the load runs at about 15 fps for half a minute, and the game then plays at 60 fps and 3.65 GB; a 12 GB AYN Thor was stopped by the
+  low-memory killer at the same point, so Speed Golf needs headroom. The fix belongs to the replay: retire the staging at part boundaries (each part is already its own
+  queue submission) and shrink the expanded indices; a fence/carry-model change, deferred, and not a profile key.
+
 - `nn::mii` (70 imports), `nn::ldn` and `nn::socket` are not exercised; on other titles Mii heads
   draw nothing without firmware.
 - No companion exists for this title, so the second screen stays blank.
