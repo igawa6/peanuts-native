@@ -156,14 +156,26 @@ static void t_npads(void) {
     // Player 2 goes away: No2 disconnected, its input released
     dm_pad_players(0x1);
     CHECK(h_hid_GetStyle(&(uint32_t){1}) == 0 && atomic_load(&g_pad_btn[1]) == 0, "a disconnected player's npad and input are cleared");
+    h_hid_ShowCtrl(info, NULL);   // one player: player 1 back on Handheld for handheld mode (the applet above answered with four)
 
     // Handheld mode: player 1 on Handheld, player 2 on No2 (No1 stays empty)
     g_mode = 0; dm_pad_players(0x3); dm_pad_set_player(1, DM_BTN_L, 0, 0, 0, 0);
     CHECK(dm_player_npad(0) == NPAD_HANDHELD && dm_player_npad(1) == 1, "handheld: player 1 on Handheld, player 2 on No2");
     CHECK(h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == STYLE_HANDHELD && h_hid_GetStyle(&(uint32_t){0}) == 0 && h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY, "handheld styles");
     CHECK(buttons_of(NPAD_HANDHELD, STYLE_HANDHELD) == DM_BTN_Y && buttons_of(1, STYLE_FULLKEY) == DM_BTN_L, "handheld: each player its own input");
-    h_hid_ShowCtrl(info, NULL);
-    CHECK(info[0] == 2 && info[1] == NPAD_HANDHELD, "handheld: the applet selects the handheld controller");
+    // The applet answers with two players in handheld mode: player 1 on No1, Handheld empty, as on a console, which never reports Handheld with two or more (Rhythm Heaven
+    // Groove's two-player games read player 1 on No1; Mario Kart 8 Deluxe refuses Handheld with two, #533). It holds across a mode change; an answer with one puts it back
+    g_signals = 0; h_hid_ShowCtrl(info, NULL);
+    CHECK(info[0] == 2 && info[1] == 0 && g_signals == 2, "handheld, two players answered: the applet selects No1, No1's and Handheld's style events fire");
+    CHECK(dm_player_npad(0) == 0 && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == 0, "two players: player 1 on No1, Handheld empty");
+    CHECK(buttons_of(0, STYLE_FULLKEY) == DM_BTN_Y && buttons_of(1, STYLE_FULLKEY) == DM_BTN_L && buttons_of(NPAD_HANDHELD, STYLE_HANDHELD) == 0, "two players: each player its own input");
+    g_mode = 1; dm_hid_opmode_changed(); g_mode = 0; dm_hid_opmode_changed();
+    CHECK(dm_player_npad(0) == 0, "docked and back: player 1's controller stays on No1");
+    { static int8_t one[CTRL_ARG_SIZE] = {1, 1};
+      g_mode = 1; dm_hid_opmode_changed(); g_signals = 0;
+      CHECK(h_hid_ShowCtrl(info, one) == RES_OK && info[0] == 1 && info[1] == 0 && g_signals == 0, "docked, one player answered: No1 as ever, no style event");
+      g_mode = 0; dm_hid_opmode_changed(); }
+    CHECK(dm_player_npad(0) == NPAD_HANDHELD && h_hid_GetStyle(&(uint32_t){0}) == 0 && h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == STYLE_HANDHELD, "one player answered: player 1 on Handheld again in handheld mode");
 }
 
 // Controllers on players the game does not read move to free ones it reads (pad_slot_fill, dm_pad_usable and its callback; the Android front end's fill), in the order they press
@@ -241,6 +253,7 @@ static void t_fill(void) {
     ids((const uint32_t[]){0, NPAD_HANDHELD}, 2);
     CHECK(dm_pad_usable() == 0xff, "a one-player game: nothing to move (further controllers feed player 1)");
     dm_pad_usable_callback(NULL); dm_pad_players(1); memset(&fs, 0, sizeof fs);
+    h_hid_ShowCtrl(info, NULL);   // one player answered: player 1's npad as before the two-player answer above
 }
 
 // The controller applet's join screen (pad_join.h): the argument as the SDK lays it out (SetDefault, SetExplainText), and the console's rules: L + R joins, A on a joined

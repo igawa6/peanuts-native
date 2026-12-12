@@ -1,5 +1,5 @@
 // nn::hid (controller): on the real device shared memory is read through the hid service; the host takes the current state written by the front end (Mac keyboard / controller, iOS virtual gamepad / controller).
-// Generic, game-independent version: player 1 is always connected, as the handheld controller (Npad id 0x20) with DM_OPMODE=0 (handheld), otherwise as the 1P full-key controller (id 0);
+// Generic, game-independent version: player 1 is always connected, as the handheld controller (Npad id 0x20) with DM_OPMODE=0 (handheld) while one plays, otherwise as the 1P full-key controller (id 0);
 // players 2..8 are full-key controllers on No2..No8 (ids 1..7) while the front end reports a controller for them (dm_pad_players; the Mac gives each physical controller a player
 // of its own, front_mac.m). A player whose npad the game does not support (SetSupportedNpadIdType) is not reported: in a one-player game it feeds player 1, otherwise it is not used.
 // Six-axis sensor: one per connected controller (two for handheld), at rest lying flat, player 1's shaken side to side while the front end holds DM_BTN_SHAKE (see the six-axis section below).
@@ -274,9 +274,14 @@ static void ctl_start(void) {
     pthread_t th; if (!pthread_create(&th, NULL, ctl_main, strdup(e))) { pthread_detach(th); LOG("DM_CTL: reading key presses and screenshot requests from %s", e); }
 }
 
-static uint32_t connected_id(void) { return dm_opmode() == 0 ? NPAD_HANDHELD : NPAD_NO1; }
+// Player 1 in handheld mode is the console's own controls (Handheld) while one plays. Once the controller applet answers with two or more players, player 1 is on No1
+// instead (p1_players, ctrl_support), as on a console, which never reports Handheld with two or more players, and a game's multiplayer reads player n on No n: Rhythm
+// Heaven Groove's two-player games asked No1 for its style, got none, and read no player 1 at all (player 2 on No2 played); Mario Kart 8 Deluxe refuses Handheld with
+// two or more (#533). An answer with one player puts it back. It holds across mode changes, as a detached controller stays on No1 on a console
+static _Atomic int g_p1_own;
+static uint32_t connected_id(void) { return dm_opmode() == 0 && !atomic_load(&g_p1_own) ? NPAD_HANDHELD : NPAD_NO1; }
 uint32_t hle_hid_connected_npad(void) { return connected_id(); }   // nfp's NFC device sits on player 1's controller (hle_sdk16.c)
-// Player n is on No n in handheld mode too, where No1 stays empty: games take Handheld and No1 both for player 1, so a second controller on No1 would act as player 1 again
+// Player n is on No n in handheld mode too, where No1 stays empty while player 1 is on Handheld: games take Handheld and No1 both for player 1, so a second controller on No1 would act as player 1 again
 uint32_t dm_player_npad(int p) { return p <= 0 ? connected_id() : (uint32_t)p; }
 // The players with a controller (bit p = player p + 1, from the front end's dm_pad_players; player 1 always) and the npads the game supports (bit id for No1..No8, bit 8
 // Handheld, bit 9 Other: all of them until SetSupportedNpadIdType, as the hid service starts)
@@ -321,6 +326,12 @@ static void style_changed(uint32_t id) { int k = style_ev_slot(id); void *ev = k
 static _Atomic uint64_t g_mode_change_ns; static _Atomic int g_mode_changed;
 #define MODE_APPLET_NS 5000000000ull
 // PEANUTS end
+// The controller applet answered with n players: two or more put player 1 on No1, one back on Handheld (connected_id); in handheld mode No1's and Handheld's style events fire
+static void p1_players(int n) {
+    int on = n >= 2; if (atomic_exchange(&g_p1_own, on) == on || dm_opmode() != 0) return;
+    LOG("hid: %d player%s: player 1 on %s in handheld mode", n, n == 1 ? "" : "s", on ? "No1, as on a console" : "Handheld again");
+    style_changed(NPAD_NO1); style_changed(NPAD_HANDHELD);
+}
 void dm_hid_opmode_changed(void) { atomic_store(&g_mode_change_ns, now_ns()); atomic_store(&g_mode_changed, 1); /* PEANUTS: for ctrl_support */ style_changed(NPAD_NO1); style_changed(NPAD_HANDHELD); }
 // PEANUTS: the controllers appear (styles_set above): the style events bound before fire, as on a connect. why: what lifted it, for the log
 static void styles_now(const char *why) {
@@ -632,7 +643,7 @@ HLE_FORCE("_ZN2nn3hid20StopLrAssignmentModeEv", "L/R assignment mode (Joy-Con pa
 // in 2P and opened the applet again every few frames on it (GitHub issue #550)
 #define RES_CTRL_CANCELED (202u | 3101u << 9)
 __attribute__((weak)) int front_controller_support(const void *arg, int *count) { (void)arg; (void)count; return -2; }
-static Result ctrl_support(int32_t *info, const int8_t *arg) {
+static Result ctrl_answer(int32_t *info, const int8_t *arg) {
     ctrl_arg a; ctrl_arg_parse(&a, (const uint8_t *)arg);
     // PEANUTS begin: the applet a game opens right after the launcher changed the operation mode. The mode moves player 1's controller between No1 and Handheld, the game
     // sees its controller go and asks for controllers again (The Legend of Zelda: Link's Awakening, a second after each change in the in-game panel: the join screen
@@ -671,6 +682,13 @@ static Result ctrl_support(int32_t *info, const int8_t *arg) {
     if (arg && arg[1] > 0 && count > arg[1]) count = arg[1];
     if (info) { info[0] = count; info[1] = (int32_t)connected_id(); }
     return canceled ? RES_CTRL_CANCELED : RES_OK;
+}
+// Every answer, with the join screen or without (the mode change, one player and one controller, iOS and the Mac), decides where player 1 is from its player count
+static Result ctrl_support(int32_t *info, const int8_t *arg) {
+    int32_t out[2] = {0, 0}; Result r = ctrl_answer(out, arg);
+    if (r == RES_OK && out[0] > 0) p1_players(out[0]);
+    if (info) { info[0] = out[0]; info[1] = (int32_t)connected_id(); }
+    return r;
 }
 HLE_FORCE_BIG("_ZN2nn3hid21ShowControllerSupportEPNS0_27ControllerSupportResultInfoERKNS0_20ControllerSupportArgE", "controller applet; the host reports the connected players right away (canceled with fewer than the minimum)",
           Result, h_hid_ShowCtrl, int32_t *info, const int8_t *arg) {   // PEANUTS: big stack (DM_APPLET logs, #1336)
