@@ -64,7 +64,7 @@
 #   (SecredUber's 16600 stage shaders have only 3079 distinct control sections, with 6367 cases of same control, different code), so hashing the control alone picks the wrong library.
 # Output: <package dir>/<stage>_<source group>.bin, each record = 'BTCDBTCD' + header (+0x28 control length, +0x2c code length) padded to 0x38 + code area + control section, one copy per key;
 #   map rows have the same columns as D2R's shader_map.tsv (column 5 records where the key first appeared); the answer table has one row per compute shader {"local", "shared"} (shared memory rounded up to 16 bytes, as D2R did).
-# Usage: shader_split.py <RomFS dir> <ExeFS main> <output package dir> <output map> <output answer table> [<output pair table> [<output pipeline pair table (pso_pairs.tsv)> [<DLC RomFS dirs, comma-separated>]]]   Environment J=concurrency (default 8)
+# Usage: shader_split.py <RomFS dir> <ExeFS main> <output package dir> <output map> <output answer table> [<output pair table> [<output pipeline pair table (pso_pairs.tsv)> [<DLC RomFS dirs, comma-separated; or <index>=<dir> each, LIST_SEP-separated (dlc_roots)>]]]   Environment J=concurrency (default 8)
 #   With an update: give RomFS and main as comma-separated lists (base game first, e.g. data/v0/RomFS,data/v327680/RomFS); the output is the union of both versions (see main())
 #   Unity type trees need Unity's common string table, which is taken from the first main
 #   A RomFS or main may be in a NUP file (peanuts-docs/development/android/NUP.md): `game.nup:update/458752/romfs` and `game.nup:update/458752/exefs/main`, read in place through romfs.py; a RomFS given
@@ -5121,6 +5121,20 @@ def path_list(arg):
     try: there = os.path.exists(arg)
     except ValueError: there = False   # a list whose first part names a file that is no .nup
     return [arg] if there else arg.split(',')
+
+
+INDEXED = re.compile(r'([0-9]+)=(.+)', re.S)   # an add-on root with its index: pack_android.py's <index>=<root>
+
+def dlc_roots(arg):
+    """[(name, root)] of the DLC argument. An add-on's files are tagged aoc/<name>/..., its index (the name the profile's tables and the host's DM_AOC_DIR give
+    it): an entry <index>=<root> that names nothing there gives it (pack_android.py, whose roots end in romfs: <file>.nup:addon/<title ID>/romfs,
+    dlc/<title ID>/0/romfs), and a list of those is parted at LIST_SEP only; else None, the root's own name (the phone's nsp-direct.tsv:aoc/<index>, the Mac
+    script's aoc/<index>.img), the list read by path_list as before"""
+    def indexed(e):
+        try: return INDEXED.fullmatch(e) if not os.path.exists(e) else None
+        except ValueError: return None   # a list whose first part names a file that is no .nup (path_list)
+    parts = arg.split(LIST_SEP) if indexed(arg.split(LIST_SEP)[0]) else path_list(arg)
+    return [(m[1], m[2]) if (m := indexed(e)) else (None, e) for e in parts]
 # PEANUTS end
 
 
@@ -5177,7 +5191,7 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
     romfs_l, main_l, pkg, mapout, factsout = sys.argv[1:6]
     pairsout = sys.argv[6] if len(sys.argv) > 6 else None
     psopairsout = sys.argv[7] if len(sys.argv) > 7 else None   # pso_pairs.tsv: supplemental BAHS program variations and legacy Unity pass-input covers
-    dlc_v = path_list(sys.argv[8]) if len(sys.argv) > 8 and sys.argv[8] else []   # extra content has no ExeFS; each root is the extracted DLC index (PEANUTS: path_list, was split(','))
+    dlc_n, dlc_v = zip(*dlc_roots(sys.argv[8])) if len(sys.argv) > 8 and sys.argv[8] else ((), ())   # extra content has no ExeFS; each root is the extracted DLC index, or is given it (dlc_roots) (PEANUTS: path_list, was split(','))
     # Several versions (base game + update): the RomFS and main arguments are comma-separated and paired one to one; the output is their union (keys are content hashes, shaders shared by versions appear once).
     # The first version's source column is unchanged; later versions are prefixed with their workspace directory name (e.g. v327680): /v327680/Shader/…, main@v327680. They sort after the first version, so existing rows keep their package indices.
     romfs_v, main_v = [nup.default_romfs(r) for r in path_list(romfs_l)], path_list(main_l)   # PEANUTS: path_list (was split(',')): a path may hold a comma
@@ -5239,9 +5253,9 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
             if nm not in v1_names: found += ue_shaders(open(os.path.join(ued, nm), 'rb').read(), f'/ue_shaders/{nm}')   # PEANUTS: v1_names were taken above
         ue_archived = ue_archived or bool(names)   # PEANUTS
         results.append(('main', last_entries(found), var_pairs(found), {}))
-    for romfs in dlc_v:
+    for given, romfs in zip(dlc_n, dlc_v):
         name = os.path.basename(os.path.normpath(romfs))
-        tag = 'aoc/' + (name.removesuffix('.img') if is_image(romfs) else name)
+        tag = 'aoc/' + (given or (name.removesuffix('.img') if is_image(romfs) else name))
         files += sorted(((os.path.join(dp, f), tag + '/' + posix_rel(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs), key=lambda t: t[1])   # by the '/' path: the same order on every system
     zdicts = {k: v for r in romfs_v + dlc_v for k, v in zs_dicts(r).items()}   # Tears of the Kingdom's zstd dictionaries (zs_dicts)
     J = int(os.environ.get('J', '8'))
