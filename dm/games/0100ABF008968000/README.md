@@ -11,6 +11,7 @@ Update 1.3.2 (`v458752`) over the base game, SDK 7.3.2. Game Freak's engine befo
 | `pad_layout full` | `game.tsv` | the 3D gamepad layout: the camera is on the right stick |
 | Node area cut and 2 MB alignment of large regions (SDK 20's) | `dm/tools/sdk_patches.py` SDK-wide rules, `sdk` build `fcf93a41…` | DRAGON QUEST XI S's build, cut by the SDK-wide rules; this game has no virtual address memory |
 | Opening crowd at 60 fps | [`patches.tsv`](patches.tsv) | Hold the authored texture-atlas samples for the four affected tracks in Sword 1.3.2 |
+| `spv_cell_floor` (stadium crowd flipbook) | [`game.tsv`](game.tsv) | Read the stadium crowd flipbook offset as whole cells (`7da2d267f0f9c773` binding 258, `298507783118a6fb` binding 262; 16 cells) across all 15 stadium/gym audience shader archives at 60 fps |
 
 ## Performance and memory
 
@@ -38,6 +39,8 @@ The float sampler at `main+0x599650` blends adjacent samples, but Rose's opening
 The opening held 59.9 fps without crowd flicker on Thor with Turnip 27.0.0-R2. The same Postwick walk at 60 fps reached the same endpoint with and without the patch. A cold-cache Turnip run on the table-based build repeated the crowd result and reached the first Slumbering Weald encounter with Zacian. The earlier Qualcomm run covered a Postwick smoke test. [Issue #947](https://github.com/igawa6/peanuts-native/issues/947)
 
 The opening stadium on Qualcomm, later Sword stadiums, and Shield's opening remain open for this flicker check.
+
+In addition, `game.tsv` carries `spv_cell_floor` rows for the two crowd pixel shaders (`7da2d267f0f9c773` binding `258`, `298507783118a6fb` binding `262`, vec4 `1`, component `0`, `16` cells; `DM_VK_SPV_CELL_FLOOR=0` off), covering all 15 stadium/gym audience shader archives in RomFS across builds ([shaders.md](../../../peanuts-docs/reference/shaders.md), added in #1882). On AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 12 GB, Android 13) at 60 fps (59.8 fps) on Turnip `27.0.0-R2` and PurpleVK Turnip `26.3.0-devel` (`T30`), crowd flicker score dropped from `33` to `0`; Qualcomm `512.676` rewrote both shaders with no crash (the crowd itself does not draw on `512.676` on `dev`).
 
 ## Rendering
 
