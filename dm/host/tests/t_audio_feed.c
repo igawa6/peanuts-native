@@ -1,7 +1,17 @@
 // PEANUTS: a Peanuts test file (the feeder ring in hle_audio.c, DM_AUDIO_FEED)
 // The Android output path of hle_audio.c on Linux (stubbed AAudio): a six-channel AudioOut played through the stereo device callback, and the feeder ring that keeps a game with
-// a shallow queue (3 blocks of 256 frames) from underrunning a 960-frame burst (Octopath Traveler 0, issue #9). The "game" is a thread that gives each released block back at once.
+// a shallow queue (3 blocks of 256 frames) from underrunning a 960-frame burst (Octopath Traveler 0, issue #9).
+//
+// The timing checks run on a SIMULATED clock, single-threaded: this file's now_ns() is a virtual clock, aa_feed_step() (the body of the feeder thread's loop in hle_audio.c, which returns
+// the sleep it wants instead of sleeping) is called by the test at the virtual instants the feeder would wake, and the AAudio callbacks and the game's recycling of released blocks are
+// events on the same timeline, in a fixed order (feeder, then callback, then the game, at equal times). Nothing depends on the scheduler or the machine's load, so every expected value
+// below is exact and derived from the constants of hle_audio.c (FEED_CHUNK, FEED_STEP_NS, FEED_CATCHUP, the target) and not from a measurement.
+//
+// The real thing, a threaded feeder on the real clock, is the opt-in stress mode: AUDIO_FEED_STRESS=1 (AUDIO_FEED_STRESS_SECS=n, default 10) after the deterministic checks, e.g.
+//     AUDIO_FEED_STRESS=1 make -C dm/host/tests GAME=<title ID> audio-feed        (run it again under `sh -c 'while :; do :; done' &` loads to see the feeder's gaps grow)
+// It prints the underruns, wrong samples and the longest oversleep of the feeder thread's sleeps, and fails only on a wrong sample (never on timing).
 #include <stdbool.h>
+#include <pthread.h>
 #include "../hle.h"
 // the take-overs' trampolines are arm64 assembly and a section table: on Linux they are plain functions nothing calls
 #undef HLE_FORCE
@@ -13,22 +23,39 @@ void plat_sem_signal(plat_sem_t *s) { (void)s; }
 int plat_sem_wait_ns(plat_sem_t *s, int64_t ns) { (void)s; (void)ns; return -1; }
 void plat_sem_destroy(plat_sem_t *s) { (void)s; }
 void *dm_bigstack_caller(void *ra) { return ra; }
-// the feeder thread's sleeps can be made late once, as a thread the scheduler did not run: test_usleep (the feeder's usleep in this translation unit) adds feeder_stall_us to the
-// next sleep it is asked for
 #include <unistd.h>
 #include <stdatomic.h>
-static __thread int is_feeder; static _Atomic unsigned feeder_stall_us;
+#include <time.h>
+// The clock and the threads, as hle_audio.c sees them: vmode 1 is the simulation (now_ns() is vnow, aa_feed_start makes no thread and the test calls aa_feed_step itself), vmode 0 the real
+// clock and real threads of the stress mode. test_usleep is the feeder thread's usleep in the stress mode: it records the longest time a sleep overshot.
+static int vmode; static uint64_t vnow;
+static uint64_t real_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + t.tv_nsec; }
+uint64_t now_ns(void) { return vmode ? vnow : real_ns(); }
+static __thread int is_feeder; static _Atomic uint64_t feeder_late_ns;
 static int test_usleep(useconds_t us) {
-    unsigned st = is_feeder ? atomic_exchange(&feeder_stall_us, 0) : 0;
-    return usleep(us + st);
+    uint64_t t0 = real_ns(); int r = usleep(us);
+    if (is_feeder) { uint64_t d = real_ns() - t0, want = (uint64_t)us * 1000, late = d > want ? d - want : 0, m = atomic_load(&feeder_late_ns); while (late > m && !atomic_compare_exchange_weak(&feeder_late_ns, &m, late)); }
+    return r;
 }
+static int test_pthread_create(pthread_t *t, const pthread_attr_t *at, void *(*f)(void *), void *arg) { return vmode ? 0 : pthread_create(t, at, f, arg); }
+static int test_pthread_join(pthread_t t, void **r) { return vmode ? 0 : pthread_join(t, r); }
+// dm_guest_suspended: hle_audio.c defines a weak default (hle_os.c has the real one), in this same translation unit, so it cannot be overridden by a second definition. The macro pastes the
+// definition's "(void)" onto DGS_ and a call's "()" onto the empty DGS_: the definition becomes a differently named weak function nothing calls, the calls read the test's flag.
+static int susp;
+static int test_susp(void) { return susp; }
+#define dm_guest_suspended(...) DGS_##__VA_ARGS__ (__VA_ARGS__)
+#define DGS_void dgs_weak_default
+#define DGS_ test_susp
 #define usleep test_usleep
+#define pthread_create test_pthread_create
+#define pthread_join test_pthread_join
 #include "../hle_audio.c"
 #undef usleep
+#undef pthread_create
+#undef pthread_join
+#undef dm_guest_suspended
 #include <assert.h>
-#include <time.h>
 __thread _Atomic int dm_host_work;
-uint64_t now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + t.tv_nsec; }
 static aout A;
 static char guest_au[16];   // the guest's AudioOut object of the open-output cases: objmap_get maps it to A, every other key is an unopened output
 void *objmap_get(const void *k) { return k == guest_au ? (void *)&A : NULL; }
@@ -69,141 +96,229 @@ aaudio_stream_state_t AAudioStream_getState(AAudioStream *s) { (void)s; return 0
 aaudio_result_t AAudioStream_setBufferSizeInFrames(AAudioStream *s, int32_t n) { (void)s; return n; }
 aaudio_result_t AAudioStream_waitForStateChange(AAudioStream *s, aaudio_stream_state_t i, aaudio_stream_state_t *o, int64_t t) { (void)s; (void)i; (void)o; (void)t; return -1; }
 
+
 enum { NB = 3, BF = 256, BURST = 960 };
-static int16_t pcm[NB][BF * 6];
-static gbuf blk[NB];
+#define STEP FEED_STEP_NS
+#define MS 1000000ull
+#define CHUNK_FRAMES(t) ((uint64_t)FEED_CHUNK * (1 + (t) / STEP))   // frames the paced feeder has pulled by t (ns after its start), before the target caps them
+_Static_assert(BURST + RATE / 200 == 1200 && 1200 % FEED_CHUNK == 0 && (uint64_t)FEED_CATCHUP * STEP / FEED_CHUNK == 28560000, "the constants this test's expected values are written for");
+#define EXPECT(got, want, ...) do { unsigned long long g_ = (got), w_ = (want); if (g_ != w_) { printf("audio feed: FAIL " __VA_ARGS__); printf(": got %llu, expected %llu (virtual t = %llu us)\n", g_, w_, (unsigned long long)((vnow - O.t0) / 1000)); fflush(stdout); abort(); } } while (0)
+static int16_t pcm[8][BF * 6];
+static gbuf blk[8];
 static struct aa_out O;
-static _Atomic int game_run;
-static void *game(void *p) {   // as the game's audio thread: a released block goes straight back to the pending queue
-    (void)p;
-    while (atomic_load(&game_run)) {
-        uint32_t rh = atomic_load(&A.rel_head), rt = atomic_load(&A.rel_tail);
-        if (rh == rt) { usleep(200); continue; }
-        gbuf *b = A.rel[rh & (RELMAX - 1)]; atomic_store(&A.rel_head, rh + 1);
-        uint32_t qt = atomic_load(&A.q_tail); A.q[qt & (QMAX - 1)] = b; atomic_store(&A.q_tail, qt + 1);
-    }
-    return NULL;
-}
-static void setup(int feed) {
+static void setup(int nblocks, int feed) {   // a queue of nblocks blocks of 256 frames (front left and center: left 10000 + 7070, right 7070), the output started, the ring on or off
     memset(&A, 0, sizeof A); memset(&O, 0, sizeof O);
     A.ch = 6; atomic_init(&A.state, STATE_STARTED); atomic_init(&A.vol, 0x3f800000u);
-    for (int i = 0; i < NB; i++) {
-        for (int f = 0; f < BF; f++) { int16_t *s = pcm[i] + f * 6; memset(s, 0, 12); s[0] = 10000; s[2] = 10000; }   // front left and center: left 10000 + 7070, right 7070
+    for (int i = 0; i < nblocks; i++) {
+        for (int f = 0; f < BF; f++) { int16_t *s = pcm[i] + f * 6; memset(s, 0, 12); s[0] = 10000; s[2] = 10000; }
         blk[i] = (gbuf){pcm[i], sizeof pcm[i], sizeof pcm[i]}; A.q[i] = &blk[i];
     }
-    atomic_init(&A.q_tail, NB);
+    atomic_init(&A.q_tail, nblocks);
     O.a = &A; O.ch = 2; O.rate = RATE; atomic_init(&O.lost, 0);
     if (feed) { O.ring = malloc((size_t)FEED_RING * 4); O.target = BURST + RATE / 200; }
 }
-// The feeder holds the stream in silence (uncounted, by design) until the ring has a burst: BURST frames at ~1.05x real time is about 20 ms. PRIME_MAX_NS is 2x that: a longer
-// hold-off must fail here instead of passing unnoticed. The ring run is compared only once primed, so what is checked is the audio after the hold-off, not the hold-off's silence.
-enum { PRIME_MAX_NS = 40000000 };
-static uint64_t prime_ns;   // measured: stream start to the ring holding the prime threshold
-static unsigned run(int feed, int *bad_samples) {
-    setup(feed); atomic_store(&game_run, 1); pthread_t g; pthread_create(&g, NULL, game, NULL);
-    aa_feed_start(&O);
-    int16_t out[BURST * 2]; *bad_samples = 0;
-    if (feed) {
-        uint64_t dt;
-        while (!O.primed) {   // the callback itself decides: aa_take returns silence until its prime condition holds, then plays (this call's burst is discarded)
-            aa_render(NULL, &O, out, BURST);
-            if (O.primed) break;
-            if ((dt = now_ns() - O.t0) > 2000000000ull) { printf("audio feed: stream never primed in %llu ms\n", (unsigned long long)(dt / 1000000)); fflush(stdout); abort(); }
-            usleep(200);
-        }
-        prime_ns = now_ns() - O.t0;
-        if (prime_ns > PRIME_MAX_NS) { printf("audio feed: ring primed after %llu us, limit %llu us\n", (unsigned long long)(prime_ns / 1000), (unsigned long long)(PRIME_MAX_NS / 1000)); fflush(stdout); abort(); }
-        // then let the ring refill to its target, the state the stream settled in before the hold-off existed: the callbacks take 960 frames per 20 ms against ~1008 supplied, so a ring
-        // that starts at the prime threshold (960) has no headroom for the game thread's recycle latency and shows an occasional underrun that is the test's pacing, not the feeder
-        while (atomic_load(&O.rt) - atomic_load(&O.rh) < O.target && now_ns() - O.t0 < 2000000000ull) usleep(200);
+static void recycle(void) {   // the game's audio thread: every released block goes straight back to the pending queue
+    for (;;) {
+        uint32_t rh = atomic_load(&A.rel_head), rt = atomic_load(&A.rel_tail);
+        if (rh == rt) return;
+        gbuf *b = A.rel[rh & (RELMAX - 1)]; atomic_store(&A.rel_head, rh + 1);
+        uint32_t qt = atomic_load(&A.q_tail); A.q[qt & (QMAX - 1)] = b; atomic_store(&A.q_tail, qt + 1);
     }
-    for (int c = 0; c < 25; c++) {
-        memset(out, 0x55, sizeof out);
-        aa_render(NULL, &O, out, BURST);
-        if (c || feed) for (int f = 0; f < BURST; f++) if (out[f * 2] != 10000 + 7070 || out[f * 2 + 1] != 7070) (*bad_samples)++;
-        usleep(20000);
-    }
-    aa_feed_stop(&O); atomic_store(&game_run, 0); pthread_join(g, NULL); free(O.ring);
-    return (unsigned)atomic_load(&A.under_n);
 }
+
+// ---- the simulation: three event sources on one virtual timeline --------------------------------------------------------------------------------------------------------------------
+// the feeder: fw is when its sleep ends, fnext its pacing clock (the thread's `next`), frb that sleep's "re-read the clock after it" (aa_feed_step's *rebase), as aa_feeder's loop does them
+// the card: callbacks of cb_fr frames every cb_per ns from cb_t (cb_on); the game: recycle() after every event (game_on)
+static uint64_t fw, fnext, cb_t, cb_per; static int frb, last_us, cb_on, cb_fr, game_on; static char last_ev;
+static int16_t ftmp[FEED_CATCHUP * FEED_MAXCH], out[BURST * 2];
+static unsigned long wrong, cb_count, served_total;
+static void sim_start(uint64_t t) {   // aa_feed_start at virtual time t, the feeder "thread" starting with next = now
+    vmode = 1; vnow = t; cb_on = 0; game_on = 0; susp = 0; wrong = cb_count = served_total = 0;
+    aa_feed_start(&O); assert(O.fon && O.t0 == t);
+    fw = fnext = t; frb = 0; last_us = 0;
+}
+static void feeder_event(void) {   // aa_feeder's loop body at vnow == fw
+    if (frb) { fnext = vnow; frb = 0; }
+    int us, rb; do us = aa_feed_step(&O, &fnext, &rb, ftmp); while (us < 0);
+    frb = rb; last_us = us; fw = vnow + (uint64_t)(us ? us : 1) * 1000;   // a sleep of less than a microsecond (usleep(0)) still takes one, or the simulated clock would stand still
+}
+// one AAudio callback of `frames`: what it must return is silence until the ring is primed, then the downmix for as many frames as it got and silence after (counted in under_b)
+static void cb_exec(int frames) {
+    uint64_t ub0 = atomic_load(&A.under_b); uint32_t rh0 = atomic_load(&O.rh);
+    memset(out, 0x55, sizeof out);
+    aa_render(NULL, &O, out, frames);
+    uint32_t shortfall = (uint32_t)((atomic_load(&A.under_b) - ub0) / 12), served = (uint32_t)frames - shortfall;   // under_b is in the guest's 6-channel bytes
+    if (O.fon && !O.primed) { assert(shortfall == 0 && atomic_load(&O.rh) == rh0); served = 0; }   // the hold-off: silence, nothing taken from the ring, nothing counted
+    for (uint32_t f = 0; f < (uint32_t)frames; f++) {
+        int want_l = f < served ? 10000 + 7070 : 0, want_r = f < served ? 7070 : 0;
+        if (out[f * 2] != want_l || out[f * 2 + 1] != want_r) wrong++;
+    }
+    cb_count++; served_total += served;
+}
+static int sim_next(uint64_t limit) {   // the earliest event at or before limit (a tie: the feeder, then the callback), then the game; 0 when there is none
+    int fe = fw <= limit, ce = cb_on && cb_t <= limit;
+    if (!fe && !ce) return 0;
+    if (fe && (!ce || fw <= cb_t)) { vnow = fw; feeder_event(); last_ev = 'f'; }
+    else { vnow = cb_t; cb_exec(cb_fr); cb_t += cb_per; last_ev = 'c'; }
+    if (game_on) recycle();
+    return 1;
+}
+static void sim_to(uint64_t t) { while (sim_next(t)); vnow = t; }
+static void sim_end(void) { aa_feed_stop(&O); free(O.ring); O.ring = NULL; vmode = 0; }
+static uint32_t ring_fill(void) { return atomic_load(&O.rt) - atomic_load(&O.rh); }
+static uint64_t calls_in(uint64_t lo, uint64_t hi) { return hi <= lo || cb_t >= hi ? 0 : (hi - 1 - cb_t) / cb_per + 1; }   // callbacks on the grid cb_t + k*cb_per inside [max(lo, cb_t), hi)
+static unsigned under(void) { return (unsigned)atomic_load(&A.under_n); }
+// the feeder's catch-up, from its constants: a feeder `lag` ns behind its pacing clock owes the real time, up to FEED_CATCHUP frames and 30 ms (FEED_CATCHUP steps' worth), never past the target
+static uint32_t owed(uint64_t lag, uint32_t fill, uint32_t target) {
+    if (lag > (uint64_t)FEED_CATCHUP * STEP / FEED_CHUNK) lag = (uint64_t)FEED_CATCHUP * STEP / FEED_CHUNK;
+    uint32_t n = FEED_CHUNK + (uint32_t)(lag * FEED_CHUNK / STEP);
+    if (n > FEED_CATCHUP) n = FEED_CATCHUP;
+    return n > target - fill ? target - fill : n;
+}
+#define T0 5000000000ull   // the simulated clock starts at 5 s, so nothing may treat 0 as "no time"
+// run until the ring is primed, polling with a zero-frame callback after every event (a poll that takes no frames, so priming does not consume a burst); returns the virtual time since start
+static uint64_t sim_prime(void) {
+    while (!O.primed) { assert(sim_next(T0 + 200 * MS)); aa_render(NULL, &O, out, 0); }
+    return vnow - O.t0;
+}
+
+// ---- 1 + 2: pacing from the start, the startup queue, and the hold-off ---------------------------------------------------------------------------------------------------------------
+// 8 blocks (2048 frames) are queued before the game's pump re-appends anything, and AAudio's 3 x 960 pre-fill burst arrives at t = 0. Nothing may leave the ring (no playback before the
+// start-up hold-off), so the ring's fill is the feeder's output alone, which must equal the pacing formula at every instant: CHUNK frames at t = 0 and CHUNK more per STEP, capped at the
+// target. NCA::PumpThread's startup buffers must be consumed at that rate (MLB The Show 26's splash-screen hang: all 8 emptied in ~1.5 ms). The stream plays silence, uncounted, until the
+// ring holds its full target (commit 94edbbd7), i.e. at the 10th chunk: 9 STEPs.
+static void test_pacing_and_holdoff(void) {
+    setup(8, 1); sim_start(T0);
+    uint64_t t_primed = 0, tgt = O.target, prime_at = (uint64_t)((tgt + FEED_CHUNK - 1) / FEED_CHUNK - 1) * STEP;
+    for (uint64_t t = 0; t <= 40 * MS && !t_primed; t += 10000) {
+        sim_to(T0 + t);
+        uint64_t want = CHUNK_FRAMES(t); if (want > tgt) want = tgt;
+        EXPECT(ring_fill(), want, "pacing: ring fill");
+        EXPECT(atomic_load(&A.rel_tail), want / BF, "pacing: startup blocks consumed");   // 256-frame blocks released once drained, never ahead of the paced fill
+        EXPECT(atomic_load(&A.q_head), want / BF, "pacing: startup queue head");
+        if (!t) for (int c = 0; c < 3; c++) { cb_exec(BURST); EXPECT(served_total, 0, "hold-off: pre-fill burst %d played", c); }   // AAudio's initial burst: silence, nothing taken from the ring
+        aa_render(NULL, &O, out, 0);   // the priming poll
+        if (O.primed) { t_primed = t; break; }
+        cb_exec(48);   // a callback before that: silence, uncounted, and the ring is left alone
+        EXPECT(served_total, 0, "hold-off: frames played before the ring is full"); EXPECT(atomic_load(&O.rh), 0, "hold-off: ring consumed before it is full"); EXPECT(under(), 0, "hold-off: underruns counted");
+    }
+    EXPECT(t_primed, prime_at, "hold-off: playback starts when the ring reaches its target (ns)");
+    EXPECT(ring_fill(), tgt, "hold-off: ring at priming");
+    EXPECT(wrong, 0, "hold-off: sound before priming");
+    sim_to(T0 + 100 * MS);   // and the feeder idles at the target: it pulls nothing more from the startup queue
+    EXPECT(ring_fill(), tgt, "idle ring"); EXPECT(atomic_load(&A.rel_tail), tgt / BF, "startup blocks consumed once the ring is full");
+    printf("audio feed: pacing: ring = %d frames per %llu us from t = 0 (exact at every 10 us), %u of 8 startup blocks taken by the full ring; playback starts at %llu us\n", FEED_CHUNK, (unsigned long long)(STEP / 1000), (unsigned)(tgt / BF), (unsigned long long)(t_primed / 1000));
+    sim_end();
+}
+
+// ---- 3: a steady game, from the first callback after priming, at every phase of the card's 20 ms callbacks ------------------------------------------------------------------------------
+// 3 blocks of 256 frames queued, recycled at once: 100 callbacks of 960 frames, the first at `phase` after the priming poll, no refill step: every one must play, and every sample is the
+// downmix. (The ring holds 1.25 bursts; the feeder supplies ~1.05x what the card takes.)
+static void test_steady(void) {
+    static const uint64_t phases[] = {0, 1 * MS, 7300000, 19990000};
+    for (unsigned p = 0; p < sizeof phases / sizeof *phases; p++) {
+        setup(NB, 1); sim_start(T0); game_on = 1;
+        uint64_t tp = sim_prime(); EXPECT(tp, 9 * STEP, "steady: priming time");
+        cb_on = 1; cb_fr = BURST; cb_per = 20 * MS; cb_t = vnow + phases[p]; unsigned c0 = under();
+        sim_to(vnow + 100 * 20 * MS - 1);   // phases below 20 ms: exactly 100 callbacks fall inside
+        EXPECT(cb_count, 100, "steady: callbacks"); EXPECT(under() - c0, 0, "steady: underruns (phase %llu us)", (unsigned long long)(phases[p] / 1000));
+        EXPECT(served_total, 100 * BURST, "steady: frames played"); EXPECT(wrong, 0, "steady: wrong samples");
+        sim_end();
+    }
+    printf("audio feed: steady game (%d-frame blocks queued x%d, %d-frame callbacks): 0 underruns and 0 wrong samples over 100 callbacks at 4 callback phases from the priming poll\n", BF, NB, BURST);
+}
+
+// ---- 4: the feeder stalled while playback continues -----------------------------------------------------------------------------------------------------------------------------------
+// The card takes 48 frames every 1 ms. At an idle poll of the feeder (ring full, its pacing clock set to the poll: next = P, sleep 2 ms) the wake is delayed by S, so it comes lag = 2 ms + S
+// behind its pacing clock, with the ring drained by the callbacks in between. The step at the wake must refill by owed(lag): the real time missed up to 30 ms / FEED_CATCHUP, never past the
+// target. A stall the ring can absorb (48 frames/ms of 1200) has no underrun; a longer one underruns by exactly what the card asked for beyond the ring: 48 frames per callback.
+// The game keeps 8 blocks (2048 frames) queued here: a step can take only what is queued, so with the 3 blocks of the steady case (768 frames) the refill would be bounded by the queue
+// instead of by the feeder's debt, which is the game's own limit and not what this check is about.
+static void test_stall(uint64_t S) {
+    setup(8, 1); sim_start(T0); game_on = 1;
+    sim_prime(); cb_on = 1; cb_fr = 48; cb_per = MS; cb_t = vnow + MS / 3;   // the callbacks are off the feeder's own 2.38 ms / 2 ms grid
+    sim_to(vnow + 100 * MS);
+    do assert(sim_next(vnow + 20 * MS)); while (!(last_ev == 'f' && last_us == 2000));   // an idle poll of the feeder: the ring is full
+    uint64_t P = vnow, W; unsigned u0 = under(); uint64_t ub0 = atomic_load(&A.under_b);
+    EXPECT(ring_fill(), O.target, "stall: ring at the idle poll"); EXPECT(fw, P + 2 * MS, "stall: idle sleep"); EXPECT(fnext, P, "stall: pacing clock at the idle poll");
+    fw += S; W = fw;
+    uint64_t calls = calls_in(P, W); int64_t drain = 48 * (int64_t)calls;   // callbacks of [P, W) (the one at P is after the poll), the feeder's wake at W comes before the one at W
+    uint32_t fill_w = drain >= (int64_t)O.target ? 0 : O.target - (uint32_t)drain, want_n = owed(W - P, fill_w, O.target);
+    while (!(sim_next(W) && last_ev == 'f' && vnow == W)) ;
+    EXPECT(ring_fill(), fill_w + want_n, "stall %llu ms: ring after the late wake", (unsigned long long)(S / MS));
+    unsigned want_u = calls > 25 ? (unsigned)(calls - 25) : 0; uint64_t want_missing = drain > (int64_t)O.target ? (uint64_t)(drain - O.target) : 0;
+    EXPECT(under() - u0, want_u, "stall %llu ms: underruns", (unsigned long long)(S / MS)); EXPECT((atomic_load(&A.under_b) - ub0) / 12, want_missing, "stall %llu ms: frames missing", (unsigned long long)(S / MS));
+    sim_to(W + 300 * MS);   // and the stream settles with no underruns beyond the stall's own
+    EXPECT(under() - u0, want_u, "stall %llu ms: underruns after recovery", (unsigned long long)(S / MS)); EXPECT(wrong, 0, "stall: wrong samples");
+    printf("audio feed: feeder stalled %2llu ms (lag %2llu ms): ring %4u -> %4u frames at the wake (+%u owed), %u underruns, %llu frames missing\n", (unsigned long long)(S / MS), (unsigned long long)((W - P) / MS), fill_w, fill_w + want_n, want_n, under() - u0, (unsigned long long)want_missing);
+    sim_end();
+}
+
+// ---- 5: the pacing is reset by an idle ring and by suspend --------------------------------------------------------------------------------------------------------------------------
+static void test_resets(void) {
+    setup(NB, 1); sim_start(T0); game_on = 1;
+    sim_prime(); sim_to(vnow + 1000 * MS);   // a full ring, idle for a second: no callbacks, the feeder polls every 2 ms
+    do assert(sim_next(vnow + 5 * MS)); while (!(last_ev == 'f' && last_us == 2000));
+    uint64_t P = vnow; EXPECT(ring_fill(), O.target, "idle: ring"); sim_to(P + MS / 2);
+    cb_exec(600); EXPECT(ring_fill(), O.target - 600, "idle: ring after a 600-frame callback");
+    // the feeder owes the 2 ms it slept, not the second it idled: FEED_CHUNK + 2 ms * 120 / 2.38 ms frames
+    sim_to(P + 2 * MS); EXPECT(ring_fill(), O.target - 600 + FEED_CHUNK + (uint32_t)(2 * MS * FEED_CHUNK / STEP), "idle: ring after the first step (the pacing clock restarts at an idle ring)");
+    // suspend: the ring stands still for 10 s, then resumes with no burst: one chunk, then one per STEP
+    uint32_t f0 = ring_fill(); susp = 1; sim_to(vnow + 10000 * MS); EXPECT(ring_fill(), f0, "suspend: ring while suspended");
+    susp = 0; do assert(sim_next(vnow + 200 * MS)); while (last_ev != 'f' || ring_fill() == f0);
+    EXPECT(ring_fill(), f0 + FEED_CHUNK, "suspend: ring at the first step after the resume");
+    sim_to(fw); EXPECT(ring_fill(), f0 + 2 * FEED_CHUNK, "suspend: ring at the second step");
+    printf("audio feed: pacing resets: idle ring -> +%u frames at the first step (2 ms owed); 10 s suspend -> +%d frames (no burst)\n", FEED_CHUNK + (unsigned)(2 * MS * FEED_CHUNK / STEP), FEED_CHUNK);
+    sim_end();
+}
+
+// ---- the opt-in stress mode: a real thread on the real clock -------------------------------------------------------------------------------------------------------------------------
+static _Atomic int game_run;
+static void *game_thread(void *p) {   // the game's audio thread, on its own: a released block goes straight back
+    (void)p;
+    while (atomic_load(&game_run)) { if (atomic_load(&A.rel_head) == atomic_load(&A.rel_tail)) { usleep(200); continue; } recycle(); }
+    return NULL;
+}
+static int stress(void) {
+    const char *s = getenv("AUDIO_FEED_STRESS_SECS"); int secs = s ? atoi(s) : 10; if (secs < 1) secs = 10;
+    setup(NB, 1); vmode = 0; atomic_store(&game_run, 1); pthread_t g; pthread_create(&g, NULL, game_thread, NULL);
+    aa_feed_start(&O); uint64_t t0 = real_ns();
+    while (!O.primed) { aa_render(NULL, &O, out, 0); if (real_ns() - t0 > 2000000000ull) { puts("audio feed stress: stream never primed"); fflush(stdout); abort(); } usleep(200); }
+    uint64_t prime_ns = real_ns() - O.t0, next = real_ns() + 20 * MS; unsigned u0 = under(); unsigned long bad = 0, cbs = 0;
+    for (; real_ns() - t0 < (uint64_t)secs * 1000000000ull; cbs++) {
+        struct timespec ts = {(time_t)(next / 1000000000ull), (long)(next % 1000000000ull)}; clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL); next += 20 * MS;
+        uint64_t ub0 = atomic_load(&A.under_b); memset(out, 0x55, sizeof out); aa_render(NULL, &O, out, BURST);
+        uint32_t served = BURST - (uint32_t)((atomic_load(&A.under_b) - ub0) / 12);
+        for (uint32_t f = 0; f < BURST; f++) if (f < served ? (out[f * 2] != 10000 + 7070 || out[f * 2 + 1] != 7070) : (out[f * 2] != 0 || out[f * 2 + 1] != 0)) bad++;
+    }
+    unsigned du = under() - u0;
+    aa_feed_stop(&O); atomic_store(&game_run, 0); pthread_join(g, NULL); free(O.ring);
+    printf("audio feed stress: %d s, %lu callbacks of %d frames on the real clock with a real feeder thread: %u underruns, %lu wrong samples, longest feeder oversleep %llu us, primed after %llu us\n",
+           secs, cbs, BURST, du, bad, (unsigned long long)(atomic_load(&feeder_late_ns) / 1000), (unsigned long long)(prime_ns / 1000));
+    fflush(stdout); return bad != 0;   // timing is only reported; a wrong sample is a bug at any speed
+}
+
 int main(void) {
     // one callback, no ring: a 6-channel block reaches the stereo device whole and in order (the frame stride is the guest's 12 bytes, the device's 4), the rest is silence
-    setup(0); int16_t out[BURST * 2]; memset(out, 0x55, sizeof out);
+    setup(NB, 0); memset(out, 0x55, sizeof out);
     aa_render(NULL, &O, out, BURST);
     for (int f = 0; f < NB * BF; f++) assert(out[f * 2] == 10000 + 7070 && out[f * 2 + 1] == 7070);
     for (int f = NB * BF; f < BURST; f++) assert(out[f * 2] == 0 && out[f * 2 + 1] == 0);
     assert(atomic_load(&A.under_n) >= 1 && atomic_load(&A.under_b) == (BURST - NB * BF) * 12);   // the shortfall in the guest's 6-channel bytes (one underrun per 128-frame pull that found the queue empty)
     assert(atomic_load(&A.rel_tail) == NB);
-    int bad; unsigned plain = run(0, &bad), fed = run(1, &bad);
-    printf("audio feed: burst of %d frames, %d-frame blocks queued x%d: %u underruns without the ring, %u with it (%d wrong samples after priming at %llu us)\n", BURST, BF, NB, plain, fed, bad, (unsigned long long)(prime_ns / 1000));
-    fflush(stdout); assert(plain >= 20);   // a callback comes up short each time: the shallow queue, as in the report
-    assert(bad == 0);   // once primed, every sample is the downmix
-    assert(fed <= 1);
-    // PEANUTS: a starved feeder catches up. The sound card keeps playing 48 frames/ms (the consumer below) while the feeder wakes 15 ms late once; the real time it missed is owed, so the
-    // ring is back near its target soon after, not left ~720 frames short and draining (the catch-up was capped at two 120-frame steps, which the 1.05x pace never made up).
+    // without the ring, 25 callbacks of a shallow queue that the game refills between them: every one comes up short (the report)
     {
-        setup(1); atomic_store(&game_run, 1); pthread_t g; pthread_create(&g, NULL, game, NULL);
-        aa_feed_start(&O);
-        while (!O.primed) { aa_render(NULL, &O, out, BURST); if (now_ns() - O.t0 > 2000000000ull) { puts("audio feed: stream never primed"); fflush(stdout); abort(); } usleep(200); }
-        while (atomic_load(&O.rt) - atomic_load(&O.rh) < O.target && now_ns() - O.t0 < 2000000000ull) usleep(200);
-        uint64_t t_prev = now_ns(), t_start = t_prev, t_stall = 0; uint32_t sample = 0, low = O.target; unsigned u0 = (unsigned)atomic_load(&A.under_n);
-        while (now_ns() - t_start < 120000000ull) {
-            usleep(1000);
-            uint64_t now = now_ns(); uint32_t fr = (uint32_t)((now - t_prev) * 48 / 1000000); t_prev += (uint64_t)fr * 1000000 / 48;   // what the card played since the last look
-            if (fr > BURST) fr = BURST; aa_render(NULL, &O, out, (int32_t)fr);
-            if (!t_stall && now - t_start >= 30000000ull) { t_stall = now; atomic_store(&feeder_stall_us, 15000); }
-            if (t_stall && now - t_stall >= 15000000ull + 10000000ull && !sample) sample = atomic_load(&O.rt) - atomic_load(&O.rh);   // 10 ms after the late wake
-        }
-        unsigned du = (unsigned)atomic_load(&A.under_n) - u0; (void)low;
-        aa_feed_stop(&O); atomic_store(&game_run, 0); pthread_join(g, NULL); free(O.ring);
-        printf("audio feed: feeder 15 ms late once: ring %u of %u frames 10 ms after it woke, %u underruns\n", sample, O.target, du);
-        fflush(stdout); assert(sample >= O.target - 4 * FEED_CHUNK);   // refilled (steady state saw 940-1060 here; the old two-step cap left 390-460, rising 2 frames/ms)
-        assert(du == 0);
+        setup(NB, 0); vmode = 1; vnow = T0; game_on = 1; cb_on = 1; cb_fr = BURST; cb_per = 20 * MS; cb_t = vnow; wrong = cb_count = served_total = 0;
+        sim_to(vnow + 25 * 20 * MS - 1);
+        EXPECT(cb_count, 25, "no ring: callbacks"); EXPECT(served_total, 25 * NB * BF, "no ring: frames played"); EXPECT(wrong, 0, "no ring: wrong samples");
+        printf("audio feed: burst of %d frames, %d-frame blocks queued x%d: %u underruns in 25 callbacks without the ring\n", BURST, BF, NB, under());
+        EXPECT(under(), 25 * 2, "no ring: underruns");   // two per callback, as counted by pull_x on this queue
+        vmode = 0;
     }
-    // PEANUTS: startup pacing: 8x256 frames queued before the game's pump starts re-appending, plus a 3x960 AAudio pre-fill burst at t=0.
-    // The clock-paced feeder must not drain the whole initial queue in <15 ms (MLB The Show 26 SCREAM audio init deadlock).
-    {
-        static int16_t pcm8[8][BF * 6]; static gbuf blk8[8];
-        memset(&A, 0, sizeof A); memset(&O, 0, sizeof O);
-        A.ch = 6; atomic_init(&A.state, STATE_STARTED); atomic_init(&A.vol, 0x3f800000u);
-        for (int i = 0; i < 8; i++) { blk8[i] = (gbuf){pcm8[i], sizeof pcm8[i], sizeof pcm8[i]}; A.q[i] = &blk8[i]; }
-        atomic_init(&A.q_tail, 8);
-        O.a = &A; O.ch = 2; O.rate = RATE; atomic_init(&O.lost, 0);
-        O.ring = malloc((size_t)FEED_RING * 4); O.target = BURST + RATE / 200;
-        aa_feed_start(&O);
-        for (int c = 0; c < 3; c++) aa_render(NULL, &O, out, BURST);   // AAudio's initial 2880-frame pre-fill burst
-        usleep(15000);
-        uint32_t left = atomic_load(&A.q_tail) - atomic_load(&A.q_head);
-        aa_feed_stop(&O); free(O.ring);
-        printf("audio feed: startup pacing after 3x%d pre-fill + 15 ms: %u of 8 blocks still queued\n", BURST, left);
-        assert(left >= 3 && left <= 6);   // coarse; 4 of 8 blocks are still queued without the pacing too, so the rate check below is the discriminating one
-    }
-    // PEANUTS: the pacing itself. With nothing playing from the ring, the feeder fills it toward its target (BURST + 5 ms = 1200 frames) at ~1.05x real time (120 frames per 2.38 ms,
-    // 50.4 frames/ms) from the moment it starts, plus at most two steps (240 frames) of catch-up credit and one chunk (120) of granularity. Unpaced it fills the whole target in
-    // well under a millisecond. Sample the fill as often as the scheduler allows and hold every sample to rate * elapsed + 360 frames: the bound is against real elapsed time
-    // (read after the fill), so a descheduled test thread or a loaded machine only loosens it, and the paced run keeps >= ~600 frames of margin at 2 ms.
-    {
-        static int16_t pcmq[8][BF * 6]; static gbuf blkq[8];
-        memset(&A, 0, sizeof A); memset(&O, 0, sizeof O);
-        A.ch = 6; atomic_init(&A.state, STATE_STARTED); atomic_init(&A.vol, 0x3f800000u);
-        for (int i = 0; i < 8; i++) { blkq[i] = (gbuf){pcmq[i], sizeof pcmq[i], sizeof pcmq[i]}; A.q[i] = &blkq[i]; }
-        atomic_init(&A.q_tail, 8);
-        O.a = &A; O.ch = 2; O.rate = RATE; atomic_init(&O.lost, 0);
-        O.ring = malloc((size_t)FEED_RING * 4); O.target = BURST + RATE / 200;
-        aa_feed_start(&O);
-        uint32_t fill = 0; int samples = 0, early = 0; uint64_t dt = 0;
-        while (fill < O.target && dt < 2000000000ull) {
-            fill = atomic_load(&O.rt) - atomic_load(&O.rh);
-            dt = now_ns() - O.t0; samples++;
-            uint32_t bound = (uint32_t)(dt * FEED_CHUNK / FEED_STEP_NS) + 360;   // frames: dt ns * 120 / 2.38 ms
-            if (dt < 10000000ull) early++;
-            if (fill > bound) { printf("audio feed: pacing broken: %u frames in the ring after %llu us (bound %u)\n", fill, (unsigned long long)(dt / 1000), bound); fflush(stdout); abort(); }
-            usleep(300);
-        }
-        aa_feed_stop(&O); free(O.ring);
-        printf("audio feed: pacing: ring filled to %u frames in %llu us over %d samples (%d in the first 10 ms)\n", fill, (unsigned long long)(dt / 1000), samples, early);
-        assert(fill >= O.target);   // and it does get there
-    }
+    test_pacing_and_holdoff();
+    test_steady();
+    { static const unsigned stalls[] = {5, 15, 22, 26, 40}; for (unsigned i = 0; i < sizeof stalls / sizeof *stalls; i++) test_stall(stalls[i] * MS); }
+    test_resets();
     // PEANUTS(upstream-candidate): unopened AudioOut getters fall back to the guest struct (matching the SDK's single load) instead of aborting;
     // ContainsAudioOutBuffer returns 0 for an unopened output and tracks pending + unreleased buffers when open
     {
@@ -230,6 +345,7 @@ int main(void) {
         assert(h_au_Contains(guest_au, &X) == 0);                       // returned: no longer contained
         assert(h_au_Contains(guest_au, &Y) == 1 && h_au_Contains(guest_au, &never) == 0);
     }
-    puts("audio feed: six-channel blocks through the stereo path, ring, startup pacing, and underrun accounting passed");
+    if (getenv("AUDIO_FEED_STRESS") && atoi(getenv("AUDIO_FEED_STRESS")) && stress()) return 1;
+    puts("audio feed: six-channel blocks through the stereo path, ring, startup pacing, catch-up and underrun accounting passed");
     return 0;
 }
