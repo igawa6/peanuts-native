@@ -212,7 +212,7 @@ static void aa_take(struct aa_out *o, uint8_t *dst, uint64_t frames) {
     if (!o->fon) { pull_device(a, dst, frames * 2 * o->ch); return; }
     uint32_t rh = atomic_load_explicit(&o->rh, memory_order_relaxed), rt = atomic_load_explicit(&o->rt, memory_order_acquire), n = rt - rh;
     if (!o->primed) {   // PEANUTS: hold off during AAudio's initial pre-fill burst until one burst has arrived in real time (or 30 ms for a short clip)
-        uint32_t want = o->target > RATE / 200 ? o->target - RATE / 200 : o->target;
+        uint32_t want = o->target;   // PEANUTS: play from a full ring: from a ring one 5 ms short it grew ~2.4 frames/ms (50.4 in, 48 out) for ~100 ms with no headroom
         if (n >= want || (n > 0 && now_ns() - o->t0 >= 30000000ull)) o->primed = 1;
         else { memset(dst, 0, (size_t)frames * 2 * o->ch); return; }
     }
