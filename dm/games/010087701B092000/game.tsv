@@ -1,0 +1,42 @@
+# Persona 5 Tactica: Atlus / P-Studio, Unity 2021.3.23f1 (IL2CPP + Burst), CRIWARE (ADX/USM) + FMOD, SDK 16.2.0, NVN; update 1.1.0 (v262144).
+# Format: see dm/games/README.md
+
+# ---- Identity ----
+title_id	010087701B092000
+program_id	010087701B092000
+
+# ---- App ----
+name	Persona 5 Tactica
+ipa	Persona5Tactica.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v262144	1.1.0	main=b6333790be11542c03ff0ae1d550f34b	subsdk0=ff0149d0b5e882b87c2f06a981302b13	sdk=3053b22935e32ddf15ef81997603e5c2
+package	v262144
+shader_versions	v262144
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+
+# ---- Memory ----
+# NPDM declares 16 MB system resource (virtual address memory). Same SDK 16.2.0 (3053b229...) and Unity 2021.3 family as Sea of Stars (01008C0016544000):
+# 16 GB alias + 2 GB Horizon 39-bit stack region (MAP_NORESERVE, virtual address space only) avoids Unity 2021.3 alias VA exhaustion and stack fragmentation.
+sys_resource	0x1000000
+mem_reserve	0x498000000
+mem_alias	0x400000000
+mem_stack	0x80000000
+app_pool	0xCD500000
+
+# ---- Graphics ----
+depth_mode	zero
+# PEANUTS: prefer installed Turnip on Qualcomm driver 0x802a4035 (69e13475cb), which showed considerable 2D asset graphical glitches while Turnip T30 rendered cleanly across 43,783 frames (README.md).
+recommend	driver.id=8,driver.version=0x802a4035	driver=18
+
+# ---- Frame rate ----
+# Switch targets 30 fps. Although FPSLocker Warehouse v4 lists B6333790BE11542C (1.1.0) as needing no patch, overriding presentation to 60 fps ran gameplay at 2x speed with high thermals on the AYN Thor.
+# Keep Game owned (native 30 fps) for 1x speed and clean thermals (README.md).
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Persona 5 Tactica shaders
