@@ -166,6 +166,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `zip_member` verifies that the metadata agrees and the names differ only in separator spelling, then retries the stored or Deflate read. The ZIP reader checks overlap and CRC, and the shader label uses the central-directory name.
 - **Check:** the ZIP member tests build synthetic archives for both compression methods and check that inconsistent names, metadata and CRCs are rejected.
 
+<!-- PEANUTS(upstream-candidate) -->
+### NVN shaders in CPCK v10 caches
+
+- **Symptom:** the shader split misses NVN shaders stored in `.fxcb` caches.
+- **Cause:** CPCK v10 indexes LZSS-compressed records in a trailing directory. Several directory rows can refer to the same stored range. Each decoded shader record holds a descriptor, one NVN code area and one control section.
+- **Fix:** `cpck_cache_shaders` validates the directory and record bounds, decodes each distinct shader record and adds it as a single-stage program.
+- **Check:** synthetic loose files, SARC and ZIP members produce the expected shader keys. A damaged ZIP member is reported and the split keeps shaders from its intact neighbors. The tests also cover repeated directory entries, overlapping LZSS references and invalid descriptors.
+- **Found on:** Crysis Remastered 1.8.0. In the [author's local split](https://github.com/igawa6/peanuts-native/pull/1273#issuecomment-7411718801), the splitter found 12 unique shaders without the CPCK reader and 11,944 with it. Correct Vulkan rendering also requires the [`DrawTexture` fix](https://github.com/igawa6/peanuts-native/pull/1266). Without it, some textures render black. With night vision on, the scene is black while the HUD stays visible.
+
 ### LZ4-chained zip members behind a VZIP preamble, and shader binaries of one stage
 
 - **Symptom:** a Switch 2 game's RomFS is one `data.zip` that does not start with a zip's local header, zipfile reads a member of it only to stop on `Bad CRC-32`, and the split finds no shader: every member is listed as stored, yet most are smaller on disk than their file size.
@@ -443,6 +452,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Cause:** the game packs `{control section, code area}` records back to back in `main`, each code area starting exactly at its control section's end. When the control length is not a multiple of 16, the neighbour rule's code area after the control section (its end rounded up to 16 bytes) lies past the code's first bytes, and the one before it is the previous record's code, which ends 0x10 earlier. Neither passes the stage and length checks, so the control section was left out.
 - **Fix:** `raw_shaders` tries one more code area, the one starting exactly at the control section's end (`flush_code`), only for a control section with no built-address evidence and when neither neighbour passes the checks. A control section taken by the rule above keeps its code area.
 - **Found on:** The Elder Scrolls V: Skyrim (`01000A10041EA000`, update v393216, main `0c0cac3fcf0f0beb`): 37 of its movie player's 50 records (3 at `main+0x20e0cf0`, 48 at `main+0x21216c8`) were left out; the opening movie binds two of them.
+
+### CryEngine shader records in main (headerless compute code)
+
+<!-- PEANUTS(upstream-candidate): the record a CryEngine main keeps before each embedded program (cry_record); first met on Crysis Remastered. -->
+
+- **Symptom:** on Android, objects, fire, particles and characters show while the camera moves and vanish a second or two after it stops. The log has `[RED] vk: shader 9ae3702d96f08163 (program stage 0) is not in the shader library` every run, and the split prints `[RED] main control section @0x2d1e7d0: no code area: … left out`. The occlusion statistics show almost every samples-passed report segment reading 0 samples (324 of 327 a frame).
+- **Cause:** CryEngine keeps its engine programs in `main` as records: `'Shader'` padded to 8 bytes, `{u32 stage (0 vertex, 1 pixel, 5 compute), u32 code length, u32 control length, u32 length of the rest}`, the code area, then the control section. No relocation and no built address points at them, so the neighbour rule decides. A compute code area has no header and is checked by its length only, so both neighbours of the compute control section passed and it was left out. Without that compute shader the game's occlusion results read 0 samples and its CPU culling hid what it tested once the camera was still.
+- **Fix:** when both neighbours pass, `raw_shaders` keeps the one a CryEngine record opens with this control section's two lengths (`cry_record`). The other 12 programs of that `main` already had exactly one passing neighbour and are unchanged.
+- **Found on:** Crysis Remastered (0100E66010ADE000, 1.8.0, 13 records from `main+0x2d1bce0` to `+0x2d32c50`). With the shader in the library, the start position keeps its rocks and trees with the camera still for over a minute (Turnip, AYANEO Pocket FIT).
 
 ### SNVN program records in Retro Studios' RFRM forms
 
