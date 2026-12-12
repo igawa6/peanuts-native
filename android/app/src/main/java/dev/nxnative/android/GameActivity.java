@@ -1655,7 +1655,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         ui.postDelayed(padPlayers, 1000);
         java.util.List<PadOrder.Pad> now = new java.util.ArrayList<>();
         for (int id : inputManager.getInputDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (gamepadLike(d)) now.add(pad(d)); }
-        order.start(now);   // best first: an external controller is player 1 before a phone's own gamepad-like device (PadOrder)
+        order.start(now);   // the device chosen as Player 1 gets its player now, the others at their first press; on a screen opened again, those the host still has keep theirs (PadOrder)
         if (resumedNow) { Native.lifecycle(3); rotationWatch.resume(); } else rotationWatch.now();   // PEANUTS: resumed before the start, onResume did not follow the turns (#811) or set host g_resumed
         if (resumedNow && !paused) { Native.motionStart(); padMotion.resume(); }   // the screen was resumed before the game started (onResume then did nothing): the sensors start here
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
