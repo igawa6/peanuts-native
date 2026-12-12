@@ -292,6 +292,8 @@ _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 Threa
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
 _NIER = {'class': 'enhance', 'why': '60 fps and its dynamic-resolution floor: the console runs it at 30'}
 PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why'[, 'retire': a repair's only]})
+    ('0100AE00096EA000', 'Hyrule Warriors: Definitive Edition menu timing',
+     {'class': 'enhance', 'why': 'optional lower FPS caps with normal menu timing; the game keeps its own pacing otherwise'}),
     ('0100152000022000', 'extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records',
      {'class': 'enhance', 'why': "a mod's content (extra cups and tracks), not a repair, although its purpose says runtime; it is to move to a mod library (P5)"}),
     ('010029B0118E8000', 'frame limiter spin: its branch back cut', {'class': 'enhance', 'why': "the engine's 30 fps spin cut so the host's pacing and its 60 fps frame time hold"}),
