@@ -1,0 +1,20 @@
+baseline	2
+title_id	01001AB0140F2000
+program_id	01001AB0140F2000
+name	Danganronpa V3: Killing Harmony Anniversary Edition (Asian release)
+build	v131072	1.0.2	main=6cbee0573826ff73225754b85f3b7cb4	subsdk0=84e50460493a12f26100e5150fbff271	sdk=d9add76fc264863d85fbbd1d70076c76
+package	v131072
+shader_versions	v131072
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+zip_store	.assets:.dat:.mp4:.resource:.ress:.tp:.wad
+# guess: the layout used for the RP6 startup check; independent heap measurements are pending.
+mem_reserve	0x140000000
+# guess: the layout used for the RP6 startup check; independent heap measurements are pending.
+mem_alias	0x118000000
+address_space	39
+sys_resource	0x1000000
+# guess: the layout used for the RP6 startup check; independent heap measurements are pending.
+mem_used	0x5000000
+shader_groups	/Data/=data
+shader_note	Danganronpa V3 Anniversary Edition Unity NVN shaders
