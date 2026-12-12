@@ -156,6 +156,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** [Pokémon Brilliant Diamond](../../dm/games/0100000011D90000/README.md), 1.3.0; its note records the setter, field and gameplay timing checks.
 - **Check:** `t_fpslock` exercises the production write path, build mismatch, disabled override, repeated game writes, unset values and 30 fps fallback, plus the existing float, millisecond and two-copy vsync paths.
 
+### A measured time step a little under one frame (Android)
+
+- **Symptom:** (Android) at a numeric frame-rate target, Super Mario Bros. Wonder's "start this course" prompt in multiplayer ignores input about half the time, and a player may not get it; with Game owned it works ([issue #533](https://github.com/igawa6/peanuts-native/issues/533)). The log has `reviewed FPS memory writes applied at 60 fps` and `frame interval ... >16.7ms` for about half the frames.
+- **Cause:** the reviewed plan's `time_step_pair_f32` row replaces the game's step, a whole vsync count converted to float, with the measured frame time averaged over five frames. Frames just over and under 16.7 ms make it 0.98 or 1.02 frames at 60, never exactly 1; the prompt's code appears to need whole frames.
+- **Fix:** `fpw_apply_context_storage` (`fpslocker_rows.h`) publishes exactly 1/fps, and 60/fps as the ratio, when the averaged step is within 10 % of 1/fps (`FPW_STEP_SNAP`); slower or faster frames keep the measured step.
+- **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md) 1.2.1 at 60 on an AYANEO Pocket FIT with two controllers: a build without the fix stalled the prompt several times in about two minutes, with it none in about seven.
+- **Check:** `test_fpslocker_rows`: steps from 16.1 to 18.0 ms give exactly 1 at 60 and 34.5 ms exactly 2 at 30; 14 and 20 ms keep their measured step.
+
 ### A render-thread limiter with a constant and a fixed time step
 
 - **Symptom:** the game presents at interval 1, yet every frame takes exactly 33.3 ms of "frame work"; after only the limiter was raised, everything ran twice as fast on the iPhone.
