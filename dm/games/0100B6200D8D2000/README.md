@@ -4,12 +4,12 @@ Update **1.0.2 (`v131072`)**, SDK **12.3.3** (`NintendoSdk_nnSdk-12_3_3`, `Ninte
 
 ## Status
 
-- **Plays on Android** at 59.4 fps (`p99 16.84 ms`, 0 dropped frames in steady play, ~680-699 MiB peak footprint), with audio, saves (`freddy`), camera monitor (`L`), pause menu text (NanoVG), and live docked/handheld (`1920x1080` / `1280x720`) switching.
+- **Plays on Android** at 59.4 fps median (`p50 16.84 ms`, `p95 17.36 ms`, 0 dropped frames in steady play, 593-677 MiB footprint in handheld and up to 699 MiB docked), with audio (0 underruns), saves (`freddy`), camera monitor (`L`), pause menu text (NanoVG), and live docked/handheld (`1920x1080` / `1280x720`) switching.
 - Depends on the Android desktop OpenGL 4.5 interop and `GetDefaultDisplayResolutionChangeEvent` auto-clear host fixes ([Desktop OpenGL 4.5 over EGL with NVN interop (Android)](../../../peanuts-docs/reference/rendering.md#desktop-opengl-45-over-egl-with-nvn-interop-android), [Default display resolution change event stays signalled after a mode switch](../../../peanuts-docs/reference/services.md#default-display-resolution-change-event-stays-signalled-after-a-mode-switch)).
 
 ## Tested on
 
-- **AYN Thor** (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB RAM, Android 13 SDK 33), `Turnip_Gen8_V39` (`Mesa 27.0.0-devel git-2648b2059f`, driver ID 18, `0x6863063`), OpenGL ES 3.2 `V@0676.53` (Adreno 740), default settings: title screen, Night 1 gameplay, camera monitor, pause menu, and live docked/handheld mode switching.
+- **AYN Thor** (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB RAM, Android 13 SDK 33), `Turnip_Gen8_V39` (`Mesa 27.0.0-devel git-2648b2059f`, driver ID 18, `0x6863063`), OpenGL ES 3.2 `V@0676.53` (Adreno 740), default settings: 10.8 min continuous play (38,388 frames, 59.4 fps median, 677 MiB peak, thermal 0) covering title screen, gameplay, camera monitor, and pause menu, plus an 11.9 min run with live docked/handheld mode switching (690 MiB peak).
 
 ## Builds
 
