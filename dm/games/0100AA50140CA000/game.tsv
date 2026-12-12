@@ -1,0 +1,20 @@
+baseline	2
+title_id	0100AA50140CA000
+program_id	0100AA50140CA000
+name	Danganronpa S: Ultimate Summer Camp (Asian release)
+build	v196608	1.0.3	main=004873e89d73294e9fac21b6686245a0	subsdk0=84e50460493a12f26100e5150fbff271	sdk=d9add76fc264863d85fbbd1d70076c76
+package	v196608
+shader_versions	v196608
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+zip_store	.assets:.dat:.mp4:.resource:.ress:.tp:.wad
+# guess: the layout used for the RP6 startup check; independent heap measurements are pending.
+mem_reserve	0x140000000
+# guess: the layout used for the RP6 startup check; independent heap measurements are pending.
+mem_alias	0x118000000
+address_space	39
+sys_resource	0x1000000
+# guess: the layout used for the RP6 startup check; independent heap measurements are pending.
+mem_used	0x5000000
+shader_groups	/Data/=data
+shader_note	Danganronpa S Ultimate Summer Camp Unity NVN shaders
