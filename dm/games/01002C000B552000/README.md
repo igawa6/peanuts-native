@@ -39,6 +39,7 @@ Update 1.4.12, `v2555904`; the profile's `build`, `package` and `shader_versions
 
 - RomFS: 17,590 files, 4.50 GB, under `Data/NX`.
 - 36 shaders (14 vertex, 17 pixel, 5 compute), whole GLSLC outputs: 20 in `main`, 10 in `taikoShaderList.nushdb`, 6 in `lumenShaderList.nushdb` (loose SSBH databases).
+- `shader_files.tsv` from a full split with `DM_SPLIT_FILES` (7.7 s on a Mac): those two `.nushdb` files. A targeted split (`DM_SPLIT_TARGETED=1`) reads 2 of the 17,590 RomFS files in 0.9 s and writes `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv` byte for byte as the full split does.
 
 ## Audio
 
@@ -54,6 +55,6 @@ Update 1.4.12, `v2555904`; the profile's `build`, `package` and `shader_versions
 - A run without the unofficial add-on, with a pack prepared from the current chain, and fps from SurfaceFlinger.
 - The cause of the short audio underruns (both Turnip builds have them).
 - The Qualcomm system driver.
-- `smoke.tsv` and `shader_files.tsv` (both need the game files).
+- The smoke route (`smoke.tsv`).
 - The Console mode row for touch, on a device.
 - The prewarm list (`pso_manifest.tsv`) is empty.
