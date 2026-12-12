@@ -43,6 +43,7 @@ typedef struct {
     qs_wsnap *ws; int nws;                       // J_SUB: what the syncs of its WAIT_SYNC records held when it was submitted
     int w0done, w0kind; volatile uint32_t *w0word; uint32_t w0mode, w0value; uint64_t w0fence;   // J_SUB: its first wait, when no event signal comes before it (qs_sub.w0kind)
     uint64_t ticket; tex_t t; double period; int has_crop, crop[4]; vka_img *pin;   // J_PRESENT (pin: PEANUTS(upstream-candidate), vka_present_fill)
+    uint64_t reg_upto;   // PEANUTS: the pool registrations queued before it (reg_drain_to), DM_VK_WORKER_REG
 } job_t;
 enum { NJOB = 256 };
 static job_t g_q[NJOB]; static uint64_t g_qin, g_qout, g_pres_in, g_pres_out;   // jobs queued / done; presents queued / done
@@ -78,6 +79,64 @@ int vka_rp_resume(const qs_cont *c, uint64_t fence, qs_cont *out);
 static qs g_qs;
 static int g_qs_on = -1;   // DM_VK_EVENT_WAIT (default on; read when the worker starts)
 static _Thread_local int t_worker;
+// PEANUTS begin: pool registrations in submission order (DM_VK_WORKER_REG). With the worker up, the game's thread runs up to DM_VK_WORKER_FRAMES presents ahead of the
+// replay, and a texture, image or sampler registration made for its next frame changed the pool slot under the frame the worker was still recording (OCTOPATH TRAVELER
+// reuses its light-data slots every frame: issue #1047). So the game's registrations are queued here (in the order made, under g_mu as the jobs are), each job notes how
+// many came before it (push: reg_upto), and the worker applies those before it replays the job (reg_drain_to). The worker alone applies them and alone moves g_reg_out,
+// after an entry is applied: g_reg_in == g_reg_out says every queued registration is in the tables. While one is queued, every new one is queued too (also with the switch
+// turned off live), so none is applied ahead of an older one. The pool's generation is taken when the game registers (vka_tex.c mtl_reg_tex), so an entry applied after its
+// pool was finalized is seen as such. Readers of the tables on the game's thread: only the frame capture (DM_NVN_CAPTURE), which runs with registrations applied at once
+typedef struct {
+    uint8_t kind, has_t, has_v;   // kind: 1 texture, 2 image, 3 sampler
+    int id;
+    uint64_t pgen;
+    union { struct { tex_t t; view_t v; } tx; samp_par sp; };
+} reg_ent;
+static reg_ent *g_reg; static uint64_t g_reg_cap, g_reg_in, g_reg_out;   // a ring (g_reg_cap a power of two), g_mu held
+static int reg_push_locked(const reg_ent *e) {
+    if (g_reg_in - g_reg_out == g_reg_cap) {
+        uint64_t nc = g_reg_cap ? g_reg_cap * 2 : 1024;
+        reg_ent *nr = malloc((size_t)nc * sizeof *nr);
+        if (!nr) return 0;
+        for (uint64_t i = g_reg_out; i < g_reg_in; i++) nr[i & (nc - 1)] = g_reg[i & (g_reg_cap - 1)];
+        free(g_reg); g_reg = nr; g_reg_cap = nc;
+    }
+    g_reg[g_reg_in++ & (g_reg_cap - 1)] = *e;
+    return 1;
+}
+static void reg_drain_to(uint64_t upto) {   // (the worker)
+    for (;;) {
+        reg_ent b[64]; int nb = 0;
+        pthread_mutex_lock(&g_mu);
+        uint64_t o = g_reg_out;
+        while (nb < 64 && o + nb < upto && o + nb < g_reg_in) { b[nb] = g_reg[(o + nb) & (g_reg_cap - 1)]; nb++; }
+        pthread_mutex_unlock(&g_mu);
+        if (!nb) return;
+        for (int i = 0; i < nb; i++) {
+            if (b[i].kind == 3) vka_tex_reg_samp_now(b[i].id, &b[i].sp);
+            else vka_tex_reg_tex_now(b[i].id, b[i].has_t ? &b[i].tx.t : NULL, b[i].has_v ? &b[i].tx.v : NULL, b[i].kind == 2, b[i].pgen);
+        }
+        pthread_mutex_lock(&g_mu); g_reg_out = o + nb; pthread_mutex_unlock(&g_mu);   // (its slots are not reused before this: reg_push_locked)
+    }
+}
+static int reg_defer(const reg_ent *e) {   // 1: queued; 0: the caller applies it now
+    if (t_worker) return 0;
+    static int cap = -1;
+    int on = VKA_ENV("DM_VK_WORKER_REG", 1), ok = 0;
+    pthread_mutex_lock(&g_mu);
+    if (cap < 0) { const char *c = getenv("DM_NVN_CAPTURE"); cap = c && *c; }
+    if (g_reg_in != g_reg_out || (g_up > 0 && on && !cap)) ok = reg_push_locked(e);
+    pthread_mutex_unlock(&g_mu);
+    return ok;
+}
+int vka_worker_defer_reg_tex(int id, const tex_t *t, const view_t *v, int img, uint64_t pgen) {
+    reg_ent e = {0}; e.kind = img ? 2 : 1; e.id = id; e.has_t = t != NULL; e.has_v = v != NULL; e.pgen = pgen;
+    if (t) e.tx.t = *t;
+    if (v) e.tx.v = *v;
+    return reg_defer(&e);
+}
+int vka_worker_defer_reg_samp(int id, const samp_par *p) { reg_ent e = {0}; e.kind = 3; e.id = id; e.sp = *p; return reg_defer(&e); }
+// PEANUTS end
 static _Atomic uint64_t g_park_min = UINT64_MAX, g_cpu_want; static _Atomic int g_cpu_nwait; static uint64_t g_stuck_t;   // what a park holds back; the highest fence CPU threads block on, how many; since when the worker is stuck
 static int g_kick;   // (under g_mu) an event word written on the CPU
 static uint64_t qs_done_cb(void *c) { (void)c; return vka_done(); }
@@ -310,6 +369,7 @@ static void *worker_main(void *arg) {
         if (qon) qs_step(have);
         if (!have) continue;
         aff_check();
+        reg_drain_to(j.reg_upto);   // PEANUTS: the game's pool registrations made before this job, applied first (DM_VK_WORKER_REG)
         if (j.kind == J_SUB && qon) {
             qs_sub *q = calloc(1, sizeof *q);
             q->serial = j.serial; q->fence = j.fence; q->frame = j.frame; q->origin_ll = j.origin_ll; q->h = j.h; q->nh = j.nh; q->ws = j.ws; q->nws = j.nws;
@@ -364,7 +424,7 @@ static void push(const job_t *j) {
     pthread_mutex_lock(&g_mu);
     while (g_qin - g_qout >= NJOB || (j->kind == J_PRESENT && g_pres_in - g_pres_out >= (uint64_t)g_frames)) pthread_cond_wait(&g_cv, &g_mu);
     { uint64_t w = wns() - t0; g_room_ns += w; atomic_fetch_add_explicit(&g_room_all, w, memory_order_relaxed); }
-    g_q[g_qin % NJOB] = *j; g_qin++; if (j->kind == J_PRESENT) g_pres_in++;
+    g_q[g_qin % NJOB] = *j; g_q[g_qin % NJOB].reg_upto = g_reg_in; g_qin++; if (j->kind == J_PRESENT) g_pres_in++;   // PEANUTS: reg_upto
     pthread_cond_broadcast(&g_cv);
     pthread_mutex_unlock(&g_mu);
 }

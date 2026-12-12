@@ -534,6 +534,10 @@ int vka_tex_id_in_pass(int id);   // texture ID id's image is an attachment of t
 int vka_tex_id_in_pass_rec(int id, uint8_t dim);
 int vka_tex_id_target(int id);                      // the NVN target texture ID id stands for (its view's), -1 = not registered
 int vka_tex_id_buffer(int id, uint64_t *addr, uint32_t *elems, int *format);   // a buffer texture: its storage's guest address, elements and NVN format; 0 = not one
+void vka_tex_reg_tex_now(int id, const tex_t *t, const view_t *v, int img, uint64_t pgen);   // PEANUTS: a texture (img 0) or image registration applied now (pgen: its pool's generation then)
+void vka_tex_reg_samp_now(int id, const samp_par *p);                                        // PEANUTS: a sampler registration applied now
+int vka_worker_defer_reg_tex(int id, const tex_t *t, const view_t *v, int img, uint64_t pgen); // PEANUTS: queued for the replay worker in submission order (vka_worker.c; 0: apply it now)
+int vka_worker_defer_reg_samp(int id, const samp_par *p);                                    // PEANUTS: the same for a sampler
 int vka_tex_id_is_buffer(int id);                   // texture ID id was registered as a buffer texture (no lock)
 // ---------- Buffer textures (vka_tbuf.c) ----------
 VkBufferView vka_tbuf_view(int id, int storage);     // a texel buffer view over buffer texture id's guest memory; VK_NULL_HANDLE = none (logged)
