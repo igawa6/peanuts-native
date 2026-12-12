@@ -11,6 +11,9 @@ program_id	01006DC010326000
 name	BRAVELY DEFAULT II
 ipa	BravelyDefaultII.ipa
 app_category	public.app-category.role-playing-games
+# Console mode: handheld by default although the game starts docked: docked it draws 1920x1080, which took the AYN Thor GPU 21.6 ms at the 90th percentile in the first
+# field, and the 60 cap held a median 44.7 fps; handheld (1280x720) took 13.5 ms and held 59.1 (README.md)
+screen_mode	always	Docked is 1080p and dips below 60 fps on some devices.
 
 # ---- Versions ----
 build	v0	1.0.0	main=05de5a7f20bd1532d139c16c0b3e8920	subsdk0=2c35246689bc9c3d21b19cebedd74646	sdk=204eaef83fe5e5617d0787c8ef01a080
