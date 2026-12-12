@@ -48,6 +48,10 @@ int nxin_pad_axis(nxin_pad *p, int axis, float v);                     // 1 when
 // One MotionEvent's axes (only those the device has: InputDevice.getMotionRange). A device that has Z / RZ has its right stick there (Android's key layouts put it there,
 // with the triggers on LTRIGGER / RTRIGGER), and its RX / RY are left out, so a pad that also reports RX / RY as idle or as triggers does not pull the stick back. Returns 1 when any is used
 int nxin_pad_axes(nxin_pad *p, const int *axes, const float *values, int n);
+// The D-pad directions a hat holds (NXIN_HAT_*) after one MotionEvent's axes, from prev, those it held before: an axis the event leaves out keeps its directions.
+// The same half travel as nxin_pad_out's DPAD_*. A direction held now and not in prev (dirs & ~prev) is a press, as a D-pad key's down: a stick moved while the hat is held is not
+enum { NXIN_HAT_LEFT = 1, NXIN_HAT_RIGHT = 2, NXIN_HAT_UP = 4, NXIN_HAT_DOWN = 8 };
+int nxin_hat_dirs(int prev, const int *axes, const float *values, int n);
 // PEANUTS(upstream-candidate) begin
 // Buttons and sticks for dm_pad_set_player: stick y up, ±DM_STICK_MAX, a radial dead zone (0..0.9) rescaled to the full range, and optional anti-deadzone (0..0.9)
 void nxin_pad_out(nxin_pad *p, float deadzone, uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);

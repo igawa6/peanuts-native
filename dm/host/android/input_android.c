@@ -52,6 +52,13 @@ static const void *owner(int device) { return (const void *)(intptr_t)((int64_t)
 static struct { int device, used, map_on; nxin_map map; nxin_sticks sticks; } g_setup[32];
 static int setup_of(int device) { for (int i = 0; i < 32; i++) if (g_setup[i].used && g_setup[i].device == device) return i; return -1; }
 static int setup_of_owner(const void *o) { return o && o != HANDHELD ? setup_of((int)((intptr_t)o - 0x100000000ll)) : -1; }
+// Each device's hat directions (nxin_hat_dirs) from its last motion event, so only a newly held one is a press (nxhost_input_axes). A device that goes forgets them
+static struct { int device, used, dirs; } g_hat[32];
+static int hat_of(int device) {   // its entry, a free one taken for a new device (-1: all 32 taken)
+    int f = -1; for (int i = 0; i < 32; i++) { if (g_hat[i].used && g_hat[i].device == device) return i; if (!g_hat[i].used && f < 0) f = i; }
+    if (f >= 0) { g_hat[f].used = 1; g_hat[f].device = device; g_hat[f].dirs = 0; }
+    return f;
+}
 static float deadzone(void) {
     if (g_dz < 0) { const char *e = getenv("DM_PAD_DEADZONE"); g_dz = e ? (float)atof(e) : 0.1f; }
     return g_dz;
@@ -193,6 +200,7 @@ void nxhost_input_device_removed(int device) {
     if (g_joining) { pad_join_gone(&g_join, owner(device)); pthread_cond_broadcast(&g_join_cv); }
     int k = known_of(device); if (k >= 0) g_known[k].name[0] = 0;
     int i = setup_of(device); if (i >= 0) g_setup[i].used = 0;
+    for (int j = 0; j < 32; j++) if (g_hat[j].used && g_hat[j].device == device) g_hat[j].used = 0;
     pthread_mutex_unlock(&g_mu);
 }
 int nxhost_input_device_first(int device, const char *name) {
@@ -240,8 +248,17 @@ bool nxhost_input_axes(int device, const int *axes, const float *values, int n) 
     if (!nxin_pad_axes(&probe, axes, values, n)) return false;
     pthread_mutex_lock(&g_mu);
     if (g_held) { pthread_mutex_unlock(&g_mu); return true; }
-    // A known controller without a player (the game or the join screen let it go) connects again on a button press, as on a console, not on a stick
-    int p = pad_slot_of(&g_slots, owner(device)) < 0 && known_of(device) >= 0 ? -1 : take(device, NULL, 0);
+    // A known controller without a player (the game or the join screen let it go) connects again on a button press, as on a console, not on a stick.
+    // A D-pad reported as a hat (AXIS_HAT_X / Y: the Retroid Pocket's built-in controller) is buttons, so a newly held direction counts as a press: Taiko no Tatsujin
+    // disconnects every npad between its screens, and a D-pad that could not connect the controller again was dropped until A or B was pressed. Only the change
+    // counts (nxin_hat_dirs): every axis comes with each motion event, and a stick moved while the D-pad is held is not a press again
+    int h = hat_of(device), was = h >= 0 ? g_hat[h].dirs : 0, dirs = nxin_hat_dirs(was, axes, values, n), hat = (dirs & ~was) != 0;
+    if (h >= 0) g_hat[h].dirs = dirs;
+    int p = pad_slot_of(&g_slots, owner(device)) < 0 && known_of(device) >= 0 && !hat ? -1 : take(device, NULL, 0);
+    if (p >= 0 && hat) {   // as nxhost_input_key's press: on a player the game does not read, the controller takes a free one it reads
+        pad_slot_press(&g_slots, owner(device), now_ns());
+        if (!(dm_pad_usable() >> p & 1)) { fill(owner(device)); p = pad_slot_of(&g_slots, owner(device)); }
+    }
     if (p >= 0) { nxin_pad_axes(&g_pad[p], axes, values, n); publish_pad(p); }
     pthread_mutex_unlock(&g_mu);
     return true;
