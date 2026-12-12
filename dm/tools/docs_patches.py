@@ -217,6 +217,8 @@ SWITCH_BINDING = [
     ('fps_step_elapsed', '', {'what': 'launch with elapsed-time frame-step hooks enabled', 'now': 'game', 'goal': 'game', 'purpose': 'frame rate', 'why': 'keep the game clock active while display pacing selects the frame rate', 'checked': 'key test 2026-12-05, Tears of the Kingdom on an AYN Thor (Turnip), two runs: without the key the game clock ran 1.90 to 1.94 times real time'}),
     # PEANUTS: Document the Game owned default for a game whose elapsed-time plan is opt-in.
     ('fps_owned_default', '', {'what': 'the frame limit list covers the game and its Default row names 60 fps (30 without 60) where Game owned used to start it (Android, Game owned a choice)', 'now': 'game', 'goal': 'game', 'purpose': 'frame rate', 'why': "the game's own pacing where its elapsed-time plan collapses on slower phones"}),
+    # PEANUTS: Document the opt-in GPU wait spin (a game that waits for many tiny submissions a frame).
+    ('gpu_wait_spin', '', {'what': 'watch short GPU waits before a thread sleeps (Android)', 'now': 'game', 'goal': 'game', 'purpose': 'frame rate', 'why': 'a choice per game: the spin costs CPU time, power and heat, and helps only a game that waits for many tiny submissions a frame'}),
     # PEANUTS: Document the opt-in thermal cap (Hogwarts Legacy).
     ('thermal_cap', '', {'what': 'hold 30 fps while the phone is hot (Android)', 'now': 'game', 'goal': 'game', 'purpose': 'frame rate', 'why': "a choice per game: one whose frame limits heat a phone into its GPU throttle"}),
     ('fps_limit', '', {'what': "the host's frame limit by default (Android)", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate', 'why': 'a choice per game: steady frames and less heat where its own rate wanders below 60'}),

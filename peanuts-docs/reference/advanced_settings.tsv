@@ -415,6 +415,7 @@ DM_VK_GPU_FLOOR_LOG	developer	Diagnostics			text			both
 DM_VK_GPU_FLOOR_OVER	developer	Graphics			text			both						
 DM_VK_GPU_FLOOR_PERIOD	developer	Graphics			text			both						
 DM_VK_GPU_FLOOR_VIA	developer	Graphics			text			both						
+DM_VK_GPU_SPIN	internal	Graphics			text			both						Android: a profile's gpu_wait_spin [PEANUTS]
 DM_VK_GSR2_CLARITY	developer	Graphics			text			both						
 DM_VK_GSR2_OVR	developer	Diagnostics			text			both						
 DM_VK_GSR2_TUNE	developer	Diagnostics			text			both						
@@ -599,8 +600,10 @@ DM_VK_TEX_STATS_LINES	developer	Diagnostics			text			both
 DM_VK_TEX_STATS_TABLE	developer	Diagnostics			text			both						
 DM_VK_TEX_TRACK	developer	Diagnostics			text			both						
 DM_VK_TILED_WB	developer	Diagnostics			text			both						Rendered texture storage A/B test
+DM_VK_TL_BUSY_US	developer	Graphics			text			both						
 DM_VK_TL_HOST	developer	Graphics			text			both						
 DM_VK_TL_POLL	developer	Diagnostics			text			both						
+DM_VK_TL_SPIN_US	developer	Graphics			text			both						
 DM_VK_TS_LOG	developer	Diagnostics			text			both						
 DM_VK_TU_FLUSHALL	developer	Graphics			text			both						
 DM_VK_TU_UBWC_HINT	developer	Graphics			text			both						
@@ -626,6 +629,7 @@ DM_VK_VIN_DYN	developer	Graphics			text		On where the device has it; off with Qu
 DM_VK_VIN_SCALED_CVT	developer	Graphics			text		1 with Qualcomm's driver, 0 with others	both						
 DM_VK_VIN_SKIP	developer	Graphics			text			both						
 DM_VK_VWIN	developer	Graphics			text			both						
+DM_VK_WAIT_SPIN_US	developer	Graphics			text			both						
 DM_VK_WORKER	developer	Graphics			text			both						
 DM_VK_WORKER_FRAMES	developer	Memory			text			both						
 DM_VK_XFB	developer	Graphics			text			both						
