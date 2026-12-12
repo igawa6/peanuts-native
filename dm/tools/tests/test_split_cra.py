@@ -102,6 +102,20 @@ class Table(unittest.TestCase):
         self.assertEqual([(e[1], e[2], e[3], e[4], e[5]) for e in idx.files()],
                          [('shader/font.narc', 0x20, 0x100, 0x1234, cra.LAYOUT_2021)])
 
+    def test_read_and_head_a_2021_file(self):
+        # the 2021 reader's other half: a file's bytes through plain_2021 (its two keys, the bit reversal) and SUM_2021, from the entry the table gives
+        path, plain, off = 'shader/font.narc', b'NARC' + bytes(range(60)) + b'tail', 0x18000
+        n = len(plain); ks = (cra.keys_2021(path) * (n // 16 + 1))[:n]
+        raw = (int.from_bytes(plain.translate(cra.REV8), 'little') ^ int.from_bytes(ks, 'little')).to_bytes(n, 'little')
+        img = bytearray(Image2021([(0, 0, '', 0, 0, 0), (0, 0, path, n, off, zlib.crc32(plain) ^ cra.SUM_2021)]).bytes)
+        img[off:off + n] = raw
+        entry = cra.index(bytes(img)).files()[0]
+        f = io.BytesIO(bytes(img))
+        self.assertEqual(cra.read(f, entry), plain)
+        self.assertEqual(cra.head(f, entry), plain[:16])
+        entry = list(entry); entry[4] ^= 1   # the checksum covers the plain file
+        with self.assertRaises(cra.Error): cra.read(f, entry)
+
 
 class Scramble(unittest.TestCase):
     def test_stem(self):
