@@ -253,6 +253,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Return of the Obra Dinn](010032E00E6E2000/README.md) | `010032E00E6E2000` | 1.0.1 | 8.2.0 | Unity 2017.4.28f1 IL2CPP | NVN |
 | [Rhythm Heaven Groove](0100D9F01D474000/README.md) | `0100D9F01D474000` | 1.0.0 (base) | 21.4.0 | Nintendo's own 2D engine | NVN |
 | [ROMANCE OF THE THREE KINGDOMS 8 REMAKE](0100C2A01A730000/README.md) | `0100C2A01A730000` | 1.1.3 | 17.5.3 | Koei Tecmo's KTGL | NVN |
+| [Rune Factory: Guardians of Azuma](01003AF0200B0000/README.md) | `01003AF0200B0000` | 1.1.4 (plays on an AYN Thor, Turnip) | 18.3.1 | Unreal Engine 5.4.4 (IoStore), CRIWARE | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Sea of Stars](01008C0016544000/README.md) | `01008C0016544000` | 1.0.45861 / 2.0.59001 / 3.0.60151 | 16.2.0 | Unity 2021.3.25f1 IL2CPP | NVN <!-- PEANUTS: added v0 and v983040 --> |
 | [SHIN MEGAMI TENSEI V: Vengeance](010069C01AB82000/README.md) | `010069C01AB82000` | 1.0.3 | 15.3.2 | Unreal Engine 4.27 | NVN |
 | [Silver Pines](0100D5B026844000/README.md) | `0100D5B026844000` | 1.0.0 (base) | 21.4.7 | Unity 6000.3.15f1 IL2CPP | NVN |
