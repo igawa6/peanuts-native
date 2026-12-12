@@ -1,0 +1,10 @@
+# Fresh save through the title, the update notes (Y), a new save slot, the difficulty and the opening scene skip into the Kree ship, the first moment of player control (about 60 s).
+# Recorded with DM_REC on Android (AYN Thor, Turnip T30 26.3.0-devel git-62ac221a33, DM_VK_RC_GPU=1, fresh save, 2026-12-12): frame 1624 at 55.1 s and 2603 at 88.1 s (30 fps), so 2400 near 81 s. Replayed with DM_KEYS on a fresh save the same night: the Kree ship again, frame 2300 at 77.9 s. Not run on the Mac host.
+save	new
+keys	f897:Plus~f4,f910:Plus~f5,f952:T0.185x0.604~f5,f963:Plus~f4,f1134:Y~f3,f1162:Plus~f3,f1259:A~f4,f1277:L-0.49/-0.10~f1,f1278:L-0.99/-0.12~f1,f1279:L-1.00/-0.09~f1,f1280:L-0.99/-0.16~f1,f1281:L-0.97/-0.26~f1,f1289:A~f3,f1349:A~f5,f1371:L-0.53/-0.05~f1,f1372:L-1.00/-0.08~f1,f1373:L-0.99/-0.13~f2,f1375:L-0.82/-0.12~f1,f1381:A~f5,f1584:A~f5,f1682:Plus~f4,f1720:X~f4
+secs	120
+quick	110
+reach	2400@100
+window	95	15
+shots	30,60,90
+hang	20
