@@ -220,6 +220,8 @@ static void ref_shapes(void) {
     static const int formats[] = {0x01, 0x0D, 0x25, 0x29, 0x2E, 0x19, 0x42, 0x44, 0x82, 0x85};
     static const int targets[] = {0, 1, 2, 3, 4, 7, 8, 9};
     unsigned cases = 0;
+    for (int pass = 0; pass < 2; pass++) {   // pass 0: the band walk for every level; pass 1: the default threshold (the random levels fall on both sides of it)
+    nvn_band_min_bytes = pass ? NVN_BAND_MIN_BYTES : 0;
     for (int sw2 = 0; sw2 < 2; sw2++) {
         nvn_gob_switch2 = sw2;
         for (unsigned i = 0; i < 1200; i++) {
@@ -248,6 +250,8 @@ static void ref_shapes(void) {
             cases += ref_case(&d, 0, 0, 0); cases += ref_case(&d, 0, 0, 1);
         }
     }
+    }
+    nvn_band_min_bytes = NVN_BAND_MIN_BYTES;
     nvn_gob_switch2 = 0;
     CHECK(cases > 1000, "R only %u cases ran", cases);
     printf("  R %u cases: rows walked a GOB row at a time equal the segment walk it replaced, both directions, both GOB orders, whole buffers (untouched bytes too)\n", cases);
@@ -264,26 +268,30 @@ static void bench_one(const char *tag, int fmt, uint32_t w, uint32_t h, size_t e
     size_t pitch = rb + extra_pitch, n = pitch * rows, copies = (size_t)(512u * 1024 * 1024) / (L.size + n) + 2;
     uint8_t **st = malloc(copies * sizeof *st), **lin = malloc(copies * sizeof *lin);
     for (size_t i = 0; i < copies; i++) { st[i] = malloc(L.size); lin[i] = malloc(n); memset(st[i], 0x5C + (int)i, L.size); memset(lin[i], 0, n); }
-    unsigned reps = (unsigned)copies * 2; double best_old = 1e9, best_new = 1e9;
+    unsigned reps = (unsigned)copies * 2; double best[3] = {1e9, 1e9, 1e9};   // 0 the old row walk, 1 the band walk, 2 what nvn_deswizzle picks (the threshold, T_TEX_BAND_MIN bytes to move it)
+    uint32_t thr = NVN_BAND_MIN_BYTES; if (getenv("T_TEX_BAND_MIN")) thr = (uint32_t)strtoul(getenv("T_TEX_BAND_MIN"), 0, 0);
     for (int round = 0; round < 6; round++) {
-        double a = 0, b = 0;
-        for (int part = 0; part < 2; part++) {
-            int old_first = (round & 1) == part; double t = now();
-            for (unsigned i = 0; i < reps; i++) { if (old_first) ref_move(&d, 0, 0, st[i % copies], lin[i % copies], pitch, 1, 0, UINT32_MAX); else nvn_deswizzle(&d, 0, 0, st[i % copies], lin[i % copies], pitch); }
-            if (old_first) a = now() - t; else b = now() - t;
+        for (int part = 0; part < 3; part++) {
+            int mode = (part + round) % 3; double t = now();
+            nvn_band_min_bytes = mode == 1 ? 0 : thr;
+            for (unsigned i = 0; i < reps; i++) { if (mode == 0) ref_move(&d, 0, 0, st[i % copies], lin[i % copies], pitch, 1, 0, UINT32_MAX); else nvn_deswizzle(&d, 0, 0, st[i % copies], lin[i % copies], pitch); }
+            t = now() - t; if (t < best[mode]) best[mode] = t;
         }
-        if (a < best_old) best_old = a;
-        if (b < best_new) best_new = b;
     }
+    nvn_band_min_bytes = NVN_BAND_MIN_BYTES;
     double mb = (double)rb * rows * reps / 1048576.0;
-    printf("  B %-26s %6.0f MB/s old, %6.0f MB/s new, x%.2f\n", tag, mb / best_old, mb / best_new, best_old / best_new);
+    printf("  B %-26s %7.1f KiB: %6.0f MB/s old, %6.0f band (x%.2f), %6.0f dispatched (x%.2f)\n", tag, (double)rb * rows / 1024, mb / best[0], mb / best[1], best[0] / best[1], mb / best[2], best[0] / best[2]);
     for (size_t i = 0; i < copies; i++) { free(st[i]); free(lin[i]); }
     free(st); free(lin);
 }
 static void bench(void) {
     printf("B deswizzle speed on this machine (cold sources, best of 6)\n");
     bench_one("256x256 R8", 0x01, 256, 256, 0);
-    bench_one("128x128 RGBA8", 0x25, 128, 128, 0);
+    bench_one("RGBA8 128x128 (64K)", 0x25, 128, 128, 0);
+    bench_one("RGBA8 256x128 (128K)", 0x25, 256, 128, 0);
+    bench_one("RGBA8 256x256 (256K)", 0x25, 256, 256, 0);
+    bench_one("RGBA8 512x256 (512K)", 0x25, 512, 256, 0);
+    bench_one("RGBA8 512x512 (1M)", 0x25, 512, 512, 0);
     bench_one("256x256 BC1 (8B/blk)", 0x42, 256, 256, 0);
     bench_one("512x512 RGBA8", 0x25, 512, 512, 0);
     bench_one("1024x1024 RGBA8", 0x25, 1024, 1024, 0);
