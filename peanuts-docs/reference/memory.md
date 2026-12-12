@@ -580,6 +580,13 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Found on:** [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md) 2.1.0 (AYN Thor, Turnip 27.0.0-R2: VRAM flat at 1,004 MiB vs 2,125 MiB OOM at minute 6, >8,192 evicted), [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md) 1.1.2 (Odin 2: flat 538 MiB, >2,048 evicted), and [Xenoblade Chronicles 3](../../dm/games/010074F013262000/README.md) 2.2.1 (Odin 2: flat 607 MiB, >1,024 evicted), all with stock `DM_VK_TEX_TRACK=1`.
 - **Check:** `dm/gfx/tests/t_dirty_maps.c` exercises `nvn_dirty_unprotect_unused()` on interior pages of a released texture and verifies neighboring protected pages remain tracked.
 
+### A linear texture's write-back across placed parts (Android)
+
+- **Symptom:** a course's first load draws black or garbled textures for a moment; the log has `[RED] vk: linear texture serial … (format …) cannot be copied back into its storage` and the CPU keeps what the storage held.
+- **Cause:** `vka_tex_writeback` asked `vka_addr` for the whole range in one placed segment (`addr + len <= segment.hi`). A pool placed by parts, a part joined or given back inside the run, or any other split left the storage in several segments, so the whole-range ask failed and the copy-back was refused.
+- **Fix:** `vka_tex_writeback` copies per contiguous run of rows: `vka_addr_run` answers for the segment that holds the address and how much of the range it covers, one `VkBufferImageCopy` covers the run's rows, and each run is copied into its own buffer (one `vkCmdCopyImageToBuffer` per segment). Only a run that ends inside a row, or a row not in placed memory at all, is refused now, and the line names the segments around the storage (`vka_mem_describe`).
+- **Found on:** Mario Golf: Super Rush (`0100C9C00E25C000`, profile in a pull request of its own): a 1024x1024 R8G8B8A8_SNORM linear texture the game GPU-writes and reads back for the course's aerial view.
+
 ### Joins for textures grow one segment until a join is refused (Android)
 
 <!-- PEANUTS(upstream-candidate) begin: textures placed without a join -->
