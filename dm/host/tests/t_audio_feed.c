@@ -122,7 +122,7 @@ static void recycle(void) {   // the game's audio thread: every released block g
         uint32_t rh = atomic_load(&A.rel_head), rt = atomic_load(&A.rel_tail);
         if (rh == rt) return;
         gbuf *b = A.rel[rh & (RELMAX - 1)]; atomic_store(&A.rel_head, rh + 1);
-        uint32_t qt = atomic_load(&A.q_tail); A.q[qt & (QMAX - 1)] = b; atomic_store(&A.q_tail, qt + 1);
+        uint32_t qt = atomic_load(&A.q_tail); A.q[qt & (QMAX - 1)] = b; atomic_store(&A.q_tail, qt + 1); atomic_store(&A.t_app, vnow);   // as h_au_Append stamps it
     }
 }
 
@@ -239,7 +239,7 @@ static void test_stall(uint64_t S) {
     sim_prime(); cb_on = 1; cb_fr = 48; cb_per = MS; cb_t = vnow + MS / 3;   // the callbacks are off the feeder's own 2.38 ms / 2 ms grid
     sim_to(vnow + 100 * MS);
     do assert(sim_next(vnow + 20 * MS)); while (!(last_ev == 'f' && last_us == 2000));   // an idle poll of the feeder: the ring is full
-    uint64_t P = vnow, W; unsigned u0 = under(); uint64_t ub0 = atomic_load(&A.under_b);
+    uint64_t P = vnow, W, cb0 = cb_t; unsigned u0 = under(); uint64_t ub0 = atomic_load(&A.under_b);
     EXPECT(ring_fill(), O.target, "stall: ring at the idle poll"); EXPECT(fw, P + 2 * MS, "stall: idle sleep"); EXPECT(fnext, P, "stall: pacing clock at the idle poll");
     fw += S; W = fw;
     uint64_t calls = calls_in(P, W); int64_t drain = 48 * (int64_t)calls;   // callbacks of [P, W) (the one at P is after the poll), the feeder's wake at W comes before the one at W
@@ -248,9 +248,41 @@ static void test_stall(uint64_t S) {
     EXPECT(ring_fill(), fill_w + want_n, "stall %llu ms: ring after the late wake", (unsigned long long)(S / MS));
     unsigned want_u = calls > 25 ? (unsigned)(calls - 25) : 0; uint64_t want_missing = drain > (int64_t)O.target ? (uint64_t)(drain - O.target) : 0;
     EXPECT(under() - u0, want_u, "stall %llu ms: underruns", (unsigned long long)(S / MS)); EXPECT((atomic_load(&A.under_b) - ub0) / 12, want_missing, "stall %llu ms: frames missing", (unsigned long long)(S / MS));
-    sim_to(W + 300 * MS);   // and the stream settles with no underruns beyond the stall's own
+    sim_to(W + 300 * MS);   // the stream settles with no underruns beyond the stall's own (below), and the underruns noted for the start-up log:
+    {   // each counted underrun was noted (the first 8: nothing drains the ring here): the first is the callback that finds the ring empty, 25 callbacks of 48 frames after P, with the feeder's last step at P
+        aa_uv_line l[AA_UV_N]; int nl = aa_uv_take(&O, 7, l, AA_UV_N);
+        EXPECT(nl, want_u > AA_UV_N ? AA_UV_N : want_u, "stall %llu ms: underruns noted", (unsigned long long)(S / MS));
+        for (int i = 0; i < nl; i++) {
+            const struct aa_uv *u = &l[i].u;
+            EXPECT(l[i].k, i + 1, "stall: underrun number"); EXPECT(l[i].t0, O.t0, "stall: stream start"); EXPECT(l[i].tp, O.t0 + 9 * STEP, "stall: priming time");
+            EXPECT(u->t, cb0 + (25 + i) * MS, "stall: time of the underrun"); EXPECT(u->frames, 48, "stall: callback frames"); EXPECT(u->miss, 48, "stall: frames missing"); EXPECT(u->fill, 0, "stall: ring before the callback");
+            EXPECT(u->qd, 8, "stall: guest queue depth"); EXPECT(u->t_feed, P, "stall: feeder's last step"); EXPECT(u->t_app != 0 && u->t_app <= P, 1, "stall: game's last append");
+            assert(!strcmp(aa_uv_class(u), "feeder-late"));
+        }
+        if (nl && S == 26 * MS) aa_uv_log(&l[0]);
+    }
     EXPECT(under() - u0, want_u, "stall %llu ms: underruns after recovery", (unsigned long long)(S / MS)); EXPECT(wrong, 0, "stall: wrong samples");
     printf("audio feed: feeder stalled %2llu ms (lag %2llu ms): ring %4u -> %4u frames at the wake (+%u owed), %u underruns, %llu frames missing\n", (unsigned long long)(S / MS), (unsigned long long)((W - P) / MS), fill_w, fill_w + want_n, want_n, under() - u0, (unsigned long long)want_missing);
+    sim_end();
+}
+
+// ---- 4b: the guest queue runs dry: the game has nothing queued ----------------------------------------------------------------------------------------------------------------------
+// 8 blocks (2048 frames) and no game pump: the feeder is on time, and once the card has played the 2048 frames the callback finds the ring short and the queue empty (game-empty). The 43rd
+// callback of 48 frames gets the last 32 frames and misses 16; the game never appended, so there is no append time. The other classes are taken from the numbers alone.
+static void test_game_empty(void) {
+    setup(8, 1); sim_start(T0);
+    sim_prime(); cb_on = 1; cb_fr = 48; cb_per = MS; cb_t = vnow + MS / 3; uint64_t cb0 = cb_t;
+    sim_to(vnow + 100 * MS);
+    aa_uv_line l[AA_UV_N]; int nl = aa_uv_take(&O, 3, l, AA_UV_N); EXPECT(nl, AA_UV_N, "game-empty: underruns noted");
+    const struct aa_uv *u = &l[0].u;
+    EXPECT(u->t, cb0 + 42 * MS, "game-empty: time"); EXPECT(u->frames, 48, "game-empty: callback frames"); EXPECT(u->miss, 16, "game-empty: frames missing"); EXPECT(u->fill, 32, "game-empty: ring");
+    EXPECT(u->qd, 0, "game-empty: guest queue depth"); EXPECT(u->t_app, 0, "game-empty: game's append"); assert(!strcmp(aa_uv_class(u), "game-empty"));
+    for (int i = 1; i < nl; i++) { EXPECT(l[i].u.miss, 48, "game-empty: later underruns"); EXPECT(l[i].u.fill, 0, "game-empty: later ring"); }
+    aa_uv_log(&l[0]);
+    // the rest of the rule: a queued block and a feeder on time is game-late once the game has not appended for 2 callback lengths (at least 20 ms), none-late before that
+    struct aa_uv v = {1000 * MS, 999 * MS, 900 * MS, 48, 0, 3, 48};
+    assert(!strcmp(aa_uv_class(&v), "game-late")); v.t_app = 990 * MS; assert(!strcmp(aa_uv_class(&v), "none-late")); v.t_feed = 994 * MS; assert(!strcmp(aa_uv_class(&v), "feeder-late"));
+    v.qd = 0; assert(!strcmp(aa_uv_class(&v), "game-empty"));
     sim_end();
 }
 
@@ -318,6 +350,7 @@ int main(void) {
     test_pacing_and_holdoff();
     test_steady();
     { static const unsigned stalls[] = {5, 15, 22, 26, 40}; for (unsigned i = 0; i < sizeof stalls / sizeof *stalls; i++) test_stall(stalls[i] * MS); }
+    test_game_empty();
     test_resets();
     // PEANUTS(upstream-candidate): unopened AudioOut getters fall back to the guest struct (matching the SDK's single load) instead of aborting;
     // ContainsAudioOutBuffer returns 0 for an unopened output and tracks pending + unreleased buffers when open

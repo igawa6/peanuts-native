@@ -37,6 +37,7 @@ typedef struct {
     _Atomic uint64_t under_n, under_b; // underruns: times the pending queue was empty when the callback needed data / zero-filled bytes
     uint64_t st_calls, st_count, st_qsum, st_u0, st_ub0; uint32_t st_fmin, st_fmax;   // callback-owned accumulators
     audio_stats st_report; _Atomic int st_pending; // one snapshot, consumed by the watchdog or Close under g_aos_lock
+    _Atomic uint64_t t_app;            // PEANUTS: now_ns() of the game's last AppendAudioOutBuffer (0: none yet), for the start-up underrun lines (aa_uv_note)
     _Atomic uint64_t cb_n;             // device callbacks of this output (the watchdog's evidence that the device still plays it)
     uint64_t wd_n, wd_t;               // watchdog: callback count last seen and when it last moved (under g_aos_lock)
     int stalled, retry_ms; uint64_t retry_at;   // the device stopped calling back (or would not start): the silent sink stands in and the watchdog retries the AudioUnit at retry_at, backing off
@@ -168,12 +169,18 @@ uint64_t dm_audio_render_calls(void) { return atomic_load_explicit(&g_render_cal
 // one burst and 5 ms (aa_feeder); the callback plays from the ring, so it comes up short only when the game itself has nothing queued. A low-latency stream (a burst under 10 ms) is left
 // as it was, and DM_AUDIO_FEED=0 / 1 turns the ring off / on for any stream
 enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 120, FEED_STEP_NS = 2380000, FEED_CATCHUP = 1440, FEED_MAXCH = 8 };   // PEANUTS: clock-paced at ~1.05x real time (120 frames / 2.38 ms) so startup buffers drain at real-time pace instead of all at once
+// PEANUTS: a counted underrun of the first 30 s of a stream (at most 20 per stream), noted by the callback in a small ring (aa_uv_note) and logged by the watchdog (aa_uv_log), to tell a game
+// that has nothing queued from a feeder or a game thread that ran late from AAudio's own start. t is the callback's now_ns(); t_feed and t_app are the feeder's last step and the game's last append
+enum { AA_UV_N = 8, AA_UV_MAX = 20, AA_UV_LATE_NS = 5000000 };
+struct aa_uv { uint64_t t, t_feed, t_app; uint32_t miss, fill, qd, frames; };
 struct aa_out { AAudioStream *s; aout *a; int rate, ch; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
-                int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; uint64_t t0; int primed; };   // PEANUTS: the ring, in frames of 48 kHz at the device's channels
+                int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; uint64_t t0; int primed;
+                _Atomic uint64_t t_feed; uint64_t t_prime; struct aa_uv uv[AA_UV_N]; _Atomic uint32_t uv_w, uv_r; uint32_t uv_rec, uv_k; };   // PEANUTS: the ring, in frames of 48 kHz at the device's channels
 // PEANUTS: one pass of the feeder's loop, so t_audio_feed can drive it single-threaded on a simulated clock (it replaces now_ns). Returns the microseconds to sleep before the next
 // pass (-1: none, go round again); *rebase = 1 asks the caller to re-read the clock into *next after that sleep, as the loop did inline (next = now_ns() after a usleep)
 static int aa_feed_step(struct aa_out *o, uint64_t *next_p, int *rebase, int16_t *tmp) {
     aout *a = o->a; uint64_t next = *next_p; *rebase = 0;
+    atomic_store_explicit(&o->t_feed, now_ns(), memory_order_relaxed);   // PEANUTS: when the feeder last ran, for aa_uv_note
     if (dm_guest_suspended()) { *rebase = 1; return 100000; }   // PEANUTS: do not burst-drain after suspend
     uint32_t rt = atomic_load_explicit(&o->rt, memory_order_relaxed), rh = atomic_load_explicit(&o->rh, memory_order_acquire), fill = rt - rh;
     if (fill >= o->target) { *next_p = now_ns(); return 2000; }   // PEANUTS: next first: a late wake from this sleep is time the sound card played the ring down, owed below
@@ -207,6 +214,7 @@ static void *aa_feeder(void *p) {
 static void aa_feed_start(struct aa_out *o) {
     if (!o->ring || o->fon) return;
     atomic_store(&o->rh, 0); atomic_store(&o->rt, 0); atomic_store(&o->frun, 1);
+    atomic_store(&o->uv_w, 0); atomic_store(&o->uv_r, 0); o->uv_rec = o->uv_k = 0; o->t_prime = 0;
     o->t0 = now_ns(); o->primed = 0;   // PEANUTS: return at once without pre-draining the guest queue; aa_take waits until the first burst is filled in real time
     if (pthread_create(&o->ft, NULL, aa_feeder, o)) { atomic_store(&o->frun, 0); return; }
     o->fon = 1;
@@ -215,14 +223,47 @@ static void aa_feed_stop(struct aa_out *o) {
     if (!o->fon) return;
     atomic_store(&o->frun, 0); pthread_join(o->ft, NULL); o->fon = 0;
 }
+// One counted underrun of the ring, from the callback: a few loads and stores, no log (aa_uv_log prints it from the watchdog); dropped when the 30 s are over, 20 are noted or the watchdog is behind
+static void aa_uv_note(struct aa_out *o, uint32_t fill, uint32_t frames) {
+    uint64_t t = now_ns(); uint32_t w = atomic_load_explicit(&o->uv_w, memory_order_relaxed);
+    if (o->uv_rec >= AA_UV_MAX || t - o->t0 > 30000000000ull || w - atomic_load_explicit(&o->uv_r, memory_order_acquire) >= AA_UV_N) return;
+    aout *a = o->a;
+    o->uv[w % AA_UV_N] = (struct aa_uv){t, atomic_load_explicit(&o->t_feed, memory_order_relaxed), atomic_load_explicit(&a->t_app, memory_order_relaxed), frames - fill, fill,
+                                        atomic_load_explicit(&a->q_tail, memory_order_acquire) - atomic_load_explicit(&a->q_head, memory_order_acquire), frames};
+    o->uv_rec++; atomic_store_explicit(&o->uv_w, w + 1, memory_order_release);
+}
+// What went wrong, from the numbers alone, first match: no block queued (game-empty: the feeder had nothing to take); the feeder's last step more than 5 ms before (feeder-late: the ring has
+// 1.25 bursts, a step is due every 2.4 ms); the game's last append more than two callback lengths (at least 20 ms) before (game-late: data queued, but the game's thread has not been keeping up);
+// else none-late (all on time: AAudio's own start, or a queue shallower than the burst)
+static const char *aa_uv_class(const struct aa_uv *u) {
+    if (!u->qd) return "game-empty";
+    if (u->t - u->t_feed > AA_UV_LATE_NS) return "feeder-late";
+    uint64_t lim = 2ull * u->frames * 1000000000ull / RATE; if (lim < 20000000ull) lim = 20000000ull;
+    if (u->t_app && u->t - u->t_app > lim) return "game-late";
+    return "none-late";
+}
+typedef struct { int id; uint32_t k; uint64_t t0, tp; struct aa_uv u; } aa_uv_line;
+static int aa_uv_take(struct aa_out *o, int id, aa_uv_line *dst, int max) {   // under g_aos_lock: the watchdog is the only reader
+    int n = 0; uint32_t r = atomic_load_explicit(&o->uv_r, memory_order_relaxed), w = atomic_load_explicit(&o->uv_w, memory_order_acquire);
+    for (; r != w && n < max; r++, n++) dst[n] = (aa_uv_line){id, ++o->uv_k, o->t0, o->t_prime, o->uv[r % AA_UV_N]};
+    atomic_store_explicit(&o->uv_r, r, memory_order_release);
+    return n;
+}
+static void aa_uv_log(const aa_uv_line *l) {
+    const struct aa_uv *u = &l->u; char app[32];
+    if (u->t_app) snprintf(app, sizeof app, "%.1f ms", (u->t - u->t_app) / 1e6); else snprintf(app, sizeof app, "never");
+    LOG("audio #%d underrun %u: %.1f ms into the stream, %.1f ms after priming: %u of %u frames missing, ring %u frames, guest queue %u blocks%s, feeder last stepped %.1f ms before, game last appended %s before: %s%s",
+        l->id, l->k, (u->t - l->t0) / 1e6, (u->t - l->tp) / 1e6, u->miss, u->frames, u->fill, u->qd, u->qd ? "" : " (empty)", (u->t - u->t_feed) / 1e6, app, aa_uv_class(u),
+        l->k == AA_UV_MAX ? "; not logged from here on" : "");
+}
 // What the callback plays: frames of the ring, then silence, counted as an underrun as pull() counts one
 static void aa_take(struct aa_out *o, uint8_t *dst, uint64_t frames) {
     aout *a = o->a;
     if (!o->fon) { pull_device(a, dst, frames * 2 * o->ch); return; }
-    uint32_t rh = atomic_load_explicit(&o->rh, memory_order_relaxed), rt = atomic_load_explicit(&o->rt, memory_order_acquire), n = rt - rh;
+    uint32_t rh = atomic_load_explicit(&o->rh, memory_order_relaxed), rt = atomic_load_explicit(&o->rt, memory_order_acquire), n = rt - rh, fill0 = n;
     if (!o->primed) {   // PEANUTS: hold off during AAudio's initial pre-fill burst until one burst has arrived in real time (or 30 ms for a short clip)
         uint32_t want = o->target;   // PEANUTS: play from a full ring: from a ring one 5 ms short it grew ~2.4 frames/ms (50.4 in, 48 out) for ~100 ms with no headroom
-        if (n >= want || (n > 0 && now_ns() - o->t0 >= 30000000ull)) o->primed = 1;
+        if (n >= want || (n > 0 && now_ns() - o->t0 >= 30000000ull)) { o->primed = 1; o->t_prime = now_ns(); }
         else { memset(dst, 0, (size_t)frames * 2 * o->ch); return; }
     }
     if (n > frames) n = (uint32_t)frames;
@@ -230,7 +271,7 @@ static void aa_take(struct aa_out *o, uint8_t *dst, uint64_t frames) {
     atomic_store_explicit(&o->rh, rh + n, memory_order_release);
     if (n < frames) {
         memset(dst + (size_t)n * 2 * o->ch, 0, (size_t)(frames - n) * 2 * o->ch);
-        if (atomic_load_explicit(&a->state, memory_order_acquire) == STATE_STARTED) { atomic_fetch_add(&a->under_n, 1); atomic_fetch_add(&a->under_b, (frames - n) * 2 * (uint64_t)a->ch); }
+        if (atomic_load_explicit(&a->state, memory_order_acquire) == STATE_STARTED) { atomic_fetch_add(&a->under_n, 1); atomic_fetch_add(&a->under_b, (frames - n) * 2 * (uint64_t)a->ch); aa_uv_note(o, fill0, (uint32_t)frames); }
     }
 }
 static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void *data, int32_t frames) {
@@ -419,8 +460,15 @@ static void stats_drain(void) {
     audio_report reports[AOMAX]; int n = 0;
     pthread_mutex_lock(&g_aos_lock);
     for (int i = 0; i < AOMAX; i++) if (g_aos[i] && stats_take(g_aos[i], &reports[n])) n++;
+#if PLAT_ANDROID
+    aa_uv_line uv[AOMAX * AA_UV_N]; int nuv = 0;   // PEANUTS: the start-up underruns the callbacks noted (aa_uv_note)
+    for (int i = 0; i < AOMAX; i++) if (g_aos[i] && g_aos[i]->au) nuv += aa_uv_take((struct aa_out *)g_aos[i]->au, g_aos[i]->id, uv + nuv, AA_UV_N);
+#endif
     pthread_mutex_unlock(&g_aos_lock);
     for (int i = 0; i < n; i++) stats_log(&reports[i]);
+#if PLAT_ANDROID
+    for (int i = 0; i < nuv; i++) aa_uv_log(&uv[i]);
+#endif
 }
 static void *au_watchdog(void *p) {
     (void)p;
@@ -614,7 +662,7 @@ HLE_FORCE("_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBuff
     uint32_t qt = atomic_load_explicit(&a->q_tail, memory_order_relaxed);
     uint32_t qh = atomic_load_explicit(&a->q_head, memory_order_acquire);
     int ok = qt - qh < QMAX;
-    if (ok) { a->q[qt & (QMAX - 1)] = b; atomic_store_explicit(&a->q_tail, qt + 1, memory_order_release); }
+    if (ok) { a->q[qt & (QMAX - 1)] = b; atomic_store_explicit(&a->q_tail, qt + 1, memory_order_release); atomic_store_explicit(&a->t_app, now_ns(), memory_order_relaxed); }
     pthread_mutex_unlock(&a->m);
     return ok;      // bool: false when the queue is full (the real device has a limit too)
 }
