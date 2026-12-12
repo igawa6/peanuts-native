@@ -212,6 +212,31 @@ This removes the driver from the whole app, also when you do it on a game's page
   The line that starts with `[vk] driver:` names the driver that really ran. A line that starts with `[RED] vk:` and ends
   in `the system driver is used` means the custom driver could not be loaded, and the system driver ran instead.
 
+### Why does the phone's own driver run when a custom driver is picked?
+
+A custom driver is picked, yet the game says **Not ready for this game**, or it starts and looks as it does on
+**System**, while the overlay and the **GPU driver** rows still name the picked driver. The driver that really
+answered shows in two places ([where they are](#how-do-i-check-which-driver-a-game-really-used)):
+
+- The line **GPU and driver** in Settings › Help › **Readiness check**, and the GPU line in the **Details** of **Not
+  ready for this game**: they still end in "custom driver" and the picked driver's name, but the Vulkan version and
+  the driver before that are the phone's own. In the two reports below they read "Vulkan 1.1.128; driver ?" and
+  "Vulkan 1.3.128; driver Qualcomm Technologies Inc. Adreno Vulkan Driver". When T30 or T31 loaded, they named PurpleVK.
+- When the game runs, the log's line that starts with `[vk] driver:` names Qualcomm's driver, though it ends in
+  `custom (DM_VK_DRIVER)`.
+
+The cause found so far: a driver package that needs a newer Android than the phone runs. Android cannot load it, and
+the part of the app that loads custom drivers then opens the phone's own driver instead without telling the app. So
+no message shows, and the log has no line that ends in `the system driver is used`.
+
+Known so far: T29 and T31v1 from **Mr. Purple Turnip**, which need Android 16. On Android 15 and older, pick T31
+instead of T31v1, and T30 instead of T29, then check the line again.
+
+Found from the packages' files and two reports (2026-12-11), not run on a device. The driver libraries in T29 and
+T31v1 use three system functions that came with Android 16; those in T30 and T31 use none newer than Android 11. Both
+phones run Android 13: on a realme RMX3708, T29 and T31v1 gave the phone's own driver and T30 loaded; on an AYN Thor,
+T31v1 gave it and T31 loaded.
+
 ### What do the Readiness check and the Graphics self-test tell me?
 
 Settings › Help › **Readiness check** ("Can this phone run your games?") checks the device (Android, memory, file
