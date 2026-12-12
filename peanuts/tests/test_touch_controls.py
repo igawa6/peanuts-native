@@ -31,7 +31,8 @@ class Wiring(unittest.TestCase):
         # the old keys are read for the move-over and never written or removed; only a game's own layout is ever removed (Reset › This game)
         self.assertIn('prefs().getString("group" + k + "@" + prof, null)', t)
         self.assertEqual(re.findall(r'put\w+\("group', t), [])
-        self.assertEqual(re.findall(r'(?:edit\(\)|\be)\.remove\((?!gameKey\))', t), [])   # prefs: only a game's own layout is ever removed
+        # prefs: only a game's own layout is ever removed, and the pref of its other named layouts once it holds none (usePresets)
+        self.assertEqual(re.findall(r'(?:edit\(\)|\be)\.remove\((?!gameKey\)|Presets\.key\(titleId\)\))', t), [])
         self.assertIn('putString("picture@" + prof', t)
         # a layout that cannot be read is kept as layout.bak and the move-over does not write over it
         self.assertIn('putString("layout.bak", s)', t)
@@ -112,6 +113,16 @@ class Wiring(unittest.TestCase):
         # a .pnc's designs replacing one of the player's own are named before anything changes
         self.assertIn('List<String> designs = Pnc.replacedDesigns(b, prefs().getAll());', page)
 
+    def test_game_layouts_by_name(self):
+        t = VIEW.read_text(encoding='utf-8')
+        # in a game, This game / All games opens the layouts: for all games, or one of the game's own by name (Presets), Save as..., Remove
+        self.assertIn('} else if (k == T_SCOPE) layoutsDialog();', t)
+        self.assertIn('usePresets(Presets.use(s, names.get(k - 1)));', t)
+        self.assertIn('.setNeutralButton("Save as…", (d, w) -> saveAsDialog())', t)
+        # the one in use stays the game's own layout (every reader unchanged), the others in presets@<title ID>
+        self.assertIn('(s.active == null ? e.remove(gameKey) : e.putString(gameKey, s.active.write())).commit();', t)
+        self.assertIn('(others == null ? e.remove(Presets.key(titleId)) : e.putString(Presets.key(titleId), others)).commit();', t)
+
     def test_editor_backdrop(self):
         t = VIEW.read_text(encoding='utf-8')
         game = (VIEW.parent / 'GameActivity.java').read_text(encoding='utf-8')
@@ -131,6 +142,9 @@ class Wiring(unittest.TestCase):
         self.assertIn('controls.setBackdrop(EditorBackdrop.load(this, titleId));', editor)
         self.assertIn('preview.setBackdrop(EditorBackdrop.load(this, titleId));', page)
         self.assertIn('row("picture", "Editor background", backdropLabel(), v -> backdrop())', page)
+        # a .pnc carries the player's own background picture; one that does not decode on import leaves the last game played
+        self.assertIn('Pnc.collect(all, p, Skins.root(this), new File(EditorBackdrop.dir(this), "own.jpg"))', page)
+        self.assertIn('if (b.backdrop != null && !EditorBackdrop.own(this, b.backdrop) && EditorBackdrop.OWN.equals(edits.get(EditorBackdrop.PREF)))', page)
 
     def test_look_and_colours(self):
         t = VIEW.read_text(encoding='utf-8')
@@ -159,7 +173,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('for (Runnable s : sliders) s.run();', page)
         # Export always writes our format as .pnc, everything of the controller; Import takes several files at once (a profile and its skin)
         self.assertIn('.putExtra(Intent.EXTRA_TITLE, TouchColors.layout(this).name + ".pnc"), EXPORT)', page)
-        self.assertIn('Pnc.write(Pnc.collect(all, p, Skins.root(this)), out);', page)
+        self.assertIn('Pnc.write(Pnc.collect(all, p, Skins.root(this), new File(EditorBackdrop.dir(this), "own.jpg")), out);', page)
         self.assertIn('.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), IMPORT)', page)
         self.assertNotIn('".json"', page)
         self.assertNotIn('OverlayImport', page)   # read into our format by Pnc, never kept as it came
@@ -248,7 +262,7 @@ class TouchJvm(unittest.TestCase):
             src = [str(p) for p in sorted(TOUCH.glob('*.java'))] + [str(JSON)] + [str(p) for p in sorted(TESTS.glob('*.java'))]
             c = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d, *src], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
-            for name, args in (('ControlsDocJvmTest', []), ('LegacyLayoutJvmTest', [str(SNAPSHOTS)]), ('EditorModelJvmTest', []), ('ControllerSettingsJvmTest', []), ('GameLayoutsJvmTest', []), ('ColorsJvmTest', []), ('AutoHideJvmTest', []), ('OverlayImportJvmTest', []), ('Armsx2ImportJvmTest', []), ('PncJvmTest', []), ('PncRoundTripJvmTest', []), ('SkinZipJvmTest', [])):
+            for name, args in (('ControlsDocJvmTest', []), ('LegacyLayoutJvmTest', [str(SNAPSHOTS)]), ('EditorModelJvmTest', []), ('ControllerSettingsJvmTest', []), ('GameLayoutsJvmTest', []), ('ColorsJvmTest', []), ('AutoHideJvmTest', []), ('OverlayImportJvmTest', []), ('Armsx2ImportJvmTest', []), ('PncJvmTest', []), ('PncRoundTripJvmTest', []), ('PresetsJvmTest', []), ('SkinZipJvmTest', [])):
                 with self.subTest(name):
                     r = subprocess.run(['java', '-cp', d, 'dev.peanuts.touch.' + name, *args], capture_output=True, text=True)
                     self.assertEqual(r.returncode, 0, r.stderr)

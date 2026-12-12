@@ -407,7 +407,7 @@ public final class TouchPage extends Activity {
             boolean ok = false;
             try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                 if (out == null) throw new IOException("no stream");
-                Pnc.write(Pnc.collect(all, p, Skins.root(this)), out);
+                Pnc.write(Pnc.collect(all, p, Skins.root(this), new File(EditorBackdrop.dir(this), "own.jpg")), out);   // with the editor's own background
                 ok = true;
             } catch (IOException | SecurityException | IllegalArgumentException e) {
                 android.util.Log.w("nxnative", "on-screen controls: export failed: " + e);
@@ -531,8 +531,11 @@ public final class TouchPage extends Activity {
                     SkinZip.commit(root, k);
                     folders.put(s.getKey(), k.folder);
                 }
+                Map<String, Object> edits = Pnc.edits(b, now, all, folders);
+                if (b.backdrop != null && !EditorBackdrop.own(this, b.backdrop) && EditorBackdrop.OWN.equals(edits.get(EditorBackdrop.PREF)))
+                    edits.put(EditorBackdrop.PREF, EditorBackdrop.GAME);   // its picture did not decode: the last game played instead
                 SharedPreferences.Editor e = prefs().edit();
-                for (Map.Entry<String, Object> x : Pnc.edits(b, now, all, folders).entrySet()) {
+                for (Map.Entry<String, Object> x : edits.entrySet()) {
                     Object v = x.getValue();
                     if (v == null) e.remove(x.getKey());
                     else if (v instanceof Float) e.putFloat(x.getKey(), (Float) v);

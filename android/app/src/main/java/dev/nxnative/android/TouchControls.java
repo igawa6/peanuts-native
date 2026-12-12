@@ -34,6 +34,7 @@ import dev.peanuts.touch.Defaults;
 import dev.peanuts.touch.EditorModel;
 import dev.peanuts.touch.GameLayouts;
 import dev.peanuts.touch.LegacyLayout;
+import dev.peanuts.touch.Presets;
 
 /**
  * The on-screen controls over the game's SurfaceView: a virtual Pro Controller drawn by the launcher and driven by the host. The view places each control from the
@@ -649,6 +650,60 @@ final class TouchControls extends View {
     }
 
     /** The editor starts again from what this screen draws now (its Undo with it): after This game / All games, or Reset › This game */
+    /**
+     * The editor's This game / All games button in a game: which layout it edits and the game draws. For all games, or one of the game's own layouts by name
+     * (Presets: the one in use is its own layout, the others wait in presets@<title ID>); Save as… keeps the game's layout under a new name and edits that
+     * one; Remove takes the game's layout in use away and uses the next by name (never the only one)
+     */
+    private void layoutsDialog() {
+        if (!(getContext() instanceof Activity) || gameKey == null || titleId == null) { switchScope(); return; }
+        editor.okBar(); saveEdits();
+        Presets.Set s = presets();
+        List<String> names = Presets.names(s);
+        String[] items = new String[names.size() + 1];
+        items[0] = "For all games";
+        for (int k = 0; k < names.size(); k++) items[k + 1] = names.get(k);
+        int at = !forGame || s.active == null ? 0 : names.indexOf(s.active.name) + 1;
+        dev.peanuts.ui.Sheet sh = new dev.peanuts.ui.Sheet(getContext());
+        sh.setTitle("Layout to edit").setSingleChoiceItems(items, at, (d, k) -> {
+            d.dismiss();
+            if (k == 0) { if (forGame) switchScope(); return; }
+            usePresets(Presets.use(s, names.get(k - 1)));
+        }).setNeutralButton("Save as…", (d, w) -> saveAsDialog()).setNegativeButton("Close", null);
+        if (forGame && s.active != null && !s.others.isEmpty())
+            sh.setPositiveButton("Remove", (d, w) -> Ui.confirmDanger((Activity) getContext(), "Remove the layout " + s.active.name + "?",
+                    "This game uses its layout " + Presets.remove(s).active.name + " instead.", "Remove", () -> usePresets(Presets.remove(s))));
+        sh.show();
+    }
+
+    /** This game's layouts as kept now */
+    private Presets.Set presets() { return new Presets.Set(readDoc(gameKey), Presets.read(prefs().getString(Presets.key(titleId), null))); }
+
+    /** Save as…: the layout this game draws now (its own, or what the screen draws from the layout for all games) under a new name, then edited */
+    private void saveAsDialog() {
+        android.widget.EditText name = new android.widget.EditText(getContext());
+        name.setSingleLine();
+        name.setHint("For example Racing");
+        new dev.peanuts.ui.Sheet(getContext()).setTitle("Save this game's layout as").setView(name)
+                .setPositiveButton("Save", (d, w) -> {
+                    Presets.Set s = presets();
+                    ControlsDoc now = s.active != null ? s.active : GameLayouts.with(null, prof, ControlsDoc.copy(editor.controls()));   // none yet: this screen
+                    usePresets(Presets.saveAs(s, now, name.getText().toString()));
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    /** A game's layouts kept (the one in use as its own layout, the others in presets@), drawn and edited at once */
+    private void usePresets(Presets.Set s) {
+        SharedPreferences.Editor e = prefs().edit();
+        (s.active == null ? e.remove(gameKey) : e.putString(gameKey, s.active.write())).commit();
+        String others = Presets.write(s.others);
+        (others == null ? e.remove(Presets.key(titleId)) : e.putString(Presets.key(titleId), others)).commit();
+        game = s.active == null ? null : readDoc(gameKey);
+        forGame = true;
+        restartEditor();
+        note("on-screen controls: this game's layout " + (s.active == null ? "(none)" : s.active.name) + ", " + s.others.size() + " more kept");
+    }
+
     private void restartEditor() {
         boolean grid = editor.grid;
         editor = null; relayout();
@@ -915,7 +970,7 @@ final class TouchControls extends View {
         if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if (k == T_SCOPE && !host) {   // Settings' editor (a game's page too, which edits that game's layout): Try, and back to moving
             trying = !trying; editor.okBar(); Arrays.fill(pressed, 0); Arrays.fill(sticks, 0);
-        } else if (k == T_SCOPE) switchScope();
+        } else if (k == T_SCOPE) layoutsDialog();   // in a game: the layout for all games, or one of the game's own (Presets)
         else if (k == T_UNDO) { if (editor.undo()) { relayout(); saveEdits(); } }
         else if (k == T_GRID) { editor.grid = !editor.grid; prefs().edit().putBoolean("grid", editor.grid).commit(); }
         else if (k == T_BUTTONS) buttonsDialog(null);
