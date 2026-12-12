@@ -739,3 +739,10 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Change:** `dm/peanuts/peanuts_memory_probe.h` allocates a buffer with guest usage and the selected guest memory type, writes through an ordinary map, remaps at an aligned reserved address, checks both ends, writes back and verifies those bytes through another ordinary map. Both readiness and launch test advertised support. Failure tries the existing exported-memory alias probe; only a passing alias is selected. Without either path, readiness fails with `memory.placedProbe` instead of reporting the advertised feature as usable. A small successful probe does not promise every larger allocation or guest address will map.
 - **Checks:** `python3 -m unittest peanuts.tests.test_placed_memory_probe`; `python3 dm/tools/tests/test_android_readiness.py`. Mock drivers cover rejected remaps, wrong addresses, lost bytes, initial-map and unmap failures, cleanup and a valid remap. Readiness checks cover a failed advertised feature and a tested alias rescuing it. The probe passed during a Three Houses launch on AYN Thor/Turnip V39; no Mali device was available, so neither a working Mali fallback nor corrected Sword rendering is claimed.
 <!-- PEANUTS end -->
+
+### Relocate the legacy SDK thread-stack allocator
+
+- **Symptom:** The game aborts when its first worker thread tries to map a stack outside the Android guest reservation.
+- **Cause:** SDK 0.12.17 sets fixed stack bounds before the stack-region GetInfo types existed.
+- **Fix:** After Horizon startup, use the host stack reservation only if the exported resource manager lies in writable SDK data and the initialized page bounds and guard match the legacy layout.
+- **Found on:** Minecraft: Story Mode - The Complete Adventure 1.0.0.
