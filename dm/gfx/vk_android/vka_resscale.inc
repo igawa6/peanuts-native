@@ -105,6 +105,7 @@ static int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int s
               if (up) im->rs_no = 1;
               return 0; }
     vka_img_barrier(cb, n->img, n->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+    if (up && im->alias_ok) alias_read_locked(im, cb);   // the blit below consumes the latest 1x content
     const char *content = "cleared (nothing drawn into it yet)";
     int color = im->f.kind == 0, blit = im->gpu_owned && rs_blit_ok(im->f.vk);
     if (blit) {   // what the GPU drew, at the new size
@@ -130,6 +131,7 @@ static int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int s
     VkImage oi = im->img; vka_imem om = im->m; void *ov = im->views; uint64_t ob = im->bytes; uint32_t ow = im->w, oh = im->h;
     im->img = n->img; im->m = n->m; im->views = NULL; im->usage = n->usage; im->cflags = n->cflags; im->nvf = n->nvf; memcpy(im->vf, n->vf, sizeof im->vf); im->bytes = n->bytes; im->fl = n->fl;
     im->w = n->w; im->h = n->h; im->pool_fit = n->pool_fit; im->rsc = (uint8_t)(up != 0);
+    if (up && im->alias_ok) alias_forget_locked(im);   // a later downscale cannot recover this version's exact bytes
     n->img = oi; n->m = om; n->views = ov; n->bytes = 0; n->w = ow; n->h = oh; g_img_bytes -= ob;
     if (om.z) vka_imem_zowned();   // (it left the zeroed memory it shared: the new image has its own)
     if (im->holds) { n->zold = im->zold; im->zold = n; }   // (a holder may have recorded commands that read the old image, or read im->img unlocked on the recording thread: it stays until they let go)

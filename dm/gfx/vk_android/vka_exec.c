@@ -923,12 +923,12 @@ static void rt_range(const vka_img *im, const view_t *v, int has_v, uint32_t *lv
     if (*l0 + *nl > all) *nl = *l0 < all ? all - *l0 : 0;
 }
 // A clear of part of a level: one dynamic-rendering pass over the attachment, vkCmdClearAttachments in the rectangle
-static void clear_rect(vka_img *im, VkFormat fmt, VkImageAspectFlags asp, uint32_t lv, uint32_t l0, uint32_t nl, VkRect2D rc, const VkClearValue *val) {
+static int clear_rect(vka_img *im, VkFormat fmt, VkImageAspectFlags asp, uint32_t lv, uint32_t l0, uint32_t nl, VkRect2D rc, const VkClearValue *val) {
     int color = asp == VK_IMAGE_ASPECT_COLOR_BIT;
     if (!(im->usage & (color ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT))) {
-        VRED_ONCE("partial clear of a texture that cannot be an attachment (serial %llu format %#x)", (unsigned long long)im->serial, im->d.format); return; }
+        VRED_ONCE("partial clear of a texture that cannot be an attachment (serial %llu format %#x)", (unsigned long long)im->serial, im->d.format); return 0; }
     VkImageView view = vka_view(im, fmt, nl > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, im->aspect, lv, 1, l0, nl, NULL);
-    if (!view) return;
+    if (!view) return 0;
     uint32_t w, h; level_size(im, lv, &w, &h);
     VkRenderingAttachmentInfo a = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
     VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {w, h}}, .layerCount = nl, .colorAttachmentCount = color, .pColorAttachments = color ? &a : NULL,
@@ -937,6 +937,7 @@ static void clear_rect(vka_img *im, VkFormat fmt, VkImageAspectFlags asp, uint32
     VkClearAttachment ca = {asp, 0, *val}; VkClearRect cr = {rc, 0, nl};
     vk.vkCmdClearAttachments(g_cb, 1, &ca, 1, &cr);
     vk.vkCmdEndRendering(g_cb);
+    return 1;
 }
 static int scissored(const vka_img *im, uint32_t lv, VkRect2D *rc) {   // 1 = the scissor leaves part of the level out; rc = what is left (may be empty)
     uint32_t w, h; level_size(im, lv, &w, &h);
@@ -959,6 +960,7 @@ static int clear_in_pass(const vka_pclear *c) {
 }
 void vka_clear_outside(const vka_pclear *c) {
     vka_img *im = c->im; VkClearValue val = c->out;
+    if (c->ci >= 0 && !c->whole) vka_tex_alias_read(im, g_cb);
     // PEANUTS begin: a colour clear through a colour view of a D16 or D32F texture is a depth clear to the red value
     if (c->ci >= 0 && im->f.kind == 3 && (im->f.vk == VK_FORMAT_D16_UNORM || im->f.vk == VK_FORMAT_D32_SFLOAT)) {
         float d = c->out.color.float32[0]; VkClearValue z; memset(&z, 0, sizeof z); z.depthStencil.depth = d > 0 ? (d < 1 ? d : 1) : 0;
@@ -972,16 +974,18 @@ void vka_clear_outside(const vka_pclear *c) {
         return;
     }
     // PEANUTS end
+    int written = 1;
     if (c->ci >= 0) {
         int is3d = im->d.target == NVN_TEXTURE_TARGET_3D, some = is3d && (c->l0 || c->nl < vka_img_slices(im, c->lv));   // some of a 3D texture's slices: through a 2D-array view of them
         if (c->whole && c->fmt == im->f.vk && !some) {
             VkImageSubresourceRange rg = {VK_IMAGE_ASPECT_COLOR_BIT, c->lv, 1, is3d ? 0 : c->l0, is3d ? 1 : c->nl};
             vk.vkCmdClearColorImage(g_cb, im->img, VK_IMAGE_LAYOUT_GENERAL, &val.color, 1, &rg);
-        } else clear_rect(im, c->fmt, VK_IMAGE_ASPECT_COLOR_BIT, c->lv, c->l0, c->nl, c->rc, &val);
+        } else written = clear_rect(im, c->fmt, VK_IMAGE_ASPECT_COLOR_BIT, c->lv, c->l0, c->nl, c->rc, &val);
     } else {
         if (c->whole) { VkImageSubresourceRange rg = {c->asp, c->lv, 1, c->l0, c->nl}; vk.vkCmdClearDepthStencilImage(g_cb, im->img, VK_IMAGE_LAYOUT_GENERAL, &val.depthStencil, 1, &rg); }
         else clear_rect(im, im->f.vk, c->asp, c->lv, c->l0, c->nl, c->rc, &val);
     }
+    if (c->ci >= 0 && written) vka_tex_alias_written(im);
     // PEANUTS begin: scope clear-outside barrier to transfer or attachment writes
     int whole = c->ci >= 0 ? (c->whole && c->fmt == im->f.vk && !(im->d.target == NVN_TEXTURE_TARGET_3D && (c->l0 || c->nl < vka_img_slices(im, c->lv)))) : c->whole;
     if (whole) vka_barrier_stages(g_cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -1010,10 +1014,16 @@ static void clear_color(const p_clear_color *c) {
     vka_fmt fl = f; fl.srgb = 0;   // in a pass the attachment is the sRGB view: the clear colour stays linear there
     vka_pclear pc = {c->index, im, f.vk, VK_IMAGE_ASPECT_COLOR_BIT, lv, l0, nl, rc, !part, {.color = color_value(&f, c->rgba)}, {.color = color_value(&fl, c->rgba)}};
     if (atomic_load_explicit(&vka_rb_track, memory_order_relaxed) && !im->is_video) vka_rb_color = (uint8_t)(1 + (f.srgb != 0));   // PEANUTS: texture readback: a colour clear counts as a use as a colour target, as a pass does (noted with the write on the next line: vka_readback.inc)
-    vka_img_written(im); g_stat_ops++;
+    vka_img_note_clear(im); g_stat_ops++;
     // PEANUTS: a channel-masked clear is drawn outside the pass (color_masked)
     uint32_t has = fmt_chan_mask(f.view);   // PEANUTS: a mask that covers every channel of the format is a whole clear
-    if ((c->mask & has) != has) { vka_rp_end(); color_masked(im, f.vk, f.kind, lv, l0, nl, rc, c->mask, &pc.out.color); vka_barrier(g_cb); return; }
+    if ((c->mask & has) != has) {
+        vka_rp_end();
+        vka_tex_alias_read(im, g_cb);
+        if (color_masked(im, f.vk, f.kind, lv, l0, nl, rc, c->mask, &pc.out.color)) vka_tex_alias_written(im);
+        vka_barrier(g_cb);
+        return;
+    }
     int inpass = clear_in_pass(&pc); if (!inpass) vka_clear_outside(&pc);
     if (g_rcl > 0 && im->d.target == NVN_TEXTURE_TARGET_3D) { g_rcl--; VLOG("rc 3d clear: frame %llu serial %llu %ux%ux%u fmt %#x level %u slices %u+%u of %u, %s, %s, rgba %g %g %g %g", (unsigned long long)g_frame, (unsigned long long)im->serial,
         im->w, im->h, vka_img_slices(im, 0), t->d.format, lv, l0, nl, vka_img_slices(im, lv), part ? "scissored" : "whole", inpass ? "in the pass" : "outside", c->rgba[0], c->rgba[1], c->rgba[2], c->rgba[3]); }   // DM_VK_RC_LOG
@@ -1189,18 +1199,24 @@ static void clear_tex(const p_clear_tex *c) {
         int32_t x0 = c->r.xoffset > 0 ? c->r.xoffset : 0, y0 = c->r.yoffset > 0 ? c->r.yoffset : 0;
         int64_t x1 = (int64_t)c->r.xoffset + c->r.width, y1 = (int64_t)c->r.yoffset + c->r.height; if (x1 > w) x1 = w; if (y1 > h) y1 = h;
         if (x1 <= x0 || y1 <= y0) return;
-        color_masked(im, f.vk, f.kind, lv, l0, nl, (VkRect2D){{x0, y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}}, c->mask, &val.color);
-        vka_img_written(im); g_stat_ops++;
+        vka_tex_alias_read(im, g_cb);
+        int written = color_masked(im, f.vk, f.kind, lv, l0, nl, (VkRect2D){{x0, y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}}, c->mask, &val.color);
+        if (written) vka_img_written(im); else vka_img_note_clear(im);
+        g_stat_ops++;
         vka_barrier(g_cb);
         return;
     }
     // PEANUTS end
-    if (c->r.xoffset == 0 && c->r.yoffset == 0 && (uint32_t)c->r.width >= w && (uint32_t)c->r.height >= h && f.vk == im->f.vk && (!is3d || (!l0 && nl == all))) {
+    int whole = c->r.xoffset == 0 && c->r.yoffset == 0 && (uint32_t)c->r.width >= w && (uint32_t)c->r.height >= h;
+    int written = 1;
+    if (!whole) vka_tex_alias_read(im, g_cb);
+    if (whole && f.vk == im->f.vk && (!is3d || (!l0 && nl == all))) {
         VkImageSubresourceRange rg = {VK_IMAGE_ASPECT_COLOR_BIT, lv, 1, is3d ? 0 : l0, is3d ? 1 : nl}; vk.vkCmdClearColorImage(g_cb, im->img, VK_IMAGE_LAYOUT_GENERAL, &val.color, 1, &rg);
-    } else clear_rect(im, f.vk, VK_IMAGE_ASPECT_COLOR_BIT, lv, l0, nl, (VkRect2D){{c->r.xoffset, c->r.yoffset}, {(uint32_t)c->r.width, (uint32_t)c->r.height}}, &val);
+    } else written = clear_rect(im, f.vk, VK_IMAGE_ASPECT_COLOR_BIT, lv, l0, nl, (VkRect2D){{c->r.xoffset, c->r.yoffset}, {(uint32_t)c->r.width, (uint32_t)c->r.height}}, &val);
     if (g_rcl > 0 && is3d) { g_rcl--; VLOG("rc 3d cleartexture: frame %llu serial %llu %ux%ux%u fmt %#x level %u slices %u+%u of %u, rect %d,%d %dx%d, %s, value %08x %08x %08x %08x", (unsigned long long)g_frame, (unsigned long long)im->serial,
         im->w, im->h, vka_img_slices(im, 0), c->tex->d.format, lv, l0, nl, all, c->r.xoffset, c->r.yoffset, c->r.width, c->r.height, f.vk == im->f.vk ? "own format" : "view format", val.color.uint32[0], val.color.uint32[1], val.color.uint32[2], val.color.uint32[3]); }   // DM_VK_RC_LOG
-    vka_img_written(im); g_stat_ops++;
+    if (written) vka_img_written(im); else vka_img_note_clear(im);
+    g_stat_ops++;
     vka_barrier(g_cb);
 }
 
@@ -1247,7 +1263,10 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
     for (int z = 0; z < (is3d ? 1 : nz) && n < 64; z++)
         rg[n++] = (VkBufferImageCopy){(bounce ? s.off : o) + (is3d ? 0 : z * img), (uint32_t)(row / f->bpb * f->bw), (uint32_t)(img / row * f->bh),
             {asp, lv, is3d ? 0 : l0 + (uint32_t)c->r.zoffset + (uint32_t)z, 1}, {c->r.xoffset, c->r.yoffset, is3d ? c->r.zoffset : 0}, {(uint32_t)c->r.width, (uint32_t)c->r.height, is3d ? (uint32_t)nz : 1}};
-    if (to_tex) { vk.vkCmdCopyBufferToImage(g_cb, bounce ? s.buf : b, im->img, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, rg); vka_img_written(im);
+    if (to_tex) {
+        if (c->r.xoffset || c->r.yoffset || (uint32_t)c->r.width != im->w || (uint32_t)c->r.height != im->h)
+            vka_tex_alias_read(im, g_cb);
+        vk.vkCmdCopyBufferToImage(g_cb, bounce ? s.buf : b, im->img, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, rg); vka_img_written(im);
         // PEANUTS(upstream-candidate): LEGO CITY UNDERCOVER moves texture storage with GPU buffer copies and the copy's result was only in the VkImage: the same bytes into the block-linear storage, in queue order
         if (!is3d) for (int z = 0; z < nz; z++) if (!vka_tex_b2t_mirror(g_cb, im, c->tex, lv_game, l0 + (unsigned)(c->r.zoffset + z), &c->r, bounce ? s.buf : b, (bounce ? s.off : o) + (VkDeviceSize)z * img, row, row * rows)) break;
     }
@@ -1423,6 +1442,9 @@ static void copy_t2t(const p_copy_t2t *c) {
     int s3 = s->depth > 1, d3 = d->depth > 1, nz = c->sr.depth > 0 ? c->sr.depth : 1;
     VkImageSubresourceLayers ss = {sa, sl, s3 ? 0 : sz0 + (uint32_t)c->sr.zoffset, s3 ? 1 : (uint32_t)nz}, ds = {sa, dl, d3 ? 0 : dz0 + (uint32_t)c->dr.zoffset, d3 ? 1 : (uint32_t)nz};
     if (ss.baseArrayLayer + ss.layerCount > s->layers || ds.baseArrayLayer + ds.layerCount > d->layers) { VRED_ONCE("texture copy layers out of range"); return; }
+    if (c->dr.xoffset || c->dr.yoffset || (uint32_t)c->dr.width != d->w || (uint32_t)c->dr.height != d->h ||
+        (uint32_t)c->sr.width < d->w || (uint32_t)c->sr.height < d->h)
+        vka_tex_alias_read(d, g_cb);
     if (c->flags & DM_COPY_RESOLVE && s->samples > 1 && d->samples == 1) {
         // PEANUTS(upstream-candidate): Downsample resolves the part both textures have: the extent is the smaller of the two rectangles, kept inside both images' levels. The recording names
         // each whole texture (rec_downsample), and a game may resolve a larger multisample target into a smaller texture: Digimon Story Time Stranger keeps its 4x
@@ -1440,6 +1462,7 @@ static void copy_t2t(const p_copy_t2t *c) {
             VLOG("multisample resolve of %dx%d (serial %llu, %u samples) into %dx%d (serial %llu): the %lldx%lld both have", c->sr.width, c->sr.height, (unsigned long long)s->serial, s->samples,
                  c->dr.width, c->dr.height, (unsigned long long)d->serial, (long long)rw, (long long)rh); }
         VkImageResolve r = {ss, {c->sr.xoffset, c->sr.yoffset, 0}, ds, {c->dr.xoffset, c->dr.yoffset, 0}, {(uint32_t)rw, (uint32_t)rh, 1}};
+        if (rw != dw || rh != dh) vka_tex_alias_read(d, g_cb);
         if (sa == VK_IMAGE_ASPECT_COLOR_BIT) vk.vkCmdResolveImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
         // PEANUTS(upstream-candidate) begin: depth resolve via sampler2DMS draw (works on drivers that skip empty-pass dynamic rendering resolves, e.g. Adreno 512.676)
         else if (sa & VK_IMAGE_ASPECT_DEPTH_BIT) {
@@ -1476,6 +1499,7 @@ static void copy_t2t(const p_copy_t2t *c) {
                      c->sr.width, c->sr.height, rw, rh, (unsigned long long)s->serial, sw, sh, (unsigned long long)d->serial, dw, dh);
         }
         VkImageCopy r = {ss, {c->sr.xoffset, c->sr.yoffset, s3 ? c->sr.zoffset : 0}, ds, {c->dr.xoffset, c->dr.yoffset, d3 ? c->dr.zoffset : 0}, {rw, rh, (uint32_t)rz}};
+        if (rw != dw || rh != dh) vka_tex_alias_read(d, g_cb);
         vk.vkCmdCopyImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
         p_copy_t2t c_cl = *c; c_cl.sr.width = c_cl.dr.width = (int)rw; c_cl.sr.height = c_cl.dr.height = (int)rh;
         // PEANUTS(upstream-candidate): a copy mirrored into storage is not a GPU-only write to the destination.
@@ -1596,6 +1620,7 @@ static void dlss_eval(const p_dlss *o) {
     if (!ct || !ot) { VRED_ONCE("DLSS evaluation without an input colour or an output texture: skipped"); return; }
     vka_img *s = vka_tex_get(ct, g_cb), *d = vka_tex_get(ot, g_cb);
     if (!s || !d) return;
+    vka_tex_alias_read(s, g_cb);
     // PEANUTS: DM_RES_SCALE: an upscaler stand-in works in the texels the game sized its input and output for: both at 1x (vka_resscale.inc)
     if (vka_rs_on() && ((s->rsc && !vka_tex_rs_down(s, g_cb, RS_WHY_STANDIN)) || (d->rsc && !vka_tex_rs_down(d, g_cb, RS_WHY_STANDIN)))) { vka_rs_st.skip++; return; }
     if ((s->aspect & VK_IMAGE_ASPECT_COLOR_BIT) == 0 || (d->aspect & VK_IMAGE_ASPECT_COLOR_BIT) == 0 || d->f.bw > 1 || d->samples > 1) {
@@ -1617,6 +1642,7 @@ static void dlss_eval(const p_dlss *o) {
         if (iw <= 0 || ih <= 0 || ow <= 0 || oh <= 0) return;
     }
     vka_fmt cf, of;
+    if (dx || dy || (uint32_t)ow != d->w || (uint32_t)oh != d->h) vka_tex_alias_read(d, g_cb);
     if (!vka_fmt_of(ct->d.format, &cf)) cf = s->f;
     if (!vka_fmt_of(ot->d.format, &of)) of = d->f;
     const VkFormat sfmt = cf.vk == s->f.vk ? cf.view : VK_FORMAT_UNDEFINED;   // the texture's view format over its image (a format of its own: the image's view)
@@ -1633,6 +1659,7 @@ static void dlss_eval(const p_dlss *o) {
         f.c.src = ct; f.c.dst = ot; f.c.sr = (NVNcopyRegion){sx, sy, 0, iw, ih, 1}; f.c.dr = (NVNcopyRegion){dx, dy, 0, ow, oh, 1};
         f.depth = o->tex[DLSS_DEPTH]; f.motion = o->tex[DLSS_MOTION]; memcpy(f.jitter, o->jitter, sizeof f.jitter); memcpy(f.mv, o->mv, sizeof f.mv); f.reset = o->reset;
         vka_img *z = f.depth ? vka_tex_get(f.depth, g_cb) : NULL, *m = f.motion ? vka_tex_get(f.motion, g_cb) : NULL;
+        vka_tex_alias_read(m, g_cb);
         if (vka_rs_on()) { if (z && z->rsc && !vka_tex_rs_down(z, g_cb, RS_WHY_STANDIN)) z = NULL; if (m && m->rsc && !vka_tex_rs_down(m, g_cb, RS_WHY_STANDIN)) m = NULL; }   // PEANUTS: DM_RES_SCALE: its depth and motion at 1x too, or left out
         if (!o->base[DLSS_DEPTH][0] && !o->base[DLSS_DEPTH][1] && !o->base[DLSS_MOTION][0] && !o->base[DLSS_MOTION][1] && vka_dlss_fsr3(g_cb, s, sfmt, d, enc, z, m, &f)) { vka_img_written(d); g_stat_ops++; return; }
         mode = 2;

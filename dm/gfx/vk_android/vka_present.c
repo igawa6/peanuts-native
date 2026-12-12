@@ -1212,6 +1212,8 @@ uint64_t vka_present_reserve(void) {
 }
 void vka_present_fill(uint64_t tk, const tex_t *t, double period_s, const int crop[4], vka_img *pin) {   // PEANUTS(upstream-candidate): pin, taken on the game's thread before it can finalize the texture
     vka_perf_frame(period_s);
+    vka_img *repaired = vka_tex_alias_present(t);
+    if (repaired) { vka_tex_drop(pin); pin = repaired; }
     pthread_mutex_lock(&g_pmu);
     if (!g_thread_up || tk <= g_pq_fill) { pthread_mutex_unlock(&g_pmu); vka_tex_drop(pin); return; }   // PEANUTS(upstream-candidate): vka_tex_drop(pin)
     pq_item *it = &g_pq[(tk - 1) % PQ];

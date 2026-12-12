@@ -116,6 +116,7 @@ typedef struct {
     // The draw path's device facts: push descriptors (and how many a set may hold), vertex input dynamic state, robustness2's null descriptors, 8-bit indices,
     // instance-rate divisors, logic operations, dual-source blending, geometry and tessellation stages, depth clamp, fill mode lines, wide lines
     int imageless;   // imagelessFramebuffer (Vulkan 1.2): classic render passes need it (DM_VK_CLASSIC_RP)
+    int alias_sync;  // DM_VK_ALIAS_SYNC, fixed at device start
     int minmax;      // samplerFilterMinmax (Vulkan 1.2): NVN's min / max sampler reduction (vka_tex.c sampler_of)
     int draw_count;                                 // drawIndirectCount (Vulkan 1.2): an indirect-count multi-draw's count read by the GPU (vka_draw.c vka_mdi_gpu)
     int push_desc, vin_dyn, null_desc, idx8, divisor, logic_op, dual_src, geom, tess, depth_clamp, fill_lines, depth_bias_clamp, multi_vp, a2c;
@@ -235,7 +236,7 @@ VkCommandBuffer vka_up_begin(void);
 void vka_up_end(void);
 VkCommandBuffer vka_up_point(VkCommandBuffer cb);
 VkCommandBuffer vka_up_cur(VkCommandBuffer cb);
-void vka_up_flush(void);
+VkResult vka_up_flush(void);
 void vka_up_throttle(void);                         // waits while more than DM_VK_UPLOAD_INFLIGHT_MB of batch staging is in flight (no lock held)
 void vka_up_stats(uint64_t *batches, uint64_t *waits, double *wait_ms);
 VkCommandBuffer vka_rp_cb(void);                    // the replay's command buffer being recorded (vka_exec.c; NULL: none)
@@ -380,10 +381,15 @@ typedef struct vka_img {
     // through (1 linear, 2 sRGB); rb_holds: how many of its holds are a readback's (they read no field of it unlocked: img_storage_upgrade does not count them)
     uint64_t rb_gen, rb_fence, rb_pgen, rb_pfence, rb_frame; uint8_t rb_rt, rb_redrawn, rb_pok, rb_srgb; uint16_t rb_holds;
     uint32_t smap_n;   // PEANUTS: its entries in the serial map (vka_smap.h vksm_del_im), under g_tmu
+    uint64_t wseq, alias_fence;   // PEANUTS: alias content's write version and this image's write fence (under the texture lock)
+    uint64_t alias_vgen;          // the virtual pool's mapping generation at that write
+    uint64_t alias_retire;        // covers a present repair's upload batch
+    uint8_t alias_linked;
+    _Atomic uint8_t alias_ok, alias_stale;
 } vka_img;
 // The image family and texel buffer switches (DM_VK_IMG_FAMILY, DM_VK_TBUF_STATIC) leave these as they were: the sizes and the offset below are
 // the ones before them on 64-bit Android (arm64-v8a). A change of either struct for another reason updates the numbers
-_Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 792 && __builtin_offsetof(vka_img, gl_ahb) == 268), "vka_imem / vka_img layout");
+_Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 832 && __builtin_offsetof(vka_img, gl_ahb) == 268), "vka_imem / vka_img layout");
 // PEANUTS begin: resolution scale (DM_RES_SCALE, restart only): vka_resscale.h the arithmetic, vka_resscale.inc (in vka_tex.c) the images and what the rest is for
 #include "vka_resscale.h"
 #include "vka_imgdecl.h"   // PEANUTS: the formats its shader images declare (vka_shader.c, vka_draw.c)
@@ -422,6 +428,16 @@ static inline int vka_img_lv(const vka_img *im, uint32_t *lv) { if (!vksoft_lv(i
 static inline uint32_t vka_img_slices(const vka_img *im, uint32_t lv) { return im->d.target == NVN_TEXTURE_TARGET_3D ? (im->depth >> lv ? im->depth >> lv : 1) : im->layers; }
 vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb);   // the texture's image, made (and filled from guest memory, or cleared) on first use in cb; NULL = no image
 vka_img *vka_tex_get_src(const tex_t *t, VkCommandBuffer cb);   // PEANUTS: as vka_tex_get for a copy source (copy_t2t / texture → buffer): tracks CPU writes on first use under tex_dirty_upload
+extern _Atomic int vka_alias_pending;   // stale images, counted under the texture lock
+static inline int vka_tex_alias_any_pending(void) { return atomic_load_explicit(&vka_alias_pending, memory_order_relaxed) != 0; }
+int vka_tex_alias_reads(const int *ids, int n, VkCommandBuffer cb);   // dry check with cb == NULL, otherwise sync before the read
+int vka_tex_alias_read(vka_img *im, VkCommandBuffer cb);   // dry check with cb == NULL, otherwise outside a pass
+vka_img *vka_tex_alias_present(const tex_t *t);   // a held image if the present needed a repair
+void vka_tex_alias_written(vka_img *im);
+void vka_tex_alias_bind(int begin);   // actual descriptor binding, including late compute images
+void vka_tex_alias_writes_commit(void);
+void vka_img_note_clear_at(vka_img *im, const char *file, int line);   // bookkeeping for a colour clear that may still be deferred
+#define vka_img_note_clear(im) vka_img_note_clear_at(im, __FILE_NAME__, __LINE__)
 int vka_tex_mirror_mip(const p_copy_t2t *c, vka_img *s, vka_img *d);   // PEANUTS(upstream-candidate): a whole mip copied into both the image and its CPU backing
 uint64_t vka_tex_mem(int *n, uint64_t *gpu_written);   // bytes of image memory now: n images, of which gpu_written bytes the GPU wrote (the rest copies pool storage)
 void vka_tex_alias_stats(char *b, size_t n);        // image bytes by content (cleared, filled once, tracked) and how many of them could live on their pool storage

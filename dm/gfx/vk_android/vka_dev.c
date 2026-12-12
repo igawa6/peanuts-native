@@ -493,6 +493,8 @@ static int init_once(void) {
     if (!V.placed && !V.fd_alias) VRED("no placed maps or exported guest memory alias: guest memory stays anonymous and the GPU sees no memory pool");
     if (!swap) VRED("no VK_KHR_swapchain: nothing is presented");
     vka_rs_init();   // PEANUTS: DM_RES_SCALE, and the device's depth blits said in the log (vka_tex.c vka_resscale.inc)
+    V.alias_sync = VKA_ENV("DM_VK_ALIAS_SYNC", 0) != 0;
+    if (V.alias_sync) VLOG("DM_VK_ALIAS_SYNC: enabled");
     vka_present_init();
     return 1;
 }
@@ -1148,8 +1150,8 @@ VkCommandBuffer vka_up_point(VkCommandBuffer cb) {
     vka_up_flush();
     VkCommandBuffer nb = vka_up_begin(); return nb ? nb : up_fallback();
 }
-void vka_up_flush(void) {
-    if (g_ui < 0) return;
+VkResult vka_up_flush(void) {
+    if (g_ui < 0) return VK_SUCCESS;
     unsigned k = (unsigned)g_ui; g_ui = -1;
     VkCommandBuffer cb = g_ub[k].cb;
     vka_barrier(cb);   // everything the batch wrote, for every later submission on the queue
@@ -1175,6 +1177,7 @@ void vka_up_flush(void) {
     if (r) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("upload batch %llu: %d (its images keep what they held)", (unsigned long long)v, r); }
     g_ub[k].val = v; g_n_ubatch++;
     retire(1, v);
+    return r;
 }
 // Backpressure: the batches in flight hold at most DM_VK_UPLOAD_INFLIGHT_MB of staging (the oldest is waited for; the GPU runs them in queue order). Called where the
 // replay thread holds no lock (vka_tex_get after the table lock, chunk, the commit): the present and other threads that take the image table do not wait for the GPU

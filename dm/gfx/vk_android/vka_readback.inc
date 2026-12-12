@@ -214,9 +214,18 @@ static vka_img *rb_pick(rb_slot *s, VkImage *img, int *scaled, int *later) {
         if (!vka_rb_copyable(c[pk.index].format, rq->format)) { s->res.status = VKA_RB_UNSUPPORTED; im = NULL; }
         else if (!settled[pk.index]) { *later = 1; im = NULL; }   // made or first written in a batch not on the queue yet: the next present asks again
         else {
-            im->refs++; im->holds++; im->rb_holds++; im->last_frame = vka_frame(); im->last_fence = vka_fence_last();   // (as vka_tex_acquire, and counted as the readback's)
-            *img = im->img; *scaled = im->rsc;
-            s->res.addr = c[pk.index].addr; s->res.generation = c[pk.index].generation; s->res.bgra = c[pk.index].format >= VKA_RB_F_BGRA8;
+            // Read the same raw texel bytes from the newest submitted alias. Writing the selected
+            // image here would race recording of the next game's submission.
+            vka_img *src = alias_newer_locked(im);
+            uint64_t gen = c[pk.index].generation, src_gen = 0;
+            if (src && (src->alias_fence > q || !rb_settled_locked(src, q, &src_gen))) { *later = 1; im = NULL; }
+            else {
+                if (src) im = src;
+                im->refs++; im->holds++; im->rb_holds++; im->last_frame = vka_frame(); im->last_fence = vka_fence_last();
+                *img = im->img; *scaled = im->rsc;
+                s->res.addr = c[pk.index].addr; s->res.generation = gen > src_gen ? gen : src_gen;
+                s->res.bgra = c[pk.index].format >= VKA_RB_F_BGRA8;
+            }
         }
         if (pk.candidates > 1) rb_list_locked(rq, "more than one image matches", pk.candidates);
     } else {
