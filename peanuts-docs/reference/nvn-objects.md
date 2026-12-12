@@ -435,6 +435,13 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** `nvn_tex.c` recognizes either flag for linear sizing and excludes both from block-linear level offsets, GOB columns and sparse layout. `nvn_deswizzle_geom` rejects both. `tex_linear` uses the same calculated row pitch, including implicit alignment, as `GetStorageSize`. Render-target rows align to 128 bytes; ordinary linear rows align to 32. Explicit strides are preserved. `t_tex` covers the layout and `t_linear_readback` checks a GPU clear against padded CPU-visible rows.
 - **Found on:** [Persona 5 Royal](../../dm/games/01005CA01580E000/README.md#rendering): a 16x16 RGBA8 target with flags `0x44` and stride 128 needs 2 KB; block-linear sizing returned 1 KB.
 
+### Linear and video textures keep one mip level
+
+- **Symptom:** characters draw black or white and environment textures are missing in a game whose linear textures are sampled with mipmap filtering, beside a `[RED] linear texture with levels or layers ...: only level 0 uploaded` line per such texture.
+- **Cause:** a linear (or video) texture has no mip chain in guest memory: `upload_` uploads only level 0, but `img_create_` created the Vulkan image with the descriptor level count, so a mipmap-filtering sampler read levels that were never uploaded, and the upload logged the shape as wrong.
+- **Fix:** `img_create_` clamps `im->levels` to 1 for a video texture or one with `NVN_TEXTURE_FLAGS_LINEAR` or `NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET` (`vka_tex.c`), after the base-level shift, matching what the upload writes.
+- **Found on:** Atelier Ayesha: The Alchemist of Dusk DX (`0100D9D00EE8C000`, base 1.0.0), whose characters drew black or white until the clamp.
+
 ### Textures written with `nvnTextureWriteTexels`
 
 - **Symptom:** video frames, or a game's built-in default textures, are all zero.
