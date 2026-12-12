@@ -14,6 +14,7 @@
 #include "vka_t2tpath.h"
 #include "vka_qsched.h"
 #include "vka_skipwarn.h"
+#include "vka_rtown.h"
 #include "vka_warmnote.h"   // PEANUTS
 #include "vka_rcgpu.h"   // PEANUTS: DM_VK_RC_GPU
 #include <math.h>
@@ -1947,10 +1948,29 @@ static int mdi_rest(uint32_t op, const void *a, uint32_t size) {   // (a multi-d
     if (op == OP_DRAW_IDX) { if (size - 8 < sizeof(p_draw_idx)) return 0; const p_draw_idx *d = a; return d->mdi_cnt && d->mdi_i > 0 && vka_mdi_gpu(1, d->prim, d->mdi_n, d->mdi_stride); }
     return 0;
 }
+// Render targets owned by the replay. A SET_RT record carries snapshots of its texture objects in the game's command memory (hle_nvn.c tex_snap), and the queue keeps
+// the targets between submissions (qstate S, g_qs; the open pass R, its pending clears PC), as NVN does: Rhythm Heaven Groove sets its targets in one command buffer,
+// draws into them from a later one, and has reused the first one's memory by then, so the replay read other records as textures (impossible sizes refused by img_create_,
+// players drawn into nothing, a Turnip crash in vkCreateImage before that). Each target is copied here when its SET_RT is replayed, keyed by the object's bytes (its
+// serial among them): the same texture object gives the same pointer whichever record set it, so rt_same (pointer equality) now also finds the same targets set again by
+// another record, as vka_draw.c's R.rt comment means it to. A full table starts again (DM_VK_RTO_RESET, default 1); the old copies stay until the next fill, since the
+// pass, the pending clears and the queue state hold pointers into them and are all set again within frames. With DM_VK_RTO_RESET=0 a full table keeps the record's
+// pointers, as before
+static vkro g_rto;   // vka_rtown.h
+static const tex_t *rt_own(const tex_t *t) {
+    enum { CAP = 1 << 16 };
+    if (!g_rto.sz) vkro_init(&g_rto, sizeof *t, CAP);
+    int ev; const tex_t *o = vkro_get(&g_rto, t, g_rto.n < CAP || VKA_ENV("DM_VK_RTO_RESET", 1), &ev);
+    if ((ev & VKRO_STARTED) && (g_rto.fills <= 4 || !(g_rto.fills & 63))) VLOG("render target copies: the table was full (%d); started again (%u times)", CAP, g_rto.fills);
+    if (ev & VKRO_FULL) { static int once; if (!once++) VRED("render target copies: the table is full (%d); targets read from the game's command memory from now on", CAP); }
+    return o;
+}
+static void rt_own_all(p_set_rt *r) { for (int i = 0; i < 8; i++) r->color[i] = rt_own(r->color[i]); r->depth = rt_own(r->depth); }
 static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk holds where it goes on)
     for (;;) {
         op_hdr h; memcpy(&h, p, sizeof h);
         const void *a = p + 8;
+        p_set_rt srt; if (h.op == OP_SET_RT) { srt = *(const p_set_rt *)a; rt_own_all(&srt); a = &srt; }   // render targets owned by the replay (rt_own)
         if ((h.op == OP_DRAW || h.op == OP_DRAW_IDX) && h.size >= 8 && mdi_rest(h.op, a, h.size)) { p += h.size; continue; }
         if (g_memu_cover && !memu_allowed(h.op) && !(h.op == OP_BARRIER && memu_cross())) g_memu_cover = 0;   // (mesh draws through compute: the look-ahead stopped here)
         int bar_kept = 0;   // a game barrier taken inside the open pass (vka_rp_game_barrier): no pass end, no full barrier
@@ -2028,7 +2048,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         case OP_CLEAR_BUF: mdx_write(); if (g_cb) { const p_clear_buf *cb = a; vka_rw_pre(g_cb); buf_fill(cb->addr, cb->size, cb->value); vka_barrier(g_cb); vka_rw_point(g_cb, 'f', 0, cb->value, cb->addr); } break;
         case OP_COPY_B2B: mdx_write(); if (g_cb) { uint64_t s_, d, n; memcpy(&s_, a, 8); memcpy(&d, (const uint8_t *)a + 8, 8); memcpy(&n, (const uint8_t *)a + 16, 8); vka_rw_pre(g_cb); buf_copy(s_, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'c', 0, s_, d); } break;
         case OP_UPDATE_UB: mdx_write(); g_n_ub++; if (g_cb) { uint64_t d, n; memcpy(&d, a, 8); memcpy(&n, (const uint8_t *)a + 8, 8); if (!n) break; /* PEANUTS */ if (!vka_rp_ub_defer(d, n, (const uint8_t *)a + 16)) { vka_rp_end(); vka_ub_flush(); vka_disp_settle(g_cb); /* PEANUTS: flush outside-pass UBs and settle dispatches before fallback */ vka_rw_pre(g_cb); buf_update((const uint8_t *)a + 16, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'u', 0, n, d); } } break;
-        case OP_SET_RT: S.rt = *(const p_set_rt *)a; S.has_rt = 1; break;
+        case OP_SET_RT: { p_set_rt srt = *(const p_set_rt *)a; rt_own_all(&srt); S.rt = srt; S.has_rt = 1; break; }   // (rt_own)
         case OP_SCISSOR: S.sc = *(const p_scissor *)a; S.has_sc = 1; break;
         case OP_COPY_STRIDE: { const p_copy_stride *cs = a; if (cs->image) S.copy_img_stride = cs->stride; else S.copy_stride = cs->stride; break; }
         case OP_CLEAR_COLOR: if (!S.rc_skip && g_cb) clear_color(a); break;
