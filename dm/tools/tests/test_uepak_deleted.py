@@ -6,6 +6,8 @@ import struct
 import sys
 import tempfile
 import unittest
+import zlib
+from contextlib import closing
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -22,13 +24,21 @@ def fstr(s):
     return struct.pack('<i', len(b)) + b
 
 
-def pak(path, files, deleted=(), mount='../../../Gus/Content/'):
-    """A version 11 pak, index not encrypted, its files stored: {name: bytes} with their data after the 53-byte FPakEntry each, and deleted names in the directory index at INT32_MIN"""
+def pak(path, files, deleted=(), mount='../../../Gus/Content/', *, compress=False):
+    """An unencrypted version 11 pak with stored or single-block zlib members and optional deleted names."""
     data, enc, where = b'', b'', {}
     for name, body in files.items():
-        off = len(data); data += bytes(53) + body
+        off = len(data)
         where[name] = len(enc)
-        enc += struct.pack('<III', 1 << 29 | 1 << 30 | 1 << 31, off, len(body))   # offset, raw and stored size in 32 bits each; no blocks, not encrypted, stored
+        flags = 1 << 29 | 1 << 30 | 1 << 31  # 32-bit offset, raw size and stored size
+        if compress:
+            stored = zlib.compress(body)
+            data += bytes(53 + 4 + 16) + stored
+            flags |= 1 << 23 | 1 << 6 | (len(body) >> 11)  # zlib, one block, size in 2 KiB units
+            enc += struct.pack('<IIII', flags, off, len(body), len(stored))
+        else:
+            data += bytes(53) + body
+            enc += struct.pack('<III', flags, off, len(body))
     dirs = {}
     for name in [*files, *deleted]: dirs.setdefault(name.rsplit('/', 1)[0] + '/', []).append(name)
     dindex = struct.pack('<i', len(dirs))
@@ -40,7 +50,8 @@ def pak(path, files, deleted=(), mount='../../../Gus/Content/'):
     index += struct.pack('<iQQ', 1, doff, len(dindex)) + bytes(20)
     index += struct.pack('<i', len(enc)) + enc + struct.pack('<i', 0)   # no unencoded entries
     ioff = len(data); data += index
-    foot = bytes(16) + b'\x00' + struct.pack('<IIQQ', uepak.PAK_MAGIC, 11, ioff, len(index)) + bytes(20) + bytes(32 * 5)   # Unreal Engine 4.27's footer (magic 0xcc from the end)
+    methods = b'Zlib'.ljust(32 * 5, b'\0') if compress else bytes(32 * 5)
+    foot = bytes(16) + b'\x00' + struct.pack('<IIQQ', uepak.PAK_MAGIC, 11, ioff, len(index)) + bytes(20) + methods   # Unreal Engine 4.27's footer (magic 0xcc from the end)
     path.write_bytes(data + foot)
 
 
@@ -63,12 +74,26 @@ class DeletionRecords(unittest.TestCase):
         self.assertEqual(b.deleted, set())
         self.assertEqual(b.read('Maps/B.uexp'), b'base B')
 
+    def test_single_zlib_block_uses_exact_raw_size(self):
+        name = 'Maps/Single.uexp'
+        body = b'A' * 13753
+        pak(self.base, {name: body}, compress=True)
+        reader = uepak.Pak(str(self.base))
+        with closing(reader.f):
+            self.assertEqual(reader.read(name), body)
+
     def test_split_view_drops_deleted_paths(self):
         files = [(str(self.base), 'Gus/Content/Paks/' + self.base.name), (str(self.patch), 'Gus/Content/Paks/' + self.patch.name)]
         jobs, taken = ss.ue_legacy_jobs(files)
         scanned = {(Path(p).name, n) for p, _, (tag, names, *_) in jobs for n in names}
         self.assertEqual(scanned, {(self.patch.name, 'Maps/A.uexp'), (self.base.name, 'Maps/C.uexp')})   # A from the patch, B deleted by it, C from the base
         self.assertEqual(taken, {str(self.base), str(self.patch)})
+
+    def test_split_skips_only_known_asset_paks(self):
+        pak(self.base, {'Audio/A.wem': b'audio', 'Audio/B.bnk': b'bank'})
+        pak(self.patch, {'Bulk/A.ubulk': b'bulk', 'Other/A.bnsh': b'shader'})
+        files = [(str(p), p.name) for p in (self.base, self.patch)]
+        self.assertEqual(ss.ue_legacy_jobs(files), ([], {str(self.base)}))
 
 
 if __name__ == '__main__':

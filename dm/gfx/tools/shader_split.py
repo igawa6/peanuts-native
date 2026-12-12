@@ -3166,11 +3166,29 @@ def ue_legacy_jobs(files, parts=64, mains=(), names=None):   # PEANUTS(upstream-
     def key(p):
         try: return key_of(p)
         except (OSError, ValueError, struct.error): return None
-    def inline(p):
-        try: return uepak.inline_shaders(p, key(p)) is True
-        except (OSError, ValueError, struct.error): return False
-    paks = [(p, r) for p, r in files if p.endswith('.pak') and inline(p)]
-    if not paks: return [], set()
+    paks, asset_only = [], set()
+    for p, r in files:
+        if not p.endswith('.pak'): continue
+        try:
+            pak_key = key(p)
+            inline = uepak.inline_shaders(p, pak_key)
+            if inline is True:
+                paks.append((p, r))
+            elif inline is None:
+                # Confirm the member types before keeping a large audio or bulk-data
+                # pak out of the generic whole-file scan.
+                with open(p, 'rb') as stream:
+                    encrypted, _, _, _, version = uepak.footer(stream)
+                if version == 11 and not encrypted:
+                    pk = uepak.Pak(p)
+                    try:
+                        if pk.files and all(os.path.splitext(n)[1].lower() in {'.wem', '.bnk', '.ubulk'} for n in pk.files):
+                            asset_only.add(p)
+                    finally:
+                        pk.f.close()
+        except (OSError, ValueError, struct.error):
+            continue
+    if not paks: return [], asset_only
     view, keys, mounts = {}, {}, {}   # PEANUTS(upstream-candidate): mounts for targeted member matching
     for p, r in sorted(paks, key=lambda x: (x[1].endswith('_P.pak'), x[1])):   # patch paks last, so they replace; one view per pak folder (one per version given)
         try:   # all of a pak's names or none: a patch pak read halfway would still replace the base pak's files
@@ -3188,7 +3206,7 @@ def ue_legacy_jobs(files, parts=64, mains=(), names=None):   # PEANUTS(upstream-
             view = keep
         elif want_m:
             print(f'[RED] targeted UE pak: {len(want_m - found_m):,} of the map\'s pak members were not found; every member is read', flush=True)
-    chunks, taken, folders = {}, {p for p, _ in paks}, {os.path.dirname(p) for p, _ in paks}
+    chunks, taken, folders = {}, asset_only | {p for p, _ in paks}, {os.path.dirname(p) for p, _ in paks}
     for p, r in sorted(((p, r) for p, r in files if p.endswith('.utoc') and os.path.dirname(p) in folders), key=lambda x: uepak.mount_order(x[0])):
         try: t = uepak.Toc(p)
         except (OSError, ValueError, struct.error) as e: print(f'[RED] /{r}: the container cannot be read ({e}); its shaders are left out', flush=True); continue

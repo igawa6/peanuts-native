@@ -635,6 +635,20 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `uepak.Pak` keeps the deletion records in `Pak.deleted` (`uepak.DELETED`) apart from `Pak.files`, and `shader_split.py` `ue_legacy_jobs` drops each deleted path from its view after the patch pak's own files replace the older copies, as the engine does. Covered by `dm/tools/tests/test_uepak_deleted.py`.
 - **Found on:** SD GUNDAM BATTLE ALLIANCE (`01002BE016054000`) 1.0.1 (Unreal Engine 4, no profile yet): 3 deletion records in `pakchunk0-Switch_0_P.pak` and 11 in `pakchunk6-Switch_0_P.pak`, both read in full with the fix.
 
+### A single Unreal pak block exceeds its encoded size
+
+- **Symptom:** `block 0 does not decode (the stream does not end within its ... raw bytes)` when the shader split reads a cooked file.
+- **Cause:** The version 11 pak's compact index can round the block size down to a multiple of 2 KiB even when there is only one block. Using the rounded size as the inflation limit rejects valid streams.
+- **Fix:** `uepak.Pak.entry` uses the file's exact uncompressed size for a single block. Multi-block entries still use the block size from the index.
+- **Found on:** [Life is Strange 2](../../dm/games/0100FD101186C000/README.md) 1.0.0. A 13,753-byte cooked export was reported as a 12,288-byte block and reads successfully with the fix.
+
+### Export metadata is mistaken for an Oodle shader table
+
+- **Symptom:** The shader split asks for an Oodle decoder while reading a zlib-compressed cooked asset.
+- **Cause:** Export metadata can satisfy the shader-table count and length checks. In the observed case, eight bytes beginning `8c0b` describe a six-byte Oodle stream boundary, not a valid eight-byte compressed shader record.
+- **Fix:** `uepak.shader_map_entries` checks the ordinary single-quantum length before asking the decoder to prove a candidate. Special quantum headers and multi-quantum streams still go to the existing decoder checks.
+- **Found on:** [Life is Strange 2](../../dm/games/0100FD101186C000/README.md) 1.0.0, `MS_E5_4A_MOMCaravan_Zen_Start.uasset`.
+
 ### An Unreal pak key split into two 16-byte literals
 
 - **Symptom:** `[RED] …/Nicola-Switch_0_P.pak: the index is encrypted and no window of main decrypts it` from the NSP script before `[5/8] UE shader decode` (the message now reads `no key in main (a 32-byte window or two 16-byte literals its code stores together) decrypts it`).

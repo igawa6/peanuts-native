@@ -387,7 +387,9 @@ class Pak:
         off = r.take('<I' if v >> 31 & 1 else '<Q'); raw = r.take('<I' if v >> 30 & 1 else '<Q')
         size = r.take('<I' if v >> 29 & 1 else '<Q') if meth else raw
         cur, blocks = 53 + (4 + 16 * nblk if meth else 0), []
-        if nblk == 1 and not bsz: bsz = raw   # FINAL FANTASY RESONANCE's pak (UE 5.6) stores block size 0 for a file of one block
+        # A single compression block expands to the whole file. The index's compact
+        # block size can be zero or rounded down to a multiple of 2 KiB.
+        if nblk == 1: bsz = raw
         if nblk == 1 and not enc: blocks = [(cur, size)]
         else:
             for _ in range(nblk): s = r.take('<I'); blocks.append((cur, s)); cur += (s + 15) & ~15 if enc else s
@@ -941,7 +943,15 @@ def shader_map_entries(d, proved=None):
             raw, f = int.from_bytes(d[q:q + 4], 'little'), d[q + 4]
             if not n <= raw <= 1 << 28 or f > 15: break
             rows.append((p + 4, n, raw, f)); p = q + 5
-        if len(rows) == count and (proved is None or proved(rows[0])): out += rows; end = p
+        if len(rows) == count:
+            at, n, raw, _ = rows[0]
+            # A compressed stream fitting one 256 KiB quantum must end at that
+            # quantum's declared boundary. Export metadata can otherwise imitate
+            # a one-entry shader table and unnecessarily invoke the decoder.
+            if n < raw <= 0x40000 and n >= 5:
+                quantum = int.from_bytes(d[at + 2:at + 5], 'big') & 0x3ffff
+                if quantum != 0x3ffff and n != 5 + quantum + 1: continue
+            if proved is None or proved(rows[0]): out += rows; end = p
     return out
 
 if __name__ == '__main__':
