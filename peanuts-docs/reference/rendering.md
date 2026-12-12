@@ -216,6 +216,22 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Check:** on the AYN Thor in Three Houses' last battle of Cindered Shadows, moving the cursor between two tiles: the black blocks every few frames before, none with a sized storage buffer's stores counted on the system driver and on Turnip (Balemuni Apex v2), back at once when switched off live; 60 fps with GPU 7.3 ms a frame either way (#833, measured with that pull request's equivalent switch).
 - **Found on:** [Fire Emblem: Three Houses](../../dm/games/010055D009F78000/README.md), [Hyrule Warriors: Age of Calamity](../../dm/games/01002B00111A2000/README.md).
 
+### A buffer texture's image taken from the CPU's rows in the middle of a frame (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** (Android) random 64x64 dark squares on the sea for single frames, standing or walking, on the system driver and on Turnip alike (OCTOPATH TRAVELER, North Rippletide Coast: 11 to 86 frames with squares in 12 to 15 s). No `[RED]` line.
+- **Cause:** a compute pass stores the light grid that the sea's draws read as a buffer texture through an image binding; while that store is pending the read takes the copy the GPU makes ([Buffer textures on Android](#buffer-textures-on-android)). Whether that copy is current was asked against `vka_frame()`, the game thread's frame, not the frame of the submission the replay worker records: when the game presented between the copy and the check in `tbuf_img_make`, the copy read as stale and the draw took the row image of the CPU's bytes for that frame. A copy made in frame 0 also read as never made (`copied_frame` 0), and a dispatch asked about its buffer textures before `img_retype` had given the integer ones their class.
+- **Fix:** the copy's frame is the replayed submission's (`vka_replay_frame`, `vka_exec.c`), `vka_tbuf_refresh` returns whether the copy is current instead of being asked again, a `copied` flag says a copy was made (`vka_tbuf.h` `vktb_img_stale`), and `vka_dispatch` retypes before it makes its sampled images. For every game.
+- **Found on:** [OCTOPATH TRAVELER](../../dm/games/010057D006492000/README.md) (issue #1047), Galaxy Z Fold 8 (Adreno 840).
+
+### A light grid read from the CPU's rows right after its store is done (Android)
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** (Android) the dark 64x64 squares on OCTOPATH TRAVELER's sea ([above](#a-buffer-textures-image-taken-from-the-cpus-rows-in-the-middle-of-a-frame-android)) still show in some frames with that fix alone.
+- **Cause:** the game stores the light grid through a storage texel buffer every frame. While the store's submission is not done, a read of the range takes the copy the GPU makes; once it is done, the next read went back to the row image of the CPU's bytes, which can hold another frame's grid.
+- **Fix:** a range stored through a storage texel buffer, or a storage buffer bound with a size (`vka_tex_gw_tbuf`), stays on the GPU's copy for 4 frames after the store (`vka_tbuf.h` `vktb_gws`, `vka_draw.c` `tbuf_img_ask`), and is forgotten at once when its pool is finalized or its memory given back. Only image reads of buffer textures: texel buffer bindings (`tbuf_view`) keep the CPU's copy, which CRISIS CORE -FINAL FANTASY VII- REUNION's vertex texel buffers need. `DM_VK_TBUF_GW_STICKY=0` (live) goes back to the row image as before.
+- **Found on:** [OCTOPATH TRAVELER](../../dm/games/010057D006492000/README.md) (issue #1047), Galaxy Z Fold 8 (Adreno 840).
+
 ### Buffer textures read by 1D integer fetches (row wrap)
 
 - **Symptom:** `texture type mismatch: shader declares 2, texture is 9`; the slot read 0.
