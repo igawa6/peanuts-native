@@ -3859,6 +3859,8 @@ def scan_blob(d, label, out, depth=0, left=None):
     had = len(out)   # the shaders found before this blob: bigant_shaders reads it only when no reader below found one in it (the standalone SLCT scan included)
     if d[:8] == b'NNDXDHSC': out.append(nndx_shader(d, label)); return   # PEANUTS(upstream-candidate): a Level-5 single-stage object
     if d[:4] == b'SHN!': out.extend(shn_shaders(d, label)); return
+    if d[:4] == b'HSPK':   # an HSPK shader package inside an archive (a CPK entry); a loose one is ssr_hspk.py's claim
+        import ssr_hspk; out.extend(ssr_hspk.hspk_shaders(_SS, d, label)); return
     if d[:8] == SUMO_MUX:
         members = list(sumo_members(d, label))
         if left is None: left = [NEST * sum(len(member) for _, member in members)] * 2   # as with Yaz0, count decoded bytes, not compressed bytes
@@ -5597,7 +5599,7 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
             if not x * y * z: red(f'compute shader {key}: control +{at[0]:#x} thread group is 0 ({where})')
             facts[key] = {'local': [x, y, z], 'shared': (sh + 15) // 16 * 16}
         if st in ('ts', 'ms'): facts[key] = mesh_facts(key, st, ctl, code, keys, mesh_pairs)
-    kinds = ' / '.join(k for k, hit in (('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] and '#ZFX#' not in r[4] for r in rows)),   # PEANUTS: '#ZFX#' (zfx_shaders)
+    kinds = ' / '.join(k for k, hit in (('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] and '#ZFX#' not in r[4] and '#HSPK#' not in r[4] and '#NSGZ@' not in r[4] for r in rows)),   # PEANUTS: '#ZFX#' (zfx_shaders)
                                         ('Blobfish ZFX', any('#ZFX#' in r[4] for r in rows)),   # PEANUTS: SERZ shader packages in .hvp archives (hvp_shaders)
                                         ('Retro Studios SNVN', any('#SNVN@' in r[4] for r in rows)),
                                         ('phx PMAP', any('#PMAP@' in r[4] for r in rows)), ('MSHD', any('#MSHD#' in r[4] for r in rows)), ('GLSLC', any('#GLSLC@' in r[4] for r in rows)), ('RE Engine SDF', any('#SDF#' in r[4] for r in rows)),

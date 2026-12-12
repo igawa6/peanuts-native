@@ -365,6 +365,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Found on:** [Bayonetta 2](../../dm/games/01007960049A0000/README.md): 1,856 distinct keys (1,547 pixel, 309 vertex) in `shader.dat`, `shader2.dat` and `shadereff.dat` of `data000.cpk` (the split about 2.5 minutes); [Bayonetta](../../dm/games/010076F0049A2000/README.md): 458 distinct keys (236 pixel, 222 vertex), the members of `shader.dat` in `data00.cpk` (about 1.7 minutes). All build for both.
 - **Not checked:** 13 Sentinels and Catherine: Full Body's CPKs (no files on the drives).
 
+### HSPK shader packages and NSGZ blobs in Sega's Fenrir engine
+
+- **Symptom:** the split finds no shaders (`shaders: 0`) in a game whose RomFS is one CRI CPK archive, and the archive holds an entry that starts with `HSPK` (Fenrir names it `*.HSG`). No BNSH, BAHS or GLSLC magic is found anywhere in the RomFS.
+- **Cause:** each shader is kept as one `NSGZ` blob: `NSGZ` and 4 spaces, the u32 stored length, u32 0, then a gzip stream of a standard BNSH file that holds one stage. In the package, the blobs are listed by an HSPK chunk tree: its `KSPP` chunk (version 4) lists each technique's vertex and pixel blobs, and a variant table per stage that says which vertex blob is drawn with which pixel blob. `main` holds more `NSGZ` blobs in its data, in the order vertex, pixel, vertex, pixel. The split did not know the gzip wrapper or the chunk tree.
+- **Fix:** `ssr_hspk.py` reads the `KSPP` table, decodes each blob and reads the BNSH with `bnsh_shaders`. It takes a loose HSPK file by its magic, and `shader_split.py` `scan_blob` gives it an HSPK entry of an archive (a CPK entry). Labels are `<file>#HSPK#<technique>#var<n>`, one per vertex and pixel pair of the variant tables. `ssr_nsgz_main.py` reads the blobs in `main` (`#NSGZ@`, single stage, so the vertex shaders get the pixel cover); it also pairs each vertex shader with the pixel shader after it. That pairing is inferred from the order in which the game first asked for its shaders on the phone (16 of 16 boot programs were such neighbours); it is not read from a table. `test_split_hspk.py` covers a loose package, a package inside an archive, a blob that is not one, and the blobs in `main`.
+- **Found on:** Valkyria Chronicles 4 (`01005C600AC68000`), 1.0.0: 6,712 shaders (3,356 vertex, 3,356 pixel) in 135 techniques of `FENRIR_SHADER_NEW_NX64_.HSG` in `FEN_0000.CPK`, and 158 in `main`; 6,870 unique keys, all translated. Its 12 add-ons hold no shaders.
+
 ### Monolith ARH1, XBC1 and HCPS/SLCT shader containers
 
 - **Symptom:** archive or loose asset shaders are absent from the map; only boot shaders in `main` are found, sometimes reported as raw controls with no identified code area.

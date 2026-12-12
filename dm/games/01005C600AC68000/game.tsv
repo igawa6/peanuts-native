@@ -1,0 +1,38 @@
+# Game profile of Valkyria Chronicles 4 (Switch, base 1.0.0 = v0)
+# Format: see dm/games/README.md
+# Sega's Fenrir engine on SDK 4.5.0, NVN; CRIWARE (NintendoSDK_movie in subsdk0). Files in one CRI CPK archive (FEN_0000.CPK); the shaders are in its entry
+# FENRIR_SHADER_NEW_NX64_.HSG (Fenrir's HSPK package, ssr_hspk.py) and in main (NSGZ blobs, ssr_nsgz_main.py)
+
+# ---- Identity ----
+title_id	01005C600AC68000
+program_id	01005C600AC68000
+
+# ---- App ----
+name	Valkyria Chronicles 4
+ipa	ValkyriaChronicles4.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	1.0.0	main=3758602aa47add37a4a44b2ec770adce	subsdk0=73f98f5f7a34d4c520bda7c1a19cd9bd	sdk=d95547528dcd684e2813ec83d338a472
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	FEN_0000.CPK
+
+# ---- Memory ----
+# guess: main sets a heap of at most the pool - 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+# guess
+mem_alias	0x10000000
+# the NPDM declares 0 MB of system resource
+sys_resource	0x0
+# the NPDM declares a 39-bit address space (flags byte 0x07)
+address_space	39
+baseline	1
+
+# ---- Shader split ----
+shader_groups	/=romfs
+shader_note	Valkyria Chronicles 4 shaders
