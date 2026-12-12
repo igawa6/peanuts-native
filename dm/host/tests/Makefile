@@ -111,6 +111,8 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_nvn_cmdarena
 # PEANUTS(upstream-candidate): program keys by serial
 	$(B)/t_nvn_progkeys
+# A BindProgram record's own copy of the program and its keys (nvn_progsnap.h)
+	$(B)/t_nvn_progsnap
 	$(B)/t_android_t2tpath
 	$(B)/t_android_imgstore_dc   # PEANUTS(upstream-candidate)
 	$(B)/t_android_wbfollow
@@ -573,6 +575,10 @@ run: $(B)/t_nvn_cmdarena
 $(B)/t_nvn_progkeys: t_nvn_progkeys.c ../../gfx/nvn/nvn_progkeys.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_progkeys.c
 run: $(B)/t_nvn_progkeys
+# A BindProgram record keeps its own copy of the program and its stage keys: the game may finalize the program and reuse its memory before the replay reads the record (nvn_progsnap.h)
+$(B)/t_nvn_progsnap: t_nvn_progsnap.c ../../gfx/nvn/nvn_progsnap.h ../../gfx/nvn/nvn_obj.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I../../gfx/nvn/include -o $@ t_nvn_progsnap.c
+run: $(B)/t_nvn_progsnap
 # A scaled texture copy is a blit only into a blit destination; a depth one into a format that is none is a draw (vka_t2tpath.h; vka_exec.c copy_t2t)
 $(B)/t_android_t2tpath: t_android_t2tpath.c $(VKA)/vka_t2tpath.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_t2tpath.c
