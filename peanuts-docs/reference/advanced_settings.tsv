@@ -155,6 +155,7 @@ DM_MOTION	developer	Input			text			both
 DM_MOTION_ACC_SIGN	developer	Input			text			both						
 DM_MOTION_AXES	developer	Input			text			both						
 DM_MOTION_LOG	developer	Diagnostics			text			both						
+DM_MOTION_MOUNT	advanced	Input	Sensor orientation		text			both		Settings > Controls > Sensor orientation				
 DM_MOTION_SENS	advanced	Input	Motion sensitivity		toggle			game		Game settings > Motion sensitivity				
 DM_MOVIE_RGBA_NEON	developer	Diagnostics			text			both						
 DM_MOVIE_SKIP	developer	Diagnostics			text			both						

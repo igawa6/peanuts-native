@@ -7,6 +7,7 @@
 #include "../pad_join.h"
 #include "input_android.h"
 #include "pad_motion.h"
+#include "../motion_fusion.h"
 #include <android/looper.h>
 #include <dirent.h>
 #include <stdio.h>
@@ -510,6 +511,17 @@ static pthread_mutex_t g_mo_mu = PTHREAD_MUTEX_INITIALIZER;   // start / stop
 static pthread_t g_mo_th; static _Atomic int g_mo_run; static ALooper *_Atomic g_mo_looper; static int g_mo_on;
 static _Atomic int g_rotation = 1;   // a phone held in landscape, its top to the left, until the launcher says
 void nxhost_motion_sens(float f) { dm_motion_sens(f); }
+// The device's own IMU is mounted the way its board is, not necessarily the way its screen faces (a hinged or an oddly built device): a signed permutation takes
+// its axes to the screen's natural ones, and the display rotation (nxin_motion_to_switch) takes those to the Switch frame. Settings › Controls › Sensor orientation;
+// DM_MOTION_MOUNT sets the start value. A map that mirrors the frame (an odd number of minus signs) is refused: no device is mounted that way, and the fusion
+// (motion_fusion.h) needs a real turn
+static motion_map g_mount_map = {{0, 1, 2}, {1, 1, 1}, 1, 1}; static int g_mount_ui;   // under g_mu; the launcher set it (Settings › Controls › Sensor orientation)
+void nxhost_motion_mount(const char *spec) {
+    motion_map m;
+    if (!motion_map_parse(&m, spec)) { LOG("[RED] motion mount '%s' is not like \"x,-z,y\": using x,y,z", spec ? spec : ""); return; }
+    if (m.det < 0) { LOG("[RED] motion mount '%s' mirrors the frame, which no device does: using x,y,z", spec); return; }
+    pthread_mutex_lock(&g_mu); g_mount_map = m; g_mount_ui = 1; pthread_mutex_unlock(&g_mu);
+}
 void nxhost_motion_rotation(int r) { atomic_store(&g_rotation, r & 3); }
 static int env_off(const char *n) { const char *e = getenv(n); return e && !strcmp(e, "0"); }
 
@@ -545,6 +557,10 @@ static void *motion_thread(void *arg) {
         LOG("input: phone sensors on: accelerometer for shakes%s", gyro ? ", gyroscope as player 1's six-axis sensor" : gyr ? " (gyroscope off by DM_MOTION / DM_PHONE_MOTION)" : " (no gyroscope)");
     }
     nxin_shake sh = {0}; const char *e = getenv("DM_SHAKE_G"); sh.thr = e && atof(e) > 0 ? (float)atof(e) : 1.5f;
+    {   // the start value (Advanced › DM_MOTION_MOUNT), unless the launcher already passed the player's choice, whatever started first
+        int ui; pthread_mutex_lock(&g_mu); ui = g_mount_ui; pthread_mutex_unlock(&g_mu);
+        if (!ui && (e = getenv("DM_MOTION_MOUNT")) && *e) nxhost_motion_mount(e);
+    }
     float a[3] = {0, 0, 9.80665f}; int have_a = 0;
     // PEANUTS: the gyroscope's delivery, logged every 10 s: how many samples, their spacing by the sensor's clock, and how long after its measurement a sample got here (10 s after the start, then every minute)
     struct { uint64_t t0, last, n, late_max, gap_max, late_sum, every; } ms = {.every = 10000000000ull};   // the first line after 10 s, then one a minute
@@ -556,6 +572,7 @@ static void *motion_thread(void *arg) {
           // spacing: stamped on arrival, events read together were turning counted as none
           struct timespec bt; clock_gettime(CLOCK_BOOTTIME, &bt);
           uint64_t now = now_ns(); int64_t off = (int64_t)now - ((int64_t)bt.tv_sec * 1000000000ll + bt.tv_nsec);
+          motion_map mount; pthread_mutex_lock(&g_mu); mount = g_mount_map; pthread_mutex_unlock(&g_mu);   // the IMU's mounting, read once a batch
           for (ssize_t i = 0; i < n; i++) {
             if (ev[i].type == ASENSOR_TYPE_ACCELEROMETER) {
                 memcpy(a, ev[i].acceleration.v, sizeof a); have_a = 1;
@@ -565,8 +582,10 @@ static void *motion_thread(void *arg) {
                 if (want != g_shake_btn) { g_shake_btn = want; touch_once(); publish_touch_pad(); }
                 pthread_mutex_unlock(&g_mu);
             } else if (ev[i].type == ASENSOR_TYPE_GYROSCOPE && have_a) {
-                float acc_s[3], rot_s[3];
-                nxin_motion_to_switch(atomic_load(&g_rotation), a, ev[i].vector.v, acc_s, rot_s);
+                float acc_s[3], rot_s[3], a_m[3], w_m[3];
+                motion_map_apply(&mount, a, a_m, mount.acc_sign);                    // the IMU's mounting relative to the screen, before the screen's own rotation maps them
+                motion_map_apply(&mount, ev[i].vector.v, w_m, mount.det);           // a real turn: det is 1; a mirror would flip the rotation with it
+                nxin_motion_to_switch(atomic_load(&g_rotation), a_m, w_m, acc_s, rot_s);
                 int64_t ts = ev[i].timestamp + off; uint64_t t = ts > 0 && (uint64_t)ts < now ? (uint64_t)ts : now;   // PEANUTS: the sample's own time, never in the future
                 dm_motion_set_switch_at(0, acc_s, rot_s, t);
                 if (!ms.t0) ms.t0 = now;

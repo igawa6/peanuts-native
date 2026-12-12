@@ -549,6 +549,9 @@ final class SidePanel extends FrameLayout {
         TextView motionHead = head("Motion sensitivity");   // the phone's gyro scale (Prefs.MOTION_PCT), applied at each step and kept for the game (the same setting as Game settings › Controls)
         box.addView(StepSlider.view(act, "Motion sensitivity", Prefs.MOTION_NAMES, Prefs.motionSens(act, game()), "Slower", "Faster", motionHead::setText,
                 i -> { Prefs.motionSens(act, game(), i); Native.motionSens(Prefs.MOTION_PCT[i] / 100f); }));
+        TextView mountHead = head("Sensor orientation");   // the device's own IMU relative to its screen (Prefs.MOUNT_SPECS), applied at once (Native.motionMount)
+        box.addView(StepSlider.view(act, "Sensor orientation", Prefs.MOUNT_NAMES, Math.max(0, Prefs.motionMountIndex(act)), "0°", "270°", mountHead::setText,
+                i -> { Prefs.motionMount(act, Prefs.MOUNT_SPECS[i]); Native.motionMount(Prefs.MOUNT_SPECS[i]); }));
 
         nextStartRows();
     }

@@ -380,6 +380,12 @@ public final class MainActivity extends Activity {
         perf.addView(capRow.view);
         perf.addView(ScreenMode.defaultRow(this).view);   // PEANUTS: Console mode's default for every game
         perf.addView(ResScale.defaultRow(this).view);   // PEANUTS: Resolution scale's default for every game
+        Ui.Setting mount = new Ui.Setting(this, "🧭", "Sensor orientation", null).chevron(this);   // the device's own IMU relative to its screen
+        mount.view.setOnClickListener(v -> new dev.peanuts.ui.Sheet(this).setTitle("Sensor orientation")
+                .setSingleChoiceItems(Prefs.MOUNT_NAMES, Prefs.motionMountIndex(this), (d, w) -> { Prefs.motionMount(this, Prefs.MOUNT_SPECS[w]); mount.value(Prefs.MOUNT_NAMES[w]); d.dismiss(); })
+                .setNegativeButton("Cancel", null).show());
+        mount.value(Prefs.MOUNT_NAMES[Math.max(0, Prefs.motionMountIndex(this))]);
+        ctl.addView(mount.view);
         perf.addView(new Ui.Setting(this, "🚀", "Use fast cores", null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
                 .value("Keeps the busiest threads off the small cores").view);
         // PEANUTS: the Xbox button label swap row is removed (owner 2026-11-26; Prefs.dropXboxSwap)

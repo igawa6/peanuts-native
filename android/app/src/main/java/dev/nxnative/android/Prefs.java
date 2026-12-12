@@ -57,6 +57,14 @@ final class Prefs {
     static void pinThreadsDefault(Context c, boolean on) { of(c).edit().putBoolean("pin_threads", on).commit(); }
     static boolean pinThreads(Context c, String titleId) { return of(c).getBoolean(gameKey("pin_threads", titleId), pinThreads(c)); }
     static void pinThreads(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("pin_threads", titleId), on).commit(); }
+    /** Settings › Controls › Sensor orientation: how the device's own IMU is mounted relative to its screen, a signed permutation applied to the acceleration and
+     *  the rotation alike before the screen's rotation maps them to the Switch frame ("x,y,z": as the device reports them; Native.motionMount). An odd number of
+     *  minus signs would mirror the frame, which no device is, and the host refuses such a map */
+    static final String[] MOUNT_SPECS = {"x,y,z", "-y,x,z", "-x,-y,z", "y,-x,z"}, MOUNT_NAMES = {"0°", "90°", "180°", "270°"};
+    static String motionMount(Context c) { return of(c).getString("motion_mount", MOUNT_SPECS[0]); }
+    static boolean hasMotionMount(Context c) { return of(c).contains("motion_mount"); }   // the player chose one: it outranks Advanced › DM_MOTION_MOUNT
+    static void motionMount(Context c, String spec) { of(c).edit().putString("motion_mount", spec).commit(); }
+    static int motionMountIndex(Context c) { return java.util.Arrays.asList(MOUNT_SPECS).indexOf(motionMount(c)); }
     // PEANUTS begin: Xbox button label swap removed (owner 2026-11-26). Peanuts' Button mapping already maps face buttons by label (PEANUTS_PAD_MAP), which wins
     // over the swap's A/B, and its label redraw (DM_XBOX_LABELS) then drew the prompts wrong; DM_XBOX_LABELS / DM_PAD_LABELLED stay as Advanced switches. Once, at the
     // launcher's start: a saved "swap buttons A/B" (2) whose mapping is empty becomes that mapping's A/B, then every xbox_buttons key is dropped
