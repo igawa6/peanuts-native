@@ -989,7 +989,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     List<Cheats.Entry> cheats() { return cheatList; }
 
     private void cheatsEnv(String id, Pack pack, File packDir, List<String> env) {
-        boolean has = Prefs.cheatsGame(id), on = Prefs.cheats(this, id);
+        // PEANUTS: an enabled mod's cheats count by themselves: with them alone (no cheat source) the host got the mods' folder without the player's toggles and the panel listed nothing
+        boolean has = Prefs.cheatsGame(id), on = Prefs.cheats(this, id) || (cheatMods != null && !cheatMods.isEmpty());
         if (!has || !on) return;
         java.util.Set<String> builds = Cheats.builds16(String.join(" ", pack.builds));
         String build = builds.isEmpty() ? null : builds.iterator().next();
