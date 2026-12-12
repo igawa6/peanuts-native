@@ -84,7 +84,7 @@ public final class GamePage {
     /** The page's own "make it again", for a result that comes back after a picker (GamePictures); null while no game page shows */
     static Runnable again() { Facts f = facts; return f == null ? null : f.again; }
     private static LinearLayout pane;  // the right side (the page's column)
-    private static View play, paneLast, panelView, modsBody, buildBody;
+    private static View play, paneLast, panelView, modsBody, buildBody, onlineBody;
     private static String playLabel = "Play";   // what Y does on the page: Play, or a game without a build's Build / Add to queue / Add keys
     private static Got got;
     private static Object explained;   // what the second screen explains now (a row, an area's key, "play", "game")
@@ -168,6 +168,7 @@ public final class GamePage {
         if (pending != null) { area = pending; pending = null; entering = true; }
         tileLines.clear();
         modsBody = null;
+        onlineBody = null;
         buildBody = null;
         panelView = null;
         explained = null;
@@ -416,11 +417,15 @@ public final class GamePage {
      */
     private static void dock(Activity a, LinearLayout pane, Facts f) {
         if (f.play != null || f.sheet == null || f.sheet.primary() == null) return;
+        dock(a, pane, primaryButton(a, f));
+    }
+
+    /** The dock with this button (the Build area's yellow one, Play in Peanuts Online's area); nothing for null */
+    private static void dock(Activity a, LinearLayout pane, View pb) {
         LinearLayout content = pane.getParent() instanceof LinearLayout ? (LinearLayout) pane.getParent() : null;
         if (content == null || !(content.getParent() instanceof ScrollView) || !(content.getParent().getParent() instanceof FrameLayout)) return;
         ScrollView scroll = (ScrollView) content.getParent();
         FrameLayout frame = (FrameLayout) scroll.getParent();
-        View pb = primaryButton(a, f);
         if (pb == null) return;
         LinearLayout bar = new LinearLayout(a);
         bar.setOrientation(LinearLayout.VERTICAL);
@@ -831,6 +836,11 @@ public final class GamePage {
         return t;
     }
 
+    /** The game as Peanuts Online's providers read it (dev.peanuts.online.OnlineProvider) */
+    private static dev.peanuts.online.OnlineProvider.Game onlineGame(Facts f) {
+        return new dev.peanuts.online.OnlineProvider.Game(f.titleId, f.name, f.packDir, f.play != null, f.again, GamePage::open);
+    }
+
     private static void open(String key) {
         Facts f = facts;
         if (f == null || key.equals(area)) return;
@@ -873,7 +883,9 @@ public final class GamePage {
                 dev.peanuts.amiibo.AmiiboPage.area(a, body, f.titleId, f.name, wide);
                 return;
             case GameAreas.ONLINE:
-                dev.peanuts.online.OnlineArea.area(a, body, f.titleId, f.name, wide, f.again, GamePage::open);
+                onlineBody = body;   // online rooms' rows explain themselves on the second screen
+                dev.peanuts.online.OnlineArea.area(a, body, onlineGame(f), wide);
+                if (!wide && f.play != null) { Button b = playButton(a, f); play = b; dock(a, p, b); }   // a phone: Play in the dock at the bottom (A3)
                 return;
             case GameAreas.COMPANION:
                 if (got.companion != null) {   // in a card, as it sat in the Game tab's
@@ -988,7 +1000,7 @@ public final class GamePage {
                 case GameAreas.SAVES: case GameAreas.FILES: case GameAreas.HELP: return true;
                 case GameAreas.COMPANION: return companion != null;
                 case GameAreas.AMIIBO: return dev.peanuts.amiibo.AmiiboStand.usesAmiibo(a, f.titleId);   // AmiiboAPI lists the game, or it looked for one
-                case GameAreas.ONLINE: return dev.peanuts.online.OnlineArea.offered(f.titleId);   // Nextendo knows the game
+                case GameAreas.ONLINE: return dev.peanuts.online.OnlineArea.offered(onlineGame(f));   // a provider of Peanuts Online offers the game
                 case GameAreas.GRAPHICS: return recommend != null || rows.containsKey(key);
                 default: return rows.containsKey(key);
             }
@@ -1164,7 +1176,7 @@ public final class GamePage {
                 case GameAreas.AMIIBO:
                     return dev.peanuts.amiibo.AmiiboPage.tileLine(a, f.titleId);
                 case GameAreas.ONLINE:
-                    return dev.peanuts.online.OnlineArea.tileLine(a, f.titleId, f.again);
+                    return dev.peanuts.online.OnlineArea.tileLine(a, onlineGame(f));
                 case GameAreas.SAVES:
                     return f.savesLine != null ? f.savesLine : "Back up, restore and import";
                 case GameAreas.OPTIONS: {
@@ -1216,6 +1228,8 @@ public final class GamePage {
             explainArea(GameAreas.MODS);
             return true;
         }
+        if (onlineBody != null && isIn(now, onlineBody))   // online rooms' rows explain themselves (a focus listener of their own); the area's other views as before
+            for (View v = now; v != null && v != onlineBody; v = v.getParent() instanceof View ? (View) v.getParent() : null) if (v.getOnFocusChangeListener() != null) return true;
         if (buildBody != null && isIn(now, buildBody) && facts != null && facts.sheet != null && facts.sheet.explain(now)) return true;
         if (now == play) { if (facts != null && facts.play == null && facts.sheet != null) facts.sheet.explainPrimary(); else explainPlay(); return true; }
         if (now == shaderView) { explainShader(); return true; }

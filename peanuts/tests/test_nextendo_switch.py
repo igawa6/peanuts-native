@@ -58,9 +58,11 @@ class Switch(unittest.TestCase):
 
     def test_surfaces_ask_for_any_provider(self):
         a = src(ONLINE / 'OnlineArea.java')
-        self.assertIn('public static boolean anyProvider() { return Nextendo.on(); }', a, 'Nextendo alone so far')
-        self.assertIn('public static boolean offered(String titleId) { return anyProvider() && Nextendo.offered(titleId); }', a)
-        self.assertIn('case GameAreas.ONLINE: return dev.peanuts.online.OnlineArea.offered(f.titleId);', src(JAVA / 'dev/peanuts/ui/GamePage.java'), "the game page's part")
+        self.assertIn('@Override public boolean available() { return Nextendo.on(); }', a, "Nextendo's availability is its switch")
+        self.assertIn('for (OnlineProvider p : PROVIDERS) if (p.available()) return true;', method(a, '    public static boolean anyProvider() {'))
+        self.assertIn('for (OnlineProvider p : PROVIDERS) if (p.available() && p.offered(g)) return p;', a, 'offered, the tile and the area ask only available providers')
+        self.assertIn('for (OnlineProvider p : PROVIDERS) if (p.available() && p.offered(g)) p.area(a, body, g, wide);', a)
+        self.assertIn('case GameAreas.ONLINE: return dev.peanuts.online.OnlineArea.offered(onlineGame(f));', src(JAVA / 'dev/peanuts/ui/GamePage.java'), "the game page's part")
         self.assertIn('static boolean wanted() { return OnlineArea.anyProvider() && PlayMode.online().offered(); }', src(JAVA / 'dev/peanuts/ingame/OnlineCard.java'),
                       "the quick menu's and the Players tab's card")
 
@@ -68,14 +70,18 @@ class Switch(unittest.TestCase):
         known = {'dev/nxnative/android/GameActivity.java', 'dev/nxnative/android/InGamePanel.java', 'dev/nxnative/android/ModsPanel.java', 'dev/nxnative/android/OnlineBridge.java',
                  'dev/nxnative/android/Profile.java', 'dev/nxnative/android/Readiness.java', 'dev/nxnative/android/SidePanel.java',
                  'dev/peanuts/ingame/OnlineCard.java', 'dev/peanuts/play/OnlineRun.java', 'dev/peanuts/play/PlayMode.java', 'dev/peanuts/ui/GameAreas.java',
-                 'dev/peanuts/ui/GamePage.java', 'dev/peanuts/users/UsersPage.java'}
+                 'dev/peanuts/ui/GamePage.java', 'dev/peanuts/users/UsersPage.java',
+                 'dev/peanuts/ui/LibrarySettings.java', 'dev/peanuts/local/LocalStart.java', 'dev/peanuts/GameHold.java', 'dev/peanuts/ingame/PlayersTab.java',
+                 'dev/peanuts/ingame/PlayersList.java'}
+        # online rooms' (another provider's): Settings › Console's rows (OnlineSettings), Local's start lines, the hosting notification, the Players tab and its rows
         found = {f.relative_to(JAVA).as_posix() for f in JAVA.rglob('*.java')
                  if ONLINE not in f.parents and 'dev.peanuts.online' in src(f)}
-        self.assertEqual(found, known, 'a new way into dev.peanuts.online asks Nextendo.on() and joins this list')
+        self.assertEqual(found, known, "a new way into dev.peanuts.online asks Nextendo.on(), or is another provider's, and joins this list")
         for f in ('dev/nxnative/android/GameActivity.java', 'dev/nxnative/android/InGamePanel.java', 'dev/nxnative/android/ModsPanel.java',
                   'dev/nxnative/android/SidePanel.java', 'dev/nxnative/android/Readiness.java'):
             calls = set(re.findall(r'dev\.peanuts\.online\.(\w+\.\w+)\(', src(JAVA / f)))
-            self.assertLessEqual(calls, {'OnlineBeat.tick', 'OnlineBeat.end', 'OnlineEnv.launcherOnly'}, f + ': only the beat (needs an online start) and the key guard')
+            self.assertLessEqual(calls, {'OnlineBeat.tick', 'OnlineBeat.end', 'OnlineEnv.launcherOnly', 'OnlineGame.screen'},
+                                 f + ": only the beat (needs an online start), the key guard and online rooms' screen-on lock (guests in the room)")
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
