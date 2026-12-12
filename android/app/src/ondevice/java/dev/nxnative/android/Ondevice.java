@@ -52,7 +52,20 @@ final class Ondevice {
     }
 
     /** Prepare the dump (MainActivity's Add game, a game card's Prepare again): checked off the main thread, then asked before anything is written */
-    static void prepare(MainActivity a, File dump, boolean again) { if (dev.peanuts.ui.Library.queuePrepare(a, dump)) return; if (panel != null && panel.a == a) panel.picked(dump, false, null, again); }   // PEANUTS: while the library builds, its build queue takes this Prepare (issue #348)
+    static void prepare(MainActivity a, File dump, boolean again) { prepare(a, dump, null, again); }
+
+    /**
+     * PEANUTS: titleId, the card's game: for a game of a collection's .nup (Pack.nupMembers) it says which program is prepared, as Build does
+     * (dev.peanuts.build.Prepare); the .nup's own title is the menu's, which has no profile. null, or any other game: the dump's own title, as before
+     */
+    static void prepare(MainActivity a, File dump, String titleId, boolean again) { if (dev.peanuts.ui.Library.queuePrepare(a, dump, titleId)) return; if (panel != null && panel.a == a) panel.pickedGame(dump, titleId, false, null, again); }   // PEANUTS: while the library builds, its build queue takes this Prepare (issue #348)
+
+    /** PEANUTS: the program of a collection's .nup that titleId is (Pack.nupMembers), 0 for every other game (and for null) */
+    static int collectionProgram(File dump, String titleId) {
+        if (dump == null || titleId == null || !titleId.matches("[0-9A-Fa-f]{16}")) return 0;
+        for (String id : Pack.nupMembers(dump)) if (id.equalsIgnoreCase(titleId)) return Character.digit(id.charAt(15), 16);
+        return 0;
+    }
 
     /** Shaders a delta update of this pack translates (the profile's manifest rows for the pack's older libraries, ShaderLibs.toTranslate), -1 when the manifest has none of them */
     static int deltaShaders(File packDir, String titleId) { return Pack.deltaShaders(packDir, titleId); }
@@ -534,6 +547,7 @@ final class Ondevice {
             Pack pack;       // that pack, when it reads as this game's pack
             String build;    // PackCheck.blocking: why its code cannot run with this dump (unfinished, another game build), null when it fits
             Boolean code;    // PackCheck.code: its code is this APK's rewriter's (null: cannot tell)
+            int program;     // PEANUTS: the program of a collection's .nup the card's game is (collectionProgram), 0 for every other game
         }
 
         /**
@@ -548,15 +562,29 @@ final class Ondevice {
         /** card: an automatic update of a game card's pack (autoUpdate): packOverride is that pack, checked as the pack to keep; nothing else is started or asked */
         void picked(File dump, boolean start, File packOverride, boolean again, boolean card) { picked(dump, start, packOverride, again, card, false); }
 
+        /** PEANUTS: titleId, the card's game (Ondevice.prepare): a game of a collection's .nup is checked and built as its own program */
+        void pickedGame(File dump, String titleId, boolean start, File packOverride, boolean again) {
+            picked(dump, start, packOverride, again, false, false, titleId);
+        }
+
         /** anyBuild: Try anyway for a dump of a build this app does not list (asked first: untested); a job beside the dump that was tried anyway keeps it */
-        void picked(File dump, boolean start, File packOverride, boolean again, boolean card, boolean anyBuild) {
+        void picked(File dump, boolean start, File packOverride, boolean again, boolean card, boolean anyBuild) { picked(dump, start, packOverride, again, card, anyBuild, null); }
+
+        /**
+         * PEANUTS: game, the card's title ID or null. A game of a collection's .nup (collectionProgram) is checked as its own program (DumpCheck.checkProgram), its
+         * job is that program's (Job.createProgram); a pack named for the update (packOverride: autoUpdate, autoCodeUpdate) says which game it is
+         */
+        void picked(File dump, boolean start, File packOverride, boolean again, boolean card, boolean anyBuild, String game) {
             if (a.needAccess(dump)) return;
             android.widget.Toast.makeText(a, "Checking the game files…", android.widget.Toast.LENGTH_SHORT).show();   // PEANUTS: build text in the player's words (0.1.8)
             new Thread(() -> {
                 Found f = new Found();
                 boolean any = anyBuild;
+                String forGame = game;
+                if (forGame == null && packOverride != null) try { forGame = Pack.read(packOverride).titleId; } catch (IOException e) { /* no pack there: the dump's own title */ }
+                f.program = collectionProgram(dump, forGame);
                 try {
-                    String id = Pack.titleIdOf(dump);   // a .nup, a folder's base, or an update-only dump's newest update
+                    String id = f.program > 0 ? forGame.toUpperCase(Locale.ROOT) : Pack.titleIdOf(dump);   // a collection's game: its work folder is its own (DumpCheck.checkProgram)   // a .nup, a folder's base, or an update-only dump's newest update
                     File jf = Job.fileOf(DumpCheck.workOf(dump, id));
                     if (jf.isFile()) {
                         f.existing = jf;
@@ -565,7 +593,7 @@ final class Ondevice {
                 } catch (IOException e) {
                     // DumpCheck says what is wrong
                 }
-                f.r = DumpCheck.check(dump, f.existing == null, any);
+                f.r = f.program > 0 ? DumpCheck.checkProgram(dump, f.program, f.existing == null) : DumpCheck.check(dump, f.existing == null, any);
                 if (f.r.ok() && (packOverride == null || card)) {
                     f.packDir = card ? packOverride : Folders.packFor(a, f.r.dump, f.r.titleId);
                     try {
@@ -631,8 +659,8 @@ final class Ondevice {
                 File pd = f.packDir;
                 String lp = PackCheck.shaders(pd, r.titleId);
                 boolean code = f.build != null || again && !Boolean.TRUE.equals(f.code), shaders = lp != null;
-                if (!code && !shaders) { adopt(r, pd, false, false); return; }
-                Runnable redo = () -> adopt(r, pd, code, shaders);
+                if (!code && !shaders) { adopt(r, pd, false, false, f.program); return; }
+                Runnable redo = () -> adopt(r, pd, code, shaders, f.program);
                 if (start) { redo.run(); return; }
                 int delta = shaders ? deltaShaders(pd, r.titleId) : -1;
                 String what = code && shaders ? (delta >= 0 ? "Converting the game's code takes a few minutes. " + shadersText(pd, r.titleId)   // PEANUTS: build text in the player's words (0.1.8)
@@ -656,7 +684,7 @@ final class Ondevice {
                     + (r.build >= 0 && r.build != r.version ? "\nIts code is " + prof.buildName(r.build) : "") + (r.buildIds.isEmpty() ? "" : "\nBuild IDs: " + r.buildIds);
             Runnable go = () -> {
                 try {
-                    Job j = Job.create(r, AppStorage.pack(a, r.titleId));
+                    Job j = f.program > 0 ? Job.createProgram(r, f.program, AppStorage.pack(a, r.titleId)) : Job.create(r, AppStorage.pack(a, r.titleId));
                     if (packOverride != null) j.pack(packOverride);
                     j.save();
                     Job.remember(a, j.file);
@@ -688,9 +716,9 @@ final class Ondevice {
         }
 
         /** A pack that is already there (PackCheck): ready (a done job pointing at it, the game added to the list), or a job that redoes its code, its shaders or both */
-        void adopt(DumpCheck.Result r, File packDir, boolean code, boolean shaders) {
+        void adopt(DumpCheck.Result r, File packDir, boolean code, boolean shaders, int program) {
             try {
-                Job j = Job.adopt(r, packDir, code, shaders);
+                Job j = program > 0 ? Job.adoptProgram(r, program, packDir, code, shaders) : Job.adopt(r, packDir, code, shaders);
                 j.save();
                 Job.remember(a, j.file);
                 job = j;
@@ -701,7 +729,7 @@ final class Ondevice {
                 Game.put(a, g);   // one card per game (GameList)
                 a.refresh();
                 // PEANUTS: the game's own build fits, but another program of its .nup (NUP.md, Programs) has no build yet: that one is built now
-                Job pj = programDue(r, a);
+                Job pj = program > 0 ? null : programDue(r, a);   // a collection's game: each card builds its own (#2684), never the other's
                 if (pj != null) {
                     Job.remember(a, pj.file);
                     job = pj;
