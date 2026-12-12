@@ -88,6 +88,14 @@ static void check(int which) {
         *(uintptr_t *)(base + 0x7b32690 + 0x10) = (uintptr_t)(object + 16);
         f = (float *)object; f[0] = f[1] = 30;
         sync = (int32_t *)(object + 16); sync[0] = sync[1] = 2;
+    } else if (which == 25) {   // LEGO Horizon Adventures' start: the present interval at 2 (30 fps) and the frame limit left at 0 (no limit), a 45 cap
+        strcpy(g_mod[0].build_id, "0123456789abcdef0123456789abcdef");
+        cvar(DM_GAME_UE_FPS_CVAR, 0x7c738d0); cvar("rhi.SyncInterval", 0x7b32690);
+        *(uintptr_t *)(base + 0x7c738d0 + 0x10) = (uintptr_t)object;
+        *(uintptr_t *)(base + 0x7b32690 + 0x10) = (uintptr_t)(object + 16);
+        f = (float *)object; f[0] = f[1] = 0;
+        sync = (int32_t *)(object + 16); sync[0] = sync[1] = 2;
+        setenv("DM_FPS_TARGET", "45", 1);
     } else if (which == 14 || which == 22) {   // PEANUTS: 22, EA SPORTS FC 27 1.8d.f570: the regulator behind another global
         strcpy(g_mod[0].build_id, which == 22 ? "464512b32a94dd3b6517a5b5d711d0d0" : "a48c0de3bc353efa0e4d359bde05ef24");
         *(uintptr_t *)(base + (which == 22 ? 0xda5d0f8 : 0xda20e38)) = (uintptr_t)object;
@@ -136,6 +144,10 @@ static void check(int which) {
     }
     else if (which == 7) assert(fabsf(*f - (1000.0f / 60 - 0.5f)) < 0.001f && writes == 1);
     else if (which == 8) assert(f[0] == 60 && f[1] == 60 && sync[0] == 1 && sync[1] == 1 && writes == 4);
+    else if (which == 25) {   // the interval at 1 and the limit at the cap; 40 the same; at 60 the limit the game left is kept
+        assert(f[0] == 45 && f[1] == 45 && sync[0] == 1 && sync[1] == 1 && writes == 4);
+        dm_fps_target_set(40, "test"); dm_fps_lock_tick(); assert(f[0] == 40 && sync[0] == 1);
+    }
     else if (which == 9) {
         assert(sync[0] == 1 && sync[1] == 1 && writes == 2);
         dm_fps_lock_tick(); assert(writes == 2);
@@ -356,7 +368,7 @@ int main(void) {
     { pid_t p = fork(); assert(p >= 0); if (!p) { step_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     { pid_t p = fork(); assert(p >= 0); if (!p) { limit_state_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     // Each process starts the production one-time initialization with a fresh build and target.
-    for (int i = 0; i < 25; i++) {   // PEANUTS: 25 (case 22, FC 27 1.8d.f570; 23, a malformed fps_lock row; 24, FPSLocker rows first)
+    for (int i = 0; i < 26; i++) {   // PEANUTS: 26 (case 22, FC 27 1.8d.f570; 23, a malformed fps_lock row; 24, FPSLocker rows first; 25, LEGO Horizon Adventures' Unreal interval at 40 and 45)
         pid_t p = fork(); assert(p >= 0);
         if (!p) { check(i); _exit(0); }
         int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
