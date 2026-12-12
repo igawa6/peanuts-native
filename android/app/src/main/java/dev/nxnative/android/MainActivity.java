@@ -424,7 +424,7 @@ public final class MainActivity extends Activity {
             System.arraycopy(GameLanguage.NAMES, 0, labels, 1, GameLanguage.NAMES.length);
             String cur = Prefs.consoleLang(this);
             int checked = cur == null ? 0 : 1 + Math.max(0, java.util.Arrays.asList(GameLanguage.CODES).indexOf(cur));
-            new PadFocus.Builder(this).setTitle("Console language")
+            new dev.peanuts.ui.Sheet(this).setTitle("Console language")
                     .setSingleChoiceItems(labels, checked, (x, w) -> {
                         String picked = w == 0 ? null : GameLanguage.CODES[w - 1];
                         Prefs.consoleLang(this, picked);
