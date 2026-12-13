@@ -1,4 +1,4 @@
-// program_test: a multi-program application's programs, each a .nup of its own (nximport_set_program), with no game data: one base NSP whose CNMT lists
+// program_test: a multi-program application's programs, each a .nup of its own (nximport_set_program), or some of them in one (nximport_set_programs), with no game data: one base NSP whose CNMT lists
 // three Program records, program indices 1, 0, 2 in that order (a record's order is not its index: Hotline Miami Collection lists a game before its picker).
 // Then an update that lists a program its base does not have (#2632): that program's update is left out, and program 0 imports as it would without it.
 #define _GNU_SOURCE
@@ -120,6 +120,12 @@ int main(void) {
     // PEANUTS: the default .nup also holds the other programs, as program/<n>/ packages of title ID + n, each with its own code
     for (int p = 1; p < NP; p++) { char sel[64]; snprintf(sel, sizeof sel, "program/%d/base/exefs/main", p);
       CHECK(!strcmp(build_in(nup, dir, sel), builds[p]), "the default .nup's program %d (%s, want %s; %s)", p, build_in(nup, dir, sel), builds[p], nximport_last_error()); }
+    // PEANUTS: nximport_set_programs: program 0 and, of the others, program 2 alone (a collection's games the app has profiles for); program 1 is not written
+    nximport_set_programs(1u << 2);
+    CHECK(!nximport_write_nup(nup, in, 1, tid, NULL, NULL) && !strcmp(build_of(nup, dir), builds[0]) && !strcmp(build_in(nup, dir, "program/2/base/exefs/main"), builds[2])
+          && !build_in(nup, dir, "program/1/base/exefs/main")[0], "programs 0 and 2 only: program 0 %s, program 2 %s, program 1 \"%s\" (%s)",
+          build_of(nup, dir), build_in(nup, dir, "program/2/base/exefs/main"), build_in(nup, dir, "program/1/base/exefs/main"), nximport_last_error());
+    nximport_set_programs(0);
     for (int p = 1; p < NP; p++) { nximport_set_program(p);
       CHECK(!nximport_write_nup(nup, in, 1, tid, NULL, NULL) && !strcmp(build_of(nup, dir), builds[p]), "program %d (%s, want %s; %s)", p, build_of(nup, dir), builds[p], nximport_last_error()); }
     nximport_set_program(3); remove(nup);

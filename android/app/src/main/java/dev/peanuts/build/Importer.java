@@ -97,8 +97,18 @@ final class Importer {
         // A direct call: the callback must be a real class implementing Native.Progress (ART's CheckJNI aborts a CallVoidMethod on a java.lang.reflect.Proxy)
         String[] in = new String[inputs.size()];
         for (int i = 0; i < in.length; i++) in[i] = inputs.get(i).getPath();
-        return dev.peanuts.importer.Native.writeNup(out.getPath(), in, baseTitleId, take.update, take.without.toArray(new String[0]), (step, done, total) -> cb.on(step, done, total));
+        try {
+            return dev.peanuts.importer.Native.writeNup(out.getPath(), in, baseTitleId, take.update, take.without.toArray(new String[0]), (step, done, total) -> cb.on(step, done, total));
+        } finally {
+            dev.peanuts.importer.Native.setPrograms(0);   // PEANUTS: setPrograms is for this import only: the next one takes every program again
+        }
     }
+
+    /**
+     * PEANUTS: of programs 1-15, the ones the next writeNup takes besides program 0 (bit n for program n; 0: every one; nximport_set_programs): a collection's
+     * games (BuildService.collectionPrograms), so its .nup holds the games the app plays and not the others. writeNup sets it back to 0
+     */
+    static void setPrograms(int mask) { dev.peanuts.importer.Native.setPrograms(mask); }
 
     static int extractExefs(File outDir, List<File> inputs, String baseTitleId, Progress cb) throws ReflectiveOperationException {
         String[] in = new String[inputs.size()];

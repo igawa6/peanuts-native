@@ -380,6 +380,8 @@ static int nx_threads_setting;   // nximport_set_threads
 void nximport_set_threads(int n) { nx_threads_setting = n; }
 static int nx_keep_base;   // nximport_set_keep_base
 void nximport_set_program(int n) { nx_program = n >= 0 && n < 256 ? n : 0; }
+static unsigned nx_programs;   // PEANUTS: nximport_set_programs (0: every program)
+void nximport_set_programs(unsigned mask) { nx_programs = mask; }
 void nximport_set_keep_base(int on) { nx_keep_base = on != 0; }
 static int thread_count(void) {
     int n = nx_threads_setting;
@@ -638,6 +640,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
     if (nprog && !(psrc = calloc((size_t)(nprog * n_inputs), sizeof *psrc))) { nx_err("out of memory"); goto out; }
     for (int q = 1; q <= nprog; q++) for (int i = 0; i < n_inputs; i++) {
         Src *s = &psrc[(q - 1) * n_inputs + i]; s->c.fd = -1;
+        if (nx_programs && !(nx_programs >> q & 1)) continue;   // PEANUTS: a program left out (nximport_set_programs): no titles, as if the inputs had none
         nx_program = q; int bad = nx_container_titles(&src[i].c, &s->ts, &s->n); nx_program = 0;
         if (bad) goto out;
         for (int k = 0; k < s->n; k++) s->ts[k].c = &src[i].c;

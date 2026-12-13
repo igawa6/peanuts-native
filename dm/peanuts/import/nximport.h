@@ -73,6 +73,10 @@ NXIMPORT_API void nximport_set_keep_base(int on);
 // PEANUTS: with 0, every other program (1-15) of the application also goes into the same .nup, as program/<n>/ packages of title ID + n (peanuts-docs/development/android/NUP.md,
 // Programs): one import, one file, one game in the library. A program n set here writes that program alone, as before.
 NXIMPORT_API void nximport_set_program(int n);
+// PEANUTS: which of programs 1-15 the import of the whole application (program 0, above) takes: bit n for program n; 0, the default, takes every one.
+// Program 0 is always taken. A collection (Kingdom Hearts HD 1.5+2.5 ReMIX: its menu is program 0, its other programs 1-5, of which the app plays 1 and 3)
+// then holds the games the app has profiles for, not the others' tens of GB. A program left out is as if the inputs had none. Set before nximport_write_nup
+NXIMPORT_API void nximport_set_programs(unsigned mask);
 // Stop: on != 0 makes a running nximport_write_nup end within about a second with -1 ("the import was stopped"), its partial output and temporary files
 // removed; any thread may call it. The flag is cleared when that import returns, and by on = 0 (a caller sets that before an import starts, so a Stop
 // meant for an earlier one does not stop it).

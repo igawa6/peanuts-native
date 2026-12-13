@@ -97,6 +97,8 @@ JNIEXPORT jstring JNICALL Java_dev_peanuts_importer_Native_lastError(JNIEnv *env
 }
 
 JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_setThreads(JNIEnv *env, jclass cls, jint n) { nximport_set_threads((int)n); }
+// PEANUTS: of programs 1-15, the ones writeNup takes besides program 0 (bit n for program n; 0: every one): nximport_set_programs
+JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_setPrograms(JNIEnv *env, jclass cls, jint mask) { nximport_set_programs((unsigned)mask); }
 // Stop (issue #149): any thread; writeNup then returns -1 within about a second ("the import was stopped"). on = false before an import starts
 JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_cancel(JNIEnv *env, jclass cls, jboolean on) { nximport_cancel(on ? 1 : 0); }
 
