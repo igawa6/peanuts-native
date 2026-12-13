@@ -49,11 +49,26 @@ On this phone with Turnip the song's 3D scene loses small square blocks after ea
 
 ## Frame rate
 
-60 fps in songs. In the 1,386 s run 99.92 % of frames were on screen for one refresh. Heat lowers it: in an earlier run of 1,204 s the phone capped its fast CPU cores at 1,516 MHz for about 80 s, and Akatsuki Arrival fell to 52-58 fps there while its other plays held 60.
+60 fps in songs, in a window of 1280x720 also in console mode. Measured over 13 whole songs at 60 Hz with no input (2026-12-13, Galaxy S20 FE, Turnip T30); late = a frame on screen for over 25 ms.
+
+| | Console mode (the default) | Handheld (`DM_OPMODE=0`) |
+|---|---|---|
+| GPU, mean a frame, Ageage Again | 11.9-13.2 ms | 8.5-8.9 ms |
+| Late, Ageage Again | 0.37, 1.19, 1.37 % | 0.06, 0.14 % |
+| Late, Akatsuki Arrival | 0.08, 0.17, 1.18, 1.88 % | 0.06, 0.87 % |
+| Late, ACUTE | 0.76, 1.59 % | not run |
+| Battery over one song | 1.4 to 2.4 C warmer | no warmer |
+
+- In handheld the 3D scene looks softer on screenshots; notes and text stay as sharp. The size it is drawn at was not read. The profile keeps console mode.
+- In console mode the late frames go with the phone's own clock limits: 0.00-1.04 % of a song's frames at 587 MHz (GPU) / 2841 MHz (fastest core), 0.09-2.13 % at 525 / 2841, 0.47-6.12 % at 441 / 1747. A limit that held for under 100 frames of a song is left out of all three. Song starts are in these numbers, and part of the link may be theirs. The last is not heat alone: the phone also sits there while cool when the load is light, so a song starts in it.
+- Heat: in a run of 1,204 s the cores were held at 1,516 MHz for about 80 s at thermal status 4, and Akatsuki Arrival fell to 52-58 fps there.
+- A late frame is one refresh late: in the last 200 s of each song (its final 5 s left out) none stayed on screen for over 34 ms.
+- No draw was skipped in any of the 13 runs; a pipeline was made in one song (one pipeline).
+- Sound: 1 to 6 underruns a run, all in the first 2,000 device callbacks (about 4 s after the sound starts, long before a song); none in a song.
 
 ## Open
 
-- Hitches: long frames when a song loads and some in songs; not yet sorted by cause.
+- Late frames: why two runs of one song differ (Akatsuki Arrival, 0.08 to 1.88 %).
 - Sound and picture in time with each other, and the feel of the timing: not judged.
 - Songs: every one not named above (the list has 102).
 - A song played by hand, with its notes hit.
