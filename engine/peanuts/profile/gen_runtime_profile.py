@@ -49,6 +49,8 @@ SCALAR = {
     'NDRS_CTL': ('ndrs_ctl', 'int'), 'PUSH_DESC_QCOM_OLD_OFF': ('push_desc_qcom_old_off', 'int'),
     'AVC_LOW_LATENCY': ('avc_low_latency', 'int'),   # PEANUTS: movie_avc_android.c (game.tsv avc_low_latency)
     'MOVIE_NV12_COLORSPACE': ('movie_nv12_colorspace', 'int'),   # PEANUTS: hle_movie.c (game.tsv movie_nv12_colorspace)
+    'MOVIE_VIDEO_OUTPUTS': ('movie_video_outputs', 'int'),   # PEANUTS: hle_movie.c (game.tsv movie_video_outputs)
+    'MOVIE_EOS_LAST': ('movie_eos_last', 'int'),   # PEANUTS: hle_movie.c md_eos_pts (game.tsv movie_eos_time last)
     'SB_GW': ('sb_gw', 'int'),   # PEANUTS: vka_draw.c stage_writes (game.tsv sb_gw)
     'IMAGE_RAW32': ('image_raw32', 'int'),   # PEANUTS: vka_tex.c id_view (game.tsv image_raw32)
     'TBUF_COPY_OFF': ('tbuf_copy_off', 'int'),   # PEANUTS: vka_draw.c tbuf_view (game.tsv tbuf_copy)
@@ -105,6 +107,8 @@ LAYOUT = [
     ('depth_mode', 'u32'),   # PEANUTS
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
+    ('movie_video_outputs', 'u32'),   # PEANUTS
+    ('movie_eos_last', 'u32'),   # PEANUTS
 ]
 
 
@@ -414,6 +418,8 @@ FIELD_NOTES = {
     'push_desc_qcom_old_off': 'game.tsv push_desc_qcom_old off (vka_pso.c layout_slow)',
     'avc_low_latency': 'PEANUTS: game.tsv avc_low_latency (movie_avc_android.c)',
     'movie_nv12_colorspace': 'PEANUTS: game.tsv movie_nv12_colorspace (hle_movie.c)',
+    'movie_video_outputs': 'PEANUTS: game.tsv movie_video_outputs, 0 = the host\'s count (hle_movie.c)',
+    'movie_eos_last': 'PEANUTS: game.tsv movie_eos_time last (hle_movie.c md_eos_pts)',
     'sb_gw': 'PEANUTS: game.tsv sb_gw on (vka_draw.c stage_writes)',
     'image_raw32': 'PEANUTS: profile image_raw32 (vka_tex.c id_view)',
     'tbuf_copy_off': 'PEANUTS: game.tsv tbuf_copy off (vka_draw.c tbuf_view)',
@@ -429,7 +435,7 @@ FIELD_NOTES = {
     'pool_giveback_async': 'game.tsv pool_giveback async (vka_mem.c giveback_async)',
 }
 # Scalar macros whose call sites want an int (the field itself keeps its LAYOUT width): the #define casts, and the dump files print it as %d.
-INT_CAST = {'MOVIE_NV12_COLORSPACE', 'IKB_APPEAR_DELAY', 'DEPTH_MODE'}
+INT_CAST = {'MOVIE_NV12_COLORSPACE', 'MOVIE_VIDEO_OUTPUTS', 'MOVIE_EOS_LAST', 'IKB_APPEAR_DELAY', 'DEPTH_MODE'}
 # The C declaration of every LAYOUT field that is not a plain u32 / u64 / char[N] / u32[N]: arrays and row arrays, whose row types and caps live in profile_rt.h.
 ARRAY_DECL = {
     'modules': 'char modules[DM_PROFILE_MODULES_CAP][32]',
