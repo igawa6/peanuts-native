@@ -179,6 +179,11 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | [Kirby's Return to Dream Land Deluxe](01006B601380E000/README.md) | `01006B601380E000` | 1.0.0 (base) | 13.3.5 | HAL Laboratory's engine (NintendoWare) | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [LEGO 2K Drive](0100739018020000/README.md) | `0100739018020000` | 1.17 | 14.3.0 | Unreal Engine 4.27.2, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [LEGO CITY UNDERCOVER](010085500130A000/README.md) | `010085500130A000` | 1.0.3 | 1.3.1 | TT Games' engine (Nu2) | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [Mega Man Star Force Legacy Collection](0100C99024EDE000/README.md) | `0100C99024EDE000` | 1.0.1 | 20.5.15 | RE Engine (Capcom), Havok, Wwise | NVN <!-- Peanuts-only profile --> |
+| [Mega Man 11](0100B0C0086B0000/README.md) | `0100B0C0086B0000` | 1.0.1 | 4.5.0 | MT Framework (Capcom) | NVN <!-- Peanuts-only profile --> |
+| [One Piece Pirate Warriors 4](01008FE00E2F6000/README.md) | `01008FE00E2F6000` | 1.0.0, 1.8.7 | 8.3.2 | Unknown | NVN <!-- Peanuts-only profile --> |
+| [Hatsune Miku: Project DIVA Mega Mix](01001CC00FA1A000/README.md) | `01001CC00FA1A000` | 1.0.6 | 8.3.2 | Sega's own engine | NVN <!-- Peanuts-only profile --> |
+| [One Piece Odyssey Deluxe Edition](0100D9601A994000/README.md) | `0100D9601A994000` | 1.0.0 | 15.3.0 | Unreal Engine 4.25, CRIWARE | NVN <!-- Peanuts-only profile --> |
 | [LEGO MARVEL Super Heroes](01006F600FFC8000/README.md) | `01006F600FFC8000` | 1.0.1 | 9.3.1 | TT Games' engine (Nu2), Havok | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Luigi's Mansion 3](0100DCA0064A6000/README.md) | `0100DCA0064A6000` | 1.4.0 | 7.3.2 | Next Level Games' engine | NVN |
 | [Mario & Luigi: Brothership](01006D0017F7A000/README.md) | `01006D0017F7A000` | 1.0.1 (Android unverified) | 12.3.2 | Unreal Engine 4.27 | NVN <!-- PEANUTS: Android profile --> |
