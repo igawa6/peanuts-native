@@ -75,20 +75,35 @@ static uint32_t *packed_guest_shader(const char *dir, const char *key, VkShaderM
     FILE *file = fopen(path, "rb");
     if (!file) return NULL;
 
-    long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
-    rewind(file);
-    uint32_t *words = size >= 20 && size % 4 == 0 ? malloc((size_t)size) : NULL;
-    if (!words || fread(words, 1, (size_t)size, file) != (size_t)size || words[0] != 0x07230203) {
+    // Android shared storage can report a stale length after an interrupted
+    // transfer. Use the bytes read through EOF as the Vulkan module size.
+    size_t capacity = 4096;
+    size_t size = 0;
+    uint32_t *words = malloc(capacity);
+    while (words) {
+        size += fread((uint8_t *)words + size, 1, capacity - size, file);
+        if (size < capacity) break;
+        uint32_t *grown = capacity <= SIZE_MAX / 2 ? realloc(words, capacity * 2) : NULL;
+        if (!grown) {
+            free(words);
+            words = NULL;
+            break;
+        }
+        words = grown;
+        capacity *= 2;
+    }
+
+    int read_error = ferror(file);
+    fclose(file);
+    if (!words || read_error || size < 20 || size % 4 != 0 || words[0] != 0x07230203) {
         VRED("guest shader pack: cannot read %s", key);
         free(words);
-        words = NULL;
+        return NULL;
     }
-    fclose(file);
-    if (words) {
-        ci->codeSize = (size_t)size;
-        ci->pCode = words;
-        VLOG("guest shader from pack: %s", key);
-    }
+
+    ci->codeSize = size;
+    ci->pCode = words;
+    VLOG("guest shader from pack: %s", key);
     return words;
 }
 
