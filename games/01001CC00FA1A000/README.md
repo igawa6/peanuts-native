@@ -6,7 +6,7 @@ Update 1.0.6 (v393216). SDK 8.3.2, Sega's own engine with NVN graphics, 64-bit. 
 
 ## Status
 
-Plays songs: logo, opening movie, menus, ACUTE to its results, then five different songs in one run of 1,386 s with no crash and no low-memory kill (2026-12-13). Every song was run hands-free in No Fail Mode with nearly all notes missed, so hit effects, combos and what a cleared song shows were not drawn.
+Plays songs: logo, opening movie, menus, ACUTE to its results, then five different songs in one run of 1,386 s with no crash and no low-memory kill (2026-12-13). Those songs were run hands-free in No Fail Mode with nearly all notes missed. Two-Sided Lovers was played by hand and cleared.
 
 ## Tested on
 
@@ -66,11 +66,16 @@ On this phone with Turnip the song's 3D scene loses small square blocks after ea
 - No draw was skipped in any of the 13 runs; a pipeline was made in one song (one pipeline).
 - Sound: 1 to 6 underruns a run, all in the first 2,000 device callbacks (about 4 s after the sound starts, long before a song); none in a song.
 
+## Sound
+
+The song and its notes keep real time whatever the frame rate: Two-Sided Lovers lasts 186.7 to 187.0 s at 50, 57 and 60 fps. The host's audio follower slows the sound by up to 1 % when frames are late, so the music fell behind the notes and a steady tone at the start wavered: `audio_follow off` ([what was measured](../../../peanuts-docs/reference/audio.md#a-rhythm-games-music-falls-behind-its-notes)).
+
+Played by hand on Extreme without following (2026-12-13, Galaxy S20 FE, Turnip T30, phone speaker): no wavering heard, 72 and 74 % at 60 fps, 72 % with deliberate hitches, 73 % at 50 fps, 79 % at 57 fps with the key itself, with no drift felt.
+
 ## Open
 
 - Late frames: why two runs of one song differ (Akatsuki Arrival, 0.08 to 1.88 %).
-- Sound and picture in time with each other, and the feel of the timing: not judged.
+- Timing over Bluetooth or a headset: not judged.
 - Songs: every one not named above (the list has 102).
-- A song played by hand, with its notes hit.
 - DLC.
 - Smoke route.
