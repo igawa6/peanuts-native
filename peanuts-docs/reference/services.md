@@ -508,6 +508,15 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** an AYN Thor (Android 13), a Switch Pro Controller registered through Android's uinput with its real name and IDs (`getevent`: A, B, X, Y arrive as `BTN_SOUTH`, `BTN_EAST`, `BTN_NORTH`, `BTN_WEST` connected first, as `BTN_EAST`, `BTN_SOUTH`, `BTN_NORTH`, `BTN_WEST` connected second). With a real Bluetooth controller: an Xbox Wireless Controller (045e:0b22, Bluetooth) comes as "Xbox Wireless Controller" under 2020:0111 (`dumpsys input`); only its keyboard and consumer-control devices keep 045e:0b22.
 <!-- PEANUTS end -->
 
+<!-- PEANUTS begin: a controller without a Select button -->
+### A controller whose left menu button Android calls Back had no −
+
+- **Symptom:** (Android) the last step of a controller's set-up (Settings › Controls › Controllers), "Press the left menu button", answers "Peanuts cannot use this button yet. Skip it." to the controller's own button, and in games that button opens the game menu instead of being − ([GitHub issue #2983](https://github.com/igawa6/peanuts-native/issues/2983)).
+- **Cause:** Android's key layout for such a controller gives that button `KEYCODE_BACK` and gives none `KEYCODE_BUTTON_SELECT`. The host takes `BUTTON_SELECT` as − and leaves `BACK` to the launcher (`PadMap`, `input_map.c`), which reads a controller's Back as the in-game menus' button: that was made for the AYN Thor, whose controls have both a Select and a Back.
+- **Fix:** `BackAsMinus` reads the Back of a controller without a Select button (`InputDevice.hasKeys`) as Select, for every game and in the set-up, **Test every button** and the **Buttons** list. The player's own button map then applies to it as to any Select. Back stays Back while an in-game menu, the amiibo card, the pause screen, a preparation or the controller applet has it, on the rest of the Controllers page, and on every controller that has a Select button. Home, or − and + held, opens the menus on such a controller. A Back that Android sends to the companion's own window on a second screen with only the keyboard's source still opens the menu (`ScreenKeys`). Test: `tests/test_back_as_minus.py`.
+- **Found on:** a Logitech F310 (its switch on XInput) on a Xiaomi POCO F6 Pro with Android 15, as its owner reports it. Not yet run on a device with the fix.
+<!-- PEANUTS end -->
+
 <!-- PEANUTS begin: a controller AYN's mapping service sends on has no rumble -->
 ### A controller sent on by AYN's mapping service did not rumble
 
