@@ -1,40 +1,78 @@
-// Touchscreen: the front end pushes the whole set of touch points (dm_touch_set, front.h), and the game reads them every frame through nn::hid::GetTouchScreenState(s) (hle_hid.c → touch_fill_n).
+// Touchscreen: the front end pushes the whole set of touch points (dm_touch_set, front.h), and the game reads through nn::hid::GetTouchScreenState(s) (hle_hid.c → touch_history).
 // How the game reads (main 0x1b65260): it clears 16 states, asks for 16, and looks only at state 0 -- the touch count and each touch point's finger_id / x / y; the panel coordinate system is 1280x720
 // (it writes the constant 0x2d0_00000500 = 720 << 32 | 1280 in the same function). Therefore:
 //   · front-end normalized coordinates [0,1) (origin at the top left of the output picture) → x = nx·1280, y = ny·720, clamped to [0,1279] / [0,719];
-//   · short-press latch: the game only looks at the newest state, so a finger pressed and lifted between two reads would be lost entirely without a latch -- in this table every finger is first reported once as Start,
-//     and is released only after being reported once more as End after lifting (pressed and lifted between two reads = Start in this report, End in the next).
+//   - A contact stays visible for at least 16 ms from its Start before End.
 // TouchState (0x28 bytes, = libnx HidTouchState): +0 delta_time (ns, i64), +8 attributes (bit0 Start / bit1 End), +0xc finger_id,
 // +0x10 x, +0x14 y, +0x18 diameter x, +0x1c diameter y, +0x20 rotation angle, +0x24 reserved. TouchScreenState<16>: +0 sample number, +8 touch count, 16 TouchState from +0x10.
-#include "dm.h"
+#include "hle.h"
 #include "front.h"
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
-enum { F_EMPTY, F_DOWN, F_LIFTED };
-typedef struct { int state; float x, y; } touch_contact;
-static struct { touch_contact current, next; int reported, after_end; } g_f[16];
-static struct { int down, pend; float x, y; } g_gf[16];   // the gesture recognizer's own view of the fingers; pend: pressed since its last sample (a press and lift between two samples still counts once)
+enum { TOUCH_HIST = 16, TOUCH_HEADER = 0x10, TOUCH_POINT = 0x28, TOUCH_MAX = 16 };
+enum { TOUCH_CONTACTS = 16 };
+typedef struct { int lifted; float x, y; } touch_contact;
+typedef struct {
+    touch_contact contacts[TOUCH_CONTACTS];
+    int count;
+    uint64_t latched_until_ns;
+    int reported, after_end;
+} touch_finger;
+static touch_finger g_f[TOUCH_MAX];
+static struct { int down, pend; float x, y; } g_gf[TOUCH_MAX];   // the gesture recognizer's own view of the fingers; pend: pressed since its last sample (a press and lift between two samples still counts once)
 static pthread_mutex_t g_tl = PTHREAD_MUTEX_INITIALIZER;
 static int64_t g_tsamp; static uint64_t g_tlast_ns;
+static const uint64_t touch_period_ns = 4000000;
+static const uint64_t short_touch_ns = 16000000;
+static uint8_t g_th[TOUCH_HIST][TOUCH_HEADER + TOUCH_POINT * TOUCH_MAX];
+static int g_th_n, g_t_handheld = -1;
+
+// Operation changes delimit touchscreen history even when the game never polls
+// while docked. Keep only physical fingers still down when handheld resumes.
+void dm_touch_opmode_changed(int handheld) {
+    pthread_mutex_lock(&g_tl);
+    g_t_handheld = handheld;
+    g_th_n = 0;
+    memset(g_f, 0, sizeof g_f);
+    if (handheld) {
+        for (int id = 0; id < TOUCH_MAX; id++) {
+            if (!g_gf[id].down) continue;
+            g_f[id].contacts[0] = (touch_contact){0, g_gf[id].x, g_gf[id].y};
+            g_f[id].count = 1;
+        }
+    }
+    pthread_mutex_unlock(&g_tl);
+}
 
 static void touch_apply(const dm_touch *t, int n) {
     pthread_mutex_lock(&g_tl);
-    int seen[16] = {0};
+    if (g_t_handheld < 0) g_t_handheld = dm_opmode() == 0;
+    int seen[TOUCH_MAX] = {0};
     for (int i = 0; i < n; i++) {
-        uint32_t id = t[i].id; if (id >= 16) continue;
+        uint32_t id = t[i].id; if (id >= TOUCH_MAX) continue;
         seen[id] = 1;
         if (!g_gf[id].down) g_gf[id].pend = 1;
         g_gf[id].down = 1; g_gf[id].x = t[i].x; g_gf[id].y = t[i].y;
-        // A slot can be reused as soon as a finger lifts. Finish its old contact before reporting a new one.
-        touch_contact *active = g_f[id].current.state == F_LIFTED ? &g_f[id].next : &g_f[id].current;
-        *active = (touch_contact){F_DOWN, t[i].x, t[i].y};
+        if (!g_t_handheld) continue;
+        touch_finger *finger = &g_f[id];
+        // Update a held contact in place. A reused slot queues a distinct contact behind any lifts.
+        if (!finger->count || finger->contacts[finger->count - 1].lifted) {
+            if (finger->count == TOUCH_CONTACTS) {
+                // If the guest stops polling, keep the contact being published and the newest queued input.
+                memmove(&finger->contacts[1], &finger->contacts[2],
+                        (TOUCH_CONTACTS - 2) * sizeof finger->contacts[0]);
+                finger->count--;
+            }
+            finger->count++;
+        }
+        finger->contacts[finger->count - 1] = (touch_contact){0, t[i].x, t[i].y};
     }
-    for (int id = 0; id < 16; id++) {
+    for (int id = 0; id < TOUCH_MAX; id++) {
         if (seen[id]) continue;
         g_gf[id].down = 0;
-        touch_contact *active = g_f[id].current.state == F_LIFTED ? &g_f[id].next : &g_f[id].current;
-        if (active->state == F_DOWN) active->state = F_LIFTED;
+        touch_finger *finger = &g_f[id];
+        if (finger->count) finger->contacts[finger->count - 1].lifted = 1;
     }
     pthread_mutex_unlock(&g_tl);
 }
@@ -48,37 +86,47 @@ void dm_touch_set(const dm_touch *t, int n) {
 void dm_touch_script(const dm_touch *t, int n) { touch_apply(t, n); }
 
 static int32_t clampi(float v, int hi) { int32_t r = (int32_t)(v * (float)(hi + 1)); return r < 0 ? 0 : r > hi ? hi : r; }
-// Fill one TouchScreenState<max> (out is 0x10 + 0x28 · max bytes; max 1–16); now_ns is used for delta_time. Returns the number of touch points written.
-// Fingers beyond max are left for a later read (their Start / End is not used up)
-int touch_fill_n(void *out, int max, uint64_t now_ns) {
-    if (max < 1) max = 1; else if (max > 16) max = 16;
-    uint8_t *o = out; memset(o, 0, 0x10 + 0x28 * (size_t)max);
-    pthread_mutex_lock(&g_tl);
-    int64_t samp = ++g_tsamp; int64_t dt = g_tlast_ns ? (int64_t)(now_ns - g_tlast_ns) : 0; g_tlast_ns = now_ns;
+// Publish one full-width sample. g_tl protects the contacts and the shared history.
+static void touch_sample(uint64_t now_ns) {
+    uint8_t *o = g_th[g_tsamp % TOUCH_HIST];
+    memset(o, 0, sizeof g_th[0]);
+    int64_t samp = ++g_tsamp;
+    int64_t dt = samp > 1 ? (int64_t)(now_ns - g_tlast_ns) : 0;
+    g_tlast_ns = now_ns;
+    if (g_th_n < TOUCH_HIST) g_th_n++;
     int k = 0;
-    for (int id = 0; id < 16; id++) {
+    for (int id = 0; g_t_handheld && id < TOUCH_MAX; id++) {
         // A game can match finger IDs in consecutive samples even if one is marked End.
         // Leave the slot absent in one sample before reusing that ID for the next contact.
-        if (g_f[id].after_end) { g_f[id].after_end = 0; continue; }
-        touch_contact *current = &g_f[id].current;
-        if (current->state == F_EMPTY || k == max) continue;
+        touch_finger *finger = &g_f[id];
+        if (finger->after_end) { finger->after_end = 0; continue; }
+        if (!finger->count) continue;
+        const touch_contact *current = &finger->contacts[0];
         uint32_t attr = 0;
-        if (!g_f[id].reported) { attr |= 1; g_f[id].reported = 1; }          // Start (reported for the first time this time)
-        else if (current->state == F_LIFTED) attr |= 2;                     // End (Start already reported, already lifted)
-        uint8_t *s = o + 0x10 + 0x28 * k++;
+        if (!finger->reported) {
+            attr = 1; // Start
+            finger->reported = 1;
+            // Fast polls can consume a short tap before the next game update,
+            // even if the first poll catches the finger before it lifts.
+            finger->latched_until_ns = now_ns + short_touch_ns;
+        } else if (current->lifted && now_ns >= finger->latched_until_ns) {
+            attr = 2; // End
+        }
+        uint8_t *s = o + TOUCH_HEADER + TOUCH_POINT * k++;
         int32_t x = clampi(current->x, 1279), y = clampi(current->y, 719), d = 30, zero = 0, fid = id;
         memcpy(s + 0x00, &dt, 8); memcpy(s + 0x08, &attr, 4); memcpy(s + 0x0c, &fid, 4);
         memcpy(s + 0x10, &x, 4); memcpy(s + 0x14, &y, 4); memcpy(s + 0x18, &d, 4); memcpy(s + 0x1c, &d, 4); memcpy(s + 0x20, &zero, 4);
         if (attr & 2) {
-            *current = g_f[id].next;
-            g_f[id].next.state = F_EMPTY;
-            g_f[id].reported = 0;
-            g_f[id].after_end = 1;
+            finger->count--;
+            memmove(&finger->contacts[0], &finger->contacts[1],
+                    (size_t)finger->count * sizeof finger->contacts[0]);
+            finger->latched_until_ns = 0;
+            finger->reported = 0;
+            finger->after_end = 1;
         }
     }
-    pthread_mutex_unlock(&g_tl);
     int32_t cnt = k; memcpy(o + 0, &samp, 8); memcpy(o + 8, &cnt, 4);
-    // DM_TOUCH_LOG=1 (acceptance diagnostics): each read with non-zero touch points logs one line -- sample number, touch count, and for each point finger_id / panel x,y / attributes (1 Start, 2 End); capped at 500 lines
+    // DM_TOUCH_LOG=1: log new samples with touch points, up to 500 lines.
     static int lg = -1, nl; if (lg < 0) lg = getenv("DM_TOUCH_LOG") != NULL;
     if (lg && k && nl < 500) {
         char b[256]; int m = snprintf(b, sizeof b, "touch read sample %lld points %d", (long long)samp, k);
@@ -86,9 +134,48 @@ int touch_fill_n(void *out, int max, uint64_t now_ns) {
             m += snprintf(b + m, sizeof b - m, " | #%d (%d,%d) attribute %d", v[1], v[2], v[3], v[0]); }
         LOG("%s", b); if (++nl == 500) LOG("DM_TOUCH_LOG reached 500 lines, logging stopped");
     }
-    return k;
 }
-int touch_fill(void *out, uint64_t now_ns) { return touch_fill_n(out, 16, now_ns); }   // TouchScreenState<16>, 0x290 bytes
+
+// Horizon HID publishes to one ring; readers of either API see the same samples.
+// Sample on demand, at most once per 4 ms, so closely spaced polls cannot consume
+// the same contact twice. Keep the short-touch latch even if a game samples slowly.
+// Fill all requested entries (up to 16) for callers such as Brotato that walk them all.
+int touch_history(void *out, int max, int n, uint64_t now_ns) {
+    if (n <= 0) return 0;
+    if (n > TOUCH_HIST) n = TOUCH_HIST;
+    size_t sz = TOUCH_HEADER + TOUCH_POINT * (size_t)max;
+    pthread_mutex_lock(&g_tl);
+    if (g_t_handheld < 0) g_t_handheld = dm_opmode() == 0;
+    if (now_ns < g_tlast_ns) now_ns = g_tlast_ns;
+    if (!g_th_n || now_ns - g_tlast_ns >= touch_period_ns) touch_sample(now_ns);
+    int64_t oldest = g_tsamp - g_th_n + 1;
+    for (int i = 0; i < n; i++) {
+        uint8_t *dst = (uint8_t *)out + sz * (size_t)i;
+        if (i < g_th_n) {
+            const uint8_t *src = g_th[(g_tsamp - 1 - i) % TOUCH_HIST];
+            int32_t count;
+            memcpy(dst, src, sz);
+            memcpy(&count, src + 8, sizeof count);
+            if (count > max) {
+                count = max;
+                memcpy(dst + 8, &count, sizeof count);
+            }
+        } else {
+            int64_t samp = oldest > 0 ? --oldest : 0;
+            memset(dst, 0, sz);
+            memcpy(dst, &samp, sizeof samp);
+        }
+    }
+    pthread_mutex_unlock(&g_tl);
+    return n;
+}
+
+int touch_fill(void *out, uint64_t now_ns) {
+    touch_history(out, TOUCH_MAX, 1, now_ns);
+    int32_t count;
+    memcpy(&count, (const uint8_t *)out + 8, sizeof count);
+    return count;
+}
 
 // Gestures: nn::hid::GetGestureStates hands the game the newest entries of a gesture recognizer's history (newest first, 16 kept), which Horizon's hid builds from the touch screen.
 // Taiko Risshiden V DX reads its taps, pans and swipes only there (main+0x42f1ac acts on types 5–9; its GetTouchScreenState read only tracks the finger), so its menus took no touch while
@@ -187,30 +274,3 @@ int gesture_fill(void *out, int n, uint64_t now_ns) {
     pthread_mutex_unlock(&g_tl);
     return k;
 }
-
-// PEANUTS begin: GetTouchScreenStates (hle_hid.c touch_states) fills every entry the game asks for (at most 16), newest first, as hid's ring does on a console once it has run for a moment.
-// It used to fill entry 0 and return 1. Brotato (Godot 3.6.1, main+0x1ed38) reads all 16 entries whatever the count returned, takes those whose sampling number is newer
-// than the last it handled, and walks each one's touch count: entries 1-15 were the game's stale stack, a count in the hundreds of thousands, and the main thread spun
-// in that loop for minutes after the logos (black screen, sound on). Entry i is the read i reads ago (the touch points it held then); entries older than the kept reads
-// carry only a lower sampling number and no touch point, as before the first read
-enum { TOUCH_HIST = 16 };
-static pthread_mutex_t g_th_mu = PTHREAD_MUTEX_INITIALIZER;
-static uint8_t g_th[TOUCH_HIST][0x10 + 0x28 * 16];
-static uint32_t g_th_w, g_th_n;   // the next slot to write, how many are kept
-int touch_history(void *s, int N, int n, void (*read)(void *, int)) {   // read(state, N): one TouchScreenState<N> read (hle_hid.c touch_read)
-    if (n <= 0) return 0;
-    if (n > TOUCH_HIST) n = TOUCH_HIST;
-    size_t sz = 0x10 + 0x28 * (size_t)N;
-    pthread_mutex_lock(&g_th_mu);
-    uint8_t *cur = g_th[g_th_w % TOUCH_HIST];
-    read(cur, N); g_th_w++; if (g_th_n < TOUCH_HIST) g_th_n++;
-    int64_t oldest = 0;
-    for (int i = 0; i < n; i++) {
-        uint8_t *o = (uint8_t *)s + sz * (size_t)i;
-        if ((uint32_t)i < g_th_n) { memcpy(o, g_th[(g_th_w - 1 - (uint32_t)i) % TOUCH_HIST], sz); memcpy(&oldest, o, 8); }
-        else { memset(o, 0, sz); int64_t v = oldest > 0 ? --oldest : 0; memcpy(o, &v, 8); }
-    }
-    pthread_mutex_unlock(&g_th_mu);
-    return n;
-}
-// PEANUTS end
