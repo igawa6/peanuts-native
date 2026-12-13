@@ -42,16 +42,17 @@ static size_t sps(writer *w, unsigned profile, unsigned poc, unsigned chroma, in
     ue(w, 0); ue(w, poc); put(w, 1, 1); // prefix ends here; rbsp stop bit
     return (w->bit + 7) / 8;
 }
-static void queue_picture(mavc *a) {
+static void queue_picture_at(mavc *a, int64_t pts) {
     CVPixelBufferRef pb = NULL;
     assert(!CVPixelBufferCreate(NULL, 16, 16, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, NULL, &pb));
     CVPixelBufferLockBaseAddress(pb, 0);
     for (int i = 0; i < 2; i++) memset(CVPixelBufferGetBaseAddressOfPlane(pb, i), i ? 128 : 16,
                                       CVPixelBufferGetBytesPerRowOfPlane(pb, i) * CVPixelBufferGetHeightOfPlane(pb, i));
     CVPixelBufferUnlockBaseAddress(pb, 0);
-    on_frame(a, NULL, 0, 0, pb, CMTimeMake(0, 1000000), kCMTimeInvalid);
+    on_frame(a, NULL, 0, 0, pb, CMTimeMake(pts, 1000000), kCMTimeInvalid);
     CVPixelBufferRelease(pb);
 }
+static void queue_picture(mavc *a) { queue_picture_at(a, 0); }
 // Replace only decompression: the fixture's NAL headers are synthetic, not
 // encoded media. Production still parses the access unit, builds its sample,
 // passes its frame refcon, queues the callback and copies the output picture.
@@ -146,12 +147,13 @@ static void sequence_boundaries(void) {
 }
 // End of stream with three pictures held for reordering (POC type 0): an end-of-stream packet without data, nout output slots of which the client
 // returns each one it takes. Every picture comes out without the end-of-stream flag, then one output without a picture carries it with the packet's time
-static void drain(int nout) {
-    static mdec_t d; d = (mdec_t){ .type = MD_TYPE_AVC, .fmt = MD_FMT_NV12, .nout = nout, .started = 1, .fmt_sent = 1, .w = 16, .h = 16 };
+// eos_last: the profile's movie_eos_time last, where that output's time is not before the last picture's (900 here, after the packet's 777)
+static void drain(int nout, int eos_last) {
+    static mdec_t d; d = (mdec_t){ .type = MD_TYPE_AVC, .fmt = MD_FMT_NV12, .nout = nout, .eos_last = eos_last, .started = 1, .fmt_sent = 1, .w = 16, .h = 16 };
     pthread_mutex_init(&d.mu, NULL); pthread_mutex_init(&d.dmu, NULL); pthread_mutex_init(&d.wmu, NULL); pthread_cond_init(&d.wcv, NULL);
     assert(!pthread_create(&d.wk, NULL, md_worker, &d));
     md_avc_open(&d); writer w; size_t n = sps(&w, 100, 0, 1, 0); keep_ps(d.avc, w.p, n);
-    for (int i = 0; i < 3; i++) queue_picture(d.avc);
+    int64_t pic = eos_last ? 900 : 0; for (int i = 0; i < 3; i++) queue_picture_at(d.avc, pic);
     void *self[2] = { NULL, &d }; int got = 0, idx, left, inputs[MD_NIN]; int64_t pts; uint32_t flags;
     d.ninfree = MD_NIN; for (int i = 0; i < MD_NIN; i++) d.infree[i] = i;
     for (int i = 0; i < MD_NIN; i++) assert(!h_movie_AcqIn(self, &inputs[i], &left));
@@ -170,8 +172,8 @@ static void drain(int nout) {
     assert(queued_out); md_defer_drop(&d); assert(!g_ndfq);
     for (;;) {   // the client returns each output it takes, so the next one is always ready
         assert(!h_movie_AcqOut(self, &idx, &pts, &flags, &left));
-        if (++got < 4) assert(d.out[idx].pic && pts == 0 && !(flags & 4));
-        else { assert(!d.out[idx].pic && pts == 777 && flags == 4 && !d.avc_drain && !mavc_queued(d.avc) && !left); break; }
+        if (++got < 4) assert(d.out[idx].pic && pts == pic && !(flags & 4));
+        else { assert(!d.out[idx].pic && pts == (eos_last ? 900 : 777) && flags == 4 && !d.avc_drain && !mavc_queued(d.avc) && !left); break; }
         assert(md_rel(&d, idx));
     }
     assert(md_rel(&d, idx));
@@ -297,7 +299,7 @@ int main(void) {
     assert(mavc_take(a, 1, out, 16, 16, &pts) == 1 && !mavc_queued(a));
     mavc_free(a);
     puts("AVC: POC type 2 returns the final picture without EOS; other POC modes retain reordering and EOS drain");
-    drain(MD_NOUT_VIDEO); drain(2);
+    drain(MD_NOUT_VIDEO, 0); drain(2, 0); drain(2, 1);
     puts("AVC end of stream: every queued picture leaves without the flag, then an output without a picture carries it, also when the client holds the slots");
     ahead();
     puts("AVC ahead: pictures past the reorder depth leave with no packet waiting, none after end of stream");
