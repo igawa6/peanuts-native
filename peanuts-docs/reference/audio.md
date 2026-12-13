@@ -454,6 +454,7 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Fix:** the profile key `audio_follow off` (`peanuts.c` `pn_as_game_off`, read by `peanuts_audiosync.c` `cfg`): the sound is passed on sample for sample. `PN_AUDIO_FOLLOW=1` turns following on again for one run. Every game without the key is as before.
 - **Found on:** Project DIVA Mega Mix (`01001CC00FA1A000`) 1.0.6 on a Galaxy S20 FE, the same song recorded with `DM_AUDIO_DUMP` and compared with a 60 fps run without following. At a 57 fps cap: 0.76 s late at the end with following, 0.05 and 0.09 s in two runs with `audio_clock own`, 0 without following; also 0 at a 50 fps cap and with 15 slow frames every 600.
 - **Check:** `t_peanuts_audiosync`: a game at 0.9 of its pace with the key keeps every sample; with `PN_AUDIO_FOLLOW=1` over it the tempo goes to 0.990.
+- **Open:** this rests on one game, one phone and one driver (Turnip T30). That the music sounds steady and in time is one player's ear, on the phone speaker; Bluetooth and headsets were not judged. Before another game takes the key, show that it keeps its own time: the same song or scene lasts as long at 50 fps as at 60. To recheck a game that has the key, play it with a 57 fps cap with and without `PN_AUDIO_FOLLOW=1`. The key is not needed any more once the follower itself leaves such a game alone, and it does harm if an update of the game makes its time follow its frames: the sound then runs ahead of the picture.
 
 ### Audio pace drift under a frame cap
 
