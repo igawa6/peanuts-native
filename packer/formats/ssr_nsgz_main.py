@@ -1,7 +1,8 @@
 # NSGZ shader blobs in main's data (scan_main; Sega's Fenrir engine): 'NSGZ' + 4 spaces, u32 stored length, u32 0, then gzip of one BNSH file of one shader.
 # One stage each (SINGLE_STAGE: the vertex shaders get the pixel cover). The blobs come in the order vertex, pixel, vertex, pixel ...; each vertex shader is also
 # paired with the pixel shader after it (a '#var' label of its own, var_pairs). That pairing is inferred from the order the game first used them in (each vertex
-# shader it asked for at boot was followed by the pixel shader after it in main), not read from a table; proof on a device run is pending.
+# shader it asked for at boot was followed by the pixel shader after it in main), not read from a table. On a device, builds with these pairs had no
+# 'not in the shader library' line (Valkyria Chronicles 4: a smoke run on Turnip 27.0.0-R2 and on Qualcomm 676.53, and 44 min and 8.5 min of play).
 # A reader of main's data for shader_split.py: shader_readers.py has the contract (MAIN)
 import struct, zlib
 

@@ -1,6 +1,8 @@
 """HSPK shader packages and NSGZ shader blobs (Sega's Fenrir engine): the split's reader ssr_hspk.py (a loose HSPK file by its magic, an HSPK archive entry through
 scan_blob) and the main reader ssr_nsgz_main.py. No game data: the packages are built here from made-up one-shader BNSH files."""
+import contextlib
 import gzip
+import io
 import struct
 import tempfile
 import unittest
@@ -36,21 +38,25 @@ def nsgz(b):
     return d + bytes(-len(d) % 16)
 
 
-def hspk(name, vs, ps, vs_index, ps_index):
-    """An HSPK package of one technique: vertex shaders vs and pixel shaders ps (their n), and the variants' blob indexes of each stage"""
+def hspk(name, vs, ps, vs_index, ps_index, *more):
+    """An HSPK package: technique name with vertex shaders vs and pixel shaders ps (their n) and the variants' blob indexes of each stage; more: other techniques,
+    each (name, vs, ps, vs_index, ps_index)"""
+    techs = ((name, vs, ps, vs_index, ps_index),) + more
     data = bytearray(0x10)   # KSPP data: version, technique count, technique table
-    struct.pack_into('<IIQ', data, 0, 4, 1, 0x10)
-    tech = len(data); data += bytes(0x40)
-    stages = len(data); data += bytes(0x80)
-    name_at = len(data); data += name.encode() + bytes(16 - len(name) % 16)
-    struct.pack_into('<Q', data, tech + 8, name_at); struct.pack_into('<IQ', data, tech + 20, 2, stages)
-    for s, (st, ns, index) in enumerate(((1, vs, vs_index), (2, ps, ps_index))):
-        idx = len(data); data += struct.pack(f'<{len(index)}I', *index) + bytes(-4 * len(index) % 16)
-        blobs = len(data); data += bytes(0x40 * len(ns))
-        for i, n in enumerate(ns):
-            at = len(data); data += nsgz(bnsh(0 if st == 1 else 4, n))
-            struct.pack_into('<I', data, blobs + 0x40 * i, at); struct.pack_into('<Q', data, blobs + 0x40 * i + 0x10, at)
-        struct.pack_into('<IIIIQQ', data, stages + 0x40 * s, st, 0, len(index), len(ns), idx, blobs)
+    struct.pack_into('<IIQ', data, 0, 4, len(techs), 0x10)
+    table = len(data); data += bytes(0x40 * len(techs))
+    for t, (name, vs, ps, vs_index, ps_index) in enumerate(techs):
+        tech = table + 0x40 * t
+        stages = len(data); data += bytes(0x80)
+        name_at = len(data); data += name.encode() + bytes(16 - len(name) % 16)
+        struct.pack_into('<Q', data, tech + 8, name_at); struct.pack_into('<IQ', data, tech + 20, 2, stages)
+        for s, (st, ns, index) in enumerate(((1, vs, vs_index), (2, ps, ps_index))):
+            idx = len(data); data += struct.pack(f'<{len(index)}I', *index) + bytes(-4 * len(index) % 16)
+            blobs = len(data); data += bytes(0x40 * len(ns))
+            for i, n in enumerate(ns):
+                at = len(data); data += nsgz(bnsh(0 if st == 1 else 4, n))
+                struct.pack_into('<I', data, blobs + 0x40 * i, at); struct.pack_into('<Q', data, blobs + 0x40 * i + 0x10, at)
+            struct.pack_into('<IIIIQQ', data, stages + 0x40 * s, st, 0, len(index), len(ns), idx, blobs)
     kspk = b'KSPK' + struct.pack('<II', 0, 0x20) + bytes(0x14)
     kspp = b'KSPP' + struct.pack('<II', len(data), 0x20) + bytes(0x14) + bytes(data)
     return b'HSPK' + struct.pack('<II', len(kspk) + len(kspp), 0x20) + bytes(0x14) + kspk + kspp
@@ -71,6 +77,27 @@ class Hspk(unittest.TestCase):
             self.assertEqual(len(pairs), 3)
             p.write_bytes(self.PKG[:-0x100])   # the last blob cut short
             self.assertEqual(ss.scan_file((str(p), p.name))[3][0], 'unreadable')
+
+    def scan(self, d):
+        """scan_file of d as a loose file: (labels and stages of its keys, its pairs, what it printed)"""
+        with tempfile.TemporaryDirectory() as directory:
+            p = Path(directory) / 'shaders.hsg'
+            p.write_bytes(d)
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                _, keys, pairs, extra = ss.scan_file((str(p), p.name))
+            self.assertEqual(extra, {})
+            return sorted((v[0], v[1]) for v in keys.values()), pairs, said.getvalue()
+
+    def test_two_techniques_of_one_name(self):
+        keys, pairs, said = self.scan(hspk('tech_a', (1,), (3,), (0,), (0,), ('tech_a', (2,), (4,), (0,), (0,))))
+        self.assertEqual(keys, [(f'/shaders.hsg#HSPK#tech_a#var{n}', st) for n in range(2) for st in ('ps', 'vs')])   # the second technique's pair is kept too
+        self.assertEqual((len(pairs), said), (2, ''))
+
+    def test_blobs_no_variant_names_are_counted(self):
+        keys, pairs, said = self.scan(hspk('tech_a', (1, 2), (3, 4), (0, 0), (0, 0)))   # only blob 0 of each stage is named
+        self.assertEqual((keys, len(pairs)), ([('/shaders.hsg#HSPK#tech_a#var0', 'ps'), ('/shaders.hsg#HSPK#tech_a#var0', 'vs')], 1))
+        self.assertEqual(said, 'hspk: /shaders.hsg: 1 vertex and 1 pixel blob(s) that no variant names, left out (first: tech_a vs 1)\n')
+        self.assertEqual(self.scan(self.PKG)[2], '')   # every blob named: no line
 
     def test_a_damaged_package_stops_its_file(self):
         empty_chunk = self.PKG[:0x24] + bytes(8) + self.PKG[0x2c:]   # a chunk of length 0 before KSPP: the walk would not move on
