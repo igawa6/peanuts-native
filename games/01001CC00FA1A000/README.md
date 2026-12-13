@@ -10,7 +10,12 @@ Plays songs: logo, opening movie, menus, ACUTE to its results, then five differe
 
 ## Tested on
 
-Samsung Galaxy S20 FE (SM-G780G: Adreno 650, 6 GB, Android 13), Turnip 26.3.0-devel (T30), 60 Hz, update 1.0.6, `main` `179265bd`, the pack built on a PC, played from the `.nsp` files in the game folder. The picture of these songs was looked at on screenshots: ACUTE, Ageage Again, Aikotoba, Akatsuki Arrival, Alien Alien, Amatsu Kitsune, Arifureta Sekai Seifuku, Black Gold, Black★Rock Shooter, Blackjack. Not tried: Qualcomm's driver, the fix below on another Turnip, any other phone.
+Samsung Galaxy S20 FE (SM-G780G: Adreno 650, 6 GB, Android 13), Turnip 26.3.0-devel (T30), 60 Hz, update 1.0.6, `main` `179265bd`, the pack built on a PC, played from the `.nsp` files in the game folder. The picture of these songs was looked at on screenshots: ACUTE, Ageage Again, Aikotoba, Akatsuki Arrival, Alien Alien, Amatsu Kitsune, Arifureta Sekai Seifuku, Black Gold, Black★Rock Shooter, Blackjack. Not tried: Qualcomm's driver, the fix below on another Turnip.
+
+Motorola Signature (Adreno 829, 12 GB, Android 17), 120 Hz, the same pack, run by the player (2026-12-13; two logs, the app's session reports and screenshots): Catch the Wave and Ageage Again at about 60 fps on Turnip T30, T31 and T31v2. Two things seen there:
+
+- Plain T31 draws a rainbow-coloured glow round small bright spots (Miku's headset), in songs and on the module screen. T31v2 and T30 do not, by the player's eye. T31 and T31v2 report the same driver version and Mesa commit (`git-4679de8e41`), so no profile row can tell them apart: use T31v2 or T30.
+- Android sometimes says the game is not responding while it loads; it goes on if one waits. The cause is not known, the log has no error.
 
 ## Builds
 
@@ -64,7 +69,7 @@ On this phone with Turnip the song's 3D scene loses small square blocks after ea
 - Heat: in a run of 1,204 s the cores were held at 1,516 MHz for about 80 s at thermal status 4, and Akatsuki Arrival fell to 52-58 fps there.
 - A late frame is one refresh late: in the last 200 s of each song (its final 5 s left out) none stayed on screen for over 34 ms.
 - No draw was skipped in any of the 13 runs; a pipeline was made in one song (one pipeline).
-- At 120 Hz the frames are uneven on this phone: Two-Sided Lovers still runs at 60 fps, but only 52-57 % of its frames stay up for two refreshes, the others for one or three, and the player saw hitches. Android shows some finished frames one refresh late. At 60 Hz nearly all frames stay up for one refresh, so set the phone's motion smoothness to Standard. Not measured on another phone.
+- At 120 Hz the frames are uneven on this phone: Two-Sided Lovers still runs at 60 fps, but only 52-57 % of its frames stay up for two refreshes, the others for one or three, and the player saw hitches. Android shows some finished frames one refresh late. At 60 Hz nearly all frames stay up for one refresh, so set the phone's motion smoothness to Standard. On the Motorola Signature 99.7 % of 23,678 frames stayed up for two refreshes at 120 Hz (T31), so this is not every phone.
 - Sound: 1 to 6 underruns a run, all in the first 2,000 device callbacks (about 4 s after the sound starts, long before a song); none in a song.
 
 ## Sound
@@ -75,8 +80,9 @@ Played by hand on Extreme without following (2026-12-13, Galaxy S20 FE, Turnip T
 
 ## Open
 
-- Everything in this note is from one phone, one driver and one player. The profile's keys for sound and movies and the missing blocks fix were made for this game and checked only with it; each one's reference page says how to recheck it and when it can go.
-- The missing blocks fix on a newer Adreno: not known whether it is needed there.
+- Everything in this note is from one player and, but for what "Tested on" says of the Motorola Signature, from one phone and one driver. The profile's keys for sound and movies and the missing blocks fix were made for this game and checked only with it; each one's reference page says how to recheck it and when it can go.
+- The missing blocks fix is not needed on the Adreno 829: the player saw Ageage Again whole on T30 and T31v2 without it. No log of those runs was kept; the logs of the same session have the option off.
+- "Not responding" while loading on the Motorola Signature: needs Android's trace of the stop.
 - Late frames: why two runs of one song differ (Akatsuki Arrival, 0.08 to 1.88 %).
 - Timing over Bluetooth or a headset: not judged.
 - Songs: every one not named above (the list has 102).
