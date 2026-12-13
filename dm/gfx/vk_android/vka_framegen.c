@@ -18,8 +18,14 @@
 #include "lsfg/lsfg.h"
 #include "vka_fg_pace.h"   // PEANUTS(upstream-candidate): closed-loop pacing math
 #endif
+#ifdef NX_ZEROFG
+#include "zerofg/zerofg_c.h"   // ZeroFG (Apache-2.0 OR GPL-2.0-or-later), built when CMake gets NX_ZEROFG_DIR; the frame generator when DM_FG_BACKEND=zerofg. It rides on the LSFG path's pacing, so it needs NX_LSFG too
+#endif
 
 static _Atomic int g_on = -1, g_mult = 2, g_target, g_flow = 75, g_state;   // g_state: 0 off, 1 generating, 2 on and not generating, -1 unavailable
+#ifdef NX_ZEROFG
+static _Atomic int g_zfg;   // 1: ZeroFG makes the generated frames, 0: LSFG. Read once at the start (DM_FG_BACKEND=zerofg); no switching while the game runs
+#endif
 static char g_reason[256] = "off";
 static pthread_mutex_t g_rmu = PTHREAD_MUTEX_INITIALIZER;
 static void reason(const char *fmt, const char *a) { pthread_mutex_lock(&g_rmu); snprintf(g_reason, sizeof g_reason, fmt, a); pthread_mutex_unlock(&g_rmu); }
@@ -31,6 +37,9 @@ static void settings_init(void) {
     if ((e = getenv("DM_LSFG_MULT"))) atomic_store(&g_mult, atoi(e));
     if ((e = getenv("DM_LSFG_TARGET"))) atomic_store(&g_target, atoi(e));
     if ((e = getenv("DM_LSFG_FLOW"))) atomic_store(&g_flow, atoi(e));
+#ifdef NX_ZEROFG
+    if ((e = getenv("DM_FG_BACKEND")) && !strcmp(e, "zerofg")) atomic_store(&g_zfg, 1);
+#endif
     e = getenv("DM_LSFG");
     atomic_compare_exchange_strong(&g_on, &exp, e && atoi(e) ? 1 : 0);
 }
@@ -63,10 +72,16 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
 }
 #else
 enum { NFG = 3 };
+#ifdef NX_ZEROFG
+enum { ZFG_SLOTS = 2 };   // command buffer slots with ZeroFG: each phase of a pair needs its own frame context, and ZeroFG allows 8 (2 slots x 3 generated frames = 6). One slot was always enough in the x2, x3 and x4 runs (ZEROFG_NOTES.md)
+#endif
 static struct {
     int state;                         // 0 not tried, 1 ready (modules loaded), -1 unavailable
     lsfg_modules mods;
     lsfg_chain *chain; VkExtent2D ext; int flow;
+#ifdef NX_ZEROFG
+    zfg *zfg; vka_img *zin[2]; VkImageView zin_view[2]; int zinit;   // ZeroFG's engine, the ring of the last two game frames (frame c in zin[c & 1]), and whether the images have their first layout
+#endif
     vka_img *out[LSFG_MAX_GENERATIONS]; VkImageView out_view[LSFG_MAX_GENERATIONS];
     VkCommandPool pool; struct { VkCommandBuffer cb; VkFence fence; vka_img *held; } fr[NFG]; unsigned fi;
     lsfg_pacer pacer; uint64_t count; uint32_t warm_streak; size_t prev_ng;   // PEANUTS(upstream-candidate): prev_ng
@@ -92,8 +107,32 @@ static int device_ok(void) {
     return 1;
 }
 
+#ifdef NX_ZEROFG
+static struct { int sync2, extfmt, f16; } ZC;   // what the logical device has enabled: vka_dev.c enables every feature the GPU reports, so these are the GPU's
+static int zfg_device_ok(void) {
+    VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+    VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &f13};
+    VkPhysicalDeviceFeatures2 f2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
+    vk.vkGetPhysicalDeviceFeatures2(V.pd, &f2);
+    ZC.sync2 = f13.synchronization2; ZC.extfmt = f2.features.shaderStorageImageExtendedFormats; ZC.f16 = f12.shaderFloat16;
+    const char *miss = !ZC.sync2 ? "synchronization2" : !ZC.extfmt ? "shaderStorageImageExtendedFormats" : NULL;
+    if (miss) { unavailable("the GPU lacks %s (ZeroFG)", miss); return 0; }
+    return 1;
+}
+#endif
+
+static int built(void) {   // a generator is made for the current size
+#ifdef NX_ZEROFG
+    if (F.zfg) return 1;
+#endif
+    return F.chain != NULL;
+}
+
 static int load(void) {
     if (F.state) return F.state > 0;
+#ifdef NX_ZEROFG
+    if (atomic_load(&g_zfg) > 0) { if (!zfg_device_ok()) return 0; F.state = 1; return 1; }   // no Lossless.dll: ZeroFG ships its own shaders
+#endif
     if (!device_ok()) return 0;
     const char *path = getenv("DM_LSFG_DLL");
     if (!path || !*path) { unavailable("%s", "no Lossless.dll (the launcher looks in Documents/Emulation/bios, Switch2 and the app's files; or pick it in the launcher)"); return 0; }
@@ -110,6 +149,16 @@ static void teardown(void) {
     vka_queue_idle();   // (a CPU wait: a gate holding the queue opens, vka_dev.c)
     for (int i = 0; i < NFG; i++) if (F.fr[i].held) { vka_tex_drop(F.fr[i].held); F.fr[i].held = NULL; }
     lsfg_chain_free(F.chain); F.chain = NULL;
+#ifdef NX_ZEROFG
+    if (F.zfg) { zfg_destroy(F.zfg); F.zfg = NULL; }
+    for (int i = 0; i < 2; i++) {
+        if (F.zin_view[i]) vk.vkDestroyImageView(V.dev, F.zin_view[i], NULL);
+        F.zin_view[i] = VK_NULL_HANDLE;
+        if (F.zin[i]) vka_tex_drop(F.zin[i]);
+        F.zin[i] = NULL;
+    }
+    F.zinit = 0;
+#endif
     for (int i = 0; i < LSFG_MAX_GENERATIONS; i++) {
         if (F.out_view[i]) vk.vkDestroyImageView(V.dev, F.out_view[i], NULL);
         F.out_view[i] = VK_NULL_HANDLE;
@@ -165,8 +214,27 @@ static int rebuild_now(VkExtent2D e, int flow);
 // On the present thread, which the game's thread waits for: the gates' time stands still meanwhile (vka_gate_host_stall), or a GPU wait for the game's next signal
 // ran out during the chain's 327 ms and banned its event for the rest of the run
 static int rebuild(VkExtent2D e, int flow) { vka_gate_host_stall(1); int ok = rebuild_now(e, flow); vka_gate_host_stall(0); return ok; }
+#ifdef NX_ZEROFG
+static int zfg_build(VkExtent2D e) {
+    for (int i = 0; i < LSFG_MAX_GENERATIONS; i++) if (!(F.out[i] = out_new(e, i, &F.out_view[i]))) { teardown(); return 0; }
+    for (int i = 0; i < 2; i++) if (!(F.zin[i] = out_new(e, LSFG_MAX_GENERATIONS + i, &F.zin_view[i]))) { teardown(); return 0; }
+    zfg_config c = {.instance = V.inst, .physical_device = V.pd, .device = V.dev, .get_instance_proc_addr = vk.vkGetInstanceProcAddr, .api_version = V.props.apiVersion,
+                    .synchronization2 = ZC.sync2, .extended_formats = ZC.extfmt, .shader_float16 = ZC.f16, .frame_contexts = ZFG_SLOTS * LSFG_MAX_GENERATIONS,
+                    .economy = 1};   // ReallyZero: the economy engine, for the Adreno 740 class (ZeroFG's own numbers are from an Adreno 840)
+    int st = 0; uint64_t t0 = now_ns();
+    F.zfg = zfg_create(&c, &st);
+    if (!F.zfg) { VRED("frame generation: ZeroFG could not be made (status %d)", st); teardown(); return 0; }
+    st = zfg_resize(F.zfg, e.width, e.height, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM);
+    if (st) { VRED("frame generation: ZeroFG could not be sized %ux%u (status %d)", e.width, e.height, st); teardown(); return 0; }
+    VLOG("frame generation: ZeroFG for %ux%u made in %.1f ms", e.width, e.height, (now_ns() - t0) / 1e6);
+    return 1;
+}
+#endif
 static int rebuild_now(VkExtent2D e, int flow) {
     teardown();
+#ifdef NX_ZEROFG
+    if (atomic_load(&g_zfg) > 0) { if (!zfg_build(e)) return 0; F.ext = e; F.flow = flow; return 1; }
+#endif
     VkImage imgs[LSFG_MAX_GENERATIONS];
     for (int i = 0; i < LSFG_MAX_GENERATIONS; i++) { if (!(F.out[i] = out_new(e, i, &F.out_view[i]))) { teardown(); return 0; } imgs[i] = F.out[i]->img; }
     uint64_t t0 = now_ns();
@@ -244,7 +312,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     *hold = 0; *out_period = 0;
     int on = atomic_load(&g_on) > 0, mult = atomic_load(&g_mult), target = atomic_load(&g_target), flow = atomic_load(&g_flow);
     if (!on) {
-        if (F.chain) { teardown(); VLOG("frame generation off"); }
+        if (built()) { teardown(); VLOG("frame generation off"); }
         if (F.state >= 0) { atomic_store(&g_state, 0); reason("%s", "off"); }
         vka_fps_fg(F.state < 0 ? -1 : 0, 1);
         return 0;
@@ -283,7 +351,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     if (wv) { static int told; if (!told++) VLOG("frame generation: window texture serial %llu (NVN format %#x, VkFormat %d) shares an image of VkFormat %d (owner serial %llu): copied in its own format",
                                                 (unsigned long long)serial, format, wv, im->f.vk, (unsigned long long)im->serial); }
     VkExtent2D e = {(uint32_t)cw, (uint32_t)ch};
-    if (!F.chain || F.ext.width != e.width || F.ext.height != e.height || F.flow != flow) {
+    if (!built() || F.ext.width != e.width || F.ext.height != e.height || F.flow != flow) {
         if (!rebuild(e, flow)) { vka_tex_drop(im); unavailable("%s", "the frame generation chain could not be made (see the [RED] lines)"); vka_fps_fg(-1, 1); return 0; }
     }
     F.pacer.decoupled = &nxhost_fps_decoupled && nxhost_fps_decoupled();   // the game's speed follows its measured rate (hle_fpslock.c sead_rate), not only held by the limiter
@@ -303,7 +371,12 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
       }
       was_thr = po.throttled; }
 
-    unsigned k = F.fi++ % NFG;
+#ifdef NX_ZEROFG
+    const int zfg_on = atomic_load(&g_zfg) > 0;
+#else
+    const int zfg_on = 0;
+#endif
+    unsigned k = F.fi++ % (zfg_on ? 2 : NFG);   // 2 = ZFG_SLOTS
     if (!F.fr[k].cb) {
         if (!F.pool) { VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = V.qf}; vk.vkCreateCommandPool(V.dev, &pi, NULL, &F.pool); }
         VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = F.pool, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1};
@@ -317,15 +390,42 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     vk.vkBeginCommandBuffer(cb, &bi);
     vka_barrier(cb);   // the replay's writes to the window texture, and the presents still reading the outputs (earlier submissions)
+#ifdef NX_ZEROFG
+    if (zfg_on && !F.zinit) {   // the ring's and the outputs' first layout: GENERAL, as the chain's images are (lsfg_chain.c)
+        for (int i = 0; i < 2; i++) vka_img_barrier(cb, F.zin[i]->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        for (int i = 0; i < LSFG_MAX_GENERATIONS; i++) vka_img_barrier(cb, F.out[i]->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        F.zinit = 1;
+    }
+    VkImage dst = zfg_on ? F.zin[count & 1]->img : lsfg_chain_input(F.chain, count);
+#else
+    VkImage dst = lsfg_chain_input(F.chain, count);
+#endif
     if (wv) {   // the same rectangle as the blit (1:1, no flip), without the read in the image's format
         VkImageCopy c = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {cx, cy, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {(uint32_t)cw, (uint32_t)ch, 1}};
-        vk.vkCmdCopyImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, lsfg_chain_input(F.chain, count), VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        vk.vkCmdCopyImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
     } else {
         VkImageBlit b = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{cx, cy, 0}, {cx + cw, cy + ch, 1}}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {cw, ch, 1}}};
-        vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, lsfg_chain_input(F.chain, count), VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_NEAREST);
+        vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_NEAREST);
     }
-    if (warm) lsfg_chain_shared(F.chain, cb, count);
-    for (size_t g = 0; g < ng; g++) lsfg_chain_generate(F.chain, cb, count, ng, g);
+#ifdef NX_ZEROFG
+    if (zfg_on) {
+        vka_barrier(cb);   // the copy into the ring, before ZeroFG samples it
+        // Frame c is in zin[c & 1] with sequence c + 1 (strictly increasing, never 0), so the pair (c - 1, c) continues the last one. Each phase has its own context: slot * 3 + g
+        zfg_image prev = {F.zin[(count + 1) & 1]->img, F.zin_view[(count + 1) & 1], VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, e.width, e.height, F.zin[0]->usage, count};
+        zfg_image cur = {F.zin[count & 1]->img, F.zin_view[count & 1], VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, e.width, e.height, F.zin[0]->usage, count + 1};
+        int bad = 0;
+        for (size_t g = 0; g < ng; g++) {
+            zfg_image out = {F.out[g]->img, F.out_view[g], VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, e.width, e.height, F.out[g]->usage, 0};
+            int zr = zfg_interpolate(F.zfg, cb, k * LSFG_MAX_GENERATIONS + (uint32_t)g, &prev, &cur, (float)(g + 1) / (float)(ng + 1), &out);
+            if (zr) { bad = zr; break; }
+        }
+        if (bad) { VRED_ONCE("frame generation: ZeroFG failed to record (status %d): not generating", bad); ng = 0; }
+    } else
+#endif
+    {
+        if (warm) lsfg_chain_shared(F.chain, cb, count);
+        for (size_t g = 0; g < ng; g++) lsfg_chain_generate(F.chain, cb, count, ng, g);
+    }
     vka_barrier(cb);   // the outputs for the presents after this
     vk.vkEndCommandBuffer(cb);
     VkPipelineStageFlags st = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
@@ -337,7 +437,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     if (r) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("frame generation submission %d", r); ng = 0; }
     { static int last, left; int d = VKA_ENV("DM_LSFG_DUMP", 0);   // (see fg_dump)
       if (d != last) { last = d; left = d > 0 ? d : 0; }
-      if (left > 0 && ng) { left--; fg_dump(k, count, ng); } }
+      if (left > 0 && ng && F.chain) { left--; fg_dump(k, count, ng); } }   // (the chain's images: none with ZeroFG)
     for (size_t g = 0; g < ng; g++) gen[g] = F.out[g];
     F.prev_ng = ng;   // PEANUTS(upstream-candidate)
     double interval = po.interval;

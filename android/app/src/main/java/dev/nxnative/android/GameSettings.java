@@ -235,6 +235,8 @@ final class GameSettings {
             speed.add(track(recRows, Recommend.DRS, new Ui.Setting(a, "📏", "Dynamic resolution", v -> drs(a, g, again)).value(drsValue(Prefs.drs(a, id))).chevron(a)));
         if (BuildConfig.NX_LSFG)   // on / off for this game (Lsfg.on); its target, multiplier and motion estimation stay Settings' for every game
             speed.add(new Ui.Setting(a, "✨", "Frame generation", null).toggle(a, Lsfg.on(a, id), (b, on) -> Lsfg.on(a, id, on)).says("Adds frames between the game's own", "The game's own frames only"));
+        if (BuildConfig.NX_LSFG && BuildConfig.NX_ZEROFG)   // Lossless Scaling or ZeroFG: one choice for every game (Lsfg.zerofg), applied at the game's next start
+            speed.add(new Ui.Setting(a, "🎞️", "Frame generator", v -> generator(a, g, again)).value(Lsfg.GENERATORS[Lsfg.zerofg(a) ? 1 : 0]).chevron(a));
         speed.add(track(recRows, Recommend.DRIVER, new Ui.Setting(a, "🎮", "GPU driver", v -> dev.peanuts.ui.DriverActivity.openForGame(a, g.titleId, g.name)).value(driverShort(a, id)).chevron(a)));   // PEANUTS: the full GPU driver page, scoped to this game
 
         // ---- Game options: the profile's own switches ----
@@ -682,6 +684,15 @@ final class GameSettings {
         int checked = m == null ? 0 : 1 + Math.max(0, Arrays.asList(GameLanguage.CODES).indexOf(m));
         new dev.peanuts.ui.Sheet(a).setTitle("Game language \u00b7 " + g.name).setSingleChoiceItems(labels, checked, (x, w) -> {
             Prefs.gameLang(a, g.titleId, w == 0 ? null : GameLanguage.CODES[w - 1]);
+            x.dismiss();
+            done.run();
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    /** Frame generator (Lsfg.zerofg): Lossless Scaling or ZeroFG, the same for every game; the host reads it when the game starts */
+    static void generator(android.app.Activity a, Game g, Runnable done) {
+        new dev.peanuts.ui.Sheet(a).setTitle("Frame generator · " + g.name).setSingleChoiceItems(Lsfg.GENERATORS, Lsfg.zerofg(a) ? 1 : 0, (x, w) -> {
+            Lsfg.zerofg(a, w == 1);
             x.dismiss();
             done.run();
         }).setNegativeButton("Cancel", null).show();
