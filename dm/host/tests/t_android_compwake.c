@@ -27,7 +27,7 @@ static void *consumer(void *arg) {
         if (batches % 7 == 0) for (volatile int k = 0; k < 2000; k++) {}   // at work a while: fences come in meanwhile without a wake
     }
 }
-static void too_long(int sig) { (void)sig; static const char m[] = "t_android_compwake: the consumer did not reach the last fence (a missed wake-up)\n"; write(2, m, sizeof m - 1); _exit(1); }
+static void too_long(int sig) { (void)sig; static const char m[] = "t_android_compwake: the consumer did not reach the last fence (a missed wake-up)\n"; (void)!write(2, m, sizeof m - 1); _exit(1); }
 
 int main(void) {
     signal(SIGALRM, too_long); alarm(30);
