@@ -1,4 +1,5 @@
 # Rogue Robots (`0100F3B010F56000`)
+<!-- games table row: sdk=9.4.1 | engine=Unity 2018.4.20f1 IL2CPP, FMOD | comment=PEANUTS: Peanuts-only profile -->
 
 <!-- PEANUTS: a Peanuts Native profile and note (Banana Native has none for this title). -->
 
@@ -14,6 +15,11 @@ loadout (parts, Cells) → the Helsinki street level with enemies, a round of co
 Damage Taken 993, Parts Lost 2), then back to the loadout for the next round. 60 fps (59.8–60.4), picture good, no
 flicker, no crash. Played on the Turnip Gen8 V39 driver; the Qualcomm system driver crashes in its own shader compiler
 (open, see Logs and runs).
+Checked at the newest default-gate epoch (baseline 3, `DM_VK_IMG_GPU_ONCE`) on 2026-12-13: the title, a round and
+the results screen at 59.9–60.2 fps on Turnip, no `[gate]` fallback line, no crash. Game speed per cap: the game
+steps by Unity's frame time, not by frames — a 3-second walk from the spawn pad at a 30 fps cap and at a 60 fps cap
+lands in the same place (the same screen position, y 0.63), so `present_interval display` keeps the game's speed at
+any cap.
 
 | | |
 |---|---|
@@ -51,7 +57,7 @@ flicker, no crash. Played on the Turnip Gen8 V39 driver; the Qualcomm system dri
   shader split with the Unity 2018.4 `Shader` layout, and `shader_groups /Data/=data`.
 - **`mem_used 0x5e00000`**: the rewritten modules are 90.0 MB, more than the default 64 MB of used memory; `SetHeapSize`
   checks a heap request against the pool less the used memory (the general rule in
-  [Heap and application pool](../../../peanuts-docs/reference/memory.md#heap-and-application-pool)).
+  [Heap and application pool](../../peanuts-docs/reference/memory.md#heap-and-application-pool)).
 - **Nothing game-specific** in the host.
 
 ## Files and shaders
@@ -84,9 +90,17 @@ flicker, no crash. Played on the Turnip Gen8 V39 driver; the Qualcomm system dri
   A → the new-game screen → B → A → Down to the existing HELSINKI save (continued, not overwritten) → A → lobby map
   → A (Join) → loadout → A (Ready) → controls "PRESS A TO PLAY" → A → the arena brawl, moved and fired for about
   30 s. 59.9–60.0 fps; no `CRASH`, no `Break#`. The run's video and full log are attached to the pull request.
+- **2026-12-13, `pr/rogue-robots`** (this pull request, rebased on dev `975bfd72c`, `baseline 3`), test app
+  `dev.nxnative.android.peanutstest`, Lenovo Legion TB321FU, Turnip Gen8 V39 (driver ID 18), pack rebuilt from the
+  current dev tools (108.4 MiB, 0 `[RED]` lines): title → CAMPAIGN → the HELSINKI save → lobby → loadout → controls
+  → the arena round and its results screen. 59.9–60.2 fps; no `CRASH`, no `Break#`, no `[gate]` line. The walk test:
+  from the spawn pad a 3-second `LUp` walk at the 60 fps cap and at a 30 fps cap (`DM_FPS_LIMIT=30`) ends at the same
+  place on screen (y 0.63), so the game's speed does not follow the cap. The same walk with
+  `DM_PRESENT_INTERVAL=game` moves the player too; the round ended before a clean landing measurement could be taken,
+  and no speed difference was seen in the frames.
 
 ## Found on this game
 
 - The Unity 2018.4 `Shader` layout and the `mem_used` rule are general; this game needed only the profile keys.
 - The Qualcomm system driver crashes in `libllvm-qgl.so` while compiling this game's shaders; Turnip runs it. Open
-  as a driver bug ([GPU drivers](../../../android/README.md#custom-gpu-drivers)).
+  as a driver bug ([GPU drivers](../../app/README.md#custom-gpu-drivers)).
