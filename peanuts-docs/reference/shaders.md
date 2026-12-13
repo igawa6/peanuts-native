@@ -497,7 +497,7 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Symptom:** the split ends with `unreadable: /Content/<name>.xnb: an XNB effect without an MGFX version 5, 8 or 10 effect of NVN shaders` for every effect, and only SpriteBatch's shaders in `main` are found (`shaders: 5`).
 - **Cause:** a newer MonoGame writes MGFX version 10 (`MGFX`, `0x0a`, profile `0x28`, u32 effect key). It is version 8's layout with every count and index widened to u32: the constant buffer count, each buffer's parameter count and `{u32 parameter, u16 offset}` entries, the shader count, the parameter, struct member and element counts, the annotation counts, the technique and pass counts, and each pass's vertex and pixel shader index (`0xffffffff` for none). The shader records (u8 stage, u32 length, control section and code area, then u8-counted samplers, constant buffer indices and attributes) are unchanged. The XNB's effect ends in a second `MGFX`.
 - **Fix:** `mgfx_effect` reads version 10 with `count()` in place of the u8 reads, and accepts the trailing `MGFX`. All 31 effects parse to their end.
-- **Found on:** Kynseed (`0100783020A1A000`): 101 shaders (58 pixel, 43 vertex; 37 from `Content`, 64 from `main`).
+- **Found on:** [Kynseed](../../dm/games/0100783020A1A000/README.md): 101 shaders (58 pixel, 43 vertex; 37 from `Content`, 64 from `main`).
 
 ### Unity 2020.3 Shader objects in UnityFS bundles
 
