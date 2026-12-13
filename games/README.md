@@ -282,7 +282,6 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | [STEINS;GATE RE:BOOT](01008BC024FDE000/README.md) | `01008BC024FDE000` | 1.0.3 | 20.5.17 | M2's ADV engine | NVN |
 | [Steven Universe: Save the Light](010008C00B2F2000/README.md) | `010008C00B2F2000` | 1.0.2 | 4.5.0 | Unity 2017.4.1f1 IL2CPP, FMOD | NVN |
 | [Steven Universe: Unleash the Light](0100599012F08000/README.md) | `0100599012F08000` | 4.0.2 | 14.3.0 | Unity 2020.3.35f1 IL2CPP, FMOD | NVN |
-| [Storm Boy](010040D00BCF4000/README.md) | `010040D00BCF4000` | v0 | 5.5.0 | Unity 2018.1.9f1 IL2CPP, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Story of Seasons: A Wonderful Life](010076801929A000/README.md) | `010076801929A000` | 1.0.2 | 14.3.0 | Unknown | NVN |
 | [Story of Seasons: Friends of Mineral Town](0100ED400EEC2000/README.md) | `0100ED400EEC2000` | 1.0.5 | 8.2.0 | Marvelous engine, NintendoWare audio | NVN |
 | [STORY OF SEASONS: Grand Bazaar](0100DAE01E4C8000/README.md) | `0100DAE01E4C8000` | v655360 | 18.3.5 | Unity 2020.3 IL2CPP | NVN <!-- PEANUTS: Peanuts-only profile --> |

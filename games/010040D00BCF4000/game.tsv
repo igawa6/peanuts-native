@@ -40,4 +40,4 @@ sys_resource	0x0
 # ---- Shader split ----
 shader_groups	/Data/=data
 shader_note	Unity 2018.1 IL2CPP: the shaders are Shader objects in the UnityFS bundles (shader_split.py through unityfs.py)
-baseline	1
+baseline	3

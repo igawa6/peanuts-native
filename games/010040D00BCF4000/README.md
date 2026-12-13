@@ -1,4 +1,5 @@
 # Storm Boy (`010040D00BCF4000`)
+<!-- games table row: sdk=5.5.0 | engine=Unity 2018.1.9f1 IL2CPP, FMOD | comment=PEANUTS: Peanuts-only profile -->
 
 <!-- PEANUTS: a Peanuts Native profile and note (Banana Native has none for this title). -->
 
@@ -12,6 +13,8 @@ Plays (2026-12-07) at 60 fps on the Lenovo Legion TB321FU (Adreno 750, the syste
 title screen, the menu's New Game and the first in-level scene — the boy in the coastal scrub with the caption "Storm
 Boy lived with Hide-Away Tom, his father." — render correctly at 59.8–60.3 fps, with no flicker and no crash. The
 profile is provisional; 4417 shaders split; pack 89 MB (library 12.3 MB, inputs `8a8bdfb5761b`).
+Checked at the newest default-gate epoch (baseline 3, `DM_VK_IMG_GPU_ONCE`) on 2026-12-13: the title, New Game and the
+first in-level scene at 59.8–60.1 fps on Turnip, with no `[gate]` fallback line and no crash.
 
 | | |
 |---|---|
@@ -51,9 +54,9 @@ profile is provisional; 4417 shaders split; pack 89 MB (library 12.3 MB, inputs 
   against the real module size and refuses it (`[mem] SetHeapSize 0xc9400000 + modules 0x4e00000 > app pool 0xcd500000`,
   used memory reported `0x4000000`), and the SDK falls back to a tiny heap (`[mem] heap 0.03 GB`). main's init then
   hits an undefined instruction (`Break#1 reason=0x80000007`, `CRASH sig=4 pc=main+0x143dac4`). The value is
-  `dm/games/profile_guess.py`'s `mem_used` for these modules (image + 4 MB); this profile was made by hand and missed
+  `games/profile_guess.py`'s `mem_used` for these modules (image + 4 MB); this profile was made by hand and missed
   the step the NSP script does after the rewrite ([Heap sized from the application pool less used
-  memory](../../../peanuts-docs/reference/memory.md#heap-sized-from-the-application-pool-less-used-memory)). With the key the game
+  memory](../../peanuts-docs/reference/memory.md#heap-sized-from-the-application-pool-less-used-memory)). With the key the game
   asks `pool − mem_used` = `0xc8300000`, the host accepts it and the heap is 3.13 GB.
 - **The shader split**: 4417 shaders as Shader objects in the UnityFS bundles, read through `unityfs.py`; the pack's
   Android library is 12.3 MB.
@@ -84,9 +87,15 @@ first scene with its caption. The check used two A presses and did not need the 
   driver ID 18), pack rebuilt with the current chain (107.7 MB, library `v-35ab6d63d120`): title ("Press any
   button") → A → menu → Left (New Game) → A → the first in-level scene, about 60 s. 59.9–60.4 fps; no crash, no
   `Break#`. The run's video and full log are attached to the pull request.
+- 2026-12-13, `pr/storm-boy` (this pull request, rebased on dev `975bfd72c`, `baseline 3`), test app
+  `dev.nxnative.android.peanutstest`, Lenovo Legion TB321FU, Turnip Gen8 V39 (driver ID 18), pack rebuilt from the
+  current dev tools (91.0 MiB, 0 `[RED]` lines): title → New Game → the first in-level scene, about 60 s.
+  59.8–60.1 fps; no crash, no `Break#`, no `[gate]` line (the profile is at the newest epoch, so every gate keeps its
+  new default). One `[RED]` line came from a malformed live-control line of the test script (`DM_KEYS unknown key
+  name`), not the game.
 
 ## Found on this game
 
 - A hand-made profile without `mem_used` when the modules exceed 64 MB: the startup heap request is refused and main's
   init hits an undefined instruction ([Heap sized from the application pool less used
-  memory](../../../peanuts-docs/reference/memory.md#heap-sized-from-the-application-pool-less-used-memory)).
+  memory](../../peanuts-docs/reference/memory.md#heap-sized-from-the-application-pool-less-used-memory)).
