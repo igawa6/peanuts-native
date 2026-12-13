@@ -8,7 +8,7 @@ Western release, update 1.4.12 (v2555904) over the base game, SDK 8.2.0 (the bas
 
 - **Run 1 (Turnip 26.3.0-devel, with the add-on of [Tested on](#tested-on)):** from a fresh save through the EULA, the Joy-Con notice, the title screen (`L + R`), mode select, character select (`DON-chan`, `KATSU-chan`, `Squid`, `Kirby`, and all 8 `NOV.` DLC characters unlocked) and into a song at `60.0 fps` (frame time p50 `16.64 ms`, GPU `0.8` to `1.0 ms`, `1,938 MiB` footprint, `0` failed pipelines, `0` dropped frames, `0` stubs). Needs [#1653](https://github.com/igawa6/peanuts-native/pull/1653) (`MountSaveDataReadOnly` on the title's own `program_id`), or the save is not read back and every character stays locked.
 - **Run 2 (2026-12-12, Turnip 26.3.0-devel, same add-on, menus and the 2-player join screen only):** about 200 s, `58.1` to `60.2 fps` over 51 five-second readings (`60.0` in 26), GPU busy p50 `1.2 ms`, 25 audio underruns in 102,000 callbacks (5 of them at boot), no red line, no Vulkan error. The game disconnects every npad between its screens; a controller that reports its D-pad as a hat needs [#1652](https://github.com/igawa6/peanuts-native/pull/1652) to connect again.
-- **Run 3 (2026-12-12, Turnip 27.0.0-R2, same add-on, existing save, no pipeline cache of this driver at the start):** 30 minutes of play in one process, no crash, no red line, no Vulkan error, 0 failed pipelines. 107 of 107,683 frames dropped; frame time p50 16.65 ms, 132 frames over 34 ms, GPU busy p50 1.9 ms (median of the 5-second windows). Two 5-second readings under 59 fps after boot: one is the app put in the background for 4 s, the other a group of long frames (up to 86 ms) at 18:45. Total PSS of the game process, one `dumpsys meminfo` sample a minute: 2.64 to 2.77 GiB, level from the second minute on. 358 audio underruns in 900,000 callbacks (582 ms of padding in 30 minutes, spread evenly); the player heard no click or gap. The pack was prepared on 2026-12-03, not from the current chain.
+- **Run 3 (2026-12-12, Turnip 27.0.0-R2, same add-on, handheld mode (`DM_OPMODE=0`), existing save, no pipeline cache of this driver at the start but 4 pipeline keys of earlier runs prewarmed):** 30 minutes of play in one process, no crash, no red line, no Vulkan error, 0 failed pipelines. 107 of 107,683 frames dropped; frame time p50 16.65 ms, 132 frames over 34 ms, GPU busy p50 1.9 ms (median of the 5-second windows). Two 5-second readings under 59 fps after boot: one is the app put in the background for 4 s, the other a group of long frames (up to 86 ms) at 18:45. Total PSS of the game process, one `dumpsys meminfo` sample a minute: 2.64 to 2.77 GiB, level from the second minute on. 358 audio underruns in 900,000 callbacks (582 ms of padding in 30 minutes, spread evenly); the player heard no click or gap. The pack was prepared on 2026-12-03, not from the current chain.
 
 ## Tested on
 
@@ -53,6 +53,7 @@ Update 1.4.12, `v2555904`; the profile's `build`, `package` and `shader_versions
 ## Open
 
 - A run without the unofficial add-on, with a pack prepared from the current chain, and fps from SurfaceFlinger.
+- A long run in docked mode, and one from an empty `temp/01002C000B552000` folder, with its `vk_pipelines.keys`.
 - The cause of the short audio underruns (both Turnip builds have them).
 - The Qualcomm system driver.
 - The smoke route (`smoke.tsv`).
