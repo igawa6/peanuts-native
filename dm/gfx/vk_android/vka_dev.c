@@ -1441,6 +1441,7 @@ void vka_gpu_floor(void) {
 // texel suffices, the texel's size (one component's for a three-component format). DM_VK_TBUF_ALIGN=0 (live, A/B): minTexelBufferOffsetAlignment, as before
 #include "vka_tbuf_align.h"
 uint32_t vka_tbuf_align(int storage, uint32_t texel) {
-    int s = storage ? 1 : 0;
-    return vka_tbuf_align_rule((uint32_t)V.props.limits.minTexelBufferOffsetAlignment, V.tbuf_al[s], V.tbuf_one[s], texel, VKA_ENV("DM_VK_TBUF_ALIGN", 1));
+    (void)storage;   // every texel buffer is viewed in a buffer made for both uses (vka_mem.c seg_buffer), so both limits hold (vka_tbuf_align_both)
+    return vka_tbuf_align_both((uint32_t)V.props.limits.minTexelBufferOffsetAlignment, V.tbuf_al[0], V.tbuf_one[0], V.tbuf_al[1], V.tbuf_one[1], texel,
+                               VKA_ENV("DM_VK_TBUF_ALIGN", 1));
 }

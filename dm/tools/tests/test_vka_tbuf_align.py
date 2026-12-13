@@ -15,6 +15,7 @@ MAIN = r'''
 #include <stdio.h>
 #include <stdlib.h>
 int main(int c, char **v) {
+    if (c == 8) { printf("%u\n", vka_tbuf_align_both((uint32_t)atoi(v[1]), (uint32_t)atoi(v[2]), atoi(v[3]), (uint32_t)atoi(v[4]), atoi(v[5]), (uint32_t)atoi(v[6]), atoi(v[7]))); return 0; }
     printf("%u\n", vka_tbuf_align_rule((uint32_t)atoi(v[1]), (uint32_t)atoi(v[2]), atoi(v[3]), (uint32_t)atoi(v[4]), atoi(v[5])));
     return 0;
 }
@@ -38,6 +39,25 @@ class TbufAlign(unittest.TestCase):
     def rule(self, min_align, bytes_, single, texel, on=1):
         r = subprocess.run([str(self.exe), str(min_align), str(bytes_), str(single), str(texel), str(on)], capture_output=True, text=True, check=True)
         return int(r.stdout)
+
+    def both(self, min_align, ub, us, sb, ss, texel, on=1):
+        r = subprocess.run([str(self.exe), str(min_align), str(ub), str(us), str(sb), str(ss), str(texel), str(on)], capture_output=True, text=True, check=True)
+        return int(r.stdout)
+
+    # The guest-memory buffers (vka_mem.c seg_buffer) are made with both UNIFORM_TEXEL_BUFFER_BIT and STORAGE_TEXEL_BUFFER_BIT, so a view of one must meet
+    # both limits (VUIDs VkBufferViewCreateInfo-buffer-02750 and -02751): the least multiple of the two alignments
+    def test_buffer_with_both_usages_meets_both_limits(self):
+        self.assertEqual(self.both(64, 16, 1, 64, 0, 4), 64)    # uniform: one R32 texel; storage: 64 bytes
+        self.assertEqual(self.both(64, 64, 0, 16, 1, 4), 64)    # the other way round
+        self.assertEqual(self.both(256, 16, 0, 32, 0, 4), 32)
+
+    def test_equal_limits_change_nothing(self):   # Turnip and Qualcomm report the same uniform and storage limits
+        self.assertEqual(self.both(64, 64, 1, 64, 1, 4), self.rule(64, 64, 1, 4))
+        self.assertEqual(self.both(64, 64, 1, 64, 1, 12), self.rule(64, 64, 1, 12))
+
+    def test_both_with_the_switch_off_or_no_limits_keeps_the_old_rule(self):
+        self.assertEqual(self.both(64, 16, 1, 64, 0, 4, on=0), 64)
+        self.assertEqual(self.both(64, 0, 1, 0, 1, 4), 64)
 
     def test_single_texel_device_takes_one_texel(self):
         self.assertEqual(self.rule(64, 64, 1, 4), 4)     # R32: the offsets 16, 40 and 56 are multiples of it
