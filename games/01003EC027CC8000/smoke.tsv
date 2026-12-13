@@ -1,0 +1,7 @@
+# Android: empty save through the title screen, Main Missions (Elimination, Sector 01, Crystalline Caverns), Scout (Classic), Hazard I, dive load, and early combat (Retroid Pocket 5, Turnip T30).
+android_save	new
+android_keys	22:A~.2,26:A~.2,29:A~.2,32:A~.2,35:A~.2,38:A~.2,41:A~.2,44:A~.2,47:A~.2,65:A~.2,70:LRight~3.0,74:LDown~2.5,78:LLeft~3.0,82:LUp~2.5,86:LRight~2.0
+android_secs	92
+android_reach	4800@90
+android_window	70	20
+android_shots	55,88
