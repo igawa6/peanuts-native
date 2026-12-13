@@ -1,4 +1,5 @@
 # The Hong Kong Massacre (`01001950137D8000`)
+<!-- games table row: sdk=8.3.3 | engine=Unity 2019.2.5f1 IL2CPP, FMOD -->
 
 <!-- PEANUTS: a Peanuts Native profile and note (Banana Native has none for this title). -->
 
@@ -7,6 +8,9 @@ Update v65536 over the base game, SDK 8.3.3. **Unity 2019.2.5f1** (IL2CPP) with 
 ## Status
 
 Provisional profile: plays at 60 fps on the Lenovo TB321FU and the AYN Odin 3 (both Turnip Gen8 V39) through the title, the intro and level 1, with the picture right and no crash; both Game Settings options were run (Skip cutscenes on the Odin 3, 2026-11-23; Force 1080p on the Lenovo, 2026-11-26). The profile is the survey's provisional one (`scripts/build_ipa_from_nsp.py` with `dm/games/profile_guess.py`), with its shader tables as `shader_split.py` wrote them. It is not in any list of supported games. The Force 1080p handheld path and longer play were not run (Open).
+Checked at the newest default-gate epoch (baseline 3, `DM_VK_IMG_GPU_ONCE`) on 2026-12-13: the menu, the mission
+select and level 1 gameplay at 57–60 fps on Turnip, with no `[gate]` fallback line, no crash and 0 `[RED]` lines,
+on a pack rebuilt from the current dev tools (860.8 MiB).
 
 ## Tested on
 
@@ -40,7 +44,7 @@ Only update v65536 is registered (display version 1.0.1, the bundle version in t
 | `mem_stack` | `0x10000000` |
 | `app_pool` | `0xCD500000` |
 
-The NPDM declares 32 MB of system resource, so `IsVirtualAddressMemoryEnabled` is true. The SDK's node area is cut to 62 MB by `dm/tools/sdk_patches.py`'s SDK-wide rules (implementation 5 of 9 matched this `sdk` build); the 2 MB alignment rule matches nothing here. The alias region's high-water mark was not measured.
+The NPDM declares 32 MB of system resource, so `IsVirtualAddressMemoryEnabled` is true. The SDK's node area is cut to 62 MB by `packer/sdk_patches.py`'s SDK-wide rules (implementation 5 of 9 matched this `sdk` build); the 2 MB alignment rule matches nothing here. The alias region's high-water mark was not measured.
 
 ## Frame rate
 
@@ -96,8 +100,8 @@ The game has no quit option; it writes its `PlayerPrefsX` files at save points (
 
 ## Found on this game
 
-- The Unity 2019.2 `Shader` layout: [Unity Shader layouts written out for players without bundles](../../../peanuts-docs/reference/shaders.md#unity-shader-layouts-written-out-for-players-without-bundles).
-- The jump table's zero guard as `and` + `cbz`: [Zero-guarded complemented jump-table index](../../../peanuts-docs/reference/rewriter.md#zero-guarded-complemented-jump-table-index).
+- The Unity 2019.2 `Shader` layout: [Unity Shader layouts written out for players without bundles](../../peanuts-docs/reference/shaders.md#unity-shader-layouts-written-out-for-players-without-bundles).
+- The jump table's zero guard as `and` + `cbz`: [Zero-guarded complemented jump-table index](../../peanuts-docs/reference/rewriter.md#zero-guarded-complemented-jump-table-index).
 
 ## Game options
 
