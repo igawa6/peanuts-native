@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: Copyright 2026 Banana Native (this wrapper; ZeroFG itself is Apache-2.0 OR GPL-2.0-or-later, see android/NOTICE.md)
+// SPDX-License-Identifier: GPL-3.0-or-later
 // C face of ZeroFG's zerofg::Interpolator (its API is C++, the host is C). One engine, one caller: vka_framegen.c's ZeroFG path.
 // ZeroFG records into the command buffer it is given and never submits, waits or presents (INTEGRATION.md): the host keeps all of that.
 #pragma once
