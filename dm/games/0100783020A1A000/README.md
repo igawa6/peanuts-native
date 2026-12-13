@@ -47,5 +47,6 @@ The profile is generated from the survey by `dm/games/profile_guess.py`, with th
 
 - Frame rate: no `fps_*` or `present_interval` row, so the app offers no cap (Game owned only, `FPS-METHODS.md` method J) and the game runs at the 60 Hz panel's rate: 56-60 fps in every window read. Whether the game steps by elapsed time (a 3-second walk landing in the same place at caps of 30 and 60) was not tested, so no row (method A, display pacing) is claimed and no cap is offered. The 90 and 120 Hz rates were not checked.
 - Not run: a long soak on Turnip 27.0.0-R2 or on the system driver (the system driver has about 90 s of play, R2 the 2.5-minute route; T30 stands for the long run), memory (PSS) at a heavy spot, fps from SurfaceFlinger (the figures above are the host's own windows). Memory values beyond `mem_used` are the survey's guess.
+- `baseline 3` (the newest default gates) is set but not yet played on a device: the runs above predate it.
 - SDK 19 differences are unmeasured.
 - No companion known for this title.

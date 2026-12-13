@@ -35,6 +35,10 @@ sys_resource	0x0
 # the rewritten modules are 200 MB (main alone is 115 MB of code, 56 MB read-only, 14 MB data), far over the default 64 MB of used memory: the game asks for pool − used − bss, and heap plus modules exceeded the pool (hle_svc.c SetHeapSize). Value from profile_guess.mem_used
 mem_used	0xcc24000
 
+# ---- Compatibility ----
+# takes the newest default gates (DM_VK_IMG_DECL_REMAKE at epoch 1, DM_VK_IMG_DEAD and DM_VK_TEX_LINGER_FRESH at epoch 2, DM_VK_IMG_GPU_ONCE at epoch 3); not yet played with them on a device: the note's Open
+baseline	3
+
 
 # ---- Shader split ----
 shader_groups	/Data/=data /Audio/=audio /Graphics/=graphics /Content/=content /PlaceholderGraphics/=placeholdergraph
