@@ -1,5 +1,6 @@
 // NVN command buffers: command memory, host-lent segments, command arena rooms, the memory callback, copied and called command lists
 #include "nvn_internal.h"
+#include "nvn_endkeep.h"   // command memory added at the last list's END keeps it
 __attribute__((weak)) int dm_ue_malloc_ue4_20(void) { return 0; }   // hle_uemalloc.c; graphics unit tests have no host allocator
 
 // ---------- Command buffer: record into the game's command memory, perform CPU-visible side effects at submit ----------
@@ -155,6 +156,16 @@ static void hostseg_release(uintptr_t lo, uintptr_t hi) {
     for (int i = 0; i < g_nhostseg; i++) if (g_hostseg[i].busy && g_hostseg[i].org_hi > lo && g_hostseg[i].org_lo < hi) g_hostseg[i].busy = 0;
     pthread_mutex_unlock(&g_hostseg_mu);
 }
+// Command memory added at the END the last EndRecording on this command buffer wrote starts after it, and Used counts those 8 bytes (nvn_endkeep.h).
+// Pokémon Mystery Dungeon: Rescue Team DX reads Used before EndRecording and adds its next command memory at start + Used, where the host wrote the END: the replay ran
+// from one list into the next (into the next frame's lists too when it was behind), and the hail overlay was drawn 2 to 4 times a frame. DM_NVN_END_KEEP=0 turns it off
+_Static_assert(OP_END == NVN_ENDKEEP_OP_END, "nvn_endkeep.h names OP_END");
+static size_t cmd_end_kept(const cmd_t *o, const uint8_t *mem, size_t n) {
+    static int on = -1; if (on < 0) { const char *e = getenv("DM_NVN_END_KEEP"); on = !e || atoi(e) != 0; }
+    size_t k = on ? nvn_end_kept(o->recording, o->begin, o->cur, mem, n) : 0;
+    static atomic_int logged; if (k && !atomic_exchange(&logged, 1)) LOG("[nvn] command memory added at the END of the list the command buffer recorded last: the new memory starts after it (logged once)");
+    return k;
+}
 NVN(nvnCommandBufferAddCommandMemory, void, NVNcommandBuffer *c, const NVNmemoryPool *p, ptrdiff_t off, size_t n) {
     const pool_t *pl = (const pool_t *)p;
     if (!pl && n && n <= HOSTSEG_SMALL && !CB(c)->recording) { if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.hostseg++; pthread_mutex_unlock(&g_cs_mu); } cmdarena_grant(CB(c)); return; }   // #807
@@ -164,9 +175,10 @@ NVN(nvnCommandBufferAddCommandMemory, void, NVNcommandBuffer *c, const NVNmemory
     dm_guest_write_prepare(pl->mem + off, n);
     if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.grants++; g_cs.grant_bytes += n; if (!g_cs.grant_min || n < g_cs.grant_min) g_cs.grant_min = n; if (n > g_cs.grant_max) g_cs.grant_max = n; pthread_mutex_unlock(&g_cs_mu); }
     { static int cblog = -1; if (cblog < 0) cblog = getenv("DM_NVN_CBLOG") != NULL; static uint64_t ng; if (cblog && (++ng <= 60 || ng % 500 == 0)) LOG("[nvn] AddCommandMemory #%llu cmd=%p pool %p +%#lx length %#zx (recording %d)", (unsigned long long)ng, (void *)c, (const void *)pl, (long)off, n, CB(c)->recording); }
-    cmd_new_segment(CB(c), pl->mem + off, n);
-    CB(c)->used = 0;   // GetCommandMemoryUsed counts from the start of the memory the game last added, across recordings (see there)
-    __atomic_store_n(&CB(c)->mem_size, (uint64_t)(CB(c)->end - CB(c)->cur), __ATOMIC_RELAXED);   // GetCommandMemorySize, a stored value (see there)
+    size_t kept = cmd_end_kept(CB(c), pl->mem + off, n);   // the last list's END stays (cmd_end_kept)
+    cmd_new_segment(CB(c), pl->mem + off + kept, n - kept);
+    CB(c)->used = kept;   // GetCommandMemoryUsed counts from the start of the memory the game last added, across recordings (see there)
+    __atomic_store_n(&CB(c)->mem_size, (uint64_t)(kept + (size_t)(CB(c)->end - CB(c)->cur)), __ATOMIC_RELAXED);   // GetCommandMemorySize, a stored value (see there): used + free, the memory the game added
 }
 NVN(nvnCommandBufferAddControlMemory, void, NVNcommandBuffer *c, void *m, size_t n) {
     (void)m;
