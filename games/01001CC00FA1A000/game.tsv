@@ -1,4 +1,4 @@
-# PEANUTS: Hatsune Miku: Project DIVA Mega Mix, 1.0.6 (v393216). Provisional: not booted yet; the memory keys are the survey's guess.
+# PEANUTS: Hatsune Miku: Project DIVA Mega Mix, 1.0.6 (v393216). Provisional: the memory keys are the survey's guess.
 
 # ---- Identity ----
 title_id	01001CC00FA1A000
@@ -29,6 +29,12 @@ mem_alias	0x10000000
 sys_resource	0x0
 # the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
 address_space	39
+
+# ---- Movies ----
+# the player copies pictures out only with 7 or fewer outputs in its list, the one on screen among them (main+0x6fb564): with the host's 16 every movie froze after 17 pictures
+movie_video_outputs	4
+# the player sorts its outputs by time and ends the stream with time 0: that output went ahead of the last pictures and the logo never ended
+movie_eos_time	last
 
 # ---- Shader split ----
 shader_groups	/rom_ps4/=romps4 /rom_switch/=romswitch /rom/=rom /rom_ps4_dlc/=romps4dlc /shader/=shader /rom_switch_en/=romswitchen /rom_ps4_patch/=romps4patch /rom_switch_dlc/=romswitchdlc
