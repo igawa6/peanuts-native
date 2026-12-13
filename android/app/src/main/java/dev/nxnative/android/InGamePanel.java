@@ -722,6 +722,7 @@ public final class InGamePanel {
                 View before = i > 0 ? box.getChildAt(i - 1) : null;   // "Next start" with nothing under it
                 if (before instanceof TextView && "Next start".contentEquals(((TextView) before).getText()) && i - 1 == box.getChildCount() - 1) box.removeViewAt(i - 1);
             }
+            motionMountSetting(p, box);
         }
         dev.peanuts.ui.PanelPolish.apply(box);
         if (shownTab >= 0 && shownTab != tab && p.isOpen()) {   // a tab switched to: its rows come up 8 dp and fade in
@@ -752,6 +753,20 @@ public final class InGamePanel {
         box.addView(snd, at + 1);
         ModsPanel.style(c, vib);
         ModsPanel.style(c, snd);
+    }
+
+    /** Sensor orientation in Controls, before Next start (if any): the device's own IMU relative to its screen (PeanutsPrefs.MOUNT_SPECS), applied at once (Native.motionMount) */
+    private static void motionMountSetting(SidePanel p, LinearLayout box) {
+        android.content.Context c = p.getContext();
+        int at = box.getChildCount();
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View v = box.getChildAt(i);
+            if (v instanceof TextView && !(v instanceof android.widget.CompoundButton) && "Next start".contentEquals(((TextView) v).getText())) { at = i; break; }
+        }
+        TextView h = head(p, "Sensor orientation");
+        box.addView(h, at);
+        box.addView(StepSlider.view(c, "Sensor orientation", dev.peanuts.PeanutsPrefs.MOUNT_NAMES, Math.max(0, dev.peanuts.PeanutsPrefs.motionMountIndex(c)), "0°", "270°", h::setText,
+                i -> { dev.peanuts.PeanutsPrefs.motionMount(c, dev.peanuts.PeanutsPrefs.MOUNT_SPECS[i]); Native.motionMount(dev.peanuts.PeanutsPrefs.MOUNT_SPECS[i]); }), at + 1);
     }
 
     private static TextView head(SidePanel p, String s) {

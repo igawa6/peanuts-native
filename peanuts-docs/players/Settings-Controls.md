@@ -105,6 +105,11 @@ Each connected gamepad is a player of its own. The quick menu's **Controllers > 
 - **What it does:** how far the phone's gyro turns the aim. Steps: 10, 20, 30, 40, 50, 60, 75, 100, 125, 150 %. 100 % is the real turn, as on a console. From the next start in Game settings; the quick menu's slider applies at each step. <!-- PEANUTS: in-game menus -->
 - **Default:** 50 %, because a held phone is heavier and less steady than a console.
 
+## Sensor orientation
+- **What it does:** turns the device's own gyroscope and accelerometer relative to the screen (**0°**, **90°**, **180°**, or **270°**), before screen rotation maps them to the Switch frame. For devices whose motion sensor is mounted rotated relative to the display, so tilting or motion aim goes the wrong way.
+- **What to expect:** kept for every game; the quick menu's slider applies at once so you can test each angle in-game. A choice here overrides `DM_MOTION_MOUNT` in Advanced.
+- **Default:** 0° (as the device reports it).
+
 ## Sources
 
 `MainActivity.java` (`buildSettings`), `GameSettings.java`, `TouchControls.java`, `StickFloat.java`, `TouchPage.java` and `TouchEditor.java` (the On-screen controller page and its editor), `dev/peanuts/touch/` (the layout, its defaults, the move-over, the editor and the page's settings), `PadPanel.java`, `PadMapUi.java`, `PadOrder.java`, `Prefs.java`, `android/README.md` (Controllers and players, In-game panel).
