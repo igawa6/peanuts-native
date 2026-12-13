@@ -36,6 +36,12 @@ movie_video_outputs	4
 # the player sorts its outputs by time and ends the stream with time 0: that output went ahead of the last pictures and the logo never ended
 movie_eos_time	last
 
+# ---- Options ----
+option	DM_VK_TU_NO_LRZ_FC	Missing blocks fix	Keeps parts of the stage and the singers from turning black in some songs. Turnip only. Restart the game to apply.	restart
+# PEANUTS: on an Adreno 650 with Turnip the song Ageage Again loses blocks of its 3D scene until it is black (README.md, "Ageage Again"): seen on T30 (driverVersion
+# 0x06802063) and T31v2 (0x06863063). Recommended on that GPU only (gpu.device: the Adreno chip ID, 6.5.0.x = Adreno 650)
+recommend	driver.id=18,gpu.vendor=0x5143,gpu.device&0xffffff00=0x06050000	option.DM_VK_TU_NO_LRZ_FC=on
+
 # ---- Shader split ----
 shader_groups	/rom_ps4/=romps4 /rom_switch/=romswitch /rom/=rom /rom_ps4_dlc/=romps4dlc /shader/=shader /rom_switch_en/=romswitchen /rom_ps4_patch/=romps4patch /rom_switch_dlc/=romswitchdlc
 shader_note	808 shaders of v393216, from the 404 .bnsh files under /shader/
