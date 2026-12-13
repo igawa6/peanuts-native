@@ -64,16 +64,19 @@ On this phone with Turnip the song's 3D scene loses small square blocks after ea
 - Heat: in a run of 1,204 s the cores were held at 1,516 MHz for about 80 s at thermal status 4, and Akatsuki Arrival fell to 52-58 fps there.
 - A late frame is one refresh late: in the last 200 s of each song (its final 5 s left out) none stayed on screen for over 34 ms.
 - No draw was skipped in any of the 13 runs; a pipeline was made in one song (one pipeline).
+- At 120 Hz the frames are uneven on this phone: Two-Sided Lovers still runs at 60 fps, but only 52-57 % of its frames stay up for two refreshes, the others for one or three, and the player saw hitches. Android shows some finished frames one refresh late. At 60 Hz nearly all frames stay up for one refresh, so set the phone's motion smoothness to Standard. Not measured on another phone.
 - Sound: 1 to 6 underruns a run, all in the first 2,000 device callbacks (about 4 s after the sound starts, long before a song); none in a song.
 
 ## Sound
 
 The song and its notes keep real time whatever the frame rate: Two-Sided Lovers lasts 186.7 to 187.0 s at 50, 57 and 60 fps. The host's audio follower slows the sound by up to 1 % when frames are late, so the music fell behind the notes and a steady tone at the start wavered: `audio_follow off` ([what was measured](../../../peanuts-docs/reference/audio.md#a-rhythm-games-music-falls-behind-its-notes)).
 
-Played by hand on Extreme without following (2026-12-13, Galaxy S20 FE, Turnip T30, phone speaker): no wavering heard, 72 and 74 % at 60 fps, 72 % with deliberate hitches, 73 % at 50 fps, 79 % at 57 fps with the key itself, with no drift felt.
+Played by hand on Extreme without following (2026-12-13, Galaxy S20 FE, Turnip T30, phone speaker; one player's ear): no wavering heard, 72 and 74 % at 60 fps, 72 % with deliberate hitches, 73 % at 50 fps, 79 % at 57 fps with the key itself, with no drift felt.
 
 ## Open
 
+- Everything in this note is from one phone, one driver and one player. The profile's keys for sound and movies and the missing blocks fix were made for this game and checked only with it; each one's reference page says how to recheck it and when it can go.
+- The missing blocks fix on a newer Adreno: not known whether it is needed there.
 - Late frames: why two runs of one song differ (Akatsuki Arrival, 0.08 to 1.88 %).
 - Timing over Bluetooth or a headset: not judged.
 - Songs: every one not named above (the list has 102).
