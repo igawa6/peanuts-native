@@ -2565,7 +2565,7 @@ def mgfx_effect(d, p, label):
     indices, u8 count + attributes {name, u8 usage, u8 index, i16 location}}; the bytecode is u32 control length, the control section, u32 code length, the code area. Then the parameters and the
     techniques and passes, read to the end so that a misread shows: a pass names its vertex and pixel shader by index, 255 for none. → [(label, stage, ctl, code)], or None when the header is not
     version 8's or its first shader is not an NVN one (four bytes 'MGFX' anywhere in a main).
-    Version 10 (Kynseed: MonoGame 3.8.2+, 31 XNB files in Content) is version 8's layout with u32 counts (constant buffers, their parameters, shaders, parameters, annotations, techniques, passes) and
+    Version 10 (Kynseed: MonoGame 3.8.1+, 31 XNB files in Content) is version 8's layout with u32 counts (constant buffers, their parameters, shaders, parameters, annotations, techniques, passes) and
     u32 pass shader indices (0xffffffff for none), and the XNB effect ends in a second 'MGFX'.
     Version 5 (Bastion: MonoGame 3.0's EffectReader, 24 XNB files in Content/Effects and 7 .dx11.mgfxo files in Resources) has no effect key and no constant buffer names, each shader's
     bytecode is a whole GLSLC output of one stage, and its shaders are written in MonoGame's DirectX layout: no sampler names and no attribute list"""
@@ -2579,7 +2579,7 @@ def mgfx_effect(d, p, label):
             if not v5: r.str()
             r.raw(2); r.raw((6 if v10 else 3) * count())
         if d[r.p + 6:r.p + 10] != b'\x91\x68\x86\x19' if v5 else d[r.p + (13 if v10 else 10):r.p + (17 if v10 else 14)] != CTL_MAGIC: return None   # shader count, then the first shader's stage, length (and control length)
-    except IndexError: return None
+    except (IndexError, struct.error): return None   # a stray 'MGFX' whose version-10 counts run past the data
     def no_annotations():
         if count(): red(f'{label} MGFX @{p:#x}: annotations (MonoGame writes none)')
     out = []
