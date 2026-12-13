@@ -106,8 +106,8 @@ Each connected gamepad is a player of its own. The quick menu's **Controllers > 
 - **Default:** 50 %, because a held phone is heavier and less steady than a console.
 
 ## Sensor orientation
-- **What it does:** turns the device's own gyroscope and accelerometer relative to the screen (**0°**, **90°**, **180°**, or **270°**), before screen rotation maps them to the Switch frame. For devices whose motion sensor is mounted rotated relative to the display, so tilting or motion aim goes the wrong way.
-- **What to expect:** kept for every game; the quick menu's slider applies at once so you can test each angle in-game. A choice here overrides `DM_MOTION_MOUNT` in Advanced.
+- **What it does:** turns the device's own gyroscope and accelerometer readings in the screen plane before screen rotation maps them to the Switch frame: **0°** (unchanged), **90°** (90° counter-clockwise facing the screen), **180°** (upside down), or **270°** (270° counter-clockwise, i.e. 90° clockwise facing the screen). For devices whose motion sensor is mounted rotated relative to the display, so tilting or motion aim goes the wrong way.
+- **What to expect:** kept for every game and applied from the next game start. A choice here overrides `DM_MOTION_MOUNT` in Advanced.
 - **Default:** 0° (as the device reports it).
 
 ## Sources

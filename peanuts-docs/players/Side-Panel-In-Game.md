@@ -83,7 +83,6 @@ Only while the game runs in a [Peanuts Local](../multiplayer/local/README.md) ro
 - **On-screen controls**: Auto / On / Off, opacity, size, **Edit layout**, and the log over the game. Auto / On / Off, opacity and size are kept for this game only; the game's page, **Game > Controls > On-screen controller**, has its other settings. The settings for every game (vibration, the show / hide button, Fit to screen, spacing and offset, the grid) are on **Settings > Controls > On-screen controller**.
 - **Rumble (the game's vibration)**.
 - **Motion sensitivity**: a slider, Slower to Faster.
-- **Sensor orientation**: a slider, 0° to 270°, applied at once.
 - **Next start**: the game's own switches that need a restart. Button mapping is in the game menu.
 
 See [Settings: Controls](Settings-Controls.md).

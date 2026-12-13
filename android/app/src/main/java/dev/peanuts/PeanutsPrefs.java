@@ -350,8 +350,8 @@ public final class PeanutsPrefs {
 
     /** Settings › Controls › Sensor orientation: how the device's own IMU is mounted relative to its screen, a signed permutation applied to the acceleration and
      *  the rotation alike before the screen's rotation maps them to the Switch frame ("x,y,z": as the device reports them; Native.motionMount). An odd number of
-     *  minus signs would mirror the frame, which no device is, and the host refuses such a map. In a file of its own (MODE_MULTI_PROCESS + commit): both the
-     *  launcher (LibrarySettings) and the game's process (InGamePanel, GameActivity) read and write it */
+     *  minus signs would mirror the frame, which no device is, and the host refuses such a map. In a file of its own (MODE_MULTI_PROCESS + commit): the
+     *  launcher (LibrarySettings) writes it and the game's process (GameActivity) reads it */
     public static final String[] MOUNT_SPECS = {"x,y,z", "-y,x,z", "-x,-y,z", "y,-x,z"}, MOUNT_NAMES = {"0°", "90°", "180°", "270°"};
     public static String motionMount(Context c) { return motionPrefs(c).getString("motion_mount", MOUNT_SPECS[0]); }
     public static boolean hasMotionMount(Context c) { return motionPrefs(c).contains("motion_mount"); }   // the player chose one: it outranks Advanced › DM_MOTION_MOUNT
