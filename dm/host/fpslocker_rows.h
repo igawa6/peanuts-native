@@ -194,14 +194,16 @@ typedef void (*fpw_write64_fn)(uint64_t, uint64_t);
  */
 struct fpw_step_filter {
   double sample[5];
+  double carry;
   unsigned count, next;
 };
-#define FPW_STEP_SNAP 0.1   // PEANUTS: fpw_apply_context_storage: a pair step within 10 % of 1/fps is exactly 1/fps
+#define FPW_STEP_SNAP 0.1   // PEANUTS: fpw_step_whole: a pair step within 10 % of 1/fps is published in whole frames, with the difference carried
 // A pause or an invalid interval clears history and leaves the current pair.
 static inline int fpw_step_filter_push(struct fpw_step_filter *filter,
                                        double elapsed, double *step) {
   if (!isfinite(elapsed) || elapsed < .001 || elapsed > .25) {
     filter->count = filter->next = 0;
+    filter->carry = 0;
     return 0;
   }
   filter->sample[filter->next] = elapsed;
@@ -213,6 +215,24 @@ static inline int fpw_step_filter_push(struct fpw_step_filter *filter,
     total += filter->sample[i];
   *step = total / filter->count;
   return 1;
+}
+// PEANUTS: Wonder truncates the ratio to whole frames, so 0.98 becomes 0 (#533).
+// Carry the rounding difference so a phone holding about 55 fps at a 60 fps target
+// still advances the game clock in real time. Bound the debt from fast frames.
+static inline void fpw_step_whole(struct fpw_step_filter *filter, int fps,
+                                  double *step) {
+  if (fps < 15 || fps > 120) {
+    filter->carry = 0;
+    return;
+  }
+  double nominal = 1.0 / fps;
+  if (fabs(*step - nominal) > nominal * FPW_STEP_SNAP) {
+    filter->carry = 0;
+    return;
+  }
+  double total = *step + filter->carry;
+  *step = fmax(1.0, round(total / nominal)) * nominal;
+  filter->carry = fmax(-nominal, fmin(nominal, total - *step));
 }
 static inline int fpw_rate_ok(const struct fpw_rows *rows, int fps) {
   if (fps < 15 || fps > 120)
@@ -279,15 +299,9 @@ static inline unsigned fpw_apply_context_storage(const struct fpw_rows *rows,
       if (!write64 || !ptr || (ptr & 7) || ptr > UINT64_MAX - 8 ||
           !isfinite(pair_elapsed) || pair_elapsed <= 0 || !read(ptr, &cur, 8))
         continue;
-      // PEANUTS: a step within FPW_STEP_SNAP of the target's own frame time is published as exactly that frame
-      // time. The plan's game (Super Mario Bros. Wonder) converted a whole vsync count to its step before the
-      // plan (scvtf), so its code may expect whole frames; present jitter otherwise gives it 0.98 or 1.02
-      // frames at 60. #533: the course start prompt ignored input about half the time at 60 and not with the
-      // game's own timing, and no longer does with this. Slower or faster frames keep the measured step
-      double nominal = 1.0 / fps, held = pair_elapsed > r->b ? r->b : pair_elapsed;
-      int snap = fabs(held - nominal) <= nominal * FPW_STEP_SNAP;
-      float seconds = (float)(snap ? nominal : held);
-      float ratio = snap ? (float)(r->a / fps) : seconds * r->a;
+      double held = pair_elapsed > r->b ? r->b : pair_elapsed;
+      float seconds = (float)held;
+      float ratio = (float)(held * r->a);
       if (!isfinite(seconds) || !isfinite(ratio))
         continue;
       uint32_t lo, hi;
