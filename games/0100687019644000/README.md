@@ -1,4 +1,5 @@
 # Grammarian LTD (`0100687019644000`)
+<!-- games table row: sdk=14.3.0 | engine=Unity 2021.2.16f1 IL2CPP, FMOD | comment=PEANUTS: Peanuts-only profile -->
 
 <!-- PEANUTS: a Peanuts Native profile and note (Banana Native has none for this title). -->
 
@@ -17,6 +18,8 @@ at the monitor opens the EMPLOYEE'S BRIEF grammar reference (parts of speech, no
 no crash. The profile is hand-made; the pack is 100.3 MiB. On the upstream engine (2026-12-10) the same path was
 followed into the proofreading puzzle ("Find the plural nouns. (0/4)"): the letter window, the selectable text, the
 highlight and the timer render correctly at 59.8–60.0 fps.
+Checked at the newest default-gate epoch (baseline 3, `DM_VK_IMG_GPU_ONCE`) on 2026-12-13: the title menu and a
+visual-novel dialogue scene at 59.9–60.2 fps on Turnip, with no `[gate]` fallback line and no crash.
 
 | | |
 |---|---|
@@ -55,7 +58,7 @@ highlight and the timer render correctly at 59.8–60.0 fps.
   shader split with the Unity 2021.2 `Shader` layout, and `shader_groups /Data/=data`.
 - **`mem_used 0x6600000`**: the rewritten modules are 98.0 MB, more than the default 64 MB of used memory; `SetHeapSize`
   checks a heap request against the pool less the used memory (the general rule in
-  [Heap and application pool](../../../peanuts-docs/reference/memory.md#heap-and-application-pool)).
+  [Heap and application pool](../../peanuts-docs/reference/memory.md#heap-and-application-pool)).
 - **Nothing game-specific** in the host.
 
 ## Files and shaders
@@ -93,6 +96,10 @@ delivered by growing the file (appending a line) each time.
   office hub (Betty's profile card, NEW BRIEF) → a dialogue choice (the pointer moved with the left stick onto
   "Keep quiet", A) → the hub's "LEARNING TOO MUCH" event card. 59.9–60.1 fps; no crash, no `Break#`. The run's
   video and full log are attached to the pull request.
+- 2026-12-13, `pr/grammarian` (this pull request, rebased on dev `975bfd72c`, `baseline 3`), test app
+  `dev.nxnative.android.peanutstest`, Lenovo Legion TB321FU, Turnip Gen8 V39 (driver ID 18), pack rebuilt from the
+  current dev tools (100.8 MiB, 0 `[RED]` lines): title menu → A → the visual-novel dialogue scene with Betty's
+  text box, about 40 s. 59.9–60.2 fps; no crash, no `Break#`, no `[gate]` line.
 
 ## Found on this game
 
