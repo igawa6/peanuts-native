@@ -4,18 +4,20 @@ Western release, update 1.4.12 (v2555904) over the base game, SDK 8.2.0 (the bas
 
 ## Status
 
-**Provisional.** Boots from a fresh save to the menus and into songs on Turnip, with one 30-minute run of play (run 3; what it does not cover is in [Open](#open)).
+**Provisional.** Boots from a fresh save to the menus and into songs on Turnip, with one 30-minute run of play (run 3) and one of 14 minutes without the unofficial add-on (run 4); what they do not cover is in [Open](#open).
 
 - **Run 1 (Turnip 26.3.0-devel, with the add-on of [Tested on](#tested-on)):** from a fresh save through the EULA, the Joy-Con notice, the title screen (`L + R`), mode select, character select (`DON-chan`, `KATSU-chan`, `Squid`, `Kirby`, and all 8 `NOV.` DLC characters unlocked) and into a song at `60.0 fps` (frame time p50 `16.64 ms`, GPU `0.8` to `1.0 ms`, `1,938 MiB` footprint, `0` failed pipelines, `0` dropped frames, `0` stubs). Needs [#1653](https://github.com/igawa6/peanuts-native/pull/1653) (`MountSaveDataReadOnly` on the title's own `program_id`), or the save is not read back and every character stays locked.
 - **Run 2 (2026-12-12, Turnip 26.3.0-devel, same add-on, menus and the 2-player join screen only):** about 200 s, `58.1` to `60.2 fps` over 51 five-second readings (`60.0` in 26), GPU busy p50 `1.2 ms`, 25 audio underruns in 102,000 callbacks (5 of them at boot), no red line, no Vulkan error. The game disconnects every npad between its screens; a controller that reports its D-pad as a hat needs [#1652](https://github.com/igawa6/peanuts-native/pull/1652) to connect again.
 - **Run 3 (2026-12-12, Turnip 27.0.0-R2, same add-on, handheld mode (`DM_OPMODE=0`), existing save, no pipeline cache of this driver at the start but 4 pipeline keys of earlier runs prewarmed):** 30 minutes of play in one process, no crash, no red line, no Vulkan error, 0 failed pipelines. 107 of 107,683 frames dropped; frame time p50 16.65 ms, 132 frames over 34 ms, GPU busy p50 1.9 ms (median of the 5-second windows). Two 5-second readings under 59 fps after boot: one is the app put in the background for 4 s, the other a group of long frames (up to 86 ms) at 18:45. Total PSS of the game process, one `dumpsys meminfo` sample a minute: 2.64 to 2.77 GiB, level from the second minute on. 358 audio underruns in 900,000 callbacks (582 ms of padding in 30 minutes, spread evenly); the player heard no click or gap. The pack was prepared on 2026-12-03, not from the current chain.
+- **Run 4 (2026-12-12, Turnip 27.0.0-R2, no add-on in the game's folder, the profile's docked start (no `DM_OPMODE`), fresh save, 4 pipeline keys of earlier runs prewarmed):** about 14 minutes, 49,500 frames: the title, both agreements, the menus and part of a song on Normal, left in its pause menu. No crash, no Vulkan error, 0 failed pipelines; the red lines are the one that says the add-on the pack names is missing and one about a refused test switch. 13 of 49,488 frames dropped; 164 of 165 five-second readings at 59 fps or more (lowest 57.9); frame time p50 16.66 ms; 204 audio underruns in 412,000 callbacks.
+- **Smoke route (2026-12-12, same setup as run 4):** the presses of [`smoke.tsv`](smoke.tsv), sent with `DM_KEYS` from an empty save, reached the song's notes in 2 of 2 runs of 240 s, past frame 14,100 each, at 60.0 fps over the song with no frame dropped. Played by hand over adb, not with `device_smoke.py run`, and not on a Mac.
 
 ## Tested on
 
 - Retroid Pocket G2: Adreno 735, 8 GB, Android 15.
-- Turnip 27.0.0-R2 (Mesa 27.0.0-devel `git-2648b2059f`, driver ID 18, Vulkan 1.4.367): run 3.
+- Turnip 27.0.0-R2 (Mesa 27.0.0-devel `git-2648b2059f`, driver ID 18, Vulkan 1.4.367): runs 3 and 4 and the smoke route.
 - Turnip: PurpleVK 26.3.0-devel (`git-62ac221a33`, driver ID 18, Vulkan 1.4.359), through `DM_VK_DRIVER`: runs 1 and 2. The Qualcomm system driver was not tried.
-- Every run had add-on `01002C000B553099` (add-on 153) loaded. It is a custom, unofficial add-on, not one of the game's own DLC. The game without it, or with official DLC, was not tried.
+- Runs 1 to 3 had add-on `01002C000B553099` (add-on 153) loaded. It is a custom, unofficial add-on, not one of the game's own DLC. Run 4 and the smoke route ran without it (the pack still names it). Official DLC was not tried.
 
 ## Builds
 
@@ -52,10 +54,10 @@ Update 1.4.12, `v2555904`; the profile's `build`, `package` and `shader_versions
 
 ## Open
 
-- A run without the unofficial add-on, with a pack prepared from the current chain, and fps from SurfaceFlinger.
+- A run with a pack prepared from the current chain (every run used the pack of 2026-12-03), and fps from SurfaceFlinger.
 - A long run in docked mode, and one from an empty `temp/01002C000B552000` folder, with its `vk_pipelines.keys`.
 - The cause of the short audio underruns (both Turnip builds have them).
 - The Qualcomm system driver.
-- The smoke route (`smoke.tsv`).
+- The smoke route on a Mac, and through `device_smoke.py run`.
 - The Console mode row for touch, on a device.
 - The prewarm list (`pso_manifest.tsv`) is empty.
