@@ -28,6 +28,7 @@ The base game's `main` (`8cf5d24227c5dd98f144d49a89664241`) is not listed: it wa
 - 404 `.bnsh` files under `/shader/`; `shader_split.py` reads all of them: 808 shaders (404 vertex, 404 pixel), 404 variation pairs. The pack translates all 808, and its 1,178 modules pass `spirv-val`.
 - The 5,636 `.farc` archives are not opened by the split. In the 777 with a readable header, none of the 97,998 name strings looks like a shader file; the other 4,859 have encrypted headers and were not looked into. A run's missing-shader count settles it.
 - `main` imports the run-time compiler (`glslcCompile`, `glslcCompileSpecialized` and others, from `subsdk0`) but holds no `#version` GLSL source. Whether it compiles anything while running is not known; the first boot shows it.
+- `shader_files.tsv` names the 404 files: the targeted split reads only these (1 s on a PC against 35 s for all 9,837 files) and finds the same tables and shaders, byte for byte.
 
 ## Memory
 

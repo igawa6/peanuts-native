@@ -1,4 +1,4 @@
-# PEANUTS: Hatsune Miku: Project DIVA Mega Mix, 1.0.6 (v393216). Provisional: the memory keys are the survey's guess.
+# PEANUTS: Hatsune Miku: Project DIVA Mega Mix, 1.0.6 (v393216). What was run on a phone: README.md.
 
 # ---- Identity ----
 title_id	01001CC00FA1A000
@@ -18,12 +18,12 @@ shader_versions	v393216
 # every module main imports from
 modules	main subsdk0 subsdk1 subsdk2 sdk
 romfs_marker	rom_switch/rom/skin_param/sp_skp.farc
-zip_store	.bntx:.farc:.mp4:.ogg:.sbo:.metallib
+zip_store	.bntx:.farc:.mp4:.ogg:.sbo
 
 # ---- Memory ----
-# guess: main never sets a heap (its memory is its own bss): a 256 MB heap region
+# main never sets a heap (its memory is its own bss), so the survey's smallest region; a 1,386 s run of five songs on a 6 GB phone went through with it (README.md, Memory)
 mem_reserve	0x40000000
-# guess
+# the survey's value; the same run went through with it
 mem_alias	0x10000000
 # the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
 sys_resource	0x0
@@ -35,6 +35,10 @@ address_space	39
 movie_video_outputs	4
 # the player sorts its outputs by time and ends the stream with time 0: that output went ahead of the last pictures and the logo never ended
 movie_eos_time	last
+
+# ---- Defaults ----
+# checked with the new defaults of epochs 1-3 on a Galaxy S20 FE (Turnip T30): Ageage Again and Akatsuki Arrival draw whole
+baseline	3
 
 # ---- Options ----
 option	DM_VK_TU_NO_LRZ_FC	Missing blocks fix	Keeps parts of the stage and the singers from turning black in some songs. Turnip only. Restart the game to apply.	restart
