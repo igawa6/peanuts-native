@@ -87,6 +87,8 @@
 #define DM_GAME_DEPTH_MODE ((int)g_profile.depth_mode)   // PEANUTS: game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch's shader parts)
 #define DM_GAME_MEM_FILEBACK (g_profile.mem_fileback)   // game.tsv mem_fileback on (vka_mem.c fb_kinds)
 #define DM_GAME_POOL_GIVEBACK_ASYNC (g_profile.pool_giveback_async)   // game.tsv pool_giveback async (vka_mem.c giveback_async)
+#define DM_GAME_TEX_SETTLE ((int)g_profile.tex_settle)   // game.tsv tex_settle (vka_tex.c upload_rows_tracked)
+#define DM_GAME_REPLAY_DELAY_MS ((int)g_profile.replay_delay_ms)   // game.tsv replay_delay_ms (vka_worker.c replay_hold)
 // END GENERATED: scalar-defines
 
 // Presence macros (gen_runtime_profile.py PRESENCE): none today. A call site that tests one with #ifdef reads g_profile.has_x at run time under
