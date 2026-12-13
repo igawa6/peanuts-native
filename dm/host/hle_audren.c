@@ -110,6 +110,7 @@ typedef struct {
     _Atomic uint64_t frames, nonsilent, updates, renders, catchups;
     uint64_t last_r; int updated;            // the render count at the last update, once there was one
     int effects;                             // the effect count it was opened with, -1 when the parameter's layout is not known (ar_effects); whether its updates are held (ar_holds)
+    void *event;                             // PEANUTS: the renderer event the SDK signals after each render, NULL when opened without one (an unbound one has nothing to clear, h_ars_Update)
     int16_t cq[CQ][FRAME_MAX * 2]; int cq_n[CQ]; _Atomic uint32_t cq_head, cq_tail;   // output queue of catch-up frames
     pthread_mutex_t cq_mu; pthread_cond_t cq_cv;   // the render thread signals each frame it takes off the queue, and each render (catch-up pacing)
     int sink_logged;
@@ -331,6 +332,7 @@ static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work,
         pthread_mutex_init(&a->cq_mu, NULL); pthread_cond_init(&a->cq_cv, NULL);
         a->handle[0] = handle[0]; a->handle[1] = handle[1]; atomic_store(&a->open, 1);
         a->effects = ar_effects(p);
+        a->event = sev ? sev : ev && *(int32_t *)(param + P_DEVICE) == 0 ? ev : NULL;   // PEANUTS: the event bound above (a game's own CPU renderer keeps the SDK's)
     }
     pthread_mutex_unlock(&g_ar_mu);
     LOG("audren: renderer %d opened from %s+%#llx", a ? ar_index(a) : -1, m ? m->name : "host", m ? (unsigned long long)((uint8_t *)ra - m->base) : 0ULL);
@@ -669,6 +671,11 @@ HLE_FORCE("_ZN2nn5audio6server17AudioRenderSystem6UpdateEPvmS3_mPKvm", "renderer
             while (atomic_load(&a->open) && atomic_load(&a->renders) == r && !pthread_cond_timedwait(&a->cq_cv, &a->cq_mu, &dl)) {}   // PEANUTS: a->
             dm_host_work--;
             pthread_mutex_unlock(&a->cq_mu);   // PEANUTS: a->
+            // PEANUTS: the one render this update waited for also signalled the renderer event. Left set, a game whose sound thread updates when the event fires (Kirby's Dream
+            // Buffet's nn::atk2 SoundThread) took it at once, updated again with nothing rendered since and waited a whole frame again, every update from then on: the sound thread
+            // spent ~5 ms of every 5 ms in this wait holding a lock of its own, and the main thread stalled on that lock. Cleared, the game's next wait ends at the next render,
+            // as after an update that did not wait. After two renders or more the later one's signal is the game's
+            if (atomic_load(&a->renders) == r + 1 && a->event) hle_clear_system_event(a->event);
             r = atomic_load(&a->renders);
         }
     }

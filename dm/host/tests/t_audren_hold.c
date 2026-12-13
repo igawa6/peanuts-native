@@ -34,6 +34,10 @@ static size_t sdk_generate(void *sys, void *cl, size_t n) { (void)sys; (void)cl;
 static void sdk_nothing(void *p) { (void)p; }
 static void sdk_tmax(void *proc, uint32_t t) { (void)proc; (void)t; }
 static void sdk_setup(void *proc, const void *cl, size_t n) { (void)proc; (void)cl; (void)n; }
+// The renderer event of the open with one, as far as the open and the close reach the SDK's: the host keeps its own (rev_take) and the game gets a copy of its read end
+static void sdk_destroy_ev(void *ev) { (void)ev; }
+static void sdk_attach_ev(void *ev, uint32_t h, int managed, int mode) { (void)ev; (void)h; (void)managed; (void)mode; }
+static uint32_t sdk_readable(const void *ev) { (void)ev; return 0; }
 // render_once's update_lock reads the update's first instructions for its lock: it gets nops (no lock found, so SdkMutexType's functions), not this file's code, which is not arm64
 // on every host. The update hook has taken sdk_update by then: a renderer's first update renders no catch-up frame
 static uint32_t nops[24];
@@ -51,6 +55,9 @@ void *guest_sym(const char *name) {
     if (!strcmp(name, "_ZN2nn5audio3dsp20CommandListProcessor17SetProcessTimeMaxEj")) return sdk_tmax;
     if (!strcmp(name, "_ZN2nn5audio3dsp20CommandListProcessor5SetupEPKvm")) return sdk_setup;
     if (!strcmp(name, "_ZN2nn5audio3dsp20CommandListProcessor7ProcessEv")) return sdk_nothing;
+    if (!strcmp(name, "_ZN2nn2os18DestroySystemEventEPNS0_15SystemEventTypeE")) return sdk_destroy_ev;
+    if (!strcmp(name, "_ZN2nn2os33AttachReadableHandleToSystemEventEPNS0_15SystemEventTypeEjbNS0_14EventClearModeE")) return sdk_attach_ev;
+    if (!strcmp(name, "_ZN2nn2os30GetReadableHandleOfSystemEventEPKNS0_15SystemEventTypeE")) return sdk_readable;
     return NULL;
 }
 void *objmap_get(const void *key) { (void)key; return NULL; }
@@ -70,6 +77,8 @@ void *dm_pcmout_released(void *k) { (void)k; return NULL; }
 void dm_pcmout_wait(void *k, int ms) { (void)k; (void)ms; }
 void hle_bind_system_event(void *ev, int ac) { (void)ev; (void)ac; }
 uint32_t hle_dup_readable_handle(uint32_t h) { return h; }
+static void *cleared; static int clears;   // the renderer event an update cleared, and how many times
+void hle_clear_system_event(void *ev) { cleared = ev; clears++; }
 
 // An AudioRendererParameter: the counts, then a CPU renderer with manual execution (the game's own, so the open keeps the SDK's contract), and the revision where `layout` puts it:
 // 9 at +0x34 (SDK 9 and later; the bytes after its 0x38 are not the game's), 8 at +0x38 behind SDK 8's extra word, 0 nowhere
@@ -201,6 +210,49 @@ static void case_unknown_timeout(void) {   // with effects, never named (render 
     close_renderer(a); close_renderer(b);
 }
 
+// A held update that waits for the render thread's frame clears the renderer event that frame signalled. Left set, a sound thread that updates when the event fires (Kirby's
+// Dream Buffet's nn::atk2 SoundThread) took that signal at once, updated again with nothing rendered since and waited a whole frame again, every update from then on, holding a
+// lock of its own. A renderer the game opened for the DSP, with an event (the host's own, rev_take). A render here is what the render thread does: the count, then cq_popped
+static ar_t *open_with_event(void) {
+    uint8_t p[P_SIZE]; param(p, 3, 9); *(int32_t *)(p + P_DEVICE) = 0;
+    void *handle[2]; static uint8_t work[0x800], game_ev[0x80];   // not a whole page: the SDK's own work buffer size is not asked
+    assert(!h_ar_Open(handle, game_ev, p, work, sizeof work));
+    ar_t *a = NULL;
+    for (int i = 0; i < AR_MAX && !a; i++) if (g_ar[i].handle[0] == handle[0]) a = &g_ar[i];
+    assert(a && a->event && a->event != game_ev && a->event == rev_find(handle[0]));
+    a->sys = sys_of(a);
+    return a;
+}
+static ar_t *render_ar; static int render_n;
+static void *render_later(void *arg) { (void)arg; usleep(3000); atomic_fetch_add(&render_ar->renders, render_n); cq_popped(render_ar); return NULL; }
+static void update_rendered(ar_t *a, int n) {   // an update while n frames are rendered 3 ms later
+    render_ar = a; render_n = n;
+    pthread_t th; assert(!pthread_create(&th, NULL, render_later, NULL));
+    update(a);
+    pthread_join(th, NULL);
+}
+static void case_wait_event(void) {   // switch unset
+    ar_t *a = open_with_event();
+    update(a);   // the first update: nothing to wait for
+    uint64_t c = atomic_load(&a->catchups);
+    update_rendered(a, 1);   // waits, one frame comes: its signal is cleared, no catch-up frame
+    assert(clears == 1 && cleared == a->event && atomic_load(&a->catchups) == c);
+    update_rendered(a, 2);   // two frames before the wait ends: the later one's signal is the game's
+    assert(clears == 1 && atomic_load(&a->catchups) == c);
+    uint64_t t0 = now_ns();
+    update(a);   // no frame within 15 ms: a catch-up frame, nothing cleared
+    assert(now_ns() - t0 >= 15000000u && clears == 1 && atomic_load(&a->catchups) == c + 1);
+    void *obj = a->handle[0];
+    close_renderer(a);
+    assert(!rev_find(obj));   // the close freed the renderer's event
+}
+static void case_wait_event_off(void) {   // DM_AUDREN_WAIT=0: no wait, so nothing to clear
+    ar_t *a = open_with_event();
+    update(a); update_rendered(a, 1); update(a);
+    assert(clears == 0);
+    close_renderer(a);
+}
+
 static void run(void (*fn)(void), const char *wait) {
     pid_t pid = fork(); assert(pid >= 0);
     if (!pid) {
@@ -222,6 +274,8 @@ int main(void) {
     run(case_unknown_systems, NULL);
     run(case_unknown_plain, NULL);
     run(case_unknown_timeout, NULL);
-    puts("audren hold: effect count by layout (SDK 9+, SDK 8, unknown, out of range), renderers without effects not held, with effects held, two renderers of each kind at once, DM_AUDREN_WAIT=1/0/empty holding every renderer, updates before two renderers' systems are known passed");
+    run(case_wait_event, NULL);
+    run(case_wait_event_off, "0");
+    puts("audren hold: effect count by layout (SDK 9+, SDK 8, unknown, out of range), renderers without effects not held, with effects held, two renderers of each kind at once, DM_AUDREN_WAIT=1/0/empty holding every renderer, updates before two renderers' systems are known, the renderer event cleared after a wait that one frame ended passed");
     return 0;
 }
