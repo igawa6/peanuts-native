@@ -1,0 +1,7 @@
+# Fresh Android test save through New Game and the Traditional Chinese chapter-selection screen.
+android_save	new
+android_keys	f1080:A,f1170:Up,f1260:A,f1350:Down,f1440:Down,f1530:A,f1620:A~0.1*20/90
+android_secs	63
+android_reach	3000@60
+android_window	45	12
+android_shots	63
