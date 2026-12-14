@@ -4,11 +4,15 @@ Switch update 1.0.2 (v131072), SDK 5.4.0, NVN graphics. Modules: `main` and `sdk
 
 ## Status
 
-PENDING: the head-build run.
+A fresh-cache Turnip run of 13 minutes from an empty save: the title, New Game, the opening scenes (skipped) and about 12 minutes of play from the first player control (frame 4,621, 81 s), walking the first areas, menus and saves. It ended when the player stopped it, with no crash and no `[RED]` line.
+
+At the game's own 60 fps (Game owned, the only rate offered): median frame time 16.45 ms, 115 of 47,699 frames over 16.7 ms, slowest 262.6 ms (frame 22,365, a game thread busy for 274 ms; no new pipeline in any of the 78 long frames). 143 pipelines were made from the empty cache. Game speed: 89 s of the game's play-time clock in 90 s on a stopwatch, on one map with the menu opened at each end. Peak memory footprint 3,350 MiB.
+
+The .nup held both DLC (`01002C0008E53001`, `01002C0008E53002`), and the game was given both.
 
 ## Tested on
 
-PENDING: the head-build run.
+AYN Odin 3, Snapdragon 8 Elite (Adreno 830), 16 GB, Android 15, Turnip v27.0.0-R4 (Mesa 27.0.0-devel, git-dbfb907dbf).
 
 ## Builds
 
@@ -30,4 +34,4 @@ The game asks for 60 fps itself (swap interval 1), and the profile leaves its ow
 
 ## Open
 
-PENDING: the head-build run.
+Not run on the head build: Qualcomm's system driver, docked mode, and play past the first areas. Companion support was not tested.
