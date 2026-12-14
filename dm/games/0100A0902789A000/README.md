@@ -15,7 +15,7 @@ Base game (`v0`, 1.4.0), SDK 20.5.6. **Unreal Engine 4** with FMOD on **NVN**, a
 
 - **Code:** `main` (111.5 MB text, 13.5 MB ro, 19.1 MB data) `0c8e5002675f7f2c169452f61972aac6`, `sdk` `5cf080e800530a7f25bd528ec875c27b`, `subsdk0` `3308c1d216f788397d1451c8345a16cd`. `main.npdm` declares 80 MB of system resource.
 - **RomFS:** 314 files, 3.42 GB: `Ghost/Content` (305 files, 3.38 GB, 285 FMOD `.bank`), one Unreal pak with `Ghost-Switch.ucas` / `.utoc`, `.bk2` movies. No `.nro` files, though `main` imports `nn::ro`.
-- **Imports:** 682 `main` imports, none shared with the first registered game; the SDK is far newer than Mario's 16.2, so NVN object sizes and service layouts need checking one by one ([NVN objects](../../../docs/reference/nvn-objects.md)).
+- **Imports:** 682 `main` imports, none shared with the first registered game; the SDK is far newer than Mario's 16.2, so NVN object sizes and service layouts need checking one by one ([NVN objects](../../../peanuts-docs/reference/nvn-objects.md)).
 
 ## Shaders
 

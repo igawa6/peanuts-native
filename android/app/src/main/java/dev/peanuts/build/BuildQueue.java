@@ -1,6 +1,7 @@
 package dev.peanuts.build;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -415,7 +416,9 @@ public final class BuildQueue {
             r.companionPackage = textOrNull(f[15]);
             r.replaceNup = file(f[16]);
             String[] flag = f[8].split(" ", 2);
-            r.deleteOldFirst = "1".equals(flag[0]);
+            int flags = Integer.parseInt(flag[0]);
+            r.deleteOldFirst = (flags & 1) != 0;
+            r.plainNsp = (flags & 2) != 0;
             if (flag.length > 1) r.take = FileChoice.parse(flag[1]);
             for (int k = 20; k < f.length; k++) if (!f[k].isEmpty()) r.dlcs.add(new File(text(f[k])));
             if (r.titleId.isEmpty()) return null;
@@ -440,7 +443,8 @@ public final class BuildQueue {
         BuildRequest r = i.request;
         StringBuilder s = new StringBuilder();
         s.append(i.id).append('\t').append(i.batch).append('\t').append(i.state).append('\t').append(i.added).append('\t').append(i.started).append('\t').append(i.ended)
-                .append('\t').append(i.tries).append('\t').append(i.buildAnyway ? 1 : 0).append('\t').append(r.deleteOldFirst ? 1 : 0).append(r.take.all() ? "" : " " + r.take);
+                .append('\t').append(i.tries).append('\t').append(i.buildAnyway ? 1 : 0).append('\t')
+                .append((r.deleteOldFirst ? 1 : 0) | (r.plainNsp ? 2 : 0)).append(r.take.all() ? "" : " " + r.take);
         for (String v : new String[] {r.titleId, r.name, path(r.base), path(r.update), path(r.gameDir), r.buildDestination, r.companionPackage, path(r.replaceNup), i.code, i.message, i.step})
             s.append('\t').append(esc(v));
         for (File d : r.dlcs) if (d != null) s.append('\t').append(esc(d.getPath()));
@@ -458,7 +462,9 @@ public final class BuildQueue {
         try {
             File dir = file.getAbsoluteFile().getParentFile();
             if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
-            Files.write(tmp.toPath(), s.toString().getBytes(StandardCharsets.UTF_8));
+            // a FileOutputStream, not Files.write: on Android that writes through a channel, which throws on a thread a Stop interrupted
+            // (ClosedByInterruptException), and the stopped game's end was never written
+            try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(s.toString().getBytes(StandardCharsets.UTF_8)); }
             try { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
             catch (IOException | UnsupportedOperationException e) { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING); }
             saveFailed = null;   // the last save's: a write that works again stops the service's log from repeating an old failure
