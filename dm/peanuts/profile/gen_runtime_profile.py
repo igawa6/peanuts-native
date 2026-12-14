@@ -61,6 +61,7 @@ SCALAR = {
     'DEPTH_MODE': ('depth_mode', 'int'),   # PEANUTS: vka_pso.c pcl_open (game.tsv depth_mode: 0 not set, 1 gl, 2 zero)
     'MEM_FILEBACK': ('mem_fileback', 'int'),   # vka_mem.c fb_kinds (game.tsv mem_fileback)
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
+    'PSO_PREP_MEM_MB': ('pso_prep_mem_mb', 'int'),   # vka_pso.c prep_full (game.tsv pso_prep_mem_mb)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {}   # none today: the NVN API version (once device_api) follows the game's SDK for every game (hle_nvn.c nvn_api)
@@ -105,6 +106,7 @@ LAYOUT = [
     ('depth_mode', 'u32'),   # PEANUTS
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
+    ('pso_prep_mem_mb', 'u32'),
 ]
 
 
@@ -427,6 +429,7 @@ FIELD_NOTES = {
     'depth_mode': 'PEANUTS: game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch\'s shader parts)',
     'mem_fileback': 'game.tsv mem_fileback on (vka_mem.c fb_kinds)',
     'pool_giveback_async': 'game.tsv pool_giveback async (vka_mem.c giveback_async)',
+    'pso_prep_mem_mb': 'game.tsv pso_prep_mem_mb, 0 not set (vka_pso.c prep_full)',
 }
 # Scalar macros whose call sites want an int (the field itself keeps its LAYOUT width): the #define casts, and the dump files print it as %d.
 INT_CAST = {'MOVIE_NV12_COLORSPACE', 'IKB_APPEAR_DELAY', 'DEPTH_MODE'}

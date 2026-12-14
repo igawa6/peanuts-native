@@ -1889,7 +1889,7 @@ static _Atomic uint64_t g_ln_n, g_ln_ns, g_ln_max_ns, g_ln_unready;   // the fra
 // fills before its tries (pstate_fill: the shader modules made again after the preparing step dropped them), untimed before
 static _Atomic uint64_t g_mr_unlisted, g_mr_state, g_mr_listed, g_pfill_n, g_pfill_ns, g_pfill_max_ns;
 // The whole lists are prepared only where memory allows: the driver keeps a parts cache in memory once read (Super Mario Odyssey's 251 MB of parts: 460 MB more
-// at the end of the same route on the AYN Thor). Under 10000 MiB of RAM only the programs whose draws missed are learned and
+// at the end of the same route on the AYN Thor). Under 10000 MiB of RAM (a profile's pso_prep_mem_mb: more) only the programs whose draws missed are learned and
 // prepared, not the profile's lists nor every program the game sets. DM_VK_PSO_PREP=2: the whole lists whatever the memory
 static int prep_full(void) {
     static _Atomic int v = -1; int r = atomic_load(&v);
@@ -1897,7 +1897,7 @@ static int prep_full(void) {
     FILE *f = fopen("/proc/meminfo", "r"); char line[128]; uint64_t kb = 0;
     while (f && fgets(line, sizeof line, f)) if (!strncmp(line, "MemTotal:", 9)) { kb = strtoull(line + 9, NULL, 10); break; }
     if (f) fclose(f);
-    r = VKA_ENV("DM_VK_PSO_PREP", 1) >= 2 || (kb >> 10) >= (uint64_t)10000;
+    r = VKA_ENV("DM_VK_PSO_PREP", 1) >= 2 || (kb >> 10) >= (uint64_t)(DM_GAME_PSO_PREP_MEM_MB ? DM_GAME_PSO_PREP_MEM_MB : 10000);   // profile pso_prep_mem_mb
     atomic_store(&v, r);
     return r;
 }
@@ -2057,7 +2057,7 @@ static void pcl_open(void) {
                                                           atomic_store(&g_learn_done, g_learn_main); }
     VLOG("shader parts cache %s: %zu bytes read; programs: %zu of the profile (%u prepared), %zu set by the game in earlier runs (%u prepared)%s%s", g_pcl_path[0] ? g_pcl_path : "(not kept)", n,
          g_npairs, (unsigned)atomic_load(&g_pairs_done), g_nlearn, (unsigned)atomic_load(&g_learn_done), g_pcl ? "" : "; no cache made: the parts go into the pipelines' cache",
-         prep_full() ? "" : "; under 10000 MiB of memory: only the programs whose draws missed are prepared, not the profile's lists");
+         prep_full() ? "" : "; under the memory for the whole lists (10000 MiB, or the profile's pso_prep_mem_mb): only the programs whose draws missed are prepared, not the profile's lists");
 }
 // The shader parts' cache, its stamp and the learned programs to their files: force 1 now, else when parts were made since and the last save is a minute old
 static void pcl_save(int force) {
