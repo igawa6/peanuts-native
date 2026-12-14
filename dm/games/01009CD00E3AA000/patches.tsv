@@ -1,0 +1,11 @@
+format	1
+# Ben 10: Power Trip (01009CD00E3AA000): the rewriter's patches of this game's own builds. dm/tools/patch_nso.py loads this file and applies the rows of a module's NSO build ID (OBS as described there, "Registered patches").
+#
+# Resolution by the operation mode. The game's script fixes Unity's render size at 1024x600 in both of the console's modes: Screen.SetResolution(1024, 600, FullScreenMode 1, 0)
+# (il2cpp's wrapper main+0xb94cc0) from two methods, at the end of main+0x1793c0 (through main+0x1794a8) and as the whole of main+0x1794b0: mov w1,#0x258 and mov w0,#0x400, then
+# w2 = 1 and x3 = 0. The third caller (main+0x17c9f8) applies an entry of a resolution list (the PC version's menu). Nothing in the game reads the operation mode for its size, so
+# docked changed nothing. Observation gate OBS_OPMODE_SIZE (40, host hle_oe.c; 0x2028 = 40 | (w0, w1) << 8) goes on the mov x3,xzr after the two constants: in docked mode
+# w0 / w1 become 1.5x (1536x900), handheld keeps 1024x600. No cut: the game's own instructions run, the gate scales their result
+obs	4777300ac368db4088a1ffdbd1c874ff	0x1794a0	0x2028	aa1f03e3	Screen.SetResolution(1024, 600) at the end of main+0x1793c0: w0 / w1 x1.5 in docked mode (at mov x3,xzr, after mov w0,#0x400)
+obs	4777300ac368db4088a1ffdbd1c874ff	0x1794cc	0x2028	aa1f03e3	Screen.SetResolution(1024, 600) in main+0x1794b0: w0 / w1 x1.5 in docked mode (at mov x3,xzr, after mov w0,#0x400)
+binding	what=the render size 1.5x in docked mode (two observation gates)	now=build	goal=build	purpose=rendering	why=the two constants are this game's own script code; the host's gate (hle_oe.c) only scales them by the mode. The size is set at the start, so a change of the mode shows at the next start	checked=main 4777300ac368db4088a1ffdbd1c874ff: the icall string, its three wrappers (main+0xb94bb0, +0xb94c20, +0xb94cc0) and every direct caller found by disassembly; the log shows one 1024x600 crop and none after a mode change
