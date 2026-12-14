@@ -18,6 +18,10 @@ void hle_bind_system_event(void *g, int autoclear) { (void)autoclear; if (g == g
 void hle_signal_system_event(void *g) { if (g == g_mq_ev) ev_sig = 1; else defres_sig++; }
 void hle_clear_system_event(void *g) { (void)g; ev_sig = 0; }
 static int checks, fails;
+// The observation gates hle_oe.c attaches (gate.c): the test calls OBS_OPMODE_SIZE's callback as a gate hit would
+static void (*obs_size_fn)(uint64_t *, int);
+void gate_obs_set(int id, void (*fn)(uint64_t *regs, int param)) { if (id == OBS_OPMODE_SIZE) obs_size_fn = fn; }
+int gate_obs_present(int id) { return id == OBS_OPMODE_SIZE && obs_size_fn; }
 #define CHECK(c, s) do { checks++; int ok = !!(c); fails += !ok; printf("%s %s\n", ok ? "✓" : "✗", s); } while (0)
 static void reset(void) { g_mqh = g_mqn = 0; g_focus = 1; g_seen = 1; g_applets = 0; g_opmode = 1; g_ntf_opmode = g_ntf_perfmode = g_ntf_gfxscale = 0; g_gfx_scale = 3; g_focus_mode = -1; }
 static int pop_is(uint32_t want) { uint32_t m = 999; return h_oe_TryPopMsg(&m) && m == want; }
@@ -284,5 +288,21 @@ int main(void) {
                 h_oe_ExecProgram(1, NULL, 0); pthread_join(th, NULL); _exit(exec_asked_slow == 1 ? 5 : 1); }
       int st = 0; waitpid(p, &st, 0);
       CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 5, "a second ExecuteProgram while the launcher is asked waits for the answer and returns on a refusal (asked once)"); }
+    { // OBS_OPMODE_SIZE: Ben 10: Power Trip's Screen.SetResolution(1024, 600): w0 / w1 (parameter 0 | 1 << 5) 1.5x in docked mode, the game's own in handheld
+      uint64_t r[31] = {0}; int prm = 0 | 1 << 5;
+      CHECK(obs_size_fn != NULL, "OBS_OPMODE_SIZE: hle_oe.c attaches its callback");
+      if (obs_size_fn) {
+          g_opmode = 1; r[0] = 1024; r[1] = 600; r[2] = 1; obs_size_fn(r, prm);
+          CHECK(r[0] == 1536 && r[1] == 900 && r[2] == 1, "OBS_OPMODE_SIZE: 1024x600 in docked mode becomes 1536x900, the other registers untouched");
+          g_opmode = 0; r[0] = 1024; r[1] = 600; obs_size_fn(r, prm);
+          CHECK(r[0] == 1024 && r[1] == 600, "OBS_OPMODE_SIZE: handheld keeps the game's own 1024x600");
+          g_opmode = 1; r[3] = 853; r[4] = 481; obs_size_fn(r, 3 | 4 << 5);
+          CHECK(r[3] == 1280 && r[4] == 722, "OBS_OPMODE_SIZE: the registers the parameter names, rounded to even (853x481 → 1280x722)");
+          r[0] = 0; r[1] = 600; obs_size_fn(r, prm);
+          CHECK(r[0] == 0 && r[1] == 600, "OBS_OPMODE_SIZE: a zero size is left alone");
+          r[0] = 1024; r[1] = 600; obs_size_fn(r, 29 | 1 << 5);
+          CHECK(r[0] == 1024 && r[1] == 600, "OBS_OPMODE_SIZE: a register above x28 in the parameter changes nothing");
+      }
+      reset(); }
     printf("== oe %d checks, %d failed ==\n", checks, fails); return fails != 0;
 }
