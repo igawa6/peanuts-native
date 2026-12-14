@@ -1978,6 +1978,7 @@ def tfxo_streams(d, label):
     return out
 
 RFRM, SNVN = b'RFRM', b'SNVN'
+VPAK = b'VPAK'   # Metal Gear Solid 4's shader archives (ssr_vpak)
 # PEANUTS(upstream-candidate): nxnative Prime 4 reader, including zstd SNVN records and 60-byte pack entries.
 SNVN_STREAM = re.compile(b'x|' + re.escape(bytes.fromhex('28b52ffd')))   # where a program record's stream may start: a zlib header, or a zstd frame (snvn_records)
 def rfrm_order(d, o):   # the byte order of the RFRM form or chunk at o, from its u64 length at +4: big-endian in Tropical Freeze (the Wii U engine), little-endian in Metroid Prime
@@ -4016,8 +4017,9 @@ def scan_blob(d, label, out, depth=0, left=None):
     # PEANUTS(upstream-candidate): Big Ant Studios' shader blob (Tiebreak), read only where no other reader found a shader and the blob holds no BNSH file or GLSLC output, so other games' tables stay as they were.
     # Never in main, which has its own readers after this one (raw_shaders, glslc_shaders): in Xenoblade Chronicles: Definitive Edition's main it paired one more control section
     # beside the six of its SLCT, the split's table then differed from the profile's and every phone build stopped (#1381)
+    # Never a VPAK archive (ssr_vpak reads it): in Metal Gear Solid 4's this reader took a stretch of one for a shader whose code area held the control magic, and the split stopped.
     # Never an Unreal pak: its shaders are read from the pak itself (uepak.py), and in Biomutant's update pak this reader paired one of 4,355 control sections and the split stopped
-    if len(out) == had and not label.startswith('main') and not ue_pak_footer(d) and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))
+    if len(out) == had and not label.startswith('main') and not ue_pak_footer(d) and d[:4] != VPAK and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d: out.extend(bigant_shaders(d, label))
 
 def group(label):
     """source group (second half of the package file name)"""
