@@ -18,7 +18,7 @@ typedef struct fake_image *VkImage; typedef struct fake_buffer *VkBuffer; typede
 typedef uint64_t VkDeviceSize; typedef uint32_t VkFlags;
 typedef enum { VK_SUCCESS = 0, VK_TIMEOUT = 2, VK_ERROR_DEVICE_LOST = -4 } VkResult;
 typedef enum { VK_FORMAT_R8_UNORM = 9, VK_FORMAT_R8G8B8A8_UNORM = 37, VK_FORMAT_R8G8B8A8_SRGB = 43, VK_FORMAT_B8G8R8A8_UNORM = 44, VK_FORMAT_B8G8R8A8_SRGB = 50,
-               VK_FORMAT_A8B8G8R8_UNORM_PACK32 = 51, VK_FORMAT_A8B8G8R8_SRGB_PACK32 = 57, VK_FORMAT_BC1_RGBA_UNORM_BLOCK = 133 } VkFormat;
+               VK_FORMAT_A8B8G8R8_UNORM_PACK32 = 51, VK_FORMAT_A8B8G8R8_SRGB_PACK32 = 57, VK_FORMAT_R32_UINT = 98, VK_FORMAT_BC1_RGBA_UNORM_BLOCK = 133 } VkFormat;
 #define VK_NULL_HANDLE NULL
 #define VK_WHOLE_SIZE (~0ull)
 enum { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO = 12, VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO = 5, VK_STRUCTURE_TYPE_MEMORY_BARRIER = 46 };
@@ -79,10 +79,12 @@ typedef struct vka_img {
     VkImage img; VkFlags aspect; uint32_t levels, layers, samples, depth, base; void *rs; const void *vpool; int is_video, inited, cpu_dirty, refs, holds; struct vka_img *par;   // par: a level child (vka.h; never one here)
     uint64_t linger, last_frame, last_fence; uint8_t rsc; int pool_dead;
     uint64_t rb_gen, rb_fence, rb_pgen, rb_pfence, rb_frame; uint8_t rb_rt, rb_redrawn, rb_pok, rb_srgb; uint16_t rb_holds;
+    uint64_t alias_fence; struct vka_img *newer_alias;
 } vka_img;
 static pthread_mutex_t g_tmu = PTHREAD_MUTEX_INITIALIZER;
 static vka_img *g_live[64]; static int g_nlive;
 static int img_pool_dead(vka_img *im) { return im->pool_dead; }
+static vka_img *alias_newer_locked(vka_img *im) { return im->newer_alias; }
 static void im_unhold_locked(vka_img *im) { if (im->holds > 0) im->holds--; }
 static void unref_locked(vka_img *im) { im->refs--; }
 static uint64_t g_frame, g_fence_last, g_fence_queued, g_now; static int g_ok = 1, g_hung, g_barriers;
@@ -278,6 +280,25 @@ int main(void) {
     CHECK(vka_rb_submit(&u2) == 1 && h1.calls == 0 && fog->holds == 1);       // (a copy in flight is not a stale request)
     present(F1, VK_SUCCESS, 1, &cb); present(F2, VK_SUCCESS, 1, &cb); present(F0, VK_SUCCESS, 1, &cb); present(F1, VK_SUCCESS, 1, &cb);
     CHECK(wait_calls(&h1, 1) && wait_calls(&h2, 1) && h1.status == VKA_RB_READY && h2.status == VKA_RB_READY && wait_free() && fog->holds == 0);
+
+    // A cross-format source must be queued before readback can copy its bytes.
+    vka_img *alias = add_image(0x900000, 256, 256, VK_FORMAT_R32_UINT, 0, 0x66);
+    g_nlive--;   // the picker selected fog; the alias lookup supplies its copy source
+    fog->newer_alias = alias;
+    alias->alias_fence = g_fence_last + 1;
+    pthread_mutex_lock(&g_tmu); rb_written_locked(alias); pthread_mutex_unlock(&g_tmu);
+    answer a_alias = {0}; vka_rb_request r_alias = request(0x900000, 256, 256, VKA_RB_RGBA8, &a_alias);
+    CHECK(vka_rb_submit(&r_alias) == 1);
+    present(F0, VK_SUCCESS, 1, &cb);
+    CHECK(cb.n == 0 && a_alias.calls == 0 && alias->holds == 0);
+    g_fence_last = g_fence_queued = alias->alias_fence;
+    present(F1, VK_SUCCESS, 1, &cb);
+    CHECK(cb.n == 1 && alias->holds == 1 && fog->holds == 0);
+    present(F1, VK_SUCCESS, 1, &cb);
+    CHECK(wait_calls(&a_alias, 1) && a_alias.status == VKA_RB_READY && a_alias.first[0] == 0x66 &&
+          a_alias.gen == alias->rb_gen && !a_alias.bgra && wait_free());
+    fog->newer_alias = NULL;
+    free(alias->img->px); free(alias->img); free(alias);
 
     CHECK(strstr(g_log, "first copy") && strstr(g_log, "waited 2000 ms without a present") && strstr(g_log, "rescaled") && strstr(g_log, "ended with -4"));
     printf("vka_readback_test: %d checks, %d failed: %s\n", g_checks, g_failed, g_failed ? "FAILED" : "OK");

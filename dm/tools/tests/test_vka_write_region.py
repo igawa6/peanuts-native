@@ -47,6 +47,7 @@ static uint64_t g_cpuw[MAX_SMAP];
 static int g_ncpuw;
 
 static void redo_forget_locked(vka_img *im);
+static void alias_cpu_write_locked(const tex_t *t) { (void)t; }   // these CPU-backed images have no GPU-only aliases
 static void tf_mark_mode0(uint64_t s) { (void)s; }   // (texture follow: vka_tex.c, outside the functions under test)
 static void tf_img_mode0(vka_img *im) { if (im->par) im = im->par; im->tf = 0; }
 static void tf_img_untracked(vka_img *im) { im->tf = im->tf_key = 0; }
