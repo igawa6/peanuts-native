@@ -126,6 +126,14 @@ final class PackCheck {
         } catch (Exception e) { return null; }   // unknown APK: nothing is read from or kept in the store
     }
 
+    private static KeyCache keyCache;
+
+    /** RewriteKey.Accepts's answers, kept in the app's files (KeyCache): a cold start does not decompress and hash every built game's code again */
+    private static synchronized KeyCache keyCache(Context c) {
+        if (keyCache == null) keyCache = new KeyCache(new File(c.getApplicationContext().getFilesDir(), "rewrite-keys.tsv"));
+        return keyCache;
+    }
+
     private static Boolean codeNow(Context c, Pack p, File game) {
         Map<String, byte[]> t = tools(c);
         if (t == null) return null;
@@ -148,8 +156,8 @@ final class PackCheck {
             if (!nso.exists()) return null;
             try {
                 String have = new String(Files.readAllBytes(kf.toPath()), StandardCharsets.UTF_8).trim();
-                List<String> ok = RewriteKey.keys(t, BuildConfig.NX_REWRITER.split(" "), gd, m, nso::hash, packGt);
-                if (!ok.contains(have)) return false;   // this rewriter's key, an equivalent one's, an earlier formula's (RewriteKey)
+                RewriteKey.Accepts ok = new RewriteKey.Accepts(keyCache(c), nso::source, t, BuildConfig.NX_REWRITER.split(" "), gd, m, nso::hash, packGt);   // answers kept across starts (KeyCache)
+                if (!ok.test(have)) return false;   // this rewriter's key, an equivalent one's, an earlier formula's (RewriteKey)
                 // The profile's variants of this module (game.tsv variant rows: a native 4:3 mod), rewritten into <pack>/<variant>/ and keyed "<module key> variant=<name>"
                 // (pack_android.py rewrite_variants): a pack from before the variant, or with a stale one, is out of date too (Prepare again adds it)
                 Profile prof = Profile.of(p.titleId);
@@ -160,13 +168,46 @@ final class PackCheck {
                     File vk = new File(new File(p.dir, name), m + ".android.key");
                     if (!vk.isFile()) return false;
                     String vh = new String(Files.readAllBytes(vk.toPath()), StandardCharsets.UTF_8).trim(), suffix = " variant=" + name;
-                    if (!vh.endsWith(suffix) || !ok.contains(vh.substring(0, vh.length() - suffix.length()))) return false;
+                    if (!vh.endsWith(suffix) || !ok.test(vh.substring(0, vh.length() - suffix.length()))) return false;
                 }
             } catch (IOException e) {
                 return null;
             }
         }
+        // The UI at the picture's shape (game.tsv ue_ui_layout, pack_android.py ui_overlay): a pack from before it has no ui_shape row; Prepare again (its pack step) adds it.
+        // A pack step that tried and failed writes the row as "-", so the check does not ask again and again
+        byte[] gt = t.get(gd + "game.tsv");
+        if (gt != null && new String(gt, StandardCharsets.UTF_8).replace("\r", "").contains("\nue_ui_layout\t")) {
+            if (p.uiShape.isEmpty()) return false;
+            byte[] tool = t.get("dm/tools/ue_ui_aspect.py");   // made by another tool or from other rows: Prepare again remakes it
+            if (!p.uiShape.equals("-") && tool != null && !uiStamp(tool, gt).equals(uiStampOf(new File(p.dir, p.uiShape)))) return false;
+        }
         return true;
+    }
+
+    /** ue_ui_aspect.py stamp(): sha256 of the tool (CRLF as LF), a NUL, and the profile's ue_ui rows joined by LF; the first 16 hex digits */
+    static String uiStamp(byte[] tool, byte[] gameTsv) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            md.update(new String(tool, StandardCharsets.ISO_8859_1).replace("\r\n", "\n").getBytes(StandardCharsets.ISO_8859_1));
+            md.update((byte) 0);
+            StringBuilder rows = new StringBuilder();
+            for (String l : new String(gameTsv, StandardCharsets.UTF_8).replace("\r", "").split("\n", -1))
+                if (l.startsWith("ue_ui")) { if (rows.length() > 0) rows.append('\n'); rows.append(l.trim()); }
+            md.update(rows.toString().getBytes(StandardCharsets.UTF_8));
+            StringBuilder h = new StringBuilder();
+            for (byte b : md.digest()) h.append(String.format(java.util.Locale.ROOT, "%02x", b));
+            return h.substring(0, 16);
+        } catch (java.security.NoSuchAlgorithmException e) { return ""; }
+    }
+
+    /** The stamp row of a pack's UI overlay folder (ue_ui_aspect.tsv), "" without one */
+    static String uiStampOf(File dir) {
+        try {
+            for (String l : Files.readAllLines(new File(dir, "ue_ui_aspect.tsv").toPath(), StandardCharsets.UTF_8))
+                if (l.startsWith("stamp\t")) return l.substring(6).trim();
+        } catch (IOException e) { /* none */ }
+        return "";
     }
 
     /** The modules game.tsv's variant row of that name rewrites (pack_android.py variants: its second cell, main when empty) */
