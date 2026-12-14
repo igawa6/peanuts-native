@@ -275,6 +275,11 @@ public final class BuildLogShare {
         s.line("Peanuts Native build log of " + name + " (" + t + ")");
         s.kv("made", BuildLogBundle.time(now));
         s.line("Attach this .zip to the issue as it is. It holds logs and this summary only: no keys, game files, saves or packs.");
+        String logText = BuildLog.tail(log, 256 << 10);
+        for (BuildLogBundle.Job j : jobs) {   // the first failed job's error first: its id, step and technical line, before the app and the phone
+            String json = BuildLogBundle.head(j.file, 1 << 20);
+            if (json != null && "failed".equals(BuildLogBundle.field(json, "state"))) { BuildLogBundle.errorBlock(s, json, logText); break; }
+        }
 
         s.head("App");
         s.kv("package", c.getPackageName());
@@ -284,6 +289,8 @@ public final class BuildLogShare {
         s.kv("pack engine", dev.nxnative.android.BuildConfig.NX_PACK_ENGINE + ("fake".equals(dev.nxnative.android.BuildConfig.NX_PACK_ENGINE) ? " (simulated: a test build, its step logs are made up)" : ""));
         s.kv("shader chains", dev.nxnative.android.BuildConfig.NX_DMSH_CHAIN + " / " + dev.nxnative.android.BuildConfig.NX_DMSH_VK_CHAIN + ", translator " + dev.nxnative.android.BuildConfig.NX_XLATE_SOURCE);
         try { s.kv("installed", BuildLogBundle.time(c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime)); } catch (Exception e) { s.kv("installed", "?"); }
+
+        s.kv("build kits", Kits.shareLine(c, t, pack(c, t)));   // an issue from an unsigned build kit is told apart here (Kits.mark)
 
         s.head("Phone");
         s.kv("model", Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + ")");
@@ -397,6 +404,12 @@ public final class BuildLogShare {
         if (t == null) return String.valueOf(titleId);
         try { for (String[] g : Upstream.listedGames(c, t)) if (!g[0].isEmpty()) return g[0]; } catch (ReflectiveOperationException | RuntimeException e) { /* the log's */ }
         return nameOf(new ArrayList<>(), BuildLog.file(dir(c), t), t);
+    }
+
+    /** The game's pack folder as the launcher's list has it (its kit record says which build kit it was built with), null when it is not listed */
+    private static File pack(Context c, String t) {
+        try { for (String[] g : Upstream.listedGames(c, t)) if (!g[2].isEmpty()) return new File(g[2]); } catch (ReflectiveOperationException | RuntimeException e) { /* not listed */ }
+        return null;
     }
 
     /** Whether a build log of this game exists (the entry points show their row for any game; this only picks words) */

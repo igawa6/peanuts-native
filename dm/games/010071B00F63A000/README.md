@@ -22,5 +22,5 @@ Base game (`v0`; the display version is not known: a dump has no control data), 
 
 ## Found on this game
 
-- A game that compiles its shaders at run time on the phone: packed with an empty library to capture them, and a capture built up over several runs: [Games the PC split cannot read](../../../peanuts/docs/NEW-GAME.md#games-the-pc-split-cannot-read).
+- A game that compiles its shaders at run time on the phone: packed with an empty library to capture them, and a capture built up over several runs: [Games the PC split cannot read](../../../peanuts-docs/development/NEW-GAME.md#games-the-pc-split-cannot-read).
 - The first `SetHeapSize` failure with modules above the default used memory: `mem_used` in [dm/games/README.md](../README.md#keys).

@@ -141,6 +141,48 @@ class Trinity(unittest.TestCase):
         self.assertIn('/arc/data.trpfs: the game file is damaged', str(e.exception.code))
 
 
+class Frostbite(unittest.TestCase):
+    """Frostbite's superbundle tables and cas files (EA SPORTS FC 27), on the synthetic RomFS of dm/gfx/tests/test_frostbite.py: a cas file that does not hold
+    a bundle manifest where its table says ended the split with a bare "ValueError: no bundle manifest at ... (frostbite.py:128)", which the build's card
+    answered with a Retry that stopped at the same place every time"""
+    def setUp(self):
+        sys.path.insert(0, str(REPO / 'dm' / 'gfx' / 'tests'))
+        import test_frostbite
+        self.fx = test_frostbite.FrostbiteTests('test_name_hash'); self.fx.setUp(); self.addCleanup(self.fx.tearDown)
+        self.root = Path(self.fx.root); self.cas = self.root / 'Data/NX/superbundlelayout/installpackage_00/cas_01.cas'
+
+    def jobs(self):
+        files = [(str(p), p.relative_to(self.root).as_posix()) for p in sorted(self.root.rglob('*')) if p.is_file()]
+        return ss.frostbite_jobs(files)
+
+    def test_good_files_read(self):
+        jobs, taken = self.jobs()
+        self.assertEqual([(r, tag, len(ents)) for _, r, (tag, ents) in jobs], [('Data/NX/superbundlelayout/installpackage_00/cas_01.cas', ss.FB_CAS, 1)])
+        self.assertIn(str(self.cas), taken)
+
+    def test_no_manifest_where_the_table_says(self):
+        b = bytearray(self.cas.read_bytes()); struct.pack_into('<I', b, 4, 0x305d22c8); self.cas.write_bytes(bytes(b))
+        with self.assertRaises(SystemExit) as e: self.jobs()
+        said = str(e.exception.code)
+        self.assertTrue(said.startswith('[RED] /Data/NX/superbundlelayout/installpackage_00/cas_01.cas: the game file is damaged: '), said)
+        for w in ('no bundle manifest at 0x0', 'magic 0x305d22c8', 'import it again'): self.assertIn(w, said)
+
+    def test_cut_files(self):
+        good = self.cas.read_bytes()
+        for cut in (0, 0x30):
+            self.cas.write_bytes(good[:cut])
+            with self.assertRaises(SystemExit) as e: self.jobs()
+            self.assertIn('cas_01.cas: the game file is damaged: ', str(e.exception.code))
+        self.cas.write_bytes(good)
+        toc = self.root / 'Data/NX/test.toc'; toc.write_bytes(toc.read_bytes()[:-6])
+        with self.assertRaises(SystemExit) as e: self.jobs()
+        self.assertTrue(str(e.exception.code).startswith('[RED] /Data/NX/test.toc: the game file is damaged: '), str(e.exception.code))
+
+    def test_the_words_are_the_ones_the_app_looks_for(self):
+        pt = (REPO / 'android/app/src/main/java/dev/nxnative/android/PrepareText.java').read_text(encoding='utf-8')
+        self.assertIn('static final String DAMAGED = ": the game file is damaged: ";', pt)
+
+
 class Wiring(unittest.TestCase):
     def src(self, rel): return (REPO / rel).read_text(encoding='utf-8')
 
@@ -152,7 +194,7 @@ class Wiring(unittest.TestCase):
         pt = self.src('android/app/src/main/java/dev/nxnative/android/PrepareText.java')
         phrase = re.search(r'String DAMAGED = "([^"]+)"', pt).group(1)
         self.assertIn(phrase.strip(': '), self.src('dm/gfx/tools/shader_split.py'))
-        self.assertRegex(pt, r'if \(red\.contains\(DAMAGED\)\)\s*\n\s*return new Failure\([^;]*FIX_NONE, CAUSE_DAMAGED')
+        self.assertRegex(pt, r'if \(red\.contains\(DAMAGED\)\)\s*\n\s*return (?:coded\(ID_DAMAGED, [^;]*?)?new Failure\([^;]*FIX_NONE, CAUSE_DAMAGED')   # with its error id (coded) or without
 
     def test_the_importers_words(self):   # every message of the check carries the words Compressed.failure looks for, after "<file>: <role>"
         mark = re.search(r'String DAMAGED = "([^"]+)"', self.src('android/app/src/main/java/dev/peanuts/build/Compressed.java')).group(1)
