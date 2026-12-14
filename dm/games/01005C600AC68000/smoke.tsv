@@ -1,0 +1,11 @@
+# Android: fresh save through the first intro movie (about 130 s; Plus did not skip it) to "Press Any Button" (A), A on New Game, A on Normal (the
+# cursor starts there), then the opening movie (about 6,140 frames, A and Plus do not skip it) to the first briefing dialogue on the map
+# from about 362 s, which waits for A (Nova, Turnip 27.0.0-R2 and system driver, 2026-12-10). The game presents at 30 fps (interval 2).
+# The presses are in seconds of the host clock, at least 3 s apart; none in the dialogue, so the route never reaches Action Mode.
+android_save	new
+android_keys	145:A,150:A,156:A
+android_secs	400
+android_reach	11000@395
+android_window	370	20
+android_shots	140,300,385
+android_hang	30
