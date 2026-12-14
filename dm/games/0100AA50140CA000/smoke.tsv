@@ -1,0 +1,7 @@
+# Fresh Android test save through first-run settings and the Traditional Chinese beach dialogue.
+android_save	new
+android_keys	f540:A~0.1*14/90,f1800:Down,f1890:Down,f1980:Right,f2070:A,f2160:A~0.1*14/90
+android_secs	63
+android_reach	2900@60
+android_window	45	12
+android_shots	63
