@@ -191,6 +191,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Master Detective Archives: RAIN CODE](0100149019460000/README.md) | `0100149019460000` | 1.4.0 | 14.3.0 | Unreal Engine 4 | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Melatonin](010012301932A000/README.md) | `010012301932A000` | 231013_2 (provisional; plays on Android with Turnip) | 14.3.1 | Unity 2021.3.8f1 IL2CPP, FMOD | NVN <!-- PEANUTS: Peanuts-only profile, provisional --> |
 | [Metroid Dread](010093801237C000/README.md) | `010093801237C000` | 2.1.0 | 11.4.3 | MercurySteam's engine | NVN |
+| [Metroid Prime 4: Beyond](010019A01E2F2000/README.md) | `010019A01E2F2000` | 1.0.0, 1.1.0 (bring-up) | 19.3.13, 19.3.15 | Retro Studios' engine | NVN |
 | [Metroid Prime Remastered](010012101468C000/README.md) | `010012101468C000` | 1.0.0 (base) | 12.3.1 | Retro Studios' engine | NVN |
 | [Mighty Morphin Power Rangers: Rita's Rewind](0100CAC01C2E4000/README.md) | `0100CAC01C2E4000` | 1.0.7 (Android bring-up) | 17.5.4 | Digital Eclipse | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Mina the Hollower](0100DCD01F306000/README.md) | `0100DCD01F306000` | 1.0.0 | 21.4.3 | Yacht Club Games' engine (YCD containers) | NVN <!-- PEANUTS: Peanuts-only profile --> |

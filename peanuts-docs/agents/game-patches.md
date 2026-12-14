@@ -64,6 +64,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | 60 fps frame step: the KIDS frame task and frame-rate block | frame rate | blocked: frame-step stubs have no function-matched form yet | judgement | 1 | [Hyrule Warriors: Age of Calamity](../../dm/games/01002B00111A2000/README.md) | the game's own frame code; only the host's frame-step state page is shared. Fire Emblem: Three Houses and Taiko Risshiden V DX run on KTGL too, with other frame code |
 | `build` → `game` | frame limiter 30 / 60 fps and its 1/30 or 1/60 update step | frame rate | blocked: frame-step stubs have no function-matched form yet | judgement | 1 | [DARK SOULS: REMASTERED](../../dm/games/01004AB00A260000/README.md) | the game's own limiter constant and fixed step |
 | `build` → `game` | frame step floor 2 → 1 vsync, and its frame step | frame rate | blocked: frame-step stubs have no function-matched form yet | judgement | 1 | [Paper Mario: The Thousand-Year Door](../../dm/games/0100ECD018EBE000/README.md) | the game's own clock floor and step |
+| `build` → `game` | GPU frame-timer begin: guard 3-slot free pool underflow when host stalls delay fence recycling | race | blocked: only v0 and v131072 exist and host stall/sync reduction remains open | checked: v0 (e860cbed57b09346c2cb2130c483bb13) and v131072 (8275fbe1ec5191c279f3a943ad8524f4) main disassembly and Android NSO rewrite, 2026-12-04 | 1 | [Metroid Prime 4: Beyond](../../dm/games/010019A01E2F2000/README.md) | the timer manager pops free_pool[--count] without checking count > 0 when an early non-blocking nvnSyncWait(0) poll misses fence completion during host stalls; a function fingerprint (MATCH_CUTS) could carry the guard across future updates |
 | `build` → `game` | Grezzo's frame controller least and most extra vsyncs behind a fixed global (Link's Awakening) | frame rate | blocked: one build on hand | checked: main 909e904af78ac1b8 (1.1.0), where the row was found; another project describes the same bytes for 1.0.1 | 1 | [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) | the game's own frame controller: its clamp to the two bytes and the game manager's pointer are plain code a function fingerprint could find |
 | `build` → `game` | Grezzo's frame governor enable and last-frame-slow bytes at a fixed address (Echoes of Wisdom) | frame rate | blocked: one build on hand | checked: main 9f221e1afa65ba54 (1.1.0), where the row was found | 1 | [The Legend of Zelda: Echoes of Wisdom](../../dm/games/01008CF01BAAC000/README.md) | the game's own frame governor, rewritten since Link's Awakening (no least and most bytes): the game manager is a static object the frame task's code names, which a function fingerprint could find |
 | `build` → `game` | party-follower 30 Hz history/Blueprint throttle fix (2 cuts + 4 stubs) | frame rate | blocked: helper stubs have no function-matched form yet | judgement | 1 | [OCTOPATH TRAVELER](../../dm/games/010057D006492000/README.md) | AKSPartyManager::Tick, history lookup offsets, and KSPartyCharacter::UpdateFollow Blueprint throttle are hardcoded to 30 Hz |
@@ -96,6 +97,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Luigi's Mansion 3](#luigis-mansion-3) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
 | [Mario Kart 8 Deluxe](#mario-kart-8-deluxe) | 318 | 231 | 0 | 0 | 0 | `build` → `game` |
 | [Metroid Dread](#metroid-dread) | 0 | 0 | 1 | 0 | 0 | `build` → unreviewed |
+| [Metroid Prime 4: Beyond](#metroid-prime-4-beyond) | 2 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Monster Hunter Rise](#monster-hunter-rise) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
 | [NBA 2K26](#nba-2k26) | 0 | 0 | 0 | 0 | 11 | `build` → `engine` ×2 |
 | [Need For Speed™ Hot Pursuit Remastered](#need-for-speed-hot-pursuit-remastered) | 1 | 0 | 0 | 0 | 5 | `build` → `game`, `build` → `engine` |
@@ -980,6 +982,17 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **2.1.0 `main`** `646761f6…` ([patches.tsv:15](../../dm/games/010093801237C000/patches.tsv#L15))
   - frame step `+0x119a320`: cutscene frame time: the audio clock only below a 60 fps target (state page target fps; 0 and 30 = the original predicate)
 
+### Metroid Prime 4: Beyond
+
+[Metroid Prime 4: Beyond](../../dm/games/010019A01E2F2000/README.md), `010019A01E2F2000`, [patches.tsv](../../dm/games/010019A01E2F2000/patches.tsv).
+
+- **`build` → `game`**, race, blocked: only v0 and v131072 exist and host stall/sync reduction remains open, checked: v0 (e860cbed57b09346c2cb2130c483bb13) and v131072 (8275fbe1ec5191c279f3a943ad8524f4) main disassembly and Android NSO rewrite, 2026-12-04: GPU frame-timer begin: guard 3-slot free pool underflow when host stalls delay fence recycling. The timer manager pops free_pool[--count] without checking count > 0 when an early non-blocking nvnSyncWait(0) poll misses fence completion during host stalls; a function fingerprint (MATCH_CUTS) could carry the guard across future updates
+
+- **1.0.0 `main`** `e860cbed…` ([patches.tsv:13](../../dm/games/010019A01E2F2000/patches.tsv#L13))
+  - cut `+0x112018`: GPU frame-timer begin: return early if free_pool_count <= 0 before popping free_pool[count-1]
+- **1.1.0 `main`** `8275fbe1…` ([patches.tsv:15](../../dm/games/010019A01E2F2000/patches.tsv#L15))
+  - cut `+0x1159f8`: GPU frame-timer begin: return early if free_pool_count <= 0 before popping free_pool[count-1]
+
 ### Monster Hunter Rise
 
 [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md), `0100B04011742000`.
@@ -1399,11 +1412,12 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [Luigi's Mansion 3](../../dm/games/0100DCA0064A6000/README.md) | `DM_LM3_FIXED_RES` | repair | option_patch words that pin the game's render scale and its docked cap to 1.0 (theboy181's Disable Dynamic Resolution, and the live scale pinned, #398) | the option itself is a real trade-off (more GPU time, a steady size), but the profile turns it on for every player (recommend any): without it the Vulkan replay keeps a GPU-written image for each live render size. A player choice from 2026-12-08 (#2177) to 0.2.0, when players' images grew from 436 to 4,710 MiB in about two minutes and Android closed the game (#2573, Adreno 660, no image family made) | the old sizes' images freed: image families (DM_VK_IMG_FAMILY) for every image of a render size, depth targets too, on every phone, or the superseded-image sweep (DM_VK_IMG_DEAD, #1992) taken by this game's baseline; the recommend row goes once a phone run at the game's own changing resolution keeps its images under 1,000 MiB for 20 minutes |
 | [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md) | `DM_VK_TU_FLUSHALL` | repair | TU_DEBUG=flushall for Turnip: its caches flushed after every draw (GameActivity.settingsEnv; vka_dev.c logs it) | recommended on the Adreno 840 with Turnip Gen8 V39-patched (driverVersion 0x06863063) only: there the GPU stops in a late part of a normal field frame and the device is lost after 2 to 36 min, at 30 and at 60 fps (a player's phone and a Galaxy Z Fold 8); with the option the Fold played the same save for 44 min without it. The cause in the driver is not found | the recommend row goes once a run of 45 min in the Colony 9 field on that GPU and driver build (or the driver build that replaces it) has no GPU hang with the option off |
 
-### Profile code: 28 enhance, 0 repair
+### Profile code: 28 enhance, 1 repair
 
 | Game | Patch | Class | Why | Retired by |
 |---|---|---|---|---|
 | [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) | extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records | enhance | a mod's content (extra cups and tracks), not a repair, although its purpose says runtime; it is to move to a mod library (P5) | — |
+| [Metroid Prime 4: Beyond](../../dm/games/010019A01E2F2000/README.md) | GPU frame-timer begin: guard 3-slot free pool underflow when host stalls delay fence recycling | repair | the game's GPU timer manager pops one of its 3 free slots without checking that one is left; when replay stalls keep the slots' fences from signalling by the frame start's non-blocking nvnSyncWait(0) poll, the pop underflows and the Graphics Thread faults (3 of 4 sessions on 2026-12-03); the console's GPU recycles them in time | host and replay: fences that signal as soon as the Switch's would (fewer replay stalls before the frame start's poll), checked on this game; until then, a function fingerprint (MATCH_CUTS) so the guard carries across updates |
 | [Need For Speed™ Hot Pursuit Remastered](../../dm/games/010029B0118E8000/README.md) | frame limiter spin: its branch back cut | enhance | the engine's 30 fps spin cut so the host's pacing and its 60 fps frame time hold | — |
 | [Hyrule Warriors: Age of Calamity](../../dm/games/01002B00111A2000/README.md) | 60 fps frame step: the KIDS frame task and frame-rate block | enhance | 60 fps: the console runs it at 30 | — |
 | [Taiko Risshiden V DX](../../dm/games/0100346017304000/README.md) | KTGL frame limiter threshold: 0 at one vsync a frame | enhance | the frame limiter let through at one vsync a frame: a higher frame rate than the console | — |
