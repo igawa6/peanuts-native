@@ -1,0 +1,7 @@
+# Android: fresh save through the startup logos to the title screen, then A into Local Play / Treehouse (AYN Thor, Turnip, 60 fps).
+android_save	new
+android_keys	18:A,22:A,26:A,32:A,38:A
+android_secs	80
+android_reach	3600@75
+android_window	55	15
+android_shots	50,70
