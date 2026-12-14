@@ -94,6 +94,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_android_texcontent
 	$(B)/t_android_texfollow
 	$(B)/t_android_mapbudget
+	$(B)/t_android_protshadow
 	$(B)/t_android_psogate
 # PEANUTS: the preparing step guard (vka_psoguard.h)
 	$(B)/t_android_psoguard
@@ -560,6 +561,10 @@ run: $(B)/t_android_texfollow
 # The memory maps budget: the dirty tracker's block size by share of vm.max_map_count, compaction's picks, the lines of /proc/self/maps (vka_mapbudget.h; vka_mem.c maps_tick)
 $(B)/t_android_mapbudget: t_android_mapbudget.c $(VKA)/vka_mapbudget.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_mapbudget.c
+# The protection shadow: pages set by the memory calls, reads that answer only when every page is known, fills that leave out blocks changed meanwhile (vka_protshadow.h; vka_mem.c prot_runs)
+$(B)/t_android_protshadow: t_android_protshadow.c $(VKA)/vka_protshadow.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_protshadow.c
+run: $(B)/t_android_protshadow
 # PEANUTS: the preparing step guard (vka_psoguard.h)
 # The preparing step's guard: programs a killed run ended in are left out, the MemAvailable floor (vka_psoguard.h; vka_pso.c pp_prepare)
 $(B)/t_android_psoguard: t_android_psoguard.c $(VKA)/vka_psoguard.h | $(B)
