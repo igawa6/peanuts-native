@@ -38,4 +38,4 @@ address_space	39
 
 # ---- Shader split ----
 shader_groups	/sounds_nx/=soundsnx /binkmovies/=binkmovies /flashmovies/=flashmovies /maps/=maps /bulkcontent/=bulkcontent
-shader_note	BioShock Remastered: NVN shaders captured at run time (DM_NVN_SHDUMP), none in a container the PC split reads
+shader_note	BioShock Remastered: NVN shaders in shadercache.nx (version 13, zlib blocks); 1.0.3 file-backed split

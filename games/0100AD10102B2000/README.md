@@ -4,7 +4,7 @@ Update 1.0.3 (`v131072`) over the base game (`v0`). Nintendo SDK 9.3.1, BioShock
 
 ## Status
 
-Plays on Android through the first two levels (Welcome to Rapture, Medical Pavilion) and into the third, on Turnip and on Qualcomm's driver, at the 30 fps the game holds by itself (present interval 2; the launcher starts at 60). 3D scenes, lighting, the HUD and audio draw and play. No frame rate cap is offered: the game paces itself. Areas whose shaders were not yet captured show black where those draws are dropped (Shaders).
+Earlier builds with a gameplay-captured shader library played on Android through the first two levels (Welcome to Rapture, Medical Pavilion) and into the third, on Turnip and on Qualcomm's driver, at the 30 fps the game holds by itself (present interval 2; the launcher starts at 60). 3D scenes, lighting, the HUD and audio drew and played. No frame rate cap is offered: the game paces itself. Some uncaptured areas showed black draws in those builds. The file-backed library below has not yet been tested in play.
 
 ## Tested on
 
@@ -28,16 +28,16 @@ All on an **AYN Thor** (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB RAM, Android 13
 
 ## Shaders
 
-The game's shaders are in no file the PC split reads: a full split of the RomFS finds only the 8 in `main`. The map files (`.bsm`, Unreal packages of 32 KB zlib chunks), `.u` packages, `bulkcontent/bulkpatch1.blk` and `.gsc` (compressed Flash) hold no NVN control section or code area, raw or zlib-decoded. The tables are therefore from the host's run-time capture (`DM_NVN_SHDUMP` in the test app's `env.txt`, [SHADERS.md](../../peanuts-docs/development/android/SHADERS.md)): 3,382 captured shaders plus the 8 in `main`, from play through levels 1 and 2 and the start of level 3. Each new area's shaders are saved on its first visit and draw after the next split; until then those draws are dropped and show black. No `shader_files.tsv`: there is no game file to target.
+Update 1.0.3 has `shadercache.nx`: version 13, 5,557 zlib blocks containing 20,419 distinct NVN shaders. The reader joins the blocks before looking for records, since records cross their boundaries. With the 8 in `main`, the file-backed split finds 20,427 keys. All 3,382 keys previously captured at run time are also in the cache. The regenerated tables and `shader_files.tsv` target the cache, rather than scanning every map. Full and targeted splits of the same 1.0.3 shader inputs gave identical tables. Coverage beyond the previously played areas still needs a game test.
 
 The split also reports one `6-resi.bsm` chunk it cannot read (a length past the end of the file); the map files hold no shaders, so nothing is lost.
 
 ## Open
 
-- **Shader coverage:** levels after the start of level 3 (Neptune's Bounty onward) are not captured, so they will show black areas until someone plays them with the capture on. The game's container format for its shaders is not identified, so the PC split cannot read them.
+- **Shader coverage:** the file-backed cache includes all previously captured shaders and many more, but levels after the start of level 3 (Neptune's Bounty onward) have not been tested with it.
 - **Smoke route:** [`smoke.tsv`](smoke.tsv) is written from a recorded run's video and log (presses timed from the video); the regression harness has not run it yet.
 - **Prewarm seed:** no `vk_pipelines.keys` from a fresh cache yet.
 - **Frame rate:** only the game's own 30 fps was measured; the game speed (10 game seconds in 10 s) was not timed.
 - **Qualcomm's driver:** the one `libart-compiler.so` crash above is not explained.
 - **Network:** the game asks for the `ssl` service, which the host does not serve; play is not affected.
-- **On-device Prepare** and a targeted split were not tried.
+- **On-device Prepare:** the earlier capture-based profile stopped on `6-resi.bsm` during a full scan. The new targeted split matches the full tables locally, but on-device Prepare has not yet been retried with it.
