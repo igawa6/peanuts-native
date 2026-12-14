@@ -14,17 +14,63 @@ ENV=${NX_PACK_ENV:-${XDG_DATA_HOME:-$HOME/.local/share}/banananative/packer}
 XBIN="$ROOT/packer/dmsh_xlate_bin"
 WRAP="$XBIN/dmsh_xlate-linux"   # (beside the dlls: vk_android_build.py checks the dlls next to the translator it is given)
 
+# PEANUTS(linux): begin pinned downloads (peanuts/docs/LINUX.md, "Pinned downloads"): pip's wheel, the Python packages (pack-requirements.txt) and the
+# .NET runtime are fixed versions checked against hashes written here. Every failure in setup() ends the process with an explicit exit 1: setup() also
+# runs from the "|| setup" line below, where sh ignores set -e, so a plain non-zero status would let the next step run
+PIP_WHL=pip-26.3.1-py3-none-any.whl
+PIP_SHA256=5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb
+DOTNET_VER=10.0.16   # sha512 from https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json
+DOTNET_SHA512_arm64=b49e0acb2ec8c0c0d47b10d7aaef4d400f3bf621823bf3522e589fa3ffe2afd2728a1b8405ef5bc2df6ff5d04ec77389878bc0c0e351d2fe07bfac6e1b8895c7
+DOTNET_SHA512_x64=b4cd850a1a2e35254220372ee825feca202df3f51d869c14e7b98ea348ee125c3bbc4f6fa41270f73041d3a167cac2010f148aa2e3070c7791eeb75ad706265d
+pin_check() {   # <file> <sha256|sha512> <hex>: 0 only when the file's digest is that literal hash (an empty or short hash never matches)
+  case "$2" in sha256) n=64 ;; sha512) n=128 ;; *) return 1 ;; esac
+  [ ${#3} -eq "$n" ] || return 1
+  case "$3" in *[!0-9a-f]*) return 1 ;; esac
+  [ -s "$1" ] || return 1
+  python3 -I -c 'import hashlib, sys
+h = hashlib.new(sys.argv[2])
+with open(sys.argv[1], "rb") as f:
+    for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+sys.exit(h.hexdigest() != sys.argv[3])' "$1" "$2" "$3"
+}
 setup() {
-  mkdir -p "$ENV"
+  mkdir -p "$ENV" || { echo "[RED] cannot make $ENV"; exit 1; }
+  # a venv without a working pip (a bootstrap that stopped half way) is made again
+  [ -x "$ENV/venv/bin/python" ] && ! "$ENV/venv/bin/python" -m pip --version >/dev/null 2>&1 && rm -rf "$ENV/venv"
   if [ ! -x "$ENV/venv/bin/python" ]; then
-    python3 -m venv "$ENV/venv" 2>/dev/null || {   # (no ensurepip, as on Ubuntu without python3-venv: pip from its bootstrap script)
-      python3 -m venv --without-pip "$ENV/venv"; curl -fsSL -o "$ENV/get-pip.py" https://bootstrap.pypa.io/get-pip.py; "$ENV/venv/bin/python" "$ENV/get-pip.py" -q; }
+    if ! python3 -m venv "$ENV/venv" 2>/dev/null; then   # (no ensurepip, as on Ubuntu without python3-venv: pip from its pinned wheel)
+      W="$ENV/$PIP_WHL"; rm -rf "$ENV/venv" "$W" "$W.part"
+      python3 -m venv --without-pip "$ENV/venv" || { rm -rf "$ENV/venv"; echo "[RED] python3 -m venv failed"; exit 1; }
+      curl -fsSL -o "$W.part" "https://files.pythonhosted.org/packages/py3/p/pip/$PIP_WHL" && pin_check "$W.part" sha256 "$PIP_SHA256" && mv "$W.part" "$W" ||
+        { rm -rf "$W" "$W.part" "$ENV/venv"; echo "[RED] $PIP_WHL does not match its pinned sha256: not used (linux/tools/linux-pack.sh)"; exit 1; }
+      "$ENV/venv/bin/python" -I "$W/pip" install -q --disable-pip-version-check --no-index "$W" && "$ENV/venv/bin/python" -m pip --version >/dev/null ||
+        { rm -rf "$W" "$ENV/venv"; echo "[RED] pip did not install from $PIP_WHL"; exit 1; }
+      rm -f "$W"
+    fi
   fi
-  "$ENV/venv/bin/python" -m pip -q install "capstone>=5,<6" lz4 zbic==1.0.1.post1
+  "$ENV/venv/bin/python" -m pip -q install --disable-pip-version-check --require-hashes --only-binary :all: -r "$ROOT/linux/tools/pack-requirements.txt" ||
+    { echo "[RED] the pinned Python packages (linux/tools/pack-requirements.txt) did not install"; exit 1; }
+  # .NET: Microsoft's runtime tarball of one version, checked against its sha512 (no dotnet-install.sh). A $ENV/dotnet that already has a 10.x runtime is
+  # kept as it is (not checked again)
   if [ ! -x "$ENV/dotnet/dotnet" ] || ! "$ENV/dotnet/dotnet" --list-runtimes | grep -q '^Microsoft.NETCore.App 10\.'; then
-    curl -fsSL -o "$ENV/dotnet-install.sh" https://dot.net/v1/dotnet-install.sh
-    bash "$ENV/dotnet-install.sh" --runtime dotnet --channel 10.0 --install-dir "$ENV/dotnet"
+    case "$(uname -m)" in
+      aarch64|arm64) RID=arm64; SHA=$DOTNET_SHA512_arm64 ;;
+      x86_64|amd64) RID=x64; SHA=$DOTNET_SHA512_x64 ;;
+      *) echo "[RED] no pinned .NET runtime for $(uname -m) (aarch64 and x86_64 only)"; exit 1 ;;
+    esac
+    if ldd --version 2>&1 | grep -qi musl || ls /lib/ld-musl-* >/dev/null 2>&1; then
+      echo "[RED] this system's C library is musl: the pinned .NET runtime is the glibc one"; exit 1
+    fi
+    T="$ENV/dotnet-runtime-$DOTNET_VER-linux-$RID.tar.gz"; rm -rf "$T.part" "$ENV/dotnet.new"
+    curl -fsSL -o "$T.part" "https://builds.dotnet.microsoft.com/dotnet/Runtime/$DOTNET_VER/dotnet-runtime-$DOTNET_VER-linux-$RID.tar.gz" &&
+      pin_check "$T.part" sha512 "$SHA" ||
+      { rm -f "$T.part"; echo "[RED] the .NET $DOTNET_VER runtime ($RID) does not match its pinned sha512: not used (linux/tools/linux-pack.sh)"; exit 1; }
+    mkdir -p "$ENV/dotnet.new" && tar -xzf "$T.part" -C "$ENV/dotnet.new" &&
+      "$ENV/dotnet.new/dotnet" --list-runtimes | grep -q "^Microsoft.NETCore.App $DOTNET_VER " ||
+      { rm -rf "$T.part" "$ENV/dotnet.new"; echo "[RED] the .NET $DOTNET_VER runtime did not unpack"; exit 1; }
+    rm -rf "$T.part" "$ENV/dotnet" && mv "$ENV/dotnet.new" "$ENV/dotnet" || { echo "[RED] cannot put the .NET runtime in $ENV/dotnet"; exit 1; }
   fi
+  # PEANUTS(linux): end
   printf '#!/bin/sh\n# The shader translator on Linux (linux/tools/linux-pack.sh): the portable dlls beside this script under the .NET 10 runtime\nexec "${DOTNET_ROOT:-%s}/dotnet" "$(dirname "$0")/dmsh_xlate.dll" "$@"\n' "$ENV/dotnet" > "$WRAP"
   chmod +x "$WRAP"
   command -v spirv-val >/dev/null || echo "[RED] spirv-val is not on PATH: install SPIRV-Tools (Ubuntu/Debian: sudo apt install spirv-tools) before packing shaders"

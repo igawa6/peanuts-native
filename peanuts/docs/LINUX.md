@@ -54,6 +54,27 @@ headers), as on any desktop. Without them those games stop with "Oodle- or LZ5-c
 Run the AppImage, choose your keys, Prepare a game (the first Prepare also downloads the pack tools, about 10 minutes; a game's shaders take 10-40 minutes),
 then Play or Add to Steam. Game Mode is the tested way to play. The Odin-specific notes of Banana Native's `linux/README.md` apply (TDP, no swap, the memory guard).
 
+## Pinned downloads
+
+The tools the AppImage build and Prepare's tool setup download are fixed versions, checked against a hash written in the repository before they run. A
+file that does not match is not used: the build or the tool setup stops with a `[RED]` line.
+
+- The AppImage build (`linux/appimage/build-appimage.sh`, build machine): appimagetool 1.9.1 (`appimagetool-x86_64.AppImage`) and type2-runtime
+  20251108 (`runtime-aarch64`), sha256 from their GitHub releases, cached as `linux/build/appimage/tools/appimagetool-1.9.1` and
+  `runtime-aarch64-20251108` and checked again before every use; fontTools 4.69.1 (for `nintendo_ext.ttf`) in `tools/pyenv-fonttools-4.69.1`,
+  installed with `pip --require-hashes`.
+- Prepare's tool setup on the device (`linux/tools/linux-pack.sh setup`, also run by the first Prepare): the Python packages of
+  `linux/tools/pack-requirements.txt` (capstone, lz4, zbic; `pip --require-hashes --only-binary :all:`), pip 26.3.1's wheel when the system's Python has no
+  `ensurepip` (sha256 from PyPI; no `get-pip.py`), and the .NET runtime 10.0.16 tarball for linux-arm64 / linux-x64 from builds.dotnet.microsoft.com
+  (sha512 from Microsoft's `releases.json`; no `dotnet-install.sh`; glibc systems only). A `dotnet` folder an older setup already made with a 10.x runtime is
+  kept as it is.
+
+To bump a pin: change the version and the hash together, taking the hash from the publisher (the GitHub release's sha256 digest; PyPI's
+`https://pypi.org/pypi/<package>/<version>/json`, every aarch64 and x86_64 wheel for CPython 3.12-3.14; for .NET the `dotnet-runtime-linux-arm64.tar.gz`
+and `-linux-x64.tar.gz` entries of `https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json`), then download the file and check
+that it gives the same hash. Not covered: the source tree Prepare downloads (`<NX_SOURCE_URL>/archive/<commit>.tar.gz`) is not checked against a hash; the
+build's SDL3 source (by tag) and Docker base image (by tag) are not pinned by hash either.
+
 ## Tested
 
 See the pull request that added this page for the exact builds, device and results.
