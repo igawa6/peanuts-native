@@ -804,6 +804,22 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Check:** `t_present_crop`: the window's crop wins, the layer crop is used without one, one larger than the texture is ignored, and a real `nvnQueuePresentTexture` queues the layer crop (that check fails with the old call). On an iPhone 15 Pro in handheld mode Link's Awakening's picture fills the screen's height.
 - **Found on:** [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md#rendering) (1.1.0, handheld mode on the iPhone).
 
+### A crop that is not 16:9 fitted at its own shape (Android)
+
+- **Symptom:** (Android, Vulkan; PEANUTS) a game whose window crop is not 16:9 shows side bars (or bars above and below) on a 16:9 screen, where the console fills its screen: Ben 10: Power Trip's 1024x600 crop was 1843 pixels wide on a 1920x1080 panel, with about 38 pixels of black on each side.
+- **Cause:** `present_one` (`vka_present.c`) fitted the picture at the crop's own aspect. The console's display does not: vi scales the buffer's crop to the whole 16:9 screen, whatever the crop's shape. The launcher's touch mapping (`PictureFit.rect`) already took the picture as 16:9, so the touch rectangle and the drawn picture disagreed for such a crop.
+- **Fix:** general, every game. Fit keeps 16:9 (`DM_VK_PICTURE_ASPECT`, the launcher's Aspect ratio 4:3, still sets another shape; Stretch still fills the screen). A 16:9 crop (1280x720, 1920x1080) comes out as before.
+- **Check:** on the AYN Odin 2 Portal (1920x1080), Mr Purple Turnip T31v1, Ben 10: Power Trip fills the screen (1920 pixels wide, was 1843); a 1280x720 game is unchanged.
+- **Found on:** Ben 10: Power Trip (01009CD00E3AA000, its profile in #2005).
+
+### A render size the game fixes for both of the console's modes
+
+- **Symptom:** switching between docked and handheld changes nothing: the game draws at the same size in both modes (the log's `WindowCrop` stays the same, and no second one comes after `oe operation mode` changes).
+- **Cause:** none wrong in the host, which reports the mode and sends the notifications as the console does. The game itself fixes its size in its code: Ben 10: Power Trip calls Unity's `Screen.SetResolution(1024, 600, FullScreenMode 1, 0)` (`mov w0,#0x400` and `mov w1,#0x258`) and never reads the operation mode for its size, so the console draws 1024x600 in both modes too.
+- **Fix:** an enhancement of a game's own choice, kept to the profiles that opt in: observation gate `OBS_OPMODE_SIZE` (40, `hle_oe.c` `opmode_size`) goes in the profile's `patches.py` on an instruction right after the two constants are in their registers (the parameter's bits 0-4 the width's register, 5-9 the height's). In docked mode both become 1.5 times as large, as the console's own docked 1920x1080 is to its handheld 1280x720, rounded to even; handheld keeps the game's own. No cut: the game's instructions run, the gate scales their result. The game takes the size when it sets it, at its start, so a change of the mode shows at the next start. 39 is left to an open pull request's gate (#2704).
+- **Check:** `t_oe` (1024x600 docked → 1536x900, handheld unchanged, the registers the parameter names, rounding, a zero size and a register above x28 left alone). On the AYN Odin 2 Portal, Mr Purple Turnip T31v1, Ben 10: Power Trip docked draws 1536x900 (`WindowCrop 0,0 1536x900`) at 60 fps, the GPU 7.7 ms a frame on its title screen; handheld stays 1024x600.
+- **Found on:** Ben 10: Power Trip (01009CD00E3AA000, its profile and gates in #2005).
+
 ### A block-compressed texture is read back decoded on request
 
 - **Symptom:** a companion that wants a picture the game keeps as a static compressed sprite (FINAL FANTASY VI's world map, 800x800, VkFormat 137 = BC3) cannot get it from the texture readback: R8 and RGBA8 only, so a request for it answers NOT_FOUND by size and MISMATCH by address, and the page keeps "No map here" on the world map.
