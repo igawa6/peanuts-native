@@ -27,7 +27,7 @@ The base game, SDK 14.3.0. Unity 2022.1.3f1 IL2CPP on NVN. The display version i
 
 ## Rewriter
 
-**Resolved:** `main+0x443b18` is an interface dispatch thunk that loads its target with `ldp x18, x17` and has trap padding after the `br` ([the reference entry](../../../docs/reference/rewriter.md#a-tail-call-thunk-that-loads-its-target-with-ldp)).
+**Resolved:** `main+0x443b18` is an interface dispatch thunk that loads its target with `ldp x18, x17` and has trap padding after the `br` ([the reference entry](../../../peanuts-docs/reference/rewriter.md#a-tail-call-thunk-that-loads-its-target-with-ldp)).
 
 ## Camera
 
@@ -37,7 +37,7 @@ The [Camera Options mod](../../../peanuts/mods/0100EAB0183F4000/README.md) adds 
 
 ## Found on this game
 
-- [A tail call thunk that loads its target with ldp](../../../docs/reference/rewriter.md#a-tail-call-thunk-that-loads-its-target-with-ldp)
+- [A tail call thunk that loads its target with ldp](../../../peanuts-docs/reference/rewriter.md#a-tail-call-thunk-that-loads-its-target-with-ldp)
 
 ## Open
 
