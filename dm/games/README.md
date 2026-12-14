@@ -116,6 +116,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Devil May Cry 3 Special Edition](01007B600D5BC000/README.md) | `01007B600D5BC000` | 1.0.0, 1.0.1 | 8.2.0 | Capcom MT Framework, FMOD, NintendoSDK_movie | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Dead Cells](0100646009FBE000/README.md) | `0100646009FBE000` | 1.25.0 | 13.3.5 | Heaps / HashLink (HL/C) | NVN |
 | [DEAD OR ALIVE Xtreme 3 Scarlet](01009CC00C97C000/README.md) | `01009CC00C97C000` | 1.0.6 | 6.4.2 | Koei Tecmo's KTGL | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [Deep Rock Galactic: Survivor](01003EC027CC8000/README.md) | `01003EC027CC8000` | 1.0.3 (v196608) | 21.4.11 | Unity 6000.4.12f1 IL2CPP, FMOD | NVN <!-- PEANUTS: Peanuts-only profile, Retroid Pocket 5 Turnip T30 playable --> |
 | [Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2](0100AD80208A8000/README.md) | `0100AD80208A8000` | 1.80 | 16.2.3 | Unreal Engine 5.3.2 | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Disco Elysium - The Final Cut](01006C5015E84000/README.md) | `01006C5015E84000` | update v851968 | 11 | Unity 2020.3.12f1 IL2CPP | NVN |
 | [Dreadout 2](010032B01C6F2000/README.md) | `010032B01C6F2000` | 0.7 | 15.3.2 | Unreal Engine 4 (NVN) | NVN → Vulkan |
