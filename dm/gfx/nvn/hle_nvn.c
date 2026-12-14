@@ -841,6 +841,12 @@ static int ft_on(void) { return tfu_key() || nvn_tex_follow(); }
 static _Atomic uint64_t g_ft_marks;   // flushes that marked a registered texture (either path): nvn_ft_stats
 typedef struct { const uint8_t *mem; uint64_t size; tex_t t; uint64_t stamp; const void *span; } flush_tex;   // stamp: dirty-page generation at registration (tex_dirty_upload); span: its tracked range (nvn_dirty_span), so a check needs no search over every pool
 static flush_tex *g_ft; static size_t g_nft, g_cft; static pthread_mutex_t g_ft_mu = PTHREAD_MUTEX_INITIALIZER;
+// The entries' serials in an array of their own, for the searches by serial: every nvnTextureFinalize reads all of them when the texture is not
+// registered, and over the entries themselves that was 1.7 % of Hogwarts Legacy's CPU time (its graphics thread finalizes textures all the time). Both under g_ft_mu
+static uint64_t *g_fts;
+static uint32_t g_ftc[65536];   // entries by the low bits of their serial: 0 = none has it, with no search (a game that finalizes textures all the time asks for ones never registered)
+static size_t ft_find(uint64_t serial) { if (!g_ftc[serial & 65535]) return g_nft; size_t i = 0; while (i < g_nft && g_fts[i] != serial) i++; return i; }   // g_nft: not registered
+static void ft_take(size_t i) { g_ftc[g_fts[i] & 65535]--; g_nft--; g_ft[i] = g_ft[g_nft]; g_fts[i] = g_fts[g_nft]; }
 static void ft_add(const tex_t *t) {
     // Buffer textures are views onto the pool buffer the GPU reads directly (tex_mtl in nvn_mtl.m); an upload would push Age of Calamity's 1,048,576-texel R32F one through tex_desc, past Metal's 2D limit
     // A sparse pool's addresses are no memory the CPU writes or flushes, and no range nvn_dirty tracks, so they read as dirty at once: every texture in one, a render target too, came out CPU-written at its first
@@ -848,18 +854,22 @@ static void ft_add(const tex_t *t) {
     if (!ft_on() || !t->mem || !t->pool || t->pool->vp || t->has_layout || t->d.target == NVN_TEXTURE_TARGET_BUFFER || (t->pool->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) ||
         (t->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_COMPRESSIBLE))) return;
     pthread_mutex_lock(&g_ft_mu);
-    if (g_nft == g_cft && !(g_ft = realloc(g_ft, (g_cft = g_cft ? 2 * g_cft : 1024) * sizeof *g_ft))) die("flush_tex allocation failed");
+    if (g_nft == g_cft) {
+        g_cft = g_cft ? 2 * g_cft : 1024;
+        if (!(g_ft = realloc(g_ft, g_cft * sizeof *g_ft)) || !(g_fts = realloc(g_fts, g_cft * sizeof *g_fts))) die("flush_tex allocation failed");
+    }
     uint64_t st = nvn_dirty_now();
 #ifndef __ANDROID__   // PEANUTS: Android write-protects a tex_dirty_upload texture at its first use instead (vka_tex.c storage_mode, dirty_first)
     if (DM_GAME_TEX_DIRTY_UPLOAD) nvn_dirty_protect(t->mem, t->L.size);   // see nvn_ft_written
 #endif
+    g_fts[g_nft] = t->serial; g_ftc[t->serial & 65535]++;
     g_ft[g_nft++] = (flush_tex){t->mem, t->L.size, *t, st, nvn_dirty_span(t->mem, t->L.size)};
     pthread_mutex_unlock(&g_ft_mu);
 }
 static void ft_del(uint64_t serial) {
     if (!serial) return;   // (any mode: an entry registered before a live change of DM_VK_TEX_FOLLOW goes too)
     pthread_mutex_lock(&g_ft_mu);
-    for (size_t i = 0; i < g_nft; i++) if (g_ft[i].t.serial == serial) { g_ft[i] = g_ft[--g_nft]; break; }
+    size_t i = ft_find(serial); if (i < g_nft) ft_take(i);
     pthread_mutex_unlock(&g_ft_mu);
 }
 // Profile tex_dirty_upload: Tears of the Kingdom fills some textures from the CPU after creating them and publishes them with no NVN flush at all (os::FlushDataCache runs
@@ -868,9 +878,8 @@ static void ft_del(uint64_t serial) {
 int nvn_ft_written(const tex_t *t) {
     if (!DM_GAME_TEX_DIRTY_UPLOAD || !t->serial) return 0;
     int r = 0; pthread_mutex_lock(&g_ft_mu);
-    for (size_t i = 0; i < g_nft; i++) if (g_ft[i].t.serial == t->serial) {
-        if (nvn_dirty_since_span(g_ft[i].span, g_ft[i].mem, g_ft[i].size, g_ft[i].stamp)) { r = 1; g_ft[i] = g_ft[--g_nft]; }
-        break; }
+    size_t i = ft_find(t->serial);
+    if (i < g_nft && nvn_dirty_since_span(g_ft[i].span, g_ft[i].mem, g_ft[i].size, g_ft[i].stamp)) { r = 1; ft_take(i); }
     pthread_mutex_unlock(&g_ft_mu);
     if (r) mtl_tex_cpu_written(t);
     return r;
@@ -878,7 +887,7 @@ int nvn_ft_written(const tex_t *t) {
 int nvn_ft_tracked(uint64_t serial) {   // registered and not resolved yet: its storage holds whatever the CPU has written (nvn_tex_mirror_b2t / nvn_tex_mirror_t2t)
     if (!ft_on() || !serial) return 0;
     int r = 0; pthread_mutex_lock(&g_ft_mu);
-    for (size_t i = 0; i < g_nft; i++) if (g_ft[i].t.serial == serial) { r = 1; break; }
+    r = ft_find(serial) < g_nft;
     pthread_mutex_unlock(&g_ft_mu);
     return r;
 }
@@ -905,7 +914,7 @@ void nvn_ft_poll(void) {
         scanned += g_ft[cur].size; left--;
         if (nvn_dirty_since_span(g_ft[cur].span, g_ft[cur].mem, g_ft[cur].size, g_ft[cur].stamp)) {
             if (nhit == chit && !(hit = realloc(hit, (chit = chit ? 2 * chit : 64) * sizeof *hit))) die("nvn_ft_poll allocation failed");
-            hit[nhit++] = g_ft[cur].t; g_ft[cur] = g_ft[--g_nft];
+            hit[nhit++] = g_ft[cur].t; ft_take(cur);
         } else cur++;
     }
     pthread_mutex_unlock(&g_ft_mu);
@@ -920,7 +929,7 @@ static void ft_flush(const uint8_t *a, uint64_t n) {
         if (g_ft[i].mem < a + n && a < g_ft[i].mem + g_ft[i].size) {
             if (key) mtl_tex_cpu_written(&g_ft[i].t); else mtl_tex_flushed(&g_ft[i].t);
             atomic_fetch_add_explicit(&g_ft_marks, 1, memory_order_relaxed);
-            g_ft[i] = g_ft[--g_nft];
+            ft_take(i);
         } else i++;
     pthread_mutex_unlock(&g_ft_mu);
 }
