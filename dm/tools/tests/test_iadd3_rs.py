@@ -1,4 +1,4 @@
-"""IADD3.RS shifts the 33-bit sum of A and B, so the carry out of A + B becomes bit 16 (docs/reference/shaders.md, IADD3.RS lost the carry of its first sum), using synthetic shaders only.
+"""IADD3.RS shifts the 33-bit sum of A and B, so the carry out of A + B becomes bit 16 (peanuts-docs/reference/shaders.md, IADD3.RS lost the carry of its first sum), using synthetic shaders only.
 
 Each shader adds the IADD3 result to image slot 0 with SUATOM.ADD; its operands are MOV32I constants, so the translator folds the result and the atomic's value is a SPIR-V constant.
 Needs the translator:

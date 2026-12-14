@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -20,14 +21,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Online play on Nextendo Network, the account side (peanuts/docs/PLAY-TOGETHER.md, contract 2): what the frontend asks ({@link #status}, {@link #signIn},
+ * Online play on Nextendo Network, the account side (peanuts-docs/multiplayer/PLAY-TOGETHER.md, contract 2): what the frontend asks ({@link #status}, {@link #signIn},
  * {@link #signOut}, {@link #CONSENT}) and what a start takes ({@link #prepare} in the launcher, {@link #envLines} for PlayMode). No UI here. Written from
  * Nextendo's public integration guide (wiki.nextendo.network/integration and /developers). The rules are plain Java and tested against a fake server
  * (NextendoAccount, NextendoApi, NextendoSignIn, NextendoCatalog); this class is their Android side: the records, the browser, the threads.
  * <ul>
  * <li>One account per Peanuts user, kept encrypted by NextendoStore. Sign-in is OAuth 2.0 with PKCE in a browser tab on nextendo.network (the password is
  *     only ever typed there), back to a loopback port this app opens for it; Nextendo accepts any port of the registered http://127.0.0.1/callback. Scopes:
- *     game.matchmaking (the game token) and identity (the account's name). Every call sends the build's client ID.</li>
+ *     game.matchmaking (the game token), identity (the account's name), presence (friends see the game while it plays online, NextendoSession) and friends
+ *     (the friend list, FriendsPage), history (the play history, HistoryPage) and profil (a new flag on Nextendo's profile too, AccountPage). Every
+ *     call sends the build's client ID.</li>
  * <li>Tokens: the access token lasts an hour and lives in memory only; the refresh token lasts 30 days and is replaced at each use; the game token (nx2)
  *     lasts 24 hours and is opaque. A start gets it only with 4 hours left. Every refresh runs in the launcher's process, one at a time a user; the game's
  *     process only reads. After each game token the account's state is asked (/api/online-status), so the frontend can say why before a game fails, and a
@@ -40,7 +43,7 @@ public final class Nextendo {
     private Nextendo() {}
 
     static final String TAG = "peanuts-online";
-    static final String BASE = "https://nextendo.network", SCOPES = NextendoAccount.MATCHMAKING + " " + NextendoAccount.IDENTITY;
+    static final String BASE = "https://nextendo.network", SCOPES = NextendoAccount.MATCHMAKING + " " + NextendoAccount.IDENTITY + " " + NextendoSession.PRESENCE + " " + NextendoFriends.SCOPE + " " + NextendoHistory.SCOPE + " " + NextendoProfile.SCOPE;
     private static final String CLIENT_ID = dev.nxnative.android.BuildConfig.NEXTENDO_CLIENT_ID;
     private static final int BROWSER_MS = 5 * 60_000;
     private static final long RENEW_BELOW_MS = 12 * 3600_000L;
@@ -68,6 +71,22 @@ public final class Nextendo {
 
     // ---- What the frontend asks ----
 
+    /** Whether online play can reach Nextendo now: a network (ConnectivityManager), and an answer to this process's last Nextendo request */
+    public static NextendoText.Reach reach(Context c) {
+        boolean network = true;
+        android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
+        try { network = cm == null || cm.getActiveNetwork() != null; }
+        catch (SecurityException e) { Log.w("peanuts-online", "network state: " + e.getClass().getSimpleName()); }
+        return NextendoText.reach(network, NextendoApi.unansweredAt, System.currentTimeMillis());
+    }
+
+    /**
+     * Nextendo, one provider of Peanuts Online, is on in this build (-PnxNextendo=true; android/app/build.gradle, nxNextendo). Off while its servers are gone:
+     * no Nextendo account row or question, sign-in, consent, presence, friends, history, token renewal, catalog or status fetch, and no Nextendo online start;
+     * the stored sign-ins stay as they are. Peanuts Online's surfaces follow OnlineArea.anyProvider
+     */
+    public static boolean on() { return dev.nxnative.android.BuildConfig.NEXTENDO; }
+
     /** The build carries a Nextendo application (the release reads it from NX_NEXTENDO_CLIENT_ID; a test build gives its own with -PnxNextendoClientId; any other build has none) */
     public static boolean configured() { return !CLIENT_ID.isEmpty(); }
 
@@ -91,6 +110,9 @@ public final class Nextendo {
         return n == null ? "" : n;
     }
     private static String name(Map<String, Object> r) { String n = NextendoJson.str(r, NextendoAccount.NAME, 32); return n == null || n.isEmpty() ? null : n; }
+
+    /** The account's PID (from its game token), 0 while not known */
+    public static long pid(Context c, String uid) { return NextendoJson.num(NextendoStore.read(c, uid), NextendoAccount.PID, 0); }
 
     /** The account's friend code (from its game token), null while not known */
     public static String friendCode(Context c, String uid) {
@@ -124,6 +146,22 @@ public final class Nextendo {
         try { core(c).update(uid, false, r -> { if (cc != null && cc.matches("[A-Z]{2}")) r.put(NextendoAccount.COUNTRY, cc); else r.remove(NextendoAccount.COUNTRY); }); }
         catch (IOException e) { Log.w(TAG, "flag not kept: " + e.getClass().getSimpleName()); }
     }
+    /**
+     * The user's switch Show friends what I play (presence while a game plays online, NextendoSession): off until the player turns it on. Kept apart from the
+     * account's record, so a Sign in again keeps it; Disconnect and Remove user forget it (signOut), so a new connection asks the player again
+     */
+    public static boolean showPlaying(Context c, String uid) { return user(uid) && choices(c).getBoolean(SHOW_PLAYING + uid, false); }
+    /** false when it was not kept (the switch goes back) */
+    public static boolean showPlaying(Context c, String uid, boolean on) {
+        if (!user(uid) || !choices(c).edit().putBoolean(SHOW_PLAYING + uid, on).commit()) return false;
+        if (!on) {   // friends stop seeing the game at once, not when Nextendo's 90 seconds run out
+            NextendoAccount a = core(c);
+            new Thread(() -> NextendoSession.end(a, uid), "nextendo-offline").start();
+        }
+        return true;
+    }
+    private static final String SHOW_PLAYING = "showPlaying.";
+    private static SharedPreferences choices(Context c) { return c.getSharedPreferences("peanuts_online_choices", Context.MODE_PRIVATE); }
     /** The phone's country: its SIM's, else the mobile network's, else the region setting's (roaming keeps the home flag) */
     public static String phoneCountry(Context c) {
         String sim = null, net = null;
@@ -150,7 +188,7 @@ public final class Nextendo {
     private static NextendoCatalog.Catalog catalog(Context c) { return NextendoCatalog.read(NextendoStore.plain(c, NextendoCatalog.FILE), System.currentTimeMillis()); }
 
     /** Whether Peanuts plays the game online at all: its profile has an online_play row (the game page's area, the quick menu's card) */
-    public static boolean offered(String titleId) { String v = onlinePlay(titleId).trim(); return !v.isEmpty() && !v.equals("0"); }
+    public static boolean offered(String titleId) { if (!on()) return false; String v = onlinePlay(titleId).trim(); return !v.isEmpty() && !v.equals("0"); }
     /** Whether its online_play row says tested (the Tested chip; else Not tested yet) */
     public static boolean tested(String titleId) { return onlinePlay(titleId).trim().toLowerCase(java.util.Locale.ROOT).startsWith("tested"); }
 
@@ -167,6 +205,36 @@ public final class Nextendo {
             Object v = f.get(p);
             return v == null ? "" : v.toString();
         } catch (Throwable t) { return ""; }
+    }
+
+    // ---- For other parts of Peanuts that call Nextendo themselves (the Mod browser adds its scopes in its own commits) ----
+
+    /** Whether the user's sign-in allows a scope */
+    public static boolean granted(Context c, String uid, String scope) { return NextendoAccount.granted(NextendoStore.read(c, uid), scope); }
+
+    /**
+     * An access token for the user when the sign-in allows the scope, refreshed when needed, one refresh at a time with the account's own (the launcher's
+     * process makes it; from another process through NextendoProvider). rejected: the token Nextendo just answered 401 to (a fresh one comes back once; a
+     * second 401 means the sign-in no longer allows it), or null. Blocking: null on the UI thread. null when there is none (signed out, the scope not
+     * granted, no network, Nextendo's rate limit). Never log it, never put it in an address
+     */
+    public static String accessToken(Context c, String uid, String scope, String rejected) {
+        if (!user(uid) || scope == null) return null;
+        if (Looper.myLooper() == Looper.getMainLooper()) { Log.w(TAG, "an access token was asked on the UI thread: none"); return null; }
+        if (launcherProcess(c)) return accessTokenHere(c, uid, scope, rejected);
+        Bundle e = new Bundle();
+        e.putString(NextendoProvider.UID, uid);
+        e.putString(NextendoProvider.REJECTED, rejected);
+        try { Bundle b = c.getContentResolver().call(NextendoProvider.uri(c), NextendoProvider.TOKEN, scope, e); return b == null ? null : b.getString(NextendoProvider.TOKEN); }
+        catch (RuntimeException x) { Log.w(TAG, "an access token: " + x.getClass().getSimpleName()); return null; }
+    }
+
+    /** accessToken in the launcher's process */
+    static String accessTokenHere(Context c, String uid, String scope, String rejected) {
+        NextendoAccount a = core(c);
+        if (scope == null || !a.granted(uid, scope)) return null;
+        NextendoAccount.Answer t = a.token(uid, rejected);
+        return t.ok() ? t.token : null;
     }
 
     // ---- A start ----
@@ -186,7 +254,7 @@ public final class Nextendo {
         boolean tokenDue = signed && (game == null || NextendoJson.num(game, NextendoAccount.UNTIL, 0) - now < RENEW_BELOW_MS);
         boolean recheck = signed && !tokenDue && NextendoAccount.recheck(r, now);
         NextendoAccount a = core(app);
-        if (!launcherProcess(app) || (!catalogDue && !tokenDue && !recheck) || a.api.waiting() || !busy.compareAndSet(false, true)) {
+        if (!on() || !launcherProcess(app) || (!catalogDue && !tokenDue && !recheck) || a.api.waiting() || !busy.compareAndSet(false, true)) {   // off: no request at all
             OnlineStatus s = status(app, uid, titleId);
             UI.post(() -> done.accept(s));
             return;
@@ -218,7 +286,9 @@ public final class Nextendo {
         if (game == null) return out;
         out.add(OnlineEnv.ONLINE + "=1");
         out.add(OnlineEnv.PID + "=" + NextendoJson.num(game, NextendoAccount.PID, 0));
-        out.add(OnlineEnv.TOKEN + "=" + NextendoJson.str(game, NextendoAccount.NX2, 8192));
+        String nx2 = NextendoJson.str(game, NextendoAccount.NX2, 8192);
+        out.add(OnlineEnv.TOKEN + "=" + nx2);
+        OnlineBeat.given = nx2;   // the start's token: the beats hand over a newer one
         String cc = country(c, uid);
         if (cc != null) out.add(OnlineEnv.COUNTRY + "=" + cc);
         return out;
@@ -253,13 +323,33 @@ public final class Nextendo {
     /** Ends a sign-in that still waits for the browser at once (the player's own Cancel): its done gets CANCELLED. Nothing once the answer came. Nothing else ends it but the answer or its 5 minutes */
     public static void cancelSignIn() { NextendoSignIn s = signing; if (s != null) s.cancel(); }
 
-    /** Forgets the user's account here at once and revokes its sign-in at Nextendo in the background (Nextendo always answers 200) */
-    public static void signOut(Context c, String uid) {
-        if (!user(uid)) return;
-        NextendoAccount a = core(c);
-        String refresh;
-        try { refresh = a.signOut(uid); } catch (IOException e) { Log.w(TAG, "sign-out: " + e.getMessage()); return; }
-        if (refresh != null) new Thread(() -> a.revoke(refresh), "nextendo-revoke").start();
+    /**
+     * Forgets the user's account here and revokes its sign-in at Nextendo (Nextendo always answers 200), all off the UI thread (the record's file, the Keystore):
+     * the record, its refresh lock file, Show friends what I play (a new connection starts with it off) and the game page's friends. done (null: none) runs on
+     * the UI thread once the account is forgotten here; the revoke goes on after it. Called on the UI thread (Disconnect, Remove user)
+     */
+    public static void signOut(Context c, String uid, Runnable done) {
+        if (!user(uid)) { if (done != null) done.run(); return; }
+        OnlineArea.forget(uid);
+        Context app = c.getApplicationContext();
+        new Thread(() -> {
+            NextendoAccount a = core(app);
+            String refresh = null;
+            boolean cleared = false;
+            try { refresh = a.signOut(uid); cleared = true; } catch (IOException e) { Log.w(TAG, "sign-out: " + e.getMessage()); }
+            if (cleared) forgetShowPlaying(app, uid);   // the record stays when its clear failed: so does the player's switch
+            if (done != null) UI.post(done);
+            // under the user's lock in this process first (the order token() takes them): a refresh under way here ends before, instead of the file lock throwing
+            try { a.notRefreshing(uid, () -> NextendoStore.dropLock(app, uid)); }
+            catch (IOException | RuntimeException e) { Log.w(TAG, "a refresh lock: " + e.getClass().getSimpleName()); }
+            if (refresh != null) a.revoke(refresh);
+        }, "nextendo-signout").start();
+    }
+
+    /** Show friends what I play goes back to off for the next connection; a commit that fails is tried once more */
+    private static void forgetShowPlaying(Context app, String uid) {
+        for (int i = 0; i < 2; i++) if (choices(app).edit().remove(SHOW_PLAYING + uid).commit()) return;
+        Log.w(TAG, "Show friends what I play: its reset is not kept");
     }
 
     private static String runSignIn(Activity a, Context app, String uid) throws IOException {

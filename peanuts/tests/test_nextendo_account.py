@@ -38,7 +38,7 @@ class Sources(unittest.TestCase):
         n = src(ONLINE / 'Nextendo.java')
         self.assertIn('public static boolean user(String uid) { return uid != null && uid.matches("[0-9a-f]{32}"); }', n)
         for sig in ['public static OnlineStatus status(Context c, String uid, String titleId)', 'public static List<String> envLines(Context c, String uid, String titleId)',
-                    'public static void signIn(Activity a, String uid, Consumer<String> done)', 'public static void signOut(Context c, String uid)',
+                    'public static void signIn(Activity a, String uid, Consumer<String> done)', 'public static void signOut(Context c, String uid, Runnable done)',
                     'public static void prepare(Context c, String uid, String titleId, Consumer<OnlineStatus> done)', 'public static final String CONSENT']:
             self.assertIn(sig, n)
 
@@ -47,14 +47,17 @@ class Sources(unittest.TestCase):
         api = src(ONLINE / 'NextendoApi.java')
         sign = src(ONLINE / 'NextendoSignIn.java')
         self.assertIn('static final String BASE = "https://nextendo.network"', n)
-        self.assertEqual(sum(src(f).count('new URL(') for f in ONLINE.glob('*.java')), 1, 'one place makes every call')
+        self.assertEqual([f.name for f in ONLINE.glob('*.java') if 'new URL(' in src(f)], ['NextendoApi.java'], 'one class makes every call')
         self.assertIn('new URL(base + path)', api)
         self.assertIn(r'if (!base.startsWith("https://") && !base.matches("http://127\\.0\\.0\\.1:[0-9]+"))', api, "https only (the JVM test's fake on 127.0.0.1 aside)")
         self.assertIn('h.setRequestProperty("X-Nextendo-Client-Id", clientId);', api)
         self.assertIn('h.setInstanceFollowRedirects(false);', api)
         self.assertIn('wait.until(now() + s * 1000);', api, "a 429's Retry-After holds every call")
         self.assertIn('if (waiting()) throw new Waiting();', api)
-        self.assertIn('SCOPES = NextendoAccount.MATCHMAKING + " " + NextendoAccount.IDENTITY', n)
+        self.assertRegex(n, r'SCOPES = NextendoAccount\.MATCHMAKING \+ " " \+ NextendoAccount\.IDENTITY(?: \+ " " \+ \w+\.[A-Z_]+)*;', 'each scope comes in with the feature that uses it')
+        scopes = re.search(r'SCOPES = ([^;]+);', n).group(1)
+        if not any('showPlaying' in src(f) for f in ONLINE.glob('*.java')):
+            self.assertNotIn('PRESENCE', scopes, "no presence scope (friends would see the game played) until the player's Show friends what I play switch exists")
         self.assertIn('"code_challenge", challenge, "code_challenge_method", "S256"', sign)
         self.assertIn('new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))', sign)
         self.assertIn('MessageDigest.isEqual(state.getBytes(StandardCharsets.US_ASCII)', sign, 'the state compared in constant time')
@@ -100,9 +103,9 @@ class Sources(unittest.TestCase):
 
     def test_client_id_not_in_source(self):
         g = src(ROOT / 'android/app/build.gradle')
-        self.assertIn("def nxNextendoClientId = providers.gradleProperty('nxNextendoClientId').getOrElse(nxRelease ? (System.getenv('NX_NEXTENDO_CLIENT_ID') ?: '') : '').trim()", g,
+        self.assertIn("def nxNextendoClientId = nxNextendo ? providers.gradleProperty('nxNextendoClientId').getOrElse(nxRelease ? (System.getenv('NX_NEXTENDO_CLIENT_ID') ?: '') : '').trim() : ''", g,
                       'only the release takes the verified ID, from its environment; a test build gives its own')
-        self.assertIn("if (nxRelease && !nxNextendoClientId && !providers.gradleProperty('nxNextendoClientId').isPresent()) throw new GradleException(", g, 'a release never ships without deciding its ID')
+        self.assertIn("if (nxNextendo && nxRelease && !nxNextendoClientId && !providers.gradleProperty('nxNextendoClientId').isPresent()) throw new GradleException(", g, 'a release with Nextendo on never ships without deciding its ID')
         self.assertFalse((ROOT / 'android/app/nextendo-client-id').exists(), 'the verified ID is not in the source')
         tracked = subprocess.run(['git', 'grep', '-lE', 'nxc_[A-Za-z0-9_-]{12,}', '--', '.', ':!peanuts/tests/test_nextendo_account.py'],
                                  cwd=ROOT, capture_output=True, text=True).stdout.split()

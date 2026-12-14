@@ -424,6 +424,10 @@ def frame_step_program(ops, blocks=None):
                 ctx.put(off, [B(off, start)], SITE_STUB + why)
             else: raise AssertionError(op)
     frame_step.ops = ops   # the program, for docs and tests
+    # whether the stubs read the frame step state page (an adrp of it, a render-scale stub, a step_reloc_site's on/off test): only then does the rewriter reserve
+    # the page and name it to the host (patch_nso.py "Frame step in whole vsyncs"); rows that never read it are stubs without a frame clock, written through the
+    # same byte-checked sites and patch area (a build-gated code fix that does not fit at its site)
+    frame_step.reads_state = any(op[0] in ('render_scale', 'reloc_site') or (op[0] == 'adrp' and op[2] is None) for op in ops)
     return frame_step
 
 

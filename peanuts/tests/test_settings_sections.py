@@ -123,12 +123,13 @@ class Values(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_the_two_hooks(self):
         """One at the end of buildSettings (the rows into the sections), one in onBackPressed (a tablet or an upright phone: Back from a section to the
-        sections)"""
+        sections), one in onResumeViews (a phone's cards count again: a controller paired in Android's settings meanwhile)"""
         main = MAIN.read_text(encoding='utf-8')
         hooks = [l for l in main.splitlines() if 'dev.peanuts.ui.SettingsPage' in l]
-        self.assertEqual(len(hooks), 2)
+        self.assertEqual(len(hooks), 3)
         for h in hooks:
             self.assertIn('PEANUTS', h)
+        self.assertRegex(main, r'refreshSettings\(\);\n\s*dev\.peanuts\.ui\.SettingsPage\.glancesNow\(\);[^\n]*\n\s*\}', 'the resume')
         self.assertRegex(main, r'if \(ReleasePage\.back\(this\)\) return;[^\n]*\n\s*if \(dev\.peanuts\.ui\.SettingsPage\.onBack\(this\)\) return;')
         body = between(main, 'private void buildSettings(LinearLayout content)', '/** A settings group\'s card of rows')
         self.assertRegex(body, r'refreshSettings\(\);\n\s*dev\.peanuts\.ui\.SettingsPage\.lay\(this, content\);[^\n]*\n\s*\}\s*$')
@@ -157,6 +158,17 @@ class Wiring(unittest.TestCase):
         self.assertIn('first.setFocusedByDefault(true);', about)
         self.assertIn('setNextFocusDownId(first.getId())', about)
 
+    def test_sidebar_card_fills_the_height(self):
+        """Wide: the sidebar's card reaches down to the page's bottom gutter (it stopped short on the Thor's top screen, a gap under it), its
+        entries sharing the room; a window too short for them still scrolls (fillViewport stretches only a column shorter than the sidebar)"""
+        side = between((UI / 'SettingsPage.java').read_text(encoding='utf-8'), 'private static void sidebar(Activity a, LinearLayout content) {', '\n    }\n')
+        self.assertIn('side.setFillViewport(true);', side)
+        grow = 'new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1)'
+        self.assertIn(f'PUi.add(card, e, 1, {grow});', side)
+        self.assertIn(f'PUi.add(col, card, 6, {grow});', side)
+        self.assertIn('edge + i.right, i.bottom + PUi.dp(a, 24));', side, "the page's bottom gutter")
+        self.assertIn('side.setPadding(0, i.top + PUi.dp(a, 8), 0, i.bottom + PUi.dp(a, 24));', side, 'the sidebar keeps the same')
+
     def test_tablet_back_from_advanced_keeps_the_section(self):
         # On a tablet, Advanced replaced Settings' column, its detach was taken for Settings closing, and Back from Advanced landed on the tiles
         # (#315's review). The tiles come back only by Back from a section's page (showHub) and when Home is built (homeBuilt)
@@ -175,6 +187,25 @@ class Wiring(unittest.TestCase):
         # Back from Advanced builds Settings again (closeAdvanced), and lay() then shows the section it left
         self.assertIn('if (advancedOpen) closeAdvanced();', main)
         self.assertIn('if (!wide && hub) showHub(false);\n        else show(current, false);\n        atHub = hub;', page)
+
+    def test_controls_card_counts_controllers(self):
+        """The phone's Controls card: how many controllers are connected, in words that fit a card (the Controllers row names each one)"""
+        g = between((UI / 'SettingsPage.java').read_text(encoding='utf-8'), 'private static CharSequence glance(', '\n    }\n')
+        self.assertIn('} else if (s.key.equals("controls")) {', g)
+        self.assertIn('ControllersActivity.connectedShort(dev.peanuts.controllers.ControllersActivity.connected(a))', g)
+        act = (APP / 'main/java/dev/peanuts/controllers/ControllersActivity.java').read_text(encoding='utf-8')
+        self.assertIn('public static String connectedShort(int n) { return n <= 0 ? "None connected" : n + " connected"; }', act)
+        self.assertIn('List<InputDevice> all = gamepads(a);', between(act, 'public static String summary(Activity a) {', '\n    }\n'))   # the same count as the row
+        page = (UI / 'SettingsPage.java').read_text(encoding='utf-8')
+        self.assertIn('if (s.key.equals("controls")) followControllers(a, t, g);', page, 'the card follows controllers that come and go')
+        f = between(page, 'private static void followControllers(', '\n    }\n')
+        self.assertIn('onInputDeviceAdded(int id) { glance.run(); }', f)
+        self.assertIn('onInputDeviceRemoved(int id) { glance.run(); }', f)
+        self.assertIn('onViewAttachedToWindow(View v) { im.registerInputDeviceListener(l, new android.os.Handler(android.os.Looper.getMainLooper()));', f, 'on the main thread, while the card shows')
+        self.assertIn('onViewDetachedFromWindow(View v) { im.unregisterInputDeviceListener(l); }', f, 'no listener left behind')
+        self.assertIn('public static void glancesNow()', page)
+        for words in ('None connected', '1 connected', '8 connected'):
+            self.assertLessEqual(len(words), 26, 'fits a card (SettingsSections.GLANCE_LONGEST)')
 
     def test_phone_upright_opens_on_the_sections(self):
         """Not wide and not a tablet (a phone upright): Settings opens on cards of its sections (About on top, Developer as a row at the end, the
@@ -211,7 +242,7 @@ class Wiring(unittest.TestCase):
         ctl = (REPO / 'android/app/src/main/java/dev/peanuts/ctl/Ctl.java').read_text(encoding='utf-8')
         self.assertIn('dev.peanuts.ui.SettingsPage.go(a, section)', ctl)
         self.assertNotIn('private static boolean scrollTo(', ctl)
-        doc = (REPO / 'peanuts/docs/CONTROL.md').read_text(encoding='utf-8')
+        doc = (REPO / 'peanuts-docs/development/CONTROL.md').read_text(encoding='utf-8')
         sections, _ = table()
         for _, label, _ in sections:
             self.assertTrue(f'`{label}`' in doc, f'CONTROL.md names the section {label}')

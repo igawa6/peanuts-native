@@ -42,7 +42,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('OnlineAccount.resumed', src(APP / 'main/java/dev/nxnative/android/MainActivity.java'), 'coming back to Peanuts ends no sign-in')
         a = src(ONLINE / 'OnlineAccount.java')
         self.assertIn('Feel.button(v -> Nextendo.cancelSignIn())', a, "the row's Cancel while the browser has the sign-in: the player's own way out")
-        self.assertEqual(sum(src(f).count('cancelSignIn()') for f in (APP / 'main/java').rglob('*.java')), 3, "Nextendo.cancelSignIn: its definition and the Cancel buttons (a wide screen's card, a phone's button), nothing else")
+        self.assertEqual(sum(src(f).count('cancelSignIn()') for f in (APP / 'main/java').rglob('*.java')), 4, "Nextendo.cancelSignIn: its definition and the Cancel buttons (a wide screen's card, a phone's button, the Friends and Play history pages' Sign in again), nothing else")
 
     def test_the_account_page(self):
         acc = src(ONLINE / 'OnlineAccount.java')
@@ -59,10 +59,10 @@ class Wiring(unittest.TestCase):
         self.assertIn('p.press("Y", phone);', page, "the second screen's Y is pressed from the top screen's page too")
         self.assertIn('SignInPage.picture(c, u, index, 100, true, false)', page, 'the second screen: the ring, no badge (as the canvas)')
         confirm = page[page.index('PUi.confirmDanger('):]
-        self.assertLess(confirm.index('NextendoText.disconnectTitle('), confirm.index('Nextendo.signOut(a, uid);'), 'asked first, then signed out')
+        self.assertLess(confirm.index('NextendoText.disconnectTitle('), confirm.index('Nextendo.signOut(a, uid, '), 'asked first, then signed out')
         self.assertIn('Nextendo.sharedAccount(a, uid)', page, 'the question says when Nextendo keeps the sign-in for another user here')
-        self.assertIn('SignInPage.pickFlag(a, uid, refresh[0])', page, 'the flag row')
-        self.assertIn('Nextendo.country(a, u.uid, null); refresh.run();', page, "the second screen's Use the phone's own")
+        self.assertIn('SignInPage.pickFlag(a, uid, picked[0])', page, 'the flag row')
+        self.assertIn('Nextendo.country(a, u.uid, null); picked.run();', page, "the second screen's Use the phone's own")
         wide = page[page.index('        if (wide) {\n            passport.addView(PUi.spacer(a)'):]
         self.assertLess(wide.index('PUi.spacer(a)'), wide.index('PUi.add(passport, disconnect, 12);'), "wide: Disconnect pinned at the passport's foot")
         self.assertIn('PUi.add(p.main, disconnect, 24);', page, 'a phone: Disconnect at the very bottom')
@@ -98,7 +98,7 @@ class Wiring(unittest.TestCase):
         u = src(USERS)
         box = u[u.index('    private View box(UsersPort.User u) {'):]
         box = box[:box.index('\n    }\n')]
-        self.assertTrue(box.rstrip().endswith('PUi.add(b, dev.peanuts.online.OnlineAccount.row(a, u, index, wide, sink, this::refresh), wide ? 12 : 8);\n        return b;'.rstrip()))
+        self.assertTrue(box.rstrip().endswith('if (dev.peanuts.online.Nextendo.on()) PUi.add(b, dev.peanuts.online.OnlineAccount.row(a, u, index, wide, sink, this::refresh), wide ? 12 : 8);   // Nextendo parked: no row\n        return b;'.rstrip()))
         add = u[u.index('    private void addUser() {'):]
         self.assertLess(add.index('refresh();'), add.index('OnlineAccount.askAfterAdd('))
         rm = u[u.index('    private void remove(UsersPort.User u) {'):]

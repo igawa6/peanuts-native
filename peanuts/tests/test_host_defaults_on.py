@@ -31,7 +31,7 @@ def header(rows):
 
 
 def env_row(name):
-    rows = [ln for ln in (ROOT / 'docs/env_switches.tsv').read_text(encoding='utf-8').splitlines() if ln.startswith(name + '\t')]
+    rows = [ln for ln in (ROOT / 'peanuts-docs/reference/env_switches.tsv').read_text(encoding='utf-8').splitlines() if ln.startswith(name + '\t')]
     assert len(rows) == 1, name
     return rows[0]
 

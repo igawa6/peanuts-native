@@ -212,7 +212,7 @@ public final class LibrarySettings {
         // them and takes newer mod kits only has the row Mod kits in its place
         if (dev.peanuts.build.Kits.remote()) card.addView(KitsUi.row(a));
         else if (dev.peanuts.build.ModKits.fetches()) card.addView(KitsUi.modRow(a));
-        // Smooth Experience (dev.peanuts.smooth; SettingsSections puts the row under App › Extras): its switch, and right under it, while it is on, one switch
+        // Smooth Experience (dev.peanuts.smooth; SettingsSections puts the row under App › Extras): its switch (on by default), and right under it, while it is on, one switch
         // per thing it takes away (SmoothItems, all on by default), in a tinted block set in under the switch's title, so they read as its parts. The block
         // is not a row of its own: SettingsPage carries it with the row it follows
         smoothRow = new PUi.Setting(a, "", "Smooth Experience", null)

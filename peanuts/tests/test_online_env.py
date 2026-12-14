@@ -1,4 +1,4 @@
-"""Play together (peanuts/docs/PLAY-TOGETHER.md, contract 3): PN_ONLINE* and PN_NEXTENDO_* come only from the launcher. GameActivity.guard refuses them in every
+"""Play together (peanuts-docs/multiplayer/PLAY-TOGETHER.md, contract 3): PN_ONLINE* and PN_NEXTENDO_* come only from the launcher. GameActivity.guard refuses them in every
 line a user or a game brings (env.txt, env-<id>.txt, Advanced, Link Play, the game's own lines); OnlineEnv holds the rule. The JVM part is skipped without a JDK."""
 import re
 import shutil

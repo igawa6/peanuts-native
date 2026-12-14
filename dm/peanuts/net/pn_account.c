@@ -57,7 +57,7 @@ static int token_ok(const char *t) {   // the game token goes into the id_token'
 static int g_renewed;   // a renewed token came in (nxhost_nextendo_token): the start line's older one does not replace it. Under g_nex_mu
 static void id_init(void) {   // at the first sign-in, after start has set the environment
     const char *p = getenv("PN_NEXTENDO_PID"), *t = getenv("PN_NEXTENDO_TOKEN");
-    if (p && *p) g_pid = strtoull(p, NULL, 0);
+    if (p && *p) g_pid = strtoull(p, NULL, 10);   // the launcher writes it in decimal: a leading 0 is no octal
     pthread_mutex_lock(&g_nex_mu);
     if (!g_renewed && token_ok(t)) snprintf(g_nex, sizeof g_nex, "%s", t);
     else if (!g_renewed && t && *t) LOG("[RED] online: account: the game token from the launcher is not one (its length or characters): left out");

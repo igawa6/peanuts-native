@@ -7,7 +7,7 @@ Update `v786432` (1.4.2), SDK 5.3.0. Unreal Engine 4.16 (pak version 5) with CRI
 ## Status
 
 - Completely playable. A run of 2026-12-02 lasted about 19 minutes of play: median 59.6 fps (142 readings), frame time p50 16.65 ms, memory footprint about 2.5 GB and GPU memory about 1.4 GB, no `CRASH` and no `[RED]` line.
-- 60 fps comes from one cut in `patches.tsv`: the game's start-up command `t.MaxFPS 30` is read as 60 ([game-patches.md](../../../docs/agents/game-patches.md)). It is a stand-in for the console variable finder, which does not read this build.
+- 60 fps comes from one cut in `patches.tsv`: the game's start-up command `t.MaxFPS 30` is read as 60 ([game-patches.md](../../../peanuts-docs/agents/game-patches.md)). It is a stand-in for the console variable finder, which does not read this build.
 - `fps_limit 60` lets the launcher offer 60, 45, 40 and 30. Only 60 was measured.
 
 ## Tested on

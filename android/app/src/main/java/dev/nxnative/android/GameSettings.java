@@ -175,7 +175,7 @@ final class GameSettings {
                 options = new Section(a, "options", "🌿", "Game options"), controls = new Section(a, "controls", "🕹️", "Controls"),
                 advanced = new Section(a, "advanced", "🧪", "Advanced");
         picture.info = "The in-game panel changes the upscaler and the window while the game runs; the rest applies at the next start.";
-        speed.info = "The in-game panel changes the frame rate cap, Hold 60 fps and Full game speed while the game runs.";
+        speed.info = "The in-game panel changes the frame rate cap, Hold 60 fps, Full game speed and frame generation while the game runs.";
         Profile prof = Profile.of(id);
         if (prof == null || prof.options.stream().noneMatch(o -> o.live)) options.info = "These apply at the next start.";
         advanced.info = "For testing and troubleshooting.";
@@ -233,6 +233,8 @@ final class GameSettings {
         }
         if (Prefs.drsGame(id) && !simple)   // the host's dynamic resolution slider: testers only for a game with Resolution presets (Quality is the game's own dynamic resolution)
             speed.add(track(recRows, Recommend.DRS, new Ui.Setting(a, "📏", "Dynamic resolution", v -> drs(a, g, again)).value(drsValue(Prefs.drs(a, id))).chevron(a)));
+        if (BuildConfig.NX_LSFG)   // on / off for this game (Lsfg.on); its target, multiplier and motion estimation stay Settings' for every game
+            speed.add(new Ui.Setting(a, "✨", "Frame generation", null).toggle(a, Lsfg.on(a, id), (b, on) -> Lsfg.on(a, id, on)).says("Adds frames between the game's own", "The game's own frames only"));
         speed.add(track(recRows, Recommend.DRIVER, new Ui.Setting(a, "🎮", "GPU driver", v -> dev.peanuts.ui.DriverActivity.openForGame(a, g.titleId, g.name)).value(driverShort(a, id)).chevron(a)));   // PEANUTS: the full GPU driver page, scoped to this game
 
         // ---- Game options: the profile's own switches ----
@@ -310,6 +312,7 @@ final class GameSettings {
         // ---- Controls ----
         controls.add(new Ui.Setting(a, "📳", "Rumble", null).toggle(a, Prefs.rumble(a, id), (b, on) -> Prefs.rumble(a, id, on)).says("The controller, or the phone without one", "No rumble"));
         controls.add(new Ui.Setting(a, "🕹️", "Button mapping", v -> PadMapUi.forGame(a, g, again)).value(PadMapUi.label(a, id)).chevron(a));
+        controls.add(new Ui.Setting(a, "🎮", "On-screen controller", v -> TouchPage.open(a, id, g.name)).value(TouchPage.gameLabel(a, id)).chevron(a));   // this game's own settings and layout
         controls.add(new Ui.Setting(a, "🎯", "Motion sensitivity", v -> motionSens(a, g, again)).value(Prefs.MOTION_NAMES[Prefs.motionSens(a, id)]).note("How far the phone's gyro turns the aim; from the next start").chevron(a));
         // PEANUTS: the Xbox button labels row is removed (owner 2026-11-26; Prefs.dropXboxSwap)
 
@@ -669,12 +672,13 @@ final class GameSettings {
 
     static String phoneTag() { return java.util.Locale.getDefault().toLanguageTag(); }
 
-    /** Game language (DM_LANG, GameLanguage): the phone's language first (the default), then the console's languages; a game without the one picked uses one it has */
+    // PEANUTS(upstream-candidate): per-game language defaults to global console language
+    /** Game language (DM_LANG, GameLanguage): the global console language first (the default), then the console's languages; a game without the one picked uses one it has */
     static void language(android.app.Activity a, Game g, Runnable done) {   // the in-game panel's shortcut too
         String[] labels = new String[GameLanguage.CODES.length + 1];
-        labels[0] = GameLanguage.label(null, phoneTag());
+        labels[0] = "Default (" + GameLanguage.label(Prefs.consoleLang(a), phoneTag()) + ")";
         System.arraycopy(GameLanguage.NAMES, 0, labels, 1, GameLanguage.NAMES.length);
-        String m = Prefs.gameLang(a, g.titleId);
+        String m = Prefs.ownGameLang(a, g.titleId);
         int checked = m == null ? 0 : 1 + Math.max(0, Arrays.asList(GameLanguage.CODES).indexOf(m));
         new dev.peanuts.ui.Sheet(a).setTitle("Game language \u00b7 " + g.name).setSingleChoiceItems(labels, checked, (x, w) -> {
             Prefs.gameLang(a, g.titleId, w == 0 ? null : GameLanguage.CODES[w - 1]);

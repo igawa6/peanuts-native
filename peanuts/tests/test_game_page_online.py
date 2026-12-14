@@ -38,10 +38,19 @@ class Wiring(unittest.TestCase):
         for icon in ('pi_globe.xml', 'pi_peanuts_local.xml', 'pi_peanuts_online.xml'):
             self.assertTrue((ROOT / 'android/app/src/peanuts/res/drawable' / icon).is_file(), icon)
 
+    def test_friends_playing_now(self):
+        a = src('online/OnlineArea.java')
+        self.assertIn('friendsNow(a, body, uid, titleId, again);', a)
+        self.assertIn('if (!Nextendo.granted(a, uid, NextendoFriends.SCOPE)) return;', a, 'only with the friends scope')
+        self.assertIn('if (x.presence != null && x.presence.status == 2 && titleId.equalsIgnoreCase(x.presence.titleId))', a, 'only friends playing this title')
+        self.assertIn('if (f == null || System.currentTimeMillis() - f.at > FRIENDS_MS) readFriends(a, uid, key, again);', a, 'a lay reads again at most once a minute')
+        self.assertIn('if (!readingFriends.add(key)) return;', a, 'one read at a time')
+        self.assertIn('static final long FRIENDS_MS = 60_000;', a)
+
     def test_area(self):
         a = src('online/OnlineArea.java')
         self.assertIn('PUi.add(body, PUi.section(a, NextendoText.SECTION), 18);', a, 'Nextendo is a section of Peanuts Online')
-        self.assertIn('public static boolean offered(String titleId) { return Nextendo.offered(titleId); }', a)   # the game's profile (online_play)
+        self.assertIn('public static boolean offered(String titleId) { return anyProvider() && Nextendo.offered(titleId); }', a)   # the game's profile (online_play)
         self.assertIn('Nextendo.installed(app, titleId, l.display);', a, 'the version read here is the one status compares with the catalog')
         read = a[a.index('    private static void readFiles('):]
         read = read[:read.index('\n    }\n')]
@@ -59,7 +68,7 @@ class Wiring(unittest.TestCase):
     def test_play_mode_honours_the_switch(self):
         p = src('play/PlayMode.java')
         self.assertIn('boolean off = !dev.peanuts.online.OnlineArea.on(a, titleId);', p)
-        self.assertIn('online = OnlineRun.decide(Nextendo.status(a, uid, titleId), false, off);', p)
+        self.assertIn('online = Nextendo.on() ? OnlineRun.decide(Nextendo.status(a, uid, titleId), false, off) : OnlineRun.NONE;', p)
         r = src('play/OnlineRun.java')
         d = r[r.index('public static OnlineRun decide(OnlineStatus status, boolean modsOn, boolean turnedOff) {'):]
         self.assertLess(d.index('if (turnedOff)'), d.index('if (!status.available())'))

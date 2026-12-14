@@ -217,7 +217,7 @@ final class GpuDriver {
         }, "driver-install").start();
     }
 
-    /** adb (android/TESTING.md): am start … --es gpu_driver_zip <zip on the phone> installs and picks it (in the background); --es gpu_driver <folder name | system>
+    /** adb (peanuts-docs/development/android/TESTING.md): am start … --es gpu_driver_zip <zip on the phone> installs and picks it (in the background); --es gpu_driver <folder name | system>
      *  picks an installed one (after the install when both are given) */
     static void fromIntent(Activity a, Intent i) {
         String zip = i.getStringExtra("gpu_driver_zip"), pick = i.getStringExtra("gpu_driver");

@@ -45,8 +45,14 @@ public final class OnlineArea {
     public static boolean on(Context c, String titleId) { return titleId == null || !prefs(c).getBoolean(key(titleId), false); }
     static void on(Context c, String titleId, boolean on) { prefs(c).edit().putBoolean(key(titleId), !on).commit(); }   // commit: the game's process reads it at its start
 
-    /** Whether the game has the area: Nextendo knows it */
-    public static boolean offered(String titleId) { return Nextendo.offered(titleId); }
+    /**
+     * Whether this build has any online provider: Peanuts Online's surfaces (this area, the quick menu's and the Players tab's Online card) show only then.
+     * Nextendo alone so far, and parked unless -PnxNextendo=true; Peanuts' own internet rooms join here as a second provider
+     */
+    public static boolean anyProvider() { return Nextendo.on(); }
+
+    /** Whether the game has the area: a provider is available and knows it (Nextendo) */
+    public static boolean offered(String titleId) { return anyProvider() && Nextendo.offered(titleId); }
 
     // ---- What the game's files say (off the UI thread) ----
 
@@ -85,7 +91,7 @@ public final class OnlineArea {
         String uid = UsersPort.defaultUid(c), user = OnlineAccount.userName(c, uid);
         OnlineStatus s = Nextendo.status(c, uid, titleId);
         Read r = read.get(titleId);
-        return NextendoText.say(!on(c, titleId), s.available() ? null : s.reason, r == null ? -1 : r.mods, Nextendo.expired(c, uid), user,
+        return NextendoText.say(Nextendo.reach(c), !on(c, titleId), s.available() ? null : s.reason, r == null ? -1 : r.mods, Nextendo.expired(c, uid), user,
                 Nextendo.username(c, uid), s.requiredVersion, r == null ? null : r.installed);
     }
 
@@ -167,7 +173,71 @@ public final class OnlineArea {
             card.addView(ver.view);
         }
         PUi.add(body, card, 12);
+        friendsNow(a, body, uid, titleId, again);
     }
+
+    // ---- Friends playing this game now (the friends scope) ----
+
+    /** The last read of a user's friends (null: it did not load) and when, for the page's lays; UI thread */
+    private static final class Friends {
+        final long at;
+        final java.util.List<NextendoFriends.Person> all;
+        Friends(long at, java.util.List<NextendoFriends.Person> all) { this.at = at; this.all = all; }
+    }
+    private static final Map<String, Friends> friends = new HashMap<>();
+    private static final java.util.Set<String> readingFriends = new java.util.HashSet<>();
+    /** A lay reads the friends again when the last read is older than this */
+    static final long FRIENDS_MS = 60_000;
+
+    /** The section under the area's cards: the friends whose presence plays this title, with their line; nothing without the scope or when the list did not load */
+    private static void friendsNow(Activity a, LinearLayout body, String uid, String titleId, Runnable again) {
+        if (!Nextendo.granted(a, uid, NextendoFriends.SCOPE)) return;
+        String key = uid + " " + Nextendo.pid(a, uid);   // another Nextendo account for the same user: its own friends
+        Friends f = friends.get(key);
+        if (f == null || System.currentTimeMillis() - f.at > FRIENDS_MS) readFriends(a, uid, key, again);
+        if (f != null && f.all == null) return;
+        PUi.add(body, PUi.section(a, NextendoText.FRIENDS_PLAYING), 18);
+        if (f == null) {
+            ProgressBar ring = PUi.progress(a);
+            ring.setIndeterminate(true);
+            PUi.add(body, ring, 6, PUi.wrap());
+            return;
+        }
+        LinearLayout card = PUi.listCard(a);
+        for (NextendoFriends.Person x : NextendoFriends.ordered(f.all, java.util.Collections.emptyMap()))   // the favorites first, as on the Friends page
+            if (x.presence != null && x.presence.status == 2 && titleId.equalsIgnoreCase(x.presence.titleId))
+                card.addView(FriendsPage.row(a, x, x.presence.detail != null ? x.presence.detail : NextendoText.PLAYING_NOW), PUi.fill());
+        if (card.getChildCount() == 0) PUi.add(body, PUi.small(a, NextendoText.NO_FRIENDS_PLAYING), 6);
+        else PUi.add(body, card, 6);
+    }
+
+    /** Reads the friends off the UI thread, one read a user at a time; again lays the page anew once it is in */
+    private static void readFriends(Activity a, String uid, String key, Runnable again) {
+        if (!readingFriends.add(key)) return;
+        Context app = a.getApplicationContext();
+        new Thread(() -> {
+            java.util.List<NextendoFriends.Person> all = null;
+            boolean keep = true;
+            try {
+                NextendoAccount.Answer r = NextendoFriends.lists(Nextendo.core(app), uid);
+                if (r.ok()) all = NextendoFriends.lists(r.reply.json).friends;
+                else Log.i(TAG, "friends for the game page: " + r.outcome);
+                keep = key.equals(uid + " " + Nextendo.pid(app, uid));   // a sign-out meanwhile (forget): nothing kept for the account that went
+            } catch (RuntimeException e) {
+                Log.w(TAG, "friends for the game page: " + e.getClass().getSimpleName());   // as a list that did not load: the section stays away
+            }
+            java.util.List<NextendoFriends.Person> got = all;
+            boolean kept = keep;
+            UI.post(() -> {
+                readingFriends.remove(key);
+                if (kept) friends.put(key, new Friends(System.currentTimeMillis(), got));
+                if (again != null && !a.isFinishing() && !a.isDestroyed()) again.run();
+            });
+        }, "pn-online-area-friends").start();
+    }
+
+    /** A user signed out or removed (Nextendo.signOut): the friends read for them go; UI thread */
+    static void forget(String uid) { friends.keySet().removeIf(k -> k.startsWith(uid + " ")); }
 
     /** The way out of a state: what its button does */
     /** The button under the state: for the user the page was laid out for (a Who's playing switch since then lays it anew) */

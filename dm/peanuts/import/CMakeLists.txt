@@ -125,7 +125,7 @@ else()
     target_compile_options(xci_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
     add_test(NAME xci_test COMMAND xci_test)
   endif()
-  # The RomFS read straight from dumps at run time (dm/peanuts/peanuts_nsp.c; peanuts/docs/NSP-DIRECT.md), on x86-64 Linux:
+  # The RomFS read straight from dumps at run time (dm/peanuts/peanuts_nsp.c; peanuts-docs/development/NSP-DIRECT.md), on x86-64 Linux:
   #   nsp_test     no game data: dumps written by the test with made-up keys (tests/nsp_fixture.h), read through the importer, through the host's file system
   #                (dm/host/hle_fs.c, the file as it is) beside the .nup the importer makes of them, and through the companion runtime's provider
   #   nsp_compare  a real game both ways, every byte compared; skipped unless NSP_CMP_KEYS, NSP_CMP_BASE and NSP_CMP_NUP name the files (tests/nsp_compare.c)

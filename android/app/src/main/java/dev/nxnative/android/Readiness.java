@@ -232,7 +232,7 @@ final class Readiness {
     /** The [RED] line for an unknown DM_ name of a user line (from: env.txt, the game's settings, env-<id>.txt) */
     static String unknownLine(String name, String from, java.util.Set<String> known) {
         String near = closest(name, known);
-        return "[RED] " + name + " (" + from + ") is not a switch of this build: nothing reads it" + (near != null ? "; did you mean " + near + "?" : "") + " (docs/env_switches.tsv lists the switches)";
+        return "[RED] " + name + " (" + from + ") is not a switch of this build: nothing reads it" + (near != null ? "; did you mean " + near + "?" : "") + " (peanuts-docs/reference/env_switches.tsv lists the switches)";
     }
 
     static String[] driverEnv(List<String> env) {

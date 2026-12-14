@@ -1,4 +1,4 @@
-"""The Android shader library's delta update (android/SHADERS.md#delta-updates): vk_android_delta.py's entry hash, manifest and ABI digest, the profiles' committed
+"""The Android shader library's delta update (peanuts-docs/development/android/SHADERS.md#delta-updates): vk_android_delta.py's entry hash, manifest and ABI digest, the profiles' committed
 manifests (hashes only: the leak check), and the launcher's side of it on the JVM (ShaderLibs.java with android/app/src/jvmtest's ShaderLibsJvmTest: which older library
 plays while the update runs, how many shaders an update translates). The libraries here are small ones written with the header layout of dmsh_abi_vk.h. No game files;
 the JVM part is skipped without a JDK. The whole delta (a version A library upgraded to B, byte-identical to a full B build) is the Mac simulation in SHADERS.md."""
@@ -409,7 +409,7 @@ class Abi(unittest.TestCase):
             assert match is not None
             return match.group(1)
         self.assertEqual(define('VKA_ABI_COMPAT_FOR'), delta.abi_digest(),
-                         'DMSH_VK_ABI moved: check vka_abi_compat.h\'s rows against the ABI headers\' diff, then raise VKA_ABI_COMPAT_FOR (docs/reference/shaders.md)')
+                         'DMSH_VK_ABI moved: check vka_abi_compat.h\'s rows against the ABI headers\' diff, then raise VKA_ABI_COMPAT_FOR (peanuts-docs/reference/shaders.md)')
         rows = re.findall(r'\{"([0-9a-f]{12})",', h)
         self.assertEqual(define('DMSH_VK_ABI_COMPAT').split(), rows, 'DMSH_VK_ABI_COMPAT (the launcher\'s list) is the table\'s ABIs in order')
         self.assertNotIn(delta.abi_digest(), rows)

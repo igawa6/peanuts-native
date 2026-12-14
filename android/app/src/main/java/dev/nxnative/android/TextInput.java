@@ -131,14 +131,13 @@ final class TextInput {
         d.setCanceledOnTouchOutside(false);
         d.setOnCancelListener(x -> finish(r, null));   // Back
         Runnable confirm = () -> { if (chars(field.getText()) >= min) finish(r, field.getText().toString()); };
-        // PEANUTS(upstream-candidate) begin: the game's A (the focused button, else confirm) and the game's B (cancel), from its Button mapping (PadPanel.confirmBack, as the in-game panel takes them), and each only on
+        // PEANUTS(upstream-candidate) begin: the A (the focused button, else confirm) and the B (cancel) of the controller that pressed, its own map over the game's Button mapping (InGamePanel.keys, as the in-game panel takes them), and each only on
         // the release of a press the box saw. PadFocus took Android's BUTTON_B as Back on its release: with the right-hand button mapped to the game's A (DM_PAD_MAP=BUTTON_B=A, the by-position
         // default) the press that selected a name field was let go over the box it had opened, which cancelled it at once (an accepted name was cancelled the same way); a confirm on that release
         // would have accepted an empty name. The press that opened the box is not seen by it, so its release does nothing
-        int[] cb = PadPanel.confirmBack(Prefs.padMap(a, String.valueOf(a.getIntent().getStringExtra("title_id"))), 0);
         PadPanel.Release okUp = new PadPanel.Release(), backUp = new PadPanel.Release();
         d.setOnKeyListener((di, k, e) -> {
-            int role = PadPanel.role(cb, k);
+            int role = PadPanel.role(InGamePanel.keys(a, e.getDeviceId()), k);   // this controller's own A and B (its map from the Controllers page over the game's; a keyboard the game's)
             // a BUTTON_B with no role (a custom mapping) is kept too: unhandled, Android's key map turns it into Back and cancels the box
             if (role == 0) return k == KeyEvent.KEYCODE_BUTTON_B;
             boolean onButton = role > 0 && !PadPanel.aConfirms(d.getCurrentFocus(), d.getButton(AlertDialog.BUTTON_POSITIVE), d.getButton(AlertDialog.BUTTON_NEGATIVE));

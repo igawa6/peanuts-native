@@ -516,7 +516,7 @@ static vpx_image_t *av1_to_i420(const mav1_picture *p) {   // the decoder's NV12
 // DM_MOVIE_SKIP (a diagnostic, off by default): `all` ends every stream after 4 packets, `1` those of the session's second decoder and later. The decoder then reports the end of
 // stream once, on the packet it ended, and drops the packets the player still sends until Stop / Flush. It is not what the console does (the player did not send the end of stream
 // and keeps feeding the file), so a player that checks its frames can abort on it. On by default, with an end of stream made for every later packet as well, it aborted Donkey Kong
-// Bananza at its second guide movie (main+0xe1ae94, docs/reference/movies.md "A movie ended by the host aborts the player")
+// Bananza at its second guide movie (main+0xe1ae94, peanuts-docs/reference/movies.md "A movie ended by the host aborts the player")
 static int cv_skip_mode(void) { const char *s = getenv("DM_MOVIE_SKIP"); return !s ? 0 : !strcmp(s, "all") ? 2 : !strcmp(s, "1") ? 1 : 0; }
 // One packet's pictures, at most cap of them, into pic / pts. Touches only the codec state: the decode thread runs it without the decoder lock (Stop / Flush and Finalize
 // wait for it to finish, cv_qwait); the synchronous path holds the lock

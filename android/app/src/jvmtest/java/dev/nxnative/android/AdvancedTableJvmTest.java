@@ -6,7 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
 
-/** AdvancedTable on the JVM, driven by dm/tools/tests/test_android_advanced.py: args are docs/advanced_settings.tsv and docs/env_switches.tsv; prints "ok" or the failures, one a line */
+/** AdvancedTable on the JVM, driven by dm/tools/tests/test_android_advanced.py: args are peanuts-docs/reference/advanced_settings.tsv and peanuts-docs/reference/env_switches.tsv; prints "ok" or the failures, one a line */
 public final class AdvancedTableJvmTest {
     static int bad;
     static void check(boolean c, String what) { if (!c) { bad++; System.out.println("FAIL " + what); } }

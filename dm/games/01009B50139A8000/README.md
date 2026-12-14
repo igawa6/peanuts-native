@@ -34,7 +34,7 @@ The full (8.093 s) and targeted (1.833 s) splits found the same 5,573 shaders, w
 
 ## Memory
 
-New Game exhausted the initial 4.375 GiB alias region after reaching +4.26 GiB, as described in [Size-aligned regions exhaust the alias address space](../../../docs/reference/memory.md#size-aligned-regions-exhaust-the-alias-address-space). The 1.3.0 NPDM declares a 39-bit address space. The profile now uses the Switch's 64 GiB virtual alias region without increasing the physical application pool. The long run reached +6.50 GiB. On the new layout, a cold New Game reached the farm tutorial and passed player control, tilling and sowing. The Android smoke route also replayed a fresh start through the first plow.
+New Game exhausted the initial 4.375 GiB alias region after reaching +4.26 GiB, as described in [Size-aligned regions exhaust the alias address space](../../../peanuts-docs/reference/memory.md#size-aligned-regions-exhaust-the-alias-address-space). The 1.3.0 NPDM declares a 39-bit address space. The profile now uses the Switch's 64 GiB virtual alias region without increasing the physical application pool. The long run reached +6.50 GiB. On the new layout, a cold New Game reached the farm tutorial and passed player control, tilling and sowing. The Android smoke route also replayed a fresh start through the first plow.
 
 ## Open
 

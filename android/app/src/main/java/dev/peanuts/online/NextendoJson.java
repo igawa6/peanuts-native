@@ -39,6 +39,28 @@ final class NextendoJson {
     static Map<String, Object> obj(Map<String, Object> m, String k) { Object v = m == null ? null : m.get(k); return v instanceof Map ? (Map<String, Object>) v : null; }
     /** A list field, or an empty list */
     static List<Object> list(Map<String, Object> m, String k) { Object v = m == null ? null : m.get(k); return v instanceof List ? Collections.unmodifiableList((List<?>) v) : Collections.emptyList(); }
+    /**
+     * A string field shown to the player as plain text: control characters and invisible format marks (direction overrides, zero-width marks) taken out,
+     * trimmed, at most max characters; null when missing, of another type, longer than 4 times max to begin with, or empty after that
+     */
+    static String text(Map<String, Object> m, String k, int max) {
+        String s = str(m, k, max * 4);
+        if (s == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            int t = Character.getType(cp);
+            if (t == Character.CONTROL || t == Character.FORMAT || t == Character.UNASSIGNED || t == Character.PRIVATE_USE || t == Character.SURROGATE
+                    || t == Character.LINE_SEPARATOR || t == Character.PARAGRAPH_SEPARATOR) continue;
+            if (t == Character.SPACE_SEPARATOR || cp == 0x115F || cp == 0x1160 || cp == 0x2800 || cp == 0x3164 || cp == 0xFFA0) { b.append(' '); continue; }   // blank-looking: a space trim() sees, so a blank name is no name
+            b.appendCodePoint(cp);
+        }
+        String out = b.toString().trim();
+        if (out.codePointCount(0, out.length()) > max) out = out.substring(0, out.offsetByCodePoints(0, max)).trim();
+        return out.isEmpty() ? null : out;
+    }
+
     @SuppressWarnings("unchecked")
     static Map<String, Object> asObj(Object v) { return v instanceof Map ? (Map<String, Object>) v : null; }
 

@@ -63,6 +63,8 @@ CONTROLLER = ("M7 7h10c2.8 0 4.5 2.5 4.5 6v2.5c0 2.3-1.5 3.5-3 3.5-1.5 0-2.3-1-3
 TOP_SCREEN = rrect(2.5, 3, 19, 8.5, 2.5)
 BOTTOM_SCREEN = rrect(4.5, 13.5, 15, 7.5, 2.5)
 FOLDER = "M3.5 7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"
+# A five-pointed star (a favorite)
+STAR = "M12 3.3L14.29 9.44L20.84 9.73L15.71 13.81L17.47 20.12L12 16.5L6.53 20.12L8.29 13.81L3.16 9.73L9.71 9.44Z"
 
 ICONS = {
     # Marks: shells only
@@ -103,6 +105,7 @@ ICONS = {
     "folder_games": [("s", FOLDER), ("k", "M10.2 9.9 15.6 13.2 10.2 16.5Z")],
     "addons": [("s", FOLDER), ("k", "M12 9.3 15.3 12.6H13.1V16.4H10.9V12.6H8.7Z")],
     "folder_build": [("s", FOLDER), ("k", "M11.75 8.68L16.5 12.66L14.82 14.66L10.08 10.67ZM11.76 12.09L13.14 13.24L10.18 16.77L8.8 15.61Z")],
+    "folder_saves": [("s", FOLDER), ("k", "M8.6 9.4H15.4A.8.8 0 0 1 16.2 10.2V10.9A.8.8 0 0 1 15.4 11.7H8.6A.8.8 0 0 1 7.8 10.9V10.2A.8.8 0 0 1 8.6 9.4ZM8.6 12.5H15.4V15.6A1 1 0 0 1 14.4 16.6H9.6A1 1 0 0 1 8.6 15.6Z")],   # the saves' box (saves) in the folder
     "download": [("s", "M12 3.5V15M7.5 10.5 12 15l4.5-4.5M5 19.5h14")],
     "share": [("s", "M12 3.5V14M8 7.5l4-4 4 4M5 11v7.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V11")],
     "trash": [("s", "M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l1 12.5a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5M10.5 10v6.5M13.5 10v6.5")],
@@ -147,6 +150,7 @@ ICONS = {
     "swap_off": [("s", TOP_SCREEN), ("s", BOTTOM_SCREEN), ("k", "M10.25 4.9 14.5 7.25 10.25 9.6Z")],
     "swap_on": [("s", TOP_SCREEN), ("s", BOTTOM_SCREEN), ("k", "M10.5 15.1 14.25 17.25 10.5 19.4Z")],
     "screen_landscape": [("s", rrect(2.5, 6.5, 19, 11, 2.5)), ("k", rrect(5.5, 9.25, 11, 5.5, 1.2)), ("s", "M19 10.5v3")],
+    "screen_landscape_reverse": [("s", rrect(2.5, 6.5, 19, 11, 2.5)), ("k", rrect(7.5, 9.25, 11, 5.5, 1.2)), ("s", "M5 10.5v3")],   # screen_landscape turned round
     "screen_rotate": [("s", rrect(8.5, 4, 7, 16, 2)), ("k", rrect(10.5, 7, 3, 7.5, 0.8)), ("s", "M11 17.25h2"),
                       ("s", "M3.77 16.75A9.5 9.5 0 0 1 5.28 5.28M2.68 5.28H5.28V7.88"),
                       ("s", "M20.23 7.25A9.5 9.5 0 0 1 18.72 18.72M21.32 18.72H18.72V16.12")],
@@ -234,6 +238,10 @@ ICONS = {
     "touch_controls": [("s", rrect(1.75, 6, 20.5, 12, 3)), ("s", "M7.25 9.75v4.5M5 12h4.5"), ("k", circle(16.75, 12, 2.2))],
     "eye": [("s", "M2.5 12c2.2-4 5.5-6 9.5-6s7.3 2 9.5 6c-2.2 4-5.5 6-9.5 6s-7.3-2-9.5-6Z"), ("k", circle(12, 12, 2.6))],
     "eye_off": [("s", "M2.5 12c2.2-4 5.5-6 9.5-6s7.3 2 9.5 6c-2.2 4-5.5 6-9.5 6s-7.3-2-9.5-6Z"), ("s", "M4.5 20 19.5 4")],   # eye, struck through
+    # Peanuts Online's friends: a favorite, no longer one, and a player blocked
+    "star": [("s", STAR), ("k", circle(12, 12.9, 1.6))],
+    "star_off": [("s", STAR), ("s", "M4.5 20 19.5 4")],   # star, struck through
+    "block": [("s", circle(12, 12, 8.5)), ("s", "M6 18 18 6")],
     "haptics": [("k", circle(12, 12, 2.2)), ("s", circle(12, 12, 5)), ("s", "M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8")],   # a touch, and what it sends back
     "motion": [("s", "M2.75 19.5C3.3 9 8.6 9 9.5 19.5C10 15.4 11.2 13.2 13.2 12.3"), ("s", circle(17, 8.25, 4)), ("k", circle(17, 8.25, 1.8))],   # a ball bouncing on
     "kit": [("s", rrect(2.75, 8, 18.5, 11.5, 2.5)), ("s", "M8.5 8V6.25a1.75 1.75 0 0 1 1.75-1.75h3.5a1.75 1.75 0 0 1 1.75 1.75V8M2.75 13h6.5M14.75 13h6.5"), ("k", rrect(10.4, 11.25, 3.2, 3.6, 0.9))],   # a build kit: a tool box

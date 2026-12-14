@@ -1,6 +1,6 @@
 """The command encoder's ring (dm/gfx/vk_android/vka_enc.c) has room past its end that no record uses: Qualcomm's driver reads past the end of a call's arrays,
 and a record that ended at the ring's last bytes had it read the allocator's guard page (SIGSEGV in vulkan.adreno.so on the vk-enc thread;
-docs/reference/rendering.md, "Qualcomm's driver reads past the command encoder's ring (Android)")."""
+peanuts-docs/reference/rendering.md, "Qualcomm's driver reads past the command encoder's ring (Android)")."""
 import re
 import unittest
 from pathlib import Path

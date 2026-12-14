@@ -20,7 +20,7 @@ import dev.peanuts.mods.ModStore;
 import dev.peanuts.mods.PortInstall;
 
 /**
- * A converted mod's mod kit on Mods &amp; Cheats (peanuts/docs/BUILD-KITS.md, "Mod kits"): the row under the mod (dev.peanuts.settings.ModsSection) with the version
+ * A converted mod's mod kit on Mods &amp; Cheats (peanuts-docs/development/BUILD-KITS.md, "Mod kits"): the row under the mod (dev.peanuts.settings.ModsSection) with the version
  * it has and whether a newer one is ready, and What's new behind it with Update and Go back. Nothing changes without one of the two.
  */
 public final class ModKitUi {

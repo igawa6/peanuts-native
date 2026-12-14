@@ -1,4 +1,4 @@
-"""peanuts/scripts/check_game_ids.py and game_levels.py on this tree: the scanner's rules, and every game gets exactly one level (peanuts/docs/ARCHITECTURE.md)."""
+"""peanuts/scripts/check_game_ids.py and game_levels.py on this tree: the scanner's rules, and every game gets exactly one level (peanuts-docs/project/ARCHITECTURE.md)."""
 import subprocess
 import sys
 import unittest
@@ -44,7 +44,7 @@ class GameIds(unittest.TestCase):
         self.assertTrue(check_game_ids.is_shared('dm/host/hle_fs.c'))
         self.assertTrue(check_game_ids.is_shared('android/app/src/main/java/dev/peanuts/X.java'))
         for p in ('dm/host/tests/t_x.c', 'dm/tools/docs_patches.py', 'dm/games/0100ABCD00010000/patches.py', 'dm/third_party/zstd/zstd.c', 'dm/gfx/nvn/nvn_mtl.m',
-                  'docs/reference/rendering.md', 'peanuts/tests/test_x.py'):
+                  'peanuts-docs/reference/rendering.md', 'peanuts/tests/test_x.py'):
             self.assertFalse(check_game_ids.is_shared(p), p)
 
 
@@ -181,12 +181,12 @@ class GameLevels(unittest.TestCase):
             else: self.assertEqual(r['level'], 0, r)
 
     def test_choice_option_row_is_l0(self):
-        # Trails in the Sky 2nd Chapter's only DM_ row is a player choice (OPTION_LEDGER choice, owner ruling): L0. Luigi's Mansion 3's fixed resolution is a choice since 2026-12-08 (no recommend row): L0
+        # Trails in the Sky 2nd Chapter's only DM_ row is a player choice (OPTION_LEDGER choice, owner ruling): L0. Luigi's Mansion 3's recommend-any row is a repair again since 0.2.1 (#2573): L1
         import game_levels
         rows = {r['tid']: r for r in game_levels.levels(REPO)[0]}
         trails, lm3 = rows['01007A2027548000'], rows['0100DCA0064A6000']
         self.assertEqual((trails['options'], trails['option_choices'], trails['option_repairs'], trails['level']), (['DM_VK_PRESENT_TL_NO_PREWAIT'], 1, 0, 0))
-        self.assertEqual((lm3['option_repairs'], lm3['level']), (0, 0))
+        self.assertEqual((lm3['option_repairs'], lm3['level']), (1, 1))
 
 
 if __name__ == '__main__':

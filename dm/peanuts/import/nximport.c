@@ -64,6 +64,21 @@ int nximport_probe(const char *path, NxImportInfo *out, int max, int *count) {
     free(ts); nx_container_close(&c); return 0;
 }
 
+int nximport_probe_all(const char *path, NxImportInfo **out, int *count) {
+    NxContainer c; NxTitle *ts = NULL; int n = 0;
+    if (out) *out = NULL;
+    if (count) *count = 0;
+    if (!nx_keys.loaded) { nx_err("keys not loaded (nximport_keys)"); return -1; }
+    if (nx_container_open(&c, path)) return -1;
+    if (nx_container_titles(&c, &ts, &n)) { nx_container_close(&c); return -1; }
+    NxImportInfo *a = n > 0 ? calloc((size_t)n, sizeof *a) : NULL;
+    if (n > 0 && !a) { nx_err("out of memory"); free(ts); nx_container_close(&c); return -1; }
+    for (int i = 0; i < n; i++) fill_info(&a[i], &ts[i]);
+    if (out) *out = a; else free(a);
+    if (count) *count = n;
+    free(ts); nx_container_close(&c); return 0;
+}
+
 // ---------------------------------------------------------------- icon
 int nximport_icon(const char *path, const char *title_id, const char *out_png) {
     NxContainer c; NxTitle *ts = NULL; int n = 0, rc = -1; uint64_t want = 0; NxNca ctl; int have_ctl = 0; NxNode *root = NULL; uint8_t *jpg = NULL;
@@ -224,7 +239,7 @@ static int add_pkg(Job *j, const NxTitle *t, int kind, uint64_t tid, uint32_t ve
 }
 
 // ---- a package's meta block (SPEC §5): records of a type (u16), a zero (u16), a size (u32) and the bytes, no padding, sorted by type. The spec's own type
-// numbers: the nup packer from a55uka/nup 1d904e10 on writes them one lower and so has a type 0 record, which tells the readers (Nup.Meta.shifted, android/NUP.md);
+// numbers: the nup packer from a55uka/nup 1d904e10 on writes them one lower and so has a type 0 record, which tells the readers (Nup.Meta.shifted, peanuts-docs/development/android/NUP.md);
 // this writer never writes a type 0. A base or update package gets its main.npdm (1, which the spec asks of every producer), its control.nacp as it is (2) and
 // that NACP's display version (4); the application's records go into the base package, else the first one: the icon (3, the JPEG of icon_AmericanEnglish.dat,
 // else of the first icon there, as nximport_icon takes it), the title (5) and the publisher (6), English else the first language that has them (as the probe
@@ -618,7 +633,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
     for (int i = 0; i < n_inputs; i++) j->cap += src[i].n;
     // PEANUTS: a multi-program application (SONIC X SHADOW GENERATIONS: program 1 is Sonic Generations) has its other programs' NCAs in the same CNMTs, under
     // their program index. Unless one program was asked for (nximport_set_program), they go into the same .nup as base and update packages of title ID + N
-    // (android/NUP.md, "Programs"): one import, one file, one game in the library
+    // (peanuts-docs/development/android/NUP.md, "Programs"): one import, one file, one game in the library
     nprog = nx_program ? 0 : nx_program_max;
     if (nprog && !(psrc = calloc((size_t)(nprog * n_inputs), sizeof *psrc))) { nx_err("out of memory"); goto out; }
     for (int q = 1; q <= nprog; q++) for (int i = 0; i < n_inputs; i++) {
@@ -721,7 +736,9 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
             NxNca *pn = job_nca(j, t, t->program, t->program_sha, t->program_size); if (!pn) goto out;
             int ex = nx_nca_find_section(pn, NX_FS_PFS0), ro = nx_nca_find_section(pn, NX_FS_ROMFS);
             if (ro >= 0 && pn->sec[ro].crypt_type == 4) {
-                if (!pp) NX_FAIL("the update v%u patches program %d's RomFS: the base %s must be among the inputs", t->version, q, base_title_id);
+                // no base among the inputs has this program (#2632: an update that lists a program its base does not have): that program's update is left
+                // out with a line saying so, and the .nup is the one the inputs give without it
+                if (!pp) { fprintf(stderr, "nximport: the update v%u patches program %d's RomFS, and the base %s has no program %d among the inputs: program %d's update is left out\n", t->version, q, base_title_id, q, q); continue; }
                 if (nx_nca_set_base(pn, ro, pr >= 0 ? pp : NULL, pr)) goto out;
                 if (!j->ncz[j->nncas - 1]) { char what[320]; title_what(t, what, sizeof what); if (nx_sec_verify(pn, ro, what)) goto out; }
             }
@@ -1086,7 +1103,7 @@ static int nup_walk(Walk *w, uint32_t dir, char *path, size_t plen, int depth) {
 int nximport_verify_nup(const char *nup, int (*entry)(void *, const char *, unsigned long long, unsigned long long, int), void *user) {
     NupView v; if (nup_open(&v, nup)) return -1;
     Walk w = { &v, entry, user, 0 }; char path[2100]; int rc = 0;
-    // PEANUTS: another program's packages are program/<n>/base and program/<n>/update/<version> (android/NUP.md, Programs); the file's own program, the lowest
+    // PEANUTS: another program's packages are program/<n>/base and program/<n>/update/<version> (peanuts-docs/development/android/NUP.md, Programs); the file's own program, the lowest
     // among its base and update packages, keeps base and update/<version> (a .nup of one program alone reads as a game)
     int own = 15;
     for (uint32_t p = 0; p < v.npk; p++) { const uint8_t *r = v.toc + v.o_pk + 0x40ull * p; if (r[0x18] < 2 && (int)(u64(r) & 0xF) < own) own = (int)(u64(r) & 0xF); }

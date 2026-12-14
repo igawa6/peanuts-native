@@ -1,4 +1,4 @@
-// What the Android launcher calls in libnxhost.so besides nxhost_main: input forwarding, touch, motion, rumble and the Activity lifecycle (android/PORTING.md, "Launcher interface").
+// What the Android launcher calls in libnxhost.so besides nxhost_main: input forwarding, touch, motion, rumble and the Activity lifecycle (peanuts-docs/development/android/PORTING.md, "Launcher interface").
 // Every function may be called from any thread, before or after nxhost_main has started. jni_android.c binds the same functions to the launcher's Kotlin class.
 // device: Android's InputDevice id. The host gives each device a player (pad_slots.h: player 1 first, a device that comes back gets its player back).
 #pragma once
@@ -22,6 +22,9 @@ NXHOST_API bool nxhost_input_key(int device, int keycode, bool down);
 NXHOST_API bool nxhost_input_axis(int device, int axis, float value);
 NXHOST_API bool nxhost_input_axes(int device, const int *axes, const float *values, int n);
 NXHOST_API void nxhost_input_deadzone(float dz);   // radial stick dead zone, 0..0.9 (default 0.1, or DM_PAD_DEADZONE)
+// One controller's own setup (the launcher's Controllers page), before or after it connects, at once while it plays: its button map (as DM_PAD_MAP; NULL or "": DM_PAD_MAP's),
+// each stick's dead zone (0..0.9, < 0: the default) and range (0.5..1.5, <= 0: 1). Forgotten when the device goes
+NXHOST_API void nxhost_input_device_setup(int device, const char *map, float dz_left, float dz_right, float range_left, float range_right);
 // A gamepad's own motion sensors (the launcher reads them with InputDevice.getSensorManager, PadMotion.java): one sample of the device's accelerometer (m/s², Android's specific force)
 // and gyroscope (rad/s) in the controller's frame, as player n's six-axis sensor (dm_motion_set), a rest offset taken off the gyro (pad_motion.h). DM_MOTION_AXES maps the controller's
 // axes to the Switch's, DM_MOTION_LOG=1 logs the result. False when controller motion is off (DM_MOTION=0 or DM_PAD_MOTION=0): the launcher then stops reading the sensors.
@@ -32,6 +35,11 @@ NXHOST_API bool nxhost_input_motion(int device, const float acc_ms2[3], const fl
 // One pointer of a MotionEvent from the SurfaceView's onTouchEvent: action = getActionMasked(), id = getPointerId(i), x / y = the pointer's position divided by the view's width
 // and height. ACTION_MOVE carries every pointer: call once per pointer. Touches on an on-screen control drive it; the rest inside the game's picture are touchscreen fingers
 NXHOST_API void nxhost_input_touch(int action, int id, float x, float y);
+// The same with the contact's size: MotionEvent.getTouchMajor(i) divided by the view's height (0 when the device reports none)
+NXHOST_API void nxhost_input_touch2(int action, int id, float x, float y, float size);
+// How the on-screen buttons and D-pad feel (nxin_touch_tune in input_map.h): two buttons at once 0-100 % (50), D-pad diagonals 0-100 % (80), D-pad slide (on),
+// method 0 finger point / 1 contact area / 2 both (0), contact size 50-300 % (100). A host without this keeps its own feel
+NXHOST_API void nxhost_touch_tune(int pair, int diagonal, bool dpad_slide, int method, int contact);
 // The view's size in pixels and where the game's picture lies in it (normalized; 0, 0, 1, 1 when the picture fills the view)
 NXHOST_API void nxhost_touch_layout(float view_w, float view_h, float pic_x, float pic_y, float pic_w, float pic_h);
 NXHOST_API void nxhost_touch_controls_enable(bool on);   // on by default; off sends every touch to the game (a gamepad is in use, say)
@@ -111,3 +119,5 @@ NXHOST_API void nxhost_fps_cap_set(int fps);
 NXHOST_API int nxhost_fps_cap_status(char *buf, int n);
 // Logs which decoders the phone has for H.264, HEVC, VP8, VP9, AV1 and AAC (AMediaCodec_createDecoderByType), for a bring-up log
 NXHOST_API void nxhost_codecs_log(void);
+// Native.start has set the game's environment: the input reads its switches (DM_TOUCH_LOG) from here on
+NXHOST_API void nxhost_input_env_changed(void);
