@@ -12,6 +12,7 @@ All on an **AYN Thor** (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB RAM, Android 13
 
 - **Turnip T31v2** (PurpleVK 27.0.0-devel, `git-4679de8e41`, driver ID 18), update 1.0.3 (`PN_BUILD_ID 0201A62E…`), 3,390-shader library: about 7.8 minutes in level 2, median 29.9 fps over 94 five-second windows, slowest window 24.2 fps, 3,696 graphics pipelines (0 failed), no crash.
 - **Qualcomm's driver** (build `69e13475cb`, `0x802a4035`), update 1.0.3: about 30 minutes (53,863 frames) into the middle of level 2, median 29.9 fps over 360 windows, slowest window 17.9 fps, no crash.
+- **Turnip T31v2**, update 1.0.3, 3,393-shader library, a New Game from the title (the smoke route's run): about 12.8 minutes (22,999 frames) through the opening to the lighthouse and beyond, 29.9 fps, no crash.
 - **Turnip T31v2**, base game 1.0.0, 1,673-shader library: 37 minutes through the end of level 1, median 29.9 fps over 441 windows, slowest 25.6 fps, no crash.
 - Once on Qualcomm's driver (base game, 7 s after start): `SIGSEGV` at `0x10` in `libart-compiler.so+0x3f2c20` on a host thread, not in the game or the GPU driver. Not reproduced in the later runs on that driver (90 s and 30 minutes).
 
@@ -34,7 +35,7 @@ The split also reports one `6-resi.bsm` chunk it cannot read (a length past the 
 ## Open
 
 - **Shader coverage:** levels after the start of level 3 (Neptune's Bounty onward) are not captured, so they will show black areas until someone plays them with the capture on. The game's container format for its shaders is not identified, so the PC split cannot read them.
-- **Smoke route:** none yet; the presses from a fresh save to play were not recorded.
+- **Smoke route:** [`smoke.tsv`](smoke.tsv) is written from a recorded run's video and log (presses timed from the video); the regression harness has not run it yet.
 - **Prewarm seed:** no `vk_pipelines.keys` from a fresh cache yet.
 - **Frame rate:** only the game's own 30 fps was measured; the game speed (10 game seconds in 10 s) was not timed.
 - **Qualcomm's driver:** the one `libart-compiler.so` crash above is not explained.
