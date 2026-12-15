@@ -1,0 +1,34 @@
+# Life is Strange 2, Unreal Engine 4 on NVN, Nintendo SDK 13.3.0.
+# Provisional: base build boots on Android with a diagnostic timeout workaround.
+
+# ---- Identity ----
+title_id	0100FD101186C000
+program_id	0100FD101186C000
+
+# ---- App ----
+name	Life is Strange 2
+ipa	LifeIsStrange2.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	1.0.0	main=b0b75a7e0b7c50ddc6edf14c73c3a5a0	subsdk0=7e9f31f59e001cf5d9b546ffb233f480	sdk=2bf3519216f5b9d3e8ce26863c2e98b6
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	LIS2/Content/Paks/LIS2-Switch-Bulk.pak
+
+# ---- Memory ----
+# Startup reserves 62 GiB of alias space and requests a 0x20200000-byte heap.
+# Reserve includes 256 MiB prefix + alias + stack + the measured heap.
+mem_reserve	0x1040200000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# The NPDM declares an 80 MiB system resource.
+sys_resource	0x5000000
+
+# ---- Shader split ----
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game GlobalShaderCache=cache
+shader_note	Unreal Engine 4 shader code archives and cooked pak shader cache
