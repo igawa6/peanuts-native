@@ -17,6 +17,7 @@ HARNESS = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "vka_pwquiesce.h"
 
 #define VKA_NSTAGE 8
 #define PP_MAXT 8
@@ -70,8 +71,10 @@ static void *g_pcl = (void *)(uintptr_t)1;
 static char g_pcl_path[64] = "parts.cache";
 static _Atomic uint64_t g_pp_next = 0, g_pp_made = 0, g_pp_quick = 0, g_pp_none = 0, g_pp_ns = 0;
 static _Atomic uint32_t g_pp_cur[PP_MAXT];
-static _Atomic uint32_t g_pp_left = UINT32_MAX, g_pp_skip = 0, g_pg_skipped = 0;
-static _Atomic int g_pw_running = 0, g_pw_processed = 0, g_pw_start_total = 0;
+static _Atomic uint32_t g_pp_left = UINT32_MAX, g_pg_skipped = 0;
+static _Atomic int g_pp_skip = 0;
+static vka_pwq g_pw_quiesce = VKA_PWQ_INIT;
+static _Atomic int g_pw_processed = 0, g_pw_start_total = 0;
 static uint32_t g_pp_total = 999, g_pp_base_pairs = 0, g_pp_base_learn = 0;
 static _Atomic uint64_t g_ln_unready = 0, g_mr_unlisted = 0, g_mr_state = 0, g_mr_listed = 0;
 static pthread_mutex_t g_save_mu = PTHREAD_MUTEX_INITIALIZER, g_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -257,7 +260,7 @@ class ClassicRpPrepTests(unittest.TestCase):
             src, exe = path / 'test.c', path / 'test'
             src.write_text(c_src)
             subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror',
-                            '-Wno-parentheses',
+                            '-Wno-parentheses', '-Wno-unused-function', '-I' + str(ROOT / 'dm/gfx/vk_android'),
                             '-pthread', '-fsanitize=address,undefined', str(src), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], cwd=td, check=True)
 
