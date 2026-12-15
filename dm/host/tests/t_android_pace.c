@@ -50,6 +50,14 @@ int main(void) {
     for (int i = 0; i < VKP_N + 50; i++) vkpace_gpu(&p, 10, 10);
     CHECK(p.ng == VKP_N && p.ns == VKP_N, "bounded: %d %d", p.ng, p.ns);
 
+    // the rate the host holds the game to (vkpace_host_cap): the frame limit, a cap the limiters hold (its bit in the held rates: 45 is bit 4, 40 bit 3), the lower of the two
+    CHECK(vkpace_host_cap(0, 0, 0) == 0 && vkpace_host_cap(30, 0, 0) == 30, "host cap: none %d, limit %d", vkpace_host_cap(0, 0, 0), vkpace_host_cap(30, 0, 0));
+    CHECK(vkpace_host_cap(0, 45, 16) == 45 && vkpace_host_cap(0, 45, 0) == 0 && vkpace_host_cap(0, 45, 8 | 32) == 0, "host cap: held 45 %d, no rate held %d, other rates held %d",
+          vkpace_host_cap(0, 45, 16), vkpace_host_cap(0, 45, 0), vkpace_host_cap(0, 45, 8 | 32));
+    CHECK(vkpace_host_cap(0, 40, 8) == 40 && vkpace_host_cap(0, 50, 63) == 0, "host cap: held 40 %d, a rate with no bit %d", vkpace_host_cap(0, 40, 8), vkpace_host_cap(0, 50, 63));
+    CHECK(vkpace_host_cap(30, 45, 16) == 30 && vkpace_host_cap(60, 45, 16) == 45 && vkpace_host_cap(60, 0, 63) == 60 && vkpace_host_cap(60, 45, 0) == 60,
+          "host cap: the lower %d %d %d %d", vkpace_host_cap(30, 45, 16), vkpace_host_cap(60, 45, 16), vkpace_host_cap(60, 0, 63), vkpace_host_cap(60, 45, 0));
+
     if (fails) { printf("t_android_pace: %d failed\n", fails); return 1; }
     printf("t_android_pace: ok\n");
     return 0;
