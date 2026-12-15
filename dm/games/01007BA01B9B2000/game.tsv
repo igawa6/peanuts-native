@@ -1,0 +1,52 @@
+# Game profile — Pummel Party (Rebuilt Games), Switch v65536 over the base game, Unity 2021.3.30f1 IL2CPP, SDK 16.2.4, NVN, FMOD.
+# Written from the survey of the game files with dm/games/profile_guess.py and the shader split of the RomFS; not yet run on a device (no heap check, no frame-rate measurement).
+# Format: see dm/games/README.md
+
+# ---- Identity ----
+title_id	01007BA01B9B2000
+program_id	01007BA01B9B2000
+
+# ---- App ----
+name	Pummel Party
+ipa	PummelParty.ipa
+app_category	public.app-category.action-games
+
+# ---- Versions ----
+# The dump folder has no control data (NACP), so the display version is unknown; v65536 is the package the dump holds.
+build	v65536	?	main=7fb67aa2d2f63b26771aee34ba520572	subsdk0=091bc184412bfb0ec5e395eafa4f7dd1	sdk=12f161039300861f1054371f0e36b8c9
+package	v65536
+shader_versions	v65536
+
+# ---- Files ----
+# main, subsdk0 (NintendoSDK_movie, the movie playback module) and sdk, in Horizon's load order.
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+zip_store	.assets:.bundle:.dat:.png:.ress
+
+# ---- Memory ----
+# The NPDM declares 16 MB of system resource (virtual address memory) and main sets a heap: a 5 GB block with a large alias region. The heap check was not run (no Mac here), so the sizes stay the survey's guess.
+# guess: the heap check sizes the heap region from the heap the game asks for
+mem_reserve	0x140000000
+# guess
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 16 MB of system resource
+sys_resource	0x1000000
+# the NPDM declares a 39-bit address space
+address_space	39
+
+# ---- Shader split ----
+# Unity Shader / ComputeShader objects in the Addressables bundles and the player's serialized files, all under Data/.
+shader_groups	/Data/=data
+shader_note	Pummel Party shaders
+
+# ---- Frame rate ----
+# Unity 2021.3.30f1 steps by elapsed time (Time.deltaTime); default present interval 1 (60 fps). Display pacing with the host frame limit, up to 120,
+# offered where the display has that rate. Not measured on a device yet.
+present_interval	display
+fps_limit	60
+fps_limit_max	120
+fps_limit_min	30
+# every cap is offered as experimental until game speed per cap is checked on a device
+fps_limit_present	1
