@@ -52,6 +52,14 @@ With both, the logo plays 136 pictures and stops, and the opening movie plays.
 
 On this phone with Turnip the song's 3D scene loses small square blocks after each camera cut until it is black, at 60 fps and with no `[RED]` line. Seen on T30 and T31v2. The option **Missing blocks fix** (`DM_VK_TU_NO_LRZ_FC`, Turnip's LRZ fast clear off) is recommended on an Adreno 650 with Turnip; with it the song draws right on T30. It is a workaround: the cause is not found ([what was ruled out](../../../peanuts-docs/reference/rendering.md#blocks-of-the-scene-missing-with-turnips-lrz-fast-clear-android)). On ACUTE, which draws right either way, it costs nothing that can be told from the difference between two runs (GPU 11.0 and 12.4 ms a frame with it, 12.4 and 11.0 ms without).
 
+## GPU hangs
+
+On the S20 FE with Turnip, about one song in 16 stops the game with a GPU hang (the driver reports the device lost): 13 of 210 whole songs, base and DLC, on T31v2 (2026-12-14 and 15), and once on T30 in an earlier run. A hang comes at any point of a song and in any song; no song hung every time (Starlite Lydian hung twice, then played 5 of 5 on T30 and 5 of 5 on T31v2). The option **GPU hang fix** (`DM_VK_TU_FLUSHALL`, `TU_DEBUG=flushall`: Turnip flushes its caches after every draw) is recommended on an Adreno 650 with Turnip; with it 115 of 115 songs played whole, among them every song that had hung, three times each. It is a workaround: the cause is not found. The Khronos validation layer's synchronization checks found no missing wait in four whole songs, and the engine's own wait switch (`DM_VK_BAR_SCOPED=0`) did not change the hangs.
+
+Its cost, Tricolore Airline (the heaviest song), two plays each way, T31v2: the GPU's median frame 13.2 and 13.4 ms without, 14.9 and 14.6 ms with (about 11 % more); the lowest 5-second frame rate 59.3 and 51.0 without, 57.2 and 57.4 with, so no loss the player sees in these plays.
+
+The Motorola Signature (Adreno 829, Turnip T30) played the four base songs that had hung on the S20 FE 30 times without the option and without a hang.
+
 ## Frame rate
 
 60 fps in songs, in a window of 1280x720 also in console mode. Measured over 13 whole songs at 60 Hz with no input (2026-12-13, Galaxy S20 FE, Turnip T30); late = a frame on screen for over 25 ms.
@@ -81,6 +89,7 @@ Played by hand on Extreme without following (2026-12-13, Galaxy S20 FE, Turnip T
 ## Open
 
 - Everything in this note is from one player and, but for what "Tested on" says of the Motorola Signature, from one phone and one driver. The profile's keys for sound and movies and the missing blocks fix were made for this game and checked only with it; each one's reference page says how to recheck it and when it can go.
+- GPU hangs on the Adreno 650: whether the cause is in Turnip or in the engine is not known; T30 and T31v2 could not be told apart (too rare to compare with a few plays).
 - The missing blocks fix is not needed on the Adreno 829: the player saw Ageage Again whole on T30 and T31v2 without it. No log of those runs was kept; the logs of the same session have the option off.
 - "Not responding" while loading on the Motorola Signature: needs Android's trace of the stop.
 - Late frames: why two runs of one song differ (Akatsuki Arrival, 0.08 to 1.88 %).
