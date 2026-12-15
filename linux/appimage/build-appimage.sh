@@ -15,6 +15,7 @@ rm -rf "$APPDIR"; mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib/sdl3" "$TOOLS"
 for id in $IDS; do
   echo "== host $id"; "$ROOT/linux/build.sh" "$id" | tail -1
   cp "$ROOT/linux/build/$id/nxhost_$id" "$APPDIR/usr/bin/"
+  mkdir -p "$APPDIR/usr/bin/lib"; for m in "$ROOT/linux/build/$id"/libpn_mod_*.so; do [ ! -f "$m" ] || cp "$m" "$APPDIR/usr/bin/lib/"; done   # PEANUTS(linux): the mod libraries (engine/mods)
 done
 [ -f "$ROOT/linux/build/sdl3/out/lib/libSDL3.so.0" ] || "$ROOT/linux/build-sdl3.sh"   # (the fallback SDL3 the AppImage carries, used only where the system has none)
 cp -L "$ROOT/linux/build/sdl3/out/lib/libSDL3.so.0" "$APPDIR/usr/lib/sdl3/"
