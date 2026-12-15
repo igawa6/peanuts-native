@@ -101,7 +101,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Mario Kart 8 Deluxe](#mario-kart-8-deluxe) | 318 | 231 | 0 | 0 | 0 | `build` → `game` |
 | [Metroid Dread](#metroid-dread) | 0 | 0 | 1 | 0 | 0 | `build` → unreviewed |
 | [Monster Hunter Rise](#monster-hunter-rise) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
-| [NBA 2K26](#nba-2k26) | 0 | 0 | 0 | 0 | 11 | `build` → `engine` ×2 |
+| [NBA 2K26](#nba-2k26) | 0 | 0 | 0 | 0 | 22 | `build` → `engine` ×2 |
 | [Need For Speed™ Hot Pursuit Remastered](#need-for-speed-hot-pursuit-remastered) | 1 | 0 | 0 | 0 | 5 | `build` → `game`, `build` → `engine` |
 | [NieR:Automata The End of YoRHa Edition (010056B015FE8000)](#nierautomata-the-end-of-yorha-edition-010056b015fe8000) | 16 | 0 | 0 | 0 | 6 | `build` → `game` ×2 |
 | [NieR:Automata The End of YoRHa Edition (0100B8E016F76000)](#nierautomata-the-end-of-yorha-edition-0100b8e016f76000) | 8 | 0 | 0 | 0 | 3 | `build` → `game` ×2 |
@@ -1012,18 +1012,30 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **`build` → `engine`**, frame rate, blocked: one Visual Concepts title and build on hand, checked: main e7d2cd194bd65809 (1.03), where the rows were found by disassembly of VCScreen_SetFrameLock: Visual Concepts' g_FrameLockStruct channels and resolved frame lock at fixed addresses (NBA 2K26). Visual Concepts engine frame-lock globals shared across 2K titles, referenced from VCScreen_SetFrameLock and findable by function fingerprint
 - **`build` → `engine`**, frame rate, blocked: one Visual Concepts title and build on hand, checked: main e7d2cd194bd65809 (1.03), verified at 30 fps and 60 fps on AYN Odin 2: Visual Concepts' VCScreen present interval behind a fixed global pointer chain (NBA 2K26). Visual Concepts engine display object present-interval field set by VCScreen_SetFrameLock
 
+- **1.10 `main`** `bfcffdc0…`
+  - profile [game.tsv:62](../../dm/games/0100CBF022E18000/game.tsv#L62): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 0
+  - profile [game.tsv:63](../../dm/games/0100CBF022E18000/game.tsv#L63): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 1
+  - profile [game.tsv:64](../../dm/games/0100CBF022E18000/game.tsv#L64): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 2
+  - profile [game.tsv:65](../../dm/games/0100CBF022E18000/game.tsv#L65): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 3
+  - profile [game.tsv:66](../../dm/games/0100CBF022E18000/game.tsv#L66): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 4
+  - profile [game.tsv:67](../../dm/games/0100CBF022E18000/game.tsv#L67): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 5
+  - profile [game.tsv:68](../../dm/games/0100CBF022E18000/game.tsv#L68): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 6
+  - profile [game.tsv:69](../../dm/games/0100CBF022E18000/game.tsv#L69): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 7
+  - profile [game.tsv:70](../../dm/games/0100CBF022E18000/game.tsv#L70): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 8
+  - profile [game.tsv:71](../../dm/games/0100CBF022E18000/game.tsv#L71): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock value
+  - profile [game.tsv:72](../../dm/games/0100CBF022E18000/game.tsv#L72): engine frame limit set to fps_target (profile fps_lock row): VCScreen present interval
 - **1.03 `main`** `e7d2cd19…`
-  - profile [game.tsv:48](../../dm/games/0100CBF022E18000/game.tsv#L48): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 0
-  - profile [game.tsv:49](../../dm/games/0100CBF022E18000/game.tsv#L49): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 1
-  - profile [game.tsv:50](../../dm/games/0100CBF022E18000/game.tsv#L50): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 2
-  - profile [game.tsv:51](../../dm/games/0100CBF022E18000/game.tsv#L51): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 3
-  - profile [game.tsv:52](../../dm/games/0100CBF022E18000/game.tsv#L52): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 4
-  - profile [game.tsv:53](../../dm/games/0100CBF022E18000/game.tsv#L53): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 5
-  - profile [game.tsv:54](../../dm/games/0100CBF022E18000/game.tsv#L54): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 6
-  - profile [game.tsv:55](../../dm/games/0100CBF022E18000/game.tsv#L55): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 7
-  - profile [game.tsv:56](../../dm/games/0100CBF022E18000/game.tsv#L56): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 8
-  - profile [game.tsv:57](../../dm/games/0100CBF022E18000/game.tsv#L57): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock value
-  - profile [game.tsv:58](../../dm/games/0100CBF022E18000/game.tsv#L58): engine frame limit set to fps_target (profile fps_lock row): VCScreen present interval
+  - profile [game.tsv:50](../../dm/games/0100CBF022E18000/game.tsv#L50): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 0
+  - profile [game.tsv:51](../../dm/games/0100CBF022E18000/game.tsv#L51): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 1
+  - profile [game.tsv:52](../../dm/games/0100CBF022E18000/game.tsv#L52): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 2
+  - profile [game.tsv:53](../../dm/games/0100CBF022E18000/game.tsv#L53): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 3
+  - profile [game.tsv:54](../../dm/games/0100CBF022E18000/game.tsv#L54): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 4
+  - profile [game.tsv:55](../../dm/games/0100CBF022E18000/game.tsv#L55): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 5
+  - profile [game.tsv:56](../../dm/games/0100CBF022E18000/game.tsv#L56): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 6
+  - profile [game.tsv:57](../../dm/games/0100CBF022E18000/game.tsv#L57): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 7
+  - profile [game.tsv:58](../../dm/games/0100CBF022E18000/game.tsv#L58): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock channel 8
+  - profile [game.tsv:59](../../dm/games/0100CBF022E18000/game.tsv#L59): engine frame limit set to fps_target (profile fps_lock row): VC FrameLock value
+  - profile [game.tsv:60](../../dm/games/0100CBF022E18000/game.tsv#L60): engine frame limit set to fps_target (profile fps_lock row): VCScreen present interval
 
 ### Need For Speed™ Hot Pursuit Remastered
 
