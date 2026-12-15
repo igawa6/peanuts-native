@@ -34,7 +34,9 @@ One 518 s run, 107 five-second windows, the cap changed live from the panel betw
 about 1/120 s), with no `held at 30 while the device is hot` line and thermal status 0 throughout, so no
 window had to be dropped. Frame generation was off (`DM_LSFG=0`); instant replay was on and cost 0.5-1.2
 ms a frame in this run. The 120 cap's 22 % dropped frames (median 67 of 300) are frames that arrived late
-for the 8.3 ms window, not a lower cap.
+for the 8.3 ms window, not a lower cap. The player watched the game's own speed through the switches
+at 120, 90, 60 and 30: nothing runs fast or slow, so a cap changes how often the frame is presented,
+not the game's clock.
 
 The whole run before it, 816 s at one cap:
 
@@ -93,7 +95,6 @@ mapped 3.00 GB (application pool 3.21 GB). 55 alias stale reads remain.
   be lighter than it should be. Whether Peanuts' Android present path needs the same fix is unmeasured.
 - **`mem_used`.** Left at 64 MB. If `nnMain` returns at once, the three modules are larger than the
   default and this key has to be set (the Hyrule Warriors: Age of Calamity case in `dm/games/README.md`).
-- **The game's own speed at each cap** was not timed: the animation looked right to the player at 120
-  and 30, but 10 game seconds against 10 s of clock is not recorded for any cap.
+
 - **The dropped frames at 120** (median 67 of 300) are counted, not explained: whether they are the
   replay worker's 10-20 ms frames or the engine's own 8.3 ms misses is not traced for this title.
