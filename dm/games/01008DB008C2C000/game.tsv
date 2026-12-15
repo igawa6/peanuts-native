@@ -56,3 +56,7 @@ aspect_plan	a16802625e7826bf83b6f9708e475b91	width_movz	m0x635afc	08f080d2
 aspect_plan	a16802625e7826bf83b6f9708e475b91	width_movz	m0x68f2c0	08f080d2
 aspect_plan	a16802625e7826bf83b6f9708e475b91	width_movz	m0xc69044	08f080d2
 # PEANUTS end
+
+# Stadium crowd flipbook offset read as whole cells at 60 fps (docs/reference/shaders.md#a-stadium-crowd-that-flickers-at-60-fps)
+spv_cell_floor	7da2d267f0f9c773	258	1	0	16
+spv_cell_floor	298507783118a6fb	262	1	0	16

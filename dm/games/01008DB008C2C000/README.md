@@ -8,6 +8,8 @@ The same keys as Sword's profile, for the same reasons ([Sword, What it needs](.
 
 `patches.tsv`: four cuts in the dress-up function for the title screen's null read when an outfit part has not loaded yet (nx2android's, measured there on Pokémon Sword on another Android device; not seen on the AYN Thor).
 
+`game.tsv` (`spv_cell_floor`): reads the stadium crowd flipbook offset as whole cells (`7da2d267f0f9c773` binding `258`, `298507783118a6fb` binding `262`, vec4 `1`, component `0`, `16` cells; `DM_VK_SPV_CELL_FLOOR=0` off) so the crowd stays lit at 60 fps across all 15 stadium/gym audience shader archives ([shaders.md](../../../peanuts-docs/reference/shaders.md), added in #1882).
+
 ## Files and shaders
 
 - The RomFS has the same layout as Sword's (GFPAK archives under `bin/archive`, Wwise banks, loose BNSH files); `bin/sound/NX64/wwise/bank/Stream.pck` is the `romfs_marker` again.
@@ -40,6 +42,7 @@ PEANUTS: packed on Linux with both add-on contents (41,516 shaders, all valid) a
   - **Turnip `27.0.0-R2`** (Mesa `27.0.0-devel`, `git-2648b2059f`, driver ID `18`): **60.1 fps**, `1,610` graphics + `72` compute pipelines (`0` failed, `359` on the frame path, `30,465` draws skipped waiting), `935` pipeline keys written (`935` vertex, layout `3710792d`).
   - **Qualcomm `512.676`** (`69e13475cb`, `0x802a4035`, driver ID `8`): **57.9 fps**, `948` graphics + `2` compute pipelines (`0` failed, `5` on the frame path, `33,385` draws skipped waiting), `950` pipeline keys written (`2` compute, `948` vertex, layout `3710792d`; the same missing stadium crowd and dropped furniture/foliage triangles on `512.676` as Sword).
 - **Prewarm seed:** `vk_prewarm.bin` previously held 217 Turnip keys from the Isle of Armor station save (`0` Qualcomm `vin_static` keys). Merging the Turnip `27.0.0-R2` (`935`) and Qualcomm `512.676` (`950`) cold-route `.keys` ahead of the existing 217-key seed gives `1,964` keys (`2` compute, `1,962` vertex): on a cold Turnip `27.0.0-R2` launch (`temp/01008DB008C2C000` empty), startup prewarm prepares `1,016` pipelines in `14.7 s` on 4 threads before guest entry, leaving **`0` frame-path pipeline compiles, `0` draws skipped waiting and `0 ms` frame wait** at **59.8 fps** through the Postwick river.
+- **Stadium crowd at 60 fps (`spv_cell_floor`):** on AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 12 GB, Android 13) at 60 fps (59.8 fps) in the opening stadium speech on Turnip `27.0.0-R2` and PurpleVK Turnip `26.3.0-devel` (`T30`), flooring the crowd flipbook offset reduced the crowd flicker score from `33` to `0` (stepping at 15 Hz, matching 30 fps); Qualcomm `512.676` rewrote both shaders with no crash (the crowd itself does not draw on `512.676` on `dev`). Later gym battles remain unchecked on device.
 
 ## Engine frame-limit row (`fps_lock`)
 
