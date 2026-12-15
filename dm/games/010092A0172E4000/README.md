@@ -38,16 +38,18 @@ mapped 3.00 GB (application pool 3.21 GB). 55 alias stale reads remain.
 | `shader_groups GlobalShaderCache=global #Engine/=engine #Nuts/=game` | `game.tsv` | the engine's global cache plus the material shaders inline in the cooked packages |
 | `mem_reserve 0x1030000000`, `mem_alias 0x1008000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | Unreal's `nninitStartup` reserves a 62 GB region and `FMallocBinned3` takes 37 GB of it; the pool is the 4 GB Switch's 3285 MiB |
 | `sys_resource 0x5000000` | `game.tsv` | the NPDM declares 80 MB of system resource |
-| `address_space 39` (commented out) | `game.tsv` | only the console's own 64 GB alias region holds the 62 GB engine region; confirm from `main.npdm` with `tools/npdm_check.py` |
+| `address_space 39` | `game.tsv` | the NPDM says type 3 (`main.npdm`, META +0xc = 0x37, bits 1-3 = 3), and only the console's own 64 GB alias region holds the 62 GB engine region |
 | `fps_target 60` | `game.tsv` | the Switch build is capped at 30; Unreal's own limit is found by name (`t.MaxFPS`) |
 
 ## Open
 
-- **The shader split is the risk.** The shaders are inline in Oodle-compressed cooked packages and
-  the nx2android port needed `porter/ue_inline.py` to read the `FShaderMapResourceCode` records.
-  Peanuts has `uepak.py`, `ssr_ue_io.py` and `ooz_split.py`, but no reader registered for this
-  layout. If `Prepare` stops at the shader split, that reader is the missing piece, and it is an
-  engine change (its own pull request), not a profile row.
+- **The shader split is checked.** A full split of the retail image (`shader_split.py` with
+  `DM_OODLE_OOZ` on the open decoder, 2026-12-16) read the pak through `uepak.py`'s inline
+  cooked-package path and found 32,118 shaders (geometry 81, pixel 24,779, vertex 5,087, compute
+  2,171; sources: game 29,531, global 1,565, engine 1,022; 5,087 variation pairs) and its four tables
+  are byte for byte the ones here, so the tables are this repository's own output and not the
+  port's. It wrote `shader_files.tsv` (one row, `Nuts/Content/Paks/Nuts-Switch.pak`). What is not
+  tested is the phone's own targeted split from those files.
 - **sRGB present path.** In the nx2android source the sRGB fallback never ran for a normal game
   frame (`im_meta_srgb` stays 0 because the frame goes through `present_one()`), so the picture can
   be lighter than it should be. Whether Peanuts' Android present path needs the same fix is unmeasured.
