@@ -2345,3 +2345,10 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Found on:** DARK SOULS: REMASTERED 1.0.3 (`01004AB00A260000`) on AYN Thor (`PurpleVK T30` and Qualcomm `512.676.53`: `[dm] [vk] depth resolve drawn (format 130): serial 24 level 0 -> serial 12 level 0, 1920x1080`, `0` depth-resolve REDs, restored depth occlusion).
 - **Check:** `make -C dm/host/tests GAME=0100000000010000 B=/tmp/b /tmp/b/t_android_depth_resolve` (validates embedded `vka_depthcopy_frag` / `vka_depthresolve_frag` SPIR-V headers and `vka_t2tpath.h`), `spirv-val --target-env vulkan1.1`, plus `nxreplay` on Turnip and Qualcomm (`0` depth-resolve REDs).
 <!-- PEANUTS(upstream-candidate) end -->
+
+### NVN command tails reused across disjoint guest grants
+
+- **Symptom:** Gameplay freezes after loading or moving while the Android menu stays responsive. The game waits for an end timestamp that was recorded but never replayed.
+- **Cause:** A recording can switch guest blocks with AddCommandMemory. Its handle stays in the first block. Treating all bytes from that handle through the last jump as one range makes an unrelated grant in the gap release the live host segment. Two command lists then jump to the same segment and the later one overwrites the first list's tail.
+- **Fix:** In hostseg_take limit the origin to the current recording within the latest guest grant. The byte count resets on a guest grant. Chained host segments inherit the original range. The t_nvn regression checks that a grant in the gap preserves the report and a grant covering the actual jump releases the tail.
+- **Found on:** Borderlands 3 Ultimate Edition 1.0.3, AYN Odin3, Android 15, Turnip Gen8 V41. The Spendopticon reproduced this on a 0.2.0 build.
