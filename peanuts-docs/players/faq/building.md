@@ -109,15 +109,15 @@ Before each game the queue waits, and goes on by itself:
 - with **Only while charging** on, until the phone charges;
 - with **Overnight** on, until 23:00.
 
-The Builds page and the notification say what it waits for, for example "Waiting: the phone is hot".
+The Builds page and the notification say what it waits for, for example "Waiting: your phone is too hot".
 
 **Only while charging** and **Overnight** are in Settings › Library, under **Builds**, both off by default. They hold only new
 builds: a build that runs goes on when the phone is unplugged, or at 7:00. **Overnight** starts new builds from 23:00 to 7:00;
 on Android 14 and newer it asks once for Alarms & reminders, so the builds start on time.
 
 While a game builds, the build pauses when the phone gets too hot and goes on by itself from where it stopped once it has
-cooled. The game's **Build** area then says "Paused: the phone is too hot". If it keeps pausing (a phone on its charger heats
-up more), tap **Go on anyway** on the build card, in the **Build** area, on the Builds page or in the notification. The build
+cooled. The game's **Build** area then says "Paused because your phone is too hot. The build will continue when it cools down." If it keeps pausing (a phone on its charger heats
+up more), tap **Continue anyway** on the build card, in the **Build** area, on the Builds page or in the notification. The build
 then goes on without pausing for heat, and later builds on this device do too. A phone that gets very hot still pauses. The
 pause for a low battery has no such button.
 
@@ -128,8 +128,8 @@ Everything about building, in one place. It opens from a building cover, from **
 with L1 and R1 on a controller.
 
 - **Now**: the game that builds, its steps with their times, its percentage and the time left, why the queue waits, **Pause**,
-  **Stop** and **Go on anyway**. Under **Up next**, each waiting game with its place and its time, and when they will all be
-  done ("All done at about …"); **Build all…** and **Stop all**. With nothing to build it says **Nothing builds now**.
+  **Stop** and **Continue anyway**. Under **Up next**, each waiting game with its place and its time, and when they will all be
+  done ("All done at about …"); **Build all…** and **Stop all**. With nothing to build it says **No builds in progress**.
 - **History**: the builds that ended on this device, by day. A ready one shows how long it took. Tap a stopped one for why, in
   words, and what helps: **Resume** or **Retry**, **Free up space**, **Import again with DLC**, **Try anyway**, **Share build
   log**, **Game page** and **Dismiss**.
@@ -141,8 +141,8 @@ Its header has **Screens off** while something builds, and **Settings**, which o
 - While it builds: "Building …" with the game's name, the current step, a progress bar and **Cancel**. With more games in the
   queue it shows the game's place ("2 of 5") and has **Cancel all**. It is silent.
 - While the queue waits between two games: "Waiting to build …" with the next game's name and the reason, and **Cancel all**. A
-  wait for heat has **Go on anyway**.
-- When the queue is paused: "The build queue is paused", and "Open the app and tap Resume to go on."
+  wait for heat has **Continue anyway**.
+- When the queue is paused: "The build queue is paused", and "Open the app and tap Resume to continue."
 - When it ends while the app is not in front: for one game, "… is ready to play" or "Building … stopped" with the reason. A
   queue of several games sends one notification at its end instead: "Your games are ready to play", or "The build queue has
   finished" with which games are ready and which stopped. This one vibrates, unless you stopped the build yourself.

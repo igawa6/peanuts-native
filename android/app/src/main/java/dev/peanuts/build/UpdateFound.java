@@ -63,9 +63,9 @@ public final class UpdateFound {
 
     /** The dialog's text below the title */
     public static String ask(Found f, String name) {
-        return (f.update > 0 && !f.dlcs.isEmpty() ? "They are" : f.update > 0 || f.dlcs.size() == 1 ? "It is" : "They are") + " beside the game file of " + name
-                + ", which does not hold " + (f.update > 0 && !f.dlcs.isEmpty() || f.dlcs.size() > 1 ? "them" : "it") + " yet. Build takes "
-                + (f.update > 0 && !f.dlcs.isEmpty() || f.dlcs.size() > 1 ? "them" : "it") + " in with Import again. What did not change since the last build is "
-                + "kept from before, so it is much quicker than a first build. Your saves stay.";
+        String content = f.update > 0 ? (f.dlcs.isEmpty() ? "An update was" : "An update and additional DLC were") : "Additional DLC was";
+        return content + " found in the same folder as " + name + ", but " + (f.update > 0 && !f.dlcs.isEmpty() ? "are" : "is")
+                + " not included in the current .nup. Tap Build to import " + (f.update > 0 && !f.dlcs.isEmpty() ? "them" : "it")
+                + " and rebuild the game. Unchanged build files are reused, making this faster than the first build. Your saves are preserved.";
     }
 }

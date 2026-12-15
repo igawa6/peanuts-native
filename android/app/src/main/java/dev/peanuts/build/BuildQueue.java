@@ -368,7 +368,7 @@ public final class BuildQueue {
             if (i.tries >= MAX_TRIES) {
                 i.state = STOPPED;
                 i.code = BuildListener.OTHER;
-                i.message = "The app ended " + i.tries + " times while building " + i.name() + ", so the queue went on without it. Its build log says how far it got. Tap Retry to build it again.";
+                i.message = "The app closed " + i.tries + " times while building " + i.name() + ", so this game was skipped. Its build log shows how far it got. Tap Retry to build it again.";
                 items.add(firstOpen(), i);
             } else {
                 i.state = WAITING;
@@ -513,7 +513,7 @@ public final class BuildQueue {
 
     /** The wait in words, for the notification and the Up next card: why, and that it goes on by itself */
     public static String waitText(String reason) {
-        if (WAIT_HEAT.equals(reason)) return "The phone is hot. The next build starts when it has cooled down.";
+        if (WAIT_HEAT.equals(reason)) return "Your phone is too hot. The next build will start when it cools down.";
         if (WAIT_BATTERY.equals(reason)) return "The battery is low. The next build starts when the phone charges.";
         if (WAIT_GAME.equals(reason)) return "A game is running. The next build starts when you close it.";
         if (WAIT_MODS.equals(reason)) return "A build with mods is running. The next build starts when it has finished.";
