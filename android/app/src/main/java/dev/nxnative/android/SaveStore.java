@@ -31,7 +31,7 @@ import java.util.TreeMap;
  * whose main imports both MountSaveData and MountDeviceSaveData, its device save &lt;DM_SAVE&gt;_device beside it (hle_fs.c h_fs_MountDeviceSave). Both are one save
  * here: a backup holds both (main/ and device/), a restore swaps both.
  * <ul>
- * <li><b>Lock</b>: every backup, restore and recover holds &lt;save&gt;.lock (FileChannel.lock), which a game start takes too and keeps while its process lives
+ * <li><b>Lock</b>: every backup, restore and recover holds the save's lock file (FileChannel.lock; .peanuts/locks/&lt;save&gt;.lock beside the save: lockFile), which a game start takes too and keeps while its process lives
  *     (GameActivity), so a backup or restore never meets a running game of that save, and two never meet each other.</li>
  * <li><b>Back up</b> copies into &lt;Switch2&gt;/save-backups/&lt;id&gt;/.partial-&lt;name&gt;/ (main/, device/), checks the copy file by file against the save (path,
  *     size, SHA-256) and scans the save again (a save that changed during the copy fails), writes the manifest &lt;name&gt;.manifest.tsv beside it, and only then gives
@@ -98,7 +98,18 @@ final class SaveStore {
     private static final Map<String, FileChannel> CHANNELS = new java.util.HashMap<>();
     private static final java.util.Set<String> HELD = new java.util.HashSet<>();
 
-    static File lockFile(File save) { return new File(save.getAbsoluteFile().getPath() + LOCK_SUFFIX); }
+    // PEANUTS begin: the lock files in one hidden folder beside the saves, <parent>/.peanuts/locks/<save>.lock, not each beside its save: a save folder that people
+    // see (Settings › Library › Saves folder, a file manager) shows only the saves. Earlier versions' <save>.lock (legacyLockFile) goes once no one holds it
+    // (UserSaveDirs.tidy). A game that an earlier version runs from the same folder at the same time is not seen through it
+    static final String HIDDEN = ".peanuts";
+
+    static File lockFile(File save) {
+        File a = save.getAbsoluteFile();
+        return new File(new File(new File(a.getParentFile(), HIDDEN), "locks"), a.getName() + LOCK_SUFFIX);
+    }
+
+    static File legacyLockFile(File save) { return new File(save.getAbsoluteFile().getPath() + LOCK_SUFFIX); }
+    // PEANUTS end
 
     /** Takes the save's lock; null when another process (a running game, a backup or restore) or this one holds it. Never closes a channel (see Lock) */
     static Lock tryLock(File save) throws IOException {

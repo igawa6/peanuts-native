@@ -10,7 +10,7 @@ import java.util.Map;
  * Android/data/&lt;package&gt;/files/saves/&lt;id&gt;), with its device save &lt;save&gt;_device. No Android classes: the JVM test (LauncherJvmTest, run by
  * dm/tools/tests/test_android_saves.py) runs it on the Mac.
  * <ul>
- * <li>The old folder is only read: never written, moved or deleted (a lock file &lt;old&gt;.lock beside it, as every game start and backup of it took before, is all
+ * <li>The old folder is only read: never written, moved or deleted (a lock file for it in .peanuts/locks beside it, SaveStore.lockFile, as every game start and backup of it took before, is all
  *     that is made there). An old save with an unfinished commit or restore (the host's or SaveStore's journal) is not copied: the start uses the old folder, whose
  *     recovery finishes it, and the next start copies.</li>
  * <li>Never over a save: an app save whose main folder holds a file is left as it is (APP_HAS_SAVE), and so is one with a journal of its own.</li>
