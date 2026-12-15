@@ -42,6 +42,11 @@ final class Lsfg {
     /** Motion estimation resolution, % of the picture: 50 by default (at 1280x720 on an Adreno 740, 3x at the game's own 33 fps where 100 % was not worth one
      *  generated frame). The old Auto (0) was the full size: read as 100 */
     static int flow(Context c) { int v = prefs(c).getInt("lsfg_flow", 50); return v <= 0 ? 100 : v; }
+    /** Which frame generator makes the frames: ZeroFG only when this build has it (-PnxZerofgDir) and it was picked, else Lossless Scaling. Read by the host at the start of the game */
+    static boolean zerofg(Context c) { return BuildConfig.NX_ZEROFG && "zerofg".equals(prefs(c).getString("fg_backend", "lsfg")); }
+    /** The generators' names for the choosers, in the order of the choice (0: Lossless Scaling, 1: ZeroFG). At most 12 characters each, or PanelPolish does not draw the choice as the panel's segmented control */
+    static final String[] GENERATORS = {"Lossless", "ZeroFG"};
+    static void zerofg(Context c, boolean v) { prefs(c).edit().putString("fg_backend", v ? "zerofg" : "lsfg").commit(); }
 
     /** Where the DLL in use came from (for the main screen and the log) */
     static String note = "";
@@ -102,6 +107,7 @@ final class Lsfg {
     static void env(Context c, String titleId, List<String> env) {
         File dll = find(c);
         if (dll != null) env.add("DM_LSFG_DLL=" + dll.getPath());
+        if (zerofg(c)) env.add("DM_FG_BACKEND=zerofg");
         env.add("DM_LSFG=" + (on(c, titleId) ? 1 : 0));
         env.add("DM_LSFG_MULT=" + multiplier(c));
         env.add("DM_LSFG_TARGET=" + target(c));
@@ -126,7 +132,7 @@ final class Lsfg {
      *  switch keeps (the in-game panel), null for Settings'. Returns the status line (null without LSFG in this build) */
     static TextView rows(Context c, LinearLayout box, String status, String titleId, Runnable apply) {
         TextView head = new TextView(c);
-        head.setText("Frame generation (Lossless Scaling, your own Lossless.dll)");
+        head.setText(BuildConfig.NX_ZEROFG ? "Frame generation" : "Frame generation (Lossless Scaling, your own Lossless.dll)");   // with ZeroFG in the build, the generator row below names each
         head.setPadding(0, 24, 0, 0);
         box.addView(head);
         if (!BuildConfig.NX_LSFG) { TextView t = new TextView(c); t.setText(dev.peanuts.smooth.DevView.panel(c, "Not in this build (built with -PnxLsfg=false)."));   /* PEANUTS: Developer view off: player words */ box.addView(t); return null; }
@@ -136,7 +142,7 @@ final class Lsfg {
         opts.setOrientation(LinearLayout.VERTICAL); fixed.setOrientation(LinearLayout.VERTICAL);
         Runnable vis = () -> { opts.setVisibility(on(c, titleId) ? View.VISIBLE : View.GONE); fixed.setVisibility(target(c) == 0 ? View.VISIBLE : View.GONE); };
         CheckBox on = new CheckBox(c);
-        on.setText("Frame generation (LSFG)");
+        on.setText(BuildConfig.NX_ZEROFG ? "Frame generation" : "Frame generation (LSFG)");
         on.setChecked(on(c, titleId));
         on.setOnCheckedChangeListener((b, v) -> { on(c, titleId, v); vis.run(); apply.run(); });
         box.addView(on);
@@ -145,6 +151,12 @@ final class Lsfg {
         st.setText(status);
         st.setTextSize(12);
         box.addView(st);
+        if (BuildConfig.NX_ZEROFG) {   // restart-only: the host reads the choice once, when the game starts
+            float dp = c.getResources().getDisplayMetrics().density;   // the status line above and the next label below ran into this row
+            TextView lb = new TextView(c); lb.setText("Frame generator"); lb.setPadding(0, Math.round(14 * dp), 0, 0); opts.addView(lb);
+            opts.addView(choice(c, new int[]{0, 1}, zerofg(c) ? 1 : 0, GENERATORS, v -> zerofg(c, v == 1)));
+            TextView when = new TextView(c); when.setText("Changes at the next start of the game."); when.setTextSize(12); when.setPadding(0, Math.round(4 * dp), 0, Math.round(10 * dp)); opts.addView(when);
+        }
         TextView l2 = new TextView(c); l2.setText("Target frame rate"); opts.addView(l2);
         opts.addView(choice(c, TARGETS, target(c), new String[]{"Fixed", "60", "90", "120"}, v -> { prefs(c).edit().putInt("lsfg_target", v).commit(); vis.run(); apply.run(); }));
         TextView l1 = new TextView(c); l1.setText("Frames per game frame"); fixed.addView(l1);

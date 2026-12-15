@@ -40,6 +40,8 @@ v0.2.2 by EddizEge (MIT, "Copyright (c) 2026 EddizEge" with the MIT permission n
 "Shader-code pools" part of `dm/gfx/nvn/hle_nvn.c` (`DM_VK_PLACE_SHADER_POOLS`, `DM_VK_SHPOOL_LOG`, `nvn_shader_code_readable`) with its hooks in the same file, fitted to
 this host (here the default for every game on Android). Thanks to them.
 
+**ZeroFG frame generation is optional and not in the repository.** An APK built with `-PnxZerofgDir=<a ZeroFG checkout>` (Gradle) carries [ZeroFG](https://github.com/hy300leosquizz-ctrl/ZeroFG) v1.3.0 (commit 1e4b887) by hy300leosquizz and the ZeroFG contributors ("Copyright 2026 hy300leosquizz and the ZeroFG contributors", `Apache-2.0 OR GPL-2.0-or-later`), used here under Apache-2.0, which the GPL-3.0-or-later APK already covers. Its source and `LICENSE` stay in that checkout; whoever passes such an APK on keeps that checkout's `LICENSE` with it. No ZeroFG code is changed (local changes: none); [`dm/gfx/vk_android/zerofg`](../dm/gfx/vk_android/zerofg) is Peanuts Native's own C wrapper around its `Interpolator`. A build without `-PnxZerofgDir` has none of it.
+
 Some fixes follow other projects' findings without copying their code: [kartnative](https://github.com/pahorema/kartnative) by pahorema (MIT) for
 GPU-written sparse textures (`dm/gfx/vk_android/vka_tex.c`) and the per-primitive header of mesh programs (`dm/gfx/tools/shader_split.py`), and
 [switch2mac](https://github.com/azmasm/switch2mac) by azmasm (MIT outside `nx2_lower`) for the SPIR-V mesh entry points marked in the translator.. The translator's handling of
