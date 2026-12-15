@@ -69,6 +69,27 @@ if(NX_LSFG)
   file(GLOB LSFG_C CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/*.c)
   list(APPEND GFX_C ${LSFG_C})
 endif()
+# PEANUTS begin(linux): the mod libraries, as app/host/CMakeLists.txt makes them: libpn_mod_<name>.so per engine/mods/<name>, which engine/host/hle_mod.c opens by
+# name for an observation gate nothing else serves (Mario Kart 8 Deluxe's CTGP cups and HUD since 0.2.0: without them the game crashed after a second). The
+# AppImage carries them in usr/bin/lib, the host's RUNPATH, where dlopen finds them
+file(GLOB NX_MOD_DIRS LIST_DIRECTORIES true CONFIGURE_DEPENDS ${ROOT}/engine/mods/*)
+set(NX_MOD_LIBS)
+foreach(d ${NX_MOD_DIRS})
+  if(IS_DIRECTORY ${d})
+    get_filename_component(m ${d} NAME)
+    file(GLOB MOD_C CONFIGURE_DEPENDS ${d}/*.c)
+    add_library(pn_mod_${m} SHARED ${MOD_C})
+    target_include_directories(pn_mod_${m} PRIVATE ${HOST})
+    target_compile_definitions(pn_mod_${m} PRIVATE _GNU_SOURCE)
+    target_compile_options(pn_mod_${m} PRIVATE -O1 -g -Wall -Wno-unused-function -fvisibility=hidden)
+    target_link_options(pn_mod_${m} PRIVATE -Wl,--no-undefined)
+    target_link_libraries(pn_mod_${m} PRIVATE m)
+    list(APPEND NX_MOD_LIBS libpn_mod_${m}.so)
+  endif()
+endforeach()
+string(REPLACE ";" ":" NX_MOD_LIBS_STR "${NX_MOD_LIBS}")
+set_source_files_properties(${HOST}/hle_mod.c PROPERTIES COMPILE_DEFINITIONS "DM_MOD_LIBS=\"${NX_MOD_LIBS_STR}\"")
+# PEANUTS end
 file(GLOB SHIM_C CONFIGURE_DEPENDS ${SHIM}/*.c)
 
 file(GLOB_RECURSE VPX_C CONFIGURE_DEPENDS ${TP}/libvpx/*.c)
