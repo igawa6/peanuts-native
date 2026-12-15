@@ -24,8 +24,8 @@ code in it, and Banana Native's AppImage launcher under Peanuts' names. One AppI
   `~/Games/PeanutsNative/` (the `.nup` files and `packs/`), `~/.local/share/peanutsnative/` (saves, logs, the pack tools), `~/.config/peanutsnative/` (settings).
 - Only Switch 1 titles are listed.
 
-Not on Linux: the second-screen companion (one screen; the host side stays idle), shaders built while playing, code-mod builds, and OpenGL drawn through
-EGL (Android forwards it to the phone's GL, `vka_gl.c`: NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS' UI).
+Not on Linux: online play (`engine/peanuts/net` is not built), the second-screen companion (one screen; the host side stays idle), shaders
+built while playing, code-mod builds, and OpenGL drawn through EGL (Android forwards it to the phone's GL, `vka_gl.c`: NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS' UI).
 
 ## Build
 

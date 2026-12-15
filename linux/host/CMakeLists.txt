@@ -61,6 +61,7 @@ file(GLOB GFX_C CONFIGURE_DEPENDS ${GFX}/*.c ${GFX}/nvn/*.c ${GFX}/tex/*.c ${GFX
 # calls is engine/peanuts/linux/vka_gl_none.c, and hle_nvn.c's weak fallbacks answer the GL interop
 list(FILTER GFX_C EXCLUDE REGEX "/vk_android/vka_gl\\.c$")
 list(APPEND GFX_C ${ROOT}/engine/peanuts/linux/vka_gl_none.c)
+list(APPEND GFX_C ${ROOT}/engine/peanuts/linux/pn_force_none.c)   # PEANUTS(linux): loader.c's online hook, no online play on Linux (engine/peanuts/net is Android's)
 set_source_files_properties(${GFX}/vk_android/vka_tex.c PROPERTIES INCLUDE_DIRECTORIES ${ROOT}/engine/peanuts/linux/include)   # <android/hardware_buffer.h> (its GL interop)
 # PEANUTS end
 option(NX_LSFG "Lossless Scaling frame generation (GPL-3.0-or-later)" ON)
