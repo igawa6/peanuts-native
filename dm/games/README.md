@@ -77,6 +77,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Atelier Ryza 2: Lost Legends & the Secret Fairy DX, Asian release](01005E9023A14000/README.md) | `01005E9023A14000` | 1.1.0 | 18.3.2 | Gust's engine on Koei Tecmo's KTGL | NVN |
 | [Atelier Ryza: Ever Darkness & the Secret Hideout DX](0100199023B2E000/README.md) | `0100199023B2E000` | 1.2.0 | 18.3.2 | Gust's engine on Koei Tecmo's KTGL | NVN |
 | [Atelier Ryza: Ever Darkness & the Secret Hideout DX, Asian release](01003B7023A12000/README.md) | `01003B7023A12000` | 1.2.0 | 18.3.2 | Gust's engine on Koei Tecmo's KTGL | NVN |
+| [Avatar Legends: The Fighting Game](0100CBB027BA4000/README.md) | `0100CBB027BA4000` | 1.0.5 | 21.4.1 | Abare Engine (bgfx), FMOD | NVN |
 | [Baba Is You](01002CD00A51C000/README.md) | `01002CD00A51C000` | 1.0.12 | 19.3.3 | Multimedia Fusion 2 game on MP2 Games' runtime (Lua) | NVN |
 | [BALL x PIT](010086A022444000/README.md) | `010086A022444000` | 1.308 | 20.5.19 | Unity 6000.0.62f1 IL2CPP | NVN <!-- PEANUTS: 1.308 for Android (was 1.293) --> |
 | [Balatro](0100CD801CE5E000/README.md) | `0100CD801CE5E000` | 1.1.3 | 18.3.2 | LÖVE 11.4 (love-nx, LuaJIT, SDL) | OpenGL |
