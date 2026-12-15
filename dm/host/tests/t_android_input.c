@@ -385,10 +385,30 @@ static void t_fit(void) {
     vka_fit_rect(2400, 1080, 1920, 1080, 0, 10, 5000, 5000, r); CHECK(r[2] == 960 && r[3] == 540, "below 50 %% reads as 50: %d %d", r[2], r[3]);
     vka_fit_rect(2400, 1080, 1920, 1080, 0, 0, 5000, 5000, r); CHECK(r[2] == 1920 && r[3] == 1080, "0 (unset) reads as 100");
 }
+// A D-pad reported as a hat (nxin_hat_dirs, nxhost_input_axes): a newly held direction is a press that connects a controller the game let go again; a stick moved
+// while the hat is held, with every axis in each motion event, is not a press again
+static void t_hat(void) {
+    int ax[4] = {AA_X, AA_Y, AA_HAT_X, AA_HAT_Y};
+    float rest[4] = {0, 0, 0, 0}, left[4] = {0, 0, -1, 0}, left_stick[4] = {0.8f, -0.3f, -1, 0}, left_down[4] = {0.8f, -0.3f, -1, 1};
+    int d = nxin_hat_dirs(0, ax, rest, 4); CHECK(d == 0, "at rest: %d", d);
+    d = nxin_hat_dirs(0, ax, left, 4); CHECK(d == NXIN_HAT_LEFT, "left held: %d", d);
+    int was = d; d = nxin_hat_dirs(was, ax, left_stick, 4); CHECK(d == NXIN_HAT_LEFT && !(d & ~was), "the stick moved with left held is no press: %d", d);
+    was = d; d = nxin_hat_dirs(was, ax, left_down, 4); CHECK(d == (NXIN_HAT_LEFT | NXIN_HAT_DOWN) && (d & ~was) == NXIN_HAT_DOWN, "down added is a press: %d", d);
+    was = d; d = nxin_hat_dirs(was, ax, rest, 4); CHECK(d == 0, "released: %d", d);
+    d = nxin_hat_dirs(0, ax, left, 4); CHECK(d == NXIN_HAT_LEFT, "left again after the release is a press: %d", d);
+    // half travel, as nxin_pad_out's DPAD_*: 0.5 is not held, past it is; up is -y
+    float half[2] = {0.5f, -0.5f}, past[2] = {0.6f, -0.6f};
+    d = nxin_hat_dirs(0, ax + 2, half, 2); CHECK(d == 0, "half travel is not held: %d", d);
+    d = nxin_hat_dirs(0, ax + 2, past, 2); CHECK(d == (NXIN_HAT_RIGHT | NXIN_HAT_UP), "past half: right and up: %d", d);
+    // an event without the hat keeps what it held; a stick alone never presses
+    d = nxin_hat_dirs(NXIN_HAT_UP, ax, rest + 2, 2); CHECK(d == NXIN_HAT_UP, "no hat axis keeps it: %d", d);
+    float stick[2] = {1, 1}; d = nxin_hat_dirs(0, ax, stick, 2); CHECK(d == 0, "a stick is no hat: %d", d);
+    float nan[2] = {0.0f / 0.0f, 0.0f / 0.0f}; d = nxin_hat_dirs(0, ax + 2, nan, 2); CHECK(d == 0, "NaN holds nothing: %d", d);
+}
 int main(void) {
     t_map(); t_map_over(); t_fit();
     t_keys(); t_pad(); t_anti_dz(); t_sticks(); t_touch(); t_layout(); t_motion(); t_shake();   // PEANUTS(upstream-candidate)
-    t_feel(); t_chord();
+    t_feel(); t_chord(); t_hat();
     if (fails) { printf("t_android_input: %d failures\n", fails); return 1; }
     printf("t_android_input: ok\n");
     return 0;

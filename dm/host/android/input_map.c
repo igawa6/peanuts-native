@@ -94,6 +94,14 @@ int nxin_pad_axes(nxin_pad *p, const int *axes, const float *v, int n) {
     for (int i = 0; i < n; i++) if (!(z && (axes[i] == AA_RX || axes[i] == AA_RY))) used |= nxin_pad_axis(p, axes[i], v[i]);
     return used;
 }
+int nxin_hat_dirs(int prev, const int *axes, const float *v, int n) {
+    int d = prev;
+    for (int i = 0; i < n; i++) {
+        if (axes[i] == AA_HAT_X) d = (d & ~(NXIN_HAT_LEFT | NXIN_HAT_RIGHT)) | (v[i] < -0.5f ? NXIN_HAT_LEFT : 0) | (v[i] > 0.5f ? NXIN_HAT_RIGHT : 0);
+        if (axes[i] == AA_HAT_Y) d = (d & ~(NXIN_HAT_UP | NXIN_HAT_DOWN)) | (v[i] < -0.5f ? NXIN_HAT_UP : 0) | (v[i] > 0.5f ? NXIN_HAT_DOWN : 0);
+    }
+    return d;
+}
 // PEANUTS(upstream-candidate) begin
 void nxin_stick_ex(float x, float y, float dz, float adz, int32_t *ox, int32_t *oy) { nxin_stick_range(x, y, dz, adz, 1, ox, oy); }
 void nxin_stick_range(float x, float y, float dz, float adz, float range, int32_t *ox, int32_t *oy) {
