@@ -1,0 +1,9 @@
+# Fresh save through the title, New Game (the menu's default), the brightness screen and the difficulty (default) into the opening:
+# the plane crash in the sea, then player control in the burning water by about 130 s, swimming to the lighthouse. Presses from a run's
+# video on an AYN Thor (Turnip T31v2), about 30 presented frames a second after the logos
+save	new
+keys	f640:A,f740:A,f820:A,f880:A
+secs	180
+reach	4200@150
+window	140	30
+shots	130,170
