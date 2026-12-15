@@ -56,8 +56,13 @@ int main(int argc, char **argv) {
     coop_node *n = dm_coop_node();
     if (!enabled) {
         CHECK(n == NULL, "unset/off/0/empty/invalid yields no node");
-        CHECK(h_sk_Socket(2, 2, 17) == -1 && t_skerr == SK_ENETDOWN_OFF, "C++ socket stays offline (ENETDOWN 50, as before)");   // PEANUTS: SK_ENETDOWN_OFF without a node
-        CHECK(h_nsk_Socket(2, 2, 17) == -1 && t_skerr == SK_ENETDOWN_OFF, "C socket stays offline (ENETDOWN 50, as before)");   // PEANUTS: SK_ENETDOWN_OFF without a node
+        CHECK(h_sk_Socket(2, 1, 0) == -1 && t_skerr == SK_ENETDOWN_OFF, "C++ TCP socket stays offline (ENETDOWN 50, as before)");
+        CHECK(h_nsk_Socket(2, 1, 0) == -1 && t_skerr == SK_ENETDOWN_OFF, "C TCP socket stays offline (ENETDOWN 50, as before)");
+        int lu = h_sk_Socket(2, 2, 17);
+        unsigned char rem[16] = {16, 2, 0, 53, 8, 8, 8, 8};
+        CHECK(lu >= UDP_BASE && !dm_coop_vfd(lu) && dm_sk_sendto(lu, "x", 1, 0, rem, sizeof rem) == -1 && t_skerr == SK_ENETDOWN_OFF,
+              "offline IPv4 UDP returns a local-only descriptor and refuses remote destinations (ENETDOWN 50)");
+        h_sk_Close(lu);
         CHECK(plain_h_ldn_WlCtl(0) == RES_FAIL, "no node: SetWirelessControllerRestriction fails, as the other nn::ldn calls");
         CHECK(plain_h_sk_Errno() == 50, "GetLastErrno without a node: 50, as before");   // PEANUTS: hle_offline.c SK_ENETDOWN_OFF
         int fd = h_sk_EventFd(1, 4); sk_pollfd p = {fd, SK_POLLIN, 0};
@@ -71,6 +76,16 @@ int main(int argc, char **argv) {
     } else {
         CHECK(n != NULL, "valid opt-in creates node");
         if (!n) return 1;
+        {
+            int lu = h_sk_Socket(2, 2, 17);
+            unsigned char lo[16] = {16, 2, 0, 0, 127, 0, 0, 1}, rem[16] = {16, 2, 0, 53, 8, 8, 8, 8};
+            unsigned len = sizeof lo; char buf[8] = {0};
+            CHECK(lu >= UDP_BASE && !dm_coop_vfd(lu) && h_sk_Bind(lu, lo, sizeof lo) == 0 && h_sk_GetSockName(lu, lo, &len) == 0 &&
+                  dm_sk_sendto(lu, "hi", 2, 0, lo, sizeof lo) == 2 && dm_sk_recvfrom(lu, buf, sizeof buf, 0, NULL, NULL) == 2 && !memcmp(buf, "hi", 2) &&
+                  dm_sk_sendto(lu, "x", 1, 0, rem, sizeof rem) == -1 && t_skerr == SK_ENETDOWN,
+                  "with DM_COOP set before LDN initializes, IPv4 UDP uses process-local loopback and refuses remote IPs");
+            h_sk_Close(lu);
+        }
         CHECK(coop_ldn_initialize(n) == 0, "LDN initializes without a host connection");
         CHECK(plain_h_ldn_WlCtl(0) == RES_OK && plain_h_ldn_WlCtl(1) == RES_OK, "a node: SetWirelessControllerRestriction succeeds");
         CHECK(h_nifm_Available() == 0, "a node outside local network mode: no network");   // PEANUTS begin: nifm in local network mode

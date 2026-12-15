@@ -58,7 +58,7 @@ coop_node *dm_coop_node(void) { pthread_once(&g_node_once, node_make); return g_
 // PEANUTS: the node if the host has made it, else NULL, and never makes it: a reader from the app's side (dm/peanuts/peanuts_local.c) may ask before the
 // start's environment holds DM_COOP, and dm_coop_node's pthread_once would then settle on "no node" for the whole run
 coop_node *dm_coop_node_made(void) { return atomic_load(&g_node_made); }
-int dm_coop_vfd(int fd) { coop_node *n = dm_coop_node(); return n && fd >= COOP_FD_BASE && coop_vnet_is(n, fd); }
+int dm_coop_vfd(int fd) { coop_node *n = dm_coop_node_made(); return n && fd >= COOP_FD_BASE && coop_vnet_is(n, fd); }
 // PEANUTS(upstream-candidate) begin: the module numbers socket errors as FreeBSD does (coop.h), the game reads them as Horizon numbers them, as Linux does (hle_net.c SK_ENETDOWN).
 // 1..34 are the same in both; FreeBSD's socket range 35..65 (EAGAIN .. EHOSTUNREACH) becomes Linux's, so an empty nonblocking receive is 11, not 35 (Linux's EDEADLK)
 static int bsd_to_linux(int e) {
