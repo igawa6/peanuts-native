@@ -57,6 +57,7 @@ first fights, the road into Colony 9 and the Commercial District, day to evening
   slows the boot's main thread. A cut of the read on core 2 would replace it.
 - **Open: save thumbnails are black.** `bfsgame00.tmb` (240x180 RGBA) holds 12 non-zero bytes.
 - **60 fps (Odin 2, 2026-12-03 and 2026-12-07):** 30 fps by default, 60 selectable (the reviewed 1.1.2 `fpslocker` rows in `game.tsv`). 60 fps is Turnip only on this device: on Turnip 27.0.0-R2 Colony 9 at the 60 cap holds 60 (median 60.0, p10 59.8 fps), while the Qualcomm system driver (676.0) holds about 48 (median 47.7, p10 39.5 fps; command recording bound, GPU busy 12 ms). The 30 cap is steady on both. Game speed is the same at both caps (minimap clock), audio had 0 underruns, PSS peaked at 3.83 GB.
+- **60 fps, dialogue and event scenes (Odin 2, Turnip 27.0.0-R2, 2026-12-15):** at the 60 cap an event scene ran 14 % faster than at 30 (Event Theatre, Chapter One "Shulk and Reyn": cut 1 to cut 7 in 32.1 s against 37.5 s), because the waits between lines and shots are counted in frames. Two `flag_cap_u8` rows hold event scenes and NPC talks at 30 under the 60 cap: the event-scene byte `fw::RenderParam::setEventScene` keeps (main+0x597d0), and the talk count `ControlInfo::addFieldTalkCount` keeps (main+0x12d690). With them the same event presented at 33.3 ms (p50 of 6,581 present intervals) under the 60 cap. Field play, battle, Visions and menus leave both at 0, so they stay at 60.
 - **GPU hang on the Adreno 840 (Turnip Gen8 V39-patched, driverVersion 0x06863063, 2026-12-12):** in the Colony 9 field
   the GPU stops in a late part of a normal frame (`GPU stall: ... 7 of 9 parts have a result; the first without one is part 8`,
   then `the present's submission returned -4 (the device is lost)`) and the game closes with "the GPU driver stopped
@@ -155,6 +156,7 @@ the user's request.
 ## Open
 
 - iPhone device testing, further story progression and saving / reloading.
+- 60 fps dialogue rows on a device: an NPC conversation (the talk count row) should present at 30 under the 60 cap, and field play and battle should stay at 60 with both rows. Only the Event Theatre event above ran with the rows.
 - Qualcomm system driver at 60 fps: about 48 fps on the Odin 2 (above), so 60 is offered as a Turnip result. Launch-1 shader parts are skipped on that driver (`Driver Build: 1a285a84ae`: no fast-linking graphics pipeline library, `V.gpl=0`, and `< 512.800` disables `DM_VK_PREWARM`), so pipelines compile during play.
 - Qualcomm system driver: the title screen draws wrong (the Monado and the wreck beside it show as scattered green and red patches; whole on Turnip). Characters, the field and battles draw right. Not yet bisected against dev alone (dev, dev with #1535, dev with #1536).
 - A first-boot crash, 1 of 3 boots on Turnip with a fresh cache: `SIGSEGV` at the end of a guest heap mapping (`addr=0x40f9400000 pc=sdk+0xc9e24 lr=main+0x70a6cc`, thread `CPU(3)`) about 3 s after the first frame; the next start ran. Not yet bisected against dev alone (dev, dev with #1535, dev with #1536).
