@@ -40,6 +40,7 @@ static _Atomic int g_prog_parts_calls = 0;
 static _Atomic uint64_t g_usleep_total_us = 0;
 
 static int gpl_on(void) { return g_gpl; }
+static int vka_classic_rp(void) { return 0; }
 static int VKA_ENV(const char *name, int def) {
     (void)def;
     if (!strcmp(name, "DM_VK_PSO_PREFETCH")) return atomic_load(&g_prefetch_mode);
