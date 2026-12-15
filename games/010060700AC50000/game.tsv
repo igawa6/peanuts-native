@@ -1,0 +1,57 @@
+# Game profile of Marvel Ultimate Alliance 3: The Black Order (Switch, 4.0.1 = v524288)
+# Format: see dm/games/README.md
+# PEANUTS: a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
+
+# ---- Identity ----
+title_id	010060700AC50000
+program_id	010060700AC50000
+
+# ---- App ----
+name	Marvel Ultimate Alliance 3: The Black Order
+ipa	MarvelUltimateAlliance3TheBlackOrder.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v524288	4.0.1	main=e853c44fdf18b88f435925ba22ead115	subsdk0=b9c00c0216af9b5b7f958ddbd25271c8	subsdk1=8d073b25b9abda677e6967cef9ef6070	sdk=b2872a7bcc589969fb7afb8e372414e4
+package	v524288
+shader_versions	v524288
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	SOUND/Stream_Voice.ktsl2stbin
+zip_store	.decal:.g1n:.g1t:.grass:.ktsl2asbin:.ktsl2stbin:.mp4:.pefc:.zl_
+
+# ---- Memory ----
+# Main requests pool − 65 MiB; its 0x6e00000 module image needs a larger reported used-memory value.
+mem_used	0x7400000
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+
+# ---- Default gates ----
+# The runs in README.md, "Tested on", were made with the epoch 2 defaults on (DM_VK_IMG_DEAD and DM_VK_TEX_LINGER_FRESH, the 0.2.1 Vulkan replay defaults) and
+# showed neither the dark screen nor the black flash. The memory keys above are profile_guess.py's rules, not a heap measurement (README.md)
+baseline	2
+
+# ---- Graphics / Vulkan / Turnip ----
+# The characters, NPCs and mansion draw inside SetRenderEnableConditional blocks whose counters the game's own GPU work writes; the replay decides those at record time, before the write, and leaves the G-buffer empty (black characters and mansion, correct depth). DM_VK_RC_GPU=1 decides them on the GPU, but needs VK_EXT_conditional_rendering, which the system Qualcomm driver does not have, so the profile evaluates no condition at all (AYN Thor, Android 13, Turnip 27.0.0-R2 and the system driver).
+render_cond	off
+
+# ---- Frame rate ----
+# No pacing row: the game calls nvnWindowSetPresentInterval(2) at startup and its own 30 fps limiter holds it there, so the host follows the
+# game and each frame stays two display refreshes (33.4 ms; AYN Thor, Turnip 27.0.0-R2, no mods, 2026-12-15: p99 33.46 ms, 0 dropped of 300).
+# present_interval display was tried and left out: on the plain game it makes the panel hold frames two refreshes and then three in turn
+# (p99 50.17 ms, 282-289 of 300 counted dropped against the 16.7 ms hold) for no fps gain, and it only pays with a player's own 60 FPS cheat,
+# which is not part of the profile. Such a player sets DM_PRESENT_INTERVAL=display in the game's env file (README.md, Frame rate).
+
+# ---- Recommended settings ----
+# PEANUTS: the same save draws the same picture on both drivers with render_cond off, and Turnip runs it far lighter (AYN Thor, Android 13, 2026-12-12): GPU busy p50 17.1-17.5 ms against 31.6 ms on the system driver, 30 fps and no dropped frames on both. README.md, Tested on
+recommend	driver.id=8	driver=18
+
+# ---- Shader split ----
+shader_groups	/UI/=ui /ACTION/=action /STAGE/=stage /SCENARIO/=scenario /AI/=ai /Effect/=effect /STAGE_GADGET/=stagegadget /SHADER/=shader /SOUND/=sound /EVENT/=event /MOVIE/=movie /DATA/=data /FONT/=font /glslc_capture/=runtime
+shader_note	Marvel Ultimate Alliance 3: The Black Order shaders (provisional profile)
