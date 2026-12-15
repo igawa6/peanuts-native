@@ -4,6 +4,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 ## Containers by engine
 
+### Larian LSPK packages and BSHD programs
+
+- **Symptom:** the split finds only the GLSLC outputs in `main`, while the game draws a black picture and reports missing vertex, pixel and compute shaders.
+- **Cause:** Larian's version 13 packages put their `LSPK` signature and 40-byte header at the end. Their LZ4-compressed file table names stored, zlib or LZ4 members, possibly across numbered continuation parts (`<stem>_1.pak`, ...). `.bshd` members start with a big-endian decoded length (top bit selects zlib) followed by a stage/range table; the NX stages are complete GLSLC outputs, while other platforms' compiled programs appear alongside them.
+- **Fix:** `dm/gfx/tools/ssr_lspk.py` (ported from `seedds/nxnative` commit `72047f1a`, MIT) reads the footer and index, validates member ranges and bounds decompression, and schedules balanced jobs for `.bshd` members while skipping non-shader packs and continuation parts. Each NX GLSLC stage is validated against its BSHD stage tag and paired via `#BSHD#var`. Detection follows the archive footer and compiled-stage magic with no title ID or archive-name gate.
+- **Check:** `dm/tools/tests/test_split_lspk.py` covers stored, zlib and LZ4 members, numbered parts, stage pairing, corrupt ranges/streams and job dispatch; `peanuts/tests/test_shader_readers.py` checks registry registration.
+- **Found on:** Divinity: Original Sin 2 - Definitive Edition (`010027400CDC6000`).
+
 ### Level-5 VFS3 shader objects
 
 <!-- PEANUTS(upstream-candidate): the Level-5 VFS3 reader, GitHub PR #230 -->
