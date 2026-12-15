@@ -21,6 +21,7 @@ import java.util.List;
  * missing &lt;profile's shader_map.tsv&gt; &lt;split's shader_map.tsv&gt; → "missing &lt;key=RomFS path, comma-separated&gt;" (ShaderLibs.missingSources; PEANUTS)
  * versions &lt;profile dir&gt; &lt;split's shader_map.tsv&gt; &lt;dump version&gt; → "versions &lt;absent keys or none&gt; | &lt;other listed versions&gt; | &lt;their keys&gt; | &lt;the log line or none&gt;" (PEANUTS)
  * addon &lt;missing&gt; &lt;absent&gt; &lt;add-ons&gt; &lt;listed versions, comma-separated or -&gt; &lt;dump version&gt; → "addon true|false" (ShaderLibs.addonCase; PEANUTS)
+ * elsewhere &lt;profile dir&gt; &lt;split's shader_map.tsv&gt; &lt;dump version&gt; → "elsewhere true|false" (ShaderLibs.sameShadersElsewhere; PEANUTS)
  * maylack &lt;profile dir&gt; &lt;dump version&gt;                 → "maylack &lt;keys, sorted, comma-separated&gt;" (ShaderLibs.mayLack; PEANUTS)
  * nonvn &lt;profile dir&gt;                                   → "nonvn true|false" (ShaderLibs.noNvnShaders; PEANUTS)
  * </pre>
@@ -128,6 +129,13 @@ public final class ShaderLibsJvmTest {
                 }
                 break;
             }
+            case "elsewhere":   // PEANUTS: a listed version with the profile's shaders at other places in its files
+                try {
+                    System.out.println("elsewhere " + ShaderLibs.sameShadersElsewhere(new File(a[1]), new File(a[2]), Long.parseLong(a[3])));
+                } catch (java.io.IOException e) {
+                    throw new RuntimeException(e);
+                }
+                break;
             default:
                 throw new IllegalArgumentException(a[0]);
         }
