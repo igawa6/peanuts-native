@@ -1,5 +1,5 @@
 // Where the game's picture lands on the display (vka_present.c present_one), pure so tests/t_android_input.c checks it with the launcher's twin (PictureFit.rect).
-// Fit (the default) keeps the crop's aspect ratio at the largest size that fits; stretch (DM_VK_STRETCH=1, Game settings › Display) fills the whole display, so a
+// Fit (the default) keeps the picture's aspect ratio (16:9, the console's screen whatever the crop's shape, or DM_VK_PICTURE_ASPECT's: vka_present.c) at the largest size that fits; stretch (DM_VK_STRETCH=1, Game settings › Display) fills the whole display, so a
 // 16:9 picture on a 4:3 or a 20:9 screen is drawn wider or taller than it is. size_pct (DM_VK_PICTURE_SIZE, the in-game panel's Picture size: 50..100, 100 the
 // default) then shrinks that rectangle about its own aspect, and the result sits at (place_x, place_y) of the free space in 1/10000 (nxhost_picture_place: 5000 centred)
 #pragma once

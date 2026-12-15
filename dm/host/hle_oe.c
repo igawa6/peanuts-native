@@ -16,6 +16,20 @@ int dm_opmode(void) {
     if (m < 0) { const char *e = getenv("DM_OPMODE"); int v = e ? atoi(e) : DM_GAME_OPMODE; int exp = -1; atomic_compare_exchange_strong(&g_opmode, &exp, v); m = g_opmode; }
     return m;
 }
+// OBS_OPMODE_SIZE: a game that fixes its render size in its code for both of the console's modes (Ben 10: Power Trip asks Unity for Screen.SetResolution(1024, 600, …) at
+// main+0x179494, whatever the mode) draws the same in docked mode. The profile's patches.py puts this gate where the size is in its two registers (the parameter's bits 0-4 the
+// width's, 5-9 the height's): in docked mode both become 1.5 times as large, as the console's own two modes are (1920x1080 and 1280x720), rounded to even; handheld keeps the
+// game's own. The game takes the size when it sets it (at its start), so a change of the mode shows at the next start
+static void opmode_size(uint64_t *r, int param) {
+    int rw = param & 31, rh = param >> 5 & 31;
+    if (rw > 28 || rh > 28 || dm_opmode() != 1) return;
+    uint32_t w = (uint32_t)r[rw], h = (uint32_t)r[rh];
+    if (!w || !h || w > 4096 || h > 4096) return;
+    uint32_t nw = (w * 3 / 2 + 1) & ~1u, nh = (h * 3 / 2 + 1) & ~1u;
+    r[rw] = nw; r[rh] = nh;
+    static _Atomic int said; if (!atomic_exchange(&said, 1)) LOG("oe: the game's own %ux%u in docked mode is %ux%u (1.5x, as the console's docked 1920x1080 is to its handheld 1280x720)", w, h, nw, nh);
+}
+__attribute__((constructor)) static void opmode_size_attach(void) { gate_obs_set(OBS_OPMODE_SIZE, opmode_size); }
 // ---------- System notification queue (AppletMessage): front end state changes → fetched by the game every frame with TryPopNotificationMessage ----------
 // Message numbers the host sends: 15 focus change, 30 operation mode change, 31 performance mode change, 300 graphics scale change (Switch 2 SDKs: the games' notification
 // handlers take 300 to oe::GetCurrentGraphicsScale, as 30 to GetOperationMode and 31 to GetPerformanceMode: Mario Kart World 1.8.0 main+0x29957b8, Ocarina of Time
