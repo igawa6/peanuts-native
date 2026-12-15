@@ -654,11 +654,13 @@ int nxhost_peanuts_haptic(float *amplitude, int *ms, int *respect_system, int *k
 static _Atomic int g_rt_state;   // 0 pending, 1 loaded, 2 no package, 3 pn_rt_create refused
 int nxhost_peanuts_rt_state(void) { return atomic_load(&g_rt_state); }
 
-// The running title, from the pack folder's name: the app's packs/<title ID>, or <title ID>-work/android-pack beside the dump. 0 when neither
+// The running title, from the pack folder's name: the app's packs/<title ID>, <title ID>-work/android-pack beside the dump, <build folder>/<title ID>/pack, or a build
+// with mods at <build folder>/<title ID>/mod-<hash>/pack (PEANUTS: three folders up; with two it was 0 there, and rt_scan_root then took the first package of a shared
+// root such as packs/peanuts, another title's companion: Let's Go Pikachu's for Brilliant Diamond with Luminescent Platinum on an AYN Thor). 0 when none
 static uint64_t rt_running_title(void) {
     const char *p = dm_module_dir(); if (!p) return 0;
     char buf[768]; snprintf(buf, sizeof buf, "%s", p);
-    for (int up = 0; up < 2; up++) {
+    for (int up = 0; up < 3; up++) {
         size_t l = strlen(buf); while (l && buf[l - 1] == '/') buf[--l] = 0;
         char *slash = strrchr(buf, '/'); const char *base = slash ? slash + 1 : buf;
         if (strlen(base) >= 16) { char *end; uint64_t t = strtoull(base, &end, 16); if (end - base == 16 && (*end == 0 || *end == '-')) return t; }
@@ -718,7 +720,10 @@ static int rt_scan_root(const char *root, uint64_t want, int allow_old, char *di
 }
 static int rt_find_package(char *dir, size_t n, uint64_t *title) {
     uint64_t want = rt_running_title();
-    char roots[3][512]; int nroots = 0;
+    char roots[4][512]; int nroots = 0;
+    // PEANUTS: the folder the launcher found this title's companion in (dev.peanuts.Companion.companionRoot): a build with mods in the build folder while the game's
+    // own pack, and so its companion, is in app storage (packs/peanuts), which none of the folders below reaches (peanuts-docs/reference/packing.md)
+    { const char *e = getenv("PN_COMPANION_ROOT"); if (e && *e) snprintf(roots[nroots++], sizeof roots[0], "%s", e); }
     snprintf(roots[nroots++], sizeof roots[0], "%s/../peanuts", dm_module_dir());
     // A code-mod build in the chosen build folder lives at <title>/mod-<hash>/pack. Its companion is still installed beside the
     // normal pack, at <title>/peanuts, not inside the variant. App-owned packs already share <packs>/peanuts through the first root.
