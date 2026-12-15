@@ -10,6 +10,7 @@ Written from a survey of the game files on macOS (Apple silicon) with `dm/games/
 - **12 minutes on Turnip 27.0.0-R2** (the same phone and driver, 2026-12-06, from an empty pipeline cache; Steven's house to a battle in Beach City and its level-up): no crash, 0 `[RED]` lines besides the expected stubs, 0 failed pipelines (148 graphics + 14 compute), median 60.0 fps over 49 readings (the lowest, 31.7, the second reading, while the empty cache filled), frame time p50 16.67 ms and p95 at most 19.3 ms, 30 of 43,486 frames dropped; footprint up to 2.32 GB, GPU memory up to 1.43 GB. One frame of 876 ms at 562 s, at the level-up after a battle: the game's main thread (748 ms) and a worker (624 ms) busy, the GPU idle, no new pipeline or texture upload.
 
 - **Qualcomm's driver** (the same phone, driver build `69e13475cb`, 2026-12-06, 12 minutes from an empty pipeline cache, ending in a battle on the boardwalk): no crash, 0 `[RED]` lines besides the expected stubs, 0 failed pipelines, median 60.0 fps over 49 readings (lowest 41), frame time p50 16.67 ms and p95 at most 18.7 ms, 83 of 43,488 frames dropped; footprint up to 1.82 GB, GPU memory up to 1.45 GB. The picture drew right by the screenshots (Steven Universe: Unleash the Light shows texture corruption on this driver; this game did not). **Battle input, not a fault:** in that run the owner once could pick a party member with A but then neither the stick nor A chose the highlighted target. It followed an A press sent through the live control file during the battle, which opened the item menu; in a second run on the same driver the owner played the same battle and its target selection worked.
+- **Plays for two hours with the 2 GB stack region** (the same phone and driver, 2026-12-11, 1 h 56 min (6,980 s) from the owner's own save and an empty pipeline cache, ended by quitting): no crash, 0 `[RED]` lines, 0 failed pipelines (225 graphics + 14 compute), 10 save commits, median 59.4 fps over 461 readings, frame time p50 16.83–16.85 ms (the panel at 120 Hz) and p95 at most 17.59 ms, 9,095 of 413,690 frames dropped; footprint up to 2.43 GB, GPU memory up to 1.36 GB. The stack region peaked at 144.5 MB with 15 stacks of 8 MB, past the 128.5 MB and 13 that the 256 MB region crashed at ([Thread stacks](#thread-stacks)). The longest frame, 674 ms at 6,780 s, was the game's main thread at a scene load, the GPU idle.
 - **Frame rate:** display pacing (FPS-METHODS.md method A), caps 30, 60, 90 and 120, default 60 ([Frame rate](#frame-rate)). Turnip 27.0.0-R2, caps set live: 60 fps median frame time 16.67 ms, p95 at most 16.69 ms; 30 fps median 33.34–33.35 ms, p95 at most 33.60 ms; 90 fps median 11.11 ms, p95 at most 11.14 ms; 120 fps median 8.42–8.94 ms, p95 up to 11.8 ms, 108–116 fps delivered (a ceiling). Game speed at 30, 90 and 120: normal, by the owner's eye on the device.
 
 ## Tested on
@@ -18,6 +19,7 @@ Written from a survey of the game files on macOS (Apple silicon) with `dm/games/
 |---|---|---|
 | AYN Thor (Adreno 740), Android 13 | Turnip 27.0.0-R2 (`git-2648b2059f`) | boots; 3 minutes, 60 fps, no crash, picture right |
 | AYN Thor (Adreno 740), Android 13 | Turnip 27.0.0-R2 (`git-2648b2059f`) | 12 minutes, 60 fps, no crash, picture right; one 876 ms hitch at a level-up |
+| AYN Thor (Adreno 740), Android 13 | Turnip 27.0.0-R2 (`git-2648b2059f`) | 1 h 56 min with the 2 GB stack region, 59.4 fps median, no crash, saves committed |
 | AYN Thor (Adreno 740), Android 13 | Qualcomm's driver, build `69e13475cb` | 12 minutes, 60 fps, no crash, picture right; battle target selection stopped responding once (open) |
 
 ## Builds
@@ -60,8 +62,19 @@ The base game alone (v0) is not listed: its build IDs were not surveyed.
 
 | Key | Value | Where it comes from |
 |---|---|---|
-| `mem_reserve`, `mem_alias`, `mem_stack`, `app_pool`, `sys_resource` | 4 GB block, 3.2 GB pool, no system resource | the survey's guess; the same values as Cuphead, Broforce, Return of the Obra Dinn and Blasphemous |
+| `mem_alias`, `app_pool`, `sys_resource` | 256 MB alias region, 3.2 GB pool (the default), no system resource | `sys_resource` from the NPDM; the alias region and pool are the survey's values, unchanged by the runs |
+| `mem_stack` | `0x80000000` (2 GB, Horizon's stack region for a 39-bit process) | the default 256 MB ran out after 57 minutes of play ([Thread stacks](#thread-stacks)) |
+| `mem_reserve` | `0x170000000` (5.75 GB block) | the default layout's 4 GB plus the stack region's extra 1.75 GB, so the heap region stays 3.25 GB |
 | `mem_used` | `0x5c00000` (92 MB) | the rewritten `main`, `subsdk0` and `sdk` come to 90.7 MB; `profile_guess.mem_used` (the image rounded to 2 MB, plus 4 MB), as Cuphead's 84 MB for its 80 MB |
+
+### Thread stacks
+
+[Thread stacks placed at random in the stack region](../../../peanuts-docs/reference/memory.md#thread-stacks-placed-at-random-in-the-stack-region): `nn::os::CreateThread` maps each thread's stack at a random address in the stack region and aborts when it finds no free place.
+
+- **The crash** (the 0.2.0 release, AYN Thor, Turnip, 2026-12-11, 57 minutes into a session): `CRASH sig=4 pc=main+0x1b6ca84`, the digest's "processor instruction this phone does not have". The instruction is the game's own trap (`0xe7ffdefe`) at the end of its `nn::diag` abort observer (`main+0x1b6ca60`, which prints `Assertion failure: ...`). The backtrace: `nn::os::CreateThread` (`sdk+0x90194`) → `ThreadManager::CreateThread` (`sdk+0x919c4`) → the alias-stack mapper, whose search for a free place returned none (`sdk+0x918d4`) → `OnAssertionFailure` → `InvokeAbortObserver`.
+- **Why:** the stack region was the default 256 MB. Unity's player gives its worker threads 8 MB stacks. The game makes them in bursts at scene loads: 6 were alive after loading and 13 at the crash: 44 stacks, 128.5 MB, placed at random with guard pages, left no 8 MB gap. The `MapMemory` / `UnmapMemory` lines of the stack region in the log show it.
+- **Fix:** `mem_stack 0x80000000`, Horizon's 2 GB, with `mem_reserve` 1.75 GB larger so that the heap region keeps its 3.25 GB.
+- **Checked** (Turnip 27.0.0-R2, 2026-12-11, 1 h 56 min, no crash): 8 stacks of 8 MB stay alive for most of the session; bursts at scene loads took them to 10 at about 99 minutes and to 15 (46 stacks, 144.5 MB) at 116 minutes, more than the 256 MB region held when it crashed.
 
 ## Open
 
