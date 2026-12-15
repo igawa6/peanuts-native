@@ -459,6 +459,31 @@ def codeOf = { String game -> new File(repo, "dm/games/$game/patches.py").isFile
 def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), '', cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), aspectUntestedOf(g), fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), localPlayOf(g), androidThreadTuningOf(g), opModeOf(g), codeOf(g), ueMallocOf(g), screenModeFreeOf(g), screenModeHandheldOf(g), screenModeNoteOf(g), firmwareFontsOf(g), fpsLockOf(g), drsFloorOf(g), onlinePlayOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then local_play (Profile.localPlay), then android_thread_tuning (Profile.threadTuning), then op_mode and whether the profile has code (Profile.handheld, Profile.code; a build kit's added game, Kits.overlay), then ue_malloc (Profile.ueMalloc, DM_UE_MALLOC), then screen_mode_free, screen_mode_handheld, screen_mode_note and needs_firmware_fonts (columns 50-53), then the engine frame-limit rows (Profile.fpsLocks, column 54), then the dynamic-resolution floor rows (Profile.drsFloors, column 55)
 def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
 
+// PEANUTS begin: Remote Play (experimental; src/remoteplay/java/dev/nxnative/android/RemotePlay.java): the game streamed to a Moonlight client on the local network,
+// its controller the next player. Only with -PremotePlayAar=<moonlighthost-release.aar>: the GameStream host library (github.com/rasulnurmamedow/moonlight-host-android,
+// GPL-3.0) built as an AAR, which this repository does not carry, so the default build and the release have none of it (src/remoteplay-off's stub, no permissions).
+// Its service and permissions (src/remoteplay/AndroidManifest.xml) go into a copy of the build types' manifest overlay (src/ondevice), which takes one file
+def remotePlayAar = providers.gradleProperty('remotePlayAar').getOrNull()
+def remotePlayManifest = null
+if (remotePlayAar) {
+    if (!file(remotePlayAar).isFile()) throw new GradleException("remotePlayAar: no file $remotePlayAar")
+    def extra = file('src/remoteplay/AndroidManifest.xml').text
+    def perms = extra.readLines().findAll { it.contains('<uses-permission ') }.join('\n')
+    def services = extra.readLines().findAll { it.contains('<service ') }.join('\n')
+    def base = file('src/ondevice/AndroidManifest.xml').text
+    if (!base.contains('<application>') || !base.contains('</application>')) throw new GradleException('src/ondevice/AndroidManifest.xml: no <application> block for Remote Play')
+    remotePlayManifest = layout.buildDirectory.file('generated/remoteplay/AndroidManifest.xml').get().asFile
+    remotePlayManifest.parentFile.mkdirs()
+    remotePlayManifest.text = base.replaceFirst('<application>', java.util.regex.Matcher.quoteReplacement(perms + '\n    <application>')).replaceFirst('</application>', java.util.regex.Matcher.quoteReplacement(services + '\n    </application>'))
+    dependencies {
+        implementation files(remotePlayAar)
+        implementation 'org.bouncycastle:bcprov-jdk15on:1.68'   // the library's TLS server for client certificates of any key usage (Moonlight for iOS / Switch)
+        implementation 'org.bouncycastle:bctls-jdk15on:1.68'
+        implementation 'com.google.zxing:core:3.5.3'   // the play-together Wi-Fi's QR code (RemoteHotspot; Apache-2.0)
+    }
+}
+// PEANUTS end
+
 android {
     namespace 'dev.nxnative.android'
     compileSdk 36
@@ -525,11 +550,12 @@ android {
             res.srcDirs += 'src/variant-test/res'
             java.srcDirs += 'src/ondevice/java'
             java.srcDirs += '../../dm/third_party/mistel/java'   // PEANUTS: Mistel's MIT library for .mncf cheat files, shipped unchanged (dm/third_party/mistel/README.md)
+            java.srcDirs += remotePlayAar ? 'src/remoteplay/java' : 'src/remoteplay-off/java'   // PEANUTS: Remote Play (experimental), see remotePlayAar
         }
         if (nxApp == 'peanuts') { release { res.srcDirs += 'src/peanuts/res' }; debug { res.srcDirs += 'src/peanuts/res' } }   // PEANUTS: peanut icon/background overlay (a build type's res overrides main's by name)
         // The service and its permissions, merged over the main manifest (a build type's manifest is an overlay)
-        release { manifest.srcFile 'src/ondevice/AndroidManifest.xml' }
-        debug { manifest.srcFile 'src/ondevice/AndroidManifest.xml' }
+        release { manifest.srcFile remotePlayManifest ?: 'src/ondevice/AndroidManifest.xml' }   // PEANUTS: remotePlayManifest
+        debug { manifest.srcFile remotePlayManifest ?: 'src/ondevice/AndroidManifest.xml' }
     }
     signingConfigs {
         if (nxRelease) live { storeFile file(signStore); storePassword signPass; keyAlias signAlias; keyPassword signPass }
