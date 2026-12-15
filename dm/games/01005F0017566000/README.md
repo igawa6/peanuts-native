@@ -2,7 +2,7 @@
 
 ## Status
 
-Two Android runs on the head build, continuing the test app's save, reached the opening Earth intro and the station opening scene. One ran on the Qualcomm system driver and one on Turnip v26.3.0-R6-OneUI; each started from a fresh shader cache. Neither run showed a CRASH, a `[RED]` line, a missing shader or a visibly wrong picture in the scenes reached. Player control and gameplay past the opening were not reached.
+Two Android runs on the head build, continuing the test app's save, reached the opening Earth intro and the station opening scene. One ran on the Qualcomm system driver and one on Turnip v26.3.0-R6-OneUI; each started from a fresh shader cache. Neither run showed a CRASH, a `[RED]` line, a missing shader or a visibly wrong picture in the scenes reached. The author also played manually on the same Tab S9+ (Turnip v26.3.0-R6-OneUI) for 13.7 minutes (24,600 frames) at a locked 30.0 fps with no dropped frames and no crash; GPU busy p50 was 4.3 ms per frame.
 
 The game keeps its own 30 fps (present interval 2); the profile adds no frame-rate keys. The Turnip session report measured 30.0 fps average and 22 fps 1% low over 1 minute (2 stutters, SoC peak 58 C). The system-driver run ended before a session report was written; its 300-frame windows measured a 30 fps median (minimum 25.8 fps) over 0.8 minute. These windows include loading and opening sequences; they are not a gameplay measurement.
 
@@ -48,8 +48,8 @@ Both drivers reached the frame loop with this layout; no memory error or crash w
 
 ## Open
 
-- Only the opening Earth intro and station opening scene were reached on the final runs. Player control, saving and loading, later scenes and full gameplay remain untested.
-- Frame-loop runs lasted 0.8 minute (system) and 1.0 minute (Turnip), including loading and opening sequences; the 10-minute gameplay Tier B run and the target of a gameplay smoke route were not reached.
+- The final bring-up runs reached the opening Earth intro and station opening scene; the author's manual session played 13.7 minutes past the opening. Saving and loading, later scenes and full gameplay remain untested.
+- Frame-loop bring-up runs lasted 0.8 minute (system) and 1.0 minute (Turnip), including loading and opening sequences; the manual session ran 13.7 minutes on Turnip. A 10-minute gameplay Tier B run on the system driver and the target of a gameplay smoke route were not reached.
 - The memory rows are unmeasured guesses (no heap check on Windows and no memory measurement). The profile keeps the game's old default gates (no `baseline` row); the current defaults were not checked.
 - `smoke.tsv` was written from the manual system and Turnip runs and has not yet been replayed by `peanuts/scripts/device_smoke.py`.
 - Turnip v26.3.0-R6-OneUI and the system driver were run; other Turnip builds and the other language options were not tested.
