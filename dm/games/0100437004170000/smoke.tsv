@@ -1,0 +1,7 @@
+# Android: from a save with one character and one universe: any button at the title, then A on Play, on the character and on the universe (twice: the list ignores the first while it opens), into Squire's Knoll (in the world by 65 s on an AYN Thor).
+android_save	continue
+android_keys	f700:A~.19,f900:A~.19,f1050:A~.19,f1200:A~.19,f1350:A~.19
+android_secs	110
+android_reach	2400@95
+android_window	70	30
+android_shots	75,105
