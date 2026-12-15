@@ -61,6 +61,9 @@ static uint64_t fnv(const void *p, size_t n, uint64_t h) {
 
 typedef struct { uint8_t md[6][8]; uint8_t n, fs_variant, alpha_func, a2c, samples, depth_clamp, poly_mode, pad; uint32_t vin_u, vin_s; } prec;
 _Static_assert(sizeof(prec) == 64, "prec is a file record");
+typedef struct { prec p; uint64_t tex_u[5], tex_s[5]; } lrec;
+typedef struct { uint64_t magic, rec_size; } plearn_hdr;
+#define PLEARN_MAGIC 0x3350524750544e50ull
 
 static size_t g_npairs = 0, g_nlearn = 0;
 static uint64_t *g_pl_set = NULL;
