@@ -2736,6 +2736,16 @@ static isnap g_ia;   // the last direct indexed draw drawn alone that a run coul
 static struct { int open; isnap base; VkPipeline ipipe; uint32_t wv, wp; VkDeviceSize win_v, win_p; uint32_t *args, *table, n; uint64_t mark;
     // the fast join (inst_fast): the moved block's uniform slots and their addresses at the run's first draw, the state generation, the draw's own records
     int fast, iv, ip; vka_range uv, up; uint32_t gen; uint64_t ibuf; int32_t prim, itype; int has_rt, has_sc; p_set_rt rt; p_scissor sc; } RUN;
+
+// The targets kept here (the pass, the pending clears, the narrowed-area misses, the instanced run) move to the new table of copies (vka_exec.c rt_own)
+void vka_rp_rt_rehome(const tex_t *(*keep)(const tex_t *)) {
+    p_set_rt *targets[] = { &R.rt, &PC.rt, &g_miss_rt, &RUN.rt };
+    for (size_t j = 0; j < sizeof targets / sizeof targets[0]; j++) {
+        p_set_rt *rt = targets[j];
+        for (int i = 0; i < 8; i++) rt->color[i] = keep(rt->color[i]);
+        rt->depth = keep(rt->depth);
+    }
+}
 static uint64_t g_inst_runs, g_inst_joined, g_inst_falls, g_inst_fast;
 static int inst_snap(isnap *s, VkPipeline p, VkBuffer ib, VkDeviceSize io, VkIndexType it, const p_draw_idx *di, const vka_dstate *d) {
     if (g_w.n > 64) return s->valid = 0;
