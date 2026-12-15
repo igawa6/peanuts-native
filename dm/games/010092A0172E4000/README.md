@@ -22,18 +22,32 @@ Adreno 830v1 (Snapdragon 8 Elite), 15.1 GiB RAM, Android 17 (SDK 37), 144 Hz pan
 Gen8 V39-patched, Mesa 27.0.0-devel (git-2648b2059f), Vulkan 1.4.367 (the Qualcomm system driver
 did not run). Build `main=c4067e8cb3258656d8e9b448ee31aa38`, app 1.3.16.
 
+| Run | Cap | Windows | p50 | p95 | GPU p50 | fps median |
+|---|---|---|---|---|---|---|
+| 2026-12-16, one run, caps switched from the panel | 30 | 26 | 33.33 ms | 36.81 ms | 12.59 ms | 29.9 |
+| same run | 60 | 15 | 16.67 ms | 18.28 ms | 8.10 ms | 59.7 |
+| same run | 90 | 26 | 11.11 ms | 12.21 ms | 7.67 ms | 89.3 |
+| same run | 120 | 40 | 8.34 ms | 10.22 ms | 6.63 ms | 115.8 |
+
+One 518 s run, 107 five-second windows, the cap changed live from the panel between them (the log's
+`main: frame limit N fps` lines mark each). Every cap held its own frame time (1/30, 1/60, 1/90 and
+about 1/120 s), with no `held at 30 while the device is hot` line and thermal status 0 throughout, so no
+window had to be dropped. Frame generation was off (`DM_LSFG=0`); instant replay was on and cost 0.5-1.2
+ms a frame in this run. The 120 cap's 22 % dropped frames (median 67 of 300) are frames that arrived late
+for the 8.3 ms window, not a lower cap.
+
+The whole run before it, 816 s at one cap:
+
 | Run | Cap | Length | Frames | p50 | GPU p50 | Average |
 |---|---|---|---|---|---|---|
 | 2026-12-16, gameplay | 120 | 816 s | ~70,500 | 8.33-8.40 ms | 5.1-6.3 ms | 87.7 fps, 13.9 W |
 
-The 120 cap held: 32 of the run's 160 five-second windows averaged 110 fps or more and 43 more were
-between 90 and 110; the window the launcher logged says `window 120 fps, panel 143.98 Hz`. The
-windows under 60 fps are the shader-learning stretch at the start (the first 300 frames p99 159.77
-ms) and the last ~50 windows, after the phone reported thermal status 1 (SoC peak 105 °C), where the
-GPU time goes from 5.5 to 10.9-13.1 ms. Memory: footprint 1,759-1,904 MiB. 353 stutters, mostly in
-the shader-learning and thermal stretches. Instant replay was on for the whole run and cost 4-5 ms
-a frame (its CPU 4-5 ms), which is more than half the 120 fps frame budget: a run with it off is not
-measured yet.
+Prepare on the phone: 7 min 27 s for 32,118 shaders (1,652 of 236,434 pak members read, the split
+targeted by the profile's `shader_map.tsv`, its tables `the profile's, byte for byte` in the split log),
+`runtime shaders: 0 missing from the pack`.
+
+Memory: footprint 1,759-1,904 MiB in the 120 run. 353 stutters, mostly in the shader-learning stretch
+and the last ~50 windows of the 120 run, after thermal status 1 (SoC peak 105 °C, GPU 5.5 -> 10.9-13.1 ms).
 
 The nx2android runs this profile was derived from:
 
@@ -70,14 +84,16 @@ mapped 3.00 GB (application pool 3.21 GB). 55 alias stale reads remain.
   cooked-package path and found 32,118 shaders (geometry 81, pixel 24,779, vertex 5,087, compute
   2,171; sources: game 29,531, global 1,565, engine 1,022; 5,087 variation pairs) and its four tables
   are byte for byte the ones here, so the tables are this repository's own output and not the
-  port's. It wrote `shader_files.tsv` (one row, `Nuts/Content/Paks/Nuts-Switch.pak`). What is not
-  tested is the phone's own targeted split from those files.
+  port's. It wrote `shader_files.tsv` (one row, `Nuts/Content/Paks/Nuts-Switch.pak`). On the phone the
+  same split reads 1,652 of the pak's 236,434 members (the ones `shader_map.tsv` names) and writes
+  `its tables are the profile's, byte for byte` (split log, 2026-12-11), then packs 32,118 shaders in
+  7 min 27 s with `runtime shaders: 0 missing`.
 - **sRGB present path.** In the nx2android source the sRGB fallback never ran for a normal game
   frame (`im_meta_srgb` stays 0 because the frame goes through `present_one()`), so the picture can
   be lighter than it should be. Whether Peanuts' Android present path needs the same fix is unmeasured.
 - **`mem_used`.** Left at 64 MB. If `nnMain` returns at once, the three modules are larger than the
   default and this key has to be set (the Hyrule Warriors: Age of Calamity case in `dm/games/README.md`).
-- **The game's own timing at 120** was not checked frame by frame; the run's animation looked right
-  to the player but a side-by-side with the 60 cap is not recorded.
-- **Instant replay on.** The 120 cap run had it on (4-5 ms a frame, more than half the 8.3 ms budget);
-  a run with it off, and the shader-learning stretch measured again on a second launch, are not done.
+- **The game's own speed at each cap** was not timed: the animation looked right to the player at 120
+  and 30, but 10 game seconds against 10 s of clock is not recorded for any cap.
+- **The dropped frames at 120** (median 67 of 300) are counted, not explained: whether they are the
+  replay worker's 10-20 ms frames or the engine's own 8.3 ms misses is not traced for this title.
