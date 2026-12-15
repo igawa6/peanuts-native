@@ -1,6 +1,6 @@
-# Game profile — Pummel Party (Rebuilt Games), Switch v65536 over the base game, Unity 2021.3.30f1 IL2CPP, SDK 16.2.4, NVN, FMOD.
-# Written from the survey of the game files with dm/games/profile_guess.py and the shader split of the RomFS; not yet run on a device (no heap check, no frame-rate measurement).
-# Format: see dm/games/README.md
+# PEANUTS: new profile (not in Banana Native). Pummel Party (Rebuilt Games), update v65536 over the base game, display version 1.14.1i (the phone launcher's reading; the dump has no control data), Unity 2021.3.30f1 IL2CPP, SDK 16.2.4, NVN, FMOD.
+# PEANUTS: started from the survey of the game files with dm/games/profile_guess.py and the shader split of the RomFS. Run on an OPPO OPD2409 (Turnip Gen8 V39-patched) on 2026-12-16: boots, plays, 120/90/60/45/30 caps hold their rates. The heap check did not run, so the memory keys are the survey's guess.
+# PEANUTS: Format: see dm/games/README.md; the measurements and what is still open are in README.md beside this file.
 
 # ---- Identity ----
 title_id	01007BA01B9B2000
@@ -12,8 +12,8 @@ ipa	PummelParty.ipa
 app_category	public.app-category.action-games
 
 # ---- Versions ----
-# The dump folder has no control data (NACP), so the display version is unknown; v65536 is the package the dump holds.
-build	v65536	?	main=7fb67aa2d2f63b26771aee34ba520572	subsdk0=091bc184412bfb0ec5e395eafa4f7dd1	sdk=12f161039300861f1054371f0e36b8c9
+# Display version from the phone launcher's copy of the package's control data (the dump folder here has no NACP).
+build	v65536	1.14.1i	main=7fb67aa2d2f63b26771aee34ba520572	subsdk0=091bc184412bfb0ec5e395eafa4f7dd1	sdk=12f161039300861f1054371f0e36b8c9
 package	v65536
 shader_versions	v65536
 
@@ -43,7 +43,8 @@ shader_note	Pummel Party shaders
 
 # ---- Frame rate ----
 # Unity 2021.3.30f1 steps by elapsed time (Time.deltaTime); default present interval 1 (60 fps). Display pacing with the host frame limit, up to 120,
-# offered where the display has that rate. Not measured on a device yet.
+# offered where the display has that rate. Measured on an OPPO OPD2409 (Turnip Gen8 V39-patched, 2026-12-16): the caps 120, 90, 60, 45 and 30 each held their
+# rate in frame time (p50 8.33 / 11.11 / 16.67 / 22.22 / 33.33 ms) and were switched live in the in-game panel. Game speed per cap was not measured.
 present_interval	display
 fps_limit	60
 fps_limit_max	120
