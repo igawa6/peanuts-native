@@ -34,7 +34,7 @@ too.
 
 ## Supported games
 
-Peanuts Native 0.2.2.1 includes 197 games. The list, with each game's title ID, the game update it needs, whether it has a
+The list of games, with each game's title ID, the game update it needs, whether it has a
 companion and who brought it, is on its own page: [Supported games](peanuts-docs/players/supported-games.md).
 
 0.2.2.1 was checked on an AYN Thor (Adreno 740): a build from scratch of DAVE THE DIVER, the game 0.2.2 stopped at "Making shaders for this phone", made its shaders and finished. 0.2.2 was checked there before: the update from 0.2.1 kept every build kit and the games' history, and Super Mario Odyssey and Mario Kart 8 Deluxe were played at 60 fps along their whole test route.
