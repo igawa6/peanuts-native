@@ -56,7 +56,7 @@ About 33 songs play an H.264 movie for the whole song, with the singers drawn ov
 
 - Gaikotsu Gakudan to Riria (two 1280x720 movies at once) is the one where it shows. Measured in 9 plays at 60 fps, not recorded, as how late each stage picture was against the movie's first: in 4 the lateness rose by 3 to 8 s in the movie's heavier stretches (about 100-130 s, 160 s and 190 s into it) and fell again as the game caught up; in the other 5 (one of them with a host change that made it worse) the decoder ran at 0.4-0.7 times the movie's speed for long stretches, up to about 107 s behind. Which plays do that was not found. The player saw the same: the stage freezing, then speeding up.
 - Decorator (one 1280x720 movie): all its pictures every time, 2-6 ms each on average; the player saw the singers freeze for a moment before some cuts and slide a little on the platform. Not measured.
-- Not the cause, measured by that lateness: the GPU hang fix, the resolution, the runner's screenshots. A screen recording of the phone uses the same video hardware and makes it about twice as bad, so a film made on the phone overstates it. Tried in the host and no help: feeding the decoder ahead (worse), more packets inside the decoder, telling it the frame rate (60), and earlier, judged by picture counts only, its low latency mode, an operating rate and Android's software decoder (slower).
+- Not the cause, measured by that lateness: the GPU hang fix, the resolution. A screen recording of the phone uses the same video hardware and makes it about twice as bad, so a film made on the phone overstates it.
 - The Motorola Signature (`c2.qti.avc.decoder`, about 1.5 ms a picture) and the S20 held to 30 fps (6 ms) keep up.
 
 Left as it is. Two ways out, neither taken:
