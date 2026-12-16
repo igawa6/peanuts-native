@@ -211,6 +211,7 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | [New Pokemon Snap](0100F4300BF2C000/README.md) | `0100F4300BF2C000` | v0 | 10 | Bandai Namco nu/nv, Wwise | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [NieR:Automata The End of YoRHa Edition](010056B015FE8000/README.md) | `010056B015FE8000` | 1.0.2, 1.0.3 | 12.3.9 | PlatinumGames' engine | NVN |
 | [NieR:Automata The End of YoRHa Edition, Asian release](0100B8E016F76000/README.md) | `0100B8E016F76000` | 1.0.3 | 12.3.9 | PlatinumGames' engine | NVN |
+| [Nine Sols](0100D810170D0000/README.md) | `0100D810170D0000` | 1.5 | 18.3.2 | Unity 2022.3.33f1 IL2CPP, FMOD, Wwise | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [No More Heroes 3](01007C600EB42000/README.md) | `01007C600EB42000` | 1.1.1 | 10.4.1 | Unreal Engine 4.26 / 4.27 | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [OCTOPATH TRAVELER](010057D006492000/README.md) | `010057D006492000` | 1.0.5 | 3.5.1 | Unreal Engine 4.18 | NVN |
 | [Octopath Traveler 0](01005270232F2000/README.md) | `01005270232F2000` | 1.0.5 | 19.3.13 | Unreal Engine 5 | NVN |
