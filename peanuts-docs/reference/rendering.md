@@ -172,6 +172,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** an image slot the shader declares as uint / int now gets a view of the same texel size in that class (`img_fit` in `nvn_mtl.m`). The format-view usage costs lossless compression, so a texture gets it only when a shader needs such a view: it is upgraded (copied into a texture with the usage) before the next draw pass opens, as the copy cannot run inside the draw's own pass; until then that one draw reads it as before.
 - **Found on:** [FINAL FANTASY TACTICS - The Ivalice Chronicles](../../dm/games/010038B015560000/README.md): the last passes have no render target; fragment shaders composite each UI layer into the window texture with image stores, blending in software (`uirender.tec`, `4cf1975ed1e36590`).
 
+### A samplerless texture query uses the wrong SPIR-V image type
+
+- **Symptom:** SPIR-V validation rejects an image load used by a samplerless texture size or sample-count query.
+- **Cause:** The query can reuse a descriptor that a sampling operation declares as a separate image. The query tried to load a sampled-image value through a pointer to that separate image.
+- **Fix:** Load the descriptor's declared image type for the samplerless query. Keep descriptor indexing and non-uniform decoration on that load. The other query and sampling paths keep their original code.
+- **Found on:** Apollo Justice: Ace Attorney Trilogy (`010020D01B890000`, update 1.0.1), where validation rejected 30 vertex shaders.
+
 ### Shader images read in the format the shader declares (Android)
 
 <!-- PEANUTS: an entry of this fork. -->

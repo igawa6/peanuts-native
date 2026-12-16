@@ -1693,9 +1693,8 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
             int srcIndex = 0;
 
             SamplerDeclaration declaration = context.Samplers[texOp.GetTextureSetAndBinding()];
-            SpvInstruction image = GenerateSampledImageLoad(context, texOp, declaration, ref srcIndex);
+            SpvInstruction image = GenerateQueryImageLoad(context, texOp, declaration, ref srcIndex);
 
-            image = context.Image(declaration.ImageType, image);
 
             SpvInstruction result = context.ImageQuerySamples(context.TypeS32(), image);
 
@@ -1709,9 +1708,8 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
             int srcIndex = 0;
 
             SamplerDeclaration declaration = context.Samplers[texOp.GetTextureSetAndBinding()];
-            SpvInstruction image = GenerateSampledImageLoad(context, texOp, declaration, ref srcIndex);
+            SpvInstruction image = GenerateQueryImageLoad(context, texOp, declaration, ref srcIndex);
 
-            image = context.Image(declaration.ImageType, image);
 
             if (texOp.Index == 3)
             {
@@ -2447,18 +2445,41 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
             }
         }
 
+        private static SpvInstruction GenerateQueryImageLoad(CodeGenContext context, AstTextureOperation texOp, SamplerDeclaration declaration, ref int srcIndex)
+        {
+            // A samplerless query can share a separate image declared by a sampling operation.
+            if (declaration.IsSeparate && !texOp.IsSeparate)
+            {
+                SpvInstruction pointer = GenerateTexturePointer(context, texOp, declaration, ref srcIndex);
+                SpvInstruction image = context.Load(declaration.ImageType, pointer);
+                if (declaration.IsIndexed)
+                {
+                    MarkNonUniform(context, image, declaration.IsShaderIndexed);
+                }
+
+                return image;
+            }
+
+            return context.Image(declaration.ImageType, GenerateSampledImageLoad(context, texOp, declaration, ref srcIndex));
+        }
+
+        private static SpvInstruction GenerateTexturePointer(CodeGenContext context, AstTextureOperation texOp, SamplerDeclaration declaration, ref int srcIndex)
+        {
+            if (!declaration.IsIndexed)
+            {
+                return declaration.Image;
+            }
+
+            SpvInstruction textureIndex = context.Get(AggregateType.S32, texOp.GetSource(srcIndex++));
+            SpvInstruction pointer = context.AccessChain(declaration.SampledImagePointerType, declaration.Image, textureIndex);
+            MarkNonUniform(context, pointer, declaration.IsShaderIndexed); // PEANUTS: always
+            return pointer;
+        }
+
         private static SpvInstruction GenerateSampledImageLoad(CodeGenContext context, AstTextureOperation texOp, SamplerDeclaration declaration, ref int srcIndex)
         {
-            SpvInstruction image = declaration.Image;
+            SpvInstruction image = GenerateTexturePointer(context, texOp, declaration, ref srcIndex);
             bool imageIndexed = declaration.IsIndexed;
-
-            if (imageIndexed)
-            {
-                SpvInstruction textureIndex = context.Get(AggregateType.S32, texOp.GetSource(srcIndex++));
-
-                image = context.AccessChain(declaration.SampledImagePointerType, image, textureIndex);
-                MarkNonUniform(context, image, declaration.IsShaderIndexed); // PEANUTS: always
-            }
 
             if (texOp.IsSeparate)
             {
