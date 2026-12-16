@@ -56,6 +56,7 @@ NXHOST_API int nxhost_touch_controls_set(const nxhost_touch_control *c, int n);
 NXHOST_API bool nxhost_motion_start(void);
 NXHOST_API void nxhost_motion_stop(void);
 NXHOST_API void nxhost_motion_sens(float factor);   // the in-game panel's Motion sensitivity, live (1 = the real turn)
+NXHOST_API void nxhost_motion_mount(const char *spec);   // the device's own sensors: the IMU's mounting relative to its screen, a signed permutation like "x,-z,y" (Settings › Controls › Sensor orientation; DM_MOTION_MOUNT sets the start value)
 NXHOST_API void nxhost_motion_rotation(int rotation);   // Display.getRotation() (Surface.ROTATION_0..3), on every configuration change
 
 // ---- Rumble ----

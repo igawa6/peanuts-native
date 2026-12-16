@@ -91,6 +91,9 @@ final class Native {
     /** The in-game panel's Motion sensitivity, live (a factor: 1 = the real turn). */
     static native void motionSens(float factor);
 
+    /** The device's own gyroscope and accelerometer (dm_motion_set_switch): the IMU's mounting relative to its screen, a signed permutation like "x,-z,y", live. */
+    static native void motionMount(String spec);
+
     /** Display.getRotation(). */
     static native void motionRotation(int rotation);
 

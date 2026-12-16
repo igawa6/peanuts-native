@@ -196,6 +196,17 @@ public final class LibrarySettings {
         PUi.Setting quick = new PUi.Setting(a, "", "Quick menu button", null).chevron(a).value(QuickButton.label(a));
         quick.view.setOnClickListener(v -> QuickButton.row(a, () -> quick.value(QuickButton.label(a))));
         card.addView(quick.view);
+        // The device's own IMU relative to its screen (PeanutsPrefs.motionMount; SettingsSections puts the row under Controls › Motion)
+        PUi.Setting mount = new PUi.Setting(a, "", "Sensor orientation", null).chevron(a)
+                .value(PeanutsPrefs.MOUNT_NAMES[Math.max(0, PeanutsPrefs.motionMountIndex(a))]);
+        mount.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> new Sheet(a).setTitle("Sensor orientation")
+                .setSingleChoiceItems(PeanutsPrefs.MOUNT_NAMES, PeanutsPrefs.motionMountIndex(a), (d, w) -> {
+                    PeanutsPrefs.motionMount(a, PeanutsPrefs.MOUNT_SPECS[w]);
+                    mount.value(PeanutsPrefs.MOUNT_NAMES[w]);
+                    d.dismiss();
+                })
+                .setNegativeButton("Cancel", null).show()));
+        card.addView(mount.view);
         // The app's own update (dev.peanuts.update.Updates; SettingsSections puts the rows under App › Updates): a newer version that is known, and what this one brought
         if (dev.peanuts.update.Updates.offer() != null) {
             PUi.Setting up = new PUi.Setting(a, "", "App update", Haptics.on(Haptics.Word.TICK, v -> UpdatePage.open(a))).chevron(a);
