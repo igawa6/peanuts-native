@@ -1,0 +1,12 @@
+# Android: fresh save through the brightness screen and its Yes, the opening movie (skipped), Press any button, the EULA, privacy and data analysis
+# policies, New Game and the intro movie (skipped), then the prologue movie, which plays to its end, and Haro's briefing to the Break Out mission:
+# play from about frame 22,900 (392 s), the GM on foot in the canyon with the movement tutorial up (AYN Thor, Turnip, 2026-12-10).
+# A only until the title menu is passed (a Down there would leave New Game). From frame 6000 each A follows a Down: the two "Select a response"
+# choices start with no answer picked, and the player name screen opens on its text field, where A would open the keyboard (an input box a
+# route cannot answer): Down moves to Confirm Player Name with the default name, then A, Yes, the first save slot, Yes and OK.
+android_save	new
+android_keys	f900:A~0.3*17/300,f6000:Down*62/300,f6015:A~0.3*62/300
+android_secs	450
+android_reach	24000@430
+android_window	415	30
+android_shots	250,440
