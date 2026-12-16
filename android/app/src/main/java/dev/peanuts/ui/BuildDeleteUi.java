@@ -134,7 +134,7 @@ public final class BuildDeleteUi {
 
     /**
      * The question for one game, then the deletion: what goes with its size, the .nup as a tick box when Build made it, Cancel focused. closed: what to do once
-     * the files went (the sheet that asked closes), or null
+     * the files went (the game page that asked draws again), or null
      */
     static void delete(Activity a, LibraryScanner.Title t, Runnable closed) {
         String why = busy(a, t.titleId, t.name);

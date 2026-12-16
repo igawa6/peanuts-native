@@ -1169,8 +1169,8 @@ public final class GameSheet {
             again.setEnabled(!building);
         }
         // Delete the build (BuildDeleteUi, BuildFiles): the build's files out of the storage and the game back to one to build, as before its first Build
-        if (ready) {
-            View del = PUi.button(a, "Delete the build…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> BuildDeleteUi.delete(a, title, () -> { if (dialog != null) dialog.dismiss(); })));
+        if (title.status == LibraryScanner.Status.READY) {
+            View del = PUi.button(a, "Delete the build…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> BuildDeleteUi.delete(a, title, this::refresh)));
             del.setEnabled(!building);
             PUi.add(box, del, 4, PUi.wrap());
         }
