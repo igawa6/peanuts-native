@@ -55,7 +55,8 @@ class EncoderWait(unittest.TestCase):
         enum { E_WRAP = 0, E_CALL = 1, E_N };   // PEANUTS: the worker records per-call statistics.
         #define VRED(...) do { fprintf(stderr, __VA_ARGS__); abort(); } while (0)
         static void vka_fp_host(const char *thread) { (void)thread; }
-        static void vka_perf_thread(int nice) { (void)nice; }
+        enum { VKA_PERF_ENCODER = 1 };
+        static void vka_perf_thread_role(int nice, int role) { (void)nice; (void)role; }
         '''
         driver = r'''
         static uint64_t expected;
