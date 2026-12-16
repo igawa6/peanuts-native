@@ -291,9 +291,22 @@ class TailCall(unittest.TestCase):
                 words = GUARDS.copy(); words[5] = word; words[3] = 0xf9400012
                 self.assertFalse(self.check(words, 7))
 
-    def test_terminal_rule_loads_with_ldr_only(self):
-        # The ldp load belongs to the framed rule's proof, not to the terminal one, which proves no frame
-        self.assertFalse(self.check([0xa9400412, 0xd61f0240], 1))
+    def test_ldp_thunk_with_trap_padding(self):   # the unwind bounds include the padding after the br: Harvest Moon main+0x443b18 is followed by udf #0
+        self.assertTrue(self.check([0xa953c632, 0xd61f0240, 0], 1))
+        self.assertTrue(self.check([0xa953c632, 0xd61f0240, 0, 0], 1))
+        self.assertFalse(self.check([0xa953c632, 0xd61f0240, 0x94000400], 1))     # a call after the br: not padding
+        self.assertFalse(self.check([0xf9400812, 0xd61f0240, 0], 1))              # an ldr with padding keeps the old answer (no frame proof)
+        self.assertFalse(self.check([0xa9bf7bfd, 0xa953c632, 0xd61f0240, 0], 2))  # a frame first
+
+    def test_terminal_rule_ldp_only_without_a_frame(self):
+        # An ldp into x18 is also how a frame is restored: the terminal rule takes it only where nothing writes sp, x29 or x30 and the pair's other register is no frame register
+        self.assertTrue(self.check([0xa953c632, 0xd61f0240], 1))                  # ldp x18, x17, [x17, #0x138]; br x18 (Harvest Moon: The Winds of Anthos main+0x443b18)
+        self.assertTrue(self.check([0xa9400412, 0xd61f0240], 1))                  # ldp x18, x1, [x0]; br x18
+        self.assertFalse(self.check([0xa9bf7bfd, 0xa9400412, 0xd61f0240], 2))     # stp x29, x30, [sp, #-0x10]! first: a frame
+        self.assertFalse(self.check([0xa94003f2, 0xd61f0240], 1))                 # ldp x18, x0, [sp]: the stack pointer as the base
+        self.assertFalse(self.check([0xa9407c12, 0xd61f0240], 1))                 # ldp x18, xzr, [x0]: no plain pointer pair
+        self.assertFalse(self.check([0xa953ca31, 0xd61f0240], 1))                 # ldp x17, x18, [x17, #0x138]: x18 is the second register
+        self.assertFalse(self.check([0xa9407812, 0xd61f0240], 1))                 # ldp x18, x30, [x0]: the link register as the second register
 
 
 if __name__ == '__main__':
