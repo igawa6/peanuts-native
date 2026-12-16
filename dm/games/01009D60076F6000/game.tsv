@@ -1,0 +1,21 @@
+# Enter the Gungeon 2.1.93 (Unity, NVN). Provisional Android profile.
+title_id	01009D60076F6000
+program_id	01009D60076F6000
+name	Enter the Gungeon
+
+# The device run used the package build.
+build	v1048576	2.1.93	main=69b592d46012e54982277568bcd980c8	subsdk0=73f98f5f7a34d4c520bda7c1a19cd9bd	sdk=d95547528dcd684e2813ec83d338a472
+package	v1048576
+shader_versions	v1048576
+modules	main subsdk0 sdk
+romfs_marker	Data/StreamingAssets/Audio/GeneratedSoundBanks/Switch/SFX.bnk
+
+# Memory layout of the test build. See README.md for the local reported-memory override.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+sys_resource	0x0
+address_space	39
+
+# Shader split
+shader_groups	/Data/=data
+shader_note	Enter the Gungeon 2.1.93, NVN

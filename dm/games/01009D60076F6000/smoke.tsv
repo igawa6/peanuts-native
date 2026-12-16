@@ -1,0 +1,7 @@
+# Pocket FIT, Turnip 27.0.0-R2. Empty test save, no input through the opening sequence.
+# The installed test host used DM_APP_POOL_MB=3264. See README.md, Tested on.
+save	new
+secs	24
+reach	600@20
+window	10	10
+shots	11,19
