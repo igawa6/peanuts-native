@@ -285,11 +285,14 @@ static void *g_defres_ev[DEFRES_EV]; static _Atomic int g_defres_n;
 // whose answer changed (30 and 31 for the mode, 300 for the scale), each only when the game turned it on, so a game that re-queries on the first one already sees all of it.
 // m -1 keeps the mode; scale -2 keeps the setting, 3 follows the mode, 0-2 holds that scale in every mode.
 __attribute__((weak)) void dm_hid_opmode_changed(void) {}   // PEANUTS: hle_hid.c; the weak default is for builds without it (the unit tests that include this file)
+__attribute__((weak)) void dm_touch_opmode_changed(int handheld) { (void)handheld; }   // hle_touch.c; standalone OE tests omit it
 static pthread_mutex_t g_state_lock = PTHREAD_MUTEX_INITIALIZER;   // two producers (the panel, an overheat downgrade) do not interleave their read and store
 static void oe_state_set(int m, int scale) {
     pthread_mutex_lock(&g_state_lock);
     int om = opmode(), os = gfx_setting(), nm = m < 0 ? om : m, ns = scale == -2 ? os : scale < 0 || scale > 2 ? 3 : scale;
     int scale_changed = gfx_scale_of(ns, nm) != gfx_scale_of(os, om);
+    // Switch the touchscreen before publishing the new mode or notifying the game.
+    if ((om == 0) != (nm == 0)) dm_touch_opmode_changed(nm == 0);
     g_opmode = nm; g_gfx_scale = ns;
     pthread_mutex_unlock(&g_state_lock);
     if (nm != om) LOG("oe operation mode %d → %d", om, nm);

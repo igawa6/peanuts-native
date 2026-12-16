@@ -630,9 +630,40 @@ Most service calls can be found before they crash, before the first boot or the 
 
 - **Symptom:** a black screen with sound right after the developer logos, for minutes, with the main thread busy, in handheld mode. `DM_STALL_DUMP` shows it inside one loop of the game's input code.
 - **Cause:** `nn::hid::GetTouchScreenStates<N>(states, count)` filled entry 0 and returned 1. Brotato (Godot 3.6.1, `main+0x1ed38`) reads all 16 entries whatever count comes back, takes those whose sampling number is newer than the last it handled, and walks each one's touch count. Entries 1–15 held the game's own stale stack bytes, with touch counts in the hundreds of thousands.
-- **Fix:** the host keeps its last 16 reads of the touch screen and fills every entry asked for (at most 16), newest first, as hid's ring does on a console once it has run for a moment (`hle_touch.c` `touch_history`, called from `hle_hid.c` `touch_states`). Entries older than the kept reads carry a lower sampling number and no touch point.
-- **Check:** `t_touch_hist` (in `dm/host/tests`, 10 checks) covers the order, the old entries, the count returned and the bounds, with hand-written values; it fails on the old behaviour. Brotato reached its menus and played on the Odin 2 with it.
+- **Fix:** the host keeps its last 16 touchscreen samples and fills every entry asked for (at most 16), newest first. Entries older than the kept samples carry a lower sampling number and no touch point.
+- **Check:** `t_touch_hist` covers the order, entries before startup, count and output bounds. Brotato reached its menus and played on the Odin 2 with the history fix.
 - **Found on:** Brotato (`01002EF01A316000`) 1.1.14.5a.
+
+### Current and historical touch states share samples
+
+- **Symptom:** alternating the current-state and history APIs can split the edges of a short tap between the two readers, and two current-state polls can leave the history reader without either edge.
+- **Cause:** each SDK call advanced the touch latch by one sample. Only the history API put its samples into the history ring. A narrow read also wrote its truncated layout into that ring.
+- **Fix:** both SDK calls read one ring of full-width samples (`hle_touch.c` `touch_history`). The first poll at least 4 ms after the last sample publishes a new one. Both APIs can see it and each gets its requested point count and stride. The host samples on demand so the existing short-touch latch still delivers Start and End when a title polls slowly.
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md#input), confirmed in a Linux replay of the 1.3.1 file-select input code. Menu activation on a device remains open.
+
+### Fast polling can hide a latched tap from a game update
+
+- **Symptom:** A short tap can move a game's pointer without activating the selected item.
+- **Cause:** The host publishes Start, End and an empty sample. A fast reader can advance through the sequence before the game's next input tick, even when the first read saw the finger still down.
+- **Fix:** Keep each contact visible for at least 16 ms from its first Start sample. Once the finger lifts and that interval has elapsed, publish End with the contact for one sample. Queue subsequent contacts on the same slot in arrival order while the first contact is visible. Each slot holds up to 16 contacts. If polling stops long enough to fill the queue, a new contact replaces the oldest waiting contact while the first contact keeps its place.
+- **Check:** `t_touch_hist` exercises intervening fast polls with lifts before and after Start. Three rapid taps on a reused slot each publish Start and End with an empty sample between contacts.
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md#input). The 1.3.1 file-select replay gained one activation on Linux for the lift after Start. The Android device check remains open.
+
+### Docked touchscreen taps replay on return to handheld
+
+- **Symptom:** Completed taps made in docked mode appear as new touchscreen presses on return to handheld, even while docked reads consistently report an empty screen.
+- **Cause:** The mode passed to the touchscreen reader gated publication. The input producer kept queuing presses and the reader cleared only the published history on a mode change.
+- **Fix:** The operation-mode setter resets the touchscreen history and queued contacts at the mode change. Docked input tracks physical fingers without queuing taps. On return to handheld, a finger still down starts at its current position. A new tap can be queued before the first handheld read.
+- **Check:** `t_touch_hist` covers completed docked taps, a round trip without any docked reads, and fresh and held handheld contacts.
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md#input), reproduced on Linux during review of the short-tap fix.
+
+### Separate contacts on a reused touch slot
+
+- **Symptom:** two short taps at different targets can arrive as one tap at the second target. Lifting and touching down elsewhere can also produce motion between the two positions.
+- **Cause:** Android reuses a free finger slot in `input_map.c`. When both contacts fell between reads, `hle_touch.c` replaced the first position with the second. When a read fell between them, the slot could go straight from End to Start. Galaxy's Hagi reader matches the current and previous samples by finger ID and uses the positions to compute motion, even when the previous sample marked the contact End.
+- **Fix:** keep the next contact on that slot until the old one has reported Start and End. Leave the slot absent for one sample before reporting its new Start, so a reader comparing adjacent samples sees two distinct contacts.
+- **Check:** `t_touch` checks both complete taps and a held second contact. A Tower replay of Galaxy 1.3.1's reader saw both targets in order, and a new touch started with zero motion. Moving a held finger still produced motion.
+- **Found on:** [Super Mario Galaxy](../../dm/games/010099C022B96000/README.md#input), host replay for update 1.3.1 (`main+0x4d01a4` reads touch history). Live RP6 confirmation is open.
 
 ### Mac pointer stays over the game
 
