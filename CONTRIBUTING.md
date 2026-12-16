@@ -415,7 +415,7 @@ Say what was not checked too.
 - **Before opening a pull request**, run `python3 scripts/pr_ready.py` from a checkout of the branch (the base is the remote's `dev`;
   `--base <ref>` names another, `--body <file>` checks a stacked PR's description for `"Depends on: #<n>"`). It exits 1 on what gets a PR sent back:
   a base that is behind `dev` and conflicts with it, or is built on another PR's head without `"Depends on: #<n>"`, binaries and
-  prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files (the games table and credits in `README.md`,
+  prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files (the Supported games page, the credits in `README.md`,
   `peanuts-docs/project/README.github.md`, the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
   `readiness.tsv`), a new switch or an every-game change together with a game profile, profile faults (`recommend` rows without a comment citing
   `README.md` or `peanuts-docs/reference`, `build` rows with an empty or `?` display version, iOS-only or unknown `game.tsv` keys such as `pad_layout` and
