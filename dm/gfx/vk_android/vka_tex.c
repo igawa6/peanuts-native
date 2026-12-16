@@ -4067,6 +4067,7 @@ static VkComponentSwizzle swz1(int n) { return n >= 0 && n <= 5 ? (VkComponentSw
 // spread into white blotches and black speckles over the whole level)
 static vka_img *g_fb_im[9]; static uint32_t g_fb_lv[9]; static int g_nfb;
 void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) { g_nfb = n > 9 ? 9 : n; for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; } }
+int vka_tex_feedback_get(vka_img **ims, uint32_t *levels) { for (int i = 0; i < g_nfb; i++) { ims[i] = g_fb_im[i]; levels[i] = g_fb_lv[i]; } return g_nfb; }
 // PEANUTS(upstream-candidate) begin: a mip-chain pass whose sampler pins one level samples that level alone (nxnative's fb_pinned_level, nvn_mtl.m; "Upsample pass reading
 // the level above the one it renders" in peanuts-docs/reference/rendering.md). The cut above assumes the pass downsamples. An upsample pass renders level n and reads level n + 1,
 // chosen by its sampler's LOD clamp (n + 1..n + 1); in the view of the levels below n Vulkan clamps that read to level n - 1, a sharper level, and the chain adds it back up:
@@ -4116,6 +4117,51 @@ static int cube_view_layers(const view_t *v, const vka_img *im, int tgt, int sha
     return how;
 }
 // PEANUTS(upstream-candidate) end
+// Colour targets copied before a draw that samples them (DM_VK_FB_SNAP, vka_draw.c). A mesh that blends itself into what the pass already drew
+// (Tears of the Kingdom's shrine floors read the linear depth, normal and material targets they write, at their own pixel) reads a tile of the targets while the
+// triangle beside it is written into the same tile: flickering 16-pixel blocks along the mesh's triangle edges (TU_DEBUG=flushall and noubwc change nothing, the draw is one).
+// Read from a copy made before the draw, every triangle sees the same, whole, earlier picture. The copy is an image like the target, kept for the next draw of its size
+typedef struct { vka_img *of; uint32_t lv; vka_img *im; } fb_snap_t;
+static fb_snap_t g_fsn[9]; static int g_nfsn;                        // the open draw's copies (recording thread)
+static struct { vka_img *im; uint64_t use; VkImageUsageFlags us; VkImageCreateFlags cf; VkFormat vf[sizeof ((vka_img *)0)->vf / sizeof *((vka_img *)0)->vf]; } g_fsp[12]; static uint64_t g_fsp_use;   // the copies kept
+static vka_img *fb_snap_of(const vka_img *im, uint32_t lv) { for (int i = 0; i < g_nfsn; i++) if (g_fsn[i].of == im && g_fsn[i].lv == lv) return g_fsn[i].im; return NULL; }
+void vka_tex_fb_snap_done(void) { g_nfsn = 0; }
+// Copies the targets ims[n] (attached level lv[n]) that texture IDs ids[nid] name. Outside a render pass. Returns the copies made
+int vka_tex_fb_snap(VkCommandBuffer cb, vka_img *const *ims, const uint32_t *lv, int n, const int *ids, int nid) {
+    g_nfsn = 0; uint32_t taken = 0;
+    pthread_mutex_lock(&g_tmu);
+    for (int q = 0; q < n && q < 9; q++) {
+        vka_img *im = ims[q]; int named = 0;
+        if (!im || im->f.kind >= 3 || im->par || im->rsc || im->samples > 1 || im->layers != 1 || im->depth != 1 || im->levels != 1 || fb_snap_of(im, lv[q])) continue;
+        for (int i = 0; i < nid && !named; i++) { const treg_ent *te = treg_lookup(ids[i]); smap_ent *e = te->t.serial ? map_get(te->t.serial) : NULL; named = e && e->im == im; }
+        if (!named) continue;
+        int k = -1, old = 0;
+        for (int i = 0; i < (int)(sizeof g_fsp / sizeof *g_fsp); i++) {
+            vka_img *o = g_fsp[i].im;
+            if (o && !(taken >> i & 1) && o->w == im->w && o->h == im->h && o->f.vk == im->f.vk && g_fsp[i].cf == im->cflags && g_fsp[i].us == im->usage && !memcmp(g_fsp[i].vf, im->vf, sizeof im->vf)) { k = i; break; }
+            if (!(taken >> i & 1) && (taken >> old & 1 || g_fsp[i].use < g_fsp[old].use)) old = i;
+        }
+        if (k < 0) {
+            tex_t t = {0}; t.serial = im->serial; t.mem = im->mem; t.d = im->d; t.L = im->L;
+            vka_img *nw = img_create(&t, &im->f, im->base);
+            if (!nw || nw->w != im->w || nw->h != im->h) { if (nw) { g_img_bytes -= nw->bytes; img_destroy(nw); } continue; }
+            k = old; vka_img *o = g_fsp[k].im;
+            if (o) { g_img_bytes -= o->bytes; vka_after(vka_fence_last() + 1, img_destroy, o); }
+            g_fsp[k].im = nw; g_fsp[k].us = im->usage; g_fsp[k].cf = im->cflags; memcpy(g_fsp[k].vf, im->vf, sizeof im->vf);   // (of the target they stand for: img_create may choose others)
+            static _Atomic int nm; if (atomic_fetch_add(&nm, 1) < 24) VLOG("feedback copy: image %d for %ux%u VkFormat %d usage %#x flags %#x (made %#x %#x)", k, im->w, im->h, im->f.vk, im->usage, im->cflags, nw->usage, nw->cflags);
+            vka_img_barrier(cb, nw->img, nw->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        }
+        taken |= 1u << k; g_fsp[k].use = ++g_fsp_use; g_fsp[k].im->last_frame = vka_frame();
+        VkImageSubresourceLayers sr = {im->aspect, lv[q], 0, 1};
+        VkImageCopy c = {sr, {0, 0, 0}, sr, {0, 0, 0}, {im->w, im->h, 1}};
+        if (!g_nfsn) vka_barrier(cb);
+        vk.vkCmdCopyImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, g_fsp[k].im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        g_fsn[g_nfsn++] = (fb_snap_t){im, lv[q], g_fsp[k].im};
+    }
+    pthread_mutex_unlock(&g_tmu);
+    if (g_nfsn) vka_barrier(cb);
+    return g_nfsn;
+}
 static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int storage, VkFormat ovr, int strict, VkFormat *actual) {   // PEANUTS
     vka_fmt f; const view_t *v = e->has_v ? &e->v : NULL;
     if (!vka_fmt_of(v && v->set_format ? v->format : e->t.d.format, &f)) f = im->f;
@@ -4140,6 +4186,8 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
         int how = fb_view_levels(&l0, &nl, g_fb_lv[i], pin);
         if (how == 1) { static _Atomic int n; if (!atomic_exchange(&n, 1)) VLOG("a pass samples the texture it renders (serial %llu level %u) through levels %u+%u, its sampler pinned to level %u: sampled through that level alone", (unsigned long long)im->serial, g_fb_lv[i], ol0, onl, l0); }
         if (how == 2) { static _Atomic int n; if (!atomic_exchange(&n, 1)) VLOG("a pass samples the texture it renders (serial %llu level %u) through levels %u+%u: sampled through the levels below it", (unsigned long long)im->serial, g_fb_lv[i], ol0, onl); }
+        vka_img *sn = g_nfsn ? fb_snap_of(im, g_fb_lv[i]) : NULL;
+        if (sn) { im = sn; break; }   // DM_VK_FB_SNAP: read from the copy made before this draw
         if (g_fb_lv[i] >= l0 && g_fb_lv[i] - l0 < nl) t_fb_loop |= im->f.kind >= 3 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;   // PEANUTS: a feedback loop (above)
     }
     // PEANUTS(upstream-candidate) end

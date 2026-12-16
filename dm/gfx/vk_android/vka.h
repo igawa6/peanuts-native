@@ -534,6 +534,9 @@ void vka_tex_id_desc(int id, char *b, size_t n);   // texture ID id described fo
 void vka_tex_id_peek(int id, char *b, size_t n);   // the same with its storage address and its image's (DM_VK_TEX_PEEK)
 uint32_t vka_tex_fb_loop_take(void);   // PEANUTS: the attachment aspects (VkImageAspectFlags: colour, depth) the views made since the last call sample at an attached level of the open pass, then cleared (recording thread)
 void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n);   // the open pass's attachments and their levels (n 0: none), for vka_tex_id_view
+int vka_tex_feedback_get(vka_img **ims, uint32_t *levels);   // those attachments (at most 9): how many
+int vka_tex_fb_snap(VkCommandBuffer cb, vka_img *const *ims, const uint32_t *lv, int n, const int *ids, int nid);   // DM_VK_FB_SNAP: the attachments that the IDs name copied, for the next draw's views
+void vka_tex_fb_snap_done(void);
 int vka_tex_id_in_pass(int id);   // texture ID id's image is an attachment of the open pass (1 = colour, 2 = depth / stencil, 0 = neither)
 int vka_tex_id_in_pass_rec(int id, uint8_t dim);
 int vka_tex_id_target(int id);                      // the NVN target texture ID id stands for (its view's), -1 = not registered

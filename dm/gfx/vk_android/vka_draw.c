@@ -2491,6 +2491,15 @@ static int depth_writes(const vka_dstate *d) {
     int hs = R.sf != VK_FORMAT_UNDEFINED;
     return depth_writes_d(d) || (!d->rast_discard && hs && d->ds.st && (d->st_wmask[0] || d->st_wmask[1]));
 }
+// DM_VK_FB_SNAP: each such draw copies whole targets (three of 1600x896 in Tears of the Kingdom), so only large meshes take it, at most FSN_MAX a frame: a shrine's
+// entrance blends 157 carvings of 12 indices the same way, and copying for each took its GPU time from 10 to 63 ms. ask: is there room; else one is taken
+enum { FSN_MAX = 8 };
+uint64_t vka_frame(void);
+static int fsn_room(int ask) {
+    static uint64_t fr; static int n; uint64_t f = vka_frame(); if (f != fr) { fr = f; n = 0; }
+    if (ask) { if (n >= FSN_MAX) VRED_ONCE("feedback copy: more than %d large meshes of one frame sample their own targets: the rest read the targets themselves", (int)FSN_MAX); return n < FSN_MAX; }
+    n++; return 1;
+}
 // Log once per fragment shader when a simultaneous depth read+write draw keeps the pass open instead of setting R.dread.
 static void dloop_keep_note(const vka_shader *fs) {
     static uint64_t seen[16]; static int ns; uint64_t key = fs ? fs->key : 0; int k = 0;
@@ -3410,6 +3419,21 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         vka_nan_inputs(g_cb, ims, bs, ts, m, tstats);
     }
     if (!rp_begin(rt, has_rt, sc, has_sc, d, sh, same_targets)) { g_skipped++; return; }   // PEANUTS(upstream-candidate): reuse the target comparison & colour store-op check
+    // DM_VK_FB_SNAP: a mesh that samples the colour targets it writes reads them from a copy made before it (vka_tex.c vka_tex_fb_snap)
+    vka_tex_fb_snap_done();
+    { int fsn = VKA_ENV("DM_VK_FB_SNAP", 0);
+      if (fsn && sh[1] && !d->rast_discard && g_wk.n[1] > 0 && (fsn >= 2 || (depth_writes_d(d) && !ind && (di ? di->count : dw ? dw->count : 0) >= 256 && fsn_room(1)))) {
+          const vka_res *r = g_wk.r[1]; int ids[16], nid = 0;
+          for (int i = 0; i < g_wk.n[1] && nid < 16; i++) if (r[i].what == VKA_R_TEX && r[i].tid && vka_tex_id_in_pass_rec(r[i].tid, r[i].dim) == 1) ids[nid++] = r[i].tid;
+          if (nid) {
+              vka_img *fi[9]; uint32_t fl[9]; int fn = vka_tex_feedback_get(fi, fl); fsn_room(0);
+              vka_rp_end();
+              int made = vka_tex_fb_snap(g_cb, fi, fl, fn, ids, nid);
+              if (!rp_begin(rt, has_rt, sc, has_sc, d, sh, 0)) { vka_tex_fb_snap_done(); g_skipped++; return; }
+              static uint64_t seen[16]; static int ns; int q = 0; while (q < ns && seen[q] != sh[1]->key) q++;
+              if (q == ns && ns < 16) { seen[ns++] = sh[1]->key; VLOG("feedback copy: fragment %016llx samples %d of its pass's colour attachments (%u x %u): read from %d copies made before the draw (%d shaders so far)", (unsigned long long)sh[1]->key, nid, R.area.extent.width, R.area.extent.height, made, ns); }
+          }
+      } }
     if ((R.df || R.sf) && !R.dread && depth_checked_pass != vka_n_rp && depth_sampled(sh, d)) {   // PEANUTS(upstream-candidate): a new pass needs its own scan
         vka_dread_act act = vka_dloop_action(1, depth_writes_d(d), V.fb_loop, VKA_ENV("DM_VK_DLOOP_KEEP", 0));   // PEANUTS: R.dloop / DM_VK_DLOOP_KEEP
         // PEANUTS begin: a pass just begun with a depth / stencil clear (its load op or a late clear) whose first draw samples that depth: the clear is ended first (vka_dfeed_split)
