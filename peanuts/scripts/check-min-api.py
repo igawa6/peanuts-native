@@ -16,11 +16,11 @@ X = newest('platforms/android-*/data/api-versions.xml')
 DEXDUMP = newest('build-tools/*/dexdump')
 classes = {}
 for c in ET.parse(X).getroot().iter('class'):
-    cs = int(c.get('since', '1'))
+    cs = int(float(c.get('since', '1')))
     d = {'since': cs, 'supers': [e.get('name') for e in c if e.tag in ('extends', 'implements')], 'm': {}, 'f': {}}
     for e in c:
-        if e.tag == 'method': d['m'][e.get('name')] = int(e.get('since', cs))
-        elif e.tag == 'field': d['f'][e.get('name')] = int(e.get('since', cs))
+        if e.tag == 'method': d['m'][e.get('name')] = int(float(e.get('since', cs)))
+        elif e.tag == 'field': d['f'][e.get('name')] = int(float(e.get('since', cs)))
     classes[c.get('name')] = d
 def since(cls, kind, name, seen=None):
     """The lowest API level at which cls has this member, itself or inherited; None when unknown"""
