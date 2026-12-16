@@ -18,8 +18,9 @@ void *objmap_get(const void *guest);
 void objmap_put(const void *guest, void *host);
 void *objmap_del(const void *guest);
 uint64_t now_ns(void);
-// A blocking native HLE wait releases the guest core. With the condition mutex
-// held, enter with 1 before waiting and balance with 0 after reacquiring it.
+// A blocking native HLE wait releases the guest core. Enter with 1 before waiting
+// and balance with 0 without holding the condition mutex: a thread paused while
+// waiting on the big stack parks inside dm_thread_native_wait(0) until resumed.   // PEANUTS(upstream-candidate)
 void dm_thread_native_wait(int entering);
 // PEANUTS begin: what a Horizon core keeps to one thread until it blocks, where the SDK takes no lock of its own (hle_fontll.c's font engines; hle_thread.c)
 extern __thread int dm_core_excl_held;        // the calling thread holds such a resource
@@ -32,6 +33,7 @@ extern void (*dm_fontll_leave)(void *slot);
 // PEANUTS end
 void dm_thread_service_connect(void);   // an HLE call that stands for connecting to a service on Horizon: threads started so far get to run (hle_thread.c)
 void dm_thread_service_request(void);   // an HLE call that is a blocking service request on Horizon: the caller gives up its core (hle_thread.c)
+void dm_thread_save_request(void);      // PEANUTS: save-mount request wait for woken save workers (#299)
 uint64_t guest_ns(void);              // Guest clock (hle_os.c; does not advance while frozen, guest_clock_freeze)
 int dm_detclock_enabled(void);
 void dm_guest_clock_advanced(void);
@@ -42,6 +44,8 @@ void guest_clock_read_wait(void);     // A guest read of the system counter: wai
 
 // Forced takeover: even if the SDK module has a definition, all references to that symbol at load time (JUMP_SLOT/GLOB_DAT/ABS64) are resolved to the host implementation.
 // Used only for the service-layer nn:: (service clients of fs/oe/aoc/pctl...); the SDK's libc++ and nn::os internals do not go into this table.
+// One exception: nn::os::SetMemoryAllocatorForThreadLocal (hle_uemalloc.c), a public nn::os entry point whose entry only forwards to the SDK's own definition, with the
+// host zone's allocator pair in place of the game's only for the pair the rewriter names over a cut FMallocBinned3 (ue_malloc.py tls_pair); every other pair passes through.
 // Every entry must state the reason for the takeover; an entry in the table that no module references makes loading report a failure and abort (a wrong list must fail loudly).
 typedef struct { const char *name; void *fn; const char *why; } hle_force_ent;
 #define HLE_FORCE(mangled, why, ret, cname, ...)                                                   \
@@ -49,7 +53,7 @@ typedef struct { const char *name; void *fn; const char *why; } hle_force_ent;
     PLAT_TABLE(swforce) static const hle_force_ent hle_force_##cname = {mangled, (void *)cname, why}; \
     static ret cname(__VA_ARGS__)
 // Same as above, but the implementation runs on this thread's big host stack (hle_bigstack.c): what is registered is a stub generated at compile time (the implementation's address goes into x16, then a jump to dm_bigstack_enter).
-// For take-overs with large stack use (the file system sizes its buffers by PATH_MAX): a game thread's stack can be as small as 8 KB. Only register arguments are carried over (<= 8 integer, <= 8 floating point); not for variadic functions
+// For take-overs with large stack use (the file system sizes its buffers by PATH_MAX): a game thread's stack can be as small as 8 KB. Register arguments are carried over (<= 8 integer, <= 8 floating point) and two stack slots (a 9th and 10th integer argument); no more   // PEANUTS: the two stack slots
 #define HLE_FORCE_BIG(mangled, why, ret, cname, ...)                                               \
     static ret cname(__VA_ARGS__) __attribute__((used));                                          \
     extern const char cname##_bs[];                                                               \
@@ -85,4 +89,25 @@ void dm_audio_reset(void);   // iOS media services reset: recreate the AudioUnit
 // An nn::gs::NativeSyncHandle (16 bytes, magic first) the host made that never signals: GameChat's camera pictures, which never come (no camera; hle_misc.c). nn::gs::TryWaitNativeSync (hle_codec_video.c) reads it as not reached
 #define DM_SYNC_NEVER 0x4e436d44u   // 'DmCN'
 uint32_t dm_sf_host_session(const char *name);   // hle_sf.c: a session the host answers (success, zeroed output) for a service the game reaches without sm
+// PEANUTS begin: a host service that reads its request and writes data back (hle_sf.c sf_serve; first the audio renderer service of SDKs with no renderer of their own, hle_audren_svc.c).
+// One request: the session's name and object (obj 0 for a plain session, the object ID in a domain), the command, the raw arguments after the CMIF header, the buffers of each
+// descriptor kind (A in, B out, X in pointer, C out receive list) as guest addresses (the guest's memory is the host's), and the copied handles. The service writes its raw output
+// (at most 0x100 bytes), a copied handle (copy), and a new object: in a domain session the object ID it chose (child, from sf_new_object), else a session of the host's (move).
+// cmd SF_CLOSE: the object or session ended (a domain object closed, CloseClientSessionHandle), nothing to answer
+#define SF_CLOSE 0xffffffffu
+typedef struct { uint64_t addr, size; } sf_buf;
+typedef struct sf_req {
+    const char *name; int slot, domain; unsigned obj, cmd;
+    const uint8_t *in; size_t nin;
+    sf_buf a[4], b[4], x[4], c[4]; int na, nb, nx, nc;
+    uint32_t copy_in[8]; int ncopy_in;
+    uint8_t out[0x100]; size_t nout;
+    uint32_t copy, move; unsigned child;
+} sf_req;
+typedef Result (*sf_serve)(sf_req *r);
+unsigned sf_new_object(int slot);                                      // hle_sf.c: the next object ID of a domain session (2, 3, ...; 1 is the session's own)
+uint32_t sf_new_session(const char *name, sf_serve serve);             // hle_sf.c: a host session answered by serve (a moved interface of a plain session)
+int sf_session_slot(uint32_t h);                                        // hle_sf.c: the slot (sf_req.slot) of a host session handle, -1 for none
+int hle_signal_event_handle(uint32_t write_end);                        // hle_thread.c: signal a kernel event by its write end (any thread); 0 when the handle is gone
+// PEANUTS end
 uint32_t hle_new_event(uint32_t *write_end);   // hle_thread.c: a new kernel event's read end (a service's handle copied to its client); its write end in *write_end, none when NULL (never signaled)

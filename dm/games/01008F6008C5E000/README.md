@@ -31,6 +31,9 @@ Select the tested Mac 1.0.0 route with
   academy opening. The 23-word timing plan and elapsed-time row both applied.
   During the final 300-frame interval, frames displayed for two refreshes each
   at 59.85 Hz. The player selected Stop before the opening reached free movement.
+- The timing plan leaves `main+0xb83d1c`, `main+0xd96428` and `main+0x27b49b8` on the game's own period
+  table, as [Scarlet's](../0100A3D008C5C000/README.md) does (the same code at the same offsets). Not yet
+  checked on a device for Violet.
 <!-- PEANUTS end -->
 
 ## What it needs
@@ -108,10 +111,10 @@ No `patches.py`.
   disk.
 - <!-- PEANUTS --> On-device timing, cold shader preparation and gameplay on 4.0.0 still need verification.
 - Outdoor exploration and battles have not been validated, as on Scarlet.
-- <!-- PEANUTS --> [The freeze in Trinity's rendezvous](../../../docs/reference/threads.md#trinitys-rendezvous-loses-its-release-on-apple-cores)
+- <!-- PEANUTS --> [The freeze in Trinity's rendezvous](../../../peanuts-docs/reference/threads.md#trinitys-rendezvous-loses-its-release-on-apple-cores)
   was reported here too, based on return addresses. The match between Violet's
   completer and the rewriter's barrier rule remains unchecked on affected builds.
-- [Conservative rasterization](../../../docs/reference/rendering.md#conservative-rasterization-remains-unimplemented)
+- [Conservative rasterization](../../../peanuts-docs/reference/rendering.md#conservative-rasterization-remains-unimplemented)
   is unimplemented, as on Scarlet.
 
 ## Found on this game

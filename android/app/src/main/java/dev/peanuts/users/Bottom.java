@@ -51,17 +51,6 @@ public final class Bottom implements DisplayManager.DisplayListener {
         });
     }
 
-    /**
-     * How many cells of cellDp (with marginDp around each) a page's grid has room for: the screen's width less the side half (sideDp) when it shows beside
-     * the page, less the page's gutters (PUi.page: 20 dp a side) and at most its 760 dp; two at least, max at most
-     */
-    public static int columns(Activity a, int cellDp, int marginDp, int sideDp, int max) {
-        int w = a.getResources().getConfiguration().screenWidthDp;
-        if (w >= 600 && !onSecondScreen(a)) w -= sideDp;
-        w = Math.min(w - 40, 760);
-        return Math.max(2, Math.min(max, w / (cellDp + 2 * marginDp)));
-    }
-
     /** Whether the content shows on a screen of its own */
     public boolean dual() { return second() != null; }
 
@@ -116,8 +105,9 @@ public final class Bottom implements DisplayManager.DisplayListener {
     public static boolean onSecondScreen(Activity a) { return second(a, (DisplayManager) a.getSystemService(Context.DISPLAY_SERVICE)) != null; }
 
     /**
-     * The first valid display besides the page's own (the Thor lists its bottom screen as a presentation display, the emulator only in the plain list), null
-     * when there is none or the player turned the bottom screen off (Settings › Screens › Bottom screen, which the launcher's own bottom screen follows too)
+     * The first valid screen of the device besides the page's own (Screens.ownScreen: never a TV, nor the AYN Odin 2's hidden display 4, #1049; the Thor lists its
+     * bottom screen as a presentation display, the emulator only in the plain list), null when there is none or the player turned the bottom screen off
+     * (Settings › Screens › Bottom screen, which the launcher's own bottom screen follows too)
      */
     private static Display second(Activity a, DisplayManager dm) {
         if (dm == null || !dev.peanuts.PeanutsPrefs.bottomScreen(a)) return null;
@@ -125,7 +115,7 @@ public final class Bottom implements DisplayManager.DisplayListener {
         Map<Integer, Display> all = new LinkedHashMap<>();
         for (Display d : dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) all.put(d.getDisplayId(), d);
         for (Display d : dm.getDisplays()) all.put(d.getDisplayId(), d);
-        for (Display d : all.values()) if (d.getDisplayId() != own && d.isValid()) return d;
+        for (Display d : all.values()) if (d.getDisplayId() != own && d.isValid() && dev.peanuts.Screens.ownScreen(a, d)) return d;
         return null;
     }
 
@@ -142,6 +132,7 @@ public final class Bottom implements DisplayManager.DisplayListener {
 
         @Override protected void onCreate(Bundle saved) {
             super.onCreate(saved);
+            dev.peanuts.ui.Themes.apply(getContext());   // the chosen theme: a presentation's context starts from the display's
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
             getWindow().setDecorFitsSystemWindows(false);
             Context c = getContext();

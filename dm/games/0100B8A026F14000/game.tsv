@@ -41,11 +41,17 @@ sys_resource	0x1400000
 # A 3D field whose camera the right stick tilts and turns: the 3D pad layout. It plays docked (1920x1080)
 pad_layout	full
 
-# ---- NVN ----
-# 2,077 vertex shaders (Unreal's particle vertex factories) pick one of several c2 table slots at run time (as the registered JP profile)
-tex_dyn_slots	on
-
 # ---- Shader split ----
 # the decoded shader code archives: the engine's global shaders and the game's material shaders
 shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
 shader_note	FINAL FANTASY RESONANCE shaders
+
+# ---- Frame rate (Android) ----
+# PEANUTS: the JP profile's frame rate rows. FPSLocker Warehouse's config for this main (0100B8A026F14000/B7F965B9D7227DB8.yaml) makes the same three writes at the same addresses as
+# the JP main's, so the reviewed writes are keyed to this main's build ID. The aspect_plan rows are left out: their code words are not checked on this main
+present_interval	display
+fps_limit	60
+fps_limit_max	120
+fpslocker	b7f965b9d7227db8e29f04e84ea7331b	frame_ms2_f32	0x8be8128	2	0
+fpslocker	b7f965b9d7227db8e29f04e84ea7331b	zero_i32	0x7c13290	2	0
+fpslocker	b7f965b9d7227db8e29f04e84ea7331b	target_f32	0x8c29b00	2	0

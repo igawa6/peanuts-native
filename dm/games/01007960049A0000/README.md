@@ -17,14 +17,14 @@ On the Mac: the boot, the PlatinumGames logo movie (USM), the title, a new game 
 
 ## Files and shaders
 
-- Six CRI CPK archives in the RomFS root (`data000.cpk` … `data006.cpk`, there is no `data004.cpk`; 9.5 GB, 6,091 files, 12 GB of them CRILAYLA-compressed) of PlatinumGames DAT archives, beside the USM movies (`movie/`) and the Wwise sound (`sound/`). The CPK layout is in [01](../../../docs/agents/01-extract.md); `dm/gfx/tools/cpk.py` reads it.
+- Six CRI CPK archives in the RomFS root (`data000.cpk` … `data006.cpk`, there is no `data004.cpk`; 9.5 GB, 6,091 files, 12 GB of them CRILAYLA-compressed) of PlatinumGames DAT archives, beside the USM movies (`movie/`) and the Wwise sound (`sound/`). The CPK layout is in [01](../../../peanuts-docs/agents/01-extract.md); `dm/gfx/tools/cpk.py` reads it.
 - **Current:** 1,856 BNSH files of one stage each (1,547 pixel, 309 vertex), the `.vso` / `.pso` members of `shader.dat`, `shader2.dat` and `shadereff.dat` in `data000.cpk`. The split decodes every CPK entry (`shader_split.py` `cpk_jobs`, about 2.5 minutes). All build for the Mac and iOS.
 - A prewarm list recorded on the Mac over the route above (974 lines).
 
 ## Rendering
 
-- **Resolved: the opening narration drew in a corner of a black screen.** Every frame starts with a pass whose colour target is 32x32 (then 256x256 ones) beside the 1280x720 depth buffer, and the game clears the depth there; the host cleared only that corner. The earlier opening scenes had speckled and blocky patches, and a full-screen grain overlay showed one tile. Fixed generally ([Clears of attachments larger than the render pass](../../../docs/reference/rendering.md#clears-of-attachments-larger-than-the-render-pass)).
-- **Resolved: the bloom chain** (`[RED] Downsample case not implemented: 320x176 1 samples format 70 → 80x48`): `nvnCommandBufferDownsample` from a 320x176 target into 80x48 and 48x32 textures, and from the 1280x720 BGRA8 frame into an RGBA8 texture ([`Downsample` of a single-sample texture](../../../docs/reference/rendering.md#downsample-of-a-single-sample-texture)).
+- **Resolved: the opening narration drew in a corner of a black screen.** Every frame starts with a pass whose colour target is 32x32 (then 256x256 ones) beside the 1280x720 depth buffer, and the game clears the depth there; the host cleared only that corner. The earlier opening scenes had speckled and blocky patches, and a full-screen grain overlay showed one tile. Fixed generally ([Clears of attachments larger than the render pass](../../../peanuts-docs/reference/rendering.md#clears-of-attachments-larger-than-the-render-pass)).
+- **Resolved: the bloom chain** (`[RED] Downsample case not implemented: 320x176 1 samples format 70 → 80x48`): `nvnCommandBufferDownsample` from a 320x176 target into 80x48 and 48x32 textures, and from the 1280x720 BGRA8 frame into an RGBA8 texture ([`Downsample` of a single-sample texture](../../../peanuts-docs/reference/rendering.md#downsample-of-a-single-sample-texture)).
 
 ## Mac input
 
@@ -32,12 +32,89 @@ The work folder's `run/route.sh <run> [secs]` boots on a fresh save and presses 
 
 ## Found on this game
 
-- **SDK 3.6.0 answered as SDK 4**, with no host change for the SDK itself: [services.md](../../../docs/reference/services.md#sdk-360-answered-as-sdk-4).
-- **CRI CPK archives and the BNSH files in their DAT archives** (`cpk.py`, `cpk_jobs`): [shaders.md](../../../docs/reference/shaders.md#bnsh-files-in-platinumgames-dat-archives-inside-cri-cpk-archives).
-- **A cleared attachment larger than the render pass is cleared in a pass of its own** (`rp_begin_ex_`): [rendering.md](../../../docs/reference/rendering.md#clears-of-attachments-larger-than-the-render-pass).
-- **`Downsample` of a single-sample texture as a filtered scaling copy** (`copy_t2t`): [rendering.md](../../../docs/reference/rendering.md#downsample-of-a-single-sample-texture).
+- **SDK 3.6.0 answered as SDK 4**, with no host change for the SDK itself: [services.md](../../../peanuts-docs/reference/services.md#sdk-360-answered-as-sdk-4).
+- **CRI CPK archives and the BNSH files in their DAT archives** (`cpk.py`, `cpk_jobs`): [shaders.md](../../../peanuts-docs/reference/shaders.md#bnsh-files-in-platinumgames-dat-archives-inside-cri-cpk-archives).
+- **A cleared attachment larger than the render pass is cleared in a pass of its own** (`rp_begin_ex_`): [rendering.md](../../../peanuts-docs/reference/rendering.md#clears-of-attachments-larger-than-the-render-pass).
+- **`Downsample` of a single-sample texture as a filtered scaling copy** (`copy_t2t`): [rendering.md](../../../peanuts-docs/reference/rendering.md#downsample-of-a-single-sample-texture).
 
 ## Open
 
 - Not checked: 13 Sentinels and Catherine: Full Body's CPKs with the new reader (no files on the drives), and the clear fix in other games beyond the unit tests.
 - AGENTS.md still calls Mario Kart 8 Deluxe's SDK 4.4.0 "the oldest SDK so far"; this game's SDK 3.6.0 is older.
+
+<!-- PEANUTS begin: Bayonetta 2 Android support -->
+
+## Android
+
+On the release list from 0.1.10 (`peanuts/release-titles.txt`, so in the default APK), with no readiness row. It is still little tested on Android: the runs below are on one 8 GB tablet.
+
+### Status
+
+Playable on TurnipZ 0.3.0 with the existing game profile.
+No additional renderer or memory overrides were required
+for the tested gameplay.
+
+### Tested on
+
+- POCO Pad X1
+- Snapdragon 7+ Gen 3, 8 GB RAM
+- Android 16
+- TurnipZ 0.3.0
+- Game-owned frame pacing
+
+Initial performance sample (100 frames, not a sustained benchmark):
+
+| Metric | Result |
+| --- | ---: |
+| Average FPS | 60.11 |
+| Median frame time | 16.62 ms |
+| Slowest frame | 24.26 ms |
+| Median GPU time | 2.06 ms |
+
+Extended validation on Chapter 1, including combat:
+
+| Metric | Existing cache | Fresh cache |
+| --- | ---: | ---: |
+| Runtime duration | 12m 28s | 5m 20s |
+| Median sampled FPS | 59.9 | 59.9 |
+| Mean sampled FPS | 52.68 | 54.35 |
+| Recorded frames | 38,553 | 17,100 |
+| Pipeline creation failures | 0 | 0 |
+
+The tester reported approximately 10 minutes of smooth
+Chapter 1 gameplay without crashes or visible rendering issues.
+
+The fresh-cache run was performed after deleting the title's
+temporary cache directory and verifying its absence.
+Runtime logs and pipeline keys were collected from both runs.
+
+The fresh-cache log records skipped draws while asynchronous
+pipelines were being compiled. Locked 60 fps and stutter-free
+first-run gameplay are not claimed.
+
+### Builds
+
+- Switch update v131072 (1.2).
+- Main build: `f19b2e01e1794f933a9720c1404bb6f6`.
+
+### Fast Prepare
+
+Preliminary native Termux targeted shader split completed in 5.446 seconds.
+
+- RomFS files scanned: 1 of 1,643.
+- CPK entries selected: 3 of 1,580.
+- Shaders: 1,856 (1,547 pixel, 309 vertex).
+- Profile table comparison passed.
+- No fallback to a full scan.
+- No additional shader file list was required for this test.
+
+### Open
+
+- The Qualcomm system Vulkan driver encountered a SIGSEGV
+  in the vk-enc thread. The root cause remains unconfirmed.
+- Quantitative game-speed measurement is pending.
+- Full-versus-targeted timing comparison and formal Fast Prepare
+  validation remain pending.
+- Extended memory measurements and later chapters remain untested.
+
+<!-- PEANUTS end -->

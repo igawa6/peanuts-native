@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * The users' pictures as a game sees them: files/users/images/<uid>.jpg, 256 x 256 JPEG on the user's background, as the console keeps a profile image. The host
- * gives them to a game that asks (hle_account.c LoadProfileImage, DM_USER_IMAGES set by dev.peanuts.build.GameEnv). Written when a picture is picked and when the
+ * gives them to a game that asks (hle_account.c LoadProfileImage, DM_USER_IMAGES set by the start: dev.peanuts.build.OwnEnv). Written when a picture is picked and when the
  * Mii a picture shows is edited; a user without a picture has no file, and the game gets none, as before.
  */
 public final class UserImages {
@@ -40,7 +40,7 @@ public final class UserImages {
     }
 
     private static void save(File f, Bitmap b) {
-        File d = f.getParentFile(), tmp = new File(f.getPath() + ".tmp");
+        File d = f.getParentFile(), tmp = new File(f.getPath() + "." + Thread.currentThread().getId() + ".tmp");   // its own: two saves of one user at once never share it
         try {
             if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot create " + d);
             try (FileOutputStream o = new FileOutputStream(tmp)) { if (!b.compress(Bitmap.CompressFormat.JPEG, 90, o)) throw new IOException("JPEG"); }

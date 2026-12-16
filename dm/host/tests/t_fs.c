@@ -10,18 +10,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>   // PEANUTS: concurrent image read/size/close test
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <signal.h>
 #include <sys/clonefile.h>                // declared before the define, so only hle_fs.c's calls go to the fake
 static ssize_t fake_pwrite(int fd, const void *buf, size_t n, off_t off);
+static ssize_t fake_pread(int fd, void *buf, size_t n, off_t off);   // PEANUTS: #1444 ReadFile EFAULT retry tests
 static int fake_clonefile(const char *src, const char *dst, uint32_t flags);
 #define pwrite fake_pwrite
+#define pread fake_pread   // PEANUTS: #1444
 #define clonefile fake_clonefile
 #include "../hle_fs.c"
 #undef pwrite
+#undef pread   // PEANUTS: #1444
 #undef clonefile
 ssize_t pwrite(int, const void *, size_t, off_t);
+ssize_t pread(int, void *, size_t, off_t);   // PEANUTS: #1444
 static int g_clone_enotsup;                   // 1: clonefile fails as on HFS+ and exFAT (ENOTSUP), checked on disk images of both
 static int fake_clonefile(const char *src, const char *dst, uint32_t flags) {
     if (g_clone_enotsup) { errno = ENOTSUP; return -1; }
@@ -29,7 +34,8 @@ static int fake_clonefile(const char *src, const char *dst, uint32_t flags) {
 }
 
 struct dm_flags g_flag; uint64_t g_t0_ns; uint64_t now_ns(void) { return 0; }   // stubs for log timestamps and the read path (not used by the write path)
-void dm_guest_write_prepare(void *a, size_t n) { (void)a; (void)n; }
+static int g_rmode, g_rcalls, g_rprep, g_rfaults, g_rstep_armed;   // PEANUTS: #1444 pread EFAULT fault-injection state
+void dm_guest_write_prepare(void *a, size_t n) { (void)a; (void)n; g_rprep++; g_rstep_armed = 0; }   // PEANUTS: #1444
 extern int g_nfail, g_lasterr;                                        // front-end notification count (the strong implementation in t_fs_stub.c replaces the weak one in hle_fs.c)
 static int g_mode, g_calls;                   // 0 write normally; 1 always return 0; 2 write only 3 bytes the first time
 static ssize_t fake_pwrite(int fd, const void *buf, size_t n, off_t off) {
@@ -38,6 +44,22 @@ static ssize_t fake_pwrite(int fd, const void *buf, size_t n, off_t off) {
     if (g_mode == 2 && g_calls == 1 && n > 3) n = 3;
     return pwrite(fd, buf, n, off);
 }
+// PEANUTS begin: #1444 pread EFAULT simulation (mode 1: 4 KiB progress then EFAULT until prepared; mode 2: persistent zero-progress EFAULT)
+static ssize_t fake_pread(int fd, void *buf, size_t n, off_t off) {
+    if (!g_rmode) return pread(fd, buf, n, off);
+    g_rcalls++;
+    if (g_rcalls > 1000) { printf("  ✗ pread retried over 1000 times (endless loop)\n"); exit(1); }
+    if (g_rmode == 2) { errno = EFAULT; return -1; }
+    if (g_rmode == 1) {
+        if (g_rstep_armed) { g_rfaults++; errno = EFAULT; return -1; }
+        size_t chunk = n > 4096 ? 4096 : n;
+        ssize_t r = pread(fd, buf, chunk, off);
+        if (r > 0 && (size_t)r < n) g_rstep_armed = 1;
+        return r;
+    }
+    return pread(fd, buf, n, off);
+}
+// PEANUTS end
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("  ✗ "); } else printf("  ✓ "); printf(__VA_ARGS__); printf("\n"); } while (0)
 static void put(const char *p, const char *s) { FILE *f = fopen(p, "w"); fputs(s, f); fclose(f); }
@@ -53,7 +75,7 @@ static Result write_save(const char *path, const char *s) {           // open ->
 static int mnt_find(const char *name) { for (int i = 0; i < g_nmnt; i++) if (!strcmp(g_mnt[i].name, name)) return 1; return 0; }
 static int read_fs(const char *path, char *out, size_t n) { uint64_t h; size_t got = 0; if (h_fs_OpenFile(&h, path, MODE_READ)) return 0; Result r = h_fs_ReadFile(&got, h, 0, out, n - 1); h_fs_CloseFile(h); out[got] = 0; return !r; }
 
-// ---------- NUP container (nup_image.h, android/NUP.md) ----------
+// ---------- NUP container (nup_image.h, peanuts-docs/development/android/NUP.md) ----------
 // A .nup written here from SPEC.md's layout, independently of dm/tools/nup_pack.py: four packages (base, two updates, an add-on), raw, empty and
 // zstd files, and one extent shared by two files (dedup)
 #include "nup_fixture_zst.h"
@@ -163,6 +185,14 @@ static void nup_tests(const char *root) {
         snprintf(ln, sizeof ln, "%s/4.img", aocd); { FILE *f = fopen(ln, "wb"); fwrite("DMROMFS1", 1, 8, f); fclose(f); }
         CHECK(!dm_aoc_usable(4) && h_fs_MountAoc("aocz", 4, NULL, 0) == RES_TARGET_NOT_FOUND, "a cut-off image is not usable, and its mount is not found");
         CHECK(h_fs_MountAoc("aocn", 1, NULL, 0) == RES_OK && read_fs("aocn:/d.txt", got, sizeof got) && !strcmp(got, "dlc"), "the readable add-on still reads");
+        {   char ovd[1200], of[1300]; snprintf(ovd, sizeof ovd, "%s/aocmod", root); mkdir(ovd, 0755);   // PEANUTS: a mod's files for add-on 1 (#633)
+            snprintf(of, sizeof of, "%s/d.txt", ovd); FILE *f = fopen(of, "wb"); fputs("mod", f); fclose(f);
+            setenv("DM_AOC_OVERLAY_2", "/nonexistent", 1); setenv("DM_AOC_OVERLAY_1", ovd, 1);
+            CHECK(h_fs_MountAoc("aoco", 1, NULL, 0) == RES_OK && read_fs("aoco:/d.txt", got, sizeof got) && !strcmp(got, "mod"), "add-on 1 reads its mod's file first (got %s)", got);
+            unsetenv("DM_AOC_OVERLAY_1"); unsetenv("DM_AOC_OVERLAY_2");
+            CHECK(h_fs_MountAoc("aocp", 1, NULL, 0) == RES_OK && read_fs("aocp:/d.txt", got, sizeof got) && !strcmp(got, "dlc"), "without it, the add-on's own file");
+            unlink(of); rmdir(ovd);
+        }
         for (int i = 2; i <= 4; i++) { snprintf(ln, sizeof ln, "%s/%d.%s", aocd, i, i == 4 ? "img" : "nup"); unlink(ln); }
         unsetenv("DM_AOC_DIR");
     }
@@ -194,6 +224,18 @@ static void nup_tests(const char *root) {
     g_nmnt = 0; unsetenv("DM_ROMFS");
 }
 
+// PEANUTS begin: worker for lock-free image I/O test
+typedef struct { uint64_t h; int ok; } io_arg;
+static void *io_worker(void *vp) {
+    io_arg *a = vp; int64_t sz = 0; size_t nr = 0; char b[16] = {0};
+    if (h_fs_GetFileSize(&sz, a->h) == RES_OK && sz == 5 &&
+        h_fs_ReadFile(&nr, a->h, 0, b, sizeof b - 1) == RES_OK && nr == 5 && !strcmp(b, "only1")) {
+        h_fs_CloseFile(a->h);
+        a->ok = 1;
+    }
+    return NULL;
+}
+// PEANUTS end
 int main(void) {
     char root[1024], save[1100], work[1200], p[1200];
     const char *sp = getenv("TMPDIR"); snprintf(root, sizeof root, "%s/t_fs.XXXXXX", sp ? sp : "/private/tmp");
@@ -394,15 +436,20 @@ int main(void) {
         CHECK(rm_tree(lnk) == -1 && errno == ENOTDIR && same(vf, "keep"), "rm_tree of a symlink to a directory refuses it (ENOTDIR) and leaves the target alone");
     }
 
-    printf("⑨ Unmount: a no-op with one user; with more, a save's entry is freed and the next save mount takes it\n");
+    printf("⑨ Unmount: with one user it keeps the save's entry and lets its name be mounted again; with more, a save's entry is freed and the next save mount takes it\n");
     {   extern int g_test_users; g_nmnt = 0;
         CHECK(h_fs_MountSave("save", NULL) == RES_OK && write_save("save:/a", "keep") == RES_OK, "one user: mount, write a=keep without committing");
+        // the name is held until Unmount, as on Horizon: DOOM Eternal's save jobs retry their mount until it fails no more, one job at a time
+        CHECK(h_fs_MountSave("save", NULL) == RES_MOUNT_NAME_EXISTS && h_fs_MountDeviceSave("save") == RES_MOUNT_NAME_EXISTS && g_nmnt == 1, "one user: a second mount of the held name fails with 0x7802 (MountNameAlreadyExists)");
         h_fs_Unmount("save");
         CHECK(g_nmnt == 1 && !strcmp(g_mnt[0].name, "save") && read_fs("save:/a", got, sizeof got) && !strcmp(got, "keep"), "one user: Unmount leaves the mount and its uncommitted write (a = %s)", got);
+        CHECK(h_fs_MountSave("save", NULL) == RES_OK && g_nmnt == 1 && read_fs("save:/a", got, sizeof got) && !strcmp(got, "keep"), "one user: after Unmount the name mounts again, the same entry with its write (a = %s)", got);
+        CHECK(h_fs_MountSave("save", NULL) == RES_MOUNT_NAME_EXISTS, "and is held again");
         CHECK(h_fs_Commit("save") == RES_OK, "commit a=keep");
         g_test_users = 2; int i = 0;
         for (; i < MAX_MOUNT + 8; i++) { h_fs_Unmount("save"); if (h_fs_MountSave("save", NULL) != RES_OK) break; }
         CHECK(i == MAX_MOUNT + 8 && g_nmnt == 1 && g_mnt[0].txn_root == 0, "two users: %d Unmount + mount cycles keep one entry (table holds %d)", MAX_MOUNT + 8, g_nmnt);
+        CHECK(h_fs_MountSave("save", NULL) == RES_MOUNT_NAME_EXISTS && g_nmnt == 1, "two users: a second mount of the held name fails with 0x7802");
         CHECK(write_save("save:/a", "drop") == RES_OK, "write a=drop without committing"); h_fs_Unmount("save");
         CHECK(!g_mnt[0].name[0], "Unmount frees the save's name");
         CHECK(h_fs_MountSave("save", NULL) == RES_OK && g_nmnt == 1 && read_fs("save:/a", got, sizeof got) && !strcmp(got, "keep"), "the mount after Unmount starts from the committed save, in the same entry (a = %s)", got);
@@ -413,6 +460,164 @@ int main(void) {
         CHECK(read_fs("save:/a", got, sizeof got) && !strcmp(got, "pending") && h_fs_Commit("alias") == RES_OK, "and sees the alias's pending write (a = %s), which commits", got);
         snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "pending"), "committed a = pending");
         g_test_users = 1;
+    }
+
+    // PEANUTS begin: Unmount of add-on content, detached image slots, generation numbers, duplicate mounts, and lock-free image I/O
+    printf("⑩ Unmount of add-on content (multi-DLC): folder, RomFS image, slot reuse, and open handles\n");
+    {   extern int g_test_users; g_test_users = 1; g_nmnt = 0;
+        char aocd[1100], d1[1200], d2[1200], f[1300];
+        snprintf(aocd, sizeof aocd, "%s/aocd", root); mkdir(aocd, 0755);
+        snprintf(d1, sizeof d1, "%s/1", aocd); mkdir(d1, 0755);
+        snprintf(d2, sizeof d2, "%s/2", aocd); mkdir(d2, 0755);
+        snprintf(f, sizeof f, "%s/dlc1.txt", d1); put(f, "one");
+        snprintf(f, sizeof f, "%s/shared.txt", d1); put(f, "from1");
+        snprintf(f, sizeof f, "%s/dlc2.txt", d2); put(f, "two");
+        snprintf(f, sizeof f, "%s/shared.txt", d2); put(f, "from2");
+        setenv("DM_AOC_DIR", aocd, 1);
+
+        CHECK(h_fs_MountAoc("aoc", 1, NULL, 0) == RES_OK, "mount add-on 1 folder as aoc:");
+        CHECK(read_fs("aoc:/dlc1.txt", got, sizeof got) && !strcmp(got, "one"), "reads add-on 1's file");
+        CHECK(read_fs("aoc:/shared.txt", got, sizeof got) && !strcmp(got, "from1"), "reads add-on 1's shared file");
+        h_fs_Unmount("aoc");
+        CHECK(!h_fs_IsMounted("aoc"), "Unmount frees aoc: even with one user");
+        CHECK(h_fs_MountAoc("aoc", 2, NULL, 0) == RES_OK && g_nmnt == 1, "mount add-on 2 folder as aoc:, reusing slot 0");
+        CHECK(read_fs("aoc:/dlc2.txt", got, sizeof got) && !strcmp(got, "two"), "reads add-on 2's file");
+        CHECK(read_fs("aoc:/shared.txt", got, sizeof got) && !strcmp(got, "from2"), "reads add-on 2's shared file");
+        uint64_t fh = 0;
+        CHECK(h_fs_OpenFile(&fh, "aoc:/dlc1.txt", MODE_READ) != RES_OK, "add-on 1's file is no longer on aoc:");
+        h_fs_Unmount("aoc");
+
+        // RomFS images 1.img (/a="dlc1", /u="only1") and 2.img (/a="dlc2", /u="only2")
+        char aoci[1100], ip1[1200], ip2[1200], ip3[1200];
+        snprintf(aoci, sizeof aoci, "%s/aoci", root); mkdir(aoci, 0755);
+        snprintf(ip1, sizeof ip1, "%s/1.img", aoci); snprintf(ip2, sizeof ip2, "%s/2.img", aoci); snprintf(ip3, sizeof ip3, "%s/3.img", aoci);
+        {   uint8_t img[32 + 9 + 3 * 24 + 2] = {0}; uint64_t hd[3] = {41, 3 * 24 + 2, 3};
+            img_ent e[3] = {{1, 2, 0, 0, 0, 0}, {32, 4, 0, 1, 1, 0}, {36, 5, 1, 1, 1, 0}};
+            memcpy(img, "DMROMFS1", 8); memcpy(img + 8, hd, sizeof hd); memcpy(img + 32, "dlc1only1", 9); memcpy(img + 41, e, sizeof e); memcpy(img + 41 + sizeof e, "au", 2);
+            FILE *fp = fopen(ip1, "wb"); fwrite(img, 1, sizeof img, fp); fclose(fp);
+            memcpy(img + 32, "dlc2only2", 9);
+            fp = fopen(ip2, "wb"); fwrite(img, 1, sizeof img, fp); fclose(fp);
+            fp = fopen(ip3, "wb"); fwrite("DMROMFS1", 1, 8, fp); fclose(fp);
+        }
+        setenv("DM_AOC_DIR", aoci, 1); g_nmnt = 0;
+        int cycles = 0;
+        for (; cycles < MAX_MOUNT + 8; cycles++) {
+            int idx = (cycles & 1) ? 2 : 1;
+            if (h_fs_MountAoc("aoc", idx, NULL, 0) != RES_OK) break;
+            if (!read_fs("aoc:/a", got, sizeof got) || strcmp(got, idx == 1 ? "dlc1" : "dlc2")) break;
+            h_fs_Unmount("aoc");
+            if (g_mnt[0].img != NULL) break;
+        }
+        CHECK(cycles == MAX_MOUNT + 8 && g_nmnt == 1 && !g_mnt[0].img, "%d image mount/unmount cycles reuse slot 0 and close each image", MAX_MOUNT + 8);
+
+        // Open file handle kept across Unmount("aoc") + MountAoc("aoc", 2): mount slot 0 is freed immediately while detached image slot stays alive
+        CHECK(h_fs_MountAoc("aoc", 1, NULL, 0) == RES_OK, "mount add-on 1 image");
+        int si1 = g_mnt[0].img_slot;
+        uint64_t h1 = 0; CHECK(h_fs_OpenFile(&h1, "aoc:/u", MODE_READ) == RES_OK && h1, "open aoc:/u on add-on 1");
+        h_fs_Unmount("aoc");
+        CHECK(!g_mnt[0].name[0] && g_mnt[0].img == NULL && g_imgs[si1].img != NULL && g_imgs[si1].closing, "unmounted with an open file: mount slot freed, detached image kept alive");
+        CHECK(h_fs_MountAoc("aoc", 2, NULL, 0) == RES_OK && g_nmnt == 1 && g_mnt[0].img_slot != si1, "mount add-on 2 reuses mount slot 0 immediately with a new image slot");
+        CHECK(read_fs("aoc:/a", got, sizeof got) && !strcmp(got, "dlc2"), "aoc: now reads add-on 2");
+        size_t nread = 0; memset(got, 0, sizeof got);
+        CHECK(h_fs_ReadFile(&nread, h1, 0, got, sizeof got - 1) == RES_OK && nread == 5 && !strcmp(got, "only1"), "the open handle from add-on 1 still reads add-on 1 (%s)", got);
+        h_fs_CloseFile(h1);
+        CHECK(g_imgs[si1].img == NULL && !g_imgs[si1].in_use, "closing the last open handle closes the detached unmounted image and frees its image slot");
+        h_fs_Unmount("aoc");
+
+        // Duplicate mount + single unmount, and conflicting duplicate mount (0x7802)
+        CHECK(h_fs_MountAoc("aoc", 1, NULL, 0) == RES_OK, "duplicate mount test: first mount aoc 1");
+        CHECK(h_fs_MountAoc("aoc", 1, NULL, 0) == RES_OK && g_mnt[0].mount_refs == 2, "duplicate mount of same target increments mount_refs");
+        CHECK(h_fs_MountAoc("aoc", 2, NULL, 0) == RES_MOUNT_NAME_EXISTS, "duplicate mount of different target under same name returns 0x7802");
+        h_fs_Unmount("aoc");
+        CHECK(h_fs_IsMounted("aoc") && read_fs("aoc:/a", got, sizeof got) && !strcmp(got, "dlc1"), "single Unmount keeps mount alive while mount_refs > 0");
+        h_fs_Unmount("aoc");
+        CHECK(!h_fs_IsMounted("aoc"), "second Unmount frees mount when mount_refs reaches 0");
+
+        // Handle generation mismatch after image slot reuse
+        CHECK(h_fs_MountAoc("aoc", 1, NULL, 0) == RES_OK, "generation test: mount add-on 1");
+        int gsi = g_mnt[0].img_slot; uint16_t gen1 = g_imgs[gsi].gen;
+        uint64_t stale_h = 0; CHECK(h_fs_OpenFile(&stale_h, "aoc:/u", MODE_READ) == RES_OK && stale_h, "open handle on add-on 1");
+        h_fs_CloseFile(stale_h);
+        h_fs_Unmount("aoc");
+        CHECK(h_fs_MountAoc("aoc", 2, NULL, 0) == RES_OK && g_mnt[0].img_slot == gsi && g_imgs[gsi].gen != gen1, "reusing image slot increments generation");
+        uint64_t h2 = 0; CHECK(h_fs_OpenFile(&h2, "aoc:/u", MODE_READ) == RES_OK && atomic_load(&g_imgs[gsi].refs) == 1, "open handle on add-on 2 (refs=1)");
+        int64_t stale_sz = -1;
+        CHECK(h_fs_ReadFile(&nread, stale_h, 0, got, sizeof got - 1) != RES_OK, "stale handle ReadFile fails after slot reuse");
+        CHECK(h_fs_GetFileSize(&stale_sz, stale_h) != RES_OK, "stale handle GetFileSize fails after slot reuse");
+        h_fs_CloseFile(stale_h);
+        CHECK(atomic_load(&g_imgs[gsi].refs) == 1, "stale handle CloseFile does not unbalance new image's refcount (refs=%d)", atomic_load(&g_imgs[gsi].refs));
+        CHECK(h_fs_ReadFile(&nread, h2, 0, got, sizeof got - 1) == RES_OK && nread == 5 && !strcmp(got, "only2"), "new handle still reads add-on 2");
+        h_fs_CloseFile(h2);
+        h_fs_Unmount("aoc");
+
+        // Failed soft add-on mount cleans up slot without leaking
+        CHECK(h_fs_MountAoc("aoc", 3, NULL, 0) == RES_TARGET_NOT_FOUND && !h_fs_IsMounted("aoc"), "failed soft add-on mount returns target not found and does not leave mount");
+        CHECK(h_fs_MountAoc("aoc", 1, NULL, 0) == RES_OK && g_nmnt == 1, "subsequent mount reuses slot cleanly after failed soft mount");
+
+        // Image ReadFile / GetFileSize / CloseFile do not block on g_path_lock (simulating Android save commit/copy)
+        uint64_t ch = 0; CHECK(h_fs_OpenFile(&ch, "aoc:/u", MODE_READ) == RES_OK && ch, "open handle for lock-free I/O test");
+        h_fs_Unmount("aoc");
+        pthread_mutex_lock(&g_path_lock);
+        io_arg arg = {ch, 0};
+        pthread_t th; pthread_create(&th, NULL, io_worker, &arg);
+        pthread_join(th, NULL);
+        pthread_mutex_unlock(&g_path_lock);
+        CHECK(arg.ok, "image GetFileSize, ReadFile, and CloseFile complete while g_path_lock is held");
+
+        // Multi-user save slot with open save fd is not reused by non-save mount until fd closes
+        g_nmnt = 0; g_test_users = 2;
+        CHECK(h_fs_MountSave("save", NULL) == RES_OK, "multi-user: mount save in slot 0");
+        uint64_t sfh = 0; CHECK(h_fs_OpenFile(&sfh, "save:/a", MODE_WRITE) == RES_OK && sfh, "open save file on slot 0");
+        h_fs_Unmount("save");
+        CHECK(h_fs_MountAoc("aoc", 1, NULL, 0) == RES_OK && g_nmnt == 2 && !strcmp(g_mnt[1].name, "aoc"), "non-save mount skips slot 0 while save fd is open");
+        h_fs_Unmount("aoc");
+        h_fs_CloseFile(sfh);
+        CHECK(h_fs_MountAoc("aoc", 1, NULL, 0) == RES_OK && g_nmnt == 2 && !strcmp(g_mnt[0].name, "aoc"), "once save fd closes, slot 0 can be reused");
+        h_fs_Unmount("aoc");
+        g_test_users = 1;
+        unsetenv("DM_AOC_DIR");
+
+        // ReadFile EFAULT retry behavior (#1444): >8 EFAULTs with forward progress succeed; persistent zero-progress EFAULT fails after 8 retries
+        printf("ReadFile EFAULT retries (#1444)\n");
+        enum { EF_SZ = 52 * 1024 };   // 13 x 4 KiB chunks -> 12 EFAULTs across the read (> 8)
+        char ef_dir[1100], ef_file[1200]; snprintf(ef_dir, sizeof ef_dir, "%s/ef_rom", root); mkdir(ef_dir, 0755);
+        snprintf(ef_file, sizeof ef_file, "%s/big.bin", ef_dir);
+        uint8_t *ef_want = malloc(EF_SZ), *ef_got = calloc(1, EF_SZ);
+        for (size_t i = 0; i < EF_SZ; i++) ef_want[i] = (uint8_t)((i * 31u + 7u) & 0xffu);
+        { FILE *f = fopen(ef_file, "wb"); fwrite(ef_want, 1, EF_SZ, f); fclose(f); }
+        g_nmnt = 0; setenv("DM_ROMFS", ef_dir, 1); unsetenv("DM_ROMFS_OVERLAY");
+        CHECK(h_fs_MountRom("efrom", NULL, 0) == RES_OK, "mount folder for ReadFile EFAULT tests");
+        uint64_t efh = 0; CHECK(h_fs_OpenFile(&efh, "efrom:/big.bin", MODE_READ) == RES_OK && efh, "open 52 KiB file for EFAULT tests");
+        size_t efgot = 0;
+        g_rmode = 1; g_rcalls = 0; g_rprep = 0; g_rfaults = 0; g_rstep_armed = 0;
+        Result efr = h_fs_ReadFile(&efgot, efh, 0, ef_got, EF_SZ);
+        g_rmode = 0;
+        CHECK(efr == RES_OK && efgot == EF_SZ && !memcmp(ef_got, ef_want, EF_SZ) && g_rfaults == 12 && g_rprep == 13,
+              "ReadFile survives 12 forward-progress EFAULTs across 52 KiB (got=%zu faults=%d preps=%d)", efgot, g_rfaults, g_rprep);
+        efgot = 0;
+        g_rmode = 2; g_rcalls = 0; g_rprep = 0; g_rfaults = 0; g_rstep_armed = 0;
+        Result efz = h_fs_ReadFile(&efgot, efh, 0, ef_got, EF_SZ);
+        g_rmode = 0;
+        CHECK(efz != RES_OK && g_rcalls == 9 && g_rprep == 9,
+              "ReadFile fails cleanly after 8 zero-progress EFAULT retries (rcalls=%d preps=%d)", g_rcalls, g_rprep);
+        h_fs_CloseFile(efh);
+        h_fs_Unmount("efrom");
+        free(ef_want); free(ef_got);
+    }
+    // PEANUTS end
+
+    printf("⑪ Read-only mount of this program's save data (MountSaveDataReadOnly, IsSaveDataExisting)\n");
+    {   g_nmnt = 0;
+        CHECK(h_fs_SaveExisting(DM_GAME_PROGRAM_ID, NULL) == 1, "IsSaveDataExisting answers yes for this program");
+        CHECK(h_fs_SaveExisting(0, NULL) == 1, "IsSaveDataExisting treats app=0 as this program");
+        CHECK(h_fs_SaveExisting(DM_GAME_PROGRAM_ID + 1, NULL) == 0, "IsSaveDataExisting answers no for another program");
+        CHECK(h_fs_MountSaveRO("ro_other", DM_GAME_PROGRAM_ID + 1, NULL) == RES_TARGET_NOT_FOUND && !mnt_find("ro_other"), "MountSaveDataReadOnly refuses another program and leaves no mount");
+        CHECK(h_fs_MountSaveRO("savero", DM_GAME_PROGRAM_ID, NULL) == RES_OK && read_fs("savero:/a", got, sizeof got) && !strcmp(got, "pending"), "MountSaveDataReadOnly mounts this program's committed save read-only (a = %s)", got);
+        CHECK(write_save("savero:/a", "nope") != RES_OK, "writing through the read-only save mount fails");
+        h_fs_Unmount("savero");
+        CHECK(!mnt_find("savero"), "Unmount releases the read-only save mount");
+        CHECK(h_fs_MountSaveRO("savero0", 0, NULL) == RES_OK && read_fs("savero0:/a", got, sizeof got) && !strcmp(got, "pending"), "MountSaveDataReadOnly treats app=0 as this program");
+        h_fs_Unmount("savero0");
     }
 
     char cmd[1200]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", root); system(cmd);

@@ -14,7 +14,7 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
-_had = os.environ.get('DM_GAME'); os.environ['DM_GAME'] = '0400A3A01EE4C000'   # shader_split loads a profile at import; other tests expect no default game
+_had = os.environ.get('DM_GAME'); os.environ['DM_GAME'] = '01007EF00011E000'   # shader_split loads a profile at import; other tests expect no default game. PEANUTS: a Switch 1 profile (upstream: Pokopia, not carried)
 import shader_split as ss
 if _had is None: del os.environ['DM_GAME']
 else: os.environ['DM_GAME'] = _had
@@ -124,6 +124,31 @@ class Signature(unittest.TestCase):
         problem = ss.record_problem(self.ctl(), ss.CTL_MAGIC + bytes(0x60))
         assert problem is not None
         self.assertIn('control magic', problem)
+
+    def test_defer_pass_streams_into_consume(self):
+        # The Unity defer second pass must yield and process results incrementally without buffering all deferred outputs in a list
+        calls = []
+        files = [('/tmp/a.assets', 'a.assets'), ('/tmp/b.assets', 'b.assets')]
+
+        def scan_with_order(arg):
+            rel = arg[1]
+            calls.append(('scan', rel))
+            if len([c for c in calls if c[0] == 'scan']) <= 2:
+                return rel, {}, set(), 'defer'
+            ctl = self.ctl(); code = b'\x78\x56\x34\x12' + bytes(0x60)
+            return rel, ss.uniq_keys([(rel, 'vs', ctl, code)]), set(), {}
+
+        orig_append = ss.Shaders.append
+        def rec_append(self_sh, item):
+            calls.append(('consume', item[0]))
+            return orig_append(self_sh, item)
+
+        with mock.patch.object(ss, 'scan_file', side_effect=scan_with_order), \
+             mock.patch.object(ss.Shaders, 'append', rec_append):
+            ss.split_tables([], [], files, [], 1, None, {}, None)
+
+        defer_events = calls[2:]
+        self.assertLess(defer_events.index(('consume', 'a.assets')), defer_events.index(('scan', 'b.assets')))
 
 
 if __name__ == '__main__':

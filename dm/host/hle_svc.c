@@ -3,6 +3,8 @@
 #include "dm.h"
 #include <sys/mman.h>
 #include "plat/plat_guestmap.h"
+#include "guest_layout.h"
+#include "map_limit.h"
 #include <errno.h>
 #include <unistd.h>
 #include <unistd.h>
@@ -10,9 +12,6 @@
 #include <time.h>
 #include <stdatomic.h>
 #include <sys/uio.h>
-#if defined(__APPLE__)
-#include <mach/mach.h>
-#endif
 
 // Reserve one whole block of guest address space, partitioned the Horizon way (address values are the real addresses returned by the host's mmap).
 // It only takes address space, not memory.
@@ -20,9 +19,12 @@
 // about 4.2 GB in total; on iOS without the "extended virtual addressing" entitlement a single reservation can be at most 6 GB
 // (read on a real device: 6 GB succeeds, 7 GB fails), so it cannot be made any wider --
 // with an 8 GB reservation, builds from developer accounts that cannot sign that entitlement (free accounts) would exit at this step.
+#ifndef DM_GAME_ADDRESS_SPACE   // a hand-written test profile: not stated
+#define DM_GAME_ADDRESS_SPACE 0
+#endif
 #define RESERVE DM_GAME_MEM_RESERVE   // SMBW: the heap needs only 1.47 GB, so the block stays at 5 GB (the total proven on a real device; a single 6 GB block can be reserved, but Metal etc. still need address space)
 static uint8_t *g_as;              // ASLR region base = the whole block
-static size_t g_reserve;           // its size: RESERVE, or more with a DM_ALIAS_SIZE alias region
+static size_t g_reserve;           // its size: RESERVE, or more with a larger alias region (guest_layout.h: address_space 39, DM_ALIAS_SIZE)
 static uint8_t *g_heap; static _Atomic size_t g_heap_cur; static size_t g_heap_cap;
 // The address range lies entirely within the currently opened (readable and writable) part of the guest heap: such reads need no kernel trap to check, memcpy directly (used where guest memory is read every tick, such as diag.c tk_rd)
 int dm_guest_heap_readable(uint64_t a, size_t n) { uint64_t b = (uint64_t)(uintptr_t)g_heap; size_t cur = g_heap_cur; return g_heap && a >= b && n <= cur && a - b <= cur - n; }
@@ -35,6 +37,11 @@ void dm_guest_heap_range(uint64_t *base, size_t *open_len) {
     if (open_len) *open_len = g_heap ? atomic_load(&g_heap_cur) : 0;
 }
 static uint8_t *g_alias; static size_t g_alias_cap;
+// The alias region as this run has it (guest address and size; 0 / 0 before the block is reserved): its size is the run's, not the profile's mem_alias (DM_ALIAS_SIZE, address_space)
+void dm_guest_alias_range(uint64_t *base, size_t *cap) {
+    if (base) *base = (uint64_t)(uintptr_t)g_alias;
+    if (cap) *cap = g_alias ? g_alias_cap : 0;
+}
 static _Atomic uint64_t *g_alias_bits;   // alias region page bitmap (alias_pages)
 static uint64_t *g_alias_exposed;   // one bit per host page ever opened; protected by g_map_lock
 static uint8_t *g_stack; static size_t g_stack_cap;
@@ -48,17 +55,22 @@ __attribute__((weak)) void dm_gfx_guest_open(void *lo, size_t n) { (void)lo; (vo
 __attribute__((weak)) int dm_gfx_guest_release(uintptr_t lo, uintptr_t hi) { (void)lo; (void)hi; return 0; }
 static void *alias_windows_thread(void *arg);
 static void *regions_thread(void *arg);
+// The map limit (map_limit.h): its mode and the pool it counts against, the larger of the profile's app_pool and the Switch's 3285 MiB (iOS: the profile's), set in mem_init_once
+static int g_ml; static uint64_t g_ml_pool;   // (0 before mem_init_once: every SVC runs it first)
 static void mem_init_once(void) {
     size_t pg = (size_t)getpagesize();
     if (RESERVE < 0x10000000 || DM_GAME_MEM_ALIAS > RESERVE - 0x10000000 ||
         DM_GAME_MEM_STACK > RESERVE - 0x10000000 - DM_GAME_MEM_ALIAS ||
         ((RESERVE | DM_GAME_MEM_ALIAS | DM_GAME_MEM_STACK) & (pg - 1)))
         die("guest address-space profile has invalid native boundaries");
-    // DM_ALIAS_SIZE=<bytes>: an alias region of that size instead of the profile's, the heap and stacks as they are; the block grows with it. A Switch-sized one (64 GB) holds what
-    // a game reserves unchanged, for measuring its address regions on the Mac (the NSP script's heap check); an iPhone has no room for more than the profile's
-    size_t alias = DM_GAME_MEM_ALIAS; const char *as = getenv("DM_ALIAS_SIZE");
-    if (as && *as) { alias = (size_t)strtoull(as, NULL, 0); if (alias < 0x10000000 || (alias & (pg - 1))) die("DM_ALIAS_SIZE %s: at least 256 MB, in whole host pages", as); }
-    g_reserve = RESERVE - DM_GAME_MEM_ALIAS + alias;
+    // The alias region's size (guest_layout.h): the Switch's 64 GB for a game whose profile states a 39-bit address space (address_space 39), reserved without commit, else the
+    // profile's; DM_ALIAS_SIZE=<bytes> sets it for one run (a Switch-sized one on the Mac for the NSP script's heap check, or the profile's size again for an A/B run). The heap and
+    // stacks stay as they are; the block grows with it
+    const char *as = getenv("DM_ALIAS_SIZE");
+    guest_alias_t ga = guest_alias(RESERVE, DM_GAME_MEM_ALIAS, DM_GAME_ADDRESS_SPACE, PLAT_IOS, as, pg);
+    if (ga.from == GL_BAD_ENV) die("DM_ALIAS_SIZE %s: at least 256 MB, in whole host pages", as);
+    size_t alias = (size_t)ga.alias;
+    g_reserve = (size_t)ga.reserve;
     // On Android at a fixed address on a 64 GiB boundary, at least 2 MiB-aligned, so the regions start where placed Vulkan memory can be mapped (plat_android.c, dm/gfx/vk_android)
     g_as = plat_mem_reserve(g_reserve);
     if (!g_as) die("reserve guest AS (%#llx bytes, errno %d)", (unsigned long long)g_reserve, errno);
@@ -74,7 +86,16 @@ static void mem_init_once(void) {
     if (!(g_alias_bits = calloc((g_alias_cap >> 18) + 1, sizeof *g_alias_bits))) die("alias region page bitmap calloc");
     if (!(g_alias_exposed = calloc(g_alias_cap / pg / 64 + 1, sizeof *g_alias_exposed))) die("alias exposure bitmap calloc");
     LOG("guest AS %p +%#llx  heap %p alias %p stack %p", g_as, (unsigned long long)g_reserve, g_heap, g_alias, g_stack);
+    if (ga.from != GL_PROFILE)
+        LOG("[mem] alias region %.2f GB (%s), the profile's %.2f GB; heap region %.2f GB, stack region %.2f GB as the profile has them", g_alias_cap / 1073741824.0,
+            ga.from == GL_ENV ? "DM_ALIAS_SIZE" : "the Switch's for a 39-bit address space, the profile's address_space", DM_GAME_MEM_ALIAS / 1073741824.0,
+            g_heap_cap / 1073741824.0, g_stack_cap / 1073741824.0);
     dm_gfx_guest_region(g_heap, g_heap_cap, "heap"); dm_gfx_guest_region(g_alias, g_alias_cap, "alias");
+    int mlf; g_ml = map_limit_mode(DM_GAME_MEM_MAP_LIMIT, getenv("DM_MEM_MAP_LIMIT"), PLAT_IOS, &mlf); g_ml_pool = map_limit_pool(g_ml, DM_GAME_APP_POOL);
+    if (g_ml_pool != DM_GAME_APP_POOL || mlf != ML_FROM_HOST)
+        LOG("[mem] map limit %s (%s): %.2f GB%s", g_ml == ML_OFF ? "off" : g_ml == ML_PROFILE ? "at the profile's pool" : "at the Switch's pool", mlf == ML_FROM_ENV ? "DM_MEM_MAP_LIMIT" :
+            mlf == ML_FROM_PROFILE ? "the profile's mem_map_limit off" : "the host's default", (g_ml ? g_ml_pool : DM_GAME_APP_POOL) / 1073741824.0,
+            g_ml_pool != DM_GAME_APP_POOL ? "; the profile's app_pool is the total GetInfo reports" : "");
     const char *aw = getenv("DM_ALIAS_WINDOWS");
     if (aw && atoi(aw) > 0) { pthread_t th; if (!pthread_create(&th, NULL, alias_windows_thread, (void *)(uintptr_t)atoi(aw))) pthread_detach(th); }
     const char *rf = getenv("DM_REGIONS");
@@ -85,36 +106,44 @@ static void mem_init(void) {
     pthread_once(&once, mem_init_once);
 }
 
+// Older SDKs initialize fixed stack bounds before the stack-region GetInfo types existed.
+#if defined(__ANDROID__)
+void dm_legacy_stack_region(void) {
+    for (int i = 0; i < g_nmod; i++) {
+        module_t *sdk = &g_mod[i];
+        if (strcmp(sdk->name, "sdk")) continue;
+
+        const char *name = "_ZN2nn2os6detail26g_OsResourceManagerStorageE";
+        uint64_t *stack = guest_legacy_stack(sdk->base, sdk->data_off, sdk->key_page_off, module_sym(sdk, name));
+        if (!stack) return;
+        mem_init();
+        const uint64_t sdk_page = 0x1000;
+        stack[1] = (uint64_t)(uintptr_t)g_stack / sdk_page;
+        stack[2] = stack[1] + g_stack_cap / sdk_page + stack[3];
+        LOG("legacy SDK stack allocator uses the host's stack region");
+        return;
+    }
+}
+#endif
+
 // Application memory pool = the 3285 MB the Switch (4 GB model) gives applications. At startup (main+0x1b66160) the game sets the whole total reported by QueryMemoryInfo as the heap, retrying with 2 MB less on failure,
 // and hands the whole block to its own StandardAllocator (main+0x32137a0) -- so heap size = pool − image footprint, it has only as much as the host reports.
 // Previously 3 GB was reported here and SetHeapSize never failed: the heap was about 150 MB smaller than on the real device, at the run entry peak the main heap had only about 18 MB left, and under high local load a timing shift made a 128 KB request return null,
 // which the guest writes to without a null check (CRASH main+0x1b36138, re-verified after merge with inv_tap).
 #define APP_POOL DM_GAME_APP_POOL   // game profile app_pool (Mario 0xCD500000)
-// The total GetInfo TotalMemorySize / TotalNonSystemMemorySize report: the pool, or a smaller value where the profile's low_ram_app_pool_mb applies (Android, its low-RAM
-// keys, vka_lowram.h) or DM_APP_POOL_MB=<MiB> is set (a test value, any device). The SDK sizes its cache of freed pages from the total it reads at startup, so a smaller
+// The total GetInfo TotalMemorySize / TotalNonSystemMemorySize report: the pool, or a smaller value where DM_APP_POOL_MB=<MiB> is set (a test value, any device). The SDK sizes its cache of freed pages from the total it reads at startup, so a smaller
 // total keeps that cache small. Only the report changes: SetHeapSize and the map limit keep the pool, so no map is refused below it, and used memory is reported as is.
 // A memory read whose used memory comes within 64 MiB of the reported total lifts it to the pool for the session (one line). hle_nvn.c's sparse-pool rule keeps app_pool
-#if defined(__ANDROID__)   // the Vulkan replay's (vka_tex.c), when it is linked in
-__attribute__((weak)) int vka_low_ram_app_pool_mb(void);
-#define LOW_RAM_APP_POOL_MB() (&vka_low_ram_app_pool_mb ? vka_low_ram_app_pool_mb() : 0)
-#else   // Mach-O has no undefined weak reference without -U at link time: the Mac host and the unit tests report the pool
-#define LOW_RAM_APP_POOL_MB() 0
-#endif
-#ifndef DM_GAME_LOW_RAM_APP_POOL_MB   // a hand-written test profile
-#define DM_GAME_LOW_RAM_APP_POOL_MB 0
-#endif
 #define REP_LIFT_MARGIN (UINT64_C(64) << 20)
 static _Atomic uint64_t g_rep_total;   // 0 until the first read
 static uint64_t reported_total(void) {
     uint64_t t = atomic_load(&g_rep_total);
     if (t) return t;
     const char *e = getenv("DM_APP_POOL_MB"); long long mb = e && *e ? atoll(e) : 0;
-    int lr = mb > 0 ? 0 : LOW_RAM_APP_POOL_MB();
-    uint64_t low = mb > 0 ? (uint64_t)mb << 20 : (uint64_t)lr << 20, exp = 0;
+    uint64_t low = mb > 0 ? (uint64_t)mb << 20 : 0, exp = 0;
     t = low && low < APP_POOL ? low : APP_POOL;
-    if (atomic_compare_exchange_strong(&g_rep_total, &exp, t) && (mb > 0 || DM_GAME_LOW_RAM_APP_POOL_MB))   // a profile without the key and no switch: no line
-        LOG("[mem] reported total %.2f GB, application pool %.2f GB (%s)", t / 1073741824.0, APP_POOL / 1073741824.0,
-            mb > 0 ? "DM_APP_POOL_MB" : lr > 0 ? "the profile's low_ram_app_pool_mb: the low-RAM keys apply" : "the low-RAM keys do not apply");
+    if (atomic_compare_exchange_strong(&g_rep_total, &exp, t) && mb > 0)   // no switch: no line
+        LOG("[mem] reported total %.2f GB, application pool %.2f GB (DM_APP_POOL_MB)", t / 1073741824.0, APP_POOL / 1073741824.0);
     return atomic_load(&g_rep_total);
 }
 static size_t image_bytes(void) { size_t n = 0; for (int i = 0; i < g_nmod; i++) if (!g_mod[i].nro) n += g_mod[i].size;   // an NRO lives in memory the game allocated (its image and bss buffers)
@@ -173,6 +202,15 @@ static void map_add(uint64_t b, uint64_t n, uint64_t src, uint32_t st) {   // ca
     g_map[g_nmap++] = (typeof(g_map[0])){b, n, src, st};
 }
 static void map_del(int i) { g_map[i] = g_map[--g_nmap]; }   // caller holds g_map_lock
+// PEANUTS: writable views of module code the process made of itself (svcMapProcessMemory in a run with a hook module, process_view below: exlaunch's hooks and JIT pools), under
+// g_map_lock. before: the bytes of main's text the view covers (blen of them) as they were, for the hook guard (svc_hook_views_check, unmap); NULL for another module
+#define MAX_PMAP 64
+static struct { uint64_t dst, size, src; uint8_t *before; size_t blen; } g_pmap[MAX_PMAP];
+static int g_npmap;
+static int pmap_find(uint64_t a, uint64_t n) {   // 1-based, 0 = no overlap; caller holds g_map_lock
+    for (int i = 0; i < g_npmap; i++) if (a < g_pmap[i].dst + g_pmap[i].size && g_pmap[i].dst < a + n) return i + 1;
+    return 0;
+}
 
 // One bit per 4 KB page of the alias region (mapped = 1): Map sets bits, Unmap clears them; returns the number of pages whose state really changed (signed: positive for Map, negative for Unmap)
 static int64_t alias_pages(uint64_t off, uint64_t n, int map) {
@@ -214,25 +252,12 @@ uint64_t dm_guest_unmapped(uintptr_t a, size_t n) {
 // Copy n bytes of our own memory that may become inaccessible meanwhile: the bytes copied before the first inaccessible one (a system call reads them, so an inaccessible page
 // is an error, not a signal). If the system refuses the call itself (a seccomp filter: not seen on Android), a plain copy, with a red line once
 static size_t guest_copy(void *d, const void *s, size_t n) {
-#if defined(__APPLE__)
-    vm_size_t got = 0;
-    if (vm_read_overwrite(mach_task_self(), (vm_address_t)s, n, (vm_address_t)d, &got) == KERN_SUCCESS) return got;
-    // whole-range call: on failure, page by page to keep the readable prefix
-    size_t k = 0;
-    for (uintptr_t p = (uintptr_t)s, e = p + n; p < e; ) {
-        uintptr_t q = (p & ~(uintptr_t)0xFFF) + 0x1000; if (q > e) q = e; got = 0;
-        if (vm_read_overwrite(mach_task_self(), (vm_address_t)p, q - p, (vm_address_t)((uint8_t *)d + (p - (uintptr_t)s)), &got) != KERN_SUCCESS || got != q - p) break;
-        k += q - p; p = q;
-    }
-    return k;
-#else
     struct iovec l = {d, n}, r = {(void *)s, n};
     ssize_t got = process_vm_readv(getpid(), &l, 1, &r, 1, 0);
     if (got >= 0) return (size_t)got;
     if (errno == EFAULT) return 0;
     static _Atomic int nred; if (!atomic_fetch_add(&nred, 1)) LOG("[RED] process_vm_readv refused (errno %d): guest pages are copied without fault protection", errno);
     memcpy(d, s, n); return n;
-#endif
 }
 uint64_t dm_guest_read_mapped(void *dst, uintptr_t a, size_t n) {
     uint64_t c = 0; uint8_t *d = dst;
@@ -279,7 +304,7 @@ static void alias_query(uint64_t addr, uint64_t *base, uint64_t *size, int *mapp
 // A memory pool's no-copy buffer over the range keeps the old pages for the GPU work still using it until the buffer goes. Returns 1 when the range now holds zero pages;
 // on failure the range is only inaccessible, with its old bytes
 // A memory call on guest memory failed with ENOMEM: on Linux that is also the answer when the change would take the process past vm.max_map_count, so the count goes to
-// the log before the caller stops (a diagnostic: docs/reference/memory.md, write tracking fills the process's memory maps)
+// the log before the caller stops (a diagnostic: peanuts-docs/reference/memory.md, write tracking fills the process's memory maps)
 static void maps_red(const char *what, uintptr_t a, size_t n, int err) {
     if (err != ENOMEM) return;
     int mx = 0, c = plat_maps_count(&mx);
@@ -429,6 +454,8 @@ static void *alias_windows_thread(void *arg) {
 typedef struct { uint64_t off, size, via; char who[40]; } region_t;   // via: the outermost sdk return address on the way (the SDK API the request came through)
 static region_t *g_rgn; static int g_nrgn, g_rgn_cap; static pthread_mutex_t g_rgn_lock = PTHREAD_MUTEX_INITIALIZER;   // grows as needed: Unity 6 takes all its memory as regions
 static _Thread_local uint64_t t_rgn_size, t_rgn_via; static _Thread_local char t_rgn_who[40];
+static _Thread_local int t_rgn_pending;    // PEANUTS: set by region_ask, cleared by region_got (the success store); still set at the next ask = that request was refused
+static _Atomic uint64_t g_rgn_refused;     // PEANUTS: refused requests inferred so far, all threads
 // Where a request at an sdk function's entry gate returns to in the game: buf gets "main+0x…", *via the outermost sdk return address on the way (0 = none)
 static void guest_caller(const uint64_t *r, char *buf, size_t n, uint64_t *via) {
     // at the function's entry the return address is the x30 the gate block pushed (at the block's sp, regs[99]: x29, x30; entry.S), x30 itself holds the gate's own
@@ -445,9 +472,17 @@ static void guest_caller(const uint64_t *r, char *buf, size_t n, uint64_t *via) 
 }
 static void region_ask(uint64_t *r, int param) {
     (void)param;
+    if (t_rgn_pending) {   // PEANUTS: the previous request on this thread never reached the success store (Result 0x1803 no room / 0x1003)
+        uint64_t n = atomic_fetch_add(&g_rgn_refused, 1) + 1, p = 1;
+        while (p < n && p <= UINT64_MAX / 10) p *= 10;
+        if (p == n) LOG("[mem] address region refused (inferred): %.2f GB asked, returning to %s, via sdk+%#llx; %llu refused so far",
+                        t_rgn_size / 1073741824.0, t_rgn_who, (unsigned long long)t_rgn_via, (unsigned long long)n);
+    }
     t_rgn_size = r[2]; guest_caller(r, t_rgn_who, sizeof t_rgn_who, &t_rgn_via);
+    t_rgn_pending = 1;   // PEANUTS
 }
 static void region_got(uint64_t *r, int param) {
+    t_rgn_pending = 0;   // PEANUTS
     mem_init();
     uint64_t a = param >= 0 && param < 31 ? r[param] : 0, ab = (uint64_t)(uintptr_t)g_alias;
     if (a < ab || a - ab >= g_alias_cap) return;
@@ -561,6 +596,122 @@ static void *regions_thread(void *arg) {
     return NULL;
 }
 
+// PEANUTS begin: exlaunch hook modules (dm.h g_hook_pack): free spans of host memory, views of code, protections
+// [b, b + n) as a neighbour of addr: an end at or below addr raises *lo, a start above it lowers *hi (0 = the end of the address space)
+static void span_edge(uint64_t addr, uint64_t *lo, uint64_t *hi, uint64_t b, uint64_t n) {
+    if (!n) return;
+    if (b + n <= addr) { if (b + n > *lo) *lo = b + n; }
+    else if (b > addr && (!*hi || b < *hi)) *hi = b;
+}
+// Host memory around addr, answered free: from the end of the region below to the start of the next one above, among the regions the guest   // PEANUTS(upstream-candidate): every run, not only one with a hook module (QueryMemory)
+// knows (the guest block, this thread's stack, the stand-in rtld, the modules and the loaded NROs). The last span runs to 2^64 (size 2^64 - base), so a walk that adds the
+// size wraps to 0 and ends. Caller holds g_map_lock
+static void host_free_span(uint64_t addr, uint64_t *base, uint64_t *size, uint64_t stack, uint64_t stack_size) {
+    uint64_t lo = 0, hi = 0;
+    span_edge(addr, &lo, &hi, (uintptr_t)g_as, g_reserve);
+    span_edge(addr, &lo, &hi, stack, stack_size);
+    if (g_rtld) span_edge(addr, &lo, &hi, (uintptr_t)g_rtld, 3 * RTLD_PAGE);
+    for (int i = 0; i < g_nmod; i++) {
+        const module_t *m = &g_mod[i];
+        if (m->nro && !m->loaded) continue;   // mapped ahead of its load: not there for the game yet (exlaunch would take it for a module before rtld)
+        span_edge(addr, &lo, &hi, (uintptr_t)m->base, m->size);
+        if (m->patch_off < 0) span_edge(addr, &lo, &hi, (uintptr_t)m->base + m->patch_off, m->patch_len);   // a patch area before the base; the gap after it is free
+    }
+    *base = lo; *size = hi - lo;
+}
+
+// svcMapProcessMemory / svcUnmapProcessMemory on this process, in a run with a hook module (dm.h g_hook_pack). exlaunch's RwPages maps a writable view of module code at a
+// free address it picks in ASLR space (libnx virtmem: outside the heap and alias regions, so here before the alias region or in the stack region), writes hooks and
+// trampolines through it and unmaps it; its JIT pools keep theirs. The view shares the module's pages (plat_mem_alias_at: in such a run the module arena is a memfd,
+// loader.c), so the game's own mapping stays read + execute. A view of main's text is kept as it was, and the hook guard compares (hle_hooks.c) at unmap and after each
+// module's init (svc_hook_views_check): an older exlaunch keeps one view of all of main's text for the whole run and writes every hook through it
+// A view's destination must not cover the guest heap or a module (and the stand-in rtld): MAP_FIXED replaces whatever is there. The region checks already keep it out of the heap, this is the second line
+static int view_hits_live(uint64_t dst, uint64_t size) {
+    uint64_t e = dst + size;
+    if (g_heap && dst < (uint64_t)(uintptr_t)g_heap + g_heap_cap && (uint64_t)(uintptr_t)g_heap < e) return 1;
+    for (int i = 0; i < g_nmod; i++) if (g_mod[i].base && dst < (uint64_t)(uintptr_t)g_mod[i].base + g_mod[i].size && (uint64_t)(uintptr_t)g_mod[i].base < e) return 1;
+    if (g_rtld && dst < (uint64_t)(uintptr_t)g_rtld + 3 * RTLD_PAGE && (uint64_t)(uintptr_t)g_rtld < e) return 1;
+    return 0;
+}
+static uint32_t process_view(int num, uint64_t *regs) {
+    uint64_t dst = regs[0], src = regs[2], size = regs[3], pg = (uint64_t)getpagesize();
+    if ((uint32_t)regs[1] != 0xFFFF8001) return 0xE401;   // InvalidHandle: the host is one process (GetInfo 65001 hands out the pseudo handle)
+    if ((dst | src) & 0xfff) return 0xCC01;
+    if (!size || (size & 0xfff)) return 0xCA01;
+    module_t *m = module_of((void *)(uintptr_t)src);
+    if (!m || m->nro || !memory_contains((uintptr_t)m->base, m->size, src, size)) return 0xD401;
+    uint32_t r = 0; char why[160] = "";
+    pthread_mutex_lock(&g_map_lock);
+    if (num == 0x74) {
+        if (!memory_contains((uintptr_t)g_as, (uint64_t)(g_alias - g_as), dst, size) && !memory_contains((uintptr_t)g_stack, g_stack_cap, dst, size)) r = 0xDC01;
+        else if (map_find(dst, size) || pmap_find(dst, size)) r = 0xD401;
+        else if (view_hits_live(dst, size)) { r = 0xD401; snprintf(why, sizeof why, "the destination overlaps the guest heap, a module or the stand-in rtld"); }   // MAP_FIXED would replace live pages
+        else if (g_npmap == MAX_PMAP) { r = 0xCE01; snprintf(why, sizeof why, "%d views already", MAX_PMAP); }
+        else if ((dst | src | size) & (pg - 1)) { r = 0xD401; snprintf(why, sizeof why, "host pages are %#llx bytes and exlaunch's 4 KiB views cannot be mapped: hook modules need a 4 KiB-page device", (unsigned long long)pg); }
+        else if (plat_mem_alias_at((void *)(uintptr_t)dst, (void *)(uintptr_t)src, size)) {
+            r = 0xD401; snprintf(why, sizeof why, "no writable view of %s (errno %d; the module arena is not shared memory)", m->name, errno);
+            (void)guest_release(dst, dst + size);
+        } else {
+            uint64_t off = src - (uintptr_t)m->base;
+            size_t blen = strcmp(m->name, "main") || off >= m->text_end ? 0 : (size_t)(m->text_end - off < size ? m->text_end - off : size);
+            uint8_t *before = blen ? malloc(blen) : NULL;
+            if (before) memcpy(before, (void *)(uintptr_t)src, blen);
+            g_pmap[g_npmap++] = (typeof(g_pmap[0])){dst, size, src, before, before ? blen : 0};
+        }
+    } else {
+        int k = pmap_find(dst, size);
+        if (!k || g_pmap[k - 1].dst != dst || g_pmap[k - 1].size != size || g_pmap[k - 1].src != src) r = 0xD401;
+        else {
+            if (g_pmap[k - 1].before) {
+                dm_hook_guard(m, src - (uintptr_t)m->base, (uint8_t *)(uintptr_t)dst, g_pmap[k - 1].before, g_pmap[k - 1].blen);
+                for (int j = 0; j < g_npmap; j++) if (j != k - 1 && g_pmap[j].before) {   // checked now: another view of the same text takes it as its base (no second report)
+                    uint64_t lo = src > g_pmap[j].src ? src : g_pmap[j].src, e0 = src + g_pmap[k - 1].blen, e1 = g_pmap[j].src + g_pmap[j].blen, hi = e0 < e1 ? e0 : e1;
+                    if (lo < hi) memcpy(g_pmap[j].before + (lo - g_pmap[j].src), (void *)(uintptr_t)lo, hi - lo);
+                }
+            }
+            plat_icache_invalidate((void *)(uintptr_t)src, size);   // the game's fetches see what was written (exlaunch flushes too)
+            (void)guest_release(dst, dst + size);
+            free(g_pmap[k - 1].before); g_pmap[k - 1] = g_pmap[--g_npmap];
+        }
+    }
+    pthread_mutex_unlock(&g_map_lock);
+    const char *what = num == 0x74 ? "MapProcessMemory" : "UnmapProcessMemory";
+    if (r) { static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 16) LOG("[RED] %s %#llx, %s+%#llx +%#llx refused (%#x)%s%s", what, (unsigned long long)dst, m->name,
+                                                                              (unsigned long long)(src - (uintptr_t)m->base), (unsigned long long)size, r, *why ? ": " : "", why); }
+    else { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 64) LOG("%s %#llx, %s+%#llx +%#llx", what, (unsigned long long)dst, m->name,
+                                                                                         (unsigned long long)(src - (uintptr_t)m->base), (unsigned long long)size); }
+    return r;
+}
+// The hook guard over every view of main's text that is still mapped, and what it accepted becomes the next comparison's base (loader.c, after each module's init)
+void svc_hook_views_check(void) {
+    pthread_mutex_lock(&g_map_lock);
+    for (int i = 0; i < g_npmap; i++) if (g_pmap[i].before) {
+        module_t *m = module_of((void *)(uintptr_t)g_pmap[i].src);
+        if (!m) continue;
+        dm_hook_guard(m, g_pmap[i].src - (uintptr_t)m->base, (uint8_t *)(uintptr_t)g_pmap[i].dst, g_pmap[i].before, g_pmap[i].blen);
+        memcpy(g_pmap[i].before, (void *)(uintptr_t)g_pmap[i].dst, g_pmap[i].blen);
+    }
+    pthread_mutex_unlock(&g_map_lock);
+}
+// svcSetProcessMemoryPermission on this process, in a run with a hook module: the hook module's own code memory (exlaunch's JIT pool lives in its subsdk9) made executable or back,
+// only inside that module (module_t.hook, set by the loader) and never writable and executable at once. Main's and the game's other modules are refused: exlaunch writes main only
+// through a view (process_view), where the hook guard sees it
+static uint32_t process_perm(uint64_t *regs) {
+    uint64_t addr = regs[1], size = regs[2], perm = regs[3], pg = (uint64_t)getpagesize();
+    if ((uint32_t)regs[0] != 0xFFFF8001) return 0xE401;
+    if (addr & 0xfff) return 0xCC01;
+    if (!size || (size & 0xfff)) return 0xCA01;
+    if (perm != 1 && perm != 3 && perm != 5) return 0xD801;   // InvalidNewMemoryPermission
+    module_t *m = module_of((void *)(uintptr_t)addr);
+    if (!m || m->nro || !memory_contains((uintptr_t)m->base, m->size, addr, size) || ((addr | size) & (pg - 1))) return 0xD401;
+    if (!m->hook) { static _Atomic int nr; if (atomic_fetch_add(&nr, 1) < 8) LOG("[RED] SetProcessMemoryPermission %s+%#llx refused: only the hook module's own pages change protection", m->name, (unsigned long long)(addr - (uintptr_t)m->base)); return 0xD401; }   // main's text stays as the loader sealed it
+    if (mprotect((void *)(uintptr_t)addr, size, PROT_READ | (perm & 2 ? PROT_WRITE : 0) | (perm & 4 ? PROT_EXEC : 0))) return 0xD401;
+    if (perm & 4) plat_icache_invalidate((void *)(uintptr_t)addr, size);
+    LOG("SetProcessMemoryPermission %s+%#llx +%#llx %s", m->name, (unsigned long long)(addr - (uintptr_t)m->base), (unsigned long long)size, perm == 5 ? "r-x" : perm == 3 ? "rw-" : "r--");
+    return 0;
+}
+// PEANUTS end
+
 int svc_thread(int num, uint64_t *regs);   // hle_thread.c: thread and synchronization kind
 
 uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
@@ -586,7 +737,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
             pthread_mutex_unlock(&g_map_lock); regs[0] = 0x10801; return 0;
         }
         uint64_t charged = (uint64_t)DM_GAME_MEM_USED + big_bss_bytes() + atomic_load(&g_alias_mapped);
-        if (DM_GAME_MEM_MAP_LIMIT && (charged > APP_POOL || size > APP_POOL - charged)) {
+        if (g_ml && (charged > g_ml_pool || size > g_ml_pool - charged)) {
             pthread_mutex_unlock(&g_map_lock); regs[0] = 0x10801; return 0;
         }
         int rc = 0;
@@ -612,7 +763,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         if (result) { regs[0] = result; return 0; }
         pthread_mutex_lock(&g_map_lock);
         char why[200] = "";
-        if (map_find(dst, size)) { result = 0xD401; snprintf(why, sizeof why, "the destination is mapped already"); }
+        if (map_find(dst, size) || pmap_find(dst, size)) { result = 0xD401; snprintf(why, sizeof why, "the destination is mapped already"); }   // PEANUTS: or a view of code
         else if (map_source_busy(src, size)) { result = 0xD401; snprintf(why, sizeof why, "the source is mapped elsewhere"); }
         else if (!map_source_backed(src, size)) {
             result = 0xD401; void dm_ue_heap_why(uint64_t a, uint64_t n, char *buf, size_t len);   // hle_uemalloc.c
@@ -659,6 +810,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         if (in_alias) alias_query(addr, &rb, &rn, &mapped);
         if (a >= g_heap && a < g_heap + g_heap_cur) { base=(uint64_t)g_heap; size=g_heap_cur; state=5/*Heap*/; perm=3; }
         else if ((k = map_find(addr, 1))) { base=g_map[k-1].base; size=g_map[k-1].size; state=g_map[k-1].state; perm=3; }
+        else if ((k = pmap_find(addr, 1))) { base=g_pmap[k-1].dst; size=g_pmap[k-1].size; state=0x0F/*SharedCode*/; perm=3; }   // PEANUTS: a view of code
         else if (in_alias && mapped) { base=rb; size=rn; state=5; perm=3; }
         else if (a >= g_as && a < g_as + g_reserve) {   // free: up to the adjacent mapping/heap boundary
             uint64_t lo = (uint64_t)g_as, hi = (uint64_t)g_as + g_reserve;
@@ -676,12 +828,12 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
                 uint64_t edge = mapped ? ae : rb;
                 if ((mapped || edge > ab) && edge > lo) lo = edge;
             }
-            for (int i = 0; i < g_nmap; i++) {
-                uint64_t e = g_map[i].base + g_map[i].size;
-                if (e <= addr && e > lo) lo = e;
-                if (g_map[i].base > addr && g_map[i].base < hi) hi = g_map[i].base;
-            }
+            for (int i = 0; i < g_nmap; i++) span_edge(addr, &lo, &hi, g_map[i].base, g_map[i].size);
+            for (int i = 0; i < g_npmap; i++) span_edge(addr, &lo, &hi, g_pmap[i].dst, g_pmap[i].size);   // PEANUTS
             base=lo; size=hi-lo; state=0; perm=0; }
+        else if (g_rtld && a >= g_rtld && a < g_rtld + 3 * RTLD_PAGE) {   // PEANUTS: the stand-in rtld (loader.c rtld_standin): Code+RX, Code+R, CodeData+RW, as a module
+            k = (int)((a - g_rtld) / RTLD_PAGE); base = (uint64_t)(uintptr_t)g_rtld + (uint64_t)k * RTLD_PAGE; size = RTLD_PAGE;
+            state = k < 2 ? 3 : 4; perm = k == 0 ? 5 : k == 1 ? 1 : 3; }
         else if (module_of(a)) {
             // Loaded module: report the regions in Horizon's layout -- code [0, ro) Code+RX, read-only [ro, data) Code+R, data and bss [data, patch area) CodeData+RW.
             // The SDK's C++ exception unwinding (nn::ro::detail::GetExceptionInfo) walks back from the PC over "Code+RX" regions to find the module start, forward over Code then CodeData to find its end, then reads MOD0 at the module start for .eh_frame_hdr.
@@ -708,8 +860,11 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
             // so the main thread stack was recorded as one page. Whether the sp at init and a later sp share a page depends on the absolute position of the host stack top, which moves with the total length of environment variables / launch arguments (a different environment occasionally aborts at startup).
             uint64_t top, ssz; plat_thread_stack(&top, &ssz);
             if (addr < top && addr >= top - ssz) { base = top - ssz; size = ssz; state = 0xB/*Stack*/; perm = 3; }
-            // Other host memory: report "free, no permissions" (the 4 KiB page around it) as Horizon does for unmapped addresses. It used to report Code+RX, and GetExceptionInfo walking back from main merged on through host memory down to 0
-            else { base=addr & ~0xFFFull; size=0x1000; state=0/*Free*/; perm=0; } }
+            // PEANUTS(upstream-candidate): other host memory is free, no permissions, from the end of the known region below to the start of the next one above (host_free_span),
+            // as Horizon answers a free region whole. It used to be the 4 KiB page around addr, and before that Code+RX (GetExceptionInfo walking back from main merged on through
+            // host memory down to 0; a free answer of any size stops that walk). A walk of the whole address space from 0 answered a page at a time takes about 2^36 calls and the
+            // game never starts: exlaunch's FindModules in a run with a hook module, and 010008301AA96000 at boot (about 9 million QueryMemory a second, no first frame)
+            else { host_free_span(addr, &base, &size, top - ssz, ssz); state = 0; perm = 0; } }
         map_source_query(addr, &base, &size, &attr, &perm);
         pthread_mutex_unlock(&g_map_lock);
         if (mi) {
@@ -732,14 +887,14 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         if (num == 0x2D && map_source_busy(a, size)) { pthread_mutex_unlock(&g_map_lock); regs[0] = 0xD401; return 0; }
         uint64_t off = a - (uintptr_t)g_alias;
         int64_t need = alias_unmapped(off, size) * 4096;
-        // Profile mem_map_limit: a map that would take the process past the application pool fails with ResultLimitReached, as on Horizon (the pool less the used memory GetInfo reports).
+        // The map limit (map_limit.h; profile mem_map_limit off, DM_MEM_MAP_LIMIT): a map that would take the process past the application pool fails with ResultLimitReached, as on Horizon (the pool less the used memory GetInfo reports).
         // Pokémon Legends: Z-A's nninitStartup allocates and frees everything allocatable (pool − 64 MB, mapped at the top of its StandardAllocator region: 12 GB, 4 GB after the cut in its patches.py); the SDK keeps the freed pages mapped
         // and maps new ones for later allocations, until a map fails: then it unmaps the cached block and retries (measured on the Mac: the refused 4 MB map at +0x43e2c000 was followed by
         // UnmapPhysicalMemory of the 3.15 GB block and the same map again). Without the limit the mapped total went past the pool in the first minute and the freed block stayed mapped.
         // On for every game (profile mem_map_limit off turns it off): Mario Kart World's heap sizes its free space by total − used and let no block go without it, so mapped memory grew race by race.
         // Ace Attorney Investigations Collection (Switch 1, not supported) maps a little more than the 1 GB pool its profile reports
-        if (DM_GAME_MEM_MAP_LIMIT && num == 0x2C) {
-            int64_t room = (int64_t)APP_POOL - (int64_t)(g_heap_cur + DM_GAME_MEM_USED + big_bss_bytes()) - atomic_load(&g_alias_mapped);
+        if (g_ml && num == 0x2C) {
+            int64_t room = (int64_t)g_ml_pool - (int64_t)(g_heap_cur + DM_GAME_MEM_USED + big_bss_bytes()) - atomic_load(&g_alias_mapped);
             if (need && need > room) {
                 pthread_mutex_unlock(&g_map_lock);
                 static _Atomic int nref; if (atomic_fetch_add(&nref, 1) < 8) LOG("[mem] MapPhysicalMemory +%#zx refused: %.2f GB mapped, the application pool is full (ResultLimitReached, the SDK frees cached pages and retries)",
@@ -785,9 +940,10 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         // the SDK maps pages that are already mapped and unmaps ranges larger than what it mapped (Engage unmaps 0x1000000 and then 0x103f000 at the same address), so counting requested sizes went negative
         { int64_t d = unmapped_bits ? unmap_d : alias_pages(off, size, commit) * 4096, before = atomic_fetch_add(&g_alias_mapped, d), after = before + d;
           pthread_mutex_unlock(&g_map_lock);
-          if (before >> 28 != after >> 28) { uint64_t rt = reported_total(); char t[48] = "";
-              if (rt != APP_POOL) snprintf(t, sizeof t, ", reported total %.2f GB", rt / 1073741824.0);
-              LOG("[mem] alias region mapped %.2f GB (application pool %.2f GB%s)", after / 1073741824.0, APP_POOL / 1073741824.0, t); } }
+          if (before >> 28 != after >> 28) { uint64_t rt = reported_total(); char t[96] = "";
+              if (g_ml && g_ml_pool != APP_POOL) snprintf(t, sizeof t, ", map limit at %.2f GB", g_ml_pool / 1073741824.0);
+              if (rt != APP_POOL) snprintf(t + strlen(t), sizeof t - strlen(t), ", reported total %.2f GB", rt / 1073741824.0);
+              LOG("[mem] alias region mapped %.2f GB (the profile's app_pool %.2f GB%s)", after / 1073741824.0, APP_POOL / 1073741824.0, t); } }
         regs[0] = 0; return 0;
     }
     case 0x26: {  // Break(reason, ptr, size): SDK fatal abort
@@ -799,7 +955,10 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         if (regs[0] & 0x80000000ull) return 0;   // notification only, can continue
         _exit(42);
     }
-    case 0x1E: guest_clock_read_wait(); regs[0] = 0; regs[1] = guest_ticks(); return 0;   // GetSystemTick
+    // PEANUTS(upstream-candidate): GetSystemTick: the tick in x0, as Horizon and libnx's svcGetSystemTick have it (no Result). x0 used to be 0 (the SDK reads cntpct_el0 instead, a gate):
+    // a hook module's libnx seeds its random from this svc, so every pick of free address space was the same one, and its retry loop never ended (exlaunch)
+    // PEANUTS: gated by g_hook_pack: every other run keeps x0 = 0 (Result) and the tick in x1, as before
+    case 0x1E: guest_clock_read_wait(); regs[1] = guest_ticks(); regs[0] = g_hook_pack ? regs[1] : 0; return 0;
     case 0x27: {  // OutputDebugString(str, len)
         if (g_flag.dbg) fprintf(stderr, "[guest] %.*s\n", (int)regs[1], (char *)regs[0]);
         regs[0] = 0; return 0;
@@ -817,13 +976,14 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
             pthread_mutex_lock(&g_map_lock);
             uint64_t used = g_heap_cur + DM_GAME_MEM_USED + big_bss_bytes();   // profile mem_used, 64 MB unless the game needs more (see mem_used in dm/games/README.md)
             // with mem_map_limit, the pages mapped in the alias region count too, as on Horizon (the limit in MapPhysicalMemory is the pool less this)
-            if (DM_GAME_MEM_MAP_LIMIT) used += (uint64_t)atomic_load(&g_alias_mapped);
-            // a reported total below the pool (reported_total, above): used memory is the true value; within 64 MiB of that total, the total is lifted to the pool for the session
-            uint64_t rt = reported_total();
-            if (rt < APP_POOL && used + REP_LIFT_MARGIN > rt) {
-                atomic_store(&g_rep_total, APP_POOL);
-                LOG("[mem] reported total lifted %.2f -> %.2f GB: Used %.2f GB; trigger GetInfo id %llu", rt / 1073741824.0, APP_POOL / 1073741824.0,
-                    used / 1073741824.0, (unsigned long long)id);
+            if (g_ml) used += (uint64_t)atomic_load(&g_alias_mapped);
+            // a reported total below the pool (reported_total, above): used memory is the true value; within 64 MiB of that total, the total is lifted to the profile's pool for the
+            // session, and to the limit's pool only once used memory is past the profile's (map_limit_lift: possible only under the larger limit, map_limit.h)
+            uint64_t rt = reported_total(), nt = map_limit_lift(rt, used, REP_LIFT_MARGIN, APP_POOL, g_ml_pool);
+            if (nt != rt) {
+                atomic_store(&g_rep_total, nt);
+                LOG("[mem] reported total lifted %.2f -> %.2f GB (%s): Used %.2f GB; trigger GetInfo id %llu", rt / 1073741824.0, nt / 1073741824.0,
+                    nt == APP_POOL ? "the profile's app_pool" : "the map limit's pool, used is past the profile's app_pool", used / 1073741824.0, (unsigned long long)id);
             }
             v = id == I_TotalMem || id == I_TotalNonSys ? reported_total() : used;
             pthread_mutex_unlock(&g_map_lock); break;
@@ -846,14 +1006,39 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         // Horizon's other types (Atmosphère kern_svc_info.cpp), answered 0 as before they were named: no thread tick count, no SVC permission bits, no I/O region, and no extra alias
         // region size (SDK 18 and later ask for it; only a process created with the extra-size flag has one)
         case I_ThreadTickCount: case I_IsSvcPermitted: case I_IoRegionHint: case I_AliasExtraSize: v = 0; break;
+        case 0xF0000002u: v = 0; break;   // PEANUTS(upstream-candidate): ThreadTickCount's older ID, which the kernel still answers: an older SDK's caller gets the same as I_ThreadTickCount, not the >= 64 error below
         // The Switch 2's remote region: nnosInitialize builds nn::os::detail::RemoteRegionManager's address space allocator over [type 29, type 29 + type 30), and
         // nn::os::GetRemoteMemoryUsage returns types 31 and 32. The SDK's only user is the GPU driver's boot (nv::InitializeGraphics → nn::gs::sdk::BootGraphicsSystem →
         // BootWithRemoteMemory), which the host's own nv::InitializeGraphics replaces (dm/gfx/hle_nv.c), so the process has no remote region and no remote memory (Donkey Kong Bananza)
         case I_RemoteAddr: case I_RemoteSize: case I_RemoteUsage0: case I_RemoteUsage1: v = 0; break;
-        default: { static uint8_t seen[64]; if (id < 64 && !seen[id]) { seen[id] = 1; LOG("[RED] svc GetInfo: unknown info type %llu (answered 0)", (unsigned long long)id); } v = 0; break; }
+        // PEANUTS: Mesosphere's handle of the current process (65001, InfoType_MesosphereCurrentProcess; 65000 is its meta info): the pseudo handle, as the host is one process.
+        // exlaunch passes it to svcMapProcessMemory; answered 0, every view it asked for was refused as an invalid handle
+        case 65001: if (g_hook_pack) { v = 0xFFFF8001; break; }   // a run without a hook module: unknown, as before
+            __attribute__((fallthrough));
+        default: {
+            // PEANUTS(upstream-candidate): Horizon returns ResultInvalidEnumValue (0xf001) without clobbering x1 for invalid InfoTypes >= 64 (NBA 2K26 probes InfoType 0x55 and verifies x1 stays 0x55)
+            if (id >= 64) {
+                static uint64_t seen_hi; if (seen_hi != id) { seen_hi = id; LOG("svc GetInfo: invalid info type %#llx (ResultInvalidEnumValue, x1 preserved)", (unsigned long long)id); }
+                regs[0] = 0xf001; return 0;
+            }
+            static uint8_t seen[64]; if (!seen[id]) { seen[id] = 1; LOG("[RED] svc GetInfo: unknown info type %llu (answered 0)", (unsigned long long)id); }
+            v = 0; break;
+        }
         }
         regs[0] = 0; regs[1] = v; return 0;
     }
+    case 0x07: {   // PEANUTS: ExitProcess. Program N (1-15) of a multi-program application goes back to program 0, as leaving it on the console does (SONIC X SHADOW
+        // GENERATIONS: Sonic Generations' "Return to Game Select" exits its process); the front end starts program 0 (hle_oe.c dm_program_return). Program 0, or
+        // a front end that cannot start another program: as before (the SVC returns and the SDK aborts)
+        const char *e = getenv("DM_PROGRAM_ID"); uint64_t pid = e ? strtoull(e, NULL, 16) : DM_GAME_PROGRAM_ID;
+        int dm_program_return(int index); int idx = (int)(pid & 0xF);
+        if (idx > 0 && !(pid & 0xFF0) && dm_program_return(0)) for (;;) sleep(1);
+        if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }
+        regs[0] = 0; return 0;
+    }
+    case 0x73: case 0x74: case 0x75:   // PEANUTS: SetProcessMemoryPermission / MapProcessMemory / UnmapProcessMemory: done only in a run with a hook module (process_view)
+        if (g_hook_pack) { regs[0] = num == 0x73 ? process_perm(regs) : process_view(num, regs); return 0; }
+        __attribute__((fallthrough));
     default:
         if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }
         regs[0] = 0; return 0;

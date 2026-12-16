@@ -16,6 +16,7 @@
 // Results: the snapshot's scan= line and up to 10 cand lines, and $HOME/peanuts/scan-out.txt (up to 5000 lines, "<address> <module+offset or -> value").
 #include "peanuts.h"
 #include "../host/dm.h"
+#include "../host/hle.h"   // dm_fps_elapsed_step
 #include "../host/plat/plat.h"
 #include <inttypes.h>
 #include <pthread.h>
@@ -38,6 +39,15 @@ typedef struct { uint64_t addr; uint64_t last; } cand_t;
 #include "rt/peanuts_rt.h"
 #include "peanuts_frametime.h"
 #include "peanuts_graph.h"
+#include "peanuts_audiosync.h"
+#include <time.h>
+__attribute__((weak)) int nvn_game_fps(void);   // dm/gfx/nvn/hle_nvn.c: the game's own frame rate (60, 30 on present interval 2, or the host's cap)
+// PEANUTS: a game that steps by measured time in a way the host cannot see (game.tsv audio_clock own; DM_AUDIO_CLOCK=own / frames overrides it): peanuts_tick counts
+// its frames by real time, as for an elapsed-time frame step or an Unreal main. Red Dead Redemption (RAGE TIME::Update adds the tick delta)
+static int audio_clock_own(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_AUDIO_CLOCK"); v = e && *e ? !strcmp(e, "own") : DM_GAME_AUDIO_CLOCK_OWN; } return v; }
+__attribute__((weak)) int dm_fps_lock_unreal(void);   // dm/host/hle_fpslock.c: an Unreal main, which steps by elapsed time; absent in this file's PC test
+__attribute__((weak)) int dm_fps_plan_step_take(uint64_t *ns);   // dm/host/hle_fpslock.c: 1 while the FPS plan gives the game its frame step, with the time given since the last call
+__attribute__((weak)) int nxhost_fps_limit_get(void);   // dm/host/hle_fpslock.c: effective host frame limit (including FPSLocker cutscene caps)
 static void rt_tick(void);   // the companion runtime, below
 static PnRt *_Atomic g_rt;   // set once (rt_start, on the presenting thread); read by the tick thread, the page's UI thread (touch, presence) and the lifecycle's thread
 static void rt_ui_publish(void *u, uint32_t w, uint32_t h, const uint32_t *px);
@@ -275,25 +285,39 @@ static void scan_poll(void) {
 }
 
 // ---- snapshot ----
+// The next write position after snprintf returned n at p: a line that did not fit leaves p on the buffer's last byte (its terminator), so later lines are dropped
+static char *snap_adv(char *p, char *e, int n) { return n < 0 ? p : (size_t)n >= (size_t)(e - p) ? e - 1 : p + n; }
 static void refresh(void) {
     load_chains();
     for (int i = 0; i < g_nchains; i++) read_chain(&g_chains[i]);
     scan_poll();
     module_t *main_mod = module_named("main");
     char *p = g_snapshot, *e = g_snapshot + sizeof g_snapshot;
-    p += snprintf(p, e - p, "frames=%" PRIu64 "\nbuild=%s\nmain=%#" PRIx64 "\nchains=%s\n", g_frames, dm_main_build(), main_mod ? (uint64_t)(uintptr_t)main_mod->base : 0, g_file_state);
-    for (int i = 0; i < g_nchains && p < e; i++) p += snprintf(p, e - p, "%s=%s\n", g_chains[i].name, g_chains[i].value);
-    if (g_rt) { char st[256]; pn_rt_status(g_rt, st, sizeof st); p += snprintf(p, e - p, "rt=%s\n", st); }   // also in logcat on each page change via the runtime's own log
+    p = snap_adv(p, e, snprintf(p, (size_t)(e - p), "frames=%" PRIu64 "\nbuild=%s\nmain=%#" PRIx64 "\nchains=%s\n", g_frames, dm_main_build(), main_mod ? (uint64_t)(uintptr_t)main_mod->base : 0, g_file_state));
+    for (int i = 0; i < g_nchains && p < e - 1; i++) p = snap_adv(p, e, snprintf(p, (size_t)(e - p), "%s=%s\n", g_chains[i].name, g_chains[i].value));
+    if (g_rt) { char st[256]; pn_rt_status(g_rt, st, sizeof st); if (p < e - 1) p = snap_adv(p, e, snprintf(p, (size_t)(e - p), "rt=%s\n", st)); }   // also in logcat on each page change via the runtime's own log
     if (pthread_mutex_trylock(&g_scan_mu) == 0) {   // a running scan keeps its lines until it is done
-        p += snprintf(p, e - p, "scan=%s\n", g_scan_state);
-        for (int i = 0; i < g_scan_nlines && p < e; i++) p += snprintf(p, e - p, "cand%d=%s\n", i, g_scan_lines[i]);
+        if (p < e - 1) p = snap_adv(p, e, snprintf(p, (size_t)(e - p), "scan=%s\n", g_scan_state));
+        for (int i = 0; i < g_scan_nlines && p < e - 1; i++) p = snap_adv(p, e, snprintf(p, (size_t)(e - p), "cand%d=%s\n", i, g_scan_lines[i]));
         pthread_mutex_unlock(&g_scan_mu);
-    } else p += snprintf(p, e - p, "scan=%s\n", g_scan_state);
+    } else if (p < e - 1) p = snap_adv(p, e, snprintf(p, (size_t)(e - p), "scan=%s\n", g_scan_state));
 }
 
 void peanuts_tick(void) {
     pn_ft_note();   // the frame time first: it runs whatever the rest of this tick does
     pn_graph_frame();   // the overlay graph's new bar (peanuts_graph.c)
+    {   // the game's pace for the audio output (peanuts_audiosync.c). A game on an elapsed-time frame step (hle.h dm_fps_elapsed_step) advances by the time between
+        // frames (at most 1/15 s, as its hooks catch up), so its game time is real time at any cap; so does an Unreal game (dm_fps_lock_unreal), whose engine steps
+        // by elapsed time itself, at a cap the host writes into its frame limit (LEGO Horizon Adventures at 45) or below its rate. A game whose step the FPS plan
+        // writes (time_step_pair_f32, Super Mario Bros. Wonder) advances by the steps the plan gave it
+        static uint64_t last;
+        struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); uint64_t now = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+        uint64_t given = 0; int plan = dm_fps_plan_step_take ? dm_fps_plan_step_take(&given) : 0;
+        if (audio_clock_own() || dm_fps_elapsed_step() || (dm_fps_lock_unreal && dm_fps_lock_unreal())) { uint64_t dt = last && now > last ? now - last : 0; pn_as_frame_ns(now, dt < 66666667ull ? dt : 66666667ull); }
+        else if (plan) pn_as_frame_ns(now, given);
+        else { int gfps = nvn_game_fps ? nvn_game_fps() : 60, lim = nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0; pn_as_frame(now, lim > 0 && lim < gfps ? lim : gfps); }   // PEANUTS: the effective host limit (FPSLocker cutscene caps too) when below the game's rate
+        last = now;
+    }
     g_frames++;
     rt_tick();   // the companion runtime: started at the first presented frame after main is loaded; its ticks come from a timer of its own (rt_thread)
     if (g_frames % REFRESH_EVERY) return;
@@ -400,11 +424,14 @@ static void rt_orig_load(uint64_t main_base) {
     g_or = r; g_orig = b; g_or_lo = r[0].a; g_or_hi = r[n - 1].a + r[n - 1].len; g_nor = n;
     __android_log_print(ANDROID_LOG_INFO, "peanuts", "companion: main's code is read as its file has it (%d rewritten runs, %u bytes from main.orig.bin)", n, pos);
 }
+static int orig_first_after(uint64_t addr) {   // the first rewritten run that ends after addr (g_nor when none does)
+    int lo = 0, hi = g_nor;
+    while (lo < hi) { int mid = (lo + hi) / 2; if (g_or[mid].a + g_or[mid].len <= addr) lo = mid + 1; else hi = mid; }
+    return lo;
+}
 static void rt_orig_apply(uint64_t addr, uint8_t *buf, size_t len) {
     if (!g_nor || addr >= g_or_hi || addr + len <= g_or_lo) return;
-    int lo = 0, hi = g_nor;   // the first run that ends after addr
-    while (lo < hi) { int mid = (lo + hi) / 2; if (g_or[mid].a + g_or[mid].len <= addr) lo = mid + 1; else hi = mid; }
-    for (int i = lo; i < g_nor && g_or[i].a < addr + len; i++) {
+    for (int i = orig_first_after(addr); i < g_nor && g_or[i].a < addr + len; i++) {
         uint64_t a = g_or[i].a > addr ? g_or[i].a : addr, b = g_or[i].a + g_or[i].len < addr + len ? g_or[i].a + g_or[i].len : addr + len;
         memcpy(buf + (a - addr), g_orig + g_or[i].pos + (a - g_or[i].a), (size_t)(b - a));
     }
@@ -414,8 +441,7 @@ static int rt_code_rewritten(void *u, uint64_t addr, size_t len) {
     (void)u;
     if (!g_nor) return 1;
     if (addr >= g_or_hi || addr + len <= g_or_lo) return 0;
-    int lo = 0, hi = g_nor;
-    while (lo < hi) { int mid = (lo + hi) / 2; if (g_or[mid].a + g_or[mid].len <= addr) lo = mid + 1; else hi = mid; }
+    int lo = orig_first_after(addr);
     return lo < g_nor && g_or[lo].a < addr + len;
 }
 // The game's heap for a module's get_heap_begin (Pokemon Sword's companion reads everything from the heap's start)
@@ -577,8 +603,9 @@ static uint8_t *rt_mem_pointer(void *u, uint64_t addr, size_t len) {
     if (plat_mem_read(addr, &b, 1) || plat_mem_read(addr + len - 1, &b, 1)) return NULL;   // both ends read: the guest block is contiguous between
     return (uint8_t *)(uintptr_t)addr;
 }
-// The companion's virtual pad: the host's keyboard/touch/scripted source (dm_input_set), ORed with player 1's real controller by the HID service — the same semantics as
-// Eden Duo's virtual gamepad. The runtime's button ids are nn::hid::NpadButton bit order (dm_input.h), sticks -1..1 → ±DM_STICK_MAX
+// The companion's virtual pad: player 1's own source in the HID service (dm_companion_pad_set), ORed with the on-screen controls (dm_input_set) and player 1's real
+// controller, with the same semantics as Eden Duo's virtual gamepad. Never dm_input_set: that is the on-screen controls' whole state, and writing it here let go of a
+// button the player held on them. The runtime's button ids are nn::hid::NpadButton bit order (dm_input.h), sticks -1..1 → ±DM_STICK_MAX
 #include "../host/dm_input.h"
 static uint64_t g_vpad_btn; static int32_t g_vpad[4];
 static pthread_mutex_t g_vpad_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -586,14 +613,14 @@ static void rt_pad_button(void *u, size_t player, int button, int pressed) {
     (void)u; if (player != 0 || button < 0 || button > 15) return;
     pthread_mutex_lock(&g_vpad_mu);
     if (pressed) g_vpad_btn |= 1ull << button; else g_vpad_btn &= ~(1ull << button);
-    dm_input_set(g_vpad_btn, g_vpad[0], g_vpad[1], g_vpad[2], g_vpad[3]);
+    dm_companion_pad_set(g_vpad_btn, g_vpad[0], g_vpad[1], g_vpad[2], g_vpad[3]);
     pthread_mutex_unlock(&g_vpad_mu);
 }
 static void rt_pad_stick(void *u, size_t player, int stick, float x, float y) {
     (void)u; if (player != 0 || stick < 0 || stick > 1) return;
     pthread_mutex_lock(&g_vpad_mu);
     g_vpad[stick * 2] = (int32_t)(x * DM_STICK_MAX); g_vpad[stick * 2 + 1] = (int32_t)(y * DM_STICK_MAX);
-    dm_input_set(g_vpad_btn, g_vpad[0], g_vpad[1], g_vpad[2], g_vpad[3]);
+    dm_companion_pad_set(g_vpad_btn, g_vpad[0], g_vpad[1], g_vpad[2], g_vpad[3]);
     pthread_mutex_unlock(&g_vpad_mu);
 }
 
@@ -737,7 +764,7 @@ static int rt_guest_stopped_in(void *u, uint64_t lo, uint64_t hi) { (void)u; ret
 // controller focus mode is on, the game gets a neutral pad and the companion moves its focus with the buttons instead. Runs on the game's reading threads: atomics only
 static void rt_pad_gate(int slot, uint64_t *buttons, int32_t axes[4]) { pn_rt_pad_gate(slot, buttons, axes); }
 // Read by the runtime whenever it asks, not sampled once before the tick: what the companion itself pressed or released for the game earlier in the same tick
-// (rt_pad_button, dm_input_set) is in the answer, so its own release is not read back as a button still held
+// (rt_pad_button, dm_companion_pad_set) is in the answer, so its own release is not read back as a button still held
 static void rt_pad_read(void *u, uint32_t *npad, uint64_t *buttons, int32_t axes[4]) { (void)u; dm_pad_raw(npad, buttons, axes); }
 
 // ---- whether the page is shown, and the game's pause ----
@@ -843,7 +870,7 @@ static void rt_start(void) {
 static inline uint32_t swz(uint32_t p) { return (p & 0xff00ff00u) | ((p >> 16) & 0xffu) | ((p & 0xffu) << 16); }
 static void rt_ui_rect(uint32_t w, uint32_t h, const uint32_t *px, int x0, int y0, int rw, int rh) {
     pthread_mutex_lock(&g_frame_mu);
-    if (w != g_frame_w || h != g_frame_h) { free(g_frame); g_frame = malloc((size_t)w * h * 4); g_frame_w = w; g_frame_h = h; x0 = 0; y0 = 0; rw = (int)w; rh = (int)h; }
+    if (w != g_frame_w || h != g_frame_h) { free(g_frame); g_frame = malloc((size_t)w * h * 4); g_frame_w = g_frame ? w : 0; g_frame_h = g_frame ? h : 0; x0 = 0;   /* a failed allocation is tried again at the next publish */ y0 = 0; rw = (int)w; rh = (int)h; }
     if (g_frame) {
         if (x0 < 0) { rw += x0; x0 = 0; } if (y0 < 0) { rh += y0; y0 = 0; }
         if (x0 + rw > (int)w) rw = (int)w - x0; if (y0 + rh > (int)h) rh = (int)h - y0;

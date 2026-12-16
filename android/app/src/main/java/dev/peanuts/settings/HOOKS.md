@@ -23,10 +23,13 @@ Mods shows above Companion in the Game tab:
         options.rows.addView(dev.peanuts.settings.ModsSection.view(a, id, g.name, g.gameDir, g.packDir));   // PEANUTS: the Mods section, above Companion (...)
 ```
 
-`ModsSection` lists the game's mods (a switch and a bin each), installs one from a folder or a zip (`dev.peanuts.mods.ModImportUi`; the pickers' results come
+`ModsSection` lists the game's mods (a switch and a bin each), changes their order (Change order), installs one from a folder or a zip (`dev.peanuts.mods.ModImportUi`; the pickers' results come
 back through `MainActivity.onActivityResult` → `dev.peanuts.ui.LibrarySettings.result`, requests 69 and 70 → `ModsSection.pickedFolder` / `pickedZip`), and for
 code mods starts the build with mods (`dev.peanuts.build.ModBuildPipeline`) and shows its state. A second hook, at the top of
-`MainActivity.launch`, asks `ModsSection.packToPlay` for the pack of every start: the variant's while code mods are on and built, else the normal one.
+`MainActivity.launch`, asks `ModsSection.packToPlay` for the pack of every start: the variant's while code mods are on and built, the normal one when no
+code mod is on. While code mods are on and their build is not ready, the start does not happen: `MainActivity.modsNotReady` starts the build when it is due
+(`ModsSection.due`), says how far it is (`ModsSection.waitText`) and offers Play without mods after a warning (issue #514). `FrontendLaunch.play` hands such a
+game to Home's Play.
 A game without a pack gets one row, "Build the game first". Both sections draw upstream's rows through `SectionUi` (reflection onto `Ui`).
 
 ## 2. AndroidManifest.xml — the build service (one element)
@@ -59,7 +62,7 @@ or add after it:
 
 ## 4. Haptics and motion inside a game's page (twelve one-line hooks, 2026-11-14)
 
-The page a held cover opens is upstream's (`GameSettings`, `MainActivity.gameTab`, the widgets of `Ui`, the dialogs of `PadFocus.Builder`). Its feedback is
+The page a held cover opens is upstream's (`GameSettings`, `MainActivity.gameTab`, the widgets of `Ui`, the dialogs of `dev.peanuts.ui.Sheet`). Its feedback is
 `dev.peanuts.ui.Feel`, the launcher's own vocabulary (`dev.peanuts.ui.Haptics` / `Motion`; the same two rows of Settings › Library switch it), reached from one
 marked line per widget kind:
 
@@ -76,7 +79,6 @@ marked line per widget kind:
 | `MainActivity.java`, `gameSettingsTop()` | `dev.peanuts.ui.Feel.tab(pageRoot(), 2, this::build)` in place of `build()` | a tab's tap, L1 / R1: CLICK, and what is under the tabs enters |
 | `MainActivity.java`, `gameTab()` | `dev.peanuts.ui.Feel.added(files)` after the game-files rows are added | Storage › Game files: the rows fade in when they are read |
 | `GameSettings.java`, `header()` | `dev.peanuts.ui.Feel.launch(v -> a.launch(g))` | Play: HEAVY, the dip, and Home's fade over the game |
-| `GameSettings.java`, `radio()` | `dev.peanuts.ui.Feel.picked(x)` first in the choice listener | the three render rows' choices (a plain `AlertDialog`): CLICK |
 
 Rules that keep it one word per press and cheap:
 
@@ -89,5 +91,5 @@ Rules that keep it one word per press and cheap:
   section is CompanionSection's row of buttons, once, when the catalog arrives.
 - Quiet on purpose, as in the proposal: Back and B, Cancel, a control that is off, the focus moving (D-pad), and the tab that shows already.
 - Only alpha, translation and scale, a layer per piece only for the entrance; a piece is never taller than the window (a taller card's rows enter instead).
-- Only in the launcher's process: `Ui` is also drawn in `:readiness`, `PadFocus.Builder` also in `:game` (the in-game text input); there the hooks do nothing.
+- Only in the launcher's process: `Ui` is also drawn in `:readiness`, `Sheet` also in `:game` (the in-game text input and the in-game panel's dialogs); there the hooks do nothing.
 - `PUi` (the copy of `Ui` for Peanuts' own screens) does not get these lines: those screens call `Haptics` themselves, and both would play.

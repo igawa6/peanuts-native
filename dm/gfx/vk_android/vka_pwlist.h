@@ -5,7 +5,7 @@
 // (key[0], klen 0), VKA_PW_MESH a mesh pipeline (key[0] mesh, key[1] fragment, key[2] task or 0; 2026-11-08: before, mesh pipelines were left out, and Ocarina of Time's,
 // 2.5-9 s each on Qualcomm's compiler, were never made ahead). A host that does not know a kind skips its records (vka_pw_rec_ok) and drops them at its next save.
 // Sources: <cache>.keys, the device's own (written by every run), and the profile's seed (dm/games/<id>/vk_prewarm.bin, compiled into the host as vk_prewarm_seed.h by
-// dm/games/game.py seed), which a first start makes ahead before the game reaches its first 3D frame (docs/reference/rendering.md "Pipelines made on the frame path")
+// dm/games/game.py seed), which a first start makes ahead before the game reaches its first 3D frame (peanuts-docs/reference/rendering.md "Pipelines made on the frame path")
 #ifndef VKA_PWLIST_H
 #define VKA_PWLIST_H
 #include <stdint.h>
@@ -43,13 +43,14 @@ enum { VKA_PW_TOPO_MAX = 10 /* PATCH_LIST */, VKA_PW_POLY_MAX = 2 /* POINT */, V
 // A record of a file before it is used: a file from another build, a truncated or damaged one must not reach pstate_fill (an ncolor of 200 indexes past cf[8]). 0 = skipped
 static inline int vka_pw_rec_ok(const pwrec *r, const uint8_t *kb) {
     if (r->kind > VKA_PW_MESH || !r->key[0] || r->klen > sizeof(vka_gkey)) return 0;
-    if (r->kind == VKA_PW_CS) return r->klen == 0 || r->klen == 16;   // PEANUTS: 16 = the retyped images' masks {umask, smask} (vka_pso.c cs_build); an older host skips the record
+    if (r->kind == VKA_PW_CS) return r->klen == 0 || r->klen == 16 || r->klen == 40;   // PEANUTS: 16 = the retyped images' masks {umask, smask} (vka_pso.c cs_build); 40 = with {fmask, h4mask, h2mask} (float images); an older host skips the record
     if (r->kind == VKA_PW_MESH && (!r->key[1] || r->key[3] || r->key[4] || r->inst[0] || r->inst[1])) return 0;   // a mesh pipeline: mesh, fragment, task; never instanced
     if (r->klen < offsetof(vka_gkey, va)) return 0;
     vka_gkey k; memset(&k, 0, sizeof k); memcpy(&k, kb, r->klen);
     if (k.ncolor > 8 || k.fs_variant > VKA_PW_FS_VARIANT_MAX || (k.samples != 1 && k.samples != 2 && k.samples != 4 && k.samples != 8)) return 0;
     if (k.topo > VKA_PW_TOPO_MAX || k.poly_mode > VKA_PW_POLY_MAX || k.alpha_func > 8 || k.logic_op > VKA_PW_LOGIC_MAX) return 0;
     if (k.depth_clamp > 1 || k.a2c > 1 || k.logic_en > 1 || k.gl_depth > 1 || k.gs_fx > 1 || k.vin_static > 1) return 0;
+    if (k.patch_cp > 32 || (k.patch_cp != 0) != (k.topo == VKA_PW_TOPO_MAX) || k.pad_tess[0] | k.pad_tess[1] | k.pad_tess[2]) return 0;   // PEANUTS(upstream-candidate): a patch list's control points (1-32), none otherwise
     for (int i = 0; i < 8; i++) if (k.att[i].en > 1 || k.att[i].src > VKA_PW_BLENDF_MAX || k.att[i].dst > VKA_PW_BLENDF_MAX || k.att[i].srca > VKA_PW_BLENDF_MAX
                                     || k.att[i].dsta > VKA_PW_BLENDF_MAX || k.att[i].op > VKA_PW_BLENDOP_MAX || k.att[i].opa > VKA_PW_BLENDOP_MAX) return 0;
     if (k.vin_static) { for (int i = 0; i < 32; i++) if (k.va[i].used > 1 || (k.va[i].used && k.va[i].binding > 32)) return 0;

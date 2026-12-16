@@ -14,7 +14,7 @@
 //   9. a thread that exits while a stop waits for it does not hold the stop up;
 //  10. two stoppers at once: one at a time, the second waits for the first within its bound, and is told "busy" (-2) when the bound is too short;
 //  11. where the threads stand: a return address on a thread's stack and a thread in a native wait are found in a code range, not only a pc.
-// Build (Linux): see the command at the end of this file's comment in peanuts/UPSTREAM-EDITS.md; run: ./t_peanuts_stopworld
+// Build and run (Linux): make GAME=<id> peanuts-host in dm/host/tests (target peanuts-host in its Makefile)
 #define _GNU_SOURCE
 #include "../dm.h"
 #include <assert.h>
@@ -186,7 +186,7 @@ int dm_guest_stop_all(uint64_t timeout_ns); void dm_guest_resume_all(void); int 
 
 int main(void) {
     signal(SIGALRM, on_alarm); alarm(60);
-    setenv("DM_PREEMPT", "0", 1);
+    setenv("DM_CORE_PREEMPT", "0", 1);
     svc_thread_main_init();
     const uint64_t glo = (uint64_t)(uintptr_t)__start_guestcode, ghi = (uint64_t)(uintptr_t)__stop_guestcode;
     const uint64_t hlo = (uint64_t)(uintptr_t)__start_helpercode, hhi = (uint64_t)(uintptr_t)__stop_helpercode;

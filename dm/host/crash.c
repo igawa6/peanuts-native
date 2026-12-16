@@ -15,7 +15,10 @@ static _Atomic int g_watch_pregame = 1;
 static _Atomic int g_watch_stage_idx;
 static char g_watch_stage[2][256] = {"startup", "startup"};
 static unsigned g_watch_stall;
+// PEANUTS: DM_STALL_DUMP
+static unsigned g_watch_dump_s;   // DM_STALL_DUMP=<s>: dump the threads (no exit) when no frame was presented for this long
 static void (*g_dump_hook)(void);
+static int (*g_thread_line)(char *b, size_t n);   // PEANUTS: the crash thread line (hle_thread.c svc_thread_crashed, set by main.c as the thread dump is)
 static void (*g_wait_dump)(void);
 
 static uint64_t watch_now_ns(void) {
@@ -52,6 +55,21 @@ static void *watchdog_main(void *arg) {
         { static int dumps; static uint64_t last_dump, dumped_for;
           if (g_watch_stall && !atomic_load(&g_watch_pregame) && atomic_load(&g_watch_tick) > 0 && now - last >= 1000000000ull && now - last < (uint64_t)g_watch_stall * 1000000000ull
               && dumps < 3 && dumped_for != last && (!last_dump || now - last_dump >= 10000000000ull)) { dumps++; last_dump = now; dumped_for = last; crash_dump_now("progress stalled for over 1 second"); } }
+        // PEANUTS: DM_STALL_DUMP
+        // DM_STALL_DUMP=<s>: the game's presents stopped for s seconds while the app is in the foreground (sound and the overlay usually go on). Dump what every guest thread waits on and the host's
+        // graphics wait points, without ending the game; again 10 s and 40 s into the same stall, so two dumps can be compared (a thread that spins shows its SVC count and CPU rising, a thread
+        // that waits for a signal nobody sends stays the same). A new stall (a frame in between) starts over. Needs a first frame (the loading before it is not a stall).
+        if (g_watch_dump_s && atomic_load(&g_watch_count) > 0) {
+            static uint64_t armed_for; static int stage;
+            if (armed_for != last) { armed_for = last; stage = 0; }   // progress since: a new stall
+            uint64_t idle = (now - last) / 1000000000ull;
+            static const unsigned after[3] = {0, 10, 40};
+            if (stage < 3 && idle >= (uint64_t)g_watch_dump_s + after[stage]) {
+                char why[96]; snprintf(why, sizeof why, "no frame presented for %llu s (dump %d of 3)", (unsigned long long)idle, stage + 1);
+                LOG("[RED] stall: %s", why);
+                crash_dump_now(why); stage++;
+            }
+        }
         if (g_watch_stall && now - last >= (uint64_t)g_watch_stall * 1000000000ull) {
             uint64_t sec = (now - last) / 1000000000ull;
             int idx = atomic_load(&g_watch_stage_idx);
@@ -59,10 +77,6 @@ static void *watchdog_main(void *arg) {
                 atomic_load(&g_watch_tick), g_watch_stage[idx]);
             if (g_dump_hook) g_dump_hook();
             if (g_wait_dump) g_wait_dump();   // State of all blocking wait points on the graphics side (registered when nvn_mtl.m initializes)
-#if PLAT_MAC
-            { const char *d = getenv("DM_WATCH_SAMPLE");   // Mac diagnostics: when stuck, sample itself for 1 second and write the thread stacks to this path
-              if (d) { char c[1200]; snprintf(c, sizeof c, "/usr/bin/sample %d 1 -f '%s' >/dev/null 2>&1", (int)getpid(), d); if (system(c)) LOG("watchdog: sampling failed"); else LOG("watchdog: thread stacks written to %s", d); } }
-#endif
             _exit(128 + SIGALRM);
         }
     }
@@ -100,7 +114,7 @@ void dm_backtrace(uint64_t fp) {
 // ---------- Page fault hooks (write-protect dirty page tracking) ----------
 // Called in registration order before on_crash prints the crash state; returning 1 = handled (return directly and re-execute the faulting instruction); the crash path is taken only when all return 0.
 // Hooks run in signal handler context: only table lookups / atomic operations / mprotect are allowed, no memory allocation and no locking.
-#define MAX_FAULT_HOOK 4
+#define MAX_FAULT_HOOK 8   // dirty tracking, pool swaps, companion reads, probes and the NVN command memory callback (hle_nvn.c cmd_cb_fault) can all be in one run
 static int (*g_fault_hook[MAX_FAULT_HOOK])(void *addr, int is_write, void *uc);
 static void (*g_write_prep[MAX_FAULT_HOOK])(void *addr, size_t len);
 static int g_nfault_hook, g_nwrite_prep;
@@ -126,6 +140,7 @@ void dm_guest_write_prepare(void *addr, size_t len) { for (int i = 0; i < g_nwri
 static int (*g_trap_hook)(ucontext_t *uc);
 void crash_set_trap_hook(int (*fn)(ucontext_t *uc)) { g_trap_hook = fn; }
 void crash_set_dump_hook(void (*fn)(void)) { g_dump_hook = fn; }
+void crash_set_thread_line(int (*fn)(char *b, size_t n)) { g_thread_line = fn; }   // PEANUTS
 void crash_set_wait_dump(void (*fn)(void)) { g_wait_dump = fn; }
 // Dump the current state on demand (without exiting): the iOS app has no no-progress watchdog, so when the smoke test fails it sends dump through DM_LOG_PORT to trigger this -- what each guest thread is waiting on + the graphics-side wait points, the same thing the watchdog prints
 void crash_dump_now(const char *why) { fprintf(stderr, "[dm] state dump (%s): tick %u / stage %s\n", why, atomic_load(&g_watch_tick), g_watch_stage[atomic_load(&g_watch_stage_idx)]); if (g_dump_hook) g_dump_hook(); if (g_wait_dump) g_wait_dump(); }
@@ -138,17 +153,11 @@ static void crash_gate(int sig) {
     if (none == me) _exit(128 + sig);
     for (;;) pause();
 }
-#if PLAT_ANDROID
 static struct sigaction crash_prev[NSIG];   // the handlers before ours (crash_install), for the tombstone
-#endif
 // Whether this CPU has pointer authentication (FEAT_PAuth). The emulation below and loader.c's return rewrite are only for CPUs without it: where it exists,
 // PACIBSP really signs the return address, so a plain RET would jump to a signed address, and a SIGILL at RETAB is a real authentication failure (FPAC)
-#if PLAT_ANDROID
 #include <sys/auxv.h>
 int dm_host_has_pac(void) { static int v = -1; if (v < 0) v = (getauxval(AT_HWCAP) & (1ul << 30)) != 0; return v; }   // HWCAP_PACA
-#else
-int dm_host_has_pac(void) { return 1; }   // the Apple builds keep what they did before
-#endif
 
 // What the faulting address was, for SIGSEGV / SIGBUS: the kernel's code (unmapped or no permission), whether the access was a write, and the mappings of
 // /proc/self/maps around it. A write into a page that a fault hook should have released (the dirty tracker's write protection, a pool swap's read-only window) and
@@ -177,6 +186,8 @@ static void crash_fault_where(int sig, const siginfo_t *si, int is_write) {
 #endif
     for (int i = 0; i < g_nfault_explain; i++) g_fault_explain[i](si->si_addr);
 }
+// PEANUTS: #976, the default when hle_sdk16.c is not linked (host tests); hle_sdk16.c's definition prints the game log's pending repeat count
+__attribute__((weak)) void diag_flush_repeats(int try_only) { (void)try_only; }
 static void on_crash(int sig, siginfo_t *si, void *uc_) {
     ucontext_t *uc = uc_;
     if (sig == SIGTRAP && g_trap_hook && g_trap_hook(uc)) return;
@@ -239,12 +250,17 @@ static void on_crash(int sig, siginfo_t *si, void *uc_) {
         _exit(128 + sig);
     }
     funlockfile(stderr);
+    diag_flush_repeats(1);   // PEANUTS: #976, the game log's pending repeat count; trylock, never blocks here
     fprintf(stderr, "[dm] CRASH sig=%d", sig);
     off("addr", (uint64_t)si->si_addr); off("pc", PLAT_UC_PC(uc)); off("lr", PLAT_UC_LR(uc));
     fprintf(stderr, " sp=%#llx\n", (unsigned long long)PLAT_UC_SP(uc));
     for (int i = 0; i < 29; i++) fprintf(stderr, "x%d=%#llx%s", i, (unsigned long long)PLAT_UC_X(uc, i), i % 6 == 5 ? "\n" : " ");
     fprintf(stderr, "\n");
     crash_fault_where(sig, si, (sig == SIGSEGV || sig == SIGBUS) ? (int)((PLAT_UC_ESR(uc) >> 6) & 1) : 0);
+    // PEANUTS: which guest thread crashed and the game code it came from (a pc in the host or a driver names none), and the main module's build ID, which the game's
+    // offsets belong to. One line, read by the log digest (dm/tools/log_digest.py, LogDigest) for the error's technical line
+    {   char tb[200]; const char *mb = dm_main_build();
+        fprintf(stderr, "[dm] crash thread: %s; main build %s\n", g_thread_line && g_thread_line(tb, sizeof tb) ? tb : "not a guest thread", *mb ? mb : "-"); }
     // What the registers point at: the first six words of each readable target (read with vm_read_overwrite, which fails instead of faulting); a word inside a module prints as a module offset, so an object's vtable names its class
     for (int i = 0; i < 29; i++) {
         uint64_t a = PLAT_UC_X(uc, i), w[6];
@@ -270,7 +286,6 @@ static void on_crash(int sig, siginfo_t *si, void *uc_) {
         }
         fputc('\n', stderr); }
     if (g_dump_hook) g_dump_hook();
-#if PLAT_ANDROID
     // Hand the signal on to the handler that was there before ours (debuggerd's, behind ART's libsigchain), so the phone also writes a tombstone and logs a native backtrace with
     // libnxhost's symbols. A fault returns and runs the instruction again into that handler; abort and the others are raised again. SIGALRM (the watchdogs) ends here
     if (sig != SIGALRM && crash_prev[sig].sa_handler != SIG_IGN) {
@@ -279,7 +294,6 @@ static void on_crash(int sig, siginfo_t *si, void *uc_) {
         sigset_t un; sigemptyset(&un); sigaddset(&un, sig); pthread_sigmask(SIG_UNBLOCK, &un, 0);   // the handler runs with sig blocked
         raise(sig);
     }
-#endif
     _exit(128 + sig);
 }
 // The signal alternate stack is per thread: every guest thread must call this when it starts running (only then can the crash state be printed on the alternate stack on a stack overflow)
@@ -302,22 +316,18 @@ void crash_install(void) {
     // Found by reading the code: iOS main.m did setenv DM_WATCH=30 by default → the player's launch was killed by SIGALRM at 30 s; the no-progress watchdog defaulted to 15 s → the pause menu (ticks stopped) was killed at 15 s
     const char *watch = getenv("DM_WATCH"), *stall = getenv("DM_WATCH_STALL");
     if (watch) alarm(atoi(watch));
-    if (watch || stall) {
-        g_watch_stall = stall && atoi(stall) > 0 ? (unsigned)atoi(stall) : 15;
+    // PEANUTS: DM_STALL_DUMP
+    const char *sdump = getenv("DM_STALL_DUMP");
+    if (sdump && atoi(sdump) > 0) g_watch_dump_s = (unsigned)atoi(sdump);
+    if (watch || stall || g_watch_dump_s) {
+        g_watch_stall = watch || stall ? (stall && atoi(stall) > 0 ? (unsigned)atoi(stall) : 15) : 0;
         atomic_store(&g_watch_last_ns, watch_now_ns());
         pthread_t th; if (pthread_create(&th, NULL, watchdog_main, NULL)) die("watchdog thread");
         pthread_detach(th);
     }
-#if PLAT_ANDROID
     // In an app these calls reach ART's libsigchain, which keeps its own handler in front: a SIGSEGV or SIGBUS goes to ART's fault manager first (implicit null checks, stack
     // overflow and the userfaultfd GC, all for ART's own threads and code) and comes here when ART declines it, with SA_ONSTACK kept. Guest threads are plain pthreads that ART
     // never attaches, so it declines every guest fault. What was installed before (debuggerd's handler) is kept for on_crash to hand on to
     sigaction(SIGSEGV, &sa, &crash_prev[SIGSEGV]); sigaction(SIGBUS, &sa, &crash_prev[SIGBUS]); sigaction(SIGILL, &sa, &crash_prev[SIGILL]); sigaction(SIGTRAP, &sa, &crash_prev[SIGTRAP]);
     sigaction(SIGABRT, &sa, &crash_prev[SIGABRT]);
-#else
-    sigaction(SIGSEGV, &sa, 0); sigaction(SIGBUS, &sa, 0); sigaction(SIGILL, &sa, 0); sigaction(SIGTRAP, &sa, 0);
-    // abort() too (an assertion or an uncaught exception in the host or a framework): Big Brain Academy: Brain vs. Brain died once with SIGABRT 11 minutes into a run with nothing
-    // in the log and no crash report, so where it came from was lost
-    sigaction(SIGABRT, &sa, 0);
-#endif
 }

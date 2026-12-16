@@ -14,3 +14,5 @@ The subagent for this repository is `peanuts-native-dev`, defined in `../.claude
 - Work happens on branch `ayn-thor`; `main` tracks upstream.
 - Current goal: in the storage menu, add a "Delete" (or "Move") option per game that removes every file Peanuts Native generated for that game (the built app, translated code, shader caches and so on) and returns the game to the unbuilt state, so it shows up again as something that can be built.
 - Releases: tag `v<upstream version>-thor.N`, APK attached to a GitHub Release, built by a tag-triggered workflow, so Obtainium can install it. See "Distribution" in `../GUIDELINES.md`.
+
+@AGENTS.md

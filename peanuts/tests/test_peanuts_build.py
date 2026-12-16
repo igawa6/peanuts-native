@@ -55,9 +55,9 @@ class Build(unittest.TestCase):
                 if v is not None: os.environ[k] = v
 
     def test_refuse_no_pc_decoder(self):
-        """New Pokémon Snap (PC_REFUSE) stops before the import with the phone named, unless a decoder is given; it is not in PC_DECODE"""
+        """New Pokémon Snap (pc_build.tsv: decode refuse) stops before the import with the phone named, unless a decoder is given"""
         app = '0100F4300BF2C000'
-        self.assertIn(app, pb.PC_REFUSE); self.assertNotIn(app, pb.PC_DECODE)
+        self.assertEqual(pb.pc_build(app)[0], 'refuse')   # its pc_build.tsv: the PC builder has no checked decoder
         env = {k: os.environ.pop(k, None) for k in ('DM_OODLE_OOZ', 'DM_OODLE_HOST', 'DM_OODLE_MODULES', 'DM_GLSLC_CAPTURE', 'DM_UE_SHADERS')}
         try:
             with self.assertRaises(SystemExit) as c: pb.check_device_steps(app, 'New Pokémon Snap')
@@ -73,6 +73,32 @@ class Build(unittest.TestCase):
                 os.environ.pop(k, None)
                 if v is not None: os.environ[k] = v
 
+    # the old PC_DECODE / PC_REFUSE table, now each game's own dm/games/<id>/pc_build.tsv
+    PC_FILES = {'01007E301AA90000': 'oodle', '010051C0134F8000': 'oodle', '0100A3D008C5C000': 'oodle', '01008F6008C5E000': 'oodle', '01001F5010DFA000': 'oodle',
+                '0100F43008C44000': 'oodle', '01009720213B0000': 'oodle', '0100AD80208A8000': 'oodle', '0100606026F12000': 'oodle',
+                '0100F7E00C70E000': 'oodle', '010069C01AB82000': 'oodle', '01005270232F2000': 'oodle', '01003E601E324000': 'unreal',
+                '0100A7C01B792000': 'oodle', '0100739018020000': 'unreal', '0100F4300BF2C000': 'refuse',
+                '0100B1A00D8CE000': 'oodle'}
+
+    def test_pc_build_files(self):
+        """Every pc_build.tsv has a valid decode row, and the files are exactly the games the PC builder handled before the move"""
+        found = {f.parent.name: pb.pc_build(f.parent.name)[0] for f in (REPO / 'dm/games').glob('*/pc_build.tsv')}
+        self.assertEqual(found, self.PC_FILES)
+        self.assertTrue(pb.pc_build('0100F4300BF2C000')[1])   # refuse carries its reason
+
+    def test_pc_build_bad_row_stops(self):
+        real = pb.REPO
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                pb.REPO = Path(d); g = Path(d, 'dm', 'games', '0100000000000007'); g.mkdir(parents=True)
+                (g / 'pc_build.tsv').write_text('# x\ndecode\toodel\ttypo\n')
+                with self.assertRaises(SystemExit) as c: pb.pc_build('0100000000000007')
+                self.assertIn('decode row must be', str(c.exception))
+                (g / 'pc_build.tsv').write_text('# x\ndecode\trefuse\n')
+                with self.assertRaises(SystemExit): pb.pc_build('0100000000000007')
+        finally:
+            pb.REPO = real
+
     def test_refuse_real_profiles(self):
         """The two games the guide names, while this tree has their profiles"""
         for app, marker in (('010055D009F78000', '/glslc_capture/'), ('01005270232F2000', '/ue_shaders/')):
@@ -82,22 +108,23 @@ class Build(unittest.TestCase):
             with self.assertRaises(SystemExit): pb.check_device_steps(app, 'Game')
             pb.check_device_steps(app, 'Game', {'DM_UE_DECODE': ''}) if marker == '/ue_shaders/' else None   # the Unreal step done here: not refused
 
-    def decode_case(self, rows, env=None, linux=True, unoodle=('/w/unoodle', ''), nxaes=('/w/pymod', '')):
+    def decode_case(self, rows, env=None, linux=True, unoodle=('/w/unoodle', ''), nxaes=('/w/pymod', ''), mac=False):
         """pc_decode for the made-up profiles {title ID: a shader_map.tsv row} with the builds stubbed -> {title ID: its settings, or the refusal's text}"""
         keep = {k: os.environ.pop(k, None) for k in ('DM_OODLE_OOZ', 'DM_OODLE_HOST', 'DM_OODLE_MODULES', 'DM_UE_SHADERS', 'PYTHONPATH')}
-        real = pb.REPO, pb.LINUX, pb.build_unoodle, pb.build_nxaes, pb.PC_DECODE
+        real = pb.REPO, pb.LINUX, pb.MAC, pb.build_unoodle, pb.build_nxaes
+        decode = {'0100000000000001': 'oodle', '0100000000000002': 'oodle', '0100000000000003': 'unreal'}
         out = {}
         try:
             with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
-                pb.REPO, pb.LINUX, pb.build_unoodle, pb.build_nxaes = Path(d), linux, lambda: unoodle, lambda: nxaes
-                pb.PC_DECODE = {'0100000000000001': True, '0100000000000002': True, '0100000000000003': False}
+                pb.REPO, pb.LINUX, pb.MAC, pb.build_unoodle, pb.build_nxaes = Path(d), linux, mac, lambda: unoodle, lambda: nxaes
                 os.environ.update(env or {})
                 for app, row in rows.items():
                     g = Path(d, 'dm', 'games', app); g.mkdir(parents=True); (g / 'shader_map.tsv').write_text(row)
+                    if app in decode: (g / 'pc_build.tsv').write_text(f'# facts\ndecode\t{decode[app]}\tnote\n')
                     try: out[app] = pb.pc_decode(app, 'Game')
                     except SystemExit as e: out[app] = str(e)
         finally:
-            pb.REPO, pb.LINUX, pb.build_unoodle, pb.build_nxaes, pb.PC_DECODE = real
+            pb.REPO, pb.LINUX, pb.MAC, pb.build_unoodle, pb.build_nxaes = real
             for k, v in keep.items():
                 os.environ.pop(k, None)
                 if v is not None: os.environ[k] = v
@@ -115,7 +142,7 @@ class Build(unittest.TestCase):
         self.assertEqual(got['0100000000000004'], {})
 
     def test_pc_decode_not_available(self):
-        """Not Linux: nothing changes. No worker: the Oodle game stops before the import, the Unreal one is left to check_device_steps' refusal. No _nxaes: the same"""
+        """Neither Linux nor macOS: nothing changes. No worker: the Oodle game stops before the import, the Unreal one is left to check_device_steps' refusal. No _nxaes: the same"""
         self.assertEqual(self.decode_case(self.ROWS, linux=False), {app: {} for app in self.ROWS})
         got = self.decode_case(self.ROWS, unoodle=(None, 'no C++ compiler'))
         self.assertTrue(got['0100000000000001'].startswith('[RED] ')); self.assertIn('no C++ compiler', got['0100000000000001']); self.assertIn('Build in the Peanuts app', got['0100000000000001'])
@@ -127,6 +154,14 @@ class Build(unittest.TestCase):
         got = self.decode_case(self.ROWS, env={'DM_OODLE_HOST': 'h', 'DM_OODLE_MODULES': 'm'}, unoodle=(None, 'x'))
         self.assertEqual(got['0100000000000001'], {})
 
+    def test_pc_decode_mac(self):
+        """macOS (x86-64 or arm64): the worker as on Linux; the Unreal games without _nxaes (uepak.py has CommonCrypto there), so its build is not needed"""
+        got = self.decode_case(self.ROWS, linux=False, mac=True, nxaes=(None, 'not on macOS'))
+        self.assertEqual(got['0100000000000001'], {'DM_OODLE_OOZ': '/w/unoodle'})
+        self.assertEqual(got['0100000000000002'], {'DM_OODLE_OOZ': '/w/unoodle', 'DM_UE_DECODE': ''})
+        self.assertEqual(got['0100000000000003'], {'DM_UE_DECODE': ''})
+        self.assertEqual(got['0100000000000004'], {})
+
     def test_pc_decode_own_worker(self):
         """DM_OODLE_OOZ already set: that worker, for any game and on any system (the setting stays as it is); a path that is no file stops"""
         with tempfile.TemporaryDirectory() as d:
@@ -136,6 +171,39 @@ class Build(unittest.TestCase):
             self.assertEqual(got['0100000000000004'], {'PYTHONPATH': '/w/pymod', 'DM_UE_DECODE': ''})
             got = self.decode_case(self.ROWS, env={'DM_OODLE_OOZ': str(w) + '-none'})
             self.assertIn('is not a file', got['0100000000000004'])
+
+    def test_cluster_warning(self):
+        """A shader cache on a drive with large allocation units (exFAT's 1 MiB) is warned about, at the nearest folder that exists; a local disk's 4 KiB,
+        and a drive statvfs cannot read, are not"""
+        real = os.statvfs
+        seen = []
+        def fake(unit):
+            def f(p): seen.append(str(p)); return type('S', (), {'f_frsize': unit})()
+            return f
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                missing = Path(d, 'Game [0100000000000001]-work', 'android-shaders', 'lib')
+                os.statvfs = fake(1 << 20)
+                w = pb.cluster_warning(missing)
+                self.assertTrue(w.startswith('[RED] ')); self.assertIn('1024 KiB', w); self.assertIn('--shader-cache', w)
+                self.assertEqual(seen[-1], d)   # the folder that exists
+                os.statvfs = fake(4096)
+                self.assertIsNone(pb.cluster_warning(missing))
+                os.statvfs = fake(pb.BIG_CLUSTER)
+                self.assertIsNotNone(pb.cluster_warning(missing))
+                def broken(p): raise OSError('no drive')
+                os.statvfs = broken
+                self.assertIsNone(pb.cluster_warning(missing))
+        finally:
+            os.statvfs = real
+
+    def test_shader_cache(self):
+        """The cache folder the cluster warning looks at: both spellings of --shader-cache, else the default beside the game"""
+        game = Path('/g/Game.nsp')
+        self.assertEqual(pb.shader_cache(game, 'app', ['--shader-cache', '/c/one', '--x']), Path('/c/one'))
+        self.assertEqual(pb.shader_cache(game, 'app', ['--x', '--shader-cache=/c/two']), Path('/c/two'))
+        self.assertEqual(pb.shader_cache(game, 'app', ['--shader-cache']), Path('/g/app-work/android-shaders/lib'))
+        self.assertEqual(pb.shader_cache(game, None, []), Path('/g/Game-work/android-shaders/lib'))
 
     def test_real_worker_build(self):
         """build_unoodle on this machine: the worker, or a reason; never an exception. (peanuts/tests/test_unoodle.py tests the worker itself)"""

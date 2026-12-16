@@ -1,6 +1,7 @@
 """A game with several registered builds (Mario Kart World 1.0.0 and 1.8.0: the same game, another module set and another RomFS) packs from a dump of either:
 scripts/pack_android.py dump_modules takes the modules of the build row a dump matches, and optional_keys reads a profile's shader_optional.tsv, the shader keys only some builds have."""
 import importlib.util
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,8 @@ REPO = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('pack_android', REPO / 'scripts/pack_android.py')
 assert spec is not None and spec.loader is not None   # PEANUTS(upstream-candidate): required fixture loader.
 pa: Any = importlib.util.module_from_spec(spec); spec.loader.exec_module(pa)
+sys.path.insert(0, str(REPO / 'dm/tools'))
+import nso_match   # noqa: E402
 
 A, B, C, D = ('%032x' % n for n in (1, 2, 3, 4))   # build IDs
 
@@ -262,11 +265,46 @@ class SplitAbsent(unittest.TestCase):
 class MarioKartWorldOptional(unittest.TestCase):
     """Mario Kart World 1.8.0 as update 917504 (Forgejo #50): its split lacks only the profile's optional key, which the profile's map has"""
 
-    def test_profile(self):
-        d = REPO / 'dm/games/0400C3F00006E000'
+    def test_profile(self):   # PEANUTS begin: Mario Kart World is a Switch 2 profile Peanuts Native does not carry; Mario Kart 8 Deluxe's optional keys
+        d = REPO / 'dm/games/0100152000022000'   # (4.0.0 / 4.0.1, Peanuts' own list) are checked the same way
         g = Profile('main', {}); g.dir = d
-        self.assertEqual(pa.optional_keys(g), {'797e77c2ec4341c5'})
-        self.assertLessEqual(pa.optional_keys(g), pa.map_keys(d / 'shader_map.tsv'))
+        self.assertTrue(pa.optional_keys(g))
+        self.assertLessEqual(pa.optional_keys(g), pa.map_keys(d / 'shader_map.tsv'))   # PEANUTS end
+
+
+# PEANUTS begin: the Sparking! ZERO profile combines two observed shader sets and gates its cuts on the base build.
+class SparkingZeroBuilds(unittest.TestCase):
+    def test_build_ids_and_cuts(self):
+        g = pa.game.load('010035F022078000')
+        builds = g.builds()
+        self.assertEqual(g.get('package'), 'v327680')
+        self.assertEqual(list(builds), ['v0', 'v327680'])
+        self.assertEqual(builds['v0']['main'], '764daf48e0d3500e369c1baffa5159d6')
+        self.assertEqual(builds['v327680']['main'], '68edafd68c7bc1a1af50b82aac838018')
+        for build in builds.values():
+            ids = {module: build[module] for module in g.words('modules')}
+            self.assertEqual(pa.unregistered(g, ids), {})
+        self.assertEqual(set(pa.unregistered(g, {'main': D})), {'main'})
+
+        self.assertEqual(set(nso_match.read_patch_table(str(g.table('patches.tsv')))['CUTS']), {builds['v0']['main']})   # its cuts, as data rows
+
+    def test_each_version_only_omits_the_other_versions_keys(self):
+        g = pa.game.load('010035F022078000')
+        keys = pa.map_keys(g.table('shader_map.tsv'))
+        omitted_on_base = pa.may_lack(g, 0)
+        omitted_on_update = pa.may_lack(g, 327680)
+        self.assertEqual(len(keys), 15293)
+        self.assertEqual(len(omitted_on_base), 1524)
+        self.assertEqual(len(omitted_on_update), 451)
+        self.assertTrue(omitted_on_base.isdisjoint(omitted_on_update))
+        self.assertEqual(pa.may_lack(g, 655360), set())
+        for line in g.table('shader_pairs.tsv').read_text(encoding='utf-8').splitlines():
+            if not line or line.startswith('#'):
+                continue
+            pair = set(line.split('\t'))
+            self.assertLessEqual(pair, keys)
+            self.assertTrue(pair.isdisjoint(omitted_on_base) or pair.isdisjoint(omitted_on_update))
+# PEANUTS end
 
 
 if __name__ == '__main__':

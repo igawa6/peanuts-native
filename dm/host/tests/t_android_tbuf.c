@@ -11,10 +11,11 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 // The replay's choice before DM_VK_TBUF_GW (vka_draw.c as it was): the CPU's copy for a read-only buffer of up to 1 MiB that cannot be viewed in place or when
-// DM_VK_TBUF_COPY is on; else in place when it can be viewed there; else empty
+// DM_VK_TBUF_COPY is on; else in place when it can be viewed there; else the CPU's copy for a larger read-only one that cannot be viewed (#2730); else empty
 static int before(int storage, uint64_t bytes, int placed, int aligned, int copy_sw) {
     if ((!placed || !aligned || copy_sw) && !storage && bytes && bytes <= (1u << 20)) return VKTB_CPU;
-    return placed && aligned ? VKTB_PLACE : VKTB_NONE;
+    if (placed && aligned) return VKTB_PLACE;
+    return !storage && bytes ? VKTB_CPU : VKTB_NONE;
 }
 
 // The tracker's writes: range, fence (0 until the submission commits), tb
@@ -34,9 +35,11 @@ int main(void) {
         #define CASE "storage %d bytes %llu placed %d aligned %d copy %d gw %d pass %d: %d", storage, (unsigned long long)bytes, placed, aligned, copy_sw, gw, in_pass, p
         // no pending GPU write: exactly as before, whatever else
         if (!gw) CHECK(p == was, CASE);
-        // a storage binding is never a copy (its stores must land in guest memory); a buffer over 1 MiB and an empty one neither
-        if (storage || !bytes || bytes > (1u << 20)) CHECK(p == VKTB_PLACE || p == VKTB_NONE, CASE);
+        // a storage binding is never a copy (its stores must land in guest memory); an empty one neither
+        if (storage || !bytes) CHECK(p == VKTB_PLACE || p == VKTB_NONE, CASE);
         if (storage || !bytes || bytes > (1u << 20)) CHECK(p == was, CASE);
+        // a read-only buffer over 1 MiB: in place where it can be viewed, else the CPU's copy (it spans two placed pools, or is outside placed memory), never a GPU copy
+        if (!storage && bytes > (1u << 20)) CHECK(p == (placed && aligned ? VKTB_PLACE : VKTB_CPU), CASE);
         // a view in place only where the device can make one; a copy on the GPU only of placed memory (it copies from the guest memory buffer) and never inside a pass
         if (p == VKTB_PLACE) CHECK(placed && aligned, CASE);
         if (p == VKTB_GPU) CHECK(gw && placed && !aligned && !in_pass && !storage, CASE);
@@ -47,8 +50,8 @@ int main(void) {
             else CHECK(p == VKTB_CPU, CASE);
             CHECK(p == vka_tbuf_path(storage, bytes, placed, aligned, !copy_sw, gw, in_pass), CASE);
         }
-        // read-only, up to 1 MiB: never empty
-        if (!storage && bytes && bytes <= (1u << 20)) CHECK(p != VKTB_NONE, CASE);
+        // read-only, of any size: never empty
+        if (!storage && bytes) CHECK(p != VKTB_NONE, CASE);
         #undef CASE
     }
     // The cases by name
@@ -59,6 +62,9 @@ int main(void) {
     CHECK(vka_tbuf_path(0, 8192, 1, 0, 1, 1, 1) == VKTB_CPU, "GPU-written, misaligned, a draw: the CPU's copy");
     CHECK(vka_tbuf_path(0, 8192, 0, 1, 0, 1, 0) == VKTB_CPU, "GPU-written, not in placed memory: the CPU's copy");
     CHECK(vka_tbuf_path(1, 8192, 1, 0, 1, 1, 0) == VKTB_NONE, "a misaligned storage texel buffer stays empty");
+    CHECK(vka_tbuf_path(0, 2u << 20, 0, 1, 1, 0, 1) == VKTB_CPU, "2 MiB read-only over two placed pools, a draw: the CPU's copy (#2730)");
+    CHECK(vka_tbuf_path(0, 2u << 20, 1, 1, 1, 0, 1) == VKTB_PLACE, "2 MiB read-only in one placed range: in place");
+    CHECK(vka_tbuf_path(1, 2u << 20, 0, 1, 1, 0, 1) == VKTB_NONE, "2 MiB storage over two placed pools stays empty");
 
     // The tracker. The buffer: 2,048 words at 0x10000; the newest completed fence is 6, the submission being recorded will be 8
     uint64_t X = 0x10000, XN = 8192; done_ = 6;
@@ -120,6 +126,24 @@ int main(void) {
       for (int k = 1; k < 3; k++) { sub++;
           CHECK(made_key_old == fence_last + 1, "the old key cannot tell submission %d of the frame from the first", k + 1);
           CHECK(!vka_tbuf_copy_live(made_sub, sub), "a copy of the frame's first submission is not bound in submission %d", k + 1); } }
+    // PEANUTS: a storage buffer's stores (vka_draw.c bind_sets, DM_VK_SB_GW): kept as a storage texel buffer's when the binding has a size of its own (vka_tbuf_sb_tb).
+    // Hyrule Warriors: Age of Calamity's clustered lighting: a dispatch stores the light list (a buffer texture of 4,038,272 bytes) through a sized storage buffer, and the
+    // lit draws of the same submission read it through an image binding; read as the row image of the CPU's bytes, it held leftover memory in the save menu's first
+    // frame, its per-cluster light counts ran up to 65,535 and the GPU timed out (AYN Thor, Turnip, 60 fps)
+    CHECK(vka_tbuf_sb_tb(4038272, 1), "a sized storage buffer's stores count");
+    CHECK(!vka_tbuf_sb_tb(0, 1), "one bound to the end of its chunk (marked over the device's whole storage range) does not");
+    CHECK(!vka_tbuf_sb_tb(4038272, 0), "DM_VK_SB_GW=0: none counts, as before");
+    { uint64_t LL = 0x408d0c7940, LN = 4038272; nw = 0; done_ = 30;
+      mark(LL - (32u << 20), 128u << 20, vka_tbuf_sb_tb(0, 1));   // an unsized storage buffer bound over it, as most are
+      CHECK(!vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "an unsized storage buffer's stores: the row image, as before");
+      mark(LL, LN, vka_tbuf_sb_tb(LN, 1));                         // the light list's dispatch, in the submission being recorded
+      CHECK(vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "the light list stored by this submission's dispatch: the draws read the GPU's copy");
+      commit(31);
+      CHECK(vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "queued, not done: still the GPU's copy");
+      done_ = 31;
+      CHECK(!vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "done: the row image, uploaded again from the stored bytes");
+      nw = 0; mark(LL, LN, vka_tbuf_sb_tb(LN, 0));
+      CHECK(!vka_tbuf_img_choice(1, 1, 1, 1, pending(LL, LN), 1, 1), "DM_VK_SB_GW=0: the row image, as before"); }
     if (fails) { printf("t_android_tbuf: %d FAILED\n", fails); return 1; }
     printf("t_android_tbuf: ok (%d choices; the pending writes; the image of a buffer texture and a draw's answers; the copy kept for a submission)\n", n);
     return 0;

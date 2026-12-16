@@ -44,3 +44,7 @@ shader_note	Metroid Prime Remastered shaders
 # ---- After the rewrite ----
 # the rewritten modules are larger than the default 64 MB of used memory
 mem_used	0x6600000
+
+# ---- Graphics ----
+# PEANUTS: Qualcomm's own driver crashes or draws this game wrong (README.md); the launcher suggests Turnip there
+recommend	driver.id=8	driver=18

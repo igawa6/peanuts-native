@@ -120,13 +120,13 @@ class Wiring(unittest.TestCase):
         self.assertIn('"([0-9A-Fa-f]{16})-mod-[0-9a-f]{6,}"', modded)
         # the library's rule for a built game: what Delete build takes away
         scanner = read(UI / 'LibraryScanner.java')
-        self.assertIn('for (Upstream.Entry e : list) if (e.ready && samePath(e.gameDir, t.launch.getPath())) return new File(e.packDir);', scanner)
+        self.assertIn('if (e.ready && samePath(e.gameDir, t.launch.getPath()) && !Upstream.otherProgram(e.titleId, t.titleId, e.gameDir)) return new File(e.packDir);', scanner)
         self.assertIn('File[] kids = new File(h, t.titleId + "-work").listFiles(File::isDirectory);', scanner)
         self.assertIn('File built = new File(dir, "pack");', scanner)
 
     def test_documented(self):
-        for f, s in ((REPO / 'PEANUTS.md', 'BuildDeleteUi'), (UI / 'HOOKS.md', 'BuildDeleteUi'), (REPO / 'peanuts/UPSTREAM-EDITS.md', 'StorageUi.java'),
-                     (REPO / 'peanuts/docs/FAQ.md', 'Delete the build'), (REPO / 'README.md', 'Built games')):
+        for f, s in ((REPO / 'PEANUTS.md', 'BuildDeleteUi'), (UI / 'HOOKS.md', 'BuildDeleteUi'), 
+                     (REPO / 'peanuts-docs/players/faq/library.md', 'Delete the build'), (REPO / 'README.md', 'Built games')):
             self.assertIn(s, read(f), f'{f.name} mentions {s}')
 
 

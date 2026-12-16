@@ -10,7 +10,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The Peanuts icons (a shell with one kernel; drawn in design/peanuts-native/icons, made into VectorDrawables there as res drawable/pi_*.xml). Their two
+ * The Peanuts icons (a shell with one kernel; res drawable/pi_*.xml, written by peanuts/scripts/icons.py, where a new one is drawn). Their two
  * colours are theme attributes, ?attr/pnIconInk for the shell and ?attr/pnIconKernel for the kernel, set by a style per use (res values/peanuts_icons.xml):
  * the text colour with the kernel in the accent, the quieter text colour for a sidebar entry, and the dark brown of text on banana yellow for a selected one.
  * The drawables and styles are in the Peanuts resource folder only, so they are found by name; a build without them gets null and keeps its emoji.
@@ -18,7 +18,7 @@ import java.util.Map;
 public final class Icons {
     private Icons() {}
 
-    /** The shell and kernel colours: NORMAL (a row's tile), QUIET (a sidebar entry), ON_BANANA (the selected one, on yellow) */
+    /** The shell and kernel colours: NORMAL (a row's tile), QUIET (a sidebar entry) and ON_BANANA (the selected one, on yellow) */
     public enum Ink {
         NORMAL("PeanutsIcon"), QUIET("PeanutsIconQuiet"), ON_BANANA("PeanutsIconOnBanana");
         final String style;
@@ -28,6 +28,7 @@ public final class Icons {
     private static final Map<String, Integer> IDS = new HashMap<>();
     private static final Map<Ink, Resources.Theme> THEMES = new HashMap<>();
     private static int night = -1;
+    private static String theme;
 
     private static int id(Context c, String name, String type) {
         String key = type + "/" + name;
@@ -42,7 +43,8 @@ public final class Icons {
         int d = id(c, "pi_" + name.replace('-', '_'), "drawable");
         if (d == 0) return null;
         int mode = c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-        if (mode != night) { THEMES.clear(); night = mode; }   // dark mode changed: the colours resolve again
+        String look = Themes.current(c);
+        if (mode != night || !look.equals(theme)) { THEMES.clear(); night = mode; theme = look; }   // dark mode or the app's theme changed: the colours resolve again
         Resources.Theme t = THEMES.get(ink);
         if (t == null) {
             int s = id(c, ink.style, "style");

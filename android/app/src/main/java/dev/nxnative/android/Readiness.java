@@ -55,7 +55,7 @@ final class Readiness {
     /** What the host needs whatever the game: vka_dev.c stops without the first ones (Vulkan 1.3, the queue, timeline semaphores, dynamic rendering), and without
      *  placed memory maps, update-after-bind texture tables or a swapchain it runs but draws or shows nothing (its [RED] lines say so) */
     static final List<Req> HOST = Collections.unmodifiableList(List.of(
-            new Req(true, "android.sdk", "33", "Android 13 or newer: the app is built for it"),
+            new Req(true, "android.sdk", "33", "Android 13 or newer: games need it (the app itself runs on Android 12)"),   // PEANUTS: Android 12 (the reason shows only when the row fails, below API 33)
             new Req(true, "vk.instance", "1.3", "Vulkan 1.3 loader: the graphics replay is written for Vulkan 1.3"),
             new Req(true, "vk.api", "1.3", "Vulkan 1.3 GPU driver: the graphics replay is written for Vulkan 1.3"),
             new Req(true, "queue.graphicsCompute", "1", "A graphics and compute queue: everything is submitted to one such queue"),
@@ -187,7 +187,10 @@ final class Readiness {
         List<String> out = new ArrayList<>();
         for (String kv : env) {
             int eq = kv.indexOf('=');
-            if (eq > 0 && !skip.contains(kv.substring(0, eq).trim())) out.add(kv);
+            String k = eq > 0 ? kv.substring(0, eq).trim() : "";
+            // PEANUTS: online play's keys are the launcher's alone (OnlineEnv): the check sets these lines in the game's process before start, so a user's line
+            // naming one would stand there although start() refuses it (GameActivity.guard)
+            if (eq > 0 && !skip.contains(k) && !dev.peanuts.online.OnlineEnv.launcherOnly(k)) out.add(kv);
         }
         return out.toArray(new String[0]);
     }
@@ -229,7 +232,7 @@ final class Readiness {
     /** The [RED] line for an unknown DM_ name of a user line (from: env.txt, the game's settings, env-<id>.txt) */
     static String unknownLine(String name, String from, java.util.Set<String> known) {
         String near = closest(name, known);
-        return "[RED] " + name + " (" + from + ") is not a switch of this build: nothing reads it" + (near != null ? "; did you mean " + near + "?" : "") + " (docs/env_switches.tsv lists the switches)";
+        return "[RED] " + name + " (" + from + ") is not a switch of this build: nothing reads it" + (near != null ? "; did you mean " + near + "?" : "") + " (peanuts-docs/reference/env_switches.tsv lists the switches)";
     }
 
     static String[] driverEnv(List<String> env) {
@@ -243,6 +246,9 @@ final class Readiness {
         if (fact.equals("android.sdk")) return "Android SDK";
         return fact + ":";
     }
+
+    /** PEANUTS: whether one of these checks is the requirement on fact (Check.fact): GameActivity's Android 12 notice */
+    static boolean failed(List<Check> l, String fact) { for (Check c : l) if (fact.equals(c.fact)) return true; return false; }
 
     static boolean any(List<Check> l, Status s) { for (Check c : l) if (c.status == s) return true; return false; }
 

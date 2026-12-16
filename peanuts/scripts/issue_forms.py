@@ -19,7 +19,10 @@ ROOT = Path(__file__).resolve().parents[2]
 FORMS = ROOT / '.github/ISSUE_TEMPLATE'
 REPO = 'https://github.com/igawa6/peanuts-native'
 OTHER_VERSION = 'One of these games, but another update or the base game (say which below)'
-ANOTHER_GAME = 'Another game (say which below)'
+ANOTHER_GAME = 'Another game the app supports (say which below; not for requests)'
+# PEANUTS: game requests are not taken as issues (owner, 2026-11-26): every form says so first, and the Game request form is gone
+NO_REQUESTS = ('**Requests for new games are not accepted.** Issues are for problems with the games and versions the app already supports '
+               f'(the [Supported games]({REPO}#supported-games) list). An issue asking for a game, another version or DLC is closed.\n')
 
 _spec = importlib.util.spec_from_file_location('games_catalog', Path(__file__).with_name('games_catalog.py'))
 catalog = importlib.util.module_from_spec(_spec)
@@ -29,13 +32,14 @@ _spec.loader.exec_module(catalog)
 # ---- Inputs ----
 
 def game_versions(root=ROOT):
-    """One option per game and version this app plays, in name order, the newest version first"""
+    """One option per game and version this app plays, in name order, the newest version first. Builds of one game that show the same version
+    (byte-identical updates, such as two update numbers of one display version) are one option: a player could not tell two of them apart (#1380)"""
     out = []
     for g in catalog.build(root, warn=lambda m: None)['games']:
         for b in g['builds']:
             shown = b['display'] or f'update v{b["number"]}'
             out.append(f'{g["name"]} {shown} ({g["title_id"]})')
-    return out
+    return list(dict.fromkeys(out))
 
 
 def current(root=ROOT):
@@ -44,13 +48,20 @@ def current(root=ROOT):
 
 
 def versions(root=ROOT):
-    """The release options: the newest (peanuts/VERSION) and the two before it, then older ones and test builds"""
-    v = (root / 'peanuts/VERSION').read_text(encoding='utf-8').strip()
-    major, minor, patch = (int(x) for x in v.split('.'))
+    """The release options: the newest (peanuts/VERSION) and the two before it, then older ones and test builds. A hotfix X.Y.Z.W lists its
+    earlier hotfixes and X.Y.Z before them"""
+    v = current(root)
+    major, minor, patch, *hotfix = (int(x) for x in v.split('.'))
     out = [f'{v} (the newest)']
+    if hotfix:
+        out += [f'{major}.{minor}.{patch}.{h}' for h in range(hotfix[0] - 1, 0, -1)] + [f'{major}.{minor}.{patch}']
     out += [f'{major}.{minor}.{p}' for p in range(patch - 1, max(patch - 3, -1), -1)]
     if patch - 3 >= 0:
         out.append(f'{major}.{minor}.{patch - 3} or older')
+    elif minor > 0:   # early in a minor: the previous minor's releases still need an answer
+        out.append(f'{major}.{minor - 1}.x or older')
+    elif major > 0:
+        out.append(f'{major - 1}.x or older')
     out.append('A test or development build (say which in "Anything else")')
     return out
 
@@ -125,14 +136,25 @@ REGRESSION = pick('regression', 'Did it work before?', [
 ])
 
 
+def example_game(root=ROOT):
+    """The example in the free text box: the catalog's first game (name order) with a display version, as (name, title ID, version, update
+    number), so the forms name a game the app plays without this script naming one"""
+    for g in catalog.build(root, warn=lambda m: None)['games']:
+        for b in g['builds']:
+            if b['display']:
+                return g['name'], g['title_id'], b['display'], b['number']
+    raise SystemExit('issue forms: no game in the catalog has a display version')
+
+
 def game_fields(which):
     """The game and its version as one pick (a form cannot make one list depend on another), and a line for one that is not listed"""
+    name, title, shown, number = example_game()
     return [
         pick('game', 'Game and version', game_versions() + [OTHER_VERSION, ANOTHER_GAME],
              f'Every game with every update this app version plays: pick {which}, as its card shows it. Not listed? Pick one of the last '
              'two lines and write it below.'),
         line('game_other', 'Game and version, if not in the list', 'The name, the title ID (16 characters, on the game\'s sheet) and the '
-             'update, in either form (1.2.2 or v393216).', 'Super Mario Bros. Wonder, 010015100B514000, 1.2.2'),
+             f'update, in either form ({shown} or v{number}).', f'{name}, {title}, {shown}'),
     ]
 
 
@@ -174,8 +196,8 @@ DEVICE = [
         "Another chip, or I don't know",
     ], 'The device\'s settings show it under About phone, or look the model up. The chip, not the GPU alone.'),
     pick('ram', 'RAM', ['Less than 8 GB', '8 GB (Android may show 7.x GB)', '12 GB', '16 GB', '24 GB or more']),
-    pick('android', 'Android version', ['Android 13', 'Android 14', 'Android 15', 'Android 16', 'Android 17', 'Newer than Android 17',
-                                        'Older than Android 13']),
+    pick('android', 'Android version', ['Android 12 or 12L', 'Android 13', 'Android 14', 'Android 15', 'Android 16', 'Android 17', 'Newer than Android 17',
+                                        'Older than Android 12']),
 ]
 
 DRIVER = [
@@ -200,7 +222,7 @@ STORAGE = ['Internal storage', 'microSD card', 'USB drive or SSD', "I don't know
 LOG_BLOCK = '<details>\n<summary>Log (click to expand)</summary>\n\n```text\npaste the log here, or delete this block when you attach the file\n```\n\n</details>\n'
 
 BUILD_LOG_HOW = ("Tap **Share log** on the game's card on Home (it shows while a build has stopped or failed), on the Prepare card, or hold the "
-                 "game's cover › **Storage** › **Share log…**, and pick **Newest build** when it asks; then **Save to a folder**, and drag that .zip "
+                 "game's cover › **Help** › **Share log…**, and pick **Newest build** when it asks; then **Save to a folder**, and drag that .zip "
                  "into this box as it is.")
 
 
@@ -286,8 +308,8 @@ def game_problem():
                 'A controller\'s gyro',
             ], multiple=True, required=False),
             text('log', 'Log of the run', (
-                "Right after the problem, before you start the game again: hold the game's cover › **Storage** › **Share log…** and pick "
-                "**Newest game run** when it asks, or Settings › **Share log**. After \"The game stopped unexpectedly\", the dialog's **Share log** works too. Its "
+                "Right after the problem, before you start the game again: hold the game's cover › **Help** › **Share log…** and pick "
+                "**Newest game run** when it asks, or Settings › Help › **Share log**. After \"The game stopped unexpectedly\", the dialog's **Share log** works too. Its "
                 "file name starts with the game's title ID.\n"
                 "Best: save the file, zip it and drag the .zip into this box. Or paste the whole log into the block below (it is collapsed in "
                 "the issue), and keep the `<details>` lines.\n"), value=LOG_BLOCK, required=True),
@@ -304,7 +326,7 @@ def game_problem():
                      'or a short video (a link to YouTube or similar is fine).'),
             searched([
                 ("The log is from the run with the problem, of this game (its file name starts with the game's title ID).", True),
-                ("I built the game again after the last app update (hold the cover › Storage › Build again), or it was built with this version.",
+                ("I built the game again after the last app update (its page › Build › Rebuild), or it was built with this version.",
                  False),
             ]),
             rules(),
@@ -328,7 +350,7 @@ def build_problem():
                  'Finding the shaders stopped'),
             pick('stage', 'Where it stopped', [
                 'Importing (reading the NSP, XCI or dump folder)',
-                'Rewriting the game\'s code',
+                'Converting the game\'s code',
                 'Finding or translating the shaders',
                 'Companion (downloading or installing it)',
                 'It finished, but the card still asks to build or prepare',
@@ -370,7 +392,7 @@ def build_problem():
                 '\nIt holds the build\'s own log, its step logs, the job\'s state and a summary (the app, the device, memory, free space, and '
                 'why Android ended the app if it did). Never keys, game files, `.nup` files or saves. If you tried again since, that is fine: '
                 'the log keeps the recent tries one after the other.\n'), 'Drag the build log .zip here', required=True),
-            anything('The readiness report, what you tried (Resume, Build again, a restart), whether another game builds, a screenshot of the '
+            anything('The readiness report, what you tried (Resume, Retry, Rebuild, a restart), whether another game builds, a screenshot of the '
                      'card.'),
             searched([("The build log is of this game (its file name has the game's title ID).", True)]),
             rules('I build from a dump of a game I own, made with my own console.'),
@@ -422,7 +444,7 @@ def setup_problem():
             *DRIVER,
             READINESS,
             text('log', 'Log or screenshots', (
-                "Settings › **Share log**, or a screenshot of the screen with the message. For storage problems, the folder's path as the app "
+                "Settings › Help › **Share log**, or a screenshot of the screen with the message. For storage problems, the folder's path as the app "
                 "shows it. For the library, the folder tree as text (names only, never the files).\n"), 'Drag the log or screenshots here'),
             save_zip('Save zip, for a save problem', (
                 "When a save does not back up, restore, import or load: the save it is about, so the same steps can be tried with it. A save "
@@ -441,8 +463,9 @@ def builder_problem():
         'description': 'Building a game on a computer (BUILDER.md) or another tool of the repository fails',
         'labels': ['bug'],
         'body': [
-            md(f'Building on the device? Use **Build problem**. The desktop builder is described in [BUILDER.md]({REPO}/blob/main/peanuts/docs/'
-               'BUILDER.md).\n'
+            md(f'Building on the device? Use **Build problem**. The desktop builder is described in [BUILDER.md]({REPO}/blob/main/peanuts-docs/development/'
+               'BUILDER.md). A problem with Peanuts Native Builder, the official app for Windows and Linux, goes to '
+               '[its own issues](https://github.com/davdxpx/peanuts-native-builder/issues).\n'
                'Give paths only as far as they matter, and never attach game files, keys or anything the builder extracted from a game. '
                f'{LANGUAGE}\n'),
             what('What you ran and what happened.'),
@@ -460,41 +483,6 @@ def builder_problem():
             searched(),
             checks('rules', 'Rules', [('I am not attaching, offering or linking game files, keys, firmware or anything extracted from a game.',
                                        True)]),
-        ],
-    }
-
-
-def game_request():
-    return {
-        'name': 'Game request',
-        'description': 'Ask for a game the app does not have yet, or another version of a game it has',
-        'labels': ['new-game'],
-        'body': [
-            md('Every game needs a profile in the app, and a new one takes from a day to weeks, so a request is a wish, not a promise. '
-               'One request per game: first search the open issues, and add a 👍 to an existing request instead of a new one.\n'
-               f'Want to try it yourself? [NEW-GAME.md]({REPO}/blob/main/peanuts/docs/NEW-GAME.md) says how a profile is made.\n'
-               f'**No game files, keys, firmware or links to them**, and no asking where to get them. {LANGUAGE}\n'),
-            pick('kind', 'What you ask for', [
-                'A game the app does not have yet',
-                'Another version (update) of a game it has',
-                'DLC of a game it has',
-                'A game it has, with a mod that needs another version (for example CTGP)',
-            ]),
-            line('name', 'Game', 'Its name as the Switch shows it.', 'Hyrule Warriors: Definitive Edition', required=True),
-            line('title_id', 'Title ID', 'The 16 characters the game\'s sheet shows (for example under Not Supported Yet).',
-                 '0100A1B2C3D4E000', required=True),
-            line('version', 'Version you have', 'The update you would play it with.', '1.0.6'),
-            pick('runs_elsewhere', 'Where it runs today', [
-                'On a Switch emulator (Eden, ...)',
-                'Only on the console',
-                "I don't know",
-            ], multiple=True, required=False),
-            text('why', 'Why this game', 'What makes it worth adding, for example it runs badly elsewhere, or it has a second-screen use.'),
-            line('device', 'Your device', 'If it matters, for example a low-RAM device.', 'AYN Thor Base'),
-            anything('Anything that helps: what you know of the game\'s engine, a test you made, a link to a page about the game (never to '
-                     'files).'),
-            checks('checks', 'Before sending', [('I searched the open issues, and there is no request for this game yet.', True)]),
-            rules(),
         ],
     }
 
@@ -533,13 +521,39 @@ def feature_request():
     }
 
 
+def host_gap():
+    return {
+        'name': 'Core fix request',
+        'description': 'A game works only with a profile key or option (for example core_preempt). Ask for the fix in the core so '
+                       'every game gets it',
+        'labels': ['host-gap'],
+        'body': [
+            md('A game profile makes a game better than on the console; it should never be what makes the game work. When a game needs a key '
+               'or a DM_ switch to draw or run correctly, the cause is in the shared core, and this form asks for that fix so every game gets it '
+               '(peanuts-docs/project/ARCHITECTURE.md). You can keep the key in your profile pull request meanwhile: link this issue in it. The '
+               'maintainer reads these in the triage pass. '
+               f'{LANGUAGE}\n'),
+            line('game', 'Game', 'Its name, title ID and version, as its card or sheet shows them.', 'Super Mario Odyssey, 0100000000010000, 1.4.1',
+                 required=True),
+            line('workaround', 'Key or switch that makes it work', 'The game.tsv key or DM_ switch, and its value.', 'core_preempt lock',
+                 required=True),
+            text('without', 'What happens without it', 'What you see or hear, and where in the game.', required=True),
+            line('device', 'Device and GPU driver', 'Device, chip, Android version, and the driver (Turnip and its version, or the system driver).',
+                 'AYN Thor Pro, Snapdragon 8 Gen 2, Android 13, Turnip 27.0.0-R2', required=True),
+            line('pr', 'Profile pull request', 'Its number, if there is one.', '#1234'),
+            text('log', 'Log, if you can', 'Drag in the log of a run without the key: hold the game\'s cover › **Help** › **Share log…** and pick **Newest game run** when it asks.'),
+            checks('rules', 'Rules', [("My post has no game files, keys, firmware or links to them, and doesn't ask for any.", True)]),
+        ],
+    }
+
+
 def question():
     return {
         'name': 'Question, device report or development topic',
         'description': 'Ask how something works, tell how a game runs on your device, or discuss how to build or contribute something',
         'body': [
             md('For a problem, use **Game problem**, **Build problem**, **Setup or app problem** or **Desktop builder problem**: their logs '
-               'and details are what a problem is traced with. For a wish, **Game request** or **Feature request**.\n'
+               'and details are what a problem is traced with. For a wish, **Feature request**; requests for new games are not accepted.\n'
                '**No game files, keys, firmware or links to them**: don\'t share them, offer them or ask where to get them. Peanuts Native '
                f'works with your own dump of a game you own. Posts that break this are edited or removed. {LANGUAGE}\n'),
             pick('kind', 'What is this?', [
@@ -559,14 +573,24 @@ def question():
     }
 
 
+def with_notice(make):
+    """The form, its first text block starting with NO_REQUESTS (so the notice is the first thing a form shows)"""   # PEANUTS: owner 2026-11-26
+    def made():
+        f = make()
+        first = f['body'][0]['attributes']
+        first['value'] = NO_REQUESTS + '\n' + first['value']
+        return f
+    return made
+
+
 FILES = {
-    '1_game_problem.yml': game_problem,
-    '2_build_problem.yml': build_problem,
-    '3_setup_problem.yml': setup_problem,
-    '4_builder_problem.yml': builder_problem,
-    '5_game_request.yml': game_request,
-    '6_feature_request.yml': feature_request,
-    '7_question.yml': question,
+    '1_game_problem.yml': with_notice(game_problem),
+    '2_build_problem.yml': with_notice(build_problem),
+    '3_setup_problem.yml': with_notice(setup_problem),
+    '4_builder_problem.yml': with_notice(builder_problem),
+    '5_core_fix_request.yml': host_gap,
+    '6_feature_request.yml': with_notice(feature_request),
+    '7_question.yml': with_notice(question),
 }
 
 

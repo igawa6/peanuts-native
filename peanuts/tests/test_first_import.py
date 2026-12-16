@@ -24,7 +24,7 @@ UP = APP / 'main/java/dev/nxnative/android'
 OND = APP / 'ondevice/java/dev/nxnative/android'
 OWN = APP / 'main/java/dev/peanuts'
 SRC = [OWN / 'pack' / n for n in ('FirstImport.java', 'PackImport.java', 'Upstream.java')]
-REAL = [UP / f'{n}.java' for n in ('PackZip', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Nup', 'Nsp', 'Zstd', 'Profile', 'ShaderLibs', 'SaveStore', 'PackFind')]
+REAL = [UP / f'{n}.java' for n in ('PackZip', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Nup', 'Nsp', 'Zstd', 'Profile', 'ShaderLibs', 'SaveStore', 'PackFind', 'Streams')]   # Streams: Android 12 (PackZip reads through it)
 TEST = APP / 'jvmtest/java/dev/peanuts/pack/FirstImportJvmTest.java'
 
 BUILD_CONFIG = '''package dev.nxnative.android;
@@ -138,6 +138,12 @@ def text(p):
     return p.read_text(encoding='utf-8')
 
 
+def method(src, signature):
+    """A method of a Java source at the class's indentation: from its signature to its closing brace"""
+    start = src.index(signature)
+    return src[start:src.index('\n    }\n', start) + 6]
+
+
 class Reflection(unittest.TestCase):
     """Upstream.java reaches upstream's package-private classes by name: each name and its parameters, as upstream's sources have them"""
 
@@ -199,7 +205,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('File dest = chosen == null ? null : PeanutsPrefs.buildGameDir(chosen, t.titleId);', ui)
         self.assertIn('File target = dest != null ? new File(dest, "pack") : dev.nxnative.android.AppStorage.pack(a, t.titleId);', ui)
         # the job Build would go on with: an NSP's .nup goes into the build folder's <title ID> when one applies, and its work folder beside it
-        self.assertIn('File dir = again ? importDest : buildGameDir != null ? buildGameDir : new File(r.gameDir, r.fileName())', svc)
+        self.assertIn('File dir = again ? importDest : buildGameDir != null ? buildGameDir : new File(r.gameDir, nupName(r))', svc)
         self.assertIn('File buildDir = dest != null ? dest : PeanutsPrefs.buildGameDir(a, t.titleId);', ui)
         self.assertIn('if (chosenUpdate != null && chosenUpdate.needsImport()) { s.update = chosenUpdate.file;', text(OWN / 'ui/GameSheet.java'))
         self.assertIn('long version = chosenUpdate != null && chosenUpdate.needsImport() ? chosenUpdate.version : t.base.version;', ui)
@@ -207,7 +213,7 @@ class Wiring(unittest.TestCase):
     def test_entry_points(self):
         sheet = text(OWN / 'ui/GameSheet.java')
         self.assertIn('if (PackImportUi.offered(title)) {', sheet)
-        self.assertIn('PUi.button(a, "Import pack…", PUi.Kind.QUIET', sheet)
+        self.assertIn('quietWay("Import pack…"', sheet)   # the Build area's quiet way, with its reason
         lib = text(OWN / 'ui/LibrarySettings.java')
         self.assertIn('if (PackImportUi.result(a, request, result, data)) return true;', lib)
         self.assertLess(lib.index('PackImportUi.result('), lib.index('if (request < REQ_KEYS || request > REQ_MOD_ZIP) return false;'))
@@ -227,9 +233,61 @@ class Wiring(unittest.TestCase):
     def test_ctl(self):
         req = text(OWN / 'ctl/Request.java')
         self.assertIn('"import_pack"', req)
-        self.assertIn('case "import_pack": titleId(true); need("path"); break;', req)
+        self.assertIn('case "import_pack": titleId(true); need("path"); break;\n', req)
+        # the comment about the question stays on reimport's line, where #44 had moved it from (igawa6's review of #260)
+        self.assertIn('case "reimport": titleId(true); flag("confirm"); flag("delete_first"); break;   // the question itself is answered where the plan is known '
+                      '(CtlPort.reimport: needs_confirm)\n', req)
         self.assertIn('case "import_pack": importPack(a, r, res); break;', text(OWN / 'ctl/Ctl.java'))
-        self.assertIn('`import_pack`', text(REPO / 'peanuts/docs/CONTROL.md'))
+        self.assertIn('`import_pack`', text(REPO / 'peanuts-docs/development/CONTROL.md'))
+
+    def test_busy_has_one_spelling(self):
+        """Every use of PackImport's busy set goes through key(): busy() upper-cased the title ID and take() and give() did not (igawa6's review of #260)"""
+        src = text(OWN / 'pack/PackImport.java')
+        uses = re.findall(r'BUSY\.(add|remove|contains)\((.*?)\);', src)
+        self.assertEqual(sorted(u[0] for u in uses), ['add', 'contains', 'remove'])
+        for op, arg in uses:
+            self.assertEqual(arg, 'key(titleId)', op)
+
+    def test_checked_again_after_the_picker(self):
+        """The sheet's checks run again when the picker answers, against the library as it is then, and once more right before the import with the title
+        taken on the main thread, before the import's own thread starts (igawa6's review of #260: they ran only before the picker, so a build started while
+        it was open could still have had its pack swapped). A pack that came into the pack folder meanwhile is asked about"""
+        ui = text(OWN / 'ui/PackImportUi.java')
+        result = method(ui, 'static boolean result(')
+        self.assertIn('picked(a, p, new File(path));', result)
+        self.assertNotIn('start(', result)
+        picked = method(ui, 'private static void picked(')
+        self.assertIn('LibraryScanner.Title t = lib == null ? null : lib.title(p.titleId);', picked)
+        self.assertIn('String[] no = refusal(a, lib, t, p.titleId);', picked)
+        self.assertIn('if (!p.asked(g.target) && new File(g.target, "pack.tsv").isFile())', picked)
+        start = method(ui, 'static void start(')
+        order = [start.index(s) for s in ('= refusal(a, lib,', 'wait.show();', 'if (!PackImport.take(g.titleId))', 'new Thread(', 'PackImport.run(')]
+        self.assertEqual(order, sorted(order), 'checked, taken, then the thread')
+        self.assertEqual(start.count('UI.post('), 1, 'nothing between the check and the take runs later on the main thread')
+        imp = text(OWN / 'pack/PackImport.java')
+        self.assertIn('if (!busy(g.titleId)) throw new IllegalStateException(', imp)
+        self.assertNotIn('if (!take(', imp, 'run takes nothing: the caller took the title on its main thread')
+        self.assertIn('if (dev.peanuts.pack.PackImport.busy(s.titleId))', text(OWN / 'ui/Library.java'))
+
+    def test_the_pick_outlives_the_process(self):
+        """Android may end the process while the system picker is open; its answer then comes to a new process, where the static pick is gone (igawa6's
+        review of #260: the pick did nothing and said nothing). The pick is kept in PeanutsPrefs before the picker opens and read back when the memory has
+        none, and an answer that comes before the library's first scan waits for it: both ends of a scan (done or failed) let it go on"""
+        ui = text(OWN / 'ui/PackImportUi.java')
+        choose = method(ui, 'private static void choose(')
+        self.assertLess(choose.index('PeanutsPrefs.packImportPick(a, pending.text());'), choose.index('LibrarySettings.pickFolder('))
+        result = method(ui, 'static boolean result(')
+        self.assertIn('FirstImport.Pick p = pending != null ? pending : FirstImport.Pick.of(PeanutsPrefs.packImportPick(a));', result)
+        self.assertIn('PeanutsPrefs.packImportPick(a, null);', result)
+        self.assertLess(result.index('PeanutsPrefs.packImportPick(a, null);'), result.index('return true;'), 'read once, whatever the answer')
+        self.assertIn('if (!Library.scannedOnce() && PeanutsPrefs.gameDir(a) != null) {', result)
+        self.assertIn('if (p != null) picked(a, p, source);', method(ui, 'static void scanned(Activity a) {'))
+        self.assertIn('static boolean scannedOnce() { return everScanned; }', text(OWN / 'ui/Library.java'))
+        scan = method(text(OWN / 'ui/Library.java'), 'private void scan() {')
+        self.assertEqual(scan.count('PackImportUi.scanned(a);'), 2, 'after the scan, and after a failed one')
+        prefs = text(OWN / 'PeanutsPrefs.java')
+        self.assertIn('public static String packImportPick(Context c) { return of(c).getString("pack_import_pick", null); }', prefs)
+        self.assertIn('public static void packImportPick(Context c, String pick) { put(c, "pack_import_pick", pick); }', prefs)
 
     def test_no_upstream_file_changed_for_it(self):
         """The feature reaches upstream only through reflection: no upstream source names it"""

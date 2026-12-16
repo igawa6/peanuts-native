@@ -327,19 +327,8 @@ static int cloud_file(const char *title, char *out, size_t n) {
     const char *v = getenv("DM_SAVE_SYNC"); char dir[PATH_MAX], id[24];
     if (!v || !*v || !strcmp(v, "0")) return 0;
     if (!strcmp(v, "icloud")) {
-#if PLAT_MAC
-        const char *home = getenv("HOME"); char drive[PATH_MAX]; struct stat st;
-        snprintf(drive, sizeof drive, "%s/Library/Mobile Documents/com~apple~CloudDocs", home ? home : "");
-        if (!home || stat(drive, &st)) {
-            if (errno == EPERM || errno == EACCES) SLOG("off: this app may not open iCloud Drive (System Settings > Privacy & Security > Files and Folders)");
-            else SLOG("off: iCloud Drive is not on for this Mac (no %s)", drive);
-            return 0;
-        }
-        snprintf(dir, sizeof dir, "%s/nxnative Saves", drive);
-#else
         SLOG("off: DM_SAVE_SYNC=icloud is the Mac's iCloud Drive folder; on this device, choose the folder in the launcher (Cloud saves)");
         return 0;
-#endif
     } else snprintf(dir, sizeof dir, "%s", v);
     size_t L = strlen(dir); while (L > 1 && dir[L - 1] == '/') dir[--L] = 0;
     upper_title(title, id, sizeof id);
@@ -396,7 +385,17 @@ static int pull(const char *save, const char *bundle, ss_meta *r, char *kept, si
         if (had && !*kept && backup_dir(save, "local", kept, kn)) return -1;
         snprintf(old, sizeof old, "%s/%s", kept, FOLDERS[i]);
         if (fresh && !access(here, F_OK)) {   // swapped: here holds the cloud's, incoming this device's
-            if (plat_rename_swap(incoming, here) || (had ? rename(incoming, old) : rm_tree(incoming))) return -1;
+            // PEANUTS begin: Android updates here in place and keeps nothing of it, so this device's save is copied to the backup first; the cloud's moves beside here
+            // (here.new), so that a stopped update's marker names a folder plat_swap_recover takes
+            char neu[PATH_MAX]; snprintf(neu, sizeof neu, "%s.new", here);
+            plat_swap_recover(here);
+            char pj[PATH_MAX + 8]; snprintf(pj, sizeof pj, "%s.pend1", here); if (!access(pj, F_OK)) return -1;   // a journal left unfinished keeps here.new for the next mount
+            snprintf(pj, sizeof pj, "%s.pend2", here); if (!access(pj, F_OK)) return -1;
+            if ((had && plat_clone_tree(here, old)) || (!access(neu, F_OK) && rm_tree(neu)) || rename(incoming, neu)) return -1;
+            int sr = plat_rename_swap(neu, here);
+            if (sr) { if (sr != -2) rm_tree(neu); return -1; }
+            rm_tree(neu);
+            // PEANUTS end
         } else if (fresh) { if (rename(incoming, here)) return -1; }
         else if (had && rename(here, old)) return -1;   // a folder the cloud's save does not have: this device's goes, so both hold the same
     }

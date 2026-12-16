@@ -23,6 +23,12 @@ public final class GameStats {
         return k == 0 || !(sum > 0f) ? Float.NaN : k * 1000f / sum;
     }
 
+    /** The target frames are measured against: the cap's rate ({@code capRate}, 0: none) when the median is within 15 % of it, else target(medianMs) */
+    public static int aim(int capRate, float medianMs) {
+        if (capRate > 0 && medianMs > 0f && Math.abs(1000f / medianMs - capRate) / capRate <= 0.15f) return capRate;
+        return target(medianMs);
+    }
+
     /** The game's own target: the common rate (15, 20, 30, 60) nearest a frame time's median, 0 when none is within 15 % */
     public static int target(float medianMs) {
         if (!(medianMs > 0f)) return 0;
@@ -82,6 +88,22 @@ public final class GameStats {
         return amps > 0f && millivolts > 0 ? amps * millivolts / 1000f : Float.NaN;
     }
 
+    /**
+     * The 1% low of a whole run from a histogram of its frame times (h[i]: frames of i to i + 1 buckets of bucketMs, the last one and slower): the frame rate
+     * of its slowest 1% of frames, by the upper edge of their bucket, so never better than they were. NaN for no frame (the quick menu's Peanuts tab, Session)
+     */
+    public static float low1(long[] h, float bucketMs) {
+        long total = 0;
+        for (long v : h) total += v;
+        if (total == 0) return Float.NaN;
+        long slow = (long) Math.ceil(total * 0.01), seen = 0;
+        for (int i = h.length - 1; i >= 0; i--) {
+            seen += h[i];
+            if (seen >= slow) return 1000f / ((i + 1) * bucketMs);
+        }
+        return Float.NaN;
+    }
+
     /** Minutes the remaining charge lasts at a current: BATTERY_PROPERTY_CHARGE_COUNTER (uAh) over the current; -1 without either */
     public static int minutesLeftAt(long chargeUah, float amps) {
         if (chargeUah <= 0 || chargeUah == Long.MIN_VALUE || !(amps > 0.02f)) return -1;
@@ -118,6 +140,11 @@ public final class GameStats {
         if (thermal >= 2) return THROTTLING;
         if (gpuBusy >= 95 && pace < 0.9f) return GPU_BOUND;
         return thermal;
+    }
+
+    /** Whether the overlay over the game hides because the second screen shows the stats page (GameScreen, Hud.hideForStats): only while that page is really up */
+    public static boolean hidesTop(boolean setting, boolean playing, boolean statsPage, boolean windowShown, boolean displayOn) {
+        return setting && playing && statsPage && windowShown && displayOn;
     }
 
     /**

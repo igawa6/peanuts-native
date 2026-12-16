@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Requests for new games are not accepted.** Issues are for problems with the games and versions the app already supports (the [Supported games](https://github.com/igawa6/peanuts-native#supported-games) list). An issue asking for a game, another version or DLC is closed.
+
         Thanks for the report. For a game that misbehaves while you play, use **Game problem**; for a build that fails, **Build problem**.
         Never attach game files, keys, firmware or anything extracted from a game. Logs, saves and screenshots are fine. Write in English if you can; another language is fine too.
   - type: dropdown
@@ -101,10 +103,11 @@ body:
       label: "Peanuts Native version"
       description: "Settings › About shows it. In an older version, please try the newest first: many problems are fixed there."
       options:
-        - "0.1.7 (the newest)"
-        - "0.1.6"
-        - "0.1.5"
-        - "0.1.4 or older"
+        - "0.2.2.1 (the newest)"
+        - "0.2.2"
+        - "0.2.1"
+        - "0.2.0"
+        - "0.1.x or older"
         - "A test or development build (say which in \"Anything else\")"
     validations:
       required: true
@@ -174,13 +177,14 @@ body:
     attributes:
       label: "Android version"
       options:
+        - "Android 12 or 12L"
         - "Android 13"
         - "Android 14"
         - "Android 15"
         - "Android 16"
         - "Android 17"
         - "Newer than Android 17"
-        - "Older than Android 13"
+        - "Older than Android 12"
     validations:
       required: true
   - type: dropdown
@@ -222,7 +226,7 @@ body:
     attributes:
       label: "Log or screenshots"
       description: |
-        Settings › **Share log**, or a screenshot of the screen with the message. For storage problems, the folder's path as the app shows it. For the library, the folder tree as text (names only, never the files).
+        Settings › Help › **Share log**, or a screenshot of the screen with the message. For storage problems, the folder's path as the app shows it. For the library, the folder tree as text (names only, never the files).
       placeholder: "Drag the log or screenshots here"
   - type: textarea
     id: save

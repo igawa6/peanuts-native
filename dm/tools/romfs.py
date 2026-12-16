@@ -3,7 +3,7 @@
 Readers opt into Path/open/os/mmap here; the real filesystem is untouched. A path
 like /game/RomFS.img/Data/archive is a bounded view of that image entry, and one like
 /games/game.nup:update/458752/romfs/Data/archive a file of that NUP package (nup.py,
-android/NUP.md). Ordinary paths retain their normal behavior, including writes to
+peanuts-docs/development/android/NUP.md). Ordinary paths retain their normal behavior, including writes to
 generated outputs.
 """
 import builtins
@@ -110,11 +110,25 @@ def is_image(path):
     except (OSError, TypeError): return False
 
 
+# PEANUTS begin: direct NSP/XCI RomFS via <dir>/nsp-direct.tsv:<romfs|aoc/N>[/<subpath>] (dm/peanuts/nsp_romfs.py)
+def _nsp_resolve(path):
+    pdir = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'peanuts')
+    if pdir not in sys.path: sys.path.insert(0, pdir)
+    import nsp_romfs
+    return nsp_romfs.resolve(path, _fd_ranges)
+# PEANUTS end
+
+
 def _resolve(path):
     p = _os.path.abspath(_os.fsdecode(path))
     if '.nup:' in p or '.nsp:' in p:
         found = _nup.resolve(p)
         if found: return _NupView(*found), ''
+    # PEANUTS begin: direct NSP/XCI RomFS manifest path
+    if 'nsp-direct.tsv:' in p:
+        found = _nsp_resolve(p)
+        if found: return found
+    # PEANUTS end
     parts = p.replace(_os.sep, '/').split('/') if _os.sep != '/' else p.split('/')   # Windows: abspath gives '\\'; the image is opened as 'C:/…/RomFS.img'
     for i, part in enumerate(parts):
         if not part.endswith('.img'): continue
@@ -224,20 +238,39 @@ def scandir(path):
 
 
 def walk(top, topdown=True, onerror=None, followlinks=False):
-    if not _resolve(top):
+    # PEANUTS(upstream-candidate) begin: by the image's nodes. Each entry's is_dir was a stat of its whole path, which a .nup resolves again from its root
+    # (nup.find, a binary search a level): a walk of Animal Crossing's 103,400 RomFS files took about 10 s on an AYN Thor, and the split walks it three times
+    # (its files, runtime_nros, the Unreal check). The same names, in the same order, and the dirs a caller leaves in the list it was given are the ones walked
+    # (os.walk's)
+    resolved = _resolve(top)
+    if not resolved:
         yield from _os.walk(top, topdown=topdown, onerror=onerror, followlinks=followlinks); return
-    def visit(path):
-        try:
-            dirs, files = [], []
-            with scandir(path) as entries:
-                for e in entries: (dirs if e.is_dir() else files).append(e.name)
+    image, relative = resolved
+    try: top_node = image.find(relative)
+    except OSError as error:
+        if onerror: onerror(error)
+        return
+    def visit(path, k, rel):
+        try: kids = image.children(k)
         except OSError as error:
             if onerror: onerror(error)
             return
+        nodes, dirs, files = {}, [], []
+        for name, c in kids:
+            if image.entry(c)[4]: files.append(name)
+            else: dirs.append(name); nodes[name] = c
         if topdown: yield str(path), dirs, files
-        for name in dirs: yield from visit(_os.path.join(path, name))
+        for name in dirs:
+            sub = f'{rel}/{name}' if rel else name
+            if name in nodes: yield from visit(_os.path.join(path, name), nodes[name], sub); continue
+            try: c = image.find(sub)   # a name the caller put into dirs: found from the top, as the walk before found each by its path (os.walk walks it too)
+            except OSError as error:
+                if onerror: onerror(error)
+                continue
+            yield from visit(_os.path.join(path, name), c, sub)
         if not topdown: yield str(path), dirs, files
-    yield from visit(top)
+    yield from visit(top, top_node, relative)
+    # PEANUTS end
 
 
 class Path(type(_Path())):
@@ -320,7 +353,36 @@ class _Map:
     def __exit__(self, *args): self.close()
 
 
+class _Reads:
+    """PEANUTS (#1821): a file read with slices, each slice read from the file when it is asked for (_Mmap.whole): no map of the file and no copy of it"""
+    def __init__(self, f):
+        self.f = f; f.seek(0, 2); self.length = f.tell()
+    def __len__(self): return self.length
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            a, b, step = key.indices(self.length)
+            if step != 1: raise ValueError('a file read with slices takes only contiguous slices')
+            if b <= a: return b''
+            self.f.seek(a); data = self.f.read(b - a)
+            if len(data) != b - a: raise OSError(errno.EIO, f'read {len(data)} of {b - a} bytes at {a}')
+            return data
+        i = key + self.length if key < 0 else key
+        if not 0 <= i < self.length: raise IndexError('index out of range')
+        return self[i:i + 1][0]
+    def size(self): return self.length
+    def close(self): pass
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+
+
 class _Mmap:
+    @staticmethod
+    def whole(f):
+        """PEANUTS (#1821): all of the open file f, for a reader that takes slices of it (a range of an archive's entries): its map, or, when the file's
+        descriptor would first be a copy of all of it (a direct NSP or XCI's file, nsp_romfs._NspFile.fileno), a _Reads that reads each slice. A range job of
+        the shader split mapped its whole archive, so each of Super Smash Bros. Ultimate's 128 data.arc jobs copied 17.6 GB, four workers at a time"""
+        if getattr(getattr(f, 'raw', f), 'copies_on_fileno', False): return _Reads(f)
+        return mmap.mmap(f.fileno(), 0, access=_mmap.ACCESS_READ)
     @staticmethod
     def mmap(fd, length, *args, **kwargs):
         if fd not in _fd_ranges: return _mmap.mmap(fd, length, *args, **kwargs)

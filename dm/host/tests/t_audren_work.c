@@ -20,6 +20,7 @@ static void work_free(void *p) {
 #define posix_memalign work_alloc
 #define free work_free
 #include "../hle_audren.c"
+int dm_audren_served(void) { return 0; }   // PEANUTS: the host's audio renderer service (hle_audren_svc.c), not served here
 #undef posix_memalign
 #undef free
 
@@ -103,6 +104,7 @@ void hle_bind_system_event(void *ev, int ac) {
     event_binds++;
 }
 uint32_t hle_dup_readable_handle(uint32_t h) { assert(h == 0x1002); return 0x1003; }
+void hle_clear_system_event(void *ev) { (void)ev; }
 
 // PEANUTS: a thread that waits for the render lock counts as blocked (host work), so the same-core handoff of the render thread's signal of the game's renderer event
 // (which it makes holding that lock) ends when the woken sound thread's catch-up render waits for it: the deadlock of Metroid Dread's issue #8

@@ -23,7 +23,7 @@ public final class StatsConfig {
     public static final String[] ITEMS = {PILLS, PACE, GRAPH, FRAME, LOW, GPU, CPU, SOC, BAT, RAM, RUN};
     public static final String[] TILES = {FRAME, LOW, GPU, CPU, SOC, BAT, RAM, RUN};
     /** The sheet's names for the items, in ITEMS' order */
-    public static final String[] NAMES = {"Header pills", "On pace", "Graph", "Frame", "1% low", "GPU", "CPU", "SoC", "Battery", "Game RAM", "This run"};
+    public static final String[] NAMES = {"Header pills", "On pace", "Graph", "Frame", "1% low", "GPU", "CPU", "Temp", "Battery", "Game RAM", "This run"};
 
     public static final String SIMPLE = "simple", NORMAL = "normal", FULL = "full", CUSTOM = "custom";
     public static final String[] PRESETS = {SIMPLE, NORMAL, FULL};
@@ -76,6 +76,12 @@ public final class StatsConfig {
             t.add(k);
         }
         return t;
+    }
+
+    /** The stored form migrated once from before "Fewer settings": null stays null, items all in Simple become Simple, any other become Full */
+    public static String migrateShown(String stored) {
+        if (stored == null) return null;
+        return format(preset(preset(SIMPLE).containsAll(parse(stored)) ? SIMPLE : FULL));
     }
 
     /** Rows of at most four tiles, as even as they can be: 5 tiles are 3 + 2, 6 are 3 + 3, 7 are 4 + 3 */

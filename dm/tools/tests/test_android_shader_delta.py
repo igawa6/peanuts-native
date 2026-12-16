@@ -1,4 +1,4 @@
-"""The Android shader library's delta update (android/SHADERS.md#delta-updates): vk_android_delta.py's entry hash, manifest and ABI digest, the profiles' committed
+"""The Android shader library's delta update (peanuts-docs/development/android/SHADERS.md#delta-updates): vk_android_delta.py's entry hash, manifest and ABI digest, the profiles' committed
 manifests (hashes only: the leak check), and the launcher's side of it on the JVM (ShaderLibs.java with android/app/src/jvmtest's ShaderLibsJvmTest: which older library
 plays while the update runs, how many shaders an update translates). The libraries here are small ones written with the header layout of dmsh_abi_vk.h. No game files;
 the JVM part is skipped without a JDK. The whole delta (a version A library upgraded to B, byte-identical to a full B build) is the Mac simulation in SHADERS.md."""
@@ -45,9 +45,28 @@ def bind(n): return struct.pack('<BBHBBHhHBBhHHI', 1, 6, 4 * 64 + n, 0, 0, 1, n,
 def borrowed(*names):
     """Functions of dmsh_build.py by name (vk_android_build.py takes them the same way: borrow)"""
     src = (REPO / 'dm/gfx/tools/dmsh_build.py').read_text()
-    ns: dict[str, Any] = {'os': os, 'collections': collections}   # PEANUTS(upstream-candidate): extracted functions join these modules.
+    ns: dict[str, Any] = {'os': os, 'collections': collections, 'struct': struct, 'sys': sys}   # PEANUTS(upstream-candidate): extracted functions join these modules.
     exec(compile(ast.Module(body=[n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in names], type_ignores=[]), 'dmsh_build.py', 'exec'), ns)
     return [ns[n] for n in names]
+
+
+class VertexAB(unittest.TestCase):
+    def test_keeps_vertex_a_constants_before_aligned_vertex_b(self):
+        (vertex_ab,) = borrowed('vertex_ab')
+        code, control = bytearray(0x300), bytearray(0x880)
+        struct.pack_into('<I', code, 0, 0x12345678)
+        struct.pack_into('<I', code, 0x30, 1)
+        struct.pack_into('<I', code, 0x230, 1 | (1 << 10))
+        code[0x100:0x104] = b'abcd'
+        struct.pack_into('<2I', control, 0x700, 0x100, 0x300)
+        struct.pack_into('<6I', control, 0x748, 0x30, 0x70, 0, 0x230, 0x70, 0)
+        joined, constants = vertex_ab('example', bytes(code), bytes(control))
+        self.assertEqual(len(joined), 0xc0)
+        self.assertEqual(constants, b'abcd' + bytes(0xfc))
+
+        code[-1] = 1  # not alignment padding: the recognized layout has no VertexB constants
+        with self.assertRaisesRegex(SystemExit, 'without a VertexB part in the expected place'):
+            vertex_ab('example', bytes(code), bytes(control))
 
 
 def profile_keys(prof):
@@ -333,6 +352,26 @@ class KeyList(unittest.TestCase):
         with self.assertRaises(ValueError):
             delta.package_keys({'optional'}, locations, pairs, {'optional'}, build_keys)
 
+    def test_all_runtime_first_pass(self):
+        # PEANUTS: a profile whose every shader is a run-time capture (The Binding of Isaac: Afterbirth+): the phone's first pass, all of them validated absent,
+        # builds an empty library; any file-based key, or a selection left with a key, keeps the stop
+        build_keys, = borrowed('build_keys')
+        # a map of 43 run-time keys, as the game's (every row's source a /glslc_capture/ output)
+        src = {f'{i:016x}': f'/glslc_capture/{i:016x}.glslc#GLSLC@0x0' for i in range(1, 44)}
+        runtime = {k for k, s in src.items() if s.startswith('/glslc_capture/')}
+        self.assertEqual(runtime, set(src))
+        locations = dict.fromkeys(src)
+        self.assertEqual(delta.package_keys(set(), locations, {}, set(src), build_keys, runtime), [])
+        self.assertEqual(delta.package_keys(set(src), locations, {}, set(src), build_keys, runtime), [])
+        with self.assertRaises(ValueError):   # the runtime keys not passed: as before
+            delta.package_keys(set(), locations, {}, set(src), build_keys)
+        with self.assertRaises(ValueError):   # one file-based key in the map
+            delta.package_keys(set(), {**locations, 'file': None}, {}, set(src) | {'file'}, build_keys, runtime)
+        with self.assertRaises(ValueError):   # nothing in the map at all: not this case
+            delta.package_keys(set(), {}, {}, {'x'}, build_keys, runtime)
+        some = sorted(src)[:3]   # some absent only: the others are built, as before
+        self.assertEqual(set(delta.package_keys(set(), locations, {}, set(some), build_keys, runtime)), set(src) - set(some))
+
     def test_selected_profiles(self):
         """Every profile with a selected set: its phone keys are the selection with the pixel shaders its pairs name (Pokopia: 8,161)"""
         for seen in sorted((REPO / 'dm/games').glob('*/' + delta.SELECTED)):
@@ -370,7 +409,7 @@ class Abi(unittest.TestCase):
             assert match is not None
             return match.group(1)
         self.assertEqual(define('VKA_ABI_COMPAT_FOR'), delta.abi_digest(),
-                         'DMSH_VK_ABI moved: check vka_abi_compat.h\'s rows against the ABI headers\' diff, then raise VKA_ABI_COMPAT_FOR (docs/reference/shaders.md)')
+                         'DMSH_VK_ABI moved: check vka_abi_compat.h\'s rows against the ABI headers\' diff, then raise VKA_ABI_COMPAT_FOR (peanuts-docs/reference/shaders.md)')
         rows = re.findall(r'\{"([0-9a-f]{12})",', h)
         self.assertEqual(define('DMSH_VK_ABI_COMPAT').split(), rows, 'DMSH_VK_ABI_COMPAT (the launcher\'s list) is the table\'s ABIs in order')
         self.assertNotIn(delta.abi_digest(), rows)
@@ -502,7 +541,8 @@ class Launcher(unittest.TestCase):
         assert selected is not None   # PEANUTS(upstream-candidate): the fixture has shader_seen.tsv.
         self.assertEqual(','.join(selected), self.java('selection', d))
         seen = sorted(p.parent for p in (REPO / 'dm/games').glob('*/shader_seen.tsv') if (p.parent / 'shader_map.tsv').is_file())
-        self.assertTrue(seen, 'Pokopia (0400A3A01EE4C000) has a selected set')
+        # PEANUTS: upstream asserts Pokopia (0400A3A01EE4C000) has a selected set; that Switch 2 profile is not carried and no Switch 1 profile has one yet: the
+        # fixture above is the check then, and any profile with a shader_seen.tsv is checked below
         for p in seen:
             with self.subTest(profile=p.name):
                 selected = pack_android.selected_keys(p)
@@ -664,7 +704,13 @@ class RequireAll(unittest.TestCase):
 
     def test_mkw_manifest(self):
         """Mario Kart World's manifest: its one shader that builds nowhere is "-", so a phone build of that version is complete without it"""
-        m = delta.parse_manifest((REPO / 'dm/games/0400C3F00006E000/vk_delta.tsv').read_text())
+        # PEANUTS: the profile is a Switch 2 one Peanuts Native does not carry; its manifest (six lines) as it was
+        m = delta.parse_manifest("# The Android shader library delta manifest (dm/gfx/tools/vk_android_delta.py, android/SHADERS.md#delta-updates): the hash of every shader's library entry in\n"
+                                 '# the version below, from a full Mac build; "-" for a shader that did not build. Hashes only. "from" rows: shaders a phone with that older library translates\n'
+                                 'version\tc1eff1d2d8c1\n'
+                                 'game\t0400C3F00006E000\n'
+                                 'inputs\ta2e9850bf2ce\n'
+                                 '078997bf631992c5\t-\n')
         self.assertEqual(sorted(k for k, h in m['hashes'].items() if h == '-'), ['078997bf631992c5'])
 
 

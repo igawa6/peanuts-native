@@ -163,7 +163,149 @@ static void differential_shapes(void) {
     printf("  D %u layouts: both directions equal byte-address oracle, including pitch padding and tails\n", cases);
 }
 
+// ---------- R the walk one GOB row at a time against the segment-by-segment walk it replaced (kept here as the reference, with the old arithmetic) ----------
+static int ref_move(const nvn_texdesc *d, unsigned level, unsigned layer, uint8_t *bl, uint8_t *lin, size_t pitch, int to_linear, uint32_t y0, uint32_t y1) {
+    uint32_t row_bytes, rows, slices, bpb; uint64_t base; unsigned th, td;
+    if (nvn_deswizzle_geom(d, level, layer, &row_bytes, &rows, &slices, &base, &th, &td, &bpb)) return -1;
+    if (pitch < row_bytes) return -1;
+    bl += base; uint32_t lb = nvn_tex_level_gobs(d, level) * 64;
+    if (lb < row_bytes) lb = row_bytes;
+    static const uint16_t kox1[4] = {0, 32, 256, 288}, koy1[8] = {0, 16, 64, 80, 128, 144, 192, 208};
+    static const uint16_t kox2[4] = {0, 64, 256, 320}, koy2[8] = {0, 16, 32, 48, 128, 144, 160, 176};
+    const uint16_t *kox = nvn_gob_switch2 ? kox2 : kox1, *koy = nvn_gob_switch2 ? koy2 : koy1;
+    uint32_t bh = 1u << th, bd = 1u << td;
+    uint64_t block = 512ull * bh * bd, gobs_x = (uint64_t)(lb + 63) >> 6, blocks_y = ((uint64_t)rows + 8 * bh - 1) >> (3 + th);
+    for (uint32_t z = 0; z < slices; z++) {
+        uint64_t zb = (uint64_t)(z >> td) * gobs_x * blocks_y * block + (uint64_t)(z & (bd - 1)) * bh * 512;
+        for (uint32_t y = y0; y < rows && y < y1; y++) {
+            uint64_t p = (uint64_t)(y >> (3 + th)) * gobs_x * block + (uint64_t)((y & (8 * bh - 1)) >> 3) * 512 + koy[y & 7];
+            uint8_t *row = lin + ((size_t)z * rows + y) * pitch;
+            uint64_t yb = zb + p; uint32_t nfull = row_bytes >> 4, tail = row_bytes & 15;
+            if (to_linear) {
+                for (uint32_t j = 0; j < nfull; j++) memcpy(row + (j << 4), bl + yb + ((uint64_t)(j >> 2) * block) + kox[j & 3], 16);
+                if (tail) memcpy(row + (nfull << 4), bl + yb + ((uint64_t)(nfull >> 2) * block) + kox[nfull & 3], tail);
+            } else {
+                for (uint32_t j = 0; j < nfull; j++) memcpy(bl + yb + ((uint64_t)(j >> 2) * block) + kox[j & 3], row + (j << 4), 16);
+                if (tail) memcpy(bl + yb + ((uint64_t)(nfull >> 2) * block) + kox[nfull & 3], row + (nfull << 4), tail);
+            }
+        }
+    }
+    return 0;
+}
+
+// One level: both directions, a random row range, a padded pitch; storage and destination start as the same random bytes, so untouched bytes must stay equal too
+static unsigned ref_case(const nvn_texdesc *d, unsigned level, unsigned layer, int partial) {
+    uint32_t rb, rows, slices, bpb; uint64_t base; unsigned th, td;
+    if (nvn_deswizzle_geom(d, level, layer, &rb, &rows, &slices, &base, &th, &td, &bpb)) return 0;
+    nvn_texlayout L; nvn_tex_layout(d, &L);
+    size_t pitch = rb + (rnd() & 1 ? 0 : rnd() & 63), nst = L.size + 64, nlin = pitch * rows * slices + 64;
+    uint32_t y0 = 0, y1 = UINT32_MAX;
+    if (partial) { y0 = rnd() % (rows + 1); y1 = y0 + rnd() % (rows + 3); }
+    uint8_t *s0 = malloc(nst), *s1 = malloc(nst), *l0 = malloc(nlin), *l1 = malloc(nlin);
+    for (size_t i = 0; i < nst; i++) s0[i] = s1[i] = rnd();
+    for (size_t i = 0; i < nlin; i++) l0[i] = l1[i] = rnd();
+    int r0 = ref_move(d, level, layer, s0, l0, pitch, 1, y0, y1), r1 = nvn_deswizzle_rows(d, level, layer, s1, l1, pitch, y0, y1);
+    CHECK(r0 == r1 && !memcmp(l0, l1, nlin) && !memcmp(s0, s1, nst), "R read differs target %d format %#x %ux%u mip %u rows [%u,%u) sw2 %d", d->target, d->format, d->width, d->height, level, y0, y1, nvn_gob_switch2);
+    if (!partial) {
+        for (size_t i = 0; i < nlin; i++) l0[i] = l1[i] = rnd();
+        r0 = ref_move(d, level, layer, s0, l0, pitch, 0, 0, UINT32_MAX); r1 = nvn_swizzle(d, level, layer, l1, pitch, s1);
+        CHECK(r0 == r1 && !memcmp(s0, s1, nst), "R write differs target %d format %#x %ux%u mip %u sw2 %d", d->target, d->format, d->width, d->height, level, nvn_gob_switch2);
+    }
+    free(s0); free(s1); free(l0); free(l1);
+    return 1;
+}
+
+static void ref_shapes(void) {
+    // bytes per element 1, 2, 4, 8, 16 (R8, RG8, RGBA8, RGBA16F, RGBA32F), BC1 (8 per block), BC3 / BC7 (16 per block), plus whatever else these codes name
+    static const int formats[] = {0x01, 0x0D, 0x25, 0x29, 0x2E, 0x19, 0x42, 0x44, 0x82, 0x85};
+    static const int targets[] = {0, 1, 2, 3, 4, 7, 8, 9};
+    unsigned cases = 0;
+    for (int pass = 0; pass < 2; pass++) {   // pass 0: the band walk for every level; pass 1: the default threshold (the random levels fall on both sides of it)
+    nvn_band_min_bytes = pass ? NVN_BAND_MIN_BYTES : 0;
+    for (int sw2 = 0; sw2 < 2; sw2++) {
+        nvn_gob_switch2 = sw2;
+        for (unsigned i = 0; i < 1200; i++) {
+            nvn_texdesc d = {0};
+            d.target = targets[rnd() % 8]; d.format = formats[rnd() % 10];
+            // widths and heights 1..300 (under, at and over the GOB's 64 bytes and several block columns), depth up to 40
+            d.width = 1 + rnd() % 300; if (rnd() & 1) d.width = (1u << (rnd() % 9)) + (rnd() % 3) - 1; if (!d.width) d.width = 1;
+            d.height = 1 + rnd() % 300; d.depth = 1 + rnd() % 40; d.levels = 1 + rnd() % 7;
+            if (d.target == 3) d.height = 3;
+            if (d.target == 9) d.depth = 1 + rnd() % 12;
+            // block height 1..32 GOBs (pkg_block_h; 3D block depth through the layout)
+            if (rnd() & 1) d.pkg_block_h = 1u << (rnd() % 6);
+            if ((rnd() & 7) == 0) d.flags = 0x20;
+            nvn_texlayout L; nvn_tex_layout(&d, &L);
+            for (unsigned l = 0; l < d.levels; l++) {
+                cases += ref_case(&d, l, rnd() % L.layers, 0);
+                cases += ref_case(&d, l, L.layers - 1, 1);
+            }
+        }
+    }
+    // Edge: sizes 1..130 wide and tall, per bytes per element, one layer
+    for (int sw2 = 0; sw2 < 2; sw2++) {
+        nvn_gob_switch2 = sw2;
+        for (unsigned f = 0; f < 5; f++) for (unsigned w = 1; w <= 130; w += (w < 70 ? 1 : 7)) for (unsigned h = 1; h <= 130; h += (h < 40 ? 3 : 11)) {
+            nvn_texdesc d = {0}; d.target = 1; d.format = formats[f]; d.width = w; d.height = h; d.depth = 1; d.levels = 1;
+            cases += ref_case(&d, 0, 0, 0); cases += ref_case(&d, 0, 0, 1);
+        }
+    }
+    }
+    nvn_band_min_bytes = NVN_BAND_MIN_BYTES;
+    nvn_gob_switch2 = 0;
+    CHECK(cases > 1000, "R only %u cases ran", cases);
+    printf("  R %u cases: rows walked a GOB row at a time equal the segment walk it replaced, both directions, both GOB orders, whole buffers (untouched bytes too)\n", cases);
+}
+
+// Benchmark (T_TEX_BENCH=1): old walk against new on this machine, MB/s of linear output
+#include <time.h>
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+// Each rep takes the next of enough copies of the storage and of the destination to be far larger than the last-level cache, so every rep reads cold; old and new take turns first in each round
+static void bench_one(const char *tag, int fmt, uint32_t w, uint32_t h, size_t extra_pitch) {
+    nvn_texdesc d = {0}; d.target = 1; d.format = fmt; d.width = w; d.height = h; d.depth = 1; d.levels = 1;
+    uint32_t rb, rows, sl, bpb; uint64_t base; unsigned th, td; nvn_deswizzle_geom(&d, 0, 0, &rb, &rows, &sl, &base, &th, &td, &bpb);
+    nvn_texlayout L; nvn_tex_layout(&d, &L);
+    size_t pitch = rb + extra_pitch, n = pitch * rows, copies = (size_t)(512u * 1024 * 1024) / (L.size + n) + 2;
+    uint8_t **st = malloc(copies * sizeof *st), **lin = malloc(copies * sizeof *lin);
+    for (size_t i = 0; i < copies; i++) { st[i] = malloc(L.size); lin[i] = malloc(n); memset(st[i], 0x5C + (int)i, L.size); memset(lin[i], 0, n); }
+    unsigned reps = (unsigned)copies * 2; double best[3] = {1e9, 1e9, 1e9};   // 0 the old row walk, 1 the band walk, 2 what nvn_deswizzle picks (the threshold, T_TEX_BAND_MIN bytes to move it)
+    uint32_t thr = NVN_BAND_MIN_BYTES; if (getenv("T_TEX_BAND_MIN")) thr = (uint32_t)strtoul(getenv("T_TEX_BAND_MIN"), 0, 0);
+    for (int round = 0; round < 6; round++) {
+        for (int part = 0; part < 3; part++) {
+            int mode = (part + round) % 3; double t = now();
+            nvn_band_min_bytes = mode == 1 ? 0 : thr;
+            for (unsigned i = 0; i < reps; i++) { if (mode == 0) ref_move(&d, 0, 0, st[i % copies], lin[i % copies], pitch, 1, 0, UINT32_MAX); else nvn_deswizzle(&d, 0, 0, st[i % copies], lin[i % copies], pitch); }
+            t = now() - t; if (t < best[mode]) best[mode] = t;
+        }
+    }
+    nvn_band_min_bytes = NVN_BAND_MIN_BYTES;
+    double mb = (double)rb * rows * reps / 1048576.0;
+    printf("  B %-26s %7.1f KiB: %6.0f MB/s old, %6.0f band (x%.2f), %6.0f dispatched (x%.2f)\n", tag, (double)rb * rows / 1024, mb / best[0], mb / best[1], best[0] / best[1], mb / best[2], best[0] / best[2]);
+    for (size_t i = 0; i < copies; i++) { free(st[i]); free(lin[i]); }
+    free(st); free(lin);
+}
+static void bench(void) {
+    printf("B deswizzle speed on this machine (cold sources, best of 6)\n");
+    bench_one("256x256 R8", 0x01, 256, 256, 0);
+    bench_one("RGBA8 128x128 (64K)", 0x25, 128, 128, 0);
+    bench_one("RGBA8 256x128 (128K)", 0x25, 256, 128, 0);
+    bench_one("RGBA8 256x256 (256K)", 0x25, 256, 256, 0);
+    bench_one("RGBA8 512x256 (512K)", 0x25, 512, 256, 0);
+    bench_one("RGBA8 512x512 (1M)", 0x25, 512, 512, 0);
+    bench_one("256x256 BC1 (8B/blk)", 0x42, 256, 256, 0);
+    bench_one("512x512 RGBA8", 0x25, 512, 512, 0);
+    bench_one("1024x1024 RGBA8", 0x25, 1024, 1024, 0);
+    bench_one("1024x1024 RGBA16F", 0x29, 1024, 1024, 0);
+    bench_one("2048x2048 BC1 (8B/blk)", 0x42, 2048, 2048, 0);
+    bench_one("2048x2048 BC7 (16B/blk)", 0x85, 2048, 2048, 0);
+    bench_one("1024x1024 RGBA8 pitch+24", 0x25, 1024, 1024, 24);
+    bench_one("2048x2048 BC7 pitch+24", 0x85, 2048, 2048, 24);
+}
+
 int main(void) {
+    printf("R new walk against the old one\n");
+    ref_shapes();
+    if (getenv("T_TEX_BENCH")) bench();
     printf("D differential copy checks\n");
     differential_shapes();
     printf("N bands of a level (sparse uploads)\n");
@@ -313,6 +455,72 @@ int main(void) {
         CHECK(nvn_tex_level_offset(&d, 1) == 0x81000 && L.size == 0xBC400 && nvn_tex_level_gobs(&d, 0) == 43, "S not sparse: level 1 %#llx storage %#llx, expected 0x81000 / 0xbc400",
               (unsigned long long)nvn_tex_level_offset(&d, 1), (unsigned long long)L.size);
     }
+
+    // ---------- S3 sparse 3D tiles (PEANUTS): the standard 3D block shape, so each 64 KB tile holds one tw x th x td brick, tiles in x → y → z order ----------
+    // Metroid Prime Remastered's 512x256x368 light volumes (BC6H 0x50, DXT1 0x42; flag SPARSE): laid out with 1-GOB block rows, a tile was 128x32x16 texels of BC6H, the game's
+    // pre-swizzled bricks were read scattered over the volume and the volumetric fog came out unlit
+    printf("S3 sparse 3D tiles (standard 3D block shape)\n");
+    {
+        static const struct { int fmt; uint32_t tw, th, td; uint64_t size; } c3[2] = {{0x50, 64, 64, 16, 0x2E00000}, {0x42, 128, 64, 16, 0x1700000}};
+        for (int c = 0; c < 2; c++) {
+            nvn_texdesc d = {2, c3[c].fmt, 0x20, 0, 512, 256, 368, 1, 0, 0}; nvn_texlayout L; nvn_tex_layout(&d, &L);
+            uint32_t tw, th, td; nvn_tex_sparse_tiles(&d, &tw, &th, &td);
+            CHECK(tw == c3[c].tw && th == c3[c].th && td == c3[c].td && L.size == c3[c].size, "S3 format %#x: tiles %ux%ux%u storage %#llx, expected %ux%ux%u / %#llx", c3[c].fmt, tw, th, td,
+                  (unsigned long long)L.size, c3[c].tw, c3[c].th, c3[c].td, (unsigned long long)c3[c].size);
+            uint32_t rb, rows, slices, bpb; uint64_t base; unsigned tH, tD;
+            if (nvn_deswizzle_geom(&d, 0, 0, &rb, &rows, &slices, &base, &tH, &tD, &bpb)) { CHECK(0, "S3 format %#x: no geometry", c3[c].fmt); continue; }
+            uint32_t ntx = 512 / tw, nty = 256 / th; int bad = 0;
+            for (uint32_t z = 0; z < slices && !bad; z++) for (uint32_t y = 0; y < rows && !bad; y++) for (uint32_t x = 0; x < rb / bpb && !bad; x++) {
+                uint64_t o = nvn_bl_offset(x * bpb, y, z, rb, rows, tH, tD), t = ((uint64_t)(z / td) * nty + y * 4 / th) * ntx + x * 4 / tw;
+                if (o / 0x10000 != t) { bad = 1; CHECK(0, "S3 format %#x block (%u, %u, %u) at %#llx, not in tile %llu", c3[c].fmt, x, y, z, (unsigned long long)o, (unsigned long long)t); }
+            }
+            CHECK(!bad, "S3 format %#x: bricks", c3[c].fmt);
+            d.flags = 0; nvn_tex_layout(&d, &L);   // not sparse: the automatic 1-GOB block height, 16-GOB block depth
+            CHECK(L.tileH == 0 && L.tileD == 4, "S3 format %#x not sparse: block height %u depth %u, expected 0 / 4", c3[c].fmt, L.tileH, L.tileD);
+        }
+        printf("  S3 512x256x368 BC6H / DXT1 sparse: 64x64x16 / 128x64x16-texel tiles, one brick each\n");
+    }
+
+    // PEANUTS(upstream-candidate) begin: P packaged in 64 KB tiles without the SPARSE flag: Bayonetta 3's 1024x1024 ASTC 6x6 textures (flags IMAGE, packaged bytes 03 04: block height
+    // 8 GOBs, tile width 2^4 GOBs) are laid out in its files as the sparse texture above. Each level's distinct non-zero blocks, written in that layout, must read back whole; read
+    // without byte 1 (the layout before), level 0 had the 2,183 all-zero blocks a device dump showed: block columns 0-19 of rows 64-127 and 19-39 of rows 128-170
+    printf("P packaged in tiles (packaged byte 1), no SPARSE flag\n");
+    {
+        nvn_texdesc g = {1, 0x7D, 0x20, 0, 1024, 1024, 1, 4, 0, 4}, d = {1, 0x7D, 0x4, 0, 1024, 1024, 1, 4, 0, 4 | 4 << 16}, old = d; old.pkg_block_h = 4;
+        nvn_texlayout Lg, L; nvn_tex_layout(&g, &Lg); nvn_tex_layout(&d, &L);
+        for (unsigned l = 0; l <= 4; l++) CHECK(nvn_tex_level_offset(&d, l) == nvn_tex_level_offset(&g, l), "P level %u at %#llx, the file's at %#llx", l, (unsigned long long)nvn_tex_level_offset(&d, l), (unsigned long long)nvn_tex_level_offset(&g, l));
+        CHECK(nvn_tex_level_gobs(&d, 0) == 48 && nvn_tex_level_gobs(&d, 1) == 32 && nvn_tex_level_gobs(&d, 2) == 11, "P GOB columns %u/%u/%u, expected 48/32/11", nvn_tex_level_gobs(&d, 0), nvn_tex_level_gobs(&d, 1), nvn_tex_level_gobs(&d, 2));
+        CHECK(L.size == 0xDE000 && L.align == 512, "P storage %#llx alignment %#x, expected 0xde000 / 512 (the alignment stays the flag's)", (unsigned long long)L.size, L.align);
+        uint8_t *st = calloc(1, Lg.size), *lin = malloc(171 * 171 * 16), *ref = malloc(171 * 171 * 16); int whole = 1, zold = -1;
+        for (unsigned l = 0; l < 4; l++) {
+            uint32_t bx = ((1024u >> l) + 5) / 6; size_t n = (size_t)bx * bx * 16;
+            for (size_t i = 0; i < n; i++) ref[i] = (uint8_t)(rnd() | (i % 16 == 0));   // no all-zero block
+            CHECK(!nvn_swizzle(&g, l, 0, ref, bx * 16, st), "P level %u write failed", l);
+            CHECK(!nvn_deswizzle(&d, l, 0, st, lin, bx * 16), "P level %u read failed", l);
+            if (memcmp(lin, ref, n)) { whole = 0; printf("  ✗ P level %u reads other blocks\n", l); }
+            if (l == 0) {
+                nvn_deswizzle(&old, 0, 0, st, lin, bx * 16); zold = 0; int hole = 1;
+                for (uint32_t y = 0; y < bx; y++) for (uint32_t x = 0; x < bx; x++) {
+                    int z = 1; for (int k = 0; k < 16; k++) z &= !lin[(y * bx + x) * 16 + k];
+                    zold += z; hole &= z == ((y >= 64 && y < 128 && x < 20) || (y >= 128 && x >= 19 && x < 40));
+                }
+                CHECK(zold == 2183 && hole, "P without byte 1: %d all-zero blocks (expected the dump's 2,183, at its places: %s)", zold, hole ? "yes" : "no");
+            }
+        }
+        d.pkg_block_h = 4; nvn_tex_layout(&d, &L);   // byte 1 0: packed as before
+        CHECK(nvn_tex_level_offset(&d, 1) == 0x81000 && nvn_tex_level_gobs(&d, 0) == 43, "P byte 1 0: level 1 %#llx, %u GOBs, expected 0x81000 / 43", (unsigned long long)nvn_tex_level_offset(&d, 1), nvn_tex_level_gobs(&d, 0));
+        // SPARSE with a packaged layout: byte 1 is not read, the tile width stays 128 >> (block height + depth). Byte 1 = 5 (32 GOBs) would put level 1 elsewhere if it were
+        nvn_texdesc sp = {1, 0x7D, 0x20, 0, 1024, 1024, 1, 4, 0, 4 | 5 << 16}, sp0 = sp; sp0.pkg_block_h = 4; nvn_texlayout Ls, Ls0; nvn_tex_layout(&sp, &Ls); nvn_tex_layout(&sp0, &Ls0);
+        for (unsigned l = 0; l <= 4; l++) CHECK(nvn_tex_level_offset(&sp, l) == nvn_tex_level_offset(&sp0, l) && nvn_tex_level_gobs(&sp, l) == nvn_tex_level_gobs(&sp0, l),
+                                               "P SPARSE byte 1 = 5: level %u at %#llx, %u GOBs; byte 1 = 0: %#llx, %u GOBs", l, (unsigned long long)nvn_tex_level_offset(&sp, l),
+                                               nvn_tex_level_gobs(&sp, l), (unsigned long long)nvn_tex_level_offset(&sp0, l), nvn_tex_level_gobs(&sp0, l));
+        CHECK(Ls.size == Ls0.size && Ls.align == Ls0.align && nvn_tex_level_offset(&sp, 1) == 0x90000, "P SPARSE byte 1 = 5: storage %#llx align %#x level 1 %#llx, expected byte 1 = 0's %#llx / %#x / 0x90000",
+              (unsigned long long)Ls.size, Ls.align, (unsigned long long)nvn_tex_level_offset(&sp, 1), (unsigned long long)Ls0.size, Ls0.align);
+        printf("  P 1024x1024 ASTC 6x6, bytes 03 04: levels at the file's offsets (0x90000, 0xd0000, 0xdb000), every block read back %s; without byte 1, %d all-zero blocks in level 0\n", whole ? "whole" : "WRONG", zold);
+        checks++; if (!whole) fails++;
+        free(st); free(lin); free(ref);
+    }
+    // PEANUTS(upstream-candidate) end
 
     printf("%s: %d/%d checks passed\n", fails ? "RED" : "all passed", checks - fails, checks);
     return fails ? 1 : 0;
