@@ -16,11 +16,12 @@ TAG=${1:?usage: release-build.sh <tag> <out dir>}; OUT=${2:?usage: release-build
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 die() { printf '[RED] %s\n' "$*" >&2; exit 1; }
 
-[[ $TAG =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)-thor\.([0-9]+)$ ]] || die "$TAG: a release tag is v<major>.<minor>.<patch>-thor.<n>, e.g. v0.1.7-thor.1"
-BASE=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}; N=${BASH_REMATCH[4]}
+[[ $TAG =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(\.([0-9]+))?-thor\.([0-9]+)$ ]] || die "$TAG: a release tag is v<major>.<minor>.<patch>[.<fix>]-thor.<n>, e.g. v0.2.2.1-thor.1"
+BASE=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}${BASH_REMATCH[4]}; FIX=${BASH_REMATCH[5]:-0}; N=${BASH_REMATCH[6]}
 VERSION=${TAG#v}
-# One versionCode per tag, rising with every upstream version and every fork release of it: 0.1.7-thor.1 → 10701
-CODE=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 10000 + BASH_REMATCH[3] * 100 + N ))
+# One versionCode per tag, rising with every upstream version and every fork release of it: 0.2.2.1-thor.1 → 2020101
+# (the formula changed when upstream added a fourth number; it only rises: 0.1.7-thor.1 was 10701, now 1070001)
+CODE=$(( BASH_REMATCH[1] * 100000000 + BASH_REMATCH[2] * 1000000 + BASH_REMATCH[3] * 10000 + FIX * 100 + N ))
 TREE=$(tr -d '[:space:]' < "$REPO/peanuts/VERSION")
 [ "$TREE" = "$BASE" ] || die "$TAG names upstream version $BASE but peanuts/VERSION says $TREE"
 for v in ANDROID_HOME ANDROID_NDK_HOME NX_SIGN_STORE NX_SIGN_ALIAS NX_SIGN_PASS; do [ -n "${!v:-}" ] || die "set $v"; done
