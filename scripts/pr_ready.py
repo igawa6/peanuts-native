@@ -22,7 +22,7 @@ Must fix (exit 1):
               or stacked on another PR without "Depends on: #<n>" in the body
   binary      a binary file, or a .bin / .so / .apk / .dll / shader library / prewarm seed / pack added or changed; anything under third_party/ but a .cs diff
   size        a file over about 10 MB or 200,000 rows that was under it at the merge-base (already over it there: a warning)
-  owned       a hand edit to a generated or maintainer-owned file: the Supported games page, the contributors page, the credits in README.md, peanuts-docs/project/README.github.md, the game
+  owned       a hand edit to a generated or maintainer-owned file: the Supported games page, the contributors page, the credits in README.md, the game
               catalog (release/games.json, release/games.tsv, peanuts_games.json), the release list, the version, .github/ISSUE_TEMPLATE/*, the shader chain
               lock and headers, a game added to nxGames or a profile's readiness.tsv (both put the game in the default APK); an issue form changed together
               with scripts/issue_forms.py, which writes it, is a warning
@@ -68,7 +68,7 @@ import subprocess
 import sys
 
 BINARY = re.compile(r'\.(bin|so|a|apk|aab|dll|dylib|exe|lib|nup|seed|metallib|spv|zip|jar|keys|nsp|xci|nca)$', re.I)
-OWNED = re.compile(r'^(peanuts-docs/project/README\.github\.md|peanuts-docs/players/supported-games\.md|peanuts-docs/project/CONTRIBUTORS\.md|release/games\.(json|tsv)|app/src/main/res/raw/peanuts_games\.json|release/release-titles\.txt|'
+OWNED = re.compile(r'^(peanuts-docs/players/supported-games\.md|peanuts-docs/project/CONTRIBUTORS\.md|release/games\.(json|tsv)|app/src/main/res/raw/peanuts_games\.json|release/release-titles\.txt|'
                    r'VERSION|\.github/ISSUE_TEMPLATE/.*|packer/dmsh_chain\.lock|engine/gfx/nvn/dmsh_chain(_vk)?\.h|games/[0-9A-Fa-f]{16}/readiness\.tsv)$')
 # host, hle_*, vka_*, the shader chain and translator, the rewriter (in every pack's rewrite key), the user's scripts, the launcher
 EVERY_GAME = re.compile(r'^((?:engine/(?:host|gfx|peanuts)|third_party)/|app/host/|packer/(?!(?:tests|fuzz|rewriter_equiv)/|(?:advanced_|check_|docs_|env_switches|errors\.tsv|log_|scene_res)\b)|scripts/(peanuts-packer\.\w+|packer_env\.py|bench\.py|bug_report\.py|build_ipa_from_nsp\.py|cheat_anchor\.py|cheat_log_check\.py|dump_layout\.py|log_digest\.py|nsp_extract\.py|nup_meta\.py|optimize_android_shader\.py|pack_android\.py|pack_dump\.py|pack_gui\.py|push_romfs\.sh|regress\.py|wiki_games_table\.py|wiki_sync\.sh)$|app/.*\.(java|kt|gradle|kts)$)')

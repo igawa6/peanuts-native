@@ -416,7 +416,7 @@ Say what was not checked too.
   `--base <ref>` names another, `--body <file>` checks a stacked PR's description for `"Depends on: #<n>"`). It exits 1 on what gets a PR sent back:
   a base that is behind `dev` and conflicts with it, or is built on another PR's head without `"Depends on: #<n>"`, binaries and
   prewarm seeds, a file over about 10 MB or 200,000 rows, hand edits to generated or maintainer-owned files (the Supported games page, the contributors page, the credits in `README.md`,
-  `peanuts-docs/project/README.github.md`, the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
+  the game catalog, the release list, the issue forms, the chain lock and headers, `nxGames`, a profile's
   `readiness.tsv`), a new switch or an every-game change together with a game profile, profile faults (`recommend` rows without a comment citing
   `README.md` or `peanuts-docs/reference`, `build` rows with an empty or `?` display version, iOS-only or unknown `game.tsv` keys such as `pad_layout` and
   `zip_store .metallib`, 0-byte or headerless tables, a missing game note, or a note whose Status says it plays while Open still lists device checks),
@@ -530,7 +530,7 @@ applies to every change however it was produced. See `AGENTS.md` for the compact
   produced. Print key *names*, never values; describe a crash by address and symbol, never by pasting the game's own
   decompiled code or assets into a commit, issue, or chat log.
 - **No shader libraries, packs, or `.nup` files get published**, anywhere, by anyone, agent or human — they're
-  derived directly from someone's own game files (see the legal note in `peanuts-docs/project/README.github.md`).
+  derived directly from someone's own game files (see [Your keys and games](README.md#your-keys-and-games) and the [FAQ](README.md#faq) in the README).
 - **Keep diffs small and reviewable.** A large, speculative, multi-concern change is hard to verify and hard to
   review. Prefer several small, verified commits to one large unverified one.
 - **Cite the evidence.** A log excerpt, a crash address with its symbolication, a frame-rate measurement, a
