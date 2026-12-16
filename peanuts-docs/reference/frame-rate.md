@@ -525,6 +525,15 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Check:** `make -C dm/host/tests android-spanix` replays random runs of the list's changes and compares every lookup both ways (answers, bytes, caps; the overlay's answer against a byte map of the newest write over each byte), then sparse indexes asked for all of memory, then the covered ranges against a byte map.
 <!-- PEANUTS end -->
 
+### Whole-memory pending texel-buffer check locks and scans the span index on every draw (Android)
+
+- **Symptom:** after commit `9909a8f0` replaced the linear `g_gw` walk with the `vka_spanix.h` address index, games that keep `g_gw_tb > 0` (such as games binding writable sized storage buffers with `DM_VK_SB_GW=1`) see replay draw cost jump 3-4x (for example 24-30 us/draw vs 6.5-9.8 us/draw) while GPU busy time is unchanged.
+- **Cause:** `vka_draw.c` calls `vka_tex_gw_tbuf_pending(0, UINT64_MAX)` up to 3 times per draw (`tbuf_img_ask`, `stage_writes`, `make_images`) as an existence check. Once `g_gw_tb > 0`, `gwf_may_hit(&g_gwtbf, 0, UINT64_MAX)` always returns 1 (`n > GW_WIDE_BYTES`), acquiring `g_tmu` and scanning `0 .. ix->tcap - 1` in `vksx_query()` before returning. In addition, `vka_tex_prepare()` cleared and rebuilt `g_gwf` / `g_gwtbf` even when no pending write retired (`k == g_ngw`), and `vksx_clear()` scanned `0 .. ix->tcap - 1` even when empty.
+- **Fix:** return `1` immediately in `vka_tex_gw_tbuf_pending()` when `g_gw_tb > 0` and `!addr && n == UINT64_MAX` (every remaining `GW_OPAQUE` entry with `value == 1` in `g_gw` has `lo < hi` and `!fence || fence > g_gw_done`, so it overlaps `[0, UINT64_MAX)`), skip `vksx_clear()` when `!ix->tn && !ix->nwide && !ix->all`, raise `GW_WIDE_MAX` from 16 to 64, and move the `gwf_clear` / rebuild in `vka_tex_prepare()` inside `if (k != g_ngw)`. Every game on the Vulkan replay.
+- **Found on:** Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 (`0100AD80208A8000`, update 1.80, Adreno 735, Turnip T31; FPS drop reported by Piyush on Discord): combat `draw path` was 24.15-30.12 us/draw (~40 fps) vs 6.50-9.81 us/draw (~58-60 fps) with `DM_VK_TBUF_GW=0` + `DM_VK_SB_GW=0`.
+- **Check:** `make -C dm/host/tests android-spanix` and `make -C dm/host/tests android-tbuf`.
+
+
 ### CPU-written textures looked up by scanning every registered one on each flush
 
 - **Symptom:** in a CPU profile, the game's job threads spend most of their samples in `ft_flush` (under `nvnMemoryPoolFlushMappedRange`) or waiting on `g_ft_mu`.

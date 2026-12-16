@@ -69,6 +69,7 @@ static inline void vksx_remove(vksx *ix, uint32_t i, uint64_t lo, uint64_t hi) {
     for (uint64_t c = c0; c <= c1; c++) { vksx_cell *s = vksx_find(ix, c); if (s) vksx_drop(s->pos, &s->n, i); }
 }
 static inline void vksx_clear(vksx *ix) {
+    if (!ix->tn && !ix->nwide && !ix->all) return;
     for (uint32_t i = 0; i < ix->tcap; i++) { ix->t[i].cell = VKSX_FREE; ix->t[i].n = 0; }
     ix->tn = ix->nwide = 0; ix->all = 0;
 }
