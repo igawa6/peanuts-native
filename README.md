@@ -119,15 +119,15 @@ The companions themselves are published in
 **Is this piracy?** No. It runs only a dump of a game you own, made from your own console, and ships no game code,
 firmware or keys.
 
-**My game update is different from the table. Will it work?** The game's page tells you. Some games support more than
+**My game update is different from [the table](peanuts-docs/players/supported-games.md). Will it work?** The game's page tells you. Some games support more than
 one update; others need the exact one listed. For an unsupported update the app asks before building, and the result
 may not start.
 
 **Can I share my built game or its shaders?** No. Both are made from your own game's files. Share nothing derived
 from a game, and point other players to their own dump instead.
 
-**Does the companion slow the game down?** Very little. The games above hold their frame rate with the companion
-running.
+**Does the companion slow the game down?** Very little. The [supported games](peanuts-docs/players/supported-games.md) hold
+their frame rate with the companion running.
 
 More questions and troubleshooting: [Questions and answers](peanuts-docs/players/faq/README.md).
 
@@ -136,16 +136,8 @@ More questions and troubleshooting: [Questions and answers](peanuts-docs/players
 See [CONTRIBUTING.md](CONTRIBUTING.md) for adding a game, fixing a bug and testing on a device;
 [AGENTS.md](AGENTS.md) is the short version for coding agents. Run `sh scripts/install-hooks.sh` once after cloning.
 
-| Folder | What it holds |
-|---|---|
-| `app` | the Android app: its core in `dev.peanuts.app`, one package per feature beside it |
-| `dm/` | the engine: the host, NVN on Vulkan and the shader chain, the companion runtime and importer, the tools, and each game's profile in `games/<title ID>/` |
-| `kits/` | the notes of every build kit and mod kit |
-| `release/` | the lists a release is made from: games, release titles, contributors |
-| `scripts/`, `tests/` | every script a person runs, and the repository's tests |
-| `peanuts-docs/` | every doc, for players and for developers ([the index](peanuts-docs/README.md)) |
-
-`dm/` stays in place for now so existing shader caches remain valid; the next layout step splits `dm/` into dedicated product folders and introduces the Rust `crates/` workspace alongside modular `.pnk` build kits.
+Which folder holds what: the table in [AGENTS.md](AGENTS.md#the-repository). Every doc, for players and for developers, is in
+`peanuts-docs/` ([the index](peanuts-docs/README.md)).
 
 ## Credits and license
 
