@@ -247,22 +247,71 @@ static void chunk(FILE *f, const char *type, const uint8_t *d, uint32_t n) {
     uint8_t h[8]; put32(h, n); memcpy(h + 4, type, 4); fwrite(h, 1, 8, f); if (n) fwrite(d, 1, n, f);
     uLong c = crc32(0, (const Bytef *)type, 4); if (n) c = crc32(c, d, n); uint8_t cc[4]; put32(cc, (uint32_t)c); fwrite(cc, 1, 4, f);
 }
+// PEANUTS(upstream-candidate) begin: resample screenshots to DM_VK_PICTURE_ASPECT so non-16:9 captures (e.g. 16:10 Fill) are not squished
+static uint8_t *shot_resample_aspect(const uint8_t *src, int w, int h, int *out_w, int *out_h) {
+    *out_w = w; *out_h = h;
+    const char *pa = getenv("DM_VK_PICTURE_ASPECT");
+    int aw = 0, ah = 0;
+    if (!pa || sscanf(pa, "%d:%d", &aw, &ah) != 2 || aw <= 0 || ah <= 0 || w <= 0 || h <= 0) return NULL;
+    double dst_a = (double)aw / (double)ah, src_a = (double)w / (double)h;
+    if (fabs(dst_a - src_a) < 0.02) return NULL;
+    int nw = w, nh = h;
+    if (dst_a < src_a) nh = (int)(((int64_t)w * ah + aw / 2) / aw);
+    else nw = (int)(((int64_t)h * aw + ah / 2) / ah);
+    if (nw <= 0 || nh <= 0 || nw > 4096 || nh > 4096 || (nw == w && nh == h)) return NULL;
+    uint8_t *dst = malloc((size_t)nw * (size_t)nh * 3u);
+    if (!dst) return NULL;
+    for (int y = 0; y < nh; y++) {
+        double fy = ((y + 0.5) * h / nh) - 0.5;
+        int y0 = (int)floor(fy), y1 = y0 + 1;
+        double wy = fy - y0;
+        if (y0 < 0) { y0 = 0; wy = 0.0; }
+        if (y1 >= h) y1 = h - 1;
+        const uint8_t *r0 = src + (size_t)y0 * w * 3u, *r1 = src + (size_t)y1 * w * 3u;
+        uint8_t *d = dst + (size_t)y * nw * 3u;
+        if (nw == w) {
+            int wy0 = (int)((1.0 - wy) * 256.0 + 0.5), wy1 = 256 - wy0;
+            for (int i = 0; i < w * 3; i++) d[i] = (uint8_t)((r0[i] * wy0 + r1[i] * wy1 + 128) >> 8);
+        } else {
+            for (int x = 0; x < nw; x++) {
+                double fx = ((x + 0.5) * w / nw) - 0.5;
+                int x0 = (int)floor(fx), x1 = x0 + 1;
+                double wx = fx - x0;
+                if (x0 < 0) { x0 = 0; wx = 0.0; }
+                if (x1 >= w) x1 = w - 1;
+                const uint8_t *p00 = r0 + x0 * 3, *p10 = r0 + x1 * 3, *p01 = r1 + x0 * 3, *p11 = r1 + x1 * 3;
+                for (int c = 0; c < 3; c++) {
+                    double t = p00[c] * (1.0 - wx) + p10[c] * wx;
+                    double b = p01[c] * (1.0 - wx) + p11[c] * wx;
+                    int v = (int)(t * (1.0 - wy) + b * wy + 0.5);
+                    d[x * 3 + c] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+                }
+            }
+        }
+    }
+    *out_w = nw; *out_h = nh;
+    return dst;
+}
 static void *shot_main(void *arg) {
     shot_job *j = arg; pthread_setname_np(pthread_self(), "vk-shot");
-    size_t row = (size_t)j->w * 3 + 1, raw = row * (size_t)j->h; uLongf zn = compressBound((uLong)raw);
+    int w = j->w, h = j->h;
+    uint8_t *scaled = shot_resample_aspect(j->rgb, w, h, &w, &h);
+    const uint8_t *src = scaled ? scaled : j->rgb;
+    size_t row = (size_t)w * 3 + 1, raw = row * (size_t)h; uLongf zn = compressBound((uLong)raw);
     uint8_t *flt = malloc(raw), *z = malloc(zn); FILE *f = NULL;
     if (flt && z) {
-        for (int y = 0; y < j->h; y++) { flt[row * y] = 0; memcpy(flt + row * y + 1, j->rgb + (size_t)y * j->w * 3, (size_t)j->w * 3); }
+        for (int y = 0; y < h; y++) { flt[row * y] = 0; memcpy(flt + row * y + 1, src + (size_t)y * w * 3, (size_t)w * 3); }
         if (compress2(z, &zn, flt, (uLong)raw, 3) == Z_OK && (f = fopen(j->path, "wb"))) {
             static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}; fwrite(sig, 1, 8, f);
-            uint8_t ih[13]; put32(ih, (uint32_t)j->w); put32(ih + 4, (uint32_t)j->h); ih[8] = 8; ih[9] = 2; ih[10] = ih[11] = ih[12] = 0;
+            uint8_t ih[13]; put32(ih, (uint32_t)w); put32(ih + 4, (uint32_t)h); ih[8] = 8; ih[9] = 2; ih[10] = ih[11] = ih[12] = 0;
             chunk(f, "IHDR", ih, 13); chunk(f, "IDAT", z, (uint32_t)zn); chunk(f, "IEND", NULL, 0);
             fclose(f); chmod(j->path, 0644);
-            VLOG("ctl: screenshot of frame %llu, %dx%d → %s", (unsigned long long)j->frame, j->w, j->h, j->path);
+            VLOG("ctl: screenshot of frame %llu, %dx%d → %s", (unsigned long long)j->frame, w, h, j->path);
         } else VLOG("ctl: screenshot: cannot write %s", j->path);
     }
-    free(flt); free(z); free(j->rgb); free(j); return NULL;
+    free(scaled); free(flt); free(z); free(j->rgb); free(j); return NULL;
 }
+// PEANUTS(upstream-candidate) end
 static uint8_t half8(uint16_t h) {   // an RGBA16F channel, clamped to [0, 1] and sRGB-encoded roughly (gamma 1/2.2)
     uint32_t e = h >> 10 & 31, m = h & 1023; if (h & 0x8000) return 0;
     float v = e == 0 ? m / 16777216.0f : e == 31 ? 1.0f : (1.0f + m / 1024.0f) * (float)(1u << e) / 32768.0f;
@@ -310,20 +359,25 @@ void vka_ctl_shot_done(VkFence fence) {   // present thread, after the present's
 }
 
 // An RGB8 picture to a PNG, on the caller's thread (frame generation's DM_LSFG_DUMP); 1 = written
+// PEANUTS(upstream-candidate) begin: resample PNG to DM_VK_PICTURE_ASPECT when active
 int vka_png_rgb(const char *path, const uint8_t *rgb, int w, int h) {
-    size_t row = (size_t)w * 3 + 1, raw = row * (size_t)h; uLongf zn = compressBound((uLong)raw);
+    int ow = w, oh = h;
+    uint8_t *scaled = shot_resample_aspect(rgb, w, h, &ow, &oh);
+    const uint8_t *src = scaled ? scaled : rgb;
+    size_t row = (size_t)ow * 3 + 1, raw = row * (size_t)oh; uLongf zn = compressBound((uLong)raw);
     uint8_t *flt = malloc(raw), *z = malloc(zn); FILE *f = NULL; int ok = 0;
     if (flt && z) {
-        for (int y = 0; y < h; y++) { flt[row * y] = 0; memcpy(flt + row * y + 1, rgb + (size_t)y * w * 3, (size_t)w * 3); }
+        for (int y = 0; y < oh; y++) { flt[row * y] = 0; memcpy(flt + row * y + 1, src + (size_t)y * ow * 3, (size_t)ow * 3); }
         if (compress2(z, &zn, flt, (uLong)raw, 1) == Z_OK && (f = fopen(path, "wb"))) {
             static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}; fwrite(sig, 1, 8, f);
-            uint8_t ih[13]; put32(ih, (uint32_t)w); put32(ih + 4, (uint32_t)h); ih[8] = 8; ih[9] = 2; ih[10] = ih[11] = ih[12] = 0;
+            uint8_t ih[13]; put32(ih, (uint32_t)ow); put32(ih + 4, (uint32_t)oh); ih[8] = 8; ih[9] = 2; ih[10] = ih[11] = ih[12] = 0;
             chunk(f, "IHDR", ih, 13); chunk(f, "IDAT", z, (uint32_t)zn); chunk(f, "IEND", NULL, 0);
             fclose(f); chmod(path, 0644); ok = 1;
         }
     }
-    free(flt); free(z); return ok;
+    free(scaled); free(flt); free(z); return ok;
 }
+// PEANUTS(upstream-candidate) end
 const char *vka_ctl_dir(void) { ctl_dir(); return g_ctl_dir; }   // the folder of DM_CTL's file (the app's external files folder on Android)
 
 // ---------- Commands ----------
