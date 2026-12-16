@@ -193,6 +193,14 @@
 - **Check:** `GameListJvmTest` (a collection's two cards, one program's own card, another application on the file, a folder is not a collection). Every `.nup` whose program 0 has a profile, and every folder dump, behaves as before.
 - **Found on:** Kingdom Hearts HD 1.5+2.5 ReMIX on an AYN Odin 3, Turnip Gen8 V39: two Ready cards, each game at its title screen at 60 fps (GitHub issues #2590 and #2626).
 
+### A collection's .nup holds programs no profile plays (Android, PC builder)
+
+- **Symptom:** a Build of a Kingdom Hearts HD 1.5+2.5 ReMIX game from its NSP (on the phone, or `peanuts_build.py` on a PC) writes a 56.0 GiB `.nup` and pushes or keeps all of it, though the two games the app plays need about 33 GiB of it. `nximport_cli probe` lists the title's programs as `0 1 2 3 4 5`.
+- **Cause:** the import of a whole application takes every program its CNMTs list (`nximport.c`, programs 1-15 after program 0), and a collection is imported that way so its games share one `.nup`. Programs 2, 4 and 5 have no profile, so no card, pack or launch ever reads them.
+- **Fix:** `nximport_set_programs(mask)`: of programs 1-15, the ones the import takes besides program 0 (0, the default, every one). `nximport_cli nup --programs 1,3` and the JNI `Native.setPrograms` set it; `peanuts_build.py` `import_nup` passes a collection's members, and `BuildService.collectionPrograms` the programs whose title ID is a collection's game, before the import's `writeNup` (which sets it back to 0). Program 0 is always taken: each game mounts the menu's RomFS (`romfs_program 0`). Every other import takes every program, as before.
+- **Check:** `dm/peanuts/import/tests/program_test.c` (programs 0 and 2 of a three-program fixture, program 1 not written). On a PC: the Kingdom Hearts NSP imported with `--programs 1,3` gives a 32.9 GiB `.nup` that `nximport_cli verify` passes (282 files: program 0, `program/1/`, `program/3/`, nothing of 2, 4 or 5), and `peanuts_build.py` packs both games from it (70.5 MiB and 66.0 MiB, each with its `romfs_program 0` row).
+- **Found on:** Kingdom Hearts HD 1.5+2.5 ReMIX (`010090C022978000`, programs 0-5; the app plays 1 and 3).
+
 ### After a collection's games are built, Home shows each game twice and the menu as "Not Supported Yet" (Android)
 
 - **Symptom:** Hotline Miami Collection (`0100D0E00E51E000`, update 2.03; Hotline Miami is program 1, Hotline Miami 2: Wrong Number program 2, the menu program 0 has no profile), built from its NSPs on the phone: Home shows five cards, the two Ready ones, the same two games again as "Build needed" (from the NSPs), and the menu as "Not Supported Yet". A `.nup` of the whole collection, as the importer writes it, alone in the game folder lists one card, the menu's, which cannot be built. In the control interface's `library` (`ctl/status.json`) the Ready rows are named `0100D0E00E51E000`.

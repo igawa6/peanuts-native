@@ -1,9 +1,10 @@
 // nximport_cli — a test driver for libnximport (not shipped in the APK).
 //   nximport_cli [--keys prod.keys] probe <nsp|xci|nsz|xcz>...
 //   nximport_cli [--keys prod.keys] icon <nsp|xci|nsz|xcz> <title id|-> <out.png>
-//   nximport_cli [--keys prod.keys] nup [--keep-base] [--program <n>] <out.nup> <base title id> <nsp|xci|nsz|xcz>...   (Ctrl-C stops it: no .nup, nothing left behind;
+//   nximport_cli [--keys prod.keys] nup [--keep-base] [--program <n>] [--programs <n>,<n>...] <out.nup> <base title id> <nsp|xci|nsz|xcz>...   (Ctrl-C stops it: no .nup, nothing left behind;
 //     --keep-base also writes the base package when an update carries the whole game; --program n takes program n of a multi-program application,
 //     a game of its own, instead of program 0: probe lists a title's programs)
+//     --programs 1,3 takes, besides program 0, only those of the application's other programs (a collection: the games the app has profiles for)
 //   nximport_cli [--keys prod.keys] check <nsp|xci|nsz|xcz>...  (every NCZ rebuilt and checked against its name and its CNMT, every plain NCA read whole against
 //     its own hash layers, an update's RomFS when its base is among the files; nothing is written)
 //   nximport_cli [--keys prod.keys] fonts <firmware dir> <out dir>
@@ -176,6 +177,11 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "nup")) {
         for (;;) {
             if (a < argc && !strcmp(argv[a], "--keep-base")) { nximport_set_keep_base(1); a++; }
+            else if (a + 1 < argc && !strcmp(argv[a], "--programs")) {   // PEANUTS: --programs 1,3: of programs 1-15, only these (nximport_set_programs)
+                unsigned m = 0; const char *s = argv[a + 1];
+                for (;;) { char *e; long p = strtol(s, &e, 10); if (e == s || p < 1 || p > 15) { fprintf(stderr, "--programs takes program indices 1 to 15, comma-separated\n"); return 2; }
+                           m |= 1u << p; if (*e == ',') s = e + 1; else if (!*e) break; else { fprintf(stderr, "--programs takes program indices 1 to 15, comma-separated\n"); return 2; } }
+                nximport_set_programs(m); a += 2; }
             else if (a + 1 < argc && !strcmp(argv[a], "--program")) { char *e; long p = strtol(argv[a + 1], &e, 10); if (*e || p < 0 || p > 255) { fprintf(stderr, "--program takes 0 to 255\n"); return 2; } nximport_set_program((int)p); a += 2; }
             else break;
         }

@@ -69,7 +69,11 @@ without importing again (with a Build folder set, each game's folder there gets 
 of the collection in a file of its own goes to each game's card too, and a new import of the `.nup` marks every game's pack
 stale (`markPacksStale`). A collection's game gets no `PN_BUILD_ID`: the `.nup`'s main is the menu's (`GameEnv.ensureBuildId`). Home and the game page keep the games of one `.nup` apart (`GamePagePort.listed`, Remove), as the
 list does. A game still mounts the menu's RomFS through its pack's `romfs_program 0` row: Kingdom
-Hearts reads `rom:/Switch/SettingMenu/WIN` from it (`Mare.pkg`), and crashes in `sdk` at the start without it.
+Hearts reads `rom:/Switch/SettingMenu/WIN` from it (`Mare.pkg`), and crashes in `sdk` at the start without it. A
+collection's `.nup` holds program 0 and its games only, not its other programs (`nximport_set_programs`,
+`nximport_cli nup --programs 1,3`; `peanuts_build.py` `import_nup` and `BuildService.collectionPrograms` pass the programs
+with a profile): Kingdom Hearts HD 1.5+2.5 ReMIX's NSP has programs 0-5, and its `.nup` with programs 0, 1 and 3 is 32.9 GiB
+instead of 56.0 GiB with all six.
 
 A package stands where a package folder of a folder dump would (`base/`, `updates/<v>/`, `dlc/<tid>/<n>/`), and a path inside
 it may follow the selector, as inside that folder: `game.nup:update/458752/romfs`, `game.nup:update/458752/exefs/main`,

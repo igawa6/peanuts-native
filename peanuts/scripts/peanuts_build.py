@@ -439,14 +439,16 @@ def say_space(nup, plan, inputs):
     if free is not None and free < size + unpack: say(f'[RED] {nup.parent} may be too small: about {gb(size + unpack)} is needed, {gb(free)} is free')
 
 
-def import_nup(importer, keys, nup, plan, dry, force):
+def import_nup(importer, keys, nup, plan, dry, force, programs=()):
+    """programs: a collection's games (members), the only programs besides program 0 the .nup takes (nximport_cli nup --programs): Kingdom Hearts HD 1.5+2.5
+    ReMIX's programs 1 and 3 without 2, 4 and 5, which no profile plays"""
     inputs = [plan.base_file] + ([plan.update_file] if plan.update_file else []) + plan.dlc_files
     if nup.is_file() and not force and nup.stat().st_mtime > max(f.stat().st_mtime for f in inputs):
         say(f'reusing {nup} (newer than its inputs; --force-nup rebuilds it)')
         return
     tmp = Path(str(nup) + '.tmp')
     say_space(nup, plan, inputs)
-    cmd = [str(importer), '--keys', str(keys), 'nup', str(tmp), plan.app.lower(), str(plan.base_file)]
+    cmd = [str(importer), '--keys', str(keys), 'nup'] + (['--programs', ','.join(str(n) for n in programs)] if programs else []) + [str(tmp), plan.app.lower(), str(plan.base_file)]
     if plan.update_file: cmd.append(str(plan.update_file))
     cmd += [str(f) for f in plan.dlc_files]
     say(f'importing into {nup}')
@@ -636,7 +638,7 @@ def main():
             check_profile(pid, plan.version, args.any_version)
         app = plan.app
         nup = nup_path(args, plan, files[0])
-        import_nup(importer, keys, nup, plan, args.dry_run, args.force_nup)
+        import_nup(importer, keys, nup, plan, args.dry_run, args.force_nup, [n for n, _ in progs])
         write_icon(importer, keys, nup, plan, args.dry_run, args.force_nup)
         timings['import'] = time.monotonic() - t
         target = nup

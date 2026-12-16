@@ -789,6 +789,19 @@ public final class BuildService extends Service {
         return app != null ? app : r.titleId;
     }
 
+    /**
+     * The programs a collection's import takes besides program 0, as nximport_set_programs's mask: those of the application this app has profiles for
+     * (Kingdom Hearts HD 1.5+2.5 ReMIX: programs 1 and 3 of its programs 1-5). 0 for every other game: the import takes every program, as before
+     */
+    static int collectionPrograms(BuildRequest r) {
+        String app = importId(r);
+        if (app.equals(r.titleId)) return 0;
+        long a = Long.parseUnsignedLong(app, 16);
+        int mask = 0;
+        for (int n = 1; n < 16; n++) if (app.equals(Upstream.collectionApp(String.format(java.util.Locale.ROOT, "%016X", a + n)))) mask |= 1 << n;
+        return mask;
+    }
+
     /** The imported .nup's file and folder name: BuildRequest.fileName, or a collection's application ID, so its games share one .nup */
     static String nupName(BuildRequest r) {
         String id = importId(r);
@@ -1085,6 +1098,7 @@ public final class BuildService extends Service {
             final long[] last = {0};
             final String[] lastStep = {""};
             if (cancelled) throw new BuildListener.Failure("Build cancelled." + kept, BuildListener.CANCELLED);
+            Importer.setPrograms(collectionPrograms(r));   // a collection's games only, besides its menu (writeNup sets it back)
             int rc = Importer.writeNup(tmp, inputs, importId(r), r.take, (step, done, total) -> {
                 iw.heard();
                 long now = System.currentTimeMillis();
