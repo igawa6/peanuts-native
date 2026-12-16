@@ -291,6 +291,12 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     F.pacer.min_base = (float)VKA_ENV("DM_LSFG_MIN_FPS", 30);   // its floor (live)
     // DM_VK_FG_REFRESH_CAP=0: no cap (a driver whose display timing reports a refresh the panel does not run at)
     uint64_t rns = VKA_ENV("DM_VK_FG_REFRESH_CAP", 1) ? vka_refresh_ns() : 0;
+    // Only the fixed x2 mode with a known two-refresh nominal input cadence.
+    int short_recovery = VKA_ENV("DM_LSFG_FAST_RECOVERY", 0) && !target && mult == 2 &&
+                         !F.pacer.decoupled && rns && period > 0 &&
+                         fabs(period - 2.0 * (double)rns / 1e9) <= 0.02 * period;
+    F.pacer.fixed_recovery_s = short_recovery ? 0.25f : 0.0f;
+    F.pacer.recovery_nominal_s = short_recovery ? (float)period : 0.0f;
     uint64_t count = F.count;
     // PEANUTS(upstream-candidate): break FIFO/display_timing slowdown feedback loop in vka_fg_pace_step
     vka_fg_pace_out po = vka_fg_pace_step(&F.pacer, &F.count, &F.warm_streak, LSFG_MAX_GENERATIONS, mult, target, period, rns, mono_s(), F.prev_ng, acq_s, game_wait_s);

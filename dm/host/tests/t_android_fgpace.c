@@ -322,6 +322,47 @@ int main(void) {
               "drained-queue burst skewed smoothed_interval: before=%.5f after=%.5f", before, p.smoothed_interval);
     }
 
+    // isolated 180 ms hitch followed by 30 FPS. Fixed x2 recovers faster,
+    // while default and target mode retain the original one-second safety interval.
+    for (int mode = 0; mode < 3; mode++) {
+        lsfg_pacer p = {0}; uint64_t cnt = 0; uint32_t ws = 0;
+        p.fixed_recovery_s = mode ? 0.25f : 0.0f;
+        int target = mode == 2 ? 60 : 0;
+        double t = 10.0; uint64_t rns = 16658337;
+        for (int i = 0; i < 150; i++, t += P30)
+            vka_fg_pace_step(&p, &cnt, &ws, 3, 2, target, P30, rns, t, 1, 0, P30);
+        t += 0.18;
+        vka_fg_pace_out gap = vka_fg_pace_step(&p, &cnt, &ws, 3, 2, target, P30, rns, t, 1, 0, P30);
+        CHECK(!gap.ng, "hitch must suspend generation");
+        CHECK(fabs(p.stable_until - t - (mode == 1 ? 0.25 : 1.0)) < 0.001, "recovery duration mode=%d", mode);
+        int resumed = 0;
+        for (int i = 0; i < 18; i++) {
+            t += P30;
+            vka_fg_pace_out o = vka_fg_pace_step(&p, &cnt, &ws, 3, 2, target, P30, rns, t, 0, 0, P30);
+            resumed |= o.ng > 0;
+        }
+        CHECK(resumed == (mode == 1), "short recovery applies only to enabled fixed x2 mode=%d", mode);
+    }
+
+    // actual stable arrivals can recover early; bursts and irregular arrivals cannot.
+    for (int mode = 0; mode < 3; mode++) {
+        lsfg_pacer p = {0}; uint64_t cnt = 0; uint32_t ws = 0;
+        p.fixed_recovery_s = 0.25f;
+        p.recovery_nominal_s = mode == 0 ? 0.0f : (float)P30;
+        double t = 10.0; uint64_t rns = 16658337;
+        for (int i = 0; i < 30; i++, t += P30)
+            vka_fg_pace_step(&p, &cnt, &ws, 3, 2, 0, P30, rns, t, 1, 0, P30);
+        t += 0.18;
+        vka_fg_pace_step(&p, &cnt, &ws, 3, 2, 0, P30, rns, t, 1, 0, P30);
+        int resumed = 0;
+        for (int i = 0; i < 5; i++) {
+            t += mode == 2 ? (i % 2 ? 0.060 : 0.005) : P30;
+            vka_fg_pace_out o = vka_fg_pace_step(&p, &cnt, &ws, 3, 2, 0, P30, rns, t, 0, 0, P30);
+            resumed |= o.ng > 0;
+        }
+        CHECK(resumed == (mode == 1), "adaptive recovery stable-only mode=%d resumed=%d", mode, resumed);
+    }
+
     if (fails) { printf("t_android_fgpace: %d failed\n", fails); return 1; }
     printf("t_android_fgpace: ok\n");
     return 0;
