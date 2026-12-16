@@ -64,7 +64,8 @@ echo "== checks"
 python3 "$REPO/peanuts/scripts/check-min-api.py" "$APK"
 python3 "$REPO/peanuts/scripts/check-apk-holes.py" "$APK"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-"$BT/apksigner" verify --print-certs "$APK" 2>/dev/null | grep -E '^Signer #1 certificate (DN|SHA-256)'
+SIGN=$("$BT/apksigner" verify --print-certs "$APK" 2>&1) || { printf '%s\n' "$SIGN" >&2; die "apksigner verify failed on $APK"; }
+printf '%s\n' "$SIGN" | grep -E '^Signer #1 certificate (DN|SHA-256)' || { printf '%s\n' "$SIGN" >&2; die "apksigner printed no signer certificate"; }
 "$BT/aapt2" dump badging "$APK" | grep -E "^package:|^native-code:|^application-label:"
 "$BT/aapt2" dump badging "$APK" | grep -q "versionName='$VERSION'" || die "the APK's versionName is not $VERSION"
 
