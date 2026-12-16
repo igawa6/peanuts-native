@@ -17,6 +17,7 @@ Building, testing and changing the app, its games and its kits. How a change get
 | [SESSION-REPORT.md](SESSION-REPORT.md) | The session report: a game session's numbers, from the quick menu or with adb, as a test build's evidence |
 | [HOME.md](HOME.md) | How Home looks, moves and answers |
 | [DESIGN-library.md](DESIGN-library.md) | The library flow: first run, the game folder, the library |
+| [hooks.md](hooks.md) | Where Peanuts code hooked into the files that came from Banana Native, as of the detach on 2026-12-02: kept as history |
 | [development.md](development.md) | The engine's developer guide: building, the packing script's options, running games on the Mac, the regression harness, default gates |
 | [app/README.md](../../app/README.md) | The Android part: the launcher, the host, building the APK, GPU drivers |
 | [android/TESTING.md](android/TESTING.md) | Testing on a device: installing, logs, switches, saves |

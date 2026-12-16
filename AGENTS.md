@@ -30,7 +30,7 @@ The project lives at `github.com/igawa6/peanuts-native`. Pull requests go to `de
 | `tests/` | the repository's tests; `packer/tests` and `engine/host/tests` stay beside their code |
 | `peanuts-docs/` | every doc: `players/`, `multiplayer/`, `development/`, `reference/`, `agents/`, `project/` |
 
-`PEANUTS.md` is the status log: what was built and checked, by date. `VERSION` is the app's version.
+`peanuts-docs/project/status-log.md` is the status log: what was built and checked, by date. `VERSION` is the app's version.
 
 ## Where to start
 
