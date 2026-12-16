@@ -197,6 +197,10 @@ LICENSE).
      by the extra `game` or the data's URI), so the entry starts as its title ID does, as a home screen shortcut; anything else goes on as before.
      `peanuts-docs/players/LAUNCHERS.md` "Frontend folder".
 3. **Settings go through upstream's own mechanisms**: `env.txt` keys named `PN_*`, `DM_CTL` lines. No new settings UI inside upstream classes.
+   - `android/app/src/main/java/dev/nxnative/android/StorageUi.java` — (2026-11-23, Delete build) one line in `show()` after upstream's "Remove <game> data…"
+     buttons: `dev.peanuts.ui.BuildDeleteUi.section(a, box, d)` adds the **Built games** section (each built game with its size and Delete build…). The files
+     part is `dev.peanuts.build.BuildFiles`; the same sheet is Settings › Library › **Built games** and the game sheet's **Delete the build…**.
+     Round 55.
 
 ## Banana Native
 
@@ -531,3 +535,13 @@ check and the upstream edit list are gone with it.
   2.0.2 with one byte changed stops with its name, where upstream main wrote a `.nup` from it. Numbers: `dm/peanuts/import/HOOKS.md`.
   2026-11-28: a compressed RomFS's hash levels are sized for its decompressed data, the hashes past its stored data zeros; only a level's blocks that hold
   hashes in use are checked now (a good Echoes of Wisdom base was refused as damaged at level 5). Round 64's follow-up.
+- 2026-11-23 (Delete build, the Ayn Thor fork's first change): a built game's build out of the storage and the game back to one to build, as before its
+  first Build. Settings › Storage gets a **Built games** section (one hook line in `StorageUi.show`), Settings › Library a **Built games** row, the game sheet a
+  **Delete the build…** button under Rebuild. `dev.peanuts.build.BuildFiles` (no Android types) finds what a build wrote with its size: the `<title ID>-work` folders
+  (beside the game, its parent's, DumpCheck.workOf's, a build folder's), the pack when it is the app's own (packs/, a work folder, `<build folder>/<title ID>/pack`),
+  the builds with code mods, temp/, the run and build logs, aoc/, the packer's kept split scan, translated shaders and Unreal archives, the companion package; the
+  `.nup` Build made from the player's NSP/XCI is a separate tick box, off by default, only while those dumps are there. Never saves (the app's save roots, picked
+  folders, siblings named after them), the dump folder, the dumps, the game file, a library root; a pack the player picked or copied stays and is named. The
+  state: `dev.peanuts.ui.BuildDeleteUi` removes upstream's list entries whose file or pack went (Game.load/save under Game's lock, as Remove from list), the picked
+  pack folder and Home's remembered Prepare job when they went, then `Library.rescan`: `LibraryScanner.packOf` finds no pack, so the cover reads Build. Refused
+  while a build, a game, Prepare or a pack export runs. Test: `peanuts/tests/test_build_delete.py` (`BuildFilesJvmTest`, 81 checks). Not yet run on the Thor.
