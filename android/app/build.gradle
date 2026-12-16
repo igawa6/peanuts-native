@@ -628,6 +628,7 @@ tasks.register('apk', Copy) {
 // -PnxPackStage=<that stage> (or the environment's NX_PACK_STAGE) names it. Into the APK go:
 //   lib/arm64-v8a/libpython3.14.so, libnxpack.so      (jniLibs: loaded by PackNative in the :pack process only)
 //   lib/arm64-v8a/libdmsh_xlate.so, libSPIRV-Tools-shared.so   the translator and the validator, which vk_android_build.py loads through ctypes in that process
+//   lib/arm64-v8a/libnx_guest_spirv.so   runtime descriptor lowering for guest Vulkan titles
 //   lib/arm64-v8a/libzbicdec.so   the ZBIC decoder (dm/third_party/zstd-zbic), which nso.py loads through ctypes for the segments of system 22.0.0+ modules
 //   lib/arm64-v8a/libcra.so       the unscramble of Camelot's archive (dm/gfx/tools/cra_unscramble.c), which cra.py loads through ctypes in the shader split
 //   lib/arm64-v8a/libdmsh_spvn.so PEANUTS: the shaders step's SPIR-V post-passes (dm/gfx/tools/vk_android_spv_native/spvn.c), which vk_android_spvn.py loads through ctypes
@@ -642,7 +643,9 @@ if (nxPackEngine == 'native') {
     if (!stageProp) throw new GradleException('The APK carries the on-device packer: pass -PnxPackStage=<android/ondevice/build.sh work dir>/stage (or set NX_PACK_STAGE); -PnxPackEngine=fake builds a simulated one instead')
     def stage = file(stageProp)
     def nxPack = layout.buildDirectory.dir('nxpack')
+    def guestShaders = nxGames.any { g -> !tsvRows(g, 'guest_vulkan').isEmpty() || !tsvRows(g, 'guest_spirv').isEmpty() }
     def need = ['lib/libpython3.14.so', 'lib/libnxpack.so', 'lib/libzbicdec.so', 'lib/libcra.so', 'lib/libdmsh_xlate.so', 'lib/libSPIRV-Tools-shared.so', 'python/lib/python3.14/os.py']
+    if (guestShaders) need += 'lib/libnx_guest_spirv.so'
     need += ['lib/libdmsh_spvn.so']   // PEANUTS: the SPIR-V post-passes in C (android/ondevice/build.sh <work dir> zbic makes it); the phone's Python would run them many times slower
     need += ['lib/libdmsh_rwspin.so']   // PEANUTS: the rewriter's spin wait search in C (zbic makes it too); in Python it was most of the phone's rewrite
     need += ['lib/libunoodle.so']   // PEANUTS: the split's Oodle decoder (zbic makes it too); without it the split waits for the rewrite beside it at its first Oodle stream
@@ -708,6 +711,7 @@ if (nxPackEngine == 'native') {
         dependsOn xlateCheck, spvnCheck, rwspinCheck, unoodleCheck   // PEANUTS: spvnCheck, rwspinCheck, unoodleCheck
         from(new File(stage, 'lib')) { include 'libpython3.14.so', 'libnxpack.so', 'libzbicdec.so', 'libcra.so', 'libdmsh_xlate.so', 'libSPIRV-Tools-shared.so' }
         from(new File(stage, 'lib')) { include 'libdmsh_spvn.so', 'libdmsh_rwspin.so', 'libunoodle.so' }   // PEANUTS
+        if (guestShaders) from(new File(stage, 'lib')) { include 'libnx_guest_spirv.so' }
         into nxPack.map { it.dir('jni/arm64-v8a') }
     }
     def pyZip = tasks.register('nxPackPython', Zip) {
