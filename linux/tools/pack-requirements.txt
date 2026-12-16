@@ -1,0 +1,20 @@
+# PEANUTS(linux): the packer's Python packages for linux/tools/linux-pack.sh setup, pinned: pip install --require-hashes --only-binary :all: -r
+# (manylinux aarch64 and x86_64 wheels, CPython 3.12-3.14; capstone: its py3 wheels). Hashes from PyPI; how to bump them: peanuts/docs/LINUX.md
+# ("Pinned downloads")
+capstone==5.0.9 \
+    --hash=sha256:41772ad0c71aa5d3e97d541e802593c2e71fb94ac7e20d4202f97ce2a3eb8ed5 \
+    --hash=sha256:273fd8d747d2e35c88f91450be51a603ecfaafb00d96d9f315dcb8689c86193e
+lz4==4.4.5 \
+    --hash=sha256:2c3ea562c3af274264444819ae9b14dbbf1ab070aff214a05e97db6896c7597e \
+    --hash=sha256:24092635f47538b392c4eaeff14c7270d2c8e806bf4be2a6446a378591c5e69e \
+    --hash=sha256:533298d208b58b651662dd972f52d807d48915176e5b032fb4f8c3b6f5fe535c \
+    --hash=sha256:451039b609b9a88a934800b5fc6ee401c89ad9c175abf2f4d9f8b2e4ef1afc64 \
+    --hash=sha256:3b84a42da86e8ad8537aabef062e7f661f4a877d1c74d65606c49d835d36d668 \
+    --hash=sha256:0bba042ec5a61fa77c7e380351a61cb768277801240249841defd2ff0a10742f
+zbic==1.0.1.post1 \
+    --hash=sha256:84446ac1e7a69d4cc87e1b1ac670440c594a5e78185ad0adfe6a430d12f7031d \
+    --hash=sha256:14e84cd23fc113e1cb9bdf688c00b863f7e16d6975ee4724b327386ead6e92a9 \
+    --hash=sha256:ea61f5d3e1cb22e3e4701a05605c4c6e2d26eb250c3aabf84e7ebf48012a56cb \
+    --hash=sha256:24dd63d52523701c630c836402d24f153ae0be1d7f2d03feef54ad9a38a7678e \
+    --hash=sha256:7265b40c1594ec1f75778e0ef76fec6c851d1a6ebc0ca951670dd9d88e4e24a5 \
+    --hash=sha256:a7d1110fef7efb9bc8ab370ff32161f33bc54c4a75e5c7b66d003731d667da75
