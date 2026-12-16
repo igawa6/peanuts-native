@@ -52,8 +52,8 @@ class Wiring(unittest.TestCase):
                 self.assertIn('PEANUTS', line, 'the hook line carries its marker')
         self.assertEqual(self.storage.count('BuildDeleteUi'), 1, 'one hook line in StorageUi')
         # the game's sheet: under Rebuild, for a built game, off while it builds
-        self.assertIn('if (ready) {', self.sheet)
-        self.assertIn('PUi.button(a, "Delete the build…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> BuildDeleteUi.delete(a, title, () -> { if (dialog != null) dialog.dismiss(); })))', self.sheet)
+        self.assertIn('if (title.status == LibraryScanner.Status.READY) {\n            View del = PUi.button(a, "Delete the build…"', self.sheet)
+        self.assertIn('PUi.button(a, "Delete the build…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> BuildDeleteUi.delete(a, title, this::refresh)))', self.sheet)
         self.assertIn('del.setEnabled(!building);', self.sheet)
         # Settings › Library: its own row, placed in the Space group and explained
         self.assertIn('"Built games", Haptics.on(Haptics.Word.TICK, v -> BuildDeleteUi.open(a))', self.lib)
