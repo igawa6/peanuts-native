@@ -32,6 +32,21 @@ def rows(text):
     return [list(map(int, line.split())) for line in text.strip().splitlines()]
 
 
+class PictureWiring(unittest.TestCase):
+    def test_guest_vulkan_surface_uses_the_touch_rectangle(self):
+        activity = (JAVA / 'GameActivity.java').read_text()
+        controls = (JAVA / 'TouchControls.java').read_text()
+        self.assertIn('Pack.guestVulkan(id) ? surface : null', activity)
+        self.assertIn('directSurface.setScaleX(picW)', controls)
+        self.assertIn('directSurface.setScaleY(picH)', controls)
+        self.assertIn('directSurface.setTranslationX(picX * w)', controls)
+        self.assertIn('directSurface.setTranslationY(picY * h)', controls)
+        self.assertIn('Native.touchLayout(w, h, picX, picY, picW, picH)', controls)
+        # each is set once, so no later call puts the surface back on the whole window
+        for setter in ('setScaleX', 'setScaleY', 'setTranslationX', 'setTranslationY', 'setPivotX', 'setPivotY'):
+            self.assertEqual(controls.count('directSurface.' + setter + '('), 1, setter)
+
+
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
 class PanelJvm(unittest.TestCase):
     def compiled(self, d):
