@@ -6,8 +6,14 @@ Building, testing and changing the app, its games and its kits. How a change get
 |---|---|
 | [carrying-a-pull-request.md](carrying-a-pull-request.md) | A branch made before the repository move: carrying it to the new layout with `scripts/repo_move.py` |
 | [NEW-GAME.md](NEW-GAME.md) | A Switch 1 game with no profile yet: from the survey to a profile that builds and plays |
+| [adding-a-game.md](adding-a-game.md) | What a supported game means, and its jobs: getting it running, its profile, its companion, shaders that come from no file |
+| [new-game-pr.md](new-game-pr.md) | What a new-game pull request brings: the profile, frame rates, the prewarm keys, Fast Prepare, the checks, device evidence |
+| [profile-rules.md](profile-rules.md) | The rules `pr_ready.py` holds a game profile to, the smoke route, the standard set on a phone, the kit notes of a change |
+| [game-lane.md](game-lane.md) | The game lane: how a pull request that changes one game's files only is labelled, checked and landed |
 | [FPS-METHODS.md](FPS-METHODS.md) | The methods games with FPS support use, and which profile rows each takes |
 | [BUILD-KITS.md](BUILD-KITS.md) | Build kits and mod kits: what a kit holds, its versions, signing, and making and checking kits |
+| [release-and-kits.md](release-and-kits.md) | What the maintainer runs for a release: prewarm seeds, the checks of the APK, the kits' commands, the rules of the mod catalogue |
+| [shader-chain.md](shader-chain.md) | Changing a shader chain tool: the procedure, the byte comparison, the shader impact report |
 | [BUILDER.md](BUILDER.md) | Building a game on a computer: Peanuts Native Builder on Windows, the script on macOS and Linux |
 | [INCREMENTAL-BUILD.md](INCREMENTAL-BUILD.md) | A build that takes what it can from earlier builds of the same game |
 | [NSP-DIRECT.md](NSP-DIRECT.md) | Building and playing straight from NSP or XCI dumps |
