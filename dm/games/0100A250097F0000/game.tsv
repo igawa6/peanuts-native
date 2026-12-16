@@ -44,7 +44,7 @@ shader_groups	GlobalShaderCache=global #Engine/=engine #RED/=game
 shader_note	DRAGON BALL FighterZ shaders
 
 # ---- Aspect ratio ----
-# Game settings > Aspect ratio (dm/games/README.md "Aspect ratio without a variant"): the game renders at the picture's shape (dm/host/android/dbfz_aspect.c, patches.tsv OBS_DBFZ_RES):
+# Game settings > Aspect ratio (dm/games/README.md "Aspect ratio without a variant"): the game renders at the picture's shape (dm/mods/dbfz/dbfz_aspect.c, patches.tsv OBS_DBFZ_RES):
 # Unreal's r.SetRes width becomes the shape times the height (1920x1440 docked at a taller shape, 2520x1080 at 21:9), so the render targets and the HUD's anchors follow
 # the screen. Taller: the cameras keep their horizontal reach and the UI follows the window's top and bottom (the ue_ui rows below). Wider: the cameras keep their
 # 16:9 height of view (more of the stage at the sides; the walls are the game's own), the battle HUD's own anchors reach the sides, menus keep their centred 16:9
