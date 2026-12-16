@@ -7,6 +7,10 @@ comments already in the code stay; leave them as they are. Read `PEANUTS.md` at 
 Peanuts code hooked into the files that came from Banana Native is recorded in [hooks.md](peanuts-docs/development/hooks.md), and the
 day-by-day status log of what's been built and verified on the Thor is [status-log.md](peanuts-docs/project/status-log.md).
 
+Setting up: clone the repository and run `sh scripts/install-hooks.sh` once. A clone without the three large generated tables of
+each game is 230 MB on disk instead of 1,056 MB, and is enough for most changes that add or change no game's tables:
+[light-clone.md](peanuts-docs/development/light-clone.md).
+
 ## Reporting a problem
 
 Open an issue with the form that fits the problem: it asks for what a problem is traced with, the log of the run among
