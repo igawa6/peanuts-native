@@ -36,37 +36,39 @@ int main(void) {
     tex_t texture = {.serial = 42, .d.target = NVN_TEXTURE_TARGET_BUFFER};
     view_t image_view = {.set_target = 1, .target = 2};
     view_t buffer_view = {.set_target = 1, .target = NVN_TEXTURE_TARGET_BUFFER};
-    treg(id, &texture, NULL, 0);
+    treg(id, &texture, NULL, 0, 7);
     assert(vka_tex_id_is_buffer(id));
     assert(treg_lookup(id)->t.serial == 42 && treg_lookup(id)->pgen == 7 && g_gpu_end == id + 1);   // PEANUTS(upstream-candidate)
     assert(atomic_load(&g_tver[id]) == 1 && g_ntd == 1);
-    treg(id, NULL, NULL, 0);
+    treg(id, NULL, NULL, 0, 7);
     assert(!vka_tex_id_is_buffer(id));
     treg_ent cleared = {0};
     assert(memcmp(treg_lookup(id), &cleared, sizeof cleared) == 0);   /* PEANUTS(upstream-candidate) */
     assert(atomic_load(&g_tver[id]) == 2 && g_ntd == 1 && g_tdflag[id]);
     // A view overrides a live texture's target, but cannot make a NULL registration live.
-    treg(id, &texture, &image_view, 1);
+    treg(id, &texture, &image_view, 1, 7);
     assert(!vka_tex_id_is_buffer(id) && treg_lookup(id)->img && treg_lookup(id)->has_v);   // PEANUTS(upstream-candidate)
     texture.d.target = 2;
-    treg(id, &texture, &buffer_view, 0);
+    treg(id, &texture, &buffer_view, 0, 7);
     assert(vka_tex_id_is_buffer(id));
-    treg(id, NULL, &buffer_view, 1);
+    treg(id, NULL, &buffer_view, 1, 7);
     assert(!vka_tex_id_is_buffer(id));
     assert(memcmp(treg_lookup(id), &cleared, sizeof cleared) == 0);   /* PEANUTS(upstream-candidate) */
     assert(atomic_load(&g_tver[id]) == 5);
     // Clearing a never-registered ID, and rejecting IDs outside the table.
-    treg(id + 1, NULL, NULL, 1);
+    treg(id + 1, NULL, NULL, 1, 7);
     assert(!vka_tex_id_is_buffer(id + 1) && g_ntd == 2);
-    treg(-1, NULL, NULL, 0);
+    treg(-1, NULL, NULL, 0, 7);
     // PEANUTS(upstream-candidate): an ID of a later full-size pool is kept on the CPU side only: looked up, never dirtied or versioned
-    treg(1 << 20, NULL, NULL, 0);
+    treg(1 << 20, NULL, NULL, 0, 7);
     texture.d.target = NVN_TEXTURE_TARGET_BUFFER; texture.serial = 43;
-    treg((1 << 20) + 5, &texture, NULL, 0);
+    treg((1 << 20) + 5, &texture, NULL, 0, 7);
     assert(treg_lookup((1 << 20) + 5)->t.serial == 43 && vka_tex_id_is_buffer((1 << 20) + 5) && !treg_lookup((1 << 20) + 6)->t.serial);
     assert(g_ntd == 2 && g_gpu_end == id + 2);
-    treg(TREG_PAGES * TREG_PAGE, &texture, NULL, 0);
+    treg(TREG_PAGES * TREG_PAGE, &texture, NULL, 0, 7);
     assert(!treg_lookup(TREG_PAGES * TREG_PAGE)->t.serial);
+    treg(id, &texture, NULL, 0, 9);   // PEANUTS: the pool's generation is the one the game registered with (DM_VK_WORKER_REG), not looked up again
+    assert(treg_lookup(id)->pgen == 9);
     for (int i = 0; i < TREG_PAGES; i++) free(g_tpage[i]);
     free(g_tdirty); free(g_tdflag); free(g_tver); free(g_tisbuf);
     return 0;
