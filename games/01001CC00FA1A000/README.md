@@ -116,7 +116,7 @@ The 26 add-ons of the game (20 with songs, costumes and movies; 6 that hold only
 
 Seen only in DLC songs:
 
-- Butterfly on Your Right Shoulder -39's Giving Day Edition-: short dark dashes on the LED screen behind the singers, at times, most in the song's last shot (about 190 s); still when the camera is still, like depth fighting. Also on the Motorola Signature, on Turnip T30 and on the Qualcomm driver, and with the GPU hang fix. The game never sets NVN's depth mode, so its depth goes through the conversion from NVN's default range; a host option that makes the viewport do that conversion, not the vertex module, cleared the last shot on both phones but not every shot. Not taken further.
+- Butterfly on Your Right Shoulder -39's Giving Day Edition-: short dark dashes on the LED screen behind the singers, at times, most in the song's last shot (about 190 s); still when the camera is still, like depth fighting. Also on the Motorola Signature, on Turnip T30 and on the Qualcomm driver, and with the GPU hang fix. The game never sets NVN's depth mode, so its depth goes through the conversion from NVN's default range; that is the likely place, not proven.
 - Gaikotsu Gakudan to Riria: the stage, a movie, falls behind on the S20 FE (Movies).
 
 ## Open
