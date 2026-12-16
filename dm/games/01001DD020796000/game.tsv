@@ -1,0 +1,36 @@
+# Game profile of The Expanse: A Telltale Series - Deluxe Edition (Switch, base game 1.0.0 = v0)
+# Format: see dm/games/README.md
+# Deck Nine / Telltale, Unreal Engine 4 (IoStore containers beside .pak archives, Oodle), Wwise, SDK 17.5.8, NVN; subsdk0 is the movie module (.mp4 cinematics).
+# The shaders are Unreal's global shader cache in pakchunk0-Switch.pak and material shaders inline in the six paks' IoStore containers, decoded with the ooz worker (shader_split.py).
+
+# ---- Identity ----
+title_id	01001DD020796000
+program_id	01001DD020796000
+
+# ---- App ----
+name	The Expanse: A Telltale Series - Deluxe Edition
+ipa	TheExpanseATelltaleSeriesDeluxeEdition.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	1.0.0	main=5e86684668ef555975a39c536bf1eb8a	subsdk0=29b829cc3bb8021bbd447c98f71a66f2	sdk=71b1a025aa30641a53aa4fc53ca742a6
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Artemis/Content/Paks/pakchunk0-Switch.ucas
+zip_store	.mp4:.pak:.ttf:.ucas
+
+# ---- Memory ----
+# Unreal: nninitStartup reserves a 62 GB address region and its FMallocBinned3 takes 37 GB of it, so a 64 GB alias region for the bring-up on the Mac. The rewriter cuts the allocator in any Unreal 4 / 5 main (dm/tools/ue_malloc.py) and gives the region what the alias region has room for (dm/tools/ue_region.py), so an iPhone takes a smaller guest block, as Octopath Traveler 0's profile (docs/reference/memory.md)
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 80 MB of system resource
+sys_resource	0x5000000
+
+# ---- Shader split ----
+shader_note	The Expanse: A Telltale Series - Deluxe Edition shaders
