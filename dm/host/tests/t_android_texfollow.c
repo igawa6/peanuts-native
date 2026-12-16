@@ -55,6 +55,14 @@ int main(void) {
     CHECK(!vka_tf_first_shape(NVN_TEXTURE_FLAGS_SPARSE, CP, 1, 0, 1, 0), "SPARSE");
     CHECK(!vka_tf_first_shape(0, NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS, 1, 0, 1, 0), "CPU_NO_ACCESS pool");
     CHECK(!vka_tf_first_shape(0, CP | NVN_MEMORY_POOL_FLAGS_VIRTUAL, 1, 0, 1, 0), "virtual pool");
+    // the IMAGE flag, for a game whose tex_dirty_upload is in force (Tears of the Kingdom's effect textures)
+    CHECK(vka_tf_first_image(NVN_TEXTURE_FLAGS_IMAGE, CP, 1, 0, 1), "a sampled IMAGE texture in a cached pool");
+    CHECK(!vka_tf_first_image(0, CP, 1, 0, 1), "no IMAGE flag: vka_tf_first_shape's");
+    CHECK(!vka_tf_first_image(NVN_TEXTURE_FLAGS_IMAGE, CP, 1, 0, 0), "a first use as a shader image");
+    CHECK(!vka_tf_first_image(NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_LINEAR, CP, 1, 0, 1), "a linear IMAGE texture");
+    CHECK(!vka_tf_first_image(NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE, CP, 1, 0, 1), "COMPRESSIBLE as well");
+    CHECK(!vka_tf_first_image(NVN_TEXTURE_FLAGS_IMAGE, NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS, 1, 0, 1), "IMAGE in a CPU_NO_ACCESS pool");
+    CHECK(!vka_tf_first_image(NVN_TEXTURE_FLAGS_IMAGE, CP, 1, 1, 1), "IMAGE with a packaged layout");
 
     // the range set
     vka_gwr s = {0};

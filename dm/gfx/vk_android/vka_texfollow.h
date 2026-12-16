@@ -33,6 +33,12 @@ static inline int vka_tf_first_shape(unsigned texflags, unsigned poolflags, int 
     if (texflags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_SPARSE)) return 0;
     return !(poolflags & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_VIRTUAL));
 }
+// The same for a texture with the IMAGE flag, which vka_tf_first_shape leaves out because a shader may write it. One whose first use is a sample is the CPU's until a GPU write
+// takes it (gpu_owned ends the tracking). Asked only where the profile's tex_dirty_upload is in force. A linear texture is tracked on a path of its own
+static inline int vka_tf_first_image(unsigned texflags, unsigned poolflags, int has_pool, int has_layout, int sampled) {
+    const unsigned linear = NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET;
+    return (texflags & NVN_TEXTURE_FLAGS_IMAGE) && !(texflags & linear) && vka_tf_first_shape(texflags & ~(unsigned)NVN_TEXTURE_FLAGS_IMAGE, poolflags, has_pool, has_layout, sampled, 0);
+}
 
 // A followed image is uploaded again after a CPU write: no GPU write over its storage came after its last upload (gpu_over: the newest GPU-write epoch of the images over
 // its storage, 0 none; up: the epoch counter at its last upload)
