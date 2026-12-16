@@ -1357,6 +1357,14 @@ The collector also reads `.nrolz` containers, which Super Mario Sunshine 1.1.4 u
 - **Symptom:** gRPC in Nintendo's online library (NPLN) aborts at startup (`main+0x21f0c7c`) because its poll engine's initializer (`main+0x21f1280`) finds no wakeup fd while socket calls fail offline.
 - **Cause:** `nn::socket::EventFd` is Linux's `eventfd` exposed through the bsd service. As a local counter it does not require an active network session, but the offline cut had failed all socket calls indiscriminately.
 - **Fix:** implement eventfd counters (descriptors 512..575) directly in `dm/host/hle_net.c`: tracking counts, nonblocking modes and semaphore semantics with `pthread_cond_timedwait` for poll/select.
+
+### Process-local UDP loopback works offline
+
+- **Symptom:** starting a single-player campaign in Divinity: Original Sin 2 stalls on the loading screen with an empty progress bar because RakNet's startup self-test fails to create and exchange a 4-byte local UDP datagram.
+- **Cause:** on hardware, Horizon's BSD service allows IPv4 UDP sockets to bind wildcard/loopback addresses and exchange datagrams locally even when offline. Failing `Socket(AF_INET, SOCK_DGRAM, ...)` unconditionally blocked engines that rely on local UDP loopback between their own threads.
+- **Fix:** implement process-local IPv4 UDP loopback (descriptors 576..639, above `pn_net.c` 3..511, co-op 256..319 and eventfds 512..575) in `dm/host/hle_net.c` / `hle_net.h` and wire the plain SDK aliases in `hle_offline.c` (ported from `seedds/nxnative` commit `72047f1a`, MIT). No host socket is opened; remote IPv4 addresses, TCP and IPv6 still return `ENETDOWN`, co-op virtual sockets keep precedence when `DM_COOP` is active, and blocking waits keep `dm_thread_native_wait` brackets.
+- **Check:** `dm/host/tests/t_net_loopback.c`, `t_net_eventfd.c` and `t_net_coop.c`.
+- **Found on:** Divinity: Original Sin 2 - Definitive Edition (`010027400CDC6000`).
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md).
 
 ### An asynchronous play report opens prepo:u
