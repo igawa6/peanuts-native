@@ -313,7 +313,11 @@ static int player_of(uint32_t id) {   // the reported player on npad id; -1 when
 // (styles_now), so no game is left without input.
 static _Atomic int g_styles_set;
 static int styles_set(void) { return atomic_load(&g_styles_set); }
-static uint32_t style_for_player(uint32_t id, int p) { return p < 0 || !styles_set() ? 0 : id == NPAD_HANDHELD ? STYLE_HANDHELD : STYLE_FULLKEY; }   // PEANUTS: styles_set
+// PEANUTS: a numbered npad is a Pro Controller, unless the game's supported styles leave it out and have the Joy-Con pair: then it is the pair, as the console connects no
+// controller of a style the application does not take (Ben 10, styles 0x6 = Handheld and JoyDual: docked, it read no input at all from a full-key controller)
+static uint32_t g_styles_supported = 0xffffffffu;
+static uint32_t numbered_style(void) { return !(g_styles_supported & STYLE_FULLKEY) && (g_styles_supported & STYLE_JOYDUAL) ? STYLE_JOYDUAL : STYLE_FULLKEY; }
+static uint32_t style_for_player(uint32_t id, int p) { return p < 0 || !styles_set() ? 0 : id == NPAD_HANDHELD ? STYLE_HANDHELD : numbered_style(); }   // PEANUTS: styles_set
 static uint32_t style_of(uint32_t id) { return style_for_player(id, player_of(id)); }
 static int32_t ax(uint64_t v, int i) { return (int16_t)(v >> (16 * i)); }
 static int32_t pick(int32_t a, int32_t b) { return (a < 0 ? -a : a) >= (b < 0 ? -b : b) ? a : b; }   // whichever of two sources is deflected more
@@ -606,7 +610,6 @@ HLE_FORCE("_ZN2nn3hid22SetSupportedNpadIdTypeEPKjm", "supported controller ids; 
     note_merged();
     usable_changed();   // controllers on players the game no longer reads move to free ones it reads
 }
-static uint32_t g_styles_supported = 0xffffffffu;
 HLE_FORCE("_ZN2nn3hid24SetSupportedNpadStyleSetENS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "supported controller styles; the host records them and picks the reported style from them", void, h_hid_SetStyles, uint32_t styles) {
     if (styles != g_styles_supported) LOG("hid supported controller styles %#x", styles); g_styles_supported = styles;
     if (styles) styles_now("the game set its supported styles");   // PEANUTS
@@ -911,11 +914,11 @@ HLE_FORCE("_ZN2nn3hid22GetSixAxisSensorStatesEPNS0_18SixAxisSensorStateEiRKNS0_1
           int, h_hid_SixStates, SixAxisState *out, int n, const uint32_t *h) {
     { static _Atomic int said; if (n > 0 && !atomic_exchange(&said, 1)) LOG("hid: the game reads %d six-axis state%s at a time%s", n, n == 1 ? "" : "s", n == 1 ? "" : " (each the sample of its time)"); }   // PEANUTS: once, for a motion report
     return six_states(out, n, *h); }
-// Vibration handles: byte 0 = SDK style index (FullKey 3, Handheld 4), byte 1 = npad id, byte 2 = motor.
+// Vibration handles: byte 0 = SDK style index (FullKey 3, Handheld 4, JoyDual 5), byte 1 = npad id, byte 2 = motor.
 // See libnx hid.c _hidGetVibrationDeviceHandles. Only the styles this host connects are exposed.
 static uint32_t vib_targets(uint32_t h) {
     unsigned type = h & 0xff, id = h >> 8 & 0xff, motor = h >> 16 & 0xff;
-    if (h >> 24 || motor > 1 || (type != 3 && type != 4)) return 0;
+    if (h >> 24 || motor > 1 || type < 3 || type > 5) return 0;
     int p = player_of(id);
     if (style_for_player(id, p) != (1u << (type - 3))) return 0;
     return dm_haptics_available() & (p == 0 ? 1u | merged_players() : 1u << p);
@@ -955,7 +958,8 @@ HLE_FORCE("_ZN2nn3hid25GetVibrationDeviceHandlesEPNS0_21VibrationDeviceHandleEiR
         if (getenv("DM_RUMBLE_LOG") && id) LOG("rumble: game asked for vibration handles of npad %u style %#x: none (connected style %#x, rumble %s)", *id, style, style_of(*id), dm_haptics_enabled() ? "on" : "off");
         return 0;
     }
-    uint32_t base = (*id << 8) | (*id == NPAD_HANDHELD ? 4u : 3u);
+    // PEANUTS: the style index of the controller connected there (a Joy-Con pair is 5), as on the console: with 3 for the pair, vib_targets dropped every handle and its rumble went nowhere
+    uint32_t cs = style_of(*id), base = (*id << 8) | (cs == STYLE_HANDHELD ? 4u : cs == STYLE_JOYDUAL ? 5u : 3u);
     int count = n < 2 ? n : 2;
     for (int i = 0; i < count; i++) h[i] = base | (uint32_t)i << 16;
     if (getenv("DM_RUMBLE_LOG")) LOG("rumble: game asked for vibration handles of npad %u style %#x: %d, first %#x", *id, style, count, h[0]);

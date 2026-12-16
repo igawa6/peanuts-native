@@ -103,6 +103,14 @@ static void t_npads(void) {
     CHECK(g_signals == 1, "setting the styles again signals nothing");
     g_signals = 0; g_mode = 1; dm_hid_opmode_changed();
     CHECK(g_signals == 2 && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && h_hid_GetStyle(&(uint32_t){NPAD_HANDHELD}) == 0, "a change of operation mode signals No1's and Handheld's style events");
+    // PEANUTS: a game that takes the Joy-Con pair but no full-key controller gets the pair on its numbered npads (Ben 10: Handheld and JoyDual)
+    h_hid_SetStyles(STYLE_HANDHELD | STYLE_JOYDUAL);
+    atomic_store(&g_pad_btn[0], 1);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL && buttons_of(0, STYLE_JOYDUAL) == 1 && buttons_of(0, STYLE_FULLKEY) == 0, "no full-key support: No1 is a Joy-Con pair and its buttons read");
+    h_hid_SetStyles(STYLE_FULLKEY | STYLE_JOYDUAL);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY, "with full-key support No1 stays a full-key controller");
+    atomic_store(&g_pad_btn[0], 0);
+    h_hid_SetStyles(0xffffffffu);
     atomic_store(&g_styles_set, 0); g_signals = 0;   // a game that never sets its styles
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == 0 && buttons_of(0, STYLE_FULLKEY) == 0 && g_signals == 1 && g_signalled == ev0 && h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY,
           "a state read without supported styles reports the controllers from then on");
@@ -446,6 +454,14 @@ static void t_vibration(void) {
     CHECK(vibration_calls == 1 && vibration[0].motor[0].amplitude_low == 0.1f && vibration[0].motor[1].amplitude_low == 0.6f, "HID batch publishes one complete pair");
     h_hid_InitVib(&h[0]);
     CHECK(dm_haptics_actual(0, 0).amplitude_low == 0 && dm_haptics_actual(0, 1).amplitude_low == 0.6f, "initializing one motor leaves its partner intact");
+    // PEANUTS: a Joy-Con pair on No1 (a game without full-key support) has handles of its own style index, 5, and its rumble reaches the player
+    h_hid_SetStyles(STYLE_HANDHELD | STYLE_JOYDUAL);
+    CHECK(!h_hid_VibHandles(h, 2, &id, STYLE_FULLKEY), "Joy-Con pair: no full-key motors");
+    CHECK(h_hid_VibHandles(h, 2, &id, STYLE_JOYDUAL) == 2 && h[0] == 5 && h[1] == 0x10005, "Joy-Con pair SDK vibration handles: style 5, npad 0, motors 0 and 1");
+    memset(&vibration[0], 0, sizeof vibration[0]); h_hid_SendVib(&h[1], &v);
+    CHECK(!memcmp(&vibration[0].motor[1], &v, sizeof v) && h_hid_VibMounted(&h[0]) && !h_hid_VibMounted(&(uint32_t){3}), "Joy-Con pair rumble reaches player 1; a full-key handle is not mounted");
+    h_hid_SetStyles(STYLE_FULLKEY | STYLE_JOYDUAL);
+    CHECK(h_hid_VibHandles(h, 2, &id, STYLE_FULLKEY) == 2 && h[0] == 3 && !vib_targets(5), "full-key support back: style 3 again, the pair's handle not valid");
     ids((uint32_t[]){0, NPAD_HANDHELD}, 2);
     h_hid_SendVib(&h[0], &v);
     CHECK(dm_haptics_actual(1, 0).amplitude_low == 0.25f, "one-player rumble reaches controllers whose input is merged into player 1");
