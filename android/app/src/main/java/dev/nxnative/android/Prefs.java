@@ -68,7 +68,8 @@ final class Prefs {
             if (e == null) e = sp.edit();
             int v; try { v = sp.getInt(k, 0); } catch (ClassCastException x) { v = 0; }
             String id = k.startsWith("xbox_buttons@") ? k.substring("xbox_buttons@".length()) : null;
-            String map = id == null ? padMap(c) : padMap(c, id);
+            // Migrate against the old app and player settings before any profile default applies.
+            String map = id == null ? padMap(c) : sp.getString(gameKey("pad_map", id), padMap(c));
             if (v == 2 && map.isEmpty()) e.putString(id == null ? "pad_map" : gameKey("pad_map", id), "BUTTON_A=A,BUTTON_B=B");
             e.remove(k);
         }
@@ -88,9 +89,20 @@ final class Prefs {
     static void padMapDefault(Context c, String spec) { of(c).edit().putString("pad_map", spec == null ? "" : spec).commit(); }
     /** PEANUTS: "Reset to default" forgets the saved mapping, so the app's own default applies again (the Peanuts app's named map; "" elsewhere, as before) */
     static void padMapReset(Context c) { of(c).edit().remove("pad_map").commit(); }
-    static String padMap(Context c, String titleId) { return of(c).getString(gameKey("pad_map", titleId), padMap(c)); }
+    static String padMap(Context c, String titleId) {
+        SharedPreferences sp = of(c);
+        String saved = sp.getString(gameKey("pad_map", titleId), null);
+        if (saved != null) return saved;
+        String profile = profilePadMap(c, titleId);
+        return profile.isEmpty() ? padMap(c) : profile;
+    }
+    static String profilePadMap(Context c, String titleId) {
+        if (of(c).contains("pad_map")) return "";
+        Profile p = Profile.of(titleId);
+        return p == null ? "" : p.padMap;
+    }
     static boolean ownPadMap(Context c, String titleId) { return of(c).contains(gameKey("pad_map", titleId)); }
-    /** null: back to Default (follows Settings) */
+    /** null restores the default from Settings or the game profile. */
     static void padMap(Context c, String titleId, String spec) { put(c, gameKey("pad_map", titleId), spec); }
 
     /** Game settings › Display (per game): false = Fit (keep aspect, letterboxed; the default), true = Stretch to screen (DM_VK_STRETCH=1: the picture fills the display) */
