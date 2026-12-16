@@ -105,3 +105,9 @@ uint32_t *vka_spv_lower_addr64(vka_addr64_res *lo, const uint32_t *spv, size_t n
 // Whether every module made goes through vka_spv_lower_addr64: sw the DM_VK_I64_ADDR_LOWER value (-1 unset, 0 off, else on), has_int64 the device's shaderInt64
 static inline int vka_spv_addr64_wanted(int sw, int has_int64) { return sw < 0 ? !has_int64 : sw != 0; }
 // PEANUTS end
+
+// PEANUTS begin: a flipbook's cell offset read as whole cells (vka_spvpatch.c vka_spv_cell_floor): each load of float component `comp` of vec4 `vec` of the uniform block at
+// set 0 binding `binding` becomes floor(x * cells + 1/1024) / cells. A malloc'd copy (*out_nw words; *sites the loads rewritten); NULL with err empty when the module reads
+// no such component, NULL with the reason in err when it cannot be rewritten
+uint32_t *vka_spv_cell_floor(const uint32_t *w, size_t nw, uint32_t binding, uint32_t vec, uint32_t comp, uint32_t cells, size_t *out_nw, int *sites, char *err, size_t errn);
+// PEANUTS end

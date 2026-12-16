@@ -15,6 +15,7 @@
 #define DM_PROFILE_MESH_PREPASS_CUT_CAP 64
 #define DM_PROFILE_FPS_STEPS_CAP 8
 #define DM_PROFILE_DRS_CTL_CAP 8
+#define DM_PROFILE_SPV_CELL_FLOOR_CAP 16
 
 // Natural C alignment, not packed (found in review: #pragma pack(1) let call sites take a typed pointer into an unaligned uint64_t field -
 // UB even though AArch64 tolerates the actual load). gen_runtime_profile.py's Packer mirrors these same alignment rules field by field when it writes a
@@ -29,6 +30,8 @@ typedef struct { char build[48]; uint64_t params, pick, budget, preset; } dm_pf_
 // Field names match dm/host/hle_fpslock.c's own steps_row_t exactly (ptr_off, mode, count, nderef, deref), so DM_RUNTIME_PROFILE's lock_find() can point
 // its local steps_row_t-shaped pointer straight at g_profile.fps_steps without a field-by-field translation at that call site.
 typedef struct { char build[48]; uint64_t ptr_off; uint32_t mode, count; uint32_t nderef; uint64_t deref[3]; } dm_pf_fps_steps_t;
+
+typedef struct { uint64_t key; uint32_t binding, vec4, comp, cells; } dm_pf_spv_cell_floor_t;
 
 // One title's profile, loaded once at host start (nxhost_main, before anything else reads it) from DM_PROFILE_PATH (profile_rt_load).
 // Field names mirror DM_GAME_* macro names lower-cased; dm/peanuts/profile/game_profile_generic.h is what call sites actually see
@@ -109,6 +112,8 @@ typedef struct {
     uint32_t depth_mode;   // PEANUTS: game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch's shader parts)
     uint32_t mem_fileback;   // game.tsv mem_fileback on (vka_mem.c fb_kinds)
     uint32_t pool_giveback_async;   // game.tsv pool_giveback async (vka_mem.c giveback_async)
+    uint32_t nspv_cell_floor;
+    dm_pf_spv_cell_floor_t spv_cell_floor[DM_PROFILE_SPV_CELL_FLOOR_CAP];
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 

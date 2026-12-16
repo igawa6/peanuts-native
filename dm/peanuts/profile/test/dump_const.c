@@ -55,6 +55,7 @@ int main(void) {
     printf("nfps_steps=%d\n", (int)DM_GAME_NFPS_STEPS);
     printf("ndrs_ctl=%d\n", (int)DM_GAME_NDRS_CTL);
     printf("push_desc_qcom_old_off=%d\n", (int)DM_GAME_PUSH_DESC_QCOM_OLD_OFF);
+    printf("nspv_cell_floor=%d\n", (int)DM_GAME_NSPV_CELL_FLOOR);
     printf("avc_low_latency=%d\n", (int)DM_GAME_AVC_LOW_LATENCY);
     printf("movie_nv12_colorspace=%d\n", (int)DM_GAME_MOVIE_NV12_COLORSPACE);
     printf("sb_gw=%d\n", (int)DM_GAME_SB_GW);

@@ -47,6 +47,7 @@ SCALAR = {
     'ROMFS_SUBST': ('romfs_subst', 'str'), 'NWINDOW_FN': ('nwindow_fn', 'int'), 'NSUBGROUP_ONE_LANE': ('nsubgroup_one_lane', 'int'),
     'NMESH_VEGETATION_CUT': ('nmesh_vegetation_cut', 'int'), 'NMESH_PREPASS_CUT': ('nmesh_prepass_cut', 'int'), 'NFPS_STEPS': ('nfps_steps', 'int'),
     'NDRS_CTL': ('ndrs_ctl', 'int'), 'PUSH_DESC_QCOM_OLD_OFF': ('push_desc_qcom_old_off', 'int'),
+    'NSPV_CELL_FLOOR': ('nspv_cell_floor', 'int'),
     'AVC_LOW_LATENCY': ('avc_low_latency', 'int'),   # PEANUTS: movie_avc_android.c (game.tsv avc_low_latency)
     'MOVIE_NV12_COLORSPACE': ('movie_nv12_colorspace', 'int'),   # PEANUTS: hle_movie.c (game.tsv movie_nv12_colorspace)
     'SB_GW': ('sb_gw', 'int'),   # PEANUTS: vka_draw.c stage_writes (game.tsv sb_gw)
@@ -67,7 +68,7 @@ PRESENCE = {}   # none today: the NVN API version (once device_api) follows the 
 # ARRAY: macros used upstream only as a `static const T x[] = DM_GAME_FOO;` initializer - the eight sites game_profile_generic.h leaves undefined
 # on purpose (see its header comment). Each needs its own literal parser (the C-literal shapes are fixed by game.py, checked against game.py's own
 # tests by check-all below) and a fixed-capacity encoder matching profile_rt.h.
-ARRAY_NAMES = {'MODULES', 'DISPLAY_VERSIONS', 'WINDOW_FN', 'SUBGROUP_ONE_LANE', 'MESH_VEGETATION_CUT', 'MESH_PREPASS_CUT', 'FPS_STEPS', 'DRS_CTL'}
+ARRAY_NAMES = {'MODULES', 'DISPLAY_VERSIONS', 'WINDOW_FN', 'SUBGROUP_ONE_LANE', 'MESH_VEGETATION_CUT', 'MESH_PREPASS_CUT', 'FPS_STEPS', 'DRS_CTL', 'SPV_CELL_FLOOR'}
 
 KNOWN = set(SCALAR) | set(PRESENCE) | ARRAY_NAMES
 FIELD_MACRO = {f: m for m, (f, _) in SCALAR.items()}   # struct field -> macro name
@@ -105,6 +106,7 @@ LAYOUT = [
     ('depth_mode', 'u32'),   # PEANUTS
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
+    ('nspv_cell_floor', 'u32'), ('spv_cell_floor', 'row[16]:u64+u32x4'),   # PEANUTS
 ]
 
 
@@ -200,6 +202,15 @@ def parse_mesh_prepass_cut(rhs, n):
     return out
 
 
+def parse_spv_cell_floor(rhs, n):
+    if n == 0: return []
+    out = []
+    for row in split_top(unbrace(rhs))[:n]:
+        p = split_top(unbrace(row))
+        out.append((as_int(p[0]), as_int(p[1]), as_int(p[2]), as_int(p[3]), as_int(p[4])))
+    return out
+
+
 def parse_fps_steps(rhs, n):
     if n == 0: return []
     out = []
@@ -223,7 +234,7 @@ def parse_drs_ctl(rhs, n):
 # unaligned uint64_t field, UB even though AArch64 tolerates the actual load). Packer mirrors the C compiler's own layout rules (each field aligned to its
 # own size, a struct's size rounded up to its own largest member alignment, so an array of structs has uniform stride) - the one thing that must stay in
 # step with profile_rt.h's field order by hand; DM_PROFILE_LAYOUT_SIZE (schema_stamp) and the _Static_assert in profile_rt.c catch the two drifting apart.
-CAPS = dict(modules=8, display_versions=16, window_fn=8, subgroup_one_lane=16, mesh_vegetation_cut=128, mesh_prepass_cut=64, fps_steps=8, drs_ctl=8)
+CAPS = dict(modules=8, display_versions=16, window_fn=8, subgroup_one_lane=16, mesh_vegetation_cut=128, mesh_prepass_cut=64, fps_steps=8, drs_ctl=8, spv_cell_floor=16)
 
 
 def pad(s, n):
@@ -263,6 +274,12 @@ def row_window_fn(build, wfn, hfn, w, h):
 def row_mesh_prepass_cut(prepass, colour, mapv, has):
     p = Packer()
     for v in (prepass, colour, mapv, has): p.u64(v)
+    return p.finish()
+
+
+def row_spv_cell_floor(key, binding, vec4, comp, cells):
+    p = Packer(); p.u64(key)
+    for v in (binding, vec4, comp, cells): p.u32(v)
     return p.finish()
 
 
@@ -330,7 +347,7 @@ def build_profile_bytes(g, modules_override=None):
                             (as_int(val('NWINDOW_FN')), CAPS['window_fn'], 'window_fn'), (as_int(val('NSUBGROUP_ONE_LANE')), CAPS['subgroup_one_lane'], 'subgroup_one_lane'),
                             (as_int(val('NMESH_VEGETATION_CUT')), CAPS['mesh_vegetation_cut'], 'mesh_vegetation_cut'),
                             (as_int(val('NMESH_PREPASS_CUT')), CAPS['mesh_prepass_cut'], 'mesh_prepass_cut'), (as_int(val('NFPS_STEPS')), CAPS['fps_steps'], 'fps_steps'),
-                            (as_int(val('NDRS_CTL')), CAPS['drs_ctl'], 'drs_ctl')):
+                            (as_int(val('NDRS_CTL')), CAPS['drs_ctl'], 'drs_ctl'), (as_int(val('NSPV_CELL_FLOOR')), CAPS['spv_cell_floor'], 'spv_cell_floor')):
         if cnt > cap: sys.exit(f"gen_runtime_profile.py: {g.id}: {label} has {cnt} rows, past this script's fixed capacity {cap} (raise CAPS['{label}'] and the matching cap in profile_rt.h)")
 
     p = Packer()
@@ -393,6 +410,11 @@ def build_profile_bytes(g, modules_override=None):
     # Every simple scalar key appended to LAYOUT after drs_ctl: packed from the tables (macro found through SCALAR, width through LAYOUT), so a new key
     # needs no edit here. Its order in the profile.bin is its order in LAYOUT.
     for field, typ in LAYOUT[[n for n, _ in LAYOUT].index('drs_ctl') + 1:]:
+        if field == 'spv_cell_floor':
+            scf = parse_spv_cell_floor(val('SPV_CELL_FLOOR'), as_int(val('NSPV_CELL_FLOOR')))
+            zscf = row_spv_cell_floor(0, 0, 0, 0, 0)
+            b, a = pack_rows([row_spv_cell_floor(*r) for r in scf], CAPS['spv_cell_floor'], zscf); p.sub(b, a)
+            continue
         macro = FIELD_MACRO.get(field)
         problem = appended_field_problem(field, typ)
         if problem: sys.exit(f'gen_runtime_profile.py: {problem}')
@@ -440,6 +462,7 @@ ARRAY_DECL = {
     'mesh_prepass_cut': 'dm_pf_mesh_prepass_cut_t mesh_prepass_cut[DM_PROFILE_MESH_PREPASS_CUT_CAP]',
     'fps_steps': 'dm_pf_fps_steps_t fps_steps[DM_PROFILE_FPS_STEPS_CAP]',
     'drs_ctl': 'dm_pf_drs_ctl_t drs_ctl[DM_PROFILE_DRS_CTL_CAP]',
+    'spv_cell_floor': 'dm_pf_spv_cell_floor_t spv_cell_floor[DM_PROFILE_SPV_CELL_FLOOR_CAP]',
 }
 REGION_BEGIN = '// BEGIN GENERATED by dm/peanuts/profile/gen_runtime_profile.py c-regions (edit SCALAR/LAYOUT there, then run `c-regions --write`): '
 REGION_END = '// END GENERATED: '
@@ -512,6 +535,7 @@ FIXED_FIELDS = 57   # LAYOUT's fields up to and including drs_ctl
 
 def appended_field_problem(field, typ):
     """Why a field appended after drs_ctl cannot be packed by the loop in build_profile_bytes, or None"""
+    if field == 'spv_cell_floor': return None
     macro = FIELD_MACRO.get(field)
     if macro is None: return f'LAYOUT field {field} has no SCALAR row (add one: macro -> (field, kind))'
     if typ not in ('u32', 'u64'): return f'LAYOUT field {field} is {typ}: a key appended after drs_ctl is a number (u32 or u64); a string or array needs its own encoder'
