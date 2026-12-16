@@ -88,9 +88,21 @@ int nxin_pad_axis(nxin_pad *p, int axis, float v) {
     default: return 0;
     }
 }
+static int has_axis(const int *axes, int n, int a) { for (int i = 0; i < n; i++) if (axes[i] == a) return 1; return 0; }
 int nxin_pad_axes(nxin_pad *p, const int *axes, const float *v, int n) {
     int z = 0, used = 0;
     for (int i = 0; i < n; i++) z |= axes[i] == AA_Z || axes[i] == AA_RZ;
+    // RX / RY and Z / RZ but no trigger axis: Linux's xpad layout, which reaches the launcher unchanged through Android's Generic.kl when Android has no key layout for the
+    // pad ("Generic X-Box pad", #2707). RX / RY are the right stick and Z / RZ the triggers, centred axes that read -1 released: 0..1 here, as LTRIGGER / RTRIGGER
+    if (has_axis(axes, n, AA_RX) && has_axis(axes, n, AA_RY) && has_axis(axes, n, AA_Z) && has_axis(axes, n, AA_RZ) && !has_axis(axes, n, AA_LTRIGGER)
+        && !has_axis(axes, n, AA_RTRIGGER) && !has_axis(axes, n, AA_BRAKE) && !has_axis(axes, n, AA_GAS)) {
+        for (int i = 0; i < n; i++) {
+            if (axes[i] == AA_Z) { p->lt = (clamp1(v[i]) + 1) / 2; used = 1; }
+            else if (axes[i] == AA_RZ) { p->rt = (clamp1(v[i]) + 1) / 2; used = 1; }
+            else used |= nxin_pad_axis(p, axes[i], v[i]);
+        }
+        return used;
+    }
     for (int i = 0; i < n; i++) if (!(z && (axes[i] == AA_RX || axes[i] == AA_RY))) used |= nxin_pad_axis(p, axes[i], v[i]);
     return used;
 }
