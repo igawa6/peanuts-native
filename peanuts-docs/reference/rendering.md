@@ -21,6 +21,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Fix:** Publish the part count and next index in one atomic cursor. Each successful claim validates both fields. The owner waits for every claimed part to finish before replacing the descriptors. `dm/tools/tests/test_vka_upload_batch.py` forces the four-to-two transition.
 - **Found on:** Tape to Tape 1.0.0 bring-up. The host test confirmed the worker race in isolation. The cause of the Qualcomm presentation exits remains open.
 
+### An image atomic loses its handle through shared memory
+
+- **Symptom:** Prepare reports `Metal image atomics require a statically resolved image handle`. The diagnostic can also appear while preparing a Vulkan library.
+- **Cause:** A shader stores its NVN image handle in a field of a workgroup record. An atomic operation later takes the handle either directly from the constant buffer or through a load of that record. The translator could not resolve the shared-memory load.
+- **Fix:** Resolve the load to its constant-buffer word only when every possible write to the field supplies the same word. The pass checks word alignment, record stride, and address wraparound. It keeps the existing strict path when a write or another shader function could alias the field.
+- **Found on:** DRAGON QUEST VII Reimagined 1.2.0 for the Asian release (`0100505021440000`), compute shader `4c587d2ed1d5f5b0`. The [world-release profile](../../dm/games/0100A9D01C446000/README.md) lists the same shader key.
+
 ### Rotating texture pools select the wrong image
 
 - **Symptom:** A stationary dialog flashes rectangles and its font atlas alternates with a much smaller texture when the game rotates descriptor pools.
