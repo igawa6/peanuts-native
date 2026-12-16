@@ -1,0 +1,6 @@
+# Beyond Blue: LOD bias 4.0 (game: 1)
+# Edits values in a copy of the game's own file at the start; nothing is shipped.
+# A level that already has a better value keeps it.
+file Data/globalgamemanagers
+size 287284
+set 0x36cac f32 1.0 4.0
