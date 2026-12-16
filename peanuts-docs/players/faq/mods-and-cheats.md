@@ -119,6 +119,14 @@ While you play, the quick menu's **Mods** tab has the same switches. After a cha
 again with the mods as they are now: progress since your last save in the game is lost. See
 [the in-game menus](../Side-Panel-In-Game.md#mods).
 
+### Settings mods
+
+A settings mod changes values a Unity game keeps in its own files, such as its quality settings, without carrying a copy of those files. It is a mod folder with one file, `unity_settings.txt`, and the row reads **Settings**. The file names a file of the game (`file Data/globalgamemanagers`), optionally its size (`size <bytes>`), and the values to change (`set <offset> <i32|f32> <old> <new>`). A value changes only when the file holds the old one at that place, so a mod made for another version of the game does nothing.
+
+At each start the app copies each named file, applies the values of every mod that is on, and has the game read the copy. Your game files are not changed. When two mods that are on set the same place, the one higher in the list wins, so with Low, Medium and High versions of a setting, turn on one. This works for a game kept as a folder, not as one image file, and a settings mod's copy takes the place of a file mod's copy of the same file. A `unity_settings.txt` that cannot be read is refused when you add it; what the app skips at a start is in the run log (`unity settings:` lines).
+
+For an Unreal Engine game that keeps its quality settings in a config file inside its paks (Biomutant), the file is `ue_cvars.txt`: a patch pak name (`pak ...`), the config file in the paks (`file ...`) and the values (`r.Name=value`). At each start the app reads the game's own copy of that file, applies the values of every mod that is on and writes one small patch pak. Only a pak that is not encrypted can be read (`ue cvars:` lines in the run log).
+
 ### What is a build with mods?
 
 The build a mod with code needs. Mods of files and cheats apply to the game's normal build without one. A mod with code (an

@@ -1,0 +1,6 @@
+# Biomutant - Character Animation, Full Rate: every frame.
+# Animates every character and creature every frame, however far away. Unreal reduces the update rate of distant ones (a.URO.Enable); this turns that off. Costs CPU time.
+# A settings mod: its values are merged into the game's own device profile at the start (they stack with the other settings mods; of two tiers of one category the higher wins).
+pak Biomutant/Content/Paks/Biomutant-Switch_99_P.pak
+file Biomutant/Config/Switch/SwitchDeviceProfiles.ini
+a.URO.Enable=0

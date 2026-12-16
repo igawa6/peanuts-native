@@ -1,0 +1,7 @@
+# Biomutant - Textures, High: 1200 MB.
+# More texture detail kept in memory, so fewer blurry textures and less pop-in. The game keeps 400 MB.
+# A settings mod: its values are merged into the game's own device profile at the start (they stack with the other settings mods; of two tiers of one category the higher wins).
+pak Biomutant/Content/Paks/Biomutant-Switch_99_P.pak
+file Biomutant/Config/Switch/SwitchDeviceProfiles.ini
+r.Streaming.PoolSize=1200
+r.Streaming.MaxTempMemoryAllowed=90
