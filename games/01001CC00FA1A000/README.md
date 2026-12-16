@@ -48,6 +48,22 @@ Two faults of the host, each fixed by a profile key; before them the Sega logo s
 
 With both, the logo plays 136 pictures and stops, and the opening movie plays.
 
+### Song stages that are movies, on the Galaxy S20 FE
+
+About 33 songs play an H.264 movie for the whole song, with the singers drawn over it (from the decoders' lines in 471 plays of 251 songs). On the S20 FE the phone's video decoder (`OMX.qcom.video.decoder.avc`, Android 13) does not always keep up, and the stage then runs behind the singers. The game's own player catches up when the decoder is fast again, by showing the pictures faster.
+
+- Gaikotsu Gakudan to Riria (two 1280x720 movies at once) is the one where it shows. Measured in 9 plays at 60 fps, not recorded, as how late each stage picture was against the movie's first: in 4 the lateness rose by 3 to 8 s in the movie's heavier stretches (about 100-130 s, 160 s and 190 s into it) and fell again as the game caught up; in the other 5 (one of them with a host change that made it worse) the decoder ran at 0.4-0.7 times the movie's speed for long stretches, up to about 107 s behind. Which plays do that was not found. The player saw the same: the stage freezing, then speeding up.
+- Decorator (one 1280x720 movie): all its pictures every time, 2-6 ms each on average; the player saw the singers freeze for a moment before some cuts and slide a little on the platform. Not measured.
+- Not the cause, measured by that lateness: the GPU hang fix, the resolution, the runner's screenshots. A screen recording of the phone uses the same video hardware and makes it about twice as bad, so a film made on the phone overstates it. Tried in the host and no help: feeding the decoder ahead (worse), more packets inside the decoder, telling it the frame rate (60), and earlier, judged by picture counts only, its low latency mode, an operating rate and Android's software decoder (slower).
+- The Motorola Signature (`c2.qti.avc.decoder`, about 1.5 ms a picture) and the S20 held to 30 fps (6 ms) keep up.
+
+Left as it is. Two ways out, neither taken:
+
+- Frame rate cap 30 (the app's game setting): the stage keeps up on the S20, and the whole game runs at 30 fps. A workaround for a player who prefers the stage in time.
+- A software H.264 decoder in the host, on the CPU's big cores instead of the phone's video hardware: two 1280x720 movies at 60 fps should fit there. The host has none today (AV1 and VP8 / VP9 only): a new library and a host change, off by default behind a switch, in a pull request of its own.
+
+To recheck on another phone: play Gaikotsu at 60 fps and watch the stage's cuts against the singers'; the decoders' lines at the song's end (`destroyed: ... average N ms per packet`) with N well under 16.7 ms mean the decoder kept up.
+
 ## Ageage Again
 
 On this phone with Turnip the song's 3D scene loses small square blocks after each camera cut until it is black, at 60 fps and with no `[RED]` line. Seen on T30 and T31v2. The option **Missing blocks fix** (`DM_VK_TU_NO_LRZ_FC`, Turnip's LRZ fast clear off) is recommended on an Adreno 650 with Turnip; with it the song draws right on T30. It is a workaround: the cause is not found ([what was ruled out](../../../peanuts-docs/reference/rendering.md#blocks-of-the-scene-missing-with-turnips-lrz-fast-clear-android)). On ACUTE, which draws right either way, it costs nothing that can be told from the difference between two runs (GPU 11.0 and 12.4 ms a frame with it, 12.4 and 11.0 ms without).
@@ -89,6 +105,7 @@ Played by hand on Extreme without following (2026-12-13, Galaxy S20 FE, Turnip T
 ## Open
 
 - Everything in this note is from one player and, but for what "Tested on" says of the Motorola Signature, from one phone and one driver. The profile's keys for sound and movies and the missing blocks fix were made for this game and checked only with it; each one's reference page says how to recheck it and when it can go.
+- Movie stages on the S20 FE ("Song stages that are movies" under Movies): why some plays fall into the slow decoder state; Decorator's hitches at cuts, not measured.
 - GPU hangs on the Adreno 650: whether the cause is in Turnip or in the engine is not known; T30 and T31v2 could not be told apart (too rare to compare with a few plays).
 - The missing blocks fix is not needed on the Adreno 829: the player saw Ageage Again whole on T30 and T31v2 without it. No log of those runs was kept; the logs of the same session have the option off.
 - "Not responding" while loading on the Motorola Signature: needs Android's trace of the stop.
