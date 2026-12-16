@@ -106,6 +106,19 @@ The song and its notes keep real time whatever the frame rate: Two-Sided Lovers 
 
 Played by hand on Extreme without following (2026-12-13, Galaxy S20 FE, Turnip T30, phone speaker; one player's ear): no wavering heard, 72 and 74 % at 60 fps, 72 % with deliberate hitches, 73 % at 50 fps, 79 % at 57 fps with the key itself, with no drift felt.
 
+## DLC
+
+The 26 add-ons of the game (20 with songs, costumes and movies; 6 that hold only a key that unlocks) have no shaders of their own: each was read file by file, and the base's shaders are all loose `shader/*.bnsh` files. So the shader tables are the same with and without them, and the profile has nothing for them. Galaxy S20 FE, Turnip T31v2 and T30, 2026-12-13 to 16:
+
+- All 26: every song of the list (251: the 102 of the game and 149 of the DLC) played whole at least once; no "not in the shader library" line in the 231 logs with them; memory footprint at most 1,421 MiB.
+- None (`DM_AOC_OWNED=0`): five songs whole and the smoke route (Tested on).
+- Some (4 of 26, the add-ons 1, 2, 3 and 33 in the folder's list): the song list shows their songs and not the others'; Double Lariat whole at 60 fps.
+
+Seen only in DLC songs:
+
+- Butterfly on Your Right Shoulder -39's Giving Day Edition-: short dark dashes on the LED screen behind the singers, at times, most in the song's last shot (about 190 s); still when the camera is still, like depth fighting. Also on the Motorola Signature, on Turnip T30 and on the Qualcomm driver, and with the GPU hang fix. The game never sets NVN's depth mode, so its depth goes through the conversion from NVN's default range; a host option that makes the viewport do that conversion, not the vertex module, cleared the last shot on both phones but not every shot. Not taken further.
+- Gaikotsu Gakudan to Riria: the stage, a movie, falls behind on the S20 FE (Movies).
+
 ## Open
 
 - Everything in this note is from one player and, but for what "Tested on" says of the Motorola Signature, from one phone and one driver. The profile's keys for sound and movies and the missing blocks fix were made for this game and checked only with it; each one's reference page says how to recheck it and when it can go.
@@ -118,5 +131,5 @@ Played by hand on Extreme without following (2026-12-13, Galaxy S20 FE, Turnip T
 - Late frames: why two runs of one song differ (Akatsuki Arrival, 0.08 to 1.88 %).
 - Timing over Bluetooth or a headset: not judged.
 - Songs: every one not named above (the list has 102).
-- DLC.
+- Butterfly on Your Right Shoulder's dashes (under DLC): the cause is not proven.
 - Smoke route.
