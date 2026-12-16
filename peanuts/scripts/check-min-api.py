@@ -60,6 +60,16 @@ for out in dexdump(apk):
         if s is None: hits.setdefault(('?', cls, key), set()).add(cur)
         elif s > minsdk: hits.setdefault((s, cls, key), set()).add(cur)
 print('%d platform references checked against API %d' % (nref, minsdk))
+# Calls the code makes only behind a Build.VERSION.SDK_INT check, which this bytecode scan cannot see: (API level, the class that makes them). Checked by hand
+# against the source; keep it this narrow. RoomBrowser (and its inner classes) uses NsdManager's API 34 service-info callbacks only from follow(), which starts with
+# "if (Build.VERSION.SDK_INT < 34) return".
+GUARDED = [(34, 'dev/peanuts/local/RoomBrowser')]
+def guarded(k):
+    users = [x for x in hits[k] if x]
+    return bool(users) and all(any(k[0] <= api and x.split('$')[0] == cls for api, cls in GUARDED) for x in users)
+for k in [k for k in hits if k[0] != '?' and guarded(k)]:
+    print('guarded  API %d  %s.%s   used by %s' % (k[0], k[1], k[2], ', '.join(sorted(x for x in hits[k] if x))))
+    del hits[k]
 unknown = [k for k in hits if k[0] == '?']
 for k in sorted((k for k in hits if k[0] != '?'), key=lambda k: (-k[0], k[1])):
     print('API %d  %s.%s   used by %s' % (k[0], k[1], k[2], ', '.join(sorted(x for x in hits[k] if x)[:4])))
