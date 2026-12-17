@@ -1,4 +1,4 @@
-# kind: evidence  0100D250083B4000 shaders (provisional profile) (MonoGame MGFX in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
+# kind: evidence  Salt and Sanctuary shaders (MonoGame MGFX in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
 # column 5 records where each key first appears; no PC shader pairing supplied
 package	index	stage	dm_ctl_sha16	source
 ps_content.bin	0	pixel	120bdd85882cd3f2	/Content/fx/blast.xnb#MGFX@0x8d#0
