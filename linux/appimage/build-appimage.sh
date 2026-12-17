@@ -34,7 +34,7 @@ cp "$HERE/launcher.py" "$HERE/steam_shortcut.py" "$APPDIR/usr/share/banananative
 # (packer/make_ext_font.py, letters from the same Noto Sans; fontTools in a Python environment of its own under tools/). AppRun sets DM_FONT_DIR to them
 F="$APPDIR/usr/share/banananative/fonts"; mkdir -p "$F"
 cp "$ROOT/third_party/fonts/NotoSans-Regular-subset.ttf" "$F/standard.ttf"; cp "$ROOT/third_party/fonts/OFL.txt" "$F/OFL.txt"
-# PEANUTS(linux): begin pinned downloads (peanuts/docs/LINUX.md, "Pinned downloads"). Every failure stops the build with [RED] and an explicit exit
+# PEANUTS(linux): begin pinned downloads (peanuts-docs/development/LINUX.md, "Pinned downloads"). Every failure stops the build with [RED] and an explicit exit
 pin_ok() {   # <file> <sha256>: the file is there and its sha256 is that literal 64-hex value
   [ ${#2} -eq 64 ] && [ -s "$1" ] && printf '%s  %s\n' "$2" "$1" | sha256sum -c --strict --status - 2>/dev/null
 }

@@ -1,5 +1,5 @@
 # PEANUTS(linux): the packer's Python packages for linux/tools/linux-pack.sh setup, pinned: pip install --require-hashes --only-binary :all: -r
-# (manylinux aarch64 and x86_64 wheels, CPython 3.12-3.14; capstone: its py3 wheels). Hashes from PyPI; how to bump them: peanuts/docs/LINUX.md
+# (manylinux aarch64 and x86_64 wheels, CPython 3.12-3.14; capstone: its py3 wheels). Hashes from PyPI; how to bump them: peanuts-docs/development/LINUX.md
 # ("Pinned downloads")
 capstone==5.0.9 \
     --hash=sha256:41772ad0c71aa5d3e97d541e802593c2e71fb94ac7e20d4202f97ce2a3eb8ed5 \

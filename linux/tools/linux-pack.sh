@@ -14,7 +14,7 @@ ENV=${NX_PACK_ENV:-${XDG_DATA_HOME:-$HOME/.local/share}/banananative/packer}
 XBIN="$ROOT/packer/dmsh_xlate_bin"
 WRAP="$XBIN/dmsh_xlate-linux"   # (beside the dlls: vk_android_build.py checks the dlls next to the translator it is given)
 
-# PEANUTS(linux): begin pinned downloads (peanuts/docs/LINUX.md, "Pinned downloads"): pip's wheel, the Python packages (pack-requirements.txt) and the
+# PEANUTS(linux): begin pinned downloads (peanuts-docs/development/LINUX.md, "Pinned downloads"): pip's wheel, the Python packages (pack-requirements.txt) and the
 # .NET runtime are fixed versions checked against hashes written here. Every failure in setup() ends the process with an explicit exit 1: setup() also
 # runs from the "|| setup" line below, where sh ignores set -e, so a plain non-zero status would let the next step run
 PIP_WHL=pip-26.3.1-py3-none-any.whl

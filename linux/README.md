@@ -23,7 +23,7 @@ files and their add-ons, the replay's selftest (`--vk-selftest`).
 
 Missing: H.264 / AAC (no AMediaCodec: `linux/shim/shim_media.c` is a stub; Mario Kart World's intros and cutscenes play
 without it), motion sensors (SDL3 can read a pad's own gyro, but the Odin 2 Pro's built-in pad exposes none on this image), host
-unit tests run on Linux, and the run-time shader layer's builds ("shaders are built while you play", `android/SHADERS.md`): the host
+unit tests run on Linux, and the run-time shader layer's builds ("shaders are built while you play", `peanuts-docs/development/android/SHADERS.md`): the host
 writes the layer's requests (`DM_VK_LAYER`), but on Android the app runs `packer/shader_layer.py` for them while the game
 plays, and nothing on Linux does that yet. So a game prepared on Linux gets the whole shader set, as before 0.3.40 (a pack made
 without shaders draws nothing for the shaders it lacks).
@@ -65,21 +65,21 @@ libxcb, libz, and a Vulkan driver with `VK_EXT_map_memory_placed` (Turnip).
     cd <pack folder> && DM_ROMFS=<game.nup or RomFS folder> DM_SAVE=… DM_TEMP=… DM_ROOT=… DM_AOC_DIR=… \
         HOME=… TMPDIR=… nxhost_<id> <pack folder>
 
-Game settings are the host's `DM_*` variables (`docs/env_switches.tsv`); what the Android launcher sets is in
+Game settings are the host's `DM_*` variables (`peanuts-docs/reference/env_switches.tsv`); what the Android launcher sets is in
 `GameActivity.java` (720p: `DM_GRAPHICS_SCALE=2 DM_OPMODE=handheld`; RAM saver:
 `DM_MEM_FILEBACK=1 DM_MEM_FILEBACK_KINDS=shader,texture`). Linux-only switches: `NX_WINDOW=<w>x<h>` (a window instead of
 full screen), `NX_HEADLESS=1` (no window), `NX_NO_WINDOW_OK=1` (go on when no window can be made; by default the host
 ends with a `[RED]` line naming the display variables), `NX_VK_DISPLAY_TIMING=1` (below). Quit: close the window.
 
-## Device notes (docs/reference)
+## Device notes (peanuts-docs/reference)
 
-- Gamescope's Vulkan layer and `VK_GOOGLE_display_timing`: [rendering.md](../docs/reference/rendering.md), "Present times
+- Gamescope's Vulkan layer and `VK_GOOGLE_display_timing`: [rendering.md](../peanuts-docs/reference/rendering.md), "Present times
   through Gamescope's layer fault the GPU (Linux)". The host gives no present times unless `NX_VK_DISPLAY_TIMING=1`.
-- No swap: [memory.md](../docs/reference/memory.md), "The measured image cache limit with no swap (Linux)". Run with
+- No swap: [memory.md](../peanuts-docs/reference/memory.md), "The measured image cache limit with no swap (Linux)". Run with
   `DM_VK_IMG_LIMIT_MB=2300` on a 12 GB device with no swap. A swap file is not a way out on Turnip: it corrupted the
   picture.
 - With `DM_VK_PRUNE_MS=3` a texture cache prune does not hold one frame for a second
-  ([memory.md](../docs/reference/memory.md), "A texture cache prune that holds one frame for a second").
+  ([memory.md](../peanuts-docs/reference/memory.md), "A texture cache prune that holds one frame for a second").
 
 ## Preparing a pack on Linux
 

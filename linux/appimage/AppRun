@@ -8,7 +8,7 @@
 #   BananaNative.AppImage --list            title IDs this AppImage has a host for
 #   BananaNative.AppImage --selftest [ID]   the Vulkan self-test of one host (no game needed)
 # Settings: ~/.config/banananative/settings.env (every game) and <title ID>.env (one game), lines KEY=VALUE
-# (docs/env_switches.tsv). Saves, caches and logs: ~/.local/share/banananative/<title ID>/.
+# (peanuts-docs/reference/env_switches.tsv). Saves, caches and logs: ~/.local/share/banananative/<title ID>/.
 APPDIR=${APPDIR:-$(cd "$(dirname "$0")" && pwd)}
 BIN="$APPDIR/usr/bin"
 ids() { for f in "$BIN"/nxhost_*; do [ -x "$f" ] && echo "${f##*/nxhost_}"; done; }

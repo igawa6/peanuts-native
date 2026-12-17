@@ -19,7 +19,7 @@ code in it, and Banana Native's AppImage launcher under Peanuts' names. One AppI
   downloads firmware. By hand: `nximport_cli --keys prod.keys fonts <firmware .zip or folder> <folder>` (in the AppImage's `usr/bin`), then `DM_FONT_DIR=<folder>`.
 - Settings for every game in `~/.config/peanutsnative/settings.env`, for one game in `<title ID>.env` beside it; for example the game's language,
   `DM_LANG=es` (a console language code: `ja`, `en-US`, `en-GB`, `fr`, `de`, `it`, `es`, `es-419`, `pt-BR`, `ko`, `zh-Hans` and the others of
-  `docs/env_switches.tsv`).
+  `peanuts-docs/reference/env_switches.tsv`).
 - Its own folders, so it sits beside a Banana Native AppImage without sharing anything (the shader chains differ, so packs do not carry over):
   `~/Games/PeanutsNative/` (the `.nup` files and `packs/`), `~/.local/share/peanutsnative/` (saves, logs, the pack tools), `~/.config/peanutsnative/` (settings).
 - Only Switch 1 titles are listed.
@@ -32,13 +32,13 @@ built while playing, code-mod builds, and OpenGL drawn through EGL (Android forw
 On an x86_64 or arm64 Linux machine with Docker:
 
 ```sh
-peanuts/linux/build-appimage.sh            # → linux/build/appimage/PeanutsNative-<version>-aarch64.AppImage
+linux/peanuts/build-appimage.sh            # → linux/build/appimage/PeanutsNative-<version>-aarch64.AppImage
 ```
 
 It cross-builds the generic host (`linux/build.sh generic`) and the importer (`engine/peanuts/import`) in the image of `linux/Dockerfile`, puts every Switch 1
-profile in (`peanuts/linux/pn_appdir.sh`) and stages the launcher from `linux/appimage/` under Peanuts' names. Prepare on the device downloads the
+profile in (`linux/peanuts/pn_appdir.sh`) and stages the launcher from `linux/appimage/` under Peanuts' names. Prepare on the device downloads the
 source of the AppImage's commit from `NX_SOURCE_URL` (default: this repository on GitHub), so build AppImages you give to others from a pushed commit.
-A host with one title compiled in: `peanuts/linux/build-appimage.sh <title ID> ...`.
+A host with one title compiled in: `linux/peanuts/build-appimage.sh <title ID> ...`.
 
 ## On the device
 

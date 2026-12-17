@@ -1,4 +1,4 @@
-"""The aarch64 Linux AppImage's game window additions (peanuts/linux/pn_launcher.py), without Qt: install() over a stand-in of the base window's globals
+"""The aarch64 Linux AppImage's game window additions (linux/peanuts/pn_launcher.py), without Qt: install() over a stand-in of the base window's globals
 (linux/appimage/launcher.py), a stand-in nximport_cli that prints probe lines and counts its runs, and temporary folders for ~/Games and the settings.
 What is checked: which game files are found (.xci .nsp .xcz .nsz in any case, and files chosen with Add a game file); a file the importer could not read is
 not read again at the next refresh with the same keys file, and is with another one; a title with its base game file is prepared through the builder even
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-SRC = REPO / 'peanuts/linux/pn_launcher.py'
+SRC = REPO / 'linux/peanuts/pn_launcher.py'
 
 BASE, UPD, DLC, OTHER = '0100AAAA00000000', '0100AAAA00000800', '0100AAAA00001001', '0100BBBB00000000'
 
@@ -173,14 +173,14 @@ class LinuxLauncher(unittest.TestCase):
 
 @unittest.skipIf(os.name == 'nt', 'AppRun is a shell script')
 class FpsLocker(unittest.TestCase):
-    """peanuts/linux/pn_fpslocker.sh as AppRun sources it: the pack's game.tsv FPSLocker rows go to the host as the Android app passes them"""
+    """linux/peanuts/pn_fpslocker.sh as AppRun sources it: the pack's game.tsv FPSLocker rows go to the host as the Android app passes them"""
     MAIN = '68edafd68c7bc1a1af50b82aac838018'
 
     def run_with(self, rows, env='', main=MAIN):
         with tempfile.TemporaryDirectory() as d:
             Path(d, 'pack.tsv').write_text(f'title_id\t010035F022078000\nbuild\tmain={main}\nbuild\tsdk=2aef2cffb104ee7c9e212fd2f4c731e9\n')
             Path(d, 'game.tsv').write_text('fps_target\t60\n' + ''.join('\t'.join(r) + '\n' for r in rows))
-            sh = (f'setdef() {{ eval "[ -n \\"\\${{$1+x}}\\" ]" || export "$1=$2"; }}; note() {{ :; }}; PACK={d}; {env} . {REPO}/peanuts/linux/pn_fpslocker.sh; '
+            sh = (f'setdef() {{ eval "[ -n \\"\\${{$1+x}}\\" ]" || export "$1=$2"; }}; note() {{ :; }}; PACK={d}; {env} . {REPO}/linux/peanuts/pn_fpslocker.sh; '
                   'env | grep ^DM_FPSLOCKER | sort; set | grep -c ^pn_ || true')
             out = subprocess.run(['sh', '-c', sh], capture_output=True, text=True, check=True).stdout.split('\n')
         self.assertEqual(out[-2], '0')   # its variables are unset again

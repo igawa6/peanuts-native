@@ -29,6 +29,7 @@ Building, testing and changing the app, its games and its kits. How a change get
 | [naming.md](naming.md) | What new code is named: the prefix of each subsystem, switches, files, tests, and the old names that stay |
 | [hooks.md](hooks.md) | Where Peanuts code hooked into the files that came from Banana Native, as of the detach on 2026-12-02: kept as history |
 | [rust.md](rust.md) | The Rust code in `crates/`: the toolchain every build needs, the APK's Rust step, the checks, the dependencies |
+| [LINUX.md](LINUX.md) | The aarch64 Linux AppImage: what it does, building it, running it on a device |
 | [development.md](development.md) | The engine's developer guide: building, the packing script's options, running games on the Mac, the regression harness, default gates |
 | [app/README.md](../../app/README.md) | The Android part: the launcher, the host, building the APK, GPU drivers |
 | [android/TESTING.md](android/TESTING.md) | Testing on a device: installing, logs, switches, saves |
