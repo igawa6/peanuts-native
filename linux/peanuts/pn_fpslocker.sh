@@ -1,4 +1,4 @@
-# Peanuts Native: sourced by the AppImage's AppRun (peanuts/linux/build-appimage.sh adds the line) after the frame rate options, with $PACK, setdef and note.
+# Peanuts Native: sourced by the AppImage's AppRun (linux/peanuts/build-appimage.sh adds the line) after the frame rate options, with $PACK, setdef and note.
 # The profile's reviewed FPSLocker rows for the game, as the Android app passes them (GameActivity.java): the pack's game.tsv fpslocker / fps_memory rows
 # as DM_FPSLOCKER, its fpslocker_plan / fps_plan rows as DM_FPSLOCKER_PLAN, and DM_FPSLOCKER_INTERVAL=1. Without them a game whose frame rate is set by
 # such rows runs at its own rate (DRAGON BALL: Sparking! ZERO 2.0.76: 30 fps instead of 60).

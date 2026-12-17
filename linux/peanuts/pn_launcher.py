@@ -1,4 +1,4 @@
-# Peanuts Native's additions to Banana Native's game window (linux/appimage/launcher.py), loaded by one line that peanuts/linux/build-appimage.sh adds to
+# Peanuts Native's additions to Banana Native's game window (linux/appimage/launcher.py), loaded by one line that linux/peanuts/build-appimage.sh adds to
 # the staged copy (install(globals()) before its main block). Banana Native's file stays as upstream has it; what changes is done here by wrapping its
 # functions and Window methods:
 #   - .nsp / .xci / .nsz / .xcz files (any case) under ~/Games and removable media, and any chosen with Add a game file, are games too. Their titles are
@@ -7,7 +7,7 @@
 #     A file that could not be read is remembered with the keys file it was tried with, so it is not read again at every refresh. The window's refresh
 #     reads new files in the background (a card says so) and lists their games when done; Add a game file and Prepare wait for the answer.
 #   - Prepare of a title with its base game file runs Peanuts' builder (scripts/peanuts_build.py in the pack tools' source) on all of its files:
-#     base + update + DLC → a .nup in ~/Games/PeanutsNative → the pack, as the Android app's Build does (peanuts/docs/BUILDER.md). The builder reuses the
+#     base + update + DLC → a .nup in ~/Games/PeanutsNative → the pack, as the Android app's Build does (peanuts-docs/development/BUILDER.md). The builder reuses the
 #     .nup it made while no input is newer; when the set of files changed since the last Prepare (an update or DLC added), it makes the .nup again.
 #     A title with only update / DLC files and no .nup says that its base game is missing.
 #   - Only Switch 1 games (title IDs 01…) this AppImage has a host or a pack for are listed (Banana Native game files in ~/Games, Switch 2 titles, are not).
