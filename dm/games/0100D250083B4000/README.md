@@ -27,13 +27,13 @@ The provisional layout holds: `main` sets a heap of at most the pool − 64 MB, 
 
 ## Shaders
 
-84 shaders (51 pixel, 33 vertex) in MonoGame effects (`shader_split.py` `mgfx_effect`): 36 in the game's own effects (`Content/fx/*.xnb`, `Content/fx/bloom/*.xnb`) and 48 in MonoGame's stock effects (`Resources/*.dx11.mgfxo`: AlphaTest, Basic, DualTexture, Sprite and the game's `applyshadow`). The base game's split gives a byte-identical `shader_map.tsv`, so the tables cover both versions.
+84 shaders (51 pixel, 33 vertex) in MonoGame effects (`shader_split.py` `mgfx_effect`): 36 in the game's own effects (`Content/fx/*.xnb`, `Content/fx/bloom/*.xnb`) and 48 in MonoGame's stock effects (`Resources/*.dx11.mgfxo`: AlphaTest, Basic, DualTexture, Sprite and the game's `applyshadow`). The base game's split gives a byte-identical `shader_map.tsv`, so the tables cover both versions. `shader_files.tsv` is from a full split with `DM_SPLIT_FILES` (38 of the 1,606 RomFS files); a targeted split of 1.0.3 scans only those and reports that its tables match the profile.
 
 ## Open
 
 - **Smoke route:** written from the recorded run's video and log, not yet run by the harness; it starts with the default character, which the recorded run did not.
 - **Prewarm seed:** a Turnip `vk_pipelines.keys` from a fresh cache is attached to the pull request; none from Qualcomm's driver.
-- **Fast Prepare:** `shader_files.tsv` is from a full split (38 files); the targeted split's tables and times are not reported yet.
+- **Fast Prepare:** the split times were not taken.
 - **Frame rate:** the game speed (10 game seconds in 10 s) was not timed; only the game's own 60 fps was measured.
 - **Memory peak:** only the host's footprint lines; not measured at the heaviest spot.
 - **Base game 1.0.0:** registered but not run.
