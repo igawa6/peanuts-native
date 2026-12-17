@@ -12,6 +12,8 @@ All on an **AYN Thor** (Snapdragon 8 Gen 2, Adreno 740), host commit `8d8214e74b
 
 - **Qualcomm's driver** (build `69e13475cb`): about 28 minutes (101,941 frames) from a new game to past the first boss, median 59.8 fps over 341 five-second windows; the only window under 55 fps is the first (startup, 10.5 fps). 30 graphics pipelines (0 failed), no shader missing from the library, no crash, no `[RED]` line. About 221 draws a frame, GPU busy 1.7 ms a frame.
 - **Turnip T31v2** (PurpleVK 27.0.0-devel, `git-4679de8e41`, driver ID 18): about 13.6 minutes (49,147 frames), median 59.8 fps over 164 windows, slowest window 58.3 fps, 39 graphics pipelines (0 failed), no crash, no `[RED]` line.
+- **Turnip T31v2**, fresh save and fresh pipeline cache, recorded on video: the logos, the title, a new game, character creation, the story text, the ship, the first boss and the Shivering Shore in 3 minutes, all drawn as on the Switch; the route of [`smoke.tsv`](smoke.tsv) is from this run.
+- Memory: the footprint the host logs every 300 frames stayed at about 1.0 to 1.2 GB (highest 1,171 MiB, Qualcomm run).
 
 ## Builds
 
@@ -29,10 +31,10 @@ The provisional layout holds: `main` sets a heap of at most the pool − 64 MB, 
 
 ## Open
 
-- **Smoke route:** none yet.
-- **Prewarm seed:** no `vk_pipelines.keys` from a fresh cache yet.
-- **Fast Prepare:** no `shader_files.tsv` and targeted split yet.
+- **Smoke route:** written from the recorded run's video and log, not yet run by the harness; it starts with the default character, which the recorded run did not.
+- **Prewarm seed:** a Turnip `vk_pipelines.keys` from a fresh cache is attached to the pull request; none from Qualcomm's driver.
+- **Fast Prepare:** `shader_files.tsv` is from a full split (38 files); the targeted split's tables and times are not reported yet.
 - **Frame rate:** the game speed (10 game seconds in 10 s) was not timed; only the game's own 60 fps was measured.
-- **Memory peak:** not measured.
+- **Memory peak:** only the host's footprint lines; not measured at the heaviest spot.
 - **Base game 1.0.0:** registered but not run.
 - **Not played:** past the first boss, co-op, the other languages.
