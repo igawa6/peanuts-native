@@ -121,7 +121,15 @@ def write_nso(mod, image, path):
     hdr[0x40:0x60] = mod.build_id
     struct.pack_into('<I', hdr, 0x3c, mod.bss)
     body = b''
+    ro_mo = mod.segments[1][0] if len(mod.segments) > 1 else len(image)
     for i, (mo, sz) in enumerate(mod.segments):
+        if i == 0 and ro_mo > mo + sz:
+            tail = image[mo + sz:ro_mo]
+            nz = len(tail.rstrip(b'\0'))
+            if nz:
+                sz = (sz + nz + 3) & ~3
+                if mo + sz > ro_mo:
+                    sz = ro_mo - mo
         seg = bytes(image[mo:mo + sz])
         if len(seg) != sz:
             raise ips.Error(f'segment {i} ({nso.NAMES[i]}) is {len(seg)} bytes at offset {mo:#x}, the module declares {sz:#x}')
