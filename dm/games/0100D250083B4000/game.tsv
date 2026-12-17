@@ -1,4 +1,4 @@
-# Game profile of Salt and Sanctuary (Switch, update 1.0.3 = v196608, the packed version; the base game 1.0.0 = v0 registered too). Draft: not yet run on a device
+# Game profile of Salt and Sanctuary (Switch, update 1.0.3 = v196608, the packed version; the base game 1.0.0 = v0 registered too). Plays on Android (AYN Thor, Turnip and Qualcomm) from a new game past the first boss at 60 fps
 # Format: see dm/games/README.md
 # Ska Studios' C# game on MonoGame (Microsoft.Xna.Framework over NVN) compiled into main, SDK 4.5.0; sdk is the same build as Steven Universe: Save the Light, SteamWorld Heist and DARK SOULS: REMASTERED.
 # The shaders are MonoGame effects: 84 (51 pixel, 33 vertex), 36 in Content XNB files and 48 in Resources/*.mgfxo (shader_split.py mgfx_effect)
