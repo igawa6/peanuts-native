@@ -872,17 +872,17 @@ static void font_write_set(const char *out_dir, const char *sub, int n, char (*n
     if (nx_mkdir(tmp, 0755) && errno != EEXIST) return;
     int ok = 1;
     for (int i = 0; i < n && ok; i++) {
-        char p[1300]; snprintf(p, sizeof p, "%s/%s", tmp, names[i]);
+        char p[1536]; snprintf(p, sizeof p, "%s/%s", tmp, names[i]);
         FILE *o = fopen(p, "wb"); if (!o) { ok = 0; break; }
         ok = fwrite(data[i], 1, size[i], o) == size[i]; if (fclose(o)) ok = 0;
     }
     if (ok) {
         DIR *d = opendir(dir); struct dirent *e;
-        if (d) { while ((e = readdir(d))) if (e->d_name[0] != '.') { char p[1300]; snprintf(p, sizeof p, "%s/%s", dir, e->d_name); remove(p); } closedir(d); rmdir(dir); }
+        if (d) { while ((e = readdir(d))) if (e->d_name[0] != '.') { char p[1536]; snprintf(p, sizeof p, "%s/%s", dir, e->d_name); remove(p); } closedir(d); rmdir(dir); }
         if (rename(tmp, dir)) ok = 0;
     }
     if (!ok) { DIR *d = opendir(tmp); struct dirent *e;
-        if (d) { while ((e = readdir(d))) if (e->d_name[0] != '.') { char p[1300]; snprintf(p, sizeof p, "%s/%s", tmp, e->d_name); remove(p); } closedir(d); rmdir(tmp); } }
+        if (d) { while ((e = readdir(d))) if (e->d_name[0] != '.') { char p[1536]; snprintf(p, sizeof p, "%s/%s", tmp, e->d_name); remove(p); } closedir(d); rmdir(tmp); } }
 }
 static void font_write_mii(FontJob *fj, const char *out_dir) { if (fj->got_mii) font_write_set(out_dir, "miimodel", fj->nmii, fj->mii_name, fj->mii_data, fj->mii_size); }
 static void font_write_avatar(FontJob *fj, const char *out_dir) { if (fj->got_avatar) font_write_set(out_dir, "avatar/chara", fj->navatar, fj->av_name, fj->av_data, fj->av_size); }

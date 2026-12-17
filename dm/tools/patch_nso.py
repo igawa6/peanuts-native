@@ -410,7 +410,8 @@ if NAME == 'main':
     for o, oid in own:
         regs, why = sead_check(bytes(IMG), TEXT_END, o)
         assert sead_on, f'{NAME} {BUILD_ID}: an OBS row for sead\'s frame-rate controller at {o:#x}, but the profile has no fps_decouple sead'
-        assert regs and sead_param(regs) == oid >> 8, f'{NAME} {BUILD_ID}: the OBS row for sead\'s frame-rate controller at {o:#x}: {why or "its registers are not the site\'s"}'
+        _why = why or "its registers are not the site's"
+        assert regs and sead_param(regs) == oid >> 8, f"{NAME} {BUILD_ID}: the OBS row for sead's frame-rate controller at {o:#x}: {_why}"
         print(f'{NAME}: sead\'s frame-rate controller: 60 / interval at {o:#x} (the build\'s OBS row)')
     if not own:
         off, regs, sead_why = sead_find(bytes(IMG), TEXT_END)
@@ -1374,7 +1375,6 @@ for kl, spin in in_parallel(scan_piece, [(lo, min(lo + 0x100000, e)) for s, e in
     for t, o in spin: spin_cand.setdefault(t, []).append(o)
 
 # Take the instruction table per function, find the windows and jump tables
-import bisect
 def func_of(a):
     """The function holding a: from the FDE start at or before it to the next one. Code before the first FDE is one function as well, from the end of the data block before it (or the text's
     start) to the first FDE: FINAL FANTASY RESONANCE 1.0.1 main (Unreal Engine 5.6.1) has no unwind entry before main+0x6a75d4, and each of its sites there used to be a function of one

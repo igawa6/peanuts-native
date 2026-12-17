@@ -45,7 +45,7 @@ JNIEXPORT jboolean JNICALL Java_dev_peanuts_Bridge_frame(JNIEnv *env, jclass cls
     (void)cls;
     void *p = (*env)->GetDirectBufferAddress(env, buffer);
     jlong cap = (*env)->GetDirectBufferCapacity(env, buffer);
-    if (!p || cap < (jlong)w * h * 4 || !nxhost_peanuts_frame) return JNI_FALSE;
+    if (!p || w <= 0 || h <= 0 || cap < (jlong)w * h * 4 || !nxhost_peanuts_frame) return JNI_FALSE;
     return nxhost_peanuts_frame(p, w, h) ? JNI_TRUE : JNI_FALSE;
 }
 

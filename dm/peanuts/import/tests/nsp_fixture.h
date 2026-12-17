@@ -403,7 +403,7 @@ static void fx_game(const FxKeys *k, const char *dir, const char *tag, uint64_t 
     if (!fx_base_no_romfs) {   // PEANUTS: (fx_base_no_romfs: no RomFS section)
     S->present = 1; S->fs_type = NX_FS_ROMFS; S->crypt = 3; S->data_off = FX_HASH;
     { uint8_t *hash = fx_bytes(FX_HASH); fx_put(&S->body, hash, FX_HASH); free(hash); }
-    if (compressed) { FxSeg none; int nn; fx_compress(&g->bimg, &none, 0, &S->body, &none, &nn, &S->toff, &S->tsize, &S->tcnt); }
+    if (compressed) { FxSeg none = {0}; int nn = 0; fx_compress(&g->bimg, &none, 0, &S->body, &none, &nn, &S->toff, &S->tsize, &S->tcnt); }
     else fx_put(&S->body, g->bimg.p, g->bimg.n);
     fx_hash_sec(S);   // before the copy below: the update's runs of the base are of its bytes as stored
     }

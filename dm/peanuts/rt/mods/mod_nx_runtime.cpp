@@ -1504,7 +1504,10 @@ void NxAssetState::RunCompositeStep(const std::string& name) {
         }
         request = it->second;
     }
-    if (request.def && request.def->flat) {
+    if (!request.def) {
+        return;
+    }
+    if (request.def->flat) {
         RunFlatStep(name, request);
         return;
     }

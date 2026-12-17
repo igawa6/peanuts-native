@@ -85,7 +85,7 @@ static int nup_split(const char *spec, char *file, size_t fn, char *sel, size_t 
     size_t flen = (size_t)(c - spec) + 4;
     if (flen >= fn || strlen(c + 5) >= sn) return 0;
     memcpy(file, spec, flen); file[flen] = 0;
-    strlcpy(sel, c + 5, sn);
+    snprintf(sel, sn, "%s", c + 5);
     size_t s = strlen(sel);
     while (s && sel[s - 1] == '/') sel[--s] = 0;
     if (s >= 6 && !strcmp(sel + s - 6, "/romfs")) sel[s - 6] = 0;

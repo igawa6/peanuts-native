@@ -147,8 +147,9 @@ static romfs_img *index_of(const NxNode *root, char *why, size_t wn) {
     if (count_tree(root, &n, &names, &dirs)) { snprintf(why, wn, "the RomFS has a name that is not a plain file name"); errno = EINVAL; return NULL; }
     if (n > UINT32_MAX || names > UINT32_MAX) { snprintf(why, wn, "the RomFS has too many entries"); errno = EINVAL; return NULL; }
     size_t isz = (size_t)n * sizeof(img_ent) + (size_t)names;
-    if (!(m = calloc(1, sizeof *m)) || !(m->e = malloc(isz)) || !(queue = malloc(sizeof *queue * (size_t)dirs)) || !(ent_of = malloc(sizeof *ent_of * (size_t)dirs))) {
-        if (m) free(m->e); free(m); free(queue); free(ent_of); snprintf(why, wn, "out of memory for the index"); errno = ENOMEM; return NULL;
+    size_t qcap = dirs ? (size_t)dirs : 1;
+    if (!(m = calloc(1, sizeof *m)) || !(m->e = malloc(isz)) || !(queue = malloc(sizeof *queue * qcap)) || !(ent_of = malloc(sizeof *ent_of * qcap))) {
+        if (m) { free(m->e); } free(m); free(queue); free(ent_of); snprintf(why, wn, "out of memory for the index"); errno = ENOMEM; return NULL;
     }
     m->fd = -1; m->n = n; m->names = (const char *)m->e + n * sizeof(img_ent);
     char *np = (char *)m->names; uint64_t at = 0, k = 1, qh = 0, qt = 0;

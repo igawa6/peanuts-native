@@ -283,16 +283,17 @@ int main(int argc, char **argv) {
         if (lg > 24) { fprintf(stderr, "level 6 block size 2^%u is out of range\n", lg); return 1; }
         uint32_t bs = 1u << lg;
         printf("level 5 (hashes) @%#llx+%#llx, level 6 (data) @%#llx+%#llx, block %u\n", (unsigned long long)hoff, (unsigned long long)hsize, (unsigned long long)doff, (unsigned long long)dsize, bs);
-        uint8_t *hashes = malloc((size_t)hsize), *buf = malloc(bs); if (!hashes || !buf || nx_sec_read_raw(&n, s, hoff, hashes, (size_t)hsize)) return die("hashes");   // raw: the hashes cover the (compressed) data level
+        uint8_t *hashes = malloc((size_t)hsize), *buf = malloc(bs); if (!hashes || !buf || nx_sec_read_raw(&n, s, hoff, hashes, (size_t)hsize)) { free(hashes); free(buf); return die("hashes"); }   // raw: the hashes cover the (compressed) data level
         uint64_t blocks = dsize / bs + (dsize % bs != 0), bad = 0; t0 = now();
-        if (blocks > hsize / 32) { fprintf(stderr, "%llu data blocks but only %llu hashes\n", (unsigned long long)blocks, (unsigned long long)(hsize / 32)); return 1; }
+        if (blocks > hsize / 32) { fprintf(stderr, "%llu data blocks but only %llu hashes\n", (unsigned long long)blocks, (unsigned long long)(hsize / 32)); free(hashes); free(buf); return 1; }
         for (uint64_t i = 0; i < blocks; i++) {
             size_t k = (size_t)(dsize - i * bs < bs ? dsize - i * bs : bs); memset(buf, 0, bs);
-            if (nx_sec_read_raw(&n, s, doff + i * bs, buf, k)) return die("read");
+            if (nx_sec_read_raw(&n, s, doff + i * bs, buf, k)) { free(hashes); free(buf); return die("read"); }
             uint8_t h[32]; nx_sha256(buf, bs, h);   // a short last block is hashed zero-padded to the block size
             if (memcmp(h, hashes + 32 * i, 32)) { if (bad < 5) printf("  block %llu (@%#llx) does not match\n", (unsigned long long)i, (unsigned long long)(doff + i * bs)); bad++; }
             if (!(i & 4095)) { fprintf(stderr, "\r  [%6.1fs] %llu / %llu blocks", now() - t0, (unsigned long long)i, (unsigned long long)blocks); fflush(stderr); }
         }
+        free(hashes); free(buf);
         fprintf(stderr, "\n"); printf("%llu blocks, %llu bad (%.1fs)\n", (unsigned long long)blocks, (unsigned long long)bad, now() - t0);
         return bad ? 1 : 0;
     }

@@ -13,6 +13,21 @@
 //   6 the companion runtime's provider (peanuts_nup.c) over the same spec
 // hle_fs.c is the host's file as it is: it is compiled here as if for Android arm64 (declarations only; its entry stubs, which are arm64 assembly, are left
 // out), with the handful of host functions it calls stood in below.
+#include <string.h>
+#if defined(__GLIBC__) && (__GLIBC__ < 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ < 38))
+static size_t pn_strlcpy(char *dst, const char *src, size_t siz) {
+    size_t slen = strlen(src);
+    if (siz) { size_t n = slen < siz - 1 ? slen : siz - 1; memcpy(dst, src, n); dst[n] = '\0'; }
+    return slen;
+}
+static size_t pn_strlcat(char *dst, const char *src, size_t siz) {
+    size_t dlen = strnlen(dst, siz), slen = strlen(src);
+    if (dlen < siz) { size_t rem = siz - dlen - 1, n = slen < rem ? slen : rem; memcpy(dst + dlen, src, n); dst[dlen + n] = '\0'; }
+    return dlen + slen;
+}
+#define strlcpy pn_strlcpy
+#define strlcat pn_strlcat
+#endif
 #include "hle.h"
 #undef HLE_FORCE_BIG
 #define HLE_FORCE_BIG(mangled, why, ret, cname, ...) static ret cname(__VA_ARGS__) __attribute__((used)); static ret cname(__VA_ARGS__)
