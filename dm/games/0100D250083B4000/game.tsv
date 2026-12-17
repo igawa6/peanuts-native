@@ -22,7 +22,7 @@ shader_versions	v0 v196608
 # every module main imports from
 modules	main sdk
 romfs_marker	Content/Font_zh.xnb
-zip_store	.ogg:.raw:.zax:.zlx:.metallib
+zip_store	.ogg:.raw:.zax:.zlx
 
 # ---- Memory ----
 # guess: main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
