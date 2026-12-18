@@ -362,7 +362,7 @@ public final class BuildService extends Service {
     }
 
     /**
-     * The packer's remembered Go on anyway (PackService's PEANUTS prefs peanuts_heat / go_on_anyway, #93), read from its file: the ":pack" process writes it,
+     * The packer's remembered Go on anyway (PackService's prefs peanuts_heat / go_on_anyway, #93), read from its file: the ":pack" process writes it,
      * and this process's own SharedPreferences would keep what it read first
      */
     private boolean heatGoOnRemembered() {

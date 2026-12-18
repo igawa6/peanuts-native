@@ -40,7 +40,7 @@ import java.util.function.Supplier;
  * Share build log's screens: the sheet that makes one game's bundle ({@link BuildLogShare#make}) and offers Share or Save to a folder, Share log's choice
  * between the newest game run and the newest build ({@link #shareLog}, its words in {@link LogChoice}), and the button on upstream's Prepare card. Every place
  * that shares a log asks which when there are both: Settings › Share log and the game's Storage tab (MainActivity), Home's build card (Library), the Prepare
- * card and its Manage sheet (Ondevice), the "Game stopped" notice (ExitWatch), each an upstream line marked PEANUTS. The control interface's share_build_log
+ * card and its Manage sheet (Ondevice), the "Game stopped" notice (ExitWatch), each one hook line in an upstream file. The control interface's share_build_log
  * makes the same bundle (no screen).
  */
 public final class BuildLogUi {

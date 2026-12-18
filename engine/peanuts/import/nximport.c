@@ -194,7 +194,7 @@ static NxNca *job_nca(Job *j, const NxTitle *t, const char *id, const uint8_t sh
         }
         if (nx_nca_open(n, c, e)) return NULL;
     }
-    // PEANUTS fix (AUDIT #1): nx_nca_open can succeed with key_ok 0 (no titlekey/area key: key_why says why); it still opened the NCA's sections, so they must be closed here too
+    // fix (AUDIT #1): nx_nca_open can succeed with key_ok 0 (no titlekey/area key: key_why says why); it still opened the NCA's sections, so they must be closed here too
     if (!n->key_ok) { nx_err("%s in %s: %s", nm, c->path, n->key_why); nx_nca_close(n); nx_ncz_close(z); return NULL; }
     if (!z && nca_checks(n, t, e)) goto fail;
     if (z) {

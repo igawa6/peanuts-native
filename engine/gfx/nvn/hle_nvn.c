@@ -690,7 +690,7 @@ void nvn_dpool_base_set(const void *pool, int tex_base, int samp_base) {
 // (bind_handles), so pools #2 and #3 read pool #1's IDs: single frames with other textures (UI atlas, sky, garbage HUD) while the camera moved (Turnip, before the Android
 // replay resolved handles against the executing pool and kept IDs from 2^20 on for direct binds). DM_NVN_TEXPOOL_RANGE=<entries> (restart; 0 or unset: off) gives each texture pool at most that many IDs (a multiple of 256), so several large pools fit below 2^20; its IDs from there (or from its own size,
 // rounded up to 256) are dropped with a red line. A reused finalized range may be larger than the pool: the limit is the pool's own (texpool_lim), not its range's cap.
-// Without the switch nothing here runs: registrations take the descriptor pools' host ID (PEANUTS(upstream-candidate) dpool_id) as before, with no new lines; with it, the limit applies on top of that ID.
+// Without the switch nothing here runs: registrations take the descriptor pools' host ID (dpool_id) as before, with no new lines; with it, the limit applies on top of that ID.
 // Ys X: Nordics: 16384 (its IDs stay below 500).
 #define TEXPOOL_TABLE (1 << 20)
 static int texpool_range(void) {
