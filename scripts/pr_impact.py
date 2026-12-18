@@ -30,7 +30,7 @@ IMPACT_RULES = [
     (re.compile(r'unityfs'), 'Unity games',
      lambda k, t: 'unity' in t or '.assets' in t or '.bundle' in t),
     (re.compile(r'(hle_movie|movie_avc|hle_codec|hle_audio)'), 'games with video/audio playback',
-     lambda k, t: bool(k & {'avc_low_latency'}) or any(w in t for w in ('movie', '.mp4', '.webm', '.usm'))),
+     lambda k, t: bool(k & {'avc_low_latency', 'movie_video_outputs', 'movie_eos_time'}) or any(w in t for w in ('movie', '.mp4', '.webm', '.usm'))),
     (re.compile(r'(hle_fpslock|fpslocker)'), 'games with frame-rate controls',
      lambda k, t: bool(k & {'fps_limit', 'fps_target', 'fps_modes', 'fpslocker', 'fps_plan', 'fps_memory', 'fps_decouple', 'fps_steps'})),
     (re.compile(r'(engine/gfx/gl/|hle_gl|egl)'), 'OpenGL / EGL games',
