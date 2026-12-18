@@ -56,9 +56,4 @@ int gpb_wait_acq(uint64_t fence, uint64_t timeout_ns);   // the same for a sync 
 void gpb_finish(void);                               // Wait for all submitted commands to complete
 void gpb_drain(void);                                // Wait for all commands on the queue (including presents) to complete: submit an empty command buffer and wait for it
 void gpb_xv_window_tex(uint64_t serial);   // Register a window (swapchain) texture: the cross-submit validity ledger never collects it
-// External producers of the removed Apple host; not defined in the Android build, and nothing calls them
-void *gpb_device(void);
-void *gpb_device_classic(void);
-uint64_t gpb_ext_tex(void *tex);
-uint64_t gpb_present_ext(uint64_t serial, double period, void *ev, uint64_t ev_val, const int crop[4]);   // crop: x, y, w, h of the texture to show (NULL = all of it)
 void gpb_present_wait(uint64_t ticket);   // as in nvn_obj.h: wait until that present has been handed to the GPU

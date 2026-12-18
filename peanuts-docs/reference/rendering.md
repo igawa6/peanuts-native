@@ -1764,7 +1764,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 
 ### GL present paced by the swap interval
 
-- Three window textures go through the NVN layer's present path (`gpb_ext_tex`, as the Vulkan swapchain), paced by the swap interval in display-link ticks.
+- Three window textures go through the NVN layer's present path (`mtl_ext_tex`, as the Vulkan swapchain), paced by the swap interval in display-link ticks.
 - **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../games/010014E00DB56000/README.md): the game sets the interval to 60 ÷ its frame rate before each swap: 1 at the title and in the DigiLab, 2 from the story's opening on.
 
 ### GL movies decoded by the SDK's movie library
