@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { VKA_UB_MAX = 256 };
+enum { VKA_UB_MAX = 512 };   // PEANUTS: 256 -> 512: OP_COPY_B2B with a pass open is deferred here too (vka_rp_b2b_defer); 32 bytes an entry
 
 typedef struct {
     uint64_t dst, n, cap;
