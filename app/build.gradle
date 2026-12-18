@@ -157,7 +157,7 @@ def shaderInputsOf = { String game ->
             throw new GradleException("$game: guest_vulkan requires one main build ID")
         return 'vulkan:' + vk[0][1]
     }
-    try { def r = providers.exec { commandLine('python3', new File(repo, 'packer/dmsh_chain.py').path, '--inputs'); environment('DM_GAME', game); ignoreExitValue = true }.standardOutput.asText.get().trim(); r ==~ /[0-9a-f]{12}/ ? r : 'unknown' } catch (Exception e) { 'unknown' }
+    try { def r = providers.exec { commandLine('python3', new File(repo, 'packer/dmsh_chain.py').path, '--inputs'); environment('DM_GAME', game); environment('PYTHONDONTWRITEBYTECODE', '1'); ignoreExitValue = true }.standardOutput.asText.get().trim(); r ==~ /[0-9a-f]{12}/ ? r : 'unknown' } catch (Exception e) { 'unknown' }
 }
 // The games' profiles as the launcher reads them (Profile.java): one line per game, tab-separated: title ID, name, the shader count Prepare translates (shaderTotalOf:
 // vk_android_build.py's total), the shader inputs digest (dmsh_chain.py --inputs: a pack's library is current only when its stamp
@@ -852,7 +852,9 @@ if (nxGenericHost) {
         outputs.dir(genDir)
         doLast {
             def run = { List<String> args ->
-                def p = new ProcessBuilder(['python3', script.path] + args).directory(repo).redirectErrorStream(true).start()
+                def pb = new ProcessBuilder(['python3', script.path] + args).directory(repo).redirectErrorStream(true)
+                pb.environment().put('PYTHONDONTWRITEBYTECODE', '1')   // no games/__pycache__ from its import of game.py: release-kits.sh wants games as committed, ignored files too
+                def p = pb.start()
                 def text = p.inputStream.text
                 if (p.waitFor() != 0) throw new GradleException("gen_runtime_profile.py ${args.join(' ')} failed:\n$text")
                 text
