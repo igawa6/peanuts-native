@@ -1,6 +1,6 @@
 // The present: the launcher's ANativeWindow (nxhost_set_window) → VkSurfaceKHR → a FIFO swapchain, and a present thread that blits the game's window texture into it.
-// As in nvn_mtl.m, the game's QueuePresentTexture only enqueues (gpb_present returns a ticket); AcquireTexture waits for the ticket of the image it hands out (gpb_present_wait).
-// The blit keeps the texture's bytes as they are (8-bit sRGB textures are stored as UNORM, vka_tex.c) into an R8G8B8A8_UNORM swapchain, the way the Metal layer is BGRA8Unorm,
+// The game's QueuePresentTexture only enqueues (gpb_present returns a ticket); AcquireTexture waits for the ticket of the image it hands out (gpb_present_wait).
+// The blit keeps the texture's bytes as they are (8-bit sRGB textures are stored as UNORM, vka_tex.c) into an R8G8B8A8_UNORM swapchain,
 // letterboxed to the window (or stretched over it: DM_VK_STRETCH, vka_present_fit.h), flipped when the window origin is lower left. Pre-rotation: when the surface's currentTransform is a rotation (a phone held in landscape whose panel
 // is portrait), the swapchain takes it as its preTransform and the panel's own orientation, and a small draw (vka_present_rot.h) copies the picture rotated, so the compositor
 // shows the image as it is instead of rotating every frame; a change of rotation (the phone turned over) recreates the swapchain. DM_VK_PRETRANSFORM=0 leaves the rotation to

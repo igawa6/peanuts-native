@@ -40,7 +40,7 @@ static VkCommandBuffer g_cb; static unsigned g_slot; static int g_prof, g_dyn_fi
 static int g_prof_all, g_prof_every;   // DM_VK_PROF: every draw timed; the pace line's sample (DM_VK_PACE_PROF): one draw in g_prof_every
 static int g_vin_skip = 1;             // DM_VK_VIN_SKIP (vin_build_kept)
 static int g_inst_on;   // DM_VK_INSTANCE (the instanced runs below)
-static int g_vattr_clear = 1;   // DM_VK_VATTR_CLEAR: a BindVertexAttribState replaces the whole attribute state, as the Metal backend does (S.nattr = b->n);
+static int g_vattr_clear = 1;   // DM_VK_VATTR_CLEAR: a BindVertexAttribState replaces the whole attribute state;
                                 // 0 = the old merge, where the attributes past its count keep the earlier binds' formats and offsets
 uint64_t vka_n_rp;   // render passes the draws opened (vka_exec.c replay statistics)
 static uint64_t g_draws, g_skipped, g_dispatches;
@@ -132,7 +132,7 @@ int vka_state_op(vka_dstate *d, uint32_t op, const void *a) {
         }
         break; }
     case OP_BIND_VATTR: { const p_bind_vattr *b = a; d->s_vfmt = vka_stamp();
-        // The bind replaces the attribute state, as the Metal backend does (S.nattr = b->n): shader inputs past its count read the default attribute (0, 0, 0, 1) (vin_build).
+        // The bind replaces the attribute state: shader inputs past its count read the default attribute (0, 0, 0, 1) (vin_build).
         // Merging kept the attributes past the count from earlier binds, so such an input read another mesh's format and offset from this mesh's stream.
         if ((unsigned)b->first <= 16 && (unsigned)b->n <= 16u - (unsigned)b->first) {   // PEANUTS: bounded draw ranges
             if (g_vattr_clear) { memset(d->attr, 0, sizeof d->attr); d->nattr = 0; }

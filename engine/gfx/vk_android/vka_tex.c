@@ -3980,7 +3980,7 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
     treg_ent *e = treg_add(id);
     if (!e) { pthread_mutex_unlock(&g_tmu); VRED_ONCE("cannot allocate texture registration %d", id); return; }
     // PEANUTS(upstream-candidate): NULL registration clears the ID; general fix (MK8D), not Peanuts-specific.
-    // A NULL texture clears the ID (as nvn_mtl.m's gpb_reg_tex does): its slot reads the null view, every lookup sees it unregistered (serial 0). Mario Kart 8 Deluxe
+    // A NULL texture clears the ID: its slot reads the null view, every lookup sees it unregistered (serial 0). Mario Kart 8 Deluxe
     // PEANUTS(upstream-candidate): registers NULL into its texture pool at the title screen
     if (!t) {
         static _Atomic int n; if (!atomic_exchange(&n, 1)) VLOG("texture ID %d registered with no texture (a %s registration of NULL): the ID is cleared, its slot the null view", id, img ? "RegisterImage" : "RegisterTexture");
@@ -4925,7 +4925,7 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
     if (storage && im->m.z) { pthread_mutex_lock(&g_tmu); int owned = img_own(im, cb); pthread_mutex_unlock(&g_tmu); if (owned == 2) rewrite_pool_slots_now(im); }   // (a shader image: memory of its own before the draw writes it; vka_tex_id_storage_pending ended the pass)
     if (!storage && im->m.size >= big_min()) { pthread_mutex_lock(&g_tmu); im->nsamp++; pthread_mutex_unlock(&g_tmu); }   // (DM_VK_BIGIMG_MB: bound for sampling)
     if (storage && (!(im->usage & VK_IMAGE_USAGE_STORAGE_BIT) || need)) { pthread_mutex_lock(&g_tmu); int ok = img_storage_upgrade(im, cb, need); pthread_mutex_unlock(&g_tmu); if (!ok && !(im->usage & VK_IMAGE_USAGE_STORAGE_BIT)) { pthread_mutex_lock(&g_tmu); im_unhold_locked(im); pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; } if (ok == 2) rewrite_pool_slots_now(im); }
-    // Bound as a shader image the shader writes (the binding's DMSH_VK_BF_RW, or a host pass's output): the GPU writes it (nvn_mtl.m gpb_tex_gpu_owned: ShaderWrite usage), so
+    // Bound as a shader image the shader writes (the binding's DMSH_VK_BF_RW, or a host pass's output): the GPU writes it (gpb_tex_gpu_owned), so
     // its storage is no longer its content. Without this a CPU write near a tracked image's pages re-uploaded stale storage over what a compute pass wrote (DKB's 1x1 R16F
     // texture, re-uploaded in the level). A shader image only read is not a write (vka_wbfollow.h wbf_view_writes: Mario Tennis Fever's glyph cache)
     if (writes && !im->is_video) vka_img_written(im);
@@ -5611,7 +5611,7 @@ vka_img *vka_cap_shared(const tex_t *t) {
     pthread_mutex_unlock(&g_tmu);
     return im;
 }
-// ---------- CPU texel reads (nvnTextureReadTexels; the Mac's is gpb_read_texels in nvn_mtl.m) ----------
+// ---------- CPU texel reads (nvnTextureReadTexels, gpb_read_texels) ----------
 // The game reads a texture's texels into its own memory. Two sources:
 // - the GPU never wrote it: its guest storage holds the content, read (and de-swizzled) there;
 // - the GPU wrote it (render target, copy destination, shader image): copied back from its Vulkan image.

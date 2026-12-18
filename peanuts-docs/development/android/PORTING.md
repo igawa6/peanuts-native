@@ -40,7 +40,7 @@ The Android build leaves out three kinds of files and links Android code or stub
 
 - `hle_movie_avc.c` (VideoToolbox) → [`engine/host/plat/movie_avc_android.c`](../../../engine/host/plat/movie_avc_android.c) (`AMediaCodec`);
 - `front_mac.m` → [`engine/host/plat/front_android.c`](../../../engine/host/plat/front_android.c), which also defines `nxhost_main`;
-- every Objective-C file of `engine/gfx` (`nvn_mtl.m`, `nvn_refl.m`, `host_msl.m`, `hle_vk.m`, `hle_gl.m`, `nvn_deswizzle_gpu.m`) and `memstat.m` / `haptics_apple.m` → the Vulkan replay [`engine/gfx/vk_android`](../../../engine/gfx/vk_android) for the `mtl_*` interface (the stub file for the rest was removed with its last callers).
+- every Objective-C file of `engine/gfx` (`nvn_mtl.m`, `nvn_refl.m`, `host_msl.m`, `hle_vk.m`, `hle_gl.m`, `nvn_deswizzle_gpu.m`) and `memstat.m` / `haptics_apple.m` → the Vulkan replay [`engine/gfx/vk_android`](../../../engine/gfx/vk_android) for the `gpb_*` interface (then named `mtl_*`) (the stub file for the rest was removed with its last callers).
 
 Assembly is not edited. [`app/host/macho_asm_to_elf.py`](../../../app/host/macho_asm_to_elf.py) turns `entry.S`, `nvn_entry.S` and the generated `nvn_thunks.S` into ELF at build time. It drops the leading underscore, maps `@PAGE` / `@PAGEOFF` to `sym` / `:lo12:sym` and `.zerofill` to a `.bss` block, and sends `bl _mach_absolute_time` to `plat_abs_time`. The inline assembly in `hle.h` and `hle_bigstack.c` uses `PLAT_ASM_SYM` / `PLAT_ASM_PAGE` / `PLAT_ASM_HIDDEN`. The HLE tables use `PLAT_TABLE(name)`, which is a Mach-O `__DATA,name` section or an ELF section that `plat_table` reads through `__start_` / `__stop_`.
 
@@ -177,7 +177,7 @@ The keyboard applet (`hle_swkbd.c`: `ShowKeyboard`, and the inline keyboard's `A
 
 ## The NVN → Vulkan replay
 
-[`engine/gfx/vk_android`](../../../engine/gfx/vk_android) stands in for `nvn_mtl.m` behind the same `mtl_*` interface (`nvn_mtl.h`, `nvn_obj.h`), so `hle_nvn.c` records the game's commands into its own command memory as before and the replay walks those records at submit. It is C, it loads every Vulkan entry point through `vkGetInstanceProcAddr` from a `dlopen`ed `libvulkan.so`, and it uses the Vulkan headers of `third_party` (VK_HEADER_VERSION 363; the NDK's are 1.3.275 and lack `VK_EXT_map_memory_placed`).
+[`engine/gfx/vk_android`](../../../engine/gfx/vk_android) implements the `gpb_*` interface (`nvn_gpu.h`, `nvn_obj.h`) that `nvn_mtl.m` implemented on the Apple host, so `hle_nvn.c` records the game's commands into its own command memory as before and the replay walks those records at submit. It is C, it loads every Vulkan entry point through `vkGetInstanceProcAddr` from a `dlopen`ed `libvulkan.so`, and it uses the Vulkan headers of `third_party` (VK_HEADER_VERSION 363; the NDK's are 1.3.275 and lack `VK_EXT_map_memory_placed`).
 
 | File | What |
 |---|---|

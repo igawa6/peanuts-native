@@ -406,7 +406,7 @@ static int vsync_tick(vsync_event_t *v) {   // 0: the event is gone and this thr
     LOG("vi: vsync event %p destroyed by the game, its thread ends", v->ev);
     return 0;
 }
-__attribute__((weak)) int gpb_link_wait_vsync(uint64_t *seen, uint64_t timeout_ns) { (void)seen; (void)timeout_ns; return 0; }   // nvn_mtl.m
+__attribute__((weak)) int gpb_link_wait_vsync(uint64_t *seen, uint64_t timeout_ns) { (void)seen; (void)timeout_ns; return 0; }   // the Vulkan replay has no display link: this default runs
 static void *vsync_thread(void *arg) {
     vsync_event_t *v = arg;
     dm_host_helper_qos(PLAT_QOS_USER_INTERACTIVE);   // the game paces frames on this event

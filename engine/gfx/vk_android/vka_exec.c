@@ -1,6 +1,6 @@
 // The occlusion queries (vka_oq_*, oq_*) follow Swap2-Native's: Copyright (c) 2026 Swap2-Native contributors, MIT (LICENSE).
 // The command replay: hle_nvn.c records the game's NVN commands into the game's own command memory (nvn_obj.h records); a submission replays its handles here into one
-// Vulkan command buffer (gpb_sub_begin → gpb_exec per handle → gpb_sub_commit), as nvn_mtl.m does into Metal. This milestone covers what a first frame needs: render targets,
+// Vulkan command buffer (gpb_sub_begin → gpb_exec per handle → gpb_sub_commit). This milestone covers what a first frame needs: render targets,
 // colour / depth-stencil / texture clears, buffer and texture copies, inline updates and fills, barriers, events, counters and fences. Draws and dispatches log once and are skipped
 // until the shader side lands. Every transfer op is followed by a full memory barrier: correct, not fast
 #if defined(__ANDROID__)

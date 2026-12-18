@@ -1,6 +1,6 @@
 // The frame replayer on the phone: replays a frame captured with DM_NVN_CAPTURE on Android (vka_capture.c) against this build's Vulkan replay, without the game, and compares the
-// presented frame with the live one. It is engine/gfx/tests/nvn_replay.m (the Mac's) on the Vulkan replay: the same chunk walk and record relocation (nvn_capture.c), the replay's own
-// mtl_* entry points (vka_*.c) and hle_nvn.c's side tables through two setters. It lives in libnxhost.so (nxhost_replay); app/host/nxreplay.c is the executable that runs it
+// presented frame with the live one. It walks the capture as the removed Apple replayer did: the same chunk walk and record relocation (nvn_capture.c), the replay's own
+// gpb_* entry points (vka_*.c) and hle_nvn.c's side tables through two setters. It lives in libnxhost.so (nxhost_replay); app/host/nxreplay.c is the executable that runs it
 // from adb shell (peanuts-docs/development/android/TESTING.md "Frame capture and replay"):
 //   nxreplay <capture> [--warm n] [--repeat n] [--max-pixels n] [--png path | --no-png] [--list] [--dump serial,...] [--dump-rt] [--dump-gpu] [--out dir] [--no-flip] [--sync]
 // --warm n: n replays in one process, each after the one before (pipelines and images made by the first are kept: the steady-state time); --repeat n: n fresh processes.
