@@ -6,4 +6,7 @@
     X("DM_VK_TEX_LINGER_FRESH", 2u, 0) \
     X("DM_VK_IMG_GPU_ONCE", 3u, 0) \
     X("DM_VK_REUP_SAME", 3u, 0) \
-    X("DM_VK_UB_INC", 3u, 0)
+    X("DM_VK_UB_INC", 3u, 0) \
+    X("DM_VK_BC_ALIAS_LEVELS", 4u, 0) \
+    X("DM_VK_CUBE_SHARE", 4u, 0) \
+    X("DM_VK_READTEXELS_ALIAS", 4u, 0)
