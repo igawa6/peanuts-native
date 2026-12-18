@@ -5,11 +5,13 @@
 // 3. The automatic mode in real time (about 9 s): a game at 0.85 of its pace keeps the sound within 1 % until two resyncs, then the sound follows the game's pace
 //    and <DM_TEMP>/audio_follow is written; the next start follows from the start; a game at its full pace is not taken for one that resyncs; a game on an
 //    elapsed-time frame step at 30 fps keeps the sound at its full pace.
+// 4. The profile key audio_follow off (pn_as_game_off): a slow game's sound passes sample for sample, and PN_AUDIO_FOLLOW=1 still turns following on.
 #include "../../peanuts/peanuts_audiosync.c"
 #include <stdio.h>
 #include <unistd.h>
 
-static int g_fail;
+static int g_fail, g_game_off;
+int pn_as_game_off(void) { return g_game_off; }   // the profile's audio_follow off (peanuts.c)
 static void check(int ok, const char *what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); g_fail += !ok; fflush(stdout); }
 
 static int16_t g_in[48000 * 25], g_out[48000 * 40];
@@ -123,6 +125,23 @@ int main(void) {
     snprintf(what, sizeof what, "capped 30 fps stream with effective game_fps 30 stays near tempo 1.000 under full following (got %.3f)", pn_as_ratio());
     check(pn_as_ratio() > 0.95 && pn_as_ratio() <= 1.05, what);
     unsetenv("PN_AUDIO_FOLLOW");
+    // the profile's audio_follow off, then the switch over it: the same game at 0.9 of its pace for 2 s each
+    for (int sw = 0; sw < 2; sw++) {
+        pn_as_reset(); g_game_off = 1; if (sw) setenv("PN_AUDIO_FOLLOW", "1", 1);
+        g_t0 = mono_ns(); g_shown = 0; int same = 1; double low = 1;
+        for (int f = 0; f < 400; f++) {
+            uint64_t want = (uint64_t)((mono_ns() - g_t0) / 1e9 * 54.0);
+            while (g_shown < want) { pn_as_frame(mono_ns(), 60); g_shown++; }
+            int16_t buf[2048], in[480];
+            for (int i = 0; i < 480; i++) buf[i] = in[i] = (int16_t)(f * 37 + i * 101);
+            if (pn_audio_follow(0, buf, 240, 1024) != 240 || memcmp(buf, in, sizeof in)) same = 0;
+            if (pn_as_ratio() < low) low = pn_as_ratio();
+            struct timespec ts = {0, 5000000}; nanosleep(&ts, 0);
+        }
+        snprintf(what, sizeof what, "a game at 0.9 of its pace with the profile's audio_follow off%s: lowest tempo %.3f, samples %s", sw ? " and PN_AUDIO_FOLLOW=1" : "", low, same ? "unchanged" : "changed");
+        check(sw ? low < 0.995 && !same : low == 1.0 && same, what);
+        unsetenv("PN_AUDIO_FOLLOW"); g_game_off = 0;
+    }
     rmdir(dir);
 
     printf("%s\n", g_fail ? "FAILED" : "all passed");
