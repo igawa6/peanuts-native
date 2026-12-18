@@ -92,6 +92,8 @@ static void nvn_init_slots(void) {
         unsigned i = 0;
         while (i < NVN_NFUNC && strcmp(nvn_names[i], im[k].name)) i++;
         if (i == NVN_NFUNC) die("NVN implementation %s is not in main's name table", im[k].name);
+        // two files defining one name both link (each entry is static): the one the linker placed later would win
+        if (nvn_slot[i].fn != (void *)nvn_unimpl_entry) die("NVN implementation %s is defined twice", im[k].name);
         nvn_slot[i].fn = im[k].fn; hit++;
     }
     g_nsem = hit;
