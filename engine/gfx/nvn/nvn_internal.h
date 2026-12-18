@@ -107,8 +107,13 @@ extern nvn_dpool_tab g_tpt, g_spt;                       // nvn_dpool.c: the tex
 int dpool_base(nvn_dpool_tab *t, const void *pool);      // nvn_dpool.c
 uint8_t pk_copy(const prog_t *p, uint8_t key[6][8]);     // nvn_program.c: a program's keys for a BindProgram record
 void cs_dump(void);                                      // nvn_cmdmem.c: DM_NVN_CMDSTAT, once a frame
-void put_hdr(uint8_t *p, uint32_t op, uint32_t size);    // nvn_cmdmem.c: a record's header
-uint8_t *cmd_alloc(cmd_t *o, uint32_t size);             // nvn_cmdmem.c: room for one record
+#define OP_RESERVE 16
+extern int g_cs_on;                                      // nvn_cmdmem.c: DM_NVN_CMDSTAT (-1 until read)
+void cs_op(uint32_t op, uint32_t size);                  // nvn_cmdmem.c
+uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep);   // nvn_cmdmem.c
+// per recorded command: inline, as when the layer was one file
+static inline void put_hdr(uint8_t *p, uint32_t op, uint32_t size) { op_hdr h = {op, size}; memcpy(p, &h, sizeof h); if (op && g_cs_on) cs_op(op, size); }
+static inline uint8_t *cmd_alloc(cmd_t *o, uint32_t size) { return cmd_alloc_keep(o, size, OP_RESERVE); }
 // nvn_shpool.c: shader-code pools (DM_VK_PLACE_SHADER_POOLS, DM_VK_SHPOOL_LOG)
 extern _Atomic int g_shp_n;
 extern int g_shp_place;
