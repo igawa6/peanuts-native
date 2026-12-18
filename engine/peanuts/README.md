@@ -2,7 +2,8 @@
 
 The engine parts Peanuts Native added: the second-screen companion runtime, the importer that turns a player's dumps into a
 `.nup`, online and local play, the runtime profile of the generic host, and the tools that let a rebuild keep earlier work. Most
-of it is linked into the host, so a crash here shows up in `libnxhost_<title ID>.so` ([PEANUTS.md](../../PEANUTS.md)).
+of it is linked into the host, so a crash here shows up in the host library: the Peanuts app's one generic `libnxhost.so`, which reads each
+game's `<title ID>.profile.bin` at run time, or `libnxhost_<title ID>.so` in a per-game build ([PEANUTS.md](../../PEANUTS.md)).
 
 | Folder or files | What it is |
 |---|---|
@@ -39,6 +40,7 @@ how the game itself runs belongs in [engine/host](../host/README.md) or [engine/
 
 ## Tests
 
-The importer: `cmake -S engine/peanuts/import -B build && cmake --build build`, then `ctest --test-dir build` (CI runs these).
+The importer: `cmake -S engine/peanuts/import -B .build && cmake --build .build`, then `ctest --test-dir .build` (CI runs these;
+`.build/` is ignored by git).
 The companion runtime and the others: [CONTRIBUTING.md, Testing](../../CONTRIBUTING.md#testing). The Python tests of these parts
 are in `tests/` (`test_amiibo_host.py`, `test_build_reuse.py` and others).

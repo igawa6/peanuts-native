@@ -44,9 +44,9 @@ Peanuts Native carries Switch 1 profiles only (title IDs `01…`): Switch 2 prof
 | Who | Picks the profile with | Reads |
 |---|---|---|
 | Shader tools (`shader_split.py`, `dmsh_chain.py`, `dmsh_build.py`, `dmsh_facts.py`) | `DM_GAME=<id>` | tables, `shader_*` keys |
-| Host (`make -C engine/host`, `engine/gfx/tests`) | `GAME=<id>` | `gen/<id>/game_profile.h`, generated from `game.tsv` by `game.py header` |
+| Host and graphics tests (`engine/host/tests`, `engine/gfx/tests`) | `GAME=<id>` | `gen/<id>/game_profile.h`, generated from `game.tsv` by `game.py header` |
 | `scripts/build_ipa_from_nsp.py` | the NSPs' title ID | everything above. With no matching profile it writes a survey, then a provisional profile outside the repository and a best-effort IPA (`--survey-only` stops after the survey) |
-| Android host (`app/host/CMakeLists.txt`) | Gradle's `-PnxGames=<id>,…`: one host per game | `game.tsv` through `game.py header`, the prewarm seed through `game.py seed` |
+| Android host (`app/host/CMakeLists.txt`) | The Peanuts app (`-PnxApp=peanuts`) builds one generic `libnxhost.so` for every game in `-PnxGames=<id>,…`; other builds make one `libnxhost_<id>.so` per game | The generic host: each game's `<id>.profile.bin` at run time, made by `engine/peanuts/profile/gen_runtime_profile.py`. A per-game host: `game.tsv` through `game.py header`, the prewarm seed through `game.py seed` |
 
 None of them has a default game: without one they stop and list the profiles. To query a profile:
 - `python3 games/game.py list` lists the profiles.

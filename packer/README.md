@@ -17,7 +17,7 @@ chain). The same files run on a computer and, packed into the app's `tools.zip` 
 | `spirv_cross_bin/`, `vk_android_spv_native/`, `rwspin_native/` | a pinned SPIR-V tool and two small native helpers |
 | `rewriter_equiv/` | earlier rewriter files of identical output, so packs made with them keep their key |
 | `fuzz/` | fuzz harnesses and seeds for the file readers |
-| `tests/` | the tool tests, the launcher's JVM tests (`test_android_*.py`) and the docs check (`test_docs.py`) |
+| `tests/` | the tool tests, the launcher's tests (`test_android_*.py`, most of them compile and run its Java) and the docs check (`test_docs.py`) |
 
 ## When you touch it
 
@@ -37,9 +37,11 @@ diagnostic in `tools/` ([AGENTS.md, Rules](../AGENTS.md#rules)).
 - **The split's scan digest** covers `shader_split.py` and every module it imports from this folder, `formats/`, `games/` and
   `engine/peanuts/`: after a change to one, a phone's next build of a game keeps no scan results from earlier builds
   (`engine/peanuts/reuse/split_reuse.py`) and scans every file again.
-- **A change here reaches every game and every phone** through `tools.zip`: `pr_ready.py` reports it as every-game scope and asks
-  for the games you ran it on. Per-build cuts go in `sdk_patches.tsv` or the game's profile, never as a title ID in a tool.
-- **Never in the same pull request as a profile change** ([CONTRIBUTING.md, The profile rules](../CONTRIBUTING.md#the-profile-rules)).
+- **Most files here reach every game and every phone** through `tools.zip`, and `pr_ready.py` reports a change to them as
+  every-game scope and asks for the games you ran it on (not the docs, log, switch-table, `check_*` and `scene_res.py` tools,
+  `tests/`, `fuzz/`, `rewriter_equiv/`, or the split readers, which it checks on their own). Per-build cuts go in `sdk_patches.tsv` or the game's profile, never as a title ID in a tool.
+- **Never in the same pull request as a profile change** ([CONTRIBUTING.md, The profile rules](../CONTRIBUTING.md#the-profile-rules));
+  a maintainer's migration is the one exception ([CONTRIBUTING.md, Migrations](../CONTRIBUTING.md#migrations)).
 - Do not rename or move files here without checking every caller: Peanuts Native Builder copies `packer/` and `scripts/` whole
   and calls some files by path.
 

@@ -36,5 +36,5 @@ thing a kit may hold that older apps cannot read gets its row in `first-versions
 ## Tests
 
 `python3 -m unittest tests/test_kits.py tests/test_kits_tools.py tests/test_mod_kits.py tests/test_tables.py`.
-`python3 scripts/kits.py next --check --only <title ID>` writes nothing and exits 1 when the game's kit changed without a new
+After `python3 scripts/tables.py get`, `python3 scripts/kits.py next --check --only <title ID>` writes nothing and exits 1 when the game's kit changed without a new
 version; `kits.py verify` checks built kits against the tree ([Making and checking kits](../peanuts-docs/development/BUILD-KITS.md#making-and-checking-kits)).

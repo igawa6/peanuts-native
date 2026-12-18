@@ -14,7 +14,7 @@ to Horizon, as the console would. The Android build takes every `*.c` of this fo
 | `save_sync.c` | saves packed for a cloud folder |
 | `android/`, `plat/` | the phone's side (AAudio, AAC and H.264, input, motion, JNI) and the platform layer (threads, guest memory mapping) |
 | `tests/` | the host's C unit tests (`t_*.c`) and their `Makefile` |
-| `Makefile` | the host tests' game profile header (`gen/<title ID>/game_profile.h`) and the host build rules |
+| `Makefile` | only the game profile header `gen/<title ID>/game_profile.h` that the host and graphics tests build with; the host itself is built by `app/host/CMakeLists.txt` |
 
 ## When you touch it
 
@@ -26,9 +26,10 @@ look for the general rule in [the symptom index](../../peanuts-docs/agents/sympt
 ## Rules
 
 - **A change here reaches every game.** No title ID or build ID in this code; host code that uses a fixed address checks
-  `module_t.build_id` ([ARCHITECTURE.md, Rules](../../peanuts-docs/project/ARCHITECTURE.md#rules)). `pr_ready.py` asks for the
+  `module_t.build_id` ([AGENTS.md, Rules](../../AGENTS.md#rules)). `pr_ready.py` asks for the
   games you ran it on.
-- **Never in the same pull request as a profile change**; a new default that can change a game's look or timing is a default gate
+- **Never in the same pull request as a profile change** (a maintainer's migration is the one exception,
+  [CONTRIBUTING.md, Migrations](../../CONTRIBUTING.md#migrations)); a new default that can change a game's look or timing is a default gate
   ([development.md, Default gates](../../peanuts-docs/development/development.md#default-gates)).
 - **Gate numbers are only appended** (`release/obs-gates.tsv`, checked by `tests/test_obs_gates.py`).
 - Keep the `hle_*.c` files flat in this folder: `packer/nso_syms.py` reads `engine/host/*.c` for the `HLE("...")` names a new
@@ -38,9 +39,12 @@ look for the general rule in [the symptom index](../../peanuts-docs/agents/sympt
 ## Tests
 
 ```sh
-make -C engine/host/tests GAME=<title ID> run
+make -C engine/host/tests GAME=<title ID> build/t_android_<name>   # one test, by name
+engine/host/tests/build/t_android_<name>
 ```
 
-It takes seconds and needs a C compiler; `make asan`, `make tsan-threads` and `make coverage` in the same folder build the tests
+`make -C engine/host/tests GAME=<title ID> run` builds every test, but on Linux not every target builds (the host's platform
+layer is for Android arm64, and some rules are for the Mac): build and run the tests of the code you changed by name. It needs
+a C compiler; `make asan`, `make tsan-threads` and `make coverage` in the same folder build the tests
 with the settings of `engine/sanitizers/`. No CI workflow runs them: say in the pull request that you did. A Python test of the
 host's source text belongs in `tests/`, not here ([tests/README.md](../../tests/README.md)).

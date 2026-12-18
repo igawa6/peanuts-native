@@ -21,7 +21,8 @@ A fact about one game is never here: it goes in its profile, `games/<title ID>/`
 
 - **One core for every game.** No title ID, build ID or game-only branch here; a game's difference is a row in its profile
   ([ARCHITECTURE.md, Rules](../peanuts-docs/project/ARCHITECTURE.md#rules), P1 and P5; `scripts/check_game_ids.py` warns on a new one).
-- **An engine change and a profile change never share a pull request.** The engine change lands first, off by default or behind
+- **An engine change and a profile change never share a pull request** (a maintainer's migration is the one exception,
+  [CONTRIBUTING.md, Migrations](../CONTRIBUTING.md#migrations)). The engine change lands first, off by default or behind
   a switch ([CONTRIBUTING.md, The profile rules](../CONTRIBUTING.md#the-profile-rules)).
 - **A new default that can change a game's look or timing ships as a default gate**
   ([development.md, Default gates](../peanuts-docs/development/development.md#default-gates)). A new switch gets its row in
@@ -33,6 +34,8 @@ A fact about one game is never here: it goes in its profile, `games/<title ID>/`
 
 ## Tests
 
-`make -C engine/host/tests GAME=<title ID> run`, and `make -C engine/gfx/tests GAME=<title ID> run` when the change reaches
-graphics. No CI workflow runs these two: run them yourself and say so in the pull request
+`make -C engine/gfx/tests GAME=<title ID> run` when the change reaches graphics. For the host, `run` does not build every target
+on Linux: build and run the tests of the code you changed by name, such as
+`make -C engine/host/tests GAME=<title ID> build/t_android_<name>` and then `engine/host/tests/build/t_android_<name>`
+([host/README.md, Tests](host/README.md#tests)). No CI workflow runs these: run them yourself and say so in the pull request
 ([CONTRIBUTING.md, Testing](../CONTRIBUTING.md#testing)).
