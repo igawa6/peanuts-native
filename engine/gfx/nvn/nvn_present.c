@@ -1,4 +1,4 @@
-// NVN interface layer (nvn_internal.h): the parts that have no file of their own yet
+// NVN submit and present: the suspend gate, the window, acquire, present pacing, the frame step and thermal cap, per-frame timing and long-frame logs
 #include "nvn_internal.h"
 pthread_mutex_t g_sub_mu = PTHREAD_MUTEX_INITIALIZER;
 
