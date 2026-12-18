@@ -275,6 +275,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [SPY×ANYA: Operation Memories](010089B01AB44000/README.md) | `010089B01AB44000` | 1.0.1 | 14.3.1 | Unity 2020.3.43f1 IL2CPP, CRIWARE, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [STAR OCEAN THE SECOND STORY R](010065301A2E0000/README.md) | `010065301A2E0000` | 1.1.0 (plays on an AYN Thor, Turnip) | 15.3.2 | Unity 2021.3.22f1 IL2CPP, CRIWARE, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [STEINS;GATE RE:BOOT](01008BC024FDE000/README.md) | `01008BC024FDE000` | 1.0.3 | 20.5.17 | M2's ADV engine | NVN |
+| [Star Wars: Knights of the Old Republic](0100854015868000/README.md) | `0100854015868000` | 1.0.3 (`v196608`) | 11.4.3 | Aspyr's port of BioWare's Odyssey engine | NVN |
 | [Stardew Valley](0100E65002BB8000/README.md) | `0100E65002BB8000` | 1.6.15.13 | 20.5.27 | MonoGame (C# → C++ by BRUTE) | NVN |
 | [SteamWorld Dig](01009320084A4000/README.md) | `01009320084A4000` | 1.12.0 | 3.4.0 | Image & Form's own engine (SteamWorld) | NVN |
 | [SteamWorld Dig 2](0100CA9002322000/README.md) | `0100CA9002322000` | 4.1.1 | 3.4.0 | Image & Form's own engine (SteamWorld) | NVN |

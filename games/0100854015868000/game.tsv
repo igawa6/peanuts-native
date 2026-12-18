@@ -1,0 +1,40 @@
+# Star Wars: Knights of the Old Republic (0100854015868000, SDK 11.4.3, NVN, subsdk0 = GLSLC)
+# Aspyr's port of BioWare's Odyssey engine. Shaders live in /shaders/Aspyr.PrecompiledShaders.*.bin, main GLSLC outputs, and run-time GLSLC captures.
+
+# ---- Identity ----
+title_id	0100854015868000
+program_id	0100854015868000
+
+# ---- App ----
+name	Star Wars: Knights of the Old Republic
+ipa	0100854015868000.ipa
+app_category	public.app-category.games
+baseline	2
+
+# ---- Versions ----
+build	v196608	1.0.3	main=9224bd2bc211db440c0f3d710f0c404c	subsdk0=4dd097b435891c5e0e15a65dbe47124f	sdk=2d369d9999e3e10e665106f840ffff9b
+package	v196608
+shader_versions	v196608
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	data/models.bif
+zip_store	.bif:.bik:.bin:.erf:.tga:.tlk:.tpc
+
+# ---- Memory ----
+# 39-bit address space; StandardAllocator ran with 0 refusals across boot, menu and Endar Spire
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+address_space	39
+
+# ---- Frame rate & audio ----
+fps_modes	30,60
+audio_clock	own
+
+# ---- Shader split ----
+shader_groups	/glslc_capture/=runtime /shaders/=shaders
+shader_note	Star Wars: Knights of the Old Republic shaders

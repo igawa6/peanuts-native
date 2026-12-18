@@ -1,0 +1,7 @@
+# Empty save: splash, main menu, New Game, quick character generation into the opening crawl and Endar Spire. A phone's route only.
+android_save	new
+android_keys	f600:A,f750:A,f900:A,f1050:A,f1200:A,f1350:A,f1500:A,f1650:A,f1800:A,f1950:A
+android_secs	150
+android_reach	4300@100
+android_window	100	30
+android_shots	30,90,140
