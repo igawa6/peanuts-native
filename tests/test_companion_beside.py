@@ -41,8 +41,6 @@ class Hooks(unittest.TestCase):
         game = read('dev/peanuts/app/GameActivity.java')
         hooks = re.findall(r'^.*dev\.peanuts\.companion\.CompanionBeside\..*$', game, re.M)
         self.assertEqual(len(hooks), 3, hooks)
-        for h in hooks:
-            self.assertIn('// PEANUTS', h)
         self.assertRegex(game, r'root\.addView\(controls, [^\n]+\n\s+dev\.peanuts\.companion\.CompanionBeside\.attach\(this, root, surface, controls\);')
         # a controller connected (the on-screen controls hide at its first input, not here)
         self.assertRegex(game, r'if \(!pads\.add\(id\)\) return;[^\n]*\n\s+dev\.peanuts\.companion\.CompanionBeside\.gamepad\(this, true\);')

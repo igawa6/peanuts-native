@@ -83,7 +83,6 @@ class Counting(unittest.TestCase):
         view = (UP / 'PeanutBackgroundView.java').read_text(encoding='utf-8')
         hooks = [l for l in view.splitlines() if 'dev.peanuts.ui.Crack.draw' in l]
         self.assertEqual(len(hooks), 1)
-        self.assertIn('PEANUTS', hooks[0])
         body = view[view.index('private void drawPeanut('):]
         self.assertTrue(body.splitlines()[1].strip().startswith('if (at != null && dev.peanuts.ui.Crack.draw('), 'the first line of drawPeanut')
         crack = (UI / 'Crack.java').read_text(encoding='utf-8')

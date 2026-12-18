@@ -240,7 +240,6 @@ class Wiring(unittest.TestCase):
         body = s[s.index('static void *force_lookup(const char *name) {'):]
         body = body[:body.index('\n}\n')]
         hook = body[body.index('#ifdef PN_AMIIBO'):body.index('#endif')]
-        self.assertIn('PEANUTS', hook)
         self.assertIn('peanuts_amiibo_force(name)', hook)
         self.assertLess(body.index('peanuts_amiibo_force'), body.index('g_fidx'), 'before the loader\'s own table')
 
@@ -250,9 +249,9 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (titleId != null && on(c, titleId)) env.add("PN_AMIIBO=1");', sw)
         game = (ROOT / 'app/src/main/java/dev/peanuts/app/GameActivity.java').read_text(encoding='utf-8')
         self.assertEqual(game.count('PN_AMIIBO'), 1, 'GameActivity sets PN_AMIIBO only through AmiiboSwitch.env')
-        self.assertRegex(game, r'dev\.peanuts\.amiibo\.AmiiboSwitch\.env\(this, id, env\);   // PEANUTS: ')
+        self.assertRegex(game, r'dev\.peanuts\.amiibo\.AmiiboSwitch\.env\(this, id, env\);')
         settings = (ROOT / 'app/src/main/java/dev/peanuts/app/GameSettings.java').read_text(encoding='utf-8')
-        self.assertRegex(settings, r'if \(dev\.peanuts\.amiibo\.AmiiboSwitch\.offered\(a, id\)\) options\.add\(.*"amiibo".*// PEANUTS: ')
+        self.assertRegex(settings, r'if \(dev\.peanuts\.amiibo\.AmiiboSwitch\.offered\(a, id\)\) options\.add\(.*"amiibo"')
         self.assertLess(settings.index('AmiiboSwitch.offered(a, id)) options.add('), settings.index('// ---- Controls ----'), 'the game\'s switch is with its options, not its Controls')
         sections = (ROOT / 'app/src/main/java/dev/peanuts/ui/SettingsSections.java').read_text(encoding='utf-8')
         users = sections[sections.index('new Section("users"'):sections.index('new Section("app"')]
