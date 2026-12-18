@@ -544,7 +544,7 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 
 - **Symptom:** stalls of 30–60 ms about once a second, at 30 fps and at 60 (99th percentile 63–127 ms); the main thread waits 20–34 ms for the render thread once a second.
 - **Cause:** the thread that acquires the window (here the render thread) runs under a time-constraint policy whose computation the host re-declares every 120 frames; it was 1.25 × the 90th percentile of that thread's CPU time per frame. This render thread needs 1.9–2.0 ms a frame with one or two frames in 120 near 4.4 ms, against 2.5 ms declared, and each frame past the declaration stalled the thread. Probes on both threads' waits showed the main thread's waits; adding probes slowed the render thread and the stalls vanished, and `DM_RT=0` or a fixed `DM_RT_COMP=5` / `10` removed them too (99th percentile 18–21 ms) at the same CPU energy.
-- **Fix:** the declaration also covers 1.1 × the window's peak (`rt_comp_tick` in `hle_nvn.c`): 5.6 ms here, 60.0 fps, 99th percentile 21 ms.
+- **Fix:** the declaration also covered 1.1 × the window's peak (`rt_comp_tick` in `hle_nvn.c`): 5.6 ms here, 60.0 fps, 99th percentile 21 ms. The Mac host only: the Android host declares no computation (its present thread joins the ADPF session with the period alone), and `rt_comp_tick` and `DM_RT_COMP` are gone.
 - **Found on:** [DARK SOULS: REMASTERED](../../games/01004AB00A260000/README.md), in the Asylum cell.
 
 ### ADPF reports that always read on target on the Vulkan replay

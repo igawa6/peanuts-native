@@ -291,8 +291,7 @@ static void pace_tick(double period_s) {
     vkpace_reset(&P, now, f, draws, rec, cpu);
 }
 // hle_nvn.c's time-constraint request for its acquire / present thread (Apple's THREAD_TIME_CONSTRAINT_POLICY): that thread joins the session, at display priority
-void dm_perf_time_constraint(uint64_t period_ns, uint64_t comp_ns) {
-    (void)comp_ns;
+void dm_perf_time_constraint(uint64_t period_ns) {
     vka_perf_thread(-8);
     if (!avail()) return;
     pthread_mutex_lock(&g_mu);
