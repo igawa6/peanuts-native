@@ -114,6 +114,14 @@ int cap_rec_fields(uint32_t op, uint8_t *payload, uint32_t size, const cap_ops *
     return 0;
 }
 
+static int moved_addr(void *ctx, uint64_t *field, uint64_t len, int writable) { (void)ctx; (void)field; (void)len; (void)writable; return 1; }
+static int moved_obj(void *ctx, int kind, uint64_t *field, uint8_t *payload, uint32_t size) {   // ctx: the source's payload
+    (void)kind; uintptr_t from = (uintptr_t)ctx, v = (uintptr_t)*field;
+    if (v >= from && v - from < size) *field = (uint64_t)((uintptr_t)payload + (v - from));
+    return 1;
+}
+void cap_rec_moved(uint32_t op, uint8_t *payload, const uint8_t *from, uint32_t size) { const cap_ops ops = {moved_addr, moved_obj}; cap_rec_fields(op, payload, size, &ops, (void *)(uintptr_t)from); }
+
 // ---------- Chunk file ----------
 int cap_open(cap_writer *w, const char *path) {
     memset(w, 0, sizeof *w);

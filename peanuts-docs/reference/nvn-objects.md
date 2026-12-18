@@ -223,6 +223,15 @@ The game may also write into an NVN object directly, without an NVN call, throug
 - **Check:** `make -C engine/host/tests GAME=<id> run` (`t_nvn_progsnap`: a bind recorded, the program finalized and its memory filled as the game's heap did; the record still names serial, stages and keys as bound, and the bindings a finalize drops).
 - **Found on:** Assassin's Creed Brotherhood (`0100670014482001`, program 1 of Assassin's Creed: The Ezio Collection, build `2B59D6C677258A2A`; no profile in this repository yet): two crashes, after 10 and 3 minutes of play, Turnip T30; with the fix, 15.5 minutes of play with no crash.
 
+### A copied command list read its program and textures from the game's next commands (Vulkan replay)
+
+- **Symptom:** Android: `[RED] vk: a draw names program memory that holds no program (magic …, serial …): its draws are skipped`, with magics that are no object's (`000000fc`, `ca7b6a20`, `00000000`, `b47734d8`), in a game that copies command lists (`nvnCommandBufferCopyCommands`). The render targets, texture copies and clears of such a list can name textures that are none.
+- **Cause:** a record that carries its own copy of an object points at that copy inside the record: BindProgram's program ([above](#replaying-a-program-the-game-finalized-after-binding-it-vulkan-replay)), and the textures of SetRenderTargets, the texture copies and clears and DLSS (`hle_nvn.c` `tex_snap`). `CopyCommands` copied the source list's records byte for byte (`cmd_copy_list`), so each copy still pointed into the source. NVN lets the game record over the source as soon as the copy is made, and the replay, up to a frame behind, read the game's next commands there.
+- **Fix:** every game (`hle_nvn.c` `cmd_copy_list`, `nvn_capture.c` `cap_rec_moved`). A copied record's object pointers that named a copy inside the source's payload name the same copy inside the new payload. The fields are the ones the capture's field walk (`cap_rec_fields`) names, so a new record that carries a copy is covered once the walk knows it. A pointer elsewhere is kept, such as a texture `tex_snap` kept by address because it was invalid when recorded.
+- **Check:** `make -C engine/host/tests GAME=<id> run` (`t_nvn_copycmd`: a list of the five kinds of record is copied and its source filled as the game's next recording would fill it. The copy reads the program, its keys and the textures as bound; a buffer address and an invalid texture stay as they were. Without the move the copy reads the source's new bytes).
+- **Found on:** reading the code, while looking into the [Mario Tennis Aces](../../games/0100BDE00862A000/README.md) log of [GitHub issue #3304](https://github.com/igawa6/peanuts-native/issues/3304), which has four such lines with these magics. Not yet run on a device.
+- **Open:** whether Mario Tennis Aces copies command lists, and whether its black screen there comes from this, are not known.
+
 ### Dead texture serials kept in a ghost table
 
 - **Symptom:** the serial table grows by about 10 entries a frame (276,000 after 25,000 frames).
