@@ -79,6 +79,18 @@ uint64_t nvn_gl_sync_to_gl(uint64_t fence, uint32_t fenced);
 #define ONCE_LOG(...) do { static int once_; if (!once_++) LOG("[nvn] " __VA_ARGS__); } while (0)
 
 // ---------- What the files of this layer share (each line names the file that defines it) ----------
+// An implementation another file of the layer also calls directly: as NVN(), but not static. The native images (nvn_texture.c) build their pool with these (nvn_pool.c)
+#define NVN_SHARED(name, ret, ...)                                                                \
+    ret h_##name(__VA_ARGS__);                                                                    \
+    static const NVNT_##name chk_##name __attribute__((unused)) = h_##name;                       \
+    PLAT_TABLE(swnvn) static const nvn_impl e_##name = {#name, (void *)h_##name}; \
+    ret h_##name(__VA_ARGS__)
+void h_nvnMemoryPoolBuilderSetDefaults(NVNmemoryPoolBuilder *b);
+void h_nvnMemoryPoolBuilderSetDevice(NVNmemoryPoolBuilder *b, NVNdevice *d);
+void h_nvnMemoryPoolBuilderSetStorage(NVNmemoryPoolBuilder *b, void *m, size_t n);
+void h_nvnMemoryPoolBuilderSetFlags(NVNmemoryPoolBuilder *b, int f);
+NVNboolean h_nvnMemoryPoolInitialize(NVNmemoryPool *p, const NVNmemoryPoolBuilder *b);
+void h_nvnMemoryPoolFinalize(NVNmemoryPool *p);
 extern int g_log;                                        // nvn_slots.c: DM_NVN_LOG (OLOG)
 extern nvn_slot_t nvn_slot[NVN_NFUNC];                   // nvn_slots.c: the slot table the thunks read
 extern void *nvn_real[NVN_NFUNC];                        // nvn_slots.c: DM_NVN_PROF
