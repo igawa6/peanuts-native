@@ -5,7 +5,7 @@
 After the `add_subdirectory(... host ...)` line (outside the `foreach(g ${games})` loop: the importer is one library, not per game):
 
 ```cmake
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine/peanuts/import ${CMAKE_CURRENT_BINARY_DIR}/nximport)   # PEANUTS: the importer (libnximport.so, dev.peanuts.importer.Native)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine/peanuts/import ${CMAKE_CURRENT_BINARY_DIR}/nximport)   # the importer (libnximport.so, dev.peanuts.importer.Native)
 ```
 
 That is all the native side needs: the target is `nximport` → `libnximport.so` (arm64, 16 KB page aligned, links only `log`), picked up by the
@@ -15,7 +15,7 @@ APK like the other shared libraries in the module. The source list lives in this
 ## app/host/CMakeLists.txt (the reader inside the host library, 2026-11-15)
 
 The host reads a game's RomFS straight from its dumps at run time (`DM_ROMFS=nsp:...`, `engine/peanuts/peanuts_nsp.c`, `peanuts-docs/development/NSP-DIRECT.md`). For that
-`nx_nca.c`, `nx_crypto.c` and `nx_lz4.c` are also compiled into `libnxhost.so` (the `NSP_C` list between `# PEANUTS begin`/`end`, with `DM_NSP_DIRECT` in the
+`nx_nca.c`, `nx_crypto.c` and `nx_lz4.c` are also compiled into `libnxhost.so` (the `NSP_C` list, with `DM_NSP_DIRECT` in the
 host's definitions). Nothing of `nximport.c` (the `.nup` writer), `nx_zip.c` or the JNI goes there, and `libnximport.so` is unchanged. The host's copy is hidden
 by its version script, so the two libraries do not meet. What the run-time reader uses of the internals: `nximport_keys`, `nx_container_open_rt` (by descriptor,
 no read-ahead hint), `nx_container_titles`, `nx_nca_open`, `nx_nca_set_base`, `nx_sec_share` (the shared, locked cache of decoded LZ4 entries),

@@ -24,6 +24,9 @@ class Wiring(unittest.TestCase):
         self.assertIn('dev.peanuts.ui.BuildLogUi.shareLog(a, j.titleId(), j.name(), null, null)', ond)
         lib = (APP / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8')
         self.assertIn('BuildLogUi.shareLog(a, b.titleId, name, null, null)', lib)
+        ew = (APP / 'main/java/dev/peanuts/app/ExitWatch.java').read_text(encoding='utf-8')
+        for f, text, n in (('MainActivity', main, 2), ('Ondevice', ond, 2), ('ExitWatch', ew, 1)):   # the hooks in upstream's files, and no other line
+            self.assertEqual(sum('BuildLogUi' in l for l in text.splitlines()), n, f + ': a hook added or gone; change the count with the hook')
 
     def test_provider(self):
         m = (APP / 'main/AndroidManifest.xml').read_text(encoding='utf-8')

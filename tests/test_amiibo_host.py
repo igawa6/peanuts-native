@@ -6,6 +6,7 @@ results and the files written. Made-up IDs only. Also the wiring: hle_sdk16.c's 
 first under PN_AMIIBO, the Android host defines it and compiles the file, the game's start adds PN_AMIIBO=1 only through AmiiboSwitch, Bridge declares
 the calls."""
 from pathlib import Path
+import hashlib
 import os
 import re
 import shutil
@@ -228,7 +229,10 @@ class Wiring(unittest.TestCase):
         """hle_sdk16.c is not touched: every game amiibo is off for gets its nfc and nfp block as upstream wrote it"""
         s = SDK16.read_text(encoding='utf-8')
         self.assertNotIn('PN_AMIIBO', s)
-        self.assertNotIn('PEANUTS', s[s.index('// ---------- nfc: the NFC library beside nfp ----------'):s.index('// ---------- vi: vsync event ----------')])
+        block = s[s.index('// ---------- nfc: the NFC library beside nfp ----------'):s.index('// ---------- vi: vsync event ----------')]
+        code = ' '.join(re.sub(r'//[^\n]*', '', re.sub(r'/\*.*?\*/', '', block, flags=re.S)).split())   # comments and spacing left out
+        self.assertEqual(hashlib.sha256(code.encode()).hexdigest()[:16], '1bce2e44ac96a9eb',
+                         'the nfc/nfp block of hle_sdk16.c changed: amiibo goes through the stand (peanuts_amiibo.c). If the edit is meant, put the new digest here')
         own = own_entries()
         theirs = set(re.findall(r'HLE_FORCE\("(_ZN2nn3nf[cp][^"]+)"', s))
         self.assertEqual(len(own), len(set(own)), 'no name twice in the stand\'s table')
