@@ -211,7 +211,7 @@ typedef struct { int32_t index, pad; uint64_t addr, size; } p_tf_bind;   // Bind
 typedef struct { int32_t what, pad; uint64_t ctl; } p_tf_state;          // what: 0 begin, 1 end, 2 pause, 3 resume; ctl = the game's 32-byte control buffer
 typedef struct { int32_t on; } p_rast_discard;
 
-// Entry point of the replay layer (vka_exec.c): replays a set of command handles into the current submission
+// Entry point of the replay layer (vka_worker.c): replays a set of command handles into the current submission
 void gpb_exec(const uint8_t *handle);
 void gpb_sub_fill(uint64_t dst, uint64_t n, uint32_t value);   // in-order buffer fill within the submission (OP_CLEAR_BUF)
 void gpb_exec_rest(const uint64_t *handles, int n);   // Tells which handles in this submission still follow the current handle (used by the pass lookahead across handles)
