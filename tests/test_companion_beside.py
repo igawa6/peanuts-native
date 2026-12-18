@@ -39,14 +39,14 @@ class Layout(unittest.TestCase):
 class Hooks(unittest.TestCase):
     def test_game_activity_hooks_are_one_liners(self):
         game = read('dev/peanuts/app/GameActivity.java')
-        hooks = re.findall(r'^.*dev\.peanuts\.CompanionBeside\..*$', game, re.M)
+        hooks = re.findall(r'^.*dev\.peanuts\.companion\.CompanionBeside\..*$', game, re.M)
         self.assertEqual(len(hooks), 3, hooks)
         for h in hooks:
             self.assertIn('// PEANUTS', h)
-        self.assertRegex(game, r'root\.addView\(controls, [^\n]+\n\s+dev\.peanuts\.CompanionBeside\.attach\(this, root, surface, controls\);')
+        self.assertRegex(game, r'root\.addView\(controls, [^\n]+\n\s+dev\.peanuts\.companion\.CompanionBeside\.attach\(this, root, surface, controls\);')
         # a controller connected (the on-screen controls hide at its first input, not here)
-        self.assertRegex(game, r'if \(!pads\.add\(id\)\) return;[^\n]*\n\s+dev\.peanuts\.CompanionBeside\.gamepad\(this, true\);')
-        self.assertRegex(game, r'if \(pads\.remove\(id\)\) \{[^\n]*\n\s+if \(pads\.isEmpty\(\)\) controls\.setGamepad\(false\);[^\n]*\n[^\n]*rumble\.reroute\(pads\);\n\s+\}\n\s+if \(pads\.isEmpty\(\)\) dev\.peanuts\.CompanionBeside\.gamepad\(this, false\);')   # PEANUTS: #1246 reroutes rumble in the same block
+        self.assertRegex(game, r'if \(!pads\.add\(id\)\) return;[^\n]*\n\s+dev\.peanuts\.companion\.CompanionBeside\.gamepad\(this, true\);')
+        self.assertRegex(game, r'if \(pads\.remove\(id\)\) \{[^\n]*\n\s+if \(pads\.isEmpty\(\)\) controls\.setGamepad\(false\);[^\n]*\n[^\n]*rumble\.reroute\(pads\);\n\s+\}\n\s+if \(pads\.isEmpty\(\)\) dev\.peanuts\.companion\.CompanionBeside\.gamepad\(this, false\);')   # PEANUTS: #1246 reroutes rumble in the same block
 
     def test_companion_tells_beside(self):
         src = read('dev/peanuts/companion/Companion.java')
@@ -109,7 +109,7 @@ class Menus(unittest.TestCase):
 
     def test_setting_only_without_a_second_screen(self):
         src = read('dev/peanuts/ui/LibrarySettings.java')
-        self.assertRegex(src, r'if \(!dev\.peanuts\.Companion\.hasSecondDisplay\(a\)\) \{\n\s+besideRow = new PUi\.Setting\(a, "", "Companion beside the game", null\)')
+        self.assertRegex(src, r'if \(!dev\.peanuts\.companion\.Companion\.hasSecondDisplay\(a\)\) \{\n\s+besideRow = new PUi\.Setting\(a, "", "Companion beside the game", null\)')
         self.assertIn('r("Companion beside the game", "beside")', read('dev/peanuts/ui/SettingsSections.java'))
         self.assertIn('put(m, "Companion beside the game",', read('dev/peanuts/ui/SettingsHelp.java'))
 

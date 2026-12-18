@@ -11,7 +11,7 @@ class SwapScreens(unittest.TestCase):
     def test_both_game_starts_use_the_same_fallback(self):
         for f in ('dev/peanuts/app/MainActivity.java', 'dev/peanuts/app/FrontendLaunch.java'):
             src = (JAVA / f).read_text(encoding='utf-8')
-            self.assertRegex(src, r'dev\.peanuts\.Screens\.startGame\(this, \w+\);\s+// PEANUTS:', f)
+            self.assertRegex(src, r'dev\.peanuts\.screens\.Screens\.startGame\(this, \w+\);\s+// PEANUTS:', f)
 
     def test_off_means_the_start_as_before(self):
         src = (JAVA / 'dev/peanuts/screens/Screens.java').read_text(encoding='utf-8')
