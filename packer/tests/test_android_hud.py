@@ -40,15 +40,11 @@ class Wiring(unittest.TestCase):
         self.assertIn('return dev.peanuts.overlay.Hud.table(ctx, s, rate, fresh, level, mainCap(), batTemp, batLevel, charging, rss, memTotal, memAvail, memLow);', o)
         for f, ctx in (('MainActivity.java', 'this'), ('SidePanel.java', 'act')):
             t = (NX / f).read_text()
-            self.assertRegex(t, r'Overlay\.rows\(%s, box, null\);\n\s*dev\.peanuts\.overlay\.HudSettings\.rows\(%s, box\);   // PEANUTS' % (ctx, ctx), f)
+            self.assertRegex(t, r'Overlay\.rows\(%s, box, null\);\n\s*dev\.peanuts\.overlay\.HudSettings\.rows\(%s, box\);' % (ctx, ctx), f)
         sp = (NX / 'SidePanel.java').read_text()
-        self.assertRegex(sp, r'dev\.peanuts\.ui\.PanelPolish\.apply\(box\);   // PEANUTS')
+        self.assertRegex(sp, r'dev\.peanuts\.ui\.PanelPolish\.apply\(box\);')
         g = (NX / 'GameActivity.java').read_text()
-        self.assertRegex(g, r'dev\.peanuts\.overlay\.Hud\.driver\(.*\);\s+// PEANUTS')
-        for f in ('Overlay.java', 'MainActivity.java', 'SidePanel.java', 'GameActivity.java'):
-            for line in (NX / f).read_text().splitlines():
-                if 'dev.peanuts.overlay.Hud' in line:
-                    self.assertIn('PEANUTS', line, f)
+        self.assertRegex(g, r'dev\.peanuts\.overlay\.Hud\.driver\(.*\);')
         b = (PEA / 'Bridge.java').read_text()
         self.assertIn('public static native int frameTimes(float[] out);', b)
         self.assertIn('public static native void graphRect(int x, int y, int w, int h);', b)
@@ -63,15 +59,15 @@ class Wiring(unittest.TestCase):
 
     def test_graph_hook(self):
         n = (REPO / 'app' / 'src' / 'main' / 'cpp' / 'nxlaunch.c').read_text()
-        self.assertRegex(n, r'#pragma weak peanuts_ovl_block\s+// PEANUTS')
-        self.assertRegex(n, r'if \(peanuts_ovl_block\) peanuts_ovl_block\(slot, \(void \*\)p, p \? w : 0, p \? h : 0, stride\);\s+// PEANUTS')
+        self.assertRegex(n, r'#pragma weak peanuts_ovl_block')
+        self.assertRegex(n, r'if \(peanuts_ovl_block\) peanuts_ovl_block\(slot, \(void \*\)p, p \? w : 0, p \? h : 0, stride\);')
         self.assertLess(n.index('if (peanuts_ovl_block)'), n.index('return nxhost_overlay_set(slot'))
-        self.assertRegex((REPO / 'app' / 'host' / 'libnxhost.map').read_text(), r'peanuts_ovl_block;\s+/\* PEANUTS')
+        self.assertRegex((REPO / 'app' / 'host' / 'libnxhost.map').read_text(), r'peanuts_ovl_block;')
         self.assertIn('peanuts_graph.c', (REPO / 'app' / 'host' / 'CMakeLists.txt').read_text())
         self.assertIn('pn_graph_frame();', (REPO / 'engine' / 'peanuts' / 'peanuts.c').read_text())
         v = (REPO / 'engine' / 'gfx' / 'vk_android' / 'vka_present.c').read_text()
-        self.assertRegex(v, r'__attribute__\(\(weak\)\) int peanuts_ovl_corner\(int slot, int dflt\);\s+// PEANUTS')
-        self.assertIn('(peanuts_ovl_corner ? peanuts_ovl_corner(s, g_ocorner[s]) : g_ocorner[s]) /* PEANUTS', v)
+        self.assertRegex(v, r'__attribute__\(\(weak\)\) int peanuts_ovl_corner\(int slot, int dflt\);')
+        self.assertIn('(peanuts_ovl_corner ? peanuts_ovl_corner(s, g_ocorner[s]) : g_ocorner[s])', v)
         self.assertIn('public static native void overlayCorner(int corner);', (PEA / 'Bridge.java').read_text())
         h = (OV / 'Hud.java').read_text()
         for k in ('"pn_overlay_corner"', '"pn_overlay_scale"', '{"tl", "tr", "bl", "br", "tc", "bc"}', '{0, 1, 2, 3, 4, 6}', 'Bridge.overlayCorner(c)', 'new RelativeSizeSpan(scale / 100f)'):
@@ -80,8 +76,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('VKO_TOP_LEFT = 0, VKO_TOP_RIGHT = 1, VKO_BOTTOM_LEFT = 2, VKO_BOTTOM_RIGHT = 3', (REPO / 'engine' / 'gfx' / 'vk_android' / 'vka_ovl.h').read_text())
         self.assertIn('Java_dev_peanuts_Bridge_graphRect', (REPO / 'engine' / 'peanuts' / 'peanuts_graph.c').read_text())
         o = (REPO / 'engine' / 'gfx' / 'vk_android' / 'vka_ovl.h').read_text()
-        self.assertRegex(o, r'enum \{ VKO_CENTER = 4, VKO_TOP_CENTER = 4, VKO_BOTTOM_CENTER = 6 \};\s+// PEANUTS')
-        self.assertRegex(o, r'if \(corner & VKO_CENTER\) dx = \(ew - bw\) / 2;\s+// PEANUTS')
+        self.assertRegex(o, r'enum \{ VKO_CENTER = 4, VKO_TOP_CENTER = 4, VKO_BOTTOM_CENTER = 6 \};')
+        self.assertRegex(o, r'if \(corner & VKO_CENTER\) dx = \(ew - bw\) / 2;')
         self.assertIn('corner == 6', (REPO / 'engine' / 'peanuts' / 'peanuts_graph.c').read_text())
 
     def test_pill_tag_keeps_the_table_tag(self):
@@ -108,7 +104,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('Prefs.overlayItem(this, "tag")', g)
         self.assertIn('PILL_BASE = 1.5f;', h)
         o = (NX / 'Overlay.java').read_text()
-        self.assertIn('int[] pm = slot == 1 ? dev.peanuts.overlay.Hud.margins(view, h, this.inL, this.inT, this.inR) : null;   // PEANUTS', o)
+        self.assertIn('int[] pm = slot == 1 ? dev.peanuts.overlay.Hud.margins(view, h, this.inL, this.inT, this.inR) : null;', o)
         self.assertLess(o.index('Hud.margins(view'), o.index('int bw = w + inL + inR, bh = h + inT;'))
         self.assertIn('public static int[] margins(android.view.View view, int h, int l, int t, int r)', h)
         for k in ('icon(d, IconSpan.TEMP, lv)', 'icon(d, IconSpan.BATTERY, lv)', 'icon(d, IconSpan.RAM, lv)', 'GREY = dev.peanuts.ingame.Look.QUIET, ICON = dev.peanuts.ingame.Look.TEXT'):   # the pill in the in-game menu's look (#1201)

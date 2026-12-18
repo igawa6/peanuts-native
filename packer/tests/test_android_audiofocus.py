@@ -28,7 +28,7 @@ class Wiring(unittest.TestCase):
     def test_play_with_other_apps_sound(self):
         t = ACTIVITY.read_text(encoding='utf-8')
         i = t.index('if (dev.peanuts.PeanutsPrefs.mixAudio(this)) {')
-        on, off = t[i:t.index('// PEANUTS end', i)].split('} else {')
+        on, off = t[i:t.index('\n\n', i)].split('} else {')   # the block ends at its blank line
         self.assertIn('Native.audioInterrupt(AudioFocus.interrupts(m))', on)              # the mode listener goes through AudioFocus
         self.assertIn('addOnModeChangedListener(', on)
         self.assertNotIn('requestFocus()', on)                                              # on: no focus asked for

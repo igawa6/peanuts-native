@@ -24,15 +24,10 @@ class Wiring(unittest.TestCase):
         self.assertIn('dev.peanuts.ui.BuildLogUi.shareLog(a, j.titleId(), j.name(), null, null)', ond)
         lib = (APP / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8')
         self.assertIn('BuildLogUi.shareLog(a, b.titleId, name, null, null)', lib)
-        ew = (APP / 'main/java/dev/peanuts/app/ExitWatch.java').read_text(encoding='utf-8')
-        for f, text in (('MainActivity', main), ('Ondevice', ond), ('ExitWatch', ew)):
-            for line in text.splitlines():
-                if 'BuildLogUi' in line:
-                    self.assertIn('PEANUTS', line, f + ': an upstream line without its marker: ' + line.strip())
 
     def test_provider(self):
         m = (APP / 'main/AndroidManifest.xml').read_text(encoding='utf-8')
-        block = re.search(r'<!-- PEANUTS begin: Share build log.*?<!-- PEANUTS end -->', m, re.S)
+        block = re.search(r'<!-- Share build log.*?/>', m, re.S)
         self.assertIsNotNone(block, 'the provider block')
         self.assertIn('android:name="dev.peanuts.build.BuildLogProvider"', block.group(0))
         self.assertIn('android:authorities="${applicationId}.buildlog"', block.group(0))

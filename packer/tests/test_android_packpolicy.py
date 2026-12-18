@@ -60,7 +60,7 @@ class Policy(unittest.TestCase):
         self.assertIn('main.postDelayed(heatRecheck, 15_000)', src)
         stop = src[src.index('private void requestStop('):]
         self.assertLess(stop.index('unhold();'), stop.index('engine.interrupt();'))
-        tool = src[src.index('unhold();   // PEANUTS: no hold left'):]
+        tool = src[src.index('unhold();   // no hold left'):]
         self.assertLess(tool.index('unhold();'), tool.index('code = engine.run('))
         # the heat pauses are counted per run, for the card's and the notification's Go on anyway (Job.hotAgain)
         self.assertIn('j.heatPauses(++heatPauses)', src)

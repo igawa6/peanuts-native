@@ -39,7 +39,7 @@ class PinLoop(unittest.TestCase):
     def test_a_recreated_screen_knows_the_placement(self):
         # attach() (a screen recreated while the game runs) calls pinStart: with pinnedAway process-wide it undoes the old screen's placement in top-app
         self.assertIn('private static boolean pinnedAway;', self.g)
-        self.assertIn('pinStart();', body(self.g, 'prewarmTick();   // PEANUTS: restore the progress cover after recreation', '\n    }\n'))
+        self.assertIn('pinStart();', body(self.g, 'prewarmTick();   // restore the progress cover after recreation', '\n    }\n'))
 
 
 class UserSavesTab(unittest.TestCase):
