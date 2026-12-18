@@ -1,6 +1,12 @@
 # Pokémon Legends: Z-A (`0100F43008C44000`)
 <!-- games table row: sdk=19.3.11 | engine=Game Freak's Trinity engine | graphics=NVN · [AYN Thor](#peanuts-native-on-android) | comment=PEANUTS -->
 
+## Status
+
+At 40 and 45 fps on the Retroid Pocket 6, the player could climb onto the platform and land once after a drop.
+
+## Builds
+
 Update 2.0.2 (v393216) over the base game, SDK 19.3.11 (NVN 55). Game Freak's Trinity engine with Havok 2022.2 on NVN. Modules `main` and `sdk`. Started from the provisional profile the NSP script wrote from its survey (`games/profile_guess.py`). Playable on the iPhone at 30 fps with a memory footprint of about 2 GB; on the Mac brought up through the language select, character creation, the opening and the first minutes of play in Lumiose City at a steady 30 fps.
 
 ## What it needs
@@ -77,7 +83,59 @@ The x86-64 Linux builder can pack update 2.0.2 with Mega Dimension (add-on 2). T
 
 The targeted split reads packs of the resource types recorded in the shader map. Some packs pair shaders whose first appearance was in another pack. Selecting only first appearances missed these pairs. On 2.0.2 the targeted scan read 2,472 of 13,181 packs and reproduced the full scan’s tables, including all 26,051 variation pairs, and all shader package hashes. With eight workers the full split took 19.7 seconds and the targeted split took 13.2 seconds. Fresh builds from the same NUP took 540.2 seconds with the full split and 528.9 seconds through the normal targeted PC route. An incremental rebuild took 1.85 seconds. Both fresh builds produced the same per-file hashes for the runtime pack, including the Vulkan library. Only the two rewriter progress logs differed.
 
-For main build `b1f12fd919eae86ab8a978317677e64b`, the frame controller at `main+0x1b296d8` selects an index in a table of five nanosecond periods. The optional FPS plan redirects its six table readers to a private copy. It measures time between updates with the SDK tick and stores that duration in the first entry. The other four entries keep the stock periods. The host’s selected cap supplies the initial period, and a long pause is bounded at the stock 83.3 ms maximum. Game owned runs the original controller. The build ID, original instructions and the two upstream 2.0.2 timing variants were checked against the executable. [FPSLocker Warehouse](https://github.com/masagrator/FPSLocker-Warehouse/blob/main/OTHER_WAYS.md) · [Fl4sh’s timing mods](https://github.com/Fl4sh9174/Switch-Emulator-Ultrawide-FPS-Mods)
+### Ladder timing at intermediate caps
+
+On main build `b1f12fd919eae86ab8a978317677e64b`, the [existing FPS plan](https://github.com/igawa6/peanuts-native/pull/1247)
+redirects six frame-period table readers to a private copy. The host supplies the selected period in nanoseconds
+through `step_ticks_u32` at +0x30. Game owned keeps the original controller.
+
+[Hexveil404’s fix](https://github.com/Hexveil404/PokeZ-ARecomp/commit/d7c3f22d358fef348ceed4a05e2058af1563b5b6)
+for [PokeZ-ARecomp #384](https://github.com/Hexveil404/PokeZ-ARecomp/issues/384) inspired the climb window.
+The PC version aligns the player's action clock with the world. Here the climb hook at `main+0x26ae458`
+refreshes a countdown for the next frame update and 20 more. This covers the transition onto the platform.
+
+During those updates the shared controller at `main+0x1b296d8` uses one or two whole 16,666,667 ns ticks at
+caps strictly between 30 and 60 fps except 40. It carries the fractional time forward while using whole ticks.
+At 40 the controller alternates native steps even outside the window. Other caps use their ordinary step. The host
+continues to pace the display at the selected cap.
+
+### Frame mode during movement
+
+Dividing one second by the cap truncates to 16,666,666 ns at 60 fps and 33,333,333 ns at 30. The game table
+uses 16,666,667 and 33,333,334 ns. The profile uses those values at 60 and 30 fps. At 40 two updates
+span three ticks, so the controller gives one tick in mode 0 followed by two in mode 1. The phase at
++0x40 advances only at 40 fps. Starting or finishing a climb does not reset it.
+Other caps keep their usual step when not climbing.
+
+The [PC timing code](https://github.com/Hexveil404/PokeZ-ARecomp/blob/d7c3f22d358fef348ceed4a05e2058af1563b5b6/runtime/hle/framepace.c)
+distinguishes the game's frame mode from the duration given to each clock channel. This profile tests
+selecting mode 1 for steps from 1.5 to 2 ticks, including two-tick ladder updates. Mode 0 handles other
+steps. Each update writes the period to the selected entry and restores the unused one. The last three
+entries remain stock. The copy of the two-tick period at +0x3c is independent of the selected entry.
+
+## Tested on
+
+### Retroid Pocket 6, Adreno 740, Android 17, Turnip Peanuts P1-Fix
+
+Before this change the player reached the last rung at a 45 fps cap and fell back down. A separate issue
+caused a second soft landing about 0.25–0.5 seconds after touchdown, even on a drop without a climb.
+Waiting at the top did not prevent the repeat. Rolling after the first landing cancelled it.
+
+With frame generation off, an initial check of the climb fix passed at 20, 30, 40, 45 and 60 fps caps.
+Pausing, resuming, reversing direction and changing caps mid-climb worked. Rolls and nearby Pokémon looked
+normal. After the frame mode change, ladder exits worked at 30, 40, 45 and 60 fps. The soft landing
+played once at 30, 45 and 60 fps but still repeated at 40.
+
+At 40 fps, two nearly equal 25 ms updates brought back the ladder failure at a measured 40.0 fps.
+Climbing at 45 and switching back to 40 still gave a repeated landing. With the current alternating
+one- and two-tick steps the player cleared the top and landed once at 40. The log confirmed 97 plan
+words selected and samples of 40.2 and 39.8 fps.
+
+In a second build with the same timing plan, the tester reversed direction halfway up the ladder,
+then completed three climbs and drops at 40 fps and one at 45 fps. All four exits succeeded and each
+drop triggered one soft landing. The 30 and 60 fps checks predate the final 40 fps change.
+The AYN Thor timings below predate this work.
+
 ### AYN Thor, Peanuts Native 0.1.6
 
 Turnip v26.2.0 R5 on the Adreno 740 (Vulkan 1.4.352) rendered character creation, the opening and Lumiose Station. The player walked along the train, approached an NPC with the Talk prompt and continued the station autosave after relaunch. The game reported downloadable content ready at the title screen and mounted Mega Dimension at add-on index 2. The DLC story was outside this route. Stereo audio opened and a 2,000-callback station sample recorded zero underruns. The Thor's Qualcomm system driver (`0x802a4035`) aborted in the opening, so the Android profile recommends Turnip on that GPU and driver.
