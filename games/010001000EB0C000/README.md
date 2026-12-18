@@ -5,15 +5,15 @@ Update 1.6.0 (v65536), the newest; the `.nup` carries the whole game in the upda
 
 ## Status
 
-Current: plays on Turnip at 60 fps, the game's own pace (present interval 1), through the title menus and a race. The profile offers no cap.
+Current: plays on Turnip R28 at 60 fps, the game's own pace (present interval 1), through the title menus and a race. The profile offers no cap.
 
 ## Tested on
 
-2026-12-17, Retroid Pocket 5 (Snapdragon 865, Adreno 650, 7.5 GiB, Android 13), 1.6.0 (`game build ID: 20A4A02ED64CCCB6`), both add-ons in the `.nup` (the main menu lists Top Gear Time Attack and Top Gear: The Stig Challenge), started from the library on a new save, handheld:
+2026-12-17, Retroid Pocket 5 (Snapdragon 865, Adreno 650, 7.5 GiB, Android 13), 1.6.0 (`game build ID: 20A4A02ED64CCCB6`), both add-ons in the `.nup` (the main menu lists Top Gear Time Attack and Top Gear: The Stig Challenge), handheld, the profile's own commit, from a fresh pipeline cache:
 
 | Driver | Result |
 |---|---|
-| TurnipZ v0.5.0 (Mesa 27.0.0-devel `052b2a04bc`) with `VK_KHR_map_memory2` turned on by a local patch | The privacy dialog, the menus and one race, no crash in 280 s. 60 fps: frame p50 16.6 to 17.0 ms in every 300-frame window after loading; p95 18 to 20 ms in the menus and 21 to 24 ms in the race; 37 of 15,584 frames dropped. Loads hold the game's main thread for up to 1.9 s in the first 24 s, 0.35 s as the race loads and 0.21 s at its end. Footprint peak 2,296 MiB, GPU memory 1,538 MiB, at most 2.25 GB of the 3.21 GB application pool mapped, thermal status 0, no audio underrun |
+| Turnip R28 A650 Compat (Mesa 27.0.0-devel `22c08cc53b`) | The menus, a Grand Prix race of about 2.5 minutes, its results and the next track's start, no crash in 8.7 minutes. 60 fps at the game's own pace: frame p50 16.5 to 17.2 ms in every 300-frame window after loading, p95 17 to 20 ms in the menus and 21 to 24 ms in the race; 61 of 31,178 frames dropped. Loads hold the game's main thread for up to 1.7 s in the first 20 s and 0.2 to 0.35 s as a race starts and ends. Footprint peak 2,388 MiB, GPU memory 1,621 MiB, at most 2.26 GB of the 3.21 GB application pool mapped, no audio underrun |
 
 ## Builds
 
@@ -38,6 +38,6 @@ The survey's guess (`games/profile_guess.py`, on Linux). No code is cut and no r
 
 ## Open
 
-- The system driver (Vulkan 1.1 on this phone, so the readiness check stops it), a Turnip build without the local patch, and other phones.
+- The system driver (Vulkan 1.1 on this phone, so the readiness check stops it), other Turnip builds, and other phones.
 - Tier B (10 minutes of play), the other modes and the two Top Gear modes (listed, not played), docked mode, the base game 1.0.0 and the updates between.
 - `mem_reserve` and `mem_alias` are the survey's guess.
