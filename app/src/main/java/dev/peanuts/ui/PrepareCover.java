@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import dev.peanuts.app.PeanutBackgroundView;
 import dev.peanuts.app.R;
 
@@ -86,17 +88,17 @@ public final class PrepareCover extends FrameLayout {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(PUi.dp(a, 340), -2);
         bp.topMargin = PUi.dp(a, 16);
         col.addView(bar, bp);
-        count = PUi.text(a, "Preparing shaders", 15, R.color.pn_text, 500);
+        count = PUi.text(a, ui(a, R.string.home_preparing_shaders), 15, R.color.pn_text, 500);
         count.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
         cp.topMargin = PUi.dp(a, 10);
         col.addView(count, cp);
-        TextView drv = PUi.text(a, driver == null ? "For the system's graphics driver" : "For the graphics driver " + driver, 14, R.color.pn_text_2, 500);
+        TextView drv = PUi.text(a, driver == null ? ui(a, R.string.home_for_the_systems_graphics_driver) : ui(a, R.string.home_for_the_graphics_driver, driver), 14, R.color.pn_text_2, 500);
         drv.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-2, -2);
         dp.topMargin = PUi.dp(a, 6);
         col.addView(drv, dp);
-        TextView once = PUi.small(a, "This happens once for each graphics driver. After that the game starts right away.");
+        TextView once = PUi.small(a, ui(a, R.string.home_this_happens_once_for_each_graphics));
         once.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-2, -2);
         op.topMargin = PUi.dp(a, 14);
@@ -108,15 +110,15 @@ public final class PrepareCover extends FrameLayout {
         LinearLayout actions = new LinearLayout(a);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         final View[] play = new View[1];
-        play[0] = Library.headerAction(a, R.drawable.ic_play, "Play anyway", "Play anyway: start the game now and prepare the rest next time", null, v -> {
+        play[0] = Library.headerAction(a, R.drawable.ic_play, ui(a, R.string.home_play_anyway), ui(a, R.string.home_play_anyway_start_the_game_now), null, v -> {
             if (skipped) return;
             skipped = true;
             play[0].setAlpha(0.4f);
-            count.setText("Finishing the shader in progress, then the game starts");   // (a large one can take most of a minute)
+            count.setText(ui(a, R.string.home_finishing_the_shader_in_progress_then));   // (a large one can take most of a minute)
             playAnyway.run();
         });
         actions.addView(play[0], PUi.wrap());
-        View shut = Library.headerAction(a, R.drawable.ic_close, "Close", "Close: leave the game. Shaders prepared up to the last half minute are kept", null, v -> { if (closed) return; closed = true; close.run(); });
+        View shut = Library.headerAction(a, R.drawable.ic_close, ui(a, R.string.look_close), ui(a, R.string.home_close_leave_the_game_shaders_prepared), null, v -> { if (closed) return; closed = true; close.run(); });
         LinearLayout.LayoutParams sp = PUi.wrap();
         sp.leftMargin = PUi.dp(a, 14);
         actions.addView(shut, sp);
@@ -131,7 +133,7 @@ public final class PrepareCover extends FrameLayout {
         if (done > total) done = total;
         bar.setMax(total);
         bar.setProgress(done);
-        count.setText(PUi.joined("Preparing shaders", String.format(Locale.US, "%,d of %,d", done, total), (int) (100L * done / total) + "%"));
+        count.setText(PUi.joined(ui(PrepareCover.this.getContext(), R.string.home_preparing_shaders), String.format(Locale.US, "%,d of %,d", done, total), (int) (100L * done / total) + "%"));
         peanut.open(done / (float) total);
     }
 

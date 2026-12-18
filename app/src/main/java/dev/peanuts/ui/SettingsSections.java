@@ -16,8 +16,8 @@ public final class SettingsSections {
 
     /** A row: its title as Settings builds it, and its tile's icon (a pi_* drawable's name) */
     public static final class Row {
-        public final String title, icon;
-        Row(String title, String icon) { this.title = title; this.icon = icon; }
+        public final String key, title, icon;
+        Row(String title, String icon) { this.key = SettingKeys.id(title); this.title = title; this.icon = icon; }
     }
 
     /** A group of rows under its label, in one card */
@@ -84,7 +84,7 @@ public final class SettingsSections {
                     new Group("Miis", r("Miis", "mii")),
                     new Group("amiibo", r("amiibo", "amiibo"), r("amiibo pictures", "amiibo"))),
             new Section("app", "App", "settings", "How the app looks and feels, its pop-ups, its in-game panel, and its updates.",
-                    new Group("Look", r("Home view", "library"), r("Theme", "contrast")),
+                    new Group("Look", r("Home view", "library"), r("Theme", "contrast"), r("App language", "language")),
                     new Group("Feel", r("Haptics", "haptics"), r("Motion", "motion"), r("Sounds", "sound")),
                     new Group("Pop-ups", r("Pop-ups", "info"), r("Place in games", "aim"), r("Pop-up time", "clock"), r("Pop-up size", "scale"),
                             r("Pop-ups at once", "layers"), r("Pop-up sound", "sound")),
@@ -104,7 +104,7 @@ public final class SettingsSections {
             {"library", "Game, update and DLC folders, builds, space and play time"}, {"console", "Keys, firmware, language and the clock"},
             {"graphics", "GPU driver, picture and speed"}, {"controls", "Buttons, touch controls and the controller"},
             {"screens", "Both screens, the companion, a TV, rotation, keeping the screen on"}, {"users", "Users, Miis and amiibo"},
-            {"app", "Home view, theme, haptics, motion, sounds, pop-ups, the in-game panel, updates, Smooth Experience and other apps' sound"},
+            {"app", "Home view, theme, app language, haptics, motion, sounds, pop-ups, the in-game panel, updates, Smooth Experience and other apps' sound"},
             {"help", "Readiness check, self-test, log and answers"}, {"developer", "Advanced, tester settings, adb and Developer view"},
             {"about", "The app, its games, credits, licenses and Peanuts cracked"}};
 
@@ -122,7 +122,7 @@ public final class SettingsSections {
 
     /** The rows whose values a phone's card of a section shows (SettingsPage's overview), each as its row's title then the word it is shown under */
     private static final String[][] GLANCE = {
-            {"library", "Played", "Played"}, {"graphics", "GPU driver", "Driver", "Frame rate cap", "Frame rate"},
+            {"library", "Played", "Played"}, {"graphics", "GPU driver", "Driver", SettingKeys.FRAME_RATE_CAP, "Frame rate"},
             {"screens", "Bottom screen", "Bottom screen"}, {"app", "Theme", "Theme", "Home view", "Home"}};
 
     /** A longer value is a sentence about its row (what it does, what to pick), not what it is set to */
@@ -149,6 +149,7 @@ public final class SettingsSections {
      * version in brackets, cut to fit when the name is still long; the page itself keeps the full value. Other values as they are
      */
     static CharSequence shorten(String title, CharSequence v) {
+        title = SettingKeys.alias(title);
         if (v == null) return null;
         String t = v.toString();
         if (title.equals("Played")) {
@@ -191,6 +192,7 @@ public final class SettingsSections {
 
     /** Whether the row's icon follows its value (BY_VALUE) */
     public static boolean followsValue(String title) {
+        title = SettingKeys.alias(title);
         for (String[] r : BY_VALUE) if (r[0].equals(title)) return true;
         return false;
     }
@@ -200,6 +202,7 @@ public final class SettingsSections {
      * place's), null for a row the table does not know
      */
     public static String icon(Place p, String title, CharSequence value, Boolean on) {
+        title = SettingKeys.alias(title);
         for (String[] r : BY_VALUE) {
             if (!r[0].equals(title)) continue;
             String now = on != null ? (on ? "on" : "off") : value == null ? "" : value.toString();
@@ -224,7 +227,8 @@ public final class SettingsSections {
 
     /** Where a row of this title goes; heading is the label it was built under on the long page (null: none, the first card) */
     public static Place place(String title, String heading) {
-        for (Section s : ALL) for (Group g : s.groups) for (Row r : g.rows) if (r.title.equals(title)) return new Place(s, g.label, r.icon);
+        String key = SettingKeys.id(title);
+        for (Section s : ALL) for (Group g : s.groups) for (Row r : g.rows) if (r.key.equals(key)) return new Place(s, g.label, r.icon);
         return new Place(ofHeading(heading), MORE, null);
     }
 
@@ -242,10 +246,11 @@ public final class SettingsSections {
         for (Section s : ALL) if (s.label.equalsIgnoreCase(n) || s.key.equalsIgnoreCase(n)) return new Place(s, null, s.icon);
         for (Section s : ALL) for (Group g : s.groups) if (g.label.equalsIgnoreCase(n)) return new Place(s, g.label, s.icon);
         for (String[] h : HEADINGS) if (h[0].equalsIgnoreCase(n)) return new Place(section(h[1]), null, null);
-        return null;
+        String key = SettingKeys.commandKey(n);
+        return key == null ? null : place(key, null);
     }
 
-    /** Every name find() takes, for the control interface's error line */
+    /** Section labels for the control interface's error line */
     public static List<String> names() {
         List<String> out = new ArrayList<>();
         for (Section s : ALL) out.add(s.label);
@@ -262,7 +267,8 @@ public final class SettingsSections {
 
     /** The position of a row in its group (the table's order; a row it does not know after the others, in the order it was built) */
     public static int order(Section s, String group, String title) {
-        for (Group g : s.groups) if (g.label.equals(group)) for (int i = 0; i < g.rows.size(); i++) if (g.rows.get(i).title.equals(title)) return i;
+        String key = SettingKeys.id(title);
+        for (Group g : s.groups) if (g.label.equals(group)) for (int i = 0; i < g.rows.size(); i++) if (g.rows.get(i).key.equals(key)) return i;
         return Integer.MAX_VALUE;
     }
 }

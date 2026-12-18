@@ -18,6 +18,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
+
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
 UP = APP / 'main/java/dev/peanuts/app'
@@ -135,7 +139,7 @@ public final class Job {
 
 
 def text(p):
-    return p.read_text(encoding='utf-8')
+    return with_labels(p.read_text(encoding='utf-8'))
 
 
 def method(src, signature):

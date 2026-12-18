@@ -1,5 +1,8 @@
 package dev.peanuts.settings;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -159,38 +162,38 @@ public final class CompanionSection {
             boolean update = item != null && have != null && Companions.compareVersions(item.version, have) > 0;
             CharSequence value;
             if (busy) value = busyText;
-            else if (have != null) value = dev.peanuts.ui.PUi.joined("Installed: version " + have, !installedVerified ? "unverified" : null,
-                    item == null ? (catalog == null && catalogError == null ? "checking the catalog…" : null) : update ? "update " + item.version + " available" : "up to date");
-            else if (item != null) value = dev.peanuts.ui.PUi.joined("Available: version " + item.version, root == null ? "build the game first" : null);
-            else if (catalog == null && catalogError == null) value = "Checking the catalog…";
-            else if (catalogError != null) value = "Catalog not loaded. Check the connection.";
-            else value = "No dual-screen companion for this game yet";
+            else if (have != null) value = dev.peanuts.ui.PUi.joined(ui(c, R.string.screens_installed_version, have), !installedVerified ? "unverified" : null,
+                    item == null ? (catalog == null && catalogError == null ? ui(c, R.string.screens_checking_the_catalog) : null) : update ? ui(c, R.string.screens_update_available, item.version) : ui(c, R.string.screens_up_to_date));
+            else if (item != null) value = dev.peanuts.ui.PUi.joined(ui(c, R.string.screens_available_version, item.version), root == null ? ui(c, R.string.screens_build_the_game_first) : null);
+            else if (catalog == null && catalogError == null) value = ui(c, R.string.screens_checking_the_catalog_2);
+            else if (catalogError != null) value = ui(c, R.string.screens_catalog_not_loaded_check_the_connection);
+            else value = ui(c, R.string.screens_no_dual_screen_companion_for_this_2);
             boolean hasVersions = root != null && (item != null || have != null) && c instanceof Activity;
             View.OnClickListener openVersions = !hasVersions ? null : v -> dev.peanuts.ui.CompanionVersions.open((Activity) c, titleId, () -> { installedKnown = false; render(); });
-            body.addView(ui.setting("🖥️", "Dual-screen companion", value, openVersions), SectionUi.lp(0, 0));
+            body.addView(ui.setting("🖥️", ui(c, R.string.home_dual_screen_companion), value, openVersions), SectionUi.lp(0, 0));
             LinearLayout buttons = SectionUi.buttons(c);
-            if (have == null && item != null) SectionUi.add(buttons, ui.button("Install", SectionUi.PRIMARY, v -> install(item)), !busy && root != null);
-            if (update) SectionUi.add(buttons, ui.button("Update", SectionUi.PRIMARY, v -> install(item)), !busy);
-            if (have != null) SectionUi.add(buttons, ui.button("Remove", SectionUi.DANGER, v -> remove(pkg)), !busy);
-            if (hasVersions) SectionUi.add(buttons, ui.button("Versions", SectionUi.QUIET, v -> dev.peanuts.ui.CompanionVersions.open((Activity) c, titleId, () -> { installedKnown = false; render(); })), !busy);
+            if (have == null && item != null) SectionUi.add(buttons, ui.button(ui(c, R.string.build_install), SectionUi.PRIMARY, v -> install(item)), !busy && root != null);
+            if (update) SectionUi.add(buttons, ui.button(ui(c, R.string.label_update_2), SectionUi.PRIMARY, v -> install(item)), !busy);
+            if (have != null) SectionUi.add(buttons, ui.button(ui(c, R.string.cheats_remove), SectionUi.DANGER, v -> remove(pkg)), !busy);
+            if (hasVersions) SectionUi.add(buttons, ui.button(ui(c, R.string.screens_versions), SectionUi.QUIET, v -> dev.peanuts.ui.CompanionVersions.open((Activity) c, titleId, () -> { installedKnown = false; render(); })), !busy);
             buttonsRow = buttons.getChildCount() > 0 ? buttons : null;
             if (buttonsRow != null) body.addView(buttons, SectionUi.lp(0, 0));
-            if (root != null && c instanceof Activity) body.addView(ui.setting("📦", "Install from file", "A .dsmod.zip on this device. No internet needed.", busy ? null : v -> installFromFile()), SectionUi.lp(0, 0));
+            if (root != null && c instanceof Activity) body.addView(ui.setting("📦", ui(c, R.string.screens_install_from_file), ui(c, R.string.screens_a_dsmod_zip_on_this_device), busy ? null : v -> installFromFile()), SectionUi.lp(0, 0));
             // A pack built before the app kept the game's original code, which the last start could not add: the companion works with less, and only this row says so
             if (have != null && packNotice != null) body.addView(ui.setting("⚠️", packNotice[0], packNotice[1], null), SectionUi.lp(0, 0));
             String ss = secondScreen(c, titleId);
-            body.addView(ui.setting("📱", "Second screen", ss.equals(OFF) ? "Off: the companion does not load" : dev.peanuts.companion.Companion.hasSecondDisplay(c) ? "On: the companion shows on the second screen" : "On: Companion in the in-game menu opens it",
-                    v -> new dev.peanuts.ui.Sheet(c).setTitle("Second screen").setSingleChoiceItems(new String[] {"On", "Off"}, ss.equals(OFF) ? 1 : 0, (d, w) -> {
+            body.addView(ui.setting("📱", "Second screen", ss.equals(OFF) ? ui(c, R.string.screens_off_the_companion_does_not_load) : dev.peanuts.companion.Companion.hasSecondDisplay(c) ? ui(c, R.string.screens_on_the_companion_shows_on_the) : ui(c, R.string.screens_on_companion_in_the_in_game),
+                    v -> new dev.peanuts.ui.Sheet(c).setTitle(ui(c, R.string.label_second_screen)).setSingleChoiceItems(new String[] {ui(c, R.string.label_on), ui(c, R.string.setting_off)}, ss.equals(OFF) ? 1 : 0, (d, w) -> {
                         dev.peanuts.ui.Feel.picked(d);
                         secondScreen(c, titleId, w == 1 ? OFF : PHYSICAL);
                         d.dismiss();
                         render();
-                    }).setNegativeButton("Cancel", null).show()), SectionUi.lp(0, 0));
+                    }).setNegativeButton(ui(c, R.string.look_cancel), null).show()), SectionUi.lp(0, 0));
         }
 
         void install(Companions.Item item) {
-            if (root == null) { dev.peanuts.ui.Feel.refused(c); dev.peanuts.ui.Toasts.makeText(c, "Build the game first. Its companion is installed next to the build.", Toast.LENGTH_LONG).show(); return; }
-            busy = true; busyText = "Downloading version " + item.version + "…";
+            if (root == null) { dev.peanuts.ui.Feel.refused(c); dev.peanuts.ui.Toasts.makeText(c, ui(c, R.string.screens_build_the_game_first_its_companion), Toast.LENGTH_LONG).show(); return; }
+            busy = true; busyText = ui(c, R.string.screens_downloading_version, item.version);
             render();
             new Thread(() -> {
                 String err = null;
@@ -202,7 +205,7 @@ public final class CompanionSection {
                     busy = false;
                     installedKnown = false;   // Found in review: the one point this cache is invalidated - an install actually finished, not merely ticked
                     if (ferr == null) dev.peanuts.ui.Feel.accepted(c); else dev.peanuts.ui.Feel.refused(c);   // the install ended: done, or refused
-                    dev.peanuts.ui.Toasts.makeText(c, ferr == null ? "Installed version " + item.version + ". It shows on the second screen the next time the game starts." : "Not installed: " + ferr, Toast.LENGTH_LONG).show();
+                    dev.peanuts.ui.Toasts.makeText(c, ferr == null ? ui(c, R.string.screens_installed_version_it_shows_on_the, item.version) : ui(c, R.string.build_not_installed, ferr), Toast.LENGTH_LONG).show();
                     render();
                 });
             }, "peanuts-install").start();
@@ -223,11 +226,11 @@ public final class CompanionSection {
         }
 
         void remove(String pkg) {
-            new dev.peanuts.ui.Sheet(c).setTitle("Remove the companion?").setMessage("The dual-screen companion is deleted from this device. The catalog can install it again.")
-                    .setPositiveButton("Remove", dev.peanuts.ui.Feel.confirm((d, w) -> {
+            new dev.peanuts.ui.Sheet(c).setTitle(ui(c, R.string.screens_remove_the_companion)).setMessage(ui(c, R.string.screens_the_dual_screen_companion_is_deleted))
+                    .setPositiveButton(ui(c, R.string.cheats_remove), dev.peanuts.ui.Feel.confirm((d, w) -> {
                         // off the UI thread: the delete walks shared storage and waits for the package's lock (an install of it may be downloading).
                         // Meanwhile the row says so and its buttons rest, as for an install (it showed nothing, and Remove could be tapped again)
-                        busy = true; busyText = "Removing the companion…";
+                        busy = true; busyText = ui(c, R.string.screens_removing_the_companion);
                         render();
                         Handler mainUi = new Handler(Looper.getMainLooper());
                         new Thread(() -> {
@@ -237,12 +240,12 @@ public final class CompanionSection {
                             mainUi.post(() -> {
                                 busy = false;
                                 if (ferr != null) dev.peanuts.ui.Feel.refused(c);
-                                dev.peanuts.ui.Toasts.makeText(c, ferr == null ? "Removed" : "Remove failed: " + ferr, ferr == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                                dev.peanuts.ui.Toasts.makeText(c, ferr == null ? ui(c, R.string.screens_removed) : ui(c, R.string.screens_remove_failed, ferr), ferr == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
                                 installedKnown = false;
                                 render();
                             });
                         }, "peanuts-companion-remove").start();
-                    })).setNegativeButton("Cancel", null).show();
+                    })).setNegativeButton(ui(c, R.string.look_cancel), null).show();
         }
     }
 }

@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -76,25 +78,25 @@ final class Lsfg {
                     try (InputStream in = new FileInputStream(f)) { copy(in, copy); }
                     copy.setLastModified(f.lastModified());
                 }
-                note = "Lossless.dll from " + p;
+                note = ui(c, R.string.game_lossless_dll_from, p);
                 return copy;
             } catch (IOException | SecurityException e) {
-                note = "Lossless.dll at " + p + " could not be copied: " + e.getMessage();
+                note = ui(c, R.string.game_lossless_dll_at_could_not_be, p, e.getMessage());
             }
         }
-        if (looksLikeDll(copy)) { note = "Lossless.dll: the copy picked earlier"; return copy; }
-        if (note.isEmpty() || !note.contains("could not")) note = "Lossless.dll not found (looked in Documents/Emulation/bios, Switch2, Download and the app's files)";
+        if (looksLikeDll(copy)) { note = ui(c, R.string.game_lossless_dll_the_copy_picked_earlier); return copy; }
+        if (note.isEmpty() || !note.contains("could not")) note = ui(c, R.string.game_lossless_dll_not_found_looked_in);
         return null;
     }
 
     /** The manual pick (the fallback when it is in none of the known places): copied into private files. Null = done, else the error. */
     static String install(Context c, Uri uri) {
         try (InputStream in = c.getContentResolver().openInputStream(uri)) {
-            if (in == null) return "cannot open " + uri;
+            if (in == null) return ui(c, R.string.game_cannot_open, uri);
             copy(in, privateCopy(c));
         } catch (IOException | SecurityException e) { return e.getMessage(); }
-        if (!looksLikeDll(privateCopy(c))) { privateCopy(c).delete(); return "that file is not a Windows DLL"; }
-        note = "Lossless.dll: picked by hand";
+        if (!looksLikeDll(privateCopy(c))) { privateCopy(c).delete(); return ui(c, R.string.game_that_file_is_not_a_windows); }
+        note = ui(c, R.string.game_lossless_dll_picked_by_hand);
         return null;
     }
 
@@ -126,34 +128,34 @@ final class Lsfg {
      *  switch keeps (the in-game panel), null for Settings'. Returns the status line (null without LSFG in this build) */
     static TextView rows(Context c, LinearLayout box, String status, String titleId, Runnable apply) {
         TextView head = new TextView(c);
-        head.setText("Frame generation (Lossless Scaling, your own Lossless.dll)");
+        head.setText(ui(c, R.string.game_frame_generation_lossless_scaling_your_own));
         head.setPadding(0, 24, 0, 0);
         box.addView(head);
-        if (!BuildConfig.NX_LSFG) { TextView t = new TextView(c); t.setText(dev.peanuts.smooth.DevView.panel(c, "Not in this build (built with -PnxLsfg=false)."));   /* PEANUTS: Developer view off: player words */ box.addView(t); return null; }
+        if (!BuildConfig.NX_LSFG) { TextView t = new TextView(c); t.setText(dev.peanuts.smooth.DevView.panel(c, ui(c, R.string.game_not_in_this_build_built_with)));   /* PEANUTS: Developer view off: player words */ box.addView(t); return null; }
         // The options only where they apply: everything below the switch only with frame generation on; the frames per game frame only with a fixed rate (with a
         // target the multiplier follows the target)
         LinearLayout opts = new LinearLayout(c), fixed = new LinearLayout(c);
         opts.setOrientation(LinearLayout.VERTICAL); fixed.setOrientation(LinearLayout.VERTICAL);
         Runnable vis = () -> { opts.setVisibility(on(c, titleId) ? View.VISIBLE : View.GONE); fixed.setVisibility(target(c) == 0 ? View.VISIBLE : View.GONE); };
         CheckBox on = new CheckBox(c);
-        on.setText("Frame generation (LSFG)");
+        on.setText(ui(c, R.string.game_frame_generation_lsfg));
         on.setChecked(on(c, titleId));
         on.setOnCheckedChangeListener((b, v) -> { on(c, titleId, v); vis.run(); apply.run(); });
         box.addView(on);
-        if (titleId != null) { TextView own = new TextView(c); own.setText("On or off is kept for this game. The other choices count for every game."); own.setTextSize(12); box.addView(own); }
+        if (titleId != null) { TextView own = new TextView(c); own.setText(ui(c, R.string.game_on_or_off_is_kept_for)); own.setTextSize(12); box.addView(own); }
         TextView st = new TextView(c);
         st.setText(status);
         st.setTextSize(12);
         box.addView(st);
-        TextView l2 = new TextView(c); l2.setText("Target frame rate"); opts.addView(l2);
-        opts.addView(choice(c, TARGETS, target(c), new String[]{"Fixed", "60", "90", "120"}, v -> { prefs(c).edit().putInt("lsfg_target", v).commit(); vis.run(); apply.run(); }));
-        TextView l1 = new TextView(c); l1.setText("Frames per game frame"); fixed.addView(l1);
+        TextView l2 = new TextView(c); l2.setText(ui(c, R.string.game_target_frame_rate)); opts.addView(l2);
+        opts.addView(choice(c, TARGETS, target(c), new String[]{ui(c, R.string.game_fixed), "60", "90", "120"}, v -> { prefs(c).edit().putInt("lsfg_target", v).commit(); vis.run(); apply.run(); }));
+        TextView l1 = new TextView(c); l1.setText(ui(c, R.string.game_frames_per_game_frame)); fixed.addView(l1);
         fixed.addView(choice(c, MULTS, multiplier(c), new String[]{"2x", "3x", "4x"}, v -> { prefs(c).edit().putInt("lsfg_mult", v).commit(); apply.run(); }));
         opts.addView(fixed);
-        TextView l3 = new TextView(c); l3.setText("Motion estimation resolution (lower is faster)"); opts.addView(l3);
+        TextView l3 = new TextView(c); l3.setText(ui(c, R.string.game_motion_estimation_resolution_lower_is_faster)); opts.addView(l3);
         opts.addView(choice(c, FLOWS, flow(c), new String[]{"25%", "50%", "75%", "100%"}, v -> { prefs(c).edit().putInt("lsfg_flow", v).commit(); apply.run(); }));
         TextView mode = new TextView(c);   // Eden ports only the performance shader set (lossless_dll.h PerformanceShader); the quality set would need its own chain
-        mode.setText(dev.peanuts.smooth.DevView.panel(c, "Mode: performance (the only shader set Eden's LSFG uses)"));   // PEANUTS: Developer view off: player words
+        mode.setText(dev.peanuts.smooth.DevView.panel(c, ui(c, R.string.game_mode_performance_the_only_shader_set)));   // PEANUTS: Developer view off: player words
         mode.setTextSize(12);
         opts.addView(mode);
         box.addView(opts);

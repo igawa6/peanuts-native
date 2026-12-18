@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -246,7 +248,7 @@ public final class GamePage {
         facts.setVisibility(View.GONE);
         PUi.add(col, facts, 6);
         if (f.edition) {
-            TextView ed = PUi.chip(a, "Switch 2 Edition");
+            TextView ed = PUi.chip(a, ui(a, R.string.game_switch_2_edition));
             ed.setSingleLine(true);
             PUi.add(col, ed, 6, PUi.wrap());
         }
@@ -282,7 +284,7 @@ public final class GamePage {
         if (pr == null) return null;
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        Button b = PUi.button(a, pr.label, PUi.Kind.PRIMARY, Feel.heavy(v -> pr.run.run()));
+        Button b = PUi.button(a, AppText.display(a, pr.label), PUi.Kind.PRIMARY, Feel.heavy(v -> pr.run.run()));
         b.setCompoundDrawablesRelativeWithIntrinsicBounds(PUi.icon(a, pr.icon, R.color.pn_on_primary), null, null, null);
         b.setCompoundDrawablePadding(PUi.dp(a, 4));
         b.setGravity(Gravity.CENTER);
@@ -301,7 +303,7 @@ public final class GamePage {
 
     private static Button playButton(Activity a, Facts f) {
         playLabel = "Play";
-        Button b = PUi.button(a, "Play", PUi.Kind.PRIMARY, Feel.launch(v -> { dev.peanuts.local.LocalStart.clear(a); f.play.run(); }));   // a plain start: no Local start armed
+        Button b = PUi.button(a, AppText.display(a, "Play"), PUi.Kind.PRIMARY, Feel.launch(v -> { dev.peanuts.local.LocalStart.clear(a); f.play.run(); }));   // a plain start: no Local start armed
         b.setCompoundDrawablesRelativeWithIntrinsicBounds(PUi.icon(a, R.drawable.ic_play, R.color.pn_on_primary), null, null, null);
         b.setCompoundDrawablePadding(PUi.dp(a, 4));
         b.setGravity(Gravity.CENTER);
@@ -360,7 +362,7 @@ public final class GamePage {
         PUi.add(side, facts, 6);
         facts.setVisibility(View.GONE);
         if (f.edition) {
-            TextView ed = PUi.chip(a, "Switch 2 Edition");
+            TextView ed = PUi.chip(a, ui(a, R.string.game_switch_2_edition));
             ed.setSingleLine(true);
             PUi.add(side, ed, 6, PUi.wrap());
         }
@@ -454,7 +456,7 @@ public final class GamePage {
         if (m == null) return null;
         TextView t = PUi.chip(c, m);
         t.setSingleLine(true);
-        t.setContentDescription(m.equals(dev.peanuts.build.Kits.MARK) ? "Unsigned build kit, not checked by the project" : "Built with an unsigned build kit: needs a signed kit");
+        t.setContentDescription(m.equals(dev.peanuts.build.Kits.MARK) ? ui(c, R.string.game_unsigned_build_kit_not_checked_by) : ui(c, R.string.game_built_with_an_unsigned_build_kit));
         return t;
     }
 
@@ -616,17 +618,17 @@ public final class GamePage {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(PUi.dp(a, 10), 0, 0, 0);
-        TextView name = PUi.text(a, "Shader update", 14, R.color.pn_text, 600);
+        TextView name = PUi.text(a, ui(a, R.string.game_shader_update), 14, R.color.pn_text, 600);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         col.addView(name);
-        TextView line = PUi.text(a, "Optional", 12, R.color.pn_text_2, 400);
+        TextView line = PUi.text(a, ui(a, R.string.game_optional), 12, R.color.pn_text_2, 400);
         line.setSingleLine(true);
         col.addView(line);
         t.addView(col, PUi.weight());
         t.setFocusable(true);
         t.setClickable(true);
-        t.setContentDescription("Shader update available. Optional");
+        t.setContentDescription(ui(a, R.string.game_shader_update_available_optional));
         View press = update;
         CharSequence said = words;
         t.setOnClickListener(Feel.row(v -> shaderSheet(a, said, press)));
@@ -656,7 +658,7 @@ public final class GamePage {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(PUi.dp(a, 10), 0, 0, 0);
-        TextView name = PUi.text(a, "What's new", 14, R.color.pn_text, 600);
+        TextView name = PUi.text(a, ui(a, R.string.home_whats_new), 14, R.color.pn_text, 600);
         name.setSingleLine(true);
         col.addView(name);
         String when = v.version + (day == null ? "" : ", " + day);
@@ -667,7 +669,7 @@ public final class GamePage {
         t.addView(col, PUi.weight());
         t.setFocusable(true);
         t.setClickable(true);
-        t.setContentDescription("What's new in the build kit. " + when + (said == null ? "" : ". " + said));
+        t.setContentDescription(ui(a, R.string.game_whats_new_in_the_build_kit, when, (said == null ? "" : ". " + said)));
         t.setOnClickListener(Feel.row(x -> KitsUi.history(a, f.titleId, f.name, inUse(f))));
         newsView = t;
         return t;
@@ -701,8 +703,8 @@ public final class GamePage {
 
     /** The shader update's words in the app's sheet: Update shaders (the card's own button, so upstream's action) or Later */
     private static void shaderSheet(Activity a, CharSequence words, View update) {
-        android.app.AlertDialog.Builder b = PUi.sheet(a, "Shader update available", PUi.body(a, words == null ? "" : words)).setNegativeButton("Later", null);
-        if (update != null) b.setPositiveButton("Update shaders", (d, w) -> update.performClick());
+        android.app.AlertDialog.Builder b = PUi.sheet(a, ui(a, R.string.game_shader_update_available), PUi.body(a, words == null ? "" : words)).setNegativeButton(ui(a, R.string.label_later), null);
+        if (update != null) b.setPositiveButton(ui(a, R.string.game_update_shaders), (d, w) -> update.performClick());
         android.app.AlertDialog d = b.create();
         Feel.dialog(d);
         d.show();
@@ -758,7 +760,7 @@ public final class GamePage {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(upright ? 0 : PUi.dp(a, 12), upright ? PUi.dp(a, 8) : 0, PUi.dp(a, 4), 0);
-        TextView name = PUi.text(a, ar.label, 15, R.color.pn_text, 600);
+        TextView name = PUi.text(a, AppText.display(a, ar.label), 15, R.color.pn_text, 600);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         col.addView(name);
@@ -771,7 +773,7 @@ public final class GamePage {
         t.addView(col, upright ? PUi.fill() : PUi.weight());
         t.setFocusable(true);
         t.setClickable(true);
-        t.setContentDescription(ar.label + (line == null || line.length() == 0 ? "" : ". " + line));
+        t.setContentDescription(AppText.display(a, ar.label) + (line == null || line.length() == 0 ? "" : ". " + line));
         t.setOnClickListener(Feel.row(v -> open(ar.key)));
         return t;
     }
@@ -850,7 +852,7 @@ public final class GamePage {
         LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(wide ? 0 : PUi.dp(a, 14), 0, PUi.dp(a, 8), 0);
-        TextView title = PUi.text(a, ar.label, wide ? 20 : 22, R.color.pn_text, 800);
+        TextView title = PUi.text(a, AppText.display(a, ar.label), wide ? 20 : 22, R.color.pn_text, 800);
         title.setAccessibilityHeading(true);
         t.addView(title);
         if (!wide) {
@@ -1004,7 +1006,7 @@ public final class GamePage {
                 TextView head = headOf(v);
                 if (head != null) { heading = text(head); afterCard = false; continue; }   // Advanced's label with Show / Hide
                 if (v instanceof Button) {
-                    if (reset == null && "Reset to defaults".contentEquals(((Button) v).getText())) reset = v;
+                    if (reset == null && v.getId() == R.id.game_reset) reset = v;
                     continue;
                 }
                 if (v instanceof TextView) {
@@ -1013,9 +1015,8 @@ public final class GamePage {
                 }
                 if (!(v instanceof LinearLayout) || ((LinearLayout) v).getOrientation() != LinearLayout.VERTICAL) continue;
                 LinearLayout card = (LinearLayout) v;
-                String first = card.getChildCount() > 0 && card.getChildAt(0) instanceof TextView ? text(card.getChildAt(0)) : null;
-                if ("Recommended for this phone".equals(first)) { if (recommend == null) recommend = card; continue; }
-                if ("Shader update available".equals(first)) { if (shader == null) shader = card; continue; }
+                if (card.getId() == R.id.game_recommend_card) { if (recommend == null) recommend = card; continue; }
+                if (card.getId() == R.id.game_shader_card) { if (shader == null) shader = card; continue; }
                 boolean any = false;
                 View last = null;
                 for (View k : children(card)) {
@@ -1158,7 +1159,7 @@ public final class GamePage {
         CharSequence line(String key) {
             switch (key) {
                 case GameAreas.GRAPHICS:
-                    return GameAreas.line(Boolean.TRUE.equals(f.recommended) ? "Recommended" : null, sv("Resolution"), sv("Upscaler"), sv("Frame rate cap"));
+                    return GameAreas.line(Boolean.TRUE.equals(f.recommended) ? ui(a, R.string.label_recommended) : null, sv("Resolution"), sv("Upscaler"), sv("Frame rate cap"));
                 case GameAreas.MODS:
                     return dev.peanuts.mods.CheatsPage.tileLine(a, f.titleId, f.name, f.gameDir, f.packDir);
                 case GameAreas.AMIIBO:
@@ -1166,32 +1167,32 @@ public final class GamePage {
                 case GameAreas.ONLINE:
                     return dev.peanuts.online.OnlineArea.tileLine(a, f.titleId, f.again);
                 case GameAreas.SAVES:
-                    return f.savesLine != null ? f.savesLine : "Back up, restore and import";
+                    return f.savesLine != null ? f.savesLine : ui(a, R.string.game_back_up_restore_and_import);
                 case GameAreas.OPTIONS: {
                     int on = 0;
                     Map<String, List<View>> gs = rows.get(GameAreas.OPTIONS);
                     if (gs != null) for (List<View> l : gs.values()) for (View r : l) { String t = SettingsPage.title(r); if (t != null && Boolean.TRUE.equals(switches.get(t))) on++; }
-                    return GameAreas.line(sv("Game language"), on == 0 ? null : on + (on == 1 ? " switch on" : " switches on"));
+                    return GameAreas.line(sv("Game language"), on == 0 ? null : on + (on == 1 ? ui(a, R.string.game_switch_on) : ui(a, R.string.game_switches_on)));
                 }
                 case GameAreas.CONTROLS: {
                     String map = values.get("Button mapping");
-                    return GameAreas.line(switches.containsKey("Rumble") ? (switches.get("Rumble") ? "Rumble on" : "Rumble off") : null,
-                            map == null ? null : map.startsWith("As in Settings") ? "buttons as in Settings" : "own buttons");
+                    return GameAreas.line(switches.containsKey("Rumble") ? (switches.get("Rumble") ? ui(a, R.string.game_rumble_on) : ui(a, R.string.game_rumble_off)) : null,
+                            map == null ? null : map.startsWith("As in Settings") ? ui(a, R.string.game_buttons_as_in_settings) : ui(a, R.string.game_own_buttons));
                 }
                 case GameAreas.COMPANION:
                     return sv("Companion");
                 case GameAreas.BUILD:
-                    return f.sheet != null ? f.sheet.tileLine() : f.built ? "Rebuild, import again" : "Not built yet";
+                    return f.sheet != null ? f.sheet.tileLine() : f.built ? ui(a, R.string.game_rebuild_import_again) : ui(a, R.string.home_not_built_yet);
                 case GameAreas.FILES:
-                    return f.scanned ? "Import pack, home screen shortcut" : "Pack, folders and shortcut";
+                    return f.scanned ? ui(a, R.string.game_import_pack_home_screen_shortcut) : ui(a, R.string.game_pack_folders_and_shortcut);
                 case GameAreas.HELP:
-                    return f.scanned ? "Build log and title ID" : "Share log, title ID and folders";
+                    return f.scanned ? ui(a, R.string.game_build_log_and_title_id) : ui(a, R.string.game_share_log_title_id_and_folders);
                 case GameAreas.ADVANCED: {   // Advanced switches' line says how many are set ("3 set"; none: "Search every switch; ...")
                     String v = values.getOrDefault("Advanced switches", "");
                     int i = 0;
                     while (i < v.length() && Character.isDigit(v.charAt(i))) i++;
                     String n = v.substring(0, i);
-                    return !n.isEmpty() && v.startsWith(n + " set") ? n + (n.equals("1") ? " switch set" : " switches set") + ". For testing" : "For testing. Every switch at Auto";
+                    return !n.isEmpty() && v.startsWith(n + " set") ? n + (n.equals("1") ? ui(a, R.string.game_switch_set) : ui(a, R.string.game_switches_set)) + ui(a, R.string.game_for_testing) : ui(a, R.string.game_for_testing_every_switch_at_auto);
                 }
                 default:
                     return null;
@@ -1264,7 +1265,7 @@ public final class GamePage {
         if (played != null) e.rows.add(new CharSequence[] {"Played", played});   // a row: its bar between the time and the date is a span (PUi.joined)
         for (String k : shown)   // what a player looks at before a start (the others are a tile away): fits the screen
             if (k.equals(GameAreas.GRAPHICS) || k.equals(GameAreas.MODS) || k.equals(GameAreas.SAVES) || k.equals(GameAreas.OPTIONS) || k.equals(GameAreas.CONTROLS))
-                e.rows.add(new CharSequence[] {GameAreas.area(k).label, g.line(k)});
+                e.rows.add(new CharSequence[] {AppText.display(owner, GameAreas.area(k).label), g.line(k)});
         e.keys = keys(new String[] {"A", "Open"}, playKeyIf(), new String[] {"B", "Home"});
         show(e);
     }
@@ -1275,9 +1276,9 @@ public final class GamePage {
         Got g = got;
         GameAreas.Area ar = GameAreas.area(key);
         if (f == null || g == null || ar == null) return;
-        BottomScreen.Explain e = start("area:" + key + (key.equals(area) ? ":in" : ""), ar.icon, ar.label, f.name, ar.line);
+        BottomScreen.Explain e = start("area:" + key + (key.equals(area) ? ":in" : ""), ar.icon, AppText.display(owner, ar.label), f.name, AppText.display(owner, ar.line));
         e.rows = g.listed(key);
-        if (e.rows.isEmpty()) e.rows.add(new CharSequence[] {ar.label, g.line(key)});
+        if (e.rows.isEmpty()) e.rows.add(new CharSequence[] {AppText.display(owner, ar.label), g.line(key)});
         e.keys = key.equals(area) ? keys(playKeyIf(), new String[] {"B", "Back"}, new String[] {"L", ""}, new String[] {"R", "Areas"})
                 : keys(new String[] {"A", "Open"}, playKeyIf(), new String[] {"B", "Home"});
         show(e);
@@ -1287,8 +1288,8 @@ public final class GamePage {
     private static void explainShader() {
         Facts f = facts;
         if (f == null) return;
-        BottomScreen.Explain e = start("shader", "update", "Shader update available", f.name, shaderWords == null ? "" : shaderWords.toString());
-        e.keys = keys(new String[] {"A", "Details"}, new String[] {"B", area == null ? "Home" : "Back"});
+        BottomScreen.Explain e = start("shader", "update", ui(owner, R.string.game_shader_update_available), f.name, shaderWords == null ? "" : shaderWords.toString());
+        e.keys = keys(new String[] {"A", ui(owner, R.string.label_details)}, new String[] {"B", area == null ? ui(owner, R.string.look_home_short) : ui(owner, R.string.look_back)});
         show(e);
     }
 
@@ -1296,13 +1297,13 @@ public final class GamePage {
         Facts f = facts;
         Got g = got;
         if (f == null || g == null) return;
-        BottomScreen.Explain e = start("play", "play", "Play", f.name, f.edition ? "Starts the game's Switch 2 Edition with what is set on this page." : "Starts the game with what is set on this page.");
+        BottomScreen.Explain e = start("play", "play", ui(owner, R.string.label_play), f.name, f.edition ? ui(owner, R.string.menu_play_edition) : ui(owner, R.string.menu_play_current));
         e.rows = new ArrayList<>();
-        if (shown.contains(GameAreas.GRAPHICS)) e.rows.add(new CharSequence[] {"Graphics", g.line(GameAreas.GRAPHICS)});
-        if (shown.contains(GameAreas.MODS)) e.rows.add(new CharSequence[] {"Mods & Cheats", g.line(GameAreas.MODS)});
+        if (shown.contains(GameAreas.GRAPHICS)) e.rows.add(new CharSequence[] {ui(owner, R.string.label_graphics), g.line(GameAreas.GRAPHICS)});
+        if (shown.contains(GameAreas.MODS)) e.rows.add(new CharSequence[] {ui(owner, R.string.label_mods_cheats), g.line(GameAreas.MODS)});
         CharSequence played = dev.peanuts.launch.PlayTime.line(owner, f.titleId);
-        if (played != null) e.rows.add(new CharSequence[] {"Played", played});
-        e.keys = keys(new String[] {"A", "Play"}, new String[] {"B", area == null ? "Home" : "Back"});
+        if (played != null) e.rows.add(new CharSequence[] {ui(owner, R.string.setting_library_played_title), played});
+        e.keys = keys(new String[] {"A", ui(owner, R.string.label_play)}, new String[] {"B", area == null ? ui(owner, R.string.look_home_short) : ui(owner, R.string.look_back)});
         show(e);
     }
 
@@ -1315,7 +1316,7 @@ public final class GamePage {
         android.widget.Switch sw = toggle(row);
         String icon = GameAreas.icon(GameAreas.place(title, null, tileText(row)), title, v == null ? null : v.getText(), sw == null ? null : sw.isChecked());
         String help = GameHelp.of(title);
-        BottomScreen.Explain e = start(row, icon != null ? icon : ar != null ? ar.icon : "game", title, (ar != null ? ar.label + ", " : "") + f.name, help != null ? help : "");
+        BottomScreen.Explain e = start(row, icon != null ? icon : ar != null ? ar.icon : "game", title, (ar != null ? AppText.display(owner, ar.label) + ", " : "") + f.name, help != null ? help : "");
         if (sw != null) {
             e.on = sw.isChecked();
             e.flip = () -> { if (sw.isEnabled()) { sw.toggle(); explainRow(row, title, areaKey); } };

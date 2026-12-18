@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -44,6 +46,10 @@ import dev.peanuts.app.R;
 final class AboutPage {
     private AboutPage() {}
 
+    static String cracked(Activity a, long n) {
+        return ui(a, n == 1 ? R.string.library_cracked_one : R.string.home_peanuts_cracked, number(n));
+    }
+
     static final String[] TABS = {"Overview", "Games", "Credits", "Licenses"};
     private static int tab, filter;
 
@@ -51,7 +57,7 @@ final class AboutPage {
     static void fill(Activity a, LinearLayout col, boolean wide, CharSequence buildTag, Runnable update, Runnable faq) {
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
-        PUi.Segmented seg = new PUi.Segmented(a, TABS, tab, i -> {
+        PUi.Segmented seg = new PUi.Segmented(a, AppText.labels(a, TABS), tab, i -> {
             tab = i;
             Haptics.play(col, Haptics.Word.CLICK);
             render(a, body, wide, buildTag, update, faq);
@@ -106,15 +112,15 @@ final class AboutPage {
             tag.setTextIsSelectable(true);
             PUi.add(info, tag, 10, PUi.wrap());
         }
-        TextView what = PUi.body(a, "Plays your own Switch games natively on this device.");
+        TextView what = PUi.body(a, AppText.display(a, "Plays your own Switch games natively on this device."));
         what.setLineSpacing(0, 1.3f);
         PUi.add(info, what, 12);
         Flow buttons = new Flow(a, PUi.dp(a, 8));
-        buttons.addView(PUi.button(a, "Check for updates", PUi.Kind.PRIMARY, v -> update.run()));
-        buttons.addView(PUi.button(a, "Website", PUi.Kind.TONAL, v -> open(a, AboutData.SITE)));
+        buttons.addView(PUi.button(a, AppText.display(a, "Check for updates"), PUi.Kind.PRIMARY, v -> update.run()));
+        buttons.addView(PUi.button(a, AppText.display(a, "Website"), PUi.Kind.TONAL, v -> open(a, AboutData.SITE)));
         buttons.addView(PUi.button(a, "GitHub", PUi.Kind.TONAL, v -> open(a, AboutData.REPO)));
         buttons.addView(PUi.button(a, "Forgejo", PUi.Kind.TONAL, v -> open(a, AboutData.MIRROR)));
-        buttons.addView(PUi.button(a, "Questions and answers", PUi.Kind.TONAL, v -> faq.run()));
+        buttons.addView(PUi.button(a, AppText.display(a, "Questions and answers"), PUi.Kind.TONAL, v -> faq.run()));
         PUi.add(info, buttons, 14);
         View cracked = crackedCard(a, wide);
         if (wide) {
@@ -148,11 +154,11 @@ final class AboutPage {
         count.setFontFeatureSettings("tnum");
         count.setGravity(Gravity.CENTER);
         PUi.add(card, count, 6, PUi.wrap());
-        TextView label = PUi.text(a, "Peanuts cracked", 15, R.color.pn_text, 700);
+        TextView label = PUi.text(a, AppText.display(a, "Peanuts cracked"), 15, R.color.pn_text, 700);
         label.setGravity(Gravity.CENTER);
         PUi.add(card, label, 0, PUi.wrap());
-        card.setContentDescription(number(Cracked.total(a)) + " peanuts cracked");
-        Runnable update = () -> { long n = Cracked.total(a); count.setText(number(n)); card.setContentDescription(number(n) + " peanuts cracked"); };
+        card.setContentDescription(cracked(a, Cracked.total(a)));
+        Runnable update = () -> { long n = Cracked.total(a); count.setText(number(n)); card.setContentDescription(cracked(a, n)); };
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) { Cracked.listen(a, update); update.run(); Cracked.settle(a); }
             @Override public void onViewDetachedFromWindow(View v) { Cracked.unlisten(update); }
@@ -196,7 +202,7 @@ final class AboutPage {
     }
 
     private static void games(Activity a, LinearLayout body, boolean wide) {
-        if (GameCatalog.all(a).isEmpty()) { field = null; body.addView(PUi.small(a, "The list of games is not in this build.")); return; }
+        if (GameCatalog.all(a).isEmpty()) { field = null; body.addView(PUi.small(a, ui(a, R.string.home_the_list_of_games_is_not))); return; }
         LinearLayout results = new LinearLayout(a);
         results.setOrientation(LinearLayout.VERTICAL);
         body.addView(searchField(a, results, wide), PUi.fill());
@@ -214,7 +220,7 @@ final class AboutPage {
         glass.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         f.addView(glass, new LinearLayout.LayoutParams(PUi.dp(a, 22), PUi.dp(a, 22)));
         EditText e = new EditText(a);
-        e.setHint("Name, short name or title ID");
+        e.setHint(ui(a, R.string.home_name_short_name_or_title_id));
         e.setText(query);
         e.setSelection(query.length());
         e.setSingleLine(true);
@@ -224,13 +230,13 @@ final class AboutPage {
         e.setHintTextColor(PUi.col(a, R.color.pn_text_2));
         e.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         e.setPadding(PUi.dp(a, 10), 0, PUi.dp(a, 6), 0);
-        e.setContentDescription("Search the games");
+        e.setContentDescription(ui(a, R.string.home_search_the_games));
         f.addView(e, new LinearLayout.LayoutParams(0, PUi.dp(a, 48), 1));
         ImageView x = new ImageView(a);
         x.setImageDrawable(CoverMarks.icon(a, "close", PUi.col(a, R.color.pn_text)));
         x.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         x.setPadding(PUi.dp(a, 10), PUi.dp(a, 10), PUi.dp(a, 10), PUi.dp(a, 10));
-        x.setContentDescription("Clear the search");
+        x.setContentDescription(ui(a, R.string.home_clear_the_search));
         x.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.pn_tint), PUi.dp(a, 999), 0, 0)));
         x.setOnClickListener(Haptics.on(Haptics.Word.CLICK, v -> e.setText("")));
         x.setVisibility(query.isEmpty() ? View.INVISIBLE : View.VISIBLE);
@@ -282,7 +288,7 @@ final class AboutPage {
         has[0] = true;
         for (GameCatalog.Entry g : all) { has[1] |= g.isNew; has[2] |= g.companion; }
         String app = GameCatalog.appVersion;
-        String[] labels = {"All", "New in " + app, "With a dual-screen companion"};
+        String[] labels = {ui(a, R.string.label_all), ui(a, R.string.home_new_in, app), ui(a, R.string.home_with_a_dual_screen_companion)};
         int[] counts = {list.size(), fresh.size(), comp.size()};
         LinearLayout grid = new LinearLayout(a);
         grid.setOrientation(LinearLayout.VERTICAL);
@@ -309,14 +315,14 @@ final class AboutPage {
         for (TextView t : chipViews) styleChip(a, t, ((Integer) t.getTag()) == filter);
         box.addView(chips, PUi.fill());
         if (found != null && list.isEmpty()) {
-            String said = found.idUnknown ? "No game this app includes has that title ID. The list holds every game it builds."
-                    : "No game matches “" + query + "”." + (close.isEmpty() ? " Try a short name or the title ID on your file." : "");
+            String said = found.idUnknown ? ui(a, R.string.home_no_game_this_app_includes_has)
+                    : ui(a, R.string.home_no_game_matches, query, (close.isEmpty() ? ui(a, R.string.home_try_a_short_name_or_the) : ""));
             PUi.add(box, PUi.body(a, said), 12);
         }
         PUi.add(box, grid, 12);
         grid(a, grid, wide, filter == 1 ? fresh : filter == 2 ? comp : list, chipViews);
         if (!close.isEmpty()) {
-            PUi.add(box, PUi.section(a, "Close matches"), PUi.SECTION_GAP);
+            PUi.add(box, PUi.section(a, ui(a, R.string.home_close_matches)), PUi.SECTION_GAP);
             LinearLayout near = new LinearLayout(a);
             near.setOrientation(LinearLayout.VERTICAL);
             PUi.add(box, near, 8);
@@ -389,7 +395,7 @@ final class AboutPage {
             v.setFontFeatureSettings("tnum");
             line.addView(v);
         }
-        String tag = g.isNew ? "New in " + GameCatalog.appVersion : g.companion ? "Companion" : null;
+        String tag = g.isNew ? ui(a, R.string.home_new_in, GameCatalog.appVersion) : g.companion ? ui(a, R.string.label_companion) : null;
         if (tag != null) {
             TextView t = PUi.text(a, tag, 11, R.color.pn_text_2, 600);
             t.setSingleLine(true);
@@ -397,7 +403,7 @@ final class AboutPage {
             t.setPadding(PUi.dp(a, 8), PUi.dp(a, 2), PUi.dp(a, 8), PUi.dp(a, 2));
             line.addView(t);
         }
-        if (mine != null) line.addView(PUi.status(a, "In your library", R.color.pn_leaf));
+        if (mine != null) line.addView(PUi.status(a, ui(a, R.string.home_in_your_library), R.color.pn_leaf));
         if (line.getChildCount() > 0) PUi.add(col, line, 3);
         String why = why(s);
         if (why != null) {
@@ -490,29 +496,29 @@ final class AboutPage {
             e.key = "game:" + g.titleId;
             e.icon = "game";
             e.title = g.name;
-            e.place = "About, Games";
-            e.text = st == null ? "Not in your library." : "In your library, " + st.toLowerCase(java.util.Locale.ROOT) + ".";
+            e.place = ui(a, R.string.home_about_games);
+            e.text = st == null ? ui(a, R.string.home_not_in_your_library) : ui(a, R.string.home_in_your_library_2, st.toLowerCase(java.util.Locale.ROOT));
             e.rows = new ArrayList<>();
             List<String> ups = g.updates();
-            e.rows.add(new CharSequence[] {"What you need", ups.isEmpty() ? "The base game, title ID " + g.titleId : "The base game and update " + GameCatalog.or(ups)});
-            if (!ups.isEmpty()) e.rows.add(new CharSequence[] {"Title IDs", g.titleId + " and " + g.updateId()});
+            e.rows.add(new CharSequence[] {ui(a, R.string.home_what_you_need), ups.isEmpty() ? ui(a, R.string.home_the_base_game_title_id, g.titleId) : ui(a, R.string.home_the_base_game_and_update, GameCatalog.or(ups))});
+            if (!ups.isEmpty()) e.rows.add(new CharSequence[] {ui(a, R.string.home_title_ids), ui(a, R.string.home_and_2, g.titleId, g.updateId())});
             List<String> with = new ArrayList<>();
-            if (g.companion) with.add("Dual-screen companion");
-            if (dev.peanuts.local.LdnGames.tested(g.titleId)) with.add("Play together");
-            if (!dev.peanuts.build.ModKits.mods(a, g.titleId).isEmpty()) with.add("Mod kit");
-            if (GameCatalog.facts(g.titleId).cheats) with.add("Cheats");
-            if (!with.isEmpty()) e.rows.add(new CharSequence[] {"Supported", String.join(", ", with)});
+            if (g.companion) with.add(ui(a, R.string.home_dual_screen_companion));
+            if (dev.peanuts.local.LdnGames.tested(g.titleId)) with.add(ui(a, R.string.home_play_together));
+            if (!dev.peanuts.build.ModKits.mods(a, g.titleId).isEmpty()) with.add(ui(a, R.string.home_mod_kit));
+            if (GameCatalog.facts(g.titleId).cheats) with.add(ui(a, R.string.cheats_title));
+            if (!with.isEmpty()) e.rows.add(new CharSequence[] {ui(a, R.string.home_supported), String.join(", ", with)});
             List<dev.peanuts.build.KitNotes.Version> h = dev.peanuts.build.Kits.history(a, g.titleId);
             if (!h.isEmpty() && !h.get(0).notes.isEmpty()) {
                 String d = KitsUi.day(h.get(0).date);
-                e.rows.add(new CharSequence[] {"Newest change, " + h.get(0).version + (d == null ? "" : ", " + d), h.get(0).notes.get(0).text});
+                e.rows.add(new CharSequence[] {ui(a, R.string.home_newest_change, h.get(0).version, (d == null ? "" : ", " + d)), h.get(0).notes.get(0).text});
             }
             List<String[]> k = new ArrayList<>();
-            k.add(new String[] {"A", "Open"});
-            k.add(new String[] {"Y", "Search"});
+            k.add(new String[] {"A", ui(a, R.string.label_open)});
+            k.add(new String[] {"Y", ui(a, R.string.label_search)});
             k.add(new String[] {"ZL", ""});
-            k.add(new String[] {"ZR", "Letter"});
-            k.add(new String[] {"B", "Back"});
+            k.add(new String[] {"ZR", ui(a, R.string.home_letter)});
+            k.add(new String[] {"B", ui(a, R.string.look_back)});
             e.keys = k;
             BottomScreen.explain(a, e);
         };
@@ -525,12 +531,12 @@ final class AboutPage {
         BottomScreen.Explain e = new BottomScreen.Explain();
         e.key = "games:search";
         e.icon = "search";
-        e.title = "Search the games";
-        e.place = "About, Games";
-        e.text = "A name or part of one in any order, a short name like SMO or BotW, a title ID, or the name of your file with its version.";
+        e.title = ui(a, R.string.home_search_the_games);
+        e.place = ui(a, R.string.home_about_games);
+        e.text = ui(a, R.string.home_a_name_or_part_of_one);
         List<String[]> k = new ArrayList<>();
-        k.add(new String[] {"A", "Keyboard"});
-        k.add(new String[] {"B", "Back"});
+        k.add(new String[] {"A", ui(a, R.string.home_keyboard)});
+        k.add(new String[] {"B", ui(a, R.string.look_back)});
         e.keys = k;
         BottomScreen.explain(a, e);
     }
@@ -538,9 +544,9 @@ final class AboutPage {
     // ---- Credits ----
 
     private static void credits(Activity a, LinearLayout body, boolean wide) {
-        LinearLayout made = section(a, "Made by");
+        LinearLayout made = section(a, ui(a, R.string.home_made_by));
         for (String[] m : AboutData.MADE_BY) made.addView(linkRow(a, m[0], m[1], null, m[2], initial(a, m[0], 36, 11)));
-        LinearLayout people = section(a, "Contributors");
+        LinearLayout people = section(a, ui(a, R.string.home_contributors));
         Flow names = new Flow(a, PUi.dp(a, 8));
         for (String c : AboutData.CONTRIBUTED) names.addView(person(a, c));
         LinearLayout pad = new LinearLayout(a);
@@ -548,11 +554,11 @@ final class AboutPage {
         int p = PUi.dp(a, 8);
         pad.setPadding(p, PUi.dp(a, 4), p, p);
         pad.addView(names, PUi.fill());
-        TextView everyone = PUi.button(a, "Everyone on GitHub", PUi.Kind.QUIET, v -> open(a, AboutData.CONTRIBUTORS));
+        TextView everyone = PUi.button(a, ui(a, R.string.home_everyone_on_github), PUi.Kind.QUIET, v -> open(a, AboutData.CONTRIBUTORS));
         everyone.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, Icons.get(a, "external", Icons.Ink.NORMAL), null);
         everyone.setCompoundDrawablePadding(PUi.dp(a, 6));
         PUi.add(pad, everyone, 8, PUi.wrap());
-        TextView thanks = PUi.small(a, "Thanks to everyone who tested a game on their device and wrote what they saw.");
+        TextView thanks = PUi.small(a, ui(a, R.string.home_thanks_to_everyone_who_tested_a));
         PUi.add(pad, thanks, 6);
         people.addView(pad);
         pair(a, body, wide, made, people);
@@ -572,7 +578,7 @@ final class AboutPage {
         v.addView(n, lp);
         v.setClickable(true);
         v.setFocusable(true);
-        v.setContentDescription(name + ", GitHub");
+        v.setContentDescription(ui(a, R.string.home_github, name));
         v.setOnClickListener(x -> { Haptics.play(x, Haptics.Word.TICK); open(a, "https://github.com/" + name); });
         return v;
     }
@@ -590,9 +596,9 @@ final class AboutPage {
     // ---- Licenses ----
 
     private static void licenses(Activity a, LinearLayout body, boolean wide) {
-        LinearLayout built = section(a, "Built on");
+        LinearLayout built = section(a, ui(a, R.string.home_built_on));
         for (String[] l : AboutData.BUILT_ON) built.addView(linkRow(a, l[0], l[1], l[2], l[3], null));
-        LinearLayout third = section(a, "In this app");
+        LinearLayout third = section(a, ui(a, R.string.home_in_this_app));
         for (String[] l : AboutData.THIRD_PARTY) third.addView(linkRow(a, l[0], l[1], l[2], l[3], null));
         pair(a, body, wide, built, third);
     }
@@ -648,7 +654,7 @@ final class AboutPage {
         r.addView(out, new LinearLayout.LayoutParams(PUi.dp(a, 18), PUi.dp(a, 18)));
         r.setClickable(true);
         r.setFocusable(true);
-        r.setContentDescription(title + (line == null ? "" : ", " + line) + ", opens the browser");
+        r.setContentDescription(title + (line == null ? "" : ", " + line) + ui(a, R.string.home_opens_the_browser));
         r.setOnClickListener(v -> { Haptics.play(v, Haptics.Word.TICK); open(a, url); });
         return r;
     }
@@ -656,7 +662,7 @@ final class AboutPage {
     /** A page in the browser */
     static void open(Activity a, String url) {
         try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-        catch (android.content.ActivityNotFoundException e) { Toasts.makeText(a, "No browser to open " + url, Toast.LENGTH_LONG).show(); }
+        catch (android.content.ActivityNotFoundException e) { Toasts.makeText(a, ui(a, R.string.home_no_browser_to_open, url), Toast.LENGTH_LONG).show(); }
     }
 
     /** Views side by side, wrapping to the next line when one does not fit (AdvancedPage's chips do the same) */

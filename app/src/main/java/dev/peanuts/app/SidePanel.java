@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
@@ -283,7 +285,7 @@ final class SidePanel extends FrameLayout {
             int k = i;
             boolean on = i == tab;
             TextView t = new TextView(act);
-            t.setText(TAB_NAMES[i]);
+            t.setText(dev.peanuts.ui.AppText.display(act, TAB_NAMES[i]));
             t.setGravity(Gravity.CENTER);
             t.setMaxLines(1);
             t.setIncludeFontPadding(false);
@@ -295,7 +297,7 @@ final class SidePanel extends FrameLayout {
             t.setSelected(on);
             t.setFocusable(true);
             t.setOnClickListener(v -> showTab(k));
-            t.setContentDescription(TAB_NAMES[i] + " tab, " + (i + 1) + " of " + TAB_NAMES.length + (on ? ", selected" : ""));
+            t.setContentDescription(t.getText() + ui(act, R.string.screens_tab) + (i + 1) + ui(act, R.string.build_of) + TAB_NAMES.length + (on ? ui(act, R.string.screens_selected) : ""));
             tabs.addView(t, new LinearLayout.LayoutParams(0, h, 1f));
         }
         TextView x = new TextView(act);
@@ -305,7 +307,7 @@ final class SidePanel extends FrameLayout {
         x.setTextColor(0xFFE8EAED);
         x.setFocusable(true);
         x.setOnClickListener(v -> close());
-        x.setContentDescription("Close the panel, back to the game");
+        x.setContentDescription(ui(act, R.string.screens_close_the_panel_back_to_the));
         tabs.addView(x, new LinearLayout.LayoutParams(h, h));
         ModsPanel.afterLayout(tabs, this::tabTextSize);   // PEANUTS: once the bar is laid out, also at the panel's first opening (a post ran before it: no fit, which five tabs need)
     }
@@ -321,7 +323,7 @@ final class SidePanel extends FrameLayout {
         for (int i = 0; i < TAB_NAMES.length; i++) {
             TextView t = (TextView) tabs.getChildAt(i);
             int room = t.getWidth() - t.getPaddingLeft() - t.getPaddingRight();
-            float w = p.measureText(TAB_NAMES[i]);
+            float w = p.measureText(t.getText().toString());
             if (room > 0 && w > room) fit = Math.min(fit, 16 * room / w);
         }
         float size = Math.max(10, (float) Math.floor(fit * 2) / 2);
@@ -411,7 +413,7 @@ final class SidePanel extends FrameLayout {
         // operation mode and posts the console's change notifications, as when a Switch is taken out of its dock (Native.graphicsModeSet with the scale following the
         // mode, hle_oe.c nxhost_graphics_mode_set); the choice is kept for the game
         if (ScreenMode.fixed(game()) == null) {
-            head("Console mode");
+            head(ui(act, R.string.setting_graphics_console_mode_title));
             RadioGroup cm = new RadioGroup(act);
             for (int k = 0; k < 2; k++) { RadioButton b = new RadioButton(act); b.setId(ID_CONSOLE + k); b.setText(ScreenMode.NAMES[k]); cm.addView(b); }
             cm.check(ID_CONSOLE + ScreenMode.mode(act, game()));
@@ -422,10 +424,10 @@ final class SidePanel extends FrameLayout {
                 restyle(id);
             });
             box.addView(cm);
-            note("Changes now, as when a Switch leaves its dock, and is kept for this game. A game may take the new picture size only at its next scene, or at its next start.");
+            note(ui(act, R.string.screens_changes_now_as_when_a_switch));
         }
         // PEANUTS end
-        head("Frame rate cap");   // the game's own frame rate; frame generation (below, its own heading) adds frames on top
+        head(ui(act, R.string.setting_frame_rate_cap_title));   // the game's own frame rate; frame generation (below, its own heading) adds frames on top
         caps = new RadioGroup(act);
         if (Prefs.limited(game())) {   // a frame limit, no locking (Prefs.PACE_CAPS)
             int[] choices = FrameRateCaps.menu(), allowed = Prefs.paceOffered(act, game());   // PEANUTS: not above the display's highest refresh rate (fps cap audit B5)
@@ -458,7 +460,7 @@ final class SidePanel extends FrameLayout {
                 RadioButton b = new RadioButton(act);
                 b.setId(2000 + i);
                 b.setEnabled(FrameRateCaps.contains(Prefs.offeredCaps(act, game()), v));   // PEANUTS: until refresh has the host's answer, what Game settings enables
-                b.setText(v == 0 ? "Game owned" : v + " fps");
+                b.setText(v == 0 ? ui(act, R.string.game_game_owned) : ui(act, R.string.game_fps, v));
                 if (v == cur || v == 0 && cur < 0) b.setChecked(true);   // a cap the launcher does not offer (40, 45 from env.txt or DM_CTL): none checked, the line below says it
                 caps.addView(b);
             }
@@ -472,20 +474,20 @@ final class SidePanel extends FrameLayout {
         box.addView(caps);
         if (Prefs.limited(game())) {
             String why = Prefs.screenNote(act, game());   // PEANUTS: why 90 or 120 is greyed (fps cap audit B5)
-            note((why != null ? why + " " : "") + "Switching to or from Game owned applies on the next start.");
+            note(ui(act, R.string.screens_switching_to_or_from_game_owned, (why != null ? why + " " : "")));
         }
         if (Prefs.limited(game()) && Prefs.presentOnly(game())) note(Prefs.PRESENT_ONLY_NOTE);   // fps_limit_present: the limit paces the presents only
         if (Prefs.limited(game()) && Prefs.fpsVariant(game())) note(Prefs.FPS_VARIANT_NOTE);   // PEANUTS: the cap starts another version of the game (Profile.fpsVariant)
         if (Prefs.paced(game())) {   // Full game speed at low frame rates: sead's controller at the measured rate (Game settings has the same), live in the host
             android.widget.CheckBox full = new android.widget.CheckBox(act);
-            full.setText("Full game speed at low frame rates");
+            full.setText(ui(act, R.string.screens_full_game_speed_at_low_frame));
             full.setChecked(Prefs.decouple(act, game()));
             full.setOnCheckedChangeListener((b, on) -> { Prefs.decouple(act, game(), on); Native.decoupleSet(on); });
             box.addView(full);
         }
         if (Prefs.steps(game())) {   // Hold 60 fps: one step a frame at the cap of 60 (Game settings has the same), live in the host
             android.widget.CheckBox hold = new android.widget.CheckBox(act);
-            hold.setText("Hold 60 fps: never drop to 30, no frame holds");
+            hold.setText(ui(act, R.string.screens_hold_60_fps_never_drop_to));
             hold.setChecked(Prefs.hold60(act, game()));
             hold.setOnCheckedChangeListener((b, on) -> { Prefs.hold60(act, game(), on); Native.hold60Set(on); });
             box.addView(hold);
@@ -494,11 +496,11 @@ final class SidePanel extends FrameLayout {
         boolean simple = Prefs.simpleRes(act, game());   // a game with Resolution presets, tester rows off: no Upscaler or Dynamic resolution here (Settings › Help › Tester settings)
         if (!simple && (Prefs.dlssGame(game()) || GameUpscaler.shown(act, game()))) {   // right under the frame rate cap: the Upscaler (the game's own upscaler and the window's scaling to the screen), for games whose network it replaces; for a game on the DLSS stand-in (no network to replace), the stand-in's modes with Motion clarity / sharpness
             GameUpscaler.rows(act, game(), box);
-            note(dev.peanuts.smooth.DevView.panel(act, act instanceof GameActivity && ((GameActivity) act).live() ? "Applies from the next frame, kept for this game (the same setting as Game settings › Upscaler)."
-                    : "Applies at the next start (this run takes no live changes: DM_CTL is off)."));   // PEANUTS: Developer view off: player words (DevView.panel)
+            note(dev.peanuts.smooth.DevView.panel(act, act instanceof GameActivity && ((GameActivity) act).live() ? ui(act, R.string.screens_applies_from_the_next_frame_kept)
+                    : ui(act, R.string.screens_applies_at_the_next_start_this)));   // PEANUTS: Developer view off: player words (DevView.panel)
         }
         if (Prefs.drsGame(game()) && !simple) {
-            TextView drsHead = head("Dynamic resolution");   // the render size's range (Prefs.DRS), applied at each step; the heading shows it
+            TextView drsHead = head(ui(act, R.string.setting_graphics_dynamic_resolution_title));   // the render size's range (Prefs.DRS), applied at each step; the heading shows it
             box.addView(DrsSlider.view(act, Prefs.drs(act, game()), drsHead::setText, i -> { Prefs.drs(act, game(), i); Native.drsSet(Prefs.DRS[i][0], Prefs.DRS[i][1]); }));
         }
 
@@ -525,10 +527,10 @@ final class SidePanel extends FrameLayout {
 
         picture();
 
-        head("CRT filter");   // PEANUTS: CrtFilter, live
+        head(ui(act, R.string.setting_graphics_crt_filter_title));   // PEANUTS: CrtFilter, live
         CrtFilter.rows(act, box, game());
 
-        head("Overlay");
+        head(ui(act, R.string.setting_graphics_overlay_title));
         Overlay.rows(act, box, null);
         dev.peanuts.overlay.HudSettings.rows(act, box);   // PEANUTS: overlay style and preset
     }
@@ -537,17 +539,17 @@ final class SidePanel extends FrameLayout {
     private void controls() {
         playerOneRow();
 
-        head("On-screen controls");
+        head(ui(act, R.string.screens_on_screen_controls));
         rows.controls(box);
         // Rumble: the game's vibration on the controller or the phone, this game's setting (Game settings › Rumble), applied at once (GameActivity.rumble)
         android.widget.CheckBox rum = new android.widget.CheckBox(act);
-        rum.setText("Rumble (the game's vibration)");
+        rum.setText(ui(act, R.string.screens_rumble_the_games_vibration));
         rum.setChecked(Prefs.rumble(act, game()));
         rum.setOnCheckedChangeListener((b, on) -> { if (act instanceof GameActivity) ((GameActivity) act).rumble(on); else Prefs.rumble(act, game(), on); });
         box.addView(rum);
 
-        TextView motionHead = head("Motion sensitivity");   // the phone's gyro scale (Prefs.MOTION_PCT), applied at each step and kept for the game (the same setting as Game settings › Controls)
-        box.addView(StepSlider.view(act, "Motion sensitivity", Prefs.MOTION_NAMES, Prefs.motionSens(act, game()), "Slower", "Faster", motionHead::setText,
+        TextView motionHead = head(ui(act, R.string.game_motion_sensitivity));   // the phone's gyro scale (Prefs.MOTION_PCT), applied at each step and kept for the game (the same setting as Game settings › Controls)
+        box.addView(StepSlider.view(act, ui(act, R.string.game_motion_sensitivity), Prefs.MOTION_NAMES, Prefs.motionSens(act, game()), ui(act, R.string.game_slower), ui(act, R.string.game_faster), motionHead::setText,
                 i -> { Prefs.motionSens(act, game(), i); Native.motionSens(Prefs.MOTION_PCT[i] / 100f); }));
 
         nextStartRows();
@@ -585,31 +587,35 @@ final class SidePanel extends FrameLayout {
 
     /** General: the panel's own look, Pause, Stop and Back to the game */
     private void general() {
-        note("The game runs on behind this panel; every change applies now and is kept, except those marked for the next start.");
+        note(ui(act, R.string.screens_the_game_runs_on_behind_this)).setTag(R.id.panel_hide_in_quick, true);
         panelRows();
         if (!ModsPanel.shows()) cheatRows();   // PEANUTS: the cheat switches are in the Mods tab when it shows
 
         Button pause = new Button(act);   // the game suspended (clock, graphics, threads, audio) until a tap on the screen, or A / Start: GameActivity.pause
-        pause.setText("Pause the game");
+        pause.setTag(R.id.panel_hide_in_quick, true);
+        pause.setText(ui(act, R.string.screens_pause_the_game));
         pause.setOnClickListener(v -> { close(); if (act instanceof GameActivity) ((GameActivity) act).pause(); });
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         pl.topMargin = Math.round(24 * getResources().getDisplayMetrics().density);
         box.addView(pause, pl);
         android.widget.CheckBox ret = new android.widget.CheckBox(act);
-        ret.setText("Pause when the game comes back from the background");
+        ret.setId(R.id.panel_pause_return);
+        ret.setText(ui(act, R.string.screens_pause_when_the_game_comes_back));
         ret.setChecked(Prefs.pauseOnReturn(act, game()));
         ret.setOnCheckedChangeListener((b, on) -> Prefs.pauseOnReturn(act, game(), on));
         box.addView(ret);
         Button stop = new Button(act);
-        stop.setText("Stop the game");
-        stop.setOnClickListener(v -> padDialog(new dev.peanuts.ui.Sheet(act).setTitle("Stop the game?").setMessage("The game ends; unsaved progress is lost. The log stays for Share log.")
-                .setPositiveButton("Stop", (d, w) -> { Native.note("stopped by the user"); ExitWatch.stopped(); dev.peanuts.online.OnlineBeat.end(act); /* PEANUTS: the online start's end to Nextendo */ dev.peanuts.launch.PlayTime.stopped(act); /* PEANUTS: the kill skips onDestroy, so the play time and Last run are written here */ if (act instanceof GameActivity) ((GameActivity) act).backToFrontend(); android.os.Process.killProcess(android.os.Process.myPid()); })
-                .setNegativeButton("Keep running", null).show()));
+        stop.setTag(R.id.panel_hide_in_quick, true);
+        stop.setText(ui(act, R.string.screens_stop_the_game_2));
+        stop.setOnClickListener(v -> padDialog(new dev.peanuts.ui.Sheet(act).setTitle(ui(act, R.string.screens_stop_the_game)).setMessage(ui(act, R.string.screens_the_game_ends_unsaved_progress_is))
+                .setPositiveButton(ui(act, R.string.label_stop), (d, w) -> { Native.note("stopped by the user"); ExitWatch.stopped(); dev.peanuts.online.OnlineBeat.end(act); /* PEANUTS: the online start's end to Nextendo */ dev.peanuts.launch.PlayTime.stopped(act); /* PEANUTS: the kill skips onDestroy, so the play time and Last run are written here */ if (act instanceof GameActivity) ((GameActivity) act).backToFrontend(); android.os.Process.killProcess(android.os.Process.myPid()); })
+                .setNegativeButton(ui(act, R.string.screens_keep_running), null).show()));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Math.round(24 * getResources().getDisplayMetrics().density);
         box.addView(stop, lp);
         Button done = new Button(act);
-        done.setText("Back to the game");
+        done.setTag(R.id.panel_hide_in_quick, true);
+        done.setText(ui(act, R.string.screens_back_to_the_game));
         done.setOnClickListener(v -> close());
         box.addView(done, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
@@ -625,20 +631,20 @@ final class SidePanel extends FrameLayout {
     private void resolutionRow() {
         Profile p = Profile.of(game());
         if (p == null || !p.hasResolution()) return;
-        head("Resolution");
+        head(ui(act, R.string.setting_graphics_resolution_title));
         boolean now = p.resolutionLive() && act instanceof GameActivity;
         java.util.List<ResPresets.Preset> ps = ResPresets.presets(p);
         if (!ps.isEmpty()) {
             String rc = Prefs.resolutionChoice(act, game());
             boolean simple = Prefs.simpleRes(act, game());   // the tester rows are off (Settings › Help): the profile's choices alone
-            Button pr = row(ID_RES_PRESET, "Resolution", ResPresets.ADVANCED.equals(rc) && simple ? "Custom setup" : ResPresets.label(ps, rc));
+            Button pr = row(ID_RES_PRESET, ui(act, R.string.setting_graphics_resolution_title), ResPresets.ADVANCED.equals(rc) && simple ? ui(act, R.string.screens_custom_setup) : ResPresets.label(ps, rc));
             pr.setOnClickListener(v -> {
                 String recPreset = Prefs.rec(act, game(), Recommend.RES_PRESET);
                 String[] labels = new String[simple ? ps.size() : ps.size() + 1];   // the same choices and words as Game settings › Resolution
                 for (int k = 0; k < ps.size(); k++) labels[k] = ResPresets.itemText(ps.get(k), k == 0, ps.get(k).id.equals(recPreset));
-                if (!simple) labels[ps.size()] = "Advanced (for testers)\nwindow and 3D scene set apart";
+                if (!simple) labels[ps.size()] = ui(act, R.string.game_advanced_for_testers_window_and_3d);
                 ResPresets.Preset cur0 = ResPresets.of(ps, Prefs.resolutionChoice(act, game()));
-                new dev.peanuts.ui.Sheet(act).setTitle("Resolution").setSingleChoiceItems(labels, cur0 != null ? ps.indexOf(cur0) : simple ? -1 : ps.size(), (d, w) -> {
+                new dev.peanuts.ui.Sheet(act).setTitle(ui(act, R.string.setting_graphics_resolution_title)).setSingleChoiceItems(labels, cur0 != null ? ps.indexOf(cur0) : simple ? -1 : ps.size(), (d, w) -> {
                     Prefs.resPreset(act, game(), w < ps.size() ? ps.get(w).id : ResPresets.ADVANCED);   // the game's own setting: the next start takes it too
                     if (now) {
                         int[] m = p.resolutionLive(Prefs.startWindow(act, game()));
@@ -646,12 +652,12 @@ final class SidePanel extends FrameLayout {
                     }
                     d.dismiss();
                     restyle(ID_RES_PRESET);
-                }).setNegativeButton("Cancel", null).show();
+                }).setNegativeButton(ui(act, R.string.look_cancel), null).show();
             });
-            note(ResPresets.NOTE + " Kept for this game (the same setting as Game settings › Resolution).");
+            note(ui(act, R.string.screens_kept_for_this_game_the_same, ResPresets.NOTE));
             if (!ResPresets.ADVANCED.equals(rc) || simple) return;
         }
-        String winTitle = ps.isEmpty() ? "Game resolution" : "Advanced \u00b7 Window";
+        String winTitle = ps.isEmpty() ? ui(act, R.string.label_game_resolution) : ui(act, R.string.screens_advanced_window);
         String cur = Prefs.gameWindow(act, game());
         String[] modes = p.modes();
         if (modes != null) {   // a game with one docked and one handheld row (Profile.modes): those two radio buttons only, drawn as the Frame rate cap's
@@ -670,10 +676,10 @@ final class SidePanel extends FrameLayout {
             box.addView(g);
             return;
         }
-        Button r = row(ID_RES, winTitle, (Prefs.ownWindow(act, game()) ? "" : "Default · ") + Prefs.windowName(cur, false));
+        Button r = row(ID_RES, winTitle, (Prefs.ownWindow(act, game()) ? "" : ui(act, R.string.screens_default)) + Prefs.windowName(cur, false));
         r.setOnClickListener(v -> {
             String[] labels = new String[Prefs.WINDOWS.length + 1];
-            labels[0] = "Default (" + Prefs.windowName(Prefs.defaultWindow(act, game()), false) + ")";
+            labels[0] = ui(act, R.string.game_default_2, Prefs.windowName(Prefs.defaultWindow(act, game()), false));
             { Profile lp = Profile.of(game()); for (int li = 0; li < Prefs.WINDOWS.length; li++) labels[li + 1] = lp != null ? lp.windowLabel(Prefs.WINDOWS[li], Prefs.WINDOW_NAMES[li]) : Prefs.WINDOW_NAMES[li]; }   // a choice the game draws at another size says so (Profile.windowLabel)
             int checked = Prefs.ownWindow(act, game()) ? 1 + Math.max(0, java.util.Arrays.asList(Prefs.WINDOWS).indexOf(cur)) : 0;
             new dev.peanuts.ui.Sheet(act).setTitle(winTitle).setSingleChoiceItems(labels, checked, (d, w) -> {
@@ -685,16 +691,15 @@ final class SidePanel extends FrameLayout {
                 }
                 d.dismiss();
                 restyle(ID_RES);
-            }).setNegativeButton("Cancel", null).show();
+            }).setNegativeButton(ui(act, R.string.look_cancel), null).show();
         });
-        note(now ? "Applies now: the game resizes its picture within a few frames. Kept for this game (the same setting as Game settings › Game resolution)."
-                + (p.resolution.contains("/console") ? " The larger sizes run the game as on a docked console." : "")
-                : "Applies at the next start (the same setting as Game settings › Game resolution).");
+        note(now ? ui(act, R.string.screens_applies_now_the_game_resizes_its, (p.resolution.contains("/console") ? ui(act, R.string.screens_the_larger_sizes_run_the_game) : ""))
+                : ui(act, R.string.screens_applies_at_the_next_start_the));
     }
 
     /** Picture: Fit / Stretch and the size (GameActivity.picture: live through DM_CTL, kept for this game), then the position on this screen (TouchControls) */
     private void picture() {
-        head("Picture");
+        head(ui(act, R.string.label_picture));
         GameActivity ga = act instanceof GameActivity ? (GameActivity) act : null;
         boolean live = ga != null && ga.live();
         boolean st = live ? ga.runStretch() : Prefs.stretch(act, game());   // what the game shows now (an env.txt line may have set it), else what the next start uses
@@ -704,7 +709,7 @@ final class SidePanel extends FrameLayout {
         String noFill = GameSettings.noFill(act, game());   // null for a game that can fill, else the line that says why Fill is not offered
         boolean canFill = noFill == null;   // PEANUTS: Display > Fill for a game whose view follows the screen's shape (GameSettings.fillable)
         boolean fillRun = ga != null && ga.runFill();   // PEANUTS: whether this run started with Fill
-        String[] names = canFill ? new String[] {"Fit", "Stretch", "Fill"} : new String[] {"Fit", "Stretch"};   // PEANUTS: Fill
+        String[] names = canFill ? new String[] {ui(act, R.string.screens_fit), ui(act, R.string.screens_stretch), ui(act, R.string.screens_fill)} : new String[] {ui(act, R.string.screens_fit), ui(act, R.string.screens_stretch)};   // PEANUTS: Fill
         for (int i = 0; i < names.length; i++) { RadioButton b = new RadioButton(act); b.setId(ID_FIT + i); b.setText(names[i]); fit.addView(b); }
         fit.check(ID_FIT + (canFill && GameSettings.filling(act, game()) ? 2 : st ? 1 : 0));   // PEANUTS: Fill
         box.addView(fit);
@@ -713,7 +718,7 @@ final class SidePanel extends FrameLayout {
         ss.setMax(PictureFit.steps());
         ss.setProgress(PictureFit.stepOfSize(sz));
         ss.setKeyProgressIncrement(1);   // the D-pad's left / right: 5 % a press
-        Runnable label = () -> sl.setText("Size " + PictureFit.sizeOfStep(ss.getProgress()) + " %" + (ss.getProgress() == PictureFit.steps() ? " (full)" : ""));
+        Runnable label = () -> sl.setText(ui(act, R.string.screens_size_2, PictureFit.sizeOfStep(ss.getProgress()), (ss.getProgress() == PictureFit.steps() ? ui(act, R.string.screens_full_2) : "")));
         label.run();
         Runnable send = () -> { if (ga != null) ga.picture(fit.getCheckedRadioButtonId() == ID_FIT + 1, PictureFit.sizeOfStep(ss.getProgress())); };
         // PEANUTS begin: Fill is kept at once and applies at the next start (the game's own shape number is set before its code is sealed: aspect_plan.h);
@@ -722,7 +727,7 @@ final class SidePanel extends FrameLayout {
         Runnable fillNote = () -> {
             boolean want = canFill && GameSettings.filling(act, game());
             fillNow.setVisibility(canFill && want != fillRun ? VISIBLE : GONE);
-            fillNow.setText(want ? "Restart the game to apply Fill." : "Restart the game to leave Fill.");
+            fillNow.setText(want ? ui(act, R.string.screens_restart_the_game_to_apply_fill) : ui(act, R.string.screens_restart_the_game_to_leave_fill));
         };
         fit.setOnCheckedChangeListener((g, id) -> {
             if (canFill) {
@@ -742,10 +747,9 @@ final class SidePanel extends FrameLayout {
         else note(noFill);   // where Fill is not offered, one line under Fit and Stretch says so (#362)
         box.addView(sl);
         box.addView(ss);
-        if (canFill) note("Fill makes the game draw for this screen's shape, so nothing is stretched and there are no bars: from the next start."
-                + (Profile.of(game()).aspectUntested ? " Untested on this game: it may look wrong or not start; pick Fit to go back." : ""));   // PEANUTS
-        note(dev.peanuts.smooth.DevView.panel(act, live ? "Fit keeps the game's shape, Stretch fills the screen; below 100 % the picture is smaller, with black around it. Applies now, kept for this game."
-                : "Applies at the next start (this run takes no live changes: DM_CTL is off)."));   // PEANUTS: Developer view off: player words (DevView.panel)
+        if (canFill) note(ui(act, R.string.screens_fill_makes_the_game_draw_for, (Profile.of(game()).aspectUntested ? ui(act, R.string.screens_untested_on_this_game_it_may) : "")));   // PEANUTS
+        note(dev.peanuts.smooth.DevView.panel(act, live ? ui(act, R.string.screens_fit_keeps_the_games_shape_stretch)
+                : ui(act, R.string.screens_applies_at_the_next_start_this)));   // PEANUTS: Developer view off: player words (DevView.panel)
         rows.position(box);
     }
 
@@ -764,7 +768,7 @@ final class SidePanel extends FrameLayout {
             head(grp.label);
             RadioGroup rg = new RadioGroup(act);
             for (int k = 0; k <= members.size() && k < 16; k++) {
-                RadioButton b = new RadioButton(act); b.setId(base + k); b.setText(k == 0 ? "Default" : members.get(k - 1).label); rg.addView(b);
+                RadioButton b = new RadioButton(act); b.setId(base + k); b.setText(k == 0 ? ui(act, R.string.setting_frame_rate_default) : members.get(k - 1).label); rg.addView(b);
                 if (k > 0 && members.get(k - 1) == cur) rg.check(base + k);
             }
             if (cur == null) rg.check(base);
@@ -774,15 +778,15 @@ final class SidePanel extends FrameLayout {
                 restyle(id);
             });
             box.addView(rg);
-            note("Applies at the next start.");
+            note(ui(act, R.string.screens_applies_at_the_next_start));
         }
     }
     // PEANUTS end
 
     /** The panel itself: its size (width, row height) and its text size, for every game, applied at once */
     private void panelRows() {
-        head("Panel");
-        String[] what = {"Size", "Text size"};
+        head(ui(act, R.string.screens_panel)).setId(R.id.panel_heading);
+        String[] what = {ui(act, R.string.screens_size), ui(act, R.string.screens_text_size)};
         int[] ids = {ID_SIZE, ID_TEXT}, cur = {Prefs.panelSize(act), Prefs.panelText(act)};
         for (int k = 0; k < 2; k++) {
             TextView l = new TextView(act); l.setText(what[k]); box.addView(l);
@@ -807,7 +811,7 @@ final class SidePanel extends FrameLayout {
     private void nextStartRows() {
         if (!(act instanceof GameActivity)) return;
         GameActivity ga = (GameActivity) act;
-        head("Next start");
+        head(ui(act, R.string.screens_next_start)).setId(R.id.panel_next_start);
         Profile prof = Profile.of(game());
         if (prof != null && !prof.options.isEmpty()) {
             int place = 0;
@@ -833,8 +837,8 @@ final class SidePanel extends FrameLayout {
             }
         }
         String sum = PadMapUi.label(act, game());
-        Button map = row(ID_MAP, "Button mapping", sum);
-        map.setContentDescription("Button mapping: " + sum + ", applies at the next start");
+        Button map = row(ID_MAP, ui(act, R.string.screens_button_mapping), sum);
+        map.setContentDescription(ui(act, R.string.screens_button_mapping_applies_at_the_next, sum));
         map.setOnClickListener(v -> PadMapUi.forGame(act, ga.game(), () -> restyle(ID_MAP)));
     }
 
@@ -877,20 +881,20 @@ final class SidePanel extends FrameLayout {
         GameActivity ga = (GameActivity) act;
         java.util.List<PadOrder.Pad> pads = ga.gamepads();
         if (pads.isEmpty()) return;
-        head("Controllers");
+        head(ui(act, R.string.setting_controls_controllers_title));
         PadOrder.Pad one = ga.playerOne();
         String chosen = Prefs.padFirst(act);
-        Button b = row(ID_ONE, "Player 1", (one != null ? one.name : "none") + (chosen.isEmpty() ? " (automatic)" : ""));
+        Button b = row(ID_ONE, ui(act, R.string.screens_player_1), (one != null ? one.name : "none") + (chosen.isEmpty() ? ui(act, R.string.screens_automatic) : ""));
         b.setOnClickListener(v -> {
             String[] names = new String[pads.size() + 1];
-            names[0] = "Automatic";
+            names[0] = ui(act, R.string.label_automatic);
             int checked = 0;
             for (int i = 0; i < pads.size(); i++) { names[i + 1] = pads.get(i).name; if (!chosen.isEmpty() && chosen.equals(pads.get(i).key)) checked = i + 1; }
-            padDialog(new dev.peanuts.ui.Sheet(act).setTitle("Player 1").setSingleChoiceItems(names, checked, (d, w) -> {
+            padDialog(new dev.peanuts.ui.Sheet(act).setTitle(ui(act, R.string.screens_player_1)).setSingleChoiceItems(names, checked, (d, w) -> {
                 ga.choosePlayerOne(w == 0 ? "" : pads.get(w - 1).key);
                 d.dismiss();
                 restyle(ID_ONE);
-            }).setNegativeButton("Cancel", null).show());
+            }).setNegativeButton(ui(act, R.string.look_cancel), null).show());
         });
     }
 
@@ -910,8 +914,8 @@ final class SidePanel extends FrameLayout {
             boolean heat = f.length > 4 && f[4].equals("1");   // PEANUTS: held for heat (the thermal cap; a profile's thermal_cap)
             fpsNow.setVisibility(heat || restart || other || runs != null ? VISIBLE : GONE);   // PEANUTS: heat
             if (heat) fpsNow.setText(Prefs.HEAT_TEXT);   // PEANUTS
-            else if (restart) fpsNow.setText("Restart the game to apply " + Prefs.paceLabel(chosen) + ".");
-            else if (other) fpsNow.setText("This game moves in whole frames: " + chosen + " fps runs at " + held + " fps, at full game speed.");
+            else if (restart) fpsNow.setText(ui(act, R.string.screens_restart_the_game_to_apply, Prefs.paceLabel(chosen)));
+            else if (other) fpsNow.setText(ui(act, R.string.screens_this_game_moves_in_whole_frames, chosen, held));
             else if (runs != null) fpsNow.setText(runs);
         } else {
             // PEANUTS: the caps the host holds now, 40 and 45 too (Prefs.offeredCaps, the stats page and adb take the same); its answer counts once the game presents
@@ -925,13 +929,13 @@ final class SidePanel extends FrameLayout {
             boolean own = cap >= 0 && rates == 0 && now > 0;
             caps.setVisibility(VISIBLE);
             if (cap >= 0 && now > 0) { Prefs.ownRate(act, game(), own); Prefs.hostRates(act, game(), rates); }   // remember native-rate-only titles for Game settings; PEANUTS: and the rates it holds
-            String s = cap < 0 ? "This build has no frame rate cap."
-                    : now <= 0 ? "Starting…"
-                    : own ? "This game picks its own frame rate."
-                    : "Now " + now + " fps" + (cap > 0 ? ", capped at " + cap : ", the game's own") + "." + (f.length > 4 && f[4].equals("1") ? " " + Prefs.HEAT_TEXT : "");   // PEANUTS: held for heat
+            String s = cap < 0 ? ui(act, R.string.screens_this_build_has_no_frame_rate)
+                    : now <= 0 ? ui(act, R.string.build_starting)
+                    : own ? ui(act, R.string.screens_this_game_picks_its_own_frame)
+                    : ui(act, R.string.screens_now_fps, now, (cap > 0 ? ui(act, R.string.screens_capped_at, cap) : ui(act, R.string.screens_the_games_own)), (f.length > 4 && f[4].equals("1") ? " " + Prefs.HEAT_TEXT : ""));   // PEANUTS: held for heat
             fpsNow.setText(dev.peanuts.smooth.DevView.panel(act, s));   // PEANUTS: Developer view off: player words
         }
-        if (lsfgNow != null) { String st = Native.frameGenStatus(); int sp = st.indexOf(' '); lsfgNow.setText(dev.peanuts.smooth.DevView.frameGen(act, st, "Now: " + (sp > 0 ? st.substring(sp + 1) : st))); }   // PEANUTS: Developer view off: the state in player words
+        if (lsfgNow != null) { String st = Native.frameGenStatus(); int sp = st.indexOf(' '); lsfgNow.setText(dev.peanuts.smooth.DevView.frameGen(act, st, ui(act, R.string.screens_now, (sp > 0 ? st.substring(sp + 1) : st)))); }   // PEANUTS: Developer view off: the state in player words
         removeCallbacks(tick);   // a change calls refresh too: one loop, not one more per change
         postDelayed(tick, 500);
     }

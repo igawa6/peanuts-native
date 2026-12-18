@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -128,9 +130,9 @@ public final class GameCatalogPage extends Activity {
 
     private void copyId() {
         ClipboardManager cm = getSystemService(ClipboardManager.class);
-        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Title ID", game.titleId));
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(ui(GameCatalogPage.this, R.string.build_title_id), game.titleId));
         Haptics.play(getWindow().getDecorView(), Haptics.Word.TICK);
-        Toasts.makeText(this, "Title ID " + game.titleId + " copied.", Toast.LENGTH_SHORT).show();
+        Toasts.makeText(this, ui(GameCatalogPage.this, R.string.build_title_id_copied, game.titleId), Toast.LENGTH_SHORT).show();
     }
 
     // ---- The page
@@ -229,9 +231,9 @@ public final class GameCatalogPage extends Activity {
     /** In your library, and its state in Home's words; null when it is not in the library */
     private View state() {
         String s = state;
-        if (s == null) return PUi.small(this, "Not in your library");
+        if (s == null) return PUi.small(this, ui(GameCatalogPage.this, R.string.build_not_in_your_library));
         boolean ready = s.equals("Ready");
-        TextView t = PUi.status(this, "In your library, " + s.toLowerCase(Locale.ROOT), ready ? R.color.pn_leaf : s.equals("Build needed") ? R.color.pn_text_2 : R.color.pn_danger);
+        TextView t = PUi.status(this, ui(GameCatalogPage.this, R.string.build_in_your_library, s.toLowerCase(Locale.ROOT)), ready ? R.color.pn_leaf : s.equals("Build needed") ? R.color.pn_text_2 : R.color.pn_danger);
         t.setMaxLines(2);
         return t;
     }
@@ -261,11 +263,11 @@ public final class GameCatalogPage extends Activity {
     private View button() {
         Activity o = owner.get();
         boolean have = state != null;
-        primaryWord = have ? "Open game page" : "Add game files";
+        primaryWord = have ? ui(GameCatalogPage.this, R.string.label_open_game_page) : ui(GameCatalogPage.this, R.string.build_add_game_files);
         primary = () -> {
             finish();
             if (o == null || o.isFinishing() || o.isDestroyed()) return;
-            String area = "Ready".equals(state) ? null : GameAreas.BUILD;   // ready: the page's tiles; else its Build area says what the files need
+            String area = ui(GameCatalogPage.this, R.string.label_ready).equals(state) ? null : GameAreas.BUILD;   // ready: the page's tiles; else its Build area says what the files need
             if (have) o.getWindow().getDecorView().post(() -> dev.peanuts.app.GamePagePort.open(o, game.titleId, area));
             else o.getWindow().getDecorView().post(() -> LibraryFolders.addSheet(o));
         };
@@ -295,8 +297,8 @@ public final class GameCatalogPage extends Activity {
         }
         if ("Wrong version".equals(state)) {   // the files are a version this app does not build
             LinearLayout w = PUi.inner(this, R.color.pn_warn_tint);
-            w.addView(PUi.text(this, "Your files have an update this app does not build", 15, R.color.pn_text, 700));
-            PUi.add(w, PUi.body(this, "Dump update " + GameCatalog.or(game.updates()) + " (title ID " + game.updateId() + ") and add it, then build again."), 4);
+            w.addView(PUi.text(this, ui(GameCatalogPage.this, R.string.build_your_files_have_an_update_this), 15, R.color.pn_text, 700));
+            PUi.add(w, PUi.body(this, ui(GameCatalogPage.this, R.string.build_dump_update_title_id_and_add, GameCatalog.or(game.updates()), game.updateId())), 4);
             LinearLayout.LayoutParams lp = PUi.fill();
             if (wide) lp.bottomMargin = PUi.dp(this, 10); else lp.topMargin = PUi.dp(this, 14);
             column.addView(w, wide ? 0 : column.indexOfChild(need.card) - 1, lp);
@@ -304,7 +306,7 @@ public final class GameCatalogPage extends Activity {
         known(column);
         if (!history.isEmpty()) changelog(column, history);
         if (!game.contributors.isEmpty()) {
-            PUi.add(column, PUi.section(this, "Brought by"), PUi.SECTION_GAP);
+            PUi.add(column, PUi.section(this, ui(GameCatalogPage.this, R.string.build_brought_by)), PUi.SECTION_GAP);
             AboutPage.Flow names = new AboutPage.Flow(this, PUi.dp(this, 8));
             for (String c : game.contributors) names.addView(AboutPage.person(this, c));
             PUi.add(column, names, 8);
@@ -315,25 +317,25 @@ public final class GameCatalogPage extends Activity {
     private Section need() {
         Section s = new Section("What you need");
         List<String> ups = game.updates();
-        String base = "Title ID " + game.titleId;
+        String base = ui(GameCatalogPage.this, R.string.build_title_id_2, game.titleId);
         if (ups.isEmpty()) {
             String v = game.versions.isEmpty() ? "" : game.versions.get(0);
-            s.row("The base game", base + (v.isEmpty() ? ". No update." : ". Version " + v + ", no update."));
+            s.row(ui(GameCatalogPage.this, R.string.build_the_base_game), base + (v.isEmpty() ? ui(GameCatalogPage.this, R.string.build_no_update) : ui(GameCatalogPage.this, R.string.build_version_no_update, v)));
         } else {
-            s.row("The base game", base);
+            s.row(ui(GameCatalogPage.this, R.string.build_the_base_game), base);
             String newest = ups.get(ups.size() - 1);
-            String more = (ups.size() > 1 ? " " + newest + " is the newest." : "") + (game.baseAlone() ? " Without it, the base game builds too." : "");
-            s.row("Update " + GameCatalog.or(ups), "Title ID " + game.updateId() + (more.isEmpty() ? "" : "." + more));   // a title ID alone ends as the base game's does
+            String more = (ups.size() > 1 ? ui(GameCatalogPage.this, R.string.build_is_the_newest, newest) : "") + (game.baseAlone() ? ui(GameCatalogPage.this, R.string.build_without_it_the_base_game_builds) : "");
+            s.row(ui(GameCatalogPage.this, R.string.game_update, GameCatalog.or(ups)), ui(GameCatalogPage.this, R.string.build_title_id_3, game.updateId(), (more.isEmpty() ? "" : "." + more)));   // a title ID alone ends as the base game's does
         }
-        s.row("DLC", "Optional. DLC you own goes with the game into the build.");
-        if (state != null) s.row("Your files", yours(state));
+        s.row("DLC", ui(GameCatalogPage.this, R.string.build_optional_dlc_you_own_goes_with));
+        if (state != null) s.row(ui(GameCatalogPage.this, R.string.build_your_files), yours(state));
         return s;
     }
 
     private String yours(String state) {
         if (mine == null) return state + ".";   // only in upstream's list: no files the scan read
-        String v = mine.updates.isEmpty() ? "The base game" : "The base game and an update";
-        if (!mine.dlcs.isEmpty()) v += ", " + mine.dlcs.size() + " DLC";
+        String v = mine.updates.isEmpty() ? ui(GameCatalogPage.this, R.string.build_the_base_game) : ui(GameCatalogPage.this, R.string.build_the_base_game_and_an_update);
+        if (!mine.dlcs.isEmpty()) v += ui(GameCatalogPage.this, R.string.build_dlc, mine.dlcs.size());
         return v + ". " + state + ".";
     }
 
@@ -345,15 +347,15 @@ public final class GameCatalogPage extends Activity {
             String said = null;
             for (KitNotes.Note n : first.notes) if (n.kind.equals(KitNotes.NEW) && n.text.startsWith("Builds")) { said = n.text; break; }
             String day = KitsUi.day(newest.date);
-            String kit = "Build kit " + newest.version + (day == null ? "" : ", " + day);
+            String kit = ui(GameCatalogPage.this, R.string.build_build_kit, newest.version, (day == null ? "" : ", " + day));
             if (said != null) s.row(stripDot(said), kit);
-            for (KitNotes.Version v : h) for (KitNotes.Note n : v.notes) if (n.kind.equals(KitNotes.GAME)) s.row(stripDot(n.text), "Build kit " + v.version);
+            for (KitNotes.Version v : h) for (KitNotes.Note n : v.notes) if (n.kind.equals(KitNotes.GAME)) s.row(stripDot(n.text), ui(GameCatalogPage.this, R.string.build_build_kit_2, v.version));
             if (said == null) s.row(kit, null);
         }
         GameCatalog.Facts f = GameCatalog.facts(game.titleId);
-        if (f.status.equals("bring-up")) s.row("Still being brought up on Android", "It may stop or draw wrongly on any device.");
+        if (f.status.equals("bring-up")) s.row(ui(GameCatalogPage.this, R.string.build_still_being_brought_up_on_android), ui(GameCatalogPage.this, R.string.build_it_may_stop_or_draw_wrongly));
         String mem = GameCatalog.memory(f.reqs);
-        if (mem != null) s.row(mem, "The Readiness check in Settings, Help says what this device has.");
+        if (mem != null) s.row(mem, ui(GameCatalogPage.this, R.string.build_the_readiness_check_in_settings_help));
         return s;
     }
 
@@ -363,17 +365,17 @@ public final class GameCatalogPage extends Activity {
     private Section supported() {
         Section s = new Section("Supported");
         GameCatalog.Facts f = GameCatalog.facts(game.titleId);
-        if (game.companion) s.row("Dual-screen companion", "On the second screen while you play, from Settings, Screens.");
-        if (LdnGames.tested(game.titleId)) s.row("Play together", "Tested between two devices on the same Wi-Fi.");
+        if (game.companion) s.row(ui(GameCatalogPage.this, R.string.home_dual_screen_companion), ui(GameCatalogPage.this, R.string.build_on_the_second_screen_while_you));
+        if (LdnGames.tested(game.titleId)) s.row(ui(GameCatalogPage.this, R.string.home_play_together), ui(GameCatalogPage.this, R.string.build_tested_between_two_devices_on_the));
         for (ModKits.Mod m : ModKits.mods(this, game.titleId)) {
             ModKits.Kit k = ModKits.newest(this, game.titleId, m.port, false);
-            s.row("Mod kit: " + m.name + (k == null ? "" : " " + k.version), "Add the mod in the game's Mods & Cheats, the build kit makes it run.");
+            s.row(ui(GameCatalogPage.this, R.string.build_mod_kit_2, m.name, (k == null ? "" : " " + k.version)), ui(GameCatalogPage.this, R.string.build_add_the_mod_in_the_games));
         }
-        if (f.cheats) s.row("Cheats come with it", "Turn them on in the game's Mods & Cheats.");
-        if (f.linkPlay) s.row("Link Play", "Plays together with a PC that hosts the game.");
-        if (f.fpsMax > 60) s.row("Up to " + f.fpsMax + " fps", "Frame rate cap, in the game's Graphics.");
-        if (f.fill) s.row("Display Fill", f.fillUntested ? "Not tested on this game yet." : "The picture takes the shape of your screen.");
-        if (f.options > 0) s.row(f.options == 1 ? "A game option of its own" : f.options + " game options of its own", "In the game's Game options.");
+        if (f.cheats) s.row(ui(GameCatalogPage.this, R.string.build_cheats_come_with_it), ui(GameCatalogPage.this, R.string.build_turn_them_on_in_the_games));
+        if (f.linkPlay) s.row(ui(GameCatalogPage.this, R.string.game_link_play), ui(GameCatalogPage.this, R.string.build_plays_together_with_a_pc_that));
+        if (f.fpsMax > 60) s.row(ui(GameCatalogPage.this, R.string.build_up_to_fps, f.fpsMax), ui(GameCatalogPage.this, R.string.build_frame_rate_cap_in_the_games));
+        if (f.fill) s.row(ui(GameCatalogPage.this, R.string.build_display_fill), f.fillUntested ? ui(GameCatalogPage.this, R.string.build_not_tested_on_this_game_yet) : ui(GameCatalogPage.this, R.string.build_the_picture_takes_the_shape_of));
+        if (f.options > 0) s.row(f.options == 1 ? ui(GameCatalogPage.this, R.string.build_a_game_option_of_its_own) : ui(GameCatalogPage.this, R.string.build_game_options_of_its_own, f.options), ui(GameCatalogPage.this, R.string.build_in_the_games_game_options));
         return s;
     }
 
@@ -403,15 +405,15 @@ public final class GameCatalogPage extends Activity {
     private void known(LinearLayout column) {
         Section s = new Section("Known issues");
         for (KitNotes.Note n : Kits.known(this, game.titleId)) s.row(n.text, KitNotes.by(n.authors));
-        if (s.rows.isEmpty()) s.row("None listed", "Reports from players are on GitHub.");
+        if (s.rows.isEmpty()) s.row(ui(GameCatalogPage.this, R.string.build_none_listed), ui(GameCatalogPage.this, R.string.build_reports_from_players_are_on_github));
         PUi.add(column, PUi.section(this, s.label), PUi.SECTION_GAP);
         s.card = card(s);
         PUi.add(column, s.card, 8);
-        Button reports = PUi.button(this, "Reports on GitHub", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> AboutPage.open(this, AboutData.REPO + "/issues?q=" + game.titleId)));
+        Button reports = PUi.button(this, ui(GameCatalogPage.this, R.string.build_reports_on_github), PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> AboutPage.open(this, AboutData.REPO + "/issues?q=" + game.titleId)));
         reports.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, Icons.get(this, "external", Icons.Ink.NORMAL), null);
         reports.setCompoundDrawablePadding(PUi.dp(this, 6));
-        reports.setContentDescription("Reports on GitHub, opens the browser");
-        reports.setOnFocusChangeListener((v, has) -> { if (has) explain(s, "Reports on GitHub"); });
+        reports.setContentDescription(ui(GameCatalogPage.this, R.string.build_reports_on_github_opens_the_browser));
+        reports.setOnFocusChangeListener((v, has) -> { if (has) explain(s, ui(GameCatalogPage.this, R.string.build_reports_on_github)); });
         PUi.add(column, reports, 4, PUi.wrap());
         sections.add(s);
     }
@@ -436,7 +438,7 @@ public final class GameCatalogPage extends Activity {
         ((LinearLayout.LayoutParams) box.getLayoutParams()).topMargin = PUi.dp(this, 8);
         if (h.size() > SHOWN) {
             int rest = h.size() - SHOWN;
-            Button more = PUi.button(this, rest == 1 ? "Show the older version" : "Show " + rest + " older versions", PUi.Kind.QUIET, null);
+            Button more = PUi.button(this, rest == 1 ? ui(GameCatalogPage.this, R.string.build_show_the_older_version) : ui(GameCatalogPage.this, R.string.build_show_older_versions, rest), PUi.Kind.QUIET, null);
             more.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
                 more.setVisibility(View.GONE);
                 older.setVisibility(View.VISIBLE);
@@ -461,9 +463,9 @@ public final class GameCatalogPage extends Activity {
         Section need = sections.isEmpty() ? null : sections.get(0);
         if (s == null) {
             e.icon = "dlc";
-            e.title = "What you need";
-            e.text = game.updates().isEmpty() ? "Dump the base game. This app builds it without an update."
-                    : "Dump the base game and one of its updates. Their title IDs differ in the last three digits only: 000 is the game, 800 its update.";
+            e.title = ui(GameCatalogPage.this, R.string.home_what_you_need);
+            e.text = game.updates().isEmpty() ? ui(GameCatalogPage.this, R.string.build_dump_the_base_game_this_app)
+                    : ui(GameCatalogPage.this, R.string.build_dump_the_base_game_and_one);
             e.rows = need == null ? new ArrayList<>() : need.rows;
             e.key = "need";
         } else {
@@ -481,8 +483,8 @@ public final class GameCatalogPage extends Activity {
         e.place = game.name;
         List<String[]> keys = new ArrayList<>();
         if (press != null) keys.add(new String[] {"A", press});   // a section's card has nothing to press
-        keys.add(new String[] {"X", "Copy title ID"});
-        keys.add(new String[] {"B", "Back"});
+        keys.add(new String[] {"X", ui(GameCatalogPage.this, R.string.build_copy_title_id)});
+        keys.add(new String[] {"B", ui(GameCatalogPage.this, R.string.look_back)});
         e.keys = keys;
         BottomScreen.pageExplain(e);
     }

@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -171,13 +173,13 @@ final class ReleaseView {
         row.setClickable(true);
         row.setFocusable(true);
         row.setContentDescription(b.text);
-        row.setStateDescription("Closed");
+        row.setStateDescription(ui(a, R.string.build_closed));
         row.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
             boolean open = inside.getVisibility() != View.VISIBLE;
             if (open && inside.getChildCount() == 0) fill(a, inside, b.inside, pictures);
             inside.setVisibility(open ? View.VISIBLE : View.GONE);
             arrow.setRotation(open ? -90 : 90);
-            row.setStateDescription(open ? "Open" : "Closed");
+            row.setStateDescription(open ? ui(a, R.string.label_open) : ui(a, R.string.build_closed));
         }));
         LinearLayout.LayoutParams lp = PUi.fill();
         lp.topMargin = lp.bottomMargin = PUi.dp(a, 8);
@@ -189,7 +191,7 @@ final class ReleaseView {
 
     /** next: the words that follow; a picture that cannot be had leaves its own, unless those say the same (a banner over its title) */
     private static void picture(Activity a, LinearLayout into, GitHubText.Block b, String next, Updates.Source pictures) {
-        String alt = b.text.isEmpty() ? "Picture" : b.text;
+        String alt = b.text.isEmpty() ? ui(a, R.string.label_picture) : b.text;
         LinearLayout hold = new LinearLayout(a);
         hold.setOrientation(LinearLayout.VERTICAL);
         hold.setGravity(Gravity.CENTER_HORIZONTAL);

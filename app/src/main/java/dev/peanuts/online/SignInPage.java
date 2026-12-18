@@ -1,5 +1,7 @@
 package dev.peanuts.online;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -129,7 +131,7 @@ final class SignInPage {
             Feel.picked(x);
             Nextendo.country(a, uid, w == 0 ? null : all.get(w - 1)[0]);
             picked.run();
-        }).setNegativeButton("Cancel", null).create();
+        }).setNegativeButton(ui(a, R.string.look_cancel), null).create();
         Feel.dialog(d);
         d.show();
         if (d.getWindow() != null) dev.peanuts.app.PadFocus.watch(d.getWindow());

@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
@@ -290,13 +292,13 @@ final class ExitWatch {
                 FixFinder.Fix fix = FixOffer.find(a, v, rec);   // "Try: <row>" for this end (FixFinder), on the notice and on What it means
                 String text = err != null ? ExitNotice.errorMessage(rec.get("name"), err.player, err.todo, err.id) : ExitNotice.message(rec.get("name"), end.why, likely);
                 AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle(ExitNotice.TITLE).setMessage(text)
-                        .setPositiveButton("OK", null);
+                        .setPositiveButton(ui(a, R.string.label_ok), null);
                 FixOffer.add(a, b, fix, rec);
-                if (log != null) b.setNeutralButton("Share log", (d, w) -> dev.peanuts.ui.BuildLogUi.shareLog(a, rec.get("title"), rec.get("name"), log, () -> a.shareLog(log, dg != null && dg.isFile() ? dg : null)));   // PEANUTS: asks between this run and the game's build when it has one (dev.peanuts.ui.BuildLogUi.shareLog)
+                if (log != null) b.setNeutralButton(ui(a, R.string.setting_help_share_log_title), (d, w) -> dev.peanuts.ui.BuildLogUi.shareLog(a, rec.get("title"), rec.get("name"), log, () -> a.shareLog(log, dg != null && dg.isFile() ? dg : null)));   // PEANUTS: asks between this run and the game's build when it has one (dev.peanuts.ui.BuildLogUi.shareLog)
                 if (v != null && (v.rule != null || err != null)) {
                     // What it means: the catalogue's cause with the technical line below it (small), or the log rule's meaning with its cause
                     String meaning = err != null ? err.cause : v.meaning, detail = err != null ? err.tech : v.cause;
-                    b.setNegativeButton("What it means", (d, w) -> {
+                    b.setNegativeButton(ui(a, R.string.diagnostics_what_it_means), (d, w) -> {
                         CharSequence msg = ExitNotice.meaningMessage(meaning, detail);
                         if (detail != null && !detail.isEmpty() && meaning != null && !meaning.isEmpty()) {
                             SpannableString ss = new SpannableString(msg);
@@ -307,9 +309,9 @@ final class ExitWatch {
                             }
                         }
                         AlertDialog.Builder mb = new dev.peanuts.ui.Sheet(a).setTitle(ExitNotice.MEANING_TITLE).setMessage(msg)
-                                .setPositiveButton("OK", null);
+                                .setPositiveButton(ui(a, R.string.label_ok), null);
                         FixOffer.add(a, mb, fix, rec);
-                        if (url != null) mb.setNegativeButton("More details", (d2, w2) -> a.openLink(url));
+                        if (url != null) mb.setNegativeButton(ui(a, R.string.diagnostics_more_details), (d2, w2) -> a.openLink(url));
                         showing = mb.show();
                     });
                 }

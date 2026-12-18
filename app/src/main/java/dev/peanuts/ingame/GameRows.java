@@ -1,5 +1,8 @@
 package dev.peanuts.ingame;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Outline;
@@ -159,16 +162,16 @@ public final class GameRows extends LinearLayout {
         ask.setOrientation(VERTICAL);
         ask.setPadding(Look.dp(c, 8), Look.dp(c, 2), Look.dp(c, 8), 0);
         TextView q = text(c, 15, Look.TEXT, true);
-        q.setText("Stop the game?");
+        q.setText(ui(GameRows.this.getContext(), R.string.screens_stop_the_game));
         ask.addView(q);
         TextView w = text(c, 13, Look.QUIET, false);
-        w.setText("Unsaved progress is lost. The log stays for Share log.");
+        w.setText(ui(GameRows.this.getContext(), R.string.screens_unsaved_progress_is_lost_the_log));
         w.setPadding(0, Look.dp(c, 4), 0, Look.dp(c, 8));
         ask.addView(w);
         LinearLayout b = new LinearLayout(c);
         b.setOrientation(HORIZONTAL);
-        TextView keep = button(c, "Keep playing", v -> { bottom.removeAllViews(); bottom.addView(stopRow); stopRow.requestFocus(); });
-        TextView now = button(c, "Stop", v -> stop.run());
+        TextView keep = button(c, ui(GameRows.this.getContext(), R.string.screens_keep_playing), v -> { bottom.removeAllViews(); bottom.addView(stopRow); stopRow.requestFocus(); });
+        TextView now = button(c, ui(GameRows.this.getContext(), R.string.label_stop), v -> stop.run());
         now.setTextColor(Look.BAD);
         LayoutParams sl = new LayoutParams(0, rowPx, 1);
         sl.leftMargin = Look.dp(c, 8);
@@ -195,8 +198,8 @@ public final class GameRows extends LinearLayout {
     private String played() {
         if (startedAt <= 0) return "";
         long min = (android.os.SystemClock.elapsedRealtime() - startedAt) / 60000;
-        if (min < 1) return "Just started";
-        if (min < 60) return "Playing for " + min + " min";
-        return "Playing for " + (min / 60) + " h" + (min % 60 > 0 ? " " + (min % 60) + " min" : "");
+        if (min < 1) return ui(GameRows.this.getContext(), R.string.screens_just_started);
+        if (min < 60) return ui(GameRows.this.getContext(), R.string.screens_playing_for_min, min);
+        return ui(GameRows.this.getContext(), R.string.screens_playing_for_h, (min / 60), (min % 60 > 0 ? ui(GameRows.this.getContext(), R.string.screens_min, (min % 60)) : ""));
     }
 }

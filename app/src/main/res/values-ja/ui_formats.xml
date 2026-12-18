@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_device_language">端末の言語に従う（%1$s）</string>
+    <string name="ui_overlay_items">%2$s件中%1$s件がオン</string>
+    <string name="ui_whats_new">%1$s版の更新内容</string>
+    <string name="ui_release_only">%1$s · 正式版のみ</string>
+    <string name="ui_firmware_source">ファームウェアの提供元：%1$s</string>
+    <string name="ui_on_detail">有効 · %1$s</string>
+</resources>

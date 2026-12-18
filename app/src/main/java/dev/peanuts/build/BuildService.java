@@ -1,5 +1,8 @@
 package dev.peanuts.build;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -115,7 +118,7 @@ public final class BuildService extends Service {
         super.onCreate();
         alive = true;
         nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Building games", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, ui(BuildService.this, R.string.build_building_games), NotificationManager.IMPORTANCE_LOW));
         pm = getSystemService(PowerManager.class);
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "peanuts:build");
         wake.setReferenceCounted(false);
@@ -177,7 +180,7 @@ public final class BuildService extends Service {
         try {
             BuildQueue.Item next = q.running() != null ? q.running() : q.next();
             String parkedFor = BuildPipeline.waitReason();   // a queue parked for the night keeps its wait's notification while it looks again
-            startForeground(NOTE, next == null ? note(0, "Starting") : worker == null ? parkedFor != null ? waitNote(next, parkedFor) : note(next, 0, "Starting") : current(),
+            startForeground(NOTE, next == null ? note(0, ui(BuildService.this, R.string.game_starting)) : worker == null ? parkedFor != null ? waitNote(next, parkedFor) : note(next, 0, ui(BuildService.this, R.string.game_starting)) : current(),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             nm.cancel(PARKED);   // the service's own notification shows the wait now
         } catch (RuntimeException e) {   // ForegroundServiceStartNotAllowedException, or the manifest lacks the service type
@@ -461,7 +464,7 @@ public final class BuildService extends Service {
         BuildPipeline.started(it.id, it.titleId(), name);
         wakeHeld(true);
         String place = q.placeText(it);
-        main.post(() -> { if (worker != null) nm.notify(NOTE, note(it, 0, "Starting")); });
+        main.post(() -> { if (worker != null) nm.notify(NOTE, note(it, 0, ui(BuildService.this, R.string.game_starting))); });
         int cutReason = cutEnd == null ? 0 : cutEnd.getReason();
         String cutThread = cutReason == BuildWatch.CRASH_NATIVE ? crashThread(cutEnd) : null;   // the thread that crashed, from its tombstone
         if (cut) BuildLogShare.line(this, it.titleId(), "queue: the last run of " + name + " ended with the app's process in its " + (cutStep.isEmpty() ? "first" : cutStep) + " step ("
@@ -476,7 +479,7 @@ public final class BuildService extends Service {
             if (part != null && part.isFile()) { BuildLogShare.line(this, it.titleId(), "queue: deleting what the import wrote: " + part); part.delete(); }
             if (part != null) deleteUnpacked(part);
             BuildLogShare.line(this, it.titleId(), "queue: the importer crashed on these game files: " + name + " stops, the queue goes on with the next game");
-            end = new String[] {"The app crashed while importing " + name + "'s game files, so the queue went on without it. What the import wrote was deleted. " + Prepare.RETRY_SHARE, BuildListener.OTHER};
+            end = new String[] {ui(BuildService.this, R.string.build_the_app_crashed_while_importing_s, name, Prepare.RETRY_SHARE), BuildListener.OTHER};
         } else end = run(it.request, place);
         boolean ok = "".equals(end[1]);
         String code = ok ? "" : end[1], message = end[0];
@@ -485,7 +488,7 @@ public final class BuildService extends Service {
         boolean packerPaused = !ok && BuildListener.CANCELLED.equals(code) && !cancelled;
         if (timedOut && !ok) {
             q.requeue(it.id);
-            message = "Paused: Android allows only so much background work a day. The build of " + name + " goes on when you open the app.";
+            message = ui(BuildService.this, R.string.build_paused_android_allows_only_so_much, name);
             code = BuildListener.CANCELLED;
             ok = false;
         } else if (!ok && (pausing || packerPaused)) {
@@ -736,10 +739,9 @@ public final class BuildService extends Service {
             if (prepareFailed != null) throw prepareFailed;
             if (!Kits.remote()) GenericProfile.forget(pack);
             try { Kits.keep(this, r.titleId, pack); } catch (IOException e) { log("build kit: its play files were not kept in the pack (" + e.getMessage() + ")"); }   // play takes them from the APK then
-            String nupNote = nupForPrograms == null ? "" : " It plays from one .nup" + (nupForProgramsBytes > 0 ? " of about " + Reimport.size(nupForProgramsBytes) : "")
-                    + " because it holds other games too, which playing its NSP directly leaves out.";   // #2603: why it is not played directly
+            String nupNote = nupForPrograms == null ? "" : ui(BuildService.this, R.string.build_it_plays_from_one_nup_because, (nupForProgramsBytes > 0 ? ui(BuildService.this, R.string.build_of_about, Reimport.size(nupForProgramsBytes)) : ""));   // #2603: why it is not played directly
             ok = true;
-            message = name + " is ready to play." + reused(r, dump) + shadersLeftOut(r, dump) + r.leftOutNote() + Kits.builtWith(this, r.titleId) + nupNote;
+            message = ui(BuildService.this, R.string.build_is_ready_to_play, name, reused(r, dump), shadersLeftOut(r, dump), r.leftOutNote(), Kits.builtWith(this, r.titleId), nupNote);
             progress("done", 100, message);
             dev.peanuts.ui.CrackedCount.never(() -> cracked(r, dump, startedAt), e -> Log.w(TAG, "peanuts cracked: the build is not counted: " + e));   // after done; a failure in it is logged, never the build's
             startCheck(r, dump);
@@ -753,7 +755,7 @@ public final class BuildService extends Service {
             code = category(e);
             Log.w(TAG, "build " + name + ": " + message);
         } catch (RuntimeException | Error e) {   // an Error too (OutOfMemoryError, a missing native method): uncaught it ended the app's process, and the queue went on only after Android started the service again
-            message = "The build stopped because of a problem in the app. " + Prepare.RETRY_SHARE;
+            message = ui(BuildService.this, R.string.build_the_build_stopped_because_of_a, Prepare.RETRY_SHARE);
             try {   // an OutOfMemoryError's stack trace as text needs memory too: its name only, and nothing in the log throws again
                 boolean oom = e instanceof OutOfMemoryError;
                 Log.e(TAG, "build " + name + (oom ? ": " + e : ""), oom ? null : e);
@@ -816,7 +818,7 @@ public final class BuildService extends Service {
             boolean takeOk = directTakes(r, desired);   // a choice that direct does not give (an older update, DLC left out): a .nup that honours it
             if (takeOk && NspDirect.upToDate(r.base, desired)) {
                 log("import: direct NSP/XCI up to date: " + r.base);
-                progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready");
+                progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_game_files_ready));
                 return r.base;
             }
             if (takeOk && NspDirect.canDirect(desired)) {
@@ -839,7 +841,7 @@ public final class BuildService extends Service {
             log("import: the direct NSP/XCI folder stays until the build of the .nup is ready: " + r.base);
             return nup;
         }
-        if (!r.needsImport()) { log("import: not needed, the base is a .nup, a dump or a plaintext NSP, used in place"); for (File f : r.leftOut()) log("import: left out, a dump folder takes in only what it holds: " + f); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready"); return r.base; }
+        if (!r.needsImport()) { log("import: not needed, the base is a .nup, a dump or a plaintext NSP, used in place"); for (File f : r.leftOut()) log("import: left out, a dump folder takes in only what it holds: " + f); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_game_files_ready)); return r.base; }
         // PEANUTS: a build folder (Settings - Library - Build folder), when set, is where this title's .nup and pack both go (<build folder>/<title ID>/),
         // instead of beside the game and in the app's own storage; PeanutsPrefs.buildGameDir validates the title ID and returns null without one set
         File buildGameDir = destination(r);
@@ -860,7 +862,7 @@ public final class BuildService extends Service {
             File directDir = new File(dir, "direct");
             if (NspDirect.upToDate(directDir, inputs)) {
                 log("import: direct NSP/XCI already up to date: " + directDir);
-                progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files ready (direct)");
+                progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_game_files_ready_direct));
                 return directDir;
             }
             try {
@@ -876,13 +878,13 @@ public final class BuildService extends Service {
     private File runNupImport(BuildRequest r, List<File> inputs, File dir, File out, boolean again, File importDest, File packVolume) throws IOException {
         long newest = 0;
         for (File f : inputs) newest = Math.max(newest, f.lastModified());
-        if (!again && out.isFile() && out.length() > 0 && out.lastModified() >= newest && holds(out, r, inputs)) { log("import: imported already, the .nup is newer than every input: " + out); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files imported earlier"); return out; }
+        if (!again && out.isFile() && out.length() > 0 && out.lastModified() >= newest && holds(out, r, inputs)) { log("import: imported already, the .nup is newer than every input: " + out); progress("import", percent.skip(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_game_files_imported_earlier)); return out; }
         if (!Importer.available()) throw new IOException("This app version cannot import NSP, NSZ, XCI or XCZ files. Build from a .nup or a dump folder instead.");
         File keys = new File(new File(getFilesDir(), "keys"), "prod.keys");
         if (!keys.isFile()) throw new IOException("Add your keys first in Settings › Console, then build.");
         // The sizes come from the probe (the keys first): the .nup's from the titles' own records, which a compressed file's length is not, and what
         // unpacking a solid .nsz needs beside it while it imports (issue #149); a file the probe cannot size counts with its length, as before
-        progress("import", percent.hold(SystemClock.elapsedRealtime()), "Loading keys");
+        progress("import", percent.hold(SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_loading_keys));
         // the watchdog (BuildWatch.ImportWatch), from the keys on: an import whose progress stands still for the hang time is asked to stop, and one that does
         // not return after that is given up (giveUpImport), so the queue's next game is not held behind it. The native calls run on a thread of the import's
         // name, which a native crash's tombstone names (BuildWatch.stopsAtOnce)
@@ -939,7 +941,7 @@ public final class BuildService extends Service {
         File keys = new File(new File(getFilesDir(), "keys"), "prod.keys");
         if (!keys.isFile()) throw new IOException("Add your keys first in Settings › Console, then build.");
         NspDirect.setKeysPath(keys.getPath());
-        progress("import", percent.hold(SystemClock.elapsedRealtime()), "Loading keys");
+        progress("import", percent.hold(SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_loading_keys));
         Importer.cancel(false);
         final long hangMs = hangMs(this);
         final BuildWatch.ImportWatch iw = new BuildWatch.ImportWatch(SystemClock::uptimeMillis, hangMs, Math.min(BuildWatch.GIVE_UP_MS, hangMs), () -> Importer.cancel(true),
@@ -965,7 +967,7 @@ public final class BuildService extends Service {
                 if (now - last[0] < 200 && done < total) return;
                 last[0] = now;
                 double frac = total > 0 ? Math.min(1.0, (double) done / total) : 0.0;
-                progress("import", percent.at(BuildPercent.IMPORT, frac, SystemClock.elapsedRealtime()), "Extracting game code (" + step + ")");
+                progress("import", percent.at(BuildPercent.IMPORT, frac, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_extracting_game_code, step));
             });
             if (cancelled) throw new BuildListener.Failure("Build cancelled.", BuildListener.CANCELLED);
             if (iw.hung() && rc != 0) {
@@ -991,7 +993,7 @@ public final class BuildService extends Service {
             if (existed) markPacksStale(r, directDir);
             long took = Math.max(1, System.currentTimeMillis() - t0);
             log("import: direct NSP/XCI ready in " + String.format(Locale.ROOT, "%.2f", took / 1000.0) + " s (zero RomFS copied)");
-            progress("import", percent.finish(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game code extracted (direct)");
+            progress("import", percent.finish(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_game_code_extracted_direct));
             return directDir;
         } catch (ReflectiveOperationException e) {
             throw new IOException("Direct NSP/XCI setup could not start because of a problem in the app. " + Prepare.RETRY_SHARE + "\n" + e.getMessage());
@@ -1008,7 +1010,7 @@ public final class BuildService extends Service {
      * app's process ends: Android starts the service again (sticky), and the queue goes on with the next game
      */
     private void giveUpImport(BuildRequest r, long hangMs) {
-        String msg = "The import of " + name + " made no progress for " + minutes(hangMs) + " and did not stop, so the app ended it and the queue went on. " + Prepare.RETRY_SHARE;
+        String msg = ui(BuildService.this, R.string.build_the_import_of_made_no_progress, name, minutes(hangMs), Prepare.RETRY_SHARE);
         log("import: no progress for " + minutes(hangMs) + ", and no return " + minutes(Math.min(BuildWatch.GIVE_UP_MS, hangMs)) + " after it was asked to stop: " + name
                 + " is marked as stopped and the app's process ends, so the queue goes on when Android starts it again");
         File part = importPart(r);
@@ -1036,7 +1038,7 @@ public final class BuildService extends Service {
         percent.importSize(nupBytes + unpackBytes + checkBytes);   // what the importer reads and writes: the import's planned time (BuildPercent)
         long importNeed = nupBytes + unpackBytes;   // on the .nup's volume while it imports
         if (nupForPrograms != null) nupForProgramsBytes = nupBytes;
-        final String forAll = nupForPrograms == null ? "" : "One .nup for all of its games, about " + Reimport.size(nupBytes) + ". ";   // #2603: why it is not played directly
+        final String forAll = nupForPrograms == null ? "" : ui(BuildService.this, R.string.build_one_nup_for_all_of_its, Reimport.size(nupBytes));   // #2603: why it is not played directly
         // SpaceEstimate's pre-flight (P4): warn-only (found in review — the multiplier is uncalibrated, so it never blocks Build; a real
         // ENOSPC further down still fails with OUT_OF_SPACE through category()). getExternalFilesDir(null), not getFilesDir(): AppStorage puts the pack there
         // (found in review). Importing: the pack's basis is the merged .nup's own size, the game-folder check's need that and the unpacking
@@ -1080,8 +1082,8 @@ public final class BuildService extends Service {
                 deleted = true;
                 log("import again: " + out + " deleted first (the player's choice)");
             }
-            String kept = !again ? "" : deleted ? " The old game file was deleted first, as you chose. Open the game page and tap Build to make it again."
-                    : " Nothing was replaced, the game is as it was.";
+            String kept = !again ? "" : deleted ? ui(BuildService.this, R.string.build_the_old_game_file_was_deleted)
+                    : ui(BuildService.this, R.string.build_nothing_was_replaced_the_game_is);
             final long[] last = {0};
             final String[] lastStep = {""};
             if (cancelled) throw new BuildListener.Failure("Build cancelled." + kept, BuildListener.CANCELLED);
@@ -1126,7 +1128,7 @@ public final class BuildService extends Service {
         }
         long took = Math.max(1, System.currentTimeMillis() - importStart);
         log("import: done in " + took / 1000 + " s, " + BuildLogBundle.size(out.length()) + " (" + BuildLogBundle.size(out.length() * 1000 / took) + "/s)");
-        progress("import", percent.finish(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), "Game files imported");
+        progress("import", percent.finish(BuildPercent.IMPORT, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_game_files_imported));
         return out;
     }
 
@@ -1213,7 +1215,7 @@ public final class BuildService extends Service {
             log("runtime shaders: only " + have + " of " + need + " captured; re-running the job with those");
         }
         RuntimeShaders.rerun(work, jobFile);
-        progress("prepare", percent.finish(BuildPercent.CAPTURE, SystemClock.elapsedRealtime()), "Finishing graphics setup");
+        progress("prepare", percent.finish(BuildPercent.CAPTURE, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_finishing_graphics_setup));
         File rebuilt = stepPrepare(r, dump);
         int left = RuntimeShaders.missing(jobFile);
         int runtimeLeft = RuntimeShaders.missingInPack(this, r.titleId, rebuilt);
@@ -1240,36 +1242,36 @@ public final class BuildService extends Service {
         if (ids.size() < 2) return;   // one game: its own build gets its kit
         long[] s = Kits.status(this, ids);
         if (s[0] == s[1]) return;
-        if (worker != null && !timedOut) nm.notify(NOTE, note(0, "Getting " + (s[1] - s[0]) + " build kits, " + BuildLogBundle.size(s[3] - s[2])));
+        if (worker != null && !timedOut) nm.notify(NOTE, note(0, ui(BuildService.this, R.string.build_getting_build_kits, (s[1] - s[0]), BuildLogBundle.size(s[3] - s[2]))));
         Kits.ahead(this, ids, line -> Log.i(TAG, line));
     }
 
     /** A remote APK carries no shader tables: the game's build kit comes first (Kits), so a missing one stops the build in seconds, before anything is imported */
     private void stepKit(BuildRequest r) throws IOException {
         if (!Kits.remote()) return;
-        progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit");
-        Kits.fetch(this, r.titleId, name, (done, total) -> progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit, " + BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total)), this::log);
+        progress("import", percent.hold(SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_getting_the_build_kit));
+        Kits.fetch(this, r.titleId, name, (done, total) -> progress("import", percent.hold(SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_getting_the_build_kit_of, BuildLogBundle.size(done), BuildLogBundle.size(total))), this::log);
         // PEANUTS: the kits of the game's other programs (Kits.programs), now, while downloads are allowed: program n's build runs after this one in the packer's
         // process, which asks no one. One that cannot be had now is logged; that program's build gets it then, or says why it cannot
         for (String id : Kits.programs(this, r.titleId)) {
-            String program = name + " (program " + (Long.parseUnsignedLong(id, 16) & 0xF) + ", " + id + ")";
+            String program = ui(BuildService.this, R.string.build_program, name, (Long.parseUnsignedLong(id, 16) & 0xF), id);
             try { Kits.fetch(this, id, program, (done, total) -> { }, this::log); }
             catch (IOException e) { log("build kit: " + program + ": not downloaded now: " + e.getMessage()); }
         }
     }
 
     private void stepCompanion(BuildRequest r, File pack) throws IOException {
-        if (r.companionPackage == null || r.companionPackage.isEmpty()) { progress("companion", percent.skip(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), "No dual-screen companion chosen"); return; }
+        if (r.companionPackage == null || r.companionPackage.isEmpty()) { progress("companion", percent.skip(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_no_dual_screen_companion_chosen)); return; }
         File root = companionRoot(pack, dumpWork(r, pack));
         log("companion " + r.companionPackage + " for " + r.titleId + " into " + root);
-        progress("companion", percent.at(BuildPercent.COMPANION, 0, SystemClock.elapsedRealtime()), "Looking up the dual-screen companion");
+        progress("companion", percent.at(BuildPercent.COMPANION, 0, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_looking_up_the_dual_screen_companion));
         Companions.Item item = Companions.find(Companions.fetch(), r.titleId);
         if (item == null) throw new BuildListener.Failure("No dual-screen companion is available for " + name + " now. The game is ready to play without one.", BuildListener.OTHER);
         String have = Companions.installedVersion(root, item.packageName);
-        if (have != null && Companions.compareVersions(have, item.version) >= 0) { log("companion: " + Companions.label(item.packageName, have) + " installed already"); progress("companion", percent.finish(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), name + "'s dual-screen companion is installed already, version " + have); return; }
+        if (have != null && Companions.compareVersions(have, item.version) >= 0) { log("companion: " + Companions.label(item.packageName, have) + " installed already"); progress("companion", percent.finish(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_s_dual_screen_companion_is_installed, name, have)); return; }
         Companions.install(item, root, getCacheDir(), (what, done, total) -> progress("companion", percent.at(BuildPercent.COMPANION, BuildPercent.companionFraction(what, done, total), SystemClock.elapsedRealtime()), companionStep(what)));
         log("companion: " + Companions.label(item.packageName, item.version) + " installed");
-        progress("companion", percent.finish(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), name + "'s dual-screen companion is installed, version " + item.version);
+        progress("companion", percent.finish(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), ui(BuildService.this, R.string.build_s_dual_screen_companion_is_installed_2, name, item.version));
     }
 
     /** The installer's step (Installer.Progress: download, verify, extract) in the card's words */
@@ -1318,7 +1320,7 @@ public final class BuildService extends Service {
     }
 
     private volatile int lastPercent;
-    private volatile String lastDetail = "Starting";
+    private volatile String lastDetail = ui(BuildService.this, R.string.game_starting);
 
     /** The notification the service shows now: the wait, or the game that builds */
     private Notification current() {
@@ -1331,24 +1333,24 @@ public final class BuildService extends Service {
     }
 
     private Notification note(int percent, String detail) {
-        return builder("Building " + name, detail, "").setProgress(100, Math.max(0, Math.min(100, percent)), false).addAction(action("Cancel", ACTION_CANCEL, 1)).build();
+        return builder(ui(BuildService.this, R.string.build_building, name), detail, "").setProgress(100, Math.max(0, Math.min(100, percent)), false).addAction(action(ui(BuildService.this, R.string.look_cancel), ACTION_CANCEL, 1)).build();
     }
 
     /** The game that builds: its name, the step, its place in the queue ("2 of 5"); Cancel stops it, Cancel all the queue (while others wait) */
     private Notification note(BuildQueue.Item it, int percent, String detail) {
         BuildQueue q = BuildPipeline.queue(this);
-        Notification.Builder b = builder("Building " + it.name(), detail, q.placeText(it)).setProgress(100, Math.max(0, Math.min(100, percent)), false)
-                .addAction(action("Cancel", ACTION_CANCEL, 1));
-        if (!q.waiting().isEmpty()) b.addAction(action("Cancel all", ACTION_CANCEL_ALL, 2));
+        Notification.Builder b = builder(ui(BuildService.this, R.string.build_building, it.name()), detail, q.placeText(it)).setProgress(100, Math.max(0, Math.min(100, percent)), false)
+                .addAction(action(ui(BuildService.this, R.string.look_cancel), ACTION_CANCEL, 1));
+        if (!q.waiting().isEmpty()) b.addAction(action(ui(BuildService.this, R.string.build_cancel_all), ACTION_CANCEL_ALL, 2));
         return b.build();
     }
 
     /** The wait before a game: why, and that it goes on by itself; Go on anyway for a heat wait it can lift */
     private Notification waitNote(BuildQueue.Item next, String reason) {
         BuildQueue q = BuildPipeline.queue(this);
-        Notification.Builder b = builder("Waiting to build " + next.name(), BuildQueue.waitText(reason), q.placeText(next));
-        if (BuildQueue.WAIT_HEAT.equals(reason) && canGoOn()) b.addAction(action("Go on anyway", ACTION_GO_ON, 3));
-        b.addAction(action("Cancel all", ACTION_CANCEL_ALL, 2));
+        Notification.Builder b = builder(ui(BuildService.this, R.string.build_waiting_to_build, next.name()), BuildQueue.waitText(reason), q.placeText(next));
+        if (BuildQueue.WAIT_HEAT.equals(reason) && canGoOn()) b.addAction(action(ui(BuildService.this, R.string.home_go_on_anyway), ACTION_GO_ON, 3));
+        b.addAction(action(ui(BuildService.this, R.string.build_cancel_all), ACTION_CANCEL_ALL, 2));
         return b.build();
     }
 
@@ -1369,8 +1371,8 @@ public final class BuildService extends Service {
     private Notification pausedNote(BuildQueue q) {
         BuildQueue.Item next = q.next();
         int n = q.waiting().size();
-        String text = (next == null ? "" : next.name() + (n > 1 ? " and " + (n - 1) + " more " + (n == 2 ? "game wait." : "games wait.") : " waits.")) + " Open the app and tap Resume to go on.";
-        Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("The build queue is paused")
+        String text = ui(BuildService.this, R.string.build_open_the_app_and_tap_resume, (next == null ? "" : next.name() + (n > 1 ? ui(BuildService.this, R.string.build_and_more, (n - 1), (n == 2 ? ui(BuildService.this, R.string.build_game_wait) : ui(BuildService.this, R.string.build_games_wait))) : ui(BuildService.this, R.string.build_waits_2))));
+        Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(ui(BuildService.this, R.string.build_the_build_queue_is_paused))
                 .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true);
         b.setContentIntent(openBuilds("now"));
         return b.build();
@@ -1379,7 +1381,7 @@ public final class BuildService extends Service {
     /** One game's end (a queue of one, as before the queue) */
     private Notification done(boolean ok, String message, boolean stoppedByUser) {
         Notification.Builder b = new Notification.Builder(this, BuildPipeline.endChannel(nm, CHANNEL, stoppedByUser)).setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
-                .setContentTitle(ok ? name + " is ready to play" : "Building " + name + " stopped").setContentText(firstLine(message)).setStyle(new Notification.BigTextStyle().bigText(firstLine(message))).setAutoCancel(true);
+                .setContentTitle(ok ? ui(BuildService.this, R.string.build_is_ready_to_play_2, name) : ui(BuildService.this, R.string.build_building_stopped, name)).setContentText(firstLine(message)).setStyle(new Notification.BigTextStyle().bigText(firstLine(message))).setAutoCancel(true);
         b.setContentIntent(openBuilds("history"));
         return b.build();
     }
@@ -1404,7 +1406,7 @@ public final class BuildService extends Service {
     private Notification queueDone(boolean allReady, String summary, boolean stoppedByUser) {
         Notification.Builder b = new Notification.Builder(this, BuildPipeline.endChannel(nm, CHANNEL, stoppedByUser))
                 .setSmallIcon(allReady ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
-                .setContentTitle(allReady ? "Your games are ready to play" : stoppedByUser ? "The build queue was stopped" : "The build queue has finished")
+                .setContentTitle(allReady ? ui(BuildService.this, R.string.build_your_games_are_ready_to_play) : stoppedByUser ? ui(BuildService.this, R.string.build_the_build_queue_was_stopped) : ui(BuildService.this, R.string.build_the_build_queue_has_finished))
                 .setContentText(summary).setStyle(new Notification.BigTextStyle().bigText(summary)).setAutoCancel(true);
         b.setContentIntent(openBuilds("history"));
         return b.build();

@@ -1,5 +1,8 @@
 package dev.peanuts.companion;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
@@ -62,12 +65,12 @@ public final class ArrangeScreens extends Dialog {
         int pad = Look.dp(c, 10);
         bar.setPadding(pad, pad, pad, pad);
         bar.setBackground(Look.round(Look.SHEET, Look.dp(c, 20)));
-        TextView hint = label(c, "Drag a box to move it, its corner to resize it", Look.QUIET, 0);
+        TextView hint = label(c, ui(game, R.string.screens_drag_a_box_to_move_it), Look.QUIET, 0);
         hint.setPadding(Look.dp(c, 8), 0, Look.dp(c, 14), 0);
         bar.addView(hint);
-        bar.addView(button(c, "Swap", false, v -> { l = BesideLayout.swap(l); log("swapped"); root.getChildAt(0).invalidate(); }));
-        bar.addView(button(c, "Reset", false, v -> { l = BesideLayout.auto(w, h); log("reset"); root.getChildAt(0).invalidate(); }));
-        bar.addView(button(c, "Done", true, v -> done()));
+        bar.addView(button(c, ui(game, R.string.screens_swap), false, v -> { l = BesideLayout.swap(l); log("swapped"); root.getChildAt(0).invalidate(); }));
+        bar.addView(button(c, ui(game, R.string.game_reset), false, v -> { l = BesideLayout.auto(w, h); log("reset"); root.getChildAt(0).invalidate(); }));
+        bar.addView(button(c, ui(game, R.string.label_done), true, v -> done()));
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         bp.bottomMargin = Look.dp(c, 16);
         root.addView(bar, bp);
@@ -140,8 +143,8 @@ public final class ArrangeScreens extends Dialog {
 
         @Override protected void onDraw(Canvas c) {
             c.drawColor(0x99000000);
-            box(c, 0, "Game", Look.ROW);
-            box(c, 4, "Companion", Look.PEANUT);
+            box(c, 0, ui(Board.this.getContext(), R.string.label_game), Look.ROW);
+            box(c, 4, ui(Board.this.getContext(), R.string.label_companion), Look.PEANUT);
         }
 
         private void box(Canvas c, int at, String name, int color) {

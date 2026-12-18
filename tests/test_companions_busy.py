@@ -2,14 +2,19 @@
 nothing until a toast, and Remove could be tapped again while the delete waited for an install's lock), and the Versions page shows its loading with
 the app's sliding bar instead of the words "Loading versions…"."""
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 JAVA = Path(__file__).resolve().parents[1] / 'app/src/main/java/dev/peanuts'
 
 
 class Busy(unittest.TestCase):
     def test_remove_is_busy(self):
-        src = (JAVA / 'settings/CompanionSection.java').read_text(encoding='utf-8')
+        src = with_labels((JAVA / 'settings/CompanionSection.java').read_text(encoding='utf-8'))
         remove = src[src.index('        void remove(String pkg) {'):]
         self.assertLess(remove.index('busy = true; busyText = "Removing the companion…";'), remove.index('new Thread(() -> {'), 'busy before the delete starts')
         post = remove[remove.index('mainUi.post(() -> {'):]

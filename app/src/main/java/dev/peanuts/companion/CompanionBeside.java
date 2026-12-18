@@ -1,5 +1,8 @@
 package dev.peanuts.companion;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.util.Log;
 import android.view.Gravity;
@@ -56,10 +59,10 @@ public final class CompanionBeside {
 
     /** Why Arrange screens cannot open now, for the in-game menu's row; null: it can */
     public static String notArrangeable(Activity a) {
-        if (a != game) return "Not now";
-        if (!PeanutsPrefs.beside(a)) return "Off in Settings";
-        if (!pad) return "Needs a controller";
-        if (!on()) return Companion.besideFree(a) ? "Not now" : "Not beside the game";
+        if (a != game) return ui(a, R.string.home_not_now);
+        if (!PeanutsPrefs.beside(a)) return ui(a, R.string.screens_off_in_settings);
+        if (!pad) return ui(a, R.string.screens_needs_a_controller);
+        if (!on()) return Companion.besideFree(a) ? ui(a, R.string.home_not_now) : ui(a, R.string.screens_not_beside_the_game);
         return null;
     }
 

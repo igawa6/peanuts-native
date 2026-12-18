@@ -1,4 +1,6 @@
 package dev.peanuts.app;
+
+import static dev.peanuts.ui.AppText.ui;
 // PEANUTS: new file. Saves for each user on a game's Saves tab (issue #422). Each user has a save of their own (Users.saveDir), but Back up saves, Restore saves,
 // Import save and Delete save data worked on the first user's alone, so an import meant for a second user replaced the first user's save. With two or more
 // users (or the saves of a removed user) the tab shows whose save its rows work on, a card for each, starting at the user playing now; SaveUi takes that
@@ -63,7 +65,7 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
         List<String> gone = UserSaveDirs.removed(base, uids);
         for (String u : gone) {   // two or more told apart by the start of their ID
             String code = gone.size() > 1 ? u.substring(0, 4).toUpperCase(java.util.Locale.ROOT) : "";
-            out.add(new Who(u, code.isEmpty() ? "Removed user" : "Removed user " + code, code.isEmpty() ? "a removed user" : "a removed user (" + code + ")", true, 7));
+            out.add(new Who(u, code.isEmpty() ? ui(a, R.string.files_removed_user) : ui(a, R.string.files_removed_user_2, code), code.isEmpty() ? ui(a, R.string.files_a_removed_user) : ui(a, R.string.files_a_removed_user_2, code), true, 7));
         }
         return out;
     }
@@ -99,40 +101,40 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
     /** "Mario Kart's save" with one user, "Anna's save of Mario Kart" with more; word is "save" or "save data" */
     static String saveOf(Context a, Game g, String word) {
         if (!several(a, g)) return g.name + "'s " + word;
-        return current(a, g).said + "'s " + word + " of " + g.name;
+        return ui(a, R.string.files_s_of, current(a, g).said, word, g.name);
     }
 
     /** "Mario Kart has no save", or "Anna has no save of Mario Kart" */
-    static String noSave(Context a, Game g) { return several(a, g) ? current(a, g).opening() + " has no save of " + g.name : g.name + " has no save"; }
+    static String noSave(Context a, Game g) { return several(a, g) ? ui(a, R.string.files_has_no_save_of, current(a, g).opening(), g.name) : ui(a, R.string.files_has_no_save, g.name); }
 
     /** "", or " for Anna" ("" for a removed user, who plays no more) */
     static String forWhom(Context a, Game g) {
         if (!several(a, g)) return "";
         Who w = current(a, g);
-        return w.removed ? "" : " for " + w.name;
+        return w.removed ? "" : ui(a, R.string.files_for, w.name);
     }
 
     /** "Your current save", or "Anna's current save" */
-    static String yours(Context a, Game g) { return several(a, g) ? current(a, g).opening() + "'s current save" : "Your current save"; }
+    static String yours(Context a, Game g) { return several(a, g) ? ui(a, R.string.files_s_current_save, current(a, g).opening()) : ui(a, R.string.files_your_current_save); }
 
     /** Delete save data's note on the other users' saves (empty with one user) */
     static String deleteNote(Context a, Game g) {
         if (!several(a, g)) return "";
         Who w = current(a, g);
-        if (w.removed) return "\n\nThis save is " + w.said + "'s. The users' saves are in folders of their own and stay as they are.";
-        return "\n\nThis is " + w.name + "'s save. The other users' saves are in folders of their own and stay as they are.";
+        if (w.removed) return ui(a, R.string.files_this_save_is_s_the_users, w.said);
+        return ui(a, R.string.files_this_is_s_save_the_other, w.name);
     }
 
     /** A user's name for a backup or a folder of theirs: today's name, else the name the backup recorded, else "Another user" */
     static String nameOf(Context a, String uid, String recorded) {
         for (Users.User u : Users.list(a)) if (u.uid.equals(uid)) return u.name;
-        return recorded != null && !recorded.isEmpty() ? recorded : "Another user";
+        return recorded != null && !recorded.isEmpty() ? recorded : ui(a, R.string.files_another_user);
     }
 
     /** Restore saves' line of a backup: whose save it is first, with two or more users or when it is not the first user's */
     static String label(Context a, Game g, SaveStore.Backup b) {
         if (!several(a, g) && Users.FIRST.equals(b.user)) return "";
-        return nameOf(a, b.user, b.who) + "'s save\n";
+        return ui(a, R.string.files_s_save, nameOf(a, b.user, b.who));
     }
 
     /** Restore saves' order: the backups of the user the rows work on first, each part newest first */
@@ -158,10 +160,10 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
         StringBuilder s = new StringBuilder();
         String src = m != null ? SaveStore.userOf(m) : SaveStore.userOf(from);
         boolean known = m != null || SaveStore.accountOnly(from);   // a plain folder says nothing of its user
-        if (known && several(a, g) && !src.equals(uid(a, g))) s.append("\n\nIt is ").append(nameOf(a, src, m != null ? m.who : "")).append("'s save.");
+        if (known && several(a, g) && !src.equals(uid(a, g))) s.append(ui(a, R.string.files_it_is)).append(nameOf(a, src, m != null ? m.who : "")).append(ui(a, R.string.files_s_save_2));
         boolean srcDevice = m != null ? m.layout >= 2 && m.entries.containsKey(SaveStore.DEVICE) : SaveStore.device(from).isDirectory();
         boolean keep = SaveStore.accountOnly(save) ? srcDevice : !srcDevice && SaveStore.hasFiles(SaveStore.device(save)) && SaveStore.fromUser(from, m != null ? m : new SaveStore.Manifest());
-        if (keep) s.append("\n\nThe game's device save, which every user shares, stays as it is.");
+        if (keep) s.append(ui(a, R.string.files_the_games_device_save_which_every_2));
         return s.toString();
     }
 
@@ -174,7 +176,7 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
     /** SaveUi.ready's part for users: a removed user's save can be backed up, copied to a user or deleted, not restored or imported into */
     static boolean ready(MainActivity a, Game g, String what) {
         if (!(what.equals("restore") || what.equals("import")) || !current(a, g).removed) return true;
-        a.error("Nothing is restored or imported into a removed user's save. Copy to another user gives this save to a user.");
+        a.error(ui(a, R.string.files_nothing_is_restored_or_imported_into));
         return false;
     }
 
@@ -212,7 +214,7 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
     static void picker(MainActivity a, LinearLayout content, Game g) {
         tab = null;
         if (!several(a, g)) return;
-        TextView label = Ui.add(content, Ui.section(a, "Whose save"), 16);
+        TextView label = Ui.add(content, Ui.section(a, ui(a, R.string.files_whose_save)), 16);
         HorizontalScrollView scroll = new HorizontalScrollView(a);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
@@ -245,7 +247,7 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
 
     private static void copyLine(Context a, Game g, Ui.Setting s) {
         Who w = current(a, g);
-        s.value(w.removed ? "Gives this save to a user; theirs is backed up first" : "Gives " + w.name + "'s save to another user; theirs is backed up first");
+        s.value(w.removed ? ui(a, R.string.files_gives_this_save_to_a_user) : ui(a, R.string.files_gives_s_save_to_another_user, w.name));
     }
 
     /** SaveUi.run, when a backup, restore, import, delete or copy is done: the cards and lines again */
@@ -308,7 +310,7 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
             t.row.addView(c, lp);
             if (w.uid.equals(had)) c.post(c::requestFocus);   // a controller's focus stays on the card it picked
         }
-        if (t.where != null) { File s = save(a, t.g); t.where.setText("The save: " + (s != null ? s.getPath() : "not set")); }
+        if (t.where != null) { File s = save(a, t.g); t.where.setText(ui(a, R.string.home_the_save, s != null ? s.getPath() : ui(a, R.string.home_not_set))); }
         if (t.copy != null) copyLine(a, t.g, t.copy);
         if (base == null) return;
         new Thread(() -> {
@@ -343,43 +345,41 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
         if (!SaveUi.ready(a, g, "copy the save")) return;
         File from = save(a, g);
         Who src = current(a, g);
-        if (from == null || !SaveStore.hasFiles(from)) { a.error(noSave(a, g) + ": nothing to copy."); return; }
+        if (from == null || !SaveStore.hasFiles(from)) { a.error(ui(a, R.string.files_nothing_to_copy, noSave(a, g))); return; }
         File base = Folders.save(a, g);
         List<Users.User> to = new ArrayList<>();
         for (Users.User u : Users.list(a)) if (!u.uid.equals(src.uid)) to.add(u);
-        if (to.isEmpty()) { a.error("There is no other user to copy to. Settings › Users adds one."); return; }
+        if (to.isEmpty()) { a.error(ui(a, R.string.files_there_is_no_other_user_to)); return; }
         String[] labels = new String[to.size()];
         for (int i = 0; i < labels.length; i++)
-            labels[i] = to.get(i).name + "\n" + (SaveStore.hasFiles(Users.saveDir(base, to.get(i).uid)) ? "Has a save of this game: it is backed up, then replaced" : "No save of this game yet");
-        new dev.peanuts.ui.Sheet(a).setTitle("Copy " + saveOf(a, g, "save") + " to")
+            labels[i] = to.get(i).name + "\n" + (SaveStore.hasFiles(Users.saveDir(base, to.get(i).uid)) ? ui(a, R.string.files_has_a_save_of_this_game) : ui(a, R.string.files_no_save_of_this_game_yet));
+        new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.files_copy_to, saveOf(a, g, "save")))
                 .setItems(labels, (d, w) -> confirmCopy(a, g, src, from, to.get(w)))
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton(ui(a, R.string.look_cancel), null).show();
     }
 
     private static void confirmCopy(MainActivity a, Game g, Who src, File from, Users.User dst) {
         File base = Folders.save(a, g);
         File target = Users.saveDir(base, dst.uid);
         String why = SaveStore.refuseSource(from, target);
-        if (why != null) { a.error("Not copied: " + why + "."); return; }
+        if (why != null) { a.error(ui(a, R.string.files_not_copied, why)); return; }
         String st = SaveUi.stamp();
         File bk = SaveUi.target(a, g);
         boolean has = SaveStore.hasFiles(target);
         boolean dev = SaveStore.accountOnly(target) ? SaveStore.device(from).isDirectory() : SaveStore.hasFiles(SaveStore.device(target));
-        String body = (has ? dst.name + "'s save of " + g.name + " is replaced with " + src.said + "'s. It is backed up first (checked), so Restore saves can bring it back. "
-                : dst.name + " gets a copy of " + src.said + "'s save of " + g.name + ". ")
-                + (src.removed ? "That save" : src.name + "'s save") + " stays as it is." + (dev ? "\n\nThe game's device save, which every user shares, stays as it is." : "")
-                + "\n\nFrom: " + from + "\nTo: " + target + (has ? "\nBackup of it: " + new File(bk, st + SaveStore.BEFORE_RESTORE) : "");
-        Ui.confirmDanger(a, "Copy to " + dst.name + "?", body, "Copy", () -> {
+        String body = (has ? ui(a, R.string.files_s_save_of_is_replaced_with, dst.name, g.name, src.said)
+                : ui(a, R.string.files_gets_a_copy_of_s_save, dst.name, src.said, g.name))
+                + (src.removed ? ui(a, R.string.files_that_save) : ui(a, R.string.files_s_save_3, src.name)) + ui(a, R.string.files_stays_as_it_is) + (dev ? ui(a, R.string.files_the_games_device_save_which_every_2) : "")
+                + ui(a, R.string.files_from_2) + from + ui(a, R.string.files_to_2) + target + (has ? ui(a, R.string.files_backup_of_it, new File(bk, st + SaveStore.BEFORE_RESTORE)) : "");
+        Ui.confirmDanger(a, ui(a, R.string.files_copy_to_2, dst.name), body, ui(a, R.string.files_copy), () -> {
             if (!SaveUi.ready(a, g, "copy the save")) return;
-            SaveUi.run(a, g, "Copying " + src.said + "'s save to " + dst.name + "…", () -> locked(a, g, target, () -> SaveStore.restore(from, target, bk, st)), (r, err) -> {
+            SaveUi.run(a, g, ui(a, R.string.files_copying_s_save_to, src.said, dst.name), () -> locked(a, g, target, () -> SaveStore.restore(from, target, bk, st)), (r, err) -> {
                 if (err != null) {
-                    Ui.explain(a, "Not copied", dst.name + "'s save is as it was" + (SaveStore.pending(target) ? ", but for a copy that finishes at the next backup, restore or game start" : "")
-                            + ". " + (src.removed ? "The save copied" : src.name + "'s save") + " was only read.", err + "\nFrom: " + from + "\nTo: " + target).setPositiveButton("OK", null).show();
+                    Ui.explain(a, ui(a, R.string.files_not_copied_2), ui(a, R.string.files_s_save_is_as_it_was, dst.name, (SaveStore.pending(target) ? ui(a, R.string.files_but_for_a_copy_that_finishes) : ""), (src.removed ? ui(a, R.string.files_the_save_copied) : ui(a, R.string.files_s_save_3, src.name))), ui(a, R.string.files_from_to, err, from, target)).setPositiveButton(ui(a, R.string.label_ok), null).show();
                     return;
                 }
                 SaveStore.Restored x = (SaveStore.Restored) r;
-                Toasts.makeText(a, "Copied to " + dst.name + ": " + x.now.files + " files (" + SaveStore.size(x.now.bytes) + ")"
-                        + (x.before != null ? "; their old save is in Restore saves" : ""), Toast.LENGTH_LONG).show();
+                Toasts.makeText(a, ui(a, R.string.files_copied_to_files, dst.name, x.now.files, SaveStore.size(x.now.bytes), (x.before != null ? ui(a, R.string.files_their_old_save_is_in_restore) : "")), Toast.LENGTH_LONG).show();
             });
         });
     }

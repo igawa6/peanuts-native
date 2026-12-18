@@ -1,5 +1,7 @@
 package dev.peanuts.mods;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -225,7 +227,7 @@ public final class ModsTab {
         };
         if (cheats >= SEARCH_FROM) {
             search = new EditText(a);
-            search.setHint("Search " + cheats + " cheats");
+            search.setHint(ui(a, R.string.extras_search_cheats, cheats));
             search.setSingleLine(true);
             search.setTextSize(14);
             search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -240,7 +242,7 @@ public final class ModsTab {
             search.setOnFocusChangeListener(toFirstRow);
             top.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         }
-        if (part != MODS && cheats > 0) host.action("X", "All off", () -> allOff(s));
+        if (part != MODS && cheats > 0) host.action("X", ui(a, R.string.extras_all_off), () -> allOff(s));
         if (part != MODS && search != null) box.addView(top);
 
         // The cheats, by group
@@ -256,12 +258,12 @@ public final class ModsTab {
             }
         }
         if (part == MODS) { /* the cheats are the Cheats tab's */ }
-        else if (cheats == 0) box.addView(note(a, "No cheats for this game: add them on the game's page, Mods & Cheats."));
-        else box.addView(note(a, "A switch acts at once and is kept for the next start. Cheated values are stored when the game saves."));
+        else if (cheats == 0) box.addView(note(a, ui(a, R.string.extras_no_cheats_for_this_game_add)));
+        else box.addView(note(a, ui(a, R.string.extras_a_switch_acts_at_once_and)));
 
         // The mods
         if (!mods.isEmpty()) {
-            if (part != MODS) box.addView(head(a, "Mods"));   // the Mods tab has its name in the header
+            if (part != MODS) box.addView(head(a, ui(a, R.string.extras_mods_2)));   // the Mods tab has its name in the header
             for (ModStore.Mod m : mods) {
                 View r = modRow(s, m, gameDir, packDir);
                 if (s.firstMod == null) s.firstMod = r;
@@ -437,7 +439,7 @@ public final class ModsTab {
         b.sw.setEnabled(!bad);
         if (b.field != null) { b.field.setEnabled(!bad); b.field.setFocusable(!bad); }
         b.row.setAlpha(bad ? 0.75f : 1f);
-        b.desc.setText(b.field != null && b.field.isFocused() ? FIELD_LINE : line(b));
+        b.desc.setText(b.field != null && b.field.isFocused() ? ui(b.desc.getContext(), R.string.menu_field) : line(b));
     }
 
     /** Refused or never run by the host, or given no key by the merge: no switch */
@@ -454,7 +456,6 @@ public final class ModsTab {
 
     // ---- A Value cheat's number (Part F) ----
 
-    static final String FIELD_LINE = "Left and right change the number, A types one.";
     private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /**
@@ -516,7 +517,7 @@ public final class ModsTab {
         b.field.right = () -> step(s, b, 1);
         b.field.setOnClickListener(v -> type(s, b));
         b.field.setOnFocusChangeListener((v, has) -> {
-            b.desc.setText(has ? FIELD_LINE : line(b));
+            b.desc.setText(has ? ui(b.desc.getContext(), R.string.menu_field) : line(b));
             b.desc.setVisibility(has || b.row.isFocused() ? View.VISIBLE : View.GONE);
             if (has) inView(v);
         });
@@ -567,7 +568,7 @@ public final class ModsTab {
         t.setBackground(g);
         t.setFocusable(false);
         t.setClickable(true);
-        t.setContentDescription(sign.equals("+") ? "One more" : "One less");
+        t.setContentDescription(sign.equals("+") ? ui(c, R.string.extras_one_more) : ui(c, R.string.extras_one_less));
         t.setOnClickListener(click);
         return t;
     }
@@ -577,9 +578,10 @@ public final class ModsTab {
         boolean set = changed(b);
         b.field.setText(Long.toString(b.number));
         b.field.setTextColor(set ? YELLOW : TEXT);
-        b.field.setContentDescription(b.cheat.name + ", number " + b.number + (set ? ", the file has " + b.cheat.value() : ""));
+        b.field.setContentDescription(set ? ui(b.field.getContext(), R.string.game_cheats_file_number, b.cheat.name, b.number, b.cheat.value())
+                : ui(b.field.getContext(), R.string.game_cheats_number, b.cheat.name, b.number));
         if (b.mark == null) return;
-        b.mark.setText("File: " + b.cheat.value());
+        b.mark.setText(ui(b.mark.getContext(), R.string.game_cheats_file_value, b.cheat.value()));
         b.mark.setVisibility(set ? View.VISIBLE : View.GONE);
     }
 
@@ -650,7 +652,7 @@ public final class ModsTab {
         e.setText(Long.toString(b.number));
         e.setSelection(0, e.getText().length());   // typing replaces it
         AlertDialog d = db.setTitle(b.cheat.name).setView(e)
-                .setPositiveButton("Set", (x, w) -> typed(s, b, e.getText().toString())).setNegativeButton("Cancel", null).create();
+                .setPositiveButton(ui(s.a, R.string.label_set_value), (x, w) -> typed(s, b, e.getText().toString())).setNegativeButton(ui(s.a, R.string.look_cancel), null).create();
         e.setOnEditorActionListener((v, id, ev) -> {
             boolean enter = ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER && ev.getAction() == KeyEvent.ACTION_DOWN;
             if (id != EditorInfo.IME_ACTION_DONE && !enter) return false;
@@ -700,8 +702,8 @@ public final class ModsTab {
         android.widget.ScrollView sv = new android.widget.ScrollView(c);
         sv.setFocusable(false);   // as AlertDialog's own message: the controller's focus goes to the buttons
         sv.addView(box);
-        db.setTitle(b.cheat.name).setView(sv).setNegativeButton("Close", null);
-        if (changed(b)) db.setNeutralButton("Reset", (x, w) -> setNumber(s, b, b.cheat.value(), true));   // the file's own number again (its kept one is forgotten)
+        db.setTitle(b.cheat.name).setView(sv).setNegativeButton(ui(s.a, R.string.look_close), null);
+        if (changed(b)) db.setNeutralButton(ui(s.a, R.string.game_reset), (x, w) -> setNumber(s, b, b.cheat.value(), true));   // the file's own number again (its kept one is forgotten)
         AlertDialog d = db.create();
         d.setOnKeyListener((di, k, e) -> {   // B closes; A presses the focused button (Close first), or closes when none has the focus
             if (k != confirmKey && k != backKey) return false;
@@ -801,19 +803,19 @@ public final class ModsTab {
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(c);
-        t.setText("Restart the game to apply");
+        t.setText(ui(s.a, R.string.mods_restart_apply));
         t.setTextSize(13);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(0xFF2A1D0C);
         col.addView(t);
         TextView n = new TextView(c);
-        n.setText("Save in the game first");
+        n.setText(ui(s.a, R.string.mods_save_before));
         n.setTextSize(12);
         n.setTextColor(0xFF2A1D0C);
         col.addView(n);
         bar.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button go = new Button(c);
-        go.setText("Restart");
+        go.setText(ui(s.a, R.string.label_restart_game));
         go.setAllCaps(false);
         go.setTextColor(YELLOW);
         GradientDrawable gb = new GradientDrawable();
@@ -821,8 +823,8 @@ public final class ModsTab {
         gb.setCornerRadius(999);
         go.setBackground(gb);
         go.setOnClickListener(v -> {
-            AlertDialog d = dialog(s.a).setTitle("Restart the game?").setMessage("The game stops and starts again with the mods as they are now. Progress since the last save is lost.")
-                    .setPositiveButton("Restart", (x, w) -> CheatsBridge.restart(s.a)).setNegativeButton("Keep playing", null).create();
+            AlertDialog d = dialog(s.a).setTitle(ui(s.a, R.string.mods_restart_ask)).setMessage(ui(s.a, R.string.mods_restart_confirm))
+                    .setPositiveButton(ui(s.a, R.string.label_restart_game), (x, w) -> CheatsBridge.restart(s.a)).setNegativeButton(ui(s.a, R.string.screens_keep_playing), null).create();
             d.setOnKeyListener((di, k, e) -> {
                 if (k != confirmKey && k != backKey) return false;
                 if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
@@ -887,8 +889,8 @@ public final class ModsTab {
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(0, Math.round(14 * dp), 0, 0);
-        String[][] k = cheats ? new String[][] {{"A", "Switch"}, {"Y", "Details"}, {"X", "All off"}, {"L R", "Tabs"}, {"B", "Close"}}
-                : new String[][] {{"A", "Switch"}, {"L R", "Tabs"}, {"B", "Close"}};   // Y and X act on cheats only (no All off without them)
+        String[][] k = cheats ? new String[][] {{"A", "Switch"}, {"Y", ui(c, R.string.label_details)}, {"X", ui(c, R.string.extras_all_off)}, {"L R", ui(c, R.string.build_tabs)}, {"B", ui(c, R.string.look_close)}}
+                : new String[][] {{"A", "Switch"}, {"L R", ui(c, R.string.build_tabs)}, {"B", ui(c, R.string.look_close)}};   // Y and X act on cheats only (no All off without them)
         for (String[] x : k) {
             TextView g = chip(c, x[0]);
             g.setTextColor(TEXT);

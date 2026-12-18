@@ -1,5 +1,8 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.quantity;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
@@ -28,11 +31,11 @@ final class StorageUi {
         List<ActivityManager.RunningAppProcessInfo> l = am == null ? null : am.getRunningAppProcesses();
         if (l != null) for (ActivityManager.RunningAppProcessInfo p : l) {
             if (p.processName == null) continue;
-            if (p.processName.endsWith(":game")) return "A game is running: stop it first (its in-game panel › Stop the game).";
-            if (p.processName.endsWith(":pack")) return "Prepare is running: wait for it, or pause it, and close the app's Prepare first.";
+            if (p.processName.endsWith(":game")) return ui(c, R.string.files_a_game_is_running_stop_it);
+            if (p.processName.endsWith(":pack")) return ui(c, R.string.files_prepare_is_running_wait_for_it);
         }
-        if (GameCopy.running()) return "A copy into the app is running: wait for it.";
-        for (Game g : games) if (SaveUi.busy(g.titleId) || PackUi.busy(g.titleId)) return "A save backup or a pack export of " + g.name + " is running: wait for it.";
+        if (GameCopy.running()) return ui(c, R.string.files_a_copy_into_the_app_is);
+        for (Game g : games) if (SaveUi.busy(g.titleId) || PackUi.busy(g.titleId)) return ui(c, R.string.files_a_save_backup_or_a_pack, g.name);
         return null;
     }
 
@@ -67,7 +70,7 @@ final class StorageUi {
         List<Game> games = Game.load(a);
         String why = busy(a, games);
         if (why != null) { a.error(why); return; }
-        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage("Looking at the app's storage…").setCancelable(false).show();
+        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage(ui(a, R.string.files_looking_at_the_apps_storage)).setCancelable(false).show();
         Context app = a.getApplicationContext();
         new Thread(() -> {
             StorageScan.Roots r = roots(app, games);
@@ -89,9 +92,9 @@ final class StorageUi {
         Runnable sum = () -> {
             long n = 0;
             for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) n += order.get(i).bytes;
-            total.setText("Found " + StorageScan.bytes(StorageScan.total(items)) + " that can go; " + StorageScan.bytes(n) + " ticked. Saves are never listed or removed.");
+            total.setText(ui(a, R.string.files_found_that_can_go_ticked_saves, StorageScan.bytes(StorageScan.total(items)), StorageScan.bytes(n)));
         };
-        if (items.isEmpty()) box.note("Nothing to clean up.");
+        if (items.isEmpty()) box.note(ui(a, R.string.files_nothing_to_clean_up));
         for (Map.Entry<StorageScan.Kind, List<StorageScan.Item>> e : StorageScan.byKind(items).entrySet()) {
             StorageScan.Kind k = e.getKey();
             box.group(Ui.section(a, k.title + " \u00b7 " + StorageScan.bytes(StorageScan.total(e.getValue()))));
@@ -108,25 +111,25 @@ final class StorageUi {
         }
         sum.run();
         if (!games.isEmpty()) {
-            box.group(Ui.section(a, "A game's data"));
-            box.note("A game's pack and shaders are kept while it is in your list. Remove game data… shows what it takes first.");
+            box.group(Ui.section(a, ui(a, R.string.files_a_games_data)));
+            box.note(ui(a, R.string.files_a_games_pack_and_shaders_are));
         }
         AlertDialog[] d = {null};
-        for (Game g : games) box.under(Ui.button(a, "Remove " + g.name + " data…", Ui.Kind.TONAL, v -> { d[0].dismiss(); gameData(a, r, games, g); }));
-        AlertDialog.Builder b = Ui.sheet(a, "Storage", box).setNegativeButton("Close", null);
-        if (!items.isEmpty()) b.setPositiveButton("Remove ticked", (x, w) -> {
+        for (Game g : games) box.under(Ui.button(a, ui(a, R.string.files_remove_data, g.name), Ui.Kind.TONAL, v -> { d[0].dismiss(); gameData(a, r, games, g); }));
+        AlertDialog.Builder b = Ui.sheet(a, ui(a, R.string.setting_library_storage_title), box).setNegativeButton(ui(a, R.string.look_close), null);
+        if (!items.isEmpty()) b.setPositiveButton(ui(a, R.string.files_remove_ticked), (x, w) -> {
             List<StorageScan.Item> pick = new ArrayList<>();
             for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) pick.add(order.get(i));
             if (pick.isEmpty()) return;
-            confirm(a, r, "Remove " + pick.size() + " item" + (pick.size() == 1 ? "" : "s") + "?", pick, null);
+            confirm(a, r, quantity(a, R.plurals.ui_remove_items, pick.size()), pick, null);
         });
         d[0] = b.show();
     }
 
     private static void gameData(MainActivity a, StorageScan.Roots r, List<Game> games, Game g) {
         List<StorageScan.Item> l = StorageScan.gameData(r, listed(List.of(g)).get(0), listed(games));
-        if (l.isEmpty()) { a.error(g.name + " has no data in the app's storage that can go (its pack is elsewhere, or there is none). Saves are never removed."); return; }
-        confirm(a, r, "Remove " + g.name + " data?", l, "The game stays in your list; Play then needs Prepare again (or Import pack…). Your saves stay.");
+        if (l.isEmpty()) { a.error(ui(a, R.string.files_has_no_data_in_the_apps, g.name)); return; }
+        confirm(a, r, ui(a, R.string.files_remove_data_2, g.name), l, ui(a, R.string.files_the_game_stays_in_your_list));
     }
 
     /** Names exactly what goes, then removes it off the UI thread (each item checked by the guard again) */
@@ -134,22 +137,22 @@ final class StorageUi {
         List<StorageScan.Item> l = StorageScan.distinct(pick);
         StringBuilder m = new StringBuilder();
         for (StorageScan.Item it : l) m.append("· ").append(it.label).append(" (").append(StorageScan.bytes(it.bytes)).append(")\n");
-        m.append("\n").append(StorageScan.bytes(StorageScan.total(l))).append(" in all. This cannot be undone.");
+        m.append("\n").append(StorageScan.bytes(StorageScan.total(l))).append(ui(a, R.string.files_in_all_this_cannot_be_undone));
         if (note != null) m.append(" ").append(note);
-        else m.append(" Saves are never removed.");
-        Ui.confirmDanger(a, title, m, "Remove", () -> {
+        else m.append(ui(a, R.string.files_saves_are_never_removed));
+        Ui.confirmDanger(a, title, m, ui(a, R.string.cheats_remove), () -> {
             String why = busy(a, Game.load(a));   // something may have started while the list showed
             if (why != null) { a.error(why); return; }
-            AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage("Removing…").setCancelable(false).show();
+            AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage(ui(a, R.string.files_removing)).setCancelable(false).show();
             new Thread(() -> {
                 StorageScan.Result res = StorageScan.delete(r, l);
                 a.runOnUiThread(() -> {
                     wait.dismiss();
                     if (gone(a)) return;
                     a.refresh();
-                    String done = StorageScan.bytes(res.freed) + " freed.";
-                    if (res.problems.isEmpty()) new dev.peanuts.ui.Sheet(a).setMessage(done).setPositiveButton("OK", null).show();
-                    else Ui.explain(a, "Not everything was removed", done, String.join("\n", res.problems)).setPositiveButton("OK", null).show();
+                    String done = ui(a, R.string.files_freed, StorageScan.bytes(res.freed));
+                    if (res.problems.isEmpty()) new dev.peanuts.ui.Sheet(a).setMessage(done).setPositiveButton(ui(a, R.string.label_ok), null).show();
+                    else Ui.explain(a, ui(a, R.string.files_not_everything_was_removed), done, String.join("\n", res.problems)).setPositiveButton(ui(a, R.string.label_ok), null).show();
                 });
             }, "nxstorage-remove").start();
         });

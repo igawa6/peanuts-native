@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -68,7 +70,7 @@ final class LibraryFolders {
             for (int i = 0; i < dirs.size(); i++) {
                 String p = dirs.get(i);
                 CharSequence state = k.hooks.state(a, p);
-                CharSequence line = k.firstIsDefault && i == 0 ? PUi.joined("Default", p) : p;
+                CharSequence line = k.firstIsDefault && i == 0 ? PUi.joined(AppText.display(a, "Default"), p) : p;
                 out.add(new PUi.Setting(a, "", k.title, Haptics.on(Haptics.Word.TICK, v -> folderSheet(a, k, p))).value(state == null ? line : PUi.joined(line, state)).view);
             }
         }
@@ -77,14 +79,14 @@ final class LibraryFolders {
 
     /** Add folder's line: what can be added, and that there can be many */
     private static CharSequence addLine(Activity a) {
-        List<String> kinds = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
         boolean any = false;
         for (FolderKind k : FolderKinds.ALL) {
             if (!k.list(a).isEmpty()) any = true;
-            if (!k.full(a)) kinds.add(kinds.isEmpty() ? k.label : Character.toLowerCase(k.label.charAt(0)) + k.label.substring(1));
+            if (!k.full(a)) labels.add(AppText.display(a, k.label));
         }
-        String what = or(kinds);
-        return any ? what + ". As many as you like." : "Add the folders with your " + Character.toLowerCase(what.charAt(0)) + what.substring(1);
+        String list = android.icu.text.ListFormatter.getInstance(AppLanguage.locale(a)).format(labels);
+        return ui(a, any ? R.string.library_more_folders : R.string.library_first_folders, list);
     }
 
     /** "A, b or c" (with the comma before "or" when there are three or more, as the app's other lists) */
@@ -141,19 +143,19 @@ final class LibraryFolders {
         for (FolderKind k : FolderKinds.ALL) if (!k.full(a)) open.add(k);
         View focus = null;
         if (added.isEmpty()) {
-            box.text("What is in the folder?");
+            box.text(AppText.display(a, "What is in the folder?"));
             LinearLayout card = box.group(PUi.listCard(a));
             for (FolderKind k : open) {
-                PUi.Setting s = new PUi.Setting(a, "", k.label, Haptics.on(Haptics.Word.TICK, v -> { d[0].dismiss(); pick(a, k, true); })).value(k.line).chevron(a);
+                PUi.Setting s = new PUi.Setting(a, "", AppText.display(a, k.label), Haptics.on(Haptics.Word.TICK, v -> { d[0].dismiss(); pick(a, k, true); })).value(AppText.display(a, k.line)).chevron(a);
                 Icons.tile((TextView) s.view.getChildAt(0), k.icon);
                 card.addView(s.view);
                 if (focus == null || k == lastKind) focus = s.view;
             }
         } else {
-            box.group(PUi.section(a, "Added"));
+            box.group(PUi.section(a, AppText.display(a, "Added")));
             LinearLayout card = box.under(PUi.listCard(a));
             for (Added x : added) {
-                PUi.Setting s = new PUi.Setting(a, "", x.path, null).value(x.kind.label);
+                PUi.Setting s = new PUi.Setting(a, "", x.path, null).value(AppText.display(a, x.kind.label));
                 Icons.tile((TextView) s.view.getChildAt(0), x.kind.icon);
                 ((TextView) ((LinearLayout) s.view.getChildAt(1)).getChildAt(0)).setSingleLine(false);   // the whole path: its end is what tells two folders apart
                 s.view.setClickable(false);
@@ -165,12 +167,12 @@ final class LibraryFolders {
                 card.addView(s.view);
             }
             if (!open.isEmpty()) {
-                box.group(PUi.section(a, "Add another"));
+                box.group(PUi.section(a, AppText.display(a, "Add another")));
                 boolean narrow = a.getResources().getConfiguration().screenWidthDp < 480;   // three labels side by side do not fit a phone held upright: one under the other
                 LinearLayout row = new LinearLayout(a);
                 row.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
                 for (FolderKind k : open) {
-                    View b = PUi.button(a, k.label, PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> { d[0].dismiss(); pick(a, k, true); }));
+                    View b = PUi.button(a, AppText.display(a, k.label), PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> { d[0].dismiss(); pick(a, k, true); }));
                     LinearLayout.LayoutParams lp = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) : PUi.wrap();
                     if (row.getChildCount() > 0) { if (narrow) lp.topMargin = PUi.dp(a, 8); else lp.leftMargin = PUi.dp(a, 8); }
                     row.addView(b, lp);
@@ -181,13 +183,13 @@ final class LibraryFolders {
         }
         if (!Environment.isExternalStorageManager()) {
             LinearLayout card = box.group(PUi.listCard(a));
-            PUi.Setting s = new PUi.Setting(a, "", "Allow file access", Haptics.on(Haptics.Word.TICK, v -> { d[0].dismiss(); LibrarySettings.openAccessSettings(a); }))
-                    .value("The app needs All files access to read the games in these folders").chevron(a);
+            PUi.Setting s = new PUi.Setting(a, "", AppText.display(a, "Allow file access"), Haptics.on(Haptics.Word.TICK, v -> { d[0].dismiss(); LibrarySettings.openAccessSettings(a); }))
+                    .value(AppText.display(a, "The app needs All files access to read the games in these folders")).chevron(a);
             Icons.tile((TextView) s.view.getChildAt(0), "lock");
             card.addView(s.view);
         }
-        AlertDialog.Builder b = PUi.sheet(a, "Add a folder", box);
-        if (added.isEmpty()) b.setNegativeButton("Cancel", null); else b.setPositiveButton("Done", null);
+        AlertDialog.Builder b = PUi.sheet(a, AppText.display(a, "Add a folder"), box);
+        if (added.isEmpty()) b.setNegativeButton(AppText.display(a, "Cancel"), null); else b.setPositiveButton(AppText.display(a, "Done"), null);
         d[0] = b.show();
         View f = focus;
         if (f != null && !box.isInTouchMode()) box.post(f::requestFocus);
@@ -197,7 +199,7 @@ final class LibraryFolders {
     static void pick(Activity a, FolderKind k, boolean sheet) {
         sheetOpen = sheet;
         lastKind = k;
-        Toasts.makeText(a, k.pick, Toast.LENGTH_LONG).show();
+        Toasts.makeText(a, AppText.display(a, k.pick), Toast.LENGTH_LONG).show();
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3A"));
         a.startActivityForResult(i, k.request);
@@ -224,7 +226,7 @@ final class LibraryFolders {
         FolderList.Added r = FolderList.add(now, path, k.max, next);
         if (r == FolderList.Added.ALREADY) {
             Haptics.play(a.getWindow().getDecorView(), Haptics.Word.REJECT);
-            Toasts.makeText(a, FolderList.clean(path) + " is already in the list", Toast.LENGTH_LONG).show();
+            Toasts.makeText(a, ui(a, R.string.home_is_already_in_the_list, FolderList.clean(path)), Toast.LENGTH_LONG).show();
             if (sheet) reopen(a);
             return;
         }
@@ -264,24 +266,25 @@ final class LibraryFolders {
         CharSequence line = k.hooks.sheetLine(a, path);
         if (line == null) {
             String held = holds(k, path);
-            line = held == null ? k.about : held + ". " + k.about;
+            String about = AppText.help(a, k.title, k.about);
+            line = held == null ? about : held + ". " + about;
         }
         PUi.add(card, PUi.small(a, line), 4);
         if (!new File(path).isDirectory() && Environment.isExternalStorageManager())
-            box.note("This folder is not there now (an SD card that is out, say). Its games come back when it is.");
+            box.note(AppText.display(a, "This folder is not there now (an SD card that is out, say). Its games come back when it is."));
         CharSequence note = k.hooks.removeNote();
-        if (note != null) box.note(note);
+        if (note != null) box.note(AppText.display(a, note.toString()));
         List<String> dirs = k.list(a);
-        AlertDialog.Builder b = PUi.sheet(a, k.title, box).setPositiveButton("Close", null)
-                .setNeutralButton(k.hooks.removeLabel(), (x, w) -> k.hooks.removing(a, path, () -> {
+        AlertDialog.Builder b = PUi.sheet(a, AppText.display(a, k.title), box).setPositiveButton(AppText.display(a, "Close"), null)
+                .setNeutralButton(AppText.display(a, k.hooks.removeLabel()), (x, w) -> k.hooks.removing(a, path, () -> {
                     k.save(a, FolderList.remove(k.list(a), path));
                     Haptics.play(a.getWindow().getDecorView(), Haptics.Word.CLICK);
                     changed(a);
                 }));
         if (k.firstIsDefault && dirs.size() > 1 && !FolderList.same(dirs.get(0), path))
-            b.setNegativeButton("Make default", (x, w) -> { k.save(a, FolderList.first(k.list(a), path)); changed(a); });
+            b.setNegativeButton(AppText.display(a, "Make default"), (x, w) -> { k.save(a, FolderList.first(k.list(a), path)); changed(a); });
         else if (k.max == 1)
-            b.setNegativeButton("Pick another", (x, w) -> { replacing = path; pick(a, k, false); });
+            b.setNegativeButton(AppText.display(a, "Pick another"), (x, w) -> { replacing = path; pick(a, k, false); });
         b.show();
     }
 

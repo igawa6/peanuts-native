@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="ui_seconds">
+        <item quantity="other">%1$s 秒</item>
+    </plurals>
+    <plurals name="ui_saves">
+        <item quantity="other">%1$s 个存档</item>
+    </plurals>
+    <plurals name="ui_miis">
+        <item quantity="other">%1$s 个 Mii，由所有用户共享</item>
+    </plurals>
+    <plurals name="ui_found">
+        <item quantity="other">找到 %1$s 款游戏</item>
+    </plurals>
+    <plurals name="ui_scanning">
+        <item quantity="other">正在扫描 %1$s 个文件夹…</item>
+    </plurals>
+    <plurals name="ui_scanned">
+        <item quantity="other">游戏库中有 %1$s 款游戏。点按可重新扫描。</item>
+    </plurals>
+    <plurals name="ui_cheats">
+        <item quantity="other">%1$s项金手指</item>
+    </plurals>
+    <plurals name="ui_mods">
+        <item quantity="other">%1$s个模组</item>
+    </plurals>
+    <plurals name="ui_files">
+        <item quantity="other">%1$s个文件</item>
+    </plurals>
+    <plurals name="ui_groups">
+        <item quantity="other">%1$s组</item>
+    </plurals>
+    <plurals name="ui_remove_items">
+        <item quantity="other">删除%1$s项内容？</item>
+    </plurals>
+    <plurals name="ui_phone_problems">
+        <item quantity="other">设备有%1$s个问题</item>
+    </plurals>
+    <plurals name="ui_miis_in_file">
+        <item quantity="other">%2$s中有%1$s个 Mii。</item>
+    </plurals>
+</resources>

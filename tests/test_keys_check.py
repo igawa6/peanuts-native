@@ -1,7 +1,12 @@
 """Settings › Console › Keys (LibrarySettings.copyKeys): a picked file is checked beside the keys in the app before it takes their place, so a file that is
 not a prod.keys changes nothing and the keys the app had are loaded again; the FAQ says the same. Against the sources (the check runs in the importer)."""
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 LIB = REPO / 'app/src/main/java/dev/peanuts/ui/LibrarySettings.java'
@@ -15,7 +20,7 @@ def between(text, start, end):
 
 class KeysCheck(unittest.TestCase):
     def test_a_wrong_keys_file_changes_nothing(self):
-        lib = LIB.read_text(encoding='utf-8')
+        lib = with_labels(LIB.read_text(encoding='utf-8'))
         copy = between(lib, 'private static void copyKeys(Activity a, Uri u) {', '\n    }\n')
         self.assertIn('int r = imp.keys(tmp.getPath());', copy, 'the picked file is checked before it takes the place of the keys in the app')
         self.assertNotIn('imp.keys(out.getPath())', copy, 'never the keys in the app first: a wrong file would already have replaced them')

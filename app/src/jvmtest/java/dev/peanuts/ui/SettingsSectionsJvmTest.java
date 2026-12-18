@@ -30,6 +30,9 @@ public final class SettingsSectionsJvmTest {
         }
         eq("[Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer, About]", labels);
         eq(labels, SettingsSections.names());
+        eq("graphics/Speed", SettingsSections.find(" FRAME RATE CAP "));
+        eq("gauge", SettingsSections.place(SettingKeys.FRAME_RATE_CAP, null).icon);
+        eq(0, SettingsSections.order(SettingsSections.section("graphics"), "Speed", SettingKeys.FRAME_RATE_CAP));
 
         // the rows of the long page, by the heading they were built under
         eq("library/Folders", SettingsSections.place("Game folder", "Library"));
@@ -48,6 +51,9 @@ public final class SettingsSectionsJvmTest {
         eq("console/Keys and firmware", SettingsSections.place("Firmware", "Library"));
         eq("console/Clock", SettingsSections.place("Time of day", "System"));
         eq("graphics/Driver", SettingsSections.place("GPU driver", "System"));
+        eq("graphics/Speed", SettingsSections.place(SettingKeys.FRAME_RATE_CAP, "Performance and picture"));
+        eq("graphics/Speed", SettingsSections.find(SettingKeys.FRAME_RATE_CAP));
+        eq("graphics/Speed", SettingsSections.find("Frame rate cap"));
         eq("graphics/Picture", SettingsSections.place("Upscaler", "Performance and picture"));
         eq("graphics/Speed", SettingsSections.place("Overlay", "Display"));
         eq("screens/Second screen", SettingsSections.place("Swap screens", "Library"));
@@ -63,6 +69,18 @@ public final class SettingsSectionsJvmTest {
         eq("app/Extras", SettingsSections.place("Smooth Experience", "Library"));   // PEANUTS: Smooth Experience (dev.peanuts.smooth), built with Library's rows
         eq("app/Extras", SettingsSections.place("Start screen", "Library"));   // its parts right under it
         eq("app/Extras", SettingsSections.place("Play with other apps' sound", "Library"));   // PEANUTS: #819, built with Library's rows
+        for (String[] item : new String[][] {
+                {"app.haptics", "Haptics", "Feel"}, {"app.motion", "Motion", "Feel"},
+                {"app.sounds", "Sounds", "Feel"}, {"app.mix_audio", "Play with other apps' sound", "Extras"}}) {
+            String key = item[0], alias = item[1], group = item[2];
+            eq(key, SettingKeys.id(alias));
+            eq(alias, SettingKeys.alias(key));
+            eq("app/" + group, SettingsSections.find(" " + key.toUpperCase(java.util.Locale.ROOT) + " "));
+            eq("app/" + group, SettingsSections.find(alias));
+            eq(SettingsSections.place(alias, null).icon, SettingsSections.place(key, null).icon);
+            eq(SettingsSections.order(SettingsSections.section("app"), group, alias),
+                    SettingsSections.order(SettingsSections.section("app"), group, key));
+        }
         eq("audio", SettingsSections.place("Play with other apps' sound", null).icon);
         eq("developer/Testing", SettingsSections.place("Developer view", "Library"));
         eq("help/Questions and logs", SettingsSections.place("Questions and answers", "Updates"));
@@ -80,7 +98,7 @@ public final class SettingsSectionsJvmTest {
         eq("null", SettingsSections.place("A row with no heading", null).icon);
 
         // no title in two places, every group has rows, More comes last
-        Set<String> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>(), keys = new HashSet<>();
         for (SettingsSections.Section s : SettingsSections.ALL) {
             List<String> order = SettingsSections.groupOrder(s);
             eq(SettingsSections.MORE, order.get(order.size() - 1));
@@ -88,6 +106,14 @@ public final class SettingsSectionsJvmTest {
                 yes(!g.rows.isEmpty(), s.key + "/" + g.label + " has rows");
                 for (SettingsSections.Row r : g.rows) {
                     yes(seen.add(r.title), r.title + " is in one place only");
+                    yes(keys.add(r.key), "duplicate key " + r.key);
+                    yes(r.key.startsWith(s.key + "."), "key in wrong section " + r.key);
+                    eq(r.title, SettingKeys.alias(r.key));
+                    eq(r.key, SettingKeys.id(r.title));
+                    eq(s.key + "/" + g.label, SettingsSections.find(r.key));
+                    eq(SettingsSections.followsValue(r.title), SettingsSections.followsValue(r.key));
+                    eq(SettingsSections.icon(SettingsSections.place(r.key, null), r.title, "Off", null),
+                            SettingsSections.icon(SettingsSections.place(r.key, null), r.key, "Off", null));
                     yes(r.icon != null && !r.icon.isEmpty(), r.title + " has an icon");
                     eq(g.rows.indexOf(r), SettingsSections.order(s, g.label, r.title));
                 }
@@ -145,7 +171,7 @@ public final class SettingsSectionsJvmTest {
         // a phone's cards (SettingsPage's overview): the values a section is set to, short ones only; else its few words
         java.util.Map<String, String> now = new java.util.HashMap<>();
         now.put("GPU driver", "System");
-        now.put("Frame rate cap", "60 fps");
+        now.put(SettingKeys.FRAME_RATE_CAP, "60 fps");
         now.put("Theme", "Classic");
         now.put("Home view", "Grid");
         now.put("Button mapping", "Default");

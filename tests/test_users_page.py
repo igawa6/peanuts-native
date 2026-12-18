@@ -4,7 +4,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 USERS = REPO / 'app/src/main/java/dev/peanuts/users'
@@ -28,8 +33,8 @@ class AlwaysSaysWhatItDoes(unittest.TestCase):
     checked on the JVM above). The texts say so: the switch's line and the Who's playing? setting name both questions"""
 
     def setUp(self):
-        self.activity = (USERS / 'WhoPlaysActivity.java').read_text(encoding='utf-8')
-        self.page = (USERS / 'UsersPage.java').read_text(encoding='utf-8')
+        self.activity = with_labels((USERS / 'WhoPlaysActivity.java').read_text(encoding='utf-8'))
+        self.page = with_labels((USERS / 'UsersPage.java').read_text(encoding='utf-8'))
 
     def test_always_is_dont_ask(self):
         play = self.activity[self.activity.index('private void play()'):]
@@ -40,7 +45,7 @@ class AlwaysSaysWhatItDoes(unittest.TestCase):
         self.assertNotIn('"Skips this question when the app opens"', self.activity)
 
     def test_the_setting_names_both_questions(self):
-        self.assertIn('return "Asks when the app opens and before games from shortcuts";', self.page)
+        self.assertIn('return AppText.display(a, "Asks when the app opens and before games from shortcuts");', self.page)
         self.assertIn('{"Ask when the app opens and before games from shortcuts or frontends", "Don\'t ask"}', self.page)
 
     def test_the_question_for_one_game_keeps_its_own_line(self):
@@ -116,7 +121,7 @@ class OneScreen(unittest.TestCase):
     def test_the_box_is_on_the_page(self):
         users = (USERS / 'UsersPage.java').read_text(encoding='utf-8')
         self.assertIn('View focus = wide ? cardsAndBox() : list();', users)   # a wide screen: cards and the box under them; a phone: the list, the chosen one open
-        for button in ('"Change picture"', '"Rename"', '"Show saves"', '"Switch to " + u.name', '"Remove user"'):
+        for button in ('"Change picture"', '"Rename"', '"Show saves"', 'AppText.display(a, "Switch to") + " " + u.name', '"Remove user"'):
             self.assertIn(button, users[users.index('private View box(UsersPort.User u)'):users.index('private void buttons(')])
         who = (USERS / 'WhoPlaysActivity.java').read_text(encoding='utf-8')
         self.assertIn('col.addView(alwaysHolder, alp);', who)   # Always under the cards, on every screen

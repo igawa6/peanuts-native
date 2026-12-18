@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="ui_seconds">
+        <item quantity="one">%1$s second</item>
+        <item quantity="other">%1$s seconds</item>
+    </plurals>
+    <plurals name="ui_saves">
+        <item quantity="one">%1$s save</item>
+        <item quantity="other">%1$s saves</item>
+    </plurals>
+    <plurals name="ui_miis">
+        <item quantity="one">%1$s Mii, shared by every user</item>
+        <item quantity="other">%1$s Miis, shared by every user</item>
+    </plurals>
+    <plurals name="ui_found">
+        <item quantity="one">%1$s game found</item>
+        <item quantity="other">%1$s games found</item>
+    </plurals>
+    <plurals name="ui_scanning">
+        <item quantity="one">Looking in %1$s folder…</item>
+        <item quantity="other">Looking in %1$s folders…</item>
+    </plurals>
+    <plurals name="ui_scanned">
+        <item quantity="one">Done: %1$s game in your library. Tap to read the folders again.</item>
+        <item quantity="other">Done: %1$s games in your library. Tap to read the folders again.</item>
+    </plurals>
+    <plurals name="ui_cheats">
+        <item quantity="one">%1$s cheat</item>
+        <item quantity="other">%1$s cheats</item>
+    </plurals>
+    <plurals name="ui_mods">
+        <item quantity="one">%1$s mod</item>
+        <item quantity="other">%1$s mods</item>
+    </plurals>
+    <plurals name="ui_files">
+        <item quantity="one">%1$s file</item>
+        <item quantity="other">%1$s files</item>
+    </plurals>
+    <plurals name="ui_groups">
+        <item quantity="one">%1$s group</item>
+        <item quantity="other">%1$s groups</item>
+    </plurals>
+    <plurals name="ui_remove_items">
+        <item quantity="one">Remove %1$s item?</item>
+        <item quantity="other">Remove %1$s items?</item>
+    </plurals>
+    <plurals name="ui_phone_problems">
+        <item quantity="one">%1$s phone problem</item>
+        <item quantity="other">%1$s phone problems</item>
+    </plurals>
+    <plurals name="ui_miis_in_file">
+        <item quantity="one">%2$s holds %1$s Mii.</item>
+        <item quantity="other">%2$s holds %1$s Miis.</item>
+    </plurals>
+</resources>

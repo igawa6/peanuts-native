@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -183,7 +185,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) downX[0] = -1;
             return true;
         });
-        handle.setContentDescription("Open the in-game panel");
+        handle.setId(R.id.panel_handle);
+        handle.setContentDescription(ui(GameActivity.this, R.string.screens_open_the_in_game_panel));
         handle.setOnClickListener(v -> panel.open());   // TalkBack's double tap
         root.addView(handle, root.indexOfChild(panel), new FrameLayout.LayoutParams(Math.round(20 * dp), Math.round(140 * dp), Gravity.END | Gravity.TOP));
         // Auto with a gamepad connected, or Off: the handle goes with the controls (Back or a gamepad's Home button opens the panel)
@@ -194,7 +197,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // Paused (pause(): the in-game panel's Pause, or the screen coming back with pause-on-return on): the game is suspended until a tap, or A / Start on a gamepad.
         // Under the panel and its handle, so Stop stays reachable
         pausedView = new TextView(this);
-        pausedView.setText("Paused\n\nTap to continue  (A or Start on a gamepad)");
+        pausedView.setText(ui(GameActivity.this, R.string.screens_paused_tap_to_continue_a_or));
         pausedView.setTextColor(Color.WHITE);
         pausedView.setTextSize(22);
         pausedView.setGravity(Gravity.CENTER);
@@ -222,7 +225,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         else if (saved == null) start();
         else {
             String why = ExitWatch.restoredCause(this);   // what Android said about the end, told here once (the launcher does not tell it again)
-            fail("The game was stopped while it was in the background (Android ended its process)." + (why != null ? " " + why : "") + " Unsaved progress is lost; start it again from the launcher.");
+            fail(ui(GameActivity.this, R.string.screens_the_game_was_stopped_while_it, (why != null ? " " + why : "")));
         }
     }
 
@@ -391,7 +394,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Boolean shown = dev.peanuts.companion.Companion.toggleScreen(this);
         if (shown == null) return;
         if (rootView != null) rootView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
-        dev.peanuts.ui.Popups.info(this, shown ? "Second screen back. Four-finger tap to hide it." : "Second screen hidden. Four-finger tap to show it.", "second-screen");   // PEANUTS: a pop-up over the game, not a toast
+        dev.peanuts.ui.Popups.info(this, shown ? ui(GameActivity.this, R.string.screens_second_screen_back_four_finger_tap) : ui(GameActivity.this, R.string.screens_second_screen_hidden_four_finger_tap), "second-screen");   // PEANUTS: a pop-up over the game, not a toast
     }
 
     /**
@@ -580,16 +583,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         File app = AppStorage.save(this, id), old = Prefs.oldSaveDefault(game, id);
         if (Prefs.migratedFrom(this, id) != null) return app;
         SaveMigrate.Result r = SaveMigrate.migrate(old, app);
-        String into = SaveStore.same(app, AppStorage.appSave(this, id)) ? "the app's storage" : "your saves folder";
+        String into = SaveStore.same(app, AppStorage.appSave(this, id)) ? ui(GameActivity.this, R.string.screens_the_apps_storage) : ui(GameActivity.this, R.string.screens_your_saves_folder);
         switch (r.state) {
             case COPIED:
                 Prefs.migratedFrom(this, id, old.getPath());
                 saveNote = "copied once from " + old + " (" + r.copied.files + " files, " + SaveStore.size(r.copied.bytes) + ", checked); that folder is kept as it was";
-                dev.peanuts.ui.Toasts.makeText(this, "Your save was copied into " + into + " (" + app + "). The old folder " + old + " is kept as it was.", Toast.LENGTH_LONG).show();
+                dev.peanuts.ui.Toasts.makeText(this, ui(GameActivity.this, R.string.screens_your_save_was_copied_into_the, into, app, old), Toast.LENGTH_LONG).show();
                 return app;
             case FAILED:
                 saveNote = "not copied into " + into + " (" + r.message + "): this start plays the save in " + old + "; the next start tries again";
-                dev.peanuts.ui.Toasts.makeText(this, "Your save could not be copied into " + into + " (" + r.message + "). This start plays it where it is, " + old + ".", Toast.LENGTH_LONG).show();
+                dev.peanuts.ui.Toasts.makeText(this, ui(GameActivity.this, R.string.screens_your_save_could_not_be_copied, into, r.message, old), Toast.LENGTH_LONG).show();
                 return old;
             default:   // the app has a save already, or there is none to copy
                 return app;
@@ -621,7 +624,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 throw new IOException("Your save could not be backed up (" + why + "), so the game does not start without its code mods: it could write over the save you made with them. "
                         + "Back up saves on the game's Saves tab, or wait for the build with mods.");
             note = "not backed up before the first start after an update or a pack change (" + why + ")";
-            dev.peanuts.ui.Toasts.makeText(this, "Your save could not be backed up before the first start after an update or a pack change: " + why, Toast.LENGTH_LONG).show();
+            dev.peanuts.ui.Toasts.makeText(this, ui(GameActivity.this, R.string.screens_your_save_could_not_be_backed, why), Toast.LENGTH_LONG).show();
         }
         saveNote = saveNote == null ? note : saveNote + "; " + note;
     }
@@ -846,7 +849,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         String[] denv = Readiness.gameEnv(genv, PROTECTED);
         readinessEnv = denv.length;
         probedChoice = probedChoice(denv, id);
-        overlay.setText(getIntent().getStringExtra("name") + ": checking this phone's GPU…");
+        overlay.setText(ui(GameActivity.this, R.string.screens_checking_this_phones_gpu, getIntent().getStringExtra("name")));
         final boolean[] answered = {false};
         Runnable decide = () -> {   // on the UI thread, once: with the facts, or without them after READINESS_WAIT_MS
             if (answered[0] || isFinishing()) return;
@@ -896,7 +899,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         try { Files.write(new File(getExternalFilesDir(null), "readiness-" + id + ".txt").toPath(), report.getBytes(StandardCharsets.UTF_8)); } catch (IOException ignored) { /* the screen's report leaves it out */ }
         readinessDone = true;
         List<Readiness.Check> fails = Readiness.of(l, Readiness.Status.FAIL), warns = Readiness.of(l, Readiness.Status.WARNING);
-        String gpu = "GPU: " + Readiness.gpu(f) + "\nMemory: " + f.get("ram_gib") + " GiB as Android reports it.";
+        String gpu = ui(GameActivity.this, R.string.screens_gpu_memory_gib_as_android_reports, Readiness.gpu(f), f.get("ram_gib"));
         // The notice is short (what is missing, by name); Details has each item's sentence, the GPU and Copy report
         if (!fails.isEmpty()) {
             if (dev.peanuts.build.ShaderCapture.active(this)) { fail(readinessLine); return; }   // PEANUTS: report preparation failure to Build, no Play prompt
@@ -912,13 +915,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             boolean android12 = Build.VERSION.SDK_INT < 33 && Readiness.failed(fails, "android.sdk");
             if (android12) m.append(android12Note(custom));   // PEANUTS
             else if (placed && dev.peanuts.ui.MaliDriver.arm(f)) m.append(dev.peanuts.ui.MaliDriver.advice(drv == null ? null : drv.label(), f));   // PEANUTS: on Mali a PanVK build with placed maps, never System (#262)
-            else if (placed && drv == null && !custom) m.append(".\n\nThis GPU's own driver has no placed memory maps, so nothing is drawn: the screen stays black while the game runs. "
-                    + "The custom drivers the app can install are for Adreno GPUs only, so this phone cannot draw the game yet.");
-            else if (placed) m.append(".\n\nWith this GPU driver (").append(drv == null ? "System" : drv.label()).append(") nothing is drawn: the screen stays black while the game runs. ")
-                    .append(drv == null ? "Pick a custom driver that has placed memory maps" : "Pick System (the phone's own driver)")
-                    .append(" in Settings › GPU driver, or in this game's Game settings.");
-            else m.append(custom ? ".\n\nThe game may stop or draw wrongly. A custom GPU driver (Settings › GPU driver) may help." : ".\n\nThe game may stop or draw wrongly.");
-            readinessDialog("Not ready for this game", m.toString(), details(fails, warns, gpu), report, placed ? "Start anyway (black screen)" : "Try anyway", true);
+            else if (placed && drv == null && !custom) m.append(ui(GameActivity.this, R.string.screens_this_gpus_own_driver_has_no));
+            else if (placed) m.append(ui(GameActivity.this, R.string.screens_with_this_gpu_driver)).append(drv == null ? "System" : drv.label()).append(ui(GameActivity.this, R.string.screens_nothing_is_drawn_the_screen_stays))
+                    .append(drv == null ? ui(GameActivity.this, R.string.screens_pick_a_custom_driver_that_has) : ui(GameActivity.this, R.string.screens_pick_system_the_phones_own_driver))
+                    .append(ui(GameActivity.this, R.string.screens_in_settings_gpu_driver_or_in));
+            else m.append(custom ? ui(GameActivity.this, R.string.screens_the_game_may_stop_or_draw) : ui(GameActivity.this, R.string.screens_the_game_may_stop_or_draw_2));
+            readinessDialog(ui(GameActivity.this, R.string.screens_not_ready_for_this_game), m.toString(), details(fails, warns, gpu), report, placed ? ui(GameActivity.this, R.string.screens_start_anyway_black_screen) : ui(GameActivity.this, R.string.home_try_anyway), true);
         } else {   // warnings only ("Ready, with limits"): no notice at the start, it stopped every start; the log has the line (readinessLine) and Settings › Readiness check the details
             start();
         }
@@ -955,12 +957,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void readinessDialog(String title, String msg, String details, String report, String go, boolean required) {
         String id = titleId();
         android.widget.CheckBox again = required ? null : new android.widget.CheckBox(this);
-        AlertDialog.Builder b = new dev.peanuts.ui.Sheet(this).setTitle(title).setCancelable(false).setNeutralButton("Details", null);
+        AlertDialog.Builder b = new dev.peanuts.ui.Sheet(this).setTitle(title).setCancelable(false).setNeutralButton(ui(GameActivity.this, R.string.label_details), null);
         if (again == null) b.setMessage(msg);
         else {
             dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(this);   // Sheet scrolls it: a short screen with several warnings still reaches the box
-            box.text(msg + "\n\nDetails are also in Settings › Readiness check.");
-            again.setText("Don't show this again");
+            box.text(ui(GameActivity.this, R.string.screens_details_are_also_in_settings_readiness, msg));
+            again.setText(ui(GameActivity.this, R.string.screens_dont_show_this_again));
             box.group(again);
             b.setView(box);
         }
@@ -970,11 +972,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             triedAnyway = required;
             start();
         });
-        b.setNegativeButton("Back", (d, w) -> end());
+        b.setNegativeButton(ui(GameActivity.this, R.string.look_back), (d, w) -> end());
         AlertDialog d = b.create();
         // Details opens over the notice and keeps it open; Copy report there keeps Details open
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-            AlertDialog dd = new dev.peanuts.ui.Sheet(this).setTitle("Readiness check").setMessage(details).setPositiveButton("Close", null).setNeutralButton("Copy report", null).create();
+            AlertDialog dd = new dev.peanuts.ui.Sheet(this).setTitle(ui(GameActivity.this, R.string.setting_help_readiness_check_title)).setMessage(details).setPositiveButton(ui(GameActivity.this, R.string.look_close), null).setNeutralButton(ui(GameActivity.this, R.string.screens_copy_report), null).create();
             dd.setOnShowListener(y -> dd.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(u -> ReadinessActivity.copy(this, report)));
             dd.show();
         }));
@@ -1350,8 +1352,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private void fail(String why) {
         if (dev.peanuts.build.ShaderCapture.active(this)) { dev.peanuts.build.ShaderCapture.failure(this, why); end(); return; }   // PEANUTS: Build owns preparation errors
-        new dev.peanuts.ui.Sheet(this).setTitle("Cannot start " + getIntent().getStringExtra("name")).setMessage(why)
-                .setPositiveButton("OK", (d, w) -> end()).setCancelable(false).show();
+        new dev.peanuts.ui.Sheet(this).setTitle(ui(GameActivity.this, R.string.screens_cannot_start, getIntent().getStringExtra("name"))).setMessage(why)
+                .setPositiveButton(ui(GameActivity.this, R.string.label_ok), (d, w) -> end()).setCancelable(false).show();
     }
 
     private void end() {
@@ -1400,9 +1402,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onNewIntent(i);
         String want = i.getStringExtra("title_id"), have = getIntent().getStringExtra("title_id");
         if (want == null || want.equals(have)) return;
-        new dev.peanuts.ui.Sheet(this).setTitle(getIntent().getStringExtra("name") + " is running")
-                .setMessage("Stop it first (the in-game panel › Stop the game), then start " + i.getStringExtra("name") + ". One game runs at a time.")
-                .setPositiveButton("OK", null).show();
+        new dev.peanuts.ui.Sheet(this).setTitle(ui(GameActivity.this, R.string.screens_is_running, getIntent().getStringExtra("name")))
+                .setMessage(ui(GameActivity.this, R.string.screens_stop_it_first_the_in_game, i.getStringExtra("name")))
+                .setPositiveButton(ui(GameActivity.this, R.string.label_ok), null).show();
     }
 
     // ---- The save's lock (SaveStore.Lock on <save>.lock): taken before the save is recovered and kept while this process lives, so a backup or restore of this save
@@ -1731,8 +1733,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             }
             @Override public int[] caps() { return Prefs.limited(titleId()) ? FrameRateCaps.menu() : FrameRateCaps.targetMenu(); }
             @Override public String capLabel(int v) {   // short, for a button: paceLabel without its "(experimental)", which capNote says once
-                if (Prefs.limited(titleId())) return v == FrameRateCaps.GAME_OWNED ? "Game owned" : (v <= 0 ? 60 : v) + " fps";
-                return v == 0 ? "Game owned" : v + " fps";
+                if (Prefs.limited(titleId())) return v == FrameRateCaps.GAME_OWNED ? ui(GameActivity.this, R.string.game_game_owned) : ui(GameActivity.this, R.string.game_fps, (v <= 0 ? 60 : v));
+                return v == 0 ? ui(GameActivity.this, R.string.game_game_owned) : ui(GameActivity.this, R.string.game_fps, v);
             }
             // PEANUTS: the caps the in-game panel enables (Prefs.offeredCaps: the frame limits this display shows, else the rates the host holds now): every cap was
             // offered here before, 90 and 120 refused by the host and 45 and 40 read back as 30 (fps cap audit, 2026-11-24)
@@ -1774,7 +1776,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             @Override public boolean heldForHeat() { return GameActivity.heldForHeat(); }   // PEANUTS
             @Override public String frameGen() {   // PEANUTS: the stats page's frame generation pill and pop-up, the in-game panel's settings (Lsfg)
                 if (!BuildConfig.NX_LSFG || !Lsfg.privateCopy(act).isFile()) return null;
-                return !Lsfg.on(act, titleId()) ? "FG off" : Lsfg.target(act) > 0 ? "FG " + Lsfg.target(act) : "FG " + Lsfg.multiplier(act) + "\u00D7";
+                return !Lsfg.on(act, titleId()) ? ui(GameActivity.this, R.string.screens_fg_off) : Lsfg.target(act) > 0 ? ui(GameActivity.this, R.string.screens_fg, Lsfg.target(act)) : ui(GameActivity.this, R.string.screens_fg_2, Lsfg.multiplier(act));
             }
             @Override public float frameGenShown() { float[] r = new float[6]; return Native.fps(r) && r[3] == 1 ? r[1] : Float.NaN; }
             @Override public Runnable frameGenRows(LinearLayout box) {
@@ -1788,12 +1790,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (!Prefs.limited(titleId())) return null;
                 int v = cap();
                 boolean pending = fpsRestartRequired(v) || (v == FrameRateCaps.GAME_OWNED) != gameOwnedAtStart();
-                String restart = pending ? "Restart the game to apply " + Prefs.paceLabel(v) + ". " : "";
+                String restart = pending ? ui(GameActivity.this, R.string.screens_restart_the_game_to_apply_2, Prefs.paceLabel(v)) : "";
                 // PEANUTS: "Above 60 fps is experimental" only where something above 60 is offered; the display's limit when it greys a cap or holds a stored one lower
-                String high = FrameRateCaps.above60(Prefs.paceOffered(act, titleId())) ? "Above 60 fps is experimental. " : "";
+                String high = FrameRateCaps.above60(Prefs.paceOffered(act, titleId())) ? ui(GameActivity.this, R.string.screens_above_60_fps_is_experimental) : "";
                 String runs = Prefs.screenRunsNote(act, titleId()), why = Prefs.screenNote(act, titleId());
                 if (fpsVariantMissing) restart = Prefs.FPS_VARIANT_MISSING + " " + restart;   // PEANUTS: the cap's variant is not in the build (Profile.fpsVariant)
-                return restart + (runs != null ? runs + " " : why != null ? why + " " : "") + high + "Switching to or from Game owned applies on the next start.";
+                return restart + (runs != null ? runs + " " : why != null ? why + " " : "") + high + ui(GameActivity.this, R.string.screens_switching_to_or_from_game_owned_2);
             }
         };
     }
@@ -1802,7 +1804,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private String frameGenNow() {
         String st = Native.frameGenStatus();
         int sp = st.indexOf(' ');
-        return dev.peanuts.smooth.DevView.frameGen(this, st, "Now: " + (sp > 0 ? st.substring(sp + 1) : st));
+        return dev.peanuts.smooth.DevView.frameGen(this, st, ui(GameActivity.this, R.string.screens_now, (sp > 0 ? st.substring(sp + 1) : st)));
     }
 
     /**
@@ -1835,10 +1837,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (Prefs.panelHinted(this)) return;
         Prefs.panelHinted(this, true);
         int how = Prefs.panelPad(this);
-        String pad = how == PadPanel.OPEN_OFF ? "" : how == PadPanel.OPEN_HOME ? "\nController: press Home" : how == PadPanel.OPEN_MINUS_PLUS ? "\nController: hold − and +"
-                : "\nController: press Home, or hold − and +";
+        String pad = how == PadPanel.OPEN_OFF ? "" : how == PadPanel.OPEN_HOME ? ui(GameActivity.this, R.string.screens_controller_press_home) : how == PadPanel.OPEN_MINUS_PLUS ? ui(GameActivity.this, R.string.screens_controller_hold_and)
+                : ui(GameActivity.this, R.string.screens_controller_press_home_or_hold_and);
         TextView h = new TextView(this);
-        h.setText("Menu: swipe in from the right edge, or press Back" + pad);
+        h.setText(ui(GameActivity.this, R.string.screens_menu_swipe_in_from_the_right, pad));
         h.setTextColor(Color.WHITE);
         h.setTextSize(14);
         float dp = getResources().getDisplayMetrics().density;

@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.view.View;
@@ -81,10 +83,10 @@ public final class ModKitUi {
         if (s.port == null) return null;
         String id = titleId.toUpperCase(Locale.ROOT);
         if (s.raw != null || s.old != null) {
-            if (s.update == null) return row.make("Its mod kit needs a newer Peanuts Native.", null);
-            return shut(chip(a, row.make(s.raw != null ? "Made for another version of the game. Version " + s.update.version + " converts it, without adding it again."
-                    : "Converted without its mod kit's record. Add the mod's own download once more to get version " + s.update.version + " and its updates.",
-                    Haptics.on(Haptics.Word.TICK, v -> { if (s.raw != null) act.convert(s.raw); else act.again(s.old); })), s.raw != null ? "Convert" : "Add again"), enabled);
+            if (s.update == null) return row.make(ui(a, R.string.build_its_mod_kit_needs_a_newer), null);
+            return shut(chip(a, row.make(s.raw != null ? ui(a, R.string.build_made_for_another_version_of_the, s.update.version)
+                    : ui(a, R.string.build_converted_without_its_mod_kits_record, s.update.version),
+                    Haptics.on(Haptics.Word.TICK, v -> { if (s.raw != null) act.convert(s.raw); else act.again(s.old); })), s.raw != null ? ui(a, R.string.build_convert) : ui(a, R.string.build_add_again)), enabled);
         }
         View.OnClickListener tap = Haptics.on(Haptics.Word.TICK, v -> whatsNew(a, id, m.name, s, act::change));
         String date = KitsUi.day(ModKits.date(a, id, s.port, s.version)), now = s.version + (date == null ? "" : ", " + date);
@@ -92,8 +94,8 @@ public final class ModKitUi {
         if (s.update != null) {
             String line = "";
             for (KitNotes.Note n : ModKits.notes(a, id, s.port)) if (n.version.equals(s.update.version) && !n.kind.equals(KitNotes.ABOUT)) { line = " " + n.text; break; }
-            r = chip(a, row.make(s.update.version + " is ready." + line, tap), "Update");
-        } else r = row.make(now + (s.newer != null ? ". Version " + s.newer.version + " needs a newer Peanuts Native." : ". What's new"), tap);
+            r = chip(a, row.make(ui(a, R.string.build_is_ready, s.update.version, line), tap), ui(a, R.string.label_update_2));
+        } else r = row.make(now + (s.newer != null ? ui(a, R.string.build_version_needs_a_newer_peanuts_native, s.newer.version) : ui(a, R.string.build_whats_new)), tap);
         return shut(r, enabled);
     }
 
@@ -123,13 +125,13 @@ public final class ModKitUi {
             String v = notes.get(from).version;
             for (to = from; to < notes.size() && notes.get(to).version.equals(v); ) to++;
             ModKits.Kit k = ModKits.find(a, titleId, s.port, v);
-            wrap.group(KitsUi.version(a, v + (v.equals(s.version) ? ", in use" : k != null && !k.runs() ? ", needs a newer Peanuts Native" : ""), k == null ? null : KitsUi.day(k.date),
+            wrap.group(KitsUi.version(a, v + (v.equals(s.version) ? ui(a, R.string.build_in_use) : k != null && !k.runs() ? ui(a, R.string.build_needs_a_newer_peanuts_native) : ""), k == null ? null : KitsUi.day(k.date),
                     notes.subList(from, to), true));
         }
-        if (notes.isEmpty()) wrap.text("No notes for this mod kit yet.");
-        android.app.AlertDialog.Builder d = PUi.sheet(a, "What's new in " + name, wrap).setNegativeButton(s.update != null ? "Later" : "Close", null);
-        if (s.update != null) d.setPositiveButton("Update to " + s.update.version, Feel.confirm((x, w) -> change.accept(s.update)));
-        if (s.back != null) d.setNeutralButton("Go back to " + s.back.version, Feel.confirm((x, w) -> change.accept(s.back)));
+        if (notes.isEmpty()) wrap.text(ui(a, R.string.build_no_notes_for_this_mod_kit));
+        android.app.AlertDialog.Builder d = PUi.sheet(a, ui(a, R.string.build_whats_new_in, name), wrap).setNegativeButton(s.update != null ? ui(a, R.string.label_later) : ui(a, R.string.look_close), null);
+        if (s.update != null) d.setPositiveButton(ui(a, R.string.build_update_to, s.update.version), Feel.confirm((x, w) -> change.accept(s.update)));
+        if (s.back != null) d.setNeutralButton(ui(a, R.string.build_go_back_to, s.back.version), Feel.confirm((x, w) -> change.accept(s.back)));
         d.show();
     }
 }

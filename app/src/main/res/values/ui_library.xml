@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_checking">Checking your built games: %1$d of %2$d</string>
+    <string name="library_checking_game">%1$s, %2$s</string>
+    <string name="library_not_queued">Not queued: %1$s. Open the game page to check a missing file, an untested version or a new import.</string>
+    <string name="library_making_game">making the game</string>
+    <string name="library_installing_companion">installing the dual-screen companion</string>
+    <string name="library_importing_game">importing the game</string>
+    <string name="library_background">. The build goes on if you leave the app.</string>
+    <string name="library_queued">Queued</string>
+    <string name="library_queued_position">Queued, %1$s</string>
+    <string name="library_position">%1$s of %2$s</string>
+    <string name="library_found">Found %1$s.</string>
+    <string name="library_supported">" This app supports %1$s."</string>
+    <string name="library_cracked_one">%1$s peanut cracked</string>
+    <string name="library_summary_label">"%1$s: "</string>
+    <string name="library_first_folders">Add folders for %1$s.</string>
+    <string name="library_more_folders">%1$s. As many as you like.</string>
+    <string name="library_copying_progress">Copying the firmware zip, %1$s</string>
+    <string name="library_zip_failed">Firmware not added: could not copy the zip (%1$s)</string>
+    <string name="library_firmware_failed">Firmware not added: %1$s%2$s</string>
+</resources>

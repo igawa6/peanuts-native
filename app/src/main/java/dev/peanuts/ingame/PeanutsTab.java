@@ -1,5 +1,8 @@
 package dev.peanuts.ingame;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -67,7 +70,7 @@ public final class PeanutsTab extends LinearLayout {
         addView(sessionCard(a));
 
         // Battery target (#477)
-        addView(head(a, "Battery target", null));
+        addView(head(a, ui(a, R.string.screens_battery_target), null));
         RadioGroup prof = new RadioGroup(a);
         for (int i = 0; i < Power.NAMES.length; i++) { RadioButton b = new RadioButton(a); b.setId(7100 + i); b.setText(Power.NAMES[i]); prof.addView(b); }
         int p = Power.profile(a);
@@ -77,7 +80,7 @@ public final class PeanutsTab extends LinearLayout {
         notNow.setVisibility(GONE);
         addView(notNow);
         prof.setOnCheckedChangeListener((g, id) -> { String why = Power.profile(a, id - 7100); notNow.setText(why); notNow.setVisibility(why == null ? GONE : VISIBLE); });
-        LinearLayout goalRow = valueRow(a, "Play for");
+        LinearLayout goalRow = valueRow(a, ui(a, R.string.screens_play_for));
         TextView goalValue = (TextView) goalRow.getChildAt(1);
         SeekBar goal = new SeekBar(a);
         goal.setMax(Power.GOALS.length - 1);
@@ -96,26 +99,26 @@ public final class PeanutsTab extends LinearLayout {
         TextView powerLine = note(a, Power.line(a));
         addView(powerLine);
         live.add(() -> powerLine.setText(Power.line(a)));
-        addView(note(a, "Battery target sets the frame rate cap, as Performance does, and keeps it for this game. With a time to play for, Peanuts moves the cap a step down or up every 30 seconds so the battery lasts, for this session."));
+        addView(note(a, ui(a, R.string.screens_battery_target_sets_the_frame_rate)));
 
         // The bottom screen, while the game shows Peanuts' own page there (no companion has it)
         if (dev.peanuts.ui.GameScreen.playing()) {
-            addView(head(a, "Bottom screen", null));
+            addView(head(a, ui(a, R.string.setting_screens_bottom_screen_title), null));
             RadioGroup page = new RadioGroup(a);
             String[] pages = {dev.peanuts.PeanutsPrefs.GAMES_STATS, dev.peanuts.PeanutsPrefs.GAMES_COVER, dev.peanuts.PeanutsPrefs.GAMES_OFF};
-            String[] names = {"Stats", "Cover", "Off"};
+            String[] names = {ui(a, R.string.label_stats), ui(a, R.string.game_cover), ui(a, R.string.setting_off)};
             for (int i = 0; i < pages.length; i++) { RadioButton b = new RadioButton(a); b.setId(7200 + i); b.setText(names[i]); page.addView(b); }
             int cur = java.util.Arrays.asList(pages).indexOf(dev.peanuts.ui.GameScreen.page(a));
             page.check(7200 + Math.max(0, cur));
             page.setOnCheckedChangeListener((gr, id) -> dev.peanuts.ui.GameScreen.page(a, pages[id - 7200]));
             addView(page);
-            addView(note(a, "For this game, at once and at its next starts. Off keeps the bottom screen black, which saves battery."));
+            addView(note(a, ui(a, R.string.screens_for_this_game_at_once_and)));
         }
 
         // Save guard (beta)
-        addView(head(a, "Save guard", "Beta"));
+        addView(head(a, ui(a, R.string.screens_save_guard), ui(a, R.string.build_beta)));
         CheckBox guard = new CheckBox(a);
-        guard.setText("Back up each time the game saves");
+        guard.setText(ui(a, R.string.screens_back_up_each_time_the_game));
         guard.setChecked(h.guardOn());
         addView(guard);
         TextView guardLine = note(a, guardText(h));
@@ -125,9 +128,9 @@ public final class PeanutsTab extends LinearLayout {
         live.add(() -> guardLine.setText(guardText(h)));
 
         // Smoother next start (experimental)
-        addView(head(a, "Smoother next start", "Experimental"));
+        addView(head(a, ui(a, R.string.screens_smoother_next_start), ui(a, R.string.label_experimental)));
         CheckBox learn = new CheckBox(a);
-        learn.setText("Learn shaders while playing");
+        learn.setText(ui(a, R.string.screens_learn_shaders_while_playing));
         learn.setChecked(ShaderWatch.on(a, tid));
         addView(learn);
         TextView learnLine = note(a, learnText(a, tid));
@@ -136,7 +139,7 @@ public final class PeanutsTab extends LinearLayout {
         live.add(() -> learnLine.setText(learnText(a, tid)));
 
         // The session report
-        addView(head(a, "Session report", null));
+        addView(head(a, ui(a, R.string.screens_session_report), null));
         addView(report(a, tid));
 
         refresh();
@@ -171,7 +174,7 @@ public final class PeanutsTab extends LinearLayout {
         top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(VERTICAL);
-        col.addView(label(a, "THIS SESSION"));
+        col.addView(label(a, ui(a, R.string.screens_this_session)));
         TextView played = text(a, 20, Look.TEXT, true);
         col.addView(played);
         top.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -195,19 +198,19 @@ public final class PeanutsTab extends LinearLayout {
             played.setText(GameStats.duration((int) (Session.playedMs() / 60000)));
             long total = dev.peanuts.ui.Cracked.total(a);
             count.setText(String.format(Locale.getDefault(), "%,d", total));
-            nuts.setContentDescription(total + " peanuts cracked");
+            nuts.setContentDescription(ui(a, R.string.home_peanuts_cracked, total));
             float f = Session.fps(), l = Session.low1(), w = Session.watts();
             fps[0].setText(Float.isNaN(f) ? NONE : String.format(Locale.ROOT, "%.0f", f));
             fps[1].setText(Float.isNaN(l) ? "" : String.format(Locale.ROOT, "1%% low %.0f", l));
-            pow[0].setText(Session.charging() ? "Charging" : Float.isNaN(w) ? NONE : String.format(Locale.ROOT, "%.1f W", w));
+            pow[0].setText(Session.charging() ? ui(a, R.string.screens_charging) : Float.isNaN(w) ? NONE : String.format(Locale.ROOT, "%.1f W", w));
             float avg = Session.average(true, 150);   // the last five minutes
             pow[1].setText(Float.isNaN(avg) ? "" : String.format(Locale.ROOT, "%.1f W average", avg));
             int lv = Session.level(), left = Session.minutesLeft();
             bat[0].setText(lv < 0 ? NONE : lv + " %");
-            bat[1].setText(left > 0 ? GameStats.duration(left) + " left" : "");
+            bat[1].setText(left > 0 ? ui(a, R.string.screens_left, GameStats.duration(left)) : "");
             int s = Session.soc(), pk = Session.socPeak();
             soc[0].setText(s == dev.peanuts.overlay.SocTemp.NONE ? NONE : s + " °C");
-            soc[1].setText(pk == Integer.MIN_VALUE ? "" : "peak " + pk);
+            soc[1].setText(pk == Integer.MIN_VALUE ? "" : ui(a, R.string.screens_peak_2, pk));
         });
         return card;
     }
@@ -236,7 +239,7 @@ public final class PeanutsTab extends LinearLayout {
         LinearLayout tiles = new LinearLayout(a);
         tiles.setOrientation(HORIZONTAL);
         tiles.setPadding(0, Look.dp(a, 8), 0, 0);
-        TextView[] avg = tile(a, tiles, "AVERAGE"), pow = tile(a, tiles, "POWER"), peak = tile(a, tiles, "PEAK");
+        TextView[] avg = tile(a, tiles, "AVERAGE"), pow = tile(a, tiles, "POWER"), peak = tile(a, tiles, ui(a, R.string.screens_peak_3));
         card.addView(tiles);
         TextView facts = text(a, 12, Look.QUIET, false);
         facts.setPadding(0, Look.dp(a, 6), 0, Look.dp(a, 8));
@@ -244,22 +247,22 @@ public final class PeanutsTab extends LinearLayout {
         card.addView(facts);
         LinearLayout buttons = new LinearLayout(a);
         buttons.setOrientation(HORIZONTAL);
-        TextView export = button(a, "Export", true), share = button(a, "Share", false);
+        TextView export = button(a, ui(a, R.string.screens_export), true), share = button(a, ui(a, R.string.build_share), false);
         // Export: the report's file (JSON, for tools and an issue); Share: its text (a chat, a comment)
         export.setOnClickListener(v -> {
             File f = Session.save();
-            if (f == null) { dev.peanuts.ui.Toasts.makeText(a, "The report could not be written. Try again in a moment.", Toast.LENGTH_LONG).show(); return; }
+            if (f == null) { dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.screens_the_report_could_not_be_written), Toast.LENGTH_LONG).show(); return; }
             File j = new File(f.getParentFile(), f.getName().replace(".txt", ".json"));
             android.net.Uri u = ReportProvider.uri(a, j);
             Intent send = new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, u)
                     .putExtra(Intent.EXTRA_SUBJECT, "Peanuts session report").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             send.setClipData(android.content.ClipData.newRawUri(j.getName(), u));
-            start(a, Intent.createChooser(send, "Export the session report"));
+            start(a, Intent.createChooser(send, ui(a, R.string.screens_export_the_session_report)));
         });
         share.setOnClickListener(v -> {
             Session.save();
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Session.text()).putExtra(Intent.EXTRA_SUBJECT, "Peanuts session report");
-            start(a, Intent.createChooser(send, "Share the session report"));
+            start(a, Intent.createChooser(send, ui(a, R.string.screens_share_the_session_report)));
         });
         LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(0, Look.dp(a, 38), 1);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, Look.dp(a, 38), 1);
@@ -277,11 +280,11 @@ public final class PeanutsTab extends LinearLayout {
             int pk = Session.socPeak();
             peak[0].setText(pk == Integer.MIN_VALUE ? NONE : pk + " °C");
             int st = ShaderWatch.status(a, tid).stutters;
-            peak[1].setText(st == 1 ? "1 stutter" : st + " stutters");
+            peak[1].setText(st == 1 ? ui(a, R.string.screens_1_stutter) : ui(a, R.string.screens_stutters, st));
             String drv = Session.driverNow(), set = Session.settingsNow();
             StringBuilder s = new StringBuilder();
-            if (drv != null) s.append("GPU driver: ").append(drv);
-            if (set != null && !set.isEmpty()) s.append(s.length() > 0 ? "\n" : "").append("Settings: ").append(set);
+            if (drv != null) s.append(ui(a, R.string.screens_gpu_driver)).append(drv);
+            if (set != null && !set.isEmpty()) s.append(s.length() > 0 ? "\n" : "").append(ui(a, R.string.screens_settings)).append(set);
             facts.setText(s);
             facts.setVisibility(s.length() > 0 ? VISIBLE : GONE);
         });
@@ -314,7 +317,7 @@ public final class PeanutsTab extends LinearLayout {
     }
 
     private static void start(Activity a, Intent i) {
-        try { a.startActivity(i); } catch (RuntimeException e) { dev.peanuts.ui.Toasts.makeText(a, "No app on this device takes it.", android.widget.Toast.LENGTH_LONG).show(); }
+        try { a.startActivity(i); } catch (RuntimeException e) { dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.screens_no_app_on_this_device_takes), android.widget.Toast.LENGTH_LONG).show(); }
     }
 
     // ---- Lines ----
@@ -333,10 +336,10 @@ public final class PeanutsTab extends LinearLayout {
 
     private static String learnText(Context c, String tid) {
         ShaderWatch.Status s = ShaderWatch.status(c, tid);
-        String st = "This session: " + s.stutters + (s.stutters == 1 ? " stutter" : " stutters");
-        if (!ShaderWatch.available(c, tid)) return st + ". Not available for this game yet.";
-        if (!ShaderWatch.on(c, tid)) return st + ". On: the shaders this game uses are made before its next start, so it stutters less.";
-        return st + (s.learned >= 0 ? ", " + s.learned + " shaders learned" : "") + "." + (s.ready > 0 ? " " + s.ready + " are ready for the next start." : "");
+        String st = ui(c, R.string.screens_this_session_2, s.stutters, (s.stutters == 1 ? ui(c, R.string.screens_stutter) : ui(c, R.string.screens_stutters_2)));
+        if (!ShaderWatch.available(c, tid)) return ui(c, R.string.screens_not_available_for_this_game_yet, st);
+        if (!ShaderWatch.on(c, tid)) return ui(c, R.string.screens_on_the_shaders_this_game_uses, st);
+        return st + (s.learned >= 0 ? ui(c, R.string.screens_shaders_learned, s.learned) : "") + "." + (s.ready > 0 ? ui(c, R.string.screens_are_ready_for_the_next_start, s.ready) : "");
     }
 
     // ---- Small views in the panel's conventions (PanelPolish styles them) ----

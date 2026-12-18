@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -43,12 +45,12 @@ final class CoverMarks {
     }
 
     /**
-     * "New" on a game the library saw less than two weeks ago and that was never started (HomeOrder.isNew): a small banana pill at the cover's top left, the
+     * ui(c, R.string.label_new_mark) on a game the library saw less than two weeks ago and that was never started (HomeOrder.isNew): a small banana pill at the cover's top left, the
      * state's mark keeping the top right. Its height is the mark's; an edge in the letter's colour on a letter cover, as the yellow marks have
      */
     static TextView newPill(Context c, int markDp, boolean edged) {
         TextView t = new TextView(c);
-        t.setText("New");
+        t.setText(ui(c, R.string.label_new_mark));
         t.setAllCaps(false);
         t.setTextColor(PUi.col(c, R.color.pn_on_primary));
         t.setTypeface(PUi.face(800));

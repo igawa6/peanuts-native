@@ -3,7 +3,12 @@ manageSpaceActivity), which says what a clear deletes, with the sizes, before An
 get past a setup that did not go on after 0.1.10. The keys, the firmware and the remembered build job stay out of Android's backup and device transfer."""
 import re
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 MAIN = REPO / 'app/src/main'
@@ -33,7 +38,7 @@ class Manifest(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def setUp(self):
-        self.src = PAGE.read_text(encoding='utf-8')
+        self.src = with_labels(PAGE.read_text(encoding='utf-8'))
 
     def test_says_what_goes_before_the_clear(self):
         for folder in ('"saves"', '"save-backups"', '"packs"', '"save"'):

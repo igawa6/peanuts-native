@@ -5,7 +5,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app'
@@ -13,7 +18,7 @@ JAVA = APP / 'src/main/java'
 
 
 def read(p):
-    return Path(p).read_text(encoding='utf-8')
+    return with_labels(Path(p).read_text(encoding='utf-8'))
 
 
 class Wiring(unittest.TestCase):
@@ -85,7 +90,7 @@ class Wiring(unittest.TestCase):
         for glyph in ('\u00b7', '\u2014', '\u2013', '\u2022'):
             self.assertNotIn(glyph, said)
         self.assertIsNone(re.search(r'[\U0001F300-\U0001FAFF☀-➿]', said), 'no emoji')
-        self.assertIn('Extract this', a, 'a RAR or a 7z says what to do')
+        self.assertIn('R.string.extras_peanuts_native_adds_zip_files_extract', a, 'a RAR or a 7z says what to do')
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')

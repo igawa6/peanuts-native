@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.AlertDialog;
 import android.os.Handler;
 import android.os.Looper;
@@ -123,9 +125,9 @@ final class TextInput {
 
         StringBuilder msg = new StringBuilder(r.sub);
         if (!r.guide.isEmpty()) msg.append(msg.length() > 0 ? "\n" : "").append(r.guide);
-        if (min > 0) msg.append(msg.length() > 0 ? "\n" : "").append("At least ").append(min).append(min == 1 ? " character." : " characters.");
-        AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle(r.title.isEmpty() ? "Enter text" : r.title).setView(box)
-                .setPositiveButton("OK", null).setNegativeButton("Cancel", (x, w) -> finish(r, null)).setCancelable(true);
+        if (min > 0) msg.append(msg.length() > 0 ? "\n" : "").append(min == 1 ? ui(a, R.string.game_minimum_one) : ui(a, R.string.game_minimum_chars, min));
+        AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle(r.title.isEmpty() ? ui(a, R.string.game_text_entry) : r.title).setView(box)
+                .setPositiveButton(ui(a, R.string.label_ok), null).setNegativeButton(ui(a, R.string.look_cancel), (x, w) -> finish(r, null)).setCancelable(true);
         if (msg.length() > 0) b.setMessage(msg);
         AlertDialog d = b.create();
         d.setCanceledOnTouchOutside(false);

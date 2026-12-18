@@ -1,5 +1,7 @@
 package dev.peanuts.local;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -97,7 +99,7 @@ public final class PlayTogether {
         title.setAccessibilityHeading(true);
         words.addView(title);
         words.addView(PUi.small(a, LocalText.where(g.name)));
-        PUi.add(words, PUi.chip(a, LdnGames.tested(titleId) ? "Tested" : "Not tested yet"), 6, PUi.wrap());
+        PUi.add(words, PUi.chip(a, LdnGames.tested(titleId) ? ui(a, R.string.extras_tested) : ui(a, R.string.extras_not_tested_yet)), 6, PUi.wrap());
         head.addView(words, PUi.weight());
         box.group(head);
         AlertDialog[] d = new AlertDialog[1];
@@ -391,9 +393,9 @@ public final class PlayTogether {
                 if (a.isFinishing() || !p.d.isShowing()) return;
                 p.busy(false);
                 if (reached) { room(a, g, list, RoomsView.find(list, to.host(), to.port), true, to, closeJoin); return; }
-                AlertDialog q = new dev.peanuts.ui.Sheet(a).setTitle("Couldn't reach the room").setMessage(LocalText.REACH)
+                AlertDialog q = new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.extras_couldnt_reach_the_room)).setMessage(LocalText.REACH)
                         .setPositiveButton(LocalText.TRY_AGAIN, Feel.confirm((x, w) -> probe(a, p, g, to, list, closeJoin)))
-                        .setNeutralButton("Start anyway", (x, w) -> start(a, p, g, to, closeJoin))
+                        .setNeutralButton(ui(a, R.string.home_start_anyway), (x, w) -> start(a, p, g, to, closeJoin))
                         .setNegativeButton(LocalText.BACK, null).create();
                 Feel.dialog(q);
                 LocalPage.keys(q);
@@ -464,8 +466,8 @@ public final class PlayTogether {
                 if (a.isFinishing()) return;
                 p.busy(false);
                 if (!LocalStart.arm(a, g.titleId, join)) {
-                    AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle("The game was not started")
-                            .setMessage(LocalStart.NOT_ARMED.substring(LocalStart.NOT_ARMED.indexOf(". ") + 2)).setNegativeButton("OK", null).create();
+                    AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.extras_the_game_was_not_started))
+                            .setMessage(LocalStart.NOT_ARMED.substring(LocalStart.NOT_ARMED.indexOf(". ") + 2)).setNegativeButton(ui(a, R.string.label_ok), null).create();
                     LocalPage.keys(d);
                     d.show();
                     return;

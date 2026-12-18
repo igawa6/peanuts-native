@@ -29,7 +29,7 @@ def body(text, start):
 class Jvm(unittest.TestCase):
     def test_jvm(self):
         with tempfile.TemporaryDirectory(prefix='settingshelp_') as t:
-            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(UI / 'SettingsSections.java'), str(UI / 'DeviceScreens.java'), str(UI / 'SettingsHelp.java'),
+            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(UI / 'SettingKeys.java'), str(UI / 'SettingsSections.java'), str(UI / 'DeviceScreens.java'), str(UI / 'SettingsHelp.java'),
                             str(APP / 'jvmtest/java/dev/peanuts/ui/SettingsHelpJvmTest.java')], check=True)
             r = subprocess.run(['java', '-cp', t, 'dev.peanuts.ui.SettingsHelpJvmTest'], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -54,7 +54,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('LAUNCH = 3, EXPLAIN = 4', panel)
         self.assertIn('page(explainPage())', panel)
         self.assertIn('e.flip.run();', panel)
-        self.assertIn('"App default: " + e.deflt', panel)
+        self.assertIn('AppText.display(getContext(), "App default") + ": " + e.deflt', panel)
         # a page of the app's own on this display (Paket 3's Users card): its view, built with this display's context, an equal key replaces it in place
         self.assertIn('public java.util.function.Function<android.content.Context, View> view;', screen)
         self.assertIn('v = e.view.apply(getContext());', panel)

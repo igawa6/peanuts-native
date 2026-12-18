@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -58,7 +60,7 @@ final class CrtFilter {
         box.addView(g);
         if (dev.peanuts.companion.CompanionCrt.supported()) {   // the bottom screen's companion page, live (dev.peanuts.companion.CompanionPage follows it)
             android.widget.CheckBox b = new android.widget.CheckBox(c);
-            b.setText("Also on the bottom screen (the companion)");
+            b.setText(ui(c, R.string.game_crt_companion));
             b.setChecked(bottom(c));
             b.setOnCheckedChangeListener((v, on) -> bottom(c, on));
             box.addView(b);

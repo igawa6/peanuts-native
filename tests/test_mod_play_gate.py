@@ -8,7 +8,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 JAVA = REPO / 'app/src/main/java'
@@ -95,7 +100,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn('withoutMods.remove(g0.gameDir)', launch)
 
     def test_play_without_mods_warns_first_and_is_one_start(self):
-        src = MAIN.read_text()
+        src = with_labels(MAIN.read_text())
         ask = method(src, '    private void modsNotReady(Game card, Game g, boolean stale) {')
         self.assertIn('ModsSection.due(', ask)   # the build starts when it is due, as the game's page starts it
         self.assertIn('ModsSection.waitText(', ask)
@@ -141,7 +146,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn('SaveZip.appBackups(appRoot, saveId) : shared', body)   # where Back up saves puts them: Restore saves lists it
 
     def test_mods_section_says_play_waits(self):
-        src = SECTION.read_text()
+        src = with_labels(SECTION.read_text())
         self.assertNotIn('Play starts the game without', src)
         self.assertIn('Until then Play waits for it.', src)
 

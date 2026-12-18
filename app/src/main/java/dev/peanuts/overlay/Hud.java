@@ -1,5 +1,8 @@
 package dev.peanuts.overlay;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -145,30 +148,30 @@ public final class Hud {
             rows.add(h);
         }
         float low = n >= 10 ? FrameStats.onePercentLowFps(frames, n) : Float.NaN;
-        if (low1 && !Float.isNaN(low)) rows.add(row(0, "1% low", fmt("%.0f", low), -1, FrameStats.lowLevel(low, target)));
-        if (ft) rows.add(row(0, "Frame", fmt("%.1f ms", rate[2]), -1, pace));
+        if (low1 && !Float.isNaN(low)) rows.add(row(0, ui(c, R.string.screens_1_low), fmt("%.0f", low), -1, FrameStats.lowLevel(low, target)));
+        if (ft) rows.add(row(0, ui(c, R.string.home_frame), fmt("%.1f ms", rate[2]), -1, pace));
         if (has.test("gpu")) {
             String gpuVal = gpuText(rate[5], fresh);
             if (!gpuVal.isEmpty()) rows.add(row(0, "GPU", gpuVal, -1, 0));
         }
         // the main cluster's clock cap (Overlay.mainCap), not its load: never coloured, as a cap is not a fault (the fps, frame and graph show when it slows the game)
-        if (has.test("cpu") && !Float.isNaN(cap)) rows.add(row(0, "CPU clock", fmt("%.0f%%", cap * 100f), -1, 0));
+        if (has.test("cpu") && !Float.isNaN(cap)) rows.add(row(0, ui(c, R.string.screens_cpu_clock), fmt("%.0f%%", cap * 100f), -1, 0));
         if (has.test("soc")) {
             int t = SocTemp.celsius();
-            if (t != SocZones.NONE) rows.add(row(1, "Temp", t + "°", IconSpan.TEMP, t >= SocTemp.HOT ? 2 : t >= 70 ? 1 : 0));
+            if (t != SocZones.NONE) rows.add(row(1, ui(c, R.string.screens_temp), t + "°", IconSpan.TEMP, t >= SocTemp.HOT ? 2 : t >= 70 ? 1 : 0));
         }
         if (has.test("power")) {
             float w = power(c, charging);
-            if (!Float.isNaN(w)) rows.add(row(1, "Power", (charging ? "+" : "") + fmt("%.1f W", w), IconSpan.POWER, 0));
+            if (!Float.isNaN(w)) rows.add(row(1, ui(c, R.string.screens_power), (charging ? "+" : "") + fmt("%.1f W", w), IconSpan.POWER, 0));
         }
         if (has.test("battery") && batLevel >= 0) {
             int lv = FrameStats.batteryLevel(batTemp);   // the battery's own temperature shows only when it is the problem, as in the pill
-            rows.add(row(1, "Battery", (lv > 0 && !Float.isNaN(batTemp) ? fmt("%.0f° ", batTemp) : "") + batLevel + "%", IconSpan.BATTERY, lv));
+            rows.add(row(1, ui(c, R.string.screens_battery), (lv > 0 && !Float.isNaN(batTemp) ? fmt("%.0f° ", batTemp) : "") + batLevel + "%", IconSpan.BATTERY, lv));
         }
         if (has.test("memory")) {
             // Game: the app's own resident memory; RAM: the phone's used / total (" low" when it runs short)
-            if (rss >= 0) rows.add(row(1, "Game", fmt("%.1f GB", rss / GIB), IconSpan.GAME, 0));
-            if (memTotal > 0) rows.add(row(1, "RAM", fmt("%.1f / %.1f GB", (memTotal - memAvail) / GIB, memTotal / GIB) + (memLow ? " low" : ""), IconSpan.RAM,
+            if (rss >= 0) rows.add(row(1, ui(c, R.string.label_game), fmt("%.1f GB", rss / GIB), IconSpan.GAME, 0));
+            if (memTotal > 0) rows.add(row(1, ui(c, R.string.screens_ram), fmt("%.1f / %.1f GB", (memTotal - memAvail) / GIB, memTotal / GIB) + (memLow ? ui(c, R.string.screens_low) : ""), IconSpan.RAM,
                     FrameStats.ramLevel(memTotal - memAvail, memTotal, memLow)));
         }
         String drv = driver;

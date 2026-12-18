@@ -1,5 +1,8 @@
 package dev.peanuts.ui;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Handler;
@@ -63,7 +66,7 @@ public final class CompanionVersions {
     private void show() {
         box = new Sheet.Body(act);
         render();
-        dialog = PUi.sheet(act, "Versions", box).setNegativeButton("Close", null).create();
+        dialog = PUi.sheet(act, ui(act, R.string.screens_versions), box).setNegativeButton(ui(act, R.string.look_close), null).create();
         dialog.setOnDismissListener(d -> { if (onClose != null) onClose.run(); });
         dialog.show();
         load();
@@ -118,7 +121,7 @@ public final class CompanionVersions {
             main.post(() -> {
                 gameName = fname; root = fr; packageName = fpkg2; knownBuildId = fbuild; versions = fv; localVersions = flv; activeVersion = factive; activeVerified = fverified; loadError = ferr;
                 loading = false;
-                if (dialog != null) Sheet.title(dialog, PUi.joined("Versions", gameName));
+                if (dialog != null) Sheet.title(dialog, PUi.joined(ui(act, R.string.screens_versions), gameName));
                 render();
             });
         }, "peanuts-companion-versions").start();
@@ -159,13 +162,13 @@ public final class CompanionVersions {
             box.group(bar);
             return;
         }
-        if (loadError != null && versions.isEmpty()) { box.text("The catalog could not be loaded. Check the connection, then open it again."); return; }
-        if (root == null) { box.text("Build the game first. Its companion is installed next to the build."); return; }
-        if (versions.isEmpty()) { box.text("No dual-screen companion for this game yet."); return; }
-        box.group(PUi.small(act, busy ? busyText : PUi.joined(versions.size() + (versions.size() == 1 ? " version" : " versions"), "newest first")));
+        if (loadError != null && versions.isEmpty()) { box.text(ui(act, R.string.screens_the_catalog_could_not_be_loaded)); return; }
+        if (root == null) { box.text(ui(act, R.string.screens_build_the_game_first_its_companion)); return; }
+        if (versions.isEmpty()) { box.text(ui(act, R.string.screens_no_dual_screen_companion_for_this)); return; }
+        box.group(PUi.small(act, busy ? busyText : PUi.joined(versions.size() + (versions.size() == 1 ? ui(act, R.string.screens_version) : ui(act, R.string.screens_versions_2)), ui(act, R.string.screens_newest_first))));
         if (activeVersion != null) {
             LinearLayout actions = PUi.row(act);
-            android.widget.Button removeBtn = PUi.button(act, "Remove companion", PUi.Kind.QUIET, v -> removeCompanion());
+            android.widget.Button removeBtn = PUi.button(act, ui(act, R.string.screens_remove_companion), PUi.Kind.QUIET, v -> removeCompanion());
             removeBtn.setEnabled(!busy);
             actions.addView(removeBtn, PUi.wrap());
             box.group(actions);
@@ -178,8 +181,8 @@ public final class CompanionVersions {
         boolean isActive = item.version.equals(activeVersion);
         boolean isLocal = localVersions.contains(item.version);
         boolean installable = isLocal || (item.sha256 != null || item.sha256Url != null);   // Found in review: a digest-less release is refused by Installer anyway; grey it out here too rather than let the user hit the error
-        String state = isActive ? (activeVerified ? "Installed and verified. " : "Installed, not verified. ")
-                : !installable ? "No checksum, so it cannot be installed. " : isLocal ? "On this device. " : "";
+        String state = isActive ? (activeVerified ? ui(act, R.string.screens_installed_and_verified) : ui(act, R.string.screens_installed_not_verified))
+                : !installable ? ui(act, R.string.screens_no_checksum_so_it_cannot_be) : isLocal ? ui(act, R.string.screens_on_this_device) : "";
         String line = state + (item.date.isEmpty() ? "" : day(item.date, "d MMM yyyy") + ", ") + size(item.size) + ".";
         String summary = CompanionNotes.summary(item.notes);
         PUi.Setting s = new PUi.Setting(act, "", item.version, v -> showVersion(item));
@@ -191,7 +194,7 @@ public final class CompanionVersions {
             b.setEnabled(!busy && installable);
             s.view.addView(b);
             if (isLocal) {
-                android.widget.Button forget = PUi.button(act, "Forget", PUi.Kind.QUIET, v -> forget(item));
+                android.widget.Button forget = PUi.button(act, ui(act, R.string.screens_forget), PUi.Kind.QUIET, v -> forget(item));
                 forget.setEnabled(!busy);
                 s.view.addView(forget);
             }
@@ -200,7 +203,7 @@ public final class CompanionVersions {
     }
 
     /** A version's button: Install with none installed, else Roll back to an older one or Switch to a newer one */
-    private String label(CompanionPort.Item item) { return activeVersion == null ? "Install" : isOlderThanActive(item.version) ? "Roll back" : "Switch to"; }
+    private String label(CompanionPort.Item item) { return activeVersion == null ? ui(act, R.string.build_install) : isOlderThanActive(item.version) ? ui(act, R.string.screens_roll_back) : ui(act, R.string.label_switch_to); }
 
     /** True when version is older than the installed one (Roll back's label), false when newer or equal (Switch to's) */
     private boolean isOlderThanActive(String version) { return activeVersion != null && CompanionPort.compareVersions(version, activeVersion) < 0; }
@@ -221,7 +224,7 @@ public final class CompanionVersions {
         Sheet.Body page = new Sheet.Body(act);
         LinearLayout notes = page.group(PUi.card(act));   // what is new first; the details stay small below it
         String body = CompanionNotes.body(item.notes);
-        if (body.isEmpty()) notes.addView(PUi.small(act, "This release has no notes."));
+        if (body.isEmpty()) notes.addView(PUi.small(act, ui(act, R.string.build_this_release_has_no_notes)));
         else {
             notes.setPadding(PUi.dp(act, 8), PUi.dp(act, 8), PUi.dp(act, 8), PUi.dp(act, 8));   // the text's own focus ring sits inside
             notes.addView(GitHubTextStyle.view(act, body));
@@ -229,12 +232,12 @@ public final class CompanionVersions {
         LinearLayout facts = page.group(new LinearLayout(act));
         facts.setOrientation(LinearLayout.VERTICAL);
         String game = CompanionNotes.gameVersion(item.notes);
-        if (!game.isEmpty()) fact(facts, "Game version", game);
-        if (!item.date.isEmpty()) fact(facts, "Released", day(item.date, "d MMMM yyyy"));
-        fact(facts, "Size", size(item.size));
-        fact(facts, "Checksum", isActive ? (activeVerified ? "Verified" : "Not verified, an older version of this app installed it")
-                : installable ? "Checked before it installs" : "None published, so it cannot be installed");
-        AlertDialog.Builder b = PUi.sheet(act, "Version " + item.version, page).setNegativeButton("Close", null);
+        if (!game.isEmpty()) fact(facts, ui(act, R.string.screens_game_version), game);
+        if (!item.date.isEmpty()) fact(facts, ui(act, R.string.screens_released), day(item.date, "d MMMM yyyy"));
+        fact(facts, ui(act, R.string.screens_size), size(item.size));
+        fact(facts, ui(act, R.string.screens_checksum), isActive ? (activeVerified ? ui(act, R.string.screens_verified) : ui(act, R.string.screens_not_verified_an_older_version_of))
+                : installable ? ui(act, R.string.screens_checked_before_it_installs) : ui(act, R.string.screens_none_published_so_it_cannot_be));
+        AlertDialog.Builder b = PUi.sheet(act, ui(act, R.string.home_version, item.version), page).setNegativeButton(ui(act, R.string.look_close), null);
         if (!isActive && installable && !busy) b.setPositiveButton(label(item), (d, w) -> install(item, isLocal));
         b.show();
     }
@@ -252,7 +255,7 @@ public final class CompanionVersions {
 
     private void install(CompanionPort.Item item, boolean isLocal) {
         if (busy) return;
-        busy = true; busyText = isLocal ? "Switching to " + item.version + "…" : "Downloading " + item.version + "…";
+        busy = true; busyText = isLocal ? ui(act, R.string.screens_switching_to, item.version) : ui(act, R.string.build_downloading_2, item.version);
         lastProgressRenderAt = 0;
         render();
         new Thread(() -> {
@@ -266,7 +269,7 @@ public final class CompanionVersions {
                     boolean last = total > 0 && done >= total;
                     if (!last && now - lastProgressRenderAt < 250) return;   // Found in review: throttle to ~4 Hz, not every single chunk
                     lastProgressRenderAt = now;
-                    main.post(() -> { busyText = (what.equals("download") ? "Downloading " : what.equals("verify") ? "Verifying " : "Installing ") + item.version + (total > 0 ? " " + (done * 100 / total) + " %" : "") + "…"; render(); });
+                    main.post(() -> { busyText = (what.equals("download") ? ui(act, R.string.screens_downloading) : what.equals("verify") ? ui(act, R.string.screens_verifying) : ui(act, R.string.screens_installing)) + item.version + (total > 0 ? " " + (done * 100 / total) + " %" : "") + "…"; render(); });
                 }, knownBuildId, act);
             } catch (IOException | RuntimeException e) { err = e.getMessage() == null ? e.toString() : e.getMessage(); }
             final String ferr = err; final String fwarning = warning;
@@ -275,17 +278,17 @@ public final class CompanionVersions {
                 busy = false;
                 refreshLocalState();
                 Haptics.play(act.getWindow().getDecorView(), ferr != null ? Haptics.Word.REJECT : Haptics.Word.CLICK);   // the install or switch ended: refused, or done
-                if (ferr != null) Toasts.makeText(act, "Failed: " + ferr, Toast.LENGTH_LONG).show();
-                else if (fwarning != null) new Sheet(act).setTitle(item.version + " is active").setMessage(fwarning).setPositiveButton("OK", null).show();
-                else Toasts.makeText(act, item.version + " is active. It loads at the game's next start.", Toast.LENGTH_LONG).show();
+                if (ferr != null) Toasts.makeText(act, ui(act, R.string.screens_failed, ferr), Toast.LENGTH_LONG).show();
+                else if (fwarning != null) new Sheet(act).setTitle(ui(act, R.string.screens_is_active, item.version)).setMessage(fwarning).setPositiveButton(ui(act, R.string.label_ok), null).show();
+                else Toasts.makeText(act, ui(act, R.string.screens_is_active_it_loads_at_the, item.version), Toast.LENGTH_LONG).show();
                 render();
             });
         }, "peanuts-companion-switch").start();
     }
 
     private void forget(CompanionPort.Item item) {
-        PUi.confirmDanger(act, "Forget " + item.version + "?", "Its files are deleted from this device. It can be downloaded again from the catalog.", "Forget", () -> {
-            busy = true; busyText = "Removing " + item.version + "…";
+        PUi.confirmDanger(act, ui(act, R.string.screens_forget_2, item.version), ui(act, R.string.screens_its_files_are_deleted_from_this), ui(act, R.string.screens_forget), () -> {
+            busy = true; busyText = ui(act, R.string.screens_removing, item.version);
             render();
             new Thread(() -> {   // Found in review: a recursive delete, off the main thread like every other disk operation here
                 String err = null;
@@ -293,7 +296,7 @@ public final class CompanionVersions {
                 final String ferr = err;
                 main.post(() -> {
                     busy = false;
-                    if (ferr != null) Toasts.makeText(act, "Could not forget it: " + ferr, Toast.LENGTH_LONG).show();
+                    if (ferr != null) Toasts.makeText(act, ui(act, R.string.screens_could_not_forget_it, ferr), Toast.LENGTH_LONG).show();
                     refreshLocalState();
                     render();
                 });
@@ -302,8 +305,8 @@ public final class CompanionVersions {
     }
 
     private void removeCompanion() {
-        PUi.confirmDanger(act, "Remove the companion?", gameName + "'s companion (every version on this device) is deleted. The catalog can install it again. The game and its saves stay.", "Remove", () -> {
-            busy = true; busyText = "Removing the companion…";
+        PUi.confirmDanger(act, ui(act, R.string.screens_remove_the_companion), ui(act, R.string.screens_s_companion_every_version_on_this, gameName), ui(act, R.string.cheats_remove), () -> {
+            busy = true; busyText = ui(act, R.string.screens_removing_the_companion);
             render();
             new Thread(() -> {   // Found in review: off the main thread
                 String err = null;
@@ -311,7 +314,7 @@ public final class CompanionVersions {
                 final String ferr = err;
                 main.post(() -> {
                     busy = false;
-                    if (ferr != null) Toasts.makeText(act, "Failed: " + ferr, Toast.LENGTH_LONG).show();
+                    if (ferr != null) Toasts.makeText(act, ui(act, R.string.screens_failed, ferr), Toast.LENGTH_LONG).show();
                     refreshLocalState();
                     render();
                 });

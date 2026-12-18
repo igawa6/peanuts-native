@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_device_language">跟隨裝置語言（%1$s）</string>
+    <string name="ui_overlay_items">已開啟 %1$s / %2$s 項</string>
+    <string name="ui_whats_new">%1$s 版更新內容</string>
+    <string name="ui_release_only">%1$s · 僅限正式版</string>
+    <string name="ui_firmware_source">韌體來源：%1$s</string>
+    <string name="ui_on_detail">已開啟 · %1$s</string>
+</resources>
