@@ -343,15 +343,15 @@ class PrReady(unittest.TestCase):
         code, must, out = self.run_it()
         self.assertEqual(code, 1, out)
         self.assertIn(f'{gid}/README.md: missing game note', must)
-        self.write(f'{gid}/README.md', '# Test\n\n## Status\n\nPlays on AYN Thor at 60 fps.\n\n## Open\n\n- Device checks are still to do.\n')
+        self.write(f'{gid}/README.md', '# Test\n<!-- games table row: sdk=9.3.0 | engine=Its own engine -->\n\n## Status\n\nPlays on AYN Thor at 60 fps.\n\n## Open\n\n- Device checks are still to do.\n')
         self.commit('contradictory note')
         code, must, out = self.run_it()
         self.assertEqual(code, 1, out)
         self.assertIn('Status says the game plays while Open still lists device checks', must)
-        self.write(f'{gid}/README.md', '# Test\n\n## Status\n\nPlays on AYN Thor with Turnip at 60 fps.\n\n## Open\n\n- Qualcomm system driver not tested.\n')
+        self.write(f'{gid}/README.md', '# Test\n<!-- games table row: sdk=9.3.0 | engine=Its own engine -->\n\n## Status\n\nPlays on AYN Thor with Turnip at 60 fps.\n\n## Open\n\n- Qualcomm system driver not tested.\n')
         self.commit('consistent note')
         self.assertEqual(self.run_it()[0], 0)
-        self.write(f'{gid}/README.md', '# Test\n\n## Status\n\nProvisional; not yet tested on a device.\n\n## Open\n\n- Not yet tested on a device.\n')
+        self.write(f'{gid}/README.md', '# Test\n<!-- games table row: sdk=9.3.0 | engine=Its own engine -->\n\n## Status\n\nProvisional; not yet tested on a device.\n\n## Open\n\n- Not yet tested on a device.\n')
         self.commit('provisional note')
         self.assertEqual(self.run_it()[0], 0)
 
@@ -834,11 +834,39 @@ class PrReady(unittest.TestCase):
         self.assertEqual(code, 0, out)   # the note's games table row line is enough
         self.write('games/README.md', table(row))
         self.commit('its row by hand')
-        self.assertIn('owned: games/README.md: the games table is written by scripts/games_table.py', self.run_it()[1])
+        self.assertIn('owned: games/README.md: this pull request changes the games table, which scripts/games_table.py writes', self.run_it()[1])
         self.git('reset', '-q', '--hard', 'HEAD~1')
         self.write('games/README.md', table('').replace('keys\n', 'keys and a new key\n'))
         self.commit('the hand-written part')
-        self.assertNotIn('games table is written', self.run_it()[2])
+        self.assertNotIn('changes the games table', self.run_it()[2])
+        self.git('reset', '-q', '--hard', 'HEAD~1')
+        generated = row.replace('| 1.0.0 |', '| 1.0.0 (base) |')
+        self.write('games/README.md', table(generated))
+        self.commit('its row as games_table.py writes it')   # a contributor who ran the script: sent back, as games_table.py --check-pr does
+        code, must, out = self.run_it()
+        self.assertEqual((code, must.count('this pull request changes the games table'), must.count('games_table.py --check-pr')), (1, 1, 0), out)   # once: owned, not docs too
+        self.assertIn('git checkout origin/dev -- games/README.md', must)
+        self.git('reset', '-q', '--hard', 'HEAD~1')
+        self.git('branch', '-f', 'base', 'HEAD')   # the game landed; dev's table lacks its row
+        self.write('games/README.md', table(generated))
+        self.commit('a maintainer\'s refresh')
+        self.assertEqual(self.run_it()[0], 0)
+        self.write('games/README.md', table(generated).replace('keys\n', 'keys and a new key\n'))
+        self.commit('a refresh and another edit')
+        self.assertIn('changes the games table', self.run_it()[1])
+
+    def test_a_new_note_names_its_sdk(self):
+        self.new_game()
+        note = 'games/0100ACD0163D0000/README.md'
+        self.write(note, (self.repo / note).read_text(encoding='utf-8').replace('sdk=12.3.0', 'sdk=?'))
+        self.commit('a new game without its SDK')
+        code, must, out = self.run_it()
+        self.assertEqual(code, 1, out)
+        self.assertIn('README.md: sdk=? in its games table row line: a new game gives its SDK version', must)
+        self.git('branch', '-f', 'base', 'HEAD')   # an older note keeps it
+        self.write(note, (self.repo / note).read_text(encoding='utf-8') + '\nMore found.\n')
+        self.commit('the note grows')
+        self.assertEqual(self.run_it()[0], 0)
 
     def test_guessed_rows_of_a_new_profile(self):
         gid = '0100ACD0163D0000'

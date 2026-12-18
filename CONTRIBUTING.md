@@ -64,6 +64,8 @@ Before you open it
 - One game per pull request. Any engine change (a host, renderer, rewriter, shader-tool, launcher, tool or table change: every file that is not the game's own, docs or a test) goes in its own pull request first. If your profile needs it, write "Depends on: #<n>" and keep the profile a draft until that one lands.
 - Touch only `games/<title ID>/`. Do not edit the games table in `games/README.md`: it is generated (`scripts/games_table.py`) from your profile and the line
   `<!-- games table row: sdk=<SDK> | engine=<engine> -->` under the title of your note, and a maintainer writes it after the landing.
+  An older pull request that added its row by hand: rebase on `dev`, keep dev's games table (`git checkout origin/dev -- games/README.md`), and add
+  the note's line (or run `python3 scripts/games_table.py --adopt`, which writes it from your row, then restore dev's table).
 - Switch 1 games only. A game that needs a network sign-in to reach play cannot be supported, since Peanuts is always offline.
 
 Never in the pull request
