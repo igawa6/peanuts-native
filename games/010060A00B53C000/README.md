@@ -1,5 +1,6 @@
 <!-- PEANUTS: a new profile, made in Peanuts from the NSP script's provisional one and run on Android only -->
 # Broforce (`010060A00B53C000`)
+<!-- games table row: sdk=5.4.0 | engine=Unity 2017.4.7f1 IL2CPP, FMOD | comment=PEANUTS: a Peanuts profile, run on Android only -->
 
 Update 1.1.3167 (v327680) over the base game, SDK 5.4.0, on NVN. A Unity 2017.4.7f1 game (Free Lives; published by Devolver Digital), IL2CPP, with FMOD for audio. Modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`. The profile is the NSP script's provisional one with `mem_used` set ([What it needs](#what-it-needs)). Only this update is registered in the profile; the update holds the whole RomFS.
 
@@ -24,7 +25,7 @@ Not run on the Mac or an iPhone: everything below is from Android ([Tested on An
 
 ## Tested on Android
 
-The test app with this profile only (`-PnxGames=010060A00B53C000`), the pack made on a Mac from the `.nup` of the base and the update; the build IDs are the `build` row's (`main` `e6f75241…`, `subsdk0` `41097c43…`, `sdk` `26ffb122…`). Of what a readiness row could ask for, it needs shader draw parameters (380 vertex modules) (`packer/library_caps.py` on the v327680 Android library, 764 modules: 380 vertex, 372 pixel, 12 compute); 1 compute module uses subgroup ballot, shuffle and vote; no module uses more than Vulkan's minimum shared memory.
+The test app with this profile only (`-PnxGames=010060A00B53C000`), the pack made on a Mac from the `.nup` of the base and the update; the build IDs are the `build` row's (`main` `e6f75241…`, `subsdk0` `41097c43…`, `sdk` `26ffb122…`). Of what a readiness row could ask for, it needs shader draw parameters (380 vertex modules) (`tools/library_caps.py` on the v327680 Android library, 764 modules: 380 vertex, 372 pixel, 12 compute); 1 compute module uses subgroup ballot, shuffle and vote; no module uses more than Vulkan's minimum shared memory.
 
 | Device | Driver | Readiness | Result |
 |---|---|---|---|

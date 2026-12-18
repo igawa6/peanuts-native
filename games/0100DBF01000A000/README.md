@@ -1,4 +1,5 @@
 # Burnout Paradise Remastered (`0100DBF01000A000`)
+<!-- games table row: sdk=9.3.0 | engine=Criterion's engine (Stellar Entertainment port) -->
 
 Base game 1.0.0 (v0), SDK 9.3.0. Criterion's engine (ported by Stellar Entertainment, as [Need for Speed: Hot Pursuit Remastered](../010029B0118E8000/README.md)) on NVN, with Criterion's Bundle 2 files (`.BNDL`, `.BIN`, `.BUNDLE`) and MP4 movies (NintendoSDK_movie). Modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`.
 
@@ -24,7 +25,7 @@ With a user picture and the 376 shaders (from the bundle rewritten into the layo
 
 - RomFS: 8,152 files, 3.96 GB: Criterion's Bundle 2 files (2,882, all version 2: vehicles, wheels, the world, `GUIAPT`, `SHADERS.BNDL`), streamed sound (`.sns`), Lua scripts and five MP4 movies (`VIDEOS/`).
 - `shader_split.py` with this pull request: 376 shaders (192 pixel, 184 vertex): 138 whole GLSLC outputs in `main` and 238 from `SHADERS.BNDL`, whose 337 resources hold 242 GLSLC outputs (type 0x12, block 1). `shader_files.tsv`: `SHADERS.BNDL`. Full split 11.4 s, targeted split 0.9 s (x86-64 Linux, WSL2); the four tables of the two are the same, byte for byte, and the profile's.
-- Version 2 of Bundle 2 has three blocks (offsets at +0x18, flags at +0x24) and 0x40-byte entries; `dev`'s reader takes four blocks and 0x50-byte entries for both versions, so it refuses every one of the 2,882 bundles (#2045). `packer/ssr_bnd2_v2.py` claims the version after the tag (the tag is `ssr_bnd2`'s claim), reads that layout, and gives back a bundle that does not hold together in it; all 2,882 of the game's do.
+- Version 2 of Bundle 2 has three blocks (offsets at +0x18, flags at +0x24) and 0x40-byte entries; `dev`'s reader takes four blocks and 0x50-byte entries for both versions, so it refuses every one of the 2,882 bundles (#2045). `packer/formats/ssr_bnd2_v2.py` claims the version after the tag (the tag is `ssr_bnd2`'s claim), reads that layout, and gives back a bundle that does not hold together in it; all 2,882 of the game's do.
 
 ## Frame rate
 

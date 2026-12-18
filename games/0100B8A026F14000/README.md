@@ -1,4 +1,5 @@
 # FINAL FANTASY RESONANCE, Asian release (`0100B8A026F14000`)
+<!-- games table row: name=FINAL FANTASY RESONANCE, Asian release | sdk=20.5.17 | engine=Unreal Engine 5.6.1 -->
 
 Update 1.0.1 (v65536), SDK 20.5.17, Unreal Engine 5.6.1, NVN and CRIWARE sound/movies. This is the regional build described as HK/Chinese in [PR #126](https://github.com/seedds/nxnative/pull/126) and [PR #304](https://github.com/seedds/nxnative/pull/304), and Korean in [PR #289](https://github.com/seedds/nxnative/pull/289). All three register the same title ID and `main` build, `b7f965b9d7227db8e29f04e84ea7331b`; they need one profile. Language is selected separately (`ko`, `zh-Hant` or `zh-Hans`). The [JP release's note](../0100606026F12000/README.md) describes the shared engine and mechanisms.
 
@@ -20,7 +21,7 @@ The regional `main` needs no registration of its own: the rewriter finds its all
 
 The profile retains #126's package/index ordering. All three submissions contain the same **73,496 stage/key entries** (9,253 vertex, 61,305 pixel, 2,934 compute and four geometry); #126 and #304 maps are byte-identical, and all three shader-pair tables are byte-identical. #289 orders its `#IO` extraction sources differently, so its package/index rows must not be spliced into this map. Shader facts and prewarm entries are keyed by shader hash and can be retained independently of that ordering.
 
-The shader libraries are the same engine-global and game-material libraries described in the JP note's [files section](../0100606026F12000/README.md#files): 3,542 + 70,702 shaders, extracted from IoStore through the game's own Oodle service. #289 records two type-8 library chunks and 5,919 type-9 shader groups. Its [`pso_manifest.tsv`](pso_manifest.tsv) contributes 191 shader, 111 render-pipeline and 47 compute-pipeline seeds from its Mac route. The serialized render keys still have the current 432-byte layout; shader keys refer to the retained map. These are recorded seeds, not a claim of newly measured prepare time.
+The shader libraries are the same engine-global and game-material libraries described in the JP note's [files section](../0100606026F12000/README.md#files): 3,542 + 70,702 shaders, extracted from IoStore through the game's own Oodle service. #289 records two type-8 library chunks and 5,919 type-9 shader groups. Its `pso_manifest.tsv` contributes 191 shader, 111 render-pipeline and 47 compute-pipeline seeds from its Mac route. The serialized render keys still have the current 432-byte layout; shader keys refer to the retained map. These are recorded seeds, not a claim of newly measured prepare time.
 
 The update tag is normalized to `v65536`, as used by the NSP script and #289. #126/#304 called this same module build `v1`; the display version remains 1.0.1. The earlier 73,488-shader figure in #126's description is superseded by the complete map's 73,496 entries.
 

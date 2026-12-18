@@ -1,5 +1,6 @@
 <!-- PEANUTS: a new profile, made in Peanuts from the NSP script's provisional one and run on Android only -->
 # Pepper Grinder (`0100B98019068000`)
+<!-- games table row: sdk=16.2.4 | engine=Construct 2 game on MP2 Games' runtime (Chowdren) | comment=PEANUTS: a Peanuts profile, run on Android only -->
 
 Update 1.0.4 (v262144) over the base game, SDK 16.2.4, on NVN. A Construct 2 game (Ahr Ech; published by Devolver Digital) on MP2 Games' Switch runtime, Chowdren: the game's events are compiled to C++ (`main` names `Chowdren` and `Made with Construct 2`), with the runtime's own audio (`ChowdrenAudio`) through AudioOut. Modules `main` and `sdk`. The same runtime as [Baba Is You](../01002CD00A51C000/README.md) (Clickteam Fusion there), and its files are laid out the same way: one `Assets.dat` in the RomFS root holds the assets and the shaders. The profile is the NSP script's provisional one with the shader group and `mem_used` set ([What it needs](#what-it-needs)). Only this update is registered in the profile.
 
@@ -25,7 +26,7 @@ Not run on the Mac or an iPhone: everything below is from Android ([Tested on An
 
 ## Tested on Android
 
-The test app with this profile only (`-PnxGames=0100B98019068000`), the pack made on a Mac from the `.nup` of the base and the update; the build IDs are the `build` row's (`main` `04585a35…`, `sdk` `12f16103…`). The rewrite cuts nothing in `main`; `sdk` gets the two node-area cuts its build already has in [`sdk_patches.py`](../../packer/sdk_patches.py) (`12f16103…`, Brain Memory Training Academy's and Unicorn Overlord's), with no change to that file. Of what a readiness row could ask for, it needs shader draw parameters (2 vertex modules) (`packer/library_caps.py` on the v262144 Android library, 21 modules: 2 vertex, 19 pixel); no module uses more than Vulkan's minimum shared memory.
+The test app with this profile only (`-PnxGames=0100B98019068000`), the pack made on a Mac from the `.nup` of the base and the update; the build IDs are the `build` row's (`main` `04585a35…`, `sdk` `12f16103…`). The rewrite cuts nothing in `main`; `sdk` gets the two node-area cuts its build already has in [`sdk_patches.py`](../../packer/sdk_patches.py) (`12f16103…`, Brain Memory Training Academy's and Unicorn Overlord's), with no change to that file. Of what a readiness row could ask for, it needs shader draw parameters (2 vertex modules) (`tools/library_caps.py` on the v262144 Android library, 21 modules: 2 vertex, 19 pixel); no module uses more than Vulkan's minimum shared memory.
 
 | Device | Driver | Readiness | Result |
 |---|---|---|---|

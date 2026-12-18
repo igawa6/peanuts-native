@@ -1,4 +1,5 @@
 # Dead Cells (`0100646009FBE000`)
+<!-- games table row: sdk=13.3.5 | engine=Heaps / HashLink (HL/C) -->
 
 Update 1.25.0 (v3014656; the title shows version 35, "The End Is Near") over the base game, SDK 13.3.5. Motion Twin's game on Heaps and HashLink, its Haxe code compiled to C (HL/C) in `main`, with its own NVN driver (`nx.nvn.NvnDriver`) on NVN 55.15. Modules `main`, `subsdk0` (GLSLC) and `sdk`. The five DLC NSPs are licences only. It runs on the Mac at 60 fps with sound and saves. An unsigned IPA has not been built; iOS is untested.
 
@@ -28,7 +29,7 @@ Headless on the Apple M6, with `DM_KEYS`-style presses through `DM_CTL`:
 
 On the release list from 0.1.10 (`release/release-titles.txt`, so in the default APK), with no readiness row.
 
-The test app with this profile only (`-PnxGames=0100646009FBE000`), the pack made on a Mac from the `.nup` of the base, the update and the five DLC; the build IDs are the `build` row's (`main` `6e35ee0a…`, `subsdk0` `c366dfa3…`, `sdk` `3644a676…`). The rewrite cuts nothing in `main`; `sdk` gets the SDK-wide function-matched cuts. All 1,262 shaders translate and pass `spirv-val` (Vulkan 1.3); the library is 7.9 MB. Of what a readiness row could ask for, it needs only shader draw parameters: all 85 vertex modules read them (`packer/library_caps.py` on the v3014656 Android library, 1,262 modules: 85 vertex, 1,177 pixel).
+The test app with this profile only (`-PnxGames=0100646009FBE000`), the pack made on a Mac from the `.nup` of the base, the update and the five DLC; the build IDs are the `build` row's (`main` `6e35ee0a…`, `subsdk0` `c366dfa3…`, `sdk` `3644a676…`). The rewrite cuts nothing in `main`; `sdk` gets the SDK-wide function-matched cuts. All 1,262 shaders translate and pass `spirv-val` (Vulkan 1.3); the library is 7.9 MB. Of what a readiness row could ask for, it needs only shader draw parameters: all 85 vertex modules read them (`tools/library_caps.py` on the v3014656 Android library, 1,262 modules: 85 vertex, 1,177 pixel).
 
 | Device | Driver | Readiness | Result |
 |---|---|---|---|
@@ -52,7 +53,7 @@ Every run logs one `[RED] [nvn] shader-code pools: more than 1024 live` line wit
 - <!-- PEANUTS --> **Resolved on Android: kills and later biomes.** A new save played by hand on the Flip 2 reached the final boss. (On the Mac: the attack animation plays and enemies hurt the player, but no run showed an enemy dying: between remote presses the character stands idle, and levels are generated per run, so a blind route does not repeat.)
 - **Yellow-green glow on distant mobs.** Mobs out of the fight draw as soft bright silhouettes (the first zombie in reach had normal colours). `main` names a `switchMobGlow` and the options' `outlineMobs` is off, so it reads as the game's own effect, but it has not been compared with a Switch.
 - **iOS.** Nothing has run on an iPhone. 2.7 GB resident is high for one, so memory is the first thing to watch there.
-- **Prewarm list.** [`pso_manifest.tsv`](pso_manifest.tsv) covers only the route above.
+- **Prewarm list.** `pso_manifest.tsv` covers only the route above.
 - <!-- PEANUTS --> **Android, not checked.** A run killed by Android and resumed; a frame-rate cap other than the game's own 60; phones with less than 7.5 GiB `totalMem`; Qualcomm's own driver on the Flip 2 (it fails the readiness check, so the game was not started).
 - <!-- PEANUTS --> **`[RED] [nvn] shader-code pools: more than 1024 live`.** One line in every Android run, with no visible effect; not looked into.
 
