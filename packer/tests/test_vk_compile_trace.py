@@ -1,4 +1,4 @@
-# PEANUTS: execute the production driver-call wrappers with FPCR and Vulkan entry points stubbed.
+# execute the production driver-call wrappers with FPCR and Vulkan entry points stubbed.
 """Tracing forwards all compile arguments/results and preserves both host and guest FPCR modes."""
 from pathlib import Path
 import shutil

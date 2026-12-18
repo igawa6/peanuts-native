@@ -44,7 +44,7 @@ import java.util.function.Supplier;
  * makes the same bundle (no screen).
  */
 public final class BuildLogUi {
-    /** Save to a folder's file picker; its result comes through LibrarySettings.result (MainActivity's one PEANUTS line for every picker) */
+    /** Save to a folder's file picker; its result comes through LibrarySettings.result (MainActivity's one hook line for every picker) */
     public static final int REQ_SAVE = 71;
     private static final String TAG = "peanuts.build", PREFS = "peanuts_buildlog", SAVE = "_save";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -336,7 +336,7 @@ public final class BuildLogUi {
         }
     }
 
-    // ---- The Prepare card (Ondevice, one PEANUTS line) ----
+    // ---- The Prepare card (Ondevice, one hook line) ----
 
     /**
      * Share log under upstream's Prepare card, shown while its job has failed or is paused. job gives {title ID, name, state} of the card's job, or null

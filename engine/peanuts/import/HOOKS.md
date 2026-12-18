@@ -76,7 +76,7 @@ so the base's damage is named as the base's. A section with a hash type or a lay
 what is read of it), is not checked: the import goes on as before. NCZs are not checked again (`nx_ncz_prepare` hashes them whole).
 A base with no RomFS section (a stub base: Batman: Arkham Knight's has only an ExeFS and a logo) gives its update's patch no base: a patch that carries its
 whole RomFS is checked against its own levels as any patch is, and one with a relocation into the base is refused before the check would read that range
-and call the update damaged (`the update v<n> reads parts of the base game's RomFS, and the base <id> has no RomFS`). <!-- PEANUTS -->
+and call the update damaged (`the update v<n> reads parts of the base game's RomFS, and the base <id> has no RomFS`).
 
 Messages: `<file>: the base game|the update v<n>|the DLC <id> is damaged: <why>` (`title_what`). A container cut short is `nx_nca.c`'s own
 `<file>: <nca> lies outside its file (…): the file is cut off` (#697), unless the NCA is whole though its entry runs past the file's end: its header's own size fits
@@ -89,7 +89,7 @@ LZ4 base with their updates and an add-on import, with and without the base's ow
 every block. Then a file cut short (`nx_nca.c`'s message, #697), a container entry shorter than its NCA, and a byte flipped in a base file the update reads, in a base file the update
 replaced (never read: the import goes through), in the update's RomFS header, in the last byte of a file the update carries, in its main, in the base's first
 hash level, in its fs header, in an LZ4 base's stored bytes and in an add-on: each refused with the file and its role, no `.nup`. Over a base with no RomFS, every block of
-the update's RomFS is checked and a byte flipped in a file it carries is refused as the update's. <!-- PEANUTS --> `nsp_test`, `ncz_test`,
+the update's RomFS is checked and a byte flipped in a file it carries is refused as the update's. `nsp_test`, `ncz_test`,
 `xci_test` and `nup_meta_test` (whose NCA has no hash layers this reader knows) pass as before.
 
 Cost, on an AYN Thor (2026-11-25, `nximport_cli nup` from internal storage, each run after `sync` and a pause): Pokémon Legends: Z-A, the base (4.3 GB),

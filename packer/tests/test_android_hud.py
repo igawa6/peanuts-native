@@ -56,10 +56,10 @@ class Wiring(unittest.TestCase):
         self.assertIn('Bridge.graphBars(bars)', (OV / 'HistogramSpan.java').read_text())
         self.assertIn('Java_dev_peanuts_Bridge_graphBars', (REPO / 'engine' / 'peanuts' / 'peanuts_graph.c').read_text())
         self.assertIn('PILL_BARS = 6, PILL_FRAMES = 20;', (OV / 'Hud.java').read_text())
-        self.assertIn('SECONDARY_SIZE = 1f, GRAPH_SIZE = 1f;', (OV / 'Hud.java').read_text())   # PEANUTS: the pill in the in-game menu's look (#1201)
+        self.assertIn('SECONDARY_SIZE = 1f, GRAPH_SIZE = 1f;', (OV / 'Hud.java').read_text())   # the pill in the in-game menu's look (#1201)
         self.assertIn('new ChipSpan(col)', (OV / 'Hud.java').read_text())
         self.assertIn('view.setBackground(new PillBg(radius));', (OV / 'Hud.java').read_text())
-        self.assertIn('EDGE = dev.peanuts.ingame.Look.HAIRLINE', (OV / 'PillBg.java').read_text())   # PEANUTS: the pill in the in-game menu's look (#1201)
+        self.assertIn('EDGE = dev.peanuts.ingame.Look.HAIRLINE', (OV / 'PillBg.java').read_text())   # the pill in the in-game menu's look (#1201)
 
     def test_graph_hook(self):
         n = (REPO / 'app' / 'src' / 'main' / 'cpp' / 'nxlaunch.c').read_text()
@@ -89,7 +89,7 @@ class Wiring(unittest.TestCase):
         s = (OV / 'HudSettings.java').read_text()
         self.assertIn('if (pill && !on) p.edit().remove("overlay_tag").commit();', s)
         self.assertIn('if ("tag".equals(l[0])) tagBox(p, b, want, pill); else b.setChecked(want);', s)
-        self.assertIn('v -> { p.edit().putString(Hud.STYLE, v).apply(); syncTag(c, p, box); sync[0].run(); }', s)   # PEANUTS: the pill hides the throttle switch (#1201)
+        self.assertIn('v -> { p.edit().putString(Hud.STYLE, v).apply(); syncTag(c, p, box); sync[0].run(); }', s)   # the pill hides the throttle switch (#1201)
         self.assertNotIn('((CheckBox) v).setChecked(Hud.tagOn(c))', s)
 
     def test_pill(self):
@@ -111,16 +111,16 @@ class Wiring(unittest.TestCase):
         self.assertIn('int[] pm = slot == 1 ? dev.peanuts.overlay.Hud.margins(view, h, this.inL, this.inT, this.inR) : null;   // PEANUTS', o)
         self.assertLess(o.index('Hud.margins(view'), o.index('int bw = w + inL + inR, bh = h + inT;'))
         self.assertIn('public static int[] margins(android.view.View view, int h, int l, int t, int r)', h)
-        for k in ('icon(d, IconSpan.TEMP, lv)', 'icon(d, IconSpan.BATTERY, lv)', 'icon(d, IconSpan.RAM, lv)', 'GREY = dev.peanuts.ingame.Look.QUIET, ICON = dev.peanuts.ingame.Look.TEXT'):   # PEANUTS: the pill in the in-game menu's look (#1201)
+        for k in ('icon(d, IconSpan.TEMP, lv)', 'icon(d, IconSpan.BATTERY, lv)', 'icon(d, IconSpan.RAM, lv)', 'GREY = dev.peanuts.ingame.Look.QUIET, ICON = dev.peanuts.ingame.Look.TEXT'):   # the pill in the in-game menu's look (#1201)
             self.assertIn(k, h)
         span = (OV / 'HistogramSpan.java').read_text()
         self.assertIn('{0xFF4CAF50, 0xFFFFC107, 0xFFF44336}', span)
         self.assertIn('PLAIN = 0xFFBDBDBD', span)                       # light grey bars for the pill and the table
         self.assertIn('new HistogramSpan(PILL_BARS, true)', (OV / 'Hud.java').read_text())
-        self.assertIn('(solid ? 0xFFD54F : plain ? 0xBDBDBD : 0x4CAF50)', (REPO / 'engine' / 'peanuts' / 'peanuts_graph.c').read_text())   # PEANUTS: the pill in the in-game menu's look (#1201)
+        self.assertIn('(solid ? 0xFFD54F : plain ? 0xBDBDBD : 0x4CAF50)', (REPO / 'engine' / 'peanuts' / 'peanuts_graph.c').read_text())   # the pill in the in-game menu's look (#1201)
         s = (OV / 'HudSettings.java').read_text()
         self.assertIn('PILL_MINIMAL = {"fps"}', s)
-        self.assertIn('PILL_NORMAL = {"fps", "soc"}', s)   # PEANUTS: the pill in the in-game menu's look (#1201)
+        self.assertIn('PILL_NORMAL = {"fps", "soc"}', s)   # the pill in the in-game menu's look (#1201)
         self.assertIn('PILL_FULL = {"fps", "graph", "low", "soc", "battery", "power", "memory"}', s)
         self.assertIn('new String[] {"Pill", "Table", "Classic"}, new String[] {"pill", "table", "classic"}, () -> Hud.style(p)', s)
         self.assertIn('new String[] {"t", "b"}, () -> Hud.corner(p).substring(0, 1)', s)
@@ -208,10 +208,10 @@ class FrameStatsJvm(unittest.TestCase):
 @unittest.skipUnless(shutil.which('javac') and jar(), 'no JDK or android.jar')
 class Compiles(unittest.TestCase):
     def test_android_classes(self):
-        srcs = [OV / n for n in ('Hud.java', 'HudSettings.java', 'HistogramSpan.java', 'IconSpan.java', 'RowSpan.java', 'ChipSpan.java', 'PillBg.java', 'SocTemp.java', 'SocZones.java', 'FrameStats.java')] + [PEA / 'Bridge.java', PEA / 'ui/PanelPolish.java', PEA / 'ingame/Look.java']   # PEANUTS: the pill in the in-game menu's look (#1201)
-        srcs.append(PEA / 'ui/GameStats.java')   # PEANUTS: the table's power row reads watts as the bottom stats page does
-        srcs.append(PEA / 'ui/DeviceStats.java')   # PEANUTS: Hud.gpuText reads kgsl load % and clock via DeviceStats
-        srcs.append(PEA / 'local/RoomState.java')   # PEANUTS: Bridge.localRoomSafe parses with dev.peanuts.local.RoomState (Peanuts Local)
+        srcs = [OV / n for n in ('Hud.java', 'HudSettings.java', 'HistogramSpan.java', 'IconSpan.java', 'RowSpan.java', 'ChipSpan.java', 'PillBg.java', 'SocTemp.java', 'SocZones.java', 'FrameStats.java')] + [PEA / 'Bridge.java', PEA / 'ui/PanelPolish.java', PEA / 'ingame/Look.java']   # the pill in the in-game menu's look (#1201)
+        srcs.append(PEA / 'ui/GameStats.java')   # the table's power row reads watts as the bottom stats page does
+        srcs.append(PEA / 'ui/DeviceStats.java')   # Hud.gpuText reads kgsl load % and clock via DeviceStats
+        srcs.append(PEA / 'local/RoomState.java')   # Bridge.localRoomSafe parses with dev.peanuts.local.RoomState (Peanuts Local)
         with tempfile.TemporaryDirectory() as d:
             c = subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:-deprecation', '-cp', str(jar()), '-d', d] + [str(s) for s in srcs], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)

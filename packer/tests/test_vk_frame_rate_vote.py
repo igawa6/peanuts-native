@@ -1,4 +1,4 @@
-# PEANUTS: exercise the production content-rate hint without Android.
+# exercise the production content-rate hint without Android.
 """A capped game's content-rate hint can differ from its presentation tick."""
 from pathlib import Path
 import shutil

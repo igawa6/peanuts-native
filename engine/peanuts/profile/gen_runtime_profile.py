@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# PEANUTS: generates the generic host's runtime profile data from games/game.py's own header() output - never from game.tsv directly, so this stays
+# generates the generic host's runtime profile data from games/game.py's own header() output - never from game.tsv directly, so this stays
 # coupled only to header()'s public text contract, not to game.py's internal variable names (which churn, found in review:
 # upstream added DM_GAME_* macros 56->62 across 73 commits). games/game.py is upstream and must not be edited for this (PEANUTS.md rule 4).
 #
@@ -47,18 +47,18 @@ SCALAR = {
     'ROMFS_SUBST': ('romfs_subst', 'str'), 'NWINDOW_FN': ('nwindow_fn', 'int'), 'NSUBGROUP_ONE_LANE': ('nsubgroup_one_lane', 'int'),
     'NMESH_VEGETATION_CUT': ('nmesh_vegetation_cut', 'int'), 'NMESH_PREPASS_CUT': ('nmesh_prepass_cut', 'int'), 'NFPS_STEPS': ('nfps_steps', 'int'),
     'NDRS_CTL': ('ndrs_ctl', 'int'), 'PUSH_DESC_QCOM_OLD_OFF': ('push_desc_qcom_old_off', 'int'),
-    'AVC_LOW_LATENCY': ('avc_low_latency', 'int'),   # PEANUTS: movie_avc_android.c (game.tsv avc_low_latency)
-    'MOVIE_NV12_COLORSPACE': ('movie_nv12_colorspace', 'int'),   # PEANUTS: hle_movie.c (game.tsv movie_nv12_colorspace)
-    'SB_GW': ('sb_gw', 'int'),   # PEANUTS: vka_draw.c stage_writes (game.tsv sb_gw)
-    'IMAGE_RAW32': ('image_raw32', 'int'),   # PEANUTS: vka_tex.c id_view (game.tsv image_raw32)
-    'TBUF_COPY_OFF': ('tbuf_copy_off', 'int'),   # PEANUTS: vka_draw.c tbuf_view (game.tsv tbuf_copy)
-    'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # PEANUTS: vka_tex.c storage_mode / vka_tex_mirror_mip (game.tsv sparse_plain_all)
-    'BASELINE': ('baseline', 'int'),   # PEANUTS: vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
+    'AVC_LOW_LATENCY': ('avc_low_latency', 'int'),   # movie_avc_android.c (game.tsv avc_low_latency)
+    'MOVIE_NV12_COLORSPACE': ('movie_nv12_colorspace', 'int'),   # hle_movie.c (game.tsv movie_nv12_colorspace)
+    'SB_GW': ('sb_gw', 'int'),   # vka_draw.c stage_writes (game.tsv sb_gw)
+    'IMAGE_RAW32': ('image_raw32', 'int'),   # vka_tex.c id_view (game.tsv image_raw32)
+    'TBUF_COPY_OFF': ('tbuf_copy_off', 'int'),   # vka_draw.c tbuf_view (game.tsv tbuf_copy)
+    'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # vka_tex.c storage_mode / vka_tex_mirror_mip (game.tsv sparse_plain_all)
+    'BASELINE': ('baseline', 'int'),   # vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
     'ADDRESS_SPACE': ('address_space', 'int'),   # hle_svc.c mem_init_once, guest_layout.h (game.tsv address_space, the NPDM's address space type)
-    'IKB_APPEAR_DELAY': ('ikb_appear_delay', 'int'),   # PEANUTS: hle_swkbd.c h_ikb_Appear (game.tsv ikb_appear_delay)
-    'IKB_WORD_GUARD': ('ikb_word_guard', 'int'),   # PEANUTS: hle_swkbd.c h_ikb_UnsetWords (game.tsv ikb_word_guard)
-    'AUDIO_CLOCK_OWN': ('audio_clock_own', 'int'),   # PEANUTS: peanuts.c peanuts_tick, the audio follower (game.tsv audio_clock own)
-    'DEPTH_MODE': ('depth_mode', 'int'),   # PEANUTS: vka_pso.c pcl_open (game.tsv depth_mode: 0 not set, 1 gl, 2 zero)
+    'IKB_APPEAR_DELAY': ('ikb_appear_delay', 'int'),   # hle_swkbd.c h_ikb_Appear (game.tsv ikb_appear_delay)
+    'IKB_WORD_GUARD': ('ikb_word_guard', 'int'),   # hle_swkbd.c h_ikb_UnsetWords (game.tsv ikb_word_guard)
+    'AUDIO_CLOCK_OWN': ('audio_clock_own', 'int'),   # peanuts.c peanuts_tick, the audio follower (game.tsv audio_clock own)
+    'DEPTH_MODE': ('depth_mode', 'int'),   # vka_pso.c pcl_open (game.tsv depth_mode: 0 not set, 1 gl, 2 zero)
     'MEM_FILEBACK': ('mem_fileback', 'int'),   # vka_mem.c fb_kinds (game.tsv mem_fileback)
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
 }
@@ -91,18 +91,18 @@ LAYOUT = [
     ('nmesh_vegetation_cut', 'u32'), ('mesh_vegetation_cut', 'u64[128]'), ('nmesh_prepass_cut', 'u32'), ('mesh_prepass_cut', 'row[64]:u64x4'),
     ('nfps_steps', 'u32'), ('fps_steps', 'row[8]:char[48]+u64+u32+u32+u32+u64[3]'), ('ndrs_ctl', 'u32'), ('drs_ctl', 'row[8]:char[48]+u64x4'),
     ('push_desc_qcom_old_off', 'u32'),
-    ('avc_low_latency', 'u32'),   # PEANUTS
-    ('movie_nv12_colorspace', 'u32'),   # PEANUTS
-    ('sb_gw', 'u32'),   # PEANUTS
-    ('image_raw32', 'u32'),   # PEANUTS
-    ('tbuf_copy_off', 'u32'),   # PEANUTS
-    ('sparse_plain_all', 'u32'),   # PEANUTS
-    ('baseline', 'u32'),   # PEANUTS
+    ('avc_low_latency', 'u32'),
+    ('movie_nv12_colorspace', 'u32'),
+    ('sb_gw', 'u32'),
+    ('image_raw32', 'u32'),
+    ('tbuf_copy_off', 'u32'),
+    ('sparse_plain_all', 'u32'),
+    ('baseline', 'u32'),
     ('address_space', 'u32'),
-    ('ikb_appear_delay', 'u32'),   # PEANUTS
-    ('ikb_word_guard', 'u32'),   # PEANUTS
-    ('audio_clock_own', 'u32'),   # PEANUTS
-    ('depth_mode', 'u32'),   # PEANUTS
+    ('ikb_appear_delay', 'u32'),
+    ('ikb_word_guard', 'u32'),
+    ('audio_clock_own', 'u32'),
+    ('depth_mode', 'u32'),
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
 ]

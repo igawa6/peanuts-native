@@ -46,7 +46,7 @@ class Hooks(unittest.TestCase):
         self.assertRegex(game, r'root\.addView\(controls, [^\n]+\n\s+dev\.peanuts\.companion\.CompanionBeside\.attach\(this, root, surface, controls\);')
         # a controller connected (the on-screen controls hide at its first input, not here)
         self.assertRegex(game, r'if \(!pads\.add\(id\)\) return;[^\n]*\n\s+dev\.peanuts\.companion\.CompanionBeside\.gamepad\(this, true\);')
-        self.assertRegex(game, r'if \(pads\.remove\(id\)\) \{[^\n]*\n\s+if \(pads\.isEmpty\(\)\) controls\.setGamepad\(false\);[^\n]*\n[^\n]*rumble\.reroute\(pads\);\n\s+\}\n\s+if \(pads\.isEmpty\(\)\) dev\.peanuts\.companion\.CompanionBeside\.gamepad\(this, false\);')   # PEANUTS: #1246 reroutes rumble in the same block
+        self.assertRegex(game, r'if \(pads\.remove\(id\)\) \{[^\n]*\n\s+if \(pads\.isEmpty\(\)\) controls\.setGamepad\(false\);[^\n]*\n[^\n]*rumble\.reroute\(pads\);\n\s+\}\n\s+if \(pads\.isEmpty\(\)\) dev\.peanuts\.companion\.CompanionBeside\.gamepad\(this, false\);')   # #1246 reroutes rumble in the same block
 
     def test_companion_tells_beside(self):
         src = read('dev/peanuts/companion/Companion.java')
