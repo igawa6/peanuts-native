@@ -40,6 +40,25 @@ static int ask(uint64_t mem, uint64_t size, uint64_t a, uint64_t e, uint64_t G, 
     if (c > 1 && join_on) joinrun(k0, k1);
     return c;
 }
+// PEANUTS: an ask with joining ahead (vkp_join_ahead), as vka_mem_join_due makes it: the granules ahead of the run placed (cover) and joined with it. *joins, *copied:
+// the joins made and the bytes they copied (the whole run each time)
+static int ask_ahead(uint64_t mem, uint64_t size, uint64_t a, uint64_t e, uint64_t G, unsigned pct, uint64_t cap, int *joins, uint64_t *copied) {
+    uint64_t sa = a > mem ? a : mem, se = e < mem + size ? e : mem + size, lo, hi; int k0, k1;
+    if (vkp_join(g_s, sizeof *g_s, g_n, sa, se, &k0, &k1) == 1) return 1;
+    if (!vkp_part(mem, size, a, e, G, &lo, &hi)) return 0;
+    cover(lo, hi);
+    int c = vkp_join(g_s, sizeof *g_s, g_n, sa, se, &k0, &k1);
+    if (c > 1) {
+        uint64_t jlo = g_s[k0].lo, jhi = g_s[k1].hi, hl, hh;
+        if (vkp_join_ahead(mem, size, jlo, jhi, g_s[k1].hi - g_s[k1].lo <= g_s[k0].hi - g_s[k0].lo, G, cap, 64 * MIB, pct, &hl, &hh)) {
+            cover(hl, hh);
+            vkp_join(g_s, sizeof *g_s, g_n, hl < jlo ? hl : jlo, hh > jhi ? hh : jhi, &k0, &k1);
+        }
+        *copied += g_s[k1].hi - g_s[k0].lo; ++*joins;
+        joinrun(k0, k1);
+    }
+    return c;
+}
 
 int main(void) {
     const uint64_t G = 64 * MIB, MIN = 1024 * MIB;
@@ -168,6 +187,42 @@ int main(void) {
       CHECK(ask(pm, ps, as[across], es[across], g, 1) == 2 && vkp_join(g_s, sizeof *g_s, g_n, as[across], es[across], &k0, &k1) == 1 && g_s[k0].hi - g_s[k0].lo == 2 * g,
             "a command over it joins just its two granules");
       printf("t_android_place: textures placed only: %d textures, %d segments, the largest %llu MiB\n", n, g_n, (unsigned long long)(big / MIB)); }
+
+    // PEANUTS: placed whole when the phone has the room (vkp_whole_by_mem), a quarter of what is available past the texture cache's reserve
+    { const uint64_t M = MIB;
+      CHECK(vkp_whole_by_mem(1336 * M, 7600 * M, 512 * M, 0, 25), "NieR:Automata's 1.3 GiB pool on the 15 GB tablet: whole");
+      CHECK(!vkp_whole_by_mem(1336 * M, 4000 * M, 2048 * M, 0, 25), "the same on a phone in low-RAM mode (2 GiB reserve): by parts");
+      CHECK(!vkp_whole_by_mem(3500 * M, 10000 * M, 512 * M, 0, 25), "Pokopia's 3.4 GiB pool on a 16 GB phone: by parts");
+      CHECK(!vkp_whole_by_mem(1336 * M, 7600 * M, 512 * M, 1, 25), "memory under pressure: by parts");
+      CHECK(!vkp_whole_by_mem(1336 * M, 0, 512 * M, 0, 25), "MemAvailable not known: by parts");
+      CHECK(!vkp_whole_by_mem(1336 * M, 7600 * M, 512 * M, 0, 0), "switched off: by parts");
+      CHECK(vkp_whole_by_mem(1000 * M, 4512 * M, 512 * M, 0, 25) && !vkp_whole_by_mem(1000 * M + 1, 4512 * M, 512 * M, 0, 25), "the bound itself is whole"); }
+
+    // PEANUTS: joining ahead (vkp_join_ahead). NieR:Automata's 1,336 MiB pool in 16 MiB granules, a run of 304 MiB from its start
+    { const uint64_t g = 16 * MIB, pm = 0x405e200000ull, ps = 0x53840000ull, cap = 2048 * MIB; uint64_t lo = 0, hi = 0;
+      CHECK(vkp_join_ahead(pm, ps, pm, pm + 304 * MIB, 1, g, cap, 64 * MIB, 50, &lo, &hi) && lo == pm + 304 * MIB && hi == pm + 464 * MIB, "half again, whole granules: %llu-%llu MiB", (unsigned long long)((lo - pm) / MIB), (unsigned long long)((hi - pm) / MIB));
+      CHECK(vkp_join_ahead(pm, ps, pm, pm + 304 * MIB, 1, g, 400 * MIB, 64 * MIB, 50, &lo, &hi) && hi == pm + 352 * MIB, "held to half the room under the cap");
+      CHECK(!vkp_join_ahead(pm, ps, pm, pm + 304 * MIB, 1, g, 334 * MIB, 64 * MIB, 50, &lo, &hi), "no whole granule under the cap: none");
+      CHECK(!vkp_join_ahead(pm, ps, pm, pm + 304 * MIB, 1, g, 256 * MIB, 64 * MIB, 50, &lo, &hi), "the run past the cap: none");
+      CHECK(!vkp_join_ahead(pm, ps, pm, pm + 48 * MIB, 1, g, cap, 64 * MIB, 50, &lo, &hi), "a small run: none");
+      CHECK(!vkp_join_ahead(pm, ps, pm, pm + 304 * MIB, 1, g, cap, 64 * MIB, 0, &lo, &hi), "switched off: none");
+      CHECK(vkp_join_ahead(pm, ps, pm + 1024 * MIB, pm + 1280 * MIB, 1, g, cap, 64 * MIB, 50, &lo, &hi) && lo == pm + 1280 * MIB && hi == pm + ps, "clipped to the pool's end, the short last granule with it");
+      CHECK(!vkp_join_ahead(pm, ps, pm + 1024 * MIB, pm + ps, 1, g, cap, 64 * MIB, 50, &lo, &hi), "at the pool's end: none forward");
+      CHECK(vkp_join_ahead(pm, ps, pm + 512 * MIB, pm + 640 * MIB, 0, g, cap, 64 * MIB, 50, &lo, &hi) && lo == pm + 448 * MIB && hi == pm + 512 * MIB, "backward: before its start");
+      CHECK(vkp_join_ahead(pm, ps, pm + 32 * MIB, pm + 160 * MIB, 0, g, cap, 64 * MIB, 50, &lo, &hi) && lo == pm && hi == pm + 32 * MIB, "backward: clipped to the pool's start");
+      CHECK(!vkp_join_ahead(pm, ps, pm, pm + 128 * MIB, 0, g, cap, 64 * MIB, 50, &lo, &hi), "at the pool's start: none backward");
+      CHECK(vkp_join_ahead(pm, ps, pm + 520 * MIB, pm + 640 * MIB, 0, g, 180 * MIB, 64 * MIB, 50, &lo, &hi) && pm + 640 * MIB - lo <= 180 * MIB && lo == pm + 496 * MIB, "backward from inside a granule: held to the cap (%llu MiB)", (unsigned long long)((lo - pm) / MIB));
+      // A stream: buffers of 64 KiB to 4 MiB made one after another through 1,200 MiB of the pool, each asked for with a join. Without joining ahead every granule's end
+      // the stream crosses joins the whole run again; with it, a handful of joins, every buffer still in one segment
+      int nj[2] = {0, 0}; uint64_t cp[2] = {0, 0}, x = 0x853c49e6748fea9bull; int bad = 0;
+      for (int m = 0; m < 2; m++) {
+          g_n = 0; uint64_t a = pm, y = x;
+          while (a < pm + 1200 * MIB) { uint64_t len = 64 * 1024 + rnd(&y) % (4 * MIB); ask_ahead(pm, ps, a, a + len, g, m ? 50 : 0, cap, &nj[m], &cp[m]);
+              int k0, k1; if (vkp_join(g_s, sizeof *g_s, g_n, a, a + len, &k0, &k1) != 1) bad++; a += len; }
+      }
+      CHECK(!bad, "%d buffers not in one segment", bad);
+      CHECK(nj[1] * 8 < nj[0] && cp[1] * 8 < cp[0], "joining ahead: %d joins copying %llu MiB, against %d copying %llu MiB", nj[1], (unsigned long long)(cp[1] / MIB), nj[0], (unsigned long long)(cp[0] / MIB));
+      printf("t_android_place: a stream through 1,200 MiB: %d joins copying %llu MiB without joining ahead, %d copying %llu MiB with it\n", nj[0], (unsigned long long)(cp[0] / MIB), nj[1], (unsigned long long)(cp[1] / MIB)); }
 
     // PEANUTS(upstream-candidate): the record of an ask with nothing left to do (vka_mem.c t_neg, vkp_neg_hit). A texture across two parts is placed without a join
     // (gpb_pool_place) and recorded; the same range asked for with a join (the texture is linear, or the game takes its address) must not be answered from that record,
