@@ -1,7 +1,7 @@
 """A build whose dual-screen companion is installed already ends ready when the list of companions cannot be loaded (GitHub issue #2812: Tears of the Kingdom and
 Pokémon Brilliant Diamond ended "failed" with "Unable to resolve host api.github.com" after their packs were done, with the companion there from an earlier build).
 
-The rule is Companions.installedOr, run here on a JVM with the real Companions.java: the catalog (dev.peanuts.Catalog) and the installer (dev.peanuts.Installer),
+The rule is Companions.installedOr, run here on a JVM with the real Companions.java: the catalog (dev.peanuts.companion.Catalog) and the installer (dev.peanuts.companion.Installer),
 which it reaches by reflection, are stand-ins, the catalog's without a network. The source checks say that the build's companion step uses it and finishes."""
 import re
 import shutil
@@ -15,12 +15,12 @@ BUILD = Path(__file__).resolve().parents[1] / 'app/src/main/java/dev/peanuts/bui
 FILES = {
     'android/content/Context.java': 'package android.content; public class Context {}',
     'android/util/Log.java': 'package android.util; public final class Log { public static int w(String t, String m) { return 0; } }',
-    'dev/peanuts/Catalog.java': '''package dev.peanuts;
+    'dev/peanuts/companion/Catalog.java': '''package dev.peanuts.companion;
 final class Catalog {
     static final class Item {}
     static java.util.List<Item> fetch() throws java.io.IOException { throw new java.net.UnknownHostException("Unable to resolve host \\"api.github.com\\""); }
 }''',
-    'dev/peanuts/Installer.java': '''package dev.peanuts;
+    'dev/peanuts/companion/Installer.java': '''package dev.peanuts.companion;
 final class Installer {
     static String installedVersion(java.io.File root, String pkg) { return new java.io.File(new java.io.File(root, pkg), "package.json").isFile() ? "1.0.2" : null; }
 }''',
