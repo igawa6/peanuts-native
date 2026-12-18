@@ -43,8 +43,8 @@ make -C engine/host/tests GAME=<title ID> build/t_android_<name>   # one test, b
 engine/host/tests/build/t_android_<name>
 ```
 
-`make -C engine/host/tests GAME=<title ID> run` builds every test, but on Linux not every target builds (the host's platform
-layer is for Android arm64, and some rules are for the Mac): build and run the tests of the code you changed by name. It needs
+`make -C engine/host/tests GAME=<title ID> run` builds and runs every test. On Linux it skips the Mac-only ones (`MAC_ONLY` in
+the Makefile: Darwin headers and frameworks, or host files with no Linux rule yet) and prints one line naming them. It needs
 a C compiler; `make asan`, `make tsan-threads` and `make coverage` in the same folder build the tests
 with the settings of `engine/sanitizers/`. No CI workflow runs them: say in the pull request that you did. A Python test of the
 host's source text belongs in `tests/`, not here ([tests/README.md](../../tests/README.md)).
