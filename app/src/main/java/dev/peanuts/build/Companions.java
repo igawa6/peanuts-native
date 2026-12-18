@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The companion catalog and installer (dev.peanuts.companion.Catalog / dev.peanuts.companion.Installer, package-private in dev.peanuts) for the build pipeline and the game settings'
+ * The companion catalog and installer (dev.peanuts.companion.Catalog / dev.peanuts.companion.Installer, package-private there) for the build pipeline and the game settings'
  * Companion section, reached through reflection so these packages stay separate from dev.peanuts. Same files on disk as CatalogActivity: &lt;companion root&gt;/&lt;package&gt;/
  * with installed.json.
  */
