@@ -67,7 +67,7 @@ class TexPoolRange(unittest.TestCase):
         if not cc:
             raise unittest.SkipTest('needs a C compiler')
         src = SOURCE.read_text()
-        body = src[src.index('static nvn_dpool_tab g_tpt'):src.index('NVN(nvnSamplerPoolInitialize')]
+        body = src[src.index('nvn_dpool_tab g_tpt ='):src.index('NVN(nvnSamplerPoolInitialize')]
         cls.tmp = tempfile.TemporaryDirectory()
         path = Path(cls.tmp.name)
         (path / 'texpool.c').write_text(PRELUDE + body + MAIN)
