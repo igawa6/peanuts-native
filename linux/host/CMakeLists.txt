@@ -58,7 +58,7 @@ add_subdirectory(${PN}/rt ${CMAKE_CURRENT_BINARY_DIR}/peanuts_rt)
 # PEANUTS end
 file(GLOB GFX_C CONFIGURE_DEPENDS ${GFX}/*.c ${GFX}/nvn/*.c ${GFX}/tex/*.c ${GFX}/vk_android/*.c)
 # PEANUTS begin(linux): vka_gl.c is Android's EGL / OpenGL ES forwarding (AHardwareBuffers, <EGL/egl.h>): not on Linux; its one function vka_tex.c
-# calls is engine/peanuts/linux/vka_gl_none.c, and hle_nvn.c's weak fallbacks answer the GL interop
+# calls is engine/peanuts/linux/vka_gl_none.c, which also answers the GL interop
 list(FILTER GFX_C EXCLUDE REGEX "/vk_android/vka_gl\\.c$")
 list(APPEND GFX_C ${ROOT}/engine/peanuts/linux/vka_gl_none.c)
 list(APPEND GFX_C ${ROOT}/engine/peanuts/linux/pn_force_none.c)   # PEANUTS(linux): loader.c's online hook, no online play on Linux (engine/peanuts/net is Android's)
