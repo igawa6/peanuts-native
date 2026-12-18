@@ -6,8 +6,9 @@
 #   linux/tools/linux-pack.sh <game.nup or dump folder> [pack_android.py options]
 #                                                       the pack goes to <title ID>-work/android-pack beside the game file (the launcher's
 #                                                       picker finds it under ~/Games); shaders take minutes (Mario Kart World: 11,603)
+#   linux/tools/linux-pack.sh tables <title ID>         only the game's large tables (PEANUTS(linux), below); the line above gets them by itself
 # NX_PACK_ENV: the environment folder (default ~/.local/share/banananative/packer). Needs python3 (3.12+; 3.14 builds the shader library without
-# backports.zstd), curl, spirv-val on PATH (Ubuntu/Debian: spirv-tools) and a checkout of this repository (this script's own).
+# backports.zstd), curl, git, spirv-val on PATH (Ubuntu/Debian: spirv-tools) and a checkout of this repository (this script's own).
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ENV=${NX_PACK_ENV:-${XDG_DATA_HOME:-$HOME/.local/share}/banananative/packer}
@@ -78,9 +79,28 @@ setup() {
   echo "ready: $ENV"
 }
 
+# PEANUTS(linux): begin large tables (peanuts-docs/development/tables.md): a game's shader tables are not in the source, only their blob ids in kits/tables.
+# scripts/tables.py gets the ones of this game (and of a collection's other programs: the same title ID but for its last digit) into <env>/tables, with
+# git; a checkout keeps its clone's own store. Each file is checked against its blob id. Without a manifest there is nothing to get
+[ -e "$ROOT/.git" ] || { DM_TABLES_STORE=${DM_TABLES_STORE:-$ENV/tables}; export DM_TABLES_STORE; }
+tables() {   # <title ID>
+  case "$1" in *[!0-9A-F]*|"") echo "[RED] not a title ID: $1"; exit 1 ;; esac
+  [ ${#1} -eq 16 ] || { echo "[RED] not a title ID: $1"; exit 1; }
+  IDS=""; for t in "$ROOT/kits/tables/${1%?}"?.tsv; do [ -f "$t" ] && IDS="$IDS --only $(basename "$t" .tsv)"; done
+  [ -n "$IDS" ] || return 0
+  command -v git >/dev/null || { echo "[RED] git is missing: it downloads the game's shader tables (scripts/tables.py)"; exit 1; }
+  echo "stage: getting the game's shader tables"
+  python3 "$ROOT/scripts/tables.py" get $IDS || { echo "[RED] the game's shader tables could not be had (the lines above say why; they come from github.com)"; exit 1; }
+}
+# PEANUTS(linux): end
+
 case "$1" in
   setup) setup ;;
-  ""|-h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+  tables) tables "$2" ;;   # PEANUTS(linux)
+  ""|-h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) [ -x "$ENV/venv/bin/python" ] && [ -x "$WRAP" ] || setup
+     # PEANUTS(linux): the title ID as the packer reads it; a game it cannot read is the packer's to report
+     T=$("$ENV/venv/bin/python" -B -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import pack_dump
+print("%016X" % pack_dump.scan(Path(sys.argv[2]).resolve())[0])' "$ROOT/scripts" "$1" 2>/dev/null) && [ -n "$T" ] && tables "$T"
      DOTNET_ROOT="$ENV/dotnet" XLATE="$WRAP" exec "$ENV/venv/bin/python" "$ROOT/scripts/pack_android.py" "$@" ;;
 esac

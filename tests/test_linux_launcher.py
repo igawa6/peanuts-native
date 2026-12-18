@@ -5,8 +5,10 @@ not read again at the next refresh with the same keys file, and is with another 
 when a .nup of it is there (an update or DLC added later goes in), one with only an update or DLC says that its base game is missing, and the files of a
 title whose .nup was made before but whose base file is gone are named as not included; the window's refresh reads new files in the background (a
 stand-in QProcess) and lists them when that is done; the style sheet gets text colours. Skipped on Windows (the stand-in importer is a shell script)."""
+import hashlib
 import importlib.util
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -200,6 +202,41 @@ class FpsLocker(unittest.TestCase):
         rows = [('fpslocker', self.MAIN, 'target_f32', '0x10', '1', '0')]
         self.assertEqual(self.run_with(rows + [('fps_plan_120', self.MAIN, 'a', 'b', 'c')]), {})   # the Android app's 120 fps modes
         self.assertEqual(self.run_with(rows, env='DM_FPSLOCKER=; export DM_FPSLOCKER;'), {'DM_FPSLOCKER': ''})   # a settings line wins over all of it
+
+
+@unittest.skipIf(os.name == 'nt', 'linux-pack.sh is a shell script')
+class LargeTables(unittest.TestCase):
+    """linux/tools/linux-pack.sh tables: Prepare gets the one game's large tables (kits/tables) before the packer reads them"""
+    BLOB = b'a table\n'
+
+    def run_tables(self, title_id, manifests, stored=True):
+        """linux-pack.sh with the real scripts/tables.py on a tree of these manifests; stored: their one table is in the store, so nothing is downloaded"""
+        blob = hashlib.sha1(b'blob %d\0' % len(self.BLOB) + self.BLOB).hexdigest()
+        with tempfile.TemporaryDirectory() as d:
+            for f in ('linux/tools/linux-pack.sh', 'scripts/tables.py', 'games/game.py'):
+                Path(d, f).parent.mkdir(parents=True, exist_ok=True); shutil.copy2(REPO / f, Path(d, f))
+            Path(d, 'kits/tables').mkdir(parents=True)
+            for m in manifests: Path(d, 'kits/tables', m + '.tsv').write_text(f'shader_map.tsv\t{blob}\t{len(self.BLOB)}\n')
+            if stored: p = Path(d, 'env/tables', blob, 'shader_map.tsv'); p.parent.mkdir(parents=True); p.write_bytes(self.BLOB)
+            env = {k: v for k, v in os.environ.items() if k != 'DM_TABLES_STORE'}
+            env.update(NX_PACK_ENV=f'{d}/env', GIT_ALLOW_PROTOCOL='none')   # (no download from a test)
+            r = subprocess.run(['/bin/sh', f'{d}/linux/tools/linux-pack.sh', 'tables', title_id], capture_output=True, text=True, env=env)
+            return r.returncode, r.stdout.replace(d, '<tree>')
+
+    @unittest.skipUnless(shutil.which('git'), 'git is missing')
+    def test_this_game_and_its_programs(self):
+        rc, out = self.run_tables('0100AAAA00001000', ['0100AAAA00001000', '0100AAAA00001001', '0100AAAA00002000'])
+        self.assertEqual(rc, 0, out); self.assertIn('all 2 are in <tree>/env/tables', out)
+
+    def test_no_manifest_gets_nothing(self):
+        self.assertEqual(self.run_tables('0100AAAA00001000', ['0100AAAA00002000']), (0, ''))
+
+    @unittest.skipUnless(shutil.which('git'), 'git is missing')
+    def test_a_failed_download_stops(self):
+        rc, out = self.run_tables('0100AAAA00001000', ['0100AAAA00001000'], stored=False); self.assertEqual(rc, 1, out); self.assertIn("[RED] the game's shader tables", out)
+
+    def test_not_a_title_id(self):
+        for t in ('', '../../x', '0100AAAA0000100'): self.assertEqual(self.run_tables(t, [])[0], 1, t)
 
 
 if __name__ == '__main__':

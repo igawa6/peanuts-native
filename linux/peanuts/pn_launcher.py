@@ -414,7 +414,9 @@ def install(g):
         if not getattr(self, 'pn_files', None): return bn_run_pack(self)
         shutil.rmtree(self.out + '.new', ignore_errors=True); self.bar.setRange(0, 0); self.step.setText('Reading the game files (your keys)…')
         os.makedirs(NUPDIR, exist_ok=True)
-        script = (f'"{self.src}/linux/tools/linux-pack.sh" setup >/dev/null 2>&1 || true; echo "stage: importing the game into a .nup (several minutes)"; '
+        script = (f'"{self.src}/linux/tools/linux-pack.sh" setup >/dev/null 2>&1 || true; '
+                  f'export DM_TABLES_STORE="{PE}/tables"; "{self.src}/linux/tools/linux-pack.sh" tables {os.path.basename(self.out)} || exit 1; '   # (not in the source)
+                  f'echo "stage: importing the game into a .nup (several minutes)"; '
                   f'DM_SPLIT_DIRECT=1 DMSH_VK_ZSTD_LEVEL=6 DOTNET_ROOT="{PE}/dotnet" '
                   f'"{PE}/venv/bin/python" "{self.src}/scripts/peanuts_build.py" ' + ' '.join(shq(f) for f in self.pn_files) +
                   f' --keys {shq(keys_file())} --importer {shq(IMPORTER)} --nup {shq(NUPDIR)}' + (' --force-nup' if getattr(self, 'pn_force', False) else '') +
