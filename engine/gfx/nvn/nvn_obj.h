@@ -212,60 +212,60 @@ typedef struct { int32_t what, pad; uint64_t ctl; } p_tf_state;          // what
 typedef struct { int32_t on; } p_rast_discard;
 
 // Entry point of the Metal replay layer (nvn_mtl.m): replays a set of command handles into the current submission
-void mtl_exec(const uint8_t *handle);
-void mtl_sub_fill(uint64_t dst, uint64_t n, uint32_t value);   // in-order buffer fill within the submission (OP_CLEAR_BUF)
-void mtl_exec_rest(const uint64_t *handles, int n);   // Tells which handles in this submission still follow the current handle (used by the pass lookahead across handles)
+void gpb_exec(const uint8_t *handle);
+void gpb_sub_fill(uint64_t dst, uint64_t n, uint32_t value);   // in-order buffer fill within the submission (OP_CLEAR_BUF)
+void gpb_exec_rest(const uint64_t *handles, int n);   // Tells which handles in this submission still follow the current handle (used by the pass lookahead across handles)
 // Present: draw the swapchain texture to the front-end CAMetalLayer (only counts when there is no window)
-uint64_t mtl_present(const tex_t *t, double period_s, const int crop[4]);   // Enqueue a present and return the ticket immediately; period_s: minimum time this image is displayed (= present period, 0 = unlimited)
-void mtl_present_wait(uint64_t ticket);                    // Wait until the present with this ticket has been processed (blit committed to the GPU queue)
-void mtl_present_flush(void);                              // Wait until all enqueued presents have been processed
-void mtl_present_test_stall(uint64_t ns);                  // Unit test: extra pause in ns before each present on the present thread
-int mtl_display_hz(void);                                   // Maximum refresh rate of the screen (Hz) when there is a window, 0 without a window
-void mtl_set_tex_pool_n(int n);                            // Texture descriptor pool capacity: texture IDs outside the pool are treated as 'empty slots' (read 0)
+uint64_t gpb_present(const tex_t *t, double period_s, const int crop[4]);   // Enqueue a present and return the ticket immediately; period_s: minimum time this image is displayed (= present period, 0 = unlimited)
+void gpb_present_wait(uint64_t ticket);                    // Wait until the present with this ticket has been processed (blit committed to the GPU queue)
+void gpb_present_flush(void);                              // Wait until all enqueued presents have been processed
+void gpb_present_test_stall(uint64_t ns);                  // Unit test: extra pause in ns before each present on the present thread
+int gpb_display_hz(void);                                   // Maximum refresh rate of the screen (Hz) when there is a window, 0 without a window
+void gpb_set_tex_pool_n(int n);                            // Texture descriptor pool capacity: texture IDs outside the pool are treated as 'empty slots' (read 0)
 // Timing instrumentation (shared by Mac / iOS): submissions are tagged with the frame number; GPU time = sum of GPUEnd−GPUStart over all of that frame's command buffers, readable only after all complete (otherwise −1)
-void mtl_set_frame(uint64_t f);
-double mtl_gpu_ms(uint64_t f);
-void mtl_sub_index(const uint64_t *h, int n);   // Start of submission: build the store lookahead index in replay order (nvn_mtl.m)
+void gpb_set_frame(uint64_t f);
+double gpb_gpu_ms(uint64_t f);
+void gpb_sub_index(const uint64_t *h, int n);   // Start of submission: build the store lookahead index in replay order (nvn_mtl.m)
 void xv_test_counts(int *dc, int *viol);
-int mtl_gpu_span(uint64_t f, uint64_t *t0, uint64_t *t1);   // The frame's earliest GPUStart / latest GPUEnd (mach absolute time, ns); returns 0 if not all complete or there is no GPU time
-void mtl_stats(uint64_t *passes, uint64_t *draws);
-uint64_t mtl_drawable_ns_take(void);   // Take and zero: cumulative ns spent waiting for nextDrawable in present   // Cumulative useResource calls actually issued / skipped by same-encoder dedup   // Cumulative argument buffer new-encode / reuse counts
-int mtl_has_window(void);
-int mtl_fps_target(void);                                   // target frame rate 30 / 60 (power-saving mode, DM_FPS, the game itself asking for 30)
-int mtl_warm_wait(int timeout_ms);
-int mtl_link_active(void);
-int mtl_link_wait_tick(int vsyncs, uint64_t timeout_ns);   // vsyncs = the game's present interval
-int mtl_link_wait_ticks(int ticks, uint64_t timeout_ns);   // the same in the display link's own ticks
-int mtl_link_rate(void);   // the display link's rate: 120, 60 or 30 Hz
-double mtl_presented_time(uint64_t n);
-int mtl_link_tick(uint64_t n, double *target, double *lead_ms, int *ticks, double *gap_ms);   // the display-link tick that took the n-th present (0 = none: no display link, or not taken yet)
-int mtl_link_stalled(void);   // the display link is silent (background, occluded window, a stall) and queued frames are dropped instead of shown
-int mtl_snap_on(void); uint64_t mtl_snap_acquire_wait(void);   // present snapshots (DM_PRESENT_SNAP): on, and acquire's wait for ring capacity (returns ns spent pacing)
+int gpb_gpu_span(uint64_t f, uint64_t *t0, uint64_t *t1);   // The frame's earliest GPUStart / latest GPUEnd (mach absolute time, ns); returns 0 if not all complete or there is no GPU time
+void gpb_stats(uint64_t *passes, uint64_t *draws);
+uint64_t gpb_drawable_ns_take(void);   // Take and zero: cumulative ns spent waiting for nextDrawable in present   // Cumulative useResource calls actually issued / skipped by same-encoder dedup   // Cumulative argument buffer new-encode / reuse counts
+int gpb_has_window(void);
+int gpb_fps_target(void);                                   // target frame rate 30 / 60 (power-saving mode, DM_FPS, the game itself asking for 30)
+int gpb_warm_wait(int timeout_ms);
+int gpb_link_active(void);
+int gpb_link_wait_tick(int vsyncs, uint64_t timeout_ns);   // vsyncs = the game's present interval
+int gpb_link_wait_ticks(int ticks, uint64_t timeout_ns);   // the same in the display link's own ticks
+int gpb_link_rate(void);   // the display link's rate: 120, 60 or 30 Hz
+double gpb_presented_time(uint64_t n);
+int gpb_link_tick(uint64_t n, double *target, double *lead_ms, int *ticks, double *gap_ms);   // the display-link tick that took the n-th present (0 = none: no display link, or not taken yet)
+int gpb_link_stalled(void);   // the display link is silent (background, occluded window, a stall) and queued frames are dropped instead of shown
+int gpb_snap_on(void); uint64_t gpb_snap_acquire_wait(void);   // present snapshots (DM_PRESENT_SNAP): on, and acquire's wait for ring capacity (returns ns spent pacing)
    // Actual presentation time (seconds) of the n-th present (counted from 1); 0 = not ready, −1 = dropped
 // Texture release (at Finalize)
-void mtl_tex_init(const tex_t *t);      // TextureInitialize: the serial belongs to a live texture object until mtl_tex_release
-void mtl_tex_release(tex_t *t);
-void mtl_pkg_stats(uint64_t *uploads, uint64_t *reuploads);
-unsigned mtl_cpu_tex_count(void);   // live textures the CPU writes (retired snapshots are excluded)
-uint64_t mtl_upload_ns_take(void);   // Take and zero: time spent uploading packaged textures on the submit thread since last time   // DM_NVN_DIRTYCHECK diagnostic: number of missed detections   // Packaged textures: number of first uploads, number of re-uploads due to pool content changes
-void mtl_create_stats(uint64_t *lib, uint64_t *pso);   // Cumulative: number of shader libraries loaded synchronously on the submit thread, number of render + compute pipelines created synchronously (those taken from warm-up do not count)
+void gpb_tex_init(const tex_t *t);      // TextureInitialize: the serial belongs to a live texture object until gpb_tex_release
+void gpb_tex_release(tex_t *t);
+void gpb_pkg_stats(uint64_t *uploads, uint64_t *reuploads);
+unsigned gpb_cpu_tex_count(void);   // live textures the CPU writes (retired snapshots are excluded)
+uint64_t gpb_upload_ns_take(void);   // Take and zero: time spent uploading packaged textures on the submit thread since last time   // DM_NVN_DIRTYCHECK diagnostic: number of missed detections   // Packaged textures: number of first uploads, number of re-uploads due to pool content changes
+void gpb_create_stats(uint64_t *lib, uint64_t *pso);   // Cumulative: number of shader libraries loaded synchronously on the submit thread, number of render + compute pipelines created synchronously (those taken from warm-up do not count)
 // CPU texture read: starting at level / layer0, written into dst with row / img byte strides
-void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst, size_t row, size_t img);
+void gpb_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst, size_t row, size_t img);
 // Descriptor pool registration (texture ID / sampler ID → object snapshot), program release
-void mtl_reg_tex(int id, const tex_t *t, const view_t *v);
-void mtl_reg_tex_gone(int id);   // the ID stays registered, its memory pool finalized (engine/gfx/tests/nvn_replay.m: a captured registry entry, as the live run left it)
-void mtl_reg_image(int id, const tex_t *t, const view_t *v);   // RegisterImage declares image use even when the builder omitted IMAGE
+void gpb_reg_tex(int id, const tex_t *t, const view_t *v);
+void gpb_reg_tex_gone(int id);   // the ID stays registered, its memory pool finalized (engine/gfx/tests/nvn_replay.m: a captured registry entry, as the live run left it)
+void gpb_reg_image(int id, const tex_t *t, const view_t *v);   // RegisterImage declares image use even when the builder omitted IMAGE
 // textures written by WriteTexels (recorded by serial): the replay layer treats them like packaged textures, uploaded from guest memory and re-uploaded on dirty pages
-void mtl_tex_cpu_written(const tex_t *t);
-void mtl_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img);
-int mtl_tex_gpu_owned(uint64_t serial);                                  // its host texture is a render target or shader-writable: GPU content, never re-uploaded from guest memory
+void gpb_tex_cpu_written(const tex_t *t);
+void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img);
+int gpb_tex_gpu_owned(uint64_t serial);                                  // its host texture is a render target or shader-writable: GPU content, never re-uploaded from guest memory
 // hle_nvn.c: a texture tex_flush_upload / tex_dirty_upload registered and has not resolved yet; GPU copies written into the destination texture's storage as well (see there)
 int nvn_ft_tracked(uint64_t serial);
 // Texture follow (Android vka_texfollow.h, DM_VK_TEX_FOLLOW; weak defaults in hle_nvn.c for the other hosts): its mode (0 off, 1 on with profile keys in force, 2 on and
 // keys ignored); a flush over a registered texture when tex_flush_upload is not in force; flush registry counts; the rule's cumulative decisions (NVN_TF_N, VKA_TF_*)
 enum { NVN_TF_N = 9 };
 int nvn_tex_follow(void);
-void mtl_tex_flushed(const tex_t *t);
+void gpb_tex_flushed(const tex_t *t);
 void nvn_ft_stats(uint64_t *registered, uint64_t *marks);
 void nvn_tex_follow_counts(uint64_t *c);
 void vka_tex_follow_line(unsigned long long frame);
@@ -276,10 +276,10 @@ int nvn_tex_mirror_t2t(const tex_t *s, unsigned sl, unsigned ss, const NVNcopyRe
 int prog_key(const prog_t *p, unsigned stage, uint8_t key[8]);
 int prog_key_ready(const prog_t *p, unsigned stage);   // PEANUTS: the key was made at nvnProgramSetShaders (hle_nvn.c)
 void nvn_ctl_lens(const void *control, uint32_t *nctl, uint32_t *ncode);   // a control section's bytes in the shader key and its code area's length (NVN or NVN2), hle_nvn.c
-void mtl_reg_samp(int id, const samp_par *p);
-void mtl_prog_release(prog_t *p);
-void mtl_prog_forget(const prog_t *p, uint64_t serial);   // program finalize, submit lock held: drop it from every queue's bindings (serial: the one it retires, or 0; nvn_progsnap.h nvn_prog_bound_gone)
-void mtl_prog_prefetch(const prog_t *p);   // loads a new program's shader libraries in the background (nvn_mtl.m)
+void gpb_reg_samp(int id, const samp_par *p);
+void gpb_prog_release(prog_t *p);
+void gpb_prog_forget(const prog_t *p, uint64_t serial);   // program finalize, submit lock held: drop it from every queue's bindings (serial: the one it retires, or 0; nvn_progsnap.h nvn_prog_bound_gone)
+void gpb_prog_prefetch(const prog_t *p);   // loads a new program's shader libraries in the background (nvn_mtl.m)
 // New serial (> 0, globally increasing)
 uint64_t nvn_new_serial(void);
 // Serials handed out from now on are above s (engine/gfx/tests/nvn_replay.m: the objects of a capture keep the live run's serials)

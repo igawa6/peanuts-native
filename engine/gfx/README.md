@@ -57,7 +57,7 @@ Binding conventions followed during translation (the NVN driver's layout, the sa
 | Location | Contents |
 |---|---|
 | `nvn/hle_nvn.c` | Interface layer: NVN takeover, object implementations, command recording, presentation pacing |
-| `nvn/nvn_mtl.h` | The interface between the two layers (`mtl_*`), which the Vulkan replay implements |
+| `nvn/nvn_gpu.h` | The interface between the two layers (`mtl_*`), which the Vulkan replay implements |
 | `nvn/nvn_obj.h` | Host-side object layouts and the command record format, shared by both layers |
 | `nvn/nvn_entry.S`, `nvn/nvn_thunks.S` | Entries for the unimplemented stub and the timing wrapper, per-function thunks |
 | `nvn/nvn_tex.c`, `nvn/nvn_tex.h` | Storage size, alignment and per-level offsets of block-linear textures (ported from deko3d) |

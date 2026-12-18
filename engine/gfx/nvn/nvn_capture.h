@@ -22,7 +22,7 @@ enum {
     CAP_LAYT = CAP_TAG('L', 'A', 'Y', 'T'),   // text: the record layout fingerprint (cap_layout); a replayer built against another nvn_obj.h refuses the capture
     CAP_STAT = CAP_TAG('S', 'T', 'A', 'T'),   // text: replay-layer state set outside records (texture pool size, origin, depth mode)
     CAP_REGN = CAP_TAG('R', 'E', 'G', 'N'),   // one memory region: cap_regn + its bytes
-    CAP_PADD = CAP_TAG('P', 'A', 'D', 'D'),   // the replay layer's pool list (mtl_pool_add calls): cap_padd[]
+    CAP_PADD = CAP_TAG('P', 'A', 'D', 'D'),   // the replay layer's pool list (gpb_pool_add calls): cap_padd[]
     CAP_PDIF = CAP_TAG('P', 'D', 'I', 'F'),   // region bytes that changed before submit k: {u32 region, u32 0, u64 off, u64 len, bytes}...
     CAP_POBJ = CAP_TAG('P', 'O', 'B', 'J'),   // pool_t objects: cap_pobj[]
     CAP_TOBJ = CAP_TAG('T', 'O', 'B', 'J'),   // tex_t objects referenced by records: {u32 index, u32 0, tex_t (relocated)}...
@@ -67,7 +67,7 @@ typedef struct { uint32_t index; int32_t n; uint64_t pool; int64_t off; int32_t 
 // gone: the ID stays registered but its memory pool was finalized (treg_drop_pool_views): t keeps neither its pool nor its storage address, which name memory the game has since reused
 typedef struct { int32_t tid; uint8_t ok, has_v, gone, pad; tex_t t; view_t v; } cap_treg;
 typedef struct { int32_t sid, pad; samp_par p; } cap_sreg;
-// per texture the frame reaches: live = initialized and not finalized (mtl_tex_init); cpu = its host texture is uploaded from its pool (CPU-written, or a texture the
+// per texture the frame reaches: live = initialized and not finalized (gpb_tex_init); cpu = its host texture is uploaded from its pool (CPU-written, or a texture the
 // flush tracking of DM_GAME_TEX_DIRTY_UPLOAD made packaged): the replay marks it CPU-written so it takes the same path
 enum { CAP_TK_LIVE = 1, CAP_TK_CPU = 2 };
 typedef struct { tex_t t; uint32_t kind, pad; } cap_tknd;   // t: relocated
