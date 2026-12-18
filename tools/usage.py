@@ -10,7 +10,7 @@
 #   key <TAB> <profile key> <TAB> 1           the profile keys in game.tsv (their names: what the host's game_profile.h takes)
 #   api <TAB> nvn|vulkan|gl <TAB> 1           the graphics API
 # Impact: the changed functions of a git range (hunks mapped to the C / Objective-C / Python function around them), widened to their callers in the host (a call graph made by
-# a scanner, not a compiler), the NVN entry points (NVN(...) in hle_nvn.c) and HLE symbols ({"symbol", fn} tables) among those callers, and the coarse rules of
+# a scanner, not a compiler), the NVN entry points (NVN(...) in the files of engine/gfx/nvn) and HLE symbols ({"symbol", fn} tables) among those callers, and the coarse rules of
 # tools/impact_map.tsv (a file, or a function in it, → usage rows) → the games whose manifests hold any of them; games without a manifest are unknown.
 import collections, fnmatch, json, re, subprocess
 from pathlib import Path
@@ -181,10 +181,11 @@ def host_graph(root=REPO, rev=None):
     defs, bodies, roots, local = collections.defaultdict(list), {}, collections.defaultdict(set), set()
     for rel, text in host_sources(root, rev):
         lines = text.splitlines()
+        nvn_file = rel.startswith('engine/gfx/nvn/') and rel.endswith('.c') and re.search(r'^NVN(_NOPROTO)?\(', text, re.M)   # the NVN layer's files (NVN(...) entry points)
         for name, a, b in functions(rel, text):
             defs[name].append(rel); bodies[rel, name] = '\n'.join(lines[a - 1:b])
             if not rel.endswith('.h') and re.match(r'(static|NVN|HLE)\b', lines[a - 1]): local.add((rel, name))   # file-local: not called from other files
-            if rel.endswith('/hle_nvn.c') and name.startswith('nvn'): roots[rel, name].add(('nvn', name))
+            if nvn_file and name.startswith('nvn'): roots[rel, name].add(('nvn', name))
         for sym, fn in TABLE.findall(text) + [(m.group(1), m.group(2)) for rx in (HLE_DEF, HLE_FORCE_DEF) for m in rx.finditer(text)]: roots[rel, fn].add(('hle', sym))
     callers = collections.defaultdict(set)
     for (rel, name), body in bodies.items():
