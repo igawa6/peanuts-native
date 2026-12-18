@@ -137,7 +137,7 @@ def read_manifest(path):
 # ---------------------------------------------------------------- the host's call graph (a scanner, not a compiler)
 
 DEF = re.compile(r'^(?:static\s+|inline\s+|__attribute__\(\([^)]*\)\)\s+)*[A-Za-z_][\w\s\*]*?\b([A-Za-z_]\w*)\s*\(([^;{}]|\n)*?\)\s*\{', re.M)
-NVN_DEF = re.compile(r'^NVN(?:_NOPROTO)?\((nvn\w+)\s*,', re.M)
+NVN_DEF = re.compile(r'^NVN(?:_NOPROTO|_SHARED)?\((nvn\w+)\s*,', re.M)
 HLE_DEF = re.compile(r'^HLE\(\s*"([^"]+)"\s*,\s*[^,]+,\s*(\w+)', re.M)   # HLE("symbol", ret, cname, ...) and HLE_FORCE("symbol", "why", ret, cname, ...) in engine/host/hle.h
 HLE_FORCE_DEF = re.compile(r'^HLE_FORCE(?:_BIG)?\(\s*"([^"]+)"\s*,\s*"(?:[^"\\]|\\.)*"\s*,\s*[^,]+,\s*(\w+)', re.M)
 CALL = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
@@ -181,7 +181,7 @@ def host_graph(root=REPO, rev=None):
     defs, bodies, roots, local = collections.defaultdict(list), {}, collections.defaultdict(set), set()
     for rel, text in host_sources(root, rev):
         lines = text.splitlines()
-        nvn_file = rel.startswith('engine/gfx/nvn/') and rel.endswith('.c') and re.search(r'^NVN(_NOPROTO)?\(', text, re.M)   # the NVN layer's files (NVN(...) entry points)
+        nvn_file = rel.startswith('engine/gfx/nvn/') and rel.endswith('.c') and (re.search(r'^NVN(_NOPROTO|_SHARED)?\(', text, re.M) or '#include "nvn_internal.h"' in text)   # the NVN layer's files
         for name, a, b in functions(rel, text):
             defs[name].append(rel); bodies[rel, name] = '\n'.join(lines[a - 1:b])
             if not rel.endswith('.h') and re.match(r'(static|NVN|HLE)\b', lines[a - 1]): local.add((rel, name))   # file-local: not called from other files
