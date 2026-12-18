@@ -42,7 +42,7 @@ A host with one title compiled in: `linux/peanuts/build-appimage.sh <title ID> .
 
 ## On the device
 
-Needs `spirv-val` (SPIRV-Tools), `curl`, Python 3.12+ (3.14 builds the shader library without backports), and for the window PyQt6 (else zenity) with,
+Needs `spirv-val` (SPIRV-Tools), `curl`, `git`, Python 3.12+ (3.14 builds the shader library without backports), and for the window PyQt6 (else zenity) with,
 on X11 (and Steam's Game Mode, which runs under Xwayland), Qt's xcb cursor library: `libxcb-cursor0` (Debian/Ubuntu), `xcb-util-cursor` (Fedora, Arch).
 `.nsp` / `.xci` import and the keys choice are in the PyQt6 window only; the zenity picker prepares `.nup` files. A system without them: Debian/Ubuntu
 `sudo apt install spirv-tools python3-pyqt6`; Fedora and Fedora-based images `sudo dnf install spirv-tools python3-pyqt6` (an image-based one, without a
@@ -68,6 +68,10 @@ file that does not match is not used: the build or the tool setup stops with a `
   `ensurepip` (sha256 from PyPI; no `get-pip.py`), and the .NET runtime 10.0.16 tarball for linux-arm64 / linux-x64 from builds.dotnet.microsoft.com
   (sha512 from Microsoft's `releases.json`; no `dotnet-install.sh`; glibc systems only). A `dotnet` folder an older setup already made with a 10.x runtime is
   kept as it is.
+
+A game's large shader tables are not in the source Prepare downloads ([tables.md](tables.md)). `linux-pack.sh` gets the ones of the game it prepares with
+`scripts/tables.py get --only <title ID>` and `git`, into `tables` in the packer's folder, and each file is checked against the blob id in `kits/tables`.
+The first Prepare of a game therefore needs `git` and a network connection to github.com; the next one uses the files that are there.
 
 To bump a pin: change the version and the hash together, taking the hash from the publisher (the GitHub release's sha256 digest; PyPI's
 `https://pypi.org/pypi/<package>/<version>/json`, every aarch64 and x86_64 wheel for CPython 3.12-3.14; for .NET the `dotnet-runtime-linux-arm64.tar.gz`
