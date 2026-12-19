@@ -1,0 +1,92 @@
+"""A commit whose vkQueueSubmit fails (vka_exec.c sub_commit) still owes its timeline value: later submissions and the game's SyncWaits wait for it.
+
+The host used to signal it at once, past GPU work queued before it that was still running (an early SyncWait, scratch and staging reused while the GPU read them,
+VUID-VkSemaphoreSignalInfo-value-03259). Now an empty batch signals it through the queue; only if that fails too does the host signal it, once the queue is idle.
+The failure branch is taken from vka_exec.c and built with stand-ins that record the calls."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+REPO = Path(__file__).resolve().parents[2]
+EXEC = REPO / 'engine/gfx/vk_android/vka_exec.c'
+CFLAGS = ['-std=gnu11', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-Wno-unused-variable', '-Wno-unused-parameter',
+          '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-pthread']
+
+
+def build_and_run(test: unittest.TestCase, code: str) -> None:
+    cc = shutil.which('cc')
+    if not cc:
+        test.skipTest('needs a C compiler')
+    with tempfile.TemporaryDirectory() as tmp:
+        src, exe = Path(tmp) / 't.c', Path(tmp) / 't'
+        src.write_text(code)
+        build = subprocess.run([cc, *CFLAGS, str(src), '-o', str(exe)], capture_output=True, text=True)
+        test.assertEqual(build.returncode, 0, build.stderr)
+        run = subprocess.run([str(exe)], capture_output=True, text=True)
+        test.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+
+FAIL_PRELUDE = r'''
+#include <assert.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <string.h>
+#define VRED(...) ((void)0)
+#define VRED_ONCE(...) ((void)0)
+typedef int VkResult; typedef void *VkSemaphore, *VkCommandBuffer;
+#define VK_SUCCESS 0
+#define VK_ERROR_DEVICE_LOST (-4)
+#define VK_NULL_HANDLE NULL
+enum { QT_SUBMIT_ERR = 1 };
+typedef struct { int kind; } pop;
+static struct { pthread_mutex_t qmu; VkSemaphore tl; uint64_t tl_queued; } V = {PTHREAD_MUTEX_INITIALIZER, (VkSemaphore)1, 0};
+static struct { uint64_t serial; } S;
+static VkCommandBuffer g_cb;
+static int g_hung, g_submit_r;
+static char g_log[64]; static uint64_t g_val;   // the calls, in order: s(ubmit) i(dle) h(ost signal) c(pu effects) p(ost after the fence)
+static void note(char c) { size_t k = strlen(g_log); g_log[k] = c; g_log[k + 1] = 0; }
+static int vka_hung(void) { return g_hung; }
+static void vka_qtrace(int a, uint64_t b, uint64_t c, uint64_t d, uint32_t e, uint64_t f, uint64_t g, uint64_t h, void *p) {}
+static VkResult vka_submit(VkCommandBuffer cb, uint64_t signal, uint32_t nwait, const VkSemaphore *w, const uint64_t *wv, const void *st, VkSemaphore bin) {
+    assert(!cb && !nwait && !bin); note('s'); g_val = signal; if (!g_submit_r && signal > V.tl_queued) V.tl_queued = signal; return g_submit_r; }
+static int vka_queue_idle(void) { assert(pthread_mutex_trylock(&V.qmu) == 0); pthread_mutex_unlock(&V.qmu); note('i'); return 1; }   // (takes V.qmu itself)
+static VkResult vka_host_signal(VkSemaphore s, uint64_t v) { assert(pthread_mutex_trylock(&V.qmu) != 0); note('h'); g_val = v; return VK_SUCCESS; }
+static void post_run(void *ops, int n) {}
+static void vka_fence_cpu(uint64_t f, pop *ops, int n, void (*run)(void *, int)) { note('c'); }
+static void vka_fence_post(uint64_t f, pop *ops, int n, void (*run)(void *, int)) { note('p'); }
+static uint64_t failed(VkResult r, uint64_t fence, uint64_t signal) {   // sub_commit after its vkQueueSubmit
+    pop *ops = NULL; int n = 0; g_log[0] = 0; g_val = 0;
+'''
+
+FAIL_MAIN = r'''
+    if (signal) vka_fence_post(signal, ops, n, post_run);
+    return fence;
+}
+int main(void) {
+    // the empty batch signals the value through the queue: no host signal, no wait
+    failed(-1, 7, 7); assert(!strcmp(g_log, "sp") && g_val == 7 && V.tl_queued == 7);
+    // the empty batch fails too: the host signals it, only after the queue is idle
+    g_submit_r = -1; failed(-1, 9, 9); assert(!strcmp(g_log, "sihp") && g_val == 9 && V.tl_queued == 9);
+    // no signal: nothing to queue
+    failed(-1, 10, 0); assert(!strcmp(g_log, ""));
+    // a lost device: nothing submitted or signalled, the effects run on the CPU
+    g_hung = 1; failed(-4, 11, 11); assert(!strcmp(g_log, "c"));
+    return 0;
+}
+'''
+
+
+class FailedSubmission(unittest.TestCase):
+    def test_signal_through_the_queue(self) -> None:
+        source = EXEC.read_text()
+        body = source[source.index('static uint64_t sub_commit('):]
+        start = body.index('    if (r) {\n        static _Atomic int nred;')
+        end = body.index('    if (signal) vka_fence_post(signal, ops, n, post_run);', start)
+        build_and_run(self, FAIL_PRELUDE + body[start:end] + FAIL_MAIN)
+
+
+if __name__ == '__main__':
+    unittest.main()
