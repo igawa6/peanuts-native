@@ -147,6 +147,13 @@ if(PEANUTS_RT_TEST)
   add_test(NAME svc_test COMMAND svc_test)
   add_test(NAME gaps_test COMMAND gaps_test ${CMAKE_CURRENT_BINARY_DIR}/gaps_test.scratch)
   add_test(NAME vka_readback_test COMMAND vka_readback_test)
+  # The lift rule (PORT.md): given an exported Eden Duo v1.4.0 tree, -DPNRT_EDEN_TREE=<tree>, ctest also runs check_pnrt_marks.py.
+  # Off without it (CI has no Eden Duo tree and fetches nothing).
+  set(PNRT_EDEN_TREE "" CACHE PATH "Eden Duo source tree of the lifted release, for the PNRT marks check (optional)")
+  if(PNRT_EDEN_TREE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME pnrt_marks COMMAND ${Python3_EXECUTABLE} ${PNRT_DIR}/test/check_pnrt_marks.py ${PNRT_EDEN_TREE})
+  endif()
   add_executable(rt_test test/rt_test.cpp)
   target_link_libraries(rt_test PRIVATE peanuts_rt)
   target_include_directories(rt_test PRIVATE ${PNRT_THIRD_PARTY}/stb ${PNRT_THIRD_PARTY})
