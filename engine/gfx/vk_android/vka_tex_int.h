@@ -39,6 +39,7 @@ void vka_mem_describe(uint64_t, char *, size_t);   // vka_mem.c
 typedef struct view_ent { struct view_ent *next; VkImageView v; VkFormat f; VkImageViewType t; VkImageAspectFlags asp; uint32_t l0, nl, a0, na; VkComponentMapping swz; } view_ent;
 #define VKA_SMAP_IM vka_img
 #include "vka_smap.h"
+#define VIEWS(im) (*(view_ent **)&(im)->views)
 enum { VL_PER_IMAGE = VKFL_MAX };   // learned formats one image takes at most (vka_img.fl.x)   // under g_vlmu
 uint64_t nvn_pool_live(const void *pool, unsigned *flags, int *sparse); void nvn_pool_use(int on);   // nvn_pool.c: the replay reads a texture's pool only through it (the game may have finalized it)
 uint64_t nvn_pool_fin(void);
@@ -82,33 +83,30 @@ void tf_mark_mode0(uint64_t serial);
 void tf_img_mode0(vka_img *im);
 void tf_img_untracked(vka_img *im);
 extern uint64_t g_recorded_fence;
+extern uint64_t g_img_bytes;
+extern vksm_epochs g_tmap_gen;
+extern _Atomic uint32_t *g_sver;
+extern _Atomic uint32_t g_tgen;
+extern _Atomic uint32_t *g_tver;
+extern _Atomic uint8_t *g_tisbuf;
 int cpuw_take(uint64_t s, int add);
+void img_destroy(void *arg);
+void im_unhold_locked(vka_img *im);
 void unref_locked(vka_img *im);
 void sub_range(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t lv, uint32_t ly, uint64_t *off, uint64_t *len);
+vka_img *img_create(const tex_t *t, const vka_fmt *f, uint32_t base);
+extern _Thread_local int g_first_sampled;
 int gpu_image_over(const uint8_t *mem);
 uint64_t tf_gpu_over(const uint8_t *mem, uint64_t n, vka_img *self);
 int tf_skip_locked(vka_img *im);
 int img_pool_dead(vka_img *im);
-extern int g_ntd;
-extern uint8_t *g_tdflag;
-extern int *g_tdirty;
 void sparse_refresh(vka_img *im, VkCommandBuffer cb);
+uint64_t big_min(void);
 int img_own(vka_img *im, VkCommandBuffer cb);
+extern _Thread_local int t_no_wr_stamp;
 void bc_sync_flush_locked(VkCommandBuffer cb, const int *ids, int nids, vka_img *const *keep, int nkeep, const char *where);
 void vka_tex_prune_locked(void);
-extern samp_par *g_sreg;
-extern int g_nsd;
-extern int *g_sdirty;
-extern uint8_t *g_sdflag;
-extern VkDescriptorSet g_set;
-extern uint32_t g_nimg_slots;
-extern uint32_t g_nsamp_slots;
-extern uint32_t g_ntex_slots;
-void pfb_consume_locked(void);
-void bindless_init(void);
-VkSampler sampler_of(const samp_par *p);
-void write_tex(int id, VkCommandBuffer cb, VkWriteDescriptorSet *w, VkDescriptorImageInfo *ii, uint64_t *serial);
-int slot_put_locked(int b, int id, VkImageView v, uint64_t serial, int why);
+VkFormat class_twin(VkFormat v, int cls);
 // vka_tex_fmt.c
 VkFormatFeatureFlags feats(VkFormat f);
 extern _Thread_local int t_vl_run;
@@ -165,6 +163,28 @@ void wb_cancel_locked(vka_img *im);
 int tiled_wb_kind(const vka_img *im);
 void redo_forget_locked(vka_img *im);
 void rw_cancel_locked(vka_img *im, int drop_refs);
+// vka_tex_desc.c
+void relist_forget_locked(vka_img *im);
+extern int g_ntd;
+extern uint8_t *g_tdflag;
+extern int *g_tdirty;
+unsigned redirty_ids(vka_img *im);
+extern int g_nsreg;
+extern samp_par *g_sreg;
+extern int g_nsd;
+extern int *g_sdirty;
+extern uint8_t *g_sdflag;
+extern VkDescriptorSet g_set;
+extern uint32_t g_nimg_slots;
+extern uint32_t g_nsamp_slots;
+extern uint32_t g_ntex_slots;
+void pfb_consume_locked(void);
+void bindless_init(void);
+VkSampler sampler_of(const samp_par *p);
+int treg_dead(int id, const treg_ent *e);
+void write_tex(int id, VkCommandBuffer cb, VkWriteDescriptorSet *w, VkDescriptorImageInfo *ii, uint64_t *serial);
+int slot_put_locked(int b, int id, VkImageView v, uint64_t serial, int why);
+void rewrite_pool_slots_now(vka_img *im);
 #pragma GCC visibility pop
 static VkFormat srgb_twin(VkFormat f) {
     switch (f) {
@@ -182,7 +202,12 @@ static VkFormat raw_unorm_twin(VkFormat f) {
     default: return f;
     }
 }
+static VkImageAspectFlags aspect_of(int kind) { return kind == 3 ? VK_IMAGE_ASPECT_DEPTH_BIT : kind == 4 ? VK_IMAGE_ASPECT_STENCIL_BIT : kind == 5 ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT : VK_IMAGE_ASPECT_COLOR_BIT; }
+static int compressed(const vka_fmt *f) { return f->bw > 1 || f->bh > 1; }
 static smap_ent *map_get(uint64_t s) { return vksm_get(&g_smap, s); }
+static int img_lists(const vka_img *a, VkFormat v) {   // the image's format list takes views in v (img_create)
+    return vkfl_has(&a->fl, a->f.vk, v);
+}
 static int pool_sparse(const void *pool) { int sp = 0; return pool && nvn_pool_live(pool, NULL, &sp) && sp; }
 static unsigned pool_flags(const void *pool) { unsigned f = 0; nvn_pool_live(pool, &f, NULL); return f; }
 // A linear texture whose GPU writes are copied back into its storage (vka_tex_writeback): one level-free, single-sample colour texture of plain texels
