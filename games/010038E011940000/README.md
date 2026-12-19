@@ -1,4 +1,5 @@
 # Puyo Puyo Tetris 2 (`010038E011940000`)
+<!-- games table row: sdk=10.4.0 | engine=SEGA, CRIWARE -->
 
 ## Status
 
@@ -20,7 +21,7 @@ On the same Thor, Turnip T30 (PurpleVK 26.3.0-devel, git-62ac221a33, driver ID 1
 
 The longer run used the same AYN Thor (Snapdragon 8 Gen 2, 16 GB RAM) with Turnip 27.0.0-R2 (Mesa 27.0.0-devel, git-2648b2059f, driver ID 18, Vulkan 1.4.367). The first round reached level 13 with 121 cleared lines. The session log reported no crash, missing shader or Vulkan device loss.
 
-A scripted smoke run on Turnip used a separate empty save. It accepted the test input at frame 900, reached the attract demo and passed 2400 presented frames within 55 seconds.
+A scripted smoke run on Turnip used a separate empty save. It accepted the test input at step f900 under the old Android input counter, reached the attract demo and passed 2400 presented frames within 55 seconds. The route uses f450 with the corrected counter.
 
 ## Builds
 
