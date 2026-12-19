@@ -695,7 +695,6 @@ static void qos_map_init(void) {
     if (d) sscanf(d, "%d,%d", &g_qos_e1, &g_qos_e2);
     if (g_qos_map) LOG("DM_QOS_MAP=1: guest threads get QoS by priority (≤%d interactive, ≤%d user-initiated, the rest utility)", g_qos_e1, g_qos_e2);
 }
-int dm_qos_map_on(void) { return g_qos_map; }
 static plat_qos_t prio_qos(int prio) {
     if (!g_qos_map) return PLAT_QOS_USER_INTERACTIVE;
     return prio <= g_qos_e1 ? PLAT_QOS_USER_INTERACTIVE : prio <= g_qos_e2 ? PLAT_QOS_USER_INITIATED : PLAT_QOS_UTILITY;
@@ -1172,14 +1171,6 @@ int dm_guest_wait_take(uint64_t *total_ns, uint64_t *max_ns, uint64_t *sleep_ns,
     pthread_mutex_unlock(&G);
     return 1;
 }
-// All live guest threads (used by the sampler DM_SAMPLE=ms:*): fill the pthreads into out, return the count
-int thr_list(pthread_t *out, int max) {
-    int n = 0;
-    pthread_mutex_lock(&G);
-    for (thr_t *t = g_all; t && n < max; t = t->all) if (!t->exited && t->started) out[n++] = t->pt;
-    pthread_mutex_unlock(&G);
-    return n;
-}
 // Soak readings (DM_SOAK): handle table usage, live guest threads, total thread objects (including exited but not yet freed)
 void thr_counts(int *handles, int *live, int *objs) {
     int nh = 0, nl = 0, no = 0;
@@ -1198,23 +1189,7 @@ int thr_limit_used(void) {
     pthread_mutex_unlock(&G);
     return n;
 }
-// Get the guest thread name by pthread (used by per-thread CPU sampling DM_THRCPU, memstat.m): returns 0 if not a guest thread
-int thr_name_of(pthread_t pt, char *out, size_t n) {
-    int ok = 0; char nb[64];
-    pthread_mutex_lock(&G);
-    for (thr_t *t = g_all; t; t = t->all) if (t->pt == pt && !t->exited) { snprintf(out, n, "%#x %s", t->handle, thr_name(t, nb, sizeof nb)); ok = 1; break; }
-    pthread_mutex_unlock(&G);
-    return ok;
-}
 uint32_t thr_cur_handle(void) { thr_t *t = pthread_getspecific(g_keythr); return t ? t->handle : 0; }   // Only reads TSD, usable in a signal handler
-// Find a live guest thread by thread name (used by the sampler); returns 0 if not found
-int thr_find_by_name(const char *name, pthread_t *out) {
-    char nb[32]; int ok = 0;
-    pthread_mutex_lock(&G);
-    for (thr_t *t = g_all; t; t = t->all) if (!t->exited && !strcmp(thr_name(t, nb, sizeof nb), name)) { *out = t->pt; ok = 1; break; }
-    pthread_mutex_unlock(&G);
-    return ok;
-}
 // State dump (called from crash.c on watchdog / crash; read-only, takes no lock): what each guest thread is waiting on and where its most recent SVC was issued from
 // During a state dump, take the backtrace of other guest threads: suspend → read registers → walk the frame pointer chain (both guest code and gate blocks keep the x29 chain) → resume; only main / sdk frames are printed
 static void thr_bt(thr_t *t) {
