@@ -88,5 +88,19 @@ class FailedSubmission(unittest.TestCase):
         build_and_run(self, FAIL_PRELUDE + body[start:end] + FAIL_MAIN)
 
 
+class AnnouncedStores(unittest.TestCase):
+    """post_run's event, counter and timestamp stores into guest memory announce themselves (dm_guest_write_prepare) as oq_done's does: unannounced, a store into a
+    write-protected page faulted and released the run of protected pages around it as written, and their textures were checked or uploaded again."""
+    def test_every_store_is_prepared(self) -> None:
+        source = EXEC.read_text()
+        body = source[source.index('static void post_run('):]
+        body = body[:body.index('\n}\n')]
+        stores = [ln for ln in body.splitlines() if 'memcpy((void *)(uintptr_t)ops[i].addr' in ln or '*v += ops[i].v' in ln]
+        self.assertEqual(len(stores), 3, stores)
+        for ln in stores:
+            store = ln.index('memcpy(') if 'memcpy(' in ln else ln.index('if (ops[i].mode')
+            self.assertIn('dm_guest_write_prepare(', ln[:store], ln.strip())
+
+
 if __name__ == '__main__':
     unittest.main()
