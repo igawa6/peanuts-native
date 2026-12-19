@@ -1,0 +1,34 @@
+# Pikmin 2 1.1.0, Switch 1. Both pairs use the host's recursive OBS_GUEST_LOCK (38).
+# The low bit of its parameter releases the lock. The remaining bits select the lock.
+format	1
+
+# Lock 1. The audio thread creates two buffers during startup. The loading thread
+# can reach the load of the second buffer while it is still null (main+0x3dbfe4).
+# Hold from before audio setup to after both buffers are initialized. The reader
+# takes the same lock only across the pointer load, before raising its priority.
+obs	9a257fab83444214ed6a9197000662a6	0x3d8860	0x226	a9045ff8	audio setup enter
+obs	9a257fab83444214ed6a9197000662a6	0x3d8894	0x326	f9458ad6	audio setup leave
+obs	9a257fab83444214ed6a9197000662a6	0x3dbfb0	0x226	a9bc7bfd	audio buffer read enter
+obs	9a257fab83444214ed6a9197000662a6	0x3dbfcc	0x326	92401c09	audio buffer read leave
+
+# Lock 0. Both threads append to the same list. Its audio consumer also drains it.
+# Both sections already raise priority on core 0, but the host can run them in
+# parallel. A drain during an append leaves a null link at main+0x3f03bc.
+# The drain loop and its empty path both leave before restoring priority.
+obs	9a257fab83444214ed6a9197000662a6	0x3dd4c4	0x26	f9460c00	audio queue append enter
+obs	9a257fab83444214ed6a9197000662a6	0x3dd4d0	0x126	2a0003f3	audio queue append leave
+obs	9a257fab83444214ed6a9197000662a6	0x3dd524	0x26	f9460d08	audio queue drain enter
+obs	9a257fab83444214ed6a9197000662a6	0x3dd560	0x126	2a1303e0	audio queue drain leave
+binding	what=Hagi audio buffer and queue locks	now=build	goal=host	purpose=race	why=threads pinned to core 0 can run together on the host while the audio worker initializes its buffers or drains the list
+
+# Work around Android audio timer jitter. x20 holds time left in 19.2 MHz ticks.
+# A late wake normally starts a 273 ms mute even if the PCM queue has data.
+# Start recovery at one period late (17.48 ms). x22 holds one period
+# (335,702 ticks). 1 is the largest power of two that fits in one 1024-frame
+# output block at 48 kHz (409,600 ticks). With x22 zero the test is unchanged.
+# The padding after the mute function routes positive time to the normal wait
+# and a smaller miss to the game's existing deadline correction.
+# Both paths keep the countdown and the mixer's empty-queue handling.
+cut	9a257fab83444214ed6a9197000662a6	0x27500c	9f0200f1cc010054	9f0216ab2ca91454	keep zero-period and long-delay mute recovery after one timer period
+cut	9a257fab83444214ed6a9197000662a6	0x29e534	000000000000000000000000	9f0200f18c58eb54be5aff17	reschedule short delays without starting the 273 ms mute
+binding	what=Hagi audio timer recovery	now=build	goal=game	purpose=runtime	why=Android timer jitter can mute queued sound for a quarter second	checked=Pikmin 2 1.1.0 on AYN Thor, Turnip 27.0.0-R2
