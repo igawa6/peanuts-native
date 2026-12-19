@@ -560,7 +560,7 @@ static int path_component(char *parent, size_t n, const char *name, int create, 
     if (len + k + 2 > n) { errno = ENAMETOOLONG; return 0; }
     parent[len] = '/'; memcpy(parent + len + 1, physical, k + 1); return 1;
 }
-static int root_path(const char *root, const char *rest, char *out, size_t n) {
+static int root_path(const char *root, const char *rest, char *out, size_t n, int ro) {   // ro: the folder never changes, so its name index may be used
     strlcpy(out, root, n);
     while (*rest) {
         while (*rest == '/') rest++;
@@ -570,7 +570,7 @@ static int root_path(const char *root, const char *rest, char *out, size_t n) {
         if (k >= sizeof part) { errno = ENAMETOOLONG; return 0; }
         memcpy(part, rest, k); part[k] = 0;
         if (!strcmp(part, "..")) { errno = ENOENT; return 0; }
-        if (strcmp(part, ".") && !path_component(out, n, part, 0, 1)) return 0;   // overlay roots are all RomFS, read-only
+        if (strcmp(part, ".") && !path_component(out, n, part, 0, ro)) return 0;
         rest = end;
     }
     return 1;
@@ -585,17 +585,17 @@ static int rom_overlay_path(const mount_t *m, const char *rest, char *out, size_
         if (!alt_roots) die("rom overlay path allocation failed");
         for (char *root = strtok_r(alt_roots, ":", &alt_save); root; root = strtok_r(NULL, ":", &alt_save)) {
             char candidate[1024];
-            if (root_path(root, alt, candidate, sizeof candidate) && !access(candidate, F_OK)) { strlcpy(out, candidate, n); free(alt_roots); free(roots); return 1; }
+            if (root_path(root, alt, candidate, sizeof candidate, 1) && !access(candidate, F_OK)) { strlcpy(out, candidate, n); free(alt_roots); free(roots); return 1; }
         }
         free(alt_roots);
     }
     for (char *root = strtok_r(roots, ":", &save); root; root = strtok_r(NULL, ":", &save)) {
         char candidate[1024];
-        if (root_path(root, rest, candidate, sizeof candidate) && !access(candidate, F_OK)) {
+        if (root_path(root, rest, candidate, sizeof candidate, 1) && !access(candidate, F_OK)) {
             strlcpy(out, candidate, n); free(roots); return 1;
         }
     }
-    int found = !m->img && root_path(m->dir, rest, out, n) && !access(out, F_OK);   // an image base is looked up by img_path
+    int found = !m->img && root_path(m->dir, rest, out, n, m->ro) && !access(out, F_OK);   // an image base is looked up by img_path
     free(roots);
     if (found) return 1;
     errno = ENOENT; return 0;
@@ -1838,7 +1838,7 @@ static void dir_snapshot(dirh_t *h, const mount_t *m, const char *rest) {
     char *save = NULL;
     for (char *root = strtok_r(roots, ":", &save); root && nr < 65; root = strtok_r(NULL, ":", &save)) all[nr++] = root;
     for (int ri = nr - 1; ri >= 0; ri--) {
-        if (!root_path(all[ri], rest, parent, 1024)) continue;
+        if (!root_path(all[ri], rest, parent, 1024, ri ? 1 : m->ro)) continue;
         DIR *x = opendir(parent); if (!x) continue;   // an image base is no folder: its names are added below
         struct dirent *e;
         while ((e = readdir(x))) {
