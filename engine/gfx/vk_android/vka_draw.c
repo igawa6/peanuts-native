@@ -20,6 +20,7 @@ static void fbl_pass_begin(void);   // feedback loops (below, beside DY)
 #include "vka_memu_abi.h"
 #include "vka_prepass.h"
 #include "vka_psosync.h"   // which draws are not skipped while their pipeline is made in the background (draw_body)
+#include "../../peanuts/peanuts_dual.h"   // PN_DUAL_RTT=1, direct 4-RTT dual-screen capture
 #include "vka_tbuf.h"   // how a texel buffer is read: in place, through the CPU's copy or through a copy the GPU makes (tbuf_view)
 #include "../nvn/nvn_dirty.h"   // static texel buffers (tbuf_static): the CPU's writes as the dirty tracker sees them
 #include "vka_wbfollow.h"
@@ -3196,6 +3197,18 @@ DRAW_STEP int draw_pass_prepare(draw_st *c) {
         vka_nan_inputs(g_cb, ims, bs, ts, m, tstats);
     }
     if (!rp_begin(rt, has_rt, sc, has_sc, d, sh, same_targets)) { g_skipped++; return 0; }   // reuse the target comparison & colour store-op check
+    // observe 4 pre-composite DS screen RTTs for direct dual-screen presentation (peanuts_dual.c)
+    if (pn_dual_wanted() && R.ncolor == 1 && R.cim[0] && sh[1]) {
+        vka_img *dt = NULL;
+        for (int i = 0; i < g_wk.n[1]; i++) {
+            const vka_res *x = &g_wk.r[1][i];
+            if (x->what == VKA_R_TEX && x->tid) {
+                vka_img *ti = vka_tex_id_img(x->tid, g_cb);
+                if (ti && (!dt || (ti->d.width == 256 && ti->d.height == 192) || (ti->d.width == 512 && ti->d.height == 384) || (ti->d.width == 1440 && ti->d.height == 1080))) dt = ti;
+            }
+        }
+        pn_dual_observe_draw(R.cim[0], R.cf[0], dt, (d->color.blend_en & 1) != 0, (int)d->blend[0].src_rgb);
+    }
     if ((R.df || R.sf) && !R.dread && depth_checked_pass != vka_n_rp && depth_sampled(sh, d)) {   // a new pass needs its own scan
         vka_dread_act act = vka_dloop_action(1, depth_writes_d(d), V.fb_loop, VKA_ENV("DM_VK_DLOOP_KEEP", 0));   // R.dloop / DM_VK_DLOOP_KEEP
         // a pass just begun with a depth / stencil clear (its load op or a late clear) whose first draw samples that depth: the clear is ended first (vka_dfeed_split)

@@ -78,6 +78,7 @@ list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_nup.c)   # the companion runti
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_services.c)   # the host's side of the companion runtime's battery, frame totals and add-on content (rt/shim/shim_services.cpp)
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_graph.c)   # the overlay graph's bars painted by the host on every game frame (Bridge.graphRect)
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_frametime.c)   # the time between the game's presented frames, for the launcher's frame-time graph (Bridge.frameTimes)
+list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_dual.c)   # PN_DUAL_RTT=1, direct 4-RTT dual-screen capture and second Vulkan swapchain (peanuts_dual.h)
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_audiosync.c)   # the audio renderer's output follows the game's pace (peanuts_audiosync.h)
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_audiovoice.c)   # the game's voice play-state changes for the audio follower (peanuts_audiovoice.c)
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_gpufloor.c)   # the GPU clock floor on "highest only" KGSL kernels and an earlier first part (peanuts_gpufloor.c)

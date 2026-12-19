@@ -1,0 +1,8 @@
+# battle transition: the encounter effect samples Top's DS target (131) again after both pairs: top_fx, still dual
+dual_trace: draw f=0 dst=131 dg=512x384 di=512x384 dfmt=37 tex=110 tg=256x192 ti=256x192 tfmt=37 blend=0 src=0 vp=0,0,512,384 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=120 tg=512x384 ti=512x384 tfmt=37 blend=0 src=0 vp=0,360,480,360 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=123 tg=1440x1080 ti=1440x1080 tfmt=37 blend=1 src=2 vp=0,360,480,360 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=131 tg=512x384 ti=512x384 tfmt=37 blend=0 src=0 vp=480,0,1440,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=122 tg=1440x1080 ti=1440x1080 tfmt=37 blend=1 src=2 vp=480,0,1440,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=131 tg=512x384 ti=512x384 tfmt=37 blend=1 src=5 vp=480,0,1440,1080 vfmt=0
+dual_trace: frame f=0 ticket=1 latch=0,0,0 active=1 main=131/122 sub=120/123 premul=1 npairs=2 n1440=2 extra_after=0 top_fx=1 draws=6 dropped=0
