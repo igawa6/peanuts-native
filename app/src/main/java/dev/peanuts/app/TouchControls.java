@@ -182,6 +182,7 @@ final class TouchControls extends View {
         hideAfter = p.getInt(own(p, "hide_after"), ControllerSettings.HIDE_AFTER);
         beside = p.getBoolean(own(p, "beside"), ControllerSettings.BESIDE);
         swipeSens = p.getFloat(own(p, "swipe"), ControllerSettings.SWIPE);
+        invert = ControllerSettings.invert(p.getBoolean(own(p, "invert_x"), ControllerSettings.INVERT), p.getBoolean(own(p, "invert_y"), ControllerSettings.INVERT));
         painter.skin = Skins.load(getContext(), p.getString(own(p, "skin"), ""));   // "": the default look; a skin that cannot be read draws as none
     }
 
@@ -216,6 +217,7 @@ final class TouchControls extends View {
         if (layoutChanged) prof = null;   // as reload(): the layout read again
         boolean sticksChanged = !sticksNow().equals(sticksRead);   // Left / Right stick on the page (every game's on a default screen, or the game's own)
         if (layoutChanged || sticksChanged || scale != scaleBefore || fit != fitBefore || !java.util.Arrays.equals(before, shiftValues(w2l()))) layout(getWidth(), getHeight());
+        if (input) Native.touchInvert(invert);
         scheduleHide();   // Hide after no touch may have changed on the page
         invalidate();
     }
@@ -296,6 +298,7 @@ final class TouchControls extends View {
     private final int[] smode = new int[2];   // each stick's mode on this screen (StickFloat.FIXED ...), from its layout
     private String sticksRead = "";   // Settings' Left stick / Right stick as the last layout used them (a screen without a layout)
     private float swipeSens = ControllerSettings.SWIPE;
+    private int invert;   // Invert right stick, the host's bits: it turns the stick over for the game, the drawn one follows the thumb
     // Swipe: where its finger was at its last event, the stick's radius, and what brings the stick back to its centre once the finger rests
     private final float[] swX = new float[2], swY = new float[2], floatR = new float[2];
     private final Runnable[] rest = {() -> restStick(0), () -> restStick(1)};
@@ -426,6 +429,7 @@ final class TouchControls extends View {
             Native.picturePlace(placeX, placeY); Native.touchLayout(w, h, picX, picY, picW, picH);
             SharedPreferences t = prefs();   // the feel: no rows yet, the defaults unless the store has values
             Native.touchTune(t.getInt("pair", 50), t.getInt("diagonal", 80), t.getBoolean("dpad_slide", true), t.getInt("method", 0), t.getInt("contact", 100));
+            Native.touchInvert(invert);
         }
         float d = unitSize(w, h), m = 14 * u;
         list = controls(w, h, u);
