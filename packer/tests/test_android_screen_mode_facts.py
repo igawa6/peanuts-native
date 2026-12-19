@@ -29,8 +29,11 @@ OLD_NEED_FONTS = {'01008CF01BAAC000', '01006B601380E000'}
 
 # Games whose profiles gained these keys after the move (the old lists plus these are what the profiles hold now)
 ADDED_FREE = {'0100D9F01D474000'}   # Rhythm Heaven Groove: docked is the player's choice (#1558)
-ADDED_NOTES = {'0100D9F01D474000': 'Docked: the game may ask for a TV latency check first (press A on every fourth beat).'}
+ADDED_PREFER_HANDHELD = {'01006DC010326000'}   # BRAVELY DEFAULT II: handheld by default, docked dips below 60 fps in the field
+ADDED_NOTES = {'0100D9F01D474000': 'Docked: the game may ask for a TV latency check first (press A on every fourth beat).',
+               '01006DC010326000': 'Docked is 1080p and dips below 60 fps on some devices.'}
 OLD_FREE = OLD_FREE | ADDED_FREE
+OLD_PREFER_HANDHELD = OLD_PREFER_HANDHELD | ADDED_PREFER_HANDHELD
 OLD_NOTES = {**OLD_NOTES, **ADDED_NOTES}
 
 STUB = '''package dev.peanuts.app;
@@ -72,7 +75,7 @@ def columns(t):
 
 def groovy_jar():
     found = sorted(glob.glob(os.path.expanduser('~/.gradle/wrapper/dists/gradle-*/*/gradle-*/lib/groovy-3*.jar')))
-    found = [f for f in found if re.search(r'/groovy-3[0-9.]*\.jar$', f)]
+    found = [f for f in found if re.fullmatch(r'groovy-3[0-9.]*\.jar', Path(f).name)]
     return found[-1] if found else None
 
 
@@ -107,7 +110,7 @@ def parse_with_profile(cols):
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'BuildConfig.java').write_text(STUB)
         (Path(d) / 'ScreenFacts.java').write_text(HARNESS)
-        (Path(d) / 'table.tsv').write_text('\n'.join(table), encoding='utf-8')
+        (Path(d) / 'table.tsv').write_bytes('\n'.join(table).encode('utf-8'))   # Profile.parse splits on LF. A CR would become part of the fonts column.
         subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d, str(SRC / 'Profile.java'), str(Path(d) / 'BuildConfig.java'), str(Path(d) / 'ScreenFacts.java')],
                        check=True, capture_output=True, text=True)
         r = subprocess.run(['java', '-cp', d, 'dev.peanuts.app.ScreenFacts', str(Path(d) / 'table.tsv')], capture_output=True, text=True, check=True)
