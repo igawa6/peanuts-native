@@ -302,3 +302,7 @@ For 1.6.0 the launcher offers the same 20–120 fps caps. Its own plan feeds the
 The 1.6.0 timing plan was tested on AYN Thor with Turnip Gen8 v39 and copies of the same outdoor save. At the default render scale the 20 fps cap held 19.7–20.1 fps outdoors, with a typical VFR step of 1.50. The 60 fps cap reached 59.8 fps at the title screen and 48.8 fps in the sampled outdoor window with the display at 60 Hz. With the display at 120 Hz, the 120 fps cap reached 118.5 fps at the title screen and 55–60 fps during outdoor movement. The outdoor VFR step varied from 0.47 to 0.54 with the 120 fps cap. The 60 fps cap at 0.75× render scale reached 50–55 fps outdoors, with a median VFR step of 0.56. All runs completed without a crash. This was a short movement and camera test.
 
 The launcher defaults to 60 and offers Game owned as a separate choice. Switching to or from Game owned requires restarting. Code plans require the exact main build and expected instruction words, validate every replacement before writing, and leave pack files unchanged. Other platform patch preparation retains its existing method. See the Thor continuation report for bounded Turnip validation.
+
+## Android controller motion
+
+Android can expose a Bluetooth controller as separate button and motion devices. See [Android split controller motion](../../peanuts-docs/reference/services.md#android-controller-buttons-and-motion-are-separate-input-devices) for the pairing fix and validation status.
