@@ -6,7 +6,7 @@
 // tessellation's patch size, texel buffers, viewport swizzles other than a y flip
 // transform feedback from the vertex stage is captured (vka_tf.c); from a geometry stage, or of an indirect draw, it is not (logged once)
 // Split from here: vka_dstate.c (the state records), vka_ndsr.c (the upscaler passes DM_VK_NDSR runs), vka_drawdiag.c (the range watch, the tex stats record tables);
-// what they share with this file is declared in vka_draw_int.h. draw_body runs its steps (draw_shaders ... draw_emit), each inlined
+// what they share with this file is declared in vka_draw_int.h. draw_body runs its steps (draw_shaders ... draw_emit), each inlined but the cold draw_log
 #include "vka_draw_int.h"
 #include "vka_draw_range.h"   // bounded draw ranges
 #include "vka_ub_defer.h"     // coalesced inline uniform buffer updates
@@ -2961,7 +2961,7 @@ static void mdi_cpu(int indexed, uint64_t ind, uint64_t cnt, uint32_t n, uint32_
         if (indexed) vk.vkCmdDrawIndexedIndirect(g_cb, b, o, 1, 20); else vk.vkCmdDrawIndirect(g_cb, b, o, 1, 16);
     }
 }
-// One draw's state between the steps of draw_body: what a step found that a later one reads. A local of draw_body that the steps, inlined, keep in registers
+// One draw's state between the steps of draw_body: what a step found that a later one reads. A local of draw_body, passed to the steps by address
 typedef struct {
     vka_dstate *d; const p_set_rt *rt; int has_rt; const p_scissor *sc; int has_sc; const p_draw *dw; const p_draw_idx *di;   // the draw (dw / di: its own record, or the copy draw_topology made)
     uint64_t mdi; uint32_t mdi_n, mdi_st;   // an indirect-count multi-draw made whole at its first record
@@ -3495,8 +3495,8 @@ DRAW_STEP int draw_dyn(draw_st *c) {
     c->restart = restart; c->hd = hd;
     return 1;
 }
-// DM_VK_RT_LOG, DM_VK_PARTLOG and DM_VK_ZLOG: the draw's state as recorded
-DRAW_STEP void draw_log(draw_st *c) {
+// DM_VK_RT_LOG, DM_VK_PARTLOG and DM_VK_ZLOG: the draw's state as recorded. Out of line and cold: draw_body calls it only when one of its two blocks runs
+static __attribute__((noinline, cold)) void draw_log(draw_st *c) {
     vka_dstate *d = c->d; const p_draw *dw = c->dw; const p_draw_idx *di = c->di; vka_shader **sh = c->sh; int mesh = c->mesh; int prim = c->prim; uint64_t ind = c->ind; vka_gkey *k = c->k; const vka_shader *fs = c->fs; int hd = c->hd;
     if (g_rtl_pass && rtl_room()) {   // DM_VK_RT_LOG: the draw's state
         char cm[200]; size_t cn = 0;
@@ -3563,7 +3563,6 @@ DRAW_STEP void draw_log(draw_st *c) {
                  zt, zw, op, flip ? " FLIP" : "", DY.stt, DY.dbe, DY.db[0], DY.db[1], DY.db[2], DY.rd, DY.cull, mesh ? "mesh" : "vertex", (unsigned long long)(mesh ? (sh[7] ? sh[7]->key : 0) : sh[0] ? sh[0]->key : 0),
                  (unsigned long long)(sh[1] ? sh[1]->key : 0), DY.vp.x, DY.vp.y, DY.vp.width, DY.vp.height, DY.vp.minDepth, DY.vp.maxDepth, DY.sc.offset.x, DY.sc.offset.y, DY.sc.extent.width, DY.sc.extent.height);
     }
-    g_zpart_d++;
 }
 #undef SKIP_RET
 #define SKIP_RET
@@ -3697,7 +3696,8 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     if (!draw_pass_prepare(&c) || !draw_key(d, sh, c.mesh, c.topo, &k, &fs)) return;
     c.fs = fs;
     if (!draw_bind(&c) || !draw_dyn(&c)) return;
-    draw_log(&c);
+    if (g_rtl_pass || c.hd) draw_log(&c);   // (draw_log's two blocks: DM_VK_RT_LOG's pass, a depth target)
+    g_zpart_d++;
     draw_emit(&c);
 }
 
