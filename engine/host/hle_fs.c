@@ -688,14 +688,27 @@ static int sd_copy_up(const char *path, char *out, size_t n) {
     if (!host_path(path, src, sizeof src, NULL) || stat(src, &st)) return 0;
     if (!S_ISREG(st.st_mode)) { errno = EISDIR; return 0; }
     if (!host_path_ex(path, out, n, NULL, 1)) return 0;   // its folders are there: the mods' folders are made in the card's own folder at mount (mount_sd)
-    int in = open(src, O_RDONLY), o = in < 0 ? -1 : open(out, O_WRONLY | O_CREAT | O_EXCL, 0644), rc = o < 0 ? -1 : 0;
+    // copied under a temporary name and renamed: a process killed mid-copy never leaves a cut-off copy that hides the mod's file
+    char tmp[1100]; if (snprintf(tmp, sizeof tmp, "%s.dm-copy", out) >= (int)sizeof tmp) { errno = ENAMETOOLONG; return 0; }
+    unlink(tmp);
+    int in = open(src, O_RDONLY), o = in < 0 ? -1 : open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0644), rc = o < 0 ? -1 : 0;
     char b[65536]; ssize_t k = 0;
     while (!rc && (k = read(in, b, sizeof b)) > 0) for (ssize_t w = 0, d; w < k && !rc; w += d) if ((d = write(o, b + w, (size_t)(k - w))) <= 0) rc = -1;
-    if (k < 0 || (!rc && set_guest_name(out, path))) rc = -1;
-    int e = errno; if (in >= 0) close(in); if (o >= 0) close(o);
-    if (rc && o >= 0) unlink(out);
+    if (k < 0) rc = -1;
+    int e = errno; if (in >= 0) close(in); if (o >= 0 && close(o) && !rc) { rc = -1; e = errno; }
+    if (!rc && (rename(tmp, out) || set_guest_name(out, path))) { rc = -1; e = errno; unlink(out); }
+    if (rc && o >= 0) unlink(tmp);
     errno = e; if (!rc) LOG("fs %s: the game's own copy of the mod's file %s", path, src);
     return !rc;
+}
+// An entry the game sees on the SD card, a mod's too: creating it answers "already exists", as on a console
+static int sd_view_has(const char *path) {
+    const char *c = strchr(path, ':'); char v[1024];
+    if (!c) return 0;
+    for (int i = 0; i < g_nmnt; i++)
+        if (g_mnt[i].overlay[0] && !g_mnt[i].ro && strlen(g_mnt[i].name) == (size_t)(c - path) && !strncmp(g_mnt[i].name, path, (size_t)(c - path)))
+            return host_path(path, v, sizeof v, NULL) && !access(v, F_OK);
+    return 0;
 }
 static Result err_res(const char *op, const char *path) {
     if (errno == ENOENT || errno == ENOTDIR) { if (g_flag.fs) LOG("fs %s not found: %s", op, path); return RES_PATH_NOT_FOUND; }   // Logged under DM_FS=1 (the game often probes with "not found", not logged by default)
@@ -903,7 +916,8 @@ HLE_FORCE("_ZN2nn2fs26GetUtf16EntryNameLengthMaxEPbPmPKc", "fsp-srv; host mounts
 // the SD card. Mods with code use it: Cobalt (Fire Emblem Engage, an exlaunch module) reads its mods from sd:/engage/mods and writes sd:/engage/config,
 // Skyline mounts it for its log. DM_SDCARD is the game's own folder for it and takes the writes; the enabled mods' SD card files are read first (DM_SDCARD_OVERLAY,
 // ':'-separated, first folder with the file wins, as the RomFS overlay). Writes go to the game's own folder only: a write-open of a file only a mod has copies it there
-// first (sd_copy_up) and the game reads its copy from then on, so an installed mod never changes. Deleting or renaming a file only a mod has answers "not found"
+// first (sd_copy_up) and the game reads its copy from then on, so an installed mod never changes. Creating an entry the game sees, a mod's too, answers "already exists"
+// (sd_view_has); deleting or renaming a file only a mod has answers "not found"
 // The mods' folders are made in the card's own folder too (folders only): a path the game creates is looked up there, and its parent folder may be a mod's
 // (Cobalt writes sd:/engage/config/..., where sd:/engage comes from Cobalt's own SD card files)
 static void sd_mirror_dirs(const char *from, const char *to) {
@@ -1736,6 +1750,7 @@ HLE_FORCE("_ZN2nn2fs10CreateFileEPKcl", "fsp-srv → open(O_CREAT|O_EXCL)+ftrunc
     int mi; int64_t k; if (img_path(path, &mi, &k)) return k >= 0 ? RES_PATH_EXISTS : RES_FAIL;   // as RW_CREATE answers on a read-only folder
     if (is_save_path(path)) dm_thread_save_request();   // #299
     HP_EX(path, 1); RW_CREATE();
+    if (sd_view_has(path)) return RES_PATH_EXISTS;
     int fd = open(hp, O_WRONLY | O_CREAT | O_EXCL, 0644);
     if (fd < 0) return err_res("create", hp);
     int rc = ftruncate(fd, sz); int e = errno; close(fd);
@@ -1748,6 +1763,7 @@ HLE_FORCE("_ZN2nn2fs15CreateDirectoryEPKc", "fsp-srv → mkdir(2)", Result, h_fs
     int mi; int64_t k; if (img_path(path, &mi, &k)) return k >= 0 ? RES_PATH_EXISTS : RES_FAIL;
     if (is_save_path(path)) dm_thread_save_request();   // #299
     HP_EX(path, 1); RW_CREATE();
+    if (sd_view_has(path)) return RES_PATH_EXISTS;
     if (mkdir(hp, 0755)) return err_res("mkdir", hp);
     if (set_guest_name(hp, path)) { int e = errno; rmdir(hp); errno = e; return err_res("mkdir name", hp); }
     return RES_OK; }
@@ -1803,7 +1819,7 @@ HLE_FORCE("_ZN2nn2fs15DeleteDirectoryEPKc", "fsp-srv → rmdir(2) (the directory
 static Result rename_entry(const char *from, const char *to) {
     HP_EX(from, 2); RW(); char hp2[1024];
     if (!host_path_ex(to, hp2, sizeof hp2, NULL, 1)) return err_res("rename path", to);
-    if (!access(hp2, F_OK)) return RES_PATH_EXISTS;
+    if (!access(hp2, F_OK) || sd_view_has(to)) return RES_PATH_EXISTS;
     if (rename(hp, hp2)) return err_res("rename", hp);
     if (dm_fs_test_fail("guestname") || set_guest_name(hp2, to)) { int e = errno ? errno : EIO;
         if (dm_fs_test_fail("renameback") || rename(hp2, hp)) {   // the rollback fails too: the file stays at the new path with wrong guest-name metadata; do not exit -- inside a transactional save, this transaction's commit is refused (committed version unchanged; recloning restores it)

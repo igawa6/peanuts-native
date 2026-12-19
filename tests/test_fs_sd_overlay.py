@@ -84,6 +84,11 @@ static int open_file(const char *path, int mode) {
 #include "open.c"
     return open(hp, (mode & (MODE_WRITE | MODE_APPEND)) ? ((mode & MODE_READ) ? O_RDWR : O_WRONLY) : O_RDONLY);
 }
+enum { RES_OK = 0, RES_PATH_EXISTS = 2 };
+#define RW_CREATE() if (ro) return -1
+static int create_file(const char *path, int64_t sz) {
+#include "create.c"
+}
 static void show(const char *g) { char b[64] = ""; int fd = open_file(g, MODE_READ); if (fd >= 0) { b[read(fd, b, sizeof b - 1) > 0 ? strlen(b) : 0] = 0; close(fd); } printf("%s ", fd >= 0 ? b : "-"); }
 int main(void) {   // run in a folder holding mod/engage/config/settings.txt ("mods-settings") and the mirrored card/engage/config
     strcpy(g_mnt[0].name, "sd"); strcpy(g_mnt[0].dir, "card"); strcpy(g_mnt[0].overlay, "mod"); g_nmnt = 1;
@@ -92,7 +97,11 @@ int main(void) {   // run in a folder holding mod/engage/config/settings.txt ("m
     close(fd);
     show("sd:/engage/config/settings.txt");                    // the game reads its own copy back
     char hp[1024]; int ro;                                     // a delete of a file only the mod has: DeleteFile's lookup
-    printf("%d\n", host_path_ex("sd:/engage/config/other.txt", hp, sizeof hp, &ro, 2));
+    printf("%d ", host_path_ex("sd:/engage/config/other.txt", hp, sizeof hp, &ro, 2));
+    show("sd:/engage/config/other.txt");                       // CreateFile of a file only the mod has: "already exists", the mod's file still read
+    printf("%d ", create_file("sd:/engage/config/other.txt", 0));
+    show("sd:/engage/config/other.txt");
+    printf("\n");
     return 0;
 }
 '''
@@ -110,7 +119,9 @@ def write_excerpts():
     names = s[a:s.index('static Result err_res(', a)]
     o = s.index('dm_thread_save_request();   // save mounts only, after RomFS/image fast path', s.index('h_fs_OpenFile'))
     o = s.index('\n', o) + 1
-    return names, s[o:s.index('    int fd = open(hp,', o)]
+    c = s.index('dm_thread_save_request();   // #299', s.index('h_fs_CreateFile'))
+    c = s.index('\n', c) + 1
+    return names, s[o:s.index('    int fd = open(hp,', o)], s[c:s.index('\n}\n', c) + 1]
 
 
 @unittest.skipUnless(shutil.which('cc'), 'needs a C compiler')
@@ -128,10 +139,11 @@ class SdOverlay(unittest.TestCase):
 
     def test_writes_leave_the_mod_unchanged(self):
         with tempfile.TemporaryDirectory() as d:
-            names, opening = write_excerpts()
+            names, opening, creating = write_excerpts()
             Path(d, 'excerpt.c').write_text(excerpt())
             Path(d, 'names.c').write_text(names)
             Path(d, 'open.c').write_text(opening)
+            Path(d, 'create.c').write_text(creating)
             Path(d, 'h.c').write_text(WRITES)
             Path(d, 'card/engage/config').mkdir(parents=True)
             Path(d, 'mod/engage/config').mkdir(parents=True)
@@ -140,7 +152,8 @@ class SdOverlay(unittest.TestCase):
             exe = Path(d, 'h')
             subprocess.run(['cc', '-std=gnu11', '-O1', '-w', '-o', str(exe), str(Path(d, 'h.c'))], check=True)
             out = subprocess.run([str(exe)], cwd=d, capture_output=True, text=True, check=True).stdout
-            self.assertEqual(out.split(), ['GAME-settings', '0'])
+            self.assertEqual(out.split(), ['GAME-settings', '0', 'mod-other', '2', 'mod-other'])
+            self.assertEqual(sorted(p.name for p in Path(d, 'card/engage/config').iterdir()), ['settings.txt'])   # no temporary copy left, no empty other.txt
             self.assertEqual(Path(d, 'mod/engage/config/settings.txt').read_text(), 'mods-settings')
             self.assertEqual(Path(d, 'card/engage/config/settings.txt').read_text(), 'GAME-settings')
             self.assertEqual(Path(d, 'mod/engage/config/other.txt').read_text(), 'mod-other')
