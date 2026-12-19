@@ -185,12 +185,15 @@ The keyboard applet (`hle_swkbd.c`: `ShowKeyboard`, and the inline keyboard's `A
 | `vka.h` | the internal interface between the files below |
 | `vka_dev.c` | instance, device (Vulkan 1.3, every supported feature but robustness), the one graphics + compute queue, the timeline semaphore that fences submissions, the completion thread, scratch memory |
 | `vka_mem.c` | guest RAM as placed Vulkan memory, the pool table, `gpb_addr`, the `hle_svc.c` hooks |
-| `vka_tex.c` | NVN formats → `VkFormat`, images by texture serial, uploads from guest memory (`nvn_tex.c` layout, `tex/nvn_deswizzle.c`), the update-after-bind texture / sampler / image tables |
+| `vka_tex.c`, `vka_tex_*.c` | NVN formats → `VkFormat` (`vka_tex_fmt.c`), images by texture serial (`vka_tex.c`), uploads from guest memory (`vka_tex_upload.c`; `nvn_tex.c` layout, `tex/nvn_deswizzle.c`), the update-after-bind texture / sampler / image tables (`vka_tex_desc.c`) |
 | `vka_exec.c` | `gpb_sub_begin` / `gpb_exec` / `gpb_sub_commit`: the record walk, clears, copies, events, counters, fences, per-queue state |
 | `vka_shlib.c`, `vka_bind.c` | the shader library reader and the binding walker (what each binding record is filled from, the driver segments): plain C, unit-tested on the Mac (`t_android_shlib`) |
 | `vka_shader.c` | the game's library, its modules, programs resolved per stage |
 | `vka_pso.c` | set-0 layouts, graphics and compute pipelines, the pipeline cache file |
-| `vka_draw.c` | the draw state, the render pass, set 0 per draw, dynamic state, draws and dispatches |
+| `vka_draw.c` | the render pass, set 0 per draw, dynamic state, draws (`draw_body` and its steps) and dispatches |
+| `vka_dstate.c` | a queue's draw state: NVN's defaults and the state records (`vka_state_op`) |
+| `vka_ndsr.c` | FSR 1 and SGSR 1 in place of a game's neural upscaler (`DM_VK_NDSR`) |
+| `vka_drawdiag.c` | draw path diagnostics with state of their own: the range watch, the tex stats record tables |
 | `vka_present.c` | the window, the FIFO swapchain, the present thread, display timing |
 | `vka_selftest.c`, `selftest/` | `nxhost_vk_selftest`, and its three shaders (GLSL for the descriptor ABI, compiled into `vka_selftest_spv.h` by `selftest/spv.py`) |
 

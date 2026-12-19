@@ -111,7 +111,6 @@ DM_GAMES_FIRST	developer	Game			text			both
 DM_GAME_ARGS_ADD	developer	Game			text			both						
 DM_GAME_ENV	developer	Game			text			both						
 DM_GLSLC_CAPTURE	developer	Diagnostics			text			both						
-DM_GL_CAPTURE	developer	Diagnostics			text			both						
 DM_GRAPHICS_SCALE	developer	Game			text			both						
 DM_GUEST_BASE	developer	Diagnostics			text			both						
 DM_GUEST_SPAWN_TEST	developer	Diagnostics			text			both						
@@ -325,7 +324,6 @@ DM_VK_BIND_LOG	developer	Diagnostics			text			both
 DM_VK_BIND_LOG_N	developer	Diagnostics			text			both						
 DM_VK_BISECT	developer	Diagnostics			text			both						
 DM_VK_BLEND_COPY	developer	Graphics			text			both						
-DM_VK_CAPTURE	internal	Diagnostics			text			both						needs the removed Mac host
 DM_VK_CHUNK	developer	Graphics			text			both						
 DM_VK_CHUNK_PASS	developer	Graphics			text			both						
 DM_VK_CLASSIC_RP	advanced	Performance	Classic render passes		toggle			game		Game settings > Classic render passes				
@@ -657,10 +655,10 @@ PN_GPU_FLOOR_BEAT_MS	developer	Graphics			text			both
 PN_LOCK_SPIN	developer	Performance			text			both						
 PN_NET_TRACE	developer	Diagnostics			text			both						
 PN_NEXTENDO_COUNTRY	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
-PN_NEXTENDO_NAT	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
+PN_NEXTENDO_NAT	internal	Game			text			both						test hook: no effect on a phone
 PN_NEXTENDO_PID	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
-PN_NEXTENDO_PIN	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
-PN_NEXTENDO_SERVER	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
+PN_NEXTENDO_PIN	internal	Game			text			both						test hook: no effect on a phone
+PN_NEXTENDO_SERVER	internal	Game			text			both						test hook: no effect on a phone
 PN_NEXTENDO_TOKEN	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
 PN_ONLINE	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
 PN_SHADERWATCH	developer	Graphics			text		off	both						
