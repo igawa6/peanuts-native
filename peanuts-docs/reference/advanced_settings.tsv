@@ -17,6 +17,7 @@ DMSH_VK_WORKER	developer	Diagnostics			text			both
 DMSH_VK_WORKERS	developer	Packing			text			both						
 DMSH_VK_XLATE_J	developer	Packing			text			both						
 DMSH_VK_ZSTD_LEVEL	developer	Packing			text			both						
+DM_A32_WHERE	developer	Diagnostics			text			both						
 DM_ALIAS_SIZE	internal	Diagnostics			text			both						any platform (an iPhone: the profile's size at most)
 DM_ALIAS_WINDOWS	developer	Diagnostics			text			both						
 DM_ALLOC_BIG_ALIGN	developer	Memory			text			both						
@@ -313,6 +314,7 @@ DM_VK_ADPF_PIPELINE	developer	Graphics			text			both
 DM_VK_ADPF_SPAN	developer	Diagnostics			text			both						
 DM_VK_AFF_ALL	developer	Diagnostics			text			both						
 DM_VK_AFF_REPLAY	developer	Diagnostics			text			both						
+DM_VK_ALIAS_LEARN	developer	Graphics			text			both						
 DM_VK_B2T_MIRROR	developer	Graphics			text			both						
 DM_VK_BANDS	developer	Graphics			text			both						
 DM_VK_BAR_KEEP	developer	Diagnostics			text			both						
@@ -489,6 +491,7 @@ DM_VK_POOL_FB	developer	Memory			text			both
 DM_VK_POOL_SLOT_BIND	developer	Diagnostics			text			both						
 DM_VK_PREFAULT	developer	Diagnostics			text			both						
 DM_VK_PRESENT_BY_STORAGE	developer	Graphics			text			both						
+DM_VK_PRESENT_CATCH_UP	developer	Graphics			text			both						
 DM_VK_PRESENT_DEADLINE	developer	Performance			text			both						
 DM_VK_PRESENT_GATE_WAIT	developer	Performance			text		30 ms with Turnip, 0 (off) with other drivers	both						
 DM_VK_PRESENT_GRID	developer	Performance			text			both						
@@ -567,6 +570,7 @@ DM_VK_STATS	developer	Diagnostics			text			both
 DM_VK_STRETCH	developer	Graphics			text			both						
 DM_VK_SUBGROUP_GS	developer	Graphics			text		0 (one-lane geometry subgroups) with Turnip, 1 with other drivers	both						
 DM_VK_SUBGROUP_PIN	developer	Performance			text		0 (no pinning) with Qualcomm's driver, 1 (every stage that can) with other drivers	both						
+DM_VK_SUB_MERGE	developer	Graphics			text			both						
 DM_VK_SWAP_RB	developer	Diagnostics			text			both						
 DM_VK_SYNCLOG	developer	Diagnostics			text			both						
 DM_VK_TABLE_POOL	developer	Memory			text			both						
@@ -597,6 +601,7 @@ DM_VK_TL_HOST	developer	Graphics			text			both
 DM_VK_TL_POLL	developer	Diagnostics			text			both						
 DM_VK_TS_LOG	developer	Diagnostics			text			both						
 DM_VK_TU_FLUSHALL	developer	Graphics			text			both						
+DM_VK_TU_LATE_PREAMBLE	developer	Graphics			text			both						
 DM_VK_TU_UBWC_HINT	developer	Graphics			text			both						
 DM_VK_UBM_HASH	developer	Graphics			text			both						
 DM_VK_UBWC	developer	Graphics			text			both						

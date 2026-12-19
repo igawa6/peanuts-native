@@ -1,0 +1,25 @@
+title_id	0100F4C009322000
+program_id	0100F4C009322000
+name	Pikmin 3 Deluxe
+ipa	Pikmin3Deluxe.ipa
+app_category	public.app-category.strategy-games
+build	v327680	1.2.0	main=d467f5ad367bbee88c51f8c468143cf2	subsdk0=08017c1724547bca2faf28e22598d22a	sdk=189f7f5188482508612f96a2daae5d9b
+package	v327680
+shader_versions	v327680
+baseline	4
+modules	main subsdk0 sdk
+mem_reserve	0xe0000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+shader_note	Pikmin 3 Deluxe shaders
+# provisional: not checked against the RomFS (only the iOS build reads it)
+romfs_marker	System
+option	DM_VK_TU_LATE_PREAMBLE	Interface fix	Draws the corners of buttons, dialogs and plates right. Turnip only. Restart the game to apply.	restart
+# Turnip's early preambles tear the interface's boxes at their corners, another way each frame (peanuts-docs/reference/rendering.md "Interface boxes torn at their
+# corners"; Retroid Pocket Duo, Adreno 722, Turnip Duo v5.1, 2026-12-15). Qualcomm's driver does not read the line
+recommend	driver.id=18	option.DM_VK_TU_LATE_PREAMBLE=on
+# agl's depth of field (agl::pfx::DepthOfField): its draw returns at once, as with the effect's own switch off
+option	DM_P3_NO_DOF	No depth of field	Keeps the picture sharp near and far: the blur before and behind the captain is not drawn. Restart the game to apply.	restart
+option_patch	DM_P3_NO_DOF	d467f5ad367bbee88c51f8c468143cf2	0x103f678	f04f2de9	1eff2fe1

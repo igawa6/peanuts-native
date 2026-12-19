@@ -73,6 +73,17 @@ endif()
 # Audio (AAudio, in hle_audio.c), AAC and H.264 (AMediaCodec), input, motion and rumble: engine/host/android
 file(GLOB HOST_ANDROID_C CONFIGURE_DEPENDS ${HOST}/android/*.c)
 list(APPEND HOST_C ${HOST_ANDROID_C})
+file(GLOB HOST_A32_C CONFIGURE_DEPENDS ${HOST}/a32/*.c)   # 32-bit games (engine/host/a32): the runtime of the a32 translator's output
+list(APPEND HOST_C ${HOST_A32_C})
+list(APPEND ASM_OUT ${HOST}/a32/a32_entry.S ${HOST}/a32/a32_hostcall.S)   # ELF assembly already: not through macho_asm_to_elf.py
+# the host functions' kinds the 32-bit bridge places arguments by, from engine/host's HLE_FORCE declarations as they are (packer/a32/hostsigs.py)
+file(GLOB A32_SIG_SRC CONFIGURE_DEPENDS ${HOST}/*.[ch] ${ROOT}/engine/gfx/*.[ch] ${ROOT}/engine/gfx/nvn/*.[ch] ${ROOT}/engine/peanuts/*.[ch])   # hostsigs.HOST_DIRS
+add_custom_command(OUTPUT ${GEN}/a32/a32_hostsigs.h
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}/a32
+  COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${ROOT}/packer ${Python3_EXECUTABLE} -m a32.hostsigs ${GEN}/a32/a32_hostsigs.h
+  DEPENDS ${A32_SIG_SRC} ${ROOT}/packer/a32/hostsigs.py ${ROOT}/engine/gfx/nvn/nvn_protos.h ${ROOT}/engine/gfx/nvn/include/nvn.h ${ROOT}/engine/gfx/nvn/names.txt)
+set_source_files_properties(${HOST}/a32/a32_host_app.c PROPERTIES OBJECT_DEPENDS ${GEN}/a32/a32_hostsigs.h INCLUDE_DIRECTORIES ${GEN}/a32)
+list(APPEND HOST_C ${GEN}/a32/a32_hostsigs.h)   # a source of each host library, so the command runs before a32_host_app.c compiles
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts.c)   # the companion's reader (PEANUTS.md)
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_nup.c)   # the companion runtime's RomFS provider over a .nup (peanuts_nup.h)
 list(APPEND HOST_C ${ROOT}/engine/peanuts/peanuts_services.c)   # the host's side of the companion runtime's battery, frame totals and add-on content (rt/shim/shim_services.cpp)

@@ -4,8 +4,10 @@
 // Bastion (SDK 5.4.0): its first list, two commands with the SDK 6 header whose first has ID 0x14 and 0x14 bytes, walks in the SDK 8–20 layout too and must decide nothing.
 #include "../hle.h"
 #include <assert.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include "../hle_audren.c"
+int dm_guest_ptr4; void *(*dm_guest_low_alloc)(size_t); void *(*dm_guest_code)(const char *);   // a 64-bit game
 int dm_audren_served(void) { return 0; }   // the host's audio renderer service (hle_audren_svc.c), not served here
 
 // nxnative 18b435ac38 / a334797d12, more than one audio renderer (the stubs and tests of the two commits; capture and up_3_2 take the renderer)
@@ -223,7 +225,69 @@ static void test_renderer_blocks(void) {
     memset(g_ar, 0, sizeof g_ar);
 }
 
+// A 32-bit SDK (Pikmin 3 Deluxe, engine/host/a32): the AudioRenderSystem's offset in AudioRendererImpl and Update's lock are read off ARM32 code, as the AArch64 forms are read off
+// AArch64 code. The instructions here are written by hand in the shape the decoders look for (an add of r0 and the offset, then a bl; for Update, a bl to a PLT stub); the SDK 16 offsets (+0x60, an SdkMutexType at +0x1f0) taken for it made every render fail with 0x40299, nothing signaled the renderer
+// event, and the game's sound thread waited for it while the boot loading screen stayed up
+static void test_a32_decoders(void) {
+    static const uint32_t impl[] = {0xE92D4070, 0xE24DD010, 0xE1A06001, 0xE2804030, 0xE1A00004, 0xE3A01000, 0xEB000000};
+    size_t off = 0; int os = -1;
+    assert(impl_off_a32(impl, 7, &off) && off == 0x30);
+    static const uint32_t nothing[] = {0xE92D4070, 0xEB000000, 0xE2804030};   // a branch first: no offset
+    assert(!impl_off_a32(nothing, 3, &off));
+    // Update: push, sub sp, four moves, add r8, r0, #0x124 (a rotated immediate), mov r9, r0, mov r0, r8, two nops, bl the stub (word 12).
+    // The stub: add ip, pc, #0; add ip, ip, #0; ldr pc, [ip, #8]! → the GOT word 4 words after it, LockMutex's guest address
+    uint32_t upd[24] = {0xE92D47F0, 0xE24DD008, 0xE1A04001, 0xE1A05002, 0xE1A06003, 0xE1A07001, 0xE2808F49, 0xE1A09000, 0xE1A00008, 0xE320F000, 0xE320F000,
+                        0xEB000000 | ((16 - 11 - 2) & 0xffffff), 0, 0, 0, 0, 0xE28FC000, 0xE28CC000, 0xE5BCF008, 0, 0x1234};
+    assert(update_lock_a32(upd, 0x1234, 0x5678, &off, &os) && off == 0x124 && os == 1);
+    upd[20] = 0x5678; assert(update_lock_a32(upd, 0x1234, 0x5678, &off, &os) && off == 0x124 && os == 0);   // SdkMutexType::Lock
+    upd[20] = 0x9abc; assert(!update_lock_a32(upd, 0x1234, 0x5678, &off, &os));   // another function: no lock found
+    printf("a32 decoders: ok\n");
+}
+
+// A 32-bit SDK's command list (Pikmin 3 Deluxe): pointers of 4 bytes in the list's header (0x18 bytes, sdk+0x1a1c6c CommandListProcessor::Setup) and in DeviceSink (ID 0x10,
+// 0x130 bytes: input count +0x11c, input indices +0x120 as s16, sdk+0x1924ac GenerateDeviceSinkCommand). Read at the 64-bit offsets, no list walked and the game was silent
+static void test_a32_list(void) {
+    dm_guest_ptr4 = 1;
+    int32_t *m = mmap((void *)0x20000000, sizeof mix, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); assert(m != MAP_FAILED && (uintptr_t)m < 0x100000000ull);
+    for (int s = 0; s < SAMPLES; s++) { m[2 * SAMPLES + s] = 100 + s; m[5 * SAMPLES + s] = -100 - s; }
+    memset(list, 0, sizeof list);
+    *(uint32_t *)(list + 4) = NCMD; *(uint32_t *)(list + 8) = (uint32_t)(uintptr_t)m; *(uint32_t *)(list + 0xc) = NMIX; *(uint32_t *)(list + 0x10) = SAMPLES; *(uint32_t *)(list + 0x14) = 48000;
+    uint8_t *q = list + 0x18;
+    for (int i = 0; i < NCMD - 1; i++) q = put(q, 16, 6, 0x34);
+    uint8_t *sink = q; q = put(q, 16, 0x10, 0x130);
+    *(uint32_t *)(sink + 0x11c) = 2; *(int16_t *)(sink + 0x120) = 2; *(int16_t *)(sink + 0x122) = 5;
+    int16_t out[FRAME_MAX * 2] = {0};
+    assert(capture(&g_ar[0], list, (size_t)(q - list), out) == SAMPLES);
+    for (int s = 0; s < SAMPLES; s++) assert(out[2 * s] == 100 + s && out[2 * s + 1] == -100 - s);
+    printf("a32 command list: ok\n");
+}
+// The 32-bit SDK 4.4.0 (New Super Mario Bros. U Deluxe): the same list header, the SDK 6 command header, and DeviceSink of ID 0xf and 0x128 bytes with the input indices as bytes at
+// +0x120 (sdk+0x1b9564). Its ID 0x10 is another command, which is in the list here: taken as the sink it has no inputs, and the game was silent
+static void test_a32_list_sdk4(void) {
+    dm_guest_ptr4 = 1;
+    int32_t *m = mmap((void *)0x20000000, sizeof mix, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); assert(m != MAP_FAILED && (uintptr_t)m < 0x100000000ull);
+    for (int s = 0; s < SAMPLES; s++) { m[2 * SAMPLES + s] = 100 + s; m[5 * SAMPLES + s] = -100 - s; }
+    memset(list, 0, sizeof list);
+    *(uint32_t *)(list + 4) = NCMD; *(uint32_t *)(list + 8) = (uint32_t)(uintptr_t)m; *(uint32_t *)(list + 0xc) = NMIX; *(uint32_t *)(list + 0x10) = SAMPLES; *(uint32_t *)(list + 0x14) = 48000;
+    uint8_t *q = list + 0x18;
+    for (int i = 0; i < NCMD - 2; i++) q = put(q, 4, 6, 0x34);
+    q = put(q, 4, 0x10, 0x130);
+    uint8_t *sink = q; q = put(q, 4, 0xf, 0x128);
+    *(uint32_t *)(sink + 0x11c) = 2; sink[0x120] = 2; sink[0x121] = 5;
+    int16_t out[FRAME_MAX * 2] = {0};
+    for (int frame = 0; frame < 2; frame++) {   // the layout is found once and kept
+        memset(out, 0, sizeof out);
+        assert(capture(&g_ar[0], list, (size_t)(q - list), out) == SAMPLES);
+        for (int s = 0; s < SAMPLES; s++) assert(out[2 * s] == 100 + s && out[2 * s + 1] == -100 - s);
+    }
+    printf("a32 command list, SDK 4: ok\n");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--a32")) { test_a32_list(); return 0; }
+    { pid_t pid = fork(); assert(pid >= 0); if (!pid) { test_a32_list(); fflush(stdout); _exit(0); } int st; assert(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && !WEXITSTATUS(st)); }
+    { pid_t pid = fork(); assert(pid >= 0); if (!pid) { test_a32_list_sdk4(); fflush(stdout); _exit(0); } int st; assert(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && !WEXITSTATUS(st)); }
+    test_a32_decoders();
     test_two_renderers();
     test_renderer_blocks();
     if (argc == 2 && !strcmp(argv[1], "--histogram")) { test_histogram(); return 0; }

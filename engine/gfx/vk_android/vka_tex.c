@@ -213,6 +213,11 @@ void unref_locked(vka_img *im) {
     if (im->soft) { g_soft_n--; g_soft_bytes -= im->soft_saved; }
     vka_after(f, img_destroy, im);   // image retirement covers the recording submission (f above)
 }
+// Whether a texture of another format over an image's memory teaches that image the format (vl_learn). Every image of the first format and size is then made without
+// UBWC, not only the ones over that memory. A game that only reuses the memory, and never reads one texture's content through the other, keeps an image each and the
+// compression (game.tsv tex_alias_formats separate, DM_VK_ALIAS_LEARN=0): New Super Mario Bros. U Deluxe's 1920x1080 targets cost twice the GPU time without it.
+// Views the game asks for in another format (vka_view) are learned as before
+static int alias_learn(void) { return VKA_ENV("DM_VK_ALIAS_LEARN", !DM_GAME_TEX_ALIAS_SEPARATE); }
 static int same_shape(const vka_img *a, const tex_t *t, const vka_fmt *f, int learn) {   // learn = 0: a diagnostic's question (vka_cap_shared), nothing learned or logged
     if (a->mem != t->mem || a->d.target != t->d.target || a->d.width != t->d.width || a->d.height != t->d.height || a->d.depth != t->d.depth || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
     if (a->f.vk == f->vk) return 1;
@@ -222,7 +227,7 @@ static int same_shape(const vka_img *a, const tex_t *t, const vka_fmt *f, int le
     if (!learn) return 0;
     pthread_mutex_lock(&g_vlmu);   // (under g_tmu: the order vka_view takes them in)
     uint32_t lw_ = a->rsc ? (uint32_t)a->d.width : a->w, lh_ = a->rsc ? (uint32_t)a->d.height : a->h;   // learned by the texture's size, which a scaled image's (DM_RES_SCALE) is not
-    int learned = (!lv && vl_learn(a->f.vk, f->vk, lw_, lh_)) | (!lw && f->view != f->vk && vl_learn(a->f.vk, f->view, lw_, lh_));   // lw_, lh_
+    int learned = !alias_learn() ? 0 : (!lv && vl_learn(a->f.vk, f->vk, lw_, lh_)) | (!lw && f->view != f->vk && vl_learn(a->f.vk, f->view, lw_, lh_));   // lw_, lh_
     pthread_mutex_unlock(&g_vlmu);
     static struct { VkFormat a, b; } seen[16]; static int ns; int k = 0;   // (under g_tmu)
     while (k < ns && !(seen[k].a == a->f.vk && seen[k].b == f->vk)) k++;
@@ -1862,6 +1867,14 @@ void gpb_tex_release(tex_t *t) {
     if (im && !linger_keep(im, t)) unref_locked(im);   // a GPU-drawn image lingers (linger_keep)
     pthread_mutex_unlock(&g_tmu);
 }
+// A texture pool entry still names the image (its serial, its memory pool live): shaders can read it by that ID, whatever became of the texture object it was made from
+static int img_registered_locked(vka_img *im) {
+    const treg_ent *e = treg_lookup(im->reg_id);
+    if (im->reg_id && e->t.serial == im->serial && !treg_dead(im->reg_id, e)) return 1;
+    im->reg_id = 0;
+    for (int i = 0; i < g_ntreg; i++) if ((e = treg_at(i))->t.serial == im->serial && !treg_dead(treg_id(i), e)) { im->reg_id = treg_id(i); return 1; }
+    return 0;
+}
 // dead GPU-written images (issue #1499, Cult of the Lamb; peanuts-docs/reference/rendering.md "Superseded render targets kept until memory runs out"). A GPU-written
 // image is never a prune candidate, and a texture finds an image again only by storage and shape (vka_tex_get's same_shape scan). Unity's dynamic resolution draws its
 // targets at a new size over the same memory (1530x861, 1361x766, 1516x853, ...), so every size made an image and the old ones stayed until the GPU ran out of memory.
@@ -1882,7 +1895,7 @@ static void img_dead_sweep_locked(uint64_t cur_frame) {
         if (busy || fence_pending || !im->last_frame || cur_frame <= im->last_frame || cur_frame - im->last_frame < (uint64_t)VKTL_GPU_FRAMES) continue;   // (the rule's cheap part first: no walk for an image in use)
         if (im->mem) { int k; for (vka_img *o = live_first(im->mem, &k); o && !newer; o = live_next(o, im->mem, &k)) newer = o != im && o->last_frame > im->last_frame; }
         if (!newer) { const void *own = g_tex_own.klen ? nvn_hm_get(&g_tex_own, &im->serial) : NULL; gone = own && !tex_obj_holds((uintptr_t)own, im->serial); }
-        int kind = vktl_dead_kind(cur_frame, im->last_frame, 1, busy, fence_pending, newer, gone);
+        int kind = vktl_dead_kind(cur_frame, im->last_frame, 1, busy, fence_pending, newer, gone, gone && img_registered_locked(im));
         if (!kind) continue;
         if (kind == 1) { n1++; b1 += im->bytes; } else { n2++; b2 += im->bytes; }
         dead[nd++] = im;

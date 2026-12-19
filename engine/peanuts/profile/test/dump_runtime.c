@@ -73,6 +73,7 @@ int main(int argc, char **argv) {
     printf("depth_mode=%d\n", (int)p->depth_mode);
     printf("mem_fileback=%d\n", (int)p->mem_fileback);
     printf("pool_giveback_async=%d\n", (int)p->pool_giveback_async);
+    printf("tex_alias_separate=%d\n", (int)p->tex_alias_separate);
     printf("ncentroid_input=%d\n", (int)p->ncentroid_input);
     printf("nd16_pass_end=%d\n", (int)p->nd16_pass_end);
 // END GENERATED: scalar-dump
