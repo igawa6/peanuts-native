@@ -1108,6 +1108,12 @@ int vka_tex_gw_tbuf_pending(uint64_t addr, uint64_t n) {
     // went from 1 to 0 while a submission was recorded sent a draw to bytes that are uploaded again only at the next prepare (where the write is dropped and the
     // textures over it are re-uploaded). So the answer changes at a prepare, or by a store this thread records
     uint64_t done = g_gw_done;
+    // A whole-range query (0, UINT64_MAX: is any such store pending at all, asked for every draw by vka_draw.c) walks every bucket of the index, which grows with the
+    // stores kept. A pending one is nearly always among the newest, so those are tried first, under the same lock and with the same fence snapshot; only a hit is
+    // conclusive (NieR:Automata's fights: set writes 9.4 to 2.1 us a draw)
+    if (!addr && n == UINT64_MAX)
+        for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16; i--)
+            if (vka_tbuf_gw_pending(g_gw[i].lo, g_gw[i].hi, g_gw[i].fence, gwix_in(&g_gw[i], GWIX_TB), addr, addr + n, done)) { pthread_mutex_unlock(&g_tmu); return 1; }
     const uint64_t *cand = gwix_query(GWIX_TB, 0, addr, addr + n);   // the storage texel buffers' stores alone (gwix)
     for (int i = vksx_prev(cand, g_ngw - 1); i >= 0 && !r; i = vksx_prev(cand, i - 1)) r = vka_tbuf_gw_pending(g_gw[i].lo, g_gw[i].hi, g_gw[i].fence, g_gw[i].kind == GW_OPAQUE && g_gw[i].value, addr, addr + n, done);
     pthread_mutex_unlock(&g_tmu);

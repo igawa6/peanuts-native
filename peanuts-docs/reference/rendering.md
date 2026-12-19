@@ -213,6 +213,13 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Fix:** the copies are forgotten at each submission's start (`tbc_reset` from `vka_draw_sub_begin`, `vka_draw.c`), as the driver segment memo is. The copy itself stays.
 - **Found on:** [Hogwarts Legacy](../../games/0100F7E00C70E000/README.md): the cliff talk screen-recorded on the AYN Thor (Turnip Gen8 V38), frames whose near-black pixel count jumps over both neighbours: 27 before, 0 after.
 
+### Every draw searched all pending texel buffer stores (Android)
+
+- **Symptom:** (Android) in a scene whose shaders store through storage texel buffers, the replay's `recording` grows to tens of milliseconds a frame while the GPU is mostly idle, and the `pace cost` line's `draw path` puts nearly all of it in `sets … writes`, with `images` and `driver segments` small: NieR:Automata's fights on a Lenovo TB520FU, 9.4 us a draw in set writes and 20 ms of recording a frame; its factory on an Odin 2 Portal (issue #3409), 28-37 us a draw, 75-148 ms a frame, 8-13 fps.
+- **Cause:** `vka_draw.c` asks `vka_tex_gw_tbuf_pending(0, UINT64_MAX)` for every draw, whether any store through a storage texel buffer is still pending (`DM_VK_TBUF_GW`). That whole-range query walked every bucket of the span index, which grows with the stores kept, so each draw paid for all of them.
+- **Fix:** a whole-range query first tries the newest 16 stores, under the same lock and with the same fence snapshot; a pending one among them answers at once. A miss still walks the index, so the answer is the same.
+- **Found on:** [NieR:Automata](../../games/010056B015FE8000/README.md): fights on the TB520FU (Turnip T30 26.3.0), 23 matched 5 s windows on a test build that also carries #2691: set writes 9.4 -> 2.1 us a draw, recording 20.0 -> 10.5 ms a frame, 44.7 -> 48.5 fps. An Odin 2 Portal on a test build with both (Turnip 27.0.0-R2, the global release): the same boss and the start of the factory at 44-59 fps, 1.3 us a draw in set writes; the release 0.2.2.1 and Turnip Gen8 V41 there have not been compared directly.
+
 ### Unrelated textures re-uploaded after a storage buffer write (Android)
 
 <!-- an entry of this fork. -->
