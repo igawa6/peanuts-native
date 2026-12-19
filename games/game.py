@@ -242,6 +242,8 @@ def header(g):
         seen_ue.add(row[0])
     fh = g.get('fps_hold', 'on')   # whether the frame step may hold a frame longer than the cap's vsyncs when frames come late (nvn_present.c fstep_tick): on / off
     if fh not in ('on', 'off'): sys.exit(f'{g.id}: fps_hold must be on or off: {fh}')
+    cs = g.get('cutscene_30', 'off')   # the game sets present interval 2 only in its native 30 fps cutscenes (not play), so under display pacing those frames keep the 30 fps cadence (nvn_present.c cutscene_30_pacing): on / off
+    if cs not in ('on', 'off'): sys.exit(f'{g.id}: cutscene_30 must be on or off: {cs}')
     try: g.cheats()   # the cheat files' names (their build gate): the host does not compile them in, but a wrong name would never load
     except ValueError as e: sys.exit(str(e))
     utp = g.get('ue_texture_pool', '0')   # Unreal's r.Streaming.PoolSize in MB, raised to this on the Mac (hle_uecvar.c; DM_UE_TEXTURE_POOL overrides, and turns it on for iOS): 0 = the game's own pool
@@ -521,6 +523,7 @@ def header(g):
          f'#define DM_GAME_STDALLOC_CAP {int(g.get("stdalloc_cap", "0"), 0):#x}ull',   # StandardAllocator's address space with virtual address memory (hle_svc.c); 0 = what the alias region has room for
          f'#define DM_GAME_DISPLAY_VERSIONS {vers}',
          f'#define DM_GAME_PRESENT_DISPLAY {int(pi == "display")}',
+         f'#define DM_GAME_CUTSCENE_30 {int(cs == "on")}',   # interval 2 is the game's native 30 fps cutscenes (nvn_present.c cutscene_30_pacing)
          f'#define DM_GAME_CORE_PREEMPT {2 if cp == "lock" else int(cp == "on")}',   # PEANUTS: lock = DM_CORE_PREEMPT=lock (hle_thread.c)
          f'#define DM_GAME_ALLOC_BIG_ALIGN {int(aba == "on")}',
          f'#define DM_GAME_FPS_TARGET {int(ft)}',

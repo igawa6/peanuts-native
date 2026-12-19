@@ -94,6 +94,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Check:** `t_nvn` verifies literal 33,333,333 / 16,666,666 ns periods for 30 / 60, display-link targets, disabled frame-step logic for native engines, target zero and movie/state-page precedence. All 134 NVN checks pass with Metal validation.
 - **Found on:** [NieR:Automata iPhone controls](../../games/010056B015FE8000/README.md#iphone-resolution-and-frame-rate-controls).
 
+### A 30 fps cutscene presented at the cap breaks its scene (Android)
+
+- **Symptom:** (Android) with `present_interval display` and a raised frame-rate cap, a game that asks for present interval 2 only in its native 30 fps cutscenes plays the cutscene at the cap, and the game's cutscene code breaks (characters vanish until the next camera cut). Play keeps the cap at the right speed.
+- **Cause:** the profile's rewriter cut makes play ask for interval 1 and keeps interval 2 for the cutscenes. Under display pacing the host presents one frame per display tick whatever interval the game sets, so the cutscene's 30 fps cadence was lost; the game's cutscene machinery counts its own 30 fps step and stalls when frames arrive at the cap's rate.
+- **Fix:** the profile key `cutscene_30 on` (`DM_GAME_CUTSCENE_30`) tells the host that interval 2 is the game's native 30 fps cutscene. `nvn_present.c` `cutscene_30_pacing` then keeps those interval-2 frames on the native 30 fps cadence while play follows the display and the frame limit: the present period returns 33.3 ms and the interval holds 2 vsyncs (3 at a 90+ Hz panel). Off by default, so other games' interval 2 keeps its usual display-pacing meaning.
+- **Found on:** Yakuza Kiwami (`0100C9801FEE6000`, v65536; its profile arrives with its own pull request) on Android: the opening cutscene held 30 fps while the street fight that followed ran 119 to 120 fps at the 120 cap, with the game's speed normal.
+- **Check:** `packer/tests/test_game_profile.py` `Cutscene30` (the key emits `DM_GAME_CUTSCENE_30` and rejects values other than on/off). The pacing path itself has no Linux unit test (`t_nvn` needs the Metal replay); it is exercised on device by the Yakuza Kiwami profile that sets the key.
+
 ### Resolution policy is independent of the frame-rate cap
 
 - **Symptom:** the game always renders at full resolution, or turning off dynamic resolution still allows the native controller to lower it.

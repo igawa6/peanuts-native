@@ -174,6 +174,34 @@ class FpsModes(unittest.TestCase):
         self.assertIn('requires fps_modes including 120', out)
 
 
+class Cutscene30(unittest.TestCase):
+    """cutscene_30: a game's interval 2 is its native 30 fps cutscenes, so display pacing keeps those frames at 30 fps (default off)"""
+
+    def text(self, rows):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, ID).mkdir()
+            (Path(d, ID) / 'game.tsv').write_text(TSV + rows)
+            out = str(Path(d, ID) / 'game.h')
+            r = subprocess.run([sys.executable, str(GAME), 'header', ID, out], env={**os.environ, 'DM_GAMES_DIR': d}, capture_output=True, text=True)
+            if r.returncode: return r.returncode, r.stdout + r.stderr
+            return 0, Path(out).read_text().split('\n', 1)[1]
+
+    def test_key_emits_the_macro(self):
+        rc, off = self.text('')
+        self.assertEqual(rc, 0, off)
+        self.assertIn('#define DM_GAME_CUTSCENE_30 0', off)
+        self.assertEqual(self.text('cutscene_30\toff\n'), (0, off))
+        rc, on = self.text('cutscene_30\ton\n')
+        self.assertEqual(rc, 0, on)
+        self.assertIn('#define DM_GAME_CUTSCENE_30 1', on)
+
+    def test_reject_bad_value(self):
+        for val in ('1', 'yes', 'true', 'On', 'OFF'):
+            rc, out = header('cutscene_30\t' + val + '\n')
+            self.assertNotEqual(rc, 0, val)
+            self.assertIn('cutscene_30 must be on or off', out)
+
+
 class OptionGroups(unittest.TestCase):   # option_group rows and group=<name> (one radio choice); a shared code word only inside one group
     B = 'c55f6b8aefa54324c8e3debe0912c57c'
     BASE = 'build\tv1\t1.0\tmain=' + B + '\n' + 'option_group\tdraw\tDraw distance\tHow far detail reaches.\n'
