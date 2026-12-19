@@ -263,7 +263,7 @@ DM_RUMBLE_GAIN	developer	Input			text			both
 DM_RUMBLE_LOG	developer	Diagnostics			text			both						
 DM_SAVE	internal	Diagnostics			text			both						set by the launcher
 DM_SAVE_DUMP_AFTER	developer	Diagnostics			text			both						
-DM_SAVE_SYNC	developer	Game			text			both						
+DM_SAVE_SYNC	internal	Game			text			both						no Android launcher support; can replace the save
 DM_SAVE_WATCH	developer	Diagnostics			text			both						
 DM_SDCARD	internal	Diagnostics			text			both						set by the app
 DM_SDCARD_OVERLAY	internal	Diagnostics			text			both						set by the app
