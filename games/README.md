@@ -182,6 +182,7 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | [LEGO 2K Drive](0100739018020000/README.md) | `0100739018020000` | 1.17 | 14.3.0 | Unreal Engine 4.27.2, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [LEGO CITY UNDERCOVER](010085500130A000/README.md) | `010085500130A000` | 1.0.3 | 1.3.1 | TT Games' engine (Nu2) | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [LEGO MARVEL Super Heroes](01006F600FFC8000/README.md) | `01006F600FFC8000` | 1.0.1 | 9.3.1 | TT Games' engine (Nu2), Havok | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [LEGO The Incredibles](0100F19006E04000/README.md) | `0100F19006E04000` | 1.0.2 | 4.4.0 | TT Games' engine (Nu2) | NVN |
 | [Luigi's Mansion 3](0100DCA0064A6000/README.md) | `0100DCA0064A6000` | 1.4.0 | 7.3.2 | Next Level Games' engine | NVN |
 | [Mario & Luigi: Brothership](01006D0017F7A000/README.md) | `01006D0017F7A000` | 1.0.1 (Android unverified) | 12.3.2 | Unreal Engine 4.27 | NVN <!-- PEANUTS: Android profile --> |
 | [Mario + Rabbids Kingdom Battle](010067300059A000/README.md) | `010067300059A000` | 1.9.589692 | 4.4.0 | Ubisoft Snowdrop | NVN |
