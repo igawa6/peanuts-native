@@ -105,3 +105,7 @@ uint32_t *vka_spv_lower_addr64(vka_addr64_res *lo, const uint32_t *spv, size_t n
 // Whether every module made goes through vka_spv_lower_addr64: sw the DM_VK_I64_ADDR_LOWER value (-1 unset, 0 off, else on), has_int64 the device's shaderInt64
 static inline int vka_spv_addr64_wanted(int sw, int has_int64) { return sw < 0 ? !has_int64 : sw != 0; }
 
+// A pixel shader's warp shuffles and lane reads in a fragment stage without subgroup operations, inside the quad through fine derivatives (vka_spvpatch.c
+// vka_spv_quad_deriv; run before vka_spv_subgroup_single). A malloc'd copy (*out_nw words; *sites the loads and shuffles rewritten); NULL with err empty when there
+// is nothing to rewrite, NULL with the reason in err when it cannot be rewritten
+uint32_t *vka_spv_quad_deriv(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);
