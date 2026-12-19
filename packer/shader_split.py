@@ -360,18 +360,22 @@ def bahs_shaders(d, label):
     return out
 
 def sead_prim_shaders(d, label):
-    """sead's primitive drawer for NVN2 (Lib/sead/primitive_renderer/primitive_drawer_nvn2_shader.bin, Donkey Kong Bananza): four u32 offsets (vertex control section,
-    pixel control section, vertex code area, pixel code area); each control section names its own length (+0x30) and its code area's (+0x44)"""
+    """sead's primitive drawer (NVN2: Lib/sead/primitive_renderer/primitive_drawer_nvn2_shader.bin, Donkey Kong Bananza; NVN: System/PrimitiveRenderer/primitive_drawer_nvn_shader.bin, New Super
+    Mario Bros. U Deluxe): four u32 offsets (vertex control section, pixel control section, vertex code area, pixel code area); each control section names its own length (NVN2 +0x30, NVN +0x20)
+    and its code area's (+0x44, +0x704)"""
     if len(d) < 0x10: return []
     offs = struct.unpack_from('<4I', d)
     out = []
     for st, c, k in (('vs', offs[0], offs[2]), ('ps', offs[1], offs[3])):
-        if not (0x10 <= c and c + 0x48 <= len(d) and nvn2_ctl(d[c:c + 0x48])): return []
-        own = struct.unpack_from('<I', d, c + 0x30)[0]
+        if not (0x10 <= c and c + 0x48 <= len(d) and d[c:c + 4] == CTL_MAGIC): return []
+        nvn2 = nvn2_ctl(d[c:c + 0x48])
+        own = struct.unpack_from('<I', d, c + (0x30 if nvn2 else 0x20))[0]
         ctl = d[c:c + max(own, 0x48)]
-        n = struct.unpack_from('<I', ctl, 0x44)[0]
+        if not nvn2 and not 0x708 <= own == len(ctl): return []
+        n = struct.unpack_from('<I', ctl, 0x44 if nvn2 else 0x704)[0]
         code = d[k:k + n]
-        if len(code) != n or nvn2_stage(ctl, code) != st or check(label, st, ctl, code): return []
+        if len(code) != n or not nvn2 and (n < 0x80 or code[:4] != GFX_MAGIC): return []
+        if (nvn2_stage(ctl, code) if nvn2 else sph_stage(code)) != st or check(label, st, ctl, code): return []
         out.append((f'{label}#SEADPRIM@{c:#x}', st, ctl, code))
     return out
 
@@ -2171,6 +2175,34 @@ def nlg_patch_section(tab, order, s, old, body, cut, end, size):
         struct.pack_into('<I', tab, 12 * i + 8, cur); cur += n
     return bytes(buf[:size])
 
+def nlg2_index(d):
+    """Whether an archive index is the older revision (Luigi's Mansion 2 HD, 766 of them): u8 1 or 7 and u8 1 at +4, the chunk count a u32 at +8, two records and two file names at +0x12"""
+    return len(d) >= 0x14 and d[4] in (1, 7) and d[5:8] == b'\1\0\0' and d[0x12:0x14] == b'\2\2'
+
+def nlg2_shaders(path, label, out):
+    """Programs of an older Next Level Games archive (nlg2_index). Luigi's Mansion 2 HD keeps all 491 in materials/material_new.data, stored as is: one block per program {'HSOG', u16,
+    u16 stage bits, u32 length of its code areas, ...: 0x80 bytes}, then the code areas back to back and the control sections (0x880 bytes each) in the same order. The game gives a block's
+    stages to one program, so they pair with each other ('#var', var_pairs)"""
+    stem = path[:-len('.dict')]
+    if not os.path.exists(stem + '.data'): return
+    with open(stem + '.data', 'rb') as f: d = f.read()
+    at = d.find(b'HSOG')
+    while at >= 0:
+        where = f'{label}#NLG2@{at:#x}#var'
+        n, stages = (struct.unpack_from('<I', d, at + 8)[0], d[at + 6]) if at + 0x80 <= len(d) else (0, 0)
+        end = at + 0x80
+        if stages and d[end:end + 4] in (GFX_MAGIC, CS_MAGIC):   # else the four letters in other data
+            code, ctl = end, end + n
+            for _ in range(bin(stages).count('1')):
+                c = span(d, ctl, 0x880, f'{where} control section')
+                k = span(d, code, field(c, '<I', 0x704, where)[0], f'{where} code area')
+                st = glslc_stage(c, k)
+                why = check(where, st, c, k) if st else 'unknown stage'
+                if why: red(f'{where}: {why}')
+                out.append((where, st, c, k)); code += len(k); ctl += len(c)
+            end = ctl
+        at = d.find(b'HSOG', end)
+
 def nlg_shaders(path, label, out):
     """Shaders of a Next Level Games archive (nlg_dict). Luigi's Mansion 3 keeps all 5,149 of the base game (5,317 in update 1.4.0) in init: section 8 of each variant starts with the control
     sections back to back (0x850 bytes each), section 7 with their code areas in the same order (a compute code area without a header), and the engine makes one program per stage. An update
@@ -2180,6 +2212,7 @@ def nlg_shaders(path, label, out):
     Every variant whose files are in RomFS is read (the 13 even records; the odd ones point into '.nxpc', which is not shipped), and the shaders found pair by order (checked one by one)"""
     import zlib
     d = open(path, 'rb').read(); stem = path[:-len('.dict')]
+    if nlg2_index(d): return nlg2_shaders(path, label, out)
     comp, recs, chunks, names = nlg_dict(d, label)
     files = {i: open(stem + nm, 'rb').read() for i, nm in enumerate(names) if os.path.exists(stem + nm)}
     patch = open(stem + '.patch', 'rb').read() if os.path.exists(stem + '.patch') else None
@@ -3659,7 +3692,8 @@ def sarc_members(d, label='SARC'):
     if not names <= doff <= len(d): red(f'{label}: SARC data at {doff:#x}, its {n} entries and the names end at {names:#x}, the archive at {len(d):#x}')
     for i in range(n):
         h, attr, s, e = struct.unpack_from('<IIII', d, hl + 12 + 16 * i)
-        if not s <= e <= len(d) - doff: red(f'{label}: SARC member {i} at {s:#x}..{e:#x} of the data lies outside its {len(d) - doff:#x} bytes')
+        # an empty member holds nothing, wherever its start was rounded up to (Pikmin 3 Deluxe's last members lie a few bytes past the end)
+        if s != e and not s <= e <= len(d) - doff: red(f'{label}: SARC member {i} at {s:#x}..{e:#x} of the data lies outside its {len(d) - doff:#x} bytes')
         if attr >> 24:   # up to the name's own NUL: splitting the rest of the archive per member was quadratic (Fire Emblem Fortune's Weave's Layout/Common.arc.zst: 6 minutes)
             o = names + (attr & 0xffffff) * 4; z = d.find(b'\0', o)
             nm = d[o:z if z >= 0 else len(d)].decode('utf-8', 'replace')
