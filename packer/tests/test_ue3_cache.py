@@ -1,5 +1,5 @@
-"""Unreal Engine 3 shader caches (Batman: Arkham Knight, BioShock Infinite), without game data: package chunks (Oodle, zlib, LZ4, a whole-file chunk), shader records,
-DNBC blocks and the key mask (shader_key_skip)."""
+"""Unreal Engine 3 shader caches (Batman: Arkham Knight, BioShock Infinite, XCOM 2 Collection), without game data: package chunks (Oodle, zlib, LZ4, a whole-file chunk), shader records,
+DNBC blocks, the paired control and code arrays (ssr_ue3.unified_shaders) and the key mask (shader_key_skip)."""
 import os
 from pathlib import Path
 import struct
@@ -10,6 +10,7 @@ import zlib
 os.environ.setdefault('DM_GAME', '010015100B514000')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import shader_split
+import ssr_ue3
 
 
 def shader(seed, code_len=0x100):
@@ -47,6 +48,22 @@ def package(body, block=0x40, compress=None):
     return summary + chunk + b''.join(stored), summary
 
 
+def unified(shaders, tails=None):
+    """XCOM 2's paired arrays: {u32 length, the control sections, each followed by its engine entries} then {u32 length, the code areas in the same order}"""
+    tails = tails or [b''] * len(shaders)
+    a = b''.join(ctl + t for (_, ctl), t in zip(shaders, tails))
+    b = b''.join(code for code, _ in shaders)
+    return struct.pack('<I', len(a)) + a + struct.pack('<I', len(b)) + b
+
+
+def headerless_cs(seed, code_len=0x80):
+    """A compute shader whose code area has no header (instructions from +0: a scheduling word first) and whose control section names its thread group (+0x748)"""
+    code = bytearray(code_len); struct.pack_into('<Q', code, 0, 0x001f8000fc0007e0 + seed)
+    ctl = bytearray(0x880); ctl[:4] = shader_split.CTL_MAGIC; struct.pack_into('<I', ctl, 0x20, 0x880); struct.pack_into('<I', ctl, 0x704, code_len)
+    struct.pack_into('<3I', ctl, 0x748, 64, 1, 1)
+    return bytes(code), bytes(ctl)
+
+
 class Ue3CacheTests(unittest.TestCase):
     def setUp(self):
         self.real_oodle, self.real_skip = shader_split.oodle, shader_split.KEY_SKIP
@@ -61,7 +78,7 @@ class Ue3CacheTests(unittest.TestCase):
     def test_package_tag_tells_ue3_from_ue4(self):
         self.assertTrue(shader_split.ue3_package(shader_split.UE3_TAG + struct.pack('<HH', 864, 0x80e3)))
         self.assertFalse(shader_split.ue3_package(shader_split.UE3_TAG + struct.pack('<i', -7)))   # Unreal Engine 4's legacy file version
-        for bs in (0x10000, 0x20000, 0x40000):   # BioShock Infinite: a package compressed whole, its first chunk at 0 (the block size after the tag)
+        for bs in (0x10000, 0x20000, 0x40000, 0x200000):   # BioShock Infinite, XCOM 2 (0x200000): a package compressed whole, its first chunk at 0 (the block size after the tag)
             self.assertTrue(shader_split.ue3_package(shader_split.UE3_TAG + struct.pack('<I', bs)))
 
     def test_chunks_zlib_stored_and_oodle(self):
@@ -107,6 +124,65 @@ class Ue3CacheTests(unittest.TestCase):
         got = shader_split.ue3_shaders(d, 'g.bin')
         self.assertEqual([(st, ctl, code) for _, st, ctl, code in got], [('ps', k, c) for c, k in shaders])
         self.assertTrue(all('#UE3@' in w for w, *_ in got))   # single-stage programs (separable_pairs)
+
+    def _xcom_shaders(self):
+        out = []
+        for i in range(3):
+            code, ctl = shader(i, 0x100 + 0x80 * i)
+            ctl = bytearray(ctl); struct.pack_into('<I', ctl, 0x20, 0x880); out.append((code, bytes(ctl)))
+        return out + [headerless_cs(7)]
+
+    def test_unified_arrays(self):
+        shaders = self._xcom_shaders()
+        tails = [struct.pack('<3I', 0x20000d, 0, 1) * 2, b'', struct.pack('<3I', 0x20000c, 8, 1) + bytes(4), b'']   # the engine's entries after some control sections
+        body = b'names and exports' + unified(shaders, tails) + b'more export data'
+        got = ssr_ue3.unified_shaders(shader_split, body, '/UniShaderBuffer-NX64.upk')
+        self.assertEqual([(st, ctl, code) for _, st, ctl, code in got], [('ps', k, c) for c, k in shaders[:3]] + [('cs', shaders[3][1], shaders[3][0])])
+        self.assertTrue(all(ssr_ue3.UNIFIED in w and not shader_split.DIRECT_FORMS.search(w) for w, *_ in got))
+        self.assertTrue(all(any(t in w for t in shader_split.SINGLE_STAGE) for w, *_ in got))   # single-stage programs (separable_pairs)
+
+    def test_unified_arrays_must_end_together(self):
+        shaders = self._xcom_shaders()
+        arr = bytearray(unified(shaders)); struct.pack_into('<I', arr, len(arr) - sum(len(c) for c, _ in shaders) - 4, sum(len(c) for c, _ in shaders) + 0x40)
+        with self.assertRaisesRegex(SystemExit, 'not at the end of the code array'):
+            ssr_ue3.unified_shaders(shader_split, bytes(arr) + bytes(0x40), '/u.upk')
+        self.assertEqual(ssr_ue3.unified_shaders(shader_split, b'no shaders here' * 8, '/u.upk'), [])
+
+    def test_refused_block_outside_the_arrays(self):
+        """XCOM 2: the ooz worker refuses the package's first block (its tables, Oodle type 2); the arrays after it are read. A refused block inside them costs the file"""
+        import tempfile
+        arrays = unified(self._xcom_shaders())
+        head = b'\x8c\x02' + b'T' * 0x3d   # the block of the tables, which the decoder refuses (shorter than its raw 0x40 bytes: not a stored block)
+        def fake_ask(comp, n): return (None, False) if comp[:2] == b'\x8c\x02' else (comp[2:2 + n], False)
+        def fake_oodle(comp, n):
+            s, _ = fake_ask(comp, n)
+            if s is None: shader_split.red(f'the ooz worker failed on a {len(comp)} → {n} byte stream')
+            return s
+        real_ask = shader_split.oodle_ask
+        shader_split.oodle, shader_split.oodle_ask = fake_oodle, fake_ask
+        try:
+            for refused_at, ok in ((0, True), (0x40 + 0x880, False)):
+                body = bytes(0x40) + arrays
+                blocks = [body[i:i + 0x40] for i in range(0, len(body), 0x40)]
+                stored = [(head if i * 0x40 == refused_at else b'\x8c\x0a' + b + b'pad') for i, b in enumerate(blocks)]
+                chunk = shader_split.UE3_TAG + struct.pack('<III', 0x40, sum(map(len, stored)), len(body)) + b''.join(struct.pack('<II', len(s), len(b)) for s, b in zip(stored, blocks))
+                d = shader_split.UE3_TAG + struct.pack('<HH', 846, 108) + b'summary.' + chunk + b''.join(stored)
+                with tempfile.TemporaryDirectory() as t:
+                    path = os.path.join(t, 'UniShaderBuffer-NX64.upk')
+                    with open(path, 'wb') as f: f.write(d)
+                    found = shader_split.Shaders()
+                    if ok:
+                        rel, keys, *_ = ssr_ue3.scan(shader_split, path, 'UniShaderBuffer-NX64.upk', d[:16], (path, 'UniShaderBuffer-NX64.upk'), found, {})
+                        self.assertEqual(len(keys), 4)
+                    else:
+                        with self.assertRaisesRegex(SystemExit, 'decoder could not decode'):
+                            ssr_ue3.scan(shader_split, path, 'UniShaderBuffer-NX64.upk', d[:16], (path, 'UniShaderBuffer-NX64.upk'), found, {})
+        finally:
+            shader_split.oodle_ask = real_ask
+
+    def test_whole_file_package_of_2mb_blocks(self):
+        body = shader_split.UE3_TAG + struct.pack('<HH', 846, 108) + b'XCOM_ENGINE_' * 200
+        self.assertEqual(shader_split.ue3_body(lz4_chunk(body, block=0x200000), 'Engine.xxx'), body)
 
     def test_key_skip_masks_the_compile_information(self):
         (c1, k1), (_, k2) = shader(1), shader(2)

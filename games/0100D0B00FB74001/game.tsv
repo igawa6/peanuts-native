@@ -1,0 +1,48 @@
+# XCOM 2 Collection, program 1 (the game; program 0 is the launcher): update v131072 (the base game alone is v0), Firaxis's Unreal Engine 3 on NVN, SDK 9.3.1. Provisional: written by
+# scripts/build_ipa_from_nsp.py from the survey (games/profile_guess.py) on a PC, so the memory keys are the survey's guess (no heap check); booted on an AYN Thor (see README.md).
+
+# ---- Identity ----
+title_id	0100D0B00FB74001
+program_id	0100D0B00FB74001
+
+# ---- App ----
+name	XCOM 2 Collection
+ipa	XCOM2Collection.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# the update rebuilt UniShaderBuffer-NX64.upk (no key of v0 is in v131072), but v131072's game asks for 60 of v0's keys at its start: the tables are the union of both (README.md, Shaders)
+build	v0	1.0.1	main=de9034b53c858982fea6de9e04fdaef1	sdk=ad3fdfbd62a5f4b082d385ffe420d440
+build	v131072	1.0.3	main=d76a84b068f61c7000c38799759c5f36	sdk=ad3fdfbd62a5f4b082d385ffe420d440
+package	v131072
+shader_versions	v0 v131072
+
+# ---- Files ----
+# every module main imports from
+modules	main sdk
+romfs_marker	XComGame/CookedNX64/CharTextures.tfc
+zip_store	.bin:.bk2:.bnk:.tfc:.upk:.xml:.xxx
+
+# ---- Memory ----
+# guess: the NPDM declares 16 MB of system resource (virtual address memory) and main sets a heap: a 5 GB block with a large alias region; the heap check sizes the heap region from the heap the game asks for
+mem_reserve	0x140000000
+# guess
+mem_alias	0x118000000
+# the NPDM declares 16 MB of system resource
+sys_resource	0x1000000
+# the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
+address_space	39
+
+# ---- Frame rate ----
+# Display pacing moves the game clock one cap step a frame: a cap the Thor holds keeps normal speed (v131072, Turnip: 20 at 0.99 of real time, 30 at 0.98),
+# a cap it misses slows the game (40 at 0.65, 45 at 0.79-0.96, 60 at 0.63-0.74 in a docked mission running 37-43 fps). Game owned runs its own pacing
+# (31-39 docked and about 57 handheld in the tutorial mission). 30 is the default for a steady frame time and less heat; a higher cap keeps normal speed only
+# where the game holds it, as in the base menus. No fps_modes: it selects native engine modes, which this main lacks (the present cap then is not applied).
+fps_limit_present	1
+fps_limit	30
+# the uncapped game ran the Thor's CPU at 80-83 C
+thermal_cap	1
+
+# ---- Shader split ----
+shader_groups	/XComGame/=xcomgame
+shader_note	XCOM 2 Collection shaders (Unreal Engine 3 paired shader arrays in UniShaderBuffer-NX64.upk)

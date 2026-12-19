@@ -1,0 +1,8 @@
+# Android boot route: from the start through the logos and the intro video to the title menu, no presses. The game presents at 30 fps there
+# (its own interval 2) whatever the cap; in the head build's Turnip T30 run (AYN Thor, 2026-12-19) it had presented frame 1,711 about 60 s after
+# reaching its frame loop, so 900 by 60 s from the start leaves room for the start itself.
+android_save	new
+android_secs	75
+android_reach	900@60
+android_window	40	15
+android_shots	45,70
