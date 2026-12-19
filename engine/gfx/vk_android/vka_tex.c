@@ -2796,8 +2796,9 @@ void vka_tex_drop_pool(const void *pool) {
         // capture) is not given up here. The count forced below freed it at its fence while the holder still had the pointer, and the holder's vka_tex_drop then
         // ran on freed memory (or on the image that had taken it: one reference too few there, a second img_destroy later): a game that makes its window textures
         // and their pool again, as some do at a change of console mode, finalizes the pool with those holds standing. Skipped, it is an image of a finalized pool
-        // like any other (img_pool_dead): it goes with its last reference, or is evicted once nothing holds it
-        if (im->pool == pool && !im->holds) {
+        // like any other (img_pool_dead): it goes with its last reference, or is evicted once nothing holds it.
+        // + !im->nkids: a level child (level_child, not on this list) holds a reference on its parent and lets it go at its own release; freed here, that release wrote into freed memory
+        if (im->pool == pool && !im->holds && !im->nkids) {
             bytes_dropped += im->m.size;
             ndrop++;
             wb_cancel_locked(im);
