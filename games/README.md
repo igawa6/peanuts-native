@@ -97,6 +97,7 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | [Bluey: The Videogame](01008C2019598000/README.md) | `01008C2019598000` | 1.0.13 | 19.3.14 | Unity 2022.3.62f2 IL2CPP, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Borderlands 3 Ultimate Edition](01009970122E4000/README.md) | `01009970122E4000` | 1.0.3 | 16.2.3 | Unreal Engine 4.20 (Gearbox / Saber / Fractured Byte), Havok, Wwise, Bink 2 | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Brain Memory Training Academy](0100F5D01DA3A000/README.md) | `0100F5D01DA3A000` | 1.0.0 (base) | 16.2.4 | Unity 2022.3.5f1 IL2CPP | NVN |
+| [Brothers: A Tale of Two Sons](01000D500D08A000/README.md) | `01000D500D08A000` | 1.0.02 | 6.4.0 | Unreal | NVN |
 | [Broforce](010060A00B53C000/README.md) | `010060A00B53C000` | 1.1.3167 | 5.4.0 | Unity 2017.4.7f1 IL2CPP, FMOD | NVN <!-- PEANUTS: a Peanuts profile, run on Android only --> |
 | [Brotato](01002EF01A316000/README.md) | `01002EF01A316000` | 1.1.14.5a | 20.5.17 | Godot 3.6.1 (Blobfish, .hvp archives) | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Burnout Paradise Remastered](0100DBF01000A000/README.md) | `0100DBF01000A000` | 1.0.0 (base) | 9.3.0 | Criterion's engine (Stellar Entertainment port) | NVN |
