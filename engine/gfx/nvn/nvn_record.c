@@ -129,9 +129,9 @@ NVN(nvnCommandBufferSetDepthRange, void, NVNcommandBuffer *c, float n, float f) 
     *REC(c, OP_DEPTH_RANGE, p_depth_range) = (p_depth_range){n, f}; }
 // The record binds its own copy of the program and its keys (nvn_progsnap.h): the game may finalize the program and reuse its memory before the replay reads the record
 NVN(nvnCommandBufferBindProgram, void, NVNcommandBuffer *c, const NVNprogram *p, int stages) {
-    p_bind_program *r = (p_bind_program *)rec(c, OP_BIND_PROGRAM, SNAP_OFF(p_bind_program) + sizeof(prog_snap_t));
     const prog_t *g = (const prog_t *)p; uint8_t key[6][8]; uint8_t ok = g && g->magic == PROG_MAGIC ? pk_copy(g, key) : 0;
-    r->prog = nvn_prog_snap((prog_snap_t *)((uint8_t *)r + SNAP_OFF(p_bind_program)), g, ok ? (const uint8_t (*)[8])key : NULL, ok); r->stages = stages;
+    p_bind_program *r = (p_bind_program *)rec(c, OP_BIND_PROGRAM, SNAP_OFF(p_bind_program) + nvn_prog_snap_size(g));   // a compact copy: only the stages g has (nvn_progsnap.h)
+    r->prog = nvn_prog_snap((uint8_t *)r + SNAP_OFF(p_bind_program), g, ok ? (const uint8_t (*)[8])key : NULL, ok); r->stages = stages;
     if (g && r->prog == g) { static int red;
         if (red++ < 4) LOG("[RED] BindProgram of an object that is no initialized program (magic %08x): recorded as is; the replay skips its draws while it is not one", g->magic); }
 }

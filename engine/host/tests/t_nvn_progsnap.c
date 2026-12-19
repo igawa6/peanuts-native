@@ -9,9 +9,12 @@
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-// a BindProgram record as nvn_record.c lays it out: the record, then the copy
-typedef struct { p_bind_program r; prog_snap_t s; } snap_rec;
-static void record_bind(snap_rec *b, const prog_t *p, const uint8_t (*key)[8], uint8_t ok) { b->r.prog = nvn_prog_snap(&b->s, p, key, ok); b->r.stages = 0x1f; }
+// a BindProgram record as nvn_record.c lays it out: the record, then the compact copy (room for the largest, 6 stages)
+typedef struct { p_bind_program r; uint64_t s[(PROG_REC_HDR + 6 * 16 + 8 + 6 * 8) / 8]; } snap_rec;
+static void record_bind(snap_rec *b, const prog_t *p, const uint8_t (*key)[8], uint8_t ok) {
+    CHECK(nvn_prog_snap_size(p) <= sizeof b->s, "a copy of %u stages needs %zu bytes", p ? p->nstage : 0, nvn_prog_snap_size(p));
+    b->r.prog = nvn_prog_snap(b->s, p, key, ok); b->r.stages = 0x1f;
+}
 // a queue's program bindings as vka_dstate holds them (vka.h: bst, cprog, pown) and the replay's bind (vka_draw.c own_prog, vka_state_op OP_BIND_PROGRAM)
 typedef struct { const prog_t *bst[8], *cprog; prog_snap_t pown[10]; } qstate_t;
 static void q_bind(qstate_t *q, const prog_t *p, unsigned stages) {
@@ -49,6 +52,13 @@ int main(void) {
     CHECK(p->sd[0].control == ctl0 && p->sd[1].control == ctl1, "the record's stages are not the ones bound");
     CHECK(key_of(p, 0) == k0 && key_of(p, 1) == k1, "the record does not carry the keys SetShaders made (%llx, %llx)", (unsigned long long)key_of(p, 0), (unsigned long long)key_of(p, 1));
     CHECK(key_of(p, 2) == 0, "a stage the program does not have has a key");
+
+    // the copy holds only the stages the program has: DRAGON QUEST XI S (Unreal 4.18) records its pipeline states into command memory sized for the hardware's commands,
+    // and a 192-byte record (a whole prog_snap_t) ran it out of that memory: "PSO CommandMemory OOM Event". Two stages: 72 bytes of copy, an 88-byte record
+    CHECK(nvn_prog_snap_size(game) == 0, "a finalized object got a copy");
+    CHECK(nvn_prog_rec_size(2) == 72 && nvn_prog_rec_size(1) == 48 && nvn_prog_rec_size(6) == 168, "the compact copy is %zu bytes for 2 stages", nvn_prog_rec_size(2));
+    CHECK(sizeof(p_bind_program) + nvn_prog_rec_size(2) <= 88, "a two-stage BindProgram record is larger than 88 bytes");
+    CHECK(nvn_prog_rec_size(6) <= sizeof(prog_snap_t), "the compact copy of 6 stages is larger than a whole copy");
 
     // a program whose keys SetShaders could not make (its code not placed yet): the copy carries none, prog_key makes them at the first draw as before
     prog_t late = {.magic = PROG_MAGIC, .nstage = 1, .serial = 8}; snap_rec bl; record_bind(&bl, &late, NULL, 0);

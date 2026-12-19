@@ -222,6 +222,14 @@ The game may also write into an NVN object directly, without an NVN call, throug
 - **Check:** `make -C engine/host/tests GAME=<id> run` (`t_nvn_progsnap`: a bind recorded, the program finalized and its memory filled as the game's heap did; the record still names serial, stages and keys as bound, and the bindings a finalize drops).
 - **Found on:** Assassin's Creed Brotherhood (`0100670014482001`, program 1 of Assassin's Creed: The Ezio Collection, build `2B59D6C677258A2A`; no profile in this repository yet): two crashes, after 10 and 3 minutes of play, Turnip T30; with the fix, 15.5 minutes of play with no crash.
 
+### A program copy too large for a game's command memory
+
+- **Symptom:** the game stops a few seconds after it starts, on its own assertion `PSO CommandMemory OOM Event` (`NVNPipeline.cpp`, line 21), and the app reports it as not supported (exit 42). With `DM_NVN_CBLOG=1`, the last line before it is `command memory callback #2 … need 208 (used in this segment -191)`.
+- **Cause:** Unreal 4.18 records each pipeline state into command memory sized for the hardware's commands, and its command memory callback asserts. The host's BindProgram record carried a whole `prog_snap_t` for [the copy of the program](#replaying-a-program-the-game-finalized-after-binding-it-vulkan-replay): 192 bytes where it had been 24, more than was left in the game's buffer.
+- **Fix:** every game (`nvn_record.c` `nvnCommandBufferBindProgram`, `nvn_progsnap.h`). The record's copy is compact (`PROG_REC_MAGIC`): the program's header and only the stages it has, then their keys, 88 bytes for a two-stage program. `prog_t` keeps `serial` before the stages for this. A queue expands the copy into its own `prog_snap_t` when it binds it (`nvn_prog_own`), and the capture keys either copy by serial (`nvn_prog_is_copy`).
+- **Check:** `make -C engine/host/tests GAME=<id> run` (`t_nvn_progsnap`: the copy's sizes for one, two and six stages; a bind recorded, the program finalized and its memory filled; the queue's expanded copy keeps the stages and keys).
+- **Found on:** DRAGON QUEST XI S (`01006C300E9F0000`, update 1.0.3, Unreal 4.18), Turnip P1 on an AYN Thor: it stopped at start; with the fix, it plays.
+
 ### Dead texture serials kept in a ghost table
 
 - **Symptom:** the serial table grows by about 10 entries a frame (276,000 after 25,000 frames).
