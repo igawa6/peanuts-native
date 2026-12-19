@@ -28,7 +28,8 @@ int nxhost_main(int argc, char **argv);
 
 // ---- The host's launcher interface: the headers are the host's own, so a signature change there fails here at compile time; every entry point is weak ----
 #include "input_android.h"
-#include "../../../../engine/peanuts/peanuts_local.h"   // pn_local_ipv4_at (log_env)
+#include "web_android.h"
+#include "../../../../../engine/peanuts/peanuts_local.h"   // pn_local_ipv4_at (log_env)
 #include "vk_android.h"
 #pragma weak nxhost_env_changed
 void nxhost_env_changed(void);
@@ -91,6 +92,10 @@ void nxhost_fps_hold60_set(int on);   // hle_fpslock.c: a steps framework held a
 #pragma weak nxhost_ctrl_state
 #pragma weak nxhost_ctrl_button
 #pragma weak nxhost_exec_program_callback
+#pragma weak nxhost_web_callback
+#pragma weak nxhost_web_message
+#pragma weak nxhost_web_ended
+#pragma weak nxhost_web_failed
 
 // ---- Log: the host's stdout and stderr go straight into the log file (nothing is lost when the process dies), and a thread copies new lines to logcat ----
 // At the end of the file the thread sleeps until the file is written (inotify IN_MODIFY), not on a 20 ms timer: the timer woke it 50 times a second for the whole game,
@@ -420,6 +425,7 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_start(JNIEnv *env, jclass cls
     user_select_setup(env);
     ctrl_setup(env);
     exec_program_setup(env);
+    web_setup(env);
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, HOST_STACK);
     pthread_t t; int r = pthread_create(&t, &a, host_thread, NULL); pthread_attr_destroy(&a);
     if (r) { fprintf(stderr, "[nxlaunch] cannot start the host thread: %s\n", strerror(r)); return -3; }
