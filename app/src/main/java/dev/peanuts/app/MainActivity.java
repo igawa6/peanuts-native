@@ -1544,9 +1544,26 @@ public final class MainActivity extends Activity {
                 packProblem(g, cut > 0 ? bad.substring(0, cut) : bad, cut > 0 ? bad.substring(cut + 2) : "", pickPack);
                 return;
             }
-            if (!playAnyway.contains(g.gameDir)) {
-                Ui.explain(this, "Untested game version", b.message + "\n\n" + PrepareText.ANYWAY_WARNING, b.detail + "\nPack: " + g.packDir)
-                        .setPositiveButton("Play anyway", (d, w) -> { playAnyway.add(g.gameDir); launch(g); })
+            String rememberKey = Prefs.gameKey("untested_version_skip", g.titleId);
+            boolean remembered = Prefs.of(this).getBoolean(rememberKey, false);
+
+            if (!remembered && !playAnyway.contains(g.gameDir)) {
+                dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(this);
+                box.text(b.message + "\n\n" + PrepareText.ANYWAY_WARNING);
+                box.add(Ui.details(this, b.detail + "\nPack: " + g.packDir), dev.peanuts.ui.Sheet.LABEL);
+
+                android.widget.CheckBox again = new android.widget.CheckBox(this);
+                again.setText("Don't show for this game again");
+                box.group(again);
+
+                new dev.peanuts.ui.Sheet(this).setTitle("Untested game version")
+                        .setView(box)
+                        .setPositiveButton("Play anyway", (d, w) -> {
+                            if (again.isChecked())
+                                Prefs.of(this).edit().putBoolean(rememberKey, true).commit();
+                            playAnyway.add(g.gameDir);
+                            launch(g);
+                        })
                         .setNegativeButton("Cancel", null).show();
                 return;
             }
