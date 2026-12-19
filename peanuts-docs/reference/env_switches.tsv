@@ -179,7 +179,6 @@ DM_NVN_REPORT_VALUE_TS	switch	`1` (read once, at the first value report; for a g
 DM_NVN_SHDUMP	diagnostic	`=<dir>` saves programs missing from the shader map as `<key>.ctl` (control section) and `<key>.code`, to find the files that hold them
 DM_NVN_SHDUMP_DIR	path	`=<dir>` (`shader_split.py`): the folder of `DM_NVN_SHDUMP` saves that the split adds to the shader map, after every file it reads (default `<version dir>/nvn_shdump`)
 DM_NVN_SHMAP	path	The shader map (`shader_map.tsv`); `c1_full.tsv` and `pso_manifest.tsv` are taken from the same folder. Default: the game profile's folder on the Mac; the iOS app sets it
-DM_NVN_SHOT	diagnostic	`=<frame>[,<frame>…]:<path>` saves the swapchain texture as an image at those frames (`%d` in the path = frame number)
 DM_NVN_TEXINFO	diagnostic	`=<W>x<H>` logs storage and description of every texture of that size on first use, registration and initialization (pool, flags, packaged, non-zero bytes, swizzles)
 DM_NVN_TEXPOOL_RANGE	switch	`=<entries>` (restart; default 0 = off) each texture pool takes at most that many IDs (a multiple of 256) of the host's texture table, so several large pools fit below the 2^20 IDs Vulkan's set 1 addresses; a registration past its pool's range is dropped with a red line. (`nvn_dpool.c` texpool_range; Ys X: Nordics' three 1,048,576-entry pools)
 DM_NVN_TSV	diagnostic	`=<path>` writes the per-frame NVN call table and timing rows (frame, metric, value) to a TSV, read by `scripts/bench.py`
