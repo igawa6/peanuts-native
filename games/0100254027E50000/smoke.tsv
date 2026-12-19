@@ -1,11 +1,11 @@
-# Fresh save: the presses at frames 300 and 450 take the opening prompts, and the "Please select a game mode." screen (Village in the Shade / in the Sunshine) is up by about 45 s
-# with the player sprite under its street lamp. Screenshots only while it is up: by 58 s the screen is black, and later the game is on a map with no further presses
-# Frame steps halved by peanuts/scripts/smoke_halve.py: written on a phone against the doubled frame count before GitHub issue #2462 was fixed.
+# Village in the Shade 1.3.1, fresh save. Accept system save, leave defaults, open slot 1.
+# Confirm slot and language, keep default appearance with Plus, select Village in the Shade.
+# Run south to the rock, east around it, south between trees, then southwest and south to the crops.
 save	new
-keys	f300:A,f450:A
-secs	60
-quick	60
-reach	2400@50
-window	40	10
-shots	45,50
+keys	f300:A,f510:B,f900:A,f1080:A,f1260:A,f1500:A,f1620:Left,f1680:A,f1800:Left,f1860:A,f2160:Plus,f2280:Left,f2340:A,f2760:Left,f2820:A,f5640:LDown~f100,f5760:LRight~f29,f5810:LDown~f120,f5950:LLeft+LDown~f36,f6010:LDown~f108
+secs	115
+quick	115
+reach	6300@112
+window	95	15
+shots	94,100,108
 hang	20

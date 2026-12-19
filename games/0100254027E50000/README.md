@@ -22,14 +22,17 @@ Plays on Android (current), on Turnip and on the system driver. The profile came
 - The Peanuts test app (`dev.nxnative.android.peanutstest`), pack built on a Windows PC.
 - Played: a new save through character creation into the first forest map on both drivers; a 44-minute session on Turnip. The system driver ran only the short runs and a title screen check.
 
+The [smoke route](smoke.tsv) follows a fresh save through the first slot, default appearance and Village in the Shade mode. On a Retroid Pocket 6 running a personal build with PurpleVK 26.3.0-devel (git-62ac221a33), the 1.3.1 replay reached the crops without manual input. It presented frame 6,608 by 112 s. Check the screenshots for the movement tutorial, forest path and crops. The frame count alone can pass in a menu.
+
 ## Builds
 
 | Version | Module | Build ID |
 |---|---|---|
+| 1.0.0 (v0) | `main` | `4c36bd67effc6f7a51f6fb85715c60b6` |
 | 1.3.1 (v131072) | `main` | `8a367b36955ba1c7dd93e8ee25a161b7` |
 | | `sdk` | `190030518b5d64e5d87b84bc54661af9` |
 
-Only 1.3.1 has a `build` row. The base game 1.0.0 was not surveyed on its own.
+Both builds use the same SDK module. The package build remains 1.3.1. On a Retroid Pocket 6 the base reached the first save prompt. Gameplay was checked on 1.3.1 only.
 
 ## What it needs
 
@@ -43,13 +46,10 @@ Only 1.3.1 has a `build` row. The base game 1.0.0 was not surveyed on its own.
 
 - RomFS (1.3.1): 3,186 files, 4.04 GB. Nine `FAFULLFS` archives `data/*_1_00.dat` (`map`, `fairy`, `texture`, `misc`, `bgm`, `se`, `shader`, `msg`), with a name table at the end. 2,047 `data/navi/*.navi`, 939 `data/script/*.lub`, 189 `data/database` files, the two NROs and the NRR.
 - The shaders are the engine's `NMPL_NVN SHADER` records, one stage each, holding a GLSLC control section and code area ([Nmpl records](../../peanuts-docs/reference/shaders.md#nmpl_nvn-shader-records-in-the-nmpl-engine)). They are in the `.fxdat` files of `data/shader_1_00.dat` (140 records), in `data/fairy_1_00.dat` (54) and built into `NmplDLL.nro` (1,149).
-- Fast Prepare: `shader_files.tsv` lists the 3 files a full split found shaders in (`NmplDLL.nro`, `data/fairy_1_00.dat`, `data/shader_1_00.dat`). On the Windows PC the full split took 24 s and the targeted split 4 s, and the targeted split's four tables match the full split's byte for byte.
-- `shader_split.py` found 1,112 unique shaders: 734 pixel, 161 vertex, 215 compute and 2 geometry. By group, 918 are `engine` and 194 are `data`. All 161 vertex shaders are single-stage programs paired with one cover pixel shader (`3b64edce246f26e2`).
+- The combined map has 1,116 shaders. The base contains all of them. The update drops four vertex shaders and adds none. Without `shader_optional.tsv`, Prepare treats an update-only scan as incomplete because those four entries have no version prefix. The table lists just those four keys.
+- On macOS the combined full scan took 30.72 s and the targeted scan took 3.72 s. The map, facts, shader pairs and PSO pairs matched byte for byte. Separate targeted scans matched the profile for 1.0.0 (2.01 s) and 1.3.1 (1.87 s).
+- For 1.3.1 alone, the targeted split reads three files (`NmplDLL.nro`, `data/fairy_1_00.dat`, `data/shader_1_00.dat`). On the Windows PC the full split took 24 s and the targeted split 4 s, and the targeted split's four tables match the full split's byte for byte.
 
 ## Open
 
-- The system driver ran only short runs.
-
-## Found on this game
-
-- [NMPL_NVN shader records in the Nmpl engine](../../peanuts-docs/reference/shaders.md#nmpl_nvn-shader-records-in-the-nmpl-engine): the split's reader for them.
+- The system driver has only been tested in short runs.
