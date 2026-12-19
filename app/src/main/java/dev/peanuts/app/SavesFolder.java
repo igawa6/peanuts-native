@@ -5,7 +5,11 @@ package dev.peanuts.app;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.BinaryOperator;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -45,6 +49,28 @@ final class SavesFolder {
 
     /** A game's folder in a saves folder root: &lt;root&gt;/&lt;TITLE ID&gt; */
     static File folderIn(File root, String id) { return new File(root, id.toUpperCase(Locale.ROOT)); }
+
+    /**
+     * The games a change of the saves folder concerns (DefaultSaves.changed), by save ID with a name for the summary. Each tile ({title ID, pack folder, name})
+     * counts under its save ID (saveId: Folders.saveId, a collection member's own tile under its application's, as its start plays it), with the name of the
+     * tile of that title when there is one, else the first; then every title ID folder in the places given, with its profile's name
+     */
+    static Map<String, String> games(List<String[]> tiles, BinaryOperator<String> saveId, List<File> roots, Map<String, String> profiles) {
+        Map<String, String> ids = new LinkedHashMap<>();
+        for (String[] t : tiles) {
+            String id = saveId.apply(t[0], t[1]).toUpperCase(Locale.ROOT);
+            if (id.equalsIgnoreCase(t[0])) ids.put(id, t[2]);
+            else ids.putIfAbsent(id, t[2]);
+        }
+        for (File r : roots) {
+            String[] l = r.list();
+            if (l != null) for (String n : l) {
+                String id = idOf(n);
+                if (id != null && new File(r, n).isDirectory()) ids.putIfAbsent(id, profiles.get(id));
+            }
+        }
+        return ids;
+    }
 
     /**
      * Why the saves folder cannot be used now, null when it can (or none is set): the app lacks All files access for a folder outside its own storage, or the
