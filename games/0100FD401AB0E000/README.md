@@ -1,4 +1,5 @@
 # SHIN MEGAMI TENSEI V: Vengeance, Asian release (`0100FD401AB0E000`)
+<!-- games table row: name=SHIN MEGAMI TENSEI V: Vengeance, Asian release | sdk=15.3.2 | engine=Unreal Engine 4.27 -->
 
 Update 1.0.3 (v196608) over the Asian base game: the Japanese / Korean / Chinese release under its own title ID. Atlus, Unreal Engine 4.27, SDK 15.3.2, NVN, CRIWARE, as in the North American release ([010069C01AB82000](../010069C01AB82000/README.md)), whose note covers the game, its keys, its shaders and its 60 fps. Modules `main`, `subsdk0` and `sdk`; only `main`'s build ID is measured for this release (Builds).
 
