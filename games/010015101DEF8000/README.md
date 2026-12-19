@@ -1,5 +1,6 @@
 <!-- PEANUTS: new profile, provisional -->
 # PICROSS S NAMCO LEGENDARY edition (`010015101DEF8000`)
+<!-- games table row: sdk=16.2.0 | engine=Unity 2021.3.30f1 IL2CPP | comment=PEANUTS: Peanuts-only profile, provisional -->
 
 Update 1.0.2 (`v131072`), SDK 16.2.0. **Unity 2021.3.30f1** (IL2CPP), rendering with **NVN**, 64-bit. Modules `main`, `subsdk0` and `sdk`. It shares its `sdk` build (`3053b229…`) with PICROSS S+, the other Unity 2021.3 PICROSS S game; the older PICROSS S games are Unity 2019.4 on SDK 10.4.1 (GENESIS) to 14.3.0 (S9), most of them 13.3.2.
 
