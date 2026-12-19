@@ -21,9 +21,9 @@ GAME = ROOT / 'games/game.py'
 GEN = ROOT / 'engine/peanuts/profile/gen_runtime_profile.py'
 PSO = ROOT / 'engine/gfx/vk_android/vka_pso.c'
 AUTO = ROOT / 'engine/gfx/vk_android/vka_auto.h'
-SET = ('010006E0230AC000', '01007820196A6000')   # the driver rule (DM_VK_DESC_LOCK) replaced it for Untitled Goose Game, Sea of Stars, Hollow Knight: Silksong and
-# TRIANGLE STRATEGY; Tales of Eternia Remastered (a sprite drawn from the font and UI atlases) and Red Dead Redemption (a vkResetCommandBuffer crash in the opening)
-# still go wrong on Qualcomm's driver before 512.800 with the rule on, so their profiles keep the key (each game's README.md, the author's reruns)
+SET = ('010006E0230AC000', '0100092021C80000', '01007820196A6000')   # the driver rule (DM_VK_DESC_LOCK) replaced it for Untitled Goose Game, Sea of Stars, Hollow Knight: Silksong and
+# TRIANGLE STRATEGY; Tales of Eternia Remastered (a sprite drawn from the font and UI atlases), Tomb Raider: Definitive Edition (descriptor crashes on Qualcomm's driver before 512.800),
+# and Red Dead Redemption (a vkResetCommandBuffer crash in the opening) still go wrong on Qualcomm's driver before 512.800 with the rule on, so their profiles keep the key (each game's README.md, the author's reruns)
 ID = '0100000000F0F000'
 TSV = ('title_id\t' + ID + '\nname\tTest\nprogram_id\t' + ID + '\nmodules\tmain\nromfs_marker\tromfs.img\n'
        'mem_reserve\t0x100000\nmem_alias\t0x100000\nmem_stack\t0x100000\napp_pool\t0x100000\n')
