@@ -1,5 +1,6 @@
 """The writable SD folder under an overlay (DM_SDCARD_OVERLAY, engine/host/hle_fs.c rom_overlay_path): a file or folder the game creates there is found when it opens it.
 The name index (dir_index_get) is built once per folder and never refreshed, so only read-only folders may use it; a writable mount walks its folder.
+A path with no mount name never reaches an entry an Unmount freed (its name is empty).
 The path lookup of hle_fs.c (from the case-name comment to host_path_ex) is compiled as it is, with the few host functions it calls stubbed below."""
 from pathlib import Path
 import shutil
@@ -26,7 +27,7 @@ static void die(const char *m) { fprintf(stderr, "die: %s\n", m); exit(2); }
 static ssize_t plat_getxattr(const char *p, const char *n, void *b, size_t k) { return lgetxattr(p, n, b, k); }
 static const char *dm_mod_rom_redirect(const char *r) { (void)r; return NULL; }
 typedef struct { char name[32]; char dir[1024]; char overlay[4096]; void *img; int ro; } mount_t;
-static mount_t g_mnt[1]; static int g_nmnt;
+static mount_t g_mnt[2]; static int g_nmnt;
 static const char *fwd_slashes(const char *p, char *buf, size_t n) { (void)buf; (void)n; return p; }
 #include "excerpt.c"
 static int found(const char *g) { char hp[1024]; int ro; return host_path_ex(g, hp, sizeof hp, &ro, 0) && !access(hp, F_OK); }
@@ -39,6 +40,8 @@ int main(void) {   // run in a folder holding card/engage/config and mod/engage/
     printf("B %d\n", found("sd:/engage/new.bin"));                   // the first lookup in the folder comes after the create
     int c0 = found("sd:/logs"); mkdir("card/logs", 0755);
     printf("C %d\n", !c0 && found("sd:/logs"));                      // a folder created after its parent was looked up
+    strcpy(g_mnt[1].dir, "card"); g_nmnt = 2;                          // an entry an Unmount freed: its name is empty
+    printf("D %d\n", !found(":/engage"));                            // a path without a mount name does not reach it
     return 0;
 }
 '''
@@ -61,7 +64,7 @@ class SdOverlay(unittest.TestCase):
             exe = Path(d, 'h')
             subprocess.run(['cc', '-std=gnu11', '-O1', '-w', '-o', str(exe), str(Path(d, 'h.c'))], check=True)
             out = subprocess.run([str(exe)], cwd=d, capture_output=True, text=True, check=True).stdout
-            self.assertEqual(out.split(), ['A', '1', 'B', '1', 'C', '1'])
+            self.assertEqual(out.split(), ['A', '1', 'B', '1', 'C', '1', 'D', '1'])
 
 
 if __name__ == '__main__':
