@@ -1,0 +1,15 @@
+# Boot smoke route through Falcom/NIS logos and title screen into gameplay.
+save	new
+keys	f900:A,f1200:A,f1500:A,f1800:A,f2100:A
+secs	65
+reach	1800@55
+window	45	20
+shots	50,62
+hang	20
+android_save	new
+android_keys	f950:A,f1250:A,f1550:A,f1850:A,f2150:A
+android_secs	70
+android_reach	1800@65
+android_window	50	20
+android_shots	55,68
+android_hang	20
