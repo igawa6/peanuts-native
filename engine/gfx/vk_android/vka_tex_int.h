@@ -37,6 +37,10 @@
 uint64_t vka_frame(void);
 void vka_mem_describe(uint64_t, char *, size_t);   // vka_mem.c
 enum { VL_PER_IMAGE = VKFL_MAX };   // learned formats one image takes at most (vka_img.fl.x)   // under g_vlmu
+uint64_t nvn_sparse_gen(void); uint64_t nvn_sparse_copy(const void *pool, void *dst, uint64_t a, uint64_t n);   // nvn_vpool.c: sparse virtual pools
+int nvn_sparse_since(const void *pool, uint64_t a, uint64_t n, uint64_t gen, uint64_t stamp); void nvn_sparse_protect(const void *pool, uint64_t a, uint64_t n);
+int nvn_sparse_any(const void *pool, uint64_t a, uint64_t n); int nvn_sparse_mapped(const void *pool, uint64_t a, uint64_t n);
+enum { ST_ZERO, ST_FILL, ST_TRACK, ST_SPARSE };
 enum { GW_COPY, GW_FILL, GW_UPDATE, GW_OPAQUE };
 typedef struct { uint64_t lo, hi, src, seq, fence; uint32_t kind, value; uint8_t *data; uint8_t queued; } gw_t;   // queued (vka_tex_gw_part)
 enum { GW_BM_BITS = 4096, GW_BM_WORDS = GW_BM_BITS / 64, GW_WIDE_MAX = 16, GW_WIDE_BYTES = 4u << 20 };
@@ -50,11 +54,14 @@ enum { GML_N = 256 };
 struct gml_log { vka_span s; uint64_t fence; int used; unsigned differs; };   // a raw global memory write log (g_gml)
 #pragma GCC visibility push(hidden)   // one library: the files reach each other's state directly, not through the GOT
 // vka_tex.c
+int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int self);   // vka_resscale.inc
 extern vka_img **g_live;
 extern int g_nlive;
 extern pthread_mutex_t g_tmu;
-uint64_t mem_hash(const uint8_t *p, uint64_t n);
+extern uint64_t g_tf_epoch;
+void sub_range(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t lv, uint32_t ly, uint64_t *off, uint64_t *len);
 int img_pool_dead(vka_img *im);
+int img_own(vka_img *im, VkCommandBuffer cb);
 // vka_tex_fmt.c
 VkFormatFeatureFlags feats(VkFormat f);
 extern _Thread_local int t_vl_run;
@@ -86,6 +93,25 @@ int img_by_mem(const void *a, const void *b);
 void gml_poll(void);
 void watch_scan(VkCommandBuffer cb);
 uint8_t *gw_content(const uint8_t *mem, uint64_t n, uint64_t *seen);
+// vka_tex_upload.c
+int mem_any(const uint8_t *p, uint64_t n);
+extern uint64_t g_reup;
+extern uint64_t g_st_up[4];
+extern _Atomic uint64_t g_up_bytes;
+uint64_t gpb_upload_bytes(void);
+uint64_t mem_hash(const uint8_t *p, uint64_t n);
+int img_edges_clean(vka_img *im);
+void upload_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb);
+void upload_fill(vka_img *im, const tex_t *t, VkCommandBuffer cb);
+int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi);
+int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi, uint64_t old);
+void upload_sparse(vka_img *im, VkCommandBuffer cb, int all);
+void sparse_bind(vka_img *im, VkCommandBuffer cb, int all);
+void upload(vka_img *im, const tex_t *t, VkCommandBuffer cb);
+int same_skip(vka_img *im, size_t *lo, size_t *hi, uint64_t *st);
+void same_note(vka_img *im, size_t lo, size_t hi, uint64_t st);
+void reup_note(vka_img *im, size_t lo, size_t hi);
+void reup_print(void);
 #pragma GCC visibility pop
 static VkFormat srgb_twin(VkFormat f) {
     switch (f) {

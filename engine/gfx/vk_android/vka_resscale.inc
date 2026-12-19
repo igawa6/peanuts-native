@@ -85,7 +85,7 @@ static void rs_event(const vka_img *im, int up, int why, uint32_t ow, uint32_t o
 // The image made again at the other scale (up: scaled; else 1x, why = RS_WHY_*), its content kept, swapped in place. self: the holds the caller itself has on im
 // (id_view's). Caller holds g_tmu; no render pass may be open in cb. 1 = done (or it is at that scale already), 0 = not, and not later either (up: it cannot be
 // scaled; down: no image could be made), -1 = not this time (a holder is reading it)
-static int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int self) {
+int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int self) {
     if (!!im->rsc == !!up) return 1;
     if (!cb) return 0;
     if (up && !rs_can_locked(im)) return 0;
