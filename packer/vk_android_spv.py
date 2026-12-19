@@ -761,6 +761,62 @@ def nonuniform_arrays(m):
     m.ins[d:d] = [[3 << 16 | OP_DECORATE, i, DEC_NON_UNIFORM] for i in sorted(marked)]
     m.index()
     return len(marked)
+
+
+OP_SNEGATE, OP_IADD, OP_ISUB, OP_IMUL = 126, 128, 130, 132
+OP_SHIFT_RIGHT_LOGICAL, OP_SHIFT_RIGHT_ARITHMETIC, OP_SHIFT_LEFT_LOGICAL, OP_BITWISE_OR, OP_BITWISE_XOR, OP_BITWISE_AND, OP_NOT = 194, 195, 196, 197, 198, 199, 200
+LOW_BITS_OPS = (OP_BITCAST, OP_COPY_OBJECT, OP_SNEGATE, OP_NOT, OP_IADD, OP_ISUB, OP_IMUL, OP_SHIFT_RIGHT_LOGICAL, OP_SHIFT_RIGHT_ARITHMETIC, OP_SHIFT_LEFT_LOGICAL,
+                OP_BITWISE_OR, OP_BITWISE_XOR, OP_BITWISE_AND)
+
+
+def low_bits(m):
+    """{id: (k, v)}: the low k bits (1..32) of a 32-bit integer scalar are v, whatever the inputs: from integer constants through bit casts, copies, negation, not,
+    add, sub, mul, shifts by a constant, and, or, xor (one walk in module order; a value defined later, a phi or a spec constant is unknown)"""
+    kb = {}
+    for c, (t, v) in m.consts.items():
+        it = m.int_type(t)
+        if it and it[0] == 32 and len(v) == 1: kb[c] = (32, v[0])
+    def tz(a): return a[0] if a[1] == 0 else min(a[0], (a[1] & -a[1]).bit_length() - 1)   # its known trailing zeros
+    for x in m.ins:
+        op = x[0] & 0xffff
+        if op not in LOW_BITS_OPS or len(x) < 4: continue
+        it = m.int_type(x[1])
+        if not it or it[0] != 32: continue
+        a = kb.get(x[3]); b = kb.get(x[4]) if len(x) > 4 else None; r = None
+        if op in (OP_BITCAST, OP_COPY_OBJECT): r = a
+        elif op in (OP_SNEGATE, OP_NOT): r = a and (a[0], (-a[1] if op == OP_SNEGATE else ~a[1]) & ((1 << a[0]) - 1))
+        elif op in (OP_IADD, OP_ISUB, OP_BITWISE_OR, OP_BITWISE_XOR) and a and b:
+            k = min(a[0], b[0])
+            v = a[1] + b[1] if op == OP_IADD else a[1] - b[1] if op == OP_ISUB else a[1] | b[1] if op == OP_BITWISE_OR else a[1] ^ b[1]
+            r = (k, v & ((1 << k) - 1))
+        elif op == OP_IMUL and (a or b):   # the low bits of both, or the zeros both bring
+            a = a or (0, 0); b = b or (0, 0); k = min(a[0], b[0]); z = min(32, tz(a) + tz(b))
+            r = (k, a[1] * b[1] & ((1 << k) - 1)) if k >= z else (z, 0)
+        elif op in (OP_SHIFT_RIGHT_LOGICAL, OP_SHIFT_RIGHT_ARITHMETIC, OP_SHIFT_LEFT_LOGICAL) and a and b and b[0] == 32 and b[1] < 32:
+            s = b[1]
+            if op == OP_SHIFT_LEFT_LOGICAL: k = min(32, a[0] + s); r = (k, a[1] << s & ((1 << k) - 1))
+            elif a[0] > s: r = (a[0] - s, a[1] >> s)
+        elif op == OP_BITWISE_AND and a and b:
+            p, q = (a, b) if b[0] == 32 else (b, a)
+            if q[0] == 32 and q[1] >> p[0] == 0: r = (32, p[1] & q[1])   # a constant mask that clears every bit p does not know
+            else: k = min(a[0], b[0]); r = (k, a[1] & b[1] & ((1 << k) - 1))
+        if r and r[0] > 0: kb[x[2]] = r
+    return kb
+
+
+def ubo_const_lanes(m):
+    """An access chain into a uniform buffer whose index is known whatever the inputs (low_bits: all 32 bits) takes that constant instead. The translator reads an
+    LDC at a register offset as one float of the block's vec4 array: element offset >> 4, component (offset >> 2) & 3; with the offset a multiple of 16 plus a
+    constant (a record of a probe or bone table) the component is a constant, which lets the driver load the element's word instead of the vec4 and a select
+    (NieR:Automata's FilterSelectCube: 3.0 → 1.7 ms on an Adreno 740). → how many indices were replaced"""
+    kb = low_bits(m); ty = {x[2]: x[1] for x in m.ins if x[0] & 0xffff in LOW_BITS_OPS and len(x) >= 4}
+    n = 0
+    for x in [y for y in m.ins if y[0] & 0xffff in (OP_ACCESS_CHAIN, OP_IN_BOUNDS_ACCESS_CHAIN) and len(y) >= 5 and m.vars.get(y[3], (0, None))[1] == SC_UNIFORM]:
+        for p in range(4, len(x)):   # (add_const puts a new constant before the functions)
+            v = x[p]
+            if v in m.consts or v not in ty or kb.get(v, (0, 0))[0] != 32: continue
+            x[p] = m.add_const(ty[v], kb[v][1]); n += 1
+    return n
 # PEANUTS end
 
 

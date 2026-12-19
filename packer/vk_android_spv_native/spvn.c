@@ -1153,6 +1153,65 @@ static int64_t nonuniform_arrays(M *m)
     return (int64_t)mk_.n;
 }
 
+/* ---- ubo_const_lanes (vk_android_spv.py low_bits, ubo_const_lanes): an index of a uniform buffer's access chain known whatever the inputs → that constant */
+static int low_bits_op(uint32_t op)
+{
+    return op == OP_BITCAST || op == OP_COPY_OBJECT || op == 126 || op == 200 || op == 128 || op == 130 || op == 132 || op == 194 || op == 195 || op == 196 ||
+           op == 197 || op == 198 || op == 199;   /* SNegate, Not, IAdd, ISub, IMul, the three shifts, Or, Xor, And */
+}
+static uint32_t lb_mask(uint32_t k) { return k >= 32 ? UINT32_MAX : (1u << k) - 1; }
+static uint32_t lb_tz(uint32_t k, uint32_t v) { if (!v) return k; uint32_t t = (uint32_t)__builtin_ctz(v); return t < k ? t : k; }   /* its known trailing zeros */
+static int64_t ubo_const_lanes(M *m)
+{
+    size_t n = m->isz; uint8_t *K = tcalloc(m, n); uint32_t *V = tcalloc(m, n * sizeof *V), *T = tcalloc(m, n * sizeof *T);   /* low K bits are V; T: its type */
+    for (size_t i = 0; i < m->n_consts; i++) {
+        uint32_t id = m->ord_consts[i], w; Ins *c = m->consts[id];
+        if (id < n && c->n == 4 && int_type(m, c->w[1], &w, NULL) && w == 32) { K[id] = 32; V[id] = c->w[3]; }
+    }
+#define LB(id, k, v) do { uint32_t _i = (id); k = _i < n ? K[_i] : 0; v = _i < n ? V[_i] : 0; } while (0)
+    for (size_t i = 0; i < m->nins; i++) {
+        Ins *x = m->ins[i]; uint32_t op = OPC(x), w;
+        if (!low_bits_op(op) || x->n < 4) continue;
+        uint32_t id = x->w[2]; if (id >= n) FAIL(m);
+        T[id] = x->w[1];
+        if (!int_type(m, x->w[1], &w, NULL) || w != 32) continue;
+        uint32_t ka, va, kb = 0, vb = 0, rk = 0, rv = 0; LB(x->w[3], ka, va); if (x->n > 4) LB(x->w[4], kb, vb);
+        if (op == OP_BITCAST || op == OP_COPY_OBJECT) { rk = ka; rv = va; }
+        else if (op == 126 || op == 200) { if (ka) { rk = ka; rv = (op == 126 ? 0u - va : ~va) & lb_mask(ka); } }
+        else if ((op == 128 || op == 130 || op == 197 || op == 198) && ka && kb) {
+            rk = ka < kb ? ka : kb;
+            rv = (op == 128 ? va + vb : op == 130 ? va - vb : op == 197 ? (va | vb) : (va ^ vb)) & lb_mask(rk);
+        } else if (op == 132 && (ka || kb)) {
+            uint32_t k = ka < kb ? ka : kb, z = lb_tz(ka, va) + lb_tz(kb, vb); if (z > 32) z = 32;
+            if (k >= z) { rk = k; rv = va * vb & lb_mask(k); } else { rk = z; rv = 0; }
+        } else if ((op == 194 || op == 195 || op == 196) && ka && kb == 32 && vb < 32) {
+            if (op == 196) { rk = ka + vb > 32 ? 32 : ka + vb; rv = (uint32_t)((uint64_t)va << vb) & lb_mask(rk); }
+            else if (ka > vb) { rk = ka - vb; rv = va >> vb; }
+        } else if (op == 199 && ka && kb) {
+            uint32_t pk = ka, pv = va, qk = kb, qv = vb; if (kb != 32) { pk = kb; pv = vb; qk = ka; qv = va; }
+            if (qk == 32 && (pk >= 32 || (qv >> pk) == 0)) { rk = 32; rv = pv & qv; }
+            else { rk = ka < kb ? ka : kb; rv = va & vb & lb_mask(rk); }
+        }
+        if (rk) { K[id] = (uint8_t)rk; V[id] = rv; }
+    }
+#undef LB
+    IV chains = {0};
+    for (size_t i = 0; i < m->nins; i++) {
+        Ins *x = m->ins[i]; uint32_t op = OPC(x);
+        if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) && x->n >= 5 && HAS_VAR(m, x->w[3]) && m->var_sc[x->w[3]] == SC_UNIFORM) iv_push(m, &chains, x);
+    }
+    int64_t cnt = 0;
+    for (size_t i = 0; i < chains.n; i++) {
+        Ins *x = chains.v[i];
+        for (uint32_t p = 4; p < x->n; p++) {
+            uint32_t v = x->w[p];
+            if (CO(m, v) || v >= n || !T[v] || K[v] != 32) continue;
+            x->w[p] = add_const(m, T[v], V[v]); cnt++;
+        }
+    }
+    return cnt;
+}
+
 static int64_t txq_extra_components(M *m)
 {
     HM sizes = {0}; hm_init(m, &sizes, 64);
@@ -1701,7 +1760,7 @@ enum {
     P_PROMOTE_LOCALS, P_LOOP_POOL_SEARCH, P_BUFFER_TEXTURES_SPLIT, P_NONUNIFORM_ARRAYS, P_RESOURCES, P_SET_BINDING, P_IMAGE_ATOMIC, P_IMAGE_WRITES, P_CACHE_RAW_LOADS,
     P_INIT_OUTPUTS, P_IO, P_PER_PRIMITIVE_INPUTS, P_GL_DEPTH, P_HAS_SPEC_ID, P_ALPHA_TEST, P_INT_OUTPUTS, P_CONST_WRITTEN_OUTPUTS, P_RETYPE_OUTPUTS, P_SHUFFLE_PRECHECK,
     P_INTEGER_ONLY_INPUTS, P_PRIVATE_VIEWPORT_MASK, P_CAPS, P_EXTS, P_INT_TYPE, P_SCALAR_OF, P_BLOCK_ROWS, P_FUNCTIONS_NAMED, P_SUBGROUP_USED, P_TESS_MODES_SET,
-    P_INS_WORDS, P_NINS, P_IO_LOCATIONS,
+    P_INS_WORDS, P_NINS, P_IO_LOCATIONS, P_UBO_CONST_LANES,
 };
 
 EXPORT const char *spvn_source(void) { return SPVN_SOURCE; }
@@ -1749,6 +1808,7 @@ EXPORT int64_t spvn_call(M *m, int pass, const int64_t *a, size_t na)
     case P_LOOP_POOL_SEARCH: if (has_raw_helper(m)) FAIL(m); r = 0; break;
     case P_BUFFER_TEXTURES_SPLIT: r = buffer_textures_split(m); break;
     case P_NONUNIFORM_ARRAYS: r = nonuniform_arrays(m); break;
+    case P_UBO_CONST_LANES: r = ubo_const_lanes(m); break;
     case P_RESOURCES: r = resources(m); break;
     case P_SET_BINDING: NEED(3); r = set_binding(m, U32(m, a[0]), U32(m, a[1]), U32(m, a[2])); break;
     case P_IMAGE_ATOMIC: NEED(1); r = image_atomic(m, U32(m, a[0])); break;
