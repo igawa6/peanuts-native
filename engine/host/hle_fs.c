@@ -130,7 +130,7 @@ static int save_txn_from_path(const char *hp) {
     }
     return best;
 }
-// The default weak implementation only logs (Mac); the iOS front end provides a strong implementation of the same name that shows a native alert. Called on the game thread, the front end switches to the main thread itself
+// The default weak implementation only logs; a front end that shows the player a notice defines a strong one of the same name (front.h). Called on the game thread, the front end switches to the main thread itself
 __attribute__((weak)) void front_save_failed(int err) { LOG("front_save_failed(errno=%d): no front end attached (default weak implementation)", err); }
 // DM_FSLOG=<file>: each ReadFile logs one TSV line "seconds since boot\tguest path\toffset\tlength\tguest buffer address" (which bytes boot read, for offline reverse lookup against the manifest)
 static FILE *g_fslog; static char *g_fdpath[4096]; static pthread_mutex_t g_fslog_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1678,18 +1678,6 @@ static int labels_on(void) {
     return on;
 }
 static __thread int g_labels_busy;
-// An anonymous file for the patched archive: a memfd on Linux and Android; elsewhere (the Mac host has no memfd_create) an unlinked temporary file
-static int lb_anon_fd(void) {
-#ifdef __linux__
-    return memfd_create("xbox-labels", MFD_CLOEXEC);
-#else
-    const char *td = getenv("TMPDIR"); char t[1024];
-    if (snprintf(t, sizeof t, "%s/xbox-labels-XXXXXX", td && *td ? td : "/tmp") >= (int)sizeof t) return -1;
-    int fd = mkstemp(t); if (fd < 0) return -1;
-    unlink(t); fcntl(fd, F_SETFD, FD_CLOEXEC);
-    return fd;
-#endif
-}
 static int labels_open(const char *path, int mode) {
     if (g_labels_busy || !labels_on() || (mode & (MODE_WRITE | MODE_APPEND))) return -1;
     size_t pl = strlen(path); if (pl < 9 || strcmp(path + pl - 9, ".bfarc.zs") || !strstr(path, "/Font/")) return -1;   // content:/Font/Font.Nin_Ounce_NVN2.bfarc.zs
@@ -1711,7 +1699,7 @@ static int labels_open(const char *path, int mode) {
         size_t len = dn - b * 131072 < 131072 ? dn - b * 131072 : 131072; uint32_t hd = (uint32_t)(len << 3) | (b + 1 == nb ? 1u : 0u);
         o[w++] = (uint8_t)hd; o[w++] = (uint8_t)(hd >> 8); o[w++] = (uint8_t)(hd >> 16); memcpy(o + w, a + b * 131072, len); w += len;
     }
-    fd = lb_anon_fd();
+    fd = memfd_create("xbox-labels", MFD_CLOEXEC);   // an anonymous file for the patched archive
     if (fd < 0 || fd >= (int)sizeof g_fmode) { if (fd >= 0) close(fd); fd = -1; goto out; }
     for (size_t put = 0; put < w;) { ssize_t k = write(fd, o + put, w - put); if (k <= 0) { close(fd); fd = -1; goto out; } put += (size_t)k; }
     LOG("Xbox button labels: %s served with %s swapped in %d font(s)", path, labels_on() == 2 ? "X/Y" : "A/B and X/Y", nf);
