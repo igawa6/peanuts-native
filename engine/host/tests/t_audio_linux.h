@@ -1,4 +1,4 @@
-// hle_audio.c built for Linux as if for Android (stubbed AAudio, -Istub_aaudio): the prelude and NDK stand-ins the audio tests share (t_audio_feed, t_audio_spsc, t_output_stream)
+// hle_audio.c built for Linux as if for Android (stubbed AAudio, -Istub_aaudio): the prelude and NDK stand-ins t_audio_spsc and t_output_stream share (t_audio_feed keeps its own copy)
 #include <stdbool.h>
 #include "../hle.h"
 // the take-overs' trampolines are arm64 assembly and a section table: on Linux they are plain functions nothing calls
