@@ -1,4 +1,5 @@
 # SIGNALIS (`0100307018934000`)
+<!-- games table row: sdk=14.3.0 | engine=Unity 2020.3.36f1 IL2CPP, FMOD -->
 
 ## Status
 
