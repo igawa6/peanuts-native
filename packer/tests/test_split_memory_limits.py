@@ -111,6 +111,16 @@ class LegalStreams(unittest.TestCase):
         self.assertEqual(self.unzs(data), z.decompress(data))
         self.assertEqual(self.unzs(data), b'BNSH' * 1000 + bytes(range(256)) * 300)
 
+    def test_many_frames_across_input_slices(self):
+        # zstd_bounded feeds the decoder ZSTD_STEP bytes at a time and starts each frame where the last one ended: 64 frames, with slices that end inside frames
+        z = ss.zstd_mod(); bodies = [bytes([i]) * (i * 997 + 1) + bytes(range(256)) * (i % 5) for i in range(64)]
+        data = b''.join(z.compress(b, level=i % 4 + 1) for i, b in enumerate(bodies))
+        for step in (ss.ZSTD_STEP, 1, 7, 1000, len(data) - 1, len(data)):
+            with self.subTest(step=step), mock.patch.object(ss, 'ZSTD_STEP', step):
+                self.assertEqual(self.unzs(data), b''.join(bodies))
+                with self.assertRaises(z.ZstdError): self.unzs(data[:-1])
+                self.assertEqual(ss.zstd_bounded(data, len(b''.join(bodies)) - 1, None), b''.join(bodies))   # one byte over: limit + 1 bytes back
+
     def test_exact_budget_and_one_byte_more(self):
         with mock.patch.object(ss, 'GZIP_FLOOR', MiB):
             self.assertEqual(self.unzs(zeros_frame(MiB)), bytes(MiB))
@@ -188,6 +198,17 @@ class NoFcntl(unittest.TestCase):
             lock.acquire(); lock.release()
             self.assertTrue(os.path.exists(os.path.join(t, 'x.lock')))
             if lock.fd is not None: os.close(lock.fd)
+
+    def test_lock_file_that_does_not_open(self):
+        # the temporary folder emptied under the split: one red line, and the large file is still read
+        with tempfile.TemporaryDirectory() as t:
+            ss._pool_init(None, {}, {}, None, os.path.join(t, 'gone', 'x.lock'))
+            self.assertIsInstance(ss.LARGE_LOCK, ss._FileLock)
+            p = Path(t) / 'big'; p.write_bytes(b'\x01\x02\x03\x04' * 4096)
+            with mock.patch.object(ss, 'LARGE_FILE', 4096), contextlib.redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(ss.scan_file_in((str(p), 'big')), ('big', {}, set(), {}))
+                self.assertEqual(ss.scan_file_in((str(p), 'big')), ('big', {}, set(), {}))
+            self.assertEqual(log.getvalue().count('[RED] split: the large-file lock'), 1)
 
     def test_no_fcntl_no_lock(self):
         with tempfile.TemporaryDirectory() as t, mock.patch.dict(sys.modules, {'fcntl': None}):

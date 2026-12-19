@@ -3684,9 +3684,14 @@ class _FileLock:
     itself, so only one of them holds a file of LARGE_FILE bytes or more in memory at a time, as the PC's workers do"""
     def __init__(self, path, fcntl): self.path, self.fcntl, self.fd = path, fcntl, None
     def acquire(self):
-        if self.fd is None: self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
-        self.fcntl.flock(self.fd, self.fcntl.LOCK_EX)
-    def release(self): self.fcntl.flock(self.fd, self.fcntl.LOCK_UN)
+        if self.fd is None:
+            try: self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+            except OSError as e:   # the temporary folder emptied or gone: the file is still read, only without the lock (a lock is never a reason for an unreadable file)
+                print(f'[RED] split: the large-file lock {self.path} does not open ({e}): this worker reads its large files without it', flush=True)
+                self.fd = -1
+        if self.fd >= 0: self.fcntl.flock(self.fd, self.fcntl.LOCK_EX)
+    def release(self):
+        if self.fd is not None and self.fd >= 0: self.fcntl.flock(self.fd, self.fcntl.LOCK_UN)
 
 def _file_lock(path):
     """PEANUTS: a _FileLock on path, or None where Python has no fcntl (the workers then read their large files at the same time, as before)"""
@@ -3720,18 +3725,23 @@ def zstd_bounded(d, limit, where, zdict=None):
     """PEANUTS: every zstd frame of d decoded (skippable frames too), as zstd.decompress does, but never more than limit bytes held: a stream that holds more is a
     red line naming where, or, with where None, the first limit + 1 bytes returned for the caller to refuse. A frame that ends early raises ZstdError. A 32 KB file of
     zeros may say 1 GiB; decoded whole it took that much memory first, on the phone too, where the app shares its memory with the game"""
-    zstd = zstd_mod(); out = bytearray()
+    zstd = zstd_mod(); out, size, view, pos = [], 0, memoryview(d), 0
     while True:
-        dec, data = zstd.ZstdDecompressor(zstd_dict=zdict), d
-        while True:
-            out += dec.decompress(data, max_length=limit + 1 - len(out)); data = b''
-            if len(out) > limit:
-                if where is None: return bytes(out)
+        dec = zstd.ZstdDecompressor(zstd_dict=zdict)
+        while not dec.eof:   # the input in ZSTD_STEP slices: a frame's unused_data is then at most one slice, not the rest of the file (64 frames copied it 64 times)
+            if dec.needs_input:
+                if pos >= len(view): raise zstd.ZstdError('Compressed data ended before the end-of-stream marker was reached')
+                data = view[pos:pos + ZSTD_STEP]; pos += len(data)
+            else: data = b''
+            chunk = dec.decompress(data, max_length=limit + 1 - size)
+            if chunk: out.append(chunk); size += len(chunk)
+            if size > limit:
+                if where is None: return b''.join(out)
                 red(f'{where}: zstd stream expands beyond its {limit:#x} byte budget')
-            if dec.eof or dec.needs_input: break
-        if not dec.eof: raise zstd.ZstdError('Compressed data ended before the end-of-stream marker was reached')
-        d = dec.unused_data
-        if not d: return bytes(out)
+        pos -= len(dec.unused_data)   # the next frame starts where this one ended
+        if pos >= len(view): return b''.join(out)
+
+ZSTD_STEP = 4 << 20   # bytes of input zstd_bounded gives the decoder at a time
 
 def unzs(path):
     """A zstd file decompressed: frames without a dictionary, and frames that name one with that dictionary from ZDICTS. PEANUTS: at most max(GZIP_FLOOR, NEST times
