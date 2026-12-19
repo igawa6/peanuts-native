@@ -3715,7 +3715,9 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
     // (an image from a finer texture level, a soft or sparse texture's: im->base, its levels are not the texture's; the whole re-upload maps them)
     if (f->kind >= 3 || im->m.z || im->is_video || im->par || im->base || im->rsc /* a scaled image (DM_RES_SCALE): the region is the texture's pixels; the whole upload makes it 1x first */ || level >= im->levels || r->zoffset < 0 || nz < 0 || layer0 + (unsigned)r->zoffset + (unsigned)nz > im->layers ||
         r->xoffset < 0 || r->yoffset < 0 || r->width <= 0 || r->height <= 0 ||
-        (uint64_t)r->xoffset + (uint64_t)r->width > lw || (uint64_t)r->yoffset + (uint64_t)r->height > lh) {
+        (uint64_t)r->xoffset + (uint64_t)r->width > lw || (uint64_t)r->yoffset + (uint64_t)r->height > lh ||
+        // a compressed copy (Vulkan): offsets on block corners, an extent of whole blocks or one reaching the level's edge
+        r->xoffset % f->bw || r->yoffset % f->bh || (r->width % f->bw && (uint32_t)(r->xoffset + r->width) != lw) || (r->height % f->bh && (uint32_t)(r->yoffset + r->height) != lh)) {
         rw_fallback_whole_locked(im);
         pthread_mutex_unlock(&g_tmu);
         return;
