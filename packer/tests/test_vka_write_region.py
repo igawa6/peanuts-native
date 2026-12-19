@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
-SOURCE = REPO / 'engine/gfx/vk_android/vka_tex.c'
+SOURCE = REPO / 'engine/gfx/vk_android/vka_tex_sync.c'
 
 PRELUDE = r'''
 #include <assert.h>
@@ -345,7 +345,7 @@ class WriteRegionCoalesce(unittest.TestCase):
         part1_start = source.index('static vka_img **g_redo;')
         part1_end = source.index('// Unreal grows a texture')
         part2_start = source.index('static int reg_write_overlap(')
-        part2_end = source.index('// ---------- Descriptor tables ----------')
+        part2_end = source.index('void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {')
         functions = source[part1_start:part1_end] + '\n' + source[part2_start:part2_end]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)

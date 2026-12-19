@@ -36,7 +36,12 @@
 #include "vka_imgfam.h"   // image families: live resolution variants share one allocation (DM_VK_IMG_FAMILY)
 uint64_t vka_frame(void);
 void vka_mem_describe(uint64_t, char *, size_t);   // vka_mem.c
+typedef struct view_ent { struct view_ent *next; VkImageView v; VkFormat f; VkImageViewType t; VkImageAspectFlags asp; uint32_t l0, nl, a0, na; VkComponentMapping swz; } view_ent;
+#define VKA_SMAP_IM vka_img
+#include "vka_smap.h"
 enum { VL_PER_IMAGE = VKFL_MAX };   // learned formats one image takes at most (vka_img.fl.x)   // under g_vlmu
+uint64_t nvn_pool_live(const void *pool, unsigned *flags, int *sparse); void nvn_pool_use(int on);   // nvn_pool.c: the replay reads a texture's pool only through it (the game may have finalized it)
+uint64_t nvn_pool_fin(void);
 uint64_t nvn_sparse_gen(void); uint64_t nvn_sparse_copy(const void *pool, void *dst, uint64_t a, uint64_t n);   // nvn_vpool.c: sparse virtual pools
 int nvn_sparse_since(const void *pool, uint64_t a, uint64_t n, uint64_t gen, uint64_t stamp); void nvn_sparse_protect(const void *pool, uint64_t a, uint64_t n);
 int nvn_sparse_any(const void *pool, uint64_t a, uint64_t n); int nvn_sparse_mapped(const void *pool, uint64_t a, uint64_t n);
@@ -52,16 +57,58 @@ typedef struct {
 enum { GWIX_ALL, GWIX_TB, GWIX_N };
 enum { GML_N = 256 };
 struct gml_log { vka_span s; uint64_t fence; int used; unsigned differs; };   // a raw global memory write log (g_gml)
+typedef struct { tex_t t; view_t v; uint8_t has_v, img; uint64_t pgen; } treg_ent;   // pgen: the texture's pool's Initialize serial at registration (nvn_pool_live)
+#define VKA_TREG_STORAGE extern __attribute__((visibility("hidden")))   // the texture registry is one, defined in vka_tex_desc.c (reached directly, not through the GOT)
+#include "vka_treg.h"
 #pragma GCC visibility push(hidden)   // one library: the files reach each other's state directly, not through the GOT
 // vka_tex.c
 int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int self);   // vka_resscale.inc
+VkImage rs_rt_scratch(VkFormat f, uint32_t w, uint32_t h);   // vka_resscale.inc
+void rb_written_locked(vka_img *im);   // vka_readback.inc
+int dm_codec_is_video_mem(const void *mem, uint64_t size, uint32_t *stride);
+uint64_t dm_codec_video_gen(const void *mem);
+uint64_t dm_codec_video_epoch(void);
+uint64_t dm_codec_video_writes(void);
+extern vksm g_smap;
 extern vka_img **g_live;
+extern uint64_t g_live_gen;
 extern int g_nlive;
 extern pthread_mutex_t g_tmu;
 extern uint64_t g_tf_epoch;
+extern uint64_t g_tf_n[VKA_TF_N];
+extern vksm g_tfcpuw;
+extern vka_gwr g_tfgw;
+void tf_mark_mode0(uint64_t serial);
+void tf_img_mode0(vka_img *im);
+void tf_img_untracked(vka_img *im);
+extern uint64_t g_recorded_fence;
+int cpuw_take(uint64_t s, int add);
+void unref_locked(vka_img *im);
 void sub_range(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t lv, uint32_t ly, uint64_t *off, uint64_t *len);
+int gpu_image_over(const uint8_t *mem);
+uint64_t tf_gpu_over(const uint8_t *mem, uint64_t n, vka_img *self);
+int tf_skip_locked(vka_img *im);
 int img_pool_dead(vka_img *im);
+extern int g_ntd;
+extern uint8_t *g_tdflag;
+extern int *g_tdirty;
+void sparse_refresh(vka_img *im, VkCommandBuffer cb);
 int img_own(vka_img *im, VkCommandBuffer cb);
+void bc_sync_flush_locked(VkCommandBuffer cb, const int *ids, int nids, vka_img *const *keep, int nkeep, const char *where);
+void vka_tex_prune_locked(void);
+extern samp_par *g_sreg;
+extern int g_nsd;
+extern int *g_sdirty;
+extern uint8_t *g_sdflag;
+extern VkDescriptorSet g_set;
+extern uint32_t g_nimg_slots;
+extern uint32_t g_nsamp_slots;
+extern uint32_t g_ntex_slots;
+void pfb_consume_locked(void);
+void bindless_init(void);
+VkSampler sampler_of(const samp_par *p);
+void write_tex(int id, VkCommandBuffer cb, VkWriteDescriptorSet *w, VkDescriptorImageInfo *ii, uint64_t *serial);
+int slot_put_locked(int b, int id, VkImageView v, uint64_t serial, int why);
 // vka_tex_fmt.c
 VkFormatFeatureFlags feats(VkFormat f);
 extern _Thread_local int t_vl_run;
@@ -112,6 +159,12 @@ int same_skip(vka_img *im, size_t *lo, size_t *hi, uint64_t *st);
 void same_note(vka_img *im, size_t lo, size_t hi, uint64_t st);
 void reup_note(vka_img *im, size_t lo, size_t hi);
 void reup_print(void);
+// vka_tex_sync.c
+void wb_queue_locked(vka_img *im);
+void wb_cancel_locked(vka_img *im);
+int tiled_wb_kind(const vka_img *im);
+void redo_forget_locked(vka_img *im);
+void rw_cancel_locked(vka_img *im, int drop_refs);
 #pragma GCC visibility pop
 static VkFormat srgb_twin(VkFormat f) {
     switch (f) {
@@ -129,4 +182,9 @@ static VkFormat raw_unorm_twin(VkFormat f) {
     default: return f;
     }
 }
+static smap_ent *map_get(uint64_t s) { return vksm_get(&g_smap, s); }
+static int pool_sparse(const void *pool) { int sp = 0; return pool && nvn_pool_live(pool, NULL, &sp) && sp; }
+static unsigned pool_flags(const void *pool) { unsigned f = 0; nvn_pool_live(pool, &f, NULL); return f; }
+// A linear texture whose GPU writes are copied back into its storage (vka_tex_writeback): one level-free, single-sample colour texture of plain texels
+static int img_wb_kind(const vka_img *im) { return (im->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) && im->mem && im->samples == 1 && im->f.kind < 3 && im->f.bw == 1; }
 #endif
