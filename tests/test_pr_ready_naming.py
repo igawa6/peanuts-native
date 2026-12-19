@@ -58,6 +58,7 @@ class Naming(unittest.TestCase):
         self.write('tests/test_d.py', 'import unittest\n')
         self.write('app/src/main/java/dev/peanuts/ui/NewPanel.java', 'class NewPanel {}\n')
         self.write('engine/host/hle_vi.c', 'int f(void) { return getenv("DM_NEW") || getenv("PN_NEXTENDO_NEW") || getenv("DM_OLD"); }\n')
+        self.write('engine/host/tests/t_vi.c', 'int t_vi(void) { return getenv("COOP_LOG") != 0; }\n')   # a test's own environment is not a switch
         self.assertEqual(self.naming(), [])
 
     def test_a_historical_prefix_on_a_new_family_warns(self):

@@ -852,7 +852,7 @@ def naming_findings(mb, paths, files, status):
         if p not in added_c: continue
         filepre = b.split('_', 1)[0]
         for n, t in files[p][1]:
-            for s in GETENV.findall(t):
+            for s in GETENV.findall(t) if not TESTS.search(p) else ():   # a test's own environment is not a switch
                 if s not in names: new_rows.append(s)
             m = C_DEF.match(t)
             # a static function in a .c file is the file's own; a name the base defines anywhere is moved code, not a new name
