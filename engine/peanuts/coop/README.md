@@ -64,7 +64,7 @@ are zero hashes the same either way, so other builds of the protocol agree for s
   WhiteList and BlackList, and the datagram sockets' `connect`, `getpeername`, `FIONREAD`, `FIONBIO`, `O_NONBLOCK`, `SO_RCVTIMEO`,
   `SO_RCVBUF` and `MSG_TRUNC`.
 - `coop-links` (`t_coop_links.c`, Linux, with ASan and UBSan): a station that stops reading (its datagrams dropped past 64 KiB, the link kept),
-  links that never join (4 per address; the oldest makes room in a full host), and malformed frames and NetworkInfos fed straight to
+  links that never join (4 per address; in a full host the address with the most of them gives up its oldest, at most 8 a poll), and malformed frames and NetworkInfos fed straight to
   `host_frame`, `station_frame`, `conn_read` and `cldn_info_sane`; then a 3 s fuzz. `coop-fuzz SECS=60` fuzzes longer.
 
 `LICENSE` is in this folder. The relay UDP extension parts come from Recompia (GPL-3.0); the folder ships as part of the GPL-3.0-or-later APK.

@@ -446,21 +446,31 @@ static void host_accept(coop_node *n) {
         int64_t now = cplat_now_ms();
         if (!cmp_src_ok(n, ip)) { cplat_close(s); continue; }
         // A link that has not joined (node <= 0) counts toward its address's PENDING_PER_IP, whatever its state: one device cannot hold every slot by
-        // answering PINGs. With every slot taken, the unjoined link open the longest makes room; a joined station's link is never taken
-        int pending = 0; conn *slot = NULL, *old = NULL;
+        // answering PINGs. With every slot taken, an unjoined link makes room: one from the address with the most unjoined links, the oldest of those,
+        // so a station scanning with its one link goes last. A joined station's link is never taken. An evicted socket waits in zap[] for the end of
+        // this poll; with zap[] full, no more are evicted this time
+        int pending = 0, unjoined[HOST_CONNS] = {0}; conn *slot = NULL, *old = NULL;
         for (int j = 0; j < HOST_CONNS; j++) {
             conn *c = &n->hc[j];
             if (c->state == CONN_FREE) { if (!slot) slot = c; continue; }
             if (c->node > 0) continue;
             if (c->peer_ip == ip) pending++;
-            if ((c->state == CONN_HELLO || c->state == CONN_AUTH || c->state == CONN_READY) && !c->relay && (!old || c->opened < old->opened)) old = c;
+            for (int k = 0; k < HOST_CONNS; k++) unjoined[j] += n->hc[k].state != CONN_FREE && n->hc[k].node <= 0 && n->hc[k].peer_ip == c->peer_ip;
         }
+        if (!slot && n->nzap < (int)(sizeof n->zap / sizeof n->zap[0]))
+            for (int j = 0; j < HOST_CONNS; j++) {
+                conn *c = &n->hc[j];
+                if (!unjoined[j] || c->relay || !(c->state == CONN_HELLO || c->state == CONN_AUTH || c->state == CONN_READY)) continue;
+                int b = old ? unjoined[old - n->hc] : 0;
+                if (!old || unjoined[j] > b || (unjoined[j] == b && c->opened < old->opened)) old = c;
+            }
         if ((!slot && !old) || pending >= PENDING_PER_IP || !bucket_take(&n->accepts, now, RATE_ACCEPTS, RATE_ACCEPTS, 1)) {
             n->rate_drops++;
             if (now - n->log_junk_at >= LOG_GAP_MS) {
-                char a[16]; ipstr(a, ip);
-                coop_logf(n, "mp: a link from %s closed at once: %s", a, pending >= PENDING_PER_IP ? "it has 4 links that have not joined" :
-                          !slot && !old ? "every slot is taken" : "too many new links a second");
+                char a[16], why[64]; ipstr(a, ip);
+                if (pending >= PENDING_PER_IP) snprintf(why, sizeof why, "it has %d links that have not joined", PENDING_PER_IP);
+                else snprintf(why, sizeof why, "%s", !slot && !old ? "every slot is taken" : "too many new links a second");
+                coop_logf(n, "mp: a link from %s closed at once: %s", a, why);
                 n->log_junk_at = now;
             }
             cplat_close(s); continue;
@@ -469,7 +479,7 @@ static void host_accept(coop_node *n) {
             char a[16]; ipstr(a, old->peer_ip);
             n->rate_drops++;
             if (now - n->log_junk_at >= LOG_GAP_MS) {
-                coop_logf(n, "mp: every slot is taken: link %d from %s, open longest without joining, closed for a new one", (int)(old - n->hc), a);
+                coop_logf(n, "mp: every slot is taken: link %d from %s (the address with the most links that have not joined), closed for a new one", (int)(old - n->hc), a);
                 n->log_junk_at = now;
             }
             zap(n, old->s);

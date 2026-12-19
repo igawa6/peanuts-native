@@ -46,6 +46,10 @@ static int link_closed(int s) {   // the host closed this raw link within about 
     for (int i = 0; i < 20; i++) if (poll(&p, 1, 100) > 0) { ssize_t k = recv(s, b, sizeof b, MSG_DONTWAIT); if (k == 0 || (k < 0 && errno != EAGAIN)) return 1; }
     return 0;
 }
+static int closed_now(int s) {   // the host has closed this raw link (whatever it sent before is read and dropped)
+    uint8_t b[4096];
+    for (;;) { ssize_t k = recv(s, b, sizeof b, MSG_DONTWAIT); if (k > 0) continue; return k == 0 || errno != EAGAIN; }
+}
 static uint64_t zero_sec_hash(void) { uint64_t h = 0xcbf29ce484222325ull; for (int i = 0; i < 0x44; i++) { h ^= 0; h *= 0x100000001b3ull; } return h; }
 static void join_body(uint8_t *j, const uint8_t *netid) {   // a JOIN for the network netid with an all-zero SecurityConfig, version 0, build unknown
     memset(j, 0, MP_JOIN_LEN); memcpy(j, netid, 0x20); memcpy(j + 0x20, "visitor", 7); put64(j + 0x52, zero_sec_hash());
@@ -316,6 +320,7 @@ static void t_stalled(void) {
     printf("stalled station: %zu bytes most in the host's link buffer, %d most unsent in the kernel; %llu datagrams dropped, %llu sent on the link\n", maxq, maxk,
            (unsigned long long)(s.rate_drops - drops0), (unsigned long long)s.tcp_tx);
     CHECK(maxq <= DGRAM_TX_MAX + 5 + MP_DG_HDR + COOP_DGRAM_MAX + 64, "the host's buffer for a stalled station stays near 64 KiB");
+    CHECK(maxk <= 2 * 16384, "the kernel holds at most about 16 KiB unsent for it (TCP_NOTSENT_LOWAT)");
     CHECK(s.rate_drops - drops0 > 1000, "datagrams for it are dropped and counted");
     CHECK(s.links == 1 && joined_links(n) == 1, "the stalled station is not dropped");
     drain(st);
@@ -383,7 +388,7 @@ static void t_unjoined(void) {
     int late = dial_from(0x7F000002u, port, 0); hello(late);
     sendf(victim, M_PING, NULL, 0);
     CHECK(!link_closed(late), "a 17th link gets a slot");
-    CHECK(link_closed(s[0]), "the unjoined link open the longest was closed for it");
+    CHECK(link_closed(s[0]), "the oldest link of an address with 4 unjoined links was closed for it");
     sendf(victim, M_PING, NULL, 0);
     CHECK(joined_links(h) == 1 && !link_closed(victim), "the joined station was not");
     sendf(victim, M_PING, NULL, 0);
@@ -397,6 +402,53 @@ static void t_unjoined(void) {
     coop_ldn_finalize(st); coop_destroy(st);
     for (int i = 0; i < 15; i++) close(s[i]);
     close(late); close(victim); coop_destroy(h);
+
+    // a real station's scanning link (one, from its own address) opened first, then 15 links from 4 other addresses fill every slot: a link from a
+    // fifth address takes the place of one of theirs, not the station's
+    h = host_node("host:0"); port = coop_port(h);
+    int honest = dial_from(0, port, 0); hello(honest); msleep(60);
+    k = 0;
+    for (int a = 0; a < 4; a++) for (int i = 0; i < 4 && k < 15; i++, k++) { s[k] = dial_from(0x7F000003u + (uint32_t)a, port, 0); hello(s[k]); msleep(30); }
+    for (int t = 0; t < 30 && held_links(h) < 16; t++) msleep(20);
+    CHECK(held_links(h) == 16, "the station's link and 15 others fill every slot");
+    late = dial_from(0x7F000007u, port, 0); hello(late);
+    sendf(honest, M_PING, NULL, 0);
+    CHECK(link_closed(s[0]), "a link from the address with the most unjoined links (its oldest) makes room");
+    CHECK(!link_closed(honest), "the station's one scanning link, the oldest of all, stays");
+    CHECK(held_links(h) == 16, "and the new link holds the freed slot");
+    for (int i = 0; i < 15; i++) close(s[i]);
+    close(late); close(honest); coop_destroy(h);
+
+    // 9 links queued at once (the listen backlog holds 8 + 1) at a full host: zap[] holds 8 evicted sockets until the poll ends, so 8 are let in
+    // and the 9th is refused at once; no evicted socket is closed while the poll's results are still being read
+    h = host_node("host:0"); port = coop_port(h);
+    for (int a = 0; a < 4; a++) for (int i = 0; i < 4; i++) { s[a * 4 + i] = dial_from(0x7F000003u + (uint32_t)a, port, 0); hello(s[a * 4 + i]); msleep(60); }
+    for (int t = 0; t < 30 && held_links(h) < 16; t++) msleep(20);
+    CHECK(held_links(h) == 16, "16 unjoined links from 4 addresses fill every slot");
+    msleep(1100);   // RATE_ACCEPTS refills
+    int q[9];
+    cnode_lock(h);   // the I/O thread waits: the 9 links queue in the listen backlog and are accepted in one host_accept
+    for (int i = 0; i < 9; i++) { q[i] = dial_from(0x7F00000Au + (uint32_t)i, port, 0); hello(q[i]); }
+    cnode_unlock(h);
+    msleep(300);
+    int in_new = 0, in_old = 0;
+    cnode_lock(h);
+    for (int i = 0; i < HOST_CONNS; i++) {
+        if (h->hc[i].state == CONN_FREE) continue;
+        uint32_t ip = h->hc[i].peer_ip;
+        in_new += ip >= 0x7F00000Au && ip < 0x7F00000Au + 9; in_old += ip >= 0x7F000003u && ip < 0x7F000007u;
+    }
+    int nz = h->nzap;
+    cnode_unlock(h);
+    int closed_new = 0, closed_old = 0;
+    for (int i = 0; i < 9; i++) closed_new += closed_now(q[i]);
+    for (int i = 0; i < 16; i++) closed_old += closed_now(s[i]);
+    printf("9 queued links at a full host: %d let in, %d refused; %d old links closed, zap after the poll %d\n", in_new, closed_new, closed_old, nz);
+    CHECK(in_new == 8 && closed_new == 1, "9 queued links: 8 let in, the 9th refused at once");
+    CHECK(in_old == 8 && closed_old == 8 && nz == 0, "8 old links closed, after the poll");
+    for (int i = 0; i < 16; i++) close(s[i]);
+    for (int i = 0; i < 9; i++) close(q[i]);
+    coop_destroy(h);
 }
 
 // ---------- fuzz ----------
