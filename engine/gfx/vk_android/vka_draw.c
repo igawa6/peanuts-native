@@ -5,6 +5,8 @@
 // What is not here yet, each logged once: SINT attachments and integer vertex formats (no variants), DrawTexture, line loops and quads through indirect draws,
 // tessellation's patch size, texel buffers, viewport swizzles other than a y flip
 // transform feedback from the vertex stage is captured (vka_tf.c); from a geometry stage, or of an indirect draw, it is not (logged once)
+// Split from here: vka_dstate.c (the state records), vka_ndsr.c (the upscaler passes DM_VK_NDSR runs), vka_drawdiag.c (the range watch, the tex stats record tables);
+// what they share with this file is declared in vka_draw_int.h. draw_body runs its steps (draw_shaders ... draw_emit), each inlined
 #include "vka_draw_int.h"
 #include "vka_draw_range.h"   // bounded draw ranges
 #include "vka_ub_defer.h"     // coalesced inline uniform buffer updates
