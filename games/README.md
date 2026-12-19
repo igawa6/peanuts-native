@@ -211,6 +211,7 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | [Need for Speed: Hot Pursuit Remastered](010029B0118E8000/README.md) | `010029B0118E8000` | 1.0.3 | 10.4.1 | Criterion's engine (Stellar Entertainment port) | NVN |
 | [NEO: The World Ends with You](010043B013C5C000/README.md) | `010043B013C5C000` | 1.03 (`v196608`) | 10.4.1 | Unity 2019.4.16f1 IL2CPP, CRIWARE, FMOD | NVN |
 | [New Pokemon Snap](0100F4300BF2C000/README.md) | `0100F4300BF2C000` | v0 | 10 | Bandai Namco nu/nv, Wwise | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [New Super Mario Bros. U Deluxe](0100EA80032EA000/README.md) | `0100EA80032EA000` | 1.0.2 | 4.4.0 | AArch32, agl | NVN |
 | [NieR:Automata The End of YoRHa Edition](010056B015FE8000/README.md) | `010056B015FE8000` | 1.0.2, 1.0.3 | 12.3.9 | PlatinumGames' engine | NVN |
 | [NieR:Automata The End of YoRHa Edition, Asian release](0100B8E016F76000/README.md) | `0100B8E016F76000` | 1.0.3 | 12.3.9 | PlatinumGames' engine | NVN |
 | [No More Heroes 3](01007C600EB42000/README.md) | `01007C600EB42000` | 1.1.1 | 10.4.1 | Unreal Engine 4.26 / 4.27 | NVN <!-- PEANUTS: Peanuts-only profile --> |
@@ -353,6 +354,7 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | Key | Meaning |
 |---|---|
 | `title_id`, `program_id` | Identity. `program_id` is what `svcGetInfo(ProgramId)` reports. The game's name is not stored: the NSP script reads it from the NSP's control data (NACP) |
+| `arch` | Guest code width in bits. The proposed [ARM32 launcher](https://github.com/igawa6/peanuts-native/pull/3332#issuecomment-7804116951) uses `32` to select the experimental loader. The current launcher ignores this row. |
 | `baseline` | Optional, 0 without it: the default-gate epoch the game was checked at ([peanuts-docs/development/development.md](../peanuts-docs/development/development.md#default-gates)). For each default gate in `peanuts-docs/reference/env_switches.tsv` whose epoch is above it, the game keeps that switch's old default, logged as a `[gate]` line; at or above the epoch it takes the new one |
 | `name` | The game's name, only a label for `game.py list`, error messages and the Mac window title. The iOS app's name is the game name in the base NSP's control data and its bundle ID is `org.nxnative.<title ID in lowercase>`; the NSP script's `APP_NAME` / `BUNDLE_ID` and `build_ipa.sh`'s `DM_DISPLAY_NAME` / `DM_BUNDLE_ID` override them |
 | `ipa`, `app_category` | iOS app: the default IPA file name and the App Store category |
