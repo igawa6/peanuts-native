@@ -142,14 +142,8 @@ if(PEANUTS_RT_TEST)
   add_executable(vka_readback_test test/vka_readback_test.c)
   target_link_libraries(vka_readback_test PRIVATE Threads::Threads)
   target_compile_options(vka_readback_test PRIVATE -std=gnu11 -Wall -Wno-unused-function -Wno-enum-compare)
-  # The caps a package meets: manifest numbers, a wide image blit, deep JSON, an MSBT bomb, image headers larger than their data
-  add_executable(limits_test test/limits_test.cpp)
-  target_link_libraries(limits_test PRIVATE peanuts_rt)
-  target_include_directories(limits_test PRIVATE ${PNRT_DIR}/shim ${PNRT_INC_ROOT} ${PNRT_THIRD_PARTY})
-  target_compile_definitions(limits_test PRIVATE PNRT=1 EDEN_DSMOD_BUILD_DEV_TOOLS=0)
-  # `ctest` in the build folder (or the `test` target) runs these
+  # `ctest` in the build folder (or the `test` target) runs the three
   enable_testing()
-  add_test(NAME limits_test COMMAND limits_test)
   add_test(NAME svc_test COMMAND svc_test)
   add_test(NAME gaps_test COMMAND gaps_test ${CMAKE_CURRENT_BINARY_DIR}/gaps_test.scratch)
   add_test(NAME vka_readback_test COMMAND vka_readback_test)
@@ -161,6 +155,12 @@ if(PEANUTS_RT_TEST)
   target_link_libraries(aux_sink_test PRIVATE peanuts_rt)
   target_include_directories(aux_sink_test PRIVATE ${PNRT_DIR}/shim ${PNRT_INC_ROOT} ${PNRT_THIRD_PARTY})
   target_compile_definitions(aux_sink_test PRIVATE PNRT=1 EDEN_DSMOD_BUILD_DEV_TOOLS=0)
+  # The caps a package meets: manifest numbers, a wide image blit, deep JSON, an MSBT bomb, image headers larger than their data
+  add_executable(limits_test test/limits_test.cpp)
+  target_link_libraries(limits_test PRIVATE peanuts_rt)
+  target_include_directories(limits_test PRIVATE ${PNRT_DIR}/shim ${PNRT_INC_ROOT} ${PNRT_THIRD_PARTY})
+  target_compile_definitions(limits_test PRIVATE PNRT=1 EDEN_DSMOD_BUILD_DEV_TOOLS=0)
+  add_test(NAME limits_test COMMAND limits_test)
   # R6: the host's .nup RomFS provider (engine/peanuts/peanuts_nup.c over engine/host/nup_image.h) read on this PC. nup_image.h
   # includes engine/host/plat/plat.h, which refuses any target but Apple / Android arm64: the provider unit alone is compiled
   # as if for Android (declarations only; nothing of plat.h is called but plat_sha256, which nup_test defines over the
