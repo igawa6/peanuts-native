@@ -770,6 +770,8 @@ static void thread_exit(thr_t *t) {
     t->exit_ns = now_ns(); t->exit_tick = dm_thread_tick_fn ? dm_thread_tick_fn() : 0;
     // No logging here: the exit happens on the guest thread's own stack (some are only a dozen or so KiB), and a printf with floating point would blow the stack (real-device smoke test: SIGBUS when LibcurlResolver exits, backtrace fprintf → __dtoa). Only the time is recorded, and it is printed later in the state dump
     pthread_mutex_lock(&G);
+    // a paused thread does not exit until it is resumed, as on Horizon (the resume of an exited thread is InvalidState, which nn::os aborts on); as thr_svc_leave
+    while (atomic_load(&t->pause_req)) { t->paused = 1; pthread_cond_broadcast(&t->pcv); pthread_cond_wait(&t->pcv, &G); }
     t->exited = 1;
     main_handoff_notify(t);
     wake_sync_waiters(t);   // Synchronization waiters on this thread re-check

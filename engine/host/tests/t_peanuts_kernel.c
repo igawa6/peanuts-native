@@ -2,7 +2,7 @@
 //   1. SignalToAddress types 1 (increment if equal) and 2 (modify by waiter count if equal): the word and the threads woken, for 0-3 waiters and counts -1 to 3,
 //      against mesosphere's KAddressArbiter (SignalAndIncrementIfEqual, SignalAndModifyByWaitingCountIfEqual); a word that is not equal is InvalidState and wakes none;
 //   2. a thread created and closed without StartThread goes away (its pthread, its record, its count in the thread limit);
-//   3. SetThreadActivity and GetThreadContext3 refuse a thread that has not started or has exited (InvalidState);
+//   3. SetThreadActivity and GetThreadContext3 refuse a thread that has not started or has exited (InvalidState); a thread paused as it calls ExitThread waits for the resume;
 //   4. CreateThread and SetThreadCoreMask refuse bad cores and masks (InvalidCoreId, InvalidCombination) and take -1, -2 and -3 as Horizon does.
 // The guest threads are real CreateThread / StartThread SVCs whose entries are C functions run by dm_thread_enter below.
 #include "t_peanuts_lockspin_host.c"
@@ -66,6 +66,12 @@ static void signal_cases(int type) {
 
 // ---- 2. a thread closed before StartThread ----
 static void nop(uint64_t a) { (void)a; }
+// ---- 3. a thread that exits with a pause requested ----
+static _Atomic uint32_t g_exit_h;
+static void exit_when_asked(uint64_t a) {   // returns into ExitThread once its pause is requested
+    (void)a; thr_t *t; pthread_mutex_lock(&G); t = h_peek(atomic_load(&g_exit_h), O_THREAD); pthread_mutex_unlock(&G);
+    while (!t || !atomic_load(&t->pause_req)) { usleep(100); if (!t) { pthread_mutex_lock(&G); t = h_peek(atomic_load(&g_exit_h), O_THREAD); pthread_mutex_unlock(&G); } }
+}
 static int g_base, g_objs;
 static int all_gone(uint64_t a) { (void)a; int h, l, o; thr_counts(&h, &l, &o); return thr_limit_used() == g_base && o == g_objs; }   // the pthreads free the records
 
@@ -91,10 +97,17 @@ int main(void) {
     check(svc(0x32, h, 1, 0, 0, NULL) == R_BAD_STATE && svc(0x33, P(&ctx), h, 0, 0, NULL) == R_BAD_STATE && svc(0x32, h, 0, 0, 0, NULL) == R_BAD_STATE,
           "SetThreadActivity (pause, resume) and GetThreadContext3 on a thread that has exited: InvalidState");
     svc(0x16, h, 0, 0, 0, NULL);
+    // paused on its way out: ExitThread waits for the resume, which succeeds, then the thread exits
+    h = create(exit_when_asked, 0, 1, NULL); atomic_store(&g_exit_h, h); svc(0x09, h, 0, 0, 0, NULL);
+    int ok = svc(0x32, h, 1, 0, 0, NULL) == 0;
+    usleep(20000); ok = ok && !exited(h);
+    ok = ok && svc(0x32, h, 0, 0, 0, NULL) == 0 && wait_for(exited, h);
+    check(ok, "a thread paused as it calls ExitThread waits for the resume, which succeeds, then exits");
+    svc(0x16, h, 0, 0, 0, NULL);
 
     // ---- 4. cores and masks ----
     uint64_t res, core, mask;
-    create(nop, 0, 64, &res); int ok = res == R_BAD_CORE;
+    create(nop, 0, 64, &res); ok = res == R_BAD_CORE;
     create(nop, 0, 3, &res); ok = ok && res == R_BAD_CORE;    // not one of the process's cores
     create(nop, 0, -1, &res); ok = ok && res == R_BAD_CORE;
     create(nop, 0, -3, &res); ok = ok && res == R_BAD_CORE;
