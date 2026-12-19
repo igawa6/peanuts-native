@@ -652,8 +652,15 @@ DM_WINDOW	internal	Graphics			text			both						Mac or iOS only
 DM_WINDOW_SIZE	developer	Graphics			text			both						
 DM_XBOX_LABELS	developer	Input			text			both						
 DM_ZBIC_LIB	developer	Diagnostics			text			both						
+NXHOST_VK_SELFTEST	developer	Diagnostics			text			both						
 NXIMPORT_THREADS	developer	Performance			text			both						
+NXIMPORT_TMPDIR	developer	Packing			text			both						
+NXPACK_PYHOME	developer	Packing			text			both						
+NXPACK_YIELD_CPUS	developer	Packing			text			both						
+NX_AES_PORTABLE	internal	Diagnostics			text			both						test harness
 NX_DEBUG	developer	Diagnostics			text			both						
+NX_EXIT_RECORD	internal	Diagnostics			text			both						set by the launcher
+NX_SHA_PORTABLE	internal	Diagnostics			text			both						test harness
 PN_AMIIBO	developer	Game			text			both						
 PN_AUDIO_FOLLOW	developer	Audio			text			both						
 PN_BUILD_ID	developer	Diagnostics			text			both						
