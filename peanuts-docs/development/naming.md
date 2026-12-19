@@ -33,15 +33,17 @@ A function other files call, and a file, take the prefix of the folder's subsyst
 
 ### dm_ and pn_
 
-`dm_` is the project's first name. It is still the largest family in `engine/host` (150 functions, such as
-`dm_guest_*`, `dm_mod_*`, `dm_thread_*`), so:
+`dm_` is the project's first name. It is still the largest family in `engine/host` (223 functions other files call,
+such as `dm_guest_*`, `dm_mod_*`, `dm_thread_*`), so:
 
 - a new function in an existing `dm_<family>_` keeps `dm_`: a family is not split across two prefixes;
 - a new host-wide family takes its area's prefix when there is one (`hle_`, `plat_`), else `pn_`, the current name,
-  which `engine/peanuts` already uses (53 functions; 25 of them added in December 2026, against 14 new `dm_`).
+  which `engine/peanuts` already uses (61 functions other files call; 25 of them added in December 2026, against 22 new
+  `dm_`).
 
-`nx_` is the same: it stays the importer's prefix in `engine/peanuts/import/` (all 43 functions are there), and new
-code elsewhere does not use it.
+`nx_` is the same: it stays the importer's prefix in `engine/peanuts/import/` (all 64 of its functions other files call
+are there; the `nx_yuv_` helpers of `engine/host/android/av_android.h` are the one other use), and new code elsewhere
+does not use it.
 
 ## C: case and words
 
@@ -49,7 +51,7 @@ code elsewhere does not use it.
   `NVN_`); globals `g_<name>`; types follow the file they live in (`vka_img`, `tex_t`).
 - One word for one thing. Use the form the code already uses most:
 
-| Use | Not | Count in `engine/` (use : not) |
+| Use | Not | Count in snake_case names in `engine/`, `rt/` left out (use : not) |
 |---|---|---|
 | `tex` | `texture` | 1936 : 39 |
 | `img` | `image` | 1546 : 268 |
@@ -83,14 +85,17 @@ A new switch is `DM_<AREA>_<NAME>`: `DM_VK_` for the Vulkan layer (324 of the sw
 `DM_AUDIO_` and the other areas of [env_switches.tsv](../reference/env_switches.tsv). `DMSH_VK_` is for the shader
 translator's build.
 
-- `DM_` is what the switch tools read: the Advanced table (`AdvancedTable.java`), the unknown-key check of
-  `Readiness.java`, the app's switch list in `app/build.gradle` and the run capture (`vka_capture.c`) take `DM_*`
-  only, and `packer/env_switches.py` gives any other prefix a row with no meaning. A switch with another prefix is
-  missing from all of them.
+- Four tools take only `DM_*` (and `DMSH_VK_*`): the Advanced table (`AdvancedTable.java`), the unknown-key check of
+  `Readiness.java`, the app's switch list in `app/build.gradle` (`NX_ENV_SWITCHES`) and the run capture
+  (`vka_capture.c`). A switch with another prefix works, since `env.txt` passes every key through and
+  `packer/env_switches.py` gives a `PN_` switch its own row, but it is missing from those four.
 - 620 of the 661 rows are `DM_`. A switch's name is stored in players' `env.txt` files and in profiles, so no switch is
   renamed, and the project's current name does not justify a second prefix.
-- `PN_` stays for its existing families, which their code reads as a group: `PN_ONLINE*` and `PN_NEXTENDO_*`
-  (`OnlineEnv.java`), and the pack worker's own `PN_REWRITE_*`. A new member of such a family keeps its prefix.
+- The 16 `PN_` rows work and stay: the standalone `PN_AMIIBO`, `PN_AUDIO_FOLLOW`, `PN_BUILD_ID`, `PN_COMPANION`,
+  `PN_GPU_FLOOR_BEAT` (and `_MS`), `PN_LOCK_SPIN`, `PN_NET_TRACE`, `PN_SHADERWATCH`, and the families `PN_ONLINE*` and
+  `PN_NEXTENDO_*`, which `OnlineEnv.java` reads as a group. So do the 9 `NX*_` rows (`NX_DEBUG`, `NXIMPORT_THREADS`,
+  `NXPACK_PYHOME` and the others). An existing `PN_<WORD>_` or `NX<...>_<WORD>_` is a family: a new member keeps its
+  prefix, like the pack worker's own `PN_REWRITE_*`.
 
 ## Names that stay on purpose
 

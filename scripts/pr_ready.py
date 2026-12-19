@@ -802,6 +802,8 @@ HISTORICAL = {'dm': ('pn_', ()), 'nx': ('pn_', ('engine/peanuts/import',)), 'mtl
 C_DEF = re.compile(r'^(?!(?:typedef|return|extern|else|case|goto)\b)((?:(?:static|inline)\s+)*)[A-Za-z_][\w \*]*?\b(([a-z][a-z0-9]*)_([a-z0-9]+)\w*)\s*\((?![^{]*\)\s*;)')
 GETENV = re.compile(r'\b(?:getenv|secure_getenv|env_int)\(\s*"([A-Z][A-Z0-9_]*)"')
 SWITCH_PREFIX = ('DM_', 'DMSH_VK_')
+PROJECT_SWITCH = re.compile(r'(DM|DMSH|PN|NX[A-Z]*)_[A-Z0-9_]*$')   # the project's own switch prefixes; other names are the system's
+TEST_DIR = re.compile(r'(^|/)tests?/')
 
 
 def naming_base(mb):
@@ -843,16 +845,19 @@ def naming_findings(mb, paths, files, status):
             pre = b.split('_', 1)[0] if '_' in b else ''
             if p.endswith('.py') and not re.fullmatch(r'[a-z0-9_]+\.py', b):
                 warn.append(('naming', f'{p}: a Python file name is snake_case, so it can be imported and tested ({NAMING})'))
+            elif TEST_DIR.search(p):   # a tests folder keeps helpers beside its tests; only a test file discover would miss is named
+                if p.endswith('.py') and not b.startswith('test_') and re.search(r'\bTestCase\b|^\s*def test_', '\n'.join(t for _, t in files[p][1]), re.M):
+                    warn.append(('naming', f'{p}: holds tests, and unittest discover runs only test_*.py: name it test_<area>.py ({NAMING})'))
             elif old(pre, d):
                 warn.append(('naming', f'{p}: {pre}_ is a historical prefix, kept where it is; a new file here takes its subsystem\'s prefix ({NAMING})'))
             elif (top := dominant(fpre[d])) and pre not in fpre[d]:
                 warn.append(('naming', f'{p}: the files of {d}/ are named {top}_*; a new prefix there is a new subsystem: say so in the PR and add it to {NAMING}'))
         if p in new_java and (not re.search(r'/java/dev/peanuts/', p) or not re.fullmatch(r'[A-Z][A-Za-z0-9]*\.java', b)):
             warn.append(('naming', f'{p}: a new class goes under dev/peanuts/<feature>/ in UpperCamelCase ({NAMING})'))
-        if p not in added_c: continue
+        if p not in added_c or TESTS.search(p): continue   # a test's stubs and its own environment are not the code's names
         filepre = b.split('_', 1)[0]
         for n, t in files[p][1]:
-            for s in GETENV.findall(t) if not TESTS.search(p) else ():   # a test's own environment is not a switch
+            for s in GETENV.findall(t):
                 if s not in names: new_rows.append(s)
             m = C_DEF.match(t)
             # a static function in a .c file is the file's own; a name the base defines anywhere is moved code, not a new name
@@ -867,7 +872,7 @@ def naming_findings(mb, paths, files, status):
     for (p, _), (n, got, why) in funcs.items():   # one warning per file and prefix
         warn.append(('naming', f'{p}:{n}: {", ".join(got[:3])}{f" and {len(got) - 3} more" if len(got) > 3 else ""}: {why} ({NAMING})'))
     for s in dict.fromkeys(new_rows):
-        if s in names or s.startswith(SWITCH_PREFIX) or not re.fullmatch(r'[A-Z][A-Z0-9_]*', s): continue
+        if s in names or s.startswith(SWITCH_PREFIX) or not PROJECT_SWITCH.match(s): continue   # XDG_CACHE_HOME, EXTERNAL_STORAGE: the system's
         if any(n.split('_')[:2] == s.split('_')[:2] for n in names if n.count('_') >= 1 and s.count('_') >= 1): continue   # a member of an existing family (PN_NEXTENDO_*)
         warn.append(('naming', f'new switch {s}: a new switch is DM_<AREA>_<NAME>; the Advanced table, the capture and Readiness read only DM_* ({NAMING})'))
     return warn

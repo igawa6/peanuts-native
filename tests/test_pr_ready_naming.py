@@ -58,7 +58,10 @@ class Naming(unittest.TestCase):
         self.write('tests/test_d.py', 'import unittest\n')
         self.write('app/src/main/java/dev/peanuts/ui/NewPanel.java', 'class NewPanel {}\n')
         self.write('engine/host/hle_vi.c', 'int f(void) { return getenv("DM_NEW") || getenv("PN_NEXTENDO_NEW") || getenv("DM_OLD"); }\n')
-        self.write('engine/host/tests/t_vi.c', 'int t_vi(void) { return getenv("COOP_LOG") != 0; }\n')   # a test's own environment is not a switch
+        self.write('engine/host/tests/t_vi.c', 'void dm_log(const char *f) {\n}\nint t_vi(void) { return getenv("PN_TEST_ONLY") != 0; }\n')   # a test's stub and environment
+        self.write('engine/host/hle_cache.c', 'int f2(void) { return getenv("XDG_CACHE_HOME") || getenv("EXTERNAL_STORAGE"); }\n')   # the system's variables
+        self.write('tests/rows_helper.py', 'X = 1\n')   # a helper beside the tests
+        self.write('packer/tests/a32_fixture.py', 'def make():\n    return 1\n')
         self.assertEqual(self.naming(), [])
 
     def test_a_historical_prefix_on_a_new_family_warns(self):
@@ -87,20 +90,20 @@ class Naming(unittest.TestCase):
         self.write('engine/gfx/vk_android/foo_draw.c', 'static int x;\n')
         self.write('engine/host/dm_new.h', '#pragma once\n')
         self.write('scripts/make-thing.py', 'print(1)\n')
-        self.write('tests/helper_rows.py', 'X = 1\n')
+        self.write('tests/rows_check.py', 'import unittest\nclass Rows(unittest.TestCase):\n    def test_rows(self): pass\n')
         self.write('app/src/main/java/dev/nxnative/android/Old.java', 'class Old {}\n')
         got = self.naming()
         for p in ('engine/gfx/vk_android/foo_draw.c: the files of engine/gfx/vk_android/ are named vka_*', 'engine/host/dm_new.h: dm_ is a historical prefix',
-                  'scripts/make-thing.py: a Python file name is snake_case', 'tests/helper_rows.py: the files of tests/ are named test_*',
+                  'scripts/make-thing.py: a Python file name is snake_case', 'tests/rows_check.py: holds tests, and unittest discover runs only test_*.py',
                   'app/src/main/java/dev/nxnative/android/Old.java: a new class goes under dev/peanuts/'):
             self.assertTrue(any(w.startswith(p) for w in got), (p, got))
         self.assertEqual(len(got), 5, got)
 
     def test_a_new_switch_outside_DM_warns(self):
         self.write('engine/host/hle_os.c', 'void dm_guest_open(void) {\n    if (getenv("PN_FANCY")) return;\n}\n')
-        self.write('peanuts-docs/reference/env_switches.tsv', 'name\tclass\tmeaning\nDM_OLD\tswitch\told\nPN_NEXTENDO_PID\tswitch\tid\nCOOP_LOG\tswitch\tx\n')
+        self.write('peanuts-docs/reference/env_switches.tsv', 'name\tclass\tmeaning\nDM_OLD\tswitch\told\nPN_NEXTENDO_PID\tswitch\tid\nNXPACK_FANCY\tswitch\tx\nCOOP_LOG\tswitch\tx\n')
         got = self.naming()
-        self.assertEqual(sorted(w.split(':')[0] for w in got), ['new switch COOP_LOG', 'new switch PN_FANCY'], got)
+        self.assertEqual(sorted(w.split(':')[0] for w in got), ['new switch NXPACK_FANCY', 'new switch PN_FANCY'], got)
 
     def test_lifted_and_vendored_code_is_left_alone(self):
         self.write('engine/peanuts/rt/mods/mod_new.cpp', 'void Anything() {}\n')
