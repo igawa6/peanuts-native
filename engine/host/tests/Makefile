@@ -32,6 +32,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_sa_align
 	$(B)/t_audren_work
 	$(B)/t_audren_layout
+	rm -rf $(B)/mii_standin && $(B)/t_mii_standin $(B)/mii_standin
 	$(B)/t_audren_hold
 	$(B)/t_audio_spsc
 	$(B)/t_output_stream
@@ -81,6 +82,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_imgfam   # image families (vka_imgfam.h)
 	$(B)/t_nvn_dpool
 	$(B)/t_nvn_shpcache
+	$(B)/t_nvn_ctlmem
 # #807, empty-pool command memory grants
 	$(B)/t_nvn_cmdarena
 # program keys by serial
@@ -203,6 +205,9 @@ $(B)/t_audren_work: t_audren_work.c ../hle_audren.c ../hle.h ../dm.h $(GAME_H) |
 .PHONY: audren-work
 audren-work: $(B)/t_audren_work
 	$(B)/t_audren_work
+run: $(B)/t_mii_standin
+$(B)/t_mii_standin: t_mii_standin.c ../hle_mii.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_mii_standin.c
 run: $(B)/t_audren_layout
 $(B)/t_audren_layout: t_audren_layout.c ../hle_audren.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(ASIF) -I.. $(GINC) -o $@ t_audren_layout.c -lpthread -lm
@@ -592,6 +597,10 @@ run: $(B)/t_nvn_dpool
 $(B)/t_nvn_shpcache: t_nvn_shpcache.c ../../gfx/nvn/nvn_shpcache.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_shpcache.c
 run: $(B)/t_nvn_shpcache
+# The control memory a recording reports as used (nvn_ctlmem.h; nvn_cmdmem.c nvnCommandBufferGetControlMemoryUsed)
+$(B)/t_nvn_ctlmem: t_nvn_ctlmem.c ../../gfx/nvn/nvn_ctlmem.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_ctlmem.c
+run: $(B)/t_nvn_ctlmem
 # empty-pool command memory grants share a chunk per command buffer, each after the last recording (nvn_cmdarena.h; nvn_cmdmem.c cmdarena_grant, #807)
 $(B)/t_nvn_cmdarena: t_nvn_cmdarena.c ../../gfx/nvn/nvn_cmdarena.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_cmdarena.c

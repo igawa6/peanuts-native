@@ -765,3 +765,11 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Cause:** SDK 0.12.17 sets fixed stack bounds before the stack-region GetInfo types existed.
 - **Fix:** After Horizon startup, use the host stack reservation only if the exported resource manager lies in writable SDK data and the initialized page bounds and guard match the legacy layout.
 - **Found on:** Minecraft: Story Mode - The Complete Adventure 1.0.0.
+
+### A 32-bit game crashes at the start on a phone with little free space below 4 GB
+
+- **Platforms:** Android.
+- **Symptom:** a 32-bit game that runs on one phone stops on another within seconds, on a null pointer: in `h_nvnMemoryPoolMap` with a null pool (New Super Mario Bros. U Deluxe, AYN Thor) or in the game's own code. The log's `a32: heap` line has a size well below 1,600 MB (`+0x4e000000`).
+- **Cause:** the game's heap is one range below 4 GB, and the game sizes its own heaps by what `GetInfo` says it has. New Super Mario Bros. U Deluxe needs more than 1,604 MB (it starts with 1,640 MB), Luigi's Mansion 2 HD more than 1,664 MB. Android's runtime has its own ranges there: the Thor's largest free one was 1,249 MB, cut off at `0xebad6000` by the runtime's one-page "Sentinel fault page" with 325 MB free behind it, and a Retroid Pocket Duo's 1,879 MB.
+- **Fix:** general, every 32-bit game (`a32_app_preload`, `a32_mem.c`). `a32_mem_drop_sentinel` gives the sentinel page back; the runtime uses it for its own debugging only and starts without it when the address is taken. If the largest range is then still below 1,856 MB, `a32_mem_take_los` takes the upper 256 MB of the runtime's "free list large object space", which it fills from the bottom: only when that space ends where the free range starts, half of it or more stays, and no page of the part was ever touched. The `free ranges below 4 GB` line says which of the two were done.
+- **Checked:** `a32_mem_test` (`engine/host/a32/test`). On a Retroid Pocket Duo with the heap limited: 1,248, 1,570 and 1,604 MB crash at the start, 1,640 MB starts. With 1,824 MB and the runtime's 256 MB taken, a level plays at 60 fps and a full Java heap dump with a collection works. Not confirmed on the Thor: that its large object space is what lies directly below the free range.
