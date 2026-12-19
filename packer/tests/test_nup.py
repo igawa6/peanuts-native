@@ -281,6 +281,19 @@ class Damaged(Fixture):
         with mock.patch.object(nup, 'zstd', Z), self.assertRaisesRegex(nup.Error, 'gives 4097 bytes, its record says 4096'): m.read(m.node(f'update/{VER}/romfs/Shader/big.bin'))
         self.assertLessEqual(most[0], 4097)
 
+    def test_extent_of_several_frames(self):   # an extent may hold several frames and skippable frames (zstd's decompress and the host's reader take them): read in full
+        good = self.nup.read_bytes(); n = nup.open_nup(self.nup); z = nup.zstd()
+        k = n.node(f'update/{VER}/romfs/Shader/big.bin'); self.assertEqual(n.record(k)[4], nup.ZSTD)
+        skip = struct.pack('<II', 0x184D2A50, 8) + b'skipped!'
+        for name, ext in (('two frames', z.compress(BIG[:1000]) + z.compress(BIG[1000:])), ('skippable first and last', skip + z.compress(BIG) + skip)):
+            d = bytearray(good) + bytes(-len(good) % 16); at = len(d); d += ext
+            struct.pack_into('<QQ', d, 0x80 + n.o_file + nup.FILE.size * (k - n.nd) + 0x10, at, len(ext))   # the record's extent: the new bytes at the end
+            struct.pack_into('<Q', d, 0x40, len(d))
+            m = nup.Nup(self.bad(bytes(self.toc_fixed(d)), name.replace(' ', '_') + '.nup'))
+            with self.subTest(name):
+                self.assertEqual(m.read(m.node(f'update/{VER}/romfs/Shader/big.bin')), BIG)
+                self.assertTrue(m.verify(m.node(f'update/{VER}/romfs/Shader/big.bin')))
+
     def test_damaged_streamed_frame_is_an_error(self):   # a large file's frame read as a stream: zstd's own error becomes the reader's Error
         d = bytearray(self.nup.read_bytes()); n = nup.open_nup(self.nup)
         size, off, stored, _, codec = n.record(n.node(f'update/{VER}/romfs/Shader/big.bin'))

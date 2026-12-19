@@ -180,6 +180,7 @@ class Members(unittest.TestCase):
         head = b'MMMM' + struct.pack('<II', 2 * len(text), 2) + b''.join(struct.pack('<I', len(x)) for x in chunks)
         self.assertEqual(cra.undo(head + bytes(-len(head) & 15) + body), text + text)
         self.assertEqual(cra.undo(b'FRES plain'), b'FRES plain')          # anything else is the member itself
+        self.assertEqual(cra.undo(b'\x10not zlib, sixteen bytes or more'), b'\x10not zlib, sixteen bytes or more')
 
     def test_zstd_member_size(self):   # a zstd member gives no more than its u32 size (inflated one byte past it at most); fewer bytes are taken as they are
         z = cra.zstd_mod(); text = b'shader ' * 4000
@@ -187,7 +188,6 @@ class Members(unittest.TestCase):
         self.assertEqual(cra.undo(b'Z\0\0\0' + struct.pack('<I', len(text)) + frames), text)   # two frames, as the module's decompress reads them
         self.assertEqual(cra.undo(b'Z\0\0\0' + struct.pack('<I', len(text) + 50) + frames), text)
         with self.assertRaisesRegex(cra.Error, 'more than its 1000 bytes'): cra.undo(b'Z\0\0\0' + struct.pack('<I', 1000) + frames)
-        self.assertEqual(cra.undo(b'\x10not zlib, sixteen bytes or more'), b'\x10not zlib, sixteen bytes or more')
 
     def test_lz(self):
         # A flag byte holds 8 items from its high bit after negation (1 a match); a distance 0 ends. 'abcd', then 3 more at distance 4 (length in the low nibble), then the end

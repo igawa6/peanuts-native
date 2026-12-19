@@ -412,10 +412,16 @@ class _Zstd(io.RawIOBase):
     def _bad(self, got): return Error(f'{self.path}: zstd extent at {self.start:#x} gives {got} bytes, its record says {self.length}')
     def _load(self):
         with _Raw(self.path, self.start, self.stored) as r: comp = r.readall()
-        d = zstd().ZstdDecompressor()
-        try: self.data = d.decompress(comp, max_length=self.length + 1)   # one byte past the record's size at most: a frame that inflates further is refused unread
+        out = bytearray()   # every frame of the extent, as zstd's decompress and the host's reader (nup_image.h) take them, to one byte past the record's size in all:
+        try:                # a frame that inflates further is refused unread
+            while True:
+                d = zstd().ZstdDecompressor(); out += d.decompress(comp, max_length=self.length + 1 - len(out))
+                if len(out) > self.length or not d.eof: break
+                comp = d.unused_data
+                if not comp: break
         except Exception as e: raise Error(f'{self.path}: zstd extent at {self.start:#x}: {e}') from None
-        if len(self.data) != self.length or not d.eof: raise self._bad(len(self.data))
+        if len(out) != self.length or not d.eof: raise self._bad(len(out))
+        self.data = bytes(out)
         self.head = None
     def _prefix(self, n):
         """The file's first n bytes (n below its length), decompressed from as much of the extent as they need"""
