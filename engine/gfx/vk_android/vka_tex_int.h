@@ -34,9 +34,27 @@
 #include "vka_sparse_plain.h"   // profile sparse_plain_all, on by default (storage_mode, mirror_mip_storage, vka_tex_mirror_mip)
 #include "../nvn/nvn_tex.h"
 #include "vka_imgfam.h"   // image families: live resolution variants share one allocation (DM_VK_IMG_FAMILY)
+uint64_t vka_frame(void);
+void vka_mem_describe(uint64_t, char *, size_t);   // vka_mem.c
 enum { VL_PER_IMAGE = VKFL_MAX };   // learned formats one image takes at most (vka_img.fl.x)   // under g_vlmu
+enum { GW_COPY, GW_FILL, GW_UPDATE, GW_OPAQUE };
+typedef struct { uint64_t lo, hi, src, seq, fence; uint32_t kind, value; uint8_t *data; uint8_t queued; } gw_t;   // queued (vka_tex_gw_part)
+enum { GW_BM_BITS = 4096, GW_BM_WORDS = GW_BM_BITS / 64, GW_WIDE_MAX = 16, GW_WIDE_BYTES = 4u << 20 };
+typedef struct {
+    _Atomic uint64_t bm[GW_BM_WORDS];
+    uint64_t wlo[GW_WIDE_MAX], whi[GW_WIDE_MAX];
+    _Atomic int nwide, ovf;
+} gw_filt;
+enum { GWIX_ALL, GWIX_TB, GWIX_N };
+enum { GML_N = 256 };
+struct gml_log { vka_span s; uint64_t fence; int used; unsigned differs; };   // a raw global memory write log (g_gml)
 #pragma GCC visibility push(hidden)   // one library: the files reach each other's state directly, not through the GOT
 // vka_tex.c
+extern vka_img **g_live;
+extern int g_nlive;
+extern pthread_mutex_t g_tmu;
+uint64_t mem_hash(const uint8_t *p, uint64_t n);
+int img_pool_dead(vka_img *im);
 // vka_tex_fmt.c
 VkFormatFeatureFlags feats(VkFormat f);
 extern _Thread_local int t_vl_run;
@@ -45,6 +63,29 @@ int vl_bytes(VkFormat v);
 int vl_pair_ok(VkFormat a, VkFormat b);
 int vl_formats(VkFormat a, uint32_t w, uint32_t h, int img, VkFormat *out, int max);
 int vl_learn(VkFormat a, VkFormat b, uint32_t w, uint32_t h);
+// vka_tex_gw.c
+extern gw_t *g_gw;
+extern uint64_t g_gw_late;
+extern uint64_t g_gw_over;
+extern int g_ngw;
+extern _Atomic int g_ngw_atom;
+extern gw_filt g_gwf;
+extern gw_filt g_gwtbf;
+void gwf_add(gw_filt *f, uint64_t lo, uint64_t hi);
+void gwf_clear(gw_filt *f);
+extern vksx g_gwix[GWIX_N];
+void gwix_index_from(int from);
+extern uint64_t g_gw_done;
+extern _Atomic int g_gw_tb;
+extern struct gml_log g_gml[GML_N];
+extern uint64_t g_gml_full;
+extern int g_gml_init;
+extern uint64_t g_gml_none;
+extern uint64_t g_gml_pages;
+int img_by_mem(const void *a, const void *b);
+void gml_poll(void);
+void watch_scan(VkCommandBuffer cb);
+uint8_t *gw_content(const uint8_t *mem, uint64_t n, uint64_t *seen);
 #pragma GCC visibility pop
 static VkFormat srgb_twin(VkFormat f) {
     switch (f) {
