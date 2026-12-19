@@ -38,6 +38,10 @@ public final class SettingsHelpJvmTest {
         eq("On", SettingsHelp.of("Bottom screen").deflt);
         eq("Off", SettingsHelp.of("Swap screens").deflt);
         eq("Off", SettingsHelp.of("Match main screen brightness").deflt);   // #1666: the second screen keeps its own brightness unless asked
+        eq("On on the AYN Thor, else Off", SettingsHelp.of("OLED protection").deflt);
+        eq("1 minute", SettingsHelp.of("Black after").deflt);   // OLED protection's wait without a touch
+        eq("Ring", SettingsHelp.of("Animation").deflt);   // OLED protection's animation: the ring until you pick a file
+        eq("1 loop", SettingsHelp.of("Animation loops").deflt);   // its ring's loops before the text   // the Thor's OLED second screen is protected unless turned off
         eq("Stats", SettingsHelp.of("Games without a companion").deflt);   // PeanutsPrefs.bottomScreenInGames: on, with the stats page, by default
         eq("null", SettingsHelp.of("Rescan").deflt);
         eq("null", SettingsHelp.of("Share log").deflt);

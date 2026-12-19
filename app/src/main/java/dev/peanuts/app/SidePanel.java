@@ -525,6 +525,7 @@ final class SidePanel extends FrameLayout {
 
         picture();
 
+        dev.peanuts.ingame.OledRows.rows(act, box);   // the companion's OLED protection, while it has a screen of its own
         head("CRT filter");   // CrtFilter, live
         CrtFilter.rows(act, box, game());
 

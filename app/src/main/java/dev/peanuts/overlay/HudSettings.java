@@ -96,11 +96,15 @@ public final class HudSettings {
     public static void rows(Context c, LinearLayout box) {
         SharedPreferences p = prefs(c);
         final Runnable[] sync = new Runnable[1];
-        // the item switches Overlay.rows put after the master switch move under Preset, where Custom shows them
+        // the item switches Overlay.rows put after the master switch move under Preset, where Custom shows them. Only those: the tab's switches above the
+        // Overlay heading (the CRT filter's, OLED protection's On) stay where they are, shown (they were taken as items and hidden, seen on the AYN Thor)
         java.util.List<View> itemBoxes = new java.util.ArrayList<>();
+        boolean after = false;
         for (int i = 0; i < box.getChildCount(); i++) {
             View v = box.getChildAt(i);
-            if (v instanceof CheckBox && !String.valueOf(((CheckBox) v).getText()).startsWith(MASTER)) itemBoxes.add(v);
+            if (!(v instanceof CheckBox)) continue;
+            if (String.valueOf(((CheckBox) v).getText()).startsWith(MASTER)) after = true;
+            else if (after) itemBoxes.add(v);
         }
         for (View v : itemBoxes) box.removeView(v);
         // Style before Preset: a preset's items depend on the style (pillItems)
