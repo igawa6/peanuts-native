@@ -6,8 +6,10 @@ ipa	Trails-in-the-Sky-2nd-Chapter.ipa
 app_category	public.app-category.role-playing-games
 
 build	v327680	1.0.3	main=5ea394e096752ee3d04debfcea6bf911	subsdk0=fc537f0b21c880e89d6f247d22a150ca	sdk=148394139d9d26ca8afd5c9ba5d30601
-package	v327680
-shader_versions	v327680
+# 1.0.5: a new main; subsdk0 and sdk are 1.0.3's. A full split of 1.0.5 made 1.0.3's tables (11,340 shaders; only main's 18 records sit elsewhere in main)
+build	v458752	1.0.5	main=8e4e0e0b4d5d763c5c18efb5a6310fe4	subsdk0=fc537f0b21c880e89d6f247d22a150ca	sdk=148394139d9d26ca8afd5c9ba5d30601
+package	v458752
+shader_versions	v327680 v458752
 
 # main imports NintendoSDK_movie from subsdk0; the host supplies rtld.
 modules	main subsdk0 sdk
