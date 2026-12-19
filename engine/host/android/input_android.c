@@ -273,9 +273,16 @@ void nxhost_input_device_setup(int device, const char *map, float dz_left, float
 // set the game's environment (nxhost_input_env_changed): a touch before that (the controls exist during the GPU check) is not logged, and a getenv on the UI thread could
 // race the readiness thread's setenv. Then read once and kept
 static int g_env_ready, g_touch_log = -1;   // under g_mu
+static _Atomic bool g_touch_async;
 static int touch_log(void) { if (!g_env_ready) return 0; if (g_touch_log < 0) g_touch_log = getenv("DM_TOUCH_LOG") != NULL; return g_touch_log; }
 static int g_feel_said, g_layout_said;   // under g_mu: logged since the last change
-void nxhost_input_env_changed(void) { pthread_mutex_lock(&g_mu); g_env_ready = 1; g_touch_log = -1; g_layout_said = 0; pthread_mutex_unlock(&g_mu); }
+void nxhost_input_env_changed(void) {
+    const char *async_touch = getenv("DM_TOUCH_ASYNC");
+    atomic_store(&g_touch_async, async_touch && !strcmp(async_touch, "1"));
+    pthread_mutex_lock(&g_mu);
+    g_env_ready = 1; g_touch_log = -1; g_layout_said = 0;
+    pthread_mutex_unlock(&g_mu);
+}
 static void log_said(void) {   // under g_mu
     static const char *const how[3] = {"finger point", "contact area", "both"};
     const nxin_touch *t = &g_touch;
@@ -508,6 +515,22 @@ void nxhost_ctrl_button(int what) {
 // ---- Motion: ASensorManager on a looper thread of its own ----
 static pthread_mutex_t g_mo_mu = PTHREAD_MUTEX_INITIALIZER;   // start / stop
 static pthread_t g_mo_th; static _Atomic int g_mo_run; static ALooper *_Atomic g_mo_looper; static int g_mo_on;
+// Opt-in independent touch sampling, stopped with the foreground input lifecycle.
+static pthread_t g_touch_th; static _Atomic int g_touch_run; static int g_touch_on;
+static void touch_sample(void *s, int n) { touch_fill_n(s, n, now_ns()); }
+static void *touch_sampler(void *unused) {
+    (void)unused;
+    plat_thread_set_name("dm touch");
+    touch_history_set_async(true);
+    uint8_t state[0x10 + 0x28 * 16];
+    while (atomic_load(&g_touch_run)) {
+        uint64_t now = now_ns();
+        if (dm_opmode_cached() == 0) touch_history(state, 16, 1, now, 0, false, touch_sample);
+        usleep(4000);
+    }
+    touch_history_set_async(false);
+    return NULL;
+}
 static _Atomic int g_rotation = 1;   // a phone held in landscape, its top to the left, until the launcher says
 void nxhost_motion_sens(float f) { dm_motion_sens(f); }
 void nxhost_motion_rotation(int r) { atomic_store(&g_rotation, r & 3); }
@@ -588,6 +611,12 @@ static void *motion_thread(void *arg) {
 }
 bool nxhost_motion_start(void) {
     pthread_mutex_lock(&g_mo_mu);
+    if (!g_touch_on && atomic_load(&g_touch_async)) {
+        atomic_store(&g_touch_run, 1);
+        g_touch_on = !pthread_create(&g_touch_th, NULL, touch_sampler, NULL);
+        if (!g_touch_on) atomic_store(&g_touch_run, 0);
+        LOG("touch async sampler: %s", g_touch_on ? "started (4 ms)" : "failed to start");
+    }
     if (!g_mo_on) {
         atomic_store(&g_mo_run, 1);
         g_mo_on = !pthread_create(&g_mo_th, NULL, motion_thread, NULL);
@@ -598,6 +627,11 @@ bool nxhost_motion_start(void) {
 }
 void nxhost_motion_stop(void) {
     pthread_mutex_lock(&g_mo_mu);
+    if (g_touch_on) {
+        atomic_store(&g_touch_run, 0);
+        pthread_join(g_touch_th, NULL);
+        g_touch_on = 0;
+    }
     if (g_mo_on) {
         atomic_store(&g_mo_run, 0);
         ALooper *lp = atomic_load(&g_mo_looper); if (lp) ALooper_wake(lp);
