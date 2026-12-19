@@ -1,0 +1,47 @@
+# PEANUTS: new profile for Assassin's Creed: The Rebel Collection (0 program), display version 1.0.0, SDK 8.2.0, NVN, Scimitar .forge.
+# PEANUTS: generated from the survey (games/profile_guess.py) and the Scimitar Forge shader split. Needs upstream PRs #2036 (.forge reader), #2062/#2035 (texel buffer alignment/shadow) and the #2266 cube-compatible texture sharing.
+
+# ---- Identity ----
+title_id	010044700DEB0000
+program_id	010044700DEB0000
+
+# ---- App ----
+name	Assassin's Creed: The Rebel Collection - Assassin's Creed IV: Black Flag
+ipa	010044700deb0000.ipa
+app_category	public.app-category.action-games
+
+# ---- Versions ----
+build	v0	1.0.0	main=85f5d5ab6187f60289071e09d41163e2	sdk=3ae34e689d7a35f13cbf42bfd672af8b
+package	v0
+shader_versions	v0
+baseline	3
+
+# ---- Files ----
+modules	main sdk
+romfs_marker	DataNX_CaribbeanSea.forge
+zip_store	.bik:.bk2:.forge:.pck
+
+# ---- Memory ----
+# main sizes its heap as pool − used memory; its 106 MB of modules exceed the default 64 MB
+mem_used	0x6e00000
+# guess: main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+# guess
+mem_alias	0x10000000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false
+sys_resource	0x0
+# the NPDM declares a 39-bit address space
+address_space	39
+
+# ---- Shader split ----
+shader_groups	DataNX_TitleScreen=title DataNX_Intro=intro DataNX_ULC=ulc DataNX=game
+shader_note	Black Flag shaders (Scimitar .forge archives)
+
+# ---- Frame rate ----
+# NVN game paced by the host display interval; offer every launcher tier, experimental until measured on a phone.
+present_interval	display
+fps_limit	60
+fps_limit_max	60
+fps_limit_min	20
+fps_modes	20,30,40,45,60
+fps_limit_present	1

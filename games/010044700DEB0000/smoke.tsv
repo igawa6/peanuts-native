@@ -1,0 +1,10 @@
+# Boot smoke route for scripts/regress.py (docs/development.md, The regression harness): key <TAB> value
+# Android: a fresh save, no input, from boot to the main menu. Reach from the logged run on the OPPO OPD2409
+# (Turnip Gen8 V39-patched, 2026-12-16, 60 fps cap): frame 296 was at 5.0 s and frame 460 at 10.17 s, so 3,000
+# by 90 s leaves room on a slower phone. The presses into the game were not recorded with DM_KEYS, so the route
+# checks the boot and the presentation, not the menus.
+android_save	new
+android_secs	90
+android_reach	3000@90
+android_window	45	15
+android_shots	40,80
