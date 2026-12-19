@@ -1,5 +1,6 @@
 // NVN command buffers: command memory, host-lent segments, command arena rooms, the memory callback, copied and called command lists
 #include "nvn_internal.h"
+#include "nvn_ctlmem.h"
 __attribute__((weak)) int dm_ue_malloc_ue4_20(void) { return 0; }   // hle_uemalloc.c; graphics unit tests have no host allocator
 
 // ---------- Command buffer: record into the game's command memory, perform CPU-visible side effects at submit ----------
@@ -274,8 +275,9 @@ static void cmd_call_lists(NVNcommandBuffer *c, int n, const NVNcommandHandle *h
 // signals. Counted per recording, the position stayed at one frame's size (about 18 KB), the ring never freed past it, and after the first 16 MB (about 15 s) the callback waited for ring space forever
 NVN(nvnCommandBufferGetCommandMemoryUsed, size_t, const NVNcommandBuffer *c) { const cmd_t *m = (const cmd_t *)c;
     return m->begin ? (size_t)m->used : 0; }
-NVN(nvnCommandBufferGetControlMemoryUsed, size_t, const NVNcommandBuffer *c) { (void)c; return 0; }
-NVN(nvnCommandBufferGetControlMemoryFree, size_t, const NVNcommandBuffer *c) { return ((const cmd_t *)c)->ctl_size; }
+static size_t ctl_used(const cmd_t *m) { return nvn_ctl_used(dm_guest_ptr4, m->begin ? m->used : 0, m->ctl_size); }
+NVN(nvnCommandBufferGetControlMemoryUsed, size_t, const NVNcommandBuffer *c) { return ctl_used((const cmd_t *)c); }
+NVN(nvnCommandBufferGetControlMemoryFree, size_t, const NVNcommandBuffer *c) { const cmd_t *m = (const cmd_t *)c; return m->ctl_size - ctl_used(m); }
 NVN(nvnCommandBufferGetControlMemorySize, size_t, const NVNcommandBuffer *c) { return ((const cmd_t *)c)->ctl_size; }
 // Size and free bytes of the command memory the game last added (DRAGON QUEST XI S, Unreal Engine 4.18): as in NVN, size = used + free; free is what is left in the current segment.
 // The size is the value stored at the last segment switch (cmd_new_segment, AddCommandMemory; cmdarena_end when a lent room's tail goes back), not used + free computed at the call: recording a command moves cur and used in two

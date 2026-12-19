@@ -1,0 +1,8 @@
+# Boot smoke route for scripts/regress.py (docs/development.md, The regression harness): key <TAB> value
+# An empty save: L+R takes the title, the A presses open file 1 for one player as Mario; the opening then plays by itself, drawn live. 60 fps
+save	new
+keys	f1320:L+R,f1560:A,f1800:A,f2040:A,f2280:A,f2520:A
+secs	90
+reach	3600@75
+window	60	20
+shots	60,80

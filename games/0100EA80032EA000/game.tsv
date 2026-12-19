@@ -1,0 +1,23 @@
+title_id	0100EA80032EA000
+program_id	0100EA80032EA000
+name	New Super Mario Bros. U Deluxe
+ipa	NewSuperMarioBrosUDeluxe.ipa
+app_category	public.app-category.adventure-games
+build	v131072	1.0.2	main=aee6dccc06d9c05b42061e2019123a61	sdk=f0d9307b48e4e8f147a40e44a9cbc555
+package	v131072
+shader_versions	v131072
+baseline	4
+modules	main sdk
+mem_reserve	0xe0000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+shader_note	New Super Mario Bros. U Deluxe shaders
+romfs_marker	Env/env_pack.szs
+# The game makes 10-bit targets over the memory of finished RGBA8 ones; an image each keeps every 1920x1080 target compressed (README.md, Rendering)
+tex_alias_formats	separate
+option	DM_VK_TU_LATE_PREAMBLE	Interface fix	Draws the corners of cards, buttons and dialogs right. Turnip only. Restart the game to apply.	restart
+# Turnip's early preambles tear the interface's boxes and the coins at their corners (README.md, "What it needs"; Retroid Pocket Duo, Adreno 722, Turnip Duo v5.1, 2026-12-17)
+# Qualcomm's driver does not read the line
+recommend	driver.id=18	option.DM_VK_TU_LATE_PREAMBLE=on

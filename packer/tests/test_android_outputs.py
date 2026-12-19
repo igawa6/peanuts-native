@@ -66,9 +66,19 @@ class GuestVulkanHasNoShaderSteps(unittest.TestCase):
         self.assertIn('(s.equals("split") || s.equals("shaders")) && Pack.guestVulkan(j.titleId())', step, 'both steps skipped before the split runs')
         self.assertIn('return null;', step[step.index('Pack.guestVulkan'):])
         job = (SRC.parent / 'Job.java').read_text(encoding='utf-8')
-        self.assertIn('present[SHADERS] = Pack.guestVulkan(titleId()) || Outputs.libraryComplete(', job, 'no library to look for, or the pack step loops')
+        self.assertIn('present[SHADERS] = Pack.guestVulkan(titleId()) || ', job, 'no library to look for, or the pack step loops')
         pack = (REPO / 'scripts/pack_android.py').read_text(encoding='utf-8')
         self.assertIn('shaders = None if guest_vk or a.no_shaders else pack_shaders(', pack, 'the pack step takes no library for it either')
+
+    def test_a_32_bit_game_has_them(self):   # engine/host/a32: a 32-bit game's NVN shaders are split and built as a 64-bit game's (Pikmin 3 Deluxe draws with them)
+        s = PACK_SERVICE.read_text(encoding='utf-8')
+        step = s[s.index('private String step(Job j, int i)'):s.index('case "split":')]
+        self.assertNotIn('Pack.a32(j.pack())', step)
+        job = (SRC.parent / 'Job.java').read_text(encoding='utf-8')
+        self.assertIn('present[SHADERS] = Pack.guestVulkan(titleId()) || Outputs.libraryComplete(', job, 'the library is looked for')
+        pack = (REPO / 'app/src/main/java/dev/peanuts/app/Pack.java').read_text(encoding='utf-8')
+        problem = pack[pack.index('static String libraryProblem('):]
+        self.assertNotIn('if (a32(dir)) return null;', problem[:problem.index('\n    }')])
 
 
 class ShaderResultsInAppStorage(unittest.TestCase):

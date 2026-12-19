@@ -157,6 +157,13 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Found on:** [Mario Kart 8 Deluxe](../../games/0100152000022000/README.md) (4.0.0, SDK 4.4.0; one boot).
 - **Note:** its `AudioRenderSystem::Update` (`sdk+0x19b77c`) locks an `nn::os::MutexType` at +0x1d0, not SDK 16's `SdkMutexType` at +0x1f0; see [The renderer's update lock (`update_lock`)](#the-renderers-update-lock-update_lock).
 
+### 32-bit SDK 4: DeviceSink is command 0xf of 0x128 bytes
+
+- **Symptom:** a 32-bit game is silent: `[RED] audren: no DeviceSink (ID 0x10) in the command list`.
+- **Cause:** a 32-bit SDK 4.4.0 has the SDK 6 command header, and its DeviceSink is ID 0xf, 0x128 bytes: upsample buffer +0x118, input count +0x11c, input indices as bytes from +0x120. The host took every 32-bit game's sink for a newer SDK's (ID 0x10).
+- **Fix:** the sink's layout goes with the command header (`capture` in `hle_audren.c`; `t_audren_layout`).
+- **Found on:** New Super Mario Bros. U Deluxe (`0100EA80032EA000`) (1.0.2, SDK 4.4.0).
+
 ### SDK 6: the DSP command header layout
 
 - **Symptom:** no sound; red `audren: command 1 in the command list is malformed (magic 0 size 0)`.
