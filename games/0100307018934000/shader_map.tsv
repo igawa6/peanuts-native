@@ -1,4 +1,4 @@
-# kind: evidence  Unity Shader and ComputeShader objects in loose Data files and the Unity player GLSLC outputs in main (Unity Shader / GLSLC in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
+# kind: evidence  Unity Shader and ComputeShader objects in loose Data files and the Unity player GLSLC outputs in main (Unity Shader / GLSLC in RomFS + main) → control section + code area keys (packer/shader_split.py)
 # column 5 records where each key first appears; no PC shader pairing supplied
 package	index	stage	dm_ctl_sha16	source
 ps_data.bin	0	pixel	9d35249d16ea8cfe	/Data/Resources/unity default resources#GUI/Text Shader#var19.0
