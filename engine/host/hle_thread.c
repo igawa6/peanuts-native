@@ -76,6 +76,7 @@ typedef struct thr {
     struct thr *all;           // All-threads chain (for the state dump)
     int last_svc; uint64_t last_lr;
     uint8_t svcs[8]; unsigned nsvcs;   // the last eight SVCs of any kind, for the crash dump's thread line (svc_thread_crashed)
+    int pins;                  // SetThreadActivity waits on pcv: until it is done neither CloseHandle nor the exit frees the object (under G)
     int closed;                // Handle closed: the object is freed only when this holds together with exited (Horizon: the thread object goes away with the last reference)
     uint64_t nsvc;             // SVC count (for the state dump)
     uint64_t nyield, nyield_seen, nbackoff, nbackoff_seen;   // Yields (SleepThread 0/-1/-2) and those the back-off turned into short sleeps, with both counts at the last power report (dm_yield_top)
@@ -770,8 +771,9 @@ static void thread_exit(thr_t *t) {
     t->exited = 1;
     main_handoff_notify(t);
     wake_sync_waiters(t);   // Synchronization waiters on this thread re-check
+    atomic_store(&t->svc_regs, NULL);   // the gate frame is on this pthread's stack, which goes away
     pthread_setspecific(g_keythr, NULL);
-    if (t->closed) thr_free(t);
+    if (t->closed && !t->pins) thr_free(t);
     pthread_mutex_unlock(&G);
     pthread_exit(NULL);
 }
@@ -1717,7 +1719,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         pthread_mutex_lock(&G);
         thr_t *t = h_get((uint32_t)regs[0], O_THREAD); int64_t r = 0;
         if (!t) r = R_BAD_HANDLE;
-        else if (t == me) r = R_BAD_STATE;
+        else if (t == me || !t->started || t->exited) r = R_BAD_STATE;   // Horizon: only a runnable or waiting thread
         else if (act == 1) {
             atomic_store(&t->pause_req, 1);
             t->world = 0;   // the game's own pause takes the thread over from a stop of all threads under way (dm_guest_stop_all), whose end then leaves it paused
@@ -1726,15 +1728,16 @@ static int svc_thread_impl(int num, uint64_t *regs) {
             // the flag is set from what holds now, not left as an earlier pause had it. An SVC's exit clears it only on its slow path
             // (thr_svc_leave), so after "paused inside an SVC, resumed before the SVC ended" it stayed 1 and the next pause took a running thread for a stopped one.
             // ctx_ok: still held in the pause signal's handler (a stop of all threads that is ending, or one that just handed the thread over)
-            t->paused = !t->started || t->exited || (st & 1) || t->ctx_ok || (t->native_wait > 0 && t->nat_ctx_ok);   // a native wait with an exact (big-stack) context counts as paused
+            t->paused = (st & 1) || t->ctx_ok || (t->native_wait > 0 && t->nat_ctx_ok);   // a native wait with an exact (big-stack) context counts as paused
             uint64_t t0 = now_ns(); int warned = 0;
+            t->pins++;
             while (!t->paused && !t->exited) {
-                pthread_mutex_unlock(&G); pthread_kill(t->pt, SIGUSR2); pthread_mutex_lock(&G);
-                if (t->paused || t->exited) break;
+                pthread_kill(t->pt, SIGUSR2);   // holding G: a thread not yet exited under G is still there to signal (as dm_guest_stop_all)
                 struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_nsec += 100000; if (dl.tv_nsec >= 1000000000) { dl.tv_sec++; dl.tv_nsec -= 1000000000; }
                 pthread_cond_timedwait(&t->pcv, &G, &dl);
                 if (!warned && now_ns() - t0 > 1000000000ull) { warned = 1; LOG("[RED] thread %#x still not suspended after more than 1 second (stuck in host code?)", t->handle); }
             }
+            if (!--t->pins && t->closed && t->exited) thr_free(t);
         } else { atomic_store(&t->pause_req, 0); atomic_fetch_and(&t->svc_state, ~2); if (!t->ctx_ok) t->paused = 0; pthread_cond_broadcast(&t->pcv); }   // clear paused for SVC/native-wait threads on resume
         pthread_mutex_unlock(&G);
         { static int n; if (n++ < 4) LOG("SetThreadActivity %#x → %s (%s)", (uint32_t)regs[0], act ? "pause" : "resume", r ? "failed" : "ok"); }
@@ -1744,7 +1747,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         pthread_mutex_lock(&G);
         thr_t *t = h_get((uint32_t)regs[1], O_THREAD); int64_t r = 0;
         if (!t) r = R_BAD_HANDLE;
-        else if (!t->paused) r = R_BAD_STATE;
+        else if (!t->paused || !t->started || t->exited) r = R_BAD_STATE;
         else ctx_fill(t, (hz_ctx_t *)regs[0]);
         pthread_mutex_unlock(&G);
         regs[0] = (uint64_t)r; return 1;
@@ -1900,7 +1903,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
             thr_t *t = g_h[i].obj;
             g_h[i].type = O_FREE; g_h[i].obj = NULL;
             t->closed = 1;
-            if (t->exited) thr_free(t);
+            if (t->exited) { if (!t->pins) thr_free(t); }
             else if (!t->started) { t->exited = 1; pthread_cond_signal(&t->cv); }   // never started: its pthread frees it (thread_main)
         }
         pthread_mutex_unlock(&G);
