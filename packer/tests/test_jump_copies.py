@@ -574,6 +574,47 @@ class ScheduledOffsets(unittest.TestCase):
         self.assertIsNone(self.resolve())
 
 
+class ScheduledOffsetsAdr(unittest.TestCase):
+    """jump_scheduled_offsets(adr=True): entries relative to an adr whose index is copied after the guard (Yakuza Kiwami 1.01 main+0x91b24c)."""
+    TABLE = 0x1080
+    TARGETS = (48, 52, 56, 60)
+
+    def words(self, wide_copy=False):
+        copy = mov(16, 21, wide_copy)
+        return [
+            mov(21, 0, False),                                 # 0: the index source, written before the guard
+            0x7100001f | 3 << 10 | 21 << 5,                    # 4: cmp w21, #3
+            NOP, NOP,                                          # 8, 12: no flag writes, no write of w21
+            bhi(16, 60),                                       # 16: b.hi exit
+            copy,                                              # 20: mov w16, w21 (the 32-bit copy), or x16 (refused)
+            ADRP(17, 24, self.TABLE),                          # 24: adrp x17
+            ADDI(17, 17, self.TABLE & 0xfff),                  # 28: add x17, x17, #lo
+            0x10000012,                                        # 32: adr x18, . (rel = 32)
+            0xb8a07800 | 16 << 16 | 17 << 5 | 0,               # 36: ldrsw x0, [x17, x16, lsl #2]
+            ADDR(18, 18, 0),                                   # 40: add x18, x18, x0
+            BR(18),                                            # 44: br x18
+            RET, RET, RET, RET,                                # 48, 52, 56, 60: targets / exit
+        ]
+
+    def resolve(self, wide_copy=False):
+        md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
+        words = self.words(wide_copy)
+        end = len(words) * 4
+        raw = struct.pack('<' + 'I' * len(words), *words)
+        ins = [p for pc in range(0, end, 4) for p in md.disasm(raw[pc:pc + 4], pc)]
+        image = bytearray(0x1100)
+        for i, target in enumerate(self.TARGETS):
+            struct.pack_into('<i', image, self.TABLE + 4 * i, target - 32)
+        j = next(i for i, p in enumerate(ins) if p.address == 44)
+        return scope['jump_scheduled_offsets'](ins, j, image, (0x1000, 0x100), (0, end), adr=True)
+
+    def test_adr_copied_index_dispatch(self):
+        self.assertEqual(self.resolve(), (list(self.TARGETS), 4))
+
+    def test_adr_copied_index_needs_a_32_bit_copy(self):
+        self.assertIsNone(self.resolve(wide_copy=True))
+
+
 class ScheduledOffsetsRewrite(unittest.TestCase):
     """The scheduled resolver through the rewriter itself: analyse_fn's eighth result (its dispatches) merged from the workers, the summary line, and the
     check after the merge that no direct branch of another function enters a dispatch past its guard"""
