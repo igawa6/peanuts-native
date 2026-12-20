@@ -1068,7 +1068,8 @@ def close_packs():
 def fin(key, bd, job, c1, xerr):
     if key in xerr or not os.path.exists(os.path.join(bd, key + '.spv')): return key, 'translation failed', xerr.get(key, 'no spv'), None
     try: return (key,) + finish(key, bd, job, c1)
-    except (ValueError, KeyError, IndexError, StopIteration) as e: return key, 'reflection failed', f'{type(e).__name__}: {e}'[:160], None
+    except (MemoryError, OSError, Stop): raise   # the machine's or a stop, not the shader's: no result, a rerun translates it again
+    except Exception as e: return key, 'reflection failed', f'{type(e).__name__}: {e}'[:160], None   # any error of one shader's module (a TypeError of a module the post-passes do not expect, say) is that shader's, not the build's: it stopped every rerun
 
 
 def stopped(): return False   # (a worker's says whether the parent wants it to stop: serve)   # pyright: ignore[reportRedeclaration]  # PEANUTS(upstream-candidate): the worker deliberately replaces the parent stop predicate.
