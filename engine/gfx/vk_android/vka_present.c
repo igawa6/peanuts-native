@@ -1190,6 +1190,9 @@ static void *present_main(void *arg) {
         // driver could hold it back while Android already showed the image (black bands on the AYN Thor, gone with DM_VK_TL_HOST=0). 0: fence 0, as before
         int gen_pw = ng ? VKA_ENV("DM_LSFG_GEN_PREWAIT", 1) : 0;
         for (int g = 0; g < ng; g++) { pq_item gi = it; gi.src = gen[g]; gi.has_crop = 0; gi.ticket = 0; gi.fence = gen_pw ? it.fence : 0; gi.hold = hold; vka_fps_note(present_one(&gi), 1); }   // gi.fence (DM_LSFG_GEN_PREWAIT)
+        // Frame generation on but not generating (warm-up, a steady rate not reached, capped): the game's period, never shorter than the host's frame limit allows, as
+        // vka_fg_frame and the grid path clamp it (a game on the host's 120 Hz tick held to 60 fps declares 8.3 ms)
+        if (g_fg_on && !ng) { int nxhost_fps_limit_get(void) __attribute__((weak)); int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0; if (lim > 0 && game_period < 1.0 / lim) game_period = 1.0 / lim; }
         it.hold = ng ? hold : game_period;
         int shown = present_one(&it);
         vka_tex_drop(it.pin);   // the game's present's hold (vka_present_fill)
