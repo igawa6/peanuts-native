@@ -1,5 +1,5 @@
 # Game profile of Mario Golf: Super Rush (Switch, update 4.0.0 = v262144)
-# Format: see dm/games/README.md
+# Format: see games/README.md
 # SDK 11.4.0 (2021), Camelot's engine on NintendoWare (G3d / Vfx) and Pia 5.33, NVN. The whole game is one Camelot CRA archive, rom:/42.
 # Shaders: 25,270 (compute 43, domain 3, geometry 104, hull 3, pixel 16,980, vertex 8,137; BNSH / BAHS in 42, and 40 in main).
 
@@ -27,7 +27,7 @@ romfs_marker	42
 
 # ---- Memory ----
 # the NPDM declares 16 MB of system resource (virtual address memory) and main never sets a heap: a 5 GB block with a 4.375 GB alias region, where the game maps its memory itself
-# the heap and the stack are the host defaults (dm/games/game.py KEY_DEFAULTS), so neither has a row
+# the heap and the stack are the host defaults (games/game.py KEY_DEFAULTS), so neither has a row
 # sized from the NPDM and the engine's own mapping; measured: 3.65 GB PSS in play and 4.44 GB at the
 # Speed Golf load (the note's Open), both inside the 5 GB reserve
 mem_reserve	0x140000000
