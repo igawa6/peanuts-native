@@ -1,4 +1,4 @@
-<!-- PEANUTS: new profile (not in Banana Native), added 2026-12-12 -->
+<!-- new profile (not in Banana Native), added 2026-12-12 -->
 # Cricket 24 (`010026501B4C6000`)
 <!-- games table row: build=1.0.0 (base) | sdk=16.2.3 | engine=Big Ant Studios' engine | comment=PEANUTS: Peanuts-only profile; boots and plays on the Odin 2 Portal (Turnip), 2026-12-13 -->
 

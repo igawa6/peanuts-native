@@ -1,6 +1,6 @@
-# PEANUTS: new profile (not in Banana Native). Cricket 24 (Big Ant Studios' engine on NVN, SDK 16.2.3), base game v0. Started from the NSP
-# PEANUTS: script's provisional profile (survey on Linux: the heap check did not run, so the memory keys are the survey's guess). The ExeFS has main, sdk and subsdk0 (NintendoSDK_movie, not loaded).
-# PEANUTS: The RomFS is 103,353 hashed files under data/ in Big Ant's chunk chains (shader_split.py chained); the shaders are one blob, data/e4/5e4095ee55f1e2 (bigant_shaders).
+# new profile (not in Banana Native). Cricket 24 (Big Ant Studios' engine on NVN, SDK 16.2.3), base game v0. Started from the NSP
+# script's provisional profile (survey on Linux: the heap check did not run, so the memory keys are the survey's guess). The ExeFS has main, sdk and subsdk0 (NintendoSDK_movie, not loaded).
+# The RomFS is 103,353 hashed files under data/ in Big Ant's chunk chains (shader_split.py chained); the shaders are one blob, data/e4/5e4095ee55f1e2 (bigant_shaders).
 
 # ---- Identity ----
 title_id	010026501B4C6000
