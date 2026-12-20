@@ -6,9 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Per-game kit problems and kit updates are tracked in [peanuts-kits](https://github.com/davdxpx/peanuts-kits/issues/new/choose).** Use this form here for bugs in the app's import, rewrite, shader translation, or build pipeline itself.
+        **Requests for new games are not accepted.** See the full [Supported games](https://github.com/davdxpx/peanuts-kits#supported-games) table in `peanuts-kits`. Making a kit yourself? Open **Kit in progress** in [peanuts-kits](https://github.com/davdxpx/peanuts-kits/issues/new/choose).
 
-        **Requests for new games are not accepted.** See the full [Supported games](https://github.com/davdxpx/peanuts-kits#supported-games) table in `peanuts-kits`. Making a kit yourself? Open **Kit in progress** there.
+        **Per-game kit problems and kit updates are tracked in [peanuts-kits](https://github.com/davdxpx/peanuts-kits/issues/new/choose).** Use this form here for bugs in the app's import, rewrite, shader translation, or build pipeline itself.
 
         Thanks for the report. A build is traced with its **build log**, so that field matters most. Most other fields are a pick from a list.
         **The game was built and then misbehaves** when you play? Open a game problem in [peanuts-kits](https://github.com/davdxpx/peanuts-kits/issues/new/choose) (or **Game problem** here for shared engine bugs). **The game is not listed, has no Build button, or says Wrong version, File gone or Not Supported Yet**? Use **Setup or app problem**.

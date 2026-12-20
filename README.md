@@ -161,8 +161,8 @@ Peanuts Native is based on [Banana Native](https://git.eden-emu.dev/moceure/Bana
 [nxnative](https://github.com/seedds/nxnative) by seedds (MIT). The companion runtime and package format come from
 [Eden Duo](https://github.com/igawa6/eden-duo).
 
-The `.pnk` build kit container and Ed25519 trust chain, [pnk-crates](https://github.com/davdxpx/pnk-crates),
-[peanuts-kits](https://github.com/davdxpx/peanuts-kits),
+The `.pnk` build kit format and Ed25519 signature verification library ([pnk-crates](https://github.com/davdxpx/pnk-crates),
+with no root key bundled in the app yet), [peanuts-kits](https://github.com/davdxpx/peanuts-kits),
 [Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), and
 [Mistel](https://github.com/davdxpx/mistel) (`.mncf` cheat files, with the Mistel contributors, MIT) are developed by
 [davdxpx](https://github.com/davdxpx).
