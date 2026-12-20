@@ -1,4 +1,5 @@
 # Marvel Ultimate Alliance 3: The Black Order (`010060700AC50000`)
+<!-- games table row: sdk=6.5.0 | engine=Koei Tecmo's KTGL | comment=PEANUTS: Peanuts-only profile, provisional -->
 
 Base game v524288 (the game shows Ver. 4.0.1), SDK 6.5.0, modules `main`, `subsdk0`, `subsdk1` and `sdk`. Koei Tecmo's KTGL engine draws on NVN through nn::gfx; NintendoWare plays the sound and draws the text. The profile is provisional: the memory keys in `game.tsv` are `profile_guess.py`'s rules, not a heap measurement, and no `readiness.tsv` row puts the title in the release's game list, so it runs only from a build that names it (`-PnxGames=010060700AC50000`).
 
