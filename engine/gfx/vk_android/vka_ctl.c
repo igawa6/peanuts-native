@@ -32,6 +32,8 @@ uint64_t vka_frame(void);
 
 static int str_get(const char *key, char *out, size_t n) { return vka_ctlenv_get(&g_sw, key, out, n); }   // 1 = set (out holds the value)
 int vka_env_str(const char *key, char *out, size_t n) { return str_get(key, out, n); }
+// The same for code outside this library's hidden symbols: mod libraries get it in their table (dm_mod.h env_str, filled by hle_mod.c)
+__attribute__((visibility("default"))) int nxhost_env_str(const char *key, char *out, size_t n) { return str_get(key, out, n); }
 const char *vka_env_str_slow(vka_ctlenv_strc *c, uint32_t gen, const char *key) { return vka_ctlenv_str(c, gen, &g_sw, key); }   // VKA_ENV_STR (vka.h)
 // An unset switch's default: a default gate's old one for a game below the gate's epoch (vka_dgate.h), with one [gate] line for the switch in the run; else the call site's
 static double gate_default(const char *key, double def) {
@@ -78,7 +80,10 @@ static const char *const g_live[] = {"DM_VK_TABLE_PREMAKE", /* a table's first t
                                      "DM_VK_NDSR", "DM_VK_NDSR_SHARP", "DM_VK_NDSR_INPUT", "DM_VK_PRESENT_NEAREST", "DM_VK_CRT", "DM_VK_CRT_LINES", /* the CRT filter (vka_present.c crt_copy) */
                                      "DM_VK_PRESENT_SGSR", /* SGSR 1 as the present's scaling step (vka_present.c sgsr_copy) */
                                      "DM_VK_PICTURE_ASPECT", "DM_VK_SWAP_RB", /* the present (vka_present.c) */ "DM_VK_SKIP_FS", "DM_VK_BISECT", "DM_VK_BIND_LOG", "DM_VK_DRAW_SKIP_KEY",
-                                     "DM_VK_DISPATCH_SKIP", "DM_VK_DISPATCH_SKIP_KEY", "DM_VK_PEEK_DUMP", /* the draw and dispatch diagnostics (vka_draw.c) */ NULL};   // (the Upscaler: the in-game panel sends the first, second and fourth)
+                                     "DM_VK_DISPATCH_SKIP", "DM_VK_DISPATCH_SKIP_KEY", "DM_VK_PEEK_DUMP", /* the draw and dispatch diagnostics (vka_draw.c) */
+                                     "DM_PROBE_LIVE", "DM_PROBE_WATCH", /* with DM_DEVTOOLS=1 (probe.c probe_live) */ "DM_DRS", /* the next decision (probe.c drs_clamp) */
+                                     "DM_DBFZ_CAM_LOG", "DM_DBFZ_COVER", "DM_DBFZ_CS_D1", "DM_DBFZ_CS_D2", "DM_DBFZ_CS_BACK", "DM_DBFZ_CS_SHIFT", "DM_DBFZ_UI", "DM_DBFZ_UI_LOG",
+                                     "DM_DBFZ_VSCAM", /* the DRAGON BALL FighterZ mod (engine/mods/dbfz/dbfz_aspect.c, through dm_mod.h env_str) */ NULL};   // (the Upscaler: the in-game panel sends the first, second and fourth)
 static int in(const char *const *t, const char *k) { for (; *t; t++) if (!strcmp(*t, k)) return 1; return 0; }
 
 void dm_gfx_ctl_env(const char *key, const char *val) {   // the control thread
@@ -97,8 +102,9 @@ static void fg_init_locked(void) {
     g_fg.init = 1; g_fg.on = fg_num("DM_LSFG", 0) != 0; g_fg.mult = fg_num("DM_LSFG_MULT", 2); g_fg.target = fg_num("DM_LSFG_TARGET", 0); g_fg.flow = fg_num("DM_LSFG_FLOW", 75);
 }
 __attribute__((visibility("default"))) void nxhost_framegen_request(int on, int multiplier, int target_rate, int flow_pct) {   // the in-game panel (nxlaunch.c frameGenSet)
-    pthread_mutex_lock(&g_fgmu); fg_init_locked(); g_fg.on = on != 0; g_fg.mult = multiplier; g_fg.target = target_rate; g_fg.flow = flow_pct; pthread_mutex_unlock(&g_fgmu);
-    nxhost_framegen_set(on, multiplier, target_rate, flow_pct);
+    pthread_mutex_lock(&g_fgmu); fg_init_locked(); g_fg.on = on != 0; g_fg.mult = multiplier; g_fg.target = target_rate; g_fg.flow = flow_pct;
+    nxhost_framegen_set(on, multiplier, target_rate, flow_pct);   // under g_fgmu, as apply: the two set in the order they took the lock
+    pthread_mutex_unlock(&g_fgmu);
 }
 static int fg_line(const vka_ctlenv_line *l) {   // under g_fgmu: 1 = a frame generation setting, taken into g_fg ("env KEY=": the setting's default)
     int *f = !strcmp(l->key, "DM_LSFG") ? &g_fg.on : !strcmp(l->key, "DM_LSFG_MULT") ? &g_fg.mult : !strcmp(l->key, "DM_LSFG_TARGET") ? &g_fg.target
@@ -119,10 +125,10 @@ static void apply(void) {
                          : "not in the live table: live where its reader uses vka_env_str, VKA_ENV or VKA_ENV_STR; a getenv reader takes it at the next start";
         VLOG("ctl: env %s=%s applied at frame %llu (%s)", p[i].key, p[i].val, (unsigned long long)vka_frame(), kind);
     }
-    int on = g_fg.on, mult = g_fg.mult, target = g_fg.target, flow = g_fg.flow;
+    // set under g_fgmu (it only stores atomics and logs): a panel request between unlocking and setting would otherwise be overwritten with these older settings
+    if (lsfg) nxhost_framegen_set(g_fg.on, g_fg.mult, g_fg.target, g_fg.flow);
     pthread_mutex_unlock(&g_fgmu);
     atomic_fetch_add(&vka_env_gen, 1);   // the present reads DM_VK_PRETRANSFORM through VKA_ENV and makes a new swapchain when it changed (vka_present.c)
-    if (lsfg) nxhost_framegen_set(on, mult, target, flow);
 }
 void vka_ctl_sub(void) {   // gpb_sub_begin: the submit lock is held, no submission is being recorded
     if (!atomic_load_explicit(&g_pending, memory_order_relaxed) || vka_frame() == atomic_load(&g_pend_frame)) return;

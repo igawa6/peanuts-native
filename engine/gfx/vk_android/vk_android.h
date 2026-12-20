@@ -34,6 +34,8 @@ __attribute__((visibility("default"))) int nxhost_fps(float *out, int n);
 __attribute__((visibility("default"))) void nxhost_framegen_set(int on, int multiplier, int target_rate, int flow_pct);
 // The in-game panel's settings: nxhost_framegen_set, and kept by live control (vka_ctl.c) so that a DM_LSFG* control line changes only the settings it names
 __attribute__((visibility("default"))) void nxhost_framegen_request(int on, int multiplier, int target_rate, int flow_pct);
+// A switch as live control sees it (vka_ctl.c: an "env KEY=VALUE" line sets it here, never in the process environment): 1 = set and not empty, out holds it
+__attribute__((visibility("default"))) int nxhost_env_str(const char *key, char *out, size_t n);
 __attribute__((visibility("default"))) int nxhost_framegen_status(char *buf, int n);
 __attribute__((visibility("default"))) int nxhost_framegen_enabled(void);   // requested state, independent of rendering warm-up
 // Where the letterboxed picture sits in the window's free space, never scaled or cropped: x 0 = left, 1 = right; y 0 = top, 1 = bottom (as the user sees it); 0.5 = centred,
