@@ -54,7 +54,8 @@ class SettingsAndFeedUi(unittest.TestCase):
         self.assertNotIn('PnkFeedClient.readCachedSnapshot(a)', kits)
         self.assertNotIn('PnkStore.listInstalled(a)', kits)
         self.assertNotIn('PnkMigration.hasPendingLegacyMigration(a)', kits)
-        self.assertIn('if (Kits.remote() && KitsAhead.running()) progress(a, legacyAfter[0]);', kits)
+        self.assertIn('if (Kits.remote()) {', kits)
+        self.assertIn('if (KitsAhead.running()) progress(a, after[0]);', kits)
         self.assertIn('Use a legacy .zip kit', kits)
         self.assertIn('inFlightEntries', kits)
 

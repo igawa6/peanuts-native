@@ -515,9 +515,9 @@ final class KitsUi {
                 + "Mod kits, which convert a whole mod such as CTGP Deluxe, stay available separately.");
         android.app.AlertDialog[] dialogRef = new android.app.AlertDialog[1];
         pnkFeedRows(a, wrap, dialogRef, changed);
-        Runnable[] legacyAfter = new Runnable[1];
+        Runnable[] after = new Runnable[1];
         if (Kits.remote()) {
-            legacyRemoteRows(a, wrap, changed, legacyAfter);
+            legacyRemoteRows(a, wrap, changed, after);
         } else {
             PUi.Setting file = new PUi.Setting(a, "", "Use a legacy .zip kit", Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pick(a, null)))
                     .value("A legacy .zip kit downloaded on another device").chevron(a);
@@ -526,7 +526,9 @@ final class KitsUi {
             wrap.row(file.view);
         }
         dialogRef[0] = PUi.sheet(a, "Build kits", wrap).setPositiveButton("Done", null).show();
-        if (Kits.remote() && KitsAhead.running()) progress(a, legacyAfter[0]);   // a download goes on: its dialog again, as it is now
+        if (Kits.remote()) {
+            if (KitsAhead.running()) progress(a, after[0]);   // a download goes on: its dialog again, as it is now
+        }
     }
 
     private static void pnkFeedRows(Activity a, Sheet.Body wrap, android.app.AlertDialog[] dialogRef, Runnable changed) {
