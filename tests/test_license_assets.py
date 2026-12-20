@@ -9,6 +9,7 @@ ASSETS = REPO / 'app/src/main/assets/licenses'
 # asset name -> the licence file it copies
 COPIES = {
     'zerofg-Apache-2.0.txt': 'third_party/zerofg/LICENSE',
+    'mbedtls-Apache-2.0.txt': 'third_party/mbedtls/LICENSE',   # (both of Mbed TLS's texts, Apache-2.0 and GPL-2.0-or-later, as its LICENSE holds them)
 }
 
 

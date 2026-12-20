@@ -104,7 +104,7 @@ what changed, if anything:
 - [libadrenotools](https://github.com/bylaws/libadrenotools) with liblinkernsbypass, which load a custom GPU driver: "Copyright (c) 2021, Billy Laws", BSD-2-Clause
   ([third_party/libadrenotools/LICENSE](../third_party/libadrenotools/LICENSE) and `lib/linkernsbypass/LICENSE`).
 - [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.8, online play's TLS: "Copyright The Mbed TLS Contributors", Apache-2.0 or GPL-2.0-or-later
-  ([third_party/mbedtls/LICENSE](../third_party/mbedtls/LICENSE) holds both texts).
+  ([third_party/mbedtls/LICENSE](../third_party/mbedtls/LICENSE) holds both texts; the APK carries that file as `assets/licenses/mbedtls-Apache-2.0.txt`).
 - [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) 1.4.363: "Copyright 2015-2026 The Khronos Group Inc.", Apache-2.0 or MIT
   ([third_party/vulkan-headers/LICENSE.md](../third_party/vulkan-headers/LICENSE.md)).
 - In the companion runtime: [unordered_dense](https://github.com/martinus/unordered_dense) 4.8.1 ("Copyright (c) 2022 Martin Leitner-Ankerl", MIT, the notice at the
