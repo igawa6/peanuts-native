@@ -124,7 +124,14 @@ static int lsfg_debug(lsfg_dbg_img *out, int max) { return lsfg_chain_debug_imag
 static const vka_fg_backend LSFG = {"lsfg", NFG, 1, lsfg_load, lsfg_build, NULL, lsfg_input, lsfg_record, lsfg_free, lsfg_debug};
 
 // The backend, picked once when frame generation first runs (DM_FG_BACKEND, vka_fg_backend.h); one log line says which and why
-static const vka_fg_backend *const BACKENDS[VKA_FG_NBACKENDS] = {[VKA_FG_LSFG] = &LSFG};
+#ifdef NX_ZEROFG
+extern const vka_fg_backend vka_fg_zerofg;   // vka_fg_zerofg.c
+#endif
+static const vka_fg_backend *const BACKENDS[VKA_FG_NBACKENDS] = {[VKA_FG_LSFG] = &LSFG,
+#ifdef NX_ZEROFG
+    [VKA_FG_ZEROFG] = &vka_fg_zerofg,
+#endif
+};
 static int load(void) {
     if (F.state) return F.state > 0;
     const char *e = getenv("DM_FG_BACKEND");
