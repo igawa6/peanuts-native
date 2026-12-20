@@ -124,7 +124,7 @@ public final class EditorModel {
 
     /** A button of the player's own (extra1, extra2 ...) pressing presses, at (x, y); its index, or -1 at the host's limit or with nothing to press */
     public int add(java.util.List<String> presses, float x, float y) {
-        if (presses == null || presses.isEmpty() || hostCount() >= ControlsDoc.HOST_MAX) return -1;
+        if (presses == null || presses.isEmpty() || ShoulderWheel.slots(controls) >= ControlsDoc.HOST_MAX) return -1;
         int k = 1;
         while (index("extra" + k) >= 0) k++;
         ControlsDoc.Control c = ControlsDoc.control("extra" + k, clamp01(x), clamp01(y));
@@ -146,12 +146,25 @@ public final class EditorModel {
         ControlsDoc.Control c = controls.get(i);
         if (!ControlsDoc.BUTTON.equals(c.kind) || presses == null || presses.isEmpty()) return;
         c.presses = new java.util.ArrayList<>(presses);
+        if (!ShoulderWheel.eligible(presses)) { c.wheel = ShoulderWheel.Mode.NORMAL; c.wheelRange = 100; }
+    }
+
+    /** An existing control or a new button (-1). Check the whole proposed change before creating an undo step. */
+    public int buttonSlots(int i, ShoulderWheel.Mode mode) {
+        return ShoulderWheel.slots(controls, i, mode);
+    }
+
+    public void setWheel(int i, ShoulderWheel.Mode mode, int range) {
+        ControlsDoc.Control c = controls.get(i);
+        if (!ShoulderWheel.eligible(c.presses) || buttonSlots(i, mode) > ControlsDoc.HOST_MAX) return;
+        c.wheel = mode;
+        c.wheelRange = mode == ShoulderWheel.Mode.NORMAL ? 100 : Math.max(70, Math.min(140, range));
     }
 
     /** Control i as the default has it (its place, size, presses and mode, shown); an added button keeps its place at size 1 */
     public void reset(int i, boolean landscape) {
         ControlsDoc.Control c = controls.get(i), d = Defaults.control(c.id, landscape, defaultBand);
-        if (d == null) { c.size = 1; c.shown = true; return; }
+        if (d == null) { c.size = 1; c.shown = true; c.wheel = ShoulderWheel.Mode.NORMAL; c.wheelRange = 100; return; }
         controls.set(i, d);
     }
 

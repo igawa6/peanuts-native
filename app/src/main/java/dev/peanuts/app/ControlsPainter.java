@@ -14,6 +14,7 @@ import android.graphics.Typeface;
 import java.util.Map;
 
 import dev.peanuts.touch.Colors;
+import dev.peanuts.touch.ShoulderWheel;
 import dev.peanuts.touch.SkinZip;
 
 /**
@@ -63,6 +64,51 @@ final class ControlsPainter {
     }
 
     private Bitmap pic(String slot) { return skin == null ? null : skin.get(slot); }
+
+    private final boolean[] wheelDirections = new boolean[4];
+    private static final String[] FACE_IDS = {"x", "a", "b", "y"};
+
+    /** Distinguish copies of the same shoulder even before a finger lands on one. */
+    void wheelMark(Canvas c, ShoulderWheel.Mode mode, float x, float y, float r) {
+        x += 0.70f * r; y -= 0.55f * r;
+        base(Colors.NONE, false);
+        fill.setColor(argb(0.9f * clear(), DARK_INK));
+        c.drawCircle(x, y, 0.32f * r, fill);
+        c.drawCircle(x, y, 0.32f * r, edge);
+        if (mode == ShoulderWheel.Mode.ACTION) {
+            fill.clearShadowLayer();
+            fill.setColor(argb(clear(), 0xFFFFFF));
+            for (int k = 0; k < 4; k++)
+                c.drawCircle(x + ShoulderWheel.DX[k] * r * 0.15f, y + ShoulderWheel.DY[k] * r * 0.15f, r * 0.065f, fill);
+        } else {
+            String mark = mode == ShoulderWheel.Mode.DPAD ? "+" : mode == ShoulderWheel.Mode.LEFT ? "L" : "R";
+            label(c, x, y, 0.48f * r, mark, false, false, Colors.NONE);
+        }
+    }
+
+    void wheel(Canvas c, ShoulderWheel.Gesture g, int rgb) {
+        float r = g.radius;
+        if (g.mode.stick()) {
+            stick(c, g.mode == ShoulderWheel.Mode.LEFT ? "stick_l" : "stick_r", g.x, g.y, r, g.dx, -g.dy, rgb);
+        } else if (g.mode == ShoulderWheel.Mode.DPAD) {
+            for (int k = 0; k < 4; k++) wheelDirections[k] = k == g.pick;
+            dpad(c, g.x, g.y, 1.25f * r, wheelDirections, rgb, false);
+        } else {
+            base(Colors.NONE, false);
+            c.drawCircle(g.x, g.y, 1.4f * r, fill);
+            c.drawCircle(g.x, g.y, 1.4f * r, edge);
+            for (int k = 0; k < 4; k++) {
+                float x = g.x + ShoulderWheel.DX[k] * r, y = g.y + ShoulderWheel.DY[k] * r;
+                boolean selected = k == g.pick;
+                button(c, FACE_IDS[k], x, y, r * (selected ? 0.39f : 0.33f), ShoulderWheel.FACES[k], false, selected, rgb);
+                if (selected) {
+                    bar.setColor(argb(clear(), 0xFFD23C));
+                    bar.setStrokeWidth(Math.max(2 * dp, r * 0.04f));
+                    c.drawCircle(x, y, 0.42f * r, bar);
+                }
+            }
+        }
+    }
 
     /** A skin's picture fitted into w x h around (x, y), its proportions kept; lit: brighter (pressed, with no picture of its own for that) */
     private void picture(Canvas c, Bitmap b, float x, float y, float w, float h, boolean lit) {

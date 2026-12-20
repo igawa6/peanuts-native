@@ -36,6 +36,9 @@ import dev.peanuts.touch.GameLayouts;
 import dev.peanuts.touch.KitLayouts;
 import dev.peanuts.touch.LegacyLayout;
 import dev.peanuts.touch.Presets;
+import dev.peanuts.touch.ShoulderWheel;
+import dev.peanuts.touch.ShoulderWheel.Mode;
+import dev.peanuts.ui.Sheet;
 
 /**
  * The on-screen controls over the game's SurfaceView: a virtual Pro Controller drawn by the launcher and driven by the host. The view places each control from the
@@ -145,11 +148,14 @@ final class TouchControls extends View {
     /** Run when the preview (no game, no editor) is tapped: Settings' page opens the full-screen editor */
     Runnable onTap;
     private final RectF bar = new RectF(), slider = new RectF();   // the control bar of the control tapped (editor.selected)
-    private final RectF[] barBtn = new RectF[8];
-    private static final String[] BAR = {"−", "+", "Hide", "Reset", "Cancel", "OK", "Mode", "Look"};   // Mode: a stick's, named by the mode it has; the D-pad's style
+    private static final String[] BAR = {"−", "+", "Hide", "Reset", "Cancel", "OK", "Mode", "Look", "Wheel"};
+    private final RectF[] barBtn = new RectF[BAR.length];
     private final DashPathEffect dash = new DashPathEffect(new float[] {6 * getResources().getDisplayMetrics().density, 4 * getResources().getDisplayMetrics().density}, 0);
 
     private final long[] pressed = new long[ALL], prev = new long[ALL];
+    private final ShoulderWheel wheels;
+    private final Runnable wheelTick = this::finishWheels;
+    private boolean hasWheels;
     private final float[] sticks = new float[4];
     private int toggleId = -1;
     private boolean toggleLong;
@@ -168,6 +174,13 @@ final class TouchControls extends View {
         super(c);
         this.input = input;
         this.host = host;
+        wheels = new ShoulderWheel((event, id, x, y) -> {
+            if (input) Native.touch2(switch (event) {
+                case DOWN -> MotionEvent.ACTION_POINTER_DOWN;
+                case MOVE -> MotionEvent.ACTION_MOVE;
+                case UP -> MotionEvent.ACTION_POINTER_UP;
+            }, id, x, y, 0);
+        });
         readPrefs();
         rule.wake(android.os.SystemClock.uptimeMillis());
         shown = !host || prefs().getBoolean("shown", true);   // the preview shows the controls even when they were hidden in a game
@@ -329,6 +342,7 @@ final class TouchControls extends View {
     }
 
     private void apply() {
+        if (!active() || editing) cancelWheels();
         if (input) Native.touchControlsEnable(active() && !editing);   // off: every touch in the picture is the game's touchscreen
         scheduleHide();
         Arrays.fill(pressed, 0); Arrays.fill(prev, 0); Arrays.fill(sticks, 0);
@@ -464,10 +478,14 @@ final class TouchControls extends View {
             f[6 * i] = kind[i]; f[6 * i + 1] = buttons[i]; f[6 * i + 2] = stick[i];
             f[6 * i + 3] = cx[i] / w - (kind[i] == STICK && smode[stick[i]] != StickFloat.FIXED ? PARK : 0); f[6 * i + 4] = cy[i] / h; f[6 * i + 5] = r[i] / h;
         }
-        int kept = input ? Native.touchControlsSet(f) : host ? -1 : nHost;   // without a host nothing is handed over, and everything is drawn
+        removeCallbacks(wheelTick);
+        hasWheels = false;
+        for (int i = 0; i < nHost; i++) if (list.get(src[i]).wheel != Mode.NORMAL) hasWheels = true;
+        f = wheels.configure(list, f, w, h);
+        int kept = input ? Native.touchControlsSet(f) : host ? -1 : f.length / 6;
         Arrays.fill(floatId, -1);   // a new layout: the host let go of every pointer
         boolean was = available;
-        available = kept == nHost;
+        available = kept == f.length / 6;
         if (!available && was != available) note("on-screen controls: this host takes no layout (" + kept + "): not drawn");
         if (!editing) note(String.format(java.util.Locale.ROOT, "on-screen controls: %d in a %dx%d view (%.1f dp high, %.2f px a unit, screen %s, %s), picture x %.3f y %.3f, size %.2f, opacity %.2f, %s",
                 n, w, h, h / dp, u, prof, source, picX, picY, scale, opacity, active() ? "shown" : "hidden")
@@ -516,6 +534,73 @@ final class TouchControls extends View {
                     if (!got.isEmpty()) done.accept(got);
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    private static final int[] TRAVEL = {70, 85, 100, 120, 140};
+
+    /** A single shoulder, either new (-1) or selected on the bar. Cancel leaves no new button. */
+    private void wheelDialog(int index, List<String> keys) {
+        EditorModel session = editor;
+        if (session == null) return;
+        Context ctx = getContext();
+        Mode current = index < 0 ? Mode.NORMAL : session.get(index).wheel;
+        int[] travel = {index < 0 ? 100 : session.get(index).wheelRange};
+        Sheet.Body body = new Sheet.Body(ctx);
+        RadioGroup group = body.group(new RadioGroup(ctx));
+        Mode[] options = {Mode.NORMAL, Mode.DPAD, Mode.LEFT, Mode.ACTION};
+        for (Mode option : options) {
+            RadioButton b = new RadioButton(ctx);
+            b.setId(View.generateViewId());
+            b.setText(option.stick() ? "Stick" : option.label);
+            group.addView(b);
+            if (option == current || option.stick() && current.stick()) group.check(b.getId());
+        }
+        Mode[] stick = {current == Mode.RIGHT ? Mode.RIGHT : Mode.LEFT};
+        View side = body.under(Sheet.tabs(ctx, new String[]{"Left stick", "Right stick"}, stick[0] == Mode.LEFT ? 0 : 1,
+                k -> stick[0] = k == 0 ? Mode.LEFT : Mode.RIGHT));
+        TextView hint = body.note("");
+        int nearest = 0;
+        for (int k = 1; k < TRAVEL.length; k++)
+            if (Math.abs(TRAVEL[k] - travel[0]) < Math.abs(TRAVEL[nearest] - travel[0])) nearest = k;
+        View range = body.group(Sheet.slider(ctx, "Swipe range", new String[]{"70 %", "85 %", "100 %", "120 %", "140 %"},
+                nearest, "Short", "Long", k -> travel[0] = TRAVEL[k]));
+        Mode[] mode = {current};
+        RadioGroup.OnCheckedChangeListener choose = (g, id) -> {
+            Mode m = options[g.indexOfChild(g.findViewById(id))];
+            mode[0] = m;
+            side.setVisibility(m.stick() ? VISIBLE : GONE);
+            range.setVisibility(m == Mode.NORMAL ? GONE : VISIBLE);
+            hint.setText(switch (m) {
+                case NORMAL -> "Hold the shoulder button on its own.";
+                case DPAD -> "Slide to hold a direction. Slide back to release the direction.";
+                case ACTION -> "Slide up for X, left for Y, right for A or down for B. Lift to press it with the shoulder, or slide back to cancel.";
+                default -> "Slide in any direction to tilt the stick while holding the shoulder.";
+            });
+        };
+        group.setOnCheckedChangeListener(choose);
+        choose.onCheckedChanged(group, group.getCheckedRadioButtonId());
+        new Sheet(ctx).setTitle(keys.get(0).toUpperCase(java.util.Locale.ROOT) + " button").setView(body)
+                .setNegativeButton("Cancel", null).setPositiveButton("OK", (d, w) -> {
+                    if (editor != session || index >= 0 && session.selected() != index) return;
+                    configureButton(index, keys, mode[0].stick() ? stick[0] : mode[0], travel[0]);
+                }).show();
+    }
+
+    private void configureButton(int index, List<String> keys, Mode mode, int range) {
+        if (editor == null) return;
+        int slots = editor.buttonSlots(index, mode);
+        if (slots > ControlsDoc.HOST_MAX) {
+            android.widget.Toast.makeText(getContext(), ShoulderWheel.shortage(slots), android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (index < 0) {
+            editor.begin();
+            index = editor.add(keys, 0.5f, 0.5f);
+            if (index < 0) { editor.undo(); return; }
+            note("on-screen controls: a button of your own pressing " + keys);
+        }
+        editor.setWheel(index, mode, range);
+        relayout(); saveEdits();
     }
 
     // ---- The player's layout, kept per screen shape ----
@@ -854,6 +939,14 @@ final class TouchControls extends View {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN)
                 for (int k = 0; k < tool.length; k++) if (tool[k] != null && tool[k].contains(e.getX(), e.getY())) { toolTap(k); return true; }
             long before = 0; for (int k = 0; k < n; k++) before |= pressed[k];
+            if (hasWheels) {
+                int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) wheelDown(e, e.getActionIndex());
+                else if (action == MotionEvent.ACTION_MOVE) {
+                    for (int i = 0; i < e.getPointerCount(); i++) wheelMotion(e, i, false);
+                } else if (action == MotionEvent.ACTION_CANCEL) cancelWheels();
+                else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) wheelMotion(e, e.getActionIndex(), true);
+            }
             light(e);
             long now = 0; for (int k = 0; k < n; k++) now |= pressed[k];
             if ((now & ~before) != 0 && haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -952,6 +1045,7 @@ final class TouchControls extends View {
                 else pressesDialog(name(editor.get(s)), editor.get(s).presses, got -> { if (editor.barOpen()) { editor.setPresses(s, got); relayout(); saveEdits(); } });
                 break;
             case 7: lookDialog(s); break;
+            case 8: wheelDialog(s, editor.get(s).presses); break;
             default: editor.okBar();
         }
         relayout(); saveEdits();
@@ -1010,7 +1104,11 @@ final class TouchControls extends View {
         for (int i = 0; i < editor.controls().size(); i++) at.add(i);
         String[] names = new String[at.size()];
         boolean[] on = new boolean[at.size()];
-        for (int k = 0; k < at.size(); k++) { names[k] = name(editor.get(at.get(k))); on[k] = editor.get(at.get(k)).shown; }
+        for (int k = 0; k < at.size(); k++) {
+            ControlsDoc.Control ctl = editor.get(at.get(k));
+            names[k] = name(ctl) + (ctl.wheel == Mode.NORMAL ? "" : " / " + ctl.wheel.label);
+            on[k] = ctl.shown;
+        }
         boolean[] begun = {false};
         Runnable step = () -> { if (!begun[0]) { begun[0] = true; editor.begin(); } };
         dev.peanuts.ui.Sheet b = new dev.peanuts.ui.Sheet(getContext());
@@ -1021,10 +1119,8 @@ final class TouchControls extends View {
                 .setOnDismissListener(d -> { if (closed != null) closed.run(); });
         if (closed == null)   // in the editor: a button of your own, in the middle, pressing what you pick
             b.setNegativeButton("Add a button", (d, w) -> pressesDialog("Add a button", null, got -> {
-                editor.begin();
-                if (editor.add(got, 0.5f, 0.5f) < 0) { editor.undo(); android.widget.Toast.makeText(getContext(), "A screen takes at most " + ControlsDoc.HOST_MAX + " buttons, sticks and D-pads", android.widget.Toast.LENGTH_LONG).show(); return; }
-                relayout(); saveEdits();
-                note("on-screen controls: a button of your own pressing " + got);
+                if (ShoulderWheel.eligible(got)) wheelDialog(-1, got);
+                else configureButton(-1, got, Mode.NORMAL, 100);
             }));
         b.show();
     }
@@ -1039,6 +1135,7 @@ final class TouchControls extends View {
     private void toolTap(int k) {
         if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if (k == T_SCOPE && !host) {   // Settings' editor (a game's page too, which edits that game's layout): Try, and back to moving
+            cancelWheels();
             trying = !trying; editor.okBar(); Arrays.fill(pressed, 0); Arrays.fill(sticks, 0);
         } else if (k == T_SCOPE) layoutsDialog();   // in a game: the layout for all games, or one of the game's own (Presets)
         else if (k == T_UNDO) { if (editor.undo()) { relayout(); saveEdits(); } }
@@ -1114,6 +1211,61 @@ final class TouchControls extends View {
 
     private boolean onToggle(float x, float y) { float dx = x - tx, dy = y - ty, g = tr * 2.4f; return button && visible() && dx * dx + dy * dy <= g * g; }   // 24 units: a 48 dp target
 
+    private boolean wheelDown(MotionEvent e, int i) {
+        float x = e.getX(i), y = e.getY(i);
+        int j = StickFloat.hit(nHost, kind, cx, cy, r, x, y);
+        if (j < 0 || Math.hypot(x - cx[j], y - cy[j]) > r[j]) return false;
+        ControlsDoc.Control c = list.get(src[j]);
+        if (c.wheel == Mode.NORMAL) return false;
+        float reach = Math.max(44 * unit(), 2 * r[j]) * c.wheelRange / 100f;
+        if (!wheels.down(j, c.wheel, e.getPointerId(i), x, y, reach, getWidth(), getHeight())) return false;
+        invalidate();
+        return true;
+    }
+
+    private boolean wheelMotion(MotionEvent e, int i, boolean up) {
+        ShoulderWheel.Gesture g = wheels.finger(e.getPointerId(i));
+        if (g == null) return false;
+        if (up) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && (e.getFlags() & MotionEvent.FLAG_CANCELED) != 0) wheels.release(g);
+            else wheels.up(g, e.getX(i), e.getY(i), android.os.SystemClock.uptimeMillis());
+            finishWheels();
+        } else {
+            int before = g.pick;
+            wheels.move(g, e.getX(i), e.getY(i));
+            if (haptics && g.pick >= 0 && g.pick != before) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
+        invalidate();
+        return true;
+    }
+
+    private void finishWheels() {
+        removeCallbacks(wheelTick);
+        long now = android.os.SystemClock.uptimeMillis(), next = wheels.tick(now);
+        if (next != 0) postDelayed(wheelTick, next - now);
+        if (input && !editing) poll(null);
+        invalidate();
+    }
+
+    void cancelWheels() {
+        removeCallbacks(wheelTick);
+        wheels.cancel();
+        if (hasWheels) {
+            if (input && !editing) poll(null);
+            invalidate();
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (!focus) cancelWheels();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelWheels();
+        super.onDetachedFromWindow();
+    }
+
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (editing) return editTouch(e);
         if (!host) {   // Settings' preview: its page does not scroll while a finger is on it; a tap opens the editor full screen (onTap)
@@ -1158,6 +1310,7 @@ final class TouchControls extends View {
                     invalidate();
                     break;
                 }
+                if (hasWheels && active() && wheelDown(e, i)) break;
                 int fs = (smode[0] != StickFloat.FIXED || smode[1] != StickFloat.FIXED) && active()   // inactive: the touchscreen's; Hidden and Swipe: a stick takes its half
                         ? StickFloat.pick(n, kind, stick, cx, cy, r, floatId, e.getX(i), e.getY(i), smode, getWidth() / 2f) : -1;
                 if (fs >= 0 && onPicture(e.getX(i), e.getY(i)) && StickFloat.hit(n, kind, cx, cy, r, e.getX(i), e.getY(i)) != fs) fs = -1;   // on the picture: only a stick put there (the host has it parked)
@@ -1172,7 +1325,11 @@ final class TouchControls extends View {
                 break;
             }
             case MotionEvent.ACTION_MOVE:
-                for (int i = 0; i < e.getPointerCount(); i++) if (e.getPointerId(i) != toggleId && !dropped.contains(e.getPointerId(i)) && !ownPtr.containsKey(e.getPointerId(i))) send(act, e.getPointerId(i), e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
+                for (int i = 0; i < e.getPointerCount(); i++) {
+                    int id = e.getPointerId(i);
+                    if (id == toggleId || dropped.contains(id) || ownPtr.containsKey(id) || hasWheels && wheelMotion(e, i, false)) continue;
+                    send(act, id, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
+                }
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
@@ -1195,11 +1352,12 @@ final class TouchControls extends View {
                     scheduleHide();
                     return true;
                 }
-                send(act, id, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
+                if (!hasWheels || !wheelMotion(e, i, true)) send(act, id, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
                 scheduleHide();
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
+                cancelWheels();
                 dropped.clear(); ownPtr.clear(); Arrays.fill(held, false);
                 toggleId = -1;
                 removeCallbacks(longPress);
@@ -1226,7 +1384,7 @@ final class TouchControls extends View {
             tiltSaid[s] = true;
             note(String.format(java.util.Locale.ROOT, "on-screen controls: %s stick (%s) tilted %.2f %.2f", s == 1 ? "right" : "left", StickFloat.MODES[smode[s]], sticks[2 * s], sticks[2 * s + 1]));
         }
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < nHost; i++) {
             if (pressed[i] != prev[i]) changed = true;
             if ((pressed[i] & ~prev[i]) != 0) tick = true;
             prev[i] = pressed[i];
@@ -1246,6 +1404,10 @@ final class TouchControls extends View {
         if (act == MotionEvent.ACTION_CANCEL) return;
         for (int p = 0; p < e.getPointerCount(); p++) {
             if ((act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_POINTER_UP) && p == e.getActionIndex()) continue;
+            if (trying && hasWheels) {
+                ShoulderWheel.Gesture g = wheels.finger(e.getPointerId(p));
+                if (g != null) { pressed[g.control] = buttons[g.control]; continue; }
+            }
             int j = EditorModel.hit(cx, cy, r, n, e.getX(p), e.getY(p), 0);
             if (j < 0) continue;
             if (j >= nHost) { held[j] = true; continue; }   // Home or Capture
@@ -1321,7 +1483,18 @@ final class TouchControls extends View {
                 for (int k = 0; k < 4; k++) dir[k] = (pressed[i] & dirs[k]) != 0;
                 painter.dpad(c, cx[i], cy[i], r[i], dir, rgb, ControlsDoc.CROSS.equals(list.get(src[i]).style));
             } else if (kind[i] == HOME || kind[i] == CAPTURE) painter.icon(c, cx[i], cy[i], r[i], kind[i] == HOME, held[i], rgb);
-            else painter.button(c, list.get(src[i]).id, cx[i], cy[i], r[i], label[i], shape[i] == SHAPE_SHOULDER, pressed[i] != 0, rgb);
+            else {
+                painter.button(c, list.get(src[i]).id, cx[i], cy[i], r[i], label[i], shape[i] == SHAPE_SHOULDER, pressed[i] != 0, rgb);
+                if (ct.wheel != Mode.NORMAL) painter.wheelMark(c, ct.wheel, cx[i], cy[i], r[i]);
+            }
+        }
+        if (hasWheels) for (int i = 0; i < nHost; i++) {
+            ShoulderWheel.Gesture g = wheels.at(i);
+            if (g == null) continue;
+            ControlsDoc.Control ct = list.get(src[i]);
+            painter.opacity = Float.isNaN(ct.opacity) ? opacity : ct.opacity;
+            int rgb = ct.color != null ? Colors.rgb(ct.color) : Colors.fill(doc.look, ct.id, accent);
+            painter.wheel(c, g, rgb);
         }
     }
 
@@ -1399,7 +1572,8 @@ final class TouchControls extends View {
         int w = getWidth(), h = getHeight();
         ControlsDoc.Control ctl = editor.get(editor.selected());
         float m = 14 * u, pad = 8 * u, rowH = 34 * u, gap = 8 * u;
-        float bw = Math.min(w - 2 * m, 460 * u), bh = 3 * pad + 2 * rowH, left = (w - bw) / 2, top = ctl.y * h > h / 2f ? m : h - m - bh;
+        boolean shoulder = ShoulderWheel.eligible(ctl.presses);
+        float bw = Math.min(w - 2 * m, (shoulder ? 530 : 460) * u), bh = 3 * pad + 2 * rowH, left = (w - bw) / 2, top = ctl.y * h > h / 2f ? m : h - m - bh;
         bar.set(left, top, left + bw, top + bh);
         fill.setColor(Color.argb(225, 30, 30, 30));
         c.drawRoundRect(bar, 10 * u, 10 * u, fill);
@@ -1421,6 +1595,8 @@ final class TouchControls extends View {
         c.drawCircle(tx0, slider.centerY(), 10 * u, fill);
         boolean st = ControlsDoc.STICK.equals(ctl.kind), bt = ControlsDoc.BUTTON.equals(ctl.kind), dp = ControlsDoc.DPAD.equals(ctl.kind);   // a stick's bar has
         int[] row = st || bt || dp ? new int[] {6, 7, 2, 3, 4, 5} : new int[] {7, 2, 3, 4, 5};   // its Mode first (a tap: the next), a button's Presses, the D-pad's style
+        if (shoulder) row = new int[] {8, 6, 7, 2, 3, 4, 5};
+        else barBtn[8].setEmpty();
         float y2 = y1 + rowH + pad, bwn = (bw - 2 * pad - (row.length - 1) * gap) / row.length;
         if (!st && !bt && !dp) barBtn[6].setEmpty();
         for (int k = 0; k < row.length; k++) {

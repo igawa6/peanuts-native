@@ -271,7 +271,8 @@ class Wiring(unittest.TestCase):
         game = (VIEW.parent / 'GameActivity.java').read_text(encoding='utf-8')
         # the host gets its own controls only: Home and Capture are drawn after them and handled in the launcher
         self.assertIn('float[] f = new float[nHost * 6];', t)
-        self.assertIn('available = kept == nHost;', t)
+        self.assertIn('f = wheels.configure(list, f, w, h);', t)
+        self.assertIn('available = kept == f.length / 6;', t)  # includes the shared wheel targets
         self.assertIn('controls.onHome = () -> InGamePanel.toggle(this, false);', game)
         self.assertIn('controls.onCapture = () -> GameCapture.take(this, surface, controls.pictureRect(),', game)
         cap = (VIEW.parent / 'GameCapture.java').read_text(encoding='utf-8')
@@ -280,7 +281,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('float sx = frame.width() / (float) surface.getWidth()', cap)
         # Presses and Add a button go through the editor model (its limit of 24 for the host)
         self.assertIn('editor.setPresses(s, got);', t)
-        self.assertIn('if (editor.add(got, 0.5f, 0.5f) < 0)', t)
+        self.assertIn('if (ShoulderWheel.eligible(got)) wheelDialog(-1, got);', t)
+        self.assertIn('index = editor.add(keys, 0.5f, 0.5f);', t)
 
     def test_snapshots_from_the_code_before(self):
         head = SNAPSHOTS.read_text(encoding='utf-8').splitlines()[0]
@@ -298,7 +300,8 @@ class TouchJvm(unittest.TestCase):
             src = [str(p) for p in sorted(TOUCH.glob('*.java'))] + [str(JSON)] + [str(p) for p in sorted(TESTS.glob('*.java'))]
             c = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d, *src], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
-            for name, args in (('ControlsDocJvmTest', []), ('LegacyLayoutJvmTest', [str(SNAPSHOTS)]), ('EditorModelJvmTest', []), ('ControllerSettingsJvmTest', []), ('GameLayoutsJvmTest', []), ('ColorsJvmTest', []), ('AutoHideJvmTest', []), ('OverlayImportJvmTest', []), ('Armsx2ImportJvmTest', []), ('PncJvmTest', []), ('PncRoundTripJvmTest', []), ('PresetsJvmTest', []), ('KitLayoutsJvmTest', []), ('SkinZipJvmTest', [])):
+            for name, args in (('ControlsDocJvmTest', []), ('LegacyLayoutJvmTest', [str(SNAPSHOTS)]), ('EditorModelJvmTest', []), ('ControllerSettingsJvmTest', []), ('GameLayoutsJvmTest', []), ('ColorsJvmTest', []), ('AutoHideJvmTest', []), ('OverlayImportJvmTest', []), ('Armsx2ImportJvmTest', []), ('PncJvmTest', []), ('PncRoundTripJvmTest', []), ('PresetsJvmTest', []), ('KitLayoutsJvmTest', []), ('SkinZipJvmTest', []),
+                               ('ShoulderWheelJvmTest', [])):
                 with self.subTest(name):
                     r = subprocess.run(['java', '-cp', d, 'dev.peanuts.touch.' + name, *args], capture_output=True, text=True)
                     self.assertEqual(r.returncode, 0, r.stderr)
