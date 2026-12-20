@@ -1,4 +1,5 @@
 # Tales of Vesperia: Definitive Edition
+<!-- games table row: build=1.0.2 (v131072) | sdk=5.4.0 | engine=not identified -->
 
 Switch update 1.0.2 (v131072), SDK 5.4.0, NVN graphics. Modules: `main` and `sdk`. The engine is not identified.
 

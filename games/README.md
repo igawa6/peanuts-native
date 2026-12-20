@@ -300,7 +300,6 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | [Super Smash Bros. Ultimate](01006A800016E000/README.md) | `01006A800016E000` | 13.0.5 | 8.2.1 | Bandai Namco / Sora's engine | NVN |
 | [Taiko Risshiden V DX](0100346017304000/README.md) | `0100346017304000` | 1.1.1 | 12.3.3 | Koei Tecmo's KTGL | NVN |
 | [Tales of Eternia Remastered](010006E0230AC000/README.md) | `010006E0230AC000` | 2.1.0 (v131072) | 21.4.4 | Unity 6000.0.66f2 IL2CPP, CRIWARE | NVN |
-| [Tales of Vesperia: Definitive Edition](01002C0008E52000/README.md) | `01002C0008E52000` | 1.0.2 (v131072) | 5.4.0 | not identified | NVN |
 | [Team Sonic Racing](010092B0091D0000/README.md) | `010092B0091D0000` | 1.0.3 | 5.6.0 | Sumo Digital's engine, Wwise | NVN |
 | [Teenage Mutant Ninja Turtles: Shredder's Revenge](0100BB8017F24000/README.md) | `0100BB8017F24000` | 1.0.0 | 13.3.2 | MonoGame (C# → C++ by BRUTE), ParisEngine | NVN <!-- PEANUTS: boots, draws and holds 60 fps on an Adreno 830v1 phone (Turnip); 12 of its 17 shaders come from a device save until its .zxnb container is read --> |
 | [Tetris Effect: Connected](0100DE501433A000/README.md) | `0100DE501433A000` | 2.0.2.2 | 13.3.2 | Unreal Engine 4 (IoStore), Wwise | NVN <!-- PEANUTS: Peanuts-only profile; runs on Turnip, system driver untested --> |
