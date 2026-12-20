@@ -125,16 +125,24 @@ if(NX_LSFG)
   file(GLOB LSFG_C CONFIGURE_DEPENDS ${GFX}/vk_android/lsfg/*.c)
   list(APPEND GFX_C ${LSFG_C})
 endif()
-# ZeroFG frame generation (https://github.com/hy300leosquizz-ctrl/ZeroFG, tag v1.3.0, Apache-2.0 OR GPL-2.0-or-later): off by default and not in the repository.
-# -DNX_ZEROFG_DIR=<its checkout> (Gradle -PnxZerofgDir=) builds it in, and DM_FG_BACKEND=zerofg picks it at run time (vka_framegen.c, which also needs NX_LSFG).
-set(NX_ZEROFG_DIR "" CACHE PATH "A ZeroFG checkout; empty leaves it out")
-if(NX_ZEROFG_DIR)
+# ZeroFG frame generation (third_party/zerofg, ZeroFG 1.3.0, used under Apache-2.0: app/NOTICE.md), the frame generator without Lossless.dll (vka_fg_zerofg.c,
+# DM_FG_BACKEND). On by default; -DNX_ZEROFG=OFF (Gradle -PnxZerofg=false) leaves it out. It rides on the LSFG path's pacing (lsfg/lsfg_pacer.c), so NX_LSFG=OFF leaves
+# it out too. Only ZeroFG's shipped SPIR-V is used (ZEROFG_PREBUILT_SHADERS forced ON): no glslang or spirv-opt runs, whatever the build machine has on its PATH
+option(NX_ZEROFG "ZeroFG frame generation (third_party/zerofg)" ON)
+if(NX_ZEROFG AND NOT NX_LSFG)
+  message(STATUS "NX_ZEROFG needs NX_LSFG (the shared pacer): ZeroFG left out")
+  set(NX_ZEROFG OFF)
+endif()
+if(NX_ZEROFG)
   enable_language(CXX)
-  add_subdirectory(${NX_ZEROFG_DIR} ${CMAKE_CURRENT_BINARY_DIR}/zerofg EXCLUDE_FROM_ALL)
+  set(ZEROFG_PREBUILT_SHADERS ON CACHE STRING "Use the shipped SPIR-V in shaders/prebuilt: AUTO, ON or OFF" FORCE)
+  set(ZEROFG_VULKAN_HEADERS_DIR ${TP}/vulkan-headers/include CACHE PATH "The Vulkan headers (no find_package(Vulkan); vulkan.h itself is the NDK's)" FORCE)
+  add_subdirectory(${TP}/zerofg ${CMAKE_CURRENT_BINARY_DIR}/zerofg EXCLUDE_FROM_ALL)
+  target_compile_options(zerofg PRIVATE -O2 -w -fvisibility=hidden)   # third-party code, as the others here
   list(APPEND GFX_C ${GFX}/vk_android/zerofg/zerofg_c.cc)
 endif()
 function(nxhost_zerofg tgt)
-  if(NX_ZEROFG_DIR)
+  if(NX_ZEROFG)
     target_compile_definitions(${tgt} PRIVATE NX_ZEROFG)
     target_link_libraries(${tgt} PRIVATE zerofg::zerofg)
   endif()
