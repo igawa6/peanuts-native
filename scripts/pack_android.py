@@ -474,7 +474,7 @@ def mod_nros(paths):
     return got, rows
 
 
-# PEANUTS (#2080): the files every rewritten module has and the host cannot start without (engine/host/loader.c read_layout stops at a missing <m>.fixups.tsv), its key last
+# #2080: the files every rewritten module has and the host cannot start without (engine/host/loader.c read_layout stops at a missing <m>.fixups.tsv), its key last
 MODULE_FILES = ('patched.bin', 'fixups.tsv', 'android.key')
 
 
@@ -904,7 +904,7 @@ def rewrite(py, srcs, out, jobs, g, in_process=False, xmod=None):
             if ok:
                 if have != key: tmp = out / f'{m}.android.key.tmp'; write_lf(tmp, key + '\n'); os.replace(tmp, kf)   # the same rewrite: its key as rewrite_key's (upgrade_keys)
                 print(f'  {m}: unchanged, kept'); continue
-        if kf.is_file() and (gone := missing_files(out, m)): print(f'  {m}: {" and ".join(gone)} went from the pack: rewriting')   # PEANUTS (#2080)
+        if kf.is_file() and (gone := missing_files(out, m)): print(f'  {m}: {" and ".join(gone)} went from the pack: rewriting')   # (#2080)
         if m not in xmod and (pn_reuse().keep(m, src, out, g, key, REWRITER) or pn_reuse().restore(m, src, out, g, key, REWRITER)): continue   # the key moved, the module's part of it did not; or the pack has none and the app's copy of its last rewrite is it (issue #120, engine/peanuts/reuse/rewrite_reuse.py)
         todo[m] = (src, key)
     for m in todo: (out / f'{m}.android.key').unlink(missing_ok=True)   # every module to rewrite is unfinished from here on: no mix of old and new modules passes
