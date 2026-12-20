@@ -23,7 +23,7 @@ def vk_functions(res):
     # retain the statement list type accepted by ast.Module.
     keep: list[ast.stmt] = [n for n in ast.parse(src).body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in NAMES
             or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'RESULT_MAGIC' for t in n.targets)]
-    ns = {'os': os, 'sys': sys, 'json': json, 'struct': struct, 'RES': str(res), 'TOOLS': 'vk0', 'INPUTS': 'in0', 'RAW': False, 'VAL_ID': 'val0',
+    ns = {'os': os, 'sys': sys, 'json': json, 'struct': struct, 'RES': str(res), 'TOOLS': 'vk0', 'INPUTS': 'in0', 'RAW': False, 'ZSTD_LEVEL': 19, 'VAL_ID': 'val0',
           'STAGE_OF': {}, 'VK': {'CODEC_ZSTD': 1}, 'zstd': None}
     exec(compile(ast.Module(body=keep, type_ignores=[]), 'vk_android_build.py', 'exec'), ns)
     return ns
@@ -94,6 +94,11 @@ class Results(unittest.TestCase):
         finally: sys.path.remove(str(TOOLS))
         m = spv.Module(struct.pack('<7I', spv.MAGIC, 0x10300, 0, 8, 0, 2 << 16 | 17, 1))   # OpCapability Shader, no OpEntryPoint
         with self.assertRaisesRegex(ValueError, 'OpEntryPoint'): m.interface()
+
+    def test_other_zstd_level_is_stale(self):   # DMSH_VK_ZSTD_LEVEL: a result stores its modules as the library does, so another level builds it again
+        p = self.write('00000000000000ef')
+        self.ns['ZSTD_LEVEL'] = 3
+        self.assertEqual(self.ns['result_file'](str(p)), (None, False))
 
     def test_failure_without_modules(self):
         self.ns['STAGE_OF']['00000000000000ff'] = 'vs'

@@ -929,7 +929,7 @@ class ResultCut(Exception):
 
 def result_file(path):
     """(the JSON head of a result file, cut): RESULT_MAGIC, the head's length, the JSON, then the modules' stored bytes, which must end the file exactly. The head is None
-    when the file is not a whole result of this build: another DMSH_VK_CHAIN, profile inputs, codec setting or key (stale results are rebuilt and replaced), or a file shorter
+    when the file is not a whole result of this build: another DMSH_VK_CHAIN, profile inputs, codec setting, zstd level (DMSH_VK_ZSTD_LEVEL: the stored modules are the library's bytes) or key (stale results are rebuilt and replaced), or a file shorter
     or longer than its head says (cut is then True: what a stop left on storage that lost the end of a renamed file, #82). Either way the shader is translated again"""
     try:
         with open(path, 'rb') as f:
@@ -940,7 +940,7 @@ def result_file(path):
         h = json.loads(j)
         if 12 + n + sum(m[2] for m in h['modules']) != size: return None, True
     except (OSError, ValueError, KeyError, TypeError, IndexError): return None, False
-    return (h if (h.get('vk'), h.get('inputs'), h.get('raw'), h.get('val'), h.get('key')) == (TOOLS, INPUTS, RAW, VAL_ID, os.path.basename(path)[:-2]) else None), False
+    return (h if (h.get('vk'), h.get('inputs'), h.get('raw'), h.get('zstd'), h.get('val'), h.get('key')) == (TOOLS, INPUTS, RAW, ZSTD_LEVEL, VAL_ID, os.path.basename(path)[:-2]) else None), False
 
 
 def result_head(path):
@@ -954,7 +954,7 @@ def write_result(key, st, err, r, ps_in, sync=True):
     from an older library (delta) has 'reused': that library's version in its head and its reflection. sync False: neither flushed nor renamed; → the temporary file's
     path, which the caller makes whole on storage and renames (sync_results: the delta's kept shaders, one storage flush for all of them)"""
     refl, modules = r if r else (None, [])
-    h = {'vk': TOOLS, 'inputs': INPUTS, 'raw': RAW, 'val': VAL_ID, 'key': key, 'stage': STAGE_OF[key], 'st': st, 'err': err, 'ps_inputs': sorted(ps_in) if ps_in is not None else None,
+    h = {'vk': TOOLS, 'inputs': INPUTS, 'raw': RAW, 'zstd': ZSTD_LEVEL, 'val': VAL_ID, 'key': key, 'stage': STAGE_OF[key], 'st': st, 'err': err, 'ps_inputs': sorted(ps_in) if ps_in is not None else None,
          'refl': refl, 'modules': [[variant, size, len(stored), codec] for variant, size, stored, codec, _ in modules]}
     if refl and refl.get('reused'): h['reused'] = refl['reused']
     j = json.dumps(h, separators=(',', ':')).encode()
