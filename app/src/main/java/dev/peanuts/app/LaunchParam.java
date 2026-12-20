@@ -1,4 +1,4 @@
-package dev.nxnative.android;
+package dev.peanuts.app;
 
 /**
  * The launch-parameter byte source GameActivity gives the host: actual oe::ExecuteProgram bytes take precedence over a profile's fallback, and only the

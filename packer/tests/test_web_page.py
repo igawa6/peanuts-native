@@ -1,4 +1,4 @@
-"""The offline HTML page session (dm/host/web_page.c) on Linux: dm/host/tests/t_web.c covers the page lookup, hidden and shown starts, messages both ways, the stand-in
+"""The offline HTML page session (engine/host/web_page.c) on Linux: engine/host/tests/t_web.c covers the page lookup, hidden and shown starts, messages both ways, the stand-in
 after a failure, RequestExit, Finalize, replacing a session, the input hold and late callbacks, without plat.h or AArch64 assembly. The JVM side is test_android_web_pause."""
 import shutil
 import subprocess
@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]
-HOST = REPO / 'dm/host'
+REPO = Path(__file__).resolve().parents[2]
+HOST = REPO / 'engine/host'
 CC = shutil.which('cc') or shutil.which('clang') or shutil.which('gcc')
 
 

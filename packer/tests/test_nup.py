@@ -670,8 +670,8 @@ class PackHtmlIntegration(unittest.TestCase):
             self.assertEqual(html.read_text(), '2-update-html')
             src, exe = root / 'lookup.c', root / 'lookup'
             src.write_text(LOOKUP_C)
-            subprocess.run([CC, '-std=c11', '-Wall', '-Wextra', '-Werror', '-pthread', '-I', str(REPO / 'dm/host'), '-o', str(exe),
-                            str(REPO / 'dm/host/web_page.c'), str(src)], check=True, capture_output=True, text=True)
+            subprocess.run([CC, '-std=c11', '-Wall', '-Wextra', '-Werror', '-pthread', '-I', str(REPO / 'engine/host'), '-o', str(exe),
+                            str(REPO / 'engine/host/web_page.c'), str(src)], check=True, capture_output=True, text=True)
             # DM_ROMFS points at a tree with no html beside it; DM_HTML is only the generated pack's html root
             romfs = root / 'game/updates' / str(VER) / 'program' / '2' / 'romfs'; romfs.mkdir(parents=True)
             self.assertFalse((romfs.parent / 'html').exists())

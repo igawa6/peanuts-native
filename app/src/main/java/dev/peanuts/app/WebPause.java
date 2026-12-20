@@ -1,4 +1,4 @@
-package dev.nxnative.android;
+package dev.peanuts.app;
 
 import android.os.Handler;
 import android.graphics.Bitmap;

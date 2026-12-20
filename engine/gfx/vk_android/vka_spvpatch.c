@@ -2727,7 +2727,7 @@ fail:
 // MatrixStride without RowMajor or ColMajor. NVIDIA tolerates both; Turnip need not lay the same constants out, and a wrong orientation or
 // stride turns a matrix or a UV into garbage. This moves the stride onto the array type and gives each matrix the orientation the data uses
 // (ColMajor, the GLSL default; row_major = 1 for RowMajor). NULL with err empty when nothing was wrong.
-uint32_t *vka_spv_layout(const uint32_t *w, size_t nw, int row_major, size_t *out_nw, char *err, size_t errn) {
+uint32_t *vka_spv_fix_layout(const uint32_t *w, size_t nw, int row_major, size_t *out_nw, char *err, size_t errn) {
     vec_t o = {0};
     uint32_t bound, maxm = 0, mw = 1;
     unsigned char *isarr = NULL, *has_stride = NULL;

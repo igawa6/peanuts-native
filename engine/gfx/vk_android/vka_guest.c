@@ -53,7 +53,7 @@ static uint32_t guest_api = VK_API_VERSION_1_0;   // the API version the guest c
 static int guest_have_gpd2;                      // vkGetPhysicalDeviceFeatures2 (or its KHR form) can be used with that instance
 // Hagi's modules carry two illegal layout decorations: an ArrayStride on a struct member (it belongs on the member's array type) and a MatrixStride
 // with no RowMajor / ColMajor. NVIDIA tolerates both; Turnip does not lay the same constants out, and Sunshine drew a magnified copy of another part
-// of the world as its background until the modules were normalized (vka_spv_layout). DM_VK_GUEST_LAYOUT=0 leaves them as the game made them; =row
+// of the world as its background until the modules were normalized (vka_spv_fix_layout). DM_VK_GUEST_LAYOUT=0 leaves them as the game made them; =row
 // gives the matrices RowMajor instead of the GLSL default ColMajor.
 static int guest_layout_on(void) { static int v = -1; if (v < 0) { const char *s = getenv("DM_VK_GUEST_LAYOUT"); v = !(s && !strcmp(s, "0")); } return v; }
 static int guest_layout_row(void) { const char *s = getenv("DM_VK_GUEST_LAYOUT"); return s && !strcmp(s, "row"); }
@@ -63,7 +63,7 @@ static VkResult fp_vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateIn
     uint32_t *lay = NULL, *nu = NULL; size_t ln = 0, nn = 0; VkShaderModuleCreateInfo patched;
     const uint32_t *code = ci ? ci->pCode : NULL; size_t cn = ci ? ci->codeSize / 4 : 0; char err[128] = "";
     if (guest_layout_on() && code && cn >= 5) {
-        lay = vka_spv_layout(code, cn, guest_layout_row(), &ln, err, sizeof err);
+        lay = vka_spv_fix_layout(code, cn, guest_layout_row(), &ln, err, sizeof err);
         if (lay) { code = lay; cn = ln; }
         else if (err[0]) VRED("guest shader: layout normalization: %s", err);
     }

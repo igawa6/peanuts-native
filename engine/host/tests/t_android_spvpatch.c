@@ -1315,7 +1315,7 @@ int main(void) {
         free(none);
     }
     // PEANUTS end
-    // PEANUTS begin: Hagi's layouts normalized (vka_spv_layout): a uniform block whose member 0 is mat4[2] carries ArrayStride on the member
+    // PEANUTS begin: Hagi's layouts normalized (vka_spv_fix_layout): a uniform block whose member 0 is mat4[2] carries ArrayStride on the member
     // (illegal; it belongs on the array type) and MatrixStride with no orientation
     {
         static const uint32_t LAY_BAD[] = {
@@ -1335,7 +1335,7 @@ int main(void) {
             0x000100fdu, 0x00010038u,
         };
         size_t ln = 0; char lerr[128] = "";
-        uint32_t *fix = vka_spv_layout(LAY_BAD, sizeof LAY_BAD / 4, 0, &ln, lerr, sizeof lerr);
+        uint32_t *fix = vka_spv_fix_layout(LAY_BAD, sizeof LAY_BAD / 4, 0, &ln, lerr, sizeof lerr);
         CHECK(fix && ln > sizeof LAY_BAD / 4, "layout normalization rewrites the module (%s)", lerr);
         if (fix) {
             int member_stride = 0, type_stride = 0, col = 0, row = 0;
@@ -1353,7 +1353,7 @@ int main(void) {
             free(fix);
         }
         lerr[0] = 0; ln = 0;
-        uint32_t *rf = vka_spv_layout(LAY_BAD, sizeof LAY_BAD / 4, 1, &ln, lerr, sizeof lerr);
+        uint32_t *rf = vka_spv_fix_layout(LAY_BAD, sizeof LAY_BAD / 4, 1, &ln, lerr, sizeof lerr);
         CHECK(rf, "layout normalization with RowMajor (%s)", lerr);
         if (rf) {
             int row2 = 0;
@@ -1363,7 +1363,7 @@ int main(void) {
             free(rf);
         }
         lerr[0] = 0; ln = 0;
-        uint32_t *none2 = vka_spv_layout(SPV_TRI_VERT, sizeof SPV_TRI_VERT / 4, 0, &ln, lerr, sizeof lerr);
+        uint32_t *none2 = vka_spv_fix_layout(SPV_TRI_VERT, sizeof SPV_TRI_VERT / 4, 0, &ln, lerr, sizeof lerr);
         CHECK(!none2 && !lerr[0], "a module with no illegal layout returns nothing and no error (%s)", lerr);
         free(none2);
         // the two repairs apart, an orientation that is already there, and the result being stable
@@ -1385,7 +1385,7 @@ int main(void) {
                 }
                 i += c;
             }
-            uint32_t *ao = vka_spv_layout(arr_only, an, 0, &ln, lerr, sizeof lerr);
+            uint32_t *ao = vka_spv_fix_layout(arr_only, an, 0, &ln, lerr, sizeof lerr);
             int a_stride = 0, a_orient = 0;
             if (ao) for (size_t i = 5; i < ln && (ao[i] >> 16); i += ao[i] >> 16) {
                 if ((ao[i] & 0xffff) == 71 && ao[i + 2] == 6) a_stride = 1;
@@ -1394,7 +1394,7 @@ int main(void) {
             CHECK(ao && a_stride && !a_orient, "array stride alone is moved without adding an orientation (%s)", lerr);
             free(ao);
             lerr[0] = 0; ln = 0;
-            uint32_t *mo = vka_spv_layout(mat_only, mnn, 0, &ln, lerr, sizeof lerr);
+            uint32_t *mo = vka_spv_fix_layout(mat_only, mnn, 0, &ln, lerr, sizeof lerr);
             int m_orient = 0, m_stride = 0;
             if (mo) for (size_t i = 5; i < ln && (mo[i] >> 16); i += mo[i] >> 16) {
                 if ((mo[i] & 0xffff) == 72 && mo[i + 3] == 5) m_orient = 1;
@@ -1403,7 +1403,7 @@ int main(void) {
             CHECK(mo && m_orient && !m_stride, "matrix stride alone gets ColMajor and no array decoration (%s)", lerr);
             free(mo);
             lerr[0] = 0; ln = 0;
-            uint32_t *wo = vka_spv_layout(with_orient, won, 1, &ln, lerr, sizeof lerr);
+            uint32_t *wo = vka_spv_fix_layout(with_orient, won, 1, &ln, lerr, sizeof lerr);
             int row = 0, col = 0;
             if (wo) for (size_t i = 5; i < ln && (wo[i] >> 16); i += wo[i] >> 16) {
                 if ((wo[i] & 0xffff) == 72 && wo[i + 3] == 4) row = 1;
@@ -1413,9 +1413,9 @@ int main(void) {
             if (val && wo) CHECK(validate(wo, ln, "kept orientation"), "kept-orientation module valid");
             free(wo);
             lerr[0] = 0;
-            uint32_t *m1 = vka_spv_layout(LAY_BAD, sizeof LAY_BAD / 4, 0, &ln, lerr, sizeof lerr);
+            uint32_t *m1 = vka_spv_fix_layout(LAY_BAD, sizeof LAY_BAD / 4, 0, &ln, lerr, sizeof lerr);
             size_t m1n = ln;
-            uint32_t *m2 = m1 ? vka_spv_layout(m1, m1n, 0, &ln, lerr, sizeof lerr) : NULL;
+            uint32_t *m2 = m1 ? vka_spv_fix_layout(m1, m1n, 0, &ln, lerr, sizeof lerr) : NULL;
             CHECK(m1 && !m2, "normalizing the normalized module changes nothing (%s)", lerr);
             free(m1); free(m2);
             free(arr_only); free(mat_only); free(with_orient);
@@ -1439,7 +1439,7 @@ int main(void) {
                 i += c;
             }
             char berr[128] = ""; size_t bn = 0;
-            uint32_t *bo = vka_spv_layout(big, on, 0, &bn, berr, sizeof berr);
+            uint32_t *bo = vka_spv_fix_layout(big, on, 0, &bn, berr, sizeof berr);
             int arr_stride = 0, col39 = 0, member_stride = 0;
             if (bo) for (size_t i = 5; i < bn && (bo[i] >> 16); i += bo[i] >> 16) {
                 uint32_t o = bo[i] & 0xffff;
@@ -1454,13 +1454,13 @@ int main(void) {
         {
             uint32_t shortm[6] = {0x07230203u, 0x00010300u, 0x00070000u, 0x00000010u, 0x00000000u, 1u << 16 | 28u};
             size_t sn = 0; char serr[128] = "";
-            CHECK(!vka_spv_layout(shortm, 6, 0, &sn, serr, sizeof serr) && serr[0], "a one-word OpTypeArray is refused (%s)", serr);
-            uint32_t *fixed = vka_spv_layout(LAY_BAD, sizeof LAY_BAD / 4, 0, &ln, serr, sizeof serr);
+            CHECK(!vka_spv_fix_layout(shortm, 6, 0, &sn, serr, sizeof serr) && serr[0], "a one-word OpTypeArray is refused (%s)", serr);
+            uint32_t *fixed = vka_spv_fix_layout(LAY_BAD, sizeof LAY_BAD / 4, 0, &ln, serr, sizeof serr);
             uint32_t *group = malloc((ln + 2) * 4);
             if (fixed && group) {
                 memcpy(group, fixed, ln * 4); group[ln] = 2u << 16 | 74u; group[ln + 1] = 3u;
                 size_t gn = 0; char gerr[128] = "";
-                uint32_t *g = vka_spv_layout(group, ln + 2, 0, &gn, gerr, sizeof gerr);
+                uint32_t *g = vka_spv_fix_layout(group, ln + 2, 0, &gn, gerr, sizeof gerr);
                 CHECK(!g && gerr[0], "a decoration group is declined, not rewritten (%s)", gerr);
                 free(g);
             }

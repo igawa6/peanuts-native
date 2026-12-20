@@ -1,4 +1,4 @@
-package dev.nxnative.android;
+package dev.peanuts.app;
 
 /**
  * The launch-parameter byte source on the JVM (LaunchParam): actual ExecuteProgram bytes take precedence over a profile fallback, never both; "none", empty

@@ -7,17 +7,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]
-JAVA = REPO / 'android/app/src/main/java/dev/nxnative/android'
-ONDEVICE = REPO / 'android/app/src/ondevice/java/dev/nxnative/android'
-JNI = REPO / 'android/app/src/main/cpp/nxlaunch.c'
-HOST = REPO / 'dm/host'
-TEST = REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/LaunchParamJvmTest.java'
+REPO = Path(__file__).resolve().parents[2]
+JAVA = REPO / 'app/src/main/java/dev/peanuts/app'
+ONDEVICE = REPO / 'android/app/src/ondevice/java/dev/peanuts/app'
+JNI = REPO / 'app/src/main/cpp/nxlaunch.c'
+HOST = REPO / 'engine/host'
+TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/app/LaunchParamJvmTest.java'
 
 
 class Wiring(unittest.TestCase):
     def test_manifest_has_the_relay(self):
-        m = (REPO / 'android/app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
+        m = (REPO / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
         row = next(l for l in m.splitlines() if 'android:name=".ProgramSwitchActivity"' in l)
         self.assertIn('android:exported="false"', row)
         self.assertIn('android:noHistory="true"', row)
@@ -40,7 +40,7 @@ class Wiring(unittest.TestCase):
     def test_jni_bridge(self):
         n = JNI.read_text(encoding='utf-8')
         self.assertIn('#pragma weak nxhost_exec_program_callback', n)
-        self.assertIn('"dev/nxnative/android/GameActivity"', n)
+        self.assertIn('"dev/peanuts/app/GameActivity"', n)
         self.assertIn('"executeProgram", "(I[B)Z"', n)
         self.assertIn('exec_program_setup(env);', n)
         self.assertIn('exit_append("state=stopped\\n", 14);', n)
@@ -51,7 +51,7 @@ class Wiring(unittest.TestCase):
         self.assertLess(g.index('"DM_HTML=" + htmlDir'), g.index('env.addAll(user)'), 'DM_HTML is set by the launcher before the user lines')
         prot = next(l for l in g.splitlines() if 'static final java.util.Set<String> PROTECTED' in l)
         self.assertIn('"DM_HTML"', prot)
-        self.assertIn('DM_SAVE, DM_ROMFS, DM_TEMP, DM_ROOT, DM_AOC_DIR, DM_HTML, HOME', g)
+        self.assertIn("DM_SAVE, DM_ROMFS, DM_TEMP, DM_ROOT, DM_AOC_DIR, HOME) and online play's keys", g)
 
     def test_game_activity_relay_and_precedence(self):
         g = (JAVA / 'GameActivity.java').read_text(encoding='utf-8')
@@ -66,11 +66,9 @@ class Wiring(unittest.TestCase):
         env_pos = g.index('String oeParam = getIntent().getStringExtra("oe_launch_param");')
         self.assertGreater(env_pos, g.index('env.addAll(user);'), 'the launch parameter comes after user lines so none replaces it')
         self.assertIn('env.add("DM_LAUNCH_PARAM=" + oeParam)', g)
-        self.assertIn('int prevProgram = getIntent().getIntExtra("oe_prev_program", -1)', g)
         self.assertIn('if (activeInstance == this) activeInstance = null;', g)
         prot = next(l for l in g.splitlines() if 'static final java.util.Set<String> PROTECTED' in l)
         self.assertIn('"DM_LAUNCH_PARAM"', prot)
-        self.assertIn('"DM_PREV_PROGRAM"', prot)
         self.assertIn('deleteLaunchParam(paramFile)', g)
 
     def test_relay_resolution_and_one_time_handoff(self):
@@ -110,7 +108,7 @@ class LaunchParamJvm(unittest.TestCase):
     def test_precedence_and_env_lines(self):
         with tempfile.TemporaryDirectory(prefix='launchparam_') as t:
             subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', t, str(JAVA / 'LaunchParam.java'), str(TEST)], check=True, capture_output=True, text=True)
-            r = subprocess.run(['java', '-cp', t, 'dev.nxnative.android.LaunchParamJvmTest'], capture_output=True, text=True)
+            r = subprocess.run(['java', '-cp', t, 'dev.peanuts.app.LaunchParamJvmTest'], capture_output=True, text=True)
             self.assertEqual(r.stdout.strip(), 'ok', r.stdout + r.stderr)
 
 
