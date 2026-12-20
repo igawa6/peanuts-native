@@ -1061,6 +1061,7 @@ public final class GameSheet {
                 + "folder; Add folder there adds another.", dest), keys(building ? null : new String[] {"A", "Change"}, yKey(), new String[] {"B", "Back"})));
         View kitRow = KitsUi.sheetRow(a, titleId, title.name, title.packDir);   // the game's build kit and What's new (dev.peanuts.build.Kits)
         if (kitRow != null) list.addView(kitRow);
+        list.addView(pnkFeedRow(building));
         // Space
         PUi.Setting space = new PUi.Setting(a, "💾", "Space", null);
         tile(space, "storage");
@@ -1296,6 +1297,47 @@ public final class GameSheet {
         } else {
             refresh();
         }
+    }
+
+    /** Feed status row in the Build area: distinguishes Play-only, rebuild-required, and newer-app updates; never blocks the UI thread. */
+    private View pnkFeedRow(boolean building) {
+        PUi.Setting r = new PUi.Setting(a, "", "Kit update", null);
+        r.view.setMinimumHeight(PUi.dp(a, 48));
+        tile(r, "kit");
+        r.chevron(a);
+        View chevron = r.view.getChildAt(r.view.getChildCount() - 1);
+        chevron.setVisibility(View.GONE);
+        r.view.setVisibility(View.GONE);
+        applyPnkFeedRow(r, chevron, KitsUi.cachedEntry(titleId), building);
+        KitsUi.refreshFeedEntryAsync(a, titleId, entry -> {
+            if (r.view.isAttachedToWindow()) applyPnkFeedRow(r, chevron, entry, building);
+        });
+        return r.view;
+    }
+
+    private void applyPnkFeedRow(PUi.Setting r, View chevron, dev.peanuts.build.PnkFeedClient.FeedEntry entry, boolean building) {
+        boolean showFresh = entry != null && entry.impact == dev.peanuts.build.PnkFeedClient.UpdateImpact.FRESH_INSTALL
+                && (title == null || title.status != LibraryScanner.Status.READY);
+        if (!KitsUi.pnkHasUpdateNotice(entry) && !showFresh) {
+            r.view.setVisibility(View.GONE);
+            r.view.setOnClickListener(null);
+            return;
+        }
+        String detail = KitsUi.pnkImpactDetail(entry);
+        r.value(detail);
+        boolean canDownload = !building && KitsUi.pnkCanDownload(entry);
+        if (canDownload) {
+            r.view.setEnabled(true);
+            r.view.setAlpha(1f);
+            chevron.setVisibility(View.VISIBLE);
+            r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> KitsUi.downloadPnkUpdate(a, entry, this::afterPnkImported)));
+        } else {
+            r.view.setEnabled(false);
+            r.view.setAlpha(0.5f);
+            chevron.setVisibility(View.GONE);
+            r.view.setOnClickListener(null);
+        }
+        r.view.setVisibility(View.VISIBLE);
     }
 
     private void explainLive() {

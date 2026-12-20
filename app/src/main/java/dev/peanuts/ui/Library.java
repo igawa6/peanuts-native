@@ -131,6 +131,7 @@ public final class Library {
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static final java.util.Set<String> pnkChanged = java.util.concurrent.ConcurrentHashMap.newKeySet();   // built games whose .pnk kit changed since (PnkStore.changedSince), every APK
     private static final Map<String, String> kitFixes = new java.util.concurrent.ConcurrentHashMap<>();   // title ID → the step a newer build kit needs (Kits.asks: FIX_BUILD, FIX_CODE, FIX_SHADERS)
+    private static final Map<String, dev.peanuts.build.PnkFeedClient.FeedEntry> pnkUpdates = new java.util.concurrent.ConcurrentHashMap<>();   // title ID → cached .pnk feed update notice
     /**
      * Round 5: the stale-hide gate in {@link #staleGames} needs two scans at least 60 s apart, but a full {@link #scan()} only ever runs once per
      * process ({@code everScanned}) unless Settings › Library › Rescan or a folder change triggers another. Upstream's own {@code onResume} only
@@ -2370,8 +2371,14 @@ public final class Library {
         if (k.found != null) k.state = PUi.joined(k.state, UpdateFound.what(k.found, updateName(r, k.found)) + (k.askFound ? "" : ", for later"));   // as the bottom screen's card
         // a newer build kit changed what this game's build reads (a fix, dev.peanuts.build.Kits): the cover says so, and a tap asks (Play now asks again the next day)
         k.kitFix = !k.building && kitFix(r);
+        dev.peanuts.build.PnkFeedClient.FeedEntry pnkUpdate = (!k.building && r.id() != null)
+                ? pnkUpdates.get(r.id().toUpperCase(java.util.Locale.ROOT)) : null;
         if (k.kitFix && kitChanged(r)) { k.state = "Build needed, the build kit changed"; k.stateColor = R.color.pn_accent; }
         else if (k.kitFix) k.state = PUi.joined(k.state, "A fix is ready");
+        else if (pnkUpdate != null) {
+            String badge = KitsUi.pnkImpactBadge(pnkUpdate);
+            if (badge != null) k.state = PUi.joined(k.state, badge);
+        }
         // an unsigned build kit (Settings › App › Build kits): the cover says so, or that its pack needs a signed kit now that they are off
         String unsignedMark = k.building ? null : dev.peanuts.build.Kits.mark(a, r.id(), markPack(r));
         if (unsignedMark != null) k.state = PUi.joined(k.state, unsignedMark);
@@ -2415,7 +2422,15 @@ public final class Library {
         Runnable manageOrSheet = r.game != null ? () -> toPage(r, null) : () -> sheet(r.title);
         k.plays = !k.building && st == READY && r.game != null;
         if (k.building) { k.tap = () -> BuildsPage.open(a, r.id()); k.hold = manageOrSheet; }   // Builds shows it (its steps, its place, why it stopped); hold: its page's Build area says it too
-        else if (st == READY) { UpdateFound.Found f = k.found; k.tap = k.askFound ? () -> askFound(r, f) : k.kitFix ? () -> askKitFix(r) : k.plays ? () -> play(r) : () -> sheet(r.title); k.hold = manageOrSheet; }
+        else if (st == READY) {
+            UpdateFound.Found f = k.found;
+            if (k.askFound) k.tap = () -> askFound(r, f);
+            else if (k.kitFix) k.tap = () -> askKitFix(r);
+            else if (pnkUpdate != null && KitsUi.pnkCanDownload(pnkUpdate) && pnkUpdate.hasUpdate) k.tap = () -> askPnkUpdate(r, pnkUpdate);
+            else if (k.plays) k.tap = () -> play(r);
+            else k.tap = () -> sheet(r.title);
+            k.hold = manageOrSheet;
+        }
         else if (st == BUILD) { k.tap = r.title != null ? () -> sheet(r.title) : () -> toPage(r, null); k.hold = k.tap; }
         else { k.tap = manageOrSheet; k.hold = manageOrSheet; }   // listed: Banana's Manage (the sentence, Remove from list); scanned: the sheet (Profile.missing's sentence)
         k.frame = cover;
@@ -3293,6 +3308,12 @@ public final class Library {
         new Thread(() -> {
             Map<String, String> fixes = new HashMap<>();
             java.util.Set<String> changed = new java.util.HashSet<>();
+            Map<String, dev.peanuts.build.PnkFeedClient.FeedEntry> feedUpdates = new HashMap<>();
+            for (String id : ids) {
+                dev.peanuts.build.PnkFeedClient.FeedEntry fe = dev.peanuts.build.PnkFeedClient.entryFor(a, id);
+                KitsUi.cacheFeedEntry(id, fe);
+                if (KitsUi.pnkHasUpdateNotice(fe)) feedUpdates.put(id, fe);
+            }
             for (Map.Entry<String, File> e : packs.entrySet()) {
                 if (dev.peanuts.build.PnkStore.changedSince(a, e.getKey(), e.getValue())) changed.add(e.getKey());   // a .pnk kit installed, updated or removed since the build
                 if (!remote) continue;
@@ -3300,9 +3321,10 @@ public final class Library {
                 if (dev.peanuts.build.Kits.asks(fix)) fixes.put(e.getKey(), fix);
             }
             UI.post(() -> {
-                if (fixes.equals(kitFixes) && changed.equals(pnkChanged)) return;
+                if (fixes.equals(kitFixes) && changed.equals(pnkChanged) && samePnkUpdates(pnkUpdates, feedUpdates)) return;
                 kitFixes.clear(); kitFixes.putAll(fixes);
                 pnkChanged.clear(); pnkChanged.addAll(changed);
+                pnkUpdates.clear(); pnkUpdates.putAll(feedUpdates);
                 packFits.clear();   // a newer kit can leave a built pack behind (Prepare.upToDate asks Kits.fix): Build all checks them again
                 if (current == this) render();
             });
@@ -3361,6 +3383,32 @@ public final class Library {
                 .setNegativeButton("Play now", (x, w) -> { PeanutsPrefs.kitFixSeen(a, r.id(), today()); if (r.game != null) play(r); else render(); });
         if (!h.isEmpty())
             d.setNeutralButton("What's new", (x, w) -> KitsUi.history(a, r.id(), r.name(), dev.peanuts.build.Kits.keptVersion(r.title != null ? r.title.packDir : null)));
+        d.show();
+    }
+
+    private static boolean samePnkUpdates(
+            Map<String, dev.peanuts.build.PnkFeedClient.FeedEntry> a,
+            Map<String, dev.peanuts.build.PnkFeedClient.FeedEntry> b) {
+        if (a.size() != b.size()) return false;
+        for (Map.Entry<String, dev.peanuts.build.PnkFeedClient.FeedEntry> e : a.entrySet()) {
+            dev.peanuts.build.PnkFeedClient.FeedEntry other = b.get(e.getKey());
+            dev.peanuts.build.PnkFeedClient.FeedEntry cur = e.getValue();
+            if (other == null) return false;
+            if (cur.impact != other.impact || cur.compatible != other.compatible || cur.hasUpdate != other.hasUpdate) return false;
+            if (!java.util.Objects.equals(cur.version, other.version)) return false;
+        }
+        return true;
+    }
+
+    /** Sheet for a compatible .pnk feed update on a ready game: Update kit stages and opens capability review, Play now runs as built. */
+    private void askPnkUpdate(Row r, dev.peanuts.build.PnkFeedClient.FeedEntry fe) {
+        AlertDialog.Builder d = new Sheet(a)
+                .setTitle("Kit update for " + r.name())
+                .setMessage(KitsUi.pnkImpactDetail(fe));
+        if (KitsUi.pnkCanDownload(fe)) {
+            d.setPositiveButton("Update kit", (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits));
+        }
+        d.setNegativeButton("Play now", (x, w) -> { if (r.game != null) play(r); else render(); });
         d.show();
     }
 
@@ -3510,7 +3558,15 @@ public final class Library {
                 boolean ask = !f.key().equals(PeanutsPrefs.foundSeen(a, r.id()));
                 k.update = UpdateFound.what(f, updateName(r, f)) + (ask ? "" : ", for later");
                 if (ask) { k.primaryLabel = "Update…"; k.primaryIcon = R.drawable.ic_build; }
-            } else if (kitFix(r)) { k.update = kitChanged(r) ? "The build kit changed" : "A fix is ready"; k.primaryLabel = "Rebuild…"; k.primaryIcon = R.drawable.ic_build; }   // A asks, as on the cover
+            } else if (kitFix(r)) {
+                k.update = kitChanged(r) ? "The build kit changed" : "A fix is ready"; k.primaryLabel = "Rebuild…"; k.primaryIcon = R.drawable.ic_build;   // A asks, as on the cover
+            } else if (r.id() != null) {
+                dev.peanuts.build.PnkFeedClient.FeedEntry fe = pnkUpdates.get(r.id().toUpperCase(java.util.Locale.ROOT));
+                if (fe != null) {
+                    k.update = KitsUi.pnkImpactBadge(fe);
+                    if (KitsUi.pnkCanDownload(fe) && fe.hasUpdate) { k.primaryLabel = "Update kit"; k.primaryIcon = R.drawable.ic_build; }
+                }
+            }
         } else if (st == BUILD) {
             k.kind = BottomScreen.Card.K_BUILD;
             LibraryScanner.VersionState vs = r.title != null ? r.title.versionState : r.directMissing() ? LibraryScanner.VersionState.FILE_GONE : LibraryScanner.VersionState.UNKNOWN;
