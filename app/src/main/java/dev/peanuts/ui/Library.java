@@ -3309,9 +3309,15 @@ public final class Library {
             Map<String, String> fixes = new HashMap<>();
             java.util.Set<String> changed = new java.util.HashSet<>();
             Map<String, dev.peanuts.build.PnkFeedClient.FeedEntry> feedUpdates = new HashMap<>();
+            dev.peanuts.build.PnkFeedClient.FeedSnapshot snap = dev.peanuts.build.PnkFeedClient.readCachedSnapshot(a);
+            KitsUi.cacheSnapshot(snap);
+            Map<String, dev.peanuts.build.PnkFeedClient.FeedEntry> byId = new HashMap<>();
+            for (dev.peanuts.build.PnkFeedClient.FeedEntry e : snap.entries) {
+                if (e.titleId == null || e.titleId.isEmpty() || "fixes".equalsIgnoreCase(e.titleId)) continue;
+                byId.put(e.titleId.toUpperCase(java.util.Locale.ROOT), e);
+            }
             for (String id : ids) {
-                dev.peanuts.build.PnkFeedClient.FeedEntry fe = dev.peanuts.build.PnkFeedClient.entryFor(a, id);
-                KitsUi.cacheFeedEntry(id, fe);
+                dev.peanuts.build.PnkFeedClient.FeedEntry fe = byId.get(id);
                 if (KitsUi.pnkHasUpdateNotice(fe)) feedUpdates.put(id, fe);
             }
             for (Map.Entry<String, File> e : packs.entrySet()) {

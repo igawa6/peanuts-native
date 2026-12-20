@@ -34,21 +34,29 @@ class SettingsAndFeedUi(unittest.TestCase):
         for token in (
             'PnkFeedClient.feedAllowed(a)',
             'PnkFeedClient.allowFeed(a, on)',
-            'PnkFeedClient.readCachedSnapshot(a)',
+            'PnkFeedClient.readCachedSnapshot(app)',
             'PnkFeedClient.syncFeed(app,',
             'PnkFeedClient.fetchKitToStage(app, entry,',
             'PnkFeedClient.entryFor(app, key)',
-            'PnkTrust.trustStatus(a)',
-            'PnkMigration.hasPendingLegacyMigration(a)',
+            'PnkTrust.trustStatus(app)',
+            'PnkMigration.hasPendingLegacyMigration(app)',
             'PnkMigration.migrateLegacyIfNeeded(app,',
             'KitImportUi.pickPnk(a,',
             'KitImportUi.presentStagedPnk(a, staged, entry.titleId,',
             'Sheet.message(d,',
+            'static void invalidateFeedCache()',
+            'private static void safeDismiss(Activity a, android.app.AlertDialog d)',
             'static View modRow(Activity a)',
         ):
             self.assertIn(token, kits, f'KitsUi.java missing {token}')
         self.assertNotIn('d.setTitle(', kits)
         self.assertNotIn('d.setMessage(', kits)
+        self.assertNotIn('PnkFeedClient.readCachedSnapshot(a)', kits)
+        self.assertNotIn('PnkStore.listInstalled(a)', kits)
+        self.assertNotIn('PnkMigration.hasPendingLegacyMigration(a)', kits)
+        self.assertIn('if (Kits.remote() && KitsAhead.running()) progress(a, legacyAfter[0]);', kits)
+        self.assertIn('Use a legacy .zip kit', kits)
+        self.assertIn('inFlightEntries', kits)
 
     def test_staged_pnk_handoff_uses_capability_sheet(self):
         imp = read_ui('KitImportUi.java')
@@ -105,7 +113,9 @@ class UpdateBadges(unittest.TestCase):
         lib = read_ui('Library.java')
         kits_fn = lib[lib.index('private void kits() {'):]
         bg = kits_fn[kits_fn.index('new Thread(() -> {'):kits_fn.index('}, "kits-fixes-home").start();')]
-        self.assertIn('PnkFeedClient.entryFor(a, id)', bg)
+        self.assertIn('PnkFeedClient.readCachedSnapshot(a)', bg)
+        self.assertIn('KitsUi.cacheSnapshot(snap)', bg)
+        self.assertNotIn('PnkFeedClient.entryFor(', bg)
         self.assertIn('KitsUi.downloadPnkUpdate(a, fe, this::kits)', lib)
         self.assertIn('KitsUi.pnkImpactBadge(', lib)
         self.assertIn('KitsUi.pnkCanDownload(', lib)

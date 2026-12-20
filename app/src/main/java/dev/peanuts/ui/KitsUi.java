@@ -10,12 +10,16 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import dev.peanuts.PeanutsPrefs;
 import dev.peanuts.build.BuildLogBundle;
@@ -37,31 +41,45 @@ final class KitsUi {
 
     private static final String[] MODES = {"mine", "all", "build"};
     private static final String[] LABELS = {"For my games", "For all games", "Only when I build"};
-    private static final Map<String, PnkFeedClient.FeedEntry> CACHED_ENTRIES = new ConcurrentHashMap<>();
-    private static final Map<String, Long> CACHED_AT = new ConcurrentHashMap<>();
+    private static final Object CACHE_LOCK = new Object();
+    private static volatile Map<String, PnkFeedClient.FeedEntry> cachedEntries = Collections.emptyMap();
+    private static volatile Map<String, Long> cachedAt = Collections.emptyMap();
+    private static final Map<String, List<Consumer<PnkFeedClient.FeedEntry>>> inFlightEntries = new HashMap<>();
+    private static volatile PnkFeedClient.FeedSnapshot cachedSnapshot;
+    private static volatile int cachedInstalledCount = -1;
+    private static volatile boolean cachedPendingMigration;
+    private static volatile PnkTrust.TrustStatus cachedTrustStatus;
     private static final long ENTRY_CACHE_TTL_MS = 15_000L;
 
     static View row(Activity a) {
         PUi.Setting r = new PUi.Setting(a, "", "Build kits", null).chevron(a);
-        r.value(line(a));
+        r.value(cachedRowLine(a));
         r.view.setMinimumHeight(PUi.dp(a, 48));
-        r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> sheet(a, () -> r.value(line(a)))));
+        r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> sheet(a, () -> r.value(cachedRowLine(a)))));
+        if (!Kits.remote()) {
+            refreshSummaryAsync(a, () -> {
+                if (r.view.isAttachedToWindow()) r.value(cachedRowLine(a));
+            });
+        }
         return r.view;
     }
 
-    /** The row's value: the choice, and where it downloads */
-    private static String line(Activity a) {
+    /** In-memory row text (zero disk I/O or JSON parsing on the UI thread). */
+    private static String cachedRowLine(Activity a) {
         if (!Kits.remote()) {
             if (!PnkFeedClient.feedAllowed(a)) return "Off, nothing is downloaded";
-            PnkFeedClient.FeedSnapshot snap = PnkFeedClient.readCachedSnapshot(a);
+            PnkFeedClient.FeedSnapshot snap = cachedSnapshot;
+            int installed = cachedInstalledCount;
+            if (snap == null && installed < 0) return "Checking feed status.";
             int updates = 0;
-            for (PnkFeedClient.FeedEntry e : snap.entries) {
-                if (e.hasUpdate || e.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP) updates++;
+            if (snap != null) {
+                for (PnkFeedClient.FeedEntry e : snap.entries) {
+                    if (e.hasUpdate || e.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP) updates++;
+                }
             }
             if (updates > 0) return updates == 1 ? "1 kit update available" : updates + " kit updates available";
-            int installed = PnkStore.listInstalled(a).size();
             if (installed > 0) return installed == 1 ? "1 .pnk kit installed" : installed + " .pnk kits installed";
-            return snap.feedSerial > 0 ? "Feed serial " + snap.feedSerial : "Feed on, not checked yet";
+            return snap != null && snap.feedSerial > 0 ? "Feed serial " + snap.feedSerial : "Feed on, not checked yet";
         }
         if (!Kits.allowed(a)) return "Off, nothing is downloaded";
         String m = PeanutsPrefs.kitsAhead(a);
@@ -69,54 +87,126 @@ final class KitsUi {
         return LABELS[m.equals("all") ? 1 : 0] + (PeanutsPrefs.kitsMobile(a) ? ", on Wi-Fi or mobile data" : ", on Wi-Fi");
     }
 
-    // ---- In-memory .pnk feed entry cache (zero UI-thread I/O) ----
+    // ---- In-memory .pnk feed cache (zero UI-thread disk/JSON I/O) ----
 
     static PnkFeedClient.FeedEntry cachedEntry(String titleId) {
         if (titleId == null || titleId.isEmpty()) return null;
-        return CACHED_ENTRIES.get(titleId.toUpperCase(Locale.ROOT));
+        return cachedEntries.get(titleId.toUpperCase(Locale.ROOT));
     }
 
     static void cacheFeedEntry(String titleId, PnkFeedClient.FeedEntry entry) {
         if (titleId == null || titleId.isEmpty()) return;
         String key = titleId.toUpperCase(Locale.ROOT);
-        if (entry == null) {
-            CACHED_ENTRIES.remove(key);
-        } else {
-            CACHED_ENTRIES.put(key, entry);
+        synchronized (CACHE_LOCK) {
+            Map<String, PnkFeedClient.FeedEntry> nextEntries = new HashMap<>(cachedEntries);
+            Map<String, Long> nextAt = new HashMap<>(cachedAt);
+            if (entry == null) {
+                nextEntries.remove(key);
+            } else {
+                nextEntries.put(key, entry);
+            }
+            nextAt.put(key, System.currentTimeMillis());
+            cachedEntries = Collections.unmodifiableMap(nextEntries);
+            cachedAt = Collections.unmodifiableMap(nextAt);
         }
-        CACHED_AT.put(key, System.currentTimeMillis());
     }
 
     static void cacheSnapshot(PnkFeedClient.FeedSnapshot snap) {
         if (snap == null) return;
         long now = System.currentTimeMillis();
+        Map<String, PnkFeedClient.FeedEntry> nextEntries = new HashMap<>();
+        Map<String, Long> nextAt = new HashMap<>();
         for (PnkFeedClient.FeedEntry e : snap.entries) {
             if (e.titleId == null || e.titleId.isEmpty() || "fixes".equalsIgnoreCase(e.titleId)) continue;
             String key = e.titleId.toUpperCase(Locale.ROOT);
-            CACHED_ENTRIES.put(key, e);
-            CACHED_AT.put(key, now);
+            nextEntries.put(key, e);
+            nextAt.put(key, now);
+        }
+        synchronized (CACHE_LOCK) {
+            cachedSnapshot = snap;
+            cachedEntries = Collections.unmodifiableMap(nextEntries);
+            cachedAt = Collections.unmodifiableMap(nextAt);
         }
     }
 
-    /** Refreshes one title's cached feed entry off the UI thread and delivers the result back on the UI thread. */
-    static void refreshFeedEntryAsync(Activity a, String titleId, java.util.function.Consumer<PnkFeedClient.FeedEntry> onReady) {
+    static void invalidateFeedCache() {
+        synchronized (CACHE_LOCK) {
+            cachedEntries = Collections.emptyMap();
+            cachedAt = Collections.emptyMap();
+            cachedSnapshot = null;
+            cachedInstalledCount = -1;
+            cachedTrustStatus = null;
+        }
+    }
+
+    private static void refreshSummaryAsync(Activity a, Runnable onDone) {
+        Context app = a.getApplicationContext();
+        new Thread(() -> {
+            PnkFeedClient.FeedSnapshot snap = PnkFeedClient.readCachedSnapshot(app);
+            int installed = PnkStore.listInstalled(app).size();
+            PnkTrust.TrustStatus trust = PnkTrust.trustStatus(app);
+            boolean pendingMig = PnkMigration.hasPendingLegacyMigration(app);
+            cacheSnapshot(snap);
+            cachedInstalledCount = installed;
+            cachedTrustStatus = trust;
+            cachedPendingMigration = pendingMig;
+            if (onDone != null) {
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    onDone.run();
+                });
+            }
+        }, "pnk-ui-summary").start();
+    }
+
+    /** Coalesces concurrent refreshes for the same titleId off the UI thread and delivers back on the UI thread. */
+    static void refreshFeedEntryAsync(Activity a, String titleId, Consumer<PnkFeedClient.FeedEntry> onReady) {
         if (a == null || titleId == null || titleId.isEmpty()) return;
         String key = titleId.toUpperCase(Locale.ROOT);
-        Long at = CACHED_AT.get(key);
+        Long at;
+        PnkFeedClient.FeedEntry existing;
+        boolean startWorker = false;
+        synchronized (CACHE_LOCK) {
+            at = cachedAt.get(key);
+            existing = cachedEntries.get(key);
+            if (at == null || (System.currentTimeMillis() - at) >= ENTRY_CACHE_TTL_MS) {
+                List<Consumer<PnkFeedClient.FeedEntry>> waiters = inFlightEntries.get(key);
+                if (waiters == null) {
+                    waiters = new ArrayList<>();
+                    inFlightEntries.put(key, waiters);
+                    startWorker = true;
+                }
+                if (onReady != null) waiters.add(onReady);
+            }
+        }
         if (at != null && (System.currentTimeMillis() - at) < ENTRY_CACHE_TTL_MS) {
-            if (onReady != null) onReady.accept(CACHED_ENTRIES.get(key));
+            if (onReady != null) onReady.accept(existing);
             return;
         }
+        if (!startWorker) return;
         Context app = a.getApplicationContext();
         new Thread(() -> {
             PnkFeedClient.FeedEntry entry = PnkFeedClient.entryFor(app, key);
-            cacheFeedEntry(key, entry);
-            if (onReady != null) {
+            List<Consumer<PnkFeedClient.FeedEntry>> waiters;
+            synchronized (CACHE_LOCK) {
+                cacheFeedEntry(key, entry);
+                waiters = inFlightEntries.remove(key);
+            }
+            if (waiters != null && !waiters.isEmpty()) {
                 a.runOnUiThread(() -> {
-                    if (!a.isFinishing() && !a.isDestroyed()) onReady.accept(entry);
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    for (Consumer<PnkFeedClient.FeedEntry> w : waiters) w.accept(entry);
                 });
             }
         }, "pnk-entry").start();
+    }
+
+    private static void safeDismiss(Activity a, android.app.AlertDialog d) {
+        if (d == null || a.isFinishing() || a.isDestroyed()) return;
+        try {
+            if (d.isShowing()) d.dismiss();
+        } catch (IllegalArgumentException ignored) {
+        }
     }
 
     static boolean pnkHasUpdateNotice(PnkFeedClient.FeedEntry e) {
@@ -225,8 +315,9 @@ final class KitsUi {
             } catch (IOException | RuntimeException e) {
                 String reason = e.getMessage() == null ? "Download failed." : e.getMessage();
                 a.runOnUiThread(() -> {
-                    if (d.isShowing()) d.dismiss();
-                    if (a.isFinishing() || a.isDestroyed() || cancelled.get()) return;
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    safeDismiss(a, d);
+                    if (cancelled.get()) return;
                     Feel.refused(a);
                     new Sheet(a).setTitle("Kit download failed")
                             .setMessage(reason)
@@ -235,13 +326,25 @@ final class KitsUi {
                 });
                 return;
             }
+            if (cancelled.get() || a.isFinishing() || a.isDestroyed()) {
+                PnkStore.deleteQuietly(staged);
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    safeDismiss(a, d);
+                });
+                return;
+            }
             a.runOnUiThread(() -> {
-                if (d.isShowing()) d.dismiss();
                 if (a.isFinishing() || a.isDestroyed() || cancelled.get()) {
-                    PnkStore.deleteQuietly(staged);
+                    safeDismiss(a, d);
+                    new Thread(() -> PnkStore.deleteQuietly(staged), "pnk-cleanup").start();
                     return;
                 }
-                KitImportUi.presentStagedPnk(a, staged, entry.titleId, afterInstalled, null);
+                safeDismiss(a, d);
+                KitImportUi.presentStagedPnk(a, staged, entry.titleId, () -> {
+                    invalidateFeedCache();
+                    if (afterInstalled != null) afterInstalled.run();
+                }, null);
             });
         }, "pnk-dl").start();
     }
@@ -410,21 +513,23 @@ final class KitsUi {
         Sheet.Body wrap = new Sheet.Body(a);
         wrap.text("A game's build kit holds its shader list and fixes. Signed .pnk kits are verified against bundled root keys before installation. "
                 + "Mod kits, which convert a whole mod such as CTGP Deluxe, stay available separately.");
-        pnkFeedRows(a, wrap, changed);
+        android.app.AlertDialog[] dialogRef = new android.app.AlertDialog[1];
+        pnkFeedRows(a, wrap, dialogRef, changed);
+        Runnable[] legacyAfter = new Runnable[1];
         if (Kits.remote()) {
-            legacyRemoteRows(a, wrap, changed);
+            legacyRemoteRows(a, wrap, changed, legacyAfter);
         } else {
-            PUi.Setting file = new PUi.Setting(a, "", "Use a kit file…", Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pick(a, null)))
-                    .value("A legacy .zip or .pnk kit downloaded on another device").chevron(a);
+            PUi.Setting file = new PUi.Setting(a, "", "Use a legacy .zip kit", Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pick(a, null)))
+                    .value("A legacy .zip kit downloaded on another device").chevron(a);
             file.view.setMinimumHeight(PUi.dp(a, 48));
             Icons.tile((TextView) file.view.getChildAt(0), "folder");
             wrap.row(file.view);
         }
-        PUi.sheet(a, "Build kits", wrap).setPositiveButton("Done", null).show();
-        if (Kits.remote() && KitsAhead.running()) progress(a, changed);   // a download goes on: its dialog again, as it is now
+        dialogRef[0] = PUi.sheet(a, "Build kits", wrap).setPositiveButton("Done", null).show();
+        if (Kits.remote() && KitsAhead.running()) progress(a, legacyAfter[0]);   // a download goes on: its dialog again, as it is now
     }
 
-    private static void pnkFeedRows(Activity a, Sheet.Body wrap, Runnable changed) {
+    private static void pnkFeedRows(Activity a, Sheet.Body wrap, android.app.AlertDialog[] dialogRef, Runnable changed) {
         android.widget.Switch feedAllow = new android.widget.Switch(a);
         feedAllow.setText(PUi.joined("Allow .pnk kit feed", "Check peanuts-kits releases over HTTPS for signed .pnk updates. Off, nothing is downloaded automatically."));
         feedAllow.setChecked(PnkFeedClient.feedAllowed(a));
@@ -441,21 +546,42 @@ final class KitsUi {
         checkFeed.view.setMinimumHeight(PUi.dp(a, 48));
         Icons.tile((TextView) checkFeed.view.getChildAt(0), "update");
 
-        Runnable refreshPnk = () -> {
-            PnkFeedClient.FeedSnapshot snap = PnkFeedClient.readCachedSnapshot(a);
-            cacheSnapshot(snap);
-            feedSummary.setText(formatFeedSummary(a, snap));
-            trustLine.setText(formatTrustStatus(PnkTrust.trustStatus(a)));
+        PUi.Setting migrate = new PUi.Setting(a, "", "Migrate legacy kits", null).chevron(a)
+                .value("Check older kit data. Saves, mods, custom controls, and Mod kits are preserved.");
+        migrate.view.setMinimumHeight(PUi.dp(a, 48));
+        Icons.tile((TextView) migrate.view.getChildAt(0), "update");
+        migrate.view.setVisibility(cachedPendingMigration ? View.VISIBLE : View.GONE);
+
+        Runnable renderCachedPnk = () -> {
+            PnkFeedClient.FeedSnapshot snap = cachedSnapshot;
+            int installed = cachedInstalledCount;
+            feedSummary.setText(snap == null && installed < 0
+                    ? "Checking feed status."
+                    : formatFeedSummary(snap, Math.max(0, installed)));
+            PnkTrust.TrustStatus trust = cachedTrustStatus;
+            trustLine.setText(trust == null
+                    ? "Trust root: bundled."
+                    : formatTrustStatus(trust));
             boolean on = PnkFeedClient.feedAllowed(a);
             checkFeed.view.setEnabled(on);
             checkFeed.view.setAlpha(on ? 1f : 0.4f);
+            migrate.view.setVisibility(cachedPendingMigration ? View.VISIBLE : View.GONE);
+        };
+
+        Runnable refreshPnk = () -> {
+            renderCachedPnk.run();
+            refreshSummaryAsync(a, () -> {
+                if (dialogRef[0] != null && !dialogRef[0].isShowing()) return;
+                renderCachedPnk.run();
+                changed.run();
+            });
         };
         refreshPnk.run();
 
         feedAllow.setOnCheckedChangeListener((x, on) -> {
             Haptics.play(x, Haptics.Word.CLICK);
             PnkFeedClient.allowFeed(a, on);
-            refreshPnk.run();
+            renderCachedPnk.run();
             changed.run();
         });
 
@@ -467,6 +593,7 @@ final class KitsUi {
 
         PUi.Setting importPnk = new PUi.Setting(a, "", "Import .pnk file",
                 Haptics.on(Haptics.Word.TICK, v -> KitImportUi.pickPnk(a, null, () -> {
+                    invalidateFeedCache();
                     refreshPnk.run();
                     changed.run();
                 })))
@@ -475,37 +602,32 @@ final class KitsUi {
         Icons.tile((TextView) importPnk.view.getChildAt(0), "folder");
         wrap.row(importPnk.view);
 
-        if (PnkMigration.hasPendingLegacyMigration(a)) {
-            PUi.Setting migrate = new PUi.Setting(a, "", "Migrate legacy kits", null).chevron(a)
-                    .value("Check older kit data. Saves, mods, custom controls, and Mod kits are preserved.");
-            migrate.view.setMinimumHeight(PUi.dp(a, 48));
-            Icons.tile((TextView) migrate.view.getChildAt(0), "update");
-            migrate.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> runMigration(a, () -> {
-                if (!PnkMigration.hasPendingLegacyMigration(a)) migrate.view.setVisibility(View.GONE);
-                refreshPnk.run();
-                changed.run();
-            })));
-            wrap.row(migrate.view);
-        }
+        migrate.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> runMigration(a, () -> {
+            invalidateFeedCache();
+            refreshPnk.run();
+            changed.run();
+        })));
+        wrap.row(migrate.view);
     }
 
-    private static String formatFeedSummary(Context c, PnkFeedClient.FeedSnapshot snap) {
-        int installedCount = PnkStore.listInstalled(c).size();
+    private static String formatFeedSummary(PnkFeedClient.FeedSnapshot snap, int installedCount) {
         int playOnly = 0;
         int rebuild = 0;
         int newerApp = 0;
-        for (PnkFeedClient.FeedEntry e : snap.entries) {
-            if (!e.compatible || e.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP) {
-                newerApp++;
-            } else if (e.hasUpdate) {
-                if (pnkIsPlayOnly(e)) playOnly++;
-                else rebuild++;
+        if (snap != null) {
+            for (PnkFeedClient.FeedEntry e : snap.entries) {
+                if (!e.compatible || e.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP) {
+                    newerApp++;
+                } else if (e.hasUpdate) {
+                    if (pnkIsPlayOnly(e)) playOnly++;
+                    else rebuild++;
+                }
             }
         }
         StringBuilder sb = new StringBuilder();
-        if (snap.feedSerial > 0) sb.append("Feed serial ").append(snap.feedSerial);
+        if (snap != null && snap.feedSerial > 0) sb.append("Feed serial ").append(snap.feedSerial);
         else sb.append("No feed cached yet");
-        if (snap.fetchedAtMs > 0) sb.append(", checked ").append(formatTimestamp(snap.fetchedAtMs));
+        if (snap != null && snap.fetchedAtMs > 0) sb.append(", checked ").append(formatTimestamp(snap.fetchedAtMs));
         sb.append(". ").append(installedCount).append(installedCount == 1 ? " kit installed." : " kits installed.");
         int totalUpdates = playOnly + rebuild;
         if (totalUpdates > 0) {
@@ -515,7 +637,7 @@ final class KitsUi {
         if (newerApp > 0) {
             sb.append(" ").append(newerApp).append(newerApp == 1 ? " requires newer app." : " require newer app.");
         }
-        if (snap.error != null && !snap.error.isEmpty()) {
+        if (snap != null && snap.error != null && !snap.error.isEmpty()) {
             sb.append(" Last check note: ").append(snap.error);
         }
         return sb.toString();
@@ -564,10 +686,15 @@ final class KitsUi {
                     return cancelled.get();
                 }
             });
-            cacheSnapshot(snap);
+            if (snap.signatureVerified) {
+                cacheSnapshot(snap);
+            } else {
+                invalidateFeedCache();
+            }
             a.runOnUiThread(() -> {
-                if (d.isShowing()) d.dismiss();
-                if (a.isFinishing() || a.isDestroyed() || cancelled.get()) return;
+                if (a.isFinishing() || a.isDestroyed()) return;
+                safeDismiss(a, d);
+                if (cancelled.get()) return;
                 Library.kitsChanged();
                 if (snap.signatureVerified && snap.error == null) {
                     Toasts.makeText(a, "Kit feed updated (serial " + snap.feedSerial + ").", Toast.LENGTH_SHORT).show();
@@ -605,8 +732,8 @@ final class KitsUi {
                 }
             });
             a.runOnUiThread(() -> {
-                if (d.isShowing()) d.dismiss();
                 if (a.isFinishing() || a.isDestroyed()) return;
+                safeDismiss(a, d);
                 Library.kitsChanged();
                 String msg = sum.detail + " Saves, mods, custom controls, and Mod kits were kept untouched.";
                 new Sheet(a).setTitle("Legacy kit migration")
@@ -618,7 +745,7 @@ final class KitsUi {
         }, "pnk-migrate").start();
     }
 
-    private static void legacyRemoteRows(Activity a, Sheet.Body wrap, Runnable changed) {
+    private static void legacyRemoteRows(Activity a, Sheet.Body wrap, Runnable changed, Runnable[] after) {
         android.widget.Switch allow = new android.widget.Switch(a);
         allow.setText(PUi.joined("Download build kits", "From Peanuts Native's releases on GitHub. Off, nothing is downloaded, and a game builds only with a kit already here or a kit file"));
         allow.setChecked(Kits.allowed(a));
@@ -645,7 +772,6 @@ final class KitsUi {
         wrap.group(mobile);
         TextView state = PUi.body(a, "");
         wrap.add(state, Sheet.NOTE);
-        Runnable[] after = new Runnable[1];   // the dialog's end: this sheet's line and the row's
         PUi.Setting check = new PUi.Setting(a, "", "Check legacy kits", Haptics.on(Haptics.Word.TICK, v -> { KitsAhead.now(a); download(a, after[0]); })).chevron(a);
         check.view.setMinimumHeight(PUi.dp(a, 48));
         Runnable show = () -> {

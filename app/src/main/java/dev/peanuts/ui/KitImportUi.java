@@ -366,6 +366,7 @@ public final class KitImportUi {
                                     return;
                                 }
                                 Library.kitsChanged();
+                                KitsUi.invalidateFeedCache();
                                 Toasts.makeText(a, "Kit installed for " + probe.name + (controls != null ? ": " + controls : ""), Toast.LENGTH_LONG).show();
                                 Library.rescan(a, () -> {
                                     if (!a.isFinishing() && !a.isDestroyed() && afterInstalled != null) {
