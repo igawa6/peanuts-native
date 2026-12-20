@@ -49,6 +49,8 @@ static void order(void) {
 // ZeroFG's rules (third_party/zerofg/INTEGRATION.md) as vka_fg_zerofg.c follows them
 static void zerofg(void) {
     CHECK(VKA_FG_ZFG_CONTEXTS <= VKA_FG_ZFG_MAX_CONTEXTS, "%d contexts", VKA_FG_ZFG_CONTEXTS);
+    // ZeroFG 1.3 rotates its descriptor-set copies per record: the count covers every record in flight (both slots, all their generated frames)
+    CHECK(VKA_FG_ZFG_CONTEXTS >= VKA_FG_ZFG_SLOTS * VKA_FG_ZFG_GENS, "%d contexts for %d records in flight", VKA_FG_ZFG_CONTEXTS, VKA_FG_ZFG_SLOTS * VKA_FG_ZFG_GENS);
     for (unsigned ng = 1; ng <= 3; ng++) {   // x2, x3, x4
         int seen[VKA_FG_ZFG_MAX_CONTEXTS] = {0};
         for (unsigned k = 0; k < VKA_FG_ZFG_SLOTS; k++)

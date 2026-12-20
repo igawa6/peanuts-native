@@ -32,8 +32,11 @@ static inline int vka_fg_backend_order(int ask, const int built[VKA_FG_NBACKENDS
 
 static inline const char *vka_fg_backend_name(int b) { return b == VKA_FG_LSFG ? "lsfg" : b == VKA_FG_ZEROFG ? "zerofg" : "none"; }
 
-// ZeroFG (third_party/zerofg, INTEGRATION.md): each phase of a pair records with its own frame context, an index is reused only after the submission that used it
-// completed, and an engine allows at most 8. vka_framegen.c's slot k is reused only after its fence, so slot * VKA_FG_ZFG_GENS + g is free; 2 slots x 3 = 6
+// ZeroFG (third_party/zerofg) allows 1 to 8 frame contexts. Its 1.3 engine has one algorithm context whatever the index (src/zerofg.cc, context_count = 1)
+// and ignores the index it is given: each record takes the next copy of the descriptor sets it writes, round robin over frame_context_count copies
+// (src/df/df_context.cc, slot_ = (slot_ + 1) % frame_contexts_). So the count must cover every record that can still be in flight: vka_framegen.c waits for a
+// slot's fence before reusing it, so at most VKA_FG_ZFG_SLOTS slots x VKA_FG_ZFG_GENS generated frames = 6 records. vka_fg_zfg_context still passes a distinct
+// index per record (slot * VKA_FG_ZFG_GENS + g), which INTEGRATION.md asks for and an engine that honours the index would need
 enum { VKA_FG_ZFG_SLOTS = 2, VKA_FG_ZFG_GENS = 3, VKA_FG_ZFG_CONTEXTS = VKA_FG_ZFG_SLOTS * VKA_FG_ZFG_GENS, VKA_FG_ZFG_MAX_CONTEXTS = 8 };
 static inline uint32_t vka_fg_zfg_context(unsigned slot, size_t g) { return (uint32_t)slot * VKA_FG_ZFG_GENS + (uint32_t)g; }
 // generated frame g of ng sits at (g + 1) / (ng + 1) between the two game frames: 0.5 at x2, 1/3 and 2/3 at x3, 0.25, 0.5 and 0.75 at x4
