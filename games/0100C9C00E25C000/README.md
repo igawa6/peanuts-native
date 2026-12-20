@@ -1,4 +1,5 @@
 # Mario Golf: Super Rush (`0100C9C00E25C000`)
+<!-- games table row: sdk=11.4.0 | engine=Camelot's engine, NintendoWare (G3d / Vfx), Pia 5.33 -->
 
 Update 4.0.0 (`v262144`) over the base game. SDK 11.4.0 (2021), Camelot's engine on NintendoWare
 (G3d / Vfx) and Pia 5.33, on NVN. Modules `main`, `subsdk0` and `sdk`: `subsdk0` is
