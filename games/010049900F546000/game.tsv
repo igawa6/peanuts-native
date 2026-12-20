@@ -21,7 +21,7 @@ shader_versions	v393216
 # every module main imports from
 modules	main subsdk0 sdk
 romfs_marker	MovieData/BgMovieGalaxy.mp4
-zip_store	.bwav:.mp4:.zs:.metallib
+zip_store	.bwav:.mp4:.zs
 
 # ---- Memory ----
 # main sets a heap of at most the pool − 64 MB: a 3328 MB heap region

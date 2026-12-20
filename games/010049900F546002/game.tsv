@@ -8,11 +8,9 @@ title_id	010049900F546002
 program_id	010049900F546002
 
 # ---- App ----
-program_of	010049900F546000
 name	Super Mario 3D All-Stars: Super Mario Sunshine
 ipa	SuperMarioSunshine.ipa
 app_category	public.app-category.games
-pad_layout	full
 op_mode	handheld
 
 # ---- Graphics ----
@@ -24,7 +22,6 @@ guest_vulkan	b21e3733e11d6fcf1a8d57ce51bef4a5
 # bitstream_restriction. Without a bound c2.qti.avc.decoder held its first output about 0.5 s behind the newest packet, while the
 # video-replace player sends one packet per picture; the frame loop then waited for each picture (13.8 fps around the graffiti).
 # The packets reorder by three pictures (their ctts, all 20 replacement movies): the bound gives the decoder enough. Too small a bound puts pictures out of order.
-avc_reorder	3
 
 # ---- Versions ----
 build	v393216	1.1.4	main=b21e3733e11d6fcf1a8d57ce51bef4a5	subsdk0=3b1090649ca17ee83e29f43600b63be5	sdk=cdb385c299fdba2786299ea08a86ca25
@@ -35,7 +32,7 @@ shader_versions	v393216
 # not loaded, main takes nothing from them the host does not supply: subsdk1 (NintendoSDK_OpenGL), subsdk2 (NintendoSDK_Vulkan)
 modules	main subsdk0 sdk
 romfs_marker	MarioSunshine/Super_Mario_Sunshine_Stardust-trimmed.gcm
-zip_store	.cache:.gcm:.har:.mp4:.nrolz:.png:.metallib
+zip_store	.cache:.gcm:.har:.mp4:.nrolz:.png
 
 # ---- Memory ----
 # The NPDM declares 8 MB of system resource; main sets a heap of the pool - 64 MB. Hagi reserves 4 GB + 2 MB for the GameCube's memory and 64 MB
@@ -49,7 +46,6 @@ sys_resource	0x800000
 # ---- Launch ----
 # Intended fallback encoding for a direct run: the language code and two volumes (0.5 and 1 for Sunshine). Declaration only until direct-launch encoding
 # is implemented; the collection menu passes the game's real 16 bytes through oe::ExecuteProgram
-launch_param	lang8 f32:0.5 f32:1
 
 # ---- Shader split ----
 shader_groups	/data/=data /MarioSunshine/=mariosunshine /.nrr/=nrr
