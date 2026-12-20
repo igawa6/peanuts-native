@@ -56,7 +56,7 @@ static void *reader(void *arg) {   // the present / draw / game threads: getenv 
     while (!atomic_load(&g_stop)) {
         const char *v = walk_getenv("T_CTLENV_START"); h += v ? (unsigned char)v[0] : 0;
         h += walk_getenv("T_CTLENV_NONE") != NULL;
-        h += (unsigned long)vkce_get(&g_tabs[atomic_load(&g_cur)], "DM_VK_T_0", b, sizeof b);
+        h += (unsigned long)vkce_get(&g_tabs[atomic_load(&g_cur)], "T_CTLENV_K0", b, sizeof b);
         atomic_fetch_add(&g_reads, 1);
     }
     return (void *)h;
@@ -68,7 +68,7 @@ static void rounds(int old_order) {   // ROUNDS x VKCE_N new keys through queue 
     static vkce_line p[VKCE_N]; static int st[VKCE_N];
     for (int r = 0; r < ROUNDS; r++) {
         atomic_store(&g_cur, r);
-        for (int i = 0; i < VKCE_N; i++) { char k[VKCE_KEY]; snprintf(k, sizeof k, "DM_VK_T_%d", r * VKCE_N + i); assert(vkce_queue(&g_tabs[r], k, i % 7 ? "1" : "") == 1); }
+        for (int i = 0; i < VKCE_N; i++) { char k[VKCE_KEY]; snprintf(k, sizeof k, "T_CTLENV_K%d", r * VKCE_N + i); assert(vkce_queue(&g_tabs[r], k, i % 7 ? "1" : "") == 1); }
         int n = vkce_apply(&g_tabs[r], p, st); assert(n == VKCE_N);
         for (int i = 0; i < n; i++) {
             assert(st[i] == 1);
@@ -103,16 +103,16 @@ static void test_reader_values(void) {
     assert(!strcmp(getenv("T_CTLENV_START"), "16:9"));
     // too long, a full queue, a full table
     char big[VKCE_VAL + 1]; memset(big, 'x', VKCE_VAL); big[VKCE_VAL] = 0;
-    assert(vkce_queue(&t, "DM_VK_T_BIG", big) == -1 && vkce_queue(&t, "", "1") == -1);
-    for (int i = 0; i < VKCE_N; i++) { char k[VKCE_KEY]; snprintf(k, sizeof k, "DM_VK_T_Q%d", i); assert(vkce_queue(&t, k, "1") == 1); }
-    assert(vkce_queue(&t, "DM_VK_T_QX", "1") == 0);   // dropped: the caller logs it (vka_ctl.c dm_gfx_ctl_env)
-    assert(vkce_queue(&t, "DM_VK_T_Q3", "2") == 1);   // a queued key still takes a new value
+    assert(vkce_queue(&t, "T_CTLENV_BIG", big) == -1 && vkce_queue(&t, "", "1") == -1);
+    for (int i = 0; i < VKCE_N; i++) { char k[VKCE_KEY]; snprintf(k, sizeof k, "T_CTLENV_Q%d", i); assert(vkce_queue(&t, k, "1") == 1); }
+    assert(vkce_queue(&t, "T_CTLENV_QX", "1") == 0);   // dropped: the caller logs it (vka_ctl.c dm_gfx_ctl_env)
+    assert(vkce_queue(&t, "T_CTLENV_Q3", "2") == 1);   // a queued key still takes a new value
     int n = vkce_apply(&t, p, st), ok = 0, dropped = 0;   // 1 key in the table already (T_CTLENV_START, cleared): 63 fit, 1 is dropped
     assert(n == VKCE_N);
     for (int i = 0; i < n; i++) { ok += st[i] == 1; dropped += st[i] == 0; }
     assert(ok == VKCE_N - 1 && dropped == 1 && st[VKCE_N - 1] == 0);
-    assert(vkce_get(&t, "DM_VK_T_Q3", b, sizeof b) == 1 && !strcmp(b, "2"));
-    assert(vkce_get(&t, "DM_VK_T_Q63", b, sizeof b) == 0);   // the dropped one reads as the environment has it (unset)
+    assert(vkce_get(&t, "T_CTLENV_Q3", b, sizeof b) == 1 && !strcmp(b, "2"));
+    assert(vkce_get(&t, "T_CTLENV_Q63", b, sizeof b) == 0);   // the dropped one reads as the environment has it (unset)
 }
 
 int main(int argc, char **argv) {
