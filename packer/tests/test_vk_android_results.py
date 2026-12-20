@@ -15,7 +15,7 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / 'packer'
-NAMES = ('ResultCut', 'Stored', 'stored_bytes', 'result_path', 'result_file', 'result_head', 'write_result', 'read_result', 'sync_results', 'run_batch', '_tmp_owner_gone', 'fin', 'Stop')
+NAMES = ('ResultCut', 'Stored', 'stored_bytes', 'result_path', 'result_file', 'result_head', 'write_result', 'read_result', 'sync_results', 'run_batch', '_tmp_owner_gone', 'fin', 'Stop', 'pairs_tag')
 
 
 def vk_functions(res):
@@ -24,7 +24,8 @@ def vk_functions(res):
     keep: list[ast.stmt] = [n for n in ast.parse(src).body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in NAMES
             or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'RESULT_MAGIC' for t in n.targets)]
     ns = {'os': os, 'sys': sys, 'json': json, 'struct': struct, 'RES': str(res), 'TOOLS': 'vk0', 'INPUTS': 'in0', 'RAW': False, 'ZSTD_LEVEL': 19, 'VAL_ID': 'val0',
-          'STAGE_OF': {}, 'VK': {'CODEC_ZSTD': 1}, 'zstd': None}
+          'STAGE_OF': {}, 'VK': {'CODEC_ZSTD': 1}, 'zstd': None,
+          'hashlib': __import__('hashlib'), 'PAIRS': {}, 'MESH_PRIM': {}, 'PAIR_TAG': {}}
     exec(compile(ast.Module(body=keep, type_ignores=[]), 'vk_android_build.py', 'exec'), ns)
     return ns
 
@@ -99,6 +100,26 @@ class Results(unittest.TestCase):
         p = self.write('00000000000000ef')
         self.ns['ZSTD_LEVEL'] = 3
         self.assertEqual(self.ns['result_file'](str(p)), (None, False))
+
+    def test_split_pairs_changed(self):   # a split again with other pso_pairs.tsv rows (load_pairs' fallback, not in the profile inputs): the shaders whose pairs changed
+        ns, vs, vs2, ps1, ps2, ps3 = self.ns, 'a' * 16, 'b' * 16, '1' * 16, '2' * 16, '3' * 16
+        ns['STAGE_OF'].update({vs: 'vs', vs2: 'vs', ps1: 'ps', ps2: 'ps', ps3: 'ps'})
+        def stamp(pairs, mesh=None):
+            ns['PAIRS'].clear(); ns['PAIRS'].update(pairs); ns['MESH_PRIM'].clear(); ns['MESH_PRIM'].update(mesh or {})
+            ns['PAIR_TAG'].clear(); ns['PAIR_TAG'].update({k: ns['pairs_tag'](k) for k in ns['STAGE_OF']})
+        stamp({vs: {ps1}, vs2: {ps3}}, {ps2: {1}})
+        for k in (vs, vs2, ps1, ps2, ps3):
+            ns['write_result'](k, 'ok', '', ({'stage': ns['STAGE_OF'][k]}, [(0, 4, b'\x03\x02\x23\x07', 0, None)]), None)
+        whole = lambda: {k for k in ns['STAGE_OF'] if ns['result_file'](str(self.res / f'{k}.r'))[0]}
+        self.assertEqual(whole(), {vs, vs2, ps1, ps2, ps3})
+        stamp({vs: {ps1}, vs2: {ps3}, 'c' * 16: {ps1}}, {ps2: {1}})   # a pair of a vertex shader this build does not make: nothing changes
+        self.assertEqual(whole(), {vs, vs2, ps1, ps2, ps3})
+        stamp({vs: {ps1, ps2}, vs2: {ps3}}, {ps2: {1}})   # vs pads for ps2 too now
+        self.assertEqual(whole(), {vs2, ps1, ps2, ps3})
+        stamp({vs: {ps1}, vs2: {ps3}}, {})   # ps2 also drawn with a vertex shader: its inputs stay per vertex
+        self.assertEqual(whole(), {vs, vs2, ps1, ps3})
+        del ns['STAGE_OF'][ps3]; stamp({vs: {ps1}, vs2: {ps3}}, {ps2: {1}})   # vs2's pixel shader not in this build (its padding has no inputs of it)
+        self.assertEqual(whole(), {vs, ps1, ps2})
 
     def test_failure_without_modules(self):
         self.ns['STAGE_OF']['00000000000000ff'] = 'vs'
