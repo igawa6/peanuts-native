@@ -16,12 +16,28 @@ START_ONLY = {
     ('engine/gfx/vk_android/vka_framegen.c', 'DM_LSFG_MULT'),
     ('engine/gfx/vk_android/vka_framegen.c', 'DM_LSFG_TARGET'),
     ('engine/gfx/vk_android/vka_framegen.c', 'DM_LSFG_FLOW'),
+    ('engine/host/probe.c', 'DM_DRS'),                            # drs_install: the start's range (drs_clamp reads it live through vka_env_str)
 }
 
 
 def code(text):
     """The text without // comments (enough for these files: no // inside the strings looked at)"""
     return '\n'.join(line.split('//', 1)[0] for line in text.splitlines())
+
+
+def functions(text):
+    """(name, body) of each top-level function definition: a line at column 0 ending a declarator with '{', its body to the matching brace"""
+    for m in re.finditer(r'(?m)^[A-Za-z_][^;\n{}]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:__attribute__\s*\(\([^;{}]*\)\)\s*)?\{', text):
+        depth, i = 0, m.end() - 1
+        while i < len(text):
+            if text[i] == '{':
+                depth += 1
+            elif text[i] == '}':
+                depth -= 1
+                if not depth:
+                    break
+            i += 1
+        yield m.group(1), text[m.end():i]
 
 
 def table(src, name):
@@ -50,6 +66,21 @@ class LiveEnvReaders(unittest.TestCase):
                 if m.group(1) in live and (rel, m.group(1)) not in START_ONLY:
                     found.append(f'{rel}:{text.count(chr(10), 0, m.start()) + 1} {m.group(1)}')
         self.assertEqual(found, [], 'a live switch read with getenv: live control does not change the environment, read it with VKA_ENV / VKA_ENV_STR / vka_env_str')
+
+    def test_no_getenv_where_the_generation_is_checked(self):
+        # A function that looks at the live control's generation (vka_env_gen) to read a switch again must read it from the table: with getenv it sees only the start's
+        # value, so the switch silently stopped being live when live control stopped calling setenv (probe.c's DM_PROBE_LIVE, DM_PROBE_WATCH and DM_DRS did)
+        found = []
+        for p in sorted((ROOT / 'engine').rglob('*')):
+            if p.suffix not in ('.c', '.h', '.inc', '.cpp') or 'tests' in p.parts or 'test' in p.parts:
+                continue
+            text = code(p.read_text(encoding='utf-8', errors='replace'))
+            if 'env_gen' not in text:
+                continue
+            for name, body in functions(text):
+                if re.search(r'\benv_gen\b|\bvka_env_gen\b', body) and re.search(r'\bgetenv\s*\(', body):
+                    found.append(f'{p.relative_to(ROOT).as_posix()}: {name}')
+        self.assertEqual(found, [], 'reads a switch again when the generation moves, but with getenv: use VKA_ENV / VKA_ENV_STR / vka_env_str (or a weak vka_env_str)')
 
     def test_restart_only_switches(self):
         restart = table((VK / 'vka_ctl.c').read_text(encoding='utf-8'), 'g_restart')

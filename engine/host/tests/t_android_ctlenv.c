@@ -126,11 +126,19 @@ int main(int argc, char **argv) {
     printf("t_android_ctlenv: %d lines applied beside a getenv reader (%lu reads): no setenv, environ unchanged\n", ROUNDS * VKA_CTLENV_N, (unsigned long)atomic_load(&g_reads));
     // 2. the old order in a child (a race: reported, not required)
     fflush(stdout);
+    int pfd[2]; assert(!pipe(pfd));
     pid_t pid = fork();
-    if (!pid) { int fd = open("/dev/null", O_WRONLY); if (fd >= 0) dup2(fd, 2); execl("/proc/self/exe", argv[0], "--old", (char *)NULL); _exit(127); }
+    if (!pid) { close(pfd[0]); dup2(pfd[1], 2); close(pfd[1]); execl("/proc/self/exe", argv[0], "--old", (char *)NULL); _exit(127); }
+    close(pfd[1]);
+    static char rep[1 << 16]; size_t got = 0; ssize_t k;   // the child's stderr: the AddressSanitizer report (its first lines name the error and the reader)
+    while ((k = read(pfd[0], rep + got, sizeof rep - 1 - got)) > 0) got += (size_t)k;
+    rep[got] = 0; close(pfd[0]);
     int ws = 0; waitpid(pid, &ws, 0);
-    int tripped = !(WIFEXITED(ws) && WEXITSTATUS(ws) == 0);
-    printf("t_android_ctlenv: the old order (setenv / unsetenv at apply): %s\n", tripped ? "the reader read freed memory (AddressSanitizer stopped it)" : "not caught in this run");
+    // only a use-after-free read in the reader's walk of the environment counts (another failure of the child is said as such)
+    int uaf = strstr(rep, "AddressSanitizer: heap-use-after-free") && strstr(rep, " in find ");
+    printf("t_android_ctlenv: the old order (setenv / unsetenv at apply): %s\n",
+           uaf ? "the reader read the freed environ array (AddressSanitizer: heap-use-after-free in its getenv walk)"
+               : WIFEXITED(ws) && WEXITSTATUS(ws) == 0 ? "not caught in this run" : "the child failed without a use-after-free report");
     printf("t_android_ctlenv: OK\n");
     return 0;
 }
