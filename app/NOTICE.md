@@ -164,7 +164,8 @@ license in [third_party/fidelityfx-fsr3](../third_party/fidelityfx-fsr3/LICENSE.
 
 Frame generation without `Lossless.dll` runs [ZeroFG](https://github.com/ZeroFGLabs/ZeroFG) by hy300leosquizz and the ZeroFG contributors, dual-licensed
 Apache-2.0 or GPL-2.0-or-later and used here under Apache-2.0. It is shipped unmodified in [third_party/zerofg](../third_party/zerofg/PEANUTS.md) with both license
-texts ([LICENSE](../third_party/zerofg/LICENSE), [LICENSE-GPL-2.0](../third_party/zerofg/LICENSE-GPL-2.0)); ZeroFG has no NOTICE file. Its notice, as its
+texts ([LICENSE](../third_party/zerofg/LICENSE), [LICENSE-GPL-2.0](../third_party/zerofg/LICENSE-GPL-2.0)), and the APK carries the Apache-2.0 text in
+`assets/licenses/zerofg-Apache-2.0.txt`; ZeroFG has no NOTICE file. Its notice, as its
 `ATTRIBUTION.md` asks:
 
 ```text
