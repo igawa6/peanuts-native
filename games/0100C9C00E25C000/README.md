@@ -40,14 +40,6 @@ requests of this stack merged, `virizar:mgsr-current`):
 - `v262144` (4.0.0): `main=c83882f4352bc4d9bba8e0907a414c46`,
   `subsdk0=535249a546887cac875a099e9c8ef367`, `sdk=b39add63421be525d352e576dab438d3`
 
-## Memory
-
-The rows are the survey's estimates, not measured: the NPDM declares 16 MB of system resource
-(virtual address memory) and `main` never sets a heap, so it maps its memory itself in a 5 GB block
-with a 4.375 GB alias region (`mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack
-0x10000000`, `app_pool 0xCD500000`, `sys_resource 0x1000000`). The first run's Vulkan memory reached
-2.36 GB at the heaviest (placed pools 472 MiB, images 956 MiB in 21,948, scratch 928 MiB).
-
 ## Found on this game
 
 - The engine is an NRO the game loads itself (`nro0`, SHA-256 `d5dc317e…f31c14`); `main` has no
@@ -88,4 +80,3 @@ with a 4.375 GB alias region (`mem_reserve 0x140000000`, `mem_alias 0x118000000`
 - `nn::mii` (70 imports), `nn::ldn` and `nn::socket` are not exercised; on other titles Mii heads
   draw nothing without firmware.
 - No companion exists for this title, so the second screen stays blank.
-- The memory rows are estimates; the first run measured Vulkan memory only.
