@@ -135,7 +135,8 @@ int main(int argc, char **argv) {
     rep[got] = 0; close(pfd[0]);
     int ws = 0; waitpid(pid, &ws, 0);
     // only a use-after-free read in the reader's walk of the environment counts (another failure of the child is said as such)
-    int uaf = strstr(rep, "AddressSanitizer: heap-use-after-free") && strstr(rep, " in find ");
+    // (by the reader thread, T1; not by function name: a loaded machine's symbolizer can time out and leave the frames as addresses)
+    int uaf = strstr(rep, "AddressSanitizer: heap-use-after-free") && strstr(rep, "READ of size 8 at") && strstr(rep, "thread T1");
     printf("t_android_ctlenv: the old order (setenv / unsetenv at apply): %s\n",
            uaf ? "the reader read the freed environ array (AddressSanitizer: heap-use-after-free in its getenv walk)"
                : WIFEXITED(ws) && WEXITSTATUS(ws) == 0 ? "not caught in this run" : "the child failed without a use-after-free report");
