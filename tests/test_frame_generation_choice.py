@@ -43,7 +43,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('fgOptionsRow.view.setVisibility(BuildConfig.NX_LSFG && Lsfg.on(this)', main)
         self.assertNotIn('Lossless.dll missing', main)
         page = read(SRC / 'GameSettings.java')
-        self.assertIn('choose(a, "Frame generation · " + g.name, FrameGenChoice.labels(BuildConfig.NX_ZEROFG)', page, "the game's own choice, Default first")
+        self.assertIn('choose(a, "Frame generation \\u00B7 " + g.name, FrameGenChoice.labels(BuildConfig.NX_ZEROFG)', page, "the game's own choice, Default first")
         self.assertIn('if (Lsfg.needsDll(a, g.titleId)) a.pickLosslessDll();', page)
         lsfg = read(SRC / 'Lsfg.java')
         self.assertNotIn('CheckBox', lsfg, 'no on / off box: a list')

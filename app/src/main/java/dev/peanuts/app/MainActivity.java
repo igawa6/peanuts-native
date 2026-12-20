@@ -518,7 +518,7 @@ public final class MainActivity extends Activity {
         sharpRow.value(GameUpscaler.sharpName(GameUpscaler.sharp(this)));
         sharpRow.view.setVisibility(GameUpscaler.mode(this) == GameUpscaler.MODE_FSR ? View.VISIBLE : View.GONE);
         drsRow.value(Prefs.DRS_NAMES[Prefs.drs(this)]);
-        lsfgRow.value(!BuildConfig.NX_LSFG ? "Not in this build" : Lsfg.summary(this, null));   // "ZeroFG · 2x", "LSFG · 60 fps", "LSFG · needs your Lossless.dll", "Off"
+        lsfgRow.value(!BuildConfig.NX_LSFG ? "Not in this build" : Lsfg.summary(this, null));   // Lsfg.summary: the generator with its multiplier or target, or that LSFG needs the DLL
         fgOptionsRow.view.setVisibility(BuildConfig.NX_LSFG && Lsfg.on(this) ? View.VISIBLE : View.GONE);   // as FSR sharpness under the Upscaler: only while a generator is chosen
         GpuDriver.Info d = GpuDriver.selected(this);
         gpuRow.value(d == null ? "System" : d.label());
@@ -1196,7 +1196,7 @@ public final class MainActivity extends Activity {
         if (request == PICK_DLL) {
             String err = Lsfg.install(this, data.getData());
             dev.peanuts.ui.Toasts.makeText(this, err == null ? "Lossless.dll installed" : "Lossless.dll not installed: " + err, Toast.LENGTH_LONG).show();
-            refreshSettings();   // Frame generation's row: "LSFG · needs your Lossless.dll" no more
+            refreshSettings();   // Frame generation's row: no more "needs your Lossless.dll"
             return;
         }
         String path = PathUtil.treeToPath(data.getData());

@@ -66,12 +66,12 @@ final class Lsfg {
     static boolean on(Context c, String titleId) { return choice(c, titleId) != FrameGenChoice.OFF; }
     /** LSFG chosen and no Lossless.dll found: the rows and Settings say so, and the host reports "no Lossless.dll" (never ZeroFG in its place) */
     static boolean needsDll(Context c, String titleId) { return choice(c, titleId) == FrameGenChoice.LSFG && find(c) == null; }
-    /** Settings' row and the game page's row: "Off", "ZeroFG · 2x", "LSFG · 60 fps", "LSFG · needs your Lossless.dll" */
+    /** Settings' row and the game page's row: Off, ZeroFG with 2x, LSFG with 60 fps, or LSFG needing your Lossless.dll */
     static String summary(Context c, String titleId) {
         int v = choice(c, titleId);
         if (v == FrameGenChoice.OFF) return "Off";
-        if (v == FrameGenChoice.LSFG && find(c) == null) return "LSFG · needs your Lossless.dll";
-        return FrameGenChoice.name(v) + " · " + (target(c) > 0 ? target(c) + " fps" : multiplier(c) + "x");
+        if (v == FrameGenChoice.LSFG && find(c) == null) return "LSFG \u00B7 needs your Lossless.dll";
+        return FrameGenChoice.name(v) + " \u00B7 " + (target(c) > 0 ? target(c) + " fps" : multiplier(c) + "x");
     }
     static int multiplier(Context c) { return prefs(c).getInt("lsfg_mult", 2); }
     static int target(Context c) { return prefs(c).getInt("lsfg_target", 0); }
