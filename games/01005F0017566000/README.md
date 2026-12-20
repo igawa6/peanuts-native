@@ -1,4 +1,5 @@
 # Shin chan: Me and the Professor on Summer Vacation -The Endless Seven-Day Journey- (`01005F0017566000`)
+<!-- games table row: sdk=11.4.3 | engine=Unity 2019.4.24f1 IL2CPP, FMOD -->
 
 ## Status
 
