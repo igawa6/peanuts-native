@@ -1,8 +1,8 @@
-// A program as nvnCommandBufferBindProgram saw it, copied into the BindProgram record (hle_nvn.c), with the stage keys nvnProgramSetShaders made. NVN reads a program
+// A program as nvnCommandBufferBindProgram saw it, copied into the BindProgram record (nvn_record.c), with the stage keys nvnProgramSetShaders made. NVN reads a program
 // object only when it is bound: the game may finalize it, free it and reuse its memory as soon as the bind is recorded. The Vulkan replay runs on its own thread up
 // to a frame behind the game, and it read the program object itself at its BindProgram record: Assassin's Creed Brotherhood finalized programs during play and its
 // heap reused their memory before the replay got there, so the replay read a nonsense stage list (a NULL control section, then one at 0x4000000003) and crashed
-// hashing it (keys_hash). The record now holds its own copy, as records with textures do (hle_nvn.c tex_snap). Free of locks, so engine/host/tests/t_nvn_progsnap.c can check it
+// hashing it (keys_hash). The record now holds its own copy, as records with textures do (nvn_record.c tex_snap). Free of locks, so engine/host/tests/t_nvn_progsnap.c can check it
 #pragma once
 #include "nvn_obj.h"
 
@@ -28,7 +28,7 @@ static inline int nvn_prog_snap_key(const prog_t *p, unsigned st, uint8_t out[8]
 }
 // Whether the replay may read p's stages: an initialized program object or a record's copy. Anything else is memory the game finalized or reused
 static inline int nvn_prog_is_program(const prog_t *p) { return p && (p->magic == PROG_MAGIC || p->magic == PROG_SNAP_MAGIC); }
-// A queue's own copy of a record's program (vka_dstate.pown; vka_draw.c vka_state_op OP_BIND_PROGRAM). A record lives in the game's command memory, which the game
+// A queue's own copy of a record's program (vka_dstate.pown; vka_dstate.c vka_state_op OP_BIND_PROGRAM). A record lives in the game's command memory, which the game
 // reuses once the submission's fence has passed, while a queue's bindings last into later submissions that draw without binding again: so the queue binds a copy it
 // owns. refs: the queue's n bindings; pool: npool > n slots, so one is always free (a slot no binding names). One copy per bind, shared by the stages that bind binds.
 // p that is no record's copy (the program object itself, which a finalize unbinds, or NULL) is bound as it is
