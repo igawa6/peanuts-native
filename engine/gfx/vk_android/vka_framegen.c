@@ -54,9 +54,9 @@ int nxhost_framegen_status(char *buf, int n) {
 
 #ifndef NX_LSFG
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format,
-                 double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period) {
+                 double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period, uint64_t *wait_ns) {
     (void)serial; (void)crop; (void)period; (void)fence; (void)format; (void)acq_s; (void)game_wait_s; (void)gen;
-    settings_init(); *hold = 0; *out_period = 0;
+    settings_init(); *hold = 0; *out_period = 0; *wait_ns = 0;
     if (atomic_load(&g_on) > 0) { atomic_store(&g_state, -1); reason("%s", "not in this build (built without NX_LSFG)"); vka_fps_fg(-1, 1); }
     return 0;
 }
@@ -238,9 +238,9 @@ static void fg_dump(unsigned k, uint64_t count, size_t ng) {
 }
 
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format,
-                 double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period) {
+                 double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period, uint64_t *wait_ns) {
     settings_init();
-    *hold = 0; *out_period = 0;
+    *hold = 0; *out_period = 0; *wait_ns = 0;
     if (vka_hung()) return 0;
     int on = atomic_load(&g_on) > 0, mult = atomic_load(&g_mult), target = atomic_load(&g_target), flow = atomic_load(&g_flow);
     if (!on) {
@@ -340,6 +340,12 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     VkTimelineSemaphoreSubmitInfo ti = {VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO, .waitSemaphoreValueCount = 1, .pWaitSemaphoreValues = &fence};
     VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .pNext = &ti, .waitSemaphoreCount = fence ? 1 : 0, .pWaitSemaphores = &V.tl, .pWaitDstStageMask = &st,
                        .commandBufferCount = 1, .pCommandBuffers = &cb};
+    // The game frame done on the GPU before the queue lock is taken, as the present's own pre-wait (vka_present.c present_one): on Turnip/KGSL a submission that waits for
+    // a timeline value still pending can block inside vkQueueSubmit with the lock held. The time is the game's GPU wait for the pacer (*wait_ns, present_main).
+    // DM_VK_PRESENT_PREWAIT=0 turns this off too
+    if (fence && !vka_hung() && VKA_ENV("DM_VK_PRESENT_PREWAIT", -1) != 0 && fence <= __atomic_load_n(&V.tl_queued, __ATOMIC_ACQUIRE)) {
+        uint64_t t0 = now_ns(); VkResult vka_tl_wait(VkSemaphore s, uint64_t v, uint64_t timeout_ns); vka_tl_wait(V.tl, fence, vka_hang_ns()); *wait_ns = now_ns() - t0;
+    }
     pthread_mutex_lock(&V.qmu); VkResult r = vk.vkQueueSubmit(V.q, 1, &si, F.fr[k].fence); pthread_mutex_unlock(&V.qmu);
     F.fr[k].submitted = r == VK_SUCCESS;   // teardown can release the held image without changing the fence
     F.fr[k].held = im;   // the window texture stays alive until this submission is done
