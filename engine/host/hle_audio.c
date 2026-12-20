@@ -429,7 +429,7 @@ static int stats_take(aout *a, audio_report *r) {
 }
 static void stats_log(const audio_report *r) {
     const audio_stats *s = &r->stats;
-    LOG("audio #%d device callbacks %llu: %u–%u frames each, %.1f blocks queued on average at callback; in these %llu, %llu underruns, %.1f ms zero-padded, %llu device xruns, %.1f ms longest callback gap, %u over 40 ms", r->id,
+    LOG("audio #%d device callbacks %llu: %u-%u frames each, %.1f blocks queued on average at callback; in these %llu, %llu underruns, %.1f ms zero-padded, %llu device xruns, %.1f ms longest callback gap, %u over 40 ms", r->id,
         (unsigned long long)s->calls, s->fmin, s->fmax, (double)s->qsum / s->count, (unsigned long long)s->count,
         (unsigned long long)s->underruns, s->zero_bytes / (2.0 * r->ch) / (RATE / 1000.0), (unsigned long long)s->xruns,
         s->gap_max_us / 1000.0, s->gaps);

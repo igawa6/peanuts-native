@@ -16,6 +16,23 @@ What the survey reports (`010049900F546002_survey/survey.md`):
 - RomFS 62 files, 1.24 GB: `data/video_replace` (20 movies), `data/lazy_texture_replace` (28 PNGs), `MarioSunshine/Super_Mario_Sunshine_Stardust-trimmed.gcm`, `data/gekko/MarioSunshine/nx/MarioSunshine.nrolz`, 1 `.nrr`.
 - `main.npdm` program ID `010049900F546002`, 8 MB of system resource (virtual address memory).
 
+## Status
+
+Runs on Android (AYN Thor, Turnip): the title screen, the file select and the first level render at 30 fps, the intro movie decodes and plays, and audio runs.
+
+## Tested on
+
+AYN Thor, Turnip. Update 1.1.4 (v393216), build `b21e3733e11d6fcf1a8d57ce51bef4a5`. The route is `smoke.tsv`; the frames and seconds there are unverified on the device.
+
+## Builds
+
+- 1.1.4: `main=b21e3733e11d6fcf1a8d57ce51bef4a5`, `subsdk0=3b1090649ca17ee83e29f43600b63be5`, `sdk=cdb385c299fdba2786299ea08a86ca25`
+
+## Open
+
+Flat grey/blue triangles over the animated background, input past the title, and the pause-menu stand-in were open at bring-up; a phone run of `smoke.tsv` is still to be done.
+
+
 ## What it needs
 
 | Setting | Where | Why |
