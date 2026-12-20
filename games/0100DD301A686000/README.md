@@ -1,4 +1,5 @@
 # LOLLIPOP CHAINSAW RePOP (`0100DD301A686000`)
+<!-- games table row: sdk=20.5.17 | engine=Unreal Engine 5.6.0 (IoStore), Bink 2 | comment=PEANUTS: Peanuts-only profile, provisional -->
 
 Update 1.21.1 (v1245184) over the base game, SDK 20.5.17. Dragami Games, Unreal Engine 5.6.0 (`SDK MW+EpicGames+UnrealEngine-5_6_0` in `main`; project `lollipop`, the mobile renderer, `SF_GLSL_SWITCH_MOBILE` shaders), NVN, Bink 2 movies. Modules `main`, `subsdk0` (NintendoSDK_movie, which `main` imports from) and `sdk`. The NPDM declares a 39-bit address space and 80 MB of system resource.
 
