@@ -32,6 +32,8 @@ __attribute__((visibility("default"))) int nxhost_fps(float *out, int n);
 // Frame generation (Lossless Scaling's LSFG, vka_framegen.c): on / off, images per game frame (2..4), a target output rate (0 = the fixed multiplier), the optical flow's
 // resolution in % of the game's (0 = auto: 100 %), taken from the next frame. The status: 0 off, 1 generating, 2 on and not generating, -1 unavailable; buf gets the reason
 __attribute__((visibility("default"))) void nxhost_framegen_set(int on, int multiplier, int target_rate, int flow_pct);
+// The in-game panel's settings: nxhost_framegen_set, and kept by live control (vka_ctl.c) so that a DM_LSFG* control line changes only the settings it names
+__attribute__((visibility("default"))) void nxhost_framegen_request(int on, int multiplier, int target_rate, int flow_pct);
 __attribute__((visibility("default"))) int nxhost_framegen_status(char *buf, int n);
 __attribute__((visibility("default"))) int nxhost_framegen_enabled(void);   // requested state, independent of rendering warm-up
 // Where the letterboxed picture sits in the window's free space, never scaled or cropped: x 0 = left, 1 = right; y 0 = top, 1 = bottom (as the user sees it); 0.5 = centred,
