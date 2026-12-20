@@ -433,6 +433,7 @@ public final class Library {
             bar.addView(t);
         }
         bar.addView(UpdateHint.button(a));   // a newer version of the app, where its download is
+        bar.addView(KitsUi.syncButton(a));   // manual build kit sync while automatic feed sync is off
         return bar;
     }
 
@@ -479,9 +480,12 @@ public final class Library {
      */
     @SuppressWarnings("unchecked")
     public static <G> void fill(Activity a, LinearLayout box, List<G> games, View ondeviceCard, Predicate<G> shows, Function<G, View> card, Consumer<G> manage, Runnable refresh) {
-        box.post(() -> LayoutChoice.offer(a));   // how the in-game menus look, asked at the app's start until it is picked (twice at most)
         if (current == null || current.a != a) current = new Library(a);
         Library l = current;
+        box.post(() -> {
+            LayoutChoice.offer(a);   // how the in-game menus look, asked at the app's start until it is picked (twice at most)
+            KitsUi.offerFeedOnFirstStart(a);
+        });
         l.box = box; l.games = new ArrayList<>(games); l.ondeviceCard = ondeviceCard; gen++;
         if (l.everScannedHere) l.kits();   // the app's own list changed (a game added or built): its games' kits too
         Consumer<Object> m = (Consumer<Object>) manage;
@@ -3286,6 +3290,7 @@ public final class Library {
 
     /** Allow unsigned build kits turned on or off, an unsigned kit accepted or removed (KitsUi, KitImportUi): Home draws the covers' Unsigned kit mark again */
     static void kitsChanged() {
+        KitsUi.updateSyncButtons();
         Library l = current;
         if (l != null && l.box != null) {
             l.render();

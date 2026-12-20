@@ -454,6 +454,14 @@ public final class GameSheet {
             explain(c, () -> show(start("pnk", "build", "Import a .pnk kit",
                     "Add support for this game from a .pnk kit file without updating or restarting the app.", null),
                     keys(new String[] {"A", "Import .pnk kit"}, new String[] {"B", "Back"})));
+            dev.peanuts.build.PnkFeedClient.FeedEntry before = KitsUi.cachedEntry(titleId);
+            KitsUi.refreshFeedEntryAsync(a, titleId, entry -> {
+                if (box != null && box.isAttachedToWindow() && current == this && feedEntryChanged(before, entry)) {
+                    box.post(() -> {
+                        if (box != null && box.isAttachedToWindow() && current == this) afterPnkImported();
+                    });
+                }
+            });
             return;
         }
         Library lib = Library.now();
@@ -1321,11 +1329,22 @@ public final class GameSheet {
         View chevron = r.view.getChildAt(r.view.getChildCount() - 1);
         chevron.setVisibility(View.GONE);
         r.view.setVisibility(View.GONE);
-        applyPnkFeedRow(r, chevron, KitsUi.cachedEntry(titleId), building);
+        dev.peanuts.build.PnkFeedClient.FeedEntry before = KitsUi.cachedEntry(titleId);
+        applyPnkFeedRow(r, chevron, before, building);
         KitsUi.refreshFeedEntryAsync(a, titleId, entry -> {
-            if (r.view.isAttachedToWindow()) applyPnkFeedRow(r, chevron, entry, building);
+            if (!r.view.isAttachedToWindow()) return;
+            applyPnkFeedRow(r, chevron, entry, building);
         });
         return r.view;
+    }
+
+    private static boolean feedEntryChanged(dev.peanuts.build.PnkFeedClient.FeedEntry oldEntry,
+            dev.peanuts.build.PnkFeedClient.FeedEntry newEntry) {
+        if (oldEntry == null && newEntry == null) return false;
+        if (oldEntry == null || newEntry == null) return true;
+        return !java.util.Objects.equals(oldEntry.version, newEntry.version)
+                || oldEntry.impact != newEntry.impact
+                || oldEntry.compatible != newEntry.compatible;
     }
 
     private void applyPnkFeedRow(PUi.Setting r, View chevron, dev.peanuts.build.PnkFeedClient.FeedEntry entry, boolean building) {

@@ -15,6 +15,7 @@ OWNED_JAVA = (
     'GameSheet.java',
     'Library.java',
     'KitImportUi.java',
+    'BottomPanel.java',
 )
 
 
@@ -162,6 +163,68 @@ class UpdateBadges(unittest.TestCase):
         self.assertIn('if ((f.sheet != null && f.sheet.unknown()) || !KitsUi.pnkCanDownload(entry))', page)
         self.assertIn('? "Get kit"', page)
         self.assertIn('entry.impact == dev.peanuts.build.PnkFeedClient.UpdateImpact.FRESH_INSTALL', page)
+
+    def test_sync_icon_button_first_start_prompt_and_ui_polishes(self):
+        import subprocess, sys
+        chk = subprocess.run([sys.executable, str(REPO / 'scripts/icons.py'), '--check'], capture_output=True, text=True)
+        self.assertEqual(chk.returncode, 0, f'scripts/icons.py --check failed: {chk.stdout}{chk.stderr}')
+        icon = REPO / 'app/src/main/res/drawable/pi_sync.xml'
+        self.assertTrue(icon.is_file(), 'pi_sync.xml missing')
+        icon_raw = icon.read_bytes()
+        self.assertNotIn(b'\r', icon_raw, 'pi_sync.xml contains CR bytes')
+        icon_text = icon_raw.decode('utf-8')
+        self.assertIn('written by scripts/icons.py', icon_text)
+        self.assertIn('?attr/pnIconInk', icon_text)
+        self.assertIn('?attr/pnIconKernel', icon_text)
+
+        kits = read_ui('KitsUi.java')
+        for token in (
+            'static boolean asking()',
+            'static void offerFeedOnFirstStart(Activity a)',
+            'promptShownThisProcess || promptActive || LayoutChoice.asking() || SmallerApp.asking()',
+            'PnkFeedClient.feedPromptNeeded(a)',
+            'PnkFeedClient.markFeedPromptSeen(a)',
+            '.setOnCancelListener(',
+            '.setOnDismissListener(',
+            'static void updateSyncButtons()',
+            'isActivityGone(b.getContext())',
+            'stopSyncSpinner(b, icon)',
+            'syncSpinners.remove(b)',
+            'static View syncButton(Activity a)',
+            'Icons.get(a, "sync", Icons.Ink.NORMAL)',
+            'ObjectAnimator.ofFloat(icon, "rotation", 0f, 360f)',
+            'PnkFeedClient.syncFeedManual(app, null)',
+            'WeakReference<Activity>',
+            '} finally {',
+            'UI.post(',
+            'Build kit catalog synced',
+            'Enable auto sync',
+            'Build kit sync failed',
+        ):
+            self.assertIn(token, kits, f'KitsUi.java missing {token}')
+        self.assertLess(kits.index('cacheSnapshot(snap);'), kits.index('Activity act = aRef.get();'))
+        self.assertIn('syncPnkFeed(a, null);', kits)
+        self.assertNotIn('PnkFeedClient.syncFeedManual(a,', kits)
+
+        smaller = read_ui('SmallerApp.java')
+        self.assertIn('KitsUi.asking()', smaller)
+
+        feed_toggle = kits[kits.index('feedAllow.setOnCheckedChangeListener('):]
+        feed_toggle = feed_toggle[:feed_toggle.index('});')]
+        self.assertIn('updateSyncButtons();', feed_toggle)
+
+        lib = read_ui('Library.java')
+        self.assertIn('bar.addView(KitsUi.syncButton(a));', lib)
+        self.assertIn('KitsUi.offerFeedOnFirstStart(a);', lib)
+        self.assertIn('KitsUi.updateSyncButtons();', lib)
+
+        panel = read_ui('BottomPanel.java')
+        self.assertIn('!"Kit available".equals(k.state)', panel)
+
+        sheet = read_ui('GameSheet.java')
+        self.assertIn('private static boolean feedEntryChanged(', sheet)
+        self.assertIn('if (box != null && box.isAttachedToWindow() && current == this) afterPnkImported();', sheet)
+        self.assertNotIn('if (unknown() && feedEntryChanged(before, entry))', sheet)
 
     def test_sheet_only_and_hygiene(self):
         clean_whole = ('KitsUi.java', 'AboutData.java', 'AboutPage.java', 'GamePage.java', 'GameSheet.java', 'KitImportUi.java')

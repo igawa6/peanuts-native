@@ -1,27 +1,38 @@
 package dev.peanuts.ui;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
+import android.view.animation.LinearInterpolator;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import dev.peanuts.PeanutsPrefs;
+import dev.peanuts.app.R;
 import dev.peanuts.build.BuildLogBundle;
 import dev.peanuts.build.KitNotes;
 import dev.peanuts.build.Kits;
@@ -50,6 +61,194 @@ final class KitsUi {
     private static volatile boolean cachedPendingMigration;
     private static volatile PnkTrust.TrustStatus cachedTrustStatus;
     private static final long ENTRY_CACHE_TTL_MS = 15_000L;
+    private static final Handler UI = new Handler(Looper.getMainLooper());
+    private static final List<WeakReference<HomeBar.Item>> syncButtons = new ArrayList<>();
+    private static final WeakHashMap<HomeBar.Item, ObjectAnimator> syncSpinners = new WeakHashMap<>();
+    private static final AtomicBoolean manualSyncing = new AtomicBoolean();
+    private static boolean promptShownThisProcess;
+    private static boolean promptActive;
+
+    /** Whether the first-start kit feed prompt is currently on screen. */
+    static boolean asking() { return promptActive; }
+
+    /** First-start kit feed prompt (shown at most once per process, never stacked over LayoutChoice or SmallerApp). */
+    static void offerFeedOnFirstStart(Activity a) {
+        if (a == null || a.isFinishing() || a.isDestroyed()) return;
+        if (!PeanutsPrefs.setupDone(a)) return;
+        if (promptShownThisProcess || promptActive || LayoutChoice.asking() || SmallerApp.asking()) return;
+        if (!PnkFeedClient.feedPromptNeeded(a)) return;
+        promptShownThisProcess = true;
+        promptActive = true;
+        new Sheet(a)
+                .setTitle("Game support and build kits")
+                .setMessage("Peanuts Native can check peanuts-kits over HTTPS for newly supported games and signed build kit updates without an app update. Kits are checked against the app's bundled root keys. If you leave this off, you can sync anytime with the sync button at the top right or turn it on later in Settings.")
+                .setPositiveButton("Allow kit feed", (d, w) -> {
+                    PnkFeedClient.allowFeed(a, true);
+                    KitsAhead.schedule(a);
+                    updateSyncButtons();
+                    syncPnkFeed(a, null);
+                })
+                .setNegativeButton("Not now", (d, w) -> {
+                    PnkFeedClient.markFeedPromptSeen(a);
+                    updateSyncButtons();
+                })
+                .setOnCancelListener(d -> {
+                    PnkFeedClient.markFeedPromptSeen(a);
+                    updateSyncButtons();
+                })
+                .setOnDismissListener(d -> promptActive = false)
+                .show();
+    }
+
+    /** Updates visibility of every live Home top-right Sync button based on whether automatic feed sync is off. */
+    static void updateSyncButtons() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            UI.post(KitsUi::updateSyncButtons);
+            return;
+        }
+        synchronized (syncButtons) {
+            Iterator<WeakReference<HomeBar.Item>> it = syncButtons.iterator();
+            while (it.hasNext()) {
+                HomeBar.Item b = it.next().get();
+                if (b == null || isActivityGone(b.getContext())) {
+                    it.remove();
+                    continue;
+                }
+                b.setVisibility(PnkFeedClient.feedAllowed(b.getContext()) ? View.GONE : View.VISIBLE);
+            }
+        }
+    }
+
+    private static boolean isActivityGone(Context c) {
+        if (!(c instanceof Activity)) return false;
+        Activity a = (Activity) c;
+        return a.isFinishing() || a.isDestroyed();
+    }
+
+    private static void stopSyncSpinner(HomeBar.Item b, ImageView icon) {
+        if (b != null) {
+            ObjectAnimator spin = syncSpinners.remove(b);
+            if (spin != null) spin.cancel();
+            b.setEnabled(true);
+        }
+        if (icon != null) icon.setRotation(0f);
+    }
+
+    /** Home bar button (visible only while automatic feed sync is off): runs an explicit HTTPS kit catalog sync. */
+    static View syncButton(Activity a) {
+        HomeBar.Item b = HomeBar.item(a, R.drawable.ic_build, "Sync build kits", "Sync build kits", null, null);
+        Drawable d = Icons.get(a, "sync", Icons.Ink.NORMAL);
+        ImageView icon = (ImageView) b.getChildAt(0);
+        if (d != null) icon.setImageDrawable(d);
+        android.content.res.Configuration cf = a.getResources().getConfiguration();
+        b.word.setVisibility(HomeViews.dock(cf.screenWidthDp, cf.screenHeightDp, cf.smallestScreenWidthDp) ? View.GONE : View.VISIBLE);
+        b.word.setText("Sync");
+        b.setVisibility(PnkFeedClient.feedAllowed(a) ? View.GONE : View.VISIBLE);
+        b.setEnabled(!manualSyncing.get());
+        synchronized (syncButtons) {
+            syncButtons.add(new WeakReference<>(b));
+        }
+        b.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                v.setVisibility(PnkFeedClient.feedAllowed(v.getContext()) ? View.GONE : View.VISIBLE);
+                v.setEnabled(!manualSyncing.get());
+            }
+            @Override public void onViewDetachedFromWindow(View v) {
+                stopSyncSpinner(b, icon);
+            }
+        });
+        b.setOnClickListener(Haptics.on(Haptics.Word.CLICK, v -> startManualSync(a, b, icon)));
+        return b;
+    }
+
+    private static void startManualSync(Activity a, HomeBar.Item b, ImageView icon) {
+        if (a == null || a.isFinishing() || a.isDestroyed()) return;
+        if (!manualSyncing.compareAndSet(false, true)) return;
+        stopSyncSpinner(b, icon);
+        b.setEnabled(false);
+        ObjectAnimator spin = ObjectAnimator.ofFloat(icon, "rotation", 0f, 360f);
+        spin.setDuration(800L);
+        spin.setRepeatCount(ValueAnimator.INFINITE);
+        spin.setInterpolator(new LinearInterpolator());
+        syncSpinners.put(b, spin);
+        spin.start();
+        Context app = a.getApplicationContext();
+        WeakReference<Activity> aRef = new WeakReference<>(a);
+        WeakReference<HomeBar.Item> bRef = new WeakReference<>(b);
+        WeakReference<ImageView> iconRef = new WeakReference<>(icon);
+        new Thread(() -> {
+            PnkFeedClient.FeedSnapshot res = null;
+            try {
+                res = PnkFeedClient.syncFeedManual(app, null);
+            } catch (RuntimeException e) {
+                res = new PnkFeedClient.FeedSnapshot(false, "", "", 0L, 0L, Collections.emptyList(),
+                        e.getMessage() != null ? e.getMessage() : "Could not reach peanuts-kits.");
+            } finally {
+                PnkFeedClient.FeedSnapshot snap = res;
+                UI.post(() -> {
+                    manualSyncing.set(false);
+                    stopSyncSpinner(bRef.get(), iconRef.get());
+                    synchronized (syncButtons) {
+                        Iterator<WeakReference<HomeBar.Item>> it = syncButtons.iterator();
+                        while (it.hasNext()) {
+                            HomeBar.Item item = it.next().get();
+                            if (item == null || isActivityGone(item.getContext())) {
+                                it.remove();
+                            } else {
+                                item.setEnabled(true);
+                            }
+                        }
+                    }
+                    if (snap != null && snap.signatureVerified && snap.error == null) {
+                        cacheSnapshot(snap);
+                        Library.kitsChanged();
+                    }
+                    Activity act = aRef.get();
+                    if (act == null || act.isFinishing() || act.isDestroyed()) return;
+                    if (snap != null && snap.signatureVerified && snap.error == null) {
+                        int total = snap.entries.size();
+                        int ready = 0;
+                        int newerApp = 0;
+                        for (PnkFeedClient.FeedEntry e : snap.entries) {
+                            if (!e.compatible) {
+                                newerApp++;
+                            } else if (e.hasUpdate || (e.impact == PnkFeedClient.UpdateImpact.FRESH_INSTALL && pnkCanDownload(e))) {
+                                ready++;
+                            }
+                        }
+                        StringBuilder msg = new StringBuilder();
+                        msg.append("Checked ").append(total).append(total == 1 ? " kit." : " kits.");
+                        if (ready > 0) {
+                            msg.append(" ").append(ready).append(ready == 1 ? " kit is ready to install or update." : " kits are ready to install or update.");
+                        } else {
+                            msg.append(" Everything is up to date.");
+                        }
+                        if (newerApp > 0) {
+                            msg.append(" ").append(newerApp).append(newerApp == 1 ? " requires a newer app version." : " require a newer app version.");
+                        }
+                        new Sheet(act)
+                                .setTitle("Build kit catalog synced")
+                                .setMessage(msg.toString())
+                                .setPositiveButton("OK", null)
+                                .setNegativeButton("Enable auto sync", (d, w) -> {
+                                    PnkFeedClient.allowFeed(act, true);
+                                    KitsAhead.schedule(act);
+                                    updateSyncButtons();
+                                    Library.kitsChanged();
+                                })
+                                .show();
+                    } else {
+                        String err = (snap != null && snap.error != null) ? snap.error : "Could not reach peanuts-kits.";
+                        new Sheet(act)
+                                .setTitle("Build kit sync failed")
+                                .setMessage(err)
+                                .setPositiveButton("OK", null)
+                                .show();
+                    }
+                });
+            }
+        }, "pnk-manual-sync").start();
+    }
 
     static View row(Activity a) {
         PUi.Setting r = new PUi.Setting(a, "", "Build kits", null).chevron(a);
@@ -589,6 +788,7 @@ final class KitsUi {
             Haptics.play(x, Haptics.Word.CLICK);
             PnkFeedClient.allowFeed(a, on);
             KitsAhead.schedule(a);
+            updateSyncButtons();
             renderCachedPnk.run();
             changed.run();
             if (on) {
