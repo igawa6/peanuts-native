@@ -18,6 +18,7 @@ import stat as _stat
 import struct
 import sys
 from types import SimpleNamespace
+from typing import overload
 sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import nup as _nup
 from typing import TYPE_CHECKING
@@ -358,6 +359,10 @@ class _Reads:
     def __init__(self, f):
         self.f = f; f.seek(0, 2); self.length = f.tell()
     def __len__(self): return self.length
+    @overload
+    def __getitem__(self, key: slice) -> bytes: ...
+    @overload
+    def __getitem__(self, key: int) -> int: ...
     def __getitem__(self, key):
         if isinstance(key, slice):
             a, b, step = key.indices(self.length)
