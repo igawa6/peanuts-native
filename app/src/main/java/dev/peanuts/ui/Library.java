@@ -482,10 +482,8 @@ public final class Library {
     public static <G> void fill(Activity a, LinearLayout box, List<G> games, View ondeviceCard, Predicate<G> shows, Function<G, View> card, Consumer<G> manage, Runnable refresh) {
         if (current == null || current.a != a) current = new Library(a);
         Library l = current;
-        box.post(() -> {
-            LayoutChoice.offer(a);   // how the in-game menus look, asked at the app's start until it is picked (twice at most)
-            KitsUi.offerFeedOnFirstStart(a);
-        });
+        box.post(() -> LayoutChoice.offer(a));   // how the in-game menus look, asked at the app's start until it is picked (twice at most)
+        box.post(() -> KitsUi.offerFeedOnFirstStart(a));
         l.box = box; l.games = new ArrayList<>(games); l.ondeviceCard = ondeviceCard; gen++;
         if (l.everScannedHere) l.kits();   // the app's own list changed (a game added or built): its games' kits too
         Consumer<Object> m = (Consumer<Object>) manage;

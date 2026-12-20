@@ -215,7 +215,7 @@ class UpdateBadges(unittest.TestCase):
 
         lib = read_ui('Library.java')
         self.assertIn('bar.addView(KitsUi.syncButton(a));', lib)
-        self.assertIn('KitsUi.offerFeedOnFirstStart(a);', lib)
+        self.assertIn('box.post(() -> KitsUi.offerFeedOnFirstStart(a));', lib)
         self.assertIn('KitsUi.updateSyncButtons();', lib)
 
         panel = read_ui('BottomPanel.java')
