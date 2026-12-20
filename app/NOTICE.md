@@ -23,12 +23,12 @@ build shader libraries is the same GPL combined work.
 [`engine/gfx/vk_android/vka_memu.c`](../engine/gfx/vk_android/vka_memu.c), `vka_memu_spv.c`, `vka_memu_draw.inc`, `vka_memu_abi.h` and the passes in `memu/`, after
 [Hokkaido](https://github.com/pavelgajdo/Hokkaido)'s compute mesh emulation (GPL-3.0-or-later; its #569 and #642), so every `libnxhost.so` is a GPL-3.0-or-later work as a whole.
 
-**The split's Oodle decoder is GPL-3.0-or-later.** <!-- PEANUTS --> `lib/arm64-v8a/libunoodle.so` is [ooz](https://github.com/powzix/ooz) by Powzix (its
+**The split's Oodle decoder is GPL-3.0-or-later.** `lib/arm64-v8a/libunoodle.so` is [ooz](https://github.com/powzix/ooz) by Powzix (its
 `kraken.cpp`, GPL-3.0-or-later by the notice in that file; upstream has no licence file) with Peanuts Native's worker around it, built from
 [`third_party/ooz`](../third_party/ooz/README.md) ([COPYING](../third_party/ooz/COPYING)). The packer loads it only in a worker process of the shader split,
 which talks to it over a pipe (`packer/ooz_split.py`); its source is that folder at the APK's commit.
 
-Local wireless play between devices <!-- PEANUTS --> runs on pokopia-native's co-op module (`engine/peanuts/coop`, its `windows/src/coop` at
+Local wireless play between devices runs on pokopia-native's co-op module (`engine/peanuts/coop`, its `windows/src/coop` at
 commit 035bd9c, MIT: "Copyright (c) 2026 the pokopia-native contributors" with the MIT permission notice in
 [`LICENSE`](../engine/peanuts/coop/LICENSE)), as [Recompia](https://github.com/Dittobyte/Recompia) carries it at 75dae2f2. Recompia's relay UDP
 extension in it (marked "relay UDP extension") comes from a GPL-3.0 repository, which the GPL-3.0-or-later APK already covers. What was left out and the
@@ -36,8 +36,8 @@ local changes are in the module's [README](../engine/peanuts/coop/README.md). Th
 
 File-backed memory pools (the launcher's per-game **RAM saver (uses storage)**, `DM_MEM_FILEBACK`) come from [Anka Native](https://github.com/EddizEge/AnkaNative)
 v0.2.2 by EddizEge (MIT, "Copyright (c) 2026 EddizEge" with the MIT permission notice in [LICENSE](../LICENSE)): `engine/gfx/vk_android/vka_fileback.h` and its test
-`engine/host/tests/t_android_fileback.c` as they were there, the "File-backed pools" part of `engine/gfx/vk_android/vka_mem.c` with its hook in `engine/gfx/nvn/hle_nvn.c`, and the
-"Shader-code pools" part of `engine/gfx/nvn/hle_nvn.c` (`DM_VK_PLACE_SHADER_POOLS`, `DM_VK_SHPOOL_LOG`, `nvn_shader_code_readable`) with its hooks in the same file, fitted to
+`engine/host/tests/t_android_fileback.c` as they were there, the "File-backed pools" part of `engine/gfx/vk_android/vka_mem.c` with its hook in `engine/gfx/nvn/nvn_pool.c`, and the
+"Shader-code pools" part of `engine/gfx/nvn/nvn_shpool.c` (`DM_VK_PLACE_SHADER_POOLS`, `DM_VK_SHPOOL_LOG`, `nvn_shader_code_readable`) with its hooks in the same file, fitted to
 this host (here the default for every game on Android). Thanks to them.
 
 Some fixes follow other projects' findings without copying their code: [kartnative](https://github.com/pahorema/kartnative) by pahorema (MIT) for
@@ -46,22 +46,22 @@ GPU-written sparse textures (`engine/gfx/vk_android/vka_tex.c`) and the per-prim
 atomics in `AstOptimizer.cs`, of else-ifs for SPIR-V and of TMML's negative LOD, and the Android gather bias, follow
 [nx2android](https://github.com/shirai91/nx2android) by Tung Pham (MIT, as nxnative: "Copyright (c) 2026 seedds" and the MIT permission notice in
 [LICENSE](../LICENSE)), with the TMML finding from yuzu #10234 (no yuzu code); the changes are listed in
-[third_party/ryujinx/README.md](../third_party/ryujinx/README.md). Thanks to them. The NSZ / XCZ reader in `engine/peanuts/import/nx_ncz.c` follows the file layout documented by [nsz](https://github.com/nicoboss/nsz) by nicoboss (MIT); no code of it is used. <!-- PEANUTS -->
+[third_party/ryujinx/README.md](../third_party/ryujinx/README.md). Thanks to them. The NSZ / XCZ reader in `engine/peanuts/import/nx_ncz.c` follows the file layout documented by [nsz](https://github.com/nicoboss/nsz) by nicoboss (MIT); no code of it is used.
 
-The six default Miis (`mii_defs` in `engine/host/hle_mii.c`, `MiiStore.DEFAULTS` in the launcher's Mii editor) are the console's default Mii parameters as [Ryujinx](https://github.com/Ryubing/Ryujinx) (MIT, Copyright (c) Ryujinx Team and Contributors) and [Eden](https://git.eden-emu.dev/eden-emu/eden) (`src/core/hle/service/mii/types/raw_data.cpp`, GPL-3.0-or-later) hold them, converted to CharInfo values; the MIT permission notice is in [third_party/ryujinx/LICENSE.txt](../third_party/ryujinx/LICENSE.txt). Thanks to them. <!-- PEANUTS -->
+The six default Miis (`mii_defs` in `engine/host/hle_mii.c`, `MiiStore.DEFAULTS` in the launcher's Mii editor) are the console's default Mii parameters as [Ryujinx](https://github.com/Ryubing/Ryujinx) (MIT, Copyright (c) Ryujinx Team and Contributors) and [Eden](https://git.eden-emu.dev/eden-emu/eden) (`src/core/hle/service/mii/types/raw_data.cpp`, GPL-3.0-or-later) hold them, converted to CharInfo values; the MIT permission notice is in [third_party/ryujinx/LICENSE.txt](../third_party/ryujinx/LICENSE.txt). Thanks to them.
 
-The amiibo list (`app/src/main/res/raw/amiibo_db.tsv`: every amiibo's name, series and type, and what each does in which Switch game) is taken from the database of [AmiiboAPI](https://github.com/N3evin/AmiiboAPI) by Nevin Vu (MIT: "Copyright (c) 2017 Nevin Vu") by `scripts/amiibo-db.py`, at the commit its first line names; the app loads an amiibo's picture from AmiiboAPI's images when a page shows it, once the player has turned the pictures on (Settings › Users › amiibo pictures, off by default). The MIT permission notice is in [LICENSE](../LICENSE). No amiibo data, keys or dumps are part of the app. Thanks to them. <!-- PEANUTS -->
+The amiibo list (`app/src/main/res/raw/amiibo_db.tsv`: every amiibo's name, series and type, and what each does in which Switch game) is taken from the database of [AmiiboAPI](https://github.com/N3evin/AmiiboAPI) by Nevin Vu (MIT: "Copyright (c) 2017 Nevin Vu") by `scripts/amiibo-db.py`, at the commit its first line names; the app loads an amiibo's picture from AmiiboAPI's images when a page shows it, once the player has turned the pictures on (Settings › Users › amiibo pictures, off by default). The MIT permission notice is in [LICENSE](../LICENSE). No amiibo data, keys or dumps are part of the app. Thanks to them.
 
 The launcher keeps check data beside each cheat file the player adds, in the Mistel Native Cheat Format (`.mncf`), with the Java library of
 [Mistel](https://github.com/davdxpx/mistel)'s `format/` folder by davdxpx and the Mistel contributors (MIT: "Copyright (c) 2026 davdxpx and the Mistel contributors"),
 shipped unchanged in [third_party/mistel/](../third_party/mistel/README.md) with its permission notice there (`LICENSE`) and the commit it came from (`MISTEL.sha256`).
-Only that folder of Mistel is MIT; nothing of its GPL parts is in this repository. <!-- PEANUTS -->
+Only that folder of Mistel is MIT; nothing of its GPL parts is in this repository.
 
-The launcher draws the Miis (`app/src/main/java/dev/peanuts/mii/`) with the colour tables and the face's layout of [vee](https://github.com/j0lol/vee) by Jo Null (MIT or Apache-2.0, used here under MIT: "Copyright (c) Jo Null"), which took them from the decompilation of the Wii U's face library (FFL), and `MiiPixels.java` ports the BC4, BC5 and BC7 decoders of [bcdec](https://github.com/iOrange/bcdec) by Sergii Kudlai (MIT: "Copyright (c) 2022 Sergii Kudlai"); the MIT permission notice is in [LICENSE](../LICENSE). The Mii parts themselves are read from the player's own firmware at run time and are no part of this code. Thanks to them. <!-- PEANUTS -->
+The launcher draws the Miis (`app/src/main/java/dev/peanuts/mii/`) with the colour tables and the face's layout of [vee](https://github.com/j0lol/vee) by Jo Null (MIT or Apache-2.0, used here under MIT: "Copyright (c) Jo Null"), which took them from the decompilation of the Wii U's face library (FFL), and `MiiPixels.java` ports the BC4, BC5 and BC7 decoders of [bcdec](https://github.com/iOrange/bcdec) by Sergii Kudlai (MIT: "Copyright (c) 2022 Sergii Kudlai"); the MIT permission notice is in [LICENSE](../LICENSE). The Mii parts themselves are read from the player's own firmware at run time and are no part of this code. Thanks to them.
 
-Animal Crossing: New Horizons' 60 fps choice (Game settings, Frame rate cap) uses ["ACNH 60 FPS + SpeedFix"](https://github.com/tmouh/acnh-60fps) v1.4.5 by tmouh, under the Creative Commons Attribution-NonCommercial 4.0 International licence ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)): its main code patch for 3.0.3, converted to the rewriter's cut rows, and its four changed game files, converted to rows of changed bytes that the app applies to the player's own files (no game file is shipped). The mod's content is unchanged; `games/01006F8002326000/speedfix60/NOTICE.md` says what was converted and how. The NonCommercial term applies to that data. Thanks to tmouh. <!-- PEANUTS -->
+Animal Crossing: New Horizons' 60 fps choice (Game settings, Frame rate cap) uses ["ACNH 60 FPS + SpeedFix"](https://github.com/tmouh/acnh-60fps) v1.4.5 by tmouh, under the Creative Commons Attribution-NonCommercial 4.0 International licence ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)): its main code patch for 3.0.3, converted to the rewriter's cut rows, and its four changed game files, converted to rows of changed bytes that the app applies to the player's own files (no game file is shipped). The mod's content is unchanged; `games/01006F8002326000/speedfix60/NOTICE.md` says what was converted and how. The NonCommercial term applies to that data. Thanks to tmouh.
 
-ASTRAL CHAIN's frame step on 1.0.1 (Game settings, Frame rate cap) uses the timer and camera helpers of [AstralChain-Dynamic-FPS](https://github.com/yogesh1239/AstralChain-Dynamic-FPS) v1.1.1 by yogesh1239 (MIT): their instruction words, which the rewriter moves into its patch area. `games/01007300020FA000/frame_step_helpers.tsv` holds them with the MIT licence and its copyright notice. Thanks to them. <!-- PEANUTS -->
+ASTRAL CHAIN's frame step on 1.0.1 (Game settings, Frame rate cap) uses the timer and camera helpers of [AstralChain-Dynamic-FPS](https://github.com/yogesh1239/AstralChain-Dynamic-FPS) v1.1.1 by yogesh1239 (MIT): their instruction words, which the rewriter moves into its patch area. `games/01007300020FA000/frame_step_helpers.tsv` holds them with the MIT licence and its copyright notice. Thanks to them.
 
 The Legend of Zelda: Ocarina of Time's cheat file (`games/0400486024DEC000/cheats/E0F3CCFAF50065AE.txt`) takes its list of game-data keys (which records hold the
 rupees, the ammunition and the tokens) from [NX2navi-Trainer](https://github.com/Miragui/NX2navi-Trainer) by Miragui (MIT); no code of it is used: the pointer chain,
@@ -71,7 +71,7 @@ The launcher's gate on adb control commands (`AdbControl.java`, Settings › ADB
 [Anka Native](https://github.com/EddizEge/AnkaNative) 0.2.2 by EddizEge (MIT: "Copyright (c) 2026 seedds", "Copyright (c) 2026 EddizEge" and the MIT permission notice
 in [LICENSE](../LICENSE)). Thanks to them.
 
-The texture pool's read reports (`DM_VK_POOL_FB`: `vka_spv_pool_fb` in `engine/gfx/vk_android/vka_spvpatch.c`, "Texture pool reads" in `vka_tex.c`) follow the design of
+The texture pool's read reports (`DM_VK_POOL_FB`: `vka_spv_pool_fb` in `engine/gfx/vk_android/vka_spvpatch.c`, "Texture pool reads" in `vka_tex_desc.c`) follow the design of
 [Anka Native](https://github.com/EddizEge/AnkaNative) 0.2.2's texture-use feedback by EddizEge (MIT: "Copyright (c) 2026 seedds", "Copyright (c) 2026 EddizEge" and the MIT
 permission notice in [LICENSE](../LICENSE)): a bit per texture ID set before each read of the pool, the bitmap copied out and cleared at each submission's end. Written
 anew for this host, which rewrites the modules at pipeline time instead of in the shader library. Thanks to them.
@@ -85,10 +85,56 @@ ZBIC implementation ([third_party/zstd-zbic](../third_party/zstd-zbic/README.md)
 [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere) and Yannik Marchand's [zbic](https://github.com/kinnay/zbic) for discovering and documenting the format.
 On a PC or Mac the packer may instead use the zbic package from PyPI (GPL-2.0), which the user installs (`packer/environment.yml` lists it); it is not in the APK.
 
-The Upscaler choice **SGSR 1** (`DM_VK_NDSR=4`, and `DM_VK_PRESENT_SGSR=1` for the picture scaled to the screen <!-- PEANUTS -->) runs Qualcomm's [Snapdragon Game Super Resolution 1](https://github.com/SnapdragonStudios/snapdragon-gsr),
+The translator `libdmsh_xlate.so` is compiled ahead of time with the [.NET](https://github.com/dotnet/runtime) 10 runtime (MIT: "Copyright (c) .NET Foundation and
+Contributors"). `lib/arm64-v8a/libSPIRV-Tools-shared.so`, the packer's SPIR-V validator, is Khronos' [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools) with
+[SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers), both at the tag `vulkan-sdk-1.4.363.0` and unmodified (SPIRV-Tools Apache-2.0, SPIRV-Headers MIT; built by
+`packer/dmsh_xlate_android/build_spirv_tools.sh`). Thanks to them.
+
+The host (`libnxhost.so`), the launcher and the packer also carry these libraries from [third_party/](../third_party/README.md), where each folder holds its licence and says
+what changed, if anything:
+
+- [dav1d](https://code.videolan.org/videolan/dav1d) 1.5.4, the AV1 movie decoder: "Copyright (c) 2018-2025, VideoLAN and dav1d authors", BSD-2-Clause
+  ([third_party/dav1d/COPYING](../third_party/dav1d/COPYING); contributors in `THANKS.md`).
+- [libvpx](https://chromium.googlesource.com/webm/libvpx) 1.17.0, the VP8 and VP9 movie decoders: "Copyright (c) 2010, The WebM Project authors", BSD-3-Clause
+  ([third_party/libvpx/LICENSE](../third_party/libvpx/LICENSE)), with Google's patent grant in [PATENTS](../third_party/libvpx/PATENTS).
+- [stb_vorbis](https://github.com/nothings/stb) 1.22, the movies' Vorbis sound: "Copyright (c) 2017 Sean Barrett", MIT or public domain
+  ([third_party/stb_vorbis/LICENSE](../third_party/stb_vorbis/LICENSE)).
+- [Zstandard](https://github.com/facebook/zstd) 1.5.6's decompressor, which unpacks the shader library: "Copyright (c) Meta Platforms, Inc. and affiliates", BSD
+  ([third_party/zstd/LICENSE](../third_party/zstd/LICENSE)).
+- [libadrenotools](https://github.com/bylaws/libadrenotools) with liblinkernsbypass, which load a custom GPU driver: "Copyright (c) 2021, Billy Laws", BSD-2-Clause
+  ([third_party/libadrenotools/LICENSE](../third_party/libadrenotools/LICENSE) and `lib/linkernsbypass/LICENSE`).
+- [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.8, online play's TLS: "Copyright The Mbed TLS Contributors", Apache-2.0 or GPL-2.0-or-later
+  ([third_party/mbedtls/LICENSE](../third_party/mbedtls/LICENSE) holds both texts).
+- [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) 1.4.363: "Copyright 2015-2026 The Khronos Group Inc.", Apache-2.0 or MIT
+  ([third_party/vulkan-headers/LICENSE.md](../third_party/vulkan-headers/LICENSE.md)).
+- In the companion runtime: [unordered_dense](https://github.com/martinus/unordered_dense) 4.8.1 ("Copyright (c) 2022 Martin Leitner-Ankerl", MIT, the notice at the
+  top of [third_party/ankerl/unordered_dense.h](../third_party/ankerl/unordered_dense.h)); [JSON for Modern C++](https://github.com/nlohmann/json) 3.12.0 ("2013 - 2025
+  Niels Lohmann", MIT, [third_party/nlohmann/json.hpp](../third_party/nlohmann/json.hpp)); [stb](https://github.com/nothings/stb)'s stb_image 2.28, stb_image_resize
+  0.97 and stb_image_write 1.16 ("Copyright (c) 2017 Sean Barrett", MIT or public domain, the text at the end of each file in [third_party/stb](../third_party/stb/);
+  stb_image also in the importer); and Skyline's BCn decoder, after SwiftShader's ("Copyright (c) 2022 Skyline Team and Contributors", "Copyright 2019 The SwiftShader
+  Authors", MPL-2.0: its source is [third_party/bc_decoder](../third_party/bc_decoder/) at the APK's commit).
+- In the companion runtime, the ASTC texture decoder in [third_party/astc](../third_party/astc/): `astc.h` ("Copyright 2018 yuzu Emulator Project",
+  GPL-2.0-or-later) and `astc.cpp` ("Copyright 2026 Eden Emulator Project", GPL-3.0-or-later, with a part under Apache-2.0: "2016 The University of North Carolina
+  at Chapel Hill", FasTC), and `boost/container/static_vector.hpp`, a small stand-in for the one Boost type `astc.cpp` uses.
+- The companion runtime itself, [`engine/peanuts/rt`](../engine/peanuts/rt/PORT.md), lifted from [Eden Duo](https://github.com/igawa6/eden-duo) and Eden:
+  GPL-3.0-or-later ("Copyright 2026 Eden DSMod fork", "Copyright 2025 Eden Emulator Project", "Copyright 2026 igawa6", by the SPDX lines of its files).
+  Both sit inside `libnxhost.so`, which is GPL-3.0-or-later as a whole (above).
+- [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) Regular, subset, the font games fall back to: "Copyright 2022 The Noto Project Authors", SIL Open Font
+  License 1.1 ([third_party/fonts/OFL.txt](../third_party/fonts/OFL.txt)); the APK carries the font with `OFL.txt` in `assets/fonts/`.
+- [MacNativeGames](https://github.com/ly05010419/MacNativeGames): the five-frame time sampling in `engine/host/fpslocker_rows.h` and the visibility-counter lowering in
+  the translator (`VertexCounterLowering`): "Copyright (c) 2026 MacNativeGames contributors", MIT ([third_party/macnativegames/LICENSE](../third_party/macnativegames/LICENSE));
+  the APK carries the notice in `assets/licenses/frame-step-clock-MIT.txt`.
+- The texture layout size algorithm in `engine/gfx/nvn/nvn_tex.c`, ported from [deko3d](https://github.com/devkitPro/deko3d)'s `source/dk_image.cpp`:
+  "Copyright (C) 2018-2020 fincs", zlib license.
+- `engine/gfx/nvn/include/nvn.h`: "Copyright (c) 2020 h1k421", MIT, the notice in the file. The occlusion queries in `engine/gfx/vk_android/vka_exec.c` follow
+  Swap2-Native's: "Copyright (c) 2026 Swap2-Native contributors", MIT, the notice in [NOTICE](../NOTICE).
+
+Thanks to them.
+
+The Upscaler choice **SGSR 1** (`DM_VK_NDSR=4`, and `DM_VK_PRESENT_SGSR=1` for the picture scaled to the screen) runs Qualcomm's [Snapdragon Game Super Resolution 1](https://github.com/SnapdragonStudios/snapdragon-gsr),
 ported to a compute shader in [`engine/gfx/vk_android/sgsr/ndsr_sgsr.comp`](../engine/gfx/vk_android/sgsr/ndsr_sgsr.comp) and to the present's fragment shader in
-[`engine/gfx/vk_android/sgsr/sgsr_present.frag`](../engine/gfx/vk_android/sgsr/sgsr_present.frag) <!-- PEANUTS -->, and built into the host as SPIR-V
-(`engine/gfx/vk_android/vka_ndsr_sgsr.h`, `engine/gfx/vk_android/vka_present_sgsr.h` <!-- PEANUTS -->), under the BSD 3-Clause License:
+[`engine/gfx/vk_android/sgsr/sgsr_present.frag`](../engine/gfx/vk_android/sgsr/sgsr_present.frag), and built into the host as SPIR-V
+(`engine/gfx/vk_android/vka_ndsr_sgsr.h`, `engine/gfx/vk_android/vka_present_sgsr.h`), under the BSD 3-Clause License:
 
 > Copyright (c) 2023, Qualcomm Innovation Center, Inc. All rights reserved.
 >
