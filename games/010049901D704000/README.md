@@ -49,4 +49,4 @@ The log footprints (median / max) are 1,132 / 1,164 MiB on the system driver, 1,
 - No `smoke.tsv` yet: the fresh-save smoke recording's video and log are with the PR for the maintainers to write the boot route. The route is missing from this profile.
 - The memory keys are guesses; a heap check was not run.
 - The manual run was on Turnip v26.3.0-R6-OneUI only. Other Turnip builds, a 10-minute system-driver run and languages other than English and Simplified Chinese were not tested.
-- The profile states `baseline 3`; a re-test with the current defaults on a current-dev build is pending.
+- The profile states `baseline 3` and was re-tested by the author manually on the Tab S9+ with a current-dev build (fresh pack build): the game ran well at its native 30 fps. Higher frame rates were not tested.
