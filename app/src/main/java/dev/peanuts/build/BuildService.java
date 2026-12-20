@@ -1267,7 +1267,7 @@ public final class BuildService extends Service {
         try { catalog = Companions.fetch(); }
         catch (IOException e) {
             if (cancelled) throw e;
-            // PEANUTS (#2812): no list (no internet, GitHub busy), but the companion is installed: the build is whole, only a newer version was not looked for
+            // #2812: no list (no internet, GitHub busy), but the companion is installed: the build is whole, only a newer version was not looked for
             String there = Companions.installedOr(root, r.companionPackage, e);
             log("companion: " + Companions.label(r.companionPackage, there) + " installed already; not checked for a newer version: " + String.valueOf(e.getMessage()).replace('\n', ' '));
             progress("companion", percent.finish(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), name + "'s dual-screen companion is installed already, version " + there + " (not checked for a newer one)");
