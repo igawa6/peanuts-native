@@ -161,8 +161,8 @@ Peanuts Native is based on [Banana Native](https://git.eden-emu.dev/moceure/Bana
 [nxnative](https://github.com/seedds/nxnative) by seedds (MIT). The companion runtime and package format come from
 [Eden Duo](https://github.com/igawa6/eden-duo).
 
-The `.pnk` build kit format and Ed25519 signature verification library ([pnk-crates](https://github.com/davdxpx/pnk-crates),
-with no root key bundled in the app yet), [peanuts-kits](https://github.com/davdxpx/peanuts-kits),
+The `.pnk` build kit format and Ed25519 signature verification library ([pnk-crates](https://github.com/davdxpx/pnk-crates)),
+[peanuts-kits](https://github.com/davdxpx/peanuts-kits),
 [Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), and
 [Mistel](https://github.com/davdxpx/mistel) (`.mncf` cheat files, with the Mistel contributors, MIT) are developed by
 [davdxpx](https://github.com/davdxpx).
@@ -173,6 +173,19 @@ Horizons' 60 fps choice uses [ACNH 60 FPS + SpeedFix](https://github.com/tmouh/a
 (CC BY-NC 4.0). Frame generation is ported from Eden and lsfg-vk.
 
 ### Contributors
+
+- **[@intermission88](https://github.com/intermission88)** | Core team & community manager
+- **[@davdxpx](https://github.com/davdxpx)** | Co-maintainer & release manager
+- **[@tapionallanaire](https://github.com/tapionallanaire)** | Core team & backend developer
+
+<details>
+<summary>Contributions</summary>
+
+- **[@intermission88](https://github.com/intermission88):** 20 game profiles, the builder for PC, Mac and Linux (multi-threaded Windows packing, Oodle and Unreal shaders on macOS and Apple Silicon), bottom-screen stats and in-game overlay pills, Sort on Home, Dot matrix and LCD3x CRT filter looks (including on the companion screen), the `NEW-GAME.md` guide, and graphics, speed, and game fixes (Kirby and the Forgotten Land, EA SPORTS FC 27, Mario Kart 8 Deluxe, Frostbite games, Minecraft Dungeons II, AO Tennis 2, and more).
+- **[@davdxpx](https://github.com/davdxpx):** [pnk-crates](https://github.com/davdxpx/pnk-crates) and the `.pnk` signed build kit format (Ed25519 trust, delegation, revocation, and feed verification), [peanuts-kits](https://github.com/davdxpx/peanuts-kits) signed kit catalog with CI validation and rolling releases, [Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), [Mistel](https://github.com/davdxpx/mistel) (`.mncf`), Peanuts Local and Peanuts Online, Controllers and the `.pnc` on-screen controller (with skins and RetroArch/ARMSX2 layouts), CTGP Deluxe and Mod kits, amiibo, Home, Themes and pictures, Game page, Settings, Users and Miis, First-run setup, Frontends, Menu sounds, App updates, Incremental builds, Build queue, Yaz0 in C and `.nsz`/`.xcz` builds, Build kits and shader updates, Cheats, exlaunch code mods and `.pchtxt` patches, Dual-screen launcher, Swap screens, Companions and TV support, GPU driver page, GPU clock floor, audio pacing, Tomodachi Life: Living the Dream, and build and runtime fixes.
+- **[@tapionallanaire](https://github.com/tapionallanaire):** 16 game profiles (including Xenoblade Chronicles: Definitive Edition, 2 and 3, Hogwarts Legacy, the Trails series, FANTASY LIFE i, and Batman: Arkham Knight), loading uncompressed NSP and XCI files directly, Guest Vulkan presentation, EGL and OpenGL ES forwarding, Level-5, PH3, Unreal Engine 3, Oodle LZNA/Bitknit, 2K, and RAGE build and archive readers, Android replay CPU optimizations, audio pacing and clock fixes, Windows APK builds, `pr_ready` checks, and game and graphics fixes (DOOM Eternal, Monster Hunter Rise, NBA 2K26, Castlevania: Belmont's Curse, Fire Emblem Engage, and more).
+
+</details>
 
 Everyone who brought code, games and tools to Peanuts Native, with what they made, is in
 [CONTRIBUTORS.md](peanuts-docs/project/CONTRIBUTORS.md). The pull requests are named for the larger contributions. Thank you all.
