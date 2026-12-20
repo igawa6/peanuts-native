@@ -29,7 +29,7 @@ int nxhost_main(int argc, char **argv);
 // ---- The host's launcher interface: the headers are the host's own, so a signature change there fails here at compile time; every entry point is weak ----
 #include "input_android.h"
 #include "web_android.h"
-#include "../../../../../engine/peanuts/peanuts_local.h"   // pn_local_ipv4_at (log_env)
+#include "../../../../engine/peanuts/peanuts_local.h"   // pn_local_ipv4_at (log_env)
 #include "vk_android.h"
 #pragma weak nxhost_env_changed
 void nxhost_env_changed(void);
