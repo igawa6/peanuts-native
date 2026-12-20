@@ -5,6 +5,7 @@ program_id	01005F0017566000
 name	Shin chan: Me and the Professor on Summer Vacation -The Endless Seven-Day Journey-
 ipa	ShinChanMeAndTheProfessorOnSummerVacation.ipa
 app_category	public.app-category.adventure-games
+baseline	3
 
 build	v0	1.0.0	main=cd0c53533d6c8642a64d6bc08f01942a	subsdk0=507f19d1240d09d00992248e8a0fd77e	sdk=2d369d9999e3e10e665106f840ffff9b
 package	v0
