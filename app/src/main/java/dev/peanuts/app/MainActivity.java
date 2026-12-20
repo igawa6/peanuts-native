@@ -1197,6 +1197,7 @@ public final class MainActivity extends Activity {
             String err = Lsfg.install(this, data.getData());
             dev.peanuts.ui.Toasts.makeText(this, err == null ? "Lossless.dll installed" : "Lossless.dll not installed: " + err, Toast.LENGTH_LONG).show();
             refreshSettings();   // Frame generation's row: no more "needs your Lossless.dll"
+            if (settingsGame != null) gameSettingsAgain();   // the game page's row too, when it was picked from there
             return;
         }
         String path = PathUtil.treeToPath(data.getData());
