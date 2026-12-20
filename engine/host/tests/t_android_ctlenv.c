@@ -7,7 +7,7 @@
 //    AddressSanitizer stays quiet.
 // 2. The old order (the same rounds, then setenv / unsetenv for each line as vka_ctl.c did) in a forked child: the reader reads the freed array and AddressSanitizer stops the
 //    child. That run is reported, not required (it is a race); "--old" runs only it, in this process.
-// 3. What the moved readers see (vka_env_str, VKA_ENV_STR's vkce_str cache): the start environment's value, a live value after the generation moves and not before, a cleared
+// 3. What the moved readers see (vka_env_str, VKA_ENV_STR's vka_ctlenv_str cache): the start environment's value, a live value after the generation moves and not before, a cleared
 //    switch as unset while the environment still holds the start value, and dropped lines (a full queue, a full table) reported as dropped.
 #include "../../gfx/vk_android/vka_ctlenv.h"
 #include <assert.h>
@@ -47,7 +47,7 @@ int unsetenv(const char *name) {
 static const char *walk_getenv(const char *name) { size_t n = strlen(name); char **p = find(name, n); return p ? *p + n + 1 : NULL; }
 
 enum { ROUNDS = 64 };
-static vkce_tab g_tabs[ROUNDS];
+static vka_ctlenv_tab g_tabs[ROUNDS];
 static _Atomic int g_cur, g_stop;
 static _Atomic unsigned long g_reads;
 
@@ -56,20 +56,20 @@ static void *reader(void *arg) {   // the present / draw / game threads: getenv 
     while (!atomic_load(&g_stop)) {
         const char *v = walk_getenv("T_CTLENV_START"); h += v ? (unsigned char)v[0] : 0;
         h += walk_getenv("T_CTLENV_NONE") != NULL;
-        h += (unsigned long)vkce_get(&g_tabs[atomic_load(&g_cur)], "T_CTLENV_K0", b, sizeof b);
+        h += (unsigned long)vka_ctlenv_get(&g_tabs[atomic_load(&g_cur)], "T_CTLENV_K0", b, sizeof b);
         atomic_fetch_add(&g_reads, 1);
     }
     return (void *)h;
 }
 
-static void rounds(int old_order) {   // ROUNDS x VKCE_N new keys through queue + apply, a reader thread running
+static void rounds(int old_order) {   // ROUNDS x VKA_CTLENV_N new keys through queue + apply, a reader thread running
     pthread_t th; assert(!pthread_create(&th, NULL, reader, NULL));
     while (atomic_load(&g_reads) < 1000) sched_yield();
-    static vkce_line p[VKCE_N]; static int st[VKCE_N];
+    static vka_ctlenv_line p[VKA_CTLENV_N]; static int st[VKA_CTLENV_N];
     for (int r = 0; r < ROUNDS; r++) {
         atomic_store(&g_cur, r);
-        for (int i = 0; i < VKCE_N; i++) { char k[VKCE_KEY]; snprintf(k, sizeof k, "T_CTLENV_K%d", r * VKCE_N + i); assert(vkce_queue(&g_tabs[r], k, i % 7 ? "1" : "") == 1); }
-        int n = vkce_apply(&g_tabs[r], p, st); assert(n == VKCE_N);
+        for (int i = 0; i < VKA_CTLENV_N; i++) { char k[VKA_CTLENV_KEY]; snprintf(k, sizeof k, "T_CTLENV_K%d", r * VKA_CTLENV_N + i); assert(vka_ctlenv_queue(&g_tabs[r], k, i % 7 ? "1" : "") == 1); }
+        int n = vka_ctlenv_apply(&g_tabs[r], p, st); assert(n == VKA_CTLENV_N);
         for (int i = 0; i < n; i++) {
             assert(st[i] == 1);
             if (old_order) { if (p[i].val[0]) setenv(p[i].key, p[i].val, 1); else unsetenv(p[i].key); }   // origin's vka_ctl.c apply
@@ -79,40 +79,40 @@ static void rounds(int old_order) {   // ROUNDS x VKCE_N new keys through queue 
 }
 
 static void test_reader_values(void) {
-    vkce_tab t = VKCE_INIT; vkce_strc c; memset(&c, 0, sizeof c); char b[32];
-    static vkce_line p[VKCE_N + 1]; static int st[VKCE_N + 1];
+    vka_ctlenv_tab t = VKA_CTLENV_INIT; vka_ctlenv_strc c; memset(&c, 0, sizeof c); char b[32];
+    static vka_ctlenv_line p[VKA_CTLENV_N + 1]; static int st[VKA_CTLENV_N + 1];
     // the start environment's value, before any line
-    assert(vkce_str(&c, 1, &t, "T_CTLENV_START") && !strcmp(c.v, "16:9"));
-    assert(vkce_get(&t, "T_CTLENV_START", b, sizeof b) == 1 && !strcmp(b, "16:9"));
-    { vkce_strc u; memset(&u, 0, sizeof u); assert(vkce_str(&u, 1, &t, "T_CTLENV_NONE") == NULL); }   // unset: NULL
+    assert(vka_ctlenv_str(&c, 1, &t, "T_CTLENV_START") && !strcmp(c.v, "16:9"));
+    assert(vka_ctlenv_get(&t, "T_CTLENV_START", b, sizeof b) == 1 && !strcmp(b, "16:9"));
+    { vka_ctlenv_strc u; memset(&u, 0, sizeof u); assert(vka_ctlenv_str(&u, 1, &t, "T_CTLENV_NONE") == NULL); }   // unset: NULL
     // a live value: read once the generation moved, and not before (the cache holds while nothing changed)
-    assert(vkce_queue(&t, "T_CTLENV_START", "4:3") == 1);
-    assert(!strcmp(vkce_str(&c, 1, &t, "T_CTLENV_START"), "16:9"));   // queued, not applied
-    assert(vkce_apply(&t, p, st) == 1 && st[0] == 1);
-    assert(!strcmp(vkce_str(&c, 1, &t, "T_CTLENV_START"), "16:9"));   // applied, the generation not bumped yet: the cached value
-    assert(!strcmp(vkce_str(&c, 2, &t, "T_CTLENV_START"), "4:3"));
-    assert(vkce_get(&t, "T_CTLENV_START", b, sizeof b) == 1 && !strcmp(b, "4:3"));
+    assert(vka_ctlenv_queue(&t, "T_CTLENV_START", "4:3") == 1);
+    assert(!strcmp(vka_ctlenv_str(&c, 1, &t, "T_CTLENV_START"), "16:9"));   // queued, not applied
+    assert(vka_ctlenv_apply(&t, p, st) == 1 && st[0] == 1);
+    assert(!strcmp(vka_ctlenv_str(&c, 1, &t, "T_CTLENV_START"), "16:9"));   // applied, the generation not bumped yet: the cached value
+    assert(!strcmp(vka_ctlenv_str(&c, 2, &t, "T_CTLENV_START"), "4:3"));
+    assert(vka_ctlenv_get(&t, "T_CTLENV_START", b, sizeof b) == 1 && !strcmp(b, "4:3"));
     assert(!strcmp(getenv("T_CTLENV_START"), "16:9"));   // the environment keeps the start's
     // a second queued line for the key replaces the first
-    assert(vkce_queue(&t, "T_CTLENV_START", "21:9") == 1 && vkce_queue(&t, "T_CTLENV_START", "5:4") == 1);
-    assert(vkce_apply(&t, p, st) == 1 && !strcmp(p[0].val, "5:4"));
-    assert(!strcmp(vkce_str(&c, 3, &t, "T_CTLENV_START"), "5:4"));
+    assert(vka_ctlenv_queue(&t, "T_CTLENV_START", "21:9") == 1 && vka_ctlenv_queue(&t, "T_CTLENV_START", "5:4") == 1);
+    assert(vka_ctlenv_apply(&t, p, st) == 1 && !strcmp(p[0].val, "5:4"));
+    assert(!strcmp(vka_ctlenv_str(&c, 3, &t, "T_CTLENV_START"), "5:4"));
     // "env KEY=": unset for the readers, although the environment still has the start's value
-    assert(vkce_queue(&t, "T_CTLENV_START", "") == 1 && vkce_apply(&t, p, st) == 1);
-    assert(vkce_str(&c, 4, &t, "T_CTLENV_START") == NULL && vkce_get(&t, "T_CTLENV_START", b, sizeof b) == 0);
+    assert(vka_ctlenv_queue(&t, "T_CTLENV_START", "") == 1 && vka_ctlenv_apply(&t, p, st) == 1);
+    assert(vka_ctlenv_str(&c, 4, &t, "T_CTLENV_START") == NULL && vka_ctlenv_get(&t, "T_CTLENV_START", b, sizeof b) == 0);
     assert(!strcmp(getenv("T_CTLENV_START"), "16:9"));
     // too long, a full queue, a full table
-    char big[VKCE_VAL + 1]; memset(big, 'x', VKCE_VAL); big[VKCE_VAL] = 0;
-    assert(vkce_queue(&t, "T_CTLENV_BIG", big) == -1 && vkce_queue(&t, "", "1") == -1);
-    for (int i = 0; i < VKCE_N; i++) { char k[VKCE_KEY]; snprintf(k, sizeof k, "T_CTLENV_Q%d", i); assert(vkce_queue(&t, k, "1") == 1); }
-    assert(vkce_queue(&t, "T_CTLENV_QX", "1") == 0);   // dropped: the caller logs it (vka_ctl.c dm_gfx_ctl_env)
-    assert(vkce_queue(&t, "T_CTLENV_Q3", "2") == 1);   // a queued key still takes a new value
-    int n = vkce_apply(&t, p, st), ok = 0, dropped = 0;   // 1 key in the table already (T_CTLENV_START, cleared): 63 fit, 1 is dropped
-    assert(n == VKCE_N);
+    char big[VKA_CTLENV_VAL + 1]; memset(big, 'x', VKA_CTLENV_VAL); big[VKA_CTLENV_VAL] = 0;
+    assert(vka_ctlenv_queue(&t, "T_CTLENV_BIG", big) == -1 && vka_ctlenv_queue(&t, "", "1") == -1);
+    for (int i = 0; i < VKA_CTLENV_N; i++) { char k[VKA_CTLENV_KEY]; snprintf(k, sizeof k, "T_CTLENV_Q%d", i); assert(vka_ctlenv_queue(&t, k, "1") == 1); }
+    assert(vka_ctlenv_queue(&t, "T_CTLENV_QX", "1") == 0);   // dropped: the caller logs it (vka_ctl.c dm_gfx_ctl_env)
+    assert(vka_ctlenv_queue(&t, "T_CTLENV_Q3", "2") == 1);   // a queued key still takes a new value
+    int n = vka_ctlenv_apply(&t, p, st), ok = 0, dropped = 0;   // 1 key in the table already (T_CTLENV_START, cleared): 63 fit, 1 is dropped
+    assert(n == VKA_CTLENV_N);
     for (int i = 0; i < n; i++) { ok += st[i] == 1; dropped += st[i] == 0; }
-    assert(ok == VKCE_N - 1 && dropped == 1 && st[VKCE_N - 1] == 0);
-    assert(vkce_get(&t, "T_CTLENV_Q3", b, sizeof b) == 1 && !strcmp(b, "2"));
-    assert(vkce_get(&t, "T_CTLENV_Q63", b, sizeof b) == 0);   // the dropped one reads as the environment has it (unset)
+    assert(ok == VKA_CTLENV_N - 1 && dropped == 1 && st[VKA_CTLENV_N - 1] == 0);
+    assert(vka_ctlenv_get(&t, "T_CTLENV_Q3", b, sizeof b) == 1 && !strcmp(b, "2"));
+    assert(vka_ctlenv_get(&t, "T_CTLENV_Q63", b, sizeof b) == 0);   // the dropped one reads as the environment has it (unset)
 }
 
 int main(int argc, char **argv) {
@@ -123,7 +123,7 @@ int main(int argc, char **argv) {
     char **env0 = environ; int calls0 = atomic_load(&g_env_calls);
     rounds(0);
     assert(atomic_load(&g_env_calls) == calls0 && environ == env0);
-    printf("t_android_ctlenv: %d lines applied beside a getenv reader (%lu reads): no setenv, environ unchanged\n", ROUNDS * VKCE_N, (unsigned long)atomic_load(&g_reads));
+    printf("t_android_ctlenv: %d lines applied beside a getenv reader (%lu reads): no setenv, environ unchanged\n", ROUNDS * VKA_CTLENV_N, (unsigned long)atomic_load(&g_reads));
     // 2. the old order in a child (a race: reported, not required)
     fflush(stdout);
     pid_t pid = fork();

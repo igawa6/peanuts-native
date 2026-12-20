@@ -26,13 +26,13 @@ _Atomic uint32_t vka_env_gen = 1;   // 1: call sites' zeroed caches read their s
 __attribute__((visibility("default"))) void nxhost_env_changed(void) { atomic_fetch_add(&vka_env_gen, 1); }
 
 // ---------- Switches ----------
-static vkce_tab g_sw = VKCE_INIT;   // the switches set live and the lines queued by the control thread (vka_ctlenv.h)
+static vka_ctlenv_tab g_sw = VKA_CTLENV_INIT;   // the switches set live and the lines queued by the control thread (vka_ctlenv.h)
 static _Atomic int g_pending; static _Atomic uint64_t g_pend_frame;
 uint64_t vka_frame(void);
 
-static int str_get(const char *key, char *out, size_t n) { return vkce_get(&g_sw, key, out, n); }   // 1 = set (out holds the value)
+static int str_get(const char *key, char *out, size_t n) { return vka_ctlenv_get(&g_sw, key, out, n); }   // 1 = set (out holds the value)
 int vka_env_str(const char *key, char *out, size_t n) { return str_get(key, out, n); }
-const char *vka_env_str_slow(vkce_strc *c, uint32_t gen, const char *key) { return vkce_str(c, gen, &g_sw, key); }   // VKA_ENV_STR (vka.h)
+const char *vka_env_str_slow(vka_ctlenv_strc *c, uint32_t gen, const char *key) { return vka_ctlenv_str(c, gen, &g_sw, key); }   // VKA_ENV_STR (vka.h)
 // An unset switch's default: a default gate's old one for a game below the gate's epoch (vka_dgate.h), with one [gate] line for the switch in the run; else the call site's
 static double gate_default(const char *key, double def) {
     const vka_dgate *gt = vka_dgate_of(vka_dgates, VKA_NDGATES, key, DM_GAME_BASELINE);
@@ -82,9 +82,9 @@ static const char *const g_live[] = {"DM_VK_TABLE_PREMAKE", /* a table's first t
 static int in(const char *const *t, const char *k) { for (; *t; t++) if (!strcmp(*t, k)) return 1; return 0; }
 
 void dm_gfx_ctl_env(const char *key, const char *val) {   // the control thread
-    int q = vkce_queue(&g_sw, key, val);
+    int q = vka_ctlenv_queue(&g_sw, key, val);
     if (q < 0) { VLOG("ctl: env %s: key or value too long", key); return; }
-    if (!q) { VRED("ctl: env %s=%s dropped: %d other switches are queued for the next frame already (frame %llu now)", key, val, VKCE_N, (unsigned long long)vka_frame()); return; }
+    if (!q) { VRED("ctl: env %s=%s dropped: %d other switches are queued for the next frame already (frame %llu now)", key, val, VKA_CTLENV_N, (unsigned long long)vka_frame()); return; }
     atomic_store(&g_pend_frame, vka_frame()); atomic_store(&g_pending, 1);
     VLOG("ctl: env %s=%s queued for the next frame (frame %llu now)", key, val, (unsigned long long)vka_frame());
 }
@@ -100,7 +100,7 @@ __attribute__((visibility("default"))) void nxhost_framegen_request(int on, int 
     pthread_mutex_lock(&g_fgmu); fg_init_locked(); g_fg.on = on != 0; g_fg.mult = multiplier; g_fg.target = target_rate; g_fg.flow = flow_pct; pthread_mutex_unlock(&g_fgmu);
     nxhost_framegen_set(on, multiplier, target_rate, flow_pct);
 }
-static int fg_line(const vkce_line *l) {   // under g_fgmu: 1 = a frame generation setting, taken into g_fg ("env KEY=": the setting's default)
+static int fg_line(const vka_ctlenv_line *l) {   // under g_fgmu: 1 = a frame generation setting, taken into g_fg ("env KEY=": the setting's default)
     int *f = !strcmp(l->key, "DM_LSFG") ? &g_fg.on : !strcmp(l->key, "DM_LSFG_MULT") ? &g_fg.mult : !strcmp(l->key, "DM_LSFG_TARGET") ? &g_fg.target
            : !strcmp(l->key, "DM_LSFG_FLOW") ? &g_fg.flow : NULL;
     if (!f) return 0;
@@ -109,11 +109,11 @@ static int fg_line(const vkce_line *l) {   // under g_fgmu: 1 = a frame generati
     return 1;
 }
 static void apply(void) {
-    static vkce_line p[VKCE_N]; static int st[VKCE_N];   // apply runs under the submit lock: one caller at a time
-    int n = vkce_apply(&g_sw, p, st), lsfg = 0;   // the override table only: the process environment is not changed (vka_ctlenv.h)
+    static vka_ctlenv_line p[VKA_CTLENV_N]; static int st[VKA_CTLENV_N];   // apply runs under the submit lock: one caller at a time
+    int n = vka_ctlenv_apply(&g_sw, p, st), lsfg = 0;   // the override table only: the process environment is not changed (vka_ctlenv.h)
     pthread_mutex_lock(&g_fgmu); fg_init_locked();
     for (int i = 0; i < n; i++) {
-        if (!st[i]) { VRED("ctl: env %s=%s dropped: %d switches are set live already", p[i].key, p[i].val, VKCE_N); continue; }
+        if (!st[i]) { VRED("ctl: env %s=%s dropped: %d switches are set live already", p[i].key, p[i].val, VKA_CTLENV_N); continue; }
         lsfg |= fg_line(&p[i]);
         const char *kind = in(g_restart, p[i].key) ? "restart only: takes effect at the next start" : in(g_live, p[i].key) ? "live"
                          : "not in the live table: live where its reader uses vka_env_str, VKA_ENV or VKA_ENV_STR; a getenv reader takes it at the next start";
