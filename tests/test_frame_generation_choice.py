@@ -53,12 +53,20 @@ class Wiring(unittest.TestCase):
         lsfg = read(SRC / 'Lsfg.java')
         push = lsfg[lsfg.index('static void push(Context c, String titleId) {'):]
         self.assertLess(push.index('Native.frameGenBackendSet('), push.index('Native.frameGenSet('), 'the generator before on / off')
+        self.assertIn('if (enabled && !b.equals(sentBackend)) { Native.frameGenBackendSet(b); sentBackend = b; }', push,
+                      "only a change of generator is sent: a target change leaves env.txt's DM_FG_BACKEND alone")
+        self.assertIn('sentBackend = backendOf(c, titleId);', lsfg, 'what the run started with')
+        main = read(SRC / 'MainActivity.java')
+        dll = main[main.index('if (request == PICK_DLL) {'):]
+        self.assertIn('if (settingsGame != null) gameSettingsAgain();', dll[:dll.index('return;')], "the game page's row after a DLL is picked")
         launch = read(ROOT / 'app/src/main/cpp/nxlaunch.c')
         for k in ('#pragma weak nxhost_framegen_backend\n', '#pragma weak nxhost_framegen_backend_set', 'Java_dev_peanuts_app_Native_frameGenBackend(',
                   'Java_dev_peanuts_app_Native_frameGenBackendSet('):
             self.assertIn(k, launch)
         fg = read(ROOT / 'engine/gfx/vk_android/vka_framegen.c')
         self.assertIn('if (F.state && vka_fg_backend_switch(live, F.ask)) {', fg)
+        self.assertIn('if (F.state < 0) { F.state = vka_fg_state_when_off(F.state); F.be = NULL; atomic_store(&g_backend, -1); }', fg,
+                      'Off after a failure says off, and the next on tries again')
         self.assertIn('if (L.loaded) return 1;', fg, 'switching back to LSFG reads the DLL once')
 
     def test_overlay_names_the_generator(self):

@@ -139,6 +139,7 @@ final class Lsfg {
         File dll = find(c);
         if (dll != null) env.add("DM_LSFG_DLL=" + dll.getPath());
         env.addAll(FrameGenChoice.env(choice(c, titleId)));
+        sentBackend = backendOf(c, titleId);   // what this run started with (push sends a generator only when the choice moves off it)
         env.add("DM_LSFG_MULT=" + multiplier(c));
         env.add("DM_LSFG_TARGET=" + target(c));
         env.add("DM_LSFG_FLOW=" + flow(c));
@@ -210,10 +211,15 @@ final class Lsfg {
         return st;
     }
 
-    /** The running game takes the choice: the generator first (the host switches it at the next game frame), then on / off and the settings */
+    /** The generator the running game was last given (env at its start, then push); null: none (it started with Off) */
+    private static String sentBackend;
+
+    /** The running game takes the choice: the generator first, only when the choice changed it (the host switches it at the next game frame; a target or multiplier
+     *  change leaves alone a DM_FG_BACKEND line of env.txt or the game's Extra environment), then on / off and the settings */
     static void push(Context c, String titleId) {
         boolean enabled = on(c, titleId);
-        if (enabled) Native.frameGenBackendSet(backendOf(c, titleId));
+        String b = backendOf(c, titleId);
+        if (enabled && !b.equals(sentBackend)) { Native.frameGenBackendSet(b); sentBackend = b; }
         dev.peanuts.display.RunningDisplayMode.beforeFrameGeneration(c, enabled);   // release the window request before enabling FG
         Native.frameGenSet(enabled, multiplier(c), target(c), flow(c));
     }

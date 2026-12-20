@@ -16,7 +16,7 @@ class FrameGenerationPerGame(unittest.TestCase):
         self.assertIn('String k = titleId == null ? FrameGenChoice.KEY : Prefs.gameKey(FrameGenChoice.KEY, titleId);', lsfg)
         self.assertIn('env.addAll(FrameGenChoice.env(choice(c, titleId)));', lsfg, "the start takes the game's value")
         self.assertIn('boolean enabled = on(c, titleId);', lsfg, 'a change in the running game too')
-        self.assertIn('Native.frameGenBackendSet(backendOf(c, titleId));', lsfg, "and the game's generator")
+        self.assertIn('String b = backendOf(c, titleId);', lsfg, "and the game's generator")
         for k in ('multiplier', 'target', 'flow'):   # only the choice is per game
             self.assertIn('static int %s(Context c) {' % k, lsfg)
 
