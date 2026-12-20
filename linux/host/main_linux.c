@@ -9,6 +9,7 @@ int nxhost_vk_selftest(struct ANativeWindow *w, int frames);
 void *nx_tls_slot_app_addr(void);
 struct ANativeWindow *nx_linux_window(void);   // front_sdl.c
 void nxhost_set_window(struct ANativeWindow *w);
+void companion_panel_start(void);   // companion_panel.c
 int nx_linux_entry(int argc, char **argv) {
     void **tp; __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
     if ((void *)(tp + 2) != nx_tls_slot_app_addr()) {
@@ -22,6 +23,7 @@ int nx_linux_entry(int argc, char **argv) {
         return r;
     }
     struct ANativeWindow *w = nx_linux_window(); if (w) nxhost_set_window(w);
+    companion_panel_start();   // the companion page on a leased second panel, once the game's package is loaded
     return nxhost_main(argc, argv);
 }
 #undef main

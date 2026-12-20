@@ -127,8 +127,16 @@ else()
   add_custom_target(nxhost_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/games/game.py seed ${GAME} ${SEED_H} BYPRODUCTS ${SEED_H} COMMENT "prewarm seed ${GAME}")
 endif()
 # PEANUTS end
+# The companion page on a leased second panel (the AYN Thor's bottom panel in Armada's Game Mode): linux/host/companion_panel.c, on dslease
+# (linux/third_party/dslease, MIT), which links libdrm and libwayland-client
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LEASE_DEPS REQUIRED libdrm wayland-client)
+set(DSLEASE ${ROOT}/linux/third_party/dslease)
+file(GLOB DSLEASE_C CONFIGURE_DEPENDS ${DSLEASE}/src/*.c)
+set(LEASE_C ${CMAKE_CURRENT_SOURCE_DIR}/companion_panel.c ${CMAKE_CURRENT_SOURCE_DIR}/drmlease.c ${CMAKE_CURRENT_SOURCE_DIR}/lease_touch.c ${DSLEASE_C} ${DSLEASE}/protocol/drm-lease-v1-protocol.c)
+set_source_files_properties(${LEASE_C} PROPERTIES INCLUDE_DIRECTORIES "${DSLEASE}/include;${DSLEASE}/protocol;${LEASE_DEPS_INCLUDE_DIRS};${ROOT}/engine/peanuts")
 # tls_slot.c first: its variable must be the first of the executable's thread-local block (linux/host/tls_slot.c)
-add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
+add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${LEASE_C} ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
 add_dependencies(nxhost nxhost_seed)
 target_link_libraries(nxhost PRIVATE peanuts_rt)   # PEANUTS(linux): the companion runtime (C++)
 set_target_properties(nxhost PROPERTIES LINKER_LANGUAGE CXX)   # PEANUTS(linux): link with the C++ driver so libstdc++ comes in (the host is C)
@@ -147,4 +155,4 @@ file(GLOB VKA_C ${GFX}/vk_android/*.c)
 set_source_files_properties(${VKA_C} PROPERTIES COMPILE_OPTIONS -O2)
 # -rdynamic: the host looks some of its own symbols up by name (dlsym); the tables it collects are read through __start_ / __stop_
 target_link_options(nxhost PRIVATE -rdynamic -Wl,--allow-shlib-undefined)
-target_link_libraries(nxhost PRIVATE vpx dav1d zstddec SDL3 xcb m dl z pthread)   # libvulkan is opened at run time (vka_dev.c)
+target_link_libraries(nxhost PRIVATE vpx dav1d zstddec SDL3 xcb m dl z pthread ${LEASE_DEPS_LIBRARIES})   # libvulkan is opened at run time (vka_dev.c)

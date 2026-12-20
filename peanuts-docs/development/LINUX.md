@@ -23,8 +23,14 @@ code in it, and Banana Native's AppImage launcher under Peanuts' names. One AppI
 - Its own folders, so it sits beside a Banana Native AppImage without sharing anything (the shader chains differ, so packs do not carry over):
   `~/Games/PeanutsNative/` (the `.nup` files and `packs/`), `~/.local/share/peanutsnative/` (saves, logs, the pack tools), `~/.config/peanutsnative/` (settings).
 - Only Switch 1 titles are listed.
+- The second-screen companion on a handheld whose compositor leases its second panel: the AYN Thor in Armada's Game Mode, where gamescope shows the
+  game on the top panel and leases the bottom one. When the game's companion package is loaded, the host leases that panel, shows the companion page on
+  it (fitted and centred, as the Android app's page) and reads its touchscreen (`linux/host/companion_panel.c`). Packages go unpacked in
+  `~/Games/PeanutsNative/packs/peanuts/<package>/` (the folder holding `dualscreen/manifest.json`), the folder the host looks in beside the packs. A title
+  without a package, and a system that leases nothing (one screen, a desktop session), keep one window. `PEANUTS_DRM_LEASE=0` in the settings turns it
+  off, `PEANUTS_DRM_LEASE=<connector>` picks a panel (`DSI-1`), `PEANUTS_DRM_LEASE_TOUCH=<evdev device name>` its touchscreen (`bottom_touchscreen`).
 
-Not on Linux: online play (`engine/peanuts/net` is not built), the second-screen companion (one screen; the host side stays idle), shaders
+Not on Linux: online play (`engine/peanuts/net` is not built), the companion on a second display the compositor shows as a window (a desktop session), shaders
 built while playing, code-mod builds, and OpenGL drawn through EGL (Android forwards it to the phone's GL, `vka_gl.c`: NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS' UI).
 
 ## Build
