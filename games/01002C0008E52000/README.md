@@ -11,6 +11,8 @@ At the game's own 60 fps (Game owned, the only rate offered): median frame time 
 
 The .nup held both DLC (`01002C0008E53001`, `01002C0008E53002`), and the game was given both.
 
+Checked again after the profile format change (schema `0x98e1973d`): a pack made again and an app built from this branch on current `dev`, Turnip, about 5 minutes of play (17,387 frames on screen, 7 dropped). 60.8 fps median (60.3 lowest of 20 readings), frame time p95 16.49 ms, 21 long frames, slowest 355.7 ms (frame 991, while loading). Peak memory footprint 3,297 MiB. 143 pipelines made, no crash and no `[RED]` line; the player stopped it.
+
 ## Tested on
 
 AYN Odin 3, Snapdragon 8 Elite (Adreno 830), 16 GB, Android 15, Turnip v27.0.0-R4 (Mesa 27.0.0-devel, git-dbfb907dbf).
