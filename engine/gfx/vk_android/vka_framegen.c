@@ -319,8 +319,10 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     }
     if (!on) {
         if (F.built) { teardown(); VLOG("frame generation off"); }
-        if (F.state >= 0) { atomic_store(&g_state, 0); reason("%s", "off"); }
-        vka_fps_fg(F.state < 0 ? -1 : 0, 1);
+        // Off forgets a failure (LSFG without its DLL, say): the overlay and the panel say off, and the next on tries the choice again
+        if (F.state < 0) { F.state = vka_fg_state_when_off(F.state); F.be = NULL; atomic_store(&g_backend, -1); }
+        atomic_store(&g_state, 0); reason("%s", "off");
+        vka_fps_fg(0, 1);
         return 0;
     }
     if (!load()) { vka_fps_fg(-1, 1); return 0; }

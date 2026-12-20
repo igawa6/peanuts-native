@@ -55,6 +55,10 @@ static void live_switch(void) {
     CHECK(vka_fg_backend_switch(VKA_FG_ASK_LSFG, VKA_FG_ASK_ZEROFG), "ZeroFG to LSFG");
     CHECK(vka_fg_backend_switch(VKA_FG_ASK_LSFG, VKA_FG_ASK_AUTO), "auto at the start, LSFG asked for by name");
     CHECK(!vka_fg_backend_switch(VKA_FG_ASK_UNKNOWN, VKA_FG_ASK_LSFG), "an unknown value never switches");
+    // LSFG failed (no Lossless.dll), then Off: the failure is forgotten (state 0: off, and the next on loads again); a ready backend stays loaded
+    CHECK(vka_fg_state_when_off(-1) == 0, "fail -> off: not tried again yet");
+    CHECK(vka_fg_state_when_off(0) == 0, "never tried stays so");
+    CHECK(vka_fg_state_when_off(1) == 1, "a loaded backend stays loaded while off");
     CHECK(!strcmp(vka_fg_ask_name(vka_fg_backend_ask("zerofg")), "zerofg") && !strcmp(vka_fg_ask_name(vka_fg_backend_ask("lsfg")), "lsfg")
           && !strcmp(vka_fg_ask_name(vka_fg_backend_ask(NULL)), "auto"), "ask names round-trip");
 }
