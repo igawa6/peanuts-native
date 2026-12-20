@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright 2026 Banana Native (this wrapper; ZeroFG itself is Apache-2.0 OR GPL-2.0-or-later, see app/NOTICE.md)
+// SPDX-FileCopyrightText: Copyright 2026 vfvx001 and the Peanuts Native contributors (this wrapper; ZeroFG itself is Apache-2.0 OR GPL-2.0-or-later, see app/NOTICE.md)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "zerofg_c.h"
 #include <memory>
@@ -36,6 +36,12 @@ zfg *zfg_create(const zfg_config *c, int *status) {
     z->info.capabilities.synchronization2_enabled = c->synchronization2 != 0;
     z->info.capabilities.shader_storage_image_extended_formats_enabled = c->extended_formats != 0;
     z->info.capabilities.shader_float16_enabled = c->shader_float16 != 0;
+    z->info.capabilities.shader_float16_supported = c->shader_float16 != 0;   // (vka_dev.c enables what the GPU supports)
+    z->info.capabilities.subgroup_size = c->subgroup_size;
+    z->info.capabilities.subgroup_min_size = c->subgroup_min_size;
+    z->info.capabilities.subgroup_max_size = c->subgroup_max_size;
+    z->info.capabilities.subgroup_supported_stages = c->subgroup_stages;
+    z->info.capabilities.subgroup_supported_operations = c->subgroup_operations;
     z->engine = make(z->info, zerofg::Backend::kAuto, &st);
     if (!z->engine) z->engine = make(z->info, zerofg::Backend::kCompat, &st);
     if (!z->engine) { delete z; if (status) *status = (int)st; return nullptr; }

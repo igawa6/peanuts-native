@@ -800,7 +800,8 @@ $(B)/t_android_panel: t_android_panel.c $(VKA)/vka_panel.h | $(B)
 .PHONY: android-panel
 android-panel: $(B)/t_android_panel
 	$(B)/t_android_panel
-# frame generation backend choice (vka_fg_backend.h): DM_FG_BACKEND and the order backends are tried in. Built with run; android-fgbackend builds and runs it
+# frame generation backend choice (vka_fg_backend.h): DM_FG_BACKEND and the order backends are tried in, and ZeroFG's frame contexts, phases, ring and
+# sequences. Built with run; android-fgbackend builds and runs it
 run: $(B)/t_android_fgbackend
 $(B)/t_android_fgbackend: t_android_fgbackend.c $(VKA)/vka_fg_backend.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fgbackend.c

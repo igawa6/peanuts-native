@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright 2026 Banana Native (this wrapper; ZeroFG itself is Apache-2.0 OR GPL-2.0-or-later, see app/NOTICE.md)
+// SPDX-FileCopyrightText: Copyright 2026 vfvx001 and the Peanuts Native contributors (this wrapper; ZeroFG itself is Apache-2.0 OR GPL-2.0-or-later, see app/NOTICE.md)
 // SPDX-License-Identifier: GPL-3.0-or-later
 // C face of ZeroFG's zerofg::Interpolator (its API is C++, the host is C). One engine, one caller: vka_framegen.c's ZeroFG path.
 // ZeroFG records into the command buffer it is given and never submits, waits or presents (INTEGRATION.md): the host keeps all of that.
@@ -17,6 +17,8 @@ typedef struct {
     PFN_vkGetInstanceProcAddr get_instance_proc_addr;
     uint32_t api_version;                  // the logical device's effective version (1.3 or later is required)
     int synchronization2, extended_formats, shader_float16;   // what is ENABLED on the logical device, not what the GPU could do (vka_dev.c enables all it reports)
+    uint32_t subgroup_size, subgroup_min_size, subgroup_max_size;   // VkPhysicalDeviceVulkan11Properties / 13Properties: ZeroFG's subgroup fast paths read them
+    uint32_t subgroup_stages, subgroup_operations;                  // VkShaderStageFlags, VkSubgroupFeatureFlags
     uint32_t frame_contexts;               // one per phase of a pair, at least N + 1 for xN, at most 8
     int economy;                           // 1: ReallyZero, the economy engine; 0: Zero, the quality engine
 } zfg_config;

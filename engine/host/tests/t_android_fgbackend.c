@@ -46,9 +46,42 @@ static void order(void) {
     CHECK(!strcmp(order_of(NULL, 0, 0), ""), "%s", order_of(NULL, 0, 0));
 }
 
+// ZeroFG's rules (third_party/zerofg/INTEGRATION.md) as vka_fg_zerofg.c follows them
+static void zerofg(void) {
+    CHECK(VKA_FG_ZFG_CONTEXTS <= VKA_FG_ZFG_MAX_CONTEXTS, "%d contexts", VKA_FG_ZFG_CONTEXTS);
+    for (unsigned ng = 1; ng <= 3; ng++) {   // x2, x3, x4
+        int seen[VKA_FG_ZFG_MAX_CONTEXTS] = {0};
+        for (unsigned k = 0; k < VKA_FG_ZFG_SLOTS; k++)
+            for (size_t g = 0; g < ng; g++) {
+                uint32_t c = vka_fg_zfg_context(k, g);
+                CHECK(c < VKA_FG_ZFG_MAX_CONTEXTS, "x%u slot %u gen %zu: context %u", ng + 1, k, g, c);
+                if (c < VKA_FG_ZFG_MAX_CONTEXTS) { CHECK(!seen[c], "x%u: context %u used twice while both slots are in flight", ng + 1, c); seen[c] = 1; }
+            }
+        float last = 0;
+        for (size_t g = 0; g < ng; g++) {
+            float p = vka_fg_zfg_phase(g, ng);
+            CHECK(p > last && p < 1.0f, "x%u gen %zu: phase %f", ng + 1, g, p);
+            last = p;
+        }
+    }
+    CHECK(vka_fg_zfg_phase(0, 1) == 0.5f, "x2: 0.5");
+    CHECK(vka_fg_zfg_phase(0, 3) == 0.25f && vka_fg_zfg_phase(1, 3) == 0.5f && vka_fg_zfg_phase(2, 3) == 0.75f, "x4: quarters");
+    for (uint64_t c = 1; c < 10; c++) {
+        CHECK(vka_fg_zfg_ring(c) != vka_fg_zfg_ring(c - 1), "frame %llu and the one before share a ring image", (unsigned long long)c);
+        CHECK(vka_fg_zfg_ring(c + 1) == vka_fg_zfg_ring(c - 1), "the previous frame's ring image is (count + 1) & 1");
+        CHECK(vka_fg_zfg_sequence(c) > vka_fg_zfg_sequence(c - 1) && vka_fg_zfg_sequence(c), "sequences strictly increase and are never 0");
+    }
+    const uint32_t v12 = (1u << 22) | (2u << 12), v13 = (1u << 22) | (3u << 12), v14 = (1u << 22) | (4u << 12), v14p = v14 | 350;
+    CHECK(vka_fg_effective_api(v14p, v13 | 280) == (v13 | 280), "a 1.3 device on a 1.4 loader: the device's");
+    CHECK(vka_fg_effective_api(v13 | 200, v14p) == v13, "a 1.4 device on a 1.3 loader: the instance asks 1.3");
+    CHECK(vka_fg_effective_api(v14p, v14p) == v14, "both 1.4: the instance asks 1.4");
+    CHECK(vka_fg_effective_api(v14p, v12) == v12, "a 1.2 device stays under ZeroFG's floor");
+}
+
 int main(void) {
     ask();
     order();
+    zerofg();
     if (fails) { printf("t_android_fgbackend: %d failed\n", fails); return 1; }
     printf("t_android_fgbackend: ok\n");
     return 0;

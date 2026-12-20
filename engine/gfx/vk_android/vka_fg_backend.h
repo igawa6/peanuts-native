@@ -32,6 +32,24 @@ static inline int vka_fg_backend_order(int ask, const int built[VKA_FG_NBACKENDS
 
 static inline const char *vka_fg_backend_name(int b) { return b == VKA_FG_LSFG ? "lsfg" : b == VKA_FG_ZEROFG ? "zerofg" : "none"; }
 
+// ZeroFG (third_party/zerofg, INTEGRATION.md): each phase of a pair records with its own frame context, an index is reused only after the submission that used it
+// completed, and an engine allows at most 8. vka_framegen.c's slot k is reused only after its fence, so slot * VKA_FG_ZFG_GENS + g is free; 2 slots x 3 = 6
+enum { VKA_FG_ZFG_SLOTS = 2, VKA_FG_ZFG_GENS = 3, VKA_FG_ZFG_CONTEXTS = VKA_FG_ZFG_SLOTS * VKA_FG_ZFG_GENS, VKA_FG_ZFG_MAX_CONTEXTS = 8 };
+static inline uint32_t vka_fg_zfg_context(unsigned slot, size_t g) { return (uint32_t)slot * VKA_FG_ZFG_GENS + (uint32_t)g; }
+// generated frame g of ng sits at (g + 1) / (ng + 1) between the two game frames: 0.5 at x2, 1/3 and 2/3 at x3, 0.25, 0.5 and 0.75 at x4
+static inline float vka_fg_zfg_phase(size_t g, size_t ng) { return (float)(g + 1) / (float)(ng + 1); }
+// game frame count lives in ring image count & 1 with sequence count + 1: strictly increasing and never 0 (0 tells ZeroFG "unknown", a full record every time), so
+// the pair (count - 1, count) starts where the last pair ended and ZeroFG reuses its work
+static inline unsigned vka_fg_zfg_ring(uint64_t count) { return (unsigned)(count & 1); }
+static inline uint64_t vka_fg_zfg_sequence(uint64_t count) { return count + 1; }
+// The device's effective Vulkan version, which ZeroFG checks against its floor (1.3): the lower of the version the replay's instance asks for (vka_dev.c: 1.4 when
+// the loader has it, else 1.3) and the physical device's
+static inline uint32_t vka_fg_effective_api(uint32_t instance_version, uint32_t device_version) {
+    const uint32_t v13 = (1u << 22) | (3u << 12), v14 = (1u << 22) | (4u << 12);   // VK_API_VERSION_1_3, VK_API_VERSION_1_4
+    uint32_t app = instance_version >= v14 ? v14 : v13;
+    return app < device_version ? app : device_version;
+}
+
 #if defined(VK_VERSION_1_0) && defined(NX_LSFG)   // (after vka.h)
 #include "lsfg/lsfg.h"   // LSFG_MAX_GENERATIONS (the outputs), lsfg_dbg_img
 // One backend. vka_framegen.c makes the outputs (RGBA8 storage images the present shows, LSFG_MAX_GENERATIONS of them) and calls it on the present thread

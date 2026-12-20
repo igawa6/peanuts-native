@@ -8,21 +8,36 @@
 
 vka_img *vka_fg_image_new(VkExtent2D e, int i, VkImageView *view);   // vka_framegen.c: an RGBA8 storage image as the outputs are
 
-enum { ZFG_SLOTS = 2 };   // command buffer slots with ZeroFG: each phase of a pair needs its own frame context, and ZeroFG allows 8 (2 slots x 3 generated frames = 6). One slot was always enough in the x2, x3 and x4 runs
+// command buffer slots with ZeroFG: each phase of a pair needs its own frame context, and ZeroFG allows 8 (VKA_FG_ZFG_SLOTS 2 x 3 generated frames = 6). One slot was
+// always enough in the x2, x3 and x4 runs of #3048
+enum { ZFG_SLOTS = VKA_FG_ZFG_SLOTS };
+_Static_assert(VKA_FG_ZFG_GENS == LSFG_MAX_GENERATIONS && VKA_FG_ZFG_CONTEXTS <= VKA_FG_ZFG_MAX_CONTEXTS, "ZeroFG frame contexts");
 static struct {
     zfg *zfg; vka_img *zin[2]; VkImageView zin_view[2]; int zinit;   // ZeroFG's engine, the ring of the last two game frames (frame c in zin[c & 1]), and whether the images have their first layout
     vka_img *out[LSFG_MAX_GENERATIONS]; VkImageView out_view[LSFG_MAX_GENERATIONS]; VkExtent2D ext;
 } Z;
 
-static struct { int sync2, extfmt, f16; } ZC;   // what the logical device has enabled: vka_dev.c enables every feature the GPU reports, so these are the GPU's
+// What the logical device has enabled: vka_dev.c enables every feature the GPU reports, so these are the GPU's. api: the effective version (the instance's and the
+// device's lower, not the device's alone); the subgroup properties feed ZeroFG's subgroup fast paths (zeros turned them off)
+static struct { int sync2, extfmt, f16; uint32_t api, sg_size, sg_min, sg_max, sg_stages, sg_ops; } ZC;
 static int zfg_load(char *why, int n) {
     VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &f13};
     VkPhysicalDeviceFeatures2 f2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
     vk.vkGetPhysicalDeviceFeatures2(V.pd, &f2);
+    VkPhysicalDeviceVulkan13Properties p13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
+    VkPhysicalDeviceVulkan11Properties p11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES, .pNext = &p13};
+    VkPhysicalDeviceProperties2 p2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &p11};
+    vk.vkGetPhysicalDeviceProperties2(V.pd, &p2);
+    uint32_t inst = VK_API_VERSION_1_0; if (vk.vkEnumerateInstanceVersion) vk.vkEnumerateInstanceVersion(&inst);
+    ZC.api = vka_fg_effective_api(inst, V.props.apiVersion);
     ZC.sync2 = f13.synchronization2; ZC.extfmt = f2.features.shaderStorageImageExtendedFormats; ZC.f16 = f12.shaderFloat16;
-    const char *miss = !ZC.sync2 ? "synchronization2" : !ZC.extfmt ? "shaderStorageImageExtendedFormats" : NULL;
+    ZC.sg_size = p11.subgroupSize; ZC.sg_stages = p11.subgroupSupportedStages; ZC.sg_ops = p11.subgroupSupportedOperations;
+    ZC.sg_min = f13.subgroupSizeControl ? p13.minSubgroupSize : p11.subgroupSize; ZC.sg_max = f13.subgroupSizeControl ? p13.maxSubgroupSize : p11.subgroupSize;
+    const char *miss = ZC.api < VK_API_VERSION_1_3 ? "Vulkan 1.3" : !ZC.sync2 ? "synchronization2" : !ZC.extfmt ? "shaderStorageImageExtendedFormats" : NULL;
     if (miss) { snprintf(why, (size_t)n, "the GPU lacks %s (ZeroFG)", miss); return 0; }
+    VLOG("frame generation: ZeroFG on Vulkan %u.%u, subgroups %u (%u..%u), operations %#x, float16 %d", VK_API_VERSION_MAJOR(ZC.api), VK_API_VERSION_MINOR(ZC.api),
+         ZC.sg_size, ZC.sg_min, ZC.sg_max, ZC.sg_ops, ZC.f16);
     return 1;
 }
 
@@ -41,8 +56,9 @@ static int zfg_build(VkExtent2D e, int flow, vka_img *const outs[LSFG_MAX_GENERA
     (void)flow;
     for (int i = 0; i < LSFG_MAX_GENERATIONS; i++) { Z.out[i] = outs[i]; Z.out_view[i] = views[i]; }
     for (int i = 0; i < 2; i++) if (!(Z.zin[i] = vka_fg_image_new(e, LSFG_MAX_GENERATIONS + i, &Z.zin_view[i]))) { zfg_free(); return 0; }
-    zfg_config c = {.instance = V.inst, .physical_device = V.pd, .device = V.dev, .get_instance_proc_addr = vk.vkGetInstanceProcAddr, .api_version = V.props.apiVersion,
-                    .synchronization2 = ZC.sync2, .extended_formats = ZC.extfmt, .shader_float16 = ZC.f16, .frame_contexts = ZFG_SLOTS * LSFG_MAX_GENERATIONS,
+    zfg_config c = {.instance = V.inst, .physical_device = V.pd, .device = V.dev, .get_instance_proc_addr = vk.vkGetInstanceProcAddr, .api_version = ZC.api,
+                    .synchronization2 = ZC.sync2, .extended_formats = ZC.extfmt, .shader_float16 = ZC.f16, .frame_contexts = VKA_FG_ZFG_CONTEXTS,
+                    .subgroup_size = ZC.sg_size, .subgroup_min_size = ZC.sg_min, .subgroup_max_size = ZC.sg_max, .subgroup_stages = ZC.sg_stages, .subgroup_operations = ZC.sg_ops,
                     .economy = 1};   // ReallyZero: the economy engine, for the Adreno 740 class (ZeroFG's own numbers are from an Adreno 840)
     int st = 0; uint64_t t0 = now_ns();
     Z.zfg = zfg_create(&c, &st);
@@ -54,19 +70,20 @@ static int zfg_build(VkExtent2D e, int flow, vka_img *const outs[LSFG_MAX_GENERA
     return 1;
 }
 
-static VkImage zfg_input(uint64_t count) { return Z.zin[count & 1]->img; }
+static VkImage zfg_input(uint64_t count) { return Z.zin[vka_fg_zfg_ring(count)]->img; }
 
 static size_t zfg_record(VkCommandBuffer cb, unsigned k, uint64_t count, int warm, size_t ng) {
     (void)warm;
     VkExtent2D e = Z.ext;
     vka_barrier(cb);   // the copy into the ring, before ZeroFG samples it
     // Frame c is in zin[c & 1] with sequence c + 1 (strictly increasing, never 0), so the pair (c - 1, c) continues the last one. Each phase has its own context: slot * 3 + g
-    zfg_image prev = {Z.zin[(count + 1) & 1]->img, Z.zin_view[(count + 1) & 1], VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, e.width, e.height, Z.zin[0]->usage, count};
-    zfg_image cur = {Z.zin[count & 1]->img, Z.zin_view[count & 1], VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, e.width, e.height, Z.zin[0]->usage, count + 1};
+    unsigned rp = vka_fg_zfg_ring(count + 1), rc = vka_fg_zfg_ring(count);   // (count + 1) & 1 is (count - 1) & 1: the previous game frame
+    zfg_image prev = {Z.zin[rp]->img, Z.zin_view[rp], VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, e.width, e.height, Z.zin[0]->usage, vka_fg_zfg_sequence(count - 1)};
+    zfg_image cur = {Z.zin[rc]->img, Z.zin_view[rc], VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, e.width, e.height, Z.zin[0]->usage, vka_fg_zfg_sequence(count)};
     int bad = 0;
     for (size_t g = 0; g < ng; g++) {
         zfg_image out = {Z.out[g]->img, Z.out_view[g], VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, e.width, e.height, Z.out[g]->usage, 0};
-        int zr = zfg_interpolate(Z.zfg, cb, k * LSFG_MAX_GENERATIONS + (uint32_t)g, &prev, &cur, (float)(g + 1) / (float)(ng + 1), &out);
+        int zr = zfg_interpolate(Z.zfg, cb, vka_fg_zfg_context(k, g), &prev, &cur, vka_fg_zfg_phase(g, ng), &out);
         if (zr) { bad = zr; break; }
     }
     if (bad) { VRED_ONCE("frame generation: ZeroFG failed to record (status %d): not generating", bad); ng = 0; }
