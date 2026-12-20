@@ -46,6 +46,14 @@ public final class FrameGenChoiceJvmTest {
         eq(null, FrameGenChoice.running(""));
         eq(null, FrameGenChoice.running(null));
 
+        // ---- the stats page's pill names the generator the host runs ----
+        eq("FG off", FrameGenChoice.pill(false, "zerofg", 0, 2));
+        eq("ZeroFG 2×", FrameGenChoice.pill(true, "zerofg", 0, 2));
+        eq("LSFG 3×", FrameGenChoice.pill(true, "lsfg", 0, 3));
+        eq("LSFG 60", FrameGenChoice.pill(true, "lsfg", 60, 2));
+        eq("FG 2×", FrameGenChoice.pill(true, "", 0, 2));   // an older host, or none running yet
+        eq("FG 90", FrameGenChoice.pill(true, null, 90, 2));
+
         // ---- the move from the older on / off switch ----
         Map<String, Object> old = prefs("lsfg", true, "lsfg@0100000000010000", false, "lsfg@01007EF00011E000", true, "lsfg_mult", 3, "lsfg_flow", 50, "ndsr_choice2", 4);
         eq("{fg_choice=2, fg_choice@0100000000010000=0, fg_choice@01007EF00011E000=2}", new TreeMap<>(FrameGenChoice.migrate(old, true, true)));   // with a DLL: LSFG

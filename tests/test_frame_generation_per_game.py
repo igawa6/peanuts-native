@@ -24,7 +24,7 @@ class FrameGenerationPerGame(unittest.TestCase):
         game = read('GameActivity.java')
         self.assertIn('Lsfg.env(this, id, env);', game)
         self.assertIn('Lsfg.on(this, id)', game)
-        self.assertIn('!Lsfg.on(act, titleId())', game)
+        self.assertIn('boolean on = Lsfg.on(act, titleId());', game)
         self.assertNotIn('Lsfg.on(this)', game)
         self.assertNotIn('Lsfg.on(act)', game)
         self.assertIn('Lsfg.rows(act, box, "", game(), () -> { Lsfg.push(act, game()); refresh(); });', read('SidePanel.java'))
