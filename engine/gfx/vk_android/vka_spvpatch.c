@@ -238,7 +238,7 @@ uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, 
         i += len;
     }
     for (uint32_t i = 0; i < bound && !any; i++) any = bi[i] != 0;
-    for (uint32_t i = 0; i < bound && !keep_sg; i++) keep_sg = bi_keep[i];   // PEANUTS: a built-in that stays keeps the capabilities its decoration needs
+    for (uint32_t i = 0; i < bound && !keep_sg; i++) keep_sg = bi_keep[i];   // a built-in that stays keeps the capabilities its decoration needs
     if (!any) { free(bi); free(bi_keep); free(chain); free(cval); free(pos); return NULL; }   // nothing to do //
     if (!t_u32) FAIL("no 32-bit unsigned type");
     uint32_t mk_v4 = t_v4u ? 0 : nb++, mk_bool = t_bool ? 0 : nb++; if (!t_v4u) t_v4u = mk_v4; if (!t_bool) t_bool = mk_bool;
