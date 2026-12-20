@@ -298,6 +298,8 @@ int main(void) {
         src = (ROOT / 'engine/gfx/vk_android/vka_framegen.c').read_text(encoding='utf-8')
         reuse = src.index('\n', src.index('    }', src.index('if (!F.fr[k].cb)')))
         submit = src.index('\n', src.index('VkResult r = vk.vkQueueSubmit(V.q, 1, &si, F.fr[k].fence)'))
+        hang = src.rindex('\n', 0, src.index('if (vka_hung()) { vka_tex_drop(im); F.fr[k].submitted = 0;'))
+        hang = src[hang:src.index('\n', hang + 1)]   # the check after the CPU pre-wait, before the submit
         self.run_c(r'''
 #include <assert.h>
 #include <stdatomic.h>
@@ -322,6 +324,13 @@ static int frame(void *im, VkResult r) {
 ''' + src[reuse:src.index('vk.vkResetFences', reuse)] + src[submit:src.index('    { static int last, left;', submit)] + r'''
     return ng;
 }
+static int hang_frame(void *im) {
+    int k = 0, count = F.count;
+    F.count = count + 1;
+    F.pacer.issued = F.warm_streak = F.prev_ng = F.fr[0].submitted = 1;
+''' + hang + r'''
+    return 1;
+}
 int main(void) {
     assert(!frame(&image, VK_ERROR_OUT_OF_DEVICE_MEMORY));
     assert(drops == 1 && !F.count && !F.warm_streak && !F.pacer.issued);
@@ -335,6 +344,10 @@ int main(void) {
     assert(frame(&image, VK_SUCCESS) && waits == 3 && drops == 5);
     wait_result = VK_TIMEOUT; hung = 1;   // a GPU hang: the bounded wait gives up and the input is dropped
     assert(!frame(&next, VK_SUCCESS) && waits == 4 && drops == 6 && F.fr[0].held == &image);
+    int c0 = F.count;   // a hang declared during the CPU pre-wait: no submit, the input dropped as a failed submit drops it
+    assert(!hang_frame(&next) && drops == 7 && F.count == c0 && !F.fr[0].submitted && !F.warm_streak && !F.pacer.issued && !F.prev_ng);
+    hung = 0;
+    assert(hang_frame(&next) && drops == 7 && F.count == c0 + 1);
     return 0;
 }
 ''')
