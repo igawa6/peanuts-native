@@ -302,12 +302,16 @@ int main(void) {
 #include <assert.h>
 #include <stdatomic.h>
 #include <vulkan/vulkan_core.h>
+#include "vka_fg_pace.h"
 static struct { struct { void *held; VkFence fence; int submitted; } fr[1]; struct { int issued; } pacer; int count, warm_streak, prev_ng; } F;
 static struct { VkDevice dev; } V;
 static int image, next, drops, waits, lost;
 static VkResult wait_result;
 static VkResult wait_fence(VkDevice dev, ...) { (void)dev; waits++; return wait_result; }
 static struct { VkResult (*vkWaitForFences)(VkDevice, ...); } vk = {wait_fence};
+static int hung;
+static int vka_hung(void) { return hung; }
+static int fence_step(void *f) { return (int)vk.vkWaitForFences(V.dev, 1, (VkFence *)f, VK_TRUE, 100000000ull); }
 #define VRED(...) ((void)0)
 #define vka_device_lost(what) (lost++)
 static void vka_tex_drop(void *im) { assert(im == (wait_result ? &next : &image)); drops++; }
@@ -328,6 +332,9 @@ int main(void) {
     wait_result = VK_SUCCESS;
     assert(frame(&image, VK_SUCCESS) && waits == 2 && drops == 3);
     assert(!frame(&image, VK_ERROR_DEVICE_LOST) && lost == 1);
+    assert(frame(&image, VK_SUCCESS) && waits == 3 && drops == 5);
+    wait_result = VK_TIMEOUT; hung = 1;   // a GPU hang: the bounded wait gives up and the input is dropped
+    assert(!frame(&next, VK_SUCCESS) && waits == 4 && drops == 6 && F.fr[0].held == &image);
     return 0;
 }
 ''')
@@ -337,7 +344,7 @@ int main(void) {
             source, exe = Path(td) / 'requested.c', Path(td) / 'requested'
             source.write_text(harness)
             compiled = subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'third_party/vulkan-headers/include'),
-                                       str(source), '-o', str(exe)], capture_output=True, text=True)
+                                       '-I', str(ROOT / 'engine/gfx/vk_android'), str(source), '-o', str(exe)], capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             subprocess.run([str(exe)], check=True)
 
