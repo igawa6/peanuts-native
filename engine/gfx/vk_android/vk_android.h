@@ -1,5 +1,6 @@
 // The NVN → Vulkan replay on Android: what the launcher calls (peanuts-docs/development/android/PORTING.md "NVN → Vulkan replay").
 #pragma once
+#include <stddef.h>   // size_t (nxhost_env_str)
 #include <stdint.h>
 
 struct ANativeWindow;
