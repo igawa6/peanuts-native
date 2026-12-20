@@ -1,5 +1,6 @@
 <!-- PEANUTS: new profile (not in Banana Native), added 2026-12-12 -->
 # Cricket 24 (`010026501B4C6000`)
+<!-- games table row: build=1.0.0 (base) | sdk=16.2.3 | engine=Big Ant Studios' engine | comment=PEANUTS: Peanuts-only profile; boots and plays on the Odin 2 Portal (Turnip), 2026-12-13 -->
 
 Base game v0 (display version 1.0.0 by the base-game convention — the dump folder carries no control data), SDK 16.2.3. Big Ant Studios' own engine on **NVN**, with Wwise audio — the engine of [Tiebreak](../010008301AA96000/README.md) and [AO Tennis 2](../010047000E9AA000/README.md). The ExeFS holds `main`, `sdk` and `subsdk0` (NintendoSDK_movie, not loaded — nothing it imports the host does not provide); `main` imports `nn::ro`: the RomFS has one NRO (`nro/party.nro`, Microsoft's PartyChat) and its NRR.
 
