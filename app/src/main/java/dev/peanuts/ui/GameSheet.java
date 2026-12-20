@@ -142,7 +142,12 @@ public final class GameSheet {
     /** The Build tile's line: what happens now, else what was found or how it is built */
     CharSequence tileLine() {
         if (title == null) return "Rebuild, import again";
-        if (unknown()) return a.getString(R.string.not_supported_yet);
+        if (unknown()) {
+            dev.peanuts.build.PnkFeedClient.FeedEntry fe = KitsUi.cachedEntry(titleId);
+            if (KitsUi.pnkCanDownload(fe)) return "Kit available";
+            if (fe != null && !fe.compatible) return KitsUi.pnkImpactBadge(fe);
+            return a.getString(R.string.not_supported_yet);
+        }
         Library lib = Library.now();
         if (lib != null && lib.building(titleId)) {
             BuildSteps.Now n = BuildSteps.now(a);
@@ -196,7 +201,15 @@ public final class GameSheet {
     Primary primary() {
         if (title == null) return null;
         if (unknown()) {
+            dev.peanuts.build.PnkFeedClient.FeedEntry fe = KitsUi.cachedEntry(titleId);
             Primary p = new Primary();
+            if (KitsUi.pnkCanDownload(fe)) {
+                p.label = "Get kit";
+                p.line = KitsUi.pnkImpactDetail(fe);
+                p.icon = R.drawable.ic_build;
+                p.run = () -> KitsUi.downloadPnkUpdate(a, fe, this::afterPnkImported);
+                return p;
+            }
             p.label = "Import .pnk kit";
             p.line = "Add support for this game from a .pnk kit file";
             p.icon = R.drawable.ic_build;

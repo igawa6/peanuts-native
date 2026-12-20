@@ -213,6 +213,11 @@ final class KitsUi {
         return e != null && (e.hasUpdate || !e.compatible || e.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP);
     }
 
+    static boolean pnkHasLibraryNotice(PnkFeedClient.FeedEntry e) {
+        return e != null && (pnkHasUpdateNotice(e)
+                || (e.impact == PnkFeedClient.UpdateImpact.FRESH_INSTALL && pnkCanDownload(e)));
+    }
+
     static boolean pnkCanDownload(PnkFeedClient.FeedEntry e) {
         return e != null
                 && e.compatible
@@ -583,8 +588,15 @@ final class KitsUi {
         feedAllow.setOnCheckedChangeListener((x, on) -> {
             Haptics.play(x, Haptics.Word.CLICK);
             PnkFeedClient.allowFeed(a, on);
+            KitsAhead.schedule(a);
             renderCachedPnk.run();
             changed.run();
+            if (on) {
+                syncPnkFeed(a, () -> {
+                    refreshPnk.run();
+                    changed.run();
+                });
+            }
         });
 
         checkFeed.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> syncPnkFeed(a, () -> {

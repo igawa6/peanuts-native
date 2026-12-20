@@ -121,6 +121,48 @@ class UpdateBadges(unittest.TestCase):
         self.assertIn('KitsUi.pnkImpactBadge(', lib)
         self.assertIn('KitsUi.pnkCanDownload(', lib)
 
+    def test_feed_aware_no_support_discovery_and_get_kit(self):
+        kits = read_ui('KitsUi.java')
+        self.assertIn('static boolean pnkHasLibraryNotice(PnkFeedClient.FeedEntry e)', kits)
+        self.assertIn('PnkFeedClient.UpdateImpact.FRESH_INSTALL && pnkCanDownload(e)', kits)
+        feed_toggle = kits[kits.index('feedAllow.setOnCheckedChangeListener('):]
+        feed_toggle = feed_toggle[:feed_toggle.index('\n        });')]
+        self.assertIn('KitsAhead.schedule(a);', feed_toggle)
+        self.assertIn('syncPnkFeed(a,', feed_toggle)
+
+        lib = read_ui('Library.java')
+        kits_changed = lib[lib.index('static void kitsChanged() {'):]
+        kits_changed = kits_changed[:kits_changed.index('\n    }\n')]
+        self.assertIn('if (l.everScannedHere) l.kits();', kits_changed)
+        kits_fn = lib[lib.index('private void kits() {'):lib.index('static View[] kitButtons(')]
+        self.assertIn('dev.peanuts.build.KitsAhead.schedule(a);', kits_fn)
+        self.assertIn('dev.peanuts.build.KitsAhead.syncFeedOnce(a,', kits_fn)
+        self.assertIn('KitsUi.pnkHasLibraryNotice(fe)', kits_fn)
+        self.assertIn('pnkGen++;', kits_fn)
+        same_fn = lib[lib.index('private static boolean samePnkUpdates('):]
+        same_fn = same_fn[:same_fn.index('\n    }\n')]
+        self.assertIn('java.util.Objects.equals(cur.downloadUrl, other.downloadUrl)', same_fn)
+        self.assertIn('java.util.Objects.equals(cur.minAppVersion, other.minAppVersion)', same_fn)
+        self.assertIn('if (!k.building && st == NO_PROFILE && !feedFresh)', lib)
+        self.assertIn('if (!feedNewerApp)', lib)
+        self.assertIn('private void askPnkInstall(Row r, dev.peanuts.build.PnkFeedClient.FeedEntry fe)', lib)
+        self.assertIn('.setTitle("Kit available for " + r.name())', lib)
+        self.assertIn('.setPositiveButton("Get kit", (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits))', lib)
+        self.assertIn('if (feedFresh) return "Get kit";', lib)
+        self.assertIn('k.primary = tap;', lib)
+        self.assertIn('k.primaryLabel = "Get kit";', lib)
+
+        sheet = read_ui('GameSheet.java')
+        self.assertIn('if (KitsUi.pnkCanDownload(fe)) return "Kit available";', sheet)
+        self.assertIn('p.label = "Get kit";', sheet)
+        self.assertIn('p.run = () -> KitsUi.downloadPnkUpdate(a, fe, this::afterPnkImported);', sheet)
+
+        page = read_ui('GamePage.java')
+        self.assertIn('KitsUi.pnkHasLibraryNotice(entry)', page)
+        self.assertIn('if ((f.sheet != null && f.sheet.unknown()) || !KitsUi.pnkCanDownload(entry))', page)
+        self.assertIn('? "Get kit"', page)
+        self.assertIn('entry.impact == dev.peanuts.build.PnkFeedClient.UpdateImpact.FRESH_INSTALL', page)
+
     def test_sheet_only_and_hygiene(self):
         clean_whole = ('KitsUi.java', 'AboutData.java', 'AboutPage.java', 'GamePage.java', 'GameSheet.java', 'KitImportUi.java')
         for name in OWNED_JAVA:

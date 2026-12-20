@@ -132,6 +132,7 @@ public final class Library {
     private static final java.util.Set<String> pnkChanged = java.util.concurrent.ConcurrentHashMap.newKeySet();   // built games whose .pnk kit changed since (PnkStore.changedSince), every APK
     private static final Map<String, String> kitFixes = new java.util.concurrent.ConcurrentHashMap<>();   // title ID → the step a newer build kit needs (Kits.asks: FIX_BUILD, FIX_CODE, FIX_SHADERS)
     private static final Map<String, dev.peanuts.build.PnkFeedClient.FeedEntry> pnkUpdates = new java.util.concurrent.ConcurrentHashMap<>();   // title ID → cached .pnk feed update notice
+    private static int pnkGen;
     /**
      * Round 5: the stale-hide gate in {@link #staleGames} needs two scans at least 60 s apart, but a full {@link #scan()} only ever runs once per
      * process ({@code everScanned}) unless Settings › Library › Rescan or a folder change triggers another. Upstream's own {@code onResume} only
@@ -1653,7 +1654,7 @@ public final class Library {
                 .append('|').append(all).append(',').append(ready).append(',').append(toBuild).append(',').append(noProfile).append(',').append(building)
                 .append('|').append(scanning ? PeanutsPrefs.roots(a).size() : -1).append('|').append(PeanutsPrefs.gameDirs(a))
                 .append('|').append(pc == null ? 0 : System.identityHashCode(pc)).append('|').append(buildCard)
-                .append('|').append(dev.peanuts.build.Kits.unsignedState(a));   // the covers' Unsigned kit mark (a pack's own record changes only with a build, which draws again)
+                .append('|').append(dev.peanuts.build.Kits.unsignedState(a)).append(',').append(pnkGen);   // the covers' Unsigned kit mark (a pack's own record changes only with a build, which draws again)
         if (b != null) s.append('|').append(b.id).append(',').append(b.step).append(',').append(b.failed).append(',').append(b.code).append(',').append(b.error.hashCode());
         for (Row r : show) {
             dev.peanuts.launch.PlayLedger.Entry pe = play(r.id());
@@ -2297,7 +2298,7 @@ public final class Library {
         String name;
         CharSequence state;   // the state in words: the description, Compact, the large cover's line, the name bar
         int stateColor;
-        boolean plays, building, ownBuild, stopped, queued, queueStopped, companion, askFound, kitFix;
+        boolean plays, building, ownBuild, stopped, queued, queueStopped, companion, askFound, kitFix, feedFresh;
         boolean letter;   // no picture: the letter tile, banana yellow like the yellow marks
         boolean fresh;    // New (HomeOrder.isNew): never started, seen less than two weeks ago
         UpdateFound.Found found;
@@ -2318,12 +2319,13 @@ public final class Library {
             if (building) return "Open Builds";
             if (st == READY) return askFound ? "Update…" : kitFix ? "Rebuild…" : r.game != null ? "Play" : "Open";
             if (st == BUILD) return "Build…";
+            if (feedFresh) return "Get kit";
             return r.game != null ? null : "Details";
         }
 
         int primaryIcon() {
             int st = r.status();
-            return !building && st == READY && r.game != null && !askFound && !kitFix ? R.drawable.ic_play : !building && (st == BUILD || askFound || kitFix) ? R.drawable.ic_build : 0;
+            return !building && st == READY && r.game != null && !askFound && !kitFix ? R.drawable.ic_play : !building && (st == BUILD || askFound || kitFix || feedFresh) ? R.drawable.ic_build : 0;
         }
 
         /** Y's words on one screen (where it is the long press, or Stop), null when it is the same as A */
@@ -2373,9 +2375,19 @@ public final class Library {
         k.kitFix = !k.building && kitFix(r);
         dev.peanuts.build.PnkFeedClient.FeedEntry pnkUpdate = (!k.building && r.id() != null)
                 ? pnkUpdates.get(r.id().toUpperCase(java.util.Locale.ROOT)) : null;
+        boolean feedFresh = !k.building && st == NO_PROFILE && pnkUpdate != null && KitsUi.pnkCanDownload(pnkUpdate);
+        boolean feedNewerApp = !k.building && st == NO_PROFILE && pnkUpdate != null && !pnkUpdate.compatible;
+        k.feedFresh = feedFresh;
+        if (feedFresh) {
+            k.state = "Kit available";
+            k.stateColor = R.color.pn_accent;
+        } else if (feedNewerApp) {
+            String badge = KitsUi.pnkImpactBadge(pnkUpdate);
+            if (badge != null) k.state = badge;
+        }
         if (k.kitFix && kitChanged(r)) { k.state = "Build needed, the build kit changed"; k.stateColor = R.color.pn_accent; }
         else if (k.kitFix) k.state = PUi.joined(k.state, "A fix is ready");
-        else if (pnkUpdate != null) {
+        else if (pnkUpdate != null && !feedFresh && !feedNewerApp) {
             String badge = KitsUi.pnkImpactBadge(pnkUpdate);
             if (badge != null) k.state = PUi.joined(k.state, badge);
         }
@@ -2396,9 +2408,11 @@ public final class Library {
         tiles.put(r.id(), tile);
         cover.addView(tile);
         k.tile = tile;
-        if (!k.building && st == NO_PROFILE) {   // no profile: the cover greyed under the NO SUPPORT tape (peanuts only on a small one)
+        if (!k.building && st == NO_PROFILE && !feedFresh) {   // greyed when no compatible kit can be installed right now
             CoverMarks.greyed(tile);
-            cover.addView(new CoverMarks.Tape(a, PUi.dp(a, 16)), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, PUi.dp(a, coverDp)));
+            if (!feedNewerApp) {   // NO SUPPORT tape only when no kit exists in the feed
+                cover.addView(new CoverMarks.Tape(a, PUi.dp(a, 16)), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, PUi.dp(a, coverDp)));
+            }
         } else if (marks) {
             View m = mark(k, CoverMarks.size(coverDp));
             if (m != null) cover.addView(m);
@@ -2432,6 +2446,7 @@ public final class Library {
             k.hold = manageOrSheet;
         }
         else if (st == BUILD) { k.tap = r.title != null ? () -> sheet(r.title) : () -> toPage(r, null); k.hold = k.tap; }
+        else if (feedFresh) { k.tap = () -> askPnkInstall(r, pnkUpdate); k.hold = manageOrSheet; }
         else { k.tap = manageOrSheet; k.hold = manageOrSheet; }   // listed: Banana's Manage (the sentence, Remove from list); scanned: the sheet (Profile.missing's sentence)
         k.frame = cover;
         return k;
@@ -2469,6 +2484,8 @@ public final class Library {
             if (vs == LibraryScanner.VersionState.FILE_GONE) m = round(markDp, R.color.pn_danger_tint, R.color.pn_danger, "folder", R.color.pn_danger);
             else if (vs == LibraryScanner.VersionState.UNSUPPORTED) m = round(markDp, R.color.pn_danger_tint, R.color.pn_danger, "layers", R.color.pn_danger);
             else m = round(markDp, R.color.pn_primary, edge, "build", R.color.pn_on_primary);
+        } else if (st == NO_PROFILE && k.feedFresh) {
+            m = round(markDp, R.color.pn_primary, edge, "build", R.color.pn_on_primary);
         } else return null;
         FrameLayout.LayoutParams lp = CoverMarks.place(a, markDp);
         if (m instanceof ImageView) lp.width = PUi.dp(a, markDp);
@@ -3270,7 +3287,10 @@ public final class Library {
     /** Allow unsigned build kits turned on or off, an unsigned kit accepted or removed (KitsUi, KitImportUi): Home draws the covers' Unsigned kit mark again */
     static void kitsChanged() {
         Library l = current;
-        if (l != null && l.box != null) l.render();
+        if (l != null && l.box != null) {
+            l.render();
+            if (l.everScannedHere) l.kits();
+        }
     }
 
     /** What an Import again would add to a built game (GameSheet.found) */
@@ -3305,6 +3325,10 @@ public final class Library {
             SmallerApp.offer(a, ids, packs);   // the first start after an update from an app that carried the tables
             dev.peanuts.build.KitsAhead.library(a, ids, packs);   // a new game's kit comes now, the others with the daily check; the manifest once a start
         }
+        dev.peanuts.build.KitsAhead.schedule(a);
+        dev.peanuts.build.KitsAhead.syncFeedOnce(a, () -> {
+            if (current == this && !a.isFinishing() && !a.isDestroyed()) kits();
+        });
         new Thread(() -> {
             Map<String, String> fixes = new HashMap<>();
             java.util.Set<String> changed = new java.util.HashSet<>();
@@ -3318,7 +3342,7 @@ public final class Library {
             }
             for (String id : ids) {
                 dev.peanuts.build.PnkFeedClient.FeedEntry fe = byId.get(id);
-                if (KitsUi.pnkHasUpdateNotice(fe)) feedUpdates.put(id, fe);
+                if (KitsUi.pnkHasLibraryNotice(fe)) feedUpdates.put(id, fe);
             }
             for (Map.Entry<String, File> e : packs.entrySet()) {
                 if (dev.peanuts.build.PnkStore.changedSince(a, e.getKey(), e.getValue())) changed.add(e.getKey());   // a .pnk kit installed, updated or removed since the build
@@ -3331,6 +3355,7 @@ public final class Library {
                 kitFixes.clear(); kitFixes.putAll(fixes);
                 pnkChanged.clear(); pnkChanged.addAll(changed);
                 pnkUpdates.clear(); pnkUpdates.putAll(feedUpdates);
+                pnkGen++;
                 packFits.clear();   // a newer kit can leave a built pack behind (Prepare.upToDate asks Kits.fix): Build all checks them again
                 if (current == this) render();
             });
@@ -3402,6 +3427,8 @@ public final class Library {
             if (other == null) return false;
             if (cur.impact != other.impact || cur.compatible != other.compatible || cur.hasUpdate != other.hasUpdate) return false;
             if (!java.util.Objects.equals(cur.version, other.version)) return false;
+            if (!java.util.Objects.equals(cur.downloadUrl, other.downloadUrl)) return false;
+            if (!java.util.Objects.equals(cur.minAppVersion, other.minAppVersion)) return false;
         }
         return true;
     }
@@ -3416,6 +3443,16 @@ public final class Library {
         }
         d.setNegativeButton("Play now", (x, w) -> { if (r.game != null) play(r); else render(); });
         d.show();
+    }
+
+    /** Sheet for a compatible .pnk kit available in the feed for a game without a local profile yet. */
+    private void askPnkInstall(Row r, dev.peanuts.build.PnkFeedClient.FeedEntry fe) {
+        new Sheet(a)
+                .setTitle("Kit available for " + r.name())
+                .setMessage(KitsUi.pnkImpactDetail(fe))
+                .setPositiveButton("Get kit", (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits))
+                .setNegativeButton("Details", (x, w) -> { if (r.game != null) toPage(r, null); else sheet(r.title); })
+                .show();
     }
 
     private Sheet.Body wrapText(String text) { Sheet.Body b = new Sheet.Body(a); b.text(text); return b; }
@@ -3580,7 +3617,21 @@ public final class Library {
             k.found = vs == LibraryScanner.VersionState.FILE_GONE ? "Its file is no longer where it was found." : found(r.title);
             k.primary = tap; k.primaryLabel = "Build…"; k.primaryIcon = R.drawable.ic_build;   // the sheet, as the tap
         } else {
-            k.kind = BottomScreen.Card.K_NO_PROFILE; k.state = a.getString(R.string.not_supported_yet);
+            dev.peanuts.build.PnkFeedClient.FeedEntry fe = r.id() != null
+                    ? pnkUpdates.get(r.id().toUpperCase(java.util.Locale.ROOT)) : null;
+            if (fe != null && KitsUi.pnkCanDownload(fe)) {
+                k.kind = BottomScreen.Card.K_BUILD;
+                k.state = "Kit available";
+                k.primary = tap;
+                k.primaryLabel = "Get kit";
+                k.primaryIcon = R.drawable.ic_build;
+            } else if (fe != null && !fe.compatible) {
+                k.kind = BottomScreen.Card.K_NO_PROFILE;
+                k.state = KitsUi.pnkImpactBadge(fe);
+            } else {
+                k.kind = BottomScreen.Card.K_NO_PROFILE;
+                k.state = a.getString(R.string.not_supported_yet);
+            }
             if (r.game != null) { k.second = hold; k.secondLabel = "Game page"; }
         }
         String unsignedMark = dev.peanuts.build.Kits.mark(a, r.id(), markPack(r));   // as on the cover

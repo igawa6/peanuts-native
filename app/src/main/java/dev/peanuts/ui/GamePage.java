@@ -481,7 +481,7 @@ public final class GamePage {
     }
 
     private static void applyPnkChip(TextView t, dev.peanuts.build.PnkFeedClient.FeedEntry entry) {
-        String badge = KitsUi.pnkHasUpdateNotice(entry) ? KitsUi.pnkImpactBadge(entry) : null;
+        String badge = KitsUi.pnkHasLibraryNotice(entry) ? KitsUi.pnkImpactBadge(entry) : null;
         if (badge == null || badge.isEmpty()) {
             t.setVisibility(View.GONE);
             return;
@@ -504,12 +504,14 @@ public final class GamePage {
     }
 
     private static void applyPnkUpdateButton(Activity a, Facts f, Button b, dev.peanuts.build.PnkFeedClient.FeedEntry entry) {
-        if (!KitsUi.pnkCanDownload(entry) || !entry.hasUpdate) {
+        if ((f.sheet != null && f.sheet.unknown()) || !KitsUi.pnkCanDownload(entry)) {
             b.setVisibility(View.GONE);
             b.setOnClickListener(null);
             return;
         }
-        b.setText(KitsUi.pnkIsPlayOnly(entry) ? "Update kit" : "Update kit (rebuild)");
+        b.setText(entry.impact == dev.peanuts.build.PnkFeedClient.UpdateImpact.FRESH_INSTALL
+                ? "Get kit"
+                : KitsUi.pnkIsPlayOnly(entry) ? "Update kit" : "Update kit (rebuild)");
         b.setContentDescription(KitsUi.pnkImpactDetail(entry));
         b.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> KitsUi.downloadPnkUpdate(a, entry, f.again)));
         b.setVisibility(View.VISIBLE);
