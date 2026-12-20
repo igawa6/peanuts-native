@@ -15,6 +15,8 @@
 #   scene_res/<preset>/<RomFS path>, scene_res.tsv   for a profile with scene_scale_palette rows: the game's dynamic resolution palette rewritten, one RomFS overlay folder per
 #                scene_scale row and per res_preset row with a floor or fixed scene (packer/scene_res.py), which the launcher's Resolution passes as DM_ROMFS_OVERLAY; made from the dump's own RomFS
 #   cheats/<build>.txt   the profile's Atmosphère-format cheat files (game.tsv cheats rows; place_cheats), for the launcher's Game settings › Cheats; not in the rewrite key
+#   html/        the selected package's offline HtmlDocument tree (its exact html/ folder, never the base's when an update is selected); mirrors the source's files and
+#                removes stale ones, and is absent when the package has no html/ tree; GameActivity passes it as DM_HTML (android/NUP.md, docs/reference/services.md)
 # The RomFS is not in the pack (the app gives the host <game folder>/<romfs> as DM_ROMFS) and neither is anything else of the dump but the rewritten code.
 # The game may be a NUP file instead of a folder (peanuts-docs/development/android/NUP.md): its packages are read in place (pack_dump.scan, packer/nup.py), the modules and the RomFS are
 # named `<name>.nup:update/<version>/...` (or `:base/...`), the DLC `<name>.nup:addon/<title ID>/romfs`, and pack.tsv's paths are relative to the folder holding the file.
@@ -1395,6 +1397,36 @@ def ui_overlay(g, romfs, out):
     return 'ue_ui'
 
 
+def place_html(folder, vers, ver, program, out):
+    """Mirror the selected package's exact html/ tree into <out>/html/ (pack_dump.html_dir: path-backed or DM_NUP_FD descriptor-backed .nup, or a
+    folder dump), removing <out>/html/ when the source package has no such tree. The tree is made in <out>/html.partial and swapped in, so a pack
+    never keeps an old page or a document the selected package lost. Returns the number of files copied (0 when there is no html tree)."""
+    def remove(p):
+        if p.is_symlink() or p.is_file(): p.unlink()
+        elif p.is_dir(): shutil.rmtree(p)
+    src = pack_dump.html_dir(folder, vers, ver, program)
+    dst = out / 'html'; tmp = out / 'html.partial'; old = out / 'html.old'
+    remove(tmp); remove(old)
+    if src is None or not src.is_dir(): remove(dst); return 0
+    n = 0
+    try:
+        tmp.mkdir(parents=True)
+        for p in sorted(src.rglob('*'), key=lambda x: x.relative_to(src).as_posix()):
+            rel = p.relative_to(src)
+            if p.is_dir(): (tmp / rel).mkdir(parents=True, exist_ok=True)
+            elif p.is_file():
+                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+                with pack_dump.romfs.open(str(p), 'rb') as r, open(tmp / rel, 'wb') as w: shutil.copyfileobj(r, w, 1 << 22)
+                n += 1
+        if dst.exists() or dst.is_symlink(): os.replace(dst, old)
+        try: os.replace(tmp, dst)
+        except BaseException:
+            if old.exists() or old.is_symlink(): os.replace(old, dst)
+            raise
+        remove(old)
+    except BaseException:
+        remove(tmp); raise
+    return n
 
 
 def work_dir(out, app):
@@ -1435,12 +1467,26 @@ def place_cheats(g, out):
     if files: print(f'cheats: {", ".join(f.name for f in files)} into {d}')
 
 
+def check_aarch64(npdm, what):
+    """Refuse a 32-bit ARM (AArch32) program before any A64 parser or the rewriter reads its code. main.npdm's META flags at +0xc, bit 0 (Is64BitInstruction):
+    clear means AArch32 (the instruction set of Mario 3D All-Stars' program 3, Super Mario Galaxy). Ordinary Android packing supports AArch64 only; an A32
+    prototype path has its own packer and must check the NPDM itself, never bypass this guard through a flag of this script."""
+    try: d = npdm.read_bytes()
+    except OSError as e: raise Error(f'{what}: cannot read main.npdm ({e})') from None
+    if len(d) < 0x10 or d[:4] != b'META':
+        raise Error(f'{what}: main.npdm is not an NPDM, so the Android packer cannot check its instruction set (AArch64 only)')
+    if not d[0xC] & 1:
+        raise Error(f'{what}: the program is 32-bit ARM (AArch32): main.npdm\'s 64-bit instruction flag is clear. The Android packer supports only AArch64 programs; '
+                    'this program needs its dedicated AArch32 path')
+
+
 def main():
     ap = argparse.ArgumentParser(description='Pack a dumped game for the Android launcher: its code modules rewritten with --target android, no RomFS')
     ap.add_argument('game', type=Path, help='the game folder (base/exefs, base/romfs or an update\'s romfs, updates/<version>/, dlc/), or a .nup file')
     ap.add_argument('--version', type=int, help='the update version to pack (default: the newest in updates/; 0 = the base game)')
-    ap.add_argument('--program', type=int, default=0, help='pack program n > 0 of a dump folder (a Switch 2 Edition\'s program 1: updates/<version>/program/1/ in the console\'s layout) instead of the game '
-                                                            '(program 0): its own profile and pack folder; program 0\'s newest RomFS and the add-ons are named beside its own RomFS')
+    ap.add_argument('--program', type=int, default=0, help='pack program n > 0 of a dump folder (a Switch 2 Edition\'s program 1: updates/<version>/program/1/ in the console\'s layout) '
+                                                            'or of a multi-program .nup (program/<n>/ packages, android/NUP.md) instead of the game (program 0): its own profile and pack folder; '
+                                                            'program 0\'s newest RomFS and the add-ons are named beside its own RomFS')
     ap.add_argument('--out', type=Path, help='the pack folder (default: <game folder>/../<title ID>-work/android-pack)')
     ap.add_argument('-j', type=int, default=2, help='modules rewritten at once (default 2)')
     ap.add_argument('--shader-cache', type=Path, help='the folder of Vulkan shader libraries v-<V>/ (default: <title ID>-work/android-shaders/lib, the <title ID>-work beside or holding the pack folder)')
@@ -1482,6 +1528,7 @@ def main():
             if found is None: raise Error(f'{folder}: no program/{a.program}/exefs/main.npdm in updates/<version>/ or base/ (the console\'s layout, peanuts-docs/agents/01-extract.md)'
                                           + (' nor a program/<n>/ package of the .nup (import it again: nximport_cli brings every program)' if pack_dump.nup.is_nup(folder) else ''))
             ver, vdir = found
+            check_aarch64(vdir / 'exefs/main.npdm', f'{vdir}/exefs/main.npdm')   # PEANUTS: before profile lookup and any A64 parser or rewriter
             conorig = pack_dump.version_part(folder, vers, max(vers, default=0), 'romfs')
             app = pack_dump.program_id(vdir / 'exefs/main.npdm')
             if (app & pack_dump.TITLE_NUMBER & ~0xFF) != (app0 & pack_dump.TITLE_NUMBER) or (app & 0xFF) != a.program:
@@ -1503,6 +1550,7 @@ def main():
             vdir = pack_dump.version_dir(folder, vers, ver)
             exe, romfs = pack_dump.version_part(folder, vers, ver, 'exefs'), pack_dump.version_part(folder, vers, ver, 'romfs')   # its own, else the base's
         if not (exe / 'main.npdm').is_file() or not romfs.is_dir(): raise Error(f'{vdir}: no exefs/main.npdm and romfs (neither its own nor the base\'s)')
+        check_aarch64(exe / 'main.npdm', f'{vdir}/exefs/main.npdm')   # PEANUTS: before any A64 parser or the rewriter reads the code
         if (pid := pack_dump.program_id(exe / 'main.npdm')) != app: raise Error(f'{vdir}: program ID {pid:016X}, the base is {app:016X}')
         mods = dump_modules(g, exe)
         srcs = {m: exe / m for m in mods}
@@ -1585,6 +1633,8 @@ def main():
             finally: shutil.rmtree(out / '.nup-src', ignore_errors=True)   # the module copies a NUP game's rewrite read (rewriter_src)
             place_nros(nro_manifest(work, game_nros), out, modnro_rows)   # modnro_rows. A refused-only collection too (nro_manifest)
         if a.code_only: print(f'done: the modules in {out} (--code-only: pack.tsv and the shaders unchanged)'); return
+        html_files = place_html(folder, vers, ver, a.program, out)
+        if html_files: print(f'  offline pages: {html_files} files in {out / "html"}', flush=True)
         if a.keep_code:
             coll = collected_nros(folder.parent / f'{app:016X}-work')   # the collected NROs the keys were made from, when this machine collected them
             upgrade_keys(srcs | {n: coll / f'{n}.nro' for n in pack_nros(out) if coll and (coll / f'{n}.nro').is_file()} | mod_nros(a.mod_nro)[0], out, g, xmod_files)   # | the mods' NROs   # xmod_files. Before the copy below replaces the game.tsv an earlier key was made with (a rewrite run did it in rewrite)
@@ -1605,8 +1655,8 @@ def main():
                 *[('aoc', f'{i}\t{rel(p)}') for i, p in indexed_aoc(dlc, app)],
                 # program n > 0: which program it is, the application (its save and add-ons), and each program index's RomFS (DM_ROMFS_PROGRAM_<i>: 0 is the game's, "conorig")
                 *([('program', str(a.program)), ('application', f'{app0:016X}'), ('romfs_program', f'0\t{rel(conorig)}'), ('romfs_program', f'{a.program}\t{rel(romfs)}')] if a.program else []),
-                *([('program', str(nup_program)), ('application', f'{app0:016X}'), ('romfs_program', f'{nup_program}\t{rel(romfs)}')] if nup_program else []),   # a .nup of program N: its save and add-ons are the application's
-                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], *([('ui_shape', ui)] if ui else []), ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else []), *contract_rows(out, mods, shaders)]   # variant rows
+                *([('program', str(nup_program)), ('application', f'{app0:016X}'), ('romfs_program', f'{nup_program}\t{rel(romfs)}')] if nup_program else []),   # PEANUTS: a .nup of program N: its save and add-ons are the application's
+                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], *([('ui_shape', ui)] if ui else []), ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else []), *contract_rows(out, mods, shaders)]   # PEANUTS: variant rows
         stage('listing the build\'s files')
         tmp = out / 'pack.tsv.partial'
         write_lf(tmp, ''.join(f'{k}\t{v}\n' for k, v in rows)); os.replace(tmp, out / 'pack.tsv')

@@ -67,6 +67,7 @@ typedef struct {
     void **evc;                                  // the client's DecoderEvents: {input, output, format, error} EventType*, read at signal time as the SDK does (md_event)
     void *ev[4];                                 // the entries that were events at registration: used when the client's entry no longer is one (by Metroid Dread's second movie its struct had been overwritten and Start crashed signalling)
     int w, h, fmt_sent, started, in_eos;          // in_eos: an end-of-stream packet was sent; no input until Flush / Stop (h_movie_AcqIn)
+    unsigned evgen;                               // bumped by Flush / Reset / destruction under mu before the deferred queue is dropped: an acquisition re-arms only the generation it saw (md_rearm_out)
     uint8_t *in[MD_NIN]; int infree[MD_NIN], ninfree;                     // queue of free input indices
     int inown[MD_NIN]; uint64_t instale[MD_NIN];                          // inown: acquired by the client and not sent yet; instale: when a Flush / Stop found it held (the client may still send it), 0 if not
     struct { int used, pic, cli, rnd; int64_t pts; uint32_t flags; uint8_t *frm; size_t cap, bytes; } out[MD_NOUT];   // pic: frm holds a decoded picture (audio: bytes of PCM); cli: acquired by the client and not released; rnd: written into the client's texture, waiting for the client's release (md_rendered); cap: bytes in frm
@@ -159,19 +160,35 @@ void dm_host_lock(pthread_mutex_t *m);   // hle_thread.c
 static pthread_mutex_t g_dfmu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_dfcv = PTHREAD_COND_INITIALIZER;
 static struct { void *d; int ev; uint64_t due; } g_dfq[64]; static int g_ndfq, g_dfthr;
 static void md_defer_body(void *arg);
-static void md_defer_at(void *d, int ev, uint64_t due) {
-    dm_host_lock(&g_dfmu);
+static void md_defer_at_locked(void *d, int ev, uint64_t due) {   // g_dfmu held
     if (!g_dfthr) { g_dfthr = 1; dm_guest_thread_spawn(md_defer_body, NULL, 16, 64 << 10); }
-    for (int i = 0; i < g_ndfq; i++) if (g_dfq[i].d == d && g_dfq[i].ev == ev && g_dfq[i].due <= due) { pthread_mutex_unlock(&g_dfmu); return; }   // already due by then
+    for (int i = 0; i < g_ndfq; i++) if (g_dfq[i].d == d && g_dfq[i].ev == ev && g_dfq[i].due <= due) return;   // already due by then
     if (g_ndfq < 64) g_dfq[g_ndfq++] = (__typeof__(g_dfq[0])){d, ev, due};
     else LOG("[RED] movie: deferred event queue full, dropping one");
-    pthread_cond_signal(&g_dfcv); pthread_mutex_unlock(&g_dfmu);
+    pthread_cond_signal(&g_dfcv);
+}
+static void md_defer_at(void *d, int ev, uint64_t due) {
+    dm_host_lock(&g_dfmu);
+    md_defer_at_locked(d, ev, due);
+    pthread_mutex_unlock(&g_dfmu);
 }
 static void md_defer(void *d, int ev) { md_defer_at(d, ev, now_ns() + 2000000); }
 static void md_defer_drop(void *d) {
     dm_host_lock(&g_dfmu);
     int n = 0; for (int i = 0; i < g_ndfq; i++) if (g_dfq[i].d != d) g_dfq[n++] = g_dfq[i];
     g_ndfq = n; pthread_mutex_unlock(&g_dfmu);
+}
+// A Flush / Reset / destruction bumps the generation under mu before dropping the queue. An acquisition saw the generation it acquired in; re-arming
+// under g_dfmu orders the insert against the drop, and the generation against a reset between the acquisition and the insert: without both, an event
+// queued after the drop could signal a decoder whose queues were just cleared (started is still set after a Flush).
+static void md_event_gen_bump(mdec_t *d) { pthread_mutex_lock(&d->mu); d->evgen++; pthread_mutex_unlock(&d->mu); }
+static void md_rearm_out(mdec_t *d, unsigned gen) {
+    dm_host_lock(&g_dfmu);
+    pthread_mutex_lock(&d->mu);
+    int arm = d->started && d->noutq && d->evgen == gen;
+    pthread_mutex_unlock(&d->mu);
+    if (arm) md_defer_at_locked(d, 1, now_ns());
+    pthread_mutex_unlock(&g_dfmu);
 }
 // signal under the lock: the destructor first drops pending entries under it, so a signal never interleaves with destruction
 static void md_defer_body(void *arg) {
@@ -646,6 +663,7 @@ static void md_free(void **self) {
     // this decoder (md_defer_at), and one queued after the drop would reach the deferred thread after free(d)
     // nxnative 75c1a8cf
     if (d->pk_on) { pthread_mutex_lock(&d->pkm); d->pk_quit = 1; pthread_cond_signal(&d->pkc); pthread_mutex_unlock(&d->pkm); pthread_join(d->pk, NULL); }
+    md_event_gen_bump(d);
     md_defer_drop(d);
     if (!MD_AUDIO(d)) atomic_store_explicit(&g_movie_pic_ns, 0, memory_order_relaxed);
     self[1] = NULL;
@@ -708,9 +726,10 @@ HLE_FORCE("_ZN5movie7Decoder5StartEv", "movie decoder start: all inputs empty, n
     md_defer(d, 0);
     return 0;
 }
-// clear the queues and slots; with close, the libvpx decoder is closed too (rebuilt at the next packet)
-static void md_reset(mdec_t *d, int close) {
-    dm_host_lock(&d->dmu);   // wait for the packet being decoded
+// clear the queues and slots; with close, the libvpx decoder is closed too (rebuilt at the next packet). dmu is held by the caller: no packet is
+// being decoded and the pump cannot queue an output event meanwhile, and evgen moves with the clear so an acquisition that took an output from the
+// old queue (the old generation) cannot re-arm for it afterwards
+static void md_reset_locked(mdec_t *d, int close) {
     if (close) md_job(d, MDJ_CLOSE);
     if (d->avc) mavc_drop(d->avc);   // H.264 pictures waiting for their turn belong to the old position
     dm_host_mutex_lock(&d->mu);
@@ -718,19 +737,23 @@ static void md_reset(mdec_t *d, int close) {
     // control thread flushes to loop an activity preview, and sends them after the flush (SendInputBufferForDecode claims them back). Those are withheld for a while (h_movie_AcqIn)
     uint64_t now = now_ns();
     for (int i = 0; i < MD_NIN; i++) { d->infree[i] = i; d->instale[i] = d->inown[i] ? now : 0; d->inown[i] = 0; }
-    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0;
+    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0; d->evgen++;
     // a flush keeps each slot's last picture: the same game reads an output it acquired before the flush right after it (a black frame in the loop otherwise)
     for (int i = 0; i < MD_NOUT; i++) { d->out[i].used = 0; d->out[i].cli = 0; d->out[i].rnd = 0; if (close) d->out[i].pic = 0; }
     pthread_mutex_unlock(&d->mu);
-    pthread_mutex_unlock(&d->dmu);
 }
+// Flush / Reset: clear under dmu, then drop the deferred queue. The drop must come after the clear: an event the pump queued before the reset is
+// removed, the pump cannot queue one between the two (dmu is held), and an acquisition's re-arm for the old generation fails the generation check
+// or is dropped here.
+static void md_reset(mdec_t *d, int close) { dm_host_lock(&d->dmu); md_reset_locked(d, close); md_defer_drop(d); pthread_mutex_unlock(&d->dmu); }
 HLE_FORCE("_ZN5movie7Decoder4StopEv", "movie decoder stop", int, h_movie_Stop, void **self) {
     mdec_t *d = md_of(self); if (!d) return 0x2003;
     MD_TRACE(d, 3, "Stop");
+    dm_host_lock(&d->dmu);   // first: a pump holding dmu queues its events before this, and none runs after
     dm_host_lock(&g_dfmu); pthread_mutex_lock(&d->mu); d->started = 0; pthread_mutex_unlock(&d->mu); pthread_mutex_unlock(&g_dfmu);   // the deferred thread signals holding g_dfmu: taking it guarantees no signal afterwards
-    md_defer_drop(d);
     if (!MD_AUDIO(d)) atomic_store_explicit(&g_movie_pic_ns, 0, memory_order_relaxed);   // the movie ended: the frame step's cap need not wait out MD_PLAYING_NS
-    md_reset(d, 1); return 0;
+    md_reset_locked(d, 1); md_defer_drop(d); pthread_mutex_unlock(&d->dmu);
+    return 0;
 }
 HLE_FORCE("_ZN5movie7Decoder5ResetEv", "movie decoder reset", int, h_movie_Reset, void **self) {
     mdec_t *d = md_of(self); if (!d) return 0x1000;
@@ -740,7 +763,7 @@ HLE_FORCE("_ZN5movie7Decoder5ResetEv", "movie decoder reset", int, h_movie_Reset
 // Metroid Dread ends a movie with Flush, Flush, Stop, destroy; a signal raised at the flush let its "input available" handler post the wrapper object to the message queue, the object was destroyed right after, and the worker thread read the freed object; when looping it calls Start after the Flush
 HLE_FORCE("_ZN5movie7Decoder5FlushEv", "movie decoder flush: all inputs and outputs returned", int, h_movie_Flush, void **self) {
     mdec_t *d = md_of(self); if (!d) return 0x1000;
-    MD_TRACE(d, 5, "Flush"); md_defer_drop(d); md_reset(d, 0);
+    MD_TRACE(d, 5, "Flush"); md_reset(d, 0);
     // A seek: start the overlap afresh. The decoder is closed and the next packet opens it again from the headers (md_vorbis_open). stb_vorbis_flush_pushdata is not used: it puts the decoder into its page search mode,
     // and the packets md_vorbis hands it after that (one whole page per call) never gave a sample again (Smash: the opening movie lost its sound for good after the first Flush; t_movie_vpx)
     if (d->vb) { dm_host_lock(&d->dmu); stb_vorbis_close(d->vb); d->vb = NULL; pthread_mutex_unlock(&d->dmu); }
@@ -827,12 +850,18 @@ HLE_FORCE("_ZN5movie7Decoder24AcquireOutputBufferIndexEPiPlPjS1_", "movie decode
     if (!idx || !pts || !flags || !left) return 0x100b;
     dm_host_mutex_lock(&d->mu);
     int r = MD_NO_OUTPUT; *idx = -1; *left = 0;
+    unsigned gen = d->evgen;
     if (d->noutq && d->started) {
         int s = d->outq[0]; memmove(d->outq, d->outq + 1, --d->noutq * sizeof *d->outq);
         *idx = s; *pts = d->out[s].pts; *flags = d->out[s].flags; *left = d->noutq; d->out[s].cli = 1; r = 0;
     }
     pthread_mutex_unlock(&d->mu);
-    if (!r && !MD_AUDIO(d)) atomic_store_explicit(&g_movie_pic_ns, now_ns(), memory_order_relaxed);
+    if (!r && !MD_AUDIO(d)) {
+        atomic_store_explicit(&g_movie_pic_ns, now_ns(), memory_order_relaxed);
+        // Deferred notifications coalesce. A client taking one output per event (Hagi does) still needs a wake for the rest of the batch: an AVC end-of-stream drain
+        // can queue several pictures under one event, and with no more input to decode nothing else would announce them (Super Mario Sunshine waited on a frame for good).
+        md_rearm_out(d, gen);   // if outputs are left, and no Flush / Reset cleared the queue since the acquisition
+    }
     if (!r) MD_TRACE(d, 8, "AcquireOutputBufferIndex → index %d time %lld flags %#x left %d", *idx, (long long)*pts, *flags, *left);
     return r;
 }
