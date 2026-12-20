@@ -41,6 +41,7 @@ typedef struct {
     int uses_flow;      // DM_LSFG_FLOW changes what it makes (a change rebuilds it)
     int (*load)(char *why, int n);   // once: the device check (and Lossless.dll for LSFG). 0 = it cannot run here, why says it
     int (*build)(VkExtent2D e, int flow, vka_img *const outs[LSFG_MAX_GENERATIONS], VkImageView views[LSFG_MAX_GENERATIONS]);   // made for frames of e
+    void (*begin)(VkCommandBuffer cb);   // first in each frame's command buffer, before the copy into input (may be NULL)
     VkImage (*input)(uint64_t count);   // the image (GENERAL layout) game frame count is copied into
     // after that copy, in cb: up to ng generated frames between game frames count - 1 and count into outs[0..ng); returns how many it recorded. slot: the
     // command-buffer slot (0..slots), whose previous submission is complete
