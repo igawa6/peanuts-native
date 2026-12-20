@@ -2,14 +2,14 @@
 
 Peanuts Native is built on [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) and adds a second-screen
 companion for dual-screen Android handhelds. It is no longer synced from Banana Native: it was detached on 2026-12-02
-and is developed on its own from there, so no `PEANUTS` markers or upstream edit rows are needed. The `PEANUTS`
-comments already in the code stay; leave them as they are. Read `PEANUTS.md` at the repository root first. Where
+and is developed on its own from there, so no `PEANUTS` markers or upstream edit rows are needed, and the old ones were
+taken out of the comments on 2026-12-18. Read `PEANUTS.md` at the repository root first. Where
 Peanuts code hooked into the files that came from Banana Native is recorded in [hooks.md](peanuts-docs/development/hooks.md), and the
 day-by-day status log of what's been built and verified on the Thor is [status-log.md](peanuts-docs/project/status-log.md).
 
-Setting up: clone the repository and run `sh scripts/install-hooks.sh` once. A clone without the three large generated tables of
-each game is 230 MB on disk instead of 1,056 MB, and is enough for most changes that add or change no game's tables:
-[light-clone.md](peanuts-docs/development/light-clone.md).
+Setting up: clone the repository and run `sh scripts/install-hooks.sh` once. The three large generated tables of the games that have
+landed are not in the working tree; `python3 scripts/tables.py get` fetches them when a build, a kit or a test needs them
+([tables.md](peanuts-docs/development/tables.md)). A clone of one commit is 220 MB on disk: [light-clone.md](peanuts-docs/development/light-clone.md).
 
 ## Reporting a problem
 
@@ -40,8 +40,9 @@ New code goes in Peanuts-only places where that fits:
 A change to a file that came from Banana Native is fine when that is where it belongs. Keep it to what the change
 needs: don't reformat or restyle code you didn't otherwise need to touch.
 
-Settings go through the app's own mechanisms: `env.txt` keys prefixed `PN_*`, lines
-over `DM_CTL`. Don't add a new settings UI inside an upstream class.
+Settings go through the app's own mechanisms: `env.txt` switches named `DM_<AREA>_<NAME>`, lines
+over `DM_CTL`. Don't add a new settings UI inside an upstream class. What new files, functions and switches are named:
+[naming.md](peanuts-docs/development/naming.md).
 
 ## The shader chain is one thing, not two
 
@@ -62,7 +63,10 @@ profile may hold: if your game only works with a key that hides a core problem (
 Before you open it
 - Base it on the `dev` branch, never on `main`. Rebase on it; do not merge it in.
 - One game per pull request. Any engine change (a host, renderer, rewriter, shader-tool, launcher, tool or table change: every file that is not the game's own, docs or a test) goes in its own pull request first. If your profile needs it, write "Depends on: #<n>" and keep the profile a draft until that one lands.
-- Touch only `games/<title ID>/` and the game's row in `games/README.md`.
+- Touch only `games/<title ID>/`. Do not edit the games table in `games/README.md`: it is generated (`scripts/games_table.py`) from your profile and the line
+  `<!-- games table row: sdk=<SDK> | engine=<engine> -->` under the title of your note, and a maintainer writes it after the landing.
+  An older pull request that added its row by hand: rebase on `dev`, keep dev's games table (`git checkout origin/dev -- games/README.md`), and add
+  the note's line (or run `python3 scripts/games_table.py --adopt`, which writes it from your row, then restore dev's table).
 - Switch 1 games only. A game that needs a network sign-in to reach play cannot be supported, since Peanuts is always offline.
 
 Never in the pull request
@@ -79,6 +83,15 @@ What the pull request brings, each under its own heading in [new-game-pr.md](pea
 - [Fast Prepare](peanuts-docs/development/new-game-pr.md#fast-prepare-targeted-shader-split): `shader_files.tsv`, with a full and a targeted split whose tables match.
 - [Checks](peanuts-docs/development/new-game-pr.md#checks-paste-the-result-lines): `pr_ready.py`, `docs_patches.py`, the Python tests and the profile checks, with their result lines.
 - [Device evidence](peanuts-docs/development/new-game-pr.md#device-evidence-in-two-tiers): Tier A to land as a profile, Tier B to be considered for the release list.
+
+The three large tables (`shader_map.tsv`, `shader_pairs.tsv`, `pso_manifest.tsv`) go into `games/<title ID>/` with the profile, as the
+split writes them. The tables of games already in the project are not in the working tree: `kits/tables/<title ID>.tsv` names them, and
+`python3 scripts/tables.py get` fetches them. A maintainer sweeps landed tables out of the tree ([tables.md](peanuts-docs/development/tables.md)).
+To change a table of such a game, put its current bytes into the folder and change them there:
+`python3 scripts/tables.py get`, then `cp "$(python3 scripts/tables.py path <title ID> <name>)" games/<title ID>/ && chmod u+w games/<title ID>/<name>`
+(or run the split again). Commit the file in `games/<title ID>/`; a maintainer sweeps it out after it lands. A branch from before the
+sweep gets a modify/delete conflict on that file (`CONFLICT (modify/delete): ... deleted in ...`): keep the file with `git add games/<title ID>/<name>`, and never
+accept the deletion, or the change is lost ([tables.md](peanuts-docs/development/tables.md#changing-a-table-of-a-game-already-in-the-project)).
 
 ## The profile rules
 
@@ -108,7 +121,7 @@ A maintainer's migration is the one exception. A migration moves a game's specia
 
 ## The game lane
 
-A pull request that changes one game's files and nothing else (its folder, its kit notes, its row in the games table, and the patches index
+A pull request that changes one game's files and nothing else (its folder, its kit notes, and the patches index
 `docs_patches.py` writes) is in the game lane, `scripts/game_lane.py`. It gets the label `game-lane`, a review request to the accounts named in
 the game's kit notes and the Game rules check ([the profile rules](#the-profile-rules)), and the maintainer lands the green ones once a day:
 [game-lane.md](peanuts-docs/development/game-lane.md).
@@ -156,8 +169,9 @@ CI runs the Peanuts checks on every pull request (`.github/workflows/peanuts.yml
 say in the PR which ran ([Checking a change for Android](peanuts-docs/agents/06-dev-loop.md#checking-a-change-for-android);
 by what the change touches: [Before you open a pull request](peanuts-docs/agents/06-dev-loop.md#7-before-you-open-a-pull-request)).
 
-1. **Unit tests**: `make -C engine/host/tests GAME=<id> run`, and `make -C engine/gfx/tests GAME=<id> run` when the change
-   reaches graphics or the shader chain. No `-no-pie`, no AddressSanitizer leak detection, no Linux-only flags such as
+1. **Unit tests**: `make -C engine/gfx/tests GAME=<id> run` when the change reaches graphics or the shader chain. For the host,
+   `make -C engine/host/tests GAME=<id> run` (on Linux it skips the tests that build on no machine today and says so), or the tests of the code you
+   changed by name (`make -C engine/host/tests GAME=<id> build/t_android_<name>`, then run that file). No `-no-pie`, no AddressSanitizer leak detection, no Linux-only flags such as
    `MAP_FIXED_NOREPLACE`.
 2. **Python tests**: `DM_GAME=<id> python3 -m unittest discover -s packer/tests`. They include the launcher's JVM
    tests (`test_android_*.py`) and the docs check (`test_docs.py`).
@@ -169,11 +183,11 @@ by what the change touches: [Before you open a pull request](peanuts-docs/agents
 
 Say what was not checked too.
 
-- **Host unit tests** live in `engine/host/tests/` (e.g. `t_nup_dump.c`, `t_android_gmem.c`, `t_android_pwlist.c`) — run
-  through the repository's own CMake/CTest build, not duplicated here.
+- **Host unit tests** live in `engine/host/tests/` (e.g. `t_nup_dump.c`, `t_android_gmem.c`, `t_android_pwlist.c`): build and
+  run them by name, as in step 1.
 - **Importer tests** live in `engine/peanuts/import/tests/` (`comp_test.c` + `comp_check.py`, checking the compression
   layer against the reference LZ4). Build the importer standalone for these:
-  `cmake -S engine/peanuts/import -B build && cmake --build build`, then run `./build/comp_test` and
+  `cmake -S engine/peanuts/import -B .build && cmake --build .build`, then run `./.build/comp_test` and
   `python3 engine/peanuts/import/tests/comp_check.py`.
 - **Importer under AddressSanitizer**: there is no built-in CMake ASan option in
   `engine/peanuts/import/CMakeLists.txt` today — add it yourself for the check
@@ -218,8 +232,8 @@ Say what was not checked too.
   without a gate ([peanuts-docs/development/development.md, Default gates](peanuts-docs/development/development.md#default-gates)).
 - **Where findings go.** A fact about one game goes in its note (`games/<id>/README.md`). A general mechanism gets
   an entry in `peanuts-docs/reference/<subsystem>.md` (Symptom, Cause, Fix, Found on), followed by
-  `python3 packer/docs_symptoms.py`. A new game takes its profile, its note and its row in the games table
-  ([games/README.md](games/README.md)).
+  `python3 packer/docs_symptoms.py`. A new game takes its profile and its note, whose games table row line gives its row in the games table
+  ([games/README.md](games/README.md), which `scripts/games_table.py` writes: do not edit it).
 - **The PR text.** Fill in the template: what and why, what was checked (tests, games, device, drivers), and which
   docs changed.
 - **Say what you did not check.** If you only tested on the system driver, or only reached the title screen, say so.
