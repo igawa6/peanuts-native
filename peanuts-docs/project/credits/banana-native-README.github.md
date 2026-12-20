@@ -96,7 +96,7 @@ only rewrite code when its key changes (a few minutes). A computer is recommende
 
 ## Contributing
 
-Each game's note says what is known and what is open ([games table](../../../dm/games/README.md#games)); working on the code:
+Each game's note says what is known and what is open ([games table](../../../games/README.md#games)); working on the code:
 [peanuts-docs/agents](../../agents/README.md), [android/README.md](../../../android/README.md). The experimental games need the
 most help: see the issues marked
 [help wanted](https://git.eden-emu.dev/moceure/BananaNative/issues?state=open&labels=help+wanted).

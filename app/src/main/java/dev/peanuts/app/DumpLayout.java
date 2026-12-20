@@ -148,7 +148,7 @@ public final class DumpLayout {   // the library previews the same snapshot as P
      * newest version that has its exefs/main.npdm, an update's, else the base's. Where the dump tools keep it: program/&lt;n&gt;/ in the version folder in the
      * console's layout (program/&lt;n&gt;/program/ when a data content shares the index), program&lt;n&gt;/ beside the version's exefs/ and romfs/ in the flattened one
      * (updates/&lt;v&gt;/program1/, leading zeros allowed), and Yoink's switch2/updates/&lt;v&gt;/ and switch2/base/ (program 1); a one-version folder's own
-     * program&lt;n&gt;/ is the base's. null when none has it, and for a .nup, which holds program 0 only
+     * program&lt;n&gt;/ is the base's. null when none has it, and for a .nup, whose program/&lt;n&gt;/ packages BuildCheck reads directly (NUP.md, Programs)
      */
     static File programDir(File dump, int n) {
         if (Nup.isNup(dump)) return null;
@@ -194,6 +194,22 @@ public final class DumpLayout {   // the library previews the same snapshot as P
             for (File d : new File[] {new File(root(v), "control"), new File(v, "program/0/control"), new File(v, "control")})
                 if (new File(d, "control.nacp").isFile()) return d;
         return null;
+    }
+
+    /**
+     * The folder of a folder dump that carries a pack's RomFS row, a path relative to the pack's own dump (pack_android.py writes a .nup's "&lt;file&gt;.nup:program/3/update/N/romfs"):
+     * the dump's own root of the row's version folder, then the folders below it (its update folder, program/&lt;n&gt;), the last one holding the RomFS.
+     * null when the dump has no such folder
+     */
+    static File subfolder(File dump, String row) {
+        if (row == null || Direct.is(dump)) return null;
+        String p = row.replace('\\', '/');
+        int ver = p.indexOf("/update/");
+        if (ver < 0) return null;   // (a base's romfs, whose folder is the dump root's own)
+        int e = p.indexOf('/', ver + 8);
+        if (e < 0) return null;
+        File d = new File(new File(dump, "updates/" + p.substring(ver + 8, e)), p.substring(e + 1));
+        return d.isDirectory() ? d : null;
     }
 
     private static List<File> numbered(File parent) {

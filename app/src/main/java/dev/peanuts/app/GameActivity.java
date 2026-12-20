@@ -215,6 +215,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         TextInput.screen(this);
         CtrlScreen.screen(this);   // the controller applet's join screen shows on this screen (again, when the game was waiting on it as the screen was recreated)
         UserPicker.screen(this);   // the user selector shows on this screen, as the input box   // the keyboard applet's input box shows on this screen (again, when the game was waiting on it as the screen was recreated)
+        WebPause.screen(this);     // the offline HTML page (nn::web) over the game, rebuilt when the screen was recreated
         // The host starts once per process. A screen created again while it runs (Android recreated the activity: "Don't keep activities", a font or language
         // change while in the background) takes its window over; a screen restored into a new process (Android ended the old one while it was in the background)
         // has no game to show: the game was stopped, and the user starts it again
@@ -1063,12 +1064,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             log = new File(LogProvider.dir(this), id + "-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".log");
             pruneLogs(id);
             ExitWatch.log(log);
+            File htmlDir = new File(packDir.getCanonicalFile(), "html");   // the pack's selected package's HtmlDocument tree (pack_android.py place_html); missing is a soft absence
             List<String> env = new ArrayList<>(List.of(
                     "DM_ROMFS=" + romfs, "DM_SAVE=" + save, "DM_TEMP=" + temp, "DM_ROOT=" + root, "DM_AOC_DIR=" + aoc,
-                    "HOME=" + files, "TMPDIR=" + getCacheDir(), "DM_BUILD_COMMIT=" + BuildConfig.NX_COMMIT,
-                    "DM_CTL=" + new File(files, "ctl.txt"), "NX_EXIT_RECORD=" + ExitWatch.record(this)));   // live control lines (peanuts-docs/development/android/TESTING.md "Live control", tools/nxctl.sh); DM_CTL= in env.txt turns it off
-            env.addAll(dev.peanuts.build.GenericProfile.envLines(this, id, packDir));   // packDir: a modded variant's own profile.bin (GenericProfile)   // -PnxGenericHost=true DM_PROFILE_PATH/DM_PROFILE_SEED; empty list otherwise
-            if (Pack.guestVulkan(id)) {  // authorize guest Vulkan only for a verified build, not an env.txt override.
+                    "DM_HTML=" + htmlDir, "HOME=" + files, "TMPDIR=" + getCacheDir(), "DM_BUILD_COMMIT=" + BuildConfig.NX_COMMIT,
+                    "DM_CTL=" + new File(files, "ctl.txt"), "NX_EXIT_RECORD=" + ExitWatch.record(this)));   // live control lines (peanuts-docs/development/android/TESTING.md "Live control", android/tools/nxctl.sh); DM_CTL= in env.txt turns it off
+            env.addAll(dev.peanuts.build.GenericProfile.envLines(this, id, packDir));   // PEANUTS: packDir: a modded variant's own profile.bin (GenericProfile)   // PEANUTS: -PnxGenericHost=true DM_PROFILE_PATH/DM_PROFILE_SEED; empty list otherwise
+            if (Pack.guestVulkan(id)) {  // PEANUTS: authorize guest Vulkan only for a verified build, not an env.txt override.
                 String why = Pack.libraryProblem(packDir, id);
                 if (why != null) throw new IOException(why);
                 env.add("DM_GUEST_VULKAN=" + id);
@@ -1383,6 +1385,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         TextInput.gone(this);
         UserPicker.gone(this);
         CtrlScreen.gone(this);
+        WebPause.gone(this);
         ui.removeCallbacksAndMessages(null);
         if (rumble != null) rumble.stopAll();
         if (padMotion != null) { padMotion.release(); padMotion = null; }
@@ -1405,6 +1408,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 .setMessage("Stop it first (the in-game panel › Stop the game), then start " + i.getStringExtra("name") + ". One game runs at a time.")
                 .setPositiveButton("OK", null).show();
     }
+
 
     // ---- The save's lock (SaveStore.Lock on <save>.lock): taken before the save is recovered and kept while this process lives, so a backup or restore of this save
     // never runs beside the game (SaveUi asks SaveStore.inUse); the process ending releases it ----
@@ -1486,7 +1490,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     /** Environment keys only the launcher sets: a line of env.txt, env-<id>.txt or the game's own lines that names one is refused (DM_SAVE: see allowSave) */
-    static final java.util.Set<String> PROTECTED = new java.util.HashSet<>(java.util.Arrays.asList("DM_SAVE", "DM_ROMFS", "DM_TEMP", "DM_ROOT", "DM_AOC_DIR", "DM_GUEST_VULKAN", "HOME"));   // DM_GUEST_VULKAN is profile-selected.
+    static final java.util.Set<String> PROTECTED = new java.util.HashSet<>(java.util.Arrays.asList("DM_SAVE", "DM_ROMFS", "DM_TEMP", "DM_ROOT", "DM_AOC_DIR", "DM_GUEST_VULKAN", "DM_HTML", "DM_LAUNCH_PARAM", "HOME"));   // PEANUTS: DM_GUEST_VULKAN is profile-selected; DM_HTML and DM_LAUNCH_PARAM are set only by the launcher (the web page and oe::ExecuteProgram).
     private final List<String> refused = new ArrayList<>();
     private String testSave;   // DM_SAVE from env-<id>.txt in the test app: a test run's own save folder (a copied seed), never the user's
 
@@ -1878,6 +1882,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Native.motionStop();
         if (padMotion != null) padMotion.pause();
         if (rumble != null) rumble.stopAll();
+        WebPause.activityPaused();   // the offline page hides under the Paused overlay, which owns the input
         pausedView.setVisibility(View.VISIBLE);
     }
 
@@ -1886,6 +1891,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         paused = false;
         pausedView.setVisibility(View.GONE);
         Native.lifecycle(5);
+        WebPause.activityResumed(true);   // the page comes back if the host still has it open
         if (resumedNow) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }
     }
 
@@ -1968,6 +1974,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         rotationWatch.resume();   // told again, then every turn while resumed (#811: a half turn between the landscape sides changes no configuration)
         for (int id : pads) padSetup(id);   // the Controllers page may have changed a controller's setup while this screen was away
         if (rumble != null) rumble.reroute(pads);
+        WebPause.activityResumed(!paused);   // the offline page comes back unless the launcher's Paused overlay is up
         if (!paused) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }   // paused: the sensors stay off (they would wake the host at their rate for a frozen game); unpause starts them
     }
     private boolean resumedNow;
@@ -1992,7 +1999,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override protected void onPause() {
         runningDisplayMode.clear(this);   // a background activity keeps no display request
         resumedNow = false;
-        rotationWatch.pause();   // #811
+        rotationWatch.pause();   // PEANUTS: #811
+        WebPause.activityPaused();   // the offline page hides with the game
         if (started) { Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
         if (started && !isChangingConfigurations() && controls != null) GameCapture.keepFrame(this, gameSurface, controls.pictureRect(), titleId());   // the layout editor's background
         super.onPause();
@@ -2058,6 +2066,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
     @Override public void onInputDeviceRemoved(int id) {
         Native.deviceRemoved(id); deviceAxes.remove(id);
+        WebPause.deviceRemoved(id);   // the page's hat and held buttons from this device come up
         if (padMotion != null) padMotion.detach(id);
         if (order != null) order.removed(id);
         if (pads.remove(id)) {   // reroute rumble when a gamepad disconnects
@@ -2083,8 +2092,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // through it and the game gets no pad keys. A key the panel took a press of stays the panel's until it comes up
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, up = e.getAction() == KeyEvent.ACTION_UP;
-        if (InGamePanel.backKey(this, e, prewarmCover != null)) return true;   // the controller's Back pressed opens the game menu, held the quick menu (not under the cover, in preparation, in the controller applet)
-        if (InGamePanel.quickKey(this, e)) return true;   // the player's own button for the quick menu (dev.peanuts.ui.QuickButton)
+        if (InGamePanel.backKey(this, e, prewarmCover != null)) return true;   // PEANUTS: the controller's Back pressed opens the game menu, held the quick menu (not under the cover, in preparation, in the controller applet)
+        if (InGamePanel.quickKey(this, e)) return true;   // PEANUTS: the player's own button for the quick menu (dev.peanuts.ui.QuickButton)
+        // The offline HTML page (nn::web) takes the controller while it is visible and no launcher menu is over it; Home, Back and the quick key stay the launcher's.
+        // A key the game or a menu held before the page appeared keeps its release, so nothing stays stuck.
+        if (WebPause.visible() && (InGamePanel.menusOpen(this) || CtrlScreen.showing())) WebPause.releaseInput();
+        boolean web = WebPause.visible() && !InGamePanel.menusOpen(this) && !CtrlScreen.showing();
+        boolean wasHeld = gameKeys.containsKey(e.getDeviceId()) && gameKeys.get(e.getDeviceId()).contains(k) || panelKeys.contains(k);
+        if (web && !wasHeld && k != KeyEvent.KEYCODE_BUTTON_MODE && WebPause.key(e)) return true;
         if (gamepad(e.getSource()) || k == KeyEvent.KEYCODE_BUTTON_MODE) {
             int c = InGamePanel.key(this, combo, k, down, e.getRepeatCount(), e.getEventTime());   // Home held opens the quick menu
             if (c == PadPanel.TOGGLE) { InGamePanel.toggle(this, true); return true; }   // Home pressed opens the game menu, or closes either menu
@@ -2141,6 +2156,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (dev.peanuts.build.ShaderCapture.active(this)) return true;   // no gameplay input during preparation
         if (InGamePanel.menuMotion(this, e)) return true;   // the stick moves the game menu's selection
         if (panel != null && panel.isOpen() && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return panel.padMotion(e);   // the panel's, never the game's
+        // The offline page's D-pad arrives on the hat axes on some controllers (GameActivity.dispatchKeyEvent takes the key form): edge-tracked into DOM arrows
+        if (WebPause.visible() && !InGamePanel.menusOpen(this) && !CtrlScreen.showing() && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            if (e.getAction() == MotionEvent.ACTION_MOVE) WebPause.hat(e.getDeviceId(), e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y));
+            return true;
+        }
         if (!input || panel.isOpen() || paused || (e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK || e.getAction() != MotionEvent.ACTION_MOVE || e.getDevice() == null)
             return super.onGenericMotionEvent(e);
         int[] have = axesOf(e.getDevice(), e.getSource());
