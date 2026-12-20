@@ -46,10 +46,16 @@ __attribute__((weak)) void front_web_shot(const char *path) { (void)path; }
 // PEANUTS: the input hold belongs to a front end that shows the page (dm_input.h upstream). Without one, nothing is ever held; web_page.c is the only caller
 __attribute__((weak)) void dm_input_hold(int on) { (void)on; }
 
-// One page at a time, as the applet; the exit event the guest waits on
+// One page at a time, as the applet; the exit event the guest waits on. Synchronous callers wait
+// on the host condition variable alone: ARM32 SDK code cannot write to a host static event pointer.
 static int g_web_async;
 static _Alignas(16) uint8_t g_ev_web[0x100];
-static uint8_t *web_event(void) { return g_ev_web; }
+static uint8_t *g_web_ev;
+static uint8_t *web_event(void) {
+    if (!g_is_arm32) return g_ev_web;
+    if (!g_web_ev) g_web_ev = (uint8_t *)arm32_ptr(arm32_alloc_aux(0x100, 16));
+    return g_web_ev;
+}
 
 static void web_signal_event(void) { if (g_web_async) hle_signal_system_event(web_event()); }
 static void web_clear_event(void) { if (g_web_async) hle_clear_system_event(web_event()); }
@@ -77,7 +83,7 @@ HLE_FORCE_BIG("_ZN2nn3web17OfflineWebSession5StartEPPNS_2os15SystemEventTypeERKN
     g_web_async = 1;
     uint8_t *evb = web_event();
     hle_bind_system_event(evb, 0); hle_clear_system_event(evb);
-    if (ev) *ev = evb;
+    if (ev) { if (g_is_arm32) *(uint32_t *)ev = arm32_addr(evb); else *ev = evb; }
     char path[0xc00], cb[0x400];
     web_tlv_str(arg, TLV_DOCUMENT_PATH, path, sizeof path); web_tlv_str(arg, TLV_CALLBACK_URL, cb, sizeof cb);
     int hidden = web_tlv_u32(arg, TLV_BOOT_MODE, BOOT_ALL_FOREGROUND) == BOOT_INITIALLY_HIDDEN;

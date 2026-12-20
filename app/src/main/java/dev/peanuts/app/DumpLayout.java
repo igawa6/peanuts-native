@@ -170,8 +170,10 @@ public final class DumpLayout {   // the library previews the same snapshot as P
             else {
                 cands.add(new File(v, "program/" + n));
                 cands.add(new File(v, "program/" + n + "/program"));
-                File[] flat = v.listFiles(f -> f.isDirectory() && f.getName().matches("program0*[1-9]\\d{0,2}") && Integer.parseInt(f.getName().substring(7)) == n);
-                if (flat != null) { java.util.Arrays.sort(flat); cands.addAll(java.util.Arrays.asList(flat)); }
+                File flat = new File(v, "program" + n);   // PEANUTS: a test dump with the program's exefs and romfs only, as it is numbered (pack_android32.py --program keeps them there)
+                if (flat.isDirectory()) cands.add(flat);
+                File[] flatN = v.listFiles(f -> f.isDirectory() && f.getName().matches("program0*[1-9]\\d{0,2}") && Integer.parseInt(f.getName().substring(7)) == n);
+                if (flatN != null) { java.util.Arrays.sort(flatN); cands.addAll(java.util.Arrays.asList(flatN)); }
             }
             for (File d : cands)
                 if (ver > best && new File(d, "exefs/main.npdm").isFile()) { best = ver; found = d; break; }
