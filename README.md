@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="app/images/logo.svg" alt="Peanuts Native" width="128">
+</p>
+
 <h1 align="center">Peanuts Native</h1>
 
 <p align="center">
@@ -34,8 +38,19 @@ too.
 
 ## Supported games
 
-The list of games, with each game's title ID, the game update it needs, whether it has a
-companion and who brought it, is on its own page: [Supported games](peanuts-docs/players/supported-games.md).
+The full searchable table of supported games, with title IDs, supported updates, kit versions, companions, and contributors, is maintained in [peanuts-kits](https://github.com/davdxpx/peanuts-kits#supported-games). The local list for this release is also kept in [peanuts-docs/players/supported-games.md](peanuts-docs/players/supported-games.md).
+
+Highlights include:
+
+- Super Mario Odyssey (`0100000000010000`)
+- Mario Kart 8 Deluxe (`0100152000022000`)
+- The Legend of Zelda: Breath of the Wild (`01007EF00011E000`)
+- The Legend of Zelda: Tears of the Kingdom (`0100F2C0115B6000`)
+- Animal Crossing: New Horizons (`01006F8002326000`)
+- Metroid Dread (`010093801237C000`)
+- Super Smash Bros. Ultimate (`01006A800016E000`)
+- Persona 5 Royal (`01005CA01580E000`)
+- Hollow Knight: Silksong (`010013C00E930000`)
 
 0.2.2.1 was checked on an AYN Thor (Adreno 740): a build from scratch of DAVE THE DIVER, the game 0.2.2 stopped at "Making shaders for this phone", made its shaders and finished. 0.2.2 was checked there before: the update from 0.2.1 kept every build kit and the games' history, and Super Mario Odyssey and Mario Kart 8 Deluxe were played at 60 fps along their whole test route.
 
@@ -119,22 +134,23 @@ The companions themselves are published in
 **Is this piracy?** No. It runs only a dump of a game you own, made from your own console, and ships no game code,
 firmware or keys.
 
-**My game update is different from [the table](peanuts-docs/players/supported-games.md). Will it work?** The game's page tells you. Some games support more than
+**My game update is different from [the table](https://github.com/davdxpx/peanuts-kits#supported-games). Will it work?** The game's page tells you. Some games support more than
 one update; others need the exact one listed. For an unsupported update the app asks before building, and the result
 may not start.
 
 **Can I share my built game or its shaders?** No. Both are made from your own game's files. Share nothing derived
 from a game, and point other players to their own dump instead.
 
-**Does the companion slow the game down?** Very little. The [supported games](peanuts-docs/players/supported-games.md) hold
+**Does the companion slow the game down?** Very little. The [supported games](https://github.com/davdxpx/peanuts-kits#supported-games) hold
 their frame rate with the companion running.
 
 More questions and troubleshooting: [Questions and answers](peanuts-docs/players/faq/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for adding a game, fixing a bug and testing on a device;
-[AGENTS.md](AGENTS.md) is the short version for coding agents. Run `sh scripts/install-hooks.sh` once after cloning.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for reporting problems, fixing bugs, and testing on a device.
+Game profiles, game-specific issues, and build kits are managed in [peanuts-kits](https://github.com/davdxpx/peanuts-kits).
+Run `sh scripts/install-hooks.sh` once after cloning.
 
 Which folder holds what: the table in [AGENTS.md](AGENTS.md#the-repository). Every doc, for players and for developers, is in
 `peanuts-docs/` ([the index](peanuts-docs/README.md)).
@@ -145,8 +161,13 @@ Peanuts Native is based on [Banana Native](https://git.eden-emu.dev/moceure/Bana
 [nxnative](https://github.com/seedds/nxnative) by seedds (MIT). The companion runtime and package format come from
 [Eden Duo](https://github.com/igawa6/eden-duo).
 
-Some fixes are adapted from [nx2android](https://github.com/shirai91/nx2android) (MIT). Cheat files use the `.mncf` format
-library of [Mistel](https://github.com/davdxpx/mistel) by davdxpx and the Mistel contributors (MIT). Miis are drawn with
+The `.pnk` build kit container and Ed25519 trust chain, [pnk-crates](https://github.com/davdxpx/pnk-crates),
+[peanuts-kits](https://github.com/davdxpx/peanuts-kits),
+[Peanuts Native Builder](https://github.com/davdxpx/peanuts-native-builder), and
+[Mistel](https://github.com/davdxpx/mistel) (`.mncf` cheat files, with the Mistel contributors, MIT) are developed by
+[davdxpx](https://github.com/davdxpx).
+
+Some fixes are adapted from [nx2android](https://github.com/shirai91/nx2android) (MIT). Miis are drawn with
 [vee](https://github.com/j0lol/vee) and [bcdec](https://github.com/iOrange/bcdec) (both MIT). Animal Crossing: New
 Horizons' 60 fps choice uses [ACNH 60 FPS + SpeedFix](https://github.com/tmouh/acnh-60fps) v1.4.5 by tmouh
 (CC BY-NC 4.0). Frame generation is ported from Eden and lsfg-vk.
