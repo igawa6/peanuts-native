@@ -909,7 +909,7 @@ def idrk_shaders(path, label, out, only=None):
     # PEANUTS: on-device split support (see file header) — only= above
     from romfs import mmap
     import tempfile
-    with open(path, 'rb') as f, mmap.whole(f) as d:   # PEANUTS (#2109): slices and find only, read as asked from a direct NSP or XCI (romfs.mmap.whole)
+    with open(path, 'rb') as f, mmap.whole(f) as d:   # #2109: slices and find only, read as asked from a direct NSP or XCI (romfs.mmap.whole)
         at = InFile(label, len(d))
         for a, b, flags, n in idrk_entries(d):
             at.now(a)
@@ -1163,7 +1163,7 @@ def sdf_shaders(d, label):
 def kpka_shaders(path, rel, ents, out):
     from romfs import mmap
     blocks = kpka_blocks(path)
-    with open(path, 'rb') as f, mmap.whole(f) as d:   # PEANUTS (#2109): slices only, read as asked from a direct NSP or XCI (romfs.mmap.whole)
+    with open(path, 'rb') as f, mmap.whole(f) as d:   # #2109: slices only, read as asked from a direct NSP or XCI (romfs.mmap.whole)
         for e in ents:
             if e[3] < 0x10: continue
             head = kpka_data(d, e, 4, blocks)
@@ -2908,7 +2908,7 @@ def trpfs_jobs(files, parts=64, targeted=False):   # PEANUTS: select Trinity pac
             pack_of = {h: fb_u('<Q', fd, fb_field(fd, t, 0)) if fb_field(fd, t, 0) is not None else 0 for h, t in zip(hashes, fb_refs(fd, fr, 2))}
             sizes = [fb_u('<Q', fd, fb_field(fd, t, 0)) for t in fb_refs(fd, fr, 3)]
         except FbOutside as e: damaged(f'/{r[:-1]}d', e)
-        with open(p, 'rb') as f, mmap.whole(f) as d:   # PEANUTS (#2109): slices only (fb_u too), read as asked from a direct NSP or XCI (romfs.mmap.whole)
+        with open(p, 'rb') as f, mmap.whole(f) as d:   # #2109: slices only (fb_u too), read as asked from a direct NSP or XCI (romfs.mmap.whole)
             try:   # PEANUTS: the same for the packs' table at the end of the file
                 sr = fb_root(d, fb_u('<Q', d, 8)); st, n = fb_vec(d, sr, 1)
                 packs = []
@@ -2969,7 +2969,7 @@ def frostbite_shaders(path, rel, ents, out):
     """A range of one cas file's CompiledBytecode resources (frostbite_jobs), each decoded with the game's Oodle and read as one shader (frostbite.nvn_shader). Labels: /<cas>#<resource name>"""
     import frostbite
     from romfs import mmap
-    with open(path, 'rb') as f, mmap.whole(f) as d:   # PEANUTS (#2109): slices only, read as asked from a direct NSP or XCI (romfs.mmap.whole)
+    with open(path, 'rb') as f, mmap.whole(f) as d:   # #2109: slices only, read as asked from a direct NSP or XCI (romfs.mmap.whole)
         for off, stored, size, name in ents:
             label = f'/{rel}#{name}'
             sh = frostbite.nvn_shader(frostbite.read(d, off, stored, size, oodle))
@@ -3085,7 +3085,7 @@ def trinity_shaders(path, rel, packs, out):
     """A range of Trinity packs (trpfs_jobs). Pack table: 0 file hashes [u64], 1 files [{1 compression i8 (3 = Oodle; stored otherwise), 2 level u8, 3 length u64, 4 data [u8]}]; each file is scanned like a loose one"""
     from romfs import mmap
     first, lost = '', 0   # PEANUTS: a file the decoder refuses costs that file, not its whole range of packs (as ue_packages); → ('unreadable', the first reason, how many), or None
-    with open(path, 'rb') as f, mmap.whole(f) as d:   # PEANUTS (#2109): slices only (fb_u too), read as asked from a direct NSP or XCI (romfs.mmap.whole)
+    with open(path, 'rb') as f, mmap.whole(f) as d:   # #2109: slices only (fb_u too), read as asked from a direct NSP or XCI (romfs.mmap.whole)
         for off, name in packs:
             pr = fb_root(d, off); hs = fb_vec(d, pr, 0)
             for k, t in enumerate(fb_refs(d, pr, 1)):

@@ -127,7 +127,7 @@ def manifest(d, off):
     hl, magic, tot, ne, nr, nc, so = struct.unpack('>I', d[off:off + 4]) + struct.unpack('<6I', d[off + 4:off + 28])
     if magic != BUNDLE_MAGIC: raise ValueError(f'no bundle manifest at {off:#x} (magic {magic:#x})')
     if ne + nr + nc != tot: raise ValueError(f'bundle manifest at {off:#x}: {ne} + {nr} + {nc} items, not the {tot} it counts')
-    d = d[off:off + 4 + hl]   # PEANUTS (#2109): the manifest alone, offsets from its start: d may be a cas file read with slices (romfs.mmap.whole)
+    d = d[off:off + 4 + hl]   # #2109: the manifest alone, offsets from its start: d may be a cas file read with slices (romfs.mmap.whole)
     h = 4; p = h + 0x20 + 20 * tot
     ebx = [struct.unpack_from('<II', d, p + 8 * i) for i in range(ne)]; p += 8 * ne
     res = [struct.unpack_from('<II', d, p + 8 * i) for i in range(nr)]; p += 8 * nr
@@ -150,7 +150,7 @@ def resources(romfs, rtype):
     """Every res of type rtype (a name_hash) the bundles of every superbundle hold → {(cas path, offset, stored size): (size, name)}, each stored copy once. Data/ and Patch/ are read
     alike: a shader's key is its content, so a base copy the update replaced only adds a shader the game no longer uses"""
     chunks, maps, out = install_chunks(romfs), {}, {}
-    files = []   # PEANUTS (#2109): open as long as the maps: a direct NSP or XCI's file is read with slices, not copied whole for a map (romfs.mmap.whole)
+    files = []   # #2109: open as long as the maps: a direct NSP or XCI's file is read with slices, not copied whole for a map (romfs.mmap.whole)
     def view(p):
         if p not in maps: files.append(open(p, 'rb')); maps[p] = mmap.whole(files[-1])
         return maps[p]
@@ -179,7 +179,7 @@ def resources(romfs, rtype):
 
 def read(d, off, stored, size, decode):
     """An item's data: its blocks at off (stored bytes in all) decoded; decode(compressed, size) is the game's Oodle"""
-    d = d[off:off + stored]   # PEANUTS (#2109): the item alone, offsets from its start: d may be a cas file read with slices (romfs.mmap.whole)
+    d = d[off:off + stored]   # #2109: the item alone, offsets from its start: d may be a cas file read with slices (romfs.mmap.whole)
     if len(d) != stored: raise ValueError(f'item at {off:#x}: its {stored:#x} bytes run past the end of the file')
     o, end, out = 0, stored, bytearray()
     while o < end:
