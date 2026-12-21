@@ -268,6 +268,7 @@ BESIDE = {
     'app/src/main/java/dev/peanuts/settings/HOOKS.md': 'notes on the code beside them',
     'app/src/main/java/dev/peanuts/ui/HOOKS.md': 'notes on the code beside them',
     'engine/peanuts/import/HOOKS.md': 'notes on the code beside them',
+    'docs/guides/experimental-games.md': 'the experimental games page the wiki and the release notes point at, kept at its published path',
     'engine/peanuts/rt/PORT.md': "the companion runtime port's notes, beside its code",
 }
 # Old paths installed apps open: each stays as one line linking the moved page

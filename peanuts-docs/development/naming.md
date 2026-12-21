@@ -100,7 +100,7 @@ translator's build.
 ## Names that stay on purpose
 
 - The application IDs `dev.nxnative.android[.<app>]`, the native library names `libnx*`, the kit entry prefix
-  `dm/games/`, preference keys such as `bananas_popped` ([AGENTS.md](../../AGENTS.md), "Some old names stay on
+  `games/`, preference keys such as `bananas_popped` ([AGENTS.md](../../AGENTS.md), "Some old names stay on
   purpose").
 - `nxhost_`: `app/host/libnxhost.map` exports `nxhost_*` by its prefix, so the name is the export rule.
 - The lifted Eden Duo runtime under `engine/peanuts/rt/mods/` and `rt/shim/` keeps the emulator's names

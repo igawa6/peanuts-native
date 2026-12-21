@@ -148,7 +148,7 @@ public final class DumpLayout {   // the library previews the same snapshot as P
      * newest version that has its exefs/main.npdm, an update's, else the base's. Where the dump tools keep it: program/&lt;n&gt;/ in the version folder in the
      * console's layout (program/&lt;n&gt;/program/ when a data content shares the index), program&lt;n&gt;/ beside the version's exefs/ and romfs/ in the flattened one
      * (updates/&lt;v&gt;/program1/, leading zeros allowed), and Yoink's switch2/updates/&lt;v&gt;/ and switch2/base/ (program 1); a one-version folder's own
-     * program&lt;n&gt;/ is the base's. null when none has it, and for a .nup, which holds program 0 only
+     * program&lt;n&gt;/ is the base's. null when none has it, and for a .nup, whose program/&lt;n&gt;/ packages BuildCheck reads directly (NUP.md, Programs)
      */
     static File programDir(File dump, int n) {
         if (Nup.isNup(dump)) return null;
@@ -170,8 +170,10 @@ public final class DumpLayout {   // the library previews the same snapshot as P
             else {
                 cands.add(new File(v, "program/" + n));
                 cands.add(new File(v, "program/" + n + "/program"));
-                File[] flat = v.listFiles(f -> f.isDirectory() && f.getName().matches("program0*[1-9]\\d{0,2}") && Integer.parseInt(f.getName().substring(7)) == n);
-                if (flat != null) { java.util.Arrays.sort(flat); cands.addAll(java.util.Arrays.asList(flat)); }
+                File flat = new File(v, "program" + n);   // PEANUTS: a test dump with the program's exefs and romfs only, as it is numbered (pack_android32.py --program keeps them there)
+                if (flat.isDirectory()) cands.add(flat);
+                File[] flatN = v.listFiles(f -> f.isDirectory() && f.getName().matches("program0*[1-9]\\d{0,2}") && Integer.parseInt(f.getName().substring(7)) == n);
+                if (flatN != null) { java.util.Arrays.sort(flatN); cands.addAll(java.util.Arrays.asList(flatN)); }
             }
             for (File d : cands)
                 if (ver > best && new File(d, "exefs/main.npdm").isFile()) { best = ver; found = d; break; }
@@ -194,6 +196,22 @@ public final class DumpLayout {   // the library previews the same snapshot as P
             for (File d : new File[] {new File(root(v), "control"), new File(v, "program/0/control"), new File(v, "control")})
                 if (new File(d, "control.nacp").isFile()) return d;
         return null;
+    }
+
+    /**
+     * The folder of a folder dump that carries a pack's RomFS row, a path relative to the pack's own dump (pack_android.py writes a .nup's "&lt;file&gt;.nup:program/3/update/N/romfs"):
+     * the dump's own root of the row's version folder, then the folders below it (its update folder, program/&lt;n&gt;), the last one holding the RomFS.
+     * null when the dump has no such folder
+     */
+    static File subfolder(File dump, String row) {
+        if (row == null || Direct.is(dump)) return null;
+        String p = row.replace('\\', '/');
+        int ver = p.indexOf("/update/");
+        if (ver < 0) return null;   // (a base's romfs, whose folder is the dump root's own)
+        int e = p.indexOf('/', ver + 8);
+        if (e < 0) return null;
+        File d = new File(new File(dump, "updates/" + p.substring(ver + 8, e)), p.substring(e + 1));
+        return d.isDirectory() ? d : null;
     }
 
     private static List<File> numbered(File parent) {
@@ -307,6 +325,7 @@ public final class DumpLayout {   // the library previews the same snapshot as P
         int dlc;
         boolean otherBuild;   // refused only because no version is one of the profile's builds: Try anyway (find with anyBuild) can prepare it untested
         boolean untested;     // found with anyBuild: the newest version, of a build the profile does not list
+        boolean aarch32;      // the selected version's main.npdm says AArch32: this app cannot build its code on the phone
         String detail = "";   // the technical part of error (build IDs, what this app supports), for Details
     }
 
@@ -428,6 +447,7 @@ public final class DumpLayout {   // the library previews the same snapshot as P
             f.detail = where + " has no exefs/main.npdm.";
             return "Part of the game's code is missing from these game files. Dump the game again.";
         }
+        f.aarch32 = aarch32(dump, v);
         if (!hasRomfs(dump, v)) {
             // direct NSP/XCI source file moved or removed
             if (Direct.is(dump)) {
@@ -539,6 +559,57 @@ public final class DumpLayout {   // the library previews the same snapshot as P
         if (x == null || x.dir) throw new IOException("no exefs/main.npdm");
         return Pack.programId(n.read(x, -1), dump.getName() + ":" + sel + "/exefs/main.npdm");
     }
+
+    /** A version's architecture (Pack.ARCH_*); UNKNOWN when its main.npdm cannot be read */
+    static int arch(File dump, long v) {
+        try {
+            if (!Nup.isNup(dump)) {
+                try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(path(dump, v, "exefs/main.npdm"), "r")) {
+                    byte[] h = new byte[0x14];
+                    r.readFully(h);
+                    return Pack.arch(h);
+                }
+            }
+            Nup n = Nup.open(dump);
+            String sel = selector(dump, v, false);
+            Nup.Pkg p = n.find(sel);
+            Nup.Node x = p == null ? null : n.lookup(p, "exefs/main.npdm");
+            return x != null && !x.dir ? Pack.arch(n.read(x, 0x14)) : Pack.ARCH_UNKNOWN;
+        } catch (IOException | RuntimeException e) {
+            return Pack.ARCH_UNKNOWN;
+        }
+    }
+
+    /** Whether a version's main.npdm says AArch32; false when it cannot be read */
+    static boolean aarch32(File dump, long v) { return arch(dump, v) == Pack.ARCH_A32; }
+
+    /** Program n's architecture (Pack.ARCH_*); UNKNOWN when its main.npdm cannot be read */
+    static int archProgram(File dump, int program) {
+        try {
+            if (!Nup.isNup(dump)) {
+                File d = programDir(dump, program);
+                if (d == null) return Pack.ARCH_UNKNOWN;
+                try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(new File(d, "exefs/main.npdm"), "r")) {
+                    byte[] h = new byte[0x14];
+                    r.readFully(h);
+                    return Pack.arch(h);
+                }
+            }
+            Nup n = Nup.open(dump);
+            Nup.Pkg p = n.newestOf(program);
+            Nup.Node x = p == null ? null : n.lookup(p, "exefs/main.npdm");
+            if (x == null || x.dir) {
+                Nup.Pkg b = n.find("program/" + program + "/base");
+                x = b == null ? null : n.lookup(b, "exefs/main.npdm");
+            }
+            return x != null && !x.dir ? Pack.arch(n.read(x, 0x14)) : Pack.ARCH_UNKNOWN;
+        } catch (IOException | RuntimeException e) {
+            return Pack.ARCH_UNKNOWN;
+        }
+    }
+
+    /** Whether program n of a .nup or folder dump says AArch32; false when it cannot be read */
+    static boolean aarch32Program(File dump, int program) { return archProgram(dump, program) == Pack.ARCH_A32; }
 
     /** A version's main build ID (32 hex digits, lower case), null when it cannot be read */
     static String mainBuild(File dump, long v) {

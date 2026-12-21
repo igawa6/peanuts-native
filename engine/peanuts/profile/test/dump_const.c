@@ -63,6 +63,7 @@ int main(void) {
     printf("sparse_plain_all=%d\n", (int)DM_GAME_SPARSE_PLAIN_ALL);
     printf("baseline=%d\n", (int)DM_GAME_BASELINE);
     printf("address_space=%d\n", (int)DM_GAME_ADDRESS_SPACE);
+    printf("addr_space=%d\n", (int)DM_GAME_ADDR_SPACE);
     printf("ikb_appear_delay=%d\n", (int)DM_GAME_IKB_APPEAR_DELAY);
     printf("ikb_word_guard=%d\n", (int)DM_GAME_IKB_WORD_GUARD);
     printf("audio_clock_own=%d\n", (int)DM_GAME_AUDIO_CLOCK_OWN);
