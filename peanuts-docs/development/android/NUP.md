@@ -52,10 +52,12 @@ program 0 again.
 
 Before any A64 parser or the rewriter reads a program's code, the ordinary Android packer checks `main.npdm`'s 64-bit
 instruction flag: an AArch32 program (Super Mario 3D All-Stars' program 3, Super Mario Galaxy) is refused with an error
-saying it needs its dedicated AArch32 path. The phone's own Prepare builds them too (`PackService.nextProgram`, `Ondevice.programDue`): after the game's
-own job, or when the game's own pack already fits, each program the app has a profile for and that has no pack in `packs/`
-or beside the game gets a job of its own (`Job.program`: the same steps on `program/<n>/`, `--program n`). The library
-keeps one card, the application's.
+saying it needs its dedicated AArch32 path. Its pack is made on a computer with `scripts/pack_android32.py` (the standard
+`<program ID>-work/android-pack` folder). The phone's Prepare builds the A64 programs of the same `.nup` (`PackService.nextProgram`,
+`Ondevice.programDue`): after the game's own job, or when the game's own pack already fits, each program the app has a profile
+for and that has no pack in `packs/` or beside the game gets a job of its own (`Job.program`: the same steps on
+`program/<n>/`, `--program n`). An AArch32 program is skipped there, and its card offers **Use an existing pack…** and
+**Import pack…** instead. The library keeps one card, the application's.
 
 A collection is the exception: an application whose program 0 has no profile and whose other programs have one (Kingdom
 Hearts HD 1.5+2.5 ReMIX, `010090C022978000`: its menu is program 0, Kingdom Hearts Final Mix and Kingdom Hearts II Final
@@ -94,7 +96,7 @@ base document), and an update package never carries the base's documents. A pack
 
 `scripts/pack_android.py` mirrors the selected version and program's exact package `html/` tree into `<pack>/html/`, replacing
 changed files and removing stale content (and removing `<pack>/html/` when the selected package has no tree); `pack.tsv` has
-no HTML row. `GameActivity` sets `DM_HTML` to the canonical `<pack>/html` path and protects it, so user lines cannot point the
+no HTML row. `scripts/pack_android32.py` does the same for an AArch32 pack. `GameActivity` sets `DM_HTML` to the canonical `<pack>/html` path and protects it, so user lines cannot point the
 web view elsewhere. The host looks for `html-document` and `html<N>/html-document` under `DM_HTML`; the Android WebView
 serves the page when the requested document resolves under one of those folders, and a missing tree or page logs
 `not found (DM_HTML)` and continues with the host's stand-in. `scripts/nup-extract.py` extracts the tree beside `exefs/` and `romfs/` for program 0

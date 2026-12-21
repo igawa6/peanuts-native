@@ -386,6 +386,12 @@ final class Pack {
         }
     }
 
+    /** Whether a main.npdm's META header says AArch32: the 64-bit instruction flag (bit 0 at 0xC) clear. A short or non-META head is not AArch32 */
+    static boolean aarch32(byte[] head) {
+        return head != null && head.length >= 0x14 && head[0] == 'M' && head[1] == 'E' && head[2] == 'T' && head[3] == 'A'
+                && (head[0xC] & 1) == 0;
+    }
+
     /** The same, of a main.npdm's bytes (a .nup's: Nup.programId); name says which in an error */
     static String programId(byte[] npdm, String name) throws IOException {
         if (npdm.length < 0x80 || npdm[0] != 'M' || npdm[1] != 'E' || npdm[2] != 'T' || npdm[3] != 'A') throw new IOException(name + ": not an NPDM");

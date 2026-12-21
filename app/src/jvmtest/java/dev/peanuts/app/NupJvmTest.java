@@ -177,12 +177,18 @@ public final class NupJvmTest {
                 File p = new File(d, (kind.equals("base") ? "base/program/" : "updates/458752/program/") + q);
                 int seed = 200 + q * 2 + (kind.equals("update") ? 1 : 0);
                 write(new File(p, "exefs/main"), nso(seed, 6000));
-                write(new File(p, "exefs/main.npdm"), npdm(id + q, 0));
+                byte[] npdm = npdm(id + q, 0);
+                if (q == 2) npdm[0xC] = 1;   // program 2 is AArch64, program 3 stays AArch32 (the 64-bit instruction flag)
+                write(new File(p, "exefs/main.npdm"), npdm);
                 write(new File(p, "romfs/which.txt"), (q + "-" + kind).getBytes(StandardCharsets.UTF_8));
             }
         }
         File file = pack(repo, d, new File(t, "multi.nup"), "python3", true);
         Nup x = Nup.open(file);
+        byte[] a64 = npdm(id, 0); a64[0xC] = 1;
+        check(!Pack.aarch32(a64) && Pack.aarch32(npdm(id, 0)), "Pack.aarch32: the 64-bit instruction flag");
+        check(!Pack.aarch32(new byte[0x14]) && !Pack.aarch32(new byte[4]), "Pack.aarch32: a non-META and a short head are not AArch32");
+        check(!DumpLayout.aarch32Program(file, 2) && DumpLayout.aarch32Program(file, 3), "DumpLayout: program 2 is AArch64, program 3 AArch32");
         check(x.packages.size() == 8, "multi: 8 packages, not " + x.packages.size());
         check(x.base() != null && x.base().selector().equals("base") && x.newest() == x.find("update/458752"), "multi: program 0 keeps base and update selectors");
         check(x.of(Nup.BASE).size() == 1 && x.of(Nup.UPDATE).size() == 1, "multi: of() is program 0's packages");

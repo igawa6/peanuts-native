@@ -9,10 +9,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 JAVA = REPO / 'app/src/main/java/dev/peanuts/app'
-ONDEVICE = REPO / 'android/app/src/ondevice/java/dev/peanuts/app'
 JNI = REPO / 'app/src/main/cpp/nxlaunch.c'
 HOST = REPO / 'engine/host'
 TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/app/LaunchParamJvmTest.java'
+PLAN_TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/app/ProgramPlanJvmTest.java'
+ONDEVICE = REPO / 'app/src/ondevice/java/dev/peanuts/app'
 
 
 class Wiring(unittest.TestCase):
@@ -108,6 +109,34 @@ class Wiring(unittest.TestCase):
         self.assertIn('Nup.isNup(dump) ? nupProgramId(dump, n) : programId(dump, n)', e)
         self.assertIn('static Game program(Context c, Game card, int n)', e)
         self.assertIn('p != null && !p.name.isEmpty() ? p.name : card.name + " (program " + n + ")"', e)
+
+    def test_aarch32_is_a_capability_result(self):
+        o = (ONDEVICE / 'Ondevice.java').read_text(encoding='utf-8')
+        s = (ONDEVICE / 'PackService.java').read_text(encoding='utf-8')
+        d = (ONDEVICE / 'DumpCheck.java').read_text(encoding='utf-8')
+        layout = (JAVA / 'DumpLayout.java').read_text(encoding='utf-8')
+        pack = (JAVA / 'Pack.java').read_text(encoding='utf-8')
+        self.assertIn('ProgramPlan.queue', o)
+        self.assertIn('ProgramPlan.prepare', o)
+        self.assertIn('externalPack', o)
+        self.assertIn('ProgramPlan.queue', s)
+        self.assertIn('is 32-bit ARM: its pack must be made on a computer; skipped', s)
+        self.assertIn('private boolean aarch32Job(Job j)', s)
+        self.assertIn('if (go && aarch32Job(j))', s)
+        self.assertIn('r.arch32 = f.aarch32', d)
+        self.assertIn('aarch32Program', d)
+        self.assertIn('static boolean aarch32(File dump, long v)', layout)
+        self.assertIn('static boolean aarch32(byte[] head)', pack)
+
+
+@unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
+class ProgramPlanJvm(unittest.TestCase):
+    def test_decisions(self):
+        with tempfile.TemporaryDirectory(prefix='programplan_') as t:
+            subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', t,
+                            str(JAVA / 'ProgramPlan.java'), str(PLAN_TEST)], check=True, capture_output=True, text=True)
+            r = subprocess.run(['java', '-cp', t, 'dev.peanuts.app.ProgramPlanJvmTest'], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')

@@ -325,6 +325,7 @@ public final class DumpLayout {   // the library previews the same snapshot as P
         int dlc;
         boolean otherBuild;   // refused only because no version is one of the profile's builds: Try anyway (find with anyBuild) can prepare it untested
         boolean untested;     // found with anyBuild: the newest version, of a build the profile does not list
+        boolean aarch32;      // the selected version's main.npdm says AArch32: this app cannot build its code on the phone
         String detail = "";   // the technical part of error (build IDs, what this app supports), for Details
     }
 
@@ -446,6 +447,7 @@ public final class DumpLayout {   // the library previews the same snapshot as P
             f.detail = where + " has no exefs/main.npdm.";
             return "Part of the game's code is missing from these game files. Dump the game again.";
         }
+        f.aarch32 = aarch32(dump, v);
         if (!hasRomfs(dump, v)) {
             // direct NSP/XCI source file moved or removed
             if (Direct.is(dump)) {
@@ -556,6 +558,51 @@ public final class DumpLayout {   // the library previews the same snapshot as P
         Nup.Node x = p == null ? null : n.lookup(p, "exefs/main.npdm");
         if (x == null || x.dir) throw new IOException("no exefs/main.npdm");
         return Pack.programId(n.read(x, -1), dump.getName() + ":" + sel + "/exefs/main.npdm");
+    }
+
+    /** Whether a version's main.npdm says AArch32 (Pack.aarch32); false when it cannot be read */
+    static boolean aarch32(File dump, long v) {
+        try {
+            if (!Nup.isNup(dump)) {
+                try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(path(dump, v, "exefs/main.npdm"), "r")) {
+                    byte[] h = new byte[0x14];
+                    r.readFully(h);
+                    return Pack.aarch32(h);
+                }
+            }
+            Nup n = Nup.open(dump);
+            String sel = selector(dump, v, false);
+            Nup.Pkg p = n.find(sel);
+            Nup.Node x = p == null ? null : n.lookup(p, "exefs/main.npdm");
+            return x != null && !x.dir && Pack.aarch32(n.read(x, 0x14));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Whether program n of a .nup or folder dump says AArch32; false when it cannot be read */
+    static boolean aarch32Program(File dump, int program) {
+        try {
+            if (!Nup.isNup(dump)) {
+                File d = programDir(dump, program);
+                if (d == null) return false;
+                try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(new File(d, "exefs/main.npdm"), "r")) {
+                    byte[] h = new byte[0x14];
+                    r.readFully(h);
+                    return Pack.aarch32(h);
+                }
+            }
+            Nup n = Nup.open(dump);
+            Nup.Pkg p = n.newestOf(program);
+            Nup.Node x = p == null ? null : n.lookup(p, "exefs/main.npdm");
+            if (x == null || x.dir) {
+                Nup.Pkg b = n.find("program/" + program + "/base");
+                x = b == null ? null : n.lookup(b, "exefs/main.npdm");
+            }
+            return x != null && !x.dir && Pack.aarch32(n.read(x, 0x14));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     /** A version's main build ID (32 hex digits, lower case), null when it cannot be read */
