@@ -14,7 +14,7 @@ import java.util.List;
  * The reports waiting to go to peanuts-native.dev (<app files>/site/outbox): each one a job, &lt;id&gt;.job (its JSON) with its log beside it,
  * &lt;id&gt;.log.gz. Any process adds a job (the game's Send sheet too); only the launcher's SiteUpload sends one. Every file is written under a temporary
  * name and renamed, the log before the job, so a half-written job is never seen. A job is claimed by renaming it to &lt;id&gt;.sending before its upload, so
- * two runs never send it twice. At most {@link #MAX} jobs: the oldest waiting ones go. Ids sort by the time they were made. Plain Java (SiteJvmTest).
+ * two runs never send it twice. At most {@link #MAX} jobs (a box made with its own cap: that many): the oldest waiting ones go. Ids sort by the time they were made. Plain Java (SiteJvmTest).
  */
 final class SiteOutbox {
     static final int MAX = 3;
@@ -24,13 +24,16 @@ final class SiteOutbox {
     interface Body { void write(OutputStream o) throws IOException; }
 
     final File dir;
+    private final int max;
 
-    SiteOutbox(File dir) { this.dir = dir; }
+    SiteOutbox(File dir) { this(dir, MAX); }
+
+    SiteOutbox(File dir, int max) { this.dir = dir; this.max = max; }
 
     /** A new job id: the time, then random letters */
     static String newId(long now) { return String.format(java.util.Locale.ROOT, "%013d-%08x", now, new java.security.SecureRandom().nextInt()); }
 
-    /** Adds a job (log: null for none); returns the ids of the older jobs dropped to stay at MAX */
+    /** Adds a job (log: null for none); returns the ids of the older jobs dropped to stay at the cap */
     List<String> put(String id, String json, Body log) throws IOException {
         if (!id.matches("[0-9a-f-]{1,40}")) throw new IOException("not a job id");
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot make the outbox");
@@ -38,7 +41,7 @@ final class SiteOutbox {
         write(new File(dir, id + JOB), o -> o.write(json.getBytes(StandardCharsets.UTF_8)));
         List<String> dropped = new ArrayList<>();
         List<String> waiting = waiting();
-        int over = waiting.size() + count(SENDING) - MAX;
+        int over = waiting.size() + count(SENDING) - max;
         for (int i = 0; i < over && i < waiting.size(); i++) {
             String old = waiting.get(i);
             if (old.equals(id)) continue;

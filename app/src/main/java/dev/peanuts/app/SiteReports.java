@@ -27,7 +27,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,10 +34,11 @@ import java.util.Set;
 
 /**
  * My reports (Settings › App › Account, BuildConfig.NX_SITE_LINK): the linked user's reports on peanuts-native.dev with their review, case and replies,
- * and the retests this app version may answer ("Try again in a game": Fixed or Still broken, sent through the outbox so they survive being offline). The
+ * and the retests this app version may answer ("Try again in a game": Fixed or Still broken, kept in a retest box of their own beside the outbox so they survive being offline). The
  * answers of GET /api/v1/me/reports and /me/retests are kept in the site folder (files/site/&lt;uid&gt;.reports.json, .retests.json), asked again when the
  * app opens, when the screen opens and on a pull. Report updates (off by default) is a daily job (own id, any network) that shows one notice when a report
- * got a reply, a review or a fix since the last check (SiteRules.changes); the screen counts as seen.
+ * got a reply, a review or a fix since the last check (SiteRules.changes); the screen counts as seen. What was seen and which retests the site took
+ * are kept in the site folder too (&lt;uid&gt;.seen.json, &lt;uid&gt;.answered.json), which no backup carries.
  */
 public final class SiteReports extends JobService {
     static final int JOB = 0x73697402;
@@ -83,6 +83,7 @@ public final class SiteReports extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters p) {
+        if (!SiteLink.on()) { schedule(this); return false; }   // a build without the site link: the job goes
         new Thread(() -> {
             try { check(this); }
             catch (RuntimeException e) { Log.w(SiteLink.TAG, "report updates: " + e.getClass().getSimpleName()); }
@@ -96,7 +97,8 @@ public final class SiteReports extends JobService {
     /** Every linked user on this phone: the lists asked again, one notice when something changed since the last check */
     private static void check(Context c) {
         String[] files = SiteLink.dir(c).list();
-        if (files == null || !daily(c)) return;
+        if (!SiteLink.on() || !daily(c)) { schedule(c); return; }
+        if (files == null) return;
         for (String f : files) {
             String uid = f.endsWith(".acct") ? f.substring(0, f.length() - 5) : null;
             if (!SiteLink.linked(c, uid) || !fetch(c, uid)) continue;
@@ -154,17 +156,43 @@ public final class SiteReports extends JobService {
         catch (IOException | IllegalArgumentException e) { return null; }
     }
 
-    private static Object seen(Context c, String uid) {
-        String s = prefs(c).getString("seen_" + uid, null);
-        try { return s == null ? null : Json.parse(s); } catch (IllegalArgumentException e) { return null; }
+    private static Object seen(Context c, String uid) { return cached(c, uid, "seen"); }
+
+    private static void markSeen(Context c, String uid) {
+        try { keep(c, uid, "seen", SiteRules.json(SiteRules.marks(cached(c, uid, "reports")))); }
+        catch (IOException e) { Log.w(SiteLink.TAG, "my reports seen: " + e.getClass().getSimpleName()); }
     }
 
-    private static void markSeen(Context c, String uid) { prefs(c).edit().putString("seen_" + uid, SiteRules.json(SiteRules.marks(cached(c, uid, "reports")))).apply(); }
+    /** The retests the site took from this phone (201, or 409 answered before) */
+    private static Set<String> answered(Context c, String uid) { return new HashSet<>(SiteRules.strings(cached(c, uid, "answered"))); }
 
-    private static Set<String> answered(Context c, String uid) { return prefs(c).getStringSet("answered_" + uid, Collections.emptySet()); }
+    /** SiteUpload: the site took the answer to this retest */
+    static synchronized void answered(Context c, String uid, String reportId) {
+        Set<String> done = answered(c, uid);
+        if (!done.add(reportId)) return;
+        try { keep(c, uid, "answered", SiteRules.json(new java.util.TreeSet<>(done))); }
+        catch (IOException e) { Log.w(SiteLink.TAG, "retest answered: " + e.getClass().getSimpleName()); }
+    }
+
+    /** The report ids of answers still in the retest box: their cards stay away while the answer waits */
+    private static Set<String> waiting(Context c, String uid) {
+        Set<String> out = new HashSet<>();
+        File[] all = SiteUpload.retests(c).listFiles((d, n) -> n.endsWith(SiteOutbox.JOB) || n.endsWith(SiteOutbox.SENDING));
+        if (all != null) for (File f : all) {
+            try {
+                JSONObject j = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+                if (uid.equals(j.optString("uid"))) out.add(String.valueOf(j.optLong("report_id")));
+            } catch (IOException | JSONException e) { /* renamed or gone meanwhile */ }
+        }
+        return out;
+    }
 
     /** The retests this app version may answer for the user (SiteRules.retests) */
-    static List<Map<String, String>> due(Context c, String uid) { return SiteRules.retests(cached(c, uid, "retests"), BuildConfig.VERSION_NAME, answered(c, uid)); }
+    static List<Map<String, String>> due(Context c, String uid) {
+        Set<String> skip = answered(c, uid);
+        skip.addAll(waiting(c, uid));
+        return SiteRules.retests(cached(c, uid, "retests"), BuildConfig.VERSION_NAME, skip);
+    }
 
     /** The game page's Try again: the retest due for this game, null when none */
     static Map<String, String> dueFor(Context c, String uid, String titleId) {
@@ -175,15 +203,12 @@ public final class SiteReports extends JobService {
 
     // ---- Try again: Fixed or Still broken ----
 
-    /** The answer goes into the outbox (it waits for the network), and the card goes; Still broken then offers a new report with the log */
+    /** The answer goes into the retest box (it waits for the network; the card stays away meanwhile), and the card goes; Still broken then offers a new report with the log */
     static void answer(Activity a, String uid, Map<String, String> rt, boolean fixed, Runnable after) {
         try {
             JSONObject job = new JSONObject().put("uid", uid).put("game", rt.get("game_name")).put("tries", 0).put("after", 0)
                     .put("report_id", Long.parseLong(rt.get("report_id"))).put("retest", new JSONObject(SiteRules.json(SiteRules.retestAnswer(fixed, BuildConfig.VERSION_NAME))));
-            new SiteOutbox(SiteUpload.outbox(a)).put(SiteOutbox.newId(System.currentTimeMillis()), job.toString(), null);
-            Set<String> done = new HashSet<>(answered(a, uid));
-            done.add(rt.get("report_id"));
-            prefs(a).edit().putStringSet("answered_" + uid, done).apply();
+            new SiteOutbox(SiteUpload.retests(a), SiteUpload.RETESTS_MAX).put(SiteOutbox.newId(System.currentTimeMillis()), job.toString(), null);
             SiteUpload.kick(a);
         } catch (IOException | JSONException | NumberFormatException e) {
             Log.w(SiteLink.TAG, "retest answer: " + e.getClass().getSimpleName());

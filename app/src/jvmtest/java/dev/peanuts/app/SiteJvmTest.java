@@ -136,7 +136,7 @@ public final class SiteJvmTest {
     }
 
     private static void myReports() {
-        same(List.of("Tester", "Verified tester", "Repo writer"), SiteRules.badges(Json.parse("[\"tester\",\"verified_tester\",\"repo_writer\",\"<b>\",3,null]")), "badges as words, junk left out");
+        same(List.of("Tester", "Verified tester", "Repo writer", "Beta-2", "2026 helper"), SiteRules.badges(Json.parse("[\"tester\",\"verified_tester\",\"repo_writer\",\"beta-2\",\"2026_helper\",\"<b>\",\"Staff\",3,null]")), "badges as words, junk left out");
         same(List.of(), SiteRules.badges(null), "no badges");
         // change detection: the first check only takes note; then a reply by someone else, a review and a fix are news, the player's own reply is not
         String r1 = "{\"reports\":[{\"id\":7,\"game\":\"Game A\",\"review_label\":\"Not reviewed\",\"status\":null,\"replies\":[{\"mine\":true}]},"
@@ -168,6 +168,10 @@ public final class SiteJvmTest {
     }
 
     private static void outbox(File dir) throws IOException {
+        SiteOutbox ten = new SiteOutbox(new File(dir, "ten"), 10);   // the retest answers' own cap
+        for (int i = 0; i < 11; i++) ten.put(String.format("%013d-aa", i), "{}", null);
+        same(10, ten.waiting().size(), "a box of its own cap");
+        same("0000000000001-aa", ten.waiting().get(0), "its oldest went");
         SiteOutbox box = new SiteOutbox(dir);
         List<String> none = box.put("0000000000001-aa", "{\"n\":1}", o -> o.write(new byte[] {1, 2}));
         same(0, none.size(), "nothing dropped");

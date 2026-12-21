@@ -66,7 +66,15 @@ public final class SiteUpload extends JobService {
 
     /** One pass over the outbox; the wait until the next due job (ms), -1 when none waits for a linked user */
     static long run(Context c) {
-        SiteOutbox box = new SiteOutbox(outbox(c));
+        long next = -1;
+        for (SiteOutbox box : new SiteOutbox[] {new SiteOutbox(outbox(c)), new SiteOutbox(retests(c), RETESTS_MAX)}) {
+            long n = run(c, box);
+            if (n >= 0) next = next < 0 ? n : Math.min(next, n);
+        }
+        return next;
+    }
+
+    private static long run(Context c, SiteOutbox box) {
         box.unclaimAll();
         long now = System.currentTimeMillis(), next = -1;
         for (String id : box.waiting()) {
@@ -81,8 +89,13 @@ public final class SiteUpload extends JobService {
                 SiteApi.Reply r = send(c, box, id, job, uid);
                 SiteRules.Act a = r == null ? SiteRules.Act.BACK_OFF : job.optBoolean("log_too_large") && r.code == 413 ? SiteRules.Act.WAIT_DAY : r.act();
                 int tries = job.optInt("tries", 0) + 1;
+                if (job.has("retest") && r != null && (a == SiteRules.Act.DONE || r.code == 409)) {   // 409: answered already (from another phone)
+                    SiteReports.answered(c, uid, String.valueOf(job.getLong("report_id")));   // first, so the card never shows between the two
+                    box.done(id);
+                    continue;
+                }
                 if (a == SiteRules.Act.DONE) { box.done(id); Log.i(SiteLink.TAG, "report sent: " + r.str("url")); continue; }
-                if (job.has("retest") && (a == SiteRules.Act.DROP || a == SiteRules.Act.DROP_TELL || tries > SiteRules.MAX_TRIES)) {   // 409: answered already; 404, 422: the site has no such retest. A quiet end
+                if (job.has("retest") && (a == SiteRules.Act.DROP || a == SiteRules.Act.DROP_TELL || tries > SiteRules.MAX_TRIES)) {   // 404, 422: the site lists no such retest now. A quiet end; the card follows the site's list
                     box.done(id);
                     Log.i(SiteLink.TAG, "retest answer ended: " + (r == null ? "no answer" : r.code));
                     continue;
@@ -115,11 +128,18 @@ public final class SiteUpload extends JobService {
     /** The launcher's start: a report still waits (the phone restarted, or the job was dropped by Android): the sender runs again */
     static void kickIfWaiting(Context c) {
         if (!SiteLink.on()) return;
-        String[] all = outbox(c).list();
-        if (all != null) for (String n : all) if (n.endsWith(SiteOutbox.JOB) || n.endsWith(SiteOutbox.SENDING)) { kick(c); return; }
+        for (File d : new File[] {outbox(c), retests(c)}) {
+            String[] all = d.list();
+            if (all != null) for (String n : all) if (n.endsWith(SiteOutbox.JOB) || n.endsWith(SiteOutbox.SENDING)) { kick(c); return; }
+        }
     }
 
     static File outbox(Context c) { return new File(SiteLink.dir(c), "outbox"); }
+
+    /** Try again answers wait in a box of their own, so they never push a report out of the outbox */
+    static File retests(Context c) { return new File(SiteLink.dir(c), "retests"); }
+
+    static final int RETESTS_MAX = 10;
 
     /** The log (once: its id is kept in the job), then the report; no_device sends the profile again and the report once more. Null: no answer (network) */
     private static SiteApi.Reply send(Context c, SiteOutbox box, String id, JSONObject job, String uid) throws IOException, JSONException {
@@ -129,9 +149,12 @@ public final class SiteUpload extends JobService {
             SiteLink.syncDevice(c, uid, false);   // a new driver since the last report: the site's device row follows
             JSONObject retest = job.optJSONObject("retest");   // a Try again answer (SiteReports.answer)
             if (retest != null) {
-                String dev = SiteLink.record(c, uid).optString("device_id");
+                String dev = SiteLink.record(c, uid).optString("device_id"), path = "/api/v1/me/retests/" + job.getLong("report_id");
                 if (!dev.isEmpty()) retest.put("device_id", dev);
-                return api.call("POST", "/api/v1/me/retests/" + job.getLong("report_id"), token(c, uid), key, retest.toString().getBytes(StandardCharsets.UTF_8), "application/json", null);
+                SiteApi.Reply r = api.call("POST", path, token(c, uid), key, retest.toString().getBytes(StandardCharsets.UTF_8), "application/json", null);
+                if (r.code != 422 || dev.isEmpty()) return r;
+                retest.remove("device_id");   // a device id the site no longer knows: once more without it
+                return api.call("POST", path, token(c, uid), key, retest.toString().getBytes(StandardCharsets.UTF_8), "application/json", null);
             }
             File log = box.log(id);
             JSONObject report = job.getJSONObject("report");

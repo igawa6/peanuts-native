@@ -210,7 +210,7 @@ final class SiteRules {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (!(list instanceof java.util.List)) return out;
         for (Object o : (java.util.List<?>) list) {
-            if (!(o instanceof String) || !((String) o).matches("[a-z][a-z_]{0,31}") || out.size() >= 16) continue;
+            if (!(o instanceof String) || !((String) o).matches("[a-z0-9][a-z0-9_-]{0,31}") || out.size() >= 16) continue;
             String w = ((String) o).replace('_', ' ');
             out.add(Character.toUpperCase(w.charAt(0)) + w.substring(1));
         }
