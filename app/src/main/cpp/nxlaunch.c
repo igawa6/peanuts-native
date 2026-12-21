@@ -398,7 +398,7 @@ static void web_send(void *ctx, const char *msg, size_t n) { (void)ctx; web_op(W
 static void web_close(void *ctx) { (void)ctx; web_op(WEB_CLOSE, NULL, 0); }
 static void web_setup(JNIEnv *env) {
     if (!nxhost_web_callback) { fprintf(stderr, "[nxlaunch] web page: not in this host (the stand-in answers)\n"); return; }
-    jclass k = (*env)->FindClass(env, "dev/nxnative/android/WebPause");
+    jclass k = (*env)->FindClass(env, "dev/peanuts/app/WebPause");
     jmethodID open = k ? (*env)->GetStaticMethodID(env, k, "open", "([B[B[BZII)Z") : NULL;
     jmethodID show = k ? (*env)->GetStaticMethodID(env, k, "show", "()V") : NULL;
     jmethodID send = k ? (*env)->GetStaticMethodID(env, k, "send", "([B)V") : NULL;
