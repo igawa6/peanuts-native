@@ -929,7 +929,89 @@ int vka_guest_enabled(void) {
 // The host's own entry for a wrapped name (WSI, VI surface, instance, the FPCR / big-stack calls, the ProcAddr pair); NULL for a plain one
 static void *guest_vkGetInstanceProcAddr(VkInstance instance, const char *name);
 static void *guest_vkGetDeviceProcAddr(VkDevice device, const char *name);
+// A console Vulkan client sizes its descriptor pools for the console's driver and does not check VK_ERROR_OUT_OF_POOL_MEMORY: Super Mario 64's N64 layer
+// allocates a set per draw from one maxSets-4096 pool, and when the pool ran out it wrote the VK_NULL_HANDLE it got back and the driver faulted
+// (tu_update_descriptor_sets). Give a guest's pools DM_VK_GUEST_POOL times their maxSets and every per-type count (default 16; 1 = the guest's own).
+// The same layer frees two descriptor sets it never allocated during its teardown, and Turnip faults on those handles (tu_FreeDescriptorSets), so only
+// a set this adapter allocated is forwarded to the driver; a free of any other set is logged and dropped, and the device is destroyed right after.
+static int guest_pool_mul(void) {
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("DM_VK_GUEST_POOL"); v = e ? atoi(e) : 16; if (v < 1) v = 1; }
+    return v;
+}
+static PFN_vkCreateDescriptorPool real_cdp;
+static VkResult guest_vkCreateDescriptorPool(VkDevice d, const VkDescriptorPoolCreateInfo *ci, const VkAllocationCallbacks *a, VkDescriptorPool *p) {
+    if (!real_cdp) real_cdp = (PFN_vkCreateDescriptorPool)dlsym(loader, "vkCreateDescriptorPool");
+    if (!real_cdp) return VK_ERROR_INITIALIZATION_FAILED;
+    unsigned mul = (unsigned)guest_pool_mul();
+    if (mul == 1 || !ci) return real_cdp(d, ci, a, p);
+    VkDescriptorPoolSize *ps = ci->poolSizeCount ? calloc(ci->poolSizeCount, sizeof *ps) : NULL;
+    if (ci->poolSizeCount && !ps) return real_cdp(d, ci, a, p);
+    for (uint32_t i = 0; i < ci->poolSizeCount; i++) {
+        ps[i] = ci->pPoolSizes[i];
+        ps[i].descriptorCount = ps[i].descriptorCount > (1u << 26) / mul ? (1u << 26) : ps[i].descriptorCount * mul;
+    }
+    VkDescriptorPoolCreateInfo big = *ci;
+    big.pPoolSizes = ps;
+    if (big.maxSets && big.maxSets <= (1u << 20) / mul) big.maxSets *= mul;
+    VkResult r = real_cdp(d, &big, a, p);
+    VLOG("guest vkCreateDescriptorPool: maxSets %u -> %u, sizes x%u (%d)", ci->maxSets, big.maxSets, mul, r);
+    free(ps);
+    return r;
+}
+static PFN_vkAllocateDescriptorSets real_ads;
+static PFN_vkFreeDescriptorSets real_fds;
+#define DSET_N (1u << 17)
+static uint64_t dset_tab[DSET_N];   // 0 empty, 1 a tombstone
+static pthread_mutex_t dset_mu = PTHREAD_MUTEX_INITIALIZER;
+static unsigned dset_slot(uint64_t s) { return (unsigned)((((s >> 4) * 0x9e3779b1u) >> 15) & (DSET_N - 1)); }
+static void dset_add(uint64_t s) {
+    if (!s) return;
+    unsigned i = dset_slot(s), tomb = ~0u;
+    pthread_mutex_lock(&dset_mu);
+    for (unsigned n = 0; n < DSET_N; n++, i = (i + 1) & (DSET_N - 1)) {
+        if (!dset_tab[i]) { dset_tab[tomb != ~0u ? tomb : i] = s; break; }
+        if (dset_tab[i] == s) break;
+        if (dset_tab[i] == 1 && tomb == ~0u) tomb = i;
+    }
+    pthread_mutex_unlock(&dset_mu);
+}
+static int dset_del(uint64_t s) {
+    unsigned i = dset_slot(s);
+    int found = 0;
+    pthread_mutex_lock(&dset_mu);
+    for (unsigned n = 0; n < DSET_N; n++, i = (i + 1) & (DSET_N - 1)) {
+        if (!dset_tab[i]) break;
+        if (dset_tab[i] == s) { dset_tab[i] = 1; found = 1; break; }
+    }
+    pthread_mutex_unlock(&dset_mu);
+    return found;
+}
+static VkResult guest_vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAllocateInfo *ai, VkDescriptorSet *sets) {
+    if (!real_ads) real_ads = (PFN_vkAllocateDescriptorSets)dlsym(loader, "vkAllocateDescriptorSets");
+    VkResult r = real_ads(d, ai, sets);
+    if (r == VK_SUCCESS) { for (uint32_t i = 0; i < ai->descriptorSetCount; i++) dset_add((uint64_t)(uintptr_t)sets[i]); }
+    else LOG("[RED] guest vkAllocateDescriptorSets: %d pool %p count %u", r, (void *)ai->descriptorPool, ai->descriptorSetCount);
+    return r;
+}
+static void guest_vkFreeDescriptorSets(VkDevice d, VkDescriptorPool pool, uint32_t n, const VkDescriptorSet *sets) {
+    if (!real_fds) real_fds = (PFN_vkFreeDescriptorSets)dlsym(loader, "vkFreeDescriptorSets");
+    if (!n) return;
+    VkDescriptorSet keep[16], *k = n <= 16 ? keep : malloc(n * sizeof *k);
+    if (!k) { real_fds(d, pool, n, sets); return; }
+    uint32_t m = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (dset_del((uint64_t)(uintptr_t)sets[i])) k[m++] = sets[i];
+        else LOG("[RED] guest vkFreeDescriptorSets: set %p pool %p was not allocated or was freed already; not passed to the driver", (void *)sets[i], (void *)pool);
+    }
+    if (m) real_fds(d, pool, m, k);
+    if (k != keep) free(k);
+}
+
 static void *wrapped(const char *name) {
+    if (!strcmp(name, "vkCreateDescriptorPool")) return (void *)guest_vkCreateDescriptorPool;
+    if (!strcmp(name, "vkAllocateDescriptorSets")) return (void *)guest_vkAllocateDescriptorSets;
+    if (!strcmp(name, "vkFreeDescriptorSets")) return (void *)guest_vkFreeDescriptorSets;
     if (!strcmp(name, "vkCreateInstance")) return (void *)create_bs;
     if (!strcmp(name, "vkEnumerateInstanceExtensionProperties")) return enumerate;
     if (!strcmp(name, "vkCreateViSurfaceNN")) return (void *)surface_bs;

@@ -1615,6 +1615,13 @@ A game that renders with Vulkan (a profile's `guest_vulkan` or `guest_spirv` row
 - **Fix:** `vka_guest.c`'s `vkCreateDevice` adds `VK_KHR_push_descriptor` to the host device when the phone's driver lists it, as Nintendo's driver does; the guest's create info and extension list are copied, never written through, and both copies outlive the call. The lookup then returns the driver's function (`guest vkGetDeviceProcAddr vkCmdPushDescriptorSetKHR -> driver`).
 - **Found on:** Super Mario 64, AYN Thor, Turnip 27.0.0-T31v2-1.4.368: intro and gameplay at 30 fps, no null-set update.
 
+### A console Vulkan client's descriptor pool runs out (guest Vulkan)
+
+- **Symptom:** after about a minute of play the driver faults: `[RED] guest vkAllocateDescriptorSets: -1000069000` (`VK_ERROR_OUT_OF_POOL_MEMORY`), then a write through `dstSet 0` and a SIGSEGV in `tu_update_descriptor_sets` (`vulkan.purple.so+0x4a9694`, a read at `0x50`) with `main+0xf170` as the caller; the app reports "The GPU driver crashed". At the guest's teardown the same invalid-set state faults in `tu_FreeDescriptorSets` (`+0x4a8170`, a write at `0x8`).
+- **Cause:** the N64 layer sizes one descriptor pool for the console's driver (`maxSets 4096`) and does not check `vkAllocateDescriptorSets`; a minute at 30 fps exhausts the pool and the layer writes the `VK_NULL_HANDLE` it got back. At teardown it frees two descriptor sets it never allocated, and Turnip faults on those handles.
+- **Fix:** `vka_guest.c` gives a guest's pools `DM_VK_GUEST_POOL` times their `maxSets` and every per-type count (default 16; `1` keeps the guest's own), and tracks the sets it allocates: `vkFreeDescriptorSets` forwards only those, and a free of any other set is logged (`[RED] guest vkFreeDescriptorSets: ... not passed to the driver`) and dropped.
+- **Found on:** Super Mario 64, AYN Thor, Turnip 27.0.0-T31v2-1.4.368: 90 s of play, the pause page and the return to the collection with the save committed, no driver crash.
+
 ### An illegal Hagi layout decoration (ArrayStride on a member, MatrixStride without an orientation) (guest Vulkan)
 
 - **Symptom:** the background is a magnified copy of another part of the world, scrolling and zooming as the camera moves, while the foreground geometry, the UI and the audio are correct. In Super Mario Sunshine the sky and the distant scenery were a stretched, enlarged piece of the level around Mario; single frames read as a plausible but wrong backdrop, and only a moving picture showed that it tracked the camera.
