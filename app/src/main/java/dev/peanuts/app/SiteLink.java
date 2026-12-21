@@ -207,7 +207,7 @@ final class SiteLink {
         return r;
     }
 
-    /** Name and role from GET /api/v1/me into the record; a revoked token forgets the link. Off the main thread */
+    /** Name, role and badges from GET /api/v1/me into the record; a revoked token forgets the link. Off the main thread */
     static void refresh(Context c, String uid) {
         JSONObject rec = record(c, uid);
         if (rec.optString("token").isEmpty()) return;
@@ -215,7 +215,8 @@ final class SiteLink {
             SiteApi.Reply r = api(c).call("GET", "/api/v1/me", rec.optString("token"), signer(uid), null, null, null);
             if (r.code == 200) {
                 JSONObject now = record(c, uid);   // read again: the sender may have stored the device id meanwhile
-                if (!now.optString("token").isEmpty()) write(c, uid, now.put("name", r.str("name")).put("role", r.str("role")));
+                if (!now.optString("token").isEmpty()) write(c, uid, now.put("name", r.str("name")).put("role", r.str("role"))
+                        .put("badges", new org.json.JSONArray(SiteRules.badges(r.json == null ? null : r.json.get("badges")))));
             }
             else if (r.act() == SiteRules.Act.RELINK) forget(c, uid);
         } catch (IOException | JSONException e) {
@@ -240,11 +241,20 @@ final class SiteLink {
         return name.isEmpty() ? "Linked" : "Linked as " + name + (role.isEmpty() ? "" : ", " + role);
     }
 
+    /** The badges line under the row's value ("" none): the words SiteRules.badges made when the record was written */
+    static String badgeLine(Context c, String uid) {
+        org.json.JSONArray b = record(c, uid).optJSONArray("badges");
+        if (b == null || b.length() == 0) return "";
+        java.util.List<String> w = new java.util.ArrayList<>();
+        for (int i = 0; i < b.length(); i++) w.add(b.optString(i));
+        return "\nBadges: " + String.join(", ", w);
+    }
+
     /** The row's tap: Unlink when linked, else Link. done runs on the main thread when the state changed */
     static void tap(Activity a, String uid, Runnable done) {
         if (!user(uid)) return;
         if (!linked(a, uid)) { link(a, uid, done); return; }
-        new dev.peanuts.ui.Sheet(a).setTitle("peanuts-native.dev").setMessage(rowText(a, uid) + ".\n\nReports you send while this user plays go to that account.")
+        new dev.peanuts.ui.Sheet(a).setTitle("peanuts-native.dev").setMessage(rowText(a, uid) + "." + badgeLine(a, uid) + "\n\nReports you send while this user plays go to that account.")
                 .setPositiveButton("Close", null)
                 .setNegativeButton("Unlink", (d, w) -> new Thread(() -> {
                     JSONObject rec = record(a, uid);

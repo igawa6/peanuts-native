@@ -84,6 +84,7 @@ public final class MainActivity extends Activity {
         if (!onHome()) dev.peanuts.ui.PagePlace.restore(saved, pageScroll());   // made again (a fold, dark mode, Android ended the process): the page where it was (dev.peanuts.ui.PagePlace)
         if (saved == null) { setIntent(gated(getIntent())); fromIntent(getIntent()); if (!dev.peanuts.GameReturn.back(this, getIntent())) dev.peanuts.users.WhoPlaysActivity.appOpened(this, getIntent()); /* Home made anew by the app's icon while a game runs (GameReturn); else, opened by the icon, "Who's playing?" first with two users or more (dev.peanuts.users) */ }   // start() reads no_pause from getIntent() too
         SiteUpload.kickIfWaiting(this);   // a report that waited through a restart goes now (peanuts-native.dev, off unless the build has it)
+        SiteReports.appOpened(this);   // My reports and the account's badges asked again, once a process (off unless the build has it)
         GpuGl.probe(this, () -> { if (!isFinishing() && settingsGame != null) gameSettingsAgain(); });   // the GPU's name and, before any readiness check, the system driver's facts for the recommendations
         Updater.onStart(this);   // the release app: a newer release on GitHub opens the update popup (once per process start: not on a resume or a rotation)
         dev.peanuts.ctl.Ctl.attach(this);   // control commands that waited for this screen run now (they come from dev.peanuts.ctl's own queue, never from this intent)
@@ -469,10 +470,13 @@ public final class MainActivity extends Activity {
         if (SiteLink.on()) {   // the peanuts-native.dev link and reports (BuildConfig.NX_SITE_LINK, SiteLink): the default user's link, and Send log for it
             String uid = dev.peanuts.users.UsersPort.defaultUid(this);
             Ui.Setting site = new Ui.Setting(this, "🔗", "peanuts-native.dev", null).chevron(this);
-            Runnable shown = () -> site.value(SiteLink.rowText(this, uid));
+            Runnable shown = () -> site.value(SiteLink.rowText(this, uid) + SiteLink.badgeLine(this, uid));
             site.view.setOnClickListener(v -> SiteLink.tap(this, uid, shown));
             shown.run();
             help.addView(site.view);
+            help.addView(new Ui.Setting(this, "📋", "My reports", v -> SiteReports.show(this, uid)).value("Your reports, their replies and fixes to try").chevron(this).view);
+            help.addView(new Ui.Setting(this, "🔔", "Report updates", null).toggle(this, SiteReports.daily(this), (b, on) -> SiteReports.daily(this, on))
+                    .says("A daily check: a notice when a report gets a reply, a review or a fix", "Off").view);
             help.addView(new Ui.Setting(this, "📤", "Send log", v -> sendLog(uid)).value("A report with the newest log, to peanuts-native.dev").chevron(this).view);
         }
         help.addView(new Ui.Setting(this, "🧰", "Tester settings", null).toggle(this, Prefs.testerRows(this), (b, on) -> Prefs.testerRows(this, on))
@@ -1020,6 +1024,13 @@ public final class MainActivity extends Activity {
         CharSequence played = dev.peanuts.launch.PlayTime.line(this, g.titleId); if (played != null) more.addView(new Ui.Setting(this, "⏱️", "Played", null).value(played).view);   // total play time (dev.peanuts.launch.PlayTime)
         if (noProfile == null && Shortcuts.supported(this))
             more.addView(new Ui.Setting(this, "🏠", "Add to home screen", v -> Shortcuts.pin(this, g)).value("A shortcut that starts this game").chevron(this).view);
+        String siteUid = SiteLink.on() ? SiteLink.uidFor(this, g.titleId) : null;
+        java.util.Map<String, String> retest = siteUid == null ? null : SiteReports.dueFor(this, siteUid, g.titleId);   // a fix to try in this app version (My reports)
+        if (retest != null) {
+            Ui.Setting again = new Ui.Setting(this, "🔁", "Try again", null).value("Your report is marked fixed in " + BuildConfig.VERSION_NAME + ": does it work now?").chevron(this);
+            again.view.setOnClickListener(v -> SiteReports.ask(this, siteUid, retest, () -> again.view.setVisibility(View.GONE)));
+            more.addView(again.view);
+        }
         more.addView(new Ui.Setting(this, "📨", "Share log…", v -> dev.peanuts.ui.BuildLogUi.shareLog(this, g.titleId, g.name, null, () -> shareLog(g.titleId))).value("This game's newest run or build").chevron(this).view);   // one row asks which (dev.peanuts.ui.BuildLogUi.shareLog; upstream: Share log, shareLog(g.titleId))
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
         File save = Folders.save(this, g);

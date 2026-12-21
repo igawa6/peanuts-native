@@ -82,6 +82,11 @@ public final class SiteUpload extends JobService {
                 SiteRules.Act a = r == null ? SiteRules.Act.BACK_OFF : job.optBoolean("log_too_large") && r.code == 413 ? SiteRules.Act.WAIT_DAY : r.act();
                 int tries = job.optInt("tries", 0) + 1;
                 if (a == SiteRules.Act.DONE) { box.done(id); Log.i(SiteLink.TAG, "report sent: " + r.str("url")); continue; }
+                if (job.has("retest") && (a == SiteRules.Act.DROP || a == SiteRules.Act.DROP_TELL || tries > SiteRules.MAX_TRIES)) {   // 409: answered already; 404, 422: the site has no such retest. A quiet end
+                    box.done(id);
+                    Log.i(SiteLink.TAG, "retest answer ended: " + (r == null ? "no answer" : r.code));
+                    continue;
+                }
                 if (a == SiteRules.Act.DROP || a == SiteRules.Act.DROP_TELL || tries > SiteRules.MAX_TRIES) {
                     box.done(id);
                     String game = job.optString("game", "a game");
@@ -122,6 +127,12 @@ public final class SiteUpload extends JobService {
         SiteApi.Signer key = SiteLink.signer(uid);
         try {
             SiteLink.syncDevice(c, uid, false);   // a new driver since the last report: the site's device row follows
+            JSONObject retest = job.optJSONObject("retest");   // a Try again answer (SiteReports.answer)
+            if (retest != null) {
+                String dev = SiteLink.record(c, uid).optString("device_id");
+                if (!dev.isEmpty()) retest.put("device_id", dev);
+                return api.call("POST", "/api/v1/me/retests/" + job.getLong("report_id"), token(c, uid), key, retest.toString().getBytes(StandardCharsets.UTF_8), "application/json", null);
+            }
             File log = box.log(id);
             JSONObject report = job.getJSONObject("report");
             if (log != null && report.optString("log_id").isEmpty()) {

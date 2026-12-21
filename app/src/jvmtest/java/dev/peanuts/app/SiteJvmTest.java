@@ -31,6 +31,7 @@ public final class SiteJvmTest {
         scrub();
         sizes();
         options();
+        myReports();
         outbox(Files.createTempDirectory("site-outbox").toFile());
         System.out.println("ok");
     }
@@ -132,6 +133,38 @@ public final class SiteJvmTest {
         same(List.of("Won't start", "Playable", "Perfect"), List.of(o[4]), "ratings by value");
         same(null, SiteRules.options(Json.parse("{\"kinds\":[]}")), "an answer that does not read: the bundled lists");
         same(null, SiteRules.options(Json.parse(site.replace("{\"value\":1,\"label\":\"Won't start\"}", "{\"value\":1}"))), "a rating without its label");
+    }
+
+    private static void myReports() {
+        same(List.of("Tester", "Verified tester", "Repo writer"), SiteRules.badges(Json.parse("[\"tester\",\"verified_tester\",\"repo_writer\",\"<b>\",3,null]")), "badges as words, junk left out");
+        same(List.of(), SiteRules.badges(null), "no badges");
+        // change detection: the first check only takes note; then a reply by someone else, a review and a fix are news, the player's own reply is not
+        String r1 = "{\"reports\":[{\"id\":7,\"game\":\"Game A\",\"review_label\":\"Not reviewed\",\"status\":null,\"replies\":[{\"mine\":true}]},"
+                + "{\"id\":8,\"game\":\"Game B\",\"review_label\":\"Confirmed\",\"status\":{\"case_id\":1,\"case_status\":\"open\",\"fixed_in\":[]},\"replies\":[]}]}";
+        Map<String, Object> m1 = SiteRules.marks(Json.parse(r1));
+        same(2, m1.size(), "two reports");
+        same(List.of(), SiteRules.changes(null, m1), "first check: no notice");
+        Object seen = Json.parse(SiteRules.json(m1));   // kept as JSON between checks
+        same(List.of(), SiteRules.changes(seen, SiteRules.marks(Json.parse(r1))), "nothing changed");
+        same(List.of(), SiteRules.changes(seen, SiteRules.marks(Json.parse(r1.replace("[{\"mine\":true}]", "[{\"mine\":true},{\"mine\":true}]")))), "own reply: no notice");
+        String r2 = r1.replace("[{\"mine\":true}]", "[{\"mine\":true},{\"mine\":false,\"team\":true}]").replace("Not reviewed", "Confirmed")
+                .replace("\"fixed_in\":[]", "\"fixed_in\":[\"0.2.0\"]");
+        same(List.of("Game A: a new reply", "Game A: Confirmed", "Game B: fixed in 0.2.0"), SiteRules.changes(seen, SiteRules.marks(Json.parse(r2))), "news");
+        String r3 = r1.substring(0, r1.length() - 2) + ",{\"id\":9,\"game\":\"Game C\",\"review_label\":\"Confirmed\",\"replies\":[{\"mine\":false}]}]}";
+        same(List.of(), SiteRules.changes(seen, SiteRules.marks(Json.parse(r3))), "a report sent since is no news");
+        // retests: only the exact version string, not answered yet, sane ids
+        String rt = "{\"retests\":[{\"report_id\":7,\"title_id\":\"0100abcdef012345\",\"game_name\":\"Game A\",\"fixed_in\":[\"0.2.0\",\"0.2.0-test\"],\"since\":\"x\"},"
+                + "{\"report_id\":8,\"title_id\":\"0100ABCDEF012346\",\"game_name\":\"Game B\",\"fixed_in\":[\"0.2.1\"]},"
+                + "{\"report_id\":\"../x\",\"title_id\":\"0100ABCDEF012347\",\"fixed_in\":[\"0.2.0\"]}]}";
+        List<Map<String, String>> due = SiteRules.retests(Json.parse(rt), "0.2.0", java.util.Set.of());
+        same(1, due.size(), "one due for 0.2.0");
+        same("7", due.get(0).get("report_id"), "its report");
+        same("0100ABCDEF012345", due.get(0).get("title_id"), "title id upper case");
+        same(1, SiteRules.retests(Json.parse(rt), "0.2.0-test", java.util.Set.of()).size(), "a suffixed build when listed");
+        same(0, SiteRules.retests(Json.parse(rt), "0.2.0-beta1", java.util.Set.of()).size(), "a suffixed build not listed");
+        same(0, SiteRules.retests(Json.parse(rt), "0.2", java.util.Set.of()).size(), "no prefix match");
+        same(0, SiteRules.retests(Json.parse(rt), "0.2.0", java.util.Set.of("7")).size(), "answered on this phone");
+        same("{\"result\":\"broken\",\"app_version\":\"0.2.0\"}", SiteRules.json(SiteRules.retestAnswer(false, "0.2.0")), "answer body");
     }
 
     private static void outbox(File dir) throws IOException {

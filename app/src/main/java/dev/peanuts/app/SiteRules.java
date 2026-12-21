@@ -203,6 +203,97 @@ final class SiteRules {
         return out;
     }
 
+    // ---- My reports: badges (GET /api/v1/me), what changed (GET /api/v1/me/reports), retests (GET /api/v1/me/retests) ----
+
+    /** The badges of the /me answer as words for people ("verified_tester" is "Verified tester"); a value that is no plain word is left out */
+    static java.util.List<String> badges(Object list) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (!(list instanceof java.util.List)) return out;
+        for (Object o : (java.util.List<?>) list) {
+            if (!(o instanceof String) || !((String) o).matches("[a-z][a-z_]{0,31}") || out.size() >= 16) continue;
+            String w = ((String) o).replace('_', ' ');
+            out.add(Character.toUpperCase(w.charAt(0)) + w.substring(1));
+        }
+        return out;
+    }
+
+    private static String str(Object m, String k) { Object v = m instanceof Map ? ((Map<?, ?>) m).get(k) : null; return v == null ? "" : String.valueOf(v); }
+
+    /** The strings of a JSON list (anything else left out) */
+    static java.util.List<String> strings(Object list) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (list instanceof java.util.List) for (Object o : (java.util.List<?>) list) if (o instanceof String) out.add((String) o);
+        return out;
+    }
+
+    /**
+     * What a notice is about, per report id of the reports answer: [game, review label, the versions it is fixed in, the count of replies not by the player].
+     * Kept after each check and compared by {@link #changes}
+     */
+    static Map<String, Object> marks(Object answer) {
+        Map<String, Object> out = new TreeMap<>();
+        Object list = answer instanceof Map ? ((Map<?, ?>) answer).get("reports") : null;
+        if (!(list instanceof java.util.List)) return out;
+        for (Object r : (java.util.List<?>) list) {
+            String id = str(r, "id");
+            if (!id.matches("\\d{1,18}")) continue;
+            int replies = 0;
+            Object rs = ((Map<?, ?>) r).get("replies");
+            if (rs instanceof java.util.List) for (Object x : (java.util.List<?>) rs) if (!Boolean.TRUE.equals(x instanceof Map ? ((Map<?, ?>) x).get("mine") : null)) replies++;
+            Object st = ((Map<?, ?>) r).get("status");
+            out.put(id, java.util.Arrays.asList(str(r, "game"), str(r, "review_label"), String.join(", ", strings(st instanceof Map ? ((Map<?, ?>) st).get("fixed_in") : null)), (long) replies));
+        }
+        return out;
+    }
+
+    /**
+     * The lines of a notice: for each report in both checks, a new reply, a new review and new fixed-in versions. A report the player sent since is no news;
+     * no earlier check (seen null) means none: the first check only takes note
+     */
+    static java.util.List<String> changes(Object seen, Map<String, Object> now) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (!(seen instanceof Map)) return out;
+        for (Map.Entry<String, Object> e : now.entrySet()) {
+            Object was = ((Map<?, ?>) seen).get(e.getKey());
+            if (!(was instanceof java.util.List) || ((java.util.List<?>) was).size() != 4) continue;
+            java.util.List<?> a = (java.util.List<?>) was, b = (java.util.List<?>) e.getValue();
+            String game = String.valueOf(b.get(0)).isEmpty() ? "Report " + e.getKey() : String.valueOf(b.get(0));
+            if (((Number) b.get(3)).longValue() > (a.get(3) instanceof Number ? ((Number) a.get(3)).longValue() : 0)) out.add(game + ": a new reply");
+            if (!b.get(1).equals(a.get(1)) && !String.valueOf(b.get(1)).isEmpty()) out.add(game + ": " + b.get(1));
+            if (!b.get(2).equals(a.get(2)) && !String.valueOf(b.get(2)).isEmpty()) out.add(game + ": fixed in " + b.get(2));
+        }
+        return out;
+    }
+
+    /**
+     * The retests this app may answer: the version it runs is one of the entry's fixed_in, exactly (a test or suffixed build only when the site lists that very
+     * string), and the player has not answered it on this phone yet. Each: report_id, title_id, game_name
+     */
+    static java.util.List<Map<String, String>> retests(Object answer, String appVersion, java.util.Set<String> answered) {
+        java.util.List<Map<String, String>> out = new java.util.ArrayList<>();
+        Object list = answer instanceof Map ? ((Map<?, ?>) answer).get("retests") : null;
+        if (!(list instanceof java.util.List) || appVersion == null || appVersion.isEmpty()) return out;
+        for (Object r : (java.util.List<?>) list) {
+            String id = str(r, "report_id"), tid = str(r, "title_id");
+            if (!id.matches("\\d{1,18}") || !tid.matches("[0-9A-Fa-f]{16}") || answered.contains(id)) continue;
+            if (!strings(((Map<?, ?>) r).get("fixed_in")).contains(appVersion)) continue;
+            Map<String, String> m = new java.util.LinkedHashMap<>();
+            m.put("report_id", id);
+            m.put("title_id", tid.toUpperCase(Locale.ROOT));
+            m.put("game_name", str(r, "game_name").isEmpty() ? tid.toUpperCase(Locale.ROOT) : str(r, "game_name"));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** The body of POST /api/v1/me/retests/{reportId} */
+    static Map<String, Object> retestAnswer(boolean fixed, String appVersion) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("result", fixed ? "fixed" : "broken");
+        m.put("app_version", appVersion);
+        return m;
+    }
+
     // ---- The log's privacy pass (after LogDigest.redact: paths, long hex) ----
 
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");

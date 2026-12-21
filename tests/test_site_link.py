@@ -2,7 +2,7 @@
 
 The pure half runs on the JVM (app/src/jvmtest/java/dev/peanuts/app/SiteJvmTest.java: the signed text and its header against a real EC P-256
 signature, the request target, the site's answers mapped to what the sender does, the device profile hash and RAM class, the report JSON, the log's
-privacy pass, the outbox's atomic write, claim and cap of three); skipped without a JDK. The source checks hold the switch off by default, keep the sender
+privacy pass, the outbox's atomic write, claim and cap of three, My reports' badges, change detection and retest eligibility); skipped without a JDK. The source checks hold the switch off by default, keep the sender
 unexported and the link's files out of backups, and make every entry point ask SiteSend.can first."""
 import shutil
 import subprocess
@@ -75,6 +75,21 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (r.code == 413 && report.optInt("rating") < 3)', up, 'a log too large keeps a report that needs it')
         self.assertIn('if (r.code == 413) {   // Perfect needs no log', up)
         self.assertIn('if (!can(a, d.uid) || d.titleId == null) return;', read(APP / 'SiteSend.java'))
+
+    def test_my_reports(self):
+        rep, up = read(APP / 'SiteReports.java'), read(APP / 'SiteUpload.java')
+        self.assertIn('<service android:name="dev.peanuts.app.SiteReports" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />',
+                      read(REPO / 'app/src/main/AndroidManifest.xml'))
+        self.assertIn('static final int JOB = 0x73697402;', rep, 'its own job id (SiteUpload has 0x73697401)')
+        self.assertIn('return prefs(c).getBoolean("daily", false);', rep, 'Report updates is off until the player turns it on')
+        self.assertIn('if (!SiteLink.on() || !daily(c)) { js.cancel(JOB); return; }', rep)
+        self.assertIn('setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(24 * 3600_000L)', rep)
+        self.assertEqual(rep.count('POST_NOTIFICATIONS}'), 1, 'the permission is asked in one place only')
+        self.assertIn('if (on && android.os.Build.VERSION.SDK_INT >= 33', rep, 'asked only when the player turns it on')
+        self.assertIn('BuildConfig.VERSION_NAME, answered(c, uid)', rep, 'retests match the exact version string')
+        self.assertIn('new SiteOutbox(SiteUpload.outbox(a)).put(', rep, 'answers wait in the outbox')
+        self.assertIn('"/api/v1/me/retests/" + job.getLong("report_id")', up, 'the report id is a number in the path')
+        self.assertIn('if (!SiteLink.on() || opened) return;', rep)
 
 
 if __name__ == '__main__':
