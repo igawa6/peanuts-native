@@ -370,6 +370,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** (2026-11-10, not yet phone-checked) `GameActivity.onWindowFocusChanged` asks the window's root for unbuffered dispatch of the joystick source class (`View.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK)`, API 30), so each axis event reaches the host as it arrives.
 - **Found on:** [Mario Kart World](../../games/0400C3F00006E000/README.md#found-on-this-game) with a Bluetooth Sony controller ("Wireless Controller") on the Honor PNM-N49: the log shows the input path working; the lag the player felt follows the long frames and the interval-2 frames.
 
+### Shoulder combinations on the Android touchscreen
+
+- **Symptom:** Sliding a thumb from a shoulder button to a face button lets go of the shoulder before the game reads the combination.
+- **Cause** The host follows the finger across buttons. A fixed combination needs a separate control for each choice.
+- **Fix** The optional [shoulder wheel](../players/Settings-Controls.md) in `TouchControls` keeps one pointer on the shoulder. `ShoulderWheel` sends a second pointer to a shared target for the direction, stick or action. Actions start on lift and overlap the shoulder for 72 ms. Keep the selection relative to the initial touch when the drawing moves away from an edge.
+- **Found on** Android on-screen controls. `ShoulderWheelJvmTest` covers multiple copies, edge swipes, release timing and interrupted gestures.
+
 ### History reads fill every requested entry
 
 - **Symptom:** buttons and menus work, the sticks do nothing in play (Super Mario Odyssey: its first hint, "Look Around", waited forever); an `nn::diag` abort with Result 0x2aca in the first frames of `nnMain` (Hollow Knight: Silksong, Unity 6000.0.50f1: `bt: sdk+0x514580 main+0x1296c64 …`).

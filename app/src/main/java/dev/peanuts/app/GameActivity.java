@@ -1864,6 +1864,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private void releaseGameInput() {
         if (!input) return;
+        if (controls != null) controls.cancelWheels();
         for (Map.Entry<Integer, HashSet<Integer>> d : gameKeys.entrySet()) for (int k : d.getValue()) Native.key(d.getKey(), k, false);
         gameKeys.clear();
         for (Map.Entry<Integer, int[]> d : deviceAxes.entrySet())
@@ -1873,6 +1874,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** The in-game panel's Pause */
     void pause() {
         if (!started || paused) return;
+        if (controls != null) controls.cancelWheels();
         paused = true;
         Native.lifecycle(4);
         Native.motionStop();
@@ -1990,6 +1992,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Native.deviceSetup(id, s.map, s.dzLeft, s.dzRight, s.rangeLeft, s.rangeRight);
     }
     @Override protected void onPause() {
+        if (controls != null) controls.cancelWheels();
         runningDisplayMode.clear(this);   // a background activity keeps no display request
         resumedNow = false;
         rotationWatch.pause();   // #811

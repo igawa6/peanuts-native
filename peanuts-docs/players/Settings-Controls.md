@@ -55,6 +55,15 @@ In a game, the quick menu (Controls tab) keeps **Show** (Auto, On, Off), **Opaci
 
 **Home, Capture and buttons of your own.** **Home** opens the game menu, as a controller's Home does. **Capture** saves a picture of the game (the picture only, without the controls) to **Pictures/Peanuts** on your phone and says **Picture saved**. Both are off by default; turn them on in **Buttons**. The editor's **Buttons** also has **Add a button**: pick what it presses (one or more buttons, the D-pad's directions too) and it appears in the middle of the screen, ready to move. A button of your own has **Remove** in its bar instead of **Hide**. A screen takes at most 24 buttons, sticks and D-pads.
 
+**Shoulder wheels.** Open **Buttons** and **Add a button**, then pick just **L**, **R**, **ZL** or **ZR** and tap **OK**. Choose a function for that button. To change it later, tap the button in the editor and choose **Wheel**. You can give several copies of the same shoulder different functions. Picking several buttons together still makes a fixed combination.
+
+- **Normal** keeps the usual shoulder button. This is the default.
+- **D-pad** holds a direction as you slide. Slide back to hold only the shoulder.
+- **Stick** tilts the left or right stick. Slide farther for more tilt.
+- **Action (XYAB)** highlights X above, Y on the left, A on the right or B below. Lift to press the highlighted button together with the shoulder. Tap or slide back to where you started to use the shoulder alone.
+
+The shoulder goes down as soon as you touch it. Near an edge the wheel moves into view. Swipe from where your finger landed. **Swipe range** changes how far you need to move. You can practise in **Try**. All action wheels together use four extra slots and all D-pad wheels together use one. Stick wheels can reuse the sticks already in the layout. If the layout is full, remove an added button or switch a wheel to **Normal**.
+
 **A layout for each game.** In a game the editor starts on **This game**: what you change is kept for that game only. Its first change on a screen starts from the layout for all games there, and the layout for all games stays as it was. A tap on **This game** or **All games** opens **Layout to edit**: **For all games** (the layout every game without its own uses), or one of the game's own layouts by name. A game can have several, for example **Racing** and **Menus**: pick one and the game uses it and the editor edits it. **Save as…** keeps the game's layout under a new name and goes on with that one; **Remove** takes the one in use away and uses the next (the only one stays). Export and Import carry every one of them. A screen the game has no layout of its own for uses the layout for all games. In a game, **Reset** asks which: **This game** (this screen goes back to the layout for all games) or **All games** (the layout for all games goes back to the default on this screen, and the picture to its default place; games with their own layout keep it). The picture's place is the same for every game.
 
 ### Colors

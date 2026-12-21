@@ -45,11 +45,13 @@ public final class ControlsDoc {
 
     /** The fields this version knows on the document, its look, a screen and a control; any other is kept in extra */
     private static final Set<String> DOC_FIELDS = Set.of("format", "version", "name", "look", "screens"), LOOK_FIELDS = Set.of("preset", "base", "colors", "opacity", "size"),
-            SCREEN_FIELDS = Set.of("controls"), CONTROL_FIELDS = Set.of("id", "kind", "presses", "stick", "mode", "x", "y", "size", "shown", "style", "color", "opacity");
+            SCREEN_FIELDS = Set.of("controls"), CONTROL_FIELDS = Set.of("id", "kind", "presses", "stick", "mode", "x", "y", "size", "shown", "style", "color", "opacity", "wheel", "wheelRange");
 
     public static final class Control {
         public String id, kind, stick, mode;
         public String style;   // the D-pad only: ROUND or CROSS
+        public ShoulderWheel.Mode wheel = ShoulderWheel.Mode.NORMAL;
+        public int wheelRange = 100;   // travel as a percentage of the default
         /** Its own look: its fill (#RRGGBB) over the layout look's, its opacity (0.1 to 1) over the overall one; null and NaN: as the others */
         public String color;
         public float opacity = Float.NaN;
@@ -62,6 +64,7 @@ public final class ControlsDoc {
         public Control copy() {
             Control c = new Control();
             c.id = id; c.kind = kind; c.stick = stick; c.mode = mode; c.style = style; c.presses = presses == null ? null : new ArrayList<>(presses);
+            c.wheel = wheel; c.wheelRange = wheelRange;
             c.x = x; c.y = y; c.size = size; c.shown = shown; c.color = color; c.opacity = opacity; c.extra.putAll(extra);
             return c;
         }
@@ -81,6 +84,7 @@ public final class ControlsDoc {
             if (!(o instanceof Control)) return false;
             Control c = (Control) o;
             return id.equals(c.id) && kind.equals(c.kind) && java.util.Objects.equals(stick, c.stick) && java.util.Objects.equals(mode, c.mode)
+                    && wheel == c.wheel && wheelRange == c.wheelRange
                     && java.util.Objects.equals(style, c.style) && java.util.Objects.equals(presses, c.presses) && x == c.x && y == c.y && size == c.size
                     && shown == c.shown && java.util.Objects.equals(color, c.color) && Float.compare(opacity, c.opacity) == 0 && extra.equals(c.extra);
         }
@@ -261,6 +265,11 @@ public final class ControlsDoc {
                 }
                 c.presses = p;
             } else if (BUTTON.equals(kind) && !Arrays.asList(PRESS).contains(id)) throw damaged("button " + id + " presses nothing");
+            if (ShoulderWheel.eligible(c.presses)) {
+                c.wheel = ShoulderWheel.Mode.read(m.get("wheel"));
+                if (c.wheel != ShoulderWheel.Mode.NORMAL && m.containsKey("wheelRange"))
+                    c.wheelRange = Math.round(range(m.get("wheelRange"), 70, 140, "wheel travel is outside 70 to 140 %"));
+            }
             if (STICK.equals(kind) && m.containsKey("mode")) {
                 Object md = m.get("mode");
                 if (!Arrays.asList(MODES).contains(md) || "swipe".equals(md) && !"stick_r".equals(id)) throw damaged("stick " + id + " has a mode it cannot have (" + md + ")");
@@ -276,6 +285,8 @@ public final class ControlsDoc {
             if (c.host() && ++host > HOST_MAX) throw damaged("screen " + screen + " has more than " + HOST_MAX + " controls");
             out.add(c);
         }
+        int slots = ShoulderWheel.slots(out);
+        if (slots > HOST_MAX) throw new IllegalArgumentException("Screen " + screen + ": " + ShoulderWheel.shortage(slots));
         return out;
     }
 
@@ -294,6 +305,10 @@ public final class ControlsDoc {
                 o.put("id", c.id);
                 o.put("kind", c.kind);
                 if (BUTTON.equals(c.kind)) o.put("presses", c.presses == null ? List.of() : new ArrayList<>(c.presses));
+                if (c.wheel != ShoulderWheel.Mode.NORMAL) {
+                    o.put("wheel", c.wheel.key);
+                    if (c.wheelRange != 100) o.put("wheelRange", c.wheelRange);
+                }
                 if (STICK.equals(c.kind)) { o.put("stick", c.stick); o.put("mode", c.mode); }
                 if (CROSS.equals(c.style)) o.put("style", CROSS);   // round, the default, is not written: a file without it reads the same in any version
                 o.put("x", num(c.x));
