@@ -135,6 +135,7 @@ static int a32_gaps_init_locked(void) {
         ADD_OCC(l->stack_start, l->stack_size);
         ADD_OCC(l->alias_start, l->alias_size);
         ADD_OCC(l->heap_start, l->heap_size);
+        ADD_OCC(l->mirror_start, l->mirror_size);   // host-blob mirror pool: Vulkan mappings must not land in it
     }
     ADD_OCC(ARM32_HLE_BASE, ARM32_HLE_RESERVE_END - ARM32_HLE_BASE);
 #undef ADD_OCC
