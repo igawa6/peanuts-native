@@ -33,6 +33,10 @@ sys_resource	0x0
 present_interval	display
 fps_limit	60
 
+# ---- Compatibility ----
+# checked with the newest default gates (epoch 3): the note's Status
+baseline	3
+
 # ---- Shader split ----
 shader_groups	/Event/=event /Res/=res /Script/=script /DLC/=dlc /Saves/=saves
 shader_note	Atelier Ayesha: The Alchemist of Dusk DX shaders
