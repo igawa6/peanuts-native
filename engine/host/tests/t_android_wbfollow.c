@@ -35,6 +35,11 @@ int main(void) {
     CHECK(wbf_view_writes(wbf_view_of_binding(1, RW | ATOMIC, RW)), "a shader image with atomics was not marked GPU-written");
     CHECK(wbf_view_writes(VKA_VIEW_STORAGE), "a host pass's storage output (no binding flags) was not marked GPU-written");
     CHECK(!wbf_view_writes(0), "a sampled view marked its texture GPU-written");
+    // An image named in the pool's image table is not written by that: FIFA 23 registers its linear 1024x1024 R8 glyph cache as an image, and each registration copied the whole
+    // image back over the glyphs the CPU had just drawn (letters lost). DM_VK_IMG_REG_WRITE=1 marks it as before; other textures keep the mark
+    CHECK(!wbf_reg_writes(1, 0), "registering a linear texture as an image marked it GPU-written (glyph cache copied back over the CPU's glyphs)");
+    CHECK(wbf_reg_writes(1, 1), "DM_VK_IMG_REG_WRITE=1 did not mark a registered linear texture as before");
+    CHECK(wbf_reg_writes(0, 0), "a registered texture without a linear copy-back lost its mark");
     printf("%s: %s\n", __FILE__, fails ? "FAILED" : "ok");
     return fails != 0;
 }
