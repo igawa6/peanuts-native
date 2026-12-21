@@ -9,6 +9,8 @@ program_id	010049900F546000
 name	Super Mario 3D All-Stars
 ipa	010049900f546000.ipa
 app_category	public.app-category.games
+# The menu crashed at boot with Android's fallback font (a null glyph lookup): the launcher asks for the firmware first (dev.peanuts.ui.FontGate)
+needs_firmware_fonts	1
 # the menu wraps its clears in conditional rendering (SetRenderEnableConditional): without evaluating it every frame is black
 render_cond	on
 
