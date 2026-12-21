@@ -114,7 +114,7 @@ DM_GAME_ARGS_ADD	developer	Game			text			both
 DM_GAME_ENV	developer	Game			text			both						
 DM_GLSLC_CAPTURE	developer	Diagnostics			text			both						
 DM_GRAPHICS_SCALE	developer	Game			text			both						
-DM_GRAPHICS_SIZE	developer	Diagnostics			text			both						
+DM_GRAPHICS_SIZE	developer	Diagnostics			text			both
 DM_GUEST_BASE	developer	Diagnostics			text			both						
 DM_GUEST_SPAWN_TEST	developer	Diagnostics			text			both						
 DM_GUEST_VULKAN	internal	Graphics			text			game						Launcher verifies the embedded shader bank
@@ -223,7 +223,7 @@ DM_PROBE_HEAPFRAME	developer	Diagnostics			text			both
 DM_PROBE_HEAPNAME	developer	Diagnostics			text			both						
 DM_PROBE_LIMIT	developer	Diagnostics			text			both						
 DM_PROBE_LIVE	developer	Diagnostics			text			both						
-DM_PROBE_PEEK	developer	Diagnostics			text			both						
+DM_PROBE_PEEK	developer	Diagnostics			text			both
 DM_PROBE_POLL	developer	Diagnostics			text			both						
 DM_PROBE_WATCH	developer	Diagnostics			text			both						
 DM_PROFILE_MANIFEST	developer	Diagnostics			text			both						

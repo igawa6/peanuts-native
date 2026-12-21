@@ -491,9 +491,9 @@ static VkResult guest_vkGetPhysicalDeviceSurfaceSupportKHR(VkPhysicalDevice d, u
 static VkResult guest_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysicalDevice d, VkSurfaceKHR s, VkSurfaceCapabilitiesKHR *out) {
     (void)d; (void)s; memset(out, 0, sizeof *out);
     guest_surface_ext(&out->currentExtent);
-    // Hagi (Sunshine and Galaxy) asks for exactly 2 images and requires minImageCount <= 2 <= maxImageCount, treating a zero maximum as literal:
-    // 3 as the minimum, or 0 as the maximum, makes it reject its own swapchain before vkCreateSwapchainKHR (Galaxy traps at main+0x4836f0).
-    // The guest gets its own images in turn; the real Android swapchain keeps its own minimum, which may be higher (swap_window)
+    // Hagi asks for exactly 2 images (Sunshine and Galaxy) and requires minImageCount <= 2 <= maxImageCount. Galaxy reads a zero
+    // maximum as literal and rejects its own swapchain before vkCreateSwapchainKHR when the range is 0 or starts above 2 (trap at
+    // main+0x4836f0). The guest gets its own images in turn; the real Android swapchain keeps its own minimum, which may be higher (swap_window)
     out->minImageCount = 2;
     out->maxImageCount = GMAX;
     out->minImageExtent = (VkExtent2D){1, 1};

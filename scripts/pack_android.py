@@ -1526,6 +1526,11 @@ def main():
         try: out.relative_to(REPO); raise Error(f'{out} is inside the repository: packs never go there')
         except ValueError: pass
         out.mkdir(parents=True, exist_ok=True)
+        # The manifest is the pack's completion marker: drop it before anything writes into the folder, so a failed full pack cannot
+        # leave a complete-looking pack from an earlier one. --code-only leaves it (the pack step writes it).
+        if not a.code_only:
+            (out / 'pack.tsv').unlink(missing_ok=True)
+            (out / 'pack.tsv.partial').unlink(missing_ok=True)
         # code mods (DESIGN-MODS.md) - a modded variant build's module overrides, applied before the usual missing/ZBIC checks so they see
         # the mod's own files, not the stock dump's. Stock call sites (no --modules/--mod-exefs/--mod-patches) are unaffected: mod_exefs/mod_patches_by_name
         # are then both empty and modules_override is None, so merge_mod_modules returns (mods, srcs) unchanged.
@@ -1580,11 +1585,6 @@ def main():
         print(f'{app:016X} {g.get("name", "?")} version {ver}: {vdir}', flush=True)
         for m, known in unregistered(g, ids).items(): print(f'[RED] {m} build {ids[m]} is none of the profile\'s builds ({", ".join(known)}): build-gated cuts do not apply')
         guest_vulkan_main(g, ids.get('main'))   # a version a guest Vulkan game cannot play stops here, before the rewrite (#2184)
-        # The manifest is the pack's completion marker: drop it before the final pack changes code, pages or overlays, so a failed run cannot
-        # leave a complete-looking pack from an earlier one. --code-only leaves it (the pack step writes it).
-        if not a.code_only:
-            (out / 'pack.tsv').unlink(missing_ok=True)
-            (out / 'pack.tsv.partial').unlink(missing_ok=True)
         if a.keep_code:
             stage('checking the converted code')  # build text in the player's words (0.1.8)
             # each module needs its rewritten code and, written last by the rewrite, its key: a module without the key is a rewrite that did not finish (or one from before keys)

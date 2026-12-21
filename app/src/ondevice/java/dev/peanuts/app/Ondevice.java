@@ -574,7 +574,7 @@ final class Ondevice {
                 } catch (IOException e) {
                     // DumpCheck says what is wrong
                 }
-                f.r = DumpCheck.check(dump, f.existing == null, any);
+                f.r = DumpCheck.check(dump, false, any);   // the 2 GB build space is checked only if a build is really needed, after pack discovery
                 if (f.r.ok() && (packOverride == null || card)) {
                     f.packDir = card ? packOverride : Folders.packFor(a, f.r.dump, f.r.titleId);
                     try {
@@ -588,6 +588,8 @@ final class Ondevice {
                         // no usable pack: the whole job
                     }
                 }
+                // Only a run that will build needs the 2 GB: a fitting computer-made A32 pack is adopted as it is.
+                if (f.r.ok() && f.existing == null && (f.pack == null || f.build != null)) f.r = DumpCheck.check(dump, true, any);
                 h.post(() -> checked(f, start, packOverride, again, card));
             }, "nxpack-check").start();
         }

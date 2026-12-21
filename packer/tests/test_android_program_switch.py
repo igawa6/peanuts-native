@@ -128,6 +128,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('archProgram', d)
         self.assertIn('ARCH_UNKNOWN', d)
         self.assertIn('r.arch32 && f.pack != null && f.build == null', o)
+        self.assertIn('DumpCheck.check(dump, false, any)', o)
+        self.assertIn('f.existing == null && (f.pack == null || f.build != null)', o)
         self.assertIn('static boolean aarch32(File dump, long v)', layout)
         self.assertIn('static boolean aarch32(byte[] head)', pack)
 
