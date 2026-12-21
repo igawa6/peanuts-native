@@ -289,13 +289,14 @@ final class ExitWatch {
                 String likely = LogDigest.likely(v, end.why);
                 FixFinder.Fix fix = FixOffer.find(a, v, rec);   // "Try: <row>" for this end (FixFinder), on the notice and on What it means
                 String text = err != null ? ExitNotice.errorMessage(rec.get("name"), err.player, err.todo, err.id) : ExitNotice.message(rec.get("name"), end.why, likely);
-                AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle(ExitNotice.TITLE).setMessage(text)
+                String siteUid = SiteLink.on() ? SiteLink.uidFor(a, rec.get("title")) : null;
+                boolean site = log != null && SiteSend.offered(siteUid);   // the button below is Share or send: say so
+                AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle(ExitNotice.TITLE).setMessage(site ? ExitNotice.siteWords(text) : text)
                         .setPositiveButton("OK", null);
                 FixOffer.add(a, b, fix, rec);
                 Runnable share = () -> dev.peanuts.ui.BuildLogUi.shareLog(a, rec.get("title"), rec.get("name"), log, () -> a.shareLog(log, dg != null && dg.isFile() ? dg : null));   // asks between this run and the game's build when it has one
                 if (log != null) b.setNeutralButton("Share log", (d, w) -> share.run());
-                String siteUid = SiteLink.on() ? SiteLink.uidFor(a, rec.get("title")) : null;
-                if (log != null && SiteSend.offered(siteUid)) b.setNeutralButton("Share or send", (d, w) -> showing = new dev.peanuts.ui.Sheet(a).setTitle("The log")   // peanuts-native.dev: Send report beside Share log (SiteSend)
+                if (site) b.setNeutralButton("Share or send", (d, w) -> showing = new dev.peanuts.ui.Sheet(a).setTitle("The log")   // peanuts-native.dev: Send report beside Share log (SiteSend)
                         .setItems(new CharSequence[] {"Send report to peanuts-native.dev", "Share log"}, (d2, which) -> {
                             if (which == 1) { share.run(); return; }
                             SiteSend.Draft sd = new SiteSend.Draft();
@@ -304,6 +305,7 @@ final class ExitWatch {
                             sd.game = rec.get("name");
                             sd.kind = "The game closes or crashes";
                             sd.head = "Game stopped: " + text + "\n";
+                            sd.notes = ExitNotice.noteOf(text);   // the notice's first line, so the site page shows why without the log
                             sd.log = log;
                             sd.logName = log.getName();
                             SiteSend.open(a, sd);   // links first when this user is not linked

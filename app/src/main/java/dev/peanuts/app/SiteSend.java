@@ -38,7 +38,7 @@ public final class SiteSend {
 
     /** What a report starts from; the entry point fills what it knows */
     public static final class Draft {
-        public String uid, titleId, game, gameVersion, kind, when, head, logName;
+        public String uid, titleId, game, gameVersion, kind, when, head, logName, notes;   // notes: a start the player can edit
         public File log;
         public Double fps;
         public int rating = 2;   // 1 Won't start, 2 Playable, 3 Perfect: where the choice starts
@@ -160,6 +160,7 @@ public final class SiteSend {
         notes.setHint("Notes: what you did, what you saw");
         notes.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         notes.setMinLines(2);
+        if (d.notes != null) notes.setText(d.notes);
         box.group(notes);
         attach.setChecked(d.log != null || d.head != null);
         box.group(attach);
