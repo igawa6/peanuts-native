@@ -4,7 +4,7 @@
 
 Program 3 of Super Mario 3D All-Stars (`010049900F546000`), update 1.1.4 (v393216). The program is AArch32 (32-bit ARM): `main.npdm` metadata flags `0x002c0004` have bit 0 clear, so the 64-bit instruction flag is unset, and all modules are ELF32 NSO images (`MOD0` dynamic tables with ELF32 `REL` relocations: `ABS32`, `GLOB_DAT`, `RELATIVE` and `JUMP_SLOT`; no `DT_RELA`, no ELF64 modules, no Thumb code measured).
 
-**Status: boots and is playable on an AYN Thor with Turnip through the dedicated AArch32 path.** `nnMain` reaches Hagi's engine initialisation, creates the Vulkan instance, device, surface and swapchain through the AArch32 guest-Vulkan adapter, submits and presents, and reaches gameplay with input. A relaunch can stall intermittently during the second cutscene, and audio drops out in the town square but is present in space; both are recorded under [Remaining issues](#remaining-issues). The profile also records measured identity, modules, build IDs, code census and memory bounds.
+**Status: boots and is playable on an AYN Thor with Turnip through the dedicated AArch32 path.** `nnMain` reaches Hagi's engine initialisation, creates the Vulkan instance, device, surface and swapchain through the AArch32 guest-Vulkan adapter, submits and presents, and reaches gameplay with input. The collection menu's Galaxy tile starts it, and Minus opens the collection's pause page from the pack (`launcher_pause_menu.htdocs`, the Galaxy page with Co-Star Mode) at 60 fps. A relaunch can stall intermittently during the second cutscene, and audio drops out in the town square but is present in space; both are recorded under [Remaining issues](#remaining-issues). The profile also records measured identity, modules, build IDs, code census and memory bounds.
 
 ## Profile and modules
 
@@ -143,7 +143,7 @@ Adapter limits and open decisions: enabling Galaxy requires a `guest_vulkan` row
 - [AArch32 HIPC requests and compound-handle replies need 32-bit descriptor addresses](../../peanuts-docs/reference/arm.md#aarch32-hipc-requests-and-compound-handle-replies-need-32-bit-descriptor-addresses) (descriptor pointer conversion and reply alignment).
 - [AArch32 translated threads need reverse mapping and 32-bit ThreadContext capture](../../peanuts-docs/reference/arm.md#aarch32-translated-threads-need-reverse-mapping-and-32-bit-threadcontext-capture) (pause, SVC wrap and 0x158-byte context).
 - [AArch32 audio layouts must be verified from the AArch32 SDK](../../peanuts-docs/reference/arm.md#aarch32-audio-layouts-must-be-verified-from-the-aarch32-sdk) (`AudioOutBuffer` fields and renderer probes, fail-closed Span).
-- [The surface contract is the VI layer, not the driver's](../../peanuts-docs/reference/rendering.md#the-surface-contract-is-the-vi-layer-not-the-drivers-guest-vulkan): on this path the four AArch32 surface queries still forward the phone driver's answers rather than the VI layer's contract, which the 64-bit adapter answers.
+- [The surface contract is the VI layer, not the driver's](../../peanuts-docs/reference/rendering.md#the-surface-contract-is-the-vi-layer-not-the-drivers-guest-vulkan): the AArch32 surface queries answer the same VI contract as the 64-bit adapter. The image range is 2..8; Hagi asks for exactly 2 and reads a zero maximum literally, and rejects its swapchain before `vkCreateSwapchainKHR` (trap at `main+0x4836f0`) when the range excludes it.
 - [AArch32 guest Vulkan needs the ILP32 adapter and the profile's guest_vulkan row](../../peanuts-docs/reference/arm.md#aarch32-guest-vulkan-needs-the-ilp32-adapter-and-the-profiles-guest_vulkan-row) (99 imports, mapped-memory broker, handle lifecycles and gating).
 
 ## Remaining issues
@@ -240,13 +240,17 @@ still executes it; it is for sites a direct branch reaches, where an observation
 The program boots on update 1.1.4 through the dedicated AArch32 path and reaches playable gameplay on an
 AYN Thor with Turnip: `nnMain` starts, Hagi creates its Vulkan instance, device, surface and swapchain
 through the AArch32 adapter, and presents at 60 fps (1801 frames over 30 s, p50 16.62 ms, p95 17.12 ms).
-The remaining defects are listed under [Remaining issues](#remaining-issues).
+The collection menu starts it from its tile; Minus opens `launcher_pause_menu.htdocs` from the pack's
+`html/html1/html-document` tree with `game=galaxy` and the Co-Star Mode row, and the page takes the
+controller while it shows. The remaining defects are listed under [Remaining issues](#remaining-issues).
 
 ## Tested on
 
 AYN Thor, Android 13 (SDK 33), arm64-v8a; Turnip Adreno Driver T31v2 (27.0.0-T31v2-1.4.368). The pack was
-made from the 1.1.4 collection NUP with `scripts/pack_android32.py --program 3`, and the run used the test
-app. The system driver was not run on this program.
+made from the 1.1.4 collection NUP with `scripts/pack_android32.py --program 3` and carries the program 3
+HTML tree; the run used the test app (build `game/010049900F546003` with the JNI, `WebPause` and VI image
+count fixes). The game reached its title screen and the pause page; the system driver was not run on this
+program.
 
 ## Builds
 
