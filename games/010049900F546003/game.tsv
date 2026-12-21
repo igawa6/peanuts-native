@@ -21,10 +21,9 @@ shader_versions	v393216
 
 # ---- Files ----
 # main, subsdk0 (NintendoSDK_movie) and sdk. subsdk1-4 are GLSLC, nn::pcm, NVIDIA's OpenGL driver and NVIDIA's Vulkan driver,
-# which the host supplies itself. Measured here with all seven loaded: subsdk4 mapped as a guest module and the AArch32 adapter
-# logged vk_icdGetInstanceProcAddr from it as "unsupported Vulkan procedure (installed failing stub)", so main's ICD entry
-# went to a stub while the game still created its instance, device and swapchain through the host's guest Vulkan layer. The
-# three-module list drops that competing driver; whether it changes the frame path is what the next run measures.
+# which the host supplies itself. Loading subsdk4 alongside the AArch32 adapter makes its vk_icdGetInstanceProcAddr an
+# unsupported stub, so the pack leaves it out; the device run reaches Hagi's engine and presents through the host's guest
+# Vulkan layer.
 modules	main subsdk0 sdk
 romfs_marker	hagi.config
 zip_store	.szs:.bfsar:.bfstm:.gcm:.nro:.nrr:.mp4:.png
