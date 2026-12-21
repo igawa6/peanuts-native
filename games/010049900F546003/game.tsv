@@ -28,7 +28,7 @@ modules	main subsdk0 sdk
 romfs_marker	hagi.config
 zip_store	.szs:.bfsar:.bfstm:.gcm:.nro:.nrr:.mp4:.png
 
-# ---- Memory (provisional bounds) ----
+# ---- Memory (AArch32 address-space type 2) ----
 # NPDM address space type 2 (32-bit without alias): Horizon gives a 2 GiB heap region
 # (Heap32Size 1 GiB + the 1 GiB no-alias heap extension), no alias region, and a 2 GiB
 # process memory limit; the native mem_reserve/mem_alias/mem_stack rows are unused by AArch32.

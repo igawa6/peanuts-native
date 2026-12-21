@@ -4,7 +4,7 @@
 
 Program 3 of Super Mario 3D All-Stars (`010049900F546000`), update 1.1.4 (v393216). The program is AArch32 (32-bit ARM): `main.npdm` metadata flags `0x002c0004` have bit 0 clear, so the 64-bit instruction flag is unset, and all modules are ELF32 NSO images (`MOD0` dynamic tables with ELF32 `REL` relocations: `ABS32`, `GLOB_DAT`, `RELATIVE` and `JUMP_SLOT`; no `DT_RELA`, no ELF64 modules, no Thumb code measured).
 
-**Status: boots and is playable on an AYN Thor with Turnip through the dedicated AArch32 path.** `nnMain` reaches Hagi's engine initialisation, creates the Vulkan instance, device, surface and swapchain through the AArch32 guest-Vulkan adapter, submits and presents, and reaches gameplay with input in the bring-up run. The collection menu's Galaxy tile starts it, and Minus opens the collection's pause page from the pack (`launcher_pause_menu.htdocs`, the Galaxy page with Co-Star Mode) at 60 fps. This check reached the title screen and the pause page. A relaunch can stall intermittently during the second cutscene, and audio drops out in the town square but is present in space; both are recorded under [Remaining issues](#remaining-issues). The profile also records measured identity, modules, build IDs, code census and memory bounds.
+**Status: boots and is playable on an AYN Thor with Turnip through the dedicated AArch32 path.** `nnMain` reaches Hagi's engine initialisation, creates the Vulkan instance, device, surface and swapchain through the AArch32 guest-Vulkan adapter, submits and presents, and reaches gameplay with input in the bring-up run. The collection menu's Galaxy tile starts it, and Minus opens the collection's pause page from the pack (`launcher_pause_menu.htdocs`, the Galaxy page with Co-Star Mode) at 60 fps. This check reached the title screen and the pause page. In the bring-up run, a relaunch could stall intermittently during the second cutscene, and audio dropped out in the town square but was present in space; both are recorded under [Remaining issues](#remaining-issues). The profile also records measured identity, modules, build IDs, code census and memory bounds.
 
 ## Profile and modules
 
@@ -80,7 +80,7 @@ The pack loads `main`, `subsdk0` and `sdk`, spanning `0x09000000..0x21520000` (`
 | Mirror | `0xfb000000..0xfe000000` (48 MiB, mapped read-write at runtime init) |
 | Top guard | `0xfe000000..0x100000000` (32 MiB) |
 
-The run reports a 2.00 GiB heap region with 1.52 GiB in use, a 3.21 GB application pool, and the 2 GiB AArch32 process memory limit. The host-blob mirror allocates from the layout's mirror range with 4 KiB alignment and overflow-safe bounds checks, and fails loudly if the region is unavailable or exhausted. The layout check passed non-overlap and bounds checks for small, measured and large module spans. TLS, AUX, stack and alias sizes are fixed; larger AArch32 module sets shrink the heap, and runtime-mapped AArch32 NROs would need a layout pre-scan or module slack (open). The profile's `mem_reserve 0x100000000`, `mem_alias 0x0`, `mem_stack 0x10000000` and `sys_resource 0` are the native rows, unused by the AArch32 layout; `app_pool 0xCD500000` is the application pool.
+The run reports a 2.00 GiB heap region with 1.52 GiB in use, a 3.21 GB application pool, and the 2 GiB AArch32 process memory limit. The host-blob mirror allocates from the layout's mirror range with 4 KiB alignment and overflow-safe bounds checks, and fails loudly if the region is unavailable or exhausted. The layout check passed non-overlap and bounds checks for small, measured and large module spans. TLS, AUX, stack, alias and heap sizes are fixed by the address-space type; larger AArch32 module sets move the stack and heap upward and reduce the remaining guest-window headroom. The profile's `mem_reserve 0x100000000`, `mem_alias 0x0`, `mem_stack 0x10000000` and `sys_resource 0` are the native rows, unused by the AArch32 layout; `app_pool 0xCD500000` is the application pool.
 
 AOT translation (`packer/arm32_xlate.c`) produces `.bin`, `.tr.bin`, `.tr.idx` and `.fixups.tsv` per module. `.tr.idx` carries the `AR32` version 1 header, dense per-word text offsets and optional sorted Thumb `(pc|1, offset)` pairs. Host modules are mapped read-write at 64 KiB-aligned guest bases; translated AArch64 code lives in separate host executable memory with a 16 KiB read-only meta page at `tr_base - 0x4000` holding the guest base. Thumb interworking is implemented even though no Thumb code was measured here, and Thumb fallback traps carry the original Thumb instruction PC rather than a biased block offset. The survey translated one real `main` function at `main+0x45fd1c` (488 bytes, 122 ARM instructions) to 16,384 bytes of AArch64 with 122 lowered and 0 fallback, producing a 504-byte `.tr.idx`. The full modules now run translated on the device.
 
@@ -119,7 +119,7 @@ Mapped memory uses the broker in `vka_a32_host.c`, which installs `map_memory`, 
 
 The profile's `guest_vulkan` row (`game.tsv`, the `main` build ID) enables the AArch32 adapter. The pack loads `main`, `subsdk0` and `sdk`; it does not load `subsdk4`, so the guest's `vk*` imports resolve through the adapter before any guest ICD. The all-module experiment, which mapped `subsdk4` and logged its `vk_icdGetInstanceProcAddr` as an unsupported stub, is not the current configuration.
 
-Verification for the adapter: the synthetic host test passes (`vka_a32_test: PASS (red_logs=20 normal_logs=3)`), also with AddressSanitizer and UndefinedBehaviorSanitizer; `make -C engine/host/tests GAME=010049900F546003 build/t_vka_a32` builds and runs `t_vka_a32` (`PASS (red_logs=22 normal_logs=4)` with the surface fixes); the adapter compiles clean for `aarch64-linux-android21`; the central Android host build succeeds. On the Thor it creates the instance, device, surface and swapchain and presents at approximately 60 fps.
+Verification for the adapter: the synthetic host test passes (`vka_a32_test: PASS (red_logs=20 normal_logs=3)`), also with AddressSanitizer and UndefinedBehaviorSanitizer; `make -C engine/host/tests GAME=010049900F546003 build/t_vka_a32` builds `t_vka_a32`, and `engine/host/tests/build/t_vka_a32` runs it (`PASS (red_logs=22 normal_logs=4)`); the adapter compiles clean for `aarch64-linux-android21`; the central Android host build succeeds. On the Thor it creates the instance, device, surface and swapchain and presents at approximately 60 fps.
 
 Adapter limits: enabling Galaxy requires a `guest_vulkan` row and launcher/pack authorization; `vkCreateComputePipelines` is not in Galaxy's import set; the structure-specific pNext chains above, unknown extension procedures and the mapped-memory synthetic address capacity remain open.
 
@@ -148,11 +148,12 @@ Adapter limits: enabling Galaxy requires a `guest_vulkan` row and launcher/pack 
 
 ## Remaining issues
 
-- **Relaunch stall.** A launch that reaches gameplay can, on a later launch, stop during the second cutscene. The guest does
-  not fault: its frame pacer polls `SleepThread(100 ns)` at `main+0x4a75b0` while RomFS reads and audio continue, and the
-  run has been observed to recover. Which condition the pacer waits on is not yet known.
-- **Town-square audio dropouts.** Audio drops in the town square and is continuous in space. The trigger and the audio path
-  affected are not yet known.
+- **Relaunch stall.** In the bring-up run, a launch that reached gameplay could, on a later launch, stop during the second
+  cutscene. The guest does not fault: its frame pacer polls `SleepThread(100 ns)` at `main+0x4a75b0` and `main+0x4a7b88`
+  while RomFS reads and audio continue. Earlier runs recovered; the latest log (`010049900F546003-20261220-191915.log`) shows
+  the wait for at least 16 s with no fatal trap and no line showing recovery. Which condition the pacer waits on is not yet known.
+- **Town-square audio dropouts.** In the bring-up run, audio dropped in the town square and was continuous in space. The trigger
+  and the audio path affected are not yet known.
 - Guest Vulkan limits: uncovered `pNext` chains (pipeline creation feedback, render-pass multiview and input-attachment
   aspect, tessellation domain origin, extension pipeline state), extension procedures beyond the covered 99 import names, and
   a mapped-memory synthetic address capacity from the layout's gaps (a dedicated guest range would be needed for more).
@@ -170,8 +171,8 @@ Adapter limits: enabling Galaxy requires a `guest_vulkan` row and launcher/pack 
   boundaries would need translator landing pads or single-step).
 - AArch32 AES rounds are translated and checked byte for byte against the ARM operation order; `AESD` is checked for
   translation and operand selection only.
-- Layout: add slack or a pre-scan for runtime-mapped AArch32 NROs, keep BSS sparse and lazily committed, and budget
-  committed memory.
+- Layout: runtime-mapped AArch32 NROs have no reserved slack or layout pre-scan, BSS is not lazily committed, and the
+  committed-memory budget is open.
 - Device validation covers an AYN Thor with Turnip. The system driver has not been validated.
 
 ## Guest Vulkan gate
@@ -212,10 +213,10 @@ still executes it; it is for sites a direct branch reaches, where an observation
 
 AYN Thor, Android 13 (SDK 33), arm64-v8a; Turnip Adreno Driver T31v2 (27.0.0-T31v2-1.4.368). The bring-up
 run reached gameplay at 60 fps. This check started Galaxy from the collection tile and reached the title
-screen and the pause page: 1800 frames over 30 s, p50 16.62 ms, p95 18.12 ms. The pack was made from the
+screen and the pause page: 1800 frames over 30 s, p50 16.62 ms, p95 17.88 ms. The pack was made from the
 1.1.4 collection NUP with `scripts/pack_android32.py --program 3` and carries the program 3 HTML tree (17
-top-level files and 28 HTML files); the run used the test app (build `game/010049900F546003` with the JNI,
-`WebPause` and VI image-count fixes). The system driver was not run on this program.
+top-level files and 28 HTML files); the run used the test app (log
+`010049900F546003-20261220-191915.log`). The system driver was not run on this program.
 
 ## Builds
 
