@@ -59,14 +59,33 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('Log.', read(APP / 'SiteApi.java'), 'the API logs nothing (a token or signature could reach a line)')
 
     def test_entry_points_ask(self):
-        self.assertIn('dev.peanuts.app.SiteSend.can(a, uid)', read(REPO / 'app/src/main/java/dev/peanuts/ingame/PeanutsTab.java'))
-        self.assertIn('SiteSend.can(a, siteUid)', read(APP / 'ExitWatch.java'))
+        tab = read(REPO / 'app/src/main/java/dev/peanuts/ingame/PeanutsTab.java')
+        self.assertIn('dev.peanuts.app.SiteSend.offered(uid)', tab)
+        self.assertIn('dev.peanuts.app.SiteSend.open(a, d);', tab)
+        self.assertIn('SiteSend.offered(siteUid)', read(APP / 'ExitWatch.java'))
+        self.assertIn('SiteSend.open(a, sd);', read(APP / 'ExitWatch.java'))
         self.assertIn('dev.peanuts.app.SiteSend.can(this, dev.peanuts.app.SiteSend.uidFor(this, titleId))', read(REPO / 'app/src/main/java/dev/peanuts/build/BuildService.java'))
         main = read(APP / 'MainActivity.java')
-        self.assertIn('if (!SiteSend.can(this, uid)) return;', main)
+        self.assertIn('if (!SiteSend.offered(uid)) return;', main)
+        self.assertIn('SiteSend.open(this, d)', main)
         self.assertIn('never from the intent', main, 'the build summary comes from the app\'s own history')
         self.assertIn('!SiteSend.takeBuildNonce(this, tid, nonce)', main, 'only the app\'s own notification opens the sheet, once')
         self.assertIn('SiteUpload.kickIfWaiting(this);', main, 'a waiting report goes when the launcher starts')
+
+    def test_not_linked_links_first(self):
+        send, link, main = read(APP / 'SiteSend.java'), read(APP / 'SiteLink.java'), read(APP / 'MainActivity.java')
+        self.assertIn('if (can(a, d.uid)) sheet(a, d);', send, 'a linked user gets the sheet as before')
+        self.assertIn('else SiteLink.link(a, d.uid, LINK_FIRST, () -> { if (!a.isFinishing() && !a.isDestroyed()) sheet(a, d); });', send,
+                      'an unlinked one links, then the sheet opens for the same draft')
+        self.assertIn('"Link this user to peanuts-native.dev to send reports. It takes one sign-in."', send)
+        self.assertIn('static void link(Activity a, String uid, String intro, Runnable done)', link)
+        self.assertIn('UI.post(() -> { d.dismiss(); done.run();', link, 'done runs only when the token came')
+        self.assertNotIn('Link this user to peanuts-native.dev first', main, 'no dead end in Send log')
+        for f in ('SiteReports.java', 'ExitWatch.java', 'MainActivity.java'):
+            self.assertNotIn('SiteSend.sheet(', read(APP / f), f + ' opens Send report through SiteSend.open')
+        self.assertNotIn('SiteSend.sheet(', read(REPO / 'app/src/main/java/dev/peanuts/ingame/PeanutsTab.java'))
+        self.assertIn('fill(c, d);', send, 'game_version and fps are filled before the report is queued')
+        self.assertIn('fill(a, d);', send, 'and before What is sent shows them')
 
     def test_log_limits(self):
         send, up = read(APP / 'SiteSend.java'), read(APP / 'SiteUpload.java')

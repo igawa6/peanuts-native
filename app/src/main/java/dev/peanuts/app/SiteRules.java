@@ -117,6 +117,12 @@ final class SiteRules {
         return 64;
     }
 
+    /** The profile's model: Build.MODEL alone when it already names the maker ("AYN Thor", not "AYN AYN Thor") */
+    static String model(String maker, String model) {
+        String mk = maker == null ? "" : maker.trim(), md = model == null ? "" : model.trim();
+        return mk.isEmpty() || md.toLowerCase(Locale.ROOT).startsWith(mk.toLowerCase(Locale.ROOT)) ? md : (mk + " " + md).trim();
+    }
+
     /** A hash of the profile, the same for the same values in any order: the profile goes to the site again only when it changes */
     static String deviceHash(Map<String, Object> profile) { return hex(sha256(json(new TreeMap<>(profile)).getBytes(StandardCharsets.UTF_8))); }
 
@@ -131,12 +137,57 @@ final class SiteRules {
         m.put("rating", rating);
         put(m, "device_id", deviceId);
         put(m, "game_version", gameVersion);
-        if (fps != null && fps > 0) m.put("fps", Math.round(fps * 10) / 10.0);
+        if (fps != null && fps > 0) m.put("fps", Math.round(fps));
         put(m, "kind", kind); put(m, "when", when); put(m, "often", often); put(m, "regression", regression);
         m.put("notes", notes == null ? "" : notes.trim());
         put(m, "log_id", logId);
         m.put("report_uuid", reportUuid);
         return m;
+    }
+
+    private static final Pattern RUNS = Pattern.compile("\\[nxlaunch\\] game versions: .*; runs (\\d+)(?: \\((.+)\\))?\\s*$");
+
+    /**
+     * game_version: the display version the run log names ("[nxlaunch] game versions: ...; runs 327680 (1.3.0)", RunVersions.game), else the game's NACP
+     * display version, else the version number as the log writes it. The NACP is skipped for a base game run (its control data is the newest update's).
+     * null when nothing is known or it is longer than the site takes (40)
+     */
+    static String gameVersion(String runsLine, String nacp) {
+        java.util.regex.Matcher m = runsLine == null ? null : RUNS.matcher(runsLine.trim());
+        String num = m != null && m.find() ? m.group(1) : null, label = num == null ? null : m.group(2);
+        String v = label != null && !label.equals("base") ? label : num != null && (num.equals("0") || nacp == null || nacp.trim().isEmpty()) ? num : nacp;
+        return v == null || v.trim().isEmpty() || v.trim().length() > 40 ? null : v.trim();
+    }
+
+    /** fps: the run's average, rounded, only for a run of 30 s or more with a sane value (1 to 240); null otherwise */
+    static Double fps(double avg, long playedS) {
+        if (playedS < 30 || Double.isNaN(avg) || avg < 1 || avg > 240) return null;
+        return (double) Math.round(avg);
+    }
+
+    private static final Pattern LOG_NAME = Pattern.compile("([0-9A-Fa-f]{16})-(\\d{8}-\\d{4})\\d{2}\\.log"), SESSION_NAME = Pattern.compile("([0-9A-Fa-f]{16})-(\\d{8}-\\d{4})\\.json");
+
+    /**
+     * The session report (ingame.Session: &lt;title ID&gt;-yyyyMMdd-HHmm.json, named by the session's start) of the run whose log is logName (&lt;title ID&gt;-
+     * yyyyMMdd-HHmmss.log, named when the game starts): the one of that game that started within 3 minutes after the log. null when none
+     */
+    static String sessionOf(String logName, String[] names) {
+        java.util.regex.Matcher l = logName == null ? null : LOG_NAME.matcher(logName);
+        if (l == null || !l.matches() || names == null) return null;
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT);
+        try {
+            long start = f.parse(l.group(2)).getTime(), best = Long.MAX_VALUE;
+            String pick = null;
+            for (String n : names) {
+                java.util.regex.Matcher s = n == null ? null : SESSION_NAME.matcher(n);
+                if (s == null || !s.matches() || !s.group(1).equalsIgnoreCase(l.group(1))) continue;
+                long d = f.parse(s.group(2)).getTime() - start;
+                if (d >= 0 && d <= 3 * 60_000L && d < best) { best = d; pick = n; }
+            }
+            return pick;
+        } catch (java.text.ParseException e) {
+            return null;
+        }
     }
 
     private static void put(Map<String, Object> m, String k, String v) { if (v != null && !v.trim().isEmpty()) m.put(k, v.trim()); }

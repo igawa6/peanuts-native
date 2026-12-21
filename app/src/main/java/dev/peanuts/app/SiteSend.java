@@ -59,8 +59,55 @@ public final class SiteSend {
             "It worked before a game update", "It worked before I changed a setting, the driver or a mod", "I don't know"};
     static final long PREVIEW = 64L << 10, OPTIONS_MS = 3600_000L;
 
-    /** Whether Send report shows for this user: the build has it and the user is linked */
+    /** Whether the sheet opens for this user now: the build has it and the user is linked */
     public static boolean can(Context c, String uid) { return SiteLink.linked(c, uid); }
+
+    /** Whether Send report shows for this user: the build has it and it is a Peanuts user (linked, or open links first) */
+    public static boolean offered(String uid) { return SiteLink.on() && SiteLink.user(uid); }
+
+    static final String LINK_FIRST = "Link this user to peanuts-native.dev to send reports. It takes one sign-in.";
+
+    /**
+     * Send report from an entry point: the sheet for a linked user; an unlinked one goes through the link first and the sheet opens for the same draft once
+     * the token came. A cancelled or failed link sends nothing and opens nothing else
+     */
+    public static void open(Activity a, Draft d) {
+        if (!offered(d.uid) || d.titleId == null) return;
+        if (can(a, d.uid)) sheet(a, d);
+        else SiteLink.link(a, d.uid, LINK_FIRST, () -> { if (!a.isFinishing() && !a.isDestroyed()) sheet(a, d); });
+    }
+
+    /** Fills game_version and fps from the run's own records (SiteRules.gameVersion, SiteRules.fps) where the entry point left them out; off the main thread */
+    static void fill(Context c, Draft d) {
+        if (d.gameVersion == null || d.gameVersion.isEmpty()) {
+            String nacp = null;
+            try { for (Game g : Game.load(c)) if (g.titleId.equalsIgnoreCase(d.titleId)) { nacp = GameMeta.version(new File(g.gameDir)); break; } }
+            catch (RuntimeException e) { Log.w(SiteLink.TAG, "game version: " + e.getClass().getSimpleName()); }
+            d.gameVersion = SiteRules.gameVersion(runsLine(d.log), nacp);
+        }
+        if (d.fps == null && d.log != null) {
+            File dir = dev.peanuts.ingame.Session.dir(c);
+            String s = SiteRules.sessionOf(d.log.getName(), dir.list());
+            if (s != null) try {
+                JSONObject j = new JSONObject(new String(java.nio.file.Files.readAllBytes(new File(dir, s).toPath()), StandardCharsets.UTF_8));
+                d.fps = SiteRules.fps(j.optDouble("fps_avg", -1), j.optLong("played_s", 0));
+            } catch (IOException | JSONException e) {
+                Log.w(SiteLink.TAG, "session report: " + e.getClass().getSimpleName());   // the report goes without its frame rate
+            }
+        }
+    }
+
+    /** The run log's "game versions" line (RunVersions.game, in the log's head), null when there is none */
+    private static String runsLine(File log) {
+        if (log == null || !log.isFile()) return null;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(log), StandardCharsets.UTF_8))) {
+            String l;
+            for (int n = 0; n < 2000 && (l = r.readLine()) != null; n++) if (l.contains("[nxlaunch] game versions: ")) return l;
+        } catch (IOException e) {
+            Log.w(SiteLink.TAG, "run log: " + e.getClass().getSimpleName());
+        }
+        return null;
+    }
 
     /** The user a launcher entry point sends for (SiteLink.uidFor) */
     public static String uidFor(Context c, String titleId) { return SiteLink.uidFor(c, titleId); }
@@ -186,6 +233,7 @@ public final class SiteSend {
 
     /** Writes the job (and the log's copy) into the outbox and wakes the sender; the older jobs dropped to make room */
     static List<String> queue(Context c, Draft d, int rating, String[] picked, String notes, boolean withLog) throws IOException, JSONException {
+        fill(c, d);
         String app = BuildConfig.VERSION_NAME;
         JSONObject report = new JSONObject(SiteRules.json(SiteRules.report(d.titleId.toUpperCase(java.util.Locale.ROOT), app, rating, null, d.gameVersion, d.fps,
                 picked[0], picked[1], picked[2], picked[3], notes, null, UUID.randomUUID().toString())));
@@ -230,9 +278,12 @@ public final class SiteSend {
     /** What is sent: the report's log text after the privacy passes (its last part when it is long) */
     private static void preview(Activity a, Draft d, boolean withLog) {
         new Thread(() -> {
-            StringBuilder t = new StringBuilder("Sent: the game (" + d.titleId + (d.gameVersion == null ? "" : ", " + d.gameVersion) + "), this app's version ("
+            fill(a, d);
+            StringBuilder t = new StringBuilder("Sent: the game (" + d.titleId + (d.gameVersion == null ? "" : ", version " + d.gameVersion) + "), "
+                    + (d.fps == null ? "" : "its frame rate (" + Math.round(d.fps) + " fps on average this run), ") + "this app's version ("
                     + BuildConfig.VERSION_NAME + "), your answers and notes, and this phone as the site keeps it:\n");
-            try { for (Map.Entry<String, Object> e : SiteLink.profile(a).entrySet()) t.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n'); }
+            // soc goes as Android reports it (the site maps it to a name): labelled so the raw id does not look wrong beside the site's
+            try { for (Map.Entry<String, Object> e : SiteLink.profile(a).entrySet()) t.append("  ").append("soc".equals(e.getKey()) ? "chip id" : e.getKey()).append(": ").append(e.getValue()).append('\n'); }
             catch (IOException e) { t.append("  (could not be read)\n"); }
             t.append("  device_name: ").append(android.os.Build.MODEL).append(" (sent when this user linked)\n");
             if (!withLog || (d.log == null && d.head == null)) t.append("\nNo log.");

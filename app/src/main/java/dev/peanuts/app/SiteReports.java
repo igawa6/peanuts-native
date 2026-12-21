@@ -226,7 +226,7 @@ public final class SiteReports extends JobService {
                     sd.rating = 1;
                     sd.log = SiteSend.newestLog(a, sd.titleId);
                     sd.logName = sd.log == null ? null : sd.log.getName();
-                    SiteSend.sheet(a, sd);
+                    SiteSend.open(a, sd);
                 }).setNegativeButton("Not now", null).show();
     }
 

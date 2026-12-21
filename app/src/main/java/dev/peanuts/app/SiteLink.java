@@ -44,7 +44,8 @@ import javax.crypto.spec.GCMParameterSpec;
  * once, shows the code to approve at peanuts-native.dev/link, and polls for the token. The token lives in an AES-GCM record (files/site/&lt;uid&gt;.acct,
  * under a Keystore key; left out of backups by data_extraction_rules.xml); the signing key never leaves the Keystore. Every call with the token is signed
  * (SiteApi). Unlink revokes the token at the site and forgets the key and the record. The phone's profile (model, chip, GPU, driver, Android, RAM class,
- * a random key of this install) goes to the site after the link and whenever it changes. Only the launcher's process links and sends.
+ * a random key of this install) goes to the site after the link and whenever it changes. Send report on an unlinked user starts the link (SiteSend.open);
+ * only SiteUpload sends.
  */
 final class SiteLink {
     private SiteLink() {}
@@ -167,7 +168,7 @@ final class SiteLink {
     static Map<String, Object> profile(Context c) throws IOException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("device_key", deviceKey(c));
-        m.put("model", (Build.MANUFACTURER + " " + Build.MODEL).trim());
+        m.put("model", SiteRules.model(Build.MANUFACTURER, Build.MODEL));
         m.put("soc", (Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL).trim());
         String gpu = GpuGl.name();
         if (gpu != null) m.put("gpu", gpu);
@@ -253,7 +254,7 @@ final class SiteLink {
     /** The row's tap: Unlink when linked, else Link. done runs on the main thread when the state changed */
     static void tap(Activity a, String uid, Runnable done) {
         if (!user(uid)) return;
-        if (!linked(a, uid)) { link(a, uid, done); return; }
+        if (!linked(a, uid)) { link(a, uid, null, done); return; }
         new dev.peanuts.ui.Sheet(a).setTitle("peanuts-native.dev").setMessage(rowText(a, uid) + "." + badgeLine(a, uid) + "\n\nReports you send while this user plays go to that account.")
                 .setPositiveButton("Close", null)
                 .setNegativeButton("Unlink", (d, w) -> new Thread(() -> {
@@ -282,8 +283,9 @@ final class SiteLink {
         return "The site said no (" + r.code + "). Try again later.";
     }
 
-    private static void link(Activity a, String uid, Runnable done) {
-        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage("Asking peanuts-native.dev for a code…").setCancelable(false).show();
+    /** Link: a code from the site, the key, then the code sheet (intro: its first line, or null). done runs on the main thread only once the token came */
+    static void link(Activity a, String uid, String intro, Runnable done) {
+        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage((intro == null ? "" : intro + "\n\n") + "Asking peanuts-native.dev for a code…").setCancelable(false).show();
         new Thread(() -> {
             String err;
             try {
@@ -296,7 +298,7 @@ final class SiteLink {
                     byte[] body = SiteRules.json(proof).getBytes(StandardCharsets.UTF_8);
                     SiteApi.Reply at = api.call("POST", "/api/v1/device/attest", null, null, body, "application/json", null);
                     if (at.code != 200) { forget(a, uid); err = SiteRules.selfRefused(proof.containsKey("self"), at.code, at.error()) ? SiteRules.SELF_REFUSED : why(at); }
-                    else { UI.post(() -> { wait.dismiss(); code(a, uid, s, done); }); return; }
+                    else { UI.post(() -> { wait.dismiss(); code(a, uid, s, intro, done); }); return; }
                 }
             } catch (Exception e) {
                 Log.w(TAG, "link: " + e.getClass().getSimpleName());
@@ -340,8 +342,9 @@ final class SiteLink {
     }
 
     /** The code to approve, big, with Open in browser; polls /device/token at the site's interval until the token comes, the code runs out or Cancel */
-    private static void code(Activity a, String uid, SiteApi.Reply s, Runnable done) {
+    private static void code(Activity a, String uid, SiteApi.Reply s, String intro, Runnable done) {
         dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+        if (intro != null) box.text(intro);
         box.text("On peanuts-native.dev, sign in and enter this code. Open in browser fills it in for you; on another phone or a PC, go to " + s.str("verification_uri") + ".");
         TextView big = box.group(Ui.text(a, s.str("user_code"), 34, R.color.pn_text, 800));
         big.setGravity(Gravity.CENTER);

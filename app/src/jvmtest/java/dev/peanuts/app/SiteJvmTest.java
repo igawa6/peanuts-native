@@ -29,6 +29,7 @@ public final class SiteJvmTest {
         actions();
         device();
         report();
+        autofill();
         scrub();
         sizes();
         options();
@@ -119,10 +120,34 @@ public final class SiteJvmTest {
     private static void report() {
         String j = SiteRules.json(SiteRules.report("0100000000010000", "0.2.0", 2, "", "1.2.1", 29.96, "Black or blank screen", null, " ", null, "a \"b\"\nc",
                 null, "123e4567-e89b-12d3-a456-426614174000"));
-        same("{\"title_id\":\"0100000000010000\",\"app_version\":\"0.2.0\",\"rating\":2,\"game_version\":\"1.2.1\",\"fps\":30.0,\"kind\":\"Black or blank screen\","
+        same("{\"title_id\":\"0100000000010000\",\"app_version\":\"0.2.0\",\"rating\":2,\"game_version\":\"1.2.1\",\"fps\":30,\"kind\":\"Black or blank screen\","
                 + "\"notes\":\"a \\\"b\\\"\\nc\",\"report_uuid\":\"123e4567-e89b-12d3-a456-426614174000\"}", j, "report JSON");
         Object back = Json.parse(j);
         check(back instanceof Map && ((Map<?, ?>) back).get("rating").equals(2L), "reads back");
+    }
+
+    private static void autofill() {
+        same("AYN Thor", SiteRules.model("AYN", "AYN Thor"), "the maker once");
+        same("Ayn THOR", SiteRules.model("AYN", "Ayn THOR"), "any case");
+        same("OnePlus CPH2581", SiteRules.model("OnePlus", "CPH2581"), "maker and model");
+        same("Pixel 8", SiteRules.model("", "Pixel 8"), "no maker");
+        same(60.0, SiteRules.fps(59.6, 120), "rounded");
+        same(null, SiteRules.fps(59.6, 29), "a run under 30 s");
+        same(null, SiteRules.fps(0.4, 300), "too low");
+        same(null, SiteRules.fps(300, 300), "too high");
+        same(null, SiteRules.fps(-1, 300), "none recorded");
+        String runs = "[nxlaunch] game versions: base, update 327680 (1.3.0); runs 327680 (1.3.0)";
+        same("1.3.0", SiteRules.gameVersion("12:00:01 I " + runs, "1.4.0"), "the log's display version first");
+        same("1.4.0", SiteRules.gameVersion("[nxlaunch] game versions: base, update 393216; runs 393216", "1.4.0"), "else the NACP's");
+        same("393216", SiteRules.gameVersion("[nxlaunch] game versions: base, update 393216; runs 393216", null), "else the number");
+        same("0", SiteRules.gameVersion("[nxlaunch] game versions: base, update 393216; runs 0 (base)", "1.4.0"), "a base run never takes the update's NACP");
+        same("1.4.0", SiteRules.gameVersion(null, "1.4.0"), "no log line");
+        same(null, SiteRules.gameVersion(null, null), "nothing known");
+        String[] names = {"0100000000010000-20261221-1000.json", "0100000000010000-20261221-1031.json", "0100000000010000-20261221-1033.json",
+                "0100000000020000-20261221-1030.json", "latest.json", "0100000000010000-20261221-1031.txt"};
+        same("0100000000010000-20261221-1031.json", SiteRules.sessionOf("0100000000010000-20261221-103045.log", names), "the run's own session");
+        same(null, SiteRules.sessionOf("0100000000010000-20261221-110000.log", names), "no session for that run");
+        same(null, SiteRules.sessionOf("build-0100000000010000.log", names), "a build log has none");
     }
 
     private static void scrub() {

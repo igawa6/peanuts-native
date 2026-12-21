@@ -1831,7 +1831,7 @@ public final class MainActivity extends Activity {
         i.removeExtra(SITE_SEND_NONCE);
         if (!SiteLink.on() || !tid.matches("[0-9A-Fa-f]{16}") || !SiteSend.takeBuildNonce(this, tid, nonce)) return;   // only this app's own notification, once
         String uid = SiteLink.uidFor(this, tid);
-        if (!SiteSend.can(this, uid)) return;
+        if (!SiteSend.offered(uid)) return;
         SiteSend.Draft d = new SiteSend.Draft();
         d.uid = uid;
         d.titleId = tid;
@@ -1845,12 +1845,11 @@ public final class MainActivity extends Activity {
         File log = dev.peanuts.build.BuildLog.file(dev.peanuts.build.BuildLogShare.dir(this), tid);
         d.log = log.isFile() ? log : null;
         d.logName = "build-" + tid.toUpperCase(java.util.Locale.ROOT) + ".log";
-        getWindow().getDecorView().post(() -> SiteSend.sheet(this, d));
+        getWindow().getDecorView().post(() -> SiteSend.open(this, d));
     }
 
-    /** Settings' Send log: a report about the newest run's game, with its log (SiteSend) */
+    /** Settings' Send log: a report about the newest run's game, with its log (SiteSend); an unlinked user links first (SiteSend.open) */
     private void sendLog(String uid) {
-        if (!SiteSend.can(this, uid)) { error("Link this user to peanuts-native.dev first: Settings, App, Account."); return; }
         File log = LogProvider.newest(this);
         String tid = log == null ? null : log.getName().replaceFirst("-.*", "");
         if (tid == null || !tid.matches("[0-9A-Fa-f]{16}")) { error("There is no log of a game run yet. Play the game, then send the report."); return; }
@@ -1859,7 +1858,7 @@ public final class MainActivity extends Activity {
         d.titleId = tid;
         d.log = log;
         d.logName = log.getName();
-        SiteSend.sheet(this, d);
+        SiteSend.open(this, d);
     }
 
     void error(String msg) { new dev.peanuts.ui.Sheet(this).setMessage(msg).setPositiveButton("OK", null).show(); }
