@@ -419,22 +419,22 @@ static char *jbytes_text(JNIEnv *env, jbyteArray a, size_t *n) {   // UTF-8 byte
     if (n) *n = (size_t)len;
     return b;
 }
-JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_webMessage(JNIEnv *env, jclass cls, jbyteArray msg) {
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_webMessage(JNIEnv *env, jclass cls, jbyteArray msg) {
     (void)cls; size_t n = 0; char *b = jbytes_text(env, msg, &n);
     if (b && nxhost_web_message) nxhost_web_message(b, n);
     free(b);
 }
-JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_webEnded(JNIEnv *env, jclass cls, jint reason, jbyteArray url) {
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_webEnded(JNIEnv *env, jclass cls, jint reason, jbyteArray url) {
     (void)cls; char *b = jbytes_text(env, url, NULL);
     if (nxhost_web_ended) nxhost_web_ended((uint32_t)reason, b);
     free(b);
 }
-JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_webFailed(JNIEnv *env, jclass cls, jbyteArray why) {
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_webFailed(JNIEnv *env, jclass cls, jbyteArray why) {
     (void)cls; char *b = jbytes_text(env, why, NULL);
     if (nxhost_web_failed) nxhost_web_failed(b ? b : "?");
     free(b);
 }
-JNIEXPORT jbyteArray JNICALL Java_dev_nxnative_android_Native_ctrlState(JNIEnv *env, jclass cls) {   // UTF-8: the game's texts may hold any character
+JNIEXPORT jbyteArray JNICALL Java_dev_peanuts_app_Native_ctrlState(JNIEnv *env, jclass cls) {   // UTF-8: the game's texts may hold any character
     (void)cls; char buf[2048] = "closed\n";
     if (nxhost_ctrl_state) nxhost_ctrl_state(buf, sizeof buf);
     return jbytes(env, buf);

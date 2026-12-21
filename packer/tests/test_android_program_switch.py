@@ -45,6 +45,12 @@ class Wiring(unittest.TestCase):
         self.assertIn('exec_program_setup(env);', n)
         self.assertIn('exit_append("state=stopped\\n", 14);', n)
 
+    def test_jni_names_match_the_native_class(self):
+        n = JNI.read_text(encoding='utf-8')
+        self.assertNotIn('Java_dev_nxnative_android_Native_', n)
+        for m in ('webMessage', 'webEnded', 'webFailed', 'ctrlState'):
+            self.assertIn(f'Java_dev_peanuts_app_Native_{m}', n)
+
     def test_game_activity_pack_html_root(self):
         g = (JAVA / 'GameActivity.java').read_text(encoding='utf-8')
         self.assertIn('new File(packDir.getCanonicalFile(), "html")', g)
