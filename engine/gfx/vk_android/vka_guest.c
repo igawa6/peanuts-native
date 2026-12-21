@@ -941,12 +941,13 @@ static int guest_pool_mul(void) {
 }
 static PFN_vkCreateDescriptorPool real_cdp;
 static VkResult guest_vkCreateDescriptorPool(VkDevice d, const VkDescriptorPoolCreateInfo *ci, const VkAllocationCallbacks *a, VkDescriptorPool *p) {
+    (void)a;   // the guest's allocator never reaches the driver, as NA_CREATE does for every create
     if (!real_cdp) real_cdp = (PFN_vkCreateDescriptorPool)dlsym(loader, "vkCreateDescriptorPool");
     if (!real_cdp) return VK_ERROR_INITIALIZATION_FAILED;
     unsigned mul = (unsigned)guest_pool_mul();
-    if (mul == 1 || !ci) return real_cdp(d, ci, a, p);
+    if (mul == 1 || !ci) return real_cdp(d, ci, NULL, p);
     VkDescriptorPoolSize *ps = ci->poolSizeCount ? calloc(ci->poolSizeCount, sizeof *ps) : NULL;
-    if (ci->poolSizeCount && !ps) return real_cdp(d, ci, a, p);
+    if (ci->poolSizeCount && !ps) return real_cdp(d, ci, NULL, p);
     for (uint32_t i = 0; i < ci->poolSizeCount; i++) {
         ps[i] = ci->pPoolSizes[i];
         ps[i].descriptorCount = ps[i].descriptorCount > (1u << 26) / mul ? (1u << 26) : ps[i].descriptorCount * mul;
@@ -954,7 +955,7 @@ static VkResult guest_vkCreateDescriptorPool(VkDevice d, const VkDescriptorPoolC
     VkDescriptorPoolCreateInfo big = *ci;
     big.pPoolSizes = ps;
     if (big.maxSets && big.maxSets <= (1u << 20) / mul) big.maxSets *= mul;
-    VkResult r = real_cdp(d, &big, a, p);
+    VkResult r = real_cdp(d, &big, NULL, p);
     VLOG("guest vkCreateDescriptorPool: maxSets %u -> %u, sizes x%u (%d)", ci->maxSets, big.maxSets, mul, r);
     free(ps);
     return r;
