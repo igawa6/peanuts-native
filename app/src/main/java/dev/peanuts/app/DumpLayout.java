@@ -560,36 +560,39 @@ public final class DumpLayout {   // the library previews the same snapshot as P
         return Pack.programId(n.read(x, -1), dump.getName() + ":" + sel + "/exefs/main.npdm");
     }
 
-    /** Whether a version's main.npdm says AArch32 (Pack.aarch32); false when it cannot be read */
-    static boolean aarch32(File dump, long v) {
+    /** A version's architecture (Pack.ARCH_*); UNKNOWN when its main.npdm cannot be read */
+    static int arch(File dump, long v) {
         try {
             if (!Nup.isNup(dump)) {
                 try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(path(dump, v, "exefs/main.npdm"), "r")) {
                     byte[] h = new byte[0x14];
                     r.readFully(h);
-                    return Pack.aarch32(h);
+                    return Pack.arch(h);
                 }
             }
             Nup n = Nup.open(dump);
             String sel = selector(dump, v, false);
             Nup.Pkg p = n.find(sel);
             Nup.Node x = p == null ? null : n.lookup(p, "exefs/main.npdm");
-            return x != null && !x.dir && Pack.aarch32(n.read(x, 0x14));
+            return x != null && !x.dir ? Pack.arch(n.read(x, 0x14)) : Pack.ARCH_UNKNOWN;
         } catch (IOException | RuntimeException e) {
-            return false;
+            return Pack.ARCH_UNKNOWN;
         }
     }
 
-    /** Whether program n of a .nup or folder dump says AArch32; false when it cannot be read */
-    static boolean aarch32Program(File dump, int program) {
+    /** Whether a version's main.npdm says AArch32; false when it cannot be read */
+    static boolean aarch32(File dump, long v) { return arch(dump, v) == Pack.ARCH_A32; }
+
+    /** Program n's architecture (Pack.ARCH_*); UNKNOWN when its main.npdm cannot be read */
+    static int archProgram(File dump, int program) {
         try {
             if (!Nup.isNup(dump)) {
                 File d = programDir(dump, program);
-                if (d == null) return false;
+                if (d == null) return Pack.ARCH_UNKNOWN;
                 try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(new File(d, "exefs/main.npdm"), "r")) {
                     byte[] h = new byte[0x14];
                     r.readFully(h);
-                    return Pack.aarch32(h);
+                    return Pack.arch(h);
                 }
             }
             Nup n = Nup.open(dump);
@@ -599,11 +602,14 @@ public final class DumpLayout {   // the library previews the same snapshot as P
                 Nup.Pkg b = n.find("program/" + program + "/base");
                 x = b == null ? null : n.lookup(b, "exefs/main.npdm");
             }
-            return x != null && !x.dir && Pack.aarch32(n.read(x, 0x14));
+            return x != null && !x.dir ? Pack.arch(n.read(x, 0x14)) : Pack.ARCH_UNKNOWN;
         } catch (IOException | RuntimeException e) {
-            return false;
+            return Pack.ARCH_UNKNOWN;
         }
     }
+
+    /** Whether program n of a .nup or folder dump says AArch32; false when it cannot be read */
+    static boolean aarch32Program(File dump, int program) { return archProgram(dump, program) == Pack.ARCH_A32; }
 
     /** A version's main build ID (32 hex digits, lower case), null when it cannot be read */
     static String mainBuild(File dump, long v) {

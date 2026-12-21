@@ -19,10 +19,10 @@ final class ProgramPlan {
         return BUILD;
     }
 
-    /** The Prepare flow: adopt a fitting pack, refuse code work that needs a computer, or start the job */
+    /** The Prepare flow: adopt a fitting pack first, even over an older job; otherwise refuse code work that needs a computer, or start the job */
     static int prepare(boolean arch32, boolean hasUsablePack, boolean needsCode, boolean hasExistingJob) {
-        if (arch32 && (hasExistingJob || needsCode || !hasUsablePack)) return EXTERNAL;
         if (hasUsablePack && !needsCode) return ADOPT;
+        if (arch32 && (hasExistingJob || needsCode || !hasUsablePack)) return EXTERNAL;
         return BUILD;
     }
 }

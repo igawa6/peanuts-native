@@ -251,9 +251,12 @@ public final class PackService extends Service {
         // A sticky restart (no intent: the process was killed) resumes only a job that was running; a start resumes one that is not done
         // a sticky restart also resumes a job the policy paused (heat, battery: PackPolicy.resumesAfterRestart), which waits in the pause again
         boolean go = check || !checkAsked && j != null && (intent == null ? PackPolicy.resumesAfterRestart(j.state(), j.reason()) : !"done".equals(j.state()) || j.apkChanged());   // check ||, !checkAsked: a check's start never runs a job (an app update's job waits for the user)
-        if (go && aarch32Job(j)) {
-            stepLog(j, "this program is 32-bit ARM: its pack must be made on a computer; not building it");
-            Log.w(TAG, "job " + j.titleId() + " is a 32-bit ARM program: its pack must be made on a computer; not building it");
+        int arch = go ? jobArch(j) : Pack.ARCH_A64;
+        if (go && arch != Pack.ARCH_A64) {
+            String why = arch == Pack.ARCH_A32 ? "this program is 32-bit ARM: its pack must be made on a computer"
+                    : "the program's main.npdm cannot be read, so its architecture is unknown";
+            stepLog(j, why + "; not building it");
+            Log.w(TAG, "job " + j.titleId() + ": " + why + "; not building it");
             if (intent != null) startForeground(j);
             if (worker == null && afterShortTool.isEmpty()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId); }
             return START_NOT_STICKY;
@@ -860,13 +863,13 @@ public final class PackService extends Service {
         stopSelf();
     }
 
-    /** Whether this job would convert 32-bit ARM code, which this app cannot do on the phone: its pack comes from a computer */
-    private boolean aarch32Job(Job j) {
-        if (j == null) return false;
+    /** The architecture this job would convert: AArch32 and unknown are both refused, since the phone cannot build either */
+    private int jobArch(Job j) {
+        if (j == null) return Pack.ARCH_UNKNOWN;
         try {
-            return j.program() > 0 ? DumpLayout.aarch32Program(j.dump(), j.program()) : DumpLayout.aarch32(j.dump(), j.version());
+            return j.program() > 0 ? DumpLayout.archProgram(j.dump(), j.program()) : DumpLayout.arch(j.dump(), j.version());
         } catch (RuntimeException e) {
-            return false;
+            return Pack.ARCH_UNKNOWN;
         }
     }
 

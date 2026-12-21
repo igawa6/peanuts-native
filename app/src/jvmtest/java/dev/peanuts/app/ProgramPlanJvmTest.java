@@ -21,6 +21,7 @@ public final class ProgramPlanJvmTest {
         check(ProgramPlan.prepare(true, true, false, false) == ProgramPlan.ADOPT, "prepare: A32 with a fitting pack adopts");
         check(ProgramPlan.prepare(true, true, true, false) == ProgramPlan.EXTERNAL, "prepare: A32 code work needs a computer");
         check(ProgramPlan.prepare(true, false, false, false) == ProgramPlan.EXTERNAL, "prepare: A32 without a pack needs a computer");
-        check(ProgramPlan.prepare(true, true, false, true) == ProgramPlan.EXTERNAL, "prepare: an old A32 job is refused");
+        check(ProgramPlan.prepare(true, true, false, true) == ProgramPlan.ADOPT, "prepare: a fitting A32 pack wins over an old job");
+        check(ProgramPlan.prepare(true, true, true, true) == ProgramPlan.EXTERNAL, "prepare: an old A32 job that needs code work is refused");
     }
 }

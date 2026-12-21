@@ -186,7 +186,10 @@ public final class NupJvmTest {
         File file = pack(repo, d, new File(t, "multi.nup"), "python3", true);
         Nup x = Nup.open(file);
         byte[] a64 = npdm(id, 0); a64[0xC] = 1;
+        check(Pack.arch(a64) == Pack.ARCH_A64 && Pack.arch(npdm(id, 0)) == Pack.ARCH_A32, "Pack.arch: the 64-bit instruction flag");
         check(!Pack.aarch32(a64) && Pack.aarch32(npdm(id, 0)), "Pack.aarch32: the 64-bit instruction flag");
+        check(Pack.arch(new byte[0x14]) == Pack.ARCH_UNKNOWN && Pack.arch(new byte[4]) == Pack.ARCH_UNKNOWN,
+                "Pack.arch: a non-META and a short head are unknown");
         check(!Pack.aarch32(new byte[0x14]) && !Pack.aarch32(new byte[4]), "Pack.aarch32: a non-META and a short head are not AArch32");
         check(!DumpLayout.aarch32Program(file, 2) && DumpLayout.aarch32Program(file, 3), "DumpLayout: program 2 is AArch64, program 3 AArch32");
         check(x.packages.size() == 8, "multi: 8 packages, not " + x.packages.size());

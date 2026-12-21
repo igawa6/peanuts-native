@@ -64,7 +64,13 @@ final class DumpCheck {
             r.error = "The game files cannot be read."; r.detail = String.valueOf(e.getMessage()); return r;
         }
         if (Profile.of(r.titleId) == null) { r.error = "This app has no profile for program " + n + " (" + r.titleId + ")."; return r; }
-        r.arch32 = DumpLayout.aarch32Program(dump, n);
+        int arch = DumpLayout.archProgram(dump, n);
+        if (arch == Pack.ARCH_UNKNOWN) {
+            r.error = "The program's main.npdm cannot be read, so the app cannot tell whether it may build it. Dump the game again.";   // build text in the player's words (0.1.8)
+            r.detail = dump + ": program " + n + " has no readable exefs/main.npdm";
+            return r;
+        }
+        r.arch32 = arch == Pack.ARCH_A32;
         r.error = space(r, needFree);
         return r;
     }

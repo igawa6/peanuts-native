@@ -386,11 +386,16 @@ final class Pack {
         }
     }
 
-    /** Whether a main.npdm's META header says AArch32: the 64-bit instruction flag (bit 0 at 0xC) clear. A short or non-META head is not AArch32 */
-    static boolean aarch32(byte[] head) {
-        return head != null && head.length >= 0x14 && head[0] == 'M' && head[1] == 'E' && head[2] == 'T' && head[3] == 'A'
-                && (head[0xC] & 1) == 0;
+    static final int ARCH_UNKNOWN = -1, ARCH_A64 = 0, ARCH_A32 = 1;
+
+    /** A main.npdm's architecture from its META header: AArch32 when the 64-bit instruction flag (bit 0 at 0xC) is clear, AArch64 when set, UNKNOWN when the head is short or not META */
+    static int arch(byte[] head) {
+        if (head == null || head.length < 0x14 || head[0] != 'M' || head[1] != 'E' || head[2] != 'T' || head[3] != 'A') return ARCH_UNKNOWN;
+        return (head[0xC] & 1) == 0 ? ARCH_A32 : ARCH_A64;
     }
+
+    /** Whether a main.npdm's META header says AArch32 (a short or non-META head is not AArch32) */
+    static boolean aarch32(byte[] head) { return arch(head) == ARCH_A32; }
 
     /** The same, of a main.npdm's bytes (a .nup's: Nup.programId); name says which in an error */
     static String programId(byte[] npdm, String name) throws IOException {

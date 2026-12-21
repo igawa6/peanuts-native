@@ -601,6 +601,15 @@ final class Ondevice {
                 show();
                 return;
             }
+            // An A32 pack that fits is adopted before any older job is resumed: the job cannot repair it, and the pack is playable as it is.
+            if (r.arch32 && f.pack != null && f.build == null) {
+                String lp = PackCheck.shaders(f.packDir, r.titleId);
+                boolean kitChanged = dev.peanuts.build.PnkStore.changedSince(a, r.titleId, f.packDir);
+                boolean code = again && !Boolean.TRUE.equals(f.code) || kitChanged, shaders = lp != null || kitChanged;
+                if (!code && !shaders) { adopt(r, f.packDir, false, false); return; }
+                externalPack(r, card, start, f.existing != null);
+                return;
+            }
             // A job in progress for this dump is resumed
             if (f.existing != null) {
                 try {
