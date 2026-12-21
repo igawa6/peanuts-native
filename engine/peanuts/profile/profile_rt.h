@@ -103,6 +103,7 @@ typedef struct {
     uint32_t sparse_plain_all;   // profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_sync.c vka_tex_mirror_mip)
     uint32_t baseline;   // game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
     uint32_t address_space;   // game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)
+    uint32_t addr_space;   // game.tsv addr_space, the AArch32 NPDM address space type: 0 = 32-bit, 2 = 32-bit without alias (hle_svc.c process memory cap, hle_arm32.c layout)
     uint32_t ikb_appear_delay;   // game.tsv ikb_appear_delay (hle_swkbd.c h_ikb_Appear)
     uint32_t ikb_word_guard;   // game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)
     uint32_t audio_clock_own;   // game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)

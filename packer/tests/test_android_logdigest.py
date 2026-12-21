@@ -126,7 +126,7 @@ class LauncherDigest(unittest.TestCase):
         self.assertIn('It stopped before stage 6.', py['-- verdict'][1])
 
     def test_many_groups_keys_and_paths(self):
-        lines = start() + [f'[dm] [RED] svc: unknown thing kind{chr(97 + i)} at /storage/emulated/0/Android/data/dev.nxnative.android/files/x{i}' for i in range(20)]
+        lines = start() + [f'[dm] [RED] svc: unknown thing kind{chr(97 + i)} at /storage/emulated/0/Android/data/dev.peanuts.app/files/x{i}' for i in range(20)]
         lines += ['title_key = 0123456789abcdef0123456789abcdef', '[dm] [RED] ' + 'long line ' * 40, '[dm] [RED] naïve ünïcode ' + 'é' * 300]
         py, _ = self.same(lines, RUN, 1, 0)
         self.assertIn('  +7 more groups', py['-- [RED] / error lines'])
@@ -142,7 +142,7 @@ class LauncherDigest(unittest.TestCase):
         self.assertTrue(py['== log digest'][0].startswith(f'== log digest: {TID}-20261109-101010.log ({3000 + len(end)} lines'))
         self.assertEqual(v[1], 'crash-segv')
 
-    ADV = ['[nxlaunch] [adv] DM_VK_PIPELINE_CACHE=0 (Advanced, game)', '[nxlaunch] [adv] DM_FOO=/storage/emulated/0/Android/data/dev.nxnative.android/files/x (env.txt)',
+    ADV = ['[nxlaunch] [adv] DM_VK_PIPELINE_CACHE=0 (Advanced, game)', '[nxlaunch] [adv] DM_FOO=/storage/emulated/0/Android/data/dev.peanuts.app/files/x (env.txt)',
            '[nxlaunch] [adv] DM_SAVE=<path> (Extra environment)']
 
     def test_adv_block(self):
@@ -265,8 +265,8 @@ class LauncherDigest(unittest.TestCase):
 
     def test_redact_is_the_tools(self):
         # construct the synthetic home path so the publish scan can distinguish this redaction fixture.
-        lines = ['[dm] [RED] at 0x7a8d5de3b0 in /system/lib64/libc.so', '/storage/emulated/0/Android/data/dev.nxnative.android/files/logs/a.log', '/data/user/0/dev.x/cache/y',
-                 '/data/app/~~a==/dev.nxnative.android-b==/base.apk', '/sdcard/Switch2/x', '/storage/1234-ABCD/g', '/'.join(('', 'home', 'someone', 'x')), 'abc' * 80,
+        lines = ['[dm] [RED] at 0x7a8d5de3b0 in /system/lib64/libc.so', '/storage/emulated/0/Android/data/dev.peanuts.app/files/logs/a.log', '/data/user/0/dev.x/cache/y',
+                 '/data/app/~~a==/dev.peanuts.app-b==/base.apk', '/sdcard/Switch2/x', '/storage/1234-ABCD/g', '/'.join(('', 'home', 'someone', 'x')), 'abc' * 80,
                  'f' * 40, 'é' * 250]
         out = self.java('redact', self.file('\n'.join(lines))).split('\n')
         self.assertEqual(out[:len(lines)], [L.redact(x) for x in lines])

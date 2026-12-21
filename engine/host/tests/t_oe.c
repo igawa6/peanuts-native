@@ -12,6 +12,7 @@ uint64_t now_ns(void) { return 0; }
 void dm_audio_suspend(int on) { (void)on; }   // stubs for the bg item of DM_OE_SCRIPT (hle_audio.c / hle_os.c / nvn_present.c)
 void guest_clock_freeze_for(int reason, int on) { (void)reason; (void)on; }
 void dm_gfx_suspend(int on) { (void)on; }
+void dm_host_shutdown(const char *why) { (void)why; }   // hle_lifecycle.c: oe::ExecuteProgram ends the program through it (not called by these tests)
 // The notification event (hle_thread.c binds a kernel event): the unit test only tracks whether it is signalled
 static int ev_bound, ev_sig, defres_sig;   // defres_sig: signals of any other event (the default display resolution change event)
 void hle_bind_system_event(void *g, int autoclear) { (void)autoclear; if (g == g_mq_ev) ev_bound = 1; }
@@ -72,7 +73,7 @@ static int exec_refuse(void *ctx, int index, const void *param, size_t size) { (
 static _Atomic int exec_asked_slow;
 static int exec_refuse_slow(void *ctx, int index, const void *param, size_t size) { (void)ctx; (void)index; (void)param; (void)size; exec_asked_slow++; usleep(300000); return 0; }
 static void *exec_second_caller(void *arg) { (void)arg; usleep(100000); h_oe_ExecProgram(2, NULL, 0); return NULL; }
-// TryPopLaunchParameter in a child process (the popped flag is per process): DM_LAUNCH_PARAM=val, a buffer of cap bytes; returns "<ok>:<size>:<second ok>:<second size>"
+// TryPopLaunchParameter in a child process (the popped flag is per process): DM_LAUNCH_PARAM=val, a buffer of cap bytes; returns 1 when the expected outcome held
 static int pop_child(const char *val, size_t cap, const void *want, size_t want_n) {
     fflush(stdout); pid_t p = fork(); if (p < 0) return 0;
     if (!p) {
@@ -275,10 +276,20 @@ int main(void) {
       close(pf[1]); char got[128] = {0}; ssize_t rn = read(pf[0], got, sizeof got - 1); close(pf[0]);
       int st = 0; waitpid(p, &st, 0);
       CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0 && rn == 10 && !memcmp(got, "1:6:/back\0", 10), "accepted ExecuteProgram: the launcher gets (1, the 6 bytes), the process exits 0"); }
+    { int pf[2]; CHECK(pipe(pf) == 0, "pipe for dm_program_return");
+      fflush(stdout); pid_t p = fork();
+      if (!p) { close(pf[0]); exec_pipe_fd = pf[1]; nxhost_exec_program_callback(exec_accept, NULL); dm_program_return(0); _exit(2); }
+      close(pf[1]); char got[128] = {0}; ssize_t rn = read(pf[0], got, sizeof got - 1); close(pf[0]);
+      int st = 0; waitpid(p, &st, 0);
+      CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0 && rn == 4 && !memcmp(got, "0:0:", 4), "dm_program_return(0): the launcher gets program 0 with no parameter, the process exits 0"); }
     { fflush(stdout); pid_t p = fork();
       if (!p) { nxhost_exec_program_callback(exec_refuse, NULL); h_oe_ExecProgram(1, NULL, 0); h_oe_ExecProgram(2, NULL, 0); h_oe_ExecProgram(16, NULL, 0); _exit(exec_asked == 2 ? 3 : 1); }
       int st = 0; waitpid(p, &st, 0);
       CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 3, "refused ExecuteProgram returns to the game, a later one is asked again, index 16 is never asked"); }
+    { fflush(stdout); pid_t p = fork();
+      if (!p) { static uint8_t big[4097]; nxhost_exec_program_callback(exec_refuse, NULL); h_oe_ExecProgram(1, big, sizeof big); _exit(exec_asked == 0 ? 3 : 1); }
+      int st = 0; waitpid(p, &st, 0);
+      CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 3, "ExecuteProgram with a parameter longer than 4096 bytes is refused without asking the launcher"); }
     { fflush(stdout); pid_t p = fork();
       if (!p) { alarm(5); nxhost_exec_program_callback(exec_refuse_slow, NULL); pthread_t th; if (pthread_create(&th, NULL, exec_second_caller, NULL)) _exit(1);
                 h_oe_ExecProgram(1, NULL, 0); pthread_join(th, NULL); _exit(exec_asked_slow == 1 ? 5 : 1); }

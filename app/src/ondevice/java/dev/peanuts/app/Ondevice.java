@@ -449,9 +449,12 @@ final class Ondevice {
             return null;
         }
 
-        /** Whether the list has this job's game with its pack */
+        /** Whether the list has this job's game with its pack; for program n > 0, the application's card of the same game files is the one card (NUP.md, Programs) */
         boolean listed(Job j) {
-            for (Game g : Game.load(a)) if (GameList.samePath(g.gameDir, j.dump().getPath()) && GameList.samePath(g.packDir, j.pack().getPath())) return true;
+            for (Game g : Game.load(a)) {
+                if (!GameList.samePath(g.gameDir, j.dump().getPath())) continue;
+                if (j.program() > 0 || GameList.samePath(g.packDir, j.pack().getPath())) return true;
+            }
             return false;
         }
 
@@ -484,7 +487,13 @@ final class Ondevice {
                     DumpCheck.Result pr = DumpCheck.checkProgram(r.dump, q, true);
                     if (!pr.ok()) continue;
                     File own = AppStorage.pack(c, pr.titleId), beside = new File(r.dump.getAbsoluteFile().getParentFile(), pr.titleId + "-work/android-pack");
-                    if (new File(own, "pack.tsv").isFile() || new File(beside, "pack.tsv").isFile()) continue;
+                    boolean hasPack = new File(own, "pack.tsv").isFile() || new File(beside, "pack.tsv").isFile();
+                    int action = ProgramPlan.queue(true, pr.arch32, hasPack);
+                    if (action == ProgramPlan.EXTERNAL) {
+                        android.util.Log.w("Ondevice", "program " + q + " (" + pr.titleId + ") is 32-bit ARM: its pack must be made on a computer; skipped");
+                        continue;
+                    }
+                    if (action != ProgramPlan.BUILD || hasPack) continue;
                     Job j = Job.createProgram(pr, q, own);
                     j.save();
                     return j;
@@ -565,7 +574,7 @@ final class Ondevice {
                 } catch (IOException e) {
                     // DumpCheck says what is wrong
                 }
-                f.r = DumpCheck.check(dump, f.existing == null, any);
+                f.r = DumpCheck.check(dump, false, any);   // the 2 GB build space is checked only if a build is really needed, after pack discovery
                 if (f.r.ok() && (packOverride == null || card)) {
                     f.packDir = card ? packOverride : Folders.packFor(a, f.r.dump, f.r.titleId);
                     try {
@@ -579,6 +588,8 @@ final class Ondevice {
                         // no usable pack: the whole job
                     }
                 }
+                // Only a run that will build needs the 2 GB: a fitting computer-made A32 pack is adopted as it is.
+                if (f.r.ok() && f.existing == null && (f.pack == null || f.build != null)) f.r = DumpCheck.check(dump, true, any);
                 h.post(() -> checked(f, start, packOverride, again, card));
             }, "nxpack-check").start();
         }
@@ -592,6 +603,15 @@ final class Ondevice {
                 show();
                 return;
             }
+            // An A32 pack that fits is adopted before any older job is resumed: the job cannot repair it, and the pack is playable as it is.
+            if (r.arch32 && f.pack != null && f.build == null) {
+                String lp = PackCheck.shaders(f.packDir, r.titleId);
+                boolean kitChanged = dev.peanuts.build.PnkStore.changedSince(a, r.titleId, f.packDir);
+                boolean code = again && !Boolean.TRUE.equals(f.code) || kitChanged, shaders = lp != null || kitChanged;
+                if (!code && !shaders) { adopt(r, f.packDir, false, false); return; }
+                externalPack(r, card, start, f.existing != null);
+                return;
+            }
             // A job in progress for this dump is resumed
             if (f.existing != null) {
                 try {
@@ -599,6 +619,7 @@ final class Ondevice {
                     boolean same = j.dump().getPath().equals(r.dump.getPath()) && j.version() == r.version && (packOverride == null || packOverride.equals(j.pack()));
                     String s = j.state();
                     if (same && (s.equals("running") || s.equals("paused") || s.equals("failed") || s.equals("pending"))) {
+                        if (r.arch32) { externalPack(r, card, start, true); return; }
                         Job.remember(a, f.existing);
                         job = j;
                         show();
@@ -632,6 +653,9 @@ final class Ondevice {
                 String lp = PackCheck.shaders(pd, r.titleId);
                 boolean kitChanged = dev.peanuts.build.PnkStore.changedSince(a, r.titleId, pd);   // a .pnk kit installed, updated or removed since this build: both steps again
                 boolean code = f.build != null || again && !Boolean.TRUE.equals(f.code) || kitChanged, shaders = lp != null || kitChanged;
+                if (r.arch32 && ProgramPlan.prepare(true, f.build == null, code, false) == ProgramPlan.EXTERNAL) {
+                    externalPack(r, card, start, false); return;
+                }
                 if (!code && !shaders) { adopt(r, pd, false, false); return; }
                 Runnable redo = () -> adopt(r, pd, code, shaders);
                 if (start) { redo.run(); return; }
@@ -649,6 +673,7 @@ final class Ondevice {
                 return;
             }
             Profile prof = Profile.of(r.titleId);   // DumpCheck refused a dump without one
+            if (r.arch32) { externalPack(r, card, start, false); return; }
             // what it makes, how long, and the space it needs, plainly; where the files go is in Details
             String shown = Profile.shownVersion(r.titleId, r.version);   // build text in the player's words (0.1.8)
             String text = String.format(Locale.getDefault(), "%s, %d DLC.\n\nThe app builds the game from your game files. Converting the game's code takes a few minutes, then it makes %,d shaders for this phone, %s in the background, best on the charger. You can tap Pause at any time.\n\nNeeds about 1.5 GB of free space, %.1f GB free now.",
@@ -671,6 +696,22 @@ final class Ondevice {
             };
             if (start) go.run();
             else askPrepare(r, prof, text, where, go);
+        }
+
+        /**
+         * A 32-bit ARM program: this app cannot convert its code on the phone, so the two ways to a pack made elsewhere stay open and no code job starts.
+         * Automatic paths (a card's update, a start on the way in) say nothing; the player's Prepare shows the choice.
+         */
+        void externalPack(DumpCheck.Result r, boolean card, boolean start, boolean existingJob) {
+            if (card || start) return;
+            dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
+            box.text("This game is a 32-bit ARM program. This app cannot convert its code on the phone yet.\n\nUse a pack made on a computer, then choose it here."
+                    + (existingJob ? "\n\nThe earlier build's working files can be deleted from the game's card: ⋯, then Delete working files." : ""));   // build text in the player's words (0.1.8)
+            box.group(Ui.small(a, "Have a pack made elsewhere (on a computer, or exported from another phone)?"));
+            AlertDialog[] d = new AlertDialog[1];
+            box.under(Ui.button(a, "Use an existing pack…", Ui.Kind.SOFT, v -> { d[0].dismiss(); a.pickPackFor(r.dump, r.titleId); }));
+            box.under(Ui.button(a, "Import pack…", Ui.Kind.SOFT, v -> { d[0].dismiss(); PackUi.importPick(a, a.cardFor(r.dump, r.titleId)); }));
+            d[0] = Ui.sheet(a, "Build this game on a computer", box).setNegativeButton("Cancel", null).show();
         }
 
         /**
@@ -766,6 +807,12 @@ final class Ondevice {
             startService(job);
         }
 
+        /** The application's card of a program job's game files, the card that stays in the list (null when none) */
+        Game applicationCard(Job j) {
+            for (Game g : Game.load(a)) if (GameList.samePath(g.gameDir, j.dump().getPath())) return g;
+            return null;
+        }
+
         void play() {
             if (job == null) return;
             if (!ready(job)) { Game g = playsOld(job) ? listedGame(job) : null; if (g != null) a.launch(g); return; }   // the older library while the update runs
@@ -773,6 +820,12 @@ final class Ondevice {
             try { p = Pack.read(job.pack()); } catch (IOException e) { a.error(e.getMessage()); return; }
             if (p.simulated) {
                 a.error("This build was made by the simulated engine, so it is only a placeholder and the game does not start. Play is on because the build and its shaders are complete.");   // build text in the player's words (0.1.8)
+                return;
+            }
+            if (job.program() > 0) {   // a program's pack is not a card of its own: the application's card stays (NUP.md, Programs)
+                Game app = applicationCard(job);
+                if (app != null) { a.launch(app); return; }
+                addApplication(job);
                 return;
             }
             Game g = new Game(job.titleId(), p.name.isEmpty() ? job.name() : p.name, job.dump().getPath(), job.pack().getPath());

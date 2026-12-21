@@ -180,7 +180,7 @@ int main(void) {
         assert(((uint8_t *)work)[0] == 0xa5 && ((uint8_t *)work)[SERVICE_WORK - 1] == 0xa5);
         assert(!memcmp(param, saved, sizeof param));
         if (route) {
-            assert((uint8_t *)sdk_event >= (uint8_t *)g_rev && (uint8_t *)sdk_event < (uint8_t *)(g_rev + 4));
+            assert((uint8_t *)sdk_event >= (uint8_t *)g_rev_mem && (uint8_t *)sdk_event < (uint8_t *)(g_rev_mem + 4));
             assert(g_ar[0].handle[1] == (event_in_handle ? sdk_event : (uint8_t *)sdk_work + 0x80));   // the renderer's slot
             memset(event, 0xee, sizeof event);   // the game may reuse its object at once (LEGO Star Wars: on its stack; Little Nightmares): nothing refers to it
         }

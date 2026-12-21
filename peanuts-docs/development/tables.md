@@ -99,7 +99,7 @@ before the sweep.
 
 `scripts/release-kits.sh` runs `python3 scripts/tables.py check --release`: every named table is in the store with its bytes, no large
 table is tracked in `games/`, `kits/tables` is as committed and `DM_TABLES_STORE` does not point elsewhere. A kit carries the tables as
-before, at `dm/games/<title ID>/`, and a bundled APK's tools.zip at `games/<title ID>/`, with the same bytes.
+before, at `games/<title ID>/`, and a bundled APK's tools.zip at `games/<title ID>/`, with the same bytes.
 
 ## Known limits
 

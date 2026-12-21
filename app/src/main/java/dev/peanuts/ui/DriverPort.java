@@ -61,6 +61,11 @@ final class DriverPort {
         return (String) method("GpuDriver", "choice", Context.class, String.class).invoke(null, c, titleId);
     }
 
+    /** The collection's pick a program of it inherits, null when the title is not a program or the application has no pick */
+    static String applicationChoice(Context c, String titleId) throws ReflectiveOperationException {
+        return (String) method("GpuDriver", "applicationChoice", Context.class, String.class).invoke(null, c, titleId);
+    }
+
     static void gameChoice(Context c, String titleId, String choice) throws ReflectiveOperationException {
         method("GpuDriver", "choice", Context.class, String.class, String.class).invoke(null, c, titleId, choice);
     }

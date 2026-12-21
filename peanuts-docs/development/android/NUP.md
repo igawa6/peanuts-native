@@ -34,7 +34,7 @@ whose title ID is the application's (or its update's) plus N, as the console num
 importer (`nximport_cli nup`) takes each program index the CNMTs list (a content record's id offset, byte 0x37) and writes
 its packages beside program 0's, each update's RomFS patched over its own program's base, and leaves a program's base out
 when its update carries the whole program, as for program 0. When an update patches a program whose base is not among the
-inputs, that program's update is left out, with a line on the importer's standard error saying so.
+inputs, that program's update is left out, with a line on the importer's standard error saying so. `nximport_cli nup --program <n>` writes program n alone, as a game of its own.
 
 | selector | package |
 |---|---|
@@ -48,10 +48,18 @@ folder beside `base/` and `update/`. A program's pack is made from the same `.nu
 android-pack` (the application's save and add-ons: pack.tsv's `application` row) and names each program's RomFS
 (`romfs_program`). On the phone, `oe::ExecuteProgram(n)` starts the card's own game with program n's pack (`Edition.program`,
 from the app's `packs/<program ID>` or beside the game) in a new process, and leaving program n (its `ExitProcess`) starts
-program 0 again. The phone's own Prepare builds them too (`PackService.nextProgram`, `Ondevice.programDue`): after the game's
-own job, or when the game's own pack already fits, each program the app has a profile for and that has no pack in `packs/`
-or beside the game gets a job of its own (`Job.program`: the same steps on `program/<n>/`, `--program n`). The library
-keeps one card, the application's.
+program 0 again.
+
+Before any A64 parser or the rewriter reads a program's code, the ordinary Android packer checks `main.npdm`'s 64-bit
+instruction flag: an AArch32 program (Super Mario 3D All-Stars' program 3, Super Mario Galaxy) is refused with an error
+saying it needs its dedicated AArch32 path. Its pack is made on a computer with `scripts/pack_android32.py` (the standard
+`<program ID>-work/android-pack` folder). The phone's Prepare builds the A64 programs of the same `.nup` (`PackService.nextProgram`,
+`Ondevice.programDue`): after the game's own job, or when the game's own pack already fits, each program the app has a profile
+for and that has no pack in `packs/` or beside the game gets a job of its own (`Job.program`: the same steps on
+`program/<n>/`, `--program n`). An AArch32 program is skipped there; the phone does not build it. Put its computer-made
+pack at `<program ID>-work/android-pack` beside the `.nup` (or in the app's `files/packs/<program ID>`), where the
+collection relay finds it. The **Use an existing pack…** and **Import pack…** sheet is for a directly prepared AArch32
+title, not a secondary program of a collection. The library keeps one card, the application's.
 
 A collection is the exception: an application whose program 0 has no profile and whose other programs have one (Kingdom
 Hearts HD 1.5+2.5 ReMIX, `010090C022978000`: its menu is program 0, Kingdom Hearts Final Mix and Kingdom Hearts II Final
@@ -77,6 +85,26 @@ it may follow the selector, as inside that folder: `game.nup:update/458752/romfs
 the rest after it is unambiguous. Tools take these wherever they take the matching folder path. The host's `DM_ROMFS` takes
 `<file>.nup:<selector>/romfs` (also `<file>.nup:<selector>` and plain `<file>.nup`, both meaning that package's RomFS), and
 `pack.tsv` writes the full `/romfs` form.
+
+### Offline HTML pages
+
+A base or update package can carry its HtmlDocument trees under `html/` at the package root, beside `exefs/` and `romfs/`:
+each retained document is `html/html<N>/html-document/...`, numbered 1 to N from the package's HtmlDocument records for that
+program in CNMT order (the id offset in those records selects the program; the number is the document's ordinal, not its id
+offset). `nximport_cli nup` fills the tree from the package's own HtmlDocument NCAs: a base package carries the base's
+documents, an update package carries its own (an update document that is a BKTR patch is stored patched over the matching
+base document), and an update package never carries the base's documents. A package with no HtmlDocument record has no
+`html/` tree, which is a supported absence.
+
+`scripts/pack_android.py` mirrors the selected version and program's exact package `html/` tree into `<pack>/html/`, replacing
+changed files and removing stale content (and removing `<pack>/html/` when the selected package has no tree); `pack.tsv` has
+no HTML row. `scripts/pack_android32.py` does the same for an AArch32 pack. `GameActivity` sets `DM_HTML` to the canonical `<pack>/html` path and protects it, so user lines cannot point the
+web view elsewhere. The host looks for `html-document` and `html<N>/html-document` under `DM_HTML`; the Android WebView
+serves the page when the requested document resolves under one of those folders, and a missing tree or page logs
+`not found (DM_HTML)` and continues with the host's stand-in. `scripts/nup-extract.py` extracts the tree beside `exefs/` and `romfs/` for program 0
+(`base/html`, `updates/<v>/html`) and under `program/<n>/` for other programs (`base/program/<n>/html`,
+`updates/<v>/program/<n>/html`); `--exefs-only` and `--heads` leave it out. `packer/nup_pack.py` packs a folder dump's
+`html/` beside each package's `exefs/` and `romfs/`.
 
 ## Host (engine/host/hle_fs.c, engine/host/nup_image.h)
 

@@ -67,6 +67,7 @@ int main(int argc, char **argv) {
     printf("sparse_plain_all=%d\n", (int)p->sparse_plain_all);
     printf("baseline=%d\n", (int)p->baseline);
     printf("address_space=%d\n", (int)p->address_space);
+    printf("addr_space=%d\n", (int)p->addr_space);
     printf("ikb_appear_delay=%d\n", (int)p->ikb_appear_delay);
     printf("ikb_word_guard=%d\n", (int)p->ikb_word_guard);
     printf("audio_clock_own=%d\n", (int)p->audio_clock_own);

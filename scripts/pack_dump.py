@@ -148,8 +148,8 @@ def nup_scan(path):
     code = [p for p in base + sorted((p for p in n.packages if p.kind == nup.UPDATE and not p.program), key=lambda p: -p.version) if p.exefs != nup.NONE and (pkg(p) / 'exefs/main.npdm').is_file()]
     if not code: raise Error(f'{path}: no package with exefs/main.npdm (neither the base nor an update)')
     app = program_id(pkg(code[0]) / 'exefs/main.npdm')
-    # a NUP file holds one program: the game (program 0), or one program of a multi-program application (nximport_cli nup --program n, Hotline Miami
-    # Collection's games), whose main.npdm carries the program ID (the application's with n in its low byte), as a dump folder's program n does
+    # a NUP file's own program is its lowest (Package.program): program 0's package is the game, or a .nup of one program alone (nximport_cli nup
+    # --program n, Hotline Miami Collection's games) reads as that game: its main.npdm carries the program ID (the application's with n in its low byte), as a dump folder's program n does
     if app & 0xF00: raise Error(f'{path}: base program ID {app:016X} is not a base title ID')
     app0 = app & ~0xFF   # the application: its add-ons' title IDs are the application's
     vers = {p.version: pkg(p) for p in n.packages if p.kind == nup.UPDATE and not p.program}   # program 0's (another program's are program_dir's)
@@ -175,6 +175,76 @@ def nup_scan(path):
 
 def version_dir(dump, vers, ver):   # the folder of a version scan() found: updates/<version>/ (its entry), or the base's
     return vers[ver] if ver else romfs.Path(f'{nup.open_nup(dump).path}:base') if nup.is_nup(dump) else base_dir(dump)
+
+
+def html_dir(dump, vers, ver, program=0):
+    """The selected package's exact html/ tree for a folder dump or a .nup file (path-backed or DM_NUP_FD descriptor-backed), or None when that
+    package has no html/ tree. It inspects the selected package folder's html/ (vdir / 'html') or the .nup package root directly: it never goes
+    through version_part(), which falls back from an update to the base part. A missing HtmlDocument tree is a supported absence."""
+    if nup.is_nup(dump):
+        try: n = nup.open_nup(dump)
+        except (OSError, nup.Error): return None
+        if program:
+            sel = f'program/{program}/base' if ver == 0 else f'program/{program}/update/{ver}'
+        else:
+            sel = 'base' if ver == 0 else f'update/{ver}'
+        try: p = n.select(sel)
+        except nup.Error: return None
+        try:
+            k = n.find('html', ('pkg', p.index))
+        except (OSError, FileNotFoundError): return None
+        if not n.is_dir(k): return None
+        return romfs.Path(f'{n.path}:{p.selector}/html')
+    if program:
+        # program n > 0: the exact program package of this version (no fallback to another version or program)
+        if ver == 0:
+            roots = [dump / 'base', dump]
+        else:
+            roots = [dump / 'updates' / str(ver)]
+        def flat(v):
+            return sorted(c for c in v.iterdir() if c.is_dir() and re.fullmatch(r'program0*([1-9]\d*)', c.name) and int(c.name[7:]) == program) if v.is_dir() else []
+        for v in roots:
+            for r in [v / f'program/{program}', v / f'program/{program}/program', *flat(v)]:
+                if (r / 'exefs').is_dir() or (r / 'romfs').is_dir():
+                    d = r / 'html'
+                    return d if d.is_dir() else None
+        return None
+    vdir = version_dir(dump, vers, ver)
+    d = vdir / 'html'
+    try: return d if d.is_dir() else None
+    except OSError: return None
+
+
+def place_html(folder, vers, ver, program, out):
+    """Mirror the selected package's exact html/ tree into <out>/html/ (html_dir: path-backed or DM_NUP_FD descriptor-backed .nup, or a folder
+    dump), removing <out>/html/ when the source package has no such tree. The tree is made in <out>/html.partial and swapped in, so a pack never
+    keeps an old page or a document the selected package lost. Returns the number of files copied (0 when there is no html tree)."""
+    def remove(p):
+        if p.is_symlink() or p.is_file(): p.unlink()
+        elif p.is_dir(): shutil.rmtree(p)
+    src = html_dir(folder, vers, ver, program)
+    dst = out / 'html'; tmp = out / 'html.partial'; old = out / 'html.old'
+    remove(tmp); remove(old)
+    if src is None or not src.is_dir(): remove(dst); return 0
+    n = 0
+    try:
+        tmp.mkdir(parents=True)
+        for p in sorted(src.rglob('*'), key=lambda x: x.relative_to(src).as_posix()):
+            rel = p.relative_to(src)
+            if p.is_dir(): (tmp / rel).mkdir(parents=True, exist_ok=True)
+            elif p.is_file():
+                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+                with romfs.open(str(p), 'rb') as r, open(tmp / rel, 'wb') as w: shutil.copyfileobj(r, w, 1 << 22)
+                n += 1
+        if dst.exists() or dst.is_symlink(): os.replace(dst, old)
+        try: os.replace(tmp, dst)
+        except BaseException:
+            if old.exists() or old.is_symlink(): os.replace(old, dst)
+            raise
+        remove(old)
+    except BaseException:
+        remove(tmp); raise
+    return n
 
 
 def version_part(dump, vers, ver, part):   # a version's exefs or romfs: its own when it has one (exefs with main, romfs with files), else the base's (an update overrides
