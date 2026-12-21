@@ -46,6 +46,31 @@ final class SiteRules {
     /** X-Peanuts-Sig: the seconds, a dot, the DER signature as base64url without padding */
     static String sigHeader(long ts, byte[] der) { return ts + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(der); }
 
+    // ---- Link without key attestation ----
+
+    /** The /device/attest body when the phone has no attestation keys: the app's package, its signing certificate's SHA-256 and the key's SPKI */
+    static Map<String, Object> selfCheck(String deviceCode, String pkg, byte[] signerCert, byte[] spki) {
+        Map<String, Object> self = new java.util.LinkedHashMap<>();
+        self.put("package", pkg);
+        self.put("signer_sha256", hex(sha256(signerCert)));
+        self.put("spki", Base64.getEncoder().encodeToString(spki));
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("device_code", deviceCode);
+        m.put("self", self);
+        return m;
+    }
+
+    static final String SELF_REFUSED = "This phone cannot prove that this is the official app, so it cannot link to peanuts-native.dev yet. You can still share a log from Help.";
+
+    /** The site turned down the self-check (422 attestation_failed), which it does until it accepts phones without attestation keys */
+    static boolean selfRefused(boolean self, int status, String code) { return self && status == 422 && "attestation_failed".equals(code); }
+
+    /** The words for a link that failed on the phone: only a network error is the site not being reached */
+    static String linkFailed(Exception e) {
+        return e instanceof java.io.IOException ? "peanuts-native.dev could not be reached. Check the connection and try again."
+                : "Linking failed on this phone (" + e.getClass().getSimpleName() + ").";
+    }
+
     // ---- What an answer means for a waiting report ----
 
     enum Act {

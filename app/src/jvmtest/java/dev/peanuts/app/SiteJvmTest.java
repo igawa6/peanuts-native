@@ -24,6 +24,7 @@ public final class SiteJvmTest {
 
     public static void main(String[] args) throws Exception {
         signing();
+        selfCheck();
         target();
         actions();
         device();
@@ -55,6 +56,21 @@ public final class SiteJvmTest {
         v.initVerify(k.getPublic());
         v.update(m.getBytes(StandardCharsets.UTF_8));
         check(v.verify(Base64.getUrlDecoder().decode(h.substring(h.indexOf('.') + 1))), "verifies");
+    }
+
+    private static void selfCheck() throws Exception {
+        KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+        g.initialize(new ECGenParameterSpec("secp256r1"));
+        byte[] spki = g.generateKeyPair().getPublic().getEncoded();
+        byte[] cert = "cert".getBytes(StandardCharsets.UTF_8);
+        same("{\"device_code\":\"dc\",\"self\":{\"package\":\"dev.nxnative.android.peanuts\",\"signer_sha256\":\"" + SiteRules.hex(SiteRules.sha256(cert))
+                + "\",\"spki\":\"" + Base64.getEncoder().encodeToString(spki) + "\"}}", SiteRules.json(SiteRules.selfCheck("dc", "dev.nxnative.android.peanuts", cert, spki)), "self-check body");
+        check(SiteRules.hex(SiteRules.sha256(cert)).matches("[0-9a-f]{64}"), "lowercase hex");
+        check(SiteRules.selfRefused(true, 422, "attestation_failed"), "self refused");
+        check(!SiteRules.selfRefused(false, 422, "attestation_failed"), "chain path keeps its text");
+        check(!SiteRules.selfRefused(true, 429, ""), "other answers keep theirs");
+        same("peanuts-native.dev could not be reached. Check the connection and try again.", SiteRules.linkFailed(new java.net.SocketTimeoutException()), "network");
+        same("Linking failed on this phone (ProviderException).", SiteRules.linkFailed(new java.security.ProviderException("Out of keys")), "not network");
     }
 
     private static void target() {

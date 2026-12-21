@@ -292,28 +292,45 @@ final class SiteLink {
                 SiteApi.Reply s = api.call("POST", "/api/v1/device/start", null, null, name, "application/json", null);
                 if (s.code != 200 || s.str("nonce").isEmpty()) err = s.code == 200 ? "Linking is not available yet." : why(s);
                 else {
-                    byte[] body = SiteRules.json(attest(uid, s.str("device_code"), s.str("nonce"))).getBytes(StandardCharsets.UTF_8);
+                    Map<String, Object> proof = attest(a, uid, s.str("device_code"), s.str("nonce"));
+                    byte[] body = SiteRules.json(proof).getBytes(StandardCharsets.UTF_8);
                     SiteApi.Reply at = api.call("POST", "/api/v1/device/attest", null, null, body, "application/json", null);
-                    if (at.code != 200) { forget(a, uid); err = why(at); }
+                    if (at.code != 200) { forget(a, uid); err = SiteRules.selfRefused(proof.containsKey("self"), at.code, at.error()) ? SiteRules.SELF_REFUSED : why(at); }
                     else { UI.post(() -> { wait.dismiss(); code(a, uid, s, done); }); return; }
                 }
             } catch (Exception e) {
                 Log.w(TAG, "link: " + e.getClass().getSimpleName());
-                err = "peanuts-native.dev could not be reached. Check the connection and try again.";
+                err = SiteRules.linkFailed(e);
             }
             String msg = err;
             UI.post(() -> { wait.dismiss(); new dev.peanuts.ui.Sheet(a).setTitle("Link").setMessage(msg).setPositiveButton("OK", null).show(); });
         }, "site-link").start();
     }
 
-    /** A new key for the user with the site's nonce as its attestation challenge (TEE; StrongBox is slower and adds nothing here), and its chain for /device/attest */
-    private static Map<String, Object> attest(String uid, String deviceCode, String nonce) throws Exception {
+    /**
+     * A new key for the user with the site's nonce as its attestation challenge (TEE; StrongBox is slower and adds nothing here), and its chain for /device/attest.
+     * A phone without attestation keys (KeyMint "Out of keys", an unlocked bootloader) gets a plain key under the same alias and sends the app's self-check instead
+     */
+    private static Map<String, Object> attest(Context c, String uid, String deviceCode, String nonce) throws Exception {
         KeyPairGenerator g = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
-        g.initialize(new KeyGenParameterSpec.Builder(alias(uid), KeyProperties.PURPOSE_SIGN).setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                .setDigests(KeyProperties.DIGEST_SHA256).setAttestationChallenge(Base64.decode(nonce, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING)).build());
-        g.generateKeyPair();
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
+        try {
+            g.initialize(new KeyGenParameterSpec.Builder(alias(uid), KeyProperties.PURPOSE_SIGN).setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_SHA256).setAttestationChallenge(Base64.decode(nonce, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING)).build());
+            g.generateKeyPair();
+        } catch (java.security.ProviderException | java.security.GeneralSecurityException e) {
+            Log.w(TAG, "no attested key, self-check instead: " + e.getClass().getSimpleName());
+            ks.deleteEntry(alias(uid));
+            g.initialize(new KeyGenParameterSpec.Builder(alias(uid), KeyProperties.PURPOSE_SIGN).setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_SHA256).build());
+            byte[] spki = g.generateKeyPair().getPublic().getEncoded();
+            android.content.pm.SigningInfo si = c.getPackageManager().getPackageInfo(c.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+            android.content.pm.Signature[] certs = si.hasMultipleSigners() ? si.getApkContentsSigners() : si.getSigningCertificateHistory();
+            // the current signer: the first of several signers, the last of a rotated history
+            byte[] cert = (si.hasMultipleSigners() ? certs[0] : certs[certs.length - 1]).toByteArray();
+            return SiteRules.selfCheck(deviceCode, c.getPackageName(), cert, spki);
+        }
         java.util.List<String> chain = new java.util.ArrayList<>();
         for (Certificate cert : ks.getCertificateChain(alias(uid))) chain.add(Base64.encodeToString(cert.getEncoded(), Base64.NO_WRAP));
         Map<String, Object> m = new LinkedHashMap<>();
