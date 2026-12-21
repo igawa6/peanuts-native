@@ -209,6 +209,12 @@ NVIDIA's OpenGL and Vulkan drivers, which the host supplies.
 `arm32_xlate --probe <guest offset>` (host slot `dm.probe`) logs the registers at one guest instruction and
 still executes it; it is for sites a direct branch reaches, where an observation gate cannot be placed.
 
+## Status
+
+The program boots on update 1.1.4 through the dedicated AArch32 path. The collection tile starts it, Minus
+opens the pack's pause page, and the bring-up run reached gameplay. The remaining defects are under
+[Remaining issues](#remaining-issues).
+
 ## Tested on
 
 AYN Thor, Android 13 (SDK 33), arm64-v8a; Turnip Adreno Driver T31v2 (27.0.0-T31v2-1.4.368). The bring-up
@@ -223,3 +229,9 @@ top-level files and 28 HTML files); the run used the test app (log
 The program pack for the 1.1.4 build (v393216), its modules translated at pack time
 (`scripts/pack_android32.py`, `packer/arm32_xlate.c`). No NVN shader library: Galaxy's SPIR-V goes through
 the AArch32 guest-Vulkan adapter.
+
+## Open
+
+The bring-up gameplay, relaunch stall and town-square audio checks; the system driver; and the A32 service
+and guest-Vulkan limits listed under [Remaining issues](#remaining-issues). The smoke route's frames and
+seconds have not been run on the device.
