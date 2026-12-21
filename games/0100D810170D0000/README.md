@@ -1,4 +1,5 @@
 # Nine Sols (`0100D810170D0000`)
+<!-- games table row: sdk=18.3.2 | engine=Unity 2022.3.33f1 IL2CPP, FMOD, Wwise | comment=PEANUTS: Peanuts-only profile -->
 
 Update 1.5 (v327680) over the base game, SDK 18.3.2. Unity 2022.3.33f1 IL2CPP with FMOD and Wwise on NVN. Modules `main`,
 `subsdk0` (NintendoSDK_movie) and `sdk`. Update 1.5 differs from 1.4 (v262144) only in `exefs/main.npdm`: the `main`,

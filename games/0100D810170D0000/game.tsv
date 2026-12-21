@@ -1,5 +1,5 @@
 # Game profile of Nine Sols (Switch, update 1.5 = v327680). Packed from the update; tested on a Xiaomi 25053PC47G with Turnip T31v2 (README.md)
-# Format: see dm/games/README.md
+# Format: see games/README.md
 # Unity 2022.3.33f1 IL2CPP with FMOD and Wwise, SDK 18.3.2, NVN. The shaders are Unity's Shader and ComputeShader objects in the player's serialized
 # files and the StreamingAssets bundles, read through unityfs.py, and the player's 11 GLSLC outputs in main.
 # Update 1.5 differs from 1.4 only in exefs/main.npdm (the same main, sdk and subsdk0 build IDs, the same 1,017 RomFS files by size and SHA-256).
