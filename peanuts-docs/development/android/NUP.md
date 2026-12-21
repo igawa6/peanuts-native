@@ -56,8 +56,10 @@ saying it needs its dedicated AArch32 path. Its pack is made on a computer with 
 `<program ID>-work/android-pack` folder). The phone's Prepare builds the A64 programs of the same `.nup` (`PackService.nextProgram`,
 `Ondevice.programDue`): after the game's own job, or when the game's own pack already fits, each program the app has a profile
 for and that has no pack in `packs/` or beside the game gets a job of its own (`Job.program`: the same steps on
-`program/<n>/`, `--program n`). An AArch32 program is skipped there, and its card offers **Use an existing pack…** and
-**Import pack…** instead. The library keeps one card, the application's.
+`program/<n>/`, `--program n`). An AArch32 program is skipped there; the phone does not build it. Put its computer-made
+pack at `<program ID>-work/android-pack` beside the `.nup` (or in the app's `files/packs/<program ID>`), where the
+collection relay finds it. The **Use an existing pack…** and **Import pack…** sheet is for a directly prepared AArch32
+title, not a secondary program of a collection. The library keeps one card, the application's.
 
 A collection is the exception: an application whose program 0 has no profile and whose other programs have one (Kingdom
 Hearts HD 1.5+2.5 ReMIX, `010090C022978000`: its menu is program 0, Kingdom Hearts Final Mix and Kingdom Hearts II Final

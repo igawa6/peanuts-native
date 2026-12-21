@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Generate engine/host/gen/arm32_bridges_gen.h from HLE_FORCE / HLE_FORCE_BIG / HLE / swhle declarations.
+"""Generate engine/host/gen/arm32_bridges_gen.h from HLE_FORCE / HLE_FORCE_BIG / HLE declarations.
 
 Maps AArch64 host HLE and OpenGL/EGL symbols to their ARM32 (ILP32 / AAPCS-VFP) mangled names
-and descriptor signatures ("ret:args") for hle_arm32.c's generic marshaller.
+and descriptor signatures ("ret:args") for hle_arm32.c's generic marshaller. `hle_table.c`'s
+`swhle` entries are not scanned.
 """
 import pathlib, re, sys
 

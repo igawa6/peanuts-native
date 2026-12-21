@@ -17,6 +17,8 @@ Writes <game folder>/../<program ID>-work/android-pack/ unless --out names anoth
 Ordinary scripts/pack_android.py keeps its strict check_aarch64 guard.
 Usage: pack_android32.py <game folder | .nup file> --program N [--version N]
        [--out DIR] [--xlate PATH]
+       --version applies to program 0; with --program N the newest package of
+       that program is packed.
 """
 import argparse
 import hashlib
@@ -82,7 +84,7 @@ def main():
     ap = argparse.ArgumentParser(description='Pack an AArch32 (32-bit ARM) dump for the Android prototype host (no A64 rewriter).')
     ap.add_argument('game', type=Path, help='the game dump folder or .nup file')
     ap.add_argument('--program', type=int, default=0, help='program N (Galaxy is program 3 of Super Mario 3D All-Stars)')
-    ap.add_argument('--version', type=int, help='the update version (default: newest)')
+    ap.add_argument('--version', type=int, help='the update version for program 0 (default: newest); with --program N the newest package of that program is packed')
     ap.add_argument('--out', type=Path, help='pack folder (default: <title>-work/android-pack)')
     ap.add_argument('--xlate', type=Path, help='arm32_xlate binary (default: packer/arm32_xlate)')
     ap.add_argument('--probe', help='guest .text offset of main at which to log the registers, or several separated by commas (arm32_xlate --probe, host "dm.probe"); main only')
