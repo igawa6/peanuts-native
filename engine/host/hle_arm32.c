@@ -479,10 +479,19 @@ void arm32_svc_dispatch(uint32_t num, arm32_ctx_t *ctx) {
         svc_dispatch((int)num, r);
         g[0] = (uint32_t)r[0];
         return;
-    case 0x2E: case 0x2F: case 0x30: case 0x31: case 0x32:   // SetProcessMemoryPermission / MapProcessMemory / UnmapProcessMemory / QueryProcessMemory / MapProcessCodeMemory
-    case 0x33: // SetProcessMemoryAttribute: addresses are 32-bit guest addresses (r0 the destination or the region, r1 the source)
+    case 0x2E: case 0x2F: case 0x30: case 0x31:   // SetProcessMemoryPermission / MapProcessMemory / UnmapProcessMemory / QueryProcessMemory: addresses are 32-bit guest addresses (r0 the destination or the region, r1 the source)
         r[0] = g32_to_host(g[0]); r[1] = g32_to_host(g[1]); r[2] = g[2]; r[3] = g[3]; r[4] = g[4];
         svc_dispatch((int)num, r);
+        g[0] = (uint32_t)r[0];
+        return;
+    case 0x32: // SetThreadActivity(thread [r0], activity [r1]): the handle and the flag are not guest addresses
+        r[0] = g[0]; r[1] = g[1];
+        svc_dispatch(0x32, r);
+        g[0] = (uint32_t)r[0];
+        return;
+    case 0x33: // GetThreadContext3(out [r0], thread [r1]): hle_thread converts the 32-bit out pointer itself
+        r[0] = g[0]; r[1] = g[1];
+        svc_dispatch(0x33, r);
         g[0] = (uint32_t)r[0];
         return;
     case 0x34: // WaitForAddress(addr [r0], arb_type [r1], value [r2], timeout [r3:r4])
