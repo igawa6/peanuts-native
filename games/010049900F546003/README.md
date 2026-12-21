@@ -173,7 +173,7 @@ Adapter limits: enabling Galaxy requires a `guest_vulkan` row and launcher/pack 
   translation and operand selection only.
 - Layout: runtime-mapped AArch32 NROs have no reserved slack or layout pre-scan, BSS is not lazily committed, and the
   committed-memory budget is open.
-- Device validation covers an AYN Thor with Turnip. The system driver has not been validated.
+- Device validation covers an AYN Thor with Turnip. The system driver was run and crashes during Vulkan mapped-memory setup: the placed map fails for HOST_COHERENT memory, `vkMapMemory` fails, and the game takes a SIGSEGV before gameplay (log `010049900F546003-20261220-202953.log`). Turnip is required.
 
 ## Guest Vulkan gate
 
@@ -220,9 +220,9 @@ opens the pack's pause page, and the bring-up run reached gameplay. The remainin
 AYN Thor, Android 13 (SDK 33), arm64-v8a; Turnip Adreno Driver T31v2 (27.0.0-T31v2-1.4.368). The bring-up
 run reached gameplay at 60 fps. This check started Galaxy from the collection tile and reached the title
 screen and the pause page: 1800 frames over 30 s, p50 16.62 ms, p95 17.88 ms. The pack was made from the
-1.1.4 collection NUP with `scripts/pack_android32.py --program 3` and carries the program 3 HTML tree (17
+1.1.4 collection NUP with `scripts/pack_android32.py <the 1.1.4 collection .nup> --program 3` and carries the program 3 HTML tree (17
 top-level files and 28 HTML files); the run used the test app (log
-`010049900F546003-20261220-191915.log`). The system driver was not run on this program.
+`010049900F546003-20261220-191915.log`). The system driver was run: it crashes during Vulkan mapped-memory setup, so this check uses Turnip.
 
 ## Builds
 
@@ -232,6 +232,6 @@ the AArch32 guest-Vulkan adapter.
 
 ## Open
 
-The bring-up gameplay, relaunch stall and town-square audio checks; the system driver; and the A32 service
-and guest-Vulkan limits listed under [Remaining issues](#remaining-issues). The smoke route's frames and
+The bring-up gameplay, relaunch stall and town-square audio checks; system-driver support (the system driver
+crashes before gameplay); and the A32 service and guest-Vulkan limits listed under [Remaining issues](#remaining-issues). The smoke route's frames and
 seconds have not been run on the device.
