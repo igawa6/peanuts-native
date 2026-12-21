@@ -292,10 +292,15 @@ $(B)/t_eos_standin: t_eos_standin.c ../eos_standin.h ../eos_exports.h | $(B)
 eos-standin: $(B)/t_eos_standin
 	$(B)/t_eos_standin
 $(B)/t_nro: t_nro.c ../loader.c ../hle_ro.c ../hle.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -g -Wall -Wno-unused-function -Wno-deprecated-declarations -I.. $(GINC) -o $@ t_nro.c
+	$(CLANG) -O1 -g -Wall -Wno-unused-function -Wno-deprecated-declarations $(ASIF) -I.. $(GINC) -o $@ t_nro.c -lm
 .PHONY: nro
 nro: $(B)/t_nro
 	$(B)/t_nro
+$(B)/t_jit: t_jit.c ../hle_jit.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(ASIF) -I.. $(GINC) -o $@ t_jit.c -lpthread -lm
+.PHONY: jit
+jit: $(B)/t_jit
+	$(B)/t_jit
 # the cheat engine (hle_cheats.c, compiled into the test with stubs for the loader, the heap and the keys)
 $(B)/t_cheats: t_cheats.c ../hle_cheats.c ../dm.h ../dm_input.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_cheats.c

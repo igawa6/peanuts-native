@@ -89,6 +89,7 @@ typedef struct {
     // NRO modules (nn::ro, loader.c "NRO modules"): mapped at start like the others, but they take part in symbol lookups only between LoadModule and UnloadModule
     int nro;
     _Atomic int loaded;        // the profile's modules always; NRO activation also synchronizes with borrowed stack backing
+    int alone;                 // an NRO loaded alone (a JIT plugin): relocated against itself only, outside the game's symbol lookups
     uint8_t sha256[32];        // an NRO's SHA-256 (what the game's NRR registers; LoadModule finds the module by the image it passes)
     uint32_t nro_size;         // an NRO's file size (header +0x18), the bytes the hash covers
     uint8_t *pristine; size_t pristine_len;   // an NRO's initialized data as rewritten; reload restores this and zeroes its bss
@@ -122,6 +123,8 @@ void *nro_import_stub(const char *name);       // what an import of name binds t
 int eos_standin_on(void);                      // the offline Epic Online Services stand-in answers (hle_eos.c, eos_standin.h): the game's modules include the SDK, DM_EOS_STANDIN overrides
 int eos_sdk_in_modules(void);                  // the game's modules include the EOS SDK: a refused online-SDK row in nro.tsv, or an NRO exporting EOS_Platform_Create (loader.c)
 void nro_load(module_t *m);     // relocate an NRO against the loaded modules and bind the earlier modules' imports it defines (the caller runs its init)
+void nro_load_alone(module_t *m);   // relocate an NRO against itself only: a JIT plugin, which on Horizon is not linked with the game (hle_jit.c)
+void nro_unload_alone(module_t *m); // the plugin's fini has run: deactivate it (it bound nothing outside itself)
 void nro_unload(module_t *m);   // take an NRO out of the lookups and bind the imports that pointed into it again
 int svc_nro_deactivate(module_t *m);   // mark inactive under the memory map lock, refusing while a stack borrows its data
 void *module_sym(module_t *m, const char *name);

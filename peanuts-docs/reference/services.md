@@ -1213,6 +1213,13 @@ Most service calls can be found before they crash, before the first boot or the 
 
 The collector also reads `.nrolz` containers, which Super Mario Sunshine 1.1.4 uses in Super Mario 3D All-Stars. A 32-bit big-endian size precedes a raw LZ4 block. The collector takes the decoded NRO only when its size agrees with the container and its SHA-256 matches the NRR registration.
 
+### `nn::jit` with the game's own plugin NRO
+
+- **Symptom:** the SDK's `jit::Initialize` aborts inside `sdk` with no `[RED]` line, or the game stops at its first JIT call; Super Mario 64's N64 layer compiles the MIPS blocks its recompiled NRO lacks through `nn::jit` and never reaches gameplay.
+- **Cause:** the SDK's `jit::Initialize` connects to a service the host never opens; the layer passes its own plugin NRO (`nro/EmuSystemJITPlugin.nro`) in `JitPluginInfo` and expects the console's JIT service to load and run it.
+- **Fix:** `engine/host/hle_jit.c` takes over the seven `nn::jit` functions (`Initialize`, `Finalize`, `CreateJitEnvironment`, `DestroyJitEnvironment`, `GetJitEnvironmentInfo`, `GenerateCode`, `Control`). `CreateJitEnvironment` hashes the NRO buffer, finds it by SHA-256 in the pack and loads it alone (`nro_load_alone`: its own data, not the game's), then calls the plugin's `GetVersion`, `Configure` and `OnPrepared`. The code memory is one memfd mapped twice, RW for the plugin and RX for the game; `GenerateCode` and `Control` call the plugin's own entry points. One environment per plugin module, and a second load while one is live is refused. The iOS capture/serve path is not ported.
+- **Found on:** Super Mario 64 (program 1 of Super Mario 3D All-Stars), AYN Thor: `GenerateCode` command 3 compiles 14,216,420 bytes in 48 ms at boot and gameplay follows.
+
 ### NRO tables sized from the manifest and snapshots taken on demand
 
 - **Symptom:** `FATAL .../nro.tsv: more NROs than module slots (MAX_MOD 128)` before `nnMain` (GitHub issue [#372](https://github.com/seedds/nxnative/issues/372)); after increasing the capacity, startup eagerly copies several GB of inactive NRO data and bss.
