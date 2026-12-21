@@ -1397,38 +1397,6 @@ def ui_overlay(g, romfs, out):
     return 'ue_ui'
 
 
-def place_html(folder, vers, ver, program, out):
-    """Mirror the selected package's exact html/ tree into <out>/html/ (pack_dump.html_dir: path-backed or DM_NUP_FD descriptor-backed .nup, or a
-    folder dump), removing <out>/html/ when the source package has no such tree. The tree is made in <out>/html.partial and swapped in, so a pack
-    never keeps an old page or a document the selected package lost. Returns the number of files copied (0 when there is no html tree)."""
-    def remove(p):
-        if p.is_symlink() or p.is_file(): p.unlink()
-        elif p.is_dir(): shutil.rmtree(p)
-    src = pack_dump.html_dir(folder, vers, ver, program)
-    dst = out / 'html'; tmp = out / 'html.partial'; old = out / 'html.old'
-    remove(tmp); remove(old)
-    if src is None or not src.is_dir(): remove(dst); return 0
-    n = 0
-    try:
-        tmp.mkdir(parents=True)
-        for p in sorted(src.rglob('*'), key=lambda x: x.relative_to(src).as_posix()):
-            rel = p.relative_to(src)
-            if p.is_dir(): (tmp / rel).mkdir(parents=True, exist_ok=True)
-            elif p.is_file():
-                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
-                with pack_dump.romfs.open(str(p), 'rb') as r, open(tmp / rel, 'wb') as w: shutil.copyfileobj(r, w, 1 << 22)
-                n += 1
-        if dst.exists() or dst.is_symlink(): os.replace(dst, old)
-        try: os.replace(tmp, dst)
-        except BaseException:
-            if old.exists() or old.is_symlink(): os.replace(old, dst)
-            raise
-        remove(old)
-    except BaseException:
-        remove(tmp); raise
-    return n
-
-
 def work_dir(out, app):
     """The work folder the shader split and library cache go to (android-shaders/): the pack's own <title ID>-work, so a pack folder picked elsewhere (--out) takes
     the extracted shaders with it instead of leaving them beside the game. The default pack, <game folder>/../<title ID>-work/android-pack, gives the same folder as before"""
@@ -1633,7 +1601,7 @@ def main():
             finally: shutil.rmtree(out / '.nup-src', ignore_errors=True)   # the module copies a NUP game's rewrite read (rewriter_src)
             place_nros(nro_manifest(work, game_nros), out, modnro_rows)   # modnro_rows. A refused-only collection too (nro_manifest)
         if a.code_only: print(f'done: the modules in {out} (--code-only: pack.tsv and the shaders unchanged)'); return
-        html_files = place_html(folder, vers, ver, a.program, out)
+        html_files = pack_dump.place_html(folder, vers, ver, a.program, out)
         if html_files: print(f'  offline pages: {html_files} files in {out / "html"}', flush=True)
         if a.keep_code:
             coll = collected_nros(folder.parent / f'{app:016X}-work')   # the collected NROs the keys were made from, when this machine collected them

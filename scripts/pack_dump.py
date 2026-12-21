@@ -215,6 +215,38 @@ def html_dir(dump, vers, ver, program=0):
     except OSError: return None
 
 
+def place_html(folder, vers, ver, program, out):
+    """Mirror the selected package's exact html/ tree into <out>/html/ (html_dir: path-backed or DM_NUP_FD descriptor-backed .nup, or a folder
+    dump), removing <out>/html/ when the source package has no such tree. The tree is made in <out>/html.partial and swapped in, so a pack never
+    keeps an old page or a document the selected package lost. Returns the number of files copied (0 when there is no html tree)."""
+    def remove(p):
+        if p.is_symlink() or p.is_file(): p.unlink()
+        elif p.is_dir(): shutil.rmtree(p)
+    src = html_dir(folder, vers, ver, program)
+    dst = out / 'html'; tmp = out / 'html.partial'; old = out / 'html.old'
+    remove(tmp); remove(old)
+    if src is None or not src.is_dir(): remove(dst); return 0
+    n = 0
+    try:
+        tmp.mkdir(parents=True)
+        for p in sorted(src.rglob('*'), key=lambda x: x.relative_to(src).as_posix()):
+            rel = p.relative_to(src)
+            if p.is_dir(): (tmp / rel).mkdir(parents=True, exist_ok=True)
+            elif p.is_file():
+                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+                with romfs.open(str(p), 'rb') as r, open(tmp / rel, 'wb') as w: shutil.copyfileobj(r, w, 1 << 22)
+                n += 1
+        if dst.exists() or dst.is_symlink(): os.replace(dst, old)
+        try: os.replace(tmp, dst)
+        except BaseException:
+            if old.exists() or old.is_symlink(): os.replace(old, dst)
+            raise
+        remove(old)
+    except BaseException:
+        remove(tmp); raise
+    return n
+
+
 def version_part(dump, vers, ver, part):   # a version's exefs or romfs: its own when it has one (exefs with main, romfs with files), else the base's (an update overrides
     # the base part by part: the Android launcher's DumpLayout reads dumps the same way)
     if part == 'romfs' and is_direct(dump): return romfs.Path(f'{dump / "nsp-direct.tsv"}:romfs')   # direct NSP/XCI RomFS

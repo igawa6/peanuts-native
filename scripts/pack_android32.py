@@ -11,7 +11,9 @@ and writes the ELF32 loader's artifacts beside pack.tsv:
   <module>.android.key                          sha256(original module) + " arch32"
   pack.tsv                                      format 1, target android, arch 32
   game.tsv                                      the profile it was made with
+  html/                                         the selected program's offline HtmlDocument tree, when it has one
 
+Writes <game folder>/../<program ID>-work/android-pack/ unless --out names another folder.
 Ordinary scripts/pack_android.py keeps its strict check_aarch64 guard.
 Usage: pack_android32.py <game folder | .nup file> --program N [--version N]
        [--out DIR] [--xlate PATH]
@@ -81,7 +83,7 @@ def main():
     ap.add_argument('game', type=Path, help='the game dump folder or .nup file')
     ap.add_argument('--program', type=int, default=0, help='program N (Galaxy is program 3 of Super Mario 3D All-Stars)')
     ap.add_argument('--version', type=int, help='the update version (default: newest)')
-    ap.add_argument('--out', type=Path, help='pack folder (default: <title>-work/android-pack32)')
+    ap.add_argument('--out', type=Path, help='pack folder (default: <title>-work/android-pack)')
     ap.add_argument('--xlate', type=Path, help='arm32_xlate binary (default: packer/arm32_xlate)')
     ap.add_argument('--probe', help='guest .text offset of main at which to log the registers, or several separated by commas (arm32_xlate --probe, host "dm.probe"); main only')
     a = ap.parse_args()
@@ -121,13 +123,12 @@ def main():
         missing = [m for m in mods if not (exe / m).is_file()]
         if missing:
             raise Error(f'{exe}: missing modules: {", ".join(missing)}')
-        out = (a.out or folder.parent / f'{app:016X}-work' / 'android-pack32').resolve()
+        out = (a.out or folder.parent / f'{app:016X}-work' / 'android-pack').resolve()
         try:
             out.relative_to(REPO)
             raise Error(f'{out} is inside the repository: packs never go there')
         except ValueError:
             pass
-        out.mkdir(parents=True, exist_ok=True)
         xlate_src = REPO / 'packer/arm32_xlate.c'
         xlate = (a.xlate or REPO / 'packer/arm32_xlate').resolve()
         if not xlate.is_file():
@@ -135,6 +136,11 @@ def main():
         thumb = REPO / 'tools/arm32_thumb.py'
         if not thumb.is_file():
             raise Error(f'{thumb} is missing')
+        out.mkdir(parents=True, exist_ok=True)
+        # The manifest is the pack's completion marker: drop it before any artifact is rewritten, so a failed run cannot leave a
+        # complete-looking pack from an earlier one.
+        (out / 'pack.tsv').unlink(missing_ok=True)
+        (out / 'pack.tsv.partial').unlink(missing_ok=True)
         tmp_root = Path(tempfile.mkdtemp(prefix='.a32-src-', dir=str(out.parent)))
         try:
             ids = {}
@@ -165,6 +171,8 @@ def main():
                 key = hashlib.sha256(raw).hexdigest() + ' arch32'
                 write_lf(out / f'{m}.android.key', key + '\n')
             shutil.copyfile(g.dir / 'game.tsv', out / 'game.tsv')
+            html_files = pack_dump.place_html(folder, vers, ver, a.program, out)
+            if html_files: print(f'  offline pages: {html_files} files in {out / "html"}', flush=True)
             top = folder.parent if pack_dump.nup.is_nup(folder) else folder
             def rel(p):
                 try:
