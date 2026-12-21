@@ -251,6 +251,16 @@ public final class PackService extends Service {
         // A sticky restart (no intent: the process was killed) resumes only a job that was running; a start resumes one that is not done
         // a sticky restart also resumes a job the policy paused (heat, battery: PackPolicy.resumesAfterRestart), which waits in the pause again
         boolean go = check || !checkAsked && j != null && (intent == null ? PackPolicy.resumesAfterRestart(j.state(), j.reason()) : !"done".equals(j.state()) || j.apkChanged());   // check ||, !checkAsked: a check's start never runs a job (an app update's job waits for the user)
+        int arch = go ? jobArch(j) : Pack.ARCH_A64;
+        if (go && arch != Pack.ARCH_A64) {
+            String why = arch == Pack.ARCH_A32 ? "this program is 32-bit ARM: its pack must be made on a computer"
+                    : "the program's main.npdm cannot be read, so its architecture is unknown";
+            stepLog(j, why + "; not building it");
+            Log.w(TAG, "job " + j.titleId() + ": " + why + "; not building it");
+            if (intent != null) startForeground(j);
+            if (worker == null && afterShortTool.isEmpty()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId); }
+            return START_NOT_STICKY;
+        }
         if (go && intent == null) stepLog(j, "going on after Android ended the job's process (a sticky restart; " + readings() + ")");
         if (!go && (worker == null || !worker.isAlive())) {   // leave a finishing worker its foreground until its completion callback
             // startForegroundService must be answered by startForeground even when there is nothing to do
@@ -853,6 +863,16 @@ public final class PackService extends Service {
         stopSelf();
     }
 
+    /** The architecture this job would convert: AArch32 and unknown are both refused, since the phone cannot build either */
+    private int jobArch(Job j) {
+        if (j == null) return Pack.ARCH_UNKNOWN;
+        try {
+            return j.program() > 0 ? DumpLayout.archProgram(j.dump(), j.program()) : DumpLayout.arch(j.dump(), j.version());
+        } catch (RuntimeException e) {
+            return Pack.ARCH_UNKNOWN;
+        }
+    }
+
     /**
      * after a done job of a .nup, a job for its next program (n 1-15, after the job's own) this app has a profile for: saved and remembered (the
      * screen follows it). null when there is none, for a modded build, or when the job did not finish
@@ -866,6 +886,14 @@ public final class PackService extends Service {
                 if (n.newestOf(q) == null) continue;
                 DumpCheck.Result r = DumpCheck.checkProgram(j.dump(), q, true);
                 if (!r.ok()) { stepLog(j, "program " + q + " is not built: " + r.error); continue; }
+                File own = AppStorage.pack(this, r.titleId), beside = new File(j.dump().getAbsoluteFile().getParentFile(), r.titleId + "-work/android-pack");
+                boolean hasPack = new File(own, "pack.tsv").isFile() || new File(beside, "pack.tsv").isFile();
+                int action = ProgramPlan.queue(true, r.arch32, hasPack);
+                if (action == ProgramPlan.EXTERNAL) {
+                    stepLog(j, "program " + q + " (" + r.titleId + ") is 32-bit ARM: its pack must be made on a computer; skipped");
+                    continue;
+                }
+                if (action != ProgramPlan.BUILD) continue;
                 Job next = Job.createProgram(r, q, AppStorage.pack(this, r.titleId));
                 next.save();
                 Job.remember(this, next.file);

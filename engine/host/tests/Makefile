@@ -162,7 +162,10 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 # cannot assemble. t_movie_vpx, t_movie_avc and t_codec_video also need gen/vpx/libvpx.a, which has no rule since #2355 (third_party/libvpx is configured for arm64
 # NEON only), and hle_movie_avc.c (VideoToolbox) is not in the Android build (app/host/CMakeLists.txt). The Linux run skips them and says so in one line; off Linux,
 # `run` takes them as before (no-host-build)
-NO_HOST_BUILD = t_account t_altstack t_audio t_audio_device t_audio_stats t_bigstack t_cheats t_codec_video t_condvar t_condvar_old t_diag_dedup t_fpslock t_fs t_fs_case t_fs_commit_list t_fs_directory t_heap_size t_language t_movie_avc t_movie_vpx t_nfc t_notify_sched t_nro t_oe t_opus_hw t_pctl t_pollwait t_preempt t_resolution t_save_sync t_save_sync_metadata t_shared_font t_svc_memory t_svc_memory_16k t_svc_memory_dirty t_svc_memory_switchpool t_svc_memory_unlimited t_swkbd t_symbols t_system_event t_thread_leak t_time t_ue_heap_alignment t_uecvar
+	$(B)/t_arm32_guard
+	$(B)/t_sf_a32
+	$(B)/t_vka_a32
+NO_HOST_BUILD = t_account t_arm32_reloc t_arm32_xlate t_altstack t_audio t_audio_device t_audio_stats t_bigstack t_cheats t_codec_video t_condvar t_condvar_old t_diag_dedup t_fpslock t_fs t_fs_case t_fs_commit_list t_fs_directory t_heap_size t_language t_movie_avc t_movie_vpx t_nfc t_notify_sched t_nro t_oe t_opus_hw t_pctl t_pollwait t_preempt t_resolution t_save_sync t_save_sync_metadata t_shared_font t_svc_memory t_svc_memory_16k t_svc_memory_dirty t_svc_memory_switchpool t_svc_memory_unlimited t_swkbd t_symbols t_system_event t_thread_leak t_time t_ue_heap_alignment t_uecvar
 .PHONY: no-host-build no-host-build-skipped map-limit
 no-host-build: $(addprefix $(B)/,$(NO_HOST_BUILD)) fs-directory audio-device resolution memory memory-dirty memory-profile notify-scheduler
 	$(B)/t_language
@@ -200,6 +203,8 @@ no-host-build: $(addprefix $(B)/,$(NO_HOST_BUILD)) fs-directory audio-device res
 	TMPDIR="$(abspath $(B))" $(B)/t_cheats $(QUIET)
 	$(B)/t_nro
 	$(B)/t_symbols
+	$(B)/t_arm32_reloc
+	$(B)/t_arm32_xlate
 ifeq ($(shell uname -s),Linux)
 run: no-host-build-skipped map-limit
 else
@@ -212,11 +217,38 @@ map-limit: $(B)/t_map_limit
 	$(B)/t_map_limit
 run: $(B)/t_pack_modules
 run: $(B)/t_game_args
+run: $(B)/t_arm32_guard $(B)/t_vka_a32 $(B)/t_sf_a32
+# AArch32 translator native test: the assembly file needs ELF symbol names on Android, Mach-O names on Apple
+ANDROID_TEST := $(shell [ -n "$$ANDROID_ROOT" ] && echo 1)
+ifeq ($(ANDROID_TEST),1)
+# On Android the loader also references plat_* and the A32 Vulkan host glue (stubbed in t_arm32_reloc_arm.c); gc-sections drops the unreferenced loader functions.
+ARM32_RELOC_EXTRA = -ffunction-sections -fdata-sections -Wl,--gc-sections
+# t_arm32_xlate tests CRC32 instructions with __builtin_arm_crc32*; the NDK target needs the feature enabled.
+ARM32_XLATE_EXTRA = -march=armv8-a+crc
+ARM32_ASM = $(B)/arm32_entry_elf.S
+$(B)/arm32_entry_elf.S: ../arm32_entry.S ../../../app/host/macho_asm_to_elf.py | $(B)
+	python3 ../../../app/host/macho_asm_to_elf.py ../arm32_entry.S $@
+else
+ARM32_ASM = ../arm32_entry.S
+endif
+$(B)/t_arm32_reloc: t_arm32_reloc.c t_arm32_reloc_arm.c ../loader.c ../dm.h ../hle.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-unused-function -Wno-format -Wno-deprecated-declarations $(ASIF) $(ARM32_RELOC_EXTRA) -I.. $(GINC) -o $@ t_arm32_reloc.c t_arm32_reloc_arm.c
+$(B)/arm32_xlate: ../../../packer/arm32_xlate.c ../arm32.h | $(B)
+	$(CLANG) -O2 -Wall -Wno-unused-function -I.. -o $@ ../../../packer/arm32_xlate.c
+# The test runs the translator as a child process (arm32_xlate), so a translator change must rebuild that program; without
+# this dependency a rebuilt test kept spawning a stale arm32_xlate and passed or failed on old codegen.
+$(B)/t_arm32_xlate: t_arm32_xlate.c $(ARM32_ASM) ../arm32.h $(B)/arm32_xlate | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-unused-function -Wno-format $(ASIF) $(ARM32_XLATE_EXTRA) -I.. -o $@ t_arm32_xlate.c $(ARM32_ASM)
+# The AArch32 guest-Vulkan ABI adapter (vka_a32.c) against synthetic host entries: no device, no Vulkan loader
+$(B)/t_vka_a32: ../../gfx/vk_android/vka_a32.c ../../gfx/vk_android/vka_a32.h ../../gfx/vk_android/vka_a32_layout.h ../../gfx/vk_android/tests/vka_a32_test.c
+	$(CLANG) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-function -Wno-missing-field-initializers -I.. -I../../gfx/vk_android -I../../../third_party/vulkan-headers/include -o $@ ../../gfx/vk_android/vka_a32.c ../../gfx/vk_android/tests/vka_a32_test.c
 $(B)/t_symbols: t_symbols.c ../hle.c ../loader.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -Wno-deprecated-declarations -I.. $(GINC) -o $@ t_symbols.c
 .PHONY: symbols
 symbols: $(B)/t_symbols
 	$(B)/t_symbols
+	$(B)/t_arm32_reloc
+	$(B)/t_arm32_xlate
 run: $(B)/t_audren_work
 $(B)/t_audren_work: t_audren_work.c ../hle_audren.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(ASIF) -I.. $(GINC) -o $@ t_audren_work.c -lpthread -lm
@@ -260,10 +292,15 @@ $(B)/t_eos_standin: t_eos_standin.c ../eos_standin.h ../eos_exports.h | $(B)
 eos-standin: $(B)/t_eos_standin
 	$(B)/t_eos_standin
 $(B)/t_nro: t_nro.c ../loader.c ../hle_ro.c ../hle.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -g -Wall -Wno-unused-function -Wno-deprecated-declarations -I.. $(GINC) -o $@ t_nro.c
+	$(CLANG) -O1 -g -Wall -Wno-unused-function -Wno-deprecated-declarations $(ASIF) -I.. $(GINC) -o $@ t_nro.c -lm
 .PHONY: nro
 nro: $(B)/t_nro
 	$(B)/t_nro
+$(B)/t_jit: t_jit.c ../hle_jit.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(ASIF) -I.. $(GINC) -o $@ t_jit.c -lpthread -lm
+.PHONY: jit
+jit: $(B)/t_jit
+	$(B)/t_jit
 # the cheat engine (hle_cheats.c, compiled into the test with stubs for the loader, the heap and the keys)
 $(B)/t_cheats: t_cheats.c ../hle_cheats.c ../dm.h ../dm_input.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_cheats.c
@@ -367,6 +404,20 @@ $(B)/t_pctl: t_pctl.c ../hle_misc.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_pctl.c
 $(B)/t_sf: t_sf.c ../hle_sf.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function $(ASIF) -I.. $(GINC) -o $@ t_sf.c -lpthread -lm
+run: $(B)/t_sf_a32
+	$(B)/t_sf_a32
+# AArch32 HIPC request/response path of hle_sf.c (32-bit descriptor addresses and reply special header)
+$(B)/t_sf_a32: t_sf_a32.c ../hle_sf.c ../hle.h ../dm.h ../arm32.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -Wall -Werror -Wno-unused-function $(ASIF) -lpthread -I.. $(GINC) -o $@ t_sf_a32.c
+.PHONY: sf-a32
+sf-a32: $(B)/t_sf_a32
+	$(B)/t_sf_a32
+# AArch32 guest-window mapping test for engine/host/arm32_range.c (arm32_ptr_checked asks it before converting a pointer)
+$(B)/t_arm32_guard: t_arm32_guard.c ../arm32_range.c ../arm32.h | $(B)
+	$(CLANG) -O1 -Wall -Werror -Wno-unused-function $(ASIF) -I.. $(GINC) -o $@ t_arm32_guard.c ../arm32_range.c
+.PHONY: arm32-guard
+arm32-guard: $(B)/t_arm32_guard
+	$(B)/t_arm32_guard
 $(B)/t_shared_font: t_shared_font.c ../hle_sdk16.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -Wno-frame-address -I.. $(GINC) -o $@ t_shared_font.c
 run: $(B)/t_nv

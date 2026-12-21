@@ -173,7 +173,7 @@ public final class DriverActivity extends Activity {
                 + (gameTitleId != null ? "Your choice applies to this game on its next start." : "Your choice applies to games using the app default.")), 4);
 
         List<DriverPort.Driver> drivers = new ArrayList<>();
-        String chosen = null;
+        String chosen = null, inherited = null;
         String defaultTitle = "Default (System)";
         try {
             drivers = DriverPort.installed(this);
@@ -183,8 +183,11 @@ public final class DriverActivity extends Activity {
                 chosen = appChoice;
             } else {
                 chosen = DriverPort.gameChoice(this, gameTitleId);
+                inherited = DriverPort.applicationChoice(this, gameTitleId);
                 String recommended = DriverPort.gameRecommendation(this, gameTitleId);
-                defaultTitle = recommended == null ? "Default (" + driverName(drivers, appChoice) + ")"
+                String fallback = inherited != null ? inherited : recommended;
+                defaultTitle = fallback == null ? "Default (" + driverName(drivers, appChoice) + ")"
+                        : inherited != null ? "Default (" + driverName(drivers, inherited) + ", from the collection)"
                         : "Recommended (" + driverName(drivers, recommended) + ")";
             }
         }
@@ -195,7 +198,8 @@ public final class DriverActivity extends Activity {
         LinearLayout list = PUi.add(content, PUi.listCard(this), 8);
         boolean useDefault = gameTitleId != null && chosen == null;
         if (gameTitleId != null)
-            list.addView(choice(defaultTitle, "Follow the recommendation for this game or the app default.", useDefault, null, true));
+            list.addView(choice(defaultTitle, inherited != null ? "Follow the collection's pick for this game."
+                    : "Follow the recommendation for this game or the app default.", useDefault, null, true));
         boolean useSystem = !useDefault && pickedDriver(drivers, chosen) == null;
         list.addView(choice("System", gpu != null ? "The phone's own driver for its " + gpu + "." : "The phone's own driver.", useSystem, null, false));
         for (DriverPort.Driver d : drivers) list.addView(choice(d.name, withProblem(about(d), problem(d)), d.dir.getName().equals(chosen), d, false));
