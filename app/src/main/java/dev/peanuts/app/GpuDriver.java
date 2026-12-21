@@ -85,10 +85,17 @@ final class GpuDriver {
         else Prefs.of(c).edit().putString(k, v).commit();
     }
 
-    /** The driver a game starts with: its own pick, else the recommended one for this phone (Prefs.recommendedDriver: only one installed here), else the default; null = the
-     *  system's (also when the picked one was removed) */
+    /** The application's pick when titleId is one of its programs and the program has no pick of its own, else null; a program's own pick is
+     *  GpuDriver.choice's (DriverActivity labels the effective default with this, ReadinessActivity compares it) */
+    static String applicationChoice(Context c, String titleId) {
+        String app = DriverChoice.application(titleId);
+        return app == null || app.equals(titleId) ? null : choice(c, app);
+    }
+
+    /** The driver a game starts with: its own pick, else its application's (a collection's programs), else the recommended one for this phone
+     *  (Prefs.recommendedDriver: only one installed here), else the default; null = the system's (also when the picked one was removed) */
     static Info selected(Context c, String titleId) {
-        String s = choice(c, titleId);
+        String s = choice(c, DriverChoice.choiceId(titleId, t -> choice(c, t)));
         if (s == null) s = Prefs.recommendedDriver(c, titleId);
         if (s == null) return selected(c);
         if (s.equals(SYSTEM)) return null;
