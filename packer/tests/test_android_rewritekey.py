@@ -238,7 +238,7 @@ class Folder(unittest.TestCase):
             if m.group(1) == pack_android.SDK_DATA: continue   # the rows of that commit's sdk_patches.py (test_sdk_rows_copies)
             self.assertIn(m.group(1), pack_android.REWRITER, p.name)
             self.assertNotEqual(p.read_bytes(), (REPO / 'packer' / m.group(1)).read_bytes(), f'{p.name} is the current file')
-            r = subprocess.run(['git', '-C', str(REPO), 'show', f'{m.group(2)}:dm/tools/{m.group(1)}'], capture_output=True)
+            r = subprocess.run(['git', '-C', str(REPO), 'show', f'{m.group(2)}:packer/{m.group(1)}'], capture_output=True)
             if r.returncode == 0: self.assertEqual(r.stdout, p.read_bytes(), f'{p.name} is not that commit\'s {m.group(1)}')
 
 
