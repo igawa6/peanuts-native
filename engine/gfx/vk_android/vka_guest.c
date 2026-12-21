@@ -105,7 +105,7 @@ static VkResult fp_vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *
     // The patch above needs two descriptor-indexing features enabled on the guest's device. They are core in Vulkan 1.2; before that the device must enable
     // VK_EXT_descriptor_indexing, and only the guest can decide to. Add them only where the spec allows it, in the representation the guest already uses,
     // and never write through the guest's own structures (they are const, and may be in read-only memory): a host copy is added when the chain has neither.
-    VkPhysicalDeviceDescriptorIndexingFeatures sup, di; VkDeviceCreateInfo ci2; const VkDeviceCreateInfo *use = ci;
+    VkPhysicalDeviceDescriptorIndexingFeatures sup, di; VkDeviceCreateInfo ci2, ci3; const char *ext_names[64]; const VkDeviceCreateInfo *use = ci;
     static const char *DI = "VK_EXT_descriptor_indexing";
     int core = guest_api >= VK_API_VERSION_1_2, ext = 0;
     memset(&sup, 0, sizeof sup); sup.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
@@ -146,8 +146,31 @@ static VkResult fp_vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *
         VLOG("guest vkCreateDevice: descriptor indexing needs Vulkan 1.2 or %s on the device%s; no NonUniform patch",
              DI, guest_have_gpd2 ? "" : ", and the instance has no features query");
     }
+    // Console Vulkan clients (Super Mario 3D All-Stars' N64 layer) use push descriptors and ask for vkCmdPushDescriptorSetKHR; Nintendo's driver always has
+    // VK_KHR_push_descriptor. Enable it on the host device when the phone's driver offers it and the guest did not list it, so the guest's push path works
+    // instead of its fallback, which updates a descriptor set it never allocated.
+    static const char *PUSH = "VK_KHR_push_descriptor";
+    int has_push = 0;
+    for (uint32_t i = 0; ci && i < use->enabledExtensionCount; ++i) if (use->ppEnabledExtensionNames[i] && !strcmp(use->ppEnabledExtensionNames[i], PUSH)) has_push = 1;
+    if (ci && !has_push && use->enabledExtensionCount < 63) {
+        static PFN_vkEnumerateDeviceExtensionProperties edep;
+        if (!edep) edep = (PFN_vkEnumerateDeviceExtensionProperties)dlsym(loader, "vkEnumerateDeviceExtensionProperties");
+        uint32_t n = 0; int ok = 0;
+        if (edep && edep(p, NULL, &n, NULL) == VK_SUCCESS && n) {
+            VkExtensionProperties *e = calloc(n, sizeof *e);
+            if (e && edep(p, NULL, &n, e) == VK_SUCCESS) for (uint32_t i = 0; i < n; i++) if (!strcmp(e[i].extensionName, PUSH)) ok = 1;
+            free(e);
+        }
+        if (ok) {
+            ci3 = *use;
+            for (uint32_t i = 0; i < ci3.enabledExtensionCount; i++) ext_names[i] = ci3.ppEnabledExtensionNames[i];
+            ext_names[ci3.enabledExtensionCount] = PUSH; ci3.ppEnabledExtensionNames = ext_names; ci3.enabledExtensionCount++;
+            use = &ci3;
+            VLOG("guest vkCreateDevice: enabled %s on the host device for the guest's push descriptors", PUSH);
+        }
+    }
     FP_IN; VkResult r = fpreal_vkCreateDevice(p, use, NULL, out); FP_OUT;
-    VLOG("guest vkCreateDevice: %d (%u queue families, %u extensions)", r, ci ? ci->queueCreateInfoCount : 0, ci ? ci->enabledExtensionCount : 0);
+    VLOG("guest vkCreateDevice: %d (%u queue families, %u extensions)", r, use ? use->queueCreateInfoCount : 0, use ? use->enabledExtensionCount : 0);
     if (r == VK_SUCCESS) { last_physical = p; last_device = *out; }
     return r;
 }

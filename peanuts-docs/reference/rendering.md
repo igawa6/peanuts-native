@@ -1608,6 +1608,13 @@ A game that renders with Vulkan (a profile's `guest_vulkan` or `guest_spirv` row
 - **Fix:** [`vka_spvpatch.c`](../../engine/gfx/vk_android/vka_spvpatch.c) `vka_spv_nu_buffers` runs in the guest's `vkCreateShaderModule`: each access chain into a uniform or storage buffer descriptor array at an index that is not a constant, its load and what the load becomes are decorated `NonUniform`, with `ShaderNonUniform` and the array capability (`SPV_EXT_descriptor_indexing` before SPIR-V 1.5). `vka_guest.c` enables the device's non-uniform array indexing when the device reports it (Turnip does); `DM_VK_GUEST_NU=0` turns the patch off. Upstream's `vk_android_spv.py nonuniform_arrays` fixes the same class for image and sampler arrays on the NVN replay.
 - **Found on:** Super Mario Sunshine.
 
+### A console Vulkan client assumes push descriptors (guest Vulkan)
+
+- **Symptom:** Super Mario 64 (the N64 layer of Super Mario 3D All-Stars) draws its intro and then crashes at a scene's first descriptor update: `main+0xf16c` calls `vkUpdateDescriptorSets` with `dstSet 0`, Turnip faults in `tu_update_descriptor_sets` (`vulkan.purple.so+0x4a9694`, a read at `0x50`) and the system driver in `qglinternal::vkCmdPipelineBarrier`.
+- **Cause:** the layer is written for Nintendo's Vulkan driver, which always offers `VK_KHR_push_descriptor`. It asks `vkGetDeviceProcAddr` for `vkCmdPushDescriptorSetKHR` and, when the answer is NULL, falls back to `vkUpdateDescriptorSets` with the set it would have pushed, which it never allocated. The guest device was created from the game's own extension list, which does not name the extension, so the driver answered NULL.
+- **Fix:** `vka_guest.c`'s `vkCreateDevice` adds `VK_KHR_push_descriptor` to the host device when the phone's driver lists it, as Nintendo's driver does; the guest's create info and extension list are copied, never written through, and both copies outlive the call. The lookup then returns the driver's function (`guest vkGetDeviceProcAddr vkCmdPushDescriptorSetKHR -> driver`).
+- **Found on:** Super Mario 64, AYN Thor, Turnip 27.0.0-T31v2-1.4.368: intro and gameplay at 30 fps, no null-set update.
+
 ### An illegal Hagi layout decoration (ArrayStride on a member, MatrixStride without an orientation) (guest Vulkan)
 
 - **Symptom:** the background is a magnified copy of another part of the world, scrolling and zooming as the camera moves, while the foreground geometry, the UI and the audio are correct. In Super Mario Sunshine the sky and the distant scenery were a stretched, enlarged piece of the level around Mario; single frames read as a plausible but wrong backdrop, and only a moving picture showed that it tracked the camera.
