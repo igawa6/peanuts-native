@@ -97,7 +97,7 @@ changed files and removing stale content (and removing `<pack>/html/` when the s
 no HTML row. `GameActivity` sets `DM_HTML` to the canonical `<pack>/html` path and protects it, so user lines cannot point the
 web view elsewhere. The host looks for `html-document` and `html<N>/html-document` under `DM_HTML`; the Android WebView
 serves the page when the requested document resolves under one of those folders, and a missing tree or page logs
-`not found (DM_HTML)` and continues with the host's stand-in. `peanuts/scripts/nup-extract.py` extracts the tree beside `exefs/` and `romfs/` for program 0
+`not found (DM_HTML)` and continues with the host's stand-in. `scripts/nup-extract.py` extracts the tree beside `exefs/` and `romfs/` for program 0
 (`base/html`, `updates/<v>/html`) and under `program/<n>/` for other programs (`base/program/<n>/html`,
 `updates/<v>/program/<n>/html`); `--exefs-only` and `--heads` leave it out. `packer/nup_pack.py` packs a folder dump's
 `html/` beside each package's `exefs/` and `romfs/`.
