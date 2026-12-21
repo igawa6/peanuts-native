@@ -148,8 +148,10 @@ int main(void) {
             b = src[src.index(head):]
             return b[:b.index('\n}\n')]
         caps = body('static VkResult guest_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(')
-        self.assertIn('out->minImageCount > 3', caps)
-        self.assertIn('out->minImageCount = 3;', caps)
+        self.assertIn('memset(out, 0, sizeof *out);', caps)
+        self.assertIn('guest_surface_ext(&out->currentExtent);', caps)
+        self.assertGreater(caps.index('out->minImageCount = 3;'), caps.index('guest_surface_ext(&out->currentExtent);'))
+        self.assertNotIn('if (out->minImageCount > 3)', caps)
         acquire = body('static VkResult guest_vkAcquireNextImageKHR(')
         self.assertIn('s->turn++ % s->n', acquire)
         self.assertIn('s->real_of[i] = j;', acquire)
