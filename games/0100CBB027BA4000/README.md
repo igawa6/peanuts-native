@@ -1,4 +1,5 @@
 # Avatar Legends: The Fighting Game (`0100CBB027BA4000`)
+<!-- games table row: sdk=21.4.1 | engine=Abare Engine (bgfx), FMOD -->
 
 Update 1.0.5 (v327680; the update package holds the full RomFS), SDK 21.4.1. The Abare Engine renders through bgfx's NVN backend and uses FMOD for sound. Modules `main`, `subsdk1` (NintendoSDK_movie) and `sdk`; `subsdk0` (NintendoSDK_OpenGL) is not loaded, `main` takes nothing from it that the host does not supply. Five NROs in `nro/`, loaded through `nn::ro`: the Epic Online Services SDK (never loaded; the host's offline EOS stand-in answers it) and four KITT modules.
 
