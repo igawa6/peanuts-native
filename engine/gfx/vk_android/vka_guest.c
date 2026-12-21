@@ -491,10 +491,11 @@ static VkResult guest_vkGetPhysicalDeviceSurfaceSupportKHR(VkPhysicalDevice d, u
 static VkResult guest_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysicalDevice d, VkSurfaceKHR s, VkSurfaceCapabilitiesKHR *out) {
     (void)d; (void)s; memset(out, 0, sizeof *out);
     guest_surface_ext(&out->currentExtent);
-    // A guest may ask for the surface's minimum image count, yet size its per-frame arrays for 3 and index them with the acquired image index.
-    // Android 15 and later surfaces report a minimum of 4; the VI contract above is the host's own, so the guest's minimum is 3, what
-    // Android 13 reports (Hades, 2026-11-30). The guest gets its own images in turn; the real Android swapchain keeps its own minimum (swap_window)
-    out->minImageCount = 3;
+    // Hagi (Sunshine and Galaxy) asks for exactly 2 images and requires minImageCount <= 2 <= maxImageCount, treating a zero maximum as literal:
+    // 3 as the minimum, or 0 as the maximum, makes it reject its own swapchain before vkCreateSwapchainKHR (Galaxy traps at main+0x4836f0).
+    // The guest gets its own images in turn; the real Android swapchain keeps its own minimum, which may be higher (swap_window)
+    out->minImageCount = 2;
+    out->maxImageCount = GMAX;
     out->minImageExtent = (VkExtent2D){1, 1};
     out->maxImageExtent = (VkExtent2D){out->currentExtent.width > 4096 ? out->currentExtent.width : 4096, out->currentExtent.height > 2160 ? out->currentExtent.height : 2160};
     out->maxImageArrayLayers = 1;
