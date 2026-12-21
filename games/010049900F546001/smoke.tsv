@@ -1,0 +1,12 @@
+# Boot smoke route for scripts/device_smoke.py (CONTRIBUTING.md, "The smoke route"): key <TAB> value
+# Proposed route for Super Mario 64 (program 1 of 010049900F546000) on update 1.1.4: the collection
+# tile, Peach's letter, the castle grounds and the castle interior at 30 fps on an AYN Thor (Turnip,
+# 2026-12-21). The route has not been played as a smoke test yet: Play starts program 1 directly,
+# without the collection's 16-byte parameter, so it exits at boot until that plumbing lands (the
+# note's Open section). The presses follow the collection launcher's own route.
+android_save	saves/smoke
+android_keys	f600:A,f900:A
+android_secs	120
+android_reach	1800@120
+android_window	60	30
+android_shots	45,90

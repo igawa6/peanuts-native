@@ -52,6 +52,14 @@ driver (`driverID` 8, Vulkan 1.3.128) returns the push function but faults in
 
 - 1.1.4 (v393216): `main=e96321640d68646035496a0a1f082422`, `sdk=a847ad19684f06ea3628f1a0671c07c8`.
 
+## Open
+
+File select with a fresh save, a course load and a save made in play; the system driver, which faults in
+`qglinternal::vkCmdPipelineBarrier` during the intro; and the JIT, VI and direct-launch limits listed under
+[Remaining issues](#remaining-issues). The smoke route has not been played by `scripts/device_smoke.py`: Play
+starts program 1 directly, without the collection's 16-byte parameter, so it exits at boot until `launch_param`
+is a profile key or Play supplies it.
+
 ## What it needs
 
 | Setting | Where | Why |
