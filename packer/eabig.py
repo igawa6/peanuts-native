@@ -133,10 +133,12 @@ def key_candidates(img, name):
     if len(name) != 8: return []
     want = int.from_bytes(name, 'little'); lo = want & 0xFFFF
     seen, out = set(), []
-    for m in _movs_of(img, lo):   # each instruction that writes the name's low 16 bits; the 8 before it may write the rest
-        regs = {}
-        for pc in range(max(0, m - 32), m + 4, 4): _mov(struct.unpack_from('<I', img, pc)[0], regs)
-        if want not in regs.values(): continue
+    for m in _movs_of(img, lo):   # each instruction that writes the name's low 16 bits; the 8 before it or the 3 after it may write the rest
+        regs, whole = {}, False
+        for pc in range(max(0, m - 32), min(m + 16, len(img) - 3), 4):   # FIFA 18 writes the low 16 bits last, FIFA 23 Legacy Edition first, with three movk after them
+            _mov(struct.unpack_from('<I', img, pc)[0], regs)
+            if pc >= m and want in regs.values(): whole = True; break
+        if not whole: continue
         for pc in range(m + 4, min(m + 36, len(img) - 3), 4):   # the b.eq after the compare
             w = struct.unpack_from('<I', img, pc)[0]
             if w & 0xFF00001F == 0x54000000:
