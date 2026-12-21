@@ -167,15 +167,17 @@ public final class ReadinessActivity extends Activity {
             Readiness.Check st = Readiness.status(p.status);
             if (st != null) l.add(st);
             l.addAll(Readiness.evaluate(f, Readiness.parseReqs(p.reqs)));
-            String own = GpuDriver.choice(c, p.titleId);
-            if (own != null) {
-                // This screen probes the main screen's driver only (the driver opens once a process, vka_driver_open): a game with another driver of its own is
-                // checked on that one when it starts, and that check can differ from this screen's
+            String own = GpuDriver.choice(c, p.titleId), inherited = GpuDriver.applicationChoice(c, p.titleId);
+            if (own != null || inherited != null) {
+                // This screen probes the main screen's driver only (the driver opens once a process, vka_driver_open): a game with another driver of its own, or a
+                // program using its collection's, is checked on that one when it starts, and that check can differ from this screen's
                 GpuDriver.Info g = GpuDriver.selected(c, p.titleId);
                 String gl = g == null ? "System" : g.label(), ml = d == null ? "System" : d.label();
                 boolean same = g == null ? d == null : d != null && g.dir.equals(d.dir);
-                l.add(same ? new Readiness.Check("Its own GPU driver", Readiness.Status.INFO, gl + ", the one this screen checked.", "driver")
-                        : new Readiness.Check("Its own GPU driver", Readiness.Status.WARNING, "This game uses its own GPU driver, " + gl + "; this screen checked " + ml
+                String title = own != null ? "Its own GPU driver" : "Its collection's GPU driver";
+                String who = own != null ? "This game uses its own GPU driver, " : "This program uses its collection's GPU driver, ";
+                l.add(same ? new Readiness.Check(title, Readiness.Status.INFO, gl + ", the one this screen checked.", "driver")
+                        : new Readiness.Check(title, Readiness.Status.WARNING, who + gl + "; this screen checked " + ml
                                 + ". The check before the game starts uses the game's driver, and its result can differ from this one.", "driver"));
             }
             String name = p.titleId;   // a game is named as the user's dump names it (its card), else by its title ID
