@@ -1,5 +1,15 @@
 // Host front end (Android: plat/front_android.c).
 #pragma once
+#include <stdlib.h>
+#include "web_page.h"   // dm_web_opts and the portable offline-page session the front end feeds
+// Metal reads HUD switches when the first device is made. Called before host preload and again after the launcher applies its settings; explicit environment values win.
+static inline void front_hud_env(void) {
+    const char *e = getenv("DM_METAL_HUD");
+    if (!e || !atoi(e)) return;
+    setenv("MTL_HUD_ENABLED", "1", 0);
+    // Spatial scaling has no temporal exposure: showing that HUD metric makes the MetalFX rows flicker.
+    setenv("MTL_HUD_HIDE_METALFX_METRICS", "1", 0);
+}
 // Run the guest: with a window the guest runs on its own thread and the main thread belongs to the system UI; without a window it runs directly on the current thread.
 void front_run(void (*guest)(void));
 #include <stdint.h>
@@ -16,6 +26,20 @@ int front_user_select(const char *const *names, const int *offered, int n, int d
 // blocks until it ends; the joined controllers are then the game's players (dm_pad_players). 1 OK with *count players, 0 canceled, -2 when the front end has no join screen
 // (the host then answers at once with the controllers already connected). Android: the launcher's screen (front_android.c); elsewhere a weak default returns -2
 int front_controller_support(const void *arg, int *count);   // arg: a const ctrl_arg *
+
+// Offline HTML pages (the web applet's offline pages; hle_web.c): a web view over the game picture. Called from guest threads; the front end works on its main
+// thread. front_web_open: dir = the folder the document path is relative to (an HtmlDocument's html-document), path = the document path with its query, callback = the URL prefix whose
+// loading ends the page (exit reason 3, the URL as the last URL), hidden = loaded without being shown until front_web_show. 0 = opened; -1 = no web view (no window): the caller's
+// stand-in answers. front_web_send hands the page a content message (its nx "message" event); front_web_close removes the page. The defaults (hle_web.c, weak) have no web view
+int front_web_open(const char *dir, const char *path, const char *callback, int hidden, const dm_web_opts *opts);
+void front_web_show(void);
+void front_web_send(const char *msg, size_t n);
+void front_web_close(void);
+void front_web_shot(const char *path);
+// The front end's reports (any thread): a content message from the page (nx.sendMessage); the page ended (exit reason 0 end, 1 back, 3 callback URL, 4 window.close; url NULL = none); it could not be loaded
+void dm_web_message(const char *msg, size_t n);
+void dm_web_ended(uint32_t reason, const char *url);
+void dm_web_failed(const char *why);
 
 // Early start of host loading (main.c): reading the NSO / relocation / forced takeover / prefetch start are moved to a background thread, in parallel with the front end (UIKit launch chain, Metal view);
 // the dm_main / main called afterwards waits for it to finish. For call timing and preconditions see the comments in main.c (set DM_ROMFS and the other environment variables and the cwd first; arguments identical item by item to those of the later main).

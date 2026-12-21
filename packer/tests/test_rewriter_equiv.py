@@ -113,7 +113,7 @@ def window_sets():
     commits += [git('rev-parse', f'{t}^{{commit}}').strip() for t in newest]
     commits = list(dict.fromkeys(commits))
     names = pack_android.REWRITER
-    asked = ''.join(f'{c}:dm/tools/{f}\n' for c in commits for f in names)
+    asked = ''.join(f'{c}:packer/{f}\n' for c in commits for f in names)
     got = (git('cat-file', '--batch-check=%(objectname)', inp=asked) or '').splitlines()
     cur = {f: git('rev-parse', f'HEAD:packer/{f}').strip() for f in names}
     kept, sets = copies(), {}

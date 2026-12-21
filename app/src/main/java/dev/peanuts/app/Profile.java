@@ -578,6 +578,10 @@ public final class Profile {
     /** Reads the table again at the next all(): a .pnk kit installed or removed since (PnkStore) adds or drops its game without a restart of the app */
     public static synchronized void reload() { all = null; }
 
+    static synchronized void setAll(List<Profile> ps) {
+        all = ps;
+    }
+
     // which of the merged table's games the APK's own table lacks (a build kit added it: Kits.overlay). The APK's table is read here on purpose,
     // as the one list of what this APK itself carries; everything else reads the merged table (all)
     static List<Profile> kitAdded(List<Profile> merged, String apkTable) {

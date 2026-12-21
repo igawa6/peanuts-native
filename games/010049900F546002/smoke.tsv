@@ -1,0 +1,11 @@
+# Boot smoke route for scripts/device_smoke.py (CONTRIBUTING.md, "The smoke route"): key <TAB> value
+# Super Mario Sunshine (program 2 of 010049900F546000) on update 1.1.4: the note records the title
+# screen, the file select and the first level at 30 fps on an AYN Thor (Turnip). The presses take the
+# title screen and the file select; the reach is deliberately late so a slow first boot still passes.
+save	saves/smoke
+keys	f900:A,f1500:A
+secs	120
+quick	80
+reach	900@60
+window	50	30
+shots	60

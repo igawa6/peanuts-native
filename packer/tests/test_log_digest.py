@@ -21,7 +21,7 @@ import log_digest as L   # noqa: E402
 import test_docs   # noqa: E402
 
 TID = '0100AAAA0000B000'
-APP = '/storage/emulated/0/Android/data/dev.nxnative.android/files'
+APP = '/storage/emulated/0/Android/data/dev.peanuts.app/files'
 KEY = '0123456789abcdef0123456789abcdef'
 
 
@@ -32,7 +32,7 @@ def start(extra_env=()):
         '[nxlaunch] env DM_ROMFS=/storage/emulated/0/Switch2/Game/updates/65536/romfs',
         f'[nxlaunch] env DM_SAVE={APP}/saves/{TID}',
         f'[nxlaunch] env HOME={APP}',
-        '[nxlaunch] env DM_VK_DRIVER=/data/user/0/dev.nxnative.android/files/gpu_drivers/Mainline_Turnip_v32',
+        '[nxlaunch] env DM_VK_DRIVER=/data/user/0/dev.peanuts.app/files/gpu_drivers/Mainline_Turnip_v32',
         '[nxlaunch] env DM_WATCH_STALL=25',
         *[f'[nxlaunch] env {e}' for e in extra_env],
         '[nxlaunch] arg 0: nxhost',
@@ -42,7 +42,7 @@ def start(extra_env=()):
         f'[nxlaunch] [readiness] {TID}: PASS; Adreno (TM) 840, Vulkan 1.4.300; driver turnip Mesa driver (Mesa 26.0), driver ID 18, version 0x1, custom driver Mainline_Turnip_v32; RAM 12 G',
         f'[nxlaunch] nxnative 0.2.4 (abc1234def56), host libnxhost_{TID}.so; Test Game {TID} version 65536',
         f'[nxlaunch] device ACME Phone-1, Android 16 (SDK 36), arm64-v8a; game /storage/emulated/0/Switch2/Game; pack {APP}/packs/{TID}',
-        '[nxlaunch] GPU driver: Mainline Turnip v32 (Vulkan 1.4.335) (/data/user/0/dev.nxnative.android/files/gpu_drivers/Mainline_Turnip_v32) (picked in the launcher; a DM_VK_DRIVER line in env.txt wins, the host\'s [vk] driver line says which ran)',
+        '[nxlaunch] GPU driver: Mainline Turnip v32 (Vulkan 1.4.335) (/data/user/0/dev.peanuts.app/files/gpu_drivers/Mainline_Turnip_v32) (picked in the launcher; a DM_VK_DRIVER line in env.txt wins, the host\'s [vk] driver line says which ran)',
         '[dm] thread slots: tpidr_el0 + 0x10 → K18 +0 KTLS +8 KTLR +0x10 KGATE +0x18',
         '[dm] main: gates 54 patch_off 0x2820000 keys 0/1/2/3',
         f'[dm] cheats: {APP}/root/cheats: no file for build 0011AABBCCDDEEFF',
@@ -137,8 +137,8 @@ class Verdicts(Base):
         rec = self.root / 'last-exit.txt'
         rec.write_text(f'v=1\ntitle={TID}\nname=Test Game\npid=4242\nstart=1\nstate=running\nlog={TID}-20261109-101010.log\n')
         lc = self.root / 'logcat.txt'
-        lc.write_text('11-09 10:12:00.000  1172  1172 I lowmemorykiller: Kill \'dev.nxnative.android:game\' (4242), uid 10451, oom_score_adj 0 to free 6000000kB rss\n'
-                      '11-09 10:12:00.100   700   720 I ActivityManager: Process dev.nxnative.android:game (pid 4242) has died: fg  TOP\n'
+        lc.write_text('11-09 10:12:00.000  1172  1172 I lowmemorykiller: Kill \'dev.peanuts.app:game\' (4242), uid 10451, oom_score_adj 0 to free 6000000kB rss\n'
+                      '11-09 10:12:00.100   700   720 I ActivityManager: Process dev.peanuts.app:game (pid 4242) has died: fg  TOP\n'
                       '11-09 10:12:00.200   999   999 I lowmemorykiller: Kill \'com.example.other\' (1), uid 1\n')
         d = self.digest(start() + frames(2), logcat=lc, exit_file=rec)
         self.assertEqual((d['verdict']['kind'], d['verdict']['rule']), ('out_of_memory', 'lmk-kill'))
@@ -146,9 +146,9 @@ class Verdicts(Base):
 
     def test_oom_from_exit_info_and_native_record(self):
         info = self.root / 'exitinfo.txt'
-        info.write_text('  package: dev.nxnative.android\n        ApplicationExitInfo #0:\n          timestamp=x pid=4242\n'
-                        '          process=dev.nxnative.android:game reason=3 (LOW MEMORY) subreason=0 status=0\n          importance=400 pss=0\n          description=lmk\n'
-                        '        ApplicationExitInfo #1:\n          process=dev.nxnative.android:game reason=10 (USER REQUESTED) status=0\n')
+        info.write_text('  package: dev.peanuts.app\n        ApplicationExitInfo #0:\n          timestamp=x pid=4242\n'
+                        '          process=dev.peanuts.app:game reason=3 (LOW MEMORY) subreason=0 status=0\n          importance=400 pss=0\n          description=lmk\n'
+                        '        ApplicationExitInfo #1:\n          process=dev.peanuts.app:game reason=10 (USER REQUESTED) status=0\n')
         d = self.digest(start() + frames(1), exit_file=info)
         self.assertEqual(d['verdict']['kind'], 'out_of_memory')
         self.assertEqual(d['verdict']['sentence'], L.NOTICE['MEMORY_BG'])   # importance 400: in the background
@@ -173,7 +173,7 @@ class Verdicts(Base):
         self.assertEqual(h['driver_kind'], 'custom (DM_VK_DRIVER Mainline_Turnip_v32)')
         self.assertEqual(h['driver_id'], 18)
         self.assertEqual(h['game_build_id'], '0011AABBCCDDEEFF')
-        self.assertEqual(h['app_id'], 'dev.nxnative.android')
+        self.assertEqual(h['app_id'], 'dev.peanuts.app')
         self.assertEqual(h['switches'], ['DM_VK_DRIVER=Mainline_Turnip_v32', 'DM_WATCH_STALL=25'])
         self.assertEqual(d['errors']['groups'], []); self.assertEqual(d['errors']['expected_stubs'], {'lines': 1, 'groups': 1})
 
@@ -228,12 +228,12 @@ class Verdicts(Base):
         lc.write_text('\n'.join([
             '11-08 04:13:30.198  2666  2753 F libc    : Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE) in tid 2753 (vk-replay), pid 2666 (ve.android:game)',
             '11-08 04:13:31.654  4435  4435 F DEBUG   : *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***',
-            '11-08 04:13:31.655  4435  4435 F DEBUG   : Cmdline: dev.nxnative.android:game',
-            '11-08 04:13:31.655  4435  4435 F DEBUG   : pid: 2666, ppid: 3117, tid: 2753, name: vk-replay  >>> dev.nxnative.android:game <<<',
+            '11-08 04:13:31.655  4435  4435 F DEBUG   : Cmdline: dev.peanuts.app:game',
+            '11-08 04:13:31.655  4435  4435 F DEBUG   : pid: 2666, ppid: 3117, tid: 2753, name: vk-replay  >>> dev.peanuts.app:game <<<',
             '11-08 04:13:31.655  4435  4435 F DEBUG   : signal 6 (SIGABRT), code -1 (SI_QUEUE), fault addr --------',
             "11-08 04:13:31.655  4435  4435 F DEBUG   : Abort message: 'Scudo ERROR: internal map failure (error desc=Out of memory)'",
             '11-08 04:13:31.655  4435  4435 F DEBUG   :       #00 pc 0000000000093f04  /apex/com.android.runtime/lib64/bionic/libc.so (raise+136) (BuildId: 7880f6fb2b18023401eaaf250b1957cb)',
-            '11-08 04:13:31.655  4435  4435 F DEBUG   :       #01 pc 000000000000a5bc  /data/app/~~abc==/dev.nxnative.android-xyz==/base.apk!libnxhost.so (offset 0x578000)',
+            '11-08 04:13:31.655  4435  4435 F DEBUG   :       #01 pc 000000000000a5bc  /data/app/~~abc==/dev.peanuts.app-xyz==/base.apk!libnxhost.so (offset 0x578000)',
         ]) + '\n')
         d = self.digest(start() + frames(1), logcat=lc)
         self.assertEqual(d['verdict']['kind'], 'out_of_memory')
@@ -391,7 +391,7 @@ class Tables(unittest.TestCase):
             for r in rows: self.assertIsNone(r['rx'].search(line), f"{r['id']} matches {line!r}")
 
     def test_gates_never_hide_a_match(self):
-        lines = start() + frames(2) + CRASH + ['[dm] [RED] vk: upload batch 3 not done in 6.0 s', "11-09 I lowmemorykiller: Kill 'dev.nxnative.android:game' (1)",
+        lines = start() + frames(2) + CRASH + ['[dm] [RED] vk: upload batch 3 not done in 6.0 s', "11-09 I lowmemorykiller: Kill 'dev.peanuts.app:game' (1)",
                                                '[dm] [vk] memory pool 0x1000+0x2000 placed when the GPU was given 0x1000+0x10', 'OUT OF MEMORY here', '[RED] save swap journal x names y',
                                                "[dm] [vk] shader library /p: this host's version abc is missing (the app's shader update makes it); playing version d",
                                                '[dm] main: undefined weak glslcInitialize bound to 0', 'x12=0x1 x13=0', '[dm]   0 1a 2b 3c', '[dm] [vk] compute pipeline 1a2b took 134 ms']

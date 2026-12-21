@@ -31,6 +31,7 @@ final class DumpCheck {
         long free;
         boolean otherBuild;   // refused only for its build (DumpLayout.Found.otherBuild): Try anyway can prepare it
         boolean untested;     // checked with Try anyway: a build the profile does not list
+        boolean arch32;       // the game's main.npdm says AArch32: the phone cannot build its code, but a computer-made pack still adopts
         String detail = "";   // the technical part of error, for Details
 
         boolean ok() { return error == null; }
@@ -63,6 +64,13 @@ final class DumpCheck {
             r.error = "The game files cannot be read."; r.detail = String.valueOf(e.getMessage()); return r;
         }
         if (Profile.of(r.titleId) == null) { r.error = "This app has no profile for program " + n + " (" + r.titleId + ")."; return r; }
+        int arch = DumpLayout.archProgram(dump, n);
+        if (arch == Pack.ARCH_UNKNOWN) {
+            r.error = "The program's main.npdm cannot be read, so the app cannot tell whether it may build it. Dump the game again.";   // build text in the player's words (0.1.8)
+            r.detail = dump + ": program " + n + " has no readable exefs/main.npdm";
+            return r;
+        }
+        r.arch32 = arch == Pack.ARCH_A32;
         r.error = space(r, needFree);
         return r;
     }
@@ -97,6 +105,7 @@ final class DumpCheck {
         r.titleId = f.titleId;
         r.otherBuild = f.otherBuild;
         r.untested = f.untested;
+        r.arch32 = f.aarch32;
         r.detail = f.detail;
         if (f.error != null) return f.error;
         r.version = f.version;

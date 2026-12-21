@@ -1,0 +1,51 @@
+# Super Mario 64 in Super Mario 3D All-Stars (program 1 of application 010049900F546000; update 1.1.4 = v393216), SDK 10.8.1.
+# Nintendo's N64 layer ("EmuAppNX64"): the N64's MIPS code is statically recompiled to arm64 in an NRO the game loads with nn::ro
+# (rom/Stardust_JP/05_UNSMJ3.002.nro), and nro/EmuSystemJITPlugin.nro compiles the blocks it lacks through `nn::jit`, which the host serves.
+# It draws with its own Vulkan (SPIR-V shaders in its RomFS, guest_vulkan). Packed with the collection launcher, as one of its programs.
+
+# ---- Identity ----
+title_id	010049900F546001
+program_id	010049900F546001
+
+# ---- App ----
+# a program of Super Mario 3D All-Stars, not a game of its own: the launcher's card selects it and the pack keeps the application's save
+program_of	010049900F546000
+name	Super Mario 3D All-Stars: Super Mario 64
+ipa	SuperMario64.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v393216	1.1.4	main=e96321640d68646035496a0a1f082422	sdk=a847ad19684f06ea3628f1a0671c07c8
+package	v393216
+shader_versions	v393216
+
+# ---- Files ----
+# subsdk0 (NintendoSDK_Vulkan), subsdk1 (NintendoSDK_OpenGL) and subsdk2 (GLSLC) are not loaded: main's 95 vk* imports reach the phone's
+# loader through guest_vulkan, and the host supplies what main takes from them. rtld is replaced by the host.
+modules	main sdk
+romfs_marker	rom/Stardust_JP/01_UNSMJ3.002.bin
+zip_store	.cpio:.nro:.pcb
+
+# ---- Graphics ----
+# main imports 95 vk* procedures; its shaders are SPIR-V files in the RomFS (shader_vulkan_vert/frag.spv and shader_p1_vert/frag.spv), so no NVN library
+guest_vulkan	e96321640d68646035496a0a1f082422
+
+# README.md, Remaining issues: the measured system driver (driver.id 8) faults in the intro; recommend an installed Turnip (driver 18)
+recommend	driver.id=8	driver=18
+
+# ---- Memory ----
+# nxnative's Mac measurement (dm/games/010049900F546001) and scripts/build_ipa_from_nsp.py's heap rule, not measured on Android yet.
+# main sets a heap of at most the pool - 64 MB - about 520 MB of bss (counted as used memory): a 2816 MB heap region with this reserve.
+# guess: the reservation is nxnative's Mac value
+mem_reserve	0xe0000000
+# guess: nxnative's Mac value
+mem_alias	0x10000000
+# guess: nxnative's Mac value
+mem_stack	0x10000000
+# guess: nxnative's Mac value (the pool is the Switch's 3285 MiB)
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource (META +0x14): IsVirtualAddressMemoryEnabled is false, as on Horizon
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_note	Super Mario 64 has no NVN shaders: its SPIR-V shaders are files in its RomFS and go through guest Vulkan

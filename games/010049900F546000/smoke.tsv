@@ -1,0 +1,11 @@
+# Boot smoke route for scripts/device_smoke.py (CONTRIBUTING.md, "The smoke route"): key <TAB> value
+# The collection launcher (program 0) on update 1.1.4: the note records the title screen, the tile
+# menu and input at 60 fps on an AYN Thor (Turnip). The presses take the title screen and leave the
+# menu on its first tile; the reach is deliberately late so a slow first boot still passes.
+save	saves/smoke
+keys	f600:A,f900:A
+secs	90
+quick	60
+reach	600@60
+window	40	20
+shots	45

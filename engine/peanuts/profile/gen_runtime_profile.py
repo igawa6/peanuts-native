@@ -55,6 +55,7 @@ SCALAR = {
     'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # vka_tex.c storage_mode / vka_tex_sync.c vka_tex_mirror_mip (game.tsv sparse_plain_all)
     'BASELINE': ('baseline', 'int'),   # vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
     'ADDRESS_SPACE': ('address_space', 'int'),   # hle_svc.c mem_init_once, guest_layout.h (game.tsv address_space, the NPDM's address space type)
+    'ADDR_SPACE': ('addr_space', 'int'),   # hle_svc.c, hle_arm32.c (game.tsv addr_space, the AArch32 NPDM address space type: 0 32-bit, 2 32-bit without alias)
     'IKB_APPEAR_DELAY': ('ikb_appear_delay', 'int'),   # hle_swkbd.c h_ikb_Appear (game.tsv ikb_appear_delay)
     'IKB_WORD_GUARD': ('ikb_word_guard', 'int'),   # hle_swkbd.c h_ikb_UnsetWords (game.tsv ikb_word_guard)
     'AUDIO_CLOCK_OWN': ('audio_clock_own', 'int'),   # peanuts.c peanuts_tick, the audio follower (game.tsv audio_clock own)
@@ -102,6 +103,7 @@ LAYOUT = [
     ('sparse_plain_all', 'u32'),
     ('baseline', 'u32'),
     ('address_space', 'u32'),
+    ('addr_space', 'u32'),
     ('ikb_appear_delay', 'u32'),
     ('ikb_word_guard', 'u32'),
     ('audio_clock_own', 'u32'),
@@ -433,6 +435,7 @@ FIELD_NOTES = {
     'baseline': 'game.tsv baseline (vka_ctl.c gate_default: below a default gate\'s epoch the game keeps its old default)',
     'gpu_ts_segment': "game.tsv gpu_timestamps: 0 not set (the host's default, segment), 1 segment, 2 submission (engine/gfx/nvn/nvn_gpu_ts.h)",
     'address_space': "game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)",
+    'addr_space': "game.tsv addr_space, the AArch32 NPDM address space type: 0 = 32-bit, 2 = 32-bit without alias (hle_svc.c process memory cap, hle_arm32.c layout)",
     'ikb_appear_delay': 'game.tsv ikb_appear_delay (hle_swkbd.c h_ikb_Appear)',
     'ikb_word_guard': 'game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)',
     'audio_clock_own': 'game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)',

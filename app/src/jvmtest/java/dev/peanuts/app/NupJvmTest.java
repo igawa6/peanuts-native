@@ -163,7 +163,101 @@ public final class NupJvmTest {
         }
         folderRows(t);
         dumps(repo, d, t);
+        multiProgram(repo, t);
         System.out.println("ok " + n);
+    }
+
+    // ---- A multi-program .nup (android/NUP.md, Programs): programs 0 to 3, program/<n>/ selectors, per-program pack rows and build checks ----
+
+    static void multiProgram(File repo, File t) throws IOException, InterruptedException {
+        long id = Long.parseUnsignedLong(TID, 16);
+        File d = new File(t, "Multi");
+        for (int q = 0; q < 4; q++) {
+            for (String kind : new String[] {"base", "update"}) {
+                File p = new File(d, (kind.equals("base") ? "base/program/" : "updates/458752/program/") + q);
+                int seed = 200 + q * 2 + (kind.equals("update") ? 1 : 0);
+                write(new File(p, "exefs/main"), nso(seed, 6000));
+                byte[] npdm = npdm(id + q, 0);
+                if (q == 2) npdm[0xC] = 1;   // program 2 is AArch64, program 3 stays AArch32 (the 64-bit instruction flag)
+                write(new File(p, "exefs/main.npdm"), npdm);
+                write(new File(p, "romfs/which.txt"), (q + "-" + kind).getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        File file = pack(repo, d, new File(t, "multi.nup"), "python3", true);
+        Nup x = Nup.open(file);
+        byte[] a64 = npdm(id, 0); a64[0xC] = 1;
+        check(Pack.arch(a64) == Pack.ARCH_A64 && Pack.arch(npdm(id, 0)) == Pack.ARCH_A32, "Pack.arch: the 64-bit instruction flag");
+        check(!Pack.aarch32(a64) && Pack.aarch32(npdm(id, 0)), "Pack.aarch32: the 64-bit instruction flag");
+        check(Pack.arch(new byte[0x14]) == Pack.ARCH_UNKNOWN && Pack.arch(new byte[4]) == Pack.ARCH_UNKNOWN,
+                "Pack.arch: a non-META and a short head are unknown");
+        check(!Pack.aarch32(new byte[0x14]) && !Pack.aarch32(new byte[4]), "Pack.aarch32: a non-META and a short head are not AArch32");
+        check(!DumpLayout.aarch32Program(file, 2) && DumpLayout.aarch32Program(file, 3), "DumpLayout: program 2 is AArch64, program 3 AArch32");
+        check(x.packages.size() == 8, "multi: 8 packages, not " + x.packages.size());
+        check(x.base() != null && x.base().selector().equals("base") && x.newest() == x.find("update/458752"), "multi: program 0 keeps base and update selectors");
+        check(x.of(Nup.BASE).size() == 1 && x.of(Nup.UPDATE).size() == 1, "multi: of() is program 0's packages");
+        check(x.find("program/0/base") == null && x.find("program/16/base") == null, "multi: program 0 and 16 have no program/ selector");
+        for (int q = 1; q < 4; q++) {
+            Nup.Pkg b = x.find("program/" + q + "/base"), u = x.find("program/" + q + "/update/458752");
+            check(b != null && u != null && x.newestOf(q) == u, "multi: program " + q + " packages and newestOf");
+            check(b.selector().equals("program/" + q + "/base") && u.selector().equals("program/" + q + "/update/458752") && b.program() == q && u.program() == q, "multi: program " + q + " selectors");
+            check(Arrays.equals(x.read(x.lookup(b, "romfs/which.txt"), -1), (q + "-base").getBytes(StandardCharsets.UTF_8)), "multi: program " + q + " base RomFS");
+            check(Arrays.equals(x.read(x.lookup(u, "romfs/which.txt"), -1), (q + "-update").getBytes(StandardCharsets.UTF_8)), "multi: program " + q + " update RomFS");
+        }
+        check(x.newestOf(4) == null, "multi: no program 4");
+        check(DumpLayout.versions(file).equals(List.of(0L, 458752L)), "multi: DumpLayout.versions is program 0's");
+        Nup.Ref ref = Nup.parse("/s/G.nup:program/2/update/007/romfs");
+        check(ref.selector.equals("program/2/update/7") && ref.sub.equals("romfs"), "multi: parse program selector: " + ref);
+        for (String bad : new String[] {"G.nup:program/0/base", "G.nup:program/16/base", "G.nup:program/2/romfs", "G.nup:program/2/update/x"}) {
+            boolean threw = false;
+            try { Nup.parse(bad); } catch (IllegalArgumentException e) { threw = true; }
+            check(threw, "multi: refused selector: " + bad);
+        }
+        File pdir = new File(t, "pack-multi");
+        write(new File(pdir, "pack.tsv"), ("format\t1\ntarget\tandroid\ntitle_id\t" + TID + "\nname\tGame\nversion\t458752\nprogram\t2\napplication\t" + TID
+                + "\nromfs_program\t0\tmulti.nup:update/458752/romfs\nromfs_program\t2\tmulti.nup:program/2/update/458752/romfs\n"
+                + "romfs\tmulti.nup:program/2/update/458752/romfs\nmodules\tmain\nbuild\tmain=aa\n").getBytes(StandardCharsets.UTF_8));
+        write(new File(pdir, "main.patched.bin"), new byte[1]);
+        Pack p = Pack.read(pdir);
+        String abs = file.getAbsolutePath();
+        Map<Integer, String> rp = p.romfsProgramPaths(file);
+        check(p.program == 2 && rp.size() == 2 && rp.get(0).equals(abs + ":update/458752/romfs") && rp.get(2).equals(abs + ":program/2/update/458752/romfs"),
+                "multi: romfsProgramPaths on a .nup: " + rp);
+        // PEANUTS: a program pack plays a multi-program .nup where it is: its card is program 2's (the package's own title ID), not the file's program 0
+        String program2 = String.format("%016X", id + 2);
+        List<Profile> saved = Profile.all();
+        try {
+            Profile.setAll(Profile.parse(TID));
+            check(Pack.playableIdOf(file).equals(TID), "multi: playableIdOf is the file's own program 0");
+            // The fixture's main.npdm is not an ACI0: program 2's package is known by its selector, the file's own ID with 2 in its low byte
+            Profile.setAll(Profile.parse(TID + "\n" + program2 + "\tProgram 2\t1\t\tabcdef012345\t458752 main=aa"));
+            check(Pack.playableIdOf(file).equals(program2), "multi: a package without an ACI0 main.npdm: the card is its program's: " + Pack.playableIdOf(file));
+            // As on a console, and as Galaxy's collection .nup is: program 2's main.npdm carries program 2's ID (the record's own title ID is not read)
+            File own = new File(t, "own");
+            new ProcessBuilder("cp", "-a", d.getPath() + "/.", own.getPath()).inheritIO().start().waitFor();
+            write(new File(own, "updates/458752/program/2/exefs/main.npdm"), npdm(id + 2, 0));
+            File own_file = pack(repo, own, new File(t, "multi2.nup"), "python3", true);
+            check(Pack.playableIdOf(own_file).equals(program2), "multi: playableIdOf of a .nup that holds this APK's program 2: " + Pack.playableIdOf(own_file));
+            // Galaxy's collection .nup: each program's main.npdm says that program's ID, so the path of the program's package does not matter
+            File cross = new File(own, "updates/458752/program/2/exefs/main.npdm");
+            write(new File(own, "updates/458752/program/3/exefs/main.npdm"), bytes(cross));
+            File cross_file = pack(repo, own, new File(t, "multi3.nup"), "python3", true);
+            check(Pack.playableIdOf(cross_file).equals(program2), "multi: a package whose main.npdm is another program's: the card is that program's: " + Pack.playableIdOf(cross_file));
+            File pdir2 = new File(t, "pack-multi2");
+            write(new File(pdir2, "pack.tsv"), ("format\t1\ntarget\tandroid\ntitle_id\t" + TID + "\nname\tGame\nversion\t458752\nprogram\t2\napplication\t" + TID
+                    + "\nromfs_program\t0\tmulti2.nup:update/458752/romfs\nromfs_program\t2\tmulti2.nup:program/2/update/458752/romfs\n"
+                    + "romfs\tmulti2.nup:program/2/update/458752/romfs\nmodules\tmain\nbuild\tmain=aa\n").getBytes(StandardCharsets.UTF_8));
+            write(new File(pdir2, "main.patched.bin"), new byte[1]);
+            Map<Integer, String> rp2 = Pack.read(pdir2).romfsProgramPaths(own_file);
+            check(rp2.get(0) != null && rp2.get(0).equals(own_file.getAbsolutePath() + ":update/458752/romfs")
+                    && rp2.get(2) != null && rp2.get(2).equals(own_file.getAbsolutePath() + ":program/2/update/458752/romfs"),
+                    "multi: a program pack's RomFS on the .nup itself: " + rp2);
+        } finally {
+            Profile.setAll(saved);
+        }
+        BuildCheck.Mod mod = BuildCheck.mod(file, "program/2", "main");
+        byte[] want = bytes(new File(d, "updates/458752/program/2/exefs/main"));
+        check(mod.error == null && mod.exists() && mod.label.equals("program/2/update/458752/exefs/main")
+                && Arrays.equals(mod.head(0x60), Arrays.copyOf(want, 0x60)), "multi: BuildCheck.mod reads program 2's code: " + mod.label + " " + mod.error);
     }
 
     // ---- Dumps Prepare starts from (Pack.isDump) ----
@@ -332,6 +426,15 @@ public final class NupJvmTest {
         return p;
     }
 
+    /** packDir with rows after the aoc rows: a program pack's program, application and romfs_program rows */
+    static File packDirRows(File t, String name, String romfs, String rows) throws IOException {
+        File p = new File(t, name);
+        write(new File(p, "main.patched.bin"), new byte[1]);
+        write(new File(p, "pack.tsv"), ("format\t1\ntarget\tandroid\ntitle_id\t" + TID + "\nname\tGame\nversion\t458752\nromfs\t" + romfs + "\nmodules\tmain\n"
+                + rows).getBytes(StandardCharsets.UTF_8));
+        return p;
+    }
+
     static void packRows(File nup, File t) throws IOException {
         String abs = nup.getAbsolutePath(), tag = nup.getName() + ": ";
         Pack p = Pack.read(packDir(t, "pack-nup", nup.getName() + ":update/458752/romfs", "1\t" + nup.getName() + ":addon/" + AOC + "/romfs"));
@@ -422,6 +525,15 @@ public final class NupJvmTest {
         // a pack made from a .nup, used with the folder: the folder's own RomFS (Pack.romfs falls back), no aoc link
         p = Pack.read(packDir(t, "pack-fold2", "game.nup:update/458752/romfs", "1\tgame.nup:addon/" + AOC + "/romfs"));
         check(p.romfsPath(g).equals(new File(g, "updates/458752/romfs").getPath()) && p.aocLinks(g).isEmpty(), "a .nup pack with a folder: " + p.romfsPath(g));
+        // a program pack made from a collection .nup, used with a folder dump: the dump's own folders, never the .nup's rows (programDir finds the
+        // program's folder in the dump, DumpLayout.programDir)
+        File m = new File(t, "TestDump");
+        write(new File(m, "exefs/main.npdm"), npdm(Long.parseUnsignedLong(TID, 16), 0));
+        write(new File(m, "updates/458752/program/3/romfs/hagi.config"), new byte[] {1});
+        p = Pack.read(packDirRows(t, "pack-prog3", "G.nup:program/3/update/458752/romfs", "program\t3\napplication\t" + TID
+                + "\nromfs_program\t0\tG.nup:update/458752/romfs\nromfs_program\t3\tG.nup:program/3/update/458752/romfs"));
+        check(p.romfsProgramPaths(m).isEmpty(), "a .nup pack with a folder dump of program 3 alone: no DM_ROMFS_PROGRAM rows (" + p.romfsProgramPaths(m) + ")");
+        check(DumpLayout.subfolder(m, "G.nup:program/3/update/458752/romfs") == null, "a row whose folder the dump does not have: none");
     }
 
     /** Pack.makeAocLinks: an earlier run's entries go, each link is made (the target mapped), a link that cannot be made is a line, never dropped */

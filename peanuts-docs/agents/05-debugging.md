@@ -78,7 +78,7 @@ The host uses SIGSEGV for dirty-page tracking, so lldb must pass it through with
 
 ```python
 import lldb
-HOST = '/path/to/dm/host/dmhost'
+HOST = '/path/to/engine/host/dmhost'
 def __lldb_init_module(dbg, _):
     dbg.SetAsync(False); ci = dbg.GetCommandInterpreter(); res = lldb.SBCommandReturnObject()
     ci.HandleCommand('settings set platform.plugin.darwin.ignored-exceptions EXC_BAD_ACCESS|EXC_BAD_INSTRUCTION', res)
