@@ -35,10 +35,10 @@ def chain_version():
     return m[1]
 
 
-def map_keys(path):
-    """{key: stage} of a shader_map.tsv"""
+def split_keys(split_dir):
+    """{key: stage} from the split output, before copying it into a profile."""
     out = {}
-    with open(path, encoding='utf-8') as f:
+    with open(split_dir / 'shader_map.tsv', encoding='utf-8') as f:
         for ln in f:
             c = ln.rstrip('\n').split('\t')
             if len(c) > 4 and c[0].endswith('.bin'): out.setdefault(c[3], c[2])
@@ -150,7 +150,7 @@ def recover(folder, game_lib, output):
         work = Path(tmp)
         t = S.split_tables([], [], [], records, 1, None, {}, None)
         S.write_outputs(t, str(work / 'pkg'), *(str(work / n) for n in TABLES))
-        keys = set(map_keys(work / 'shader_map.tsv')) - existing
+        keys = set(split_keys(work)) - existing
         if not old <= keys:
             raise SystemExit('[RED] missing earlier captures, keeping the existing supplemental library')
         if keys == old:
@@ -191,7 +191,7 @@ def main(argv):
     try:
         split_dir = work / 'split'
         nfiles = scan(romfs, str(split_dir))
-        found = map_keys(split_dir / 'shader_map.tsv')
+        found = split_keys(split_dir)
         base = library_keys(game_lib)
         new = {k for k in found if k not in base}
         say(f'mod shaders: {len(found):,} shaders in the mod\'s {nfiles:,} files, {len(found) - len(new):,} of them in the game\'s library, {len(new):,} to translate')
