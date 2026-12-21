@@ -222,6 +222,9 @@ HLE_FORCE("_ZN2nn2oe13MuteRecordingEv", "mute the sound of system video recordin
 HLE_FORCE("_ZN2nn2oe15UnmuteRecordingEv", "unmute the sound of system video recording; the host has no system recording", void, h_oe_UnmuteRec, void) {}
 HLE_FORCE("_ZN2nn2oe16EnableScreenShotEv", "screenshot switch; the host has no system screenshot", void, h_oe_EnableShot, void) {}
 HLE_FORCE("_ZN2nn2oe17DisableScreenShotEv", "screenshot switch; the host has no system screenshot", void, h_oe_DisableShot, void) {}
+// FIFA 23 Legacy Edition (main+0x1325790) switches the system's crash report off while it starts (through am's application functions): unhooked, the SDK read the null proxy and the game stopped
+HLE_FORCE("_ZN2nn2oe17EnableCrashReportEv", "system crash report switch (through am); the host sends no crash report", void, h_oe_EnableCrashReport, void) {}
+HLE_FORCE("_ZN2nn2oe18DisableCrashReportEv", "system crash report switch (through am); the host sends no crash report", void, h_oe_DisableCrashReport, void) {}
 // Super Mario Odyssey: HOME button blocking around its own menus, screenshot orientation, and the auto-sleep query (all through am)
 HLE_FORCE("_ZN2nn2oe23BeginBlockingHomeButtonEv", "temporarily block the HOME button (through am); the host has no HOME button", void, h_oe_BlockHome, void) {}
 HLE_FORCE("_ZN2nn2oe21EndBlockingHomeButtonEv", "restore the HOME button (through am)", void, h_oe_UnblockHome, void) {}
