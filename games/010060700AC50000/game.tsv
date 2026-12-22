@@ -1,6 +1,6 @@
 # Game profile of Marvel Ultimate Alliance 3: The Black Order (Switch, 4.0.1 = v524288)
 # Format: see dm/games/README.md
-# PEANUTS: a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
+# a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
 
 # ---- Identity ----
 title_id	010060700AC50000
@@ -60,7 +60,7 @@ fpslocker	e853c44fdf18b88f435925ba22ead115	constant_i32	@0x45a7414	1	1:1
 fpslocker	e853c44fdf18b88f435925ba22ead115	constant_i32	0x3d4e5b0/0x90/0xf14	1	1:1
 
 # ---- Recommended settings ----
-# PEANUTS: the same save draws the same picture on both drivers with render_cond off, and Turnip runs it far lighter (AYN Thor, Android 13, 2026-12-12): GPU busy p50 17.1-17.5 ms against 31.6 ms on the system driver, 30 fps and no dropped frames on both. README.md, Tested on
+# the same save draws the same picture on both drivers with render_cond off, and Turnip runs it far lighter (AYN Thor, Android 13, 2026-12-12): GPU busy p50 17.1-17.5 ms against 31.6 ms on the system driver, 30 fps and no dropped frames on both. README.md, Tested on
 recommend	driver.id=8	driver=18
 
 # ---- Shader split ----
