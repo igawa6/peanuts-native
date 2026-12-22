@@ -83,6 +83,24 @@ class GraphicsScale(unittest.TestCase):   # graphics_scale and window_fn are two
         self.assertIn(': graphics_scale and window_fn are two levers for one setting: keep one', out)
 
 
+class TexAliasFormats(unittest.TestCase):   # textures of two formats over one memory: one image (the default), or an image each where the game only reuses the memory
+    def define(self, rows):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, ID).mkdir(); out = Path(d, ID) / 'game.h'
+            (Path(d, ID) / 'game.tsv').write_text(TSV + rows)
+            subprocess.run([sys.executable, str(GAME), 'header', ID, str(out)], env={**os.environ, 'DM_GAMES_DIR': d}, check=True, capture_output=True)
+            return [l.split()[2] for l in out.read_text().splitlines() if l.startswith('#define DM_GAME_TEX_ALIAS_SEPARATE ')]
+
+    def test_values(self):
+        for rows, want in (('', '0'), ('tex_alias_formats\tshare\n', '0'), ('tex_alias_formats\tseparate\n', '1')):
+            self.assertEqual(self.define(rows), [want], rows)
+
+    def test_rejected(self):
+        rc, out = header('tex_alias_formats\toff\n')
+        self.assertNotEqual(rc, 0)
+        self.assertIn(': tex_alias_formats must be share or separate: off', out)
+
+
 class Baseline(unittest.TestCase):
     """baseline: one epoch, a whole number from 0, inside env_switches.window() (the newest retired epoch to the newest epoch); every header carries
     DM_GAME_BASELINE (0 without the row), which the runtime profile packs"""

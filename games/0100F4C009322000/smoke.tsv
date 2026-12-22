@@ -1,0 +1,9 @@
+# Boot smoke route for scripts/regress.py (docs/development.md, The regression harness): key <TAB> value
+# An empty story slot: L+R takes the title, four A presses Story, One, the first slot and Normal, the Plus presses skip the two opening scenes, B closes the hint page. Charlie
+# stands in the snow in play from about frame 3,500 (about 125 s). 30 fps. With a story in the first slot the route goes into that story instead
+save	new
+keys	f900:L+R,f1050:A,f1200:A,f1380:A,f1560:A,f2100:Plus,f2220:Plus,f2340:Plus,f2700:Plus,f2820:Plus,f3300:B,f3450:B
+secs	160
+reach	3600@145
+window	135	20
+shots	135,150

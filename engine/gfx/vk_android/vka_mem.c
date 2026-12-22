@@ -310,7 +310,7 @@ static int maps_line(FILE *f, char *ln, int n, int *err) {
 static int snap_read(void) {   // the guest block's runs from the text; caller holds g_snapmu. 0 = no snapshot (none is used until a read succeeds)
     g_snap.ok = 0;
     if (!atomic_load(&g_pblk)) {
-        uint8_t *gb; size_t gs; void svc_guest_range(uint8_t **base, size_t *size); svc_guest_range(&gb, &gs);
+        uint8_t *gb; size_t gs; void svc_guest_space(uint8_t **base, size_t *size); svc_guest_space(&gb, &gs);
         if (!gb || !gs) return 0;
         g_pg_lo = (uintptr_t)gb & ~(((uintptr_t)1 << PBLK_SHIFT) - 1); g_pg_hi = (uintptr_t)gb + gs;
         _Atomic uint64_t *b = calloc(((g_pg_hi - g_pg_lo) >> PBLK_SHIFT) + 1, sizeof *b); if (!b) return 0;
@@ -368,6 +368,8 @@ static int prot_runs(uintptr_t lo, uintptr_t hi, prun *out, int max) {
         int rd = snap_read();
         if (rd) nfail = 0;
         else if (++nfail >= 8) { g_snap.off = 1; VRED("placed memory: the protections snapshot could not be read 8 times in a row: read from the text from now on"); }   // (else every answer reads the text twice)
+        if (rd && (lo < g_pg_lo || hi > g_pg_hi)) VRED_ONCE("placed memory: %#lx-%#lx lies outside the game's memory %#lx-%#lx: its protections are read from the text each time (slow loads)",
+                                                            (unsigned long)lo, (unsigned long)hi, (unsigned long)g_pg_lo, (unsigned long)g_pg_hi);
         if (!rd || !snap_valid(lo, hi)) { pthread_mutex_unlock(&g_snapmu); return prot_runs_text(lo, hi, out, max); }
         nread++; hit = 0;
     }
