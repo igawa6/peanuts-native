@@ -107,7 +107,7 @@ final class Upstream {
         return ctor.newInstance(titleId, name, gameDir, packDir);
     }
 
-    /** SaveUi.gameRunning(c, game): the game's save is in use, so a game of this title runs (the save folder is the title's: Folders.save) */
+    /** SaveUi.gameRunning(c, game): the game's save is in use, so a game of this title runs (the save folder is its pack's save ID: Folders.save) */
     static boolean gameRunning(Context c, String titleId, String name, String gameDir, String packDir) throws IOException, ReflectiveOperationException {
         Object g = game(titleId, name, gameDir, packDir);
         return Boolean.TRUE.equals(call(k("SaveUi"), null, "gameRunning", new Class<?>[] {Context.class, k("Game")}, c, g));

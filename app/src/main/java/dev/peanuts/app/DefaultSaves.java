@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -122,9 +121,12 @@ public final class DefaultSaves {
         return null;
     }
 
-    /** A game's name for a sentence: the game list's, else its profile's, else its title ID */
+    /** A game's name for a sentence: the game list's (a tile of that title, else one whose save it is: a collection member's own tile, Folders.saveId), else its
+     *  profile's, else its title ID */
     static String nameOf(Context c, String id) {
-        for (Game g : Game.load(c)) if (g.titleId.equalsIgnoreCase(id) && g.name != null && !g.name.isEmpty()) return g.name;
+        List<Game> games = Game.load(c);
+        for (Game g : games) if (g.titleId.equalsIgnoreCase(id) && g.name != null && !g.name.isEmpty()) return g.name;
+        for (Game g : games) if (Folders.saveId(g).equalsIgnoreCase(id) && g.name != null && !g.name.isEmpty()) return g.name;
         for (Profile p : Profile.all()) if (p.titleId.equalsIgnoreCase(id) && p.name != null && !p.name.isEmpty()) return p.name;
         return id;
     }
@@ -187,24 +189,18 @@ public final class DefaultSaves {
         return null;
     }
 
-    /** The games whose default save the change concerns, by title ID with their names: the added games, the profiles' names for the others, and every
-     *  game's folder in either place, less the games with a save folder of their own */
+    /** The games whose default save the change concerns, by save ID with their names (SavesFolder.games: a collection member's own tile by its application's,
+     *  Folders.saveId, as its start plays it), less the games with a save folder of their own */
     private static Map<String, String> games(Activity a, String from, String to) {
-        Map<String, String> ids = new LinkedHashMap<>();
-        for (Game g : Game.load(a)) ids.put(g.titleId.toUpperCase(Locale.ROOT), g.name);
+        List<String[]> tiles = new ArrayList<>();
+        for (Game g : Game.load(a)) tiles.add(new String[] {g.titleId, g.packDir, g.name});
         List<File> roots = new ArrayList<>();
         roots.add(new File(AppStorage.root(a), "saves"));
         if (from != null) roots.add(new File(from));
         if (to != null) roots.add(new File(to));
         Map<String, String> profiles = new java.util.HashMap<>();
         for (Profile p : Profile.all()) profiles.put(p.titleId.toUpperCase(Locale.ROOT), p.name);
-        for (File r : roots) {
-            String[] l = r.list();
-            if (l != null) for (String n : l) {
-                String id = SavesFolder.idOf(n);
-                if (id != null && new File(r, n).isDirectory()) ids.putIfAbsent(id, profiles.get(id));
-            }
-        }
+        Map<String, String> ids = SavesFolder.games(tiles, Folders::saveId, roots, profiles);
         ids.keySet().removeIf(id -> Prefs.folder(a, "save_" + id) != null);
         return ids;
     }
@@ -312,9 +308,10 @@ public final class DefaultSaves {
         }, "nx-save-folder-chosen").start();
     }
 
-    /** Where a game's backups go (the Saves tab's: SaveUi.target), the app's own backups folder for a title without a game card */
+    /** Where a game's backups go (the Saves tab's: SaveUi.target, of the tile whose save it is: Folders.saveId), the app's own backups folder for a save
+     *  without a game card */
     private static File backupsFor(Activity a, String id) {
-        for (Game g : Game.load(a)) if (g.titleId.equalsIgnoreCase(id)) return SaveUi.target(a, g);
+        for (Game g : Game.load(a)) if (Folders.saveId(g).equalsIgnoreCase(id)) return SaveUi.target(a, g);
         return SaveZip.appBackups(AppStorage.root(a), id);
     }
 
