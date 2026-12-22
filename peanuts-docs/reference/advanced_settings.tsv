@@ -473,6 +473,7 @@ DM_VK_PACE_LOG	developer	Diagnostics			text			both
 DM_VK_PACE_PANEL	developer	Performance			text			both						
 DM_VK_PACE_PROF	developer	Diagnostics			text			both						
 DM_VK_PARTLOG	developer	Diagnostics			text			both						
+DM_VK_PART_EFFECTS	developer	Graphics			text			both						
 DM_VK_PASS_CLEARS	developer	Graphics			text			both						
 DM_VK_PASS_KEEP	developer	Graphics			text			both						
 DM_VK_PCACHE	developer	Diagnostics			text			both						
