@@ -13,7 +13,8 @@ import android.view.WindowInsetsController;
  * Android's status and navigation bars on the launcher's windows: hidden in landscape as a game hides them (GameActivity.immersive), a swipe from the
  * screen's edge shows them for a moment; kept in portrait. A window is fitted when it is made, again when it gets the focus back (a dialog, the keyboard
  * or the notification shade may have shown them) and when it turns or is resized. The pages keep clear of a display cutout themselves (PUi.page and the
- * pages' own insets listeners take displayCutout with systemBars), so without the bars only the status bar's room goes.
+ * pages' own insets listeners take displayCutout with systemBars), so without the bars only the status bar's room goes. While Console UI shows
+ * ({@link #immersive}) the bars are hidden in portrait as well.
  */
 public final class SystemBars {
     private SystemBars() {}
@@ -43,10 +44,18 @@ public final class SystemBars {
         d.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) fit(w); });   // a turn, a fold, a window resized
     }
 
+    private static Window immersive;   // the window Console UI covers (ConsoleUi): no bars in any orientation
+
+    /** Console UI shows over this window (on) or has gone (off): its bars hide in portrait too, then follow the orientation again */
+    static void immersive(Window w, boolean on) {
+        if (on) immersive = w; else if (immersive == w) immersive = null;
+        if (w != null) fit(w);
+    }
+
     static void fit(Window w) {
         WindowInsetsController c = w.getInsetsController();
         if (c == null) return;
-        if (w.getContext().getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        if (w == immersive || w.getContext().getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
             c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             c.hide(WindowInsets.Type.systemBars());
         } else {
