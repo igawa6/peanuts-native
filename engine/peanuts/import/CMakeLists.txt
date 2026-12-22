@@ -93,6 +93,18 @@ else()
     target_compile_options(ncz_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
     target_compile_definitions(ncz_test PRIVATE NX_TEST_HOOKS)   # nx_ncz_test_unlinked_refuses (issue #829)
     add_test(NAME ncz_test COMMAND ncz_test)
+    # what a long copy leaves in the page cache (nx_behind.h, issues #124 and #979): the calls it makes (tests/behind_test.c), and ncz_test's imports again
+    # with the real calls at nearly every write
+    add_executable(behind_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/behind_test.c)
+    target_include_directories(behind_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_options(behind_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+    add_test(NAME behind_test COMMAND behind_test)
+    add_executable(ncz_behind_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ncz_test.c ${NXIMPORT_SOURCES})
+    target_include_directories(ncz_behind_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(ncz_behind_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
+    target_compile_options(ncz_behind_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
+    target_compile_definitions(ncz_behind_test PRIVATE NX_TEST_HOOKS NX_BEHIND_WINDOW=4096)
+    add_test(NAME ncz_behind_test COMMAND ncz_behind_test)
     # A plain NCA checked against its own hash layers (nx_verify.c, GitHub issue #561): the fixture's dumps with IVFC and PFS0 hash layers import, every block
     # of the patched RomFS is checked, and damaged copies (cut short, a byte flipped in the base, the update, a hash level, an fs header) are refused; no game data
     add_executable(verify_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_test.c ${NXIMPORT_SOURCES})

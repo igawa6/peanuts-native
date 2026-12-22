@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #include "nximport.h"
 #include "nx_internal.h"
+#include "nx_behind.h"
 #include "nx_zip.h"
 #include <dirent.h>
 #include <errno.h>
@@ -462,6 +463,7 @@ static int write_blob(Job *j, int fd, uint64_t *pos, const char **steps) {
     Pipe *P = calloc(1, sizeof *P); if (!P) { nx_err("out of memory"); return -1; }
     pthread_mutex_init(&P->mu, NULL); pthread_cond_init(&P->cv_work, NULL); pthread_cond_init(&P->cv_hash, NULL); pthread_cond_init(&P->cv_main, NULL);
     int rc = -1, want = thread_count(), built = 0; uint32_t fi = 0; uint64_t fo = 0, start = 0;   // fi/fo: the next file and offset to dispatch; built: the slot at q_seq is ready
+    NxBehind behind; nx_behind_start(&behind, fd, *pos);
     for (uint32_t i = 0; i < j->nf; i++) if (nx_sec_prepare(j->files[i]->nca, j->files[i]->sec)) goto out;   // the compression tables are loaded before the threads start
     if (!(P->th = calloc((size_t)want, sizeof *P->th))) NX_FAIL("out of memory");
     for (int i = 0; i < want; i++) { if (pthread_create(&P->th[i], NULL, pipe_worker, P)) break; P->nworkers++; }
@@ -514,6 +516,7 @@ static int write_blob(Job *j, int fd, uint64_t *pos, const char **steps) {
             if (g->first) start = *pos;
             if (write_all(fd, at, g->len, start + g->off)) goto out;
             at += g->len; advance(j, step, g->len);
+            if (nx_behind(&behind, start + g->off + g->len, f->nca->fd)) { nx_err("write failed: %s", strerror(errno)); goto out; }
             if (g->last) {
                 NxNode *same = sha_lookup(j, f);
                 if (same) { f->ext_off = same->ext_off; f->ext_stored = same->ext_stored; f->codec = same->codec; f->shared = 1; if (ftruncate(fd, (off_t)start)) { nx_err("truncate failed: %s", strerror(errno)); goto out; } }
