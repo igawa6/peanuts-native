@@ -41,6 +41,9 @@ write_settings() { mkdir -p "$CONF"
 #   = on a TV (1080p or more, heavier). Default: handheld.
 #DM_GRAPHICS_SCALE=2
 #   The resolution the game draws at. 2 = the game's handheld resolution (720p), 1 = full size. Default: 2.
+#DM_VK_TU_FLUSHALL=1
+#   Fix flashing: for a game whose picture flashes white, black or green. 1 = on, 0 = off. Default: off. The Turnip driver
+#   empties the GPU's caches after every draw (TU_DEBUG=flushall), so the GPU works more: leave it off where nothing flashes.
 #NX_FPS_CAP=30
 #   Frame rate cap. Values: 30, 40, 45 or 60 (Donkey Kong Bananza also 20); 0 = the game decides. Default: the game decides.
 #NX_HOLD60=1
@@ -293,6 +296,9 @@ setdef DM_VK_PRUNE_MS 3   # texture cache evictions spread over frames: all at o
 setdef DM_OPMODE handheld; setdef DM_GRAPHICS_SCALE 2; setdef DM_MEM_FILEBACK_KINDS shader,texture
 # the host reads DM_OPMODE as a number (hle_oe.c: 0 handheld, 1 console): any other word gave 0, so docked played as handheld
 case "$DM_OPMODE" in handheld) DM_OPMODE=0 ;; docked) DM_OPMODE=1 ;; 0|1) ;; *) note "DM_OPMODE=$DM_OPMODE is not handheld or docked: handheld"; DM_OPMODE=0 ;; esac
+# Fix flashing (DM_VK_TU_FLUSHALL, as GameActivity.java passes it): Turnip reads TU_DEBUG when the first Vulkan device is made, so it is set here and not by the
+# host. A TU_DEBUG already in the environment wins
+[ "${DM_VK_TU_FLUSHALL:-0}" = 1 ] && setdef TU_DEBUG flushall
 # The RAM saver, when no setting names it: off with 12 GB of memory (MemTotal 10 GiB or more: the kernel and firmware keep a part) and 4 GiB of zram, which
 # takes what does not fit. With it on, Banana Native's Mario Kart World docked on a microSD froze for up to 2 s again and again, every thread idle: 20 and 24
 # frames over 100 ms in 100 s, with it off 6 and 4 (Snapdragon 8 Gen 3). Swap on the storage does not count.

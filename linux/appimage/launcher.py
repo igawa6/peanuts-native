@@ -100,6 +100,8 @@ OPTIONS = [
     ('Picture and speed', None),
     ('DM_OPMODE', 'Mode', 'How the game thinks it is played. Docked is heavier.', [('handheld', 'Handheld'), ('docked', 'Docked (TV)')], 'Handheld', None),
     ('DM_GRAPHICS_SCALE', 'Resolution', 'The size the game draws at.', [('2', 'Handheld size (720p)'), ('1', 'Full size')], 'Handheld size (720p)', None),
+    ('DM_VK_TU_FLUSHALL', 'Fix flashing', 'For a game whose picture flashes white, black or green (Turnip driver). The GPU works more: leave it off where nothing flashes.',
+     [('0', 'Off'), ('1', 'On')], 'Off', None),
     ('NX_FPS_CAP', 'Frame rate cap', 'The most frames a second the game may run at.',
      [('0', 'The game decides'), ('20', '20 fps (Donkey Kong Bananza)'), ('30', '30 fps'), ('40', '40 fps'), ('45', '45 fps'), ('60', '60 fps')], 'The game decides', None),
     ('NX_SCENE', '3D resolution', "The size the game draws its 3D scene at, before it is scaled to the screen. Larger is sharper and heavier.",

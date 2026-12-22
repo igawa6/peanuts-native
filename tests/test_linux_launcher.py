@@ -250,7 +250,7 @@ class AppRunSettings(unittest.TestCase):
         self.conf, self.pack = self.tmp / 'conf/banananative', self.tmp / 'pack'
         for d in (self.conf, self.pack, self.tmp / 'bin', self.tmp / 'app/usr/bin'): d.mkdir(parents=True)
         (self.pack / 'pack.tsv').write_text(f'title_id\t{self.GAME}\nname\tA game\n')
-        self.exe(self.tmp / f'app/usr/bin/nxhost_{self.GAME}', f'env | grep "^DM_" > "{self.tmp}/env"\n')
+        self.exe(self.tmp / f'app/usr/bin/nxhost_{self.GAME}', f'env | grep -E "^(DM|TU)_" > "{self.tmp}/env"\n')
         self.exe(self.tmp / 'bin/awk', f'for a; do shift; case "$a" in /proc/meminfo|/proc/swaps) a="{self.tmp}/${{a#/proc/}}" ;; esac; set -- "$@" "$a"; done; exec {shutil.which("awk")} "$@"\n')
         self.memory(8 << 20, [])
 
@@ -262,7 +262,7 @@ class AppRunSettings(unittest.TestCase):
 
     def run_with(self, conf='', **env):   # -> (what the host got, launcher.log)
         (self.conf / f'{self.GAME}.env').write_text(conf); (self.tmp / 'env').unlink(missing_ok=True)
-        e = {k: v for k, v in os.environ.items() if not k.startswith(('DM_', 'NX_')) and k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'APPIMAGE')}
+        e = {k: v for k, v in os.environ.items() if not k.startswith(('DM_', 'NX_', 'TU_')) and k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'APPIMAGE')}
         e.update(HOME=str(self.tmp), XDG_CONFIG_HOME=str(self.tmp / 'conf'), XDG_DATA_HOME=str(self.tmp / 'data'), APPDIR=str(self.tmp / 'app'),
                  PATH=f'{self.tmp}/bin:' + e['PATH'], NX_GOVERNOR='0', **env)
         r = subprocess.run(['sh', str(REPO / 'linux/appimage/AppRun'), str(self.pack)], env=e, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
@@ -274,6 +274,10 @@ class AppRunSettings(unittest.TestCase):
                                 ('', {'DM_OPMODE': 'docked'}, '1'), ('DM_OPMODE=docked\n', {'DM_OPMODE': '0'}, '0')):
             with self.subTest(conf=conf, env=env): self.assertEqual(self.run_with(conf, **env)[0]['DM_OPMODE'], want)
         got, log = self.run_with('DM_OPMODE=tv\n'); self.assertEqual(got['DM_OPMODE'], '0'); self.assertIn('DM_OPMODE=tv is not handheld or docked', log)
+
+    def test_fix_flashing_sets_turnips_switch(self):
+        for conf, env, want in (('', {}, None), ('DM_VK_TU_FLUSHALL=0\n', {}, None), ('DM_VK_TU_FLUSHALL=1\n', {}, 'flushall'), ('DM_VK_TU_FLUSHALL=1\n', {'TU_DEBUG': 'sysmem'}, 'sysmem')):
+            with self.subTest(conf=conf, env=env): self.assertEqual(self.run_with(conf, **env)[0].get('TU_DEBUG'), want)
 
     def test_ram_saver_is_off_only_with_memory_and_zram(self):
         G, page = 1 << 20, os.sysconf('SC_PAGESIZE') // 1024; big = int(10.9 * G)   # (/proc/swaps: a device's size less the page of its swap header)
