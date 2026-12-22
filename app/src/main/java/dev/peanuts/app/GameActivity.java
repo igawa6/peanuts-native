@@ -759,6 +759,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         gameOwnedAtStart = !hasFpsPlan || Prefs.limited(id) && fpsModeAtStart == FrameRateCaps.GAME_OWNED;
         if (gameOwnedAtStart) env.add("DM_MAIN_HANDOFF_NOTIFY=0");   // Game owned runs without the host's timing; the host default (on) is for host-managed pacing
         else if (prof != null && prof.threadTuningMatches(Build.MODEL, mainBuild)) env.add("DM_MAIN_HANDOFF_NOTIFY=1");
+        if (prof != null && prof.lockSpin > 0) env.add("PN_LOCK_SPIN=" + prof.lockSpin);   // lock_spin: ArbitrateLock's short spin (hle_thread.c lock_spin); a PN_LOCK_SPIN line of env.txt or the game's Extra environment comes later and wins
         if (prof != null && !prof.ueMalloc.isEmpty()) env.add("DM_UE_MALLOC=" + prof.ueMalloc);   // the profile's ue_malloc rows; the host matches the main build (hle_uemalloc.c)
         if (prof != null && prof.fpsPlan120.isEmpty() && (!prof.fpsLocker.isEmpty() || !prof.fpsLockerPlan.isEmpty()) && !gameOwnedAtStart) env.add("DM_FPSLOCKER_INTERVAL=1");
         if (prof != null && hasFpsPlan && !prof.fpsLockerPlan.isEmpty()) env.add("DM_FPSLOCKER_PLAN=" + prof.fpsLockerPlan);   // only pass a plan the loader can apply
