@@ -61,6 +61,18 @@ class Windows(unittest.TestCase):
         self.assertIn('case ScreenKeys.BACK: Companion.gameBack(); return true;', self.screen)
         self.assertIn('public void onBackPressed() { Companion.gameBack(); }', self.screen)
 
+    def test_a_keyboard_goes_over_every_window_that_takes_no_focus(self):
+        # Android puts a keyboard right above the topmost window that can be its target; NOT_FOCUSABLE alone is none, so the keyboard came up under the page (#958)
+        app = PEANUTS.parent
+        found = 0
+        for f in sorted(app.rglob('*.java')):
+            if f.name == 'Pop.java': continue   # the in-game menu's dialogs: without the focus only until they show, then a keyboard's target as any dialog
+            for line in f.read_text(encoding='utf-8').splitlines():
+                if 'FLAG_NOT_FOCUSABLE' not in line.partition('Flags(')[2] or 'FLAG_NOT_TOUCHABLE' in line: continue   # (a toast is above it anyway)
+                self.assertIn('FLAG_ALT_FOCUSABLE_IM', line, f.name)
+                found += 1
+        self.assertEqual(found, 7, 'the six windows on a second screen, and the page over the game, which takes both off')
+
     def test_gone_without_close_resets_the_state(self):
         self.assertIn('if (current == this) { current = null; Companion.screenGone(); }', self.screen)
         close = self.screen[self.screen.index('static void close()'):]
