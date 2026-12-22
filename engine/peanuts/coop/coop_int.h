@@ -211,6 +211,8 @@ struct coop_node {
     uint8_t info[LDN_NETINFO]; int have_info;   // host: the network it builds; station: the host's, as last synced
     uint64_t info_gen, info_seen;               // info changes, and the last change the game read (GetNetworkInfo)
     int seen_count;                             // NodeCount the game last read
+    uint8_t node_was[LDN_NODES][7];             // each node of info as last looked at (IsConnected, MacAddress), and what happened to it since the game last asked
+    uint8_t node_upd[LDN_NODES];                // (NodeLatestUpdate: 1 connected, 2 left, 3 both), cldn_node_updates
     uint8_t session[16], server_random[16];
     uint32_t subnet;      // 169.254.S.0, host order; 0 when no network
     int self;             // own node id
@@ -271,6 +273,7 @@ void cnode_lock(coop_node *n);
 void cnode_unlock(coop_node *n);              // makes the callbacks owed
 void cldn_set_state(coop_node *n, int st);    // with the lock held; owes a callback
 void cldn_notify(coop_node *n);
+void cldn_node_updates(coop_node *n, int fresh);   // info changed: notes which nodes connected or left; fresh: it is another network's
 void cldn_host_rebuild(coop_node *n);         // host: rebuild info from its own state and the joined stations
 uint32_t cldn_host_join(coop_node *n, conn *c, const uint8_t *netid, const uint8_t *user, uint16_t lcv, uint64_t sec_hash, const char *build, uint64_t mods);
 void cldn_station_lost(coop_node *n, int reason);
