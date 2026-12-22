@@ -705,6 +705,7 @@ static void cpu_line(const char *what) {
 }
 __attribute__((weak)) void peanuts_lifecycle(int suspended);   // engine/peanuts/peanuts.c; absent in a build without it
 void vka_pso_pause(int on);   // resume can precede the first guest frame
+void vka_guest_exiting(void);   // engine/gfx/vk_android/vka_guest.c
 static void suspend_apply(const char *why) {
     int want = (g_bg || g_pause) && !g_exiting;   // a game handling message 4 must run to write its save, in the background too
     if (want == g_susp) return;
@@ -761,6 +762,7 @@ int nxhost_request_exit(int timeout_ms) {
     if (!g_exiting) {
         g_exiting = 1;
         input_release();
+        vka_guest_exiting();   // a guest Vulkan game waiting for a window that is gone goes on without one
         suspend_apply("exit request (message 4)");   // a suspended game runs again: its threads take message 4 and write the save
         audio_apply();
     }
