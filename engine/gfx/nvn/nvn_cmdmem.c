@@ -238,7 +238,8 @@ NVN(nvnCommandBufferEndRecording, NVNcommandHandle, NVNcommandBuffer *c) {
 NVN(nvnCommandBufferIsRecording, NVNboolean, const NVNcommandBuffer *c) { return ((const cmd_t *)c)->recording != 0; }
 // CopyCommands copies, as in NVN. The game may record over the source's command memory as soon as the copy is made; a CALL into it, read a frame
 // later by the Android replay worker, found other records there (Unicorn Overlord: a record size of pixel data, then a jump into unmapped memory). Inline replay
-// read the CALL at submit time, before the game reused the memory. The source's records are copied into this buffer up to its END, across its JUMPs.
+// read the CALL at submit time, before the game reused the memory. The source's records are copied into this buffer up to its END, across its JUMPs, and a
+// copied record's pointers to the textures it carries name its own copies (nvn_capture.c cap_rec_moved, GitHub issue #3304).
 // The largest record the host records: an uniform update of the NVN limit (64 KiB) and its header. A larger size is stale memory, never a record
 enum { CMD_COPY_REC_MAX = (64 << 10) + 64 };
 static void cmd_copy_list(cmd_t *o, const uint8_t *s) {
@@ -254,7 +255,8 @@ static void cmd_copy_list(cmd_t *o, const uint8_t *s) {
             static int once; if (!once++) LOG("[RED] CopyCommands: record %u of the source list at %p is not a record (op %u, size %u): the copy stops there", n, (const void *)s, h.op, h.size);
             return;
         }
-        memcpy(cmd_alloc(o, h.size), s, h.size);
+        uint8_t *d = cmd_alloc(o, h.size); memcpy(d, s, h.size);
+        cap_rec_moved(h.op, d + 8, s + 8, h.size);   // the texture copies a record carries are the copy's own, not the source's the game records over
         s += h.size;
     }
 }
