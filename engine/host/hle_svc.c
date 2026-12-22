@@ -24,7 +24,7 @@
 #endif
 #define RESERVE DM_GAME_MEM_RESERVE   // SMBW: the heap needs only 1.47 GB, so the block stays at 5 GB (the total proven on a real device; a single 6 GB block can be reserved, but Metal etc. still need address space)
 static uint8_t *g_as;              // ASLR region base = the whole block
-static size_t g_reserve;           // its size: RESERVE, or more with a larger alias region (guest_layout.h: address_space 39, DM_ALIAS_SIZE)
+static size_t g_reserve;           // its size: RESERVE, more with the Switch's stack region and with a larger alias region (guest_layout.h: address_space 39, DM_ALIAS_SIZE)
 static uint8_t *g_heap; static _Atomic size_t g_heap_cur; static size_t g_heap_cap;
 // The address range lies entirely within the currently opened (readable and writable) part of the guest heap: such reads need no kernel trap to check, memcpy directly (used where guest memory is read every tick, such as diag.c tk_rd)
 int dm_guest_heap_readable(uint64_t a, size_t n) { uint64_t b = (uint64_t)(uintptr_t)g_heap; size_t cur = g_heap_cur; return g_heap && a >= b && n <= cur && a - b <= cur - n; }
@@ -64,13 +64,15 @@ static void mem_init_once(void) {
         ((RESERVE | DM_GAME_MEM_ALIAS | DM_GAME_MEM_STACK) & (pg - 1)))
         die("guest address-space profile has invalid native boundaries");
     // The alias region's size (guest_layout.h): the Switch's 64 GB for a game whose profile states a 39-bit address space (address_space 39), reserved without commit, else the
-    // profile's; DM_ALIAS_SIZE=<bytes> sets it for one run (a Switch-sized one on the Mac for the NSP script's heap check, or the profile's size again for an A/B run). The heap and
-    // stacks stay as they are; the block grows with it
+    // profile's; DM_ALIAS_SIZE=<bytes> sets it for one run (a Switch-sized one on the Mac for the NSP script's heap check, or the profile's size again for an A/B run). The stack
+    // region is the Switch's 2 GB (guest_stack; DM_STACK_SIZE for one run). The heap stays as it is; the block grows with them
     const char *as = getenv("DM_ALIAS_SIZE");
     guest_alias_t ga = guest_alias(RESERVE, DM_GAME_MEM_ALIAS, DM_GAME_ADDRESS_SPACE, PLAT_IOS, as, pg);
     if (ga.from == GL_BAD_ENV) die("DM_ALIAS_SIZE %s: at least 256 MB, in whole host pages", as);
-    size_t alias = (size_t)ga.alias;
-    g_reserve = (size_t)ga.reserve;
+    const char *ss = getenv("DM_STACK_SIZE");
+    size_t alias = (size_t)ga.alias, stack = (size_t)guest_stack(DM_GAME_MEM_STACK, ss, pg);
+    if (!stack) die("DM_STACK_SIZE %s: at least 256 MB, in whole host pages", ss);
+    g_reserve = (size_t)(ga.reserve - DM_GAME_MEM_STACK + stack);
     // On Android at a fixed address on a 64 GiB boundary, at least 2 MiB-aligned, so the regions start where placed Vulkan memory can be mapped (plat_android.c, engine/gfx/vk_android)
     g_as = plat_mem_reserve(g_reserve);
     if (!g_as) die("reserve guest AS (%#llx bytes, errno %d)", (unsigned long long)g_reserve, errno);
@@ -79,15 +81,16 @@ static void mem_init_once(void) {
     // SMBW also defines a 1792000 KB (1.75 GB) VirtualAddressMemory in HeapDef (System/HeapSize): it is subtracted from the memory pool before the heap is opened (SetHeapSize asks for only 0x5be00000),
     //   and resource loading then MapPhysicalMemory's into the alias region after the node area on demand. With a 1.25 GB alias region only about 256 MB was left there, and 3 MB-class layout archives (WipeCourseIn / WipeWarp)
     //   got no address, were skipped, and crashed on a null pointer when used (main +0x373e04). So alias = node area + 1.75 GB + slack; the heap needs only 1.47 GB, and 2.625 GB is plenty.
-    // The alias and stack sizes come from the game profile (mem_alias / mem_stack), the heap takes the rest; Mario: alias 0xB8000000, stack 0x10000000 → stack at +0xC8000000, heap at +0xD8000000
+    // The sizes come from the game profile (mem_alias / mem_stack), the heap takes the rest of its block; the stack region is then widened to the Switch's. Mario: alias 0xB8000000,
+    // stack 0x80000000 → stack at +0xC8000000, heap at +0x148000000, its size as with the profile's own 0x10000000
     g_alias = g_as + 0x10000000; g_alias_cap = alias;
-    g_stack = g_alias + g_alias_cap; g_stack_cap = DM_GAME_MEM_STACK;
+    g_stack = g_alias + g_alias_cap; g_stack_cap = stack;
     g_heap  = g_stack + g_stack_cap; g_heap_cap  = g_reserve - (size_t)(g_heap - g_as);
     if (!(g_alias_bits = calloc((g_alias_cap >> 18) + 1, sizeof *g_alias_bits))) die("alias region page bitmap calloc");
     if (!(g_alias_exposed = calloc(g_alias_cap / pg / 64 + 1, sizeof *g_alias_exposed))) die("alias exposure bitmap calloc");
     LOG("guest AS %p +%#llx  heap %p alias %p stack %p", g_as, (unsigned long long)g_reserve, g_heap, g_alias, g_stack);
     if (ga.from != GL_PROFILE)
-        LOG("[mem] alias region %.2f GB (%s), the profile's %.2f GB; heap region %.2f GB, stack region %.2f GB as the profile has them", g_alias_cap / 1073741824.0,
+        LOG("[mem] alias region %.2f GB (%s), the profile's %.2f GB; heap region %.2f GB as the profile has it, stack region %.2f GB", g_alias_cap / 1073741824.0,
             ga.from == GL_ENV ? "DM_ALIAS_SIZE" : "the Switch's for a 39-bit address space, the profile's address_space", DM_GAME_MEM_ALIAS / 1073741824.0,
             g_heap_cap / 1073741824.0, g_stack_cap / 1073741824.0);
     dm_gfx_guest_region(g_heap, g_heap_cap, "heap"); dm_gfx_guest_region(g_alias, g_alias_cap, "alias");

@@ -99,6 +99,9 @@ class RunRegion(unittest.TestCase):   # the host's partition and the code that n
     def test_partition_uses_the_rule(self):
         src = (HOST / 'hle_svc.c').read_text()
         self.assertRegex(src, r'guest_alias\(RESERVE, DM_GAME_MEM_ALIAS, DM_GAME_ADDRESS_SPACE, PLAT_IOS, as, pg\)')
+        self.assertRegex(src, r'guest_stack\(DM_GAME_MEM_STACK, ss, pg\)')
+        self.assertIn('g_reserve = (size_t)(ga.reserve - DM_GAME_MEM_STACK + stack);', src, 'the block grows by what the stack region does, so the heap region is the profile\'s')
+        self.assertIn('g_stack_cap = stack;', src)
         self.assertRegex(src, r'void dm_guest_alias_range\(uint64_t \*base, size_t \*cap\)')
 
     def test_no_profile_size_for_the_range(self):   # a run's alias region is its own (address_space 39, DM_ALIAS_SIZE), not the profile's mem_alias

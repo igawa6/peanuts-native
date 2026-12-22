@@ -275,6 +275,7 @@ DM_SPLIT_SELECTED	developer	Packing			text			both
 DM_SPLIT_SPILL	developer	Diagnostics			text			both						
 DM_SPLIT_TARGETED	developer	Packing			text			both						
 DM_SPLIT_WORKER	developer	Diagnostics			text			both						
+DM_STACK_SIZE	developer	Diagnostics			text			both						
 DM_STALL_DUMP	developer	Diagnostics			text			both						
 DM_SVC	developer	Diagnostics			text			both						
 DM_SWKBD_INLINE_DELAY	developer	Game			text			both						
