@@ -301,6 +301,9 @@ public final class PeanutsPrefs {
     public static boolean glassPanelsSet(Context c) { return of(c).contains("glass_panels"); }
     public static void glassPanels(Context c, boolean on) { of(c).edit().putBoolean("glass_panels", on).commit(); }
     public static void motionReduced(Context c, boolean on) { of(c).edit().putBoolean("motion_reduced", on).apply(); }
+    /** Console UI (dev.peanuts.ui.ConsoleUi): Home as a full-screen console home screen, off by default */
+    public static boolean consoleUi(Context c) { return of(c).getBoolean("console_ui", false); }
+    public static void consoleUi(Context c, boolean on) { of(c).edit().putBoolean("console_ui", on).apply(); }
     /** Settings > App > Extras > Smooth Experience (dev.peanuts.smooth.Smooth): the switch and each of its items (SmoothItems), on by default (SmoothItems.ON_BY_DEFAULT).
      *  commit, not apply: the game's process reads them at its start, which may come right after the change */
     public static boolean smooth(Context c) { return of(c).getBoolean("smooth", dev.peanuts.smooth.SmoothItems.ON_BY_DEFAULT); }

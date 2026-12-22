@@ -182,6 +182,7 @@ public final class MainActivity extends Activity {
     /** Controller shortcuts for Home and settings pages. Android handles focus and activation. */
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         awake();   // input moves Home's background again (dev.peanuts.ui.Ambient)
+        if (dev.peanuts.ui.ConsoleUi.key(this, e)) return true;   // Console UI's strip, A, Y and Exit; X and the rest go on below
         int k = e.getKeyCode();
         // handle Home's Settings shortcut before dispatching to the focused view
         if (k == KeyEvent.KEYCODE_BUTTON_X && !settingsPage && settingsGame == null && !advancedOpen) {
@@ -624,6 +625,7 @@ public final class MainActivity extends Activity {
         if (gameBox != null) dev.peanuts.ui.Library.accessNeeded(this, !Environment.isExternalStorageManager() && listNeedsAccess());   // Home: "Allow file access" over its tabs (Library.accessRow)
         awake();   // back on Home: the background moves again (dev.peanuts.ui.Ambient)
         bananas.setRunning(true);
+        dev.peanuts.ui.ConsoleUi.sync(this, onHome() && !advancedOpen);   // Console UI over Home while its setting is on (Settings › App › Look)
         refreshSettings();
         dev.peanuts.ui.SettingsPage.glancesNow();   // a phone's cards say what they are set to again (a controller paired in Android's settings meanwhile)
     }

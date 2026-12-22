@@ -182,6 +182,7 @@ public final class Library {
     private View chosenCell;         // split, by touch: the cover the pane shows (its ring stays on)
     private final Map<String, Cover> coverOf = new HashMap<>();   // the covers showing, by title ID
     private static final int PANE = 320;
+    private List<Row> consoleRows = Collections.emptyList();   // every game in Home's order (the last render's), for Console UI
     private List<Row> showNow = Collections.emptyList();   // the games the last render showed, in their order (the jump by letter)
     private int[] stateCounts = new int[3];   // the last render's Ready, Build needed and Not Supported Yet counts: which chips L/R step through
     private String find = "";
@@ -649,7 +650,7 @@ public final class Library {
                 File f = LibraryScanner.icon(a, x);
                 Bitmap b = f == null ? null : BitmapFactory.decodeFile(f.getPath());
                 if (b == null) continue;
-                UI.post(() -> { icons.put(x.titleId, b); BottomScreen.icon(x.titleId, b); TextView tile = tiles.get(x.titleId); if (tile != null) Motion.cover(tile, b); });
+                UI.post(() -> { icons.put(x.titleId, b); BottomScreen.icon(x.titleId, b); ConsoleUi.icon(x.titleId, b); TextView tile = tiles.get(x.titleId); if (tile != null) Motion.cover(tile, b); });
             }
             GamePictures.sync(a, t, list);   // the frontend's covers and banners (Settings › Library › Frontend pictures), after the game's own are kept
             if (!catalogFetched) {
@@ -967,6 +968,29 @@ public final class Library {
     boolean scanningNow() { return scanning; }
     int gamesShown() { return rows().size(); }   // Home's All: Settings › Library › Rescan says the same number
     LibraryScanner.Title title(String titleId) { return titleFor(titleId); }
+
+    /** Console UI's strip (ConsoleUi): every game, in Home's order, with its state as its cover says it and its cover's tap and long press */
+    List<ConsoleUi.Item> consoleItems() {
+        List<Row> list = consoleRows.isEmpty() ? rows() : consoleRows;
+        List<ConsoleUi.Item> out = new ArrayList<>(list.size());
+        for (Row r : list) {
+            Cover k = coverOf.get(r.id());
+            int st = r.status();
+            String state = k != null && k.state != null ? k.state.toString()
+                    : isBuilding(r) ? "Building" : st == READY ? "Ready" : st == BUILD ? "Build needed" : "Not supported yet";
+            boolean plays = !isBuilding(r) && st == READY && r.game != null;
+            out.add(new ConsoleUi.Item(r.id(), r.name(), state, plays, () -> consoleAct(r, false), () -> consoleAct(r, true)));
+        }
+        return out;
+    }
+
+    /** A Console UI game's A or Y: its Home cover's tap or long press; a cover Home has not made yet (off screen) is made for it */
+    private void consoleAct(Row r, boolean hold) {
+        Cover k = coverOf.get(r.id());
+        if (k == null) k = cover(r, 120, 4, false);
+        Runnable x = hold ? k.hold : k.tap;
+        if (x != null) x.run();
+    }
 
     /** Sets the filter chip and the Find text (null: as it is) and draws Home again; the Building filter exists only while something builds (render puts All back) */
     void view(String filterName, String findText) {
@@ -1478,6 +1502,8 @@ public final class Library {
         gridPos.clear();
         for (int i = 0; i < show.size(); i++) gridPos.put(show.get(i).id(), i);
         showNow = filter == BUILDING ? Collections.emptyList() : new ArrayList<>(show);
+        consoleRows = allRows;
+        ConsoleUi.changed(a);   // Console UI shows every game in Home's order, whatever the filter
         gridCols = Math.max(1, cols);
         if (!rows.isEmpty() && filter != BUILDING) BottomScreen.only(gridPos.keySet());
 
