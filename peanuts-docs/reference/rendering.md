@@ -1330,6 +1330,15 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Found on:** [Catherine: Full Body](../../games/0100BF00112C0000/README.md): the band is a 32x512 BC3 gradient copied with `nvnCommandBufferCopyBufferToTexture` (recorded at the start of a frame, `main+0x305e64`); the resource thread wrote the next texture into the staging block 64 ms later, and the host spent 300 ms building pipelines inside the submission; a few cuts per 300 frames in this game, only while it loads.
 - **Check:** found with `DM_NVN_HILITE` on the band's pixel shader, `DM_NVN_TEXRAW` of the texture (decoded: opaque black and magenta blocks, not a fade) and `DM_PROBE_WATCH` on the staging address beside a log of the copy's submission completing.
 
+### A staging block written again before its buffer → texture copy ran (Android)
+
+- **Symptom:** (Android, Vulkan) small textures copied once at boot show pieces of other textures, in rows of blocks, for the whole run. BioShock Infinite's button prompts have no picture: 34 of the 36 pictures hold data of the textures loaded right after them.
+- **Cause:** the same as in "A segment committed after a buffer → texture copy" above. The game puts the pictures into a staging block, submits the copies and writes its next textures into the same block without waiting for a fence. On the Switch the GPU has read the block by then. The replay's thread first records the rest of the submission (at boot 65.5 MB of first uploads, 51 ms), and the GPU reads the block after that.
+- **Fix:** off unless `DM_VK_COPY_SNAP=1` (live; to have it from the boot on, set it before the start). `gpb_sub_commit` (`engine/gfx/vk_android/vka_worker.c`) walks the submission's lists on the game's thread and keeps the source of each buffer → texture copy (`vka_copysnap.h`). The replay copies from those bytes (`copy_bt`, `vka_exec.c`). A source the GPU may still write is not read early: `vka_copysnap.h` lists what counts. At most 128 MiB are kept at once. Such copies read the memory as before. The statistics line `copy sources kept at the submit` counts both and gives the time on the game's thread.
+- **Measured:** BioShock Infinite 1.0.1 on a Retroid Pocket G2 (Turnip 27.0.0-R2, 720p), 2026-12-22: 36 of the 36 button pictures right in GPU memory, byte for byte (1 of 36 without the switch). In 10.2 minutes with combat it kept the source of 232,841 copies (14.2 GB) and left none to the memory, for about 0.2 ms a frame on the game's thread and 0.2 to 0.3 ms more of replay recording, at the same 59.8 fps.
+- **Unit test:** `t_android_copysnap` (which sources are kept and which are left, and 20,000 submissions that write one staging block again before a late replay).
+- **Found on:** [BioShock Infinite: The Complete Edition](../../games/0100D560102C8000/README.md), with an image dump (`DM_VK_IMG_DUMP`) of the pictures compared with the game's own.
+
 ### Copies a blit cannot do, drawn
 
 - **Symptom:** a scaled texture copy skipped with a red line (Metal blits cannot scale); format-changing, depth-stencil and mirrored copies.
