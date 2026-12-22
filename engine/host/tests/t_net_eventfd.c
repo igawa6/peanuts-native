@@ -14,6 +14,8 @@ static int checks, fails;
 #define CHECK(c, s) do { checks++; int ok_ = !!(c); fails += !ok_; printf("%s %s\n", ok_ ? "✓" : "✗", s); } while (0)
 static uint64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000; }
 static int g_wfd;
+static int g_lfd; static _Atomic int g_accepted; static int g_accept_err;
+static void *late_accept(void *p) { (void)p; int r = h_sk_Accept(g_lfd, NULL, NULL); g_accept_err = t_skerr; atomic_store(&g_accepted, r == -1 ? 1 : 2); return NULL; }
 static void *late_write(void *p) { (void)p; dm_guest_sleep_ns(50000000); h_sk_EventFdWrite(g_wfd, 3); return NULL; }
 
 int main(void) {
@@ -82,7 +84,41 @@ int main(void) {
     CHECK(h_sk_EventFdRead(b, &v) == -1 && g_errno == LIBC_EAGAIN, "and its empty read no longer blocks");
 
     // everything else stays offline
-    CHECK(h_nsk_Socket(2, 1, 0) == -1 && t_skerr == SK_ENETDOWN_OFF, "socket(): still ENETDOWN (50, no co-op node)");   // SK_ENETDOWN_OFF
+    CHECK(h_nsk_Socket(2, 2, 0) == -1 && t_skerr == SK_ENETDOWN_OFF, "a datagram socket: still ENETDOWN (50, no co-op node)");   // SK_ENETDOWN_OFF
+    CHECK(h_nsk_Socket(28, 1, 0) == -1 && h_nsk_Socket(2, 3, 0) == -1 && h_nsk_Socket(2, 1, 17) == -1, "nor an IPv6 one, a raw one, or a stream with UDP's number");
+
+    // a listening socket: what Rust's TcpListener::bind("0.0.0.0:6969") and its accept do (Cobalt)
+    int32_t on = 1; uint8_t any[16] = {0, 2, 6969 >> 8, 6969 & 255}, got_a[16] = {0}; unsigned an = sizeof got_a;
+    int l = h_nsk_Socket(2, 1, 0);
+    CHECK(l > 0 && l < 1024 && efd_slot(l) < 0, "a stream socket gets a descriptor below select's 1024, and no eventfd's");
+    CHECK(h_nsk_SetSockOpt(l, 0xffff, 4, &on, 4) == 0 && h_nsk_Bind(l, any, 16) == 0 && h_sk_Listen(l, 128) == 0, "SO_REUSEADDR, bind and listen succeed");
+    CHECK(h_nsk_GetSockName(l, got_a, &an) == 0 && an == 16 && got_a[1] == 2 && got_a[2] == 6969 >> 8 && got_a[3] == (6969 & 255), "getsockname: the address it was bound to");
+    int32_t so = -1; unsigned sn = 4;
+    CHECK(h_nsk_GetSockOpt(l, 0xffff, 0x1007, &so, &sn) == 0 && so == 0, "SO_ERROR: none");
+    CHECK(h_nsk_Connect(l, any, 16) == -1 && t_skerr == SK_ENETDOWN_OFF && h_nsk_Send(l, any, 1, 0) == -1 && h_nsk_Recv(l, got_a, 1, 0) == -1, "connect, send and recv on it: ENETDOWN");
+    sk_pollfd lp[2] = {{l, SK_POLLIN | SK_POLLOUT, -1}, {fd, SK_POLLIN, 0}};
+    t0 = now_ms(); CHECK(dm_sk_poll(lp, 1, 30) == 0 && lp[0].revents == 0 && now_ms() - t0 >= 25, "poll: no connection, the timeout passes");
+    h_sk_EventFdWrite(fd, 1);
+    CHECK(dm_sk_poll(lp, 2, 1000) == 1 && lp[0].revents == 0 && lp[1].revents == SK_POLLIN, "beside an eventfd: only that one is ready");
+    memset(rset, 0, sizeof rset); rset[l >> 6] |= 1ull << (l & 63);
+    CHECK(dm_sk_select(1024, rset, NULL, NULL, tv) == 0 && !(rset[l >> 6] >> (l & 63) & 1), "select: cleared from the read set");
+    rset[l >> 6] |= 1ull << (l & 63); rset[fd >> 6] |= 1ull << (fd & 63);
+    CHECK(dm_sk_select(1024, rset, NULL, NULL, tv) == 1 && !(rset[l >> 6] >> (l & 63) & 1) && (rset[fd >> 6] >> (fd & 63) & 1), "select beside an eventfd: only that one stays set");
+    h_sk_EventFdRead(fd, &v);
+    g_lfd = l; pthread_t at; pthread_create(&at, NULL, late_accept, NULL); dm_guest_sleep_ns(150000000);
+    CHECK(atomic_load(&g_accepted) == 0, "accept waits for a connection");
+    CHECK(h_nsk_Close(l) == 0, "close"); pthread_join(at, NULL);
+    CHECK(atomic_load(&g_accepted) == 1 && g_accept_err == SK_EBADF && t_native == 0, "and a close ends the wait: EBADF");
+    CHECK(h_sk_Listen(l, 1) == -1 && h_nsk_Close(l) == -1, "the closed descriptor is none");
+    l = h_nsk_Socket(2, 1 | 0x20000000, 6); memset(any + 2, 0, 2); an = sizeof got_a;
+    CHECK(h_sk_Accept(l, NULL, NULL) == -1 && t_skerr == SK_EINVAL, "accept without listen: EINVAL");
+    CHECK(h_nsk_Bind(l, any, 16) == 0 && h_sk_Listen(l, 1) == 0 && h_nsk_GetSockName(l, got_a, &an) == 0 && got_a[2] * 256 + got_a[3] >= 49152, "port 0: a dynamic port");
+    CHECK(h_sk_Accept(l, NULL, NULL) == -1 && t_skerr == SK_EAGAIN_OFF && g_errno == LIBC_EAGAIN, "accept on a nonblocking one: EAGAIN");
+    CHECK(h_nsk_Fcntl(l, SK_F_SETFL, 0) == 0 && h_nsk_Fcntl(l, SK_F_GETFL, 0) == 0 && sk_lsn_ioctl(l, 0x8004667e, &on) == 0 && h_nsk_Fcntl(l, SK_F_GETFL, 0) == SK_O_NONBLOCK, "O_NONBLOCK through fcntl and FIONBIO");
+    int many[LSN_MAX], made = 0; for (int i = 0; i < LSN_MAX; i++) made += (many[i] = h_nsk_Socket(2, 1, 0)) >= 0;
+    CHECK(made == LSN_MAX - 1 && t_skerr == SK_ENETDOWN_OFF, "with none free: ENETDOWN, as before");
+    for (int i = 0; i < LSN_MAX; i++) if (many[i] >= 0) h_nsk_Close(many[i]);
+    h_nsk_Close(l);
     sk_pollfd other = {7, SK_POLLIN, 0};
     other.revents = -1;
     CHECK(dm_sk_poll(&other, 1, 0) == 0 && other.revents == 0, "poll on a descriptor the host never made: nothing ready at the timeout (Star Fox)");
