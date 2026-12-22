@@ -71,7 +71,9 @@ write_settings() { mkdir -p "$CONF"
 
 # ---- Memory -------------------------------------------------------------------------------------------------------
 #DM_MEM_FILEBACK=1
-#   RAM saver: keeps part of the game's data in a file on the storage instead of in memory. 1 = on, 0 = off. Default: on.
+#   RAM saver: keeps part of the game's data in a file on the storage instead of in memory. 1 = on, 0 = off. On slow storage
+#   (a microSD) the game freezes for moments while it waits for that file. Default: off on a device with 12 GB of memory or
+#   more and 4 GB or more of compressed swap (zram), on elsewhere.
 #DM_MEM_FILEBACK_KINDS=shader,texture
 #   What the RAM saver moves to storage. Values: shader,texture (most saving) or shader (less saving, fewer storage writes).
 #DM_VK_IMG_LIMIT_MB=2300
@@ -288,9 +290,18 @@ loadenv() { [ -f "$1" ] || return 0
   done < "$1"; }
 loadenv "$CONF/$ID.env"; loadenv "$CONF/settings.env"
 setdef DM_VK_PRUNE_MS 3   # texture cache evictions spread over frames: all at once they froze a frame for about a second
-setdef DM_OPMODE handheld; setdef DM_GRAPHICS_SCALE 2; setdef DM_MEM_FILEBACK 1; setdef DM_MEM_FILEBACK_KINDS shader,texture
+setdef DM_OPMODE handheld; setdef DM_GRAPHICS_SCALE 2; setdef DM_MEM_FILEBACK_KINDS shader,texture
 # the host reads DM_OPMODE as a number (hle_oe.c: 0 handheld, 1 console): any other word gave 0, so docked played as handheld
 case "$DM_OPMODE" in handheld) DM_OPMODE=0 ;; docked) DM_OPMODE=1 ;; 0|1) ;; *) note "DM_OPMODE=$DM_OPMODE is not handheld or docked: handheld"; DM_OPMODE=0 ;; esac
+# The RAM saver, when no setting names it: off with 12 GB of memory (MemTotal 10 GiB or more: the kernel and firmware keep a part) and 4 GiB of zram, which
+# takes what does not fit. With it on, Banana Native's Mario Kart World docked on a microSD froze for up to 2 s again and again, every thread idle: 20 and 24
+# frames over 100 ms in 100 s, with it off 6 and 4 (Snapdragon 8 Gen 3). Swap on the storage does not count.
+# /proc/swaps leaves out the page of each device that holds its swap header: added back, or 4 GiB of zram would count as less
+if [ -z "${DM_MEM_FILEBACK+x}" ]; then
+  if [ "$(awk '/^MemTotal:/{print int($2/1048576)}' /proc/meminfo)" -ge 10 ] && [ "$(awk -v page="$(getconf PAGESIZE 2>/dev/null || echo 4096)" '$1 ~ /^\/dev\/zram/{z+=$3+page/1024} END{print int(z/1048576)}' /proc/swaps)" -ge 4 ]; then
+    setdef DM_MEM_FILEBACK 0; note "RAM saver: off (enough memory and zram; DM_MEM_FILEBACK=1 turns it on)"
+  else setdef DM_MEM_FILEBACK 1; fi
+fi
 # No swap: the measured texture cache limit (free memory less a reserve) falls below what a scene needs and textures are uploaded again every frame
 if [ "$(awk '/^SwapTotal:/{print $2}' /proc/meminfo)" = 0 ] && [ "$(awk '/^MemTotal:/{print int($2/1048576)}' /proc/meminfo)" -le 12 ]; then setdef DM_VK_IMG_LIMIT_MB 2300; fi
 # The game options (settings.env NX_FPS_CAP, NX_HOLD60, NX_DRS, NX_FRAMEGEN*, NX_OVERLAY*) as GameActivity.java sets them, by the game's kind in its profile

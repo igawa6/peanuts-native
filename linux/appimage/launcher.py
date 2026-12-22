@@ -117,7 +117,8 @@ OPTIONS = [
     ('NX_OVERLAY', 'Performance overlay', 'fps, frame time, temperatures and memory in a corner (MangoHud).', [('0', 'Off'), ('1', 'On')], 'Off', None),
     ('NX_WINDOW', 'Window', '', [('1280x720', 'Window 1280x720'), ('1920x1080', 'Window 1920x1080')], 'Full screen', None),
     ('Memory and device', None),
-    ('DM_MEM_FILEBACK', 'RAM saver', "Keeps part of the game's data in a file on the storage instead of in memory.", [('1', 'On'), ('0', 'Off')], 'On', None),
+    ('DM_MEM_FILEBACK', 'RAM saver', "Keeps part of the game's data in a file on the storage instead of in memory. On a microSD it can make the game freeze for "
+     'moments. Automatic: off with 12 GB of memory and 4 GB of zram swap, else on.', [('1', 'On'), ('0', 'Off')], 'Automatic', None),
     ('DM_MEM_FILEBACK_KINDS', 'RAM saver moves', '', [('shader,texture', 'Shaders and textures (most saving)'), ('shader', 'Shaders only (fewer writes)')],
      'Shaders and textures', None),
     ('NX_GOVERNOR', 'CPU speed policy', 'Needs the governor helper (see the README).',

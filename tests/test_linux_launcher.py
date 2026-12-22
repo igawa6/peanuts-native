@@ -275,6 +275,16 @@ class AppRunSettings(unittest.TestCase):
             with self.subTest(conf=conf, env=env): self.assertEqual(self.run_with(conf, **env)[0]['DM_OPMODE'], want)
         got, log = self.run_with('DM_OPMODE=tv\n'); self.assertEqual(got['DM_OPMODE'], '0'); self.assertIn('DM_OPMODE=tv is not handheld or docked', log)
 
+    def test_ram_saver_is_off_only_with_memory_and_zram(self):
+        G, page = 1 << 20, os.sysconf('SC_PAGESIZE') // 1024; big = int(10.9 * G)   # (/proc/swaps: a device's size less the page of its swap header)
+        for mem, swaps, conf, env, want in ((big, [('/dev/zram0', 11 * G - page)], '', {}, '0'), (big, [('/dev/zram0', 4 * G - page)], '', {}, '0'),
+                                            (big, [('/dev/zram0', 2 * G - page), ('/dev/zram1', 2 * G - page)], '', {}, '0'), (big, [('/dev/zram0', 3 * G - page)], '', {}, '1'),
+                                            (big, [], '', {}, '1'), (big, [('/home/swapfile', 16 * G)], '', {}, '1'), (int(7.4 * G), [('/dev/zram0', 11 * G - page)], '', {}, '1'),
+                                            (big, [('/dev/zram0', 11 * G - page)], 'DM_MEM_FILEBACK=1\n', {}, '1'), (big, [], 'DM_MEM_FILEBACK=0\n', {}, '0'),
+                                            (big, [], 'DM_MEM_FILEBACK=1\n', {'DM_MEM_FILEBACK': '0'}, '0')):
+            with self.subTest(mem=mem, swaps=swaps, conf=conf, env=env):
+                self.memory(mem, swaps); self.assertEqual(self.run_with(conf, **env)[0]['DM_MEM_FILEBACK'], want)
+
 
 if __name__ == '__main__':
     unittest.main()
