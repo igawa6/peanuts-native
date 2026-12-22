@@ -199,6 +199,60 @@ class Pchtxt(unittest.TestCase):
             self.assertIn(str(f), str(c.exception))
 
 
+class PatchInBss(unittest.TestCase):
+    """A row past the data segment, in the module's zeroed bss (#2138): Atmosphère patches the mapped module, bss included"""
+
+    def setUp(self):
+        self.mod = nso.load(make_nso(bss=0x5000, build_id=BUILD_ID)); self.end = len(self.mod.image)
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.d = Path(d.name)
+
+    def patched(self, *rows):   # rows: (offset in the module, bytes)
+        f = self.d / (BUILD_ID16 + '.ips'); f.write_bytes(ips.build([(ips.NSO_HEADER + o, b) for o, b in rows]))
+        image = patch_ips.apply_patches(self.mod.image, [str(f)], self.mod.bss)
+        patch_ips.write_nso(self.mod, image, str(self.d / 'out')); return nso.read(self.d / 'out')
+
+    def test_the_bytes_go_in_and_the_module_keeps_its_size(self):
+        m = self.patched((4, b'\xAA'), (self.end + 0x1230, b'\x00\x00\x80\x3f'), (self.end + 0x10, b'\x07'))
+        self.assertEqual(len(m.image), self.end + 0x1234)
+        want = bytearray(self.mod.image) + bytes(0x1234); want[4] = 0xAA; want[self.end + 0x10] = 7; want[self.end + 0x1230:] = b'\x00\x00\x80\x3f'
+        self.assertEqual(bytes(m.image), bytes(want))
+        self.assertEqual(m.segments[:2], self.mod.segments[:2])
+        self.assertEqual((m.segments[2][0], m.segments[2][1] + m.bss), (self.mod.segments[2][0], self.mod.segments[2][1] + self.mod.bss))
+        self.assertEqual(m.build_id, BUILD_ID)
+
+    def test_a_row_across_the_end_of_data_and_one_up_to_the_end_of_bss(self):
+        m = self.patched((self.end - 2, b'\1\2\3\4'), (self.end + 0x4ffc, b'\5\6\7\x08'))
+        self.assertEqual((bytes(m.image[self.end - 2:self.end + 3]), bytes(m.image[-4:]), m.bss), (b'\1\2\3\4\0', b'\5\6\7\x08', 0))
+
+    def test_no_such_row_changes_nothing(self):
+        m = self.patched((8, b'\x55'))
+        self.assertEqual((len(m.image), m.segments, m.bss), (self.end, self.mod.segments, self.mod.bss))
+
+    def test_a_row_past_the_module_is_refused(self):
+        with self.assertRaises(ips.Error): self.patched((self.end + 0x4ffd, b'\5\6\7\x08'))
+
+    def test_a_row_far_into_a_giant_bss_is_refused(self):   # it would become that many bytes of the module's file
+        with self.assertRaises(ips.Error): patch_ips.apply_patches(self.mod.image, [str(self.far(patch_ips.BSS_MAX))], 0x70000000)
+        self.assertEqual(len(patch_ips.apply_patches(self.mod.image, [str(self.far(patch_ips.BSS_MAX - 1))], 0x70000000)), self.end + patch_ips.BSS_MAX)
+
+    def test_the_rewritten_module_has_the_bytes_and_nothing_else_moves(self):
+        from test_nso_match import RET, image
+        raw = image({0x100: (RET, RET)}); out = []
+        self.mod = nso.load(make_nso((raw[:0x1000], raw[0x1000:0x3000], raw[0x3000:]), bss=0x9000, build_id=BUILD_ID)); end = len(self.mod.image)
+        for name, rows in (('plain', ()), ('modded', ((end + 0x7ffc, b'\1\2\3\4'),))):
+            self.patched(*rows); d = self.d / name; d.mkdir()
+            r = subprocess.run([sys.executable, str(REPO / 'packer/patch_nso.py'), str(self.d / 'out'), str(d), 'main', '--target', 'android'],
+                               env=dict(os.environ, DM_GAME='0100000000010000', DM_REWRITE_J='1'), capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            out.append((bytearray((d / 'main.patched.bin').read_bytes()), (d / 'main.fixups.tsv').read_text()))
+        self.assertEqual(out[1][0][end + 0x7ffc:end + 0x8000], b'\1\2\3\4')
+        out[0][0][end + 0x7ffc:end + 0x8000] = b'\1\2\3\4'
+        self.assertEqual(out[0], out[1])
+
+    def far(self, at):
+        f = self.d / 'far.ips32'; f.write_bytes(ips.build([(ips.NSO_HEADER + self.end + at, b'\1')], ips32=True)); return f
+
+
 class WriteNso(unittest.TestCase):
     def test_round_trip_unpatched(self):
         mod = nso.load(make_nso(build_id=BUILD_ID))
