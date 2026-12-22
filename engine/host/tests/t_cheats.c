@@ -904,6 +904,61 @@ int main(void) {
         if (mprotect(img, 0x4000, PROT_READ | PROT_WRITE)) { perror("text read + write"); return 1; }
         pn_forget(); held = 0;
     }
+    {
+        // A code cave in subsdk0, written the way cheat files do: at main + the console's distance, with branches of that distance (hle_cheat_layout.h; GitHub issues #2378, #3393).
+        // main ends at 0x6200 on the console, so subsdk0 starts at main+0x7000 there; here main also carries its key page (0x8000) and patch area (0xC000), and subsdk0 is at +0x10000
+        uint8_t *ar = mmap(NULL, 0x24000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (ar == MAP_FAILED) { perror("module arena"); return 1; }
+        module_t keep0 = g_mod[0], keep1 = g_mod[1]; int keepn = g_nmod;
+        g_nmod = 2;
+        module_t *mm = &g_mod[0], *ss = &g_mod[1];
+        mm->base = ar; mm->size = 0x10000; mm->text_end = 0x3000; mm->ro_off = 0x3000; mm->data_off = 0x4000; mm->key_page_off = 0x8000; mm->patch_off = 0xC000;
+        snprintf(ss->name, sizeof ss->name, "subsdk0"); snprintf(ss->build_id, sizeof ss->build_id, "2222222222222222bbbbbbbbbbbbbbbb");
+        ss->base = ar + 0x10000; ss->size = 0x14000; ss->text_end = 0x3000; ss->ro_off = 0x3000; ss->data_off = 0x4000; ss->key_page_off = 0xC000; ss->patch_off = 0x10000;
+        #define W32(a, v) do { uint32_t v_ = (v); memcpy(ar + (a), &v_, 4); } while (0)
+        #define R32(a) ({ uint32_t v_; memcpy(&v_, ar + (a), 4); v_; })
+        W32(0x4, 0x100); memcpy(ar + 0x100, "MOD0", 4); W32(0x10C, 0x6100);              // bss ends at 0x6200
+        W32(0x10004, 0x100); memcpy(ar + 0x10100, "MOD0", 4); W32(0x1010C, 0x8E00);      // bss ends at 0x8F00: subsdk0 is 0x9000 on the console
+        W32(0x400, 0xB9000113);                                                         // the game's instruction the hook replaces
+        { char p[1200]; snprintf(p, sizeof p, "%s/subsdk0.changed.tsv", moddir); FILE *f = fopen(p, "w"); if (!f) { perror(p); return 1; }
+          fprintf(f, "# BUILD_ID\t2222222222222222bbbbbbbbbbbbbbbb\n0x2f80\t0x8\n"); fclose(f); }
+        g_changed_state = 1; pn_forget(); stops = stop_fail = stood_inside = 0;
+        fresh("cave",
+              "[Cave]\n04000000 00000400 140026C0\n"                                     // main+0x400: b main+0x9F00, subsdk0+0x2F00 on the console
+              "04000000 00009F00 90FFFFE8\n04000000 00009F04 17FFD940\n"                 // the cave: adrp x8, main+0x5000; b main+0x404
+              "[Pair]\n08000000 00009F40 17FFD93F 90FFFFE8\n"                            // the same two instructions in one 8-byte write
+              "[Site]\n04000000 00000400 140026E0\n04000000 00009F80 D503201F\n"        // the cave lies on words the rewriter changed
+              "[Nowhere]\n04000000 00000404 14008000\n"                                  // b main+0x20404, past subsdk0's end
+              "[Data]\n04000000 0000B100 0000002A\n14050000 0000B100 0000002A\n04000000 00005000 00000001\n20000000\n"   // subsdk0's data, written and read back
+              "[Past]\n04000000 00020000 00000001\n");
+        load_all();
+        CHECK(g_ncl == 2 && g_cl[0].size == 0x7000 && g_cl[1].off == 0x7000 && g_cl[1].size == 0x9000, "the console's layout from the modules' MOD0 headers");
+        if (mprotect(ar, 0x4000, PROT_READ | PROT_EXEC) || mprotect(ar + 0x10000, 0x4000, PROT_READ | PROT_EXEC)) { perror("text read + execute"); return 1; }
+        dm_cheat_toggle(at("Cave", 0)); cheats_pass();
+        CHECK(R32(0x400) == 0x14004AC0 && stops == 1, "the hook in main: b to subsdk0+0x2F00 where it stands here");
+        CHECK(R32(0x12F00) == 0xF0FFFF88 && R32(0x12F04) == 0x17FFB540, "the cave, in subsdk0's text: adrp and b back to main at the distance here");
+        for (int k = 0; k < 10; k++) cheats_pass();
+        CHECK(stops == 1, "later passes find their words there: no stop");
+        dm_cheat_toggle(at("Cave", 0)); cheats_pass();
+        CHECK(R32(0x400) == 0xB9000113 && R32(0x12F00) == 0 && R32(0x12F04) == 0 && stops == 2, "off: main's and subsdk0's words back");
+        dm_cheat_toggle(at("Pair", 0)); cheats_pass();
+        CHECK(R32(0x12F40) == 0xF0FFFF88 && R32(0x12F44) == 0x17FFB53F, "two instructions in one 8-byte write, each aimed");
+        dm_cheat_toggle(at("Pair", 0)); cheats_pass();
+        int s2_ = stops; dm_cheat_toggle(at("Site", 0)); cheats_pass(); cheats_pass();
+        CHECK(R32(0x400) == 0xB9000113 && stops == s2_ && strstr(entry("Site")->why, "subsdk0+0x2F80, which the rewriter changed"), "a refused cave: its hook is not written either, not for one pass");
+        dm_cheat_toggle(at("Nowhere", 0)); cheats_pass();
+        CHECK(R32(0x404) == 0 && stops == s2_ && entry("Nowhere")->dead, "a branch past the modules with a known place: the cheat is off");
+        dm_cheat_toggle(at("Data", 0)); cheats_pass();
+        CHECK(R32(0x14100) == 42 && R32(0x5000) == 1 && stops == s2_, "main + the console's distance reaches subsdk0's data, for a write and a read");
+        dm_cheat_toggle(at("Past", 0)); cheats_pass();
+        CHECK(entry("Past")->fails == 1 && !entry("Past")->dead, "an address past subsdk0: a failed access");
+        CHECK(R32(0x8000) == 0 && R32(0xC000) == 0, "main's key page and patch area untouched");
+        #undef W32
+        #undef R32
+        fresh("cave-none", NULL); load_all();
+        g_mod[0] = keep0; g_mod[1] = keep1; g_nmod = keepn; g_ncl = 0; pn_forget();
+        munmap(ar, 0x24000);
+    }
 #endif
 
 
