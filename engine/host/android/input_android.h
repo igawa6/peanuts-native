@@ -114,6 +114,12 @@ NXHOST_API void nxhost_lifecycle(int event);
 // Whether the game is paused (4 until 5), whatever the screen: a game screen created again while the game runs (the activity recreated) shows the pause it finds
 NXHOST_API int nxhost_paused(void);
 NXHOST_API void nxhost_audio_interrupt(bool on);
+// ---- Exit request (Horizon's LockExit, nn::oe::Enter/LeaveExitRequestHandlingSection; hle_oe.c pn_oe_request_exit) ----
+// The launcher calls it before it ends the game's process (Stop, Back, a restart, the task removed from Recents), on a thread of its own: it blocks.
+// A game outside the exit request handling section: returns 0 at once (end now). A game inside it: message 4 (Exit) is queued, the game is let run again
+// if it was suspended (background or paused; audio stays off, input released, later lifecycle events no longer suspend it), and the call waits until the
+// game leaves the section (1) or timeout_ms pass (2, Horizon waits 15 s). Kingdom Hearts II Final Mix writes its save then (issue #3023)
+NXHOST_API int nxhost_request_exit(int timeout_ms);
 // The audio device changed (AudioDeviceCallback: headphones in or out); the streams are opened again on the new route. The host also notices a disconnected stream by itself
 NXHOST_API void nxhost_audio_route_changed(void);
 // ---- Frame rate cap (the in-game panel) ----

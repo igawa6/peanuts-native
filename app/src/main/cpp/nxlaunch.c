@@ -59,6 +59,7 @@ void nxhost_prewarm_skip(void);
 void nxhost_motion_sens(float factor);
 #pragma weak nxhost_lifecycle
 #pragma weak nxhost_paused
+#pragma weak nxhost_request_exit
 #pragma weak nxhost_audio_interrupt
 #pragma weak nxhost_audio_route_changed
 #pragma weak nxhost_fps
@@ -530,6 +531,7 @@ JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_motionSens(JNIEnv *env, jclas
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_motionRotation(JNIEnv *env, jclass cls, jint r) { (void)env; (void)cls; if (nxhost_motion_rotation) nxhost_motion_rotation(r); }
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_lifecycle(JNIEnv *env, jclass cls, jint ev) { (void)env; (void)cls; if (nxhost_lifecycle) nxhost_lifecycle(ev); }
 JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_paused(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_paused ? nxhost_paused() : -1; }
+JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_requestExit(JNIEnv *env, jclass cls, jint ms) { (void)env; (void)cls; return nxhost_request_exit ? nxhost_request_exit(ms) : -1; }   // #3023: message 4 before a stop
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_audioInterrupt(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; if (nxhost_audio_interrupt) nxhost_audio_interrupt(on); }
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_audioRouteChanged(JNIEnv *env, jclass cls) { (void)env; (void)cls; if (nxhost_audio_route_changed) nxhost_audio_route_changed(); }
 

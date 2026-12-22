@@ -902,6 +902,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `guest_main` calls `nnMain` through `fn2` with `(uint64_t)g_argc` and `(uint64_t)g_argv` (`engine/host/main.c`), as the console does.
 - **Found on:** Atelier Ayesha: The Alchemist of Dusk DX (`0100D9D00EE8C000`, base 1.0.0), whose `nnMain` reads argv while starting.
 
+### A save made in the game is lost when the game is stopped (exit request, message 4)
+
+- **Symptom:** a save made at a save point is gone after Stop the game, although the game said it saved. The log has no `save commit` between the save and `stopped by the user`. Leaving through the game's own menu (Title Screen, then Back) keeps it.
+- **Cause:** the game keeps its save in memory and writes it to the save folder on a timer (Kingdom Hearts II Final Mix: every 600 s from its first write). It calls `oe::EnterExitRequestHandlingSection` at boot, Horizon's LockExit: when the player closes such a game, Horizon sends message 4 (Exit) and waits up to 15 s for `oe::LeaveExitRequestHandlingSection`, and the game writes its save then. Both calls were empty in the host, message 4 was never sent, and every stop ended the process at once.
+- **Fix:** `hle_oe.c` counts the section's depth, and `pn_oe_request_exit` queues message 4 once and reports when the game has left the section (ported from nxnative `d36f4a1`, which did it for the Mac). On Android every deliberate stop goes through `ExitRequest.java` and `nxhost_request_exit` (`input_android.c`): a game outside the section ends at once as before; a game inside it runs on, silent and unsuspended, until it leaves the section or 15 s pass (`[RED] oe: the game did not leave the exit request handling section ...`). `t_oe` checks the section, the single message and the race of a leave with the request.
+- **Not covered:** a process Android ends by itself (low memory) or a crash still loses what the game had not written.
+- **Found on:** [Kingdom Hearts II Final Mix](../../games/010090C022978003/README.md) (SDK 20.5.24, issue #3023): `save commit` after message 4, the section left 2.81 s after the request, and the save there at the next start.
+
 ### The Switch 2's graphics scale sizes Mario Kart World's 3D scenes
 
 - **Symptom:** Mario Kart World 1.8.0 on the phone draws its 3D scenes at 1920x1080 handheld and 2560x1440 → 2048x1152 docked whatever the launcher's Game resolution says (`[RED] DM_WINDOW_SIZE=1920x1080: the profile has no window_fn row …`), and its swap chain stays 3 × 3840x2160 in both modes; only the window crop (`[nvn] WindowCrop`) follows the mode.

@@ -61,11 +61,13 @@ public final class GameLink {
             Up.call(Up.k("ExitWatch"), null, "stopped", new Class<?>[0]);
         } catch (ReflectiveOperationException e) { Log.w(Ctl.TAG, "upstream changed: " + e); }
         dev.peanuts.launch.PlayTime.stopped(game);   // the kill skips onDestroy, so the play time and Last run are written here, as the panel's Stop does
-        try { Up.call(Up.k("GameActivity"), game, "backToFrontend", new Class<?>[0]); }
-        catch (ReflectiveOperationException e) { Log.w(Ctl.TAG, "upstream changed: " + e); }
-        game.finish();
-        // On its own handler, as GameActivity.end() does: onDestroy clears the activity's callbacks
-        new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
+        dev.peanuts.app.ExitRequest.then(game, () -> {   // #3023: a game holding the exit lock gets message 4 and writes its save first
+            try { Up.call(Up.k("GameActivity"), game, "backToFrontend", new Class<?>[0]); }
+            catch (ReflectiveOperationException e) { Log.w(Ctl.TAG, "upstream changed: " + e); }
+            game.finish();
+            // On its own handler, as GameActivity.end() does: onDestroy clears the activity's callbacks
+            new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
+        });
     }
 
     public static void unregister(Activity game, BroadcastReceiver r) {
