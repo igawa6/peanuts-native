@@ -43,6 +43,11 @@ static inline int vkrs_region(int32_t *off, int32_t *len, uint32_t side, uint32_
     *off = (int32_t)a; *len = (int32_t)(b - a);
     return 1;
 }
+// A colour lookup table laid out as a strip: n slices of n x n side by side, n*n wide and n high (1024x32; Unity's and Unreal's colour grading), or on end. The game's
+// shader makes it by pixel: it takes the table's coordinate of a pixel from its position with the texture's size as a constant (frac((u - 0.5 / 1024) * 32) for red), which
+// is right only at the pixel centres of that size. In a larger image the first column of every slice comes out below 0 and wraps to the far end, so black becomes red
+// (#870, #3146). n from 16 (a smaller table holds too little to grade with, and small blur and mip targets have such shapes) to 64
+static inline int vkrs_strip_lut(uint32_t w, uint32_t h) { uint32_t n = w > h ? h : w, l = w > h ? w : h; return n >= 16 && n <= 64 && l == n * n; }
 // The bytes a scaled image takes for one that takes `bytes` at 1x (an estimate before it is made: the memory limit's question)
 static inline uint64_t vkrs_bytes(uint64_t bytes, uint32_t q) { return bytes * q * q / 16; }
 
