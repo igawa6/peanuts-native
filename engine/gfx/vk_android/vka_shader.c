@@ -1276,7 +1276,7 @@ int vka_prog_shaders(const prog_t *p, vka_progsh *out) {
     if (e) return 1;
     // memory that is no program (finalized, freed or reused by the game; BindProgram records hold copies, nvn_progsnap.h): its stages are not read, its draws are skipped
     if (!nvn_prog_is_program(p)) {
-        out->bad |= VKA_BAD_MISSING; static _Atomic int n;
+        out->bad |= VKA_BAD_MISSING | VKA_BAD_UNREAD; static _Atomic int n;
         if (atomic_fetch_add(&n, 1) < 4) VRED("a draw names program memory that holds no program (magic %08x, serial %llu): its draws are skipped", p->magic, (unsigned long long)p->serial);
         return 1;
     }
@@ -1285,7 +1285,7 @@ int vka_prog_shaders(const prog_t *p, vka_progsh *out) {
     for (unsigned i = 0; i < p->nstage && i < 6; i++) {   // (a program has at most 6 shaders: nvn_program.c nvnProgramSetShaders)
         uint8_t md[8];
         if (!prog_key(p, i, md)) {   // a stage without shader data (no control section): the program cannot draw
-            out->bad |= VKA_BAD_MISSING; static _Atomic int n;
+            out->bad |= VKA_BAD_MISSING | VKA_BAD_UNREAD; static _Atomic int n;
             if (atomic_fetch_add(&n, 1) < 8) VRED("program serial %llu stage %u has no shader data (no control section): its draws are skipped", (unsigned long long)p->serial, i);
             continue;
         }
@@ -1316,7 +1316,7 @@ int vka_prog_shaders(const prog_t *p, vka_progsh *out) {
             continue;
         }
         int st = vka_nvn_stage(en->stage);
-        if (st < 0) { out->bad |= VKA_BAD_MISSING; continue; }   // (vka_shlib_open refuses a stage past DMSH_VK_STAGE_MS)
+        if (st < 0) { out->bad |= VKA_BAD_MISSING | VKA_BAD_UNREAD; continue; }   // (vka_shlib_open refuses a stage past DMSH_VK_STAGE_MS)
         if (out->sh[st]) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("program serial %llu has two %s shaders (%016llx, %016llx): the second is used", (unsigned long long)p->serial, stage_name(en->stage), (unsigned long long)out->sh[st]->key, (unsigned long long)key); }
         out->sh[st] = vka_shader_make(L, key);   // L
         if (!out->sh[st]) out->bad |= 1u << st;

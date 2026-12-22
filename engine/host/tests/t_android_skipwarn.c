@@ -29,6 +29,15 @@ int main(void) {
     CHECK(win(&q, 1000, 100, 50, 300, 0, 5) == 1 && !strncmp(q.s.causes, "pipelines not made 300, mesh", 28), "order: '%s'", q.s.causes);
     CHECK(q.s.pct == 31, "pct %d", q.s.pct);
 
+    // shaders the build does not have (GitHub #1151) are their own cause, not the driver's refusals, and are named first when they are the most
+    run m = {0}; m.f = 1500; vkskip_step(&m.s, m.f, 0, m.dev, 0, 5);
+    m.dev[VKS_MISSING] += 5000; win(&m, 1000, 0, 7, 0, 0, 5); m.dev[VKS_MISSING] += 5000;
+    CHECK(win(&m, 1000, 0, 7, 0, 0, 5) == 1 && !strcmp(m.s.causes, "shaders missing 5000, shaders refused 7"), "missing shaders: '%s'", m.s.causes);
+    // programs whose shaders could not be read: neither the driver's refusals nor the build's missing shaders
+    run n = {0}; n.f = 1500; vkskip_step(&n.s, n.f, 0, n.dev, 0, 5);
+    n.dev[VKS_UNREAD] += 5000; win(&n, 1000, 0, 0, 0, 0, 5); n.dev[VKS_UNREAD] += 5000; n.dev[VKS_MISSING] += 7;
+    CHECK(win(&n, 1000, 0, 0, 0, 0, 5) == 1 && !strcmp(n.s.causes, "shaders unreadable 5000, shaders missing 7"), "unreadable shaders: '%s'", n.s.causes);
+
     // under the threshold, or a window in between under it, breaks the row
     run u = {0}; u.f = 1500; vkskip_step(&u.s, u.f, 0, u.dev, 0, 5);
     CHECK(win(&u, 9000, 1000, 0, 0, 0, 5) == 0 && win(&u, 9900, 100, 0, 0, 0, 5) == 0 && u.s.strikes == 0, "1 percent does not count and resets");

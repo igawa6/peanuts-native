@@ -36,6 +36,27 @@ final class SkipNotice {
         return "This GPU has no mesh shading, so some models are missing from the picture (" + percent + " % of draws skipped). Another GPU driver may not change this.";
     }
 
+    /** Whether the largest cause is shaders this build's library does not have (vka_skipwarn.h VKS_MISSING): no driver draws those (GitHub #1151) */
+    static boolean noShaders(String status) { return causes(status).startsWith("shaders missing"); }
+
+    /** The notice for shaders missing from the build: no driver advice */
+    static String textNoShaders(int percent) {
+        return "Part of the picture is missing: this game's build has no shaders for it (" + percent + " % of draws skipped). Another GPU driver does not change this.";
+    }
+
+    /** Whether the largest cause is programs whose shaders the host could not read (vka_skipwarn.h VKS_UNREAD): neither the build nor the driver is why */
+    static boolean unread(String status) { return causes(status).startsWith("shaders unreadable"); }
+
+    /** The notice for shaders the host could not read: no driver advice, and no word on the build */
+    static String textUnread(int percent) {
+        return "Part of the picture is missing: the app could not read the game's shaders for it (" + percent + " % of draws skipped). Another GPU driver does not change this.";
+    }
+
+    /** The notice for a status, by its largest cause */
+    static String notice(String status, int percent, String driver) {
+        return noMesh(status) ? textNoMesh(percent) : noShaders(status) ? textNoShaders(percent) : unread(status) ? textUnread(percent) : text(percent, driver);
+    }
+
     /** The notice: what is wrong, where to change it, and the driver in use now (null or empty = the system's) */
     static String text(int percent, String driver) {
         String d = driver == null || driver.isEmpty() ? "System" : driver;
