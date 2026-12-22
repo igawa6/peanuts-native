@@ -3,10 +3,11 @@
 - enc_thread, vconv_range: the Metal host's defaults, gone with it; the profile keys stay and game.py writes both as 0 without the key, 1 on, 2 off (Keys below).
 - DM_VK_TBUF_STATIC: static texel buffers viewed in place (engine/gfx/vk_android/vka_draw.c tbuf_static); 0 copies them every submission.
 - DM_VK_IMG_FAMILY: live resolution variants share one allocation (engine/gfx/vk_android/vka_tex.c ifam_on); 0 gives each image its own memory.
-The logic of the last two is unit-tested in engine/host/tests/t_android_tbstatic.c and t_android_imgfam.c."""
+The logic of the last two is unit-tested in engine/host/tests/t_android_tbstatic.c (built and run here: a header and a model of the dirty tracker) and t_android_imgfam.c."""
 from pathlib import Path
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,6 +42,14 @@ class Replay(unittest.TestCase):   # the Vulkan replay's two switches: one reade
         src = (ROOT / 'engine/gfx/vk_android/vka_draw.c').read_text(encoding='utf-8')
         self.assertEqual(re.findall(r'VKA_ENV\("DM_VK_TBUF_STATIC", (\d+)\)', src), ['1'])
         self.assertIn('default 1', env_row('DM_VK_TBUF_STATIC'))
+
+    @unittest.skipUnless(shutil.which('clang') or shutil.which('cc'), 'no C compiler')
+    def test_tbuf_static_ranges(self):   # which ranges are viewed in place, copied, and watched again after a hold
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d, 't_android_tbstatic')
+            subprocess.run([shutil.which('clang') or shutil.which('cc'), '-O1', '-Wall', '-Wno-unused-function', '-o', str(exe), 't_android_tbstatic.c'], cwd=ROOT / 'engine/host/tests', check=True)
+            r = subprocess.run([str(exe)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_img_family_default_is_on(self):
         src = (ROOT / 'engine/gfx/vk_android/vka_tex.c').read_text(encoding='utf-8')

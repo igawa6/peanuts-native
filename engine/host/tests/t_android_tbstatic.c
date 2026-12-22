@@ -2,7 +2,7 @@
 // views in place instead of copying for every submission, over a small model of the dirty tracker (a stamp, the pages protected, a CPU write after the stamp).
 // The cases: Hogwarts Legacy's skinning buffers, written once at load and then only read (viewed in place after VKTS_QUIET quiet submissions); Octopath Traveler 0's
 // boost particles, refilled by the CPU every frame (never in place, and no longer protected once seen refilled); a buffer found static and written later (back to
-// copies for good); a buffer written while it loads, then left alone (in place once quiet); several bindings in one submission (one answer); an untracked range
+// copies, and watched again after a hold); a buffer written while it loads, then left alone (in place once quiet); several bindings in one submission (one answer); an untracked range
 // (the tracker cannot say: copied)
 #include <stdio.h>
 #include <stdint.h>
@@ -21,6 +21,11 @@ static int bind(trk *t, vktb_static *e, uint64_t sub) {
     int p = 0, w = e->sub != sub && wrote(t, e), r = vktb_static_step(e, sub, w, &p);
     if (p) protect(t, e);
     return r;
+}
+// The same as tbuf_static does it: a range sent to copies is watched again once its hold is over (DM_VK_TBUF_STATIC=1; bind alone is 2: for good)
+static int bind_again(trk *t, vktb_static *e, uint64_t sub) {
+    if (vktb_static_again(e, sub)) { protect(t, e); return 0; }
+    return bind(t, e, sub);
 }
 
 int main(void) {
@@ -90,6 +95,30 @@ int main(void) {
       for (int k = 0; k < VKTS_WRITES; k++) vktb_static_step2(&d, 2, 0, 1, &p);
       CHECK(d.state == VKTS_DYNAMIC, "GPU writes at every binding of one submission (an inline update deferred over it): refilled, copied for good"); }
 
+    // Watched again (vktb_static_again). DRAGON QUEST III HD-2D: a static buffer whose page is stamped once, then left alone, is in place again after the hold and
+    // VKTS_REQUIET quiet submissions, not copied for the rest of the session
+    { trk t = {.tracked = 1}; vktb_static e; uint64_t sub = 1; int copied = 0;
+      if (vktb_static_start(&e, 0xa0000, 700000, sub)) protect(&t, &e);
+      while (!bind_again(&t, &e, ++sub)) ;
+      cpu_write(&t); sub++; CHECK(!bind_again(&t, &e, sub) && e.state == VKTS_DYNAMIC, "one write: copied again");
+      while (!bind_again(&t, &e, ++sub) && copied < 100000) copied++;
+      CHECK(copied == VKTS_HOLD - 1 + VKTS_REQUIET, "in place again after the hold and %d quiet submissions (%d copied)", VKTS_REQUIET, copied);
+      CHECK(t.nprot == 2 && e.state == VKTS_STATIC, "protected once more (%d)", t.nprot);
+      // each later write holds it twice as long, up to VKTS_HOLD << VKTS_HOLDS
+      for (int k = 1; k < 10; k++) { cpu_write(&t); sub++; bind_again(&t, &e, sub); copied = 0; while (!bind_again(&t, &e, ++sub) && copied < 100000) copied++;
+          int h = VKTS_HOLD << (k < VKTS_HOLDS ? k : VKTS_HOLDS);
+          CHECK(copied == h - 1 + VKTS_REQUIET, "write %d: held %d submissions (%d copied)", k + 1, h, copied); } }
+    // a refilled buffer watched again: never in place, and one page fault a hold
+    { trk t = {.tracked = 1}; vktb_static e; uint64_t sub = 1; int in_place = 0;
+      if (vktb_static_start(&e, 0xb0000, 112, sub)) protect(&t, &e);
+      for (int k = 0; k < 40000; k++) { cpu_write(&t); in_place += bind_again(&t, &e, ++sub); }
+      CHECK(!in_place && t.nprot <= VKTS_WRITES + VKTS_HOLDS + 1 + 40000 / (VKTS_HOLD << VKTS_HOLDS), "refilled every submission, watched again: never in place (%d), %d protections in 40000 submissions", in_place, t.nprot); }
+    // refilled every 40th submission (an effect that runs now and then): VKTS_QUIET quiet ones made it static once; after that the quiet run asked for is longer than its pause
+    { trk t = {.tracked = 1}; vktb_static e; uint64_t sub = 1; int raced = 0, was = 0;
+      if (vktb_static_start(&e, 0xc0000, 112, sub)) protect(&t, &e);
+      for (int k = 0; k < 40000; k++) { if (k % 40 == 39) { raced += was; cpu_write(&t); } was = bind_again(&t, &e, ++sub); }
+      CHECK(raced == 1, "a buffer refilled every 40 submissions is written while viewed in place once, as before (%d)", raced); }
+
     // the table: ranges found again by address and size, a full table rebuilt without stale and refilled ranges, at most once a submission
     { enum { CAP = 64, MAX = 48 }; static vktb_static tab[CAP]; vktb_stable T = {tab, CAP, MAX, 0, 0, 0, 0, 0}; int fresh;
       vktb_static *a = vktb_static_get(&T, 0x100000, 4096, 1, &fresh);
@@ -128,6 +157,6 @@ int main(void) {
       CHECK(unwatched == 4 && T.rebuilds == rb + 1 && T.n == MAX, "the next submission: one rebuild, nothing stale to drop, still not watched (%llu rebuilds, %u ranges)", (unsigned long long)T.rebuilds, T.n); }
 
     if (fails) { printf("t_android_tbstatic: %d FAILED\n", fails); return 1; }
-    printf("t_android_tbstatic: ok (static, refilled, sent back, loading, one answer a submission, untracked, GPU writes, the table full and rebuilt)\n");
+    printf("t_android_tbstatic: ok (static, refilled, sent back, watched again, loading, one answer a submission, untracked, GPU writes, the table full and rebuilt)\n");
     return 0;
 }
