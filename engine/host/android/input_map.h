@@ -22,11 +22,11 @@ enum { AM_DOWN = 0, AM_UP = 1, AM_MOVE = 2, AM_CANCEL = 3, AM_POINTER_DOWN = 5, 
 // Face buttons: Android names them by position as on an Xbox pad (BUTTON_A bottom, B right, X left, Y top), the Switch's layout is right A, bottom B, top X, left Y,
 // so by default a pad maps by position (pad_apple.h does the same). labelled = 1 maps name for name instead, for a pad whose driver reports Nintendo's labels
 uint64_t nxin_key_button(int keycode, int labelled);   // DM_BTN_* bit, 0 when the key is not a pad button
-// Button remapping (DM_PAD_MAP, the launcher's Button mapping): each physical source is an Android button by its key name without KEYCODE_ (BUTTON_A … DPAD_RIGHT,
-// BUTTON_C, BUTTON_Z); the analog triggers count as BUTTON_L2 / BUTTON_R2 and the hat as DPAD_*. A source with an entry presses its Switch button (or nothing: NONE),
+// Button remapping (DM_PAD_MAP, the launcher's Button mapping): each physical source is an Android button by its key name without KEYCODE_ (BUTTON_A .. DPAD_RIGHT,
+// BUTTON_C, BUTTON_Z, BACK); the analog triggers count as BUTTON_L2 / BUTTON_R2 and the hat as DPAD_*. A source with an entry presses its Switch button (or nothing: NONE),
 // whatever DM_PAD_LABELLED says; one without keeps the default mapping. The spec: "BUTTON_A=A,BUTTON_B=B,BUTTON_L2=NONE" (Switch names A B X Y L R ZL ZR LS RS PLUS
 // MINUS UP DOWN LEFT RIGHT NONE)
-enum { NXIN_SRC_N = 18 };
+enum { NXIN_SRC_N = 19 };
 extern const char *const nxin_src_names[NXIN_SRC_N];
 extern const char *const nxin_switch_names[16];   // by DM_BTN_* bit
 typedef struct { uint64_t to[NXIN_SRC_N]; uint32_t set; } nxin_map;

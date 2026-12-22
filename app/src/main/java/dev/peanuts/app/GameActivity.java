@@ -2105,11 +2105,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (e.getAction() == KeyEvent.ACTION_UP && (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_START)) unpause();
             return true;
         }
-        // Back from the phone and keyboard keys stay with the launcher: the host takes only pad buttons
+        // Back from the phone and keyboard keys stay with the launcher: the host takes only pad buttons (plus BACK when mapped on a physical gamepad, #2983)
         // A device without a player gets one from its first pad key (PadOrder.active: a phone's own gamepad-like device that never sends one takes none)
-        if (input && gamepad(e.getSource()) && e.getDevice() != null && !e.getDevice().isVirtual()
+        boolean mappedBack = k == KeyEvent.KEYCODE_BACK && (e.getFlags() & KeyEvent.FLAG_FALLBACK) == 0
+                && e.getDevice() != null && !e.getDevice().isVirtual() && e.getDevice().supportsSource(InputDevice.SOURCE_GAMEPAD)
+                && InGamePanel.backMapped(this, e.getDeviceId());
+        if (input && (gamepad(e.getSource()) || mappedBack) && e.getDevice() != null && !e.getDevice().isVirtual()
                 && (e.getAction() == KeyEvent.ACTION_DOWN || e.getAction() == KeyEvent.ACTION_UP)
-                && (order.plays(e.getDeviceId()) || e.getAction() == KeyEvent.ACTION_DOWN && padKey(e.getKeyCode()) && order.active(pad(e.getDevice())))
+                && (order.plays(e.getDeviceId()) || e.getAction() == KeyEvent.ACTION_DOWN && (padKey(e.getKeyCode()) || mappedBack) && order.active(pad(e.getDevice())))
                 && (CtrlScreen.key(e) || Native.key(e.getDeviceId(), e.getKeyCode(), e.getAction() == KeyEvent.ACTION_DOWN))) {   // CtrlScreen: the Players window's own handling
             HashSet<Integer> held = gameKeys.computeIfAbsent(e.getDeviceId(), x -> new HashSet<>());
             if (down) { held.add(k); order.used(e.getDeviceId()); } else held.remove(k);   // used: at a TV the handheld's own controls just pressed keep their player

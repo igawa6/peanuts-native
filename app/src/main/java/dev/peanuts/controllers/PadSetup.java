@@ -74,8 +74,8 @@ public final class PadSetup {
     public static final String[] SWITCH_ROWS = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "LS", "RS", "PLUS", "MINUS"};
     /** The keys a map can name (input_map.h's sources), and what the host gives each without a map: by position (Android's bottom one is the Switch's B) */
     static final String[] SOURCES = {"BUTTON_A", "BUTTON_B", "BUTTON_X", "BUTTON_Y", "BUTTON_L1", "BUTTON_R1", "BUTTON_L2", "BUTTON_R2", "BUTTON_THUMBL", "BUTTON_THUMBR",
-            "BUTTON_START", "BUTTON_SELECT", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "BUTTON_C", "BUTTON_Z"};
-    private static final String[] BY_POSITION = {"B", "A", "Y", "X", "L", "R", "ZL", "ZR", "LS", "RS", "PLUS", "MINUS", "UP", "DOWN", "LEFT", "RIGHT", "NONE", "NONE"};
+            "BUTTON_START", "BUTTON_SELECT", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "BUTTON_C", "BUTTON_Z", "BACK"};
+    private static final String[] BY_POSITION = {"B", "A", "Y", "X", "L", "R", "ZL", "ZR", "LS", "RS", "PLUS", "MINUS", "UP", "DOWN", "LEFT", "RIGHT", "NONE", "NONE", "NONE"};
 
     /** What each key presses: the host's default, then base (DM_PAD_MAP: Settings' or the game's), then the controller's own map over it (as the host does) */
     public static java.util.Map<String, String> effective(String base, String own) {

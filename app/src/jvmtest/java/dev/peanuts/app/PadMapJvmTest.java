@@ -12,7 +12,8 @@ public final class PadMapJvmTest {
         PadMap l = PadMap.defaults(2);
         check(l.target[0] == 0 && l.target[1] == 1 && l.target[2] == 3, "labelled 2: A / B by label, X / Y by position");
         for (int i = 0; i < PadMap.KEYCODES.length; i++) check(PadMap.sourceOfKey(PadMap.KEYCODES[i]) == i, "keycode of " + PadMap.SOURCES[i]);
-        check(PadMap.sourceOfKey(4) == -1 && PadMap.sourceOfKey(110) == -1, "Back and Home are not sources");
+        check(PadMap.sourceOfKey(4) == PadMap.source("BACK") && d.target[PadMap.source("BACK")] == PadMap.NONE, "BACK is an optional source, unmapped by default");
+        check(PadMap.sourceOfKey(110) == -1, "Home is not a source");
 
         PadMap m = PadMap.parse("BUTTON_A=A, BUTTON_B=B,BUTTON_Q=X,BUTTON_C=NONE,BUTTON_X=FOO", 0);
         check(m.target[0] == 0 && m.target[1] == 1 && m.set[0] && m.set[1], "entries read");
@@ -29,6 +30,10 @@ public final class PadMapJvmTest {
         check(e.target[PadMap.source("BUTTON_L2")] == PadMap.NONE && e.spec().contains("BUTTON_C=ZL") && e.spec().contains("BUTTON_L2=NONE"), "C takes ZL: " + e.spec());
         e.assign(PadMap.source("BUTTON_L2"), 8);   // and back: C gives it up, unlisted again
         check(e.target[PadMap.source("BUTTON_L2")] == 8 && !e.set[16] && !e.spec().contains("BUTTON_C"), "C unlisted: " + e.spec());
+        e.assign(PadMap.source("BACK"), 11);   // BACK presses MINUS (Logitech F310 Back button, #2983)
+        check(e.target[PadMap.source("BACK")] == 11 && e.target[PadMap.source("BUTTON_SELECT")] == PadMap.NONE && e.spec().contains("BACK=MINUS"), "BACK takes MINUS: " + e.spec());
+        e.assign(PadMap.source("BUTTON_SELECT"), 11);   // and back: BACK gives it up, unlisted again
+        check(e.target[PadMap.source("BUTTON_SELECT")] == 11 && !e.set[PadMap.source("BACK")] && !e.spec().contains("BACK="), "BACK unlisted: " + e.spec());
         check(e.pressedBy(0).equals("A") && e.pressedBy(9).equals("R2"), "pressedBy: " + e.pressedBy(0) + " " + e.pressedBy(9));
 
         check(PadMap.summary("").equals("Default"), "summary default");

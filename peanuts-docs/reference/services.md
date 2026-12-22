@@ -660,6 +660,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** the IR camera (`irsensor`) answers every camera unconnected, and processors cannot run.
 - **Found on:** [Big Brain Academy: Brain vs. Brain](../../games/0100620012D6E000/README.md) (SDK 11.4.3, NintendoWare Bezel Engine).
 
+### Gamepad Back button (`KEYCODE_BACK`) cannot be mapped (Android)
+
+- **Symptom:** during controller setup ("Press the left menu button (− or Select)"), pressing the physical Back button on controllers such as the Logitech Gamepad F310 (XInput over USB OTG) reports `"Peanuts cannot use this button yet. Skip it."`, and in-game `KEYCODE_BACK` always opens the in-game menu instead of pressing Switch `-`.
+- **Cause:** on many Android devices, these controllers report their physical Back / Select button as `KEYCODE_BACK` (4) rather than `KEYCODE_BUTTON_SELECT` (109), sometimes with `SOURCE_KEYBOARD` instead of `SOURCE_GAMEPAD`. `BACK` (`AK_BACK`) was not in the mappable source tables (`input_map.h`, `input_map.c`, `PadMap`, `PadSetup`, `SetupSteps`), button capture ignored `KEYCODE_BACK`, and `InGamePanel.backKey` unconditionally intercepted gamepad `KEYCODE_BACK` before `GameActivity.dispatchKeyEvent` could send it to `Native.key`.
+- **Fix:** added `BACK` (`AK_BACK = 4`) as an optional mappable source (`NXIN_SRC_N = 19`) in `engine/host/android/input_map.h` / `input_map.c`, `PadMap`, `PadSetup`, and `SetupSteps`, unmapped by default so controllers without a `BACK` mapping keep opening the in-game menu. `ControllersActivity` and `PadMapUi` accept `KEYCODE_BACK` from physical gamepads (`!isVirtual() && supportsSource(SOURCE_GAMEPAD)` and not `FLAG_FALLBACK`) while phone/system Back still cancels. `InGamePanel.backMapped` yields `KEYCODE_BACK` when `BACK` is mapped on that controller, and `GameActivity.dispatchKeyEvent` forwards it to `Native.key`. Checked by `PadMapJvmTest`, `ControllersJvmTest`, and `engine/host/tests/t_android_input.c`.
+- **Found on:** Logitech Gamepad F310 (XInput via USB OTG) on Xiaomi POCO F6 Pro, Android 15 (GitHub issue #2983); applies to every game.
+
 ## Software keyboard and applets
 
 ### System applets opened by `Show…` calls

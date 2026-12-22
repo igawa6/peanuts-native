@@ -1285,7 +1285,7 @@ public final class ControllersActivity extends Activity implements InputManager.
             }
             return true;
         }
-        if (mode == BUTTONS && capture != null && mine && first && code != KeyEvent.KEYCODE_BACK && (e.getFlags() & KeyEvent.FLAG_FALLBACK) == 0) { captured(d, KeyEvent.keyCodeToString(code).replace("KEYCODE_", "")); return true; }
+        if (mode == BUTTONS && capture != null && mine && first && (code != KeyEvent.KEYCODE_BACK || d.supportsSource(InputDevice.SOURCE_GAMEPAD)) && (e.getFlags() & KeyEvent.FLAG_FALLBACK) == 0) { captured(d, KeyEvent.keyCodeToString(code).replace("KEYCODE_", "")); return true; }
         if (first) pageDown.add(code);
         if (mode == PAGE && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {   // tabs, as everywhere in Peanuts
             if (first) step(code == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1);

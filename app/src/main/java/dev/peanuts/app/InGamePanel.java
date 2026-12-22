@@ -341,7 +341,7 @@ public final class InGamePanel {
      */
     static boolean backKey(Activity a, KeyEvent e, boolean covered) {
         if (dev.peanuts.amiibo.AmiiboWatch.key(e)) return true;   // the amiibo card or show has the controller while it is up (#582)
-        if (!controllerBack(e)) return false;
+        if (!controllerBack(e) || backMapped(a, e.getDeviceId())) return false;
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() > 0) return backDown;
             SidePanel p = panel(a);
@@ -522,14 +522,27 @@ public final class InGamePanel {
     /** The controller's confirm and back keys: the Switch's A and B in this game, as the panel takes them (PadPanel.confirmBack) */
     static int[] keys(Activity a) { return keys(a, -1); }
 
-    /** The same for one controller (device id, -1 for none): its own map (the Controllers page) over the game's, as the host lays them */
-    static int[] keys(Activity a, int device) {
+    /** Effective button map spec for one controller: the game's map with the controller's own over it (as the host lays them) */
+    private static String padMapSpec(Activity a, int device) {
         String id = String.valueOf(a.getIntent().getStringExtra("title_id"));
         String spec = Prefs.padMap(a, id);
         InputDevice d = device < 0 ? null : InputDevice.getDevice(device);
         String own = d == null ? "" : dev.peanuts.controllers.PadPrefs.get(a, d).map;   // a later entry wins in PadMap.parse, as the controller's own does in the host
         if (!own.isEmpty()) spec = spec.isEmpty() ? own : spec + "," + own;
-        return PadPanel.confirmBack(spec, 0);   // 0, the Xbox button label swap is removed (owner 2026-11-26), as GameActivity's padButtons
+        return spec;
+    }
+
+    /** True when BACK is explicitly mapped to a Switch button on this controller (e.g. Logitech F310 Back -> MINUS, #2983) */
+    static boolean backMapped(Activity a, int device) {
+        if (device < 0) return false;
+        PadMap m = PadMap.parse(padMapSpec(a, device), 0);
+        int src = PadMap.source("BACK");
+        return src >= 0 && m.set[src] && m.target[src] != PadMap.NONE;
+    }
+
+    /** The same for one controller (device id, -1 for none): its own map (the Controllers page) over the game's, as the host lays them */
+    static int[] keys(Activity a, int device) {
+        return PadPanel.confirmBack(padMapSpec(a, device), 0);   // 0, the Xbox button label swap is removed (owner 2026-11-26), as GameActivity's padButtons
     }
 
     // ---- The game menu's rows ----

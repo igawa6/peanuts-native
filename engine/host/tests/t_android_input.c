@@ -362,6 +362,12 @@ static void t_map(void) {
     CHECK(nxin_pad_key(&p, AK_BUTTON_C, 1, 0) == 1 && p.keys == DM_BTN_ZR, "BUTTON_C mapped to ZR");
     nxin_pad_key(&p, AK_BUTTON_C, 0, 0); CHECK(p.keys == 0, "released");
     CHECK(nxin_pad_key(&p, AK_BUTTON_Z, 1, 0) == 0, "BUTTON_Z unmapped: not the pad's");
+    CHECK(nxin_pad_key(&p, AK_BACK, 1, 0) == 0, "BACK unmapped: not the pad's");
+    nxin_map bm;
+    CHECK(nxin_map_parse(&bm, "BACK=MINUS", bad, sizeof bad) == 1 && !*bad, "BACK=MINUS parsed");
+    nxin_pad bp = {.map = &bm};
+    CHECK(nxin_pad_key(&bp, AK_BACK, 1, 0) == 1 && bp.keys == DM_BTN_MINUS, "BACK mapped to MINUS");
+    nxin_pad_key(&bp, AK_BACK, 0, 0); CHECK(bp.keys == 0, "BACK released");
     nxin_pad_axis(&p, AA_LTRIGGER, 1); nxin_pad_axis(&p, AA_RTRIGGER, 1); nxin_pad_out(&p, 0.1f, &b, &lx, &ly, &rx, &ry);
     CHECK(b == DM_BTN_ZR, "the analog L2 follows BUTTON_L2=NONE, R2 stays ZR: %#llx", (unsigned long long)b);
     nxin_map_parse(&m, "DPAD_LEFT=Y,BUTTON_R2=MINUS", bad, sizeof bad);

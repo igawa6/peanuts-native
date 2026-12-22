@@ -134,6 +134,14 @@ public final class ControllersJvmTest {
         n.back(); eq(n.layout(), PadSetup.UNKNOWN, "back undoes it");
         n.symbols(); eq(n.layout(), PadSetup.PLAYSTATION, "symbols");
         eq(n.prompt(), "Press L1, the left shoulder button", "PlayStation words");
+        // A controller whose Select / - button reports as KEYCODE_BACK (Logitech F310, #2983)
+        SetupSteps f310 = new SetupSteps();
+        for (String k : new String[] {"BUTTON_A", "BUTTON_B", "BUTTON_X", "BUTTON_Y", "BUTTON_A", "BUTTON_L1", "BUTTON_R1", "BUTTON_L2", "BUTTON_R2",
+                "AXIS_X+", "AXIS_Y+", "AXIS_Z+", "AXIS_RZ+", "BUTTON_THUMBL", "BUTTON_THUMBR", "DPAD_UP", "DPAD_RIGHT", "BUTTON_START"}) eq(f310.take(k), null, k);
+        eq(f310.take("BACK"), null, "BACK accepted for Select / -");
+        eq(f310.done(), true, "f310 done");
+        eq(f310.map(true).endsWith(",BUTTON_START=PLUS,BACK=MINUS"), true, "f310 maps BACK=MINUS: " + f310.map(true));
+        eq(PadSetup.effective("", "BACK=MINUS").get("BACK"), "MINUS", "PadSetup.effective keeps BACK=MINUS");
         System.out.println("ok");
     }
 }
