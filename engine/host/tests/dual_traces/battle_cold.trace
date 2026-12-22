@@ -1,0 +1,5 @@
+# battle entered with no latch (the game started in battle): three 1440x1080 layers in order 3D RT, main UI, sub UI
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=65 tg=1440x1080 ti=1440x1080 tfmt=37 blend=0 src=0 vp=480,0,1440,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=122 tg=1440x1080 ti=1440x1080 tfmt=37 blend=1 src=2 vp=480,0,1440,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=123 tg=1440x1080 ti=1440x1080 tfmt=37 blend=1 src=2 vp=0,360,480,360 vfmt=0
+dual_trace: frame f=0 ticket=1 latch=0,0,0 active=1 main=65/122 sub=0/123 premul=1 npairs=0 n1440=3 extra_after=0 top_fx=0 draws=3 dropped=0

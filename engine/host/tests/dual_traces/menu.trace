@@ -1,0 +1,5 @@
+# menu: the composite holds only full-screen menu art and icons, no DS screen target: passthrough
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=900 tg=1920x1080 ti=1920x1080 tfmt=37 blend=0 src=0 vp=0,0,1920,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=901 tg=128x128 ti=128x128 tfmt=37 blend=1 src=5 vp=100,100,128,128 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=901 tg=128x128 ti=128x128 tfmt=37 blend=1 src=5 vp=300,100,128,128 vfmt=0
+dual_trace: frame f=0 ticket=1 latch=0,0,0 active=0 main=0/0 sub=0/0 premul=0 npairs=0 n1440=0 extra_after=0 top_fx=0 draws=3 dropped=0

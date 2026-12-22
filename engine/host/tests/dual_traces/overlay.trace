@@ -1,0 +1,15 @@
+# full-screen overlay (pause or a dialog over both screens): eight large draws after the screens: passthrough
+dual_trace: draw f=0 dst=131 dg=512x384 di=512x384 dfmt=37 tex=110 tg=256x192 ti=256x192 tfmt=37 blend=0 src=0 vp=0,0,512,384 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=120 tg=512x384 ti=512x384 tfmt=37 blend=0 src=0 vp=0,360,480,360 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=123 tg=1440x1080 ti=1440x1080 tfmt=37 blend=1 src=2 vp=0,360,480,360 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=131 tg=512x384 ti=512x384 tfmt=37 blend=0 src=0 vp=480,0,1440,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=122 tg=1440x1080 ti=1440x1080 tfmt=37 blend=1 src=2 vp=480,0,1440,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=950 tg=1920x1080 ti=1920x1080 tfmt=37 blend=1 src=5 vp=0,0,1920,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=950 tg=1920x1080 ti=1920x1080 tfmt=37 blend=1 src=5 vp=0,0,1920,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=950 tg=1920x1080 ti=1920x1080 tfmt=37 blend=1 src=5 vp=0,0,1920,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=950 tg=1920x1080 ti=1920x1080 tfmt=37 blend=1 src=5 vp=0,0,1920,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=950 tg=1920x1080 ti=1920x1080 tfmt=37 blend=1 src=5 vp=0,0,1920,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=950 tg=1920x1080 ti=1920x1080 tfmt=37 blend=1 src=5 vp=0,0,1920,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=950 tg=1920x1080 ti=1920x1080 tfmt=37 blend=1 src=5 vp=0,0,1920,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=950 tg=1920x1080 ti=1920x1080 tfmt=37 blend=1 src=5 vp=0,0,1920,1080 vfmt=0
+dual_trace: frame f=0 ticket=1 latch=0,0,0 active=0 main=0/0 sub=0/0 premul=0 npairs=2 n1440=2 extra_after=8 top_fx=0 draws=13 dropped=0

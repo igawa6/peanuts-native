@@ -1,0 +1,11 @@
+# save badge: three small 64x64 draws and one 12x12 draw after the screens: extra_after 3, stays dual
+dual_trace: draw f=0 dst=131 dg=512x384 di=512x384 dfmt=37 tex=110 tg=256x192 ti=256x192 tfmt=37 blend=0 src=0 vp=0,0,512,384 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=120 tg=512x384 ti=512x384 tfmt=37 blend=0 src=0 vp=0,360,480,360 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=123 tg=1440x1080 ti=1440x1080 tfmt=37 blend=1 src=2 vp=0,360,480,360 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=131 tg=512x384 ti=512x384 tfmt=37 blend=0 src=0 vp=480,0,1440,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=122 tg=1440x1080 ti=1440x1080 tfmt=37 blend=1 src=2 vp=480,0,1440,1080 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=700 tg=64x64 ti=64x64 tfmt=37 blend=1 src=5 vp=1700,950,64,64 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=700 tg=64x64 ti=64x64 tfmt=37 blend=1 src=5 vp=1770,950,64,64 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=700 tg=64x64 ti=64x64 tfmt=37 blend=1 src=5 vp=1840,950,64,64 vfmt=0
+dual_trace: draw f=0 dst=3141 dg=1920x1080 di=1920x1080 dfmt=43 tex=701 tg=12x12 ti=12x12 tfmt=37 blend=1 src=5 vp=1900,1000,12,12 vfmt=0
+dual_trace: frame f=0 ticket=1 latch=0,0,0 active=1 main=131/122 sub=120/123 premul=1 npairs=2 n1440=2 extra_after=3 top_fx=0 draws=9 dropped=0

@@ -1,6 +1,7 @@
 // Peanuts Native: the companion page's JNI (dev.peanuts.Bridge), built into libnxlaunch_<title ID>.so beside nxlaunch.c (app/src/main/cpp/CMakeLists.txt).
 // The host's entry points are weak, as the launcher interface's are: a host without Peanuts gives an empty snapshot and no page.
 #include <jni.h>
+#include <android/native_window_jni.h>
 #include <stddef.h>
 #include "peanuts_local.h"   // pn_local_utf16 (the snapshot and the room go up as UTF-16)
 
@@ -120,4 +121,19 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_Bridge_localHosts(JNIEnv *env, jclass cl
     int r = nxhost_peanuts_local_hosts(s);
     (*env)->ReleaseStringUTFChars(env, spec, s);
     return r;
+}
+
+__attribute__((weak)) int nxhost_peanuts_dual_wanted(void);
+__attribute__((weak)) void nxhost_peanuts_aux_window(ANativeWindow *w);
+
+JNIEXPORT jboolean JNICALL Java_dev_peanuts_Bridge_dualWanted(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    return nxhost_peanuts_dual_wanted && nxhost_peanuts_dual_wanted() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_dev_peanuts_Bridge_setAuxSurface(JNIEnv *env, jclass cls, jobject surface) {
+    (void)cls;
+    ANativeWindow *w = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
+    if (nxhost_peanuts_aux_window) nxhost_peanuts_aux_window(w);
+    if (w) ANativeWindow_release(w);
 }
