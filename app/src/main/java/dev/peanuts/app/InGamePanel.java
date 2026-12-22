@@ -131,8 +131,10 @@ public final class InGamePanel {
             dev.peanuts.online.OnlineBeat.end(a);   // the kill skips onDestroy, so the online start's end goes to Nextendo here
             dev.peanuts.launch.PlayTime.stopped(a);   // the kill skips onDestroy, so the play time and Last run are written here
             dev.peanuts.ingame.Session.save();   // and the session report (the Peanuts tab)
-            if (a instanceof GameActivity) ((GameActivity) a).backToFrontend();
-            android.os.Process.killProcess(android.os.Process.myPid());
+            ExitRequest.then(a, () -> {   // #3023: a game holding the exit lock gets message 4 and writes its save first
+                if (a instanceof GameActivity) ((GameActivity) a).backToFrontend();
+                ExitRequest.kill();
+            });
         });
         menu.items(rows, stop);
         menuRows = rows;

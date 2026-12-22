@@ -1369,10 +1369,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     private void end() {
         ExitWatch.stopped();
-        backToFrontend();
-        finish();
-        // On its own handler: onDestroy clears ui's callbacks
-        new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
+        ExitRequest.then(this, () -> {   // #3023: a game holding the exit lock gets message 4 and writes its save first
+            backToFrontend();
+            finish();
+            // On its own handler: onDestroy clears ui's callbacks
+            new Handler(Looper.getMainLooper()).postDelayed(ExitRequest::kill, 300);
+        });
     }
 
     /** A game a frontend started (FrontendLaunch): the app's task goes behind the frontend, so its stop shows the frontend, not Home */
@@ -1384,6 +1386,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * The game itself is left as it is: onStop has suspended it
      */
     @Override protected void onDestroy() {
+        // #3023: the screen finishing with no stop asked (the game's task removed from Recents: GameHold, a foreground service, keeps the process
+        // alive, and the game would stay suspended in it). The game gets message 4 when it holds the exit lock, then the process ends as Stop ends it.
+        // Before Companion.stop below, which leaves GameHold up while ExitRequest.busy()
+        if (isFinishing() && !ExitRequest.asked() && activeInstance == this && started) {
+            Native.note("the game's screen was closed (task removed): stopping");
+            ExitWatch.stopped();
+            dev.peanuts.launch.PlayTime.stopped(this);
+            ExitRequest.then(this, ExitRequest::kill);
+        }
         dev.peanuts.ui.GameControls.clear(controlsHost);   // no game, no controls on the stats page (unless a newer screen of the game set its own)
         dev.peanuts.ctl.GameLink.unregister(this, peanutsCtl);
         peanutsCtl = null;
@@ -1472,6 +1483,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 String who = cur.getStringExtra(dev.peanuts.users.WhoPlays.EXTRA);
                 if (who != null) sw.putExtra(dev.peanuts.users.WhoPlays.EXTRA, who);   // the same player: the next program opens the same user's save
                 if (display == android.view.Display.DEFAULT_DISPLAY || !dev.peanuts.screens.Screens.startOn(a, sw, display)) a.startActivity(sw);
+                ExitRequest.skip();   // the host ends this process itself (oe::ExecuteProgram): no exit request on the way
                 a.finish();
                 a.overridePendingTransition(0, 0);
                 step.set(3);

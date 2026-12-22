@@ -19,7 +19,12 @@ void hle_signal_system_event(void *g) { if (g == g_mq_ev) ev_sig = 1; else defre
 void hle_clear_system_event(void *g) { (void)g; ev_sig = 0; }
 static int checks, fails;
 #define CHECK(c, s) do { checks++; int ok = !!(c); fails += !ok; printf("%s %s\n", ok ? "✓" : "✗", s); } while (0)
-static void reset(void) { g_mqh = g_mqn = 0; g_focus = 1; g_seen = 1; g_applets = 0; g_opmode = 1; g_ntf_opmode = g_ntf_perfmode = g_ntf_gfxscale = 0; g_gfx_scale = 3; g_focus_mode = -1; }
+static void reset(void) {
+    g_mqh = g_mqn = 0; g_focus = 1; g_seen = 1; g_applets = 0; g_opmode = 1; g_ntf_opmode = g_ntf_perfmode = g_ntf_gfxscale = 0; g_gfx_scale = 3; g_focus_mode = -1;
+    pthread_mutex_lock(&g_exit_lock);
+    g_exit_depth = g_exit_asked = g_exit_logs = 0; g_exit_done = NULL; g_exit_t0 = 0;
+    pthread_mutex_unlock(&g_exit_lock);
+}
 static int pop_is(uint32_t want) { uint32_t m = 999; return h_oe_TryPopMsg(&m) && m == want; }
 static int empty(void) { uint32_t m = 999; return !h_oe_TryPopMsg(&m) && m == 999; }
 static int child_kind;
@@ -84,6 +89,58 @@ static int pop_child(const char *val, size_t cap, const void *want, size_t want_
     }
     int st; if (waitpid(p, &st, 0) != p) return 0;
     return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+// Exit request handling section (nxnative d36f4a1, issue #4008; #3023): message 4 once on a stop while the game holds the exit lock, the
+// continuation when it leaves the section
+static _Atomic int exit_done_calls, exit_alt_calls;
+static void exit_done_cb(void) { atomic_fetch_add(&exit_done_calls, 1); }
+static void exit_alt_cb(void) { atomic_fetch_add(&exit_alt_calls, 1); }
+static void *exit_race_leaver(void *p) { (void)p; h_oe_LeaveExit(); return NULL; }
+static void exit_request_checks(void) {
+    reset(); atomic_store(&exit_done_calls, 0); atomic_store(&exit_alt_calls, 0);
+    CHECK(pn_oe_request_exit(exit_done_cb) == 0 && empty() && atomic_load(&exit_done_calls) == 0,
+          "exit request outside section: returns 0, queues nothing, does not invoke continuation");
+    h_oe_LeaveExit(); h_oe_LeaveExit();   // unbalanced Leave at depth 0 must stay clamped at 0
+    h_oe_EnterExit();
+    h_oe_GetMsgEv();
+    CHECK(pn_oe_request_exit(exit_done_cb) == 1 && ev_sig,
+          "exit request inside section after unbalanced leave: returns 1 and signals notification event");
+    CHECK(pn_oe_request_exit(exit_alt_cb) == 1,
+          "repeated exit request while waiting: returns 1");
+    CHECK(pop_is(MSG_EXIT) && !ev_sig && empty(),
+          "exit request queues message 4 (Exit) exactly once and clears event on pop");
+    h_oe_LeaveExit();
+    CHECK(atomic_load(&exit_done_calls) == 1 && atomic_load(&exit_alt_calls) == 0,
+          "leaving section invokes first continuation once");
+    h_oe_LeaveExit();
+    CHECK(atomic_load(&exit_done_calls) == 1, "extra leave after exit does not re-invoke continuation");
+
+    // Nested Enter/Leave: continuation fires only when depth drops to 0; MSG_EXIT is not merged with state notifications
+    reset(); atomic_store(&exit_done_calls, 0);
+    dm_focus_set(2);
+    h_oe_EnterExit(); h_oe_EnterExit();
+    CHECK(pn_oe_request_exit(exit_done_cb) == 1, "nested exit lock defers quit");
+    CHECK(pop_is(15) && pop_is(MSG_EXIT) && empty(), "message 4 stays separate in FIFO order behind focus 15");
+    h_oe_LeaveExit();
+    CHECK(atomic_load(&exit_done_calls) == 0, "inner leave (depth 2 -> 1) does not trigger quit");
+    h_oe_LeaveExit();
+    CHECK(atomic_load(&exit_done_calls) == 1, "outer leave (depth 1 -> 0) triggers quit once");
+
+    // Concurrent Leave vs pn_oe_request_exit: either request sees unlocked (0) with no callback,
+    // or request sees locked (1) and callback runs exactly once.
+    int race_ok = 1;
+    for (int i = 0; i < 64; i++) {
+        reset(); atomic_store(&exit_done_calls, 0);
+        h_oe_EnterExit();
+        pthread_t th;
+        pthread_create(&th, NULL, exit_race_leaver, NULL);
+        int deferred = pn_oe_request_exit(exit_done_cb);
+        pthread_join(th, NULL);
+        int calls = atomic_load(&exit_done_calls);
+        if (deferred ? calls != 1 : calls != 0) race_ok = 0;
+    }
+    CHECK(race_ok, "concurrent LeaveExitRequestHandlingSection vs pn_oe_request_exit is race-free");
+    reset();
 }
 int main(void) {
     unsetenv("DM_OE_SCRIPT"); reset();
@@ -284,5 +341,6 @@ int main(void) {
                 h_oe_ExecProgram(1, NULL, 0); pthread_join(th, NULL); _exit(exec_asked_slow == 1 ? 5 : 1); }
       int st = 0; waitpid(p, &st, 0);
       CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 5, "a second ExecuteProgram while the launcher is asked waits for the answer and returns on a refusal (asked once)"); }
+    exit_request_checks();
     printf("== oe %d checks, %d failed ==\n", checks, fails); return fails != 0;
 }

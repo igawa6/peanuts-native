@@ -34,8 +34,8 @@ class Sources(unittest.TestCase):
         for name, act in (('InGamePanel.java', 'a'), ('ModsPanel.java', 'a')):
             s = src(APP / 'main/java/dev/peanuts/app' / name)
             at = s.index(f'dev.peanuts.online.OnlineBeat.end({act});')
-            self.assertNotIn('killProcess', s[at - 300:at], name + ': not after the kill')
-            self.assertIn('killProcess(android.os.Process.myPid())', s[at:at + 700], name + ': but right before it')
+            self.assertNotRegex(s[at - 300:at], r'killProcess|ExitRequest\.', name + ': not after the kill')
+            self.assertRegex(s[at:at + 800], r'ExitRequest\.then\([\s\S]*ExitRequest\.kill\(\)', name + ': but right before it, behind the exit request (#3023)')
 
     def test_the_end_before_the_process_ends(self):
         b = src(ONLINE / 'OnlineBeat.java')

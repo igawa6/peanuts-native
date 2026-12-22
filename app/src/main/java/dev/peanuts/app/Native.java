@@ -107,6 +107,9 @@ final class Native {
     /** Whether the host is paused (4 until 5; nxhost_paused): 1 or 0, -1 when this host has no such entry point. */
     static native int paused();
 
+    /** Message 4 (Exit) before a stop, blocking (nxhost_request_exit; ExitRequest calls it on its own thread): 0 no exit lock, 1 the game left the section, 2 timed out, -1 no entry point. */
+    static native int requestExit(int timeoutMs);
+
     static native void audioInterrupt(boolean on);
 
     static native void audioRouteChanged();
