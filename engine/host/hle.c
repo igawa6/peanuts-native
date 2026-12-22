@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <time.h>
 #include "../gfx/vk_android/vk_android.h"   // direct guest Vulkan imports
+#include <stdatomic.h>
 
 // ---------- Unimplemented imports: named stubs (the statically assembled stub table in entry.S, the k-th = movz x9,#k; b unimpl_entry) ----------
 #define MAX_STUB 4096                 // Matches the .rept count in entry.S
@@ -135,6 +136,56 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr);   // hle_svc
 // The suspend gate is hle_os.c's (dm_guest_suspend); units linked without it (host unit tests) take this one, which never suspends
 __attribute__((weak)) void dm_guest_suspend_wait(void) {}
 
+// Counter polls. A guest thread that waits for a time to come by reading the system counter in a loop (no SVC, no sleep: nothing but mrs cntpct and a compare) fills
+// only its own core on the Switch; here it holds a whole host core, usually the fastest one, at full clock. The spin wait search (patch_nso.py "Spin waits") leaves such
+// loops alone, because a system register read can end them. XCOM 2's thread 0x1011 Thread_0 did this the whole session: 100% of the prime core, 87% of it inside
+// clock_gettime, the SoC at 95 °C. So a thread that reads the counter from one gate again and again, each read close behind the last (DM_TICK_POLL_GAP_US, default 2), is
+// taken for a poll once the run has lasted DM_TICK_POLL_AFTER_US (default 500): from then on each read first sleeps DM_TICK_POLL_US microseconds (default the profile's tick_poll; 0, the
+// default: off, every read returns at once as before; 100 is the value XCOM 2 was measured with).
+// A short wait (under the threshold) keeps its exact timing; a long one wakes at most one sleep late. Each gate caught is logged once, by module and offset.
+static struct { _Atomic int on; uint64_t gap, after; struct timespec nap; } g_tpoll;
+static __thread uint64_t t_tp_ret, t_tp_last, t_tp_start;
+static unsigned g_tp_logged[64]; static _Atomic int g_tp_nlogged;
+static void tick_poll_cfg(void) {
+    const char *e; double rate = dm_sdk_ounce() ? 31.25 : 19.2;   // counter ticks a microsecond
+    uint64_t us = (e = getenv("DM_TICK_POLL_US")) ? strtoull(e, 0, 0) : (uint64_t)DM_GAME_TICK_POLL_US;   // the game's profile (tick_poll) unless the switch is set
+    g_tpoll.gap = (uint64_t)(((e = getenv("DM_TICK_POLL_GAP_US")) ? strtod(e, 0) : 2) * rate);
+    g_tpoll.after = (uint64_t)(((e = getenv("DM_TICK_POLL_AFTER_US")) ? strtod(e, 0) : 500) * rate);
+    g_tpoll.nap = (struct timespec){(time_t)(us / 1000000), (long)(us % 1000000) * 1000};
+    atomic_store_explicit(&g_tpoll.on, us ? 1 : -1, memory_order_release);   // after the values it publishes
+    if (us) LOG("tick polls: back off (sleep %llu us once one gate is re-read within %.1f us for %.0f us)", (unsigned long long)us, g_tpoll.gap / rate, g_tpoll.after / rate);
+}
+static void tick_poll_where(char *out, size_t n, uint64_t a) {
+    for (int i = 0; i < g_nmod; i++) {
+        uint64_t b = (uint64_t)(uintptr_t)g_mod[i].base;
+        if (a >= b && a < b + g_mod[i].size) { snprintf(out, n, "%s+%#llx", g_mod[i].name, (unsigned long long)(a - b)); return; }
+    }
+    snprintf(out, n, "%#llx", (unsigned long long)a);
+}
+static void tick_poll_log(uint64_t ret_addr, uint64_t lr) {
+    unsigned h = (unsigned)(ret_addr >> 2) | 1u; int n = atomic_load(&g_tp_nlogged);
+    for (int i = 0; i < n && i < 64; i++) if (g_tp_logged[i] == h) return;
+    if (n >= 64) return;
+    g_tp_logged[atomic_fetch_add(&g_tp_nlogged, 1) & 63] = h;
+    char at[64], by[64]; tick_poll_where(at, sizeof at, ret_addr); tick_poll_where(by, sizeof by, lr);
+    LOG("tick polls: backing off a counter poll at %s (guest x30 %s)", at, by);   // x30: the caller, when the read is in a leaf such as nn::os::GetSystemTick
+}
+static inline int tick_poll(uint64_t ret_addr, uint64_t t, const uint64_t *regs) {   // 1: slept
+    int on = atomic_load_explicit(&g_tpoll.on, memory_order_acquire);
+    if (!on) { tick_poll_cfg(); on = atomic_load(&g_tpoll.on); }
+    if (on < 0) return 0;
+    uint64_t lr = regs[30];
+    if (ret_addr != t_tp_ret || t - t_tp_last > g_tpoll.gap) {
+        t_tp_ret = ret_addr; t_tp_start = t; t_tp_last = t; return 0;
+    }
+    t_tp_last = t;
+    if (t - t_tp_start < g_tpoll.after) return 0;
+    tick_poll_log(ret_addr, lr);
+    nanosleep(&g_tpoll.nap, NULL);
+    t_tp_last = guest_ticks();   // the gap to the next read counts from the wake
+    return 1;
+}
+
 uint64_t gate_dispatch(uint64_t ret_addr, uint64_t *regs) {
     for (unsigned i = gate_h(ret_addr);; i = (i + 1) & ((1u << GATE_BITS) - 1)) {
         const gate_t *g = &g_gate[i];
@@ -142,6 +193,7 @@ uint64_t gate_dispatch(uint64_t ret_addr, uint64_t *regs) {
             case G_CNTPCT: case G_CNTVCT: {
                 guest_clock_read_wait();
                 uint64_t t = guest_ticks();    // the system counter (19.2 / 31.25 MHz); original instruction mrs xN, cntpct_el0, arg = N
+                if (tick_poll(ret_addr, t, regs)) t = t_tp_last;   // slept: the time after the sleep
                 regs[g->arg] = t;
                 return t;
             }
