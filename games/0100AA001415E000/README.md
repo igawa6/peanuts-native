@@ -1,5 +1,6 @@
 <!-- PEANUTS: new profile, provisional -->
 # FINAL FANTASY VI (Pixel Remaster) (`0100AA001415E000`)
+<!-- games table row: sdk=14.3.0 | engine=Unity 2020.3.37f1 IL2CPP, FMOD | comment=PEANUTS: Peanuts-only profile, provisional -->
 
 SQUARE ENIX CO., LTD. **Unity 2020.3.37f1** IL2CPP with FMOD, rendering with **NVN**, 64-bit. The version is the one in `Data/globalgamemanagers`; `main` also carries 2019.3.15f1 strings. SDK 14.3.0, from the SDK component strings (`NintendoSdk_nnSdk-14_3_0`, `NintendoSDK_NVN-14_3_0`). Modules `main`, `subsdk0` (`NintendoSDK_movie`) and `sdk`.
 
