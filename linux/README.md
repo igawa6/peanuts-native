@@ -66,7 +66,7 @@ libxcb, libz, and a Vulkan driver with `VK_EXT_map_memory_placed` (Turnip).
         HOME=… TMPDIR=… nxhost_<id> <pack folder>
 
 Game settings are the host's `DM_*` variables (`peanuts-docs/reference/env_switches.tsv`); what the Android launcher sets is in
-`GameActivity.java` (720p: `DM_GRAPHICS_SCALE=2 DM_OPMODE=handheld`; RAM saver:
+`GameActivity.java` (720p: `DM_GRAPHICS_SCALE=2 DM_OPMODE=0`; RAM saver:
 `DM_MEM_FILEBACK=1 DM_MEM_FILEBACK_KINDS=shader,texture`). Linux-only switches: `NX_WINDOW=<w>x<h>` (a window instead of
 full screen), `NX_HEADLESS=1` (no window), `NX_NO_WINDOW_OK=1` (go on when no window can be made; by default the host
 ends with a `[RED]` line naming the display variables), `NX_VK_DISPLAY_TIMING=1` (below). Quit: close the window.

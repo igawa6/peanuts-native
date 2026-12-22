@@ -37,8 +37,8 @@ write_settings() { mkdir -p "$CONF"
 
 # ---- Picture and speed --------------------------------------------------------------------------------------------
 #DM_OPMODE=handheld
-#   How the game thinks it is played. handheld = the console in hand (the game draws at 720p, lighter), docked = on a TV
-#   (1080p or more, heavier). Default: handheld.
+#   How the game thinks it is played. handheld (or 0) = the console in hand (the game draws at 720p, lighter), docked (or 1)
+#   = on a TV (1080p or more, heavier). Default: handheld.
 #DM_GRAPHICS_SCALE=2
 #   The resolution the game draws at. 2 = the game's handheld resolution (720p), 1 = full size. Default: 2.
 #NX_FPS_CAP=30
@@ -289,6 +289,8 @@ loadenv() { [ -f "$1" ] || return 0
 loadenv "$CONF/$ID.env"; loadenv "$CONF/settings.env"
 setdef DM_VK_PRUNE_MS 3   # texture cache evictions spread over frames: all at once they froze a frame for about a second
 setdef DM_OPMODE handheld; setdef DM_GRAPHICS_SCALE 2; setdef DM_MEM_FILEBACK 1; setdef DM_MEM_FILEBACK_KINDS shader,texture
+# the host reads DM_OPMODE as a number (hle_oe.c: 0 handheld, 1 console): any other word gave 0, so docked played as handheld
+case "$DM_OPMODE" in handheld) DM_OPMODE=0 ;; docked) DM_OPMODE=1 ;; 0|1) ;; *) note "DM_OPMODE=$DM_OPMODE is not handheld or docked: handheld"; DM_OPMODE=0 ;; esac
 # No swap: the measured texture cache limit (free memory less a reserve) falls below what a scene needs and textures are uploaded again every frame
 if [ "$(awk '/^SwapTotal:/{print $2}' /proc/meminfo)" = 0 ] && [ "$(awk '/^MemTotal:/{print int($2/1048576)}' /proc/meminfo)" -le 12 ]; then setdef DM_VK_IMG_LIMIT_MB 2300; fi
 # The game options (settings.env NX_FPS_CAP, NX_HOLD60, NX_DRS, NX_FRAMEGEN*, NX_OVERLAY*) as GameActivity.java sets them, by the game's kind in its profile

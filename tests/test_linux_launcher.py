@@ -239,5 +239,42 @@ class LargeTables(unittest.TestCase):
         for t in ('', '../../x', '0100AAAA0000100'): self.assertEqual(self.run_tables(t, [])[0], 1, t)
 
 
+@unittest.skipIf(os.name == 'nt', 'AppRun is a shell script')
+class AppRunSettings(unittest.TestCase):
+    """linux/appimage/AppRun with a stand-in host that prints its environment: the console mode it gets, and the RAM saver's default (AppRun's reads of
+    /proc come from files here, through a stand-in awk)"""
+    GAME = '0100AAAA00000000'
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='pn-apprun-')); self.addCleanup(shutil.rmtree, self.tmp)
+        self.conf, self.pack = self.tmp / 'conf/banananative', self.tmp / 'pack'
+        for d in (self.conf, self.pack, self.tmp / 'bin', self.tmp / 'app/usr/bin'): d.mkdir(parents=True)
+        (self.pack / 'pack.tsv').write_text(f'title_id\t{self.GAME}\nname\tA game\n')
+        self.exe(self.tmp / f'app/usr/bin/nxhost_{self.GAME}', f'env | grep "^DM_" > "{self.tmp}/env"\n')
+        self.exe(self.tmp / 'bin/awk', f'for a; do shift; case "$a" in /proc/meminfo|/proc/swaps) a="{self.tmp}/${{a#/proc/}}" ;; esac; set -- "$@" "$a"; done; exec {shutil.which("awk")} "$@"\n')
+        self.memory(8 << 20, [])
+
+    def exe(self, path, text): path.write_text('#!/bin/sh\n' + text); path.chmod(0o755)
+
+    def memory(self, kb, swaps):
+        (self.tmp / 'meminfo').write_text(f'MemTotal: {kb} kB\nMemAvailable: {kb} kB\nSwapTotal: {sum(k for _, k in swaps)} kB\n')
+        (self.tmp / 'swaps').write_text('Filename Type Size Used Priority\n' + ''.join(f'{n} partition {k} 0 100\n' for n, k in swaps))
+
+    def run_with(self, conf='', **env):   # -> (what the host got, launcher.log)
+        (self.conf / f'{self.GAME}.env').write_text(conf); (self.tmp / 'env').unlink(missing_ok=True)
+        e = {k: v for k, v in os.environ.items() if not k.startswith(('DM_', 'NX_')) and k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'APPIMAGE')}
+        e.update(HOME=str(self.tmp), XDG_CONFIG_HOME=str(self.tmp / 'conf'), XDG_DATA_HOME=str(self.tmp / 'data'), APPDIR=str(self.tmp / 'app'),
+                 PATH=f'{self.tmp}/bin:' + e['PATH'], NX_GOVERNOR='0', **env)
+        r = subprocess.run(['sh', str(REPO / 'linux/appimage/AppRun'), str(self.pack)], env=e, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return dict(l.split('=', 1) for l in (self.tmp / 'env').read_text().splitlines()), (self.tmp / 'data/banananative/launcher.log').read_text()
+
+    def test_docked_reaches_the_host_as_a_number(self):
+        for conf, env, want in (('', {}, '0'), ('DM_OPMODE=handheld\n', {}, '0'), ('DM_OPMODE=docked\n', {}, '1'), ('DM_OPMODE=1\n', {}, '1'), ('DM_OPMODE=0\n', {}, '0'),
+                                ('', {'DM_OPMODE': 'docked'}, '1'), ('DM_OPMODE=docked\n', {'DM_OPMODE': '0'}, '0')):
+            with self.subTest(conf=conf, env=env): self.assertEqual(self.run_with(conf, **env)[0]['DM_OPMODE'], want)
+        got, log = self.run_with('DM_OPMODE=tv\n'); self.assertEqual(got['DM_OPMODE'], '0'); self.assertIn('DM_OPMODE=tv is not handheld or docked', log)
+
+
 if __name__ == '__main__':
     unittest.main()
