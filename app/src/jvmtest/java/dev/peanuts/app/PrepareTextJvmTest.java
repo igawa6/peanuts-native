@@ -210,6 +210,13 @@ public final class PrepareTextJvmTest {
         check(f.text.contains("Android closed it") && !f.text.contains("memory") && f.id.equals(PrepareText.ID_KILLED), "worker sigkill: Android closed it: " + f.text);
         check(PrepareText.failureSummary(step, "Legacy error", "").equals("Legacy error"), "old job without separate details");
         check(PrepareText.failureSummary(step, "", "").equals(step + " stopped. " + PrepareText.RETRY_SHARE), "empty failure");
+        // a finished split whose container has compressed blocks without data (shader_split.py empty_block, GitHub #2706): the damaged file's card, no Retry
+        f = PrepareText.blocksEmpty(step, "/Game/Paks/pakchunk10-Switch.utoc#Game/a.uasset", 1390, "Not read: x\n" + log);
+        plain(f.text, "a file with empty blocks");
+        check(f.id.equals(PrepareText.ID_DAMAGED) && f.fix.equals(PrepareText.FIX_NONE) && f.cause.equals(PrepareText.CAUSE_DAMAGED)
+                && f.text.equals(step + " stopped. A game file is damaged: Game › Paks › pakchunk10-Switch.utoc (1,390 of its parts have no data). Copy or dump the game again, then import it again."),
+                "empty blocks: " + f.text);
+        check(PrepareText.blocksEmpty(step, "/a.bin", 1, "").text.contains("a.bin (1 of its parts has no data)"), "one");
         // a game file whose index points outside it (shader_split.py damaged(), GitHub issue #561): no Retry, its cause for the build, the file in the player's words
         f = PrepareText.toolStopped(step, 1, "[RED] /arc/data.trpfs: the game file is damaged: its index points outside it (4 bytes at 0x2081e2f5a lie outside the "
                 + "0x11b5a1290 bytes of the file). Copy or dump the game again, then import it again", log);
