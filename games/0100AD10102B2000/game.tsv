@@ -1,6 +1,6 @@
 # BioShock Remastered (0100AD10102B2000), update 1.0.3 (v131072) over the base game (v0), SDK 9.3.1 (base) / 21.4.4 (update sdk), BioShock's own
-# Unreal Engine 2.5 branch (package version 142, licensee 56) on NVN, with Havok and FMOD. The game's shaders are not in a container the PC split
-# reads: the shader tables come from the host's run-time capture (DM_NVN_SHDUMP) on an AYN Thor, through the end of level 2 (README.md, Shaders).
+# Unreal Engine 2.5 branch (package version 142, licensee 56) on NVN, with Havok and FMOD. The game's shaders are in shadercache.nx (version 13,
+# zlib blocks), which the PC split reads (README.md, Shaders).
 # Format: see games/README.md
 
 # ---- Identity ----
@@ -39,3 +39,10 @@ address_space	39
 # ---- Shader split ----
 shader_groups	/sounds_nx/=soundsnx /binkmovies/=binkmovies /flashmovies/=flashmovies /maps/=maps /bulkcontent/=bulkcontent
 shader_note	BioShock Remastered: NVN shaders in shadercache.nx (version 13, zlib blocks); 1.0.3 file-backed split
+
+# ---- Frame rate ----
+# the game asks for present interval 2 (30 fps); with display pacing it reaches 60: measured on a Retroid Pocket G2 at 720p (README.md, Status)
+present_interval	display
+fps_limit	60
+# experimental: the game speed at 60 felt normal in play and was not timed
+fps_limit_present	1

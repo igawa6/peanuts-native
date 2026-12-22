@@ -1,14 +1,23 @@
 # BioShock Remastered (`0100AD10102B2000`)
+<!-- games table row: sdk=9.3.1 | engine=Unreal Engine 2.5 (BioShock's branch), Havok, FMOD -->
 
 Update 1.0.3 (`v131072`) over the base game (`v0`). Nintendo SDK 9.3.1, BioShock's own Unreal Engine 2.5 branch (package tag `c1832a9e`, version 142, licensee 56) on NVN, with Havok physics and FMOD audio. Modules `main` and `sdk`; the update replaces both (its `sdk` is the SDK 21.4.4 build of [Tales of Eternia Remastered](../010006E0230AC000/README.md)).
 
 ## Status
 
-Earlier builds with a gameplay-captured shader library played on Android through the first two levels (Welcome to Rapture, Medical Pavilion) and into the third, on Turnip and on Qualcomm's driver, at the 30 fps the game holds by itself (present interval 2; the launcher starts at 60). 3D scenes, lighting, the HUD and audio drew and played. No frame rate cap is offered: the game paces itself. Some uncaptured areas showed black draws in those builds. The file-backed library below has not yet been tested in play.
+Earlier builds with a gameplay-captured shader library played on Android through the first two levels (Welcome to Rapture, Medical Pavilion) and into the third, on Turnip and on Qualcomm's driver, at the 30 fps the game holds by itself (present interval 2; the launcher starts at 60). 3D scenes, lighting, the HUD and audio drew and played. Some uncaptured areas showed black draws in those builds.
+
+With the file-backed library below and a 60 fps cap (`present_interval display`, `fps_limit 60`), it played on a Retroid Pocket G2 at 720p: median 60 fps over 13.8 minutes of play, 144 of 165 five-second windows at 59.5 fps or more. One stretch of about 100 s, just before leaving the bathysphere, ran at 42 to 57 fps with the GPU at 17 to 23 ms a frame; more than 8 minutes after it held 60. The cap is marked experimental (`fps_limit_present 1`); Game owned keeps the game's own 30 fps.
 
 ## Tested on
 
-All on an **AYN Thor** (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB RAM, Android 13), host commit `8d8214e74b60`, test app `dev.nxnative.android.peanutstest`:
+On a **Retroid Pocket G2** (SG6275P, 8 GB RAM, Android 15), dev `d18b37c09` with the `shadercache.nx` reader of #3132, a local test app, performance mode:
+
+- **Turnip 27.0.0-R2** (driver ID 18), update 1.0.3, the 20,427-shader file-backed library, 60 fps cap: about 16 minutes (56,844 frames), 13.8 of them play at 720p (the frame rates are in Status), 3,117 graphics pipelines (0 failed), memory peak 3,308 MiB, no crash. A short try at 1080p gave 53 to 58 fps.
+
+@EctoInkDev's check of the same library (#3120, 14 December, device not named, the game's own 30 fps): the title, the New Game opening, the Museum of Orphaned Concepts and the Additional Content drew normally; no crash, missing shader or failed pipeline.
+
+On an **AYN Thor** (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB RAM, Android 13), host commit `8d8214e74b60`, test app `dev.nxnative.android.peanutstest`:
 
 - **Turnip T31v2** (PurpleVK 27.0.0-devel, `git-4679de8e41`, driver ID 18), update 1.0.3 (`PN_BUILD_ID 0201A62E…`), 3,390-shader library: about 7.8 minutes in level 2, median 29.9 fps over 94 five-second windows, slowest window 24.2 fps, 3,696 graphics pipelines (0 failed), no crash.
 - **Qualcomm's driver** (build `69e13475cb`, `0x802a4035`), update 1.0.3: about 30 minutes (53,863 frames) into the middle of level 2, median 29.9 fps over 360 windows, slowest window 17.9 fps, no crash.
@@ -34,10 +43,10 @@ The split also reports one `6-resi.bsm` chunk it cannot read (a length past the 
 
 ## Open
 
-- **Shader coverage:** the file-backed cache includes all previously captured shaders and many more, but levels after the start of level 3 (Neptune's Bounty onward) have not been tested with it.
+- **Shader coverage:** the file-backed cache includes all previously captured shaders and many more, but it has only been played through the opening and the start of the game: levels after the start of level 3 (Neptune's Bounty onward) have not been tested with it.
 - **Smoke route:** [`smoke.tsv`](smoke.tsv) is written from a recorded run's video and log (presses timed from the video); the regression harness has not run it yet.
 - **Prewarm seed:** no `vk_pipelines.keys` from a fresh cache yet.
-- **Frame rate:** only the game's own 30 fps was measured; the game speed (10 game seconds in 10 s) was not timed.
+- **Frame rate:** the game's own 30 fps and the 60 fps cap were measured; a 30 fps cap was not run. The game speed at 60 felt normal in play and was not timed (10 game seconds in 10 s). The drop before leaving the bathysphere is GPU time; which pass costs it is not known.
 - **Qualcomm's driver:** the one `libart-compiler.so` crash above is not explained.
 - **Network:** the game asks for the `ssl` service, which the host does not serve; play is not affected.
-- **On-device Prepare:** the earlier capture-based profile stopped on `6-resi.bsm` during a full scan. The new targeted split matches the full tables locally, but on-device Prepare has not yet been retried with it.
+- **On-device Prepare:** the earlier capture-based profile stopped on `6-resi.bsm` during a full scan. With the targeted split, @EctoInkDev's Prepare in a test app read only the cache, translated all 20,427 shaders and completed the pack (#3120).
