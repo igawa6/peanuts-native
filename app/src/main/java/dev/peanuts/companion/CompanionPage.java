@@ -188,6 +188,13 @@ final class CompanionPage {
             ui.postDelayed(this::poll, POLL_MS);
             return;
         }
+        // No page yet. With a companion package loaded that is only its first frame on the way: plain black meanwhile, not the developer
+        // readout, which flashed on the bottom screen at a game's start (seen on the AYN Thor, 2026-12-16). The readout stays for a title with
+        // no companion, or one the runtime refused, which this page shows only with PeanutsPrefs.developerReadout on, and whenever that is on
+        boolean readout = Bridge.rtStateSafe() != Bridge.RT_LOADED || dev.peanuts.PeanutsPrefs.developerReadout(getContext());
+        int want = readout ? View.VISIBLE : View.GONE;
+        if (textRoot.getVisibility() != want) textRoot.setVisibility(want);
+        if (!readout) { ui.postDelayed(this::poll, POLL_MS); return; }
         if (++pollTick % (TEXT_POLL_MS / POLL_MS) == 0 || values.length() == 0) {
             Map<String, String> v = Bridge.values();
             StringBuilder sb = new StringBuilder();
