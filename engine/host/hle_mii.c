@@ -179,7 +179,7 @@ HLE_FORCE_BIG("_ZNK2nn3mii8Database6ExportEPvm", "mii:u service; nothing to expo
 }
 // MiiModel system data (0100000000000802) stand-in. The Mii rendering code an application links (Mario Kart 8 Deluxe 4.0.0: main+0x8f1400..+0x8fc000) reads one texture file
 // (NXTexture{Low,Mid}{Linear,SRGB}.dat) and one shape file (Shape{Mid,High}.dat) whole and builds each part of a head from them; the firmware's files are not the host's to ship, so it writes
-// files of the same layout in which every part is absent:
+// files of the same layout in which every part is absent or blank:
 //   texture file: +0x0c u32 largest decompressed size of each of the 11 part kinds, +0x38 their alignments, then from +0x64 one 0x1c-byte entry per part (u32 offset, u32 size, u32 stored size,
 //     4 zlib parameters, then the texture: u16 width / height at +0x14, format, mip count and kind at +0x18), hats 132, eyes 62, eyebrows 24, beards 2, wrinkles 12, make-up 12, glasses 20,
 //     moles 2, mouths 37, mustaches 6, noselines 18 (main+0x8fb0dc);
@@ -189,6 +189,9 @@ HLE_FORCE_BIG("_ZNK2nn3mii8Database6ExportEPvm", "mii:u service; nothing to expo
 // A texture whose size is 0 is skipped when the model is built (main+0x8faaf4); the model's own render targets (face, mask) do not come from the file. Shapes cannot all be absent: the
 // faceline is drawn without a check (its position buffer, main+0x8286c4: a null buffer read at main+0xa690d0), so every shape entry points at one shared mesh, one vertex at the origin
 // (attribute 0, the position: 4 halves) and the triangle (0, 0, 0) (u16 indices at +0x10), 0x20 bytes of zeros inflated with nn::util::DecompressZlib, stored here as one raw deflate block.
+// The textures a head draws itself are not checked either: New Super Mario Bros. U Deluxe 1.0.2 (the same code in 32-bit, main+0x83f860..) registers the cap's, the nose line's and the
+// glasses' texture of every Mii (main+0x41ca50) and asks NVN for the flags of the missing one. On a console every Mii has them, so those three kinds share one blank texture (8x8, one
+// byte a texel, one level). The kinds drawn into the face and the mask stay absent
 // It builds, and draws nothing. The largest sizes size the model's memory pool (main+0x8f2e6c) and the first alignment is that pool's alignment, so they are one page each instead of 0.
 // The first 12 bytes of each header are not read
 enum { MII_TEX_SIZE = 0x64 + 0x1c * 327, MII_SHAPE_TABLES = 0x6c + 0x58 * 857 + 0x48 * 132 + 0x24 * 12, MII_MESH_AT = 0x14de0, MII_MESH = 0x20 };
@@ -204,11 +207,23 @@ static void mii_shapes(uint8_t *b) {
     }
     memcpy(b + MII_MESH_AT, mii_mesh_z, sizeof mii_mesh_z);
 }
+enum { MII_BLANK = 0x200, MII_BLANK_Z = MII_BLANK + 11 };   // 8x8 texels are one block-linear GOB
+static void mii_textures(uint8_t *b) {
+    static const struct { int first, n; } drawn[] = {{0, 132}, {132 + 62 + 24 + 2 + 12 + 12, 20}, {327 - 18, 18}};   // hats (caps), glasses, noselines
+    for (int k = 0; k < 3; k++) for (int i = drawn[k].first; i < drawn[k].first + drawn[k].n; i++) {
+        uint32_t *e = (uint32_t *)(b + 0x64 + 0x1c * i);
+        e[0] = MII_TEX_SIZE; e[1] = MII_BLANK; e[2] = MII_BLANK_Z;   // data offset, inflated size, stored size
+        e[5] = 8 | 8 << 16; e[6] = 0 | 1 << 8;                       // width and height; format 0 (R8), one mip level
+    }
+    uint8_t *z = b + MII_TEX_SIZE;   // zlib: one stored block of zeros, whose Adler-32 is their count << 16 | 1
+    z[0] = 0x78; z[1] = 0x01; z[2] = 0x01; z[3] = MII_BLANK & 0xff; z[4] = MII_BLANK >> 8; z[5] = ~z[3] & 0xff; z[6] = ~z[4] & 0xff;
+    z += 7 + MII_BLANK; z[0] = MII_BLANK >> 8; z[1] = MII_BLANK & 0xff; z[2] = 0; z[3] = 1;
+}
 static int mii_write(const char *dir, const char *name, int parts, size_t size) {
     char p[1280]; snprintf(p, sizeof p, "%s/%s", dir, name);
     uint8_t *b = calloc(1, size); FILE *f = fopen(p, "wb");
     for (int i = 0; b && i < parts; i++) { uint32_t page = 0x1000; memcpy(b + 0xc + 4 * i, &page, 4); memcpy(b + 0xc + 4 * parts + 4 * i, &page, 4); }
-    if (b && parts == 12) mii_shapes(b);
+    if (b && parts == 12) mii_shapes(b); else if (b) mii_textures(b);
     int ok = b && f && fwrite(b, 1, size, f) == size;
     if (f && fclose(f)) ok = 0;
     free(b);
@@ -224,9 +239,9 @@ int dm_mii_standin(const char *dir) {   // written once per process (the query a
     mkdir(p, 0755);
     static const char *tex[] = {"NXTextureLowLinear.dat", "NXTextureLowSRGB.dat", "NXTextureMidLinear.dat", "NXTextureMidSRGB.dat"}, *shape[] = {"ShapeMid.dat", "ShapeHigh.dat"};
     int ok = 1;
-    for (int i = 0; i < 4; i++) ok &= mii_write(dir, tex[i], 11, MII_TEX_SIZE);
+    for (int i = 0; i < 4; i++) ok &= mii_write(dir, tex[i], 11, MII_TEX_SIZE + MII_BLANK_Z);
     for (int i = 0; i < 2; i++) ok &= mii_write(dir, shape[i], 12, MII_SHAPE_SIZE);
-    LOG("mii: MiiModel system data is the host's stand-in (no textures, every shape one degenerate triangle: Mii heads draw nothing) in %s", dir);
+    LOG("mii: MiiModel system data is the host's stand-in (blank textures, every shape one degenerate triangle: Mii heads draw nothing) in %s", dir);
     done = ok ? 1 : -1;
     pthread_mutex_unlock(&mu);
     return ok;

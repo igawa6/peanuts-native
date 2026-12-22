@@ -403,8 +403,33 @@ static void test_stub_base(const FxKeys *k, const FxGame *plain, const char *dir
             "an update that maps ranges of the base, over a base with no RomFS: refused, not as a damaged file, \"%s\"", nximport_last_error()); }
 }
 
+// an update that changes the program only: its RomFS section is one relocation of the whole base section, and its subsection table is empty (0 bytes, 0 entries)
+static void test_whole_base(const FxGame *g) {
+    Sect s; printf("1 the importer alone, an update that carries no RomFS data\n");
+    int open = sect_open(&s, g, 0);
+    CHECK(!open, "it opens over its base (%s)", nximport_last_error());
+    if (open) return;
+    const NxBktr *b = s.upd.sec[s.sec].bktr; uint8_t *a = malloc(g->uimg.n);
+    CHECK(b->nr == 1 && !b->r[0].patch, "its one relocation is the base's whole section");
+    CHECK(!nx_sec_read_tc(&s.upd, s.sec, FX_HASH, a, g->uimg.n, NULL) && !memcmp(a, g->bimg.p, g->uimg.n), "and the data level read through it is the base's, byte for byte");
+    free(a); sect_close(&s);
+}
+
+// the same update, damaged: its relocation claims data of the patch, which has no subsection table to read it with (the case is Filip722's, #3359). Refused when it opens
+static void test_whole_base_damaged(const FxKeys *k, const FxGame *plain, const char *dir) {
+    FxGame g = *plain; FxNca n; memset(&n, 0, sizeof n); FxSec *S = &n.sec[1]; uint8_t build[32]; Sect s;
+    FxBuf virt = { .n = FX_HASH + g.bimg.n }; FxSeg all = { .v = 0, .len = virt.n, .b = 0 };
+    fx_exefs(&n.sec[0], build); S->present = 1; S->fs_type = NX_FS_ROMFS; S->crypt = 4; S->data_off = FX_HASH; fx_patch(&virt, &all, 1, S);
+    fx_w32(S->body.p + S->roff + 0x4000 + 0x10 + 16, 1);
+    snprintf(g.upd, sizeof g.upd, "%s/same-damaged.nsp", dir); fx_title(k, g.upd, TID + 0x800, TID, 1, 0x20000, &n, 0, 0, 0);
+    int open = sect_open(&s, &g, 0);
+    CHECK(open && strstr(nximport_last_error(), "patch data without a subsection table"), "a relocation into a patch that carries nothing: refused, \"%s\"", nximport_last_error());
+    if (!open) sect_close(&s);
+    free(n.sec[0].body.p); free(S->body.p);
+}
+
 int main(void) {
-    const char *td = getenv("TMPDIR"); char dir[500], keys[600], wrong[600], spec[1300], nup[700]; FxKeys k, kw; FxGame plain, comp, card;
+    const char *td = getenv("TMPDIR"); char dir[500], keys[600], wrong[600], spec[1300], nup[700]; FxKeys k, kw; FxGame plain, comp, card, same;
     snprintf(dir, sizeof dir, "%s/nsp_test-XXXXXX", td && *td ? td : "/tmp");
     if (!mkdtemp(dir)) { perror(dir); return 2; }
     snprintf(keys, sizeof keys, "%s/prod.keys", dir); snprintf(wrong, sizeof wrong, "%s/other.keys", dir);
@@ -419,6 +444,10 @@ int main(void) {
     test_importer(&comp, "a compressed base and its compressed patch");
     test_host(&plain, "plain", dir);
     test_host(&comp, "lz4", dir);
+    fx_update_same = 1; fx_game(&k, dir, "same", TID, 0, 0, &same); fx_update_same = 0;
+    test_whole_base(&same);
+    test_whole_base_damaged(&k, &plain, dir);
+    test_host(&same, "same", dir);
     printf("2 the host, a base on a card (XCI) and the fd:<n>/<name> form\n");
     snprintf(spec, sizeof spec, "nsp:%s|%s", card.base, card.upd);
     CHECK(mount_rom("dcard", spec, card.ubuild) && !files_differ("dcard", card.uf, card.nuf), "an XCI base with an NSP update: every file is the fixture's");

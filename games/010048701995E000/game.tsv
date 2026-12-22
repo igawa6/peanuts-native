@@ -1,0 +1,21 @@
+title_id	010048701995E000
+program_id	010048701995E000
+name	Luigi's Mansion 2 HD
+ipa	LuigisMansion2HD.ipa
+app_category	public.app-category.adventure-games
+build	v0	1.0.0	main=a71ec0b9ff4f54cb41a5de4cf7472d89	subsdk0=858b30ecef7cb7fb0336e40900df1f69	subsdk1=4377f17bc39385ddc4f8d4edad2eaaa5	sdk=3ba78c255c852d696bbc18c221eb9b31
+package	v0
+shader_versions	v0
+baseline	4
+modules	main subsdk0 subsdk1 sdk
+mem_reserve	0xe0000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+shader_note	Luigi's Mansion 2 HD shaders
+romfs_marker	filemap.txt
+shader_groups	/glslc_capture/=runtime
+# the two shaders of the clip player (the Guide's tip clips) are compiled at the first clip. On an empty save the opening cannot be skipped and takes about 195 s; from there
+# Plus twice skips a scene, A starts the first mission, Plus twice skips to the Front Yard, and Plus, Down four times, A, A open the Guide's first page. The last steps come twice
+capture_keys	12:A*59/3,199:Plus,201:Plus,205:Plus,207:Plus,212:A,218:Plus,220:Plus,266:Plus,269:Down*4/1,274:A,277:A,290:Plus,293:Down*4/1,298:A,301:A

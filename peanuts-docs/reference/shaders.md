@@ -78,6 +78,13 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - [Super Mario 3D World + Bowser's Fury](../../games/010028600EBDA000/README.md): bfsha (BNSH) and agl sharcb (BAHS version 9, [next entry](#bahs-in-agl-sharcb)) in `ShaderData/*.szs`, particle effects (BNSH, including 25 compute shaders) in `EffectData`, six layouts and `SystemData/AglResource.szs` (BAHS), and two BNSH in `main`: 11,080 shaders. All bind with Mario's texture handle layout (`0x20 + 8 × slot`); the one failure is a geometry shader (fur fins, `RenderFinFur`), which Metal cannot express ([Geometry shaders with no Metal stage](#geometry-shaders-with-no-metal-stage)).
 - [The Legend of Zelda: Breath of the Wild](../../games/01007EF00011E000/README.md): 19,592 shaders: `Shader/*.sbfsha` (BNSH) and the gsys / ksys / terrain resource packs inside `Pack/Bootup_Graphics.pack` and `Pack/TitleBG.pack`, the particle effects in `Effect/*.sesetlist` (11,373 shaders, 101 compute), layouts (`.sblarc`) and 37 in `main`. All bind with Mario's texture handle layout; the full build had no failure and no unresolved binding.
 
+### sead's primitive drawer file of a Switch 1 game
+
+- **Symptom:** filled rectangles and lines that sead draws itself (backdrops, fades, frames) are missing, and the log names two shaders the library does not have.
+- **Cause:** the two shaders are in a small file of their own (`System/PrimitiveRenderer/primitive_drawer_nvn_shader.bin`): four offsets, then the control sections and the code. The split read only the NVN2 form of it.
+- **Fix:** `sead_prim_shaders` (`packer/shader_split.py`) takes both forms (`test_split_seadprim`).
+- **Found on:** New Super Mario Bros. U Deluxe (`0100EA80032EA000`).
+
 ### BAHS in agl sharcb
 
 - **How it is stored:** agl `sharcb`, the engine utility shaders: code region at header +0x1c (size +0x18). Binary entries in the table area are 16 bytes `{code offset, 0, control size (0x880/0x88c; 0x848 in BAHS version 9, Super Mario 3D World), signed offset from this entry to the control section}`.

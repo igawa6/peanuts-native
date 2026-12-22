@@ -1,0 +1,8 @@
+# Boot smoke route for scripts/regress.py (docs/development.md, The regression harness): key <TAB> value
+# An empty save: the A presses take the title, make the first file and start it; the opening then plays by itself, drawn live (the laboratory, the logo, Luigi's living room). 30 fps
+save	new
+keys	f150:A,f255:A,f360:A,f465:A,f570:A,f675:A,f780:A,f885:A,f990:A,f1095:A,f1200:A
+secs	140
+reach	3600@135
+window	115	20
+shots	115,130
