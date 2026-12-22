@@ -1,4 +1,5 @@
 # Deep Rock Galactic: Survivor (`01003EC027CC8000`)
+<!-- games table row: build=1.0.3 (v196608) | sdk=21.4.11 | engine=Unity 6000.4.12f1 IL2CPP, FMOD | comment=PEANUTS: Peanuts-only profile, Retroid Pocket 5 Turnip T30 playable -->
 
 Update 1.0.3 (`v196608`) over the base game, Nintendo SDK 21.4.11. **Unity 6000.4.12f1** (IL2CPP, Universal Render Pipeline) with FMOD, rendering with **NVN**, 64-bit. Modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`.
 
