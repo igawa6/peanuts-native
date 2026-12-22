@@ -87,6 +87,7 @@
 #define DM_GAME_DEPTH_MODE ((int)g_profile.depth_mode)   // game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch's shader parts)
 #define DM_GAME_MEM_FILEBACK (g_profile.mem_fileback)   // game.tsv mem_fileback on (vka_mem.c fb_kinds)
 #define DM_GAME_POOL_GIVEBACK_ASYNC (g_profile.pool_giveback_async)   // game.tsv pool_giveback async (vka_mem.c giveback_async)
+#define DM_GAME_TEX_ALIAS_SEPARATE (g_profile.tex_alias_separate)   // game.tsv tex_alias_formats separate (vka_tex.c same_shape)
 #define DM_GAME_NCENTROID_INPUT (g_profile.ncentroid_input)   // game.tsv centroid_input rows times two: the words of centroid_input (vka_shader.c vka_shader_centroid_loc)
 #define DM_GAME_ND16_PASS_END (g_profile.nd16_pass_end)   // game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)
 // END GENERATED: scalar-defines
