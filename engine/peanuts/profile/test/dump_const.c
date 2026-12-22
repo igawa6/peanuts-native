@@ -69,6 +69,7 @@ int main(void) {
     printf("depth_mode=%d\n", (int)DM_GAME_DEPTH_MODE);
     printf("mem_fileback=%d\n", (int)DM_GAME_MEM_FILEBACK);
     printf("pool_giveback_async=%d\n", (int)DM_GAME_POOL_GIVEBACK_ASYNC);
+    printf("tex_alias_separate=%d\n", (int)DM_GAME_TEX_ALIAS_SEPARATE);
     printf("ncentroid_input=%d\n", (int)DM_GAME_NCENTROID_INPUT);
     printf("nd16_pass_end=%d\n", (int)DM_GAME_ND16_PASS_END);
 // END GENERATED: scalar-dump

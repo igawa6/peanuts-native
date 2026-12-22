@@ -257,16 +257,24 @@ static __thread int t_in_open;
 // substitutes stores the object in that slot instead (SDK 3 sdk+0x17dffc, SDK 12 sdk+0x4d274), and ExecuteAudioRendererRendering signals it after every render, so the game's
 // object had to outlive the renderer, which Horizon never asks of it. LEGO Star Wars: The Skywalker Saga (SDK 12) passes one on its stack, Little Nightmares (SDK 3) reuses its
 // memory, and the render thread's first SignalSystemEvent aborted on a state byte (+0x28) that was no longer the event's. The SDK now gets one of these, alive until Close
-static struct { void *obj; uint8_t ev[0x80] __attribute__((aligned(16))); } g_rev[4];   // obj: the renderer (handle[0]) it belongs to, NULL when free
+// ev: the SystemEventType's bytes, the slot's own (buf), or for a 32-bit game one the game can address (dm_guest_low_alloc: buf is above 4 GB), made once and kept
+static struct { void *obj; uint8_t *ev; uint8_t buf[0x80] __attribute__((aligned(16))); } g_rev[4];   // obj: the renderer (handle[0]) it belongs to, NULL when free
 static pthread_mutex_t g_rev_mu = PTHREAD_MUTEX_INITIALIZER;
+extern void *(*dm_guest_low_alloc)(size_t);
 static void *rev_take(void) {
     pthread_mutex_lock(&g_rev_mu); void *ev = NULL;
-    for (int i = 0; i < 4 && !ev; i++) if (!g_rev[i].obj) { g_rev[i].obj = (void *)1; memset(g_rev[i].ev, 0, sizeof g_rev[i].ev); ev = g_rev[i].ev; }
+    for (int i = 0; i < 4 && !ev; i++) if (!g_rev[i].obj) {
+        if (!g_rev[i].ev) {
+            uint8_t *low = dm_guest_low_alloc ? dm_guest_low_alloc(0x80 + 16) : NULL;
+            g_rev[i].ev = low ? (uint8_t *)(((uintptr_t)low + 15) & ~(uintptr_t)15) : g_rev[i].buf;
+        }
+        g_rev[i].obj = (void *)1; memset(g_rev[i].ev, 0, 0x80); ev = g_rev[i].ev;
+    }
     pthread_mutex_unlock(&g_rev_mu); return ev;
 }
 static void rev_set(void *ev, void *obj) {   // obj NULL frees the slot
     pthread_mutex_lock(&g_rev_mu);
-    for (int i = 0; i < 4; i++) if (g_rev[i].ev == ev) g_rev[i].obj = obj;
+    for (int i = 0; i < 4; i++) if (ev && g_rev[i].ev == ev) g_rev[i].obj = obj;
     pthread_mutex_unlock(&g_rev_mu);
 }
 static void *rev_find(void *obj) {
@@ -274,8 +282,10 @@ static void *rev_find(void *obj) {
     for (int i = 0; i < 4 && !ev; i++) if (g_rev[i].obj == obj) ev = g_rev[i].ev;
     pthread_mutex_unlock(&g_rev_mu); return ev;
 }
-static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work, size_t sz, void *ra) {   // ra, the game's call site
-    static Result (*orig_ev)(void **, void *, const uint8_t *, void *, size_t), (*orig)(void **, const uint8_t *, void *, size_t);
+// an AudioRendererHandle's renderer (0) and client state (1), as the game lays them out: two pointers, a word each in a 32-bit game (dm_guest_ptr4)
+static void *ar_hword(const void *handle, int i) { return dm_guest_ptr4 ? (void *)(uintptr_t)((const uint32_t *)handle)[i] : ((void *const *)handle)[i]; }
+static Result ar_open(void *handle, void *ev, const uint8_t *param, void *work, size_t sz, void *ra) {   // ra, the game's call site
+    static Result (*orig_ev)(void *, void *, const uint8_t *, void *, size_t), (*orig)(void *, const uint8_t *, void *, size_t);
     if (!orig_ev) orig_ev = gsym("_ZN2nn5audio17OpenAudioRendererEPNS0_19AudioRendererHandleEPNS_2os11SystemEventERKNS0_22AudioRendererParameterEPvm");
     if (!orig) orig = gsym("_ZN2nn5audio17OpenAudioRendererEPNS0_19AudioRendererHandleERKNS0_22AudioRendererParameterEPvm");
     if (t_in_open) return orig(handle, param, work, sz);
@@ -303,7 +313,7 @@ static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work,
     if (ev && *(int32_t *)(param + P_DEVICE) == 0 && !sev) LOG("[RED] audren: all renderer events in use: the SDK keeps the game's event, which must then outlive the renderer");
     t_in_open = 1; Result r = ev ? orig_ev(handle, sev ? sev : ev, p, work, sz) : orig(handle, p, work, sz); t_in_open = 0;
     if (r) { free(owned); rev_set(sev, NULL); LOG("[RED] audren: SDK OpenAudioRenderer failed %#x", r); return r; }
-    if (owned) objmap_put(handle[0], owned);   // Close releases it only after the render thread and the SDK have finished with it
+    if (owned) objmap_put(ar_hword(handle, 0), owned);   // Close releases it only after the render thread and the SDK have finished with it
     // The renderer event as the service gives it. With the DSP service (device 0, what the game asked for) OpenAudioRenderer attaches the service's kernel event (auto-clear,
     // AttachReadableHandleToSystemEvent); with CPU + manual it creates a local one instead (CreateSystemEvent(ev, AutoClear, false), SDK 4: sdk+0x190b6c). A signal of a local
     // auto-clear event wakes only its highest-priority waiter, a kernel event wakes every waiter (each tries ResetSignal). Donkey Kong Country: Tropical Freeze waits on it from
@@ -318,7 +328,7 @@ static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work,
                            getr = gsym("_ZN2nn2os30GetReadableHandleOfSystemEventEPKNS0_15SystemEventTypeE"); }
             destroy(sev); hle_bind_system_event(sev, 1);
             attach(ev, hle_dup_readable_handle(getr(sev)), 1, 1);   // managed (the game's DestroySystemEvent closes its copy), EventClearMode_AutoClear
-            rev_set(sev, handle[0]);
+            rev_set(sev, ar_hword(handle, 0));
         } else { destroy(ev); hle_bind_system_event(ev, 1); }   // no free renderer event: the earlier behaviour, which needs the game's object to live
     }
     // a free slot for this renderer, and a render thread of its own (it used to log "[RED] audren: a second renderer (the host drives only one)" and render the first only)
@@ -329,7 +339,7 @@ static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work,
     if (a) {   // the slot's old contents are of a closed renderer, whose thread has ended; memset leaves no lock held
         memset(a, 0, sizeof *a);
         pthread_mutex_init(&a->cq_mu, NULL); pthread_cond_init(&a->cq_cv, NULL);
-        a->handle[0] = handle[0]; a->handle[1] = handle[1]; atomic_store(&a->open, 1);
+        a->handle[0] = ar_hword(handle, 0); a->handle[1] = ar_hword(handle, 1); atomic_store(&a->open, 1);
         a->effects = ar_effects(p);
     }
     pthread_mutex_unlock(&g_ar_mu);
@@ -340,9 +350,9 @@ static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work,
     return r;
 }
 HLE_FORCE("_ZN2nn5audio17OpenAudioRendererEPNS0_19AudioRendererHandleEPNS_2os11SystemEventERKNS0_22AudioRendererParameterEPvm", "open the renderer (with event): CPU rendering + manual execution, the host starts a render thread",
-          Result, h_ar_Open, void **handle, void *ev, const uint8_t *param, void *work, size_t sz) { return ar_open(handle, ev, param, work, sz, __builtin_return_address(0)); }   // the call site
+          Result, h_ar_Open, void *handle, void *ev, const uint8_t *param, void *work, size_t sz) { return ar_open(handle, ev, param, work, sz, __builtin_return_address(0)); }   // the call site
 HLE_FORCE("_ZN2nn5audio17OpenAudioRendererEPNS0_19AudioRendererHandleERKNS0_22AudioRendererParameterEPvm", "open the renderer (no event): CPU rendering + manual execution, the host starts a render thread",
-          Result, h_ar_Open0, void **handle, const uint8_t *param, void *work, size_t sz) { return ar_open(handle, NULL, param, work, sz, __builtin_return_address(0)); }   // the call site
+          Result, h_ar_Open0, void *handle, const uint8_t *param, void *work, size_t sz) { return ar_open(handle, NULL, param, work, sz, __builtin_return_address(0)); }   // the call site
 HLE_FORCE("_ZN2nn5audio18CloseAudioRendererENS0_19AudioRendererHandleE", "close the renderer: stop the host render thread first, then hand over to the SDK", void, h_ar_Close, void *obj, void *state) {
     static void (*orig)(void *, void *); if (!orig) orig = gsym("_ZN2nn5audio18CloseAudioRendererENS0_19AudioRendererHandleE");
     // Join the render thread first (it checks open every round and at most every 10 ms while waiting for the output): it may be inside exec(), which uses the renderer the SDK is about to free.
@@ -376,7 +386,13 @@ HLE_FORCE("_ZN2nn5audio18CloseAudioRendererENS0_19AudioRendererHandleE", "close 
 // SDK 5.4.0 (Bastion, GenerateDeviceSinkCommand at sdk+0x233890) has the SDK 6 header and SDK 4's DeviceSink (ID 0xf, the same offsets), but 0x138 bytes with the input indices as s16
 //   (g_sink5). Its first list holds two commands, the first of ID 0x14 and 0x14 bytes, so it walks in the SDK 8–20 layout too (ID read as size): a list that walks in more than one
 //   layout decides nothing either
+// A 32-bit SDK (Pikmin 3 Deluxe, dm_guest_ptr4) has the SDK 8-20 command header, and pointers of 4 bytes: the list's header is 0x18 bytes (+0x08 mix buffers, +0x10 samples, +0x14 rate,
+//   CommandListProcessor::Setup at sdk+0x1a1c6c), DeviceSink is ID 0x10 and 0x130 bytes with +0x118 upsample buffer, +0x11c input count, +0x120 input indices as s16 (sdk+0x1924ac)
+// The 32-bit SDK 4.4.0 (New Super Mario Bros. U Deluxe, GenerateDeviceSinkCommand at sdk+0x1b9564) has that list header with the SDK 6 command header, and its DeviceSink is ID 0xf and
+//   0x128 bytes: the same offsets with the input indices as bytes (s8). Its ID 0x10 is another command, so the ID goes with the command header, not with the first command that has it
 static int g_sink_id = 0x13, g_hdr6, g_hdr21, g_sink4, g_sink5;
+extern int dm_guest_ptr4;
+static size_t list_hdr(void) { return dm_guest_ptr4 ? 0x18 : 0x20; }
 // Probing the wrong layout can advance by an unaligned size: decode wire fields without typed loads.
 static int cmd_size(const uint8_t *q) { int16_t n; memcpy(&n, q + (g_hdr21 ? 2 : g_hdr6 ? 4 : 6), sizeof n); return n; }
 static int cmd_id(const uint8_t *q) { int16_t id; if (g_hdr21) return q[1]; if (g_hdr6) { memcpy(&id, q + 6, sizeof id); return id; } return q[5]; }
@@ -390,7 +406,7 @@ static int cmd_ok(const uint8_t *q, const uint8_t *end) {
 }
 static int sink_body(void) { return g_hdr21 ? -8 : 0; }   // where DeviceSink's fields sit relative to SDK 8–20
 static int cmd_walks(const uint8_t *cl, uint32_t ncmd, const uint8_t *end) {
-    const uint8_t *q = cl + 0x20;
+    const uint8_t *q = cl + list_hdr();
     for (uint32_t i = 0; i < ncmd; i++) { if (!cmd_ok(q, end)) return 0; q += cmd_size(q); }
     return 1;
 }
@@ -431,9 +447,11 @@ static uint32_t up_3_2(ar_t *a, const int32_t *in, uint32_t n, int32_t *out) {  
 }
 static int capture(ar_t *a, const uint8_t *cl, size_t len, int16_t *dst) {   // a
     if (len < 0x20) return 0;
-    uint32_t ncmd = *(const uint32_t *)(cl + 4), samples = *(const uint32_t *)(cl + 0x14), rate = *(const uint32_t *)(cl + 0x18);
-    const int32_t *mix = *(const int32_t *const *)(cl + 8); const uint8_t *cend = cl + len;
+    const int a32 = dm_guest_ptr4; const size_t hdr = list_hdr();
+    uint32_t ncmd = *(const uint32_t *)(cl + 4), samples = *(const uint32_t *)(cl + (a32 ? 0x10 : 0x14)), rate = *(const uint32_t *)(cl + (a32 ? 0x14 : 0x18));
+    const int32_t *mix = a32 ? (const int32_t *)(uintptr_t)*(const uint32_t *)(cl + 8) : *(const int32_t *const *)(cl + 8); const uint8_t *cend = cl + len;
     static int logged, hist_logged, layout_done;
+    if (a32 && !layout_done) g_sink_id = 0x10;
     if (!layout_done && ncmd) {   // the header layout, from the first list that walks in exactly one (SDK 21's first lists have 4 commands or fewer, which the old layout would report as malformed)
         // A list generated before the game's first update need not walk in any layout: Mario Kart 8 Deluxe's (SDK 4.4.0) first list, made by the render thread before the first
         // RequestUpdate, ends in a zeroed command (first word 0). Taken as the layout, it left the SDK 6 headers read in the newer layout and the game silent; such a list is skipped
@@ -442,7 +460,8 @@ static int capture(ar_t *a, const uint8_t *cl, size_t len, int16_t *dst) {   // 
         g_hdr21 = 1; w21 = cmd_walks(cl, ncmd, cend); g_hdr21 = 0;
         if (w16 + w6 + w21 == 1) {
             layout_done = 1;
-            if (w6) { g_hdr6 = 1; g_sink_id = 0x10; LOG("audren: command headers in the SDK 6 layout (+4 size, +6 command ID, +0x10 enabled), DeviceSink is ID 0x10"); }
+            if (w6 && a32) { g_hdr6 = 1; g_sink_id = 0xf; LOG("audren: command headers in the SDK 6 layout (+4 size, +6 command ID, +0x10 enabled), 32-bit: DeviceSink is ID 0xf, 0x128 bytes"); }
+            else if (w6) { g_hdr6 = 1; g_sink_id = 0x10; LOG("audren: command headers in the SDK 6 layout (+4 size, +6 command ID, +0x10 enabled), DeviceSink is ID 0x10"); }
             if (w21) { g_hdr21 = 1; LOG("audren: command headers in the SDK 21 layout (no magic: +0 enabled, +1 command ID, +2 size), DeviceSink 0x140 bytes"); }
         } else {
             static int skipped; if (!skipped++) LOG("audren: command list %u commands long walks in %s header layout (generated before the first update?): silent frame, the layout is taken from a later list", ncmd, w16 + w6 + w21 ? "more than one" : "no");
@@ -452,14 +471,14 @@ static int capture(ar_t *a, const uint8_t *cl, size_t len, int16_t *dst) {   // 
     if (!layout_done) return 0;
     // A later list can be incomplete too. Validate every command before consuming the
     // one-time sink scan or returning PCM from a sink that precedes a malformed tail.
-    const uint8_t *c = cl + 0x20;
+    const uint8_t *c = cl + hdr;
     for (uint32_t i = 0; i < ncmd; i++) {
         if (!cmd_ok(c, cend)) { if (!logged++) LOG("[RED] audren: command %u in the command list is malformed (offset %#zx, list %#zx bytes)", i, (size_t)(c - cl), len); return 0; }
         c += cmd_size(c);
     }
     if (!hist_logged && ncmd > 4) {   // first full command list: command ID histogram and the sink ID check
         hist_logged = 1;
-        int hist[64] = {0}, cand = -1, ncand = 0, cand4 = -1, ncand4 = 0, sink_sz = 0x148 + sink_body(); const uint8_t *q = cl + 0x20; char line[512] = {0}; size_t o = 0;
+        int hist[64] = {0}, cand = -1, ncand = 0, cand4 = -1, ncand4 = 0, sink_sz = 0x148 + sink_body(); const uint8_t *q = cl + hdr; char line[512] = {0}; size_t o = 0;
         for (uint32_t i = 0; i < ncmd; i++) {
             int sz = cmd_size(q); hist[cmd_id(q) & 63]++;
             if (sz == sink_sz && *(const uint32_t *)(q + 0x130 + sink_body()) - 1 < 6) { cand = cmd_id(q); ncand++; }
@@ -478,14 +497,14 @@ static int capture(ar_t *a, const uint8_t *cl, size_t len, int16_t *dst) {   // 
         else if (!hist[g_sink_id & 63] && !ncand && ncand4 == 1) { LOG("audren: no command with ID %#x in the command list; the only %#x-byte command is ID %#x, taking it as the SDK %d DeviceSink", g_sink_id, g_sink5 ? 0x138 : 0x130, cand4, g_sink5 ? 5 : 4); g_sink_id = cand4; g_sink4 = 1; }
         else if (!hist[g_sink_id & 63]) LOG("[RED] audren: no DeviceSink (ID %#x) in the command list, %d commands of %#x bytes: the game will have no sound", g_sink_id, ncand, sink_sz);
     }
-    c = cl + 0x20;
+    c = cl + hdr;
     for (uint32_t i = 0; i < ncmd; i++) {
         int size = cmd_size(c);
         if (cmd_id(c) == g_sink_id && cmd_on(c)) {
             const uint8_t *b = c + sink_body();
-            uint32_t nin = *(const uint32_t *)(b + (g_sink4 ? 0x120 : 0x130)); int16_t in[6];
-            for (uint32_t j = 0; j < 6; j++) in[j] = g_sink4 && !g_sink5 ? ((const int8_t *)(b + 0x124))[j] : ((const int16_t *)(b + (g_sink4 ? 0x124 : 0x134)))[j];
-            const int32_t *up = *(const int32_t *const *)(b + (g_sink4 ? 0x118 : 0x128));
+            uint32_t nin = *(const uint32_t *)(b + (a32 ? 0x11c : g_sink4 ? 0x120 : 0x130)); int16_t in[6];
+            for (uint32_t j = 0; j < 6; j++) in[j] = a32 && g_hdr6 ? ((const int8_t *)(b + 0x120))[j] : g_sink4 && !g_sink5 ? ((const int8_t *)(b + 0x124))[j] : ((const int16_t *)(b + (a32 ? 0x120 : g_sink4 ? 0x124 : 0x134)))[j];
+            const int32_t *up = a32 ? (const int32_t *)(uintptr_t)*(const uint32_t *)(b + 0x118) : *(const int32_t *const *)(b + (g_sink4 ? 0x118 : 0x128));
             if (!a->sink_logged++) LOG("audren: DeviceSink inputs %u (%d %d …) rate %u samples per frame %u mix buffer %p upsample buffer %p%s", nin, nin ? in[0] : -1, nin > 1 ? in[1] : -1, rate, samples, (void *)mix, (void *)up,
                                rate == 32000 ? " (32 kHz: resampled to 48 kHz on the host)" : "");   // logged once per renderer (a->sink_logged)
             if (!nin || samples > (rate == 48000 ? FRAME_MAX : FRAME_MAX * 2 / 3 - 1)) return 0;
@@ -535,7 +554,46 @@ static void *plt_target(const uint32_t *pc) {   // adrp x16, page; ldr x17, [x16
     uint64_t page = ((uint64_t)pc & ~0xfffull) + (uint64_t)imm;
     return *(void **)(page + ((l >> 10) & 0xfff) * 8);
 }
+// A 32-bit SDK's (engine/host/a32, dm_guest_ptr4), read off its ARM32 code the same way. An ARM immediate: 8 bits rotated right by twice the 4 above them
+static uint32_t arm_imm(uint32_t w) { uint32_t v = w & 0xff, r = (w >> 8 & 15) * 2; return r ? v >> r | v << (32 - r) : v; }
+static int impl_off_a32(const uint32_t *f, int n, size_t *off) {   // add rd, r0, #imm before the first branch
+    for (int i = 0; i < n; i++) {
+        uint32_t w = f[i];
+        if ((w & 0x0fef0000u) == 0x02800000u) { *off = arm_imm(w); return 1; }   // add rd, r0, #imm (S clear or set)
+        if ((w & 0x0e000000u) == 0x0a000000u) return 0;   // b / bl
+    }
+    return 0;
+}
+static uint32_t plt32_target(const uint32_t *pc) {   // add ip, pc, #a; add ip, ip, #b; ldr pc, [ip, #c]! → the GOT word; else the address itself
+    if ((pc[0] & 0x0ffff000u) != 0x028fc000u || (pc[1] & 0x0ffff000u) != 0x028cc000u || (pc[2] & 0x0ffff000u) != 0x05bcf000u) return (uint32_t)(uintptr_t)pc;
+    uintptr_t slot = (uintptr_t)pc + 8 + arm_imm(pc[0]) + arm_imm(pc[1]) + (pc[2] & 0xfff);
+    return *(const uint32_t *)slot;
+}
+static int update_lock_a32(const uint32_t *f, uint32_t lock_mutex, uint32_t sdk_lock, size_t *off, int *os_mutex) {
+    int64_t add[16]; for (int r = 0; r < 16; r++) add[r] = -1;
+    uint32_t self = 1u << 0; int64_t r0 = -1;
+    for (int i = 0; i < 24; i++) {
+        uint32_t w = f[i]; int rd = w >> 12 & 15, rn = w >> 16 & 15, rm = w & 15;
+        if ((w & 0x0fef0ff0u) == 0x01a00000u) {   // mov rd, rm
+            if (self >> rm & 1) self |= 1u << rd;
+            if (rd == 0) r0 = add[rm]; else add[rd] = add[rm];
+        } else if ((w & 0x0fe00000u) == 0x02800000u && (self >> rn & 1)) {   // add rd, r<this>, #imm
+            add[rd] = arm_imm(w); if (rd == 0) r0 = add[rd];
+        } else if ((w & 0x0f000000u) == 0x0b000000u) {   // the first bl
+            uint32_t t = plt32_target(f + i + 2 + ((int32_t)(w << 8) >> 8));
+            if (r0 < 0 || (t != lock_mutex && t != sdk_lock)) return 0;
+            *off = (size_t)r0; *os_mutex = t == lock_mutex; return 1;
+        }
+    }
+    return 0;
+}
 static int update_lock(const char *fn, size_t *off, int *os_mutex) {   // fn: the function that takes the lock (Update before SDK 20; UpdateImpl from SDK 20, whose Update reads the tick and calls it)
+    if (dm_guest_ptr4) {   // the game's code and the functions its GOT holds, not thunks to call them
+        const uint32_t *f32 = dm_guest_code ? dm_guest_code(fn) : NULL;
+        if (!f32) return 0;
+        return update_lock_a32(f32, (uint32_t)(uintptr_t)dm_guest_code("_ZN2nn2os9LockMutexEPNS0_9MutexTypeE"),
+                               (uint32_t)(uintptr_t)dm_guest_code("_ZN2nn2os12SdkMutexType4LockEv"), off, os_mutex);
+    }
     const uint32_t *f = guest_sym(fn);
     void *lock_mutex = guest_sym("_ZN2nn2os9LockMutexEPNS0_9MutexTypeE"), *sdk_lock = guest_sym("_ZN2nn2os12SdkMutexType4LockEv");
     if (!f) return 0;
@@ -609,8 +667,10 @@ static size_t impl_sys_off(void) {
     size_t k = atomic_load(&found);
     if (k) return k - 1;
     size_t off = 0x60;
-    const uint32_t *f = guest_sym("_ZN2nn5audio6server24AudioRendererManagerImpl17AudioRendererImpl29ExecuteAudioRendererRenderingEv");
-    for (int i = 0; f && i < 16; i++) {
+    static const char exec[] = "_ZN2nn5audio6server24AudioRendererManagerImpl17AudioRendererImpl29ExecuteAudioRendererRenderingEv";
+    const uint32_t *f = dm_guest_ptr4 ? (dm_guest_code ? dm_guest_code(exec) : NULL) : guest_sym(exec);
+    if (f && dm_guest_ptr4) impl_off_a32(f, 16, &off);   // a 32-bit SDK: add rd, r0, #imm (+0x30 in Pikmin 3 Deluxe's)
+    for (int i = 0; f && !dm_guest_ptr4 && i < 16; i++) {
         uint32_t w = f[i];
         if ((w & 0xffc003e0u) == 0x91000000u) { off = (w >> 10) & 0xfff; break; }   // add xd, x0, #imm12
         if ((w & 0x7c000000u) == 0x14000000u) break;   // b / bl: no offset before the first branch

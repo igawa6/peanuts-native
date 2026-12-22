@@ -81,8 +81,10 @@ static void *loaded_sym(const char *name) {   // caller holds g_modules_mu, or i
     for (int i = 0; i < g_nloaded; i++) { void *p = module_sym(g_loaded[i], name); if (p) return p; }
     return NULL;
 }
+void *(*guest_sym_fallback)(const char *name);
 void *guest_sym(const char *name) {
     pthread_rwlock_rdlock(&g_modules_mu); void *p = loaded_sym(name); pthread_rwlock_unlock(&g_modules_mu);
+    if (!p && guest_sym_fallback) p = guest_sym_fallback(name);
     return p;
 }
 // search loaded modules after the caller's module (nn::ro::LookupNextSymbol / RTLD_NEXT)
@@ -120,12 +122,24 @@ int dm_game_imports(const char *prefix) {
 // SDK major version, from the version string the SDK's libraries keep in the sdk module's read-only data ("NintendoSDK_nnSdk-10_4_0"; SDK 12 spells it NintendoSdk_;
 // Switch 2 SDKs name a variant first: "NintendoSdk_nnSdk-Generic_20_5_19", Donkey Kong Bananza).
 // Behaviour that follows the SDK version is decided by it (the NVN API version, the shared-font layout), not by the game profile. 0 = no sdk module or no version string
+static const char *g_sdk_lo; static size_t g_sdk_size;
+int dm_guest_ptr4;
+void *(*dm_guest_code)(const char *name);
+void dm_sdk_image(const void *lo, size_t size) { g_sdk_lo = lo; g_sdk_size = size; }
+// the sdk module's read-only data, data and bss: the 64-bit module's, else the image dm_sdk_image named. 0 = none
+static int sdk_range(const char **b, const char **e) {
+    for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "sdk")) {
+        *b = (const char *)g_mod[i].base + g_mod[i].ro_off; *e = (const char *)g_mod[i].base + g_mod[i].key_page_off; return 1;
+    }
+    if (g_sdk_lo) { *b = g_sdk_lo; *e = g_sdk_lo + g_sdk_size; return 1; }
+    return 0;
+}
 int dm_sdk_major(void) {
     static int major = -1;
     if (major >= 0) return major;
     major = 0;
-    for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "sdk")) {
-        const char *b = (const char *)g_mod[i].base + g_mod[i].ro_off, *e = (const char *)g_mod[i].base + g_mod[i].key_page_off;   // read-only data, data and bss
+    const char *b, *e;
+    if (sdk_range(&b, &e)) {
         for (const char *p = b; (p = memmem(p, (size_t)(e - p), "_nnSdk-", 7)); p += 7) {
             if (p - b < 11 || strncasecmp(p - 11, "NintendoSDK", 11)) continue;
             const char *v = p + 7;
@@ -144,10 +158,8 @@ int dm_sdk_ounce(void) {
     static int ounce = -1;
     if (ounce >= 0) return ounce;
     ounce = 0;
-    for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "sdk")) {
-        const char *b = (const char *)g_mod[i].base + g_mod[i].ro_off, *e = (const char *)g_mod[i].base + g_mod[i].key_page_off;
-        if (memmem(b, (size_t)(e - b), "spec: Ounce", 11)) ounce = 1;
-    }
+    const char *b, *e;
+    if (sdk_range(&b, &e) && memmem(b, (size_t)(e - b), "spec: Ounce", 11)) ounce = 1;
     if (ounce) LOG("sdk: built for the Switch 2 (spec: Ounce)");
     return ounce;
 }
@@ -1039,6 +1051,7 @@ static void xmod_apply_all(const char **mdir, int ptrs) {
 
 static char g_module_dir[1024];   // the folder the modules were loaded from (dm_module_dir)
 const char *dm_module_dir(void) { return g_module_dir; }
+void dm_set_module_dir(const char *dir) { strlcpy(g_module_dir, dir, sizeof g_module_dir); }   // a 32-bit game's pack (engine/host/a32 loads its modules itself)
 static char g_main_dir[1024];   // the folder main was loaded from: the pack's, or its variant's (DM_PATCH_VARIANT)
 const char *dm_main_dir(void) { return *g_main_dir ? g_main_dir : g_module_dir; }
 
