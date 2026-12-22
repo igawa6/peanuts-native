@@ -57,7 +57,7 @@ static Result ssl_fini(void) {
 HLE_FORCE("nnsslInitialize", "tracks the service's initialization count without a connection (cut)", Result, h_ssl_Initialize, void) { return ssl_init(); }
 HLE_FORCE("nnsslFinalize", "releases one initialization reference, if any (cut)", Result, h_ssl_Finalize, void) { return ssl_fini(); }
 
-// ---------- socket: offline, all calls that contact the service return -1 in BSD convention, error code ENETDOWN ----------
+// ---------- socket: offline, all calls that contact the service return -1 in BSD convention, error code ENETDOWN (but for eventfds and a socket that listens, below) ----------
 // Not cut: Inet* / nnsocketInet* byte order and address text conversion (pure computation).
 // Horizon's bsd service numbers its errors as Linux does, not as FreeBSD (libnx convert_errno.c: "Nintendo actually used the Linux errno
 // definitions for their FreeBSD build"; yuzu's sockets Errno, Ryujinx's LinuxError). Mario Kart 8 Deluxe's Pia (main+0xb4a404) reads GetLastErrno after a nonblocking RecvFrom and
@@ -162,6 +162,65 @@ HLE_FORCE("_ZN2nn6socket12EventFdWriteEim", "eventfd: adds to the counter", int,
     return r == -2 ? efd_err(SK_EBADF, LIBC_EBADF) : r ? efd_err(dm_coop_node_made() ? SK_EAGAIN : SK_EAGAIN_OFF, LIBC_EAGAIN) : 0;   // 35 without a co-op node, the C errno 11 either way
 }
 
+// ---------- a listening TCP socket: local to the process, so it is served offline as well ----------
+// The console's bsd service makes, binds and listens on a socket with no network, and Accept then waits for a connection that never comes. Code that listens at startup counts on it:
+// Cobalt, Fire Emblem Engage's mod framework, waits for a log viewer on port 6969 (Rust's TcpListener::bind().unwrap()) and ended the process when Socket failed. So an IPv4 stream socket
+// can be made, bound and listened on here; no host socket is opened, nothing reaches it, and Connect, Send and Recv on it fail with ENETDOWN as every socket call did.
+// Descriptors 640..655: past the eventfds, below select's 1024. Under g_efd_mu, and a close wakes an Accept through g_efd_cv
+enum { LSN_BASE = 640, LSN_MAX = 16, SK_AF_INET = 2, SK_STREAM = 1, SK_TCP = 6, SK_NONBLOCK_ANY = SK_O_NONBLOCK | 0x800, SK_SO_TYPE = 0x1008, SK_FIONBIO = 0x667e };   // O_NONBLOCK in FreeBSD's and Linux's numbers
+static struct { int used, listening; long flags; uint8_t addr[8]; uint32_t gen; } g_lsn[LSN_MAX];   // addr: the first 8 bytes of FreeBSD's sockaddr_in (length, family, port, address)
+static int lsn_slot(int fd) { int i = fd - LSN_BASE; return i >= 0 && i < LSN_MAX && g_lsn[i].used ? i : -1; }   // caller holds g_efd_mu
+int sk_lsn_is(int fd) { if (fd < LSN_BASE || fd >= LSN_BASE + LSN_MAX) return 0; pthread_mutex_lock(&g_efd_mu); int i = lsn_slot(fd); pthread_mutex_unlock(&g_efd_mu); return i >= 0; }
+int sk_lsn_socket(int family, int type, int proto) {   // the new descriptor; -1 for any other kind of socket, or with none free (the caller answers as before)
+    if (family != SK_AF_INET || (type & 0xffff) != SK_STREAM || (proto && proto != SK_TCP)) return -1;
+    pthread_mutex_lock(&g_efd_mu); int i = 0;
+    while (i < LSN_MAX && g_lsn[i].used) i++;
+    if (i < LSN_MAX) { uint32_t gen = g_lsn[i].gen; memset(&g_lsn[i], 0, sizeof g_lsn[i]); g_lsn[i].gen = gen; g_lsn[i].used = 1; g_lsn[i].addr[0] = 16; g_lsn[i].addr[1] = SK_AF_INET; if (type & 0x20000000) g_lsn[i].flags = SK_O_NONBLOCK; }
+    pthread_mutex_unlock(&g_efd_mu);
+    return i < LSN_MAX ? LSN_BASE + i : -1;
+}
+static int lsn_close(int fd) {   // 1 when fd was one (now closed)
+    pthread_mutex_lock(&g_efd_mu); int i = lsn_slot(fd); if (i >= 0) { g_lsn[i].used = 0; g_lsn[i].gen++; pthread_cond_broadcast(&g_efd_cv); } pthread_mutex_unlock(&g_efd_mu);
+    return i >= 0;
+}
+int sk_lsn_bind(int fd, const uint8_t *a, unsigned n) {
+    if (!a || n < 8 || a[1] != SK_AF_INET) return efd_err(SK_EINVAL, LIBC_EINVAL);
+    pthread_mutex_lock(&g_efd_mu); int i = lsn_slot(fd);
+    if (i >= 0) { memcpy(g_lsn[i].addr + 2, a + 2, 6); if (!a[2] && !a[3]) { unsigned port = 49152 + (unsigned)i; g_lsn[i].addr[2] = (uint8_t)(port >> 8); g_lsn[i].addr[3] = (uint8_t)port; } }   // port 0: one of the dynamic ports
+    pthread_mutex_unlock(&g_efd_mu); return i >= 0 ? 0 : efd_err(SK_EBADF, LIBC_EBADF);
+}
+int sk_lsn_listen(int fd) {
+    pthread_mutex_lock(&g_efd_mu); int i = lsn_slot(fd); unsigned port = 0;
+    if (i >= 0) { g_lsn[i].listening = 1; port = g_lsn[i].addr[2] * 256u + g_lsn[i].addr[3]; }
+    pthread_mutex_unlock(&g_efd_mu); if (i < 0) return efd_err(SK_EBADF, LIBC_EBADF);
+    LOG("socket: descriptor %d listens on port %u; the game is offline, so no connection comes", fd, port); return 0;
+}
+int sk_lsn_accept(int fd) {   // never a connection: waits until the socket is closed, or answers EAGAIN when it does not block
+    pthread_mutex_lock(&g_efd_mu); int i = lsn_slot(fd); uint32_t gen = i >= 0 ? g_lsn[i].gen : 0;
+    while (i >= 0 && g_lsn[i].listening && !(g_lsn[i].flags & SK_NONBLOCK_ANY)) { efd_wait(-1); if (g_lsn[i].gen != gen) i = -1; }
+    int r = i < 0 ? 0 : !g_lsn[i].listening ? 1 : 2;
+    pthread_mutex_unlock(&g_efd_mu);
+    return !r ? efd_err(SK_EBADF, LIBC_EBADF) : r == 1 ? efd_err(SK_EINVAL, LIBC_EINVAL) : efd_err(dm_coop_node_made() ? SK_EAGAIN : SK_EAGAIN_OFF, LIBC_EAGAIN);
+}
+int sk_lsn_getsockname(int fd, uint8_t *a, unsigned *n) {
+    if (!a || !n) return efd_err(SK_EINVAL, LIBC_EINVAL);
+    uint8_t s[16] = {0}; pthread_mutex_lock(&g_efd_mu); int i = lsn_slot(fd); if (i >= 0) memcpy(s, g_lsn[i].addr, 8); pthread_mutex_unlock(&g_efd_mu);
+    if (i < 0) return efd_err(SK_EBADF, LIBC_EBADF);
+    memcpy(a, s, *n < sizeof s ? *n : sizeof s); *n = sizeof s; return 0;
+}
+int sk_lsn_getsockopt(int opt, void *v, unsigned *n) { int32_t x = opt == SK_SO_TYPE ? SK_STREAM : 0; if (!v || !n || *n < 4) return efd_err(SK_EINVAL, LIBC_EINVAL); memcpy(v, &x, 4); *n = 4; return 0; }   // SO_ERROR: none
+int sk_lsn_fcntl(int fd, int cmd, long arg) {
+    pthread_mutex_lock(&g_efd_mu); int i = lsn_slot(fd), r = 0;
+    if (i >= 0 && cmd == SK_F_GETFL) r = (int)g_lsn[i].flags;
+    else if (i >= 0 && cmd == SK_F_SETFL) { g_lsn[i].flags = arg & SK_NONBLOCK_ANY; pthread_cond_broadcast(&g_efd_cv); }
+    pthread_mutex_unlock(&g_efd_mu);
+    return i < 0 ? efd_err(SK_EBADF, LIBC_EBADF) : cmd >= SK_F_GETFD && cmd <= SK_F_SETFL ? r : efd_err(SK_EINVAL, LIBC_EINVAL);
+}
+int sk_lsn_ioctl(int fd, uint32_t req, const void *d) {   // FIONBIO; nothing else is asked of a socket that only listens
+    int32_t on = 0; if ((req & 0xffff) != SK_FIONBIO || !d) return efd_err(SK_EINVAL, LIBC_EINVAL);
+    memcpy(&on, d, 4); return sk_lsn_fcntl(fd, SK_F_SETFL, on ? SK_O_NONBLOCK : 0);
+}
+
 typedef struct { int32_t fd; int16_t events, revents; } sk_pollfd;
 static int efd_ready(int i, int ev) {   // the poll events an eventfd has now. Caller holds g_efd_mu
     return (ev & (SK_POLLIN | SK_POLLRDNORM) & (g_efd[i].count ? ~0 : 0)) | (ev & (SK_POLLOUT | SK_POLLWRNORM) & (g_efd[i].count < UINT64_MAX - 1 ? ~0 : 0));
@@ -212,6 +271,7 @@ int dm_sk_poll(void *fds, uint64_t n, int ms) {   // also hle_offline.c's plain 
     pthread_mutex_lock(&g_efd_mu);
     for (uint64_t i = 0; i < n; i++) if (p[i].fd >= 0) {
         if (efd_slot(p[i].fd) >= 0) { any = 1; continue; }
+        if (lsn_slot(p[i].fd) >= 0) continue;   // a listening socket: no connection, so never ready
         static int once; if (!once++) LOG("socket: Poll of %llu descriptors with one the host never made (fd %d, events %#x; %d ms): nothing ready at the timeout", (unsigned long long)n, p[i].fd, p[i].events, ms);
     }
     if (!any) { pthread_mutex_unlock(&g_efd_mu); for (uint64_t i = 0; i < n; i++) p[i].revents = 0; return sk_idle(ms); }
@@ -231,15 +291,15 @@ int dm_sk_select(int nfds, const uint64_t *r, const uint64_t *w, const uint64_t 
     coop_node *cn = dm_coop_node();   // made (once) before the eventfd lock is taken
     pthread_mutex_lock(&g_efd_mu);
     for (int k = 0; k < 3; k++) for (int fd = 0; sets[k] && fd < nfds; fd++) if (sets[k][fd >> 6] >> (fd & 63) & 1) {
-        if (efd_slot(fd) < 0 && !(cn && fd >= COOP_FD_BASE && coop_vnet_is(cn, fd))) { pthread_mutex_unlock(&g_efd_mu); return sk_fail(); }
+        if (efd_slot(fd) < 0 && lsn_slot(fd) < 0 && !(cn && fd >= COOP_FD_BASE && coop_vnet_is(cn, fd))) { pthread_mutex_unlock(&g_efd_mu); return sk_fail(); }
         want[k][fd >> 6] |= 1ull << (fd & 63); any = 1;
     }
     pthread_mutex_unlock(&g_efd_mu);
     int64_t ms = tv ? tv[0] * 1000 + tv[1] / 1000 : -1;
     if (!any) return sk_idle(ms);
-    sk_pollfd p[(EFD_MAX + DM_COOP_FD_MAX) * 3]; unsigned char from[sizeof p / sizeof *p];
+    sk_pollfd p[(EFD_MAX + LSN_MAX + DM_COOP_FD_MAX) * 3]; unsigned char from[sizeof p / sizeof *p];
     int np = 0, ev[3] = {SK_POLLIN, SK_POLLOUT, 0};
-    for (int k = 0; k < 3; k++) for (int fd = 0; fd < nfds; fd++) if (want[k][fd >> 6] >> (fd & 63) & 1 && np < (EFD_MAX + DM_COOP_FD_MAX) * 3) {
+    for (int k = 0; k < 3; k++) for (int fd = 0; fd < nfds; fd++) if (want[k][fd >> 6] >> (fd & 63) & 1 && np < (EFD_MAX + LSN_MAX + DM_COOP_FD_MAX) * 3) {
         from[np] = (unsigned char)k; p[np++] = (sk_pollfd){fd, (int16_t)ev[k], 0};
     }
     int got = dm_sk_poll(p, (uint64_t)np, (int)ms);
@@ -251,17 +311,17 @@ int dm_sk_select(int nfds, const uint64_t *r, const uint64_t *w, const uint64_t 
     for (int i = 0; i < np; i++) if (p[i].revents) { int k = from[i]; sets[k][p[i].fd >> 6] |= 1ull << (p[i].fd & 63); }
     return got;
 }
-SKF("_ZN2nn6socket6SocketENS0_6FamilyENS0_4TypeENS0_8ProtocolE", h_sk_Socket, int a, int b, int c) { coop_node *cn = dm_coop_node(); if (cn) return dm_coop_ret(coop_vnet_socket(cn, a, b, c)); return sk_fail(); }
-SKF("_ZN2nn6socket4BindEiPKNS0_8SockAddrEj", h_sk_Bind, int s, const void *a, unsigned n) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_bind(dm_coop_node(), s, a, n)); return sk_fail(); }
+SKF("_ZN2nn6socket6SocketENS0_6FamilyENS0_4TypeENS0_8ProtocolE", h_sk_Socket, int a, int b, int c) { int l = sk_lsn_socket(a, b, c); if (l >= 0) return l; coop_node *cn = dm_coop_node(); if (cn) return dm_coop_ret(coop_vnet_socket(cn, a, b, c)); return sk_fail(); }
+SKF("_ZN2nn6socket4BindEiPKNS0_8SockAddrEj", h_sk_Bind, int s, const void *a, unsigned n) { if (sk_lsn_is(s)) return sk_lsn_bind(s, a, n); if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_bind(dm_coop_node(), s, a, n)); return sk_fail(); }
 SKF("_ZN2nn6socket7ConnectEiPKNS0_8SockAddrEj", h_sk_Connect, int s, const void *a, unsigned n) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_connect(dm_coop_node(), s, a, n)); return sk_fail(); }   // a co-op datagram socket's default destination
-SKF("_ZN2nn6socket6ListenEii", h_sk_Listen, int s, int n) { (void)s; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket6AcceptEiPNS0_8SockAddrEPj", h_sk_Accept, int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket5CloseEi", h_sk_Close, int s) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_close(dm_coop_node(), s)); return efd_close(s) ? 0 : sk_fail(); }
+SKF("_ZN2nn6socket6ListenEii", h_sk_Listen, int s, int n) { (void)n; if (sk_lsn_is(s)) return sk_lsn_listen(s); return sk_fail(); }
+SKF("_ZN2nn6socket6AcceptEiPNS0_8SockAddrEPj", h_sk_Accept, int s, void *a, unsigned *n) { (void)a; (void)n; if (sk_lsn_is(s)) return sk_lsn_accept(s); return sk_fail(); }
+SKF("_ZN2nn6socket5CloseEi", h_sk_Close, int s) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_close(dm_coop_node(), s)); return efd_close(s) || lsn_close(s) ? 0 : sk_fail(); }
 SKF("_ZN2nn6socket11GetPeerNameEiPNS0_8SockAddrEPj", h_sk_GetPeerName, int s, void *a, unsigned *n) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_getpeername(dm_coop_node(), s, a, n)); return sk_fail(); }   // its connected peer
-SKF("_ZN2nn6socket11GetSockNameEiPNS0_8SockAddrEPj", h_sk_GetSockName, int s, void *a, unsigned *n) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_getsockname(dm_coop_node(), s, a, n)); return sk_fail(); }
-SKF("_ZN2nn6socket10GetSockOptEiNS0_5LevelENS0_6OptionEPvPj", h_sk_GetSockOpt, int s, int l, int o, void *v, unsigned *n) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_getsockopt(dm_coop_node(), s, l, o, v, n)); return sk_fail(); }
-SKF("_ZN2nn6socket10SetSockOptEiNS0_5LevelENS0_6OptionEPKvj", h_sk_SetSockOpt, int s, int l, int o, const void *v, unsigned n) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_setsockopt(dm_coop_node(), s, l, o, v, n)); return sk_fail(); }
-SKF("_ZN2nn6socket5FcntlEiNS0_12FcntlCommandEz", h_sk_Fcntl, int s, int c, long a) { if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_fcntl(dm_coop_node(), s, c, (int)a)); int r; return efd_fcntl(s, c, a, &r) ? r : sk_fail(); }
+SKF("_ZN2nn6socket11GetSockNameEiPNS0_8SockAddrEPj", h_sk_GetSockName, int s, void *a, unsigned *n) { if (sk_lsn_is(s)) return sk_lsn_getsockname(s, a, n); if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_getsockname(dm_coop_node(), s, a, n)); return sk_fail(); }
+SKF("_ZN2nn6socket10GetSockOptEiNS0_5LevelENS0_6OptionEPvPj", h_sk_GetSockOpt, int s, int l, int o, void *v, unsigned *n) { if (sk_lsn_is(s)) return sk_lsn_getsockopt(o, v, n); if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_getsockopt(dm_coop_node(), s, l, o, v, n)); return sk_fail(); }
+SKF("_ZN2nn6socket10SetSockOptEiNS0_5LevelENS0_6OptionEPKvj", h_sk_SetSockOpt, int s, int l, int o, const void *v, unsigned n) { if (sk_lsn_is(s)) return 0; if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_setsockopt(dm_coop_node(), s, l, o, v, n)); return sk_fail(); }
+SKF("_ZN2nn6socket5FcntlEiNS0_12FcntlCommandEz", h_sk_Fcntl, int s, int c, long a) { if (sk_lsn_is(s)) return sk_lsn_fcntl(s, c, a); if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_fcntl(dm_coop_node(), s, c, (int)a)); int r; return efd_fcntl(s, c, a, &r) ? r : sk_fail(); }
 // SDK 21 overloads Star Fox imports: plain sockaddr, the ShutdownMethod enum, Read / Write and a name lookup without options; SetAllocator keeps nothing, as no session is created
 SKF("_ZN2nn6socket11GetPeerNameEiP8sockaddrPj", h_sk_GetPeerName21, int s, void *a, unsigned *n) { return h_sk_GetPeerName(s, a, n); }   // as the SockAddr overload
 SKF("_ZN2nn6socket8ShutdownEiNS0_14ShutdownMethodE", h_sk_Shutdown21, int s, int how) { (void)how; if (dm_coop_vfd(s)) return 0; return sk_fail(); }

@@ -103,7 +103,8 @@ int main(int argc, char **argv) {
         assert(h_nsk_Recv(c, &one, 1, 0) == -1 && t_skerr == SK_EAGAIN);
         CHECK(plain_h_sk_Bind(-1, sa, sizeof sa) == -1 && plain_h_sk_Errno() == SK_ENETDOWN,
               "plain Bind fallback replaces a prior EAGAIN with ENETDOWN");
-        CHECK(h_nsk_Socket(2, 1, 0) == -1 && t_skerr == SK_ENETDOWN, "TCP remains unavailable");
+        int tcp = h_nsk_Socket(2, 1, 0);   // only to listen on: it is no socket of the co-op module's
+        CHECK(tcp >= 0 && !dm_coop_vfd(tcp) && h_nsk_Connect(tcp, sa, sizeof sa) == -1 && t_skerr == SK_ENETDOWN && h_nsk_Close(tcp) == 0, "TCP connects nowhere");
         sk_pollfd p[160];
         for (int i = 0; i < 160; i++) p[i] = (sk_pollfd){i & 1 ? v : e, i & 1 ? SK_POLLOUT : SK_POLLIN, -1};
         int got = dm_sk_poll(p, 160, 0), complete = 1;
