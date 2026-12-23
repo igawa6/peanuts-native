@@ -89,6 +89,15 @@ class SettingsAndFeedUi(unittest.TestCase):
         self.assertNotIn('"Remove', versions, 'the versions hold the changelog alone; the bin on the page removes')
         self.assertNotIn('.toggle(', versions)
 
+    def test_a_game_only_home_knows_is_the_players(self):
+        """Without file access the scan sees no games, and a build in the app's own folder is only in upstream's list: its kit and companion count as the player's"""
+        shelf = read_ui('KitShelf.java')
+        self.assertEqual(shelf.count('for (LibraryScanner.Title t : library(c))'), 2)   # Build kits and Companions
+        self.assertIn('GamePictures.games(Library.titlesNow(), known)', shelf)
+        for f in ('KitRows.java', 'KitVersions.java', 'KitFile.java', 'KitAsk.java', 'KitWork.java'):
+            self.assertIn('KitShelf.titleOf(', read_ui(f), f)
+            self.assertNotIn('GameSheet.titleOf(', read_ui(f), f)
+
 
 class AboutEntries(unittest.TestCase):
     def test_about_data_lists_peanuts_kits(self):

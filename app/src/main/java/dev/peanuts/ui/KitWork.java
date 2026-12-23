@@ -177,7 +177,7 @@ final class KitWork {
         } catch (PnkImporter.PnkException e) { /* nothing readable before: it is a new kit */ }
         String was = PnkStore.identity(root, id);
         PnkStore.InstalledKit kit = PnkStore.install(app, importer, probe, staged, allowUnsigned);
-        LibraryScanner.Title t = GameSheet.titleOf(id);
+        LibraryScanner.Title t = KitShelf.titleOf(app, id);
         if (same && t != null && t.packDir != null && was.equals(PnkStore.builtWith(t.packDir))) PnkStore.recordBuilt(t.packDir, PnkStore.identity(root, id));
         try { Upstream.reloadProfiles(); }
         catch (RuntimeException | LinkageError e) { Log.w("peanuts", "pnk " + id + ": the game table was not read again: " + e); }

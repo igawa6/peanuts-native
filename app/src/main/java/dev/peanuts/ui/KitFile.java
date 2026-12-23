@@ -263,7 +263,7 @@ final class KitFile {
         }
 
         private void done(String name, String id, String version, boolean file) {
-            LibraryScanner.Title t = GameSheet.titleOf(id);
+            LibraryScanner.Title t = KitShelf.titleOf(app, id);
             String sub = "0.0.0".equals(version) ? "Build kit from an older .zip" : "Build kit " + version + (file ? ", from a file" : "");
             if (t == null) {
                 ask("check", "The kit waits for its game", name + ", " + sub.toLowerCase(Locale.ROOT)).say(name + " is not in your library yet. The kit is used once you add the game.").show("OK", null, null, null, null, null);

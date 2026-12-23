@@ -57,6 +57,7 @@ final class KitsUi {
     private static final Map<String, List<Consumer<PnkFeedClient.FeedEntry>>> inFlightEntries = new HashMap<>();
     private static volatile PnkFeedClient.FeedSnapshot cachedSnapshot, lastFetched;   // lastFetched stays when a kit changes: only its time is read
     private static volatile int cachedInstalledCount = -1;
+    private static volatile java.util.Set<String> cachedMine = java.util.Collections.emptySet();   // the library's title IDs, also of games the scan did not see
     private static volatile boolean cachedPendingMigration;
     private static volatile PnkTrust.TrustStatus cachedTrustStatus;
     private static final long ENTRY_CACHE_TTL_MS = 15_000L;
@@ -268,7 +269,7 @@ final class KitsUi {
             PnkFeedClient.FeedSnapshot snap = cachedSnapshot;
             int updates = 0, signed = 0;
             if (snap != null) for (PnkFeedClient.FeedEntry e : snap.entries)
-                if (e.hasUpdate && GameSheet.titleOf(e.titleId) != null) { if (e.fromFile) signed++; else updates++; }
+                if (e.hasUpdate && (GameSheet.titleOf(e.titleId) != null || cachedMine.contains(e.titleId))) { if (e.fromFile) signed++; else updates++; }
             String s = updates == 0 ? "" : updates == 1 ? "1 update" : updates + " updates";
             if (signed > 0) s += (s.isEmpty() ? "" : ", and ") + (signed == 1 ? "a signed kit for a file of yours" : signed + " signed kits for files of yours");
             if (!s.isEmpty()) return s;
@@ -342,6 +343,9 @@ final class KitsUi {
             boolean pendingMig = PnkMigration.hasPendingLegacyMigration(app);
             cacheSnapshot(snap);
             cachedInstalledCount = installed;
+            java.util.Set<String> mine = new java.util.HashSet<>();
+            for (LibraryScanner.Title t : KitShelf.library(app)) mine.add(t.titleId.toUpperCase(Locale.ROOT));
+            cachedMine = mine;
             cachedTrustStatus = trust;
             cachedPendingMigration = pendingMig;
             if (onDone != null) {

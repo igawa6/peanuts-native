@@ -113,7 +113,7 @@ final class KitAsk {
     /** After the switch: the build is asked for only when the signed kit is another than the file */
     private static void switched(Activity a, KitShelf.Item i) {
         if (a.isFinishing() || a.isDestroyed()) return;
-        LibraryScanner.Title t = GameSheet.titleOf(i.titleId);
+        LibraryScanner.Title t = KitShelf.titleOf(a, i.titleId);
         boolean built = t != null && t.status == LibraryScanner.Status.READY && t.packDir != null, changed = built && PnkStore.changedSince(a, i.titleId, t.packDir);
         KitAsk q = new KitAsk(a, "check", built && !changed ? "Your kit is signed now" : "You use the signed kit now", i.name + ", build kit " + i.next);
         if (!changed) q.say(built ? "The signed kit is the same as your file, so there is nothing to build again." : "The next build uses it.").show("OK", null, null, null, null, null);

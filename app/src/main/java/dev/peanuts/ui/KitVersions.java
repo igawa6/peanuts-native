@@ -69,7 +69,7 @@ final class KitVersions {
         Context c = a.getApplicationContext();
         KitShelf.Item was = item;
         new Thread(() -> {
-            LibraryScanner.Title t = GameSheet.titleOf(was.titleId);
+            LibraryScanner.Title t = KitShelf.titleOf(c, was.titleId);
             KitShelf.Item now;
             List<Entry> l;
             if (was.companion) {

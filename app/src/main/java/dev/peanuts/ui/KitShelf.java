@@ -61,6 +61,33 @@ final class KitShelf {
         boolean file() { return state == State.FILE || state == State.KEPT || state == State.SIGNED; }
     }
 
+    /** The player's games as Home shows them: the scan's, and what only upstream's list knows, a game the scan did not see or the build it did not find. Reads files */
+    static List<LibraryScanner.Title> library(Context c) {
+        List<Upstream.Entry> known = Upstream.games(c);
+        List<LibraryScanner.Title> out = GamePictures.games(Library.titlesNow(), known);
+        for (int k = 0; k < out.size(); k++) {
+            LibraryScanner.Title t = out.get(k);
+            if (t.packDir == null) for (Upstream.Entry e : known) {
+                if (!t.titleId.equalsIgnoreCase(e.titleId) || e.packDir == null || !new File(e.packDir).isDirectory()) continue;
+                LibraryScanner.Title x = new LibraryScanner.Title(t.titleId);   // a copy: the scan's own stays as it was read
+                x.name = t.name;
+                x.home = t.home;
+                x.packDir = new File(e.packDir);
+                x.status = e.ready ? LibraryScanner.Status.READY : t.status;
+                out.set(k, x);
+                break;
+            }
+        }
+        return out;
+    }
+
+    /** The library's title of a game, null for a game the player does not have. Reads files only when the scan has no build of it */
+    static LibraryScanner.Title titleOf(Context c, String titleId) {
+        LibraryScanner.Title t = GameSheet.titleOf(titleId);
+        if (t == null || t.packDir == null) for (LibraryScanner.Title x : library(c)) if (x.titleId.equalsIgnoreCase(titleId)) return x;
+        return t;
+    }
+
     // ---- Build kits ----
 
     /** Where a game's kit stands. have: the version in use (installed, or the app's own tables'), null for none; file: it is from a file nobody signed */
@@ -95,7 +122,7 @@ final class KitShelf {
         for (PnkFeedClient.FeedEntry e : feed.entries) if (!"fixes".equals(e.titleId)) byId.put(e.titleId, e);
         List<Item> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (LibraryScanner.Title t : Library.titlesNow()) {
+        for (LibraryScanner.Title t : library(c)) {
             String id = t.titleId.toUpperCase(Locale.ROOT);
             if (!seen.add(id)) continue;
             PnkFeedClient.FeedEntry e = byId.get(id);
@@ -154,7 +181,7 @@ final class KitShelf {
     static List<Item> companions(Context c, Map<String, List<CompanionPort.Item>> all) {
         List<Item> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (LibraryScanner.Title t : Library.titlesNow()) {
+        for (LibraryScanner.Title t : library(c)) {
             String id = t.titleId.toUpperCase(Locale.ROOT);
             if (seen.add(id)) out.add(companionOf(c, all == null ? null : all.get(id), id, t.name.isEmpty() ? id : t.name, t));
         }

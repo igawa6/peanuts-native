@@ -60,7 +60,7 @@ public final class KitRows {
     private void load() {
         Context c = a.getApplicationContext();
         new Thread(() -> {
-            LibraryScanner.Title t = GameSheet.titleOf(titleId);
+            LibraryScanner.Title t = KitShelf.titleOf(c, titleId);
             KitShelf.Item k = kit == null ? null : KitShelf.kitOf(c, dev.peanuts.build.PnkFeedClient.entryFor(c, titleId), titleId, name, t);
             if (k != null && k.state == KitShelf.State.NONE && Upstream.profiles().containsKey(titleId)) k.state = KitShelf.State.DONE;
             post(k, KitShelf.companionOf(c, null, titleId, name, t));   // what is installed at once; the catalog may take the network
