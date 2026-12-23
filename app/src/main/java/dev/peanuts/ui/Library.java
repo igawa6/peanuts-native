@@ -1120,14 +1120,15 @@ public final class Library {
     /**
      * Upstream's own Prepare (Ondevice.prepare: Home's Prepare, Storage › Prepare again, a picked dump) while a build runs or waits: the packer runs one job,
      * so it goes into the build queue as a build of that .nup or dump folder (Prepare there does what upstream's card does: what fits is kept, the rest made
-     * again). Returns false when nothing builds: upstream's Prepare goes on as it was. dump: the game file the card names
+     * again). Returns false when nothing builds: upstream's Prepare goes on as it was. dump: the game file the card names; titleId: the card's title
      */
-    public static boolean queuePrepare(Activity a, File dump) {
+    public static boolean queuePrepare(Activity a, File dump, String titleId) {
         if (dump == null || !BuildPipeline.busy()) return false;
         String id = Upstream.titleIdOf(dump);
+        if (!Upstream.hasProfile(id) && Upstream.hasProfile(titleId) && Upstream.otherProgram(titleId, id, dump.getPath())) id = titleId;   // a collection's game: the .nup's own title is its menu's (#3791)
         String name = null;
-        for (Upstream.Entry e : Upstream.games(a)) if (samePath(e.gameDir, dump.getPath())) { if (id == null || id.isEmpty()) id = e.titleId; name = e.name; break; }
-        for (LibraryScanner.Title t : lastTitles) if (t.launch != null && samePath(t.launch.getPath(), dump.getPath())) { if (id == null || id.isEmpty()) id = t.titleId; if (name == null) name = t.name; break; }
+        for (Upstream.Entry e : Upstream.games(a)) if (samePath(e.gameDir, dump.getPath()) && !Upstream.otherProgram(id, e.titleId, e.gameDir)) { if (id == null || id.isEmpty()) id = e.titleId; name = e.name; break; }
+        for (LibraryScanner.Title t : lastTitles) if (t.launch != null && samePath(t.launch.getPath(), dump.getPath()) && !Upstream.otherProgram(id, t.titleId, dump.getPath())) { if (id == null || id.isEmpty()) id = t.titleId; if (name == null) name = t.name; break; }
         if (id == null || id.isEmpty()) return false;   // upstream's own check says what is wrong with the dump
         BuildRequest r = new BuildRequest(id.toUpperCase(Locale.ROOT), name != null ? name : dump.getName(), dump, null, null, null, null);
         r.plainNsp = dev.peanuts.app.DumpLayout.plainNsp(dump);
