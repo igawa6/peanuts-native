@@ -78,6 +78,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('setMessage(refuse)', refuse)
         self.assertIn('return;', refuse.rstrip().rstrip('}').rstrip())
         self.assertNotIn('saveDlc()', refuse)
+        self.assertLess(picked.index('if (s.size < 0) continue;'), picked.index('dlcsOf.add(s.appId)'), 'a kind and title guessed from the file name refuse nothing')
         self.assertIn('probingDlc > 0', g, 'Build waits while a picked DLC file is being probed')
 
     def test_the_build_area(self):

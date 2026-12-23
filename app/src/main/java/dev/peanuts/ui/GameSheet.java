@@ -1688,12 +1688,13 @@ public final class GameSheet {
                 List<String> dlcsOf = new ArrayList<>();
                 boolean hasBase = false, hasUpdate = false;
                 for (LibraryScanner.Source s : probed) {
+                    if (s.size < 0) continue;   // not read (no keys, a damaged file): only guessed from the title ID in its name, often the game's own. The build says what is wrong
                     if (s.kind == LibraryScanner.DLC) dlcsOf.add(s.appId);
                     else if (s.kind == LibraryScanner.BASE) hasBase = true;
                     else if (s.kind == LibraryScanner.UPDATE) hasUpdate = true;
                 }
                 String wrong = FileChoice.otherGamesDlc(f.getName(), name, titleId, dlcsOf);
-                if (wrong == null && dlcsOf.isEmpty() && !probed.isEmpty()) {
+                if (wrong == null && dlcsOf.isEmpty()) {
                     String actual = hasBase && hasUpdate ? "a base game and update" : hasBase ? "a base game" : hasUpdate ? "an update" : null;
                     wrong = FileChoice.notDlcFile(f.getName(), actual, name + " (" + titleId + ")");
                 }
