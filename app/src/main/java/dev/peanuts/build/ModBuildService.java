@@ -124,7 +124,7 @@ public final class ModBuildService extends Service {
             prepare = p;
             File pack;
             try {
-                pack = p.runModded(r.dump, r.titleId, r.workDir, r.packDir, r.modArgs, normalShaders, (pct, detail) -> progress(pct, detail));
+                pack = p.runModded(r.dump, r.titleId, r.workDir, r.packDir, r.modArgs, normalShaders, r.normalPack, (pct, detail) -> progress(pct, detail));
             } finally {
                 prepare = null;
             }

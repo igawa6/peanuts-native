@@ -68,6 +68,8 @@ public final class ModHardeningTest {
                 break;
             }
             case "sweepUnknown": System.out.println(ModdedBuild.sweepVariants(a[2], null, new File(a[3]), new File(a[4]), new File(a[5]))); break;
+            case "rewritten": ModdedBuild.rewritten(root); break;
+            case "olderPatches": System.out.println(ModdedBuild.olderPatches(root, new File(a[2]))); break;
             case "variantProblem": System.out.println(ModdedBuild.variantProblem(root)); break;
             case "contributing": {   // contributing <modsRoot> <title> <the pack being started>
                 List<ModStore.Mod> mods = ModStore.list(root, a[2]);
@@ -250,6 +252,50 @@ class ModHardeningTest(unittest.TestCase):
         p = self.pack()
         (p / 'subsdk1.android.key').unlink()   # pack_android.py rewrite: the key goes before the module is rewritten
         self.assertIn('subsdk1', self.run_cmd('variantProblem', p))
+
+    def test_a_variant_with_older_patches_than_the_games_own_build(self):
+        import os, time
+        own, its = self.dir / 'own', self.dir / 'its'
+        now = int(time.time())
+        def pack(d, main, sdk):   # the times of the two modules' code, in seconds before now
+            d.mkdir(exist_ok=True); (d / 'pack.tsv').write_text('modules\tmain sdk\n')
+            for m, ago in (('main', main), ('sdk', sdk)):
+                (d / f'{m}.android.key').write_text('k'); (d / f'{m}.patched.bin').write_text('code'); os.utime(d / f'{m}.patched.bin', (now - ago, now - ago))
+        def older(): return self.run_cmd('olderPatches', own, its)
+        # a variant from before the note goes by its own modules
+        pack(own, 1000, 1000); pack(its, 900, 900)
+        self.assertEqual(older(), 'false')
+        pack(own, 1000, 500)                      # Prepare again after an update: one module rewritten, the other kept
+        self.assertEqual(older(), 'true')
+        (its / 'sdk.patched.bin').unlink()        # not rewritten yet, a build that stopped in its rewrite step: it goes on
+        self.assertEqual(older(), 'false')
+        pack(its, 900, 900)
+        self.assertEqual(older(), 'true')
+        # the build after it settles it, even one that keeps every module
+        self.run_cmd('rewritten', its)
+        self.assertEqual(older(), 'false')
+        # a build stopped after its rewrite step, the game's own code rewritten since: the build that goes on leaves the note as it is
+        os.utime(its / '.rewritten', (now - 400, now - 400))
+        self.assertEqual(older(), 'false')
+        pack(own, 300, 500)
+        self.assertEqual(older(), 'true')
+        (own / 'main.android.key').unlink()       # the game's own pack is being rewritten: not known yet
+        self.assertEqual(older(), 'false')
+        pack(own, -5000, 500)                     # from the future, the clock was wrong: no build could settle it
+        self.assertEqual(older(), 'false')
+        (own / 'pack.tsv').unlink()
+        self.assertEqual(older(), 'false')
+
+    def test_the_packer_notes_when_a_variants_code_was_gone_through(self):
+        s = (REPO / 'app/src/ondevice/java/dev/peanuts/app/PackService.java').read_text(encoding='utf-8')
+        note = s.index('ModdedBuild.rewritten(j.pack())')
+        self.assertLess(s.rindex('j.stepState(s, "done");', 0, note), note)
+        self.assertIn('if (s.equals("rewrite") && !j.modArgs().isEmpty())', s[s.rindex('\n', 0, note):note])   # by the step just done, of a build with code mods only
+
+    def test_a_stopped_build_with_older_code_does_not_go_on(self):
+        s = (REPO / 'app/src/main/java/dev/peanuts/build/Prepare.java').read_text(encoding='utf-8')
+        run = s[s.index('private File runModded0('):]
+        self.assertIn('!ModdedBuild.olderPatches(normalPack, packDir)) job = existing;', run)   # its rewrite step would count as done
 
     # ---- the build that starts by itself ----
     def auto(self, buildable=1, ready=0, failed=0, building=0, busy=0):

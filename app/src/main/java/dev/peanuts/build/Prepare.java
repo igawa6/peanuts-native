@@ -404,10 +404,10 @@ final class Prepare {
      * {@link #run0}, this never adopts or resumes the *normal* job: workDir/packDir are the variant's own, so there is nothing of the normal
      * build's to adopt, and a resume only ever means "this exact variant's own job is still going".
      */
-    File runModded(File dump, String titleId, File workDir, File packDir, String modArgs, File normalPackShaders, Progress p) throws IOException {
+    File runModded(File dump, String titleId, File workDir, File packDir, String modArgs, File normalPackShaders, File normalPack, Progress p) throws IOException {
         logId = titleId;
         try {
-            return runModded0(dump, titleId, workDir, packDir, modArgs, normalPackShaders, p);
+            return runModded0(dump, titleId, workDir, packDir, modArgs, normalPackShaders, normalPack, p);
         } catch (ReflectiveOperationException e) {
             Log.w(TAG, "modded prepare: upstream reflection", e);
             BuildLogShare.line(c, logId, "modded prepare: upstream reflection: " + e);
@@ -497,7 +497,7 @@ final class Prepare {
         return missing > 0;
     }
 
-    private File runModded0(File dump, String titleId, File workDir, File packDir, String modArgs, File normalPackShaders, Progress p)
+    private File runModded0(File dump, String titleId, File workDir, File packDir, String modArgs, File normalPackShaders, File normalPack, Progress p)
             throws IOException, ReflectiveOperationException {
         p.on(percent.hold(SystemClock.elapsedRealtime()), STEP_TEXT[0]);
         String id = titleId;
@@ -524,8 +524,9 @@ final class Prepare {
                 // left a pack an earlier app built wrong as it was, whatever was tapped.
                 // Nor is a stopped one whose extra arguments are not this build's (the mod's patch folders changed, or an update of the app writes them
                 // another way): resumed, it went on with the folders and the module list it was created with
+                // Nor one whose rewrite step was done before the game's own code was rewritten: resumed, it finished with the patches of the app before
                 String had = Upstream.str(Upstream.call(existing.getClass(), existing, "modArgs", new Class<?>[0]));
-                if (!s.equals("done") && had.equals(modArgs == null ? "" : modArgs)) job = existing;
+                if (!s.equals("done") && had.equals(modArgs == null ? "" : modArgs) && !ModdedBuild.olderPatches(normalPack, packDir)) job = existing;
             } catch (ReflectiveOperationException | RuntimeException e) { /* damaged: a fresh job replaces it */ }
         }
         boolean resumedMod = job != null;
