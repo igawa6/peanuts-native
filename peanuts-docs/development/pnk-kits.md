@@ -12,17 +12,26 @@ says only what this app does with a kit.
 
 ## Importing
 
-Two places import a kit:
+**Import a file** on **Settings › App › Build kits** takes a kit, and so does **Import .pnk kit** on the page of a game the app has no
+profile for, which refuses a kit of another game. `KitFile` reads what the file is from what it holds, not from its name: a `.pnk`, an older
+`.zip` kit, a mod kit or a companion each go their own way, and a raw `profile.bin` is refused.
 
-- A game the app has no profile for: its page offers **Import .pnk kit**. A kit for another game is refused (**Wrong game kit**).
-- **Use a kit file…** ([BUILD-KITS.md, In the app](BUILD-KITS.md#in-the-app-devpeanutsbuildkits)) takes a `.pnk` as well as a kit `.zip`. A raw
-  `profile.bin` is refused.
+The library reads and checks the kit (`PnkNative`, `PnkImporter`), and `Kits.pnkCodeProblem` refuses one that is not signed and changes the
+game's code. What the player is asked depends on the kit:
 
-The library reads and checks the kit (`PnkNative`, `PnkImporter`), and a sheet (`PnkCapabilitySheet`) shows its tier, what it asks to do
-and its baseline before anything is installed. **Install kit** stays off until **Allow this local or unsigned kit** is on for a tier 2 kit.
-The kit is unpacked into a new folder, recorded there (`.installed.json`) and only then takes the place of the one before
-(`PnkStore.install`), in `files/peanuts/pnk/<title ID>/`. The kit it replaced stays beside it as `<title ID>.prev`, and the game's page has
-**Go back to** that version (`PnkStore.goBack`) and **Remove kit**, which removes both.
+- signed: one question, and it goes in;
+- not signed (tier 2), and the feed has a signed one of the game: the signed one is offered first;
+- not signed, and there is none: it goes in only once **I trust this file** is on. Every file asks again;
+- an older `.zip`: the signed kit first, else `OldKit` makes a `.pnk` of it on the device (`crates/android-pack-jni/src/oldkit.rs`), which is
+  then a kit from a file like any other.
+
+Every way ends in `KitWork.put`. The kit is unpacked into a new folder, recorded there (`.installed.json`) and only then takes the place of
+the one before (`PnkStore.install`), in `files/peanuts/pnk/<title ID>/`. The kit it replaced stays beside it as `<title ID>.prev`, and the
+game's versions have **Go back to** it (`PnkStore.goBack`). The bin on the page removes both.
+
+A kit from a file is never replaced by itself. Its maker chose its version, so the number says nothing: the feed offers the signed kit
+whatever the two numbers are (`FeedEntry.fromFile`), until the player keeps the file, and then again only for a newer signed one
+(`PnkFeedClient.hold`). When both hold the same modules, the built game is recorded as built with the signed one and asks for no build.
 
 ## What a kit needs of the app
 
@@ -36,10 +45,15 @@ A change of the app that kits rely on (a new `game.tsv` key, a fix a game does n
 and is never removed or given another meaning.
 
 The feed (`PnkFeedClient`) lists the newest version of each kit and, under `older`, the newest version for apps that cannot use that one. So an
-app gets the newest kit it can use, and the game's page says which version waits for a newer app. A kit picked by hand installs all the same,
-and its sheet names what is missing. After an update of the app the kept feed is read again with the new list, without the network.
+app gets the newest kit it can use, and its versions say which one waits for a newer app. A kit picked by hand that needs more than the app
+has is not used, and the app says so. After an update of the app the kept feed is read again with the new list, without the network.
 
-The feed is off in a release until the player allows it, and on in every other build. **Settings › App › Build kits** changes it.
+A game whose tables the app carries itself counts as having the newest version of the app's own notes (`Kits.ownVersions`), so only a kit
+newer than those is an update.
+
+The feed is off in a release until the player allows it, and on in every other build. The setup's last step asks, and **Download** on
+**Settings › App › Build kits** changes it. That also says which kits `KitsAhead` keeps on the device: only their files come, and no game
+changes until the player updates it.
 
 ## What a build does with it
 

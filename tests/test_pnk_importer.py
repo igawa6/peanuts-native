@@ -18,7 +18,7 @@ PNK_NATIVE_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkNative.java"
 PNK_IMPORTER_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkImporter.java"
 PNK_STORE_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkStore.java"
 KITS_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/Kits.java"
-PNK_SHEET_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/PnkCapabilitySheet.java"
+PNK_SHEET_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/KitAsk.java"
 KIT_IMPORT_UI_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/KitImportUi.java"
 GAME_SHEET_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/GameSheet.java"
 
@@ -1338,18 +1338,11 @@ class PnkImporterTests(unittest.TestCase):
         src = PNK_SHEET_JAVA.read_text(encoding="utf-8")
         self.assertIn("new Sheet(", src)
         self.assertNotIn("AlertDialog.Builder", src)
-        self.assertIn("allowTier2", src)
-        self.assertIn("PnkStore.install(importer, probe, pnkFile", src)   # installed into a new folder, recorded, then put in place: a failure is said
-        self.assertIn("R.color.pn_on_leaf", src)
-        self.assertIn("setOnDismissListener", src)
-        self.assertIn("tier2Switch.setFocusable(false)", src)
-        self.assertIn("enable(installBtn, tier2Confirmed[0]);", src)   # Install off until the switch: faded, as the app's own disabled buttons
+        self.assertIn("enable(b, false);", src)   # the yes stays off until the player vouches for the file: faded, as the app's own disabled buttons
         self.assertIn("b.setAlpha(on ? 1f : 0.42f);", src)
-        self.assertNotIn("installBtn.setEnabled(", src)
         kit_import_src = KIT_IMPORT_UI_JAVA.read_text(encoding="utf-8")
         self.assertNotIn("AlertDialog.Builder", kit_import_src)
         self.assertIn("isRejectedRawProfileName", kit_import_src)
-        self.assertIn("Upstream.reloadProfiles()", kit_import_src)
         self.assertIn('"Import .pnk kit"', GAME_SHEET_JAVA.read_text(encoding="utf-8"))
         for path in (PNK_SHEET_JAVA, KIT_IMPORT_UI_JAVA, GAME_SHEET_JAVA):
             text = path.read_text(encoding="utf-8")

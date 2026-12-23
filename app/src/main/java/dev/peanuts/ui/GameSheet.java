@@ -488,10 +488,10 @@ public final class GameSheet {
         // the game files
         long[] without = nupBase ? PackNote.without(title.packDir) : null;
         files(without, building);
+        // what builds the game and what shows beside it
+        kitAndCompanion(building);
         // where and how
         whereAndHow(building);
-        // a .pnk kit the player installed: what it is, and Remove
-        if (!building) pnkKit();
         // the quiet ways
         quiet(building, title.base != null && title.base.canReimport());
     }
@@ -1066,6 +1066,31 @@ public final class GameSheet {
         return c;
     }
 
+    // ---- Kit and companion ----
+
+    /** The game's build kit and companion, each in a row of the same parts (KitRows): which version, whether a newer one is there, and what to do now */
+    private void kitAndCompanion(boolean building) {
+        section("Kit and companion");
+        LinearLayout list = PUi.add(box, PUi.listCard(a), 6);
+        View old = KitsUi.sheetRow(a, titleId, title.name, title.packDir);   // an APK that downloads its own kits: the one it builds with and its What's new
+        if (old != null) list.addView(old);
+        KitRows rows = new KitRows(a, list, titleId, title.name, true, building ? null : this::afterPnkImported);
+        explain(((ViewGroup) rows.kit()).getChildAt(0), () -> show(start("kit", "kit", "Build kit", "What the app needs to know of this game to build it: its settings, its shader list and its fixes. Kits get better "
+                + "without an app update.", null), keys(new String[] {"A", "Versions"}, yKey(), new String[] {"B", "Back"})));
+        explain(((ViewGroup) rows.companion()).getChildAt(0), () -> show(start("companion", "companion", "Companion", "A page made for this game on the second screen while it plays: a map, stats, items.", null),
+                keys(new String[] {"A", "Versions"}, yKey(), new String[] {"B", "Back"})));
+        if (companion == null || title.status == LibraryScanner.Status.READY) return;
+        PUi.Setting with = new PUi.Setting(a, "", "Install the companion too", null).value(companionLine());   // not built yet: it goes beside the build
+        with.toggle(a, installCompanion, (v, on) -> {
+            Haptics.toggle(v, on);
+            installCompanion = on;
+            PeanutsPrefs.installCompanion(a, titleId, on);
+            with.value(companionLine());
+        });
+        tile(with, "companion");
+        list.addView(with.view);
+    }
+
     // ---- Where and how ----
 
     private void whereAndHow(boolean building) {
@@ -1082,30 +1107,11 @@ public final class GameSheet {
         list.addView(destination.view);
         explain(destination.view, () -> show(start("destination", "folder", "Destination", "Where the build goes: its .nup and its pack. The default is Settings › Library's first build "
                 + "folder; Add folder there adds another.", dest), keys(building ? null : new String[] {"A", "Change"}, yKey(), new String[] {"B", "Back"})));
-        View kitRow = KitsUi.sheetRow(a, titleId, title.name, title.packDir);   // the game's build kit and What's new (dev.peanuts.build.Kits)
-        if (kitRow != null) list.addView(kitRow);
-        list.addView(pnkFeedRow(building));
         // Space
         PUi.Setting space = new PUi.Setting(a, "💾", "Space", null);
         tile(space, "storage");
         list.addView(space.view);
         space(space);
-        // Companion
-        File root = title.companionRoot();
-        String installed = companion == null ? null : CompanionPort.installedVersion(root, companion.packageName);
-        boolean canInstall = companion != null && !companion.version.equals(installed);
-        PUi.Setting comp = new PUi.Setting(a, "🖥️", companion == null ? "Companion" : "Install the companion", null).value(companionLine());
-        if (canInstall) comp.toggle(a, installCompanion, (v, on) -> {
-            Haptics.toggle(v, on);
-            installCompanion = on;
-            PeanutsPrefs.installCompanion(a, titleId, on);
-            comp.value(companionLine());
-        });
-        tile(comp, "companion");
-        list.addView(comp.view);
-        explain(comp.view, () -> show(start("companion", "companion", "Dual-screen companion", companion == null ? "No dual-screen companion is available for this game yet."
-                : "A page made for this game on the second screen while it plays (a map, stats, items). " + (canInstall ? "It installs after the build when this is on." : "It is installed."),
-                companionLine()), keys(canInstall ? new String[] {"A", installCompanion ? "Turn off" : "Turn on"} : null, yKey(), new String[] {"B", "Back"})));
         // Time
         BuildTime.Estimate e = estimate();
         PUi.Setting time = new PUi.Setting(a, "⏱️", "Time", null).value(e.sentence());
@@ -1113,7 +1119,6 @@ public final class GameSheet {
         list.addView(time.view);
         explain(time.view, () -> show(start("time", "clock", "Time", "How long builds of this size took on this device, step by step. The shader step takes the most: a game's "
                 + "shaders are made for this phone. It goes on with the screens off.", e.sentence()), keys(yKey(), new String[] {"B", "Back"})));
-        if (companion != null) PUi.add(box, PUi.button(a, "Versions…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> dev.peanuts.ui.CompanionVersions.open(a, titleId, this::refresh))), 4, PUi.wrap());
     }
 
     private static void tile(PUi.Setting s, String icon) {
@@ -1282,61 +1287,6 @@ public final class GameSheet {
         show(e, keys(p.enabled ? new String[] {"A", p.label} : null, new String[] {"B", "Back"}, new String[] {"L", ""}, new String[] {"R", "Areas"}));
     }
 
-    /** The game's installed .pnk kit (PnkStore): its name and version, and Remove, which deletes it; the next build is made without it */
-    private void pnkKit() {
-        dev.peanuts.build.PnkStore.InstalledKit kit = dev.peanuts.build.PnkStore.installedMeta(a, titleId);
-        if (kit == null) return;
-        LinearLayout c = card();
-        c.addView(PUi.heading(a, ".pnk kit"));
-        String what = kit.name + " " + kit.version + (kit.tierLevel >= 2 ? ", not signed" : "");
-        PUi.add(c, PUi.body(a, what + ". Builds of this game use it."), 6);
-        String waiting = KitsUi.pnkWaiting(KitsUi.cachedEntry(titleId));
-        if (waiting != null) PUi.add(c, PUi.body(a, waiting), 6);
-        android.content.Context app = a.getApplicationContext();
-        String id = titleId;
-        dev.peanuts.build.PnkStore.InstalledKit before = dev.peanuts.build.PnkStore.previous(a, titleId);
-        if (before != null) PUi.add(c, PUi.button(a, "Go back to " + before.version, PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> new Sheet(a)
-                .setTitle("Go back to version " + before.version + "?")
-                .setMessage("The game uses the kit it had before " + kit.version + ", which stays here so you can change again. If the game was built with "
-                        + kit.version + ", build it again. Your saves stay.")
-                .setPositiveButton("Go back", (d, w) -> new Thread(() -> {
-                    dev.peanuts.build.PnkStore.InstalledKit now = null;
-                    try {
-                        now = dev.peanuts.build.PnkStore.goBack(app, id);
-                        if (now != null) dev.peanuts.build.PnkFeedClient.hold(app, id, dev.peanuts.build.PnkStore.compareVersions(now.version, kit.version) < 0 ? kit.version : null);
-                    }
-                    catch (java.io.IOException e) { android.util.Log.w("peanuts", "pnk " + id + ": going back failed: " + e); }
-                    String said = now != null ? "The kit is version " + now.version + " again." : "The kit could not be changed.";
-                    Upstream.reloadProfiles();
-                    a.runOnUiThread(() -> {
-                        if (a.isFinishing() || a.isDestroyed()) return;
-                        Library.kitsChanged();
-                        Toasts.makeText(a, said, Toast.LENGTH_LONG).show();
-                        afterPnkImported();
-                    });
-                }, "pnk-back").start())
-                .setNegativeButton("Cancel", null).show())), 12, PUi.wrap());
-        Button rm = PUi.button(a, "Remove kit", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> PUi.confirmDanger(a, "Remove the .pnk kit?",
-                "The kit and its controller layouts are deleted. Build the game again to play it without the kit"
-                        + (('\n' + dev.peanuts.app.BuildConfig.NX_PROFILES).contains("\n" + id + "\t") ? "." : ". This app version does not include the game, so it leaves the list."),
-                "Remove", () -> new Thread(() -> {
-                    boolean gone = dev.peanuts.build.PnkStore.remove(app, id);
-                    try { dev.peanuts.app.TouchPage.dropKitControls(app, id); }
-                    catch (RuntimeException e) { android.util.Log.w("peanuts", "pnk " + id + ": the kit's controller layouts were not removed: " + e); }
-                    Upstream.reloadProfiles();
-                    a.runOnUiThread(() -> {
-                        if (a.isFinishing() || a.isDestroyed()) return;
-                        Library.kitsChanged();
-                        Toasts.makeText(a, gone ? "Kit removed." : "The kit could not be removed.", Toast.LENGTH_LONG).show();
-                        afterPnkImported();
-                    });
-                }, "pnk-remove").start())));
-        PUi.add(c, rm, 12, PUi.wrap());
-        PUi.add(box, c, gap());
-        explain(c, () -> show(start("pnk", "build", ".pnk kit", what + ". Remove kit deletes it; the next build is made without it.", null),
-                keys(new String[] {"A", "Remove kit"}, new String[] {"B", "Back"})));
-    }
-
     private void afterPnkImported() {
         Runnable pageAgain = again != null ? again : GamePage.again();
         if (pageAgain != null && !a.isFinishing() && !a.isDestroyed()) {
@@ -1346,24 +1296,6 @@ public final class GameSheet {
         }
     }
 
-    /** Feed status row in the Build area: distinguishes Play-only, rebuild-required, and newer-app updates; never blocks the UI thread. */
-    private View pnkFeedRow(boolean building) {
-        PUi.Setting r = new PUi.Setting(a, "", "Kit update", null);
-        r.view.setMinimumHeight(PUi.dp(a, 48));
-        tile(r, "kit");
-        r.chevron(a);
-        View chevron = r.view.getChildAt(r.view.getChildCount() - 1);
-        chevron.setVisibility(View.GONE);
-        r.view.setVisibility(View.GONE);
-        dev.peanuts.build.PnkFeedClient.FeedEntry before = KitsUi.cachedEntry(titleId);
-        applyPnkFeedRow(r, chevron, before, building);
-        KitsUi.refreshFeedEntryAsync(a, titleId, entry -> {
-            if (!r.view.isAttachedToWindow()) return;
-            applyPnkFeedRow(r, chevron, entry, building);
-        });
-        return r.view;
-    }
-
     private static boolean feedEntryChanged(dev.peanuts.build.PnkFeedClient.FeedEntry oldEntry,
             dev.peanuts.build.PnkFeedClient.FeedEntry newEntry) {
         if (oldEntry == null && newEntry == null) return false;
@@ -1371,31 +1303,6 @@ public final class GameSheet {
         return !java.util.Objects.equals(oldEntry.version, newEntry.version)
                 || oldEntry.impact != newEntry.impact
                 || oldEntry.compatible != newEntry.compatible;
-    }
-
-    private void applyPnkFeedRow(PUi.Setting r, View chevron, dev.peanuts.build.PnkFeedClient.FeedEntry entry, boolean building) {
-        boolean showFresh = entry != null && entry.impact == dev.peanuts.build.PnkFeedClient.UpdateImpact.FRESH_INSTALL
-                && (title == null || title.status != LibraryScanner.Status.READY);
-        if (!KitsUi.pnkHasUpdateNotice(entry) && !showFresh) {
-            r.view.setVisibility(View.GONE);
-            r.view.setOnClickListener(null);
-            return;
-        }
-        String detail = KitsUi.pnkImpactDetail(entry), changes = KitsUi.pnkChanges(entry, entry.installedVersion);
-        r.value(changes.isEmpty() ? detail : detail + '\n' + changes);
-        boolean canDownload = !building && KitsUi.pnkCanDownload(entry);
-        if (canDownload) {
-            r.view.setEnabled(true);
-            r.view.setAlpha(1f);
-            chevron.setVisibility(View.VISIBLE);
-            r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> KitsUi.downloadPnkUpdate(a, entry, this::afterPnkImported)));
-        } else {
-            r.view.setEnabled(false);
-            r.view.setAlpha(0.5f);
-            chevron.setVisibility(View.GONE);
-            r.view.setOnClickListener(null);
-        }
-        r.view.setVisibility(View.VISIBLE);
     }
 
     private void explainLive() {

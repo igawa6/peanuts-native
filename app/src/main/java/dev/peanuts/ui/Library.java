@@ -3328,7 +3328,7 @@ public final class Library {
         if (remote) {
             SmallerApp.offer(a, ids, packs);   // the first start after an update from an app that carried the tables
             dev.peanuts.build.KitsAhead.library(a, ids, packs);   // a new game's kit comes now, the others with the daily check; the manifest once a start
-        }
+        } else dev.peanuts.build.KitsAhead.library(a, ids);
         dev.peanuts.build.KitsAhead.schedule(a);
         dev.peanuts.build.KitsAhead.syncFeedOnce(a, () -> {
             if (current == this && !a.isFinishing() && !a.isDestroyed()) kits();
@@ -3437,16 +3437,18 @@ public final class Library {
         return true;
     }
 
-    /** Sheet for a compatible .pnk feed update on a ready game: Update kit stages and opens capability review, Play now runs as built. */
+    /** A newer kit for a built game: what it changes, and the choice to take it and build, to play as it is, or to hear no more of this version */
     private void askPnkUpdate(Row r, dev.peanuts.build.PnkFeedClient.FeedEntry fe) {
-        AlertDialog.Builder d = new Sheet(a)
-                .setTitle("Kit update for " + r.name())
-                .setMessage(KitsUi.pnkImpactDetail(fe));
-        if (KitsUi.pnkCanDownload(fe)) {
-            d.setPositiveButton("Update kit", (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits));
-        }
-        d.setNegativeButton("Play now", (x, w) -> { if (r.game != null) play(r); else render(); });
-        d.show();
+        dev.peanuts.build.PnkFeedClient.KitVersion v = fe.newest();
+        if (fe.fromFile || v == null) { KitsUi.downloadPnkUpdate(a, fe, this::kits); return; }   // a file's kit is asked about first (KitAsk.signed)
+        new KitAsk(a, "kit", "New kit for " + r.name(), "Version " + v.version + " takes the place of " + fe.installedVersion)
+                .say("The game is built again with it, which keeps what did not change. You can go back at any time.").changes(fe, fe.installedVersion)
+                .show("Update", () -> KitsUi.downloadPnkUpdate(a, fe, () -> { kits(); if (r.title != null) resumeBuild(r.title); }),
+                        "Skip this version", () -> new Thread(() -> {
+                            dev.peanuts.build.PnkFeedClient.hold(a.getApplicationContext(), fe.titleId, v.version);
+                            UI.post(KitsUi::kitChanged);
+                        }, "kit-skip").start(),
+                        "Play now", () -> { if (r.game != null) play(r); else render(); });
     }
 
     /** Sheet for a compatible .pnk kit available in the feed for a game without a local profile yet. */

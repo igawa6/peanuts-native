@@ -15,7 +15,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
-import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -56,7 +55,7 @@ final class KitsUi {
     private static volatile Map<String, PnkFeedClient.FeedEntry> cachedEntries = Collections.emptyMap();
     private static volatile Map<String, Long> cachedAt = Collections.emptyMap();
     private static final Map<String, List<Consumer<PnkFeedClient.FeedEntry>>> inFlightEntries = new HashMap<>();
-    private static volatile PnkFeedClient.FeedSnapshot cachedSnapshot;
+    private static volatile PnkFeedClient.FeedSnapshot cachedSnapshot, lastFetched;   // lastFetched stays when a kit changes: only its time is read
     private static volatile int cachedInstalledCount = -1;
     private static volatile boolean cachedPendingMigration;
     private static volatile PnkTrust.TrustStatus cachedTrustStatus;
@@ -71,7 +70,7 @@ final class KitsUi {
     /** Whether the first-start kit feed prompt is currently on screen. */
     static boolean asking() { return promptActive; }
 
-    /** First-start kit feed prompt (shown at most once per process, never stacked over LayoutChoice or SmallerApp). */
+    /** The setup's last question, for an app that was set up before the setup asked it (shown at most once per process, never stacked over LayoutChoice or SmallerApp). */
     static void offerFeedOnFirstStart(Activity a) {
         if (a == null || a.isFinishing() || a.isDestroyed()) return;
         if (!PeanutsPrefs.setupDone(a)) return;
@@ -80,9 +79,9 @@ final class KitsUi {
         promptShownThisProcess = true;
         promptActive = true;
         new Sheet(a)
-                .setTitle("Game support and build kits")
-                .setMessage("Peanuts Native can check peanuts-kits over HTTPS for newly supported games and signed build kit updates without an app update. Kits are checked against the app's bundled root keys. If you leave this off, you can sync anytime with the sync button at the top right or turn it on later in Settings.")
-                .setPositiveButton("Allow kit feed", (d, w) -> {
+                .setTitle("Keep your games up to date?")
+                .setMessage("New games and fixes come as small build kits, without an app update: once a day on Wi-Fi, from peanuts-kits on GitHub. Every kit is signed, and the app asks before it changes a game.")
+                .setPositiveButton("Look for new kits", (d, w) -> {
                     PnkFeedClient.allowFeed(a, true);
                     KitsAhead.schedule(a);
                     updateSyncButtons();
@@ -254,7 +253,7 @@ final class KitsUi {
         PUi.Setting r = new PUi.Setting(a, "", "Build kits", null).chevron(a);
         r.value(cachedRowLine(a));
         r.view.setMinimumHeight(PUi.dp(a, 48));
-        r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> sheet(a, () -> r.value(cachedRowLine(a)))));
+        r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> { if (Kits.remote()) sheet(a, () -> r.value(cachedRowLine(a))); else KitsPage.open(a, false); }));
         if (!Kits.remote()) {
             refreshSummaryAsync(a, () -> {
                 if (r.view.isAttachedToWindow()) r.value(cachedRowLine(a));
@@ -266,19 +265,14 @@ final class KitsUi {
     /** In-memory row text (zero disk I/O or JSON parsing on the UI thread). */
     private static String cachedRowLine(Activity a) {
         if (!Kits.remote()) {
-            if (!PnkFeedClient.feedAllowed(a)) return "Off, nothing is downloaded";
             PnkFeedClient.FeedSnapshot snap = cachedSnapshot;
-            int installed = cachedInstalledCount;
-            if (snap == null && installed < 0) return "Checking feed status.";
-            int updates = 0;
-            if (snap != null) {
-                for (PnkFeedClient.FeedEntry e : snap.entries) {
-                    if (e.hasUpdate || e.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP) updates++;
-                }
-            }
-            if (updates > 0) return updates == 1 ? "1 kit update available" : updates + " kit updates available";
-            if (installed > 0) return installed == 1 ? "1 .pnk kit installed" : installed + " .pnk kits installed";
-            return snap != null && snap.feedSerial > 0 ? "Feed serial " + snap.feedSerial : "Feed on, not checked yet";
+            int updates = 0, signed = 0;
+            if (snap != null) for (PnkFeedClient.FeedEntry e : snap.entries)
+                if (e.hasUpdate && GameSheet.titleOf(e.titleId) != null) { if (e.fromFile) signed++; else updates++; }
+            String s = updates == 0 ? "" : updates == 1 ? "1 update" : updates + " updates";
+            if (signed > 0) s += (s.isEmpty() ? "" : ", and ") + (signed == 1 ? "a signed kit for a file of yours" : signed + " signed kits for files of yours");
+            if (!s.isEmpty()) return s;
+            return PnkFeedClient.feedAllowed(a) ? "What builds your games, up to date" : "What builds your games. New ones are not looked for";
         }
         if (!Kits.allowed(a)) return "Off, nothing is downloaded";
         String m = PeanutsPrefs.kitsAhead(a);
@@ -323,6 +317,7 @@ final class KitsUi {
         }
         synchronized (CACHE_LOCK) {
             cachedSnapshot = snap;
+            lastFetched = snap;
             cachedEntries = Collections.unmodifiableMap(nextEntries);
             cachedAt = Collections.unmodifiableMap(nextAt);
         }
@@ -437,6 +432,7 @@ final class KitsUi {
             String app = appFor(e);
             return app == null ? "Needs newer app" : "Needs app " + app;
         }
+        if (e.fromFile && e.hasUpdate) return "The signed kit is here";
         switch (e.impact) {
             case PLAY_ONLY:
             case META_ONLY:
@@ -459,6 +455,7 @@ final class KitsUi {
             String app = appFor(e);
             return app == null ? "Requires a newer app version." : "Requires app version " + app + " or newer.";
         }
+        if (e.fromFile && e.hasUpdate) return "You use a kit from a file. The signed one is here now.";
         switch (e.impact) {
             case PLAY_ONLY:
                 return ver + " is ready. No rebuild required.";
@@ -477,35 +474,17 @@ final class KitsUi {
         }
     }
 
-    /** That a newer kit waits for a newer app while the game keeps the one it has, or null */
-    static String pnkWaiting(PnkFeedClient.FeedEntry e) {
-        if (e == null || !e.compatible || e.waiting() == null) return null;
-        String app = appFor(e);
-        return "Version " + e.waiting().version + " comes with " + (app == null ? "a newer app." : "Peanuts Native " + app + ".")
-                + " Until then the game keeps working with the kit it has.";
-    }
-
     /** The release the waiting version needs, or null when the feed does not say */
     private static String appFor(PnkFeedClient.FeedEntry e) {
         PnkFeedClient.KitVersion w = e.waiting();
         return w == null || w.minAppVersion == null || w.minAppVersion.isEmpty() ? null : w.minAppVersion;
     }
 
-    /** What the kit's versions after `installed` changed, up to the newest this app can use, one line each; empty when there is nothing to say */
-    static String pnkChanges(PnkFeedClient.FeedEntry e, String installed) {
-        StringBuilder b = new StringBuilder();
-        if (e != null) for (PnkFeedClient.KitVersion v : e.versions) {
-            if (dev.peanuts.build.PnkStore.compareVersions(v.version, e.version) > 0) continue;
-            if (installed != null && dev.peanuts.build.PnkStore.compareVersions(v.version, installed) <= 0) break;   // newest first
-            for (KitNotes.Note n : v.notes) b.append(b.length() > 0 ? "\n" : "").append(n.text);
-        }
-        return b.toString();
-    }
-
-    /** Downloads a compatible .pnk feed entry to staging off the UI thread, then hands it to KitImportUi / PnkCapabilitySheet. */
+    /** Takes the newest signed kit this app can use, with its progress in a dialog; afterInstalled runs once it is in place */
     static void downloadPnkUpdate(Activity a, PnkFeedClient.FeedEntry entry, Runnable afterInstalled) {
         if (a == null || entry == null) return;
-        if (!entry.compatible || entry.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP) {
+        PnkFeedClient.KitVersion v = entry.newest();
+        if (!entry.compatible || v == null) {
             new Sheet(a).setTitle("Newer app required")
                     .setMessage(pnkImpactDetail(entry))
                     .setPositiveButton("OK", null)
@@ -513,68 +492,57 @@ final class KitsUi {
             return;
         }
         if (!pnkCanDownload(entry)) return;
-        AtomicBoolean cancelled = new AtomicBoolean(false);
-        android.app.AlertDialog d = new Sheet(a)
-                .setTitle("Downloading kit")
-                .setMessage("Preparing " + entry.name + " " + entry.version + ".")
-                .setNegativeButton("Cancel", (x, w) -> cancelled.set(true))
-                .setOnCancelListener(x -> cancelled.set(true))
-                .show();
-        Context app = a.getApplicationContext();
-        new Thread(() -> {
-            File staged;
-            try {
-                staged = PnkFeedClient.fetchKitToStage(app, entry, new PnkFeedClient.Progress() {
-                    @Override public void at(long done, long total) {
-                        a.runOnUiThread(() -> {
-                            if (a.isFinishing() || a.isDestroyed() || !d.isShowing()) return;
-                            String msg = total > 0
-                                    ? BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total)
-                                    : BuildLogBundle.size(done) + " downloaded";
-                            Sheet.message(d, entry.name + " " + entry.version + ": " + msg);
-                        });
-                    }
-
-                    @Override public boolean stopped() {
-                        return cancelled.get();
-                    }
-                });
-            } catch (IOException | RuntimeException e) {
-                String reason = e.getMessage() == null ? "Download failed." : e.getMessage();
-                a.runOnUiThread(() -> {
-                    if (a.isFinishing() || a.isDestroyed()) return;
-                    safeDismiss(a, d);
-                    if (cancelled.get()) return;
-                    Feel.refused(a);
-                    new Sheet(a).setTitle("Kit download failed")
-                            .setMessage(reason)
-                            .setPositiveButton("OK", null)
-                            .show();
-                });
+        if (entry.fromFile) {   // the player's own file is in use: it never goes without a question
+            KitShelf.Item i = new KitShelf.Item(false, entry.titleId, entry.name, true);
+            i.entry = entry;
+            i.have = entry.installedVersion;
+            i.next = v.version;
+            i.state = KitShelf.State.SIGNED;
+            KitAsk.signed(a, i, afterInstalled);
+            return;
+        }
+        String key = "k:" + entry.titleId;
+        Sheet.Body box = new Sheet.Body(a);
+        box.group(PUi.small(a, entry.name + ", build kit " + v.version));
+        TextView line = box.text("");
+        android.widget.ProgressBar bar = Strip.card(a);
+        bar.setMax(1000);
+        box.add(bar, 10);
+        android.app.AlertDialog d = new Sheet(a).icon("kit").setTitle("Getting the kit").setView(box)
+                .setNegativeButton("Cancel", (x, w) -> { KitWork.Step s = KitWork.of(key); if (s != null) s.stop = true; }).show();
+        d.setCanceledOnTouchOutside(false);
+        Runnable tick = () -> {
+            KitWork.Step s = KitWork.of(key);
+            if (s == null) { safeDismiss(a, d); return; }   // another place had asked for the same kit, and it is in place
+            if (!s.runs()) return;
+            line.setText(s.waiting ? "Next in line" : s.checking ? "Checking the signature" : "Downloading, " + BuildLogBundle.size(s.done) + " of " + BuildLogBundle.size(Math.max(s.total, v.sizeBytes)));
+            bar.setProgress(s.permille());
+        };
+        KitWork.listen(tick);
+        d.setOnDismissListener(x -> KitWork.unlisten(tick));
+        KitWork.kit(a, entry.titleId, v, e -> {
+            if (a.isFinishing() || a.isDestroyed()) return;
+            safeDismiss(a, d);
+            if (e instanceof KitWork.Stopped) return;
+            if (e != null) {
+                Feel.refused(a);
+                new Sheet(a).setTitle("Kit download failed").setMessage(KitWork.words(e)).setPositiveButton("OK", null).show();
                 return;
             }
-            if (cancelled.get() || a.isFinishing() || a.isDestroyed()) {
-                PnkStore.deleteQuietly(staged);
-                a.runOnUiThread(() -> {
-                    if (a.isFinishing() || a.isDestroyed()) return;
-                    safeDismiss(a, d);
-                });
-                return;
-            }
-            a.runOnUiThread(() -> {
-                if (a.isFinishing() || a.isDestroyed() || cancelled.get()) {
-                    safeDismiss(a, d);
-                    new Thread(() -> PnkStore.deleteQuietly(staged), "pnk-cleanup").start();
-                    return;
-                }
-                safeDismiss(a, d);
-                KitImportUi.presentStagedPnk(a, staged, entry.titleId, () -> {
-                    invalidateFeedCache();
-                    if (afterInstalled != null) afterInstalled.run();
-                }, null);
-            });
-        }, "pnk-dl").start();
+            Feel.accepted(a);
+            Library.rescan(a, () -> { if (!a.isFinishing() && !a.isDestroyed() && afterInstalled != null) afterInstalled.run(); });
+        });
+        tick.run();
     }
+
+    /** A game's kit was installed, removed or changed: what was read of the feed is read again, and Home with it */
+    static void kitChanged() {
+        invalidateFeedCache();
+        Library.kitsChanged();
+    }
+
+    /** When the feed was fetched last, 0 for never */
+    static long fetchedAt() { PnkFeedClient.FeedSnapshot s = lastFetched; return s == null ? 0 : s.fetchedAtMs; }
 
     /**
      * The game sheet's row (GameSheet): which build kit the game builds with and, when its pack was built with an older one, that a newer one is there;
@@ -1129,7 +1097,7 @@ final class KitsUi {
      * The download as it is: the kits on the phone of the kits wanted, their megabytes, the game whose kit downloads now. Hide leaves it running (Build kits
      * shows it again while it runs), Cancel stops it. At its end what came, or what stopped it and the way on. after: when it closes
      */
-    private static void progress(Activity a, Runnable after) {
+    static void progress(Activity a, Runnable after) {
         if (shown != null && shown.isShowing() && shown.getWindow().getDecorView().isAttachedToWindow()) return;   // (not one of an activity Android made again)
         Sheet.Body box = new Sheet.Body(a);
         TextView head = box.text("");
@@ -1179,6 +1147,10 @@ final class KitsUi {
                     case STOPPED:
                         head.setText("Stopped. " + here + " The one that was downloading was not kept.");
                         button(yes, "Go on", again); button(no, "Close", d::dismiss);
+                        break;
+                    case SPACE:
+                        head.setText("Not enough space: the kits need " + BuildLogBundle.size(t.ofBytes - t.haveBytes) + " more. " + here);
+                        button(yes, "Close", d::dismiss); button(no, null, null);
                         break;
                     case OFF:
                         head.setText("Download build kits is off, so nothing is downloaded.");
