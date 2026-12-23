@@ -194,6 +194,7 @@ Without internet on the phone, tap **Use a kit file…**: it names the file to d
 | "This app version's shader maker does not match the rest of the app, so Retry will not help." | Install the newest release of the app, or report it. |
 | "This app version is missing a file it needs for this game. Install the app again, then tap Retry." | Install the app again, then tap **Retry**. |
 | "The app crashed while importing …'s game files, so the queue went on without it. What the import wrote was deleted." | Tap **Retry**. If it crashes again, report it with the build log. |
+| "This app version cannot use the .pnk kit installed for this game." | The app or its build kit for the game was updated and the `.pnk` kit was not, or the kit was made for another app version. Import a `.pnk` file made for this app version (Settings › App › Build kits › **Import .pnk file**), or tap **Remove kit** on the game's page. Then build the game again. |
 | "The build stopped because of a problem in the app. Tap Retry. If it stops again, share the build log with a bug report." | Tap **Retry**; if it stops again, report it. |
 
 ## What to send

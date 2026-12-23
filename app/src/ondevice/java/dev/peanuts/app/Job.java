@@ -196,6 +196,15 @@ final class Job {
         return !"done".equals(state()) && Outputs.complete(split, true) && !splitComplete();
     }
 
+    /**
+     * Every step after the check of the game files again, with the shaders from this job's own library: the job's .pnk kit was refused, so the kit the game gets
+     * next is another one, and a step kept from the pack (adopt) would mix the old kit's tables into its build. Not for a build with mods (reuseShaders)
+     */
+    synchronized void startOver() {
+        for (int i = REWRITE; i < STEPS.length; i++) stepState(STEPS[i], "pending");
+        o.remove("shader_cache");
+    }
+
     /** Starts the chain's steps over with this APK's versions; the caller deletes their outputs */
     synchronized void resetChainSteps() throws JSONException {
         // Direct NSP/XCI splits could already include DLC; older NUP and folder splits must be redone.

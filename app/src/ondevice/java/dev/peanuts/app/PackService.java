@@ -822,6 +822,11 @@ public final class PackService extends Service {
             stepLog(j, "not started: " + e.getMessage());
             j.fail(new PrepareText.Failure(e.getMessage(), "", PrepareText.FIX_RETRY));
             save(j, true);
+        } catch (dev.peanuts.build.PnkStore.KitRefused e) {   // the installed .pnk kit does not fit this app version: replace or remove it, which "a problem in the app" did not say
+            stepLog(j, "not started: " + e.getMessage());
+            j.fail(PrepareText.kitRefused(Job.STEP_TEXT[j.current()], e.getMessage()));
+            if (j.modArgs().isEmpty()) j.startOver();   // Retry comes after the kit was replaced or removed
+            save(j, true);
         } catch (Exception e) {
             Log.e(TAG, "job", e);
             j.fail(PrepareText.crashed(Job.STEP_TEXT[j.current()], String.valueOf(e)));

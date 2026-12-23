@@ -591,6 +591,7 @@ final class Prepare {
             }
             if (state.equals("failed")) {
                 String err = o.optString("error"), detail = o.optString("error_detail");
+                log("prepare: the modded build's job failed at " + step + ": " + err + (detail.isEmpty() ? "" : " (" + detail.replace('\n', ' ') + ")"));   // as a build's: the message alone has no reason
                 throw new BuildListener.Failure(dev.peanuts.app.PrepareText.failureSummary(STEP_TEXT[si], err, detail) + "\n" + MODS_AGAIN,
                         BuildWatch.full(err, detail) ? BuildListener.OUT_OF_SPACE : BuildListener.TOOL_STOPPED);   // a full disk, as a build's
             }

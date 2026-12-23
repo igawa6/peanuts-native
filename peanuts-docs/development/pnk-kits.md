@@ -38,6 +38,11 @@ it, kept beside as `<title ID>.pnk-base`:
   control character but tab and line ends, and only `profile/` may hold a `game.tsv` or `patches.tsv`; a shader set and the seeds place only
   their known file names. Any other
   is refused at import (`Kits.pnkCodeProblem`) and again at the build. A `.py` file anywhere is refused.
+- An app update or a newer build kit can change the game's own rows under a kit that was fine at import. The build then stops with
+  `PnkStore.KitRefused`: the card says to import a matching kit or remove this one (`PrepareText.kitRefused`), the build log has the check's
+  reason, and a Retry makes the game's code, shaders and pack again (`Job.startOver`; a build with mods keeps using the game's own shaders).
+  A kit whose shader sets this app cannot read (more than one without `[builds]`, a shader mode it does not know, a split map with a part
+  missing) stops the build the same way.
 - Not placed: the kit's compiled `profile.bin`, `runtime.toml`, `patches.toml` and `anchors.toml`. Nothing in the packer or the host reads them,
   so of the capabilities a kit asks for only its game settings (`runtime_tuning`) do anything, and the sheet says so.
 
