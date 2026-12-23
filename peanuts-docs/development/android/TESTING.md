@@ -276,6 +276,8 @@ tools/nxctl.sh env DM_VK_DRAW=0          # draws off from the next frame; env DM
 tools/nxctl.sh capture 30                # one line per frame: ms, draws, passes, barriers, clears / copies, submissions, recording ms, GPU ms
 tools/nxctl.sh screenshot shot.png       # the next game frame (the window texture, before the present scales it) → ./shot.png
 tools/nxctl.sh stats                     # the last 60 frames' averages, fps, placed memory, the switches set live
+tools/nxctl.sh texlist storage           # the live images, one line each (serial, size, formats, storage, layout); storage: those the game's CPU wrote or loaded
+tools/nxctl.sh env DM_VK_IMG_DUMP=serial:1234  # then screenshot: that image's level 0, raw, as imgdump-<serial>-<w>x<h>-vk<format>.bin beside it
 tools/nxctl.sh fps 30                    # the frame rate cap, as the in-game panel sets it (0 = the game's own)
 tools/nxctl.sh A~0.2                     # any other DM_CTL line: a press, dump, ...
 tools/nxctl.sh log 40                    # the run's last log lines (nothing sent)

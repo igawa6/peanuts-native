@@ -5,6 +5,7 @@
 #   nxctl.sh capture 30             one log line per frame for the next 30 frames
 #   nxctl.sh screenshot [file.png]  the next game frame as a PNG; pulled to file.png (default ./ctl-shot-<frame>.png)
 #   nxctl.sh stats                  averages of the last 60 frames, the switches set live
+#   nxctl.sh texlist [filter]       the live images, one line each (filter: all, storage, <w>x<h>, an NVN format 0x..)
 #   nxctl.sh dump                   any other DM_CTL line as it is (key presses "A~0.2", "dump", ...)
 #   nxctl.sh log [n]                the last n (40) lines of the run's log, nothing sent
 # NX_SERIAL (default: adb's, ANDROID_SERIAL or the only phone) picks the phone, NX_PKG (default dev.nxnative.android) the app, NX_WAIT (default 3) the seconds to wait for the answer.
@@ -13,7 +14,7 @@ PKG=${NX_PKG:-dev.nxnative.android}
 WAIT=${NX_WAIT:-3}
 FILES=/sdcard/Android/data/$PKG/files
 A="adb${NX_SERIAL:+ -s $NX_SERIAL}"
-[ $# -ge 1 ] || { sed -n '2,10p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,11p' "$0"; exit 2; }
 
 newest_log() { $A shell "ls -t $FILES/logs/*.log 2>/dev/null | head -1" | tr -d '\r'; }
 LOG=$(newest_log)
@@ -33,7 +34,7 @@ t=0; got=0
 while [ "$t" -lt $((WAIT * 4 + want / 6)) ]; do
     sleep 0.25; t=$((t + 1))
     out=$($A shell "tail -n +$((n0 + 1)) '$LOG'" | tr -d '\r' | grep -E '\[vk\] ctl:|DM_CTL|\[RED\]|new swapchain' || true)
-    got=$(printf '%s' "$out" | grep -c 'ctl: \(env .* applied\|capture done\|stats at\|screenshot of frame\|screenshot:\)\|DM_CTL: press\|DM_CTL: env' || true)
+    got=$(printf '%s' "$out" | grep -c 'ctl: \(env .* applied\|capture done\|stats at\|screenshot of frame\|screenshot:\|texlist: [0-9]* images\)\|DM_CTL: press\|DM_CTL: env' || true)
     [ "$got" -ge 1 ] && { [ "$1" != capture ] || printf '%s' "$out" | grep -q 'capture done'; } && break
 done
 printf '%s\n' "${out:-(no answer in the log yet: nxctl.sh log)}"
