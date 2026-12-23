@@ -83,6 +83,8 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_nvn_shpcache
 # #807, empty-pool command memory grants
 	$(B)/t_nvn_cmdarena
+# The records of a command list a submit reads, by the recorder's index (nvn_cmdindex.h)
+	$(B)/t_nvn_cmdindex
 # program keys by serial
 	$(B)/t_nvn_progkeys
 # A BindProgram record's own copy of the program and its keys (nvn_progsnap.h)
@@ -616,6 +618,10 @@ run: $(B)/t_nvn_shpcache
 $(B)/t_nvn_cmdarena: t_nvn_cmdarena.c ../../gfx/nvn/nvn_cmdarena.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_cmdarena.c
 run: $(B)/t_nvn_cmdarena
+# the submit's index of a command list (nvn_cmdindex.h; nvn_cmdmem.c cmd_index_note, vka_worker.c fence_syncs)
+$(B)/t_nvn_cmdindex: t_nvn_cmdindex.c ../../gfx/nvn/nvn_cmdindex.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_cmdindex.c -lpthread
+run: $(B)/t_nvn_cmdindex
 # a program's stage keys found by its serial, so a copy of the program object finds them (nvn_progkeys.h; nvn_program.c "Programs")
 $(B)/t_nvn_progkeys: t_nvn_progkeys.c ../../gfx/nvn/nvn_progkeys.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_progkeys.c

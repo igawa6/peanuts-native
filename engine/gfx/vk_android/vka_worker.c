@@ -21,6 +21,7 @@
 #include "vka_qsched.h"
 #include "vka_cmdhandle.h"
 #include "../nvn/nvn_gpu.h"
+#include "../nvn/nvn_cmdindex.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -372,27 +373,53 @@ static void push(const job_t *j) {
 
 // Syncs fenced inside the submission's command lists (OP_FENCE_SYNC), given the submission's fence now: the lists are walked as exec walks them (jumps, calls). On the
 // way, each WAIT_SYNC record's sync as it stands at that point (a fence earlier in the same submission included): what the replay's wait looks at (vka_qsched.h qs_wait_sync)
+// The recorder's index names those records of a list it holds (nvn_cmdindex.h; DM_VK_SUBMIT_INDEX=0: every list is read whole). CALLs are followed in order, up to AHEAD at a time:
+// a frame may call thousands of lists, so what the index has on each is asked for from memory before the first of them is looked up
+enum { AHEAD = 16 };
+typedef struct { const uint8_t *t[AHEAD]; int n, index; } calls_t;
+static void fence_syncs(const uint8_t *p, uint64_t fence, int depth, job_t *j, int *cap);
+static void follow_calls(calls_t *c, uint64_t fence, int depth, job_t *j, int *cap) {
+    int n = c->n; c->n = 0;
+    if (c->index) { int k = 0; for (int i = 0; i < n; i++) if (!nvn_cmd_index_empty(c->t[i])) { nvn_cmd_index_ahead(c->t[i], 1); c->t[k++] = c->t[i]; } n = k; }
+    for (int i = 0; i < n; i++) fence_syncs(c->t[i], fence, depth + 1, j, cap);
+}
+static void sync_rec(const uint8_t *p, uint32_t op, uint64_t fence, int depth, job_t *j, int *cap, calls_t *c) {
+    const void *a = p + 8;
+    if (op == OP_CALL) { uint64_t t; memcpy(&t, a, 8);
+        if (vka_cmd_bad((const void *)(uintptr_t)t)) { VRED_ONCE("submit: a CALL to %p, which names no record: not followed", (const void *)(uintptr_t)t); return; }
+        if (depth >= 16) return;
+        if (c->n == AHEAD) follow_calls(c, fence, depth, j, cap);
+        c->t[c->n++] = (const uint8_t *)(uintptr_t)t; if (c->index) nvn_cmd_index_ahead((const uint8_t *)(uintptr_t)t, 0);
+        return; }
+    if (op != OP_FENCE_SYNC && op != OP_WAIT_SYNC && op != OP_WAIT_EVENT && op != OP_SIGNAL_EVENT) return;
+    if (c->n) follow_calls(c, fence, depth, j, cap);   // the lists called before this record come first
+    if (op == OP_FENCE_SYNC) { sync_t *s; memcpy(&s, a, 8); s->fence = fence; s->fenced = 1; }
+    if (op == OP_WAIT_SYNC && j) {
+        const sync_t *s; memcpy(&s, a, 8);
+        if (j->nws == *cap) { *cap = *cap ? 2 * *cap : 8; j->ws = realloc(j->ws, (size_t)*cap * sizeof *j->ws); }
+        j->ws[j->nws++] = (qs_wsnap){p, s && s->fenced ? s->fence : 0};
+        if (!j->w0done) { j->w0done = 1; j->w0kind = 2; j->w0fence = j->ws[j->nws - 1].fence; }
+    }
+    if (op == OP_WAIT_EVENT && j && !j->w0done) { p_wait_event w; memcpy(&w, a, sizeof w); j->w0done = 1; if (w.val) { j->w0kind = 1; j->w0word = w.val; j->w0mode = w.mode; j->w0value = w.value; } }
+    if (op == OP_SIGNAL_EVENT && j) j->w0done = 1;   // a wait after a signal of its own: another queue may wait for that signal, so it is cut at the wait instead
+}
 static void fence_syncs(const uint8_t *p, uint64_t fence, int depth, job_t *j, int *cap) {
+    nvn_cix x; calls_t c; c.n = 0; c.index = VKA_ENV("DM_VK_SUBMIT_INDEX", 1) != 0;
+    if (c.index && nvn_cmd_index(p, &x)) {
+        for (uint32_t i = 0; i + (x.more != 0) < x.n; i++) { op_hdr h; memcpy(&h, x.at[i], sizeof h); sync_rec(x.at[i], h.op, fence, depth, j, cap, &c); }
+        if (!x.more) { if (c.n) follow_calls(&c, fence, depth, j, cap); return; }
+        p = x.at[x.n - 1];   // more than the index holds: the list is read on from the last one
+    }
     for (;;) {
         op_hdr h; memcpy(&h, p, sizeof h);
         const void *a = p + 8;
-        if (h.op == OP_END) return;
-        if (h.op == OP_JUMP) { memcpy(&p, a, 8); if (vka_cmd_bad(p)) { VRED_ONCE("submit: a JUMP to %p, which names no record: the list ends there", (const void *)p); return; } continue; }
-        if (h.op == OP_CALL) { uint64_t t; memcpy(&t, a, 8);
-            if (vka_cmd_bad((const void *)(uintptr_t)t)) VRED_ONCE("submit: a CALL to %p, which names no record: not followed", (const void *)(uintptr_t)t);
-            else if (depth < 16) fence_syncs((const uint8_t *)(uintptr_t)t, fence, depth + 1, j, cap); }
-        if (h.op == OP_FENCE_SYNC) { sync_t *s; memcpy(&s, a, 8); s->fence = fence; s->fenced = 1; }
-        if (h.op == OP_WAIT_SYNC && j) {
-            const sync_t *s; memcpy(&s, a, 8);
-            if (j->nws == *cap) { *cap = *cap ? 2 * *cap : 8; j->ws = realloc(j->ws, (size_t)*cap * sizeof *j->ws); }
-            j->ws[j->nws++] = (qs_wsnap){p, s && s->fenced ? s->fence : 0};
-            if (!j->w0done) { j->w0done = 1; j->w0kind = 2; j->w0fence = j->ws[j->nws - 1].fence; }
-        }
-        if (h.op == OP_WAIT_EVENT && j && !j->w0done) { p_wait_event w; memcpy(&w, a, sizeof w); j->w0done = 1; if (w.val) { j->w0kind = 1; j->w0word = w.val; j->w0mode = w.mode; j->w0value = w.value; } }
-        if (h.op == OP_SIGNAL_EVENT && j) j->w0done = 1;   // a wait after a signal of its own: another queue may wait for that signal, so it is cut at the wait instead
-        if (h.size < 8) return;
+        if (h.op == OP_END) break;
+        if (h.op == OP_JUMP) { memcpy(&p, a, 8); if (vka_cmd_bad(p)) { VRED_ONCE("submit: a JUMP to %p, which names no record: the list ends there", (const void *)p); break; } continue; }
+        sync_rec(p, h.op, fence, depth, j, cap, &c);
+        if (h.size < 8) break;
         p += h.size;
     }
+    if (c.n) follow_calls(&c, fence, depth, j, cap);
 }
 
 // ---------- The gpb_* calls of the host's submit (nvn_present.c nvnQueueSubmitCommands) and present ----------
