@@ -17,6 +17,7 @@ dependencies = [
  "jni-sys",
  "pnk",
  "pnk-format",
+ "pnk-profile",
  "serde_json",
 ]
 

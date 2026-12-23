@@ -4,6 +4,7 @@
 //! when it fails.
 
 pub mod feed;
+pub mod oldkit;
 pub mod trust;
 
 use std::ffi::CStr;
@@ -367,6 +368,23 @@ pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativeDiffKitImpa
         let path = Path::new(&pnk);
         let policy = trust::policy_for_kit_file(path)?;
         diff_kit_impact_files(path, Path::new(&cur), &policy)
+    })
+}
+
+/// `PnkNative.nativePnkFromFolder(dir, out)`
+///
+/// # Safety
+/// The JVM calls it, with the calling thread's JNIEnv and the arguments' local references.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativePnkFromFolder(
+    env: *mut JNIEnv,
+    _cls: jclass,
+    dir: jstring,
+    out: jstring,
+) -> jstring {
+    json_call(env, || {
+        let (dir, out) = unsafe { (rust_string(env, dir)?, rust_string(env, out)?) };
+        oldkit::pnk_from_folder(Path::new(&dir), Path::new(&out))
     })
 }
 
