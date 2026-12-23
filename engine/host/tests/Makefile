@@ -789,6 +789,14 @@ $(B)/t_android_tf: t_android_tf.c $(VKA)/vka_tf_spv.c $(VKA)/vka_tf.h $(VKA)/vka
 .PHONY: android-tf
 android-tf: $(B)/t_android_tf
 	$(B)/t_android_tf
+# transform feedback captures that share a render pass (vka_tf_batch.h, DM_VK_TF_BATCH): random captures run one by one and in batches must leave the same memory.
+# Built with run; android-tfbatch builds and runs it
+run: $(B)/t_android_tfbatch
+$(B)/t_android_tfbatch: t_android_tfbatch.c $(VKA)/vka_tf_batch.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_android_tfbatch.c
+.PHONY: android-tfbatch
+android-tfbatch: $(B)/t_android_tfbatch
+	$(B)/t_android_tfbatch
 # frame-generation pacing loop (vka_fg_pace.h + lsfg/lsfg_pacer.c): closed-loop FIFO + display-timing recovery from temporary slowdowns.
 # Built with run; android-fgpace builds and runs it
 run: $(B)/t_android_fgpace

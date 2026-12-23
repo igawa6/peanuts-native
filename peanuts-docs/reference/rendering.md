@@ -1213,6 +1213,14 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 
 - **Found on:** [Xenoblade Chronicles 3](../../games/010074F013262000/README.md#files-and-shaders): effect vertex and geometry programs use interleaved outputs, including eleven outputs in a 172-byte stream, and draw from saved feedback counts.
 
+### Each transform feedback capture has a render pass of its own (Android)
+
+- **Symptom:** (Android) a game that skins its characters with transform feedback loses GPU time to one small render pass and barrier for each captured mesh, also with `DM_VK_TF_DIRECT=1`.
+- **Cause:** every End closed the render pass, because its control buffer is written with a copy and a later draw may read what was captured. Pokémon Legends: Z-A captures 154 meshes a frame in a busy street, each with a 1920x1080 target bound, and records nothing but state between them.
+- **Fix:** `DM_VK_TF_BATCH=1` (live, default 0, only captures that `DM_VK_TF_DIRECT=1` writes in place) keeps the pass open from one capture to the next and writes the control buffers after it (`vka_tf.c`, `vka_tf_batch.h`). The pass ends first when a capture reads or writes what the batch wrote, writes what it reads, or meets a waiting control buffer, and before any command that is not a capture or state (`vka_exec.c` `tf_batch_keeps`). A capture that reads textures, images, raw global memory, a virtual pool or a storage buffer bound past its declared size shares no pass.
+- **Check:** `engine/host/tests/t_android_tfbatch.c` runs random captures one by one and in batches and compares the memory. The log line `transform feedback batches:` counts captures, passes and what ended them.
+- **Found on:** [Pokémon Legends: Z-A](../../games/0100F43008C44000/README.md).
+
 ### Geometry-shader draws encoded a run at a time
 
 - **Symptom:** a scene drawn with a geometry shader per mesh runs at 5 to 15 fps on the Mac, with the submitting thread or the GPU taking most of the frame.

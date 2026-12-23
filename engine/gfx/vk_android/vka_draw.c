@@ -3141,10 +3141,38 @@ DRAW_STEP void draw_bind_log(draw_st *c) {
                      x->binding, x->elem, x->what, x->desc, x->dim, x->flags, x->tid, x->sid, (unsigned long long)x->addr, (unsigned long long)x->size, why); }
     }
 }
+// What a capturing draw (vertex stage only, not indexed) reads from guest memory, for vka_tf_join: its uniform and read-only storage buffers and the vertices it fetches.
+// Textures, images, raw global memory, memory behind a virtual pool and a storage buffer whose reads the declared size does not bound (DM_VK_SB_UNBOUNDED binds its whole
+// placed run) are not followed: such a capture shares no pass
+static int tf_join(const vka_dstate *d, const p_draw *dw) {
+    tfb_rg in[TFB_DIN]; int n = 0;
+    if (!dw || g_wk.n[0] < 0 || (g_wk.pool[0] & VKA_POOL_READS)) return vka_tf_join(NULL, -1);
+    for (int i = 0; i < g_wk.n[0]; i++) {
+        const vka_res *r = &g_wk.r[0][i];
+        if (r->what == VKA_R_NULL || r->what == VKA_R_C1 || r->what == VKA_R_SUPPORT || r->what == VKA_R_DRV) continue;
+        int ub = r->desc == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        if (r->what != VKA_R_BUF || (r->flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC)) || (!ub && (!r->size || VKA_ENV("DM_VK_SB_UNBOUNDED", 1))) || n == TFB_DIN) return vka_tf_join(NULL, -1);
+        in[n++] = (tfb_rg){r->addr, r->addr + (r->size ? r->size : 65536)};
+    }
+    for (int s = 0; s < 16; s++) {
+        uint64_t end = 0, a = d->vbuf[s].address, size = d->vbuf[s].size, last = (uint64_t)(dw->first > 0 ? dw->first : 0) + (uint64_t)(dw->count > 0 ? dw->count : 0);
+        for (int k = 0; k < d->nattr && k < 16; k++) if (d->attr[k].stream == s) {   // each attribute's last fetch, 16 bytes at most
+            uint64_t e = d->attr[k].offset + (uint64_t)d->stream[s].stride * last + 16;
+            if (e > end) end = e;
+        }
+        if (!end || !a) continue;
+        if (d->stream[s].divisor || dw->first < 0 || (size && end > size)) end = size;
+        if (!end || n == TFB_DIN) return vka_tf_join(NULL, -1);
+        in[n++] = (tfb_rg){a, a + end};
+    }
+    for (int i = 0; i < n; i++) { VkBuffer b; VkDeviceSize o; if (in[i].hi < in[i].lo || !vka_addr_run(in[i].lo, 1, &b, &o)) return vka_tf_join(NULL, -1); }
+    return vka_tf_join(in, n);
+}
 // The images the draw first uses, the hazards that end the open pass, then the pass over the bound targets; 0 = not drawn
 DRAW_STEP int draw_pass_prepare(draw_st *c) {
     vka_dstate *d = c->d; const p_set_rt *rt = c->rt; int has_rt = c->has_rt; const p_scissor *sc = c->sc; int has_sc = c->has_sc; const p_draw *dw = c->dw; const p_draw_idx *di = c->di; vka_shader **sh = c->sh; int mesh = c->mesh; uint32_t mdi_n = c->mdi_n; uint32_t mdi_st = c->mdi_st;
     vktb_memo_reset(&g_tig);   // this draw's answers (tbuf_img_gpu)
+    if (c->tfc ? tf_join(d, dw) : vka_tf_batch) vka_rp_end();   // captures share a pass with captures only, and only those whose memory is apart (vka_tf_batch.h)
     // BC alias writes a sampled texture needs are copied before the draw (PR #824)
     int images_pending = make_images(d, sh, 1);
     if (images_pending || vka_tex_bc_sync_any_pending()) {
