@@ -532,6 +532,7 @@ DM_VK_RC_LOG	developer	Diagnostics			text			both
 DM_VK_RC_QUERY_MEM	developer	Diagnostics			text			both						
 DM_VK_RD_GW	developer	Graphics			text			both						
 DM_VK_READBACK_LOG	developer	Diagnostics			text			both						
+DM_VK_RECT_UV	developer	Graphics			text			both						
 DM_VK_RED_REPEAT	developer	Graphics			text			both						
 DM_VK_RELEASE_PART	developer	Graphics			text			both						
 DM_VK_REMAP_SPV	internal	Diagnostics			text			both						test harness

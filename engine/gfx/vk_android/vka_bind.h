@@ -88,5 +88,6 @@ uint64_t vka_c2_handle(const vka_bstate *s, int nvn_stage, unsigned off);
 uint64_t vka_tex_slot(const vka_bstate *s, int nvn_stage, unsigned reg);
 // Ryujinx's support buffer (SupportBuffer.cs: 1,392 bytes): word 0 the alpha test reference (float bits, DMSH_VK_SPEC_ALPHA_FUNC), zeros, render_scale floats at 192 + 16 i set to 1.0
 #define VKA_SUPPORT_SIZE 2048
+#define VKA_SUPPORT_RECT_OFF 1920   // 4 x uint32_t bitmask: bit (binding - support_binding) = NVN_TEXTURE_TARGET_RECTANGLE
 // The support buffer's contents; n bytes
 void vka_support_fill(uint8_t *d, size_t n);

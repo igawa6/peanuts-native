@@ -104,4 +104,9 @@ typedef struct { size_t nwords; int lowered; char why[160]; } vka_addr64_res;
 uint32_t *vka_spv_lower_addr64(vka_addr64_res *lo, const uint32_t *spv, size_t nspv);
 // Whether every module made goes through vka_spv_lower_addr64: sw the DM_VK_I64_ADDR_LOWER value (-1 unset, 0 off, else on), has_int64 the device's shaderInt64
 static inline int vka_spv_addr64_wanted(int sw, int has_int64) { return sw < 0 ? !has_int64 : sw != 0; }
+// NVN_TEXTURE_TARGET_RECTANGLE runtime UV normalization (vka_spvpatch.c): wraps 2D OpImageSample{Implicit,Explicit}Lod on
+// bindings [support_binding, support_binding + 128) with a uniform bitmask check at VKA_SUPPORT_RECT_OFF (1920) inside
+// support_buffer; when the bound texture is a rectangle view, coordinates are divided by OpImageQuerySizeLod(img, 0).
+// Returns a malloc'd copy (*out_nw words, *sites rewritten), or NULL when untouched (err empty) or on error (err set).
+uint32_t *vka_spv_rect_uv(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);
 

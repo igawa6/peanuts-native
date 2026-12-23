@@ -1292,8 +1292,9 @@ static struct { int valid; vka_span s; uint64_t k[3]; uint8_t b[DMSH_DRV_SIZE]; 
 static struct { int valid; vka_gmem_gen_t gen; vka_span s; } g_gm;   // segment + sparse pair gen
 static struct { int valid; uint32_t ref; vka_span s; } g_sm_ref;   // the support buffer with the alpha test's reference (stage_writes)
 static struct { int valid, alpha; uint32_t ref; float rs0, v; vka_span s; } g_sm_rs;   // the support buffer with the resolution scale in it (rs_support), kept as g_sm_ref is
+static struct { int valid, alpha; uint32_t ref; float rs0, v; uint32_t mask[4]; vka_span s; } g_sm_rect;   // support buffer with NVN_TEXTURE_TARGET_RECTANGLE mask
 static int g_drv_memo = 1, g_drv_stamp = 1; static uint64_t g_dm_hit, g_dm_miss, g_dm_stamp;
-static void drv_memo_reset(void) { for (int st = 0; st < VKA_NSTAGE; st++) for (int b = 0; b < 3; b++) g_dm[st][b].valid = 0; g_gm.valid = 0; g_sm_ref.valid = 0; g_sm_rs.valid = 0; /* g_sm_rs */ g_drv_memo = VKA_ENV("DM_VK_DRV_MEMO", 1); g_drv_stamp = VKA_ENV("DM_VK_DRV_STAMP", 1); }
+static void drv_memo_reset(void) { for (int st = 0; st < VKA_NSTAGE; st++) for (int b = 0; b < 3; b++) g_dm[st][b].valid = 0; g_gm.valid = 0; g_sm_ref.valid = 0; g_sm_rs.valid = 0; g_sm_rect.valid = 0; /* g_sm_rs */ g_drv_memo = VKA_ENV("DM_VK_DRV_MEMO", 1); g_drv_stamp = VKA_ENV("DM_VK_DRV_STAMP", 1); }
 // What a graphics stage's segment is filled from (vka_bind.c vka_drv_fill), as stamps and values: c0 from the stage's storage buffers, the base instance and the sample
 // count; c2 from the stage's raw texture, sampler and image handles; the push bank from the pushed constants. The same
 // key as the memo's: the same bytes, so the draw binds the memo's span without filling the segment and comparing it (DM_VK_DRV_STAMP, live from the next submission,
@@ -1723,6 +1724,21 @@ static int csa_find(uint16_t binding, uint16_t elem, VkImageView *v, VkFormat *f
 
 static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const vka_res *r, int n, int pool, c0_at *c0) {
     int tbuf_gw = vka_tex_gw_tbuf_pending(0, UINT64_MAX);
+    uint32_t rect_mask[4] = {0, 0, 0, 0}; int rect_any = 0, sup_bind = -1;
+    if (VKA_ENV("DM_VK_RECT_UV", 1)) {
+        for (int i = 0; i < n; i++) if (r[i].what == VKA_R_SUPPORT) { sup_bind = r[i].binding; break; }
+        if (sup_bind >= 0) for (int i = 0; i < n; i++) {
+            if (r[i].what == VKA_R_TEX && r[i].tid > 0 && r[i].desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER &&
+                r[i].binding >= sup_bind && r[i].binding < sup_bind + 128 &&
+                vka_tex_id_target(r[i].tid) == NVN_TEXTURE_TARGET_RECTANGLE) {
+                unsigned rel = (unsigned)(r[i].binding - sup_bind);
+                rect_mask[rel >> 5] |= 1u << (rel & 31);
+                rect_any = 1;
+                static _Atomic int logged;
+                if (atomic_fetch_add(&logged, 1) < 16) VLOG("rectangle texture: stage %d shader %016llx binding %u tid %d (mask word %u bit %u)", st, (unsigned long long)sh->key, r[i].binding, r[i].tid, rel >> 5, rel & 31);
+            }
+        }
+    }
     for (int i = 0; i < n; i++) {
         if (g_w.n == VKA_DESC_MAX) { VRED_ONCE("more than %d descriptors in one draw", (int)VKA_DESC_MAX); return 0; }   // VKA_DESC_MAX
         uint32_t k = g_w.n;
@@ -1758,6 +1774,29 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
                 break;
             case VKA_R_C1: if (sh->c1_len) *bi = (VkDescriptorBufferInfo){sh->c1.buf, sh->c1.off, (sh->c1_len + 15) & ~(VkDeviceSize)15}; else ok = 0; break;
             case VKA_R_SUPPORT:
+                if (rect_any) {
+                    float f_ = vka_rs_on() ? (vka_rs_q / 4.0f) : 1.0f;
+                    float rs0_ = (vka_rs_on() && st == 1 && R.on && R.rsc) ? f_ : 1.0f;
+                    float v_ = (vka_rs_on() && g_rsx[st].tx) ? ((st == 1 && rs0_ != 1.0f && g_rsx[st].w == R.full_w && g_rsx[st].h == R.full_h) ? -f_ : f_) : 0.0f;
+                    int alpha_ = st == 1 && (sh->e->flags & DMSH_VK_F_ALPHA_TEST) && d->color.alpha_func && d->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS;
+                    uint32_t ref_ = 0; if (alpha_) memcpy(&ref_, &d->alpha_ref, 4);
+                    vka_span s;
+                    if (g_drv_memo && g_sm_rect.valid && g_sm_rect.alpha == alpha_ && g_sm_rect.ref == ref_ && g_sm_rect.rs0 == rs0_ && g_sm_rect.v == v_ && !memcmp(g_sm_rect.mask, rect_mask, sizeof rect_mask)) s = g_sm_rect.s;
+                    else {
+                        if (!vka_scratch(VKA_SUPPORT_SIZE, V.ub_align, &s)) return 0;
+                        memcpy(s.ptr, g_support.ptr, VKA_SUPPORT_SIZE);
+                        if (alpha_) memcpy(s.ptr, &ref_, 4);
+                        if (rs0_ != 1.0f || v_ != 0.0f) {
+                            memcpy(s.ptr + 192, &rs0_, 4);
+                            if (v_ != 0.0f) for (int ri = 1; ri < 73; ri++) memcpy(s.ptr + 192 + 16 * ri, &v_, 4);
+                        }
+                        memcpy(s.ptr + VKA_SUPPORT_RECT_OFF, rect_mask, sizeof rect_mask);
+                        g_sm_rect.valid = 1; g_sm_rect.alpha = alpha_; g_sm_rect.ref = ref_; g_sm_rect.rs0 = rs0_; g_sm_rect.v = v_;
+                        memcpy(g_sm_rect.mask, rect_mask, sizeof rect_mask); g_sm_rect.s = s;
+                    }
+                    *bi = (VkDescriptorBufferInfo){s.buf, s.off, VKA_SUPPORT_SIZE};
+                    break;
+                }
                 if (vka_rs_on() && rs_support(d, st, sh, bi)) break;   // with the resolution scale in it (above)
                 if (st == 1 && (sh->e->flags & DMSH_VK_F_ALPHA_TEST) && d->color.alpha_func && d->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS) {   // word 0: the alpha test's reference
                     vka_span s;
