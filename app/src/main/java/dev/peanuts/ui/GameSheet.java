@@ -94,6 +94,7 @@ public final class GameSheet {
     private final CompanionPort.Item companion;
     private LibraryScanner.Source chosenUpdate;
     private File probing;   // an update file picked outside the scanned folders, read off the main thread (picked); Build waits for it
+    private int probingDlc;   // picked DLC files currently being read off the main thread; Build waits for them
     private final List<File> extraDlc = new ArrayList<>();
     private boolean installCompanion;
     private LinearLayout box;          // the area's body while it shows
@@ -244,6 +245,7 @@ public final class GameSheet {
     private String blocked() {
         if (title.base == null) return "No base game found";
         if (probing != null) return "Reading the update you picked";
+        if (probingDlc > 0) return "Reading the DLC you picked";
         if (!directMissing().isEmpty()) return "Put the missing NSP/XCI file back first";
         if (fileGone()) return "Pick the file again first";
         if (title.home == null) return "Add a game folder first in Settings › Library";
@@ -1203,22 +1205,22 @@ public final class GameSheet {
 
     private void quiet(boolean building, boolean nupBase) {
         boolean unsupported = chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED && !fileGone();
-        boolean any = unsupported && !building && probing == null || nupBase || PackImportUi.offered(title);
+        boolean any = unsupported && !building && probing == null && probingDlc == 0 || nupBase || PackImportUi.offered(title);
         if (!any) return;
         section("More ways");
-        if (unsupported && !building && probing == null && title.status != LibraryScanner.Status.READY) quietWay("Build anyway", "The game may not start, may crash or may draw parts wrongly. Asks "
+        if (unsupported && !building && probing == null && probingDlc == 0 && title.status != LibraryScanner.Status.READY) quietWay("Build anyway", "The game may not start, may crash or may draw parts wrongly. Asks "
                 + "first. Your game files and saves stay as they are.", v -> startBuild(), "build");
         if (nupBase) {
             View again = quietWay("Import again…", "Makes the .nup again from your game files, with the update and DLC chosen above. Asks first, and says what it deletes and keeps.",
                     v -> importAgain(a, Library.now(), title, companion, this::refresh), "pack-in");
-            again.setEnabled(!building);
+            again.setEnabled(!building && probingDlc == 0);
         }
         // Import pack… before the first build (GitHub issue #44): a pack made on a PC or exported from another phone goes where this Build would put its own
         // (PackImportUi). A built game has it on its page's Files area (upstream's PackUi)
         if (PackImportUi.offered(title)) {
             View imp = quietWay("Import pack…", "A pack made on a computer or exported from another phone, instead of building here.",
                     v -> PackImportUi.offer(a, Library.now(), title, chosenUpdate), "pack-in");
-            imp.setEnabled(!building && probing == null);
+            imp.setEnabled(!building && probing == null && probingDlc == 0);
         }
     }
 
@@ -1592,7 +1594,7 @@ public final class GameSheet {
      * question the build would just stop and ask again from its stopped card)
      */
     private void startBuild() {
-        if (title == null || probing != null) return;   // probing: the picked update is still being read, and its version decides the request
+        if (title == null || probing != null || probingDlc > 0) return;   // probing: the picked update or DLC is still being read
         if (chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED) {
             PUi.confirmDanger(a, "Build anyway?", "Version " + versionText(chosenUpdate != null ? chosenUpdate.version : LibraryScanner.baseVersion(title))
                             + " is untested. This app version supports " + supportedShortText() + ". The build goes on without that check, so the game may not start, "
@@ -1665,8 +1667,51 @@ public final class GameSheet {
                 Toasts.makeText(a, "Choose a DLC file (.nsp, .nsz, .xci or .xcz). Unsupported file: " + f.getName(), Toast.LENGTH_LONG).show();
                 return;
             }
-            if (!extraDlc.contains(f)) extraDlc.add(f);
-            saveDlc();
+            if (extraDlc.contains(f)) { refresh(); return; }
+            boolean knownDlc = false;
+            for (LibraryScanner.Source d : title.dlcs) if (d.file.equals(f)) { knownDlc = true; break; }
+            if (knownDlc) {
+                extraDlc.add(f);
+                saveDlc();
+                choiceChanged();
+                return;
+            }
+            // a DLC file outside the scanned folders: read its headers off the main thread so wrong-title or non-DLC files are refused immediately
+            probingDlc++;
+            new Thread(() -> {
+                List<LibraryScanner.Source> probed;
+                try {
+                    probed = new LibraryScanner(a).probe(f);
+                } catch (RuntimeException e) {
+                    probed = java.util.Collections.emptyList();
+                }
+                List<String> dlcsOf = new ArrayList<>();
+                boolean hasBase = false, hasUpdate = false;
+                for (LibraryScanner.Source s : probed) {
+                    if (s.kind == LibraryScanner.DLC) dlcsOf.add(s.appId);
+                    else if (s.kind == LibraryScanner.BASE) hasBase = true;
+                    else if (s.kind == LibraryScanner.UPDATE) hasUpdate = true;
+                }
+                String wrong = FileChoice.otherGamesDlc(f.getName(), name, titleId, dlcsOf);
+                if (wrong == null && dlcsOf.isEmpty() && !probed.isEmpty()) {
+                    String actual = hasBase && hasUpdate ? "a base game and update" : hasBase ? "a base game" : hasUpdate ? "an update" : null;
+                    wrong = FileChoice.notDlcFile(f.getName(), actual, name + " (" + titleId + ")");
+                }
+                String refuse = wrong;
+                a.runOnUiThread(() -> {
+                    probingDlc = Math.max(0, probingDlc - 1);
+                    if (refuse != null) {
+                        choiceChanged();
+                        if (a.isFinishing() || a.isDestroyed()) return;
+                        Haptics.play(a.getWindow().getDecorView(), Haptics.Word.REJECT);
+                        new Sheet(a).setTitle("DLC").setMessage(refuse).setPositiveButton("OK", null).show();
+                        return;
+                    }
+                    if (!extraDlc.contains(f)) extraDlc.add(f);
+                    saveDlc();
+                    choiceChanged();
+                });
+            }, "peanuts-probe-dlc").start();
         }
         refresh();
     }
