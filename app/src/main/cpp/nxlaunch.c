@@ -59,6 +59,7 @@ void nxhost_prewarm_skip(void);
 void nxhost_motion_sens(float factor);
 #pragma weak nxhost_lifecycle
 #pragma weak nxhost_paused
+#pragma weak nxhost_save_settle
 #pragma weak nxhost_audio_interrupt
 #pragma weak nxhost_audio_route_changed
 #pragma weak nxhost_fps
@@ -205,6 +206,7 @@ static void *host_thread(void *p) {
     int rc = nxhost_main(g_run.argc, g_run.argv);
     fprintf(stderr, "[nxlaunch] nxhost_main returned %d: the game ended\n", rc);
     { char b[48]; size_t n = rec_str(b, 0, "state=host_exit\nrc="); if (rc < 0) { b[n++] = '-'; n = rec_num(b, n, (unsigned long long)-(long long)rc, 0); } else n = rec_num(b, n, (unsigned)rc, 0); b[n++] = '\n'; exit_append(b, n); }
+    if (nxhost_save_settle) nxhost_save_settle(2000);
     struct timespec ts = {0, 300000000}; nanosleep(&ts, NULL);   // logcat_tail's last lines
     _exit(rc);   // the host cannot be started twice in one process: the game process ends with it
 }
@@ -530,6 +532,7 @@ JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_motionSens(JNIEnv *env, jclas
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_motionRotation(JNIEnv *env, jclass cls, jint r) { (void)env; (void)cls; if (nxhost_motion_rotation) nxhost_motion_rotation(r); }
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_lifecycle(JNIEnv *env, jclass cls, jint ev) { (void)env; (void)cls; if (nxhost_lifecycle) nxhost_lifecycle(ev); }
 JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_paused(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_paused ? nxhost_paused() : -1; }
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_saveSettle(JNIEnv *env, jclass cls, jint ms) { (void)env; (void)cls; if (nxhost_save_settle) nxhost_save_settle(ms); }
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_audioInterrupt(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; if (nxhost_audio_interrupt) nxhost_audio_interrupt(on); }
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_audioRouteChanged(JNIEnv *env, jclass cls) { (void)env; (void)cls; if (nxhost_audio_route_changed) nxhost_audio_route_changed(); }
 

@@ -90,6 +90,17 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_path_lock = PTHREAD_MUTEX_INITIALIZER;
 static void path_unlock(pthread_mutex_t **m) { pthread_mutex_unlock(*m); }
 #define PATH_LOCK() pthread_mutex_t *path_guard __attribute__((cleanup(path_unlock))) = &g_path_lock; pthread_mutex_lock(path_guard)
+// a commit being copied by the save thread (save_async_main)
+static struct { pthread_cond_t start, done; _Atomic int busy, on, ending; int up; char dir[1024], commit[1024], failed[1024]; uint64_t tc1, tw0; _Atomic uint64_t took; } g_async = {PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER, .on = -1};   // busy: the transaction + 1; on: DM_SAVE_ASYNC; ending: dm_fs_save_settle, no new commit in the background; failed: the save whose copy failed, so every commit is made before it is answered until one of that save is on disk; took: ns of the last commit (save_async_ok)
+static uint64_t g_async_max_ns = 500000000;   // after a commit slower than this the next is not made in the background: the exits wait at most 1 to 2 s for one (dm_fs_save_settle)
+static void save_async_wait(void) { while (atomic_load(&g_async.busy)) pthread_cond_wait(&g_async.done, &g_path_lock); }   // under g_path_lock alone, before anything is read under it
+static void save_async_wait_path(const char *path);
+static void save_async_wait_committed(const char *path);
+static void save_async_wait_host(const char *hp);
+static void save_async_settle(void) { if (atomic_load(&g_async.busy)) { PATH_LOCK(); save_async_wait(); } }
+// A save fd's change: the transaction's read lock, taken when no commit of it is being copied
+static pthread_rwlock_t *save_io_lock(int txn);
+
 static uint8_t g_fmode[65536];              // fd → open mode
 static _Atomic uint16_t g_ftxn[65536];       // fd → 1-based canonical transaction index, or 0
 static _Atomic int g_save_writes;           // number of writes on the save mount (shared by the injection point and the commit log)
@@ -104,6 +115,33 @@ static pthread_rwlock_t g_txn_lock[MAX_MOUNT];
 static pthread_once_t g_txn_lock_once = PTHREAD_ONCE_INIT;
 static void txn_locks_init(void) { for (int i = 0; i < MAX_MOUNT; i++) pthread_rwlock_init(&g_txn_lock[i], NULL); }
 static void txn_unlock(pthread_rwlock_t **m) { if (*m) pthread_rwlock_unlock(*m); }
+// (a commit sets busy under the write lock, so a writer that has the read lock sees it)
+static pthread_rwlock_t *save_io_lock(int txn) {
+    for (;;) {
+        pthread_rwlock_rdlock(&g_txn_lock[txn]);
+        if (atomic_load(&g_async.busy) != txn + 1) return &g_txn_lock[txn];
+        pthread_rwlock_unlock(&g_txn_lock[txn]);
+        save_async_settle();
+    }
+}
+static void save_async_wait_path(const char *path) {   // under g_path_lock
+    if (!atomic_load(&g_async.busy) || !path) return;
+    const char *c = strchr(path, ':'); size_t ln = c ? (size_t)(c - path) : 0;
+    for (int i = 0; c && i < g_nmnt; i++) if (g_mnt[i].save && strlen(g_mnt[i].name) == ln && !strncmp(g_mnt[i].name, path, ln)) { save_async_wait(); return; }
+    save_async_wait_committed(path);
+}
+// A read-only mount (MountSaveDataReadOnly, or a save whose work directory could not be made) is of the committed directory itself, which the copy replaces: reads through it wait too, so they see the save the Commit left.
+// (A save's own mount reads the work directory, which the copy only reads.) Under g_path_lock
+static void save_async_wait_host(const char *hp) {
+    size_t n = strlen(g_async.commit);
+    if (atomic_load(&g_async.busy) && n && !strncmp(hp, g_async.commit, n) && (hp[n] == '/' || !hp[n])) save_async_wait();
+}
+static void save_async_wait_committed(const char *path) {
+    if (!atomic_load(&g_async.busy) || !path) return;
+    const char *c = strchr(path, ':'); size_t ln = c ? (size_t)(c - path) : 0;
+    for (int i = 0; c && i < g_nmnt; i++) if (strlen(g_mnt[i].name) == ln && !strncmp(g_mnt[i].name, path, ln)) { save_async_wait_host(g_mnt[i].dir); return; }
+}
+
 // Write failures are refused per transaction: on the real device save space is reserved when the save is created, overwrites cannot fail, and the game does not check the return values of WriteFile / SetFileSize either, it Commits as usual after a failure
 // (after injecting a failure on the 1st write, the committed save file was 0 bytes). When a host write fails (disk full etc., really possible on iOS):
 // if any save write / set-size failed between the last Commit and this Commit, this Commit is refused -- the committed version is unchanged, the working directory is discarded and re-cloned from the committed version,
@@ -354,7 +392,8 @@ static int img_path_ref(const char *p, int *mi, int64_t *k, int *si, uint16_t *g
 static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, int soft, int rom, int scratch) {
     if (!name || !*name) return RES_INVALID_MOUNT_NAME;   // an empty name would match an entry an Unmount freed
     pthread_once(&g_txn_lock_once, txn_locks_init);
-    PATH_LOCK(); pthread_mutex_lock(&g_lock);
+    PATH_LOCK(); if (txn) save_async_wait();
+    pthread_mutex_lock(&g_lock);
     for (int i = 0; i < g_nmnt; i++)
         if (!strcmp(g_mnt[i].name, name)) {
             if (scratch) { pthread_mutex_unlock(&g_lock); return RES_MOUNT_NAME_EXISTS; }
@@ -716,7 +755,7 @@ static Result err_res(const char *op, const char *path) {
     LOG("fs %s %s failed errno=%d", op, path, errno); return RES_FAIL;
 }
 // Name resolution shares one lock with create/rename/enumerate, aliases and xattr are published to the guest together.
-#define HP_EX(path, create) PATH_LOCK(); char hp[1024]; int ro = 0; if (!host_path_ex(path, hp, sizeof hp, &ro, create)) return err_res("path", path)
+#define HP_EX(path, create) PATH_LOCK(); save_async_wait_path(path); char hp[1024]; int ro = 0; if (!host_path_ex(path, hp, sizeof hp, &ro, create)) return err_res("path", path)
 #define HP(path) HP_EX(path, 0)
 #define RW() if (ro) { LOG("fs write to a read-only mount: %s", hp); return RES_FAIL; }
 // Create directory / create file: if the target exists, answer "already exists" as a writable mount would -- that is the only failure the game understands (the original save storage never fails to write); with a generic failure it carries on with a null handle
@@ -1059,12 +1098,14 @@ HLE_FORCE("_ZN2nn2fs21MountSaveDataReadOnlyEPKcNS_13ApplicationIdERKNS_7account3
         return RES_TARGET_NOT_FOUND;
     }
     char dd[1024]; struct stat st;
+    save_async_settle();
     user_save_dir(uid, dd, sizeof dd);
     if (stat(dd, &st) || !S_ISDIR(st.st_mode)) return RES_TARGET_NOT_FOUND;
     return mount_ex(name, dd, 1, 0, 1);
 }
 HLE_FORCE("_ZN2nn2fs13MountSaveDataEPKcRKNS_7account3UidE", "fsp-srv; save data → the user's host directory (DM_SAVE for the first user)", Result, h_fs_MountSave, const char *name, const void *uid) { dm_thread_service_request();
     dm_thread_save_request();   // #299
+    save_async_settle();   // before the cloud's save comes in
     // No default directory: silently landing on a directory with no characters distorts the "character select" measurement (this once caused a misjudgment). Runs always use a fresh copy of save_ref
     char dd[1024];
     if (user_save_dir(uid, dd, sizeof dd))
@@ -1079,6 +1120,7 @@ HLE_FORCE("_ZN2nn2fs13MountSaveDataEPKcRKNS_7account3UidE", "fsp-srv; save data 
 // was UserSave's own userdata.dat, so every boot started a new save. Decided by main's imports: of the games on hand only this one imports both, and ACNH's islands stay where they are
 HLE_FORCE("_ZN2nn2fs19MountDeviceSaveDataEPKc", "fsp-srv; device save data → the host save directory (one player, as the account save), or a save of its own when main mounts account save data too", Result, h_fs_MountDeviceSave, const char *name) { dm_thread_service_request();
     dm_thread_save_request();   // #299
+    save_async_settle();
     if (!dm_game_imports("_ZN2nn2fs13MountSaveData")) return h_fs_MountSave(name, NULL);
     const char *d = getenv("DM_SAVE");
     if (!d) die("DM_SAVE is not set: point it at a writable copy of a save directory");
@@ -1140,12 +1182,93 @@ static int save_journal_pending(const char *dir) {
 }
 // The cloud sender's copy of a committed save (save_sync.c): a Commit holds both locks for its clone and swap, so the clone taken under them is one whole committed version
 int dm_fs_clone_committed(const char *dir, const char *to) {
-    PATH_LOCK(); pthread_mutex_lock(&g_lock);
+    PATH_LOCK(); save_async_wait(); pthread_mutex_lock(&g_lock);   // save_async_wait
     int r, e;
     if (save_journal_pending(dir)) { r = -1; e = EIO; } else { r = plat_clone_tree(dir, to); e = errno; }   // never upload the half state of a commit that failed after its marker
     pthread_mutex_unlock(&g_lock);
     errno = e; return r;
 }
+// The work directory dir becomes the committed version. The caller keeps the game's save calls away (the locks, or g_async.busy)
+static Result commit_publish(const char *dir, const char *commit, uint64_t tc1, uint64_t tw0, int async) {
+    char neu[1100]; snprintf(neu, sizeof neu, "%s.new", commit);
+    Result r = RES_OK; int sr;
+    if (save_journal_pending(commit)) { LOG("[RED] save commit: an earlier commit's journal (%s.pend1 / .pend2) could not be finished; this commit is refused (it is finished at the next mount)", commit); r = RES_FAIL; }
+    else if (!access(neu, F_OK) && rm_tree(neu)) { LOG("[RED] save commit: cannot clear the %s left over errno=%d (committed version unchanged)", neu, errno); r = RES_FAIL; }
+    else if (plat_clone_changed(dir, commit, neu)) {   // a copy of what changed (#571)
+        LOG("[RED] save commit: clonefile %s failed errno=%d (committed version unchanged)", neu, errno); r = RES_FAIL; }
+    else if ((sr = plat_rename_swap(neu, commit))) {   // -2: failed after the journal marker, so neu stays for the roll-forward
+        LOG("[RED] save commit: %s errno=%d", sr == -2 ? "the in-place update failed after its journal marker (it is finished at the next commit or mount)" : "atomic swap failed (committed version unchanged)", errno);
+        if (sr != -2) rm_tree(neu);
+        r = RES_FAIL; }
+    else rm_tree(neu);                                                  // what the swap left in .new (empty on Android, the old version on the Mac)
+    // Timing readouts (integer microseconds, no floating point): how long the clone + atomic swap took; how long in total from this transaction's first save write to the end of the commit (the game writing files + the commit; 0 = no save write in this transaction)
+    static int n; if (r == RES_OK) { uint64_t tc2 = plat_clock_ns(CLOCK_MONOTONIC);
+        LOG("save commit #%d%s: %s swapped atomically into %s (%d save writes so far) (clone + swap %llu us, since this transaction's first write %llu us)", ++n, async ? " (in the background)" : "", dir, commit, atomic_load(&g_save_writes),
+            // save watch (DM_SAVE_WATCH, DM_SAVE_DUMP_AFTER)
+            (unsigned long long)((tc2 - tc1) / 1000), (unsigned long long)(tw0 ? (tc2 - tw0) / 1000 : 0)); atomic_fetch_add(&g_save_commits, 1); atomic_store(&g_last_commit_ns, tc2); atomic_store(&g_async.took, tc2 - tc1);
+        save_sync_committed();   // wakes the cloud sender, which clones the committed save through dm_fs_clone_committed above (save_sync.h)
+    }
+    return r;
+}
+// a Commit begins: the one before it is on disk first
+static void save_async_init(void) { const char *e = getenv("DM_SAVE_ASYNC"); atomic_store(&g_async.on, e && atoi(e) != 0); }
+static pthread_once_t g_async_once = PTHREAD_ONCE_INIT;
+static void save_async_enter(void) { pthread_once(&g_async_once, save_async_init); save_async_wait(); }
+// DM_SAVE_ASYNC=1: Commit answers once the transaction is closed, and this thread copies and swaps it. Pokémon Legends: Z-A's save manager holds a mutex over
+// Commit that the game's main thread takes every frame, so the copy (its fsyncs, 50 to 235 ms) stopped the picture at every autosave.
+// g_async.busy, under g_path_lock, stands for the locks a Commit holds: every save call that could change or replace the two directories waits for it (save_async_wait), so
+// the copy is the state at Commit, and a second Commit starts after the first is on disk. A process killed meanwhile leaves the older committed save or the
+// journal the next mount finishes, as a kill inside a Commit did. A copy that fails (a full disk) cannot be told to the game any more: its files stay in
+// the work directory, the next Commit takes them along, and until one of that save is on disk every Commit is made before it is answered (failed). They are lost when none follows, when a later save
+// write fails, and when the save is mounted again first (more than one user), as after a Commit whose failure the game ignored
+static void *save_async_main(void *arg) {
+    (void)arg; plat_thread_set_name("dm-save");
+    pthread_mutex_lock(&g_path_lock);
+    for (;;) {
+        while (!g_async.busy) pthread_cond_wait(&g_async.start, &g_path_lock);
+        pthread_mutex_unlock(&g_path_lock);
+        errno = 0;
+        Result r = commit_publish(g_async.dir, g_async.commit, g_async.tc1, g_async.tw0, 1);
+        int e = errno ? errno : EIO;
+        if (r != RES_OK) { LOG("[RED] save commit in the background failed: the game was told it had saved. Its files stay in the work directory for the next commit, which is answered when it is on disk"); front_save_failed(e); }
+        pthread_mutex_lock(&g_path_lock);
+        if (r != RES_OK) strlcpy(g_async.failed, g_async.commit, sizeof g_async.failed);
+        atomic_store(&g_async.busy, 0); pthread_cond_broadcast(&g_async.done);
+    }
+    return NULL;
+}
+// Whether a Commit may be answered before its copy: the switch is on, the process is not ending, no copy failed since that save's last commit on disk, and the last commit was
+// quick. So the first one of a run is made before it is answered, which measures the save folder: one the player picked can take over a second for each. A guess by the last commit:
+// a large one after small ones can still take longer than an exit waits. Under g_path_lock
+static int save_async_ok(void) {
+    uint64_t took = atomic_load(&g_async.took);
+    return atomic_load(&g_async.on) > 0 && !atomic_load(&g_async.ending) && !g_async.failed[0] && took && took <= g_async_max_ns;
+}
+static int save_async_start(const char *dir, const char *commit, int txn, uint64_t tc1, uint64_t tw0) {   // under g_path_lock and the transaction's write lock; 0: no thread, commit here
+    if (!g_async.up) {
+        pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+        g_async.up = !pthread_create(&t, &at, save_async_main, NULL); pthread_attr_destroy(&at);
+        if (!g_async.up) return 0;
+    }
+    strlcpy(g_async.dir, dir, sizeof g_async.dir); strlcpy(g_async.commit, commit, sizeof g_async.commit); g_async.tc1 = tc1; g_async.tw0 = tw0;
+    atomic_store(&g_async.busy, txn + 1); pthread_cond_signal(&g_async.start);
+    return 1;
+}
+// The process is about to end: the commit the game was told is done gets there first, in at most ms milliseconds. A Commit from here on is made before it is answered, as without
+// the switch: the game still runs until the process is gone. The lock: a Commit that read ending before it was set has made busy by the time the lock is free
+void dm_fs_save_settle(int ms);
+void dm_fs_save_settle(int ms) {
+    pthread_once(&g_async_once, save_async_init);   // before the first Commit too: that one may still come
+    if (!atomic_load(&g_async.on)) return;
+    atomic_store(&g_async.ending, 1);
+    for (;; ms -= 5) {
+        if (!pthread_mutex_trylock(&g_path_lock)) { int busy = atomic_load(&g_async.busy); pthread_mutex_unlock(&g_path_lock); if (!busy) return; }
+        if (ms <= 0) break;
+        usleep(5000);
+    }
+    LOG("[RED] save commit still in the background at the exit: the next mount finishes it or keeps the save before it");
+}
+
 // Both Commit overloads share this transaction engine. Caller holds the path
 // and mount locks; front-end failure notification is delivered after unlocking.
 static Result commit_mount_locked(int i, int *notify_error) {
@@ -1185,30 +1308,17 @@ static Result commit_mount_locked(int i, int *notify_error) {
         *notify_error = perr;
         return RES_FAIL;
     }
-    char neu[1100]; snprintf(neu, sizeof neu, "%s.new", g_mnt[i].commit);
-    Result r = RES_OK; int sr;
-    if (save_journal_pending(g_mnt[i].commit)) { LOG("[RED] save commit: an earlier commit's journal (%s.pend1 / .pend2) could not be finished; this commit is refused (it is finished at the next mount)", g_mnt[i].commit); r = RES_FAIL; }
-    else if (!access(neu, F_OK) && rm_tree(neu)) { LOG("[RED] save commit: cannot clear the %s left over errno=%d (committed version unchanged)", neu, errno); r = RES_FAIL; }
-    else if (plat_clone_changed(g_mnt[i].dir, g_mnt[i].commit, neu)) {   // a copy of what changed (#571)
-        LOG("[RED] save commit: clonefile %s failed errno=%d (committed version unchanged)", neu, errno); r = RES_FAIL; }
-    else if ((sr = plat_rename_swap(neu, g_mnt[i].commit))) {   // -2: failed after the journal marker, so neu stays for the roll-forward
-        LOG("[RED] save commit: %s errno=%d", sr == -2 ? "the in-place update failed after its journal marker (it is finished at the next commit or mount)" : "atomic swap failed (committed version unchanged)", errno);
-        if (sr != -2) rm_tree(neu);
-        r = RES_FAIL; }
-    else rm_tree(neu);                                                  // what the swap left in .new (empty on Android, the old version on the Mac)
-    // Timing readouts (integer microseconds, no floating point): how long the clone + atomic swap took; how long in total from this transaction's first save write to the end of the commit (the game writing files + the commit; 0 = no save write in this transaction)
-    static int n; if (r == RES_OK) { uint64_t tc2 = plat_clock_ns(CLOCK_MONOTONIC);
-        LOG("save commit #%d: %s swapped atomically into %s (%d save writes so far) (clone + swap %llu us, since this transaction's first write %llu us)", ++n, g_mnt[i].dir, g_mnt[i].commit, atomic_load(&g_save_writes),
-            // save watch (DM_SAVE_WATCH, DM_SAVE_DUMP_AFTER)
-            (unsigned long long)((tc2 - tc1) / 1000), (unsigned long long)(tw0 ? (tc2 - tw0) / 1000 : 0)); atomic_fetch_add(&g_save_commits, 1); atomic_store(&g_last_commit_ns, tc2);
-        save_sync_committed();   // wakes the cloud sender, which clones the committed save through dm_fs_clone_committed above (save_sync.h)
-    }
+    // DM_SAVE_ASYNC: everything that can refuse the commit is known here; the copy and the swap are the host's work and run on the save thread
+    if (save_async_ok() && !save_journal_pending(g_mnt[i].commit) && save_async_start(g_mnt[i].dir, g_mnt[i].commit, txn, tc1, tw0)) return RES_OK;
+
+    Result r = commit_publish(g_mnt[i].dir, g_mnt[i].commit, tc1, tw0, 0);
+    if (r == RES_OK && !strcmp(g_async.failed, g_mnt[i].commit)) g_async.failed[0] = 0;
     return r;
 }
 HLE_FORCE("_ZN2nn2fs6CommitEPKc", "fsp-srv; transactional save: the whole work directory tree is cloned, then swapped atomically with the committed directory (renamex_np RENAME_SWAP)", Result, h_fs_Commit, const char *name) { dm_thread_service_request();
     if (!name || !*name) return RES_INVALID_MOUNT_NAME;   // an empty name would match an entry an Unmount freed
     dm_thread_save_request();   // #299
-    PATH_LOCK(); pthread_mutex_lock(&g_lock);
+    PATH_LOCK(); save_async_enter(); pthread_mutex_lock(&g_lock);   // save_async_enter
     int i = 0; while (i < g_nmnt && strcmp(g_mnt[i].name, name)) i++;
     if (i == g_nmnt || !g_mnt[i].commit[0]) { pthread_mutex_unlock(&g_lock); return RES_OK; }   // non-transactional mount: nothing to commit
     dm_mod_save_commit_extra(name, g_mnt[i].dir);   // a mod library's own file joins this commit (hle_mod.c)
@@ -1226,7 +1336,7 @@ HLE_FORCE("_ZN2nn2fs6CommitEPKPKci", "fsp-srv; commit a validated mount list sha
     dm_thread_save_request();   // #299
     if (count < 0 || count > MAX_MOUNT || (count && !names)) return RES_FAIL;
     if (!count) return RES_OK;
-    PATH_LOCK(); pthread_mutex_lock(&g_lock);
+    PATH_LOCK(); save_async_enter(); pthread_mutex_lock(&g_lock);   // save_async_enter
     int target = -1, notify_error = 0; Result r = RES_FAIL;
     for (int k = 0; k < count; k++) {
         if (!names[k] || !*names[k] || strnlen(names[k], sizeof g_mnt[0].name) == sizeof g_mnt[0].name) goto out;
@@ -1410,7 +1520,7 @@ HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Re
 
     if (is_save_path(path)) dm_thread_save_request();   // save mounts only, after RomFS/image fast path (#299)
     int w = mode & (MODE_WRITE | MODE_APPEND);
-    PATH_LOCK(); char hp[1024]; int ro = 0;
+    PATH_LOCK(); save_async_wait_committed(path); char hp[1024]; int ro = 0;
     if (!host_path_ex(path, hp, sizeof hp, &ro, w ? 2 : 0) && !(w && !ro && errno == ENOENT && sd_copy_up(path, hp, sizeof hp))) return err_res("path", path);
     if (w) RW();
     int fd = open(hp, (mode & (MODE_WRITE | MODE_APPEND)) ? ((mode & MODE_READ) ? O_RDWR : O_WRONLY) : O_RDONLY);
@@ -1510,7 +1620,7 @@ HLE_FORCE("_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE", "fsp
     int fd = (int)h & 0xffff; uint16_t token = atomic_load(&g_ftxn[fd]); int txn = token ? token - 1 : -1;
     if (txn >= 0) dm_thread_save_request();   // save fd only, before txn_guard lock (#299)
     pthread_rwlock_t *txn_guard __attribute__((cleanup(txn_unlock))) = NULL;
-    if (txn >= 0) { txn_guard = &g_txn_lock[txn]; pthread_rwlock_rdlock(txn_guard); }
+    if (txn >= 0) txn_guard = save_io_lock(txn);
     (void)opt; size_t put = 0;
     if (txn >= 0) {                                                     // Save write injection point (for deterministic regression; only writes on the save mount are counted)
         pthread_once(&g_save_test_once, save_test_init);
@@ -1547,7 +1657,7 @@ HLE_FORCE("_ZN2nn2fs11SetFileSizeENS0_10FileHandleEl", "fsp-srv → ftruncate(2)
     int fd = (int)h & 0xffff; uint16_t token = atomic_load(&g_ftxn[fd]); int txn = token ? token - 1 : -1;
     if (txn >= 0) dm_thread_save_request();   // save fd only, before txn_guard lock (#299)
     pthread_rwlock_t *txn_guard __attribute__((cleanup(txn_unlock))) = NULL;
-    if (txn >= 0) { txn_guard = &g_txn_lock[txn]; pthread_rwlock_rdlock(txn_guard); }
+    if (txn >= 0) txn_guard = save_io_lock(txn);
     if (!ftruncate((int)h, sz)) return RES_OK;
     if (txn >= 0) save_poison_txn(txn, errno);
     return err_res("ftruncate", "fd");
@@ -1817,6 +1927,7 @@ HLE_FORCE("_ZN2nn2fs15DeleteDirectoryEPKc", "fsp-srv → rmdir(2) (the directory
     HP_EX(path, 2); RW(); return rmdir(hp) ? err_res("rmdir", hp) : RES_OK;
 }
 static Result rename_entry(const char *from, const char *to) {
+    { PATH_LOCK(); save_async_wait_path(to); }   // (from and to share a save; HP_EX waits for from's)
     HP_EX(from, 2); RW(); char hp2[1024];
     if (!host_path_ex(to, hp2, sizeof hp2, NULL, 1)) return err_res("rename path", to);
     if (!access(hp2, F_OK) || sd_view_has(to)) return RES_PATH_EXISTS;
@@ -1934,6 +2045,7 @@ HLE_FORCE("_ZN2nn2fs13ReadDirectoryEPlPNS0_14DirectoryEntryENS0_15DirectoryHandl
     if (!hh) { *count = 0; return RES_FAIL; }
     PATH_LOCK(); dirh_t *h = (dirh_t *)hh; int64_t n = 0; struct dirent *e;
     if (h->snap) { while (n < max && h->psnap < h->nsnap) { DirectoryEntry *src = &h->snap[h->psnap++]; if (!(h->mode & (src->type == ENT_DIR ? DIRMODE_DIR : DIRMODE_FILE))) continue; ents[n++] = *src; } *count = n; return RES_OK; }
+    save_async_wait_host(h->path);
     int dfd = dirfd(h->d);
     while (n < max && (e = readdir(h->d))) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || dm_mod_save_hidden(e->d_name)) continue;   // a mod library's own file (hle_mod.c)
@@ -1977,6 +2089,7 @@ HLE_FORCE("_ZN2nn2fs8ReadFileENS0_10FileHandleElPvmRKNS0_10ReadOptionE",
 HLE_FORCE("_ZN2nn2fs22GetDirectoryEntryCountEPlNS0_15DirectoryHandleE", "fsp-srv; directory entry count (filtered by the mode given at open, read position untouched)", Result, h_fs_DirCount, int64_t *out, uint64_t hh) { dm_thread_service_request();
     PATH_LOCK(); dirh_t *h = (dirh_t *)hh; int64_t n = 0;
     if (h->snap) { for (int64_t i = 0; i < h->nsnap; i++) if (h->mode & (h->snap[i].type == ENT_DIR ? DIRMODE_DIR : DIRMODE_FILE)) n++; *out = n; return RES_OK; }
+    save_async_wait_host(h->path);
     DIR *d = opendir(h->path); if (!d) return err_res("opendir", h->path);
     struct dirent *e;
     while ((e = readdir(d))) {

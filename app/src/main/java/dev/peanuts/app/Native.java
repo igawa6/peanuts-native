@@ -107,6 +107,9 @@ final class Native {
     /** Whether the host is paused (4 until 5; nxhost_paused): 1 or 0, -1 when this host has no such entry point. */
     static native int paused();
 
+    /** Before the process ends: a save commit the host makes in the background (DM_SAVE_ASYNC) gets to the disk, in at most ms milliseconds; returns at once without one. */
+    static native void saveSettle(int ms);
+
     static native void audioInterrupt(boolean on);
 
     static native void audioRouteChanged();

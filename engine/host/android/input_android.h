@@ -113,6 +113,8 @@ NXHOST_API void nxhost_exec_program_callback(nxhost_exec_program_fn fn, void *ct
 NXHOST_API void nxhost_lifecycle(int event);
 // Whether the game is paused (4 until 5), whatever the screen: a game screen created again while the game runs (the activity recreated) shows the pause it finds
 NXHOST_API int nxhost_paused(void);
+// Before the launcher ends the process: a save commit made in the background (DM_SAVE_ASYNC) gets to the disk, in at most ms milliseconds. Returns at once without one
+NXHOST_API void nxhost_save_settle(int ms);
 NXHOST_API void nxhost_audio_interrupt(bool on);
 // The audio device changed (AudioDeviceCallback: headphones in or out); the streams are opened again on the new route. The host also notices a disconnected stream by itself
 NXHOST_API void nxhost_audio_route_changed(void);

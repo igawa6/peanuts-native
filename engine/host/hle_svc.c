@@ -954,6 +954,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         LOG("Break#%d reason=%#llx Result=%#x svc at %s+%#llx", ++nb, regs[0], res, mm ? mm->name : "?", orig_addr);
         dm_backtrace(regs[29]);
         if (regs[0] & 0x80000000ull) return 0;   // notification only, can continue
+        { void dm_fs_save_settle(int ms) __attribute__((weak)); if (dm_fs_save_settle) dm_fs_save_settle(2000); }   // a save commit in the background (DM_SAVE_ASYNC); program 0's own ExitProcess ends here too
         _exit(42);
     }
     // GetSystemTick: the tick in x0, as Horizon and libnx's svcGetSystemTick have it (no Result). x0 used to be 0 (the SDK reads cntpct_el0 instead, a gate):

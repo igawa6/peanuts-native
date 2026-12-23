@@ -258,7 +258,7 @@ class HostSwap(unittest.TestCase):
         refuse while a .pend1 / .pend2 is still there (a clone of the half-updated folder would lose files at the next commit)"""
         src = (Path(__file__).resolve().parents[2] / 'engine/host/hle_fs.c').read_text()
         a = src.index('static int save_journal_pending'); fn = src[a:src.index('\n}\n', a) + 3]
-        self.assertEqual(src.count('save_journal_pending('), 4, 'the helper and its three users: reclone, dm_fs_clone_committed, the commit')
+        self.assertEqual(src.count('save_journal_pending('), 5, 'the helper and its four users: reclone, dm_fs_clone_committed, the commit, the commit made in the background (DM_SAVE_ASYNC)')
         a = src.index('int dm_fs_clone_committed'); self.assertIn('save_journal_pending(dir)', src[a:src.index('\n}\n', a)])
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)

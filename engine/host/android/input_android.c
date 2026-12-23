@@ -748,6 +748,7 @@ int nxhost_paused(void) {
     pthread_mutex_lock(&g_lc_mu); int p = g_pause; pthread_mutex_unlock(&g_lc_mu);
     return p;
 }
+void nxhost_save_settle(int ms) { void dm_fs_save_settle(int ms) __attribute__((weak)); if (dm_fs_save_settle) dm_fs_save_settle(ms); }   // hle_fs.c
 
 // Which decoders the phone has, for a bring-up log (input_android.h): created and deleted at once
 void nxhost_codecs_log(void) {
