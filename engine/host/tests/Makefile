@@ -1133,6 +1133,13 @@ peanuts-lockspin: $(B)/t_peanuts_lockspin
 peanuts-host: peanuts-lockspin
 $(B)/t_peanuts_lockspin: t_lockspin.c t_peanuts_lockspin_host.c ../hle_thread.c ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_HOOKS -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_lockspin.c t_peanuts_lockspin_host.c -lpthread -lm
+# t_waitspin (a guest wait's short watch before it sleeps, DM_GUEST_WAIT_SPIN, hle_thread.c wait_spin), hle_thread.c through t_peanuts_lockspin_host.c
+.PHONY: peanuts-waitspin
+peanuts-waitspin: $(B)/t_waitspin
+	$(B)/t_waitspin
+peanuts-host: peanuts-waitspin
+$(B)/t_waitspin: t_waitspin.c t_peanuts_lockspin_host.c ../hle_thread.c ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_HOOKS -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_waitspin.c t_peanuts_lockspin_host.c -lpthread -lm
 # t_peanuts_kernel: Horizon's rules for single thread SVCs (SignalToAddress types 1 and 2, a thread closed before StartThread, pause and context of a thread
 # not running, core masks), hle_thread.c through t_peanuts_lockspin_host.c
 .PHONY: peanuts-kernel
