@@ -131,6 +131,7 @@ public final class PnkFeedClient {
         public final boolean compatible;
         public final UpdateImpact impact;
         public final String installedVersion;
+        public final boolean fromFile;   // the game uses a kit from a file nobody signed: this signed one is offered whatever number the file gave itself
         public final List<KitVersion> versions;
 
         public FeedEntry(
@@ -150,6 +151,7 @@ public final class PnkFeedClient {
                 boolean compatible,
                 UpdateImpact impact,
                 String installedVersion,
+                boolean fromFile,
                 List<KitVersion> versions) {
             this.titleId = titleId;
             this.kitId = kitId;
@@ -167,11 +169,18 @@ public final class PnkFeedClient {
             this.compatible = compatible;
             this.impact = impact;
             this.installedVersion = installedVersion;
+            this.fromFile = fromFile;
             this.versions = Collections.unmodifiableList(versions);
         }
 
         /** The newest version while it waits for a newer app, or null */
         public KitVersion waiting() { return versions.isEmpty() || versions.get(0).usable ? null : versions.get(0); }
+
+        /** The version this app would take: the newest it can use, or null while every one waits for a newer app */
+        public KitVersion newest() {
+            for (KitVersion v : versions) if (v.usable) return v;
+            return null;
+        }
     }
 
     /** Verified snapshot of the remote `.pnk` feed. */
@@ -231,15 +240,19 @@ public final class PnkFeedClient {
         }
     }
 
-    /** Whether remote `.pnk` feed downloads are on: the player's choice, and until there is one off in a release and on in every other build. */
+    /** Whether remote `.pnk` feed downloads are on: the player's choice, and until there is one off in a release and on in every other build. An answer of "not now" counts as a no. */
     public static boolean feedAllowed(Context c) {
-        return Prefs.open(c, PREFS).getBoolean(KEY_ALLOWED, !BuildConfig.NX_RELEASE);
+        SharedPreferences p = Prefs.open(c, PREFS);
+        return p.getBoolean(KEY_ALLOWED, !BuildConfig.NX_RELEASE && !p.getBoolean(KEY_PROMPT_SEEN, false));
     }
 
     /** Whether the first-start kit feed prompt should be shown (feed is off and the user has not dismissed it). */
     public static boolean feedPromptNeeded(Context c) {
         return !feedAllowed(c) && !Prefs.open(c, PREFS).getBoolean(KEY_PROMPT_SEEN, false);
     }
+
+    /** Whether the player said yes or no to it, in the setup or in Settings */
+    public static boolean feedAnswered(Context c) { return Prefs.open(c, PREFS).getBoolean(KEY_PROMPT_SEEN, false); }
 
     /** Marks the first-start kit feed prompt as seen without enabling automatic feed downloads. */
     public static void markFeedPromptSeen(Context c) {
@@ -301,15 +314,15 @@ public final class PnkFeedClient {
                     }
                 }
             }
-            return parseSnapshot(rawFeedJson, evalJson, installed, held(c, installed), fetchedAt, lastErr);
+            return parseSnapshot(rawFeedJson, evalJson, installed, held(c), Kits.ownVersions(c), fetchedAt, lastErr);
         } catch (IOException | RuntimeException e) {
             return new FeedSnapshot(false, "", lastGen, serial, fetchedAt, Collections.emptyList(), e.getMessage());
         }
     }
 
     /**
-     * The player changed to an earlier kit: the versions up to `version` are not offered again, only a newer one is. null: every update is offered,
-     * as after the player installed the newest
+     * The player changed to an earlier kit, keeps a kit from a file, or skips a version: the versions up to `version` are not offered again, only a newer one
+     * is. null: every update is offered, as after the player installed the newest
      */
     public static void hold(Context c, String titleId, String version) {
         SharedPreferences.Editor e = Prefs.open(c, PREFS).edit();
@@ -318,13 +331,10 @@ public final class PnkFeedClient {
         e.commit();
     }
 
-    private static Map<String, String> held(Context c, List<PnkStore.InstalledKit> installed) {
-        SharedPreferences p = Prefs.open(c, PREFS);
+    private static Map<String, String> held(Context c) {
         Map<String, String> out = new HashMap<>();
-        for (PnkStore.InstalledKit k : installed) {
-            String v = p.getString(KEY_HELD + k.titleId.toUpperCase(Locale.ROOT), null);
-            if (v != null) out.put(k.titleId.toUpperCase(Locale.ROOT), v);
-        }
+        for (Map.Entry<String, ?> e : Prefs.open(c, PREFS).getAll().entrySet())
+            if (e.getKey().startsWith(KEY_HELD) && e.getValue() instanceof String) out.put(e.getKey().substring(KEY_HELD.length()), (String) e.getValue());
         return out;
     }
 
@@ -419,7 +429,8 @@ public final class PnkFeedClient {
                     sigHex,
                     "",
                     installed,
-                    held(c, installed),
+                    held(c),
+                    Kits.ownVersions(c),
                     watermark,
                     fetchedAtMs,
                     cacheDir(c));
@@ -466,7 +477,7 @@ public final class PnkFeedClient {
         return fetchTo(PnkStore.stagingDir(c), titleId, v.downloadUrl, v.sha256, progress, PnkFeedClient::fetchHttpsToFile);
     }
 
-    /** Downloads a version this app cannot use yet and keeps it: once the app is updated, the kit is there without the network */
+    /** Downloads a version and keeps its file: it is taken later without the network, one that waits for a newer app once the app is updated */
     public static void fetchAhead(Context c, String titleId, KitVersion v, Progress progress) throws IOException {
         if (!isKit(aheadFile(c, titleId, v.sha256), v.sha256))
             fetchTo(aheadDir(c), titleId, v.downloadUrl, v.sha256, progress, PnkFeedClient::fetchHttpsToFile);
@@ -506,6 +517,7 @@ public final class PnkFeedClient {
             String pubkeyHex,
             List<PnkStore.InstalledKit> installed,
             Map<String, String> held,
+            Map<String, String> own,
             FeedWatermark watermark,
             long fetchedAtMs,
             File cacheDirectory) throws IOException {
@@ -550,7 +562,7 @@ public final class PnkFeedClient {
             PnkFeed.writeCachedFeed(new File(cacheDirectory, CACHE_SIG_FILE), sigHex);
             PnkFeed.writeCachedFeed(new File(cacheDirectory, CACHE_EVAL_FILE), evalJson);
         }
-        return parseSnapshot(feedJson, evalJson, installed, held, fetchedAtMs, null);
+        return parseSnapshot(feedJson, evalJson, installed, held, own, fetchedAtMs, null);
     }
 
     private static boolean answered(String evalJson) {
@@ -635,6 +647,7 @@ public final class PnkFeedClient {
             String evalJson,
             List<PnkStore.InstalledKit> installed,
             Map<String, String> held,
+            Map<String, String> own,
             long fetchedAtMs,
             String error) {
         try {
@@ -681,6 +694,7 @@ public final class PnkFeedClient {
                     tid = isFixes ? "fixes" : tid.toUpperCase(Locale.ROOT);
                     JSONObject extra = rawById.get(tid);
                     PnkStore.InstalledKit inst = instById.get(tid);
+                    boolean fromFile = inst != null && inst.tierLevel >= 2;
 
                     String kitId = extra != null ? extra.optString("kit_id", extra.optString("id", tid)) : tid;
                     String name = o.optString("name", tid);
@@ -698,8 +712,14 @@ public final class PnkFeedClient {
                     int tierLevel = tierLevelOf(o.optString("tier", "unsigned"));
                     String action = o.optString("action", "");
                     boolean appBlocks = "incompatible_epoch".equals(action) || "requires_newer_app".equals(action);
-                    if (!appBlocks && inst == null) {
+                    String brings = inst == null ? own.get(tid) : null;   // the app's own tables of the game are that version
+                    if (!appBlocks && brings != null) {
+                        boolean newer = PnkStore.compareVersions(version, brings) > 0;
+                        action = newer && !(held.containsKey(tid) && PnkStore.compareVersions(version, held.get(tid)) <= 0) ? "update" : "up_to_date";
+                    } else if (!appBlocks && inst == null) {
                         action = "install";   // removed since the feed was read: offered again
+                    } else if (!appBlocks && fromFile) {   // whoever made the file chose its number, so it says nothing about which one is newer
+                        action = held.containsKey(tid) && PnkStore.compareVersions(version, held.get(tid)) <= 0 ? "up_to_date" : "update";
                     } else if (!appBlocks && !"downgrade_blocked".equals(action)) {
                         String instSha = inst.archiveSha256 == null ? "" : inst.archiveSha256.trim();
                         boolean bothHashes = !sha256.isEmpty() && !instSha.isEmpty();
@@ -719,7 +739,7 @@ public final class PnkFeedClient {
                         }
                         if ("update".equals(action) && held.containsKey(tid) && PnkStore.compareVersions(version, held.get(tid)) <= 0) action = "up_to_date";
                     }
-                    String instVer = inst != null ? inst.version : optNullable(o, "installed_version");
+                    String instVer = inst != null ? inst.version : brings != null ? brings : optNullable(o, "installed_version");
                     boolean isInstalled = inst != null || instVer != null;
                     boolean compatible = !appBlocks;
                     UpdateImpact impact = resolveImpact(
@@ -741,11 +761,12 @@ public final class PnkFeedClient {
                             sizeBytes,
                             baseline,
                             tierLevel,
-                            isInstalled,
+                            isInstalled && brings == null,
                             hasUpdate,
                             compatible,
                             impact,
                             instVer,
+                            fromFile,
                             versionsOf(tid, o.optJSONArray("versions"), o.optJSONArray("changes"))));
                 }
             }
