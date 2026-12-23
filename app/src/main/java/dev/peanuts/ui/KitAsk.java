@@ -99,7 +99,20 @@ final class KitAsk {
                         : "You use a kit from a file. The project has checked one for this game now and signed it.")
                 .card(true, "If you switch", "Updates come by themselves. Your file stays on this device, so you can go back.")
                 .card(false, "If you keep your file", "The app asks again only when there is a newer signed kit.")
-                .show("Switch", () -> KitRow.start(a, i, e -> { if (e == null) switched(a, i); }), null, null, "Keep my file", () -> keep(a, i, again));
+                .show("Switch", () -> { KitRow.start(a, i, e -> { if (e == null) switched(a, i); }); fetching(a, "Switching to the signed kit", i.name + ", build kit " + i.next, i.key()); }, null, null, "Keep my file", () -> keep(a, i, again));
+    }
+
+    /** The steps of a signed kit on its way in, as KitWork says them; they close with it, and what comes after says how it ended */
+    static void fetching(Activity a, String title, String sub, String key) {
+        if (KitWork.of(key) == null) return;
+        Steps s = new Steps(a, "kit", title, sub, "The kit you have now stays in use until this one is complete.", () -> { KitWork.Step w = KitWork.of(key); if (w != null) w.stop = true; }, "Downloading the signed kit", "Checking the signature and putting it in place");
+        Runnable[] on = new Runnable[1];
+        on[0] = () -> {
+            KitWork.Step w = KitWork.of(key);
+            if (w == null || !w.runs() || s.closed()) { KitWork.unlisten(on[0]); s.close(); } else if (w.checking) s.to(1);
+        };
+        KitWork.listen(on[0]);
+        on[0].run();
     }
 
     private static void keep(Activity a, KitShelf.Item i, Runnable again) {

@@ -1110,7 +1110,7 @@ final class KitsUi {
         bar.setMax(1000);
         box.group(bar);
         TextView amount = box.note(""), game = box.note("");
-        android.app.AlertDialog d = PUi.sheet(a, "Downloading build kits", box).setPositiveButton("Hide", null).setNegativeButton("Cancel", null).show();
+        android.app.AlertDialog d = PUi.sheet(a, "Downloading build kits", box).setPositiveButton("Hide", null).setNegativeButton("Stop", null).show();
         shown = d;
         android.widget.Button yes = d.getButton(android.app.AlertDialog.BUTTON_POSITIVE), no = d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
         Runnable[] fill = new Runnable[1];
@@ -1118,29 +1118,30 @@ final class KitsUi {
             Kits.Tally t = KitsAhead.run();
             if (a.isDestroyed() || t == null) { KitsAhead.unlisten(fill[0]); return; }
             boolean on = t.end == null;
-            Sheet.title(d, on ? "Downloading build kits" : "Build kits");
+            Sheet.title(d, on ? "Downloading build kits" : t.end == Kits.Tally.End.METERED ? "Waiting for Wi-Fi" : t.end == Kits.Tally.End.SPACE ? "Not enough space" : t.end == Kits.Tally.End.OFFLINE ? "No internet"
+                    : t.end == Kits.Tally.End.ALL || t.end == Kits.Tally.End.STOPPED || t.end == Kits.Tally.End.OFF ? "Build kits" : t.failed == 1 ? "1 kit could not be downloaded" : t.failed + " kits could not be downloaded");
             amount.setVisibility(on && t.of > 0 ? View.VISIBLE : View.GONE);
-            game.setVisibility(on && t.now != null ? View.VISIBLE : View.GONE);
+            game.setVisibility(on ? View.VISIBLE : View.GONE);
             bar.setIndeterminate(on && t.of == 0);
             bar.setProgress(t.permille());
             bar.setVisibility(on || t.end != Kits.Tally.End.OFF && t.of > 0 ? View.VISIBLE : View.GONE);
             if (on) {
-                head.setText(t.stop ? "Stopping." : t.of == 0 ? "Checking which build kits are missing." : t.have + " of " + t.of + " build kits on this phone");
+                head.setText(t.stop ? "Stopping." : t.of == 0 ? "Checking which build kits are missing." : t.have + " of " + t.of + " kits");
                 amount.setText(BuildLogBundle.size(t.bytes()) + " of " + BuildLogBundle.size(t.ofBytes));
-                if (t.now != null) game.setText("Downloading " + Upstream.profiles().getOrDefault(t.now, t.now));
+                game.setText("It goes on when you leave this page or close the app. The tile on top shows how far it is.");
                 button(yes, "Hide", d::dismiss);
-                button(no, "Cancel", t.stop ? null : () -> { KitsAhead.stop(a); fill[0].run(); });
+                button(no, "Stop", t.stop ? null : () -> { KitsAhead.stop(a); fill[0].run(); });
             } else {
                 long[] s = t.of > 0 ? new long[] {t.have, t.of, t.haveBytes, t.ofBytes} : Kits.status(a, KitsAhead.wanted(a));
-                String here = s[0] + " of " + s[1] + " build kits are on this phone.";
+                String here = s[0] + " of " + s[1] + " kits are here already and can be used.";
                 Runnable again = () -> { KitsAhead.start(a, false); fill[0].run(); };
                 switch (t.end) {
                     case ALL:
-                        head.setText(s[1] == 0 ? "None of your games has a build kit to download yet." : "All " + s[1] + " build kits are on this phone (" + BuildLogBundle.size(s[2]) + ").");
+                        head.setText(s[1] == 0 ? "None of your games has a build kit to download yet." : "All " + s[1] + " kits are on this device (" + BuildLogBundle.size(s[2]) + ").");
                         button(yes, "Done", d::dismiss); button(no, null, null);
                         break;
                     case METERED:
-                        head.setText("There is no Wi-Fi, and Use mobile data is off, so the build kits wait for Wi-Fi. " + here);
+                        head.setText("There is no Wi-Fi, and Use mobile data is off. " + BuildLogBundle.size(t.ofBytes - t.haveBytes) + " are missing. " + here);
                         button(yes, "Use mobile data this time", () -> { KitsAhead.start(a, true); fill[0].run(); });
                         button(no, "Wait for Wi-Fi", () -> { KitsAhead.now(a); d.dismiss(); });
                         break;
@@ -1153,16 +1154,17 @@ final class KitsUi {
                         button(yes, "Go on", again); button(no, "Close", d::dismiss);
                         break;
                     case SPACE:
-                        head.setText("Not enough space: the kits need " + BuildLogBundle.size(t.ofBytes - t.haveBytes) + " more. " + here);
-                        button(yes, "Close", d::dismiss); button(no, null, null);
+                        head.setText("The kits need " + BuildLogBundle.size(t.ofBytes - t.haveBytes) + " more than this device has free. " + here);
+                        if (PeanutsPrefs.kitsAhead(a).equals("all")) { button(yes, "Only my games", () -> { PeanutsPrefs.kitsAhead(a, "mine"); again.run(); }); button(no, "Close", d::dismiss); }
+                        else { button(yes, "Close", d::dismiss); button(no, null, null); }
                         break;
                     case OFF:
                         head.setText("Download build kits is off, so nothing is downloaded.");
                         button(yes, "Close", d::dismiss); button(no, null, null);
                         break;
                     default:
-                        head.setText((t.failed == 1 ? "1 build kit" : t.failed + " build kits") + " could not be downloaded. " + here);
-                        button(yes, "Retry", again); button(no, "Close", d::dismiss);
+                        head.setText("The connection to GitHub broke off. Nothing half finished stays on this device. " + here);
+                        button(yes, "Try again", again); button(no, "Close", d::dismiss);
                         break;
                 }
             }
