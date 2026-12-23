@@ -106,6 +106,7 @@ public final class KitsPage extends Activity {
         wait.setIndeterminate(true);
         list.addView(wait);
         filters();
+        if (removing) remove(true);   // turned while it was on: the bin shows it again
         load();
     }
 
@@ -323,7 +324,12 @@ public final class KitsPage extends Activity {
         for (String[] x : m) {
             android.widget.RadioButton rb = new android.widget.RadioButton(this);
             rb.setId(View.generateViewId());
-            rb.setText(PUi.joined(x[1], x[2]));
+            android.text.SpannableString s = new android.text.SpannableString(x[1] + "\n" + x[2]);
+            s.setSpan(new android.text.style.AbsoluteSizeSpan(13, true), x[1].length(), s.length(), 0);
+            s.setSpan(new android.text.style.ForegroundColorSpan(PUi.col(this, R.color.pn_text_2)), x[1].length(), s.length(), 0);
+            rb.setText(s);
+            rb.setTextSize(16);
+            rb.setPadding(PUi.dp(this, 16), PUi.dp(this, 5), 0, PUi.dp(this, 5));
             rb.setMinHeight(PUi.dp(this, 48));
             rb.setTag(x[0]);
             g.addView(rb, new android.widget.RadioGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -430,6 +436,7 @@ public final class KitsPage extends Activity {
             EditText e = new EditText(this);
             e.setHint("Search for a game");
             e.setSingleLine(true);
+            e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);   // held sideways: the keyboard below the list, not over it
             e.setText(find);
             e.setTextColor(PUi.col(this, R.color.pn_text));
             e.setHintTextColor(PUi.col(this, R.color.pn_text_2));
