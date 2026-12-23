@@ -61,6 +61,27 @@ int main(void) {
     s->nch = 0x80000000u;
     n = render_frame(r, out);
     CHECK(n == 240, "a voice with channel count 0x80000000 renders a frame");
+
+    // FAST RMX stereo PCM16 BGM quirk: 960 frames (3840 bytes) submitted with size 1920 and end 960 plays all 960 frames
+    static int16_t bgm[960 * 2];
+    for (int i = 0; i < 960; i++) {
+        int16_t v = i < 480 ? 0 : 16384;
+        bgm[2 * i] = v; bgm[2 * i + 1] = -v;
+    }
+    memset(s, 0, sizeof *s);
+    s->use = 1; s->play = 0; s->fmt = 2; s->rate = 48000; s->nch = 2; s->pitch = 1; s->vol = 1; s->dest = 0;
+    s->resid[0] = 5; s->resid[1] = 6;
+    r->res[5][0] = 1.0f; r->res[5][1] = 0.0f;
+    r->res[6][0] = 0.0f; r->res[6][1] = 1.0f;
+    s->wb[0] = (rwb){(uint64_t)(uintptr_t)bgm, 1920, 0, 0, 0, 960, 0, 0}; s->valid[0] = 1;
+    CHECK(render_frame(r, out) == 240 && s->consumed == 0, "short-size stereo PCM16 frame 1 (0..239) stays active");
+    CHECK(render_frame(r, out) == 240 && s->consumed == 0, "short-size stereo PCM16 frame 2 (240..479) stays active");
+    CHECK(render_frame(r, out) == 240 && s->consumed == 0, "short-size stereo PCM16 frame 3 (480..719) reads past size=1920");
+    CHECK(abs(out[0] - 16384) <= 1 && abs(out[1] + 16384) <= 1, "short-size stereo PCM16 frame 3 carries real samples past byte 1920");
+    CHECK(render_frame(r, out) == 240 && s->consumed == 0, "short-size stereo PCM16 frame 4 (720..959) plays through sample 959");
+    CHECK(abs(out[2 * 239] - 16384) <= 1 && abs(out[2 * 239 + 1] + 16384) <= 1, "short-size stereo PCM16 last frame reaches sample 959");
+    CHECK(render_frame(r, out) == 240 && s->consumed == 1, "short-size stereo PCM16 consumes on frame 5 after all 960 frames");
+
     free(r->v); free(r->res); r->v = NULL; r->res = NULL; r->used = 0;
 
     // ---- a renderer opened on a plain session: it lives on the session it moves to the client ----

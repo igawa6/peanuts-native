@@ -95,9 +95,23 @@ static ren_t *ren_new(int slot, unsigned obj, int kind) {
 }
 
 // ---------- decoding ----------
-static float pcm16_at(const rwb *w, unsigned nch, unsigned c, int64_t i) {
-    uint64_t o = (uint64_t)i * nch + c;
-    if (i < 0 || (o + 1) * 2 > w->size) return 0;
+static int64_t pcm16_frames(const rwb *w, unsigned nch) {   // frames available in a PCM16 wave buffer
+    uint64_t nc = nch ? nch : 1;
+    int64_t have = (int64_t)(w->size / (2 * nc));   // (64-bit: a channel count of 0x80000000 from the game made the 32-bit product 0, a division by zero)
+    // FAST RMX submits stereo PCM16 BGM wave buffers of 960 frames (20 ms, 3840 bytes) with size 1920 (sample count instead of byte count).
+    // Horizon's AudioRenderer plays to w->end rather than clamping to w->size; allow w->end when size covers at least one int16 per frame.
+    if (nc >= 2 && nc <= 6 && w->end > 0 && w->end > have && w->end <= (int64_t)(DATA_MAX / (2 * nc)) && w->size >= (uint64_t)w->end * 2) {
+        static int noted;
+        if (!__atomic_exchange_n(&noted, 1, __ATOMIC_RELAXED))
+            LOG("audren: PCM16 wave buffer plays to end=%d despite short size=%llu (nch=%u; e.g. FAST RMX BGM)", w->end, (unsigned long long)w->size, nch);
+        return w->end;
+    }
+    return have;
+}
+static float pcm16_at(const rwb *w, unsigned nch, unsigned c, int64_t i, int64_t lim_frames) {
+    uint64_t nc = nch ? nch : 1;
+    if (i < 0 || i >= lim_frames) return 0;
+    uint64_t o = (uint64_t)i * nc + c;
     int16_t v; memcpy(&v, (const uint8_t *)(uintptr_t)w->addr + o * 2, 2);
     return (float)v * (1.0f / 32768.0f);
 }
@@ -113,7 +127,7 @@ static int adpcm_step(vstate *s, const rwb *w) {   // decodes sample s->dnext of
 }
 static float adpcm_at(const vstate *s, int64_t i) { return i == s->dnext - 1 ? s->d1 * (1.0f / 32768.0f) : i == s->dnext - 2 ? s->d0 * (1.0f / 32768.0f) : 0; }
 static int64_t wb_len(const vstate *s, const rwb *w) {   // samples of the buffer from its start sample, within its data
-    int64_t have = s->fmt == 6 ? (int64_t)(w->size / 8) * 14 : (int64_t)(w->size / (2 * (uint64_t)(s->nch ? s->nch : 1)));   // (64-bit: a channel count of 0x80000000 from the game made the 32-bit product 0, a division by zero)
+    int64_t have = s->fmt == 6 ? (int64_t)(w->size / 8) * 14 : pcm16_frames(w, s->nch);
     int64_t e = w->end < have ? w->end : have;
     return e > w->start ? e - w->start : 0;
 }
@@ -169,9 +183,12 @@ static void voice_render(ren_t *r, vstate *s, int n) {
             while (s->dnext <= w->start + i1) if (!adpcm_step(s, w)) break;
             float a = adpcm_at(s, w->start + i0), b = adpcm_at(s, w->start + i1);
             r->tmp[0][j] = a + (b - a) * fr;
-        } else for (unsigned c = 0; c < nch; c++) {
-            float a = pcm16_at(w, s->nch, c, w->start + i0), b = pcm16_at(w, s->nch, c, w->start + i1);
-            r->tmp[c][j] = a + (b - a) * fr;
+        } else {
+            int64_t lim = pcm16_frames(w, s->nch);
+            for (unsigned c = 0; c < nch; c++) {
+                float a = pcm16_at(w, s->nch, c, w->start + i0, lim), b = pcm16_at(w, s->nch, c, w->start + i1, lim);
+                r->tmp[c][j] = a + (b - a) * fr;
+            }
         }
         s->pos += step; s->pf += step; s->played = (uint64_t)s->pf;
     }
