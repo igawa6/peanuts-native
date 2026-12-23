@@ -112,6 +112,14 @@ public final class PrepareTextJvmTest {
         plain(f.text, "an exception");
         check(f.detail.contains("EACCES") && f.fix.equals(PrepareText.FIX_RETRY), "the exception in Details");
 
+        // an installed .pnk kit the app or its build kit was updated past: the card names the kit and what mends it, not "a problem in the app"
+        f = PrepareText.kitRefused("Checking the game files", "The .pnk kit of 0100000000010000 was not used: it is not signed and changes the game's fpslocker_plan rows in game.tsv.");
+        plain(f.text, "a kit this app version cannot use");
+        check(f.text.contains("Import a .pnk file") && f.text.contains("Remove kit") && !f.text.contains("problem in the app") && !f.text.contains("game.tsv"), "both ways to mend it: " + f.text);
+        check(f.fix.equals(PrepareText.FIX_RETRY) && f.id.equals(PrepareText.ID_KIT_REFUSED) && f.detail.startsWith("build-kit-refused: Checking the game files, ")
+                && f.detail.contains("fpslocker_plan"), "the check's own words in Details: " + f.detail);
+        check(PrepareText.failureSummary("Checking the game files", f.text, f.detail).equals(f.text), "the whole text is the card's one line");
+
         f = PrepareText.killed("Rewriting the game code", 2);
         plain(f.text, "killed");
         check(f.text.contains("2 times") && !f.text.contains("memory") && f.fix.equals(PrepareText.FIX_RETRY), "killed: " + f.text);

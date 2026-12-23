@@ -41,6 +41,26 @@ class Wiring(unittest.TestCase):
         self.assertIn('j.fail(PrepareText.notIncluded(missing))', work)
         self.assertNotIn('j.state("failed"', src, 'every failure goes through Job.fail (short text, Details, the offer)')
 
+    def test_a_refused_pnk_kit_says_so(self):   # an app update past an installed .pnk kit: every build stopped with "a problem in the app. Tap Retry", its reason in Details only
+        src = (ONDEVICE / 'PackService.java').read_text(encoding='utf-8')
+        work = src[src.index('private void work()'):]
+        caught = work.index('catch (dev.peanuts.build.PnkStore.KitRefused e)')
+        self.assertLess(work.index('PnkStore.placeForPack('), caught)
+        self.assertLess(caught, work.index('j.fail(PrepareText.crashed('), 'before the catch of every other exception')
+        refused = work[caught:work.index('} catch (Exception e) {', caught)]
+        self.assertIn('PrepareText.kitRefused(', refused)
+        self.assertIn('if (j.modArgs().isEmpty()) j.startOver();', refused, 'Retry with another kit keeps no step made with the refused one')
+        job = (ONDEVICE / 'Job.java').read_text(encoding='utf-8')
+        over = job[job.index('void startOver()'):]
+        over = over[:over.index('\n    }\n')]
+        self.assertIn('for (int i = REWRITE; i < STEPS.length; i++) stepState(STEPS[i], "pending");', over)
+        self.assertIn('o.remove("shader_cache");', over, "nor the pack's own shader library")
+        prep = (REPO / 'app/src/main/java/dev/peanuts/build/Prepare.java').read_text(encoding='utf-8')
+        modded = prep[prep.index('File runModded('):]
+        failed = modded[modded.index('if (state.equals("failed")) {'):]
+        self.assertLess(failed.index('log("prepare: the modded build\'s job failed at '), failed.index('throw new BuildListener.Failure('),
+                        "a build with mods writes the job's reason to the build log, as a build does")
+
     def test_missing_shaders_name_the_addon_content(self):   # a game imported without its DLC was told to dump the game again (2026-11-15; no game is known that needs it)
         src = (ONDEVICE / 'PackService.java').read_text(encoding='utf-8')
         m = src[src.index('private String splitMatchesProfile'):src.index('static List<String> splitSkipped')]

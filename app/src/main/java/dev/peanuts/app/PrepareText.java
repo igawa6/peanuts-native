@@ -38,7 +38,8 @@ public final class PrepareText {   // Home and Prepare use the same failure summ
     static final String ID_PROFILE_KEY = "build-profile-key", ID_TOOL_BUG = "build-tool-bug", ID_READ = "build-read-error", ID_EXCEPTION = "build-tool-error",
             ID_XLATE = "build-xlate-mismatch", ID_DAMAGED = "build-file-damaged", ID_MEMORY = "build-memory", ID_SPACE = "build-storage-full",
             ID_SHADERS_FAILED = "build-shaders-failed", ID_SHADERS_ABSENT = "build-shaders-absent", ID_KILLED = "build-killed", ID_STOPPED = "build-tool-stopped",
-            ID_APP = "build-app-error", ID_KILLED_AGAIN = "build-killed-repeatedly", ID_GUEST_VULKAN = "build-guest-vulkan-version";   // ID_GUEST_VULKAN (#2184)
+            ID_APP = "build-app-error", ID_KILLED_AGAIN = "build-killed-repeatedly", ID_GUEST_VULKAN = "build-guest-vulkan-version",   // ID_GUEST_VULKAN (#2184)
+            ID_KIT_REFUSED = "build-kit-refused";
 
     /** A profile (games/<title ID>/game.tsv) without a key a tool needs: games/game.py's KeyError, an app bug for that game that Retry cannot mend */
     static final Pattern PROFILE_KEY = Pattern.compile("KeyError: '[^']*game\\.tsv has no key (\\w+)'");
@@ -197,6 +198,17 @@ public final class PrepareText {   // Home and Prepare use the same failure summ
     static Failure crashed(String step, String exception) {
         Failure f = new Failure(step + " stopped because of a problem in the app. " + RETRY_SHARE, ID_APP + ": " + step + ", " + exception, FIX_RETRY);
         f.id = ID_APP;
+        return f;
+    }
+
+    /**
+     * The .pnk kit installed for the game was not placed (dev.peanuts.build.PnkStore.KitRefused): the app or its build kit was updated and the kit was not, or
+     * the kit is laid out in a way this app does not read. What mends it is the kit, so the card names both ways; Retry works once one is done (Job.startOver). why: the check's own words, for Details and the build log
+     */
+    static Failure kitRefused(String step, String why) {
+        Failure f = new Failure("This app version cannot use the .pnk kit installed for this game. Import a .pnk file made for this app version in Settings › App › "
+                + "Build kits, or tap Remove kit on the game's page. Then build the game again.", ID_KIT_REFUSED + ": " + step + ", " + why, FIX_RETRY);
+        f.id = ID_KIT_REFUSED;
         return f;
     }
 

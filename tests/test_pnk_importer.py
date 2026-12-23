@@ -745,7 +745,7 @@ public final class PnkImporterJvmTest {
         Files.createDirectories(secondSet.toPath());
         Files.writeString(new File(secondSet, "shader_map.tsv").toPath(), "s1\n", StandardCharsets.UTF_8);
         boolean twoSets = false;
-        try { PnkStore.placeForPack(pnkRoot, packRepo, idA, false); } catch (IOException expected) { twoSets = true; }
+        try { PnkStore.placeForPack(pnkRoot, packRepo, idA, false); } catch (PnkStore.KitRefused expected) { twoSets = true; }
         check(twoSets && "s0\n".equals(Files.readString(new File(apkGameDir, "shader_map.tsv").toPath(), StandardCharsets.UTF_8)), "a kit with two shader sets is refused");
         PnkStore.deleteQuietly(secondSet);
 
@@ -768,7 +768,7 @@ public final class PnkImporterJvmTest {
         Files.createDirectories(kitPatchesB.getParentFile().toPath());
         Files.writeString(kitPatchesB.toPath(), "evil\n", StandardCharsets.UTF_8);
         boolean refused = false;
-        try { PnkStore.placeForPack(pnkRoot, packRepo, idB, true); } catch (IOException expected) { refused = expected.getMessage().contains("patches.tsv"); }
+        try { PnkStore.placeForPack(pnkRoot, packRepo, idB, true); } catch (PnkStore.KitRefused expected) { refused = expected.getMessage().contains("patches.tsv"); }
         check(refused && "apk_b\n".equals(Files.readString(new File(existingB, "patches.tsv").toPath(), StandardCharsets.UTF_8)),
                 "an unsigned kit's own patches.tsv is refused and the app's stays");
         Files.writeString(kitPatchesB.toPath(), "apk_b\n", StandardCharsets.UTF_8);
@@ -856,7 +856,7 @@ public final class PnkImporterJvmTest {
         Files.createDirectories(kitGameB.getParentFile().toPath());
         Files.writeString(kitGameB.toPath(), baseTsv + "window_fn\t0 0x100 0x200 1280 720\n", StandardCharsets.UTF_8);
         boolean codeRefused = false;
-        try { PnkStore.placeForPack(pnkRoot, packRepo, idB, true); } catch (IOException expected) { codeRefused = expected.getMessage().contains("window_fn"); }
+        try { PnkStore.placeForPack(pnkRoot, packRepo, idB, true); } catch (PnkStore.KitRefused expected) { codeRefused = expected.getMessage().contains("window_fn"); }
         check(codeRefused && Files.readString(new File(folderB, "game.tsv").toPath(), StandardCharsets.UTF_8).equals(baseTsv)
                 && !new File(packRepo, "games/" + idB + ".pnk-base").exists(), "placeForPack refuses an unsigned kit's window_fn row before writing anything");
         Files.writeString(kitGameB.toPath(), baseTsv + "present_interval\tgame\n", StandardCharsets.UTF_8);
@@ -1065,7 +1065,7 @@ public final class PnkImporterJvmTest {
         try {
             PnkStore.placeForPack(pnkRoot, repo, idSingle);
             throw new AssertionError("accepted both a whole and a split map");
-        } catch (IOException expected) {
+        } catch (PnkStore.KitRefused expected) {
             check(expected.getMessage().contains("both shader_map"), "reject ambiguous map");
         }
         Files.delete(new File(singleSet, "shader_map.tsv").toPath());
@@ -1073,7 +1073,7 @@ public final class PnkImporterJvmTest {
         try {
             PnkStore.placeForPack(pnkRoot, repo, idSingle);
             throw new AssertionError("accepted a missing final part");
-        } catch (IOException expected) {
+        } catch (PnkStore.KitRefused expected) {
             check(expected.getMessage().contains("Missing or empty shader map part"), "reject incomplete map");
         }
         check(joined.equals(Files.readString(placedMap.toPath())), "a failed placement keeps the previous map");
@@ -1248,10 +1248,10 @@ public final class PnkImporterJvmTest {
             boolean threw = false;
             try {
                 PnkStore.placeForPack(pnkRoot, repo, idBad, "1.0.0");
-            } catch (IOException expected) {
+            } catch (PnkStore.KitRefused expected) {
                 threw = true;
             }
-            check(threw, "invalid shader mode must throw IOException: " + badMode);
+            check(threw, "invalid shader mode must throw KitRefused: " + badMode);
             check("keep_me\n".equals(Files.readString(new File(destBad, "sentinel.tsv").toPath(), StandardCharsets.UTF_8)),
                     "existing dest must be preserved on invalid mode: " + badMode);
             check(!new File(destBad, "leak.tsv").exists(), "traversal must not copy leak.tsv: " + badMode);
