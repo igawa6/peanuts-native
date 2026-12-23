@@ -58,6 +58,7 @@ public final class KitsPage extends Activity {
     private Tile check, download, file, all;
     private TextView count;
     private LinearLayout list, banner;
+    private View tiles;
     private FrameLayout filters;
     private ImageView bin;
     private String said;   // what the banner says now
@@ -75,7 +76,8 @@ public final class KitsPage extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.addView(header());
-        PUi.add(page, tiles(), 8);
+        tiles = tiles();
+        PUi.add(page, tiles, 8);
         banner = PUi.inner(this, R.color.pn_warn_tint);
         banner.setVisibility(View.GONE);
         PUi.add(page, banner, 8);
@@ -376,6 +378,7 @@ public final class KitsPage extends Activity {
     private void search(boolean on) {
         searching = on;
         if (!on) find = "";
+        tiles.setVisibility(on ? View.GONE : View.VISIBLE);   // a phone held sideways has no room for them, the field and the keyboard
         filters();
         show();
     }
@@ -462,7 +465,16 @@ public final class KitsPage extends Activity {
                     : (keys[i].equals("up") ? "Updates " : keys[i].equals("wait") ? "Waiting " : wide ? "From a file " : "Files ") + n(keys[i]);
         }
         PUi.Segmented s = new PUi.Segmented(this, words, sel, k -> { filter = keys[k]; show(); });
-        filters.addView(s, new FrameLayout.LayoutParams(wide ? PUi.dp(this, keys.length * 104) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!wide && keys.length > 4) {   // held upright five do not fit with their words: they move sideways, the chosen one in sight
+            android.widget.HorizontalScrollView move = new android.widget.HorizontalScrollView(this);
+            move.setHorizontalScrollBarEnabled(false);
+            move.setFocusable(false);
+            s.setMinimumWidth(PUi.dp(this, keys.length * 98));   // a width of its own is not looked at in a view that scrolls
+            move.addView(s, PUi.wrap());
+            filters.addView(move, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            View chosen = s.getChildAt(sel);
+            move.post(() -> move.scrollTo(chosen.getLeft() - PUi.dp(this, 60), 0));
+        } else filters.addView(s, new FrameLayout.LayoutParams(wide ? PUi.dp(this, keys.length * 104) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         if (focused) s.getChildAt(sel).requestFocus();
         int here = 0;
         for (KitShelf.Item i : items) if (i.have != null) here++;

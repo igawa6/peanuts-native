@@ -201,8 +201,8 @@ final class KitShelf {
 
     // ---- What a row says ----
 
-    /** A version as the player reads it: a kit made from an older .zip has none (OldKit gives it 0.0.0) */
-    static String number(String version) { return "0.0.0".equals(version) ? "Older .zip" : version; }
+    /** A version as the player reads it: a kit made from an older .zip has none (OldKit gives it 0.0.0), nor has a companion put beside the game by hand ("?") */
+    static String number(String version) { return "0.0.0".equals(version) ? "Older .zip" : "?".equals(version) ? "unknown" : version; }
 
     static String line(Item i) {
         if (i.state == null) return "";   // not read yet
