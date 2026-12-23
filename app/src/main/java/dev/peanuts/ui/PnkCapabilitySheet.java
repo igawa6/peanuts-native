@@ -81,6 +81,9 @@ public final class PnkCapabilitySheet {
         // Which app versions the kit was checked with (its baseline against the app's window), and the older app behaviour it keeps (its holds)
         body.group(Sheet.heading(activity, "App versions"));
         body.under(PUi.body(activity, baselineSummary(probe)));
+        if (!probe.missing.isEmpty()) {
+            body.note("This kit needs something this app does not have yet (" + String.join(", ", probe.missing) + "). Update the app first, or the game may not run right.");
+        }
         if (probe.hasHolds()) {
             for (PnkImporter.EngineHold hold : probe.engineHolds) {
                 body.note("Keeps the app's earlier behaviour of " + hold.gate + ": " + hold.reason);

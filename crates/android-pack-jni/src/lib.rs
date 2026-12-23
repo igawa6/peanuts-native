@@ -12,6 +12,7 @@ use std::path::Path;
 use std::ptr;
 
 use jni_sys::{JNIEnv, jboolean, jbyte, jbyteArray, jclass, jlong, jsize, jstring};
+use pnk::AppSupport;
 use pnk::ops::{self as kit_ops, error_json, to_json_string};
 use pnk_format::{BaselineWindow, PnkError, TrustPolicy};
 
@@ -27,6 +28,20 @@ pub fn pack_version() -> &'static str {
 /// are gone. tests/test_pnk_importer.py fails when a default gate moves either and these are not moved with it.
 pub const EPOCH_FLOOR: u32 = 0;
 pub const EPOCH_CURRENT: u32 = 3;
+
+/// What this app can do that a `.pnk` kit may ask for in its `[abi] needs`. A kit that names a feature missing here waits for a
+/// newer app, whatever this build's version is called. A change that kits rely on adds its name with the change itself
+/// (peanuts-docs/development/pnk-kits.md, "What a kit needs of the app"); a name is never removed or given another meaning.
+pub const FEATURES: &[&str] = &["kit.options", "kit.recommend"];
+
+fn app_support() -> AppSupport<'static> {
+    AppSupport {
+        epoch_floor: EPOCH_FLOOR,
+        epoch_current: EPOCH_CURRENT,
+        features: Some(FEATURES),
+        version: None,
+    }
+}
 
 pub(crate) fn app_baseline_window() -> BaselineWindow {
     BaselineWindow {
@@ -46,12 +61,18 @@ pub(crate) fn with_ok(json: String) -> String {
 
 /// What a `.pnk` kit is and may do (trust tier, capabilities, modules, baseline), read and checked without installing it.
 pub fn probe_kit_file(pnk_path: &Path, policy: &TrustPolicy) -> Result<String, PnkError> {
-    to_json_string(&kit_ops::probe_kit_file(
-        pnk_path,
-        policy,
-        Some(app_baseline_window()),
-    )?)
-    .map(with_ok)
+    let probe = kit_ops::probe_kit_file(pnk_path, policy, Some(app_baseline_window()))?;
+    let missing = missing_features(&probe.needs);
+    let mut answer =
+        serde_json::to_value(&probe).map_err(|e| PnkError::new("json", e.to_string()))?;
+    answer["missing"] = missing.into();
+    to_json_string(&answer).map(with_ok)
+}
+
+/// The features of `needs` this app does not have.
+fn missing_features(needs: &[String]) -> Vec<String> {
+    let lacks = |n: &&String| !FEATURES.contains(&n.as_str());
+    needs.iter().filter(lacks).cloned().collect()
 }
 
 /// Checks and unpacks the kit into `dest_dir` and compiles its `profile.bin`; a tier 2 (local or unsigned) kit only with `allow_tier2`.
@@ -207,13 +228,11 @@ pub fn verify_and_filter_feed_trusted(
 ) -> String {
     let trimmed = pubkey_hex.trim();
     if !trimmed.is_empty() {
-        return feed::verify_and_filter_feed_json(
+        return verify_and_filter_feed_with_keys(
             feed_json,
             sig_hex,
-            trimmed,
+            &[trimmed.to_string()],
             installed_json,
-            EPOCH_FLOOR,
-            EPOCH_CURRENT,
         );
     }
     let keys = trust::active_feed_pubkeys_hex();
@@ -239,14 +258,8 @@ fn verify_and_filter_feed_with_keys(
     }
     let mut last_err = "feed signature did not verify against any active trusted key".to_string();
     for key in keys {
-        let res = feed::verify_and_filter_feed(
-            feed_json,
-            sig_hex,
-            key,
-            installed_json,
-            EPOCH_FLOOR,
-            EPOCH_CURRENT,
-        );
+        let res =
+            feed::verify_and_evaluate_feed(feed_json, sig_hex, key, installed_json, &app_support());
         if res.signature_verified {
             return serde_json::to_string(&res).unwrap_or_else(|e| {
                 serde_json::json!({
@@ -430,6 +443,17 @@ mod tests {
     fn answers_put_ok_first() {
         assert_eq!(with_ok("{}".into()), "{\"ok\":true}");
         assert_eq!(with_ok("{\"a\":1}".into()), "{\"ok\":true,\"a\":1}");
+    }
+
+    #[test]
+    fn features_are_names_and_a_kit_learns_what_is_missing() {
+        let own: Vec<String> = FEATURES.iter().map(|f| f.to_string()).collect();
+        pnk_format::check_needs(&own).unwrap();
+        assert!(missing_features(&own).is_empty());
+        assert_eq!(
+            missing_features(&["kit.options".into(), "kit.next".into()]),
+            ["kit.next"]
+        );
     }
 
     #[test]

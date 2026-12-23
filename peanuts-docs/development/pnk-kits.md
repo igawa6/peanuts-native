@@ -21,7 +21,25 @@ Two places import a kit:
 The library reads and checks the kit (`PnkNative`, `PnkImporter`), and a sheet (`PnkCapabilitySheet`) shows its tier, what it asks to do
 and its baseline before anything is installed. **Install kit** stays off until **Allow this local or unsigned kit** is on for a tier 2 kit.
 The kit is unpacked into a new folder, recorded there (`.installed.json`) and only then takes the place of the one before
-(`PnkStore.install`), in `files/peanuts/pnk/<title ID>/`. The game's page has **Remove kit**.
+(`PnkStore.install`), in `files/peanuts/pnk/<title ID>/`. The kit it replaced stays beside it as `<title ID>.prev`, and the game's page has
+**Go back to** that version (`PnkStore.goBack`) and **Remove kit**, which removes both.
+
+## What a kit needs of the app
+
+A kit names the app features it does not work without in `kit.toml`'s `[abi] needs`. The app has its own list, `FEATURES` in
+`crates/android-pack-jni/src/lib.rs`, beside the baseline window. Only the two lists decide whether the app can use a kit. The app's version
+name does not, so a build from source and a fork are judged by what they can do. `min_app` is the release those features come with, in words
+for the player.
+
+A change of the app that kits rely on (a new `game.tsv` key, a fix a game does not start without, a new shader archive reader) adds its name to
+`FEATURES` in the same pull request, and a row to `catalog/features.tsv` of peanuts-kits. A name is lower-case words joined by `.`, `-` or `_`,
+and is never removed or given another meaning.
+
+The feed (`PnkFeedClient`) lists the newest version of each kit and, under `older`, the newest version for apps that cannot use that one. So an
+app gets the newest kit it can use, and the game's page says which version waits for a newer app. A kit picked by hand installs all the same,
+and its sheet names what is missing. After an update of the app the kept feed is read again with the new list, without the network.
+
+The feed is off in a release until the player allows it, and on in every other build. **Settings › App › Build kits** changes it.
 
 ## What a build does with it
 
@@ -68,5 +86,6 @@ or a commit. The checks here:
 - `tests/test_pnk_importer.py`: `PnkImporter` and `PnkStore` on the JVM against the library's answers for made-up kits
   (`crates/android-pack-jni/examples/pnk_ops_json.rs`), placing and removing, the patch tables rule, and the baseline window
   (`EPOCH_FLOOR`, `EPOCH_CURRENT` in `lib.rs` are `packer/env_switches.py`'s `window()`).
+- `tests/test_pnk_feed_client.py`: the feed, which version an app is offered, and what a kit's `game.tsv` gives the launcher.
 - `cargo test --workspace --locked` in `crates/` ([rust.md, Checking a change](rust.md#checking-a-change)).
 - `KitLayoutsJvmTest` and `PncJvmTest` (`tests/test_touch_controls.py`) for the controller layouts.

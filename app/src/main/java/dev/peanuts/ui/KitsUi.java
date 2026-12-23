@@ -434,9 +434,8 @@ final class KitsUi {
     static String pnkImpactBadge(PnkFeedClient.FeedEntry e) {
         if (e == null) return null;
         if (!e.compatible || e.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP) {
-            return (e.minAppVersion != null && !e.minAppVersion.isEmpty())
-                    ? "Needs app " + e.minAppVersion
-                    : "Needs newer app";
+            String app = appFor(e);
+            return app == null ? "Needs newer app" : "Needs app " + app;
         }
         switch (e.impact) {
             case PLAY_ONLY:
@@ -457,9 +456,8 @@ final class KitsUi {
         if (e == null) return "No kit update found.";
         String ver = (e.version == null || e.version.isEmpty()) ? "New version" : "Version " + e.version;
         if (!e.compatible || e.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP) {
-            return (e.minAppVersion != null && !e.minAppVersion.isEmpty())
-                    ? "Requires app version " + e.minAppVersion + " or newer."
-                    : "Requires a newer app version.";
+            String app = appFor(e);
+            return app == null ? "Requires a newer app version." : "Requires app version " + app + " or newer.";
         }
         switch (e.impact) {
             case PLAY_ONLY:
@@ -477,6 +475,31 @@ final class KitsUi {
             default:
                 return "Up to date.";
         }
+    }
+
+    /** That a newer kit waits for a newer app while the game keeps the one it has, or null */
+    static String pnkWaiting(PnkFeedClient.FeedEntry e) {
+        if (e == null || !e.compatible || e.waiting() == null) return null;
+        String app = appFor(e);
+        return "Version " + e.waiting().version + " comes with " + (app == null ? "a newer app." : "Peanuts Native " + app + ".")
+                + " Until then the game keeps working with the kit it has.";
+    }
+
+    /** The release the waiting version needs, or null when the feed does not say */
+    private static String appFor(PnkFeedClient.FeedEntry e) {
+        PnkFeedClient.KitVersion w = e.waiting();
+        return w == null || w.minAppVersion == null || w.minAppVersion.isEmpty() ? null : w.minAppVersion;
+    }
+
+    /** What the kit's versions after `installed` changed, up to the newest this app can use, one line each; empty when there is nothing to say */
+    static String pnkChanges(PnkFeedClient.FeedEntry e, String installed) {
+        StringBuilder b = new StringBuilder();
+        if (e != null) for (PnkFeedClient.KitVersion v : e.versions) {
+            if (dev.peanuts.build.PnkStore.compareVersions(v.version, e.version) > 0) continue;
+            if (installed != null && dev.peanuts.build.PnkStore.compareVersions(v.version, installed) <= 0) break;   // newest first
+            for (KitNotes.Note n : v.notes) b.append(b.length() > 0 ? "\n" : "").append(n.text);
+        }
+        return b.toString();
     }
 
     /** Downloads a compatible .pnk feed entry to staging off the UI thread, then hands it to KitImportUi / PnkCapabilitySheet. */

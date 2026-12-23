@@ -1288,8 +1288,32 @@ public final class GameSheet {
         c.addView(PUi.heading(a, ".pnk kit"));
         String what = kit.name + " " + kit.version + (kit.tierLevel >= 2 ? ", not signed" : "");
         PUi.add(c, PUi.body(a, what + ". Builds of this game use it."), 6);
+        String waiting = KitsUi.pnkWaiting(KitsUi.cachedEntry(titleId));
+        if (waiting != null) PUi.add(c, PUi.body(a, waiting), 6);
         android.content.Context app = a.getApplicationContext();
         String id = titleId;
+        dev.peanuts.build.PnkStore.InstalledKit before = dev.peanuts.build.PnkStore.previous(a, titleId);
+        if (before != null) PUi.add(c, PUi.button(a, "Go back to " + before.version, PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> new Sheet(a)
+                .setTitle("Go back to version " + before.version + "?")
+                .setMessage("The game uses the kit it had before " + kit.version + ", which stays here so you can change again. If the game was built with "
+                        + kit.version + ", build it again. Your saves stay.")
+                .setPositiveButton("Go back", (d, w) -> new Thread(() -> {
+                    dev.peanuts.build.PnkStore.InstalledKit now = null;
+                    try {
+                        now = dev.peanuts.build.PnkStore.goBack(app, id);
+                        if (now != null) dev.peanuts.build.PnkFeedClient.hold(app, id, dev.peanuts.build.PnkStore.compareVersions(now.version, kit.version) < 0 ? kit.version : null);
+                    }
+                    catch (java.io.IOException e) { android.util.Log.w("peanuts", "pnk " + id + ": going back failed: " + e); }
+                    String said = now != null ? "The kit is version " + now.version + " again." : "The kit could not be changed.";
+                    Upstream.reloadProfiles();
+                    a.runOnUiThread(() -> {
+                        if (a.isFinishing() || a.isDestroyed()) return;
+                        Library.kitsChanged();
+                        Toasts.makeText(a, said, Toast.LENGTH_LONG).show();
+                        afterPnkImported();
+                    });
+                }, "pnk-back").start())
+                .setNegativeButton("Cancel", null).show())), 12, PUi.wrap());
         Button rm = PUi.button(a, "Remove kit", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> PUi.confirmDanger(a, "Remove the .pnk kit?",
                 "The kit and its controller layouts are deleted. Build the game again to play it without the kit"
                         + (('\n' + dev.peanuts.app.BuildConfig.NX_PROFILES).contains("\n" + id + "\t") ? "." : ". This app version does not include the game, so it leaves the list."),
@@ -1355,8 +1379,8 @@ public final class GameSheet {
             r.view.setOnClickListener(null);
             return;
         }
-        String detail = KitsUi.pnkImpactDetail(entry);
-        r.value(detail);
+        String detail = KitsUi.pnkImpactDetail(entry), changes = KitsUi.pnkChanges(entry, entry.installedVersion);
+        r.value(changes.isEmpty() ? detail : detail + '\n' + changes);
         boolean canDownload = !building && KitsUi.pnkCanDownload(entry);
         if (canDownload) {
             r.view.setEnabled(true);
