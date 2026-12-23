@@ -604,7 +604,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
 
     VkRenderingAttachmentInfo ca[8], da = {0}, sa; uint32_t w = UINT32_MAX, h = UINT32_MAX, layers = UINT32_MAX, samples = 0;
     vka_img *fb_im[9]; uint32_t fb_lv[9]; int nfb = 0;   // the attachments' images and levels (vka_tex_feedback)
-    vka_img *s_im[9] = {0}; uint32_t s_lv[9] = {0}, s_nl[9] = {0};   // per colour slot and the depth / stencil target (8): for a classic pass's framebuffer
+    vka_img *s_im[9] = {0}; uint32_t s_lv[9] = {0}, s_l0[9] = {0}, s_nl[9] = {0};   // per colour slot and the depth / stencil target (8): for a classic pass's framebuffer and duplicate detection
     memset(&R, 0, sizeof R);
     if (has_rt) R.rt = *rt; R.has_rt = has_rt;
     R.rsc = rs; R.rsf = rs ? vka_rs_q / 4.0f : 1.0f;   // (DM_RES_SCALE)
@@ -618,6 +618,8 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         if (im->f.kind >= 3 && f.kind < 3) {   // a depth texture drawn through a colour view uses its colour shadow (zrt_attach)
             uint32_t zw, zh, znl; vka_img *zs = NULL; VkImageView zv = zrt_attach(rt, i, im, &f, &zw, &zh, &znl, &zs);
             if (zv) {
+                int dup = 0; for (int j = 0; j < i; j++) if (ca[j].imageView == zv) { dup = 1; break; }
+                if (dup) { static _Atomic int nlog; if (atomic_fetch_add(&nlog, 1) < 4) VLOG("colour target %d duplicates an earlier colour slot (depth shadow): slot left empty", i); continue; }
                 ca[i].imageView = zv; R.cf[i] = f.view; R.ckind[i] = f.kind; samples = 1; fb_im[nfb] = zs; fb_lv[nfb++] = 0; s_im[i] = zs; s_lv[i] = 0; s_nl[i] = znl;
                 R.cnl[i] = znl; R.cext[i] = (VkExtent2D){zw, zh};
                 if (zw < w) w = zw; if (zh < h) h = zh; if (znl < layers) layers = znl;
@@ -628,6 +630,8 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         if (!(im->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) || f.kind >= 3) {
             uint32_t bw, bh, bnl; vka_img *sh = NULL; VkImageView bv = f.kind < 3 ? bcrt_attach(rt, i, im, &f, &bw, &bh, &bnl, &sh) : VK_NULL_HANDLE;
             if (bv) {   // a block-compressed texture drawn into through an uncompressed view: its shadow (bcrt_attach)
+                int dup = 0; for (int j = 0; j < i; j++) if (ca[j].imageView == bv) { dup = 1; break; }
+                if (dup) { static _Atomic int nlog; if (atomic_fetch_add(&nlog, 1) < 4) VLOG("colour target %d duplicates an earlier colour slot (compressed shadow): slot left empty", i); continue; }
                 ca[i].imageView = bv; R.cf[i] = f.view; R.ckind[i] = f.kind; samples = 1; fb_im[nfb] = sh; fb_lv[nfb++] = 0; s_im[i] = sh; s_lv[i] = 0; s_nl[i] = bnl;
                 R.cnl[i] = bnl; R.cext[i] = (VkExtent2D){bw, bh};
                 if (bw < w) w = bw; if (bh < h) h = bh; if (bnl < layers) layers = bnl;
@@ -642,7 +646,17 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         vka_tex_own(im, g_cb);   // (a zero-shared image gets memory of its own before it is drawn into: no pass is open here)
         VkImageView v = vka_view(im, f.view, nl > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, lv, 1, l0, nl, NULL);
         if (!v) continue;
-        ca[i].imageView = v; R.cf[i] = f.view; R.ckind[i] = f.kind; R.catt[i] = im; samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[i] = im; s_lv[i] = lv; s_nl[i] = nl;
+        // Same image subresource in an earlier colour slot (FAST RMX's shadow pass binds its lighting target to slots 0 and 2 and writes only slot 0's alpha):
+        // Vulkan forbids attaching the same subresource twice, and on a tiler the later slot's store can overwrite slot 0. Leave the later slot empty.
+        { int dup = 0;
+          for (int j = 0; j < i; j++)
+              if (ca[j].imageView && (ca[j].imageView == v || ((s_im[j] && (s_im[j]->par ? s_im[j]->par : s_im[j]) == (im->par ? im->par : im)) && s_lv[j] == lv && l0 < s_l0[j] + s_nl[j] && s_l0[j] < l0 + nl))) { dup = 1; break; }
+          if (dup) {
+              static _Atomic int nlog;
+              if (atomic_fetch_add(&nlog, 1) < 4) VLOG("colour target %d (serial %llu, %ux%u level %u layers %u+%u) duplicates an earlier colour slot: slot left empty", i, (unsigned long long)t->serial, im->w, im->h, lv, l0, nl);
+              continue;
+          } }
+        ca[i].imageView = v; R.cf[i] = f.view; R.ckind[i] = f.kind; R.catt[i] = im; samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[i] = im; s_lv[i] = lv; s_l0[i] = l0; s_nl[i] = nl;
         R.cim[R.nci] = im; R.clv[R.nci] = lv; R.cl0[R.nci] = l0; R.cnl_ci[R.nci++] = nl;   // cnl_ci
         rt_peek("colour", i, t, im, lv, l0, nl);
         uint32_t lw = im->w >> lv ? im->w >> lv : 1, lh = im->h >> lv ? im->h >> lv : 1;

@@ -1902,7 +1902,7 @@ static void img_dead_sweep_locked(uint64_t cur_frame) {
 static void img_written_core(vka_img *im, int color_level, int bc_mode, const bc_rect *rc, const char *file, int line) {   // bc_mode 0=full, 1=rect, 2=deferred
     if (!im) return;
     if (im->par) {
-        img_written_core(im->par, color_level >= 0 ? color_level + (int)im->lvk : -1, rc ? 0 : bc_mode, NULL, file, line);   // a level child's write syncs the parent whole (its rect's level is the parent's already)
+        img_written_core(im->par, color_level, rc ? 0 : bc_mode, NULL, file, line);   // a level child's write syncs the parent whole (color_level and rect's level are the parent's already)
         color_level = -1;   // the Vulkan subresource belongs to the parent
     }
     if (im->is_video) return;
