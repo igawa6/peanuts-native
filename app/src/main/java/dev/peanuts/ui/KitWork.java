@@ -124,6 +124,7 @@ final class KitWork {
         for (Throwable t = e; t != null; t = t.getCause())
             if (t instanceof java.net.UnknownHostException || t instanceof java.net.ConnectException || t instanceof java.net.SocketTimeoutException) return "No internet";
         String m = e.getMessage();
+        if (m != null && m.startsWith("cannot activate ") && !android.os.Environment.isExternalStorageManager()) return "The app may not change the game's folder. Allow file access on Home, then try again";   // Installer.swap
         return m == null || m.isEmpty() ? "It did not work" : m;
     }
 

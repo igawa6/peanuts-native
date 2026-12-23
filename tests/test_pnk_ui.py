@@ -94,6 +94,7 @@ class SettingsAndFeedUi(unittest.TestCase):
         shelf = read_ui('KitShelf.java')
         self.assertEqual(shelf.count('for (LibraryScanner.Title t : library(c))'), 2)   # Build kits and Companions
         self.assertIn('GamePictures.games(Library.titlesNow(), known)', shelf)
+        self.assertIn('throw new IOException("cannot activate " + packageName', (REPO / 'app/src/main/java/dev/peanuts/companion/Installer.java').read_text(encoding='utf-8'))   # KitWork.words knows it by its start
         for f in ('KitRows.java', 'KitVersions.java', 'KitFile.java', 'KitAsk.java', 'KitWork.java'):
             self.assertIn('KitShelf.titleOf(', read_ui(f), f)
             self.assertNotIn('GameSheet.titleOf(', read_ui(f), f)
