@@ -450,7 +450,7 @@ static int init_once(void) {
         int no = 0; for (unsigned i = 0; i < sizeof sc / sizeof *sc; i++) { VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, sc[i], &fp); no += !(fp.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT); }
         VLOG("scaled vertex formats: the driver lists %d of %u without VERTEX_BUFFER; %s (DM_VK_VIN_SCALED_CVT=%d: the other way)", no, (unsigned)(sizeof sc / sizeof *sc),
              V.vin_scaled_cvt ? "fetched as integers and converted in the vertex shader" : "used as they are", !V.vin_scaled_cvt); }   // (the value that turns it the other way)
-    auto_log(&(vka_auto_in){.driver_id = V.driver_id, .qcom_old = V.qcom_old, .mesh_ext = mesh_ext, .memu = V.memu, .vin_dyn_ext = vin_dyn_ext,
+    auto_log(&(vka_auto_in){.driver_id = V.driver_id, .qcom_old = V.qcom_old, .rgba8ui_ubwc_bad = vka_rgba8ui_ubwc_bad(V.driver_id, V.props.deviceName), .mesh_ext = mesh_ext, .memu = V.memu, .vin_dyn_ext = vin_dyn_ext,
                             .prof_one_lane = DM_GAME_NSUBGROUP_ONE_LANE, .prof_prepass_cut = DM_GAME_NMESH_PREPASS_CUT,
                             .prof_push_desc_off = DM_GAME_PUSH_DESC_QCOM_OLD_OFF}, pdr.driverName);   // push_desc_qcom_old
     desc_lock_install(pdr.driverName);   // DM_VK_DESC_LOCK, before the encoder takes the push entry
