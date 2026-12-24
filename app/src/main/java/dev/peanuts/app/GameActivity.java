@@ -2091,6 +2091,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override public void onInputDeviceAdded(int id) {
         InputDevice d = InputDevice.getDevice(id);
+        if (padMotion != null) padMotion.deviceAdded(id);
         if (order != null && gamepadLike(d)) order.connected(pad(d));
         deviceAxes.remove(id);
     }
