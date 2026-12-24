@@ -83,6 +83,7 @@ typedef struct {
     int job; const uint8_t *jp; int jn, jslot, jgot; int64_t jpts, jpts_out; int jflush;
     mavc *avc; int avc_drain; int64_t drain_pts; // H.264 (hle_movie_avc.c); avc_drain: the end-of-stream packet's output had a picture; the pictures still queued leave one per free slot, then an empty output with the
                                                  // end-of-stream flag and the packet's time (drain_pts)
+    int avc_idle;                                // pump rounds with no packet, no ready output and every input held by the player: decides the host's own end drain (md_pump)
     vpx_codec_ctx_t vpx; int vpx_on, red_dec, red_img;
     int cs709, csfull, cs_known, cs_said;        // the colour space (0 BT.601, 1 BT.709, 2 BT.2020) and range the stream declares (md_colorspace); cs_known 0: none read yet; cs_said: the key last logged
     uint8_t *bgra; size_t bgra_cap;              // native-texture mode: the picture with red and blue swapped, for a BGRA8 / BGRX8 client texture (md_out_tex)
@@ -549,10 +550,17 @@ static void md_pump(mdec_t *d) {
             d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
             d->jslot = s; d->jflush = 0; md_job(d, MDJ_TAKE); int got = d->jgot;
             dm_host_mutex_lock(&d->mu);
-            if (got) { d->out[s].pic = 1; d->out[s].pts = d->jpts_out; d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; }
+            if (got) { d->out[s].pic = 1; d->out[s].pts = d->jpts_out; d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; d->avc_idle = 0; }
             else d->out[s].used = 0;
+            int all_in = 1; for (int i = 0; i < MD_NIN; i++) all_in &= d->inown[i] != 0;
+            int noutq = d->noutq;
             pthread_mutex_unlock(&d->mu);
             if (got) { md_pump_ev(d, 1); continue; }
+            // no picture is ready, no packet waits and the player holds every input and no output: it stopped sending without an
+            // end-of-stream packet. After two rounds (a mid-stream pause sends again), let MediaCodec drain what its DPB keeps.
+            // The internal end-of-stream output is not queued to the player (drain); the player's own EOS after it carries the flag once
+            if (all_in && !noutq) d->avc_idle++; else d->avc_idle = 0;
+            if (mavc_end_drain_ready(0, noutq, all_in, d->ncall[7], d->avc_idle) && mavc_end_drain(d->avc)) { d->avc_idle = 0; continue; }
             break;
         }
 
@@ -562,6 +570,7 @@ static void md_pump(mdec_t *d) {
         __typeof__(d->pend[0]) pk = d->pend[0];
         memmove(d->pend, d->pend + 1, --d->npend * sizeof *d->pend);
         d->out[slot].used = 1;
+        d->avc_idle = 0;
         pthread_mutex_unlock(&d->mu);
         int got = 0, avc = d->type == MD_TYPE_AVC;
         int eos = (pk.flags & 4) != 0;   // MediaCodec BUFFER_FLAG_END_OF_STREAM
@@ -722,7 +731,7 @@ static void md_reset(mdec_t *d, int close) {
     // control thread flushes to loop an activity preview, and sends them after the flush (SendInputBufferForDecode claims them back). Those are withheld for a while (h_movie_AcqIn)
     uint64_t now = now_ns();
     for (int i = 0; i < MD_NIN; i++) { d->infree[i] = i; d->instale[i] = d->inown[i] ? now : 0; d->inown[i] = 0; }
-    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0;
+    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0; d->avc_idle = 0;
     // a flush keeps each slot's last picture: the same game reads an output it acquired before the flush right after it (a black frame in the loop otherwise)
     for (int i = 0; i < MD_NOUT; i++) { d->out[i].used = 0; d->out[i].cli = 0; d->out[i].rnd = 0; if (close) d->out[i].pic = 0; }
     pthread_mutex_unlock(&d->mu);

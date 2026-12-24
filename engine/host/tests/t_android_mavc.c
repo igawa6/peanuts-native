@@ -156,6 +156,35 @@ static void t_measured(void) {
     take_all(1);
     CHECK(nout == n + 1 && before == n - 1, "every picture still out: %d of %d (before the IDR %d: the one the bound kept came out at the drain)", nout, n + 1, before);
 }
+static void t_end_guard(void) {
+    CHECK(!mavc_end_drain_ready(1, 0, 1, 10, 9), "a queued packet keeps the end drain off");
+    CHECK(!mavc_end_drain_ready(0, 1, 1, 10, 9), "a ready output keeps it off");
+    CHECK(!mavc_end_drain_ready(0, 0, 0, 10, 9), "inputs not all held keeps it off");
+    CHECK(!mavc_end_drain_ready(0, 0, 1, 0, 9), "no packet sent yet keeps it off");
+    CHECK(!mavc_end_drain_ready(0, 0, 1, 10, 1), "one quiet round is not enough");
+    CHECK(mavc_end_drain_ready(0, 0, 1, 10, 2), "two quiet rounds start it");
+    // a pause that is followed by a packet: the packet resets the rounds, so the drain is never decided
+    CHECK(!mavc_end_drain_ready(1, 0, 1, 10, 2), "a packet in the second round still keeps it off");
+}
+static void t_end_drain(void) {
+    const sps_t mp = {77, 42, 0, 4, 100, 57, 0};
+    reset(); int n = stream(gop_pbbb, 10); play(&mp, frames, n, 1, 0);
+    int before = nout;
+    CHECK(before < n, "the decoder keeps pictures back before any end: %d of %d out", before, n);
+    CHECK(mavc_end_drain(a) == 1, "the internal end drain starts");
+    take_all(0);
+    CHECK(nout == n && in_order(), "every picture comes out after the internal drain: %d of %d, in order %d", nout, n, in_order());
+    CHECK(a->eos_done && a->internal_eos, "the internal end of stream was drained and marked (%d %d)", a->eos_done, a->internal_eos);
+    CHECK(mavc_end_drain(a) == 0, "a second internal drain is not started");
+    uint8_t px[16 * 16 * 3 / 2]; int64_t t;
+    CHECK(mavc_take(a, 1, px, 16, 16, &t) == 0 && mavc_take(a, 1, px, 16, 16, &t) == 0, "the player's EOS after it gives no second output");
+    CHECK(mavc_decode(a, NULL, 0, 0) == 0 && mavc_take(a, 1, px, 16, 16, &t) == 0, "an empty player EOS after it decodes nothing and yields nothing");
+    mavc_drop(a); nout = 0;   // Flush
+    play(&mp, frames, n, 1, 0); take_all(1);
+    CHECK(nout == n && in_order(), "after Flush a new stream is normal: %d of %d", nout, n);
+    reset(); play(&mp, frames, n, 1, 0); take_all(1);
+    CHECK(nout == n && in_order(), "a player EOS still drains every picture: %d of %d", nout, n);
+}
 static void t_unchanged(void) {   // streams not measured: configured at their first packet with their own SPS, as before
     static const struct { sps_t s; int low_latency; const char *what; } k[] = {
         {{77, 40, 2, 1, 120, 68, 0}, 1, "Main, POC type 2 (Donkey Kong Country Returns HD's GI.mp4): low latency"},
@@ -189,7 +218,7 @@ static void t_env_off(void) {
 int main(int argc, char **argv) {
     (void)argc; self = argv[0];
     const char *e = getenv("DM_AVC_REORDER_AUTO"); if (e && e[0] == '0') return env_off_child();
-    t_measured(); t_unchanged(); t_env_off();
+    t_measured(); t_end_guard(); t_end_drain(); t_unchanged(); t_env_off();
     mavc_free(a);
     if (fails) { printf("t_android_mavc: %d failures\n", fails); return 1; }
     printf("t_android_mavc: ok\n");
