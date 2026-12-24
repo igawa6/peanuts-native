@@ -71,7 +71,7 @@ final class Overlay {
     private float headroom = Float.NaN, batTemp = Float.NaN;
     private boolean charging;
     private long notedAt;
-    private final float[] rate = new float[6];
+    private final float[] rate = new float[11];
 
     // The memory, read every 2 s on a thread of its own (ActivityManager.getMemoryInfo is a call into the system server; the UI thread only formats what it last read)
     private static ExecutorService memThread;

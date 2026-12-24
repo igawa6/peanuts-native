@@ -445,6 +445,8 @@ void vka_tex_join_mem(uint64_t *avail, uint64_t *reserve, int *pressed);   // Me
 void vka_tex_cache_stats(char *b, size_t n);        // the texture cache's limit, images, working set, MemAvailable, PSI and reserve, and the images it made and evicted (vka_texlimit.h)
 vka_img *vka_tex_acquire_tex(const tex_t *t);       // the present's pin: NULL when the serial has an image, else the image over the same storage and shape
 vka_img *vka_tex_acquire(uint64_t serial);          // a reference that keeps the image alive (the present thread), dropped with vka_tex_drop
+int vka_tex_actual_size(uint32_t bw, uint32_t bh, int *aw, int *ah);   // smallest live image made for a bw x bh texture shape (the overlay's rendered resolution, vka_tex.c)
+int vka_scene_res(int *w, int *h);   // main colour+depth pass's actual target size seen this frame (the overlay's scene resolution fallback, vka_draw.c)
 void vka_tex_drop(vka_img *im);
 int vka_tex_live_refs(vka_img **out, int max);       // references to every live image (the replayer's --dump-gpu), each dropped with vka_tex_drop
 vka_img *vka_tex_ref(vka_img *im);                  // one more reference to im (dropped with vka_tex_drop)
@@ -822,6 +824,7 @@ void vka_present_init(void);
 // The overlay's counts (vka_fps.c): each image the present thread handed to the swapchain (shown), the game's own or a generated one; frame generation's state
 void vka_fps_note(int shown, int generated);
 void vka_fps_fg(int state, int mult);
+void vka_fps_res(int w, int h, int bw, int bh);   // presented window texture: rendered size and the size the game asked for
 // Frame generation (vka_framegen.c; LSFG in lsfg/, GPL-3.0-or-later): for the game frame about to be presented (its window texture, crop, period, timeline value, NVN format,
 // and the previous game frame's display-acquire and game-wait durations in seconds), the images
 // to present before it (gen, at most VKA_FG_MAX, the present takes its own references), how long each image of this frame should stay (hold, seconds; 0 = the game's period)

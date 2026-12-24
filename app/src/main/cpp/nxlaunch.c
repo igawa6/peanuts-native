@@ -533,10 +533,11 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_paused(JNIEnv *env, jclass cl
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_audioInterrupt(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; if (nxhost_audio_interrupt) nxhost_audio_interrupt(on); }
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_audioRouteChanged(JNIEnv *env, jclass cls) { (void)env; (void)cls; if (nxhost_audio_route_changed) nxhost_audio_route_changed(); }
 
-// The overlay's frame rate (nxhost_fps): fills out (base fps, output fps, frame time ms, frame generation state, images per game frame, GPU ms a frame or -1); false = stale or not in this host
+// The overlay's frame rate (nxhost_fps): fills out (base fps, output fps, frame time ms, frame generation state, images per game frame, GPU ms a frame or -1,
+// presented width/height, game-asked width/height, actual presented scale ratio); false = stale or not in this host
 JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_fps(JNIEnv *env, jclass cls, jfloatArray out) {
     (void)cls; if (!nxhost_fps || !out) return JNI_FALSE;
-    float v[6] = {0, 0, 0, 0, 0, -1}; int n = (*env)->GetArrayLength(env, out); if (n > 6) n = 6;
+    float v[11] = {0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0}; int n = (*env)->GetArrayLength(env, out); if (n > 11) n = 11;
     int r = nxhost_fps(v, n);
     (*env)->SetFloatArrayRegion(env, out, 0, n, v);
     return r ? JNI_TRUE : JNI_FALSE;

@@ -109,6 +109,43 @@ static vksoft_set g_soft_hard; static uint64_t g_soft_n, g_soft_bytes, g_soft_ma
 static int g_zwant;   // (under g_tmu) img_create_ may make a zero-shared image: vka_tex_get's new image whose content is ST_ZERO ("Zero-shared images" below)
 static int g_rswant;   // (under g_tmu) img_create_ makes the image at DM_RES_SCALE times the texture's size (vka_resscale.inc rs_set_locked)
 
+// The overlay's rendered resolution: the smallest image the cache holds for each texture shape the game asked for. A game whose window
+// texture and scene targets share a shape keeps the scene targets at 1x when a pass mix denies the scale or a mode changes the target
+// size, so the smallest actual size is the scene's (vka_tex_actual_size). Written on the recording thread; read by the overlay without the
+// texture lock (one atomic word per shape: asked w/h and actual w/h, 16 bits each).
+static _Atomic uint64_t g_rs_shapes[256];
+static void rs_shape_note(uint32_t bw, uint32_t bh, uint32_t w, uint32_t h) {
+    if (bw < 160 || bh < 120 || !w || !h || bw > 65535 || bh > 65535 || w > 65535 || h > 65535) return;
+    uint32_t slot = ((bw * 2654435761u) ^ (bh * 40503u)) & 255;
+    for (int n = 0; n < 256; n++) {
+        uint32_t i = (slot + (uint32_t)n) & 255;
+        uint64_t v = atomic_load_explicit(&g_rs_shapes[i], memory_order_relaxed);
+        if (!v) {
+            atomic_store_explicit(&g_rs_shapes[i], ((uint64_t)bw << 48) | ((uint64_t)bh << 32) | ((uint64_t)w << 16) | h, memory_order_relaxed);
+            return;
+        }
+        if ((uint32_t)(v >> 48) != bw || (uint32_t)((v >> 32) & 0xffff) != bh) continue;
+        uint32_t cw = (uint32_t)((v >> 16) & 0xffff), ch = (uint32_t)(v & 0xffff);
+        if (w < cw || (w == cw && h < ch))
+            atomic_store_explicit(&g_rs_shapes[i], ((uint64_t)bw << 48) | ((uint64_t)bh << 32) | ((uint64_t)w << 16) | h, memory_order_relaxed);
+        return;
+    }
+}
+int vka_tex_actual_size(uint32_t bw, uint32_t bh, int *aw, int *ah) {
+    if (!bw || !bh) return 0;
+    uint32_t bestw = 0, besth = 0;
+    for (int i = 0; i < 256; i++) {
+        uint64_t v = atomic_load_explicit(&g_rs_shapes[i], memory_order_relaxed);
+        if (!v || (uint32_t)(v >> 48) != bw || (uint32_t)((v >> 32) & 0xffff) != bh) continue;
+        uint32_t w = (uint32_t)((v >> 16) & 0xffff), h = (uint32_t)(v & 0xffff);
+        if (!bestw || w < bestw) { bestw = w; besth = h; }
+    }
+    if (!bestw) return 0;
+    if (aw) *aw = (int)bestw;
+    if (ah) *ah = (int)besth;
+    return 1;
+}
+
 // The images' memory for the stats line: all of it, and the part whose content the GPU wrote (render targets, copy and storage destinations); the rest was filled from the
 // texture's storage in guest memory, which stays in its memory pool, so those bytes are held twice
 uint64_t vka_tex_mem_nolock(int *n) { if (n) *n = g_nlive; return g_img_bytes + vka_imem_zbytes_nolock(); }   // (zero-shared allocations counted once each)
@@ -532,6 +569,7 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
                      && mr.alignment && so % mr.alignment == 0; }
     if ((u & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) && im->w >= 1024 && im->levels == 1 && im->layers == 1) { static int n; if (n++ < 6)   // UBWC shows as room for its metadata
         VLOG("target %ux%u VkFormat %d%s: %llu bytes (%.2f a texel)", im->w, im->h, f->vk, nfl ? " (format list)" : fl ? " (mutable)" : "", (unsigned long long)mr.size, (double)mr.size / ((double)im->w * im->h)); }
+    rs_shape_note(im->d.width, im->d.height, im->w, im->h);
     return im;
 }
 

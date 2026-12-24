@@ -147,12 +147,14 @@ static struct {
     p_set_rt rt; int has_rt;                             // the targets it was opened for: a later SET_RT of the same targets keeps it open
     uint32_t cnl[8], dnl; VkExtent2D cext[8], dext;      // each attachment's layers and level size (clears in the pass must cover what they would outside it)
     int swrite;                                          // a draw of the pass wrote memory (storage buffers or images, raw global stores, a geometry shader's claim)
+    uint32_t ndraws;                                     // draws using this pass (the scene tracker picks the pass with the most draws)
     int bar_pending;                                     // a game barrier came inside the pass and was taken there (vka_rp_game_barrier): the draws after it are checked (bar_hazard)
     int rt_cont, dread, dloop;                           // SET_RT continued the pass; a draw of the pass sampled its depth attachment; a draw of the pass entered a depth feedback loop (V.fb_loop)   // dloop
     int dwrote;                                          // the pass wrote its depth / stencil attachment (a draw, a clear in it, a CLEAR load op): a draw sampling it ends the pass first (vka_dfeed_split)
     int oqsys;                                           // a draw of the pass announced the feedback loop for an occlusion query (DM_VK_OQ_SYSMEM, vka_oqsys.h)
     struct { vka_img *im, *sh; uint32_t lv, l0, nl, bw, bh; VkBuffer zb; VkDeviceSize zo; } bc[8]; int nbc;   // block-compressed targets drawn through their shadows (bcrt_attach), copied back at the pass end   // zb is the staging buffer of a depth texture drawn through a colour view (zrt_attach)
     int rsc; float rsf;                                  // its targets are scaled images (DM_RES_SCALE, vka_rp_rs), and the factor (1.0 when not): viewports and scissors are scaled by it
+    uint32_t vp_w[8], vp_h[8], vp_n[8]; int vp_k;         // dominant draw viewport sizes in this pass, in pass pixels (scaled); for the scene overlay (games that keep the target and change viewport/crop per mode)
 } R;
 // Inline uniform updates (OP_UPDATE_UB) that came with a render pass open (DM_VK_UB_DEFER, default 1): Vulkan forbids vkCmdCopyBuffer inside a rendering pass, and ending the
 // pass for each update split Splatoon Raiders' 6400x6400 ink-map occlusion-query pass 150-1,550 times a frame (7 inline updates per query). While R.on is open, the updates are
@@ -367,7 +369,85 @@ void vka_rp_note_ts(void) { if (R.on && R.df) g_zs.nts++; if (g_zlog_pass && zlo
 // Game barriers (OP_BARRIER) that came with a pass open: taken inside it (DM_VK_BAR_KEEP), ended it at once, ended it later at a draw that needed it (bar_hazard)
 static uint64_t g_bar_in, g_bar_kept, g_bar_late;
 int vka_rp_on(void) { return R.on; }
+// The overlay's scene resolution for games without a profile hook: the colour target of the colour+depth pass that gets the most
+// draws in a frame (the main 3D scene). Its actual image size is what the game really renders into after DM_RES_SCALE and any
+// pass-mix / fetch-mix downgrade, while the presented window texture can keep the window's shape.
+static _Atomic uint32_t g_scene_w, g_scene_h;
+static uint64_t g_scene_frame; static struct { uint32_t tw, th, vw, vh, gw, gh, draws; } g_scene_c[8]; static int g_scene_n;
+static uint32_t g_scene_ch_w, g_scene_ch_h; static int g_scene_ch_n;   // a different pass must win clearly on two frames running
+static uint32_t g_scene_tw, g_scene_th;                                 // committed pass target (scaled pixels)
+static void rp_vp_note(uint32_t w, uint32_t h) {
+    if (w < 16 || h < 16) return;
+    for (int i = 0; i < R.vp_k; i++) if (R.vp_w[i] == w && R.vp_h[i] == h) { R.vp_n[i]++; return; }
+    if (R.vp_k < 8) { R.vp_w[R.vp_k] = w; R.vp_h[R.vp_k] = h; R.vp_n[R.vp_k] = 1; R.vp_k++; }
+}
+static int rp_dominant_vp(uint32_t *w, uint32_t *h) {
+    int bi = -1;
+    for (int i = 0; i < R.vp_k; i++) if (bi < 0 || R.vp_n[i] > R.vp_n[bi] ||
+        (R.vp_n[i] == R.vp_n[bi] && (uint64_t)R.vp_w[i] * R.vp_h[i] > (uint64_t)R.vp_w[bi] * R.vp_h[bi])) bi = i;
+    if (bi < 0) return 0;
+    *w = R.vp_w[bi]; *h = R.vp_h[bi]; return 1;
+}
+int vka_scene_res(int *w, int *h) {
+    uint32_t sw = atomic_load_explicit(&g_scene_w, memory_order_relaxed), sh = atomic_load_explicit(&g_scene_h, memory_order_relaxed);
+    if (sw < 160 || sh < 120) return 0;
+    if (w) *w = (int)sw; if (h) *h = (int)sh;
+    return 1;
+}
+static void scene_res_commit(void) {
+    if (g_scene_n <= 0) return;
+    int best = 0;
+    for (int i = 1; i < g_scene_n; i++) if (g_scene_c[i].draws > g_scene_c[best].draws) best = i;
+    if (g_scene_c[best].draws < 4) return;
+    // Keep the established scene target unless another colour+depth pass draws at least 25% more. A game can also draw a large
+    // reflection/effect pass whose draw count briefly crosses the main scene's in a frame.
+    // The pass target chooses the scene pass; its dominant draw viewport is what the overlay reports when a game keeps the target
+    // size and changes only the viewport or crop between modes.
+    int pi = -1;
+    for (int i = 0; i < g_scene_n; i++) if (g_scene_c[i].tw == g_scene_tw && g_scene_c[i].th == g_scene_th) { pi = i; break; }
+    int chosen = best;
+    if (pi >= 0 && best != pi && (uint64_t)g_scene_c[best].draws * 100 < (uint64_t)g_scene_c[pi].draws * 125) chosen = pi;
+    uint32_t btw = g_scene_c[chosen].tw, bth = g_scene_c[chosen].th;
+    uint32_t bw = g_scene_c[chosen].vw, bh = g_scene_c[chosen].vh;
+    uint32_t gw = g_scene_c[chosen].gw, gh = g_scene_c[chosen].gh;
+    if (btw != g_scene_tw || bth != g_scene_th) {
+        if (pi >= 0 && chosen != pi) {   // a real change needs two frames of clear wins
+            if (g_scene_ch_w == btw && g_scene_ch_h == bth) { if (++g_scene_ch_n < 2) return; }
+            else { g_scene_ch_w = btw; g_scene_ch_h = bth; g_scene_ch_n = 1; return; }
+        } else g_scene_ch_n = 0;
+        g_scene_tw = btw; g_scene_th = bth;
+        atomic_store_explicit(&g_scene_w, bw, memory_order_relaxed); atomic_store_explicit(&g_scene_h, bh, memory_order_relaxed);
+        VLOG("scene res: rendered %ux%u (game viewport %ux%u, target %ux%u, draws %u)", bw, bh, gw, gh, btw, bth, g_scene_c[chosen].draws);
+    } else {
+        g_scene_ch_n = 0;
+        uint32_t pw = atomic_load_explicit(&g_scene_w, memory_order_relaxed), ph = atomic_load_explicit(&g_scene_h, memory_order_relaxed);
+        if (bw != pw || bh != ph) {
+            atomic_store_explicit(&g_scene_w, bw, memory_order_relaxed); atomic_store_explicit(&g_scene_h, bh, memory_order_relaxed);
+            VLOG("scene res: rendered %ux%u (game viewport %ux%u, target %ux%u, mode switch)", bw, bh, gw, gh, btw, bth);
+        }
+    }
+}
+static void scene_pass_note(void) {
+    if (!R.on || R.ndraws < 4 || !(R.df || R.sf)) return;
+    int ci = -1;
+    for (int i = 0; i < 8; i++) if (R.catt[i] && R.cext[i].width && R.cext[i].height) { ci = i; break; }
+    if (ci < 0) return;
+    uint32_t w = R.cext[ci].width, h = R.cext[ci].height;
+    if (R.dext.width != w || R.dext.height != h) return;   // colour and depth of the main scene have the same size; other passes are not it
+    if (w < 160 || h < 120) return;
+    uint32_t vw = w, vh = h;
+    if (rp_dominant_vp(&vw, &vh) && (vw < 160 || vh < 120)) { vw = w; vh = h; }
+    uint32_t gw = R.rsf > 0 ? (uint32_t)lrintf((float)vw / R.rsf) : vw, gh = R.rsf > 0 ? (uint32_t)lrintf((float)vh / R.rsf) : vh;
+    uint64_t f = vka_frame();
+    if (f != g_scene_frame) { scene_res_commit(); g_scene_frame = f; g_scene_n = 0; }
+    int k = -1;
+    for (int i = 0; i < g_scene_n; i++) if (g_scene_c[i].tw == w && g_scene_c[i].th == h) { k = i; break; }
+    if (k < 0) { if (g_scene_n >= 8) return; k = g_scene_n++; g_scene_c[k].tw = w; g_scene_c[k].th = h; g_scene_c[k].draws = 0; }
+    g_scene_c[k].vw = vw; g_scene_c[k].vh = vh; g_scene_c[k].gw = gw; g_scene_c[k].gh = gh;
+    g_scene_c[k].draws += R.ndraws;
+}
 void vka_rp_end(void) {
+    scene_pass_note();
     vka_rcg_close();   // DM_VK_RC_GPU: a conditional rendering begun in the pass ends in it, before the pending clears (which no render condition covers)
     if (PC.n) pc_flush();
     if (!R.on) return;
@@ -3210,6 +3290,7 @@ DRAW_STEP int draw_pass_prepare(draw_st *c) {
     if (depth_writes(d)) R.dwrote = 1;   // (vka_dfeed_split)
     if (!R.swrite && draw_writes(sh, d)) R.swrite = 1;   // (a game barrier in this pass from now on ends it: vka_rp_game_barrier)
     d->b.samples = R.samples;
+    R.ndraws++;
     return 1;
 }
 // The pipeline key from the state Vulkan cannot set dynamically: targets, topology class, the pixel shader's module, colour masks and blending (the vertex input
@@ -3389,6 +3470,17 @@ DRAW_STEP int draw_dyn(draw_st *c) {
         scr = (VkRect2D){{(int32_t)x0, (int32_t)y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}};
     }
     DY_SET(sc, scr, vk.vkCmdSetScissor(g_cb, 0, 1, &scr));
+    if (!d->rast_discard) {   // dominant main-pass viewport for the overlay's real render resolution (vka_scene_res)
+        float px0 = vp.x + (vp.width < 0 ? vp.width : 0), px1 = px0 + fabsf(vp.width);
+        float py0 = vp.y + (vp.height < 0 ? vp.height : 0), py1 = py0 + fabsf(vp.height);
+        int64_t bx0 = (int64_t)floorf(px0), bx1 = (int64_t)ceilf(px1), by0 = (int64_t)floorf(py0), by1 = (int64_t)ceilf(py1);
+        if (bx0 < 0) bx0 = 0; if (by0 < 0) by0 = 0;
+        if (bx1 > (int64_t)R.full_w) bx1 = R.full_w; if (by1 > (int64_t)R.full_h) by1 = R.full_h;
+        if (bx0 < scr.offset.x) bx0 = scr.offset.x; if (by0 < scr.offset.y) by0 = scr.offset.y;
+        if (bx1 > (int64_t)scr.offset.x + scr.extent.width) bx1 = (int64_t)scr.offset.x + scr.extent.width;
+        if (by1 > (int64_t)scr.offset.y + scr.extent.height) by1 = (int64_t)scr.offset.y + scr.extent.height;
+        if (bx1 > bx0 && by1 > by0) rp_vp_note((uint32_t)(bx1 - bx0), (uint32_t)(by1 - by0));
+    }
     // track the draw's clipped (viewport ∩ scissor) box in R for subregion BC alias sync at vka_rp_end
     if (R.nci && !R.bc_full && !d->rast_discard) {
         if (sh[2]) R.bc_full = 1;

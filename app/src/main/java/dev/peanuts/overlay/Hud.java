@@ -167,6 +167,13 @@ public final class Hud {
         }
         // the main cluster's clock cap (Overlay.mainCap), not its load: never coloured, as a cap is not a fault (the fps, frame and graph show when it slows the game)
         if (has.test("cpu") && !Float.isNaN(cap)) rows.add(row(0, "CPU clock", fmt("%.0f%%", cap * 100f), -1, 0));
+        int rw = Math.round(rate[6]), rh = Math.round(rate[7]);
+        if (rw > 0 && rh > 0) rows.add(row(0, "Resolution", fmt("%d×%d", rw, rh), -1, 0));
+        float sc = rate[10];
+        if (sc > 0f) {
+            String t = fmt("%.2f", sc); while (t.endsWith("0")) t = t.substring(0, t.length() - 1); if (t.endsWith(".")) t = t.substring(0, t.length() - 1);
+            rows.add(row(0, "Scale", t + "x", -1, 0));
+        }
         if (has.test("soc")) {
             int t = SocTemp.celsius();
             if (t != SocZones.NONE) rows.add(row(1, "Temp", t + "°", IconSpan.TEMP, t >= SocTemp.HOT ? 2 : t >= 70 ? 1 : 0));

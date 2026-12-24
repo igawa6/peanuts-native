@@ -9,8 +9,20 @@ static uint64_t g_win_t0, g_base_n, g_out_n, g_base_ns_sum, g_last_base, g_log_t
 static _Atomic uint32_t g_pub_base, g_pub_out, g_pub_ft;   // published: fps x 100, fps x 100, frame time in µs
 static _Atomic uint64_t g_pub_t;                          // when they were published (now_ns)
 static _Atomic int g_fg_state, g_fg_mult;                 // frame generation: 0 off, 1 generating, 2 on but not generating (warming up, paced out), -1 unavailable; frames per game frame
+static _Atomic uint32_t g_pub_rw, g_pub_rh, g_pub_bw, g_pub_bh;   // presented window texture: rendered size (after DM_RES_SCALE), game's own size
 
 void vka_fps_fg(int state, int mult) { atomic_store(&g_fg_state, state); atomic_store(&g_fg_mult, mult); }
+void vka_fps_res(int w, int h, int bw, int bh) {
+    if (w <= 0 || h <= 0) return;
+    atomic_store(&g_pub_rw, (uint32_t)w); atomic_store(&g_pub_rh, (uint32_t)h);
+    atomic_store(&g_pub_bw, (uint32_t)bw); atomic_store(&g_pub_bh, (uint32_t)bh);
+    static int lw, lh, lbw, lbh;   // present thread only: log each real change so the overlay values can be checked against the log
+    if (w != lw || h != lh || bw != lbw || bh != lbh) {
+        lw = w; lh = h; lbw = bw; lbh = bh;
+        VLOG("overlay res: game %dx%d -> presented %dx%d (effective x%.2f, host DM_RES_SCALE x%.2f)", bw, bh, w, h,
+             bw > 0 ? (double)w / bw : 0.0, vka_rs_q / 4.0);
+    }
+}
 
 void vka_fps_note(int shown, int generated) {
     if (!shown) return;
@@ -47,7 +59,7 @@ static float gpu_ms(void) {
 }
 
 int nxhost_fps(float *out, int n) {
-    float v[6];
+    float v[11];
     uint64_t t = atomic_load(&g_pub_t);
     int fresh = t && now_ns() - t < 2500000000ull;   // no present for 2.5 s (a load, the app in the background): nothing to show
     v[0] = fresh ? atomic_load(&g_pub_base) / 100.0f : 0;
@@ -56,6 +68,22 @@ int nxhost_fps(float *out, int n) {
     v[3] = (float)atomic_load(&g_fg_state);
     v[4] = (float)atomic_load(&g_fg_mult);
     v[5] = fresh && n > 5 ? gpu_ms() : -1;
-    for (int i = 0; i < n && i < 6; i++) out[i] = v[i];
+    uint32_t rw = atomic_load(&g_pub_rw), rh = atomic_load(&g_pub_rh), bw = atomic_load(&g_pub_bw), bh = atomic_load(&g_pub_bh);
+    int dw = (int)rw, dh = (int)rh, sw = (int)bw, sh = (int)bh;
+    if (vka_scene_res(&dw, &dh)) {
+        // No profile hook: the main colour+depth pass recorded this frame gives the scene's real target or viewport size while the
+        // presented window texture keeps the game's window shape. Its own asked size is not the window's shape.
+        sw = dw; sh = dh;
+    }
+    v[6] = (float)dw; v[7] = (float)dh;   // the resolution the game is really rendering at
+    v[8] = (float)sw; v[9] = (float)sh;   // the size the game asked for (scene shape when known, else the presented texture)
+    v[10] = bw > 0 ? (float)rw / (float)bw : 0.0f;   // actual presented texture width / game's requested width (not the saved setting)
+    static _Atomic int lw, lh, lsw, lsh;
+    if (dw > 0 && dh > 0 && (dw != atomic_load_explicit(&lw, memory_order_relaxed) || dh != atomic_load_explicit(&lh, memory_order_relaxed) ||
+        sw != atomic_load_explicit(&lsw, memory_order_relaxed) || sh != atomic_load_explicit(&lsh, memory_order_relaxed))) {
+        atomic_store(&lw, dw); atomic_store(&lh, dh); atomic_store(&lsw, sw); atomic_store(&lsh, sh);
+        VLOG("overlay res: rendered %dx%d (asked %dx%d, presented %ux%u, host DM_RES_SCALE x%.2f)", dw, dh, sw, sh, rw, rh, vka_rs_q / 4.0);
+    }
+    for (int i = 0; i < n && i < 11; i++) out[i] = v[i];
     return fresh;
 }
