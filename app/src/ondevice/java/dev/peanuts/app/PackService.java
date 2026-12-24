@@ -796,6 +796,7 @@ public final class PackService extends Service {
                 j.stepState(s, "done");
                 ranNow.add(s);
                 if (s.equals("rewrite")) j.codeModules(Outputs.codeModules(j.pack()));   // what the pack step and a later check of this step look for
+                if (s.equals("rewrite") && !j.modArgs().isEmpty()) dev.peanuts.build.ModdedBuild.rewritten(j.pack());   // a build with code mods: older than the game's own from the next rewrite of that on
                 save(j, true);
                 if (s.equals("split")) Job.deleteTree(j.splitScan(this));   // recorded done: the scan results are no longer needed
             }

@@ -66,7 +66,7 @@ public final class ModsSection {
     private static String deleteTitle, deleteName, deleteText;   // a mod being deleted (one at a time, as an import): its game, its name and how far it is
     private static int deletePct = -1;
     /** Variant ID → why its build failed, until it is started again */
-    private static final Map<String, String> FAILED = new HashMap<>();
+    private static final Map<String, String> FAILED = new java.util.concurrent.ConcurrentHashMap<>();   // also read off the main thread (packToPlay)
 
     private final Activity a;
     private final SectionUi ui;
@@ -189,6 +189,12 @@ public final class ModsSection {
         return ModdedBuild.waitText(name, stale, mine ? Math.max(0, buildPct) : -1, mine ? android.os.SystemClock.elapsedRealtime() - buildSince : 0, waits, failed);
     }
 
+    /** Whether the last build into this variant's pack folder failed since the app started */
+    private static boolean buildFailed(android.content.Context c, File variantPack) {
+        for (String id : FAILED.keySet()) if (dev.peanuts.app.AppStorage.pack(c, id).equals(variantPack)) return true;
+        return false;
+    }
+
     /**
      * Why a start cannot take the variant's pack, null when it can: there is none, its build did not finish (ModdedBuild.variantProblem), or its own profile
      * is of another version of the app ({@link #staleProfile}). Play then waits for the build with mods (waitText); "Build with mods" says why
@@ -196,6 +202,8 @@ public final class ModsSection {
     private static String variantProblem(android.content.Context c, String titleId, File normalPack, File variantPack) {
         String why = ModdedBuild.variantProblem(variantPack);
         if (why == null && staleProfile(c, titleId, variantPack)) why = "it was made by another version of the app";
+        // Not once a build of it has failed: a variant that build left whole still plays, and the row says why the build failed
+        if (why == null && !buildFailed(c, variantPack) && ModdedBuild.olderPatches(normalPack, variantPack)) why = "the game was prepared again since, with other patches";
         // The shader library this app's host loads (Pack.libraryOf): the game's own pack has it and the variant, which copies the game's at its build, has not.
         // The launcher then starts its shader update for the pack it is about to play, a job of the game itself on the variant's folder
         String lib = "shaders/v-" + dev.peanuts.app.BuildConfig.NX_DMSH_VK_CHAIN + "/dmsh_vk.lib";

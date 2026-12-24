@@ -131,8 +131,9 @@ The build a mod with code needs. Mods of files and cheats apply to the game's no
 variant: the normal build stays as it is.
 
 You do not start that build yourself. It starts when such a mod is added, and again whenever a switch, a new order or a delete
-leaves a set of mods with code that has no build yet. A set that was built before is used again as it is. The **Build with mods**
-row in the **Mods** list says where it is:
+leaves a set of mods with code that has no build yet. A set that was built before is used again as it is, unless the game's own
+build was made again since with other patches, as after an update of the app: the build with mods can lack those, so it is made again too. The **Build
+with mods** row in the **Mods** list says where it is:
 
 - "Building:" with the step and the percent.
 - "Waiting:" while another build runs, or a mod is being added or deleted. Only one build runs at a time, for any game, and this

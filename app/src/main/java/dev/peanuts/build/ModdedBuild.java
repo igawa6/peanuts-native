@@ -175,6 +175,39 @@ public final class ModdedBuild {
         return null;
     }
 
+    /** The file a variant's pack folder holds besides the pack ({@link #rewritten}): its time is when the variant's code was last gone through */
+    public static final String REWRITTEN = ".rewritten";
+
+    /**
+     * The rewrite step of a variant's build is done: every module of it was rewritten, or kept because its key still fits, with the patches of this app. By the packer
+     * (PackService), so however the build began or goes on. A step that is not run again leaves the time as it was
+     */
+    public static void rewritten(File variantPack) {
+        File f = new File(variantPack, REWRITTEN);
+        try { Files.write(f.toPath(), new byte[] {'1', '\n'}); } catch (IOException | RuntimeException e) { f.delete(); }
+    }
+
+    /**
+     * Whether the code of the game's own pack was rewritten after a variant's beside it (Prepare again after an app update). The variant then can lack what the update
+     * changed in the game's code, and nothing said so: Prepare again makes the normal build only. A module Prepare again keeps leaves its file alone, so it does not count.
+     * A variant built after the update but before Prepare again has the patches already; its build keeps every module and is short. One build settles it, whatever it
+     * keeps ({@link #rewritten}); a file of the game's own pack from the future (the clock was wrong) does not count, as no build could be later than it. A variant from before
+     * that note goes by the times of its own modules. False while the game's own pack is being rewritten or is not whole
+     */
+    public static boolean olderPatches(File normalPack, File variantPack) {
+        List<String> modules = normalPack == null || variantPack == null ? null : normalModules(normalPack);
+        if (modules == null) return false;
+        long now = System.currentTimeMillis(), gone = new File(variantPack, REWRITTEN).lastModified();   // 0: no note
+        boolean older = false;
+        for (String m : modules) {
+            File code = new File(normalPack, m + ".patched.bin");
+            if (!code.isFile() || !new File(normalPack, m + ".android.key").isFile()) return false;
+            long t = code.lastModified(), its = gone != 0 ? gone : new File(variantPack, code.getName()).lastModified();
+            if (its != 0 && t <= now && t > its) older = true;   // 0: the module is not rewritten yet (a build that stopped)
+        }
+        return older;
+    }
+
     /**
      * Removes the builds with mods of a game that no choice of its mods' switches gives any more (keep: dev.peanuts.mods.ModStore.reachableVariantIds, from the
      * mods installed now; null: unknown, nothing is removed): after a code mod is deleted its builds stayed, a pack of modules and a copy of the shader library
