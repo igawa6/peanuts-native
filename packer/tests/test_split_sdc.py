@@ -42,6 +42,13 @@ def cache(blocks, trailing=b''):
     return struct.pack('<4I', len(blocks), sum(map(len, blocks)), len(streams), 1) + index + streams
 
 
+def compiled(*parts):
+    """SnowRunner's compiled cache: u32 version, u32 stream length, u32 inflated length, then one zlib stream. parts are metadata bytes, or a record
+    (tuple), which goes behind a u32 of its length."""
+    body = b''.join(struct.pack('<I', len(p[0])) + p[0] if isinstance(p, tuple) else p for p in parts)
+    packed = zlib.compress(body)
+    return struct.pack('<3I', 20230112, len(packed), len(body)) + packed
+
 class SaberCache(unittest.TestCase):
     def test_indexed_graphics_and_headerless_compute(self):
         gfx, vctl, vcode = nvn_record()
@@ -107,6 +114,55 @@ class SaberCache(unittest.TestCase):
                 self.assertEqual(list(keys), [ss.skey(ctl, code)])
                 self.assertIn('[RED] /archive.pak/bad: SDC block', log.getvalue())
                 self.assertIn('cache skipped', log.getvalue())
+
+
+class SaberCompiledCache(unittest.TestCase):
+    def test_records_between_metadata(self):
+        gfx, vctl, vcode = nvn_record()
+        compute, cctl, ccode = nvn_record(compute=True)
+        out = []
+        self.assertTrue(ss.scan_blob(compiled(b'\x0f\0\0\0effect.fx', (gfx,), b'pass names', (compute,), b'trailing'), '/shader.pak/cache.sdc', out))
+        self.assertEqual([r[1:] for r in out], [('vs', vctl, vcode), ('cs', cctl, ccode)])
+
+    def test_magic_inside_a_record_is_not_a_record(self):
+        gfx, ctl, code = nvn_record()
+        inner = bytearray(gfx)
+        at = len(inner) - 0x40   # a record header and control magic inside the code area
+        inner[at:at + 8] = b'\x20' + bytes(7)
+        inner[at + 32:at + 36] = ss.CTL_MAGIC
+        out = []
+        ss.scan_blob(compiled((bytes(inner),)), '/cache.sdc', out)
+        self.assertEqual(len(out), 1)
+
+    def test_loose_file(self):
+        gfx, ctl, code = nvn_record()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'shadercachenx.sdc'
+            path.write_bytes(compiled((gfx,)))
+            _, keys, _, _ = ss.scan_file((str(path), path.name))
+        self.assertEqual(list(keys), [ss.skey(ctl, code)])
+
+    def test_corrupt_record_or_stream_skips_the_cache(self):
+        gfx, _, _ = nvn_record()
+        bad_record = bytearray(gfx)
+        struct.pack_into('<Q', bad_record, 16, len(gfx))   # a code length past the record
+        bad_length = compiled((gfx + b'pad',))
+        bad_stream = bytearray(compiled((gfx,)))
+        bad_stream[-1] ^= 1
+        bad_inflated = bytearray(compiled((gfx,)))
+        struct.pack_into('<I', bad_inflated, 8, struct.unpack_from('<I', bad_inflated, 8)[0] + 1)
+        for corrupt in (compiled((bytes(bad_record),)), bad_length, bad_stream, bad_inflated):
+            with self.subTest(corrupt=bytes(corrupt[-8:])), contextlib.redirect_stdout(io.StringIO()) as log:
+                out = []
+                self.assertTrue(ss.scan_blob(bytes(corrupt), '/bad.sdc', out))
+            self.assertEqual(out, [])
+            self.assertIn('[RED] /bad.sdc: SDC compiled cache', log.getvalue())
+
+    def test_other_first_word_or_stream_length_is_not_claimed(self):
+        gfx, _, _ = nvn_record()
+        data = bytearray(compiled((gfx,)))
+        struct.pack_into('<I', data, 4, len(data))
+        self.assertFalse(ss.scan_blob(bytes(data), '/other.bin', []))
 
 
 if __name__ == '__main__':

@@ -2363,7 +2363,11 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Symptom:** shader splitting misses NVN shaders packed in Saber Swarm caches.
 - **Cause:** the files index compressed blocks and shader records. Scanning for shader magic in the compressed data misses the records.
 - **Fix:** detect the index and zlib streams from the bytes, bound each record by its index, and read the NVN control and code spans. Probe loose files and nested archive members.
-- **Found on:** World War Z (`010099F013898000`).
+  SnowRunner's prebuild files (`common_nx64_*.sdc`) are the same indexed layout. Its compiled cache (`shadercachenx.sdc`) has no index: u32 20230112,
+  u32 stream length, u32 inflated length, then one zlib stream whose records lie between metadata, each behind a u32 of its own length. `ssr_sdc.py`
+  decodes each layout on its own and checks every record with one NVN record check (`sdc_record`); a recognized record that does not check skips its cache.
+- **Found on:** World War Z (`010099F013898000`); SnowRunner 1.0.38 (`0100FBD013AB6000`, v2228224): 4,957 shaders from `paks/shader.pak`, 2,048
+  records from 9 prebuild files and 2,930 from the compiled cache, the same keys as the shader table that booted it on a Retroid Pocket 6.
 
 ### Scrambled ZIP shader archive (Data/Shaders/Shader.dat)
 

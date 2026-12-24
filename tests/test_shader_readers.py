@@ -46,7 +46,8 @@ def samples(r):
         h = bytearray(sr.HEAD)
         if o >= 0: h[o:o + len(b)] = b
         else: h[8] = 1
-        if r.name == 'sdc':
+        if r.name == 'sdc' and o == 0: h[12:14] = b'x\x01'   # the compiled cache: its version, then a zlib stream at +12
+        elif r.name == 'sdc':
             import struct
             h[:12] = struct.pack('<3I', 1, 1, 8)
         if r.name == 'ue3' and b == bytes.fromhex('c1832a9e'): h[4] = 1   # a package: the tag, then a positive file version (UE3)
