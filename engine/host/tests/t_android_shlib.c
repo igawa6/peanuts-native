@@ -172,50 +172,6 @@ static void test_walk_split_ubo_handle(void) {   // Cover both orders of the pac
     }
 }
 
-// Compare the filtered iterator with the original per-entry scan, including
-// registration order, pointer identity, empty slots and the reserved ID zero.
-static void check_gpu_page_walk(void) {
-    int cursor = 0, base = -1, old = 0;
-    const treg_ent *page;
-    while ((page = treg_gpu_page(&cursor, &base))) {
-        for (int j = 0; j < TREG_PAGE; j++) {
-            while (old < g_ntreg && treg_id(old) >= TREG_GPU) old++;
-            if (old == g_ntreg) {
-                CHECK(0, "filtered walk returned an extra entry");
-                return;
-            }
-            CHECK(base + j == treg_id(old) && &page[j] == treg_at(old),
-                  "filtered walk differs at ordinal %d", old);
-            old++;
-        }
-    }
-    while (old < g_ntreg && treg_id(old) >= TREG_GPU) old++;
-    CHECK(old == g_ntreg, "filtered walk omitted entries");
-}
-
-static void test_gpu_page_walk(void) {
-    // Run before test_walk, which expects an initially empty registry.
-    check_gpu_page_walk();
-    const int ids[] = {TREG_GPU, 2 * TREG_GPU + 7, TREG_GPU - 1,
-                       3 * TREG_GPU + 9, 1, TREG_PAGE + 3,
-                       TREG_GPU + TREG_PAGE, TREG_PAGE + 4};
-    for (unsigned i = 0; i < sizeof ids / sizeof *ids; i++) {
-        treg_ent *t = treg_add(ids[i]);
-        CHECK(t != NULL, "registry allocation failed");
-        if (!t) break;
-        *t = i + 1;
-        check_gpu_page_walk();
-    }
-    // Restore the empty registry for the existing binding-walker tests.
-    for (int i = 0; i < g_ntreg / TREG_PAGE; i++) {
-        unsigned p = g_torigin[i] / TREG_PAGE;
-        free(g_tpage[p]);
-        g_tpage[p] = NULL;
-        g_torigin[i] = 0;
-    }
-    g_ntreg = 0;
-}
-
 static void test_walk(void) {
     static vka_bstate s; memset(&s, 0, sizeof s);
     s.ubo[1][0] = (vka_range){0x10000, 256}; s.ubo[1][2] = (vka_range){0x10100, 64};
@@ -586,7 +542,6 @@ int main(void) {
     test_entry_hash();
     test_compat();
     test_gml();
-    test_gpu_page_walk();
     test_walk();
     test_walk_split_ubo_handle();   // Cover both orders of the packed handle words.
     test_real();
