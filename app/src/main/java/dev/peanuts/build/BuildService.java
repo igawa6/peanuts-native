@@ -1210,13 +1210,14 @@ public final class BuildService extends Service {
         need = Math.max(need, RuntimeShaders.missingInPack(this, r.titleId, pack));
         if (need <= 0) return pack;
         log("runtime shaders: " + need + " missing from the pack of " + name + ": capturing");
+        int files = RuntimeShaders.captureFiles(this, r.titleId);
         int before = RuntimeShaders.captured(RuntimeShaders.captureDir(work));   // captures an earlier build already made
-        boolean enough = new RuntimeShaders(this).capture(r.titleId, work, dump, pack, need, (pct, detail) -> progress("prepare", percent.at(BuildPercent.CAPTURE, pct / 100.0, SystemClock.elapsedRealtime()), detail), () -> cancelled);
+        boolean enough = new RuntimeShaders(this).capture(r.titleId, work, dump, pack, need, files, (pct, detail) -> progress("prepare", percent.at(BuildPercent.CAPTURE, pct / 100.0, SystemClock.elapsedRealtime()), detail), () -> cancelled);
         if (cancelled) throw new IOException("Build cancelled.");
         if (!enough) {
             int have = RuntimeShaders.captured(RuntimeShaders.captureDir(work));
             if (have == 0) throw new IOException(String.format(Locale.ROOT, "Finishing graphics setup stopped before it got any of the %,d shaders it needs. ", need) + Prepare.RETRY_SHARE);
-            log("runtime shaders: only " + have + " of " + need + " captured; re-running the job with those");
+            log("runtime shaders: only " + have + " of " + files + " files captured; re-running the job with those");
         }
         RuntimeShaders.rerun(work, jobFile);
         progress("prepare", percent.finish(BuildPercent.CAPTURE, SystemClock.elapsedRealtime()), "Finishing graphics setup");

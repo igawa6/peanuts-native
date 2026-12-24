@@ -20,7 +20,16 @@ public final class RuntimeShaderMap {
         return !runtimeKeys(tools, titleId).isEmpty();
     }
 
-    private static Set<Long> runtimeKeys(InputStream tools, String titleId) throws IOException {
+    /** How many files a complete capture has: the run-time rows' distinct sources. One GLSLC output can hold a program's vertex and pixel shader, so shaders are no count of files */
+    static int captureFiles(InputStream tools, String titleId) throws IOException {
+        Set<String> files = new HashSet<>();
+        runtimeKeys(tools, titleId, files);
+        return files.size();
+    }
+
+    private static Set<Long> runtimeKeys(InputStream tools, String titleId) throws IOException { return runtimeKeys(tools, titleId, new HashSet<>()); }
+
+    private static Set<Long> runtimeKeys(InputStream tools, String titleId, Set<String> files) throws IOException {
         Set<Long> keys = new HashSet<>();
         String name = "games/" + titleId + "/shader_map.tsv";
         String kitName = "dm/games/" + titleId + "/shader_map.tsv";   // kit format
@@ -32,6 +41,7 @@ public final class RuntimeShaderMap {
                     if (line.startsWith("#")) continue;
                     String[] cols = line.split("\t");
                     if (cols.length >= 5 && cols[4].startsWith("/glslc_capture/")) {
+                        files.add(cols[4].split("#", 2)[0]);
                         try { keys.add(Long.parseUnsignedLong(cols[3], 16)); }
                         catch (NumberFormatException ex) { throw new IOException("The app's list for this game is damaged. Install the app again, then tap Retry.\nInvalid run-time shader key in " + name, ex); }
                     }

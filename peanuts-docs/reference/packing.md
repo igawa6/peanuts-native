@@ -664,6 +664,14 @@
 - **Check:** `tests/test_kits.py` (`test_no_dead_end_after_the_notification`).
 - **Found on:** the 0.1.10 release (a Thor Max player who could not build any game), [issue #1377](https://github.com/igawa6/peanuts-native/issues/1377). Applies to every game's first build on a remote APK.
 
+### "Finishing graphics setup" waits 150 s for shaders it already has, or ends before the last one (Android)
+
+- **Symptom:** the first build of a game that compiles its shaders at run time stays at "Finishing graphics setup" for the whole 150 s although the game made every shader in its first seconds, and the build log then says `runtime shaders: only 5 of 10 captured`. Or the capture start ends early and the pack lacks shaders that the game compiles at every start.
+- **Cause:** `RuntimeShaders.capture` watched the capture folder until it held as many `.glslc` files as shaders were missing. One GLSLC output can hold a program's vertex and pixel shader, so 10 shaders in 5 files never got to 10. The other way round, with part of the shaders already in the library, the count was reached by the first files of the start, which need not be the missing ones.
+- **Fix:** the start is watched until the folder holds every file the map names (`RuntimeShaderMap.captureFiles`: the distinct sources of the `/glslc_capture/` rows). The 150 s limit, the check that starts no game when the folder already has enough, and what a build does with an incomplete capture are as before.
+- **Check:** `tests/test_runtime_shader_map.py` (sources counted, not shaders) and `tests/test_shader_capture_wait.py` (two files with two shaders each end the wait; one missing shader with two of three files does not).
+- **Found on:** Gynoug (`01008E30163A8000`, 10 shaders in 5 files: a build took 170 s, 22 s with the fix) and Gleylancer (`0100AB501637A000`, 14 shaders in 7 files: 10 of 14 in the pack, all 14 with the fix) 1.0.1 on an AYN Thor. Applies to every game with `/glslc_capture/` rows.
+
 ### A game whose capture start misses a few run-time shaders could never be built (Android)
 
 - **Symptom:** every Build of a game that compiles its shaders at run time ends with "Finishing graphics setup stopped with 3 shaders still missing, so some text or graphics may not show. Tap Retry.", and so does every Retry, though the pack was made. The build log says `runtime shaders: only 28 of 31 captured; re-running the job with those`, and on a Retry `runtime shaders: 3 missing from the pack …: capturing` with no capture start after it.
