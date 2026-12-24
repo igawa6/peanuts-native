@@ -12,6 +12,7 @@ void dm_host_shutdown(const char *why) {
     static _Atomic int once; if (atomic_exchange(&once, 1)) return;
     uint64_t t0 = now_ns(); diag_flush_repeats(1); LOG("received %s: graceful exit", why);   // #976, the game log's pending repeat count first (trylock)
     plat_after_ns(1500000000ull, shutdown_late, NULL);
+    { void dm_fs_save_settle(int ms) __attribute__((weak)); if (dm_fs_save_settle) dm_fs_save_settle(1000); }   // a save commit in the background (DM_SAVE_ASYNC)
     hlecount_flush();                               // DM_HLECOUNT: _exit does not run atexit, write a copy here
     dm_rec_finish();                                // DM_REC: the held state and the buffered steps (hle_hid.c)
     dm_cheats_exit();                               // a clean exit: no safe mode for the cheats at the next launch (atexit does not run either)

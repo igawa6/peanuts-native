@@ -1141,6 +1141,13 @@ peanuts-kernel: $(B)/t_peanuts_kernel
 peanuts-host: peanuts-kernel
 $(B)/t_peanuts_kernel: t_peanuts_kernel.c t_peanuts_lockspin_host.c ../hle_thread.c ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_peanuts_kernel.c -lpthread -lm
+# t_peanuts_saveasync: a save commit made in the background (DM_SAVE_ASYNC, hle_fs.c): what waits for it, a failed copy, the wait at the exit, a storm
+.PHONY: peanuts-saveasync
+peanuts-saveasync: $(B)/t_peanuts_saveasync
+	TMPDIR="$(abspath $(B))" $(B)/t_peanuts_saveasync $(QUIET)
+peanuts-host: peanuts-saveasync
+$(B)/t_peanuts_saveasync: t_peanuts_saveasync.c t_fs_stub.c ../hle_fs.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -D_GNU_SOURCE -I.. $(GINC) -o $@ t_peanuts_saveasync.c t_fs_stub.c -lpthread -lm
 # t_peanuts_yieldpace: yield pacing (hle_thread.c yield_wait) with the clock, nanosleep and sched_yield replaced: the 2 ms start beside a working thread, the early start
 # when no other guest thread works, yields that move on, and a frame limiter's wait that ends on time once its period is learned
 .PHONY: peanuts-yieldpace

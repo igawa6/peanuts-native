@@ -84,8 +84,11 @@ final class ExitWatch {
         if (owned) append(recordFile, "log=" + log.getName() + "\n");
     }
 
-    /** The player stopped the game (Stop, Back at a start that cannot go on): no notice */
-    static void stopped() { if (owned && recordFile != null) append(recordFile, "state=stopped\n"); }
+    /** The player stopped the game (Stop, Back at a start that cannot go on): no notice. The process ends right after this, so a save made in the background is finished here */
+    static void stopped() {
+        if (owned && recordFile != null) append(recordFile, "state=stopped\n");
+        try { Native.saveSettle(2000); } catch (UnsatisfiedLinkError e) { }   // the start failed before the host was loaded
+    }
 
     /** An end the game's screen told the player about itself (a screen restored into a new process): the launcher does not tell it again */
     static void shown(Context c) { append(record(c), "shown=1\n"); }

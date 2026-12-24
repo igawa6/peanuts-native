@@ -168,6 +168,7 @@ static void *oe_exec_thread(void *arg) {
     else if (plat_after_ns) plat_after_ns(1500000000ull, oe_exec_late, NULL);
     pthread_mutex_lock(&r->mu); r->state = ok ? 1 : 2; pthread_cond_signal(&r->cv); pthread_mutex_unlock(&r->mu);
     if (!ok) return NULL;   // the calling game thread frees r
+    { void dm_fs_save_settle(int ms) __attribute__((weak)); if (dm_fs_save_settle) dm_fs_save_settle(1000); }   // a save commit in the background (DM_SAVE_ASYNC)
     if (dm_rec_finish) dm_rec_finish();
     if (dm_cheats_exit) dm_cheats_exit();   // a clean exit: no safe mode for the cheats at the next start
     _exit(0);
